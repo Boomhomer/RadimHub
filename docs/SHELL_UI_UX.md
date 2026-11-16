@@ -83,6 +83,9 @@ Výsledky ověření na Windows / .NET 10:
 - Celý UI běh: 33 úspěšných, 0 chyb (22 původních + 11 scénářů Shellu,
   včetně 4 scénářů vizuálních identit).
 
+Snímky zachycují schválený redesign Shellu před aktualizací modulu na 1.10.0;
+verze Rozcestníku na kartách odpovídá tehdejšímu sestavení 1.9.0.
+
 ![Domů – tmavý motiv](screenshots/home-dark.png)
 ![Domů – světlý motiv](screenshots/home-light.png)
 
@@ -93,4 +96,4 @@ obrazovky vyžadují ruční ověření; automatické testy tyto kombinace nesim
 
 Schválená verze Shellu: **0.2.0**. Jde o výraznou změnu prostředí se zachovaným
 API a datovým formátem. Verze a CHANGELOG Shellu jsou finalizované po code review.
-Core a Contracts zůstávají 0.1.0, Rozcestník 1.9.0 a Image Converter 0.1.0.
+Core a Contracts zůstávají 0.1.0, Rozcestník má verzi 1.10.0 a Image Converter 0.1.0.

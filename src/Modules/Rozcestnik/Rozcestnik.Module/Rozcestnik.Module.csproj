@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><Version>1.9.0</Version></PropertyGroup>
+<PropertyGroup><Version>1.10.0</Version></PropertyGroup>
 <ItemGroup>
 <ProjectReference Include="../../../RadimHub.Contracts/RadimHub.Contracts.csproj" />
 <InternalsVisibleTo Include="RadimHub.Tests" />

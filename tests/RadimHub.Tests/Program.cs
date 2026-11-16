@@ -169,7 +169,7 @@ internal static class Program
     private static void Versions()
     {
         using var a = NewRozcestnik(); using var b = new ImageConverterModule();
-        Check(a.Info.Version == "1.9.0" && b.Info.Version == "0.1.0");
+        Check(a.Info.Version == "1.10.0" && b.Info.Version == "0.1.0");
         Check(ComponentVersion.Of(typeof(MainForm)) == "0.2.0");
         Check(ComponentVersion.Of(typeof(ModuleHost)) == "0.1.0");
         Check(ComponentVersion.Of(typeof(IModule)) == "0.1.0");

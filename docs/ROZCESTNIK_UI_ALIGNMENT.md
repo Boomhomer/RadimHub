@@ -63,6 +63,7 @@ regrese 54/54 a celý UI běh 39/39 (33 dosavadních + 6 nových scénářů).
 
 Snímky jsou skutečným vykreslením otevřeného modulu s ukázkovými daty z dočasného
 JSON, získaným přes PrintWindow. Osobní soubor se nepoužívá.
+Zachycují schválený vzhled před finalizací verze; header na nich ještě uvádí 1.9.0.
 
 ```text
 dotnet run --project tests/RadimHub.Tests --configuration Release --no-build -- --rozcestnik-theme --screenshots docs/screenshots
@@ -80,6 +81,6 @@ textu, nativní výběr řádku ListBoxu a standardní tooltipy. Barvy obsahu vs
 owner-drawn seznamy ComboBox a kontextové nabídky motiv respektují. Přesuny mezi
 monitory s různým DPI a skutečná čtečka obrazovky nadále vyžadují ruční ověření.
 
-Navržená verze Rozcestníku pro review: **1.10.0**. Není zatím aplikovaná.
-Aktuální verze zůstávají: Shell 0.2.0, Rozcestník 1.9.0, Image Converter 0.1.0,
+Schválená a finalizovaná verze Rozcestníku: **1.10.0**.
+Aktuální verze: Shell 0.2.0, Rozcestník 1.10.0, Image Converter 0.1.0,
 Core a Contracts 0.1.0. Datové schéma zůstává 4; žádná migrace se nepřidává.
