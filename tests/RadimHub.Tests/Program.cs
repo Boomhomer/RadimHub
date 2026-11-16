@@ -18,6 +18,7 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("UI: always home, open both modules, preserve drafts, themes and internal sidebar", Navigation);
             Run("UI: demo work survives switching and shutdown releases controls", DemoAndClose);
+            LifecycleTests.Register(Run, ui: true);
         }
         else
         {
@@ -33,6 +34,7 @@ internal static class Program
             Run("Task progress, completion, failure and cancellation", Tasks);
             Run("Uncooperative task does not block shutdown indefinitely", BoundedStop);
             Run("Module host initializes once, preserves identity and disposes once", HostLifetime);
+            LifecycleTests.Register(Run, ui: false);
         }
         Console.WriteLine($"RESULT: {_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;

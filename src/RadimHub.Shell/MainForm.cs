@@ -16,6 +16,7 @@ public sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 150 };
     private HubTheme _theme;
     private bool _closing;
+    private bool _shutdownRequested;
     private bool _canClose;
     private bool _resourcesDisposed;
     public string? ActiveModuleId => _host.ActiveId;
@@ -92,13 +93,13 @@ public sealed class MainForm : Form
     }
     public void ShowHome()
     {
-        if (_closing) return;
+        if (_closing || _shutdownRequested) return;
         foreach (Control control in _workspace.Controls) control.Visible = false;
         _home.Visible = true; _home.BringToFront(); _host.Home(); _active.Text = "Výběr modulů";
     }
     public void OpenModule(string id)
     {
-        if (_closing) return;
+        if (_closing || _shutdownRequested) return;
         try
         {
             UserControl screen = _host.Open(id);
@@ -111,7 +112,11 @@ public sealed class MainForm : Form
         catch (Exception exception)
         { MessageBox.Show(this, exception.Message, "Modul nelze otevřít", MessageBoxButtons.OK, MessageBoxIcon.Error); }
     }
-    public void SetTheme(HubTheme theme) { _theme = theme; ApplyTheme(); }
+    public void SetTheme(HubTheme theme)
+    {
+        if (_shutdownRequested) return;
+        _theme = theme; ApplyTheme();
+    }
     private void ApplyTheme()
     {
         ThemeColors colors = ThemeColors.For(_theme);
@@ -125,12 +130,15 @@ public sealed class MainForm : Form
                 button.FlatAppearance.MouseOverBackColor = _theme == HubTheme.Dark ? Color.FromArgb(46,91,109) : Color.FromArgb(211,242,238);
                 button.FlatAppearance.MouseDownBackColor = colors.Accent;
             }
-            foreach (Control child in control.Controls) Paint(child);
+            // Only the home screen belongs to Shell inside the shared workspace.
+            foreach (Control child in control.Controls)
+                if (control != _workspace || child == _home) Paint(child);
         }
         Paint(this); _host.ApplyTheme(_theme);
     }
     private void ShowSettings()
     {
+        if (_shutdownRequested) return;
         using var dialog = new Form { Text = "Nastavení RadimHubu", StartPosition = FormStartPosition.CenterParent,
             ClientSize = new Size(380,180), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false };
         var choice = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(28,55), Width = 320 };
@@ -169,24 +177,36 @@ public sealed class MainForm : Form
         e.Cancel = true;
         if (_closing) return;
         _closing = true; Enabled = false; _timer.Stop(); _status.Text = "Ukončuji úlohy a moduly…";
+        _shutdownRequested = true;
+        bool stopped = false;
         try
         {
-            await _tasks.StopAsync(TimeSpan.FromSeconds(2));
-            await _host.ShutdownAsync(TimeSpan.FromSeconds(2));
+            stopped = await _tasks.StopAsync(TimeSpan.FromSeconds(2)) &&
+                await _host.ShutdownAsync(TimeSpan.FromSeconds(2));
         }
-        catch (Exception exception) { MessageBox.Show(this, exception.Message, "Ukončení modulů"); }
+        catch (Exception exception) { System.Diagnostics.Debug.WriteLine(exception); }
         finally
         {
-            if (!_settingsStore.Save(CaptureSettings(), out string? error))
-                MessageBox.Show(this, error, "Nastavení nebylo uloženo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            _host.Dispose(); _tasks.Dispose();
-            _canClose = true; Close();
+            if (!stopped)
+            {
+                _status.Text = "Ukončení čeká na úlohy nebo modul. Prostředky zůstávají zachovány. Zkuste okno zavřít znovu.";
+                Enabled = true; _workspace.Enabled = false; _homeButton.Enabled = false; _closing = false;
+            }
+            else
+            {
+                if (!_settingsStore.Save(CaptureSettings(), out string? error))
+                    MessageBox.Show(this, error, "Nastavení nebylo uloženo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                _host.Dispose(); _tasks.Dispose();
+                _canClose = true; Close();
+            }
         }
     }
     protected override void Dispose(bool disposing)
     {
         if (disposing && !_resourcesDisposed)
         {
+            if (!_host.CanDispose)
+                throw new InvalidOperationException("Nejdříve dokončete řízené ukončení okna přes Close().");
             _resourcesDisposed = true;
             _timer.Dispose(); _host.Dispose(); _tasks.Dispose();
         }
