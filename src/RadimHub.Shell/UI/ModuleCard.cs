@@ -6,13 +6,14 @@ namespace RadimHub.Shell.UI;
 public sealed class ModuleCard : HubButton
 {
     public ModuleInfo Module { get; }
-    private HubIcon ModuleIcon => Module.Id switch { "Rozcestnik" => HubIcon.Links, "ImageConverter" => HubIcon.Image, _ => HubIcon.Hub };
+    public ModuleVisualProfile VisualProfile { get; }
     public ModuleCard(ModuleInfo module)
     {
         Module = module; Name = "Card" + module.Id; Text = module.Name;
+        VisualProfile = ModuleVisualProfile.For(module.Id);
         AccessibleName = "Otevřít " + module.Name;
         AccessibleDescription = module.Description + " Verze " + module.Version;
-        Size = new(380, 264);
+        Size = new(420, 352);
     }
     internal int HeightForWidth(int width)
     {
@@ -21,7 +22,7 @@ public sealed class ModuleCard : HubButton
         float available = Math.Max(100, width / DpiScale - 48);
         float titleHeight = g.MeasureString(Module.Name, title, (int)available).Height;
         float bodyHeight = g.MeasureString(Module.Description, body, (int)available).Height;
-        return (int)Math.Ceiling((190 + titleHeight + Math.Max(40, bodyHeight)) * DpiScale);
+        return (int)Math.Ceiling((280 + titleHeight + Math.Max(40, bodyHeight)) * DpiScale);
     }
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -30,21 +31,29 @@ public sealed class ModuleCard : HubButton
         g.ScaleTransform(DpiScale, DpiScale);
         float w = Width / DpiScale, h = Height / DpiScale;
         using var shape = HubDrawing.Rounded(new(1, 1, w - 2, h - 2), 14);
-        using var fill = new SolidBrush(Hovered || Pressed ? Palette.Hover : Palette.Surface);
-        bool focus = Focused && ShowFocusCues;
-        using var border = new Pen(focus ? Palette.AccentLight : Palette.Border, focus ? 2 : 1);
+        using var fill = new SolidBrush(VisualProfile.Surface(Palette, Hovered, Pressed));
+        bool focus = Focused;
+        Color ink = VisualProfile.Ink(Palette);
+        using var border = new Pen(focus ? ink : Palette.Border, focus ? 2 : 1);
         g.FillPath(fill, shape); g.DrawPath(border, shape);
-        using var iconTile = HubDrawing.Rounded(new(24, 24, 52, 52), 12);
-        using var tile = new SolidBrush(Color.FromArgb(24, Palette.Accent)); g.FillPath(tile, iconTile);
-        HubDrawing.Icon(g, ModuleIcon, new(36, 36, 28, 28), Palette.AccentLight);
+        var clip = g.Save();
+        g.SetClip(shape, CombineMode.Intersect);
+        using (var atmosphere = new SolidBrush(Color.FromArgb(Hovered ? 14 : 7, VisualProfile.Accent)))
+            g.FillEllipse(atmosphere, w - 230, -88, 320, 280);
+        float illustrationWidth = Math.Min(240, w - 92);
+        ModuleIllustration.Draw(g, new(w - illustrationWidth - 18, 48, illustrationWidth, 126), VisualProfile, Palette, Hovered || focus);
+        g.Restore(clip);
+        using var iconTile = HubDrawing.Rounded(new(26, 28, 56, 56), 14);
+        using var tile = new SolidBrush(Color.FromArgb(Hovered ? 40 : 24, VisualProfile.Accent)); g.FillPath(tile, iconTile);
+        HubDrawing.Icon(g, VisualProfile.Icon, new(39, 41, 30, 30), ink);
         using var small = HubDrawing.Font(12); using var title = HubDrawing.Font(23, FontStyle.Bold);
         using var body = HubDrawing.Font(14); using var action = HubDrawing.Font(13, FontStyle.Bold);
         HubDrawing.Text(g, "v" + Module.Version, small, Palette.Muted, new(w - 112, 24, 88, 24), alignment: StringAlignment.Far);
         float titleHeight = g.MeasureString(Module.Name, title, (int)(w - 48)).Height;
-        HubDrawing.Text(g, Module.Name, title, Palette.Text, new(24, 98, w - 48, titleHeight), wrap: true);
-        HubDrawing.Text(g, Module.Description, body, Palette.Muted, new(24, 108 + titleHeight, w - 48, h - titleHeight - 178), wrap: true);
-        using var separator = new Pen(Palette.Border); g.DrawLine(separator, 24, h - 58, w - 24, h - 58);
-        HubDrawing.Text(g, "Otevřít modul", action, Palette.AccentLight, new(24, h - 49, w - 80, 36));
-        HubDrawing.Icon(g, HubIcon.Arrow, new(w - 48, h - 41, 20, 20), Palette.AccentLight);
+        HubDrawing.Text(g, Module.Name, title, Palette.Text, new(24, 180, w - 48, titleHeight), wrap: true);
+        HubDrawing.Text(g, Module.Description, body, Palette.Muted, new(24, 190 + titleHeight, w - 48, h - titleHeight - 272), wrap: true);
+        using var separator = new Pen(Palette.Border); g.DrawLine(separator, 24, h - 64, w - 24, h - 64);
+        HubDrawing.Text(g, "Otevřít modul", action, ink, new(24, h - 53, w - 80, 36));
+        HubDrawing.Icon(g, HubIcon.Arrow, new(w - 48 + (Hovered ? 3 : 0), h - 45, 20, 20), ink);
     }
 }

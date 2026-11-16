@@ -6,6 +6,8 @@ namespace RadimHub.Shell.UI;
 public sealed record ShellPalette(Color Canvas, Color Chrome, Color Surface, Color Hover,
     Color Accent, Color AccentLight, Color Text, Color Muted, Color Border, Color Error)
 {
+    public bool IsDark => Canvas.GetBrightness() < .5f;
+    public Color PrimaryText => IsDark ? Canvas : Color.White;
     private static Color Hex(int rgb) => Color.FromArgb(255, Color.FromArgb(rgb));
     public static ShellPalette For(HubTheme theme) => theme == HubTheme.Dark
         ? new(Hex(0x101D2B), Hex(0x172A3B), Hex(0x203549), Hex(0x28566A),

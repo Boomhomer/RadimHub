@@ -41,7 +41,7 @@ public class HubButton : Button
         using var shape = HubDrawing.Rounded(new(1, 1, w - 2, h - 2), 8);
         Color fill = Primary ? Palette.Accent : _hover || _pressed ? Palette.Hover : BackColor;
         using var brush = new SolidBrush(fill); g.FillPath(brush, shape);
-        Color text = Enabled ? Primary ? Color.White : Palette.Text : Palette.Muted;
+        Color text = Enabled ? Primary ? Palette.PrimaryText : Palette.Text : Palette.Muted;
         if (Icon is HubIcon icon) HubDrawing.Icon(g, icon, new(string.IsNullOrEmpty(Text) ? (w - 20) / 2 : 12, (h - 20) / 2, 20, 20), text);
         using var font = HubDrawing.Font(13, FontStyle.Bold);
         if (!string.IsNullOrEmpty(Text)) HubDrawing.Text(g, Text.Replace("&", ""), font, text,

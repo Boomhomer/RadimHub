@@ -9,6 +9,8 @@ sidebaru a stavovou lištu (34 px). Domovská obrazovka má samostatnou typograf
 hierarchii, celoplošně klikatelné karty a responzivní mřížku s 1–3 sloupci.
 Počet řádků není omezený. Dlouhé názvy a popisy zvětšují výšku celého řádku karet;
 na nízkém okně je obsah dostupný vertikálním scrollováním.
+Počet sloupců respektuje také počet modulů: dvě karty využijí celý centrovaný
+řádek, místo aby zůstal prázdný prostor pro třetí kartu.
 
 Tmavá paleta odpovídá zadání (#101D2B, #172A3B, #203549, #28566A,
 #21B7AA, #70DDD0, #F2F5F7, #ACBDCB, #304354). Světlý motiv používá světlé
@@ -22,6 +24,13 @@ vektory na společné mřížce, bez závislosti na fontových symbolech nebo em
 - `HubButton` / `HubIconButton`: vlastní vykreslování nad standardním WinForms
   Button; zachovaná aktivace Enter/mezerníkem, Tab, UI Automation a accessible name.
 - `ModuleCard`: metadata modulu, výpočet výšky podle textu, hover a focus.
+- `ModuleVisualProfile` / `ModuleIllustration`: vizuální identity pouze ve vrstvě
+  Shellu. Rozcestník používá teal #21B7AA / #70DDD0 a propojené uzly s cestami;
+  Image Converter fialovou #8B8CF8 a vrstvené obrazové rámečky. Neznámé ID dostane
+  neutrální modrý profil s motivem pracovní plochy. Ilustrace jsou vektorové,
+  oddělené od textu a nezavádějí další ovládací prvky ani časovače. Hover zesílí
+  vlastní akcent a kresbu, focus zvýrazní obrys barvou daného profilu. Karta
+  s fokusem má obrys vždy viditelný, nezávisle na systémovém skrytí klávesových nápověd.
 - `HubHome`: rozložení karet, scrollování a úvodní texty.
 - `HubHeader`: značka, návrat Domů, jméno a verze modulu, nastavení a informace.
 - `HubStatusBar`: aktuální stav, počet běžících úloh a poslední úloha. Kompletní
@@ -51,6 +60,11 @@ navigaci kartami a Domů bez ztráty stavu, oba motivy a hranici vzhledu modulů
 potvrzení/storno dialogu nastavení, devět karet s dlouhými texty při šířkách
 1280/800/520 px, minimální velikost okna, Tab/Enter/mezerník a úplnou chybu
 delší než 2 000 znaků v dialogu Podrobnosti.
+`ModuleIdentityTests` navíc kontrolují přiřazení i fallback profilů, odlišnost
+akcentů, kontrast důležitých textů a CTA proti vykreslenému povrchu v obou motivech
+a při hoveru (minimálně 4,5 : 1), skutečné vykreslení focus ringu a vyplnění řádku
+dvěma kartami v širokém okně. Kontrast primárních tlačítek má vlastní kontrolu;
+v tmavém motivu používají tmavý text na tyrkysové místo bílého.
 
 Původní servisní a UI scénáře jsou zachované. Screenshoty jsou skutečné výřezy
 otevřeného WinForms okna získané přes PrintWindow (klientská plocha), nikoli
@@ -64,7 +78,8 @@ dotnet run --project tests/RadimHub.Tests --configuration Release --no-build -- 
 Výsledky ověření na Windows / .NET 10:
 - Release build: 0 chyb, 0 upozornění.
 - Servisní regrese: 54 úspěšných, 0 chyb.
-- Celý UI běh: 29 úspěšných, 0 chyb (22 původních + 7 nových scénářů).
+- Celý UI běh: 33 úspěšných, 0 chyb (22 původních + 11 scénářů Shellu,
+  včetně 4 scénářů vizuálních identit).
 
 ![Domů – tmavý motiv](screenshots/home-dark.png)
 ![Domů – světlý motiv](screenshots/home-light.png)

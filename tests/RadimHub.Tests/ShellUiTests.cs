@@ -19,6 +19,7 @@ internal static class ShellUiTests
         run("UI: minimum Shell keeps navigation and all cards reachable", Minimum);
         run("UI: Tab, Space and Enter activate accessible Shell buttons", Keyboard);
         run("UI: full task errors remain available in status details", Errors);
+        ModuleIdentityTests.Register(run);
         if (screenshots is not null) run("UI: capture actual dark and light home windows", () => Screenshots(screenshots));
     }
     private static void Check(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
