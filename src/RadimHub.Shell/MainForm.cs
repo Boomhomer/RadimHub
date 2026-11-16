@@ -17,6 +17,7 @@ public sealed class MainForm : Form
     private readonly Label _status;
     private readonly TableLayoutPanel _root = new() { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, Padding = Padding.Empty, Margin = Padding.Empty };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 150 };
+    private Icon _applicationIcon = BrandingAssets.CreateIcon(32);
     private HubTheme _theme;
     private bool _closing;
     private bool _closeRetryRequested;
@@ -32,7 +33,7 @@ public sealed class MainForm : Form
         _host.ActivationRequested += OpenModule;
         SettingsLoad loaded = settingsStore.Load();
         _theme = loaded.Settings.Theme;
-        Text = "RadimHub"; MinimumSize = new Size(840,600);
+        Text = "RadimHub"; Icon = _applicationIcon; MinimumSize = new Size(840,600);
         Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.Manual;
         Rectangle requested = new(loaded.Settings.X, loaded.Settings.Y, loaded.Settings.Width, loaded.Settings.Height);
@@ -46,11 +47,11 @@ public sealed class MainForm : Form
         _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         _homeButton.Click += (_, _) => ShowHome();
         _header.SettingsButton.Click += (_, _) => ShowSettings();
-        _header.AboutButton.Click += (_, _) => MessageBox.Show(this,
-            "RadimHub Shell  " + ComponentVersion.Of(typeof(MainForm)) + "\n" +
-            "Core  " + ComponentVersion.Of(typeof(ModuleHost)) + "\nContracts  " + ComponentVersion.Of(typeof(IModule)) +
-            "\n\n" + string.Join("\n", _host.Available.Select(module => module.Name + "  " + module.Version)) +
-            "\n\nSpolečné API: " + ModuleApi.Version, "O aplikaci", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        _header.AboutButton.Click += (_, _) =>
+        {
+            using var dialog = new AboutDialog(_host.Available, _theme);
+            dialog.ShowDialog(this);
+        };
         _header.Margin = _workspace.Margin = _statusBar.Margin = Padding.Empty;
         _root.Controls.Add(_header,0,0); _root.Controls.Add(_workspace,0,1); _root.Controls.Add(_statusBar,0,2);
         Controls.Add(_root);
@@ -114,7 +115,17 @@ public sealed class MainForm : Form
     protected override void OnDpiChanged(DpiChangedEventArgs e)
     {
         base.OnDpiChanged(e); UpdateChromeScale();
+        UpdateBrandIcon();
         if (_host.ActiveId is string id && !_shutdownRequested) OpenModule(id);
+    }
+    protected override void OnHandleCreated(EventArgs e)
+    { base.OnHandleCreated(e); UpdateBrandIcon(); }
+    private void UpdateBrandIcon()
+    {
+        Icon previous = _applicationIcon;
+        _applicationIcon = BrandingAssets.CreateIcon(Math.Clamp((int)Math.Round(32 * DeviceDpi / 96f), 16, 256));
+        Icon = _applicationIcon;
+        previous.Dispose();
     }
     private void ShowSettings()
     {
@@ -239,5 +250,6 @@ public sealed class MainForm : Form
             _timer.Dispose(); _host.Dispose(); _tasks.Dispose();
         }
         base.Dispose(disposing);
+        if (disposing) _applicationIcon.Dispose();
     }
 }

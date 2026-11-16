@@ -17,6 +17,8 @@ Tmavá paleta odpovídá zadání (#101D2B, #172A3B, #203549, #28566A,
 pozadí, bílé povrchy, tmavý text a tmavší tyrkysový akcent. Border je neutrální;
 akcent zdůrazňuje ikony, akce a klávesnicový focus. Ikony jsou vykreslené
 vektory na společné mřížce, bez závislosti na fontových symbolech nebo emoji.
+Značku v hlavičce následně nahradila [oficiální ikona RadimHubu](RADIMHUB_BRANDING.md);
+stejná integrace přidává logo do dialogu O aplikaci a ikonu Windows do EXE.
 
 ## Rozdělení komponent
 

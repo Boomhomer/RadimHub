@@ -12,6 +12,7 @@ public sealed class HubHeader : UserControl
     private readonly Label _version = new() { AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly ToolTip _tips = new();
     private readonly Font _headingFont = new("Segoe UI", 10.5f, FontStyle.Bold);
+    private readonly Bitmap _brandSymbol = BrandingAssets.CreateSymbol();
     private ShellPalette _palette = ShellPalette.For(HubTheme.Dark);
     private bool _inModule;
     public HubHeader()
@@ -64,8 +65,8 @@ public sealed class HubHeader : UserControl
         using var line = new Pen(_palette.Border);
         e.Graphics.DrawLine(line, 0, Height - 1, Width, Height - 1);
         if (_inModule) e.Graphics.DrawLine(line, 134 * s, 18 * s, 134 * s, Height - 18 * s);
-        else HubDrawing.Icon(e.Graphics, HubIcon.Hub, new(24 * s, (Height - 26 * s) / 2, 26 * s, 26 * s), _palette.Accent);
+        else BrandingAssets.DrawImage(e.Graphics, _brandSymbol, new(22 * s, (Height - 30 * s) / 2, 30 * s, 30 * s));
     }
     protected override void Dispose(bool disposing)
-    { if (disposing) { _tips.Dispose(); _headingFont.Dispose(); } base.Dispose(disposing); }
+    { if (disposing) { _tips.Dispose(); _headingFont.Dispose(); _brandSymbol.Dispose(); } base.Dispose(disposing); }
 }
