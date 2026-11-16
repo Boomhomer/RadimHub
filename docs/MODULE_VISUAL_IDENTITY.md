@@ -1,29 +1,51 @@
-# Sjednocení vizuální identity Rozcestníku
+# Artwork Rozcestníku a pozadí brand panelu
 
-Pracovní větev: `feature/module-visual-identity`. Výchozí `main`:
-`fabf0da19d5740fe073098e75a7f86830d97c08d`, včetně schváleného oficiálního brandingu RH.
+Pracovní větev: `feature/module-visual-identity`. Tato etapa pokračuje z commitu
+`3a10099201e5787254d322321a7b446572004a7d`, který již sjednotil malou značku.
+Předmětem této změny je velký artwork a skutečné pozadí sidebaru.
 
-## Rozsah změny
+## Výsledek
 
-Hlavička sidebaru Rozcestníku používá vektorovou kompaktní síť s dominantním
-středem a čtyřmi okolními uzly. Tentýž znak je v malém poli domovské karty.
-Sdílí polohy uzlů, barvy i kreslicí kód s původní velkou ilustrací. Malá značka
-vynechává vnitřní detaily, oběžné spojnice a dekorace velké varianty.
+Hero na domovské kartě tvoří symetrická síť s dominantním středovým hubem,
+čtyřmi stejnými okolními uzly a logicky zakřivenými spojnicemi. Jemné svislé
+vazby propojují sousední nástroje. Zmizely náhodné křížky, oběžné oblouky,
+drobné čárky uvnitř uzlů i další ikonka uvnitř centrálního uzlu.
 
-`Legacy/Form1.cs` pouze vyměňuje PictureBox za `ModuleBrandMark` a odstraňuje
-nepotřebné načítání a uvolňování `_applicationLogo`. `AppIcon`, původní vložené
-PNG/ICO i původní tray ikona zůstávají zachované. Beze změn jsou také texty,
-šířka sidebaru, skupiny, navigace, hledání, data a bezpečné ukončování.
+`ModuleBrandPanel` používá stejný velký artwork jako vlastní vykreslované
+pozadí. Větší kompozice zabírá šířku horní části sidebaru; není uzavřená
+v poli malé značky. Používá nižší opacitu, povolený částečný ořez a prolnutí
+do podkladu. Název a podtitul chrání samostatná zóna a jemné prolnutí.
+Přechod do navigace je rovněž prolnutý. Brand řádek má 164 místo 94 logických
+px; šířka sidebaru 236 px, skupiny, jejich chování a scrollování zůstávají.
 
-Stávající `ModuleVisualProfile` a `ModuleIllustration` jsou adaptéry nad jediným
-zdrojem `src/Shared/VisualIdentity`. Dva malé interní zdrojové soubory se linkují
-do Shellu a modulu, takže nevzniká nová runtime assembly ani závislost modulu
-na Shellu. Jde o úmyslný kompromis sdílení zdrojů namísto širšího refaktoringu.
-Závazná pravidla jsou v [designovém standardu](MODULE_DESIGN_GUIDELINES.md).
+Malá značka zůstala na stejném místě a ve stejné tyrkysové identitě. Její
+topologie se odvozuje z aktualizované společné geometrie, aby nešlo o třetí
+nezávislou kresbu. Nejde o další výměnu ikon ani novou navigační akci.
 
-Oficiální RH, EXE a ikony hlavního okna se nemění. Image Converter zůstává
-dosavadním placeholderem a jeho UI se nemění. Jeho profil má připravený motiv
-vrstev i kompaktní variantu pro budoucí skutečnou pracovní plochu.
+## Jediný zdroj a režimy
+
+`src/Shared/VisualIdentity/ConnectionArtwork.cs` obsahuje model
+`ConnectionGeometry.Default`: plátno, uzly, jejich rozměry a rohy, vazby
+a parametr zakřivení. Všechny varianty procházejí stejný model a kreslicí kód:
+
+| Režim | Použití | Zpracování |
+| --- | --- | --- |
+| Hero | Domovská karta | Celá kompozice, rovnoměrné měřítko, detail hubu a sekundární vazby |
+| Background | Horní brand panel | Vyplnění prostoru s clippingem, nižší opacita, chráněné texty |
+| Compact | Dosavadní malá značka | Čtvercová projekce téže sítě, pouze hlavní vazby, bez drobných detailů |
+
+Změna polohy, počtu nebo tvaru uzlů a zakřivení se provádí pouze v modelu;
+případné vazby nového uzlu se definují tamtéž. Není nutné synchronizovat tři
+sady souřadnic. Režimy mohou měnit projekci, intenzitu a úroveň detailu,
+nikoli udržovat vlastní kopii sítě. Renderer obnovuje stav Graphics a dodržuje
+svůj i nadřazený clip. Panel se překresluje při změně rozměrů, DPI a motivu,
+bez časovačů a animací.
+
+Zůstává zdrojové sdílení přes Compile/Link. Malé interní typy se překládají
+do Shellu i modulu; nevznikla nová runtime knihovna ani závislost modulu na
+Shellu. Jedná se o stejný kompromis jako v předchozí etapě. Modulové API,
+životní cyklus, datové cesty, schéma 4 a ukládání se nemění.
+Trvalý postup popisuje [designový standard](MODULE_DESIGN_GUIDELINES.md).
 
 ## Ověření
 
@@ -34,49 +56,60 @@ dotnet run --project tests/RadimHub.Tests --configuration Release --no-build -- 
 dotnet run --project tests/RadimHub.Tests --configuration Release --no-build -- --module-design --screenshots docs/screenshots
 ```
 
-Skutečné výsledky závěrečného ověření na Windows / .NET 10:
+Skutečné výsledky finálního ověření na Windows / .NET 10:
 
 | Ověření | Výsledek |
 | --- | --- |
 | Release build celé solution | 0 chyb, 0 upozornění |
-| Všechny servisní regrese | 58 úspěšných, 0 chyb |
-| Všechny UI regrese | 46 úspěšných, 0 chyb |
-| Cílený běh identity včetně snímků | 6 úspěšných, 0 chyb |
-| Pixelové porovnání velkých ilustrací s výchozím main | 36 shodných vykreslení |
+| Všechny servisní regrese | 61 úspěšných, 0 chyb |
+| Všechny UI regrese | 47 úspěšných, 0 chyb |
+| Cílený běh včetně snímků | 10 úspěšných, 0 chyb |
+| Porovnání nezměněných motivů s výchozím commitem | 36 shodných vykreslení |
 
-Nové regrese jsou zahrnuté v úplných sadách (2 servisní a 3 UI); cílený běh
-navíc pořizuje skutečné screenshoty.
+Cílené regrese jsou součástí úplných sad; zvláštní běh navíc pořizuje snímky.
 
-`ModuleDesignTests` ověřují shodu sdílených profilů v obou assembly, fallback,
-nepřítomnost závislosti modulu na Shellu, vykreslení značek při 100/125/150/200 %,
-čitelnost všech pěti uzlů, kontrast a bezpečné okraje. UI testy kontrolují nový
-znak, nepřítomnost starého PictureBoxu, dostupnost původních prostředků a ikony,
-texty, oba motivy, zachování instance/stavu i původních bajtů `links.json`.
-Rozložení se kontroluje při minimu Shellu i rozměrech 1280 × 920 a 1600 × 1000.
-Stávající brandingové a tray regrese navíc ověřují původní skutečnou NotifyIcon
-a bezpečné zavírání. Vše používá izolovaná dočasná data bez skutečného hotkey.
+Nové testy ověřují změnu pozice hubu, přidání uzlu, zakřivení a velikosti/rohů
+na kopii modelu. Každá změna se musí projevit ve všech třech režimech. Dále
+ověřují shodu geometrie mezi assembly, čtyři měřítka 100/125/150/200 %, alfa
+hierarchii režimů, vlastní i nadřazený clipping a obnovení transformace.
 
-Jednorázové pixelové porovnání proti kódu z výchozího `main` ověřilo 36 velkých
-ilustrací (3 profily × 2 motivy × běžný/zvýrazněný stav × 3 rozměry). Všechny
-jsou pixelově shodné; přesun kresby tedy nemění velké ilustrace ani Image Converter.
+UI test vyžaduje skutečně velkou a rozpoznatelnou dekorativní síť pod zónou
+malé značky, ne pouze několik obarvených pixelů. Přes celé pozadí pod každým
+textem kontroluje kontrast nejméně 4,5 : 1. Stávající testy dále ověřují oba
+motivy, zachování instance pracovního prostředí, navigaci, minimum okna,
+původní tray ikonu, bezpečné ukončení a nezměněné bajty dat.
 
-Testy měří geometrii při čtyřech měřítkách vykreslení. Přesun mezi fyzickými
-monitory s různým DPI nebyl simulován; vyžaduje samostatnou ruční kontrolu.
+Jednorázové porovnání kódu proti `3a10099` potvrdilo 36 pixelově shodných
+vykreslení **Image Converteru a fallbacku** (24 Hero a 12 Compact). Osm jejich
+schválených pixelových digestů je navíc součástí trvalé regrese. Historický
+pixelový vzhled Rozcestníku se nevyžaduje, protože právě ten je záměrně změněn.
+
+Všechna data testů jsou izolovaná v dočasných adresářích. Skutečný osobní
+`links.json` se nepoužívá. Geometrie se testuje ve čtyřech měřítkách; fyzický
+přesun mezi monitory s různým DPI nebyl simulován a vyžaduje ruční kontrolu.
 
 ## Skutečné screenshoty
 
-Následující snímky pocházejí z otevřeného WinForms okna přes `PrintWindow`.
-Sidebar a karta jsou přesné výřezy klientské plochy téhož okna, nikoli makety.
-Zobrazené položky a cesty jsou výhradně testovací.
+Jde o otevřenou WinForms aplikaci zachycenou přes PrintWindow. Hero a brand
+panel jsou přesné výřezy její klientské plochy. Porovnání pouze vedle sebe
+skládá tyto skutečné snímky v původní velikosti, nikoli makety nebo návrhy.
 
-| Motiv | Sidebar | Pracovní plocha | Domovská karta |
-| --- | --- | --- | --- |
-| Tmavý | [Snímek](screenshots/module-identity-sidebar-dark.png) | [Snímek](screenshots/module-identity-workspace-dark.png) | [Snímek](screenshots/module-identity-card-dark.png) |
-| Světlý | [Snímek](screenshots/module-identity-sidebar-light.png) | [Snímek](screenshots/module-identity-workspace-light.png) | [Snímek](screenshots/module-identity-card-light.png) |
+| Motiv | Hero – karta | Background – brand panel | Celá pracovní plocha | Přímé porovnání |
+| --- | --- | --- | --- | --- |
+| Tmavý | [Snímek](screenshots/artwork-hero-dark.png) | [Snímek](screenshots/artwork-background-dark.png) | [Snímek](screenshots/artwork-workspace-dark.png) | [Hero / Background](screenshots/artwork-comparison-dark.png) |
+| Světlý | [Snímek](screenshots/artwork-hero-light.png) | [Snímek](screenshots/artwork-background-light.png) | [Snímek](screenshots/artwork-workspace-light.png) | [Hero / Background](screenshots/artwork-comparison-light.png) |
 
-## Verze
+![Hero a Background – tmavý motiv](screenshots/artwork-comparison-dark.png)
+![Hero a Background – světlý motiv](screenshots/artwork-comparison-light.png)
 
-Verze jsou beze změny: Shell 0.2.0, Rozcestník 1.10.0 a ostatní komponenty 0.1.0.
-Pro samostatné schválení při review je navržena verze integrovaného Rozcestníku
-**1.11.0**, protože se viditelně mění jeho značka a způsob sdílení identity.
-Navýšení ani úprava CHANGELOG se v této etapě neprovádí.
+Sidebar je nadále tmavý v obou motivech. Značka i pozadí proto používají
+barvy pro skutečný tmavý podklad. Texty **ROZCESTNÍK** a **Vše důležité po ruce**
+zůstávají dominantní; na snímku je zároveň jednoznačně vidět velká síť v pozadí.
+
+## Zachovaný rozsah a verze
+
+Oficiální RH, EXE a ikony hlavního okna se nemění. Původní `AppIcon`, vložené
+PNG/ICO Rozcestníku a tray zůstávají. Image Converter ani fallback nedostaly
+redesign a nepřibyl nový modul. Samostatný repozitář Rozcestníku je nedotčený.
+Verze a CHANGELOG jsou beze změn: Shell 0.2.0, Rozcestník 1.10.0,
+Core/Contracts/Image Converter 0.1.0.

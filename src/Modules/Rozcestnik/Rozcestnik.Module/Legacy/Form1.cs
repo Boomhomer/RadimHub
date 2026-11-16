@@ -349,16 +349,15 @@ public partial class Form1 : UserControl
             BackColor = Color.Transparent
         };
 
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 94F));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 164F));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 50F));
 
-        var logoPanel = new Panel
+        var logoPanel = UiTheme.Bind(this, new ModuleBrandPanel
         {
             Dock = DockStyle.Fill,
-            BackColor = Color.Transparent
-        };
+        }, (c, p) => c.ApplyPalette(p));
 
         var brandLogo = UiTheme.Bind(this, new ModuleBrandMark
         {

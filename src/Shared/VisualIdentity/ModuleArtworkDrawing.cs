@@ -4,21 +4,33 @@ namespace RadimHub.VisualIdentity;
 
 internal static class ModuleArtworkDrawing
 {
-    private static readonly PointF Center = new(104, 79);
-    private static readonly PointF[] Satellites = [new(40, 35), new(181, 30), new(194, 118), new(35, 127)];
     // Decorative artwork has no child controls, hit targets, tasks or animation timers.
     // The three compositions share a 224 x 144 coordinate space and scale with the card.
     public static void DrawIllustration(Graphics g, RectangleF bounds, ModuleMotif motif, Color ink, bool emphasized)
+        => Draw(g, bounds, motif, ink, ink, ArtworkMode.Hero, emphasized);
+
+    public static void Draw(Graphics g, RectangleF bounds, ModuleMotif motif, Color ink, Color accent, ArtworkMode mode, bool emphasized = false)
+    {
+        if (motif == ModuleMotif.Connections)
+            ConnectionArtwork.Draw(g, bounds, ConnectionGeometry.Default, mode, ink, accent, emphasized);
+        else if (mode == ArtworkMode.Compact) DrawCompact(g, bounds, motif, ink, accent);
+        else if (mode == ArtworkMode.Background)
+        {
+            var state = g.Save();
+            try { g.SetClip(bounds, CombineMode.Intersect); DrawLarge(g, bounds, motif, ink, 64); }
+            finally { g.Restore(state); }
+        }
+        else DrawLarge(g, bounds, motif, ink, emphasized ? 210 : 140);
+    }
+    private static void DrawLarge(Graphics g, RectangleF bounds, ModuleMotif motif, Color ink, int opacity)
     {
         var state = g.Save();
         try
         {
             g.TranslateTransform(bounds.X, bounds.Y); g.ScaleTransform(bounds.Width / 224, bounds.Height / 144);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            int opacity = emphasized ? 210 : 140;
             switch (motif)
             {
-                case ModuleMotif.Connections: Connections(g, ink, opacity); break;
                 case ModuleMotif.ImageLayers: Images(g, ink, opacity); break;
                 default: Workspace(g, ink, opacity); break;
             }
@@ -27,27 +39,6 @@ internal static class ModuleArtworkDrawing
     }
     private static Pen Stroke(Color ink, int opacity, float width = 1.5f) =>
         new(Color.FromArgb(opacity, ink), width) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
-    private static void Connections(Graphics g, Color ink, int opacity)
-    {
-        using var route = Stroke(ink, opacity, 1.8f);
-        using var faint = Stroke(ink, opacity / 4, 1);
-        g.DrawBezier(route, Satellites[0], new(76, 35), new(57, 79), Center);
-        g.DrawBezier(route, Center, new(142, 79), new(136, 30), Satellites[1]);
-        g.DrawBezier(route, Center, new(151, 79), new(154, 118), Satellites[2]);
-        g.DrawBezier(route, Center, new(71, 79), new(78, 127), Satellites[3]);
-        g.DrawBezier(faint, 43, 35, 109, -9, 171, -2, 194, 118);
-        g.DrawBezier(faint, 35, 127, 115, 155, 154, 151, 194, 118);
-        Node(g, new(24, 21, 30, 28), ink, opacity, false);
-        Node(g, new(166, 16, 30, 28), ink, opacity, false);
-        Node(g, new(179, 104, 30, 28), ink, opacity, false);
-        Node(g, new(21, 113, 28, 26), ink, opacity, false);
-        Node(g, new(84, 59, 40, 40), ink, opacity, true);
-        using var dot = new SolidBrush(Color.FromArgb(opacity, ink));
-        g.FillEllipse(dot, 66, 50, 4, 4); g.FillEllipse(dot, 143, 47, 4, 4);
-        g.FillEllipse(dot, 151, 99, 4, 4);
-        using var pin = Stroke(ink, opacity / 2, 1);
-        g.DrawLine(pin, 208, 57, 216, 57); g.DrawLine(pin, 212, 53, 212, 61);
-    }
     private static void Node(Graphics g, RectangleF rect, Color ink, int opacity, bool center)
     {
         using var path = Rounded(rect, center ? 10 : 7);
@@ -106,6 +97,11 @@ internal static class ModuleArtworkDrawing
     // uniformly and stays inside its bounds at every supported DPI.
     public static void DrawCompact(Graphics g, RectangleF bounds, ModuleMotif motif, Color ink, Color accent)
     {
+        if (motif == ModuleMotif.Connections)
+        {
+            ConnectionArtwork.Draw(g, bounds, ConnectionGeometry.Default, ArtworkMode.Compact, ink, accent);
+            return;
+        }
         float scale = Math.Min(bounds.Width, bounds.Height) / 40;
         if (scale <= 0) return;
         var state = g.Save();
@@ -115,27 +111,7 @@ internal static class ModuleArtworkDrawing
             g.ScaleTransform(scale, scale); g.SmoothingMode = SmoothingMode.AntiAlias;
             using var line = Stroke(ink, 255, 1.8f);
             using var fill = new SolidBrush(accent);
-            if (motif == ModuleMotif.Connections)
-            {
-                // The same five anchors as the large composition, rebalanced into
-                // a square. Connections remain visible; the central node is dominant.
-                PointF Compact(PointF point) => new(point.X / 224 * 40, point.Y / 144 * 40);
-                PointF center = Compact(Center);
-                foreach (PointF anchor in Satellites)
-                {
-                    PointF point = Compact(anchor);
-                    g.DrawBezier(line, point, new(center.X, point.Y), new(point.X, center.Y), center);
-                }
-                foreach (PointF anchor in Satellites)
-                {
-                    PointF point = Compact(anchor);
-                    using var node = Rounded(new(point.X - 3, point.Y - 3, 6, 6), 1.7f);
-                    g.FillPath(fill, node); g.DrawPath(line, node);
-                }
-                using var hub = Rounded(new(center.X - 6, center.Y - 6, 12, 12), 3);
-                g.FillPath(fill, hub); g.DrawPath(line, hub);
-            }
-            else if (motif == ModuleMotif.ImageLayers)
+            if (motif == ModuleMotif.ImageLayers)
             {
                 using var back = Rounded(new(4, 7, 25, 23), 3);
                 using var front = Rounded(new(11, 12, 25, 23), 3);

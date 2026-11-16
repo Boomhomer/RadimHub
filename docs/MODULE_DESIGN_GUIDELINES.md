@@ -20,31 +20,53 @@ původní tray ikona Rozcestníku se touto změnou sidebaru nenahrazuje.
 | --- | --- |
 | Akcent | Hlavní rozpoznávací barva a vhodná varianta pro světlý povrch |
 | Velká ilustrace | Motiv domovské karty vyjadřující účel modulu |
-| Kompaktní značka | Zjednodušená verze téhož motivu pro pracovní prostředí |
+| Background | Velká dekorativní kresba téhož motivu v pracovním prostředí |
+| Kompaktní značka | Zjednodušená verze téhož motivu pro malé rozměry |
 | Tmavá varianta | Čitelné obrysy, výplně a akcenty na tmavém povrchu |
 | Světlá varianta | Tmavší kresba s dostatečným kontrastem na světlém povrchu |
 | Fallback | Neutrální pracovní motiv při neznámém ID nebo chybějícím profilu |
 
 Profily a vlastní kresby mají jediný zdroj v `src/Shared/VisualIdentity/`.
 `ModuleIdentity.For(moduleId)` obsahuje současné profily a fallback.
-`ModuleArtworkDrawing` obsahuje velkou i kompaktní kresbu. Shell nad tímto
+`ModuleArtworkDrawing` rozlišuje režimy Hero, Background a Compact. Shell nad tímto
 zdrojem ponechává dosavadní adaptér `ModuleVisualProfile`, `ModuleIllustration`
 a komponentu `ModuleCard`.
 
-## 3. Velká ilustrace a kompaktní značka
+## 3. Jediná geometrie a tři režimy
 
-Velká ilustrace může obsahovat prostorovou kompozici, další spojnice, jemné
+**Hero** je velká ilustrace domovské karty. Může obsahovat prostorovou kompozici, další spojnice, jemné
 dekorace, průsvitné vrstvy nebo detaily uzlů. Musí zůstat oddělená od textů,
 čísel verze a akcí karty. Nepřidává ovládací prvky ani vlastní časovače.
 
-Kompaktní značka zachovává základní geometrii a charakter stejné ilustrace.
+**Background** je velká dekorativní kresba za obsahem brand panelu nebo vhodné
+části pracovní plochy. Používá stejnou síť, jinou velikost a nižší opacitu.
+Může použít vyplnění plochy s částečným ořezem; vždy musí respektovat clip
+panelu. Texty chrání umístění kresby a prolnutí do podkladu. Nenahrazuje se
+samostatnou druhou ikonou ani bitmapovým pozadím.
+
+**Compact** zachovává základní geometrii a charakter stejné ilustrace.
 Není samostatně navrženou volnou variací ani prostým zmenšením celé ilustrace.
 V malé velikosti se vynechávají dekorace a drobné vnitřní čáry. Spojnice musí
 být zřetelné, důležité uzly rozlišitelné a hlavní uzel dominantní.
 
-Rozcestník používá stejné polohy centrálního a čtyř okolních uzlů jako velká
-ilustrace, vyvážené do čtverce. Kompaktní kresbu sdílí malý znak na jeho kartě
-i sidebar. Velká ilustrace si ponechává původní kompozici a dekorace.
+Rozcestník má jediný model `ConnectionGeometry.Default` v `ConnectionArtwork.cs`:
+plátno 224 × 144 jednotek, dominantní středový hub, čtyři symetrické okolní uzly,
+primární spojení a dvě účelné sekundární vazby. Model obsahuje polohy, velikosti,
+poloměry rohů, topologii i parametr zakřivení. Neobsahuje náhodné křížky, oběžné
+oblouky ani miniatury dalších ikon.
+
+`ConnectionArtwork.Draw` promítá tento model do všech tří režimů. Hero zachovává
+poměr stran a přidává detail středu i sekundární vazby. Background vyplní
+svou plochu s povoleným ořezem a zeslabí kresbu. Compact promítne stejné uzly
+do čtverce 40 jednotek, zachová primární vazby a vynechá dekorativní detaily.
+Velikosti a rohy uzlů se stále odvozují z modelu; neexistují další souřadnice
+nebo samostatné sady geometrie pro kartu, sidebar a malou značku.
+
+Při budoucí úpravě změnit uzly, jejich rozměry/rohy nebo zakřivení pouze
+v modelu; při přidání uzlu definovat jeho vazby v témže modelu. Vykreslení
+všech režimů změnu automaticky převezme. Nepřekreslovat motiv ručně do další
+třídy ani PNG. Regrese ověřují i změnu pozice, počtu uzlů, tvaru a spojnic
+na kopii modelu a její promítnutí do všech tří režimů.
 
 ## 4. Akcenty a současné příklady
 
@@ -58,9 +80,11 @@ Akcent se používá účelně, nikoli na každý obrys nebo celý povrch. Barvy
 být jediným prostředkem rozlišení: modul má také název, popis a vlastní motiv.
 Texty a funkční ikony si ponechávají význam i bez rozpoznání barvy.
 
-Image Converter zůstává zástupným modulem. Profil má připravenou kompaktní
-variantu vrstvených obrazů, ale tato etapa nepřidává jeho pracovní UI ani
-konverzní funkce. Až vznikne skutečná pracovní plocha, použije tuto identitu.
+Image Converter zůstává zástupným modulem. Jeho dosavadní kresba vrstev,
+kompaktní varianta a UI se v této etapě nemění. Společný renderer nabízí
+režim Background i pro dekorativní motivy. Až vznikne skutečná pracovní plocha,
+naváže na stejnou identitu a stejný princip jediného geometrického modelu;
+tato etapa nepřidává jeho pracovní UI ani konverzní funkce.
 
 ## 5. Tmavý a světlý motiv
 
@@ -81,9 +105,14 @@ Modul se sidebarem umístí kompaktní značku do jeho hlavičky nebo úvodní �
 Modul bez sidebaru ji může umístit do přirozené hlavičky pracovní plochy.
 Nevytváří se globální sidebar RadimHubu ani povinný jednotný layout modulů.
 
-U Rozcestníku zůstává stávající šířka sloupce sidebaru 236 logických px,
-rozložení skupin i texty **ROZCESTNÍK** a **Vše důležité po ruce**. Symbol
-zabírá 36 logických px uvnitř původního prostoru 42 × 42 px. Značka není novou
+U Rozcestníku zůstávají stávající šířka sloupce sidebaru 236 logických px
+a texty **ROZCESTNÍK** a **Vše důležité po ruce**. Horní brand řádek má nově
+164 logických px místo 94; obsahuje dobře viditelné velké pozadí, nezvětšuje
+šířku sidebaru a ponechává skupinám jejich navigaci a scrollování. Pozadí se
+kreslí přímo v `ModuleBrandPanel.OnPaintBackground`, s chráněnou zónou textu
+a prolnutím do navigace. Malý symbol je nadále samostatný doplněk; jeho
+topologie se odvozuje z téhož aktualizovaného modelu.
+Symbol zabírá 36 logických px uvnitř původního prostoru 42 × 42 px. Značka není novou
 navigační akcí a nevstupuje do pořadí klávesy Tab.
 
 ## 7. Kontrast, DPI, malé velikosti a přístupnost
@@ -94,6 +123,10 @@ navigační akcí a nevstupuje do pořadí klávesy Tab.
   32–40 logických px; při zmenšování zachovat rozpoznatelné hlavní prvky.
 - Cílit na kontrast důležitých grafických částí nejméně 3 : 1; významové texty
   a malé důležité obrysy mají cílový kontrast nejméně 4,5 : 1.
+- Background je dekorativní a záměrně méně kontrastní. Přesto musí být v pozadí
+  jasně rozpoznatelný jako velká kompozice. Text má mít přes skutečně vykreslený
+  podklad nejméně 4,5 : 1. Pokud dekorace mizí nebo ruší text, upravit kompozici
+  a intenzitu a znovu pořídit skutečný screenshot.
 - Ověřit minimální velikost hlavního okna, změny rozměrů, dlouhé názvy a to,
   že značka nezasahuje do navigace ani textu.
 - Statické značce dát přístupný název a roli Graphic; nezavádět falešný focus
@@ -118,15 +151,16 @@ grafiku má smysl až při skutečné potřebě, po samostatném schválení arc
 ## 9. Přidání nového modulu
 
 1. Určit účel, stabilní ID, vlastní akcent a snadno rozpoznatelný motiv.
-2. Rozšířit jediný sdílený profil a kresbu obou úrovní. Je-li potřeba nový motiv,
+2. Rozšířit jediný sdílený profil a geometrický model pro tři režimy. Je-li potřeba nový motiv,
    doplnit i jeho mapování v prezentačním adaptéru Shellu. Nevytvářet další registr.
 3. Zachovat neutrální fallback pro neznámé ID. Nevkládat designové příklady
    do seznamu skutečných modulů aplikace.
-4. V projektu modulu připojit sdílené zdroje a použít kompaktní kresbu v místě,
-   které odpovídá jeho vlastnímu rozložení a motivu.
+4. V projektu modulu připojit sdílené zdroje, použít kompaktní značku a podle
+   kompozice také velký Background. Se sidebarem patří do jeho brand oblasti;
+   bez sidebaru může být v hlavičce pracovní plochy. Nenutit modulům sidebar.
 5. Ověřit oba motivy, malou velikost, DPI, kontrast, klávesnici, navigaci,
    zachování stavu i bezpečné ukončení. Používat izolovaná dočasná data.
-6. Přiložit skutečné screenshoty karty a pracovní plochy pro přímé srovnání.
+6. Přiložit skutečné screenshoty karty, background oblasti a pracovní plochy pro přímé srovnání.
    Vlastní verzování modulu řešit při code review, nezvyšovat automaticky Shell.
 
 Možnými budoucími motivy jsou struktury a datové toky pro XML, datové vztahy

@@ -18,11 +18,13 @@ internal static class ModuleDesignTests
         {
             run("Module identity: single shared profiles, fallback and assembly boundaries", Profiles);
             run("Module identity: compact geometry, contrast and 100/125/150/200 percent rendering", Dpi);
+            ArtworkRegressionTests.Register(run);
             return;
         }
         run("UI: sidebar uses accessible vector mark, original texts and original tray icon", Sidebar);
         run("UI: module identity follows themes without rebuilding workspace or changing data", State);
         run("UI: sidebar mark, labels and navigation fit minimum and wide windows", Layout);
+        run("UI: large artwork fills sidebar brand background and keeps text readable", Background);
         if (screenshots is not null) run("UI: actual sidebar, workspace and home card captures", () => Screenshots(screenshots));
     }
     private static void Check(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
@@ -99,9 +101,16 @@ internal static class ModuleDesignTests
             {
                 // Five semantic features must remain distinguishable at the smallest
                 // supported size, not merely produce some non-background pixels.
-                foreach ((float x, float y) in new[] { (.464f, .549f), (.179f, .243f), (.808f, .208f), (.866f, .819f), (.156f, .882f) })
-                    Check(shell.GetPixel((int)Math.Round((4 + 36 * x) * scale), (int)Math.Round((4 + 36 * y) * scale)).ToArgb() == accent.ToArgb(),
+                Type geometryType = Consumers[1].GetType("RadimHub.VisualIdentity.ConnectionGeometry", true)!;
+                object geometry = geometryType.GetProperty("Default")!.GetValue(null)!;
+                SizeF canvas = (SizeF)geometryType.GetProperty("Canvas")!.GetValue(geometry)!;
+                foreach (object node in (System.Collections.IEnumerable)geometryType.GetProperty("Nodes")!.GetValue(geometry)!)
+                {
+                    PointF point = (PointF)node.GetType().GetProperty("Position")!.GetValue(node)!;
+                    Check(shell.GetPixel((int)Math.Round((4 + 36 * point.X / canvas.Width) * scale),
+                        (int)Math.Round((4 + 36 * point.Y / canvas.Height) * scale)).ToArgb() == accent.ToArgb(),
                         "A central/satellite node lost its readable fill at " + scale);
+                }
             }
         }
     }
@@ -145,10 +154,42 @@ internal static class ModuleDesignTests
             if (first.GetPixel(x, y).ToArgb() != second.GetPixel(x, y).ToArgb()) return false;
         return true;
     }
+    private static void Background()
+    {
+        using var session = new Session();
+        var panel = (ModuleBrandPanel)session.Mark.Parent!;
+        foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
+        {
+            session.Shell.SetTheme(theme);
+            Check(ReferenceEquals(panel, session.Mark.Parent) && panel.BackgroundImage is null, "Background replaced the panel or uses a bitmap");
+            using Bitmap window = Capture(session.Shell);
+            Rectangle bounds = session.Shell.RectangleToClient(panel.RectangleToScreen(panel.ClientRectangle));
+            using Bitmap rendered = window.Clone(bounds, PixelFormat.Format32bppArgb);
+            float scale = panel.DeviceDpi / 96f;
+            var points = new List<Point>();
+            for (int y = (int)(58 * scale); y < rendered.Height; y++)
+            for (int x = 0; x < rendered.Width; x++)
+            {
+                Color pixel = rendered.GetPixel(x, y);
+                if (pixel.G > 75 && pixel.G - pixel.R > 25) points.Add(new(x, y));
+            }
+            Check(points.Count > 180 * scale * scale && points.Max(p => p.X) - points.Min(p => p.X) > 130 * scale &&
+                points.Max(p => p.Y) - points.Min(p => p.Y) > 70 * scale, "Only a small/faint symbol is painted instead of a large background network");
+            // Render only the panel's actual background to measure contrast beneath
+            // every label, without counting the label's foreground pixels as background.
+            using var background = new Bitmap(panel.Width, panel.Height); using Graphics g = Graphics.FromImage(background);
+            typeof(ModuleBrandPanel).GetMethod("OnPaintBackground", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(panel, [new PaintEventArgs(g, panel.ClientRectangle)]);
+            foreach (Label label in panel.Controls.OfType<Label>())
+            for (int y = label.Top; y < label.Bottom; y++) for (int x = label.Left; x < label.Right; x++)
+                Check(Ratio(label.ForeColor, background.GetPixel(x, y)) >= 4.5, "Artwork reduces header text contrast");
+        }
+    }
     private static void State()
     {
         using var session = new Session();
         ModuleBrandMark mark = session.Mark; Form1 view = session.View;
+        Control brandPanel = mark.Parent!;
         TextBox search = Field<TextBox>(view, "_searchBox"); search.Text = "Dokumentace";
         FlowLayoutPanel groups = Field<FlowLayoutPanel>(view, "_groupsPanel");
         int generation = Field<int>(view, "_displayGeneration"); Control[] navigation = groups.Controls.Cast<Control>().ToArray();
@@ -157,7 +198,7 @@ internal static class ModuleDesignTests
         {
             session.Shell.SetTheme(theme); session.Shell.ShowHome(); session.Shell.OpenModule("ImageConverter");
             session.Shell.ShowHome(); session.Shell.OpenModule("Rozcestnik");
-            Check(ReferenceEquals(view, session.Module.Screen) && ReferenceEquals(mark, session.Mark), "Theme/navigation recreated workspace or mark");
+            Check(ReferenceEquals(view, session.Module.Screen) && ReferenceEquals(mark, session.Mark) && ReferenceEquals(brandPanel, mark.Parent), "Theme/navigation recreated workspace, mark or background");
             Check(search.Text == "Dokumentace" && navigation.SequenceEqual(groups.Controls.Cast<Control>()) && generation == Field<int>(view, "_displayGeneration"), "Identity refresh reset module state");
             Check(bytes.AsSpan().SequenceEqual(File.ReadAllBytes(session.Path)), "Visual change modified links.json");
         }
@@ -201,11 +242,11 @@ internal static class ModuleDesignTests
             session.Shell.SetTheme(theme); session.Shell.OpenModule("Rozcestnik");
             using (Bitmap bitmap = Capture(session.Shell))
             {
-                bitmap.Save(System.IO.Path.Combine(directory, "module-identity-workspace-" + suffix + ".png"), ImageFormat.Png);
-                Control sidebar = session.Mark.Parent!.Parent!.Parent!;
-                Rectangle bounds = session.Shell.RectangleToClient(sidebar.RectangleToScreen(sidebar.ClientRectangle));
+                bitmap.Save(System.IO.Path.Combine(directory, "artwork-workspace-" + suffix + ".png"), ImageFormat.Png);
+                Control panel = session.Mark.Parent!;
+                Rectangle bounds = session.Shell.RectangleToClient(panel.RectangleToScreen(panel.ClientRectangle));
                 using Bitmap crop = bitmap.Clone(bounds, PixelFormat.Format32bppArgb);
-                crop.Save(System.IO.Path.Combine(directory, "module-identity-sidebar-" + suffix + ".png"), ImageFormat.Png);
+                crop.Save(System.IO.Path.Combine(directory, "artwork-background-" + suffix + ".png"), ImageFormat.Png);
             }
             session.Shell.ShowHome();
             ModuleCard card = Descendants(session.Shell).OfType<ModuleCard>().Single(item => item.Module.Id == "Rozcestnik");
@@ -213,8 +254,21 @@ internal static class ModuleDesignTests
             {
                 Rectangle bounds = session.Shell.RectangleToClient(card.RectangleToScreen(card.ClientRectangle));
                 using Bitmap crop = bitmap.Clone(bounds, PixelFormat.Format32bppArgb);
-                crop.Save(System.IO.Path.Combine(directory, "module-identity-card-" + suffix + ".png"), ImageFormat.Png);
+                crop.Save(System.IO.Path.Combine(directory, "artwork-hero-" + suffix + ".png"), ImageFormat.Png);
             }
+            using var hero = new Bitmap(System.IO.Path.Combine(directory, "artwork-hero-" + suffix + ".png"));
+            using var backdrop = new Bitmap(System.IO.Path.Combine(directory, "artwork-background-" + suffix + ".png"));
+            using var comparison = new Bitmap(hero.Width + backdrop.Width + 48, Math.Max(hero.Height, backdrop.Height) + 56);
+            using (Graphics graphics = Graphics.FromImage(comparison))
+            using (var text = new SolidBrush(ShellPalette.For(theme).Text))
+            using (var font = new Font("Segoe UI", 10))
+            {
+                graphics.Clear(ShellPalette.For(theme).Canvas);
+                graphics.DrawString("Hero – domovská karta", font, text, 16, 12);
+                graphics.DrawString("Background – sidebar", font, text, hero.Width + 32, 12);
+                graphics.DrawImageUnscaled(hero, 16, 40); graphics.DrawImageUnscaled(backdrop, hero.Width + 32, 40);
+            }
+            comparison.Save(System.IO.Path.Combine(directory, "artwork-comparison-" + suffix + ".png"), ImageFormat.Png);
         }
     }
     [DllImport("user32.dll")] private static extern bool PrintWindow(nint window, nint context, uint flags);
