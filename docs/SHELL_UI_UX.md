@@ -45,7 +45,9 @@ Fonty, štětce, pera, cesty a tooltipy mají vymezenou životnost a uvolňován
 události. Stavový automat bezpečného ukončení, časové limity, tray a aktivační
 mechanismus se nemění. Shell nepřebarvuje strom ovládacích prvků modulů;
 volá jejich dosavadní ApplyTheme. `Legacy/Form1.cs`, ModuleHost, TaskService,
-modulové API, ukládání a datová schémata zůstávají beze změn.
+modulové API, ukládání a datová schémata zůstávají beze změn v rámci samotného
+redesignu Shellu. Následnou úpravu palety modulu popisuje
+[sladění Rozcestníku](ROZCESTNIK_UI_ALIGNMENT.md).
 
 ## Ověření
 

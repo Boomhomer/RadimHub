@@ -31,6 +31,8 @@ Výjimkou jsou izolované tray regresní scénáře, které krátce zobrazí tes
 Převzaté testy a opravy po review popisuje `docs/ROZCESTNIK_REVIEW_TESTS.md`.
 Nové komponenty Shellu, responzivní rozložení a skutečné screenshoty obou motivů
 popisuje [dokumentace UI](docs/SHELL_UI_UX.md).
+Synchronizaci vzhledu Rozcestníku a její ověření popisuje
+[sladění modulu se Shellem](docs/ROZCESTNIK_UI_ALIGNMENT.md).
 
 ## Ovládání
 Aplikace vždy začíná kartami modulů. Kliknutí otevře modul v celé pracovní ploše.

@@ -703,16 +703,16 @@ internal sealed class ItemAppearancePreview : Control
         using GraphicsPath shadowPath = RoundedDrawing.CreatePath(
             shadowBounds,
             14);
-        using var shadowBrush = new SolidBrush(UiTheme.CardShadow);
+        using var shadowBrush = new SolidBrush(UiTheme.For(this).CardShadow);
         eventArgs.Graphics.FillPath(shadowBrush, shadowPath);
 
         using GraphicsPath path = RoundedDrawing.CreatePath(bounds, 14);
         using var fillBrush = new LinearGradientBrush(
             bounds,
-            scheme.BoxHighlight,
-            Color.White,
+            UiTheme.For(this).Surface,
+            UiTheme.For(this).Surface,
             LinearGradientMode.Vertical);
-        using var borderPen = new Pen(UiTheme.BorderStrong, 1F)
+        using var borderPen = new Pen(UiTheme.For(this).BorderStrong, 1F)
         {
             Alignment = PenAlignment.Inset
         };
@@ -771,7 +771,7 @@ internal sealed class ItemAppearancePreview : Control
             "Náhled položky",
             nameFont,
             nameBounds,
-            UiTheme.Text,
+            UiTheme.For(this).Text,
             TextFormatFlags.Left |
             TextFormatFlags.VerticalCenter |
             TextFormatFlags.EndEllipsis);
@@ -782,7 +782,7 @@ internal sealed class ItemAppearancePreview : Control
                 : "Soubor nebo aplikace",
             Font,
             pathBounds,
-            UiTheme.TextMuted,
+            UiTheme.For(this).TextMuted,
             TextFormatFlags.Left |
             TextFormatFlags.VerticalCenter |
             TextFormatFlags.EndEllipsis);
@@ -863,7 +863,7 @@ internal sealed class ColorSwatchButton : Button
         using var brush = new SolidBrush(Option.BaseColor);
         using var pen = new Pen(
             IsSelected || Focused
-                ? UiTheme.Text
+                ? UiTheme.For(this).Text
                 : ItemColorPalette.GetScheme(Option.Id).BoxBorder,
             IsSelected ? 3F : Focused ? 2F : _mouseOver ? 1.5F : 1F);
 

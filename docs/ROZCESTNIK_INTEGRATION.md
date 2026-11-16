@@ -17,7 +17,9 @@ Volitelný IModuleActivationSource přenáší aktivaci z tray/global hotkey př
 do Shellu bez přímé závislosti modulu na Shellu. Ctrl+Alt+Space, Escape a tray
 obsluhují hostitelské okno. Ukončit v tray používá řízené zavření Shellu.
 Minimalizace při aktivním Rozcestníku skryje Shell do tray; jiné moduly tím
-nepřebírají tuto politiku. Původní paletu spravuje modul; ApplyTheme ji nemění.
+nepřebírají tuto politiku. Paletu spravuje modul; ApplyTheme přebírá tmavý nebo
+světlý motiv Shellu bez obnovy pracovní plochy. Podrobnosti a limity systémových
+prvků popisuje [sladění UI](ROZCESTNIK_UI_ALIGNMENT.md).
 
 Shutdown ruší metadata a čeká na DisposalCompletion poskytovatele. Zaseknuté OS I/O
 může prodloužit skutečné dokončení; Shell pak uchová UI i data a zavření odloží.

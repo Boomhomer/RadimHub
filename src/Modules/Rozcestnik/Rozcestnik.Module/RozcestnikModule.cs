@@ -13,6 +13,7 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource
     private RegisteredWaitHandle? _registration;
     private volatile bool _disposed;
     private Task? _shutdown;
+    private HubTheme _theme = HubTheme.Dark;
     private readonly string _path;
     private readonly string _mutexName;
     private readonly FolderMetadataProvider? _metadataProvider;
@@ -46,6 +47,7 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource
             StoreLoadResult loaded = store.LoadOrCreate();
             if (!loaded.CanEdit) throw new InvalidDataException(loaded.WarningMessage);
             _screen = new Form1(store, loaded, _metadataProvider, systemIntegration: _mutexName == AppInstance.MutexName) { Dock = DockStyle.Fill };
+            _screen.ApplyTheme(_theme);
             _screen.ActivationRequested += (_, _) => ActivationRequested?.Invoke(this, EventArgs.Empty);
             _activation = new EventWaitHandle(false, EventResetMode.AutoReset,
                 _mutexName == AppInstance.MutexName ? AppInstance.ActivationEventName : _mutexName + ".Activate");
@@ -75,8 +77,12 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource
         }
         catch (Exception exception) when (exception is InvalidOperationException or ObjectDisposedException) { }
     }
-    // Keep the original module-owned palette.
-    public void ApplyTheme(HubTheme theme) { }
+    public void ApplyTheme(HubTheme theme)
+    {
+        if (_disposed || _shutdown is not null) return;
+        _theme = theme;
+        _screen?.ApplyTheme(theme);
+    }
     public Task ShutdownAsync(CancellationToken cancellationToken) =>
         _shutdown ??= _screen?.StopMetadataAsync() ?? Task.CompletedTask;
     public void Dispose()

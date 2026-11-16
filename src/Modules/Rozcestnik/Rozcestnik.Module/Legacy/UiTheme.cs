@@ -3,28 +3,28 @@ using System.Drawing.Drawing2D;
 
 namespace Rozcestnik;
 
-internal static class UiTheme
+internal static partial class UiTheme
 {
-    public static Color Canvas { get; } = Color.FromArgb(246, 248, 252);
-    public static Color Surface { get; } = Color.White;
-    public static Color SurfaceMuted { get; } = Color.FromArgb(249, 250, 252);
-    public static Color SurfaceHover { get; } = Color.FromArgb(242, 245, 250);
-    public static Color Border { get; } = Color.FromArgb(227, 232, 240);
-    public static Color BorderStrong { get; } = Color.FromArgb(210, 218, 230);
-    public static Color CardShadow { get; } = Color.FromArgb(226, 231, 239);
-    public static Color CardShadowHover { get; } = Color.FromArgb(214, 221, 232);
-    public static Color Text { get; } = Color.FromArgb(24, 32, 48);
-    public static Color TextMuted { get; } = Color.FromArgb(101, 113, 133);
-    public static Color TextSubtle { get; } = Color.FromArgb(143, 153, 170);
-    public static Color Accent { get; } = Color.FromArgb(72, 101, 244);
-    public static Color AccentHover { get; } = Color.FromArgb(57, 83, 218);
-    public static Color AccentSoft { get; } = Color.FromArgb(235, 239, 255);
-    public static Color Danger { get; } = Color.FromArgb(205, 52, 61);
-    public static Color Sidebar { get; } = Color.FromArgb(17, 24, 39);
-    public static Color SidebarHover { get; } = Color.FromArgb(29, 39, 57);
-    public static Color SidebarSelected { get; } = Color.FromArgb(35, 47, 70);
-    public static Color SidebarText { get; } = Color.FromArgb(220, 226, 236);
-    public static Color SidebarMuted { get; } = Color.FromArgb(139, 151, 171);
+    public static Color Canvas => ModulePalette.Light.Canvas;
+    public static Color Surface => ModulePalette.Light.Surface;
+    public static Color SurfaceMuted => ModulePalette.Light.SurfaceMuted;
+    public static Color SurfaceHover => ModulePalette.Light.SurfaceHover;
+    public static Color Border => ModulePalette.Light.Border;
+    public static Color BorderStrong => ModulePalette.Light.BorderStrong;
+    public static Color CardShadow => ModulePalette.Light.CardShadow;
+    public static Color CardShadowHover => ModulePalette.Light.CardShadowHover;
+    public static Color Text => ModulePalette.Light.Text;
+    public static Color TextMuted => ModulePalette.Light.TextMuted;
+    public static Color TextSubtle => ModulePalette.Light.TextSubtle;
+    public static Color Accent => ModulePalette.Light.Accent;
+    public static Color AccentHover => ModulePalette.Light.AccentHover;
+    public static Color AccentSoft => ModulePalette.Light.AccentSoft;
+    public static Color Danger => ModulePalette.Light.Danger;
+    public static Color Sidebar => ModulePalette.Light.Sidebar;
+    public static Color SidebarHover => ModulePalette.Light.SidebarHover;
+    public static Color SidebarSelected => ModulePalette.Light.SidebarSelected;
+    public static Color SidebarText => ModulePalette.Light.SidebarText;
+    public static Color SidebarMuted => ModulePalette.Light.SidebarMuted;
 
     public static Font CreateFont(
         float size,
@@ -33,37 +33,39 @@ internal static class UiTheme
         return new Font("Segoe UI", size, style);
     }
 
-    public static void StylePrimaryButton(RoundedButton button)
+    public static void StylePrimaryButton(RoundedButton button, Control owner)
     {
         button.BackColor = Accent;
-        button.ForeColor = Color.White;
+        button.ForeColor = ModulePalette.Light.AccentText;
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 0;
         button.FlatAppearance.MouseOverBackColor = AccentHover;
-        button.FlatAppearance.MouseDownBackColor = Color.FromArgb(47, 70, 190);
+        button.FlatAppearance.MouseDownBackColor = ModulePalette.Light.AccentPressed;
         button.Font = CreateFont(9.5F, FontStyle.Bold);
         button.CornerRadius = 10;
         button.Cursor = Cursors.Hand;
         button.BorderColor = Color.Transparent;
         button.BorderWidth = 0;
+        Bind(owner, button, "StylePrimaryButton", (c, p) => { c.BackColor = p.Accent; c.ForeColor = p.AccentText; c.FlatAppearance.MouseOverBackColor = p.AccentHover; c.FlatAppearance.MouseDownBackColor = p.AccentPressed; });
     }
 
-    public static void StyleSecondaryButton(RoundedButton button)
+    public static void StyleSecondaryButton(RoundedButton button, Control owner)
     {
         button.BackColor = Surface;
         button.ForeColor = Text;
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 0;
         button.FlatAppearance.MouseOverBackColor = SurfaceHover;
-        button.FlatAppearance.MouseDownBackColor = Color.FromArgb(232, 236, 244);
+        button.FlatAppearance.MouseDownBackColor = ModulePalette.Light.SurfaceHover;
         button.Font = CreateFont(9.5F, FontStyle.Bold);
         button.CornerRadius = 10;
         button.Cursor = Cursors.Hand;
         button.BorderColor = Border;
         button.BorderWidth = 1;
+        Bind(owner, button, "StyleSecondaryButton", (c, p) => { c.BackColor = p.Surface; c.ForeColor = p.Text; c.BorderColor = p.Border; c.FlatAppearance.MouseOverBackColor = p.SurfaceHover; c.FlatAppearance.MouseDownBackColor = p.SurfaceHover; });
     }
 
-    public static void StyleContextMenu(ContextMenuStrip menu)
+    public static void StyleContextMenu(ContextMenuStrip menu, Control owner)
     {
         menu.BackColor = Surface;
         menu.ForeColor = Text;
@@ -72,10 +74,23 @@ internal static class UiTheme
         menu.ShowImageMargin = true;
         menu.ShowCheckMargin = false;
         menu.DropShadowEnabled = true;
-        menu.Renderer = new SleekMenuRenderer();
+        StyleDropDown(menu, owner);
     }
 
-    public static void StyleComboBox(ComboBox comboBox)
+    private static void StyleDropDown(ToolStripDropDown menu, Control owner)
+    {
+        menu.Renderer = new SleekMenuRenderer(() => For(menu));
+        Bind(owner, menu, "Menu", (c, p) => { c.BackColor = p.Surface; c.ForeColor = p.Text; });
+        void Register(ToolStripItem item)
+        {
+            Bind(owner, item, "MenuText", (c, p) => c.ForeColor = p.Text);
+            if (item is ToolStripDropDownItem nested) StyleDropDown(nested.DropDown, owner);
+        }
+        foreach (ToolStripItem item in menu.Items) Register(item);
+        menu.ItemAdded += (_, e) => { if (e.Item is ToolStripItem item) Register(item); };
+    }
+
+    public static void StyleComboBox(ComboBox comboBox, Control owner)
     {
         comboBox.DropDownStyle = ComboBoxStyle.DropDownList;
         comboBox.FlatStyle = FlatStyle.Flat;
@@ -84,6 +99,7 @@ internal static class UiTheme
         comboBox.IntegralHeight = false;
         comboBox.DropDownHeight = 180;
         comboBox.DrawItem += DrawComboBoxItem;
+        Bind(owner, comboBox, "StyleComboBox", (c, p) => { c.BackColor = p.Surface; c.ForeColor = p.Text; });
     }
 
     private static void DrawComboBoxItem(
@@ -97,8 +113,9 @@ internal static class UiTheme
 
         bool selected =
             (eventArgs.State & DrawItemState.Selected) != 0;
-        Color background = selected ? AccentSoft : Surface;
-        Color foreground = selected ? AccentHover : Text;
+        ModulePalette palette = For(comboBox);
+        Color background = selected ? palette.AccentSoft : palette.Surface;
+        Color foreground = selected ? palette.AccentInk : palette.Text;
 
         using var brush = new SolidBrush(background);
         eventArgs.Graphics.FillRectangle(brush, eventArgs.Bounds);
@@ -747,7 +764,7 @@ internal static class UiIconRenderer
 internal sealed class UiIconControl : Control
 {
     private UiIcon _icon;
-    private Color _iconColor = UiTheme.Text;
+    private Color _iconColor = Color.Empty;
 
     [DefaultValue(UiIcon.None)]
     internal UiIcon Icon
@@ -763,7 +780,7 @@ internal sealed class UiIconControl : Control
     [DefaultValue(typeof(Color), "24, 32, 48")]
     internal Color IconColor
     {
-        get => _iconColor;
+        get => _iconColor == Color.Empty ? UiTheme.For(this).Text : _iconColor;
         set
         {
             _iconColor = value;
@@ -797,14 +814,14 @@ internal sealed class UiIconControl : Control
 
 internal sealed class PillLabel : Control
 {
-    private Color _fillColor = UiTheme.SurfaceMuted;
-    private Color _borderColor = UiTheme.Border;
+    private Color _fillColor = Color.Empty;
+    private Color _borderColor = Color.Empty;
     private int _cornerRadius = 9;
 
     [DefaultValue(typeof(Color), "249, 250, 252")]
     internal Color FillColor
     {
-        get => _fillColor;
+        get => _fillColor == Color.Empty ? UiTheme.For(this).SurfaceMuted : _fillColor;
         set
         {
             _fillColor = value;
@@ -815,7 +832,7 @@ internal sealed class PillLabel : Control
     [DefaultValue(typeof(Color), "227, 232, 240")]
     internal Color BorderColor
     {
-        get => _borderColor;
+        get => _borderColor == Color.Empty ? UiTheme.For(this).Border : _borderColor;
         set
         {
             _borderColor = value;
@@ -844,7 +861,7 @@ internal sealed class PillLabel : Control
             ControlStyles.SupportsTransparentBackColor,
             true);
         BackColor = Color.Transparent;
-        ForeColor = UiTheme.TextMuted;
+        ForeColor = UiTheme.For(this).TextMuted;
         Font = UiTheme.CreateFont(8.5F, FontStyle.Bold);
         TabStop = false;
     }
@@ -881,12 +898,12 @@ internal sealed class PillLabel : Control
 
 internal sealed class GroupIndicator : Control
 {
-    private Color _accentColor = UiTheme.Accent;
+    private Color _accentColor = Color.Empty;
 
     [DefaultValue(typeof(Color), "72, 101, 244")]
     internal Color AccentColor
     {
-        get => _accentColor;
+        get => _accentColor == Color.Empty ? UiTheme.For(this).Accent : _accentColor;
         set
         {
             _accentColor = value;
@@ -904,7 +921,7 @@ internal sealed class GroupIndicator : Control
             ControlStyles.SupportsTransparentBackColor,
             true);
         BackColor = Color.Transparent;
-        ForeColor = UiTheme.TextMuted;
+        ForeColor = UiTheme.For(this).TextMuted;
         Font = UiTheme.CreateFont(8.3F);
         TabStop = false;
     }
@@ -982,8 +999,8 @@ internal sealed class NavigationButton : Button
 
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
-        BackColor = UiTheme.Sidebar;
-        ForeColor = UiTheme.SidebarText;
+        BackColor = UiTheme.For(this).Sidebar;
+        ForeColor = UiTheme.For(this).SidebarText;
         Font = UiTheme.CreateFont(9.5F, FontStyle.Bold);
         Cursor = Cursors.Hand;
         TextAlign = ContentAlignment.MiddleLeft;
@@ -1021,18 +1038,18 @@ internal sealed class NavigationButton : Button
 
     protected override void OnPaint(PaintEventArgs eventArgs)
     {
-        eventArgs.Graphics.Clear(UiTheme.Sidebar);
+        eventArgs.Graphics.Clear(UiTheme.For(this).Sidebar);
         eventArgs.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
 
         Rectangle bounds = RoundedDrawing.GetInnerBounds(
             Rectangle.Inflate(ClientRectangle, -2, -1));
         Color fill = IsSelected
-            ? UiTheme.SidebarSelected
+            ? UiTheme.For(this).SidebarSelected
             : _mouseDown
-                ? Color.FromArgb(42, 54, 76)
+                ? UiTheme.For(this).SidebarSelected
                 : _mouseOver
-                    ? UiTheme.SidebarHover
-                    : UiTheme.Sidebar;
+                    ? UiTheme.For(this).SidebarHover
+                    : UiTheme.For(this).Sidebar;
 
         using GraphicsPath path = RoundedDrawing.CreatePath(bounds, 9);
         using var fillBrush = new SolidBrush(fill);
@@ -1042,13 +1059,11 @@ internal sealed class NavigationButton : Button
         {
             var accentBounds = new Rectangle(bounds.Left, bounds.Top + 10, 3, bounds.Height - 20);
             using GraphicsPath accentPath = RoundedDrawing.CreatePath(accentBounds, 2);
-            using var accentBrush = new SolidBrush(UiTheme.Accent);
+            using var accentBrush = new SolidBrush(UiTheme.For(this).SidebarAccent);
             eventArgs.Graphics.FillPath(accentBrush, accentPath);
         }
 
-        Color contentColor = IsSelected || _mouseOver
-            ? Color.White
-            : UiTheme.SidebarText;
+        Color contentColor = UiTheme.For(this).SidebarText;
         UiIconRenderer.Draw(
             eventArgs.Graphics,
             new Rectangle(bounds.Left + 15, bounds.Top + (bounds.Height - 20) / 2, 20, 20),
@@ -1070,7 +1085,7 @@ internal sealed class NavigationButton : Button
 
         if (Focused && ShowFocusCues)
         {
-            using var focusPen = new Pen(Color.FromArgb(135, 157, 255))
+            using var focusPen = new Pen(UiTheme.For(this).SidebarAccent)
             {
                 DashStyle = DashStyle.Dot
             };
@@ -1087,8 +1102,8 @@ internal sealed class FieldSurface : RoundedPanel
     {
         _content = content;
         Dock = DockStyle.Fill;
-        BackColor = UiTheme.Surface;
-        BorderColor = UiTheme.Border;
+        BackColor = UiTheme.For(this).Surface;
+        BorderColor = UiTheme.For(this).Border;
         BorderWidth = 1;
         CornerRadius = 9;
         Padding = content is ComboBox
@@ -1098,8 +1113,8 @@ internal sealed class FieldSurface : RoundedPanel
 
         content.Dock = DockStyle.Fill;
         content.Margin = Padding.Empty;
-        content.BackColor = UiTheme.Surface;
-        content.ForeColor = UiTheme.Text;
+        content.BackColor = UiTheme.For(this).Surface;
+        content.ForeColor = UiTheme.For(this).Text;
 
         if (content is TextBox textBox)
         {
@@ -1119,7 +1134,7 @@ internal sealed class FieldSurface : RoundedPanel
 
     private void SetFocused(bool focused)
     {
-        BorderColor = focused ? UiTheme.Accent : UiTheme.Border;
+        BorderColor = focused ? UiTheme.For(this).Accent : UiTheme.For(this).Border;
         BorderWidth = focused ? 2 : 1;
         Invalidate();
     }
@@ -1127,11 +1142,19 @@ internal sealed class FieldSurface : RoundedPanel
 
 internal sealed class SleekMenuRenderer : ToolStripProfessionalRenderer
 {
-    public SleekMenuRenderer()
-        : base(new SleekMenuColorTable())
+    private readonly Func<ModulePalette> _palette;
+    public SleekMenuRenderer(Func<ModulePalette> palette)
+        : base(new SleekMenuColorTable(palette))
     {
+        _palette = palette;
         RoundedEdges = true;
     }
+
+    protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+    { e.ArrowColor = _palette().Text; base.OnRenderArrow(e); }
+
+    protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+    { if (!e.Item.Enabled) e.TextColor = _palette().TextMuted; base.OnRenderItemText(e); }
 
     protected override void OnRenderMenuItemBackground(
         ToolStripItemRenderEventArgs eventArgs)
@@ -1142,8 +1165,8 @@ internal sealed class SleekMenuRenderer : ToolStripProfessionalRenderer
             Math.Max(1, eventArgs.Item.Width - 4),
             Math.Max(1, eventArgs.Item.Height - 2));
         Color color = eventArgs.Item.Selected
-            ? UiTheme.AccentSoft
-            : UiTheme.Surface;
+            ? _palette().AccentSoft
+            : _palette().Surface;
 
         using GraphicsPath path = RoundedDrawing.CreatePath(bounds, 6);
         using var brush = new SolidBrush(color);
@@ -1155,7 +1178,7 @@ internal sealed class SleekMenuRenderer : ToolStripProfessionalRenderer
         ToolStripSeparatorRenderEventArgs eventArgs)
     {
         int y = eventArgs.Item.Height / 2;
-        using var pen = new Pen(UiTheme.Border);
+        using var pen = new Pen(_palette().Border);
         eventArgs.Graphics.DrawLine(
             pen,
             eventArgs.Item.ContentRectangle.Left + 4,
@@ -1165,17 +1188,21 @@ internal sealed class SleekMenuRenderer : ToolStripProfessionalRenderer
     }
 }
 
-internal sealed class SleekMenuColorTable : ProfessionalColorTable
+internal sealed class SleekMenuColorTable(Func<ModulePalette> palette) : ProfessionalColorTable
 {
-    public override Color ToolStripDropDownBackground => UiTheme.Surface;
-    public override Color ImageMarginGradientBegin => UiTheme.Surface;
-    public override Color ImageMarginGradientMiddle => UiTheme.Surface;
-    public override Color ImageMarginGradientEnd => UiTheme.Surface;
-    public override Color MenuBorder => UiTheme.BorderStrong;
+    private readonly Func<ModulePalette> _palette = palette;
+    public override Color ToolStripDropDownBackground => _palette().Surface;
+    public override Color ImageMarginGradientBegin => _palette().Surface;
+    public override Color ImageMarginGradientMiddle => _palette().Surface;
+    public override Color ImageMarginGradientEnd => _palette().Surface;
+    public override Color MenuBorder => _palette().BorderStrong;
+    public override Color CheckBackground => _palette().AccentSoft;
+    public override Color CheckSelectedBackground => _palette().AccentSoft;
+    public override Color CheckPressedBackground => _palette().AccentSoft;
     public override Color MenuItemBorder => Color.Transparent;
-    public override Color MenuItemSelected => UiTheme.AccentSoft;
-    public override Color MenuItemSelectedGradientBegin => UiTheme.AccentSoft;
-    public override Color MenuItemSelectedGradientEnd => UiTheme.AccentSoft;
-    public override Color SeparatorDark => UiTheme.Border;
-    public override Color SeparatorLight => UiTheme.Border;
+    public override Color MenuItemSelected => _palette().AccentSoft;
+    public override Color MenuItemSelectedGradientBegin => _palette().AccentSoft;
+    public override Color MenuItemSelectedGradientEnd => _palette().AccentSoft;
+    public override Color SeparatorDark => _palette().Border;
+    public override Color SeparatorLight => _palette().Border;
 }

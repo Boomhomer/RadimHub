@@ -57,14 +57,10 @@ internal static class ChangelogContent
 
 internal sealed class ChangelogDialog : Form
 {
-    private static readonly Color BackgroundColor =
-        UiTheme.Canvas;
-    private static readonly Color AccentColor =
-        UiTheme.Accent;
-    private static readonly Color TextColor =
-        UiTheme.Text;
-    private static readonly Color MutedTextColor =
-        UiTheme.TextMuted;
+    private Color BackgroundColor => UiTheme.For(this).Canvas;
+    private Color AccentColor => UiTheme.For(this).Accent;
+    private Color TextColor => UiTheme.For(this).Text;
+    private Color MutedTextColor => UiTheme.For(this).TextMuted;
 
     private readonly RichTextBox _contentBox = new();
     private readonly Font _titleFont =
@@ -83,6 +79,18 @@ internal sealed class ChangelogDialog : Form
         ArgumentNullException.ThrowIfNull(markdown);
         BuildInterface();
         RenderMarkdown(markdown);
+        UiTheme.AfterChange(this, () =>
+        {
+            int start = _contentBox.SelectionStart, length = _contentBox.SelectionLength;
+            int first = _contentBox.GetCharIndexFromPosition(Point.Empty);
+            _contentBox.SelectAll(); _contentBox.SelectionProtected = false;
+            // RichEdit ignores default text-color changes while its selection is protected.
+            _contentBox.ForeColor = UiTheme.For(this).Text;
+            RenderMarkdown(markdown);
+            _contentBox.Select(Math.Min(first, _contentBox.TextLength), 0);
+            _contentBox.ScrollToCaret();
+            _contentBox.Select(Math.Min(start, _contentBox.TextLength), Math.Min(length, Math.Max(0, _contentBox.TextLength - start)));
+        });
     }
 
     internal RichTextBox ContentBox => _contentBox;
@@ -98,17 +106,18 @@ internal sealed class ChangelogDialog : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         Size = new Size(820, 680);
         MinimumSize = new Size(560, 420);
-        BackColor = BackgroundColor;
+        UiTheme.Bind(this, this, "BackColor", (c, p) => c.BackColor = p.Canvas);
+        UiTheme.Bind(this, this, "ForeColor", (c, p) => c.ForeColor = p.Text);
         Font = _bodyFont;
 
-        var root = new TableLayoutPanel
+        var root = UiTheme.Bind(this, new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 3,
             Padding = new Padding(30, 24, 30, 22),
             BackColor = BackgroundColor
-        };
+        }, (c, p) => { c.BackColor = p.Canvas; });
 
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 80F));
@@ -136,35 +145,35 @@ internal sealed class ChangelogDialog : Form
             Margin = Padding.Empty
         };
 
-        var title = new Label
+        var title = UiTheme.Bind(this, new Label
         {
             AutoSize = true,
             Text = "Co je nového",
             ForeColor = TextColor,
             Font = UiTheme.CreateFont(21F, FontStyle.Bold),
             Location = new Point(0, 0)
-        };
+        }, (c, p) => { c.ForeColor = p.Text; });
 
-        var subtitle = new Label
+        var subtitle = UiTheme.Bind(this, new Label
         {
             AutoSize = true,
             Text = "Přehled významných změn aplikace Rozcestník",
             ForeColor = MutedTextColor,
             Font = UiTheme.CreateFont(9.3F),
             Location = new Point(2, 43)
-        };
+        }, (c, p) => { c.ForeColor = p.TextMuted; });
 
-        var badge = new PillLabel
+        var badge = UiTheme.Bind(this, new PillLabel
         {
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             Location = new Point(620, 7),
             Size = new Size(116, 25),
             Text = "PŘEHLED ZMĚN",
-            FillColor = UiTheme.AccentSoft,
+            FillColor = UiTheme.For(this).AccentSoft,
             BorderColor = Color.Transparent,
-            ForeColor = UiTheme.Accent,
+            ForeColor = UiTheme.For(this).AccentInk,
             Font = UiTheme.CreateFont(7.8F, FontStyle.Bold)
-        };
+        }, (c, p) => { c.FillColor = p.AccentSoft; c.ForeColor = p.AccentInk; });
 
         panel.Controls.Add(title);
         panel.Controls.Add(subtitle);
@@ -178,22 +187,22 @@ internal sealed class ChangelogDialog : Form
 
     private Control CreateContentPanel()
     {
-        var panel = new RoundedPanel
+        var panel = UiTheme.Bind(this, new RoundedPanel
         {
             Dock = DockStyle.Fill,
-            BackColor = UiTheme.Surface,
+            BackColor = UiTheme.For(this).Surface,
             CornerRadius = 15,
-            BorderColor = UiTheme.Border,
+            BorderColor = UiTheme.For(this).Border,
             BorderWidth = 1,
             Padding = new Padding(22, 18, 14, 18),
             Margin = Padding.Empty
-        };
+        }, (c, p) => { c.BackColor = p.Surface; c.BorderColor = p.Border; });
 
         _contentBox.Dock = DockStyle.Fill;
         _contentBox.ReadOnly = true;
         _contentBox.BorderStyle = BorderStyle.None;
-        _contentBox.BackColor = UiTheme.Surface;
-        _contentBox.ForeColor = TextColor;
+        UiTheme.Bind(this, _contentBox, "BackColor", (c, p) => c.BackColor = p.Surface);
+        UiTheme.Bind(this, _contentBox, "ForeColor", (c, p) => c.ForeColor = p.Text);
         _contentBox.Font = _bodyFont;
         _contentBox.DetectUrls = false;
         _contentBox.WordWrap = true;
@@ -227,7 +236,7 @@ internal sealed class ChangelogDialog : Form
             DialogResult = DialogResult.Cancel,
             Margin = new Padding(0, 10, 0, 9)
         };
-        UiTheme.StylePrimaryButton(closeButton);
+        UiTheme.StylePrimaryButton(closeButton, this);
 
         layout.Controls.Add(closeButton, 1, 0);
         CancelButton = closeButton;
@@ -305,7 +314,7 @@ internal sealed class ChangelogDialog : Form
         _contentBox.SelectionHangingIndent = 0;
         _contentBox.SelectionFont = font;
         _contentBox.SelectionColor = color;
-        _contentBox.SelectionBackColor = UiTheme.Surface;
+        _contentBox.SelectionBackColor = UiTheme.For(this).Surface;
         _contentBox.SelectionCharOffset = 0;
         _contentBox.SelectionLength = 0;
         _contentBox.SelectionTabs = [];
@@ -313,7 +322,7 @@ internal sealed class ChangelogDialog : Form
         _contentBox.SelectionLength = 0;
         _contentBox.SelectionFont = font;
         _contentBox.SelectionColor = color;
-        _contentBox.SelectionBackColor = UiTheme.Surface;
+        _contentBox.SelectionBackColor = UiTheme.For(this).Surface;
         _contentBox.SelectionAlignment = HorizontalAlignment.Left;
         _contentBox.SelectionBullet = false;
         _contentBox.SelectionRightIndent = 8;
@@ -339,7 +348,7 @@ internal sealed class ChangelogDialog : Form
         _contentBox.SelectionHangingIndent = 14;
         _contentBox.SelectionFont = _bodyFont;
         _contentBox.SelectionColor = TextColor;
-        _contentBox.SelectionBackColor = UiTheme.Surface;
+        _contentBox.SelectionBackColor = UiTheme.For(this).Surface;
         _contentBox.AppendText("• ");
         AppendInlineText(text, _bodyFont, TextColor);
         AppendNewLine();
@@ -361,15 +370,15 @@ internal sealed class ChangelogDialog : Form
             _contentBox.SelectionLength = 0;
             _contentBox.SelectionFont = code ? _codeFont : normalFont;
             _contentBox.SelectionColor = code
-                ? UiTheme.Text
+                ? UiTheme.For(this).Text
                 : normalColor;
             _contentBox.SelectionBackColor = code
-                ? UiTheme.AccentSoft
-                : UiTheme.Surface;
+                ? UiTheme.For(this).AccentSoft
+                : UiTheme.For(this).Surface;
             _contentBox.AppendText(parts[index]);
         }
 
-        _contentBox.SelectionBackColor = UiTheme.Surface;
+        _contentBox.SelectionBackColor = UiTheme.For(this).Surface;
     }
 
     private void AppendBlankLine()
@@ -377,13 +386,13 @@ internal sealed class ChangelogDialog : Form
         _contentBox.SelectionStart = _contentBox.TextLength;
         _contentBox.SelectionLength = 0;
         _contentBox.SelectionFont = _bodyFont;
-        _contentBox.SelectionBackColor = UiTheme.Surface;
+        _contentBox.SelectionBackColor = UiTheme.For(this).Surface;
         _contentBox.AppendText(Environment.NewLine);
     }
 
     private void AppendNewLine()
     {
-        _contentBox.SelectionBackColor = UiTheme.Surface;
+        _contentBox.SelectionBackColor = UiTheme.For(this).Surface;
         _contentBox.AppendText(Environment.NewLine);
     }
 

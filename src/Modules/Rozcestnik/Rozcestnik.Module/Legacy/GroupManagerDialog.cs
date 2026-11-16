@@ -53,17 +53,18 @@ internal sealed class GroupManagerDialog : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(850, 640);
         MinimumSize = new Size(850, 640);
-        BackColor = UiTheme.Canvas;
+        UiTheme.Bind(this, this, "BackColor", (c, p) => c.BackColor = p.Canvas);
+        UiTheme.Bind(this, this, "ForeColor", (c, p) => c.ForeColor = p.Text);
         Font = UiTheme.CreateFont(9.5F);
 
-        var root = new TableLayoutPanel
+        var root = UiTheme.Bind(this, new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 3,
             Padding = new Padding(30, 24, 30, 22),
-            BackColor = UiTheme.Canvas
-        };
+            BackColor = UiTheme.For(this).Canvas
+        }, (c, p) => { c.BackColor = p.Canvas; });
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76F));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
@@ -74,29 +75,29 @@ internal sealed class GroupManagerDialog : Form
         Controls.Add(root);
     }
 
-    private static Control CreateHeader()
+    private Control CreateHeader()
     {
         var panel = new Panel
         {
             Dock = DockStyle.Fill,
             Margin = Padding.Empty
         };
-        panel.Controls.Add(new Label
+        panel.Controls.Add(UiTheme.Bind(this, new Label
         {
             AutoSize = true,
             Text = "Správa skupin",
-            ForeColor = UiTheme.Text,
+            ForeColor = UiTheme.For(this).Text,
             Font = UiTheme.CreateFont(20F, FontStyle.Bold),
             Location = new Point(0, 0)
-        });
-        panel.Controls.Add(new Label
+        }, (c, p) => { c.ForeColor = p.Text; }));
+        panel.Controls.Add(UiTheme.Bind(this, new Label
         {
             AutoSize = true,
             Text = "Přidávejte, přejmenovávejte a řaďte vlastní skupiny.",
-            ForeColor = UiTheme.TextMuted,
+            ForeColor = UiTheme.For(this).TextMuted,
             Font = UiTheme.CreateFont(9.3F),
             Location = new Point(2, 40)
-        });
+        }, (c, p) => { c.ForeColor = p.TextMuted; }));
         return panel;
     }
 
@@ -143,11 +144,11 @@ internal sealed class GroupManagerDialog : Form
         _groupList.BorderStyle = BorderStyle.None;
         _groupList.IntegralHeight = false;
         _groupList.Font = UiTheme.CreateFont(10F);
-        _groupList.ForeColor = UiTheme.Text;
-        _groupList.BackColor = UiTheme.Surface;
+        UiTheme.Bind(this, _groupList, "ForeColor", (c, p) => c.ForeColor = p.Text);
+        UiTheme.Bind(this, _groupList, "BackColor", (c, p) => c.BackColor = p.Surface);
         _groupList.AccessibleName = "Seznam skupin";
         _groupList.SelectedIndexChanged += (_, _) => LoadSelectedGroup();
-        layout.Controls.Add(new FieldSurface(_groupList), 0, 1);
+        layout.Controls.Add(UiTheme.Bind(this, new FieldSurface(_groupList)), 0, 1);
         layout.Controls.Add(CreateListButtons(), 0, 2);
         card.Controls.Add(layout);
         return card;
@@ -175,7 +176,7 @@ internal sealed class GroupManagerDialog : Form
         addButton.Click += (_, _) => AddGroup();
 
         RoundedButton deleteButton = CreateSmallButton("Smazat");
-        deleteButton.ForeColor = UiTheme.Danger;
+        UiTheme.Bind(this, deleteButton, "ForeColor", (c, p) => c.ForeColor = p.Danger);
         deleteButton.Margin = new Padding(5, 0, 5, 0);
         deleteButton.Click += (_, _) => DeleteSelectedGroup();
 
@@ -223,14 +224,14 @@ internal sealed class GroupManagerDialog : Form
         _nameBox.Dock = DockStyle.Fill;
         _nameBox.BorderStyle = BorderStyle.None;
         _nameBox.Font = UiTheme.CreateFont(10F);
-        _nameBox.ForeColor = UiTheme.Text;
-        _nameBox.BackColor = Color.White;
+        UiTheme.Bind(this, _nameBox, "ForeColor", (c, p) => c.ForeColor = p.Text);
+        UiTheme.Bind(this, _nameBox, "BackColor", (c, p) => c.BackColor = p.Surface);
         _nameBox.MaxLength = 40;
         _nameBox.AccessibleName = "Název skupiny";
         _nameBox.TextChanged += (_, _) => UpdateSelectedName();
 
         _iconFieldLabel.Dock = DockStyle.Fill;
-        _iconFieldLabel.ForeColor = UiTheme.Text;
+        UiTheme.Bind(this, _iconFieldLabel, "ForeColor", (c, p) => c.ForeColor = p.Text);
         _iconFieldLabel.Font = UiTheme.CreateFont(9F, FontStyle.Bold);
         _iconFieldLabel.TextAlign = ContentAlignment.BottomLeft;
         _iconFieldLabel.Margin = Padding.Empty;
@@ -240,39 +241,39 @@ internal sealed class GroupManagerDialog : Form
             UpdateSelectedIcon();
 
         _usageLabel.Dock = DockStyle.Fill;
-        _usageLabel.ForeColor = UiTheme.TextMuted;
+        UiTheme.Bind(this, _usageLabel, "ForeColor", (c, p) => c.ForeColor = p.TextMuted);
         _usageLabel.Font = UiTheme.CreateFont(9F);
         _usageLabel.TextAlign = ContentAlignment.MiddleLeft;
 
-        var helpPanel = new RoundedPanel
+        var helpPanel = UiTheme.Bind(this, new RoundedPanel
         {
             Dock = DockStyle.Fill,
-            BackColor = UiTheme.AccentSoft,
+            BackColor = UiTheme.For(this).AccentSoft,
             BorderColor = Color.Transparent,
             CornerRadius = 11,
             Padding = new Padding(14, 10, 14, 10),
             Margin = Padding.Empty
-        };
-        helpPanel.Controls.Add(new Label
+        }, (c, p) => { c.BackColor = p.AccentSoft; });
+        helpPanel.Controls.Add(UiTheme.Bind(this, new Label
         {
             Dock = DockStyle.Fill,
             Text = "Skupina Vše je pevný souhrnný filtr. Ostatní skupiny " +
                    "můžete libovolně pojmenovat a seřadit.",
-            ForeColor = UiTheme.AccentHover,
+            ForeColor = UiTheme.For(this).AccentHover,
             Font = UiTheme.CreateFont(9F),
             TextAlign = ContentAlignment.MiddleLeft,
             AutoEllipsis = true
-        });
+        }, (c, p) => { c.ForeColor = p.AccentHover; }));
 
         _errorLabel.Dock = DockStyle.Fill;
-        _errorLabel.ForeColor = UiTheme.Danger;
+        UiTheme.Bind(this, _errorLabel, "ForeColor", (c, p) => c.ForeColor = p.Danger);
         _errorLabel.Font = UiTheme.CreateFont(8.7F, FontStyle.Bold);
         _errorLabel.TextAlign = ContentAlignment.MiddleLeft;
 
         layout.Controls.Add(CreateFieldLabel("Název"), 0, 0);
-        layout.Controls.Add(new FieldSurface(_nameBox), 0, 1);
+        layout.Controls.Add(UiTheme.Bind(this, new FieldSurface(_nameBox)), 0, 1);
         layout.Controls.Add(_iconFieldLabel, 0, 2);
-        layout.Controls.Add(new FieldSurface(_iconGallery), 0, 3);
+        layout.Controls.Add(UiTheme.Bind(this, new FieldSurface(_iconGallery)), 0, 3);
         layout.Controls.Add(_usageLabel, 0, 4);
         layout.Controls.Add(helpPanel, 0, 5);
         layout.Controls.Add(new Panel { Dock = DockStyle.Fill }, 0, 6);
@@ -302,7 +303,7 @@ internal sealed class GroupManagerDialog : Form
             DialogResult = DialogResult.Cancel,
             Margin = new Padding(0, 8, 8, 9)
         };
-        UiTheme.StyleSecondaryButton(cancelButton);
+        UiTheme.StyleSecondaryButton(cancelButton, this);
 
         var saveButton = new RoundedButton
         {
@@ -310,7 +311,7 @@ internal sealed class GroupManagerDialog : Form
             Text = "Uložit",
             Margin = new Padding(8, 8, 0, 9)
         };
-        UiTheme.StylePrimaryButton(saveButton);
+        UiTheme.StylePrimaryButton(saveButton, this);
         saveButton.Click += (_, _) => Confirm();
 
         layout.Controls.Add(cancelButton, 1, 0);
@@ -320,33 +321,33 @@ internal sealed class GroupManagerDialog : Form
         return layout;
     }
 
-    private static RoundedPanel CreateCard()
+    private RoundedPanel CreateCard()
     {
-        return new RoundedPanel
+        return UiTheme.Bind(this, new RoundedPanel
         {
             Dock = DockStyle.Fill,
-            BackColor = UiTheme.Surface,
-            BorderColor = UiTheme.Border,
+            BackColor = UiTheme.For(this).Surface,
+            BorderColor = UiTheme.For(this).Border,
             BorderWidth = 1,
             CornerRadius = 15,
             Padding = new Padding(18, 14, 18, 16)
-        };
+        }, (c, p) => { c.BackColor = p.Surface; c.BorderColor = p.Border; });
     }
 
-    private static Label CreateFieldLabel(string text)
+    private Label CreateFieldLabel(string text)
     {
-        return new Label
+        return UiTheme.Bind(this, new Label
         {
             Dock = DockStyle.Fill,
             Text = text,
-            ForeColor = UiTheme.Text,
+            ForeColor = UiTheme.For(this).Text,
             Font = UiTheme.CreateFont(9F, FontStyle.Bold),
             TextAlign = ContentAlignment.BottomLeft,
             Margin = Padding.Empty
-        };
+        }, (c, p) => { c.ForeColor = p.Text; });
     }
 
-    private static RoundedButton CreateSmallButton(string text)
+    private RoundedButton CreateSmallButton(string text)
     {
         var button = new RoundedButton
         {
@@ -355,7 +356,7 @@ internal sealed class GroupManagerDialog : Form
             Margin = Padding.Empty,
             CornerRadius = 9
         };
-        UiTheme.StyleSecondaryButton(button);
+        UiTheme.StyleSecondaryButton(button, this);
         return button;
     }
 
@@ -520,7 +521,7 @@ internal sealed class GroupManagerDialog : Form
                 itemCount,
                 targets);
 
-            if (dialog.ShowDialog(this) != DialogResult.OK)
+            if (UiTheme.Follow(dialog, this).ShowDialog(this) != DialogResult.OK)
             {
                 return;
             }
@@ -661,7 +662,8 @@ internal sealed class GroupReassignmentDialog : Form
         ShowInTaskbar = false;
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(520, 260);
-        BackColor = UiTheme.Canvas;
+        UiTheme.Bind(this, this, "BackColor", (c, p) => c.BackColor = p.Canvas);
+        UiTheme.Bind(this, this, "ForeColor", (c, p) => c.ForeColor = p.Text);
         Font = UiTheme.CreateFont(9.5F);
         BuildInterface(deletedGroupName, itemCount);
     }
@@ -670,46 +672,46 @@ internal sealed class GroupReassignmentDialog : Form
 
     private void BuildInterface(string deletedGroupName, int itemCount)
     {
-        var root = new TableLayoutPanel
+        var root = UiTheme.Bind(this, new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 4,
             Padding = new Padding(28, 22, 28, 20),
-            BackColor = UiTheme.Canvas
-        };
+            BackColor = UiTheme.For(this).Canvas
+        }, (c, p) => { c.BackColor = p.Canvas; });
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42F));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 62F));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 54F));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-        root.Controls.Add(new Label
+        root.Controls.Add(UiTheme.Bind(this, new Label
         {
             Dock = DockStyle.Fill,
             Text = "Kam přesunout položky?",
-            ForeColor = UiTheme.Text,
+            ForeColor = UiTheme.For(this).Text,
             Font = UiTheme.CreateFont(16F, FontStyle.Bold),
             TextAlign = ContentAlignment.MiddleLeft
-        }, 0, 0);
-        root.Controls.Add(new Label
+        }, (c, p) => { c.ForeColor = p.Text; }), 0, 0);
+        root.Controls.Add(UiTheme.Bind(this, new Label
         {
             Dock = DockStyle.Fill,
             Text = $"Skupina „{deletedGroupName}“ obsahuje " +
                    GetItemCountText(itemCount) +
                    ". Před odstraněním vyberte cílovou skupinu.",
-            ForeColor = UiTheme.TextMuted,
+            ForeColor = UiTheme.For(this).TextMuted,
             Font = UiTheme.CreateFont(9.2F),
             TextAlign = ContentAlignment.MiddleLeft,
             AutoEllipsis = true
-        }, 0, 1);
+        }, (c, p) => { c.ForeColor = p.TextMuted; }), 0, 1);
 
         _groupBox.Dock = DockStyle.Fill;
         _groupBox.Items.AddRange(_targetGroups.Cast<object>().ToArray());
         _groupBox.SelectedIndex = 0;
-        UiTheme.StyleComboBox(_groupBox);
+        UiTheme.StyleComboBox(_groupBox, this);
         _groupBox.Font = UiTheme.CreateFont(9.8F);
-        root.Controls.Add(new FieldSurface(_groupBox), 0, 2);
+        root.Controls.Add(UiTheme.Bind(this, new FieldSurface(_groupBox)), 0, 2);
         root.Controls.Add(CreateButtons(), 0, 3);
         Controls.Add(root);
     }
@@ -735,7 +737,7 @@ internal sealed class GroupReassignmentDialog : Form
             DialogResult = DialogResult.Cancel,
             Margin = new Padding(0, 0, 7, 0)
         };
-        UiTheme.StyleSecondaryButton(cancelButton);
+        UiTheme.StyleSecondaryButton(cancelButton, this);
 
         var confirmButton = new RoundedButton
         {
@@ -743,7 +745,7 @@ internal sealed class GroupReassignmentDialog : Form
             Text = "Přesunout",
             Margin = new Padding(7, 0, 0, 0)
         };
-        UiTheme.StylePrimaryButton(confirmButton);
+        UiTheme.StylePrimaryButton(confirmButton, this);
         confirmButton.Click += (_, _) => Confirm();
 
         layout.Controls.Add(cancelButton, 1, 0);

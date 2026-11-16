@@ -30,8 +30,8 @@ internal sealed class GroupIconGallery : Control
             ControlStyles.Selectable,
             true);
 
-        BackColor = UiTheme.Surface;
-        ForeColor = UiTheme.Text;
+        BackColor = UiTheme.For(this).Surface;
+        ForeColor = UiTheme.For(this).Text;
         Cursor = Cursors.Hand;
         TabStop = true;
         AccessibleName = "Galerie ikon skupiny";
@@ -185,18 +185,18 @@ internal sealed class GroupIconGallery : Control
         bool hovered = index == _hoveredIndex;
 
         Color fillColor = selected
-            ? UiTheme.AccentSoft
+            ? UiTheme.For(this).AccentSoft
             : hovered
-                ? UiTheme.SurfaceHover
-                : UiTheme.Surface;
+                ? UiTheme.For(this).SurfaceHover
+                : UiTheme.For(this).Surface;
         Color borderColor = selected
-            ? UiTheme.Accent
+            ? UiTheme.For(this).Accent
             : hovered
-                ? UiTheme.BorderStrong
-                : UiTheme.Border;
+                ? UiTheme.For(this).BorderStrong
+                : UiTheme.For(this).Border;
         Color iconColor = selected
-            ? UiTheme.AccentHover
-            : UiTheme.TextMuted;
+            ? UiTheme.For(this).AccentHover
+            : UiTheme.For(this).TextMuted;
 
         using GraphicsPath path = RoundedDrawing.CreatePath(
             bounds,
@@ -234,7 +234,7 @@ internal sealed class GroupIconGallery : Control
             using GraphicsPath focusPath = RoundedDrawing.CreatePath(
                 focusBounds,
                 ScaleLogical(6));
-            using var focusPen = new Pen(UiTheme.Accent)
+            using var focusPen = new Pen(UiTheme.For(this).Accent)
             {
                 DashStyle = DashStyle.Dot
             };

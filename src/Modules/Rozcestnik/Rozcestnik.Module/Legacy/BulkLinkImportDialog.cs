@@ -58,17 +58,18 @@ internal sealed class BulkLinkImportDialog : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(720, 570);
         MinimumSize = new Size(720, 570);
-        BackColor = UiTheme.Canvas;
+        UiTheme.Bind(this, this, "BackColor", (c, p) => c.BackColor = p.Canvas);
+        UiTheme.Bind(this, this, "ForeColor", (c, p) => c.ForeColor = p.Text);
         Font = UiTheme.CreateFont(9.5F);
 
-        var root = new TableLayoutPanel
+        var root = UiTheme.Bind(this, new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 3,
             Padding = new Padding(30, 24, 30, 22),
-            BackColor = UiTheme.Canvas
-        };
+            BackColor = UiTheme.For(this).Canvas
+        }, (c, p) => { c.BackColor = p.Canvas; });
 
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76F));
@@ -88,38 +89,38 @@ internal sealed class BulkLinkImportDialog : Form
             Margin = Padding.Empty
         };
 
-        panel.Controls.Add(new Label
+        panel.Controls.Add(UiTheme.Bind(this, new Label
         {
             AutoSize = true,
             Text = $"Přidat {_candidates.Count} položek",
-            ForeColor = UiTheme.Text,
+            ForeColor = UiTheme.For(this).Text,
             Font = UiTheme.CreateFont(20F, FontStyle.Bold),
             Location = new Point(0, 0)
-        });
-        panel.Controls.Add(new Label
+        }, (c, p) => { c.ForeColor = p.Text; }));
+        panel.Controls.Add(UiTheme.Bind(this, new Label
         {
             AutoSize = true,
             Text = "Zvolte společnou skupinu a barvu přetažených položek.",
-            ForeColor = UiTheme.TextMuted,
+            ForeColor = UiTheme.For(this).TextMuted,
             Font = UiTheme.CreateFont(9.3F),
             Location = new Point(2, 40)
-        });
+        }, (c, p) => { c.ForeColor = p.TextMuted; }));
 
         return panel;
     }
 
     private Control CreateContentCard()
     {
-        var card = new RoundedPanel
+        var card = UiTheme.Bind(this, new RoundedPanel
         {
             Dock = DockStyle.Fill,
-            BackColor = UiTheme.Surface,
-            BorderColor = UiTheme.Border,
+            BackColor = UiTheme.For(this).Surface,
+            BorderColor = UiTheme.For(this).Border,
             BorderWidth = 1,
             CornerRadius = 15,
             Padding = new Padding(20, 16, 20, 16),
             Margin = Padding.Empty
-        };
+        }, (c, p) => { c.BackColor = p.Surface; c.BorderColor = p.Border; });
 
         var fields = new TableLayoutPanel
         {
@@ -179,7 +180,7 @@ internal sealed class BulkLinkImportDialog : Form
             list.Items.Add(item);
         }
 
-        return new FieldSurface(list);
+        return UiTheme.Bind(this, new FieldSurface(list));
     }
 
     private Control CreateGroupField()
@@ -187,10 +188,10 @@ internal sealed class BulkLinkImportDialog : Form
         _groupBox.Dock = DockStyle.Fill;
         _groupBox.Items.AddRange(_groups.Cast<object>().ToArray());
         _groupBox.AccessibleName = "Skupina přidávaných položek";
-        UiTheme.StyleComboBox(_groupBox);
+        UiTheme.StyleComboBox(_groupBox, this);
         _groupBox.Font = UiTheme.CreateFont(9.8F);
         _groupBox.Margin = Padding.Empty;
-        return new FieldSurface(_groupBox);
+        return UiTheme.Bind(this, new FieldSurface(_groupBox));
     }
 
     private Control CreatePalette()
@@ -243,7 +244,7 @@ internal sealed class BulkLinkImportDialog : Form
             DialogResult = DialogResult.Cancel,
             Margin = new Padding(0, 8, 8, 9)
         };
-        UiTheme.StyleSecondaryButton(cancelButton);
+        UiTheme.StyleSecondaryButton(cancelButton, this);
 
         var addButton = new RoundedButton
         {
@@ -251,7 +252,7 @@ internal sealed class BulkLinkImportDialog : Form
             Text = "Přidat vše",
             Margin = new Padding(8, 8, 0, 9)
         };
-        UiTheme.StylePrimaryButton(addButton);
+        UiTheme.StylePrimaryButton(addButton, this);
         addButton.Click += (_, _) => Confirm();
 
         layout.Controls.Add(cancelButton, 1, 0);
@@ -261,17 +262,17 @@ internal sealed class BulkLinkImportDialog : Form
         return layout;
     }
 
-    private static Label CreateFieldLabel(string text)
+    private Label CreateFieldLabel(string text)
     {
-        return new Label
+        return UiTheme.Bind(this, new Label
         {
             Dock = DockStyle.Fill,
             Text = text,
-            ForeColor = UiTheme.Text,
+            ForeColor = UiTheme.For(this).Text,
             Font = UiTheme.CreateFont(9F, FontStyle.Bold),
             TextAlign = ContentAlignment.BottomLeft,
             Margin = Padding.Empty
-        };
+        }, (c, p) => { c.ForeColor = p.Text; });
     }
 
     private void FillValues()

@@ -4,12 +4,9 @@ namespace Rozcestnik;
 
 internal sealed class SettingsDialog : Form
 {
-    private static readonly Color BackgroundColor =
-        UiTheme.Canvas;
-    private static readonly Color TextColor =
-        UiTheme.Text;
-    private static readonly Color MutedTextColor =
-        UiTheme.TextMuted;
+    private Color BackgroundColor => UiTheme.For(this).Canvas;
+    private Color TextColor => UiTheme.For(this).Text;
+    private Color MutedTextColor => UiTheme.For(this).TextMuted;
 
     private readonly ComboBox _viewBox = new();
     private readonly ComboBox _sortBox = new();
@@ -80,17 +77,18 @@ internal sealed class SettingsDialog : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(660, 670);
         MinimumSize = new Size(660, 670);
-        BackColor = BackgroundColor;
+        UiTheme.Bind(this, this, "BackColor", (c, p) => c.BackColor = p.Canvas);
+        UiTheme.Bind(this, this, "ForeColor", (c, p) => c.ForeColor = p.Text);
         Font = UiTheme.CreateFont(9.5F);
 
-        var root = new TableLayoutPanel
+        var root = UiTheme.Bind(this, new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 3,
             Padding = new Padding(30, 24, 30, 22),
             BackColor = BackgroundColor
-        };
+        }, (c, p) => { c.BackColor = p.Canvas; });
 
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 86F));
@@ -106,16 +104,16 @@ internal sealed class SettingsDialog : Form
 
     private Control CreateContentCard()
     {
-        var card = new RoundedPanel
+        var card = UiTheme.Bind(this, new RoundedPanel
         {
             Dock = DockStyle.Fill,
-            BackColor = UiTheme.Surface,
-            BorderColor = UiTheme.Border,
+            BackColor = UiTheme.For(this).Surface,
+            BorderColor = UiTheme.For(this).Border,
             BorderWidth = 1,
             CornerRadius = 15,
             Padding = new Padding(20, 16, 20, 16),
             Margin = Padding.Empty
-        };
+        }, (c, p) => { c.BackColor = p.Surface; c.BorderColor = p.Border; });
 
         var fields = new TableLayoutPanel
         {
@@ -163,21 +161,21 @@ internal sealed class SettingsDialog : Form
         }
 
         fields.Controls.Add(CreateFieldLabel("Zobrazení této skupiny"), 0, 0);
-        fields.Controls.Add(new FieldSurface(_viewBox), 0, 1);
+        fields.Controls.Add(UiTheme.Bind(this, new FieldSurface(_viewBox)), 0, 1);
         fields.Controls.Add(CreateFieldLabel("Řazení – všechny skupiny"), 0, 2);
-        fields.Controls.Add(new FieldSurface(_sortBox), 0, 3);
+        fields.Controls.Add(UiTheme.Bind(this, new FieldSurface(_sortBox)), 0, 3);
         fields.Controls.Add(
             CreateFieldLabel("Počet sloupců – dlaždice"),
             0,
             4);
-        fields.Controls.Add(new FieldSurface(_tileColumnsBox), 0, 5);
+        fields.Controls.Add(UiTheme.Bind(this, new FieldSurface(_tileColumnsBox)), 0, 5);
         fields.Controls.Add(
             CreateFieldLabel("Počet sloupců – dlouhé řádky"),
             0,
             6);
-        fields.Controls.Add(new FieldSurface(_listColumnsBox), 0, 7);
+        fields.Controls.Add(UiTheme.Bind(this, new FieldSurface(_listColumnsBox)), 0, 7);
         fields.Controls.Add(CreateFieldLabel("Počet sloupců – Condensed"), 0, 8);
-        fields.Controls.Add(new FieldSurface(_condensedColumnsBox), 0, 9);
+        fields.Controls.Add(UiTheme.Bind(this, new FieldSurface(_condensedColumnsBox)), 0, 9);
         fields.Controls.Add(CreateFieldLabel("Datový soubor"), 0, 10);
         fields.Controls.Add(CreateDataFileRow(), 0, 11);
 
@@ -193,16 +191,16 @@ internal sealed class SettingsDialog : Form
             Margin = Padding.Empty
         };
 
-        var title = new Label
+        var title = UiTheme.Bind(this, new Label
         {
             AutoSize = true,
             Text = "Nastavení",
             ForeColor = TextColor,
             Font = UiTheme.CreateFont(20F, FontStyle.Bold),
             Location = new Point(0, 0)
-        };
+        }, (c, p) => { c.ForeColor = p.Text; });
 
-        var subtitle = new Label
+        var subtitle = UiTheme.Bind(this, new Label
         {
             AutoSize = false,
             Size = new Size(590, 38),
@@ -211,16 +209,16 @@ internal sealed class SettingsDialog : Form
             ForeColor = MutedTextColor,
             Font = UiTheme.CreateFont(9.3F),
             Location = new Point(2, 40)
-        };
+        }, (c, p) => { c.ForeColor = p.TextMuted; });
 
         panel.Controls.Add(title);
         panel.Controls.Add(subtitle);
         return panel;
     }
 
-    private static Label CreateFieldLabel(string text)
+    private Label CreateFieldLabel(string text)
     {
-        return new Label
+        return UiTheme.Bind(this, new Label
         {
             Dock = DockStyle.Fill,
             Text = text,
@@ -228,7 +226,7 @@ internal sealed class SettingsDialog : Form
             Font = UiTheme.CreateFont(9F, FontStyle.Bold),
             TextAlign = ContentAlignment.BottomLeft,
             Margin = Padding.Empty
-        };
+        }, (c, p) => { c.ForeColor = p.Text; });
     }
 
     private Control CreateDataFileRow()
@@ -246,7 +244,7 @@ internal sealed class SettingsDialog : Form
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160F));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-        var pathBox = new TextBox
+        var pathBox = UiTheme.Bind(this, new TextBox
         {
             Dock = DockStyle.Fill,
             ReadOnly = true,
@@ -254,13 +252,13 @@ internal sealed class SettingsDialog : Form
             BorderStyle = BorderStyle.None,
             Font = UiTheme.CreateFont(9F),
             ForeColor = MutedTextColor,
-            BackColor = Color.White,
+            BackColor = UiTheme.For(this).Surface,
             Margin = Padding.Empty
-        };
-        var pathSurface = new FieldSurface(pathBox)
+        }, (c, p) => { c.ForeColor = p.TextMuted; c.BackColor = p.Surface; });
+        var pathSurface = UiTheme.Bind(this, new FieldSurface(pathBox)
         {
             Margin = new Padding(0, 0, 10, 0)
-        };
+        });
 
         var openButton = new RoundedButton
         {
@@ -271,7 +269,7 @@ internal sealed class SettingsDialog : Form
             IconSize = 16,
             Margin = Padding.Empty
         };
-        UiTheme.StyleSecondaryButton(openButton);
+        UiTheme.StyleSecondaryButton(openButton, this);
         openButton.Click += (_, _) => OpenDataDirectory();
 
         var toolTip = new ToolTip();
@@ -306,7 +304,7 @@ internal sealed class SettingsDialog : Form
             DialogResult = DialogResult.Cancel,
             Margin = new Padding(0, 8, 8, 9)
         };
-        UiTheme.StyleSecondaryButton(cancelButton);
+        UiTheme.StyleSecondaryButton(cancelButton, this);
 
         var saveButton = new RoundedButton
         {
@@ -314,7 +312,7 @@ internal sealed class SettingsDialog : Form
             Text = "Uložit",
             Margin = new Padding(8, 8, 0, 9)
         };
-        UiTheme.StylePrimaryButton(saveButton);
+        UiTheme.StylePrimaryButton(saveButton, this);
         saveButton.Click += (_, _) => Confirm();
 
         layout.Controls.Add(cancelButton, 1, 0);
@@ -325,10 +323,10 @@ internal sealed class SettingsDialog : Form
         return layout;
     }
 
-    private static void ConfigureComboBox(ComboBox comboBox)
+    private void ConfigureComboBox(ComboBox comboBox)
     {
         comboBox.Dock = DockStyle.Fill;
-        UiTheme.StyleComboBox(comboBox);
+        UiTheme.StyleComboBox(comboBox, this);
         comboBox.Font = UiTheme.CreateFont(9.8F);
         comboBox.Margin = Padding.Empty;
     }

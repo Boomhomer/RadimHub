@@ -55,7 +55,7 @@ internal static class ShellUiTests
     });
     private static void Themes() => WithShell((form, module, converter, _) =>
     {
-        form.OpenModule("Rozcestnik"); Color original = module.Screen.BackColor;
+        form.OpenModule("Rozcestnik");
         form.ShowHome(); form.OpenModule("ImageConverter"); form.ShowHome();
         foreach (HubTheme theme in new[] { HubTheme.Light, HubTheme.Dark, HubTheme.Light })
         {
@@ -63,7 +63,8 @@ internal static class ShellUiTests
             ShellPalette palette = ShellPalette.For(theme);
             Check(form.BackColor.ToArgb() == palette.Canvas.ToArgb(), "Shell canvas palette mismatch");
             Check(Home(form).Cards.All(card => card.Palette == palette), "Card palette not updated");
-            Check(module.Screen.BackColor == original, "Shell recolored Rozcestnik");
+            Check(module.Screen.BackColor == global::Rozcestnik.ModulePalette.For(theme).Canvas,
+                "Rozcestnik did not apply its own palette");
             Check(converter.Screen.BackColor == ThemeColors.For(theme).Background, "Module ApplyTheme not called");
             Check(Descendants(form).OfType<HubHeader>().Single().BackColor.ToArgb() == palette.Chrome.ToArgb(), "Header palette mismatch");
         }

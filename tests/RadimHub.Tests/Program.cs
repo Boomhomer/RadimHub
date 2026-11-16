@@ -20,6 +20,19 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("UI child: " + args[1], () => LifecycleTests.FailedCleanupChild(args[1]));
         }
+        else if (args.Contains("--rozcestnik-dialogs"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("UI child: Rozcestnik dialogs and menus", RozcestnikThemeTests.Dialogs);
+        }
+        else if (args.Contains("--rozcestnik-theme"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            RozcestnikThemeTests.Register(Run, index >= 0 ? args[index + 1] : null);
+        }
         else if (args.Contains("--shell-ui"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
@@ -44,6 +57,7 @@ internal static class Program
             UpstreamUiRegressionTests.Register(Run);
             IntegrationReviewTests.Register(Run);
             ShellUiTests.Register(Run);
+            RozcestnikThemeTests.Register(Run);
         }
         else
         {

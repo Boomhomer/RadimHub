@@ -2,12 +2,9 @@ namespace Rozcestnik;
 
 internal sealed class LinkItemDialog : Form
 {
-    private static readonly Color BackgroundColor =
-        UiTheme.Canvas;
-    private static readonly Color TextColor =
-        UiTheme.Text;
-    private static readonly Color MutedTextColor =
-        UiTheme.TextMuted;
+    private Color BackgroundColor => UiTheme.For(this).Canvas;
+    private Color TextColor => UiTheme.For(this).Text;
+    private Color MutedTextColor => UiTheme.For(this).TextMuted;
 
     private readonly IReadOnlyList<LinkGroup> _groups;
     private readonly LinkItem? _originalItem;
@@ -79,17 +76,18 @@ internal sealed class LinkItemDialog : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(760, 650);
         MinimumSize = new Size(760, 650);
-        BackColor = BackgroundColor;
+        UiTheme.Bind(this, this, "BackColor", (c, p) => c.BackColor = p.Canvas);
+        UiTheme.Bind(this, this, "ForeColor", (c, p) => c.ForeColor = p.Text);
         Font = UiTheme.CreateFont(9.5F);
 
-        var root = new TableLayoutPanel
+        var root = UiTheme.Bind(this, new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 3,
             Padding = new Padding(30, 24, 30, 22),
             BackColor = BackgroundColor
-        };
+        }, (c, p) => { c.BackColor = p.Canvas; });
 
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76F));
@@ -119,16 +117,16 @@ internal sealed class LinkItemDialog : Form
 
     private Control CreateContentCard()
     {
-        var card = new RoundedPanel
+        var card = UiTheme.Bind(this, new RoundedPanel
         {
             Dock = DockStyle.Fill,
-            BackColor = UiTheme.Surface,
-            BorderColor = UiTheme.Border,
+            BackColor = UiTheme.For(this).Surface,
+            BorderColor = UiTheme.For(this).Border,
             BorderWidth = 1,
             CornerRadius = 15,
             Padding = new Padding(20, 16, 20, 16),
             Margin = Padding.Empty
-        };
+        }, (c, p) => { c.BackColor = p.Surface; c.BorderColor = p.Border; });
 
         var fields = new TableLayoutPanel
         {
@@ -154,7 +152,7 @@ internal sealed class LinkItemDialog : Form
         fields.Controls.Add(CreateFieldLabel("Název položky"), 0, 0);
         ConfigureTextBox(_nameBox);
         _nameBox.AccessibleName = "Název položky";
-        fields.Controls.Add(new FieldSurface(_nameBox), 0, 1);
+        fields.Controls.Add(UiTheme.Bind(this, new FieldSurface(_nameBox)), 0, 1);
 
         fields.Controls.Add(
             CreateFieldLabel("Cesta nebo webová adresa"),
@@ -171,7 +169,7 @@ internal sealed class LinkItemDialog : Form
         fields.Controls.Add(_preview, 0, 8);
 
         _errorLabel.Dock = DockStyle.Fill;
-        _errorLabel.ForeColor = UiTheme.Danger;
+        UiTheme.Bind(this, _errorLabel, "ForeColor", (c, p) => c.ForeColor = p.Danger);
         _errorLabel.Font = UiTheme.CreateFont(8.8F, FontStyle.Bold);
         _errorLabel.TextAlign = ContentAlignment.MiddleLeft;
         _errorLabel.AutoEllipsis = true;
@@ -190,7 +188,7 @@ internal sealed class LinkItemDialog : Form
             Margin = Padding.Empty
         };
 
-        var title = new Label
+        var title = UiTheme.Bind(this, new Label
         {
             AutoSize = true,
             Text = _isNewItem
@@ -199,25 +197,25 @@ internal sealed class LinkItemDialog : Form
             ForeColor = TextColor,
             Font = UiTheme.CreateFont(20F, FontStyle.Bold),
             Location = new Point(0, 0)
-        };
+        }, (c, p) => { c.ForeColor = p.Text; });
 
-        var subtitle = new Label
+        var subtitle = UiTheme.Bind(this, new Label
         {
             AutoSize = true,
             Text = "Zadejte cíl a zvolte vzhled odkazu.",
             ForeColor = MutedTextColor,
             Font = UiTheme.CreateFont(9.3F),
             Location = new Point(2, 40)
-        };
+        }, (c, p) => { c.ForeColor = p.TextMuted; });
 
         panel.Controls.Add(title);
         panel.Controls.Add(subtitle);
         return panel;
     }
 
-    private static Label CreateFieldLabel(string text)
+    private Label CreateFieldLabel(string text)
     {
-        return new Label
+        return UiTheme.Bind(this, new Label
         {
             Dock = DockStyle.Fill,
             Text = text,
@@ -225,7 +223,7 @@ internal sealed class LinkItemDialog : Form
             Font = UiTheme.CreateFont(9F, FontStyle.Bold),
             TextAlign = ContentAlignment.BottomLeft,
             Margin = Padding.Empty
-        };
+        }, (c, p) => { c.ForeColor = p.Text; });
     }
 
     private Control CreatePathRow()
@@ -246,10 +244,10 @@ internal sealed class LinkItemDialog : Form
 
         ConfigureTextBox(_pathBox);
         _pathBox.AccessibleName = "Cesta nebo webová adresa";
-        var pathSurface = new FieldSurface(_pathBox)
+        var pathSurface = UiTheme.Bind(this, new FieldSurface(_pathBox)
         {
             Margin = new Padding(0, 0, 10, 0)
-        };
+        });
 
         Button fileButton = CreateSecondaryButton("Vybrat soubor");
         fileButton.Margin = new Padding(0, 0, 8, 0);
@@ -279,18 +277,18 @@ internal sealed class LinkItemDialog : Form
         ConfigureComboBox(_groupBox);
         _groupBox.AccessibleName = "Skupina";
         _groupBox.Items.AddRange(_groups.Cast<object>().ToArray());
-        var groupSurface = new FieldSurface(_groupBox)
+        var groupSurface = UiTheme.Bind(this, new FieldSurface(_groupBox)
         {
             Margin = new Padding(0, 0, 8, 0)
-        };
+        });
 
         ConfigureComboBox(_iconTypeBox);
         _iconTypeBox.AccessibleName = "Typ ikony";
         _iconTypeBox.Items.AddRange(["Soubor", "Složka"]);
-        var iconSurface = new FieldSurface(_iconTypeBox)
+        var iconSurface = UiTheme.Bind(this, new FieldSurface(_iconTypeBox)
         {
             Margin = new Padding(8, 0, 0, 0)
-        };
+        });
 
         layout.Controls.Add(groupSurface, 0, 0);
         layout.Controls.Add(iconSurface, 1, 0);
@@ -348,7 +346,7 @@ internal sealed class LinkItemDialog : Form
             DialogResult = DialogResult.Cancel,
             Margin = new Padding(0, 8, 8, 9)
         };
-        UiTheme.StyleSecondaryButton(cancelButton);
+        UiTheme.StyleSecondaryButton(cancelButton, this);
 
         var saveButton = new RoundedButton
         {
@@ -356,7 +354,7 @@ internal sealed class LinkItemDialog : Form
             Text = _isNewItem ? "Přidat" : "Uložit změny",
             Margin = new Padding(8, 8, 0, 9)
         };
-        UiTheme.StylePrimaryButton(saveButton);
+        UiTheme.StylePrimaryButton(saveButton, this);
         saveButton.Click += (_, _) => Confirm();
 
         layout.Controls.Add(cancelButton, 1, 0);
@@ -367,7 +365,7 @@ internal sealed class LinkItemDialog : Form
         return layout;
     }
 
-    private static TableLayoutPanel CreateTwoColumnLayout()
+    private TableLayoutPanel CreateTwoColumnLayout()
     {
         var layout = new TableLayoutPanel
         {
@@ -384,7 +382,7 @@ internal sealed class LinkItemDialog : Form
         return layout;
     }
 
-    private static Button CreateSecondaryButton(string text)
+    private Button CreateSecondaryButton(string text)
     {
         var button = new RoundedButton
         {
@@ -393,24 +391,24 @@ internal sealed class LinkItemDialog : Form
             Margin = Padding.Empty
         };
 
-        UiTheme.StyleSecondaryButton(button);
+        UiTheme.StyleSecondaryButton(button, this);
         return button;
     }
 
-    private static void ConfigureTextBox(TextBox textBox)
+    private void ConfigureTextBox(TextBox textBox)
     {
         textBox.Dock = DockStyle.Fill;
         textBox.BorderStyle = BorderStyle.None;
         textBox.Font = UiTheme.CreateFont(10F);
-        textBox.ForeColor = TextColor;
-        textBox.BackColor = Color.White;
+        UiTheme.Bind(this, textBox, "ForeColor", (c, p) => c.ForeColor = p.Text);
+        UiTheme.Bind(this, textBox, "BackColor", (c, p) => c.BackColor = p.Surface);
         textBox.Margin = Padding.Empty;
     }
 
-    private static void ConfigureComboBox(ComboBox comboBox)
+    private void ConfigureComboBox(ComboBox comboBox)
     {
         comboBox.Dock = DockStyle.Fill;
-        UiTheme.StyleComboBox(comboBox);
+        UiTheme.StyleComboBox(comboBox, this);
         comboBox.Font = UiTheme.CreateFont(9.8F);
     }
 
