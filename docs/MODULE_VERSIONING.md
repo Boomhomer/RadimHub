@@ -12,3 +12,7 @@ ModuleApi.Version. Změna API vyžaduje kontrolu kompatibility všech modulů.
 Původní samostatný Rozcestník 1.8.0 není verze zdejšího placeholderu.
 Schéma Shell nastavení je 1; placeholder moduly žádná data neukládají a schéma nemají.
 Budoucí modul definuje vlastní schéma odděleně od čísla své verze.
+
+Etapa 1: Rozcestník je integrovaný modul s navrženou verzí 1.9.0 a schématem 4,
+odvozený od samostatné verze 1.8.0. Ostatní komponenty se automaticky nepřečíslují.
+Původní popis placeholderů výše je historie etapy 0.

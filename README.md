@@ -1,8 +1,10 @@
 # RadimHub 0.1.0
 
 Osobní pracovní centrum pro Windows 11, C# / .NET 10 / WinForms.
-Etapa 0 obsahuje funkční Shell a dva samostatné placeholder moduly.
-Původní Rozcestník 1.8.0 není integrován a jeho soubory ani data se nepoužívají.
+Etapa 1 přidává integrovaný Rozcestník (návrh verze 1.9.0, zdroj 1.8.0).
+Shell i Image Converter placeholder zůstávají 0.1.0.
+Rozcestník po otevření karty používá původní osobní links.json; nejde o import kopie.
+Před použitím čtěte docs/ROZCESTNIK_INTEGRATION.md včetně hranic souběhové ochrany.
 
 ## Spuštění
 Vyžaduje Windows a .NET 10 SDK:
@@ -21,14 +23,14 @@ dotnet run --project tests/RadimHub.Tests --configuration Release -- --ui
 ```
 Druhý běh vyžaduje interaktivní Windows relaci a krátce otevírá skutečné formuláře.
 Každý test má vlastní dočasný kořen dat. Uživatelská data RadimHubu ani Rozcestníku nemění.
-Moduly mají vlastní pojmenované testy v testovacím projektu: placeholder verze,
-poznámka, vnitřní navigace a demonstrační úloha. Testy cache a skutečné funkčnosti
-původního Rozcestníku sem nepatří.
+Testy zahrnují obě verze modulů, schéma 4 a odmítnutí migrací, izolovaný singleton
+ve dvou procesech, původní sidebar a dialog skupin, odkazy, režimy a přepínání modulů.
+Systémové tray a hotkey efekty jsou v testovacích instancích vypnuté.
 
 ## Ovládání
 Aplikace vždy začíná kartami modulů. Kliknutí otevře modul v celé pracovní ploše.
-RH / Domů vrací nabídku bez zahození stavu. Poznámka v modulu trvá do ukončení aplikace.
-Ukázková úloha trvá osm sekund a pokračuje při přepnutí. Neprovádí konverze ani práci s odkazy.
+RH / Domů vrací nabídku bez zahození stavu. Hledání a výběr Rozcestníku i poznámka Image Converteru zůstávají v paměti.
+Ukázková úloha Image Converteru trvá osm sekund a pokračuje při přepnutí. Obrázky nekonvertuje.
 Nastavení mění motiv; geometrie okna se ukládá při ukončení. O aplikaci ukazuje verze všech komponent.
 
 Struktura: `src/RadimHub.Shell`, `src/RadimHub.Core`, `src/RadimHub.Contracts`,

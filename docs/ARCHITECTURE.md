@@ -79,3 +79,7 @@ Nový modul:
 5. Vlastní data ukládat pouze do ModuleContext.DataDirectory.
 
 Další navigační panel Shell nepřidává. Sidebar Rozcestníku je výhradně uvnitř jeho UserControl.
+
+Etapa 1: aktivaci modulu může volitelně požadovat IModuleActivationSource.
+ModuleHost ji předává Shellu. Rozcestník má vlastní UserControl a vlastní metadata
+provider; cleanup na něj čeká. Podrobnosti převodu: ROZCESTNIK_INTEGRATION.md.

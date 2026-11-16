@@ -1,74 +1,86 @@
+using System.Security.Cryptography;
+using System.Text;
 using RadimHub.Contracts;
+using global::Rozcestnik;
 
 namespace RadimHub.Modules.Rozcestnik;
 
-public sealed class RozcestnikModule : IModule
+public sealed class RozcestnikModule : IModule, IModuleActivationSource
 {
-    private UserControl? _screen;
-    private ModuleContext? _context;
-    private HubTheme _theme;
+    private Form1? _screen;
+    private Mutex? _instance;
+    private EventWaitHandle? _activation;
+    private RegisteredWaitHandle? _registration;
     private bool _disposed;
-    public ModuleInfo Info { get; } = new("Rozcestnik", "Rozcestník", "Odkazy a pracovní místa na jednom místě.", "↗",
+    private Task? _shutdown;
+    private readonly string _path;
+    private readonly string _mutexName;
+    public event EventHandler? ActivationRequested;
+    public ModuleInfo Info { get; } = new("Rozcestnik", "Rozcestník",
+        "Odkazy, skupiny a pracovní místa. Integrovaná aplikace.", "↗",
         ComponentVersion.Of(typeof(RozcestnikModule)), ModuleApi.Version);
+    public RozcestnikModule(string? dataFile = null)
+    {
+        _path = Path.GetFullPath(dataFile ?? AppPaths.LinksFilePath);
+        _mutexName = dataFile is null ? AppInstance.MutexName :
+            @"Local\RadimHub.Rozcestnik.Test-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(_path.ToUpperInvariant())));
+    }
     public UserControl Screen => _screen ?? throw new InvalidOperationException("Modul není inicializován.");
     public void Initialize(ModuleContext context)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_screen is not null) return;
-        _context = context;
-        _screen = new UserControl { Dock = DockStyle.Fill, AutoScaleMode = AutoScaleMode.Dpi };
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(28) };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 185));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var sidebar = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(12) };
-        sidebar.Controls.Add(new Label { Text = "PRACOVNÍ MÍSTA", AutoSize = true, Margin = new Padding(0,0,0,24) });
-        foreach (string item in new[] { "Přehled", "Práce", "Osobní" })
+        var candidate = new Mutex(true, _mutexName, out bool created);
+        if (!created)
         {
-            var navigation = new Button { Text = item, Width = 145, Height = 42, FlatStyle = FlatStyle.Flat };
-            navigation.Click += (_, _) => _selection.Text = "Vybráno: " + item;
-            sidebar.Controls.Add(navigation);
+            candidate.Dispose();
+            throw new IOException("Rozcestník již používá jiná instance. Ukončete samostatný Rozcestník nebo druhý RadimHub a zkuste modul otevřít znovu.");
         }
-        layout.Controls.Add(sidebar, 0, 0);
-        var work = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
-            WrapContents = false, AutoScroll = true, Padding = new Padding(24) };
-        work.Controls.Add(new Label { Text = "Rozcestník", Font = new Font("Segoe UI", 25, FontStyle.Bold), AutoSize = true });
-        work.Controls.Add(new Label { Text = "ZÁSTUPNÝ MODUL  ·  " + Info.Version, AutoSize = true, Margin = new Padding(0,16,0,20) });
-        work.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(650,0),
-            Text = "Budoucí integrace samostatného Rozcestníku. Původní aplikace má verzi 1.8.0. Tento placeholder není integrovaný Rozcestník 1.8.0 a nečte ani nemění jeho data." });
-        work.Controls.Add(new Label { Text = "Pracovní poznámka — při přepnutí zůstane zachována", AutoSize = true, Margin = new Padding(0,28,0,8) });
-        work.Controls.Add(new TextBox { Name = "Draft", Multiline = true, Width = 420, Height = 90, AccessibleName = "Pracovní poznámka" });
-        work.Controls.Add(_selection);
-        var demo = new Button { Text = "Spustit ukázkovou úlohu (8 s)", AutoSize = true, Height = 42, Margin = new Padding(0,24,0,12) };
-        demo.Click += (_, _) => _context.Tasks.Start(Info.Id, "Ukázková úloha · Rozcestník", async (token, progress) =>
+        _instance = candidate;
+        try
         {
-            for (int step = 1; step <= 40; step++)
-            { await Task.Delay(200, token); progress.Report(step / 40d); }
-        });
-        work.Controls.Add(demo);
-        layout.Controls.Add(work, 1, 0);
-        _screen.Controls.Add(layout);
-        ApplyTheme(_theme);
-    }
-    private readonly Label _selection = new() { AutoSize = true, Text = "Připraveno", Margin = new Padding(0,16,0,0) };
-    public void ApplyTheme(HubTheme theme)
-    {
-        _theme = theme;
-        if (_screen is null) return;
-        ThemeColors colors = ThemeColors.For(theme);
-        void Paint(Control control)
-        {
-            control.BackColor = control is TextBoxBase || control is Button ? colors.Surface : colors.Background;
-            control.ForeColor = colors.Text;
-            foreach (Control child in control.Controls) Paint(child);
+            var store = new LinkStore(_path);
+            StoreLoadResult loaded = store.LoadOrCreate();
+            if (!loaded.CanEdit) throw new InvalidDataException(loaded.WarningMessage);
+            _screen = new Form1(store, loaded, systemIntegration: _mutexName == AppInstance.MutexName) { Dock = DockStyle.Fill };
+            _screen.ActivationRequested += (_, _) => ActivationRequested?.Invoke(this, EventArgs.Empty);
+            _activation = new EventWaitHandle(false, EventResetMode.AutoReset,
+                _mutexName == AppInstance.MutexName ? AppInstance.ActivationEventName : _mutexName + ".Activate");
+            _registration = ThreadPool.RegisterWaitForSingleObject(_activation, (_, _) =>
+            {
+                Form1? screen = _screen;
+                if (screen is not null && screen.IsHandleCreated && !screen.IsDisposed)
+                {
+                    try { screen.BeginInvoke((Action)screen.RequestActivation); }
+                    catch (InvalidOperationException) { }
+                }
+            }, null, Timeout.Infinite, false);
         }
-        Paint(_screen);
+        catch
+        {
+            _screen?.Dispose(); _screen = null;
+            _registration?.Unregister(null); _registration = null;
+            _activation?.Dispose(); _activation = null;
+            _instance.ReleaseMutex(); _instance.Dispose(); _instance = null;
+            throw;
+        }
     }
-    public Task ShutdownAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    // Keep the original module-owned palette.
+    public void ApplyTheme(HubTheme theme) { }
+    public Task ShutdownAsync(CancellationToken cancellationToken) =>
+        _shutdown ??= _screen?.StopMetadataAsync() ?? Task.CompletedTask;
     public void Dispose()
     {
         if (_disposed) return;
+        if (_screen is not null && _shutdown?.IsCompletedSuccessfully != true)
+            throw new InvalidOperationException("Nejdříve dokončete ShutdownAsync modulu.");
         _disposed = true;
+        _registration?.Unregister(null);
+        _activation?.Dispose();
         _screen?.Dispose();
-        if (_screen is null) _selection.Dispose();
+        if (_instance is not null)
+        {
+            _instance.ReleaseMutex(); _instance.Dispose(); _instance = null;
+        }
     }
 }

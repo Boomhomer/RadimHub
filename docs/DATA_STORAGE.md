@@ -3,7 +3,7 @@
 Kořen je %LOCALAPPDATA%\\RadimHub.
 Shell používá Shell/settings.json (schéma 1). Moduly dostávají adresáře
 Modules/Rozcestnik a Modules/ImageConverter, vytvářené při inicializaci.
-Poznámky placeholderů jsou pouze v paměti, nikoli v souborech.
+Poznámka Image Converteru je pouze v paměti. Rozcestník používá původní osobní soubor dle níže uvedené výjimky.
 
 Shell ukládá motiv, normální rozměry a polohu okna a příznak maximalizace.
 Poslední modul se neukládá. Nedostupnou pozici po změně monitorů Shell přesune na primární monitor.
@@ -18,6 +18,7 @@ U existujícího souboru se před nahrazením porovnává SHA-256 načtených ba
 Neřeší to absolutně závod s externím procesem mezi poslední kontrolou a nahrazením
 ani fyzický výpadek úložiště. Zálohování a víceprocesové zamykání jsou budoucí práce.
 
-%LOCALAPPDATA%\\Rozcestnik\\links.json se neotevírá. Neexistuje automatická migrace,
-kopírování původních zdrojů ani sdílení dat. Budoucí import bude samostatně schválený,
-s kontrolou schématu, přesnou zálohou a možností bezpečně odmítnout zápis.
+Integrovaný Rozcestník je výjimka: po otevření používá původní
+%LOCALAPPDATA%\Rozcestnik\links.json (schéma 4), pod původním singleton mutexem.
+Žádná data se nekopírují a starší schémata se bez schválení nemigrují.
+Podrobnosti a omezení Windows relace: ROZCESTNIK_INTEGRATION.md.

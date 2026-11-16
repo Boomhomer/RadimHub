@@ -14,3 +14,7 @@
    podpisů, obnovy po chybě a bezpečného rollbacku. Zatím se nepoužívají.
 
 Bez automatického zakládání vzdáleného repozitáře, bez push a bez zásahu do původního projektu.
+
+Etapa 1 nyní integruje Rozcestník se schématem 4, beze změn původního repozitáře.
+Migrace starších schémat a protokol sdílení napříč Windows relacemi zůstávají
+samostatně schvalovanou prací; viz ROZCESTNIK_INTEGRATION.md.

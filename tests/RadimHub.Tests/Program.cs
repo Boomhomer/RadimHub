@@ -13,6 +13,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--hold-rozcestnik-lease")
+            return RozcestnikIntegrationTests.HoldLease(args[1]);
         if (args.Length == 2 && args[0] == "--cleanup-failure")
         {
             ApplicationConfiguration.Initialize();
@@ -23,6 +25,7 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("UI: always home, open both modules, preserve drafts, themes and internal sidebar", Navigation);
             Run("UI: demo work survives switching and shutdown releases controls", DemoAndClose);
+            Run("UI: integrated Rozcestnik sidebar, group dialog, adding links and view preferences", RozcestnikIntegrationTests.Workspace);
             LifecycleTests.Register(Run, ui: true);
         }
         else
@@ -34,13 +37,14 @@ internal static class Program
             Run("Failed write leaves existing file unchanged", WriteFailure);
             Run("Separated paths and traversal rejection", Paths);
             Run("Independent module versions and API compatibility", Versions);
-            Run("Rozcestnik placeholder: independent draft, version and theme", () => Placeholder(new RozcestnikModule()));
+            RozcestnikIntegrationTests.Register(Run);
             Run("ImageConverter placeholder: independent draft, version and theme", () => Placeholder(new ImageConverterModule()));
             Run("Task progress, completion, failure and cancellation", Tasks);
             Run("Uncooperative task does not block shutdown indefinitely", BoundedStop);
             Run("Module host initializes once, preserves identity and disposes once", HostLifetime);
             LifecycleTests.Register(Run, ui: false);
         }
+        foreach (string root in ModuleTestRoots) Directory.Delete(root, true);
         Console.WriteLine($"RESULT: {_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
     }
@@ -130,8 +134,8 @@ internal static class Program
     }
     private static void Versions()
     {
-        using var a = new RozcestnikModule(); using var b = new ImageConverterModule();
-        Check(a.Info.Version == "0.1.0" && b.Info.Version == "0.1.0");
+        using var a = NewRozcestnik(); using var b = new ImageConverterModule();
+        Check(a.Info.Version == "1.9.0" && b.Info.Version == "0.1.0");
         Check(ComponentVersion.Of(typeof(MainForm)) == "0.1.0");
         Check(a.Info.ApiVersion == ModuleApi.Version && b.Info.ApiVersion == ModuleApi.Version);
         using var temp = new Temp(); using var tasks = new TaskService();
@@ -207,11 +211,21 @@ internal static class Program
         }
         Application.DoEvents();
     }
-    private static TextBox Draft(Control root) => root.Controls.Find("Draft", true).OfType<TextBox>().Single();
+    private static TextBox Draft(Control root) => root is global::Rozcestnik.Form1
+        ? (TextBox)root.GetType().GetField("_searchBox", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(root)!
+        : root.Controls.Find("Draft", true).OfType<TextBox>().Single();
+    private static readonly List<string> ModuleTestRoots = [];
+    private static RozcestnikModule NewRozcestnik()
+    {
+        string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "RadimHub-rozcestnik-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root); ModuleTestRoots.Add(root);
+        RozcestnikIntegrationTests.CreateFile(System.IO.Path.Combine(root, "links.json"));
+        return new RozcestnikModule(System.IO.Path.Combine(root, "links.json"));
+    }
     private static void Navigation()
     {
         using var temp = new Temp(); using var tasks = new TaskService();
-        using var a = new RozcestnikModule(); using var b = new ImageConverterModule();
+        using var a = NewRozcestnik(); using var b = new ImageConverterModule();
         using var host = new ModuleHost([a,b], new(temp.Root), tasks);
         using var form = new MainForm(host,tasks,new(temp.Root));
         form.Show(); Check(form.ActiveModuleId is null);
@@ -222,11 +236,11 @@ internal static class Program
         form.OpenModule("ImageConverter"); Draft(b.Screen).Text = "Jiný koncept";
         form.OpenModule("Rozcestnik"); Check(Draft(a.Screen).Text == "Česká poznámka");
         form.OpenModule("ImageConverter"); Check(Draft(b.Screen).Text == "Jiný koncept");
-        form.SetTheme(HubTheme.Light); Check(a.Screen.BackColor == ThemeColors.For(HubTheme.Light).Background);
+        form.SetTheme(HubTheme.Light); Check(a.Screen.BackColor == global::Rozcestnik.UiTheme.Canvas);
         form.SetTheme(HubTheme.Dark); Check(b.Screen.BackColor == ThemeColors.For(HubTheme.Dark).Background);
         form.Close(); Pump(() => form.IsDisposed);
         using var againTasks = new TaskService();
-        using var againHost = new ModuleHost([new RozcestnikModule(),new ImageConverterModule()],new(temp.Root),againTasks);
+        using var againHost = new ModuleHost([NewRozcestnik(),new ImageConverterModule()],new(temp.Root),againTasks);
         using var again = new MainForm(againHost,againTasks,new(temp.Root));
         again.Show(); Check(again.ActiveModuleId is null);
         again.Close(); Pump(() => again.IsDisposed);
@@ -234,14 +248,14 @@ internal static class Program
     private static void DemoAndClose()
     {
         using var temp = new Temp(); using var tasks = new TaskService();
-        using var a = new RozcestnikModule(); using var b = new ImageConverterModule();
+        using var a = NewRozcestnik(); using var b = new ImageConverterModule();
         using var host = new ModuleHost([a,b],new(temp.Root),tasks);
         using var form = new MainForm(host,tasks,new(temp.Root));
-        form.Show(); form.OpenModule("Rozcestnik");
-        Button demo = FindButtons(a.Screen).Single(button => button.Text.StartsWith("Spustit"));
+        form.Show(); form.OpenModule("ImageConverter");
+        Button demo = FindButtons(b.Screen).Single(button => button.Text.StartsWith("Spustit"));
         demo.PerformClick(); Pump(() => tasks.Snapshot.Any(item => item.Progress > 0));
         double progress = tasks.Snapshot[0].Progress!.Value;
-        form.ShowHome(); form.OpenModule("ImageConverter");
+        form.ShowHome(); form.OpenModule("Rozcestnik");
         Pump(() => tasks.Snapshot[0].Progress > progress);
         Check(tasks.Snapshot[0].State == WorkState.Running);
         form.Close(); Pump(() => form.IsDisposed);

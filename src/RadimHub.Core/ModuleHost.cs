@@ -18,10 +18,14 @@ public sealed class ModuleHost : IDisposable
         (_shutdown is null ? _initialized.Count == 0 : _shutdown.IsCompletedSuccessfully);
     public IReadOnlyList<ModuleInfo> Available => _modules.Values.Select(module => module.Info).ToArray();
     public string? ActiveId { get; private set; }
+    public event Action<string>? ActivationRequested;
     public ModuleHost(IEnumerable<IModule> modules, HubPaths paths, ITaskService tasks)
     {
         _paths = paths; _tasks = tasks;
         _modules = modules.ToDictionary(module => module.Info.Id, StringComparer.Ordinal);
+        foreach (IModule module in _modules.Values)
+            if (module is IModuleActivationSource source)
+                source.ActivationRequested += (_, _) => { if (!_stopping && !_disposed) ActivationRequested?.Invoke(module.Info.Id); };
         if (_modules.Values.Any(module => module.Info.ApiVersion != ModuleApi.Version))
             throw new InvalidOperationException("Nekompatibilní API modulu.");
     }

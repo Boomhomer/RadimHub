@@ -21,6 +21,10 @@ public interface IModule : IDisposable
     void ApplyTheme(HubTheme theme);
     Task ShutdownAsync(CancellationToken cancellationToken);
 }
+public interface IModuleActivationSource
+{
+    event EventHandler? ActivationRequested;
+}
 public static class ModuleApi { public const int Version = 1; }
 public static class ComponentVersion
 {

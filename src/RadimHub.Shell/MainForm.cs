@@ -25,6 +25,7 @@ public sealed class MainForm : Form
     public MainForm(ModuleHost host, TaskService tasks, ShellSettingsStore settingsStore)
     {
         _host = host; _tasks = tasks; _settingsStore = settingsStore;
+        _host.ActivationRequested += OpenModule;
         SettingsLoad loaded = settingsStore.Load();
         _theme = loaded.Settings.Theme;
         Text = "RadimHub"; MinimumSize = new Size(840,600);
@@ -51,7 +52,7 @@ public sealed class MainForm : Form
         about.Click += (_, _) => MessageBox.Show(this,
             "RadimHub Shell  " + ComponentVersion.Of(typeof(MainForm)) + "\n" +
             "Core  " + ComponentVersion.Of(typeof(ModuleHost)) + "\nContracts  " + ComponentVersion.Of(typeof(IModule)) +
-            "\n\n" + string.Join("\n", _host.Available.Select(module => module.Name + " placeholder  " + module.Version)) +
+            "\n\n" + string.Join("\n", _host.Available.Select(module => module.Name + "  " + module.Version)) +
             "\n\nSpolečné API: " + ModuleApi.Version, "O aplikaci", MessageBoxButtons.OK, MessageBoxIcon.Information);
         header.Controls.Add(_homeButton,0,0); header.Controls.Add(_active,1,0);
         header.Controls.Add(settings,2,0); header.Controls.Add(about,3,0);
@@ -67,7 +68,7 @@ public sealed class MainForm : Form
         foreach (ModuleInfo module in host.Available)
         {
             var card = new Button { Name = "Card" + module.Id, Width = 350, Height = 220,
-                Text = module.Icon + "    " + module.Name + "\n\n" + module.Description + "\n\nPlaceholder  " + module.Version + "     → Otevřít",
+                Text = module.Icon + "    " + module.Name + "\n\n" + module.Description + "\n\nVerze  " + module.Version + "     → Otevřít",
                 TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(24),
                 Margin = new Padding(0,0,20,20), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
                 AccessibleName = "Otevřít " + module.Name };
@@ -98,6 +99,7 @@ public sealed class MainForm : Form
         if (_closing || _shutdownRequested) return;
         foreach (Control control in _workspace.Controls) control.Visible = false;
         _home.Visible = true; _home.BringToFront(); _host.Home(); _active.Text = "Výběr modulů";
+        MinimumSize = new Size(840, 600);
     }
     public void OpenModule(string id)
     {
@@ -105,6 +107,7 @@ public sealed class MainForm : Form
         try
         {
             UserControl screen = _host.Open(id);
+            MinimumSize = new Size(Math.Max(840, screen.MinimumSize.Width + 16), Math.Max(600, screen.MinimumSize.Height + 154));
             if (!_workspace.Controls.Contains(screen)) { screen.Dock = DockStyle.Fill; _workspace.Controls.Add(screen); }
             foreach (Control control in _workspace.Controls) control.Visible = control == screen;
             screen.BringToFront();
@@ -229,6 +232,7 @@ public sealed class MainForm : Form
             if (!_host.CanDispose)
                 throw new InvalidOperationException("Nejdříve dokončete řízené ukončení okna přes Close().");
             _resourcesDisposed = true;
+            _host.ActivationRequested -= OpenModule;
             _timer.Dispose(); _statusToolTip.Dispose(); _host.Dispose(); _tasks.Dispose();
         }
         base.Dispose(disposing);
