@@ -1,8 +1,9 @@
-# RadimHub 0.1.0
+# RadimHub Shell 0.2.0
 
 Osobní pracovní centrum pro Windows 11, C# / .NET 10 / WinForms.
-Etapa 1 přidává integrovaný Rozcestník (návrh verze 1.9.0, zdroj 1.8.0).
-Shell i Image Converter placeholder zůstávají 0.1.0.
+Integrovaný Rozcestník má verzi 1.9.0 (zdroj 1.8.0).
+Shell 0.2.0 přináší nové prostředí a vizuální identity modulů.
+Core, Contracts a Image Converter placeholder zůstávají 0.1.0.
 Rozcestník po otevření karty používá původní osobní links.json; nejde o import kopie.
 Před použitím čtěte docs/ROZCESTNIK_INTEGRATION.md včetně hranic souběhové ochrany.
 

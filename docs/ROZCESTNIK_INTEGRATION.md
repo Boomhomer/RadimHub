@@ -47,9 +47,9 @@ otevřít znovu. Modul se nevytváří s náhradními daty. Chybějící soubor 
 poprvé vytvořit, bez přepsání souboru vzniklého mezitím.
 
 ## Verze a testy
-Pro review je navržena a nastavena modulová verze 1.9.0: integrace a hostitelský
-životní cyklus, při zachování schématu 4 a funkcí 1.8.0. Shell i Image Converter
-zůstávají 0.1.0. Původní projekt nemění verzi.
+Modulová verze 1.9.0 zahrnuje integraci a hostitelský životní cyklus při zachování
+schématu 4 a funkcí 1.8.0. Shell má po finalizaci redesignu verzi 0.2.0;
+Image Converter zůstává 0.1.0. Původní projekt nemění verzi.
 
 Testy nikdy neinicializují výchozí osobní cestu. Všechny instanciované moduly mají
 explicitní náhodný dočasný links.json, soukromý testovací mutex a vypnuté systémové

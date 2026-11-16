@@ -1,5 +1,14 @@
 # RadimHub Shell
 
+## 0.2.0
+
+- Redesign domovské obrazovky: kompaktní header, responzivní modulové karty a přehlednější stavová lišta s úplnými podrobnostmi chyb.
+- Nové opakovaně použitelné UI komponenty, jednotná typografie a samostatná tmavá i světlá paleta Shellu.
+- Vizuální identity modulů: tyrkysové propojené uzly Rozcestníku, modrofialové obrazové vrstvy Image Converteru a náhradní profil neznámých modulů.
+- Přístupnost: ovládání klávesnicí, popisy ovládacích prvků, vždy viditelný focus ring karet a lepší kontrast primárních tlačítek.
+- Rozložení pro dvě i více karet, přepočet při změně šířky a DPI a odstranění přetrvávajícího vodorovného scrollbaru při zúžení okna.
+- Zachované funkční jádro, API, datové formáty, nezávislé motivy a verze modulů.
+
 ## 0.1.0
 
 - Domovská nabídka, navigace, motivy, nastavení a správa modulů a úloh.

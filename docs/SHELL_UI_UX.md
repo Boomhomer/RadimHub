@@ -89,6 +89,6 @@ obrazovky vyžadují ruční ověření; automatické testy tyto kombinace nesim
 
 ## Verze
 
-Navržená verze Shellu pro schválení při review: **0.2.0**. Jde o výraznou změnu
-prostředí se zachovaným API a datovým formátem. V této větvi se čísla verzí ani
-CHANGELOG nemění: Shell 0.1.0, Rozcestník 1.9.0, Image Converter 0.1.0.
+Schválená verze Shellu: **0.2.0**. Jde o výraznou změnu prostředí se zachovaným
+API a datovým formátem. Verze a CHANGELOG Shellu jsou finalizované po code review.
+Core a Contracts zůstávají 0.1.0, Rozcestník 1.9.0 a Image Converter 0.1.0.

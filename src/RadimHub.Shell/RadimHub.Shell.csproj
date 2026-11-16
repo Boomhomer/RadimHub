@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>WinExe</OutputType><Version>0.1.0</Version></PropertyGroup>
+<PropertyGroup><OutputType>WinExe</OutputType><Version>0.2.0</Version></PropertyGroup>
 <ItemGroup>
 <ProjectReference Include="../RadimHub.Core/RadimHub.Core.csproj" />
 <ProjectReference Include="../../src/Modules/Rozcestnik/Rozcestnik.Module/Rozcestnik.Module.csproj" />
