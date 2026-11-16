@@ -1,0 +1,14 @@
+# Nezávislé verzování
+
+Autoritativní MAJOR.MINOR.PATCH je Version v jednotlivých csproj.
+Shell, Rozcestník placeholder i Image Converter placeholder začínají na 0.1.0.
+Core a Contracts mají také počáteční verzi 0.1.0. Verze na kartách a v O aplikaci
+se čtou z assembly metadat, ne z duplicitních UI konstant.
+
+Změna modulu nezvyšuje automaticky verzi Shellu ani jiného modulu.
+Moduly a Shell mají vlastní CHANGELOG.md. API kontraktu má oddělené celé číslo
+ModuleApi.Version. Změna API vyžaduje kontrolu kompatibility všech modulů.
+
+Původní samostatný Rozcestník 1.8.0 není verze zdejšího placeholderu.
+Schéma Shell nastavení je 1; placeholder moduly žádná data neukládají a schéma nemají.
+Budoucí modul definuje vlastní schéma odděleně od čísla své verze.

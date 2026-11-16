@@ -1,0 +1,263 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using RadimHub.Contracts;
+using RadimHub.Core;
+using RadimHub.Shell;
+using RadimHub.Modules.Rozcestnik;
+using RadimHub.Modules.ImageConverter;
+
+internal static class Program
+{
+    private static int _passed, _failed;
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        if (args.Contains("--ui"))
+        {
+            ApplicationConfiguration.Initialize();
+            Run("UI: always home, open both modules, preserve drafts, themes and internal sidebar", Navigation);
+            Run("UI: demo work survives switching and shutdown releases controls", DemoAndClose);
+        }
+        else
+        {
+            Run("Shell settings round trip: theme, geometry and schema", SettingsRoundTrip);
+            Run("Corrupt/future/ambiguous/unreadable settings never overwritten", RefusedSettings);
+            Run("First creation collision never overwrites another file", Collision);
+            Run("External edits block saving without changing original bytes", ExternalEdit);
+            Run("Failed write leaves existing file unchanged", WriteFailure);
+            Run("Separated paths and traversal rejection", Paths);
+            Run("Independent module versions and API compatibility", Versions);
+            Run("Rozcestnik placeholder: independent draft, version and theme", () => Placeholder(new RozcestnikModule()));
+            Run("ImageConverter placeholder: independent draft, version and theme", () => Placeholder(new ImageConverterModule()));
+            Run("Task progress, completion, failure and cancellation", Tasks);
+            Run("Uncooperative task does not block shutdown indefinitely", BoundedStop);
+            Run("Module host initializes once, preserves identity and disposes once", HostLifetime);
+        }
+        Console.WriteLine($"RESULT: {_passed} passed, {_failed} failed");
+        return _failed == 0 ? 0 : 1;
+    }
+    private static void Run(string name, Action action)
+    {
+        try { action(); _passed++; Console.WriteLine("PASS: " + name); }
+        catch (Exception exception) { _failed++; Console.WriteLine("FAIL: " + name + "\n" + exception); }
+    }
+    private static void Check(bool condition, string message = "Assertion failed")
+    { if (!condition) throw new InvalidOperationException(message); }
+    private static void Same(byte[] original, string path) =>
+        Check(original.AsSpan().SequenceEqual(File.ReadAllBytes(path)), "Original bytes changed");
+    private static void SettingsRoundTrip()
+    {
+        using var temp = new Temp();
+        var store = new ShellSettingsStore(temp.Root);
+        Check(store.Load().Settings.Theme == HubTheme.Dark);
+        var expected = new ShellSettings { Theme = HubTheme.Light, X = 130, Y = 170, Width = 1040, Height = 720, Maximized = true };
+        Check(store.Save(expected, out _));
+        Check(new ShellSettingsStore(temp.Root).Load().Settings == expected);
+        Check(!File.ReadAllText(temp.Path).Contains("module", StringComparison.OrdinalIgnoreCase));
+    }
+    private static void RefusedSettings()
+    {
+        foreach (string json in new[] { "{broken", "{}", "null",
+            "{\"schemaVersion\":2}", "{\"schemaVersion\":1,\"theme\":99}",
+            "{\"schemaVersion\":1,\"width\":1}", "{\"schemaVersion\":1,\"SchemaVersion\":1}",
+            "{\"schemaVersion\":1,\"unknown\":42}" })
+        {
+            using var temp = new Temp();
+            byte[] bytes = Encoding.UTF8.GetBytes(json);
+            File.WriteAllBytes(temp.Path, bytes);
+            var store = new ShellSettingsStore(temp.Root);
+            SettingsLoad result = store.Load();
+            Check(!result.CanSave && result.Warning is not null);
+            Check(!store.Save(new(), out _));
+            Same(bytes, temp.Path);
+        }
+        using var locked = new Temp();
+        var initial = new ShellSettingsStore(locked.Root); initial.Load(); Check(initial.Save(new(), out _));
+        byte[] original = File.ReadAllBytes(locked.Path);
+        var refused = new ShellSettingsStore(locked.Root);
+        using (var stream = new FileStream(locked.Path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Check(!refused.Load().CanSave);
+            Check(!refused.Save(new(), out _));
+        }
+        Same(original, locked.Path);
+        Check(refused.Load().CanSave);
+    }
+    private static void Collision()
+    {
+        using var temp = new Temp();
+        var store = new ShellSettingsStore(temp.Root); store.Load();
+        byte[] bytes = Encoding.UTF8.GetBytes("competing original");
+        File.WriteAllBytes(temp.Path, bytes);
+        Check(!store.Save(new(), out _)); Same(bytes, temp.Path);
+    }
+    private static void ExternalEdit()
+    {
+        using var temp = new Temp();
+        var store = new ShellSettingsStore(temp.Root); store.Load(); Check(store.Save(new(), out _));
+        byte[] bytes = Encoding.UTF8.GetBytes("external edit");
+        File.WriteAllBytes(temp.Path, bytes);
+        Check(!store.Save(new(), out _)); Same(bytes, temp.Path);
+        Check(!store.Save(new(), out _)); Same(bytes, temp.Path);
+    }
+    private static void WriteFailure()
+    {
+        using var temp = new Temp();
+        var store = new ShellSettingsStore(temp.Root); store.Load(); Check(store.Save(new(), out _));
+        byte[] bytes = File.ReadAllBytes(temp.Path);
+        File.SetAttributes(temp.Path, FileAttributes.ReadOnly);
+        try { Check(!store.Save(new() { Theme = HubTheme.Light }, out _)); Same(bytes, temp.Path); }
+        finally { File.SetAttributes(temp.Path, FileAttributes.Normal); }
+        Check(!Directory.GetFiles(temp.Root, "*.tmp").Any());
+    }
+    private static void Paths()
+    {
+        using var temp = new Temp();
+        var paths = new HubPaths(temp.Root);
+        Check(paths.ModuleDirectory("Rozcestnik") != paths.ModuleDirectory("ImageConverter"));
+        Check(paths.ShellDirectory != paths.ModuleDirectory("Rozcestnik"));
+        try { paths.ModuleDirectory("../Rozcestnik"); throw new Exception("Traversal allowed"); }
+        catch (ArgumentException) { }
+        Check(new HubPaths().Root.EndsWith("RadimHub"));
+    }
+    private static void Versions()
+    {
+        using var a = new RozcestnikModule(); using var b = new ImageConverterModule();
+        Check(a.Info.Version == "0.1.0" && b.Info.Version == "0.1.0");
+        Check(ComponentVersion.Of(typeof(MainForm)) == "0.1.0");
+        Check(a.Info.ApiVersion == ModuleApi.Version && b.Info.ApiVersion == ModuleApi.Version);
+        using var temp = new Temp(); using var tasks = new TaskService();
+        using var incompatible = new FakeModule(99);
+        try { using var host = new ModuleHost([incompatible], new(temp.Root), tasks); throw new Exception("Bad API accepted"); }
+        catch (InvalidOperationException) { }
+    }
+    private static void Tasks()
+    {
+        using var service = new TaskService();
+        Guid done = service.Start("test", "complete", async (_, progress) => { progress.Report(.5); await Task.Yield(); });
+        Guid failed = service.Start("test", "fail", (_, _) => throw new IOException("Expected error"));
+        using var started = new ManualResetEventSlim();
+        Guid canceled = service.Start("test", "cancel", async (token, _) =>
+        { started.Set(); await Task.Delay(Timeout.InfiniteTimeSpan, token); });
+        Check(started.Wait(TimeSpan.FromSeconds(3)));
+        Check(service.Cancel(canceled));
+        SpinWait.SpinUntil(() => service.Snapshot.All(item => item.State != WorkState.Running), 3000);
+        Check(service.Snapshot.Single(item => item.Id == done) is { State: WorkState.Completed, Progress: .5 });
+        Check(service.Snapshot.Single(item => item.Id == failed) is { State: WorkState.Failed, Error: "Expected error" });
+        Check(service.Snapshot.Single(item => item.Id == canceled).State == WorkState.Canceled);
+        service.StopAsync(TimeSpan.FromSeconds(1)).GetAwaiter().GetResult();
+    }
+    private static void Placeholder(IModule module)
+    {
+        using (module)
+        using (var temp = new Temp())
+        using (var tasks = new TaskService())
+        {
+            module.Initialize(new(temp.Root, tasks, CancellationToken.None));
+            UserControl screen = module.Screen;
+            Draft(screen).Text = "Rozpracováno";
+            module.ApplyTheme(HubTheme.Light);
+            Check(screen.BackColor == ThemeColors.For(HubTheme.Light).Background);
+            module.Initialize(new(temp.Root, tasks, CancellationToken.None));
+            Check(ReferenceEquals(screen, module.Screen) && Draft(screen).Text == "Rozpracováno");
+            Check(module.Info.Version == "0.1.0");
+            module.ShutdownAsync(CancellationToken.None).GetAwaiter().GetResult();
+            module.Dispose(); Check(screen.IsDisposed);
+        }
+    }
+    private static void BoundedStop()
+    {
+        using var service = new TaskService();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.Start("test", "ignores cancellation", async (_, _) => await release.Task);
+        var watch = Stopwatch.StartNew();
+        service.StopAsync(TimeSpan.FromMilliseconds(30)).GetAwaiter().GetResult();
+        Check(watch.Elapsed < TimeSpan.FromSeconds(2));
+        release.SetResult();
+        service.StopAsync(TimeSpan.FromSeconds(1)).GetAwaiter().GetResult();
+    }
+    private static void HostLifetime()
+    {
+        using var temp = new Temp(); using var tasks = new TaskService();
+        var module = new FakeModule();
+        var host = new ModuleHost([module], new(temp.Root), tasks);
+        UserControl first = host.Open("Fake");
+        host.Home(); Check(host.ActiveId is null);
+        Check(ReferenceEquals(first, host.Open("Fake")) && module.Initialized == 1);
+        host.Home(); Check(!first.IsDisposed);
+        host.ShutdownAsync(TimeSpan.FromSeconds(1)).GetAwaiter().GetResult();
+        host.Dispose(); host.Dispose();
+        Check(module.Stopped == 1 && module.Disposed == 1 && first.IsDisposed);
+    }
+    private static void Pump(Func<bool> condition)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (watch.Elapsed > TimeSpan.FromSeconds(12)) throw new TimeoutException("UI test timeout");
+            Application.DoEvents(); Thread.Sleep(5);
+        }
+        Application.DoEvents();
+    }
+    private static TextBox Draft(Control root) => root.Controls.Find("Draft", true).OfType<TextBox>().Single();
+    private static void Navigation()
+    {
+        using var temp = new Temp(); using var tasks = new TaskService();
+        using var a = new RozcestnikModule(); using var b = new ImageConverterModule();
+        using var host = new ModuleHost([a,b], new(temp.Root), tasks);
+        using var form = new MainForm(host,tasks,new(temp.Root));
+        form.Show(); Check(form.ActiveModuleId is null);
+        form.OpenModule("Rozcestnik"); Check(form.ActiveModuleId == "Rozcestnik");
+        Draft(a.Screen).Text = "Česká poznámka";
+        Check(a.Screen.Controls.OfType<TableLayoutPanel>().Single().ColumnCount == 2, "Module sidebar missing");
+        form.ShowHome(); Check(form.ActiveModuleId is null && !a.Screen.IsDisposed);
+        form.OpenModule("ImageConverter"); Draft(b.Screen).Text = "Jiný koncept";
+        form.OpenModule("Rozcestnik"); Check(Draft(a.Screen).Text == "Česká poznámka");
+        form.OpenModule("ImageConverter"); Check(Draft(b.Screen).Text == "Jiný koncept");
+        form.SetTheme(HubTheme.Light); Check(a.Screen.BackColor == ThemeColors.For(HubTheme.Light).Background);
+        form.SetTheme(HubTheme.Dark); Check(b.Screen.BackColor == ThemeColors.For(HubTheme.Dark).Background);
+        form.Close(); Pump(() => form.IsDisposed);
+        using var againTasks = new TaskService();
+        using var againHost = new ModuleHost([new RozcestnikModule(),new ImageConverterModule()],new(temp.Root),againTasks);
+        using var again = new MainForm(againHost,againTasks,new(temp.Root));
+        again.Show(); Check(again.ActiveModuleId is null);
+        again.Close(); Pump(() => again.IsDisposed);
+    }
+    private static void DemoAndClose()
+    {
+        using var temp = new Temp(); using var tasks = new TaskService();
+        using var a = new RozcestnikModule(); using var b = new ImageConverterModule();
+        using var host = new ModuleHost([a,b],new(temp.Root),tasks);
+        using var form = new MainForm(host,tasks,new(temp.Root));
+        form.Show(); form.OpenModule("Rozcestnik");
+        Button demo = FindButtons(a.Screen).Single(button => button.Text.StartsWith("Spustit"));
+        demo.PerformClick(); Pump(() => tasks.Snapshot.Any(item => item.Progress > 0));
+        double progress = tasks.Snapshot[0].Progress!.Value;
+        form.ShowHome(); form.OpenModule("ImageConverter");
+        Pump(() => tasks.Snapshot[0].Progress > progress);
+        Check(tasks.Snapshot[0].State == WorkState.Running);
+        form.Close(); Pump(() => form.IsDisposed);
+        Check(a.Screen.IsDisposed && b.Screen.IsDisposed);
+        Check(tasks.Snapshot.All(item => item.State != WorkState.Running));
+    }
+    private static IEnumerable<Button> FindButtons(Control root) =>
+        root.Controls.Cast<Control>().SelectMany(child => FindButtons(child)).Concat(root is Button button ? [button] : []);
+    private sealed class Temp : IDisposable
+    {
+        public string Root { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "RadimHub-tests-" + Guid.NewGuid().ToString("N"));
+        public string Path => System.IO.Path.Combine(Root,"settings.json");
+        public Temp() => Directory.CreateDirectory(Root);
+        public void Dispose() => Directory.Delete(Root,true);
+    }
+    private sealed class FakeModule(int api = ModuleApi.Version) : IModule
+    {
+        public int Initialized, Stopped, Disposed;
+        public ModuleInfo Info { get; } = new("Fake","Fake","Test","RH","7.2.3",api);
+        public UserControl Screen { get; } = new();
+        public void Initialize(ModuleContext context) => Initialized++;
+        public void ApplyTheme(HubTheme theme) { }
+        public Task ShutdownAsync(CancellationToken token) { Stopped++; return Task.CompletedTask; }
+        public void Dispose() { if (Disposed > 0) return; Disposed++; Screen.Dispose(); }
+    }
+}
