@@ -1,5 +1,6 @@
 using RadimHub.Contracts;
 using RadimHub.Core;
+using RadimHub.Shell.UI;
 
 namespace RadimHub.Shell;
 
@@ -9,11 +10,12 @@ public sealed class MainForm : Form
     private readonly TaskService _tasks;
     private readonly ShellSettingsStore _settingsStore;
     private readonly Panel _workspace = new() { Dock = DockStyle.Fill };
-    private readonly FlowLayoutPanel _home = new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(36) };
-    private readonly Label _active = new() { AutoSize = true, Anchor = AnchorStyles.Left };
-    private readonly Label _status = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
-    private readonly ToolTip _statusToolTip = new();
-    private readonly Button _homeButton = new() { Text = "RH  /  Domů", Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat };
+    private readonly HubHome _home;
+    private readonly HubHeader _header = new();
+    private readonly HubStatusBar _statusBar = new();
+    private readonly HubButton _homeButton;
+    private readonly Label _status;
+    private readonly TableLayoutPanel _root = new() { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, Padding = Padding.Empty, Margin = Padding.Empty };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 150 };
     private HubTheme _theme;
     private bool _closing;
@@ -25,6 +27,8 @@ public sealed class MainForm : Form
     public MainForm(ModuleHost host, TaskService tasks, ShellSettingsStore settingsStore)
     {
         _host = host; _tasks = tasks; _settingsStore = settingsStore;
+        _home = new HubHome(host.Available, OpenModule);
+        _homeButton = _header.HomeButton; _status = _statusBar.StateLabel;
         _host.ActivationRequested += OpenModule;
         SettingsLoad loaded = settingsStore.Load();
         _theme = loaded.Settings.Theme;
@@ -36,55 +40,25 @@ public sealed class MainForm : Form
             requested.Location = Screen.PrimaryScreen!.WorkingArea.Location + new Size(40,40);
         Bounds = requested;
         if (loaded.Settings.Maximized) WindowState = FormWindowState.Maximized;
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, Padding = Padding.Empty };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Padding = new Padding(20,14,20,14) };
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 168));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,125));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,112));
-        var settings = new Button { Text = "Nastavení", Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat };
-        var about = new Button { Text = "O aplikaci", Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat };
+        _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
+        _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         _homeButton.Click += (_, _) => ShowHome();
-        settings.Click += (_, _) => ShowSettings();
-        about.Click += (_, _) => MessageBox.Show(this,
+        _header.SettingsButton.Click += (_, _) => ShowSettings();
+        _header.AboutButton.Click += (_, _) => MessageBox.Show(this,
             "RadimHub Shell  " + ComponentVersion.Of(typeof(MainForm)) + "\n" +
             "Core  " + ComponentVersion.Of(typeof(ModuleHost)) + "\nContracts  " + ComponentVersion.Of(typeof(IModule)) +
             "\n\n" + string.Join("\n", _host.Available.Select(module => module.Name + "  " + module.Version)) +
             "\n\nSpolečné API: " + ModuleApi.Version, "O aplikaci", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        header.Controls.Add(_homeButton,0,0); header.Controls.Add(_active,1,0);
-        header.Controls.Add(settings,2,0); header.Controls.Add(about,3,0);
-        _status.Padding = new Padding(24,0,12,0);
-        root.Controls.Add(header,0,0); root.Controls.Add(_workspace,0,1); root.Controls.Add(_status,0,2);
-        Controls.Add(root);
-        var welcome = new Panel { Width = 900, Height = 155, Margin = new Padding(0,12,0,24) };
-        welcome.Controls.Add(new Label { Text = "Váš pracovní prostor.", Font = new Font("Segoe UI",29,FontStyle.Bold),
-            AutoSize = true, Location = new Point(0,0) });
-        welcome.Controls.Add(new Label { Text = "Vyberte si, čemu se chcete věnovat.\nRozpracovaná práce zůstane při přepínání zachována.",
-            AutoSize = true, Location = new Point(3,76) });
-        _home.Controls.Add(welcome); _home.SetFlowBreak(welcome,true);
-        foreach (ModuleInfo module in host.Available)
-        {
-            var card = new Button { Name = "Card" + module.Id, Width = 350, Height = 220,
-                Text = module.Icon + "    " + module.Name + "\n\n" + module.Description + "\n\nVerze  " + module.Version + "     → Otevřít",
-                TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(24),
-                Margin = new Padding(0,0,20,20), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
-                AccessibleName = "Otevřít " + module.Name };
-            card.Click += (_, _) => OpenModule(module.Id);
-            _home.Controls.Add(card);
-        }
-        _home.SizeChanged += (_, _) =>
-        {
-            int width = Math.Max(1, _home.ClientSize.Width - _home.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth);
-            welcome.Width = width;
-            foreach (Button card in _home.Controls.OfType<Button>())
-                card.Width = Math.Min(380, Math.Max(240, width - card.Margin.Horizontal));
-        };
+        _header.Margin = _workspace.Margin = _statusBar.Margin = Padding.Empty;
+        _root.Controls.Add(_header,0,0); _root.Controls.Add(_workspace,0,1); _root.Controls.Add(_statusBar,0,2);
+        Controls.Add(_root);
         _workspace.Controls.Add(_home);
         ApplyTheme();
+        UpdateChromeScale();
         ShowHome(); // Never restore an active module from persistent settings.
+        RefreshStatus();
         _timer.Tick += (_, _) => RefreshStatus();
         _timer.Start();
         Shown += (_, _) =>
@@ -98,7 +72,7 @@ public sealed class MainForm : Form
     {
         if (_closing || _shutdownRequested) return;
         foreach (Control control in _workspace.Controls) control.Visible = false;
-        _home.Visible = true; _home.BringToFront(); _host.Home(); _active.Text = "Výběr modulů";
+        _home.Visible = true; _home.BringToFront(); _host.Home(); _header.ShowModule(null);
         MinimumSize = new Size(840, 600);
     }
     public void OpenModule(string id)
@@ -114,7 +88,7 @@ public sealed class MainForm : Form
             MinimumSize = new Size(Math.Max(840, screen.MinimumSize.Width + Width - _workspace.ClientSize.Width),
                 Math.Max(600, screen.MinimumSize.Height + Height - _workspace.ClientSize.Height));
             ModuleInfo info = _host.Available.Single(module => module.Id == id);
-            _active.Text = info.Name + "   /   " + info.Version;
+            _header.ShowModule(info);
         }
         catch (Exception exception)
         { MessageBox.Show(this, exception.Message, "Modul nelze otevřít", MessageBoxButtons.OK, MessageBoxIcon.Error); }
@@ -126,36 +100,50 @@ public sealed class MainForm : Form
     }
     private void ApplyTheme()
     {
-        ThemeColors colors = ThemeColors.For(_theme);
-        void Paint(Control control)
-        {
-            control.BackColor = control is Button ? colors.Surface : colors.Background;
-            control.ForeColor = colors.Text;
-            if (control is Button button)
-            {
-                button.FlatAppearance.BorderColor = colors.Accent;
-                button.FlatAppearance.MouseOverBackColor = _theme == HubTheme.Dark ? Color.FromArgb(46,91,109) : Color.FromArgb(211,242,238);
-                button.FlatAppearance.MouseDownBackColor = colors.Accent;
-            }
-            // Only the home screen belongs to Shell inside the shared workspace.
-            foreach (Control child in control.Controls)
-                if (control != _workspace || child == _home) Paint(child);
-        }
-        Paint(this); _host.ApplyTheme(_theme);
+        ShellPalette palette = ShellPalette.For(_theme);
+        BackColor = _workspace.BackColor = _root.BackColor = palette.Canvas;
+        ForeColor = palette.Text;
+        _header.ApplyPalette(palette); _home.ApplyPalette(palette); _statusBar.ApplyPalette(palette);
+        _host.ApplyTheme(_theme);
+    }
+    private void UpdateChromeScale()
+    {
+        _root.RowStyles[0].Height = 56 * DeviceDpi / 96f;
+        _root.RowStyles[2].Height = 34 * DeviceDpi / 96f;
+    }
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e); UpdateChromeScale();
+        if (_host.ActiveId is string id && !_shutdownRequested) OpenModule(id);
     }
     private void ShowSettings()
     {
         if (_shutdownRequested) return;
         using var dialog = new Form { Text = "Nastavení RadimHubu", StartPosition = FormStartPosition.CenterParent,
-            ClientSize = new Size(380,180), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false };
-        var choice = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(28,55), Width = 320 };
-        ThemeColors colors = ThemeColors.For(_theme);
-        dialog.BackColor = colors.Background; dialog.ForeColor = colors.Text;
+            ClientSize = new Size(440,252), Font = Font, AutoScaleMode = AutoScaleMode.Dpi,
+            FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false };
+        var choice = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill,
+            AccessibleName = "Barevný motiv Shellu", TabIndex = 0 };
+        ShellPalette colors = ShellPalette.For(_theme);
+        dialog.BackColor = colors.Canvas; dialog.ForeColor = colors.Text;
         choice.BackColor = colors.Surface; choice.ForeColor = colors.Text;
         choice.Items.AddRange(["Tmavý motiv", "Světlý motiv"]); choice.SelectedIndex = (int)_theme;
-        var save = new Button { Text = "Použít", Location = new Point(235,115), Size = new Size(112,36), DialogResult = DialogResult.OK };
-        dialog.Controls.Add(new Label { Text = "Barevný motiv", AutoSize = true, Location = new Point(28,22) });
-        dialog.Controls.Add(choice); dialog.Controls.Add(save); dialog.AcceptButton = save;
+        var save = new HubButton { Text = "Použít", Primary = true, Palette = colors, BackColor = colors.Canvas,
+            DialogResult = DialogResult.OK, TabIndex = 1 };
+        var cancel = new HubButton { Text = "Zrušit", Palette = colors, BackColor = colors.Canvas,
+            DialogResult = DialogResult.Cancel, TabIndex = 2 };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), RowCount = 4, ColumnCount = 1 };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        layout.Controls.Add(new Label { Text = "Vyberte vzhled prostředí RadimHubu.", AutoSize = true, ForeColor = colors.Muted }, 0, 0);
+        layout.Controls.Add(new Label { Text = "Barevný motiv", AutoSize = true }, 0, 1);
+        layout.Controls.Add(choice, 0, 2);
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
+        actions.Controls.Add(save); actions.Controls.Add(cancel); layout.Controls.Add(actions, 0, 3);
+        dialog.Controls.Add(layout); dialog.AcceptButton = save; dialog.CancelButton = cancel;
         if (dialog.ShowDialog(this) == DialogResult.OK)
         {
             SetTheme((HubTheme)choice.SelectedIndex);
@@ -179,16 +167,25 @@ public sealed class MainForm : Form
         IReadOnlyList<WorkInfo> jobs = _tasks.Snapshot;
         WorkInfo[] running = jobs.Where(job => job.State == WorkState.Running).ToArray();
         WorkInfo? last = jobs.LastOrDefault();
-        _status.Text = $"Připraveno   •   Běžící úlohy: {running.Length}" +
-            (running.Length > 0 ? "   •   " + running[0].Name + (running[0].Progress is double progress ? $"  {progress:P0}" : "") :
-            last is null ? "   •   Vítejte v RadimHubu" : "   •   " + last.Name + ": " + (last.Error ?? last.State.ToString()));
+        string details = string.Join(Environment.NewLine + Environment.NewLine, jobs.Select(WorkSummary));
+        _statusBar.SetStatus(running.Length > 0 ? "Pracuji" : jobs.Any(job => job.State == WorkState.Failed) ? "Chyba úlohy" : "Připraveno", running.Length,
+            last is null ? "Vše je připraveno k práci" : WorkSummary(last),
+            details, jobs.Any(job => job.State == WorkState.Failed));
     }
+    private static string WorkSummary(WorkInfo job) => job.Name + ": " + (job.Error ?? job.State switch
+    {
+        WorkState.Running => job.Progress is double progress ? $"Probíhá {progress:P0}" : "Probíhá",
+        WorkState.Completed => "Dokončeno", WorkState.Canceled => "Zrušeno", _ => "Chyba"
+    });
     private void ShowShutdownStatus()
     {
         _status.Text = _host.ShutdownError is string error
             ? error + " Prostředky zůstávají zachovány; aplikaci nelze bezpečně uzavřít."
             : "Ukončení čeká na úlohy nebo modul. Prostředky zůstávají zachovány. Zkuste okno zavřít znovu.";
-        _statusToolTip.SetToolTip(_status, _status.Text);
+        IReadOnlyList<WorkInfo> jobs = _tasks.Snapshot;
+        string details = _status.Text + Environment.NewLine + Environment.NewLine +
+            string.Join(Environment.NewLine + Environment.NewLine, jobs.Select(WorkSummary));
+        _statusBar.SetStatus(_status.Text, jobs.Count(job => job.State == WorkState.Running), "", details, warning: true);
     }
     private async void ClosingAsync(object? sender, FormClosingEventArgs e)
     {
@@ -239,7 +236,7 @@ public sealed class MainForm : Form
                 throw new InvalidOperationException("Nejdříve dokončete řízené ukončení okna přes Close().");
             _resourcesDisposed = true;
             _host.ActivationRequested -= OpenModule;
-            _timer.Dispose(); _statusToolTip.Dispose(); _host.Dispose(); _tasks.Dispose();
+            _timer.Dispose(); _host.Dispose(); _tasks.Dispose();
         }
         base.Dispose(disposing);
     }

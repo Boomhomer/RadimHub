@@ -1,0 +1,79 @@
+# Prostředí RadimHub Shellu
+
+Pracovní větev: `feature/shell-ui-ux`, základ `62691c8`.
+
+## Návrh
+
+Shell používá kompaktní header (56 logických px), pracovní plochu bez globálního
+sidebaru a stavovou lištu (34 px). Domovská obrazovka má samostatnou typografickou
+hierarchii, celoplošně klikatelné karty a responzivní mřížku s 1–3 sloupci.
+Počet řádků není omezený. Dlouhé názvy a popisy zvětšují výšku celého řádku karet;
+na nízkém okně je obsah dostupný vertikálním scrollováním.
+
+Tmavá paleta odpovídá zadání (#101D2B, #172A3B, #203549, #28566A,
+#21B7AA, #70DDD0, #F2F5F7, #ACBDCB, #304354). Světlý motiv používá světlé
+pozadí, bílé povrchy, tmavý text a tmavší tyrkysový akcent. Border je neutrální;
+akcent zdůrazňuje ikony, akce a klávesnicový focus. Ikony jsou vykreslené
+vektory na společné mřížce, bez závislosti na fontových symbolech nebo emoji.
+
+## Rozdělení komponent
+
+- `ShellPalette` a `HubDrawing`: pouze barvy Shellu, geometrie a vektorové ikony.
+- `HubButton` / `HubIconButton`: vlastní vykreslování nad standardním WinForms
+  Button; zachovaná aktivace Enter/mezerníkem, Tab, UI Automation a accessible name.
+- `ModuleCard`: metadata modulu, výpočet výšky podle textu, hover a focus.
+- `HubHome`: rozložení karet, scrollování a úvodní texty.
+- `HubHeader`: značka, návrat Domů, jméno a verze modulu, nastavení a informace.
+- `HubStatusBar`: aktuální stav, počet běžících úloh a poslední úloha. Kompletní
+  chyby zůstávají v tooltipu, popisu přístupnosti a kopírovatelném dialogu
+  Podrobnosti se scrollováním. Dostupné jsou i po odmítnutém ukončení.
+
+Rozměry a vlastní vykreslování pracují s DeviceDpi; MainForm upravuje výšku lišt
+a minimum pracovní plochy při změně DPI. Šířka karet se počítá z dostupné plochy.
+Fonty, štětce, pera, cesty a tooltipy mají vymezenou životnost a uvolňování.
+
+`MainForm` skládá komponenty a předává existující navigační, theme a status
+události. Stavový automat bezpečného ukončení, časové limity, tray a aktivační
+mechanismus se nemění. Shell nepřebarvuje strom ovládacích prvků modulů;
+volá jejich dosavadní ApplyTheme. `Legacy/Form1.cs`, ModuleHost, TaskService,
+modulové API, ukládání a datová schémata zůstávají beze změn.
+
+## Ověření
+
+```text
+dotnet build RadimHub.slnx --configuration Release --no-restore
+dotnet run --project tests/RadimHub.Tests --configuration Release --no-build
+dotnet run --project tests/RadimHub.Tests --configuration Release --no-build -- --ui
+```
+
+Nové scénáře v `ShellUiTests` ověřují skutečné moduly a izolovaná dočasná data:
+navigaci kartami a Domů bez ztráty stavu, oba motivy a hranici vzhledu modulů,
+potvrzení/storno dialogu nastavení, devět karet s dlouhými texty při šířkách
+1280/800/520 px, minimální velikost okna, Tab/Enter/mezerník a úplnou chybu
+delší než 2 000 znaků v dialogu Podrobnosti.
+
+Původní servisní a UI scénáře jsou zachované. Screenshoty jsou skutečné výřezy
+otevřeného WinForms okna získané přes PrintWindow (klientská plocha), nikoli
+návrhy nebo makety. Překrývající aplikace se do snímků nedostávají.
+Reprodukce (vyžaduje přístupnou a odemčenou Windows plochu):
+
+```text
+dotnet run --project tests/RadimHub.Tests --configuration Release --no-build -- --shell-ui --screenshots docs/screenshots
+```
+
+Výsledky ověření na Windows / .NET 10:
+- Release build: 0 chyb, 0 upozornění.
+- Servisní regrese: 54 úspěšných, 0 chyb.
+- Celý UI běh: 29 úspěšných, 0 chyb (22 původních + 7 nových scénářů).
+
+![Domů – tmavý motiv](screenshots/home-dark.png)
+![Domů – světlý motiv](screenshots/home-light.png)
+
+Přesuny mezi fyzickými monitory s různým DPI a ovládání skutečnou čtečkou
+obrazovky vyžadují ruční ověření; automatické testy tyto kombinace nesimulují.
+
+## Verze
+
+Navržená verze Shellu pro schválení při review: **0.2.0**. Jde o výraznou změnu
+prostředí se zachovaným API a datovým formátem. V této větvi se čísla verzí ani
+CHANGELOG nemění: Shell 0.1.0, Rozcestník 1.9.0, Image Converter 0.1.0.

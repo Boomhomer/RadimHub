@@ -1,0 +1,79 @@
+using System.Drawing.Drawing2D;
+
+namespace RadimHub.Shell.UI;
+
+public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details }
+
+internal static class HubDrawing
+{
+    public static GraphicsPath Rounded(RectangleF bounds, float radius)
+    {
+        var path = new GraphicsPath();
+        float d = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
+        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
+        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
+        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+    public static Font Font(float pixels, FontStyle style = FontStyle.Regular) =>
+        new("Segoe UI", pixels, style, GraphicsUnit.Pixel);
+    public static void Text(Graphics g, string text, Font font, Color color, RectangleF bounds,
+        bool wrap = false, StringAlignment alignment = StringAlignment.Near)
+    {
+        using var brush = new SolidBrush(color);
+        using var format = new StringFormat
+        {
+            Alignment = alignment, LineAlignment = StringAlignment.Center,
+            Trimming = StringTrimming.EllipsisCharacter,
+            FormatFlags = wrap ? 0 : StringFormatFlags.NoWrap
+        };
+        g.DrawString(text, font, brush, bounds, format);
+    }
+    // All icons share a 24-unit grid, round strokes and no font/glyph dependency.
+    public static void Icon(Graphics g, HubIcon icon, RectangleF bounds, Color color)
+    {
+        var state = g.Save();
+        g.TranslateTransform(bounds.X, bounds.Y);
+        g.ScaleTransform(bounds.Width / 24, bounds.Height / 24);
+        using var pen = new Pen(color, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        using var brush = new SolidBrush(color);
+        switch (icon)
+        {
+            case HubIcon.Hub:
+                g.DrawLine(pen, 7, 7, 17, 7); g.DrawLine(pen, 7, 7, 7, 17); g.DrawLine(pen, 7, 17, 17, 17);
+                g.FillRectangle(brush, 3, 3, 7, 7); g.FillRectangle(brush, 14, 3, 7, 7);
+                g.FillRectangle(brush, 3, 14, 7, 7); g.FillRectangle(brush, 14, 14, 7, 7);
+                break;
+            case HubIcon.Links:
+                g.DrawLine(pen, 5, 5, 5, 19); g.DrawLine(pen, 5, 8, 12, 8); g.DrawLine(pen, 5, 17, 12, 17);
+                using (var top = Rounded(new(13, 4, 8, 7), 2)) g.DrawPath(pen, top);
+                using (var bottom = Rounded(new(13, 13, 8, 7), 2)) g.DrawPath(pen, bottom);
+                break;
+            case HubIcon.Image:
+                using (var frame = Rounded(new(3, 4, 18, 16), 3)) g.DrawPath(pen, frame);
+                g.DrawEllipse(pen, 13.5f, 7, 3, 3);
+                g.DrawLines(pen, [new(4, 17), new(9, 12), new(13, 16), new(16, 13), new(21, 18)]);
+                break;
+            case HubIcon.Back:
+                g.DrawLines(pen, [new(10, 5), new(3, 12), new(10, 19)]); g.DrawLine(pen, 3, 12, 21, 12); break;
+            case HubIcon.Arrow:
+                g.DrawLine(pen, 4, 12, 20, 12); g.DrawLines(pen, [new(14, 6), new(20, 12), new(14, 18)]); break;
+            case HubIcon.Settings:
+                for (int i = 0; i < 8; i++)
+                {
+                    double angle = i * Math.PI / 4;
+                    g.DrawLine(pen, 12 + 8 * (float)Math.Cos(angle), 12 + 8 * (float)Math.Sin(angle),
+                        12 + 10 * (float)Math.Cos(angle), 12 + 10 * (float)Math.Sin(angle));
+                }
+                g.DrawEllipse(pen, 4, 4, 16, 16); g.DrawEllipse(pen, 9, 9, 6, 6); break;
+            case HubIcon.Info:
+                g.DrawEllipse(pen, 3, 3, 18, 18); g.FillEllipse(brush, 11, 6.5f, 2, 2);
+                g.DrawLine(pen, 12, 11, 12, 17); break;
+            case HubIcon.Details:
+                g.DrawLine(pen, 5, 6, 19, 6); g.DrawLine(pen, 5, 12, 19, 12); g.DrawLine(pen, 5, 18, 14, 18); break;
+        }
+        g.Restore(state);
+    }
+}

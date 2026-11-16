@@ -28,10 +28,12 @@ ve dvou procesech, původní sidebar a dialog skupin, odkazy, režimy a přepín
 Systémové tray a hotkey efekty jsou v testovacích instancích vypnuté.
 Výjimkou jsou izolované tray regresní scénáře, které krátce zobrazí testovací ikonu.
 Převzaté testy a opravy po review popisuje `docs/ROZCESTNIK_REVIEW_TESTS.md`.
+Nové komponenty Shellu, responzivní rozložení a skutečné screenshoty obou motivů
+popisuje [dokumentace UI](docs/SHELL_UI_UX.md).
 
 ## Ovládání
 Aplikace vždy začíná kartami modulů. Kliknutí otevře modul v celé pracovní ploše.
-RH / Domů vrací nabídku bez zahození stavu. Hledání a výběr Rozcestníku i poznámka Image Converteru zůstávají v paměti.
+Domů vrací nabídku bez zahození stavu. Hledání a výběr Rozcestníku i poznámka Image Converteru zůstávají v paměti.
 Ukázková úloha Image Converteru trvá osm sekund a pokračuje při přepnutí. Obrázky nekonvertuje.
 Nastavení mění motiv; geometrie okna se ukládá při ukončení. O aplikaci ukazuje verze všech komponent.
 

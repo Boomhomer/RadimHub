@@ -20,6 +20,13 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("UI child: " + args[1], () => LifecycleTests.FailedCleanupChild(args[1]));
         }
+        else if (args.Contains("--shell-ui"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            ShellUiTests.Register(Run, index >= 0 ? args[index + 1] : null);
+        }
         else if (args.Contains("--review-ui"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
@@ -36,6 +43,7 @@ internal static class Program
             LifecycleTests.Register(Run, ui: true);
             UpstreamUiRegressionTests.Register(Run);
             IntegrationReviewTests.Register(Run);
+            ShellUiTests.Register(Run);
         }
         else
         {
