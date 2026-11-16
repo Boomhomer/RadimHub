@@ -27,7 +27,10 @@ stejná integrace přidává logo do dialogu O aplikaci a ikonu Windows do EXE.
   Button; zachovaná aktivace Enter/mezerníkem, Tab, UI Automation a accessible name.
 - `ModuleCard`: metadata modulu, výpočet výšky podle textu, hover a focus.
 - `ModuleVisualProfile` / `ModuleIllustration`: vizuální identity pouze ve vrstvě
-  Shellu. Rozcestník používá teal #21B7AA / #70DDD0 a propojené uzly s cestami;
+  prezentace; nyní adaptéry nad sdíleným zdrojem `src/Shared/VisualIdentity`.
+  Stejná kompaktní kresba propojuje kartu a sidebar Rozcestníku podle
+  [designového standardu modulů](MODULE_DESIGN_GUIDELINES.md).
+  Rozcestník používá teal #21B7AA / #70DDD0 a propojené uzly s cestami;
   Image Converter fialovou #8B8CF8 a vrstvené obrazové rámečky. Neznámé ID dostane
   neutrální modrý profil s motivem pracovní plochy. Ilustrace jsou vektorové,
   oddělené od textu a nezavádějí další ovládací prvky ani časovače. Hover zesílí

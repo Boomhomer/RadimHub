@@ -20,6 +20,14 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("UI child: " + args[1], () => LifecycleTests.FailedCleanupChild(args[1]));
         }
+        else if (args.Contains("--module-design"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            ModuleDesignTests.Register(Run, ui: false);
+            ModuleDesignTests.Register(Run, ui: true, index >= 0 ? args[index + 1] : null);
+        }
         else if (args.Contains("--branding-packaged"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
@@ -73,6 +81,7 @@ internal static class Program
             ShellUiTests.Register(Run);
             RozcestnikThemeTests.Register(Run);
             BrandingTests.Register(Run, ui: true);
+            ModuleDesignTests.Register(Run, ui: true);
         }
         else
         {
@@ -93,6 +102,7 @@ internal static class Program
             FolderMetadataRegressionTests.Register(Run);
             GroupPreferencesRegressionTests.Register(Run);
             BrandingTests.Register(Run, ui: false);
+            ModuleDesignTests.Register(Run, ui: false);
         }
         foreach (string root in ModuleTestRoots) Directory.Delete(root, true);
         Console.WriteLine($"RESULT: {_passed} passed, {_failed} failed");

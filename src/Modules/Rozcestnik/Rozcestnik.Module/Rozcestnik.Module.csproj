@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><Version>1.10.0</Version></PropertyGroup>
 <ItemGroup>
+<Compile Include="../../../Shared/VisualIdentity/*.cs" Link="Presentation/Shared/%(Filename)%(Extension)" />
 <ProjectReference Include="../../../RadimHub.Contracts/RadimHub.Contracts.csproj" />
 <InternalsVisibleTo Include="RadimHub.Tests" />
 <EmbeddedResource Include="Legacy/Resources/Rozcestnik.ico" LogicalName="Rozcestnik.Resources.Rozcestnik.ico" />

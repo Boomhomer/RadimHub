@@ -1,0 +1,254 @@
+using System.Diagnostics;
+using System.Drawing.Imaging;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using RadimHub.Contracts;
+using RadimHub.Core;
+using RadimHub.Modules.ImageConverter;
+using RadimHub.Modules.Rozcestnik;
+using RadimHub.Shell;
+using RadimHub.Shell.UI;
+using Rozcestnik;
+
+internal static class ModuleDesignTests
+{
+    public static void Register(Action<string, Action> run, bool ui, string? screenshots = null)
+    {
+        if (!ui)
+        {
+            run("Module identity: single shared profiles, fallback and assembly boundaries", Profiles);
+            run("Module identity: compact geometry, contrast and 100/125/150/200 percent rendering", Dpi);
+            return;
+        }
+        run("UI: sidebar uses accessible vector mark, original texts and original tray icon", Sidebar);
+        run("UI: module identity follows themes without rebuilding workspace or changing data", State);
+        run("UI: sidebar mark, labels and navigation fit minimum and wide windows", Layout);
+        if (screenshots is not null) run("UI: actual sidebar, workspace and home card captures", () => Screenshots(screenshots));
+    }
+    private static void Check(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
+    private static T Field<T>(object target, string name) => (T)target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(target)!;
+    private static IEnumerable<Control> Descendants(Control root) => root.Controls.Cast<Control>()
+        .SelectMany(child => new[] { child }.Concat(Descendants(child)));
+    private static void Pump(Func<bool> condition)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!condition())
+        { Check(watch.Elapsed < TimeSpan.FromSeconds(12), "Module design UI timeout"); Application.DoEvents(); Thread.Sleep(3); }
+        Application.DoEvents();
+    }
+    private static readonly Assembly[] Consumers = [typeof(MainForm).Assembly, typeof(RozcestnikModule).Assembly];
+    // Inspect each private compiled copy: shared presentation code does not need a
+    // new public API or friend access from Shell just to support verification.
+    private static Type IdentityType(Assembly assembly) => assembly.GetType("RadimHub.VisualIdentity.ModuleIdentity", throwOnError: true)!;
+    private static object Identity(Assembly assembly, string id) => IdentityType(assembly).GetMethod("For")!.Invoke(null, [id])!;
+    private static Color ColorOf(object identity, string property) => (Color)identity.GetType().GetProperty(property)!.GetValue(identity)!;
+    private static void Profiles()
+    {
+        foreach (Assembly assembly in Consumers)
+        {
+            Check(!IdentityType(assembly).IsPublic, "Shared implementation leaked into public module API");
+            foreach (string id in new[] { "Rozcestnik", "ImageConverter", "FutureModule" })
+            {
+                object identity = Identity(assembly, id); ModuleVisualProfile shell = ModuleVisualProfile.For(id);
+                Check(ColorOf(identity, "Accent") == shell.Accent && ColorOf(identity, "Highlight") == shell.Highlight &&
+                    ColorOf(identity, "LightInk") == shell.LightInk && ColorOf(identity, "LightAccent") == shell.LightAccent, "Shell and module colors diverged: " + id);
+                Check(identity.GetType().GetProperty("Motif")!.GetValue(identity)!.ToString() == shell.Artwork.ToString(), "Motif diverged");
+            }
+        }
+        Check(!typeof(RozcestnikModule).Assembly.GetReferencedAssemblies().Any(name => name.Name == "RadimHub.Shell"), "Module depends on Shell");
+        Check(ModuleVisualProfile.For("FutureModule").Artwork == ModuleArtwork.Workspace, "Missing unknown-module fallback");
+    }
+    private static Bitmap Draw(Assembly assembly, string id, bool dark, float scale)
+    {
+        int extent = (int)Math.Ceiling(44 * scale);
+        var bitmap = new Bitmap(extent, extent);
+        using Graphics g = Graphics.FromImage(bitmap);
+        g.Clear(dark ? ModulePalette.Dark.Sidebar : ModulePalette.Light.Surface);
+        object profile = Identity(assembly, id); Type type = profile.GetType();
+        Color ink = (Color)type.GetMethod("Ink")!.Invoke(profile, [dark])!;
+        Color accent = (Color)type.GetMethod("AccentFor")!.Invoke(profile, [dark])!;
+        assembly.GetType("RadimHub.VisualIdentity.ModuleArtworkDrawing", true)!.GetMethod("DrawCompact")!.Invoke(null,
+            [g, new RectangleF(4 * scale, 4 * scale, 36 * scale, 36 * scale), type.GetProperty("Motif")!.GetValue(profile)!, ink, accent]);
+        return bitmap;
+    }
+    private static void Dpi()
+    {
+        foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
+        foreach (bool dark in new[] { true, false })
+        foreach (string id in new[] { "Rozcestnik", "ImageConverter", "FutureModule" })
+        {
+            using Bitmap shell = Draw(Consumers[0], id, dark, scale);
+            using Bitmap module = Draw(Consumers[1], id, dark, scale);
+            Color background = dark ? ModulePalette.Dark.Sidebar : ModulePalette.Light.Surface;
+            object profile = Identity(Consumers[1], id);
+            Color ink = (Color)profile.GetType().GetMethod("Ink")!.Invoke(profile, [dark])!;
+            Color accent = (Color)profile.GetType().GetMethod("AccentFor")!.Invoke(profile, [dark])!;
+            Check(Ratio(ink, background) >= 4.5 && Ratio(accent, background) >= 3, "Insufficient compact mark contrast: " + id);
+            int painted = 0;
+            for (int y = 0; y < shell.Height; y++)
+            for (int x = 0; x < shell.Width; x++)
+            {
+                Color pixel = shell.GetPixel(x, y);
+                Check(pixel.ToArgb() == module.GetPixel(x, y).ToArgb(), "Shared compact geometry differs between consumers");
+                if (pixel.ToArgb() != background.ToArgb()) painted++;
+                if (x < 3 * scale || y < 3 * scale || x >= 41 * scale || y >= 41 * scale)
+                    Check(pixel.ToArgb() == background.ToArgb(), "Compact mark exceeds its padded bounds");
+            }
+            Check(painted > 100 * scale * scale, "Compact mark disappeared at DPI scale " + scale);
+            if (id == "Rozcestnik")
+            {
+                // Five semantic features must remain distinguishable at the smallest
+                // supported size, not merely produce some non-background pixels.
+                foreach ((float x, float y) in new[] { (.464f, .549f), (.179f, .243f), (.808f, .208f), (.866f, .819f), (.156f, .882f) })
+                    Check(shell.GetPixel((int)Math.Round((4 + 36 * x) * scale), (int)Math.Round((4 + 36 * y) * scale)).ToArgb() == accent.ToArgb(),
+                        "A central/satellite node lost its readable fill at " + scale);
+            }
+        }
+    }
+    private static double Ratio(Color first, Color second)
+    {
+        double Light(Color color)
+        {
+            double Channel(byte value) { double n = value / 255d; return n <= .04045 ? n / 12.92 : Math.Pow((n + .055) / 1.055, 2.4); }
+            return .2126 * Channel(color.R) + .7152 * Channel(color.G) + .0722 * Channel(color.B);
+        }
+        double a = Light(first), b = Light(second); return (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05);
+    }
+    private static void Sidebar()
+    {
+        using var session = new Session();
+        ModuleBrandMark mark = session.Mark; Control header = mark.Parent!;
+        Check(!Descendants(header).OfType<PictureBox>().Any(), "Historical sidebar bitmap is still shown");
+        Check(typeof(Form1).GetField("_applicationLogo", BindingFlags.Instance | BindingFlags.NonPublic) is null, "Sidebar still loads an unused historical bitmap");
+        Check(Descendants(header).OfType<Label>().Any(label => label.Text == "ROZCESTNÍK") &&
+            Descendants(header).OfType<Label>().Any(label => label.Text == "Vše důležité po ruce"), "Brand text changed");
+        Check(!mark.TabStop && mark.AccessibilityObject.Role == AccessibleRole.Graphic && mark.AccessibleName!.Contains("Rozcestník"), "Mark is not accessible");
+        using Icon original = AppIcon.Create(); using Bitmap expected = original.ToBitmap();
+        using Bitmap retained = Field<Icon>(session.View, "_applicationIcon").ToBitmap();
+        Check(Equal(expected, retained), "Original module/tray icon changed");
+        using Bitmap legacyResource = AppIcon.CreateBitmap();
+        Check(legacyResource.Width > 0, "Other users lost the historical embedded resource");
+        foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
+        {
+            session.Shell.SetTheme(theme);
+            Check(mark.BackColor == ModulePalette.For(theme).Sidebar && mark.ForeColor == ModuleVisualProfile.For("Rozcestnik").Highlight,
+                "Mark does not follow the actual dark sidebar surface");
+            Check(Ratio(mark.ForeColor, mark.BackColor) >= 4.5, "Sidebar stroke contrast too low");
+            using var rendered = new Bitmap(mark.Width, mark.Height); mark.DrawToBitmap(rendered, mark.ClientRectangle);
+            Check(Enumerable.Range(0, rendered.Width).Any(x => rendered.GetPixel(x, rendered.Height / 2).ToArgb() != mark.BackColor.ToArgb()), "Sidebar mark is blank");
+        }
+    }
+    private static bool Equal(Bitmap first, Bitmap second)
+    {
+        if (first.Size != second.Size) return false;
+        for (int y = 0; y < first.Height; y++) for (int x = 0; x < first.Width; x++)
+            if (first.GetPixel(x, y).ToArgb() != second.GetPixel(x, y).ToArgb()) return false;
+        return true;
+    }
+    private static void State()
+    {
+        using var session = new Session();
+        ModuleBrandMark mark = session.Mark; Form1 view = session.View;
+        TextBox search = Field<TextBox>(view, "_searchBox"); search.Text = "Dokumentace";
+        FlowLayoutPanel groups = Field<FlowLayoutPanel>(view, "_groupsPanel");
+        int generation = Field<int>(view, "_displayGeneration"); Control[] navigation = groups.Controls.Cast<Control>().ToArray();
+        byte[] bytes = File.ReadAllBytes(session.Path);
+        foreach (HubTheme theme in new[] { HubTheme.Light, HubTheme.Dark, HubTheme.Light })
+        {
+            session.Shell.SetTheme(theme); session.Shell.ShowHome(); session.Shell.OpenModule("ImageConverter");
+            session.Shell.ShowHome(); session.Shell.OpenModule("Rozcestnik");
+            Check(ReferenceEquals(view, session.Module.Screen) && ReferenceEquals(mark, session.Mark), "Theme/navigation recreated workspace or mark");
+            Check(search.Text == "Dokumentace" && navigation.SequenceEqual(groups.Controls.Cast<Control>()) && generation == Field<int>(view, "_displayGeneration"), "Identity refresh reset module state");
+            Check(bytes.AsSpan().SequenceEqual(File.ReadAllBytes(session.Path)), "Visual change modified links.json");
+        }
+    }
+    private static void Layout()
+    {
+        using var session = new Session();
+        foreach (Size size in new[] { session.Shell.MinimumSize, new Size(1280, 920), new Size(1600, 1000) })
+        {
+            session.Shell.Size = size; session.Shell.PerformLayout(); Application.DoEvents();
+            ModuleBrandMark mark = session.Mark; Control header = mark.Parent!;
+            Check(header.ClientRectangle.Contains(mark.Bounds), "Sidebar mark clipped");
+            foreach (Label label in header.Controls.OfType<Label>())
+                Check(header.ClientRectangle.Contains(label.Bounds) && !label.Bounds.IntersectsWith(mark.Bounds), "Sidebar text clipped or overlaps mark");
+            var root = session.View.Controls.OfType<TableLayoutPanel>().Single();
+            Check(Math.Abs(root.ColumnStyles[0].Width - 236 * session.View.DeviceDpi / 96f) <= 1, "Sidebar width changed");
+            Check(session.View.ClientRectangle.Contains(session.View.RectangleToClient(mark.RectangleToScreen(mark.ClientRectangle))), "Brand is outside the module workspace");
+            foreach (string name in new[] { "_searchBox", "_groupsPanel", "_gridViewButton", "_listViewButton", "_condensedViewButton", "_sortButton" })
+            {
+                Control control = Field<Control>(session.View, name);
+                Check(control.Visible && session.View.ClientRectangle.Contains(session.View.RectangleToClient(control.RectangleToScreen(control.ClientRectangle))), "Navigation clipped: " + name);
+            }
+        }
+    }
+    private static Bitmap Capture(Form form)
+    {
+        form.Refresh(); Application.DoEvents();
+        var bitmap = new Bitmap(form.ClientSize.Width, form.ClientSize.Height);
+        using Graphics graphics = Graphics.FromImage(bitmap); nint context = graphics.GetHdc();
+        try { Check(PrintWindow(form.Handle, context, 1), "Cannot capture live WinForms window"); }
+        finally { graphics.ReleaseHdc(context); }
+        return bitmap;
+    }
+    private static void Screenshots(string directory)
+    {
+        Directory.CreateDirectory(directory); using var session = new Session();
+        session.Shell.Size = new Size(1280, 920); session.Shell.Location = new Point(40, 40);
+        foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
+        {
+            string suffix = theme.ToString().ToLowerInvariant();
+            session.Shell.SetTheme(theme); session.Shell.OpenModule("Rozcestnik");
+            using (Bitmap bitmap = Capture(session.Shell))
+            {
+                bitmap.Save(System.IO.Path.Combine(directory, "module-identity-workspace-" + suffix + ".png"), ImageFormat.Png);
+                Control sidebar = session.Mark.Parent!.Parent!.Parent!;
+                Rectangle bounds = session.Shell.RectangleToClient(sidebar.RectangleToScreen(sidebar.ClientRectangle));
+                using Bitmap crop = bitmap.Clone(bounds, PixelFormat.Format32bppArgb);
+                crop.Save(System.IO.Path.Combine(directory, "module-identity-sidebar-" + suffix + ".png"), ImageFormat.Png);
+            }
+            session.Shell.ShowHome();
+            ModuleCard card = Descendants(session.Shell).OfType<ModuleCard>().Single(item => item.Module.Id == "Rozcestnik");
+            using (Bitmap bitmap = Capture(session.Shell))
+            {
+                Rectangle bounds = session.Shell.RectangleToClient(card.RectangleToScreen(card.ClientRectangle));
+                using Bitmap crop = bitmap.Clone(bounds, PixelFormat.Format32bppArgb);
+                crop.Save(System.IO.Path.Combine(directory, "module-identity-card-" + suffix + ".png"), ImageFormat.Png);
+            }
+        }
+    }
+    [DllImport("user32.dll")] private static extern bool PrintWindow(nint window, nint context, uint flags);
+    private sealed class Session : IDisposable
+    {
+        private readonly string _root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "RadimHub-module-design-" + Guid.NewGuid().ToString("N"));
+        public string Path => System.IO.Path.Combine(_root, "links.json");
+        private TaskService Tasks { get; } = new();
+        public RozcestnikModule Module { get; }
+        private ImageConverterModule Converter { get; } = new();
+        private ModuleHost Host { get; }
+        public MainForm Shell { get; }
+        public Form1 View => (Form1)Module.Screen;
+        public ModuleBrandMark Mark => Descendants(View).OfType<ModuleBrandMark>().Single();
+        public Session()
+        {
+            Directory.CreateDirectory(_root); RozcestnikIntegrationTests.CreateFile(Path);
+            var store = new LinkStore(Path); AppData data = store.LoadOrCreate().Data!;
+            string[] names = ["Dokumentace", "Projektové poznámky", "Pracovní soubory", "Kalendář týmu", "Podklady k projektu", "Archiv"];
+            data.Links = names.Select((name, index) => LinkItem.Create(name, System.IO.Path.Combine(_root, name + ".pdf"),
+                index % 2 == 0 ? LinkGroups.WorkId : data.Groups[1].Id, ItemIconType.File, ItemColorPalette.All[index % ItemColorPalette.All.Count].Id)).ToList();
+            Check(store.TrySave(data, out _), "Isolated fixture creation failed");
+            Module = new RozcestnikModule(Path); Host = new ModuleHost([Module, Converter], new(_root), Tasks);
+            Shell = new MainForm(Host, Tasks, new(System.IO.Path.Combine(_root, "settings")));
+            Shell.Show(); Shell.OpenModule("Rozcestnik");
+        }
+        public void Dispose()
+        {
+            if (!Shell.IsDisposed) { Shell.Close(); Pump(() => Shell.IsDisposed); }
+            Shell.Dispose(); Host.Dispose(); Module.Dispose(); Converter.Dispose(); Tasks.Dispose();
+            string root = System.IO.Path.GetFullPath(_root);
+            string parent = System.IO.Path.GetFullPath(System.IO.Path.GetTempPath()).TrimEnd(System.IO.Path.DirectorySeparatorChar) + System.IO.Path.DirectorySeparatorChar;
+            Check(root.StartsWith(parent, StringComparison.OrdinalIgnoreCase) && System.IO.Path.GetFileName(root).StartsWith("RadimHub-module-design-", StringComparison.Ordinal), "Unsafe test cleanup path");
+            Directory.Delete(root, true);
+        }
+    }
+}

@@ -1,24 +1,26 @@
+using RadimHub.VisualIdentity;
+
 namespace RadimHub.Shell.UI;
 
 public enum ModuleArtwork { Connections, ImageLayers, Workspace }
 
-// Presentation belongs to Shell; registration requires no changes to module metadata/API.
+// Shell-specific adapter over the shared presentation source. Module metadata/API
+// and the module implementations have no dependency on this Shell type.
 public sealed record ModuleVisualProfile(HubIcon Icon, ModuleArtwork Artwork,
     Color Accent, Color Highlight, Color LightInk)
 {
-    private static readonly ModuleVisualProfile Links = new(HubIcon.Links, ModuleArtwork.Connections,
-        Color.FromArgb(33, 183, 170), Color.FromArgb(112, 221, 208), Color.FromArgb(8, 116, 108));
-    private static readonly ModuleVisualProfile Images = new(HubIcon.Image, ModuleArtwork.ImageLayers,
-        Color.FromArgb(139, 140, 248), Color.FromArgb(190, 190, 255), Color.FromArgb(82, 75, 174));
-    private static readonly ModuleVisualProfile Default = new(HubIcon.Hub, ModuleArtwork.Workspace,
-        Color.FromArgb(110, 165, 195), Color.FromArgb(179, 209, 226), Color.FromArgb(54, 94, 119));
-
-    public static ModuleVisualProfile For(string moduleId) => moduleId switch
+    public Color LightAccent { get; init; } = LightInk;
+    public static ModuleVisualProfile For(string moduleId)
     {
-        "Rozcestnik" => Links,
-        "ImageConverter" => Images,
-        _ => Default
-    };
+        ModuleIdentity identity = ModuleIdentity.For(moduleId);
+        (HubIcon icon, ModuleArtwork artwork) = identity.Motif switch
+        {
+            ModuleMotif.Connections => (HubIcon.Links, ModuleArtwork.Connections),
+            ModuleMotif.ImageLayers => (HubIcon.Image, ModuleArtwork.ImageLayers),
+            _ => (HubIcon.Hub, ModuleArtwork.Workspace)
+        };
+        return new(icon, artwork, identity.Accent, identity.Highlight, identity.LightInk) { LightAccent = identity.LightAccent };
+    }
     public Color Ink(ShellPalette palette) => palette.IsDark ? Highlight : LightInk;
     internal Color Surface(ShellPalette palette, bool hover, bool pressed) =>
         Blend(palette.Surface, Accent, pressed ? .18f : hover ? .11f : .025f);

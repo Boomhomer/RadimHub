@@ -33,6 +33,10 @@ Nové komponenty Shellu, responzivní rozložení a skutečné screenshoty obou 
 popisuje [dokumentace UI](docs/SHELL_UI_UX.md).
 Synchronizaci vzhledu Rozcestníku a její ověření popisuje
 [sladění modulu se Shellem](docs/ROZCESTNIK_UI_ALIGNMENT.md).
+Jednotnou identitu karty a pracovního prostředí upravuje závazný
+[designový standard modulů](docs/MODULE_DESIGN_GUIDELINES.md).
+Konkrétní implementaci a screenshoty popisuje
+[sjednocení identity Rozcestníku](docs/MODULE_VISUAL_IDENTITY.md).
 
 ## Ovládání
 Aplikace vždy začíná kartami modulů. Kliknutí otevře modul v celé pracovní ploše.

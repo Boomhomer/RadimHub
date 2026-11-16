@@ -1,0 +1,30 @@
+namespace RadimHub.VisualIdentity;
+
+internal enum ModuleMotif { Connections, ImageLayers, Workspace }
+
+// One authoritative source, linked into presentation consumers. No Shell dependency,
+// runtime registry, module API or operational/data behavior belongs here.
+internal sealed record ModuleIdentity(ModuleMotif Motif, Color Accent, Color Highlight,
+    Color LightAccent, Color LightInk)
+{
+    private static readonly ModuleIdentity Links = new(ModuleMotif.Connections,
+        Color.FromArgb(33, 183, 170), Color.FromArgb(112, 221, 208),
+        Color.FromArgb(8, 127, 119), Color.FromArgb(8, 116, 108));
+    private static readonly ModuleIdentity Images = new(ModuleMotif.ImageLayers,
+        Color.FromArgb(139, 140, 248), Color.FromArgb(190, 190, 255),
+        Color.FromArgb(82, 75, 174), Color.FromArgb(82, 75, 174));
+    private static readonly ModuleIdentity Default = new(ModuleMotif.Workspace,
+        Color.FromArgb(110, 165, 195), Color.FromArgb(179, 209, 226),
+        Color.FromArgb(54, 94, 119), Color.FromArgb(54, 94, 119));
+
+    public static ModuleIdentity For(string moduleId) => moduleId switch
+    {
+        "Rozcestnik" => Links,
+        "ImageConverter" => Images,
+        _ => Default
+    };
+    // Choose by the actual drawing surface: a module may retain a dark sidebar
+    // even while its working area uses the light theme.
+    public Color Ink(bool darkSurface) => darkSurface ? Highlight : LightInk;
+    public Color AccentFor(bool darkSurface) => darkSurface ? Accent : LightAccent;
+}

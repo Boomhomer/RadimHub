@@ -2,6 +2,7 @@
 <PropertyGroup><OutputType>WinExe</OutputType><Version>0.2.0</Version></PropertyGroup>
 <PropertyGroup><ApplicationIcon>../../assets/branding/radimhub.ico</ApplicationIcon></PropertyGroup>
 <ItemGroup>
+<Compile Include="../Shared/VisualIdentity/*.cs" Link="UI/Shared/%(Filename)%(Extension)" />
 <EmbeddedResource Include="../../assets/branding/radimhub.ico" LogicalName="RadimHub.Branding.ApplicationIcon" />
 <EmbeddedResource Include="../../assets/branding/radimhub-icon.png" LogicalName="RadimHub.Branding.Symbol" />
 <EmbeddedResource Include="../../assets/branding/radimhub-logo-horizontal.png" LogicalName="RadimHub.Branding.Logo" />

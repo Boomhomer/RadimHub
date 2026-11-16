@@ -65,7 +65,6 @@ public partial class Form1 : UserControl
     private readonly ConcurrentQueue<FolderMetadataUpdate>
         _pendingFolderMetadataUpdates = new();
     private readonly Icon _applicationIcon = AppIcon.Create();
-    private readonly Bitmap _applicationLogo = AppIcon.CreateBitmap();
     private readonly NotifyIcon _trayIcon = new();
     private readonly ContextMenuStrip _trayMenu = new();
     private readonly List<LinkItem> _displayedItems = [];
@@ -361,16 +360,12 @@ public partial class Form1 : UserControl
             BackColor = Color.Transparent
         };
 
-        var brandLogo = new PictureBox
+        var brandLogo = UiTheme.Bind(this, new ModuleBrandMark
         {
             Size = new Size(42, 42),
             Location = new Point(4, 2),
-            BackColor = Color.Transparent,
-            Image = _applicationLogo,
-            SizeMode = PictureBoxSizeMode.Zoom,
-            TabStop = false,
-            AccessibleName = "Ikona aplikace Rozcestník"
-        };
+            TabStop = false
+        }, (c, p) => c.ApplyPalette(p));
 
         var logo = new Label
         {
@@ -2915,7 +2910,6 @@ public partial class Form1 : UserControl
             _trayIcon.Dispose();
             _trayMenu.Dispose();
             _applicationIcon.Dispose();
-            _applicationLogo.Dispose();
             _toolTip.Dispose();
             _folderMetadataCancellation.Dispose();
         }

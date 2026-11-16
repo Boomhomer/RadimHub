@@ -77,6 +77,12 @@ Nový modul:
 3. Přidat referenci v Shell.csproj a explicitní instanci v Program.cs.
 4. Přidat CHANGELOG a testy modulu; doplnit solution.
 5. Vlastní data ukládat pouze do ModuleContext.DataDirectory.
+6. Definovat vizuální profil podle [designového standardu modulů](MODULE_DESIGN_GUIDELINES.md).
+
+Prezentační profily a vektorové kresby jsou sdílené zdrojově v
+`src/Shared/VisualIdentity/` přes Compile/Link. Nevytvářejí další runtime
+knihovnu ani veřejné modulové API. Shell používá své adaptéry; modul vlastní
+svůj ovládací prvek a jeho motiv. Podrobnosti kompromisu popisuje designový standard.
 
 Další navigační panel Shell nepřidává. Sidebar Rozcestníku je výhradně uvnitř jeho UserControl.
 
