@@ -81,6 +81,7 @@ textu, nativní výběr řádku ListBoxu a standardní tooltipy. Barvy obsahu vs
 owner-drawn seznamy ComboBox a kontextové nabídky motiv respektují. Přesuny mezi
 monitory s různým DPI a skutečná čtečka obrazovky nadále vyžadují ruční ověření.
 
-Schválená a finalizovaná verze Rozcestníku: **1.10.0**.
-Aktuální verze: Shell 0.2.0, Rozcestník 1.10.0, Image Converter 0.1.0,
+Synchronizace motivů byla schválena a finalizována ve verzi Rozcestníku **1.10.0**.
+Následná vizuální identita je finalizována v modulu 1.11.0.
+Aktuální verze: Shell 0.2.0, Rozcestník 1.11.0, Image Converter 0.1.0,
 Core a Contracts 0.1.0. Datové schéma zůstává 4; žádná migrace se nepřidává.

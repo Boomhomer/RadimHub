@@ -2,7 +2,7 @@
 
 Autoritativní MAJOR.MINOR.PATCH je Version v jednotlivých csproj.
 Aktuální verze: Shell 0.2.0, Core 0.1.0, Contracts 0.1.0,
-Rozcestník 1.10.0 a Image Converter placeholder 0.1.0. Verze na kartách a v O aplikaci
+Rozcestník 1.11.0 a Image Converter placeholder 0.1.0. Verze na kartách a v O aplikaci
 se čtou z assembly metadat, ne z duplicitních UI konstant.
 
 Změna modulu nezvyšuje automaticky verzi Shellu ani jiného modulu.
@@ -17,3 +17,7 @@ Etapa 1 zavedla integrovaný Rozcestník 1.9.0 se schématem 4,
 odvozený od samostatné verze 1.8.0. Ostatní komponenty se automaticky nepřečíslují.
 Shell 0.2.0 finalizuje schválený redesign prostředí bez změny API nebo datových schémat.
 Rozcestník 1.10.0 přidává schválenou synchronizaci motivů při zachování schématu 4.
+Rozcestník 1.11.0 finalizuje schválenou vizuální identitu: modulovou značku,
+velký artwork, pozadí brand panelu a režimy Hero / Background / Compact nad
+jediným geometrickým modelem. Původní tray ikona a veškeré datové a funkční
+chování zůstávají zachované; samostatný Rozcestník se nepřečísluje.

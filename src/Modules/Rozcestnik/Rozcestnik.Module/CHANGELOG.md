@@ -1,5 +1,15 @@
 # Rozcestník modul
 
+## 1.11.0 – Vizuální identita modulu
+
+- Původní bitmapovou ikonku v hlavičce sidebaru nahrazuje vlastní vektorová modulová značka propojených uzlů.
+- Přepracovaná velká ilustrace používá dominantní centrální hub, čtyři okolní uzly a účelné geometrické spojnice.
+- Stejný artwork tvoří skutečné dekorativní pozadí horního brand panelu sidebaru, s chráněnými texty, clippingem a prolnutím do navigace.
+- Sjednocené režimy Hero (domovská karta), Background (pracovní prostředí) a Compact (malá značka) vycházejí z jediného autoritativního geometrického modelu.
+- Zachovaná tyrkysová identita, podpora tmavého a světlého motivu a vektorové škálování pro DPI.
+- Původní tray ikona, data, schéma 4, datová cesta, ukládání, navigace, skupiny, vyhledávání, klávesové zkratky, metadata a bezpečné ukončování zůstávají zachované.
+- Verze platí pouze pro integrovaný modul RadimHubu; samostatný Rozcestník ani jeho historie se nemění.
+
 ## 1.10.0
 
 - Synchronizace tmavého a světlého motivu s RadimHub Shell 0.2.0, včetně správného motivu při prvním otevření modulu.

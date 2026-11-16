@@ -49,8 +49,9 @@ otevřít znovu. Modul se nevytváří s náhradními daty. Chybějící soubor 
 poprvé vytvořit, bez přepsání souboru vzniklého mezitím.
 
 ## Verze a testy
-Aktuální modulová verze 1.10.0 zahrnuje integraci, hostitelský životní cyklus
-a synchronizaci motivů při zachování schématu 4 a funkcí 1.8.0. Shell má verzi 0.2.0;
+Aktuální modulová verze 1.11.0 zahrnuje integraci, hostitelský životní cyklus,
+synchronizaci motivů a jednotnou vizuální identitu Hero / Background / Compact
+při zachování schématu 4 a funkcí 1.8.0. Shell má verzi 0.2.0;
 Image Converter zůstává 0.1.0. Původní projekt nemění verzi.
 
 Testy nikdy neinicializují výchozí osobní cestu. Všechny instanciované moduly mají

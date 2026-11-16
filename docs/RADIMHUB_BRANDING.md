@@ -29,8 +29,10 @@ runtime závislost aplikace.
 
 Shell nemá vlastní tray ikonu. Stávající tray patří Rozcestníku a zachovává jeho
 vlastní původní ikonu. Modulové UI, API, ukládání, schémata ani bezpečnostní
-pravidla životního cyklu se nemění. Verze zůstávají Shell 0.2.0, Rozcestník
-1.10.0, Core/Contracts/Image Converter 0.1.0.
+pravidla životního cyklu se nemění. Při této etapě brandingu zůstaly verze
+Shell 0.2.0, Rozcestník 1.10.0, Core/Contracts/Image Converter 0.1.0.
+Aktuální integrovaný Rozcestník má po navazující finalizaci vizuální identity
+verzi 1.11.0; zdejší snímky zachycují původní brandingový review build.
 
 ## Ověření
 

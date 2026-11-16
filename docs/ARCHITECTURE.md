@@ -84,6 +84,10 @@ Prezentační profily a vektorové kresby jsou sdílené zdrojově v
 knihovnu ani veřejné modulové API. Shell používá své adaptéry; modul vlastní
 svůj ovládací prvek a jeho motiv. Podrobnosti kompromisu popisuje designový standard.
 
+Integrovaný Rozcestník 1.11.0 finalizuje tento standard beze změny modulového API
+nebo schématu 4. Jeden modul má jednu společnou grafickou identitu a tři režimy:
+Hero, Background a Compact; změny geometrie se provádějí na jediném místě.
+
 Další navigační panel Shell nepřidává. Sidebar Rozcestníku je výhradně uvnitř jeho UserControl.
 
 Etapa 1: aktivaci modulu může volitelně požadovat IModuleActivationSource.

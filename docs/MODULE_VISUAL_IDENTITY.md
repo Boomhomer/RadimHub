@@ -3,6 +3,9 @@
 Pracovní větev: `feature/module-visual-identity`. Tato etapa pokračuje z commitu
 `3a10099201e5787254d322321a7b446572004a7d`, který již sjednotil malou značku.
 Předmětem této změny je velký artwork a skutečné pozadí sidebaru.
+Implementace byla schválena v commitu `98be1dc4cb9a17b25247d6c1705b9454f3f88842`
+a následně finalizována jako integrovaný Rozcestník **1.11.0**. Finalizace mění
+pouze verzi, changelog, dokumentaci a očekávání testů; schválená kresba se nemění.
 
 ## Výsledek
 
@@ -57,6 +60,9 @@ dotnet run --project tests/RadimHub.Tests --configuration Release --no-build -- 
 ```
 
 Skutečné výsledky finálního ověření na Windows / .NET 10:
+Celá sada byla zopakována také po finalizaci verze 1.11.0 se stejnými výsledky.
+UI regrese navíc ověřují aktuální verzi z assembly na kartě, v hlavičce pracovní
+plochy a v dialogu O aplikaci, v obou motivech.
 
 | Ověření | Výsledek |
 | --- | --- |
@@ -93,6 +99,8 @@ přesun mezi monitory s různým DPI nebyl simulován a vyžaduje ruční kontro
 Jde o otevřenou WinForms aplikaci zachycenou přes PrintWindow. Hero a brand
 panel jsou přesné výřezy její klientské plochy. Porovnání pouze vedle sebe
 skládá tyto skutečné snímky v původní velikosti, nikoli makety nebo návrhy.
+Snímky zachycují schválený review build s verzí 1.10.0; finální verze 1.11.0
+zachovává jeho grafickou implementaci.
 
 | Motiv | Hero – karta | Background – brand panel | Celá pracovní plocha | Přímé porovnání |
 | --- | --- | --- | --- | --- |
@@ -111,5 +119,6 @@ zůstávají dominantní; na snímku je zároveň jednoznačně vidět velká s�
 Oficiální RH, EXE a ikony hlavního okna se nemění. Původní `AppIcon`, vložené
 PNG/ICO Rozcestníku a tray zůstávají. Image Converter ani fallback nedostaly
 redesign a nepřibyl nový modul. Samostatný repozitář Rozcestníku je nedotčený.
-Verze a CHANGELOG jsou beze změn: Shell 0.2.0, Rozcestník 1.10.0,
-Core/Contracts/Image Converter 0.1.0.
+Aktuální verze: Shell 0.2.0, Rozcestník 1.11.0, Core/Contracts/Image Converter
+0.1.0. Modulový CHANGELOG obsahuje záznam 1.11.0; historie samostatného
+Rozcestníku a ostatní komponenty zůstávají beze změny.

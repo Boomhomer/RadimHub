@@ -140,6 +140,15 @@ internal static class ModuleDesignTests
         foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
         {
             session.Shell.SetTheme(theme);
+            Check(session.Module.Info.Version == "1.11.0" && ComponentVersion.Of(typeof(RozcestnikModule)) == "1.11.0", "Module version differs from assembly metadata");
+            session.Shell.ShowHome();
+            ModuleCard card = Descendants(session.Shell).OfType<ModuleCard>().Single(item => item.Module.Id == "Rozcestnik");
+            Check(card.Module.Version == "1.11.0" && card.AccessibleDescription!.Contains("Verze 1.11.0"), "Home card version is stale");
+            card.PerformClick();
+            HubHeader headerBar = Descendants(session.Shell).OfType<HubHeader>().Single();
+            Check(headerBar.Controls.OfType<Label>().Any(label => label.Visible && label.Text == "v1.11.0") &&
+                headerBar.AccessibleName == "Rozcestník, verze 1.11.0", "Workspace header version is stale");
+            Check(ReferenceEquals(mark, session.Mark), "Version display/navigation recreated the compact mark");
             Check(mark.BackColor == ModulePalette.For(theme).Sidebar && mark.ForeColor == ModuleVisualProfile.For("Rozcestnik").Highlight,
                 "Mark does not follow the actual dark sidebar surface");
             Check(Ratio(mark.ForeColor, mark.BackColor) >= 4.5, "Sidebar stroke contrast too low");

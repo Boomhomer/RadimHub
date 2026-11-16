@@ -3,6 +3,10 @@
 Tento dokument je závazný standard pro současné i budoucí moduly. Cílem je jeden
 designový jazyk a rozpoznatelné vlastní identity; nikoli identické obrazovky.
 
+**Jeden modul = jedna společná grafická identita = tři způsoby vykreslení:**
+Hero, Background a Compact. Standard platí také pro připravovaný Image Converter;
+schváleným příkladem implementace je integrovaný Rozcestník 1.11.0.
+
 ## 1. Dvě úrovně identity
 
 **RadimHub** používá oficiální značku RH pro Shell, jeho hlavičku, EXE, hlavní

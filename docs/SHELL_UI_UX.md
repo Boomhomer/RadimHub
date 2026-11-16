@@ -101,4 +101,4 @@ obrazovky vyžadují ruční ověření; automatické testy tyto kombinace nesim
 
 Schválená verze Shellu: **0.2.0**. Jde o výraznou změnu prostředí se zachovaným
 API a datovým formátem. Verze a CHANGELOG Shellu jsou finalizované po code review.
-Core a Contracts zůstávají 0.1.0, Rozcestník má verzi 1.10.0 a Image Converter 0.1.0.
+Core a Contracts zůstávají 0.1.0, Rozcestník má verzi 1.11.0 a Image Converter 0.1.0.
