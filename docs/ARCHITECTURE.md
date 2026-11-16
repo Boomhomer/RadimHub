@@ -17,6 +17,28 @@ skutečné dokončení včetně cancellation callbacků. Teprve potom požádá 
 s dvousekundovým limitem. StopAsync a ShutdownAsync vracejí bool: true znamená dokončení,
 false znamená, že vlastněné prostředky zatím nelze uvolnit.
 
+Limit omezuje pouze čekání Shellu (WaitAsync), nikoli dobu samotného cleanupu.
+ShutdownAsync modulů dostává CancellationToken.None. Token životnosti běžné práce
+z ModuleContext se ruší samostatně; cleanup už provádí bezpečné dokončení a uvolnění
+a timeout ho nesmí přerušit. Host uchovává jeden původní Task i po timeoutu a další
+zavření na něj znovu čeká. Žádný nový cleanup ani inicializace se tím nespouští.
+
+ShutdownError rozlišuje čekání bez chyby od skutečného selhání. Vlastní
+OperationCanceledException modulu znamená přerušený cleanup, jiná výjimka selhání;
+i TimeoutException vyhozená modulem je skutečná chyba, nikoli vypršení čekání Shellu.
+Chyba obsahuje název modulu a důvod; Shell ji zobrazuje ve stavovém panelu s plným
+textem v tooltipu. Neúspěšný/canceled Task nikdy nesplní CanDispose a automaticky
+se nerestartuje. Stejně se hlásí selhání callbacků tokenu životnosti modulů.
+Stavový panel po timeoutu sleduje i pozdější chybu bez dalšího kliknutí na zavření.
+Po úspěšném dokončení se závěrečné Close zařadí do UI fronty, aby nekolidovalo
+s právě zpracovávanou, původně zrušenou událostí FormClosing.
+Požadavek na zavření doručený během čekání se zapamatuje a po dokončení aktuální
+události se jednou zopakuje; neztratí se kvůli ochraně proti souběžnému FormClosing.
+
+UI regresní testy chybového cleanupu používají izolované testovací procesy. Po
+ověření zachování prostředků se testovací proces normálně vrátí z Main; neobchází
+ochrany Dispose, nevolá Kill ani násilné ukončení skutečné aplikace.
+
 Pokud práce nebo cleanup v limitu nedoběhne, Shell zavření vetuje. Okno i moduly zůstávají
 živé, pracovní plocha a navigace jsou zablokované a stavový panel doporučí zopakovat
 zavření. Ani po timeoutu se neuvolňují ovládací prvky, na které může kód ještě odkazovat.

@@ -11,11 +11,13 @@ public sealed class MainForm : Form
     private readonly Panel _workspace = new() { Dock = DockStyle.Fill };
     private readonly FlowLayoutPanel _home = new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(36) };
     private readonly Label _active = new() { AutoSize = true, Anchor = AnchorStyles.Left };
-    private readonly Label _status = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Label _status = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+    private readonly ToolTip _statusToolTip = new();
     private readonly Button _homeButton = new() { Text = "RH  /  Domů", Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 150 };
     private HubTheme _theme;
     private bool _closing;
+    private bool _closeRetryRequested;
     private bool _shutdownRequested;
     private bool _canClose;
     private bool _resourcesDisposed;
@@ -164,6 +166,11 @@ public sealed class MainForm : Form
     }
     private void RefreshStatus()
     {
+        if (_shutdownRequested)
+        {
+            if (!_closing) ShowShutdownStatus();
+            return;
+        }
         IReadOnlyList<WorkInfo> jobs = _tasks.Snapshot;
         WorkInfo[] running = jobs.Where(job => job.State == WorkState.Running).ToArray();
         WorkInfo? last = jobs.LastOrDefault();
@@ -171,11 +178,18 @@ public sealed class MainForm : Form
             (running.Length > 0 ? "   •   " + running[0].Name + (running[0].Progress is double progress ? $"  {progress:P0}" : "") :
             last is null ? "   •   Vítejte v RadimHubu" : "   •   " + last.Name + ": " + (last.Error ?? last.State.ToString()));
     }
+    private void ShowShutdownStatus()
+    {
+        _status.Text = _host.ShutdownError is string error
+            ? error + " Prostředky zůstávají zachovány; aplikaci nelze bezpečně uzavřít."
+            : "Ukončení čeká na úlohy nebo modul. Prostředky zůstávají zachovány. Zkuste okno zavřít znovu.";
+        _statusToolTip.SetToolTip(_status, _status.Text);
+    }
     private async void ClosingAsync(object? sender, FormClosingEventArgs e)
     {
         if (_canClose) return;
         e.Cancel = true;
-        if (_closing) return;
+        if (_closing) { _closeRetryRequested = true; return; }
         _closing = true; Enabled = false; _timer.Stop(); _status.Text = "Ukončuji úlohy a moduly…";
         _shutdownRequested = true;
         bool stopped = false;
@@ -189,15 +203,22 @@ public sealed class MainForm : Form
         {
             if (!stopped)
             {
-                _status.Text = "Ukončení čeká na úlohy nebo modul. Prostředky zůstávají zachovány. Zkuste okno zavřít znovu.";
+                ShowShutdownStatus();
                 Enabled = true; _workspace.Enabled = false; _homeButton.Enabled = false; _closing = false;
+                _timer.Start();
+                if (_closeRetryRequested)
+                {
+                    _closeRetryRequested = false;
+                    BeginInvoke((Action)Close);
+                }
             }
             else
             {
                 if (!_settingsStore.Save(CaptureSettings(), out string? error))
                     MessageBox.Show(this, error, "Nastavení nebylo uloženo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 _host.Dispose(); _tasks.Dispose();
-                _canClose = true; Close();
+                _canClose = true;
+                BeginInvoke((Action)Close); // Let the current canceled FormClosing finish first.
             }
         }
     }
@@ -208,7 +229,7 @@ public sealed class MainForm : Form
             if (!_host.CanDispose)
                 throw new InvalidOperationException("Nejdříve dokončete řízené ukončení okna přes Close().");
             _resourcesDisposed = true;
-            _timer.Dispose(); _host.Dispose(); _tasks.Dispose();
+            _timer.Dispose(); _statusToolTip.Dispose(); _host.Dispose(); _tasks.Dispose();
         }
         base.Dispose(disposing);
     }

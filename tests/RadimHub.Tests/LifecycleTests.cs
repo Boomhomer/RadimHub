@@ -12,6 +12,10 @@ internal static class LifecycleTests
             run("UI: Shell never recolors module-owned controls", ThemeBoundary);
             run("UI: noncooperative work vetoes close and keeps its owner alive", TaskClose);
             run("UI: late module cleanup keeps controls alive and close can be retried", ModuleClose);
+            run("UI: canceled cleanup is reported and never authorizes disposal", () => FailedCleanupProcess("canceled"));
+            run("UI: failed cleanup is reported and never authorizes disposal", () => FailedCleanupProcess("error"));
+            run("UI: module TimeoutException is a failure, not a wait timeout", () => FailedCleanupProcess("timeout"));
+            run("UI: cleanup failure after timeout updates status without another close", () => FailedCleanupProcess("late"));
         }
         else
         {
@@ -173,25 +177,102 @@ internal static class LifecycleTests
         var release = Signal();
         WithForm((form, probe, tasks) =>
         {
-            probe.Cleanup = () => release.Task;
+            CancellationToken cleanupToken = default;
+            var host = (ModuleHost)typeof(MainForm).GetField("_host",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(form)!;
+            probe.Cleanup = token =>
+            {
+                cleanupToken = token;
+                // This module WOULD throw OCE if Shell incorrectly canceled the token.
+                return release.Task.WaitAsync(token);
+            };
             form.OpenModule("Probe");
             try
             {
                 form.Close();
-                Pump(() => form.Enabled && !form.IsDisposed);
+                Pump(() => Labels(form).Any(label => label.Text.StartsWith("Ukončení čeká")));
                 Check(!probe.Disposed && !probe.Screen.IsDisposed);
                 Check(probe.Stops == 1);
+                Check(!cleanupToken.IsCancellationRequested && !cleanupToken.CanBeCanceled,
+                    "Waiting timeout canceled the cleanup token");
+                form.Close();
+                Pump(() => Labels(form).Any(label => label.Text.StartsWith("Ukončení čeká")));
+                Check(probe.Stops == 1 && probe.Initializations == 1);
                 int themes = probe.Themes;
                 form.SetTheme(HubTheme.Light);
                 Check(probe.Themes == themes, "Theme callback reached a module during cleanup");
             }
             finally { release.TrySetResult(); }
-            // The module's completion continuation must execute on its owning UI thread.
-            Application.DoEvents();
+            // Wait for the real cleanup completion, not the transient Enabled flag
+            // Windows can restore before asynchronous FormClosing has finished.
+            Pump(() => host.CanDispose);
             form.Close(); Pump(() => form.IsDisposed);
             Check(probe.Stops == 1 && probe.Disposed);
         });
     }
+    private static void FailedCleanupProcess(string kind)
+    {
+        // A deliberately failed cleanup must retain its form. Use an isolated test runner
+        // which returns normally after assertions; do not bypass production Dispose guards.
+        var start = new ProcessStartInfo(Environment.ProcessPath!)
+        { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        if (string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "dotnet", StringComparison.OrdinalIgnoreCase))
+            start.ArgumentList.Add(typeof(LifecycleTests).Assembly.Location);
+        start.ArgumentList.Add("--cleanup-failure"); start.ArgumentList.Add(kind);
+        using Process child = Process.Start(start)!;
+        Task<string> output = child.StandardOutput.ReadToEndAsync();
+        Task<string> error = child.StandardError.ReadToEndAsync();
+        Check(child.WaitForExit(15000), "Isolated cleanup test did not finish");
+        Check(child.ExitCode == 0, output.GetAwaiter().GetResult() + error.GetAwaiter().GetResult());
+    }
+    public static void FailedCleanupChild(string kind)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "RadimHub-failed-cleanup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var tasks = new TaskService();
+        var probe = new Probe();
+        var host = new ModuleHost([probe], new(root), tasks);
+        var form = new MainForm(host, tasks, new(root));
+        var delayed = Signal();
+        try
+        {
+            probe.Cleanup = _ => kind switch
+            {
+                "canceled" => Task.FromCanceled(new CancellationToken(canceled: true)),
+                "error" => Task.FromException(new IOException("expected cleanup failure")),
+                "timeout" => Task.FromException(new TimeoutException("expected module timeout")),
+                "late" => delayed.Task,
+                _ => throw new ArgumentException("Unknown test case")
+            };
+            form.Show(); form.OpenModule("Probe"); form.Close();
+            if (kind == "late")
+            {
+                Pump(() => Labels(form).Any(label => label.Text.StartsWith("Ukončení čeká")));
+                Check(host.ShutdownError is null);
+                delayed.SetException(new IOException("expected late cleanup failure"));
+            }
+            Pump(() => form.Enabled && host.ShutdownError is not null);
+            string failure = host.ShutdownError!;
+            Check(failure.Contains("Probe") && (kind == "canceled"
+                ? failure.Contains("přerušil cleanup") : failure.Contains("expected")));
+            Pump(() => Labels(form).Any(label => label.Text.Contains(failure)));
+            Check(!host.CanDispose && !probe.Disposed && !form.IsDisposed && !probe.Screen.IsDisposed);
+            form.Close(); Pump(() => form.Enabled);
+            Check(host.ShutdownError == failure && probe.Stops == 1 && probe.Initializations == 1);
+            try { form.Dispose(); throw new Exception("Failed cleanup allowed disposal"); }
+            catch (InvalidOperationException) { }
+            Check(!form.IsDisposed && !probe.Disposed);
+        }
+        finally
+        {
+            // No actual work or files are in use. Keep the failed fake module alive
+            // until this child test process returns normally, as required by the policy.
+            GC.KeepAlive(form);
+            Directory.Delete(root, true);
+        }
+    }
+    private static IEnumerable<Label> Labels(Control root) => root.Controls.Cast<Control>()
+        .SelectMany(Labels).Concat(root is Label label ? [label] : []);
     private static void WithForm(Action<MainForm, Probe, TaskService> test)
     {
         string root = Path.Combine(Path.GetTempPath(), "RadimHub-lifecycle-" + Guid.NewGuid().ToString("N"));
@@ -209,11 +290,11 @@ internal static class LifecycleTests
         public UserControl Screen { get; } = new() { BackColor = Color.MediumPurple };
         public Button Button { get; } = new() { BackColor = Color.Gold, ForeColor = Color.Indigo };
         public bool Disposed;
-        public int Themes, Stops;
-        public Func<Task>? Cleanup;
-        public void Initialize(ModuleContext context) => Screen.Controls.Add(Button);
+        public int Themes, Stops, Initializations;
+        public Func<CancellationToken, Task>? Cleanup;
+        public void Initialize(ModuleContext context) { Initializations++; Screen.Controls.Add(Button); }
         public void ApplyTheme(HubTheme theme) => Themes++;
-        public Task ShutdownAsync(CancellationToken token) { Stops++; return Cleanup?.Invoke() ?? Task.CompletedTask; }
+        public Task ShutdownAsync(CancellationToken token) { Stops++; return Cleanup?.Invoke(token) ?? Task.CompletedTask; }
         public void Dispose() { Disposed = true; Screen.Dispose(); }
     }
 }

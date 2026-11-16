@@ -13,7 +13,12 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        if (args.Contains("--ui"))
+        if (args.Length == 2 && args[0] == "--cleanup-failure")
+        {
+            ApplicationConfiguration.Initialize();
+            Run("UI child: " + args[1], () => LifecycleTests.FailedCleanupChild(args[1]));
+        }
+        else if (args.Contains("--ui"))
         {
             ApplicationConfiguration.Initialize();
             Run("UI: always home, open both modules, preserve drafts, themes and internal sidebar", Navigation);

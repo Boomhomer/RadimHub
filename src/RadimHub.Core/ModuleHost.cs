@@ -12,11 +12,10 @@ public sealed class ModuleHost : IDisposable
     private bool _disposed;
     private bool _stopping;
     private Task? _shutdown;
-    private readonly CancellationTokenSource _shutdownCancellation = new();
-    private Task? _shutdownCancellationWork;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _shutdownErrors = new();
+    public string? ShutdownError => _shutdownErrors.IsEmpty ? null : string.Join(Environment.NewLine, _shutdownErrors);
     public bool CanDispose => (_tasks is not TaskService service || service.IsQuiescent) &&
-        (_initialized.Count == 0 || _shutdown?.IsCompletedSuccessfully == true) &&
-        (_shutdownCancellationWork is null || _shutdownCancellationWork.IsCompleted);
+        (_shutdown is null ? _initialized.Count == 0 : _shutdown.IsCompletedSuccessfully);
     public IReadOnlyList<ModuleInfo> Available => _modules.Values.Select(module => module.Info).ToArray();
     public string? ActiveId { get; private set; }
     public ModuleHost(IEnumerable<IModule> modules, HubPaths paths, ITaskService tasks)
@@ -58,29 +57,47 @@ public sealed class ModuleHost : IDisposable
         try
         {
             await _shutdown.WaitAsync(timeout);
-            if (_shutdownCancellationWork is not null) await _shutdownCancellationWork.WaitAsync(timeout);
             return true;
         }
         catch (TimeoutException)
         {
-            _shutdownCancellationWork ??= CancelShutdownAsync();
+            // Only this caller's wait expires. The original cleanup task keeps running.
             return false;
         }
         catch (Exception exception)
         { System.Diagnostics.Debug.WriteLine(exception); return false; }
     }
-    private async Task CancelShutdownAsync()
+    private async Task CancelLifetimeAsync()
     {
-        try { await _shutdownCancellation.CancelAsync().ConfigureAwait(false); }
-        catch (Exception exception) { System.Diagnostics.Debug.WriteLine(exception); }
+        try { await _lifetime.CancelAsync().ConfigureAwait(false); }
+        catch (Exception exception)
+        {
+            _shutdownErrors.Enqueue("Zrušení životnosti modulů selhalo: " + exception.Message);
+            throw;
+        }
     }
     private async Task StopAsync()
     {
-        Task lifetimeCancellation = _lifetime.CancelAsync();
+        Task lifetimeCancellation = CancelLifetimeAsync();
         // Invoke every shutdown independently, even if one module throws synchronously.
         Task[] stops = _modules.Values.Select(async module =>
         {
-            if (_initialized.Contains(module.Info.Id)) await module.ShutdownAsync(_shutdownCancellation.Token);
+            if (!_initialized.Contains(module.Info.Id)) return;
+            try
+            {
+                // Work is already canceled separately. Cleanup must run to completion.
+                await module.ShutdownAsync(CancellationToken.None);
+            }
+            catch (OperationCanceledException exception)
+            {
+                _shutdownErrors.Enqueue($"Modul „{module.Info.Name}“ přerušil cleanup: {exception.Message}");
+                throw;
+            }
+            catch (Exception exception)
+            {
+                _shutdownErrors.Enqueue($"Cleanup modulu „{module.Info.Name}“ selhal: {exception.Message}");
+                throw;
+            }
         }).ToArray();
         Task all = Task.WhenAll(stops.Append(lifetimeCancellation));
         // Observe late failure even when the caller has already stopped waiting.
@@ -100,6 +117,6 @@ public sealed class ModuleHost : IDisposable
                 catch (Exception exception) { System.Diagnostics.Debug.WriteLine(exception); }
             }
         }
-        finally { _lifetime.Dispose(); _shutdownCancellation.Dispose(); }
+        finally { _lifetime.Dispose(); }
     }
 }
