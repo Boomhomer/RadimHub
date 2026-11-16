@@ -26,6 +26,8 @@ Každý test má vlastní dočasný kořen dat. Uživatelská data RadimHubu ani
 Testy zahrnují obě verze modulů, schéma 4 a odmítnutí migrací, izolovaný singleton
 ve dvou procesech, původní sidebar a dialog skupin, odkazy, režimy a přepínání modulů.
 Systémové tray a hotkey efekty jsou v testovacích instancích vypnuté.
+Výjimkou jsou izolované tray regresní scénáře, které krátce zobrazí testovací ikonu.
+Převzaté testy a opravy po review popisuje `docs/ROZCESTNIK_REVIEW_TESTS.md`.
 
 ## Ovládání
 Aplikace vždy začíná kartami modulů. Kliknutí otevře modul v celé pracovní ploše.

@@ -11,10 +11,13 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource
     private Mutex? _instance;
     private EventWaitHandle? _activation;
     private RegisteredWaitHandle? _registration;
-    private bool _disposed;
+    private volatile bool _disposed;
     private Task? _shutdown;
     private readonly string _path;
     private readonly string _mutexName;
+    private readonly FolderMetadataProvider? _metadataProvider;
+    internal RozcestnikModule(string dataFile, FolderMetadataProvider metadataProvider) : this(dataFile)
+        => _metadataProvider = metadataProvider;
     public event EventHandler? ActivationRequested;
     public ModuleInfo Info { get; } = new("Rozcestnik", "Rozcestník",
         "Odkazy, skupiny a pracovní místa. Integrovaná aplikace.", "↗",
@@ -42,19 +45,12 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource
             var store = new LinkStore(_path);
             StoreLoadResult loaded = store.LoadOrCreate();
             if (!loaded.CanEdit) throw new InvalidDataException(loaded.WarningMessage);
-            _screen = new Form1(store, loaded, systemIntegration: _mutexName == AppInstance.MutexName) { Dock = DockStyle.Fill };
+            _screen = new Form1(store, loaded, _metadataProvider, systemIntegration: _mutexName == AppInstance.MutexName) { Dock = DockStyle.Fill };
             _screen.ActivationRequested += (_, _) => ActivationRequested?.Invoke(this, EventArgs.Empty);
             _activation = new EventWaitHandle(false, EventResetMode.AutoReset,
                 _mutexName == AppInstance.MutexName ? AppInstance.ActivationEventName : _mutexName + ".Activate");
-            _registration = ThreadPool.RegisterWaitForSingleObject(_activation, (_, _) =>
-            {
-                Form1? screen = _screen;
-                if (screen is not null && screen.IsHandleCreated && !screen.IsDisposed)
-                {
-                    try { screen.BeginInvoke((Action)screen.RequestActivation); }
-                    catch (InvalidOperationException) { }
-                }
-            }, null, Timeout.Infinite, false);
+            _registration = ThreadPool.RegisterWaitForSingleObject(_activation,
+                (_, _) => QueueActivation(), null, Timeout.Infinite, false);
         }
         catch
         {
@@ -64,6 +60,20 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource
             _instance.ReleaseMutex(); _instance.Dispose(); _instance = null;
             throw;
         }
+    }
+    internal void QueueActivation()
+    {
+        Form1? screen = _screen;
+        if (_disposed || screen is null || screen.IsDisposed || screen.Disposing || !screen.IsHandleCreated) return;
+        try
+        {
+            screen.BeginInvoke((Action)(() =>
+            {
+                if (!_disposed && !screen.IsDisposed && !screen.Disposing && screen.IsHandleCreated)
+                    screen.RequestActivation();
+            }));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ObjectDisposedException) { }
     }
     // Keep the original module-owned palette.
     public void ApplyTheme(HubTheme theme) { }

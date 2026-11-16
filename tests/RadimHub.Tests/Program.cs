@@ -20,13 +20,22 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("UI child: " + args[1], () => LifecycleTests.FailedCleanupChild(args[1]));
         }
+        else if (args.Contains("--review-ui"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            IntegrationReviewTests.Register(Run);
+        }
         else if (args.Contains("--ui"))
         {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             ApplicationConfiguration.Initialize();
             Run("UI: always home, open both modules, preserve drafts, themes and internal sidebar", Navigation);
             Run("UI: demo work survives switching and shutdown releases controls", DemoAndClose);
             Run("UI: integrated Rozcestnik sidebar, group dialog, adding links and view preferences", RozcestnikIntegrationTests.Workspace);
             LifecycleTests.Register(Run, ui: true);
+            UpstreamUiRegressionTests.Register(Run);
+            IntegrationReviewTests.Register(Run);
         }
         else
         {
@@ -43,6 +52,9 @@ internal static class Program
             Run("Uncooperative task does not block shutdown indefinitely", BoundedStop);
             Run("Module host initializes once, preserves identity and disposes once", HostLifetime);
             LifecycleTests.Register(Run, ui: false);
+            UpstreamStoreRegressionTests.Register(Run);
+            FolderMetadataRegressionTests.Register(Run);
+            GroupPreferencesRegressionTests.Register(Run);
         }
         foreach (string root in ModuleTestRoots) Directory.Delete(root, true);
         Console.WriteLine($"RESULT: {_passed} passed, {_failed} failed");

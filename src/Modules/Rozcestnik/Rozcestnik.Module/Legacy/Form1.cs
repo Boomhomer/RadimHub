@@ -45,7 +45,7 @@ public partial class Form1 : UserControl
     }
     private void HostWindowResized(object? sender, EventArgs e)
     {
-        if (_systemIntegration && Visible && !_exitRequested && _hostWindow?.WindowState == FormWindowState.Minimized)
+        if (_systemIntegration && Visible && _hostWindow?.WindowState == FormWindowState.Minimized)
             _hostWindow.Hide();
     }
     private readonly FolderMetadataProvider _folderMetadataProvider;
@@ -55,7 +55,6 @@ public partial class Form1 : UserControl
         _folderMetadataCancellation.Cancel();
         _folderMetadataGenerationCancellation.Cancel();
         _folderMetadataProvider.Dispose();
-        _trayIcon.Visible = false;
         return _folderMetadataProvider.DisposalCompletion;
     }
 
@@ -84,7 +83,6 @@ public partial class Form1 : UserControl
     private int _selectedItemIndex = -1;
     private bool _isKeyboardSelectionVisible;
     private bool _hotKeyRegistered;
-    private bool _exitRequested;
     private int _displayGeneration;
     private int _folderMetadataFlushScheduled;
     private int _lastTilesPanelClientWidth = -1;
@@ -265,7 +263,7 @@ public partial class Form1 : UserControl
 
     private void ShowLauncher()
     {
-        if (IsDisposed || _exitRequested)
+        if (IsDisposed || Disposing)
         {
             return;
         }
@@ -320,8 +318,6 @@ public partial class Form1 : UserControl
 
     private void ExitApplication()
     {
-        _exitRequested = true;
-        _trayIcon.Visible = false;
         FindForm()?.Close();
     }
 

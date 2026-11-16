@@ -107,10 +107,12 @@ public sealed class MainForm : Form
         try
         {
             UserControl screen = _host.Open(id);
-            MinimumSize = new Size(Math.Max(840, screen.MinimumSize.Width + 16), Math.Max(600, screen.MinimumSize.Height + 154));
             if (!_workspace.Controls.Contains(screen)) { screen.Dock = DockStyle.Fill; _workspace.Controls.Add(screen); }
             foreach (Control control in _workspace.Controls) control.Visible = control == screen;
             screen.BringToFront();
+            PerformLayout();
+            MinimumSize = new Size(Math.Max(840, screen.MinimumSize.Width + Width - _workspace.ClientSize.Width),
+                Math.Max(600, screen.MinimumSize.Height + Height - _workspace.ClientSize.Height));
             ModuleInfo info = _host.Available.Single(module => module.Id == id);
             _active.Text = info.Name + "   /   " + info.Version;
         }
@@ -208,6 +210,10 @@ public sealed class MainForm : Form
             {
                 ShowShutdownStatus();
                 Enabled = true; _workspace.Enabled = false; _homeButton.Enabled = false; _closing = false;
+                // Close can be vetoed while the tray initiated it from a hidden window.
+                Show();
+                if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+                Activate();
                 _timer.Start();
                 if (_closeRetryRequested)
                 {
