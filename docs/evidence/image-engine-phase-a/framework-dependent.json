@@ -1,0 +1,1006 @@
+{
+  "metadata": {
+    "testedAtUtc": "2026-11-17T07:59:43.8657123Z",
+    "os": "Microsoft Windows 10.0.26300",
+    "runtime": ".NET 10.0.13",
+    "architecture": "X64",
+    "logicalProcessors": 16,
+    "assemblyVersion": "0.1.0.0",
+    "hostExecutable": "RadimHub.ImageEngine.Probe.exe",
+    "selfContainedRuntime": false,
+    "systemOnlyPath": false,
+    "scope": "Phase A only: synthetic fixtures, no production module changes",
+    "magick": "Magick.NET Q8 x64 net10.0 15.1.0",
+    "imageMagick": "ImageMagick 7.1.2-35 Q8 x64 5d1bcc55f:20261031 https://imagemagick.org",
+    "delegates": "bzlib cairo freetype gslib heic jng jp2 jpeg jxl lcms lqr lzma openexr pangocairo png ps raqm raw rsvg tiff webp xml zip zlib zstd",
+    "features": "Channel-masks(64-bit) Cipher OpenCL ",
+    "limits": {
+      "memoryBytes": 201326592,
+      "diskBytes": 536870912,
+      "area": 32000000,
+      "width": 16384,
+      "height": 16384,
+      "listLength": 32,
+      "threads": 1,
+      "mapBytesPolicy": 0
+    },
+    "nativeModules": [
+      {
+        "ModuleName": "Magick.NET-Q8-x64.dll",
+        "ModuleMemorySize": 1015808,
+        "sha256": "9E4C7D3CD2EDDBC4DA1D422CD0BE1D80F0FFDF469EA7768521D78D93F597318A"
+      },
+      {
+        "ModuleName": "Magick.NET.Core.dll",
+        "ModuleMemorySize": 1548288,
+        "sha256": "02486B370CB95685798B39C63558AE0A090237EFA5445C24DE152DD2B15E4437"
+      },
+      {
+        "ModuleName": "Magick.Native-Q8-x64.dll",
+        "ModuleMemorySize": 26198016,
+        "sha256": "D0A95D90AED4B7A0012C15363012639DB7F5F3099412027890E2C4305FAF63AA"
+      }
+    ]
+  },
+  "tests": [
+    {
+      "Name": "codec: real Jpeg encode and decode",
+      "Passed": true,
+      "ElapsedMs": 57.1802,
+      "Evidence": {
+        "bytes": 485,
+        "detectedFormat": "Jpeg",
+        "maxPatchDelta": 1
+      },
+      "Error": null
+    },
+    {
+      "Name": "codec: real Png encode and decode",
+      "Passed": true,
+      "ElapsedMs": 18.1996,
+      "Evidence": {
+        "bytes": 358,
+        "detectedFormat": "Png",
+        "maxPatchDelta": 0
+      },
+      "Error": null
+    },
+    {
+      "Name": "codec: real WebP encode and decode",
+      "Passed": true,
+      "ElapsedMs": 20.5084,
+      "Evidence": {
+        "bytes": 216,
+        "detectedFormat": "WebP",
+        "maxPatchDelta": 1
+      },
+      "Error": null
+    },
+    {
+      "Name": "codec: real Avif encode and decode",
+      "Passed": true,
+      "ElapsedMs": 27.3654,
+      "Evidence": {
+        "bytes": 551,
+        "detectedFormat": "Avif",
+        "maxPatchDelta": 1
+      },
+      "Error": null
+    },
+    {
+      "Name": "matrix: Jpeg -\u003E Jpeg with decoded pixel verification",
+      "Passed": true,
+      "ElapsedMs": 15.304,
+      "Evidence": {
+        "bytes": 710,
+        "maxPatchDelta": 0
+      },
+      "Error": null
+    },
+    {
+      "Name": "matrix: Jpeg -\u003E Png with decoded pixel verification",
+      "Passed": true,
+      "ElapsedMs": 22.3285,
+      "Evidence": {
+        "bytes": 497,
+        "maxPatchDelta": 0
+      },
+      "Error": null
+    },
+    {
+      "Name": "matrix: Jpeg -\u003E WebP with decoded pixel verification",
+      "Passed": true,
+      "ElapsedMs": 14.478,
+      "Evidence": {
+        "bytes": 288,
+        "maxPatchDelta": 1
+      },
+      "Error": null
+    },
+    {
+      "Name": "matrix: Jpeg -\u003E Avif with decoded pixel verification",
+      "Passed": true,
+      "ElapsedMs": 22.2096,
+      "Evidence": {
+        "bytes": 598,
+        "maxPatchDelta": 0
+      },
+      "Error": null
+    },
+    {
+      "Name": "matrix: Png -\u003E Jpeg with decoded pixel verification",
+      "Passed": true,
+      "ElapsedMs": 13.3987,
+      "Evidence": {
+        "bytes": 485,
+        "maxPatchDelta": 1
+      },
+      "Error": null
+    },
+    {
+      "Name": "matrix: Png -\u003E Png with decoded pixel verification",
+      "Passed": true,
+      "ElapsedMs": 19.5989,
+      "Evidence": {
+        "bytes": 358,
+        "maxPatchDelta": 0
+      },
+      "Error": null
+    },
+    {
+      "Name": "matrix: Png -\u003E WebP with decoded pixel verification",
+      "Passed": true,
+      "ElapsedMs": 14.0186,
+      "Evidence": {
+        "bytes": 216,
+        "maxPatchDelta": 1
+      },
+      "Error": null
+    },
+    {
+      "Name": "matrix: Png -\u003E Avif with decoded pixel verification",
+      "Passed": true,
+      "ElapsedMs": 23.4169,
+      "Evidence": {
+        "bytes": 368,
+        "maxPatchDelta": 1
+      },
+      "Error": null
+    },
+    {
+      "Name": "matrix: WebP -\u003E Jpeg with decoded pixel verification",
+      "Passed": true,
+      "ElapsedMs": 14.2863,
+      "Evidence": {
+        "bytes": 754,
+        "maxPatchDelta": 1
+      },
+      "Error": null
+    },
+    {
+      "Name": "matrix: WebP -\u003E Png with decoded pixel verification",
+      "Passed": true,
+      "ElapsedMs": 20.6561,
+      "Evidence": {
+        "bytes": 994,
+        "maxPatchDelta": 0
+      },
+      "Error": null
+    },
+    {
+      "Name": "matrix: WebP -\u003E WebP with decoded pixel verification",
+      "Passed": true,
+      "ElapsedMs": 14.9659,
+      "Evidence": {
+        "bytes": 298,
+        "maxPatchDelta": 0
+      },
+      "Error": null
+    },
+    {
+      "Name": "matrix: WebP -\u003E Avif with decoded pixel verification",
+      "Passed": true,
+      "ElapsedMs": 24.0282,
+      "Evidence": {
+        "bytes": 676,
+        "maxPatchDelta": 1
+      },
+      "Error": null
+    },
+    {
+      "Name": "matrix: Avif -\u003E Jpeg with decoded pixel verification",
+      "Passed": true,
+      "ElapsedMs": 18.5723,
+      "Evidence": {
+        "bytes": 485,
+        "maxPatchDelta": 0
+      },
+      "Error": null
+    },
+    {
+      "Name": "matrix: Avif -\u003E Png with decoded pixel verification",
+      "Passed": true,
+      "ElapsedMs": 22.527,
+      "Evidence": {
+        "bytes": 371,
+        "maxPatchDelta": 0
+      },
+      "Error": null
+    },
+    {
+      "Name": "matrix: Avif -\u003E WebP with decoded pixel verification",
+      "Passed": true,
+      "ElapsedMs": 16.3382,
+      "Evidence": {
+        "bytes": 216,
+        "maxPatchDelta": 1
+      },
+      "Error": null
+    },
+    {
+      "Name": "matrix: Avif -\u003E Avif with decoded pixel verification",
+      "Passed": true,
+      "ElapsedMs": 31.1887,
+      "Evidence": {
+        "bytes": 551,
+        "maxPatchDelta": 0
+      },
+      "Error": null
+    },
+    {
+      "Name": "alpha: PNG -\u003E Jpeg, empty and half-transparent regions",
+      "Passed": true,
+      "ElapsedMs": 21.2483,
+      "Evidence": {
+        "clear": "#FFFFFFFF",
+        "half": "#BB9DD9FF",
+        "HasAlpha": false
+      },
+      "Error": null
+    },
+    {
+      "Name": "alpha: PNG -\u003E Png, empty and half-transparent regions",
+      "Passed": true,
+      "ElapsedMs": 19.4299,
+      "Evidence": {
+        "clear": "#00000000",
+        "half": "#783CB480",
+        "HasAlpha": true
+      },
+      "Error": null
+    },
+    {
+      "Name": "alpha: PNG -\u003E WebP, empty and half-transparent regions",
+      "Passed": true,
+      "ElapsedMs": 17.9672,
+      "Evidence": {
+        "clear": "#00000000",
+        "half": "#783CB480",
+        "HasAlpha": true
+      },
+      "Error": null
+    },
+    {
+      "Name": "alpha: PNG -\u003E Avif, empty and half-transparent regions",
+      "Passed": true,
+      "ElapsedMs": 31.7028,
+      "Evidence": {
+        "clear": "#04040400",
+        "half": "#783DB580",
+        "HasAlpha": true
+      },
+      "Error": null
+    },
+    {
+      "Name": "orientation: EXIF RightTop, rotate before resize, persist normalized orientation",
+      "Passed": true,
+      "ElapsedMs": 46.2558,
+      "Evidence": {
+        "width": 20,
+        "height": 40,
+        "orientation": "TopLeft"
+      },
+      "Error": null
+    },
+    {
+      "Name": "ICC: Adobe RGB to sRGB changes pixel values and persists target profile",
+      "Passed": true,
+      "ElapsedMs": 81.3179,
+      "Evidence": {
+        "sourcePixel": "#8050B4FF",
+        "targetPixel": "#8F4FB8FF",
+        "targetProfileBytes": 3144,
+        "containers": [
+          {
+            "format": "Jpeg",
+            "exactIcc": true,
+            "pngSrgb": false
+          },
+          {
+            "format": "Png",
+            "exactIcc": false,
+            "pngSrgb": true
+          },
+          {
+            "format": "WebP",
+            "exactIcc": true,
+            "pngSrgb": false
+          },
+          {
+            "format": "Avif",
+            "exactIcc": true,
+            "pngSrgb": false
+          }
+        ]
+      },
+      "Error": null
+    },
+    {
+      "Name": "CMYK: profiled JPEG decodes and transforms with ICC to sRGB",
+      "Passed": true,
+      "ElapsedMs": 163.5779,
+      "Evidence": {
+        "maxPatchDelta": 10,
+        "targetColorSpace": "sRGB"
+      },
+      "Error": null
+    },
+    {
+      "Name": "ICC: explicit PNG profile preservation when required",
+      "Passed": true,
+      "ElapsedMs": 18.7243,
+      "Evidence": {
+        "explicitIcc": true,
+        "chunks": [
+          "IHDR",
+          "iCCP",
+          "cHRM",
+          "PLTE",
+          "bKGD",
+          "tIME",
+          "zTXt",
+          "tEXt",
+          "tEXt",
+          "tEXt",
+          "IDAT",
+          "IEND"
+        ]
+      },
+      "Error": null
+    },
+    {
+      "Name": "resize: decode Jpeg, fit 192x128 into 90x90, encode and reread",
+      "Passed": true,
+      "ElapsedMs": 14.622,
+      "Evidence": {
+        "width": 90,
+        "height": 60
+      },
+      "Error": null
+    },
+    {
+      "Name": "resize: decode Png, fit 192x128 into 90x90, encode and reread",
+      "Passed": true,
+      "ElapsedMs": 18.4428,
+      "Evidence": {
+        "width": 90,
+        "height": 60
+      },
+      "Error": null
+    },
+    {
+      "Name": "resize: decode WebP, fit 192x128 into 90x90, encode and reread",
+      "Passed": true,
+      "ElapsedMs": 15.8851,
+      "Evidence": {
+        "width": 90,
+        "height": 60
+      },
+      "Error": null
+    },
+    {
+      "Name": "resize: decode Avif, fit 192x128 into 90x90, encode and reread",
+      "Passed": true,
+      "ElapsedMs": 25.5465,
+      "Evidence": {
+        "width": 90,
+        "height": 60
+      },
+      "Error": null
+    },
+    {
+      "Name": "lossless: Png, exact RGBA samples including transparent RGB",
+      "Passed": true,
+      "ElapsedMs": 15.053,
+      "Evidence": {
+        "bytes": 417,
+        "exactRgba": true
+      },
+      "Error": null
+    },
+    {
+      "Name": "lossless: WebP, exact RGBA samples including transparent RGB",
+      "Passed": true,
+      "ElapsedMs": 13.9898,
+      "Evidence": {
+        "bytes": 108,
+        "exactRgba": true
+      },
+      "Error": null
+    },
+    {
+      "Name": "AVIF lossless claim: measure RGB error with quality 100 / lossless / 4:4:4",
+      "Passed": true,
+      "ElapsedMs": 37.0744,
+      "Evidence": {
+        "exactRgb": false,
+        "maxRgbChannelError": 1,
+        "bytes": 880,
+        "note": "Do not advertise RGB losslessness solely from encoder lossless mode; inspect measured error."
+      },
+      "Error": null
+    },
+    {
+      "Name": "streams: file-backed input/output, async encode/decode leave caller streams open",
+      "Passed": true,
+      "ElapsedMs": 26.6651,
+      "Evidence": {
+        "inputStillOpen": true,
+        "outputStillOpen": true,
+        "bytes": 216
+      },
+      "Error": null
+    },
+    {
+      "Name": "depth: independent 16-bit PNG, header / ping / decoded Q8 precision",
+      "Passed": true,
+      "ElapsedMs": 20.5875,
+      "Evidence": {
+        "sourceHeaderDepth": 16,
+        "pingDepth": 16,
+        "decodedDeclaredDepth": 16,
+        "actualQuantumBits": 8,
+        "originalSample16": 3732,
+        "reconstructedSample16": 3855,
+        "sourceMustBeRejectedBeforeDecode": true,
+        "note": "Q8 samples cannot preserve the independently generated nonzero low 8 bits."
+      },
+      "Error": null
+    },
+    {
+      "Name": "depth: high-depth AVIF container, ping exposes depth before Q8 decode",
+      "Passed": true,
+      "ElapsedMs": 22.4959,
+      "Evidence": {
+        "pingDepth": 12,
+        "actualQuantumBits": 8,
+        "note": "Container-depth test, content generated at 8-bit precision. Independently generated precision test is the 16-bit PNG."
+      },
+      "Error": null
+    },
+    {
+      "Name": "animation: animated WebP, collection preflight sees both frames",
+      "Passed": true,
+      "ElapsedMs": 23.0819,
+      "Evidence": {
+        "preflightFrames": 2,
+        "decodedFrames": 2
+      },
+      "Error": null
+    },
+    {
+      "Name": "animation: independent APNG acTL, characterize PNG reader first-frame behavior",
+      "Passed": true,
+      "ElapsedMs": 12.8914,
+      "Evidence": {
+        "declaredFrames": 2,
+        "magickPingFrames": 1,
+        "needsIndependentPngAnimationGuard": true
+      },
+      "Error": null
+    },
+    {
+      "Name": "multi-image: AVIF collection characterization and real decode",
+      "Passed": true,
+      "ElapsedMs": 55.7452,
+      "Evidence": {
+        "preflightImages": 2,
+        "decodedImages": 2,
+        "brands": "avis\u0000\u0000\u0000\u0000mif1avifmiafmsf1",
+        "delays": [
+          10,
+          10
+        ],
+        "note": "Self-generated sequence; external AVIF variants with both primary still and sequence need a separate container guard."
+      },
+      "Error": null
+    },
+    {
+      "Name": "animation: AVIF primary-still major brand can hide an existing timed sequence",
+      "Passed": true,
+      "ElapsedMs": 15.8221,
+      "Evidence": {
+        "sourceSequenceFrames": 2,
+        "pingFrames": 1,
+        "decodedFrames": 1,
+        "needsIndependentAvifAnimationGuard": true
+      },
+      "Error": null
+    },
+    {
+      "Name": "corruption: reject truncated Jpeg header without success output",
+      "Passed": true,
+      "ElapsedMs": 10.0805,
+      "Evidence": {
+        "exception": "MagickCorruptImageErrorException",
+        "Message": "insufficient image data in file \u0060C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-ImageEngine-Probe-9bb3411b8abb4e5cb917c2de4b8fd3a8\\broken.jpg\u0027 @ error/jpeg.c/ReadOneJPEGImage/1555"
+      },
+      "Error": null
+    },
+    {
+      "Name": "corruption: reject truncated Png header without success output",
+      "Passed": true,
+      "ElapsedMs": 10.1646,
+      "Evidence": {
+        "exception": "MagickCorruptImageErrorException",
+        "Message": "insufficient image data in file \u0060C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-ImageEngine-Probe-9bb3411b8abb4e5cb917c2de4b8fd3a8\\broken.png\u0027 @ error/png.c/ReadPNGImage/3967"
+      },
+      "Error": null
+    },
+    {
+      "Name": "corruption: reject truncated WebP header without success output",
+      "Passed": true,
+      "ElapsedMs": 5.7607,
+      "Evidence": {
+        "exception": "MagickCorruptImageErrorException",
+        "Message": "insufficient image data in file \u0060C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-ImageEngine-Probe-9bb3411b8abb4e5cb917c2de4b8fd3a8\\broken.webp\u0027 @ error/webp.c/ReadWEBPImage/582"
+      },
+      "Error": null
+    },
+    {
+      "Name": "corruption: reject truncated Avif header without success output",
+      "Passed": true,
+      "ElapsedMs": 6.09,
+      "Evidence": {
+        "exception": "MagickCorruptImageErrorException",
+        "Message": "insufficient image data in file \u0060C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-ImageEngine-Probe-9bb3411b8abb4e5cb917c2de4b8fd3a8\\broken.avif\u0027 @ error/heic.c/ReadHEICImage/1141"
+      },
+      "Error": null
+    },
+    {
+      "Name": "cancellation: already-canceled ReadAsync Jpeg",
+      "Passed": true,
+      "ElapsedMs": 6.6854,
+      "Evidence": {
+        "canceled": true
+      },
+      "Error": null
+    },
+    {
+      "Name": "cancellation: already-canceled ReadAsync Png",
+      "Passed": true,
+      "ElapsedMs": 0.8523,
+      "Evidence": {
+        "canceled": true
+      },
+      "Error": null
+    },
+    {
+      "Name": "cancellation: already-canceled ReadAsync WebP",
+      "Passed": true,
+      "ElapsedMs": 0.8015,
+      "Evidence": {
+        "canceled": true
+      },
+      "Error": null
+    },
+    {
+      "Name": "cancellation: already-canceled ReadAsync Avif",
+      "Passed": true,
+      "ElapsedMs": 7.0615,
+      "Evidence": {
+        "canceled": true
+      },
+      "Error": null
+    },
+    {
+      "Name": "corruption: truncated Jpeg payload rejected or warned, never silently accepted",
+      "Passed": true,
+      "ElapsedMs": 9.1392,
+      "Evidence": {
+        "error": "Bogus Huffman table definition \u0060C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-ImageEngine-Probe-9bb3411b8abb4e5cb917c2de4b8fd3a8\\broken-body.jpg\u0027 @ error/jpeg.c/JPEGErrorHandler/615",
+        "warnings": [],
+        "note": "B must handle decode warnings, not only exceptions; partial pixels are not successful conversion."
+      },
+      "Error": null
+    },
+    {
+      "Name": "corruption: truncated Png payload rejected or warned, never silently accepted",
+      "Passed": true,
+      "ElapsedMs": 11.7621,
+      "Evidence": {
+        "error": "unexpected end-of-file \u0060C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-ImageEngine-Probe-9bb3411b8abb4e5cb917c2de4b8fd3a8\\broken-body.png\u0027 @ error/png.c/MagickPNGError/1308",
+        "warnings": [],
+        "note": "B must handle decode warnings, not only exceptions; partial pixels are not successful conversion."
+      },
+      "Error": null
+    },
+    {
+      "Name": "corruption: truncated WebP payload rejected or warned, never silently accepted",
+      "Passed": true,
+      "ElapsedMs": 6.3687,
+      "Evidence": {
+        "error": "insufficient image data in file \u0060C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-ImageEngine-Probe-9bb3411b8abb4e5cb917c2de4b8fd3a8\\broken-body.webp\u0027 @ error/webp.c/ReadWEBPImage/582",
+        "warnings": [],
+        "note": "B must handle decode warnings, not only exceptions; partial pixels are not successful conversion."
+      },
+      "Error": null
+    },
+    {
+      "Name": "corruption: truncated Avif payload rejected or warned, never silently accepted",
+      "Passed": true,
+      "ElapsedMs": 6.379,
+      "Evidence": {
+        "error": "Invalid input: No \u0027meta\u0027 box: Cannot read full meta box (2.104) \u0060C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-ImageEngine-Probe-9bb3411b8abb4e5cb917c2de4b8fd3a8\\broken-body.avif\u0027 @ error/heic.c/IsHEIFSuccess/207",
+        "warnings": [],
+        "note": "B must handle decode warnings, not only exceptions; partial pixels are not successful conversion."
+      },
+      "Error": null
+    },
+    {
+      "Name": "dimensions: valid unusually wide 32768x1 PNG rejected before pixel decode",
+      "Passed": true,
+      "ElapsedMs": 27.714,
+      "Evidence": {
+        "exception": "MagickCoderErrorException",
+        "Message": "Invalid IHDR data \u0060C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-ImageEngine-Probe-9bb3411b8abb4e5cb917c2de4b8fd3a8\\too-wide.png\u0027 @ error/png.c/MagickPNGError/1308",
+        "sourceWidth": 32768,
+        "sourceHeight": 1,
+        "configuredWidthLimit": 16384
+      },
+      "Error": null
+    },
+    {
+      "Name": "cancellation: request from another thread inside native resize progress, await real return",
+      "Passed": true,
+      "ElapsedMs": 1068.7844,
+      "Evidence": {
+        "callbacks": 2,
+        "cancellationToReturnMs": 7.8756,
+        "returnedFromNative": true,
+        "observed": true,
+        "publicationAttempted": false
+      },
+      "Error": null
+    },
+    {
+      "Name": "fixtures: streamed synthetic 3.84 MP and 24 MP PNG",
+      "Passed": true,
+      "ElapsedMs": 4701.4063,
+      "Evidence": {
+        "benchmarkBytes": 12215354,
+        "largeBytes": 76359570
+      },
+      "Error": null
+    },
+    {
+      "Name": "isolated process: sequential",
+      "Passed": true,
+      "ElapsedMs": 5420.8852,
+      "Evidence": {
+        "mode": "sequential-1",
+        "operations": 8,
+        "maxActive": 1,
+        "elapsedMs": 4996.9295,
+        "memory": {
+          "sampledPeakPrivateBytes": 81248256,
+          "sampledPeakWorkingSetBytes": 92487680,
+          "processLifetimePeakWorkingSetBytes": 93155328,
+          "sampledPeakProcessThreads": 29,
+          "managedAllocatedBytes": 1304392,
+          "sampleIntervalMs": 20,
+          "includesNativeAllocations": true
+        },
+        "limits": {
+          "memoryBytes": 201326592,
+          "diskBytes": 536870912,
+          "area": 32000000,
+          "width": 16384,
+          "height": 16384,
+          "listLength": 32,
+          "threads": 1,
+          "mapBytesPolicy": 0
+        },
+        "items": [
+          {
+            "index": 0,
+            "format": "Jpeg",
+            "elapsedMs": 368.0867,
+            "bytes": 229990
+          },
+          {
+            "index": 1,
+            "format": "Png",
+            "elapsedMs": 979.5996,
+            "bytes": 2736466
+          },
+          {
+            "index": 2,
+            "format": "WebP",
+            "elapsedMs": 489.4288,
+            "bytes": 162270
+          },
+          {
+            "index": 3,
+            "format": "Avif",
+            "elapsedMs": 682.6374,
+            "bytes": 296442
+          },
+          {
+            "index": 4,
+            "format": "Jpeg",
+            "elapsedMs": 371.825,
+            "bytes": 229990
+          },
+          {
+            "index": 5,
+            "format": "Png",
+            "elapsedMs": 909.3121,
+            "bytes": 2736466
+          },
+          {
+            "index": 6,
+            "format": "WebP",
+            "elapsedMs": 500.8044,
+            "bytes": 162270
+          },
+          {
+            "index": 7,
+            "format": "Avif",
+            "elapsedMs": 676.7282,
+            "bytes": 296442
+          }
+        ],
+        "note": "Synthetic images, small-fixture warm-up of each codec; end-to-end decode/resize/encode/redecode, not a production photo benchmark."
+      },
+      "Error": null
+    },
+    {
+      "Name": "isolated process: parallel",
+      "Passed": true,
+      "ElapsedMs": 3144.953,
+      "Evidence": {
+        "mode": "parallel-2",
+        "operations": 8,
+        "maxActive": 2,
+        "elapsedMs": 2780.9261,
+        "memory": {
+          "sampledPeakPrivateBytes": 103665664,
+          "sampledPeakWorkingSetBytes": 105066496,
+          "processLifetimePeakWorkingSetBytes": 106491904,
+          "sampledPeakProcessThreads": 30,
+          "managedAllocatedBytes": 815008,
+          "sampleIntervalMs": 20,
+          "includesNativeAllocations": true
+        },
+        "limits": {
+          "memoryBytes": 201326592,
+          "diskBytes": 536870912,
+          "area": 32000000,
+          "width": 16384,
+          "height": 16384,
+          "listLength": 32,
+          "threads": 1,
+          "mapBytesPolicy": 0
+        },
+        "items": [
+          {
+            "index": 0,
+            "format": "Jpeg",
+            "elapsedMs": 405.5262,
+            "bytes": 229990
+          },
+          {
+            "index": 2,
+            "format": "WebP",
+            "elapsedMs": 534.5195,
+            "bytes": 162270
+          },
+          {
+            "index": 1,
+            "format": "Png",
+            "elapsedMs": 977.8359,
+            "bytes": 2736466
+          },
+          {
+            "index": 4,
+            "format": "Jpeg",
+            "elapsedMs": 368.2914,
+            "bytes": 229990
+          },
+          {
+            "index": 3,
+            "format": "Avif",
+            "elapsedMs": 714.7005,
+            "bytes": 296442
+          },
+          {
+            "index": 6,
+            "format": "WebP",
+            "elapsedMs": 488.878,
+            "bytes": 162270
+          },
+          {
+            "index": 5,
+            "format": "Png",
+            "elapsedMs": 951.9931,
+            "bytes": 2736466
+          },
+          {
+            "index": 7,
+            "format": "Avif",
+            "elapsedMs": 621.2038,
+            "bytes": 296442
+          }
+        ],
+        "note": "Synthetic images, small-fixture warm-up of each codec; end-to-end decode/resize/encode/redecode, not a production photo benchmark."
+      },
+      "Error": null
+    },
+    {
+      "Name": "isolated process: large",
+      "Passed": true,
+      "ElapsedMs": 2389.4823,
+      "Evidence": {
+        "sourcePixels": 24000000,
+        "outputPixels": 6000000,
+        "elapsedMs": 2174.3539,
+        "bytes": 442704,
+        "memory": {
+          "sampledPeakPrivateBytes": 139571200,
+          "sampledPeakWorkingSetBytes": 161402880,
+          "processLifetimePeakWorkingSetBytes": 161402880,
+          "sampledPeakProcessThreads": 13,
+          "managedAllocatedBytes": 638536,
+          "sampleIntervalMs": 20,
+          "includesNativeAllocations": true
+        }
+      },
+      "Error": null
+    },
+    {
+      "Name": "isolated process: memory-limit",
+      "Passed": true,
+      "ElapsedMs": 244.8375,
+      "Evidence": {
+        "exception": "MagickCacheErrorException",
+        "Message": "cache resources exhausted \u0060C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-ImageEngine-Probe-9bb3411b8abb4e5cb917c2de4b8fd3a8\\benchmark.png\u0027 @ error/cache.c/OpenPixelCache/4072",
+        "memory": {
+          "sampledPeakPrivateBytes": 12210176,
+          "sampledPeakWorkingSetBytes": 33148928,
+          "processLifetimePeakWorkingSetBytes": 33148928,
+          "sampledPeakProcessThreads": 12,
+          "managedAllocatedBytes": 38352,
+          "sampleIntervalMs": 20,
+          "includesNativeAllocations": true
+        },
+        "limits": {
+          "memoryBytes": 1048576,
+          "diskBytes": 0,
+          "area": 32000000,
+          "width": 16384,
+          "height": 16384,
+          "listLength": 32,
+          "threads": 1,
+          "mapBytesPolicy": 0
+        },
+        "note": "Pixel-cache limit is not a hard cap on total process/native delegate memory."
+      },
+      "Error": null
+    },
+    {
+      "Name": "isolated process: dimension-limit",
+      "Passed": true,
+      "ElapsedMs": 220.1362,
+      "Evidence": {
+        "exception": "MagickCoderErrorException",
+        "Message": "Invalid IHDR data \u0060C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-ImageEngine-Probe-9bb3411b8abb4e5cb917c2de4b8fd3a8\\large.png\u0027 @ error/png.c/MagickPNGError/1308",
+        "limits": {
+          "memoryBytes": 201326592,
+          "diskBytes": 536870912,
+          "area": 32000000,
+          "width": 1024,
+          "height": 1024,
+          "listLength": 32,
+          "threads": 1,
+          "mapBytesPolicy": 0
+        }
+      },
+      "Error": null
+    },
+    {
+      "Name": "isolated process: area-spill",
+      "Passed": true,
+      "ElapsedMs": 340.8972,
+      "Evidence": {
+        "pixels": 3840000,
+        "configuredArea": 100,
+        "cacheBytesWhileImageAlive": 11520000,
+        "note": "Area is a spill threshold, not a maximum allowed pixel count. B needs a separate max-pixels check."
+      },
+      "Error": null
+    },
+    {
+      "Name": "isolated process: cancel-read",
+      "Passed": true,
+      "ElapsedMs": 220.5665,
+      "Evidence": {
+        "canceled": true,
+        "Triggered": true,
+        "elapsedMs": 33.3102,
+        "outputIsTemporaryOnly": false,
+        "callerStreamStillOpen": true,
+        "note": "Cancellation at a deterministic stream boundary; does not promise interruption inside an AV1 encoder call."
+      },
+      "Error": null
+    },
+    {
+      "Name": "isolated process: cancel-write",
+      "Passed": true,
+      "ElapsedMs": 567.5298,
+      "Evidence": {
+        "canceled": true,
+        "Triggered": true,
+        "elapsedMs": 298.9439,
+        "outputIsTemporaryOnly": true,
+        "callerStreamStillOpen": true,
+        "note": "Cancellation at a deterministic stream boundary; does not promise interruption inside an AV1 encoder call."
+      },
+      "Error": null
+    },
+    {
+      "Name": "isolated process: cancel-native-avif",
+      "Passed": true,
+      "ElapsedMs": 295.3573,
+      "Evidence": {
+        "callbacks": 1,
+        "nativeReturned": true,
+        "observed": true,
+        "tempBytes": 0,
+        "cancellationToNativeReturnMs": 4.4713,
+        "note": "Progress-boundary cancellation before the opaque libheif/aom encode call. No constant latency guarantee inside that call."
+      },
+      "Error": null
+    },
+    {
+      "Name": "distribution: native PE imports and exact bundled binary fingerprint",
+      "Passed": true,
+      "ElapsedMs": 53.2085,
+      "Evidence": {
+        "nativeFile": "Magick.Native-Q8-x64.dll",
+        "bytes": 24928432,
+        "sha256": "D0A95D90AED4B7A0012C15363012639DB7F5F3099412027890E2C4305FAF63AA",
+        "imports": [
+          "KERNEL32.dll",
+          "USER32.dll",
+          "ADVAPI32.dll",
+          "api-ms-win-core-synch-l1-2-0.dll"
+        ],
+        "note": "Direct PE imports only; published smoke test covers actual codec loading on this host, not a clean Windows VM."
+      },
+      "Error": null
+    },
+    {
+      "Name": "distribution: complete bundled notices are present",
+      "Passed": true,
+      "ElapsedMs": 202.0564,
+      "Evidence": {
+        "bytes": 431274,
+        "sha256": "D66C427812EFBF0FCCB98957E47DDE3FC47B41B991CB79E7B5F11D5A76185EFE"
+      },
+      "Error": null
+    }
+  ],
+  "passed": 68,
+  "failed": 0
+}

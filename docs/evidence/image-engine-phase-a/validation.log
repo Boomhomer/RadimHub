@@ -1,0 +1,224 @@
+  Zjišťují se projekty, které se mají obnovit...
+  Obnovil se projekt D:\Projects\RadimHub\tests\RadimHub.ImageEngine.Probe\RadimHub.ImageEngine.Probe.csproj (v 23,14 s).
+Magick.NET Q8 x64 net10.0 15.1.0
+PASS: codec: real Jpeg encode and decode
+PASS: codec: real Png encode and decode
+PASS: codec: real WebP encode and decode
+PASS: codec: real Avif encode and decode
+PASS: matrix: Jpeg -> Jpeg with decoded pixel verification
+PASS: matrix: Jpeg -> Png with decoded pixel verification
+PASS: matrix: Jpeg -> WebP with decoded pixel verification
+PASS: matrix: Jpeg -> Avif with decoded pixel verification
+PASS: matrix: Png -> Jpeg with decoded pixel verification
+PASS: matrix: Png -> Png with decoded pixel verification
+PASS: matrix: Png -> WebP with decoded pixel verification
+PASS: matrix: Png -> Avif with decoded pixel verification
+PASS: matrix: WebP -> Jpeg with decoded pixel verification
+PASS: matrix: WebP -> Png with decoded pixel verification
+PASS: matrix: WebP -> WebP with decoded pixel verification
+PASS: matrix: WebP -> Avif with decoded pixel verification
+PASS: matrix: Avif -> Jpeg with decoded pixel verification
+PASS: matrix: Avif -> Png with decoded pixel verification
+PASS: matrix: Avif -> WebP with decoded pixel verification
+PASS: matrix: Avif -> Avif with decoded pixel verification
+PASS: alpha: PNG -> Jpeg, empty and half-transparent regions
+PASS: alpha: PNG -> Png, empty and half-transparent regions
+PASS: alpha: PNG -> WebP, empty and half-transparent regions
+PASS: alpha: PNG -> Avif, empty and half-transparent regions
+PASS: orientation: EXIF RightTop, rotate before resize, persist normalized orientation
+PASS: ICC: Adobe RGB to sRGB changes pixel values and persists target profile
+PASS: CMYK: profiled JPEG decodes and transforms with ICC to sRGB
+PASS: ICC: explicit PNG profile preservation when required
+PASS: resize: decode Jpeg, fit 192x128 into 90x90, encode and reread
+PASS: resize: decode Png, fit 192x128 into 90x90, encode and reread
+PASS: resize: decode WebP, fit 192x128 into 90x90, encode and reread
+PASS: resize: decode Avif, fit 192x128 into 90x90, encode and reread
+PASS: lossless: Png, exact RGBA samples including transparent RGB
+PASS: lossless: WebP, exact RGBA samples including transparent RGB
+PASS: AVIF lossless claim: measure RGB error with quality 100 / lossless / 4:4:4
+PASS: streams: file-backed input/output, async encode/decode leave caller streams open
+PASS: depth: independent 16-bit PNG, header / ping / decoded Q8 precision
+PASS: depth: high-depth AVIF container, ping exposes depth before Q8 decode
+PASS: animation: animated WebP, collection preflight sees both frames
+PASS: animation: independent APNG acTL, characterize PNG reader first-frame behavior
+PASS: multi-image: AVIF collection characterization and real decode
+PASS: animation: AVIF primary-still major brand can hide an existing timed sequence
+PASS: corruption: reject truncated Jpeg header without success output
+PASS: corruption: reject truncated Png header without success output
+PASS: corruption: reject truncated WebP header without success output
+PASS: corruption: reject truncated Avif header without success output
+PASS: cancellation: already-canceled ReadAsync Jpeg
+PASS: cancellation: already-canceled ReadAsync Png
+PASS: cancellation: already-canceled ReadAsync WebP
+PASS: cancellation: already-canceled ReadAsync Avif
+PASS: corruption: truncated Jpeg payload rejected or warned, never silently accepted
+PASS: corruption: truncated Png payload rejected or warned, never silently accepted
+PASS: corruption: truncated WebP payload rejected or warned, never silently accepted
+PASS: corruption: truncated Avif payload rejected or warned, never silently accepted
+PASS: dimensions: valid unusually wide 32768x1 PNG rejected before pixel decode
+PASS: cancellation: request from another thread inside native resize progress, await real return
+PASS: fixtures: streamed synthetic 3.84 MP and 24 MP PNG
+PASS: isolated process: sequential
+PASS: isolated process: parallel
+PASS: isolated process: large
+PASS: isolated process: memory-limit
+PASS: isolated process: dimension-limit
+PASS: isolated process: area-spill
+PASS: isolated process: cancel-read
+PASS: isolated process: cancel-write
+PASS: isolated process: cancel-native-avif
+PASS: distribution: native PE imports and exact bundled binary fingerprint
+PASS: distribution: complete bundled notices are present
+RESULT: 68 passed, 0 failed
+REPORT: D:\Projects\RadimHub\TestResults\image-engine-phase-a\20261117-075943-adfc0788f9ea45ff80364bcd446722bd.json
+  Zjišťují se projekty, které se mají obnovit...
+  Všechny projekty jsou v aktuálním stavu pro obnovení.
+  RadimHub.Contracts -> D:\Projects\RadimHub\src\RadimHub.Contracts\bin\Release\net10.0-windows\RadimHub.Contracts.dll
+  RadimHub.Core -> D:\Projects\RadimHub\src\RadimHub.Core\bin\Release\net10.0-windows\RadimHub.Core.dll
+  Rozcestnik.Module -> D:\Projects\RadimHub\src\Modules\Rozcestnik\Rozcestnik.Module\bin\Release\net10.0-windows\Rozcestnik.Module.dll
+  ImageConverter.Module -> D:\Projects\RadimHub\src\Modules\ImageConverter\ImageConverter.Module\bin\Release\net10.0-windows\ImageConverter.Module.dll
+  RadimHub.Shell -> D:\Projects\RadimHub\src\RadimHub.Shell\bin\Release\net10.0-windows\RadimHub.Shell.dll
+  RadimHub.Tests -> D:\Projects\RadimHub\tests\RadimHub.Tests\bin\Release\net10.0-windows\RadimHub.Tests.dll
+
+Vytváření sestavení bylo úspěšně dokončeno.
+    0 upozornění
+    Počet chyb: 0
+
+Uplynulý čas 00:00:02.18
+PASS: Shell settings round trip: theme, geometry and schema
+PASS: Corrupt/future/ambiguous/unreadable settings never overwritten
+PASS: First creation collision never overwrites another file
+PASS: External edits block saving without changing original bytes
+PASS: Failed write leaves existing file unchanged
+PASS: Separated paths and traversal rejection
+PASS: Independent module versions and API compatibility
+PASS: Rozcestnik: schema 4 reads unchanged and persists links, groups and views
+PASS: Rozcestnik: old schema is refused without migration
+PASS: Rozcestnik: future schema is refused unchanged
+PASS: Rozcestnik: corrupt data cannot be overwritten
+PASS: Rozcestnik: another process holding the lease prevents loading and writing
+PASS: ImageConverter placeholder: independent draft, version and theme
+PASS: Task progress, completion, failure and cancellation
+PASS: Uncooperative task does not block shutdown indefinitely
+PASS: Module host initializes once, preserves identity and disposes once
+PASS: Cancellation callbacks can reenter the service without a lock deadlock
+PASS: Concurrent completion, repeated cancellation and stopping are race-safe
+PASS: CTS stays alive until both work and cancellation callbacks end
+PASS: Throwing cancellation callbacks are observed and do not skip other work
+PASS: First launch and ordinary schema 4 round trip
+PASS: First creation collision never overwrites the competing file
+PASS: Current schema load leaves original bytes unchanged
+PASS: Access denied blocks writes, retry recovers
+PASS: Real Windows file lock blocks writes, retry recovers
+PASS: Real Windows ACL denies reading
+PASS: Corrupt JSON preserves original and exact backup
+PASS: Corrupt backup failure preserves original and blocks saving
+PASS: Ordinary publication failure preserves original and UI model
+PASS: Versions 5, 6 and 100 rejected before unknown enums
+PASS: Case insensitive version names are accepted
+PASS: Invalid and ambiguous versions are rejected unchanged
+PASS: Malformed data is not destructively normalized
+PASS: Unknown enum in supported schema never resets data
+PASS: External edits after load block saving until reload
+PASS: Schema-4 UTF-8 BOM remains byte-identical
+PASS: Unknown fields survive schema-4 edit, copy and save
+PASS: Saving before load and normalizing future schema are refused
+PASS: Historical schemas and aliases are refused without changing bytes
+PASS: Metadata: parallel normalized requests share one running scan
+PASS: Metadata: long running scan never expires and TTL starts on completion
+PASS: Metadata: completed cache is limited to 256 paths
+PASS: Metadata: requests for other paths prune all expired entries
+PASS: Metadata: canceling one waiter does not cancel another
+PASS: Metadata: abandoned UI waits do not poison the shared result
+PASS: Metadata: failed and canceled scans allow retry
+PASS: Metadata: disposal stops waits but keeps blocked scan resources alive
+PASS: Metadata: two network requests cannot occupy both global slots
+PASS: Metadata: total active scans never exceed two
+PASS: Metadata: unavailable, empty and nested real folders
+PASS: Groups: remove only orphaned preferences and retain __all
+PASS: Groups: rename by ID preserves preferences, new group gets independent defaults
+PASS: Groups: failed save preserves original bytes and live preferences
+PASS: Groups: successful schema 4 save removes orphans without losing valid settings
+PASS: Branding: exact official PNG resources and seven transparent ICO frames
+PASS: Branding: built Shell EXE contains all seven exact native icon resources
+PASS: Module identity: single shared profiles, fallback and assembly boundaries
+PASS: Module identity: compact geometry, contrast and 100/125/150/200 percent rendering
+PASS: Artwork: one shared geometry and model edits affect all three modes
+PASS: Artwork: Hero, Background and Compact preserve clipping and four DPI scales
+PASS: Artwork: ImageConverter and fallback retain approved pixel baselines
+RESULT: 61 passed, 0 failed
+  Zjišťují se projekty, které se mají obnovit...
+  Obnovil se projekt D:\Projects\RadimHub\tests\RadimHub.ImageEngine.Probe\RadimHub.ImageEngine.Probe.csproj (v 1,72 s).
+  RadimHub.ImageEngine.Probe -> D:\Projects\RadimHub\tests\RadimHub.ImageEngine.Probe\bin\Release\net10.0\win-x64\RadimHub.ImageEngine.Probe.dll
+  RadimHub.ImageEngine.Probe -> D:\Projects\RadimHub\TestResults\image-engine-phase-a\publish-19880-26494\
+Magick.NET Q8 x64 net10.0 15.1.0
+PASS: codec: real Jpeg encode and decode
+PASS: codec: real Png encode and decode
+PASS: codec: real WebP encode and decode
+PASS: codec: real Avif encode and decode
+PASS: matrix: Jpeg -> Jpeg with decoded pixel verification
+PASS: matrix: Jpeg -> Png with decoded pixel verification
+PASS: matrix: Jpeg -> WebP with decoded pixel verification
+PASS: matrix: Jpeg -> Avif with decoded pixel verification
+PASS: matrix: Png -> Jpeg with decoded pixel verification
+PASS: matrix: Png -> Png with decoded pixel verification
+PASS: matrix: Png -> WebP with decoded pixel verification
+PASS: matrix: Png -> Avif with decoded pixel verification
+PASS: matrix: WebP -> Jpeg with decoded pixel verification
+PASS: matrix: WebP -> Png with decoded pixel verification
+PASS: matrix: WebP -> WebP with decoded pixel verification
+PASS: matrix: WebP -> Avif with decoded pixel verification
+PASS: matrix: Avif -> Jpeg with decoded pixel verification
+PASS: matrix: Avif -> Png with decoded pixel verification
+PASS: matrix: Avif -> WebP with decoded pixel verification
+PASS: matrix: Avif -> Avif with decoded pixel verification
+PASS: alpha: PNG -> Jpeg, empty and half-transparent regions
+PASS: alpha: PNG -> Png, empty and half-transparent regions
+PASS: alpha: PNG -> WebP, empty and half-transparent regions
+PASS: alpha: PNG -> Avif, empty and half-transparent regions
+PASS: orientation: EXIF RightTop, rotate before resize, persist normalized orientation
+PASS: ICC: Adobe RGB to sRGB changes pixel values and persists target profile
+PASS: CMYK: profiled JPEG decodes and transforms with ICC to sRGB
+PASS: ICC: explicit PNG profile preservation when required
+PASS: resize: decode Jpeg, fit 192x128 into 90x90, encode and reread
+PASS: resize: decode Png, fit 192x128 into 90x90, encode and reread
+PASS: resize: decode WebP, fit 192x128 into 90x90, encode and reread
+PASS: resize: decode Avif, fit 192x128 into 90x90, encode and reread
+PASS: lossless: Png, exact RGBA samples including transparent RGB
+PASS: lossless: WebP, exact RGBA samples including transparent RGB
+PASS: AVIF lossless claim: measure RGB error with quality 100 / lossless / 4:4:4
+PASS: streams: file-backed input/output, async encode/decode leave caller streams open
+PASS: depth: independent 16-bit PNG, header / ping / decoded Q8 precision
+PASS: depth: high-depth AVIF container, ping exposes depth before Q8 decode
+PASS: animation: animated WebP, collection preflight sees both frames
+PASS: animation: independent APNG acTL, characterize PNG reader first-frame behavior
+PASS: multi-image: AVIF collection characterization and real decode
+PASS: animation: AVIF primary-still major brand can hide an existing timed sequence
+PASS: corruption: reject truncated Jpeg header without success output
+PASS: corruption: reject truncated Png header without success output
+PASS: corruption: reject truncated WebP header without success output
+PASS: corruption: reject truncated Avif header without success output
+PASS: cancellation: already-canceled ReadAsync Jpeg
+PASS: cancellation: already-canceled ReadAsync Png
+PASS: cancellation: already-canceled ReadAsync WebP
+PASS: cancellation: already-canceled ReadAsync Avif
+PASS: corruption: truncated Jpeg payload rejected or warned, never silently accepted
+PASS: corruption: truncated Png payload rejected or warned, never silently accepted
+PASS: corruption: truncated WebP payload rejected or warned, never silently accepted
+PASS: corruption: truncated Avif payload rejected or warned, never silently accepted
+PASS: dimensions: valid unusually wide 32768x1 PNG rejected before pixel decode
+PASS: cancellation: request from another thread inside native resize progress, await real return
+PASS: fixtures: streamed synthetic 3.84 MP and 24 MP PNG
+PASS: isolated process: sequential
+PASS: isolated process: parallel
+PASS: isolated process: large
+PASS: isolated process: memory-limit
+PASS: isolated process: dimension-limit
+PASS: isolated process: area-spill
+PASS: isolated process: cancel-read
+PASS: isolated process: cancel-write
+PASS: isolated process: cancel-native-avif
+PASS: distribution: native PE imports and exact bundled binary fingerprint
+PASS: distribution: complete bundled notices are present
+RESULT: 68 passed, 0 failed
+REPORT: D:\Projects\RadimHub\TestResults\image-engine-phase-a\20261117-080016-604eaf66e56647ae8f7a5a7543b22d7d.json
