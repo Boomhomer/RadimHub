@@ -4,7 +4,9 @@ Zadání je realizováno po schvalovaných fázích. První běh zahrnul plán a
 po schválení uživatelem následovala B rozdělená na B1–B3. Stav a skutečné
 výsledky uvádí [report B](IMAGE_ENGINE_PHASE_B.md). Uživatel schválil B a realizaci
 C1–C3; implementaci a důkazy popisuje [report C](IMAGE_ENGINE_PHASE_C.md).
-Další gate je před D.
+Po nezávislém review C1–C3 uživatel vyžádal ještě C4 před D. Připraven je
+[technický návrh C4](IMAGE_CONVERTER_C4_PROPOSAL.md); jeho implementace čeká na
+výslovné schválení. D zůstává nezahájená a vyžaduje vlastní další schválení.
 Dokončení každé fáze znamená: sestavitelný projekt, skutečně provedené
 testy, vlastní code review, technický report, samostatný commit na větvi
 `feature/image-converter-0.2.0` a schválení uživatelem před další fází.
@@ -114,7 +116,18 @@ názvy/kořeny, souběžné kolize, alias zdroje, odmítnutý zápis, nedostatek
 ukončení přes TaskService a přepínání modulů. Žádné poškození zdrojů/cílů,
 nedokončený výstup ani předčasné dispose. Gate C po reportu a commitu.
 
-## D — WinForms UI (závisí na schválené C)
+## C4 — kompatibilita úložišť (nejprve schválení návrhu)
+
+UNC/mapované SMB zdroje, kvalifikace bezpečného no-replace výstupu na síti,
+odmítnutí jen nepodporované operace a omezení zbytečné závislosti na TxF.
+Součástí návrhu je posouzení Windows alternativ pro existing overwrite,
+identit napříč úložišti a neurčitého výsledku po ztrátě odpovědi SMB serveru.
+Konkrétní matice, rizika, rozsah souborů a skutečné integrační/regresní testy
+jsou v [návrhu C4](IMAGE_CONVERTER_C4_PROPOSAL.md). Jde o návrh, ne implementaci
+nebo tvrzení již ověřené podpory SMB. Gate: schválit návrh před implementací,
+po realizaci vlastní report/review/commit/push, další schválení před D.
+
+## D — WinForms UI (závisí na schválené C včetně C4)
 
 **D1 — pracovní plocha:** vlastní sidebar přibližně 280 logických px, základní
 options a summary; virtualizovaný seznam s tisíci položkami, sloupce zadání,
