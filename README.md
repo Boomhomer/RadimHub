@@ -22,8 +22,9 @@ Pro přenos na jiný počítač použijte celý výstup, nikoli pouze EXE.
 `src/RadimHub.ImageProcessing` obsahuje samostatnou knihovnu 0.1.0 pro
 8bitové JPG/PNG/WebP/AVIF a dávkový engine s bounded frontou. Modul jej eviduje
 přes TaskService. Schválená [D1 pracovní plocha](docs/IMAGE_CONVERTER_PHASE_D1.md)
-umožňuje přípravu dávky, nastavení, virtuální seznam a náhled; spuštění
-konverze a výsledkové workflow čekají na schválení D2.
+umožňuje přípravu dávky, nastavení, virtuální seznam a náhled.
+[D2](docs/IMAGE_CONVERTER_PHASE_D2.md) přidává skutečné spuštění, rušení,
+neblokující průběh, výsledky, vybraný retry a bezpečný CSV export.
 Knihovna je bez WinForms; native engine vyžaduje Windows x64.
 Dávkové file API podporuje místní NTFS. Explicitní overwrite potřebuje
 TxF pouze pro nahrazení již existujícího místního cíle. Nové cíle fungují bez
@@ -70,7 +71,14 @@ seznam, nastavení, filtr a výběr Image Converteru zůstávají v paměti.
 Image Converter přijímá místní soubory a složky také přetažením; inspekce
 a náhled jsou evidované skutečné úlohy. Ctrl+A vybere zobrazené obrázky,
 Delete odebere výběr ze seznamu, Ctrl+F přejde na hledání. Zdrojové soubory
-se při přípravě nemění. Produkční SMB čeká na C4d; dávku zatím UI nespouští.
+se při přípravě nemění. Po volbě výstupní složky použijte Spustit. Dávka znovu
+ověří aktuální soubory, zachová importní kořeny a nebude přidávat nové děti
+původních složek. Zrušení čeká na skutečný konec práce. Zavření okna Průběh
+jen skryje dialog. Výsledky a úplné chyby jsou dostupné v seznamu a tlačítkem
+Úplný detail; chybné položky lze filtrovat a vybrané opakovat s aktuálním
+nastavením. CSV používá UTF-8, středník a pouze nový soubor. Síťová kvalifikace
+C4d zůstává otevřená a produkční SMB není povolené. Neurčitá publikace vyžaduje
+ruční ověření; UI ji automaticky neopakuje.
 Nastavení mění motiv; geometrie okna se ukládá při ukončení. O aplikaci ukazuje verze všech komponent.
 
 Struktura: `src/RadimHub.Shell`, `src/RadimHub.Core`, `src/RadimHub.Contracts`,

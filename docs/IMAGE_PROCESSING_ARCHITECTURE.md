@@ -180,6 +180,15 @@ podle stávajících ochran, žádné oslabování CanDispose/IsQuiescent.
 
 ## Připravenost pro další moduly
 
+D2 rozšiřuje obecné dávkové modely o materializovaný ImportRoot a samostatné
+ProtectedSources. Plánovač znovu ověří kořeny, nepustí relativní únik ani
+změněnou složku a drží také originály mimo konverzní podmnožinu (retry).
+Volitelný preflight před konverzí používá tytéž připnuté streamy a kvalifikaci
+úložiště; UI nepřebírá tuto logiku. CSV report je datový export dávkových modelů
+bez znalosti obrazovky, s původním publisherem a striktním no-replace.
+Veřejné podpisy a omezení jsou v [API README](../src/RadimHub.ImageProcessing/README.md).
+Žádný nový projekt, reference na UI, modulové API ani systémová služba nevzniká.
+
 - Produktové fotografie: JPG, bílé pozadí, WhiteBorderTrim threshold 250 + 2 px,
   fit do 1000 × 1000, bez upscalingu, quality 90.
 - EPREL štítek: vstupní stream od downloaderu, JPG, bílá, quality 80, no resize.

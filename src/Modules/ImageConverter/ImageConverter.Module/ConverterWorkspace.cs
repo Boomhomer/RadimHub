@@ -5,7 +5,7 @@ using RadimHub.VisualIdentity;
 
 namespace RadimHub.Modules.ImageConverter;
 
-internal sealed class ConverterWorkspace : UserControl
+internal sealed partial class ConverterWorkspace : UserControl
 {
     private readonly WorkspaceJobs _jobs;
     private readonly ImageBatchTaskService _batches;
@@ -33,7 +33,9 @@ internal sealed class ConverterWorkspace : UserControl
     private readonly Label _details = new() { Name = "ImageDetails", Dock = DockStyle.Fill, Padding = new(16, 8, 8, 8), AutoEllipsis = true,
         Text = "NÁHLED ZDROJE\n\nVyberte položku. Náhled zachovává poměr stran a orientaci EXIF.", UseMnemonic = false };
     private readonly ConverterPreview _preview = new();
-    private readonly TableLayoutPanel _body = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+    private readonly SplitContainer _body = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal,
+        Size = new(700, 400), Panel1MinSize = 56, Panel2MinSize = 32, SplitterDistance = 260, SplitterWidth = 6,
+        AccessibleName = "Poměr výšky seznamu a náhledu", TabStop = true };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 60 };
     private readonly ToolTip _tips = new();
     private readonly Font _titleFont = new("Segoe UI", 14, FontStyle.Bold);
@@ -48,7 +50,7 @@ internal sealed class ConverterWorkspace : UserControl
     private bool _descending;
     private Task? _shutdown;
     private bool _dark = true;
-    private readonly string[] _columns = ["Název", "Cesta", "Formát", "Rozměry", "Velikost", "Stav"];
+    private readonly string[] _columns = ["Název", "Cesta", "Formát", "Rozměry", "Velikost", "Stav", "Skutečný výstup"];
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Func<CancellationToken, Task>? PreviewGateForTest { get; set; }
     internal IReadOnlyList<ImageSourceItem> Items => _items;
@@ -79,22 +81,21 @@ internal sealed class ConverterWorkspace : UserControl
         work.RowStyles.Add(new(SizeType.Absolute, 32)); work.RowStyles.Add(new(SizeType.Percent, 100));
         work.RowStyles.Add(new(SizeType.Absolute, 26)); work.RowStyles.Add(new(SizeType.Absolute, 24));
         work.Controls.Add(new Label { Text = "Vaše obrázky", Font = _titleFont, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
-        var actions = Flow(); actions.Controls.AddRange([_addFiles, _addFolder, _recursive, _cancelImport]);
+        var actions = Flow(); actions.Controls.AddRange([_addFiles, _addFolder, _recursive, _cancelImport,
+            _startBatch, _cancelBatch, _showProgress, _retry, _exportCsv, _openOutput, _showDetails]);
         work.Controls.Add(actions, 0, 1);
-        var tools = Flow(); _filter.Items.AddRange(["Všechny položky", "Připravené", "Chybné / nepodporované"]); _filter.DropDownWidth = 235; _filter.SelectedIndex = 0;
+        var tools = Flow(); _filter.Items.AddRange(["Všechny položky", "Připravené", "Chybné / nepodporované", "Chyby konverze"]); _filter.DropDownWidth = 235; _filter.SelectedIndex = 0;
         tools.Controls.AddRange([_search, _filter, _remove, _clear]); work.Controls.Add(tools, 0, 2);
         work.Controls.Add(_summary, 0, 3);
-        _body.RowStyles.Add(new(SizeType.Percent, 65)); _body.RowStyles.Add(new(SizeType.Percent, 35));
-        _body.ColumnStyles.Add(new(SizeType.Percent, 100));
         _list.Columns.AddRange([new() { Text = "Název", Width = 170 }, new() { Text = "Cesta", Width = 240 },
             new() { Text = "Formát", Width = 70 }, new() { Text = "Rozměry", Width = 100 },
-            new() { Text = "Velikost", Width = 90 }, new() { Text = "Stav", Width = 240 }]);
-        _body.Controls.Add(_list, 0, 0);
+            new() { Text = "Velikost", Width = 90 }, new() { Text = "Stav", Width = 240 }, new() { Text = "Skutečný výstup", Width = 280 }]);
+        _body.Panel1.Controls.Add(_list);
         var preview = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new(0, 12, 0, 0) };
         preview.ColumnStyles.Add(new(SizeType.Percent, 45)); preview.ColumnStyles.Add(new(SizeType.Percent, 55));
-        preview.Controls.Add(_preview, 0, 0); preview.Controls.Add(_details, 1, 0); _body.Controls.Add(preview, 0, 1);
+        preview.Controls.Add(_preview, 0, 0); preview.Controls.Add(_details, 1, 0); _body.Panel2.Controls.Add(preview);
         work.Controls.Add(_body, 0, 4); work.Controls.Add(_status, 0, 5);
-        work.Controls.Add(new Label { Text = "Příprava dávky · spuštění konverze a výsledky budou doplněny ve fázi D2.", Dock = DockStyle.Fill, AutoEllipsis = true }, 0, 6);
+        work.Controls.Add(_batchStatus, 0, 6);
         root.Controls.Add(work, 1, 0); Controls.Add(root);
         _list.RetrieveVirtualItem += (_, e) => e.Item = Row(e.ItemIndex);
         _list.DrawColumnHeader += (_, e) =>
@@ -108,7 +109,7 @@ internal sealed class ConverterWorkspace : UserControl
             if (e.ItemIndex < 0 || e.ItemIndex >= _visible.Count) return;
             bool selected = _list.SelectedIndices.Contains(e.ItemIndex);
             Color background = selected ? (_dark ? Color.FromArgb(58, 57, 105) : Color.FromArgb(226, 224, 250)) : _list.BackColor;
-            Color text = _visible[e.ItemIndex].Error is not null ? (_dark ? Color.FromArgb(255, 184, 174) : Color.FromArgb(154, 38, 32)) : _list.ForeColor;
+            Color text = HasError(_visible[e.ItemIndex]) ? (_dark ? Color.FromArgb(255, 184, 174) : Color.FromArgb(154, 38, 32)) : _list.ForeColor;
             using var fill = new SolidBrush(background); e.Graphics.FillRectangle(fill, e.Bounds);
             TextRenderer.DrawText(e.Graphics, e.SubItem?.Text, _list.Font, Rectangle.Inflate(e.Bounds, -4, 0), text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
@@ -129,7 +130,8 @@ internal sealed class ConverterWorkspace : UserControl
         };
         _search.TextChanged += (_, _) => _filterDue = Environment.TickCount64 + 180;
         _filter.SelectedIndexChanged += (_, _) => Rebuild();
-        _settings.SettingsChanged += (_, _) => UpdateSummary();
+        _settings.SettingsChanged += (_, _) => { UpdateSummary(); UpdateActions(); };
+        InitializeBatchActions();
         _remove.Click += (_, _) => RemoveSelected(); _clear.Click += (_, _) => ClearImages();
         _addFiles.Click += (_, _) =>
         {
@@ -181,6 +183,7 @@ internal sealed class ConverterWorkspace : UserControl
     private void Poll()
     {
         if (_stopping) return;
+        PollBatch();
         UpdateActions();
         if (_filterDue != 0 && Environment.TickCount64 >= _filterDue) { _filterDue = 0; Rebuild(); }
         if (_selectionDirty) { _selectionDirty = false; SaveSelection(); SelectPreview(); UpdateSummary(); UpdateActions(); }
@@ -246,8 +249,11 @@ internal sealed class ConverterWorkspace : UserControl
     }
     private void SaveSelection()
     {
-        _selectedPaths.Clear();
+        // Replace only the visible part of the selection. Hidden selected rows
+        // remain selected until explicitly removed or deselected when visible.
+        foreach (var item in _visible) _selectedPaths.Remove(item.Path);
         foreach (int index in _list.SelectedIndices) if (index < _visible.Count) _selectedPaths.Add(_visible[index].Path);
+        _selectedPaths.IntersectWith(_items.Select(i => i.Path));
     }
     private void SelectPreview()
     {
@@ -256,7 +262,7 @@ internal sealed class ConverterWorkspace : UserControl
             index = _list.SelectedIndices.Count > 0 ? _list.SelectedIndices[0] : -1;
         ImageSourceItem? item = index >= 0 && index < _visible.Count ? _visible[index] : null;
         string? path = item?.Path;
-        if (path == _previewPath) return;
+        if (path == _previewPath) { UpdateSelectedDetails(item); return; }
         _previewPath = path; _pendingPreview = null; _generation++; _jobs.Cancel(_previewJob); _preview.SetImage(null);
         if (item is null) { _preview.Message = "Vyberte obrázek v seznamu"; _details.Text = "NÁHLED ZDROJE\n\nVyberte položku. Náhled zachovává poměr stran a orientaci EXIF."; }
         else
@@ -266,6 +272,7 @@ internal sealed class ConverterWorkspace : UserControl
             else { _preview.Message = "Načítám náhled…"; _pendingPreview = path; }
         }
         _preview.AccessibleDescription = item is null ? _preview.Message : item.Path + ". " + Details(item); _preview.Invalidate();
+        UpdateSelectedDetails(item);
     }
     internal void SortBy(int column)
     {
@@ -274,11 +281,12 @@ internal sealed class ConverterWorkspace : UserControl
     private void Rebuild()
     {
         if (_stopping) return;
+        PruneOutcomes();
         SaveSelection(); string? top = _list.TopItem?.Index is int t && t < _visible.Count ? _visible[t].Path : null;
         string? focused = _list.FocusedItem?.Index is int f && f < _visible.Count ? _visible[f].Path : null;
         string text = _search.Text.Trim(); int filter = _filter.SelectedIndex;
         var visible = _items.Where(i => (text.Length == 0 || i.Path.Contains(text, StringComparison.OrdinalIgnoreCase)) &&
-            (filter == 0 || (filter == 1 ? i.Error is null : i.Error is not null))).ToList();
+            (filter == 0 || (filter == 1 ? i.Error is null : filter == 3 ? _outcomes.TryGetValue(i.Path, out var result) && result.Result.State == BatchItemState.Failed : HasError(i)))).ToList();
         visible.Sort((a, b) =>
         {
             int result = _sortColumn switch
@@ -287,7 +295,8 @@ internal sealed class ConverterWorkspace : UserControl
                 2 => StringComparer.Ordinal.Compare(a.Image?.Format.ToString(), b.Image?.Format.ToString()),
                 3 => ((long)(a.Image?.OrientedWidth ?? 0) * (a.Image?.OrientedHeight ?? 0)).CompareTo((long)(b.Image?.OrientedWidth ?? 0) * (b.Image?.OrientedHeight ?? 0)),
                 4 => a.Bytes.CompareTo(b.Bytes),
-                5 => StringComparer.CurrentCulture.Compare(a.Error?.Message, b.Error?.Message),
+                5 => StringComparer.CurrentCulture.Compare(StateText(a), StateText(b)),
+                6 => StringComparer.OrdinalIgnoreCase.Compare(OutputPath(a.Path), OutputPath(b.Path)),
                 _ => StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path),
             };
             if (result == 0) result = StringComparer.Ordinal.Compare(a.Path, b.Path);
@@ -313,9 +322,9 @@ internal sealed class ConverterWorkspace : UserControl
     {
         if (index < 0 || index >= _visible.Count) return new ListViewItem("");
         var item = _visible[index]; var image = item.Image;
-        return new([(item.Error is null ? "" : "Chyba: ") + Path.GetFileName(item.Path), item.Path, image?.Format.ToString().ToUpperInvariant() ?? Path.GetExtension(item.Path).TrimStart('.').ToUpperInvariant(),
-            image is null ? "—" : $"{image.OrientedWidth:N0} × {image.OrientedHeight:N0}", $"{item.Bytes / 1024d:N1} KiB", item.Error?.Message ?? "Připraveno"])
-        { ToolTipText = item.Error is null ? item.Path + "\n" + Details(item) : item.Path + "\n" + Describe(item.Error) };
+        return new([(HasError(item) ? "Chyba: " : "") + Path.GetFileName(item.Path), item.Path, image?.Format.ToString().ToUpperInvariant() ?? Path.GetExtension(item.Path).TrimStart('.').ToUpperInvariant(),
+            image is null ? "—" : $"{image.OrientedWidth:N0} × {image.OrientedHeight:N0}", $"{item.Bytes / 1024d:N1} KiB", StateText(item), OutputPath(item.Path)])
+        { ToolTipText = FullDetails(item) };
     }
     internal void RemoveSelected()
     {
@@ -329,8 +338,10 @@ internal sealed class ConverterWorkspace : UserControl
     }
     private void UpdateSummary()
     {
-        int errors = _items.Count(i => i.Error is not null);
-        _summary.Text = $"{_items.Count:N0} obrázků  ·  {_visible.Count:N0} zobrazeno  ·  {_selectedPaths.Count:N0} vybráno  ·  {errors:N0} chyb  →  {Settings.Conversion.Format.ToString().ToUpperInvariant()}";
+        int errors = _items.Count(HasError);
+        var visiblePaths = _visible.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
+        int hidden = _selectedPaths.Count(p => !visiblePaths.Contains(p));
+        _summary.Text = $"{_items.Count:N0} obrázků  ·  {_visible.Count:N0} zobrazeno  ·  {_selectedPaths.Count:N0} vybráno ({hidden:N0} skryto)  ·  {errors:N0} chyb  →  {Settings.Conversion.Format.ToString().ToUpperInvariant()}";
         if (_validation.ValidateOptions(Settings.Conversion) is { } error) _summary.Text += " · Nastavení: " + error.Message;
         _summary.AccessibleName = _summary.Text; _tips.SetToolTip(_summary, _summary.Text);
     }
@@ -339,14 +350,15 @@ internal sealed class ConverterWorkspace : UserControl
         _addFiles.Enabled = _addFolder.Enabled = _recursive.Enabled = CanEdit;
         _remove.Enabled = CanEdit && _selectedPaths.Count > 0;
         _clear.Enabled = CanEdit && _items.Count > 0;
-        _settings.Enabled = !_stopping && _batches.IsQuiescent;
+        _settings.Enabled = !_stopping && _batches.IsQuiescent && _batchWork is null;
         _cancelImport.Enabled = !_stopping && Importing;
+        UpdateBatchActions();
     }
-    private bool CanEdit => !_stopping && !Importing && _batches.IsQuiescent;
-    private void SetStatus(string text) { _status.Text = text; _tips.SetToolTip(_status, text); }
+    private bool CanEdit => !_stopping && !Importing && _batches.IsQuiescent && _batchWork is null && _csvJob is null;
+    private void SetStatus(string text) { _status.Text = text; _status.AccessibleDescription = text; _lastStatus = text; _tips.SetToolTip(_status, text); }
     private static string Describe(ImageProcessingError error) => error.Message + (error.Detail is null ? "" : " " + error.Detail);
     private static string Details(ImageSourceItem item) => item.Image is { } image
-        ? $"{image.Format.ToString().ToUpperInvariant()} · {image.OrientedWidth:N0} × {image.OrientedHeight:N0} px · {item.Bytes / 1024d:N1} KiB\n{image.BitDepth} bitů · {(image.HasAlpha ? "průhlednost" : "bez průhlednosti")} · {(image.HasColorProfile ? "ICC profil" : "bez ICC profilu")}\nNáhled zdroje · orientace EXIF a sRGB"
+        ? $"{image.Format.ToString().ToUpperInvariant()} · {image.OrientedWidth:N0} × {image.OrientedHeight:N0} px · {item.Bytes / 1024d:N1} KiB\n{image.BitDepth} bitů · {(image.HasAlpha ? "průhlednost" : "bez průhlednosti")} · {(image.HasColorProfile ? "ICC profil" : "bez ICC profilu")}\nÚdaje při importu · náhled respektuje EXIF a sRGB"
         : item.Error is { } error ? Describe(error) : "Informace nejsou dostupné.";
     internal void ApplyTheme(HubTheme theme)
     {
@@ -363,7 +375,7 @@ internal sealed class ConverterWorkspace : UserControl
             foreach (Control child in control.Controls) Paint(child);
             control.Invalidate();
         }
-        Paint(this); BackColor = colors.Background;
+        Paint(this); BackColor = colors.Background; ThemeBatchDialogs(theme);
     }
     internal Task ShutdownAsync()
     {
@@ -384,7 +396,7 @@ internal sealed class ConverterWorkspace : UserControl
     {
         if (disposing && !IsDisposed)
         {
-            EnsureCanDispose(); _stopping = true; _timer.Dispose(); _jobs.Dispose(); _tips.Dispose();
+            EnsureCanDispose(); _stopping = true; DisposeBatchDialogs(); _timer.Dispose(); _jobs.Dispose(); _tips.Dispose();
         }
         base.Dispose(disposing);
         if (disposing) { _titleFont.Dispose(); _bodyFont.Dispose(); }

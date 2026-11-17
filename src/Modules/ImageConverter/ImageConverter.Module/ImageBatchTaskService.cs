@@ -12,6 +12,7 @@ public sealed class ImageBatchTaskService : IDisposable
     private sealed class Entry
     {
         internal Guid Id;
+        internal ImageBatchProgress Progress = new(0, 0, 0, 0) { Checking = true };
         internal readonly TaskCompletionSource Assigned = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource Finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource<ImageBatchResult> Result = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -43,7 +44,10 @@ public sealed class ImageBatchTaskService : IDisposable
                 {
                     using (_lifetime.UnsafeRegister(_ => _tasks.Cancel(entry.Id), null))
                         result = await _engine.RunAsync(request, new Reporter(value =>
-                            progress.Report(value.Total == 0 ? 0 : value.Finished / (double)value.Total)), token).ConfigureAwait(false);
+                        {
+                            lock (_gate) entry.Progress = value;
+                            progress.Report(value.Total == 0 ? 0 : value.Finished / (double)value.Total);
+                        }), token).ConfigureAwait(false);
                 }
                 catch (Exception e) { failure = e; throw; }
                 finally
@@ -64,6 +68,8 @@ public sealed class ImageBatchTaskService : IDisposable
     }
     public bool Cancel(Guid id)
     { lock (_gate) return _entries.Any(e => e.Id == id && !e.Finished.Task.IsCompleted) && _tasks.Cancel(id); }
+    public ImageBatchProgress? GetProgress(Guid id)
+    { lock (_gate) return _entries.FirstOrDefault(e => e.Id == id)?.Progress; }
     public async Task ShutdownAsync(CancellationToken cancellationToken = default)
     {
         Entry[] entries;

@@ -44,8 +44,8 @@ internal sealed class WorkspaceJobs(ITaskService tasks, CancellationToken lifeti
                 {
                     T value = await operation(token, progress).ConfigureAwait(false);
                     job.Value = value; job.HasValue = true;
-                    token.ThrowIfCancellationRequested();
                     if (failure?.Invoke(value) is { } message) throw new InvalidOperationException(message);
+                    token.ThrowIfCancellationRequested();
                 }
             }
             catch (Exception e) { job.Error = e; throw; }

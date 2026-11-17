@@ -3,10 +3,45 @@
 Interní .NET 10 knihovna bez WinForms, Shellu nebo modulových Contracts.
 Windows x64, 8bitové SDR JPG/PNG/WebP/AVIF. Image Converter používá společný
 dávkový engine přes nevizuální adaptér TaskService. D1 připravuje pracovní
-seznam a nastavení; spuštění dávky z UI čeká na D2.
+seznam a nastavení; D2 napojuje skutečnou dávku, průběh a reporty.
 API nezpracovává PDF, animace, HDR ani vyšší bitovou hloubku.
 
 ## Dávky — fáze C
+
+### Materializované dávky a retry — D2
+
+`ImageBatchInput.ImportRoot` označuje výslovný soubor s importním kořenem.
+Nelze kombinovat s rekurzí nebo adresářem; relativní cesta nesmí uniknout
+z kořene. Kořen se znovu připne a jeho skutečná identita určuje label výstupu.
+Nepřidávají se jiné děti složky. Původní dvouparametrový konstruktor requestu
+zůstává; nový třetí argument `protectedSources` přidá další originály do stejného
+chráněného poolu bez konverze. UI sem předá všechny zbývající připravené zdroje,
+takže retry nesmí přepsat ani nevybraný či nepodporovaný originál přes hardlink.
+Chybějící ochranný soubor odmítne plán; neignoruje se bez důkazu identity.
+
+`ValidateBeforeProcessing=true` před prvním zápisem kvalifikuje existující
+předky cílů a znovu inspektuje všechny konverzní vstupy. Nezakládá adresáře;
+konverze používá tytéž otevřené streamy. Chybné obrazové vstupy vrátí Failed,
+ostatní se mohou zpracovat. Chyba plánu či cílové kvalifikace vrátí Error před
+první konverzí. Kontrola headeru není úplný decode ani předběžný příslib ACL,
+volného místa nebo dostupnosti TxF při pozdějším publikování.
+
+ImageBatchProgress obsahuje počty Completed / Skipped / Failed / Canceled
+a Checking. Odběratel je synchronní; jeho výjimka se vrací jako strukturovaná
+chyba až po drainu. Finished=Total není oprávnění k Dispose: směrodatný je
+návrat celé operace. UI adaptér poskytuje neměnný snapshot přes GetProgress.
+
+`ImageBatchCsvExporter.SaveAsync` přijímá neměnné řádky se zdrojem, výsledkem
+a použitým nastavením a doplňující chráněné cesty. UTF-8 BOM, CRLF, středník,
+všech 34 polí v uvozovkách, zdvojené vnitřní uvozovky, zachované nové řádky.
+Původní rozměry / bajty jsou výslovně označené jako údaje z importu; výsledné
+rozměry / bajty / doba pocházejí z konverze. Zápis je omezený na 64 MiB,
+streamovaný do drženého temp ve stejném adresáři, flush a stejný guarded
+no-replace publisher jako obrázky. Cíl musí být nový .csv v podporovaném
+existujícím adresáři. Nikdy nepřepisuje ani předchozí report; nevyžaduje TxF.
+Neúplný temp se uklidí přes vlastní handle. Při neurčité publikaci platí původní
+pravidla C4, bez automatického cleanup či retry. Produkční SMB zůstává zakázané.
+Export ani UI retry nezavádějí vlastní alternativní publikační algoritmus.
 
 Pro přípravu seznamu slouží `ImageSourceCatalog.ScanAsync(inputs, progress, token)`.
 Vrací neměnné popisy zdrojů (cesta, importní kořen, bajty, inspekce / chyba)

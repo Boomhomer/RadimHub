@@ -1,0 +1,383 @@
+  Zjišťují se projekty, které se mají obnovit...
+  Všechny projekty jsou v aktuálním stavu pro obnovení.
+  RadimHub.Contracts -> D:\Projects\RadimHub\src\RadimHub.Contracts\bin\Release\net10.0-windows\RadimHub.Contracts.dll
+  Rozcestnik.Module -> D:\Projects\RadimHub\src\Modules\Rozcestnik\Rozcestnik.Module\bin\Release\net10.0-windows\Rozcestnik.Module.dll
+  RadimHub.Core -> D:\Projects\RadimHub\src\RadimHub.Core\bin\Release\net10.0-windows\RadimHub.Core.dll
+  RadimHub.ImageProcessing -> D:\Projects\RadimHub\src\RadimHub.ImageProcessing\bin\Release\net10.0\RadimHub.ImageProcessing.dll
+  RadimHub.ImageProcessing.Tests -> D:\Projects\RadimHub\tests\RadimHub.ImageProcessing.Tests\bin\Release\net10.0\win-x64\RadimHub.ImageProcessing.Tests.dll
+  ImageConverter.Module -> D:\Projects\RadimHub\src\Modules\ImageConverter\ImageConverter.Module\bin\Release\net10.0-windows\ImageConverter.Module.dll
+  RadimHub.Shell -> D:\Projects\RadimHub\src\RadimHub.Shell\bin\Release\net10.0-windows\RadimHub.Shell.dll
+  RadimHub.Tests -> D:\Projects\RadimHub\tests\RadimHub.Tests\bin\Release\net10.0-windows\RadimHub.Tests.dll
+  RadimHub.ImageBatch.Tests -> D:\Projects\RadimHub\tests\RadimHub.ImageBatch.Tests\bin\Release\net10.0-windows\RadimHub.ImageBatch.Tests.dll
+
+Vytváření sestavení bylo úspěšně dokončeno.
+    0 upozornění
+    Počet chyb: 0
+
+Uplynulý čas 00:00:01.82
+PASS: C1 real NTFS pins, snapshot, conversion and atomic rename
+PASS: C1 case-insensitive paths and real hardlink deduplication
+PASS: C1 real symlink and junction aliases, recursive junction cycle
+PASS: C1 folder filtering and optional recursion
+PASS: C1 preserved tree with equal root names and nested paths
+PASS: C1 Converted beside each source and identical basenames
+PASS: C1 whole-batch source protection Skip
+PASS: C1 whole-batch source protection Number
+PASS: C1 whole-batch source protection Overwrite
+PASS: C1 hardlink and junction destination aliases never overwrite a source
+PASS: C1 source symlink node is retained and output symlinks are refused
+PASS: C1 invalid settings and incomplete enumeration never publish
+PASS: C1 source and enumeration limits fail closed before outputs
+PASS: C2 output junction cannot be repointed or renamed during publication
+PASS: C1 all source bytes and directory names stay pinned until batch exit
+PASS: C2 12 concurrent batches targeting one name Skip
+PASS: C2 12 concurrent batches targeting one name Number
+PASS: C2 12 concurrent batches targeting one name Overwrite
+PASS: C2 target guard blocks late external hardlink swap after identity check
+PASS: C2 late non-overwrite collision preserves the external winner
+PASS: C2 incomplete output preserves old target: write
+PASS: C2 incomplete output preserves old target: disk-full
+PASS: C2 incomplete output preserves old target: flush
+PASS: C2 incomplete output preserves old target: cancel-before-publish
+PASS: C2 read-only target and real ACL denied directory fail without damage
+PASS: C2 corrupt conversion never replaces a previous target
+PASS: C3 TaskService timeout waits for actual native read callback
+PASS: C3 TaskService timeout waits for actual native encode callback
+PASS: C3 TaskService observes real output write cancellation and cleanup
+PASS: C3 transaction rollback after isolated rename before commit I/O failure
+PASS: C3 transaction rollback after isolated rename before commit cancel
+PASS: C3 lifetime cancellation is recorded as Canceled through TaskService
+PASS: C3 batch item failure is visible in TaskService and result
+PASS: C3 module navigation preserves batch, shutdown and Dispose guard
+PASS: C3 producer and worker failures drain before returning
+PASS: C3 stress 2000 real sources, bounded queue and all origin hashes
+PASS: C3 cancellation with blocked producer drains queued items and preserves prior completions
+RESULT: 37 passed, 0 failed
+REPORT: D:\Projects\RadimHub\TestResults\image-batch\20261117-185750-f536fea52c3c4cbfa97d04800c7dfe48.json
+PASS: B1 valid signature, dimensions and native ping: Jpeg
+PASS: B1 valid signature, dimensions and native ping: Png
+PASS: B1 valid signature, dimensions and native ping: WebP
+PASS: B1 valid signature, dimensions and native ping: Avif
+PASS: B1 relative stream offset
+PASS: B1 independent 16-bit PNG rejected before decode
+PASS: B1 APNG rejected despite reader first-image behavior
+PASS: B1 WebP animation flag and frames rejected
+PASS: B1 AVIF sequence and primary-still variant rejected
+PASS: B1 high-depth AVIF rejected
+PASS: B1 own dimension and input-byte limits
+PASS: B1 PNG CRC and trailing bytes rejected
+PASS: B1 overflowing AVIF box rejected
+PASS: B1 already canceled token, caller stream remains open
+PASS: B2 public conversion matrix Jpeg -> Jpeg
+PASS: B2 public conversion matrix Jpeg -> Png
+PASS: B2 public conversion matrix Jpeg -> WebP
+PASS: B2 public conversion matrix Jpeg -> Avif
+PASS: B2 public conversion matrix Png -> Jpeg
+PASS: B2 public conversion matrix Png -> Png
+PASS: B2 public conversion matrix Png -> WebP
+PASS: B2 public conversion matrix Png -> Avif
+PASS: B2 public conversion matrix WebP -> Jpeg
+PASS: B2 public conversion matrix WebP -> Png
+PASS: B2 public conversion matrix WebP -> WebP
+PASS: B2 public conversion matrix WebP -> Avif
+PASS: B2 public conversion matrix Avif -> Jpeg
+PASS: B2 public conversion matrix Avif -> Png
+PASS: B2 public conversion matrix Avif -> WebP
+PASS: B2 public conversion matrix Avif -> Avif
+PASS: B2 exact dimensions: none
+PASS: B2 exact dimensions: fit
+PASS: B2 exact dimensions: width
+PASS: B2 exact dimensions: height
+PASS: B2 exact dimensions: percent
+PASS: B2 exact dimensions: pad
+PASS: B2 exact dimensions: crop
+PASS: B2 exact dimensions: fit-no-upscale
+PASS: B2 exact dimensions: pad-no-upscale
+PASS: B2 exact dimensions: width-explicit-upscale
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Width, Width = 384, Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Height, Width = , Height = 256, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Percentage, Width = , Height = , Percent = 200, AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = FillCrop, Width = 300, Height = 300, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = None, Width = 20, Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Width, Width = 60, Height = 40, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 alpha/white composite: Jpeg
+PASS: B2 alpha/white composite: Png
+PASS: B2 alpha/white composite: WebP
+PASS: B2 alpha/white composite: Avif
+PASS: B2 EXIF orientation before width resize and GPS stripping
+PASS: B2 ICC AdobeRGB -> sRGB transforms samples
+PASS: B2 profiled CMYK and refusal without profile
+PASS: B2 optional white trim, padding and all-white protection
+PASS: B2 safe file create, collision and source refusal
+PASS: B3 EXIF orientation content and geometry 1
+PASS: B3 EXIF orientation content and geometry 2
+PASS: B3 EXIF orientation content and geometry 3
+PASS: B3 EXIF orientation content and geometry 4
+PASS: B3 EXIF orientation content and geometry 5
+PASS: B3 EXIF orientation content and geometry 6
+PASS: B3 EXIF orientation content and geometry 7
+PASS: B3 EXIF orientation content and geometry 8
+PASS: B3 orientation normalized exactly once for Png
+PASS: B3 orientation normalized exactly once for WebP
+PASS: B3 orientation normalized exactly once for Avif
+PASS: B3 grayscale samples become neutral sRGB
+PASS: B3 transparent padding and central fill/crop anchor
+PASS: B3 alpha-aware resize has no hidden-blue halo
+PASS: B3 public lossless exact RGBA including hidden color: Png
+PASS: B3 public lossless exact RGBA including hidden color: WebP
+PASS: B3 PNG compression changes bytes without changing pixels
+PASS: B3 lossy quality controls real encoding: Jpeg
+PASS: B3 lossy quality controls real encoding: WebP
+PASS: B3 lossy quality controls real encoding: Avif
+PASS: B3 trim threshold, zero padding, transparent and single-pixel protection
+PASS: B3 explicit metadata/GPS opt-in and stale XMP geometry removal
+PASS: B3 downloader presets: product photo and unchanged-size label
+PASS: B3 24 MP production conversion stays bounded and source unchanged
+PASS: B3 bounded header mutation/truncation corpus without native decode
+PASS: B3 public conversion refuses truncated payload: Jpeg
+PASS: B3 public conversion refuses truncated payload: Png
+PASS: B3 public conversion refuses truncated payload: WebP
+PASS: B3 public conversion refuses truncated payload: Avif
+PASS: B3 JPEG complete marker plus corrupt entropy is not a successful conversion
+PASS: B3 concatenated JPEG refused
+PASS: B3 progressive JPEG remains supported
+PASS: B3 compressed PNG ICC expansion bounded before native ping
+PASS: B3 compressed PNG text expansion bounded
+PASS: B3 container entry budget
+PASS: B3 malformed AVIF property/offset structure: ispe
+PASS: B3 malformed AVIF property/offset structure: av1C
+PASS: B3 malformed AVIF property/offset structure: iloc
+PASS: B3 malformed AVIF property/offset structure: ipma
+PASS: B3 unknown essential AVIF property fails closed
+PASS: B3 AVIF HDR transfer rejected before decode
+PASS: B3 non-image input including PDF refused
+PASS: B3 maximum output size is enforced and no final file published
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 0, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 101, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 10, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = True, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = True }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 0, G = 0, B = 0, A = 0 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = 99, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = Percentage, Width = , Height = , Percent = NaN, AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = Fit, Width = 0, Height = 90, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = True, Threshold = 250, Padding = -1 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 non-seekable input and write-only non-seekable output
+PASS: B3 non-seekable oversized input stops spooling and leaves caller open
+PASS: B3 caller output failure leaves source open and no owned spool
+PASS: B3 cancel inside native read does not complete/dispose until actual return
+PASS: B3 pre-canceled file conversion never publishes
+PASS: B3 caller native-read IO error retains structured IO classification
+PASS: B3 atomic parallel collision, one winner and no source changes
+PASS: B3 hardlink identity is refused without touching source
+PASS: B3 missing destination directory and invalid Windows device/ADS paths
+PASS: B3 owned temporary files and native cache released
+PASS: B3 UI-free assembly and public API
+RESULT: 119 passed, 0 failed
+REPORT: D:\Projects\RadimHub\TestResults\image-processing\20261117-185759-8438e4f1ab7b4f2f80c7a06b3ee805b2.json
+PASS: Shell settings round trip: theme, geometry and schema
+PASS: Corrupt/future/ambiguous/unreadable settings never overwritten
+PASS: First creation collision never overwrites another file
+PASS: External edits block saving without changing original bytes
+PASS: Failed write leaves existing file unchanged
+PASS: Separated paths and traversal rejection
+PASS: Independent module versions and API compatibility
+PASS: Rozcestnik: schema 4 reads unchanged and persists links, groups and views
+PASS: Rozcestnik: old schema is refused without migration
+PASS: Rozcestnik: future schema is refused unchanged
+PASS: Rozcestnik: corrupt data cannot be overwritten
+PASS: Rozcestnik: another process holding the lease prevents loading and writing
+PASS: ImageConverter workspace: independent search, version and theme
+PASS: Task progress, completion, failure and cancellation
+PASS: Uncooperative task does not block shutdown indefinitely
+PASS: Module host initializes once, preserves identity and disposes once
+PASS: Cancellation callbacks can reenter the service without a lock deadlock
+PASS: Concurrent completion, repeated cancellation and stopping are race-safe
+PASS: CTS stays alive until both work and cancellation callbacks end
+PASS: Throwing cancellation callbacks are observed and do not skip other work
+PASS: First launch and ordinary schema 4 round trip
+PASS: First creation collision never overwrites the competing file
+PASS: Current schema load leaves original bytes unchanged
+PASS: Access denied blocks writes, retry recovers
+PASS: Real Windows file lock blocks writes, retry recovers
+PASS: Real Windows ACL denies reading
+PASS: Corrupt JSON preserves original and exact backup
+PASS: Corrupt backup failure preserves original and blocks saving
+PASS: Ordinary publication failure preserves original and UI model
+PASS: Versions 5, 6 and 100 rejected before unknown enums
+PASS: Case insensitive version names are accepted
+PASS: Invalid and ambiguous versions are rejected unchanged
+PASS: Malformed data is not destructively normalized
+PASS: Unknown enum in supported schema never resets data
+PASS: External edits after load block saving until reload
+PASS: Schema-4 UTF-8 BOM remains byte-identical
+PASS: Unknown fields survive schema-4 edit, copy and save
+PASS: Saving before load and normalizing future schema are refused
+PASS: Historical schemas and aliases are refused without changing bytes
+PASS: Metadata: parallel normalized requests share one running scan
+PASS: Metadata: long running scan never expires and TTL starts on completion
+PASS: Metadata: completed cache is limited to 256 paths
+PASS: Metadata: requests for other paths prune all expired entries
+PASS: Metadata: canceling one waiter does not cancel another
+PASS: Metadata: abandoned UI waits do not poison the shared result
+PASS: Metadata: failed and canceled scans allow retry
+PASS: Metadata: disposal stops waits but keeps blocked scan resources alive
+PASS: Metadata: two network requests cannot occupy both global slots
+PASS: Metadata: total active scans never exceed two
+PASS: Metadata: unavailable, empty and nested real folders
+PASS: Groups: remove only orphaned preferences and retain __all
+PASS: Groups: rename by ID preserves preferences, new group gets independent defaults
+PASS: Groups: failed save preserves original bytes and live preferences
+PASS: Groups: successful schema 4 save removes orphans without losing valid settings
+PASS: Branding: exact official PNG resources and seven transparent ICO frames
+PASS: Branding: built Shell EXE contains all seven exact native icon resources
+PASS: Module identity: single shared profiles, fallback and assembly boundaries
+PASS: Module identity: compact geometry, contrast and 100/125/150/200 percent rendering
+PASS: Artwork: one shared geometry and model edits affect all three modes
+PASS: Artwork: Hero, Background and Compact preserve clipping and four DPI scales
+PASS: Artwork: ImageConverter and fallback retain approved pixel baselines
+RESULT: 61 passed, 0 failed
+PASS: UI: always home, open both modules, preserve search, themes and internal sidebar
+PASS: UI: tracked work survives switching and shutdown releases controls
+PASS: UI: integrated Rozcestnik sidebar, group dialog, adding links and view preferences
+PASS: UI: Shell never recolors module-owned controls
+PASS: UI: noncooperative work vetoes close and keeps its owner alive
+PASS: UI: late module cleanup keeps controls alive and close can be retried
+PASS: UI: canceled cleanup is reported and never authorizes disposal
+PASS: UI: failed cleanup is reported and never authorizes disposal
+PASS: UI: module TimeoutException is a failure, not a wait timeout
+PASS: UI: cleanup failure after timeout updates status without another close
+PASS: UI: stale generation is disposed and current generation receives shared metadata
+PASS: UI: completing blocked scan after form disposal is safe
+PASS: UI: scan failure displays unavailable metadata
+PASS: UI: Tiles/List/Condensed, columns, groups, search, sorting and scrolling
+PASS: UI: failed group edit restores groups, assignments and original preferences
+PASS: UI: successful group edit removes orphan preferences in memory and on disk
+PASS: UI: refused close restores Shell and retains tray (tray)
+PASS: UI: refused close restores Shell and retains tray (cross)
+PASS: UI: refused close restores Shell and retains tray (hidden)
+PASS: UI: refused close restores Shell and retains tray (metadata)
+PASS: UI: activation callback queued during disposal is harmless
+PASS: UI: minimum workspace keeps original controls accessible
+PASS: UI: Shell cards and Home preserve real module state
+PASS: UI: Shell palettes switch without painting module controls
+PASS: UI: settings dialog confirms or cancels theme changes
+PASS: UI: responsive cards wrap long text and many modules
+PASS: UI: minimum Shell keeps navigation and all cards reachable
+PASS: UI: Tab, Space and Enter activate accessible Shell buttons
+PASS: UI: full task errors remain available in status details
+PASS: UI: known module visual profiles and unknown fallback are independent
+PASS: UI: card text, CTA and primary buttons retain readable contrast
+PASS: UI: each card highlights its artwork and exposes a keyboard focus ring
+PASS: UI: two module posters fill a centered row on a wide window
+PASS: UI: Rozcestnik remembers first theme and isolates module instances
+PASS: UI: theme changes preserve search, group, scroll, controls and original JSON in all views
+PASS: UI: Rozcestnik custom controls and important text use readable current palette
+PASS: UI: module dialogs, rich text and menus follow live theme changes
+PASS: UI: theme changes do not cancel or duplicate folder scans
+PASS: UI: navigation, schema-4 saving and shutdown survive repeated theme changes
+PASS: UI: official Shell icon reaches native window and survives refused shutdown
+PASS: UI: Rozcestnik retains its own tray identity across navigation and themes
+PASS: UI: branded About dialog, themes, versions, keyboard and live header
+PASS: UI: packaged Shell branding works without any assets directory
+PASS: UI: sidebar uses accessible vector mark, original texts and original tray icon
+PASS: UI: module identity follows themes without rebuilding workspace or changing data
+PASS: UI: sidebar mark, labels and navigation fit minimum and wide windows
+PASS: UI: large artwork fills sidebar brand background and keeps text readable
+RESULT: 47 passed, 0 failed
+PASS: C4a normalized UNC paths retain server/share and device paths stay rejected
+PASS: C4a physical local domain and identity survive hardlink names
+PASS: C4a actual case-sensitive source can be read; distinct case IDs are never discarded
+PASS: C4a source capability does not grant unsafe case-sensitive publication
+PASS: C4a distinct case-sensitive directory roots are not silently merged
+PASS: C4c no TxF for new target: Skip
+PASS: C4c no TxF for new target: Number
+PASS: C4c no TxF for new target: Overwrite
+PASS: C4c unavailable TxF rejects only existing overwrite and preserves both files
+PASS: C4c existing local overwrite copies encoded bytes without re-encoding
+PASS: C4c late source hardlink under new-target Overwrite cannot activate TxF
+PASS: C4b injected lost reply after real local rename: no deletion or retry Skip
+PASS: C4b injected lost reply after real local rename: no deletion or retry Number
+PASS: C4b injected lost reply after real local rename: no deletion or retry Overwrite
+PASS: C4b injected ambiguous failure retains owned temp and publishes nothing
+PASS: C4b uncertain publication takes precedence over cancel in TaskService
+PASS: C4c native lab: path check then ordinary replacement loses a late source alias
+PASS: C4c native lab: guarded target and ordinary rename
+PASS: C4c native lab: guarded target and FileRenameInfoEx POSIX
+PASS: C4c native lab: record ReplaceFile behavior against a pinned source alias
+PASS: C4d actual Windows SMB loopback: scoped integration lab (not remote-server qualification)
+RESULT: 21 passed, 0 failed
+REPORT: D:\Projects\RadimHub\TestResults\image-batch-c4\20261117-185955-0091c78d709045b489c3d395260bf317.json
+PASS: D1: real virtualized workspace, no demo or conversion controls
+PASS: D1: tracked multi-file import and oriented metadata
+PASS: D1: nonrecursive and recursive folder import
+PASS: D1: physical hardlink and case duplicate removal
+PASS: D1: malformed and unsupported inputs remain visible
+PASS: D1: failed import preserves existing composition
+PASS: D1: drag-drop invokes tracked import
+PASS: D1: search, error filter and column sorting
+PASS: D1: multi-selection, Ctrl+A and Delete
+PASS: D1: clear and remove never delete original files
+PASS: D1: four formats, quality and compression bind library models
+PASS: D1: all seven resize modes use valid library options
+PASS: D1: trim, metadata and GPS defaults and opt-in
+PASS: D1: output modes and collision policies preserve settings snapshots
+PASS: D1: preview asynchronous, bounded and source files unlocked
+PASS: D1: 24 megapixel preview keeps UI responsive
+PASS: D1: JPG PNG WebP AVIF import and real previews
+PASS: D1: stale preview cannot overwrite newer selection
+PASS: D1: canceled import does not replace existing list
+PASS: D1: timeout never disposes active preview work
+PASS: D1: active engine batch locks composition and settings
+PASS: D1: actual Shell navigation and themes preserve workspace state
+PASS: D1: 5000 real files, virtual rows and responsive message loop
+PASS: D1: repeated preview changes release bitmaps and native handles
+PASS: D1: public catalog and preview reject unqualified SMB
+PASS: D1: keyboard names, tab order and minimum layout
+PASS: D1: long Czech filenames and ampersands stay intact
+PASS: D1: both themes and 100/125/150/200 logical layout scales
+PASS: D1: actual live Shell screenshots in both themes
+RESULT: 29 passed, 0 failed
+PASS: D2a materialized nested files retain import roots and exclude removed/new siblings
+PASS: D2a equal root names and several nested files preserve disambiguation
+PASS: D2a materialized file changed into directory is never expanded
+PASS: D2a root escape and recursive materialized input refused
+PASS: D2a missing source rejects entire plan before first output
+PASS: D2a changed bytes and format inspected from current pinned streams
+PASS: D2a file in output directory chain refused before output creation
+PASS: D2a unqualified remote output refused before creating directories
+PASS: D2a progress counters agree with real completed, skipped and failed results
+PASS: D2a selected retry protects other originals including malformed images and hardlinks
+PASS: D2a missing protected original blocks retry before any output
+PASS: D2a import roots and protected inputs are immutable snapshots
+PASS: D2b CSV independent parser verifies UTF-8, semicolon, quotes, multiline and empty fields
+PASS: D2b CSV preserves existing reports, declared originals and hardlink aliases
+PASS: D2b concurrent CSV publication has one winner and no unfinished report
+PASS: D2b canceled CSV cleans owned temp and never publishes partial content
+PASS: D2b CSV rejects unqualified network publication
+PASS: D2c preflight observer failure returns structured error and releases all sources
+RESULT: 18 passed, 0 failed
+REPORT: D:\Projects\RadimHub\TestResults\image-batch-d2\20261117-190125-1314086d65764c2d9b4db4bcdbd1dcc1.json
+PASS: D2a UI starts real batch and displays actual outputs
+PASS: D2a UI rejects missing output and invalid options
+PASS: D2a missing source after import produces accessible global error without outputs
+PASS: D2a materialized tree excludes removed and newly added siblings
+PASS: D2a changed input bytes are rechecked before conversion
+PASS: D2a file replacing output directory is safely refused
+PASS: D2a immutable request and locked composition during native work
+PASS: D2b real Skip Number Overwrite policies preserve source bytes
+PASS: D2b output equal to original is never overwritten
+PASS: D2b hiding progress does not cancel native work or tracking
+PASS: D2b explicit cancel waits for real workers and cleanup
+PASS: D2b retry plans only selected errors with all originals protected
+PASS: D2b PublicationUncertain blocks retry and ordinary rerun
+PASS: D2b UI CSV uses tracked atomic export and preserves previous report
+PASS: D2b open output uses actual published directory
+PASS: D2c hidden selections survive search filter and sorting
+PASS: D2c complete long error accessible in selectable scrolling detail
+PASS: D2c list and preview splitter preserves user ratio during navigation and themes
+PASS: D2c minimum workspace keeps the list inside its bounds
+PASS: D2c navigation and theme changes preserve active native batch
+PASS: D2c real application close cancels and releases sources only after completion
+PASS: D2c actual result and progress captures in both themes
+RESULT: 22 passed, 0 failed

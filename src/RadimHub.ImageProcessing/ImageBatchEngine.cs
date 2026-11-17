@@ -30,11 +30,33 @@ public sealed class ImageBatchEngine
         using (plan)
         {
             var settings = request.Settings;
+            var inspections = new Dictionary<int, ImageProcessingError>();
+            if (settings.ValidateBeforeProcessing)
+            {
+                try
+                {
+                    // No target directories or files are created by this check.
+                    await Task.Run(() => plan.CheckOutputDirectories(cancellationToken), CancellationToken.None).ConfigureAwait(false);
+                    foreach (var source in plan.Sources)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        progress?.Report(new(plan.Sources.Count, 0, 0, 0) { Checking = true });
+                        var inspection = await _processor.InspectAsync(source.Stream, cancellationToken).ConfigureAwait(false);
+                        if (inspection.Error is { } inspectionError) inspections.Add(source.Index, inspectionError);
+                        source.Stream.Position = 0;
+                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                { return new(plan.Sources.Select(s => new ImageBatchItemResult(s.Index, s.Path, s.OutputPath, BatchItemState.Canceled, null, null)).ToImmutableArray(), plan.Duplicates, true, 0, 0); }
+                catch (Exception e)
+                { return new([], plan.Duplicates, false, 0, 0, ImageProcessor.Handleable(e) ? ImageProcessor.Map(e) : new(ImageErrorCode.Io, "Kontrola dávky selhala; prostředky byly uzavřeny.", e.Message)); }
+            }
             var channel = Channel.CreateBounded<PlannedSource>(new BoundedChannelOptions(settings.QueueCapacity)
             { FullMode = BoundedChannelFullMode.Wait, SingleWriter = true, SingleReader = settings.Workers == 1 });
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var results = new ImageBatchItemResult?[plan.Sources.Count];
-            int active = 0, finished = 0, peakActive = 0, peakQueued = 0;
+            int active = 0, peakActive = 0, peakQueued = 0;
+            int completed = 0, skipped = 0, failed = 0, canceled = 0;
             object reporting = new();
             void Report()
             {
@@ -43,7 +65,8 @@ public sealed class ImageBatchEngine
                     peakActive = Math.Max(peakActive, Volatile.Read(ref active));
                     peakQueued = Math.Max(peakQueued, channel.Reader.Count);
                     // Reporting must remain synchronous and part of the awaited work.
-                    progress?.Report(new(plan.Sources.Count, Volatile.Read(ref finished), Volatile.Read(ref active), channel.Reader.Count));
+                    progress?.Report(new(plan.Sources.Count, completed + skipped + failed + canceled, Volatile.Read(ref active), channel.Reader.Count)
+                    { Completed = completed, Skipped = skipped, Failed = failed, Canceled = canceled });
                 }
             }
             async Task Produce()
@@ -64,12 +87,33 @@ public sealed class ImageBatchEngine
                     {
                         stop.Token.ThrowIfCancellationRequested();
                         Interlocked.Increment(ref active);
+                        ImageBatchItemResult? result = null;
                         try
                         {
                             Report();
-                            results[item.Index] = await Convert(item, plan, settings, stop.Token).ConfigureAwait(false);
+                            result = inspections.TryGetValue(item.Index, out var invalid)
+                                ? new ImageBatchItemResult(item.Index, item.Path, item.OutputPath, BatchItemState.Failed, null, invalid)
+                                : await Convert(item, plan, settings, stop.Token).ConfigureAwait(false);
                         }
-                        finally { Interlocked.Decrement(ref active); Interlocked.Increment(ref finished); Report(); }
+                        finally
+                        {
+                            lock (reporting)
+                            {
+                                Interlocked.Decrement(ref active);
+                                if (result is not null)
+                                {
+                                    results[item.Index] = result;
+                                    switch (result.State)
+                                    {
+                                        case BatchItemState.Completed: completed++; break;
+                                        case BatchItemState.Skipped: skipped++; break;
+                                        case BatchItemState.Failed: failed++; break;
+                                        case BatchItemState.Canceled: canceled++; break;
+                                    }
+                                }
+                                Report();
+                            }
+                        }
                     }
                 }
                 catch { await stop.CancelAsync().ConfigureAwait(false); throw; }
@@ -82,6 +126,12 @@ public sealed class ImageBatchEngine
             catch (Exception e) { error = new(ImageErrorCode.Io, "Dávka selhala; pracovníci byli ukončeni.", e.Message); }
             for (int i = 0; i < results.Length; i++)
                 results[i] ??= new(i, plan.Sources[i].Path, plan.Sources[i].OutputPath, BatchItemState.Canceled, null, null);
+            try
+            {
+                progress?.Report(new(plan.Sources.Count, results.Length, 0, 0)
+                { Completed = completed, Skipped = skipped, Failed = failed, Canceled = results.Count(r => r!.State == BatchItemState.Canceled) });
+            }
+            catch (Exception e) { error ??= new(ImageErrorCode.Io, "Reportování průběhu selhalo; pracovníci a fronta již skončili.", e.Message); }
             return new(results.Select(r => r!).ToImmutableArray(), plan.Duplicates, cancellationToken.IsCancellationRequested,
                 peakActive, peakQueued, error);
         }

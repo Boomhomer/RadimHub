@@ -15,6 +15,7 @@ internal sealed class BatchPlan : IDisposable
     internal readonly HashSet<StorageIdentity> Identities = [];
     internal readonly HashSet<string> Paths = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<SafeFileHandle> _sourceNodes = [];
+    private readonly List<FileStream> _protectedStreams = [];
     private readonly Dictionary<string, StorageIdentity> _seenPaths = new(StringComparer.OrdinalIgnoreCase);
     private int _aliases;
     private BatchPlan(RemoteLabScope? lab) => Directories = new(lab);
@@ -27,7 +28,7 @@ internal sealed class BatchPlan : IDisposable
         Validation.Require(OperatingSystem.IsWindows() && Environment.Is64BitProcess, ImageErrorCode.UnsupportedPlatform, "Dávka vyžaduje Windows x64.");
         var settings = request.Settings;
         Validation.Options(settings.Conversion, new ImageProcessingLimits());
-        Validation.Require(!request.Inputs.IsDefaultOrEmpty && request.Inputs.Length <= settings.MaxSources &&
+        Validation.Require(!request.Inputs.IsDefaultOrEmpty && request.Inputs.Length <= settings.MaxSources && request.ProtectedSources.Length <= settings.MaxSources &&
             Enum.IsDefined(settings.OutputMode) && Enum.IsDefined(settings.CollisionPolicy) && settings.Workers is >= 1 and <= 8 &&
             settings.QueueCapacity is >= 1 and <= 256 && settings.MaxSources is >= 1 and <= 100_000,
             ImageErrorCode.InvalidOptions, "Neplatná konfigurace dávky.");
@@ -37,12 +38,23 @@ internal sealed class BatchPlan : IDisposable
         {
             var roots = new Dictionary<StorageIdentity, string>();
             var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var input in request.Inputs)
+            foreach (var (input, protectionOnly) in request.Inputs.Select(i => (i, false))
+                .Concat(request.ProtectedSources.Select(p => (new ImageBatchInput(p), true))))
             {
                 token.ThrowIfCancellationRequested();
                 string path = WindowsFileSafety.ResolveMappedPath(input.Path);
                 bool folder = Directory.Exists(path);
-                string root = folder ? path : Path.GetDirectoryName(path)!;
+                Validation.Require(!protectionOnly || !folder, ImageErrorCode.InvalidOptions, "Chráněný originál musí být soubor, nikoli složka.");
+                Validation.Require(input.ImportRoot is null || !folder && !input.Recursive, ImageErrorCode.InvalidOptions,
+                    "Připravená položka musí být soubor; složka ani rekurze nesmí změnit složení dávky.");
+                string root = input.ImportRoot is null ? folder ? path : Path.GetDirectoryName(path)! : WindowsFileSafety.ResolveMappedPath(input.ImportRoot);
+                if (input.ImportRoot is not null)
+                {
+                    string relative = Path.GetRelativePath(root, path);
+                    Validation.Require(!Path.IsPathRooted(relative) && relative != "." && relative != ".." &&
+                        !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal), ImageErrorCode.InvalidOptions,
+                        "Soubor neleží uvnitř deklarovaného kořene importu.");
+                }
                 var pinned = plan.Directories.Pin(root);
                 var rootId = pinned.Facts.Identity(pinned.Handle);
                 if (!roots.TryGetValue(rootId, out string? label))
@@ -80,7 +92,8 @@ internal sealed class BatchPlan : IDisposable
                             i.Domain.StartsWith("local:", StringComparison.Ordinal) && identity.Domain.StartsWith("local:", StringComparison.Ordinal)),
                             ImageErrorCode.UnsupportedFeature, "Nelze prokázat vztah domén zdrojů pro fyzickou deduplikaci této smíšené dávky.");
                         plan.Paths.Add(file); plan.Paths.Add(canonical);
-                        if (!plan.Identities.Add(identity)) { plan.Duplicates++; continue; }
+                        if (!plan.Identities.Add(identity)) { if (!protectionOnly) plan.Duplicates++; continue; }
+                        if (protectionOnly) { plan._protectedStreams.Add(stream); retained = true; continue; }
                         Validation.Require(plan.Sources.Count < settings.MaxSources, ImageErrorCode.ResourceLimit, "Překročen limit zdrojů dávky.");
                         string directory = settings.OutputMode switch
                         {
@@ -121,7 +134,30 @@ internal sealed class BatchPlan : IDisposable
     public void Dispose()
     {
         foreach (var source in Sources) source.Stream.Dispose();
+        foreach (var stream in _protectedStreams) stream.Dispose();
         foreach (var node in _sourceNodes) node.Dispose();
         Directories.Dispose();
+    }
+    internal void CheckOutputDirectories(CancellationToken token)
+    {
+        foreach (string directory in Sources.Select(s => Path.GetDirectoryName(s.OutputPath)!).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            token.ThrowIfCancellationRequested();
+            string? existing = directory;
+            while (existing is not null && !Directory.Exists(existing))
+            {
+                token.ThrowIfCancellationRequested();
+                Validation.Require(!File.Exists(existing), ImageErrorCode.InvalidOptions, "Výstupní adresář nebo jeho předek je soubor: " + existing);
+                existing = Path.GetDirectoryName(existing);
+            }
+            Validation.Require(existing is not null, ImageErrorCode.InvalidOptions, "Výstupní adresář nemá dostupný kořen.");
+            Directories.Pin(existing!, use: StorageUse.PublishNew);
+        }
+    }
+    internal static BatchPlan NewReport(IEnumerable<string> protectedPaths)
+    {
+        var plan = new BatchPlan(null);
+        try { foreach (string path in protectedPaths) plan.Paths.Add(SafeFiles.FullPath(path)); return plan; }
+        catch { plan.Dispose(); throw; }
     }
 }

@@ -12,7 +12,10 @@ pro skutečný vzdálený SMB server a výpadkové scénáře; produkční remot
 není povolen. Na základu `1c1111d47db92519257891c3eca05f14e74ca347` uživatel
 samostatně schválil lokální D1 i při otevřené C4d. Implementaci, skutečné
 testy a omezení popisuje [report D1](IMAGE_CONVERTER_PHASE_D1.md).
-D2 a E zůstávají nezahájené a vyžadují další schválení.
+Na commitu `775c5d0a60f2b82ddfd9dd642c353cf7c92e6c0e` uživatel schválil D1
+a zahájení D2a–D2c (spuštění, průběh, výsledky, CSV a retry).
+Realizaci a omezení popisuje [report D2](IMAGE_CONVERTER_PHASE_D2.md).
+Fáze E zůstává nezahájená a vyžaduje další schválení.
 Dokončení každé fáze znamená: sestavitelný projekt, skutečně provedené
 testy, vlastní code review, technický report, samostatný commit na větvi
 `feature/image-converter-0.2.0` a schválení uživatelem před další fází.

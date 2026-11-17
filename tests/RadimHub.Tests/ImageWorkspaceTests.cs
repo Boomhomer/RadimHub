@@ -53,25 +53,25 @@ internal static class ImageWorkspaceTests
     private static void Check(bool value, string reason = "Assertion failed") { if (!value) throw new InvalidOperationException(reason); }
     private static T Find<T>(Control root, string name) where T : Control => root.Controls.Find(name, true).OfType<T>().Single();
     private static IEnumerable<Control> All(Control root) => new[] { root }.Concat(root.Controls.Cast<Control>().SelectMany(All));
-    private static void Pump(Func<bool> predicate, int seconds = 30)
+    internal static void Pump(Func<bool> predicate, int seconds = 30)
     {
         var watch = Stopwatch.StartNew();
         while (!predicate()) { Check(watch.Elapsed.TotalSeconds < seconds, "UI timeout"); Application.DoEvents(); Thread.Sleep(3); }
         Application.DoEvents();
     }
     private static void Until(Task task) { Pump(() => task.IsCompleted, 90); task.GetAwaiter().GetResult(); }
-    private static void Select(Session s, int index)
+    internal static void Select(Session s, int index)
     {
         s.List.SelectedIndices.Clear(); s.List.SelectedIndices.Add(index); s.List.Items[index].Focused = true;
         Pump(() => s.View.PreviewPath == s.View.VisibleItems[index].Path);
     }
-    private static void Load(Session s, params ImageBatchInput[] inputs)
+    internal static void Load(Session s, params ImageBatchInput[] inputs)
     { s.View.Import(inputs); Pump(() => !s.View.Importing, 180); }
     private static void Structure()
     {
         using var s = new Session();
-        Check(s.List.VirtualMode && s.List.View == View.Details && s.List.Columns.Count == 6 && s.List.MultiSelect);
-        Check(!All(s.View).OfType<Button>().Any(b => b.Text.StartsWith("Spustit")));
+        Check(s.List.VirtualMode && s.List.View == View.Details && s.List.Columns.Count == 7 && s.List.MultiSelect);
+        Check(!Find<Button>(s.View, "StartBatch").Enabled && !All(s.View).OfType<Button>().Any(b => b.Text.Contains("ukázkovou")));
         Check(All(s.View).OfType<ConverterBrandPanel>().Single().AccessibleRole == AccessibleRole.Graphic);
         Check(s.Module.Info.Version == "0.1.0" && !typeof(ImageSourceCatalog).Assembly.GetReferencedAssemblies().Any(a => a.Name!.Contains("Windows.Forms")));
     }
@@ -415,7 +415,7 @@ internal static class ImageWorkspaceTests
     [DllImport("user32.dll", EntryPoint = "SendMessageW")] private static extern nint SendKeyMessage(nint window, uint message, nint key, nint parameter);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "CreateHardLinkW", SetLastError = true)]
     private static extern bool CreateHardLink(string newName, string existing, nint reserved);
-    private sealed class Session : IDisposable
+    internal sealed class Session : IDisposable
     {
         internal string Root { get; } = Path.Combine(Path.GetTempPath(), "RadimHub-D1-" + Guid.NewGuid().ToString("N"));
         internal string Images => Path.Combine(Root, "Fotografie");
