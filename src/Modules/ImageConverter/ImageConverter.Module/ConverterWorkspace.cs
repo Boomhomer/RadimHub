@@ -22,20 +22,20 @@ internal sealed partial class ConverterWorkspace : UserControl
     };
     private readonly TextBox _search = new() { Name = "ImageSearch", Width = 220, PlaceholderText = "Hledat název nebo cestu…", AccessibleName = "Hledat obrázky" };
     private readonly ComboBox _filter = new ConverterChoice { Name = "ImageFilter", Width = 150, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Filtrovat obrázky" };
-    private readonly CheckBox _recursive = new ConverterCheckBox { Name = "RecursiveImport", Text = "Včetně podsložek", AutoSize = true, AccessibleName = "Import včetně podsložek" };
-    private readonly Button _addFiles = MakeButton("AddFiles", "Přidat obrázky…");
-    private readonly Button _addFolder = MakeButton("AddFolder", "Přidat složku…");
-    private readonly Button _remove = MakeButton("RemoveImages", "Odebrat výběr");
-    private readonly Button _clear = MakeButton("ClearImages", "Vymazat seznam");
+    private readonly ToolStripMenuItem _recursive = new() { Name = "RecursiveImport", Text = "Včetně podsložek", CheckOnClick = true, AccessibleName = "Import včetně podsložek" };
+    private readonly ToolStripMenuItem _addFiles = MenuItem("AddFiles", "Přidat obrázky…");
+    private readonly ToolStripMenuItem _addFolder = MenuItem("AddFolder", "Přidat složku…");
+    private readonly ToolStripMenuItem _remove = MenuItem("RemoveImages", "Odebrat výběr");
+    private readonly ToolStripMenuItem _clear = MenuItem("ClearImages", "Vymazat seznam");
     private readonly Button _cancelImport = MakeButton("CancelImport", "Zrušit načítání");
     private readonly Label _summary = new() { Name = "BatchSummary", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, UseMnemonic = false };
     private readonly Label _status = new() { Name = "WorkspaceStatus", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, UseMnemonic = false, AccessibleName = "Stav přípravy obrázků" };
     private readonly Label _details = new() { Name = "ImageDetails", Dock = DockStyle.Fill, Padding = new(16, 8, 8, 8), AutoEllipsis = true,
         Text = "NÁHLED ZDROJE\n\nVyberte položku. Náhled zachovává poměr stran a orientaci EXIF.", UseMnemonic = false };
     private readonly ConverterPreview _preview = new();
-    private readonly SplitContainer _body = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal,
-        Size = new(700, 400), Panel1MinSize = 56, Panel2MinSize = 32, SplitterDistance = 260, SplitterWidth = 6,
-        AccessibleName = "Poměr výšky seznamu a náhledu", TabStop = true };
+    private readonly SplitContainer _body = new() { Dock = DockStyle.Fill, Orientation = Orientation.Vertical,
+        Size = new(700, 400), Panel1MinSize = 56, Panel2MinSize = 32, SplitterDistance = 400, SplitterWidth = 6,
+        Name = "ImageWorkspaceSplit", AccessibleName = "Poměr seznamu a náhledu", TabStop = true };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 60 };
     private readonly ToolTip _tips = new();
     private readonly Font _titleFont = new("Segoe UI", 14, FontStyle.Bold);
@@ -68,35 +68,11 @@ internal sealed partial class ConverterWorkspace : UserControl
         Name = "ImageConverterWorkspace"; Dock = DockStyle.Fill; AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96, 96); Font = _bodyFont;
         AccessibleName = "Pracovní plocha Image Converteru"; AllowDrop = true;
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-        root.ColumnStyles.Add(new(SizeType.Absolute, 280)); root.ColumnStyles.Add(new(SizeType.Percent, 100));
-        var sidebar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
-        sidebar.RowStyles.Add(new(SizeType.Absolute, 106)); sidebar.RowStyles.Add(new(SizeType.Percent, 100));
-        sidebar.Controls.Add(new ConverterBrandPanel { Name = "ConverterBrand", Font = _titleFont, Dock = DockStyle.Fill, Margin = Padding.Empty }, 0, 0);
-        sidebar.Controls.Add(_settings, 0, 1); root.Controls.Add(sidebar, 0, 0);
-        var work = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 7, Padding = new(18, 14, 18, 10), Margin = Padding.Empty };
-        work.ColumnStyles.Add(new(SizeType.Percent, 100));
-        work.RowStyles.Add(new(SizeType.Absolute, 40));
-        work.RowStyles.Add(new(SizeType.AutoSize)); work.RowStyles.Add(new(SizeType.AutoSize));
-        work.RowStyles.Add(new(SizeType.Absolute, 32)); work.RowStyles.Add(new(SizeType.Percent, 100));
-        work.RowStyles.Add(new(SizeType.Absolute, 26)); work.RowStyles.Add(new(SizeType.Absolute, 24));
-        work.Controls.Add(new Label { Text = "Vaše obrázky", Font = _titleFont, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
-        var actions = Flow(); actions.Controls.AddRange([_addFiles, _addFolder, _recursive, _cancelImport,
-            _startBatch, _cancelBatch, _showProgress, _retry, _exportCsv, _openOutput, _showDetails]);
-        work.Controls.Add(actions, 0, 1);
-        var tools = Flow(); _filter.Items.AddRange(["Všechny položky", "Připravené", "Chybné / nepodporované", "Chyby konverze"]); _filter.DropDownWidth = 235; _filter.SelectedIndex = 0;
-        tools.Controls.AddRange([_search, _filter, _remove, _clear]); work.Controls.Add(tools, 0, 2);
-        work.Controls.Add(_summary, 0, 3);
+        InitializeLayout();
         _list.Columns.AddRange([new() { Text = "Název", Width = 170 }, new() { Text = "Cesta", Width = 240 },
             new() { Text = "Formát", Width = 70 }, new() { Text = "Rozměry", Width = 100 },
             new() { Text = "Velikost", Width = 90 }, new() { Text = "Stav", Width = 240 }, new() { Text = "Skutečný výstup", Width = 280 }]);
         _body.Panel1.Controls.Add(_list);
-        var preview = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new(0, 12, 0, 0) };
-        preview.ColumnStyles.Add(new(SizeType.Percent, 45)); preview.ColumnStyles.Add(new(SizeType.Percent, 55));
-        preview.Controls.Add(_preview, 0, 0); preview.Controls.Add(_details, 1, 0); _body.Panel2.Controls.Add(preview);
-        work.Controls.Add(_body, 0, 4); work.Controls.Add(_status, 0, 5);
-        work.Controls.Add(_batchStatus, 0, 6);
-        root.Controls.Add(work, 1, 0); Controls.Add(root);
         _list.RetrieveVirtualItem += (_, e) => e.Item = Row(e.ItemIndex);
         _list.DrawColumnHeader += (_, e) =>
         {
@@ -130,7 +106,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         };
         _search.TextChanged += (_, _) => _filterDue = Environment.TickCount64 + 180;
         _filter.SelectedIndexChanged += (_, _) => Rebuild();
-        _settings.SettingsChanged += (_, _) => { UpdateSummary(); UpdateActions(); };
+        _settings.SettingsChanged += (_, _) => { UpdateSummary(); UpdateActions(); UpdateOutputLocation(); };
         InitializeBatchActions();
         _remove.Click += (_, _) => RemoveSelected(); _clear.Click += (_, _) => ClearImages();
         _addFiles.Click += (_, _) =>
@@ -143,14 +119,15 @@ internal sealed partial class ConverterWorkspace : UserControl
             using var dialog = new FolderBrowserDialog { Description = "Přidat složku obrázků", UseDescriptionForTitle = true };
             if (dialog.ShowDialog(FindForm()) == DialogResult.OK) Import([new(dialog.SelectedPath, _recursive.Checked)]);
         };
-        _cancelImport.Click += (_, _) => { _discardImport = true; _jobs.Cancel(_import); SetStatus("Ruší se načítání; čekám na skutečné dokončení práce…"); };
+        _cancelImport.Click += (_, _) => { _discardImport = true; _jobs.Cancel(_import); SetStatus("Ruší se načítání; čekám na skutečné dokončení práce…"); UpdateActions(); };
         EnableDrop(this); _timer.Tick += (_, _) => Poll(); _timer.Start();
-        _tips.SetToolTip(_recursive, "Platí pro přidávané a přetažené složky.");
+        _recursive.ToolTipText = "Platí pro přidávané a přetažené složky.";
         _tips.SetToolTip(_preview, "Náhled respektuje orientaci a sRGB. Zobrazuje zdroj, nikoli budoucí výsledek nastavení.");
         SetStatus("Přidejte obrázky nebo sem přetáhněte soubory a složky. Síťová podpora C4d zůstává uzavřená.");
         UpdateSummary(); UpdateActions();
     }
-    private static FlowLayoutPanel Flow() => new() { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty, Padding = new(0, 2, 0, 2), WrapContents = true };
+    private static FlowLayoutPanel Flow() => new() { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new(0, 2, 0, 2), WrapContents = false };
+    private static ToolStripMenuItem MenuItem(string name, string text) => new() { Name = name, Text = text, AccessibleName = text.TrimEnd('…') };
     private static Button MakeButton(string name, string text) => new ConverterButton { Name = name, Text = text, AccessibleName = text.TrimEnd('…'), AutoSize = true, Padding = new(5, 3, 5, 3), Margin = new(0, 0, 8, 6) };
     private void EnableDrop(Control control)
     {
@@ -351,8 +328,10 @@ internal sealed partial class ConverterWorkspace : UserControl
         _remove.Enabled = CanEdit && _selectedPaths.Count > 0;
         _clear.Enabled = CanEdit && _items.Count > 0;
         _settings.Enabled = !_stopping && _batches.IsQuiescent && _batchWork is null;
+        _settings.Basic.Enabled = _settings.Enabled;
         _cancelImport.Enabled = !_stopping && Importing;
         UpdateBatchActions();
+        UpdatePresentation();
     }
     private bool CanEdit => !_stopping && !Importing && _batches.IsQuiescent && _batchWork is null && _csvJob is null;
     private void SetStatus(string text) { _status.Text = text; _status.AccessibleDescription = text; _lastStatus = text; _tips.SetToolTip(_status, text); }
@@ -375,7 +354,7 @@ internal sealed partial class ConverterWorkspace : UserControl
             foreach (Control child in control.Controls) Paint(child);
             control.Invalidate();
         }
-        Paint(this); BackColor = colors.Background; ThemeBatchDialogs(theme);
+        Paint(this); BackColor = colors.Background; ThemeBatchDialogs(theme); ThemeLayout(accent, colors);
     }
     internal Task ShutdownAsync()
     {
@@ -385,6 +364,13 @@ internal sealed partial class ConverterWorkspace : UserControl
     }
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        if (_drawer.Visible)
+        {
+            if (keyData == Keys.Escape) { CloseAdvanced(); return true; }
+            if (_drawer.ContainsFocus && (keyData is Keys.Tab or (Keys.Shift | Keys.Tab)))
+            { _drawer.SelectNextControl(FindFocused(_drawer), keyData == Keys.Tab, true, true, true); return true; }
+            if (_drawer.ContainsFocus && keyData == (Keys.Control | Keys.F)) return true;
+        }
         if (keyData == (Keys.Control | Keys.F)) { _search.Focus(); _search.SelectAll(); return true; }
         return base.ProcessCmdKey(ref msg, keyData);
     }
@@ -396,7 +382,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     {
         if (disposing && !IsDisposed)
         {
-            EnsureCanDispose(); _stopping = true; DisposeBatchDialogs(); _timer.Dispose(); _jobs.Dispose(); _tips.Dispose();
+            EnsureCanDispose(); _stopping = true; DisposeBatchDialogs(); DisposeLayout(); _timer.Dispose(); _jobs.Dispose(); _tips.Dispose();
         }
         base.Dispose(disposing);
         if (disposing) { _titleFont.Dispose(); _bodyFont.Dispose(); }

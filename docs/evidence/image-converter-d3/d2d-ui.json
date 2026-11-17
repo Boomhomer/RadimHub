@@ -1,0 +1,527 @@
+[
+  {
+    "policy": "Skip",
+    "removeFirst": false,
+    "commonFailure": false,
+    "initial": {
+      "Items": [
+        {
+          "Index": 0,
+          "SourcePath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-c22a0d97892049f2a2d91fec36e07247\\first\\photos\\same.png",
+          "RequestedOutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-c22a0d97892049f2a2d91fec36e07247\\out\\photos\\same.jpg",
+          "State": 0,
+          "Image": {
+            "Format": 0,
+            "Width": 320,
+            "Height": 200,
+            "BytesWritten": 8240,
+            "Elapsed": "00:00:00.0362466",
+            "Warnings": [],
+            "OutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-c22a0d97892049f2a2d91fec36e07247\\out\\photos\\same.jpg"
+          },
+          "Error": null
+        },
+        {
+          "Index": 1,
+          "SourcePath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-c22a0d97892049f2a2d91fec36e07247\\second\\photos\\same.png",
+          "RequestedOutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-c22a0d97892049f2a2d91fec36e07247\\out\\photos (2)\\same.jpg",
+          "State": 2,
+          "Image": null,
+          "Error": {
+            "Code": 3,
+            "Message": "Podporov\u00E1ny jsou pouze JPG, PNG, WebP a AVIF.",
+            "Detail": null
+          }
+        }
+      ],
+      "Duplicates": 0,
+      "Canceled": false,
+      "PeakActive": 2,
+      "PeakQueued": 2,
+      "Error": null,
+      "RootMap": {
+        "Roots": [
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-c22a0d97892049f2a2d91fec36e07247\\first\\photos",
+            "OutputLabel": "photos"
+          },
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-c22a0d97892049f2a2d91fec36e07247\\second\\photos",
+            "OutputLabel": "photos (2)"
+          }
+        ]
+      }
+    },
+    "retry": {
+      "Items": [
+        {
+          "Index": 0,
+          "SourcePath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-c22a0d97892049f2a2d91fec36e07247\\second\\photos\\same.png",
+          "RequestedOutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-c22a0d97892049f2a2d91fec36e07247\\out\\photos (2)\\same.jpg",
+          "State": 0,
+          "Image": {
+            "Format": 0,
+            "Width": 320,
+            "Height": 200,
+            "BytesWritten": 9346,
+            "Elapsed": "00:00:00.0067326",
+            "Warnings": [],
+            "OutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-c22a0d97892049f2a2d91fec36e07247\\out\\photos (2)\\same.jpg"
+          },
+          "Error": null
+        }
+      ],
+      "Duplicates": 0,
+      "Canceled": false,
+      "PeakActive": 1,
+      "PeakQueued": 1,
+      "Error": null,
+      "RootMap": {
+        "Roots": [
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-c22a0d97892049f2a2d91fec36e07247\\first\\photos",
+            "OutputLabel": "photos"
+          },
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-c22a0d97892049f2a2d91fec36e07247\\second\\photos",
+            "OutputLabel": "photos (2)"
+          }
+        ]
+      }
+    },
+    "expectedB": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-c22a0d97892049f2a2d91fec36e07247\\out\\photos (2)\\same.jpg",
+    "actualB": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-c22a0d97892049f2a2d91fec36e07247\\out\\photos (2)\\same.jpg",
+    "sourceA": {
+      "beforeA": "BD3676C8EC23973FB2B9D760B0C44A0CCE533034865E2B1673B2838AA32CA794",
+      "after": "BD3676C8EC23973FB2B9D760B0C44A0CCE533034865E2B1673B2838AA32CA794"
+    },
+    "sourceB": {
+      "repairedB": "F7A73282FC00C977821FB43B347B6007EE80C9BC4A43F8B01E24269E8A26B83A",
+      "after": "F7A73282FC00C977821FB43B347B6007EE80C9BC4A43F8B01E24269E8A26B83A"
+    },
+    "outputA": {
+      "before": "940348AF99020E487FBA9BBC77F0696A84766BB8A8EA1D6569188C196A0F008B",
+      "after": "940348AF99020E487FBA9BBC77F0696A84766BB8A8EA1D6569188C196A0F008B"
+    }
+  },
+  {
+    "policy": "Number",
+    "removeFirst": false,
+    "commonFailure": false,
+    "initial": {
+      "Items": [
+        {
+          "Index": 0,
+          "SourcePath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-09c1c235855448aeab82b238140060bb\\first\\photos\\same.png",
+          "RequestedOutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-09c1c235855448aeab82b238140060bb\\out\\photos\\same.jpg",
+          "State": 0,
+          "Image": {
+            "Format": 0,
+            "Width": 320,
+            "Height": 200,
+            "BytesWritten": 8240,
+            "Elapsed": "00:00:00.0068700",
+            "Warnings": [],
+            "OutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-09c1c235855448aeab82b238140060bb\\out\\photos\\same.jpg"
+          },
+          "Error": null
+        },
+        {
+          "Index": 1,
+          "SourcePath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-09c1c235855448aeab82b238140060bb\\second\\photos\\same.png",
+          "RequestedOutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-09c1c235855448aeab82b238140060bb\\out\\photos (2)\\same.jpg",
+          "State": 2,
+          "Image": null,
+          "Error": {
+            "Code": 3,
+            "Message": "Podporov\u00E1ny jsou pouze JPG, PNG, WebP a AVIF.",
+            "Detail": null
+          }
+        }
+      ],
+      "Duplicates": 0,
+      "Canceled": false,
+      "PeakActive": 2,
+      "PeakQueued": 2,
+      "Error": null,
+      "RootMap": {
+        "Roots": [
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-09c1c235855448aeab82b238140060bb\\first\\photos",
+            "OutputLabel": "photos"
+          },
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-09c1c235855448aeab82b238140060bb\\second\\photos",
+            "OutputLabel": "photos (2)"
+          }
+        ]
+      }
+    },
+    "retry": {
+      "Items": [
+        {
+          "Index": 0,
+          "SourcePath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-09c1c235855448aeab82b238140060bb\\second\\photos\\same.png",
+          "RequestedOutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-09c1c235855448aeab82b238140060bb\\out\\photos (2)\\same.jpg",
+          "State": 0,
+          "Image": {
+            "Format": 0,
+            "Width": 320,
+            "Height": 200,
+            "BytesWritten": 9346,
+            "Elapsed": "00:00:00.0085763",
+            "Warnings": [],
+            "OutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-09c1c235855448aeab82b238140060bb\\out\\photos (2)\\same.jpg"
+          },
+          "Error": null
+        }
+      ],
+      "Duplicates": 0,
+      "Canceled": false,
+      "PeakActive": 1,
+      "PeakQueued": 1,
+      "Error": null,
+      "RootMap": {
+        "Roots": [
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-09c1c235855448aeab82b238140060bb\\first\\photos",
+            "OutputLabel": "photos"
+          },
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-09c1c235855448aeab82b238140060bb\\second\\photos",
+            "OutputLabel": "photos (2)"
+          }
+        ]
+      }
+    },
+    "expectedB": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-09c1c235855448aeab82b238140060bb\\out\\photos (2)\\same.jpg",
+    "actualB": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-09c1c235855448aeab82b238140060bb\\out\\photos (2)\\same.jpg",
+    "sourceA": {
+      "beforeA": "BD3676C8EC23973FB2B9D760B0C44A0CCE533034865E2B1673B2838AA32CA794",
+      "after": "BD3676C8EC23973FB2B9D760B0C44A0CCE533034865E2B1673B2838AA32CA794"
+    },
+    "sourceB": {
+      "repairedB": "F7A73282FC00C977821FB43B347B6007EE80C9BC4A43F8B01E24269E8A26B83A",
+      "after": "F7A73282FC00C977821FB43B347B6007EE80C9BC4A43F8B01E24269E8A26B83A"
+    },
+    "outputA": {
+      "before": "940348AF99020E487FBA9BBC77F0696A84766BB8A8EA1D6569188C196A0F008B",
+      "after": "940348AF99020E487FBA9BBC77F0696A84766BB8A8EA1D6569188C196A0F008B"
+    }
+  },
+  {
+    "policy": "Overwrite",
+    "removeFirst": false,
+    "commonFailure": false,
+    "initial": {
+      "Items": [
+        {
+          "Index": 0,
+          "SourcePath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-adb3c93b08c24daf9260a5452b00b73d\\first\\photos\\same.png",
+          "RequestedOutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-adb3c93b08c24daf9260a5452b00b73d\\out\\photos\\same.jpg",
+          "State": 0,
+          "Image": {
+            "Format": 0,
+            "Width": 320,
+            "Height": 200,
+            "BytesWritten": 8240,
+            "Elapsed": "00:00:00.0077642",
+            "Warnings": [],
+            "OutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-adb3c93b08c24daf9260a5452b00b73d\\out\\photos\\same.jpg"
+          },
+          "Error": null
+        },
+        {
+          "Index": 1,
+          "SourcePath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-adb3c93b08c24daf9260a5452b00b73d\\second\\photos\\same.png",
+          "RequestedOutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-adb3c93b08c24daf9260a5452b00b73d\\out\\photos (2)\\same.jpg",
+          "State": 2,
+          "Image": null,
+          "Error": {
+            "Code": 3,
+            "Message": "Podporov\u00E1ny jsou pouze JPG, PNG, WebP a AVIF.",
+            "Detail": null
+          }
+        }
+      ],
+      "Duplicates": 0,
+      "Canceled": false,
+      "PeakActive": 2,
+      "PeakQueued": 2,
+      "Error": null,
+      "RootMap": {
+        "Roots": [
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-adb3c93b08c24daf9260a5452b00b73d\\first\\photos",
+            "OutputLabel": "photos"
+          },
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-adb3c93b08c24daf9260a5452b00b73d\\second\\photos",
+            "OutputLabel": "photos (2)"
+          }
+        ]
+      }
+    },
+    "retry": {
+      "Items": [
+        {
+          "Index": 0,
+          "SourcePath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-adb3c93b08c24daf9260a5452b00b73d\\second\\photos\\same.png",
+          "RequestedOutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-adb3c93b08c24daf9260a5452b00b73d\\out\\photos (2)\\same.jpg",
+          "State": 0,
+          "Image": {
+            "Format": 0,
+            "Width": 320,
+            "Height": 200,
+            "BytesWritten": 9346,
+            "Elapsed": "00:00:00.0072464",
+            "Warnings": [],
+            "OutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-adb3c93b08c24daf9260a5452b00b73d\\out\\photos (2)\\same.jpg"
+          },
+          "Error": null
+        }
+      ],
+      "Duplicates": 0,
+      "Canceled": false,
+      "PeakActive": 1,
+      "PeakQueued": 1,
+      "Error": null,
+      "RootMap": {
+        "Roots": [
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-adb3c93b08c24daf9260a5452b00b73d\\first\\photos",
+            "OutputLabel": "photos"
+          },
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-adb3c93b08c24daf9260a5452b00b73d\\second\\photos",
+            "OutputLabel": "photos (2)"
+          }
+        ]
+      }
+    },
+    "expectedB": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-adb3c93b08c24daf9260a5452b00b73d\\out\\photos (2)\\same.jpg",
+    "actualB": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-adb3c93b08c24daf9260a5452b00b73d\\out\\photos (2)\\same.jpg",
+    "sourceA": {
+      "beforeA": "BD3676C8EC23973FB2B9D760B0C44A0CCE533034865E2B1673B2838AA32CA794",
+      "after": "BD3676C8EC23973FB2B9D760B0C44A0CCE533034865E2B1673B2838AA32CA794"
+    },
+    "sourceB": {
+      "repairedB": "F7A73282FC00C977821FB43B347B6007EE80C9BC4A43F8B01E24269E8A26B83A",
+      "after": "F7A73282FC00C977821FB43B347B6007EE80C9BC4A43F8B01E24269E8A26B83A"
+    },
+    "outputA": {
+      "before": "940348AF99020E487FBA9BBC77F0696A84766BB8A8EA1D6569188C196A0F008B",
+      "after": "940348AF99020E487FBA9BBC77F0696A84766BB8A8EA1D6569188C196A0F008B"
+    }
+  },
+  {
+    "policy": "Overwrite",
+    "removeFirst": true,
+    "commonFailure": false,
+    "initial": {
+      "Items": [
+        {
+          "Index": 0,
+          "SourcePath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-d12589cdae1f4def8356d1cab6db122e\\first\\photos\\same.png",
+          "RequestedOutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-d12589cdae1f4def8356d1cab6db122e\\out\\photos\\same.jpg",
+          "State": 0,
+          "Image": {
+            "Format": 0,
+            "Width": 320,
+            "Height": 200,
+            "BytesWritten": 8240,
+            "Elapsed": "00:00:00.0064950",
+            "Warnings": [],
+            "OutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-d12589cdae1f4def8356d1cab6db122e\\out\\photos\\same.jpg"
+          },
+          "Error": null
+        },
+        {
+          "Index": 1,
+          "SourcePath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-d12589cdae1f4def8356d1cab6db122e\\second\\photos\\same.png",
+          "RequestedOutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-d12589cdae1f4def8356d1cab6db122e\\out\\photos (2)\\same.jpg",
+          "State": 2,
+          "Image": null,
+          "Error": {
+            "Code": 3,
+            "Message": "Podporov\u00E1ny jsou pouze JPG, PNG, WebP a AVIF.",
+            "Detail": null
+          }
+        }
+      ],
+      "Duplicates": 0,
+      "Canceled": false,
+      "PeakActive": 2,
+      "PeakQueued": 2,
+      "Error": null,
+      "RootMap": {
+        "Roots": [
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-d12589cdae1f4def8356d1cab6db122e\\first\\photos",
+            "OutputLabel": "photos"
+          },
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-d12589cdae1f4def8356d1cab6db122e\\second\\photos",
+            "OutputLabel": "photos (2)"
+          }
+        ]
+      }
+    },
+    "retry": {
+      "Items": [
+        {
+          "Index": 0,
+          "SourcePath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-d12589cdae1f4def8356d1cab6db122e\\second\\photos\\same.png",
+          "RequestedOutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-d12589cdae1f4def8356d1cab6db122e\\out\\photos (2)\\same.jpg",
+          "State": 0,
+          "Image": {
+            "Format": 0,
+            "Width": 320,
+            "Height": 200,
+            "BytesWritten": 9346,
+            "Elapsed": "00:00:00.0068681",
+            "Warnings": [],
+            "OutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-d12589cdae1f4def8356d1cab6db122e\\out\\photos (2)\\same.jpg"
+          },
+          "Error": null
+        }
+      ],
+      "Duplicates": 0,
+      "Canceled": false,
+      "PeakActive": 1,
+      "PeakQueued": 1,
+      "Error": null,
+      "RootMap": {
+        "Roots": [
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-d12589cdae1f4def8356d1cab6db122e\\first\\photos",
+            "OutputLabel": "photos"
+          },
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-d12589cdae1f4def8356d1cab6db122e\\second\\photos",
+            "OutputLabel": "photos (2)"
+          }
+        ]
+      }
+    },
+    "expectedB": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-d12589cdae1f4def8356d1cab6db122e\\out\\photos (2)\\same.jpg",
+    "actualB": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-d12589cdae1f4def8356d1cab6db122e\\out\\photos (2)\\same.jpg",
+    "sourceA": {
+      "beforeA": "BD3676C8EC23973FB2B9D760B0C44A0CCE533034865E2B1673B2838AA32CA794",
+      "after": "BD3676C8EC23973FB2B9D760B0C44A0CCE533034865E2B1673B2838AA32CA794"
+    },
+    "sourceB": {
+      "repairedB": "F7A73282FC00C977821FB43B347B6007EE80C9BC4A43F8B01E24269E8A26B83A",
+      "after": "F7A73282FC00C977821FB43B347B6007EE80C9BC4A43F8B01E24269E8A26B83A"
+    },
+    "outputA": {
+      "before": "940348AF99020E487FBA9BBC77F0696A84766BB8A8EA1D6569188C196A0F008B",
+      "after": "940348AF99020E487FBA9BBC77F0696A84766BB8A8EA1D6569188C196A0F008B"
+    }
+  },
+  {
+    "policy": "Overwrite",
+    "removeFirst": false,
+    "commonFailure": true,
+    "initial": {
+      "Items": [
+        {
+          "Index": 0,
+          "SourcePath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-bd425c1991cb4a6d86fefade9bbafa24\\first\\photos\\same.png",
+          "RequestedOutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-bd425c1991cb4a6d86fefade9bbafa24\\out\\photos\\same.jpg",
+          "State": 0,
+          "Image": {
+            "Format": 0,
+            "Width": 320,
+            "Height": 200,
+            "BytesWritten": 8240,
+            "Elapsed": "00:00:00.0069299",
+            "Warnings": [],
+            "OutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-bd425c1991cb4a6d86fefade9bbafa24\\out\\photos\\same.jpg"
+          },
+          "Error": null
+        },
+        {
+          "Index": 1,
+          "SourcePath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-bd425c1991cb4a6d86fefade9bbafa24\\second\\photos\\same.png",
+          "RequestedOutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-bd425c1991cb4a6d86fefade9bbafa24\\out\\photos (2)\\same.jpg",
+          "State": 2,
+          "Image": null,
+          "Error": {
+            "Code": 3,
+            "Message": "Podporov\u00E1ny jsou pouze JPG, PNG, WebP a AVIF.",
+            "Detail": null
+          }
+        }
+      ],
+      "Duplicates": 0,
+      "Canceled": false,
+      "PeakActive": 2,
+      "PeakQueued": 2,
+      "Error": null,
+      "RootMap": {
+        "Roots": [
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-bd425c1991cb4a6d86fefade9bbafa24\\first\\photos",
+            "OutputLabel": "photos"
+          },
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-bd425c1991cb4a6d86fefade9bbafa24\\second\\photos",
+            "OutputLabel": "photos (2)"
+          }
+        ]
+      }
+    },
+    "retry": {
+      "Items": [
+        {
+          "Index": 0,
+          "SourcePath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-bd425c1991cb4a6d86fefade9bbafa24\\second\\photos\\same.png",
+          "RequestedOutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-bd425c1991cb4a6d86fefade9bbafa24\\out\\photos (2)\\same.jpg",
+          "State": 0,
+          "Image": {
+            "Format": 0,
+            "Width": 320,
+            "Height": 200,
+            "BytesWritten": 9346,
+            "Elapsed": "00:00:00.0100988",
+            "Warnings": [],
+            "OutputPath": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-bd425c1991cb4a6d86fefade9bbafa24\\out\\photos (2)\\same.jpg"
+          },
+          "Error": null
+        }
+      ],
+      "Duplicates": 0,
+      "Canceled": false,
+      "PeakActive": 1,
+      "PeakQueued": 1,
+      "Error": null,
+      "RootMap": {
+        "Roots": [
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-bd425c1991cb4a6d86fefade9bbafa24\\first\\photos",
+            "OutputLabel": "photos"
+          },
+          {
+            "ImportRoot": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-bd425c1991cb4a6d86fefade9bbafa24\\second\\photos",
+            "OutputLabel": "photos (2)"
+          }
+        ]
+      }
+    },
+    "expectedB": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-bd425c1991cb4a6d86fefade9bbafa24\\out\\photos (2)\\same.jpg",
+    "actualB": "C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub-D1-bd425c1991cb4a6d86fefade9bbafa24\\out\\photos (2)\\same.jpg",
+    "sourceA": {
+      "beforeA": "BD3676C8EC23973FB2B9D760B0C44A0CCE533034865E2B1673B2838AA32CA794",
+      "after": "BD3676C8EC23973FB2B9D760B0C44A0CCE533034865E2B1673B2838AA32CA794"
+    },
+    "sourceB": {
+      "repairedB": "F7A73282FC00C977821FB43B347B6007EE80C9BC4A43F8B01E24269E8A26B83A",
+      "after": "F7A73282FC00C977821FB43B347B6007EE80C9BC4A43F8B01E24269E8A26B83A"
+    },
+    "outputA": {
+      "before": "940348AF99020E487FBA9BBC77F0696A84766BB8A8EA1D6569188C196A0F008B",
+      "after": "940348AF99020E487FBA9BBC77F0696A84766BB8A8EA1D6569188C196A0F008B"
+    }
+  }
+]

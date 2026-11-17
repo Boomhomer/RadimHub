@@ -99,7 +99,7 @@ internal static class ImageBatchUiTests
     private static void Snapshot()
     {
         using var s = new Session(); Many(s); Active(s); var request = s.View.LastBatchRequest!;
-        Check(!Find<Button>(s.View, "AddFiles").Enabled && !Find<FlowLayoutPanel>(s.View, "ConverterSettings").Enabled);
+        Check(!Find<Button>(s.View, "AddImagesMenu").Enabled && !Find<FlowLayoutPanel>(s.View, "ConverterSettings").Enabled);
         Find<NumericUpDown>(s.View, "Quality").Value = 12; s.View.ClearImages(); Check(request.Settings.Conversion.Quality == 90 && s.View.Items.Count == 180);
         s.View.CancelBatch(); Finish(s);
     }
@@ -192,7 +192,7 @@ internal static class ImageBatchUiTests
     private static void Splitter()
     {
         using var s = new Session(); var split = s.View.Controls.Cast<Control>().SelectMany(All).OfType<SplitContainer>().Single();
-        split.SplitterDistance = Math.Max(split.Panel1MinSize, split.Height / 2); int position = split.SplitterDistance;
+        split.SplitterDistance = Math.Max(split.Panel1MinSize, (split.Orientation == Orientation.Vertical ? split.Width : split.Height) / 2); int position = split.SplitterDistance;
         s.Shell.SetTheme(HubTheme.Light); s.Shell.ShowHome(); s.Shell.OpenModule("ImageConverter"); Check(split.SplitterDistance == position);
         static IEnumerable<Control> All(Control control) => new[] { control }.Concat(control.Controls.Cast<Control>().SelectMany(All));
     }

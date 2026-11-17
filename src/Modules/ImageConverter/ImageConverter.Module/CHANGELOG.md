@@ -2,6 +2,12 @@
 
 ## 0.1.0
 
+- D3: stručný sidebar, nabídky Přidat / Další, pravý překryvný panel původních
+  pokročilých voleb a výstupní řádek. Jediný model nastavení, Escape / X a focus.
+  Větší náhled vedle virtuálního seznamu, adaptace malého okna a zachované
+  uživatelské poměry. Integrovaný průběh a kontextové rušení čekají na původní
+  TaskService / Completion. Engine, retry, CSV a verze se nemění.
+
 - D2d: retry nese immutable mapu všech původních importních kořenů a labelů,
   nezávislou na výběru / filtrech. Změněná identita kořene se odmítne. Ani
   Overwrite druhého stejně pojmenovaného kořene nesmí zasáhnout první výsledek.

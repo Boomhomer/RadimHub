@@ -71,11 +71,16 @@ seznam, nastavení, filtr a výběr Image Converteru zůstávají v paměti.
 Image Converter přijímá místní soubory a složky také přetažením; inspekce
 a náhled jsou evidované skutečné úlohy. Ctrl+A vybere zobrazené obrázky,
 Delete odebere výběr ze seznamu, Ctrl+F přejde na hledání. Zdrojové soubory
-se při přípravě nemění. Po volbě výstupní složky použijte Spustit. Dávka znovu
+se při přípravě nemění. Přidat nabízí soubory, složky a volbu podsložek.
+Sidebar obsahuje formát, kvalitu a režim rozměrů; další volby otevřete přes
+Rozšířená nastavení. Pravý panel zavřete X nebo Escape bez ztráty nastavení.
+Výstupní umístění se mění nad seznamem. Použijte Spustit konverzi. Dávka znovu
 ověří aktuální soubory, zachová importní kořeny a nebude přidávat nové děti
 původních složek. Zrušení čeká na skutečný konec práce. Zavření okna Průběh
-jen skryje dialog. Výsledky a úplné chyby jsou dostupné v seznamu a tlačítkem
-Úplný detail; chybné položky lze filtrovat a vybrané opakovat s aktuálním
+jen skryje dialog; hlavní průběh je přímo dole v modulu. Výsledky a úplné chyby
+jsou dostupné v seznamu a přes Další → Úplný detail; nabídka Další obsahuje
+také retry, CSV, otevření výstupu a odebrání / vymazání seznamu.
+Chybné položky lze filtrovat a vybrané opakovat s aktuálním
 nastavením. CSV používá UTF-8, středník a pouze nový soubor. Síťová kvalifikace
 C4d zůstává otevřená a produkční SMB není povolené. Neurčitá publikace vyžaduje
 ruční ověření; UI ji automaticky neopakuje.
@@ -85,6 +90,8 @@ retry stejně pojmenovaných kořenů; zachovává původní mapu a ověřuje id
 CSV quoting nebrání vzorcům při přímém otevření v Excelu. Pro přesný textový
 import je nutné zvolit všechny sloupce jako Text; bezpečnou budoucí politiku
 bez tiché změny hodnot popisuje [CSV / Excel návrh](docs/IMAGE_CONVERTER_CSV_EXCEL_PROPOSAL.md).
+[Report D3 a skutečné snímky](docs/IMAGE_CONVERTER_PHASE_D3.md) dokumentují
+redesign při zachování enginu, pravidel souborů a verze 0.1.0.
 Nastavení mění motiv; geometrie okna se ukládá při ukončení. O aplikaci ukazuje verze všech komponent.
 
 Struktura: `src/RadimHub.Shell`, `src/RadimHub.Core`, `src/RadimHub.Contracts`,

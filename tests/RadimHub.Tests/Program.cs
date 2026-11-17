@@ -20,6 +20,13 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("UI child: " + args[1], () => LifecycleTests.FailedCleanupChild(args[1]));
         }
+        else if (args.Contains("--image-redesign"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            ImageRedesignTests.Register(Run, index >= 0 ? args[index + 1] : null);
+        }
         else if (args.Contains("--image-batch-retry"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

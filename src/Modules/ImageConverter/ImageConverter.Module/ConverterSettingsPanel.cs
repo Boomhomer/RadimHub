@@ -24,6 +24,10 @@ internal sealed class ConverterSettingsPanel : FlowLayoutPanel
     private readonly ComboBox _collision = Choice("CollisionPolicy", "Přeskočit (Skip)", "Číslovat (Number)", "Nahradit (Overwrite)");
     private readonly Label _warning = new() { AutoSize = true, MaximumSize = new(234, 0), Text = "Existující cíle se nepřepisují. Síťová úložiště čekají na kvalifikaci C4d." };
     internal ImageBatchSettings Settings { get; private set; } = new();
+    // The basic and advanced surfaces own different controls, but every value
+    // still goes through this single settings builder. No synchronized copies.
+    internal FlowLayoutPanel Basic { get; } = new() { Name = "BasicSettings", Dock = DockStyle.Fill,
+        FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new(16, 8, 12, 16) };
     internal event EventHandler? SettingsChanged;
     private bool _ready;
     private readonly Font _headingFont = new("Segoe UI", 9, FontStyle.Bold);
@@ -32,35 +36,41 @@ internal sealed class ConverterSettingsPanel : FlowLayoutPanel
     {
         Name = "ConverterSettings"; Dock = DockStyle.Fill; AutoScroll = true;
         FlowDirection = FlowDirection.TopDown; WrapContents = false; Padding = new(16, 8, 12, 16);
-        Group("VÝSTUPNÍ OBRAZ"); Field("Formát", _format); Field("Kvalita (1–100)", _quality);
+        Field("Výstupní formát", _format, Basic); Field("Kvalita (1–100)", _quality, Basic);
+        Field("Rozměry", _resize, Basic);
+        Group("FORMÁTOVÉ PARAMETRY");
         Field("Komprese PNG (0–9)", _compression); Add(_lossless);
-        Group("ROZMĚRY A OKRAJE"); Field("Změna rozměrů", _resize);
+        Group("ROZMĚRY A OŘEZ");
         Field("Šířka (px)", _width); Field("Výška (px)", _height); Field("Velikost (%)", _percent);
         Add(_upscale); Add(_trim); Field("Práh bílé (1–255)", _threshold); Field("Okraj po ořezu (px)", _padding);
         Group("METADATA"); Field("EXIF / ICC / GPS", _metadata); Add(_gps);
         Add(new Label { AutoSize = true, MaximumSize = new(234, 0), Text = "Orientace a převod do sRGB jsou automatické. Pozadí JPG a doplnění: bílé." });
         Group("UMÍSTĚNÍ VÝSLEDKŮ"); Field("Struktura adresářů", _structure); Add(_directory); Add(_browse);
         Field("Při shodě názvů", _collision); Add(_warning);
-        foreach (Control control in Controls)
+        foreach (Control control in Controls.Cast<Control>().Concat(Basic.Controls.Cast<Control>()))
         {
             if (control is ComboBox combo) combo.SelectedIndexChanged += (_, _) => UpdateSettings();
             if (control is NumericUpDown number) number.ValueChanged += (_, _) => UpdateSettings();
             if (control is CheckBox check) check.CheckedChanged += (_, _) => UpdateSettings();
         }
         _directory.TextChanged += (_, _) => UpdateSettings();
-        _browse.Click += (_, _) =>
-        {
-            using var dialog = new FolderBrowserDialog { Description = "Výstupní složka obrázků", UseDescriptionForTitle = true };
-            if (dialog.ShowDialog(FindForm()) == DialogResult.OK) _directory.Text = dialog.SelectedPath;
-        };
+        _browse.Click += (_, _) => BrowseDirectory();
         _ready = true; UpdateSettings();
+    }
+    internal void BrowseDirectory()
+    {
+        using var dialog = new FolderBrowserDialog { Description = "Výstupní složka obrázků", UseDescriptionForTitle = true };
+        if (dialog.ShowDialog(FindForm()) == DialogResult.OK) _directory.Text = dialog.SelectedPath;
     }
     private void Group(string text) => Add(new Label { Text = text, AutoSize = true,
         Font = _headingFont, Margin = new(0, 20, 0, 10) });
-    private void Field(string caption, Control control)
+    private void Field(string caption, Control control, FlowLayoutPanel? surface = null)
     {
-        Add(new Label { Text = caption, AutoSize = true, Margin = new(0, 6, 0, 4) });
-        control.AccessibleName = caption; Add(control);
+        surface ??= this;
+        var label = new Label { Text = caption, AutoSize = true, Margin = new(0, 10, 0, 6) };
+        control.AccessibleName = caption;
+        if (surface == this) { Add(label); Add(control); }
+        else { control.Width = 228; control.Margin = new(0, 0, 0, 12); surface.Controls.Add(label); surface.Controls.Add(control); }
     }
     private void Add(Control control)
     {

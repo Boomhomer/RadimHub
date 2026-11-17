@@ -1,0 +1,43 @@
+{
+  "BaseCommit": "1c1111d47db92519257891c3eca05f14e74ca347",
+  "PhysicalMonitorDpiNotChanged": true,
+  "Measurements": [
+    {
+      "Scenario": "24 MP PNG preview",
+      "ElapsedMs": 1565.4579,
+      "Ticks": 96,
+      "WorstUiGapMs": 31
+    },
+    {
+      "Scenario": "5000 real PNG files",
+      "ImportMs": 17532.3254,
+      "SortMs": 20.6572,
+      "Ticks": 1047,
+      "WorstUiGapMs": 78,
+      "ControlsBefore": 89,
+      "ControlsAfter": 89,
+      "Bitmaps": 0
+    },
+    {
+      "Scenario": "40 preview replacements",
+      "GdiBefore": 79,
+      "GdiAfter": 75,
+      "HandlesBefore": 557,
+      "HandlesAfter": 554
+    },
+    {
+      "Scenario": "Public UNC refusal",
+      "ScanError": {
+        "Code": 7,
+        "Message": "S\u00ED\u0165ov\u00E9 d\u00E1vkov\u00E9 \u010Dten\u00ED \u010Dek\u00E1 na dokon\u010Den\u00ED SMB kvalifikace identit a z\u00E1mk\u016F; \u00FAlo\u017Ei\u0161t\u011B nebylo zm\u011Bn\u011Bno.",
+        "Detail": null
+      },
+      "PreviewError": {
+        "Code": 7,
+        "Message": "S\u00ED\u0165ov\u00E9 d\u00E1vkov\u00E9 \u010Dten\u00ED \u010Dek\u00E1 na dokon\u010Den\u00ED SMB kvalifikace identit a z\u00E1mk\u016F; \u00FAlo\u017Ei\u0161t\u011B nebylo zm\u011Bn\u011Bno.",
+        "Detail": null
+      },
+      "ExternalSmbQualified": false
+    }
+  ]
+}

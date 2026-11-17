@@ -19,6 +19,9 @@ Nález nezávislého review k labelům stejně pojmenovaných kořenů řeší s
 doplňující etapa [D2d](IMAGE_CONVERTER_PHASE_D2D.md); zahrnuje reprodukci před
 opravou a návrh CSV politiky pro Excel, bez automatické změny hodnot.
 Fáze E zůstává nezahájená a vyžaduje další schválení.
+Uživatel schválil D2d v `4e67e41edde4c297c3232d7fbd5ce43d820f13e2` a samostatně
+zadal redesign D3. Jeho rozsah, ověření a omezení popisuje
+[report D3](IMAGE_CONVERTER_PHASE_D3.md); engine a datová pravidla se nemění.
 Dokončení každé fáze znamená: sestavitelný projekt, skutečně provedené
 testy, vlastní code review, technický report, samostatný commit na větvi
 `feature/image-converter-0.2.0` a schválení uživatelem před další fází.
@@ -151,9 +154,15 @@ aktivní dávky, stav zachovat po navigaci.
 neukončí dávku), kompaktní průběh, otevření cíle, filtr chyb, retry pouze chyb,
 CSV UTF-8 se středníkem a korektním quotingem všech sloupců zadání.
 
-**D3 — identita a přístupnost:** respektovat MODULE_DESIGN_GUIDELINES, jedinou
-geometrii Hero/Background/Compact, modrofialový akcent a současné výtvarné
-východisko. Pokud je potřeba redesign, předložit samostatně ke schválení.
+**D3 — schválený redesign, identita a přístupnost:** respektovat
+MODULE_DESIGN_GUIDELINES, jedinou geometrii Hero/Background/Compact a akcenty.
+Sidebar 264 logických px obsahuje pouze formát, kvalitu a režim rozměrů;
+ostatní původní volby jsou v překryvném pravém panelu s vlastním scrollem,
+Escape / X a návratem focusu. Jediný model nastavení, bez kopírování hodnot.
+Horní lišta Přidat / Spustit konverzi / Další, kontextové Zrušit, výstupní
+řádek nad virtuálním seznamem, náhled vpravo s adaptací pod seznam při malé
+šířce a integrovaný průběh až do skutečné Completion. Neměnit engine, D2d,
+retry, CSV politiku, TaskService / lifetime, Shell ani verze.
 Testy skutečných formulářů: oba motivy, 100/125/150/200 %, minimální okno,
 resize, dlouhé cesty, Tab/klávesnice/accessible names, navigace, stav a lifetime.
 Akceptace: použitelné UI bez blokování UI vlákna, skutečné screenshoty,

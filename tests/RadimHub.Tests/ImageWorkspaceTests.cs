@@ -303,11 +303,11 @@ internal static class ImageWorkspaceTests
         for (int i = 0; i < 100; i++) File.Copy(s.A, Path.Combine(directory, $"source-{i:D3}.png"));
         var work = s.Module.Batches.Start(new([new(directory)], new() { OutputDirectory = Path.Combine(s.Root, "output"),
             Conversion = new() { Format = ImageFileFormat.Avif } }));
-        Pump(() => !Find<Button>(s.View, "AddFiles").Enabled);
+        Pump(() => !Find<Button>(s.View, "AddImagesMenu").Enabled);
         Check(!Find<ConverterSettingsPanel>(s.View, "ConverterSettings").Enabled);
         s.View.ClearImages(); s.View.Import([new(s.B)]); Check(s.View.Items.Count == 1 && !s.View.Importing);
         s.Module.Batches.Cancel(work.Id); Until(work.Completion);
-        Pump(() => Find<Button>(s.View, "AddFiles").Enabled); Check(s.View.Settings.CollisionPolicy == BatchCollisionPolicy.Skip);
+        Pump(() => Find<Button>(s.View, "AddImagesMenu").Enabled); Check(s.View.Settings.CollisionPolicy == BatchCollisionPolicy.Skip);
         s.SameSources();
     }
     private static void Thousands()
@@ -373,7 +373,7 @@ internal static class ImageWorkspaceTests
             s.View.Scale(new SizeF(scale, scale)); s.Shell.ClientSize = new((int)(1200 * scale), (int)(800 * scale));
             s.Shell.PerformLayout(); Application.DoEvents();
             var root = s.View.Controls.OfType<TableLayoutPanel>().Single();
-            Check(Math.Abs(root.ColumnStyles[0].Width - 280 * scale) <= 2, "Sidebar logical width did not scale");
+            Check(Math.Abs(root.ColumnStyles[0].Width - 264 * scale) <= 2, "Sidebar logical width did not scale");
             Check(s.List.Width >= 350 * scale && s.List.Height >= 55 * scale && s.View.Controls.Count == 1, "Layout collapsed");
         }
     }

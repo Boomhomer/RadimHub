@@ -9,11 +9,11 @@ internal sealed partial class ConverterWorkspace
 {
     private readonly Button _startBatch = MakeButton("StartBatch", "Spustit");
     private readonly Button _cancelBatch = MakeButton("CancelBatch", "Zrušit dávku");
-    private readonly Button _showProgress = MakeButton("ShowBatchProgress", "Průběh…");
-    private readonly Button _retry = MakeButton("RetryErrors", "Opakovat výběr chyb");
-    private readonly Button _exportCsv = MakeButton("ExportCsv", "CSV…");
-    private readonly Button _openOutput = MakeButton("OpenOutput", "Otevřít výstup");
-    private readonly Button _showDetails = MakeButton("ShowFullDetails", "Úplný detail…");
+    private readonly ToolStripMenuItem _showProgress = MenuItem("ShowBatchProgress", "Podrobný průběh…");
+    private readonly ToolStripMenuItem _retry = MenuItem("RetryErrors", "Opakovat výběr chyb");
+    private readonly ToolStripMenuItem _exportCsv = MenuItem("ExportCsv", "Exportovat CSV…");
+    private readonly ToolStripMenuItem _openOutput = MenuItem("OpenOutput", "Otevřít výstup");
+    private readonly ToolStripMenuItem _showDetails = MenuItem("ShowFullDetails", "Úplný detail…");
     private readonly Label _batchStatus = new() { Name = "BatchProgressSummary", Dock = DockStyle.Fill, AutoEllipsis = true, UseMnemonic = false,
         Text = "Připravte obrázky a výstupní složku. Výchozí politika nepřepisuje existující soubory." };
     private readonly Dictionary<string, ImageBatchCsvRow> _outcomes = new(StringComparer.Ordinal);
@@ -55,8 +55,8 @@ internal sealed partial class ConverterWorkspace
         _openOutput.Click += (_, _) => OpenOutput();
         _showDetails.Click += (_, _) => ShowFullDetails();
         _list.DoubleClick += (_, _) => ShowFullDetails();
-        _tips.SetToolTip(_retry, "Nově naplánuje pouze vybrané chyby s aktuálním nastavením. Neurčitá publikace se neopakuje.");
-        _tips.SetToolTip(_exportCsv, "Všechny aktuální výsledky, také skryté filtrem. UTF-8, středník. Pouze nový soubor.");
+        _retry.ToolTipText = "Nově naplánuje pouze vybrané chyby s aktuálním nastavením. Neurčitá publikace se neopakuje.";
+        _exportCsv.ToolTipText = "Všechny aktuální výsledky, také skryté filtrem. UTF-8, středník. Pouze nový soubor.";
     }
     internal void StartBatch(bool retry = false)
     {
@@ -87,7 +87,7 @@ internal sealed partial class ConverterWorkspace
             var request = new ImageBatchRequest(sources.Select(i => new ImageBatchInput(i.Path) { ImportRoot = i.Root }), settings, _items.Select(i => i.Path)) { RootMap = rootMap };
             _batchWork = _batches.Start(request);
             LastBatchRequest = request; _runningSources = sources; _runningPaths = sources.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
-            _runningSettings = request.Settings; _cancelRequested = false;
+            _runningSettings = request.Settings; _cancelRequested = false; _lastProgress = null;
             _retryRootMaps = retry ? sources.ToDictionary(s => s.Path, s => _outcomes[s.Path].RootMap, StringComparer.Ordinal) : new(StringComparer.Ordinal);
             foreach (var source in sources) _outcomes.Remove(source.Path);
             SetStatus("Kontroluji aktuální zdroje a cílové úložiště. Složení dávky a nastavení jsou zamčené.");
