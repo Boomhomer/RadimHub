@@ -1,7 +1,9 @@
 # Návrh společné knihovny ImageProcessing
 
-Stav: návrh fáze A, zatím neimplementované produkční API. Realizace B vyžaduje
-výslovné schválení [reportu A](IMAGE_ENGINE_PHASE_A.md). Podrobné návaznosti,
+Stav: návrh z fáze A byl schválen a implementován ve fázi B v samostatné
+knihovně [RadimHub.ImageProcessing](../src/RadimHub.ImageProcessing/README.md).
+Skutečné kontrakty, omezení a ověření popisuje [report B](IMAGE_ENGINE_PHASE_B.md).
+Podrobné návaznosti,
 testy a akceptace jsou v [plánu](IMAGE_CONVERTER_PLAN.md).
 
 ## Projekty a reference
@@ -27,23 +29,27 @@ podporuje pouze Windows x64 kvůli zvolené nativní distribuci. Ve fázi B je n
 explicitně ošetřit architekturu procesu hostitele a x64 publish (případná změna
 PlatformTarget je integrace závislosti, nikoli změna modulového API).
 
-Probe fáze A je samostatný projekt mimo produkční solution a bez ProjectReference
-z aplikace. Nezavádí Magick.NET do distribuovaného Shellu. Projekt knihovny,
-reference a solution se změní teprve v B.
+Probe fáze A zůstává samostatný experiment mimo produkční solution. Ve fázi B
+jsou knihovna a její testovací projekt součástí solution; Image Converter má
+přímou referenci, která přenáší runtime assets a notices. Shell ani jeho projekt
+se nemění. Windows x64 je kontrolováno při použití enginu; publish používá RID
+win-x64. Knihovna má RuntimeIdentifiers=win-x64 pro stabilní locked restore
+v běžném buildu i při explicitním publish RID.
 
 ## Návrh API
 
-Následující podpisy vymezují kontrakt; nejde o hotové třídy:
+Implementované veřejné podpisy (token má také default hodnotu):
 
 ```csharp
 Task<ImageInspectionResult> InspectAsync(Stream input, CancellationToken token);
+Task<ImageInspectionResult> InspectFileAsync(string inputPath, CancellationToken token);
 Task<ImageConversionResult> ConvertAsync(
     Stream input, Stream output, ImageConversionOptions options, CancellationToken token);
 Task<ImageConversionResult> ConvertFileAsync(
     string inputPath, string outputPath, ImageConversionOptions options, CancellationToken token);
 ```
 
-Options budou neměnné records s validací celku: čtyři formáty; formátově
+Options jsou neměnné records s validací celku: čtyři formáty; formátově
 specifické quality/compression/lossless; resize mode, width/height/percent,
 AllowUpscale (default false), Fill/Crop anchor (center), padding/background;
 WhiteBorderTrim (default off, threshold, safety padding); metadata policy;

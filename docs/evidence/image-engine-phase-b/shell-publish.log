@@ -1,0 +1,15 @@
+  Zjišťují se projekty, které se mají obnovit...
+  Obnovil se projekt D:\Projects\RadimHub\src\RadimHub.Contracts\RadimHub.Contracts.csproj (v 169 ms).
+  Obnovil se projekt D:\Projects\RadimHub\src\RadimHub.Core\RadimHub.Core.csproj (v 181 ms).
+  Obnovil se projekt D:\Projects\RadimHub\src\Modules\Rozcestnik\Rozcestnik.Module\Rozcestnik.Module.csproj (v 181 ms).
+  Obnovil se projekt D:\Projects\RadimHub\src\RadimHub.Shell\RadimHub.Shell.csproj (v 327 ms).
+  Obnovil se projekt D:\Projects\RadimHub\src\Modules\ImageConverter\ImageConverter.Module\ImageConverter.Module.csproj (v 327 ms).
+  1 z 6 projektů jsou v aktuálním stavu pro obnovení.
+  RadimHub.Contracts -> D:\Projects\RadimHub\src\RadimHub.Contracts\bin\Release\net10.0-windows\RadimHub.Contracts.dll
+  RadimHub.ImageProcessing -> D:\Projects\RadimHub\src\RadimHub.ImageProcessing\bin\Release\net10.0\win-x64\RadimHub.ImageProcessing.dll
+  Rozcestnik.Module -> D:\Projects\RadimHub\src\Modules\Rozcestnik\Rozcestnik.Module\bin\Release\net10.0-windows\Rozcestnik.Module.dll
+  RadimHub.Core -> D:\Projects\RadimHub\src\RadimHub.Core\bin\Release\net10.0-windows\RadimHub.Core.dll
+  RadimHub.ImageProcessing -> D:\Projects\RadimHub\src\RadimHub.ImageProcessing\bin\Release\net10.0\RadimHub.ImageProcessing.dll
+  ImageConverter.Module -> D:\Projects\RadimHub\src\Modules\ImageConverter\ImageConverter.Module\bin\Release\net10.0-windows\ImageConverter.Module.dll
+  RadimHub.Shell -> D:\Projects\RadimHub\src\RadimHub.Shell\bin\Release\net10.0-windows\win-x64\RadimHub.Shell.dll
+  RadimHub.Shell -> D:\Projects\RadimHub\TestResults\image-processing\radimhub-win-x64\

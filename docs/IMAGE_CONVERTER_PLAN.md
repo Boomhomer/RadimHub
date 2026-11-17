@@ -1,7 +1,9 @@
 # Image Converter 0.2.0 — realizační plán
 
-Zadání je realizováno po schvalovaných fázích. Tento běh zahrnuje pouze plán a
-fázi A. Dokončení každé fáze znamená: sestavitelný projekt, skutečně provedené
+Zadání je realizováno po schvalovaných fázích. První běh zahrnul plán a A;
+po schválení uživatelem následovala B rozdělená na B1–B3. Stav a skutečné
+výsledky uvádí [report B](IMAGE_ENGINE_PHASE_B.md). C vyžaduje další schválení.
+Dokončení každé fáze znamená: sestavitelný projekt, skutečně provedené
 testy, vlastní code review, technický report, samostatný commit na větvi
 `feature/image-converter-0.2.0` a schválení uživatelem před další fází.
 Žádný merge do `main` bez výslovného souhlasu.

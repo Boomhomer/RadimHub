@@ -1,0 +1,94 @@
+using System.Collections.Immutable;
+
+namespace RadimHub.ImageProcessing;
+
+public enum ImageFileFormat { Jpeg, Png, WebP, Avif }
+public enum ImageResizeMode { None, Fit, Width, Height, Percentage, Pad, FillCrop }
+public enum ImageMetadataMode { Remove, Preserve }
+public enum ImageErrorCode
+{
+    InvalidOptions, InvalidStream, InvalidImage, UnsupportedFormat, UnsupportedAnimation,
+    UnsupportedBitDepth, UnsupportedColorSpace, UnsupportedFeature, ResourceLimit,
+    MissingColorProfile, Io, Collision, SourceDestinationConflict, UnsupportedPlatform,
+}
+
+public readonly record struct RgbaColor(byte R, byte G, byte B, byte A = 255)
+{
+    public static RgbaColor White => new(255, 255, 255);
+    public static RgbaColor Transparent => new(0, 0, 0, 0);
+}
+
+public sealed record ImageResizeOptions
+{
+    public ImageResizeMode Mode { get; init; }
+    public int? Width { get; init; }
+    public int? Height { get; init; }
+    public double? Percent { get; init; }
+    public bool AllowUpscale { get; init; }
+    public RgbaColor PaddingColor { get; init; } = RgbaColor.White;
+}
+
+public sealed record WhiteBorderTrimOptions
+{
+    public bool Enabled { get; init; }
+    public byte Threshold { get; init; } = 250;
+    public int Padding { get; init; } = 2;
+}
+
+public sealed record ImageConversionOptions
+{
+    public ImageFileFormat Format { get; init; } = ImageFileFormat.Jpeg;
+    public int Quality { get; init; } = 90;
+    public int PngCompression { get; init; } = 6;
+    public bool WebPLossless { get; init; }
+    public RgbaColor JpegBackground { get; init; } = RgbaColor.White;
+    public ImageResizeOptions Resize { get; init; } = new();
+    public WhiteBorderTrimOptions WhiteBorderTrim { get; init; } = new();
+    public ImageMetadataMode Metadata { get; init; } = ImageMetadataMode.Remove;
+    // GPS is removed even in Preserve mode unless explicitly opted in.
+    public bool PreserveGps { get; init; }
+}
+
+/// <summary>Request limits may only tighten the process-wide native ceiling.
+/// They do not reconfigure the native engine or other processors.</summary>
+public sealed record ImageProcessingLimits
+{
+    public long MaxInputBytes { get; init; } = 64L * 1024 * 1024;
+    public long MaxOutputBytes { get; init; } = 128L * 1024 * 1024;
+    public long MaxPixels { get; init; } = 32_000_000;
+    public int MaxDimension { get; init; } = 16_384;
+    public int MaxProfileBytes { get; init; } = 4 * 1024 * 1024;
+    public int MaxMetadataBytes { get; init; } = 8 * 1024 * 1024;
+    public int MaxContainerEntries { get; init; } = 4096;
+}
+
+public sealed record ImageProcessingError(ImageErrorCode Code, string Message, string? Detail = null);
+public sealed record ImageInformation(ImageFileFormat Format, int Width, int Height, int BitDepth,
+    bool HasAlpha, int Orientation, string ColorSpace, bool HasColorProfile)
+{
+    public int OrientedWidth => Orientation is >= 5 and <= 8 ? Height : Width;
+    public int OrientedHeight => Orientation is >= 5 and <= 8 ? Width : Height;
+    public int FrameCount => 1; // Only supported single-image inputs reach this result.
+}
+public sealed record ConvertedImage(ImageFileFormat Format, int Width, int Height, long BytesWritten,
+    TimeSpan Elapsed, ImmutableArray<string> Warnings, string? OutputPath = null);
+public sealed record ImageInspectionResult(ImageInformation? Image, ImageProcessingError? Error)
+{
+    public bool Succeeded => Image is not null && Error is null;
+}
+public sealed record ImageConversionResult(ConvertedImage? Image, ImageProcessingError? Error)
+{
+    public bool Succeeded => Image is not null && Error is null;
+}
+
+/// <summary>Configurations shared by a converter or a future downloader. No downloading/rendering occurs here.</summary>
+public static class ImageConversionPresets
+{
+    public static ImageConversionOptions ProductPhoto => new()
+    {
+        Format = ImageFileFormat.Jpeg, Quality = 90,
+        WhiteBorderTrim = new() { Enabled = true, Threshold = 250, Padding = 2 },
+        Resize = new() { Mode = ImageResizeMode.Fit, Width = 1000, Height = 1000 },
+    };
+    public static ImageConversionOptions EnergyLabel => new() { Format = ImageFileFormat.Jpeg, Quality = 80 };
+}

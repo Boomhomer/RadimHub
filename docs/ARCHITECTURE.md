@@ -1,7 +1,10 @@
 # Architektura
 
 Shell → Core a Contracts; Shell explicitně registruje projekty modulů.
-Core → Contracts. Každý modul → pouze Contracts. Moduly neznají Shell ani jiný modul.
+Core → Contracts. Moduly → Contracts; schválená úzká výjimka ve fázi B:
+Image Converter → také RadimHub.ImageProcessing. Moduly neznají Shell ani jiný modul.
+ImageProcessing je samostatná net10.0 knihovna bez WinForms a bez závislosti
+na Contracts/Core/Shellu/modulech. Podrobnosti: [obrazový engine](IMAGE_PROCESSING_ARCHITECTURE.md).
 
 IModule poskytuje ModuleInfo (ID, název, popis, textová ikona, verze a API),
 UserControl Screen, Initialize(ModuleContext), ApplyTheme, ShutdownAsync a Dispose.
@@ -72,7 +75,8 @@ omezenou historii dokončených úloh. Stavový panel čte snapshot přes UI tim
 Chyba úlohy se stane stavem Failed a oznámením, nikoli nepozorovanou výjimkou.
 
 Nový modul:
-1. Přidat samostatný projekt a referenci pouze na Contracts.
+1. Přidat samostatný projekt a referenci na Contracts; obrazové moduly mohou
+   přímo použít schválenou společnou ImageProcessing knihovnu.
 2. Implementovat IModule s unikátním bezpečným ID, vlastní obrazovkou a verzí z assembly.
 3. Přidat referenci v Shell.csproj a explicitní instanci v Program.cs.
 4. Přidat CHANGELOG a testy modulu; doplnit solution.

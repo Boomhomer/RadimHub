@@ -1,0 +1,7 @@
+{
+  "originalSha256": "D0A95D90AED4B7A0012C15363012639DB7F5F3099412027890E2C4305FAF63AA",
+  "modifiedSha256": "2B8D641AF2454E64EA2C0D475B2C47A82CD34B0D26C0E6EC5B4815EEE240B84E",
+  "allImageTestsPassed": true,
+  "nativeRebuildTested": false,
+  "method": "Changed reserved non-code DOS byte in a private copy of the published native DLL; actual codec API scenarios run with system-only PATH."
+}

@@ -1,0 +1,92 @@
+using System.Buffers.Binary;
+using ImageMagick;
+using RadimHub.ImageProcessing;
+using Fixtures = RadimHub.ImageEngine.Probe.Fixtures;
+using static Program;
+
+internal static class PreflightTests
+{
+    internal static async Task Run(Suite suite)
+    {
+        foreach (ImageFileFormat format in Enum.GetValues<ImageFileFormat>())
+            await suite.Run("B1 valid signature, dimensions and native ping: " + format, async () =>
+            {
+                using var input = System.IO.File.OpenRead(FilePath("input." + format));
+                var result = await Processor.InspectAsync(input);
+                Require(result.Succeeded && result.Image?.Format == format && result.Image.Width == 192 && result.Image.Height == 128, result.ToString());
+                Require(input.CanRead);
+            });
+        await suite.Run("B1 relative stream offset", async () =>
+        {
+            using var input = new MemoryStream(); input.Write(new byte[37]);
+            input.Write(System.IO.File.ReadAllBytes(FilePath("input.Png"))); input.Position = 37;
+            Require((await Processor.InspectAsync(input)).Succeeded);
+            Require(input.CanRead);
+        });
+        await suite.Run("B1 independent 16-bit PNG rejected before decode", async () =>
+        {
+            string path = FilePath("16bit.png"); Fixtures.Png(path, 17, 11, sixteenBit: true);
+            Error(await Processor.InspectFileAsync(path), ImageErrorCode.UnsupportedBitDepth);
+        });
+        await suite.Run("B1 APNG rejected despite reader first-image behavior", async () =>
+        {
+            string path = FilePath("animation.png"); Fixtures.Png(path, 32, 24, animated: true);
+            Error(await Processor.InspectFileAsync(path), ImageErrorCode.UnsupportedAnimation);
+        });
+        await suite.Run("B1 WebP animation flag and frames rejected", async () =>
+        {
+            string path = FilePath("animation.webp");
+            using (var frames = Frames()) frames.Write(path, MagickFormat.WebP);
+            Error(await Processor.InspectFileAsync(path), ImageErrorCode.UnsupportedAnimation);
+        });
+        await suite.Run("B1 AVIF sequence and primary-still variant rejected", async () =>
+        {
+            string path = FilePath("animation.avif");
+            using (var frames = Frames()) frames.Write(path, MagickFormat.Avif);
+            Error(await Processor.InspectFileAsync(path), ImageErrorCode.UnsupportedAnimation);
+            using (var file = new FileStream(path, FileMode.Open, FileAccess.Write)) { file.Position = 8; file.Write("avif"u8); }
+            Error(await Processor.InspectFileAsync(path), ImageErrorCode.UnsupportedAnimation);
+        });
+        await suite.Run("B1 high-depth AVIF rejected", async () =>
+        {
+            string path = FilePath("depth.avif");
+            using (var image = Fixtures.Patches(64, 48))
+            {
+                image.Depth = 12; image.Settings.SetDefine(MagickFormat.Heic, "speed", "8"); image.Write(path, MagickFormat.Avif);
+            }
+            Error(await Processor.InspectFileAsync(path), ImageErrorCode.UnsupportedBitDepth);
+        });
+        await suite.Run("B1 own dimension and input-byte limits", async () =>
+        {
+            var restricted = new ImageProcessor(new() { MaxPixels = 100 });
+            Error(await restricted.InspectFileAsync(FilePath("input.Png")), ImageErrorCode.ResourceLimit);
+            var small = new ImageProcessor(new() { MaxInputBytes = 16 });
+            Error(await small.InspectFileAsync(FilePath("input.Png")), ImageErrorCode.ResourceLimit);
+        });
+        await suite.Run("B1 PNG CRC and trailing bytes rejected", async () =>
+        {
+            byte[] png = System.IO.File.ReadAllBytes(FilePath("input.Png")); png[29] ^= 1;
+            using (var bad = new MemoryStream(png)) Error(await Processor.InspectAsync(bad), ImageErrorCode.InvalidImage);
+            using var trailing = new MemoryStream(); trailing.Write(System.IO.File.ReadAllBytes(FilePath("input.Png"))); trailing.WriteByte(1); trailing.Position = 0;
+            Error(await Processor.InspectAsync(trailing), ImageErrorCode.InvalidImage);
+        });
+        await suite.Run("B1 overflowing AVIF box rejected", async () =>
+        {
+            byte[] bytes = System.IO.File.ReadAllBytes(FilePath("input.Avif")); BinaryPrimitives.WriteUInt32BigEndian(bytes, uint.MaxValue);
+            using var input = new MemoryStream(bytes); Error(await Processor.InspectAsync(input), ImageErrorCode.InvalidImage);
+        });
+        await suite.Run("B1 already canceled token, caller stream remains open", async () =>
+        {
+            using var input = System.IO.File.OpenRead(FilePath("input.Png")); using var cancel = new CancellationTokenSource(); cancel.Cancel();
+            try { await Processor.InspectAsync(input, cancel.Token); throw new InvalidOperationException("Cancellation ignored"); }
+            catch (OperationCanceledException e) { Require(e.CancellationToken == cancel.Token && input.CanRead); }
+        });
+    }
+    internal static MagickImageCollection Frames()
+    {
+        var frames = new MagickImageCollection();
+        frames.Add(Fixtures.Patches(64, 48)); frames.Add(new MagickImage(MagickColors.Blue, 64, 48));
+        foreach (var frame in frames) { frame.AnimationDelay = 10; frame.Settings.SetDefine(MagickFormat.Heic, "speed", "8"); }
+        return frames;
+    }
+}

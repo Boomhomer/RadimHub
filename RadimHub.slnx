@@ -5,4 +5,6 @@
 <Project Path="src/Modules/Rozcestnik/Rozcestnik.Module/Rozcestnik.Module.csproj" />
 <Project Path="src/Modules/ImageConverter/ImageConverter.Module/ImageConverter.Module.csproj" />
 <Project Path="tests/RadimHub.Tests/RadimHub.Tests.csproj" />
+<Project Path="src/RadimHub.ImageProcessing/RadimHub.ImageProcessing.csproj" />
+<Project Path="tests/RadimHub.ImageProcessing.Tests/RadimHub.ImageProcessing.Tests.csproj" />
 </Solution>

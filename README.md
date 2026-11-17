@@ -17,6 +17,23 @@ dotnet run --project src/RadimHub.Shell --configuration Release
 Spustit lze také `src/RadimHub.Shell/bin/Release/net10.0-windows/RadimHub.Shell.exe`.
 Pro přenos na jiný počítač použijte celý výstup, nikoli pouze EXE.
 
+## Společný obrazový engine — fáze B
+
+`src/RadimHub.ImageProcessing` obsahuje samostatnou knihovnu 0.1.0 pro
+8bitové JPG/PNG/WebP/AVIF. Modul Image Converter ji zatím pouze referencuje;
+jeho UI zůstává placeholder. Fronta a pracovní UI jsou další schvalované fáze.
+Knihovna je bez WinForms; native engine vyžaduje Windows x64.
+
+```cmd
+tests\RadimHub.ImageProcessing.Tests\run-phase-b.cmd
+```
+
+[API a omezení](src/RadimHub.ImageProcessing/README.md),
+[report B](docs/IMAGE_ENGINE_PHASE_B.md),
+[distribuce a LGPL zdrojový doprovod](docs/IMAGE_PROCESSING_DISTRIBUTION.md).
+Před přenosem použít popsaný win-x64 publish se všemi notices a odpovídajícím
+zdrojovým doprovodem; nepřenášet pouze EXE nebo libovolný AnyCPU build adresář.
+
 ## Testy
 Bez externích testovacích balíčků, nenulový návratový kód při selhání:
 ```cmd

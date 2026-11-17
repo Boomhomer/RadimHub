@@ -1,0 +1,259 @@
+{
+  "complete": true,
+  "nativeRebuildTested": false,
+  "sourceArchives": [
+    {
+      "name": "dlemstra-Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd.zip",
+      "ArchiveUrl": "https://codeload.github.com/dlemstra/Magick.Native/zip/ce236bfba506817317517c3d6113b5566ecd03cd",
+      "bytes": 170425,
+      "sha256": "DAB19F74F5F5C5177B255B7716028160D1F558BB03A1BB408EC9D2EB7D7F3FB9"
+    },
+    {
+      "name": "dlemstra-Magick.NET-80d8318173db37bd2ee9f3b53c4c736a1267e689.zip",
+      "ArchiveUrl": "https://codeload.github.com/dlemstra/Magick.NET/zip/80d8318173db37bd2ee9f3b53c4c736a1267e689",
+      "bytes": 18416461,
+      "sha256": "B9D68ACA579CEE83539C7D91319EAA4A0AD421F5335C2948677DFBF110A0FF7C"
+    },
+    {
+      "name": "ImageMagick-aom-949b2083094619a8cf6491938d47e6c4804ed108.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/aom/zip/949b2083094619a8cf6491938d47e6c4804ed108",
+      "bytes": 7745079,
+      "sha256": "55AF43DB9B08AEFF59707CE8CD23FF76D0A6AE798488B1273EE109B306983ABC"
+    },
+    {
+      "name": "ImageMagick-brotli-62877063ab55b3494bdee9d1239156754aed6413.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/brotli/zip/62877063ab55b3494bdee9d1239156754aed6413",
+      "bytes": 743346,
+      "sha256": "7D0296BCA7BBE3AFCBCFF6C16C195E8A318084C537FC50240B35B682FD3F725F"
+    },
+    {
+      "name": "ImageMagick-bzip2-abffe764f875f71d051efb19d4c83139375f82d7.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/bzip2/zip/abffe764f875f71d051efb19d4c83139375f82d7",
+      "bytes": 834766,
+      "sha256": "7EDCE89FDCAB36E334CC4C6FC89027BF914F47FE8706CF85A96638386BEB0AED"
+    },
+    {
+      "name": "ImageMagick-cairo-4334da83d8f44abe5aab1a11956e3f8e6e58eac7.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/cairo/zip/4334da83d8f44abe5aab1a11956e3f8e6e58eac7",
+      "bytes": 52152503,
+      "sha256": "BFF402249A1A2BAD97A8A9B280A7FDBDEC0EA0DBC7EE651D65AD9AF7411D8D97"
+    },
+    {
+      "name": "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/Configure/zip/cd4f71087861df15d781fb90b33556393825cf40",
+      "bytes": 6814229,
+      "sha256": "7D513059A6567CEBDBFEE70800F6C79435156D90FB4FA3D4A0C24C4534687C68"
+    },
+    {
+      "name": "ImageMagick-croco-178785cdc6faecad555a4e6fe4fda2b625046e8e.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/croco/zip/178785cdc6faecad555a4e6fe4fda2b625046e8e",
+      "bytes": 357486,
+      "sha256": "841B871C9F29F0E35059BCC7694E333D171E7B3E60304CEF7E3D4FBEADE44025"
+    },
+    {
+      "name": "ImageMagick-de265-5a0bf9f624d810de6af20e41ac3cfd92bf7de508.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/de265/zip/5a0bf9f624d810de6af20e41ac3cfd92bf7de508",
+      "bytes": 429210,
+      "sha256": "D3B6A89DFC936333746D16AEEFE432F511A7F8D430217B3DA7524D893F69F460"
+    },
+    {
+      "name": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/Dependencies/zip/8889f5cd9f0e0c1937a89350d95078d28a647a41",
+      "bytes": 56254,
+      "sha256": "E9C073B00AD1A1687C376E597FDECB844845DAD0EC6F75F16B411F93B46205BD"
+    },
+    {
+      "name": "ImageMagick-exr-85a96b21d3cdcae99fbea6f32f62eba9ca4a9fdd.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/exr/zip/85a96b21d3cdcae99fbea6f32f62eba9ca4a9fdd",
+      "bytes": 26389563,
+      "sha256": "FDB40337337EDE8B712CAFFECBC2E51E5AE0149D1EDB511CA6CF9D909F914636"
+    },
+    {
+      "name": "ImageMagick-ffi-91982d4ac97b179dd1fb878caef2ed2847bc38b6.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/ffi/zip/91982d4ac97b179dd1fb878caef2ed2847bc38b6",
+      "bytes": 1975747,
+      "sha256": "B87A52212715EB2389B22C8A5ED45CC261D75FF51F238779C209CE7C91B7196A"
+    },
+    {
+      "name": "ImageMagick-fontconfig-943048d94dfa3d7d4a213f36f9ef7af988397cd4.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/fontconfig/zip/943048d94dfa3d7d4a213f36f9ef7af988397cd4",
+      "bytes": 1204293,
+      "sha256": "35B1664BC001795EB1F7BEDD8870077941DC1FDEDC4278A1CE85F1765892B42D"
+    },
+    {
+      "name": "ImageMagick-freetype-c872866d7b45c6926d82a636c3f9055472e6c334.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/freetype/zip/c872866d7b45c6926d82a636c3f9055472e6c334",
+      "bytes": 4901510,
+      "sha256": "B6CB64D9045B201E1819B27B2B6CCAAAA99947312BA1F2A028608B1A90F02CF2"
+    },
+    {
+      "name": "ImageMagick-fribidi-a51f6765d9bfafab1f7bd3f5f507ccf1eac6be6b.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/fribidi/zip/a51f6765d9bfafab1f7bd3f5f507ccf1eac6be6b",
+      "bytes": 2843010,
+      "sha256": "B6A6F3C34FF8B0C51A505519D9D334CB8ED9B2A38731DF62B78617CB283B07BC"
+    },
+    {
+      "name": "ImageMagick-gdk-pixbuf-92a234886a0337480770ef93dc74ea920bf39ab3.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/gdk-pixbuf/zip/92a234886a0337480770ef93dc74ea920bf39ab3",
+      "bytes": 7135776,
+      "sha256": "4B1C04D454011F8C77A62C9B848684D67949510B4CC0508EC026F46C531896B7"
+    },
+    {
+      "name": "ImageMagick-glib-ea0118ca0d408473d320b21262a1cdc6ce3e5f40.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/glib/zip/ea0118ca0d408473d320b21262a1cdc6ce3e5f40",
+      "bytes": 9594713,
+      "sha256": "2A51ADE72938200A0A5EA5BB69D0F96EEB57E3B7BE86DDBF540D3922480FE9A2"
+    },
+    {
+      "name": "ImageMagick-harfbuzz-c77409b255cbce3e39210681dfad9ba93eadbcbe.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/harfbuzz/zip/c77409b255cbce3e39210681dfad9ba93eadbcbe",
+      "bytes": 43838260,
+      "sha256": "E92A29ADD733EFD0B6D5C296CD6108C829327AD0DD6B41B0426B75139289626E"
+    },
+    {
+      "name": "ImageMagick-heif-498042a72e805c50e5e84b57e15327f3cfdf6a63.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/heif/zip/498042a72e805c50e5e84b57e15327f3cfdf6a63",
+      "bytes": 3084923,
+      "sha256": "078F085A2539DE6C37C6FE30FA9E517A279C459F8D933DA3923F8C498A26DD4B"
+    },
+    {
+      "name": "ImageMagick-highway-e1a586af5be6358bb983ff608f9678a622209ca3.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/highway/zip/e1a586af5be6358bb983ff608f9678a622209ca3",
+      "bytes": 3918814,
+      "sha256": "4A0DAD9D520F112E9722EAEBE14A0249AAB1A80EC9DAA3BDB63558F3BF14B8A0"
+    },
+    {
+      "name": "ImageMagick-ImageMagick-5d1bcc55f2c83bc2ff802118b7369756610f3ad4.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/ImageMagick/zip/5d1bcc55f2c83bc2ff802118b7369756610f3ad4",
+      "bytes": 16881741,
+      "sha256": "3A03FB7199E3D3DAC54DFC23625A06917C318A19EAB45F3D3544B4730F106D15"
+    },
+    {
+      "name": "ImageMagick-imath-1ec391453dd33f3432018d3a266e3d177a705235.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/imath/zip/1ec391453dd33f3432018d3a266e3d177a705235",
+      "bytes": 879270,
+      "sha256": "E6C3614498B844DA6A65AB51A976B356827F18CEEB1D88895151EA8C653841BE"
+    },
+    {
+      "name": "ImageMagick-jpeg-turbo-ea2dd9d26a47da90c87a3ab57f6ac7f85977be83.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/jpeg-turbo/zip/ea2dd9d26a47da90c87a3ab57f6ac7f85977be83",
+      "bytes": 3068440,
+      "sha256": "AB97C10800BEEFBA68E8DDCE95CDA5DD16223C8224B28C0608D04887F39F3006"
+    },
+    {
+      "name": "ImageMagick-jpeg-xl-8503118ff13ab8b11680296900da3361d6703dc1.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/jpeg-xl/zip/8503118ff13ab8b11680296900da3361d6703dc1",
+      "bytes": 2194548,
+      "sha256": "C464263728EC1B996593ED4CDA7CA6AEC24E994FD80C2172A753BB38E2A18D88"
+    },
+    {
+      "name": "ImageMagick-lcms-d261ab6fda30fd7578a2ce7ace5c0b2c7d3fc0b8.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/lcms/zip/d261ab6fda30fd7578a2ce7ace5c0b2c7d3fc0b8",
+      "bytes": 5967632,
+      "sha256": "460CDBE7A0AC7384126632471337B88947344A9BDFC29AFB1A81D53740F4584F"
+    },
+    {
+      "name": "ImageMagick-lqr-a2e9e8b5b41bf0569f51482707a12d354a086f3a.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/lqr/zip/a2e9e8b5b41bf0569f51482707a12d354a086f3a",
+      "bytes": 687962,
+      "sha256": "DAC0182D53A109B7FF015F423EE135E4FFD185F420FB1C3E72D5AA185BA98436"
+    },
+    {
+      "name": "ImageMagick-lzma-131e9a49425f51b8dd8710c57fbaa527baed3989.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/lzma/zip/131e9a49425f51b8dd8710c57fbaa527baed3989",
+      "bytes": 3408460,
+      "sha256": "60C85B44A56BEEF5AA0A889E39E3382082A29FD52ED4BA2A4F1FBEDE6159E03F"
+    },
+    {
+      "name": "ImageMagick-openh264-8f7d29ca929a6b66682c0a5889a62a68c0cfa486.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/openh264/zip/8f7d29ca929a6b66682c0a5889a62a68c0cfa486",
+      "bytes": 60834460,
+      "sha256": "DEA5325760DACAEB20B31C8D6B233199D642807E0A7A4918A2A5835756A043DF"
+    },
+    {
+      "name": "ImageMagick-openjpeg-97ce1d10749b1a02d657eae491e80c572ca183b2.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/openjpeg/zip/97ce1d10749b1a02d657eae491e80c572ca183b2",
+      "bytes": 2527715,
+      "sha256": "00F0715560DF6DE53509D89C8D649174F37E099DBD06D4A3115576A501E22B15"
+    },
+    {
+      "name": "ImageMagick-openjph-c1a1ffc1e3f90eb9397407f1f545a47e01390aef.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/openjph/zip/c1a1ffc1e3f90eb9397407f1f545a47e01390aef",
+      "bytes": 692624,
+      "sha256": "476B46579A99A69A99383031307F51D9725D9F6A22A55CFA29413BD9927B7539"
+    },
+    {
+      "name": "ImageMagick-pango-0b1e4536e0005f3c36b523c17ea12322490efd45.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/pango/zip/0b1e4536e0005f3c36b523c17ea12322490efd45",
+      "bytes": 883752,
+      "sha256": "F6EFE59FEBEF54D9088C4FB3BD9E5606ADBFDC8EBE4052E96D793EF463795AF2"
+    },
+    {
+      "name": "ImageMagick-pixman-f7b55a8d3c39380724da9fbdef72ad70be800efc.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/pixman/zip/f7b55a8d3c39380724da9fbdef72ad70be800efc",
+      "bytes": 937911,
+      "sha256": "319801CAF0F797AA26A72A89C4C2448742838351CBAA12AC2438BB3F9DED515D"
+    },
+    {
+      "name": "ImageMagick-png-1ccb8b78643c7ad5360f00719a1e952ce0be7a53.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/png/zip/1ccb8b78643c7ad5360f00719a1e952ce0be7a53",
+      "bytes": 1935628,
+      "sha256": "3834F1077E1BF700BABEE9D66053F6672C8BC239FC9160C1B896E8E347FEB09A"
+    },
+    {
+      "name": "ImageMagick-raqm-a699b8b7838acb4ac8d5891f42ecf3d84a00a9ad.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/raqm/zip/a699b8b7838acb4ac8d5891f42ecf3d84a00a9ad",
+      "bytes": 359806,
+      "sha256": "0913C2218405A52DD3C1ADE08810B9FBE547221A1CE4396EB190F0AA3D2E9FA4"
+    },
+    {
+      "name": "ImageMagick-raw-71399d76efc3fa915bf3fb01ddede994b549a80a.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/raw/zip/71399d76efc3fa915bf3fb01ddede994b549a80a",
+      "bytes": 763262,
+      "sha256": "B94009B8C4B3F1FB3F96670500F03FC015ECEB6E942A23B30F5B45FD3EE411AD"
+    },
+    {
+      "name": "ImageMagick-rsvg-7415a6765db7554ba6f0f1b3dcb0877f36ff581b.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/rsvg/zip/7415a6765db7554ba6f0f1b3dcb0877f36ff581b",
+      "bytes": 2408605,
+      "sha256": "DD971A2ED14E7FD4B22C9D50AFE594EC8CB9902BF74118E8A56A8074B6CFC139"
+    },
+    {
+      "name": "ImageMagick-tiff-3021cd03440ba6954f8bdf2b7ad4557a36092cd8.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/tiff/zip/3021cd03440ba6954f8bdf2b7ad4557a36092cd8",
+      "bytes": 3050973,
+      "sha256": "6285AA8B85DF3ECFBF922DFF56E532A929DCF98FB3CE5CF7637CD726A8EBF007"
+    },
+    {
+      "name": "ImageMagick-webp-b981ef267195cb12f2cb97e4dd23e12a1323a4ce.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/webp/zip/b981ef267195cb12f2cb97e4dd23e12a1323a4ce",
+      "bytes": 4062854,
+      "sha256": "68CF734F51E8F28DE43EF782F19CC29885CCDFC628897E46338CBFDFE08BA241"
+    },
+    {
+      "name": "ImageMagick-xml-3ba73c8312b7ac88adc1a2e62df13d0827e93a0f.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/xml/zip/3ba73c8312b7ac88adc1a2e62df13d0827e93a0f",
+      "bytes": 4211589,
+      "sha256": "27DC8296481FC6CC76581E8D79A9BA964F375939370F45F7E4A20124D68C262D"
+    },
+    {
+      "name": "ImageMagick-zip-4fb2753af4c718080b62fbadda0e99fd9178ab6a.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/zip/zip/4fb2753af4c718080b62fbadda0e99fd9178ab6a",
+      "bytes": 2232954,
+      "sha256": "B970E323413234A0479DD856739791539F5D38FDEF562BF86667169C34928BA0"
+    },
+    {
+      "name": "ImageMagick-zlib-e42706934e4e7564d960031ae62ff29d918ee06d.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/zlib/zip/e42706934e4e7564d960031ae62ff29d918ee06d",
+      "bytes": 1684778,
+      "sha256": "F2529C29542276C87048DDE2876D73310C16AFC839F8A86E288712366696721D"
+    },
+    {
+      "name": "ImageMagick-zstd-4d5752ffeca8defb48ad744274f4f76b2866d71d.zip",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/zstd/zip/4d5752ffeca8defb48ad744274f4f76b2866d71d",
+      "bytes": 2788441,
+      "sha256": "A747E0FB2188B2BB5E3B0DEDC477F8DBE823930639388CAC4033085AB5E1A2A4"
+    }
+  ],
+  "note": "Distribute with the full notices and LGPL instructions; not a claim of an independently reproduced native build."
+}

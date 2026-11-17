@@ -1,0 +1,8 @@
+  Zjišťují se projekty, které se mají obnovit...
+  Všechny projekty jsou v aktuálním stavu pro obnovení.
+
+Použily se následující zdroje:
+   https://api.nuget.org/v3/index.json
+   C:\Program Files (x86)\Microsoft SDKs\NuGetPackages\
+
+Daný projekt RadimHub.ImageProcessing nemá při aktuálních zdrojích žádné zranitelné balíčky.

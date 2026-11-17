@@ -1,0 +1,48 @@
+PASS: UI: always home, open both modules, preserve drafts, themes and internal sidebar
+PASS: UI: demo work survives switching and shutdown releases controls
+PASS: UI: integrated Rozcestnik sidebar, group dialog, adding links and view preferences
+PASS: UI: Shell never recolors module-owned controls
+PASS: UI: noncooperative work vetoes close and keeps its owner alive
+PASS: UI: late module cleanup keeps controls alive and close can be retried
+PASS: UI: canceled cleanup is reported and never authorizes disposal
+PASS: UI: failed cleanup is reported and never authorizes disposal
+PASS: UI: module TimeoutException is a failure, not a wait timeout
+PASS: UI: cleanup failure after timeout updates status without another close
+PASS: UI: stale generation is disposed and current generation receives shared metadata
+PASS: UI: completing blocked scan after form disposal is safe
+PASS: UI: scan failure displays unavailable metadata
+PASS: UI: Tiles/List/Condensed, columns, groups, search, sorting and scrolling
+PASS: UI: failed group edit restores groups, assignments and original preferences
+PASS: UI: successful group edit removes orphan preferences in memory and on disk
+PASS: UI: refused close restores Shell and retains tray (tray)
+PASS: UI: refused close restores Shell and retains tray (cross)
+PASS: UI: refused close restores Shell and retains tray (hidden)
+PASS: UI: refused close restores Shell and retains tray (metadata)
+PASS: UI: activation callback queued during disposal is harmless
+PASS: UI: minimum workspace keeps original controls accessible
+PASS: UI: Shell cards and Home preserve real module state
+PASS: UI: Shell palettes switch without painting module controls
+PASS: UI: settings dialog confirms or cancels theme changes
+PASS: UI: responsive cards wrap long text and many modules
+PASS: UI: minimum Shell keeps navigation and all cards reachable
+PASS: UI: Tab, Space and Enter activate accessible Shell buttons
+PASS: UI: full task errors remain available in status details
+PASS: UI: known module visual profiles and unknown fallback are independent
+PASS: UI: card text, CTA and primary buttons retain readable contrast
+PASS: UI: each card highlights its artwork and exposes a keyboard focus ring
+PASS: UI: two module posters fill a centered row on a wide window
+PASS: UI: Rozcestnik remembers first theme and isolates module instances
+PASS: UI: theme changes preserve search, group, scroll, controls and original JSON in all views
+PASS: UI: Rozcestnik custom controls and important text use readable current palette
+PASS: UI: module dialogs, rich text and menus follow live theme changes
+PASS: UI: theme changes do not cancel or duplicate folder scans
+PASS: UI: navigation, schema-4 saving and shutdown survive repeated theme changes
+PASS: UI: official Shell icon reaches native window and survives refused shutdown
+PASS: UI: Rozcestnik retains its own tray identity across navigation and themes
+PASS: UI: branded About dialog, themes, versions, keyboard and live header
+PASS: UI: packaged Shell branding works without any assets directory
+PASS: UI: sidebar uses accessible vector mark, original texts and original tray icon
+PASS: UI: module identity follows themes without rebuilding workspace or changing data
+PASS: UI: sidebar mark, labels and navigation fit minimum and wide windows
+PASS: UI: large artwork fills sidebar brand background and keeps text readable
+RESULT: 47 passed, 0 failed
