@@ -5,8 +5,11 @@ po schválení uživatelem následovala B rozdělená na B1–B3. Stav a skuteč
 výsledky uvádí [report B](IMAGE_ENGINE_PHASE_B.md). Uživatel schválil B a realizaci
 C1–C3; implementaci a důkazy popisuje [report C](IMAGE_ENGINE_PHASE_C.md).
 Po nezávislém review C1–C3 uživatel vyžádal ještě C4 před D. Připraven je
-[technický návrh C4](IMAGE_CONVERTER_C4_PROPOSAL.md); jeho implementace čeká na
-výslovné schválení. D zůstává nezahájená a vyžaduje vlastní další schválení.
+[technický návrh C4](IMAGE_CONVERTER_C4_PROPOSAL.md) byl schválen ve variantě A
+na commitu `cbd18a05c8460b443ed4e881e025bbc6f7694b10`. Implementace a dostupné
+ověření jsou v [reportu C4](IMAGE_ENGINE_PHASE_C4.md). C4d zůstává otevřená
+pro skutečný vzdálený SMB server a výpadkové scénáře; produkční remote profil
+není povolen. D zůstává nezahájená a vyžaduje vlastní další schválení.
 Dokončení každé fáze znamená: sestavitelný projekt, skutečně provedené
 testy, vlastní code review, technický report, samostatný commit na větvi
 `feature/image-converter-0.2.0` a schválení uživatelem před další fází.

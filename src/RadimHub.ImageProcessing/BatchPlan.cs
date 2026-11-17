@@ -7,17 +7,19 @@ internal sealed record PlannedSource(int Index, string Path, string OutputPath, 
 
 internal sealed class BatchPlan : IDisposable
 {
-    internal readonly DirectoryPins Directories = new();
+    internal readonly DirectoryPins Directories;
     internal readonly List<PlannedSource> Sources = [];
-    internal readonly HashSet<WindowsFileSafety.Identity> Identities = [];
+    internal readonly HashSet<StorageIdentity> Identities = [];
     internal readonly HashSet<string> Paths = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<SafeFileHandle> _sourceNodes = [];
-    private readonly HashSet<string> _seenPaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, StorageIdentity> _seenPaths = new(StringComparer.OrdinalIgnoreCase);
+    private int _aliases;
+    private BatchPlan(RemoteLabScope? lab) => Directories = new(lab);
     private int _entries;
     internal int Duplicates;
     private static bool Candidate(string path) => Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp" or ".avif";
 
-    internal static BatchPlan Create(ImageBatchRequest request, CancellationToken token)
+    internal static BatchPlan Create(ImageBatchRequest request, CancellationToken token, RemoteLabScope? lab = null)
     {
         Validation.Require(OperatingSystem.IsWindows() && Environment.Is64BitProcess, ImageErrorCode.UnsupportedPlatform, "Dávka vyžaduje Windows x64.");
         var settings = request.Settings;
@@ -26,20 +28,20 @@ internal sealed class BatchPlan : IDisposable
             Enum.IsDefined(settings.OutputMode) && Enum.IsDefined(settings.CollisionPolicy) && settings.Workers is >= 1 and <= 8 &&
             settings.QueueCapacity is >= 1 and <= 256 && settings.MaxSources is >= 1 and <= 100_000,
             ImageErrorCode.InvalidOptions, "Neplatná konfigurace dávky.");
-        string? output = settings.OutputMode == BatchOutputMode.ConvertedBesideSource ? null : SafeFiles.FullPath(settings.OutputDirectory!);
-        var plan = new BatchPlan();
+        string? output = settings.OutputMode == BatchOutputMode.ConvertedBesideSource ? null : WindowsFileSafety.ResolveMappedPath(settings.OutputDirectory!);
+        var plan = new BatchPlan(lab);
         try
         {
-            var roots = new Dictionary<WindowsFileSafety.Identity, string>();
+            var roots = new Dictionary<StorageIdentity, string>();
             var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var input in request.Inputs)
             {
                 token.ThrowIfCancellationRequested();
-                string path = SafeFiles.FullPath(input.Path);
+                string path = WindowsFileSafety.ResolveMappedPath(input.Path);
                 bool folder = Directory.Exists(path);
                 string root = folder ? path : Path.GetDirectoryName(path)!;
                 var pinned = plan.Directories.Pin(root);
-                var rootId = WindowsFileSafety.Id(pinned.Handle);
+                var rootId = pinned.Facts.Identity(pinned.Handle);
                 if (!roots.TryGetValue(rootId, out string? label))
                 {
                     string stem = Path.GetFileName(root.TrimEnd('\\'));
@@ -52,8 +54,7 @@ internal sealed class BatchPlan : IDisposable
                 foreach (string file in files)
                 {
                     token.ThrowIfCancellationRequested();
-                    if (!plan._seenPaths.Add(file)) { plan.Duplicates++; continue; }
-                    Validation.Require(plan._seenPaths.Count <= settings.MaxSources * 8L, ImageErrorCode.ResourceLimit, "Překročen limit aliasů dávky.");
+                    Validation.Require(++plan._aliases <= settings.MaxSources * 8L, ImageErrorCode.ResourceLimit, "Překročen limit aliasů dávky.");
                     string parent = Path.GetDirectoryName(file)!;
                     plan.Directories.Pin(parent);
                     // Keep the symlink node itself as well as the resolved stream alive.
@@ -63,10 +64,20 @@ internal sealed class BatchPlan : IDisposable
                     bool retained = false;
                     try
                     {
-                        string canonical = WindowsFileSafety.FinalPath(stream.SafeFileHandle);
-                        plan.Directories.Pin(Path.GetDirectoryName(canonical)!);
+                        var facts = WindowsFileSafety.Describe(stream.SafeFileHandle);
+                        facts.Require(StorageUse.ReadSource, lab);
+                        string canonical = facts.Path;
+                        if (facts.Normalized) plan.Directories.Pin(Path.GetDirectoryName(canonical)!);
+                        var identity = facts.Identity(stream.SafeFileHandle);
+                        if (plan._seenPaths.TryGetValue(file, out var seen))
+                            Validation.Require(seen == identity, ImageErrorCode.UnsupportedFeature,
+                                "Stejně porovnávané cesty označují různé soubory; nelze bezpečně deduplikovat.");
+                        else plan._seenPaths.Add(file, identity);
+                        Validation.Require(plan.Identities.All(i => i.Domain == identity.Domain ||
+                            i.Domain.StartsWith("local:", StringComparison.Ordinal) && identity.Domain.StartsWith("local:", StringComparison.Ordinal)),
+                            ImageErrorCode.UnsupportedFeature, "Nelze prokázat vztah domén zdrojů pro fyzickou deduplikaci této smíšené dávky.");
                         plan.Paths.Add(file); plan.Paths.Add(canonical);
-                        if (!plan.Identities.Add(WindowsFileSafety.Id(stream.SafeFileHandle))) { plan.Duplicates++; continue; }
+                        if (!plan.Identities.Add(identity)) { plan.Duplicates++; continue; }
                         Validation.Require(plan.Sources.Count < settings.MaxSources, ImageErrorCode.ResourceLimit, "Překročen limit zdrojů dávky.");
                         string directory = settings.OutputMode switch
                         {
@@ -88,12 +99,12 @@ internal sealed class BatchPlan : IDisposable
     private IEnumerable<string> Enumerate(string root, bool recursive, int limit, CancellationToken token)
     {
         var pending = new Stack<string>(); pending.Push(root);
-        var visited = new HashSet<WindowsFileSafety.Identity>();
+        var visited = new HashSet<StorageIdentity>();
         while (pending.TryPop(out string? directory))
         {
             token.ThrowIfCancellationRequested();
             var pinned = Directories.Pin(directory);
-            if (!visited.Add(WindowsFileSafety.Id(pinned.Handle))) continue;
+            if (!visited.Add(pinned.Facts.Identity(pinned.Handle))) continue;
             foreach (string path in Directory.EnumerateFileSystemEntries(directory))
             {
                 token.ThrowIfCancellationRequested();

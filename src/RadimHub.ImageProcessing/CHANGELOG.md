@@ -1,5 +1,17 @@
 # RadimHub.ImageProcessing
 
+## 0.1.0 — C4a–C4c, otevřená C4d, 2026-11-17
+
+- Oddělené schopnosti čtení/publikace, scoped identity, UNC normalizace a pevné
+  mapování výstupu; case-sensitive aliasy se neztrácejí textovou deduplikací.
+- Nové cíle pod Skip/Number/Overwrite bez TxF; transakce pouze pro existující
+  místní NTFS cíl. Hotové encoded bytes se přebírají přes vlastní handle.
+- Explicitní PublicationUncertain, zákaz nebezpečného cleanup/retry a zachování
+  skutečného TaskService lifetime. Ochrana i před neověřeným single-file save.
+- Native alternativy nebyly přijaty jako fallback. Skutečný SMB loopback lab
+  nenahrazuje vzdálenou kvalifikaci; produkční remote profil zůstává uzavřený.
+- C4 není dokončená a UI D nevzniká; verze ani nativní kodek se nemění.
+
 ## 0.1.0 — doplnění fáze C, 2026-11-17
 
 - Neměnná dávka, soubory/složky/rekurze, Windows file ID a deduplikace aliasů.

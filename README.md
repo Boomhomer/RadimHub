@@ -23,8 +23,10 @@ Pro přenos na jiný počítač použijte celý výstup, nikoli pouze EXE.
 8bitové JPG/PNG/WebP/AVIF a dávkový engine s bounded frontou. Modul jej eviduje
 přes TaskService; jeho UI zůstává placeholder do schválení fáze D.
 Knihovna je bez WinForms; native engine vyžaduje Windows x64.
-Dávkové file API podporuje místní NTFS a explicitní overwrite navíc dostupné
-TxF. Při nedostupnosti bezpečně odmítne zápis bez fallbacku; default nepřepisuje.
+Dávkové file API podporuje místní NTFS. Explicitní overwrite potřebuje
+TxF pouze pro nahrazení již existujícího místního cíle. Nové cíle fungují bez
+transakce; default nepřepisuje. [C4](docs/IMAGE_ENGINE_PHASE_C4.md) zatím nemá
+dokončenou vzdálenou SMB kvalifikaci; produkční remote profil zůstává uzavřený.
 
 ```cmd
 tests\RadimHub.ImageBatch.Tests\run-phase-c.cmd

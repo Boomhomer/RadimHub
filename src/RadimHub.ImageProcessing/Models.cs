@@ -10,6 +10,7 @@ public enum ImageErrorCode
     InvalidOptions, InvalidStream, InvalidImage, UnsupportedFormat, UnsupportedAnimation,
     UnsupportedBitDepth, UnsupportedColorSpace, UnsupportedFeature, ResourceLimit,
     MissingColorProfile, Io, Collision, SourceDestinationConflict, UnsupportedPlatform,
+    PublicationUncertain,
 }
 
 public readonly record struct RgbaColor(byte R, byte G, byte B, byte A = 255)

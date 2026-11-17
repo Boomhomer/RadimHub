@@ -24,13 +24,26 @@ ImageBatchResult batch = await new ImageBatchEngine().RunAsync(request,
 Výchozí policy je Skip, dva pracovníci a fronta 8. Snímky vstupů/nastavení jsou
 neměnné. Deduplikace používá Windows file ID; všechny zdroje jsou otevřené
 a chráněné před prvním výstupem. Batch file API podporuje místní NTFS s běžnými
-case-insensitive adresáři. Explicitní Overwrite navíc potřebuje dostupné TxF;
-Microsoft tuto technologii nedoporučuje pro nové použití a může ji odstranit.
-Nedostupnost znamená bezpečné odmítnutí. Skip/Number TxF nepotřebují.
-Detaily a důkazy: [report C](../../docs/IMAGE_ENGINE_PHASE_C.md).
+case-insensitive cílovými adresáři. TxF potřebuje pouze nahrazení již existujícího
+místního NTFS cíle. Skip/Number i nový cíl pod Overwrite fungují bez TxF;
+pozdní kolize nového cíle nezapíná replace. Nedostupnost TxF odmítne pouze
+existující overwrite. Podrobnosti: [report C](../../docs/IMAGE_ENGINE_PHASE_C.md)
+a [aktuální report C4](../../docs/IMAGE_ENGINE_PHASE_C4.md).
 Výsledek vrací Canceled a stavy všech naplánovaných položek; dokončené soubory
 zůstávají dokončené i při pozdějším zrušení dávky. Chyba plánu je `batch.Error`
 a žádné výstupy; jednotlivé chyby jsou v `batch.Items`.
+
+C4a–C4c oddělují schopnosti operací, scoped identity a UNC/mapované názvy.
+**C4d zůstává otevřená:** produkční engine zatím nemá kvalifikovaný vzdálený
+profil a dávkové SMB operace bezpečně odmítá. Interní loopback lab není povolení
+libovolného NAS. Čtení case-sensitive místního zdroje je možné, pokud se při
+plánování neobjeví nerozlišitelné cesty s různými ID; takový plán se nevynechá
+potichu. Výstup nadále vyžaduje ověřená pravidla jmen.
+
+Položka s `ImageErrorCode.PublicationUncertain` je Failed: není jisté, zda server
+publikoval. Nesmazat temp/finální cestu ani automaticky neopakovat Number.
+Diagnostika obsahuje možná umístění; při nedostupném serveru nelze slíbit
+okamžitý úklid. TaskService tuto chybu neoznačí jako prosté Canceled.
 
 ## Jednotlivé obrazy
 
@@ -75,6 +88,7 @@ streamy. Budoucí PDF renderer předá až bitmapový stream stránky, nikdy PDF
   odmítne, včetně source/hardlink aliasu. Temp ve stejném cílovém adresáři,
   flush(true), File.Move bez overwrite. Závod o jméno má jednoho vítěze.
   Jde pouze o vytvoření nového cíle; další politiky nabízí dávkové API C.
+  Výstupní adresář se také připne a ověří; neověřený remote save se nepovoluje.
 - Chyba vrací `ImageProcessingError` s kódem, českým textem a případným
   technickým detailem. Wanted cancel vyhazuje OperationCanceledException
   s předaným tokenem; kontroluje se také po návratu native operace a I/O.

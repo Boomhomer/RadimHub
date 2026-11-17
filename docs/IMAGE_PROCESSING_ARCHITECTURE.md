@@ -10,8 +10,13 @@ Fáze C přidává UI-neutral `ImageBatchEngine` do téže knihovny a nevizuáln
 `ImageBatchTaskService` do modulu. Konkrétní identity, bounded frontu, publikaci
 a podporované prostředí popisuje [report C](IMAGE_ENGINE_PHASE_C.md).
 Bezpečný explicitní overwrite používá izolaci TxF na místním NTFS; nedostupnost
-znamená odmítnutí bez fallbacku. Skip/Number TxF nepotřebují. Toto platformní
-omezení je výslovné, stejně jako otevřená LGPL distribuční podmínka z B.
+znamená odmítnutí bez fallbacku. C4 omezuje tuto závislost pouze na nahrazení
+již existujícího místního cíle: Skip/Number a nový cíl pod Overwrite transakci
+nevytvářejí. C4a–C4c a dostupné loopback testy popisuje [report C4](IMAGE_ENGINE_PHASE_C4.md).
+C4d zůstává otevřená pro vzdálený server a výpadkové scénáře; veřejný engine
+nemá kvalifikovaný remote profil. Neurčitý výsledek se označuje
+PublicationUncertain, bez automatického cleanup/retry. Platformní omezení
+i otevřená LGPL distribuční podmínka z B zůstávají výslovné.
 
 ## Projekty a reference
 

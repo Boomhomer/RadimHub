@@ -53,6 +53,10 @@ public sealed partial class ImageProcessor
             SafeFiles.RejectExistingDestination(input, source, output);
             string directory = Path.GetDirectoryName(output)!;
             Validation.Require(Directory.Exists(directory), ImageErrorCode.Io, "Cílový adresář neexistuje.");
+            // Shared path validation now accepts UNC names. Do not accidentally
+            // enable the older path-based file saver on unqualified remote stores.
+            using var outputPins = new DirectoryPins();
+            _ = outputPins.Pin(directory, use: StorageUse.PublishNew);
             using var temporary = new DestinationTemporary(directory);
             ImageConversionResult result;
             using (var target = new FileStream(temporary.Path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous))

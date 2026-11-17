@@ -1,0 +1,359 @@
+{
+  "atUtc": "2026-11-17T16:56:28.5956227Z",
+  "runtime": "10.0.13",
+  "os": "Microsoft Windows NT 10.0.26300.0",
+  "selfContainedRuntime": true,
+  "systemOnlyPath": true,
+  "results": [
+    {
+      "name": "C4a normalized UNC paths retain server/share and device paths stay rejected",
+      "passed": true,
+      "milliseconds": 96.9148,
+      "error": null
+    },
+    {
+      "name": "C4a physical local domain and identity survive hardlink names",
+      "passed": true,
+      "milliseconds": 529.2632,
+      "error": null
+    },
+    {
+      "name": "C4a actual case-sensitive source can be read; distinct case IDs are never discarded",
+      "passed": true,
+      "milliseconds": 1214.9416,
+      "error": null
+    },
+    {
+      "name": "C4a source capability does not grant unsafe case-sensitive publication",
+      "passed": true,
+      "milliseconds": 14.1467,
+      "error": null
+    },
+    {
+      "name": "C4a distinct case-sensitive directory roots are not silently merged",
+      "passed": true,
+      "milliseconds": 24.4402,
+      "error": null
+    },
+    {
+      "name": "C4c no TxF for new target: Skip",
+      "passed": true,
+      "milliseconds": 25.4387,
+      "error": null
+    },
+    {
+      "name": "C4c no TxF for new target: Number",
+      "passed": true,
+      "milliseconds": 18.5479,
+      "error": null
+    },
+    {
+      "name": "C4c no TxF for new target: Overwrite",
+      "passed": true,
+      "milliseconds": 20.6072,
+      "error": null
+    },
+    {
+      "name": "C4c unavailable TxF rejects only existing overwrite and preserves both files",
+      "passed": true,
+      "milliseconds": 27.3819,
+      "error": null
+    },
+    {
+      "name": "C4c existing local overwrite copies encoded bytes without re-encoding",
+      "passed": true,
+      "milliseconds": 52.8736,
+      "error": null
+    },
+    {
+      "name": "C4c late source hardlink under new-target Overwrite cannot activate TxF",
+      "passed": true,
+      "milliseconds": 29.2512,
+      "error": null
+    },
+    {
+      "name": "C4b injected lost reply after real local rename: no deletion or retry Skip",
+      "passed": true,
+      "milliseconds": 32.2549,
+      "error": null
+    },
+    {
+      "name": "C4b injected lost reply after real local rename: no deletion or retry Number",
+      "passed": true,
+      "milliseconds": 30.9268,
+      "error": null
+    },
+    {
+      "name": "C4b injected lost reply after real local rename: no deletion or retry Overwrite",
+      "passed": true,
+      "milliseconds": 26.6956,
+      "error": null
+    },
+    {
+      "name": "C4b injected ambiguous failure retains owned temp and publishes nothing",
+      "passed": true,
+      "milliseconds": 21.6908,
+      "error": null
+    },
+    {
+      "name": "C4b uncertain publication takes precedence over cancel in TaskService",
+      "passed": true,
+      "milliseconds": 180.1906,
+      "error": null
+    },
+    {
+      "name": "C4c native lab: path check then ordinary replacement loses a late source alias",
+      "passed": true,
+      "milliseconds": 223.592,
+      "error": null
+    },
+    {
+      "name": "C4c native lab: guarded target and ordinary rename",
+      "passed": true,
+      "milliseconds": 111.7297,
+      "error": null
+    },
+    {
+      "name": "C4c native lab: guarded target and FileRenameInfoEx POSIX",
+      "passed": true,
+      "milliseconds": 106.3525,
+      "error": null
+    },
+    {
+      "name": "C4c native lab: record ReplaceFile behavior against a pinned source alias",
+      "passed": true,
+      "milliseconds": 10.2716,
+      "error": null
+    },
+    {
+      "name": "C4d actual Windows SMB loopback: scoped integration lab (not remote-server qualification)",
+      "passed": true,
+      "milliseconds": 63044.9574,
+      "error": null
+    }
+  ],
+  "evidence": [
+    {
+      "test": "scoped-local-hardlink",
+      "Domain": "local:\\\\?\\VOLUME{54B89D38-C7DA-4812-9A44-250388BF155E}",
+      "identity": {
+        "Domain": "local:\\\\?\\VOLUME{54B89D38-C7DA-4812-9A44-250388BF155E}",
+        "File": {
+          "Volume": 2750050663934480731,
+          "Low": 38843546786343848,
+          "High": 0
+        }
+      }
+    },
+    {
+      "test": "no-txf-new-output",
+      "policy": "Skip",
+      "transactions": 0,
+      "sourceBefore": "2E9ABEFE761136E6FBD79D9E96B3A98F7A5F480DFFEB87C6964D2CFF72387CE2",
+      "sourceAfter": "2E9ABEFE761136E6FBD79D9E96B3A98F7A5F480DFFEB87C6964D2CFF72387CE2"
+    },
+    {
+      "test": "no-txf-new-output",
+      "policy": "Number",
+      "transactions": 0,
+      "sourceBefore": "2E9ABEFE761136E6FBD79D9E96B3A98F7A5F480DFFEB87C6964D2CFF72387CE2",
+      "sourceAfter": "2E9ABEFE761136E6FBD79D9E96B3A98F7A5F480DFFEB87C6964D2CFF72387CE2"
+    },
+    {
+      "test": "no-txf-new-output",
+      "policy": "Overwrite",
+      "transactions": 0,
+      "sourceBefore": "2E9ABEFE761136E6FBD79D9E96B3A98F7A5F480DFFEB87C6964D2CFF72387CE2",
+      "sourceAfter": "2E9ABEFE761136E6FBD79D9E96B3A98F7A5F480DFFEB87C6964D2CFF72387CE2"
+    },
+    {
+      "test": "late-source-alias-new-overwrite",
+      "transactions": 0,
+      "before": "2E9ABEFE761136E6FBD79D9E96B3A98F7A5F480DFFEB87C6964D2CFF72387CE2",
+      "after": "2E9ABEFE761136E6FBD79D9E96B3A98F7A5F480DFFEB87C6964D2CFF72387CE2",
+      "outputAlias": "2E9ABEFE761136E6FBD79D9E96B3A98F7A5F480DFFEB87C6964D2CFF72387CE2"
+    },
+    {
+      "test": "injected-lost-reply-after-local-rename",
+      "realSmbFailure": false,
+      "policy": "Skip",
+      "attempts": 1,
+      "outputRetained": true,
+      "error": {
+        "Code": 14,
+        "Message": "V\u00FDsledek s\u00ED\u0165ov\u00E9 publikace nelze potvrdit; bez automatick\u00E9ho cleanup nebo opakov\u00E1n\u00ED.",
+        "Detail": "Temp: C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-ecsaxcwh.u53\\out\\.radimhub-batch-dd05f77a866d4e8c98e8dd7199be1426.tmp; mo\u017En\u00FD v\u00FDsledek: C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-ecsaxcwh.u53\\out\\src.png; Win32 64: Zadan\u00FD s\u00ED\u0165ov\u00FD n\u00E1zev nen\u00ED ji\u017E d\u00E1le k\u00A0dispozici."
+      }
+    },
+    {
+      "test": "injected-lost-reply-after-local-rename",
+      "realSmbFailure": false,
+      "policy": "Number",
+      "attempts": 1,
+      "outputRetained": true,
+      "error": {
+        "Code": 14,
+        "Message": "V\u00FDsledek s\u00ED\u0165ov\u00E9 publikace nelze potvrdit; bez automatick\u00E9ho cleanup nebo opakov\u00E1n\u00ED.",
+        "Detail": "Temp: C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-uq4fqppp.v3z\\out\\.radimhub-batch-d0b1903b983e44acab5daf42cec753f1.tmp; mo\u017En\u00FD v\u00FDsledek: C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-uq4fqppp.v3z\\out\\src.png; Win32 64: Zadan\u00FD s\u00ED\u0165ov\u00FD n\u00E1zev nen\u00ED ji\u017E d\u00E1le k\u00A0dispozici."
+      }
+    },
+    {
+      "test": "injected-lost-reply-after-local-rename",
+      "realSmbFailure": false,
+      "policy": "Overwrite",
+      "attempts": 1,
+      "outputRetained": true,
+      "error": {
+        "Code": 14,
+        "Message": "V\u00FDsledek s\u00ED\u0165ov\u00E9 publikace nelze potvrdit; bez automatick\u00E9ho cleanup nebo opakov\u00E1n\u00ED.",
+        "Detail": "Temp: C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-4xbmhxhq.viu\\out\\.radimhub-batch-40314c833468424a9938eaf224b3f353.tmp; mo\u017En\u00FD v\u00FDsledek: C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-4xbmhxhq.viu\\out\\src.png; Win32 64: Zadan\u00FD s\u00ED\u0165ov\u00FD n\u00E1zev nen\u00ED ji\u017E d\u00E1le k\u00A0dispozici."
+      }
+    },
+    {
+      "test": "injected-uncertain-owned-temp",
+      "realSmbFailure": false,
+      "attempts": 1,
+      "retainedTemps": 1,
+      "diagnosis": {
+        "Code": 14,
+        "Message": "V\u00FDsledek s\u00ED\u0165ov\u00E9 publikace nelze potvrdit; bez automatick\u00E9ho cleanup nebo opakov\u00E1n\u00ED.",
+        "Detail": "Temp: C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-huqg1405.t0u\\out\\.radimhub-batch-16210154bd694484a7045b0c4c81c65d.tmp; mo\u017En\u00FD v\u00FDsledek: C:\\Users\\Amend\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-huqg1405.t0u\\out\\src.png; Win32 64: Zadan\u00FD s\u00ED\u0165ov\u00FD n\u00E1zev nen\u00ED ji\u017E d\u00E1le k\u00A0dispozici."
+      }
+    },
+    {
+      "test": "native-counterexample-check-replace",
+      "nativeError": 0,
+      "sourceBytesPreserved": true,
+      "lateAliasReplaced": true,
+      "productionCandidateAccepted": false
+    },
+    {
+      "test": "native-guard-interaction",
+      "posix": false,
+      "nativeError": 5,
+      "targetUnchanged": true,
+      "productionCandidateAccepted": false
+    },
+    {
+      "test": "native-guard-interaction",
+      "posix": true,
+      "nativeError": 32,
+      "targetUnchanged": true,
+      "productionCandidateAccepted": false
+    },
+    {
+      "test": "native-ReplaceFile-source-guard",
+      "replaced": true,
+      "nativeError": 0,
+      "sourceUnchanged": true,
+      "lateAliasReplaced": true,
+      "fullRollbackProtocolProven": false,
+      "productionCandidateAccepted": false
+    },
+    {
+      "test": "actual-SMB-transport",
+      "kind": "Windows SMB loopback only",
+      "Protocol": 131072,
+      "Major": 3,
+      "Minor": 1,
+      "Revision": 1,
+      "RemoteFlags": 49,
+      "FileSystem": "NTFS",
+      "CaseMode": 0,
+      "Domain": "remote:\\\\LOCALHOST\\C$",
+      "externalServerQualified": false
+    },
+    {
+      "test": "actual-SMB-rename-name-format",
+      "format": "full",
+      "output": "RENAME=0\r\nMATCH=1\r\n"
+    },
+    {
+      "test": "actual-SMB-rename-name-format",
+      "format": "share",
+      "output": "RENAME=5\r\n"
+    },
+    {
+      "test": "actual-SMB-rename-name-format",
+      "format": "short",
+      "output": "RENAME=0\r\nMATCH=0\r\n"
+    },
+    {
+      "test": "actual-SMB-native-no-replace-probe",
+      "winners": 1,
+      "collisions": 11,
+      "denied": 0,
+      "noReplaceChecked": true,
+      "externalServerQualified": false
+    },
+    {
+      "test": "actual-SMB-UNC-mapped-case-dedup",
+      "Duplicates": 2,
+      "externalServerQualified": false
+    },
+    {
+      "test": "actual-SMB-new-output",
+      "policy": "Skip",
+      "noReplaceChecked": true,
+      "operationAccepted": true,
+      "externalServerQualified": false
+    },
+    {
+      "test": "actual-SMB-new-output",
+      "policy": "Number",
+      "noReplaceChecked": true,
+      "operationAccepted": true,
+      "externalServerQualified": false
+    },
+    {
+      "test": "actual-SMB-new-output",
+      "policy": "Overwrite",
+      "noReplaceChecked": true,
+      "operationAccepted": true,
+      "externalServerQualified": false
+    },
+    {
+      "test": "actual-SMB-local-domain-unknown-overwrite-refused",
+      "samePhysicalSourceRetained": true
+    },
+    {
+      "test": "actual-SMB-engine-collisions",
+      "policy": "Skip",
+      "completed": 1,
+      "skipped": 11,
+      "externalServerQualified": false
+    },
+    {
+      "test": "actual-SMB-engine-collisions",
+      "policy": "Number",
+      "completed": 12,
+      "skipped": 0,
+      "externalServerQualified": false
+    },
+    {
+      "test": "actual-SMB-loopback-stress",
+      "sources": 2000,
+      "outputsDecoded": 2000,
+      "allSourceHashesUnchanged": true,
+      "PeakActive": 2,
+      "PeakQueued": 3,
+      "elapsedMilliseconds": 58403.1998,
+      "externalServerQualified": false
+    },
+    {
+      "test": "SMB-lab-summary",
+      "nativeProcesses": 12,
+      "nativeWinners": 1,
+      "nativeCollisions": 11,
+      "accessDeniedResults": 0,
+      "noReplaceChecked": true,
+      "sourceBefore": "D1EAB57E11664E3014948E78AE56145708DB1658F96C58FEF9C9EBCF6A654BAC",
+      "sourceAfter": "D1EAB57E11664E3014948E78AE56145708DB1658F96C58FEF9C9EBCF6A654BAC",
+      "productionRemoteEnabled": false,
+      "realCrossHostDisconnectTested": false,
+      "externalServerQualified": false
+    }
+  ],
+  "passed": 21,
+  "failed": 0
+}

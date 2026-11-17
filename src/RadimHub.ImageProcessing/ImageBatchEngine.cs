@@ -21,7 +21,7 @@ public sealed class ImageBatchEngine
             cancellationToken.ThrowIfCancellationRequested();
             // Enumeration, identity and locking are work too; the host's TaskService
             // operation must already be running when it invokes this method.
-            plan = await Task.Run(() => BatchPlan.Create(request, cancellationToken), CancellationToken.None).ConfigureAwait(false);
+            plan = await Task.Run(() => BatchPlan.Create(request, cancellationToken, TestHooks?.RemoteLabScope), CancellationToken.None).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         { return new([], 0, true, 0, 0); }
@@ -92,11 +92,11 @@ public sealed class ImageBatchEngine
         try
         {
             token.ThrowIfCancellationRequested();
-            var directory = plan.Directories.Pin(Path.GetDirectoryName(item.OutputPath)!, create: true);
-            using var temporary = new BatchTemporary(directory.Canonical, settings.CollisionPolicy == BatchCollisionPolicy.Overwrite);
+            var directory = plan.Directories.Pin(Path.GetDirectoryName(item.OutputPath)!, create: true, use: StorageUse.PublishNew);
+            using var temporary = new BatchTemporary(directory.Canonical, transactional: false);
             string actualDirectory = Path.GetDirectoryName(WindowsFileSafety.FinalPath(temporary.Stream.SafeFileHandle))!;
-            var actualPin = plan.Directories.Pin(actualDirectory);
-            Validation.Require(WindowsFileSafety.Id(directory.Handle) == WindowsFileSafety.Id(actualPin.Handle), ImageErrorCode.Io,
+            var actualPin = plan.Directories.Pin(actualDirectory, use: StorageUse.PublishNew);
+            Validation.Require(directory.Facts.Identity(directory.Handle) == actualPin.Facts.Identity(actualPin.Handle), ImageErrorCode.Io,
                 "Cílový adresář byl při vytváření dočasného souboru zaměněn.");
             ImageConversionResult converted;
             if (TestHooks?.Convert is { } convert)
@@ -107,7 +107,7 @@ public sealed class ImageBatchEngine
             await temporary.Stream.FlushAsync(token).ConfigureAwait(false);
             temporary.Stream.Flush(flushToDisk: true);
             TestHooks?.BeforePublish?.Invoke(item.OutputPath);
-            string output = BatchPublication.Publish(temporary, plan, item.OutputPath, settings.CollisionPolicy, token, TestHooks?.BeforeRename, TestHooks?.BeforeCommit);
+            string output = await BatchPublication.PublishAsync(temporary, plan, item.OutputPath, settings.CollisionPolicy, token, TestHooks).ConfigureAwait(false);
             return new(item.Index, item.Path, item.OutputPath, BatchItemState.Completed, converted.Image! with { OutputPath = output }, null);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -128,4 +128,8 @@ internal sealed class BatchTestHooks
     internal Action<string>? BeforePublish { get; init; }
     internal Action<string>? BeforeRename { get; init; }
     internal Action? BeforeCommit { get; init; }
+    internal Action? BeforeTransaction { get; init; }
+    internal bool SimulateLostRenameReply { get; init; }
+    internal int? SimulateRenameError { get; init; }
+    internal RemoteLabScope? RemoteLabScope { get; init; }
 }

@@ -10,6 +10,7 @@ internal static class Program
     private static async Task<int> Main(string[] args)
     {
         var results = new List<object>(); int failed = 0;
+        if (args.Length > 0 && args[0].StartsWith("--c4-child", StringComparison.Ordinal)) return await C4Children.Run(args);
         async Task Test(string name, Func<Task> action)
         {
             var watch = Stopwatch.StartNew(); string? error = null;
@@ -17,6 +18,9 @@ internal static class Program
             catch (Exception e) { error = e.ToString(); failed++; Console.WriteLine("FAIL: " + name + " | " + e); }
             results.Add(new { name, passed = error is null, milliseconds = watch.Elapsed.TotalMilliseconds, error });
         }
+        if (args.Contains("--c4")) await C4Tests.Run(Test);
+        else
+        {
         await Test("C1 real NTFS pins, snapshot, conversion and atomic rename", async () =>
         {
             using var t = new TestDirectory();
@@ -31,8 +35,10 @@ internal static class Program
             t.CleanTemps();
         });
         await BatchTests.Run(Test);
-        Directory.CreateDirectory("TestResults/image-batch");
-        string report = Path.GetFullPath("TestResults/image-batch/" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".json");
+        }
+        string resultsDirectory = args.Contains("--c4") ? "TestResults/image-batch-c4" : "TestResults/image-batch";
+        Directory.CreateDirectory(resultsDirectory);
+        string report = Path.GetFullPath(resultsDirectory + "/" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".json");
         await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new { atUtc = DateTime.UtcNow, runtime = Environment.Version.ToString(),
             os = Environment.OSVersion.ToString(),
             selfContainedRuntime = string.Equals(Path.GetDirectoryName(typeof(object).Assembly.Location), Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase),

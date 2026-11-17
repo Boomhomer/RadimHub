@@ -5,7 +5,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace RadimHub.ImageProcessing;
 
-// Fail closed: C's namespace/share guarantees are supported on local NTFS only.
+// Handles and identity queries are separate from per-operation qualification.
 internal static class WindowsFileSafety
 {
     internal const uint ReadAttributes = 0x80, Read = 0x80000000, Write = 0x40000000, Delete = 0x10000;
@@ -16,12 +16,19 @@ internal static class WindowsFileSafety
     internal static SafeFileHandle Open(string path, uint access, uint sharing, uint disposition, uint flags)
     {
         var handle = CreateFileW(path, access, sharing, IntPtr.Zero, disposition, flags, IntPtr.Zero);
-        if (handle.IsInvalid) { int error = Marshal.GetLastWin32Error(); handle.Dispose(); throw Io(error); }
+        if (handle.IsInvalid) { int error = Marshal.GetLastWin32Error(); handle.Dispose(); throw new IOException("CreateFile: " + path + "; " + new Win32Exception(error).Message, unchecked((int)(0x80070000u | (uint)error))); }
         return handle;
     }
     internal static Identity Id(SafeFileHandle handle)
     {
-        if (!GetFileInformationByHandleEx(handle, 18, out var identity, 24)) throw Io(Marshal.GetLastWin32Error());
+        if (!GetFileInformationByHandleEx(handle, 18, out var identity, 24))
+        {
+            int error = Marshal.GetLastWin32Error();
+            if (error is 1 or 50 or 87) throw new ProcessingFailure(ImageErrorCode.UnsupportedFeature,
+                "Úložiště neposkytuje použitelnou identitu pro bezpečné dávkové plánování.", "FileIdInfo: " + new Win32Exception(error).Message);
+            throw new IOException("FileIdInfo: " + new Win32Exception(error).Message, unchecked((int)(0x80070000u | (uint)error)));
+        }
+        Validation.Require(identity.Low != 0 || identity.High != 0, ImageErrorCode.UnsupportedFeature, "Úložiště neposkytlo použitelnou 128bitovou identitu souboru.");
         return identity;
     }
     [StructLayout(LayoutKind.Sequential)]
@@ -38,17 +45,80 @@ internal static class WindowsFileSafety
     }
     internal static string FinalPath(SafeFileHandle handle)
     {
+        return ReadFinalName(handle, 0);
+    }
+    internal static string NormalizeFinalName(string path)
+    {
+        if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) return @"\\" + path[8..];
+        if (path.StartsWith(@"\\?\", StringComparison.Ordinal) && path.Length > 6 && path[5] == ':') return path[4..];
+        throw new ProcessingFailure(ImageErrorCode.UnsupportedFeature, "Nepodporovaná podoba názvu otevřeného souboru.");
+    }
+    private static string ReadFinalName(SafeFileHandle handle, uint flags)
+    {
         var buffer = new StringBuilder(32768);
-        uint size = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Capacity, 0);
+        uint size = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Capacity, flags);
         if (size == 0 || size >= buffer.Capacity) throw Io(Marshal.GetLastWin32Error());
-        string path = buffer.ToString();
-        Validation.Require(path.StartsWith(@"\\?\", StringComparison.Ordinal) && path.Length > 6 && path[5] == ':',
-            ImageErrorCode.UnsupportedFeature, "Dávka vyžaduje místní NTFS, nikoli síťový souborový systém.");
+        return NormalizeFinalName(buffer.ToString());
+    }
+    internal static StorageFacts Describe(SafeFileHandle handle, bool directory = false)
+    {
+        uint protocol = 0, remoteFlags = 0; ushort major = 0, minor = 0, revision = 0;
+        IntPtr remote = Marshal.AllocHGlobal(512);
+        try
+        {
+            Marshal.Copy(new byte[512], 0, remote, 512);
+            if (QueryBuffer(handle, 13, remote, 512))
+            {
+                protocol = unchecked((uint)Marshal.ReadInt32(remote, 4));
+                major = unchecked((ushort)Marshal.ReadInt16(remote, 8)); minor = unchecked((ushort)Marshal.ReadInt16(remote, 10));
+                revision = unchecked((ushort)Marshal.ReadInt16(remote, 12));
+                remoteFlags = unchecked((uint)Marshal.ReadInt32(remote, 16));
+            }
+        }
+        finally { Marshal.FreeHGlobal(remote); }
+        bool normalized = true; string path;
+        try { path = FinalPath(handle); }
+        catch (IOException e) when ((e.HResult & 0xffff) == 5 && protocol != 0)
+        { path = ReadFinalName(handle, 8); normalized = false; }
+        bool unc = path.StartsWith(@"\\", StringComparison.Ordinal);
+        var transport = !unc && protocol == 0 ? StorageTransport.Local : protocol == 0x20000 ? StorageTransport.Smb : StorageTransport.OtherRemote;
+        string domain;
+        if (transport == StorageTransport.Local)
+        {
+            var volume = new StringBuilder(32768);
+            uint size = GetFinalPathNameByHandleW(handle, volume, (uint)volume.Capacity, 1);
+            Validation.Require(size > 0 && size < volume.Capacity && volume.ToString().StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase),
+                ImageErrorCode.UnsupportedFeature, "Nelze určit doménu identity místního svazku.");
+            domain = "local:" + volume.ToString().Split('}')[0].ToUpperInvariant() + "}";
+        }
+        else domain = "remote:" + Path.GetPathRoot(path)!.TrimEnd('\\').ToUpperInvariant();
         var fs = new StringBuilder(64);
-        if (!GetVolumeInformationByHandleW(handle, null, 0, out _, out _, out _, fs, (uint)fs.Capacity))
-            throw Io(Marshal.GetLastWin32Error());
-        Validation.Require(fs.ToString() == "NTFS", ImageErrorCode.UnsupportedFeature, "Bezpečná dávková publikace vyžaduje NTFS.");
-        return path[4..];
+        string? fileSystem = GetVolumeInformationByHandleW(handle, null, 0, out _, out _, out _, fs, (uint)fs.Capacity) ? fs.ToString() : null;
+        StorageCaseMode casing = !directory || !GetCaseInformation(handle, 23, out uint caseFlags, 4) ? StorageCaseMode.Unknown
+            : (caseFlags & 1) == 0 ? StorageCaseMode.Insensitive : StorageCaseMode.Sensitive;
+        return new(path, normalized, transport, domain, fileSystem, casing, protocol, major, minor, revision, remoteFlags);
+    }
+    internal static string ResolveMappedPath(string path)
+    {
+        string full;
+        try { full = SafeFiles.FullPath(path); }
+        catch (ProcessingFailure e) { throw new ProcessingFailure(e.Error.Code, e.Error.Message, "Cesta: " + path); }
+        if (full.StartsWith(@"\\", StringComparison.Ordinal) || GetDriveTypeW(Path.GetPathRoot(full)!) != 4) return full;
+        uint size = 4096;
+        IntPtr data = Marshal.AllocHGlobal((int)size);
+        try
+        {
+            int error = WNetGetUniversalNameW(full, 1, data, ref size);
+            if (error == 234)
+            {
+                Validation.Require(size is > 0 and <= 131072, ImageErrorCode.ResourceLimit, "Neplatná délka síťové cesty.");
+                data = Marshal.ReAllocHGlobal(data, (IntPtr)size);
+                error = WNetGetUniversalNameW(full, 1, data, ref size);
+            }
+            if (error != 0) throw Io(error);
+            return SafeFiles.FullPath(Marshal.PtrToStringUni(Marshal.ReadIntPtr(data))!);
+        }
+        finally { Marshal.FreeHGlobal(data); }
     }
     internal static IOException Io(int error) => new(new Win32Exception(error).Message, unchecked((int)(0x80070000u | (uint)error)));
 
@@ -93,6 +163,13 @@ internal static class WindowsFileSafety
     [DllImport("kernel32.dll", EntryPoint = "GetFileInformationByHandleEx", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetCaseInformation(SafeFileHandle file, int kind, out uint flags, uint size);
+    [DllImport("kernel32.dll", EntryPoint = "GetFileInformationByHandleEx", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryBuffer(SafeFileHandle file, int kind, IntPtr buffer, uint size);
+    [DllImport("mpr.dll", CharSet = CharSet.Unicode)]
+    private static extern int WNetGetUniversalNameW(string localPath, uint level, IntPtr buffer, ref uint size);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint GetDriveTypeW(string root);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern uint GetFinalPathNameByHandleW(SafeFileHandle file, StringBuilder path, uint size, uint flags);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -108,38 +185,56 @@ internal sealed class DirectoryPins : IDisposable
 {
     private readonly Dictionary<string, SafeFileHandle> _pins = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();
-    internal (SafeFileHandle Handle, string Canonical) Pin(string path, bool create = false)
+    private readonly RemoteLabScope? _lab;
+    internal DirectoryPins(RemoteLabScope? lab = null) => _lab = lab;
+    internal sealed record Pinned(SafeFileHandle Handle, string Canonical, StorageFacts Facts);
+    internal Pinned Pin(string path, bool create = false, StorageUse use = StorageUse.ReadSource)
     {
         lock (_gate)
         {
-            string full = Path.GetFullPath(path);
+            string full = WindowsFileSafety.ResolveMappedPath(path);
             string root = Path.GetPathRoot(full)!;
-            string current = root;
-            PinNode(current);
+            string current = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+            PinNode(current, use);
             foreach (string segment in Path.GetRelativePath(root, full).Split(Path.DirectorySeparatorChar))
             {
                 if (segment == ".") continue;
+                string parent = current;
                 current = Path.Combine(current, segment);
-                if (create && !Directory.Exists(current)) Directory.CreateDirectory(current);
-                PinNode(current);
+                if (create && !Directory.Exists(current))
+                {
+                    using var parentHandle = WindowsFileSafety.Open(parent, WindowsFileSafety.Read, 3, 3, WindowsFileSafety.Backup);
+                    WindowsFileSafety.Describe(parentHandle, directory: true).Require(StorageUse.PublishNew, _lab);
+                    Directory.CreateDirectory(current);
+                }
+                PinNode(current, use);
             }
             SafeFileHandle resolved = WindowsFileSafety.Open(full, WindowsFileSafety.Read, 3, 3, WindowsFileSafety.Backup);
             try
             {
-                string canonical = WindowsFileSafety.FinalPath(resolved);
-                WindowsFileSafety.RequireCaseInsensitive(resolved);
+                var facts = WindowsFileSafety.Describe(resolved, directory: true);
+                string canonical = facts.Path;
+                facts.Require(use, _lab);
+                _ = facts.Identity(resolved);
                 // Pin canonical ancestors too; a lexical junction may refer to a different tree.
-                if (!string.Equals(full.TrimEnd('\\'), canonical.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) Pin(canonical);
-                if (_pins.TryGetValue(full + "|resolved", out var existing)) return (existing, canonical);
+                if (facts.Normalized && !string.Equals(full.TrimEnd('\\'), canonical.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) Pin(canonical, use: use);
+                if (_pins.TryGetValue(full + "|resolved", out var existing))
+                {
+                    var previous = WindowsFileSafety.Describe(existing, directory: true);
+                    Validation.Require(previous.Identity(existing) == facts.Identity(resolved), ImageErrorCode.UnsupportedFeature,
+                        "Stejně porovnávané adresářové cesty označují různé objekty; plán nebyl deduplikován podle textu.");
+                    return new(existing, canonical, facts);
+                }
                 _pins.Add(full + "|resolved", resolved); resolved = null!;
-                return (_pins[full + "|resolved"], canonical);
+                return new(_pins[full + "|resolved"], canonical, facts);
             }
             finally { resolved?.Dispose(); }
         }
     }
-    private void PinNode(string path)
+    private void PinNode(string path, StorageUse use)
     {
-        if (_pins.ContainsKey(path)) return;
+        string key = path + "|" + use;
+        if (_pins.ContainsKey(key)) return;
         // Directories need WRITE sharing for child creation/rename. Reparse nodes
         // themselves deny WRITE as well, blocking FSCTL_SET_REPARSE_POINT.
         bool reparse = (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
@@ -148,8 +243,8 @@ internal sealed class DirectoryPins : IDisposable
         {
             if (((WindowsFileSafety.Attributes(handle) & FileAttributes.ReparsePoint) != 0) != reparse)
                 throw new ProcessingFailure(ImageErrorCode.Io, "Adresář byl při připínání zaměněn.");
-            if (!reparse) WindowsFileSafety.RequireCaseInsensitive(handle);
-            _pins.Add(path, handle);
+            if (!reparse && use == StorageUse.PublishNew && !path.StartsWith(@"\\", StringComparison.Ordinal)) WindowsFileSafety.RequireCaseInsensitive(handle);
+            _pins.Add(key, handle);
         }
         catch { handle.Dispose(); throw; }
     }

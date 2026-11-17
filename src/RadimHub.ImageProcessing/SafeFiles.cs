@@ -13,7 +13,8 @@ internal static class SafeFiles
         string full = Path.GetFullPath(path);
         Validation.Require(!full.StartsWith(@"\\?\", StringComparison.Ordinal) && !full.StartsWith(@"\\.\", StringComparison.Ordinal),
             ImageErrorCode.InvalidOptions, "Speciální cesty zařízení nejsou podporovány.");
-        string relative = full[Path.GetPathRoot(full)!.Length..];
+        string relative = full[Path.GetPathRoot(full)!.Length..].Trim(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (relative.Length == 0) return full; // A directory/UNC share root; file operations still validate their own target.
         foreach (string segment in relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
         {
             string stem = segment.Split('.')[0].ToUpperInvariant();
