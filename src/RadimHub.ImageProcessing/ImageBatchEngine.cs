@@ -47,9 +47,9 @@ public sealed class ImageBatchEngine
                     }
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                { return new(plan.Sources.Select(s => new ImageBatchItemResult(s.Index, s.Path, s.OutputPath, BatchItemState.Canceled, null, null)).ToImmutableArray(), plan.Duplicates, true, 0, 0); }
+                { return new(plan.Sources.Select(s => new ImageBatchItemResult(s.Index, s.Path, s.OutputPath, BatchItemState.Canceled, null, null)).ToImmutableArray(), plan.Duplicates, true, 0, 0) { RootMap = plan.RootMap }; }
                 catch (Exception e)
-                { return new([], plan.Duplicates, false, 0, 0, ImageProcessor.Handleable(e) ? ImageProcessor.Map(e) : new(ImageErrorCode.Io, "Kontrola dávky selhala; prostředky byly uzavřeny.", e.Message)); }
+                { return new([], plan.Duplicates, false, 0, 0, ImageProcessor.Handleable(e) ? ImageProcessor.Map(e) : new(ImageErrorCode.Io, "Kontrola dávky selhala; prostředky byly uzavřeny.", e.Message)) { RootMap = plan.RootMap }; }
             }
             var channel = Channel.CreateBounded<PlannedSource>(new BoundedChannelOptions(settings.QueueCapacity)
             { FullMode = BoundedChannelFullMode.Wait, SingleWriter = true, SingleReader = settings.Workers == 1 });
@@ -133,7 +133,7 @@ public sealed class ImageBatchEngine
             }
             catch (Exception e) { error ??= new(ImageErrorCode.Io, "Reportování průběhu selhalo; pracovníci a fronta již skončili.", e.Message); }
             return new(results.Select(r => r!).ToImmutableArray(), plan.Duplicates, cancellationToken.IsCancellationRequested,
-                peakActive, peakQueued, error);
+                peakActive, peakQueued, error) { RootMap = plan.RootMap };
         }
     }
 

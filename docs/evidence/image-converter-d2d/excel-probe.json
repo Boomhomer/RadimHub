@@ -1,0 +1,25 @@
+{
+  "version": "16.0",
+  "build": "20527",
+  "privateProcessId": 15676,
+  "payload": "=1\u002B1",
+  "defaultOpen": {
+    "HasFormula": true,
+    "Value": "2",
+    "Formula": "=1\u002B1"
+  },
+  "explicitGeneralImport": {
+    "HasFormula": true,
+    "Value": "2",
+    "Formula": "=1\u002B1"
+  },
+  "explicitTextImport": {
+    "HasFormula": false,
+    "Value": "=1\u002B1",
+    "Formula": "=1\u002B1"
+  },
+  "onlyHarmlessArithmetic": true,
+  "beforeHash": "9126CD65CCA828A2977F8363D6BE55602D58E4A0138FA1BD45E2B9553C73EF06",
+  "afterHash": "9126CD65CCA828A2977F8363D6BE55602D58E4A0138FA1BD45E2B9553C73EF06",
+  "sourceCsvUnmodified": true
+}

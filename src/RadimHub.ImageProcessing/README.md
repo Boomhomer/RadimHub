@@ -10,6 +10,36 @@ API nezpracovává PDF, animace, HDR ani vyšší bitovou hloubku.
 
 ### Materializované dávky a retry — D2
 
+### Stabilní namespace kořenů — D2d
+
+Výsledek naplánované dávky vrací immutable `RootMap`. Pro retry ji předejte
+novému requestu; **null znamená novou dávku s novým namespace**, nikoli retry:
+
+```csharp
+var retry = new ImageBatchRequest(selectedOriginalInputs, currentSettings, allOriginalPaths)
+{
+    RootMap = previousResult.RootMap
+};
+```
+
+Ponechte také původní ImportRoot každého souboru. RootMap obsahuje všechny
+labely původní dávky včetně nevybraných a vazbu na scoped fyzickou identitu
+adresáře; neobsahuje handles. Retry nepřiděluje nové labely, takže první
+vybraná položka z druhého `photos` zůstane v `photos (2)`. Změněný / neznámý
+kořen se odmítne, bez přepsání nebo fallbacku. Nevybrané kořeny není potřeba
+znovu otevírat, jejich labely zůstávají rezervované datovým snímkem. Původní
+mapa se vrací i při preflight error / cancel po vytvoření plánu. Selhání ještě
+před vytvořením plánu mapu nevytvoří; host musí uchovat předaný kontext.
+
+UI uchovává mapu s každým výsledkovým řádkem a neztrácí ji ani při retry v jiném
+výstupním režimu. Tree retry chyb bez společného kontextu odmítne s důvodem;
+uživatel může vybrat chyby jedné původní dávky nebo spustit novou úplnou dávku.
+Podrobnosti a regresní SHA-256 jsou v [reportu D2d](../../docs/IMAGE_CONVERTER_PHASE_D2D.md).
+CSV quoting není ochranou před Excel vzorci; politika se v D2d potichu nemění.
+Ověření a návrh řešení uvádí [CSV / Excel návrh](../../docs/IMAGE_CONVERTER_CSV_EXCEL_PROPOSAL.md).
+
+### Původní kontrakt D2
+
 `ImageBatchInput.ImportRoot` označuje výslovný soubor s importním kořenem.
 Nelze kombinovat s rekurzí nebo adresářem; relativní cesta nesmí uniknout
 z kořene. Kořen se znovu připne a jeho skutečná identita určuje label výstupu.

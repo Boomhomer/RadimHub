@@ -31,6 +31,7 @@ public sealed record ImageBatchRequest
     public ImmutableArray<ImageBatchInput> Inputs { get; }
     public ImmutableArray<string> ProtectedSources { get; }
     public ImageBatchSettings Settings { get; }
+    public ImageBatchRootMap? RootMap { get; init; }
     public ImageBatchRequest(IEnumerable<ImageBatchInput> inputs, ImageBatchSettings settings) : this(inputs, settings, null) { }
     public ImageBatchRequest(IEnumerable<ImageBatchInput> inputs, ImageBatchSettings settings, IEnumerable<string>? protectedSources)
     {
@@ -56,4 +57,7 @@ public sealed record ImageBatchProgress(int Total, int Finished, int Active, int
     public bool Checking { get; init; }
 }
 public sealed record ImageBatchResult(ImmutableArray<ImageBatchItemResult> Items, int Duplicates,
-    bool Canceled, int PeakActive, int PeakQueued, ImageProcessingError? Error = null);
+    bool Canceled, int PeakActive, int PeakQueued, ImageProcessingError? Error = null)
+{
+    public ImageBatchRootMap? RootMap { get; init; }
+}

@@ -79,6 +79,12 @@ jen skryje dialog. Výsledky a úplné chyby jsou dostupné v seznamu a tlačít
 nastavením. CSV používá UTF-8, středník a pouze nový soubor. Síťová kvalifikace
 C4d zůstává otevřená a produkční SMB není povolené. Neurčitá publikace vyžaduje
 ruční ověření; UI ji automaticky neopakuje.
+
+[D2d](docs/IMAGE_CONVERTER_PHASE_D2D.md) opravuje stabilitu cílových labelů při
+retry stejně pojmenovaných kořenů; zachovává původní mapu a ověřuje identitu.
+CSV quoting nebrání vzorcům při přímém otevření v Excelu. Pro přesný textový
+import je nutné zvolit všechny sloupce jako Text; bezpečnou budoucí politiku
+bez tiché změny hodnot popisuje [CSV / Excel návrh](docs/IMAGE_CONVERTER_CSV_EXCEL_PROPOSAL.md).
 Nastavení mění motiv; geometrie okna se ukládá při ukončení. O aplikaci ukazuje verze všech komponent.
 
 Struktura: `src/RadimHub.Shell`, `src/RadimHub.Core`, `src/RadimHub.Contracts`,

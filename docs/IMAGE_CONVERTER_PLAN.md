@@ -15,6 +15,9 @@ testy a omezení popisuje [report D1](IMAGE_CONVERTER_PHASE_D1.md).
 Na commitu `775c5d0a60f2b82ddfd9dd642c353cf7c92e6c0e` uživatel schválil D1
 a zahájení D2a–D2c (spuštění, průběh, výsledky, CSV a retry).
 Realizaci a omezení popisuje [report D2](IMAGE_CONVERTER_PHASE_D2.md).
+Nález nezávislého review k labelům stejně pojmenovaných kořenů řeší schválená
+doplňující etapa [D2d](IMAGE_CONVERTER_PHASE_D2D.md); zahrnuje reprodukci před
+opravou a návrh CSV politiky pro Excel, bez automatické změny hodnot.
 Fáze E zůstává nezahájená a vyžaduje další schválení.
 Dokončení každé fáze znamená: sestavitelný projekt, skutečně provedené
 testy, vlastní code review, technický report, samostatný commit na větvi

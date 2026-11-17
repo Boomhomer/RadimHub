@@ -4,7 +4,10 @@ using System.Text;
 
 namespace RadimHub.ImageProcessing;
 
-public sealed record ImageBatchCsvRow(ImageSourceItem Source, ImageBatchItemResult Result, ImageBatchSettings Settings);
+public sealed record ImageBatchCsvRow(ImageSourceItem Source, ImageBatchItemResult Result, ImageBatchSettings Settings)
+{
+    public ImageBatchRootMap? RootMap { get; init; }
+}
 public sealed record ImageBatchCsvResult(string? OutputPath, ImageProcessingError? Error)
 {
     public bool Succeeded => OutputPath is not null && Error is null;

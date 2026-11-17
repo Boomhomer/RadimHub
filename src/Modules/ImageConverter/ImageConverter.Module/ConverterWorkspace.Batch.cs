@@ -21,6 +21,7 @@ internal sealed partial class ConverterWorkspace
     private ImmutableArray<ImageSourceItem> _runningSources = [];
     private HashSet<string> _runningPaths = new(StringComparer.Ordinal);
     private ImageBatchSettings? _runningSettings;
+    private Dictionary<string, ImageBatchRootMap?> _retryRootMaps = new(StringComparer.Ordinal);
     private WorkspaceJobs.Job<ImageBatchCsvResult>? _csvJob;
     private WorkspaceJobs.Job<bool>? _openJob;
     private ImageBatchProgress? _lastProgress;
@@ -72,10 +73,22 @@ internal sealed partial class ConverterWorkspace
         { SetStatus("Nejprve vyberte výstupní složku."); return; }
         try
         {
-            var request = new ImageBatchRequest(sources.Select(i => new ImageBatchInput(i.Path) { ImportRoot = i.Root }), settings, _items.Select(i => i.Path));
+            ImageBatchRootMap? rootMap = null;
+            if (retry)
+            {
+                rootMap = _outcomes[sources[0].Path].RootMap;
+                if (rootMap is null || sources.Any(s => !ReferenceEquals(rootMap, _outcomes[s.Path].RootMap)))
+                {
+                    if (settings.OutputMode == BatchOutputMode.PreserveDirectoryTree)
+                    { SetStatus("Pro retry chybí společná původní mapa importních kořenů. Vyberte chyby jedné dávky nebo spusťte novou úplnou dávku."); return; }
+                    rootMap = null;
+                }
+            }
+            var request = new ImageBatchRequest(sources.Select(i => new ImageBatchInput(i.Path) { ImportRoot = i.Root }), settings, _items.Select(i => i.Path)) { RootMap = rootMap };
             _batchWork = _batches.Start(request);
             LastBatchRequest = request; _runningSources = sources; _runningPaths = sources.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
             _runningSettings = request.Settings; _cancelRequested = false;
+            _retryRootMaps = retry ? sources.ToDictionary(s => s.Path, s => _outcomes[s.Path].RootMap, StringComparer.Ordinal) : new(StringComparer.Ordinal);
             foreach (var source in sources) _outcomes.Remove(source.Path);
             SetStatus("Kontroluji aktuální zdroje a cílové úložiště. Složení dávky a nastavení jsou zamčené.");
             Rebuild(); UpdateActions();
@@ -105,7 +118,7 @@ internal sealed partial class ConverterWorkspace
                 var result = work.Completion.GetAwaiter().GetResult(); LastBatchResult = result;
                 ApplyResults(result, _runningSources, _runningSettings!);
                 var finalRows = _runningSources.Select(s => _outcomes[s.Path].Result).ToArray();
-                _batchWork = null; _runningSources = []; _runningPaths.Clear(); _runningSettings = null;
+                _batchWork = null; _runningSources = []; _runningPaths.Clear(); _runningSettings = null; _retryRootMaps.Clear();
                 var final = new ImageBatchProgress(finalRows.Length, finalRows.Length, 0, 0)
                 {
                     Completed = finalRows.Count(i => i.State == BatchItemState.Completed), Skipped = finalRows.Count(i => i.State == BatchItemState.Skipped),
@@ -139,7 +152,8 @@ internal sealed partial class ConverterWorkspace
             if (!byPath.TryGetValue(source.Path, out var item))
                 item = new(0, source.Path, "", result.Error is not null ? BatchItemState.Failed : result.Canceled ? BatchItemState.Canceled : BatchItemState.Skipped,
                     null, result.Error ?? (result.Canceled ? null : new(ImageErrorCode.Collision, "Soubor byl při novém plánování sloučen s fyzickým aliasem.")));
-            _outcomes[source.Path] = new(source, item, settings);
+            _outcomes[source.Path] = new(source, item, settings)
+            { RootMap = _retryRootMaps.GetValueOrDefault(source.Path) ?? result.RootMap ?? LastBatchRequest?.RootMap };
         }
     }
     private static string ProgressText(ImageBatchProgress p, bool cancel) =>

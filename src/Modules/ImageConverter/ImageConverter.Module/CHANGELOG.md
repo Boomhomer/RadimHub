@@ -2,6 +2,13 @@
 
 ## 0.1.0
 
+- D2d: retry nese immutable mapu všech původních importních kořenů a labelů,
+  nezávislou na výběru / filtrech. Změněná identita kořene se odmítne. Ani
+  Overwrite druhého stejně pojmenovaného kořene nesmí zasáhnout první výsledek.
+- Skutečné Excel ověření potvrdilo formula injection i v quoted CSV; samostatný
+  návrh neprovádí tichou změnu exportovaných hodnot. Produkční CSV politika
+  čeká na rozhodnutí, soubor nelze považovat za bezpečný pro dvojklik v Excelu.
+
 - D2a–D2c: skutečné Spustit / Zrušit přes TaskService, immutable snímek pouze
   připravených souborů s kořeny importu a ochrana všech zbývajících originálů
   také při retry. Nová kontrola zdrojů i cílového úložiště před prvním zápisem.

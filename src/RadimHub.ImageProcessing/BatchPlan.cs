@@ -21,6 +21,7 @@ internal sealed class BatchPlan : IDisposable
     private BatchPlan(RemoteLabScope? lab) => Directories = new(lab);
     private int _entries;
     internal int Duplicates;
+    internal ImageBatchRootMap? RootMap;
     private static bool Candidate(string path) => Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp" or ".avif";
 
     internal static BatchPlan Create(ImageBatchRequest request, CancellationToken token, RemoteLabScope? lab = null)
@@ -36,8 +37,7 @@ internal sealed class BatchPlan : IDisposable
         var plan = new BatchPlan(lab);
         try
         {
-            var roots = new Dictionary<StorageIdentity, string>();
-            var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var roots = new BatchRootLabels(request.RootMap);
             foreach (var (input, protectionOnly) in request.Inputs.Select(i => (i, false))
                 .Concat(request.ProtectedSources.Select(p => (new ImageBatchInput(p), true))))
             {
@@ -57,14 +57,8 @@ internal sealed class BatchPlan : IDisposable
                 }
                 var pinned = plan.Directories.Pin(root);
                 var rootId = pinned.Facts.Identity(pinned.Handle);
-                if (!roots.TryGetValue(rootId, out string? label))
-                {
-                    string stem = Path.GetFileName(root.TrimEnd('\\'));
-                    if (string.IsNullOrEmpty(stem) || stem.Contains(':')) stem = "Root";
-                    label = stem;
-                    for (int i = 2; !labels.Add(label); i++) label = stem + " (" + i + ")";
-                    roots.Add(rootId, label);
-                }
+                // Protection-only sources reserve identities, never output labels.
+                string label = protectionOnly ? "" : roots.Label(root, rootId);
                 IEnumerable<string> files = folder ? plan.Enumerate(path, input.Recursive, settings.MaxSources, token) : [path];
                 foreach (string file in files)
                 {
@@ -108,6 +102,7 @@ internal sealed class BatchPlan : IDisposable
                     finally { if (!retained) stream.Dispose(); }
                 }
             }
+            plan.RootMap = roots.Snapshot();
             return plan;
         }
         catch { plan.Dispose(); throw; }

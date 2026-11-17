@@ -189,6 +189,11 @@ bez znalosti obrazovky, s původním publisherem a striktním no-replace.
 Veřejné podpisy a omezení jsou v [API README](../src/RadimHub.ImageProcessing/README.md).
 Žádný nový projekt, reference na UI, modulové API ani systémová služba nevzniká.
 
+D2d přidává datový kontext RootMap pro již naplánovanou dávku. Původní fyzická
+identita kořene a jeho přidělený label jsou neměnné a znovu ověřené při retry;
+ochranné soubory již nepřidělují výstupní labely. Konkrétní opravu, důkazy
+a samostatný návrh Excel CSV politiky popisuje [report D2d](IMAGE_CONVERTER_PHASE_D2D.md).
+
 - Produktové fotografie: JPG, bílé pozadí, WhiteBorderTrim threshold 250 + 2 px,
   fit do 1000 × 1000, bez upscalingu, quality 90.
 - EPREL štítek: vstupní stream od downloaderu, JPG, bílá, quality 80, no resize.

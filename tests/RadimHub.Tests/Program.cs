@@ -20,6 +20,16 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("UI child: " + args[1], () => LifecycleTests.FailedCleanupChild(args[1]));
         }
+        else if (args.Contains("--image-batch-retry"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            ImageBatchRetryTests.Register(Run);
+        }
+        else if (args.Contains("--csv-excel-probe"))
+        {
+            Run("D2d: private Excel CSV formula probe (harmless arithmetic only)", ExcelCsvProbe.Run);
+        }
         else if (args.Contains("--image-batch-layout"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
