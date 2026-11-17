@@ -72,10 +72,10 @@ public sealed partial class ImageProcessor
         ImageFileFormat.WebP => MagickFormat.WebP, ImageFileFormat.Avif => MagickFormat.Avif,
         _ => throw new ArgumentOutOfRangeException(nameof(format)),
     };
-    private static bool Handleable(Exception e) => e is ProcessingFailure or MagickException or IOException or
+    internal static bool Handleable(Exception e) => e is ProcessingFailure or MagickException or IOException or
         UnauthorizedAccessException or ArgumentException or NotSupportedException or OverflowException or ObjectDisposedException or
         System.Xml.XmlException or OperationCanceledException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or TypeInitializationException;
-    private static ImageProcessingError Map(Exception e) => e switch
+    internal static ImageProcessingError Map(Exception e) => e switch
     {
         ProcessingFailure p => p.Error,
         MagickResourceLimitErrorException or MagickCacheErrorException => new(ImageErrorCode.ResourceLimit, "Obrazový engine vyčerpal povolené prostředky.", e.Message),

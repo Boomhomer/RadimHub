@@ -1,9 +1,38 @@
 # RadimHub.ImageProcessing 0.1.0
 
 Interní .NET 10 knihovna bez WinForms, Shellu nebo modulových Contracts.
-Windows x64, 8bitové SDR JPG/PNG/WebP/AVIF. Image Converter ji zatím pouze
-referencuje; jeho pracovní UI a dávková fronta vzniknou v dalších schválených
-fázích. API nezpracovává PDF, animace, HDR ani vyšší bitovou hloubku.
+Windows x64, 8bitové SDR JPG/PNG/WebP/AVIF. Image Converter používá společný
+dávkový engine přes nevizuální adaptér TaskService. Pracovní UI čeká na fázi D.
+API nezpracovává PDF, animace, HDR ani vyšší bitovou hloubku.
+
+## Dávky — fáze C
+
+Host musí evidovat a awaitovat celou operaci včetně plánování a cleanup:
+
+```csharp
+var request = new ImageBatchRequest(
+    [new ImageBatchInput(sourceFolder, Recursive: true)],
+    new ImageBatchSettings {
+        OutputDirectory = outputFolder,
+        CollisionPolicy = BatchCollisionPolicy.Number,
+        Conversion = ImageConversionPresets.ProductPhoto
+    });
+ImageBatchResult batch = await new ImageBatchEngine().RunAsync(request,
+    cancellationToken: token);
+```
+
+Výchozí policy je Skip, dva pracovníci a fronta 8. Snímky vstupů/nastavení jsou
+neměnné. Deduplikace používá Windows file ID; všechny zdroje jsou otevřené
+a chráněné před prvním výstupem. Batch file API podporuje místní NTFS s běžnými
+case-insensitive adresáři. Explicitní Overwrite navíc potřebuje dostupné TxF;
+Microsoft tuto technologii nedoporučuje pro nové použití a může ji odstranit.
+Nedostupnost znamená bezpečné odmítnutí. Skip/Number TxF nepotřebují.
+Detaily a důkazy: [report C](../../docs/IMAGE_ENGINE_PHASE_C.md).
+Výsledek vrací Canceled a stavy všech naplánovaných položek; dokončené soubory
+zůstávají dokončené i při pozdějším zrušení dávky. Chyba plánu je `batch.Error`
+a žádné výstupy; jednotlivé chyby jsou v `batch.Items`.
+
+## Jednotlivé obrazy
 
 ```csharp
 var processor = new ImageProcessor();
@@ -45,7 +74,7 @@ streamy. Budoucí PDF renderer předá až bitmapový stream stránky, nikdy PDF
 - File API otevře source bez sdílení zápisu/delete. Existující destination
   odmítne, včetně source/hardlink aliasu. Temp ve stejném cílovém adresáři,
   flush(true), File.Move bez overwrite. Závod o jméno má jednoho vítěze.
-  Jde pouze o vytvoření nového cíle; overwrite/numbering/batch policy patří C.
+  Jde pouze o vytvoření nového cíle; další politiky nabízí dávkové API C.
 - Chyba vrací `ImageProcessingError` s kódem, českým textem a případným
   technickým detailem. Wanted cancel vyhazuje OperationCanceledException
   s předaným tokenem; kontroluje se také po návratu native operace a I/O.
@@ -98,8 +127,9 @@ rozpočet se odmítnou i tehdy, když každý jednotlivý item limit splňuje.
 Native inicializace je jednorázová, policy má map=0, Memory 192 MiB, Disk
 512 MiB, Thread 1 a list length 32. Cache limity nejsou tvrdý limit procesu.
 Dvě procesová admission místa omezují počet současných živých operací.
-Knihovna nemá background queue ani fire-and-forget práci. Caller musí při
-ukončení awaitovat všechny operace; budoucí modul je eviduje přes TaskService.
+Knihovna nemá autonomní background službu ani fire-and-forget práci. Dávka má
+vlastní awaitovanou bounded queue. Caller musí při ukončení awaitovat všechny
+operace; modul je eviduje přes TaskService.
 Process-wide config/cache adresář žije do exit; owned work spools do konce
 konkrétní operace. Crash může zanechat procesový adresář v TEMP, knihovna
 nesmetá cizí ani předchozí uživatelská data.

@@ -6,6 +6,13 @@ Skutečné kontrakty, omezení a ověření popisuje [report B](IMAGE_ENGINE_PHA
 Podrobné návaznosti,
 testy a akceptace jsou v [plánu](IMAGE_CONVERTER_PLAN.md).
 
+Fáze C přidává UI-neutral `ImageBatchEngine` do téže knihovny a nevizuální
+`ImageBatchTaskService` do modulu. Konkrétní identity, bounded frontu, publikaci
+a podporované prostředí popisuje [report C](IMAGE_ENGINE_PHASE_C.md).
+Bezpečný explicitní overwrite používá izolaci TxF na místním NTFS; nedostupnost
+znamená odmítnutí bez fallbacku. Skip/Number TxF nepotřebují. Toto platformní
+omezení je výslovné, stejně jako otevřená LGPL distribuční podmínka z B.
+
 ## Projekty a reference
 
 ```text

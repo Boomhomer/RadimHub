@@ -8,6 +8,8 @@ public sealed class ImageConverterModule : IModule
     private ModuleContext? _context;
     private HubTheme _theme;
     private bool _disposed;
+    private ImageBatchTaskService? _batches;
+    public ImageBatchTaskService Batches => _batches ?? throw new InvalidOperationException("Modul není inicializován.");
     public ModuleInfo Info { get; } = new("ImageConverter", "Image Converter", "Budoucí pracovní plocha pro dávkové úpravy obrázků.", "▧",
         ComponentVersion.Of(typeof(ImageConverterModule)), ModuleApi.Version);
     public UserControl Screen => _screen ?? throw new InvalidOperationException("Modul není inicializován.");
@@ -16,6 +18,7 @@ public sealed class ImageConverterModule : IModule
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_screen is not null) return;
         _context = context;
+        _batches = new ImageBatchTaskService(context.Tasks, context.Lifetime);
         _screen = new UserControl { Dock = DockStyle.Fill, AutoScaleMode = AutoScaleMode.Dpi };
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(28) };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -53,10 +56,11 @@ public sealed class ImageConverterModule : IModule
         }
         Paint(_screen);
     }
-    public Task ShutdownAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task ShutdownAsync(CancellationToken cancellationToken) => _batches?.ShutdownAsync(cancellationToken) ?? Task.CompletedTask;
     public void Dispose()
     {
         if (_disposed) return;
+        _batches?.Dispose();
         _disposed = true;
         _screen?.Dispose();
         if (_screen is null) _selection.Dispose();

@@ -6,6 +6,7 @@ namespace RadimHub.ImageProcessing;
 
 public sealed partial class ImageProcessor
 {
+    internal Action? EncodingProgressForTest { get; init; }
     /// <summary>Caller streams must not alias or be mutated concurrently. A failed
     /// caller-output copy may leave partial data; only the file API is atomic.</summary>
     public async Task<ImageConversionResult> ConvertAsync(Stream input, Stream output, ImageConversionOptions options,
@@ -83,7 +84,13 @@ public sealed partial class ImageProcessor
         using var image = new MagickImage(); var warnings = new List<string>();
         int nativeWarnings = 0;
         image.Warning += (_, _) => Interlocked.Increment(ref nativeWarnings);
-        image.Progress += (_, progress) => progress.Cancel = token.IsCancellationRequested;
+        bool encoding = false;
+        EventHandler<ProgressEventArgs> onProgress = (_, progress) =>
+        {
+            if (encoding) EncodingProgressForTest?.Invoke();
+            progress.Cancel = token.IsCancellationRequested;
+        };
+        image.Progress += onProgress;
         var settings = new MagickReadSettings { Format = NativeFormat(header.Format) };
         settings.SetDefine(MagickFormat.Png, "preserve-iCCP", true);
         try { image.Read(input, settings); }
@@ -100,6 +107,11 @@ public sealed partial class ImageProcessor
         Validation.Require(nativeWarnings == 0, ImageErrorCode.InvalidImage, "Obrazová transformace skončila s upozorněním na chybu.");
         ImageTransforms.Metadata(image, options, warnings);
         using var limited = new LimitedOutput(output, _limits.MaxOutputBytes, token);
+        encoding = true;
+        // Native read/transforms can replace the image instance/monitor. Rebind
+        // at the encode boundary so cancellation is also observed by its coder.
+        image.Progress -= onProgress;
+        image.Progress += onProgress;
         try { ImageTransforms.Encode(image, limited, options); }
         catch (MagickException) when (limited.Failure is not null)
         { throw new ProcessingFailure(limited.Failure.Code, limited.Failure.Message, limited.Failure.Detail); }

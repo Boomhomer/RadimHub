@@ -1,5 +1,15 @@
 # RadimHub.ImageProcessing
 
+## 0.1.0 — doplnění fáze C, 2026-11-17
+
+- Neměnná dávka, soubory/složky/rekurze, Windows file ID a deduplikace aliasů.
+- Tři režimy výstupních složek, Skip/Number/explicitní Overwrite, ochrana všech
+  zdrojů, bounded fronta a dva výchozí pracovníci, skutečně awaitovaný cancel.
+- Handle-based temp/publikace; explicitní Overwrite používá izolaci TxF na
+  místním NTFS bez nebezpečného fallbacku. Platformní omezení viz report C.
+- Obnovení nativního progress monitoru před encode pro kooperativní rušení.
+- Žádné UI, downloader ani PDF renderer; LGPL native rebuild zůstává neověřený.
+
 ## 0.1.0 — fáze B, 2026-11-17
 
 - UI-independent net10.0 knihovna s Magick.NET-Q8-x64 15.1.0.

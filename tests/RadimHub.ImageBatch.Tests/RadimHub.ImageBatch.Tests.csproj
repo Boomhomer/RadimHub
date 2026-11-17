@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/RadimHub.ImageProcessing/RadimHub.ImageProcessing.csproj" />
+    <ProjectReference Include="../../src/RadimHub.Core/RadimHub.Core.csproj" />
+    <ProjectReference Include="../../src/Modules/ImageConverter/ImageConverter.Module/ImageConverter.Module.csproj" />
+  </ItemGroup>
+</Project>
