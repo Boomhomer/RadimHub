@@ -9,7 +9,10 @@ Po nezávislém review C1–C3 uživatel vyžádal ještě C4 před D. Připrave
 na commitu `cbd18a05c8460b443ed4e881e025bbc6f7694b10`. Implementace a dostupné
 ověření jsou v [reportu C4](IMAGE_ENGINE_PHASE_C4.md). C4d zůstává otevřená
 pro skutečný vzdálený SMB server a výpadkové scénáře; produkční remote profil
-není povolen. D zůstává nezahájená a vyžaduje vlastní další schválení.
+není povolen. Na základu `1c1111d47db92519257891c3eca05f14e74ca347` uživatel
+samostatně schválil lokální D1 i při otevřené C4d. Implementaci, skutečné
+testy a omezení popisuje [report D1](IMAGE_CONVERTER_PHASE_D1.md).
+D2 a E zůstávají nezahájené a vyžadují další schválení.
 Dokončení každé fáze znamená: sestavitelný projekt, skutečně provedené
 testy, vlastní code review, technický report, samostatný commit na větvi
 `feature/image-converter-0.2.0` a schválení uživatelem před další fází.
@@ -130,7 +133,7 @@ jsou v [návrhu C4](IMAGE_CONVERTER_C4_PROPOSAL.md). Jde o návrh, ne implementa
 nebo tvrzení již ověřené podpory SMB. Gate: schválit návrh před implementací,
 po realizaci vlastní report/review/commit/push, další schválení před D.
 
-## D — WinForms UI (závisí na schválené C včetně C4)
+## D — WinForms UI (lokální D1 samostatně schválena, C4d zůstává otevřená)
 
 **D1 — pracovní plocha:** vlastní sidebar přibližně 280 logických px, základní
 options a summary; virtualizovaný seznam s tisíci položkami, sloupce zadání,

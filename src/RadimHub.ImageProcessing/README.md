@@ -2,10 +2,30 @@
 
 Interní .NET 10 knihovna bez WinForms, Shellu nebo modulových Contracts.
 Windows x64, 8bitové SDR JPG/PNG/WebP/AVIF. Image Converter používá společný
-dávkový engine přes nevizuální adaptér TaskService. Pracovní UI čeká na fázi D.
+dávkový engine přes nevizuální adaptér TaskService. D1 připravuje pracovní
+seznam a nastavení; spuštění dávky z UI čeká na D2.
 API nezpracovává PDF, animace, HDR ani vyšší bitovou hloubku.
 
 ## Dávky — fáze C
+
+Pro přípravu seznamu slouží `ImageSourceCatalog.ScanAsync(inputs, progress, token)`.
+Vrací neměnné popisy zdrojů (cesta, importní kořen, bajty, inspekce / chyba)
+a počet fyzických duplicit. Znovu používá BatchPlan, jeho source locks, limity,
+procházení a C4 kvalifikaci, bez vytváření výstupních adresářů nebo publikace.
+Neplatný plán odmítne celý import; chyby inspekce jednotlivých existujících
+souborů zůstanou u položek. Limit je 20 000; zrušení vyhazuje OCE až po cleanup.
+Při dalším přidávání může host znovu předat stávající materializované soubory
+a nové vstupy; vyřazené děti složky tak nepřidává zpět.
+
+`ReadPreviewAsync(path, token)` stejným plánovačem bezpečně otevře jediný zdroj
+a předá jej existujícímu konvertoru: orientace / sRGB, PNG Fit 640 × 420,
+bez zvětšování, nejvýše 8 MiB zakódovaných bajtů. Nejde o plný decode všech
+řádků, o publikaci ani o povolení nekvalifikovaného SMB. Všechny operace host
+eviduje přes TaskService. `ImageProcessor.ValidateOptions` sdílí čistou
+validaci s hostem; UI nevytváří vlastní pravidla geometrie.
+Snímek katalogu není oprávněním k budoucí konverzi: dávka musí znovu otevřít,
+naplánovat a ověřit všechny zdroje. Integraci popisuje
+[report D1](../../docs/IMAGE_CONVERTER_PHASE_D1.md).
 
 Host musí evidovat a awaitovat celou operaci včetně plánování a cleanup:
 

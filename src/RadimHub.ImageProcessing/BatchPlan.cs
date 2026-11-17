@@ -3,7 +3,10 @@ using Microsoft.Win32.SafeHandles;
 
 namespace RadimHub.ImageProcessing;
 
-internal sealed record PlannedSource(int Index, string Path, string OutputPath, FileStream Stream);
+internal sealed record PlannedSource(int Index, string Path, string OutputPath, FileStream Stream)
+{
+    internal string Root { get; init; } = System.IO.Path.GetDirectoryName(Path)!;
+}
 
 internal sealed class BatchPlan : IDisposable
 {
@@ -87,7 +90,7 @@ internal sealed class BatchPlan : IDisposable
                         };
                         string extension = settings.Conversion.Format switch { ImageFileFormat.Jpeg => ".jpg", ImageFileFormat.Png => ".png", ImageFileFormat.WebP => ".webp", _ => ".avif" };
                         string target = SafeFiles.FullPath(Path.Combine(directory, Path.GetFileNameWithoutExtension(file) + extension));
-                        plan.Sources.Add(new(plan.Sources.Count, file, target, stream)); retained = true;
+                        plan.Sources.Add(new(plan.Sources.Count, file, target, stream) { Root = root }); retained = true;
                     }
                     finally { if (!retained) stream.Dispose(); }
                 }

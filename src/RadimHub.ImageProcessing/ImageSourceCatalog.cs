@@ -1,0 +1,69 @@
+using System.Collections.Immutable;
+
+namespace RadimHub.ImageProcessing;
+
+public sealed record ImageSourceItem(string Path, string Root, long Bytes,
+    ImageInformation? Image, ImageProcessingError? Error);
+public sealed record ImageSourceCatalogResult(ImmutableArray<ImageSourceItem> Items, int Duplicates,
+    ImageProcessingError? Error = null);
+public sealed record ImagePreviewResult(byte[]? Png, ImageProcessingError? Error);
+
+/// <summary>Read-only preparation for a host's tracked operation. Uses the same
+/// source identity, directory pins and storage qualification as batch execution.
+/// Catalog metadata is a snapshot, never authorization for a later conversion.</summary>
+public sealed class ImageSourceCatalog
+{
+    public async Task<ImageSourceCatalogResult> ScanAsync(IEnumerable<ImageBatchInput> inputs,
+        IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    {
+        // Capture caller enumeration before moving to a worker; no filesystem work here.
+        var snapshot = inputs.Take(20_001).ToImmutableArray();
+        return await Task.Run<ImageSourceCatalogResult>(async () =>
+        {
+            try
+            {
+                Validation.Require(snapshot.Length <= 20_000, ImageErrorCode.ResourceLimit, "Připravený seznam může obsahovat nejvýše 20 000 vstupů.");
+                var request = new ImageBatchRequest(snapshot, new() { OutputMode = BatchOutputMode.ConvertedBesideSource });
+                using var plan = BatchPlan.Create(request, cancellationToken);
+                var items = ImmutableArray.CreateBuilder<ImageSourceItem>(plan.Sources.Count);
+                var processor = new ImageProcessor();
+                foreach (var source in plan.Sources)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var inspected = await processor.InspectAsync(source.Stream, cancellationToken).ConfigureAwait(false);
+                    items.Add(new(source.Path, source.Root, source.Stream.Length, inspected.Image, inspected.Error));
+                    progress?.Report(items.Count / (double)Math.Max(1, plan.Sources.Count));
+                }
+                return new(items.ToImmutable(), plan.Duplicates);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception e) when (ImageProcessor.Handleable(e)) { return new([], 0, ImageProcessor.Map(e)); }
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>One bounded, oriented, color-normalized PNG. No publication and no
+    /// alternate decoder/preflight. Cancellation waits for actual native completion.</summary>
+    public async Task<ImagePreviewResult> ReadPreviewAsync(string path, CancellationToken cancellationToken = default)
+    {
+        return await Task.Run<ImagePreviewResult>(async () =>
+        {
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string input = SafeFiles.FullPath(path);
+                Validation.Require(!Directory.Exists(input), ImageErrorCode.InvalidStream, "Náhled vyžaduje soubor, nikoli složku.");
+                using var plan = BatchPlan.Create(new([new(input)], new() { OutputMode = BatchOutputMode.ConvertedBesideSource }), cancellationToken);
+                using var png = new MemoryStream();
+                var processor = new ImageProcessor(new() { MaxOutputBytes = 8 * 1024 * 1024 });
+                var result = await processor.ConvertAsync(plan.Sources.Single().Stream, png, new()
+                {
+                    Format = ImageFileFormat.Png,
+                    Resize = new() { Mode = ImageResizeMode.Fit, Width = 640, Height = 420 },
+                }, cancellationToken).ConfigureAwait(false);
+                return result.Succeeded ? new(png.ToArray(), null) : new(null, result.Error);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception e) when (ImageProcessor.Handleable(e)) { return new(null, ImageProcessor.Map(e)); }
+        }, CancellationToken.None).ConfigureAwait(false);
+    }
+}

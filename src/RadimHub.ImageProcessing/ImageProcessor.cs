@@ -12,6 +12,13 @@ public sealed partial class ImageProcessor
         _limits = limits ?? new(); Validation.Limits(_limits);
     }
 
+    /// <summary>Pure validation shared with hosts preparing an options snapshot.</summary>
+    public ImageProcessingError? ValidateOptions(ImageConversionOptions options)
+    {
+        try { Validation.Options(options, _limits); return null; }
+        catch (ProcessingFailure e) { return e.Error; }
+    }
+
     public async Task<ImageInspectionResult> InspectAsync(Stream input, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
