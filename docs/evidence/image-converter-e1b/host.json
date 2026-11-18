@@ -1,0 +1,27 @@
+{
+    "visualStudio":  {
+                         "installationPath":  "C:\\Program Files\\Microsoft Visual Studio\\18\\Community",
+                         "installationVersion":  "18.9.12120.119",
+                         "displayName":  "Visual Studio Community 2026",
+                         "isComplete":  true
+                     },
+    "msvcTools":  "14.51.36231",
+    "sdk":  "10.0.26100.0",
+    "sdkInclude":  "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0",
+    "sdkKernelImport":  "C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.26100.0\\um\\x64\\kernel32.lib",
+    "ninja":  "1.13.2",
+    "dotnetSdk":  "10.0.400 [C:\\Program Files\\dotnet\\sdk]",
+    "nasm":  "NASM version 2.16.01 compiled on Dec 21 2022",
+    "nasmPath":  "D:\\Projects\\RadimHub-E1b-native/native/src/ImageMagick/Configure/Tools/nasm.exe",
+    "nasmSha256":  "EDD81D22451246758450F1D5BD7F4C64937ED6CEE06F3C2BBBBA82401B32C6D4",
+    "configureSha256":  "30EFDD7E625579BD86B6FAA000417839F63590017A9A44C4A8E679A1883D0E1E",
+    "repoActions":  {
+                        "enabled":  true,
+                        "allowed_actions":  "all",
+                        "sha_pinning_required":  false
+                    },
+    "selfHostedRunners":  "0",
+    "workflows":  "0",
+    "localWorkspace":  "D:\\Projects\\RadimHub-E1b-native",
+    "systemChanges":  false
+}

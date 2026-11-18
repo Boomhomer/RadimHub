@@ -1,0 +1,65 @@
+{
+  "RadimHub.ImageBatch.Tests--csv-safety": {
+    "passed": 12,
+    "failures": [],
+    "summary": [
+      "RESULT: 12 passed, 0 failed"
+    ]
+  },
+  "RadimHub.ImageBatch.Tests--d2": {
+    "passed": 18,
+    "failures": [],
+    "summary": [
+      "RESULT: 18 passed, 0 failed"
+    ]
+  },
+  "RadimHub.ImageBatch.Tests--d2d": {
+    "passed": 8,
+    "failures": [],
+    "summary": [
+      "RESULT: 8 passed, 0 failed"
+    ]
+  },
+  "RadimHub.ImageBatch.Tests--e1-symlinks": {
+    "passed": 2,
+    "failures": [],
+    "summary": [
+      "RESULT: 2 passed, 0 failed"
+    ]
+  },
+  "RadimHub.ImageBatch.Tests": {
+    "passed": 37,
+    "failures": [],
+    "summary": [
+      "RESULT: 37 passed, 0 failed"
+    ]
+  },
+  "RadimHub.ImageProcessing.Tests": {
+    "passed": 119,
+    "failures": [],
+    "summary": [
+      "RESULT: 119 passed, 0 failed"
+    ]
+  },
+  "RadimHub.Tests--image-batch-retry": {
+    "passed": 5,
+    "failures": [],
+    "summary": [
+      "RESULT: 5 passed, 0 failed"
+    ]
+  },
+  "RadimHub.Tests--image-batch-ui": {
+    "passed": 22,
+    "failures": [],
+    "summary": [
+      "RESULT: 22 passed, 0 failed"
+    ]
+  },
+  "RadimHub.Tests--image-redesign": {
+    "passed": 15,
+    "failures": [],
+    "summary": [
+      "RESULT: 15 passed, 0 failed"
+    ]
+  }
+}

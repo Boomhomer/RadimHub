@@ -1,0 +1,197 @@
+{
+  "archiveMembersWithBinarySuffix": {
+    "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip": [
+      "Configure-cd4f71087861df15d781fb90b33556393825cf40/Installer/Inno/PathTool/PathTool.exe",
+      "Configure-cd4f71087861df15d781fb90b33556393825cf40/Tools/nasm.exe"
+    ],
+    "ImageMagick-croco-178785cdc6faecad555a4e6fe4fda2b625046e8e.zip": [
+      "croco-178785cdc6faecad555a4e6fe4fda2b625046e8e/COPYING.LIB"
+    ],
+    "ImageMagick-glib-ea0118ca0d408473d320b21262a1cdc6ce3e5f40.zip": [
+      "glib-ea0118ca0d408473d320b21262a1cdc6ce3e5f40/gio/tests/x-content/win32-software/autorun.exe"
+    ],
+    "ImageMagick-rsvg-7415a6765db7554ba6f0f1b3dcb0877f36ff581b.zip": [
+      "rsvg-7415a6765db7554ba6f0f1b3dcb0877f36ff581b/COPYING.LIB"
+    ]
+  },
+  "generatedStaticProjects": {
+    "CORE_aom": {
+      "ClCompile:.c": 170,
+      "ClCompile:.cc": 1,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_brotli": {
+      "ClCompile:.c": 35,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_bzip2": {
+      "ClCompile:.c": 7,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_cairo": {
+      "ClCompile:.c": 139,
+      "ClCompile:.cpp": 1,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_coders": {
+      "ClCompile:.c": 143,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_croco": {
+      "ClCompile:.c": 27,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_de265": {
+      "ClCompile:.c": 3,
+      "ClCompile:.cc": 34,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_exr": {
+      "ClCompile:.cpp": 112,
+      "ClCompile:.c": 41,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_ffi": {
+      "ClCompile:.c": 9,
+      "MASM:.asm": 1,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_filters": {
+      "ClCompile:.c": 1
+    },
+    "CORE_freetype": {
+      "ClCompile:.c": 163,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_fribidi": {
+      "ClCompile:.c": 18,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_gdk-pixbuf": {
+      "ClCompile:.c": 31,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_glib": {
+      "ClCompile:.c": 312,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_harfbuzz": {
+      "ClCompile:.cc": 85,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_heif": {
+      "ClCompile:.cc": 125,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_highway": {
+      "ClCompile:.cc": 10,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_imath": {
+      "ClCompile:.cpp": 5,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_jpeg-turbo": {
+      "ClCompile:.c": 60,
+      "CustomBuild:.asm": 27,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_jpeg-turbo-12": {
+      "ClCompile:.c": 28
+    },
+    "CORE_jpeg-turbo-16": {
+      "ClCompile:.c": 15
+    },
+    "CORE_jpeg-xl": {
+      "ClCompile:.cc": 141,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_lcms": {
+      "ClCompile:.c": 26,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_lqr": {
+      "ClCompile:.c": 11,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_lzma": {
+      "ClCompile:.c": 86,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_Magick++": {
+      "ClCompile:.cpp": 19,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_MagickCore": {
+      "ClCompile:.c": 95,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_MagickWand": {
+      "ClCompile:.c": 23,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_openh264": {
+      "ClCompile:.cpp": 37,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_openjpeg": {
+      "ClCompile:.c": 24,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_openjph": {
+      "ClCompile:.cpp": 38,
+      "ClCompile:.c": 1,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_pango": {
+      "ClCompile:.c": 40,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_pixman": {
+      "ClCompile:.c": 35,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_png": {
+      "ClCompile:.c": 15,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_raqm": {
+      "ClCompile:.c": 1,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_raw": {
+      "ClCompile:.cpp": 77,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_rsvg": {
+      "ClCompile:.c": 26,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_tiff": {
+      "ClCompile:.c": 44,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_webp": {
+      "ClCompile:.c": 125,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_xml": {
+      "ClCompile:.c": 37,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_zip": {
+      "ClCompile:.c": 125,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_zlib": {
+      "ClCompile:.c": 15,
+      "ResourceCompile:.rc": 1
+    },
+    "CORE_zstd": {
+      "ClCompile:.c": 30,
+      "ResourceCompile:.rc": 1
+    }
+  },
+  "trackedDelegateFilesChangedByBuild": {},
+  "sourceArchiveCount": 42
+}

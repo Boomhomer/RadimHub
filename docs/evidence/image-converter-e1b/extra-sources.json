@@ -1,0 +1,16 @@
+[
+    {
+        "name":  "jpeg-turbo-12",
+        "commit":  "e4c325c9f2ea22198174c14cfaec6982249f819d",
+        "gitTree":  "563a0bbac9d88fc5efaa38ce58d90a33126eddf5",
+        "tarBytes":  10240,
+        "gitArchiveTarSha256":  "4CFA440C901F16863F5DCCC391416D4C3EC584A6D49970158D1DAC4ECA06E1C6"
+    },
+    {
+        "name":  "jpeg-turbo-16",
+        "commit":  "1048733eff5403a3a3610155b457ec54a548a1af",
+        "gitTree":  "c8702917868fb4a4c7454e3a493ee0a9df217b70",
+        "tarBytes":  10240,
+        "gitArchiveTarSha256":  "122A4739DF4707362E2CADA7285FD5AFF3DEFDE758D48B2DCECBE896906B4907"
+    }
+]
