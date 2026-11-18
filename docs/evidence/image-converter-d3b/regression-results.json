@@ -1,0 +1,64 @@
+﻿{
+    "baseCommit":  "fa45330ab88422e34fb1c8d8f3173ad9749e05e3",
+    "suites":  [
+                   {
+                       "passed":  35,
+                       "failed":  2,
+                       "name":  "C37"
+                   },
+                   {
+                       "passed":  119,
+                       "failed":  0,
+                       "name":  "B119"
+                   },
+                   {
+                       "passed":  61,
+                       "failed":  0,
+                       "name":  "Services"
+                   },
+                   {
+                       "passed":  47,
+                       "failed":  0,
+                       "name":  "Shell and Rozcestnik UI"
+                   },
+                   {
+                       "passed":  21,
+                       "failed":  0,
+                       "name":  "C4"
+                   },
+                   {
+                       "passed":  29,
+                       "failed":  0,
+                       "name":  "D1"
+                   },
+                   {
+                       "passed":  18,
+                       "failed":  0,
+                       "name":  "D2 engine"
+                   },
+                   {
+                       "passed":  22,
+                       "failed":  0,
+                       "name":  "D2 UI"
+                   },
+                   {
+                       "passed":  8,
+                       "failed":  0,
+                       "name":  "D2d engine"
+                   },
+                   {
+                       "passed":  5,
+                       "failed":  0,
+                       "name":  "D2d UI"
+                   },
+                   {
+                       "passed":  16,
+                       "failed":  0,
+                       "name":  "D3 and D3b UI"
+                   }
+               ],
+    "passed":  381,
+    "failed":  2,
+    "limitation":  "Two unchanged C1 tests fail at CreateSymbolicLinkW; Win32 1314 (privilege not held).",
+    "productionScope":  "Presentation only; engine, settings values, retry, CSV, safety and Shell unchanged."
+}

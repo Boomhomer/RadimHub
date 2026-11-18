@@ -2,6 +2,17 @@ using System.Windows.Forms.VisualStyles;
 
 namespace RadimHub.Modules.ImageConverter;
 
+// Label's disabled renderer substitutes system gray for ForeColor. These local
+// settings captions retain the theme ink while inheriting the real disabled state.
+internal sealed class ConverterLabel : Label
+{
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor,
+            TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+    }
+}
+
 // Keep native input/keyboard/accessibility semantics; explicitly paint text on
 // both surfaces because Windows' disabled text and dropdowns may stay black/white.
 internal sealed class ConverterCheckBox : CheckBox

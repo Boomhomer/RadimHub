@@ -22,7 +22,7 @@ internal sealed class ConverterSettingsPanel : FlowLayoutPanel
     private readonly TextBox _directory = new() { Name = "OutputDirectory", AccessibleName = "Výstupní složka", PlaceholderText = "Vyberte výstupní složku" };
     private readonly Button _browse = new ConverterButton { Text = "Vybrat výstupní složku…", AutoSize = true, Name = "BrowseOutput", AccessibleName = "Vybrat výstupní složku" };
     private readonly ComboBox _collision = Choice("CollisionPolicy", "Přeskočit (Skip)", "Číslovat (Number)", "Nahradit (Overwrite)");
-    private readonly Label _warning = new() { AutoSize = true, MaximumSize = new(234, 0), Text = "Existující cíle se nepřepisují. Síťová úložiště čekají na kvalifikaci C4d." };
+    private readonly Label _warning = new ConverterLabel() { AutoSize = true, MaximumSize = new(234, 0), Text = "Existující cíle se nepřepisují. Síťová úložiště čekají na kvalifikaci C4d." };
     internal ImageBatchSettings Settings { get; private set; } = new();
     // The basic and advanced surfaces own different controls, but every value
     // still goes through this single settings builder. No synchronized copies.
@@ -44,7 +44,7 @@ internal sealed class ConverterSettingsPanel : FlowLayoutPanel
         Field("Šířka (px)", _width); Field("Výška (px)", _height); Field("Velikost (%)", _percent);
         Add(_upscale); Add(_trim); Field("Práh bílé (1–255)", _threshold); Field("Okraj po ořezu (px)", _padding);
         Group("METADATA"); Field("EXIF / ICC / GPS", _metadata); Add(_gps);
-        Add(new Label { AutoSize = true, MaximumSize = new(234, 0), Text = "Orientace a převod do sRGB jsou automatické. Pozadí JPG a doplnění: bílé." });
+        Add(new ConverterLabel { AutoSize = true, MaximumSize = new(234, 0), Text = "Orientace a převod do sRGB jsou automatické. Pozadí JPG a doplnění: bílé." });
         Group("UMÍSTĚNÍ VÝSLEDKŮ"); Field("Struktura adresářů", _structure); Add(_directory); Add(_browse);
         Field("Při shodě názvů", _collision); Add(_warning);
         foreach (Control control in Controls.Cast<Control>().Concat(Basic.Controls.Cast<Control>()))
@@ -62,12 +62,12 @@ internal sealed class ConverterSettingsPanel : FlowLayoutPanel
         using var dialog = new FolderBrowserDialog { Description = "Výstupní složka obrázků", UseDescriptionForTitle = true };
         if (dialog.ShowDialog(FindForm()) == DialogResult.OK) _directory.Text = dialog.SelectedPath;
     }
-    private void Group(string text) => Add(new Label { Text = text, AutoSize = true,
+    private void Group(string text) => Add(new ConverterLabel { Text = text, AutoSize = true,
         Font = _headingFont, Margin = new(0, 20, 0, 10) });
     private void Field(string caption, Control control, FlowLayoutPanel? surface = null)
     {
         surface ??= this;
-        var label = new Label { Text = caption, AutoSize = true, Margin = new(0, 10, 0, 6) };
+        var label = new ConverterLabel { Text = caption, AutoSize = true, Margin = new(0, 10, 0, 6) };
         control.AccessibleName = caption;
         if (surface == this) { Add(label); Add(control); }
         else { control.Width = 228; control.Margin = new(0, 0, 0, 12); surface.Controls.Add(label); surface.Controls.Add(control); }

@@ -34,11 +34,88 @@ internal static class ImageRedesignTests
         run("D3: inline native progress cancel and 100 percent remain locked until completion", BatchProgress);
         run("D3: active native batch survives drawer theme navigation and closes safely", Navigation);
         run("D3: long paths and errors retain full accessible detail", LongText);
+        run("D3b: status visible after name at 1440x900, all seven columns still sort", StatusColumn);
+        run("D3b: disabled dark settings captions retain rendered contrast during native batch", DisabledCaptions);
+        run("D3b: completed batch and new preview settle Shell status after real task completion", CompletionStatus);
         run("D3: both themes at 100 125 150 200 logical scale and normal small minimum windows", () => Geometry(screenshots));
         if (screenshots is not null) run("D3: actual live application captures basic drawer progress results and minimum", () => Screenshots(screenshots));
         Directory.CreateDirectory("TestResults/image-redesign");
         File.WriteAllText("TestResults/image-redesign/evidence.json", JsonSerializer.Serialize(new
-        { BaseCommit = "4e67e41edde4c297c3232d7fbd5ce43d820f13e2", PhysicalMonitorDpiNotChanged = true, Evidence }, new JsonSerializerOptions { WriteIndented = true }));
+        { BaseCommit = "fa45330ab88422e34fb1c8d8f3173ad9749e05e3", PhysicalMonitorDpiNotChanged = true, Evidence }, new JsonSerializerOptions { WriteIndented = true }));
+    }
+    private static void StatusColumn()
+    {
+        using var s = new Session(); s.Shell.ClientSize = new(1440, 900);
+        Load(s, new ImageBatchInput(s.Images));
+        foreach (var theme in new[] { HubTheme.Dark, HubTheme.Light })
+        {
+            s.Shell.SetTheme(theme); Application.DoEvents();
+            Check(s.List.VirtualMode && s.List.Columns.Count == 7);
+            Check(s.List.Columns[0].DisplayIndex == 0 && s.List.Columns[5].DisplayIndex == 1);
+            Rectangle status = s.List.Items[0].SubItems[5].Bounds;
+            Check(status.Left == s.List.Columns[0].Width && status.Right <= s.List.ClientSize.Width,
+                "Status requires horizontal scrolling: " + status + " / " + s.List.ClientSize);
+            for (int column = 0; column < 7; column++)
+            {
+                s.View.SortBy(column); var first = s.View.VisibleItems.Select(i => i.Path).ToArray();
+                s.View.SortBy(column);
+                Check(first.Reverse().SequenceEqual(s.View.VisibleItems.Select(i => i.Path)), "Sort lost: " + column);
+                Check(s.List.Columns[column].Text.Contains('↑') || s.List.Columns[column].Text.Contains('↓'));
+            }
+            Check(s.List.Items[0].SubItems.Count == 7);
+            Evidence.Add(new { test = "status viewport", theme = theme.ToString(), status, client = s.List.ClientSize });
+        }
+    }
+    private static double Contrast(Color a, Color b)
+    {
+        static double L(Color c)
+        {
+            static double V(byte v) { double x = v / 255d; return x <= .04045 ? x / 12.92 : Math.Pow((x + .055) / 1.055, 2.4); }
+            return .2126 * V(c.R) + .7152 * V(c.G) + .0722 * V(c.B);
+        }
+        double x = L(a), y = L(b); return (Math.Max(x, y) + .05) / (Math.Min(x, y) + .05);
+    }
+    private static void DisabledCaptions()
+    {
+        using var s = new Session(); s.Shell.SetTheme(HubTheme.Dark); Many(s, 180);
+        Find<ComboBox>(s.View, "OutputFormat").SelectedIndex = 3; s.View.StartBatch();
+        Pump(() => s.View.CurrentProgress is { Active: > 0 }, 40);
+        foreach (Label caption in Find<FlowLayoutPanel>(s.View, "BasicSettings").Controls.OfType<Label>())
+        {
+            Check(!caption.Enabled && caption.Visible);
+            using var image = new Bitmap(caption.Width, caption.Height); caption.DrawToBitmap(image, caption.ClientRectangle);
+            double best = 1;
+            for (int y = 0; y < image.Height; y++) for (int x = 0; x < image.Width; x++)
+                best = Math.Max(best, Contrast(image.GetPixel(x, y), caption.BackColor));
+            Check(best >= 4.5, "Disabled caption rendered with low contrast: " + caption.Text + " / " + best);
+            Evidence.Add(new { test = "disabled caption raster contrast", caption.Text, caption.Enabled, contrast = best });
+        }
+        Check(!Find<ComboBox>(s.View, "OutputFormat").Enabled && !Find<NumericUpDown>(s.View, "Quality").Enabled);
+        s.View.CancelBatch(); Finish(s); Check(Find<ComboBox>(s.View, "OutputFormat").Enabled); s.SameSources();
+    }
+    private static RadimHub.Shell.UI.HubStatusBar StatusBar(Session s) => All(s.Shell).OfType<RadimHub.Shell.UI.HubStatusBar>().Single();
+    private static bool Settled(Session s) => s.Tasks.IsQuiescent && s.View.IsQuiescent &&
+        StatusBar(s).StateLabel.Text == "Připraveno" && !StatusBar(s).Controls.OfType<Label>().Any(l => l.Text.Contains("Probíhá"));
+    private static void CompletionStatus()
+    {
+        using var s = new Session(); Load(s, new ImageBatchInput(s.Images));
+        Find<TextBox>(s.View, "OutputDirectory").Text = Path.Combine(s.Root, "output");
+        Select(s, 1); Pump(() => s.View.PreviewImage is not null); s.View.StartBatch(); Finish(s);
+        Check(s.View.LastBatchResult!.Items.All(i => i.State == BatchItemState.Completed));
+        var entered = new TaskCompletionSource(); var release = new TaskCompletionSource();
+        s.View.PreviewGateForTest = async ct => { entered.TrySetResult(); await release.Task.WaitAsync(ct); };
+        try
+        {
+            Select(s, 0); Pump(() => entered.Task.IsCompleted && StatusBar(s).StateLabel.Text == "Pracuji");
+            Check(!s.View.BatchRunning && s.Tasks.Snapshot.Any(j => j.Name.StartsWith("Náhled") && j.State == WorkState.Running));
+            Check(StatusBar(s).Controls.OfType<Label>().Any(l => l.Text.Contains("Probíhá")));
+            Evidence.Add(new { test = "completed batch with new preview", batchRunning = s.View.BatchRunning, jobs = s.Tasks.Snapshot });
+        }
+        finally { release.TrySetResult(); s.View.PreviewGateForTest = null; }
+        Pump(() => s.View.PreviewImage is not null && Settled(s));
+        Check(Find<Label>(s.View, "ImageDetails").Text.Contains("Dokončeno"));
+        Check(Find<ConverterProgress>(s.View, "InlineBatchProgress").Value == 100);
+        Evidence.Add(new { test = "settled completed batch", state = StatusBar(s).StateLabel.Text, jobs = s.Tasks.Snapshot }); s.SameSources();
     }
     private static void Menus()
     {
@@ -215,10 +292,10 @@ internal static class ImageRedesignTests
             Check(Find<ConverterSettingsPanel>(s.View, "ConverterSettings").AutoScroll && Find<Button>(s.View, "CloseAdvancedSettings").Visible);
             var title = Find<Label>(s.View, "AdvancedSettingsTitle");
             Check(title.Parent!.ClientRectangle.Contains(title.Bounds) && title.Height >= title.Font.Height && title.Width >= TextRenderer.MeasureText(title.Text, title.Font).Width, "Drawer title clipped");
-            // A 2880x1800 client cannot be fully displayed on this desktop.
-            // Capture 200% at the scaled minimum instead of accepting a black
-            // offscreen PrintWindow region as visual evidence.
-            if (screenshots is not null && scale > 1 && (scale < 2 && size.Width == 1440 || scale == 2 && size.Width == 840))
+            // Geometry runs at every size. Only capture scaled windows that fit
+            // the current physical desktop; never accept offscreen black pixels.
+            if (screenshots is not null && scale > 1 && size.Width == 840 &&
+                Screen.FromControl(s.Shell).Bounds.Contains(s.Shell.RectangleToScreen(s.Shell.ClientRectangle)))
                 Save(s, screenshots, $"logical-{(int)(100 * scale)}-{theme.ToString().ToLowerInvariant()}");
             s.View.CloseAdvanced();
             Evidence.Add(new { test = "logical-scale geometry", scale, theme = theme.ToString(), window = s.Shell.Size, workspace = s.View.Size, list = s.List.Bounds,
@@ -254,7 +331,7 @@ internal static class ImageRedesignTests
         }
         s.Shell.SetTheme(HubTheme.Dark); Many(s, 180); Find<ComboBox>(s.View, "OutputFormat").SelectedIndex = 3;
         s.View.StartBatch(); Pump(() => s.View.CurrentProgress is { Active: > 0 }, 40); Save(s, directory, "progress"); Finish(s);
-        Select(s, 0); Pump(() => s.View.PreviewImage is not null); Save(s, directory, "results");
+        Select(s, 0); Pump(() => s.View.PreviewImage is not null && Settled(s)); Save(s, directory, "results");
         s.Shell.Size = s.Shell.MinimumSize; Application.DoEvents(); Toolbar(s); Save(s, directory, "minimum");
         var hashes = s.View.Outcomes.Values.Where(r => r.Result.Image?.OutputPath is not null).ToDictionary(r => r.Result.Image!.OutputPath!, r => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(r.Result.Image!.OutputPath!))));
         Evidence.Add(new { test = "live screenshots and outputs", capture = "PrintWindow client area of displayed real MainForm", result = s.View.LastBatchResult, hashes }); s.SameSources();

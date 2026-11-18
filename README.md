@@ -92,6 +92,8 @@ import je nutné zvolit všechny sloupce jako Text; bezpečnou budoucí politiku
 bez tiché změny hodnot popisuje [CSV / Excel návrh](docs/IMAGE_CONVERTER_CSV_EXCEL_PROPOSAL.md).
 [Report D3 a skutečné snímky](docs/IMAGE_CONVERTER_PHASE_D3.md) dokumentují
 redesign při zachování enginu, pravidel souborů a verze 0.1.0.
+[Korekce D3b](docs/IMAGE_CONVERTER_PHASE_D3B.md) řeší viditelnost Stavu,
+kontrast deaktivovaných popisků a ověření dokončeného screenshotu.
 Nastavení mění motiv; geometrie okna se ukládá při ukončení. O aplikaci ukazuje verze všech komponent.
 
 Struktura: `src/RadimHub.Shell`, `src/RadimHub.Core`, `src/RadimHub.Contracts`,

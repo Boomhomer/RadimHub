@@ -2,6 +2,11 @@
 
 ## 0.1.0
 
+- D3b: Stav je viditelný hned za názvem souboru; deaktivované popisky
+  nastavení zachovávají kontrast. Výsledkový screenshot čeká také na nový
+  náhled a obnovení Shell statusu; produkční chyba aktualizace se nepotvrdila.
+  Engine, nastavení, retry, CSV a bezpečnostní mechanismy beze změny.
+
 - D3: stručný sidebar, nabídky Přidat / Další, pravý překryvný panel původních
   pokročilých voleb a výstupní řádek. Jediný model nastavení, Escape / X a focus.
   Větší náhled vedle virtuálního seznamu, adaptace malého okna a zachované

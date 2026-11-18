@@ -1,0 +1,72 @@
+  Zjišťují se projekty, které se mají obnovit...
+  Obnovil se projekt D:\GIT\RadimHub\src\Modules\Rozcestnik\Rozcestnik.Module\Rozcestnik.Module.csproj (v 477 ms).
+  Obnovil se projekt D:\GIT\RadimHub\src\RadimHub.Contracts\RadimHub.Contracts.csproj (v 477 ms).
+  Obnovil se projekt D:\GIT\RadimHub\src\RadimHub.Core\RadimHub.Core.csproj (v 477 ms).
+  Obnovil se projekt D:\GIT\RadimHub\tests\RadimHub.ImageProcessing.Tests\RadimHub.ImageProcessing.Tests.csproj (v 788 ms).
+  Obnovil se projekt D:\GIT\RadimHub\src\RadimHub.ImageProcessing\RadimHub.ImageProcessing.csproj (v 789 ms).
+  Obnovil se projekt D:\GIT\RadimHub\src\Modules\ImageConverter\ImageConverter.Module\ImageConverter.Module.csproj (v 784 ms).
+  Obnovil se projekt D:\GIT\RadimHub\tests\RadimHub.ImageBatch.Tests\RadimHub.ImageBatch.Tests.csproj (v 224 ms).
+  Obnovil se projekt D:\GIT\RadimHub\tests\RadimHub.Tests\RadimHub.Tests.csproj (v 784 ms).
+  Obnovil se projekt D:\GIT\RadimHub\src\RadimHub.Shell\RadimHub.Shell.csproj (v 784 ms).
+  RadimHub.ImageProcessing -> D:\GIT\RadimHub\src\RadimHub.ImageProcessing\bin\Release\net10.0\RadimHub.ImageProcessing.dll
+  RadimHub.ImageProcessing.Tests -> D:\GIT\RadimHub\tests\RadimHub.ImageProcessing.Tests\bin\Release\net10.0\win-x64\RadimHub.ImageProcessing.Tests.dll
+  RadimHub.Contracts -> D:\GIT\RadimHub\src\RadimHub.Contracts\bin\Release\net10.0-windows\RadimHub.Contracts.dll
+  RadimHub.Core -> D:\GIT\RadimHub\src\RadimHub.Core\bin\Release\net10.0-windows\RadimHub.Core.dll
+  Rozcestnik.Module -> D:\GIT\RadimHub\src\Modules\Rozcestnik\Rozcestnik.Module\bin\Release\net10.0-windows\Rozcestnik.Module.dll
+  ImageConverter.Module -> D:\GIT\RadimHub\src\Modules\ImageConverter\ImageConverter.Module\bin\Release\net10.0-windows\ImageConverter.Module.dll
+  RadimHub.Shell -> D:\GIT\RadimHub\src\RadimHub.Shell\bin\Release\net10.0-windows\RadimHub.Shell.dll
+  RadimHub.ImageBatch.Tests -> D:\GIT\RadimHub\tests\RadimHub.ImageBatch.Tests\bin\Release\net10.0-windows\RadimHub.ImageBatch.Tests.dll
+  RadimHub.Tests -> D:\GIT\RadimHub\tests\RadimHub.Tests\bin\Release\net10.0-windows\RadimHub.Tests.dll
+
+Vytváření sestavení bylo úspěšně dokončeno.
+    0 upozornění
+    Počet chyb: 0
+
+Uplynulý čas 00:00:19.70
+PASS: C1 real NTFS pins, snapshot, conversion and atomic rename
+PASS: C1 case-insensitive paths and real hardlink deduplication
+FAIL: C1 real symlink and junction aliases, recursive junction cycle | System.InvalidOperationException: CreateSymbolicLink: 1314
+   at Program.Check(Boolean value, String message) in D:\GIT\RadimHub\tests\RadimHub.ImageBatch.Tests\Program.cs:line 8
+   at BatchTests.<>c.<<Run>b__3_1>d.MoveNext() in D:\GIT\RadimHub\tests\RadimHub.ImageBatch.Tests\BatchTests.cs:line 34
+--- End of stack trace from previous location ---
+   at Program.<>c__DisplayClass2_0.<<Main>g__Test|0>d.MoveNext() in D:\GIT\RadimHub\tests\RadimHub.ImageBatch.Tests\Program.cs:line 17
+PASS: C1 folder filtering and optional recursion
+PASS: C1 preserved tree with equal root names and nested paths
+PASS: C1 Converted beside each source and identical basenames
+PASS: C1 whole-batch source protection Skip
+PASS: C1 whole-batch source protection Number
+PASS: C1 whole-batch source protection Overwrite
+PASS: C1 hardlink and junction destination aliases never overwrite a source
+FAIL: C1 source symlink node is retained and output symlinks are refused | System.InvalidOperationException: Assertion failed
+   at Program.Check(Boolean value, String message) in D:\GIT\RadimHub\tests\RadimHub.ImageBatch.Tests\Program.cs:line 8
+   at BatchTests.<>c.<<Run>b__3_6>d.MoveNext() in D:\GIT\RadimHub\tests\RadimHub.ImageBatch.Tests\BatchTests.cs:line 86
+--- End of stack trace from previous location ---
+   at Program.<>c__DisplayClass2_0.<<Main>g__Test|0>d.MoveNext() in D:\GIT\RadimHub\tests\RadimHub.ImageBatch.Tests\Program.cs:line 17
+PASS: C1 invalid settings and incomplete enumeration never publish
+PASS: C1 source and enumeration limits fail closed before outputs
+PASS: C2 output junction cannot be repointed or renamed during publication
+PASS: C1 all source bytes and directory names stay pinned until batch exit
+PASS: C2 12 concurrent batches targeting one name Skip
+PASS: C2 12 concurrent batches targeting one name Number
+PASS: C2 12 concurrent batches targeting one name Overwrite
+PASS: C2 target guard blocks late external hardlink swap after identity check
+PASS: C2 late non-overwrite collision preserves the external winner
+PASS: C2 incomplete output preserves old target: write
+PASS: C2 incomplete output preserves old target: disk-full
+PASS: C2 incomplete output preserves old target: flush
+PASS: C2 incomplete output preserves old target: cancel-before-publish
+PASS: C2 read-only target and real ACL denied directory fail without damage
+PASS: C2 corrupt conversion never replaces a previous target
+PASS: C3 TaskService timeout waits for actual native read callback
+PASS: C3 TaskService timeout waits for actual native encode callback
+PASS: C3 TaskService observes real output write cancellation and cleanup
+PASS: C3 transaction rollback after isolated rename before commit I/O failure
+PASS: C3 transaction rollback after isolated rename before commit cancel
+PASS: C3 lifetime cancellation is recorded as Canceled through TaskService
+PASS: C3 batch item failure is visible in TaskService and result
+PASS: C3 module navigation preserves batch, shutdown and Dispose guard
+PASS: C3 producer and worker failures drain before returning
+PASS: C3 stress 2000 real sources, bounded queue and all origin hashes
+PASS: C3 cancellation with blocked producer drains queued items and preserves prior completions
+RESULT: 35 passed, 2 failed
+REPORT: D:\GIT\RadimHub\TestResults\image-batch\20261118-064045-35daf501c4bd4073b5d7abdce95a5884.json

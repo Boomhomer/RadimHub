@@ -72,6 +72,8 @@ internal sealed partial class ConverterWorkspace : UserControl
         _list.Columns.AddRange([new() { Text = "Název", Width = 170 }, new() { Text = "Cesta", Width = 240 },
             new() { Text = "Formát", Width = 70 }, new() { Text = "Rozměry", Width = 100 },
             new() { Text = "Velikost", Width = 90 }, new() { Text = "Stav", Width = 240 }, new() { Text = "Skutečný výstup", Width = 280 }]);
+        // Keep logical subitem/sort indices; bring the outcome into the initial viewport.
+        _list.Columns[5].DisplayIndex = 1;
         _body.Panel1.Controls.Add(_list);
         _list.RetrieveVirtualItem += (_, e) => e.Item = Row(e.ItemIndex);
         _list.DrawColumnHeader += (_, e) =>
