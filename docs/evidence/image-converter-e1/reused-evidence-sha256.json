@@ -1,0 +1,298 @@
+[
+  {
+    "path": "docs/evidence/image-converter-d1/acceptance.log",
+    "sha256": "2F5DC52CFDEB5A85DDE1629776245FC290383067FDCC9CF618B3C9BD5C09172A"
+  },
+  {
+    "path": "docs/evidence/image-converter-d1/batch-regression.json",
+    "sha256": "37371E035B3E90FE1CC8AB2A496684123629CDD719205A5B6AD83017D4668DFA"
+  },
+  {
+    "path": "docs/evidence/image-converter-d1/c4-regression.json",
+    "sha256": "DA7C04721E6EAA7B91B3C341C0E1CD507C93717BBF49C4EC85ADC0F74CD162BB"
+  },
+  {
+    "path": "docs/evidence/image-converter-d1/image-regression.json",
+    "sha256": "2959D16F0A42C78D471F4C3C392043E432EFA5785731CF5A19226FB231D52778"
+  },
+  {
+    "path": "docs/evidence/image-converter-d1/measurements.json",
+    "sha256": "486C4D6080C9FCEF1C518986E506DBCA9E978A174FB03A09E23199F8BFBFF80C"
+  },
+  {
+    "path": "docs/evidence/image-converter-d1/source-sha256.json",
+    "sha256": "94162C863A7EFC72860FE36296AF50B0544B2DE6DE0FA1D0C1277D21A2AD227C"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2/acceptance.log",
+    "sha256": "25E1B390C2AD0BAC1E0B4F86DD4549BB0D4E41328D7D7E59E1F33833FA2FE5B2"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2/b119.json",
+    "sha256": "24C0EC481C97F234B4A26786B8C0045F0937E028AB4450071ED765FE2BEA8A4F"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2/c37.json",
+    "sha256": "47EB70D906A2579FE0352DC6B2D2F5D1ED141627A71F510913A91046EEFECD0E"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2/c4.json",
+    "sha256": "7E2DCECC1C9767D12FF31B696632E66276E07A962B24489D24F01A430A4C3C2C"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2/d1-measurements.json",
+    "sha256": "BB47FAAD2F03AF95CB0FF85C426C7E2F416189A978A191D7C6E1CD94A29A64DD"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2/d2-engine.json",
+    "sha256": "734A15B6CD39228FF4B2154C02265AD479D554C8D504614AAF67B4514CE47721"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2/d2-ui-evidence.json",
+    "sha256": "7094FD472E949B018860D05F0E360FF51A0BC7C0A5A0586BF195A7BBA0D25B1D"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2/minimum-layout.json",
+    "sha256": "BF34B96A86B47C6E7C1A9909BE220E8508761F72CE505BCD599FC3A7C4A0668A"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2/source-sha256.json",
+    "sha256": "EEFEB094287A49F578D931D0E6DACB3D60157A5892C4EB3B88C5B0FFD93E28BF"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2d/acceptance.log",
+    "sha256": "9F13EDC6C558666F7F4505F122A01694C1B2E2B8D82610775EE627DF27DAE0F4"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2d/after-fix.json",
+    "sha256": "013B05558354F80CE3C248A6158707ACC57D4631E92AE037CAC9D417E9C4DE00"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2d/b119.json",
+    "sha256": "BF5D31DE2E350508005A1BDAE123D857CB8450FA0C1E555BF68035C45E723BEA"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2d/before-fix.json",
+    "sha256": "8BC923D285FA7B67E02E4799A89BA17196E74A5ED294CA6CAEFACB7FA70E6D48"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2d/before-fix.log",
+    "sha256": "6FDF1AB5A74C626CDB8D2770856E1D7BD5DB7982AD1E4723CADBA6D9C45875E2"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2d/c37.json",
+    "sha256": "47382C559B5485898BC026A6CB71AF1859626B432F0B26AB447B27811886CB4E"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2d/c4.json",
+    "sha256": "E233F2B6E2C8822B9064C15EE0A85164D6616BCDF0EF9494E1AC4743FBF2097C"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2d/d1-measurements.json",
+    "sha256": "002E1303DE1BF0B4AD0BE0AFCCACCEBDD4429EEA35D12ED26F74325C8ABD4A55"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2d/d2-engine.json",
+    "sha256": "9584445AD86E23D56B12C8C56660EA57B1196FA976CDFE308E7A521513133066"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2d/d2-ui.json",
+    "sha256": "086A9AA12F20447E3F9A76343D2284A385E069A39054F412BD4045ED68952D80"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2d/excel-probe.json",
+    "sha256": "43D57803E3FF27A1B761285AF0C9693B4DB085B95AD48BFAB6123F603E4B06EE"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2d/excel-probe.log",
+    "sha256": "610F41D7EE6C65AD650AD5CD1B03B08196AE2E384A32BDBC22F8F5383626B282"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2d/retry-ui.json",
+    "sha256": "BC91B7987F41FB3AB5EAB99C216ED98531C582142A830478EDC5CB1C6B9C7A34"
+  },
+  {
+    "path": "docs/evidence/image-converter-d2d/source-sha256.json",
+    "sha256": "E05B5E301F371D04AF1144ACE92CEF7790F106AF3BBA7CD992EDDCCBF1B82231"
+  },
+  {
+    "path": "docs/evidence/image-converter-d3/acceptance.log",
+    "sha256": "FA5DDB94FCE88697E4F5439DABEA29412E1A7682EB22A9585EA04831C94F6AFA"
+  },
+  {
+    "path": "docs/evidence/image-converter-d3/d1-measurements.json",
+    "sha256": "B63E7D77CD9C95D4D14371E0CE8588C7D30DA18044578A94BCDDCC16387BC2E7"
+  },
+  {
+    "path": "docs/evidence/image-converter-d3/d2d-engine.json",
+    "sha256": "F5ECB77F74406D83ECCEEC48A53674144B95DEC1F7C410EB335F399F5F2380CA"
+  },
+  {
+    "path": "docs/evidence/image-converter-d3/d2d-ui.json",
+    "sha256": "7584A4B17408EC5EBF9CE055312578C031F0DF35098025E54AD28D24BC95E130"
+  },
+  {
+    "path": "docs/evidence/image-converter-d3/d3-ui.json",
+    "sha256": "607BF0E46101E858582FDC448EE2E081753B93326A50B1613D64DCC177183E82"
+  },
+  {
+    "path": "docs/evidence/image-converter-d3/regression-results.json",
+    "sha256": "15EAF4DA975CBCAC0453D7733230A62DD417D0BF7D72AD81451D89B90BA653F4"
+  },
+  {
+    "path": "docs/evidence/image-converter-d3/source-sha256.json",
+    "sha256": "4DBB5E0E77701ADE8BA3E34942F4FC0996A2FB777B9D54411EBA08F72BD6E868"
+  },
+  {
+    "path": "docs/evidence/image-converter-d3b/acceptance.log",
+    "sha256": "D1A3EC62CBC0376D49B8360D2B67F08EBE20839F57669F5A820528206FFC436D"
+  },
+  {
+    "path": "docs/evidence/image-converter-d3b/d3b-ui.json",
+    "sha256": "5250097AF0F661BDDF88192B67453DC965AB15C3CF4E3FC725D8DF8884AEC45A"
+  },
+  {
+    "path": "docs/evidence/image-converter-d3b/regression-results.json",
+    "sha256": "701067EF7717F2408538AB9C3D5F688258299427012C6C1FFCED1885B67B133E"
+  },
+  {
+    "path": "docs/evidence/image-converter-d3b/remaining-regressions.log",
+    "sha256": "D55781DBE605241F9175344C7DE211482054E39842BFC2B6A98034E29411904B"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-a/framework-dependent.json",
+    "sha256": "14CF0DAA44ADA665692C6DA375A7BB1D323D48E96B04709BA70612AF7415AFA2"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-a/nuget-audit.log",
+    "sha256": "60127CAAADC6705CF6DD5392C745656CF137B2281890B1C7A60EE6CACCD2CDF7"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-a/probe-source-sha256.json",
+    "sha256": "E968A57DC0EFA0520034A801BE7E6AB25159364F2503BB63D0B39F55A5E07656"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-a/self-contained.json",
+    "sha256": "4F1097A3ABBBD25F818B1F14050D5A59FA68985BB87A4E948132BA381EEB3A65"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-a/validation.log",
+    "sha256": "1DA36994FA612776D80A06A7B11563089C05CB07D6FCCF0D4ADD170987D73E27"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-b/framework-dependent.json",
+    "sha256": "4C414851E0011E234913AD4697640CD855F0A1A600C02A2BCD34615A9750A12F"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-b/native-replacement-run.json",
+    "sha256": "12A7FDF8F4C1A6F60A0CE78F881C9C900AC397BF8D373F830B9258D2DF416399"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-b/nuget-audit.log",
+    "sha256": "8A51117113C02D82C65A8C4C3CBC668735C6006C4A4C0D2FA52094C39C7151C7"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-b/replacement-proof.json",
+    "sha256": "A809F95BA8B34BC1314E8D3754492C2B3AD87C3BC49778156E371A2FE3FE776F"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-b/self-contained.json",
+    "sha256": "40FB368282AD81BC057AB19D11939ABEBFA7EC3D0B71EB433DE71FBDBC4FD08E"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-b/shell-publish.log",
+    "sha256": "AF85A0787725FBBFD84F59CFDA7DCD0C197673E320D9E0CAE7B52B1B73CC535C"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-b/source-kit-bundle-complete.json",
+    "sha256": "B6E26DA6B2434EAC5B19291E002A17EC44E5B706B83CEF4BEF88FCF580B0B914"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-b/source-kit-verified.log",
+    "sha256": "A8D06C77237BF2A0E992DC89F3C959A1CAE1FC06C4AD90CE9DDD50B93CB09C23"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-b/source-kit.log",
+    "sha256": "EB9713AF8B3EDDCD4EE1652667C63A6A2032EC5F807E9CF629D42DCF94182D44"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-b/source-sha256.json",
+    "sha256": "F0D3374C42F78A456C67A9AB0D1CC0D4BD8F4DB148610D373A72B26BC7ABF41A"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-b/ui-regressions.log",
+    "sha256": "7F596E8F83E1EA318BB50B0E809EFA6A5D128211C0A3BC08E5F1FCBB8E07C969"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-b/validation.log",
+    "sha256": "29ABDA46CF488C0856DC45BC88A1868D1FB00E5358664EC9BB566E807E04548C"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-c/batch-framework-dependent.json",
+    "sha256": "C8464A305D01F5D6E7DF94D96AACC3CD2C91E0869D905359B9AE650B5BC69C9D"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-c/batch-self-contained.json",
+    "sha256": "11BDC54007330CC807B19A2567B37BAB7419F0CB765E3BE581470A36AD1024D5"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-c/final-batch.log",
+    "sha256": "03A67B543AB908B44AAE729FCC999ECCA3315E3CACE3C60B578E507A4B12FA21"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-c/final-build.log",
+    "sha256": "B0DCA04FB3DCBC27A7A9022B98D371E0F9D3A8F8949A95B025E5DBE1C7D5A2E2"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-c/image-processing-regression.json",
+    "sha256": "CADB2E053379A438E97963A2B1A3B6EEBE58B07B37CB930DB1FFD952F96B47AE"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-c/publish.log",
+    "sha256": "4EFCC22FA876DB94738AFF0378620664DD6BA3CA33322ECD15782CF993F68539"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-c/self-contained.log",
+    "sha256": "D8FB0FB2A6E8BC087779D38BAF4B8FC18D148E4613C8DFB6967620AD73A5B715"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-c/source-sha256.json",
+    "sha256": "00EC9DA9EDDC205A264AEAAE8901353B17787EE085C3AA4AA2D8D642D2636957"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-c/validation.log",
+    "sha256": "998D266AE5B96F11E7F5E94CB7F5DD5C9FC0B284854976E6B100D60F899F92ED"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-c4/batch-regression.json",
+    "sha256": "59DE2C9376F072632BBA0E1F98E338DCC9E1804B349C0AE3826D02E2B5AFF553"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-c4/c4-final-validation.log",
+    "sha256": "D6973951E7D056E5F97181F7E84F3BDB13DF8D04D2CC5C4244651AE4797115F8"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-c4/c4-framework-dependent.json",
+    "sha256": "1870474569FBB9943AB74671B82BF0B7798F2794DA38ECAD1ABDB018FAC0BF91"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-c4/c4-publish.log",
+    "sha256": "9A5E7C88CCC57C88170833772E8841434504A8E4D85331AA29807BC5FBC662D2"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-c4/c4-self-contained.json",
+    "sha256": "E600D856E7EAEC53537EA27B85C99C85A706D4F00B28825D27F4CE8F56A6E306"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-c4/c4-self-contained.log",
+    "sha256": "B0E29BBE09CF5453A244DB6D0E7750A6962A16A0A988639D95CA52F2C19FEE6A"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-c4/image-regression.json",
+    "sha256": "10EE670B620108448E5966DE8022C145F949F9B118A577EDFE396F8077655DEC"
+  },
+  {
+    "path": "docs/evidence/image-engine-phase-c4/source-sha256.json",
+    "sha256": "4B3674872F2649094548B3F2C935DBD346AFDF2FBC1E214CA53657010B1362D1"
+  }
+]

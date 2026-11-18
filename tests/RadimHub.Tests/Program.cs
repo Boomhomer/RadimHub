@@ -20,6 +20,14 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("UI child: " + args[1], () => LifecycleTests.FailedCleanupChild(args[1]));
         }
+        else if (args.Contains("--image-final-captures"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            if (index < 0) throw new ArgumentException("--screenshots directory is required");
+            Run("E1: final live UI captures", () => ImageRedesignTests.FinalCaptures(args[index + 1]));
+        }
         else if (args.Contains("--image-redesign"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

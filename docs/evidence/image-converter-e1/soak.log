@@ -1,0 +1,11 @@
+E1 round 0: completed 201, canceled False, 23,15s
+E1 round 1: completed 201, canceled False, 26,93s
+E1 round 2: completed 201, canceled False, 19,21s
+E1 round 3: completed 5, canceled True, 2,27s
+E1 round 4: completed 201, canceled False, 23,50s
+E1 round 5: completed 201, canceled False, 21,83s
+E1 round 6: completed 201, canceled False, 29,55s
+E1 round 7: completed 5, canceled True, 1,87s
+PASS: E1 mixed-format sustained batches, errors, repeated cancellation and SHA-256
+RESULT: 1 passed, 0 failed
+REPORT: D:\GIT\RadimHub\TestResults\image-converter-e1\20261118-073849-82c4a1ac42984e92a0a3ee0ff7350ee5.json

@@ -1,0 +1,382 @@
+[
+  {
+    "path": "src/RadimHub.Contracts/Modules.cs",
+    "sha256": "AE97355053AAAC04C65C1544550C599FB1ECD4481F763A5BEC24734CB3B2838A"
+  },
+  {
+    "path": "src/RadimHub.Contracts/RadimHub.Contracts.csproj",
+    "sha256": "93DB9F25F6E55845DEEB696D08C7F81113778362120AC6E2D63D28F228FC2530"
+  },
+  {
+    "path": "src/RadimHub.Core/HubPaths.cs",
+    "sha256": "D485BC2235E88A9334C28F8A5546008F7EC1EE602E405BE20901E1301219AFB0"
+  },
+  {
+    "path": "src/RadimHub.Core/ModuleHost.cs",
+    "sha256": "8C17FBECA5295C9AF46B9210B3F96EC38733B54EA4056B45AABEBCA56431552B"
+  },
+  {
+    "path": "src/RadimHub.Core/RadimHub.Core.csproj",
+    "sha256": "DEE27A535271257DE16CB56B3A0F7D167C2EDE4F6BC21254048F2270BBB4E7C5"
+  },
+  {
+    "path": "src/RadimHub.Core/ShellSettingsStore.cs",
+    "sha256": "839F9DA7B72DD005D638EC4D6578C81BAEA174FB76D07E3B588F812350F86F64"
+  },
+  {
+    "path": "src/RadimHub.Core/TaskService.cs",
+    "sha256": "F9ED748836AA3F97D6BA2FAEB05E33CD1DF464B595BA56D5158ACCE96D923D2A"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/.gitattributes",
+    "sha256": "FDE5A27BA60BD6D2F648DC6F44E02C5CA5BE1D8CD243599A1DFA83A5E1B7B019"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/AvifPreflight.cs",
+    "sha256": "3E238278A76FF8CACF0ED2C64A4A6F80033B7B23FC464F56729AAF69F8E60B46"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/BatchModels.cs",
+    "sha256": "93835B43AC8F121196B42D915F923CAC00BF416A67F36A1A8CD1DD2968C7F7D4"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/BatchPlan.cs",
+    "sha256": "CD37FE76ADD79AB197BE5951EFD8A7ACCBFBAED07EBADA0FD478B6924214A650"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/BatchPublication.cs",
+    "sha256": "0482F74AFDB7CDEC2ECDCCECC818BD65B0E63CED9EF879F28CAF48C97F357F4E"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/CHANGELOG.md",
+    "sha256": "1C2F76812547D2C7B895D82822F1E4F770C74A459235B00770347E86D536DBD8"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/ContainerReader.cs",
+    "sha256": "4E439F6BC38E9AD218474C6EA4C3907D8B4891F065B2686184AA19479775E8B5"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/EngineRuntime.cs",
+    "sha256": "E91BE58904862AA380E9A8EC3EA28C0720DBCCD4EA7985E41BD134BD38364B55"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/ImageBatchCsvExporter.cs",
+    "sha256": "DE68BE8D64C3ADB49A0B216923C5DA89A13DF40120D561363BABEAD7353BD9AC"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/ImageBatchEngine.cs",
+    "sha256": "092029BAC0DB8E1D95E39FAB972B1BF617C75E846EE05A04EC495930F02B6817"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/ImageBatchRootMap.cs",
+    "sha256": "E33C5C01252334CB85421ED22D3919872122BB0949D7659E8563022DF5FF5642"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/ImageProcessor.Conversion.cs",
+    "sha256": "BD5F2634C91296F6E4E21E177B4ACB67D763F8955802EF1C866F3AA3CE6C0845"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/ImageProcessor.cs",
+    "sha256": "783104B85E3AFD602221D4BF77067539228DD3E0C64B4FD8D8B313DF529512D9"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/ImageSourceCatalog.cs",
+    "sha256": "E5A0D9F6D3B638E645CBC0840006F14F66C66A3D86BDB5B5A3D2F4B981C02906"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/ImageTransforms.cs",
+    "sha256": "5BFE4A80ABFFB23E6A0D67AC426594C21A3551BCB325DFE76B1EB3EA94B5DD34"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/Models.cs",
+    "sha256": "F2059D415D02EEA0ED4C7555806BB90CAEDD77633F8C6D18F1FF7E9341D66913"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/OwnedStreams.cs",
+    "sha256": "4D8633BB0D03A57EB5398DEEE026944DE37FBF1867DE4DF173647A7AD61EAB86"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/packages.lock.json",
+    "sha256": "B85C0A534BB192F0D341C54064782C435D29F3890ECAADB2AB8C320CBE1883FB"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/Preflight.cs",
+    "sha256": "10D5BCB393B01681C1A8A4FA39B3691C21C0BF983F1071BC7D5B130137E47DB2"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/PublicationTransaction.cs",
+    "sha256": "1E395C78A43F2F882C53CFCD209B46C0D42589F53F5BB5572190B9226FC6C5C9"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/RadimHub.ImageProcessing.csproj",
+    "sha256": "123C2718CCA1CCA0A57E775048394ADEAB8268641B76B35C4BE7E84FF12E2734"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/README.md",
+    "sha256": "B29FA48B6147DA983CC6B948575B0645547D005325584DE786DF15AD152826E6"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/SafeFiles.cs",
+    "sha256": "DFA50F6A73FB64194D7BC07175A4C9F93A78F87CBA4B9446D439230F06C07B41"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/StorageFacts.cs",
+    "sha256": "186CB1D7B59AE637A4F05BEE9C83C7EE9D40B55B86C74D8FB1A9EDEB9CA888D7"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/Validation.cs",
+    "sha256": "3163E819E9715F0F0C6CE5366BB4B3BB8C3B6823E67E32516046DF7E5B72C19A"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/WindowsFileSafety.cs",
+    "sha256": "E1D1FBF9AD1148BA820980AAACA73BA93849441A6AF3F16D01A2CA60F1C2365E"
+  },
+  {
+    "path": "src/RadimHub.Shell/CHANGELOG.md",
+    "sha256": "E832E4786A2871575063DFE456977C230D445DD62F072673BF1DDB707B42BAB9"
+  },
+  {
+    "path": "src/RadimHub.Shell/MainForm.cs",
+    "sha256": "906B8B241E1B809FAB2B9301EAF27FC4B0300C1E6ADA5AEDF1027AADC5AA6267"
+  },
+  {
+    "path": "src/RadimHub.Shell/Program.cs",
+    "sha256": "2EF3A98DA584720457EE6EAD9AF489F68EF3B6D59DF1F8A493776846A6464C71"
+  },
+  {
+    "path": "src/RadimHub.Shell/RadimHub.Shell.csproj",
+    "sha256": "B340D15E673F62291E493811B9F714F90869B441B6BADBD9821B93B359DC6E94"
+  },
+  {
+    "path": "src/Shared/VisualIdentity/ConnectionArtwork.cs",
+    "sha256": "E0FCA73B89AABD530002B2D5C2BEA1B699C4E784B6430940097780F091B59FC7"
+  },
+  {
+    "path": "src/Shared/VisualIdentity/ModuleArtworkDrawing.cs",
+    "sha256": "4F3CD7FD8437337A8F6D8E143F30CB9955921B0E6773B28B1555B4CC88C4921C"
+  },
+  {
+    "path": "src/Shared/VisualIdentity/ModuleIdentity.cs",
+    "sha256": "67FB60857E6E13EE311092145490B52A94E3CF62D725B996C073C14B36555EBF"
+  },
+  {
+    "path": "src/RadimHub.Shell/UI/AboutDialog.cs",
+    "sha256": "275B27A2F44E34A67D70950B833BD5DF843949ED170B90FE9081D7CA940A327B"
+  },
+  {
+    "path": "src/RadimHub.Shell/UI/BrandingAssets.cs",
+    "sha256": "AE994E41381F2AAD888BBB87A6825B872A51F170F46B775262873E6393B5A4E4"
+  },
+  {
+    "path": "src/RadimHub.Shell/UI/HubButton.cs",
+    "sha256": "0EDD262EBED0E2591F7753BF6281F3113D91912DE311E33B2869621D3E1CCF6D"
+  },
+  {
+    "path": "src/RadimHub.Shell/UI/HubDrawing.cs",
+    "sha256": "E25E0BF160AB7AFAF23113EB66E918D703C73E6061A144CFFE14BF178B72936D"
+  },
+  {
+    "path": "src/RadimHub.Shell/UI/HubHeader.cs",
+    "sha256": "5F79920BF192C36014F9EA146A886F1FB0C49E30678E8E4F41475D1C9FAEC7D3"
+  },
+  {
+    "path": "src/RadimHub.Shell/UI/HubHome.cs",
+    "sha256": "E82F7218C28F50E6613F5D4478DB7141136FEF3CC5F266F7408F9E5F3880BC97"
+  },
+  {
+    "path": "src/RadimHub.Shell/UI/HubStatusBar.cs",
+    "sha256": "9A269DB13B90F1D849C5D6D61F74131E61541A503DB1F51FEB6D7683F9969832"
+  },
+  {
+    "path": "src/RadimHub.Shell/UI/ModuleCard.cs",
+    "sha256": "A21E355C477363EEAC3B1A41D3F25C190F95B62673218483593E55031172CB6D"
+  },
+  {
+    "path": "src/RadimHub.Shell/UI/ModuleIllustration.cs",
+    "sha256": "558A7DA5641C8880253811AE502942BD4ADF187D8844E4E41D9A79AFAFC421A3"
+  },
+  {
+    "path": "src/RadimHub.Shell/UI/ModuleVisualProfile.cs",
+    "sha256": "5DB4989757CE6FA4EECAF253CD676B54ABC17512160C5B58E20EAABA3DB76317"
+  },
+  {
+    "path": "src/RadimHub.Shell/UI/ShellPalette.cs",
+    "sha256": "1A98BA6FAB35A092DFD11F7B06D8432889FB517EA45AC79DDE5BCC963EA4504B"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/ThirdPartyNotices/AOM-PATENTS.txt",
+    "sha256": "661FB8E504744E95587B556B94A58343448300606A41BEA8C7A9B97125696E61"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/ThirdPartyNotices/Magick.NET-LICENSE.txt",
+    "sha256": "CFC7749B96F63BD31C3C42B5C471BF756814053E847C10F3EB003417BC523D30"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/ThirdPartyNotices/README.md",
+    "sha256": "83CF4AE6493C1B733CD305830DD3F05F3CE5DF7B31225E988C9AF45187A7E096"
+  },
+  {
+    "path": "src/RadimHub.ImageProcessing/ThirdPartyNotices/source-inventory.json",
+    "sha256": "A8B4FBF541DFE3F50BAB81871E5030055090A823E6064557E02D56D55C03CB74"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/CHANGELOG.md",
+    "sha256": "6C29544DFDADAF1548AEDE5ABEB68998715F15236AFA4DB55A6EF4D46847EF9F"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Rozcestnik.Module.csproj",
+    "sha256": "547B934BEA7A3204271E6B51CA40E018219CBDBAE7C0F50481E0C7D64C859D6F"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/RozcestnikModule.cs",
+    "sha256": "088AE7237C203EB442F19F1BC85D014A7467B315F69B9DC8CF1AA04FDC32986F"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/AppIcon.cs",
+    "sha256": "C2693F2D6569C761AD39F98252B41401E10F6D4E9C1B94FE6099EDF392C57562"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/AppInstance.cs",
+    "sha256": "3FFF740B497EDB4A851C8DF65D84024C4EFD122733915FA25B57CC4CDDCA28A0"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/AppPaths.cs",
+    "sha256": "2B12F39387202E9E78F3E1779168F184F45FC60C15AA4895AF2A6AF168DF7E9B"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/BufferedFlowLayoutPanel.cs",
+    "sha256": "9083276F54C2056C15E637B90E033B7F81069D25AF0ADEC1CB4A6AA3A512EC62"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/BulkLinkImportDialog.cs",
+    "sha256": "8B64F2DF33E08AB862F3F91CA2EF3544C9661FAF6999F54499256B5A269F48EE"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/ChangelogDialog.cs",
+    "sha256": "EAB20B024ADA4DA410CEC0F11DF06A31994B68402BCB8AFFE58EDF9F8EEB555D"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/DroppedLinkImport.cs",
+    "sha256": "1AABE6CB35AB8B421A28A825A1E160C097DCA80214A2BB1E3643C372776D0207"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/FolderMetadata.cs",
+    "sha256": "7994EE8A2E7CDDB84AB167509DA2AA32075E87625E625DD148BAABA0904AC80F"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/Form1.cs",
+    "sha256": "227257C5CD65E227B12C5AD49A61748A2A6816E6D54F289CCDBAB095C6982772"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/GlobalHotKey.cs",
+    "sha256": "03ADC97BA5F55441E19BAD80AE96FFFEAD6C13C93F7DE9162B94DF1441B7D54C"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/GroupAppearance.cs",
+    "sha256": "A1186E261EEB3C2C2EDA91E1DE3C9F76C23FAFEE720BA291E820BD26692D570C"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/GroupIconGallery.cs",
+    "sha256": "F59C54A18A4F6B6B1A89FC42AD9CFD4223F03C3EB15F6C976B7E14B339499FF0"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/GroupManagerDialog.cs",
+    "sha256": "E13F81DEFD92E24BA7DDD459888D6C9C19355CFF52B6514F2A267735384F6FDB"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/ItemAppearance.cs",
+    "sha256": "393337E44F131D4EF1847208CD70A5AB5627BBE48F0D82E249A23E5A76B7B59E"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/LinkData.cs",
+    "sha256": "F5EDE5EAE7C69DA96D493F960B7838CCB47DAF7FE54512BE257FA93C6DAF9729"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/LinkItemDialog.cs",
+    "sha256": "67BEFEC6050B5172443456BF8E1DFF4AAB27DCEF3CE87128208328E8406BAAB9"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/LinkStore.cs",
+    "sha256": "489433BA86392FD1566C032327C9E01E8B4F566280FA1D6EA72A044A2C7F452A"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/ModulePalette.cs",
+    "sha256": "108394301FD0AC8CDA4ACEE26C0C87372003C008033634271615FA8FEEF7115D"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/SettingsDialog.cs",
+    "sha256": "C4A2849464F0CB426186FBDE5E3C7029E49D958F02E7FA5AA1F282C0C546398A"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/ThemeBindings.cs",
+    "sha256": "3FA8B790EF123EDDD7A9A23585BF0E8B15DB647254149F0C884E41C577571860"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/UiTheme.cs",
+    "sha256": "FD8D9A8884878F5823C5F2673CF6CE1A7789F9F0DF91BB393C3A4B23CEEE8D27"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/UPSTREAM_CHANGELOG.md",
+    "sha256": "FF60E7C35E097D8A7AA70AB865B3C2D8DDEC1B1214DF2A8ECB8DD87DE2630433"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Presentation/ModuleBrandMark.cs",
+    "sha256": "E27F767F2FFA430065B9E5804686461FF7938FD5E128F716A11C860F890C40C4"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Presentation/ModuleBrandPanel.cs",
+    "sha256": "AA9F4E8F8655EDC097755FF338DD4C97C796EB52840CA1684FDE47726FD64E09"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/Resources/Rozcestnik.ico",
+    "sha256": "7436391CEF422319B37EC41EC2F58ADFB0ED52EAC38682D0D59E3CF58E8BF2E0"
+  },
+  {
+    "path": "src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/Resources/Rozcestnik.png",
+    "sha256": "732D61899A3F9DA852AB7FF15F66BD3FEADED56FF7C873A98B515B24D42D02EA"
+  },
+  {
+    "path": "src/Modules/ImageConverter/ImageConverter.Module/CHANGELOG.md",
+    "sha256": "E4E04A8E0227BBB0ED1980FA2A552552DC6DCA796DCA49E5DE8BCF5D52E2B5F8"
+  },
+  {
+    "path": "src/Modules/ImageConverter/ImageConverter.Module/ConverterArtwork.cs",
+    "sha256": "597BDA8E29E4D1DA9D79DA00F5F6BE0DAEA62821476BC64D68395AA811C82F0B"
+  },
+  {
+    "path": "src/Modules/ImageConverter/ImageConverter.Module/ConverterControls.cs",
+    "sha256": "8E5D7134A9D0DBE17B11E7D3E0A9CB9CE81531BBF6BD869AD3830DF96D56E5D4"
+  },
+  {
+    "path": "src/Modules/ImageConverter/ImageConverter.Module/ConverterSettingsPanel.cs",
+    "sha256": "2A961E12FAA43B01EF8ABD5C664136FBAE4E68ED1149512899C63CD24B27665A"
+  },
+  {
+    "path": "src/Modules/ImageConverter/ImageConverter.Module/ConverterWorkspace.Batch.cs",
+    "sha256": "A3F84CEA1EEB17C8A4C9F72737ED1AC94F25ED9C816BE5BF0A2127E085C6DB4F"
+  },
+  {
+    "path": "src/Modules/ImageConverter/ImageConverter.Module/ConverterWorkspace.cs",
+    "sha256": "C534757E96AE06F27EDFE83362F145D28B39EA714A9B722373CC14AA9A996B5B"
+  },
+  {
+    "path": "src/Modules/ImageConverter/ImageConverter.Module/ConverterWorkspace.Layout.cs",
+    "sha256": "D72336CACCCBF535FC013CF720582D58C619A8F3317876F95272C6A23692E3B9"
+  },
+  {
+    "path": "src/Modules/ImageConverter/ImageConverter.Module/ImageBatchTaskService.cs",
+    "sha256": "EB7DB1AD5C9B3E8E0FB5C9A2DB5812BBD85797978AC77107376776B5794D7B6D"
+  },
+  {
+    "path": "src/Modules/ImageConverter/ImageConverter.Module/ImageConverter.Module.csproj",
+    "sha256": "23F0B988FB45131F1F41B0DE53513559E45A1DB676B20AECE42DBFC1D2D8CE74"
+  },
+  {
+    "path": "src/Modules/ImageConverter/ImageConverter.Module/ImageConverterModule.cs",
+    "sha256": "14355E17FAE5C4167F51DF44F93A5A1B0B9500C48D57DF78E78D0EC3C8D70F7D"
+  },
+  {
+    "path": "src/Modules/ImageConverter/ImageConverter.Module/WorkspaceJobs.cs",
+    "sha256": "4819FEE4685FBE726D2B54CCFD20A935A5F7F90814F244457DCF1D5D059F92B1"
+  }
+]

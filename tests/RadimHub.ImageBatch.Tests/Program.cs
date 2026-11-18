@@ -18,7 +18,11 @@ internal static class Program
             catch (Exception e) { error = e.ToString(); failed++; Console.WriteLine("FAIL: " + name + " | " + e); }
             results.Add(new { name, passed = error is null, milliseconds = watch.Elapsed.TotalMilliseconds, error });
         }
-        if (args.Contains("--d2d")) await D2dTests.Run(Test);
+        if (args.Contains("--e1")) await E1Tests.Run(Test);
+        else if (args.Contains("--e1-symlinks"))
+            await BatchTests.Run((name, action) => name is "C1 real symlink and junction aliases, recursive junction cycle" or
+                "C1 source symlink node is retained and output symlinks are refused" ? Test(name, action) : Task.CompletedTask);
+        else if (args.Contains("--d2d")) await D2dTests.Run(Test);
         else if (args.Contains("--d2")) await D2Tests.Run(Test);
         else if (args.Contains("--c4")) await C4Tests.Run(Test);
         else
@@ -38,7 +42,7 @@ internal static class Program
         });
         await BatchTests.Run(Test);
         }
-        string resultsDirectory = args.Contains("--d2d") ? "TestResults/image-batch-d2d" : args.Contains("--d2") ? "TestResults/image-batch-d2" : args.Contains("--c4") ? "TestResults/image-batch-c4" : "TestResults/image-batch";
+        string resultsDirectory = args.Contains("--e1") || args.Contains("--e1-symlinks") ? "TestResults/image-converter-e1" : args.Contains("--d2d") ? "TestResults/image-batch-d2d" : args.Contains("--d2") ? "TestResults/image-batch-d2" : args.Contains("--c4") ? "TestResults/image-batch-c4" : "TestResults/image-batch";
         Directory.CreateDirectory(resultsDirectory);
         string report = Path.GetFullPath(resultsDirectory + "/" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".json");
         await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new { atUtc = DateTime.UtcNow, runtime = Environment.Version.ToString(),

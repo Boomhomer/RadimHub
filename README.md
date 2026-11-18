@@ -94,6 +94,9 @@ bez tiché změny hodnot popisuje [CSV / Excel návrh](docs/IMAGE_CONVERTER_CSV_
 redesign při zachování enginu, pravidel souborů a verze 0.1.0.
 [Korekce D3b](docs/IMAGE_CONVERTER_PHASE_D3B.md) řeší viditelnost Stavu,
 kontrast deaktivovaných popisků a ověření dokončeného screenshotu.
+[Integrační ověření E1](docs/IMAGE_CONVERTER_PHASE_E1.md) přebírá hotové regrese,
+doplňuje smíšenou zátěž a eviduje otevřená CSV, distribuční a kvalifikační rozhodnutí.
+Verze modulu zůstává 0.1.0; E1 není vydání 0.2.0.
 Nastavení mění motiv; geometrie okna se ukládá při ukončení. O aplikaci ukazuje verze všech komponent.
 
 Struktura: `src/RadimHub.Shell`, `src/RadimHub.Core`, `src/RadimHub.Contracts`,

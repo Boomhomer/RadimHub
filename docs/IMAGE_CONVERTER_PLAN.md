@@ -168,7 +168,13 @@ resize, dlouhé cesty, Tab/klávesnice/accessible names, navigace, stav a lifeti
 Akceptace: použitelné UI bez blokování UI vlákna, skutečné screenshoty,
 schválení UI uživatelem. Gate D po reportu a commitu.
 
-## E — integrace a stabilizace (závisí na schválené D)
+## E — integrace a stabilizace
+
+D3/D3b byly schváleny a E1 zahájena ze základu
+`5cb241a34deeff4d8c3ce99241d332ea521c1bfb`. Výsledky, převzetí již provedených
+testů na následný pokyn uživatele a otevřená rozhodnutí popisuje
+[report E1](IMAGE_CONVERTER_PHASE_E1.md). E1 nemění verze ani produkční politiku.
+E2, release a merge do main vyžadují samostatné schválení.
 
 **Rozsah:** plná funkční matice B–D, zátěž stovek/tisíců izolovaných souborů,
 velké obrazy, chybové cíle, souběh, cancel a řízené zavření aplikace během práce.

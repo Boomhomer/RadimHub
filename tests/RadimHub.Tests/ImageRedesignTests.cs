@@ -11,6 +11,12 @@ using static ImageWorkspaceTests;
 internal static class ImageRedesignTests
 {
     private static readonly List<object> Evidence = [];
+    internal static void FinalCaptures(string directory)
+    {
+        Screenshots(directory);
+        File.WriteAllText(Path.Combine(directory, "capture-evidence.json"), JsonSerializer.Serialize(new
+        { BaseCommit = "5cb241a34deeff4d8c3ce99241d332ea521c1bfb", Evidence }, new JsonSerializerOptions { WriteIndented = true }));
+    }
     private static void Check(bool value, string message = "Assertion failed") { if (!value) throw new InvalidOperationException(message); }
     private static T Find<T>(Control root, string name) where T : Control => root.Controls.Find(name, true).OfType<T>().Single();
     private static IEnumerable<Control> All(Control root) => new[] { root }.Concat(root.Controls.Cast<Control>().SelectMany(All));
