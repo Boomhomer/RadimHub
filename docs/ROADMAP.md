@@ -20,8 +20,7 @@ Migrace starších schémat a protokol sdílení napříč Windows relacemi zůs
 samostatně schvalovanou prací; viz ROZCESTNIK_INTEGRATION.md.
 
 Image Converter 0.2.0 se realizuje podle [fázového plánu](IMAGE_CONVERTER_PLAN.md).
-A ověřila Magick.NET; B zavádí společnou obrazovou knihovnu, její bezpečný
-preflight, transformace a file/stream API. Následující C (dávky/TaskService),
-D (pracovní UI) a E (stabilizace) vyžadují další schválení. Placeholder v Shellu
-zatím obrázky nekonvertuje. Distribuční model a zdrojový doprovod pro LGPL
-popisuje [samostatný dokument](IMAGE_PROCESSING_DISTRIBUTION.md).
+A–D dodaly engine, dávky přes TaskService a pracovní rozhraní D3b. E1a
+uzavřela výchozí CSV guard a E1b ověřila relink libheif. E2 předává lokální
+win-x64 kandidát pro [nezávislé review](IMAGE_CONVERTER_PHASE_E2.md).
+Před verzí 0.2.0 zbývá schválení konkrétní distribuce a předání source kitu.

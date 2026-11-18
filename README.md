@@ -1,5 +1,10 @@
 # RadimHub Shell 0.2.0
 
+**Lokální kandidát Image Converteru pro 0.2.0** zachovává produktovou verzi
+0.1.0 do schválení distribuce. [Instalace a ovládání D3b](docs/IMAGE_CONVERTER_USER_GUIDE.md)
+popisují práci s dávkou, kolizemi a CSV. Výsledky a rozhodnutí o vydání jsou
+v [reportu E2](docs/IMAGE_CONVERTER_PHASE_E2.md).
+
 Osobní pracovní centrum pro Windows 11, C# / .NET 10 / WinForms.
 Integrovaný Rozcestník má verzi 1.11.0 (zdroj 1.8.0), synchronizuje motiv se Shellem
 a používá společnou vizuální identitu Hero / Background / Compact.

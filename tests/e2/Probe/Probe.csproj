@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../../src/RadimHub.Shell/RadimHub.Shell.csproj" />
+  </ItemGroup>
+</Project>

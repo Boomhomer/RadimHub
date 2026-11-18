@@ -22,8 +22,9 @@ commitů, kontroluje archivní strukturu a zapisuje SHA-256. Zdrojový doprovod
 má být poskytnut stejným příjemcům a stejným způsobem jako binární distribuce;
 samotný tento Notice ani pouhý odkaz na aktuální upstream main jej nenahrazují.
 
-Rebuild instructions a přesná návaznost verzí jsou v
-docs/IMAGE_PROCESSING_DISTRIBUTION.md v repozitáři RadimHubu. Build nativní DLL
-ze zdrojů není pro běžné používání potřeba. Nezávislé opakované sestavení
-nativního upstreamu zatím nebylo otestováno; jde o výslovně zaznamenanou hranici
-ověření, nikoli o tvrzení o reprodukovatelné bitové shodě.
+Místní kandidát E2 obsahuje původní vendor DLL. E1b prakticky ověřila
+relink s upraveným libheif a načtení výsledku v Shellu. Pro ostatní staticky
+linkované LGPL komponenty nebyla provedena individuální zkouška náhrady.
+V kandidátním balíku najdete postup v RELINK.md a distribuční checklist
+v DISTRIBUCE.md. Úplné znění upstream attribution je v Magick.NET-15.1.0.txt.
+Zdrojový kit a podmínky jeho předání podléhají schválení před distribucí.

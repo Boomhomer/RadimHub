@@ -1,5 +1,11 @@
 # Architektura
 
+V kandidátu E2 Shell registruje oba moduly explicitně. Image Converter D3b
+vlastní pracovní seznam a nastavení, spouští dávky v RadimHub.ImageProcessing
+a přes TaskService sleduje průběh, zrušení a dokončení. ImageProcessing volá
+Magick.NET-Q8-x64 15.1.0 a načítá samostatnou nativní DLL. Konkrétní win-x64
+balení popisuje [E2](IMAGE_CONVERTER_PHASE_E2.md).
+
 Shell → Core a Contracts; Shell explicitně registruje projekty modulů.
 Core → Contracts. Moduly → Contracts; schválená úzká výjimka ve fázi B:
 Image Converter → také RadimHub.ImageProcessing. Moduly neznají Shell ani jiný modul.

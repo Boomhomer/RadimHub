@@ -1,10 +1,10 @@
 # ImageProcessing — distribuce, LGPL a zdrojový doprovod
 
-Aktuální stav po E1a: konkrétní statické linkování, licenční alternativy a
-varianty source/object relink kitu rozebírá
-[rozhodovací dokument](IMAGE_CONVERTER_NATIVE_DISTRIBUTION_DECISION.md).
-Původní model níže není potvrzení připravenosti vydání. Nezávislý rebuild/relink
-se zatím neprovedl a dodání manifestu samo nenahrazuje použitelný source kit.
+E2 používá původní vendor DLL a lokálně ověřený kit z E1b. Aktuální podmínky
+a neuzavřené body uvádí [checklist konkrétního balíku](IMAGE_CONVERTER_RC_DISTRIBUTION.md).
+Následující popis zachycuje historický návrh B. Samotných 42 archivů nestačí;
+E1b doplnila také konfigurace jpeg-turbo-12 a jpeg-turbo-16, vytvořila statické
+knihovny a prokázala použitelný relink libheif.
 
 ## Zvolený model
 

@@ -2,6 +2,12 @@
 
 ## 0.1.0
 
+- E2: lokální Windows x64 kandidát pro cílovou 0.2.0. Publish používá
+  původní Magick.NET 15.1.0, uživatelský návod D3b a distribuční doprovod.
+  E1a odmítá nebezpečné CSV buňky před publikací reportu; E1b doložila
+  samostatnou uživatelskou náhradu libheif v přelinkované DLL. Verze se mění
+  až po schválení distribuce.
+
 - D3b: Stav je viditelný hned za názvem souboru; deaktivované popisky
   nastavení zachovávají kontrast. Výsledkový screenshot čeká také na nový
   náhled a obnovení Shell statusu; produkční chyba aktualizace se nepotvrdila.
