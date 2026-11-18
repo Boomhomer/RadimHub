@@ -1,0 +1,3392 @@
+{
+  "atUtc": "2026-11-18T08:43:26.2122861Z",
+  "runtime": "10.0.14",
+  "os": "Microsoft Windows NT 10.0.26200.0",
+  "selfContainedRuntime": false,
+  "systemOnlyPath": false,
+  "results": [
+    {
+      "name": "E1a CSV rejects known and concealed prefixes in N\u00E1zev",
+      "passed": true,
+      "milliseconds": 178.1741,
+      "error": null
+    },
+    {
+      "name": "E1a CSV rejects known and concealed prefixes in Zdrojov\u00E1 cesta",
+      "passed": true,
+      "milliseconds": 21.9535,
+      "error": null
+    },
+    {
+      "name": "E1a CSV rejects known and concealed prefixes in Ko\u0159en importu",
+      "passed": true,
+      "milliseconds": 27.8818,
+      "error": null
+    },
+    {
+      "name": "E1a CSV rejects known and concealed prefixes in Po\u017Eadovan\u00FD c\u00EDl",
+      "passed": true,
+      "milliseconds": 22.7812,
+      "error": null
+    },
+    {
+      "name": "E1a CSV rejects known and concealed prefixes in Skute\u010Dn\u00FD v\u00FDstup",
+      "passed": true,
+      "milliseconds": 27.4849,
+      "error": null
+    },
+    {
+      "name": "E1a CSV rejects known and concealed prefixes in Chyba",
+      "passed": true,
+      "milliseconds": 21.9057,
+      "error": null
+    },
+    {
+      "name": "E1a CSV rejects known and concealed prefixes in Detail",
+      "passed": true,
+      "milliseconds": 23.9217,
+      "error": null
+    },
+    {
+      "name": "E1a CSV rejects known and concealed prefixes in Varov\u00E1n\u00ED",
+      "passed": true,
+      "milliseconds": 94.1988,
+      "error": null
+    },
+    {
+      "name": "E1a CSV validates last record before temp and snapshots caller collection",
+      "passed": true,
+      "milliseconds": 43.5643,
+      "error": null
+    },
+    {
+      "name": "E1a CSV preserves 34 fields BOM quoting diacritics CRLF and safe Unicode verbatim",
+      "passed": true,
+      "milliseconds": 149.4776,
+      "error": null
+    },
+    {
+      "name": "E1a CSV rejection preserves existing CSV sources image results and aliases",
+      "passed": true,
+      "milliseconds": 30.859,
+      "error": null
+    },
+    {
+      "name": "E1a CSV canceled prevalidation creates no output and preserves prior results",
+      "passed": true,
+      "milliseconds": 19.5257,
+      "error": null
+    }
+  ],
+  "evidence": [
+    {
+      "test": "CSV text column matrix",
+      "Column": "N\u00E1zev",
+      "rejected": 27,
+      "rejections": [
+        {
+          "prefixIndex": 0,
+          "utf16": [
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 1,
+          "utf16": [
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 2,
+          "utf16": [
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 3,
+          "utf16": [
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 4,
+          "utf16": [
+            "0020",
+            "0020",
+            "0020",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 5,
+          "utf16": [
+            "00A0",
+            "2003",
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 6,
+          "utf16": [
+            "0009",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 7,
+          "utf16": [
+            "0020",
+            "000D",
+            "000A",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 8,
+          "utf16": [
+            "0001",
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 9,
+          "utf16": [
+            "0000",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 10,
+          "utf16": [
+            "FEFF",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 11,
+          "utf16": [
+            "0020",
+            "200B",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 12,
+          "utf16": [
+            "2060",
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 13,
+          "utf16": [
+            "202E",
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 14,
+          "utf16": [
+            "DB40",
+            "DC01",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 15,
+          "utf16": [
+            "FF1D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 16,
+          "utf16": [
+            "FF0B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 17,
+          "utf16": [
+            "FF0D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 18,
+          "utf16": [
+            "FF20",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 19,
+          "utf16": [
+            "3000",
+            "FF1D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 20,
+          "utf16": [
+            "207A",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 21,
+          "utf16": [
+            "2028",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 22,
+          "utf16": [
+            "2029",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 23,
+          "utf16": [
+            "0009",
+            "006E",
+            "0065",
+            "0076",
+            "0069",
+            "006E",
+            "006E",
+            "00FD",
+            "0020",
+            "0074",
+            "0065",
+            "0078",
+            "0074"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 24,
+          "utf16": [
+            "FEFF",
+            "0062",
+            "0065",
+            "007A",
+            "0020",
+            "0076",
+            "007A",
+            "006F",
+            "0072",
+            "0063",
+            "0065"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 25,
+          "utf16": [
+            "D800"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: hodnota obsahuje neplatn\u00FD Unicode text. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 26,
+          "utf16": [
+            "DFFF"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: hodnota obsahuje neplatn\u00FD Unicode text. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        }
+      ],
+      "noFinalFile": true,
+      "noTemp": true
+    },
+    {
+      "test": "CSV text column matrix",
+      "Column": "Zdrojov\u00E1 cesta",
+      "rejected": 27,
+      "rejections": [
+        {
+          "prefixIndex": 0,
+          "utf16": [
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 1,
+          "utf16": [
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 2,
+          "utf16": [
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 3,
+          "utf16": [
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 4,
+          "utf16": [
+            "0020",
+            "0020",
+            "0020",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 5,
+          "utf16": [
+            "00A0",
+            "2003",
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 6,
+          "utf16": [
+            "0009",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 7,
+          "utf16": [
+            "0020",
+            "000D",
+            "000A",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 8,
+          "utf16": [
+            "0001",
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 9,
+          "utf16": [
+            "0000",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 10,
+          "utf16": [
+            "FEFF",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 11,
+          "utf16": [
+            "0020",
+            "200B",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 12,
+          "utf16": [
+            "2060",
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 13,
+          "utf16": [
+            "202E",
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 14,
+          "utf16": [
+            "DB40",
+            "DC01",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 15,
+          "utf16": [
+            "FF1D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 16,
+          "utf16": [
+            "FF0B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 17,
+          "utf16": [
+            "FF0D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 18,
+          "utf16": [
+            "FF20",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 19,
+          "utf16": [
+            "3000",
+            "FF1D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 20,
+          "utf16": [
+            "207A",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 21,
+          "utf16": [
+            "2028",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 22,
+          "utf16": [
+            "2029",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 23,
+          "utf16": [
+            "0009",
+            "006E",
+            "0065",
+            "0076",
+            "0069",
+            "006E",
+            "006E",
+            "00FD",
+            "0020",
+            "0074",
+            "0065",
+            "0078",
+            "0074"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 24,
+          "utf16": [
+            "FEFF",
+            "0062",
+            "0065",
+            "007A",
+            "0020",
+            "0076",
+            "007A",
+            "006F",
+            "0072",
+            "0063",
+            "0065"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 25,
+          "utf16": [
+            "D800"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: hodnota obsahuje neplatn\u00FD Unicode text. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 26,
+          "utf16": [
+            "DFFF"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EZdrojov\u00E1 cesta\u201C: hodnota obsahuje neplatn\u00FD Unicode text. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        }
+      ],
+      "noFinalFile": true,
+      "noTemp": true
+    },
+    {
+      "test": "CSV text column matrix",
+      "Column": "Ko\u0159en importu",
+      "rejected": 27,
+      "rejections": [
+        {
+          "prefixIndex": 0,
+          "utf16": [
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 1,
+          "utf16": [
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 2,
+          "utf16": [
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 3,
+          "utf16": [
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 4,
+          "utf16": [
+            "0020",
+            "0020",
+            "0020",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 5,
+          "utf16": [
+            "00A0",
+            "2003",
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 6,
+          "utf16": [
+            "0009",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 7,
+          "utf16": [
+            "0020",
+            "000D",
+            "000A",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 8,
+          "utf16": [
+            "0001",
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 9,
+          "utf16": [
+            "0000",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 10,
+          "utf16": [
+            "FEFF",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 11,
+          "utf16": [
+            "0020",
+            "200B",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 12,
+          "utf16": [
+            "2060",
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 13,
+          "utf16": [
+            "202E",
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 14,
+          "utf16": [
+            "DB40",
+            "DC01",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 15,
+          "utf16": [
+            "FF1D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 16,
+          "utf16": [
+            "FF0B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 17,
+          "utf16": [
+            "FF0D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 18,
+          "utf16": [
+            "FF20",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 19,
+          "utf16": [
+            "3000",
+            "FF1D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 20,
+          "utf16": [
+            "207A",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 21,
+          "utf16": [
+            "2028",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 22,
+          "utf16": [
+            "2029",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 23,
+          "utf16": [
+            "0009",
+            "006E",
+            "0065",
+            "0076",
+            "0069",
+            "006E",
+            "006E",
+            "00FD",
+            "0020",
+            "0074",
+            "0065",
+            "0078",
+            "0074"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 24,
+          "utf16": [
+            "FEFF",
+            "0062",
+            "0065",
+            "007A",
+            "0020",
+            "0076",
+            "007A",
+            "006F",
+            "0072",
+            "0063",
+            "0065"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 25,
+          "utf16": [
+            "D800"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: hodnota obsahuje neplatn\u00FD Unicode text. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 26,
+          "utf16": [
+            "DFFF"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EKo\u0159en importu\u201C: hodnota obsahuje neplatn\u00FD Unicode text. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        }
+      ],
+      "noFinalFile": true,
+      "noTemp": true
+    },
+    {
+      "test": "CSV text column matrix",
+      "Column": "Po\u017Eadovan\u00FD c\u00EDl",
+      "rejected": 27,
+      "rejections": [
+        {
+          "prefixIndex": 0,
+          "utf16": [
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 1,
+          "utf16": [
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 2,
+          "utf16": [
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 3,
+          "utf16": [
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 4,
+          "utf16": [
+            "0020",
+            "0020",
+            "0020",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 5,
+          "utf16": [
+            "00A0",
+            "2003",
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 6,
+          "utf16": [
+            "0009",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 7,
+          "utf16": [
+            "0020",
+            "000D",
+            "000A",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 8,
+          "utf16": [
+            "0001",
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 9,
+          "utf16": [
+            "0000",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 10,
+          "utf16": [
+            "FEFF",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 11,
+          "utf16": [
+            "0020",
+            "200B",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 12,
+          "utf16": [
+            "2060",
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 13,
+          "utf16": [
+            "202E",
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 14,
+          "utf16": [
+            "DB40",
+            "DC01",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 15,
+          "utf16": [
+            "FF1D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 16,
+          "utf16": [
+            "FF0B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 17,
+          "utf16": [
+            "FF0D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 18,
+          "utf16": [
+            "FF20",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 19,
+          "utf16": [
+            "3000",
+            "FF1D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 20,
+          "utf16": [
+            "207A",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 21,
+          "utf16": [
+            "2028",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 22,
+          "utf16": [
+            "2029",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 23,
+          "utf16": [
+            "0009",
+            "006E",
+            "0065",
+            "0076",
+            "0069",
+            "006E",
+            "006E",
+            "00FD",
+            "0020",
+            "0074",
+            "0065",
+            "0078",
+            "0074"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 24,
+          "utf16": [
+            "FEFF",
+            "0062",
+            "0065",
+            "007A",
+            "0020",
+            "0076",
+            "007A",
+            "006F",
+            "0072",
+            "0063",
+            "0065"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 25,
+          "utf16": [
+            "D800"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: hodnota obsahuje neplatn\u00FD Unicode text. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 26,
+          "utf16": [
+            "DFFF"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EPo\u017Eadovan\u00FD c\u00EDl\u201C: hodnota obsahuje neplatn\u00FD Unicode text. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        }
+      ],
+      "noFinalFile": true,
+      "noTemp": true
+    },
+    {
+      "test": "CSV text column matrix",
+      "Column": "Skute\u010Dn\u00FD v\u00FDstup",
+      "rejected": 27,
+      "rejections": [
+        {
+          "prefixIndex": 0,
+          "utf16": [
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 1,
+          "utf16": [
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 2,
+          "utf16": [
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 3,
+          "utf16": [
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 4,
+          "utf16": [
+            "0020",
+            "0020",
+            "0020",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 5,
+          "utf16": [
+            "00A0",
+            "2003",
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 6,
+          "utf16": [
+            "0009",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 7,
+          "utf16": [
+            "0020",
+            "000D",
+            "000A",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 8,
+          "utf16": [
+            "0001",
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 9,
+          "utf16": [
+            "0000",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 10,
+          "utf16": [
+            "FEFF",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 11,
+          "utf16": [
+            "0020",
+            "200B",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 12,
+          "utf16": [
+            "2060",
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 13,
+          "utf16": [
+            "202E",
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 14,
+          "utf16": [
+            "DB40",
+            "DC01",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 15,
+          "utf16": [
+            "FF1D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 16,
+          "utf16": [
+            "FF0B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 17,
+          "utf16": [
+            "FF0D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 18,
+          "utf16": [
+            "FF20",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 19,
+          "utf16": [
+            "3000",
+            "FF1D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 20,
+          "utf16": [
+            "207A",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 21,
+          "utf16": [
+            "2028",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 22,
+          "utf16": [
+            "2029",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 23,
+          "utf16": [
+            "0009",
+            "006E",
+            "0065",
+            "0076",
+            "0069",
+            "006E",
+            "006E",
+            "00FD",
+            "0020",
+            "0074",
+            "0065",
+            "0078",
+            "0074"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 24,
+          "utf16": [
+            "FEFF",
+            "0062",
+            "0065",
+            "007A",
+            "0020",
+            "0076",
+            "007A",
+            "006F",
+            "0072",
+            "0063",
+            "0065"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 25,
+          "utf16": [
+            "D800"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: hodnota obsahuje neplatn\u00FD Unicode text. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 26,
+          "utf16": [
+            "DFFF"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201ESkute\u010Dn\u00FD v\u00FDstup\u201C: hodnota obsahuje neplatn\u00FD Unicode text. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        }
+      ],
+      "noFinalFile": true,
+      "noTemp": true
+    },
+    {
+      "test": "CSV text column matrix",
+      "Column": "Chyba",
+      "rejected": 27,
+      "rejections": [
+        {
+          "prefixIndex": 0,
+          "utf16": [
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 1,
+          "utf16": [
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 2,
+          "utf16": [
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 3,
+          "utf16": [
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 4,
+          "utf16": [
+            "0020",
+            "0020",
+            "0020",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 5,
+          "utf16": [
+            "00A0",
+            "2003",
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 6,
+          "utf16": [
+            "0009",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 7,
+          "utf16": [
+            "0020",
+            "000D",
+            "000A",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 8,
+          "utf16": [
+            "0001",
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 9,
+          "utf16": [
+            "0000",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 10,
+          "utf16": [
+            "FEFF",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 11,
+          "utf16": [
+            "0020",
+            "200B",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 12,
+          "utf16": [
+            "2060",
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 13,
+          "utf16": [
+            "202E",
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 14,
+          "utf16": [
+            "DB40",
+            "DC01",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 15,
+          "utf16": [
+            "FF1D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 16,
+          "utf16": [
+            "FF0B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 17,
+          "utf16": [
+            "FF0D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 18,
+          "utf16": [
+            "FF20",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 19,
+          "utf16": [
+            "3000",
+            "FF1D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 20,
+          "utf16": [
+            "207A",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 21,
+          "utf16": [
+            "2028",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 22,
+          "utf16": [
+            "2029",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 23,
+          "utf16": [
+            "0009",
+            "006E",
+            "0065",
+            "0076",
+            "0069",
+            "006E",
+            "006E",
+            "00FD",
+            "0020",
+            "0074",
+            "0065",
+            "0078",
+            "0074"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 24,
+          "utf16": [
+            "FEFF",
+            "0062",
+            "0065",
+            "007A",
+            "0020",
+            "0076",
+            "007A",
+            "006F",
+            "0072",
+            "0063",
+            "0065"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 25,
+          "utf16": [
+            "D800"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: hodnota obsahuje neplatn\u00FD Unicode text. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 26,
+          "utf16": [
+            "DFFF"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EChyba\u201C: hodnota obsahuje neplatn\u00FD Unicode text. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        }
+      ],
+      "noFinalFile": true,
+      "noTemp": true
+    },
+    {
+      "test": "CSV text column matrix",
+      "Column": "Detail",
+      "rejected": 27,
+      "rejections": [
+        {
+          "prefixIndex": 0,
+          "utf16": [
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 1,
+          "utf16": [
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 2,
+          "utf16": [
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 3,
+          "utf16": [
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 4,
+          "utf16": [
+            "0020",
+            "0020",
+            "0020",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 5,
+          "utf16": [
+            "00A0",
+            "2003",
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 6,
+          "utf16": [
+            "0009",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 7,
+          "utf16": [
+            "0020",
+            "000D",
+            "000A",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 8,
+          "utf16": [
+            "0001",
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 9,
+          "utf16": [
+            "0000",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 10,
+          "utf16": [
+            "FEFF",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 11,
+          "utf16": [
+            "0020",
+            "200B",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 12,
+          "utf16": [
+            "2060",
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 13,
+          "utf16": [
+            "202E",
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 14,
+          "utf16": [
+            "DB40",
+            "DC01",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 15,
+          "utf16": [
+            "FF1D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 16,
+          "utf16": [
+            "FF0B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 17,
+          "utf16": [
+            "FF0D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 18,
+          "utf16": [
+            "FF20",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 19,
+          "utf16": [
+            "3000",
+            "FF1D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 20,
+          "utf16": [
+            "207A",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 21,
+          "utf16": [
+            "2028",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 22,
+          "utf16": [
+            "2029",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 23,
+          "utf16": [
+            "0009",
+            "006E",
+            "0065",
+            "0076",
+            "0069",
+            "006E",
+            "006E",
+            "00FD",
+            "0020",
+            "0074",
+            "0065",
+            "0078",
+            "0074"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 24,
+          "utf16": [
+            "FEFF",
+            "0062",
+            "0065",
+            "007A",
+            "0020",
+            "0076",
+            "007A",
+            "006F",
+            "0072",
+            "0063",
+            "0065"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 25,
+          "utf16": [
+            "D800"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: hodnota obsahuje neplatn\u00FD Unicode text. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 26,
+          "utf16": [
+            "DFFF"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EDetail\u201C: hodnota obsahuje neplatn\u00FD Unicode text. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        }
+      ],
+      "noFinalFile": true,
+      "noTemp": true
+    },
+    {
+      "test": "CSV text column matrix",
+      "Column": "Varov\u00E1n\u00ED",
+      "rejected": 27,
+      "rejections": [
+        {
+          "prefixIndex": 0,
+          "utf16": [
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 1,
+          "utf16": [
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 2,
+          "utf16": [
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 3,
+          "utf16": [
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 4,
+          "utf16": [
+            "0020",
+            "0020",
+            "0020",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 5,
+          "utf16": [
+            "00A0",
+            "2003",
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 6,
+          "utf16": [
+            "0009",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 7,
+          "utf16": [
+            "0020",
+            "000D",
+            "000A",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 8,
+          "utf16": [
+            "0001",
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 9,
+          "utf16": [
+            "0000",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 10,
+          "utf16": [
+            "FEFF",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 11,
+          "utf16": [
+            "0020",
+            "200B",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 12,
+          "utf16": [
+            "2060",
+            "002D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 13,
+          "utf16": [
+            "202E",
+            "0040",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 14,
+          "utf16": [
+            "DB40",
+            "DC01",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 15,
+          "utf16": [
+            "FF1D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 16,
+          "utf16": [
+            "FF0B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 17,
+          "utf16": [
+            "FF0D",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 18,
+          "utf16": [
+            "FF20",
+            "0053",
+            "0055",
+            "004D",
+            "0028",
+            "0031",
+            "0029"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 19,
+          "utf16": [
+            "3000",
+            "FF1D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 20,
+          "utf16": [
+            "207A",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 21,
+          "utf16": [
+            "2028",
+            "003D",
+            "0031",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 22,
+          "utf16": [
+            "2029",
+            "002B",
+            "0031"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 23,
+          "utf16": [
+            "0009",
+            "006E",
+            "0065",
+            "0076",
+            "0069",
+            "006E",
+            "006E",
+            "00FD",
+            "0020",
+            "0074",
+            "0065",
+            "0078",
+            "0074"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 24,
+          "utf16": [
+            "FEFF",
+            "0062",
+            "0065",
+            "007A",
+            "0020",
+            "0076",
+            "007A",
+            "006F",
+            "0072",
+            "0063",
+            "0065"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: \u00FAvodn\u00ED \u0159\u00EDdic\u00ED nebo form\u00E1tovac\u00ED znak m\u016F\u017Ee skr\u00FDvat vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 25,
+          "utf16": [
+            "D800"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: hodnota obsahuje neplatn\u00FD Unicode text. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        },
+        {
+          "prefixIndex": 26,
+          "utf16": [
+            "DFFF"
+          ],
+          "Error": {
+            "Code": 0,
+            "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EVarov\u00E1n\u00ED\u201C: hodnota obsahuje neplatn\u00FD Unicode text. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+            "Detail": null
+          }
+        }
+      ],
+      "noFinalFile": true,
+      "noTemp": true
+    },
+    {
+      "test": "complete immutable snapshot",
+      "error": {
+        "Code": 0,
+        "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 4, sloupec \u201EDetail\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+        "Detail": null
+      },
+      "noOutputDirectory": true
+    },
+    {
+      "test": "safe values unchanged",
+      "columns": 34,
+      "csvSha256": "AD707B6CE2B5241D83C065DD1643286D269A72C026A363F3E39F0AC85BD9BC28",
+      "message": "  \u010Cesk\u00FD; \u0022text\u0022\r\n=1\u002B1 uvnit\u0159 pole",
+      "detail": "\u207B1; \uFF21\uFF22\uFF23 e\u0301 \u017Elu\u0165ou\u010Dk\u00FD",
+      "warning": "Varov\u00E1n\u00ED\r\n\uFF0B1 uvnit\u0159 pole"
+    },
+    {
+      "test": "existing bytes after rejection",
+      "hashes": {
+        "C:\\Users\\nejedlyr\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-eapnfrhm.dsw\\\u010Cesk\u00FD; obr\u00E1zek.png": "0CA6CBC43C9BEEE254227AB89B3CF825A26AEF7B21A10D690A8B94482745574A",
+        "C:\\Users\\nejedlyr\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-eapnfrhm.dsw\\previous.png": "0CA6CBC43C9BEEE254227AB89B3CF825A26AEF7B21A10D690A8B94482745574A",
+        "C:\\Users\\nejedlyr\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-eapnfrhm.dsw\\report.csv": "51BB1CFC00DF8AF7C0B1323090F0A375FE229CD33ECE20CC72B5354D4B65BCE1",
+        "C:\\Users\\nejedlyr\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-eapnfrhm.dsw\\alias.csv": "0CA6CBC43C9BEEE254227AB89B3CF825A26AEF7B21A10D690A8B94482745574A"
+      },
+      "allUnchanged": true
+    }
+  ],
+  "passed": 12,
+  "failed": 0
+}

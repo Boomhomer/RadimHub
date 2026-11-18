@@ -1,0 +1,32 @@
+{
+  "baseCommit": "74c7be1330ec46e7ae7c8ae88995ce77774b3c6c",
+  "changedProductionFiles": [
+    "src/RadimHub.ImageProcessing/ImageBatchCsvExporter.cs"
+  ],
+  "headerAndValuesUnchanged": true,
+  "productionSha256": "F354999CEC250393490E98215508E9FA323330D5AF30FD82A5123E19F345117B",
+  "unchanged": [
+    "engine",
+    "publisher",
+    "TaskService",
+    "Shell",
+    "Rozcestnik",
+    "contracts",
+    "versions",
+    "SMB remote profile"
+  ],
+  "tests": [
+    {
+      "path": "tests/RadimHub.ImageBatch.Tests/CsvSafetyTests.cs",
+      "sha256": "D6A05407C2643DFB3146757B222578F73F6F8A03730D0B56FEEE1598FCCFD5BE"
+    },
+    {
+      "path": "tests/RadimHub.Tests/ImageBatchUiTests.cs",
+      "sha256": "D15D40B09279CC0FDB328670CF91B7C7C9ED145CCDD043E65E568FB3C14B89F2"
+    },
+    {
+      "path": "tests/RadimHub.Tests/ExcelCsvProbe.cs",
+      "sha256": "7B39E1AA1FDD0924798D8F76FA656120B5D7473E7FD0D8B1BACB8FE5631AB16C"
+    }
+  ]
+}

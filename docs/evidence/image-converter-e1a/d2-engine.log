@@ -1,0 +1,20 @@
+PASS: D2a materialized nested files retain import roots and exclude removed/new siblings
+PASS: D2a equal root names and several nested files preserve disambiguation
+PASS: D2a materialized file changed into directory is never expanded
+PASS: D2a root escape and recursive materialized input refused
+PASS: D2a missing source rejects entire plan before first output
+PASS: D2a changed bytes and format inspected from current pinned streams
+PASS: D2a file in output directory chain refused before output creation
+PASS: D2a unqualified remote output refused before creating directories
+PASS: D2a progress counters agree with real completed, skipped and failed results
+PASS: D2a selected retry protects other originals including malformed images and hardlinks
+PASS: D2a missing protected original blocks retry before any output
+PASS: D2a import roots and protected inputs are immutable snapshots
+PASS: D2b CSV independent parser verifies UTF-8, semicolon, quotes, multiline and empty fields
+PASS: D2b CSV preserves existing reports, declared originals and hardlink aliases
+PASS: D2b concurrent CSV publication has one winner and no unfinished report
+PASS: D2b canceled CSV cleans owned temp and never publishes partial content
+PASS: D2b CSV rejects unqualified network publication
+PASS: D2c preflight observer failure returns structured error and releases all sources
+RESULT: 18 passed, 0 failed
+REPORT: D:\GIT\RadimHub\TestResults\image-batch-d2\20261118-083256-26083213b14f42d5b22b1d80d6d650c9.json

@@ -176,6 +176,10 @@ testů na následný pokyn uživatele a otevřená rozhodnutí popisuje
 [report E1](IMAGE_CONVERTER_PHASE_E1.md). E1 nemění verze ani produkční politiku.
 E2, release a merge do main vyžadují samostatné schválení.
 
+Po schválení E1 doplňuje [E1a](IMAGE_CONVERTER_PHASE_E1A.md) výchozí CSV
+prefix guard a konkrétní distribuční podklady. Verze zůstává 0.1.0;
+významná změna native backendu nebo distribučního modelu není schválena.
+
 **Rozsah:** plná funkční matice B–D, zátěž stovek/tisíců izolovaných souborů,
 velké obrazy, chybové cíle, souběh, cancel a řízené zavření aplikace během práce.
 Porovnat výkon/paměť s A a upravit limity jen podle měření. Regrese Shellu,

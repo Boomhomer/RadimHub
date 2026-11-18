@@ -31,6 +31,7 @@ internal static class ImageBatchUiTests
         run("D2b retry plans only selected errors with all originals protected", Retry);
         run("D2b PublicationUncertain blocks retry and ordinary rerun", Uncertain);
         run("D2b UI CSV uses tracked atomic export and preserves previous report", Csv);
+        run("E1a UI CSV rejection is accessible tracked and preserves completed image results", CsvRejection);
         run("D2b open output uses actual published directory", Open);
         run("D2c hidden selections survive search filter and sorting", HiddenSelection);
         run("D2c complete long error accessible in selectable scrolling detail", LongError);
@@ -167,6 +168,25 @@ internal static class ImageBatchUiTests
         byte[] before = File.ReadAllBytes(csv); Check(System.Text.Encoding.UTF8.GetString(before).Contains("modrá-kompozice"));
         s.View.ExportCsv(csv); Pump(() => s.View.ExportCompletion is null); Check(before.AsSpan().SequenceEqual(File.ReadAllBytes(csv)));
         Pump(() => s.Tasks.IsQuiescent); Check(s.Tasks.Snapshot.Count(t => t.Name.Contains("CSV")) == 2); s.SameSources();
+    }
+    private static void CsvRejection()
+    {
+        foreach (var theme in new[] { HubTheme.Dark, HubTheme.Light })
+        {
+            using var s = new Session(); s.Shell.SetTheme(theme);
+            string source = Path.Combine(s.Images, "=1+1.png"); File.Copy(s.A, source);
+            Load(s, new ImageBatchInput(source)); Output(s); s.View.StartBatch(); Finish(s);
+            string image = s.View.Outcomes[source].Result.Image!.OutputPath!;
+            string originalHash = Hash(source), resultHash = Hash(image), csv = Path.Combine(s.Root, "rejected.csv");
+            s.View.ExportCsv(csv); Pump(() => s.View.ExportCompletion is null && s.Tasks.IsQuiescent);
+            var status = Find<Label>(s.View, "WorkspaceStatus");
+            Check(!File.Exists(csv) && status.Text.Contains("řádek 2, sloupec „Název“") && status.AccessibleDescription == status.Text);
+            Check(s.Tasks.Snapshot.Any(t => t.Name.Contains("CSV") && t.State == WorkState.Failed && t.Error!.Contains("Název")));
+            Check(Hash(source) == originalHash && Hash(image) == resultHash && !s.View.BatchRunning);
+            Check(!Directory.GetFiles(s.Root, ".radimhub-*.tmp", SearchOption.AllDirectories).Any());
+            Evidence.Add(new { test = "CSV refusal through real UI", theme = theme.ToString(), status = status.Text,
+                originalHash, resultHash, noCsv = true, taskFailed = true }); s.SameSources();
+        }
     }
     private static void Open()
     {

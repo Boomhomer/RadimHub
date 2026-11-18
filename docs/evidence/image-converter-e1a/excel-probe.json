@@ -1,0 +1,32 @@
+{
+  "productionExportRejected": true,
+  "productionError": {
+    "Code": 0,
+    "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 2, sloupec \u201EN\u00E1zev\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+    "Detail": null
+  },
+  "manuallyCreatedPrivateComparisonFixture": true,
+  "version": "16.0",
+  "build": "20527",
+  "privateProcessId": 22432,
+  "payload": "=1\u002B1",
+  "defaultOpen": {
+    "HasFormula": true,
+    "Value": "2",
+    "Formula": "=1\u002B1"
+  },
+  "explicitGeneralImport": {
+    "HasFormula": true,
+    "Value": "2",
+    "Formula": "=1\u002B1"
+  },
+  "explicitTextImport": {
+    "HasFormula": false,
+    "Value": "=1\u002B1",
+    "Formula": "=1\u002B1"
+  },
+  "onlyHarmlessArithmetic": true,
+  "beforeHash": "5D4DF5E680367C7D5A89D4B7A392162B8485BA6228B2C5E1C7ECBFC167AA6DB6",
+  "afterHash": "5D4DF5E680367C7D5A89D4B7A392162B8485BA6228B2C5E1C7ECBFC167AA6DB6",
+  "sourceCsvUnmodified": true
+}

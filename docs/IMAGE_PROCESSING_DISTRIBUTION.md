@@ -1,5 +1,11 @@
 # ImageProcessing — distribuce, LGPL a zdrojový doprovod
 
+Aktuální stav po E1a: konkrétní statické linkování, licenční alternativy a
+varianty source/object relink kitu rozebírá
+[rozhodovací dokument](IMAGE_CONVERTER_NATIVE_DISTRIBUTION_DECISION.md).
+Původní model níže není potvrzení připravenosti vydání. Nezávislý rebuild/relink
+se zatím neprovedl a dodání manifestu samo nenahrazuje použitelný source kit.
+
 ## Zvolený model
 
 Windows x64 distribuce ponechá `Magick.Native-Q8-x64.dll` jako samostatnou

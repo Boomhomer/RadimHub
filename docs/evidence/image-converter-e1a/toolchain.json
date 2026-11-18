@@ -1,0 +1,10 @@
+{
+  "tools": {
+    "cl": null,
+    "msbuild": null,
+    "cmake": null,
+    "bash": null
+  },
+  "vswhere": [],
+  "nativeRebuildPerformed": false
+}

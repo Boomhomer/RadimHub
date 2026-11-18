@@ -1,0 +1,4 @@
+dlemstra-Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd.zip entries 256 matching files 9
+ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip entries 241 matching files 25
+ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip entries 89 matching files 47
+PE imports: ['KERNEL32.dll', 'USER32.dll', 'ADVAPI32.dll', 'api-ms-win-core-synch-l1-2-0.dll'] delay: ['bcrypt.dll', 'WS2_32.dll', 'urlmon.dll', 'gdiplus.dll', 'GDI32.dll', 'SHELL32.dll', 'ole32.dll', 'DNSAPI.dll', 'IPHLPAPI.DLL', 'MSIMG32.dll'] named exports: 702

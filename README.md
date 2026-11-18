@@ -87,9 +87,12 @@ ruční ověření; UI ji automaticky neopakuje.
 
 [D2d](docs/IMAGE_CONVERTER_PHASE_D2D.md) opravuje stabilitu cílových labelů při
 retry stejně pojmenovaných kořenů; zachovává původní mapu a ověřuje identitu.
-CSV quoting nebrání vzorcům při přímém otevření v Excelu. Pro přesný textový
-import je nutné zvolit všechny sloupce jako Text; bezpečnou budoucí politiku
-bez tiché změny hodnot popisuje [CSV / Excel návrh](docs/IMAGE_CONVERTER_CSV_EXCEL_PROPOSAL.md).
+Výchozí CSV export odmítne celý report při známých rizikových prefixech
+včetně skrytých a fullwidth variant; chyba uvede řádek a sloupec. Hodnoty
+se nikdy automaticky nemění. Nejde o záruku všech tabulkových aplikací.
+Raw režim ani XLSX nejsou dostupné. [Report E1a](docs/IMAGE_CONVERTER_PHASE_E1A.md)
+popisuje ochranu a [distribuční rozhodnutí](docs/IMAGE_CONVERTER_NATIVE_DISTRIBUTION_DECISION.md)
+otevřené podmínky vydání. Image Converter zůstává 0.1.0.
 [Report D3 a skutečné snímky](docs/IMAGE_CONVERTER_PHASE_D3.md) dokumentují
 redesign při zachování enginu, pravidel souborů a verze 0.1.0.
 [Korekce D3b](docs/IMAGE_CONVERTER_PHASE_D3B.md) řeší viditelnost Stavu,

@@ -1,5 +1,11 @@
 # CSV a Excel — návrh po D2d
 
+Aktualizace E1a: uživatel schválil výchozí variantu A bez raw režimu a XLSX.
+Fail-closed kontrola je implementovaná a ověřená v
+[reportu E1a](IMAGE_CONVERTER_PHASE_E1A.md). Následující text zachycuje původní
+návrh a historický probe D2d; současný probe nejprve ověří odmítnutí exporterem
+a neškodnou srovnávací fixture pro Excel sestaví samostatně v testu.
+
 **Stav: prověřeno a navrženo; změna produkční CSV politiky není součástí opravy
 labelů D2d.** Hodnoty ani 34sloupcové schéma se bez rozhodnutí nemění. Současné
 CSV není bezpečné automaticky otevírat jako důvěryhodný excelový dokument.

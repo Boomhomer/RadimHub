@@ -1,0 +1,4946 @@
+{
+  "path": "C:\\Users\\nejedlyr\\.nuget\\packages\\magick.net-q8-x64\\15.1.0\\runtimes\\win-x64\\native\\Magick.Native-Q8-x64.dll",
+  "sha256": "D0A95D90AED4B7A0012C15363012639DB7F5F3099412027890E2C4305FAF63AA",
+  "bytes": 24928432,
+  "machine": "0x8664",
+  "imports": [
+    "KERNEL32.dll",
+    "USER32.dll",
+    "ADVAPI32.dll",
+    "api-ms-win-core-synch-l1-2-0.dll"
+  ],
+  "delayImports": [
+    "bcrypt.dll",
+    "WS2_32.dll",
+    "urlmon.dll",
+    "gdiplus.dll",
+    "GDI32.dll",
+    "SHELL32.dll",
+    "ole32.dll",
+    "DNSAPI.dll",
+    "IPHLPAPI.DLL",
+    "MSIMG32.dll"
+  ],
+  "exportedFunctions": 702,
+  "exportedNames": [
+    "ChannelMoments_Centroid_Get",
+    "ChannelMoments_EllipseAngle_Get",
+    "ChannelMoments_EllipseAxis_Get",
+    "ChannelMoments_EllipseEccentricity_Get",
+    "ChannelMoments_EllipseIntensity_Get",
+    "ChannelMoments_GetHuInvariants",
+    "ChannelPerceptualHash_GetHuPhash",
+    "ChannelStatistics_Depth_Get",
+    "ChannelStatistics_Entropy_Get",
+    "ChannelStatistics_Kurtosis_Get",
+    "ChannelStatistics_Maximum_Get",
+    "ChannelStatistics_Mean_Get",
+    "ChannelStatistics_Minimum_Get",
+    "ChannelStatistics_Skewness_Get",
+    "ChannelStatistics_StandardDeviation_Get",
+    "ConnectedComponent_DisposeList",
+    "ConnectedComponent_GetArea",
+    "ConnectedComponent_GetCentroid",
+    "ConnectedComponent_GetColor",
+    "ConnectedComponent_GetHeight",
+    "ConnectedComponent_GetId",
+    "ConnectedComponent_GetInstance",
+    "ConnectedComponent_GetWidth",
+    "ConnectedComponent_GetX",
+    "ConnectedComponent_GetY",
+    "DoubleMatrix_Create",
+    "DoubleMatrix_Dispose",
+    "DrawingSettings_BorderColor_Get",
+    "DrawingSettings_BorderColor_Set",
+    "DrawingSettings_Create",
+    "DrawingSettings_Dispose",
+    "DrawingSettings_FillColor_Get",
+    "DrawingSettings_FillColor_Set",
+    "DrawingSettings_FillRule_Get",
+    "DrawingSettings_FillRule_Set",
+    "DrawingSettings_FontFamily_Get",
+    "DrawingSettings_FontFamily_Set",
+    "DrawingSettings_FontPointsize_Get",
+    "DrawingSettings_FontPointsize_Set",
+    "DrawingSettings_FontStyle_Get",
+    "DrawingSettings_FontStyle_Set",
+    "DrawingSettings_FontWeight_Get",
+    "DrawingSettings_FontWeight_Set",
+    "DrawingSettings_Font_Get",
+    "DrawingSettings_Font_Set",
+    "DrawingSettings_SetAffine",
+    "DrawingSettings_SetFillPattern",
+    "DrawingSettings_SetStrokeDashArray",
+    "DrawingSettings_SetStrokePattern",
+    "DrawingSettings_SetText",
+    "DrawingSettings_StrokeAntiAlias_Get",
+    "DrawingSettings_StrokeAntiAlias_Set",
+    "DrawingSettings_StrokeColor_Get",
+    "DrawingSettings_StrokeColor_Set",
+    "DrawingSettings_StrokeDashOffset_Get",
+    "DrawingSettings_StrokeDashOffset_Set",
+    "DrawingSettings_StrokeLineCap_Get",
+    "DrawingSettings_StrokeLineCap_Set",
+    "DrawingSettings_StrokeLineJoin_Get",
+    "DrawingSettings_StrokeLineJoin_Set",
+    "DrawingSettings_StrokeMiterLimit_Get",
+    "DrawingSettings_StrokeMiterLimit_Set",
+    "DrawingSettings_StrokeWidth_Get",
+    "DrawingSettings_StrokeWidth_Set",
+    "DrawingSettings_TextAntiAlias_Get",
+    "DrawingSettings_TextAntiAlias_Set",
+    "DrawingSettings_TextDirection_Get",
+    "DrawingSettings_TextDirection_Set",
+    "DrawingSettings_TextEncoding_Get",
+    "DrawingSettings_TextEncoding_Set",
+    "DrawingSettings_TextGravity_Get",
+    "DrawingSettings_TextGravity_Set",
+    "DrawingSettings_TextInterlineSpacing_Get",
+    "DrawingSettings_TextInterlineSpacing_Set",
+    "DrawingSettings_TextInterwordSpacing_Get",
+    "DrawingSettings_TextInterwordSpacing_Set",
+    "DrawingSettings_TextKerning_Get",
+    "DrawingSettings_TextKerning_Set",
+    "DrawingSettings_TextUnderColor_Get",
+    "DrawingSettings_TextUnderColor_Set",
+    "DrawingWand_Affine",
+    "DrawingWand_Alpha",
+    "DrawingWand_Arc",
+    "DrawingWand_Bezier",
+    "DrawingWand_BorderColor",
+    "DrawingWand_Circle",
+    "DrawingWand_ClipPath",
+    "DrawingWand_ClipRule",
+    "DrawingWand_ClipUnits",
+    "DrawingWand_Color",
+    "DrawingWand_Composite",
+    "DrawingWand_Create",
+    "DrawingWand_Density",
+    "DrawingWand_Dispose",
+    "DrawingWand_Ellipse",
+    "DrawingWand_FillColor",
+    "DrawingWand_FillOpacity",
+    "DrawingWand_FillPatternUrl",
+    "DrawingWand_FillRule",
+    "DrawingWand_Font",
+    "DrawingWand_FontFamily",
+    "DrawingWand_FontPointSize",
+    "DrawingWand_FontTypeMetrics",
+    "DrawingWand_Gravity",
+    "DrawingWand_Line",
+    "DrawingWand_PathArcAbs",
+    "DrawingWand_PathArcRel",
+    "DrawingWand_PathClose",
+    "DrawingWand_PathCurveToAbs",
+    "DrawingWand_PathCurveToRel",
+    "DrawingWand_PathFinish",
+    "DrawingWand_PathLineToAbs",
+    "DrawingWand_PathLineToHorizontalAbs",
+    "DrawingWand_PathLineToHorizontalRel",
+    "DrawingWand_PathLineToRel",
+    "DrawingWand_PathLineToVerticalAbs",
+    "DrawingWand_PathLineToVerticalRel",
+    "DrawingWand_PathMoveToAbs",
+    "DrawingWand_PathMoveToRel",
+    "DrawingWand_PathQuadraticCurveToAbs",
+    "DrawingWand_PathQuadraticCurveToRel",
+    "DrawingWand_PathSmoothCurveToAbs",
+    "DrawingWand_PathSmoothCurveToRel",
+    "DrawingWand_PathSmoothQuadraticCurveToAbs",
+    "DrawingWand_PathSmoothQuadraticCurveToRel",
+    "DrawingWand_PathStart",
+    "DrawingWand_Point",
+    "DrawingWand_Polygon",
+    "DrawingWand_Polyline",
+    "DrawingWand_PopClipPath",
+    "DrawingWand_PopGraphicContext",
+    "DrawingWand_PopPattern",
+    "DrawingWand_PushClipPath",
+    "DrawingWand_PushGraphicContext",
+    "DrawingWand_PushPattern",
+    "DrawingWand_Rectangle",
+    "DrawingWand_Render",
+    "DrawingWand_Rotation",
+    "DrawingWand_RoundRectangle",
+    "DrawingWand_Scaling",
+    "DrawingWand_SkewX",
+    "DrawingWand_SkewY",
+    "DrawingWand_StrokeAntialias",
+    "DrawingWand_StrokeColor",
+    "DrawingWand_StrokeDashArray",
+    "DrawingWand_StrokeDashOffset",
+    "DrawingWand_StrokeLineCap",
+    "DrawingWand_StrokeLineJoin",
+    "DrawingWand_StrokeMiterLimit",
+    "DrawingWand_StrokeOpacity",
+    "DrawingWand_StrokePatternUrl",
+    "DrawingWand_StrokeWidth",
+    "DrawingWand_Text",
+    "DrawingWand_TextAlignment",
+    "DrawingWand_TextAntialias",
+    "DrawingWand_TextDecoration",
+    "DrawingWand_TextDirection",
+    "DrawingWand_TextEncoding",
+    "DrawingWand_TextInterlineSpacing",
+    "DrawingWand_TextInterwordSpacing",
+    "DrawingWand_TextKerning",
+    "DrawingWand_TextUnderColor",
+    "DrawingWand_Translation",
+    "DrawingWand_Viewbox",
+    "Environment_GetEnv",
+    "Environment_Initialize",
+    "Environment_SetEnv",
+    "JpegOptimizer_CompressFile",
+    "JpegOptimizer_CompressStream",
+    "MagickColorCollection_Create",
+    "MagickColorCollection_Dispose",
+    "MagickColorCollection_Get",
+    "MagickColorCollection_Set",
+    "MagickColor_Alpha_Get",
+    "MagickColor_Alpha_Set",
+    "MagickColor_Black_Get",
+    "MagickColor_Black_Set",
+    "MagickColor_Blue_Get",
+    "MagickColor_Blue_Set",
+    "MagickColor_Clone",
+    "MagickColor_Count_Get",
+    "MagickColor_Create",
+    "MagickColor_Dispose",
+    "MagickColor_FuzzyEquals",
+    "MagickColor_Green_Get",
+    "MagickColor_Green_Set",
+    "MagickColor_Initialize",
+    "MagickColor_IsCMYK_Get",
+    "MagickColor_IsCMYK_Set",
+    "MagickColor_Red_Get",
+    "MagickColor_Red_Set",
+    "MagickExceptionHelper_Description",
+    "MagickExceptionHelper_Dispose",
+    "MagickExceptionHelper_Message",
+    "MagickExceptionHelper_Related",
+    "MagickExceptionHelper_RelatedCount",
+    "MagickExceptionHelper_Severity",
+    "MagickFormatInfo_CanReadMultithreaded_Get",
+    "MagickFormatInfo_CanWriteMultithreaded_Get",
+    "MagickFormatInfo_CreateList",
+    "MagickFormatInfo_Description_Get",
+    "MagickFormatInfo_DisposeList",
+    "MagickFormatInfo_Format_Get",
+    "MagickFormatInfo_GetInfo",
+    "MagickFormatInfo_GetInfoByName",
+    "MagickFormatInfo_GetInfoWithBlob",
+    "MagickFormatInfo_MimeType_Get",
+    "MagickFormatInfo_Module_Get",
+    "MagickFormatInfo_SupportsMultipleFrames_Get",
+    "MagickFormatInfo_SupportsReading_Get",
+    "MagickFormatInfo_SupportsWriting_Get",
+    "MagickFormatInfo_Unregister",
+    "MagickFormatInfo_Version_Get",
+    "MagickGeometry_Create",
+    "MagickGeometry_Dispose",
+    "MagickGeometry_Height_Get",
+    "MagickGeometry_Initialize",
+    "MagickGeometry_Width_Get",
+    "MagickGeometry_X_Get",
+    "MagickGeometry_Y_Get",
+    "MagickImageCollection_Append",
+    "MagickImageCollection_Coalesce",
+    "MagickImageCollection_Combine",
+    "MagickImageCollection_Complex",
+    "MagickImageCollection_Deconstruct",
+    "MagickImageCollection_Dispose",
+    "MagickImageCollection_Evaluate",
+    "MagickImageCollection_Fx",
+    "MagickImageCollection_Merge",
+    "MagickImageCollection_Montage",
+    "MagickImageCollection_Morph",
+    "MagickImageCollection_Optimize",
+    "MagickImageCollection_OptimizePlus",
+    "MagickImageCollection_OptimizeTransparency",
+    "MagickImageCollection_Polynomial",
+    "MagickImageCollection_Quantize",
+    "MagickImageCollection_ReadBlob",
+    "MagickImageCollection_ReadFile",
+    "MagickImageCollection_ReadStream",
+    "MagickImageCollection_Remap",
+    "MagickImageCollection_Smush",
+    "MagickImageCollection_WriteFile",
+    "MagickImageCollection_WriteStream",
+    "MagickImage_AdaptiveBlur",
+    "MagickImage_AdaptiveResize",
+    "MagickImage_AdaptiveSharpen",
+    "MagickImage_AdaptiveThreshold",
+    "MagickImage_AddNoise",
+    "MagickImage_AffineTransform",
+    "MagickImage_AnimationDelay_Get",
+    "MagickImage_AnimationDelay_Set",
+    "MagickImage_AnimationIterations_Get",
+    "MagickImage_AnimationIterations_Set",
+    "MagickImage_AnimationTicksPerSecond_Get",
+    "MagickImage_AnimationTicksPerSecond_Set",
+    "MagickImage_Annotate",
+    "MagickImage_AutoGamma",
+    "MagickImage_AutoLevel",
+    "MagickImage_AutoOrient",
+    "MagickImage_AutoThreshold",
+    "MagickImage_BackgroundColor_Get",
+    "MagickImage_BackgroundColor_Set",
+    "MagickImage_BaseHeight_Get",
+    "MagickImage_BaseWidth_Get",
+    "MagickImage_BilateralBlur",
+    "MagickImage_BlackPointCompensation_Get",
+    "MagickImage_BlackPointCompensation_Set",
+    "MagickImage_BlackThreshold",
+    "MagickImage_BlueShift",
+    "MagickImage_Blur",
+    "MagickImage_Border",
+    "MagickImage_BorderColor_Get",
+    "MagickImage_BorderColor_Set",
+    "MagickImage_BoundingBox_Get",
+    "MagickImage_BrightnessContrast",
+    "MagickImage_CannyEdge",
+    "MagickImage_ChannelCount_Get",
+    "MagickImage_ChannelOffset",
+    "MagickImage_Charcoal",
+    "MagickImage_Chop",
+    "MagickImage_ChromaBlue_Get",
+    "MagickImage_ChromaBlue_Set",
+    "MagickImage_ChromaGreen_Get",
+    "MagickImage_ChromaGreen_Set",
+    "MagickImage_ChromaRed_Get",
+    "MagickImage_ChromaRed_Set",
+    "MagickImage_ChromaWhite_Get",
+    "MagickImage_ChromaWhite_Set",
+    "MagickImage_Clahe",
+    "MagickImage_Clamp",
+    "MagickImage_ClassType_Get",
+    "MagickImage_ClassType_Set",
+    "MagickImage_ClipPath",
+    "MagickImage_Clone",
+    "MagickImage_CloneArea",
+    "MagickImage_Clut",
+    "MagickImage_ColorDecisionList",
+    "MagickImage_ColorFuzz_Get",
+    "MagickImage_ColorFuzz_Set",
+    "MagickImage_ColorMatrix",
+    "MagickImage_ColorSpace_Get",
+    "MagickImage_ColorSpace_Set",
+    "MagickImage_ColorThreshold",
+    "MagickImage_ColorType_Get",
+    "MagickImage_ColorType_Set",
+    "MagickImage_Colorize",
+    "MagickImage_ColormapSize_Get",
+    "MagickImage_ColormapSize_Set",
+    "MagickImage_Compare",
+    "MagickImage_CompareDistortion",
+    "MagickImage_Compose_Get",
+    "MagickImage_Compose_Set",
+    "MagickImage_Composite",
+    "MagickImage_CompositeGravity",
+    "MagickImage_Compression_Get",
+    "MagickImage_Compression_Set",
+    "MagickImage_ConnectedComponents",
+    "MagickImage_Contrast",
+    "MagickImage_ContrastStretch",
+    "MagickImage_ConvexHull",
+    "MagickImage_Convolve",
+    "MagickImage_CopyPixels",
+    "MagickImage_Create",
+    "MagickImage_Crop",
+    "MagickImage_CropToTiles",
+    "MagickImage_CycleColormap",
+    "MagickImage_Decipher",
+    "MagickImage_Depth_Get",
+    "MagickImage_Depth_Set",
+    "MagickImage_Deskew",
+    "MagickImage_Despeckle",
+    "MagickImage_DetermineBitDepth",
+    "MagickImage_DetermineColorType",
+    "MagickImage_Dispose",
+    "MagickImage_Distort",
+    "MagickImage_Edge",
+    "MagickImage_Emboss",
+    "MagickImage_Encipher",
+    "MagickImage_EncodingGeometry_Get",
+    "MagickImage_Endian_Get",
+    "MagickImage_Endian_Set",
+    "MagickImage_Enhance",
+    "MagickImage_Equalize",
+    "MagickImage_Equals",
+    "MagickImage_EvaluateFunction",
+    "MagickImage_EvaluateGeometry",
+    "MagickImage_EvaluateOperator",
+    "MagickImage_Extent",
+    "MagickImage_FileName_Get",
+    "MagickImage_FileName_Set",
+    "MagickImage_FilterType_Get",
+    "MagickImage_FilterType_Set",
+    "MagickImage_Flip",
+    "MagickImage_FloodFill",
+    "MagickImage_Flop",
+    "MagickImage_FontTypeMetrics",
+    "MagickImage_FormatExpression",
+    "MagickImage_Format_Get",
+    "MagickImage_Format_Set",
+    "MagickImage_Frame",
+    "MagickImage_Fx",
+    "MagickImage_GammaCorrect",
+    "MagickImage_Gamma_Get",
+    "MagickImage_GaussianBlur",
+    "MagickImage_GetArtifact",
+    "MagickImage_GetAttribute",
+    "MagickImage_GetColormapColor",
+    "MagickImage_GetNext",
+    "MagickImage_GetNextArtifactName",
+    "MagickImage_GetNextAttributeName",
+    "MagickImage_GetNextProfileName",
+    "MagickImage_GetProfile",
+    "MagickImage_GetReadMask",
+    "MagickImage_GetWriteMask",
+    "MagickImage_GifDisposeMethod_Get",
+    "MagickImage_GifDisposeMethod_Set",
+    "MagickImage_Grayscale",
+    "MagickImage_HaldClut",
+    "MagickImage_HasAlpha_Get",
+    "MagickImage_HasAlpha_Set",
+    "MagickImage_HasChannel",
+    "MagickImage_HasProfile",
+    "MagickImage_Height_Get",
+    "MagickImage_Histogram",
+    "MagickImage_HoughLine",
+    "MagickImage_Implode",
+    "MagickImage_ImportIndexedPixels",
+    "MagickImage_ImportPixels",
+    "MagickImage_Integral",
+    "MagickImage_Interlace_Get",
+    "MagickImage_Interlace_Set",
+    "MagickImage_Interpolate_Get",
+    "MagickImage_Interpolate_Set",
+    "MagickImage_InterpolativeResize",
+    "MagickImage_InverseLevel",
+    "MagickImage_IsOpaque_Get",
+    "MagickImage_Kmeans",
+    "MagickImage_Kuwahara",
+    "MagickImage_Level",
+    "MagickImage_LevelColors",
+    "MagickImage_LinearStretch",
+    "MagickImage_LiquidRescale",
+    "MagickImage_LocalContrast",
+    "MagickImage_Magnify",
+    "MagickImage_MatteColor_Get",
+    "MagickImage_MatteColor_Set",
+    "MagickImage_MeanErrorPerPixel_Get",
+    "MagickImage_MeanShift",
+    "MagickImage_MetaChannelCount_Get",
+    "MagickImage_MetaChannelCount_Set",
+    "MagickImage_Minify",
+    "MagickImage_MinimumBoundingBox",
+    "MagickImage_Modulate",
+    "MagickImage_Moments",
+    "MagickImage_Morphology",
+    "MagickImage_MotionBlur",
+    "MagickImage_Negate",
+    "MagickImage_Normalize",
+    "MagickImage_NormalizedMaximumError_Get",
+    "MagickImage_NormalizedMeanError_Get",
+    "MagickImage_OilPaint",
+    "MagickImage_Opaque",
+    "MagickImage_OrderedDither",
+    "MagickImage_Orientation_Get",
+    "MagickImage_Orientation_Set",
+    "MagickImage_Page_Get",
+    "MagickImage_Page_Set",
+    "MagickImage_Perceptible",
+    "MagickImage_PerceptualHash",
+    "MagickImage_Polaroid",
+    "MagickImage_Posterize",
+    "MagickImage_Quality_Get",
+    "MagickImage_Quality_Set",
+    "MagickImage_Quantize",
+    "MagickImage_RaiseOrLower",
+    "MagickImage_RandomThreshold",
+    "MagickImage_RangeThreshold",
+    "MagickImage_ReadBlob",
+    "MagickImage_ReadFile",
+    "MagickImage_ReadPixels",
+    "MagickImage_ReadStream",
+    "MagickImage_RegionMask",
+    "MagickImage_Remap",
+    "MagickImage_RemoveArtifact",
+    "MagickImage_RemoveAttribute",
+    "MagickImage_RemoveProfile",
+    "MagickImage_RenderingIntent_Get",
+    "MagickImage_RenderingIntent_Set",
+    "MagickImage_Resample",
+    "MagickImage_ResetArtifactIterator",
+    "MagickImage_ResetAttributeIterator",
+    "MagickImage_ResetProfileIterator",
+    "MagickImage_Resize",
+    "MagickImage_ResolutionUnits_Get",
+    "MagickImage_ResolutionUnits_Set",
+    "MagickImage_ResolutionX_Get",
+    "MagickImage_ResolutionX_Set",
+    "MagickImage_ResolutionY_Get",
+    "MagickImage_ResolutionY_Set",
+    "MagickImage_Roll",
+    "MagickImage_Rotate",
+    "MagickImage_RotationalBlur",
+    "MagickImage_Sample",
+    "MagickImage_Scale",
+    "MagickImage_Segment",
+    "MagickImage_SelectiveBlur",
+    "MagickImage_Separate",
+    "MagickImage_SepiaTone",
+    "MagickImage_SetAlpha",
+    "MagickImage_SetArtifact",
+    "MagickImage_SetAttribute",
+    "MagickImage_SetBitDepth",
+    "MagickImage_SetClientData",
+    "MagickImage_SetColorMetric",
+    "MagickImage_SetColormapColor",
+    "MagickImage_SetNext",
+    "MagickImage_SetProfile",
+    "MagickImage_SetProgressDelegate",
+    "MagickImage_SetReadMask",
+    "MagickImage_SetWriteMask",
+    "MagickImage_Shade",
+    "MagickImage_Shadow",
+    "MagickImage_Sharpen",
+    "MagickImage_Shave",
+    "MagickImage_Shear",
+    "MagickImage_SigmoidalContrast",
+    "MagickImage_Signature_Get",
+    "MagickImage_Sketch",
+    "MagickImage_Solarize",
+    "MagickImage_SortPixels",
+    "MagickImage_SparseColor",
+    "MagickImage_Splice",
+    "MagickImage_Spread",
+    "MagickImage_Statistic",
+    "MagickImage_Statistics",
+    "MagickImage_Stegano",
+    "MagickImage_Stereo",
+    "MagickImage_Strip",
+    "MagickImage_SubImageSearch",
+    "MagickImage_Swirl",
+    "MagickImage_Texture",
+    "MagickImage_Threshold",
+    "MagickImage_Thumbnail",
+    "MagickImage_Tint",
+    "MagickImage_TotalColors_Get",
+    "MagickImage_Transparent",
+    "MagickImage_TransparentChroma",
+    "MagickImage_Transpose",
+    "MagickImage_Transverse",
+    "MagickImage_Trim",
+    "MagickImage_UniqueColors",
+    "MagickImage_UnsharpMask",
+    "MagickImage_Vignette",
+    "MagickImage_VirtualPixelMethod_Get",
+    "MagickImage_VirtualPixelMethod_Set",
+    "MagickImage_Wave",
+    "MagickImage_WaveletDenoise",
+    "MagickImage_WhiteBalance",
+    "MagickImage_WhiteThreshold",
+    "MagickImage_Width_Get",
+    "MagickImage_WriteBlob",
+    "MagickImage_WriteFile",
+    "MagickImage_WriteStream",
+    "MagickMemory_Relinquish",
+    "MagickRectangle_Create",
+    "MagickRectangle_Dispose",
+    "MagickRectangle_FromPageSize",
+    "MagickRectangle_Height_Get",
+    "MagickRectangle_Height_Set",
+    "MagickRectangle_Width_Get",
+    "MagickRectangle_Width_Set",
+    "MagickRectangle_X_Get",
+    "MagickRectangle_X_Set",
+    "MagickRectangle_Y_Get",
+    "MagickRectangle_Y_Set",
+    "MagickSettings_AntiAlias_Get",
+    "MagickSettings_AntiAlias_Set",
+    "MagickSettings_BackgroundColor_Get",
+    "MagickSettings_BackgroundColor_Set",
+    "MagickSettings_ColorSpace_Get",
+    "MagickSettings_ColorSpace_Set",
+    "MagickSettings_ColorType_Get",
+    "MagickSettings_ColorType_Set",
+    "MagickSettings_Compression_Get",
+    "MagickSettings_Compression_Set",
+    "MagickSettings_Create",
+    "MagickSettings_Debug_Get",
+    "MagickSettings_Debug_Set",
+    "MagickSettings_Density_Get",
+    "MagickSettings_Density_Set",
+    "MagickSettings_Depth_Get",
+    "MagickSettings_Depth_Set",
+    "MagickSettings_Dispose",
+    "MagickSettings_Endian_Get",
+    "MagickSettings_Endian_Set",
+    "MagickSettings_Extract_Get",
+    "MagickSettings_Extract_Set",
+    "MagickSettings_FontPointsize_Get",
+    "MagickSettings_FontPointsize_Set",
+    "MagickSettings_Format_Get",
+    "MagickSettings_Format_Set",
+    "MagickSettings_Interlace_Get",
+    "MagickSettings_Interlace_Set",
+    "MagickSettings_Monochrome_Get",
+    "MagickSettings_Monochrome_Set",
+    "MagickSettings_SetColorFuzz",
+    "MagickSettings_SetFileName",
+    "MagickSettings_SetFont",
+    "MagickSettings_SetNumberScenes",
+    "MagickSettings_SetOption",
+    "MagickSettings_SetPage",
+    "MagickSettings_SetPing",
+    "MagickSettings_SetQuality",
+    "MagickSettings_SetScene",
+    "MagickSettings_SetScenes",
+    "MagickSettings_SetSize",
+    "MagickSettings_Verbose_Get",
+    "MagickSettings_Verbose_Set",
+    "Magick_Delegates_Get",
+    "Magick_DisposeFonts",
+    "Magick_Features_Get",
+    "Magick_GetFontFamily",
+    "Magick_GetFontName",
+    "Magick_GetFonts",
+    "Magick_GetWindowsResource",
+    "Magick_ImageMagickVersion_Get",
+    "Magick_ResetRandomSeed",
+    "Magick_SetDefaultFontFile",
+    "Magick_SetLogDelegate",
+    "Magick_SetLogEvents",
+    "Magick_SetRandomSeed",
+    "Moments_DisposeList",
+    "Moments_GetInstance",
+    "MontageSettings_Create",
+    "MontageSettings_Dispose",
+    "MontageSettings_SetBackgroundColor",
+    "MontageSettings_SetBorderColor",
+    "MontageSettings_SetBorderWidth",
+    "MontageSettings_SetFillColor",
+    "MontageSettings_SetFont",
+    "MontageSettings_SetFontPointsize",
+    "MontageSettings_SetFrameGeometry",
+    "MontageSettings_SetGeometry",
+    "MontageSettings_SetGravity",
+    "MontageSettings_SetShadow",
+    "MontageSettings_SetStrokeColor",
+    "MontageSettings_SetTextureFileName",
+    "MontageSettings_SetTileGeometry",
+    "MontageSettings_SetTitle",
+    "OffsetInfo_Create",
+    "OffsetInfo_Dispose",
+    "OffsetInfo_SetX",
+    "OffsetInfo_SetY",
+    "OpenCLDevice_BenchmarkScore_Get",
+    "OpenCLDevice_DeviceType_Get",
+    "OpenCLDevice_GetKernelProfileRecord",
+    "OpenCLDevice_GetKernelProfileRecords",
+    "OpenCLDevice_IsEnabled_Get",
+    "OpenCLDevice_IsEnabled_Set",
+    "OpenCLDevice_Name_Get",
+    "OpenCLDevice_SetProfileKernels",
+    "OpenCLDevice_Version_Get",
+    "OpenCLKernelProfileRecord_Count_Get",
+    "OpenCLKernelProfileRecord_MaximumDuration_Get",
+    "OpenCLKernelProfileRecord_MinimumDuration_Get",
+    "OpenCLKernelProfileRecord_Name_Get",
+    "OpenCLKernelProfileRecord_TotalDuration_Get",
+    "OpenCL_GetDevice",
+    "OpenCL_GetDevices",
+    "OpenCL_GetEnabled",
+    "OpenCL_SetEnabled",
+    "PdfInfo_PageCount",
+    "PerceptualHash_DisposeList",
+    "PerceptualHash_GetInstance",
+    "PixelCollection_Create",
+    "PixelCollection_Dispose",
+    "PixelCollection_GetArea",
+    "PixelCollection_GetReadOnlyArea",
+    "PixelCollection_SetArea",
+    "PixelCollection_ToByteArray",
+    "PixelCollection_ToShortArray",
+    "PointInfoCollection_Create",
+    "PointInfoCollection_Dispose",
+    "PointInfoCollection_GetX",
+    "PointInfoCollection_GetY",
+    "PointInfoCollection_Set",
+    "PointInfo_X_Get",
+    "PointInfo_Y_Get",
+    "PrimaryInfo_Create",
+    "PrimaryInfo_Dispose",
+    "PrimaryInfo_X_Get",
+    "PrimaryInfo_X_Set",
+    "PrimaryInfo_Y_Get",
+    "PrimaryInfo_Y_Set",
+    "PrimaryInfo_Z_Get",
+    "PrimaryInfo_Z_Set",
+    "QuantizeSettings_Create",
+    "QuantizeSettings_Dispose",
+    "QuantizeSettings_SetColorSpace",
+    "QuantizeSettings_SetColors",
+    "QuantizeSettings_SetDitherMethod",
+    "QuantizeSettings_SetMeasureErrors",
+    "QuantizeSettings_SetTreeDepth",
+    "Quantum_Depth_Get",
+    "Quantum_Max_Get",
+    "ResourceLimits_Area_Get",
+    "ResourceLimits_Area_Set",
+    "ResourceLimits_Disk_Get",
+    "ResourceLimits_Disk_Set",
+    "ResourceLimits_Height_Get",
+    "ResourceLimits_Height_Set",
+    "ResourceLimits_LimitMemory",
+    "ResourceLimits_ListLength_Get",
+    "ResourceLimits_ListLength_Set",
+    "ResourceLimits_MaxMemoryRequest_Get",
+    "ResourceLimits_MaxMemoryRequest_Set",
+    "ResourceLimits_MaxProfileSize_Get",
+    "ResourceLimits_MaxProfileSize_Set",
+    "ResourceLimits_Memory_Get",
+    "ResourceLimits_Memory_Set",
+    "ResourceLimits_Thread_Get",
+    "ResourceLimits_Thread_Set",
+    "ResourceLimits_Throttle_Get",
+    "ResourceLimits_Throttle_Set",
+    "ResourceLimits_Time_Get",
+    "ResourceLimits_Time_Set",
+    "ResourceLimits_TrimMemory",
+    "ResourceLimits_Width_Get",
+    "ResourceLimits_Width_Set",
+    "Statistics_DisposeList",
+    "Statistics_GetInstance",
+    "StringInfo_Datum_Get",
+    "StringInfo_Length_Get",
+    "TypeMetric_Ascent_Get",
+    "TypeMetric_Create",
+    "TypeMetric_Descent_Get",
+    "TypeMetric_Dispose",
+    "TypeMetric_MaxHorizontalAdvance_Get",
+    "TypeMetric_TextHeight_Get",
+    "TypeMetric_TextWidth_Get",
+    "TypeMetric_UnderlinePosition_Get",
+    "TypeMetric_UnderlineThickness_Get"
+  ],
+  "exportTable": [
+    {
+      "name": "ChannelMoments_Centroid_Get",
+      "ordinal": 1,
+      "rva": 31920,
+      "forwardedTo": null
+    },
+    {
+      "name": "ChannelMoments_EllipseAngle_Get",
+      "ordinal": 2,
+      "rva": 29520,
+      "forwardedTo": null
+    },
+    {
+      "name": "ChannelMoments_EllipseAxis_Get",
+      "ordinal": 3,
+      "rva": 31936,
+      "forwardedTo": null
+    },
+    {
+      "name": "ChannelMoments_EllipseEccentricity_Get",
+      "ordinal": 4,
+      "rva": 31952,
+      "forwardedTo": null
+    },
+    {
+      "name": "ChannelMoments_EllipseIntensity_Get",
+      "ordinal": 5,
+      "rva": 31968,
+      "forwardedTo": null
+    },
+    {
+      "name": "ChannelMoments_GetHuInvariants",
+      "ordinal": 6,
+      "rva": 31984,
+      "forwardedTo": null
+    },
+    {
+      "name": "ChannelPerceptualHash_GetHuPhash",
+      "ordinal": 7,
+      "rva": 32000,
+      "forwardedTo": null
+    },
+    {
+      "name": "ChannelStatistics_Depth_Get",
+      "ordinal": 8,
+      "rva": 23264,
+      "forwardedTo": null
+    },
+    {
+      "name": "ChannelStatistics_Entropy_Get",
+      "ordinal": 9,
+      "rva": 29520,
+      "forwardedTo": null
+    },
+    {
+      "name": "ChannelStatistics_Kurtosis_Get",
+      "ordinal": 10,
+      "rva": 29536,
+      "forwardedTo": null
+    },
+    {
+      "name": "ChannelStatistics_Maximum_Get",
+      "ordinal": 11,
+      "rva": 29552,
+      "forwardedTo": null
+    },
+    {
+      "name": "ChannelStatistics_Mean_Get",
+      "ordinal": 12,
+      "rva": 29568,
+      "forwardedTo": null
+    },
+    {
+      "name": "ChannelStatistics_Minimum_Get",
+      "ordinal": 13,
+      "rva": 29584,
+      "forwardedTo": null
+    },
+    {
+      "name": "ChannelStatistics_Skewness_Get",
+      "ordinal": 14,
+      "rva": 29600,
+      "forwardedTo": null
+    },
+    {
+      "name": "ChannelStatistics_StandardDeviation_Get",
+      "ordinal": 15,
+      "rva": 29616,
+      "forwardedTo": null
+    },
+    {
+      "name": "ConnectedComponent_DisposeList",
+      "ordinal": 16,
+      "rva": 13280,
+      "forwardedTo": null
+    },
+    {
+      "name": "ConnectedComponent_GetArea",
+      "ordinal": 17,
+      "rva": 32176,
+      "forwardedTo": null
+    },
+    {
+      "name": "ConnectedComponent_GetCentroid",
+      "ordinal": 18,
+      "rva": 32240,
+      "forwardedTo": null
+    },
+    {
+      "name": "ConnectedComponent_GetColor",
+      "ordinal": 19,
+      "rva": 32256,
+      "forwardedTo": null
+    },
+    {
+      "name": "ConnectedComponent_GetHeight",
+      "ordinal": 20,
+      "rva": 32352,
+      "forwardedTo": null
+    },
+    {
+      "name": "ConnectedComponent_GetId",
+      "ordinal": 21,
+      "rva": 23264,
+      "forwardedTo": null
+    },
+    {
+      "name": "ConnectedComponent_GetInstance",
+      "ordinal": 22,
+      "rva": 32400,
+      "forwardedTo": null
+    },
+    {
+      "name": "ConnectedComponent_GetWidth",
+      "ordinal": 23,
+      "rva": 32368,
+      "forwardedTo": null
+    },
+    {
+      "name": "ConnectedComponent_GetX",
+      "ordinal": 24,
+      "rva": 32384,
+      "forwardedTo": null
+    },
+    {
+      "name": "ConnectedComponent_GetY",
+      "ordinal": 25,
+      "rva": 13296,
+      "forwardedTo": null
+    },
+    {
+      "name": "DoubleMatrix_Create",
+      "ordinal": 26,
+      "rva": 22800,
+      "forwardedTo": null
+    },
+    {
+      "name": "DoubleMatrix_Dispose",
+      "ordinal": 27,
+      "rva": 23120,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_BorderColor_Get",
+      "ordinal": 28,
+      "rva": 29664,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_BorderColor_Set",
+      "ordinal": 29,
+      "rva": 29760,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_Create",
+      "ordinal": 30,
+      "rva": 29632,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_Dispose",
+      "ordinal": 31,
+      "rva": 29648,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_FillColor_Get",
+      "ordinal": 32,
+      "rva": 29840,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_FillColor_Set",
+      "ordinal": 33,
+      "rva": 29936,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_FillRule_Get",
+      "ordinal": 34,
+      "rva": 30016,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_FillRule_Set",
+      "ordinal": 35,
+      "rva": 30032,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_FontFamily_Get",
+      "ordinal": 36,
+      "rva": 30080,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_FontFamily_Set",
+      "ordinal": 37,
+      "rva": 30096,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_FontPointsize_Get",
+      "ordinal": 38,
+      "rva": 30112,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_FontPointsize_Set",
+      "ordinal": 39,
+      "rva": 30128,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_FontStyle_Get",
+      "ordinal": 40,
+      "rva": 30144,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_FontStyle_Set",
+      "ordinal": 41,
+      "rva": 30160,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_FontWeight_Get",
+      "ordinal": 42,
+      "rva": 30176,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_FontWeight_Set",
+      "ordinal": 43,
+      "rva": 30192,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_Font_Get",
+      "ordinal": 44,
+      "rva": 30048,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_Font_Set",
+      "ordinal": 45,
+      "rva": 30064,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_SetAffine",
+      "ordinal": 46,
+      "rva": 30976,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_SetFillPattern",
+      "ordinal": 47,
+      "rva": 31040,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_SetStrokeDashArray",
+      "ordinal": 48,
+      "rva": 31200,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_SetStrokePattern",
+      "ordinal": 49,
+      "rva": 31392,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_SetText",
+      "ordinal": 50,
+      "rva": 31552,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_StrokeAntiAlias_Get",
+      "ordinal": 51,
+      "rva": 30208,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_StrokeAntiAlias_Set",
+      "ordinal": 52,
+      "rva": 30224,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_StrokeColor_Get",
+      "ordinal": 53,
+      "rva": 30240,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_StrokeColor_Set",
+      "ordinal": 54,
+      "rva": 30336,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_StrokeDashOffset_Get",
+      "ordinal": 55,
+      "rva": 30416,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_StrokeDashOffset_Set",
+      "ordinal": 56,
+      "rva": 30432,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_StrokeLineCap_Get",
+      "ordinal": 57,
+      "rva": 30448,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_StrokeLineCap_Set",
+      "ordinal": 58,
+      "rva": 30464,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_StrokeLineJoin_Get",
+      "ordinal": 59,
+      "rva": 30480,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_StrokeLineJoin_Set",
+      "ordinal": 60,
+      "rva": 30496,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_StrokeMiterLimit_Get",
+      "ordinal": 61,
+      "rva": 30512,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_StrokeMiterLimit_Set",
+      "ordinal": 62,
+      "rva": 30528,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_StrokeWidth_Get",
+      "ordinal": 63,
+      "rva": 30544,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_StrokeWidth_Set",
+      "ordinal": 64,
+      "rva": 30560,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_TextAntiAlias_Get",
+      "ordinal": 65,
+      "rva": 30576,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_TextAntiAlias_Set",
+      "ordinal": 66,
+      "rva": 30592,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_TextDirection_Get",
+      "ordinal": 67,
+      "rva": 30608,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_TextDirection_Set",
+      "ordinal": 68,
+      "rva": 30624,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_TextEncoding_Get",
+      "ordinal": 69,
+      "rva": 30640,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_TextEncoding_Set",
+      "ordinal": 70,
+      "rva": 30656,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_TextGravity_Get",
+      "ordinal": 71,
+      "rva": 30672,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_TextGravity_Set",
+      "ordinal": 72,
+      "rva": 30688,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_TextInterlineSpacing_Get",
+      "ordinal": 73,
+      "rva": 30704,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_TextInterlineSpacing_Set",
+      "ordinal": 74,
+      "rva": 30720,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_TextInterwordSpacing_Get",
+      "ordinal": 75,
+      "rva": 30736,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_TextInterwordSpacing_Set",
+      "ordinal": 76,
+      "rva": 30752,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_TextKerning_Get",
+      "ordinal": 77,
+      "rva": 30768,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_TextKerning_Set",
+      "ordinal": 78,
+      "rva": 30784,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_TextUnderColor_Get",
+      "ordinal": 79,
+      "rva": 30800,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingSettings_TextUnderColor_Set",
+      "ordinal": 80,
+      "rva": 30896,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Affine",
+      "ordinal": 81,
+      "rva": 14544,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Alpha",
+      "ordinal": 82,
+      "rva": 14704,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Arc",
+      "ordinal": 83,
+      "rva": 14784,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Bezier",
+      "ordinal": 84,
+      "rva": 14896,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_BorderColor",
+      "ordinal": 85,
+      "rva": 14992,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Circle",
+      "ordinal": 86,
+      "rva": 15120,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_ClipPath",
+      "ordinal": 87,
+      "rva": 15200,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_ClipRule",
+      "ordinal": 88,
+      "rva": 15280,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_ClipUnits",
+      "ordinal": 89,
+      "rva": 15360,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Color",
+      "ordinal": 90,
+      "rva": 15440,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Composite",
+      "ordinal": 91,
+      "rva": 15520,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Create",
+      "ordinal": 92,
+      "rva": 14512,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Density",
+      "ordinal": 93,
+      "rva": 15712,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Dispose",
+      "ordinal": 94,
+      "rva": 14528,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Ellipse",
+      "ordinal": 95,
+      "rva": 15792,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_FillColor",
+      "ordinal": 96,
+      "rva": 15904,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_FillOpacity",
+      "ordinal": 97,
+      "rva": 16032,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_FillPatternUrl",
+      "ordinal": 98,
+      "rva": 16112,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_FillRule",
+      "ordinal": 99,
+      "rva": 16192,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Font",
+      "ordinal": 100,
+      "rva": 16272,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_FontFamily",
+      "ordinal": 101,
+      "rva": 16352,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_FontPointSize",
+      "ordinal": 102,
+      "rva": 16496,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_FontTypeMetrics",
+      "ordinal": 103,
+      "rva": 16576,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Gravity",
+      "ordinal": 104,
+      "rva": 16688,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Line",
+      "ordinal": 105,
+      "rva": 16768,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathArcAbs",
+      "ordinal": 106,
+      "rva": 16848,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathArcRel",
+      "ordinal": 107,
+      "rva": 16976,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathClose",
+      "ordinal": 108,
+      "rva": 17104,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathCurveToAbs",
+      "ordinal": 109,
+      "rva": 17184,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathCurveToRel",
+      "ordinal": 110,
+      "rva": 17296,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathFinish",
+      "ordinal": 111,
+      "rva": 17408,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathLineToAbs",
+      "ordinal": 112,
+      "rva": 17488,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathLineToHorizontalAbs",
+      "ordinal": 113,
+      "rva": 17568,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathLineToHorizontalRel",
+      "ordinal": 114,
+      "rva": 17648,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathLineToRel",
+      "ordinal": 115,
+      "rva": 17728,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathLineToVerticalAbs",
+      "ordinal": 116,
+      "rva": 17808,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathLineToVerticalRel",
+      "ordinal": 117,
+      "rva": 17888,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathMoveToAbs",
+      "ordinal": 118,
+      "rva": 17968,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathMoveToRel",
+      "ordinal": 119,
+      "rva": 18048,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathQuadraticCurveToAbs",
+      "ordinal": 120,
+      "rva": 18128,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathQuadraticCurveToRel",
+      "ordinal": 121,
+      "rva": 18208,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathSmoothCurveToAbs",
+      "ordinal": 122,
+      "rva": 18288,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathSmoothCurveToRel",
+      "ordinal": 123,
+      "rva": 18368,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathSmoothQuadraticCurveToAbs",
+      "ordinal": 124,
+      "rva": 18448,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathSmoothQuadraticCurveToRel",
+      "ordinal": 125,
+      "rva": 18528,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PathStart",
+      "ordinal": 126,
+      "rva": 18608,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Point",
+      "ordinal": 127,
+      "rva": 18688,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Polygon",
+      "ordinal": 128,
+      "rva": 18768,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Polyline",
+      "ordinal": 129,
+      "rva": 18864,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PopClipPath",
+      "ordinal": 130,
+      "rva": 18960,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PopGraphicContext",
+      "ordinal": 131,
+      "rva": 19056,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PopPattern",
+      "ordinal": 132,
+      "rva": 19136,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PushClipPath",
+      "ordinal": 133,
+      "rva": 19216,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PushGraphicContext",
+      "ordinal": 134,
+      "rva": 19328,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_PushPattern",
+      "ordinal": 135,
+      "rva": 19408,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Rectangle",
+      "ordinal": 136,
+      "rva": 19504,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Render",
+      "ordinal": 137,
+      "rva": 19584,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Rotation",
+      "ordinal": 138,
+      "rva": 19664,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_RoundRectangle",
+      "ordinal": 139,
+      "rva": 19744,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Scaling",
+      "ordinal": 140,
+      "rva": 19856,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_SkewX",
+      "ordinal": 141,
+      "rva": 19936,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_SkewY",
+      "ordinal": 142,
+      "rva": 20016,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_StrokeAntialias",
+      "ordinal": 143,
+      "rva": 20096,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_StrokeColor",
+      "ordinal": 144,
+      "rva": 20176,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_StrokeDashArray",
+      "ordinal": 145,
+      "rva": 20304,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_StrokeDashOffset",
+      "ordinal": 146,
+      "rva": 20400,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_StrokeLineCap",
+      "ordinal": 147,
+      "rva": 20480,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_StrokeLineJoin",
+      "ordinal": 148,
+      "rva": 20560,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_StrokeMiterLimit",
+      "ordinal": 149,
+      "rva": 20640,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_StrokeOpacity",
+      "ordinal": 150,
+      "rva": 20720,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_StrokePatternUrl",
+      "ordinal": 151,
+      "rva": 20800,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_StrokeWidth",
+      "ordinal": 152,
+      "rva": 20880,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Text",
+      "ordinal": 153,
+      "rva": 20960,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_TextAlignment",
+      "ordinal": 154,
+      "rva": 21040,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_TextAntialias",
+      "ordinal": 155,
+      "rva": 21120,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_TextDecoration",
+      "ordinal": 156,
+      "rva": 21200,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_TextDirection",
+      "ordinal": 157,
+      "rva": 21280,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_TextEncoding",
+      "ordinal": 158,
+      "rva": 21360,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_TextInterlineSpacing",
+      "ordinal": 159,
+      "rva": 21440,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_TextInterwordSpacing",
+      "ordinal": 160,
+      "rva": 21520,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_TextKerning",
+      "ordinal": 161,
+      "rva": 21600,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_TextUnderColor",
+      "ordinal": 162,
+      "rva": 21680,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Translation",
+      "ordinal": 163,
+      "rva": 21808,
+      "forwardedTo": null
+    },
+    {
+      "name": "DrawingWand_Viewbox",
+      "ordinal": 164,
+      "rva": 21888,
+      "forwardedTo": null
+    },
+    {
+      "name": "Environment_GetEnv",
+      "ordinal": 165,
+      "rva": 22704,
+      "forwardedTo": null
+    },
+    {
+      "name": "Environment_Initialize",
+      "ordinal": 166,
+      "rva": 22688,
+      "forwardedTo": null
+    },
+    {
+      "name": "Environment_SetEnv",
+      "ordinal": 167,
+      "rva": 22720,
+      "forwardedTo": null
+    },
+    {
+      "name": "JpegOptimizer_CompressFile",
+      "ordinal": 168,
+      "rva": 29136,
+      "forwardedTo": null
+    },
+    {
+      "name": "JpegOptimizer_CompressStream",
+      "ordinal": 169,
+      "rva": 29328,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColorCollection_Create",
+      "ordinal": 170,
+      "rva": 14096,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColorCollection_Dispose",
+      "ordinal": 171,
+      "rva": 13280,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColorCollection_Get",
+      "ordinal": 172,
+      "rva": 14112,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColorCollection_Set",
+      "ordinal": 173,
+      "rva": 14208,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_Alpha_Get",
+      "ordinal": 174,
+      "rva": 13456,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_Alpha_Set",
+      "ordinal": 175,
+      "rva": 13472,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_Black_Get",
+      "ordinal": 176,
+      "rva": 13520,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_Black_Set",
+      "ordinal": 177,
+      "rva": 13536,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_Blue_Get",
+      "ordinal": 178,
+      "rva": 13408,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_Blue_Set",
+      "ordinal": 179,
+      "rva": 13424,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_Clone",
+      "ordinal": 180,
+      "rva": 13600,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_Count_Get",
+      "ordinal": 181,
+      "rva": 13296,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_Create",
+      "ordinal": 182,
+      "rva": 13216,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_Dispose",
+      "ordinal": 183,
+      "rva": 13280,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_FuzzyEquals",
+      "ordinal": 184,
+      "rva": 13696,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_Green_Get",
+      "ordinal": 185,
+      "rva": 13360,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_Green_Set",
+      "ordinal": 186,
+      "rva": 13376,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_Initialize",
+      "ordinal": 187,
+      "rva": 13904,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_IsCMYK_Get",
+      "ordinal": 188,
+      "rva": 13568,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_IsCMYK_Set",
+      "ordinal": 189,
+      "rva": 13584,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_Red_Get",
+      "ordinal": 190,
+      "rva": 13312,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickColor_Red_Set",
+      "ordinal": 191,
+      "rva": 13328,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickExceptionHelper_Description",
+      "ordinal": 192,
+      "rva": 32352,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickExceptionHelper_Dispose",
+      "ordinal": 193,
+      "rva": 32416,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickExceptionHelper_Message",
+      "ordinal": 194,
+      "rva": 32368,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickExceptionHelper_Related",
+      "ordinal": 195,
+      "rva": 32432,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickExceptionHelper_RelatedCount",
+      "ordinal": 196,
+      "rva": 32672,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickExceptionHelper_Severity",
+      "ordinal": 197,
+      "rva": 32976,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickFormatInfo_CanReadMultithreaded_Get",
+      "ordinal": 198,
+      "rva": 33184,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickFormatInfo_CanWriteMultithreaded_Get",
+      "ordinal": 199,
+      "rva": 33232,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickFormatInfo_CreateList",
+      "ordinal": 200,
+      "rva": 32992,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickFormatInfo_Description_Get",
+      "ordinal": 201,
+      "rva": 33280,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickFormatInfo_DisposeList",
+      "ordinal": 202,
+      "rva": 33104,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickFormatInfo_Format_Get",
+      "ordinal": 203,
+      "rva": 23264,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickFormatInfo_GetInfo",
+      "ordinal": 204,
+      "rva": 33408,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickFormatInfo_GetInfoByName",
+      "ordinal": 205,
+      "rva": 33504,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickFormatInfo_GetInfoWithBlob",
+      "ordinal": 206,
+      "rva": 33600,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickFormatInfo_MimeType_Get",
+      "ordinal": 207,
+      "rva": 33296,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickFormatInfo_Module_Get",
+      "ordinal": 208,
+      "rva": 33312,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickFormatInfo_SupportsMultipleFrames_Get",
+      "ordinal": 209,
+      "rva": 33328,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickFormatInfo_SupportsReading_Get",
+      "ordinal": 210,
+      "rva": 33344,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickFormatInfo_SupportsWriting_Get",
+      "ordinal": 211,
+      "rva": 33376,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickFormatInfo_Unregister",
+      "ordinal": 212,
+      "rva": 33760,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickFormatInfo_Version_Get",
+      "ordinal": 213,
+      "rva": 32352,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickGeometry_Create",
+      "ordinal": 214,
+      "rva": 67936,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickGeometry_Dispose",
+      "ordinal": 215,
+      "rva": 13280,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickGeometry_Height_Get",
+      "ordinal": 216,
+      "rva": 68048,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickGeometry_Initialize",
+      "ordinal": 217,
+      "rva": 68064,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickGeometry_Width_Get",
+      "ordinal": 218,
+      "rva": 68032,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickGeometry_X_Get",
+      "ordinal": 219,
+      "rva": 68000,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickGeometry_Y_Get",
+      "ordinal": 220,
+      "rva": 68016,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_Append",
+      "ordinal": 221,
+      "rva": 61456,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_Coalesce",
+      "ordinal": 222,
+      "rva": 61552,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_Combine",
+      "ordinal": 223,
+      "rva": 61648,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_Complex",
+      "ordinal": 224,
+      "rva": 61744,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_Deconstruct",
+      "ordinal": 225,
+      "rva": 61840,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_Dispose",
+      "ordinal": 226,
+      "rva": 61952,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_Evaluate",
+      "ordinal": 227,
+      "rva": 61968,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_Fx",
+      "ordinal": 228,
+      "rva": 62064,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_Merge",
+      "ordinal": 229,
+      "rva": 62288,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_Montage",
+      "ordinal": 230,
+      "rva": 62384,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_Morph",
+      "ordinal": 231,
+      "rva": 62480,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_Optimize",
+      "ordinal": 232,
+      "rva": 62576,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_OptimizePlus",
+      "ordinal": 233,
+      "rva": 62672,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_OptimizeTransparency",
+      "ordinal": 234,
+      "rva": 62768,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_Polynomial",
+      "ordinal": 235,
+      "rva": 62864,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_Quantize",
+      "ordinal": 236,
+      "rva": 62960,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_ReadBlob",
+      "ordinal": 237,
+      "rva": 63040,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_ReadFile",
+      "ordinal": 238,
+      "rva": 63152,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_ReadStream",
+      "ordinal": 239,
+      "rva": 63264,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_Remap",
+      "ordinal": 240,
+      "rva": 63472,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_Smush",
+      "ordinal": 241,
+      "rva": 63568,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_WriteFile",
+      "ordinal": 242,
+      "rva": 63664,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImageCollection_WriteStream",
+      "ordinal": 243,
+      "rva": 63760,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_AdaptiveBlur",
+      "ordinal": 244,
+      "rva": 37104,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_AdaptiveResize",
+      "ordinal": 245,
+      "rva": 37216,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_AdaptiveSharpen",
+      "ordinal": 246,
+      "rva": 37376,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_AdaptiveThreshold",
+      "ordinal": 247,
+      "rva": 37568,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_AddNoise",
+      "ordinal": 248,
+      "rva": 37792,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_AffineTransform",
+      "ordinal": 249,
+      "rva": 37952,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_AnimationDelay_Get",
+      "ordinal": 250,
+      "rva": 33888,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_AnimationDelay_Set",
+      "ordinal": 251,
+      "rva": 33904,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_AnimationIterations_Get",
+      "ordinal": 252,
+      "rva": 33920,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_AnimationIterations_Set",
+      "ordinal": 253,
+      "rva": 33936,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_AnimationTicksPerSecond_Get",
+      "ordinal": 254,
+      "rva": 30640,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_AnimationTicksPerSecond_Set",
+      "ordinal": 255,
+      "rva": 33952,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Annotate",
+      "ordinal": 256,
+      "rva": 38128,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_AutoGamma",
+      "ordinal": 257,
+      "rva": 38576,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_AutoLevel",
+      "ordinal": 258,
+      "rva": 38704,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_AutoOrient",
+      "ordinal": 259,
+      "rva": 38832,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_AutoThreshold",
+      "ordinal": 260,
+      "rva": 38944,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_BackgroundColor_Get",
+      "ordinal": 261,
+      "rva": 33968,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_BackgroundColor_Set",
+      "ordinal": 262,
+      "rva": 34064,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_BaseHeight_Get",
+      "ordinal": 263,
+      "rva": 34144,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_BaseWidth_Get",
+      "ordinal": 264,
+      "rva": 34160,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_BilateralBlur",
+      "ordinal": 265,
+      "rva": 39024,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_BlackPointCompensation_Get",
+      "ordinal": 266,
+      "rva": 34176,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_BlackPointCompensation_Set",
+      "ordinal": 267,
+      "rva": 34192,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_BlackThreshold",
+      "ordinal": 268,
+      "rva": 39280,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_BlueShift",
+      "ordinal": 269,
+      "rva": 39408,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Blur",
+      "ordinal": 270,
+      "rva": 39504,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Border",
+      "ordinal": 271,
+      "rva": 39712,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_BorderColor_Get",
+      "ordinal": 272,
+      "rva": 34208,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_BorderColor_Set",
+      "ordinal": 273,
+      "rva": 34304,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_BoundingBox_Get",
+      "ordinal": 274,
+      "rva": 34384,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_BrightnessContrast",
+      "ordinal": 275,
+      "rva": 39808,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_CannyEdge",
+      "ordinal": 276,
+      "rva": 39968,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ChannelCount_Get",
+      "ordinal": 277,
+      "rva": 34576,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ChannelOffset",
+      "ordinal": 278,
+      "rva": 40112,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Charcoal",
+      "ordinal": 279,
+      "rva": 40128,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Chop",
+      "ordinal": 280,
+      "rva": 40240,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ChromaBlue_Get",
+      "ordinal": 281,
+      "rva": 34592,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ChromaBlue_Set",
+      "ordinal": 282,
+      "rva": 34640,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ChromaGreen_Get",
+      "ordinal": 283,
+      "rva": 34672,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ChromaGreen_Set",
+      "ordinal": 284,
+      "rva": 34720,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ChromaRed_Get",
+      "ordinal": 285,
+      "rva": 34752,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ChromaRed_Set",
+      "ordinal": 286,
+      "rva": 34800,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ChromaWhite_Get",
+      "ordinal": 287,
+      "rva": 34832,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ChromaWhite_Set",
+      "ordinal": 288,
+      "rva": 34880,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Clahe",
+      "ordinal": 289,
+      "rva": 40336,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Clamp",
+      "ordinal": 290,
+      "rva": 40464,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ClassType_Get",
+      "ordinal": 291,
+      "rva": 34912,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ClassType_Set",
+      "ordinal": 292,
+      "rva": 34928,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ClipPath",
+      "ordinal": 293,
+      "rva": 40592,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Clone",
+      "ordinal": 294,
+      "rva": 40688,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_CloneArea",
+      "ordinal": 295,
+      "rva": 40832,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Clut",
+      "ordinal": 296,
+      "rva": 40976,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ColorDecisionList",
+      "ordinal": 297,
+      "rva": 41120,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ColorFuzz_Get",
+      "ordinal": 298,
+      "rva": 35104,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ColorFuzz_Set",
+      "ordinal": 299,
+      "rva": 35120,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ColorMatrix",
+      "ordinal": 300,
+      "rva": 41296,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ColorSpace_Get",
+      "ordinal": 301,
+      "rva": 35312,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ColorSpace_Set",
+      "ordinal": 302,
+      "rva": 35328,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ColorThreshold",
+      "ordinal": 303,
+      "rva": 41392,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ColorType_Get",
+      "ordinal": 304,
+      "rva": 35424,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ColorType_Set",
+      "ordinal": 305,
+      "rva": 35440,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Colorize",
+      "ordinal": 306,
+      "rva": 41200,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ColormapSize_Get",
+      "ordinal": 307,
+      "rva": 35136,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ColormapSize_Set",
+      "ordinal": 308,
+      "rva": 35168,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Compare",
+      "ordinal": 309,
+      "rva": 41488,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_CompareDistortion",
+      "ordinal": 310,
+      "rva": 41664,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Compose_Get",
+      "ordinal": 311,
+      "rva": 35552,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Compose_Set",
+      "ordinal": 312,
+      "rva": 35568,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Composite",
+      "ordinal": 313,
+      "rva": 41888,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_CompositeGravity",
+      "ordinal": 314,
+      "rva": 42080,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Compression_Get",
+      "ordinal": 315,
+      "rva": 35584,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Compression_Set",
+      "ordinal": 316,
+      "rva": 35600,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ConnectedComponents",
+      "ordinal": 317,
+      "rva": 42256,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Contrast",
+      "ordinal": 318,
+      "rva": 42352,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ContrastStretch",
+      "ordinal": 319,
+      "rva": 42432,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ConvexHull",
+      "ordinal": 320,
+      "rva": 42592,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Convolve",
+      "ordinal": 321,
+      "rva": 42688,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_CopyPixels",
+      "ordinal": 322,
+      "rva": 42784,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Create",
+      "ordinal": 323,
+      "rva": 33776,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Crop",
+      "ordinal": 324,
+      "rva": 42976,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_CropToTiles",
+      "ordinal": 325,
+      "rva": 43152,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_CycleColormap",
+      "ordinal": 326,
+      "rva": 43248,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Decipher",
+      "ordinal": 327,
+      "rva": 43328,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Depth_Get",
+      "ordinal": 328,
+      "rva": 35616,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Depth_Set",
+      "ordinal": 329,
+      "rva": 35632,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Deskew",
+      "ordinal": 330,
+      "rva": 43408,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Despeckle",
+      "ordinal": 331,
+      "rva": 43504,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_DetermineBitDepth",
+      "ordinal": 332,
+      "rva": 43600,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_DetermineColorType",
+      "ordinal": 333,
+      "rva": 43776,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Dispose",
+      "ordinal": 334,
+      "rva": 33872,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Distort",
+      "ordinal": 335,
+      "rva": 43904,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Edge",
+      "ordinal": 336,
+      "rva": 44032,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Emboss",
+      "ordinal": 337,
+      "rva": 44128,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Encipher",
+      "ordinal": 338,
+      "rva": 44240,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_EncodingGeometry_Get",
+      "ordinal": 339,
+      "rva": 35648,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Endian_Get",
+      "ordinal": 340,
+      "rva": 35664,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Endian_Set",
+      "ordinal": 341,
+      "rva": 35680,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Enhance",
+      "ordinal": 342,
+      "rva": 44320,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Equalize",
+      "ordinal": 343,
+      "rva": 44416,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Equals",
+      "ordinal": 344,
+      "rva": 44544,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_EvaluateFunction",
+      "ordinal": 345,
+      "rva": 44640,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_EvaluateGeometry",
+      "ordinal": 346,
+      "rva": 44800,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_EvaluateOperator",
+      "ordinal": 347,
+      "rva": 45056,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Extent",
+      "ordinal": 348,
+      "rva": 45216,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_FileName_Get",
+      "ordinal": 349,
+      "rva": 35696,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_FileName_Set",
+      "ordinal": 350,
+      "rva": 35712,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_FilterType_Get",
+      "ordinal": 351,
+      "rva": 35744,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_FilterType_Set",
+      "ordinal": 352,
+      "rva": 35760,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Flip",
+      "ordinal": 353,
+      "rva": 45392,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_FloodFill",
+      "ordinal": 354,
+      "rva": 45488,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Flop",
+      "ordinal": 355,
+      "rva": 45616,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_FontTypeMetrics",
+      "ordinal": 356,
+      "rva": 45712,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_FormatExpression",
+      "ordinal": 357,
+      "rva": 45840,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Format_Get",
+      "ordinal": 358,
+      "rva": 35776,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Format_Set",
+      "ordinal": 359,
+      "rva": 35792,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Frame",
+      "ordinal": 360,
+      "rva": 45936,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Fx",
+      "ordinal": 361,
+      "rva": 46112,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_GammaCorrect",
+      "ordinal": 362,
+      "rva": 46272,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Gamma_Get",
+      "ordinal": 363,
+      "rva": 35824,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_GaussianBlur",
+      "ordinal": 364,
+      "rva": 46416,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_GetArtifact",
+      "ordinal": 365,
+      "rva": 46624,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_GetAttribute",
+      "ordinal": 366,
+      "rva": 46640,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_GetColormapColor",
+      "ordinal": 367,
+      "rva": 46736,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_GetNext",
+      "ordinal": 368,
+      "rva": 46864,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_GetNextArtifactName",
+      "ordinal": 369,
+      "rva": 46880,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_GetNextAttributeName",
+      "ordinal": 370,
+      "rva": 46896,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_GetNextProfileName",
+      "ordinal": 371,
+      "rva": 46912,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_GetProfile",
+      "ordinal": 372,
+      "rva": 46928,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_GetReadMask",
+      "ordinal": 373,
+      "rva": 46944,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_GetWriteMask",
+      "ordinal": 374,
+      "rva": 47072,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_GifDisposeMethod_Get",
+      "ordinal": 375,
+      "rva": 35840,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_GifDisposeMethod_Set",
+      "ordinal": 376,
+      "rva": 35856,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Grayscale",
+      "ordinal": 377,
+      "rva": 47200,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_HaldClut",
+      "ordinal": 378,
+      "rva": 47280,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_HasAlpha_Get",
+      "ordinal": 379,
+      "rva": 35872,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_HasAlpha_Set",
+      "ordinal": 380,
+      "rva": 35888,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_HasChannel",
+      "ordinal": 381,
+      "rva": 47408,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_HasProfile",
+      "ordinal": 382,
+      "rva": 47472,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Height_Get",
+      "ordinal": 383,
+      "rva": 33312,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Histogram",
+      "ordinal": 384,
+      "rva": 47504,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_HoughLine",
+      "ordinal": 385,
+      "rva": 47616,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Implode",
+      "ordinal": 386,
+      "rva": 47728,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ImportIndexedPixels",
+      "ordinal": 387,
+      "rva": 47840,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ImportPixels",
+      "ordinal": 388,
+      "rva": 48384,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Integral",
+      "ordinal": 389,
+      "rva": 48544,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Interlace_Get",
+      "ordinal": 390,
+      "rva": 36032,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Interlace_Set",
+      "ordinal": 391,
+      "rva": 36048,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Interpolate_Get",
+      "ordinal": 392,
+      "rva": 36064,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Interpolate_Set",
+      "ordinal": 393,
+      "rva": 36080,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_InterpolativeResize",
+      "ordinal": 394,
+      "rva": 48640,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_InverseLevel",
+      "ordinal": 395,
+      "rva": 48816,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_IsOpaque_Get",
+      "ordinal": 396,
+      "rva": 36096,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Kmeans",
+      "ordinal": 397,
+      "rva": 49024,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Kuwahara",
+      "ordinal": 398,
+      "rva": 49136,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Level",
+      "ordinal": 399,
+      "rva": 49248,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_LevelColors",
+      "ordinal": 400,
+      "rva": 49456,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_LinearStretch",
+      "ordinal": 401,
+      "rva": 49616,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_LiquidRescale",
+      "ordinal": 402,
+      "rva": 49728,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_LocalContrast",
+      "ordinal": 403,
+      "rva": 49936,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Magnify",
+      "ordinal": 404,
+      "rva": 50144,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_MatteColor_Get",
+      "ordinal": 405,
+      "rva": 36192,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_MatteColor_Set",
+      "ordinal": 406,
+      "rva": 36288,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_MeanErrorPerPixel_Get",
+      "ordinal": 407,
+      "rva": 36368,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_MeanShift",
+      "ordinal": 408,
+      "rva": 50240,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_MetaChannelCount_Get",
+      "ordinal": 409,
+      "rva": 36384,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_MetaChannelCount_Set",
+      "ordinal": 410,
+      "rva": 36400,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Minify",
+      "ordinal": 411,
+      "rva": 50368,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_MinimumBoundingBox",
+      "ordinal": 412,
+      "rva": 50464,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Modulate",
+      "ordinal": 413,
+      "rva": 50560,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Moments",
+      "ordinal": 414,
+      "rva": 50640,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Morphology",
+      "ordinal": 415,
+      "rva": 50736,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_MotionBlur",
+      "ordinal": 416,
+      "rva": 50992,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Negate",
+      "ordinal": 417,
+      "rva": 51248,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Normalize",
+      "ordinal": 418,
+      "rva": 51376,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_NormalizedMaximumError_Get",
+      "ordinal": 419,
+      "rva": 36480,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_NormalizedMeanError_Get",
+      "ordinal": 420,
+      "rva": 36496,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_OilPaint",
+      "ordinal": 421,
+      "rva": 51504,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Opaque",
+      "ordinal": 422,
+      "rva": 51616,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_OrderedDither",
+      "ordinal": 423,
+      "rva": 51728,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Orientation_Get",
+      "ordinal": 424,
+      "rva": 36512,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Orientation_Set",
+      "ordinal": 425,
+      "rva": 36528,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Page_Get",
+      "ordinal": 426,
+      "rva": 36544,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Page_Set",
+      "ordinal": 427,
+      "rva": 36608,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Perceptible",
+      "ordinal": 428,
+      "rva": 51856,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_PerceptualHash",
+      "ordinal": 429,
+      "rva": 52000,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Polaroid",
+      "ordinal": 430,
+      "rva": 52176,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Posterize",
+      "ordinal": 431,
+      "rva": 52304,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Quality_Get",
+      "ordinal": 432,
+      "rva": 32352,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Quality_Set",
+      "ordinal": 433,
+      "rva": 36640,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Quantize",
+      "ordinal": 434,
+      "rva": 52096,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_RaiseOrLower",
+      "ordinal": 435,
+      "rva": 52448,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_RandomThreshold",
+      "ordinal": 436,
+      "rva": 52560,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_RangeThreshold",
+      "ordinal": 437,
+      "rva": 52720,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ReadBlob",
+      "ordinal": 438,
+      "rva": 52864,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ReadFile",
+      "ordinal": 439,
+      "rva": 53008,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ReadPixels",
+      "ordinal": 440,
+      "rva": 53152,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ReadStream",
+      "ordinal": 441,
+      "rva": 53328,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_RegionMask",
+      "ordinal": 442,
+      "rva": 53568,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Remap",
+      "ordinal": 443,
+      "rva": 53680,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_RemoveArtifact",
+      "ordinal": 444,
+      "rva": 53776,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_RemoveAttribute",
+      "ordinal": 445,
+      "rva": 53792,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_RemoveProfile",
+      "ordinal": 446,
+      "rva": 53808,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_RenderingIntent_Get",
+      "ordinal": 447,
+      "rva": 36656,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_RenderingIntent_Set",
+      "ordinal": 448,
+      "rva": 36672,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Resample",
+      "ordinal": 449,
+      "rva": 53872,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ResetArtifactIterator",
+      "ordinal": 450,
+      "rva": 53824,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ResetAttributeIterator",
+      "ordinal": 451,
+      "rva": 53840,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ResetProfileIterator",
+      "ordinal": 452,
+      "rva": 53856,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Resize",
+      "ordinal": 453,
+      "rva": 54000,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ResolutionUnits_Get",
+      "ordinal": 454,
+      "rva": 36688,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ResolutionUnits_Set",
+      "ordinal": 455,
+      "rva": 36704,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ResolutionX_Get",
+      "ordinal": 456,
+      "rva": 36720,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ResolutionX_Set",
+      "ordinal": 457,
+      "rva": 36736,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ResolutionY_Get",
+      "ordinal": 458,
+      "rva": 36752,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_ResolutionY_Set",
+      "ordinal": 459,
+      "rva": 36768,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Roll",
+      "ordinal": 460,
+      "rva": 54176,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Rotate",
+      "ordinal": 461,
+      "rva": 54272,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_RotationalBlur",
+      "ordinal": 462,
+      "rva": 54368,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Sample",
+      "ordinal": 463,
+      "rva": 54576,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Scale",
+      "ordinal": 464,
+      "rva": 54736,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Segment",
+      "ordinal": 465,
+      "rva": 54896,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SelectiveBlur",
+      "ordinal": 466,
+      "rva": 55024,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Separate",
+      "ordinal": 467,
+      "rva": 55280,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SepiaTone",
+      "ordinal": 468,
+      "rva": 55456,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SetAlpha",
+      "ordinal": 469,
+      "rva": 55552,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SetArtifact",
+      "ordinal": 470,
+      "rva": 55632,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SetAttribute",
+      "ordinal": 471,
+      "rva": 55648,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SetBitDepth",
+      "ordinal": 472,
+      "rva": 55744,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SetClientData",
+      "ordinal": 473,
+      "rva": 55872,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SetColorMetric",
+      "ordinal": 474,
+      "rva": 56032,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SetColormapColor",
+      "ordinal": 475,
+      "rva": 55888,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SetNext",
+      "ordinal": 476,
+      "rva": 56128,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SetProfile",
+      "ordinal": 477,
+      "rva": 56176,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SetProgressDelegate",
+      "ordinal": 478,
+      "rva": 56288,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SetReadMask",
+      "ordinal": 479,
+      "rva": 56304,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SetWriteMask",
+      "ordinal": 480,
+      "rva": 56400,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Shade",
+      "ordinal": 481,
+      "rva": 56496,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Shadow",
+      "ordinal": 482,
+      "rva": 56720,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Sharpen",
+      "ordinal": 483,
+      "rva": 56848,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Shave",
+      "ordinal": 484,
+      "rva": 57056,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Shear",
+      "ordinal": 485,
+      "rva": 57168,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SigmoidalContrast",
+      "ordinal": 486,
+      "rva": 57280,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Signature_Get",
+      "ordinal": 487,
+      "rva": 36784,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Sketch",
+      "ordinal": 488,
+      "rva": 57776,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Solarize",
+      "ordinal": 489,
+      "rva": 57920,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SortPixels",
+      "ordinal": 490,
+      "rva": 58016,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SparseColor",
+      "ordinal": 491,
+      "rva": 57472,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Splice",
+      "ordinal": 492,
+      "rva": 58112,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Spread",
+      "ordinal": 493,
+      "rva": 57664,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Statistic",
+      "ordinal": 494,
+      "rva": 58272,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Statistics",
+      "ordinal": 495,
+      "rva": 58384,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Stegano",
+      "ordinal": 496,
+      "rva": 58560,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Stereo",
+      "ordinal": 497,
+      "rva": 58656,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Strip",
+      "ordinal": 498,
+      "rva": 58752,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_SubImageSearch",
+      "ordinal": 499,
+      "rva": 58848,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Swirl",
+      "ordinal": 500,
+      "rva": 58992,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Texture",
+      "ordinal": 501,
+      "rva": 59104,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Threshold",
+      "ordinal": 502,
+      "rva": 59184,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Thumbnail",
+      "ordinal": 503,
+      "rva": 59328,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Tint",
+      "ordinal": 504,
+      "rva": 59488,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_TotalColors_Get",
+      "ordinal": 505,
+      "rva": 36912,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Transparent",
+      "ordinal": 506,
+      "rva": 59584,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_TransparentChroma",
+      "ordinal": 507,
+      "rva": 59680,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Transpose",
+      "ordinal": 508,
+      "rva": 59792,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Transverse",
+      "ordinal": 509,
+      "rva": 59888,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Trim",
+      "ordinal": 510,
+      "rva": 59984,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_UniqueColors",
+      "ordinal": 511,
+      "rva": 60080,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_UnsharpMask",
+      "ordinal": 512,
+      "rva": 60176,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Vignette",
+      "ordinal": 513,
+      "rva": 60464,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_VirtualPixelMethod_Get",
+      "ordinal": 514,
+      "rva": 37008,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_VirtualPixelMethod_Set",
+      "ordinal": 515,
+      "rva": 37024,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Wave",
+      "ordinal": 516,
+      "rva": 60608,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_WaveletDenoise",
+      "ordinal": 517,
+      "rva": 60736,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_WhiteBalance",
+      "ordinal": 518,
+      "rva": 60848,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_WhiteThreshold",
+      "ordinal": 519,
+      "rva": 60944,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_Width_Get",
+      "ordinal": 520,
+      "rva": 13296,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_WriteBlob",
+      "ordinal": 521,
+      "rva": 61072,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_WriteFile",
+      "ordinal": 522,
+      "rva": 61168,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickImage_WriteStream",
+      "ordinal": 523,
+      "rva": 61248,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickMemory_Relinquish",
+      "ordinal": 524,
+      "rva": 13280,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickRectangle_Create",
+      "ordinal": 525,
+      "rva": 68080,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickRectangle_Dispose",
+      "ordinal": 526,
+      "rva": 13280,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickRectangle_FromPageSize",
+      "ordinal": 527,
+      "rva": 68160,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickRectangle_Height_Get",
+      "ordinal": 528,
+      "rva": 32368,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickRectangle_Height_Set",
+      "ordinal": 529,
+      "rva": 31888,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickRectangle_Width_Get",
+      "ordinal": 530,
+      "rva": 23264,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickRectangle_Width_Set",
+      "ordinal": 531,
+      "rva": 31872,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickRectangle_X_Get",
+      "ordinal": 532,
+      "rva": 32352,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickRectangle_X_Set",
+      "ordinal": 533,
+      "rva": 36640,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickRectangle_Y_Get",
+      "ordinal": 534,
+      "rva": 32384,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickRectangle_Y_Set",
+      "ordinal": 535,
+      "rva": 68144,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_AntiAlias_Get",
+      "ordinal": 536,
+      "rva": 23312,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_AntiAlias_Set",
+      "ordinal": 537,
+      "rva": 65488,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_BackgroundColor_Get",
+      "ordinal": 538,
+      "rva": 34208,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_BackgroundColor_Set",
+      "ordinal": 539,
+      "rva": 34304,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_ColorSpace_Get",
+      "ordinal": 540,
+      "rva": 65504,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_ColorSpace_Set",
+      "ordinal": 541,
+      "rva": 65520,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_ColorType_Get",
+      "ordinal": 542,
+      "rva": 65536,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_ColorType_Set",
+      "ordinal": 543,
+      "rva": 36672,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Compression_Get",
+      "ordinal": 544,
+      "rva": 32976,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Compression_Set",
+      "ordinal": 545,
+      "rva": 65552,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Create",
+      "ordinal": 546,
+      "rva": 65456,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Debug_Get",
+      "ordinal": 547,
+      "rva": 65568,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Debug_Set",
+      "ordinal": 548,
+      "rva": 65584,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Density_Get",
+      "ordinal": 549,
+      "rva": 65600,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Density_Set",
+      "ordinal": 550,
+      "rva": 65616,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Depth_Get",
+      "ordinal": 551,
+      "rva": 65632,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Depth_Set",
+      "ordinal": 552,
+      "rva": 65648,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Dispose",
+      "ordinal": 553,
+      "rva": 65472,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Endian_Get",
+      "ordinal": 554,
+      "rva": 65664,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Endian_Set",
+      "ordinal": 555,
+      "rva": 65680,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Extract_Get",
+      "ordinal": 556,
+      "rva": 13296,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Extract_Set",
+      "ordinal": 557,
+      "rva": 65696,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_FontPointsize_Get",
+      "ordinal": 558,
+      "rva": 65760,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_FontPointsize_Set",
+      "ordinal": 559,
+      "rva": 65776,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Format_Get",
+      "ordinal": 560,
+      "rva": 65712,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Format_Set",
+      "ordinal": 561,
+      "rva": 65728,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Interlace_Get",
+      "ordinal": 562,
+      "rva": 65792,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Interlace_Set",
+      "ordinal": 563,
+      "rva": 65808,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Monochrome_Get",
+      "ordinal": 564,
+      "rva": 65824,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Monochrome_Set",
+      "ordinal": 565,
+      "rva": 65840,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_SetColorFuzz",
+      "ordinal": 566,
+      "rva": 65888,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_SetFileName",
+      "ordinal": 567,
+      "rva": 65904,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_SetFont",
+      "ordinal": 568,
+      "rva": 65984,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_SetNumberScenes",
+      "ordinal": 569,
+      "rva": 66048,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_SetOption",
+      "ordinal": 570,
+      "rva": 66064,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_SetPage",
+      "ordinal": 571,
+      "rva": 66080,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_SetPing",
+      "ordinal": 572,
+      "rva": 66096,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_SetQuality",
+      "ordinal": 573,
+      "rva": 66112,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_SetScene",
+      "ordinal": 574,
+      "rva": 66144,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_SetScenes",
+      "ordinal": 575,
+      "rva": 66128,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_SetSize",
+      "ordinal": 576,
+      "rva": 66160,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Verbose_Get",
+      "ordinal": 577,
+      "rva": 65856,
+      "forwardedTo": null
+    },
+    {
+      "name": "MagickSettings_Verbose_Set",
+      "ordinal": 578,
+      "rva": 65872,
+      "forwardedTo": null
+    },
+    {
+      "name": "Magick_Delegates_Get",
+      "ordinal": 579,
+      "rva": 63968,
+      "forwardedTo": null
+    },
+    {
+      "name": "Magick_DisposeFonts",
+      "ordinal": 580,
+      "rva": 13280,
+      "forwardedTo": null
+    },
+    {
+      "name": "Magick_Features_Get",
+      "ordinal": 581,
+      "rva": 63984,
+      "forwardedTo": null
+    },
+    {
+      "name": "Magick_GetFontFamily",
+      "ordinal": 582,
+      "rva": 64128,
+      "forwardedTo": null
+    },
+    {
+      "name": "Magick_GetFontName",
+      "ordinal": 583,
+      "rva": 64160,
+      "forwardedTo": null
+    },
+    {
+      "name": "Magick_GetFonts",
+      "ordinal": 584,
+      "rva": 64016,
+      "forwardedTo": null
+    },
+    {
+      "name": "Magick_GetWindowsResource",
+      "ordinal": 585,
+      "rva": 64192,
+      "forwardedTo": null
+    },
+    {
+      "name": "Magick_ImageMagickVersion_Get",
+      "ordinal": 586,
+      "rva": 64000,
+      "forwardedTo": null
+    },
+    {
+      "name": "Magick_ResetRandomSeed",
+      "ordinal": 587,
+      "rva": 64208,
+      "forwardedTo": null
+    },
+    {
+      "name": "Magick_SetDefaultFontFile",
+      "ordinal": 588,
+      "rva": 64224,
+      "forwardedTo": null
+    },
+    {
+      "name": "Magick_SetLogDelegate",
+      "ordinal": 589,
+      "rva": 64352,
+      "forwardedTo": null
+    },
+    {
+      "name": "Magick_SetLogEvents",
+      "ordinal": 590,
+      "rva": 64368,
+      "forwardedTo": null
+    },
+    {
+      "name": "Magick_SetRandomSeed",
+      "ordinal": 591,
+      "rva": 64336,
+      "forwardedTo": null
+    },
+    {
+      "name": "Moments_DisposeList",
+      "ordinal": 592,
+      "rva": 13280,
+      "forwardedTo": null
+    },
+    {
+      "name": "Moments_GetInstance",
+      "ordinal": 593,
+      "rva": 32032,
+      "forwardedTo": null
+    },
+    {
+      "name": "MontageSettings_Create",
+      "ordinal": 594,
+      "rva": 67184,
+      "forwardedTo": null
+    },
+    {
+      "name": "MontageSettings_Dispose",
+      "ordinal": 595,
+      "rva": 67248,
+      "forwardedTo": null
+    },
+    {
+      "name": "MontageSettings_SetBackgroundColor",
+      "ordinal": 596,
+      "rva": 34064,
+      "forwardedTo": null
+    },
+    {
+      "name": "MontageSettings_SetBorderColor",
+      "ordinal": 597,
+      "rva": 34304,
+      "forwardedTo": null
+    },
+    {
+      "name": "MontageSettings_SetBorderWidth",
+      "ordinal": 598,
+      "rva": 66144,
+      "forwardedTo": null
+    },
+    {
+      "name": "MontageSettings_SetFillColor",
+      "ordinal": 599,
+      "rva": 67264,
+      "forwardedTo": null
+    },
+    {
+      "name": "MontageSettings_SetFont",
+      "ordinal": 600,
+      "rva": 66080,
+      "forwardedTo": null
+    },
+    {
+      "name": "MontageSettings_SetFontPointsize",
+      "ordinal": 601,
+      "rva": 67344,
+      "forwardedTo": null
+    },
+    {
+      "name": "MontageSettings_SetFrameGeometry",
+      "ordinal": 602,
+      "rva": 66160,
+      "forwardedTo": null
+    },
+    {
+      "name": "MontageSettings_SetGeometry",
+      "ordinal": 603,
+      "rva": 67360,
+      "forwardedTo": null
+    },
+    {
+      "name": "MontageSettings_SetGravity",
+      "ordinal": 604,
+      "rva": 67376,
+      "forwardedTo": null
+    },
+    {
+      "name": "MontageSettings_SetShadow",
+      "ordinal": 605,
+      "rva": 67392,
+      "forwardedTo": null
+    },
+    {
+      "name": "MontageSettings_SetStrokeColor",
+      "ordinal": 606,
+      "rva": 67408,
+      "forwardedTo": null
+    },
+    {
+      "name": "MontageSettings_SetTextureFileName",
+      "ordinal": 607,
+      "rva": 65696,
+      "forwardedTo": null
+    },
+    {
+      "name": "MontageSettings_SetTileGeometry",
+      "ordinal": 608,
+      "rva": 67488,
+      "forwardedTo": null
+    },
+    {
+      "name": "MontageSettings_SetTitle",
+      "ordinal": 609,
+      "rva": 67504,
+      "forwardedTo": null
+    },
+    {
+      "name": "OffsetInfo_Create",
+      "ordinal": 610,
+      "rva": 31856,
+      "forwardedTo": null
+    },
+    {
+      "name": "OffsetInfo_Dispose",
+      "ordinal": 611,
+      "rva": 13280,
+      "forwardedTo": null
+    },
+    {
+      "name": "OffsetInfo_SetX",
+      "ordinal": 612,
+      "rva": 31872,
+      "forwardedTo": null
+    },
+    {
+      "name": "OffsetInfo_SetY",
+      "ordinal": 613,
+      "rva": 31888,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCLDevice_BenchmarkScore_Get",
+      "ordinal": 614,
+      "rva": 31584,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCLDevice_DeviceType_Get",
+      "ordinal": 615,
+      "rva": 31568,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCLDevice_GetKernelProfileRecord",
+      "ordinal": 616,
+      "rva": 23200,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCLDevice_GetKernelProfileRecords",
+      "ordinal": 617,
+      "rva": 31664,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCLDevice_IsEnabled_Get",
+      "ordinal": 618,
+      "rva": 31600,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCLDevice_IsEnabled_Set",
+      "ordinal": 619,
+      "rva": 31616,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCLDevice_Name_Get",
+      "ordinal": 620,
+      "rva": 31632,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCLDevice_SetProfileKernels",
+      "ordinal": 621,
+      "rva": 31680,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCLDevice_Version_Get",
+      "ordinal": 622,
+      "rva": 31648,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCLKernelProfileRecord_Count_Get",
+      "ordinal": 623,
+      "rva": 23248,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCLKernelProfileRecord_MaximumDuration_Get",
+      "ordinal": 624,
+      "rva": 23280,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCLKernelProfileRecord_MinimumDuration_Get",
+      "ordinal": 625,
+      "rva": 23296,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCLKernelProfileRecord_Name_Get",
+      "ordinal": 626,
+      "rva": 23264,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCLKernelProfileRecord_TotalDuration_Get",
+      "ordinal": 627,
+      "rva": 23312,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCL_GetDevice",
+      "ordinal": 628,
+      "rva": 23200,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCL_GetDevices",
+      "ordinal": 629,
+      "rva": 23136,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCL_GetEnabled",
+      "ordinal": 630,
+      "rva": 23216,
+      "forwardedTo": null
+    },
+    {
+      "name": "OpenCL_SetEnabled",
+      "ordinal": 631,
+      "rva": 23232,
+      "forwardedTo": null
+    },
+    {
+      "name": "PdfInfo_PageCount",
+      "ordinal": 632,
+      "rva": 21968,
+      "forwardedTo": null
+    },
+    {
+      "name": "PerceptualHash_DisposeList",
+      "ordinal": 633,
+      "rva": 13280,
+      "forwardedTo": null
+    },
+    {
+      "name": "PerceptualHash_GetInstance",
+      "ordinal": 634,
+      "rva": 32048,
+      "forwardedTo": null
+    },
+    {
+      "name": "PixelCollection_Create",
+      "ordinal": 635,
+      "rva": 64384,
+      "forwardedTo": null
+    },
+    {
+      "name": "PixelCollection_Dispose",
+      "ordinal": 636,
+      "rva": 64480,
+      "forwardedTo": null
+    },
+    {
+      "name": "PixelCollection_GetArea",
+      "ordinal": 637,
+      "rva": 64496,
+      "forwardedTo": null
+    },
+    {
+      "name": "PixelCollection_GetReadOnlyArea",
+      "ordinal": 638,
+      "rva": 64624,
+      "forwardedTo": null
+    },
+    {
+      "name": "PixelCollection_SetArea",
+      "ordinal": 639,
+      "rva": 64752,
+      "forwardedTo": null
+    },
+    {
+      "name": "PixelCollection_ToByteArray",
+      "ordinal": 640,
+      "rva": 65008,
+      "forwardedTo": null
+    },
+    {
+      "name": "PixelCollection_ToShortArray",
+      "ordinal": 641,
+      "rva": 65232,
+      "forwardedTo": null
+    },
+    {
+      "name": "PointInfoCollection_Create",
+      "ordinal": 642,
+      "rva": 31696,
+      "forwardedTo": null
+    },
+    {
+      "name": "PointInfoCollection_Dispose",
+      "ordinal": 643,
+      "rva": 13280,
+      "forwardedTo": null
+    },
+    {
+      "name": "PointInfoCollection_GetX",
+      "ordinal": 644,
+      "rva": 31712,
+      "forwardedTo": null
+    },
+    {
+      "name": "PointInfoCollection_GetY",
+      "ordinal": 645,
+      "rva": 31728,
+      "forwardedTo": null
+    },
+    {
+      "name": "PointInfoCollection_Set",
+      "ordinal": 646,
+      "rva": 31744,
+      "forwardedTo": null
+    },
+    {
+      "name": "PointInfo_X_Get",
+      "ordinal": 647,
+      "rva": 31776,
+      "forwardedTo": null
+    },
+    {
+      "name": "PointInfo_Y_Get",
+      "ordinal": 648,
+      "rva": 31808,
+      "forwardedTo": null
+    },
+    {
+      "name": "PrimaryInfo_Create",
+      "ordinal": 649,
+      "rva": 31760,
+      "forwardedTo": null
+    },
+    {
+      "name": "PrimaryInfo_Dispose",
+      "ordinal": 650,
+      "rva": 13280,
+      "forwardedTo": null
+    },
+    {
+      "name": "PrimaryInfo_X_Get",
+      "ordinal": 651,
+      "rva": 31776,
+      "forwardedTo": null
+    },
+    {
+      "name": "PrimaryInfo_X_Set",
+      "ordinal": 652,
+      "rva": 31792,
+      "forwardedTo": null
+    },
+    {
+      "name": "PrimaryInfo_Y_Get",
+      "ordinal": 653,
+      "rva": 31808,
+      "forwardedTo": null
+    },
+    {
+      "name": "PrimaryInfo_Y_Set",
+      "ordinal": 654,
+      "rva": 31824,
+      "forwardedTo": null
+    },
+    {
+      "name": "PrimaryInfo_Z_Get",
+      "ordinal": 655,
+      "rva": 29584,
+      "forwardedTo": null
+    },
+    {
+      "name": "PrimaryInfo_Z_Set",
+      "ordinal": 656,
+      "rva": 31840,
+      "forwardedTo": null
+    },
+    {
+      "name": "QuantizeSettings_Create",
+      "ordinal": 657,
+      "rva": 67520,
+      "forwardedTo": null
+    },
+    {
+      "name": "QuantizeSettings_Dispose",
+      "ordinal": 658,
+      "rva": 67536,
+      "forwardedTo": null
+    },
+    {
+      "name": "QuantizeSettings_SetColorSpace",
+      "ordinal": 659,
+      "rva": 67552,
+      "forwardedTo": null
+    },
+    {
+      "name": "QuantizeSettings_SetColors",
+      "ordinal": 660,
+      "rva": 31872,
+      "forwardedTo": null
+    },
+    {
+      "name": "QuantizeSettings_SetDitherMethod",
+      "ordinal": 661,
+      "rva": 65488,
+      "forwardedTo": null
+    },
+    {
+      "name": "QuantizeSettings_SetMeasureErrors",
+      "ordinal": 662,
+      "rva": 36528,
+      "forwardedTo": null
+    },
+    {
+      "name": "QuantizeSettings_SetTreeDepth",
+      "ordinal": 663,
+      "rva": 31888,
+      "forwardedTo": null
+    },
+    {
+      "name": "Quantum_Depth_Get",
+      "ordinal": 664,
+      "rva": 66176,
+      "forwardedTo": null
+    },
+    {
+      "name": "Quantum_Max_Get",
+      "ordinal": 665,
+      "rva": 66192,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_Area_Get",
+      "ordinal": 666,
+      "rva": 66208,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_Area_Set",
+      "ordinal": 667,
+      "rva": 66224,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_Disk_Get",
+      "ordinal": 668,
+      "rva": 66240,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_Disk_Set",
+      "ordinal": 669,
+      "rva": 66256,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_Height_Get",
+      "ordinal": 670,
+      "rva": 66272,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_Height_Set",
+      "ordinal": 671,
+      "rva": 66288,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_LimitMemory",
+      "ordinal": 672,
+      "rva": 66816,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_ListLength_Get",
+      "ordinal": 673,
+      "rva": 66304,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_ListLength_Set",
+      "ordinal": 674,
+      "rva": 66320,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_MaxMemoryRequest_Get",
+      "ordinal": 675,
+      "rva": 66336,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_MaxMemoryRequest_Set",
+      "ordinal": 676,
+      "rva": 66352,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_MaxProfileSize_Get",
+      "ordinal": 677,
+      "rva": 66496,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_MaxProfileSize_Set",
+      "ordinal": 678,
+      "rva": 66512,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_Memory_Get",
+      "ordinal": 679,
+      "rva": 66656,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_Memory_Set",
+      "ordinal": 680,
+      "rva": 66672,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_Thread_Get",
+      "ordinal": 681,
+      "rva": 66688,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_Thread_Set",
+      "ordinal": 682,
+      "rva": 66704,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_Throttle_Get",
+      "ordinal": 683,
+      "rva": 66720,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_Throttle_Set",
+      "ordinal": 684,
+      "rva": 66736,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_Time_Get",
+      "ordinal": 685,
+      "rva": 66752,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_Time_Set",
+      "ordinal": 686,
+      "rva": 66768,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_TrimMemory",
+      "ordinal": 687,
+      "rva": 66976,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_Width_Get",
+      "ordinal": 688,
+      "rva": 66784,
+      "forwardedTo": null
+    },
+    {
+      "name": "ResourceLimits_Width_Set",
+      "ordinal": 689,
+      "rva": 66800,
+      "forwardedTo": null
+    },
+    {
+      "name": "Statistics_DisposeList",
+      "ordinal": 690,
+      "rva": 13280,
+      "forwardedTo": null
+    },
+    {
+      "name": "Statistics_GetInstance",
+      "ordinal": 691,
+      "rva": 31904,
+      "forwardedTo": null
+    },
+    {
+      "name": "StringInfo_Datum_Get",
+      "ordinal": 692,
+      "rva": 32368,
+      "forwardedTo": null
+    },
+    {
+      "name": "StringInfo_Length_Get",
+      "ordinal": 693,
+      "rva": 32352,
+      "forwardedTo": null
+    },
+    {
+      "name": "TypeMetric_Ascent_Get",
+      "ordinal": 694,
+      "rva": 29584,
+      "forwardedTo": null
+    },
+    {
+      "name": "TypeMetric_Create",
+      "ordinal": 695,
+      "rva": 32096,
+      "forwardedTo": null
+    },
+    {
+      "name": "TypeMetric_Descent_Get",
+      "ordinal": 696,
+      "rva": 29552,
+      "forwardedTo": null
+    },
+    {
+      "name": "TypeMetric_Dispose",
+      "ordinal": 697,
+      "rva": 13280,
+      "forwardedTo": null
+    },
+    {
+      "name": "TypeMetric_MaxHorizontalAdvance_Get",
+      "ordinal": 698,
+      "rva": 32112,
+      "forwardedTo": null
+    },
+    {
+      "name": "TypeMetric_TextHeight_Get",
+      "ordinal": 699,
+      "rva": 32128,
+      "forwardedTo": null
+    },
+    {
+      "name": "TypeMetric_TextWidth_Get",
+      "ordinal": 700,
+      "rva": 32144,
+      "forwardedTo": null
+    },
+    {
+      "name": "TypeMetric_UnderlinePosition_Get",
+      "ordinal": 701,
+      "rva": 32160,
+      "forwardedTo": null
+    },
+    {
+      "name": "TypeMetric_UnderlineThickness_Get",
+      "ordinal": 702,
+      "rva": 29568,
+      "forwardedTo": null
+    }
+  ],
+  "namedExportsSha256": "6431964F545AE295300DAC342932D25F0F68AF1040DE1BEF28E1A24F8ACD8797",
+  "independentRebuild": false,
+  "note": "Import tables plus pinned static build recipe are evidence of monolithic linkage. They do not supply a link map or prove which unreferenced objects were discarded."
+}

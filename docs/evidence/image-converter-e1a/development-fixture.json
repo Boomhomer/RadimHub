@@ -1,0 +1,112 @@
+{
+  "atUtc": "2026-11-18T08:31:27.0172863Z",
+  "runtime": "10.0.14",
+  "os": "Microsoft Windows NT 10.0.26200.0",
+  "selfContainedRuntime": false,
+  "systemOnlyPath": false,
+  "results": [
+    {
+      "name": "E1a CSV rejects known and concealed prefixes in N\u00E1zev",
+      "passed": false,
+      "milliseconds": 553.9665,
+      "error": "System.InvalidOperationException: Prefix index 21: Unsafe CSV accepted\r\n   at Program.Check(Boolean value, String message) in D:\\GIT\\RadimHub\\tests\\RadimHub.ImageBatch.Tests\\Program.cs:line 8\r\n   at CsvSafetyTests.\u003C\u003Ec__DisplayClass2_0.\u003C\u003CRun\u003Eb__4\u003Ed.MoveNext()\r\n--- End of stack trace from previous location ---\r\n   at Program.\u003C\u003Ec__DisplayClass2_0.\u003C\u003CMain\u003Eg__Test|0\u003Ed.MoveNext() in D:\\GIT\\RadimHub\\tests\\RadimHub.ImageBatch.Tests\\Program.cs:line 17"
+    },
+    {
+      "name": "E1a CSV rejects known and concealed prefixes in Zdrojov\u00E1 cesta",
+      "passed": false,
+      "milliseconds": 57.7064,
+      "error": "System.InvalidOperationException: Prefix index 21: Unsafe CSV accepted\r\n   at Program.Check(Boolean value, String message) in D:\\GIT\\RadimHub\\tests\\RadimHub.ImageBatch.Tests\\Program.cs:line 8\r\n   at CsvSafetyTests.\u003C\u003Ec__DisplayClass2_0.\u003C\u003CRun\u003Eb__4\u003Ed.MoveNext()\r\n--- End of stack trace from previous location ---\r\n   at Program.\u003C\u003Ec__DisplayClass2_0.\u003C\u003CMain\u003Eg__Test|0\u003Ed.MoveNext() in D:\\GIT\\RadimHub\\tests\\RadimHub.ImageBatch.Tests\\Program.cs:line 17"
+    },
+    {
+      "name": "E1a CSV rejects known and concealed prefixes in Ko\u0159en importu",
+      "passed": false,
+      "milliseconds": 56.9189,
+      "error": "System.InvalidOperationException: Prefix index 21: Unsafe CSV accepted\r\n   at Program.Check(Boolean value, String message) in D:\\GIT\\RadimHub\\tests\\RadimHub.ImageBatch.Tests\\Program.cs:line 8\r\n   at CsvSafetyTests.\u003C\u003Ec__DisplayClass2_0.\u003C\u003CRun\u003Eb__4\u003Ed.MoveNext()\r\n--- End of stack trace from previous location ---\r\n   at Program.\u003C\u003Ec__DisplayClass2_0.\u003C\u003CMain\u003Eg__Test|0\u003Ed.MoveNext() in D:\\GIT\\RadimHub\\tests\\RadimHub.ImageBatch.Tests\\Program.cs:line 17"
+    },
+    {
+      "name": "E1a CSV rejects known and concealed prefixes in Po\u017Eadovan\u00FD c\u00EDl",
+      "passed": false,
+      "milliseconds": 56.4948,
+      "error": "System.InvalidOperationException: Prefix index 21: Unsafe CSV accepted\r\n   at Program.Check(Boolean value, String message) in D:\\GIT\\RadimHub\\tests\\RadimHub.ImageBatch.Tests\\Program.cs:line 8\r\n   at CsvSafetyTests.\u003C\u003Ec__DisplayClass2_0.\u003C\u003CRun\u003Eb__4\u003Ed.MoveNext()\r\n--- End of stack trace from previous location ---\r\n   at Program.\u003C\u003Ec__DisplayClass2_0.\u003C\u003CMain\u003Eg__Test|0\u003Ed.MoveNext() in D:\\GIT\\RadimHub\\tests\\RadimHub.ImageBatch.Tests\\Program.cs:line 17"
+    },
+    {
+      "name": "E1a CSV rejects known and concealed prefixes in Skute\u010Dn\u00FD v\u00FDstup",
+      "passed": false,
+      "milliseconds": 56.2953,
+      "error": "System.InvalidOperationException: Prefix index 21: Unsafe CSV accepted\r\n   at Program.Check(Boolean value, String message) in D:\\GIT\\RadimHub\\tests\\RadimHub.ImageBatch.Tests\\Program.cs:line 8\r\n   at CsvSafetyTests.\u003C\u003Ec__DisplayClass2_0.\u003C\u003CRun\u003Eb__4\u003Ed.MoveNext()\r\n--- End of stack trace from previous location ---\r\n   at Program.\u003C\u003Ec__DisplayClass2_0.\u003C\u003CMain\u003Eg__Test|0\u003Ed.MoveNext() in D:\\GIT\\RadimHub\\tests\\RadimHub.ImageBatch.Tests\\Program.cs:line 17"
+    },
+    {
+      "name": "E1a CSV rejects known and concealed prefixes in Chyba",
+      "passed": false,
+      "milliseconds": 47.5421,
+      "error": "System.InvalidOperationException: Prefix index 21: Unsafe CSV accepted\r\n   at Program.Check(Boolean value, String message) in D:\\GIT\\RadimHub\\tests\\RadimHub.ImageBatch.Tests\\Program.cs:line 8\r\n   at CsvSafetyTests.\u003C\u003Ec__DisplayClass2_0.\u003C\u003CRun\u003Eb__4\u003Ed.MoveNext()\r\n--- End of stack trace from previous location ---\r\n   at Program.\u003C\u003Ec__DisplayClass2_0.\u003C\u003CMain\u003Eg__Test|0\u003Ed.MoveNext() in D:\\GIT\\RadimHub\\tests\\RadimHub.ImageBatch.Tests\\Program.cs:line 17"
+    },
+    {
+      "name": "E1a CSV rejects known and concealed prefixes in Detail",
+      "passed": false,
+      "milliseconds": 50.5777,
+      "error": "System.InvalidOperationException: Prefix index 21: Unsafe CSV accepted\r\n   at Program.Check(Boolean value, String message) in D:\\GIT\\RadimHub\\tests\\RadimHub.ImageBatch.Tests\\Program.cs:line 8\r\n   at CsvSafetyTests.\u003C\u003Ec__DisplayClass2_0.\u003C\u003CRun\u003Eb__4\u003Ed.MoveNext()\r\n--- End of stack trace from previous location ---\r\n   at Program.\u003C\u003Ec__DisplayClass2_0.\u003C\u003CMain\u003Eg__Test|0\u003Ed.MoveNext() in D:\\GIT\\RadimHub\\tests\\RadimHub.ImageBatch.Tests\\Program.cs:line 17"
+    },
+    {
+      "name": "E1a CSV rejects known and concealed prefixes in Varov\u00E1n\u00ED",
+      "passed": false,
+      "milliseconds": 109.994,
+      "error": "System.InvalidOperationException: Prefix index 21: Unsafe CSV accepted\r\n   at Program.Check(Boolean value, String message) in D:\\GIT\\RadimHub\\tests\\RadimHub.ImageBatch.Tests\\Program.cs:line 8\r\n   at CsvSafetyTests.\u003C\u003Ec__DisplayClass2_0.\u003C\u003CRun\u003Eb__4\u003Ed.MoveNext()\r\n--- End of stack trace from previous location ---\r\n   at Program.\u003C\u003Ec__DisplayClass2_0.\u003C\u003CMain\u003Eg__Test|0\u003Ed.MoveNext() in D:\\GIT\\RadimHub\\tests\\RadimHub.ImageBatch.Tests\\Program.cs:line 17"
+    },
+    {
+      "name": "E1a CSV validates last record before temp and snapshots caller collection",
+      "passed": true,
+      "milliseconds": 32.3162,
+      "error": null
+    },
+    {
+      "name": "E1a CSV preserves 34 fields BOM quoting diacritics CRLF and safe Unicode verbatim",
+      "passed": true,
+      "milliseconds": 115.47,
+      "error": null
+    },
+    {
+      "name": "E1a CSV rejection preserves existing CSV sources image results and aliases",
+      "passed": true,
+      "milliseconds": 46.4451,
+      "error": null
+    },
+    {
+      "name": "E1a CSV canceled prevalidation creates no output and preserves prior results",
+      "passed": true,
+      "milliseconds": 33.8567,
+      "error": null
+    }
+  ],
+  "evidence": [
+    {
+      "test": "complete immutable snapshot",
+      "error": {
+        "Code": 0,
+        "Message": "CSV odm\u00EDtnuto: \u0159\u00E1dek 4, sloupec \u201EDetail\u201C: rizikov\u00FD prefix m\u016F\u017Ee b\u00FDt v tabulkov\u00E9 aplikaci vyhodnocen jako vzorec. Hodnoty nebyly zm\u011Bn\u011Bny a report nebyl publikov\u00E1n.",
+        "Detail": null
+      },
+      "noOutputDirectory": true
+    },
+    {
+      "test": "safe values unchanged",
+      "columns": 34,
+      "csvSha256": "2EFD90C7AAB16A10AEFDB67CA3B2A78DAEE15B452E8434F81C47028581853D99",
+      "message": "  \u010Cesk\u00FD; \u0022text\u0022\r\n=1\u002B1 uvnit\u0159 pole",
+      "detail": "\uFF21\uFF22\uFF23 e\u0301 \u017Elu\u0165ou\u010Dk\u00FD",
+      "warning": "Varov\u00E1n\u00ED\r\n\uFF0B1 uvnit\u0159 pole"
+    },
+    {
+      "test": "existing bytes after rejection",
+      "hashes": {
+        "C:\\Users\\nejedlyr\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-1lfeymux.jmd\\\u010Cesk\u00FD; obr\u00E1zek.png": "135C77D74BA8A12E7563D70EBF3A6AC159F9971BF4A707DB5E009672846810F1",
+        "C:\\Users\\nejedlyr\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-1lfeymux.jmd\\previous.png": "135C77D74BA8A12E7563D70EBF3A6AC159F9971BF4A707DB5E009672846810F1",
+        "C:\\Users\\nejedlyr\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-1lfeymux.jmd\\report.csv": "51BB1CFC00DF8AF7C0B1323090F0A375FE229CD33ECE20CC72B5354D4B65BCE1",
+        "C:\\Users\\nejedlyr\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-1lfeymux.jmd\\alias.csv": "135C77D74BA8A12E7563D70EBF3A6AC159F9971BF4A707DB5E009672846810F1"
+      },
+      "allUnchanged": true
+    }
+  ],
+  "passed": 4,
+  "failed": 8
+}

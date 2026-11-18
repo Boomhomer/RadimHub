@@ -43,7 +43,7 @@ internal static class Program
         }
         else if (args.Contains("--csv-excel-probe"))
         {
-            Run("D2d: private Excel CSV formula probe (harmless arithmetic only)", ExcelCsvProbe.Run);
+            Run("E1a: guarded CSV export and private Excel arithmetic comparison", ExcelCsvProbe.Run);
         }
         else if (args.Contains("--image-batch-layout"))
         {

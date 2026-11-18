@@ -14,7 +14,8 @@ public sealed record ImageBatchCsvResult(string? OutputPath, ImageProcessingErro
 }
 
 /// <summary>UTF-8 BOM, semicolon, quoted fields and CRLF. Creates a NEW complete
-/// report using the existing guarded no-replace publisher; never overwrites.</summary>
+/// report using the existing guarded no-replace publisher; never overwrites.
+/// Rejects known formula-like prefixes; preserves accepted values verbatim.</summary>
 public sealed class ImageBatchCsvExporter
 {
     public async Task<ImageBatchCsvResult> SaveAsync(string path, IEnumerable<ImageBatchCsvRow> rows,
@@ -33,6 +34,9 @@ public sealed class ImageBatchCsvExporter
                 string output = SafeFiles.FullPath(path);
                 Validation.Require(string.Equals(Path.GetExtension(output), ".csv", StringComparison.OrdinalIgnoreCase),
                     ImageErrorCode.InvalidOptions, "Report musí mít příponu .csv.");
+                // Validate the complete immutable snapshot before creating any temp
+                // or publishing anything. Formatting below reads the same records.
+                ValidateCells(snapshot, cancellationToken);
                 using var plan = BatchPlan.NewReport(protectedPaths.Concat(snapshot.Select(r => r.Source.Path))
                     .Concat(snapshot.Where(r => r.Result.Image?.OutputPath is not null).Select(r => r.Result.Image!.OutputPath!)));
                 var directory = plan.Directories.Pin(Path.GetDirectoryName(output)!, use: StorageUse.PublishNew);
@@ -62,6 +66,34 @@ public sealed class ImageBatchCsvExporter
             catch (Exception e) when (ImageProcessor.Handleable(e)) { return new(null, ImageProcessor.Map(e)); }
         }, CancellationToken.None).ConfigureAwait(false);
     }
+    private static void ValidateCells(ImmutableArray<ImageBatchCsvRow> rows, CancellationToken token)
+    {
+        for (int row = 0; row < rows.Length; row++)
+        {
+            int column = 0;
+            foreach (string? value in Values(rows[row]))
+            {
+                token.ThrowIfCancellationRequested();
+                string analysis;
+                try { analysis = (value ?? "").Normalize(NormalizationForm.FormKC); }
+                catch (ArgumentException)
+                { throw RejectedCell(row, column, "hodnota obsahuje neplatný Unicode text"); }
+                token.ThrowIfCancellationRequested();
+                foreach (Rune rune in analysis.EnumerateRunes())
+                {
+                    if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format)
+                        throw RejectedCell(row, column, "úvodní řídicí nebo formátovací znak může skrývat vzorec");
+                    if (Rune.IsWhiteSpace(rune)) continue;
+                    if (rune.Value is '=' or '+' or '-' or '@')
+                        throw RejectedCell(row, column, "rizikový prefix může být v tabulkové aplikaci vyhodnocen jako vzorec");
+                    break;
+                }
+                column++;
+            }
+        }
+    }
+    private static ProcessingFailure RejectedCell(int row, int column, string reason) => new(ImageErrorCode.InvalidOptions,
+        $"CSV odmítnuto: řádek {row + 2}, sloupec „{Headers[column]}“: {reason}. Hodnoty nebyly změněny a report nebyl publikován.");
     private static string Line(IEnumerable<string?> fields) => string.Join(';', fields.Select(f => "\"" + (f ?? "").Replace("\"", "\"\"", StringComparison.Ordinal) + "\""));
     private static string N(object? value) => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
     private static readonly string[] Headers = ["Název", "Zdrojová cesta", "Kořen importu", "Formát při importu", "Šířka při importu", "Výška při importu", "Bajty při importu",

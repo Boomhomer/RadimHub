@@ -1,5 +1,10 @@
 # E1 — rozhodnutí před vydáním, bez změny produkční politiky
 
+Aktualizace po schválení E1: [E1a](IMAGE_CONVERTER_PHASE_E1A.md) realizuje
+výchozí fail-closed CSV bez raw a XLSX. Původní rozhodovací návrh níže je
+historický; nové [distribuční vyhodnocení](IMAGE_CONVERTER_NATIVE_DISTRIBUTION_DECISION.md)
+upřesňuje skutečné linkování i použitelné licenční granty. E2 není schválena.
+
 ## CSV: doporučená minimální změna ke schválení
 
 Současný serializer v `ImageBatchCsvExporter` uzavírá všech 34 polí do uvozovek,

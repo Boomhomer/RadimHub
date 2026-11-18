@@ -1,0 +1,23 @@
+PASS: D2a UI starts real batch and displays actual outputs
+PASS: D2a UI rejects missing output and invalid options
+PASS: D2a missing source after import produces accessible global error without outputs
+PASS: D2a materialized tree excludes removed and newly added siblings
+PASS: D2a changed input bytes are rechecked before conversion
+PASS: D2a file replacing output directory is safely refused
+PASS: D2a immutable request and locked composition during native work
+PASS: D2b real Skip Number Overwrite policies preserve source bytes
+PASS: D2b output equal to original is never overwritten
+PASS: D2b hiding progress does not cancel native work or tracking
+PASS: D2b explicit cancel waits for real workers and cleanup
+PASS: D2b retry plans only selected errors with all originals protected
+PASS: D2b PublicationUncertain blocks retry and ordinary rerun
+PASS: D2b UI CSV uses tracked atomic export and preserves previous report
+PASS: E1a UI CSV rejection is accessible tracked and preserves completed image results
+PASS: D2b open output uses actual published directory
+PASS: D2c hidden selections survive search filter and sorting
+PASS: D2c complete long error accessible in selectable scrolling detail
+PASS: D2c list and preview splitter preserves user ratio during navigation and themes
+PASS: D2c minimum workspace keeps the list inside its bounds
+PASS: D2c navigation and theme changes preserve active native batch
+PASS: D2c real application close cancels and releases sources only after completion
+RESULT: 22 passed, 0 failed
