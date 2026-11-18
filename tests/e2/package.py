@@ -11,9 +11,10 @@ from pathlib import Path
 repo = Path(__file__).resolve().parents[2]
 work, kit, runtime_notices = [Path(arg).resolve() for arg in sys.argv[1:]]
 app = work / "app"
-ev = repo / "docs/evidence/image-converter-e2"
+historical = repo / "docs/evidence"
+ev = work / "evidence"
 ev.mkdir(exist_ok=True, parents=True)
-old = ev.parent / "image-converter-e1b"
+old = historical / "image-converter-e1b"
 notices = app / "ThirdPartyNotices"
 base = "native/src/ImageMagick/"
 vendor = "D0A95D90AED4B7A0012C15363012639DB7F5F3099412027890E2C4305FAF63AA"
@@ -35,7 +36,7 @@ require(sha(app / "Magick.Native-Q8-x64.dll") == vendor, "Wrong native DLL")
 deps = read(app / "RadimHub.Shell.deps.json")
 require("Magick.NET-Q8-x64/15.1.0" in deps["libraries"] and "ImageConverter.Module/0.1.0" in deps["libraries"], "Unexpected product versions")
 mapping = read(old / "link-members.json")
-pins = read(ev.parent / "image-engine-phase-b/source-kit-bundle-complete.json")["sourceArchives"]
+pins = read(historical / "image-engine-phase-b/source-kit-bundle-complete.json")["sourceArchives"]
 sourcepins = read(notices / "source-inventory.json")["sources"]
 register = []
 licenses = {
@@ -94,8 +95,8 @@ with zipfile.ZipFile(kit) as z:
                              licenseFamily=licenses[name]))
     require({f"CORE_RL_{p}_" for row in register for p in row["linkedProjects"]} == set(mapping), "Unaccounted link project")
     (notices / "RELINK.md").write_bytes(z.read("kit-instructions.md"))
-with zipfile.ZipFile(ev.parent / "image-converter-e1a/license-sources.zip") as z:
-    for row in read(ev.parent / "image-converter-e1a/license-grants.json"):
+with zipfile.ZipFile(historical / "image-converter-e1a/license-sources.zip") as z:
+    for row in read(historical / "image-converter-e1a/license-grants.json"):
         data = z.read(row["artifact"])
         require(hashlib.sha256(data).hexdigest().upper() == row["sha256"], row["artifact"])
         (notices / "components" / row["repo"] / row["artifact"]).write_bytes(data)

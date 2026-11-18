@@ -4,7 +4,7 @@
 
 ## Výchozí stav a konkrétní balík
 
-Před změnami: čistý strom, aktivní `feature/image-converter-0.2.0`, lokální HEAD i vzdálená větev na `108990c306fd54fd040a43a59a450bb8456552e3`. Práce proběhla ve stávajícím repozitáři. Kandidát je v `D:\Projects\RadimHub-E2-RC\app`. Obsahuje návod NAVOD.md a distribuční informace v ThirdPartyNotices. Každý skutečně dodaný soubor, jeho délka a SHA-256 jsou v [manifestu](evidence/image-converter-e2/manifest.json).
+Před změnami: čistý strom, aktivní `feature/image-converter-0.2.0`, lokální HEAD i vzdálená větev na `108990c306fd54fd040a43a59a450bb8456552e3`. Práce proběhla ve stávajícím repozitáři. Kandidát je v `artifacts\release-candidate\app`. Obsahuje návod NAVOD.md a distribuční informace v ThirdPartyNotices. Každý skutečně dodaný soubor, jeho délka a SHA-256 jsou v [manifestu](evidence/image-converter-e2/manifest.json).
 
 | Součást | Verze |
 | --- | --- |
@@ -54,14 +54,15 @@ Použít čistý cílový adresář, Windows x64 s .NET 10 SDK/Desktop Runtime, 
 
 ~~~cmd
 chcp 65001
-set "RC=D:\Projects\RadimHub-E2-novy"
-set "KIT=D:\Projects\RadimHub-E1b-native\source-relink.zip"
-set "NUGET_PACKAGES=D:\Projects\RadimHub-E1b-native\nuget"
+set "RC=%CD%\artifacts\e2-run"
+set "KIT=%CD%\artifacts\native-kit\source-relink.zip"
+set "NUGET_PACKAGES=%CD%\artifacts\nuget"
+dotnet restore src\RadimHub.Shell --artifacts-path "%CD%\artifacts\runtime-restore" -r win-x64 -p:SelfContained=true -p:RuntimeFrameworkVersion=10.0.11
 tests\e2\publish.cmd "%RC%"
 python -X utf8 tests\e2\package.py "%RC%" "%KIT%" "%NUGET_PACKAGES%\microsoft.netcore.app.runtime.win-x64\10.0.11"
-tests\e2\libraries.cmd "%KIT%"
+tests\e2\libraries.cmd "%KIT%" "%RC%"
 python -X utf8 tests\e2\smoke.py "%RC%"
 python -X utf8 tests\e2\verify.py "%RC%" "%NUGET_PACKAGES%"
 ~~~
 
-Každý krok musí uspět. E2 používá licence balíku .NET 10.0.11 odpovídajícího lokálnímu apphostu; při jiné verzi SDK ověřit znovu původ apphostu a jeho notices. Manifest a JSON evidence se při opakování zapíší do docs/evidence/image-converter-e2. Zdrojový kit i adresář aplikace zůstávají mimo Git.
+Každý krok musí uspět. E2 používá licence balíku .NET 10.0.11 odpovídajícího lokálnímu apphostu; při jiné verzi SDK ověřit znovu původ apphostu a jeho notices. Manifest a JSON evidence se při opakování zapíší do podsložky evidence v novém adresáři %RC%. Zdrojový kit i adresář aplikace zůstávají mimo Git.

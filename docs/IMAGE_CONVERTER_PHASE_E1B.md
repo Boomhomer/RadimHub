@@ -62,13 +62,13 @@ autorun.exe je testovací fixture glib; soubory COPYING.LIB jsou texty licencí.
 
 ## Opakování z čistého pracovního adresáře
 
-Spustit z kořene RadimHubu v PowerShellu. Zvolit nový adresář mimo repozitář,
+Spustit z kořene RadimHubu v PowerShellu. Zvolit nový adresář pod ignorovaným artifacts/,
 s dostatkem místa pro zdroje, objekty, statické knihovny, kit a jeho rozbalení.
 Pro obnovu z upstreamu je třeba síť. Skripty používají Python 3.11+, Git,
 VS2026 Community a Windows SDK.
 
 ~~~powershell
-$w = 'D:\Build\E1b'
+$w = Join-Path $PWD 'artifacts\e1b-run'
 python tests/e1b/restore.py $w
 python tests/e1b/stage.py $w
 tests\e1b\build.cmd $w

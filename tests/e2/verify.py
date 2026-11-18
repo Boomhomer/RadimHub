@@ -7,9 +7,9 @@ import subprocess
 import sys
 import zipfile
 
-work, packages = map(Path, sys.argv[1:])
+work, packages = (Path(arg).resolve() for arg in sys.argv[1:])
 app = (work / "app").resolve()
-ev = Path(__file__).resolve().parents[2] / "docs/evidence/image-converter-e2"
+ev = work / "evidence"
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest().upper()

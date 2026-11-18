@@ -8,8 +8,8 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 
-kit, librarian = map(Path, sys.argv[1:])
-evidence = Path(__file__).resolve().parents[2] / "docs/evidence/image-converter-e2"
+kit, librarian, work = map(Path, sys.argv[1:])
+evidence = work / "evidence"
 audit = json.loads((evidence / "kit.json").read_bytes())
 with kit.open("rb") as f:
     if hashlib.file_digest(f, "sha256").hexdigest().upper() != audit["sha256"]:
