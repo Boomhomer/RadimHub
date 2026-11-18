@@ -1,0 +1,275 @@
+[
+  {
+    "component": "[ Magick.NET ] copyright:",
+    "characterOffset": 81,
+    "characters": 140,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[ ImageMagick 7.1.2-35 (2026-10-31) (https://github.com/ImageMagick/ImageMagick/tree/5d1bcc55f2c83bc2ff802118b7369756610f3ad4) ]",
+    "characterOffset": 221,
+    "characters": 12663,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[aom 3.15.2 (2026-10-09) (https://github.com/ImageMagick/aom/tree/949b2083094619a8cf6491938d47e6c4804ed108)]",
+    "characterOffset": 12884,
+    "characters": 1426,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[brotli 1.2.1 (2026-10-21) (https://github.com/ImageMagick/brotli/tree/62877063ab55b3494bdee9d1239156754aed6413)]",
+    "characterOffset": 14310,
+    "characters": 1200,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[libbzip2 1.0.8 (2019-07-13) (https://github.com/ImageMagick/bzip2/tree/abffe764f875f71d051efb19d4c83139375f82d7)]",
+    "characterOffset": 15510,
+    "characters": 2012,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[cairo 1.18.6 (2026-09-20) (https://github.com/ImageMagick/cairo/tree/4334da83d8f44abe5aab1a11956e3f8e6e58eac7)]",
+    "characterOffset": 17522,
+    "characters": 25843,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[libcroco 0.6.13 (2019-04-06) (https://github.com/ImageMagick/croco/tree/178785cdc6faecad555a4e6fe4fda2b625046e8e)]",
+    "characterOffset": 43365,
+    "characters": 25379,
+    "containsLesserGplText": true,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[libde265 1.1.3 (2026-09-14) (https://github.com/ImageMagick/de265/tree/5a0bf9f624d810de6af20e41ac3cfd92bf7de508)]",
+    "characterOffset": 68744,
+    "characters": 44456,
+    "containsLesserGplText": true,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[openexr 3.5.2 (2026-10-03) (https://github.com/ImageMagick/exr/tree/85a96b21d3cdcae99fbea6f32f62eba9ca4a9fdd)]",
+    "characterOffset": 113200,
+    "characters": 1615,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[libffi 3.8.0 (2026-08-09) (https://github.com/ImageMagick/ffi/tree/91982d4ac97b179dd1fb878caef2ed2847bc38b6)]",
+    "characterOffset": 114815,
+    "characters": 1245,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[fontconfig 2.18.3 (2026-08-06) (https://github.com/ImageMagick/fontconfig/tree/943048d94dfa3d7d4a213f36f9ef7af988397cd4)]",
+    "characterOffset": 116060,
+    "characters": 8724,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[freetype 2.15.0 (2026-10-11) (https://github.com/ImageMagick/freetype/tree/c872866d7b45c6926d82a636c3f9055472e6c334)]",
+    "characterOffset": 124784,
+    "characters": 6843,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[fribidi 1.0.18 (2026-10-29) (https://github.com/ImageMagick/fribidi/tree/a51f6765d9bfafab1f7bd3f5f507ccf1eac6be6b)]",
+    "characterOffset": 131627,
+    "characters": 26520,
+    "containsLesserGplText": true,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[gdk-pixbuf 2.44.8 (2026-08-12) (https://github.com/ImageMagick/gdk-pixbuf/tree/92a234886a0337480770ef93dc74ea920bf39ab3)]",
+    "characterOffset": 158147,
+    "characters": 26637,
+    "containsLesserGplText": true,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[glib 2.64.3 (2020-05-20) (https://github.com/ImageMagick/glib/tree/ea0118ca0d408473d320b21262a1cdc6ce3e5f40)]",
+    "characterOffset": 184784,
+    "characters": 26625,
+    "containsLesserGplText": true,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[harfbuzz 15.0.0 (2026-10-22) (https://github.com/ImageMagick/harfbuzz/tree/c77409b255cbce3e39210681dfad9ba93eadbcbe)]",
+    "characterOffset": 211409,
+    "characters": 2075,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[libheif 1.23.7 (2026-10-26) (https://github.com/ImageMagick/heif/tree/498042a72e805c50e5e84b57e15327f3cfdf6a63)]",
+    "characterOffset": 213484,
+    "characters": 44482,
+    "containsLesserGplText": true,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[libhwy 1.4.0 (2026-04-23) (https://github.com/ImageMagick/highway/tree/e1a586af5be6358bb983ff608f9678a622209ca3)]",
+    "characterOffset": 257966,
+    "characters": 20903,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[imath 3.2.3 (2026-08-20) (https://github.com/ImageMagick/imath/tree/1ec391453dd33f3432018d3a266e3d177a705235)]",
+    "characterOffset": 278869,
+    "characters": 1611,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[libjpeg-turbo 3.2.1 (2026-10-27) (https://github.com/ImageMagick/jpeg-turbo/tree/ea2dd9d26a47da90c87a3ab57f6ac7f85977be83)]",
+    "characterOffset": 280480,
+    "characters": 6204,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[libjxl 0.12.0 (2026-07-01) (https://github.com/ImageMagick/jpeg-xl/tree/8503118ff13ab8b11680296900da3361d6703dc1)]",
+    "characterOffset": 286684,
+    "characters": 1626,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[lcms 2.19.1 (2026-05-06) (https://github.com/ImageMagick/lcms/tree/d261ab6fda30fd7578a2ce7ace5c0b2c7d3fc0b8)]",
+    "characterOffset": 288310,
+    "characters": 1193,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[liblqr 0.4.2 (2012-12-04) (https://github.com/ImageMagick/lqr/tree/a2e9e8b5b41bf0569f51482707a12d354a086f3a)]",
+    "characterOffset": 289503,
+    "characters": 7747,
+    "containsLesserGplText": true,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[liblzma 5.8.4 (2026-09-09) (https://github.com/ImageMagick/lzma/tree/131e9a49425f51b8dd8710c57fbaa527baed3989)]",
+    "characterOffset": 297250,
+    "characters": 26516,
+    "containsLesserGplText": true,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[openh264 2.7.0 (2026-10-22) (https://github.com/ImageMagick/openh264/tree/8f7d29ca929a6b66682c0a5889a62a68c0cfa486)]",
+    "characterOffset": 323766,
+    "characters": 1416,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[openjpeg 2.5.4 (2025-09-20) (https://github.com/ImageMagick/openjpeg/tree/97ce1d10749b1a02d657eae491e80c572ca183b2)]",
+    "characterOffset": 325182,
+    "characters": 2232,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[openjph 0.32.0 (2026-09-17) (https://github.com/ImageMagick/openjph/tree/c1a1ffc1e3f90eb9397407f1f545a47e01390aef)]",
+    "characterOffset": 327414,
+    "characters": 1567,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[pango 1.45.3 (2020-06-22) (https://github.com/ImageMagick/pango/tree/0b1e4536e0005f3c36b523c17ea12322490efd45)]",
+    "characterOffset": 328981,
+    "characters": 25403,
+    "containsLesserGplText": true,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[pixman 0.46.4 (2025-07-20) (https://github.com/ImageMagick/pixman/tree/f7b55a8d3c39380724da9fbdef72ad70be800efc)]",
+    "characterOffset": 354384,
+    "characters": 2202,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[libpng 1.6.59 (2026-09-28) (https://github.com/ImageMagick/png/tree/1ccb8b78643c7ad5360f00719a1e952ce0be7a53)]",
+    "characterOffset": 356586,
+    "characters": 5459,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[libraqm 0.11.0 (2026-07-23) (https://github.com/ImageMagick/raqm/tree/a699b8b7838acb4ac8d5891f42ecf3d84a00a9ad)]",
+    "characterOffset": 362045,
+    "characters": 1294,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[libraw 0.22.3 (2026-10-26) (https://github.com/ImageMagick/raw/tree/71399d76efc3fa915bf3fb01ddede994b549a80a)]",
+    "characterOffset": 363339,
+    "characters": 24499,
+    "containsLesserGplText": true,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[librsvg 2.40.20 (2017-12-15) (https://github.com/ImageMagick/rsvg/tree/7415a6765db7554ba6f0f1b3dcb0877f36ff581b)]",
+    "characterOffset": 387838,
+    "characters": 25396,
+    "containsLesserGplText": true,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[libtiff 4.7.2 (2026-06-26) (https://github.com/ImageMagick/tiff/tree/3021cd03440ba6954f8bdf2b7ad4557a36092cd8)]",
+    "characterOffset": 413234,
+    "characters": 2529,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[libwebp 1.6.0 (2025-07-09) (https://github.com/ImageMagick/webp/tree/b981ef267195cb12f2cb97e4dd23e12a1323a4ce)]",
+    "characterOffset": 415763,
+    "characters": 1610,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[libxml2 2.15.4 (2026-09-01) (https://github.com/ImageMagick/xml/tree/3ba73c8312b7ac88adc1a2e62df13d0827e93a0f)]",
+    "characterOffset": 417373,
+    "characters": 1429,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[libzip 1.12.1 (2026-10-14) (https://github.com/ImageMagick/zip/tree/4fb2753af4c718080b62fbadda0e99fd9178ab6a)]",
+    "characterOffset": 418802,
+    "characters": 1568,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[zlib 1.3.2 (2026-02-17) (https://github.com/ImageMagick/zlib/tree/e42706934e4e7564d960031ae62ff29d918ee06d)]",
+    "characterOffset": 420370,
+    "characters": 1114,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  },
+  {
+    "component": "[zstd 1.5.7 (2025-02-19) (https://github.com/ImageMagick/zstd/tree/4d5752ffeca8defb48ad744274f4f76b2866d71d)]",
+    "characterOffset": 421484,
+    "characters": 1661,
+    "containsLesserGplText": false,
+    "note": "Text inventory, not a legal determination of all available licensing alternatives. See full NOTICE."
+  }
+]

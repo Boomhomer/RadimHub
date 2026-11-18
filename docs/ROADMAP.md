@@ -18,3 +18,9 @@ Bez automatického zakládání vzdáleného repozitáře, bez push a bez zásah
 Etapa 1 nyní integruje Rozcestník se schématem 4, beze změn původního repozitáře.
 Migrace starších schémat a protokol sdílení napříč Windows relacemi zůstávají
 samostatně schvalovanou prací; viz ROZCESTNIK_INTEGRATION.md.
+
+Image Converter 0.2.0 se realizuje podle [fázového plánu](IMAGE_CONVERTER_PLAN.md).
+A–D dodaly engine, dávky přes TaskService a pracovní rozhraní D3b. E1a
+uzavřela výchozí CSV guard a E1b ověřila relink libheif. E2 předává lokální
+win-x64 kandidát pro [nezávislé review](IMAGE_CONVERTER_PHASE_E2.md).
+Před verzí 0.2.0 zbývá schválení konkrétní distribuce a předání source kitu.

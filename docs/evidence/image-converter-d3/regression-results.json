@@ -1,0 +1,81 @@
+{
+  "BaseCommit": "4e67e41edde4c297c3232d7fbd5ce43d820f13e2",
+  "Passed": 380,
+  "Failed": 0,
+  "ReleaseWarnings": 0,
+  "ReleaseErrors": 0,
+  "Groups": [
+    {
+      "name": "C37",
+      "passed": 37,
+      "failed": 0
+    },
+    {
+      "name": "B119",
+      "passed": 119,
+      "failed": 0
+    },
+    {
+      "name": "service61",
+      "passed": 61,
+      "failed": 0
+    },
+    {
+      "name": "UI47",
+      "passed": 47,
+      "failed": 0
+    },
+    {
+      "name": "C4",
+      "passed": 21,
+      "failed": 0
+    },
+    {
+      "name": "D1",
+      "passed": 29,
+      "failed": 0
+    },
+    {
+      "name": "D2 engine",
+      "passed": 18,
+      "failed": 0
+    },
+    {
+      "name": "D2 UI",
+      "passed": 22,
+      "failed": 0
+    },
+    {
+      "name": "D2d engine",
+      "passed": 8,
+      "failed": 0
+    },
+    {
+      "name": "D2d UI",
+      "passed": 5,
+      "failed": 0
+    },
+    {
+      "name": "D3 UI",
+      "passed": 13,
+      "failed": 0
+    }
+  ],
+  "ProtectedUnchanged": [
+    "src/RadimHub.ImageProcessing",
+    "src/RadimHub.Core",
+    "src/RadimHub.Contracts",
+    "src/RadimHub.Shell",
+    "src/Modules/Rozcestnik",
+    "src/Shared",
+    "Directory.Build.props",
+    "src/Modules/ImageConverter/ImageConverter.Module/ImageBatchTaskService.cs",
+    "src/Modules/ImageConverter/ImageConverter.Module/WorkspaceJobs.cs",
+    "src/Modules/ImageConverter/ImageConverter.Module/ImageConverterModule.cs"
+  ],
+  "ProjectFilesUnchanged": true,
+  "PhysicalMonitorDpiNotChanged": true,
+  "CsvPolicyUnchanged": true,
+  "ExternalSmbQualified": false,
+  "PhaseEStarted": false
+}

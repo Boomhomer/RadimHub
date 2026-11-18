@@ -1,0 +1,18 @@
+[
+  {
+    "url": "https://raw.githubusercontent.com/dlemstra/Magick.Native/ce236bfba506817317517c3d6113b5566ecd03cd/.github/workflows/main.yml",
+    "artifact": "native-workflow.txt",
+    "sha256": "8515009B0025165C7AA7ADE9873CD21A759B768CD98828817E05268BBCF2165F",
+    "bytes": 18329
+  },
+  {
+    "url": "https://raw.githubusercontent.com/dlemstra/Magick.Native/ce236bfba506817317517c3d6113b5566ecd03cd/build/windows/build.cmd",
+    "artifact": "native-build.cmd.txt",
+    "sha256": "5E1D9DCEFDEC01A0AE029CBF68209E47C9A51CDDF22099463B72797BADA5B1F6",
+    "bytes": 1703
+  },
+  {
+    "url": "https://www.gnu.org/licenses/lgpl-3.0.txt",
+    "error": "<urlopen error [WinError 10060] Pokus o připojení selhal, protože připojená strana v časovém intervalu řádně neodpověděla, nebo vytvořené připojení selhalo, protože neodpověděl připojený hostitel>"
+  }
+]

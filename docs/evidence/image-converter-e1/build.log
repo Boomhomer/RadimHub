@@ -1,0 +1,15 @@
+  RadimHub.Contracts -> D:\GIT\RadimHub\src\RadimHub.Contracts\bin\Release\net10.0-windows\RadimHub.Contracts.dll
+  RadimHub.Core -> D:\GIT\RadimHub\src\RadimHub.Core\bin\Release\net10.0-windows\RadimHub.Core.dll
+  RadimHub.ImageProcessing -> D:\GIT\RadimHub\src\RadimHub.ImageProcessing\bin\Release\net10.0\RadimHub.ImageProcessing.dll
+  Rozcestnik.Module -> D:\GIT\RadimHub\src\Modules\Rozcestnik\Rozcestnik.Module\bin\Release\net10.0-windows\Rozcestnik.Module.dll
+  RadimHub.ImageProcessing.Tests -> D:\GIT\RadimHub\tests\RadimHub.ImageProcessing.Tests\bin\Release\net10.0\win-x64\RadimHub.ImageProcessing.Tests.dll
+  ImageConverter.Module -> D:\GIT\RadimHub\src\Modules\ImageConverter\ImageConverter.Module\bin\Release\net10.0-windows\ImageConverter.Module.dll
+  RadimHub.Shell -> D:\GIT\RadimHub\src\RadimHub.Shell\bin\Release\net10.0-windows\RadimHub.Shell.dll
+  RadimHub.ImageBatch.Tests -> D:\GIT\RadimHub\tests\RadimHub.ImageBatch.Tests\bin\Release\net10.0-windows\RadimHub.ImageBatch.Tests.dll
+  RadimHub.Tests -> D:\GIT\RadimHub\tests\RadimHub.Tests\bin\Release\net10.0-windows\RadimHub.Tests.dll
+
+Vytváření sestavení bylo úspěšně dokončeno.
+    0 upozornění
+    Počet chyb: 0
+
+Uplynulý čas 00:00:11.13

@@ -1,0 +1,11 @@
+diff --git a/libheif/file.cc b/libheif/file.cc
+--- a/libheif/file.cc
++++ b/libheif/file.cc
+@@ -207,6 +207,7 @@ void HeifFile::init_for_image()
+   // Upgrade handler from "null" to "pict" if needed
+   if (m_hdlr_box->get_handler_type() == fourcc("null")) {
+     m_hdlr_box->set_handler_type(fourcc("pict"));
++    m_hdlr_box->set_name("RadimHub E1b libheif");
+   }
+ 
+   if (!m_pitm_box) {

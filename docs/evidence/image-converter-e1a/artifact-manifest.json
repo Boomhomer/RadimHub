@@ -1,0 +1,139 @@
+{
+  "baseCommit": "74c7be1330ec46e7ae7c8ae88995ce77774b3c6c",
+  "resultsChecked": true,
+  "linksChecked": true,
+  "versionsAndOtherModulesUnchanged": true,
+  "note": "Artifact SHA-256 records this workspace snapshot; source patch/vendor archives preserve exact bytes.",
+  "artifacts": [
+    {
+      "path": ".gitattributes",
+      "bytes": 112,
+      "sha256": "18A0321DF983D77EF335914E7AE30187506C8A60FD4DA1EC551895CB638E01A6"
+    },
+    {
+      "path": "batch-ui.json",
+      "bytes": 359486,
+      "sha256": "02C766369FFEE070E0DF8816534747632C0CAE674FD5F9DC73E4062076C46183"
+    },
+    {
+      "path": "batch-ui.log",
+      "bytes": 1549,
+      "sha256": "6A57114589C8D6D2B420C33CBE59CA8897B0EE9D674F863E61C1272CF42B8F55"
+    },
+    {
+      "path": "build.log",
+      "bytes": 1243,
+      "sha256": "9623E2B4A931DCB0556A758CAB7A82084E131561E81DD13DB5513B52E6B7BC7F"
+    },
+    {
+      "path": "csv-safety.json",
+      "bytes": 122849,
+      "sha256": "0BE48AA3882077A6A120B0127432EA611AFDC17F961AEEB8F1D83AEED1DEDC0D"
+    },
+    {
+      "path": "csv-safety.log",
+      "bytes": 1015,
+      "sha256": "335E54E09B09D48098A7EE2B53D430762B48D4922B003B20A51B19B04C670BE5"
+    },
+    {
+      "path": "d2-engine.json",
+      "bytes": 4930,
+      "sha256": "44F3740CC50CF4D19808FC9B803AAB12DBCBA7D3D48B4A56B092B85F89FF9C04"
+    },
+    {
+      "path": "d2-engine.log",
+      "bytes": 1513,
+      "sha256": "0F83527DF0D6DA6F0971FB2B0EF1F7A904EC1CB4F9196207FCB126461536A596"
+    },
+    {
+      "path": "development-fixture.json",
+      "bytes": 8226,
+      "sha256": "0DB50E6F4332B1F246D8A0D2734901DE8BAE105574923A98C8C0D5A39AF3C206"
+    },
+    {
+      "path": "excel-comparison.csv",
+      "bytes": 476,
+      "sha256": "5D4DF5E680367C7D5A89D4B7A392162B8485BA6228B2C5E1C7ECBFC167AA6DB6"
+    },
+    {
+      "path": "excel-probe.json",
+      "bytes": 1064,
+      "sha256": "796AAFF1155C7CECAD709C15E58B580EB26D78D710336DB07C5A6F3CF4ADB337"
+    },
+    {
+      "path": "excel.log",
+      "bytes": 99,
+      "sha256": "DF28B1F5FA26023D8C5139FAC1538A8B23653B9024568620E9DAD4FD5AF5DD07"
+    },
+    {
+      "path": "license-audit.log",
+      "bytes": 16365,
+      "sha256": "160C9CEC1A11461C07349532F4CEAD588800F401C931309BCBB6F351A830C6B3"
+    },
+    {
+      "path": "license-component-evidence.json",
+      "bytes": 33484,
+      "sha256": "42A59B97C32088059C60E50598742F40D069A7894579DEDBDD1E7C9D93DC9B5E"
+    },
+    {
+      "path": "license-grants.json",
+      "bytes": 339797,
+      "sha256": "81D17F1D4650A41E9E37080C9AB8EDB1A952948946D10172F3EBF30799A9B508"
+    },
+    {
+      "path": "license-sources.zip",
+      "bytes": 183102,
+      "sha256": "C40DA8B55B8FECCB1061B51CCEA6519CE9127FA35FC32D8A556422FAEA6D7DE3"
+    },
+    {
+      "path": "link-source-evidence.json",
+      "bytes": 60155,
+      "sha256": "7B2D6F6984EE9832F52282B4631CA8B5023CFCEA98B9739E0CA0BE698A7A239C"
+    },
+    {
+      "path": "native-audit.log",
+      "bytes": 562,
+      "sha256": "5947AC0454D172179271AE9388CD03EB569C61BED5670D4EB74DF89603689691"
+    },
+    {
+      "path": "native-pe.json",
+      "bytes": 116368,
+      "sha256": "77F5D583D75998208E9C9E5A7F58276CD6E0B0DC7E3DEF8AA4D3D60B81C3E7F2"
+    },
+    {
+      "path": "production.patch",
+      "bytes": 4109,
+      "sha256": "2935170339BF681A6F3129203701889C348EAA63DB5C499F366C5F0A440E41D9"
+    },
+    {
+      "path": "README.md",
+      "bytes": 3178,
+      "sha256": "0C6F5332B4E47B47C49B317464066B58EAE397E1BEC945FFEC955366A00CC056"
+    },
+    {
+      "path": "regression-results.json",
+      "bytes": 684,
+      "sha256": "EEBA3A995FD395D583D2734F7AC0A4DB40BF97F06A1AFD986B8B46BBCD66E414"
+    },
+    {
+      "path": "source-archives.json",
+      "bytes": 1051,
+      "sha256": "48A6D77CC484F5627CA04573EF32866CA77319B6AEEA4EDDBD5634A2B5E6EFD1"
+    },
+    {
+      "path": "source-boundaries.json",
+      "bytes": 963,
+      "sha256": "562B7CBFF9EC64AAF9BD74CF092CC9BD8300C589BF127B3A1C1C4E123C529B3B"
+    },
+    {
+      "path": "symlink-status.json",
+      "bytes": 242,
+      "sha256": "71FA760F664BC4E7476A8C1C775BCEAC48F1F26447C96D69B4D478082DDFC616"
+    },
+    {
+      "path": "toolchain.json",
+      "bytes": 156,
+      "sha256": "81EE85642AE1E36BB4F7BFC720A127467C4EA3E966B4EC57C8668074507698CB"
+    }
+  ]
+}

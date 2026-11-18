@@ -1,0 +1,1832 @@
+[
+  {
+    "archive": "dlemstra-Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd.zip",
+    "path": "Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd/.github/workflows/main.yml",
+    "hits": [
+      {
+        "line": 220,
+        "text": "runs-on: windows-2025-vs2026"
+      }
+    ]
+  },
+  {
+    "archive": "dlemstra-Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd.zip",
+    "path": "Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd/build/macos-arm64/install.build-tools.sh",
+    "hits": [
+      {
+        "line": 28,
+        "text": "\"cairo\""
+      },
+      {
+        "line": 31,
+        "text": "\"fribidi\""
+      },
+      {
+        "line": 33,
+        "text": "\"glib\""
+      },
+      {
+        "line": 40,
+        "text": "\"libheif\""
+      },
+      {
+        "line": 41,
+        "text": "\"liblqr\""
+      },
+      {
+        "line": 43,
+        "text": "\"libraw\""
+      }
+    ]
+  },
+  {
+    "archive": "dlemstra-Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd.zip",
+    "path": "Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd/build/shared/build.imagemagick.sh",
+    "hits": [
+      {
+        "line": 33,
+        "text": "$CONFIGURE $CONFIGURE_OPTIONS --disable-shared --disable-opencl --disable-dpc --disable-assert --disable-deprecated --enable-static --enable-delegate-build --without-magick-plus-plus --without-utilities --disable-docs --without-x --without-perl --without-python --without-magick-plus-plus --with-rsvg --with-jxl --with-quantum-depth=$depth --enable-hdri=$hdri $enable_64bit_channel_masks $disable_openmp $IMAGEMAGICK_OPTIONS --prefix=/tmp/ImageMagick"
+      }
+    ]
+  },
+  {
+    "archive": "dlemstra-Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd.zip",
+    "path": "Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd/build/windows/build.cmd",
+    "hits": [
+      {
+        "line": 20,
+        "text": "set options=/noWizard /VS2026 /static /%quantum% /opencl /noDpc /%hdri% /%openMP% /%architecture% /linkRuntime"
+      }
+    ]
+  },
+  {
+    "archive": "dlemstra-Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd.zip",
+    "path": "Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd/src/Magick.Native/Drawables/DrawingWand.h",
+    "hits": [
+      {
+        "line": 9,
+        "text": "MAGICK_NATIVE_EXPORT DrawingWand *DrawingWand_Create(Image *, const DrawInfo *);"
+      },
+      {
+        "line": 11,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Dispose(DrawingWand *);"
+      },
+      {
+        "line": 13,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Affine(DrawingWand *, const double, const double, const double, const double, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 15,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Alpha(DrawingWand *, const double, const double, const PaintMethod, ExceptionInfo **);"
+      },
+      {
+        "line": 17,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Arc(DrawingWand *, const double, const double, const double, const double, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 19,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Bezier(DrawingWand *, const PointInfo *, const size_t, ExceptionInfo **);"
+      },
+      {
+        "line": 21,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_BorderColor(DrawingWand *, const PixelInfo *, ExceptionInfo **);"
+      },
+      {
+        "line": 23,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Circle(DrawingWand *, const double, const double, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 25,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_ClipPath(DrawingWand *, const char *, ExceptionInfo **);"
+      },
+      {
+        "line": 27,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_ClipRule(DrawingWand *, const FillRule, ExceptionInfo **);"
+      },
+      {
+        "line": 29,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_ClipUnits(DrawingWand *, const ClipPathUnits, ExceptionInfo **);"
+      },
+      {
+        "line": 31,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Color(DrawingWand *, const double, const double, const PaintMethod, ExceptionInfo **);"
+      },
+      {
+        "line": 33,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Composite(DrawingWand *, const double, const double, const double, const double, const CompositeOperator, const Image *, ExceptionInfo **);"
+      },
+      {
+        "line": 35,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Density(DrawingWand *, const char *, ExceptionInfo **);"
+      },
+      {
+        "line": 37,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Ellipse(DrawingWand *, const double, const double, const double, const double, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 39,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_FillColor(DrawingWand *, const PixelInfo *, ExceptionInfo **);"
+      },
+      {
+        "line": 41,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_FillOpacity(DrawingWand *, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 43,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_FillPatternUrl(DrawingWand *, const char *, ExceptionInfo **);"
+      },
+      {
+        "line": 45,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_FillRule(DrawingWand *, const FillRule, ExceptionInfo **);"
+      },
+      {
+        "line": 47,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Font(DrawingWand *, const char *, ExceptionInfo **);"
+      },
+      {
+        "line": 49,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_FontFamily(DrawingWand *, const char *, const StyleType, const size_t, const StretchType, ExceptionInfo **);"
+      },
+      {
+        "line": 51,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_FontPointSize(DrawingWand *, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 53,
+        "text": "MAGICK_NATIVE_EXPORT TypeMetric *DrawingWand_FontTypeMetrics(DrawingWand *, const char *, const MagickBooleanType, ExceptionInfo **);"
+      },
+      {
+        "line": 55,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Gravity(DrawingWand *, const GravityType, ExceptionInfo **);"
+      },
+      {
+        "line": 57,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Line(DrawingWand *, const double, const double, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 59,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathArcAbs(DrawingWand *, const double, const double, const double, const double, const double, MagickBooleanType, MagickBooleanType, ExceptionInfo **);"
+      },
+      {
+        "line": 61,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathArcRel(DrawingWand *, const double, const double, const double, const double, const double, MagickBooleanType, MagickBooleanType, ExceptionInfo **);"
+      },
+      {
+        "line": 63,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathClose(DrawingWand *, ExceptionInfo **);"
+      },
+      {
+        "line": 65,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathCurveToAbs(DrawingWand *, const double, const double, const double, const double, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 67,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathCurveToRel(DrawingWand *, const double, const double, const double, const double, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 69,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathFinish(DrawingWand *, ExceptionInfo **);"
+      },
+      {
+        "line": 71,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathLineToAbs(DrawingWand *, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 73,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathLineToHorizontalAbs(DrawingWand *, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 75,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathLineToHorizontalRel(DrawingWand *, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 77,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathLineToRel(DrawingWand *, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 79,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathLineToVerticalAbs(DrawingWand *, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 81,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathLineToVerticalRel(DrawingWand *, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 83,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathMoveToAbs(DrawingWand *, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 85,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathMoveToRel(DrawingWand *, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 87,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathQuadraticCurveToAbs(DrawingWand *, const double, const double, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 89,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathQuadraticCurveToRel(DrawingWand *, const double, const double, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 91,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathSmoothCurveToAbs(DrawingWand *, const double, const double, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 93,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathSmoothCurveToRel(DrawingWand *, const double, const double, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 95,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathSmoothQuadraticCurveToAbs(DrawingWand *, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 97,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathSmoothQuadraticCurveToRel(DrawingWand *, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 99,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PathStart(DrawingWand *, ExceptionInfo **);"
+      },
+      {
+        "line": 101,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Point(DrawingWand *, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 103,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Polygon(DrawingWand *, const PointInfo *, const size_t, ExceptionInfo **);"
+      },
+      {
+        "line": 105,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Polyline(DrawingWand *, const PointInfo *, const size_t, ExceptionInfo **);"
+      },
+      {
+        "line": 107,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PopClipPath(DrawingWand *, ExceptionInfo **);"
+      },
+      {
+        "line": 109,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PopGraphicContext(DrawingWand *, ExceptionInfo **);"
+      },
+      {
+        "line": 111,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PopPattern(DrawingWand *, ExceptionInfo **);"
+      },
+      {
+        "line": 113,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PushClipPath(DrawingWand *, const char *, ExceptionInfo **);"
+      },
+      {
+        "line": 115,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PushGraphicContext(DrawingWand *, ExceptionInfo **);"
+      },
+      {
+        "line": 117,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_PushPattern(DrawingWand *, const char *, const double, const double, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 119,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Rectangle(DrawingWand *, const double, const double, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 121,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Render(DrawingWand *, ExceptionInfo **);"
+      },
+      {
+        "line": 123,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Rotation(DrawingWand *, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 125,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_RoundRectangle(DrawingWand *, const double, const double, const double, const double, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 127,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Scaling(DrawingWand *, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 129,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_SkewX(DrawingWand *, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 131,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_SkewY(DrawingWand *, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 133,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_StrokeAntialias(DrawingWand *, MagickBooleanType, ExceptionInfo **);"
+      },
+      {
+        "line": 135,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_StrokeColor(DrawingWand *, PixelInfo *, ExceptionInfo **);"
+      },
+      {
+        "line": 137,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_StrokeDashArray(DrawingWand *, double *, const size_t, ExceptionInfo **);"
+      },
+      {
+        "line": 139,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_StrokeDashOffset(DrawingWand *, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 141,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_StrokeLineCap(DrawingWand *, const LineCap, ExceptionInfo **);"
+      },
+      {
+        "line": 143,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_StrokeLineJoin(DrawingWand *, const LineJoin, ExceptionInfo **);"
+      },
+      {
+        "line": 145,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_StrokeMiterLimit(DrawingWand *, const size_t, ExceptionInfo **);"
+      },
+      {
+        "line": 147,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_StrokeOpacity(DrawingWand *, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 149,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_StrokePatternUrl(DrawingWand *, const char *, ExceptionInfo **);"
+      },
+      {
+        "line": 151,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_StrokeWidth(DrawingWand *, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 153,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Text(DrawingWand *, const double, const double, const unsigned char *, ExceptionInfo **);"
+      },
+      {
+        "line": 155,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_TextAlignment(DrawingWand *, const AlignType, ExceptionInfo **);"
+      },
+      {
+        "line": 157,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_TextAntialias(DrawingWand *, MagickBooleanType, ExceptionInfo **);"
+      },
+      {
+        "line": 159,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_TextDecoration(DrawingWand *, const DecorationType, ExceptionInfo **);"
+      },
+      {
+        "line": 161,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_TextDirection(DrawingWand *, const DirectionType, ExceptionInfo **);"
+      },
+      {
+        "line": 163,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_TextEncoding(DrawingWand *, const char *, ExceptionInfo **);"
+      },
+      {
+        "line": 165,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_TextInterlineSpacing(DrawingWand *, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 167,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_TextInterwordSpacing(DrawingWand *, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 169,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_TextKerning(DrawingWand *, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 171,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_TextUnderColor(DrawingWand *, const PixelInfo *, ExceptionInfo **);"
+      },
+      {
+        "line": 173,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Translation(DrawingWand *, const double, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 175,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingWand_Viewbox(DrawingWand *, const double, const double, const double, const double, ExceptionInfo **);"
+      }
+    ]
+  },
+  {
+    "archive": "dlemstra-Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd.zip",
+    "path": "Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd/src/Magick.Native/Magick.Native.vcxproj",
+    "hits": [
+      {
+        "line": 129,
+        "text": "<UseDebugLibraries>true</UseDebugLibraries>"
+      },
+      {
+        "line": 132,
+        "text": "<UseDebugLibraries>false</UseDebugLibraries>"
+      },
+      {
+        "line": 135,
+        "text": "<ConfigurationType>DynamicLibrary</ConfigurationType>"
+      },
+      {
+        "line": 213,
+        "text": "<ClCompile Include=\"Drawables\\DrawingWand.c\" />"
+      },
+      {
+        "line": 221,
+        "text": "<ClCompile Include=\"Settings\\DrawingSettings.c\" />"
+      },
+      {
+        "line": 257,
+        "text": "<ClInclude Include=\"Drawables\\DrawingWand.h\" />"
+      },
+      {
+        "line": 266,
+        "text": "<ClInclude Include=\"Settings\\DrawingSettings.h\" />"
+      }
+    ]
+  },
+  {
+    "archive": "dlemstra-Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd.zip",
+    "path": "Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd/src/Magick.Native/MagickImage.h",
+    "hits": [
+      {
+        "line": 164,
+        "text": "MAGICK_NATIVE_EXPORT void MagickImage_Annotate(Image *, const DrawInfo *, const char *, const char *, const size_t, const double, ExceptionInfo **);"
+      },
+      {
+        "line": 274,
+        "text": "MAGICK_NATIVE_EXPORT void MagickImage_FloodFill(Image *, const DrawInfo *, const ssize_t, const ssize_t, const PixelInfo *, const MagickBooleanType, ExceptionInfo **);"
+      },
+      {
+        "line": 278,
+        "text": "MAGICK_NATIVE_EXPORT TypeMetric *MagickImage_FontTypeMetrics(Image *, const DrawInfo *, const MagickBooleanType, ExceptionInfo **);"
+      },
+      {
+        "line": 380,
+        "text": "MAGICK_NATIVE_EXPORT Image *MagickImage_Polaroid(Image *, const DrawInfo *, const char *, const double, const size_t, ExceptionInfo **);"
+      }
+    ]
+  },
+  {
+    "archive": "dlemstra-Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd.zip",
+    "path": "Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd/src/Magick.Native/Settings/DrawingSettings.h",
+    "hits": [
+      {
+        "line": 9,
+        "text": "MAGICK_NATIVE_EXPORT DrawInfo *DrawingSettings_Create(void);"
+      },
+      {
+        "line": 11,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_Dispose(DrawInfo *);"
+      },
+      {
+        "line": 13,
+        "text": "MAGICK_NATIVE_EXPORT PixelInfo *DrawingSettings_BorderColor_Get(const DrawInfo *);"
+      },
+      {
+        "line": 14,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_BorderColor_Set(DrawInfo *, const PixelInfo *);"
+      },
+      {
+        "line": 16,
+        "text": "MAGICK_NATIVE_EXPORT PixelInfo *DrawingSettings_FillColor_Get(const DrawInfo *);"
+      },
+      {
+        "line": 17,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_FillColor_Set(DrawInfo *, const PixelInfo *);"
+      },
+      {
+        "line": 19,
+        "text": "MAGICK_NATIVE_EXPORT FillRule DrawingSettings_FillRule_Get(const DrawInfo *);"
+      },
+      {
+        "line": 20,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_FillRule_Set(DrawInfo *, const FillRule);"
+      },
+      {
+        "line": 22,
+        "text": "MAGICK_NATIVE_EXPORT const char *DrawingSettings_Font_Get(const DrawInfo *);"
+      },
+      {
+        "line": 23,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_Font_Set(DrawInfo *, const char *);"
+      },
+      {
+        "line": 25,
+        "text": "MAGICK_NATIVE_EXPORT const char *DrawingSettings_FontFamily_Get(const DrawInfo *);"
+      },
+      {
+        "line": 26,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_FontFamily_Set(DrawInfo *, const char *);"
+      },
+      {
+        "line": 28,
+        "text": "MAGICK_NATIVE_EXPORT double DrawingSettings_FontPointsize_Get(const DrawInfo *);"
+      },
+      {
+        "line": 29,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_FontPointsize_Set(DrawInfo *, const double);"
+      },
+      {
+        "line": 31,
+        "text": "MAGICK_NATIVE_EXPORT StyleType DrawingSettings_FontStyle_Get(const DrawInfo *);"
+      },
+      {
+        "line": 32,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_FontStyle_Set(DrawInfo *, const StyleType);"
+      },
+      {
+        "line": 34,
+        "text": "MAGICK_NATIVE_EXPORT size_t DrawingSettings_FontWeight_Get(const DrawInfo *);"
+      },
+      {
+        "line": 35,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_FontWeight_Set(DrawInfo *, const size_t);"
+      },
+      {
+        "line": 37,
+        "text": "MAGICK_NATIVE_EXPORT MagickBooleanType DrawingSettings_StrokeAntiAlias_Get(const DrawInfo *);"
+      },
+      {
+        "line": 38,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_StrokeAntiAlias_Set(DrawInfo *, const MagickBooleanType);"
+      },
+      {
+        "line": 40,
+        "text": "MAGICK_NATIVE_EXPORT PixelInfo *DrawingSettings_StrokeColor_Get(const DrawInfo *);"
+      },
+      {
+        "line": 41,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_StrokeColor_Set(DrawInfo *, const PixelInfo *);"
+      },
+      {
+        "line": 43,
+        "text": "MAGICK_NATIVE_EXPORT double DrawingSettings_StrokeDashOffset_Get(const DrawInfo *);"
+      },
+      {
+        "line": 44,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_StrokeDashOffset_Set(DrawInfo *, const double);"
+      },
+      {
+        "line": 46,
+        "text": "MAGICK_NATIVE_EXPORT LineCap DrawingSettings_StrokeLineCap_Get(const DrawInfo *);"
+      },
+      {
+        "line": 47,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_StrokeLineCap_Set(DrawInfo *, const LineCap);"
+      },
+      {
+        "line": 49,
+        "text": "MAGICK_NATIVE_EXPORT LineJoin DrawingSettings_StrokeLineJoin_Get(const DrawInfo *);"
+      },
+      {
+        "line": 50,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_StrokeLineJoin_Set(DrawInfo *, const LineJoin);"
+      },
+      {
+        "line": 52,
+        "text": "MAGICK_NATIVE_EXPORT size_t DrawingSettings_StrokeMiterLimit_Get(const DrawInfo *);"
+      },
+      {
+        "line": 53,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_StrokeMiterLimit_Set(DrawInfo *, const size_t);"
+      },
+      {
+        "line": 55,
+        "text": "MAGICK_NATIVE_EXPORT double DrawingSettings_StrokeWidth_Get(const DrawInfo *);"
+      },
+      {
+        "line": 56,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_StrokeWidth_Set(DrawInfo *, const double);"
+      },
+      {
+        "line": 58,
+        "text": "MAGICK_NATIVE_EXPORT MagickBooleanType DrawingSettings_TextAntiAlias_Get(const DrawInfo *);"
+      },
+      {
+        "line": 59,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_TextAntiAlias_Set(DrawInfo *, const MagickBooleanType);"
+      },
+      {
+        "line": 61,
+        "text": "MAGICK_NATIVE_EXPORT DirectionType DrawingSettings_TextDirection_Get(const DrawInfo *);"
+      },
+      {
+        "line": 62,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_TextDirection_Set(DrawInfo *, const DirectionType);"
+      },
+      {
+        "line": 64,
+        "text": "MAGICK_NATIVE_EXPORT const char *DrawingSettings_TextEncoding_Get(const DrawInfo *);"
+      },
+      {
+        "line": 65,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_TextEncoding_Set(DrawInfo *, const char *);"
+      },
+      {
+        "line": 67,
+        "text": "MAGICK_NATIVE_EXPORT GravityType DrawingSettings_TextGravity_Get(const DrawInfo *);"
+      },
+      {
+        "line": 68,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_TextGravity_Set(DrawInfo *, const GravityType);"
+      },
+      {
+        "line": 70,
+        "text": "MAGICK_NATIVE_EXPORT double DrawingSettings_TextInterlineSpacing_Get(const DrawInfo *);"
+      },
+      {
+        "line": 71,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_TextInterlineSpacing_Set(DrawInfo *, const double);"
+      },
+      {
+        "line": 73,
+        "text": "MAGICK_NATIVE_EXPORT double DrawingSettings_TextInterwordSpacing_Get(const DrawInfo *);"
+      },
+      {
+        "line": 74,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_TextInterwordSpacing_Set(DrawInfo *, const double);"
+      },
+      {
+        "line": 76,
+        "text": "MAGICK_NATIVE_EXPORT double DrawingSettings_TextKerning_Get(const DrawInfo *);"
+      },
+      {
+        "line": 77,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_TextKerning_Set(DrawInfo *, const double);"
+      },
+      {
+        "line": 79,
+        "text": "MAGICK_NATIVE_EXPORT PixelInfo *DrawingSettings_TextUnderColor_Get(const DrawInfo *);"
+      },
+      {
+        "line": 80,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_TextUnderColor_Set(DrawInfo *, const PixelInfo *);"
+      },
+      {
+        "line": 82,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_SetAffine(DrawInfo *, const double, const double, const double, const double, const double, const double);"
+      },
+      {
+        "line": 84,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_SetFillPattern(DrawInfo *, const Image *, ExceptionInfo **);"
+      },
+      {
+        "line": 86,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_SetStrokeDashArray(DrawInfo *, const double *, const size_t);"
+      },
+      {
+        "line": 88,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_SetStrokePattern(DrawInfo *, const Image *, ExceptionInfo **);"
+      },
+      {
+        "line": 90,
+        "text": "MAGICK_NATIVE_EXPORT void DrawingSettings_SetText(DrawInfo *, const char *);"
+      }
+    ]
+  },
+  {
+    "archive": "dlemstra-Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd.zip",
+    "path": "Magick.Native-ce236bfba506817317517c3d6113b5566ecd03cd/src/Magick.Native/Stdafx.h",
+    "hits": [
+      {
+        "line": 30,
+        "text": "#define MAGICK_NATIVE_LINK_LIB(name) \\"
+      },
+      {
+        "line": 31,
+        "text": "__pragma(comment(lib, MAGICK_NATIVE_STRINGIFY(CORE_DB_##name##_.lib)))"
+      },
+      {
+        "line": 33,
+        "text": "#define MAGICK_NATIVE_LINK_LIB(name) \\"
+      },
+      {
+        "line": 34,
+        "text": "__pragma(comment(lib, MAGICK_NATIVE_STRINGIFY(CORE_RL_##name##_.lib)))"
+      },
+      {
+        "line": 38,
+        "text": "MAGICK_NATIVE_LINK_LIB(aom)"
+      },
+      {
+        "line": 39,
+        "text": "MAGICK_NATIVE_LINK_LIB(brotli)"
+      },
+      {
+        "line": 40,
+        "text": "MAGICK_NATIVE_LINK_LIB(bzip2)"
+      },
+      {
+        "line": 41,
+        "text": "MAGICK_NATIVE_LINK_LIB(cairo)"
+      },
+      {
+        "line": 42,
+        "text": "MAGICK_NATIVE_LINK_LIB(coders)"
+      },
+      {
+        "line": 43,
+        "text": "MAGICK_NATIVE_LINK_LIB(croco)"
+      },
+      {
+        "line": 44,
+        "text": "MAGICK_NATIVE_LINK_LIB(de265)"
+      },
+      {
+        "line": 45,
+        "text": "MAGICK_NATIVE_LINK_LIB(exr)"
+      },
+      {
+        "line": 46,
+        "text": "MAGICK_NATIVE_LINK_LIB(ffi)"
+      },
+      {
+        "line": 47,
+        "text": "MAGICK_NATIVE_LINK_LIB(freetype)"
+      },
+      {
+        "line": 48,
+        "text": "MAGICK_NATIVE_LINK_LIB(fribidi)"
+      },
+      {
+        "line": 49,
+        "text": "MAGICK_NATIVE_LINK_LIB(gdk-pixbuf)"
+      },
+      {
+        "line": 50,
+        "text": "MAGICK_NATIVE_LINK_LIB(glib)"
+      },
+      {
+        "line": 51,
+        "text": "MAGICK_NATIVE_LINK_LIB(harfbuzz)"
+      },
+      {
+        "line": 52,
+        "text": "MAGICK_NATIVE_LINK_LIB(heif)"
+      },
+      {
+        "line": 53,
+        "text": "MAGICK_NATIVE_LINK_LIB(highway)"
+      },
+      {
+        "line": 54,
+        "text": "MAGICK_NATIVE_LINK_LIB(imath)"
+      },
+      {
+        "line": 55,
+        "text": "MAGICK_NATIVE_LINK_LIB(jpeg-turbo)"
+      },
+      {
+        "line": 56,
+        "text": "MAGICK_NATIVE_LINK_LIB(jpeg-turbo-12)"
+      },
+      {
+        "line": 57,
+        "text": "MAGICK_NATIVE_LINK_LIB(jpeg-turbo-16)"
+      },
+      {
+        "line": 58,
+        "text": "MAGICK_NATIVE_LINK_LIB(jpeg-xl)"
+      },
+      {
+        "line": 59,
+        "text": "MAGICK_NATIVE_LINK_LIB(lcms)"
+      },
+      {
+        "line": 60,
+        "text": "MAGICK_NATIVE_LINK_LIB(lqr)"
+      },
+      {
+        "line": 61,
+        "text": "MAGICK_NATIVE_LINK_LIB(lzma)"
+      },
+      {
+        "line": 62,
+        "text": "MAGICK_NATIVE_LINK_LIB(openh264)"
+      },
+      {
+        "line": 63,
+        "text": "MAGICK_NATIVE_LINK_LIB(openjph)"
+      },
+      {
+        "line": 64,
+        "text": "MAGICK_NATIVE_LINK_LIB(MagickCore)"
+      },
+      {
+        "line": 65,
+        "text": "MAGICK_NATIVE_LINK_LIB(MagickWand)"
+      },
+      {
+        "line": 66,
+        "text": "MAGICK_NATIVE_LINK_LIB(openjpeg)"
+      },
+      {
+        "line": 67,
+        "text": "MAGICK_NATIVE_LINK_LIB(pango)"
+      },
+      {
+        "line": 68,
+        "text": "MAGICK_NATIVE_LINK_LIB(pixman)"
+      },
+      {
+        "line": 69,
+        "text": "MAGICK_NATIVE_LINK_LIB(png)"
+      },
+      {
+        "line": 70,
+        "text": "MAGICK_NATIVE_LINK_LIB(raqm)"
+      },
+      {
+        "line": 71,
+        "text": "MAGICK_NATIVE_LINK_LIB(raw)"
+      },
+      {
+        "line": 72,
+        "text": "MAGICK_NATIVE_LINK_LIB(rsvg)"
+      },
+      {
+        "line": 73,
+        "text": "MAGICK_NATIVE_LINK_LIB(tiff)"
+      },
+      {
+        "line": 74,
+        "text": "MAGICK_NATIVE_LINK_LIB(xml)"
+      },
+      {
+        "line": 75,
+        "text": "MAGICK_NATIVE_LINK_LIB(webp)"
+      },
+      {
+        "line": 76,
+        "text": "MAGICK_NATIVE_LINK_LIB(zip)"
+      },
+      {
+        "line": 77,
+        "text": "MAGICK_NATIVE_LINK_LIB(zlib)"
+      },
+      {
+        "line": 78,
+        "text": "MAGICK_NATIVE_LINK_LIB(zstd)"
+      },
+      {
+        "line": 80,
+        "text": "#pragma comment(lib, \"ws2_32.lib\")"
+      },
+      {
+        "line": 81,
+        "text": "#pragma comment(lib, \"urlmon.lib\")"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip",
+    "path": "Configure-cd4f71087861df15d781fb90b33556393825cf40/.github/workflows/main.yml",
+    "hits": [
+      {
+        "line": 13,
+        "text": "runs-on: windows-2025-vs2026"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip",
+    "path": "Configure-cd4f71087861df15d781fb90b33556393825cf40/.github/workflows/release.yml",
+    "hits": [
+      {
+        "line": 19,
+        "text": "runs-on: windows-2025-vs2026"
+      },
+      {
+        "line": 47,
+        "text": "runs-on: windows-2025-vs2026"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip",
+    "path": "Configure-cd4f71087861df15d781fb90b33556393825cf40/Configs/xml/delegates.xml",
+    "hits": [
+      {
+        "line": 64,
+        "text": "<delegate decode=\"dng:decode\" stealth=\"True\" command=\"dcraw.exe -6 -W -O &quot;%u.ppm&quot; &quot;%i&quot;\"/>"
+      },
+      {
+        "line": 78,
+        "text": "<delegate decode=\"pcl:color\" stealth=\"True\" command=\"&quot;pcl6&quot; -dQUIET -dSAFER -dBATCH -dNOPAUSE -dNOPROMPT -dMaxBitmap=500000000 -dAlignToPixels=0 -dGridFitTT=2 &quot;-sDEVICE=ppmraw&quot; -dTextAlphaBits=%u -dGraphicsAlphaBits=%u &quot;-r%s&quot; %s &quot;-sOutputFile=%s&quot; &quot;%s&quot;\"/>"
+      },
+      {
+        "line": 79,
+        "text": "<delegate decode=\"pcl:mono\" stealth=\"True\" command=\"&quot;pcl6&quot; -dQUIET -dSAFER -dBATCH -dNOPAUSE -dNOPROMPT -dMaxBitmap=500000000 -dAlignToPixels=0 -dGridFitTT=2 &quot;-sDEVICE=pbmraw&quot; -dTextAlphaBits=%u -dGraphicsAlphaBits=%u &quot;-r%s&quot; %s &quot;-sOutputFile=%s&quot; &quot;%s&quot;\"/>"
+      },
+      {
+        "line": 90,
+        "text": "<delegate decode=\"ps:mono\" stealth=\"True\" command=\"&quot;@PSDelegate@&quot; -q -dQUIET -dSAFER -dBATCH -dNOPAUSE -dNOPROMPT -dMaxBitmap=500000000 -dAlignToPixels=0 -dGridFitTT=2 &quot;-sDEVICE=pbmraw&quot; -dTextAlphaBits=%u -dGraphicsAlphaBits=%u &quot;-r%s&quot; %s &quot;-sOutputFile=%s&quot; &quot;-f%s&quot; &quot;-f%s&quot;\"/>"
+      },
+      {
+        "line": 92,
+        "text": "<delegate decode=\"svg\" command=\"&quot;rsvg-convert&quot; --dpi-x %x --dpi-y %y -o &quot;%o&quot; &quot;%i&quot;\"/>"
+      },
+      {
+        "line": 97,
+        "text": "<delegate decode=\"xps:color\" stealth=\"True\" command=\"&quot;gxps&quot; -dQUIET -dSAFER -dBATCH -dNOPAUSE -dNOPROMPT -dMaxBitmap=500000000 -dAlignToPixels=0 -dGridFitTT=2 &quot;-sDEVICE=ppmraw&quot; -dTextAlphaBits=%u -dGraphicsAlphaBits=%u &quot;-r%s&quot; %s &quot;-sOutputFile=%s&quot; &quot;%s&quot;\"/>"
+      },
+      {
+        "line": 98,
+        "text": "<delegate decode=\"xps:mono\" stealth=\"True\" command=\"&quot;gxps&quot; -dQUIET -dSAFER -dBATCH -dNOPAUSE -dNOPROMPT -dMaxBitmap=500000000 -dAlignToPixels=0 -dGridFitTT=2 &quot;-sDEVICE=pbmraw&quot; -dTextAlphaBits=%u -dGraphicsAlphaBits=%u &quot;-r%s&quot; %s &quot;-sOutputFile=%s&quot; &quot;%s&quot;\"/>"
+      },
+      {
+        "line": 99,
+        "text": "<delegate decode=\"video:decode\" command=\"&quot;ffmpeg&quot; -nostdin -loglevel error -i &quot;%s&quot; -an -f rawvideo -y %s &quot;%s&quot;\"/>"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip",
+    "path": "Configure-cd4f71087861df15d781fb90b33556393825cf40/OpenCL/CL/cl_ext.h",
+    "hits": [
+      {
+        "line": 207,
+        "text": "struct { cl_uint type; cl_uint data[5]; } raw;"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip",
+    "path": "Configure-cd4f71087861df15d781fb90b33556393825cf40/src/CommandLineInfo.cpp",
+    "hits": [
+      {
+        "line": 89,
+        "text": "else if (_wcsicmp(pszParam, L\"VS2026\") == 0)"
+      },
+      {
+        "line": 90,
+        "text": "_options->visualStudioVersion=VisualStudioVersion::VS2026;"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip",
+    "path": "Configure-cd4f71087861df15d781fb90b33556393825cf40/src/Config.cpp",
+    "hits": [
+      {
+        "line": 181,
+        "text": "_type=ProjectType::DynamicLibrary;"
+      },
+      {
+        "line": 237,
+        "text": "_type=ProjectType::StaticLibrary;"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip",
+    "path": "Configure-cd4f71087861df15d781fb90b33556393825cf40/src/Config.h",
+    "hits": [
+      {
+        "line": 51,
+        "text": "bool isLibrary() const { return(_type == ProjectType::DynamicLibrary || _type == ProjectType::StaticLibrary); }"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip",
+    "path": "Configure-cd4f71087861df15d781fb90b33556393825cf40/src/Configs.cpp",
+    "hits": [
+      {
+        "line": 213,
+        "text": "if (!config.references().empty() && config.type() == ProjectType::StaticLibrary)"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip",
+    "path": "Configure-cd4f71087861df15d781fb90b33556393825cf40/src/Configure.vcxproj",
+    "hits": [
+      {
+        "line": 47,
+        "text": "<ConfigurationType>Application</ConfigurationType>"
+      },
+      {
+        "line": 84,
+        "text": "<AdditionalDependencies>rpcrt4.lib;%(AdditionalDependencies)</AdditionalDependencies>"
+      },
+      {
+        "line": 116,
+        "text": "<AdditionalDependencies>%(AdditionalDependencies)</AdditionalDependencies>"
+      },
+      {
+        "line": 117,
+        "text": "<AdditionalDependencies>rpcrt4.lib;%(AdditionalDependencies)</AdditionalDependencies>"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip",
+    "path": "Configure-cd4f71087861df15d781fb90b33556393825cf40/src/Notice.cpp",
+    "hits": [
+      {
+        "line": 31,
+        "text": "notice << \"[ ImageMagick \" << versionInfo.version() << versionInfo.libAddendum() << \" (\" << versionInfo.releaseDate() << \") (\" << repositoryInfo.link() << \") ]\" << endl << endl;"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip",
+    "path": "Configure-cd4f71087861df15d781fb90b33556393825cf40/src/Options.cpp",
+    "hits": [
+      {
+        "line": 145,
+        "text": "return(VisualStudioVersion::VS2026);"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip",
+    "path": "Configure-cd4f71087861df15d781fb90b33556393825cf40/src/Project.cpp",
+    "hits": [
+      {
+        "line": 41,
+        "text": "const wstring Project::configurationType() const"
+      },
+      {
+        "line": 46,
+        "text": "if (_options.isStaticBuild || _config.type() == ProjectType::StaticLibrary)"
+      },
+      {
+        "line": 47,
+        "text": "return(L\"StaticLibrary\");"
+      },
+      {
+        "line": 49,
+        "text": "return(L\"DynamicLibrary\");"
+      },
+      {
+        "line": 59,
+        "text": "if (_options.isStaticBuild || _config.type() == ProjectType::StaticLibrary)"
+      },
+      {
+        "line": 121,
+        "text": "case ProjectType::DynamicLibrary:"
+      },
+      {
+        "line": 123,
+        "text": "case ProjectType::StaticLibrary:"
+      },
+      {
+        "line": 162,
+        "text": "case ProjectType::DynamicLibrary:"
+      },
+      {
+        "line": 169,
+        "text": "case ProjectType::StaticLibrary:"
+      },
+      {
+        "line": 181,
+        "text": "case VisualStudioVersion::VS2026:"
+      },
+      {
+        "line": 198,
+        "text": "case ProjectType::DynamicLibrary:"
+      },
+      {
+        "line": 206,
+        "text": "case ProjectType::StaticLibrary:"
+      },
+      {
+        "line": 222,
+        "text": "const wstring Project::additionalDependencies(const bool debug) const"
+      },
+      {
+        "line": 227,
+        "text": "dependencies+=(debug ? L\"CORE_DB_\" : L\"CORE_RL_\") + reference + L\"_.lib;\";"
+      },
+      {
+        "line": 232,
+        "text": "dependencies+=(debug ? L\"IM_MOD_DB_\" : L\"IM_MOD_RL_\") + reference + L\"_.lib;\";"
+      },
+      {
+        "line": 401,
+        "text": "if ((_config.type() == ProjectType::StaticLibrary) ||"
+      },
+      {
+        "line": 402,
+        "text": "(_options.isStaticBuild && (_config.type() == ProjectType::DynamicLibrary || _config.type() == ProjectType::Coder)))"
+      },
+      {
+        "line": 550,
+        "text": "else if (_config.type() == ProjectType::DynamicLibrary)"
+      },
+      {
+        "line": 645,
+        "text": "file << \"      <AdditionalDependencies Condition=\\\"'$(Configuration)'=='Debug'\\\">\" << additionalDependencies(true) << \"%(AdditionalDependencies)</AdditionalDependencies>\" << endl;"
+      },
+      {
+        "line": 646,
+        "text": "file << \"      <AdditionalDependencies Condition=\\\"'$(Configuration)'=='Release'\\\">\" << preBuildLibs << additionalDependencies(false) << \"%(AdditionalDependencies)</AdditionalDependencies>\" << endl;"
+      },
+      {
+        "line": 647,
+        "text": "file << \"      <ImportLibrary Condition=\\\"'$(Configuration)'=='Debug'\\\">$(SolutionDir)Artifacts\\\\lib\\\\\" << targetName(true) <<\".lib</ImportLibrary>\" << endl;"
+      },
+      {
+        "line": 648,
+        "text": "file << \"      <ImportLibrary Condition=\\\"'$(Configuration)'=='Release'\\\">$(SolutionDir)Artifacts\\\\lib\\\\\" << targetName(false) <<\".lib</ImportLibrary>\" << endl;"
+      },
+      {
+        "line": 695,
+        "text": "file << \"    <ConfigurationType>\" << configurationType() << \"</ConfigurationType>\" << endl;"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip",
+    "path": "Configure-cd4f71087861df15d781fb90b33556393825cf40/src/Project.h",
+    "hits": [
+      {
+        "line": 74,
+        "text": "const wstring configurationType() const;"
+      },
+      {
+        "line": 96,
+        "text": "const wstring additionalDependencies(bool debug) const;"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip",
+    "path": "Configure-cd4f71087861df15d781fb90b33556393825cf40/src/Shared.h",
+    "hits": [
+      {
+        "line": 30,
+        "text": "enum class ProjectType {Undefined, Application, Coder, Demo, Filter, Fuzz, DynamicLibrary, StaticLibrary};"
+      },
+      {
+        "line": 35,
+        "text": "enum class VisualStudioVersion {VS2022, VS2026};"
+      },
+      {
+        "line": 37,
+        "text": "#define VSLATEST VisualStudioVersion::VS2026"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip",
+    "path": "Configure-cd4f71087861df15d781fb90b33556393825cf40/src/Solution.cpp",
+    "hits": [
+      {
+        "line": 36,
+        "text": "case ProjectType::DynamicLibrary:"
+      },
+      {
+        "line": 37,
+        "text": "case ProjectType::StaticLibrary:"
+      },
+      {
+        "line": 151,
+        "text": "case VisualStudioVersion::VS2026:"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Configure-cd4f71087861df15d781fb90b33556393825cf40.zip",
+    "path": "Configure-cd4f71087861df15d781fb90b33556393825cf40/src/VersionInfo.cpp",
+    "hits": [
+      {
+        "line": 88,
+        "text": "case VisualStudioVersion::VS2026: return(L\"VS2026\");"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/linux-arm64/build.sh",
+    "hits": [
+      {
+        "line": 33,
+        "text": "export DE265_OPTIONS=\"\""
+      },
+      {
+        "line": 36,
+        "text": "export HEIF_OPTIONS=\"\""
+      },
+      {
+        "line": 62,
+        "text": "$SHARED_PATH/de265.sh"
+      },
+      {
+        "line": 64,
+        "text": "$SHARED_PATH/heif.sh"
+      },
+      {
+        "line": 65,
+        "text": "$SHARED_PATH/raw.sh"
+      },
+      {
+        "line": 70,
+        "text": "$SHARED_PATH/glib.sh"
+      },
+      {
+        "line": 71,
+        "text": "$SHARED_PATH/lqr.sh"
+      },
+      {
+        "line": 73,
+        "text": "$SHARED_PATH/cairo.sh"
+      },
+      {
+        "line": 74,
+        "text": "$SHARED_PATH/fribidi.sh"
+      },
+      {
+        "line": 76,
+        "text": "$SHARED_PATH/pango.sh"
+      },
+      {
+        "line": 77,
+        "text": "$SHARED_PATH/croco.sh"
+      },
+      {
+        "line": 79,
+        "text": "$SHARED_PATH/rsvg.sh"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/linux-musl-arm64/build.sh",
+    "hits": [
+      {
+        "line": 33,
+        "text": "export DE265_OPTIONS=\"\""
+      },
+      {
+        "line": 36,
+        "text": "export HEIF_OPTIONS=\"\""
+      },
+      {
+        "line": 63,
+        "text": "$SHARED_PATH/de265.sh"
+      },
+      {
+        "line": 65,
+        "text": "$SHARED_PATH/heif.sh"
+      },
+      {
+        "line": 66,
+        "text": "$SHARED_PATH/raw.sh"
+      },
+      {
+        "line": 71,
+        "text": "$SHARED_PATH/glib.sh"
+      },
+      {
+        "line": 72,
+        "text": "$SHARED_PATH/lqr.sh"
+      },
+      {
+        "line": 74,
+        "text": "$SHARED_PATH/cairo.sh"
+      },
+      {
+        "line": 75,
+        "text": "$SHARED_PATH/fribidi.sh"
+      },
+      {
+        "line": 77,
+        "text": "$SHARED_PATH/pango.sh"
+      },
+      {
+        "line": 78,
+        "text": "$SHARED_PATH/croco.sh"
+      },
+      {
+        "line": 80,
+        "text": "$SHARED_PATH/rsvg.sh"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/linux-musl-x64/build.sh",
+    "hits": [
+      {
+        "line": 33,
+        "text": "export DE265_OPTIONS=\"\""
+      },
+      {
+        "line": 36,
+        "text": "export HEIF_OPTIONS=\"\""
+      },
+      {
+        "line": 58,
+        "text": "$SHARED_PATH/de265.sh"
+      },
+      {
+        "line": 60,
+        "text": "$SHARED_PATH/heif.sh"
+      },
+      {
+        "line": 61,
+        "text": "$SHARED_PATH/raw.sh"
+      },
+      {
+        "line": 66,
+        "text": "$SHARED_PATH/glib.sh"
+      },
+      {
+        "line": 67,
+        "text": "$SHARED_PATH/lqr.sh"
+      },
+      {
+        "line": 69,
+        "text": "$SHARED_PATH/cairo.sh"
+      },
+      {
+        "line": 70,
+        "text": "$SHARED_PATH/fribidi.sh"
+      },
+      {
+        "line": 72,
+        "text": "$SHARED_PATH/pango.sh"
+      },
+      {
+        "line": 73,
+        "text": "$SHARED_PATH/croco.sh"
+      },
+      {
+        "line": 75,
+        "text": "$SHARED_PATH/rsvg.sh"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/linux-x64/build.sh",
+    "hits": [
+      {
+        "line": 33,
+        "text": "export DE265_OPTIONS=\"\""
+      },
+      {
+        "line": 36,
+        "text": "export HEIF_OPTIONS=\"\""
+      },
+      {
+        "line": 58,
+        "text": "$SHARED_PATH/de265.sh"
+      },
+      {
+        "line": 60,
+        "text": "$SHARED_PATH/heif.sh"
+      },
+      {
+        "line": 61,
+        "text": "$SHARED_PATH/raw.sh"
+      },
+      {
+        "line": 66,
+        "text": "$SHARED_PATH/glib.sh"
+      },
+      {
+        "line": 67,
+        "text": "$SHARED_PATH/lqr.sh"
+      },
+      {
+        "line": 69,
+        "text": "$SHARED_PATH/cairo.sh"
+      },
+      {
+        "line": 70,
+        "text": "$SHARED_PATH/fribidi.sh"
+      },
+      {
+        "line": 72,
+        "text": "$SHARED_PATH/pango.sh"
+      },
+      {
+        "line": 73,
+        "text": "$SHARED_PATH/croco.sh"
+      },
+      {
+        "line": 75,
+        "text": "$SHARED_PATH/rsvg.sh"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/macos-arm64/build.sh",
+    "hits": [
+      {
+        "line": 33,
+        "text": "export DE265_OPTIONS=\"\""
+      },
+      {
+        "line": 36,
+        "text": "export HEIF_OPTIONS=\"\""
+      },
+      {
+        "line": 62,
+        "text": "$SHARED_PATH/de265.sh"
+      },
+      {
+        "line": 64,
+        "text": "$SHARED_PATH/heif.sh"
+      },
+      {
+        "line": 65,
+        "text": "$SHARED_PATH/raw.sh"
+      },
+      {
+        "line": 70,
+        "text": "$SHARED_PATH/glib.sh"
+      },
+      {
+        "line": 71,
+        "text": "$SHARED_PATH/lqr.sh"
+      },
+      {
+        "line": 73,
+        "text": "$SHARED_PATH/cairo.sh"
+      },
+      {
+        "line": 74,
+        "text": "$SHARED_PATH/fribidi.sh"
+      },
+      {
+        "line": 76,
+        "text": "$SHARED_PATH/pango.sh"
+      },
+      {
+        "line": 77,
+        "text": "$SHARED_PATH/croco.sh"
+      },
+      {
+        "line": 79,
+        "text": "$SHARED_PATH/rsvg.sh"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/macos-arm64/install.sh",
+    "hits": [
+      {
+        "line": 26,
+        "text": "\"cairo\""
+      },
+      {
+        "line": 29,
+        "text": "\"fribidi\""
+      },
+      {
+        "line": 31,
+        "text": "\"glib\""
+      },
+      {
+        "line": 38,
+        "text": "\"libheif\""
+      },
+      {
+        "line": 39,
+        "text": "\"liblqr\""
+      },
+      {
+        "line": 41,
+        "text": "\"libraw\""
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/shared/cairo.sh",
+    "hits": [
+      {
+        "line": 4,
+        "text": "cd Dependencies/cairo"
+      },
+      {
+        "line": 6,
+        "text": "rm src/cairo-features.h"
+      },
+      {
+        "line": 13,
+        "text": "$SED -i 's/#define CAIRO_HAS_PTHREAD 1/#define CAIRO_NO_MUTEX 1/' config.h"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/shared/croco.sh",
+    "hits": [
+      {
+        "line": 4,
+        "text": "cd Dependencies/croco"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/shared/de265.sh",
+    "hits": [
+      {
+        "line": 4,
+        "text": "cd Dependencies/de265"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/shared/fribidi.sh",
+    "hits": [
+      {
+        "line": 4,
+        "text": "cd Dependencies/fribidi"
+      },
+      {
+        "line": 6,
+        "text": "rm lib/fribidi-config.h"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/shared/glib.sh",
+    "hits": [
+      {
+        "line": 4,
+        "text": "cd Dependencies/glib"
+      },
+      {
+        "line": 9,
+        "text": "rm glib/config.h"
+      },
+      {
+        "line": 10,
+        "text": "rm glib/glibconfig.h"
+      },
+      {
+        "line": 11,
+        "text": "rm glib/gnulib/gnulib_math.h"
+      },
+      {
+        "line": 13,
+        "text": "rm gobject/glib-enumtypes.h"
+      },
+      {
+        "line": 21,
+        "text": "chmod 755 $INSTALL_PREFIX/bin/glib-genmarshal"
+      },
+      {
+        "line": 22,
+        "text": "chmod 755 $INSTALL_PREFIX/bin/glib-mkenums"
+      },
+      {
+        "line": 24,
+        "text": "cp $INSTALL_PREFIX/bin/glib-genmarshal /usr/local/bin/glib-genmarshal"
+      },
+      {
+        "line": 25,
+        "text": "cp $INSTALL_PREFIX/bin/glib-mkenums /usr/local/bin/glib-mkenums"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/shared/harfbuzz.sh",
+    "hits": [
+      {
+        "line": 8,
+        "text": "CXXFLAGS=$FLAGS meson setup .. $MESON_OPTIONS --buildtype=$MESON_BUILD_TYPE --prefix=$INSTALL_PREFIX --default-library=static -Ddocs=disabled -Dtests=disabled -Dcairo=disabled -Dgobject=disabled -Dgpu=disabled"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/shared/heif.sh",
+    "hits": [
+      {
+        "line": 4,
+        "text": "cd Dependencies/heif"
+      },
+      {
+        "line": 8,
+        "text": "$CMAKE_COMMAND .. $CMAKE_OPTIONS $HEIF_OPTIONS -DCMAKE_INSTALL_PREFIX=$INSTALL_PREFIX -DCMAKE_FIND_ROOT_PATH=$INSTALL_PREFIX -DBUILD_SHARED_LIBS=false -DCMAKE_BUILD_TYPE=$CMAKE_BUILD_TYPE -DWITH_EXAMPLES=false -DBUILD_TESTING=false -DENABLE_PLUGIN_LOADING=false -DWITH_JPEG_DECODER=false -DWITH_JPEG_ENCODER=false -DCMAKE_C_FLAGS=\"$FLAGS\" -DCMAKE_CXX_FLAGS=\"$FLAGS\""
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/shared/lqr.sh",
+    "hits": [
+      {
+        "line": 4,
+        "text": "cd Dependencies/lqr"
+      },
+      {
+        "line": 8,
+        "text": "mkdir $INSTALL_PREFIX/include/lqr-1"
+      },
+      {
+        "line": 9,
+        "text": "mkdir $INSTALL_PREFIX/include/lqr-1/lqr"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/shared/pango.sh",
+    "hits": [
+      {
+        "line": 4,
+        "text": "cd Dependencies/pango"
+      },
+      {
+        "line": 6,
+        "text": "rm pango/config.h"
+      },
+      {
+        "line": 7,
+        "text": "rm pango/pango-features.h"
+      },
+      {
+        "line": 8,
+        "text": "rm pango/pango-enum-types.c"
+      },
+      {
+        "line": 9,
+        "text": "rm pango/pango-enum-types.h"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/shared/raw.sh",
+    "hits": [
+      {
+        "line": 4,
+        "text": "cd Dependencies/raw"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/shared/rsvg.sh",
+    "hits": [
+      {
+        "line": 4,
+        "text": "cd Dependencies/rsvg"
+      },
+      {
+        "line": 6,
+        "text": "export GLIB_MKENUMS=\"$INSTALL_PREFIX/bin/glib-mkenums\""
+      },
+      {
+        "line": 7,
+        "text": "export GLIB_GENMARSHAL=\"$INSTALL_PREFIX/bin/glib-genmarshal\""
+      },
+      {
+        "line": 13,
+        "text": "$CONFIGURE $CONFIGURE_OPTIONS --disable-shared --disable-Bsymbolic --disable-introspection --disable-pixbuf-loader --prefix=$INSTALL_PREFIX CFLAGS=\"$FLAGS -I$INSTALL_PREFIX/include/libcroco-0.6/libcroco\""
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/wasm-x64/build.sh",
+    "hits": [
+      {
+        "line": 33,
+        "text": "export DE265_OPTIONS=\"--disable-sse\""
+      },
+      {
+        "line": 36,
+        "text": "export HEIF_OPTIONS=\"-DENABLE_MULTITHREADING_SUPPORT=false\""
+      },
+      {
+        "line": 61,
+        "text": "\"de265\""
+      },
+      {
+        "line": 62,
+        "text": "\"heif\""
+      },
+      {
+        "line": 63,
+        "text": "\"raw\""
+      },
+      {
+        "line": 68,
+        "text": "\"glib\""
+      },
+      {
+        "line": 69,
+        "text": "\"lqr\""
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/build/wasm-x86/build.sh",
+    "hits": [
+      {
+        "line": 33,
+        "text": "export DE265_OPTIONS=\"--disable-sse\""
+      },
+      {
+        "line": 36,
+        "text": "export HEIF_OPTIONS=\"-DENABLE_MULTITHREADING_SUPPORT=false\""
+      },
+      {
+        "line": 61,
+        "text": "\"de265\""
+      },
+      {
+        "line": 62,
+        "text": "\"heif\""
+      },
+      {
+        "line": 63,
+        "text": "\"raw\""
+      },
+      {
+        "line": 68,
+        "text": "\"glib\""
+      },
+      {
+        "line": 69,
+        "text": "\"lqr\""
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/workflows/check-for-new-releases.yml",
+    "hits": [
+      {
+        "line": 19,
+        "text": "runs-on: windows-2025-vs2026"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/.github/workflows/main.yml",
+    "hits": [
+      {
+        "line": 175,
+        "text": "runs-on: windows-2025-vs2026"
+      },
+      {
+        "line": 212,
+        "text": "Configure.Release.x64.exe /noWizard /VS2026 /${{matrix.architecture}} /${{matrix.buildType}} /${{matrix.openmp}} ${{matrix.all == true && '/includeOptional /incompatibleLicense' || ''}} ${{matrix.linkRuntime == true && '/linkRuntime /includeNonWindows' || ''}}"
+      },
+      {
+        "line": 229,
+        "text": "for %%F in (\"Artifacts\\lib\\*.lib\") do ("
+      },
+      {
+        "line": 243,
+        "text": "runs-on: windows-2025-vs2026"
+      }
+    ]
+  },
+  {
+    "archive": "ImageMagick-Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41.zip",
+    "path": "Dependencies-8889f5cd9f0e0c1937a89350d95078d28a647a41/clone-dependencies.sh",
+    "hits": [
+      {
+        "line": 43,
+        "text": "clone 'de265' '5a0bf9f624d810de6af20e41ac3cfd92bf7de508'"
+      },
+      {
+        "line": 47,
+        "text": "clone 'glib' 'ea0118ca0d408473d320b21262a1cdc6ce3e5f40'"
+      },
+      {
+        "line": 48,
+        "text": "clone 'heif' '498042a72e805c50e5e84b57e15327f3cfdf6a63'"
+      },
+      {
+        "line": 54,
+        "text": "clone 'lqr' 'a2e9e8b5b41bf0569f51482707a12d354a086f3a'"
+      },
+      {
+        "line": 58,
+        "text": "clone 'raw' '71399d76efc3fa915bf3fb01ddede994b549a80a'"
+      },
+      {
+        "line": 70,
+        "text": "clone 'cairo' '4334da83d8f44abe5aab1a11956e3f8e6e58eac7'"
+      },
+      {
+        "line": 71,
+        "text": "clone 'croco' '178785cdc6faecad555a4e6fe4fda2b625046e8e'"
+      },
+      {
+        "line": 72,
+        "text": "clone 'fribidi' 'a51f6765d9bfafab1f7bd3f5f507ccf1eac6be6b'"
+      },
+      {
+        "line": 77,
+        "text": "clone 'pango' '0b1e4536e0005f3c36b523c17ea12322490efd45'"
+      },
+      {
+        "line": 80,
+        "text": "clone 'rsvg' '7415a6765db7554ba6f0f1b3dcb0877f36ff581b'"
+      }
+    ]
+  }
+]

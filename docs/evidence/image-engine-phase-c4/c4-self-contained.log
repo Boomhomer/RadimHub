@@ -1,0 +1,23 @@
+PASS: C4a normalized UNC paths retain server/share and device paths stay rejected
+PASS: C4a physical local domain and identity survive hardlink names
+PASS: C4a actual case-sensitive source can be read; distinct case IDs are never discarded
+PASS: C4a source capability does not grant unsafe case-sensitive publication
+PASS: C4a distinct case-sensitive directory roots are not silently merged
+PASS: C4c no TxF for new target: Skip
+PASS: C4c no TxF for new target: Number
+PASS: C4c no TxF for new target: Overwrite
+PASS: C4c unavailable TxF rejects only existing overwrite and preserves both files
+PASS: C4c existing local overwrite copies encoded bytes without re-encoding
+PASS: C4c late source hardlink under new-target Overwrite cannot activate TxF
+PASS: C4b injected lost reply after real local rename: no deletion or retry Skip
+PASS: C4b injected lost reply after real local rename: no deletion or retry Number
+PASS: C4b injected lost reply after real local rename: no deletion or retry Overwrite
+PASS: C4b injected ambiguous failure retains owned temp and publishes nothing
+PASS: C4b uncertain publication takes precedence over cancel in TaskService
+PASS: C4c native lab: path check then ordinary replacement loses a late source alias
+PASS: C4c native lab: guarded target and ordinary rename
+PASS: C4c native lab: guarded target and FileRenameInfoEx POSIX
+PASS: C4c native lab: record ReplaceFile behavior against a pinned source alias
+PASS: C4d actual Windows SMB loopback: scoped integration lab (not remote-server qualification)
+RESULT: 21 passed, 0 failed
+REPORT: D:\Projects\RadimHub\TestResults\image-batch-c4\20261117-165628-d19d49494a2447cca48d85e072b14408.json

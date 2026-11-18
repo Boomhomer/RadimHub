@@ -1,0 +1,9 @@
+{
+  "expectedCount": 42,
+  "recordedCount": 42,
+  "namesMatch": true,
+  "currentArchivesRehashed": false,
+  "historicalVerification": "docs/evidence/image-engine-phase-b/source-kit-verified.log",
+  "manifestComplete": true,
+  "nativeRebuildTested": false
+}

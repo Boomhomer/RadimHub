@@ -1,0 +1,83 @@
+using System.Diagnostics;
+using System.Text.Json;
+using ImageMagick;
+using RadimHub.ImageProcessing;
+
+internal static class Program
+{
+    internal static void Check(bool value, string message = "Assertion failed") { if (!value) throw new InvalidOperationException(message); }
+    internal static readonly List<object> Evidence = [];
+    private static async Task<int> Main(string[] args)
+    {
+        var results = new List<object>(); int failed = 0;
+        if (args.Length > 0 && args[0].StartsWith("--c4-child", StringComparison.Ordinal)) return await C4Children.Run(args);
+        async Task Test(string name, Func<Task> action)
+        {
+            var watch = Stopwatch.StartNew(); string? error = null;
+            try { await action(); Console.WriteLine("PASS: " + name); }
+            catch (Exception e) { error = e.ToString(); failed++; Console.WriteLine("FAIL: " + name + " | " + e); }
+            results.Add(new { name, passed = error is null, milliseconds = watch.Elapsed.TotalMilliseconds, error });
+        }
+        if (args.Contains("--csv-safety")) await CsvSafetyTests.Run(Test);
+        else if (args.Contains("--e1")) await E1Tests.Run(Test);
+        else if (args.Contains("--e1-symlinks"))
+            await BatchTests.Run((name, action) => name is "C1 real symlink and junction aliases, recursive junction cycle" or
+                "C1 source symlink node is retained and output symlinks are refused" ? Test(name, action) : Task.CompletedTask);
+        else if (args.Contains("--d2d")) await D2dTests.Run(Test);
+        else if (args.Contains("--d2")) await D2Tests.Run(Test);
+        else if (args.Contains("--c4")) await C4Tests.Run(Test);
+        else
+        {
+        await Test("C1 real NTFS pins, snapshot, conversion and atomic rename", async () =>
+        {
+            using var t = new TestDirectory();
+            string source = t.Image("input.png");
+            var inputs = new List<ImageBatchInput> { new(source) };
+            var request = t.Request(inputs); inputs.Clear();
+            var result = await new ImageBatchEngine().RunAsync(request);
+            Check(result.Error is null, result.Error?.ToString() ?? "");
+            Check(result.Items.Length == 1 && result.Items[0].State == BatchItemState.Completed, JsonSerializer.Serialize(result));
+            using var decoded = new MagickImage(result.Items[0].Image!.OutputPath!);
+            Check(decoded.Width == 32 && decoded.Height == 24);
+            t.CleanTemps();
+        });
+        await BatchTests.Run(Test);
+        }
+        string resultsDirectory = args.Contains("--csv-safety") ? "TestResults/image-converter-e1a" : args.Contains("--e1") || args.Contains("--e1-symlinks") ? "TestResults/image-converter-e1" : args.Contains("--d2d") ? "TestResults/image-batch-d2d" : args.Contains("--d2") ? "TestResults/image-batch-d2" : args.Contains("--c4") ? "TestResults/image-batch-c4" : "TestResults/image-batch";
+        Directory.CreateDirectory(resultsDirectory);
+        string report = Path.GetFullPath(resultsDirectory + "/" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".json");
+        await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new { atUtc = DateTime.UtcNow, runtime = Environment.Version.ToString(),
+            os = Environment.OSVersion.ToString(),
+            selfContainedRuntime = string.Equals(Path.GetDirectoryName(typeof(object).Assembly.Location), Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase),
+            systemOnlyPath = string.Equals(Environment.GetEnvironmentVariable("PATH"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32"), StringComparison.OrdinalIgnoreCase),
+            results, evidence = Evidence, passed = results.Count - failed, failed }, new JsonSerializerOptions { WriteIndented = true }));
+        Console.WriteLine($"RESULT: {results.Count - failed} passed, {failed} failed\nREPORT: {report}");
+        return failed == 0 ? 0 : 1;
+    }
+}
+
+internal sealed class TestDirectory : IDisposable
+{
+    internal string Root { get; } = Directory.CreateTempSubdirectory("RadimHub.ImageBatch.Tests-").FullName;
+    internal string PathOf(string name) => Path.Combine(Root, name);
+    internal string Image(string name, string color = "#2c7fa1")
+    {
+        string path = PathOf(name); Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var image = new MagickImage(new MagickColor(color), 32, 24); image.Write(path, MagickFormat.Png); return path;
+    }
+    internal ImageBatchRequest Request(IEnumerable<ImageBatchInput> inputs, ImageBatchSettings? settings = null) =>
+        new(inputs, settings ?? new() { OutputDirectory = PathOf("out"), Conversion = new() { Format = ImageFileFormat.WebP, WebPLossless = true } });
+    internal void CleanTemps() => Program.Check(!Directory.EnumerateFiles(Root, ".radimhub-*.tmp",
+        new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }).Any(), "Owned temporary file leaked");
+    public void Dispose()
+    {
+        // Never traverse junctions when removing this test's own temporary tree.
+        void Unlink(string path)
+        {
+            foreach (string directory in Directory.EnumerateDirectories(path))
+                if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) Directory.Delete(directory);
+                else Unlink(directory);
+        }
+        Unlink(Root); Directory.Delete(Root, recursive: true);
+    }
+}

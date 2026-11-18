@@ -1,0 +1,2 @@
+PASS: D2d: private Excel CSV formula probe (harmless arithmetic only)
+RESULT: 1 passed, 0 failed

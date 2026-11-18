@@ -1,0 +1,243 @@
+{
+  "passed": 1,
+  "failed": 0,
+  "rounds": 8,
+  "milliseconds": 148364.1955,
+  "completed": 1216,
+  "failedItems": 6,
+  "canceledItems": 394,
+  "canceledRounds": 2,
+  "meter": {
+    "peakPrivateBytes": 205729792,
+    "peakWorkingSetBytes": 231981056,
+    "peakManagedHeapBytes": 10183424,
+    "peakHandles": 756,
+    "sampleIntervalMs": 25,
+    "final": {
+      "privateBytes": 35299328,
+      "workingSetBytes": 69414912,
+      "managedHeapBytes": 5832648,
+      "managedAllocatedBytes": 2710392496,
+      "handles": 317,
+      "nonManagedPrivateProxyBytes": 29466680
+    }
+  },
+  "roundMeasurements": [
+    {
+      "round": 0,
+      "cancel": false,
+      "milliseconds": 23149.1828,
+      "completed": 201,
+      "failed": 1,
+      "canceled": 0,
+      "PeakActive": 2,
+      "PeakQueued": 3,
+      "before": {
+        "privateBytes": 15175680,
+        "workingSetBytes": 38629376,
+        "managedHeapBytes": 1843312,
+        "managedAllocatedBytes": 1847728,
+        "handles": 256,
+        "nonManagedPrivateProxyBytes": 13332368
+      },
+      "after": {
+        "privateBytes": 32501760,
+        "workingSetBytes": 65605632,
+        "managedHeapBytes": 1736896,
+        "managedAllocatedBytes": 401799416,
+        "handles": 304,
+        "nonManagedPrivateProxyBytes": 30764864
+      },
+      "imagesPerSecond": 8.681218704206572
+    },
+    {
+      "round": 1,
+      "cancel": false,
+      "milliseconds": 26928.386,
+      "completed": 201,
+      "failed": 1,
+      "canceled": 0,
+      "PeakActive": 2,
+      "PeakQueued": 3,
+      "before": {
+        "privateBytes": 32681984,
+        "workingSetBytes": 66609152,
+        "managedHeapBytes": 1745120,
+        "managedAllocatedBytes": 401799416,
+        "handles": 307,
+        "nonManagedPrivateProxyBytes": 30936864
+      },
+      "after": {
+        "privateBytes": 30449664,
+        "workingSetBytes": 64905216,
+        "managedHeapBytes": 4736600,
+        "managedAllocatedBytes": 801557056,
+        "handles": 311,
+        "nonManagedPrivateProxyBytes": 25713064
+      },
+      "imagesPerSecond": 7.463164659697923
+    },
+    {
+      "round": 2,
+      "cancel": false,
+      "milliseconds": 19208.8523,
+      "completed": 201,
+      "failed": 1,
+      "canceled": 0,
+      "PeakActive": 2,
+      "PeakQueued": 3,
+      "before": {
+        "privateBytes": 30449664,
+        "workingSetBytes": 64905216,
+        "managedHeapBytes": 4736600,
+        "managedAllocatedBytes": 801565256,
+        "handles": 311,
+        "nonManagedPrivateProxyBytes": 25713064
+      },
+      "after": {
+        "privateBytes": 30810112,
+        "workingSetBytes": 65388544,
+        "managedHeapBytes": 3610704,
+        "managedAllocatedBytes": 1200995592,
+        "handles": 312,
+        "nonManagedPrivateProxyBytes": 27199408
+      },
+      "imagesPerSecond": 10.46224548030865
+    },
+    {
+      "round": 3,
+      "cancel": true,
+      "milliseconds": 2260.5738,
+      "completed": 5,
+      "failed": 0,
+      "canceled": 197,
+      "PeakActive": 2,
+      "PeakQueued": 3,
+      "before": {
+        "privateBytes": 30810112,
+        "workingSetBytes": 65388544,
+        "managedHeapBytes": 3618928,
+        "managedAllocatedBytes": 1201003792,
+        "handles": 312,
+        "nonManagedPrivateProxyBytes": 27191184
+      },
+      "after": {
+        "privateBytes": 32641024,
+        "workingSetBytes": 67059712,
+        "managedHeapBytes": 6426976,
+        "managedAllocatedBytes": 1355543288,
+        "handles": 312,
+        "nonManagedPrivateProxyBytes": 26214048
+      },
+      "imagesPerSecond": 2.2048261439464847
+    },
+    {
+      "round": 4,
+      "cancel": false,
+      "milliseconds": 23493.7097,
+      "completed": 201,
+      "failed": 1,
+      "canceled": 0,
+      "PeakActive": 2,
+      "PeakQueued": 3,
+      "before": {
+        "privateBytes": 32641024,
+        "workingSetBytes": 67059712,
+        "managedHeapBytes": 6435200,
+        "managedAllocatedBytes": 1355543288,
+        "handles": 312,
+        "nonManagedPrivateProxyBytes": 26205824
+      },
+      "after": {
+        "privateBytes": 30269440,
+        "workingSetBytes": 64765952,
+        "managedHeapBytes": 3576448,
+        "managedAllocatedBytes": 1754839752,
+        "handles": 310,
+        "nonManagedPrivateProxyBytes": 26692992
+      },
+      "imagesPerSecond": 8.554177549428239
+    },
+    {
+      "round": 5,
+      "cancel": false,
+      "milliseconds": 21825.573,
+      "completed": 201,
+      "failed": 1,
+      "canceled": 0,
+      "PeakActive": 2,
+      "PeakQueued": 3,
+      "before": {
+        "privateBytes": 30269440,
+        "workingSetBytes": 64765952,
+        "managedHeapBytes": 3584672,
+        "managedAllocatedBytes": 1754847952,
+        "handles": 310,
+        "nonManagedPrivateProxyBytes": 26684768
+      },
+      "after": {
+        "privateBytes": 31174656,
+        "workingSetBytes": 65875968,
+        "managedHeapBytes": 3985240,
+        "managedAllocatedBytes": 2154206800,
+        "handles": 313,
+        "nonManagedPrivateProxyBytes": 27189416
+      },
+      "imagesPerSecond": 9.208086257320657
+    },
+    {
+      "round": 6,
+      "cancel": false,
+      "milliseconds": 29550.7161,
+      "completed": 201,
+      "failed": 1,
+      "canceled": 0,
+      "PeakActive": 2,
+      "PeakQueued": 3,
+      "before": {
+        "privateBytes": 31174656,
+        "workingSetBytes": 65875968,
+        "managedHeapBytes": 3985240,
+        "managedAllocatedBytes": 2154215000,
+        "handles": 313,
+        "nonManagedPrivateProxyBytes": 27189416
+      },
+      "after": {
+        "privateBytes": 35143680,
+        "workingSetBytes": 68116480,
+        "managedHeapBytes": 2725128,
+        "managedAllocatedBytes": 2555436040,
+        "handles": 317,
+        "nonManagedPrivateProxyBytes": 32418552
+      },
+      "imagesPerSecond": 6.801027495173656
+    },
+    {
+      "round": 7,
+      "cancel": true,
+      "milliseconds": 1864.419,
+      "completed": 5,
+      "failed": 0,
+      "canceled": 197,
+      "PeakActive": 2,
+      "PeakQueued": 3,
+      "before": {
+        "privateBytes": 35143680,
+        "workingSetBytes": 68120576,
+        "managedHeapBytes": 2725128,
+        "managedAllocatedBytes": 2555444240,
+        "handles": 317,
+        "nonManagedPrivateProxyBytes": 32418552
+      },
+      "after": {
+        "privateBytes": 35299328,
+        "workingSetBytes": 69414912,
+        "managedHeapBytes": 5824424,
+        "managedAllocatedBytes": 2710384296,
+        "handles": 317,
+        "nonManagedPrivateProxyBytes": 29474904
+      },
+      "imagesPerSecond": 2.6770398749372637
+    }
+  ]
+}

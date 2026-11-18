@@ -1,0 +1,14 @@
+FAIL: D2d same-name roots: selected retry preserves destination and existing hashes Skip | System.InvalidOperationException: Expected C:\Users\Amend\AppData\Local\Temp\RadimHub.ImageBatch.Tests-g33wnblx.wso\out\photos (2)\same.png; actual requested C:\Users\Amend\AppData\Local\Temp\RadimHub.ImageBatch.Tests-g33wnblx.wso\out\photos\same.png; actual output ; state Skipped; first-output hash preserved: True
+   at Program.Check(Boolean value, String message) in D:\Projects\RadimHub\tests\RadimHub.ImageBatch.Tests\Program.cs:line 8
+   at D2dTests.Retry(BatchCollisionPolicy policy) in D:\Projects\RadimHub\tests\RadimHub.ImageBatch.Tests\D2dTests.cs:line 35
+   at Program.<>c__DisplayClass2_0.<<Main>g__Test|0>d.MoveNext() in D:\Projects\RadimHub\tests\RadimHub.ImageBatch.Tests\Program.cs:line 17
+FAIL: D2d same-name roots: selected retry preserves destination and existing hashes Number | System.InvalidOperationException: Expected C:\Users\Amend\AppData\Local\Temp\RadimHub.ImageBatch.Tests-1hfscbre.vsb\out\photos (2)\same.png; actual requested C:\Users\Amend\AppData\Local\Temp\RadimHub.ImageBatch.Tests-1hfscbre.vsb\out\photos\same.png; actual output C:\Users\Amend\AppData\Local\Temp\RadimHub.ImageBatch.Tests-1hfscbre.vsb\out\photos\same (1).png; state Completed; first-output hash preserved: True
+   at Program.Check(Boolean value, String message) in D:\Projects\RadimHub\tests\RadimHub.ImageBatch.Tests\Program.cs:line 8
+   at D2dTests.Retry(BatchCollisionPolicy policy) in D:\Projects\RadimHub\tests\RadimHub.ImageBatch.Tests\D2dTests.cs:line 35
+   at Program.<>c__DisplayClass2_0.<<Main>g__Test|0>d.MoveNext() in D:\Projects\RadimHub\tests\RadimHub.ImageBatch.Tests\Program.cs:line 17
+FAIL: D2d same-name roots: selected retry preserves destination and existing hashes Overwrite | System.InvalidOperationException: Expected C:\Users\Amend\AppData\Local\Temp\RadimHub.ImageBatch.Tests-pa1gsrei.cue\out\photos (2)\same.png; actual requested C:\Users\Amend\AppData\Local\Temp\RadimHub.ImageBatch.Tests-pa1gsrei.cue\out\photos\same.png; actual output C:\Users\Amend\AppData\Local\Temp\RadimHub.ImageBatch.Tests-pa1gsrei.cue\out\photos\same.png; state Completed; first-output hash preserved: False
+   at Program.Check(Boolean value, String message) in D:\Projects\RadimHub\tests\RadimHub.ImageBatch.Tests\Program.cs:line 8
+   at D2dTests.Retry(BatchCollisionPolicy policy) in D:\Projects\RadimHub\tests\RadimHub.ImageBatch.Tests\D2dTests.cs:line 35
+   at Program.<>c__DisplayClass2_0.<<Main>g__Test|0>d.MoveNext() in D:\Projects\RadimHub\tests\RadimHub.ImageBatch.Tests\Program.cs:line 17
+RESULT: 0 passed, 3 failed
+REPORT: D:\Projects\RadimHub\TestResults\image-batch-d2d\20261117-191829-84b43a8f475c40e5906f99a0ab1f79c7.json

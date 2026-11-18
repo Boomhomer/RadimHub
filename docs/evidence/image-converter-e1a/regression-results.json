@@ -1,0 +1,29 @@
+{
+  "groups": [
+    {
+      "suite": "csv-safety.log",
+      "passed": 12,
+      "failed": 0
+    },
+    {
+      "suite": "d2-engine.log",
+      "passed": 18,
+      "failed": 0
+    },
+    {
+      "suite": "batch-ui.log",
+      "passed": 22,
+      "failed": 0
+    },
+    {
+      "suite": "excel.log",
+      "passed": 1,
+      "failed": 0
+    }
+  ],
+  "passed": 53,
+  "failed": 0,
+  "wholeRegressionRepeated": false,
+  "unchangedEvidence": "docs/evidence/image-converter-e1/coverage.json",
+  "note": "Only relevant CSV/D2/UI suites rerun. Unchanged image-format matrix, C safety and D3b evidence reused; current-host symlink assertions remain unverified."
+}

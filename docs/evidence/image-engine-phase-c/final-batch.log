@@ -1,0 +1,39 @@
+PASS: C1 real NTFS pins, snapshot, conversion and atomic rename
+PASS: C1 case-insensitive paths and real hardlink deduplication
+PASS: C1 real symlink and junction aliases, recursive junction cycle
+PASS: C1 folder filtering and optional recursion
+PASS: C1 preserved tree with equal root names and nested paths
+PASS: C1 Converted beside each source and identical basenames
+PASS: C1 whole-batch source protection Skip
+PASS: C1 whole-batch source protection Number
+PASS: C1 whole-batch source protection Overwrite
+PASS: C1 hardlink and junction destination aliases never overwrite a source
+PASS: C1 source symlink node is retained and output symlinks are refused
+PASS: C1 invalid settings and incomplete enumeration never publish
+PASS: C1 source and enumeration limits fail closed before outputs
+PASS: C2 output junction cannot be repointed or renamed during publication
+PASS: C1 all source bytes and directory names stay pinned until batch exit
+PASS: C2 12 concurrent batches targeting one name Skip
+PASS: C2 12 concurrent batches targeting one name Number
+PASS: C2 12 concurrent batches targeting one name Overwrite
+PASS: C2 target guard blocks late external hardlink swap after identity check
+PASS: C2 late non-overwrite collision preserves the external winner
+PASS: C2 incomplete output preserves old target: write
+PASS: C2 incomplete output preserves old target: disk-full
+PASS: C2 incomplete output preserves old target: flush
+PASS: C2 incomplete output preserves old target: cancel-before-publish
+PASS: C2 read-only target and real ACL denied directory fail without damage
+PASS: C2 corrupt conversion never replaces a previous target
+PASS: C3 TaskService timeout waits for actual native read callback
+PASS: C3 TaskService timeout waits for actual native encode callback
+PASS: C3 TaskService observes real output write cancellation and cleanup
+PASS: C3 transaction rollback after isolated rename before commit I/O failure
+PASS: C3 transaction rollback after isolated rename before commit cancel
+PASS: C3 lifetime cancellation is recorded as Canceled through TaskService
+PASS: C3 batch item failure is visible in TaskService and result
+PASS: C3 module navigation preserves batch, shutdown and Dispose guard
+PASS: C3 producer and worker failures drain before returning
+PASS: C3 stress 2000 real sources, bounded queue and all origin hashes
+PASS: C3 cancellation with blocked producer drains queued items and preserves prior completions
+RESULT: 37 passed, 0 failed
+REPORT: D:\Projects\RadimHub\TestResults\image-batch\20261117-131622-8653cb6555b1467784bbde137faf7101.json

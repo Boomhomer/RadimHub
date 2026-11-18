@@ -1,0 +1,725 @@
+{
+  "atUtc": "2026-11-17T17:55:56.2839923Z",
+  "os": "Microsoft Windows 10.0.26300",
+  "runtime": ".NET 10.0.13",
+  "selfContainedRuntime": false,
+  "systemOnlyPath": false,
+  "results": [
+    {
+      "Name": "B1 valid signature, dimensions and native ping: Jpeg",
+      "Passed": true,
+      "Milliseconds": 22.0923,
+      "Error": null
+    },
+    {
+      "Name": "B1 valid signature, dimensions and native ping: Png",
+      "Passed": true,
+      "Milliseconds": 6.3167,
+      "Error": null
+    },
+    {
+      "Name": "B1 valid signature, dimensions and native ping: WebP",
+      "Passed": true,
+      "Milliseconds": 1.434,
+      "Error": null
+    },
+    {
+      "Name": "B1 valid signature, dimensions and native ping: Avif",
+      "Passed": true,
+      "Milliseconds": 27.3104,
+      "Error": null
+    },
+    {
+      "Name": "B1 relative stream offset",
+      "Passed": true,
+      "Milliseconds": 1.7214,
+      "Error": null
+    },
+    {
+      "Name": "B1 independent 16-bit PNG rejected before decode",
+      "Passed": true,
+      "Milliseconds": 14.107,
+      "Error": null
+    },
+    {
+      "Name": "B1 APNG rejected despite reader first-image behavior",
+      "Passed": true,
+      "Milliseconds": 4.4135,
+      "Error": null
+    },
+    {
+      "Name": "B1 WebP animation flag and frames rejected",
+      "Passed": true,
+      "Milliseconds": 9.6494,
+      "Error": null
+    },
+    {
+      "Name": "B1 AVIF sequence and primary-still variant rejected",
+      "Passed": true,
+      "Milliseconds": 41.8396,
+      "Error": null
+    },
+    {
+      "Name": "B1 high-depth AVIF rejected",
+      "Passed": true,
+      "Milliseconds": 11.6529,
+      "Error": null
+    },
+    {
+      "Name": "B1 own dimension and input-byte limits",
+      "Passed": true,
+      "Milliseconds": 2.1473,
+      "Error": null
+    },
+    {
+      "Name": "B1 PNG CRC and trailing bytes rejected",
+      "Passed": true,
+      "Milliseconds": 2.5705,
+      "Error": null
+    },
+    {
+      "Name": "B1 overflowing AVIF box rejected",
+      "Passed": true,
+      "Milliseconds": 2.2414,
+      "Error": null
+    },
+    {
+      "Name": "B1 already canceled token, caller stream remains open",
+      "Passed": true,
+      "Milliseconds": 3.2914,
+      "Error": null
+    },
+    {
+      "Name": "B2 public conversion matrix Jpeg -\u003E Jpeg",
+      "Passed": true,
+      "Milliseconds": 41.4499,
+      "Error": null
+    },
+    {
+      "Name": "B2 public conversion matrix Jpeg -\u003E Png",
+      "Passed": true,
+      "Milliseconds": 4.2823,
+      "Error": null
+    },
+    {
+      "Name": "B2 public conversion matrix Jpeg -\u003E WebP",
+      "Passed": true,
+      "Milliseconds": 3.7616,
+      "Error": null
+    },
+    {
+      "Name": "B2 public conversion matrix Jpeg -\u003E Avif",
+      "Passed": true,
+      "Milliseconds": 31.2602,
+      "Error": null
+    },
+    {
+      "Name": "B2 public conversion matrix Png -\u003E Jpeg",
+      "Passed": true,
+      "Milliseconds": 4.1315,
+      "Error": null
+    },
+    {
+      "Name": "B2 public conversion matrix Png -\u003E Png",
+      "Passed": true,
+      "Milliseconds": 3.3553,
+      "Error": null
+    },
+    {
+      "Name": "B2 public conversion matrix Png -\u003E WebP",
+      "Passed": true,
+      "Milliseconds": 3.4696,
+      "Error": null
+    },
+    {
+      "Name": "B2 public conversion matrix Png -\u003E Avif",
+      "Passed": true,
+      "Milliseconds": 22.3611,
+      "Error": null
+    },
+    {
+      "Name": "B2 public conversion matrix WebP -\u003E Jpeg",
+      "Passed": true,
+      "Milliseconds": 2.7842,
+      "Error": null
+    },
+    {
+      "Name": "B2 public conversion matrix WebP -\u003E Png",
+      "Passed": true,
+      "Milliseconds": 3.451,
+      "Error": null
+    },
+    {
+      "Name": "B2 public conversion matrix WebP -\u003E WebP",
+      "Passed": true,
+      "Milliseconds": 3.1288,
+      "Error": null
+    },
+    {
+      "Name": "B2 public conversion matrix WebP -\u003E Avif",
+      "Passed": true,
+      "Milliseconds": 20.8647,
+      "Error": null
+    },
+    {
+      "Name": "B2 public conversion matrix Avif -\u003E Jpeg",
+      "Passed": true,
+      "Milliseconds": 11.0789,
+      "Error": null
+    },
+    {
+      "Name": "B2 public conversion matrix Avif -\u003E Png",
+      "Passed": true,
+      "Milliseconds": 10.9441,
+      "Error": null
+    },
+    {
+      "Name": "B2 public conversion matrix Avif -\u003E WebP",
+      "Passed": true,
+      "Milliseconds": 11.061,
+      "Error": null
+    },
+    {
+      "Name": "B2 public conversion matrix Avif -\u003E Avif",
+      "Passed": true,
+      "Milliseconds": 33.4756,
+      "Error": null
+    },
+    {
+      "Name": "B2 exact dimensions: none",
+      "Passed": true,
+      "Milliseconds": 4.6253,
+      "Error": null
+    },
+    {
+      "Name": "B2 exact dimensions: fit",
+      "Passed": true,
+      "Milliseconds": 6.0387,
+      "Error": null
+    },
+    {
+      "Name": "B2 exact dimensions: width",
+      "Passed": true,
+      "Milliseconds": 3.1355,
+      "Error": null
+    },
+    {
+      "Name": "B2 exact dimensions: height",
+      "Passed": true,
+      "Milliseconds": 3.5586,
+      "Error": null
+    },
+    {
+      "Name": "B2 exact dimensions: percent",
+      "Passed": true,
+      "Milliseconds": 3.8337,
+      "Error": null
+    },
+    {
+      "Name": "B2 exact dimensions: pad",
+      "Passed": true,
+      "Milliseconds": 4.9038,
+      "Error": null
+    },
+    {
+      "Name": "B2 exact dimensions: crop",
+      "Passed": true,
+      "Milliseconds": 4.1402,
+      "Error": null
+    },
+    {
+      "Name": "B2 exact dimensions: fit-no-upscale",
+      "Passed": true,
+      "Milliseconds": 3.2098,
+      "Error": null
+    },
+    {
+      "Name": "B2 exact dimensions: pad-no-upscale",
+      "Passed": true,
+      "Milliseconds": 7.3528,
+      "Error": null
+    },
+    {
+      "Name": "B2 exact dimensions: width-explicit-upscale",
+      "Passed": true,
+      "Milliseconds": 12.5183,
+      "Error": null
+    },
+    {
+      "Name": "B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Width, Width = 384, Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }",
+      "Passed": true,
+      "Milliseconds": 2.8242,
+      "Error": null
+    },
+    {
+      "Name": "B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Height, Width = , Height = 256, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }",
+      "Passed": true,
+      "Milliseconds": 1.5952,
+      "Error": null
+    },
+    {
+      "Name": "B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Percentage, Width = , Height = , Percent = 200, AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }",
+      "Passed": true,
+      "Milliseconds": 1.5864,
+      "Error": null
+    },
+    {
+      "Name": "B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = FillCrop, Width = 300, Height = 300, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }",
+      "Passed": true,
+      "Milliseconds": 1.4102,
+      "Error": null
+    },
+    {
+      "Name": "B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = None, Width = 20, Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }",
+      "Passed": true,
+      "Milliseconds": 0.1116,
+      "Error": null
+    },
+    {
+      "Name": "B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Width, Width = 60, Height = 40, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }",
+      "Passed": true,
+      "Milliseconds": 0.0872,
+      "Error": null
+    },
+    {
+      "Name": "B2 alpha/white composite: Jpeg",
+      "Passed": true,
+      "Milliseconds": 10.9207,
+      "Error": null
+    },
+    {
+      "Name": "B2 alpha/white composite: Png",
+      "Passed": true,
+      "Milliseconds": 4.7769,
+      "Error": null
+    },
+    {
+      "Name": "B2 alpha/white composite: WebP",
+      "Passed": true,
+      "Milliseconds": 4.4722,
+      "Error": null
+    },
+    {
+      "Name": "B2 alpha/white composite: Avif",
+      "Passed": true,
+      "Milliseconds": 34.2216,
+      "Error": null
+    },
+    {
+      "Name": "B2 EXIF orientation before width resize and GPS stripping",
+      "Passed": true,
+      "Milliseconds": 28.2706,
+      "Error": null
+    },
+    {
+      "Name": "B2 ICC AdobeRGB -\u003E sRGB transforms samples",
+      "Passed": true,
+      "Milliseconds": 16.879,
+      "Error": null
+    },
+    {
+      "Name": "B2 profiled CMYK and refusal without profile",
+      "Passed": true,
+      "Milliseconds": 146.8017,
+      "Error": null
+    },
+    {
+      "Name": "B2 optional white trim, padding and all-white protection",
+      "Passed": true,
+      "Milliseconds": 44.7174,
+      "Error": null
+    },
+    {
+      "Name": "B2 safe file create, collision and source refusal",
+      "Passed": true,
+      "Milliseconds": 22.381,
+      "Error": null
+    },
+    {
+      "Name": "B3 EXIF orientation content and geometry 1",
+      "Passed": true,
+      "Milliseconds": 9.0132,
+      "Error": null
+    },
+    {
+      "Name": "B3 EXIF orientation content and geometry 2",
+      "Passed": true,
+      "Milliseconds": 6.266,
+      "Error": null
+    },
+    {
+      "Name": "B3 EXIF orientation content and geometry 3",
+      "Passed": true,
+      "Milliseconds": 11.2893,
+      "Error": null
+    },
+    {
+      "Name": "B3 EXIF orientation content and geometry 4",
+      "Passed": true,
+      "Milliseconds": 6.3765,
+      "Error": null
+    },
+    {
+      "Name": "B3 EXIF orientation content and geometry 5",
+      "Passed": true,
+      "Milliseconds": 7.4714,
+      "Error": null
+    },
+    {
+      "Name": "B3 EXIF orientation content and geometry 6",
+      "Passed": true,
+      "Milliseconds": 6.7521,
+      "Error": null
+    },
+    {
+      "Name": "B3 EXIF orientation content and geometry 7",
+      "Passed": true,
+      "Milliseconds": 6.7515,
+      "Error": null
+    },
+    {
+      "Name": "B3 EXIF orientation content and geometry 8",
+      "Passed": true,
+      "Milliseconds": 8.0627,
+      "Error": null
+    },
+    {
+      "Name": "B3 orientation normalized exactly once for Png",
+      "Passed": true,
+      "Milliseconds": 12.9822,
+      "Error": null
+    },
+    {
+      "Name": "B3 orientation normalized exactly once for WebP",
+      "Passed": true,
+      "Milliseconds": 6.5116,
+      "Error": null
+    },
+    {
+      "Name": "B3 orientation normalized exactly once for Avif",
+      "Passed": true,
+      "Milliseconds": 18.5861,
+      "Error": null
+    },
+    {
+      "Name": "B3 grayscale samples become neutral sRGB",
+      "Passed": true,
+      "Milliseconds": 11.7641,
+      "Error": null
+    },
+    {
+      "Name": "B3 transparent padding and central fill/crop anchor",
+      "Passed": true,
+      "Milliseconds": 28.3795,
+      "Error": null
+    },
+    {
+      "Name": "B3 alpha-aware resize has no hidden-blue halo",
+      "Passed": true,
+      "Milliseconds": 14.5969,
+      "Error": null
+    },
+    {
+      "Name": "B3 public lossless exact RGBA including hidden color: Png",
+      "Passed": true,
+      "Milliseconds": 13.5693,
+      "Error": null
+    },
+    {
+      "Name": "B3 public lossless exact RGBA including hidden color: WebP",
+      "Passed": true,
+      "Milliseconds": 10.6407,
+      "Error": null
+    },
+    {
+      "Name": "B3 PNG compression changes bytes without changing pixels",
+      "Passed": true,
+      "Milliseconds": 63.4338,
+      "Error": null
+    },
+    {
+      "Name": "B3 lossy quality controls real encoding: Jpeg",
+      "Passed": true,
+      "Milliseconds": 36.1409,
+      "Error": null
+    },
+    {
+      "Name": "B3 lossy quality controls real encoding: WebP",
+      "Passed": true,
+      "Milliseconds": 34.1852,
+      "Error": null
+    },
+    {
+      "Name": "B3 lossy quality controls real encoding: Avif",
+      "Passed": true,
+      "Milliseconds": 96.2911,
+      "Error": null
+    },
+    {
+      "Name": "B3 trim threshold, zero padding, transparent and single-pixel protection",
+      "Passed": true,
+      "Milliseconds": 37.9475,
+      "Error": null
+    },
+    {
+      "Name": "B3 explicit metadata/GPS opt-in and stale XMP geometry removal",
+      "Passed": true,
+      "Milliseconds": 33.5887,
+      "Error": null
+    },
+    {
+      "Name": "B3 downloader presets: product photo and unchanged-size label",
+      "Passed": true,
+      "Milliseconds": 295.4621,
+      "Error": null
+    },
+    {
+      "Name": "B3 24 MP production conversion stays bounded and source unchanged",
+      "Passed": true,
+      "Milliseconds": 4096.476,
+      "Error": null
+    },
+    {
+      "Name": "B3 bounded header mutation/truncation corpus without native decode",
+      "Passed": true,
+      "Milliseconds": 18.1712,
+      "Error": null
+    },
+    {
+      "Name": "B3 public conversion refuses truncated payload: Jpeg",
+      "Passed": true,
+      "Milliseconds": 2.2485,
+      "Error": null
+    },
+    {
+      "Name": "B3 public conversion refuses truncated payload: Png",
+      "Passed": true,
+      "Milliseconds": 0.7571,
+      "Error": null
+    },
+    {
+      "Name": "B3 public conversion refuses truncated payload: WebP",
+      "Passed": true,
+      "Milliseconds": 0.5047,
+      "Error": null
+    },
+    {
+      "Name": "B3 public conversion refuses truncated payload: Avif",
+      "Passed": true,
+      "Milliseconds": 0.4952,
+      "Error": null
+    },
+    {
+      "Name": "B3 JPEG complete marker plus corrupt entropy is not a successful conversion",
+      "Passed": true,
+      "Milliseconds": 5.9491,
+      "Error": null
+    },
+    {
+      "Name": "B3 concatenated JPEG refused",
+      "Passed": true,
+      "Milliseconds": 1.6032,
+      "Error": null
+    },
+    {
+      "Name": "B3 progressive JPEG remains supported",
+      "Passed": true,
+      "Milliseconds": 13.4094,
+      "Error": null
+    },
+    {
+      "Name": "B3 compressed PNG ICC expansion bounded before native ping",
+      "Passed": true,
+      "Milliseconds": 4.2161,
+      "Error": null
+    },
+    {
+      "Name": "B3 compressed PNG text expansion bounded",
+      "Passed": true,
+      "Milliseconds": 2.042,
+      "Error": null
+    },
+    {
+      "Name": "B3 container entry budget",
+      "Passed": true,
+      "Milliseconds": 2.0004,
+      "Error": null
+    },
+    {
+      "Name": "B3 malformed AVIF property/offset structure: ispe",
+      "Passed": true,
+      "Milliseconds": 1.7056,
+      "Error": null
+    },
+    {
+      "Name": "B3 malformed AVIF property/offset structure: av1C",
+      "Passed": true,
+      "Milliseconds": 0.3162,
+      "Error": null
+    },
+    {
+      "Name": "B3 malformed AVIF property/offset structure: iloc",
+      "Passed": true,
+      "Milliseconds": 0.2209,
+      "Error": null
+    },
+    {
+      "Name": "B3 malformed AVIF property/offset structure: ipma",
+      "Passed": true,
+      "Milliseconds": 0.2106,
+      "Error": null
+    },
+    {
+      "Name": "B3 unknown essential AVIF property fails closed",
+      "Passed": true,
+      "Milliseconds": 1.708,
+      "Error": null
+    },
+    {
+      "Name": "B3 AVIF HDR transfer rejected before decode",
+      "Passed": true,
+      "Milliseconds": 2.7334,
+      "Error": null
+    },
+    {
+      "Name": "B3 non-image input including PDF refused",
+      "Passed": true,
+      "Milliseconds": 1.7489,
+      "Error": null
+    },
+    {
+      "Name": "B3 maximum output size is enforced and no final file published",
+      "Passed": true,
+      "Milliseconds": 6.3351,
+      "Error": null
+    },
+    {
+      "Name": "B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 0, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }",
+      "Passed": true,
+      "Milliseconds": 0.7935,
+      "Error": null
+    },
+    {
+      "Name": "B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 101, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }",
+      "Passed": true,
+      "Milliseconds": 0.0875,
+      "Error": null
+    },
+    {
+      "Name": "B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 10, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }",
+      "Passed": true,
+      "Milliseconds": 0.0856,
+      "Error": null
+    },
+    {
+      "Name": "B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = True, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }",
+      "Passed": true,
+      "Milliseconds": 0.0849,
+      "Error": null
+    },
+    {
+      "Name": "B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = True }",
+      "Passed": true,
+      "Milliseconds": 0.086,
+      "Error": null
+    },
+    {
+      "Name": "B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 0, G = 0, B = 0, A = 0 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }",
+      "Passed": true,
+      "Milliseconds": 0.0874,
+      "Error": null
+    },
+    {
+      "Name": "B3 options validation ImageConversionOptions { Format = 99, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }",
+      "Passed": true,
+      "Milliseconds": 0.0848,
+      "Error": null
+    },
+    {
+      "Name": "B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = Percentage, Width = , Height = , Percent = NaN, AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }",
+      "Passed": true,
+      "Milliseconds": 0.0878,
+      "Error": null
+    },
+    {
+      "Name": "B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = Fit, Width = 0, Height = 90, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }",
+      "Passed": true,
+      "Milliseconds": 0.0875,
+      "Error": null
+    },
+    {
+      "Name": "B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = True, Threshold = 250, Padding = -1 }, Metadata = Remove, PreserveGps = False }",
+      "Passed": true,
+      "Milliseconds": 0.0874,
+      "Error": null
+    },
+    {
+      "Name": "B3 non-seekable input and write-only non-seekable output",
+      "Passed": true,
+      "Milliseconds": 24.8596,
+      "Error": null
+    },
+    {
+      "Name": "B3 non-seekable oversized input stops spooling and leaves caller open",
+      "Passed": true,
+      "Milliseconds": 2.636,
+      "Error": null
+    },
+    {
+      "Name": "B3 caller output failure leaves source open and no owned spool",
+      "Passed": true,
+      "Milliseconds": 4.9473,
+      "Error": null
+    },
+    {
+      "Name": "B3 cancel inside native read does not complete/dispose until actual return",
+      "Passed": true,
+      "Milliseconds": 41.0996,
+      "Error": null
+    },
+    {
+      "Name": "B3 pre-canceled file conversion never publishes",
+      "Passed": true,
+      "Milliseconds": 0.8783,
+      "Error": null
+    },
+    {
+      "Name": "B3 caller native-read IO error retains structured IO classification",
+      "Passed": true,
+      "Milliseconds": 2.4206,
+      "Error": null
+    },
+    {
+      "Name": "B3 atomic parallel collision, one winner and no source changes",
+      "Passed": true,
+      "Milliseconds": 20.937,
+      "Error": null
+    },
+    {
+      "Name": "B3 hardlink identity is refused without touching source",
+      "Passed": true,
+      "Milliseconds": 1.9939,
+      "Error": null
+    },
+    {
+      "Name": "B3 missing destination directory and invalid Windows device/ADS paths",
+      "Passed": true,
+      "Milliseconds": 0.9725,
+      "Error": null
+    },
+    {
+      "Name": "B3 owned temporary files and native cache released",
+      "Passed": true,
+      "Milliseconds": 0.3694,
+      "Error": null
+    },
+    {
+      "Name": "B3 UI-free assembly and public API",
+      "Passed": true,
+      "Milliseconds": 5.0906,
+      "Error": null
+    }
+  ],
+  "passed": 119,
+  "failed": 0
+}

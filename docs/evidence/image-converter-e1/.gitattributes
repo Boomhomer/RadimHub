@@ -1,0 +1,3 @@
+# Preserve downloaded vendor/license evidence byte-for-byte, including whitespace.
+upstream-NOTICE.txt -text -whitespace
+native-*.txt -text

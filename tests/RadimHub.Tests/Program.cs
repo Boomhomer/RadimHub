@@ -20,6 +20,51 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("UI child: " + args[1], () => LifecycleTests.FailedCleanupChild(args[1]));
         }
+        else if (args.Contains("--image-final-captures"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            if (index < 0) throw new ArgumentException("--screenshots directory is required");
+            Run("E1: final live UI captures", () => ImageRedesignTests.FinalCaptures(args[index + 1]));
+        }
+        else if (args.Contains("--image-redesign"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            ImageRedesignTests.Register(Run, index >= 0 ? args[index + 1] : null);
+        }
+        else if (args.Contains("--image-batch-retry"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            ImageBatchRetryTests.Register(Run);
+        }
+        else if (args.Contains("--csv-excel-probe"))
+        {
+            Run("E1a: guarded CSV export and private Excel arithmetic comparison", ExcelCsvProbe.Run);
+        }
+        else if (args.Contains("--image-batch-layout"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("D2: minimum workspace layout", ImageBatchUiTests.MinimumLayout);
+        }
+        else if (args.Contains("--image-batch-ui"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            ImageBatchUiTests.Register(Run, index >= 0 ? args[index + 1] : null);
+        }
+        else if (args.Contains("--image-workspace"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            ImageWorkspaceTests.Register(Run, index >= 0 ? args[index + 1] : null);
+        }
         else if (args.Contains("--module-design"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
@@ -72,8 +117,8 @@ internal static class Program
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             ApplicationConfiguration.Initialize();
-            Run("UI: always home, open both modules, preserve drafts, themes and internal sidebar", Navigation);
-            Run("UI: demo work survives switching and shutdown releases controls", DemoAndClose);
+            Run("UI: always home, open both modules, preserve search, themes and internal sidebar", Navigation);
+            Run("UI: tracked work survives switching and shutdown releases controls", DemoAndClose);
             Run("UI: integrated Rozcestnik sidebar, group dialog, adding links and view preferences", RozcestnikIntegrationTests.Workspace);
             LifecycleTests.Register(Run, ui: true);
             UpstreamUiRegressionTests.Register(Run);
@@ -93,7 +138,7 @@ internal static class Program
             Run("Separated paths and traversal rejection", Paths);
             Run("Independent module versions and API compatibility", Versions);
             RozcestnikIntegrationTests.Register(Run);
-            Run("ImageConverter placeholder: independent draft, version and theme", () => Placeholder(new ImageConverterModule()));
+            Run("ImageConverter workspace: independent search, version and theme", () => Placeholder(new ImageConverterModule()));
             Run("Task progress, completion, failure and cancellation", Tasks);
             Run("Uncooperative task does not block shutdown indefinitely", BoundedStop);
             Run("Module host initializes once, preserves identity and disposes once", HostLifetime);
@@ -275,7 +320,7 @@ internal static class Program
     }
     private static TextBox Draft(Control root) => root is global::Rozcestnik.Form1
         ? (TextBox)root.GetType().GetField("_searchBox", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(root)!
-        : root.Controls.Find("Draft", true).OfType<TextBox>().Single();
+        : root.Controls.Find("ImageSearch", true).OfType<TextBox>().Single();
     private static readonly List<string> ModuleTestRoots = [];
     private static RozcestnikModule NewRozcestnik()
     {
@@ -314,8 +359,11 @@ internal static class Program
         using var host = new ModuleHost([a,b],new(temp.Root),tasks);
         using var form = new MainForm(host,tasks,new(temp.Root));
         form.Show(); form.OpenModule("ImageConverter");
-        Button demo = FindButtons(b.Screen).Single(button => button.Text.StartsWith("Spustit"));
-        demo.PerformClick(); Pump(() => tasks.Snapshot.Any(item => item.Progress > 0));
+        // The production demo button was removed in D1. Keep the original
+        // navigation/shutdown contract with the same synthetic tracked work.
+        tasks.Start("ImageConverter", "Navigation lifecycle fixture", async (token, progress) =>
+        { for (int step = 1; step <= 40; step++) { await Task.Delay(200, token); progress.Report(step / 40d); } });
+        Pump(() => tasks.Snapshot.Any(item => item.Progress > 0));
         double progress = tasks.Snapshot[0].Progress!.Value;
         form.ShowHome(); form.OpenModule("Rozcestnik");
         Pump(() => tasks.Snapshot[0].Progress > progress);

@@ -1,0 +1,34 @@
+{
+  "baseCommit": "5cb241a34deeff4d8c3ce99241d332ea521c1bfb",
+  "productionDiffEmpty": true,
+  "reused": {
+    "latestFullRun": "docs/evidence/image-converter-d3b/regression-results.json",
+    "passed": 381,
+    "failed": 2,
+    "historicalSymlinkEngineSuccess": "docs/evidence/image-converter-d2d/c37.json",
+    "functionalMatrix": "docs/evidence/image-converter-d2d/b119.json",
+    "retry": "docs/evidence/image-converter-d3/d2d-engine.json",
+    "ui": "docs/evidence/image-converter-d3b/d3b-ui.json"
+  },
+  "newlyExecuted": {
+    "soakPassed": 1,
+    "soakFailed": 0,
+    "uiCapturesPassed": 1,
+    "uiCapturesFailed": 0,
+    "symlinkFixtureError": 1314,
+    "wholeRegressionRerun": false
+  },
+  "unverified": [
+    "current-host engine symlink assertions",
+    "independent native rebuild/relink",
+    "remote SMB server",
+    "physical DPI transitions",
+    "manual native pickers and Explorer",
+    "hours-long endurance"
+  ],
+  "releaseBlockers": [
+    "CSV policy decision",
+    "distribution LGPL/source/relink decision"
+  ],
+  "fullRegressionGreenClaim": false
+}

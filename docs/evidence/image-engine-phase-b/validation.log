@@ -1,0 +1,450 @@
+  Zjišťují se projekty, které se mají obnovit...
+  Obnovil se projekt D:\Projects\RadimHub\src\RadimHub.ImageProcessing\RadimHub.ImageProcessing.csproj (v 246 ms).
+  Obnovil se projekt D:\Projects\RadimHub\tests\RadimHub.ImageProcessing.Tests\RadimHub.ImageProcessing.Tests.csproj (v 246 ms).
+  6 z 8 projektů jsou v aktuálním stavu pro obnovení.
+  RadimHub.Contracts -> D:\Projects\RadimHub\src\RadimHub.Contracts\bin\Release\net10.0-windows\RadimHub.Contracts.dll
+  RadimHub.ImageProcessing -> D:\Projects\RadimHub\src\RadimHub.ImageProcessing\bin\Release\net10.0\RadimHub.ImageProcessing.dll
+  Rozcestnik.Module -> D:\Projects\RadimHub\src\Modules\Rozcestnik\Rozcestnik.Module\bin\Release\net10.0-windows\Rozcestnik.Module.dll
+  RadimHub.Core -> D:\Projects\RadimHub\src\RadimHub.Core\bin\Release\net10.0-windows\RadimHub.Core.dll
+  ImageConverter.Module -> D:\Projects\RadimHub\src\Modules\ImageConverter\ImageConverter.Module\bin\Release\net10.0-windows\ImageConverter.Module.dll
+  RadimHub.ImageProcessing.Tests -> D:\Projects\RadimHub\tests\RadimHub.ImageProcessing.Tests\bin\Release\net10.0\win-x64\RadimHub.ImageProcessing.Tests.dll
+  RadimHub.Shell -> D:\Projects\RadimHub\src\RadimHub.Shell\bin\Release\net10.0-windows\RadimHub.Shell.dll
+  RadimHub.Tests -> D:\Projects\RadimHub\tests\RadimHub.Tests\bin\Release\net10.0-windows\RadimHub.Tests.dll
+
+Vytváření sestavení bylo úspěšně dokončeno.
+    0 upozornění
+    Počet chyb: 0
+
+Uplynulý čas 00:00:03.00
+PASS: B1 valid signature, dimensions and native ping: Jpeg
+PASS: B1 valid signature, dimensions and native ping: Png
+PASS: B1 valid signature, dimensions and native ping: WebP
+PASS: B1 valid signature, dimensions and native ping: Avif
+PASS: B1 relative stream offset
+PASS: B1 independent 16-bit PNG rejected before decode
+PASS: B1 APNG rejected despite reader first-image behavior
+PASS: B1 WebP animation flag and frames rejected
+PASS: B1 AVIF sequence and primary-still variant rejected
+PASS: B1 high-depth AVIF rejected
+PASS: B1 own dimension and input-byte limits
+PASS: B1 PNG CRC and trailing bytes rejected
+PASS: B1 overflowing AVIF box rejected
+PASS: B1 already canceled token, caller stream remains open
+PASS: B2 public conversion matrix Jpeg -> Jpeg
+PASS: B2 public conversion matrix Jpeg -> Png
+PASS: B2 public conversion matrix Jpeg -> WebP
+PASS: B2 public conversion matrix Jpeg -> Avif
+PASS: B2 public conversion matrix Png -> Jpeg
+PASS: B2 public conversion matrix Png -> Png
+PASS: B2 public conversion matrix Png -> WebP
+PASS: B2 public conversion matrix Png -> Avif
+PASS: B2 public conversion matrix WebP -> Jpeg
+PASS: B2 public conversion matrix WebP -> Png
+PASS: B2 public conversion matrix WebP -> WebP
+PASS: B2 public conversion matrix WebP -> Avif
+PASS: B2 public conversion matrix Avif -> Jpeg
+PASS: B2 public conversion matrix Avif -> Png
+PASS: B2 public conversion matrix Avif -> WebP
+PASS: B2 public conversion matrix Avif -> Avif
+PASS: B2 exact dimensions: none
+PASS: B2 exact dimensions: fit
+PASS: B2 exact dimensions: width
+PASS: B2 exact dimensions: height
+PASS: B2 exact dimensions: percent
+PASS: B2 exact dimensions: pad
+PASS: B2 exact dimensions: crop
+PASS: B2 exact dimensions: fit-no-upscale
+PASS: B2 exact dimensions: pad-no-upscale
+PASS: B2 exact dimensions: width-explicit-upscale
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Width, Width = 384, Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Height, Width = , Height = 256, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Percentage, Width = , Height = , Percent = 200, AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = FillCrop, Width = 300, Height = 300, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = None, Width = 20, Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Width, Width = 60, Height = 40, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 alpha/white composite: Jpeg
+PASS: B2 alpha/white composite: Png
+PASS: B2 alpha/white composite: WebP
+PASS: B2 alpha/white composite: Avif
+PASS: B2 EXIF orientation before width resize and GPS stripping
+PASS: B2 ICC AdobeRGB -> sRGB transforms samples
+PASS: B2 profiled CMYK and refusal without profile
+PASS: B2 optional white trim, padding and all-white protection
+PASS: B2 safe file create, collision and source refusal
+PASS: B3 EXIF orientation content and geometry 1
+PASS: B3 EXIF orientation content and geometry 2
+PASS: B3 EXIF orientation content and geometry 3
+PASS: B3 EXIF orientation content and geometry 4
+PASS: B3 EXIF orientation content and geometry 5
+PASS: B3 EXIF orientation content and geometry 6
+PASS: B3 EXIF orientation content and geometry 7
+PASS: B3 EXIF orientation content and geometry 8
+PASS: B3 orientation normalized exactly once for Png
+PASS: B3 orientation normalized exactly once for WebP
+PASS: B3 orientation normalized exactly once for Avif
+PASS: B3 grayscale samples become neutral sRGB
+PASS: B3 transparent padding and central fill/crop anchor
+PASS: B3 alpha-aware resize has no hidden-blue halo
+PASS: B3 public lossless exact RGBA including hidden color: Png
+PASS: B3 public lossless exact RGBA including hidden color: WebP
+PASS: B3 PNG compression changes bytes without changing pixels
+PASS: B3 lossy quality controls real encoding: Jpeg
+PASS: B3 lossy quality controls real encoding: WebP
+PASS: B3 lossy quality controls real encoding: Avif
+PASS: B3 trim threshold, zero padding, transparent and single-pixel protection
+PASS: B3 explicit metadata/GPS opt-in and stale XMP geometry removal
+PASS: B3 downloader presets: product photo and unchanged-size label
+PASS: B3 24 MP production conversion stays bounded and source unchanged
+PASS: B3 bounded header mutation/truncation corpus without native decode
+PASS: B3 public conversion refuses truncated payload: Jpeg
+PASS: B3 public conversion refuses truncated payload: Png
+PASS: B3 public conversion refuses truncated payload: WebP
+PASS: B3 public conversion refuses truncated payload: Avif
+PASS: B3 JPEG complete marker plus corrupt entropy is not a successful conversion
+PASS: B3 concatenated JPEG refused
+PASS: B3 progressive JPEG remains supported
+PASS: B3 compressed PNG ICC expansion bounded before native ping
+PASS: B3 compressed PNG text expansion bounded
+PASS: B3 container entry budget
+PASS: B3 malformed AVIF property/offset structure: ispe
+PASS: B3 malformed AVIF property/offset structure: av1C
+PASS: B3 malformed AVIF property/offset structure: iloc
+PASS: B3 malformed AVIF property/offset structure: ipma
+PASS: B3 unknown essential AVIF property fails closed
+PASS: B3 AVIF HDR transfer rejected before decode
+PASS: B3 non-image input including PDF refused
+PASS: B3 maximum output size is enforced and no final file published
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 0, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 101, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 10, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = True, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = True }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 0, G = 0, B = 0, A = 0 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = 99, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = Percentage, Width = , Height = , Percent = NaN, AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = Fit, Width = 0, Height = 90, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = True, Threshold = 250, Padding = -1 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 non-seekable input and write-only non-seekable output
+PASS: B3 non-seekable oversized input stops spooling and leaves caller open
+PASS: B3 caller output failure leaves source open and no owned spool
+PASS: B3 cancel inside native read does not complete/dispose until actual return
+PASS: B3 pre-canceled file conversion never publishes
+PASS: B3 caller native-read IO error retains structured IO classification
+PASS: B3 atomic parallel collision, one winner and no source changes
+PASS: B3 hardlink identity is refused without touching source
+PASS: B3 missing destination directory and invalid Windows device/ADS paths
+PASS: B3 owned temporary files and native cache released
+PASS: B3 UI-free assembly and public API
+RESULT: 119 passed, 0 failed
+REPORT: D:\Projects\RadimHub\TestResults\image-processing\20261117-104926-3a791ec01dcd41fea0f48092736b7462.json
+PASS: Shell settings round trip: theme, geometry and schema
+PASS: Corrupt/future/ambiguous/unreadable settings never overwritten
+PASS: First creation collision never overwrites another file
+PASS: External edits block saving without changing original bytes
+PASS: Failed write leaves existing file unchanged
+PASS: Separated paths and traversal rejection
+PASS: Independent module versions and API compatibility
+PASS: Rozcestnik: schema 4 reads unchanged and persists links, groups and views
+PASS: Rozcestnik: old schema is refused without migration
+PASS: Rozcestnik: future schema is refused unchanged
+PASS: Rozcestnik: corrupt data cannot be overwritten
+PASS: Rozcestnik: another process holding the lease prevents loading and writing
+PASS: ImageConverter placeholder: independent draft, version and theme
+PASS: Task progress, completion, failure and cancellation
+PASS: Uncooperative task does not block shutdown indefinitely
+PASS: Module host initializes once, preserves identity and disposes once
+PASS: Cancellation callbacks can reenter the service without a lock deadlock
+PASS: Concurrent completion, repeated cancellation and stopping are race-safe
+PASS: CTS stays alive until both work and cancellation callbacks end
+PASS: Throwing cancellation callbacks are observed and do not skip other work
+PASS: First launch and ordinary schema 4 round trip
+PASS: First creation collision never overwrites the competing file
+PASS: Current schema load leaves original bytes unchanged
+PASS: Access denied blocks writes, retry recovers
+PASS: Real Windows file lock blocks writes, retry recovers
+PASS: Real Windows ACL denies reading
+PASS: Corrupt JSON preserves original and exact backup
+PASS: Corrupt backup failure preserves original and blocks saving
+PASS: Ordinary publication failure preserves original and UI model
+PASS: Versions 5, 6 and 100 rejected before unknown enums
+PASS: Case insensitive version names are accepted
+PASS: Invalid and ambiguous versions are rejected unchanged
+PASS: Malformed data is not destructively normalized
+PASS: Unknown enum in supported schema never resets data
+PASS: External edits after load block saving until reload
+PASS: Schema-4 UTF-8 BOM remains byte-identical
+PASS: Unknown fields survive schema-4 edit, copy and save
+PASS: Saving before load and normalizing future schema are refused
+PASS: Historical schemas and aliases are refused without changing bytes
+PASS: Metadata: parallel normalized requests share one running scan
+PASS: Metadata: long running scan never expires and TTL starts on completion
+PASS: Metadata: completed cache is limited to 256 paths
+PASS: Metadata: requests for other paths prune all expired entries
+PASS: Metadata: canceling one waiter does not cancel another
+PASS: Metadata: abandoned UI waits do not poison the shared result
+PASS: Metadata: failed and canceled scans allow retry
+PASS: Metadata: disposal stops waits but keeps blocked scan resources alive
+PASS: Metadata: two network requests cannot occupy both global slots
+PASS: Metadata: total active scans never exceed two
+PASS: Metadata: unavailable, empty and nested real folders
+PASS: Groups: remove only orphaned preferences and retain __all
+PASS: Groups: rename by ID preserves preferences, new group gets independent defaults
+PASS: Groups: failed save preserves original bytes and live preferences
+PASS: Groups: successful schema 4 save removes orphans without losing valid settings
+PASS: Branding: exact official PNG resources and seven transparent ICO frames
+PASS: Branding: built Shell EXE contains all seven exact native icon resources
+PASS: Module identity: single shared profiles, fallback and assembly boundaries
+PASS: Module identity: compact geometry, contrast and 100/125/150/200 percent rendering
+PASS: Artwork: one shared geometry and model edits affect all three modes
+PASS: Artwork: Hero, Background and Compact preserve clipping and four DPI scales
+PASS: Artwork: ImageConverter and fallback retain approved pixel baselines
+RESULT: 61 passed, 0 failed
+  Zjišťují se projekty, které se mají obnovit...
+  Obnovil se projekt D:\Projects\RadimHub\src\RadimHub.ImageProcessing\RadimHub.ImageProcessing.csproj (v 332 ms).
+  Obnovil se projekt D:\Projects\RadimHub\tests\RadimHub.ImageProcessing.Tests\RadimHub.ImageProcessing.Tests.csproj (v 332 ms).
+  RadimHub.ImageProcessing -> D:\Projects\RadimHub\src\RadimHub.ImageProcessing\bin\Release\net10.0\win-x64\RadimHub.ImageProcessing.dll
+  RadimHub.ImageProcessing.Tests -> D:\Projects\RadimHub\tests\RadimHub.ImageProcessing.Tests\bin\Release\net10.0\win-x64\RadimHub.ImageProcessing.Tests.dll
+  RadimHub.ImageProcessing.Tests -> D:\Projects\RadimHub\TestResults\image-processing\publish-20415-29782\
+PASS: B1 valid signature, dimensions and native ping: Jpeg
+PASS: B1 valid signature, dimensions and native ping: Png
+PASS: B1 valid signature, dimensions and native ping: WebP
+PASS: B1 valid signature, dimensions and native ping: Avif
+PASS: B1 relative stream offset
+PASS: B1 independent 16-bit PNG rejected before decode
+PASS: B1 APNG rejected despite reader first-image behavior
+PASS: B1 WebP animation flag and frames rejected
+PASS: B1 AVIF sequence and primary-still variant rejected
+PASS: B1 high-depth AVIF rejected
+PASS: B1 own dimension and input-byte limits
+PASS: B1 PNG CRC and trailing bytes rejected
+PASS: B1 overflowing AVIF box rejected
+PASS: B1 already canceled token, caller stream remains open
+PASS: B2 public conversion matrix Jpeg -> Jpeg
+PASS: B2 public conversion matrix Jpeg -> Png
+PASS: B2 public conversion matrix Jpeg -> WebP
+PASS: B2 public conversion matrix Jpeg -> Avif
+PASS: B2 public conversion matrix Png -> Jpeg
+PASS: B2 public conversion matrix Png -> Png
+PASS: B2 public conversion matrix Png -> WebP
+PASS: B2 public conversion matrix Png -> Avif
+PASS: B2 public conversion matrix WebP -> Jpeg
+PASS: B2 public conversion matrix WebP -> Png
+PASS: B2 public conversion matrix WebP -> WebP
+PASS: B2 public conversion matrix WebP -> Avif
+PASS: B2 public conversion matrix Avif -> Jpeg
+PASS: B2 public conversion matrix Avif -> Png
+PASS: B2 public conversion matrix Avif -> WebP
+PASS: B2 public conversion matrix Avif -> Avif
+PASS: B2 exact dimensions: none
+PASS: B2 exact dimensions: fit
+PASS: B2 exact dimensions: width
+PASS: B2 exact dimensions: height
+PASS: B2 exact dimensions: percent
+PASS: B2 exact dimensions: pad
+PASS: B2 exact dimensions: crop
+PASS: B2 exact dimensions: fit-no-upscale
+PASS: B2 exact dimensions: pad-no-upscale
+PASS: B2 exact dimensions: width-explicit-upscale
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Width, Width = 384, Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Height, Width = , Height = 256, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Percentage, Width = , Height = , Percent = 200, AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = FillCrop, Width = 300, Height = 300, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = None, Width = 20, Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Width, Width = 60, Height = 40, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 alpha/white composite: Jpeg
+PASS: B2 alpha/white composite: Png
+PASS: B2 alpha/white composite: WebP
+PASS: B2 alpha/white composite: Avif
+PASS: B2 EXIF orientation before width resize and GPS stripping
+PASS: B2 ICC AdobeRGB -> sRGB transforms samples
+PASS: B2 profiled CMYK and refusal without profile
+PASS: B2 optional white trim, padding and all-white protection
+PASS: B2 safe file create, collision and source refusal
+PASS: B3 EXIF orientation content and geometry 1
+PASS: B3 EXIF orientation content and geometry 2
+PASS: B3 EXIF orientation content and geometry 3
+PASS: B3 EXIF orientation content and geometry 4
+PASS: B3 EXIF orientation content and geometry 5
+PASS: B3 EXIF orientation content and geometry 6
+PASS: B3 EXIF orientation content and geometry 7
+PASS: B3 EXIF orientation content and geometry 8
+PASS: B3 orientation normalized exactly once for Png
+PASS: B3 orientation normalized exactly once for WebP
+PASS: B3 orientation normalized exactly once for Avif
+PASS: B3 grayscale samples become neutral sRGB
+PASS: B3 transparent padding and central fill/crop anchor
+PASS: B3 alpha-aware resize has no hidden-blue halo
+PASS: B3 public lossless exact RGBA including hidden color: Png
+PASS: B3 public lossless exact RGBA including hidden color: WebP
+PASS: B3 PNG compression changes bytes without changing pixels
+PASS: B3 lossy quality controls real encoding: Jpeg
+PASS: B3 lossy quality controls real encoding: WebP
+PASS: B3 lossy quality controls real encoding: Avif
+PASS: B3 trim threshold, zero padding, transparent and single-pixel protection
+PASS: B3 explicit metadata/GPS opt-in and stale XMP geometry removal
+PASS: B3 downloader presets: product photo and unchanged-size label
+PASS: B3 24 MP production conversion stays bounded and source unchanged
+PASS: B3 bounded header mutation/truncation corpus without native decode
+PASS: B3 public conversion refuses truncated payload: Jpeg
+PASS: B3 public conversion refuses truncated payload: Png
+PASS: B3 public conversion refuses truncated payload: WebP
+PASS: B3 public conversion refuses truncated payload: Avif
+PASS: B3 JPEG complete marker plus corrupt entropy is not a successful conversion
+PASS: B3 concatenated JPEG refused
+PASS: B3 progressive JPEG remains supported
+PASS: B3 compressed PNG ICC expansion bounded before native ping
+PASS: B3 compressed PNG text expansion bounded
+PASS: B3 container entry budget
+PASS: B3 malformed AVIF property/offset structure: ispe
+PASS: B3 malformed AVIF property/offset structure: av1C
+PASS: B3 malformed AVIF property/offset structure: iloc
+PASS: B3 malformed AVIF property/offset structure: ipma
+PASS: B3 unknown essential AVIF property fails closed
+PASS: B3 AVIF HDR transfer rejected before decode
+PASS: B3 non-image input including PDF refused
+PASS: B3 maximum output size is enforced and no final file published
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 0, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 101, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 10, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = True, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = True }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 0, G = 0, B = 0, A = 0 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = 99, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = Percentage, Width = , Height = , Percent = NaN, AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = Fit, Width = 0, Height = 90, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = True, Threshold = 250, Padding = -1 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 non-seekable input and write-only non-seekable output
+PASS: B3 non-seekable oversized input stops spooling and leaves caller open
+PASS: B3 caller output failure leaves source open and no owned spool
+PASS: B3 cancel inside native read does not complete/dispose until actual return
+PASS: B3 pre-canceled file conversion never publishes
+PASS: B3 caller native-read IO error retains structured IO classification
+PASS: B3 atomic parallel collision, one winner and no source changes
+PASS: B3 hardlink identity is refused without touching source
+PASS: B3 missing destination directory and invalid Windows device/ADS paths
+PASS: B3 owned temporary files and native cache released
+PASS: B3 UI-free assembly and public API
+RESULT: 119 passed, 0 failed
+REPORT: D:\Projects\RadimHub\TestResults\image-processing\20261117-104944-0f38a6ea062b4ebbba4844d6b4bf11be.json
+REPLACEMENT: PASS
+PASS: B1 valid signature, dimensions and native ping: Jpeg
+PASS: B1 valid signature, dimensions and native ping: Png
+PASS: B1 valid signature, dimensions and native ping: WebP
+PASS: B1 valid signature, dimensions and native ping: Avif
+PASS: B1 relative stream offset
+PASS: B1 independent 16-bit PNG rejected before decode
+PASS: B1 APNG rejected despite reader first-image behavior
+PASS: B1 WebP animation flag and frames rejected
+PASS: B1 AVIF sequence and primary-still variant rejected
+PASS: B1 high-depth AVIF rejected
+PASS: B1 own dimension and input-byte limits
+PASS: B1 PNG CRC and trailing bytes rejected
+PASS: B1 overflowing AVIF box rejected
+PASS: B1 already canceled token, caller stream remains open
+PASS: B2 public conversion matrix Jpeg -> Jpeg
+PASS: B2 public conversion matrix Jpeg -> Png
+PASS: B2 public conversion matrix Jpeg -> WebP
+PASS: B2 public conversion matrix Jpeg -> Avif
+PASS: B2 public conversion matrix Png -> Jpeg
+PASS: B2 public conversion matrix Png -> Png
+PASS: B2 public conversion matrix Png -> WebP
+PASS: B2 public conversion matrix Png -> Avif
+PASS: B2 public conversion matrix WebP -> Jpeg
+PASS: B2 public conversion matrix WebP -> Png
+PASS: B2 public conversion matrix WebP -> WebP
+PASS: B2 public conversion matrix WebP -> Avif
+PASS: B2 public conversion matrix Avif -> Jpeg
+PASS: B2 public conversion matrix Avif -> Png
+PASS: B2 public conversion matrix Avif -> WebP
+PASS: B2 public conversion matrix Avif -> Avif
+PASS: B2 exact dimensions: none
+PASS: B2 exact dimensions: fit
+PASS: B2 exact dimensions: width
+PASS: B2 exact dimensions: height
+PASS: B2 exact dimensions: percent
+PASS: B2 exact dimensions: pad
+PASS: B2 exact dimensions: crop
+PASS: B2 exact dimensions: fit-no-upscale
+PASS: B2 exact dimensions: pad-no-upscale
+PASS: B2 exact dimensions: width-explicit-upscale
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Width, Width = 384, Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Height, Width = , Height = 256, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Percentage, Width = , Height = , Percent = 200, AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = FillCrop, Width = 300, Height = 300, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = None, Width = 20, Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 refuse conflicting/upscale options: ImageResizeOptions { Mode = Width, Width = 60, Height = 40, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }
+PASS: B2 alpha/white composite: Jpeg
+PASS: B2 alpha/white composite: Png
+PASS: B2 alpha/white composite: WebP
+PASS: B2 alpha/white composite: Avif
+PASS: B2 EXIF orientation before width resize and GPS stripping
+PASS: B2 ICC AdobeRGB -> sRGB transforms samples
+PASS: B2 profiled CMYK and refusal without profile
+PASS: B2 optional white trim, padding and all-white protection
+PASS: B2 safe file create, collision and source refusal
+PASS: B3 EXIF orientation content and geometry 1
+PASS: B3 EXIF orientation content and geometry 2
+PASS: B3 EXIF orientation content and geometry 3
+PASS: B3 EXIF orientation content and geometry 4
+PASS: B3 EXIF orientation content and geometry 5
+PASS: B3 EXIF orientation content and geometry 6
+PASS: B3 EXIF orientation content and geometry 7
+PASS: B3 EXIF orientation content and geometry 8
+PASS: B3 orientation normalized exactly once for Png
+PASS: B3 orientation normalized exactly once for WebP
+PASS: B3 orientation normalized exactly once for Avif
+PASS: B3 grayscale samples become neutral sRGB
+PASS: B3 transparent padding and central fill/crop anchor
+PASS: B3 alpha-aware resize has no hidden-blue halo
+PASS: B3 public lossless exact RGBA including hidden color: Png
+PASS: B3 public lossless exact RGBA including hidden color: WebP
+PASS: B3 PNG compression changes bytes without changing pixels
+PASS: B3 lossy quality controls real encoding: Jpeg
+PASS: B3 lossy quality controls real encoding: WebP
+PASS: B3 lossy quality controls real encoding: Avif
+PASS: B3 trim threshold, zero padding, transparent and single-pixel protection
+PASS: B3 explicit metadata/GPS opt-in and stale XMP geometry removal
+PASS: B3 downloader presets: product photo and unchanged-size label
+PASS: B3 24 MP production conversion stays bounded and source unchanged
+PASS: B3 bounded header mutation/truncation corpus without native decode
+PASS: B3 public conversion refuses truncated payload: Jpeg
+PASS: B3 public conversion refuses truncated payload: Png
+PASS: B3 public conversion refuses truncated payload: WebP
+PASS: B3 public conversion refuses truncated payload: Avif
+PASS: B3 JPEG complete marker plus corrupt entropy is not a successful conversion
+PASS: B3 concatenated JPEG refused
+PASS: B3 progressive JPEG remains supported
+PASS: B3 compressed PNG ICC expansion bounded before native ping
+PASS: B3 compressed PNG text expansion bounded
+PASS: B3 container entry budget
+PASS: B3 malformed AVIF property/offset structure: ispe
+PASS: B3 malformed AVIF property/offset structure: av1C
+PASS: B3 malformed AVIF property/offset structure: iloc
+PASS: B3 malformed AVIF property/offset structure: ipma
+PASS: B3 unknown essential AVIF property fails closed
+PASS: B3 AVIF HDR transfer rejected before decode
+PASS: B3 non-image input including PDF refused
+PASS: B3 maximum output size is enforced and no final file published
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 0, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 101, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 10, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = True, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = True }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 0, G = 0, B = 0, A = 0 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = 99, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = Percentage, Width = , Height = , Percent = NaN, AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = Fit, Width = 0, Height = 90, Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = False, Threshold = 250, Padding = 2 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 options validation ImageConversionOptions { Format = Jpeg, Quality = 90, PngCompression = 6, WebPLossless = False, JpegBackground = RgbaColor { R = 255, G = 255, B = 255, A = 255 }, Resize = ImageResizeOptions { Mode = None, Width = , Height = , Percent = , AllowUpscale = False, PaddingColor = RgbaColor { R = 255, G = 255, B = 255, A = 255 } }, WhiteBorderTrim = WhiteBorderTrimOptions { Enabled = True, Threshold = 250, Padding = -1 }, Metadata = Remove, PreserveGps = False }
+PASS: B3 non-seekable input and write-only non-seekable output
+PASS: B3 non-seekable oversized input stops spooling and leaves caller open
+PASS: B3 caller output failure leaves source open and no owned spool
+PASS: B3 cancel inside native read does not complete/dispose until actual return
+PASS: B3 pre-canceled file conversion never publishes
+PASS: B3 caller native-read IO error retains structured IO classification
+PASS: B3 atomic parallel collision, one winner and no source changes
+PASS: B3 hardlink identity is refused without touching source
+PASS: B3 missing destination directory and invalid Windows device/ADS paths
+PASS: B3 owned temporary files and native cache released
+PASS: B3 UI-free assembly and public API
+RESULT: 119 passed, 0 failed
+REPORT: D:\Projects\RadimHub\TestResults\image-processing\20261117-104952-eeacfb65865f497fa29de8c662ac20fa.json

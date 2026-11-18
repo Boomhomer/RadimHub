@@ -38,7 +38,7 @@ internal static class ModuleDesignTests
         { Check(watch.Elapsed < TimeSpan.FromSeconds(12), "Module design UI timeout"); Application.DoEvents(); Thread.Sleep(3); }
         Application.DoEvents();
     }
-    private static readonly Assembly[] Consumers = [typeof(MainForm).Assembly, typeof(RozcestnikModule).Assembly];
+    private static readonly Assembly[] Consumers = [typeof(MainForm).Assembly, typeof(RozcestnikModule).Assembly, typeof(ImageConverterModule).Assembly];
     // Inspect each private compiled copy: shared presentation code does not need a
     // new public API or friend access from Shell just to support verification.
     private static Type IdentityType(Assembly assembly) => assembly.GetType("RadimHub.VisualIdentity.ModuleIdentity", throwOnError: true)!;

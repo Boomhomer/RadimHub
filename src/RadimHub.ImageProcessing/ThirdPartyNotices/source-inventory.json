@@ -1,0 +1,260 @@
+{
+  "package": "Magick.NET-Q8-x64 15.1.0",
+  "nativeVersion": "2026.1101.825",
+  "platform": "win-x64",
+  "nativeSha256": "D0A95D90AED4B7A0012C15363012639DB7F5F3099412027890E2C4305FAF63AA",
+  "sources": [
+    {
+      "Owner": "dlemstra",
+      "Repository": "Magick.Native",
+      "Commit": "ce236bfba506817317517c3d6113b5566ecd03cd",
+      "ArchiveUrl": "https://codeload.github.com/dlemstra/Magick.Native/zip/ce236bfba506817317517c3d6113b5566ecd03cd"
+    },
+    {
+      "Owner": "dlemstra",
+      "Repository": "Magick.NET",
+      "Commit": "80d8318173db37bd2ee9f3b53c4c736a1267e689",
+      "ArchiveUrl": "https://codeload.github.com/dlemstra/Magick.NET/zip/80d8318173db37bd2ee9f3b53c4c736a1267e689"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "aom",
+      "Commit": "949b2083094619a8cf6491938d47e6c4804ed108",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/aom/zip/949b2083094619a8cf6491938d47e6c4804ed108"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "brotli",
+      "Commit": "62877063ab55b3494bdee9d1239156754aed6413",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/brotli/zip/62877063ab55b3494bdee9d1239156754aed6413"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "bzip2",
+      "Commit": "abffe764f875f71d051efb19d4c83139375f82d7",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/bzip2/zip/abffe764f875f71d051efb19d4c83139375f82d7"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "cairo",
+      "Commit": "4334da83d8f44abe5aab1a11956e3f8e6e58eac7",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/cairo/zip/4334da83d8f44abe5aab1a11956e3f8e6e58eac7"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "Configure",
+      "Commit": "cd4f71087861df15d781fb90b33556393825cf40",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/Configure/zip/cd4f71087861df15d781fb90b33556393825cf40"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "croco",
+      "Commit": "178785cdc6faecad555a4e6fe4fda2b625046e8e",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/croco/zip/178785cdc6faecad555a4e6fe4fda2b625046e8e"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "de265",
+      "Commit": "5a0bf9f624d810de6af20e41ac3cfd92bf7de508",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/de265/zip/5a0bf9f624d810de6af20e41ac3cfd92bf7de508"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "Dependencies",
+      "Commit": "8889f5cd9f0e0c1937a89350d95078d28a647a41",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/Dependencies/zip/8889f5cd9f0e0c1937a89350d95078d28a647a41"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "exr",
+      "Commit": "85a96b21d3cdcae99fbea6f32f62eba9ca4a9fdd",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/exr/zip/85a96b21d3cdcae99fbea6f32f62eba9ca4a9fdd"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "ffi",
+      "Commit": "91982d4ac97b179dd1fb878caef2ed2847bc38b6",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/ffi/zip/91982d4ac97b179dd1fb878caef2ed2847bc38b6"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "fontconfig",
+      "Commit": "943048d94dfa3d7d4a213f36f9ef7af988397cd4",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/fontconfig/zip/943048d94dfa3d7d4a213f36f9ef7af988397cd4"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "freetype",
+      "Commit": "c872866d7b45c6926d82a636c3f9055472e6c334",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/freetype/zip/c872866d7b45c6926d82a636c3f9055472e6c334"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "fribidi",
+      "Commit": "a51f6765d9bfafab1f7bd3f5f507ccf1eac6be6b",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/fribidi/zip/a51f6765d9bfafab1f7bd3f5f507ccf1eac6be6b"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "gdk-pixbuf",
+      "Commit": "92a234886a0337480770ef93dc74ea920bf39ab3",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/gdk-pixbuf/zip/92a234886a0337480770ef93dc74ea920bf39ab3"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "glib",
+      "Commit": "ea0118ca0d408473d320b21262a1cdc6ce3e5f40",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/glib/zip/ea0118ca0d408473d320b21262a1cdc6ce3e5f40"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "harfbuzz",
+      "Commit": "c77409b255cbce3e39210681dfad9ba93eadbcbe",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/harfbuzz/zip/c77409b255cbce3e39210681dfad9ba93eadbcbe"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "heif",
+      "Commit": "498042a72e805c50e5e84b57e15327f3cfdf6a63",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/heif/zip/498042a72e805c50e5e84b57e15327f3cfdf6a63"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "highway",
+      "Commit": "e1a586af5be6358bb983ff608f9678a622209ca3",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/highway/zip/e1a586af5be6358bb983ff608f9678a622209ca3"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "ImageMagick",
+      "Commit": "5d1bcc55f2c83bc2ff802118b7369756610f3ad4",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/ImageMagick/zip/5d1bcc55f2c83bc2ff802118b7369756610f3ad4"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "imath",
+      "Commit": "1ec391453dd33f3432018d3a266e3d177a705235",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/imath/zip/1ec391453dd33f3432018d3a266e3d177a705235"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "jpeg-turbo",
+      "Commit": "ea2dd9d26a47da90c87a3ab57f6ac7f85977be83",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/jpeg-turbo/zip/ea2dd9d26a47da90c87a3ab57f6ac7f85977be83"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "jpeg-xl",
+      "Commit": "8503118ff13ab8b11680296900da3361d6703dc1",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/jpeg-xl/zip/8503118ff13ab8b11680296900da3361d6703dc1"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "lcms",
+      "Commit": "d261ab6fda30fd7578a2ce7ace5c0b2c7d3fc0b8",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/lcms/zip/d261ab6fda30fd7578a2ce7ace5c0b2c7d3fc0b8"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "lqr",
+      "Commit": "a2e9e8b5b41bf0569f51482707a12d354a086f3a",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/lqr/zip/a2e9e8b5b41bf0569f51482707a12d354a086f3a"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "lzma",
+      "Commit": "131e9a49425f51b8dd8710c57fbaa527baed3989",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/lzma/zip/131e9a49425f51b8dd8710c57fbaa527baed3989"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "openh264",
+      "Commit": "8f7d29ca929a6b66682c0a5889a62a68c0cfa486",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/openh264/zip/8f7d29ca929a6b66682c0a5889a62a68c0cfa486"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "openjpeg",
+      "Commit": "97ce1d10749b1a02d657eae491e80c572ca183b2",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/openjpeg/zip/97ce1d10749b1a02d657eae491e80c572ca183b2"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "openjph",
+      "Commit": "c1a1ffc1e3f90eb9397407f1f545a47e01390aef",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/openjph/zip/c1a1ffc1e3f90eb9397407f1f545a47e01390aef"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "pango",
+      "Commit": "0b1e4536e0005f3c36b523c17ea12322490efd45",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/pango/zip/0b1e4536e0005f3c36b523c17ea12322490efd45"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "pixman",
+      "Commit": "f7b55a8d3c39380724da9fbdef72ad70be800efc",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/pixman/zip/f7b55a8d3c39380724da9fbdef72ad70be800efc"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "png",
+      "Commit": "1ccb8b78643c7ad5360f00719a1e952ce0be7a53",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/png/zip/1ccb8b78643c7ad5360f00719a1e952ce0be7a53"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "raqm",
+      "Commit": "a699b8b7838acb4ac8d5891f42ecf3d84a00a9ad",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/raqm/zip/a699b8b7838acb4ac8d5891f42ecf3d84a00a9ad"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "raw",
+      "Commit": "71399d76efc3fa915bf3fb01ddede994b549a80a",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/raw/zip/71399d76efc3fa915bf3fb01ddede994b549a80a"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "rsvg",
+      "Commit": "7415a6765db7554ba6f0f1b3dcb0877f36ff581b",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/rsvg/zip/7415a6765db7554ba6f0f1b3dcb0877f36ff581b"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "tiff",
+      "Commit": "3021cd03440ba6954f8bdf2b7ad4557a36092cd8",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/tiff/zip/3021cd03440ba6954f8bdf2b7ad4557a36092cd8"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "webp",
+      "Commit": "b981ef267195cb12f2cb97e4dd23e12a1323a4ce",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/webp/zip/b981ef267195cb12f2cb97e4dd23e12a1323a4ce"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "xml",
+      "Commit": "3ba73c8312b7ac88adc1a2e62df13d0827e93a0f",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/xml/zip/3ba73c8312b7ac88adc1a2e62df13d0827e93a0f"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "zip",
+      "Commit": "4fb2753af4c718080b62fbadda0e99fd9178ab6a",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/zip/zip/4fb2753af4c718080b62fbadda0e99fd9178ab6a"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "zlib",
+      "Commit": "e42706934e4e7564d960031ae62ff29d918ee06d",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/zlib/zip/e42706934e4e7564d960031ae62ff29d918ee06d"
+    },
+    {
+      "Owner": "ImageMagick",
+      "Repository": "zstd",
+      "Commit": "4d5752ffeca8defb48ad744274f4f76b2866d71d",
+      "ArchiveUrl": "https://codeload.github.com/ImageMagick/zstd/zip/4d5752ffeca8defb48ad744274f4f76b2866d71d"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "attempts": [
+    {
+      "flags": 0,
+      "created": false,
+      "win32": 1314,
+      "sourceSha256": "78DDC72226C4BB334ACCE1A0E9809D8F276E2CB18B8F8C3497349454F8765FAC"
+    },
+    {
+      "flags": 2,
+      "created": false,
+      "win32": 1314,
+      "sourceSha256": "78DDC72226C4BB334ACCE1A0E9809D8F276E2CB18B8F8C3497349454F8765FAC"
+    }
+  ],
+  "privilegePresent": false,
+  "developerModeQueryExit": 1,
+  "developerModeQuery": "\r\n\r\nERROR: The system was unable to find the specified registry key or value.\r\n",
+  "systemPolicyChanged": false,
+  "currentEngineSymlinkTests": "not rerun: CreateSymbolicLinkW cannot create fixture; historical successful engine assertions are reused",
+  "providedPrivilegedEnvironment": false
+}

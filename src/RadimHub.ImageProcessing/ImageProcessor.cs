@@ -1,0 +1,96 @@
+using ImageMagick;
+
+namespace RadimHub.ImageProcessing;
+
+/// <summary>UI-independent 8-bit SDR processing. Caller streams remain open.
+/// Tasks complete only after native work and owned resources have finished.</summary>
+public sealed partial class ImageProcessor
+{
+    private readonly ImageProcessingLimits _limits;
+    public ImageProcessor(ImageProcessingLimits? limits = null)
+    {
+        _limits = limits ?? new(); Validation.Limits(_limits);
+    }
+
+    /// <summary>Pure validation shared with hosts preparing an options snapshot.</summary>
+    public ImageProcessingError? ValidateOptions(ImageConversionOptions options)
+    {
+        try { Validation.Options(options, _limits); return null; }
+        catch (ProcessingFailure e) { return e.Error; }
+    }
+
+    public async Task<ImageInspectionResult> InspectAsync(Stream input, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        bool admitted = false;
+        try
+        {
+            Validation.Require(input is not null, ImageErrorCode.InvalidStream, "Chybí vstupní stream.");
+            EngineRuntime.EnsureInitialized();
+            await EngineRuntime.Admission.WaitAsync(cancellationToken).ConfigureAwait(false); admitted = true;
+            using var lease = await InputLease.OpenAsync(input!, _limits, cancellationToken).ConfigureAwait(false);
+            return new(await Task.Run(() => InspectCore(lease.Stream, cancellationToken), CancellationToken.None).ConfigureAwait(false), null);
+        }
+        catch (Exception exception) when (Handleable(exception))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return new(null, Map(exception));
+        }
+        finally { if (admitted) EngineRuntime.Admission.Release(); }
+    }
+
+    public async Task<ImageInspectionResult> InspectFileAsync(string inputPath, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            string path = SafeFiles.FullPath(inputPath);
+            using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous);
+            return await InspectAsync(input, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (Handleable(exception))
+        {
+            cancellationToken.ThrowIfCancellationRequested(); return new(null, Map(exception));
+        }
+    }
+
+    private ImageInformation InspectCore(Stream stream, CancellationToken token)
+    {
+        ContainerInfo header = Preflight.Inspect(stream, _limits, token);
+        using var image = new MagickImage();
+        int warnings = 0;
+        image.Warning += (_, _) => Interlocked.Increment(ref warnings);
+        image.Progress += (_, progress) => progress.Cancel = token.IsCancellationRequested;
+        var settings = new MagickReadSettings { Format = NativeFormat(header.Format) };
+        settings.SetDefine(MagickFormat.Png, "preserve-iCCP", true);
+        try { image.Ping(stream, settings); }
+        catch (MagickException) when (stream is WindowStream { Failure: not null } window)
+        { throw new ProcessingFailure(window.Failure.Code, window.Failure.Message, window.Failure.Detail); }
+        token.ThrowIfCancellationRequested();
+        Validation.Require(warnings == 0, ImageErrorCode.InvalidImage, "Obrazový engine ohlásil poškozený nebo neplatný vstup.");
+        Validation.Dimensions(image.Width, image.Height, _limits);
+        Validation.Require(image.Depth <= 8, ImageErrorCode.UnsupportedBitDepth, "Vstup má vyšší než 8bitovou hloubku.");
+        return new(header.Format, (int)image.Width, (int)image.Height, header.Depth, image.HasAlpha || header.HasAlpha,
+            (int)image.Orientation, image.ColorSpace.ToString(), image.GetColorProfile() is not null);
+    }
+    internal static MagickFormat NativeFormat(ImageFileFormat format) => format switch
+    {
+        ImageFileFormat.Jpeg => MagickFormat.Jpeg, ImageFileFormat.Png => MagickFormat.Png,
+        ImageFileFormat.WebP => MagickFormat.WebP, ImageFileFormat.Avif => MagickFormat.Avif,
+        _ => throw new ArgumentOutOfRangeException(nameof(format)),
+    };
+    internal static bool Handleable(Exception e) => e is ProcessingFailure or MagickException or IOException or
+        UnauthorizedAccessException or ArgumentException or NotSupportedException or OverflowException or ObjectDisposedException or
+        System.Xml.XmlException or OperationCanceledException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or TypeInitializationException;
+    internal static ImageProcessingError Map(Exception e) => e switch
+    {
+        ProcessingFailure p => p.Error,
+        MagickResourceLimitErrorException or MagickCacheErrorException => new(ImageErrorCode.ResourceLimit, "Obrazový engine vyčerpal povolené prostředky.", e.Message),
+        MagickException => new(ImageErrorCode.InvalidImage, "Obrázek nelze bezpečně zpracovat.", e.Message),
+        InvalidDataException or EndOfStreamException => new(ImageErrorCode.InvalidImage, "Obrazová data jsou neplatná nebo zkrácená.", e.Message),
+        System.Xml.XmlException => new(ImageErrorCode.InvalidImage, "XMP metadata obsahují neplatné nebo zakázané XML.", e.Message),
+        DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or TypeInitializationException => new(ImageErrorCode.UnsupportedPlatform, "Nativní obrazový engine není dostupný nebo nemá správnou architekturu.", e.Message),
+        IOException or UnauthorizedAccessException => new(ImageErrorCode.Io, "Chyba při čtení nebo zápisu obrazových dat.", e.Message),
+        _ => new(ImageErrorCode.InvalidStream, "Neplatný stream, cesta nebo argument.", e.Message),
+    };
+}

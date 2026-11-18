@@ -1,0 +1,638 @@
+{
+  "file": "source-relink.zip",
+  "sha256": "55C9DF6838C62F9D3FF2854E19430C4A7A071CA8605F778A0DC44ECB170D5948",
+  "bytes": 967126721,
+  "verifiedFiles": 34979,
+  "originalPins": 42,
+  "additionalProjectPins": [
+    {
+      "name": "jpeg-turbo-12",
+      "commit": "e4c325c9f2ea22198174c14cfaec6982249f819d",
+      "gitTree": "563a0bbac9d88fc5efaa38ce58d90a33126eddf5",
+      "tarBytes": 10240,
+      "gitArchiveTarSha256": "4CFA440C901F16863F5DCCC391416D4C3EC584A6D49970158D1DAC4ECA06E1C6"
+    },
+    {
+      "name": "jpeg-turbo-16",
+      "commit": "1048733eff5403a3a3610155b457ec54a548a1af",
+      "gitTree": "c8702917868fb4a4c7454e3a493ee0a9df217b70",
+      "tarBytes": 10240,
+      "gitArchiveTarSha256": "122A4739DF4707362E2CADA7285FD5AFF3DEFDE758D48B2DCECBE896906B4907"
+    }
+  ],
+  "linkProjects": 41,
+  "separateLibraries": 43,
+  "components": [
+    {
+      "component": "ImageMagick",
+      "upstream": "[ ImageMagick 7.1.2-35 (2026-10-31) (https://github.com/ImageMagick/ImageMagick/tree/5d1bcc55f2c83bc2ff802118b7369756610f3ad4) ]",
+      "source": "archives/ImageMagick-ImageMagick-5d1bcc55f2c83bc2ff802118b7369756610f3ad4.zip",
+      "linkedProjects": [
+        "MagickCore",
+        "MagickWand",
+        "coders"
+      ],
+      "licenseFamily": "ImageMagick License",
+      "texts": [
+        "components/ImageMagick/AUTHORS.txt",
+        "components/ImageMagick/LICENSE",
+        "components/ImageMagick/NOTICE",
+        "components/ImageMagick/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "aom",
+      "upstream": "[aom 3.15.2 (2026-10-09) (https://github.com/ImageMagick/aom/tree/949b2083094619a8cf6491938d47e6c4804ed108)]",
+      "source": "archives/ImageMagick-aom-949b2083094619a8cf6491938d47e6c4804ed108.zip",
+      "linkedProjects": [
+        "aom"
+      ],
+      "licenseFamily": "BSD-2-Clause + AOM Patent License",
+      "texts": [
+        "components/aom/AUTHORS",
+        "components/aom/LICENSE",
+        "components/aom/PATENTS",
+        "components/aom/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "brotli",
+      "upstream": "[brotli 1.2.1 (2026-10-21) (https://github.com/ImageMagick/brotli/tree/62877063ab55b3494bdee9d1239156754aed6413)]",
+      "source": "archives/ImageMagick-brotli-62877063ab55b3494bdee9d1239156754aed6413.zip",
+      "linkedProjects": [
+        "brotli"
+      ],
+      "licenseFamily": "MIT",
+      "texts": [
+        "components/brotli/LICENSE",
+        "components/brotli/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "bzip2",
+      "upstream": "[libbzip2 1.0.8 (2019-07-13) (https://github.com/ImageMagick/bzip2/tree/abffe764f875f71d051efb19d4c83139375f82d7)]",
+      "source": "archives/ImageMagick-bzip2-abffe764f875f71d051efb19d4c83139375f82d7.zip",
+      "linkedProjects": [
+        "bzip2"
+      ],
+      "licenseFamily": "bzip2 license",
+      "texts": [
+        "components/bzip2/LICENSE",
+        "components/bzip2/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "cairo",
+      "upstream": "[cairo 1.18.6 (2026-09-20) (https://github.com/ImageMagick/cairo/tree/4334da83d8f44abe5aab1a11956e3f8e6e58eac7)]",
+      "source": "archives/ImageMagick-cairo-4334da83d8f44abe5aab1a11956e3f8e6e58eac7.zip",
+      "linkedProjects": [
+        "cairo"
+      ],
+      "licenseFamily": "LGPL-2.1 or MPL-1.1 (open choice)",
+      "texts": [
+        "components/cairo/AUTHORS",
+        "components/cairo/cairo--COPYING.txt",
+        "components/cairo/cairo--src--cairo.h.txt",
+        "components/cairo/COPYING",
+        "components/cairo/COPYING-LGPL-2.1",
+        "components/cairo/COPYING-MPL-1.1",
+        "components/cairo/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "croco",
+      "upstream": "[libcroco 0.6.13 (2019-04-06) (https://github.com/ImageMagick/croco/tree/178785cdc6faecad555a4e6fe4fda2b625046e8e)]",
+      "source": "archives/ImageMagick-croco-178785cdc6faecad555a4e6fe4fda2b625046e8e.zip",
+      "linkedProjects": [
+        "croco"
+      ],
+      "licenseFamily": "Library GPL 2-or-later",
+      "texts": [
+        "components/croco/AUTHORS",
+        "components/croco/COPYING",
+        "components/croco/COPYING.LIB",
+        "components/croco/croco--COPYING.txt",
+        "components/croco/croco--src--cr-doc-handler.h.txt",
+        "components/croco/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "de265",
+      "upstream": "[libde265 1.1.3 (2026-09-14) (https://github.com/ImageMagick/de265/tree/5a0bf9f624d810de6af20e41ac3cfd92bf7de508)]",
+      "source": "archives/ImageMagick-de265-5a0bf9f624d810de6af20e41ac3cfd92bf7de508.zip",
+      "linkedProjects": [
+        "de265"
+      ],
+      "licenseFamily": "LGPL-3.0-or-later",
+      "texts": [
+        "components/de265/AUTHORS",
+        "components/de265/COPYING",
+        "components/de265/de265--COPYING.txt",
+        "components/de265/de265--libde265--de265.h.txt",
+        "components/de265/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "exr",
+      "upstream": "[openexr 3.5.2 (2026-10-03) (https://github.com/ImageMagick/exr/tree/85a96b21d3cdcae99fbea6f32f62eba9ca4a9fdd)]",
+      "source": "archives/ImageMagick-exr-85a96b21d3cdcae99fbea6f32f62eba9ca4a9fdd.zip",
+      "linkedProjects": [
+        "exr"
+      ],
+      "licenseFamily": "BSD-3-Clause",
+      "texts": [
+        "components/exr/LICENSE.md",
+        "components/exr/PATENTS",
+        "components/exr/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "ffi",
+      "upstream": "[libffi 3.8.0 (2026-08-09) (https://github.com/ImageMagick/ffi/tree/91982d4ac97b179dd1fb878caef2ed2847bc38b6)]",
+      "source": "archives/ImageMagick-ffi-91982d4ac97b179dd1fb878caef2ed2847bc38b6.zip",
+      "linkedProjects": [
+        "ffi"
+      ],
+      "licenseFamily": "MIT",
+      "texts": [
+        "components/ffi/LICENSE",
+        "components/ffi/LICENSE-BUILDTOOLS",
+        "components/ffi/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "fontconfig",
+      "upstream": "[fontconfig 2.18.3 (2026-08-06) (https://github.com/ImageMagick/fontconfig/tree/943048d94dfa3d7d4a213f36f9ef7af988397cd4)]",
+      "source": "archives/ImageMagick-fontconfig-943048d94dfa3d7d4a213f36f9ef7af988397cd4.zip",
+      "linkedProjects": [],
+      "licenseFamily": "MIT-style",
+      "texts": [
+        "components/fontconfig/AUTHORS",
+        "components/fontconfig/COPYING",
+        "components/fontconfig/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "freetype",
+      "upstream": "[freetype 2.15.0 (2026-10-11) (https://github.com/ImageMagick/freetype/tree/c872866d7b45c6926d82a636c3f9055472e6c334)]",
+      "source": "archives/ImageMagick-freetype-c872866d7b45c6926d82a636c3f9055472e6c334.zip",
+      "linkedProjects": [
+        "freetype"
+      ],
+      "licenseFamily": "FreeType Project License (FTL option)",
+      "texts": [
+        "components/freetype/LICENSE.TXT",
+        "components/freetype/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "fribidi",
+      "upstream": "[fribidi 1.0.18 (2026-10-29) (https://github.com/ImageMagick/fribidi/tree/a51f6765d9bfafab1f7bd3f5f507ccf1eac6be6b)]",
+      "source": "archives/ImageMagick-fribidi-a51f6765d9bfafab1f7bd3f5f507ccf1eac6be6b.zip",
+      "linkedProjects": [
+        "fribidi"
+      ],
+      "licenseFamily": "LGPL-2.1-or-later",
+      "texts": [
+        "components/fribidi/AUTHORS",
+        "components/fribidi/COPYING",
+        "components/fribidi/fribidi--COPYING.txt",
+        "components/fribidi/fribidi--lib--fribidi.h.txt",
+        "components/fribidi/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "gdk-pixbuf",
+      "upstream": "[gdk-pixbuf 2.44.8 (2026-08-12) (https://github.com/ImageMagick/gdk-pixbuf/tree/92a234886a0337480770ef93dc74ea920bf39ab3)]",
+      "source": "archives/ImageMagick-gdk-pixbuf-92a234886a0337480770ef93dc74ea920bf39ab3.zip",
+      "linkedProjects": [
+        "gdk-pixbuf"
+      ],
+      "licenseFamily": "Library GPL 2-or-later headers; LGPL 2.1 COPYING",
+      "texts": [
+        "components/gdk-pixbuf/COPYING",
+        "components/gdk-pixbuf/gdk-pixbuf--COPYING.txt",
+        "components/gdk-pixbuf/gdk-pixbuf--gdk-pixbuf--gdk-pixbuf-core.h.txt",
+        "components/gdk-pixbuf/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "glib",
+      "upstream": "[glib 2.64.3 (2020-05-20) (https://github.com/ImageMagick/glib/tree/ea0118ca0d408473d320b21262a1cdc6ce3e5f40)]",
+      "source": "archives/ImageMagick-glib-ea0118ca0d408473d320b21262a1cdc6ce3e5f40.zip",
+      "linkedProjects": [
+        "glib"
+      ],
+      "licenseFamily": "LGPL-2.1-or-later",
+      "texts": [
+        "components/glib/AUTHORS",
+        "components/glib/COPYING",
+        "components/glib/glib--COPYING.txt",
+        "components/glib/glib--glib--glib.h.txt",
+        "components/glib/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "harfbuzz",
+      "upstream": "[harfbuzz 15.0.0 (2026-10-22) (https://github.com/ImageMagick/harfbuzz/tree/c77409b255cbce3e39210681dfad9ba93eadbcbe)]",
+      "source": "archives/ImageMagick-harfbuzz-c77409b255cbce3e39210681dfad9ba93eadbcbe.zip",
+      "linkedProjects": [
+        "harfbuzz"
+      ],
+      "licenseFamily": "Old MIT; per-file notices",
+      "texts": [
+        "components/harfbuzz/AUTHORS",
+        "components/harfbuzz/COPYING",
+        "components/harfbuzz/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "heif",
+      "upstream": "[libheif 1.23.7 (2026-10-26) (https://github.com/ImageMagick/heif/tree/498042a72e805c50e5e84b57e15327f3cfdf6a63)]",
+      "source": "archives/ImageMagick-heif-498042a72e805c50e5e84b57e15327f3cfdf6a63.zip",
+      "linkedProjects": [
+        "heif"
+      ],
+      "licenseFamily": "LGPL-3.0-or-later",
+      "texts": [
+        "components/heif/COPYING",
+        "components/heif/heif--COPYING.txt",
+        "components/heif/heif--libheif--api--libheif--heif.h.txt",
+        "components/heif/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "highway",
+      "upstream": "[libhwy 1.4.0 (2026-04-23) (https://github.com/ImageMagick/highway/tree/e1a586af5be6358bb983ff608f9678a622209ca3)]",
+      "source": "archives/ImageMagick-highway-e1a586af5be6358bb983ff608f9678a622209ca3.zip",
+      "linkedProjects": [
+        "highway"
+      ],
+      "licenseFamily": "Apache-2.0 or BSD-3-Clause; per-file exceptions",
+      "texts": [
+        "components/highway/LICENSE",
+        "components/highway/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "imath",
+      "upstream": "[imath 3.2.3 (2026-08-20) (https://github.com/ImageMagick/imath/tree/1ec391453dd33f3432018d3a266e3d177a705235)]",
+      "source": "archives/ImageMagick-imath-1ec391453dd33f3432018d3a266e3d177a705235.zip",
+      "linkedProjects": [
+        "imath"
+      ],
+      "licenseFamily": "BSD-3-Clause",
+      "texts": [
+        "components/imath/LICENSE.md",
+        "components/imath/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "jpeg-turbo",
+      "upstream": "[libjpeg-turbo 3.2.1 (2026-10-27) (https://github.com/ImageMagick/jpeg-turbo/tree/ea2dd9d26a47da90c87a3ab57f6ac7f85977be83)]",
+      "source": "archives/ImageMagick-jpeg-turbo-ea2dd9d26a47da90c87a3ab57f6ac7f85977be83.zip",
+      "linkedProjects": [
+        "jpeg-turbo",
+        "jpeg-turbo-12",
+        "jpeg-turbo-16"
+      ],
+      "licenseFamily": "IJG and BSD; per-file notices",
+      "texts": [
+        "components/jpeg-turbo/LICENSE.md",
+        "components/jpeg-turbo/README.ijg",
+        "components/jpeg-turbo/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "jpeg-xl",
+      "upstream": "[libjxl 0.12.0 (2026-07-01) (https://github.com/ImageMagick/jpeg-xl/tree/8503118ff13ab8b11680296900da3361d6703dc1)]",
+      "source": "archives/ImageMagick-jpeg-xl-8503118ff13ab8b11680296900da3361d6703dc1.zip",
+      "linkedProjects": [
+        "jpeg-xl"
+      ],
+      "licenseFamily": "BSD-3-Clause and bundled notices",
+      "texts": [
+        "components/jpeg-xl/AUTHORS",
+        "components/jpeg-xl/LICENSE",
+        "components/jpeg-xl/PATENTS",
+        "components/jpeg-xl/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "lcms",
+      "upstream": "[lcms 2.19.1 (2026-05-06) (https://github.com/ImageMagick/lcms/tree/d261ab6fda30fd7578a2ce7ace5c0b2c7d3fc0b8)]",
+      "source": "archives/ImageMagick-lcms-d261ab6fda30fd7578a2ce7ace5c0b2c7d3fc0b8.zip",
+      "linkedProjects": [
+        "lcms"
+      ],
+      "licenseFamily": "MIT",
+      "texts": [
+        "components/lcms/AUTHORS",
+        "components/lcms/LICENSE",
+        "components/lcms/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "lqr",
+      "upstream": "[liblqr 0.4.2 (2012-12-04) (https://github.com/ImageMagick/lqr/tree/a2e9e8b5b41bf0569f51482707a12d354a086f3a)]",
+      "source": "archives/ImageMagick-lqr-a2e9e8b5b41bf0569f51482707a12d354a086f3a.zip",
+      "linkedProjects": [
+        "lqr"
+      ],
+      "licenseFamily": "LGPL-3.0",
+      "texts": [
+        "components/lqr/AUTHORS",
+        "components/lqr/COPYING",
+        "components/lqr/COPYING.LESSER",
+        "components/lqr/lqr--COPYING.LESSER.txt",
+        "components/lqr/lqr--COPYING.txt",
+        "components/lqr/lqr--lqr--lqr.h.txt",
+        "components/lqr/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "lzma",
+      "upstream": "[liblzma 5.8.4 (2026-09-09) (https://github.com/ImageMagick/lzma/tree/131e9a49425f51b8dd8710c57fbaa527baed3989)]",
+      "source": "archives/ImageMagick-lzma-131e9a49425f51b8dd8710c57fbaa527baed3989.zip",
+      "linkedProjects": [
+        "lzma"
+      ],
+      "licenseFamily": "0BSD (liblzma)",
+      "texts": [
+        "components/lzma/AUTHORS",
+        "components/lzma/COPYING",
+        "components/lzma/COPYING.0BSD",
+        "components/lzma/COPYING.GPLv2",
+        "components/lzma/COPYING.GPLv3",
+        "components/lzma/COPYING.LGPLv2.1",
+        "components/lzma/lzma--COPYING.0BSD.txt",
+        "components/lzma/lzma--COPYING.txt",
+        "components/lzma/lzma--src--liblzma--api--lzma.h.txt",
+        "components/lzma/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "openh264",
+      "upstream": "[openh264 2.7.0 (2026-10-22) (https://github.com/ImageMagick/openh264/tree/8f7d29ca929a6b66682c0a5889a62a68c0cfa486)]",
+      "source": "archives/ImageMagick-openh264-8f7d29ca929a6b66682c0a5889a62a68c0cfa486.zip",
+      "linkedProjects": [
+        "openh264"
+      ],
+      "licenseFamily": "BSD-2-Clause",
+      "texts": [
+        "components/openh264/LICENSE",
+        "components/openh264/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "openjpeg",
+      "upstream": "[openjpeg 2.5.4 (2025-09-20) (https://github.com/ImageMagick/openjpeg/tree/97ce1d10749b1a02d657eae491e80c572ca183b2)]",
+      "source": "archives/ImageMagick-openjpeg-97ce1d10749b1a02d657eae491e80c572ca183b2.zip",
+      "linkedProjects": [
+        "openjpeg"
+      ],
+      "licenseFamily": "BSD-2-Clause",
+      "texts": [
+        "components/openjpeg/AUTHORS.md",
+        "components/openjpeg/LICENSE",
+        "components/openjpeg/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "openjph",
+      "upstream": "[openjph 0.32.0 (2026-09-17) (https://github.com/ImageMagick/openjph/tree/c1a1ffc1e3f90eb9397407f1f545a47e01390aef)]",
+      "source": "archives/ImageMagick-openjph-c1a1ffc1e3f90eb9397407f1f545a47e01390aef.zip",
+      "linkedProjects": [
+        "openjph"
+      ],
+      "licenseFamily": "BSD-2-Clause",
+      "texts": [
+        "components/openjph/LICENSE",
+        "components/openjph/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "pango",
+      "upstream": "[pango 1.45.3 (2020-06-22) (https://github.com/ImageMagick/pango/tree/0b1e4536e0005f3c36b523c17ea12322490efd45)]",
+      "source": "archives/ImageMagick-pango-0b1e4536e0005f3c36b523c17ea12322490efd45.zip",
+      "linkedProjects": [
+        "pango"
+      ],
+      "licenseFamily": "Library GPL 2-or-later",
+      "texts": [
+        "components/pango/COPYING",
+        "components/pango/pango--COPYING.txt",
+        "components/pango/pango--pango--pango.h.txt",
+        "components/pango/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "pixman",
+      "upstream": "[pixman 0.46.4 (2025-07-20) (https://github.com/ImageMagick/pixman/tree/f7b55a8d3c39380724da9fbdef72ad70be800efc)]",
+      "source": "archives/ImageMagick-pixman-f7b55a8d3c39380724da9fbdef72ad70be800efc.zip",
+      "linkedProjects": [
+        "pixman"
+      ],
+      "licenseFamily": "MIT-style; per-file notices",
+      "texts": [
+        "components/pixman/AUTHORS",
+        "components/pixman/COPYING",
+        "components/pixman/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "png",
+      "upstream": "[libpng 1.6.59 (2026-09-28) (https://github.com/ImageMagick/png/tree/1ccb8b78643c7ad5360f00719a1e952ce0be7a53)]",
+      "source": "archives/ImageMagick-png-1ccb8b78643c7ad5360f00719a1e952ce0be7a53.zip",
+      "linkedProjects": [
+        "png"
+      ],
+      "licenseFamily": "PNG Reference Library License",
+      "texts": [
+        "components/png/AUTHORS",
+        "components/png/LICENSE",
+        "components/png/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "raqm",
+      "upstream": "[libraqm 0.11.0 (2026-07-23) (https://github.com/ImageMagick/raqm/tree/a699b8b7838acb4ac8d5891f42ecf3d84a00a9ad)]",
+      "source": "archives/ImageMagick-raqm-a699b8b7838acb4ac8d5891f42ecf3d84a00a9ad.zip",
+      "linkedProjects": [
+        "raqm"
+      ],
+      "licenseFamily": "MIT",
+      "texts": [
+        "components/raqm/AUTHORS",
+        "components/raqm/COPYING",
+        "components/raqm/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "raw",
+      "upstream": "[libraw 0.22.3 (2026-10-26) (https://github.com/ImageMagick/raw/tree/71399d76efc3fa915bf3fb01ddede994b549a80a)]",
+      "source": "archives/ImageMagick-raw-71399d76efc3fa915bf3fb01ddede994b549a80a.zip",
+      "linkedProjects": [
+        "raw"
+      ],
+      "licenseFamily": "LGPL-2.1 or CDDL-1.0 (open choice)",
+      "texts": [
+        "components/raw/COPYRIGHT",
+        "components/raw/LICENSE.CDDL",
+        "components/raw/LICENSE.LGPL",
+        "components/raw/raw--COPYRIGHT.txt",
+        "components/raw/raw--libraw--libraw.h.txt",
+        "components/raw/raw--LICENSE.CDDL.txt",
+        "components/raw/raw--LICENSE.LGPL.txt",
+        "components/raw/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "rsvg",
+      "upstream": "[librsvg 2.40.20 (2017-12-15) (https://github.com/ImageMagick/rsvg/tree/7415a6765db7554ba6f0f1b3dcb0877f36ff581b)]",
+      "source": "archives/ImageMagick-rsvg-7415a6765db7554ba6f0f1b3dcb0877f36ff581b.zip",
+      "linkedProjects": [
+        "rsvg"
+      ],
+      "licenseFamily": "Library GPL 2-or-later",
+      "texts": [
+        "components/rsvg/AUTHORS",
+        "components/rsvg/COPYING",
+        "components/rsvg/COPYING.LIB",
+        "components/rsvg/rsvg--COPYING.LIB.txt",
+        "components/rsvg/rsvg--COPYING.txt",
+        "components/rsvg/rsvg--rsvg.h.txt",
+        "components/rsvg/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "tiff",
+      "upstream": "[libtiff 4.7.2 (2026-06-26) (https://github.com/ImageMagick/tiff/tree/3021cd03440ba6954f8bdf2b7ad4557a36092cd8)]",
+      "source": "archives/ImageMagick-tiff-3021cd03440ba6954f8bdf2b7ad4557a36092cd8.zip",
+      "linkedProjects": [
+        "tiff"
+      ],
+      "licenseFamily": "LibTIFF License",
+      "texts": [
+        "components/tiff/LICENSE.md",
+        "components/tiff/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "webp",
+      "upstream": "[libwebp 1.6.0 (2025-07-09) (https://github.com/ImageMagick/webp/tree/b981ef267195cb12f2cb97e4dd23e12a1323a4ce)]",
+      "source": "archives/ImageMagick-webp-b981ef267195cb12f2cb97e4dd23e12a1323a4ce.zip",
+      "linkedProjects": [
+        "webp"
+      ],
+      "licenseFamily": "BSD-3-Clause and patent grant",
+      "texts": [
+        "components/webp/AUTHORS",
+        "components/webp/COPYING",
+        "components/webp/PATENTS",
+        "components/webp/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "xml",
+      "upstream": "[libxml2 2.15.4 (2026-09-01) (https://github.com/ImageMagick/xml/tree/3ba73c8312b7ac88adc1a2e62df13d0827e93a0f)]",
+      "source": "archives/ImageMagick-xml-3ba73c8312b7ac88adc1a2e62df13d0827e93a0f.zip",
+      "linkedProjects": [
+        "xml"
+      ],
+      "licenseFamily": "MIT-style",
+      "texts": [
+        "components/xml/Copyright",
+        "components/xml/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "zip",
+      "upstream": "[libzip 1.12.1 (2026-10-14) (https://github.com/ImageMagick/zip/tree/4fb2753af4c718080b62fbadda0e99fd9178ab6a)]",
+      "source": "archives/ImageMagick-zip-4fb2753af4c718080b62fbadda0e99fd9178ab6a.zip",
+      "linkedProjects": [
+        "zip"
+      ],
+      "licenseFamily": "BSD-3-Clause",
+      "texts": [
+        "components/zip/AUTHORS",
+        "components/zip/LICENSE",
+        "components/zip/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "zlib",
+      "upstream": "[zlib 1.3.2 (2026-02-17) (https://github.com/ImageMagick/zlib/tree/e42706934e4e7564d960031ae62ff29d918ee06d)]",
+      "source": "archives/ImageMagick-zlib-e42706934e4e7564d960031ae62ff29d918ee06d.zip",
+      "linkedProjects": [
+        "zlib"
+      ],
+      "licenseFamily": "zlib",
+      "texts": [
+        "components/zlib/LICENSE",
+        "components/zlib/Vendor-Notice.txt"
+      ]
+    },
+    {
+      "component": "zstd",
+      "upstream": "[zstd 1.5.7 (2025-02-19) (https://github.com/ImageMagick/zstd/tree/4d5752ffeca8defb48ad744274f4f76b2866d71d)]",
+      "source": "archives/ImageMagick-zstd-4d5752ffeca8defb48ad744274f4f76b2866d71d.zip",
+      "linkedProjects": [
+        "zstd"
+      ],
+      "licenseFamily": "BSD option",
+      "texts": [
+        "components/zstd/COPYING",
+        "components/zstd/LICENSE",
+        "components/zstd/Vendor-Notice.txt"
+      ]
+    }
+  ],
+  "vendorSha256": "D0A95D90AED4B7A0012C15363012639DB7F5F3099412027890E2C4305FAF63AA",
+  "product": {
+    "RadimHub.Shell/0.2.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Magick.NET-Q8-x64/15.1.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-Fo6mQGnG+MtO8ehF/vpGeN/4OlZRDLO7uv4v2yOlxJGxX0JurLMBt1nYMX4QzPVssdlnpI446W2PEw+27beHbQ==",
+      "path": "magick.net-q8-x64/15.1.0",
+      "hashPath": "magick.net-q8-x64.15.1.0.nupkg.sha512"
+    },
+    "Magick.NET.Core/15.1.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-WIaemRN4tJvw5BNUfsO8/V3LojV5FOCojQ/sQ4ruXme1o2frRYfcvHPhKV5E6TbYoEdVEvtGX+8Wbut0F2lJHg==",
+      "path": "magick.net.core/15.1.0",
+      "hashPath": "magick.net.core.15.1.0.nupkg.sha512"
+    },
+    "ImageConverter.Module/0.1.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "RadimHub.Contracts/0.1.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "RadimHub.Core/0.1.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "RadimHub.ImageProcessing/0.1.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Rozcestnik.Module/1.11.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

@@ -1,0 +1,2 @@
+# Keep the exact reviewable production patch, including blank context lines.
+production.patch -text -whitespace

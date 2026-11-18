@@ -1,0 +1,31 @@
+{
+  "atUtc": "2026-11-18T16:34:21.829785Z",
+  "runtime": "10.0.11",
+  "os": "Microsoft Windows NT 10.0.26300.0",
+  "selfContainedRuntime": false,
+  "systemOnlyPath": false,
+  "results": [
+    {
+      "name": "C1 real symlink and junction aliases, recursive junction cycle",
+      "passed": true,
+      "milliseconds": 1667.9394,
+      "error": null
+    },
+    {
+      "name": "C1 source symlink node is retained and output symlinks are refused",
+      "passed": true,
+      "milliseconds": 96.429,
+      "error": null
+    }
+  ],
+  "evidence": [
+    {
+      "test": "symlink-junction-cycle",
+      "realSymlink": true,
+      "realJunction": true,
+      "Duplicates": 2
+    }
+  ],
+  "passed": 2,
+  "failed": 0
+}

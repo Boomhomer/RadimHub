@@ -1,0 +1,14 @@
+PASS: E1a CSV rejects known and concealed prefixes in Název
+PASS: E1a CSV rejects known and concealed prefixes in Zdrojová cesta
+PASS: E1a CSV rejects known and concealed prefixes in Kořen importu
+PASS: E1a CSV rejects known and concealed prefixes in Požadovaný cíl
+PASS: E1a CSV rejects known and concealed prefixes in Skutečný výstup
+PASS: E1a CSV rejects known and concealed prefixes in Chyba
+PASS: E1a CSV rejects known and concealed prefixes in Detail
+PASS: E1a CSV rejects known and concealed prefixes in Varování
+PASS: E1a CSV validates last record before temp and snapshots caller collection
+PASS: E1a CSV preserves 34 fields BOM quoting diacritics CRLF and safe Unicode verbatim
+PASS: E1a CSV rejection preserves existing CSV sources image results and aliases
+PASS: E1a CSV canceled prevalidation creates no output and preserves prior results
+RESULT: 12 passed, 0 failed
+REPORT: D:\GIT\RadimHub\TestResults\image-converter-e1a\20261118-084326-32e64420f3bd4857bcd484801f4f8dd2.json

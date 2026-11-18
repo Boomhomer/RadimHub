@@ -1,0 +1,414 @@
+{
+  "atUtc": "2026-11-17T19:29:04.1072264Z",
+  "runtime": "10.0.13",
+  "os": "Microsoft Windows NT 10.0.26300.0",
+  "selfContainedRuntime": false,
+  "systemOnlyPath": false,
+  "results": [
+    {
+      "name": "C1 real NTFS pins, snapshot, conversion and atomic rename",
+      "passed": true,
+      "milliseconds": 266.6793,
+      "error": null
+    },
+    {
+      "name": "C1 case-insensitive paths and real hardlink deduplication",
+      "passed": true,
+      "milliseconds": 27.6737,
+      "error": null
+    },
+    {
+      "name": "C1 real symlink and junction aliases, recursive junction cycle",
+      "passed": true,
+      "milliseconds": 121.7244,
+      "error": null
+    },
+    {
+      "name": "C1 folder filtering and optional recursion",
+      "passed": true,
+      "milliseconds": 48.0653,
+      "error": null
+    },
+    {
+      "name": "C1 preserved tree with equal root names and nested paths",
+      "passed": true,
+      "milliseconds": 34.5372,
+      "error": null
+    },
+    {
+      "name": "C1 Converted beside each source and identical basenames",
+      "passed": true,
+      "milliseconds": 31.1662,
+      "error": null
+    },
+    {
+      "name": "C1 whole-batch source protection Skip",
+      "passed": true,
+      "milliseconds": 37.2938,
+      "error": null
+    },
+    {
+      "name": "C1 whole-batch source protection Number",
+      "passed": true,
+      "milliseconds": 28.215,
+      "error": null
+    },
+    {
+      "name": "C1 whole-batch source protection Overwrite",
+      "passed": true,
+      "milliseconds": 34.6409,
+      "error": null
+    },
+    {
+      "name": "C1 hardlink and junction destination aliases never overwrite a source",
+      "passed": true,
+      "milliseconds": 70.7728,
+      "error": null
+    },
+    {
+      "name": "C1 source symlink node is retained and output symlinks are refused",
+      "passed": true,
+      "milliseconds": 20.39,
+      "error": null
+    },
+    {
+      "name": "C1 invalid settings and incomplete enumeration never publish",
+      "passed": true,
+      "milliseconds": 10.1841,
+      "error": null
+    },
+    {
+      "name": "C1 source and enumeration limits fail closed before outputs",
+      "passed": true,
+      "milliseconds": 9.2566,
+      "error": null
+    },
+    {
+      "name": "C2 output junction cannot be repointed or renamed during publication",
+      "passed": true,
+      "milliseconds": 60.0143,
+      "error": null
+    },
+    {
+      "name": "C1 all source bytes and directory names stay pinned until batch exit",
+      "passed": true,
+      "milliseconds": 28.896,
+      "error": null
+    },
+    {
+      "name": "C2 12 concurrent batches targeting one name Skip",
+      "passed": true,
+      "milliseconds": 94.5702,
+      "error": null
+    },
+    {
+      "name": "C2 12 concurrent batches targeting one name Number",
+      "passed": true,
+      "milliseconds": 138.0625,
+      "error": null
+    },
+    {
+      "name": "C2 12 concurrent batches targeting one name Overwrite",
+      "passed": true,
+      "milliseconds": 166.4118,
+      "error": null
+    },
+    {
+      "name": "C2 target guard blocks late external hardlink swap after identity check",
+      "passed": true,
+      "milliseconds": 33.8767,
+      "error": null
+    },
+    {
+      "name": "C2 late non-overwrite collision preserves the external winner",
+      "passed": true,
+      "milliseconds": 17.2187,
+      "error": null
+    },
+    {
+      "name": "C2 incomplete output preserves old target: write",
+      "passed": true,
+      "milliseconds": 19.025,
+      "error": null
+    },
+    {
+      "name": "C2 incomplete output preserves old target: disk-full",
+      "passed": true,
+      "milliseconds": 16.1656,
+      "error": null
+    },
+    {
+      "name": "C2 incomplete output preserves old target: flush",
+      "passed": true,
+      "milliseconds": 14.8851,
+      "error": null
+    },
+    {
+      "name": "C2 incomplete output preserves old target: cancel-before-publish",
+      "passed": true,
+      "milliseconds": 18.154,
+      "error": null
+    },
+    {
+      "name": "C2 read-only target and real ACL denied directory fail without damage",
+      "passed": true,
+      "milliseconds": 36.117,
+      "error": null
+    },
+    {
+      "name": "C2 corrupt conversion never replaces a previous target",
+      "passed": true,
+      "milliseconds": 10.3604,
+      "error": null
+    },
+    {
+      "name": "C3 TaskService timeout waits for actual native read callback",
+      "passed": true,
+      "milliseconds": 423.351,
+      "error": null
+    },
+    {
+      "name": "C3 TaskService timeout waits for actual native encode callback",
+      "passed": true,
+      "milliseconds": 290.0798,
+      "error": null
+    },
+    {
+      "name": "C3 TaskService observes real output write cancellation and cleanup",
+      "passed": true,
+      "milliseconds": 60.7717,
+      "error": null
+    },
+    {
+      "name": "C3 transaction rollback after isolated rename before commit I/O failure",
+      "passed": true,
+      "milliseconds": 32.3106,
+      "error": null
+    },
+    {
+      "name": "C3 transaction rollback after isolated rename before commit cancel",
+      "passed": true,
+      "milliseconds": 28.4418,
+      "error": null
+    },
+    {
+      "name": "C3 lifetime cancellation is recorded as Canceled through TaskService",
+      "passed": true,
+      "milliseconds": 12.4267,
+      "error": null
+    },
+    {
+      "name": "C3 batch item failure is visible in TaskService and result",
+      "passed": true,
+      "milliseconds": 9.5047,
+      "error": null
+    },
+    {
+      "name": "C3 module navigation preserves batch, shutdown and Dispose guard",
+      "passed": true,
+      "milliseconds": 653.4203,
+      "error": null
+    },
+    {
+      "name": "C3 producer and worker failures drain before returning",
+      "passed": true,
+      "milliseconds": 56.4136,
+      "error": null
+    },
+    {
+      "name": "C3 stress 2000 real sources, bounded queue and all origin hashes",
+      "passed": true,
+      "milliseconds": 28286.9391,
+      "error": null
+    },
+    {
+      "name": "C3 cancellation with blocked producer drains queued items and preserves prior completions",
+      "passed": true,
+      "milliseconds": 437.3723,
+      "error": null
+    }
+  ],
+  "evidence": [
+    {
+      "test": "hardlink-dedup",
+      "Duplicates": 2,
+      "before": "E398F0ACDE32BFCCF10406C726BF05696D418AF2FE548A736706C977C3ADAFC3",
+      "after": "E398F0ACDE32BFCCF10406C726BF05696D418AF2FE548A736706C977C3ADAFC3"
+    },
+    {
+      "test": "symlink-junction-cycle",
+      "realSymlink": true,
+      "realJunction": true,
+      "Duplicates": 2
+    },
+    {
+      "test": "whole-batch-source",
+      "policy": "Skip",
+      "before": "744DF371A8E01B05D637F66702FAFBF258070DB213D44C70D5923FA69D655D92",
+      "after": "744DF371A8E01B05D637F66702FAFBF258070DB213D44C70D5923FA69D655D92",
+      "states": [
+        "Failed",
+        "Failed"
+      ]
+    },
+    {
+      "test": "whole-batch-source",
+      "policy": "Number",
+      "before": "744DF371A8E01B05D637F66702FAFBF258070DB213D44C70D5923FA69D655D92",
+      "after": "744DF371A8E01B05D637F66702FAFBF258070DB213D44C70D5923FA69D655D92",
+      "states": [
+        "Completed",
+        "Completed"
+      ]
+    },
+    {
+      "test": "whole-batch-source",
+      "policy": "Overwrite",
+      "before": "AE7A3CB01BE31F15895189F4EC36828C807B7B78FB9599AA4FAE026A80513B1F",
+      "after": "AE7A3CB01BE31F15895189F4EC36828C807B7B78FB9599AA4FAE026A80513B1F",
+      "states": [
+        "Failed",
+        "Failed"
+      ]
+    },
+    {
+      "test": "junction-publication-lock",
+      "mutationAndRenameRefused": 2
+    },
+    {
+      "test": "concurrent-collisions",
+      "policy": "Skip",
+      "batches": 12,
+      "completed": 1,
+      "skipped": 11,
+      "outputs": 1,
+      "sourceBefore": "E995042D81FFAD97172E74E0B544DE31FDABA70E66FE4ECE2EB0301C9626E9BC",
+      "sourceAfter": "E995042D81FFAD97172E74E0B544DE31FDABA70E66FE4ECE2EB0301C9626E9BC"
+    },
+    {
+      "test": "concurrent-collisions",
+      "policy": "Number",
+      "batches": 12,
+      "completed": 12,
+      "skipped": 0,
+      "outputs": 12,
+      "sourceBefore": "E995042D81FFAD97172E74E0B544DE31FDABA70E66FE4ECE2EB0301C9626E9BC",
+      "sourceAfter": "E995042D81FFAD97172E74E0B544DE31FDABA70E66FE4ECE2EB0301C9626E9BC"
+    },
+    {
+      "test": "concurrent-collisions",
+      "policy": "Overwrite",
+      "batches": 12,
+      "completed": 12,
+      "skipped": 0,
+      "outputs": 1,
+      "sourceBefore": "E995042D81FFAD97172E74E0B544DE31FDABA70E66FE4ECE2EB0301C9626E9BC",
+      "sourceAfter": "E995042D81FFAD97172E74E0B544DE31FDABA70E66FE4ECE2EB0301C9626E9BC"
+    },
+    {
+      "test": "late-hardlink-swap-blocked",
+      "before": "E995042D81FFAD97172E74E0B544DE31FDABA70E66FE4ECE2EB0301C9626E9BC",
+      "after": "E995042D81FFAD97172E74E0B544DE31FDABA70E66FE4ECE2EB0301C9626E9BC",
+      "blockedUnlink": 1,
+      "state": "Completed"
+    },
+    {
+      "test": "failure-keeps-old-target",
+      "fault": "write",
+      "before": "99BC3A43CCA81A13A0FF3ADEDBEFBDAA44B5AE11BDCD46CA999E50C2CCBC0221",
+      "after": "99BC3A43CCA81A13A0FF3ADEDBEFBDAA44B5AE11BDCD46CA999E50C2CCBC0221",
+      "simulatedDiskFull": false
+    },
+    {
+      "test": "failure-keeps-old-target",
+      "fault": "disk-full",
+      "before": "99BC3A43CCA81A13A0FF3ADEDBEFBDAA44B5AE11BDCD46CA999E50C2CCBC0221",
+      "after": "99BC3A43CCA81A13A0FF3ADEDBEFBDAA44B5AE11BDCD46CA999E50C2CCBC0221",
+      "simulatedDiskFull": true
+    },
+    {
+      "test": "failure-keeps-old-target",
+      "fault": "flush",
+      "before": "99BC3A43CCA81A13A0FF3ADEDBEFBDAA44B5AE11BDCD46CA999E50C2CCBC0221",
+      "after": "99BC3A43CCA81A13A0FF3ADEDBEFBDAA44B5AE11BDCD46CA999E50C2CCBC0221",
+      "simulatedDiskFull": true
+    },
+    {
+      "test": "failure-keeps-old-target",
+      "fault": "cancel-before-publish",
+      "before": "99BC3A43CCA81A13A0FF3ADEDBEFBDAA44B5AE11BDCD46CA999E50C2CCBC0221",
+      "after": "99BC3A43CCA81A13A0FF3ADEDBEFBDAA44B5AE11BDCD46CA999E50C2CCBC0221",
+      "simulatedDiskFull": false
+    },
+    {
+      "test": "native-timeout",
+      "stage": "decode",
+      "taskStateBeforeRelease": "Running",
+      "stopped": false,
+      "resourcesStillOwned": true
+    },
+    {
+      "test": "native-return-finished",
+      "stage": "decode",
+      "taskStateAfterRelease": "Canceled",
+      "serviceQuiescent": true,
+      "adapterQuiescent": true,
+      "sourceUnchanged": true
+    },
+    {
+      "test": "native-timeout",
+      "stage": "encode",
+      "taskStateBeforeRelease": "Running",
+      "stopped": false,
+      "resourcesStillOwned": true
+    },
+    {
+      "test": "native-return-finished",
+      "stage": "encode",
+      "taskStateAfterRelease": "Canceled",
+      "serviceQuiescent": true,
+      "adapterQuiescent": true,
+      "sourceUnchanged": true
+    },
+    {
+      "test": "transaction-rollback-after-rename",
+      "cancel": false,
+      "before": "4C5D6ABBDA1DCF4BD0CD92A9BA5F60EE01C6F06AB16D8310571A52BC58B04E41",
+      "after": "4C5D6ABBDA1DCF4BD0CD92A9BA5F60EE01C6F06AB16D8310571A52BC58B04E41",
+      "unpublishedBeforeCommit": true
+    },
+    {
+      "test": "transaction-rollback-after-rename",
+      "cancel": true,
+      "before": "4C5D6ABBDA1DCF4BD0CD92A9BA5F60EE01C6F06AB16D8310571A52BC58B04E41",
+      "after": "4C5D6ABBDA1DCF4BD0CD92A9BA5F60EE01C6F06AB16D8310571A52BC58B04E41",
+      "unpublishedBeforeCommit": true
+    },
+    {
+      "test": "stress",
+      "sources": 2000,
+      "outputsDecoded": 2000,
+      "sourceSha256": "06E236551F878D1827414534DE8F71369944E809977E74CF85F2B0949AA23438",
+      "allSourceHashesUnchanged": true,
+      "PeakActive": 2,
+      "PeakQueued": 3,
+      "observedActive": 2,
+      "observedQueued": 3,
+      "elapsedMilliseconds": 25529.6259,
+      "handlesBefore": 382,
+      "handlesAfter": 388,
+      "workingSetBefore": 85168128,
+      "workingSetAfter": 93298688,
+      "peakWorkingSet": 103550976,
+      "sourceDirectoryReleased": true
+    },
+    {
+      "test": "cancel-drains",
+      "completed": 2,
+      "canceled": 98,
+      "PeakQueued": 1
+    }
+  ],
+  "passed": 37,
+  "failed": 0
+}

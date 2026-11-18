@@ -1,0 +1,21 @@
+
+
+PRIVILEGES INFORMATION
+
+----------------------
+
+
+
+Privilege Name                Description                        State
+
+============================= ================================== ========
+
+SeShutdownPrivilege           Vypnout systém                     Disabled
+
+SeChangeNotifyPrivilege       Nepoužívat kontrolu procházení     Enabled
+
+SeUndockPrivilege             Vyjmout počítač z dokovací stanice Disabled
+
+SeIncreaseWorkingSetPrivilege Zvýšit pracovní sadu procesu       Disabled
+
+SeTimeZonePrivilege           Změnit časové pásmo                Disabled

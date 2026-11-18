@@ -1,0 +1,7 @@
+  RadimHub.Contracts -> D:\Projects\RadimHub\src\RadimHub.Contracts\bin\Release\net10.0-windows\RadimHub.Contracts.dll
+  RadimHub.ImageProcessing -> D:\Projects\RadimHub\src\RadimHub.ImageProcessing\bin\Release\net10.0\win-x64\RadimHub.ImageProcessing.dll
+  RadimHub.Core -> D:\Projects\RadimHub\src\RadimHub.Core\bin\Release\net10.0-windows\RadimHub.Core.dll
+  RadimHub.ImageProcessing -> D:\Projects\RadimHub\src\RadimHub.ImageProcessing\bin\Release\net10.0\RadimHub.ImageProcessing.dll
+  ImageConverter.Module -> D:\Projects\RadimHub\src\Modules\ImageConverter\ImageConverter.Module\bin\Release\net10.0-windows\ImageConverter.Module.dll
+  RadimHub.ImageBatch.Tests -> D:\Projects\RadimHub\tests\RadimHub.ImageBatch.Tests\bin\Release\net10.0-windows\win-x64\RadimHub.ImageBatch.Tests.dll
+  RadimHub.ImageBatch.Tests -> D:\Projects\RadimHub\TestResults\image-batch\publish-c\

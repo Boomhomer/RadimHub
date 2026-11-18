@@ -1,0 +1,27 @@
+[
+  {
+    "path": "src/RadimHub.Shell/bin/Release/net10.0-windows/ThirdPartyNotices/AOM-PATENTS.txt",
+    "bytes": 5701,
+    "sha256": "661FB8E504744E95587B556B94A58343448300606A41BEA8C7A9B97125696E61"
+  },
+  {
+    "path": "src/RadimHub.Shell/bin/Release/net10.0-windows/ThirdPartyNotices/Magick.NET-15.1.0.txt",
+    "bytes": 431274,
+    "sha256": "D66C427812EFBF0FCCB98957E47DDE3FC47B41B991CB79E7B5F11D5A76185EFE"
+  },
+  {
+    "path": "src/RadimHub.Shell/bin/Release/net10.0-windows/ThirdPartyNotices/Magick.NET-LICENSE.txt",
+    "bytes": 11560,
+    "sha256": "3DDF9BE5C28FE27DAD143A5DC76EEA25222AD1DD68934A047064E56ED2FA40C5"
+  },
+  {
+    "path": "src/RadimHub.Shell/bin/Release/net10.0-windows/ThirdPartyNotices/README.md",
+    "bytes": 1854,
+    "sha256": "FCD12D5D0D4180D37D6FD6DF00A07D59BF92C776EC995CEF2F2FB64850A42F00"
+  },
+  {
+    "path": "src/RadimHub.Shell/bin/Release/net10.0-windows/ThirdPartyNotices/source-inventory.json",
+    "bytes": 10828,
+    "sha256": "217392B679C6CA164A0BD23F00DCFF1EEF9FC5362F7B0FDA7FFD66415E869384"
+  }
+]

@@ -1,0 +1,371 @@
+heif COPYING OK
+1 * The library `libheif` is distributed under the terms of the GNU Lesser General Public License.
+2 * The sample applications and the Go and C++ wrappers are distributed under the terms of the MIT License.
+3
+4 License texts below and in the `COPYING` files of the corresponding subfolders.
+5
+6 ----------------------------------------------------------------------
+7
+8                    GNU LESSER GENERAL PUBLIC LICENSE
+9                        Version 3, 29 June 2007
+10
+11  Copyright (C) 2007 Free Software Foundation, Inc. <http://fsf.org/>
+12  Everyone is permitted to copy and distribute verbatim copies
+heif libheif/api/libheif/heif.h OK
+6  *
+7  * libheif is free software: you can redistribute it and/or modify
+8  * it under the terms of the GNU Lesser General Public License as
+9  * published by the Free Software Foundation, either version 3 of
+10  * the License, or (at your option) any later version.
+11  *
+12  * libheif is distributed in the hope that it will be useful,
+13  * but WITHOUT ANY WARRANTY; without even the implied warranty of
+14  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+15  * GNU Lesser General Public License for more details.
+16  *
+17  * You should have received a copy of the GNU Lesser General Public License
+de265 COPYING OK
+1 * The library `libde265` is distributed under the terms of the GNU Lesser General Public License.
+2 * The sample applications are distributed under the terms of the MIT license.
+3
+4 License texts below and in the `COPYING` files of the corresponding subfolders.
+5
+6 ----------------------------------------------------------------------
+7
+8                    GNU LESSER GENERAL PUBLIC LICENSE
+9                        Version 3, 29 June 2007
+10
+11  Copyright (C) 2007 Free Software Foundation, Inc. <http://fsf.org/>
+12  Everyone is permitted to copy and distribute verbatim copies
+de265 libde265/de265.h OK
+6  *
+7  * libde265 is free software: you can redistribute it and/or modify
+8  * it under the terms of the GNU Lesser General Public License as
+9  * published by the Free Software Foundation, either version 3 of
+10  * the License, or (at your option) any later version.
+11  *
+12  * libde265 is distributed in the hope that it will be useful,
+13  * but WITHOUT ANY WARRANTY; without even the implied warranty of
+14  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+15  * GNU Lesser General Public License for more details.
+16  *
+17  * You should have received a copy of the GNU Lesser General Public License
+cairo COPYING OK
+1 Cairo is free software.
+2
+3 Every source file in the implementation[*] of cairo is available to be
+4 redistributed and/or modified under the terms of either the GNU Lesser
+5 General Public License (LGPL) version 2.1 or the Mozilla Public
+6 License (MPL) version 1.1.  Some files are available under more
+7 liberal terms, but we believe that in all cases, each file may be used
+8 under either the LGPL or the MPL.
+9
+10 See the following files in this directory for the precise terms and
+11 conditions of either license:
+12
+cairo src/cairo.h OK
+5  *
+6  * This library is free software; you can redistribute it and/or
+7  * modify it either under the terms of the GNU Lesser General Public
+8  * License version 2.1 as published by the Free Software Foundation
+9  * (the "LGPL") or, at your option, under the terms of the Mozilla
+10  * Public License Version 1.1 (the "MPL"). If you do not alter this
+11  * notice, a recipient may use your version of this file under either
+12  * the MPL or the LGPL.
+13  *
+14  * You should have received a copy of the LGPL along with this library
+15  * in the file COPYING-LGPL-2.1; if not, write to the Free Software
+16  * Foundation, Inc., 51 Franklin Street, Suite 500, Boston, MA 02110-1335, USA
+croco COPYING OK
+1 		  GNU LIBRARY GENERAL PUBLIC LICENSE
+2 		       Version 2, June 1991
+3
+4  Copyright (C) 1991 Free Software Foundation, Inc.
+5                     675 Mass Ave, Cambridge, MA 02139, USA
+6  Everyone is permitted to copy and distribute verbatim copies
+7  of this license document, but changing it is not allowed.
+8
+9 [This is the first released version of the library GPL.  It is
+10  numbered 2 because it goes with version 2 of the ordinary GPL.]
+12 			    Preamble
+13
+croco src/cr-doc-handler.h OK
+5  *
+6  * This program is free software; you can redistribute it and/or
+7  * modify it under the terms of version 2.1 of the GNU Lesser General Public
+8  * License as published by the Free Software Foundation.
+9  *
+10  * This program is distributed in the hope that it will be useful,
+11  * but WITHOUT ANY WARRANTY; without even the implied warranty of
+12  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+13  * GNU General Public License for more details.
+14  *
+15  * You should have received a copy of the GNU Lesser General Public License
+16  * along with this program; if not, write to the Free Software
+fribidi COPYING OK
+1                   GNU LESSER GENERAL PUBLIC LICENSE
+2                        Version 2.1, February 1999
+3
+4  Copyright (C) 1991, 1999 Free Software Foundation, Inc.
+5  <https://fsf.org/>
+6  Everyone is permitted to copy and distribute verbatim copies
+7  of this license document, but changing it is not allowed.
+8
+9 [This is the first released version of the Lesser GPL.  It also counts
+10  as the successor of the GNU Library Public License, version 2, hence
+11  the version number 2.1.]
+12
+fribidi lib/fribidi.h OK
+8  *
+9  * This library is free software; you can redistribute it and/or
+10  * modify it under the terms of the GNU Lesser General Public
+11  * License as published by the Free Software Foundation; either
+12  * version 2.1 of the License, or (at your option) any later version.
+13  *
+14  * This library is distributed in the hope that it will be useful,
+15  * but WITHOUT ANY WARRANTY; without even the implied warranty of
+16  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+17  * Lesser General Public License for more details.
+18  *
+19  * You should have received a copy of the GNU Lesser General Public License
+gdk-pixbuf COPYING OK
+1                   GNU LESSER GENERAL PUBLIC LICENSE
+2                        Version 2.1, February 1999
+3
+4  Copyright (C) 1991, 1999 Free Software Foundation, Inc.
+5  51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+6  Everyone is permitted to copy and distribute verbatim copies
+7  of this license document, but changing it is not allowed.
+8
+9 [This is the first released version of the Lesser GPL.  It also counts
+10  as the successor of the GNU Library Public License, version 2, hence
+11  the version number 2.1.]
+12
+gdk-pixbuf gdk-pixbuf/gdk-pixbuf-core.h OK
+4  *
+5  * Authors: Mark Crichton <crichton@gimp.org>
+6  *          Miguel de Icaza <miguel@gnu.org>
+7  *          Federico Mena-Quintero <federico@gimp.org>
+8  *          Havoc Pennington <hp@redhat.com>
+9  *
+10  * This library is free software; you can redistribute it and/or
+11  * modify it under the terms of the GNU Lesser General Public
+12  * License as published by the Free Software Foundation; either
+13  * version 2 of the License, or (at your option) any later version.
+14  *
+15  * This library is distributed in the hope that it will be useful,
+glib COPYING OK
+1                   GNU LESSER GENERAL PUBLIC LICENSE
+2                        Version 2.1, February 1999
+3
+4  Copyright (C) 1991, 1999 Free Software Foundation, Inc.
+5  51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+6  Everyone is permitted to copy and distribute verbatim copies
+7  of this license document, but changing it is not allowed.
+8
+9 [This is the first released version of the Lesser GPL.  It also counts
+10  as the successor of the GNU Library Public License, version 2, hence
+11  the version number 2.1.]
+12
+glib glib/glib.h OK
+3  *
+4  * This library is free software; you can redistribute it and/or
+5  * modify it under the terms of the GNU Lesser General Public
+6  * License as published by the Free Software Foundation; either
+7  * version 2.1 of the License, or (at your option) any later version.
+8  *
+9  * This library is distributed in the hope that it will be useful,
+10  * but WITHOUT ANY WARRANTY; without even the implied warranty of
+11  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.	 See the GNU
+12  * Lesser General Public License for more details.
+13  *
+14  * You should have received a copy of the GNU Lesser General Public
+lqr COPYING OK
+1                     GNU GENERAL PUBLIC LICENSE
+2                        Version 3, 29 June 2007
+3
+4  Copyright (C) 2007 Free Software Foundation, Inc. <http://fsf.org/>
+5  Everyone is permitted to copy and distribute verbatim copies
+6  of this license document, but changing it is not allowed.
+7
+8                             Preamble
+9
+10   The GNU General Public License is a free, copyleft license for
+11 software and other kinds of works.
+12
+lqr COPYING.LESSER OK
+1 		   GNU LESSER GENERAL PUBLIC LICENSE
+2                        Version 3, 29 June 2007
+3
+4  Copyright (C) 2007 Free Software Foundation, Inc. <http://fsf.org/>
+5  Everyone is permitted to copy and distribute verbatim copies
+6  of this license document, but changing it is not allowed.
+7
+8
+9   This version of the GNU Lesser General Public License incorporates
+10 the terms and conditions of version 3 of the GNU General Public
+11 License, supplemented by the additional permissions listed below.
+12
+lqr lqr/lqr.h OK
+3  * All Rights Reserved.
+4  *
+5  * This library implements the algorithm described in the paper
+6  * "Seam Carving for Content-Aware Image Resizing"
+7  * by Shai Avidan and Ariel Shamir
+8  * which can be found at http://www.faculty.idc.ac.il/arik/imret.pdf
+9  *
+10  * This program is free software; you can redistribute it and/or modify
+11  * it under the terms of the GNU Lesser General Public License as published by
+12  * the Free Software Foundation; version 3 dated June, 2007.
+13
+14  * This program is distributed in the hope that it will be useful,
+raw COPYRIGHT OK
+4
+5 LibRaw is free software; you can redistribute it and/or modify
+6 it under the terms of the one of two licenses as you choose:
+7
+8 1. GNU LESSER GENERAL PUBLIC LICENSE version 2.1
+9    (See file LICENSE.LGPL provided in LibRaw distribution archive for details).
+10
+11 2. COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0
+12    (See file LICENSE.CDDL provided in LibRaw distribution archive for details).
+13
+14 LibRaw uses code from dcraw.c -- Dave Coffin's raw photo decoder,
+15 dcraw.c is copyright 1997-2018 by Dave Coffin, dcoffin a cybercom o net.
+raw LICENSE.CDDL OK
+1 COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0
+2
+3 1. Definitions.
+4
+19
+20 1.5. Initial Developer means the individual or entity that first
+21 makes Original Software available under this License.
+22
+23 1.6. Larger Workmeans a work which combines Covered Software or
+24 portions thereof with code not governed by the terms of this
+25 License.
+26
+raw LICENSE.LGPL OK
+1 		  GNU LESSER GENERAL PUBLIC LICENSE
+2 		       Version 2.1, February 1999
+3
+4  Copyright (C) 1991, 1999 Free Software Foundation, Inc.
+5      59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+6  Everyone is permitted to copy and distribute verbatim copies
+7  of this license document, but changing it is not allowed.
+8
+9 [This is the first released version of the Lesser GPL.  It also counts
+10  as the successor of the GNU Library Public License, version 2, hence
+11  the version number 2.1.]
+12
+raw libraw/libraw.h OK
+8
+9 LibRaw is free software; you can redistribute it and/or modify
+10 it under the terms of the one of two licenses as you choose:
+11
+12 1. GNU LESSER GENERAL PUBLIC LICENSE version 2.1
+13    (See file LICENSE.LGPL provided in LibRaw distribution archive for details).
+14
+15 2. COMMON DEVELOPMENT AND DISTRIBUTION LICENSE (CDDL) Version 1.0
+16    (See file LICENSE.CDDL provided in LibRaw distribution archive for details).
+17
+18 */
+19
+rsvg COPYING OK
+1 		    GNU GENERAL PUBLIC LICENSE
+2 		       Version 2, June 1991
+3
+4  Copyright (C) 1989, 1991 Free Software Foundation, Inc.
+5      59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+6  Everyone is permitted to copy and distribute verbatim copies
+7  of this license document, but changing it is not allowed.
+8
+9 			    Preamble
+10
+11   The licenses for most software are designed to take away your
+12 freedom to share and change it.  By contrast, the GNU General Public
+rsvg COPYING.LIB OK
+1 		  GNU LIBRARY GENERAL PUBLIC LICENSE
+2 		       Version 2, June 1991
+3
+4  Copyright (C) 1991 Free Software Foundation, Inc.
+5  59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
+6  Everyone is permitted to copy and distribute verbatim copies
+7  of this license document, but changing it is not allowed.
+8
+9 [This is the first released version of the library GPL.  It is
+10  numbered 2 because it goes with version 2 of the ordinary GPL.]
+12 			    Preamble
+13
+rsvg rsvg.h OK
+7
+8    This program is free software; you can redistribute it and/or
+9    modify it under the terms of the GNU Library General Public License as
+10    published by the Free Software Foundation; either version 2 of the
+11    License, or (at your option) any later version.
+12
+13    This program is distributed in the hope that it will be useful,
+14    but WITHOUT ANY WARRANTY; without even the implied warranty of
+15    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+16    Library General Public License for more details.
+17
+18    You should have received a copy of the GNU Library General Public
+pango COPYING OK
+1 		  GNU LIBRARY GENERAL PUBLIC LICENSE
+2 		       Version 2, June 1991
+3
+4  Copyright (C) 1991 Free Software Foundation, Inc.
+5     		    59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+6  Everyone is permitted to copy and distribute verbatim copies
+7  of this license document, but changing it is not allowed.
+8
+9 [This is the first released version of the library GPL.  It is
+10  numbered 2 because it goes with version 2 of the ordinary GPL.]
+12 			    Preamble
+13
+pango pango/pango.h OK
+5  *
+6  * This library is free software; you can redistribute it and/or
+7  * modify it under the terms of the GNU Library General Public
+8  * License as published by the Free Software Foundation; either
+9  * version 2 of the License, or (at your option) any later version.
+10  *
+11  * This library is distributed in the hope that it will be useful,
+12  * but WITHOUT ANY WARRANTY; without even the implied warranty of
+13  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.	 See the GNU
+14  * Library General Public License for more details.
+15  *
+16  * You should have received a copy of the GNU Library General Public
+lzma COPYING OK
+3 ==================
+4
+5     Different licenses apply to different files in this package. Here
+6     is a summary of which licenses apply to which parts of this package:
+7
+8       - liblzma is under the BSD Zero Clause License (0BSD).
+9
+10       - The command line tools xz, xzdec, lzmadec, and lzmainfo are
+11         under 0BSD except that, on systems that don't have a usable
+12         getopt_long, GNU getopt_long is compiled and linked in from the
+13         'lib' directory. The getopt_long code is under GNU LGPLv2.1+.
+14
+lzma COPYING.0BSD OK
+3
+4 THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL
+5 WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED
+6 WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL
+7 THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR
+8 CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+lzma src/liblzma/api/lzma.h OK
+1 /* SPDX-License-Identifier: 0BSD */
+2
+3 /**
+4  * \file        api/lzma.h
+18  * specifically the LZMA SDK <https://7-zip.org/sdk.html>.
+19  *
+20  * The SHA-256 implementation in liblzma is based on code written by
+21  * Wei Dai in Crypto++ Library <https://www.cryptopp.com/>.
+22  *
+23  * liblzma is distributed under the BSD Zero Clause License (0BSD).
+24  */
+25

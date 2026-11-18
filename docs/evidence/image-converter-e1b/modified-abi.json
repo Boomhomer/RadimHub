@@ -1,0 +1,41 @@
+{
+  "sha256": "0d6d9b92f82651d86bd45d82dd00b59a227eaedd9c38dc4952f66317c03e866d",
+  "machineAMD64": true,
+  "expectedExports": 702,
+  "exports": 702,
+  "exportCount": 702,
+  "namedOrdinalsMatch": true,
+  "regularImports": [
+    "advapi32.dll",
+    "api-ms-win-core-synch-l1-2-0.dll",
+    "kernel32.dll",
+    "user32.dll"
+  ],
+  "delayImports": [
+    "bcrypt.dll",
+    "dnsapi.dll",
+    "gdi32.dll",
+    "gdiplus.dll",
+    "iphlpapi.dll",
+    "msimg32.dll",
+    "ole32.dll",
+    "shell32.dll",
+    "urlmon.dll",
+    "ws2_32.dll"
+  ],
+  "unexpectedImports": [],
+  "wrapperSourceDifferences": [],
+  "pinnedPrototypes": 702,
+  "vendorRuntime": {
+    "Magick_ImageMagickVersion_Get": "ImageMagick 7.1.2-35 Q8 x64 5d1bcc55f:20261031 https://imagemagick.org",
+    "Magick_Features_Get": "Channel-masks(64-bit) Cipher OpenCL ",
+    "Magick_Delegates_Get": "bzlib cairo freetype gslib heic jng jp2 jpeg jxl lcms lqr lzma openexr pangocairo png ps raqm raw rsvg tiff webp xml zip zlib zstd",
+    "Quantum_Depth_Get": 8
+  },
+  "candidateRuntime": {
+    "Magick_ImageMagickVersion_Get": "ImageMagick 7.1.2-35 Q8 x64 5d1bcc5:20261031 https://imagemagick.org",
+    "Magick_Features_Get": "Channel-masks(64-bit) Cipher OpenCL ",
+    "Magick_Delegates_Get": "bzlib cairo freetype gslib heic jng jp2 jpeg jxl lcms lqr lzma openexr pangocairo png ps raqm raw rsvg tiff webp xml zip zlib zstd",
+    "Quantum_Depth_Get": 8
+  }
+}

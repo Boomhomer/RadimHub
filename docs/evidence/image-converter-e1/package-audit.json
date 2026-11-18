@@ -1,0 +1,23 @@
+{
+  "package": "C:\\Users\\nejedlyr\\.nuget\\packages\\magick.net-q8-x64\\15.1.0",
+  "files": [
+    {
+      "path": "Notice.txt",
+      "bytes": 431274,
+      "sha256": "D66C427812EFBF0FCCB98957E47DDE3FC47B41B991CB79E7B5F11D5A76185EFE"
+    },
+    {
+      "path": "runtimes\\win-x64\\native\\Magick.Native-Q8-x64.dll",
+      "bytes": 24928432,
+      "sha256": "D0A95D90AED4B7A0012C15363012639DB7F5F3099412027890E2C4305FAF63AA"
+    }
+  ],
+  "independentNativeRebuild": false,
+  "tools": {
+    "cl": null,
+    "msbuild": null,
+    "cmake": null,
+    "bash": null
+  },
+  "vswhere": []
+}

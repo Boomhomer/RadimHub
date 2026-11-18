@@ -1,0 +1,38 @@
+[
+    {
+        "ref":  "refs/tags/2026.1101.825",
+        "url":  "https://api.github.com/repos/dlemstra/Magick.Native/git/refs/tags/2026.1101.825",
+        "object":  {
+                       "sha":  "ce236bfba506817317517c3d6113b5566ecd03cd",
+                       "type":  "commit",
+                       "url":  "https://api.github.com/repos/dlemstra/Magick.Native/git/commits/ce236bfba506817317517c3d6113b5566ecd03cd"
+                   }
+    },
+    {
+        "ref":  "refs/tags/15.1.0",
+        "url":  "https://api.github.com/repos/dlemstra/Magick.NET/git/refs/tags/15.1.0",
+        "object":  {
+                       "sha":  "80d8318173db37bd2ee9f3b53c4c736a1267e689",
+                       "type":  "commit",
+                       "url":  "https://api.github.com/repos/dlemstra/Magick.NET/git/commits/80d8318173db37bd2ee9f3b53c4c736a1267e689"
+                   }
+    },
+    {
+        "ref":  "refs/tags/2026.10.31.1239",
+        "url":  "https://api.github.com/repos/ImageMagick/Configure/git/refs/tags/2026.10.31.1239",
+        "object":  {
+                       "sha":  "cd4f71087861df15d781fb90b33556393825cf40",
+                       "type":  "commit",
+                       "url":  "https://api.github.com/repos/ImageMagick/Configure/git/commits/cd4f71087861df15d781fb90b33556393825cf40"
+                   }
+    },
+    {
+        "ref":  "refs/tags/2026.10.31.2057",
+        "url":  "https://api.github.com/repos/ImageMagick/Dependencies/git/refs/tags/2026.10.31.2057",
+        "object":  {
+                       "sha":  "8889f5cd9f0e0c1937a89350d95078d28a647a41",
+                       "type":  "commit",
+                       "url":  "https://api.github.com/repos/ImageMagick/Dependencies/git/commits/8889f5cd9f0e0c1937a89350d95078d28a647a41"
+                   }
+    }
+]

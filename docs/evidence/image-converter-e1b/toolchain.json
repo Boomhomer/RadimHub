@@ -1,0 +1,42 @@
+[
+    {
+        "FullName":  "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\bin\\Hostx64\\x64\\cl.exe",
+        "FileVersion":  "19.51.36256.0"
+    },
+    {
+        "FullName":  "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\bin\\Hostx64\\x64\\link.exe",
+        "FileVersion":  "14.51.36256.0"
+    },
+    {
+        "FullName":  "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\MSBuild\\Current\\Bin\\amd64\\MSBuild.exe",
+        "FileVersion":  "18.9.1.35102"
+    },
+    {
+        "FullName":  "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\bin\\cmake.exe",
+        "FileVersion":  "4.3.1-msvc1"
+    },
+    {
+        "FullName":  "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\Ninja\\ninja.exe",
+        "FileVersion":  null
+    },
+    {
+        "FullName":  "C:\\Program Files (x86)\\Windows Kits\\10\\bin\\10.0.26100.0\\x64\\rc.exe",
+        "FileVersion":  "10.0.26100.8249 (WinBuild.160101.0800)"
+    },
+    {
+        "FullName":  "C:\\Program Files\\Git\\cmd\\git.exe",
+        "FileVersion":  "2.56.1.windows.1"
+    },
+    {
+        "FullName":  "C:\\Program Files\\GitHub CLI\\gh.exe",
+        "FileVersion":  "2.97.0 (2026-07-31)"
+    },
+    {
+        "FullName":  "C:\\Users\\Amend\\AppData\\Local\\Programs\\Python\\Python314\\python.exe",
+        "FileVersion":  "3.14.10"
+    },
+    {
+        "FullName":  "C:\\Program Files\\dotnet\\dotnet.exe",
+        "FileVersion":  "10,0,1126,37416 @Commit: e2f47b0110ed922f21a1522da67279133ce28f32"
+    }
+]

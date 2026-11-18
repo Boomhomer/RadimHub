@@ -1,0 +1,159 @@
+{
+  "atUtc": "2026-11-18T08:32:56.2854367Z",
+  "runtime": "10.0.14",
+  "os": "Microsoft Windows NT 10.0.26200.0",
+  "selfContainedRuntime": false,
+  "systemOnlyPath": false,
+  "results": [
+    {
+      "name": "D2a materialized nested files retain import roots and exclude removed/new siblings",
+      "passed": true,
+      "milliseconds": 977.464,
+      "error": null
+    },
+    {
+      "name": "D2a equal root names and several nested files preserve disambiguation",
+      "passed": true,
+      "milliseconds": 186.5219,
+      "error": null
+    },
+    {
+      "name": "D2a materialized file changed into directory is never expanded",
+      "passed": true,
+      "milliseconds": 28.1424,
+      "error": null
+    },
+    {
+      "name": "D2a root escape and recursive materialized input refused",
+      "passed": true,
+      "milliseconds": 21.7182,
+      "error": null
+    },
+    {
+      "name": "D2a missing source rejects entire plan before first output",
+      "passed": true,
+      "milliseconds": 39.4259,
+      "error": null
+    },
+    {
+      "name": "D2a changed bytes and format inspected from current pinned streams",
+      "passed": true,
+      "milliseconds": 147.5073,
+      "error": null
+    },
+    {
+      "name": "D2a file in output directory chain refused before output creation",
+      "passed": true,
+      "milliseconds": 30.668,
+      "error": null
+    },
+    {
+      "name": "D2a unqualified remote output refused before creating directories",
+      "passed": true,
+      "milliseconds": 146.9162,
+      "error": null
+    },
+    {
+      "name": "D2a progress counters agree with real completed, skipped and failed results",
+      "passed": true,
+      "milliseconds": 151.1109,
+      "error": null
+    },
+    {
+      "name": "D2a selected retry protects other originals including malformed images and hardlinks",
+      "passed": true,
+      "milliseconds": 95.8277,
+      "error": null
+    },
+    {
+      "name": "D2a missing protected original blocks retry before any output",
+      "passed": true,
+      "milliseconds": 32.7963,
+      "error": null
+    },
+    {
+      "name": "D2a import roots and protected inputs are immutable snapshots",
+      "passed": true,
+      "milliseconds": 17.0217,
+      "error": null
+    },
+    {
+      "name": "D2b CSV independent parser verifies UTF-8, semicolon, quotes, multiline and empty fields",
+      "passed": true,
+      "milliseconds": 88.1715,
+      "error": null
+    },
+    {
+      "name": "D2b CSV preserves existing reports, declared originals and hardlink aliases",
+      "passed": true,
+      "milliseconds": 54.2153,
+      "error": null
+    },
+    {
+      "name": "D2b concurrent CSV publication has one winner and no unfinished report",
+      "passed": true,
+      "milliseconds": 71.4784,
+      "error": null
+    },
+    {
+      "name": "D2b canceled CSV cleans owned temp and never publishes partial content",
+      "passed": true,
+      "milliseconds": 120.9319,
+      "error": null
+    },
+    {
+      "name": "D2b CSV rejects unqualified network publication",
+      "passed": true,
+      "milliseconds": 88.4394,
+      "error": null
+    },
+    {
+      "name": "D2c preflight observer failure returns structured error and releases all sources",
+      "passed": true,
+      "milliseconds": 40.9753,
+      "error": null
+    }
+  ],
+  "evidence": [
+    {
+      "test": "materialized-tree",
+      "sourceBefore": "0AD36BA1C1BC2D8BB94AC26BABCF9BA38843D37DB90E51DF962A5A03EDE6F598",
+      "sourceAfter": "0AD36BA1C1BC2D8BB94AC26BABCF9BA38843D37DB90E51DF962A5A03EDE6F598",
+      "result": {
+        "Items": [
+          {
+            "Index": 0,
+            "SourcePath": "C:\\Users\\nejedlyr\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-jkaomtm1.d3x\\root\\sub\\deep\\kept.png",
+            "RequestedOutputPath": "C:\\Users\\nejedlyr\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-jkaomtm1.d3x\\out\\root\\sub\\deep\\kept.jpg",
+            "State": 0,
+            "Image": {
+              "Format": 0,
+              "Width": 32,
+              "Height": 24,
+              "BytesWritten": 3457,
+              "Elapsed": "00:00:00.0902033",
+              "Warnings": [],
+              "OutputPath": "C:\\Users\\nejedlyr\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-jkaomtm1.d3x\\out\\root\\sub\\deep\\kept.jpg"
+            },
+            "Error": null
+          }
+        ],
+        "Duplicates": 0,
+        "Canceled": false,
+        "PeakActive": 1,
+        "PeakQueued": 1,
+        "Error": null,
+        "RootMap": {
+          "Roots": [
+            {
+              "ImportRoot": "C:\\Users\\nejedlyr\\AppData\\Local\\Temp\\RadimHub.ImageBatch.Tests-jkaomtm1.d3x\\root",
+              "OutputLabel": "root"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "passed": 18,
+  "failed": 0
+}

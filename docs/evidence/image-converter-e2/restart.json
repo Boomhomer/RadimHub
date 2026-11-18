@@ -1,0 +1,23 @@
+{
+  "executable": "D:\\Projects\\RadimHub-E2-RC\\app\\RadimHub.Shell.exe",
+  "FileName": "D:\\Projects\\RadimHub-E2-RC\\app\\Magick.Native-Q8-x64.dll",
+  "hash": "D0A95D90AED4B7A0012C15363012639DB7F5F3099412027890E2C4305FAF63AA",
+  "assemblies": [
+    "D:\\Projects\\RadimHub-E2-RC\\app\\RadimHub.Shell.dll",
+    "D:\\Projects\\RadimHub-E2-RC\\app\\RadimHub.Core.dll",
+    "D:\\Projects\\RadimHub-E2-RC\\app\\RadimHub.Contracts.dll",
+    "D:\\Projects\\RadimHub-E2-RC\\app\\Magick.NET-Q8-x64.dll",
+    "D:\\Projects\\RadimHub-E2-RC\\app\\Magick.NET.Core.dll",
+    "D:\\Projects\\RadimHub-E2-RC\\app\\RadimHub.ImageProcessing.dll",
+    "D:\\Projects\\RadimHub-E2-RC\\app\\Rozcestnik.Module.dll",
+    "D:\\Projects\\RadimHub-E2-RC\\app\\ImageConverter.Module.dll"
+  ],
+  "checks": [
+    "Shell window: RadimHub",
+    "PNG -\u003E Jpeg",
+    "PNG -\u003E Png",
+    "PNG -\u003E WebP",
+    "PNG -\u003E Avif"
+  ],
+  "passed": true
+}

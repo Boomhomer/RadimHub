@@ -1,0 +1,31 @@
+{
+  "windows": "10.0.26300",
+  "architecture": "AMD64",
+  "sdk": "10.0.400",
+  "runtimes": [
+    "Microsoft.AspNetCore.App 10.0.11 [C:\\Program Files\\dotnet\\shared\\Microsoft.AspNetCore.App]",
+    "Microsoft.NETCore.App 6.0.36 [C:\\Program Files\\dotnet\\shared\\Microsoft.NETCore.App]",
+    "Microsoft.NETCore.App 10.0.11 [C:\\Program Files\\dotnet\\shared\\Microsoft.NETCore.App]",
+    "Microsoft.WindowsDesktop.App 6.0.36 [C:\\Program Files\\dotnet\\shared\\Microsoft.WindowsDesktop.App]",
+    "Microsoft.WindowsDesktop.App 10.0.11 [C:\\Program Files\\dotnet\\shared\\Microsoft.WindowsDesktop.App]"
+  ],
+  "manifestSha256": "43C7F1E480E69C970D2BD8B4268D8ED87F9DE5F1EDD236F4F16C5E8BADC9C9DF",
+  "verifiedFiles": 167,
+  "assets": {
+    "runtimes/win-x64/native/Magick.Native-Q8-x64.dll": {
+      "nupkg": "magick.net-q8-x64.15.1.0.nupkg",
+      "packageSha256": "FB5414292085DB2BC28326FA6D73D04D5ED2EC49A0F32CFCD95467A6DE6B6A47",
+      "assetSha256": "D0A95D90AED4B7A0012C15363012639DB7F5F3099412027890E2C4305FAF63AA"
+    },
+    "lib/net10.0/Magick.NET-Q8-x64.dll": {
+      "nupkg": "magick.net-q8-x64.15.1.0.nupkg",
+      "packageSha256": "FB5414292085DB2BC28326FA6D73D04D5ED2EC49A0F32CFCD95467A6DE6B6A47",
+      "assetSha256": "9E4C7D3CD2EDDBC4DA1D422CD0BE1D80F0FFDF469EA7768521D78D93F597318A"
+    },
+    "lib/net10.0/Magick.NET.Core.dll": {
+      "nupkg": "magick.net.core.15.1.0.nupkg",
+      "packageSha256": "461232BFC8188EE3C244C7A73119A8C8D4ADA46F109D7FF97952F29729BDD438",
+      "assetSha256": "02486B370CB95685798B39C63558AE0A090237EFA5445C24DE152DD2B15E4437"
+    }
+  }
+}
