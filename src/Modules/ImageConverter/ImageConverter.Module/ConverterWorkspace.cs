@@ -75,7 +75,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or OverflowException)
         { _settings.Restore(new()); }
-        _savedSettings = Settings;
+        _savedSettings = _settings.ForStorage(Settings);
         _batches = batches;
         _jobs = new(context.Tasks, context.Lifetime);
         Name = "ImageConverterWorkspace"; Dock = DockStyle.Fill; AutoScaleMode = AutoScaleMode.Dpi;
@@ -374,6 +374,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     }
     private void SaveSettings(ImageBatchSettings settings)
     {
+        settings = _settings.ForStorage(settings);
         if (_savedSettings == settings || _validation.ValidateOptions(settings.Conversion) is not null) return;
         Directory.CreateDirectory(Path.GetDirectoryName(_settingsFile)!);
         string temporary = _settingsFile + "." + Guid.NewGuid().ToString("N") + ".tmp";

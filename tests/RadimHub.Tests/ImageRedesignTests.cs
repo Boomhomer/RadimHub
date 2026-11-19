@@ -11,11 +11,19 @@ using static ImageWorkspaceTests;
 internal static class ImageRedesignTests
 {
     private static readonly List<object> Evidence = [];
+    private static object EvidenceReport() => new
+    {
+        SettingsUxBranchBaseCommit = "2c590341bd4145ce27d58a48982e9be04d9f6192",
+        HistoricalD3WorkspaceCommit = "fa45330ab88422e34fb1c8d8f3173ad9749e05e3",
+        HistoricalD3bStatusAndCaptionsCommit = "5cb241a34deeff4d8c3ce99241d332ea521c1bfb",
+        PhysicalMonitorDpiNotChanged = true,
+        Evidence
+    };
+
     internal static void FinalCaptures(string directory)
     {
         Screenshots(directory);
-        File.WriteAllText(Path.Combine(directory, "capture-evidence.json"), JsonSerializer.Serialize(new
-        { BaseCommit = "5cb241a34deeff4d8c3ce99241d332ea521c1bfb", Evidence }, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(Path.Combine(directory, "capture-evidence.json"), JsonSerializer.Serialize(EvidenceReport(), new JsonSerializerOptions { WriteIndented = true }));
     }
     private static void Check(bool value, string message = "Assertion failed") { if (!value) throw new InvalidOperationException(message); }
     private static T Find<T>(Control root, string name) where T : Control => root.Controls.Find(name, true).OfType<T>().Single();
@@ -34,6 +42,7 @@ internal static class ImageRedesignTests
         run("Settings dialog preserves selection, preview and list scroll", DrawerState);
         run("D3: basic and advanced settings share exactly one model and one control per value", Settings);
         run("Dialog focus traversal, default buttons and focus return", Keyboard);
+        run("Settings: inactive folder survives restart and stays out of batch requests", OutputRestart);
         run("D3: beside-source output summary never invents common path", OutputSummary);
         run("D3: wide side preview, compact reflow and independent user split ratios", Adaptive);
         run("D3: contextual import cancel remains tracked and preserves composition", ImportCancel);
@@ -46,8 +55,7 @@ internal static class ImageRedesignTests
         run("D3: both themes at 100 125 150 200 logical scale and normal small minimum windows", () => Geometry(screenshots));
         if (screenshots is not null) run("D3: actual live application captures basic dialog progress results and minimum", () => Screenshots(screenshots));
         Directory.CreateDirectory("TestResults/image-redesign");
-        File.WriteAllText("TestResults/image-redesign/evidence.json", JsonSerializer.Serialize(new
-        { BaseCommit = "fa45330ab88422e34fb1c8d8f3173ad9749e05e3", PhysicalMonitorDpiNotChanged = true, Evidence }, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText("TestResults/image-redesign/evidence.json", JsonSerializer.Serialize(EvidenceReport(), new JsonSerializerOptions { WriteIndented = true }));
     }
     private static void StatusColumn()
     {
@@ -232,6 +240,28 @@ internal static class ImageRedesignTests
         Check(summary.Text.Contains("vedle každého zdroje") && !summary.Text.Contains(path) && s.View.Settings.OutputDirectory is null);
         Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 0; Check(summary.Text.Contains(path));
     }
+    private static void OutputRestart()
+    {
+        using var s = new Session();
+        string folder = Path.Combine(s.Root, "Zvolená složka");
+        Find<TextBox>(s.View, "OutputDirectory").Text = folder;
+        Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 1;
+        Load(s, new ImageBatchInput(s.A));
+        s.View.StartBatch(); Finish(s);
+        Check(s.View.LastBatchRequest!.Settings is { OutputMode: BatchOutputMode.ConvertedBesideSource, OutputDirectory: null });
+        Check(!Directory.Exists(folder) && s.View.LastBatchResult!.Items.All(i => i.State == BatchItemState.Completed));
+        Until(s.Module.ShutdownAsync(CancellationToken.None));
+        string file = Directory.GetFiles(s.Root, "image-converter-settings.json", SearchOption.AllDirectories).Single();
+        using var reopened = new ImageConverterModule();
+        reopened.Initialize(new(Path.GetDirectoryName(file)!, s.Tasks, CancellationToken.None));
+        var view = (ConverterWorkspace)reopened.Screen;
+        Check(view.Settings is { OutputMode: BatchOutputMode.ConvertedBesideSource, OutputDirectory: null });
+        Find<ComboBox>(view, "OutputLocation").SelectedIndex = 0;
+        Check(view.Settings.OutputMode == BatchOutputMode.CommonDirectory && view.Settings.OutputDirectory == folder);
+        Until(reopened.ShutdownAsync(CancellationToken.None));
+        s.SameSources();
+    }
+
     private static void Adaptive()
     {
         using var s = new Session(); s.Shell.ClientSize = new(1440, 900); Application.DoEvents();

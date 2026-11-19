@@ -43,6 +43,12 @@ internal sealed class ConverterSettingsPanel : Panel
     private Control[] Editors => _tabs.TabPages.Cast<TabPage>().SelectMany(p => p.Controls[0].Controls.Cast<Control>()).ToArray();
     private ImageBatchSettings? _before;
     private readonly List<Action> _restore = new();
+    // The settings file also remembers the folder while beside-source mode is active.
+    // Batch requests only receive the active directory from Committed.
+    internal ImageBatchSettings ForStorage(ImageBatchSettings settings) => settings with
+    {
+        OutputDirectory = string.IsNullOrWhiteSpace(_directory.Text) ? null : _directory.Text
+    };
     internal ImageBatchSettings Committed => _before ?? Settings;
 
     internal ConverterSettingsPanel()
