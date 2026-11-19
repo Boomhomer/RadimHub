@@ -29,9 +29,7 @@ internal static class ConnectionArtwork
         if (bounds.Width <= 0 || bounds.Height <= 0) return;
         bool compact = mode == ArtworkMode.Compact;
         SizeF canvas = compact ? new(40, 40) : geometry.Canvas;
-        float scale = mode == ArtworkMode.Background
-            ? Math.Max(bounds.Width / canvas.Width, bounds.Height / canvas.Height)
-            : Math.Min(bounds.Width / canvas.Width, bounds.Height / canvas.Height);
+        float scale = Math.Min(bounds.Width / canvas.Width, bounds.Height / canvas.Height);
         var state = g.Save();
         try
         {
@@ -43,7 +41,7 @@ internal static class ConnectionArtwork
                 ? new(node.Position.X / geometry.Canvas.Width * 40, node.Position.Y / geometry.Canvas.Height * 40)
                 : node.Position;
             float NodeSize(ConnectionNode node) => node.Size * (compact ? .3f : 1);
-            int opacity = compact ? 255 : mode == ArtworkMode.Background ? 114 : emphasized ? 235 : 190;
+            int opacity = compact ? 255 : mode == ArtworkMode.Background ? 48 : emphasized ? 158 : 136;
             using var primary = new Pen(Color.FromArgb(opacity, ink), 1.8f)
                 { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
             using var secondary = new Pen(Color.FromArgb(opacity / 3, ink), 1)

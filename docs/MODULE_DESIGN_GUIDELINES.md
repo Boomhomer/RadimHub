@@ -4,8 +4,22 @@ Tento dokument je závazný standard pro současné i budoucí moduly. Cílem je
 designový jazyk a rozpoznatelné vlastní identity; nikoli identické obrazovky.
 
 **Jeden modul = jedna společná grafická identita = tři způsoby vykreslení:**
-Hero, Background a Compact. Standard platí také pro připravovaný Image Converter;
-schváleným příkladem implementace je integrovaný Rozcestník 1.11.0.
+Hero, Background a Compact. Referencí vizuální výraznosti je Image Converter.
+
+## Modulový artwork – jednotný vizuální jazyk
+
+Každý modul povinně odvozuje hero, sidebar (Background) a compact z jednoho
+vlastního tematického motivu. Vychází ze sdíleného rendereru a komponent Shellu.
+Lehký styl Fluent / Microsoft 365 využívá vzdušnou geometrii, jemné konzistentní
+linky, průsvitné vrstvy a střídmý akcent sladěný s aktuálním tématem Shellu.
+Hero má největší prostor pro detail. V sidebaru míříme přibližně na 20–35 %
+optické výraznosti hero; hodnotí se celková kompozice, velikost a kontrast.
+Compact redukuje motiv na okamžitě rozpoznatelný symbol.
+
+Před dokončením každého modulu musí review potvrdit shodu s tímto standardem.
+Porovnej všechny tři reprezentace s existujícími moduly v Dark i Light,
+zkontroluj čitelnost názvu a podtitulku, kontrast funkčních prvků, škálování
+a ořez při různých DPI a šířkách. Přilož snímky podle části 9.
 
 ## 1. Dvě úrovně identity
 
@@ -24,7 +38,7 @@ původní tray ikona Rozcestníku se touto změnou sidebaru nenahrazuje.
 | --- | --- |
 | Akcent | Hlavní rozpoznávací barva a vhodná varianta pro světlý povrch |
 | Velká ilustrace | Motiv domovské karty vyjadřující účel modulu |
-| Background | Velká dekorativní kresba téhož motivu v pracovním prostředí |
+| Background | Subtilní kresba téhož motivu v brand panelu |
 | Kompaktní značka | Zjednodušená verze téhož motivu pro malé rozměry |
 | Tmavá varianta | Čitelné obrysy, výplně a akcenty na tmavém povrchu |
 | Světlá varianta | Tmavší kresba s dostatečným kontrastem na světlém povrchu |
@@ -42,7 +56,7 @@ a komponentu `ModuleCard`.
 dekorace, průsvitné vrstvy nebo detaily uzlů. Musí zůstat oddělená od textů,
 čísel verze a akcí karty. Nepřidává ovládací prvky ani vlastní časovače.
 
-**Background** je velká dekorativní kresba za obsahem brand panelu nebo vhodné
+**Background** je jemná dekorativní kresba za obsahem brand panelu nebo vhodné
 části pracovní plochy. Používá stejnou síť, jinou velikost a nižší opacitu.
 Může použít vyplnění plochy s částečným ořezem; vždy musí respektovat clip
 panelu. Texty chrání umístění kresby a prolnutí do podkladu. Nenahrazuje se
@@ -60,8 +74,8 @@ poloměry rohů, topologii i parametr zakřivení. Neobsahuje náhodné křížk
 oblouky ani miniatury dalších ikon.
 
 `ConnectionArtwork.Draw` promítá tento model do všech tří režimů. Hero zachovává
-poměr stran a přidává detail středu i sekundární vazby. Background vyplní
-svou plochu s povoleným ořezem a zeslabí kresbu. Compact promítne stejné uzly
+poměr stran a přidává detail středu i sekundární vazby. Background vměstná
+zeslabenou síť do pravé části panelu. Compact promítne stejné uzly
 do čtverce 40 jednotek, zachová primární vazby a vynechá dekorativní detaily.
 Velikosti a rohy uzlů se stále odvozují z modelu; neexistují další souřadnice
 nebo samostatné sady geometrie pro kartu, sidebar a malou značku.
@@ -84,11 +98,7 @@ Akcent se používá účelně, nikoli na každý obrys nebo celý povrch. Barvy
 být jediným prostředkem rozlišení: modul má také název, popis a vlastní motiv.
 Texty a funkční ikony si ponechávají význam i bez rozpoznání barvy.
 
-Image Converter zůstává zástupným modulem. Jeho dosavadní kresba vrstev,
-kompaktní varianta a UI se v této etapě nemění. Společný renderer nabízí
-režim Background i pro dekorativní motivy. Až vznikne skutečná pracovní plocha,
-naváže na stejnou identitu a stejný princip jediného geometrického modelu;
-tato etapa nepřidává jeho pracovní UI ani konverzní funkce.
+Image Converter používá vrstvy fotografií na kartě i v brand panelu.
 
 ## 5. Tmavý a světlý motiv
 
@@ -110,11 +120,9 @@ Modul bez sidebaru ji může umístit do přirozené hlavičky pracovní plochy.
 Nevytváří se globální sidebar RadimHubu ani povinný jednotný layout modulů.
 
 U Rozcestníku zůstávají stávající šířka sloupce sidebaru 236 logických px
-a texty **ROZCESTNÍK** a **Vše důležité po ruce**. Horní brand řádek má nově
-164 logických px místo 94; obsahuje dobře viditelné velké pozadí, nezvětšuje
-šířku sidebaru a ponechává skupinám jejich navigaci a scrollování. Pozadí se
-kreslí přímo v `ModuleBrandPanel.OnPaintBackground`, s chráněnou zónou textu
-a prolnutím do navigace. Malý symbol je nadále samostatný doplněk; jeho
+a texty **ROZCESTNÍK** a **Vše důležité po ruce**. V brand řádku se síť
+kreslí napravo na barvu sidebaru v `ModuleBrandPanel.OnPaintBackground`.
+Malý symbol je nadále samostatný doplněk; jeho
 topologie se odvozuje z téhož aktualizovaného modelu.
 Symbol zabírá 36 logických px uvnitř původního prostoru 42 × 42 px. Značka není novou
 navigační akcí a nevstupuje do pořadí klávesy Tab.
@@ -128,7 +136,7 @@ navigační akcí a nevstupuje do pořadí klávesy Tab.
 - Cílit na kontrast důležitých grafických částí nejméně 3 : 1; významové texty
   a malé důležité obrysy mají cílový kontrast nejméně 4,5 : 1.
 - Background je dekorativní a záměrně méně kontrastní. Přesto musí být v pozadí
-  jasně rozpoznatelný jako velká kompozice. Text má mít přes skutečně vykreslený
+  rozpoznatelný. Text má mít přes skutečně vykreslený
   podklad nejméně 4,5 : 1. Pokud dekorace mizí nebo ruší text, upravit kompozici
   a intenzitu a znovu pořídit skutečný screenshot.
 - Ověřit minimální velikost hlavního okna, změny rozměrů, dlouhé názvy a to,
@@ -159,8 +167,8 @@ grafiku má smysl až při skutečné potřebě, po samostatném schválení arc
    doplnit i jeho mapování v prezentačním adaptéru Shellu. Nevytvářet další registr.
 3. Zachovat neutrální fallback pro neznámé ID. Nevkládat designové příklady
    do seznamu skutečných modulů aplikace.
-4. V projektu modulu připojit sdílené zdroje, použít kompaktní značku a podle
-   kompozice také velký Background. Se sidebarem patří do jeho brand oblasti;
+4. V projektu modulu připojit sdílené zdroje, použít kompaktní značku a
+   subtilní Background. Se sidebarem patří do jeho brand oblasti;
    bez sidebaru může být v hlavičce pracovní plochy. Nenutit modulům sidebar.
 5. Ověřit oba motivy, malou velikost, DPI, kontrast, klávesnici, navigaci,
    zachování stavu i bezpečné ukončení. Používat izolovaná dočasná data.

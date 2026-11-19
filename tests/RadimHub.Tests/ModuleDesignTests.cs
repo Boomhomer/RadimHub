@@ -24,7 +24,7 @@ internal static class ModuleDesignTests
         run("UI: sidebar uses accessible vector mark, original texts and original tray icon", Sidebar);
         run("UI: module identity follows themes without rebuilding workspace or changing data", State);
         run("UI: sidebar mark, labels and navigation fit minimum and wide windows", Layout);
-        run("UI: large artwork fills sidebar brand background and keeps text readable", Background);
+        run("UI: subtle network stays on the right and keeps sidebar text readable", Background);
         if (screenshots is not null) run("UI: actual sidebar, workspace and home card captures", () => Screenshots(screenshots));
     }
     private static void Check(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
@@ -180,10 +180,12 @@ internal static class ModuleDesignTests
             for (int x = 0; x < rendered.Width; x++)
             {
                 Color pixel = rendered.GetPixel(x, y);
-                if (pixel.G > 75 && pixel.G - pixel.R > 25) points.Add(new(x, y));
+                if (pixel.G > panel.BackColor.G + 6) points.Add(new(x, y));
             }
-            Check(points.Count > 180 * scale * scale && points.Max(p => p.X) - points.Min(p => p.X) > 130 * scale &&
-                points.Max(p => p.Y) - points.Min(p => p.Y) > 70 * scale, "Only a small/faint symbol is painted instead of a large background network");
+            Check(points.Count > 60 * scale * scale && points.Min(p => p.X) >= rendered.Width / 2 &&
+                points.Max(p => p.X) - points.Min(p => p.X) > 55 * scale &&
+                points.Max(p => p.Y) - points.Min(p => p.Y) > 25 * scale,
+                "Sidebar network disappeared or extends outside its decorative region");
             // Render only the panel's actual background to measure contrast beneath
             // every label, without counting the label's foreground pixels as background.
             using var background = new Bitmap(panel.Width, panel.Height); using Graphics g = Graphics.FromImage(background);
@@ -264,6 +266,15 @@ internal static class ModuleDesignTests
                 Rectangle bounds = session.Shell.RectangleToClient(card.RectangleToScreen(card.ClientRectangle));
                 using Bitmap crop = bitmap.Clone(bounds, PixelFormat.Format32bppArgb);
                 crop.Save(System.IO.Path.Combine(directory, "artwork-hero-" + suffix + ".png"), ImageFormat.Png);
+                bitmap.Save(System.IO.Path.Combine(directory, "module-cards-" + suffix + ".png"), ImageFormat.Png);
+            }
+            session.Shell.OpenModule("ImageConverter");
+            Control converterBrand = Descendants(session.Shell).Single(item => item.Name == "ConverterBrand");
+            using (Bitmap bitmap = Capture(session.Shell))
+            {
+                Rectangle bounds = session.Shell.RectangleToClient(converterBrand.RectangleToScreen(converterBrand.ClientRectangle));
+                using Bitmap crop = bitmap.Clone(bounds, PixelFormat.Format32bppArgb);
+                crop.Save(System.IO.Path.Combine(directory, "converter-sidebar-" + suffix + ".png"), ImageFormat.Png);
             }
             using var hero = new Bitmap(System.IO.Path.Combine(directory, "artwork-hero-" + suffix + ".png"));
             using var backdrop = new Bitmap(System.IO.Path.Combine(directory, "artwork-background-" + suffix + ".png"));
