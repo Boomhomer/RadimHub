@@ -5,6 +5,7 @@ namespace RadimHub.ImageProcessing;
 
 internal sealed record PlannedSource(int Index, string Path, string OutputPath, FileStream Stream)
 {
+    internal int? InspectedPageCount { get; set; }
     internal string Root { get; init; } = System.IO.Path.GetDirectoryName(Path)!;
 }
 
@@ -22,7 +23,7 @@ internal sealed class BatchPlan : IDisposable
     private int _entries;
     internal int Duplicates;
     internal ImageBatchRootMap? RootMap;
-    private static bool Candidate(string path) => Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp" or ".avif";
+    private static bool Candidate(string path) => ImageFormats.IsImagePath(path);
 
     internal static BatchPlan Create(ImageBatchRequest request, CancellationToken token, RemoteLabScope? lab = null)
     {
@@ -95,7 +96,7 @@ internal sealed class BatchPlan : IDisposable
                             BatchOutputMode.PreserveDirectoryTree => Path.Combine(output!, label, Path.GetRelativePath(root, parent)),
                             _ => output!
                         };
-                        string extension = settings.Conversion.Format switch { ImageFileFormat.Jpeg => ".jpg", ImageFileFormat.Png => ".png", ImageFileFormat.WebP => ".webp", _ => ".avif" };
+                        string extension = ImageFormats.Extension(settings.Conversion.Format);
                         string target = SafeFiles.FullPath(Path.Combine(directory, Path.GetFileNameWithoutExtension(file) + extension));
                         plan.Sources.Add(new(plan.Sources.Count, file, target, stream) { Root = root }); retained = true;
                     }

@@ -16,7 +16,10 @@ internal static class Preflight
         else if (signature[..2].SequenceEqual(new byte[] { 255, 216 })) info = Jpeg(r);
         else if (signature[..4].SequenceEqual("RIFF"u8) && signature[8..].SequenceEqual("WEBP"u8)) info = WebP(r);
         else if (signature[4..8].SequenceEqual("ftyp"u8)) info = AvifPreflight.Inspect(r);
-        else throw new ProcessingFailure(ImageErrorCode.UnsupportedFormat, "Podporovány jsou pouze JPG, PNG, WebP a AVIF.");
+        else if (signature[..2].SequenceEqual("II"u8) || signature[..2].SequenceEqual("MM"u8)) info = RasterPreflight.Tiff(r);
+        else if (signature[..2].SequenceEqual("BM"u8)) info = RasterPreflight.Bmp(r);
+        else if (signature[..6].SequenceEqual("GIF87a"u8) || signature[..6].SequenceEqual("GIF89a"u8)) info = RasterPreflight.Gif(r);
+        else throw new ProcessingFailure(ImageErrorCode.UnsupportedFormat, "Nerozpoznaný formát obrázku.");
         Validation.Dimensions(info.Width, info.Height, limits);
         Validation.Require(info.Depth <= 8, ImageErrorCode.UnsupportedBitDepth, "Vyšší než 8bitová obrazová data nejsou podporována.");
         r.Seek(0);

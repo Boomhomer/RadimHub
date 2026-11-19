@@ -55,11 +55,11 @@ public sealed class ImageSourceCatalog
                 using var plan = BatchPlan.Create(new([new(input)], new() { OutputMode = BatchOutputMode.ConvertedBesideSource }), cancellationToken);
                 using var png = new MemoryStream();
                 var processor = new ImageProcessor(new() { MaxOutputBytes = 8 * 1024 * 1024 });
-                var result = await processor.ConvertAsync(plan.Sources.Single().Stream, png, new()
+                var result = await processor.ConvertPageAsync(plan.Sources.Single().Stream, png, new()
                 {
                     Format = ImageFileFormat.Png,
                     Resize = new() { Mode = ImageResizeMode.Fit, Width = 640, Height = 420 },
-                }, cancellationToken).ConfigureAwait(false);
+                }, 0, cancellationToken).ConfigureAwait(false);
                 return result.Succeeded ? new(png.ToArray(), null) : new(null, result.Error);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }

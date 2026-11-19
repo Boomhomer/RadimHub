@@ -42,6 +42,7 @@ public sealed class ImageBatchEngine
                         cancellationToken.ThrowIfCancellationRequested();
                         progress?.Report(new(plan.Sources.Count, 0, 0, 0) { Checking = true });
                         var inspection = await _processor.InspectAsync(source.Stream, cancellationToken).ConfigureAwait(false);
+                        source.InspectedPageCount = inspection.Image?.FrameCount;
                         if (inspection.Error is { } inspectionError) inspections.Add(source.Index, inspectionError);
                         source.Stream.Position = 0;
                     }
@@ -139,6 +140,49 @@ public sealed class ImageBatchEngine
 
     private async Task<ImageBatchItemResult> Convert(PlannedSource item, BatchPlan plan, ImageBatchSettings settings, CancellationToken token)
     {
+        int pages = item.InspectedPageCount ?? 1;
+        if (item.InspectedPageCount is null && settings.Conversion.Format != ImageFileFormat.Tiff)
+        {
+            try
+            {
+                int signature = item.Stream.ReadByte();
+                item.Stream.Position = 0;
+                if (signature is 0x49 or 0x4d)
+                {
+                    var inspection = await _processor.InspectAsync(item.Stream, token).ConfigureAwait(false);
+                    item.Stream.Position = 0;
+                    if (inspection.Error is { } invalid) return new(item.Index, item.Path, item.OutputPath, BatchItemState.Failed, null, invalid);
+                    pages = inspection.Image!.FrameCount;
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            { return new(item.Index, item.Path, item.OutputPath, BatchItemState.Canceled, null, null); }
+            catch (Exception e) when (ImageProcessor.Handleable(e))
+            { return new(item.Index, item.Path, item.OutputPath, BatchItemState.Failed, null, ImageProcessor.Map(e)); }
+        }
+        if (pages > 1 && settings.Conversion.Format != ImageFileFormat.Tiff)
+        {
+            var outputs = ImmutableArray.CreateBuilder<string>();
+            ImageBatchItemResult? completed = null, skipped = null;
+            int skippedCount = 0;
+            for (int page = 0; page < pages; page++)
+            {
+                string name = Path.GetFileNameWithoutExtension(item.OutputPath) + $"-p{page + 1:D3}" + Path.GetExtension(item.OutputPath);
+                var target = item with { OutputPath = Path.Combine(Path.GetDirectoryName(item.OutputPath)!, name) };
+                item.Stream.Position = 0;
+                var result = await ConvertOne(target, plan, settings, page, token).ConfigureAwait(false);
+                if (result.State == BatchItemState.Skipped) { skipped ??= result; skippedCount++; continue; }
+                if (result.State != BatchItemState.Completed) return result with { PageOutputs = outputs.ToImmutable(), SkippedPages = skippedCount };
+                completed ??= result;
+                outputs.Add(result.Image!.OutputPath!);
+            }
+            return (completed ?? skipped!) with { PageOutputs = outputs.ToImmutable(), SkippedPages = skippedCount };
+        }
+        return await ConvertOne(item, plan, settings, null, token).ConfigureAwait(false);
+    }
+
+    private async Task<ImageBatchItemResult> ConvertOne(PlannedSource item, BatchPlan plan, ImageBatchSettings settings, int? page, CancellationToken token)
+    {
         try
         {
             token.ThrowIfCancellationRequested();
@@ -151,7 +195,7 @@ public sealed class ImageBatchEngine
             ImageConversionResult converted;
             if (TestHooks?.Convert is { } convert)
                 converted = await convert(item.Stream, temporary.Stream, settings.Conversion, token).ConfigureAwait(false);
-            else converted = await _processor.ConvertAsync(item.Stream, temporary.Stream, settings.Conversion, token).ConfigureAwait(false);
+            else converted = await _processor.ConvertPageAsync(item.Stream, temporary.Stream, settings.Conversion, page, token).ConfigureAwait(false);
             if (!converted.Succeeded) return new(item.Index, item.Path, item.OutputPath, BatchItemState.Failed, null, converted.Error);
             TestHooks?.BeforeFlush?.Invoke(temporary.Stream);
             await temporary.Stream.FlushAsync(token).ConfigureAwait(false);

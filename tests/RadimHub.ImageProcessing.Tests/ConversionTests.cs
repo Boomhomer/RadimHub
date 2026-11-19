@@ -78,6 +78,7 @@ internal static class ConversionTests
                 using var pixels=output.GetPixels();
                 var clear=pixels.GetPixel(120,100).ToColor()!; var half=pixels.GetPixel(170,100).ToColor()!;
                 if (format==ImageFileFormat.Jpeg) Require(!output.HasAlpha && clear.R>=253 && clear.G>=253 && clear.B>=253);
+                else if (format == ImageFileFormat.Gif) Require(output.HasAlpha && clear.A == 0 && half.A is 0 or 255);
                 else Require(output.HasAlpha && clear.A==0 && Math.Abs(half.A-128)<=1);
             });
 

@@ -126,7 +126,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         _remove.Click += (_, _) => RemoveSelected(); _clear.Click += (_, _) => ClearImages();
         _addFiles.Click += (_, _) =>
         {
-            using var dialog = new OpenFileDialog { Multiselect = true, Title = "Přidat obrázky", Filter = "Obrázky|*.jpg;*.jpeg;*.png;*.webp;*.avif|Všechny soubory|*.*", CheckFileExists = true };
+            using var dialog = new OpenFileDialog { Multiselect = true, Title = "Přidat obrázky", Filter = ImageFormats.FileFilter, CheckFileExists = true };
             if (dialog.ShowDialog(FindForm()) == DialogResult.OK) Import(dialog.FileNames.Select(p => new ImageBatchInput(p)));
         };
         _addFolder.Click += (_, _) =>
@@ -352,7 +352,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     private void SetStatus(string text) { _status.Text = text; _status.AccessibleDescription = text; _lastStatus = text; _tips.SetToolTip(_status, text); }
     private static string Describe(ImageProcessingError error) => error.Message + (error.Detail is null ? "" : " " + error.Detail);
     private static string Details(ImageSourceItem item) => item.Image is { } image
-        ? $"{image.Format.ToString().ToUpperInvariant()} · {image.OrientedWidth:N0} × {image.OrientedHeight:N0} px · {item.Bytes / 1024d:N1} KiB\n{image.BitDepth} bitů · {(image.HasAlpha ? "průhlednost" : "bez průhlednosti")} · {(image.HasColorProfile ? "ICC profil" : "bez ICC profilu")}\nÚdaje při importu · náhled respektuje EXIF a sRGB"
+        ? $"{image.Format.ToString().ToUpperInvariant()} · {image.OrientedWidth:N0} × {image.OrientedHeight:N0} px{(image.FrameCount > 1 ? $" · {image.FrameCount} stránek (náhled první)" : "")} · {item.Bytes / 1024d:N1} KiB\n{image.BitDepth} bitů · {(image.HasAlpha ? "průhlednost" : "bez průhlednosti")} · {(image.HasColorProfile ? "ICC profil" : "bez ICC profilu")}\nÚdaje při importu · náhled respektuje EXIF a sRGB"
         : item.Error is { } error ? Describe(error) : "Informace nejsou dostupné.";
     internal void ApplyTheme(HubTheme theme)
     {

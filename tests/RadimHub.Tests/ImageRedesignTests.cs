@@ -42,6 +42,7 @@ internal static class ImageRedesignTests
         run("Settings dialog preserves selection, preview and list scroll", DrawerState);
         run("D3: basic and advanced settings share exactly one model and one control per value", Settings);
         run("Dialog focus traversal, default buttons and focus return", Keyboard);
+        run("Formats: TIFF compression, BMP and GIF in both themes", FormatControls);
         run("Settings: inactive folder survives restart and stays out of batch requests", OutputRestart);
         run("D3: beside-source output summary never invents common path", OutputSummary);
         run("D3: wide side preview, compact reflow and independent user split ratios", Adaptive);
@@ -239,6 +240,29 @@ internal static class ImageRedesignTests
         Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 1;
         Check(summary.Text.Contains("vedle každého zdroje") && !summary.Text.Contains(path) && s.View.Settings.OutputDirectory is null);
         Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 0; Check(summary.Text.Contains(path));
+    }
+    private static void FormatControls()
+    {
+        using var s = new Session();
+        var formats = Find<ComboBox>(s.View, "OutputFormat");
+        foreach (var theme in new[] { HubTheme.Dark, HubTheme.Light })
+        {
+            s.Shell.SetTheme(theme);
+            foreach (var format in new[] { ImageFileFormat.Tiff, ImageFileFormat.Bmp, ImageFileFormat.Gif })
+            {
+                formats.SelectedIndex = (int)format;
+                Check(!Find<TrackBar>(s.View, "Quality").Visible);
+                Edit(s, dialog =>
+                {
+                    var compression = Find<ComboBox>(dialog, "TiffCompression");
+                    Check(compression.Visible == (format == ImageFileFormat.Tiff));
+                    if (compression.Visible) compression.SelectedIndex = (int)TiffCompression.Zip;
+                    Check(!Find<NumericUpDown>(dialog, "PngCompression").Visible);
+                }, true);
+                Check(s.View.Settings.Conversion.Format == format);
+                Check(s.View.Settings.Conversion.TiffCompression == (format == ImageFileFormat.Tiff ? TiffCompression.Zip : TiffCompression.Lzw));
+            }
+        }
     }
     private static void OutputRestart()
     {

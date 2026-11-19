@@ -52,4 +52,4 @@ internal sealed class ContainerReader(Stream stream, ImageProcessingLimits limit
     }
 }
 
-internal sealed record ContainerInfo(ImageFileFormat Format, int Width, int Height, int Depth, bool HasAlpha = false);
+internal sealed record ContainerInfo(ImageFileFormat Format, int Width, int Height, int Depth, bool HasAlpha = false, int Pages = 1);

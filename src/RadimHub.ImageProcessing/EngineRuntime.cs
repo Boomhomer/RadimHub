@@ -33,7 +33,7 @@ internal static class EngineRuntime
                       <policy domain="delegate" rights="none" pattern="*" />
                       <policy domain="filter" rights="none" pattern="*" />
                       <policy domain="coder" rights="none" pattern="*" />
-                      <policy domain="coder" rights="read|write" pattern="{JPEG,PNG,WEBP,HEIC,AVIF}" />
+                      <policy domain="coder" rights="read|write" pattern="{JPEG,PNG,WEBP,HEIC,AVIF,TIFF,BMP,GIF}" />
                       <policy domain="coder" rights="read" pattern="XC" />
                       <policy domain="path" rights="none" pattern="@*" />
                       <policy domain="resource" name="map" value="0" />

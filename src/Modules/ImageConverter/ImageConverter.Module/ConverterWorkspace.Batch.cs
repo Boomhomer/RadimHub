@@ -201,7 +201,8 @@ internal sealed partial class ConverterWorkspace
     {
         string text = item.Path + "\r\n\r\n" + Details(item);
         if (_outcomes.TryGetValue(item.Path, out var row)) text += "\r\n\r\n" + StateText(item) + "\r\nPožadovaný cíl: " + row.Result.RequestedOutputPath +
-            "\r\nSkutečný výstup: " + (row.Result.Image?.OutputPath ?? "nepublikován / nepotvrzen") +
+            "\r\nSkutečný výstup: " + (row.Result.PageOutputs.Length > 0 ? string.Join("\r\n", row.Result.PageOutputs) : row.Result.Image?.OutputPath ?? "nepublikován / nepotvrzen") +
+            (row.Result.SkippedPages == 0 ? "" : $"\r\nPřeskočené stránky: {row.Result.SkippedPages}") +
             (row.Result.Error is null ? "" : "\r\n" + row.Result.Error.Code + "\r\n" + Describe(row.Result.Error)) +
             (row.Result.Image is null ? "" : $"\r\nVýsledek: {row.Result.Image.Width:N0} × {row.Result.Image.Height:N0} px · {row.Result.Image.BytesWritten:N0} B · {row.Result.Image.Elapsed.TotalMilliseconds:N0} ms\r\n" + string.Join("\r\n", row.Result.Image.Warnings));
         return text;

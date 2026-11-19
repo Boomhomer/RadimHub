@@ -31,7 +31,7 @@ internal static class Validation
     {
         Require(options is not null, ImageErrorCode.InvalidOptions, "Chybí nastavení konverze.");
         var o = options!;
-        Require(Enum.IsDefined(o.Format) && Enum.IsDefined(o.Metadata), ImageErrorCode.InvalidOptions, "Neznámý formát nebo režim metadat.");
+        Require(Enum.IsDefined(o.Format) && Enum.IsDefined(o.Metadata) && Enum.IsDefined(o.TiffCompression), ImageErrorCode.InvalidOptions, "Neznámý formát nebo režim metadat.");
         Require(o.Quality is >= 1 and <= 100 && o.PngCompression is >= 0 and <= 9,
             ImageErrorCode.InvalidOptions, "Kvalita musí být 1–100 a komprese PNG 0–9.");
         Require(!o.WebPLossless || o.Format == ImageFileFormat.WebP, ImageErrorCode.InvalidOptions, "Bezztrátový WebP vyžaduje formát WebP.");

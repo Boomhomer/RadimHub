@@ -182,9 +182,9 @@ internal static class ImageTransforms
         image.Depth = 8;
     }
 
-    internal static void Encode(MagickImage image, Stream stream, ImageConversionOptions options)
+    internal static void ConfigureEncoding(MagickImage image, ImageConversionOptions options)
     {
-        image.Quality = (uint)options.Quality;
+        if (ImageFormats.UsesQuality(options.Format)) image.Quality = (uint)options.Quality;
         switch (options.Format)
         {
             case ImageFileFormat.Jpeg:
@@ -201,10 +201,17 @@ internal static class ImageTransforms
                 image.Settings.SetDefine(MagickFormat.WebP, "exact", true);
                 image.Settings.SetDefine(MagickFormat.WebP, "thread-level", false);
                 break;
+            case ImageFileFormat.Tiff:
+                image.Settings.Compression = options.TiffCompression switch {
+                    TiffCompression.None => CompressionMethod.NoCompression,
+                    TiffCompression.Zip => CompressionMethod.Zip,
+                    _ => CompressionMethod.LZW
+                };
+                break;
             case ImageFileFormat.Avif:
                 image.Settings.SetDefine(MagickFormat.Heic, "speed", "8");
                 break;
         }
-        image.Write(stream, ImageProcessor.NativeFormat(options.Format));
+
     }
 }

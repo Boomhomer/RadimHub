@@ -2,7 +2,8 @@ using System.Collections.Immutable;
 
 namespace RadimHub.ImageProcessing;
 
-public enum ImageFileFormat { Jpeg, Png, WebP, Avif }
+public enum ImageFileFormat { Jpeg, Png, WebP, Avif, Tiff, Bmp, Gif }
+public enum TiffCompression { None, Lzw, Zip }
 public enum ImageResizeMode { None, Fit, Width, Height, Percentage, Pad, FillCrop }
 public enum CropAnchor { Center, TopLeft, BottomRight }
 public enum ImageMetadataMode { Remove, Preserve }
@@ -42,6 +43,7 @@ public sealed record ImageConversionOptions
 {
     public ImageFileFormat Format { get; init; } = ImageFileFormat.Jpeg;
     public int Quality { get; init; } = 90;
+    public TiffCompression TiffCompression { get; init; } = TiffCompression.Lzw;
     public int PngCompression { get; init; } = 6;
     public bool WebPLossless { get; init; }
     public RgbaColor JpegBackground { get; init; } = RgbaColor.White;
@@ -71,7 +73,7 @@ public sealed record ImageInformation(ImageFileFormat Format, int Width, int Hei
 {
     public int OrientedWidth => Orientation is >= 5 and <= 8 ? Height : Width;
     public int OrientedHeight => Orientation is >= 5 and <= 8 ? Width : Height;
-    public int FrameCount => 1; // Only supported single-image inputs reach this result.
+    public int FrameCount { get; init; } = 1;
 }
 public sealed record ConvertedImage(ImageFileFormat Format, int Width, int Height, long BytesWritten,
     TimeSpan Elapsed, ImmutableArray<string> Warnings, string? OutputPath = null);

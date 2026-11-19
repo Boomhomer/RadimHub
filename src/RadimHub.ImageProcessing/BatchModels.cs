@@ -47,7 +47,11 @@ public sealed record ImageBatchRequest
 }
 
 public sealed record ImageBatchItemResult(int Index, string SourcePath, string RequestedOutputPath,
-    BatchItemState State, ConvertedImage? Image, ImageProcessingError? Error);
+    BatchItemState State, ConvertedImage? Image, ImageProcessingError? Error)
+{
+    public int SkippedPages { get; init; }
+    public ImmutableArray<string> PageOutputs { get; init; } = [];
+}
 public sealed record ImageBatchProgress(int Total, int Finished, int Active, int Queued)
 {
     public int Completed { get; init; }

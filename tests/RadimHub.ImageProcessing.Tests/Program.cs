@@ -25,6 +25,7 @@ internal static class Program
                 image.Write(FilePath("input." + format), ImageProcessor.NativeFormat(format));
             }
             await PreflightTests.Run(suite);
+            await RasterFormatTests.Run(suite);
             if (!args.Contains("--b1"))
             {
                 await ConversionTests.Run(suite);

@@ -4,8 +4,9 @@ namespace RadimHub.Modules.ImageConverter;
 
 internal sealed class ConverterSettingsPanel : Panel
 {
-    private readonly ComboBox _format = Choice("OutputFormat", "JPG", "PNG", "WebP", "AVIF");
+    private readonly ComboBox _format = Choice("OutputFormat", Enum.GetValues<ImageFileFormat>().Select(ImageFormats.Label).ToArray());
     private readonly TrackBar _quality = new() { Name = "Quality", Minimum = 1, Maximum = 100, Value = 90, SmallChange = 1, LargeChange = 1, TickStyle = TickStyle.None, Height = 32, AutoSize = false };
+    private readonly ComboBox _tiffCompression = Choice("TiffCompression", "Bez komprese", "LZW", "ZIP / Deflate");
     private readonly NumericUpDown _compression = Number("PngCompression", 0, 9, 6);
     private readonly CheckBox _lossless = Check("WebPLossless", "Bezztrátový WebP");
     private readonly ComboBox _resize = Choice("ResizeMode", "Původní rozměry", "Vměstnat do rámečku", "Podle šířky", "Podle výšky", "Procenta", "Doplnit do rámečku", "Vyplnit a oříznout");
@@ -75,7 +76,8 @@ internal sealed class ConverterSettingsPanel : Panel
         Field("Ukládání výsledků", _location, Basic); Field("Výstupní složka", _directory, Basic);
         Group("Formát a kvalita");
         Add(_formatHint);
-        Field("Komprese PNG (0–9)", _compression); Add(_lossless);
+        _tiffCompression.SelectedIndex = (int)TiffCompression.Lzw;
+        Field("Komprese TIFF", _tiffCompression); Field("Komprese PNG (0–9)", _compression); Add(_lossless);
         Group("Rozměry a ořez");
         Field("Režim", _resize); Field("Šířka (px)", _width); Field("Výška (px)", _height); Field("Velikost (%)", _percent);
         Field("Výplň", _fill); Field("Umístění ořezu", _anchor); Add(_upscale); Add(_trim); Field("Práh bílé (1–255)", _threshold); Field("Okraj po ořezu (px)", _padding); Add(_dimensions);
@@ -141,8 +143,10 @@ internal sealed class ConverterSettingsPanel : Panel
             field.Visible = field.Enabled = relevant;
             if (_captions.TryGetValue(field, out var caption)) caption.Visible = relevant;
         }
-        ShowField(_quality, format != ImageFileFormat.Png && !(format == ImageFileFormat.WebP && _lossless.Checked));
-        _formatHint.Visible = format is ImageFileFormat.Jpeg or ImageFileFormat.Avif;
+        ShowField(_tiffCompression, format == ImageFileFormat.Tiff);
+        ShowField(_quality, ImageFormats.UsesQuality(format) && !(format == ImageFileFormat.WebP && _lossless.Checked));
+        _formatHint.Visible = format is ImageFileFormat.Jpeg or ImageFileFormat.Avif or ImageFileFormat.Bmp or ImageFileFormat.Gif;
+        _formatHint.Text = ImageFormats.UsesQuality(format) ? "Kvalitu tohoto formátu upravíte posuvníkem v hlavním okně." : "Tento formát nemá další parametry.";
         ShowField(_compression, format == ImageFileFormat.Png);
         ShowField(_lossless, format == ImageFileFormat.WebP);
         ShowField(_width, width); ShowField(_height, height);
@@ -157,6 +161,7 @@ internal sealed class ConverterSettingsPanel : Panel
         {
             Conversion = new()
             {
+                TiffCompression = format == ImageFileFormat.Tiff ? (TiffCompression)_tiffCompression.SelectedIndex : TiffCompression.Lzw,
                 Format = format, Quality = (int)_quality.Value, PngCompression = (int)_compression.Value,
                 WebPLossless = format == ImageFileFormat.WebP && _lossless.Checked,
                 Resize = new()
@@ -191,6 +196,7 @@ internal sealed class ConverterSettingsPanel : Panel
         var resize = conversion.Resize;
         _ready = false;
         _format.SelectedIndex = (int)conversion.Format;
+        _tiffCompression.SelectedIndex = (int)conversion.TiffCompression;
         _quality.Value = conversion.Quality; _compression.Value = conversion.PngCompression;
         _lossless.Checked = conversion.WebPLossless;
         _resize.SelectedIndex = (int)resize.Mode;

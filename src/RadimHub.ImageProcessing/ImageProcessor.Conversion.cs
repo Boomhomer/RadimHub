@@ -9,8 +9,10 @@ public sealed partial class ImageProcessor
     internal Action? EncodingProgressForTest { get; init; }
     /// <summary>Caller streams must not alias or be mutated concurrently. A failed
     /// caller-output copy may leave partial data; only the file API is atomic.</summary>
-    public async Task<ImageConversionResult> ConvertAsync(Stream input, Stream output, ImageConversionOptions options,
-        CancellationToken cancellationToken = default)
+    public Task<ImageConversionResult> ConvertAsync(Stream input, Stream output, ImageConversionOptions options,
+        CancellationToken cancellationToken = default) => ConvertPageAsync(input, output, options, null, cancellationToken);
+
+    internal async Task<ImageConversionResult> ConvertPageAsync(Stream input, Stream output, ImageConversionOptions options, int? page, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         bool admitted = false; var watch = Stopwatch.StartNew();
@@ -23,7 +25,7 @@ public sealed partial class ImageProcessor
             await EngineRuntime.Admission.WaitAsync(cancellationToken).ConfigureAwait(false); admitted = true;
             using var lease = await InputLease.OpenAsync(input, _limits, cancellationToken).ConfigureAwait(false);
             using var encoded = new TemporaryFile();
-            ConvertedImage converted = await Task.Run(() => ConvertCore(lease.Stream, encoded.Stream, options, cancellationToken),
+            ConvertedImage converted = await Task.Run(() => ConvertCore(lease.Stream, encoded.Stream, options, page, cancellationToken),
                 CancellationToken.None).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             encoded.Stream.Position = 0;
@@ -82,47 +84,65 @@ public sealed partial class ImageProcessor
         }
     }
 
-    private ConvertedImage ConvertCore(Stream input, Stream output, ImageConversionOptions options, CancellationToken token)
+    private ConvertedImage ConvertCore(Stream input, Stream output, ImageConversionOptions options, int? page, CancellationToken token)
     {
         ContainerInfo header = Preflight.Inspect(input, _limits, token);
-        using var image = new MagickImage(); var warnings = new List<string>();
+        Validation.Require(header.Pages == 1 || page.HasValue || options.Format == ImageFileFormat.Tiff,
+            ImageErrorCode.UnsupportedFeature, "Vícestránkový TIFF vyžaduje pro jednotlivé soubory dávkový export.");
+        var warnings = new List<string>();
+        using var pages = new MagickImageCollection();
+        using var limited = new LimitedOutput(output, _limits.MaxOutputBytes, token);
+        int count = page.HasValue ? 1 : header.Pages;
+        long totalPixels = 0;
         int nativeWarnings = 0;
-        image.Warning += (_, _) => Interlocked.Increment(ref nativeWarnings);
+
         bool encoding = false;
         EventHandler<ProgressEventArgs> onProgress = (_, progress) =>
         {
             if (encoding) EncodingProgressForTest?.Invoke();
             progress.Cancel = token.IsCancellationRequested;
         };
-        image.Progress += onProgress;
-        var settings = new MagickReadSettings { Format = NativeFormat(header.Format) };
-        settings.SetDefine(MagickFormat.Png, "preserve-iCCP", true);
-        try { image.Read(input, settings); }
-        catch (MagickException) when (input is WindowStream { Failure: not null } window)
-        { throw new ProcessingFailure(window.Failure.Code, window.Failure.Message, window.Failure.Detail); }
-        token.ThrowIfCancellationRequested();
-        Validation.Require(nativeWarnings == 0, ImageErrorCode.InvalidImage, "Obrazová data byla načtena s upozorněním na chybu.");
-        Validation.Dimensions(image.Width, image.Height, _limits);
-        Validation.Require(image.Depth <= 8, ImageErrorCode.UnsupportedBitDepth, "Dekódovaná data mají vyšší bitovou hloubku.");
-        image.AutoOrient(); image.ResetPage(); token.ThrowIfCancellationRequested();
-        ImageTransforms.NormalizeColors(image, _limits); token.ThrowIfCancellationRequested();
-        ImageTransforms.Trim(image, options.WhiteBorderTrim, token);
-        ImageTransforms.Resize(image, options.Resize, _limits, token);
-        Validation.Require(nativeWarnings == 0, ImageErrorCode.InvalidImage, "Obrazová transformace skončila s upozorněním na chybu.");
-        ImageTransforms.Metadata(image, options, warnings);
-        using var limited = new LimitedOutput(output, _limits.MaxOutputBytes, token);
+        for (int index = 0; index < count; index++)
+        {
+            input.Position = 0;
+            var image = new MagickImage();
+            pages.Add(image);
+            image.Warning += (_, _) => Interlocked.Increment(ref nativeWarnings);
+            image.Progress += onProgress;
+            var settings = new MagickReadSettings { Format = NativeFormat(header.Format) };
+            if (header.Pages > 1) { settings.FrameIndex = (uint)(page ?? index); settings.FrameCount = 1; }
+            settings.SetDefine(MagickFormat.Png, "preserve-iCCP", true);
+            try { image.Read(input, settings); }
+            catch (MagickException) when (input is WindowStream { Failure: not null } window)
+            { throw new ProcessingFailure(window.Failure.Code, window.Failure.Message, window.Failure.Detail); }
+            token.ThrowIfCancellationRequested();
+            Validation.Require(nativeWarnings == 0, ImageErrorCode.InvalidImage, "Obrazová data byla načtena s upozorněním na chybu.");
+            Validation.Dimensions(image.Width, image.Height, _limits);
+            Validation.Require(image.Depth <= 8, ImageErrorCode.UnsupportedBitDepth, "Dekódovaná data mají vyšší bitovou hloubku.");
+            image.AutoOrient(); image.ResetPage(); token.ThrowIfCancellationRequested();
+            ImageTransforms.NormalizeColors(image, _limits); token.ThrowIfCancellationRequested();
+            ImageTransforms.Trim(image, options.WhiteBorderTrim, token);
+            ImageTransforms.Resize(image, options.Resize, _limits, token);
+            Validation.Require(nativeWarnings == 0, ImageErrorCode.InvalidImage, "Obrazová transformace skončila s upozorněním na chybu.");
+            ImageTransforms.Metadata(image, options, warnings);
+            totalPixels += (long)image.Width * image.Height;
+            Validation.Require(totalPixels <= _limits.MaxPixels, ImageErrorCode.ResourceLimit, "Výstup překračuje limit pixelů.");
+            ImageTransforms.ConfigureEncoding(image, options);
+            image.Progress -= onProgress;
+            image.Progress += onProgress;
+        }
         encoding = true;
-        // Native read/transforms can replace the image instance/monitor. Rebind
-        // at the encode boundary so cancellation is also observed by its coder.
-        image.Progress -= onProgress;
-        image.Progress += onProgress;
-        try { ImageTransforms.Encode(image, limited, options); }
+        try
+        {
+            if (pages.Count == 1) pages[0].Write(limited, NativeFormat(options.Format));
+            else pages.Write(limited, NativeFormat(options.Format));
+        }
         catch (MagickException) when (limited.Failure is not null)
         { throw new ProcessingFailure(limited.Failure.Code, limited.Failure.Message, limited.Failure.Detail); }
         token.ThrowIfCancellationRequested();
         if (limited.Failure is { } failed) throw new ProcessingFailure(failed.Code, failed.Message, failed.Detail);
         Validation.Require(nativeWarnings == 0, ImageErrorCode.InvalidImage, "Obrazový engine ohlásil chybu při zápisu.");
-        Validation.Dimensions(image.Width, image.Height, _limits);
-        return new(options.Format, (int)image.Width, (int)image.Height, output.Length, TimeSpan.Zero, warnings.ToImmutableArray());
+        Validation.Dimensions(pages[0].Width, pages[0].Height, _limits);
+        return new(options.Format, (int)pages[0].Width, (int)pages[0].Height, output.Length, TimeSpan.Zero, warnings.ToImmutableArray());
     }
 }

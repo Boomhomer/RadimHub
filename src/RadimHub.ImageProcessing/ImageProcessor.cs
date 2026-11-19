@@ -84,14 +84,9 @@ public sealed partial class ImageProcessor
         Validation.Dimensions(image.Width, image.Height, _limits);
         Validation.Require(image.Depth <= 8, ImageErrorCode.UnsupportedBitDepth, "Vstup má vyšší než 8bitovou hloubku.");
         return new(header.Format, (int)image.Width, (int)image.Height, header.Depth, image.HasAlpha || header.HasAlpha,
-            (int)image.Orientation, image.ColorSpace.ToString(), image.GetColorProfile() is not null);
+            (int)image.Orientation, image.ColorSpace.ToString(), image.GetColorProfile() is not null) { FrameCount = header.Pages };
     }
-    internal static MagickFormat NativeFormat(ImageFileFormat format) => format switch
-    {
-        ImageFileFormat.Jpeg => MagickFormat.Jpeg, ImageFileFormat.Png => MagickFormat.Png,
-        ImageFileFormat.WebP => MagickFormat.WebP, ImageFileFormat.Avif => MagickFormat.Avif,
-        _ => throw new ArgumentOutOfRangeException(nameof(format)),
-    };
+    internal static MagickFormat NativeFormat(ImageFileFormat format) => ImageFormats.NativeFormat(format);
     internal static bool Handleable(Exception e) => e is ProcessingFailure or MagickException or IOException or
         UnauthorizedAccessException or ArgumentException or NotSupportedException or OverflowException or ObjectDisposedException or
         System.Xml.XmlException or OperationCanceledException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or TypeInitializationException;

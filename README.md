@@ -25,7 +25,7 @@ Pro přenos na jiný počítač použijte celý výstup, nikoli pouze EXE.
 ## Společný obrazový engine — fáze B a C
 
 `src/RadimHub.ImageProcessing` obsahuje samostatnou knihovnu 0.1.0 pro
-8bitové JPG/PNG/WebP/AVIF a dávkový engine s bounded frontou. Modul jej eviduje
+8bitové JPG/PNG/WebP/AVIF/TIFF/BMP a statický GIF a dávkový engine s bounded frontou. Modul jej eviduje
 přes TaskService. Schválená [D1 pracovní plocha](docs/IMAGE_CONVERTER_PHASE_D1.md)
 umožňuje přípravu dávky, nastavení, virtuální seznam a náhled.
 [D2](docs/IMAGE_CONVERTER_PHASE_D2.md) přidává skutečné spuštění, rušení,

@@ -1,7 +1,7 @@
 # RadimHub.ImageProcessing 0.1.0
 
 Interní .NET 10 knihovna bez WinForms, Shellu nebo modulových Contracts.
-Windows x64, 8bitové SDR JPG/PNG/WebP/AVIF. Image Converter používá společný
+Windows x64, 8bitové SDR JPG/PNG/WebP/AVIF/TIFF/BMP a statický GIF. Image Converter používá společný
 dávkový engine přes nevizuální adaptér TaskService. D1 připravuje pracovní
 seznam a nastavení; D2 napojuje skutečnou dávku, průběh a reporty.
 API nezpracovává PDF, animace, HDR ani vyšší bitovou hloubku.
@@ -186,7 +186,7 @@ streamy. Budoucí PDF renderer předá až bitmapový stream stránky, nikdy PDF
 Options a vnořené options jsou neměnné records. Kvalita 1–100 (mezi formáty
 nesrovnatelná), PNG compression 0–9, WebP lossy/lossless s exact transparent RGB,
 AVIF lossy s interním speed 8. JPEG používá neprůhledné zvolené pozadí, default
-bílé. PNG/WebP/AVIF zachovají alfu; resize používá alpha-aware Lanczos.
+bílé. PNG/WebP/AVIF/TIFF zachovají alfu; resize používá alpha-aware Lanczos.
 
 Režimy: None; Fit do max. šířky/výšky; přesná Width; přesná Height; Percentage;
 Pad na přesný canvas; FillCrop se středovou kotvou. Default nepřidává upscale
@@ -241,3 +241,9 @@ testy. Změna enginu nebo rozšíření formátu vyžaduje jejich nové ověřen
 
 [Distribuce a LGPL](../../docs/IMAGE_PROCESSING_DISTRIBUTION.md),
 [technický report B](../../docs/IMAGE_ENGINE_PHASE_B.md).
+
+### TIFF, BMP a GIF
+
+Kontejner určuje signatura. Pro klasický TIFF kontrolujeme oba pořadníky bajtů, hlavní řetězec IFD, počet stránek, součet pixelů a BitsPerSample před dekódováním v Q8. Vícestránkový výstup TIFF respektuje volby transformací jednotlivých stránek a kompresi None/LZW/Zip. Streamové API s jediným výstupem požadavek na rozdělení odmítne. Dávkový engine publikuje jednotlivé stránky stejným chráněným postupem jako samostatné obrázky. `PageOutputs` obsahuje již publikované soubory i při neúplném zpracování. GIF podporuje jednu stránku a binární alfu. BMP používá běžné Windows DIB hlavičky.
+
+[Soupis sestavení libheif](../../docs/evidence/image-converter-e1b/heif-library-members.txt) obsahuje dekodér libde265. Aplikační kontrola kontejneru dnes přijímá AVIF. Pro HEIC/HEIF je třeba odděleně kvalifikovat dekódování HEVC na čistém Windows, licence a distribuci kodeku, orientaci, bitovou hloubku a vícesnímkové kontejnery. Ověřený AVIF používá stávající balíček. Pro 16bitové pracovní TIFF by byla nutná samostatná kvalifikace enginu Q16 a jeho paměťových limitů.
