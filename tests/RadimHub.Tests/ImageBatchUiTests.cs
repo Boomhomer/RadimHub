@@ -75,7 +75,7 @@ internal static class ImageBatchUiTests
         string kept = Path.Combine(sub, "kept.png"), removed = Path.Combine(sub, "removed.png"); File.Copy(s.A, kept); File.Copy(s.A, removed);
         Load(s, new ImageBatchInput(s.Images, true)); int index = s.View.VisibleItems.ToList().FindIndex(i => i.Path == removed);
         Select(s, index); s.View.RemoveSelected(); File.Copy(s.A, Path.Combine(sub, "new-after-import.png"));
-        Output(s); Find<ComboBox>(s.View, "OutputMode").SelectedIndex = 2; s.View.StartBatch(); Finish(s);
+        Output(s); Find<CheckBox>(s.View, "PreserveTree").Checked = true; s.View.StartBatch(); Finish(s);
         Check(s.View.LastBatchRequest!.Inputs.Length == 3 && s.View.LastBatchRequest.Inputs.All(i => i.ImportRoot == s.Images));
         string output = Path.Combine(s.Root, "output", "Fotografie", "sub"); Check(File.Exists(Path.Combine(output, "kept.jpg")) && !File.Exists(Path.Combine(output, "removed.jpg")) && !File.Exists(Path.Combine(output, "new-after-import.jpg")));
     }
@@ -100,8 +100,8 @@ internal static class ImageBatchUiTests
     private static void Snapshot()
     {
         using var s = new Session(); Many(s); Active(s); var request = s.View.LastBatchRequest!;
-        Check(!Find<Button>(s.View, "AddImagesMenu").Enabled && !Find<FlowLayoutPanel>(s.View, "ConverterSettings").Enabled);
-        Find<NumericUpDown>(s.View, "Quality").Value = 12; s.View.ClearImages(); Check(request.Settings.Conversion.Quality == 90 && s.View.Items.Count == 180);
+        Check(!Find<Button>(s.View, "AddImagesMenu").Enabled && !Find<ConverterSettingsPanel>(s.View, "ConverterSettings").Enabled);
+        Find<TrackBar>(s.View, "Quality").Value = 12; s.View.ClearImages(); Check(request.Settings.Conversion.Quality == 90 && s.View.Items.Count == 180);
         s.View.CancelBatch(); Finish(s);
     }
     private static void Collisions()

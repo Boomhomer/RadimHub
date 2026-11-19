@@ -12,12 +12,11 @@ internal sealed partial class ConverterWorkspace
     private readonly TableLayoutPanel _sidebar = new() { Name = "ConverterSidebar", Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
     private readonly Panel _surface = new() { Name = "ConverterSurface", Dock = DockStyle.Fill, Margin = Padding.Empty };
     private readonly TableLayoutPanel _work = new() { Name = "ConverterWork", Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 10, Padding = new(16, 12, 16, 12), Margin = Padding.Empty };
-    private readonly Panel _drawer = new() { Name = "AdvancedSettingsPanel", AccessibleName = "Rozšířená nastavení Image Converteru", Visible = false, TabStop = false };
+    private Form? _settingsDialog;
     private readonly Button _advanced = MakeButton("AdvancedSettings", "⚙  Rozšířená nastavení");
-    private readonly Button _closeAdvanced = MakeButton("CloseAdvancedSettings", "×");
     private readonly Button _add = MakeButton("AddImagesMenu", "Přidat ▾");
     private readonly Button _more = MakeButton("MoreActions", "Další ⋯");
-    private readonly Button _changeOutput = MakeButton("ChangeOutput", "Změnit");
+    private readonly Button _changeOutput = MakeButton("ChangeOutput", "Procházet…");
     private readonly Label _outputLocation = new() { Name = "OutputLocationSummary", Anchor = AnchorStyles.Left | AnchorStyles.Right, Height = 22, TextAlign = ContentAlignment.MiddleLeft,
         AutoEllipsis = true, UseMnemonic = false, AccessibleName = "Umístění výsledků" };
     private readonly Label _phase = new() { Name = "ConversionPhase", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, AccessibleName = "Fáze práce" };
@@ -39,7 +38,8 @@ internal sealed partial class ConverterWorkspace
         _sidebar.Controls.Add(_settings.Basic, 0, 1);
         _advanced.Dock = DockStyle.Fill; _advanced.Margin = new(16, 8, 16, 16); _sidebar.Controls.Add(_advanced, 0, 2);
         _layout.Controls.Add(_sidebar, 0, 0); _layout.Controls.Add(_surface, 1, 0); Controls.Add(_layout);
-        _surface.Controls.Add(_work); _surface.Controls.Add(_drawer);
+        _surface.Controls.Add(_work);
+        _settings.Visible = false; _surface.Controls.Add(_settings);
         _work.ColumnStyles.Add(new(SizeType.Percent, 100));
         foreach (int height in new[] { 34, 44, 38, 34, 28 }) _work.RowStyles.Add(new(SizeType.Absolute, height));
         _work.RowStyles.Add(new(SizeType.Percent, 100));
@@ -55,9 +55,7 @@ internal sealed partial class ConverterWorkspace
         _list.ContextMenuStrip = _moreMenu;
         _add.Click += (_, _) => _addMenu.Show(_add, new Point(0, _add.Height));
         _more.Click += (_, _) => _moreMenu.Show(_more, new Point(0, _more.Height));
-        _advanced.Click += (_, _) => OpenAdvanced(); _closeAdvanced.Click += (_, _) => CloseAdvanced();
-        _closeAdvanced.AccessibleName = "Zavřít rozšířená nastavení";
-        _closeAdvanced.AccessibleDescription = "Zavřít panel a vrátit se na pracovní plochu; také Escape.";
+        _advanced.Click += (_, _) => OpenAdvanced();
 
         var output = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         output.ColumnStyles.Add(new(SizeType.Percent, 100)); output.ColumnStyles.Add(new(SizeType.AutoSize));
@@ -65,10 +63,7 @@ internal sealed partial class ConverterWorkspace
         _changeOutput.Click += (_, _) =>
         {
             if (!CanEdit) return;
-            // Beside-source mode has no common path. Expose its existing mode
-            // selector instead of implying that browsing changes this mode.
-            if (Settings.OutputMode == BatchOutputMode.ConvertedBesideSource) OpenAdvanced(focusOutput: true);
-            else _settings.BrowseDirectory();
+            _settings.BrowseDirectory();
         };
         var tools = Flow(); tools.Name = "ImageFilters";
         _filter.Items.AddRange(["Všechny položky", "Připravené", "Chybné / nepodporované", "Chyby konverze"]); _filter.DropDownWidth = 235; _filter.SelectedIndex = 0;
@@ -80,14 +75,6 @@ internal sealed partial class ConverterWorkspace
         _work.Controls.Add(_phase, 0, 7); _work.Controls.Add(_batchStatus, 0, 8); _work.Controls.Add(_progress, 0, 9);
         _batchStatus.TextAlign = ContentAlignment.TopLeft;
 
-        var drawerLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new(12), Margin = Padding.Empty };
-        drawerLayout.ColumnStyles.Add(new(SizeType.Percent, 100)); drawerLayout.RowStyles.Add(new(SizeType.Absolute, 48)); drawerLayout.RowStyles.Add(new(SizeType.Percent, 100));
-        var heading = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-        heading.ColumnStyles.Add(new(SizeType.Percent, 100)); heading.ColumnStyles.Add(new(SizeType.Absolute, 42));
-        heading.RowStyles.Add(new(SizeType.Percent, 100));
-        heading.Controls.Add(new Label { Name = "AdvancedSettingsTitle", Text = "Rozšířená nastavení", Font = _titleFont, Dock = DockStyle.Fill, Margin = Padding.Empty, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
-        _closeAdvanced.Dock = DockStyle.Fill; _closeAdvanced.Margin = new(0, 4, 0, 8); heading.Controls.Add(_closeAdvanced, 1, 0);
-        drawerLayout.Controls.Add(heading, 0, 0); drawerLayout.Controls.Add(_settings, 0, 1); _drawer.Controls.Add(drawerLayout);
         _surface.SizeChanged += (_, _) => ArrangeWorkspace(); _body.SizeChanged += (_, _) => ArrangeWorkspace();
         _body.SplitterMoved += (_, _) =>
         {
@@ -107,8 +94,6 @@ internal sealed partial class ConverterWorkspace
         try
         {
             float scale = LayoutScale;
-            int drawerWidth = Math.Min((int)(392 * scale), _surface.ClientSize.Width);
-            _drawer.Bounds = new(_surface.ClientSize.Width - drawerWidth, 0, drawerWidth, _surface.ClientSize.Height);
             // Reflow only the presentation; retain both user-selected ratios.
             bool wide = _body.Width >= 850 * scale;
             _body.Panel1MinSize = _body.Panel2MinSize = 0;
@@ -138,20 +123,51 @@ internal sealed partial class ConverterWorkspace
         finally { _arranging = false; }
     }
 
-    internal void OpenAdvanced(bool focusOutput = false)
+    internal void OpenAdvanced()
     {
-        if (_stopping) return;
-        if (!_drawer.Visible) _returnFocus = FindFocused(this);
-        _addMenu.Close(); _moreMenu.Close(); _drawer.Visible = true; _drawer.BringToFront();
-        ArrangeWorkspace();
-        if (focusOutput && _settings.Enabled) _settings.Controls.Find("OutputMode", true).Single().Focus();
-        else _closeAdvanced.Focus();
-    }
-    internal void CloseAdvanced()
-    {
-        _drawer.Visible = false; UpdateActions();
-        if (_returnFocus is { IsDisposed: false, CanSelect: true }) _returnFocus.Focus(); else _advanced.Focus();
-        _returnFocus = null;
+        if (!CanEdit || _settingsDialog is not null) return;
+        _returnFocus = FindFocused(this);
+        var dialog = new Form { Name = "AdvancedSettingsDialog", Text = "Rozšířená nastavení", ShowInTaskbar = false,
+            StartPosition = FormStartPosition.CenterParent, AutoScaleDimensions = new(96, 96), AutoScaleMode = AutoScaleMode.Dpi, MinimumSize = new(540, 440), ClientSize = new(620, 560) };
+        _settingsDialog = dialog;
+        var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 54, FlowDirection = FlowDirection.RightToLeft, Padding = new(8) };
+        var ok = MakeButton("ApplySettings", "OK");
+        var cancel = MakeButton("CloseAdvancedSettings", "Zrušit");
+        footer.Controls.AddRange([cancel, ok]);
+        _settings.Visible = true; dialog.Controls.Add(_settings); dialog.Controls.Add(footer);
+        var validation = new ConverterLabel { Dock = DockStyle.Bottom, Height = 34, Padding = new(12, 2, 12, 2), AccessibleName = "Kontrola nastavení" };
+        dialog.Controls.Add(validation);
+        validation.BringToFront();
+        _settings.BringToFront();
+        void ValidateDraft(object? sender, EventArgs e)
+        {
+            var error = _validation.ValidateOptions(_settings.Settings.Conversion);
+            validation.Text = error?.Message ?? "";
+            validation.Visible = error is not null;
+            ok.Enabled = error is null;
+        }
+        _settings.DraftChanged += ValidateDraft;
+        dialog.AcceptButton = ok; dialog.CancelButton = cancel;
+        bool accepted = false;
+        ok.Click += (_, _) =>
+        {
+            try { SaveSettings(_settings.Settings); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { MessageBox.Show(dialog, ex.Message, "Nastavení se nepodařilo uložit"); return; }
+            accepted = true; dialog.Close();
+        };
+        cancel.Click += (_, _) => dialog.Close();
+        _settings.BeginEdit(_visible.FirstOrDefault(item => _selectedPaths.Contains(item.Path))?.Image);
+        ApplyTheme(_dark ? HubTheme.Dark : HubTheme.Light);
+        dialog.FormClosed += (_, _) =>
+        {
+            _settings.DraftChanged -= ValidateDraft;
+            _settings.Visible = false; _surface.Controls.Add(_settings);
+            _settings.EndEdit(accepted);
+            _settingsDialog = null;
+        };
+        using (dialog) dialog.ShowDialog(FindForm());
+        if (_returnFocus?.CanSelect == true) _returnFocus.Focus();
     }
     private static Control? FindFocused(Control root) => root.Focused ? root : root.Controls.Cast<Control>().Select(FindFocused).FirstOrDefault(c => c is not null);
     private void UpdateOutputLocation()
@@ -162,7 +178,7 @@ internal sealed partial class ConverterWorkspace
     }
     private void UpdatePresentation()
     {
-        _add.Enabled = CanEdit; _more.Enabled = !_stopping; _changeOutput.Enabled = CanEdit;
+        _advanced.Enabled = CanEdit; _add.Enabled = CanEdit; _more.Enabled = !_stopping; _changeOutput.Enabled = CanEdit;
         _cancelImport.Visible = Importing; _cancelBatch.Visible = BatchRunning;
         _cancelImport.Enabled &= !_discardImport;
         string phase = Importing ? (_discardImport ? "Ruší se načítání · čekám na dokončení práce" : "Načítání obrázků a inspekce")
@@ -187,7 +203,6 @@ internal sealed partial class ConverterWorkspace
         Color surface = _dark ? Color.FromArgb(29, 46, 64) : Color.White;
         _startBatch.BackColor = accent; _startBatch.ForeColor = _dark ? Color.FromArgb(16, 29, 43) : Color.White;
         _startBatch.FlatAppearance.BorderColor = accent;
-        _drawer.BackColor = surface; _drawer.Padding = new(1);
         _progress.ForeColor = accent; _phase.ForeColor = accent;
         foreach (ContextMenuStrip menu in new[] { _addMenu, _moreMenu })
         {
@@ -196,7 +211,7 @@ internal sealed partial class ConverterWorkspace
             foreach (ToolStripItem item in menu.Items) { item.BackColor = surface; item.ForeColor = colors.Text; }
         }
     }
-    private void DisposeLayout() { _addMenu.Dispose(); _moreMenu.Dispose(); }
+    private void DisposeLayout() { _settingsDialog?.Close(); _settings.Dispose(); _addMenu.Dispose(); _moreMenu.Dispose(); }
 }
 
 internal sealed class ConverterMenuColors(Color surface, Color accent) : ProfessionalColorTable

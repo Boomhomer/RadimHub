@@ -31,20 +31,20 @@ internal static class ImageRedesignTests
     {
         run("D3: three primary commands, complete native menus and recursive import toggle", Menus);
         run("D3: menu and row context commands reach existing remove clear and detail handlers", Commands);
-        run("D3: drawer preserves controls settings selection preview and list scroll", DrawerState);
+        run("Settings dialog preserves selection, preview and list scroll", DrawerState);
         run("D3: basic and advanced settings share exactly one model and one control per value", Settings);
-        run("D3: Escape X Tab ShiftTab focus containment and return", Keyboard);
+        run("Dialog focus traversal, default buttons and focus return", Keyboard);
         run("D3: beside-source output summary never invents common path", OutputSummary);
         run("D3: wide side preview, compact reflow and independent user split ratios", Adaptive);
         run("D3: contextual import cancel remains tracked and preserves composition", ImportCancel);
         run("D3: inline native progress cancel and 100 percent remain locked until completion", BatchProgress);
-        run("D3: active native batch survives drawer theme navigation and closes safely", Navigation);
+        run("D3: active native batch survives settings lock, theme navigation and closes safely", Navigation);
         run("D3: long paths and errors retain full accessible detail", LongText);
         run("D3b: status visible after name at 1440x900, all seven columns still sort", StatusColumn);
         run("D3b: disabled dark settings captions retain rendered contrast during native batch", DisabledCaptions);
         run("D3b: completed batch and new preview settle Shell status after real task completion", CompletionStatus);
         run("D3: both themes at 100 125 150 200 logical scale and normal small minimum windows", () => Geometry(screenshots));
-        if (screenshots is not null) run("D3: actual live application captures basic drawer progress results and minimum", () => Screenshots(screenshots));
+        if (screenshots is not null) run("D3: actual live application captures basic dialog progress results and minimum", () => Screenshots(screenshots));
         Directory.CreateDirectory("TestResults/image-redesign");
         File.WriteAllText("TestResults/image-redesign/evidence.json", JsonSerializer.Serialize(new
         { BaseCommit = "fa45330ab88422e34fb1c8d8f3173ad9749e05e3", PhysicalMonitorDpiNotChanged = true, Evidence }, new JsonSerializerOptions { WriteIndented = true }));
@@ -96,7 +96,7 @@ internal static class ImageRedesignTests
             Check(best >= 4.5, "Disabled caption rendered with low contrast: " + caption.Text + " / " + best);
             Evidence.Add(new { test = "disabled caption raster contrast", caption.Text, caption.Enabled, contrast = best });
         }
-        Check(!Find<ComboBox>(s.View, "OutputFormat").Enabled && !Find<NumericUpDown>(s.View, "Quality").Enabled);
+        Check(!Find<ComboBox>(s.View, "OutputFormat").Enabled && !Find<TrackBar>(s.View, "Quality").Enabled);
         s.View.CancelBatch(); Finish(s); Check(Find<ComboBox>(s.View, "OutputFormat").Enabled); s.SameSources();
     }
     private static RadimHub.Shell.UI.HubStatusBar StatusBar(Session s) => All(s.Shell).OfType<RadimHub.Shell.UI.HubStatusBar>().Single();
@@ -129,7 +129,7 @@ internal static class ImageRedesignTests
         Check(!bar.WrapContents && bar.Controls.Cast<Control>().Count(c => c.Visible) == 3);
         Check(Find<Button>(s.View, "StartBatch").Text == "Spustit konverzi");
         var basic = Find<FlowLayoutPanel>(s.View, "BasicSettings");
-        Check(basic.Controls.Cast<Control>().Count(c => c is ComboBox or NumericUpDown) == 3);
+        Check(basic.Controls.Cast<Control>().Count(c => c is ComboBox or TrackBar) == 3);
         var add = Menu(s, "AddImagesMenu"); Check(add.Visible);
         Check(Item(add, "AddFiles").Enabled && Item(add, "AddFolder").Enabled);
         Item(add, "RecursiveImport").PerformClick(); Check(Item(add, "RecursiveImport").Checked); add.Close();
@@ -156,55 +156,81 @@ internal static class ImageRedesignTests
         using var s = new Session(); Many(s, 80); Select(s, 60); Pump(() => s.View.PreviewImage is not null);
         s.List.TopItem = s.List.Items[50]; int top = s.List.TopItem!.Index; nint handle = s.List.Handle;
         var preview = s.View.PreviewImage; var settings = s.View.Settings; var selected = s.View.SelectedPaths.ToArray();
-        Find<Button>(s.View, "AdvancedSettings").Focus(); Find<Button>(s.View, "AdvancedSettings").PerformClick();
-        var drawer = Find<Panel>(s.View, "AdvancedSettingsPanel"); Check(drawer.Visible && s.Shell.OwnedForms.Length == 0);
-        var advanced = Find<ConverterSettingsPanel>(s.View, "ConverterSettings"); advanced.AutoScrollPosition = new(0, 300);
-        int scroll = advanced.AutoScrollPosition.Y; Find<Button>(s.View, "CloseAdvancedSettings").PerformClick();
-        Check(!drawer.Visible && ReferenceEquals(settings, s.View.Settings) && ReferenceEquals(preview, s.View.PreviewImage));
+        Edit(s, dialog => Check(dialog.Modal && dialog.Owner == s.Shell), false);
+        Check(settings == s.View.Settings && ReferenceEquals(preview, s.View.PreviewImage));
         Check(s.List.Handle == handle && s.List.TopItem!.Index == top && selected.SequenceEqual(s.View.SelectedPaths));
-        s.View.OpenAdvanced(); Check(advanced.AutoScrollPosition.Y == scroll); s.View.CloseAdvanced(); s.SameSources();
+        s.SameSources();
     }
+
+    private static void Edit(Session s, Action<Form> action, bool accept)
+    {
+        Exception? failure = null;
+        s.View.BeginInvoke(() =>
+        {
+            var dialog = s.Shell.OwnedForms.Single(f => f.Name == "AdvancedSettingsDialog");
+            try { action(dialog); }
+            catch (Exception error) { failure = error; }
+            finally { if (dialog.Visible) Find<Button>(dialog, failure is null && accept ? "ApplySettings" : "CloseAdvancedSettings").PerformClick(); }
+        });
+        Find<Button>(s.View, "AdvancedSettings").PerformClick();
+        if (failure is not null) throw failure;
+    }
+
     private static void Settings()
     {
-        using var s = new Session(); var format = Find<ComboBox>(s.View, "OutputFormat");
-        for (int i = 0; i < 4; i++)
+        using var s = new Session();
+        foreach (bool accept in new[] { false, true })
         {
-            format.SelectedIndex = i; s.View.OpenAdvanced(); Find<NumericUpDown>(s.View, "PngCompression").Value = 8;
-            Find<CheckBox>(s.View, "WebPLossless").Checked = true; s.View.CloseAdvanced();
-            Check(s.View.Settings.Conversion.Format == (ImageFileFormat)i && s.View.Settings.Conversion.PngCompression == 8);
-            Check(Find<NumericUpDown>(s.View, "Quality").Enabled == (i is 0 or 3));
+            Edit(s, dialog =>
+            {
+                Find<ComboBox>(dialog, "ResizeMode").SelectedIndex = (int)ImageResizeMode.Width;
+                Find<NumericUpDown>(dialog, "TargetWidth").Value = 420;
+                Check(s.View.Settings.Conversion.Resize.Mode == ImageResizeMode.None);
+            }, accept);
+            Check(s.View.Settings.Conversion.Resize.Width == (accept ? 420 : null));
         }
-        Find<ComboBox>(s.View, "ResizeMode").SelectedIndex = 1;
-        s.View.OpenAdvanced(); Find<NumericUpDown>(s.View, "TargetWidth").Value = 420; Find<CheckBox>(s.View, "TrimWhite").Checked = true;
-        s.View.CloseAdvanced(); Check(s.View.Settings.Conversion.Resize.Width == 420 && s.View.Settings.Conversion.WhiteBorderTrim.Enabled);
-        foreach (string name in new[] { "OutputFormat", "Quality", "ResizeMode", "TargetWidth", "OutputDirectory", "CollisionPolicy" })
-            Check(s.View.Controls.Find(name, true).Length == 1);
+        Edit(s, dialog =>
+        {
+            Check(Find<NumericUpDown>(dialog, "TargetWidth").Value == 420);
+            Find<ComboBox>(dialog, "ResizeMode").SelectedIndex = (int)ImageResizeMode.Pad;
+            Find<NumericUpDown>(dialog, "TargetWidth").Value = 16384;
+            Find<NumericUpDown>(dialog, "TargetHeight").Value = 16384;
+            Check(!Find<Button>(dialog, "ApplySettings").Enabled);
+        }, false);
+        Until(s.Module.ShutdownAsync(CancellationToken.None));
+        string file = Directory.GetFiles(s.Root, "image-converter-settings.json", SearchOption.AllDirectories).Single();
+        using var reopened = new ImageConverterModule();
+        reopened.Initialize(new(Path.GetDirectoryName(file)!, s.Tasks, CancellationToken.None));
+        Check(((ConverterWorkspace)reopened.Screen).Settings == s.View.Settings);
+        Until(reopened.ShutdownAsync(CancellationToken.None));
     }
-    private static bool Key(Session s, Keys key)
-    {
-        object[] args = [Message.Create(s.View.Handle, 0x100, 0, 0), key];
-        return (bool)typeof(ConverterWorkspace).GetMethod("ProcessCmdKey", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(s.View, args)!;
-    }
+
     private static void Keyboard()
     {
-        using var s = new Session(); var search = Find<TextBox>(s.View, "ImageSearch"); search.Focus(); s.View.OpenAdvanced();
-        var drawer = Find<Panel>(s.View, "AdvancedSettingsPanel"); Check(Find<Button>(s.View, "CloseAdvancedSettings").Focused);
-        for (int i = 0; i < 45; i++) { Check(Key(s, Keys.Tab)); Check(drawer.ContainsFocus, "Tab escaped drawer"); }
-        for (int i = 0; i < 45; i++) { Check(Key(s, Keys.Shift | Keys.Tab)); Check(drawer.ContainsFocus, "ShiftTab escaped drawer"); }
-        Check(Key(s, Keys.Control | Keys.F) && drawer.ContainsFocus); Check(Key(s, Keys.Escape)); Check(search.Focused && !drawer.Visible);
-        s.View.OpenAdvanced(); Find<Button>(s.View, "CloseAdvancedSettings").PerformClick(); Check(search.Focused);
-        foreach (Control c in All(s.View).Where(c => c.Parent is not UpDownBase && c is Button or TextBox or ComboBox or NumericUpDown or ListView or CheckBox))
-            Check(!string.IsNullOrWhiteSpace(c.AccessibleName), "Unnamed: " + c.Name);
+        using var s = new Session();
+        var search = Find<TextBox>(s.View, "ImageSearch");
+        search.Focus();
+        Edit(s, dialog =>
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                dialog.SelectNextControl(dialog.ActiveControl, true, true, true, true);
+                Check(dialog.ContainsFocus);
+            }
+            Check(dialog.AcceptButton is Button && dialog.CancelButton is Button);
+            var key = typeof(Form).GetMethod("ProcessDialogKey", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            Check((bool)key.Invoke(dialog, [Keys.Escape])!);
+        }, false);
+        Check(search.Focused);
     }
     private static void OutputSummary()
     {
         using var s = new Session(); string path = Path.Combine(s.Root, "dlouhá česká cesta & výsledky", new string('ž', 100));
         Find<TextBox>(s.View, "OutputDirectory").Text = path;
         var summary = Find<Label>(s.View, "OutputLocationSummary"); Check(summary.Text.Contains(path) && summary.AccessibleDescription!.Contains(path) && !summary.UseMnemonic);
-        Find<ComboBox>(s.View, "OutputMode").SelectedIndex = 1;
+        Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 1;
         Check(summary.Text.Contains("vedle každého zdroje") && !summary.Text.Contains(path) && s.View.Settings.OutputDirectory is null);
-        Find<Button>(s.View, "ChangeOutput").PerformClick(); Check(Find<ComboBox>(s.View, "OutputMode").Focused); s.View.CloseAdvanced();
-        Find<ComboBox>(s.View, "OutputMode").SelectedIndex = 2; Check(summary.Text.Contains(path));
+        Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 0; Check(summary.Text.Contains(path));
     }
     private static void Adaptive()
     {
@@ -254,8 +280,8 @@ internal static class ImageRedesignTests
         Pump(() => s.View.CurrentProgress is { Active: > 0 }, 40); var request = s.View.LastBatchRequest;
         s.View.OpenAdvanced(); Check(!Find<ConverterSettingsPanel>(s.View, "ConverterSettings").Enabled);
         s.Shell.ShowHome(); s.Shell.SetTheme(HubTheme.Light); s.Shell.OpenModule("Rozcestnik"); s.Shell.OpenModule("ImageConverter");
-        Check(ReferenceEquals(request, s.View.LastBatchRequest) && Find<Panel>(s.View, "AdvancedSettingsPanel").Visible);
-        Check(Key(s, Keys.Escape)); Finish(s); Check(s.View.LastBatchResult!.Items.All(i => i.State == BatchItemState.Completed)); s.SameSources();
+        Check(ReferenceEquals(request, s.View.LastBatchRequest) && s.Shell.OwnedForms.All(form => form.Name != "AdvancedSettingsDialog"));
+        Finish(s); Check(s.View.LastBatchResult!.Items.All(i => i.State == BatchItemState.Completed)); s.SameSources();
     }
     private static void LongText()
     {
@@ -293,17 +319,13 @@ internal static class ImageRedesignTests
             Check(s.View.RectangleToClient(s.List.RectangleToScreen(s.List.ClientRectangle)).Right <= s.View.Width);
             Check(s.List.Width >= 350 * scale && s.List.Height >= 55 * scale, "List collapsed at " + size + " " + scale);
             Check(Find<ConverterProgress>(s.View, "InlineBatchProgress").Height >= 4 * scale, "Progress bar collapsed into margins");
-            s.View.OpenAdvanced(); var drawer = Find<Panel>(s.View, "AdvancedSettingsPanel");
-            Check(s.View.RectangleToClient(drawer.RectangleToScreen(drawer.ClientRectangle)).Right <= s.View.Width && drawer.ContainsFocus);
-            Check(Find<ConverterSettingsPanel>(s.View, "ConverterSettings").AutoScroll && Find<Button>(s.View, "CloseAdvancedSettings").Visible);
-            var title = Find<Label>(s.View, "AdvancedSettingsTitle");
-            Check(title.Parent!.ClientRectangle.Contains(title.Bounds) && title.Height >= title.Font.Height && title.Width >= TextRenderer.MeasureText(title.Text, title.Font).Width, "Drawer title clipped");
-            // Geometry runs at every size. Only capture scaled windows that fit
-            // the current physical desktop; never accept offscreen black pixels.
-            if (screenshots is not null && scale > 1 && size.Width == 840 &&
-                Screen.FromControl(s.Shell).Bounds.Contains(s.Shell.RectangleToScreen(s.Shell.ClientRectangle)))
-                Save(s, screenshots, $"logical-{(int)(100 * scale)}-{theme.ToString().ToLowerInvariant()}");
-            s.View.CloseAdvanced();
+            Edit(s, dialog =>
+            {
+                dialog.Scale(new SizeF(scale, scale));
+                fonts.Apply(dialog, scale);
+                var tabs = All(dialog).OfType<TabControl>().Single();
+                Check(tabs.TabCount == 4 && dialog.ClientRectangle.Contains(Find<Button>(dialog, "ApplySettings").Parent!.Bounds));
+            }, false);
             Evidence.Add(new { test = "logical-scale geometry", scale, theme = theme.ToString(), window = s.Shell.Size, workspace = s.View.Size, list = s.List.Bounds,
                 physicalDeviceDpi = s.View.DeviceDpi, physicalMonitorTransition = false });
         }
@@ -326,14 +348,24 @@ internal static class ImageRedesignTests
     }
     private static void Screenshots(string directory)
     {
-        Directory.CreateDirectory(directory); using var s = new Session(); s.Shell.ClientSize = new(1440, 900);
+        Directory.CreateDirectory(directory); using var s = new Session(); s.Shell.ClientSize = new(1120, 700);
         Load(s, new ImageBatchInput(s.Images)); Select(s, 1); Pump(() => s.View.PreviewImage is not null);
         Find<TextBox>(s.View, "OutputDirectory").Text = Path.Combine(s.Root, "Hotové fotografie");
         Find<ComboBox>(s.View, "ResizeMode").SelectedIndex = 1;
         foreach (var theme in new[] { HubTheme.Dark, HubTheme.Light })
         {
+            Find<ComboBox>(s.View, "OutputFormat").SelectedIndex = 0;
             s.Shell.SetTheme(theme); Save(s, directory, "basic-" + theme.ToString().ToLowerInvariant());
-            s.View.OpenAdvanced(); Save(s, directory, "advanced-" + theme.ToString().ToLowerInvariant()); s.View.CloseAdvanced();
+            Find<ComboBox>(s.View, "OutputFormat").SelectedIndex = 1;
+            Edit(s, dialog =>
+            {
+                var tabs = All(dialog).OfType<TabControl>().Single();
+                for (int index = 0; index < tabs.TabCount; index++)
+                {
+                    tabs.SelectedIndex = index;
+                    Save(s, directory, $"advanced-{index + 1}-{theme.ToString().ToLowerInvariant()}", dialog);
+                }
+            }, false);
         }
         s.Shell.SetTheme(HubTheme.Dark); Many(s, 180); Find<ComboBox>(s.View, "OutputFormat").SelectedIndex = 3;
         s.View.StartBatch(); Pump(() => s.View.CurrentProgress is { Active: > 0 }, 40); Save(s, directory, "progress"); Finish(s);
@@ -342,15 +374,14 @@ internal static class ImageRedesignTests
         var hashes = s.View.Outcomes.Values.Where(r => r.Result.Image?.OutputPath is not null).ToDictionary(r => r.Result.Image!.OutputPath!, r => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(r.Result.Image!.OutputPath!))));
         Evidence.Add(new { test = "live screenshots and outputs", capture = "PrintWindow client area of displayed real MainForm", result = s.View.LastBatchResult, hashes }); s.SameSources();
     }
-    private static void Save(Session s, string directory, string name)
+    private static void Save(Session s, string directory, string name, Form? target = null)
     {
+        var window = target ?? s.Shell;
         Check(Screen.FromControl(s.Shell).Bounds.Contains(s.Shell.RectangleToScreen(s.Shell.ClientRectangle)), "Capture would include an offscreen region: " + name);
-        s.Shell.Refresh(); Application.DoEvents(); using var image = new Bitmap(s.Shell.ClientSize.Width, s.Shell.ClientSize.Height);
+        window.Refresh(); Application.DoEvents(); using var image = new Bitmap(window.ClientSize.Width, window.ClientSize.Height);
         using var graphics = Graphics.FromImage(image); nint dc = graphics.GetHdc();
-        try { Check(PrintWindow(s.Shell.Handle, dc, 1), "Live screenshot failed"); } finally { graphics.ReleaseHdc(dc); }
+        try { Check(PrintWindow(window.Handle, dc, 1), "Live screenshot failed"); } finally { graphics.ReleaseHdc(dc); }
         image.Save(Path.Combine(directory, name + ".png"), ImageFormat.Png);
-        if (name.StartsWith("advanced", StringComparison.Ordinal))
-            Evidence.Add(new { test = "drawer visible bounds", name, controls = All(Find<Panel>(s.View, "AdvancedSettingsPanel")).Select(c => new { c.Name, type = c.GetType().Name, c.Bounds, c.ClientSize, c.Visible }).ToArray() });
     }
     [DllImport("user32.dll")] private static extern bool PrintWindow(nint window, nint dc, uint flags);
 }

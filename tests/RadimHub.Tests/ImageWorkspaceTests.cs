@@ -59,7 +59,7 @@ internal static class ImageWorkspaceTests
         while (!predicate()) { Check(watch.Elapsed.TotalSeconds < seconds, "UI timeout"); Application.DoEvents(); Thread.Sleep(3); }
         Application.DoEvents();
     }
-    private static void Until(Task task) { Pump(() => task.IsCompleted, 90); task.GetAwaiter().GetResult(); }
+    internal static void Until(Task task) { Pump(() => task.IsCompleted, 90); task.GetAwaiter().GetResult(); }
     internal static void Select(Session s, int index)
     {
         s.List.SelectedIndices.Clear(); s.List.SelectedIndices.Add(index); s.List.Items[index].Focused = true;
@@ -161,12 +161,12 @@ internal static class ImageWorkspaceTests
         using var s = new Session(); var format = Find<ComboBox>(s.View, "OutputFormat");
         for (int i = 0; i < 4; i++)
         {
-            format.SelectedIndex = i; Find<NumericUpDown>(s.View, "Quality").Value = 83;
+            format.SelectedIndex = i; Find<TrackBar>(s.View, "Quality").Value = 83;
             Check(s.View.Settings.Conversion.Format == (ImageFileFormat)i && s.View.Settings.Conversion.Quality == 83);
             Check(Find<NumericUpDown>(s.View, "PngCompression").Enabled == (i == 1));
         }
         format.SelectedIndex = 2; Find<CheckBox>(s.View, "WebPLossless").Checked = true;
-        Check(s.View.Settings.Conversion.WebPLossless && !Find<NumericUpDown>(s.View, "Quality").Enabled);
+        Check(s.View.Settings.Conversion.WebPLossless && !Find<TrackBar>(s.View, "Quality").Enabled);
         format.SelectedIndex = 0; Check(!s.View.Settings.Conversion.WebPLossless);
     }
     private static void Resizes()
@@ -203,7 +203,7 @@ internal static class ImageWorkspaceTests
         Find<TextBox>(s.View, "OutputDirectory").Text = Path.Combine(s.Root, "output");
         for (int i = 0; i < 3; i++)
         {
-            Find<ComboBox>(s.View, "OutputMode").SelectedIndex = i; Find<ComboBox>(s.View, "CollisionPolicy").SelectedIndex = i;
+            Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = i == 1 ? 1 : 0; Find<CheckBox>(s.View, "PreserveTree").Checked = i == 2; Find<ComboBox>(s.View, "CollisionPolicy").SelectedIndex = i;
             Check(s.View.Settings.OutputMode == (BatchOutputMode)i && s.View.Settings.CollisionPolicy == (BatchCollisionPolicy)i);
             Check((s.View.Settings.OutputDirectory is null) == (i == 1));
         }

@@ -69,8 +69,8 @@ internal sealed partial class ConverterWorkspace
         { SetStatus("Dávka obsahuje neurčitou publikaci. Nejprve ručně ověřte soubory; tato položka se automaticky ani tlačítkem retry neopakuje."); return; }
         var settings = Settings with { ValidateBeforeProcessing = true };
         if (_validation.ValidateOptions(settings.Conversion) is { } invalid) { SetStatus(Describe(invalid)); return; }
-        if (settings.OutputMode != BatchOutputMode.ConvertedBesideSource && string.IsNullOrWhiteSpace(settings.OutputDirectory))
-        { SetStatus("Nejprve vyberte výstupní složku."); return; }
+        if (settings.OutputMode != BatchOutputMode.ConvertedBesideSource && !ValidOutputDirectory(settings.OutputDirectory))
+        { SetStatus("Nejprve vyberte výstupní složku s úplnou cestou."); return; }
         try
         {
             ImageBatchRootMap? rootMap = null;
@@ -169,9 +169,16 @@ internal sealed partial class ConverterWorkspace
         if (!_progressForm.Visible) _progressForm.Show(FindForm());
         _progressForm.Activate();
     }
+    private static bool ValidOutputDirectory(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) || path.IndexOfAny(Path.GetInvalidPathChars()) >= 0) return false;
+        return !File.Exists(path);
+    }
+
     private void UpdateBatchActions()
     {
-        _startBatch.Enabled = CanEdit && _items.Any(i => i.Error is null && i.Image is not null);
+        _startBatch.Enabled = CanEdit && (Settings.OutputMode == BatchOutputMode.ConvertedBesideSource || ValidOutputDirectory(Settings.OutputDirectory))
+            && _validation.ValidateOptions(Settings.Conversion) is null && _items.Any(i => i.Error is null && i.Image is not null);
         _cancelBatch.Enabled = !_stopping && _batchWork is not null && !_cancelRequested && !_batchWork.Completion.IsCompleted;
         _showProgress.Enabled = !_stopping && (_batchWork is not null || LastBatchResult is not null);
         _retry.Enabled = CanEdit && _items.Any(i => i.Error is null && _selectedPaths.Contains(i.Path) && _outcomes.TryGetValue(i.Path, out var row) && CanRetry(row.Result));

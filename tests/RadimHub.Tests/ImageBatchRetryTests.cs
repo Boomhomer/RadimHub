@@ -25,7 +25,7 @@ internal static class ImageBatchRetryTests
         Directory.CreateDirectory(Path.GetDirectoryName(a)!); Directory.CreateDirectory(Path.GetDirectoryName(b)!); File.Copy(s.A, a); File.Copy(s.B, b);
         Load(s, new ImageBatchInput(Path.GetDirectoryName(a)!), new ImageBatchInput(Path.GetDirectoryName(b)!));
         File.WriteAllText(b, "invalid after import"); string beforeA = Hash(a), beforeB = Hash(b);
-        Find<TextBox>(s.View, "OutputDirectory").Text = Path.Combine(s.Root, "out"); Find<ComboBox>(s.View, "OutputMode").SelectedIndex = 2;
+        Find<TextBox>(s.View, "OutputDirectory").Text = Path.Combine(s.Root, "out"); Find<CheckBox>(s.View, "PreserveTree").Checked = true;
         Find<ComboBox>(s.View, "CollisionPolicy").SelectedIndex = (int)policy; s.View.StartBatch(); Finish(s);
         var initial = s.View.LastBatchResult!; var map = s.View.Outcomes[b].RootMap; string outputA = s.View.Outcomes[a].Result.Image!.OutputPath!, outputAHash = Hash(outputA);
         string expectedB = s.View.Outcomes[b].Result.RequestedOutputPath;
@@ -35,9 +35,9 @@ internal static class ImageBatchRetryTests
         Find<ComboBox>(s.View, "ImageFilter").SelectedIndex = 3; Select(s, 0);
         if (commonFailure)
         {
-            Find<ComboBox>(s.View, "OutputMode").SelectedIndex = 0; s.View.StartBatch(retry: true); Finish(s);
+            Find<CheckBox>(s.View, "PreserveTree").Checked = false; s.View.StartBatch(retry: true); Finish(s);
             Check(s.View.Outcomes[b].Result.State == BatchItemState.Failed && ReferenceEquals(map, s.View.Outcomes[b].RootMap));
-            Find<ComboBox>(s.View, "OutputMode").SelectedIndex = 2;
+            Find<CheckBox>(s.View, "PreserveTree").Checked = true;
         }
         File.Copy(s.B, b, true); string repairedB = Hash(b); s.View.StartBatch(retry: true); Finish(s);
         var request = s.View.LastBatchRequest!; var result = s.View.Outcomes[b].Result;

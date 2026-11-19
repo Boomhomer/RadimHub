@@ -13,6 +13,8 @@ internal sealed partial class ConverterWorkspace : UserControl
     private readonly List<ImageSourceItem> _items = [];
     private List<ImageSourceItem> _visible = [];
     private readonly HashSet<string> _selectedPaths = new(StringComparer.Ordinal);
+    private readonly string _settingsFile;
+    private ImageBatchSettings _savedSettings;
     private readonly ConverterSettingsPanel _settings = new();
     private readonly ListView _list = new()
     {
@@ -55,7 +57,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     internal Func<CancellationToken, Task>? PreviewGateForTest { get; set; }
     internal IReadOnlyList<ImageSourceItem> Items => _items;
     internal IReadOnlyList<ImageSourceItem> VisibleItems => _visible;
-    internal ImageBatchSettings Settings => _settings.Settings;
+    internal ImageBatchSettings Settings => _settings.Committed;
     internal bool IsQuiescent => _jobs.IsQuiescent;
     internal bool Importing => _import is not null;
     internal Bitmap? PreviewImage => _preview.Image;
@@ -63,6 +65,17 @@ internal sealed partial class ConverterWorkspace : UserControl
 
     internal ConverterWorkspace(ModuleContext context, ImageBatchTaskService batches)
     {
+        _settingsFile = Path.Combine(context.DataDirectory, "image-converter-settings.json");
+        try
+        {
+            if (File.Exists(_settingsFile) && System.Text.Json.JsonSerializer.Deserialize<ImageBatchSettings>(File.ReadAllText(_settingsFile)) is { } saved
+                && saved.Conversion is { Resize: not null, WhiteBorderTrim: not null } && _validation.ValidateOptions(saved.Conversion) is null
+                && Enum.IsDefined(saved.OutputMode) && Enum.IsDefined(saved.CollisionPolicy))
+                _settings.Restore(saved);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or OverflowException)
+        { _settings.Restore(new()); }
+        _savedSettings = Settings;
         _batches = batches;
         _jobs = new(context.Tasks, context.Lifetime);
         Name = "ImageConverterWorkspace"; Dock = DockStyle.Fill; AutoScaleMode = AutoScaleMode.Dpi;
@@ -356,23 +369,33 @@ internal sealed partial class ConverterWorkspace : UserControl
             foreach (Control child in control.Controls) Paint(child);
             control.Invalidate();
         }
+        if (_settingsDialog is not null) Paint(_settingsDialog);
         Paint(this); BackColor = colors.Background; ThemeBatchDialogs(theme); ThemeLayout(accent, colors);
     }
+    private void SaveSettings(ImageBatchSettings settings)
+    {
+        if (_savedSettings == settings || _validation.ValidateOptions(settings.Conversion) is not null) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(_settingsFile)!);
+        string temporary = _settingsFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, System.Text.Json.JsonSerializer.Serialize(settings));
+            File.Move(temporary, _settingsFile, overwrite: true);
+            _savedSettings = settings;
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
     internal Task ShutdownAsync()
     {
         if (_shutdown is not null) return _shutdown;
+        try { SaveSettings(Settings); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus(ex.Message); }
         _stopping = true; _timer.Stop(); _pendingPreview = null; UpdateActions();
         return _shutdown = _jobs.ShutdownAsync();
     }
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        if (_drawer.Visible)
-        {
-            if (keyData == Keys.Escape) { CloseAdvanced(); return true; }
-            if (_drawer.ContainsFocus && (keyData is Keys.Tab or (Keys.Shift | Keys.Tab)))
-            { _drawer.SelectNextControl(FindFocused(_drawer), keyData == Keys.Tab, true, true, true); return true; }
-            if (_drawer.ContainsFocus && keyData == (Keys.Control | Keys.F)) return true;
-        }
         if (keyData == (Keys.Control | Keys.F)) { _search.Focus(); _search.SelectAll(); return true; }
         return base.ProcessCmdKey(ref msg, keyData);
     }
