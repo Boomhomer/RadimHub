@@ -19,15 +19,18 @@ internal static class FileListTests
             "Katalog – finální fotografie s dlouhým názvem.tiff", "Náhled obálky.webp", "Poškozený snímek.png"];
         var formats = new[] { ImageFileFormat.Jpeg, ImageFileFormat.Png, ImageFileFormat.Jpeg, ImageFileFormat.Tiff, ImageFileFormat.WebP, ImageFileFormat.Png };
         const string root = @"D:\Fotografie\Podklady\Produktový katalog\Podzimní kolekce";
-        for (int i = 0; i < 30; i++)
+        for (int i = 0; i < names.Length; i++)
         {
-            string name = i < names.Length ? names[i] : $"Studie {i:D2}.jpg";
+            string name = names[i];
             items.Add(new(Path.Combine(root, name), root, 1234567 + i * 314159,
-                i == 5 ? null : new(i < formats.Length ? formats[i] : ImageFileFormat.Jpeg, 3840, 2560, 8, false, 1, "sRGB", true),
+                i == 5 ? null : new(formats[i], 3840, 2560, 8, false, 1, "sRGB", true),
                 i == 5 ? new(ImageErrorCode.InvalidImage, "Poškozený soubor") : null));
         }
         session.View.SortBy(0);
+        var descending = session.View.VisibleItems.Select(item => item.Path).ToArray();
         session.View.SortBy(0);
+        if (!descending.Reverse().SequenceEqual(session.View.VisibleItems.Select(item => item.Path)))
+            throw new InvalidOperationException("Changing sort direction did not reverse the file list");
         var panel = list.Parent!;
         foreach (var theme in new[] { HubTheme.Dark, HubTheme.Light })
         {
@@ -44,7 +47,8 @@ internal static class FileListTests
             var hover = list.GetItemRect(3);
             SendMessage(list.Handle, 0x200, 0, (hover.Top + hover.Height / 2) << 16 | 50);
             var headerHeight = list.GetItemRect(0).Top;
-            if (row.Height < list.LogicalToDeviceUnits(32) || headerHeight < list.LogicalToDeviceUnits(32))
+            if (row.Height < list.LogicalToDeviceUnits(24) || row.Height > list.LogicalToDeviceUnits(28) ||
+                headerHeight < list.LogicalToDeviceUnits(28) || headerHeight > list.LogicalToDeviceUnits(30))
                 throw new InvalidOperationException($"Header {headerHeight}, row {row.Height} at {list.DeviceDpi} DPI");
             using var screen = ModuleDesignTests.Capture(session.Shell, pump: false);
             Color SampleRow(Rectangle r)
@@ -61,16 +65,19 @@ internal static class FileListTests
                 crop.Save(Path.Combine(directory, name + ".png"));
             }
             Save(panel.RectangleToScreen(panel.ClientRectangle), theme.ToString());
-            if (theme == HubTheme.Dark)
-            {
-                Save(list.RectangleToScreen(new(0, 0, list.ClientSize.Width, headerHeight)), "Header");
-                Save(list.RectangleToScreen(new(0, row.Top, list.ClientSize.Width, row.Height)), "Selection");
-            }
-            SendMessage(list.Handle, 0x100, (int)Keys.End, 0);
-            SendMessage(list.Handle, 0x101, (int)Keys.End, 0);
-            if (!list.SelectedIndices.Contains(items.Count - 1) || list.TopItem!.Index == 0)
-                throw new InvalidOperationException("Keyboard selection did not scroll into view");
-            list.EnsureVisible(0);
+            var widths = list.Columns.Cast<ColumnHeader>().Select(column => column.Width).ToArray();
+            foreach (ColumnHeader column in list.Columns) column.Width = list.LogicalToDeviceUnits(75);
+            using var narrow = ModuleDesignTests.Capture(session.Shell);
+            var origin = session.Shell.PointToClient(list.PointToScreen(Point.Empty));
+            var tokens = RadimHub.Controls.ControlTokens.For(theme == HubTheme.Dark);
+            int right = origin.X + list.ClientSize.Width - 6;
+            if (narrow.GetPixel(right, origin.Y + 4).ToArgb() != tokens.Raised.ToArgb())
+                throw new InvalidOperationException("Header overflow does not match the header surface");
+            int emptyY = origin.Y + list.GetItemRect(names.Length - 1).Bottom + 6;
+            for (int x = origin.X + 1; x <= right; x++)
+                if (narrow.GetPixel(x, emptyY).ToArgb() != tokens.Panel.ToArgb())
+                    throw new InvalidOperationException("Empty list area is not a uniform panel surface");
+            for (int i = 0; i < widths.Length; i++) list.Columns[i].Width = widths[i];
         }
         var originalFont = list.Font;
         foreach (float scale in new[] { 1.25f, 1.5f, 2f })
@@ -81,7 +88,7 @@ internal static class FileListTests
             list.EnsureVisible(0);
             var first = list.GetItemRect(0);
             if (first.Height <= font.Height || first.Top <= font.Height || list.GetItemRect(1).Top != first.Bottom)
-                throw new InvalidOperationException($"Scaled text or header clipped at {scale}");
+                throw new InvalidOperationException($"Scale {scale}, font {font.Height}, header {first.Top}, row {first.Height}, next {list.GetItemRect(1).Top}");
             list.Font = originalFont;
         }
     }

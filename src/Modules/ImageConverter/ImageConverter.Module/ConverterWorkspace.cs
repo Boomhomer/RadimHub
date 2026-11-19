@@ -94,7 +94,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         _body.Panel1.Padding = new Padding(1);
         _body.Panel1.Controls.Add(_list);
         _summary.Dock = DockStyle.Bottom;
-        _summary.Height = 32;
+        _summary.Height = 24;
         _summary.Padding = new Padding(ControlTokens.PaddingX, 0, ControlTokens.PaddingX, 0);
         _body.Panel1.Controls.Add(_summary);
         _list.GotFocus += (_, _) => UpdateListBorder();
