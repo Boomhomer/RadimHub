@@ -2,9 +2,10 @@
 
 ## Verzování
 
-- Shell a každý modul verzuj nezávisle podle `MAJOR.MINOR.PATCH` ve vlastním projektu.
-- Zvyš `PATCH` při opravě chyby bez významné změny funkcionality, `MINOR` při nové funkci nebo významném rozšíření a `MAJOR` při zásadní nekompatibilní změně.
-- Verzi zvyš při dokončení a schválení odpovídající etapy a aktualizuj příslušný `CHANGELOG.md`. Samotný commit není důvodem ke zvýšení verze. Ostatní komponenty přečísluj pouze tehdy, mají-li vlastní důvod ke změně.
+- Shell a všechny stávající i budoucí moduly mají vlastní nezávislou verzi ve tvaru `MAJOR.MINOR.PATCH`. Jediným zdrojem čísla verze každé komponenty je vlastnost `<Version>` v jejím souboru `.csproj`.
+- Pro zásadní nebo nekompatibilní změny zvyš `MAJOR`, pro nové funkce a významná funkční rozšíření `MINOR`, pro opravy chyb a drobná vylepšení `PATCH`.
+- Při schváleném vydání změň verzi pouze vydávané komponenty a do jejího `CHANGELOG.md` přidej záznam se stejným číslem. Commit ani sestavení samy o sobě verzi nezvyšují.
+- Každý nový modul předává svou verzi v `ModuleInfo.Version` pomocí `ComponentVersion.Of(typeof(TypModulu))`, kde typ pochází z vlastního sestavení modulu. Shell zobrazuje tuto hodnotu pro všechny moduly stejně a vlastní verzi čte přes `ComponentVersion`. Čísla verzí do UI nezapisuj ručně.
 
 ## Práce v repozitáři
 
