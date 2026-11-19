@@ -20,6 +20,13 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("UI child: " + args[1], () => LifecycleTests.FailedCleanupChild(args[1]));
         }
+        else if (args.Contains("--fluent-controls"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Run("Shared controls in both module themes", () => ModuleDesignTests.ControlSurfaces(args[1]));
+            ImageRedesignTests.CheckControlLayout(Run);
+        }
         else if (args.Contains("--image-final-captures"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

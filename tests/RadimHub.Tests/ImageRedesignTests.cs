@@ -216,6 +216,11 @@ internal static class ImageRedesignTests
         Until(reopened.ShutdownAsync(CancellationToken.None));
     }
 
+    internal static void CheckControlLayout(Action<string, Action> run)
+    {
+        run("Keyboard navigation and modal focus return", Keyboard);
+        run("Control layout at 100, 125, 150 and 200 percent", () => Geometry(null));
+    }
     private static void Keyboard()
     {
         using var s = new Session();

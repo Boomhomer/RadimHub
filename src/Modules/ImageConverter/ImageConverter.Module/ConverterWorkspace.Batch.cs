@@ -1,3 +1,4 @@
+using RadimHub.Controls;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using RadimHub.Contracts;
@@ -7,7 +8,7 @@ namespace RadimHub.Modules.ImageConverter;
 
 internal sealed partial class ConverterWorkspace
 {
-    private readonly Button _startBatch = MakeButton("StartBatch", "Spustit");
+    private readonly Button _startBatch = MakeButton("StartBatch", "Spustit", primary: true);
     private readonly Button _cancelBatch = MakeButton("CancelBatch", "Zrušit dávku");
     private readonly ToolStripMenuItem _showProgress = MenuItem("ShowBatchProgress", "Podrobný průběh…");
     private readonly ToolStripMenuItem _retry = MenuItem("RetryErrors", "Opakovat výběr chyb");
@@ -227,7 +228,7 @@ internal sealed partial class ConverterWorkspace
         if (_detailForm is null || _detailForm.IsDisposed)
         {
             _detailForm = new Form { Text = "Úplný detail obrázku a dávky", Size = new(760, 480), MinimumSize = new(420, 260), AutoScaleMode = AutoScaleMode.Dpi };
-            _detailText = new TextBox { Name = "FullImageDetails", AccessibleName = "Úplné cesty a chybové zprávy", Dock = DockStyle.Fill,
+            _detailText = new FluentTextBox { Name = "FullImageDetails", AccessibleName = "Úplné cesty a chybové zprávy", Dock = DockStyle.Fill,
                 Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, MaxLength = 0 };
             _detailForm.Controls.Add(_detailText); ThemeBatchDialogs(_dark ? HubTheme.Dark : HubTheme.Light);
         }
@@ -299,12 +300,12 @@ internal sealed class BatchProgressForm : Form
     private ThemeColors _colors = ThemeColors.For(HubTheme.Dark);
     private readonly Label _summary = new() { Dock = DockStyle.Fill, Padding = new(16), UseMnemonic = false };
     private readonly ProgressBar _progress = new() { Dock = DockStyle.Top, Height = 24, AccessibleName = "Postup dávky" };
-    private readonly Button _cancel = new ConverterButton { Text = "Zrušit dávku", AutoSize = true, AccessibleName = "Zrušit dávku" };
+    private readonly Button _cancel = new FluentButton { Text = "Zrušit dávku", AutoSize = true, AccessibleName = "Zrušit dávku" };
     internal BatchProgressForm(Action cancel)
     {
         Text = "Průběh konverze"; Size = new(640, 300); MinimumSize = new(440, 240); AutoScaleMode = AutoScaleMode.Dpi;
         var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 48, Padding = new(12) };
-        var hide = new ConverterButton { Text = "Skrýt", AutoSize = true, AccessibleName = "Skrýt průběh bez zrušení" };
+        var hide = new FluentButton { Text = "Skrýt", AutoSize = true, AccessibleName = "Skrýt průběh bez zrušení" };
         _cancel.Click += (_, _) => cancel(); hide.Click += (_, _) => Hide(); actions.Controls.AddRange([_cancel, hide]);
         _cancel.EnabledChanged += (_, _) => _cancel.ForeColor = _cancel.Enabled ? _colors.Text : _colors.Muted;
         Controls.Add(_summary); Controls.Add(_progress); Controls.Add(actions);

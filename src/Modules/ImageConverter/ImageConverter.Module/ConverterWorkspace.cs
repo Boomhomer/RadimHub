@@ -1,3 +1,4 @@
+using RadimHub.Controls;
 using System.Collections.Immutable;
 using RadimHub.Contracts;
 using RadimHub.ImageProcessing;
@@ -22,8 +23,8 @@ internal sealed partial class ConverterWorkspace : UserControl
         FullRowSelect = true, MultiSelect = true, HideSelection = false, ShowItemToolTips = true,
         AccessibleName = "Připravené obrázky", BorderStyle = BorderStyle.None, OwnerDraw = true,
     };
-    private readonly TextBox _search = new() { Name = "ImageSearch", Width = 220, PlaceholderText = "Hledat název nebo cestu…", AccessibleName = "Hledat obrázky" };
-    private readonly ComboBox _filter = new ConverterChoice { Name = "ImageFilter", Width = 150, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Filtrovat obrázky" };
+    private readonly TextBox _search = new FluentTextBox() { Name = "ImageSearch", Width = 220, PlaceholderText = "Hledat název nebo cestu…", AccessibleName = "Hledat obrázky" };
+    private readonly ComboBox _filter = new FluentComboBox { Name = "ImageFilter", Width = 150, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Filtrovat obrázky" };
     private readonly ToolStripMenuItem _recursive = new() { Name = "RecursiveImport", Text = "Včetně podsložek", CheckOnClick = true, AccessibleName = "Import včetně podsložek" };
     private readonly ToolStripMenuItem _addFiles = MenuItem("AddFiles", "Přidat obrázky…");
     private readonly ToolStripMenuItem _addFolder = MenuItem("AddFolder", "Přidat složku…");
@@ -143,7 +144,11 @@ internal sealed partial class ConverterWorkspace : UserControl
     }
     private static FlowLayoutPanel Flow() => new() { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new(0, 2, 0, 2), WrapContents = false };
     private static ToolStripMenuItem MenuItem(string name, string text) => new() { Name = name, Text = text, AccessibleName = text.TrimEnd('…') };
-    private static Button MakeButton(string name, string text) => new ConverterButton { Name = name, Text = text, AccessibleName = text.TrimEnd('…'), AutoSize = true, Padding = new(5, 3, 5, 3), Margin = new(0, 0, 8, 6) };
+    private static FluentButton MakeButton(string name, string text, bool primary = false) => new()
+    {
+        Name = name, Text = text, AccessibleName = text.TrimEnd('…'), Primary = primary,
+        AutoSize = true, Padding = new(5, 3, 5, 3), Margin = new(0, 0, 8, 6)
+    };
     private void EnableDrop(Control control)
     {
         control.AllowDrop = true;
@@ -365,6 +370,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         {
             control.BackColor = control is TextBoxBase or ComboBox or NumericUpDown or ListView or Button or ConverterPreview ? surface : background;
             control.ForeColor = control.Enabled ? colors.Text : colors.Muted;
+            if (control is IAccentControl themed) themed.Accent = accent;
             if (control is Button button) { button.FlatStyle = FlatStyle.Flat; button.FlatAppearance.BorderColor = accent; }
             if (control is ConverterBrandPanel) control.ForeColor = ModuleIdentity.For("ImageConverter").Ink(dark);
             foreach (Control child in control.Controls) Paint(child);

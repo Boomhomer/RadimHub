@@ -1,3 +1,4 @@
+using RadimHub.Controls;
 namespace Rozcestnik;
 
 internal sealed class GroupManagerDialog : Form
@@ -7,7 +8,7 @@ internal sealed class GroupManagerDialog : Form
     private readonly Dictionary<string, string> _reassignments =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ListBox _groupList = new();
-    private readonly TextBox _nameBox = new();
+    private readonly TextBox _nameBox = new FluentTextBox();
     private readonly GroupIconGallery _iconGallery = new();
     private readonly Label _iconFieldLabel = new();
     private readonly Label _usageLabel = new();
@@ -637,7 +638,7 @@ internal sealed class GroupManagerDialog : Form
 internal sealed class GroupReassignmentDialog : Form
 {
     private readonly IReadOnlyList<LinkGroup> _targetGroups;
-    private readonly ComboBox _groupBox = new();
+    private readonly ComboBox _groupBox = new FluentComboBox();
 
     public GroupReassignmentDialog(
         string deletedGroupName,

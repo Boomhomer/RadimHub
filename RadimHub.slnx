@@ -1,4 +1,5 @@
 <Solution>
+<Project Path="src/Shared/Controls/RadimHub.Controls.csproj" />
 <Project Path="src/RadimHub.Contracts/RadimHub.Contracts.csproj" />
 <Project Path="src/RadimHub.Core/RadimHub.Core.csproj" />
 <Project Path="src/RadimHub.Shell/RadimHub.Shell.csproj" />

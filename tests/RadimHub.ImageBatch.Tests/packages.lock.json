@@ -19,10 +19,14 @@
         "type": "Project",
         "dependencies": {
           "RadimHub.Contracts": "[0.1.0, )",
+          "RadimHub.Controls": "[0.1.0, )",
           "RadimHub.ImageProcessing": "[0.1.0, )"
         }
       },
       "radimhub.contracts": {
+        "type": "Project"
+      },
+      "radimhub.controls": {
         "type": "Project"
       },
       "radimhub.core": {

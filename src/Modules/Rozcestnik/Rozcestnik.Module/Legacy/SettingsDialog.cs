@@ -1,3 +1,4 @@
+using RadimHub.Controls;
 using System.Diagnostics;
 
 namespace Rozcestnik;
@@ -8,11 +9,11 @@ internal sealed class SettingsDialog : Form
     private Color TextColor => UiTheme.For(this).Text;
     private Color MutedTextColor => UiTheme.For(this).TextMuted;
 
-    private readonly ComboBox _viewBox = new();
-    private readonly ComboBox _sortBox = new();
-    private readonly ComboBox _tileColumnsBox = new();
-    private readonly ComboBox _listColumnsBox = new();
-    private readonly ComboBox _condensedColumnsBox = new();
+    private readonly ComboBox _viewBox = new FluentComboBox();
+    private readonly ComboBox _sortBox = new FluentComboBox();
+    private readonly ComboBox _tileColumnsBox = new FluentComboBox();
+    private readonly ComboBox _listColumnsBox = new FluentComboBox();
+    private readonly ComboBox _condensedColumnsBox = new FluentComboBox();
     private readonly string _linksFilePath;
     private readonly string _groupName;
 
@@ -244,7 +245,7 @@ internal sealed class SettingsDialog : Form
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160F));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-        var pathBox = UiTheme.Bind(this, new TextBox
+        var pathBox = UiTheme.Bind(this, new FluentTextBox
         {
             Dock = DockStyle.Fill,
             ReadOnly = true,

@@ -1,10 +1,11 @@
+using RadimHub.Controls;
 namespace Rozcestnik;
 
 internal sealed class BulkLinkImportDialog : Form
 {
     private readonly IReadOnlyList<DroppedLinkCandidate> _candidates;
     private readonly IReadOnlyList<LinkGroup> _groups;
-    private readonly ComboBox _groupBox = new();
+    private readonly ComboBox _groupBox = new FluentComboBox();
     private readonly FlowLayoutPanel _palettePanel = new();
     private readonly List<ColorSwatchButton> _swatches = [];
     private readonly ToolTip _toolTip = new();

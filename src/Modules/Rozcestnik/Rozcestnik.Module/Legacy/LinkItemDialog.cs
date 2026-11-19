@@ -1,3 +1,4 @@
+using RadimHub.Controls;
 namespace Rozcestnik;
 
 internal sealed class LinkItemDialog : Form
@@ -9,10 +10,10 @@ internal sealed class LinkItemDialog : Form
     private readonly IReadOnlyList<LinkGroup> _groups;
     private readonly LinkItem? _originalItem;
     private readonly bool _isNewItem;
-    private readonly TextBox _nameBox = new();
-    private readonly TextBox _pathBox = new();
-    private readonly ComboBox _groupBox = new();
-    private readonly ComboBox _iconTypeBox = new();
+    private readonly TextBox _nameBox = new FluentTextBox();
+    private readonly TextBox _pathBox = new FluentTextBox();
+    private readonly ComboBox _groupBox = new FluentComboBox();
+    private readonly ComboBox _iconTypeBox = new FluentComboBox();
     private readonly FlowLayoutPanel _palettePanel = new();
     private readonly ItemAppearancePreview _preview = new();
     private readonly Label _errorLabel = new();

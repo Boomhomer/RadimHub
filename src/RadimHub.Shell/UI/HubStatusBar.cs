@@ -1,3 +1,4 @@
+using RadimHub.Controls;
 using RadimHub.Contracts;
 
 namespace RadimHub.Shell.UI;
@@ -62,7 +63,7 @@ public sealed class HubStatusBar : UserControl
         using var dialog = new Form { Text = "Stav a úlohy RadimHubu", StartPosition = FormStartPosition.CenterParent,
             Size = new Size(680, 420), MinimumSize = new Size(400, 260), BackColor = _palette.Canvas,
             Font = Font, AutoScaleMode = AutoScaleMode.Dpi, MinimizeBox = false };
-        var text = new TextBox { Name = "StatusDetailsText", Dock = DockStyle.Fill, Multiline = true,
+        var text = new FluentTextBox { Name = "StatusDetailsText", Dock = DockStyle.Fill, Multiline = true,
             ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = true, BorderStyle = BorderStyle.None,
             BackColor = _palette.Canvas, ForeColor = _palette.Text, Text = _details, AccessibleName = "Úplné znění stavu a chyb" };
         dialog.Padding = new Padding(24); dialog.Controls.Add(text);

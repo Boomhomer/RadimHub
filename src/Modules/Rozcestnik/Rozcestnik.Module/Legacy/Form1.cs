@@ -1,3 +1,4 @@
+using RadimHub.Controls;
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -21,7 +22,7 @@ public partial class Form1 : UserControl
 
     private readonly BufferedFlowLayoutPanel _tilesPanel = new();
     private readonly FlowLayoutPanel _groupsPanel = new();
-    private readonly TextBox _searchBox = new();
+    private readonly TextBox _searchBox = new FluentTextBox();
     private readonly RoundedButton _gridViewButton = new();
     private readonly RoundedButton _listViewButton = new();
     private readonly RoundedButton _condensedViewButton = new();
@@ -3222,11 +3223,9 @@ public class RoundedPanel : Panel
     }
 }
 
-public class RoundedButton : Button
+public class RoundedButton : FluentButton
 {
     private int _cornerRadius = 10;
-    private bool _mouseOver;
-    private bool _mouseDown;
     private Color _borderColor = Color.Transparent;
     private int _buttonBorderWidth;
     private UiIcon _icon;
@@ -3321,38 +3320,6 @@ public class RoundedButton : Button
             true);
     }
 
-    protected override void OnMouseEnter(EventArgs eventArgs)
-    {
-        base.OnMouseEnter(eventArgs);
-        _mouseOver = true;
-        Invalidate();
-    }
-
-    protected override void OnMouseLeave(EventArgs eventArgs)
-    {
-        base.OnMouseLeave(eventArgs);
-        _mouseOver = false;
-        _mouseDown = false;
-        Invalidate();
-    }
-
-    protected override void OnMouseDown(MouseEventArgs eventArgs)
-    {
-        base.OnMouseDown(eventArgs);
-        if (eventArgs.Button == MouseButtons.Left)
-        {
-            _mouseDown = true;
-            Invalidate();
-        }
-    }
-
-    protected override void OnMouseUp(MouseEventArgs eventArgs)
-    {
-        base.OnMouseUp(eventArgs);
-        _mouseDown = false;
-        Invalidate();
-    }
-
     protected override void OnPaint(PaintEventArgs eventArgs)
     {
         RoundedDrawing.PaintParentBackground(this, eventArgs.Graphics);
@@ -3363,28 +3330,8 @@ public class RoundedButton : Button
             return;
         }
 
-        Color fillColor = BackColor;
-        if (_mouseDown && FlatAppearance.MouseDownBackColor != Color.Empty)
-        {
-            fillColor = FlatAppearance.MouseDownBackColor;
-        }
-        else if (_mouseOver && FlatAppearance.MouseOverBackColor != Color.Empty)
-        {
-            fillColor = FlatAppearance.MouseOverBackColor;
-        }
-
-        eventArgs.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        eventArgs.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-
-        using GraphicsPath path = RoundedDrawing.CreatePath(bounds, CornerRadius);
-        using var brush = new SolidBrush(fillColor);
-        eventArgs.Graphics.FillPath(brush, path);
-
-        if (BorderWidth > 0 && BorderColor != Color.Transparent)
-        {
-            using var borderPen = new Pen(BorderColor, BorderWidth);
-            eventArgs.Graphics.DrawPath(borderPen, path);
-        }
+        Accent = UiTheme.For(this).Accent;
+        PaintSurface(eventArgs.Graphics, BackColor, ForeColor);
 
         Rectangle contentBounds = Rectangle.Inflate(
             bounds,
@@ -3472,14 +3419,6 @@ public class RoundedButton : Button
             }
         }
 
-        if (Focused && ShowFocusCues)
-        {
-            using var focusPen = new Pen(UiTheme.For(this).Accent)
-            {
-                DashStyle = DashStyle.Dot
-            };
-            eventArgs.Graphics.DrawPath(focusPen, path);
-        }
     }
 }
 

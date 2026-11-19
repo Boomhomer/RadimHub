@@ -1,5 +1,21 @@
 # Designový standard modulů RadimHubu
 
+## Společné ovládací prvky
+
+Shell a každý nový modul používá WinForms komponenty z projektu
+`src/Shared/Controls/RadimHub.Controls.csproj`. Přidejte na něj `ProjectReference`
+a použijte namespace `RadimHub.Controls`. K dispozici jsou `FluentButton`,
+`FluentComboBox`, `FluentTextBox`, `FluentSlider`, `FluentCheckBox` a
+`FluentRadioButton`. Hodnoty, výběr, klávesové události, pořadí Tab a
+výchozí akce dialogů se nastavují přes obvyklé vlastnosti WinForms.
+
+Při aplikaci motivu nastavte podklad a text podle palety plochy a
+`IAccentControl.Accent` podle identity modulu. Primární akci zvýrazněte
+akcentním povrchem a kontrastním textem. Pro tlačítko s vlastní ikonou lze
+odvodit typ z `FluentButton` a použít `PaintSurface` před vykreslením obsahu.
+Výjimku z použití společného prvku zdůvodněte v kódu nebo dokumentaci
+konkrétní technickou potřebou (například galerie barev nebo navigační karta).
+
 Tento dokument je závazný standard pro současné i budoucí moduly. Cílem je jeden
 designový jazyk a rozpoznatelné vlastní identity; nikoli identické obrazovky.
 

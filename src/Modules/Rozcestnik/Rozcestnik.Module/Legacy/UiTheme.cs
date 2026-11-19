@@ -1,3 +1,4 @@
+using RadimHub.Controls;
 using System.ComponentModel;
 using System.Drawing.Drawing2D;
 
@@ -95,50 +96,12 @@ internal static partial class UiTheme
         comboBox.DropDownStyle = ComboBoxStyle.DropDownList;
         comboBox.FlatStyle = FlatStyle.Flat;
         comboBox.DrawMode = DrawMode.OwnerDrawFixed;
-        comboBox.ItemHeight = 27;
         comboBox.IntegralHeight = false;
         comboBox.DropDownHeight = 180;
-        comboBox.DrawItem += DrawComboBoxItem;
-        Bind(owner, comboBox, "StyleComboBox", (c, p) => { c.BackColor = p.Surface; c.ForeColor = p.Text; });
+        Bind(owner, comboBox, "StyleComboBox", (c, p) => { c.BackColor = p.Surface; c.ForeColor = p.Text; if (c is IAccentControl field) field.Accent = p.Accent; });
     }
 
-    private static void DrawComboBoxItem(
-        object? sender,
-        DrawItemEventArgs eventArgs)
-    {
-        if (sender is not ComboBox comboBox)
-        {
-            return;
-        }
 
-        bool selected =
-            (eventArgs.State & DrawItemState.Selected) != 0;
-        ModulePalette palette = For(comboBox);
-        Color background = selected ? palette.AccentSoft : palette.Surface;
-        Color foreground = selected ? palette.AccentInk : palette.Text;
-
-        using var brush = new SolidBrush(background);
-        eventArgs.Graphics.FillRectangle(brush, eventArgs.Bounds);
-
-        string text = (eventArgs.Index >= 0
-            ? comboBox.GetItemText(comboBox.Items[eventArgs.Index])
-            : comboBox.Text) ?? string.Empty;
-        Rectangle textBounds = Rectangle.Inflate(
-            eventArgs.Bounds,
-            -8,
-            0);
-        TextRenderer.DrawText(
-            eventArgs.Graphics,
-            text,
-            comboBox.Font,
-            textBounds,
-            foreground,
-            TextFormatFlags.Left |
-            TextFormatFlags.VerticalCenter |
-            TextFormatFlags.SingleLine |
-            TextFormatFlags.EndEllipsis |
-            TextFormatFlags.NoPadding);
-    }
 }
 
 internal enum UiIcon

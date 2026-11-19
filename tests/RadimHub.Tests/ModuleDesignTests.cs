@@ -243,6 +243,62 @@ internal static class ModuleDesignTests
         finally { graphics.ReleaseHdc(context); }
         return bitmap;
     }
+    internal static void ControlSurfaces(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        using var session = new Session();
+        var shell = session.Shell;
+        shell.ClientSize = new(1120, 740);
+        foreach (var theme in new[] { HubTheme.Dark, HubTheme.Light })
+        {
+            void Save(Form form, string name)
+            {
+                using var bitmap = Capture(form);
+                bitmap.Save(Path.Combine(directory, $"{name}-{theme}.png"), ImageFormat.Png);
+            }
+            shell.SetTheme(theme);
+            shell.ShowHome();
+            Save(shell, "Shell");
+            shell.OpenModule("Rozcestnik");
+            var search = Descendants(shell).OfType<RadimHub.Controls.FluentTextBox>().First(t => t.Visible);
+            search.Focus(); search.SelectAll();
+            Save(shell, "Rozcestnik");
+            shell.OpenModule("ImageConverter");
+            var choice = Descendants(shell).OfType<RadimHub.Controls.FluentComboBox>().First(c => c.Visible);
+            choice.Focus();
+            choice.DroppedDown = true;
+            Application.DoEvents();
+            Check(choice.DroppedDown && choice.Focused, "Focused selector did not open");
+            choice.DroppedDown = false;
+            Check(!Descendants(shell).OfType<Button>().Single(b => b.Name == "StartBatch").Enabled,
+                "Empty workspace must expose the primary action as disabled");
+            var slider = Descendants(shell).OfType<RadimHub.Controls.FluentSlider>().Single();
+            int initial = slider.Value;
+            slider.Focus();
+            SendMessage(slider.Handle, 0x100, 0x27, 0); // WM_KEYDOWN, VK_RIGHT
+            SendMessage(slider.Handle, 0x101, 0x27, 0);
+            Check(slider.Value == initial + slider.SmallChange, "Right arrow did not advance by SmallChange");
+            slider.Value = initial;
+            var advanced = Descendants(shell).OfType<Button>().Single(b => b.Name == "AdvancedSettings");
+            typeof(Control).GetMethod("OnMouseEnter", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(advanced, [EventArgs.Empty]);
+            Save(shell, "ImageConverter");
+            shell.BeginInvoke(() =>
+            {
+                var dialog = shell.OwnedForms.Single(f => f.Name == "AdvancedSettingsDialog");
+                try
+                {
+                    var tabs = Descendants(dialog).OfType<TabControl>().Single();
+                    tabs.SelectedIndex = tabs.TabCount - 1;
+                    var tree = Descendants(dialog).OfType<RadimHub.Controls.FluentCheckBox>().Single(c => c.Name == "PreserveTree");
+                    Check(!tree.Enabled && tree.Visible, "Output tab lost its contextual disabled checkbox");
+                    Save(dialog, "Output");
+                }
+                finally { dialog.Close(); }
+            });
+            advanced.PerformClick();
+        }
+    }
+    [DllImport("user32.dll")] private static extern nint SendMessage(nint hwnd, uint message, nint w, nint l);
     private static void Screenshots(string directory)
     {
         Directory.CreateDirectory(directory); using var session = new Session();

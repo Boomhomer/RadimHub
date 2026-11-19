@@ -1,3 +1,4 @@
+using RadimHub.Controls;
 using RadimHub.Contracts;
 using RadimHub.Core;
 using RadimHub.Shell.UI;
@@ -133,11 +134,11 @@ public sealed class MainForm : Form
         using var dialog = new Form { Text = "Nastavení RadimHubu", StartPosition = FormStartPosition.CenterParent,
             ClientSize = new Size(440,252), Font = Font, AutoScaleMode = AutoScaleMode.Dpi,
             FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false };
-        var choice = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill,
+        var choice = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill,
             AccessibleName = "Barevný motiv Shellu", TabIndex = 0 };
         ShellPalette colors = ShellPalette.For(_theme);
         dialog.BackColor = colors.Canvas; dialog.ForeColor = colors.Text;
-        choice.BackColor = colors.Surface; choice.ForeColor = colors.Text;
+        choice.Accent = colors.Accent; choice.BackColor = colors.Surface; choice.ForeColor = colors.Text;
         choice.Items.AddRange(["Tmavý motiv", "Světlý motiv"]); choice.SelectedIndex = (int)_theme;
         var save = new HubButton { Text = "Použít", Primary = true, Palette = colors, BackColor = colors.Canvas,
             DialogResult = DialogResult.OK, TabIndex = 1 };

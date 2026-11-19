@@ -1,3 +1,4 @@
+using RadimHub.Controls;
 using RadimHub.ImageProcessing;
 
 namespace RadimHub.Modules.ImageConverter;
@@ -5,7 +6,7 @@ namespace RadimHub.Modules.ImageConverter;
 internal sealed class ConverterSettingsPanel : Panel
 {
     private readonly ComboBox _format = Choice("OutputFormat", Enum.GetValues<ImageFileFormat>().Select(ImageFormats.Label).ToArray());
-    private readonly TrackBar _quality = new() { Name = "Quality", Minimum = 1, Maximum = 100, Value = 90, SmallChange = 1, LargeChange = 1, TickStyle = TickStyle.None, Height = 32, AutoSize = false };
+    private readonly TrackBar _quality = new FluentSlider() { Name = "Quality", Minimum = 1, Maximum = 100, Value = 90, SmallChange = 1, LargeChange = 1, TickStyle = TickStyle.None, Height = 32, AutoSize = false };
     private readonly ComboBox _tiffCompression = Choice("TiffCompression", "Bez komprese", "LZW", "ZIP / Deflate");
     private readonly NumericUpDown _compression = Number("PngCompression", 0, 9, 6);
     private readonly CheckBox _lossless = Check("WebPLossless", "Bezztrátový WebP");
@@ -19,7 +20,7 @@ internal sealed class ConverterSettingsPanel : Panel
     private readonly NumericUpDown _padding = Number("TrimPadding", 0, 16384, 2);
     private readonly ComboBox _metadata = Choice("Metadata", "Odstranit metadata", "Zachovat metadata");
     private readonly CheckBox _gps = Check("PreserveGps", "Zachovat také GPS polohu");
-    private readonly TextBox _directory = new() { Name = "OutputDirectory", BorderStyle = BorderStyle.FixedSingle, AccessibleName = "Výstupní složka", PlaceholderText = "Vyberte výstupní složku" };
+    private readonly TextBox _directory = new FluentTextBox() { Name = "OutputDirectory", BorderStyle = BorderStyle.FixedSingle, AccessibleName = "Výstupní složka", PlaceholderText = "Vyberte výstupní složku" };
     private readonly ComboBox _collision = Choice("CollisionPolicy", "Přeskočit (Skip)", "Číslovat (Number)", "Nahradit (Overwrite)");
     private readonly Label _warning = new ConverterLabel() { AutoSize = true, MaximumSize = new(400, 0), Text = "Existující cíle se nepřepisují. Síťová úložiště čekají na kvalifikaci C4d." };
     internal ImageBatchSettings Settings { get; private set; } = new();
@@ -35,7 +36,7 @@ internal sealed class ConverterSettingsPanel : Panel
     private bool _ready;
     private readonly Dictionary<Control, Label> _captions = new();
     private readonly ComboBox _location = Choice("OutputLocation", "Do vybrané složky", "Do podsložky u originálů", "Přímo vedle originálů");
-    private readonly TextBox _subfolder = new() { Name = "OutputSubfolder", Text = "Converted" };
+    private readonly TextBox _subfolder = new FluentTextBox() { Name = "OutputSubfolder", Text = "Converted" };
     private readonly CheckBox _tree = Check("PreserveTree", "Zachovat strukturu zdrojových složek");
     private readonly ComboBox _fill = Choice("PaddingColor", "Bílá", "Černá", "Průhledná");
     private readonly Label _formatHint = new ConverterLabel { Text = "Kvalitu tohoto formátu upravíte posuvníkem v hlavním okně.", AutoSize = true, MaximumSize = new(360, 0) };
@@ -126,12 +127,12 @@ internal sealed class ConverterSettingsPanel : Panel
     }
     private static ComboBox Choice(string name, params string[] entries)
     {
-        var result = new ConverterChoice { Name = name, DropDownStyle = ComboBoxStyle.DropDownList, IntegralHeight = true };
+        var result = new FluentComboBox { Name = name, DropDownStyle = ComboBoxStyle.DropDownList, IntegralHeight = true };
         result.Items.AddRange(entries); result.SelectedIndex = 0; return result;
     }
     private static NumericUpDown Number(string name, int min, int max, int value) => new()
     { Name = name, Minimum = min, Maximum = max, Value = value, BorderStyle = BorderStyle.FixedSingle, ThousandsSeparator = true };
-    private static CheckBox Check(string name, string text) => new ConverterCheckBox { Name = name, Text = text, AutoSize = true, AccessibleName = text };
+    private static CheckBox Check(string name, string text) => new FluentCheckBox { Name = name, Text = text, AutoSize = true, AccessibleName = text };
     private void UpdateSettings()
     {
         if (!_ready) return;

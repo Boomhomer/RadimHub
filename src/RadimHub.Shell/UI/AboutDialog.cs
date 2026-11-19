@@ -1,3 +1,4 @@
+using RadimHub.Controls;
 using RadimHub.Contracts;
 using RadimHub.Core;
 
@@ -24,7 +25,7 @@ internal sealed class AboutDialog : Form
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         var brand = new LogoPlate(_logo, palette) { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 20),
             Name = "AboutBrandLogo", AccessibleName = "Oficiální logo RadimHub", AccessibleRole = AccessibleRole.Graphic, TabStop = false };
-        var details = new TextBox { Name = "AboutVersions", Dock = DockStyle.Fill, Multiline = true,
+        var details = new FluentTextBox { Name = "AboutVersions", Dock = DockStyle.Fill, Multiline = true,
             ReadOnly = true, BorderStyle = BorderStyle.None, ScrollBars = ScrollBars.Vertical, WordWrap = true,
             BackColor = palette.Canvas, ForeColor = palette.Text, Margin = new Padding(0, 0, 0, 12),
             AccessibleName = "Verze RadimHubu a jeho součástí", TabIndex = 1,
