@@ -34,7 +34,8 @@ internal sealed class ConverterSettingsPanel : Panel
     private ImageInformation? _source;
     private bool _ready;
     private readonly Dictionary<Control, Label> _captions = new();
-    private readonly ComboBox _location = Choice("OutputLocation", "Zvolená složka", "Converted vedle originálů");
+    private readonly ComboBox _location = Choice("OutputLocation", "Do vybrané složky", "Do podsložky u originálů", "Přímo vedle originálů");
+    private readonly TextBox _subfolder = new() { Name = "OutputSubfolder", Text = "Converted" };
     private readonly CheckBox _tree = Check("PreserveTree", "Zachovat strukturu zdrojových složek");
     private readonly ComboBox _fill = Choice("PaddingColor", "Bílá", "Černá", "Průhledná");
     private readonly Label _formatHint = new ConverterLabel { Text = "Kvalitu tohoto formátu upravíte posuvníkem v hlavním okně.", AutoSize = true, MaximumSize = new(360, 0) };
@@ -83,7 +84,7 @@ internal sealed class ConverterSettingsPanel : Panel
         Field("Výplň", _fill); Field("Umístění ořezu", _anchor); Add(_upscale); Add(_trim); Field("Práh bílé (1–255)", _threshold); Field("Okraj po ořezu (px)", _padding); Add(_dimensions);
         Group("Metadata"); Field("EXIF / ICC / GPS", _metadata); Add(_gps);
         Add(new ConverterLabel { AutoSize = true, MaximumSize = new(234, 0), Text = "Orientace se použije před změnou rozměrů. Výstup vždy používá sRGB a jeho ICC profil. Zachování metadat ponechá podporované EXIF. Bez souhlasu s GPS se odstraní i XMP a IPTC." });
-        Group("Výstup"); Add(_tree);
+        Group("Výstup"); Add(_tree); Field("Název podsložky u originálů", _subfolder);
         Field("Při shodě názvů", _collision); Add(_warning);
         foreach (Control control in Editors.Concat(Basic.Controls.Cast<Control>()))
         {
@@ -93,6 +94,8 @@ internal sealed class ConverterSettingsPanel : Panel
         }
         _directory.TextChanged += (_, _) => UpdateSettings();
         _quality.ValueChanged += (_, _) => UpdateSettings();
+        _subfolder.TextChanged += (_, _) => UpdateSettings();
+        _location.SelectedIndex = 1;
         _ready = true; UpdateSettings();
     }
     internal void BrowseDirectory()
@@ -156,6 +159,7 @@ internal sealed class ConverterSettingsPanel : Panel
         ShowField(_threshold, _trim.Checked); ShowField(_padding, _trim.Checked);
         ShowField(_gps, metadata); ShowField(_directory, directory);
         _tree.Enabled = directory;
+        ShowField(_subfolder, _location.SelectedIndex == 1);
         _captions[_quality].Text = $"Kvalita · {_quality.Value}";
         Settings = new()
         {
@@ -175,7 +179,14 @@ internal sealed class ConverterSettingsPanel : Panel
                 WhiteBorderTrim = new() { Enabled = _trim.Checked, Threshold = (byte)_threshold.Value, Padding = (int)_padding.Value },
                 Metadata = (ImageMetadataMode)_metadata.SelectedIndex, PreserveGps = metadata && _gps.Checked,
             },
-            OutputMode = !directory ? BatchOutputMode.ConvertedBesideSource : _tree.Checked ? BatchOutputMode.PreserveDirectoryTree : BatchOutputMode.CommonDirectory,
+            SubfolderName = _subfolder.Text,
+            RememberTree = _tree.Checked,
+            OutputMode = _location.SelectedIndex switch
+            {
+                1 => BatchOutputMode.ConvertedBesideSource,
+                2 => BatchOutputMode.BesideSource,
+                _ => _tree.Checked ? BatchOutputMode.PreserveDirectoryTree : BatchOutputMode.CommonDirectory
+            },
             OutputDirectory = directory && !string.IsNullOrWhiteSpace(_directory.Text) ? _directory.Text : null,
             CollisionPolicy = (BatchCollisionPolicy)_collision.SelectedIndex,
         };
@@ -208,8 +219,9 @@ internal sealed class ConverterSettingsPanel : Panel
         _trim.Checked = conversion.WhiteBorderTrim.Enabled;
         _threshold.Value = conversion.WhiteBorderTrim.Threshold; _padding.Value = conversion.WhiteBorderTrim.Padding;
         _metadata.SelectedIndex = (int)conversion.Metadata; _gps.Checked = conversion.PreserveGps;
-        _location.SelectedIndex = saved.OutputMode == BatchOutputMode.ConvertedBesideSource ? 1 : 0;
-        _tree.Checked = saved.OutputMode == BatchOutputMode.PreserveDirectoryTree;
+        _location.SelectedIndex = saved.OutputMode switch { BatchOutputMode.ConvertedBesideSource => 1, BatchOutputMode.BesideSource => 2, _ => 0 };
+        _tree.Checked = saved.OutputMode == BatchOutputMode.PreserveDirectoryTree || saved.RememberTree;
+        _subfolder.Text = ImageBatchSettings.ValidSubfolder(saved.SubfolderName) ? saved.SubfolderName : "Converted";
         _directory.Text = saved.OutputDirectory ?? "";
         _collision.SelectedIndex = (int)saved.CollisionPolicy;
         _ready = true;
@@ -227,6 +239,8 @@ internal sealed class ConverterSettingsPanel : Panel
             {
                 case ComboBox combo:
                     int index = combo.SelectedIndex; _restore.Add(() => combo.SelectedIndex = index); break;
+                case TextBox text:
+                    string original = text.Text; _restore.Add(() => text.Text = original); break;
                 case CheckBox check:
                     bool value = check.Checked; _restore.Add(() => check.Checked = value); break;
                 case NumericUpDown number:

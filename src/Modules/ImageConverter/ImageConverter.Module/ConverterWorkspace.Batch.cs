@@ -15,7 +15,7 @@ internal sealed partial class ConverterWorkspace
     private readonly ToolStripMenuItem _openOutput = MenuItem("OpenOutput", "Otevřít výstup");
     private readonly ToolStripMenuItem _showDetails = MenuItem("ShowFullDetails", "Úplný detail…");
     private readonly Label _batchStatus = new() { Name = "BatchProgressSummary", Dock = DockStyle.Fill, AutoEllipsis = true, UseMnemonic = false,
-        Text = "Připravte obrázky a výstupní složku. Výchozí politika nepřepisuje existující soubory." };
+        Text = "Přidejte obrázky a spusťte konverzi." };
     private readonly Dictionary<string, ImageBatchCsvRow> _outcomes = new(StringComparer.Ordinal);
     private ImageBatchWork? _batchWork;
     private ImmutableArray<ImageSourceItem> _runningSources = [];
@@ -69,7 +69,7 @@ internal sealed partial class ConverterWorkspace
         { SetStatus("Dávka obsahuje neurčitou publikaci. Nejprve ručně ověřte soubory; tato položka se automaticky ani tlačítkem retry neopakuje."); return; }
         var settings = Settings with { ValidateBeforeProcessing = true };
         if (_validation.ValidateOptions(settings.Conversion) is { } invalid) { SetStatus(Describe(invalid)); return; }
-        if (settings.OutputMode != BatchOutputMode.ConvertedBesideSource && !ValidOutputDirectory(settings.OutputDirectory))
+        if (settings.UsesOutputDirectory && !ValidOutputDirectory(settings.OutputDirectory))
         { SetStatus("Nejprve vyberte výstupní složku s úplnou cestou."); return; }
         try
         {
@@ -177,7 +177,7 @@ internal sealed partial class ConverterWorkspace
 
     private void UpdateBatchActions()
     {
-        _startBatch.Enabled = CanEdit && (Settings.OutputMode == BatchOutputMode.ConvertedBesideSource || ValidOutputDirectory(Settings.OutputDirectory))
+        _startBatch.Enabled = CanEdit && (!Settings.UsesOutputDirectory || ValidOutputDirectory(Settings.OutputDirectory))
             && _validation.ValidateOptions(Settings.Conversion) is null && _items.Any(i => i.Error is null && i.Image is not null);
         _cancelBatch.Enabled = !_stopping && _batchWork is not null && !_cancelRequested && !_batchWork.Completion.IsCompleted;
         _showProgress.Enabled = !_stopping && (_batchWork is not null || LastBatchResult is not null);

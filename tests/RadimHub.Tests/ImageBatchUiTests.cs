@@ -43,7 +43,11 @@ internal static class ImageBatchUiTests
         Directory.CreateDirectory("TestResults/image-batch-ui");
         File.WriteAllText("TestResults/image-batch-ui/evidence.json", JsonSerializer.Serialize(Evidence, new JsonSerializerOptions { WriteIndented = true }));
     }
-    private static void Output(Session s, string? path = null) => Find<TextBox>(s.View, "OutputDirectory").Text = path ?? Path.Combine(s.Root, "output");
+    private static void Output(Session s, string? path = null)
+    {
+        Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 0;
+        Find<TextBox>(s.View, "OutputDirectory").Text = path ?? Path.Combine(s.Root, "output");
+    }
     private static void Finish(Session s)
     { Pump(() => !s.View.BatchRunning, 120); Pump(() => s.Tasks.IsQuiescent, 120); Check(s.View.LastBatchResult is not null); }
     private static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));

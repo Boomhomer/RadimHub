@@ -14,7 +14,7 @@ public sealed record ImagePreviewResult(byte[]? Png, ImageProcessingError? Error
 public sealed class ImageSourceCatalog
 {
     public async Task<ImageSourceCatalogResult> ScanAsync(IEnumerable<ImageBatchInput> inputs,
-        IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+        IProgress<double>? progress = null, CancellationToken cancellationToken = default, ImageBatchSettings? destinations = null)
     {
         // Capture caller enumeration before moving to a worker; no filesystem work here.
         var snapshot = inputs.Take(20_001).ToImmutableArray();
@@ -23,7 +23,15 @@ public sealed class ImageSourceCatalog
             try
             {
                 Validation.Require(snapshot.Length <= 20_000, ImageErrorCode.ResourceLimit, "Připravený seznam může obsahovat nejvýše 20 000 vstupů.");
-                var request = new ImageBatchRequest(snapshot, new() { OutputMode = BatchOutputMode.ConvertedBesideSource });
+                var settings = new ImageBatchSettings
+                {
+                    OutputMode = destinations?.OutputMode ?? BatchOutputMode.ConvertedBesideSource,
+                    OutputDirectory = destinations?.OutputDirectory,
+                    SubfolderName = destinations?.SubfolderName ?? "Converted"
+                };
+                if (settings.UsesOutputDirectory && !Path.IsPathFullyQualified(settings.OutputDirectory ?? ""))
+                    settings = settings with { OutputMode = BatchOutputMode.BesideSource };
+                var request = new ImageBatchRequest(snapshot, settings);
                 using var plan = BatchPlan.Create(request, cancellationToken);
                 var items = ImmutableArray.CreateBuilder<ImageSourceItem>(plan.Sources.Count);
                 var processor = new ImageProcessor();

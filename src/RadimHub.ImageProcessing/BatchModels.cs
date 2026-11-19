@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 
 namespace RadimHub.ImageProcessing;
 
-public enum BatchOutputMode { CommonDirectory, ConvertedBesideSource, PreserveDirectoryTree }
+public enum BatchOutputMode { CommonDirectory, ConvertedBesideSource, PreserveDirectoryTree, BesideSource }
 public enum BatchCollisionPolicy { Skip, Number, Overwrite }
 public enum BatchItemState { Completed, Skipped, Failed, Canceled }
 
@@ -19,6 +19,18 @@ public sealed record ImageBatchSettings
     public ImageConversionOptions Conversion { get; init; } = new();
     public BatchOutputMode OutputMode { get; init; } = BatchOutputMode.CommonDirectory;
     public string? OutputDirectory { get; init; }
+    public string SubfolderName { get; init; } = "Converted";
+    public bool RememberTree { get; init; }
+    public bool UsesOutputDirectory => OutputMode is BatchOutputMode.CommonDirectory or BatchOutputMode.PreserveDirectoryTree;
+
+    public static bool ValidSubfolder(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 255 || name != name.Trim() ||
+            name.EndsWith('.') || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
+        string stem = name.Split('.')[0].TrimEnd().ToUpperInvariant();
+        return stem is not ("CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$") &&
+            !(stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && "0123456789¹²³".Contains(stem[3]));
+    }
     public BatchCollisionPolicy CollisionPolicy { get; init; } = BatchCollisionPolicy.Skip;
     public int Workers { get; init; } = 2;
     public int QueueCapacity { get; init; } = 8;

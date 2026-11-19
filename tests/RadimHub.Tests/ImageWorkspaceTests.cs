@@ -200,6 +200,7 @@ internal static class ImageWorkspaceTests
     private static void Outputs()
     {
         using var s = new Session(); var previous = s.View.Settings;
+        Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 0;
         Find<TextBox>(s.View, "OutputDirectory").Text = Path.Combine(s.Root, "output");
         for (int i = 0; i < 3; i++)
         {

@@ -60,6 +60,15 @@ internal static class RasterFormatTests
             Require((await engine.RunAsync(request)).Items.Single() is { State: BatchItemState.Skipped, SkippedPages: 2 });
             var numbered = await engine.RunAsync(new([new(input)], settings with { CollisionPolicy = BatchCollisionPolicy.Number }));
             Require(numbered.Items.Single().PageOutputs.Length == 2 && numbered.Items.Single().PageOutputs.All(p => !row.PageOutputs.Contains(p)));
+            foreach (var mode in new[] { BatchOutputMode.BesideSource, BatchOutputMode.ConvertedBesideSource })
+            {
+                string parent = Path.GetDirectoryName(input)!;
+                string destination = mode == BatchOutputMode.BesideSource ? parent : Path.Combine(parent, "Stránky");
+                var pages = await engine.RunAsync(new([new(input)], settings with { OutputMode = mode, SubfolderName = "Stránky" }));
+                Require(pages.Items.Single().PageOutputs.SequenceEqual(new[] { "document-p001.png", "document-p002.png" }
+                    .Select(name => Path.Combine(destination, name))));
+                Require(pages.Items.Single().PageOutputs.All(File.Exists));
+            }
             byte[] original = File.ReadAllBytes(row.PageOutputs[1]);
             var protectedResult = await engine.RunAsync(new([new(input)], settings with { CollisionPolicy = BatchCollisionPolicy.Overwrite }, [row.PageOutputs[1]]));
             Require(protectedResult.Items.Single().State == BatchItemState.Failed && File.ReadAllBytes(row.PageOutputs[1]).SequenceEqual(original));

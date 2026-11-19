@@ -11,13 +11,13 @@ internal sealed partial class ConverterWorkspace
     private readonly TableLayoutPanel _layout = new() { Name = "ConverterLayout", Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
     private readonly TableLayoutPanel _sidebar = new() { Name = "ConverterSidebar", Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
     private readonly Panel _surface = new() { Name = "ConverterSurface", Dock = DockStyle.Fill, Margin = Padding.Empty };
-    private readonly TableLayoutPanel _work = new() { Name = "ConverterWork", Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 10, Padding = new(16, 12, 16, 12), Margin = Padding.Empty };
+    private readonly TableLayoutPanel _work = new() { Name = "ConverterWork", Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 9, Padding = new(16, 12, 16, 12), Margin = Padding.Empty };
     private Form? _settingsDialog;
     private readonly Button _advanced = MakeButton("AdvancedSettings", "⚙  Rozšířená nastavení");
     private readonly Button _add = MakeButton("AddImagesMenu", "Přidat ▾");
     private readonly Button _more = MakeButton("MoreActions", "Další ⋯");
     private readonly Button _changeOutput = MakeButton("ChangeOutput", "Procházet…");
-    private readonly Label _outputLocation = new() { Name = "OutputLocationSummary", Anchor = AnchorStyles.Left | AnchorStyles.Right, Height = 22, TextAlign = ContentAlignment.MiddleLeft,
+    private readonly Label _outputLocation = new ConverterLabel { Name = "OutputLocationSummary", Width = 228, Height = 64, Margin = new(0, 6, 0, 8),
         AutoEllipsis = true, UseMnemonic = false, AccessibleName = "Umístění výsledků" };
     private readonly Label _phase = new() { Name = "ConversionPhase", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, AccessibleName = "Fáze práce" };
     private readonly ConverterProgress _progress = new() { Name = "InlineBatchProgress", Dock = DockStyle.Fill, Margin = Padding.Empty, AccessibleName = "Průběh práce Image Converteru" };
@@ -41,7 +41,7 @@ internal sealed partial class ConverterWorkspace
         _surface.Controls.Add(_work);
         _settings.Visible = false; _surface.Controls.Add(_settings);
         _work.ColumnStyles.Add(new(SizeType.Percent, 100));
-        foreach (int height in new[] { 34, 44, 38, 34, 28 }) _work.RowStyles.Add(new(SizeType.Absolute, height));
+        foreach (int height in new[] { 34, 44, 34, 28 }) _work.RowStyles.Add(new(SizeType.Absolute, height));
         _work.RowStyles.Add(new(SizeType.Percent, 100));
         foreach (int height in new[] { 24, 22, 38, 6 }) _work.RowStyles.Add(new(SizeType.Absolute, height));
         _work.Controls.Add(new Label { Text = "Vaše obrázky", Font = _titleFont, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
@@ -57,9 +57,8 @@ internal sealed partial class ConverterWorkspace
         _more.Click += (_, _) => _moreMenu.Show(_more, new Point(0, _more.Height));
         _advanced.Click += (_, _) => OpenAdvanced();
 
-        var output = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-        output.ColumnStyles.Add(new(SizeType.Percent, 100)); output.ColumnStyles.Add(new(SizeType.AutoSize));
-        output.Controls.Add(_outputLocation, 0, 0); output.Controls.Add(_changeOutput, 1, 0); _work.Controls.Add(output, 0, 2);
+        _settings.Basic.Controls.Add(_changeOutput);
+        _settings.Basic.Controls.Add(_outputLocation);
         _changeOutput.Click += (_, _) =>
         {
             if (!CanEdit) return;
@@ -68,11 +67,11 @@ internal sealed partial class ConverterWorkspace
         var tools = Flow(); tools.Name = "ImageFilters";
         _filter.Items.AddRange(["Všechny položky", "Připravené", "Chybné / nepodporované", "Chyby konverze"]); _filter.DropDownWidth = 235; _filter.SelectedIndex = 0;
         _search.TabIndex = 0; _filter.TabIndex = 1;
-        tools.Controls.AddRange([_search, _filter]); _work.Controls.Add(tools, 0, 3); _work.Controls.Add(_summary, 0, 4);
+        tools.Controls.AddRange([_search, _filter]); _work.Controls.Add(tools, 0, 2); _work.Controls.Add(_summary, 0, 3);
         _previewLayout.RowStyles.Add(new(SizeType.Percent, 100)); _previewLayout.RowStyles.Add(new(SizeType.Absolute, 156));
         _previewLayout.Controls.Add(_preview, 0, 0); _previewLayout.Controls.Add(_details, 0, 1); _body.Panel2.Controls.Add(_previewLayout);
-        _body.Margin = Padding.Empty; _work.Controls.Add(_body, 0, 5); _work.Controls.Add(_status, 0, 6);
-        _work.Controls.Add(_phase, 0, 7); _work.Controls.Add(_batchStatus, 0, 8); _work.Controls.Add(_progress, 0, 9);
+        _body.Margin = Padding.Empty; _work.Controls.Add(_body, 0, 4); _work.Controls.Add(_status, 0, 5);
+        _work.Controls.Add(_phase, 0, 6); _work.Controls.Add(_batchStatus, 0, 7); _work.Controls.Add(_progress, 0, 8);
         _batchStatus.TextAlign = ContentAlignment.TopLeft;
 
         _surface.SizeChanged += (_, _) => ArrangeWorkspace(); _body.SizeChanged += (_, _) => ArrangeWorkspace();
@@ -142,9 +141,10 @@ internal sealed partial class ConverterWorkspace
         void ValidateDraft(object? sender, EventArgs e)
         {
             var error = _validation.ValidateOptions(_settings.Settings.Conversion);
-            validation.Text = error?.Message ?? "";
-            validation.Visible = error is not null;
-            ok.Enabled = error is null;
+            validation.Text = !ImageBatchSettings.ValidSubfolder(_settings.Settings.SubfolderName)
+                ? "Zadejte platný název jedné podsložky bez cesty." : error?.Message ?? "";
+            validation.Visible = validation.Text.Length > 0;
+            ok.Enabled = validation.Text.Length == 0;
         }
         _settings.DraftChanged += ValidateDraft;
         dialog.AcceptButton = ok; dialog.CancelButton = cancel;
@@ -172,8 +172,15 @@ internal sealed partial class ConverterWorkspace
     private static Control? FindFocused(Control root) => root.Focused ? root : root.Controls.Cast<Control>().Select(FindFocused).FirstOrDefault(c => c is not null);
     private void UpdateOutputLocation()
     {
-        _outputLocation.Text = "Uložit výsledky do: " + (Settings.OutputMode == BatchOutputMode.ConvertedBesideSource
-            ? "Converted vedle každého zdroje" : Settings.OutputDirectory ?? "Vyberte výstupní složku");
+        _changeOutput.Visible = Settings.UsesOutputDirectory;
+        _outputLocation.Text = Settings.OutputMode switch
+        {
+            BatchOutputMode.BesideSource => "Výsledky se uloží přímo do složek původních obrázků.",
+            BatchOutputMode.ConvertedBesideSource => $"Výsledky patří do podsložky {Settings.SubfolderName} u každé zdrojové složky. Je-li zdrojem už tato podsložka, použije se přímo.",
+            _ when !ValidOutputDirectory(Settings.OutputDirectory) => "Vyberte výstupní složku s úplnou cestou.",
+            BatchOutputMode.PreserveDirectoryTree => $"Výsledky včetně struktury zdrojů: {Settings.OutputDirectory}",
+            _ => $"Všechny výsledky se uloží do {Settings.OutputDirectory}."
+        };
         _outputLocation.AccessibleDescription = _outputLocation.Text; _tips.SetToolTip(_outputLocation, _outputLocation.Text);
     }
     private void UpdatePresentation()
@@ -196,7 +203,7 @@ internal sealed partial class ConverterWorkspace
         bool duplicate = _status.Text == _batchStatus.Text;
         _status.Visible = !duplicate;
         float statusHeight = duplicate ? 0 : 24 * LayoutScale;
-        if (_work.RowStyles[6].Height != statusHeight) _work.RowStyles[6].Height = statusHeight;
+        if (_work.RowStyles[5].Height != statusHeight) _work.RowStyles[5].Height = statusHeight;
     }
     private void ThemeLayout(Color accent, ThemeColors colors)
     {

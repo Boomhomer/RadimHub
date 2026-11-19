@@ -43,6 +43,7 @@ internal static class ImageRedesignTests
         run("D3: basic and advanced settings share exactly one model and one control per value", Settings);
         run("Dialog focus traversal, default buttons and focus return", Keyboard);
         run("Formats: TIFF compression, BMP and GIF in both themes", FormatControls);
+        run("Settings: existing numeric destination modes survive migration", LegacyDestinations);
         run("Settings: inactive folder survives restart and stays out of batch requests", OutputRestart);
         run("D3: beside-source output summary never invents common path", OutputSummary);
         run("D3: wide side preview, compact reflow and independent user split ratios", Adaptive);
@@ -114,6 +115,7 @@ internal static class ImageRedesignTests
     private static void CompletionStatus()
     {
         using var s = new Session(); Load(s, new ImageBatchInput(s.Images));
+        Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 0;
         Find<TextBox>(s.View, "OutputDirectory").Text = Path.Combine(s.Root, "output");
         Select(s, 1); Pump(() => s.View.PreviewImage is not null); s.View.StartBatch(); Finish(s);
         Check(s.View.LastBatchResult!.Items.All(i => i.State == BatchItemState.Completed));
@@ -235,10 +237,23 @@ internal static class ImageRedesignTests
     private static void OutputSummary()
     {
         using var s = new Session(); string path = Path.Combine(s.Root, "dlouhá česká cesta & výsledky", new string('ž', 100));
+        Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 0;
         Find<TextBox>(s.View, "OutputDirectory").Text = path;
         var summary = Find<Label>(s.View, "OutputLocationSummary"); Check(summary.Text.Contains(path) && summary.AccessibleDescription!.Contains(path) && !summary.UseMnemonic);
         Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 1;
-        Check(summary.Text.Contains("vedle každého zdroje") && !summary.Text.Contains(path) && s.View.Settings.OutputDirectory is null);
+        Check(summary.Text.Contains("Converted") && !summary.Text.Contains(path) && s.View.Settings.OutputDirectory is null);
+        Edit(s, dialog =>
+        {
+            var field = Find<TextBox>(dialog, "OutputSubfolder");
+            field.Text = "../chyba";
+            Check(!Find<Button>(dialog, "ApplySettings").Enabled);
+            field.Text = "Exporty";
+        }, true);
+        Check(summary.Text.Contains("Exporty"));
+        Edit(s, dialog => Find<TextBox>(dialog, "OutputSubfolder").Text = "Vrátit", false);
+        Check(summary.Text.Contains("Exporty"));
+        Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 2;
+        Check(summary.Text.Contains("přímo") && !Find<Button>(s.View, "ChangeOutput").Visible);
         Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 0; Check(summary.Text.Contains(path));
     }
     private static void FormatControls()
@@ -264,11 +279,27 @@ internal static class ImageRedesignTests
             }
         }
     }
+    private static void LegacyDestinations()
+    {
+        using var panel = new ConverterSettingsPanel();
+        Check(panel.Settings.OutputMode == BatchOutputMode.ConvertedBesideSource);
+        foreach (int value in new[] { 0, 1, 2 })
+        {
+            var saved = JsonSerializer.Deserialize<ImageBatchSettings>($"{{\"OutputMode\":{value},\"CollisionPolicy\":2}}")!;
+            panel.Restore(saved);
+            Check(panel.Settings.OutputMode == (BatchOutputMode)value && panel.Settings.SubfolderName == "Converted" &&
+                panel.Settings.CollisionPolicy == BatchCollisionPolicy.Overwrite);
+        }
+        panel.Basic.Dispose();
+    }
+
     private static void OutputRestart()
     {
         using var s = new Session();
         string folder = Path.Combine(s.Root, "Zvolená složka");
+        Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 0;
         Find<TextBox>(s.View, "OutputDirectory").Text = folder;
+        Find<CheckBox>(s.View, "PreserveTree").Checked = true;
         Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 1;
         Load(s, new ImageBatchInput(s.A));
         s.View.StartBatch(); Finish(s);
@@ -281,7 +312,7 @@ internal static class ImageRedesignTests
         var view = (ConverterWorkspace)reopened.Screen;
         Check(view.Settings is { OutputMode: BatchOutputMode.ConvertedBesideSource, OutputDirectory: null });
         Find<ComboBox>(view, "OutputLocation").SelectedIndex = 0;
-        Check(view.Settings.OutputMode == BatchOutputMode.CommonDirectory && view.Settings.OutputDirectory == folder);
+        Check(view.Settings.OutputMode == BatchOutputMode.PreserveDirectoryTree && view.Settings.OutputDirectory == folder);
         Until(reopened.ShutdownAsync(CancellationToken.None));
         s.SameSources();
     }
@@ -300,6 +331,7 @@ internal static class ImageRedesignTests
     {
         string root = Path.Combine(s.Root, "batch"); Directory.CreateDirectory(root);
         for (int i = 0; i < count; i++) File.Copy(i % 2 == 0 ? s.A : s.B, Path.Combine(root, $"fotografie-{i:D4}.png"));
+        Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 0;
         Load(s, new ImageBatchInput(root)); Find<TextBox>(s.View, "OutputDirectory").Text = Path.Combine(s.Root, "output");
     }
     private static void ImportCancel()
@@ -404,12 +436,20 @@ internal static class ImageRedesignTests
     {
         Directory.CreateDirectory(directory); using var s = new Session(); s.Shell.ClientSize = new(1120, 700);
         Load(s, new ImageBatchInput(s.Images)); Select(s, 1); Pump(() => s.View.PreviewImage is not null);
+        Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 0;
         Find<TextBox>(s.View, "OutputDirectory").Text = Path.Combine(s.Root, "Hotové fotografie");
         Find<ComboBox>(s.View, "ResizeMode").SelectedIndex = 1;
         foreach (var theme in new[] { HubTheme.Dark, HubTheme.Light })
         {
             Find<ComboBox>(s.View, "OutputFormat").SelectedIndex = 0;
-            s.Shell.SetTheme(theme); Save(s, directory, "basic-" + theme.ToString().ToLowerInvariant());
+            s.Shell.SetTheme(theme);
+            var location = Find<ComboBox>(s.View, "OutputLocation");
+            foreach (int index in new[] { 1, 2, 0 })
+            {
+                location.SelectedIndex = index;
+                Save(s, directory, $"destination-{index}-{theme.ToString().ToLowerInvariant()}");
+            }
+            Save(s, directory, "basic-" + theme.ToString().ToLowerInvariant());
             Find<ComboBox>(s.View, "OutputFormat").SelectedIndex = 1;
             Edit(s, dialog =>
             {

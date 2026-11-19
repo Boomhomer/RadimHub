@@ -165,7 +165,8 @@ internal sealed partial class ConverterWorkspace : UserControl
         {
             var catalog = _catalog;
             _discardImport = false;
-            _import = _jobs.Start("Načtení a inspekce obrázků", (ct, progress) => catalog.ScanAsync(snapshot, progress, ct),
+            var destinations = Settings;
+            _import = _jobs.Start("Načtení a inspekce obrázků", (ct, progress) => catalog.ScanAsync(snapshot, progress, ct, destinations),
                 failure: result => result.Error?.Message);
             SetStatus("Načítám a kontroluji obrázky… Původní seznam zůstane při zrušení zachován.");
         }

@@ -66,6 +66,10 @@ internal static class BatchTests
             Check(r.Error is null && r.Items.Length == 2);
             if (policy == BatchCollisionPolicy.Number) { Good(r, 2); Check(r.Items.All(i => i.Image!.OutputPath != later)); }
             else Check(r.Items.All(i => i.Error?.Code == ImageErrorCode.SourceDestinationConflict));
+            var beside = await new ImageBatchEngine().RunAsync(t.Request([new(first), new(later)],
+                Settings(t, policy) with { OutputMode = BatchOutputMode.BesideSource }));
+            if (policy == BatchCollisionPolicy.Number) Good(beside, 2);
+            else Check(beside.Items.Length == 2 && beside.Items.All(i => i.Error?.Code == ImageErrorCode.SourceDestinationConflict));
             Check(Hash(later) == before && Hash(first) == firstBefore); t.CleanTemps();
             Evidence.Add(new { test = "whole-batch-source", policy = policy.ToString(), before, after = Hash(later), states = r.Items.Select(i => i.State.ToString()).ToArray() });
         });

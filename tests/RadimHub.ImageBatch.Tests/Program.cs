@@ -41,6 +41,35 @@ internal static class Program
             Check(decoded.Width == 32 && decoded.Height == 24);
             t.CleanTemps();
         });
+        await Test("Output destinations, child exclusion and explicit output import", async () =>
+        {
+            using var t = new TestDirectory();
+            string first = t.Image("photos/a/same.png"), second = t.Image("photos/b/same.png");
+            var engine = new ImageBatchEngine();
+            foreach (var mode in new[] { BatchOutputMode.ConvertedBesideSource, BatchOutputMode.BesideSource })
+            {
+                var settings = new ImageBatchSettings { OutputMode = mode, SubfolderName = "Hotové",
+                    Conversion = new() { Format = ImageFileFormat.WebP } };
+                var result = await engine.RunAsync(t.Request([new(first), new(second)], settings));
+                Check(result.Items.Length == 2 && result.Items.All(i => i.State == BatchItemState.Completed));
+                foreach (string source in new[] { first, second })
+                {
+                    string parent = Path.GetDirectoryName(source)!;
+                    string output = Path.Combine(parent, mode == BatchOutputMode.BesideSource ? "" : "Hotové", "same.webp");
+                    Check(File.Exists(output));
+                }
+                if (mode == BatchOutputMode.ConvertedBesideSource)
+                {
+                    var scan = await new ImageSourceCatalog().ScanAsync([new(t.PathOf("photos"), true)], destinations: settings);
+                    Check(scan.Items.Length == 2);
+                    string folder = t.PathOf("photos/a/Hotové");
+                    var explicitResult = await engine.RunAsync(t.Request([new(folder)], settings with { Conversion = new() { Format = ImageFileFormat.Bmp } }));
+                    Check(explicitResult.Error is null && File.Exists(Path.Combine(folder, "same.bmp")) && !Directory.Exists(Path.Combine(folder, "Hotové")));
+                }
+            }
+            foreach (string bad in new[] { "..", "a/b", @"a\b", "CON.txt", "x.", "z:", "a*" })
+                Check(!ImageBatchSettings.ValidSubfolder(bad));
+        });
         await BatchTests.Run(Test);
         }
         string resultsDirectory = args.Contains("--csv-safety") ? "TestResults/image-converter-e1a" : args.Contains("--e1") || args.Contains("--e1-symlinks") ? "TestResults/image-converter-e1" : args.Contains("--d2d") ? "TestResults/image-batch-d2d" : args.Contains("--d2") ? "TestResults/image-batch-d2" : args.Contains("--c4") ? "TestResults/image-batch-c4" : "TestResults/image-batch";

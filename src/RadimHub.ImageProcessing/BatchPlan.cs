@@ -34,7 +34,8 @@ internal sealed class BatchPlan : IDisposable
             Enum.IsDefined(settings.OutputMode) && Enum.IsDefined(settings.CollisionPolicy) && settings.Workers is >= 1 and <= 8 &&
             settings.QueueCapacity is >= 1 and <= 256 && settings.MaxSources is >= 1 and <= 100_000,
             ImageErrorCode.InvalidOptions, "Neplatná konfigurace dávky.");
-        string? output = settings.OutputMode == BatchOutputMode.ConvertedBesideSource ? null : WindowsFileSafety.ResolveMappedPath(settings.OutputDirectory!);
+        Validation.Require(ImageBatchSettings.ValidSubfolder(settings.SubfolderName), ImageErrorCode.InvalidOptions, "Zadejte platný název jedné podsložky.");
+        string? output = settings.UsesOutputDirectory ? WindowsFileSafety.ResolveMappedPath(settings.OutputDirectory!) : null;
         var plan = new BatchPlan(lab);
         try
         {
@@ -60,13 +61,13 @@ internal sealed class BatchPlan : IDisposable
                 var rootId = pinned.Facts.Identity(pinned.Handle);
                 // Protection-only sources reserve identities, never output labels.
                 string label = protectionOnly ? "" : roots.Label(root, rootId);
-                IEnumerable<string> files = folder ? plan.Enumerate(path, input.Recursive, settings.MaxSources, token) : [path];
+                IEnumerable<string> files = folder ? plan.Enumerate(path, input.Recursive, settings, output, token) : [path];
                 foreach (string file in files)
                 {
                     token.ThrowIfCancellationRequested();
                     Validation.Require(++plan._aliases <= settings.MaxSources * 8L, ImageErrorCode.ResourceLimit, "Překročen limit aliasů dávky.");
                     string parent = Path.GetDirectoryName(file)!;
-                    plan.Directories.Pin(parent);
+                    var pinnedParent = plan.Directories.Pin(parent);
                     // Keep the symlink node itself as well as the resolved stream alive.
                     var node = WindowsFileSafety.Open(file, WindowsFileSafety.Read, 1, 3, WindowsFileSafety.Reparse);
                     plan._sourceNodes.Add(node);
@@ -92,7 +93,9 @@ internal sealed class BatchPlan : IDisposable
                         Validation.Require(plan.Sources.Count < settings.MaxSources, ImageErrorCode.ResourceLimit, "Překročen limit zdrojů dávky.");
                         string directory = settings.OutputMode switch
                         {
-                            BatchOutputMode.ConvertedBesideSource => Path.Combine(parent, "Converted"),
+                            BatchOutputMode.BesideSource => parent,
+                            BatchOutputMode.ConvertedBesideSource => IsSubfolder(parent, settings) || IsSubfolder(pinnedParent.Canonical, settings)
+                                ? parent : Path.Combine(parent, settings.SubfolderName),
                             BatchOutputMode.PreserveDirectoryTree => Path.Combine(output!, label, Path.GetRelativePath(root, parent)),
                             _ => output!
                         };
@@ -108,21 +111,36 @@ internal sealed class BatchPlan : IDisposable
         }
         catch { plan.Dispose(); throw; }
     }
-    private IEnumerable<string> Enumerate(string root, bool recursive, int limit, CancellationToken token)
+    private static bool IsSubfolder(string path, ImageBatchSettings settings) =>
+        string.Equals(Path.GetFileName(path), settings.SubfolderName, StringComparison.OrdinalIgnoreCase);
+
+    private IEnumerable<string> Enumerate(string root, bool recursive, ImageBatchSettings settings, string? output, CancellationToken token)
     {
         var pending = new Stack<string>(); pending.Push(root);
         var visited = new HashSet<StorageIdentity>();
+        StorageIdentity? excludedOutput = null;
+        if (recursive && output is not null && Directory.Exists(output))
+        {
+            var target = Directories.Pin(output);
+            excludedOutput = target.Facts.Identity(target.Handle);
+        }
         while (pending.TryPop(out string? directory))
         {
             token.ThrowIfCancellationRequested();
             var pinned = Directories.Pin(directory);
-            if (!visited.Add(pinned.Facts.Identity(pinned.Handle))) continue;
+            var identity = pinned.Facts.Identity(pinned.Handle);
+            if (directory != root && (identity == excludedOutput ||
+                settings.OutputMode == BatchOutputMode.ConvertedBesideSource && IsSubfolder(pinned.Canonical, settings))) continue;
+            if (!visited.Add(identity)) continue;
             foreach (string path in Directory.EnumerateFileSystemEntries(directory))
             {
                 token.ThrowIfCancellationRequested();
-                Validation.Require(++_entries <= limit * 8L, ImageErrorCode.ResourceLimit, "Překročen limit procházených položek.");
+                Validation.Require(++_entries <= settings.MaxSources * 8L, ImageErrorCode.ResourceLimit, "Překročen limit procházených položek.");
                 FileAttributes attributes = File.GetAttributes(path);
-                if ((attributes & FileAttributes.Directory) != 0) { if (recursive) pending.Push(path); }
+                if ((attributes & FileAttributes.Directory) != 0)
+                {
+                    if (recursive && !(settings.OutputMode == BatchOutputMode.ConvertedBesideSource && IsSubfolder(path, settings))) pending.Push(path);
+                }
                 else if (Candidate(path)) yield return SafeFiles.FullPath(path);
             }
         }

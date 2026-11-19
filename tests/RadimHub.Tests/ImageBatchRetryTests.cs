@@ -25,6 +25,7 @@ internal static class ImageBatchRetryTests
         Directory.CreateDirectory(Path.GetDirectoryName(a)!); Directory.CreateDirectory(Path.GetDirectoryName(b)!); File.Copy(s.A, a); File.Copy(s.B, b);
         Load(s, new ImageBatchInput(Path.GetDirectoryName(a)!), new ImageBatchInput(Path.GetDirectoryName(b)!));
         File.WriteAllText(b, "invalid after import"); string beforeA = Hash(a), beforeB = Hash(b);
+        Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 0;
         Find<TextBox>(s.View, "OutputDirectory").Text = Path.Combine(s.Root, "out"); Find<CheckBox>(s.View, "PreserveTree").Checked = true;
         Find<ComboBox>(s.View, "CollisionPolicy").SelectedIndex = (int)policy; s.View.StartBatch(); Finish(s);
         var initial = s.View.LastBatchResult!; var map = s.View.Outcomes[b].RootMap; string outputA = s.View.Outcomes[a].Result.Image!.OutputPath!, outputAHash = Hash(outputA);
