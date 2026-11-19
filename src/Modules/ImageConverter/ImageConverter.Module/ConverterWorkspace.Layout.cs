@@ -25,7 +25,10 @@ internal sealed partial class ConverterWorkspace
     private readonly ContextMenuStrip _moreMenu = new() { Name = "MoreImageActions", ShowImageMargin = false };
     private Control? _returnFocus;
     private bool _arranging;
-    private double _wideRatio = .56, _narrowRatio = .65;
+    private sealed record PreviewLayoutSettings(bool Visible = true, double? Width = null, double? Height = null);
+    private PreviewLayoutSettings _previewSettings = new(), _savedPreviewSettings;
+    private readonly Button _togglePreview = MakeButton("TogglePreview", "Skrýt náhled");
+    private Orientation? _previewOrientation;
     private readonly TableLayoutPanel _previewLayout = new() { Name = "SourcePreviewPanel", Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty, Padding = new(10, 0, 0, 0) };
 
     private float LayoutScale => _layout.ColumnStyles.Count == 0 ? 1 : _layout.ColumnStyles[0].Width / 264f;
@@ -44,7 +47,12 @@ internal sealed partial class ConverterWorkspace
         foreach (int height in new[] { 34, 46 }) _work.RowStyles.Add(new(SizeType.Absolute, height));
         _work.RowStyles.Add(new(SizeType.Percent, 100));
         foreach (int height in new[] { 24, 22, 38, 6 }) _work.RowStyles.Add(new(SizeType.Absolute, height));
-        _work.Controls.Add(new Label { Text = "Vaše obrázky", Font = _titleFont, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+        var heading = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        heading.Controls.Add(new Label { Text = "Vaše obrázky", Font = _titleFont, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft });
+        _togglePreview.Dock = DockStyle.Right;
+        heading.Controls.Add(_togglePreview);
+        _work.Controls.Add(heading, 0, 0);
+        _togglePreview.Click += (_, _) => TogglePreview();
         var actions = Flow(); actions.Name = "ImageActions";
         _startBatch.Text = "Spustit konverzi"; _startBatch.AccessibleName = _startBatch.Text;
         _cancelImport.Text = _cancelBatch.Text = "Zrušit";
@@ -70,50 +78,83 @@ internal sealed partial class ConverterWorkspace
         _work.Controls.Add(_phase, 0, 4); _work.Controls.Add(_batchStatus, 0, 5); _work.Controls.Add(_progress, 0, 6);
         _batchStatus.TextAlign = ContentAlignment.TopLeft;
 
-        _surface.SizeChanged += (_, _) => ArrangeWorkspace(); _body.SizeChanged += (_, _) => ArrangeWorkspace();
-        _body.SplitterMoved += (_, _) =>
+        UpdatePreviewToggle();
+        _body.Panel2Collapsed = !_previewSettings.Visible;
+        _body.SizeChanged += (_, _) => ArrangeWorkspace();
+        DpiChangedAfterParent += (_, _) => ArrangeWorkspace();
+        _body.UserDistanceChanged += (_, _) =>
         {
-            if (_arranging) return;
-            int extent = _body.Orientation == Orientation.Vertical ? _body.Width : _body.Height;
-            if (extent <= _body.SplitterWidth) return;
-            double ratio = _body.SplitterDistance / (double)(extent - _body.SplitterWidth);
-            if (_body.Orientation == Orientation.Vertical) _wideRatio = ratio; else _narrowRatio = ratio;
+            if (_arranging || _body.Panel2Collapsed) return;
+            bool wide = _body.Orientation == Orientation.Vertical;
+            double size = (wide ? _body.Panel2.Width : _body.Panel2.Height) / LayoutScale;
+            if (size > 0)
+                _previewSettings = wide ? _previewSettings with { Width = size } : _previewSettings with { Height = size };
         };
+        ArrangeWorkspace();
         UpdateOutputLocation();
+    }
+
+    private void UpdatePreviewToggle() =>
+        _togglePreview.AccessibleName = _togglePreview.Text = _previewSettings.Visible ? "Skrýt náhled" : "Zobrazit náhled";
+
+    private void TogglePreview()
+    {
+        _previewSettings = _previewSettings with { Visible = !_previewSettings.Visible };
+        _body.Panel2Collapsed = !_previewSettings.Visible;
+        UpdatePreviewToggle();
+        if (_previewSettings.Visible)
+        {
+            ArrangeWorkspace();
+            SaveSelection();
+            SelectPreview();
+        }
+        else
+        {
+            _generation++;
+            _jobs.Cancel(_previewJob);
+            _pendingPreview = _previewPath = null;
+            _preview.SetImage(null);
+        }
     }
 
     private void ArrangeWorkspace()
     {
-        if (_arranging || _surface.Width < 1) return;
+        if (_arranging || _body.Panel2Collapsed || _body.ClientSize.IsEmpty) return;
         _arranging = true;
         try
         {
             float scale = LayoutScale;
-            // Reflow only the presentation; retain both user-selected ratios.
             bool wide = _body.Width >= 850 * scale;
-            _body.Panel1MinSize = _body.Panel2MinSize = 0;
-            _body.Orientation = wide ? Orientation.Vertical : Orientation.Horizontal;
-            _previewLayout.ColumnCount = wide ? 1 : 2; _previewLayout.RowCount = wide ? 2 : 1;
-            _previewLayout.ColumnStyles.Clear(); _previewLayout.RowStyles.Clear();
-            if (wide)
-            {
-                _previewLayout.ColumnStyles.Add(new(SizeType.Percent, 100));
-                _previewLayout.RowStyles.Add(new(SizeType.Percent, 100)); _previewLayout.RowStyles.Add(new(SizeType.Absolute, 156 * scale));
-                _previewLayout.SetCellPosition(_details, new(0, 1));
-            }
-            else
-            {
-                _previewLayout.ColumnStyles.Add(new(SizeType.Percent, 48)); _previewLayout.ColumnStyles.Add(new(SizeType.Percent, 52));
-                _previewLayout.RowStyles.Add(new(SizeType.Percent, 100)); _previewLayout.SetCellPosition(_details, new(1, 0));
-            }
+            var orientation = wide ? Orientation.Vertical : Orientation.Horizontal;
             int extent = (wide ? _body.Width : _body.Height) - _body.SplitterWidth;
-            if (extent > 2)
+            if (extent < 2) return;
+            int first = Math.Min((int)((wide ? 350 : 124) * scale), extent / 2);
+            int second = Math.Min((int)((wide ? 280 : 70) * scale), extent / 2);
+            if (_previewOrientation != orientation)
             {
-                int first = Math.Min((int)((wide ? 350 : 124) * scale), extent / 2);
-                int second = Math.Min((int)((wide ? 280 : 70) * scale), extent / 2);
-                _body.SplitterDistance = Math.Clamp((int)(extent * (wide ? _wideRatio : _narrowRatio)), first, extent - second);
-                _body.Panel1MinSize = first; _body.Panel2MinSize = second;
+                _body.Panel1MinSize = _body.Panel2MinSize = 0;
+                _body.Orientation = orientation;
+                _previewLayout.SuspendLayout();
+                _previewLayout.ColumnCount = wide ? 1 : 2;
+                _previewLayout.RowCount = wide ? 2 : 1;
+                _previewLayout.ColumnStyles.Clear();
+                _previewLayout.RowStyles.Clear();
+                _previewLayout.ColumnStyles.Add(new(SizeType.Percent, wide ? 100 : 48));
+                if (!wide) _previewLayout.ColumnStyles.Add(new(SizeType.Percent, 52));
+                _previewLayout.RowStyles.Add(new(SizeType.Percent, 100));
+                if (wide) _previewLayout.RowStyles.Add(new(SizeType.Absolute, 156 * scale));
+                _previewLayout.SetCellPosition(_details, wide ? new(0, 1) : new(1, 0));
+                _previewLayout.ResumeLayout();
+                _previewOrientation = orientation;
             }
+            if (_body.Panel1MinSize > first) _body.Panel1MinSize = first;
+            if (_body.Panel2MinSize > second) _body.Panel2MinSize = second;
+            double? preferred = wide ? _previewSettings.Width : _previewSettings.Height;
+            double position = preferred is > 0 ? extent - Math.Round(preferred.Value * scale) : Math.Floor(extent * (wide ? .56 : .65));
+            int distance = (int)Math.Clamp(position, first, extent - second);
+            if (_body.SplitterDistance != distance) _body.SplitterDistance = distance;
+            if (_body.Panel1MinSize != first) _body.Panel1MinSize = first;
+            if (_body.Panel2MinSize != second) _body.Panel2MinSize = second;
         }
         finally { _arranging = false; }
     }
@@ -223,4 +264,19 @@ internal sealed class ConverterMenuColors(Color surface, Color accent) : Profess
     public override Color MenuItemSelected => Color.FromArgb((surface.R * 3 + accent.R) / 4, (surface.G * 3 + accent.G) / 4, (surface.B * 3 + accent.B) / 4);
     public override Color MenuItemBorder => accent;
     public override Color MenuBorder => accent;
+}
+
+// SplitterMoved also fires for native layout and programmatic changes. Only a
+// distance committed by mouse or keyboard input establishes a user preference.
+internal sealed class PreviewSplitContainer : SplitContainer
+{
+    internal event EventHandler? UserDistanceChanged;
+
+    protected override void WndProc(ref Message message)
+    {
+        bool input = message.Msg is 0x0202 or 0x0100 or 0x0101; // button up, key down/up
+        int previous = SplitterDistance;
+        base.WndProc(ref message);
+        if (input && SplitterDistance != previous) UserDistanceChanged?.Invoke(this, EventArgs.Empty);
+    }
 }

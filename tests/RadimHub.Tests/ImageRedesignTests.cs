@@ -321,15 +321,72 @@ internal static class ImageRedesignTests
         s.SameSources();
     }
 
-    private static void Adaptive()
+    [DllImport("user32.dll")]
+    private static extern nint SendMessage(nint window, int message, nint key, nint data);
+
+    private static void DragSplitter(SplitContainer split, int change)
     {
-        using var s = new Session(); s.Shell.ClientSize = new(1440, 900); Application.DoEvents();
-        var split = Find<SplitContainer>(s.View, "ImageWorkspaceSplit"); Check(split.Orientation == Orientation.Vertical);
-        split.SplitterDistance = (int)(split.Width * .52); int original = split.SplitterDistance;
-        s.Shell.Size = s.Shell.MinimumSize; Application.DoEvents(); Check(split.Orientation == Orientation.Horizontal && s.List.Width > 350);
-        split.SplitterDistance = Math.Max(split.Panel1MinSize, (int)(split.Height * .57));
-        s.Shell.ClientSize = new(1440, 900); Application.DoEvents(); Check(split.Orientation == Orientation.Vertical && Math.Abs(split.SplitterDistance - original) <= 2);
-        s.Shell.SetTheme(HubTheme.Light); s.Shell.ShowHome(); s.Shell.OpenModule("ImageConverter"); Check(Math.Abs(split.SplitterDistance - original) <= 2);
+        var bar = split.SplitterRectangle;
+        var start = new Point(bar.Left + bar.Width / 2, bar.Top + bar.Height / 2);
+        var end = split.Orientation == Orientation.Vertical ? new Point(start.X + change, start.Y) : new Point(start.X, start.Y + change);
+        static int Pack(Point p) => p.X | p.Y << 16;
+        int original = split.SplitterDistance;
+        SendMessage(split.Handle, 0x201, 1, Pack(start));
+        SendMessage(split.Handle, 0x200, 1, Pack(end));
+        SendMessage(split.Handle, 0x202, 0, Pack(end));
+        Check(Math.Abs(split.SplitterDistance - original - change) <= 2, $"Drag {original} + {change} -> {split.SplitterDistance}");
+    }
+
+    internal static void Adaptive()
+    {
+        using var s = new Session();
+        s.Shell.ClientSize = new(1440, 900);
+        Application.DoEvents();
+        var split = Find<SplitContainer>(s.View, "ImageWorkspaceSplit");
+        var toggle = Find<Button>(s.View, "TogglePreview");
+        Check(split.Orientation == Orientation.Vertical && !split.Panel2Collapsed);
+        DragSplitter(split, -48);
+        int width = split.Panel2.Width;
+        s.Shell.ClientSize = new(1060, 900); Application.DoEvents();
+        Check(split.Orientation == Orientation.Horizontal);
+        DragSplitter(split, -60);
+        int height = split.Panel2.Height;
+        Load(s, new ImageBatchInput(s.Images));
+        Select(s, 0); Pump(() => s.View.PreviewImage is not null);
+        toggle.PerformClick();
+        Check(split.Panel2Collapsed && split.Panel1.ClientSize == split.ClientSize && s.View.PreviewImage is null && s.List.SelectedIndices.Contains(0));
+        s.List.SelectedIndices.Clear();
+        s.List.Items[1].Selected = s.List.Items[1].Focused = true;
+        Pump(() => s.View.SelectedPaths.Contains(s.View.VisibleItems[1].Path));
+        Check(s.View.PreviewPath is null && s.View.PreviewImage is null);
+        s.Shell.SetTheme(HubTheme.Light); toggle.PerformClick();
+        Pump(() => s.View.PreviewImage is not null);
+        Check(s.View.PreviewPath == s.View.VisibleItems[1].Path && Math.Abs(split.Panel2.Height - height) <= 1);
+        s.Shell.ClientSize = new(1060, 530); Application.DoEvents();
+        Check(split.Panel2.Height < height, $"Preview was not constrained: {split.Panel2.Height}/{height}");
+        s.Shell.ClientSize = new(1060, 900); Application.DoEvents();
+        Check(Math.Abs(split.Panel2.Height - height) <= 1, $"Restored height {split.Panel2.Height}/{height}");
+        s.Shell.ClientSize = new(1440, 900); Application.DoEvents();
+        Check(Math.Abs(split.Panel2.Width - width) <= 1, $"Restored width {split.Panel2.Width}/{width}");
+        s.Shell.SetTheme(HubTheme.Dark);
+        toggle.PerformClick();
+        s.Shell.Close(); Pump(() => s.Shell.IsDisposed);
+        string file = Directory.GetFiles(s.Root, "image-converter-settings.json", SearchOption.AllDirectories).Single();
+        using var restart = new ImageConverterModule();
+        restart.Initialize(new(Path.GetDirectoryName(file)!, s.Tasks, CancellationToken.None));
+        using var host = new Form { ClientSize = new(1440, 900) };
+        host.Controls.Add(restart.Screen); host.Show(); Application.DoEvents();
+        var restored = Find<SplitContainer>(restart.Screen, "ImageWorkspaceSplit");
+        Check(restored.Panel2Collapsed && restored.Panel1.Size == restored.ClientSize);
+        Find<Button>(restart.Screen, "TogglePreview").PerformClick();
+        Check(Math.Abs(restored.Panel2.Width - width) <= 1);
+        host.ClientSize = new(1060,900); Application.DoEvents();
+        Check(Math.Abs(restored.Panel2.Height - height) <= 1);
+        // Exercise the workspace's logical-to-device layout at a simulated 150% scale.
+        restart.Screen.Scale(new SizeF(1.5f, 1.5f));
+        host.ClientSize = new(1590, 1350); Application.DoEvents();
+        Check(Math.Abs(restored.Panel2.Height - height * 1.5) <= 2, $"Scaled height {restored.Panel2.Height}/{height}");
+        restart.ShutdownAsync(CancellationToken.None).GetAwaiter().GetResult();
     }
     private static void Many(Session s, int count)
     {

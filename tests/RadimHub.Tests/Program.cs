@@ -20,6 +20,11 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("UI child: " + args[1], () => LifecycleTests.FailedCleanupChild(args[1]));
         }
+        else if (args.SequenceEqual(["--preview-panel"]))
+        {
+            ApplicationConfiguration.Initialize();
+            Run("Preview visibility, selection, preferred sizes, scale and restart", ImageRedesignTests.Adaptive);
+        }
         else if (args.Length == 2 && args[0] == "--converter-workspace-release")
         {
             ApplicationConfiguration.Initialize();

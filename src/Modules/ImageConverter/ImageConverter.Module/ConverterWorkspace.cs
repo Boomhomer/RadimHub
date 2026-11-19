@@ -1,3 +1,4 @@
+using System.Text.Json;
 using RadimHub.Controls;
 using System.Collections.Immutable;
 using RadimHub.Contracts;
@@ -34,7 +35,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     private readonly Label _details = new() { Name = "ImageDetails", Dock = DockStyle.Fill, Padding = new(16, 8, 8, 8), AutoEllipsis = true,
         Text = "NÁHLED ZDROJE\n\nVyberte položku. Náhled zachovává poměr stran a orientaci EXIF.", UseMnemonic = false };
     private readonly ConverterPreview _preview = new();
-    private readonly SplitContainer _body = new() { Dock = DockStyle.Fill, Orientation = Orientation.Vertical,
+    private readonly PreviewSplitContainer _body = new() { Dock = DockStyle.Fill, Orientation = Orientation.Vertical,
         Size = new(700, 400), Panel1MinSize = 56, Panel2MinSize = 32, SplitterDistance = 400, SplitterWidth = 6,
         Name = "ImageWorkspaceSplit", AccessibleName = "Poměr seznamu a náhledu", TabStop = true };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 60 };
@@ -67,14 +68,22 @@ internal sealed partial class ConverterWorkspace : UserControl
         _settingsFile = Path.Combine(context.DataDirectory, "image-converter-settings.json");
         try
         {
-            if (File.Exists(_settingsFile) && System.Text.Json.JsonSerializer.Deserialize<ImageBatchSettings>(File.ReadAllText(_settingsFile)) is { } saved
+            if (File.Exists(_settingsFile))
+            {
+                using var document = JsonDocument.Parse(File.ReadAllText(_settingsFile));
+                var root = document.RootElement;
+                if (root.Deserialize<ImageBatchSettings>() is { } saved
                 && saved.Conversion is { Resize: not null, WhiteBorderTrim: not null } && _validation.ValidateOptions(saved.Conversion) is null
                 && Enum.IsDefined(saved.OutputMode) && Enum.IsDefined(saved.CollisionPolicy))
-                _settings.Restore(saved);
+                    _settings.Restore(saved);
+                if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("PreviewLayout", out var layout))
+                    _previewSettings = layout.Deserialize<PreviewLayoutSettings>() ?? new();
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or OverflowException)
         { _settings.Restore(new()); }
         _savedSettings = _settings.ForStorage(Settings);
+        _savedPreviewSettings = _previewSettings;
         _batches = batches;
         _jobs = new(context.Tasks, context.Lifetime);
         Name = "ImageConverterWorkspace"; Dock = DockStyle.Fill; AutoScaleMode = AutoScaleMode.Dpi;
@@ -246,7 +255,8 @@ internal sealed partial class ConverterWorkspace : UserControl
             index = _list.SelectedIndices.Count > 0 ? _list.SelectedIndices[0] : -1;
         ImageSourceItem? item = index >= 0 && index < _visible.Count ? _visible[index] : null;
         string? path = item?.Path;
-        if (path == _previewPath) { UpdateSelectedDetails(item); return; }
+        if (!_previewSettings.Visible) { UpdateSelectedDetails(item); return; }
+        if (path == _previewPath && item is not null) { UpdateSelectedDetails(item); return; }
         _previewPath = path; _pendingPreview = null; _generation++; _jobs.Cancel(_previewJob); _preview.SetImage(null);
         if (item is null) { _preview.Message = "Vyberte obrázek v seznamu"; _details.Text = "NÁHLED ZDROJE\n\nVyberte položku. Náhled zachovává poměr stran a orientaci EXIF."; }
         else
@@ -373,14 +383,17 @@ internal sealed partial class ConverterWorkspace : UserControl
     private void SaveSettings(ImageBatchSettings settings)
     {
         settings = _settings.ForStorage(settings);
-        if (_savedSettings == settings || _validation.ValidateOptions(settings.Conversion) is not null) return;
+        if ((_savedSettings == settings && _savedPreviewSettings == _previewSettings) || _validation.ValidateOptions(settings.Conversion) is not null) return;
         Directory.CreateDirectory(Path.GetDirectoryName(_settingsFile)!);
         string temporary = _settingsFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(temporary, System.Text.Json.JsonSerializer.Serialize(settings));
+            var document = JsonSerializer.SerializeToNode(settings)!.AsObject();
+            document["PreviewLayout"] = JsonSerializer.SerializeToNode(_previewSettings);
+            File.WriteAllText(temporary, document.ToJsonString());
             File.Move(temporary, _settingsFile, overwrite: true);
             _savedSettings = settings;
+            _savedPreviewSettings = _previewSettings;
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
