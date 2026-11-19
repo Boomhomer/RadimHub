@@ -41,7 +41,7 @@ internal sealed partial class ConverterWorkspace
         _surface.Controls.Add(_work);
         _settings.Visible = false; _surface.Controls.Add(_settings);
         _work.ColumnStyles.Add(new(SizeType.Percent, 100));
-        foreach (int height in new[] { 34, 44, 34, 28 }) _work.RowStyles.Add(new(SizeType.Absolute, height));
+        foreach (int height in new[] { 34, 46, 42, 28 }) _work.RowStyles.Add(new(SizeType.Absolute, height));
         _work.RowStyles.Add(new(SizeType.Percent, 100));
         foreach (int height in new[] { 24, 22, 38, 6 }) _work.RowStyles.Add(new(SizeType.Absolute, height));
         _work.Controls.Add(new Label { Text = "Vaše obrázky", Font = _titleFont, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);

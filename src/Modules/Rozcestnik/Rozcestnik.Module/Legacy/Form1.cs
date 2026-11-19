@@ -723,9 +723,9 @@ public partial class Form1 : UserControl
         }, (c, p) => { c.ForeColor = p.TextMuted; });
 
         _searchBox.Dock = DockStyle.None;
-        _searchBox.BorderStyle = BorderStyle.None;
+        _searchBox.BorderStyle = BorderStyle.FixedSingle;
         _searchBox.Font = UiTheme.CreateFont(10.5F);
-        UiTheme.Bind(this, _searchBox, "ForeColor", (c, p) => c.ForeColor = p.Text);
+        UiTheme.Bind(this, _searchBox, "ForeColor", (c, p) => { c.ForeColor = p.Text; ((IAccentControl)c).Accent = p.Accent; });
         UiTheme.Bind(this, _searchBox, "BackColor", (c, p) => c.BackColor = p.SurfaceMuted);
         _searchBox.PlaceholderText = "Hledat podle názvu nebo cesty…";
         _searchBox.Margin = Padding.Empty;
@@ -743,7 +743,7 @@ public partial class Form1 : UserControl
             int iconTop = Math.Max(0, (searchContainer.ClientSize.Height - searchIcon.Height) / 2);
             searchIcon.Location = new Point(iconLeft, iconTop);
 
-            int textHeight = _searchBox.PreferredHeight;
+            int textHeight = Math.Min(searchContainer.ClientSize.Height, _searchBox.LogicalToDeviceUnits(34));
             int textTop = Math.Max(0, (searchContainer.ClientSize.Height - textHeight) / 2);
             int textWidth = Math.Max(
                 1,

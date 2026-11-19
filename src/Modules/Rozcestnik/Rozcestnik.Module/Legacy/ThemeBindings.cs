@@ -81,6 +81,7 @@ internal static partial class UiTheme
             switch (c)
             {
                 case FieldSurface field:
+                    if (field.Content is RadimHub.Controls.IAccentControl editor) editor.Accent = p.Accent;
                     field.BackColor = p.Surface; field.BorderColor = field.ContainsFocus ? p.AccentInk : p.Border;
                     if (!Bindings.TryGetValue(field.Content, out _))
                     { field.Content.BackColor = p.Surface; field.Content.ForeColor = p.Text; }

@@ -19,19 +19,21 @@ internal static class FluentPaint
     internal static Color Edge(Control c, Color accent) => c.Focused && c.Enabled ? accent :
         Blend(c.BackColor, c.ForeColor, c.Enabled && c.ClientRectangle.Contains(c.PointToClient(Control.MousePosition)) ? 62 : 35);
 
-    internal static void Frame(Control c, Graphics g, Color edge, Color? surface = null)
+    internal static void Frame(Control c, Graphics g, Color edge, Color? surface = null, bool pressed = false)
     {
         if (c.Width < 8 || c.Height < 8) return;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        int inset = Math.Max(1, c.LogicalToDeviceUnits(1));
-        var box = Rectangle.Inflate(c.ClientRectangle, -inset, -inset);
-        var radius = new Size(c.LogicalToDeviceUnits(5), c.LogicalToDeviceUnits(5));
+        int inset = c.LogicalToDeviceUnits(pressed ? 3 : 2);
+        var box = Rectangle.Inflate(new Rectangle(0, 0, c.Width, c.Height), -inset, -inset);
+        if (box.Width < 2 || box.Height < 2) return;
+        int curve = Math.Min(c.LogicalToDeviceUnits(c is Button ? 22 : 15), Math.Min(box.Width, box.Height));
+        var radius = new Size(curve, curve);
         if (surface is Color color)
         {
             using var fill = new SolidBrush(color);
             g.FillRoundedRectangle(fill, box, radius);
         }
-        using var border = new Pen(edge, c.LogicalToDeviceUnits(c.Focused ? 2 : 1));
+        using var border = new Pen(edge, c.LogicalToDeviceUnits(c.Focused && c.Enabled ? 3 : 1));
         g.DrawRoundedRectangle(border, box, radius);
     }
 }
@@ -49,7 +51,7 @@ public class FluentButton : Button, IAccentControl
         FlatStyle = FlatStyle.Flat;
         UseVisualStyleBackColor = false;
         DoubleBuffered = true;
-        Size = new(112, 34);
+        Size = new(112, 36);
     }
     protected override void OnMouseEnter(EventArgs e) { Hovered = true; Invalidate(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { Hovered = false; Invalidate(); base.OnMouseLeave(e); }
@@ -69,7 +71,8 @@ public class FluentButton : Button, IAccentControl
         Color surface = !Enabled ? FluentPaint.Blend(parent, Parent?.ForeColor ?? ink, 10) :
             FluentPaint.Blend(fill, ink, Pressed ? 18 : Hovered ? 9 : 0);
         var edge = Focused && ShowFocusCues ? (fill == Accent ? ink : Accent) : FluentPaint.Blend(surface, ink, 32);
-        FluentPaint.Frame(this, g, edge, surface);
+        FluentPaint.Frame(this, g, edge, surface, Pressed && Enabled);
+        if (Pressed && Enabled) g.TranslateTransform(0, LogicalToDeviceUnits(1));
     }
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -78,32 +81,5 @@ public class FluentButton : Button, IAccentControl
         Color disabledText = Parent is Control owner ? FluentPaint.Blend(owner.BackColor, owner.ForeColor, 75) : SystemColors.GrayText;
         TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, Enabled ? ForeColor : disabledText,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-    }
-}
-
-public sealed class FluentTextBox : TextBox, IAccentControl
-{
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public Color Accent { get; set; } = SystemColors.Highlight;
-    public FluentTextBox() => BorderStyle = BorderStyle.FixedSingle;
-    [DllImport("user32.dll")] private static extern nint SendMessage(nint hwnd, uint msg, nint w, nint l);
-    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); SetMargins(); }
-    protected override void OnDpiChangedAfterParent(EventArgs e) { base.OnDpiChangedAfterParent(e); SetMargins(); }
-    private void SetMargins()
-    {
-        int margin = LogicalToDeviceUnits(5);
-        SendMessage(Handle, 0xD3, 3, margin | margin << 16); // EM_SETMARGINS
-    }
-    protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
-    protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
-    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); Invalidate(); }
-    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Invalidate(); }
-    protected override void WndProc(ref Message m)
-    {
-        base.WndProc(ref m);
-        if (m.Msg != 15 || !IsHandleCreated || Multiline || BorderStyle == BorderStyle.None || SystemInformation.HighContrast) return;
-        using var g = Graphics.FromHwnd(Handle);
-        using var pen = new Pen(FluentPaint.Edge(this, Accent), LogicalToDeviceUnits(Focused ? 2 : 1));
-        g.DrawLine(pen, 0, ClientSize.Height - 1, ClientSize.Width, ClientSize.Height - 1);
     }
 }

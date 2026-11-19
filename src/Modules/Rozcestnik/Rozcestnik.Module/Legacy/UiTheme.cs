@@ -36,6 +36,7 @@ internal static partial class UiTheme
 
     public static void StylePrimaryButton(RoundedButton button, Control owner)
     {
+        button.Primary = true;
         button.BackColor = Accent;
         button.ForeColor = ModulePalette.Light.AccentText;
         button.FlatStyle = FlatStyle.Flat;
@@ -1079,9 +1080,12 @@ internal sealed class FieldSurface : RoundedPanel
         content.BackColor = UiTheme.For(this).Surface;
         content.ForeColor = UiTheme.For(this).Text;
 
-        if (content is TextBox textBox)
+        if (content is IAccentControl editor)
         {
-            textBox.BorderStyle = BorderStyle.None;
+            Padding = Padding.Empty;
+            BorderWidth = 0;
+            editor.Accent = UiTheme.For(this).Accent;
+            if (content is TextBox textBox) textBox.BorderStyle = BorderStyle.FixedSingle;
         }
         else if (content is ComboBox comboBox)
         {
@@ -1097,6 +1101,7 @@ internal sealed class FieldSurface : RoundedPanel
 
     private void SetFocused(bool focused)
     {
+        if (_content is IAccentControl) return;
         BorderColor = focused ? UiTheme.For(this).Accent : UiTheme.For(this).Border;
         BorderWidth = focused ? 2 : 1;
         Invalidate();

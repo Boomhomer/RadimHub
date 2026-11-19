@@ -256,6 +256,14 @@ internal static class ModuleDesignTests
                 using var bitmap = Capture(form);
                 bitmap.Save(Path.Combine(directory, $"{name}-{theme}.png"), ImageFormat.Png);
             }
+            void Detail(Control control, string name)
+            {
+                using var window = Capture(shell);
+                var bounds = shell.RectangleToClient(control.RectangleToScreen(control.ClientRectangle));
+                bounds.Inflate(4, 4);
+                using var detail = window.Clone(Rectangle.Intersect(bounds, shell.ClientRectangle), PixelFormat.Format32bppArgb);
+                detail.Save(Path.Combine(directory, $"{name}-{theme}.png"), ImageFormat.Png);
+            }
             shell.SetTheme(theme);
             shell.ShowHome();
             Save(shell, "Shell");
@@ -269,7 +277,19 @@ internal static class ModuleDesignTests
             choice.DroppedDown = true;
             Application.DoEvents();
             Check(choice.DroppedDown && choice.Focused, "Focused selector did not open");
+            var popup = new ComboInfo { Size = Marshal.SizeOf<ComboInfo>() };
+            Check(GetComboBoxInfo(choice.Handle, ref popup), "Missing native popup");
+            Check(GetWindowRect(popup.List, out var area), "Missing popup bounds");
+            using (var bitmap = new Bitmap(area.Right-area.Left, area.Bottom-area.Top))
+            {
+                using var g = Graphics.FromImage(bitmap);
+                nint dc = g.GetHdc();
+                try { Check(PrintWindow(popup.List, dc, 0), "Popup capture failed"); }
+                finally { g.ReleaseHdc(dc); }
+                bitmap.Save(Path.Combine(directory, $"Combo-menu-{theme}.png"), ImageFormat.Png);
+            }
             choice.DroppedDown = false;
+            Detail(choice,"Combo");
             Check(!Descendants(shell).OfType<Button>().Single(b => b.Name == "StartBatch").Enabled,
                 "Empty workspace must expose the primary action as disabled");
             var slider = Descendants(shell).OfType<RadimHub.Controls.FluentSlider>().Single();
@@ -279,9 +299,47 @@ internal static class ModuleDesignTests
             SendMessage(slider.Handle, 0x101, 0x27, 0);
             Check(slider.Value == initial + slider.SmallChange, "Right arrow did not advance by SmallChange");
             slider.Value = initial;
+            int y = slider.Height / 2;
+            foreach (var (x, expected) in new[] { (0, slider.Minimum), (slider.Width, slider.Maximum) })
+            {
+                SendMessage(slider.Handle, 0x201, 1, x | y << 16);
+                SendMessage(slider.Handle, 0x202, 0, x | y << 16);
+                Check(slider.Value == expected, "Pointer did not reach slider endpoint");
+            }
+            slider.Value = 50;
+            Detail(slider, "Slider");
+            using (var pixels = Capture(shell))
+            {
+                var bounds = shell.RectangleToClient(slider.RectangleToScreen(slider.ClientRectangle));
+                int mid = bounds.Top + bounds.Height / 2;
+                int trackX = bounds.Left + bounds.Width / 4;
+                int thumbX = bounds.Left + bounds.Width / 2 - 1;
+                int[] Rows(int x) => Enumerable.Range(bounds.Top, bounds.Height)
+                    .Where(row => pixels.GetPixel(x, row).ToArgb() == slider.Accent.ToArgb()).ToArray();
+                var rail = Rows(trackX);
+                var thumb = Rows(thumbX);
+                Check(rail.Length >= 3 && thumb.Length > 0, "Missing active track or thumb");
+                Check(thumb.Last() - thumb.First() >= slider.LogicalToDeviceUnits(21), "Thumb too small");
+                Check(Math.Abs(thumb.First() + thumb.Last() - rail.First() - rail.Last()) <= 3, "Thumb and rail axes differ");
+                Check(pixels.GetPixel(bounds.Right - bounds.Width / 4, mid).ToArgb() != slider.Accent.ToArgb(),
+                    "Active and remaining rail are indistinguishable");
+            }
+            SendMessage(slider.Handle, 0x201, 1, (slider.Width / 2 + 4) | y << 16);
+            Check(slider.Value == 50, "Grabbing the thumb off-center changed the value");
+            SendMessage(slider.Handle, 0x200, 1, slider.Width | y << 16);
+            SendMessage(slider.Handle, 0x202, 0, slider.Width | y << 16);
+            Check(slider.Value == slider.Maximum, "Captured drag did not reach the maximum");
+            slider.Value = initial;
+            slider.Enabled = false;
+            Detail(slider, "Slider-disabled");
+            slider.Enabled = true;
+            var input = Descendants(shell).OfType<TextBox>().Single(t => t.Name == "ImageSearch");
+            input.Focus();
+            Detail(input.Parent!, "Input");
             var advanced = Descendants(shell).OfType<Button>().Single(b => b.Name == "AdvancedSettings");
             typeof(Control).GetMethod("OnMouseEnter", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(advanced, [EventArgs.Empty]);
             Save(shell, "ImageConverter");
+            Detail(advanced,"Button-hover");
             shell.BeginInvoke(() =>
             {
                 var dialog = shell.OwnedForms.Single(f => f.Name == "AdvancedSettingsDialog");
@@ -296,9 +354,37 @@ internal static class ModuleDesignTests
                 finally { dialog.Close(); }
             });
             advanced.PerformClick();
+            using var specimen = new Form { ClientSize = new(484, 138), Text = "RadimHub",
+                ShowInTaskbar = false, BackColor = slider.BackColor, ForeColor = input.ForeColor, Font = input.Font };
+            var primary = new RadimHub.Controls.FluentButton { Text = "Použít", Primary = true,
+                Accent = slider.Accent, ForeColor = theme == HubTheme.Dark ? Color.Black : Color.White, Bounds = new(12, 12, 132, 38) };
+            var secondary = new RadimHub.Controls.FluentButton { Text = "Procházet…", Bounds = new(154, 12, 148, 38),
+                BackColor = input.BackColor, ForeColor = input.ForeColor, Accent = slider.Accent };
+            var disabled = new RadimHub.Controls.FluentButton { Text = "Nedostupné", Enabled = false, Bounds = new(312, 12, 152, 38) };
+            var check = new RadimHub.Controls.FluentCheckBox { Text = "Zachovat strukturu", Checked = true,
+                Accent = slider.Accent, Bounds = new(12, 62, 216, 40) };
+            var radio = new RadimHub.Controls.FluentRadioButton { Text = "Vybraná složka", Checked = true,
+                Accent = slider.Accent, Bounds = new(236, 62, 226, 40) };
+            specimen.Controls.AddRange([primary, secondary, disabled, check, radio]);
+            specimen.Show(shell);
+            primary.Focus();
+            SendMessage(primary.Handle, 0x100, 0x20, 0);
+            Save(specimen, "Buttons-selection-pressed");
+            SendMessage(primary.Handle, 0x101, 0x20, 0);
+            check.Focus();
+            SendMessage(check.Handle, 0x100, 0x20, 0);
+            SendMessage(check.Handle, 0x101, 0x20, 0);
+            Check(!check.Checked && radio.Checked, "Keyboard checkbox toggle affected selection state");
         }
     }
     [DllImport("user32.dll")] private static extern nint SendMessage(nint hwnd, uint message, nint w, nint l);
+    [StructLayout(LayoutKind.Sequential)] private struct NativeRect { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] private struct ComboInfo
+    {
+        public int Size; public NativeRect Item, Button; public uint State; public nint Combo, Edit, List;
+    }
+    [DllImport("user32.dll")] private static extern bool GetComboBoxInfo(nint hwnd, ref ComboInfo info);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(nint hwnd, out NativeRect rect);
     private static void Screenshots(string directory)
     {
         Directory.CreateDirectory(directory); using var session = new Session();
