@@ -9,6 +9,14 @@ a použijte namespace `RadimHub.Controls`. K dispozici jsou `FluentButton`,
 `FluentRadioButton`. Hodnoty, výběr, klávesové události, pořadí Tab a
 výchozí akce dialogů se nastavují přes obvyklé vlastnosti WinForms.
 
+Pro neutrální barvy použijte `ControlTokens.For(dark)`. `Canvas` patří pozadí
+pracovní plochy, `Panel` běžnému povrchu a `Raised` zvýšenému povrchu.
+Pro popisky a zástupný text slouží `Text` a `Muted`. Základní výška pole
+je 36 logických pixelů, vodorovné odsazení textového pole 12 a poloměr
+rohů rámečku 6. Sdílené prvky přepočítávají tyto rozměry podle DPI.
+Neplatnou hodnotu označte přes `FluentTextBox.InvalidInput` a ponechte
+uživateli dostupný text s vysvětlením chyby.
+
 Při aplikaci motivu nastavte podklad a text podle palety plochy a
 `IAccentControl.Accent` podle identity modulu. Primární akci zvýrazněte
 akcentním povrchem a kontrastním textem. Pro tlačítko s vlastní ikonou lze

@@ -36,7 +36,7 @@ internal sealed class ConverterSettingsPanel : Panel
     private bool _ready;
     private readonly Dictionary<Control, Label> _captions = new();
     private readonly ComboBox _location = Choice("OutputLocation", "Do vybrané složky", "Do podsložky u originálů", "Přímo vedle originálů");
-    private readonly TextBox _subfolder = new FluentTextBox() { Name = "OutputSubfolder", Text = "Converted" };
+    private readonly FluentTextBox _subfolder = new() { Name = "OutputSubfolder", Text = "Converted" };
     private readonly CheckBox _tree = Check("PreserveTree", "Zachovat strukturu zdrojových složek");
     private readonly ComboBox _fill = Choice("PaddingColor", "Bílá", "Černá", "Průhledná");
     private readonly Label _formatHint = new ConverterLabel { Text = "Kvalitu tohoto formátu upravíte posuvníkem v hlavním okně.", AutoSize = true, MaximumSize = new(360, 0) };
@@ -161,6 +161,7 @@ internal sealed class ConverterSettingsPanel : Panel
         ShowField(_gps, metadata); ShowField(_directory, directory);
         _tree.Enabled = directory;
         ShowField(_subfolder, _location.SelectedIndex == 1);
+        _subfolder.InvalidInput = !ImageBatchSettings.ValidSubfolder(_subfolder.Text);
         _captions[_quality].Text = $"Kvalita · {_quality.Value}";
         Settings = new()
         {

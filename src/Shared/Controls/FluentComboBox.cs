@@ -32,11 +32,11 @@ public sealed class FluentComboBox : ComboBox, IAccentControl
     protected override void OnDropDownClosed(EventArgs e) { base.OnDropDownClosed(e); Invalidate(); }
     protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); Invalidate(); }
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Invalidate(); }
-    public FluentComboBox() { DrawMode = DrawMode.OwnerDrawFixed; FlatStyle = FlatStyle.Flat; ItemHeight = Font.Height + LogicalToDeviceUnits(15); }
+    public FluentComboBox() { DrawMode = DrawMode.OwnerDrawFixed; FlatStyle = FlatStyle.Flat; ItemHeight = Font.Height + LogicalToDeviceUnits(ControlTokens.Height - 20); }
     protected override void OnFontChanged(EventArgs e)
-    { base.OnFontChanged(e); ItemHeight = Font.Height + LogicalToDeviceUnits(15); }
+    { base.OnFontChanged(e); ItemHeight = Font.Height + LogicalToDeviceUnits(ControlTokens.Height - 20); }
     protected override void OnDpiChangedAfterParent(EventArgs e)
-    { base.OnDpiChangedAfterParent(e); ItemHeight = Font.Height + LogicalToDeviceUnits(15); }
+    { base.OnDpiChangedAfterParent(e); ItemHeight = Font.Height + LogicalToDeviceUnits(ControlTokens.Height - 20); }
     protected override void WndProc(ref Message message)
     {
         base.WndProc(ref message);
@@ -47,12 +47,11 @@ public sealed class FluentComboBox : ComboBox, IAccentControl
         int inset = LogicalToDeviceUnits(4), button = LogicalToDeviceUnits(30);
         graphics.Clear(Parent?.BackColor ?? BackColor);
         FluentPaint.Frame(this, graphics, FluentPaint.Edge(this, Accent), BackColor);
-        TextRenderer.DrawText(graphics, Text, Font, Rectangle.FromLTRB(LogicalToDeviceUnits(12), inset / 2, Width - button - inset, Height - inset / 2),
+        TextRenderer.DrawText(graphics, Text, Font, Rectangle.FromLTRB(LogicalToDeviceUnits(ControlTokens.PaddingX), inset / 2, Width - button - inset, Height - inset / 2),
             Enabled ? ForeColor : FluentPaint.Blend(BackColor, ForeColor, 70),
             TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         Rectangle well = new(Width - button - inset - 2, inset + 1, button, Height - 2 * inset - 2);
-        using var chip = new SolidBrush(FluentPaint.Blend(BackColor, Accent, DroppedDown ? 28 : 12));
-        graphics.FillRoundedRectangle(chip, well, new Size(inset + 2, inset + 2));
+
         int x = well.Left + well.Width / 2, y = well.Top + well.Height / 2, half = LogicalToDeviceUnits(4);
         int dy = DroppedDown ? -half / 2 : half / 2;
         using var pen = new Pen(Enabled ? ForeColor : SystemColors.GrayText, LogicalToDeviceUnits(2))
@@ -62,7 +61,7 @@ public sealed class FluentComboBox : ComboBox, IAccentControl
     protected override void OnDrawItem(DrawItemEventArgs e)
     {
         bool selected = (e.State & DrawItemState.Selected) != 0;
-        Color fillColor = selected ? SystemInformation.HighContrast ? SystemColors.Highlight : FluentPaint.Blend(BackColor, Accent, 28) : BackColor;
+        Color fillColor = selected ? SystemInformation.HighContrast ? SystemColors.Highlight : FluentPaint.Blend(BackColor, Accent, 48) : BackColor;
         Color textColor = selected && SystemInformation.HighContrast ? SystemColors.HighlightText : Enabled ? ForeColor : SystemColors.GrayText;
         using var background = new SolidBrush(BackColor);
         e.Graphics.FillRectangle(background, e.Bounds);
@@ -71,7 +70,7 @@ public sealed class FluentComboBox : ComboBox, IAccentControl
         if (row.Width < 1 || row.Height < 1) return;
         if (selected)
         {
-            using var highlight = new SolidBrush(fillColor);
+            using var highlight = new System.Drawing.Drawing2D.LinearGradientBrush(row, FluentPaint.Blend(fillColor, Accent, 20), fillColor, 90f);
             e.Graphics.FillRoundedRectangle(highlight, row, new Size(6, 6));
         }
         int gutter = LogicalToDeviceUnits(22);

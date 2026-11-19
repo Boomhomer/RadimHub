@@ -363,13 +363,14 @@ internal sealed partial class ConverterWorkspace : UserControl
     internal void ApplyTheme(HubTheme theme)
     {
         var colors = ThemeColors.For(theme); bool dark = _dark = theme == HubTheme.Dark;
-        Color background = dark ? Color.FromArgb(16, 29, 43) : Color.FromArgb(244, 247, 250);
-        Color surface = dark ? Color.FromArgb(29, 46, 64) : Color.White;
+        var tokens = ControlTokens.For(dark);
+        Color background = tokens.Canvas;
+        Color surface = tokens.Panel;
         Color accent = ModuleIdentity.For("ImageConverter").AccentFor(dark);
         void Paint(Control control)
         {
             control.BackColor = control is TextBoxBase or ComboBox or NumericUpDown or ListView or Button or ConverterPreview ? surface : background;
-            control.ForeColor = control.Enabled ? colors.Text : colors.Muted;
+            control.ForeColor = control.Enabled ? tokens.Text : tokens.Muted;
             if (control is IAccentControl themed) themed.Accent = accent;
             if (control is Button button) { button.FlatStyle = FlatStyle.Flat; button.FlatAppearance.BorderColor = accent; }
             if (control is ConverterBrandPanel) control.ForeColor = ModuleIdentity.For("ImageConverter").Ink(dark);
@@ -377,7 +378,7 @@ internal sealed partial class ConverterWorkspace : UserControl
             control.Invalidate();
         }
         if (_settingsDialog is not null) Paint(_settingsDialog);
-        Paint(this); BackColor = colors.Background; ThemeBatchDialogs(theme); ThemeLayout(accent, colors);
+        Paint(this); BackColor = background; ThemeBatchDialogs(theme); ThemeLayout(accent, colors);
     }
     private void SaveSettings(ImageBatchSettings settings)
     {

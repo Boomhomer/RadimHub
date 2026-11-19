@@ -283,7 +283,7 @@ internal static class Program
             UserControl screen = module.Screen;
             Draft(screen).Text = "Rozpracováno";
             module.ApplyTheme(HubTheme.Light);
-            Check(screen.BackColor == ThemeColors.For(HubTheme.Light).Background);
+            Check(screen.BackColor == RadimHub.Controls.ControlTokens.Light.Canvas);
             module.Initialize(new(temp.Root, tasks, CancellationToken.None));
             Check(ReferenceEquals(screen, module.Screen) && Draft(screen).Text == "Rozpracováno");
             Check(module.Info.Version == "0.2.0");
@@ -351,7 +351,7 @@ internal static class Program
         form.OpenModule("Rozcestnik"); Check(Draft(a.Screen).Text == "Česká poznámka");
         form.OpenModule("ImageConverter"); Check(Draft(b.Screen).Text == "Jiný koncept");
         form.SetTheme(HubTheme.Light); Check(a.Screen.BackColor == global::Rozcestnik.UiTheme.Canvas);
-        form.SetTheme(HubTheme.Dark); Check(b.Screen.BackColor == ThemeColors.For(HubTheme.Dark).Background);
+        form.SetTheme(HubTheme.Dark); Check(b.Screen.BackColor == RadimHub.Controls.ControlTokens.Dark.Canvas);
         form.Close(); Pump(() => form.IsDisposed);
         using var againTasks = new TaskService();
         using var againHost = new ModuleHost([NewRozcestnik(),new ImageConverterModule()],new(temp.Root),againTasks);

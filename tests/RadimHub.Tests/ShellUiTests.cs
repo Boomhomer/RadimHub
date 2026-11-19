@@ -65,7 +65,7 @@ internal static class ShellUiTests
             Check(Home(form).Cards.All(card => card.Palette == palette), "Card palette not updated");
             Check(module.Screen.BackColor == global::Rozcestnik.ModulePalette.For(theme).Canvas,
                 "Rozcestnik did not apply its own palette");
-            Check(converter.Screen.BackColor == ThemeColors.For(theme).Background, "Module ApplyTheme not called");
+            Check(converter.Screen.BackColor == RadimHub.Controls.ControlTokens.For(theme == HubTheme.Dark).Canvas, "Module ApplyTheme not called");
             Check(Descendants(form).OfType<HubHeader>().Single().BackColor.ToArgb() == palette.Chrome.ToArgb(), "Header palette mismatch");
         }
     });

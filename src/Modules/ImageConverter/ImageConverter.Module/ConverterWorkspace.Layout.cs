@@ -207,7 +207,7 @@ internal sealed partial class ConverterWorkspace
     }
     private void ThemeLayout(Color accent, ThemeColors colors)
     {
-        Color surface = _dark ? Color.FromArgb(29, 46, 64) : Color.White;
+        Color surface = RadimHub.Controls.ControlTokens.For(_dark).Panel;
         _startBatch.BackColor = accent; _startBatch.ForeColor = _dark ? Color.FromArgb(16, 29, 43) : Color.White;
         _startBatch.FlatAppearance.BorderColor = accent;
         _progress.ForeColor = accent; _phase.ForeColor = accent;

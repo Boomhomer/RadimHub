@@ -91,8 +91,11 @@ public sealed class FluentSlider : TrackBar, IAccentControl
             g.FillEllipse(brush, center.X - radius, center.Y - radius, radius * 2, radius * 2);
         }
         if (Focused || hot) Disc(Radius + LogicalToDeviceUnits(3), Focused ? active : FluentPaint.Blend(BackColor, active, 40));
-        Disc(Radius, BackColor);
-        Disc(Radius - LogicalToDeviceUnits(2), active);
-        Disc(Radius * (dragging ? .35f : .46f), active.GetBrightness() > .6f ? Color.FromArgb(28, 35, 45) : Color.White);
+        Disc(Radius, Enabled ? Color.White : ControlTokens.On(BackColor).Muted);
+        float inner = Math.Max(1, Radius - LogicalToDeviceUnits(2));
+        var thumb = new RectangleF(center.X - inner, center.Y - inner, 2 * inner, 2 * inner);
+        using var enamel = new LinearGradientBrush(thumb, FluentPaint.Blend(active, Color.White, hot ? 42 : 28),
+            FluentPaint.Blend(active, Color.Black, dragging ? 25 : 8), 90f);
+        g.FillEllipse(enamel, thumb);
     }
 }

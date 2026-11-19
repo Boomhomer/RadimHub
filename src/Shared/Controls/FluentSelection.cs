@@ -13,7 +13,8 @@ internal static class SelectionGlyph
         bool selected = state != CheckState.Unchecked;
         Color fill = !control.Enabled ? FluentPaint.Blend(control.BackColor, control.ForeColor, 25) :
             selected ? accent : control.BackColor;
-        using var brush = new SolidBrush(fill);
+        using var brush = new LinearGradientBrush(glyph, FluentPaint.Blend(fill, Color.White, selected ? 23 : 8),
+            FluentPaint.Blend(fill, Color.Black, 8), 90f);
         using var edge = new Pen(FluentPaint.Edge(control, accent), control.LogicalToDeviceUnits(1));
         var radius = new Size(control.LogicalToDeviceUnits(5), control.LogicalToDeviceUnits(5));
         if (radio) { g.FillEllipse(brush, glyph); g.DrawEllipse(edge, glyph); }

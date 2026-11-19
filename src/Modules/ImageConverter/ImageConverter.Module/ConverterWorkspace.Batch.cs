@@ -279,7 +279,7 @@ internal sealed partial class ConverterWorkspace
         var colors = ThemeColors.For(theme);
         void Paint(Control control)
         {
-            control.BackColor = control is TextBoxBase ? (_dark ? Color.FromArgb(29, 46, 64) : Color.White) : BackColor;
+            control.BackColor = control is TextBoxBase ? (RadimHub.Controls.ControlTokens.For(_dark).Panel) : BackColor;
             control.ForeColor = colors.Text;
             foreach (Control child in control.Controls) Paint(child);
         }

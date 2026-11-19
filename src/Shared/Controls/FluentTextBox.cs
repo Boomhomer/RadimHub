@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 
 namespace RadimHub.Controls;
@@ -9,6 +9,13 @@ public sealed class FluentTextBox : TextBox, IAccentControl
 {
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color Accent { get; set; } = SystemColors.Highlight;
+    private bool invalid;
+    [DefaultValue(false)]
+    public bool InvalidInput
+    {
+        get => invalid;
+        set { if (invalid != value) { invalid = value; RefreshFrame(); } }
+    }
     private bool Framed => !Multiline && BorderStyle != BorderStyle.None && !SystemInformation.HighContrast;
     protected override CreateParams CreateParams
     {
@@ -23,7 +30,7 @@ public sealed class FluentTextBox : TextBox, IAccentControl
     {
         AutoSize = false;
         BorderStyle = BorderStyle.FixedSingle;
-        Height = 34;
+        Height = ControlTokens.Height;
     }
     [StructLayout(LayoutKind.Sequential)]
     private struct Rect { public int Left, Top, Right, Bottom; }
@@ -50,7 +57,8 @@ public sealed class FluentTextBox : TextBox, IAccentControl
         g.ExcludeClip(client);
         using var backdrop = new SolidBrush(Parent.BackColor);
         g.FillRectangle(backdrop, 0, 0, Width, Height);
-        FluentPaint.Frame(this, g, FluentPaint.Edge(this, Accent), BackColor);
+        Color edge = invalid && Enabled ? ControlTokens.On(BackColor).Error : FluentPaint.Edge(this, Accent);
+        FluentPaint.Frame(this, g, edge, BackColor, flatFill: true);
         g.Restore(state);
     }
     protected override void WndProc(ref Message m)
@@ -58,7 +66,7 @@ public sealed class FluentTextBox : TextBox, IAccentControl
         if (Framed && m.Msg == 0x83 && m.LParam != 0) // WM_NCCALCSIZE: first RECT in either message form
         {
             var r = Marshal.PtrToStructure<Rect>(m.LParam);
-            int dx = Math.Min(LogicalToDeviceUnits(10), Math.Max(0, (r.Right - r.Left - 1) / 2));
+            int dx = Math.Min(LogicalToDeviceUnits(ControlTokens.PaddingX), Math.Max(0, (r.Right - r.Left - 1) / 2));
             int dy = Math.Max(0, (r.Bottom - r.Top - Font.Height - 2) / 2);
             r.Left += dx; r.Right -= dx; r.Top += dy; r.Bottom -= dy;
             Marshal.StructureToPtr(r, m.LParam, false);
@@ -66,6 +74,13 @@ public sealed class FluentTextBox : TextBox, IAccentControl
         }
         base.WndProc(ref m);
         if (!Framed || !IsHandleCreated || Parent == null) return;
+        if (m.Msg == 15 && !Focused && TextLength == 0 && PlaceholderText.Length > 0)
+        {
+            using var g = Graphics.FromHwnd(Handle);
+            g.Clear(BackColor);
+            TextRenderer.DrawText(g, PlaceholderText, Font, ClientRectangle, ControlTokens.On(BackColor).Muted,
+                TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
         if (m.Msg == 0x85)
         {
             nint dc = GetWindowDC(Handle);
