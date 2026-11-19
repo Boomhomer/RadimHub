@@ -41,7 +41,7 @@ internal static class Validation
         Require(o.WhiteBorderTrim!.Padding is >= 0 and <= 16_384 && o.WhiteBorderTrim.Threshold > 0,
             ImageErrorCode.InvalidOptions, "Neplatný práh nebo odsazení bílého ořezu.");
         var r = o.Resize!;
-        Require(Enum.IsDefined(r.Mode), ImageErrorCode.InvalidOptions, "Neznámý režim změny rozměrů.");
+        Require(Enum.IsDefined(r.Mode) && Enum.IsDefined(r.Anchor), ImageErrorCode.InvalidOptions, "Neznámý režim změny rozměrů.");
         bool valid = r.Mode switch
         {
             ImageResizeMode.None => r.Width is null && r.Height is null && r.Percent is null && !r.AllowUpscale,

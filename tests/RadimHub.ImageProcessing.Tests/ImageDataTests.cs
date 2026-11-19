@@ -64,6 +64,13 @@ internal static class ImageDataTests
             using var cropped=await ConversionTests.Convert(new() { Format=ImageFileFormat.Png,
                 Resize=new() { Mode=ImageResizeMode.FillCrop,Width=100,Height=100 } },path);
             Require(Pixel(cropped,2,2).G>245&&Pixel(cropped,97,97).G>245);
+            foreach (var anchor in new[] { CropAnchor.TopLeft, CropAnchor.BottomRight })
+            {
+                using var edge = await ConversionTests.Convert(new() { Format = ImageFileFormat.Png,
+                    Resize = new() { Mode = ImageResizeMode.FillCrop, Width = 100, Height = 100, Anchor = anchor } }, path);
+                var pixel = Pixel(edge, 50, 50);
+                Require(anchor == CropAnchor.TopLeft ? pixel.R > 245 && pixel.B < 10 : pixel.B > 245 && pixel.R < 10);
+            }
         });
         await suite.Run("B3 alpha-aware resize has no hidden-blue halo",async () =>
         {

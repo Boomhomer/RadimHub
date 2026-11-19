@@ -12,6 +12,19 @@ public sealed partial class ImageProcessor
         _limits = limits ?? new(); Validation.Limits(_limits);
     }
 
+    /// <summary>Predicts oriented output dimensions. Returns null for invalid geometry or content-dependent trimming.</summary>
+    public (int Width, int Height)? PredictSize(ImageInformation source, ImageConversionOptions options)
+    {
+        if (ValidateOptions(options) is not null || options.WhiteBorderTrim.Enabled) return null;
+        try
+        {
+            var size = ImageTransforms.ScaledSize(source.OrientedWidth, source.OrientedHeight, options.Resize, _limits);
+            return options.Resize.Mode is ImageResizeMode.FillCrop or ImageResizeMode.Pad
+                ? (options.Resize.Width!.Value, options.Resize.Height!.Value) : size;
+        }
+        catch (ProcessingFailure) { return null; }
+    }
+
     /// <summary>Pure validation shared with hosts preparing an options snapshot.</summary>
     public ImageProcessingError? ValidateOptions(ImageConversionOptions options)
     {

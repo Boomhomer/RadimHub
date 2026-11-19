@@ -69,9 +69,8 @@ internal static class ImageTransforms
         image.ResetPage(); token.ThrowIfCancellationRequested();
     }
 
-    internal static void Resize(MagickImage image, ImageResizeOptions options, ImageProcessingLimits limits, CancellationToken token)
+    internal static (int Width, int Height) ScaledSize(int width, int height, ImageResizeOptions options, ImageProcessingLimits limits)
     {
-        int width = (int)image.Width, height = (int)image.Height;
         double factor = options.Mode switch
         {
             ImageResizeMode.None => 1,
@@ -100,6 +99,13 @@ internal static class ImageTransforms
             { h = options.Height.Value; w = (int)(((long)width * h + height - 1) / height); }
         }
         Validation.Dimensions(w, h, limits);
+        return (w, h);
+    }
+
+    internal static void Resize(MagickImage image, ImageResizeOptions options, ImageProcessingLimits limits, CancellationToken token)
+    {
+        int width = (int)image.Width, height = (int)image.Height;
+        var (w, h) = ScaledSize(width, height, options, limits);
         token.ThrowIfCancellationRequested();
         if (w != width || h != height)
         {
@@ -115,8 +121,12 @@ internal static class ImageTransforms
                 if (options.PaddingColor.A < 255 && !image.HasAlpha) image.Alpha(AlphaAction.Set);
                 image.Extent((uint)options.Width.Value, (uint)options.Height.Value, Gravity.Center, Color(options.PaddingColor));
             }
-            else image.Crop(new MagickGeometry((w - options.Width.Value) / 2, (h - options.Height.Value) / 2,
-                (uint)options.Width.Value, (uint)options.Height.Value));
+            else
+            {
+                int Offset(int excess) => options.Anchor switch { CropAnchor.TopLeft => 0, CropAnchor.BottomRight => excess, _ => excess / 2 };
+                image.Crop(new MagickGeometry(Offset(w - options.Width.Value), Offset(h - options.Height.Value),
+                    (uint)options.Width.Value, (uint)options.Height.Value));
+            }
             image.ResetPage(); token.ThrowIfCancellationRequested();
         }
     }

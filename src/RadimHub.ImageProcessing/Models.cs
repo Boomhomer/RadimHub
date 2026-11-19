@@ -4,6 +4,7 @@ namespace RadimHub.ImageProcessing;
 
 public enum ImageFileFormat { Jpeg, Png, WebP, Avif }
 public enum ImageResizeMode { None, Fit, Width, Height, Percentage, Pad, FillCrop }
+public enum CropAnchor { Center, TopLeft, BottomRight }
 public enum ImageMetadataMode { Remove, Preserve }
 public enum ImageErrorCode
 {
@@ -26,6 +27,7 @@ public sealed record ImageResizeOptions
     public int? Height { get; init; }
     public double? Percent { get; init; }
     public bool AllowUpscale { get; init; }
+    public CropAnchor Anchor { get; init; }
     public RgbaColor PaddingColor { get; init; } = RgbaColor.White;
 }
 
