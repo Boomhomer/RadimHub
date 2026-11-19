@@ -240,7 +240,7 @@ internal static class Program
     private static void Versions()
     {
         using var a = NewRozcestnik(); using var b = new ImageConverterModule();
-        Check(a.Info.Version == "1.11.0" && b.Info.Version == "0.1.0");
+        Check(a.Info.Version == "1.11.0" && b.Info.Version == "0.2.0");
         Check(ComponentVersion.Of(typeof(MainForm)) == "0.2.0");
         Check(ComponentVersion.Of(typeof(ModuleHost)) == "0.1.0");
         Check(ComponentVersion.Of(typeof(IModule)) == "0.1.0");
@@ -279,7 +279,7 @@ internal static class Program
             Check(screen.BackColor == ThemeColors.For(HubTheme.Light).Background);
             module.Initialize(new(temp.Root, tasks, CancellationToken.None));
             Check(ReferenceEquals(screen, module.Screen) && Draft(screen).Text == "Rozpracováno");
-            Check(module.Info.Version == "0.1.0");
+            Check(module.Info.Version == "0.2.0");
             module.ShutdownAsync(CancellationToken.None).GetAwaiter().GetResult();
             module.Dispose(); Check(screen.IsDisposed);
         }

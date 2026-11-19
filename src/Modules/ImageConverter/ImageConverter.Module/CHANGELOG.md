@@ -1,12 +1,19 @@
 # Image Converter
 
+## 0.2.0
+
+- Dávkové konverze podporují průběh, zrušení, opakování vybraných chyb a export výsledků do CSV.
+- Rozšířená nastavení sdružují kompresi, rozměry, ořez, metadata a organizaci výstupu.
+- Převod podporuje JPEG, PNG, WebP, AVIF, BMP, statický GIF a klasický TIFF včetně vícestránkových dokumentů.
+- Výsledky lze uložit do podsložky u každého originálu, do vybrané složky s volitelným zachováním struktury nebo přímo vedle originálů.
+- Sestavení je určeno pro místní testování na Windows x64. Pro veřejnou distribuci nadále platí [podmínky pro nativní knihovny](../../../../docs/IMAGE_CONVERTER_RC_DISTRIBUTION.md). Produkční zápis na SMB zůstává nepodporovaný.
+
 ## 0.1.0
 
 - E2: lokální Windows x64 kandidát pro cílovou 0.2.0. Publish používá
   původní Magick.NET 15.1.0, uživatelský návod D3b a distribuční doprovod.
   E1a odmítá nebezpečné CSV buňky před publikací reportu; E1b doložila
-  samostatnou uživatelskou náhradu libheif v přelinkované DLL. Verze se mění
-  až po schválení distribuce.
+  samostatnou uživatelskou náhradu libheif v přelinkované DLL.
 
 - D3b: Stav je viditelný hned za názvem souboru; deaktivované popisky
   nastavení zachovávají kontrast. Výsledkový screenshot čeká také na nový

@@ -1,7 +1,6 @@
 # RadimHub Shell 0.2.0
 
-**Lokální kandidát Image Converteru pro 0.2.0** zachovává produktovou verzi
-0.1.0 do schválení distribuce. [Instalace a ovládání D3b](docs/IMAGE_CONVERTER_USER_GUIDE.md)
+**Image Converter 0.2.0** je k dispozici pro místní testování. [Instalace a ovládání D3b](docs/IMAGE_CONVERTER_USER_GUIDE.md)
 popisují práci s dávkou, kolizemi a CSV. Výsledky a rozhodnutí o vydání jsou
 v [reportu E2](docs/IMAGE_CONVERTER_PHASE_E2.md).
 
@@ -9,7 +8,7 @@ Osobní pracovní centrum pro Windows 11, C# / .NET 10 / WinForms.
 Integrovaný Rozcestník má verzi 1.11.0 (zdroj 1.8.0), synchronizuje motiv se Shellem
 a používá společnou vizuální identitu Hero / Background / Compact.
 Shell 0.2.0 přináší nové prostředí a vizuální identity modulů.
-Core, Contracts a Image Converter zůstávají 0.1.0.
+Core a Contracts zůstávají 0.1.0.
 Rozcestník po otevření karty používá původní osobní links.json; nejde o import kopie.
 Před použitím čtěte docs/ROZCESTNIK_INTEGRATION.md včetně hranic souběhové ochrany.
 
@@ -97,14 +96,14 @@ včetně skrytých a fullwidth variant; chyba uvede řádek a sloupec. Hodnoty
 se nikdy automaticky nemění. Nejde o záruku všech tabulkových aplikací.
 Raw režim ani XLSX nejsou dostupné. [Report E1a](docs/IMAGE_CONVERTER_PHASE_E1A.md)
 popisuje ochranu a [distribuční rozhodnutí](docs/IMAGE_CONVERTER_NATIVE_DISTRIBUTION_DECISION.md)
-otevřené podmínky vydání. Image Converter zůstává 0.1.0.
+otevřené podmínky vydání.
 [Report D3 a skutečné snímky](docs/IMAGE_CONVERTER_PHASE_D3.md) dokumentují
 redesign při zachování enginu, pravidel souborů a verze 0.1.0.
 [Korekce D3b](docs/IMAGE_CONVERTER_PHASE_D3B.md) řeší viditelnost Stavu,
 kontrast deaktivovaných popisků a ověření dokončeného screenshotu.
 [Integrační ověření E1](docs/IMAGE_CONVERTER_PHASE_E1.md) přebírá hotové regrese,
 doplňuje smíšenou zátěž a eviduje otevřená CSV, distribuční a kvalifikační rozhodnutí.
-Verze modulu zůstává 0.1.0; E1 není vydání 0.2.0.
+V etapě E1 měl modul verzi 0.1.0.
 Nastavení mění motiv; geometrie okna se ukládá při ukončení. O aplikaci ukazuje verze všech komponent.
 
 Struktura: `src/RadimHub.Shell`, `src/RadimHub.Core`, `src/RadimHub.Contracts`,

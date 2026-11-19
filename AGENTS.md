@@ -1,5 +1,13 @@
 # Pracovní prostředí RadimHubu
 
+## Verzování
+
+- Shell a každý modul verzuj nezávisle podle `MAJOR.MINOR.PATCH` ve vlastním projektu.
+- Zvyš `PATCH` při opravě chyby bez významné změny funkcionality, `MINOR` při nové funkci nebo významném rozšíření a `MAJOR` při zásadní nekompatibilní změně.
+- Verzi zvyš při dokončení a schválení odpovídající etapy a aktualizuj příslušný `CHANGELOG.md`. Samotný commit není důvodem ke zvýšení verze. Ostatní komponenty přečísluj pouze tehdy, mají-li vlastní důvod ke změně.
+
+## Práce v repozitáři
+
 - Při tvorbě každého modulu dodržuj [designový standard modulů](docs/MODULE_DESIGN_GUIDELINES.md) včetně povinné vizuální kontroly před dokončením.
 
 - Jediným pracovním kořenem je aktuální kořen existujícího Git repozitáře RadimHub, ověřený pomocí `git rev-parse --show-toplevel`. Repozitář může být na různých počítačích umístěn v různých adresářích. Bez výslovného souhlasu nevytvářej další klony, worktree ani paralelní pracovní kopie. Všechny buildy a pracovní artefakty ukládej do existujících ignorovaných adresářů uvnitř aktuálního repozitáře.

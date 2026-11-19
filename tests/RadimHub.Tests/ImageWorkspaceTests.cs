@@ -73,7 +73,7 @@ internal static class ImageWorkspaceTests
         Check(s.List.VirtualMode && s.List.View == View.Details && s.List.Columns.Count == 7 && s.List.MultiSelect);
         Check(!Find<Button>(s.View, "StartBatch").Enabled && !All(s.View).OfType<Button>().Any(b => b.Text.Contains("ukázkovou")));
         Check(All(s.View).OfType<ConverterBrandPanel>().Single().AccessibleRole == AccessibleRole.Graphic);
-        Check(s.Module.Info.Version == "0.1.0" && !typeof(ImageSourceCatalog).Assembly.GetReferencedAssemblies().Any(a => a.Name!.Contains("Windows.Forms")));
+        Check(s.Module.Info.Version == "0.2.0" && !typeof(ImageSourceCatalog).Assembly.GetReferencedAssemblies().Any(a => a.Name!.Contains("Windows.Forms")));
     }
     private static void ImportFiles()
     {

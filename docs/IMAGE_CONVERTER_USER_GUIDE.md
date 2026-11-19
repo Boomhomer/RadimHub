@@ -1,6 +1,6 @@
 # Image Converter – návod k místnímu kandidátu
 
-**Spuštění.** Na Windows x64 potřebujete .NET 10 Windows Desktop Runtime x64. V CMD příkaz `dotnet --list-runtimes` vypíše Microsoft.NETCore.App a Microsoft.WindowsDesktop.App řady 10. Zkopírujte celý adresář aplikace na místní disk a spusťte `RadimHub.Shell.exe`. Žádná registrace DLL ani samostatná instalace ImageMagicku není potřeba. Aktuální modul se na kartě a v dialogu O aplikaci hlásí jako 0.1.0. Balík slouží k místnímu ověření kandidáta pro 0.2.0.
+**Spuštění.** Na Windows x64 potřebujete .NET 10 Windows Desktop Runtime x64. V CMD příkaz `dotnet --list-runtimes` vypíše Microsoft.NETCore.App a Microsoft.WindowsDesktop.App řady 10. Zkopírujte celý adresář aplikace na místní disk a spusťte `RadimHub.Shell.exe`. Žádná registrace DLL ani samostatná instalace ImageMagicku není potřeba. Aktuální modul se na kartě a v dialogu O aplikaci hlásí jako 0.2.0. Balík slouží k místnímu testování.
 
 1. **Přidání.** Na domovské obrazovce otevřete Image Converter. V nabídce **Přidat** vyberte soubory nebo složku; před přidáním složky případně zapněte **Včetně podsložek**. Soubory můžete přetáhnout. Ve virtuálním seznamu vyhledejte a označte položku pro náhled. Odebrání řádku zachová soubor na disku.
 2. **Formát.** V levém panelu vyberte JPG, PNG, WebP, AVIF, TIFF, BMP nebo GIF. Všech sedm formátů lze číst i zapisovat. JPG skládá průhlednost na bílou. GIF používá paletu do 256 barev a jednobitovou průhlednost. Podporován je statický GIF.
