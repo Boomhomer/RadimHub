@@ -20,6 +20,11 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("UI child: " + args[1], () => LifecycleTests.FailedCleanupChild(args[1]));
         }
+        else if (args.Length == 2 && args[0] == "--fluent-tabs")
+        {
+            ApplicationConfiguration.Initialize();
+            Run("Fluent settings tabs in both themes", () => ImageRedesignTests.FluentTabs(args[1]));
+        }
         else if (args.SequenceEqual(["--preview-panel"]))
         {
             ApplicationConfiguration.Initialize();

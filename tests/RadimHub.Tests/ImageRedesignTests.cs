@@ -221,6 +221,85 @@ internal static class ImageRedesignTests
         run("Keyboard navigation and modal focus return", Keyboard);
         run("Control layout at 100, 125, 150 and 200 percent", () => Geometry(null));
     }
+    internal static void FluentTabs(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        using var s = new Session();
+        foreach (var theme in new[] { HubTheme.Dark, HubTheme.Light })
+        {
+            s.Shell.SetTheme(theme);
+            bool accept = theme == HubTheme.Light;
+            Edit(s, dialog =>
+            {
+                var tabs = All(dialog).OfType<RadimHub.Controls.FluentTabControl>().Single();
+                Check(tabs.TabPages.Cast<TabPage>().Select(p => p.Text).SequenceEqual(
+                    new[] { "Formát a kvalita", "Rozměry a ořez", "Metadata", "Výstup" }));
+                tabs.SelectedIndex = 0;
+                tabs.Focus();
+                int changes = 0;
+                void Changed(object? sender, EventArgs e) => changes++;
+                tabs.SelectedIndexChanged += Changed;
+                try
+                {
+                    var keyDown = typeof(TabControl).GetMethod("OnKeyDown", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                    for (int i = 1; i <= 4; i++)
+                    {
+                        keyDown.Invoke(tabs, [new KeyEventArgs(Keys.Control | Keys.Tab)]);
+                        Check(tabs.SelectedIndex == i % 4 && tabs.SelectedTab!.Visible, "Ctrl+Tab did not switch page");
+                        Check(tabs.DisplayRectangle.Contains(tabs.SelectedTab!.Bounds), "Page outside content");
+                    }
+                    Check(changes == 4);
+                }
+                finally { tabs.SelectedIndexChanged -= Changed; }
+                dialog.Size = dialog.MinimumSize;
+                Application.DoEvents();
+                var last = tabs.GetTabRect(3);
+                Check(tabs.ClientRectangle.Contains(last) && last.Height >= tabs.LogicalToDeviceUnits(34)
+                    && last.Height <= tabs.LogicalToDeviceUnits(36), $"Tab bounds at minimum size: {last}");
+                tabs.SelectedIndex = 2;
+                tabs.Focus();
+                var hot = tabs.GetTabRect(1);
+                SendMessage(tabs.Handle, 0x200, 0, (hot.Top + hot.Height / 2) << 16 | (hot.Left + hot.Width / 2));
+                using var bitmap = ModuleDesignTests.Capture(dialog, pump: false);
+                bitmap.Save(Path.Combine(directory, theme + ".png"), ImageFormat.Png);
+                var selected = tabs.GetTabRect(2);
+                Color Interior(Rectangle rect)
+                {
+                    var p = dialog.PointToClient(tabs.PointToScreen(new(rect.Left + 12, rect.Top + 6)));
+                    return bitmap.GetPixel(p.X, p.Y);
+                }
+                Check(tabs.Focused && Interior(selected) != Interior(hot) && Interior(hot) != Interior(last),
+                    "Focused selection, hover and idle tab must be distinguishable");
+                var point = dialog.PointToClient(tabs.PointToScreen(new(tabs.Width - 8, hot.Top + 5)));
+                var tokens = RadimHub.Controls.ControlTokens.For(theme == HubTheme.Dark);
+                Check(bitmap.GetPixel(point.X, point.Y).ToArgb() == tokens.Panel.ToArgb(), "Native header background is visible");
+                tabs.TabPages[1].Enabled = false;
+                tabs.SelectedIndex = 1;
+                Check(tabs.SelectedIndex == 2, "Disabled page accepted selection");
+                tabs.TabPages[1].Enabled = true;
+                // Exercise native tab hit rectangles, font metrics and the content area at enlarged logical scale.
+                dialog.Scale(new SizeF(1.5f, 1.5f));
+                using var scaledFont = new Font(tabs.Font.FontFamily, tabs.Font.SizeInPoints * 1.5f);
+                var originalFont = tabs.Font;
+                tabs.Font = scaledFont;
+                try
+                {
+                    Application.DoEvents();
+                    for (int i = 0; i < tabs.TabCount; i++)
+                    {
+                        var bounds = tabs.GetTabRect(i);
+                        Check(tabs.ClientRectangle.Contains(bounds) && bounds.Height > scaledFont.Height
+                            && bounds.Bottom <= tabs.DisplayRectangle.Top, $"Scaled tab clipped: {bounds}");
+                    }
+                }
+                finally { tabs.Font = originalFont; }
+                tabs.SelectedIndex = 1;
+                Find<ComboBox>(dialog, "ResizeMode").SelectedIndex = (int)ImageResizeMode.Width;
+                Find<NumericUpDown>(dialog, "TargetWidth").Value = 420;
+            }, accept);
+            Check(s.View.Settings.Conversion.Resize.Width == (accept ? 420 : null), "OK/Cancel changed draft behavior");
+        }
+    }
     private static void Keyboard()
     {
         using var s = new Session();

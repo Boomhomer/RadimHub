@@ -41,7 +41,7 @@ internal sealed class ConverterSettingsPanel : Panel
     private readonly ComboBox _fill = Choice("PaddingColor", "Bílá", "Černá", "Průhledná");
     private readonly Label _formatHint = new ConverterLabel { Text = "Kvalitu tohoto formátu upravíte posuvníkem v hlavním okně.", AutoSize = true, MaximumSize = new(360, 0) };
     private readonly ComboBox _anchor = Choice("CropAnchor", "Střed", "Vlevo nahoře", "Vpravo dole");
-    private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
+    private readonly FluentTabControl _tabs = new() { Dock = DockStyle.Fill, AccessibleName = "Kategorie nastavení" };
     private FlowLayoutPanel _page = null!;
     private Control[] Editors => _tabs.TabPages.Cast<TabPage>().SelectMany(p => p.Controls[0].Controls.Cast<Control>()).ToArray();
     private ImageBatchSettings? _before;
@@ -57,22 +57,6 @@ internal sealed class ConverterSettingsPanel : Panel
     internal ConverterSettingsPanel()
     {
         Name = "ConverterSettings"; Dock = DockStyle.Fill; AutoScroll = true;
-        _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
-        _tabs.Padding = new(16, 8);
-        _tabs.DrawItem += (_, e) =>
-        {
-            var page = _tabs.TabPages[e.Index];
-            using var brush = new SolidBrush(page.BackColor);
-            e.Graphics.FillRectangle(brush, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, page.Text, _tabs.Font, e.Bounds, page.ForeColor,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            if (_tabs.SelectedIndex == e.Index)
-            {
-                using var line = new Pen(page.ForeColor, LogicalToDeviceUnits(2));
-                e.Graphics.DrawLine(line, e.Bounds.Left + 4, e.Bounds.Bottom - 2, e.Bounds.Right - 4, e.Bounds.Bottom - 2);
-                if (_tabs.Focused) e.DrawFocusRectangle();
-            }
-        };
         Controls.Add(_tabs);
         Field("Výstupní formát", _format, Basic); Field("Kvalita (1–100)", _quality, Basic);
         Field("Ukládání výsledků", _location, Basic); Field("Výstupní složka", _directory, Basic);

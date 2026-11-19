@@ -6,7 +6,10 @@ Shell a každý nový modul používá WinForms komponenty z projektu
 `src/Shared/Controls/RadimHub.Controls.csproj`. Přidejte na něj `ProjectReference`
 a použijte namespace `RadimHub.Controls`. K dispozici jsou `FluentButton`,
 `FluentComboBox`, `FluentTextBox`, `FluentSlider`, `FluentCheckBox` a
-`FluentRadioButton`. Hodnoty, výběr, klávesové události, pořadí Tab a
+`FluentRadioButton`. Pro horní záložky použijte `FluentTabControl` s běžnými
+`TabPage`, přístupným názvem a akcentem modulu. Pruh záložek, zvýraznění
+výběru a indikátor zaměření vykresluje sdílená komponenta.
+Hodnoty, výběr, klávesové události, pořadí Tab a
 výchozí akce dialogů se nastavují přes obvyklé vlastnosti WinForms.
 
 Pro neutrální barvy použijte `ControlTokens.For(dark)`. `Canvas` patří pozadí
