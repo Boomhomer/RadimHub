@@ -24,7 +24,7 @@ internal static class ImageWorkspaceTests
         run("D1: malformed and unsupported inputs remain visible", BadImages);
         run("D1: failed import preserves existing composition", FailedImport);
         run("D1: drag-drop invokes tracked import", Drop);
-        run("D1: search, error filter and column sorting", FilterSort);
+        run("D1: column sorting includes error items", ColumnSort);
         run("D1: multi-selection, Ctrl+A and Delete", Selection);
         run("D1: clear and remove never delete original files", Remove);
         run("D1: four formats, quality and compression bind library models", Formats);
@@ -73,7 +73,7 @@ internal static class ImageWorkspaceTests
         Check(s.List.VirtualMode && s.List.View == View.Details && s.List.Columns.Count == 7 && s.List.MultiSelect);
         Check(!Find<Button>(s.View, "StartBatch").Enabled && !All(s.View).OfType<Button>().Any(b => b.Text.Contains("ukázkovou")));
         Check(All(s.View).OfType<ConverterBrandPanel>().Single().AccessibleRole == AccessibleRole.Graphic);
-        Check(s.Module.Info.Version == "0.2.0" && !typeof(ImageSourceCatalog).Assembly.GetReferencedAssemblies().Any(a => a.Name!.Contains("Windows.Forms")));
+        Check(s.Module.Info.Version == "0.3.0" && !typeof(ImageSourceCatalog).Assembly.GetReferencedAssemblies().Any(a => a.Name!.Contains("Windows.Forms")));
     }
     private static void ImportFiles()
     {
@@ -119,14 +119,10 @@ internal static class ImageWorkspaceTests
         typeof(Control).GetMethod("OnDragDrop", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(s.List, [args]);
         Pump(() => !s.View.Importing); Check(s.View.Items.Count == 2);
     }
-    private static void FilterSort()
+    private static void ColumnSort()
     {
         using var s = new Session(); File.WriteAllText(Path.Combine(s.Images, "bad.png"), "bad"); Load(s, new ImageBatchInput(s.Images));
-        var search = Find<TextBox>(s.View, "ImageSearch"); search.Text = "atelier";
-        Pump(() => s.List.VirtualListSize == 1); Check(s.View.VisibleItems[0].Path == s.A);
-        search.Clear(); Pump(() => s.List.VirtualListSize == 3);
-        Find<ComboBox>(s.View, "ImageFilter").SelectedIndex = 2; Check(s.List.VirtualListSize == 1 && s.View.VisibleItems[0].Error is not null);
-        Find<ComboBox>(s.View, "ImageFilter").SelectedIndex = 0;
+        Check(s.View.VisibleItems.Any(item => item.Error is not null));
         for (int column = 0; column < 6; column++) { s.View.SortBy(column); s.View.SortBy(column); Check(s.List.VirtualListSize == 3); }
     }
     private static void Selection()
@@ -286,12 +282,11 @@ internal static class ImageWorkspaceTests
     {
         using var s = new Session(); Load(s, new ImageBatchInput(s.Images)); Select(s, 0); Pump(() => s.View.PreviewImage is not null);
         var preview = s.View.PreviewImage; var screen = s.Module.Screen; var handle = s.List.Handle;
-        var search = Find<TextBox>(s.View, "ImageSearch"); search.Text = "atelier"; Pump(() => s.List.VirtualListSize == 1);
         Find<ComboBox>(s.View, "OutputFormat").SelectedIndex = 3;
         foreach (var theme in new[] { HubTheme.Light, HubTheme.Dark, HubTheme.Light })
         {
             s.Shell.SetTheme(theme); s.Shell.ShowHome(); s.Shell.OpenModule("Rozcestnik"); s.Shell.OpenModule("ImageConverter");
-            Check(ReferenceEquals(screen, s.Module.Screen) && search.Text == "atelier" && s.View.Items.Count == 2);
+            Check(ReferenceEquals(screen, s.Module.Screen) && s.List.VirtualListSize == 2 && s.View.Items.Count == 2);
             Check(s.List.Handle == handle && s.View.Settings.Conversion.Format == ImageFileFormat.Avif && s.List.SelectedIndices.Count == 1);
             Check(ReferenceEquals(preview, s.View.PreviewImage));
         }
@@ -360,9 +355,7 @@ internal static class ImageWorkspaceTests
         Check(s.List.Width > 350 && s.List.Height > 55 && s.View.Controls.Count == 1);
         Check(All(s.View).OfType<ConverterBrandPanel>().Single().TabStop == false);
         Check(s.View.RectangleToClient(s.List.RectangleToScreen(s.List.ClientRectangle)).Right <= s.View.Width);
-        var search = Find<TextBox>(s.View, "ImageSearch"); search.Focus();
-        Check(s.View.SelectNextControl(search, true, true, true, true) && Find<ComboBox>(s.View, "ImageFilter").Focused,
-            "Tab does not move from search to filter");
+        Check(s.List.CanSelect && s.List.TabStop);
     }
     private static void Layout(string? screenshots)
     {

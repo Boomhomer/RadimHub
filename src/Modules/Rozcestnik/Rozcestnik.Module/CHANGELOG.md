@@ -1,5 +1,9 @@
 # Rozcestník modul
 
+## 1.12.0
+
+- Rozcestník používá společné vizuální komponenty a barevné tokeny RadimHubu se svým tyrkysovým akcentem.
+
 ## 1.11.0 – Vizuální identita modulu
 
 - Původní bitmapovou ikonku v hlavičce sidebaru nahrazuje vlastní vektorová modulová značka propojených uzlů.

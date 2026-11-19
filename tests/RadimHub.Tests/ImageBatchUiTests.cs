@@ -33,7 +33,7 @@ internal static class ImageBatchUiTests
         run("D2b UI CSV uses tracked atomic export and preserves previous report", Csv);
         run("E1a UI CSV rejection is accessible tracked and preserves completed image results", CsvRejection);
         run("D2b open output uses actual published directory", Open);
-        run("D2c hidden selections survive search filter and sorting", HiddenSelection);
+        run("D2c selected path survives sorting", SelectionAfterSort);
         run("D2c complete long error accessible in selectable scrolling detail", LongError);
         run("D2c list and preview splitter preserves user ratio during navigation and themes", Splitter);
         run("D2c minimum workspace keeps the list inside its bounds", MinimumLayout);
@@ -147,7 +147,7 @@ internal static class ImageBatchUiTests
         using var s = new Session(); string b = Path.Combine(s.Images, "retry-b.png"), c = Path.Combine(s.Images, "retry-c.png");
         File.Copy(s.A, b); File.Copy(s.A, c); Load(s, new ImageBatchInput(s.Images)); File.WriteAllText(b, "bad b"); File.WriteAllText(c, "bad c");
         Output(s); s.View.StartBatch(); Finish(s); string previous = Hash(s.View.Outcomes[s.A].Result.Image!.OutputPath!);
-        File.Copy(s.A, b, true); File.Copy(s.A, c, true); Find<ComboBox>(s.View, "ImageFilter").SelectedIndex = 3;
+        File.Copy(s.A, b, true); File.Copy(s.A, c, true);
         int index = s.View.VisibleItems.ToList().FindIndex(i => i.Path == b); Select(s, index); s.View.StartBatch(retry: true); Finish(s);
         Check(s.View.LastBatchRequest!.Inputs.Single().Path == b && s.View.LastBatchRequest.ProtectedSources.Length == 4);
         Check(s.View.Outcomes[b].Result.State == BatchItemState.Completed && s.View.Outcomes[c].Result.State == BatchItemState.Failed && Hash(s.View.Outcomes[s.A].Result.Image!.OutputPath!) == previous);
@@ -198,13 +198,11 @@ internal static class ImageBatchUiTests
         string? actual = null; s.View.OpenFolderForTest = directory => actual = directory; s.View.OpenOutput(); Pump(() => actual is not null);
         Check(actual == Path.GetDirectoryName(s.View.Outcomes[s.A].Result.Image!.OutputPath));
     }
-    private static void HiddenSelection()
+    private static void SelectionAfterSort()
     {
         using var s = new Session(); Load(s, new ImageBatchInput(s.Images)); Select(s, 1); string path = s.View.VisibleItems[1].Path;
-        var search = Find<TextBox>(s.View, "ImageSearch"); search.Text = "atelier"; Pump(() => s.View.VisibleItems.Count == 1);
-        Check(s.View.SelectedPaths.Contains(path)); s.View.SortBy(0); Find<ComboBox>(s.View, "ImageFilter").SelectedIndex = 3;
-        Check(s.View.SelectedPaths.Contains(path)); Find<ComboBox>(s.View, "ImageFilter").SelectedIndex = 0;
-        search.Clear(); Pump(() => s.View.VisibleItems.Count == 2); Check(s.List.SelectedIndices.Count == 1 && s.View.VisibleItems[s.List.SelectedIndices[0]].Path == path);
+        s.View.SortBy(0);
+        Check(s.List.SelectedIndices.Count == 1 && s.View.VisibleItems[s.List.SelectedIndices[0]].Path == path);
     }
     private static void LongError()
     {

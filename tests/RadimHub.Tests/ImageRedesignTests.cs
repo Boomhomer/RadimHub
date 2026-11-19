@@ -224,8 +224,7 @@ internal static class ImageRedesignTests
     private static void Keyboard()
     {
         using var s = new Session();
-        var search = Find<TextBox>(s.View, "ImageSearch");
-        search.Focus();
+        s.List.Focus();
         Edit(s, dialog =>
         {
             for (int i = 0; i < 12; i++)
@@ -237,7 +236,7 @@ internal static class ImageRedesignTests
             var key = typeof(Form).GetMethod("ProcessDialogKey", BindingFlags.NonPublic | BindingFlags.Instance)!;
             Check((bool)key.Invoke(dialog, [Keys.Escape])!);
         }, false);
-        Check(search.Focused);
+        Check(s.List.Focused);
     }
     private static void OutputSummary()
     {

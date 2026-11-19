@@ -203,7 +203,7 @@ internal static class BrandingTests
                 {
                     Check(dialog.BackColor.ToArgb() == ShellPalette.For(theme).Canvas.ToArgb(), "About theme stale");
                     TextBox details = Find<TextBox>(dialog, "AboutVersions");
-                    foreach (string text in new[] { "RadimHub Shell  0.2.0", "Core  0.1.0", "Contracts  0.1.0", "Rozcestník  1.11.0", "Image Converter  0.2.0", "Společné API: 1" })
+                    foreach (string text in new[] { "RadimHub Shell  0.3.0", "Core  0.1.0", "Contracts  0.1.0", "Rozcestník  1.12.0", "Image Converter  0.3.0", "Společné API: 1" })
                         Check(details.Text.Contains(text), "Missing About information: " + text);
                     Control plate = Find<Control>(dialog, "AboutBrandLogo");
                     Check(plate.AccessibilityObject.Role == AccessibleRole.Graphic && plate.AccessibleName == "Oficiální logo RadimHub", "Logo accessibility missing");

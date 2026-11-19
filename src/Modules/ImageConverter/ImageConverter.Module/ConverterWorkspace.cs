@@ -23,8 +23,6 @@ internal sealed partial class ConverterWorkspace : UserControl
         FullRowSelect = true, MultiSelect = true, HideSelection = false, ShowItemToolTips = true,
         AccessibleName = "Připravené obrázky", BorderStyle = BorderStyle.None, OwnerDraw = true,
     };
-    private readonly TextBox _search = new FluentTextBox() { Name = "ImageSearch", Width = 220, PlaceholderText = "Hledat název nebo cestu…", AccessibleName = "Hledat obrázky" };
-    private readonly ComboBox _filter = new FluentComboBox { Name = "ImageFilter", Width = 150, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Filtrovat obrázky" };
     private readonly ToolStripMenuItem _recursive = new() { Name = "RecursiveImport", Text = "Včetně podsložek", CheckOnClick = true, AccessibleName = "Import včetně podsložek" };
     private readonly ToolStripMenuItem _addFiles = MenuItem("AddFiles", "Přidat obrázky…");
     private readonly ToolStripMenuItem _addFolder = MenuItem("AddFolder", "Přidat složku…");
@@ -46,7 +44,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     private readonly ImageProcessor _validation = new();
     private WorkspaceJobs.Job<ImageSourceCatalogResult>? _import;
     private WorkspaceJobs.Job<PreviewContent>? _previewJob;
-    private long _generation, _jobGeneration, _filterDue;
+    private long _generation, _jobGeneration;
     private string? _previewPath, _pendingPreview;
     private bool _selectionDirty, _refreshing, _stopping, _discardImport;
     private int _sortColumn;
@@ -114,8 +112,6 @@ internal sealed partial class ConverterWorkspace : UserControl
             }
             else if (e.KeyCode == Keys.Delete) { RemoveSelected(); e.Handled = e.SuppressKeyPress = true; }
         };
-        _search.TextChanged += (_, _) => _filterDue = Environment.TickCount64 + 180;
-        _filter.SelectedIndexChanged += (_, _) => Rebuild();
         _settings.SettingsChanged += (_, _) => { UpdateSummary(); UpdateActions(); UpdateOutputLocation(); };
         InitializeBatchActions();
         _remove.Click += (_, _) => RemoveSelected(); _clear.Click += (_, _) => ClearImages();
@@ -177,7 +173,6 @@ internal sealed partial class ConverterWorkspace : UserControl
         if (_stopping) return;
         PollBatch();
         UpdateActions();
-        if (_filterDue != 0 && Environment.TickCount64 >= _filterDue) { _filterDue = 0; Rebuild(); }
         if (_selectionDirty) { _selectionDirty = false; SaveSelection(); SelectPreview(); UpdateSummary(); UpdateActions(); }
         if (_import is { Finished.IsCompleted: true } import)
         {
@@ -241,11 +236,8 @@ internal sealed partial class ConverterWorkspace : UserControl
     }
     private void SaveSelection()
     {
-        // Replace only the visible part of the selection. Hidden selected rows
-        // remain selected until explicitly removed or deselected when visible.
-        foreach (var item in _visible) _selectedPaths.Remove(item.Path);
+        _selectedPaths.Clear();
         foreach (int index in _list.SelectedIndices) if (index < _visible.Count) _selectedPaths.Add(_visible[index].Path);
-        _selectedPaths.IntersectWith(_items.Select(i => i.Path));
     }
     private void SelectPreview()
     {
@@ -276,9 +268,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         PruneOutcomes();
         SaveSelection(); string? top = _list.TopItem?.Index is int t && t < _visible.Count ? _visible[t].Path : null;
         string? focused = _list.FocusedItem?.Index is int f && f < _visible.Count ? _visible[f].Path : null;
-        string text = _search.Text.Trim(); int filter = _filter.SelectedIndex;
-        var visible = _items.Where(i => (text.Length == 0 || i.Path.Contains(text, StringComparison.OrdinalIgnoreCase)) &&
-            (filter == 0 || (filter == 1 ? i.Error is null : filter == 3 ? _outcomes.TryGetValue(i.Path, out var result) && result.Result.State == BatchItemState.Failed : HasError(i)))).ToList();
+        var visible = _items.ToList();
         visible.Sort((a, b) =>
         {
             int result = _sortColumn switch
@@ -331,9 +321,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     private void UpdateSummary()
     {
         int errors = _items.Count(HasError);
-        var visiblePaths = _visible.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
-        int hidden = _selectedPaths.Count(p => !visiblePaths.Contains(p));
-        _summary.Text = $"{_items.Count:N0} obrázků  ·  {_visible.Count:N0} zobrazeno  ·  {_selectedPaths.Count:N0} vybráno ({hidden:N0} skryto)  ·  {errors:N0} chyb  →  {Settings.Conversion.Format.ToString().ToUpperInvariant()}";
+        _summary.Text = $"{_items.Count:N0} obrázků  ·  {_selectedPaths.Count:N0} vybráno  ·  {errors:N0} chyb  →  {Settings.Conversion.Format.ToString().ToUpperInvariant()}";
         if (_validation.ValidateOptions(Settings.Conversion) is { } error) _summary.Text += " · Nastavení: " + error.Message;
         _summary.AccessibleName = _summary.Text; _tips.SetToolTip(_summary, _summary.Text);
     }
@@ -404,11 +392,6 @@ internal sealed partial class ConverterWorkspace : UserControl
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus(ex.Message); }
         _stopping = true; _timer.Stop(); _pendingPreview = null; UpdateActions();
         return _shutdown = _jobs.ShutdownAsync();
-    }
-    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
-    {
-        if (keyData == (Keys.Control | Keys.F)) { _search.Focus(); _search.SelectAll(); return true; }
-        return base.ProcessCmdKey(ref msg, keyData);
     }
     internal void EnsureCanDispose()
     {

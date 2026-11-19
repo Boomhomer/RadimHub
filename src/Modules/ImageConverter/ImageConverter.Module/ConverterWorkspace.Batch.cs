@@ -57,7 +57,7 @@ internal sealed partial class ConverterWorkspace
         _showDetails.Click += (_, _) => ShowFullDetails();
         _list.DoubleClick += (_, _) => ShowFullDetails();
         _retry.ToolTipText = "Nově naplánuje pouze vybrané chyby s aktuálním nastavením. Neurčitá publikace se neopakuje.";
-        _exportCsv.ToolTipText = "Všechny aktuální výsledky, také skryté filtrem. UTF-8, středník. Pouze nový soubor.";
+        _exportCsv.ToolTipText = "Všechny aktuální výsledky. UTF-8, středník. Pouze nový soubor.";
     }
     internal void StartBatch(bool retry = false)
     {

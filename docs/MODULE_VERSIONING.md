@@ -1,14 +1,15 @@
 # Nezávislé verzování
 
 Autoritativní MAJOR.MINOR.PATCH je Version v jednotlivých csproj.
-Aktuální verze: Shell 0.2.0, Core 0.1.0, Contracts 0.1.0,
-Rozcestník 1.11.0 a Image Converter 0.2.0. Verze na kartách a v O aplikaci
+Aktuální verze: Shell 0.3.0, Core 0.1.0, Contracts 0.1.0,
+Rozcestník 1.12.0 a Image Converter 0.3.0. Verze na kartách a v O aplikaci
 se čtou z assembly metadat, ne z duplicitních UI konstant.
 
 Interní knihovna RadimHub.ImageProcessing zavedená ve fázi B má vlastní
 verzi 0.1.0. Její zavedení nepřečísluje Image Converter ani Shell.
 Modulové API zůstává 1.
 
+Posouzení vydání na konci každé etapy upravuje [AGENTS.md](../AGENTS.md).
 Změna modulu nezvyšuje automaticky verzi Shellu ani jiného modulu.
 Moduly a Shell mají vlastní CHANGELOG.md. API kontraktu má oddělené celé číslo
 ModuleApi.Version. Změna API vyžaduje kontrolu kompatibility všech modulů.

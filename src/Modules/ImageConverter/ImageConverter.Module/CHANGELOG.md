@@ -1,5 +1,9 @@
 # Image Converter
 
+## 0.3.0
+
+- Sdílené ovládací prvky a kompaktní virtuální seznam sjednocují vzhled obou motivů. Seznam ukazuje všechny přidané položky přímo pod akcemi dávky. Vyhledávání a stavové filtry byly odstraněny.
+
 ## 0.2.0
 
 - Dávkové konverze podporují průběh, zrušení, opakování vybraných chyb a export výsledků do CSV.

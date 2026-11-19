@@ -9,7 +9,7 @@ internal static class ImageBatchRetryTests
     internal static void Register(Action<string, Action> run)
     {
         foreach (var policy in Enum.GetValues<BatchCollisionPolicy>())
-            run("D2d UI same-name roots and filtered selected retry " + policy, () => Retry(policy, removeFirst: false, commonFailure: false));
+            run("D2d UI same-name roots and selected retry " + policy, () => Retry(policy, removeFirst: false, commonFailure: false));
         run("D2d UI original namespace survives removing first prepared row", () => Retry(BatchCollisionPolicy.Overwrite, true, false));
         run("D2d UI original namespace survives failed retry in common-directory mode", () => Retry(BatchCollisionPolicy.Overwrite, false, true));
         Directory.CreateDirectory("TestResults/image-batch-retry-ui");
@@ -33,7 +33,7 @@ internal static class ImageBatchRetryTests
         Check(s.View.Outcomes[b].Result.State == BatchItemState.Failed && beforeA == Hash(a) && beforeB == Hash(b) && map?.Roots.Length == 2);
         if (removeFirst)
         { Select(s, s.View.VisibleItems.ToList().FindIndex(i => i.Path == a)); s.View.RemoveSelected(); }
-        Find<ComboBox>(s.View, "ImageFilter").SelectedIndex = 3; Select(s, 0);
+        Select(s, s.View.VisibleItems.ToList().FindIndex(i => i.Path == b));
         if (commonFailure)
         {
             Find<CheckBox>(s.View, "PreserveTree").Checked = false; s.View.StartBatch(retry: true); Finish(s);

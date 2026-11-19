@@ -20,6 +20,11 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("UI child: " + args[1], () => LifecycleTests.FailedCleanupChild(args[1]));
         }
+        else if (args.Length == 2 && args[0] == "--converter-workspace-release")
+        {
+            ApplicationConfiguration.Initialize();
+            Run("Workspace layout, sorted multiselection, themes and About versions", () => FileListTests.VerifyWorkspace(args[1]));
+        }
         else if (args.Length == 2 && args[0] == "--file-list")
         {
             ApplicationConfiguration.Initialize();
@@ -150,7 +155,7 @@ internal static class Program
             Run("Separated paths and traversal rejection", Paths);
             Run("Independent module versions and API compatibility", Versions);
             RozcestnikIntegrationTests.Register(Run);
-            Run("ImageConverter workspace: independent search, version and theme", () => Placeholder(new ImageConverterModule()));
+            Run("ImageConverter workspace: format selection, version and theme", () => Placeholder(new ImageConverterModule()));
             Run("Task progress, completion, failure and cancellation", Tasks);
             Run("Uncooperative task does not block shutdown indefinitely", BoundedStop);
             Run("Module host initializes once, preserves identity and disposes once", HostLifetime);
@@ -252,8 +257,8 @@ internal static class Program
     private static void Versions()
     {
         using var a = NewRozcestnik(); using var b = new ImageConverterModule();
-        Check(a.Info.Version == "1.11.0" && b.Info.Version == "0.2.0");
-        Check(ComponentVersion.Of(typeof(MainForm)) == "0.2.0");
+        Check(a.Info.Version == "1.12.0" && b.Info.Version == "0.3.0");
+        Check(ComponentVersion.Of(typeof(MainForm)) == "0.3.0");
         Check(ComponentVersion.Of(typeof(ModuleHost)) == "0.1.0");
         Check(ComponentVersion.Of(typeof(IModule)) == "0.1.0");
         Check(a.Info.ApiVersion == ModuleApi.Version && b.Info.ApiVersion == ModuleApi.Version);
@@ -286,12 +291,12 @@ internal static class Program
         {
             module.Initialize(new(temp.Root, tasks, CancellationToken.None));
             UserControl screen = module.Screen;
-            Draft(screen).Text = "Rozpracováno";
+            Format(screen).SelectedIndex = 1;
             module.ApplyTheme(HubTheme.Light);
             Check(screen.BackColor == RadimHub.Controls.ControlTokens.Light.Canvas);
             module.Initialize(new(temp.Root, tasks, CancellationToken.None));
-            Check(ReferenceEquals(screen, module.Screen) && Draft(screen).Text == "Rozpracováno");
-            Check(module.Info.Version == "0.2.0");
+            Check(ReferenceEquals(screen, module.Screen) && Format(screen).SelectedIndex == 1);
+            Check(module.Info.Version == "0.3.0");
             module.ShutdownAsync(CancellationToken.None).GetAwaiter().GetResult();
             module.Dispose(); Check(screen.IsDisposed);
         }
@@ -330,9 +335,8 @@ internal static class Program
         }
         Application.DoEvents();
     }
-    private static TextBox Draft(Control root) => root is global::Rozcestnik.Form1
-        ? (TextBox)root.GetType().GetField("_searchBox", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(root)!
-        : root.Controls.Find("ImageSearch", true).OfType<TextBox>().Single();
+    private static TextBox Draft(Control root) => (TextBox)root.GetType().GetField("_searchBox", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(root)!;
+    private static ComboBox Format(Control root) => root.Controls.Find("OutputFormat", true).OfType<ComboBox>().Single();
     private static readonly List<string> ModuleTestRoots = [];
     private static RozcestnikModule NewRozcestnik()
     {
@@ -352,9 +356,9 @@ internal static class Program
         Draft(a.Screen).Text = "Česká poznámka";
         Check(a.Screen.Controls.OfType<TableLayoutPanel>().Single().ColumnCount == 2, "Module sidebar missing");
         form.ShowHome(); Check(form.ActiveModuleId is null && !a.Screen.IsDisposed);
-        form.OpenModule("ImageConverter"); Draft(b.Screen).Text = "Jiný koncept";
+        form.OpenModule("ImageConverter"); Format(b.Screen).SelectedIndex = 1;
         form.OpenModule("Rozcestnik"); Check(Draft(a.Screen).Text == "Česká poznámka");
-        form.OpenModule("ImageConverter"); Check(Draft(b.Screen).Text == "Jiný koncept");
+        form.OpenModule("ImageConverter"); Check(Format(b.Screen).SelectedIndex == 1);
         form.SetTheme(HubTheme.Light); Check(a.Screen.BackColor == global::Rozcestnik.UiTheme.Canvas);
         form.SetTheme(HubTheme.Dark); Check(b.Screen.BackColor == RadimHub.Controls.ControlTokens.Dark.Canvas);
         form.Close(); Pump(() => form.IsDisposed);

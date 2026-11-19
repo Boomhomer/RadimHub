@@ -1,5 +1,9 @@
 # RadimHub Shell
 
+## 0.3.0
+
+- Shell používá sdílené ovládací prvky RadimHubu a jednotné povrchy, rámečky a indikátory zaměření ve světlém i tmavém motivu.
+
 ## 0.2.0
 
 - Redesign domovské obrazovky: kompaktní header, responzivní modulové karty a přehlednější stavová lišta s úplnými podrobnostmi chyb.

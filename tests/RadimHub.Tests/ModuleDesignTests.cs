@@ -140,14 +140,14 @@ internal static class ModuleDesignTests
         foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
         {
             session.Shell.SetTheme(theme);
-            Check(session.Module.Info.Version == "1.11.0" && ComponentVersion.Of(typeof(RozcestnikModule)) == "1.11.0", "Module version differs from assembly metadata");
+            Check(session.Module.Info.Version == "1.12.0" && ComponentVersion.Of(typeof(RozcestnikModule)) == "1.12.0", "Module version differs from assembly metadata");
             session.Shell.ShowHome();
             ModuleCard card = Descendants(session.Shell).OfType<ModuleCard>().Single(item => item.Module.Id == "Rozcestnik");
-            Check(card.Module.Version == "1.11.0" && card.AccessibleDescription!.Contains("Verze 1.11.0"), "Home card version is stale");
+            Check(card.Module.Version == "1.12.0" && card.AccessibleDescription!.Contains("Verze 1.12.0"), "Home card version is stale");
             card.PerformClick();
             HubHeader headerBar = Descendants(session.Shell).OfType<HubHeader>().Single();
-            Check(headerBar.Controls.OfType<Label>().Any(label => label.Visible && label.Text == "v1.11.0") &&
-                headerBar.AccessibleName == "Rozcestník, verze 1.11.0", "Workspace header version is stale");
+            Check(headerBar.Controls.OfType<Label>().Any(label => label.Visible && label.Text == "v1.12.0") &&
+                headerBar.AccessibleName == "Rozcestník, verze 1.12.0", "Workspace header version is stale");
             Check(ReferenceEquals(mark, session.Mark), "Version display/navigation recreated the compact mark");
             Check(mark.BackColor == ModulePalette.For(theme).Sidebar && mark.ForeColor == ModuleVisualProfile.For("Rozcestnik").Highlight,
                 "Mark does not follow the actual dark sidebar surface");
@@ -272,6 +272,7 @@ internal static class ModuleDesignTests
             var search = Descendants(shell).OfType<RadimHub.Controls.FluentTextBox>().First(t => t.Visible);
             search.Focus(); search.SelectAll();
             Save(shell, "Rozcestnik");
+            Detail(search, "Input");
             shell.OpenModule("ImageConverter");
             var choice = Descendants(shell).OfType<RadimHub.Controls.FluentComboBox>().First(c => c.Visible);
             choice.Focus();
@@ -334,9 +335,6 @@ internal static class ModuleDesignTests
             slider.Enabled = false;
             Detail(slider, "Slider-disabled");
             slider.Enabled = true;
-            var input = Descendants(shell).OfType<TextBox>().Single(t => t.Name == "ImageSearch");
-            input.Focus();
-            Detail(input.Parent!, "Input");
             var advanced = Descendants(shell).OfType<Button>().Single(b => b.Name == "AdvancedSettings");
             typeof(Control).GetMethod("OnMouseEnter", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(advanced, [EventArgs.Empty]);
             Save(shell, "ImageConverter");
@@ -356,11 +354,11 @@ internal static class ModuleDesignTests
             });
             advanced.PerformClick();
             using var specimen = new Form { ClientSize = new(484, 138), Text = "RadimHub",
-                ShowInTaskbar = false, BackColor = slider.BackColor, ForeColor = input.ForeColor, Font = input.Font };
+                ShowInTaskbar = false, BackColor = slider.BackColor, ForeColor = choice.ForeColor, Font = choice.Font };
             var primary = new RadimHub.Controls.FluentButton { Text = "Použít", Primary = true,
                 Accent = slider.Accent, ForeColor = theme == HubTheme.Dark ? Color.Black : Color.White, Bounds = new(12, 12, 132, 38) };
             var secondary = new RadimHub.Controls.FluentButton { Text = "Procházet…", Bounds = new(154, 12, 148, 38),
-                BackColor = input.BackColor, ForeColor = input.ForeColor, Accent = slider.Accent };
+                BackColor = choice.BackColor, ForeColor = choice.ForeColor, Accent = slider.Accent };
             var disabled = new RadimHub.Controls.FluentButton { Text = "Nedostupné", Enabled = false, Bounds = new(312, 12, 152, 38) };
             var check = new RadimHub.Controls.FluentCheckBox { Text = "Zachovat strukturu", Checked = true,
                 Accent = slider.Accent, Bounds = new(12, 62, 216, 40) };

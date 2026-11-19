@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><Version>1.11.0</Version></PropertyGroup>
+<PropertyGroup><Version>1.12.0</Version></PropertyGroup>
 <ItemGroup>
 <ProjectReference Include="../../../Shared/Controls/RadimHub.Controls.csproj" />
 <Compile Include="../../../Shared/VisualIdentity/*.cs" Link="Presentation/Shared/%(Filename)%(Extension)" />

@@ -8,6 +8,52 @@ internal static class FileListTests
     [DllImport("user32.dll")]
     private static extern nint SendMessage(nint window, int message, nint key, nint data);
 
+    internal static void VerifyWorkspace(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        using var session = new ImageWorkspaceTests.Session();
+        var view = session.View;
+        var list = session.List;
+        var work = (TableLayoutPanel)view.Controls.Find("ConverterWork", true).Single();
+        var actions = work.Controls["ImageActions"]!;
+        var split = work.Controls["ImageWorkspaceSplit"]!;
+        if (new[] { "ImageSearch", "ImageFilter", "ImageFilters" }.Any(name => view.Controls.Find(name, true).Length != 0)
+            || work.GetRow(split) != work.GetRow(actions) + 1 || split.Top != actions.Bottom)
+            throw new InvalidOperationException("The file list must directly follow the batch actions");
+
+        var items = (List<ImageSourceItem>)view.Items;
+        foreach (string path in new[] { session.A, session.B })
+            items.Add(new(path, session.Images, new FileInfo(path).Length,
+                new(ImageFileFormat.Png, 320, 200, 8, false, 1, "sRGB", false), null));
+        items.Add(new(Path.Combine(session.Images, "Chybný snímek.png"), session.Images, 0,
+            null, new(ImageErrorCode.InvalidImage, "Neplatný obrázek")));
+        view.SortBy(0);
+        list.Items[0].Selected = list.Items[1].Selected = true;
+        var paths = list.SelectedIndices.Cast<int>().Select(i => view.VisibleItems[i].Path).ToHashSet();
+        var order = view.VisibleItems.Select(i => i.Path).Reverse().ToArray();
+        view.SortBy(0);
+        if (list.VirtualListSize != items.Count || paths.Count != 2 ||
+            !order.SequenceEqual(view.VisibleItems.Select(i => i.Path)) ||
+            !paths.SetEquals(list.SelectedIndices.Cast<int>().Select(i => view.VisibleItems[i].Path)))
+            throw new InvalidOperationException("Sorting must retain all files and both selections");
+        foreach (var theme in new[] { HubTheme.Dark, HubTheme.Light })
+        {
+            session.Shell.SetTheme(theme);
+            using var screen = ModuleDesignTests.Capture(session.Shell);
+            screen.Save(Path.Combine(directory, theme + ".png"), ImageFormat.Png);
+        }
+        string[] versions = [];
+        session.Shell.BeginInvoke(() =>
+        {
+            var dialog = Application.OpenForms["AboutRadimHub"]!;
+            versions = ((TextBox)dialog.Controls.Find("AboutVersions", true).Single()).Lines;
+            dialog.Close();
+        });
+        ((Button)session.Shell.Controls.Find("ShellAbout", true).Single()).PerformClick();
+        foreach (var line in new[] { "RadimHub Shell  0.3.0", "Rozcestník  1.12.0", "Image Converter  0.3.0" })
+            if (!versions.Contains(line)) throw new InvalidOperationException("Missing displayed version: " + line);
+    }
+
     internal static void Verify(string directory)
     {
         Directory.CreateDirectory(directory);
