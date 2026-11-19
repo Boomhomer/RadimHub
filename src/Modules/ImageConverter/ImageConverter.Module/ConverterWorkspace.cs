@@ -17,7 +17,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     private readonly string _settingsFile;
     private ImageBatchSettings _savedSettings;
     private readonly ConverterSettingsPanel _settings = new();
-    private readonly ListView _list = new()
+    private readonly ConverterFileList _list = new()
     {
         Name = "Images", Dock = DockStyle.Fill, View = View.Details, VirtualMode = true,
         FullRowSelect = true, MultiSelect = true, HideSelection = false, ShowItemToolTips = true,
@@ -83,30 +83,24 @@ internal sealed partial class ConverterWorkspace : UserControl
         AutoScaleDimensions = new SizeF(96, 96); Font = _bodyFont;
         AccessibleName = "Pracovní plocha Image Converteru"; AllowDrop = true;
         InitializeLayout();
-        _list.Columns.AddRange([new() { Text = "Název", Width = 170 }, new() { Text = "Cesta", Width = 240 },
+        _list.Columns.AddRange([new() { Text = "Název", Width = 200 }, new() { Text = "Cesta", Width = 240 },
             new() { Text = "Formát", Width = 70 }, new() { Text = "Rozměry", Width = 100 },
-            new() { Text = "Velikost", Width = 90 }, new() { Text = "Stav", Width = 240 }, new() { Text = "Skutečný výstup", Width = 280 }]);
+            new() { Text = "Velikost", Width = 90 }, new() { Text = "Stav", Width = 164 }, new() { Text = "Skutečný výstup", Width = 280 }]);
+        _list.Columns[2].DisplayIndex = 1;
+        _list.Columns[3].DisplayIndex = 2;
+        _list.Columns[4].DisplayIndex = 3;
         // Keep logical subitem/sort indices; bring the outcome into the initial viewport.
         _list.Columns[5].DisplayIndex = 1;
+        _body.Panel1.Padding = new Padding(1);
         _body.Panel1.Controls.Add(_list);
+        _summary.Dock = DockStyle.Bottom;
+        _summary.Height = 32;
+        _summary.Padding = new Padding(ControlTokens.PaddingX, 0, ControlTokens.PaddingX, 0);
+        _body.Panel1.Controls.Add(_summary);
+        _list.GotFocus += (_, _) => UpdateListBorder();
+        _list.LostFocus += (_, _) => UpdateListBorder();
         _list.RetrieveVirtualItem += (_, e) => e.Item = Row(e.ItemIndex);
-        _list.DrawColumnHeader += (_, e) =>
-        {
-            using var background = new SolidBrush(_list.BackColor); e.Graphics.FillRectangle(background, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, e.Header?.Text, _list.Font, Rectangle.Inflate(e.Bounds, -5, 0), _list.ForeColor,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-        };
-        _list.DrawSubItem += (_, e) =>
-        {
-            if (e.ItemIndex < 0 || e.ItemIndex >= _visible.Count) return;
-            bool selected = _list.SelectedIndices.Contains(e.ItemIndex);
-            Color background = selected ? (_dark ? Color.FromArgb(58, 57, 105) : Color.FromArgb(226, 224, 250)) : _list.BackColor;
-            Color text = HasError(_visible[e.ItemIndex]) ? (_dark ? Color.FromArgb(255, 184, 174) : Color.FromArgb(154, 38, 32)) : _list.ForeColor;
-            using var fill = new SolidBrush(background); e.Graphics.FillRectangle(fill, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, e.SubItem?.Text, _list.Font, Rectangle.Inflate(e.Bounds, -4, 0), text,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
-            if (e.Item?.Focused == true && _list.Focused) ControlPaint.DrawFocusRectangle(e.Graphics, e.Bounds, text, background);
-        };
+        _list.IsProblem = index => index >= 0 && index < _visible.Count && HasError(_visible[index]);
         _list.ColumnClick += (_, e) => SortBy(e.Column);
         _list.SelectedIndexChanged += (_, _) => { if (!_refreshing) _selectionDirty = true; };
         _list.KeyDown += (_, e) =>
@@ -378,8 +372,16 @@ internal sealed partial class ConverterWorkspace : UserControl
             control.Invalidate();
         }
         if (_settingsDialog is not null) Paint(_settingsDialog);
-        Paint(this); BackColor = background; ThemeBatchDialogs(theme); ThemeLayout(accent, colors);
+        Paint(this);
+        _list.ApplyPalette(tokens, accent, dark);
+        UpdateListBorder();
+        _summary.BackColor = tokens.Raised;
+        _summary.ForeColor = tokens.Muted;
+        BackColor = background; ThemeBatchDialogs(theme); ThemeLayout(accent, colors);
     }
+    private void UpdateListBorder() => _body.Panel1.BackColor = _list.Focused
+        ? ModuleIdentity.For("ImageConverter").AccentFor(_dark) : ControlTokens.For(_dark).Border;
+
     private void SaveSettings(ImageBatchSettings settings)
     {
         settings = _settings.ForStorage(settings);

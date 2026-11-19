@@ -11,7 +11,7 @@ internal sealed partial class ConverterWorkspace
     private readonly TableLayoutPanel _layout = new() { Name = "ConverterLayout", Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
     private readonly TableLayoutPanel _sidebar = new() { Name = "ConverterSidebar", Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
     private readonly Panel _surface = new() { Name = "ConverterSurface", Dock = DockStyle.Fill, Margin = Padding.Empty };
-    private readonly TableLayoutPanel _work = new() { Name = "ConverterWork", Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 9, Padding = new(16, 12, 16, 12), Margin = Padding.Empty };
+    private readonly TableLayoutPanel _work = new() { Name = "ConverterWork", Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 8, Padding = new(16, 12, 16, 12), Margin = Padding.Empty };
     private Form? _settingsDialog;
     private readonly Button _advanced = MakeButton("AdvancedSettings", "⚙  Rozšířená nastavení");
     private readonly Button _add = MakeButton("AddImagesMenu", "Přidat ▾");
@@ -41,7 +41,7 @@ internal sealed partial class ConverterWorkspace
         _surface.Controls.Add(_work);
         _settings.Visible = false; _surface.Controls.Add(_settings);
         _work.ColumnStyles.Add(new(SizeType.Percent, 100));
-        foreach (int height in new[] { 34, 46, 42, 28 }) _work.RowStyles.Add(new(SizeType.Absolute, height));
+        foreach (int height in new[] { 34, 46, 42 }) _work.RowStyles.Add(new(SizeType.Absolute, height));
         _work.RowStyles.Add(new(SizeType.Percent, 100));
         foreach (int height in new[] { 24, 22, 38, 6 }) _work.RowStyles.Add(new(SizeType.Absolute, height));
         _work.Controls.Add(new Label { Text = "Vaše obrázky", Font = _titleFont, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
@@ -67,11 +67,11 @@ internal sealed partial class ConverterWorkspace
         var tools = Flow(); tools.Name = "ImageFilters";
         _filter.Items.AddRange(["Všechny položky", "Připravené", "Chybné / nepodporované", "Chyby konverze"]); _filter.DropDownWidth = 235; _filter.SelectedIndex = 0;
         _search.TabIndex = 0; _filter.TabIndex = 1;
-        tools.Controls.AddRange([_search, _filter]); _work.Controls.Add(tools, 0, 2); _work.Controls.Add(_summary, 0, 3);
+        tools.Controls.AddRange([_search, _filter]); _work.Controls.Add(tools, 0, 2);
         _previewLayout.RowStyles.Add(new(SizeType.Percent, 100)); _previewLayout.RowStyles.Add(new(SizeType.Absolute, 156));
         _previewLayout.Controls.Add(_preview, 0, 0); _previewLayout.Controls.Add(_details, 0, 1); _body.Panel2.Controls.Add(_previewLayout);
-        _body.Margin = Padding.Empty; _work.Controls.Add(_body, 0, 4); _work.Controls.Add(_status, 0, 5);
-        _work.Controls.Add(_phase, 0, 6); _work.Controls.Add(_batchStatus, 0, 7); _work.Controls.Add(_progress, 0, 8);
+        _body.Margin = Padding.Empty; _work.Controls.Add(_body, 0, 3); _work.Controls.Add(_status, 0, 4);
+        _work.Controls.Add(_phase, 0, 5); _work.Controls.Add(_batchStatus, 0, 6); _work.Controls.Add(_progress, 0, 7);
         _batchStatus.TextAlign = ContentAlignment.TopLeft;
 
         _surface.SizeChanged += (_, _) => ArrangeWorkspace(); _body.SizeChanged += (_, _) => ArrangeWorkspace();
@@ -113,7 +113,7 @@ internal sealed partial class ConverterWorkspace
             int extent = (wide ? _body.Width : _body.Height) - _body.SplitterWidth;
             if (extent > 2)
             {
-                int first = Math.Min((int)((wide ? 350 : 56) * scale), extent / 2);
+                int first = Math.Min((int)((wide ? 350 : 124) * scale), extent / 2);
                 int second = Math.Min((int)((wide ? 280 : 70) * scale), extent / 2);
                 _body.SplitterDistance = Math.Clamp((int)(extent * (wide ? _wideRatio : _narrowRatio)), first, extent - second);
                 _body.Panel1MinSize = first; _body.Panel2MinSize = second;
@@ -203,7 +203,7 @@ internal sealed partial class ConverterWorkspace
         bool duplicate = _status.Text == _batchStatus.Text;
         _status.Visible = !duplicate;
         float statusHeight = duplicate ? 0 : 24 * LayoutScale;
-        if (_work.RowStyles[5].Height != statusHeight) _work.RowStyles[5].Height = statusHeight;
+        if (_work.RowStyles[4].Height != statusHeight) _work.RowStyles[4].Height = statusHeight;
     }
     private void ThemeLayout(Color accent, ThemeColors colors)
     {

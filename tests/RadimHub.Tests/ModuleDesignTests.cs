@@ -234,9 +234,10 @@ internal static class ModuleDesignTests
             }
         }
     }
-    private static Bitmap Capture(Form form)
+    internal static Bitmap Capture(Form form, bool pump = true)
     {
-        form.Refresh(); Application.DoEvents();
+        form.Refresh();
+        if (pump) Application.DoEvents();
         var bitmap = new Bitmap(form.ClientSize.Width, form.ClientSize.Height);
         using Graphics graphics = Graphics.FromImage(bitmap); nint context = graphics.GetHdc();
         try { Check(PrintWindow(form.Handle, context, 1), "Cannot capture live WinForms window"); }

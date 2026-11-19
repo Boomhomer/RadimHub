@@ -20,6 +20,11 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("UI child: " + args[1], () => LifecycleTests.FailedCleanupChild(args[1]));
         }
+        else if (args.Length == 2 && args[0] == "--file-list")
+        {
+            ApplicationConfiguration.Initialize();
+            Run("Virtual file list in both themes", () => FileListTests.Verify(args[1]));
+        }
         else if (args.Contains("--fluent-controls"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
