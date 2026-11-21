@@ -13,6 +13,7 @@ internal static class RozcestnikThemeTests
 {
     public static void Register(Action<string, Action> run, string? screenshots = null)
     {
+        run("UI: condensed view fills the viewport before deferred rendering", () => CondensedViewport(screenshots));
         run("UI: Rozcestnik remembers first theme and isolates module instances", Initial);
         run("UI: theme changes preserve search, group, scroll, controls and original JSON in all views", State);
         run("UI: Rozcestnik custom controls and important text use readable current palette", Colors);
@@ -34,6 +35,33 @@ internal static class RozcestnikThemeTests
         while (!condition())
         { Check(watch.Elapsed < TimeSpan.FromSeconds(12), "Theme UI timeout"); Application.DoEvents(); Thread.Sleep(2); }
         Application.DoEvents();
+    }
+    private static void CondensedViewport(string? screenshots)
+    {
+        using var session = new Session(HubTheme.Light, 160);
+        session.Shell.Size = new Size(1280, 760);
+        session.Data.Settings.GetGroupView(LinkGroups.AllId).CondensedColumnCount = 2;
+        Field<Button>(session.View, "_condensedViewButton").PerformClick();
+        var panel = Field<FlowLayoutPanel>(session.View, "_tilesPanel");
+        int CheckCoverage()
+        {
+            var cards = Field<IList>(session.View, "_displayedItemControls").Cast<Control>().ToArray();
+            Check(cards.Length < session.Data.Links.Count, "Off-screen work was not deferred");
+            Check(cards.Length >= 2 && cards[0].Top == cards[1].Top && cards[1].Left > cards[0].Left,
+                "Fixture needs two columns");
+            Check(cards[^1].Left == cards[1].Left && cards[^1].Bottom + cards[^1].Margin.Bottom >= panel.ClientSize.Height,
+                "First paint left part of the condensed viewport empty");
+            return cards.Length;
+        }
+
+        int initial = CheckCoverage();
+        session.Shell.Height += 150;
+        Check(CheckCoverage() > initial, "Growing the window did not render the newly visible rows");
+        if (screenshots is not null)
+        {
+            Directory.CreateDirectory(screenshots);
+            SaveCapture(session.Shell, System.IO.Path.Combine(screenshots, "rozcestnik-condensed.png"));
+        }
     }
     private static void Initial()
     {
@@ -57,6 +85,7 @@ internal static class RozcestnikThemeTests
         foreach (string buttonName in new[] { "_gridViewButton", "_listViewButton", "_condensedViewButton" })
         {
             Field<Button>(view, buttonName).PerformClick(); search.Text = "Položka";
+            Pump(() => Field<IList>(view, "_displayedItemControls").Count == Field<IList>(view, "_displayedItems").Count);
             Call(view, "MoveItemSelection", 1);
             panel.AutoScrollPosition = new Point(0, 160); Application.DoEvents();
             Point scroll = panel.AutoScrollPosition;
@@ -224,15 +253,20 @@ internal static class RozcestnikThemeTests
         foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
         {
             session.Shell.SetTheme(theme); session.Shell.Refresh(); Application.DoEvents();
-            using var bitmap = new Bitmap(session.Shell.ClientSize.Width, session.Shell.ClientSize.Height);
-            using (Graphics g = Graphics.FromImage(bitmap))
-            {
-                nint context = g.GetHdc();
-                try { Check(PrintWindow(session.Shell.Handle, context, 3), "Window capture failed"); }
-                finally { g.ReleaseHdc(context); }
-            }
-            bitmap.Save(System.IO.Path.Combine(directory, "rozcestnik-" + theme.ToString().ToLowerInvariant() + ".png"), ImageFormat.Png);
+            SaveCapture(session.Shell, System.IO.Path.Combine(directory, "rozcestnik-" + theme.ToString().ToLowerInvariant() + ".png"));
         }
+    }
+
+    private static void SaveCapture(Form window, string path)
+    {
+        using var bitmap = new Bitmap(window.ClientSize.Width, window.ClientSize.Height);
+        using (Graphics g = Graphics.FromImage(bitmap))
+        {
+            nint context = g.GetHdc();
+            try { Check(PrintWindow(window.Handle, context, 3), "Window capture failed"); }
+            finally { g.ReleaseHdc(context); }
+        }
+        bitmap.Save(path, ImageFormat.Png);
     }
     private sealed class Session : IDisposable
     {

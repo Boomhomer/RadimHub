@@ -152,15 +152,23 @@ internal static class UpstreamUiRegressionTests
         Check(Field<ItemViewMode?>(form, "_cachedViewMode") == ItemViewMode.Condensed);
         SelectGroup(form, LinkGroups.AllId);
         var search = Field<TextBox>(form, "_searchBox");
+        search.Text = "folder-";
+        Check(Field<IList>(form, "_displayedItems").Count == 0,
+            "Text present only in target paths matched the name filter");
         search.Text = "Položka 03";
         Check(Field<IList>(form, "_displayedItems").Count == 1);
         search.Text = "";
         Check(Field<IList>(form, "_displayedItems").Count == 60);
+        Check(Field<IList>(form, "_displayedItemControls").Count < 60,
+            "Clearing the filter rendered all cards synchronously");
         Call(form, "SetSortMode", LinkSortMode.NameDescending);
         var displayed = Field<IList>(form, "_displayedItems").Cast<LinkItem>().ToArray();
         Check(displayed[0].Name == "Položka 59" && displayed[^1].Name == "Položka 00");
         Call(form, "MoveItemSelection", 1);
         Check(Field<bool>(form, "_isKeyboardSelectionVisible"));
+        PumpUntil(() => Field<IList>(form, "_displayedItemControls").Count == displayed.Length);
+        Check(Field<IList>(form, "_displayedItemControls").Cast<Control>()
+            .Select(card => card.Tag).SequenceEqual(displayed), "Deferred cards used a stale sort order");
         // Wait for all metadata batches, then check that scrolling keeps the same controls.
         PumpUntil(() => Field<IEnumerable>(form, "_folderMetadataBindings").Cast<object>().All(binding =>
         {

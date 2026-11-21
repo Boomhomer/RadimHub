@@ -68,6 +68,9 @@ public partial class Form1 : UserControl
     private readonly Icon _applicationIcon = AppIcon.Create();
     private readonly NotifyIcon _trayIcon = new();
     private readonly ContextMenuStrip _trayMenu = new();
+    private const int ItemRenderBatchSize = 12;
+    private readonly System.Windows.Forms.Timer _itemRenderTimer = new() { Interval = 16 };
+    private int _nextMetadataBinding;
     private readonly List<LinkItem> _displayedItems = [];
     private readonly List<RoundedPanel> _displayedItemControls = [];
     private readonly Dictionary<LinkItem, RoundedPanel> _itemControlCache = [];
@@ -112,6 +115,8 @@ public partial class Form1 : UserControl
         _startupWarning = loadResult.WarningMessage;
         _sortMode = _appData.Settings.SortMode;
         _copyFeedbackTimer.Tick += (_, _) => ResetExpiredCopyFeedback();
+
+        _itemRenderTimer.Tick += (_, _) => RenderNextItems();
 
         BuildInterface();
         DisplayItems();
@@ -542,7 +547,12 @@ public partial class Form1 : UserControl
         _tilesPanel.Padding = new Padding(0, 14, 12, 10);
         _tilesPanel.Margin = Padding.Empty;
         UiTheme.Bind(this, _tilesPanel, "BackColor", (c, p) => c.BackColor = p.Canvas);
-        _tilesPanel.Resize += (_, _) => ResizeItems();
+        _tilesPanel.Resize += (_, _) =>
+        {
+            ResizeItems();
+            if (_itemRenderTimer.Enabled)
+                RenderViewport();
+        };
 
         mainLayout.Controls.Add(_tilesPanel, 0, 2);
         mainLayout.Controls.Add(CreateVersionLabel(), 0, 3);
@@ -727,7 +737,7 @@ public partial class Form1 : UserControl
         _searchBox.Font = UiTheme.CreateFont(10.5F);
         UiTheme.Bind(this, _searchBox, "ForeColor", (c, p) => { c.ForeColor = p.Text; ((IAccentControl)c).Accent = p.Accent; });
         UiTheme.Bind(this, _searchBox, "BackColor", (c, p) => c.BackColor = p.SurfaceMuted);
-        _searchBox.PlaceholderText = "Hledat podle názvu nebo cesty…";
+        _searchBox.PlaceholderText = "Hledat podle názvu…";
         _searchBox.Margin = Padding.Empty;
         _searchBox.TextChanged += SearchBox_TextChanged;
 
@@ -972,6 +982,7 @@ public partial class Form1 : UserControl
             : null;
 
         _isKeyboardSelectionVisible = false;
+        _itemRenderTimer.Stop();
 
         _tilesPanel.SuspendLayout();
         try
@@ -999,57 +1010,24 @@ public partial class Form1 : UserControl
                 .ToList();
             _itemCountLabel.Text = GetItemCountText(filteredItems.Count);
 
-            int itemWidth = CalculateCurrentItemWidth();
-            var visibleControls = new HashSet<RoundedPanel>();
-
-            foreach (LinkItem item in filteredItems)
-            {
-                if (!_itemControlCache.TryGetValue(
-                        item,
-                        out RoundedPanel? itemControl))
-                {
-                    itemControl = CurrentView.ViewMode switch
-                    {
-                        ItemViewMode.List => CreateListRow(item, itemWidth),
-                        ItemViewMode.Condensed => CreateCondensedRow(item, itemWidth),
-                        _ => CreateTile(item, itemWidth)
-                    };
-                    _itemControlCache.Add(item, itemControl);
-                    _tilesPanel.Controls.Add(itemControl);
-                }
-                else if (itemControl.Width != itemWidth)
-                {
-                    itemControl.Width = itemWidth;
-                }
-
-                visibleControls.Add(itemControl);
-                _displayedItems.Add(item);
-                _displayedItemControls.Add(itemControl);
-            }
-
-            foreach (RoundedPanel cachedControl in
-                     _itemControlCache.Values)
-            {
-                cachedControl.Visible =
-                    visibleControls.Contains(cachedControl);
-            }
-
-            for (int index = 0;
-                 index < _displayedItemControls.Count;
-                 index++)
-            {
-                _tilesPanel.Controls.SetChildIndex(
-                    _displayedItemControls[index],
-                    index);
-            }
-
+            _displayedItems.AddRange(filteredItems);
             _selectedItemIndex = filteredItems.Count == 0
                 ? -1
                 : Math.Max(
                     0,
                     filteredItems.FindIndex(
                         item => item.Id == selectedItemId));
-            UpdateItemCardStates();
+            if (filteredItems.Count > 0)
+                RenderItemsThrough(1);
+
+            int viewportEnd = GetViewportEnd();
+            var firstBatch = filteredItems.Take(viewportEnd).ToHashSet();
+            foreach (var entry in _itemControlCache)
+            {
+                if (!firstBatch.Contains(entry.Key))
+                    entry.Value.Visible = false;
+            }
+            RenderViewport();
 
             if (filteredItems.Count == 0)
             {
@@ -1062,7 +1040,75 @@ public partial class Form1 : UserControl
         {
             _tilesPanel.ResumeLayout(true);
         }
+    }
 
+    private int GetViewportEnd()
+    {
+        if (_displayedItemControls.Count == 0)
+            return 0;
+
+        var card = _displayedItemControls[0];
+        int rowHeight = card.Height + card.Margin.Vertical;
+        int columnWidth = card.Width + card.Margin.Horizontal;
+        int columns = Math.Max(1, (_tilesPanel.ClientSize.Width - _tilesPanel.Padding.Horizontal) / columnWidth);
+        int visibleHeight = Math.Max(0, _tilesPanel.ClientSize.Height - _tilesPanel.Padding.Top
+            - _tilesPanel.AutoScrollPosition.Y);
+        // Include a partially visible row and one spare row for scrolling.
+        int rows = (visibleHeight + rowHeight - 1) / rowHeight + 1;
+        return Math.Min(_displayedItems.Count, rows * columns);
+    }
+
+    private void RenderViewport()
+    {
+        int end = GetViewportEnd();
+        if (_displayedItemControls.Count < end)
+        {
+            _itemRenderTimer.Stop();
+            RenderItemsThrough(end);
+        }
+        _itemRenderTimer.Enabled = _displayedItemControls.Count < _displayedItems.Count;
+    }
+
+    private void RenderNextItems()
+    {
+        _itemRenderTimer.Stop();
+        int end = Math.Min(_displayedItems.Count, _displayedItemControls.Count + ItemRenderBatchSize);
+        RenderItemsThrough(end);
+        _itemRenderTimer.Enabled = end < _displayedItems.Count;
+    }
+
+    private void RenderItemsThrough(int end)
+    {
+        int width = CalculateCurrentItemWidth();
+        _tilesPanel.SuspendLayout();
+        try
+        {
+            for (int index = _displayedItemControls.Count; index < end; index++)
+            {
+                LinkItem item = _displayedItems[index];
+                if (!_itemControlCache.TryGetValue(item, out RoundedPanel? card))
+                {
+                    card = CurrentView.ViewMode switch
+                    {
+                        ItemViewMode.List => CreateListRow(item, width),
+                        ItemViewMode.Condensed => CreateCondensedRow(item, width),
+                        _ => CreateTile(item, width)
+                    };
+                    _itemControlCache.Add(item, card);
+                    _tilesPanel.Controls.Add(card);
+                }
+                card.Width = width;
+                card.Visible = true;
+                if (_tilesPanel.Controls[index] != card)
+                    _tilesPanel.Controls.SetChildIndex(card, index);
+                _displayedItemControls.Add(card);
+                ApplyItemCardState(card, item, _hoveredItemIds.Contains(item.Id));
+            }
+        }
+        finally
+        {
+            _tilesPanel.ResumeLayout(true);
+        }
         StartPendingFolderMetadataLoads();
     }
 
@@ -1075,6 +1121,7 @@ public partial class Form1 : UserControl
         _displayGeneration++;
         _pendingFolderMetadataUpdates.Clear();
         _folderMetadataBindings.Clear();
+        _nextMetadataBinding = 0;
 
         RoundedPanel[] staleControls =
             _itemControlCache.Values.ToArray();
@@ -1320,6 +1367,9 @@ public partial class Form1 : UserControl
         {
             return;
         }
+
+        if (nextIndex >= _displayedItemControls.Count)
+            RenderItemsThrough(nextIndex + 1);
 
         _selectedItemIndex = nextIndex;
         _isKeyboardSelectionVisible = true;
@@ -1905,8 +1955,9 @@ public partial class Form1 : UserControl
             return;
         }
 
-        foreach (FolderMetadataBinding binding in _folderMetadataBindings)
+        while (_nextMetadataBinding < _folderMetadataBindings.Count)
         {
+            FolderMetadataBinding binding = _folderMetadataBindings[_nextMetadataBinding++];
             if (binding.Started ||
                 binding.DisplayGeneration != _displayGeneration)
             {
@@ -2901,6 +2952,7 @@ public partial class Form1 : UserControl
         if (disposing && !IsDisposed)
         {
             if (_hostWindow is not null) _hostWindow.Resize -= HostWindowResized;
+            _itemRenderTimer.Dispose();
             _copyFeedbackTimer.Dispose();
             _copyFeedbackDeadlines.Clear();
             _folderMetadataCancellation.Cancel();

@@ -580,9 +580,6 @@ internal static class LinkQuery
             (normalizedSearch.Length == 0 ||
              item.Name.Contains(
                  normalizedSearch,
-                 StringComparison.OrdinalIgnoreCase) ||
-             item.Path.Contains(
-                 normalizedSearch,
                  StringComparison.OrdinalIgnoreCase)));
 
         StringComparer comparer = StringComparer.CurrentCultureIgnoreCase;

@@ -1,5 +1,11 @@
 # Rozcestník modul
 
+## 1.12.1
+
+- Při otevření dlouhého seznamu se nejprve vykreslí všechny viditelné položky a jeden řádek navíc pro posun. Zbývající položky se doplní po dávkách.
+- Po zvětšení okna se nově viditelné řádky vykreslí hned, také ve vícesloupcovém zhuštěném náhledu.
+- Filtr vyhledává v zobrazených názvech položek bez ohledu na velikost písmen.
+
 ## 1.12.0
 
 - Rozcestník používá společné vizuální komponenty a barevné tokeny RadimHubu se svým tyrkysovým akcentem.

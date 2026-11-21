@@ -135,19 +135,20 @@ internal static class ModuleDesignTests
         using Icon original = AppIcon.Create(); using Bitmap expected = original.ToBitmap();
         using Bitmap retained = Field<Icon>(session.View, "_applicationIcon").ToBitmap();
         Check(Equal(expected, retained), "Original module/tray icon changed");
+        string version = ComponentVersion.Of(typeof(RozcestnikModule));
         using Bitmap legacyResource = AppIcon.CreateBitmap();
         Check(legacyResource.Width > 0, "Other users lost the historical embedded resource");
         foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
         {
             session.Shell.SetTheme(theme);
-            Check(session.Module.Info.Version == "1.12.0" && ComponentVersion.Of(typeof(RozcestnikModule)) == "1.12.0", "Module version differs from assembly metadata");
+            Check(session.Module.Info.Version == version, "Module version differs from assembly metadata");
             session.Shell.ShowHome();
             ModuleCard card = Descendants(session.Shell).OfType<ModuleCard>().Single(item => item.Module.Id == "Rozcestnik");
-            Check(card.Module.Version == "1.12.0" && card.AccessibleDescription!.Contains("Verze 1.12.0"), "Home card version is stale");
+            Check(card.Module.Version == version && card.AccessibleDescription!.Contains($"Verze {version}"), "Home card version is stale");
             card.PerformClick();
             HubHeader headerBar = Descendants(session.Shell).OfType<HubHeader>().Single();
-            Check(headerBar.Controls.OfType<Label>().Any(label => label.Visible && label.Text == "v1.12.0") &&
-                headerBar.AccessibleName == "Rozcestník, verze 1.12.0", "Workspace header version is stale");
+            Check(headerBar.Controls.OfType<Label>().Any(label => label.Visible && label.Text == $"v{version}") &&
+                headerBar.AccessibleName == $"Rozcestník, verze {version}", "Workspace header version is stale");
             Check(ReferenceEquals(mark, session.Mark), "Version display/navigation recreated the compact mark");
             Check(mark.BackColor == ModulePalette.For(theme).Sidebar && mark.ForeColor == ModuleVisualProfile.For("Rozcestnik").Highlight,
                 "Mark does not follow the actual dark sidebar surface");
