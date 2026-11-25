@@ -121,9 +121,18 @@ internal static class ImageDataTests
             using var conservative=await ConversionTests.Convert(new() { Format=ImageFileFormat.Png,WhiteBorderTrim=new() { Enabled=true,Threshold=250,Padding=0 } },path);
             using var trimmed=await ConversionTests.Convert(new() { Format=ImageFileFormat.Png,WhiteBorderTrim=new() { Enabled=true,Threshold=248,Padding=0 } },path);
             Require(conservative.Width==80&&conservative.Height==60&&trimmed.Width==20&&trimmed.Height==10);
-            using (var source=new MagickImage(new MagickColor(255,255,255,128),80,60)) source.Write(FilePath("translucent.png"),MagickFormat.Png);
-            using var translucent=await ConversionTests.Convert(new() { Format=ImageFileFormat.Png,WhiteBorderTrim=new() { Enabled=true } },FilePath("translucent.png"));
-            Require(translucent.Width==80&&translucent.Height==60);
+            string transparentPath = FilePath("transparent.png");
+            using (var source = new MagickImage(new MagickColor(255, 255, 255, 0), 80, 60))
+            {
+                using var pixels = source.GetPixels();
+                pixels.SetPixel(30, 30, new byte[] { 255, 255, 255, 128 });
+                source.Write(transparentPath, MagickFormat.Png);
+            }
+            var trim = new ImageConversionOptions { Format = ImageFileFormat.Png, WhiteBorderTrim = new() { Enabled = true } };
+            using var translucent = await ConversionTests.Convert(trim, transparentPath);
+            Require(translucent.Width == 5 && translucent.Height == 5);
+            using var trimmedPixels = translucent.GetPixels();
+            Require(trimmedPixels.GetPixel(2, 2).ToColor()!.A == 128);
             using (var source=new MagickImage(MagickColors.White,80,60))
             { using var p=source.GetPixels();p.SetPixel(30,30,new byte[]{0,0,0});source.Write(FilePath("one-pixel.png"),MagickFormat.Png); }
             using var single=await ConversionTests.Convert(new() { Format=ImageFileFormat.Png,WhiteBorderTrim=new() { Enabled=true } },FilePath("one-pixel.png"));

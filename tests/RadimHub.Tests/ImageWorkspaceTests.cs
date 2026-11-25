@@ -73,7 +73,8 @@ internal static class ImageWorkspaceTests
         Check(s.List.VirtualMode && s.List.View == View.Details && s.List.Columns.Count == 7 && s.List.MultiSelect);
         Check(!Find<Button>(s.View, "StartBatch").Enabled && !All(s.View).OfType<Button>().Any(b => b.Text.Contains("ukázkovou")));
         Check(All(s.View).OfType<ConverterBrandPanel>().Single().AccessibleRole == AccessibleRole.Graphic);
-        Check(s.Module.Info.Version == "0.3.0" && !typeof(ImageSourceCatalog).Assembly.GetReferencedAssemblies().Any(a => a.Name!.Contains("Windows.Forms")));
+        Check(s.Module.Info.Version == ComponentVersion.Of(typeof(ImageConverterModule)) &&
+            !typeof(ImageSourceCatalog).Assembly.GetReferencedAssemblies().Any(a => a.Name!.Contains("Windows.Forms")));
     }
     private static void ImportFiles()
     {
@@ -204,7 +205,7 @@ internal static class ImageWorkspaceTests
             Check(s.View.Settings.OutputMode == (BatchOutputMode)i && s.View.Settings.CollisionPolicy == (BatchCollisionPolicy)i);
             Check((s.View.Settings.OutputDirectory is null) == (i == 1));
         }
-        Check(previous.OutputDirectory is null && previous.CollisionPolicy == BatchCollisionPolicy.Skip);
+        Check(previous.OutputDirectory is null && previous.CollisionPolicy == BatchCollisionPolicy.Overwrite);
     }
     private static void Preview()
     {
@@ -303,7 +304,7 @@ internal static class ImageWorkspaceTests
         Check(!Find<ConverterSettingsPanel>(s.View, "ConverterSettings").Enabled);
         s.View.ClearImages(); s.View.Import([new(s.B)]); Check(s.View.Items.Count == 1 && !s.View.Importing);
         s.Module.Batches.Cancel(work.Id); Until(work.Completion);
-        Pump(() => Find<Button>(s.View, "AddImagesMenu").Enabled); Check(s.View.Settings.CollisionPolicy == BatchCollisionPolicy.Skip);
+        Pump(() => Find<Button>(s.View, "AddImagesMenu").Enabled); Check(s.View.Settings.CollisionPolicy == BatchCollisionPolicy.Overwrite);
         s.SameSources();
     }
     private static void Thousands()
@@ -423,11 +424,17 @@ internal static class ImageWorkspaceTests
         internal ConverterWorkspace View => (ConverterWorkspace)Module.Screen;
         internal ListView List => Find<ListView>(View, "Images");
         private readonly Dictionary<string, byte[]> _hashes = [];
-        internal Session()
+        internal Session(string? imageConverterSettings = null)
         {
             Directory.CreateDirectory(Images); Fixture(A, Color.FromArgb(185, 99, 70)); Fixture(B, Color.FromArgb(57, 112, 189));
             _hashes[A] = SHA256.HashData(File.ReadAllBytes(A)); _hashes[B] = SHA256.HashData(File.ReadAllBytes(B));
             string links = Path.Combine(Root, "links.json"); RozcestnikIntegrationTests.CreateFile(links);
+            if (imageConverterSettings is not null)
+            {
+                string directory = new HubPaths(Root).ModuleDirectory("ImageConverter");
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(Path.Combine(directory, "image-converter-settings.json"), imageConverterSettings);
+            }
             Links = new RozcestnikModule(links); Host = new([Links, Module], new(Root), Tasks);
             Shell = new(Host, Tasks, new(Path.Combine(Root, "settings"))) { ClientSize = new(1280, 820), StartPosition = FormStartPosition.Manual, Location = new(20, 20) };
             Shell.Show(); Shell.OpenModule("ImageConverter"); Application.DoEvents();

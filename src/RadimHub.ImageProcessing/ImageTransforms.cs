@@ -53,15 +53,16 @@ internal static class ImageTransforms
                 for (int x = 0; x < width; x++)
                 {
                     int offset = x * channels;
-                    // Translucent pixels are content, never implicitly white.
-                    bool white = (!alpha.HasValue || row[offset + alpha.Value] == 255) &&
-                        row[offset + red] >= options.Threshold && row[offset + green] >= options.Threshold && row[offset + blue] >= options.Threshold;
-                    if (white) continue;
+                    byte opacity = alpha.HasValue ? row[offset + alpha.Value] : byte.MaxValue;
+                    // Ignore hidden RGB under fully transparent pixels and preserve translucent content.
+                    if (opacity == 0 || (opacity == byte.MaxValue &&
+                        row[offset + red] >= options.Threshold && row[offset + green] >= options.Threshold && row[offset + blue] >= options.Threshold))
+                        continue;
                     left = Math.Min(left, x); right = Math.Max(right, x); top = Math.Min(top, y); bottom = y;
                 }
             }
         }
-        if (right < left) return; // Uniform light image remains intact.
+        if (right < left) return; // Preserve the canvas when there is no visible content to crop around.
         left = Math.Max(0, left - options.Padding); top = Math.Max(0, top - options.Padding);
         right = Math.Min(width - 1, right + options.Padding); bottom = Math.Min(height - 1, bottom + options.Padding);
         if (left == 0 && top == 0 && right == width - 1 && bottom == height - 1) return;

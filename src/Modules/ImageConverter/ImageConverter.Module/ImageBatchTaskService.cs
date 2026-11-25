@@ -27,7 +27,9 @@ public sealed class ImageBatchTaskService : IDisposable
     { _tasks = tasks; _lifetime = lifetime; _engine = engine ?? new(); }
     public bool IsQuiescent { get { lock (_gate) return _entries.All(e => e.Finished.Task.IsCompleted); } }
 
-    public ImageBatchWork Start(ImageBatchRequest request)
+    public ImageBatchWork Start(ImageBatchRequest request) => Start(request, null);
+
+    internal ImageBatchWork Start(ImageBatchRequest request, Func<string, CancellationToken, Task<bool>>? confirmOverwrite)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
@@ -47,7 +49,7 @@ public sealed class ImageBatchTaskService : IDisposable
                         {
                             lock (_gate) entry.Progress = value;
                             progress.Report(value.Total == 0 ? 0 : value.Finished / (double)value.Total);
-                        }), token).ConfigureAwait(false);
+                        }), token, confirmOverwrite).ConfigureAwait(false);
                 }
                 catch (Exception e) { failure = e; throw; }
                 finally

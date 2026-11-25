@@ -21,8 +21,8 @@ internal sealed class ConverterSettingsPanel : Panel
     private readonly ComboBox _metadata = Choice("Metadata", "Odstranit metadata", "Zachovat metadata");
     private readonly CheckBox _gps = Check("PreserveGps", "Zachovat také GPS polohu");
     private readonly TextBox _directory = new FluentTextBox() { Name = "OutputDirectory", BorderStyle = BorderStyle.FixedSingle, AccessibleName = "Výstupní složka", PlaceholderText = "Vyberte výstupní složku" };
-    private readonly ComboBox _collision = Choice("CollisionPolicy", "Přeskočit (Skip)", "Číslovat (Number)", "Nahradit (Overwrite)");
-    private readonly Label _warning = new ConverterLabel() { AutoSize = true, MaximumSize = new(400, 0), Text = "Existující cíle se nepřepisují. Síťová úložiště čekají na kvalifikaci C4d." };
+    private readonly ComboBox _collision = Choice("CollisionPolicy", "Přeskočit", "Číslovat", "Dotázat se na přepis");
+    private readonly Label _warning = new ConverterLabel() { AutoSize = true, MaximumSize = new(400, 0) };
     internal ImageBatchSettings Settings { get; private set; } = new();
     // The basic and advanced surfaces own different controls, but every value
     // still goes through this single settings builder. No synchronized copies.
@@ -81,6 +81,7 @@ internal sealed class ConverterSettingsPanel : Panel
         _quality.ValueChanged += (_, _) => UpdateSettings();
         _subfolder.TextChanged += (_, _) => UpdateSettings();
         _location.SelectedIndex = 1;
+        _collision.SelectedIndex = (int)BatchCollisionPolicy.Overwrite;
         _ready = true; UpdateSettings();
     }
     internal void BrowseDirectory()
@@ -177,8 +178,9 @@ internal sealed class ConverterSettingsPanel : Panel
             CollisionPolicy = (BatchCollisionPolicy)_collision.SelectedIndex,
         };
         _warning.Text = Settings.CollisionPolicy == BatchCollisionPolicy.Overwrite
-            ? "Nahrazení existujícího cíle vyžaduje ověřené místní NTFS a TxF. Zdroj celé dávky nelze přepsat."
-            : "Existující cíle se nepřepisují. Síťová úložiště čekají na kvalifikaci C4d.";
+            ? "Existující výstup se nahradí až po potvrzení. Nahrazení vyžaduje místní NTFS s podporou TxF."
+            : "";
+        _warning.Visible = Settings.CollisionPolicy == BatchCollisionPolicy.Overwrite;
         _dimensions.Text = _source is null ? "Rozměry se určí pro každý obrázek zvlášť."
             : _trim.Checked ? "Výsledné rozměry se určí po ořezu bílých okrajů."
             : _processor.PredictSize(_source, Settings.Conversion) is { } size ? $"Vybraný obrázek → {size.Width} × {size.Height} px"

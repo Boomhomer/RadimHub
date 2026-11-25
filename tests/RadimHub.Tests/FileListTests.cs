@@ -1,6 +1,7 @@
 ﻿using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using RadimHub.Contracts;
+using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Rozcestnik;
 using RadimHub.ImageProcessing;
 
@@ -51,7 +52,7 @@ internal static class FileListTests
             dialog.Close();
         });
         ((Button)session.Shell.Controls.Find("ShellAbout", true).Single()).PerformClick();
-        foreach (var line in new[] { "RadimHub Shell  0.3.0", $"Rozcestník  {ComponentVersion.Of(typeof(RozcestnikModule))}", "Image Converter  0.3.0" })
+        foreach (var line in new[] { "RadimHub Shell  0.3.0", $"Rozcestník  {ComponentVersion.Of(typeof(RozcestnikModule))}", $"Image Converter  {ComponentVersion.Of(typeof(ImageConverterModule))}" })
             if (!versions.Contains(line)) throw new InvalidOperationException("Missing displayed version: " + line);
     }
 

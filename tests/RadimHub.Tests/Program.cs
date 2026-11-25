@@ -267,7 +267,7 @@ internal static class Program
     private static void Versions()
     {
         using var a = NewRozcestnik(); using var b = new ImageConverterModule();
-        Check(a.Info.Version == ComponentVersion.Of(typeof(RozcestnikModule)) && b.Info.Version == "0.3.0");
+        Check(a.Info.Version == ComponentVersion.Of(typeof(RozcestnikModule)) && b.Info.Version == ComponentVersion.Of(typeof(ImageConverterModule)));
         Check(ComponentVersion.Of(typeof(MainForm)) == "0.3.0");
         Check(ComponentVersion.Of(typeof(ModuleHost)) == "0.1.0");
         Check(ComponentVersion.Of(typeof(IModule)) == "0.1.0");
@@ -306,7 +306,7 @@ internal static class Program
             Check(screen.BackColor == RadimHub.Controls.ControlTokens.Light.Canvas);
             module.Initialize(new(temp.Root, tasks, CancellationToken.None));
             Check(ReferenceEquals(screen, module.Screen) && Format(screen).SelectedIndex == 1);
-            Check(module.Info.Version == "0.3.0");
+            Check(module.Info.Version == ComponentVersion.Of(module.GetType()));
             module.ShutdownAsync(CancellationToken.None).GetAwaiter().GetResult();
             module.Dispose(); Check(screen.IsDisposed);
         }

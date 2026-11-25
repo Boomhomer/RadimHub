@@ -46,7 +46,8 @@ internal static class BatchPublication
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
     internal static async Task<string> PublishAsync(BatchTemporary temporary, BatchPlan plan, string requested,
-        BatchCollisionPolicy policy, CancellationToken token, BatchTestHooks? hooks = null)
+        BatchCollisionPolicy policy, CancellationToken token, BatchTestHooks? hooks = null,
+        Func<string, CancellationToken, Task<bool>>? confirmOverwrite = null)
     {
         string directory = Path.GetDirectoryName(requested)!;
         var pinned = plan.Directories.Pin(directory, create: true, use: StorageUse.PublishNew);
@@ -54,6 +55,7 @@ internal static class BatchPublication
         await Gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
+            bool retryCollision = policy == BatchCollisionPolicy.Overwrite && confirmOverwrite is not null;
             for (int number = 0; number <= 100_000; number++)
             {
                 token.ThrowIfCancellationRequested();
@@ -61,11 +63,14 @@ internal static class BatchPublication
                 string path = Path.Combine(pinned.Canonical, name);
                 bool exists = EntryExists(path);
                 bool source = plan.Paths.Contains(path) || plan.Paths.Contains(Path.Combine(directory, name));
+                StorageIdentity? existingIdentity = null;
                 if (exists)
                 {
                     using var target = WindowsFileSafety.Open(path, WindowsFileSafety.Read, 7, 3, WindowsFileSafety.Backup | WindowsFileSafety.Reparse);
                     var facts = WindowsFileSafety.Describe(target);
-                    source |= plan.Identities.Contains(facts.Identity(target));
+                    var identity = facts.Identity(target);
+                    existingIdentity = identity;
+                    source |= plan.Identities.Contains(identity);
                     if ((WindowsFileSafety.Attributes(target) & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
                     {
                         if (policy == BatchCollisionPolicy.Number) continue;
@@ -83,17 +88,31 @@ internal static class BatchPublication
                     throw new ProcessingFailure(ImageErrorCode.Collision, "Cíl již existuje; nebyl přepsán.");
                 if (exists)
                 {
+                    if (confirmOverwrite is not null)
+                    {
+                        bool confirmed = await confirmOverwrite(path, token).ConfigureAwait(false);
+                        token.ThrowIfCancellationRequested();
+                        if (!confirmed)
+                            throw new ProcessingFailure(ImageErrorCode.Collision, "Nahrazení existujícího cíle bylo přeskočeno.");
+                    }
                     Validation.Require(!pinned.Facts.Remote && pinned.Facts.FileSystem == "NTFS",
                         ImageErrorCode.UnsupportedFeature, "Nahrazení existujícího cíle je ověřeno pouze na místním NTFS; nové výsledky mohou používat no-replace.");
                     Validation.Require(plan.Identities.All(i => i.Domain.StartsWith("local:", StringComparison.Ordinal)),
                         ImageErrorCode.UnsupportedFeature, "Nelze vyloučit alias existujícího místního cíle se všemi vzdálenými zdroji; overwrite nebyl proveden.");
-                    return await ReplaceLocalAsync(temporary, plan, pinned, path, token, hooks).ConfigureAwait(false);
+                    return await ReplaceLocalAsync(temporary, plan, pinned, path, token, hooks,
+                        confirmOverwrite is null ? null : existingIdentity).ConfigureAwait(false);
                 }
                 hooks?.BeforeRename?.Invoke(path);
                 int error = RenameNoReplace(temporary, pinned, path, hooks);
                 if (error == 0) { temporary.State = PublicationState.Published; return path; }
                 if (temporary.State == PublicationState.Uncertain) throw Uncertain(temporary, path, error);
                 if (policy == BatchCollisionPolicy.Number && error is 80 or 183) continue;
+                if (retryCollision && error is 80 or 183)
+                {
+                    retryCollision = false;
+                    number = -1; // Recheck the original name once, with source and confirmation checks.
+                    continue;
+                }
                 if (error is 80 or 183)
                     throw new ProcessingFailure(ImageErrorCode.Collision, "Cíl vznikl souběžně; nebyl přepsán.");
                 throw WindowsFileSafety.Io(error);
@@ -129,7 +148,7 @@ internal static class BatchPublication
         $"Temp: {temporary.Path}; možný výsledek: {target}; Win32 {error}: {WindowsFileSafety.Io(error).Message}");
 
     private static async Task<string> ReplaceLocalAsync(BatchTemporary encoded, BatchPlan plan, DirectoryPins.Pinned directory,
-        string path, CancellationToken token, BatchTestHooks? hooks)
+        string path, CancellationToken token, BatchTestHooks? hooks, StorageIdentity? confirmedIdentity)
     {
         hooks?.BeforeTransaction?.Invoke();
         using var transactional = new BatchTemporary(directory.Canonical, transactional: true);
@@ -142,10 +161,13 @@ internal static class BatchPublication
         using (var target = transactional.Transaction!.Open(path, WindowsFileSafety.Read | 0x100, 3, WindowsFileSafety.Backup | WindowsFileSafety.Reparse))
         {
             var facts = WindowsFileSafety.Describe(target);
-            Validation.Require(facts.Domain == directory.Facts.Domain && !plan.Identities.Contains(facts.Identity(target)),
+            var identity = facts.Identity(target);
+            Validation.Require(facts.Domain == directory.Facts.Domain && !plan.Identities.Contains(identity),
                 ImageErrorCode.SourceDestinationConflict, "Cíl byl zaměněn za zdroj dávky; nebyl přepsán.");
             Validation.Require((WindowsFileSafety.Attributes(target) & (FileAttributes.ReparsePoint | FileAttributes.Directory)) == 0,
                 ImageErrorCode.Collision, "Cíl byl zaměněn za reparse odkaz nebo adresář.");
+            Validation.Require(confirmedIdentity is null || identity == confirmedIdentity,
+                ImageErrorCode.Collision, "Cílový soubor se po zobrazení dotazu změnil.");
         }
         // TxF reservation survives guard close; no check-then-replace gap.
         token.ThrowIfCancellationRequested(); hooks?.BeforeRename?.Invoke(path);

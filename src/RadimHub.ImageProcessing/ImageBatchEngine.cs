@@ -11,8 +11,13 @@ public sealed class ImageBatchEngine
     internal BatchTestHooks? TestHooks { get; init; }
     public ImageBatchEngine(ImageProcessor? processor = null) => _processor = processor ?? new();
 
-    public async Task<ImageBatchResult> RunAsync(ImageBatchRequest request,
+    public Task<ImageBatchResult> RunAsync(ImageBatchRequest request,
         IProgress<ImageBatchProgress>? progress = null, CancellationToken cancellationToken = default)
+        => RunAsync(request, progress, cancellationToken, null);
+
+    /// <summary>When supplied, the callback must approve each existing target before Overwrite can replace it.</summary>
+    public async Task<ImageBatchResult> RunAsync(ImageBatchRequest request, IProgress<ImageBatchProgress>? progress,
+        CancellationToken cancellationToken, Func<string, CancellationToken, Task<bool>>? confirmOverwrite)
     {
         ArgumentNullException.ThrowIfNull(request);
         BatchPlan plan;
@@ -94,7 +99,7 @@ public sealed class ImageBatchEngine
                             Report();
                             result = inspections.TryGetValue(item.Index, out var invalid)
                                 ? new ImageBatchItemResult(item.Index, item.Path, item.OutputPath, BatchItemState.Failed, null, invalid)
-                                : await Convert(item, plan, settings, stop.Token).ConfigureAwait(false);
+                                : await Convert(item, plan, settings, stop.Token, confirmOverwrite).ConfigureAwait(false);
                         }
                         finally
                         {
@@ -138,7 +143,8 @@ public sealed class ImageBatchEngine
         }
     }
 
-    private async Task<ImageBatchItemResult> Convert(PlannedSource item, BatchPlan plan, ImageBatchSettings settings, CancellationToken token)
+    private async Task<ImageBatchItemResult> Convert(PlannedSource item, BatchPlan plan, ImageBatchSettings settings,
+        CancellationToken token, Func<string, CancellationToken, Task<bool>>? confirmOverwrite)
     {
         int pages = item.InspectedPageCount ?? 1;
         if (item.InspectedPageCount is null && settings.Conversion.Format != ImageFileFormat.Tiff)
@@ -170,7 +176,7 @@ public sealed class ImageBatchEngine
                 string name = Path.GetFileNameWithoutExtension(item.OutputPath) + $"-p{page + 1:D3}" + Path.GetExtension(item.OutputPath);
                 var target = item with { OutputPath = Path.Combine(Path.GetDirectoryName(item.OutputPath)!, name) };
                 item.Stream.Position = 0;
-                var result = await ConvertOne(target, plan, settings, page, token).ConfigureAwait(false);
+                var result = await ConvertOne(target, plan, settings, page, token, confirmOverwrite).ConfigureAwait(false);
                 if (result.State == BatchItemState.Skipped) { skipped ??= result; skippedCount++; continue; }
                 if (result.State != BatchItemState.Completed) return result with { PageOutputs = outputs.ToImmutable(), SkippedPages = skippedCount };
                 completed ??= result;
@@ -178,10 +184,11 @@ public sealed class ImageBatchEngine
             }
             return (completed ?? skipped!) with { PageOutputs = outputs.ToImmutable(), SkippedPages = skippedCount };
         }
-        return await ConvertOne(item, plan, settings, null, token).ConfigureAwait(false);
+        return await ConvertOne(item, plan, settings, null, token, confirmOverwrite).ConfigureAwait(false);
     }
 
-    private async Task<ImageBatchItemResult> ConvertOne(PlannedSource item, BatchPlan plan, ImageBatchSettings settings, int? page, CancellationToken token)
+    private async Task<ImageBatchItemResult> ConvertOne(PlannedSource item, BatchPlan plan, ImageBatchSettings settings, int? page,
+        CancellationToken token, Func<string, CancellationToken, Task<bool>>? confirmOverwrite)
     {
         try
         {
@@ -201,7 +208,8 @@ public sealed class ImageBatchEngine
             await temporary.Stream.FlushAsync(token).ConfigureAwait(false);
             temporary.Stream.Flush(flushToDisk: true);
             TestHooks?.BeforePublish?.Invoke(item.OutputPath);
-            string output = await BatchPublication.PublishAsync(temporary, plan, item.OutputPath, settings.CollisionPolicy, token, TestHooks).ConfigureAwait(false);
+            string output = await BatchPublication.PublishAsync(temporary, plan, item.OutputPath, settings.CollisionPolicy, token,
+                TestHooks, confirmOverwrite).ConfigureAwait(false);
             return new(item.Index, item.Path, item.OutputPath, BatchItemState.Completed, converted.Image! with { OutputPath = output }, null);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)

@@ -2,7 +2,7 @@
 
 Autoritativní MAJOR.MINOR.PATCH je Version v jednotlivých csproj.
 Aktuální verze: Shell 0.3.0, Core 0.1.0, Contracts 0.1.0,
-Rozcestník 1.12.0 a Image Converter 0.3.0. Verze na kartách a v O aplikaci
+Rozcestník 1.12.1 a Image Converter 0.4.0. Verze na kartách a v O aplikaci
 se čtou z assembly metadat, ne z duplicitních UI konstant.
 
 Interní knihovna RadimHub.ImageProcessing zavedená ve fázi B má vlastní

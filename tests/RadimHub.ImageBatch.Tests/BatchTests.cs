@@ -175,6 +175,28 @@ internal static class BatchTests
             var r = await engine.RunAsync(t.Request([new(source)], Settings(t)));
             Check(r.Items.Single().State == BatchItemState.Skipped && File.ReadAllText(t.PathOf("out/x.png")) == "external winner", System.Text.Json.JsonSerializer.Serialize(r)); t.CleanTemps();
         });
+        await test("Late collisions ask for confirmation and a changed target is preserved", async () =>
+        {
+            using var t = new TestDirectory();
+            string source = t.Image("src/x.png"), target = t.PathOf("out/x.png");
+            string before = Hash(source);
+            var engine = new ImageBatchEngine { TestHooks = new() { BeforeRename = path => File.WriteAllText(path, "external winner") } };
+            int prompts = 0;
+            var result = await engine.RunAsync(t.Request([new(source)], Settings(t, BatchCollisionPolicy.Overwrite)), null, default,
+                (path, _) =>
+                {
+                    prompts++;
+                    Check(string.Equals(path, Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase) &&
+                        File.ReadAllText(path) == "external winner");
+                    File.Move(path, path + ".previous");
+                    File.WriteAllText(path, "different file");
+                    return Task.FromResult(true);
+                });
+            Check(prompts == 1 && result.Items.Single().State == BatchItemState.Skipped,
+                System.Text.Json.JsonSerializer.Serialize(result));
+            Check(File.ReadAllText(target) == "different file" && Hash(source) == before);
+            t.CleanTemps();
+        });
         foreach (string fault in new[] { "write", "disk-full", "flush", "cancel-before-publish" })
         await test("C2 incomplete output preserves old target: " + fault, async () =>
         {

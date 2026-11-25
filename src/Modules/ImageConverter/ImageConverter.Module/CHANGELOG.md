@@ -1,5 +1,10 @@
 # Image Converter
 
+## 0.4.0
+
+- Při shodě s existujícím výstupem se konvertor ve výchozím nastavení zeptá na přepsání. Dialog ukazuje úplnou cestu a umožňuje přepsat, přeskočit nebo zrušit dávku. Rozhodnutí o přepisu nebo přeskočení lze použít pro další shody v téže dávce.
+- Ořez bílých okrajů odstraní i plně průhledné okraje. Částečně průhledné pixely se počítají jako obsah.
+
 ## 0.3.0
 
 - Sdílené ovládací prvky a kompaktní virtuální seznam sjednocují vzhled obou motivů. Seznam ukazuje všechny přidané položky přímo pod akcemi dávky. Vyhledávání a stavové filtry byly odstraněny.

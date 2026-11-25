@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using RadimHub.Contracts;
 using RadimHub.ImageProcessing;
+using RadimHub.VisualIdentity;
 
 namespace RadimHub.Modules.ImageConverter;
 
@@ -86,7 +87,10 @@ internal sealed partial class ConverterWorkspace
                 }
             }
             var request = new ImageBatchRequest(sources.Select(i => new ImageBatchInput(i.Path) { ImportRoot = i.Root }), settings, _items.Select(i => i.Path)) { RootMap = rootMap };
-            _batchWork = _batches.Start(request);
+            bool? applyToRemaining = null;
+            Control owner = (Control?)FindForm() ?? this;
+            _batchWork = _batches.Start(request, (path, token) =>
+                owner.InvokeAsync(() => applyToRemaining ?? ConfirmOverwrite(owner, path, token, ref applyToRemaining), token));
             LastBatchRequest = request; _runningSources = sources; _runningPaths = sources.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
             _runningSettings = request.Settings; _cancelRequested = false; _lastProgress = null;
             _retryRootMaps = retry ? sources.ToDictionary(s => s.Path, s => _outcomes[s.Path].RootMap, StringComparer.Ordinal) : new(StringComparer.Ordinal);
@@ -96,6 +100,69 @@ internal sealed partial class ConverterWorkspace
         }
         catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException or InvalidOperationException)
         { SetStatus("Dávku nelze spustit: " + e.Message); }
+    }
+
+    private bool ConfirmOverwrite(Control owner, string path, CancellationToken token, ref bool? applyToRemaining)
+    {
+        token.ThrowIfCancellationRequested();
+        var colors = ThemeColors.For(_dark ? HubTheme.Dark : HubTheme.Light);
+        using var dialog = new Form
+        {
+            Name = "ConfirmOutputOverwrite", Text = "Výstupní soubor už existuje",
+            ShowInTaskbar = false, StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false,
+            FormBorderStyle = FormBorderStyle.FixedDialog, AutoScaleDimensions = new(96, 96), AutoScaleMode = AutoScaleMode.Dpi,
+            ClientSize = new(540, 208), Padding = new(16), Font = Font, BackColor = BackColor, ForeColor = colors.Text
+        };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
+        layout.RowStyles.Add(new(SizeType.AutoSize));
+        layout.RowStyles.Add(new(SizeType.Percent, 100));
+        layout.RowStyles.Add(new(SizeType.AutoSize));
+        layout.RowStyles.Add(new(SizeType.AutoSize));
+        var question = new Label { Text = "Chcete přepsat tento soubor?", AutoSize = true, Margin = new(0, 0, 0, 8) };
+        var target = new FluentTextBox
+        {
+            Name = "OverwriteTarget", AccessibleName = "Cesta k existujícímu souboru", Text = path, Dock = DockStyle.Fill,
+            Margin = new(0, 0, 0, 8), ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical,
+            BackColor = ControlTokens.For(_dark).Panel, ForeColor = colors.Text
+        };
+        var remaining = new FluentCheckBox
+        {
+            Name = "ApplyOverwriteToRemaining", Text = "Použít pro další shody v této dávce", AutoSize = true,
+            Margin = new(0, 0, 0, 8)
+        };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
+        var replace = MakeButton("ReplaceOutput", "Přepsat");
+        replace.DialogResult = DialogResult.Yes;
+        var skip = MakeButton("SkipOutput", "Přeskočit", primary: true);
+        skip.DialogResult = DialogResult.No;
+        skip.ForeColor = SystemInformation.HighContrast ? SystemColors.ControlText : _dark ? Color.Black : Color.White;
+        var cancel = MakeButton("CancelOverwriteBatch", "Zrušit dávku");
+        cancel.Click += (_, _) => { CancelBatch(); dialog.DialogResult = DialogResult.Cancel; };
+        buttons.Controls.AddRange([replace, skip, cancel]);
+        layout.Controls.Add(question, 0, 0);
+        layout.Controls.Add(target, 0, 1);
+        layout.Controls.Add(remaining, 0, 2);
+        layout.Controls.Add(buttons, 0, 3);
+        dialog.Controls.Add(layout);
+        dialog.AcceptButton = skip;
+        dialog.CancelButton = skip;
+        dialog.ActiveControl = skip;
+        var accent = ModuleIdentity.For("ImageConverter").AccentFor(_dark);
+        foreach (IAccentControl control in new IAccentControl[] { remaining, target, replace, skip, cancel })
+            control.Accent = accent;
+
+        var ui = SynchronizationContext.Current!;
+        using var registration = token.Register(() => ui.Post(_ =>
+        {
+            if (!dialog.IsDisposed) dialog.DialogResult = DialogResult.Cancel;
+        }, null));
+        token.ThrowIfCancellationRequested();
+        var answer = dialog.ShowDialog(owner);
+        token.ThrowIfCancellationRequested();
+        bool confirmed = answer == DialogResult.Yes;
+        if (remaining.Checked && answer is DialogResult.Yes or DialogResult.No)
+            applyToRemaining = confirmed;
+        return confirmed;
     }
     internal static bool CanRetry(ImageBatchItemResult result) => result.State == BatchItemState.Failed && result.Error?.Code != ImageErrorCode.PublicationUncertain;
     internal void CancelBatch()

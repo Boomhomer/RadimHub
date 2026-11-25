@@ -24,7 +24,8 @@ internal static class ImageBatchUiTests
         run("D2a changed input bytes are rechecked before conversion", Changed);
         run("D2a file replacing output directory is safely refused", OutputFile);
         run("D2a immutable request and locked composition during native work", Snapshot);
-        run("D2b real Skip Number Overwrite policies preserve source bytes", Collisions);
+        run("D2b real Skip Number and confirmed overwrite preserve source bytes", Collisions);
+        run("Overwrite prompt can skip or replace remaining conflicts and cancel a batch", () => ConfirmedCollisions(screenshots));
         run("D2b output equal to original is never overwritten", SourceConflict);
         run("D2b hiding progress does not cancel native work or tracking", Progress);
         run("D2b explicit cancel waits for real workers and cleanup", Cancel);
@@ -61,7 +62,9 @@ internal static class ImageBatchUiTests
     }
     private static void Validation()
     {
-        using var s = new Session(); Load(s, new ImageBatchInput(s.A)); s.View.StartBatch(); Check(s.View.LastBatchRequest is null);
+        using var s = new Session(); Load(s, new ImageBatchInput(s.A));
+        Find<ComboBox>(s.View, "OutputLocation").SelectedIndex = 0;
+        s.View.StartBatch(); Check(s.View.LastBatchRequest is null);
         Output(s); Find<ComboBox>(s.View, "ResizeMode").SelectedIndex = 5;
         Find<NumericUpDown>(s.View, "TargetWidth").Value = 16384; Find<NumericUpDown>(s.View, "TargetHeight").Value = 16384;
         s.View.StartBatch(); Check(s.View.LastBatchRequest is null && !Directory.Exists(Path.Combine(s.Root, "output")));
@@ -114,12 +117,60 @@ internal static class ImageBatchUiTests
         {
             using var s = new Session(); Load(s, new ImageBatchInput(s.A)); Output(s);
             string output = Path.Combine(s.Root, "output"); Directory.CreateDirectory(output); string target = Path.Combine(output, "atelier-01.jpg"); File.WriteAllText(target, "old target");
-            Find<ComboBox>(s.View, "CollisionPolicy").SelectedIndex = policy; s.View.StartBatch(); Finish(s);
+            Find<ComboBox>(s.View, "CollisionPolicy").SelectedIndex = policy;
+            RunCollisionBatch(s, policy == 2 ? "ReplaceOutput" : null, false);
             var r = s.View.Outcomes[s.A].Result;
             Check(policy == 0 ? r.State == BatchItemState.Skipped : r.State == BatchItemState.Completed);
             if (policy != 2) Check(File.ReadAllText(target) == "old target");
             if (policy == 1) Check(r.Image!.OutputPath!.EndsWith("atelier-01 (1).jpg", StringComparison.Ordinal)); s.SameSources();
         }
+    }
+    private static void ConfirmedCollisions(string? screenshots)
+    {
+        using var s = new Session("""{"OutputMode":1,"CollisionPolicy":0}""");
+        Check(s.View.Settings.CollisionPolicy == BatchCollisionPolicy.Overwrite);
+        Load(s, new ImageBatchInput(s.Images)); Output(s);
+        string output = Path.Combine(s.Root, "output");
+        Directory.CreateDirectory(output);
+        string[] targets = s.View.Items.Select(i => Path.Combine(output, Path.GetFileNameWithoutExtension(i.Path) + ".jpg")).ToArray();
+        foreach (string target in targets) File.WriteAllText(target, "old target");
+        s.Shell.SetTheme(HubTheme.Light);
+        Check(RunCollisionBatch(s, "SkipOutput", true, screenshots, "overwrite-light") == 1);
+        Check(s.View.Outcomes.Values.All(row => row.Result.State == BatchItemState.Skipped));
+        Check(targets.All(target => File.ReadAllText(target) == "old target"));
+        s.Shell.SetTheme(HubTheme.Dark);
+        Check(RunCollisionBatch(s, "CancelOverwriteBatch", false, screenshots, "overwrite-dark") == 1);
+        Check(s.View.LastBatchResult!.Canceled && targets.All(target => File.ReadAllText(target) == "old target"));
+        Check(RunCollisionBatch(s, "ReplaceOutput", true) == 1);
+        Check(s.View.Outcomes.Values.All(row => row.Result.State == BatchItemState.Completed));
+        Check(targets.All(target => new FileInfo(target).Length > "old target".Length));
+        s.SameSources();
+    }
+    private static int RunCollisionBatch(Session s, string? answer, bool remaining, string? screenshots = null, string? name = null)
+    {
+        using var timer = new System.Windows.Forms.Timer { Interval = 25 };
+        int prompts = 0;
+        timer.Tick += (_, _) =>
+        {
+            if (Application.OpenForms["ConfirmOutputOverwrite"] is not { Visible: true } dialog) return;
+            timer.Stop();
+            prompts++;
+            Check(Path.IsPathFullyQualified(Find<TextBox>(dialog, "OverwriteTarget").Text));
+            Check(dialog.AcceptButton == Find<Button>(dialog, "SkipOutput"));
+            if (screenshots is not null)
+            {
+                Directory.CreateDirectory(screenshots);
+                using var image = Capture(dialog);
+                image.Save(Path.Combine(screenshots, name + ".png"), ImageFormat.Png);
+            }
+            Find<CheckBox>(dialog, "ApplyOverwriteToRemaining").Checked = remaining;
+            Find<Button>(dialog, answer ?? "CancelOverwriteBatch").PerformClick();
+            timer.Start();
+        };
+        timer.Start();
+        s.View.StartBatch(); Finish(s);
+        if (answer is null) Check(prompts == 0);
+        return prompts;
     }
     private static void SourceConflict()
     {

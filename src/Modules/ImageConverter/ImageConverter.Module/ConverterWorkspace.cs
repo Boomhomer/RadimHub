@@ -75,13 +75,14 @@ internal sealed partial class ConverterWorkspace : UserControl
                 if (root.Deserialize<ImageBatchSettings>() is { } saved
                 && saved.Conversion is { Resize: not null, WhiteBorderTrim: not null } && _validation.ValidateOptions(saved.Conversion) is null
                 && Enum.IsDefined(saved.OutputMode) && Enum.IsDefined(saved.CollisionPolicy))
-                    _settings.Restore(saved);
+                    _settings.Restore(saved.CollisionPolicy == BatchCollisionPolicy.Skip && !root.TryGetProperty("CollisionPolicyConfigured", out _)
+                        ? saved with { CollisionPolicy = BatchCollisionPolicy.Overwrite } : saved);
                 if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("PreviewLayout", out var layout))
                     _previewSettings = layout.Deserialize<PreviewLayoutSettings>() ?? new();
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or OverflowException)
-        { _settings.Restore(new()); }
+        { _settings.Restore(new() { CollisionPolicy = BatchCollisionPolicy.Overwrite }); }
         _savedSettings = _settings.ForStorage(Settings);
         _savedPreviewSettings = _previewSettings;
         _batches = batches;
@@ -389,6 +390,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         try
         {
             var document = JsonSerializer.SerializeToNode(settings)!.AsObject();
+            document["CollisionPolicyConfigured"] = true;
             document["PreviewLayout"] = JsonSerializer.SerializeToNode(_previewSettings);
             File.WriteAllText(temporary, document.ToJsonString());
             File.Move(temporary, _settingsFile, overwrite: true);

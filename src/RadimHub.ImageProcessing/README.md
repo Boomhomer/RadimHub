@@ -195,9 +195,10 @@ vyžadující zvětšení vrátí InvalidOptions. Pad může zvětšit canvas be
 obsahu. Limity se kontrolují i na mezilehlé resize rozměry. Žádné tiché
 ignorování konfliktních width/height/percent nastavení.
 
-WhiteBorderTrim je default off, threshold 250 a padding 2 px. Jen zcela
-neprůhledné pixely se všemi RGB >= threshold jsou bílý okraj. Translucentní
-pixely se nesmějí tiše zaměnit za bílé. Jednolitý světlý obrázek zůstane celý.
+WhiteBorderTrim je default off, threshold 250 a padding 2 px. Ořez vynechá
+plně průhledné pixely a neprůhledné pixely se všemi RGB >= threshold.
+Částečně průhledné pixely se počítají jako obsah. Pokud ořez žádný obsah
+nenajde, zachová původní rozměry.
 Ořez předchází resize; padding je původní obsah uvnitř mezí původního obrazu.
 
 EXIF AutoOrient probíhá před geometrií. Embedded ICC se transformuje do sRGB;
