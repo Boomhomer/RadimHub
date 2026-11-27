@@ -18,3 +18,13 @@
 - Duplicitní kopie projektu a velké archivy vytvářej pouze při konkrétní potřebě.
 - Po každé vývojové fázi ukliď nepotřebné regenerovatelné výstupy.
 - Před mazáním ověř vlastníka a účel dat, skutečnou cestu včetně případných přesměrování a zda jsou data nahraditelná.
+
+## Rozsah testování
+
+- Rozsah testování vždy odvoď od skutečného rozsahu změn, rizik a přímých i nepřímých dopadů na závislé komponenty.
+- Před testováním vyhodnoť dotčené funkce, komponenty a jejich závislosti. Spouštěj nové testy, testy změněných částí a pouze nezbytné regresní testy ovlivněných funkcí.
+- U kosmetických úprav UI a drobných oprav preferuj cílené testy. Zachovej povinnou vizuální kontrolu v rozsahu změny podle designového standardu modulů.
+- Nespouštěj automaticky kompletní testovací sadu RadimHubu po každé změně, commitu nebo dílčí vývojové etapě. Změna sdílené komponenty nebo kontraktu vyžaduje relevantní testy všech skutečně dotčených konzumentů.
+- Neopakuj náročné benchmarky, distribuční testy ani dlouhodobé zátěžové testy, pokud změna nemůže ovlivnit jejich výsledky. Dřívější výsledky lze převzít pouze při doložené nezměněnosti relevantního kódu, závislostí a testovacích podmínek.
+- Kompletní regresní sadu spusť před finálním vydáním a při rozsáhlých architektonických změnách nebo významných integračních milnících, pokud jejich dopad nelze spolehlivě omezit cílenými testy.
+- V závěrečném reportu uveď provedené testy, jejich výsledky, zdůvodnění zvoleného rozsahu, případné neprovedené relevantní testy a zbývající rizika. Jasně odliš nově naměřené výsledky od převzatých; neprovedené testy nevydávej za úspěšné.
