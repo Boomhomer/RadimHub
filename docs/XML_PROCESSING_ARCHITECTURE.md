@@ -1,18 +1,51 @@
-# Streamovaný XML engine
+# XML engine – veřejné API a garance fáze A
 
-Vstupem jádra je Stream, politika limitů, sink událostí a CancellationToken. XmlReader dekóduje dokument podle BOM a deklarace. SHA-256 se počítá nad původními bajty při stejném čtení. Hash se přijme až po EOF. Zachovat zdrojový snapshot pro přesné bajty, mezery, prefixy a zápis entit. Hodnoty vrácené parserem jsou podle XML normalizované (např. konce řádků). Kód 0007 se přenáší jako text. Strom spotřebovává události element/atribut/text/CDATA/konec v původním pořadí. Tabulka skládá vybrané relativní cesty v hranicích záznamu. Zdrojový pohled bude dekódovat stránky připnutého snapshotu.
+Knihovna RadimHub.XmlProcessing 0.1.0 používá net10.0 a System.Xml. Přijímá bajtový stream v aktuální pozici a půjčuje si jej na dobu synchronního volání. Funguje i bez Seek. Vlastník zodpovídá za stabilitu bajtů během čtení a za zavření streamu. Hash označuje skutečně přečtené bajty včetně BOM. Engine nepřistupuje k souborům či síti, nezapisuje do vstupu a vrací dokončený výsledek až po ověření celého dokumentu.
 
-Identita segmentu je (parent, druh uzlu, URI, localName), porovnání ordinal. Parent odkazuje na internovaný předchozí segment. Stejná jména s jiným prefixem a stejným URI se setkají, neprefixované atributy mají prázdné URI. Deklarace namespace evidovat odděleně od datových atributů. Produkční profil připojí čítače výskytů, počet rodičů s výskytem a min/max kardinalitu. Paměť roste s počtem různých cest a hloubkou, délku textu lze zpracovat pomocí ReadValueChunk v pevném bufferu. Sonda internuje cesty, ale ještě nepočítá kardinalitu u všech rodičů.
+| Veřejné API | Použití a význam |
+|---|---|
+| XmlEngine.Analyze | Validace, SHA-256, profil a stránka v jediném průchodu. Volitelné XmlLimits, PageRequest, IXmlEventSink, Action<long> pro počet přijatých bajtů a CancellationToken. Spouštět na pracovním vlákně. |
+| IXmlEventSink.Begin / Characters / End | Párové události pro všechny druhy uzlů včetně atributů a prázdných elementů. Rozsah znaků platí pouze během callbacku. Vlastní sink může hodnotu postupně ukládat či zpracovávat. Události před EOF jsou předběžné. |
+| NodeKind / NodePath / NodeAddress | Druh, kanonický klíč, URI a lokální jméno, pořadí výskytu dané cesty od 1 v pořadí otevření. Element, atribut, deklarace namespace, text, whitespace, CDATA, komentář, PI a XML deklarace mají samostatné druhy. |
+| XmlAnalysis / PathStatistics | Hash, logická velikost, počet uzlů, profil, kandidáti a dokončené náhledy. Chybné XML nebo kvóta vrací XmlProcessingException s bezpečným kódem; XmlRejected má pozici, pokud ji parser zná. I/O chyby, výjimky sinku a zrušení se propagují volajícímu. |
+| PageRequest / PreviewNode | Offset od 0 mezi uzly odpovídajícími volitelné kanonické cestě, Count 0–1024. Pro řídký výběr lze zadat Occurrences od 1, cestu a nulový offset. Stránka vrací pořadí dokumentu, prefix přímého textu a příznak zkrácení. |
+| NodeLocator / XmlNavigation | Lokátor spojuje hash a NodeAddress. Resolve přehraje celý předaný snapshot a ověří hash před vydáním náhledu. FindCached vrací odpovídající náhled z ověřené stránky nebo null při chybějícím uzlu; odlišný hash způsobí SnapshotMismatch. |
 
-## Výběr záznamu a navigace
+```csharp
+using var source = File.OpenRead(snapshotPath);
+var analysis = XmlEngine.Analyze(source, page: new PageRequest(0, 20), cancellation: token);
+foreach (var node in analysis.Page)
+{
+    var locator = new NodeLocator(analysis.Sha256, node.Address);
+    // locator lze uchovat vedle ID generace. Při Resolve otevřít odpovídající snapshot od začátku.
+}
+```
 
-Opakovaní sourozenci jsou kandidáti, nikoliv univerzální pravidlo. Uživatel může vybrat jinou cestu nebo kořen jako jediný záznam. Jeden vstup lze procházet i bez záznamového mapování. Pevný selektor r a pole code/title v sondě definují pouze měřicí fixture. Do knihovny A se nepřevezmou jako implicitní schéma. K výsledku patří hash a ordinal ve verzi selektoru. Bezpečná výchozí navigace znovu otevře připnutý snapshot a postupně přeskočí předchozí záznamy, v nejhorším O(velikost vstupu). Sonda vyhledává tisící záznam. FileStream.Position pod XmlReader ukazuje čtení napřed. Spolehlivý rychlý přístup vyžaduje vlastní ověřenou mapu bajtových hranic s kódováním a zděděným namespace kontextem nebo samostatné fragmenty; změřit v A. Neověřený offset nikdy nepoužít.
+## Identita a profil
+
+Klíč je sekvence segmentů `/Kind:UL:URI NL:Name` (bez mezery mezi URI a NL). UL a NL jsou invariantní desítkové délky v UTF-16. Díky délkám lze v URI bezpečně použít lomítko i dvojtečku. Vnější identita nezávisí na pořadí prvního výskytu. Prefix elementu se do klíče nezapisuje. Neprefixovaný atribut má prázdné URI. Namespace deklarace tvoří samostatné uzly a jejich názvy popisují vazbu prefixu.
+
+Každý otevřený rodič drží počty přímých dětí podle cesty. Při jeho dokončení se aktualizují min/max a počet rodičů obsahujících cestu. Jmenovatel je celkový počet výskytů rodičovské cesty (u kořene jeden dokument). Pokud někdy dítě chybělo, minimum je nula. Empty znamená nulový přímý znakový obsah a žádný podřízený element. WhitespaceOnly je neprázdný obsah tvořený XML mezerami bez podřízených elementů. Nonempty zahrnuje také kontejnery. Atributy a komentáře se do textu elementu nepřičítají. Scope hodnoty elementu zahrnuje jeho přímý text, whitespace a CDATA v pořadí, v jakém přicházejí.
+
+Vzorky jsou omezené prefixy normalizovaných hodnot. Typ unknown/integer/decimal/boolean/text/container/mixed je heuristika, původní hodnota zůstává textem. Čísla se odhadují invariantně, zkrácená hodnota má konzervativní typ text. Opakovaní sourozenci (Maximum > 1) určují kandidáty. U dokumentu bez opakování může volající zvolit libovolnou elementovou cestu včetně kořene. Citlivé hodnoty se mohou nacházet v samotných výsledcích; diagnostika enginu je neloguje.
+
+## Navigace a zachování kontextu
+
+Resolve ověřuje identitu i při navádění na první uzel, takže celkový čas je O(bajty dokumentu). Všechny předchozí deklarace, BOM, změny prefixu i atributy xml:lang/space/base procházejí čtečkou v původním kontextu. Náhled obsahuje prefix hodnoty, nikoliv přenositelný samostatný XML fragment. Jazyk nebo base URI se do náhledu nesyntetizují; spotřebitel událostí může udržovat jejich zděděný stav. Přesné lexikální znaky, konce řádků a původní prefixy uchovává bajtový snapshot. Podporována jsou kódování, která dokáže dekódovat XmlReader v procesu hostitele.
+
+Předem známá vzdálená pořadí lze zachytit jedním PageRequest.Occurrences v jednom průchodu a vracet je bez dalšího I/O. Paměť roste s rozpočtem stránky a profilu, dodatečné místo na disku je nulové. Při minutí cache je nutný nový průchod. Byte seek podle FileStream.Position nelze použít kvůli read-ahead a kontextu XML. Trvalý index fragmentů by vyžadoval transkódování nebo přesné hranice a obnovu zděděných atributů. Fáze A tuto cenu nevyžaduje.
+
+## Bezpečnostní rozpočty
+
+Výchozí XmlLimits dovolují 2 GiB vstupních bajtů, 2³¹ znaků dokumentu, 128 úrovní elementů, 256 atributů, 16 Mi UTF-16 jednotek na hodnotu, 4096 na název. NameTable omezuje 16 384 přidaných jmen a 1 Mi znaků, strukturální slovník 8192 cest a 4 Mi znaků jejich úplných kanonických klíčů. Limit událostí 100 milionů zahrnuje otevření, zavření a předání každého bloku hodnoty. Výchozí vzorek má 80 znaků, nejvýše tři různé prefixy na cestu. Nastavení je politikou důvěryhodného volajícího. Výstupní kolekce a paměť spotřebovanou callbacky musí omezovat i konzument.
+
+Bajtový limit zastaví další předání parseru (detekce nadlimitního vstupu může přečíst jeden další bajt). Internování kontroluje délky a rozpočet před přidáním do vlastní tabulky. Cesty se kontrolují před uložením úplného klíče. XmlReader ale může předem materializovat atomický token. Počet atributů, hloubku, délku přijaté hodnoty a počty uzlů kontrolujeme po návratu parseru. Zakázané DTD, nulový resolver a vypnutá validace brání externímu načítání. XmlRejected zahrnuje také parserem odmítnutou znakovou kvótu.
+
+Cancellation se kontroluje před čtením vstupu, mezi událostmi a bloky 4096 znaků. Při zrušitelném volání adaptér předává token ReadAsync a na pracovním vlákně počká na dokončení. Synchronní práce parseru v již naplněném bufferu, vlastní callback ani stream ignorující token nemají pevnou maximální latenci. Pro nedůvěryhodné vstupy musí host omezit pracovní proces. Ověřený protokol předává bajty pipou až po přiřazení workeru do Windows Job Object s tvrdým limitem committed memory a KILL_ON_JOB_CLOSE. Při vypršení lhůty zavře rodič job a ověří ukončení. Verze A dodává přenositelnou knihovnu a testovatelnou referenci tohoto workeru; distribuce a napojení do hostitele zůstávají integrační podmínkou. [Ověření nálezů](XML_FEED_EXPLORER_PHASE_A.md)
 
 ## Mapování a kvóty
 
 Streamovatelnou podmnožinu definovat gramatikou dětských kroků s explicitním prefixem/URI, koncový atribut nebo textový obsah, podmínka rovnosti atributu na aktuálním kroku. Sběr opakovaných hodnot má pořadí a samostatný limit výskytů. Podmínka podle pozdějšího sourozence, last(), zpětné osy nebo třídění vyžadují odložené vyhodnocení. Povolit pouze relativní XPath 1.0 nad izolovaným omezeným podstromem s explicitními namespace bindings; zákaz rozšíření, externích dokumentů a úniku mimo záznam. Vyhodnotit povolený AST před spuštěním, omezit složitost a čas. Sonda s XPathDocument ověřuje výběr atributu, opakování, predikátu a last() nad izolovaným vzorkem. Pro enormní záznam překročení rozpočtu ukončí dané mapování s identifikací pole. Nepoužívat ReadOuterXml nebo XElement.Load před kontrolou velikosti. V C počítat rozsah během příjmu a zastavit materializaci před alokací.
-
-V sondě je DTD zakázáno, resolver null, limit 2 147 483 648 znaků, hloubka <127, nejvýše 128 atributů, 8192 cest, klíč 256 a mapovaný titulek 4096 UTF-16 jednotek. XPath fixture připouští 64 KiB. To jsou ověřovací meze, ne záruka pevné paměti pro libovolné XML. Parser může předat řízení až po interním načtení dlouhého názvu, atributu, CDATA, komentáře či deklarace. Naměřená dlouhá hodnota je obyčejný text. Pro nedůvěryhodné dokumenty v A kvalifikovat i tyto případy, omezit NameTable, počet událostí a délku názvů, prosadit tvrdý limit paměti a času izolovaným procesem při nemožnosti limit vynutit uvnitř parseru. Kvóty platí i v jednoduchém náhledu. DTD-dependentní dokumenty explicitně odmítnout.
 
 ## Životní cyklus a síť
 
