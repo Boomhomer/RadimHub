@@ -8,20 +8,21 @@ public sealed record RecordSample(string Hash,string RecordPath,MappedRecord Rec
 public sealed class FeedMapping(FeedCatalog catalog,WorkerClient worker,AcquisitionLimits? limits=null)
 {
     private readonly FeedAcquirer snapshots=new(catalog,worker,limits);
-    private string Current(Guid feed)=>catalog.Load(feed).LastSuccess?.Hash ?? throw new InvalidOperationException("NoSnapshot");
+    private Acquisition Current(Guid feed)=>catalog.Load(feed).LastSuccess ?? throw new InvalidOperationException("NoSnapshot");
 
     public async Task<StructureSnapshot> ProfileAsync(Guid feed,bool samples=false,CancellationToken cancellation=default)
     {
-        string hash=Current(feed);
+        var acquisition=Current(feed);
+        string hash=acquisition.Hash;
         using var snapshot=await snapshots.OpenSnapshotAsync(hash,cancellation);
         await using var run=worker.Map(snapshot,new(hash,MappingMode.Structure,Samples:samples),limits,cancellation);
-        return catalog.Observe(feed,await run.Completion,null);
+        return catalog.Observe(feed,acquisition,await run.Completion,null);
     }
 
     public async Task<IReadOnlyList<RecordSample>> PreviewAsync(Guid feed,MappingPlan plan,int count=5,CancellationToken cancellation=default,
         long[]? occurrences=null)
     {
-        string hash=Current(feed);
+        string hash=Current(feed).Hash;
         if (plan.Fields.Length==0) plan=plan with {Fields=[new(Guid.NewGuid(),"Text",".",Text:TextMode.StringValue)]};
         using var snapshot=await snapshots.OpenSnapshotAsync(hash,cancellation);
         await using var run=worker.Map(snapshot,new(hash,MappingMode.Preview,plan,count,PreviewOccurrences:occurrences),limits,cancellation);
@@ -35,7 +36,8 @@ public sealed class FeedMapping(FeedCatalog catalog,WorkerClient worker,Acquisit
     {
         var revision=catalog.LoadRevision(revisionId);
         if (revision.Confirmed==null) throw new InvalidOperationException("DraftMapping");
-        string hash=Current(revision.FeedId);
+        var acquisition=Current(revision.FeedId);
+        string hash=acquisition.Hash;
         using var snapshot=await snapshots.OpenSnapshotAsync(hash,cancellation);
         var issues=new List<CompatibilityIssue>();
         try
@@ -49,7 +51,7 @@ public sealed class FeedMapping(FeedCatalog catalog,WorkerClient worker,Acquisit
             var uris=result.Structure.Select(p=>p.Path.NamespaceUri).ToHashSet();
             foreach(var uri in revision.Plan.Namespaces.Values.Distinct().Where(uri=>!uris.Contains(uri)))
                 issues.Add(new("NamespaceNotObserved",Severity.Review,null,1));
-            catalog.Observe(revision.FeedId,result,revision);
+            catalog.Observe(revision.FeedId,acquisition,result,revision);
         }
         catch(XmlProcessingException ex) {issues.Add(new(ex.Code,Severity.Incompatible,null,1));}
         catch(InvalidDataException ex) when(ex.Message is "WorkerMemory" or "OutputBudget" or "WorkerRejected")

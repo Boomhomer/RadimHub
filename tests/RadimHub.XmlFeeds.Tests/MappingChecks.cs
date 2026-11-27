@@ -11,7 +11,9 @@ internal static class MappingChecks
 {
     private static string Hash(byte[] data)=>Convert.ToHexString(SHA256.HashData(data));
     private static MappingField Field(string name,string selector)=>new(Guid.NewGuid(),name,selector);
-    internal const string DropMappingTables="DROP TABLE StructureComparisons; DROP TABLE StructureHistory; "+
+    internal const string DropObservationTables="DROP TABLE ObservationChanges; DROP TABLE ObservationRevisions; "+
+        "DROP TABLE StructureObservations; DROP TABLE FeedAcquisitions;";
+    internal const string DropMappingTables=DropObservationTables+"DROP TABLE StructureComparisons; DROP TABLE StructureHistory; "+
         "DROP TABLE MappingRevisions; DROP TABLE MappingProfiles; DROP TABLE SemanticCategories;";
     internal static async Task Run(string dir,WorkerClient worker)
     {
@@ -147,7 +149,9 @@ internal static class MappingChecks
         var first=await acquirer.AcquireAsync(feed);
         catalog.Use(s=>{s.Exec("INSERT INTO Validators VALUES($p0,$p1,'fixture','etag',NULL)",source.Id.ToString(),first.Hash);return true;});
         // Reconstruct the reviewed v2 schema with real B data, then force and roll back a failing migration.
-        catalog.Use(s=>{s.Exec(DropMappingTables+"PRAGMA user_version=2; CREATE TABLE MappingProfiles(dummy TEXT)");return true;});
+        first=first with {AcquisitionId=null};
+        catalog.Use(s=>{s.Exec("UPDATE Feeds SET success=$p0 WHERE id=$p1",FeedCatalog.Pack(first),feed.ToString());
+            s.Exec(DropMappingTables+"PRAGMA user_version=2; CREATE TABLE MappingProfiles(dummy TEXT)");return true;});
         await Fails<SqliteException>(()=>Task.Run(()=>new FeedCatalog(data)));
         That(catalog.Use(s=>s.One("SELECT name FROM sqlite_master WHERE name='SemanticCategories'")==null &&
             (long)s.One("PRAGMA user_version")! ==2,false),"transactional DDL rollback");
@@ -155,6 +159,7 @@ internal static class MappingChecks
         catalog=new FeedCatalog(data);
         That(catalog.Load(feed).LastSuccess==first && catalog.Validation(source.Id)?.Tag=="etag" &&
             catalog.Categories().Count==20,"v2 migration and default categories");
+        first=await acquirer.AcquireAsync(feed);
         var mapping=new FeedMapping(catalog,worker);
         var profile=await mapping.ProfileAsync(feed,true);
         var proposals=MappingRules.Propose(profile.Paths);

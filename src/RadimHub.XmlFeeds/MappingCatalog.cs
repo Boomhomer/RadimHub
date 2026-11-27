@@ -3,7 +3,7 @@ using RadimHub.XmlProcessing;
 namespace RadimHub.XmlFeeds;
 
 public sealed record MappingBackup(SemanticCategory[] Categories,MappingRevision[] Revisions,
-    StructureSnapshot[]? History=null,SchemaComparison[]? Comparisons=null);
+    StructureSnapshot[]? History=null,SchemaComparison[]? Comparisons=null,StructureObservation[]? Observations=null);
 
 public sealed partial class FeedCatalog
 {
@@ -76,7 +76,9 @@ public sealed partial class FeedCatalog
     public MappingRevision Edit(Guid previous,MappingPlan plan)=>Use(s=>
     {
         var old=Revision(s,previous);
-        return InsertRevision(s,old with {RevisionId=Guid.NewGuid(),Number=checked(old.Number+1),Created=DateTimeOffset.UtcNow,Confirmed=null,Plan=plan});
+        long latest=(long)s.One("SELECT max(number) FROM MappingRevisions WHERE profile=$p0",old.ProfileId.ToString())!;
+        return InsertRevision(s,old with {RevisionId=Guid.NewGuid(),Number=checked((int)latest+1),Created=DateTimeOffset.UtcNow,
+            Confirmed=null,Evidence=null,Plan=plan});
     });
     public MappingRevision Duplicate(Guid revision,Guid targetFeed)
     {
@@ -89,7 +91,7 @@ public sealed partial class FeedCatalog
         var structure=Snapshot(s,structureId);
         Policy.Check(draft.Confirmed==null && draft.FeedId==structure.FeedId && structure.Complete &&
             draft.Plan.RecordPath==selectedRecordPath && structure.Paths.Any(p=>p.Path.Kind==NodeKind.Element && p.Path.Canonical==selectedRecordPath));
-        var confirmed=draft with {Confirmed=DateTimeOffset.UtcNow};
+        var confirmed=draft with {Confirmed=DateTimeOffset.UtcNow,Evidence=new(structure.Id,structure.Hash,structure.Algorithm)};
         s.Exec("UPDATE MappingRevisions SET definition=$p1 WHERE id=$p0",revision.ToString(),Pack(confirmed));
         return confirmed;
     });
@@ -98,10 +100,11 @@ public sealed partial class FeedCatalog
         s.One("SELECT definition FROM StructureHistory WHERE id=$p0",id.ToString()) as string ?? throw new KeyNotFoundException("StructureProfile"));
     private static void InsertSnapshot(Session s,StructureSnapshot o)=>s.Exec("INSERT INTO StructureHistory VALUES($p0,$p1,$p2,$p3,$p4)",
         o.Id.ToString(),o.FeedId.ToString(),o.Hash,o.Algorithm,Pack(o));
-    internal StructureSnapshot Observe(Guid feed,MappingResult result,MappingRevision? revision)=>Use(s=>
+    internal StructureSnapshot Observe(Guid feed,Acquisition acquisition,MappingResult result,MappingRevision? revision)=>Use(s=>
     {
         string feedKey=feed.ToString();
         var hash=result.Footer.Hash;
+        Policy.Check(acquisition.Hash==hash && (revision==null || revision.FeedId==feed));
         var known=s.One("SELECT id FROM StructureHistory WHERE feed=$p0 AND hash=$p1 AND algorithm=$p2",feedKey,hash,SchemaDiff.Algorithm);
         StructureSnapshot current;
         if (known is string id)
@@ -109,11 +112,7 @@ public sealed partial class FeedCatalog
             current=Snapshot(s,Guid.Parse(id));
             var fresh=current with {Paths=result.Structure.ToArray(),Shape=SchemaDiff.Fingerprint(result.Structure)};
             if (Pack(PublicSnapshot(current))!=Pack(PublicSnapshot(fresh))) throw new InvalidDataException("HistoryConflict");
-            if (!current.Paths.Any(p=>p.Samples.Count>0) && fresh.Paths.Any(p=>p.Samples.Count>0))
-            {
-                current=fresh;
-                s.Exec("UPDATE StructureHistory SET definition=$p1 WHERE id=$p0",id,Pack(current));
-            }
+            current=fresh; // Return samples from this request without rewriting the archived profile.
         }
         else
         {
@@ -121,15 +120,7 @@ public sealed partial class FeedCatalog
                 DateTimeOffset.UtcNow,true,result.Structure.ToArray());
             InsertSnapshot(s,current);
         }
-        var earlier=s.One("""
-            SELECT definition FROM StructureHistory WHERE feed=$p0 AND algorithm=$p1
-              AND rowid<(SELECT rowid FROM StructureHistory WHERE id=$p2) ORDER BY rowid DESC LIMIT 1
-            """,feedKey,current.Algorithm,current.Id.ToString());
-        if (earlier is string previous)
-        {
-            var comparison=SchemaDiff.Compare(Decode<StructureSnapshot>(previous),current,revision);
-            if(comparison.Changes.Length>0) InsertComparison(s,comparison);
-        }
+        if (acquisition.AcquisitionId is Guid receipt) ObserveAcquisition(s,receipt,current,revision?.RevisionId);
         return current;
     });
     private static void InsertComparison(Session s,SchemaComparison c)=>s.Exec("""
@@ -137,7 +128,7 @@ public sealed partial class FeedCatalog
         """,c.Previous.ToString(),c.Current.ToString(),c.RevisionId?.ToString(),Pack(c));
     public IReadOnlyList<StructureSnapshot> History(params Guid[] feeds)=>Use(s=>feeds.Distinct().SelectMany(id=>
         s.Strings("SELECT definition FROM StructureHistory WHERE feed=$p0 ORDER BY rowid",id.ToString()).Select(Decode<StructureSnapshot>)).ToArray(),false);
-    public IReadOnlyList<SchemaComparison> Changes(params Guid[] feeds)=>Use(s=>feeds.Distinct().SelectMany(id=>
+    public IReadOnlyList<SchemaComparison> LegacyComparisons(params Guid[] feeds)=>Use(s=>feeds.Distinct().SelectMany(id=>
         s.Strings("""
             SELECT c.definition FROM StructureComparisons c JOIN StructureHistory h ON h.id=c.current WHERE h.feed=$p0 ORDER BY c.rowid
             """,id.ToString()).Select(Decode<SchemaComparison>)).ToArray(),false);
@@ -148,16 +139,18 @@ public sealed partial class FeedCatalog
         s.Strings("SELECT definition FROM SemanticCategories WHERE builtin=0 ORDER BY key").Select(Decode<SemanticCategory>).ToArray(),
         s.Strings("SELECT definition FROM MappingRevisions ORDER BY profile,number").Select(Decode<MappingRevision>).ToArray(),
         history?s.Strings("SELECT definition FROM StructureHistory ORDER BY rowid").Select(Decode<StructureSnapshot>).Select(PublicSnapshot).ToArray():null,
-        history?s.Strings("SELECT definition FROM StructureComparisons ORDER BY rowid").Select(Decode<SchemaComparison>).ToArray():null);
+        history?s.Strings("SELECT definition FROM StructureComparisons ORDER BY rowid").Select(Decode<SchemaComparison>).ToArray():null,
+        history?ReadObservations(s,null):null);
     private static void Restore(Session s,MappingBackup backup,bool history)
     {
         foreach(var c in backup.Categories) Category(s,c);
         foreach(var r in backup.Revisions)
         {
             var old=s.One("SELECT definition FROM MappingRevisions WHERE id=$p0",r.RevisionId.ToString());
+            var draft=r with {Confirmed=null,Evidence=null};
             if(old is string existing)
-                Policy.Check(Pack(Decode<MappingRevision>(existing) with {Confirmed=null})==Pack(r with {Confirmed=null}));
-            else InsertRevision(s,r with {Confirmed=null});
+                Policy.Check(Pack(Decode<MappingRevision>(existing) with {Confirmed=null,Evidence=null})==Pack(draft));
+            else InsertRevision(s,draft);
         }
         if (!history) return;
         foreach(var o in backup.History??[])
@@ -176,9 +169,19 @@ public sealed partial class FeedCatalog
         }
         foreach(var c in backup.Comparisons??[])
         {
-            var verified=SchemaDiff.Compare(Snapshot(s,c.Previous),Snapshot(s,c.Current),c.RevisionId is Guid id?Revision(s,id):null);
-            Policy.Check(Pack(verified)==Pack(c));
-            InsertComparison(s,verified);
+            // Preserve v3 findings with their original semantics, outside the acquisition timeline.
+            var left=Snapshot(s,c.Previous);
+            var right=Snapshot(s,c.Current);
+            var revision=c.RevisionId is Guid id?Revision(s,id):null;
+            Policy.Check(c.PreviousAcquisition==null && c.CurrentAcquisition==null && left.FeedId==right.FeedId &&
+                left.Algorithm==right.Algorithm && (revision==null || revision.FeedId==left.FeedId));
+            Policy.Check(Pack(SchemaDiff.CompareLegacy(left,right,revision))==Pack(c));
+            var existing=s.One("""
+                SELECT definition FROM StructureComparisons WHERE previous=$p0 AND current=$p1 AND revision IS $p2
+                """,c.Previous.ToString(),c.Current.ToString(),c.RevisionId?.ToString());
+            if(existing is string archived) Policy.Check(Pack(Decode<SchemaComparison>(archived))==Pack(c));
+            InsertComparison(s,c);
         }
+        foreach(var observation in backup.Observations??[]) RestoreObservation(s,observation);
     }
 }

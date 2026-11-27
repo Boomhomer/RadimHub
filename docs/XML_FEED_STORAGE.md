@@ -1,12 +1,16 @@
 # Vlastnictví a konzistence dat
 
-## Katalog fáze C
+## Katalog mapování a pozorování
 
-Aktuální schéma má user_version 3. Transakce 2 → 3 přidává tabulky SemanticCategories, MappingProfiles, MappingRevisions, StructureHistory a StructureComparisons a dvacet vestavěných kategorií. Application ID, zdroje, akvizice, validátory a žurnál stagingu patří stejnému katalogu. Chyba během DDL vrátí i předchozí kroky migrace.
+Aktuální schéma má user_version 4. Migrace 3 → 4 přidává prázdnou evidenci akvizic, pozorování, mapovacích kontextů a přechodů. Původní profily a porovnání verze 3 jsou zachované. Pád transakce nebo chyba DDL vrátí celou migraci. Novější neznámou verzi katalog odmítne.
 
 MappingProfiles váže stabilní ProfileId na feed. MappingRevisions vynucuje unikátní dvojici profilu a pořadového čísla. Každá revize má vlastní UUID a úplnou definici včetně stabilních FieldId. Strukturální historie má vlastní UUID a unikátní klíč (FeedId, SHA-256, verze algoritmu). Záznam může přežít odstranění fyzického XML i všech budoucích indexů. Porovnání identifikuje předchozí a současné pozorování a volitelnou mapovací revizi. Opakované ověření stejných bajtů kontroluje shodu uložených statistik. Výslovné smazání feedu smaže jeho vlastní definice a historii.
 
-JSON verze 2 přidává vlastní kategorie a mapovací revize. Export i import nabízejí volbu includeHistory zvlášť. Při exportu se z historie vždy odeberou vzorky hodnot. Výchozí strop zálohy je 4 miliony znaků, s historií 32 milionů. Nadměrný rozsah skončí chybou ConfigurationBudget při exportu. Obnova zapíše nové mapovací revize jako koncepty. Kolize identity s jiným obsahem vrátí celou transakci. Změny historie při importu znovu vypočítá z dodaných profilů. Starší JSON verze 1 se obnovuje stejným offline postupem B1 pro síťové výjimky. [Mapování a historie](XML_FEED_MAPPING.md)
+Každá úspěšná akvizice od verze 4 dostane v téže transakci UUID a vzestupné pořadí v rámci feedu (FeedAcquisitions). Analýza si při otevření zapamatuje tuto akvizici. Po ověření XML uloží StructureObservations dvojici UUID akvizice a verze algoritmu s odkazem na neměnný profil, časem pozorování a případnými ObservationRevisions. Opakovaná analýza může vrátit vzorky podle požadavku volajícího. První uložený profil zůstává neměnný.
+
+ObservationChanges ukládá rozdíly mezi sousedními analyzovanými akvizicemi téhož feedu a algoritmu. Při pozdním dokončení se v jedné transakci přepočte vstupní přechod a přechod k bezprostřednímu následníkovi. `Observations` vrací pořadí i při opakovaném obsahu. `Changes` zahrne starý archiv bez UUID akvizic a poté jeden výsledek na skutečný přechod. Pokud rozdíl vyjde ve více revizích, tento souhrn vybere nejnižší UUID revize v ordinálním řazení. `ChangesForRevision` zpřístupňuje konkrétní mapovací kontext. `LegacyComparisons` vrací samotný archiv. Poslední úspěch z verze 3 lze stále analyzovat. Nová chronologie začíná u akvizic s doloženým UUID.
+
+JSON verze 3 nese audit potvrzení a volitelnou historii včetně časů, pořadí a revizí pozorování. Nové revize z cizí zálohy se obnoví jako místní koncepty bez potvrzení. Opakovaný import shodné revize zachová místní důkaz. Volba includeHistory platí samostatně pro export i import. Export vynechává vzorky hodnot. Strop zálohy je 4 miliony znaků, s historií 32 milionů. Obnova přepočte přechody v jejich pořadí, rozporné identity nebo obsazené pořadí jiné akvizice vrátí celou transakci. Archivní rozdíly ověřuje původní metodou C. Import přijímá také verze 1 a 2 a zachovává místní pravidla pro síťová oprávnění z B1. [Mapování a historie](XML_FEED_MAPPING.md)
 
 ## Implementované úložiště fáze B
 

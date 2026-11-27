@@ -7,23 +7,33 @@ namespace RadimHub.XmlFeeds;
 public sealed record SemanticCategory(string Key,string Name,string[] Aliases);
 public sealed record FieldProposal(string Path,string Category,string Reason,double Confidence,string? Selector=null);
 public sealed record SuggestedMapping(Dictionary<string,string> Namespaces,FieldProposal[] Fields);
+public sealed record ConfirmationEvidence(Guid StructureId,string Hash,int Algorithm);
 public sealed record MappingRevision(Guid ProfileId,Guid RevisionId,Guid FeedId,int Number,DateTimeOffset Created,
-    DateTimeOffset? Confirmed,MappingPlan Plan);
+    DateTimeOffset? Confirmed,MappingPlan Plan,ConfirmationEvidence? Evidence=null)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string ConfirmationStatus => Confirmed==null?"Draft":Evidence==null?"LegacyUndocumented":"Documented";
+}
 public sealed record StructureSnapshot(Guid Id,Guid FeedId,string Hash,int Algorithm,string Shape,DateTimeOffset At,
     bool Complete,PathStatistics[] Paths);
 public enum Severity { Information, Warning, Review, Incompatible }
-public sealed record SchemaChange(string Reason,Severity Severity,string? Before,string? After,Guid[] Fields,bool Uncertain);
-public sealed record SchemaComparison(Guid Previous,Guid Current,Guid? RevisionId,SchemaChange[] Changes);
+public sealed record CardinalityDelta(long PreviousMinimum,long PreviousMaximum,long CurrentMinimum,long CurrentMaximum);
+public sealed record SchemaChange(string Reason,Severity Severity,string? Before,string? After,Guid[] Fields,bool Uncertain,
+    CardinalityDelta? Cardinality=null);
+public sealed record SchemaComparison(Guid Previous,Guid Current,Guid? RevisionId,SchemaChange[] Changes,
+    Guid? PreviousAcquisition=null,Guid? CurrentAcquisition=null);
 public sealed record CompatibilityIssue(string Reason,Severity Severity,Guid? FieldId,long Count);
 public sealed record CompatibilityReport(Guid FeedId,string Hash,Guid RevisionId,bool Compatible,CompatibilityIssue[] Issues);
 
 public static class SchemaDiff
 {
     public const int Algorithm=1;
+    private static IEnumerable<PathStatistics> DataPaths(IEnumerable<PathStatistics> paths)=>
+        paths.Where(p=>p.Path.Kind is not (NodeKind.Namespace or NodeKind.Declaration));
     public static string Fingerprint(IEnumerable<PathStatistics> paths)
     {
         using var digest=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (string key in paths.Where(p=>p.Path.Kind is not (NodeKind.Namespace or NodeKind.Declaration))
+        foreach (string key in DataPaths(paths)
             .Select(p=>p.Path.Canonical).Order(StringComparer.Ordinal))
         {
             digest.AppendData(Encoding.UTF8.GetBytes(key));
@@ -32,24 +42,44 @@ public static class SchemaDiff
         return Convert.ToHexString(digest.GetHashAndReset());
     }
     public static SchemaComparison Compare(StructureSnapshot previous,StructureSnapshot current,MappingRevision? revision=null)
+        =>CompareCore(previous,current,revision,legacy:false);
+
+    // Verify archived comparisons using the rules of phase C during backup import.
+    internal static SchemaComparison CompareLegacy(StructureSnapshot previous,StructureSnapshot current,MappingRevision? revision)
+        =>CompareCore(previous,current,revision,legacy:true);
+
+    private static SchemaComparison CompareCore(StructureSnapshot previous,StructureSnapshot current,MappingRevision? revision,bool legacy)
     {
         if(previous.FeedId!=current.FeedId || previous.Algorithm!=current.Algorithm ||
             (revision!=null && revision.FeedId!=current.FeedId)) throw new ArgumentException("IncomparableProfiles");
-        var before=previous.Paths.ToDictionary(p=>p.Path.Canonical);
-        var after=current.Paths.ToDictionary(p=>p.Path.Canonical);
+        var before=(legacy?previous.Paths:DataPaths(previous.Paths)).ToDictionary(p=>p.Path.Canonical);
+        var after=(legacy?current.Paths:DataPaths(current.Paths)).ToDictionary(p=>p.Path.Canonical);
         var fields=revision==null?new Dictionary<Guid,string>():MappingRules.FieldPaths(revision.Plan);
         var dependencies=revision==null?new Dictionary<Guid,string[]>():MappingRules.Dependencies(revision.Plan);
         var changes=new List<SchemaChange>();
         string? recordPath=revision?.Plan.RecordPath;
+        // Without a selection, treat the leading candidate on either side as a possible record boundary.
+        var boundaries=new HashSet<string?>{recordPath};
+        if(!legacy && recordPath==null)
+        {
+            foreach(var paths in new[]{before,after})
+            {
+                var candidates=MappingRules.Propose(paths.Values.ToArray());
+                // A document-level collection takes precedence over a more frequent field inside its records.
+                var candidate=candidates.FirstOrDefault(c=>paths[c.Path].ParentCount==1 && paths[c.Path].Maximum>1)
+                    ?? candidates.FirstOrDefault();
+                boundaries.Add(candidate?.Path);
+            }
+        }
         bool sparse=!previous.Complete || !current.Complete ||
             (recordPath!=null && (before.GetValueOrDefault(recordPath)?.Occurrences<8 || after.GetValueOrDefault(recordPath)?.Occurrences<8));
-        void Note(string reason,Severity severity,PathStatistics? left,PathStatistics? right)
+        void Note(string reason,Severity severity,PathStatistics? left,PathStatistics? right,CardinalityDelta? range=null)
         {
             string path=(left??right)!.Path.Canonical;
             Guid[] affected=dependencies.Where(f=>f.Value.Any(target=>target==path || target.StartsWith(path+"/",StringComparison.Ordinal)))
                 .Select(f=>f.Key).ToArray();
             changes.Add(new(reason,severity,left?.Path.Canonical,right?.Path.Canonical,affected,
-                sparse || left?.ParentCount<8 || right?.ParentCount<8));
+                sparse || left?.ParentCount<8 || right?.ParentCount<8,range));
         }
         var added=after.Values.Where(p=>!before.ContainsKey(p.Path.Canonical)).ToArray();
         foreach(var p in added) Note("NewPath",Severity.Information,null,p);
@@ -61,7 +91,8 @@ public static class SchemaDiff
             string key=a.Path.Canonical;
             if (!after.TryGetValue(key,out var b))
             {
-                var required=revision?.Plan.Fields.Any(f=>f.Required && fields[f.FieldId]==key)==true;
+                var required=revision?.Plan.Fields.Any(f=>fields[f.FieldId]==key &&
+                    (f.Required || (!legacy && (f.Minimum>0 || f.Policy==Multiplicity.ExactlyOne))))==true;
                 var severity=key==recordPath || required ? (current.Complete?Severity.Incompatible:Severity.Review) : Severity.Information;
                 Note(key==recordPath?"RecordPathAbsent":"ObservedAbsent",severity,a,null);
                 // Hints only for an unambiguous nearby candidate. Never rewrite selectors.
@@ -85,8 +116,29 @@ public static class SchemaDiff
                 }
                 continue;
             }
-            if ((key!=recordPath && (a.Maximum>1)!=(b.Maximum>1)) || (a.Minimum==0)!=(b.Minimum==0))
-                Note("CardinalityClass",Severity.Review,a,b);
+            if (legacy)
+            {
+                if ((key!=recordPath && (a.Maximum>1)!=(b.Maximum>1)) || (a.Minimum==0)!=(b.Minimum==0))
+                    Note("CardinalityClass",Severity.Review,a,b);
+            }
+            else if (!boundaries.Contains(key) && (a.Maximum!=b.Maximum || a.Minimum!=b.Minimum))
+            {
+                bool classChanged=(a.Maximum>1)!=(b.Maximum>1) || (a.Minimum==0)!=(b.Minimum==0);
+                // Extrema are per immediate parent. Only an unfiltered direct step counts values per record exactly.
+                var affected=revision?.Plan.Fields.Where(f=>dependencies[f.FieldId].Any(target=>target==key ||
+                    target.StartsWith(key+"/",StringComparison.Ordinal))).ToArray()??[];
+                var direct=affected.Where(f=>fields[f.FieldId]==key && MappingRules.ParentPath(b.Path)==recordPath &&
+                    !f.Selector.Contains('[')).ToArray();
+                var breached=direct.Where(f=>b.Minimum<Math.Max(f.Minimum,f.Required?1:0) || b.Maximum>f.Maximum ||
+                    (f.Policy==Multiplicity.ExactlyOne && (b.Minimum!=1 || b.Maximum!=1))).ToArray();
+                var range=new CardinalityDelta(a.Minimum,a.Maximum,b.Minimum,b.Maximum);
+                bool withinExpectations=direct.Length>0 && direct.Length==affected.Length && breached.Length==0;
+                var severity=withinExpectations || (!classChanged && affected.Length==0)?Severity.Information:Severity.Review;
+                Note(classChanged?"CardinalityClass":"CardinalityRange",severity,a,b,range);
+                if (breached.Length>0)
+                    changes.Add(new("ExpectedCardinality",current.Complete?Severity.Incompatible:Severity.Review,key,key,
+                        breached.Select(f=>f.FieldId).ToArray(),sparse || a.ParentCount<8 || b.ParentCount<8,range));
+            }
             double delta=Math.Abs((double)a.ParentsContaining/a.ParentCount-(double)b.ParentsContaining/b.ParentCount);
             if(delta>=.20) Note("PresenceFrequency",Severity.Warning,a,b);
             if(a.EstimatedType!=b.EstimatedType) Note("EstimatedType",Severity.Warning,a,b);

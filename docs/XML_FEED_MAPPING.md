@@ -57,13 +57,19 @@ Každé pole má vlastní FieldId, název, selektor, textový režim, volitelný
 
 Katalog zakládá dvacet výchozích kategorií. `AddCategory` přidává vlastní stabilní klíč s názvem a aliasy. `SchemaDiff.Suggest` nabízí skalární elementy a atributy podle lokálního jména a aliasů. Dva různé povolené vzorky číslic odpovídající délky mohou samostatně navrhnout GTIN s nízkou jistotou. `SchemaDiff.SuggestFields(profile, selectedPath, catalog.Categories())` vrátí relativní selektory pod vybraným záznamem, namespace bindings, zdůvodnění a skóre. Uživatel volí návrhy při vytvoření konceptu. Pole může zůstat bez kategorie.
 
-`CreateDraft`, `Edit`, `Duplicate`, `Confirm`, `LoadRevision` a `Revisions` obsluhují životní cyklus profilu. Edit vytváří nové UUID revize s dalším pořadovým číslem. Souběžné editace stejného předchůdce řeší unikátní klíč v transakci. Přenos do jiného feedu vytváří nový koncept, nové ProfileId a nová FieldId. Potvrzení spojuje explicitně zvolenou cestu s úplným strukturálním profilem téhož feedu.
+`Edit` může vyjít z kterékoli revize profilu. V zápisové transakci přidělí nové UUID a číslo max + 1 v celém profilu. Nový koncept zachová FieldId předaných polí. `Duplicate` při přenosu do jiného feedu vytvoří nový profil a nová FieldId.
+
+`Confirm` váže výslovně zvolenou cestu na úplný strukturální profil daného feedu. `MappingRevision.Evidence` uchová UUID strukturálního profilu, SHA-256 snapshotu a verzi profilovacího algoritmu. Čas potvrzení je v `Confirmed`. Status `Documented` se vztahuje k tomuto historickému podkladu i po odstranění XML. Starší potvrzení bez důkazu vrací `LegacyUndocumented`. Importované nové revize mají status `Draft`. Kompatibilitu s aktuálním snapshotem zjišťuje samostatné volání `CompatibilityAsync`.
 
 ## Historie a kompatibilita
 
 Verze algoritmu 1 používá úplné profily. Každá cesta nese expanded name, druh uzlu, počty výskytů, relevantních rodičů a rodičů s výskytem, minimum a maximum na rodiče, počty prázdných a whitespace hodnot a odhad typu. Podíl rodičů s výskytem je četnost přítomnosti. Vzorky jsou volitelné, nejvýše tři prefixy po 80 znacích na cestu. Fingerprint hashuje UTF-8 kanonických cest v ordinálním pořadí s oddělovačem NUL. XML deklarace a deklarace prefixů jsou ve statistikách, jejich zápis se do fingerprintu nezapočítává. Statistika výskytů ani vzorky do něj nevstupují.
 
 `SchemaDiff.Compare` vyžaduje stejný feed a verzi algoritmu. Eviduje vznik a pozorovanou absenci cesty, změnu expanded name nebo druhu, přechod mezi třídami násobnosti, posun přítomnosti alespoň o 20 procentních bodů, změnu odhadu typu a záznamové cesty. Jednoznačný nový sourozenec nebo stejný název na jiné cestě může vytvořit hypotézu o přejmenování nebo přesunu. Každá událost má důvod, závažnost, příznak statistické nejistoty a související FieldId. Méně než osm relevantních rodičů či záznamů snižuje jistotu.
+
+Fingerprint i diff používají stejný výběr datových cest. Přeznačení prefixu při stejném URI ovlivní pouze diagnostiku deklarací. Diff navíc hodnotí statistiky, takže shodný fingerprint může doprovázet pozorovaná změna rozsahu 2–3 na 2–5. `CardinalityDelta` uvádí obě dvojice min/max na bezprostředního rodiče. Z počtu výskytů samotné záznamové cesty se porucha nevyvozuje. Bez potvrzeného selektoru používá porovnání navrženou kolekci záznamů, přednost má opakování pod jediným rodičem dokumentu. U více možných kolekcí má rozhodnout uživatelský výběr.
+
+U přímého nefiltrovaného pole může úplný průchod doložit překročení jeho očekávané kardinality přímo (`ExpectedCardinality`). U predikátů a hlubších selektorů slouží lokální rozsah jako podnět ke kontrole dotčených FieldId. Přesné počty poskytne kompatibilita nad konkrétními záznamy.
 
 | Závažnost | Příklad |
 |---|---|
@@ -72,7 +78,9 @@ Verze algoritmu 1 používá úplné profily. Každá cesta nese expanded name, 
 | Review | Pozorovaná změna namespace, druhu uzlu nebo třídy kardinality, kandidát přesunu či přejmenování. |
 | Incompatible | Chybí potvrzená záznamová cesta nebo zmizela cesta povinného pole. |
 
-`CompatibilityAsync` hodnotí celý nový snapshot vůči konkrétní potvrzené revizi. Vrací identitu feedu, hashe a revize spolu s počty porušení po polích. Kontroluje dostupnost záznamů, přítomnost namespace URI, skutečnou kardinalitu každého záznamu, transformace a bezpečnostní limity. Nepozorované URI má závažnost Review, povinné chybějící hodnoty jsou blokující. Neúspěch při ověření identity či transportu ukončí volání chybou. Report ani návrh změny nepřepisují mapovací revizi. Historie zachycuje pořadí prvního pozorování každého obsahu, opakovaná akvizice patří do evidence knihovny feedů. Závěry popisují pozorování dokumentů bez autoritativního XSD.
+`CompatibilityAsync` vrací identitu feedu, aktuálního snapshotu a revize spolu s počty porušení po polích. Kontroluje dostupnost záznamů, namespace URI, skutečnou kardinalitu jednotlivých záznamů, transformace a bezpečnostní limity. Nepozorované URI má závažnost Review, chybějící povinné hodnoty jsou blokující. Historie rozlišuje jedinečné profily (`History`), ověřená pozorování v pořadí akvizic (`Observations`) a zjištěné přechody (`Changes`). Závěry popisují pozorování dokumentů bez autoritativního XSD.
+
+Jediný selektor s fallbackem může vyžadovat uchování událostí a materializaci celého záznamu, i když všechna ostatní pole lze číst proudově. U kořene vybraného jako záznam se rozpočet vztahuje na celý kořen. Při překročení kvóty operace končí diagnostikou `SubtreeBudget` před sestavením stromu. [Provozní hranice a návrh pro D](XML_PROCESSING_ARCHITECTURE.md)
 
 ## Limity RHM2
 

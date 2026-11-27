@@ -60,7 +60,8 @@ Directory.CreateDirectory(dir);
 var worker = new WorkerClient(Path.GetFullPath(args[1]));
 try
 {
-    if (args[0]=="mapping-bench") await MappingBench.Run(dir,worker,int.Parse(args[2]));
+    if (args[0]=="c1") await HistoryHardening.Run(dir,worker);
+    else if (args[0]=="mapping-bench") await MappingBench.Run(dir,worker,int.Parse(args[2]));
     else if (args[0]=="mapping") await MappingChecks.Run(dir,worker);
     else if (args[0] == "b1") await Hardening.Run(dir,worker);
     else if (args[0] == "check") await Checks.Run(dir,worker);

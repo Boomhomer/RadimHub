@@ -77,7 +77,7 @@ public sealed partial class FeedCatalog
                 """);
             version = 1;
         }
-        else if (version is not (1 or 2 or 3) || app != ApplicationId) throw new InvalidDataException("UnknownCatalog");
+        else if (version is not (1 or 2 or 3 or 4) || app != ApplicationId) throw new InvalidDataException("UnknownCatalog");
         if (version == 1)
         {
             // v1 never recorded whether sensitive settings came from a local decision or an import.
@@ -92,7 +92,8 @@ public sealed partial class FeedCatalog
             s.Exec("PRAGMA user_version=2");
             version=2;
         }
-        if (version==2) MigrateMapping(s);
+        if (version==2) { MigrateMapping(s); version=3; }
+        if (version==3) MigrateObservations(s);
         if (!Equals(s.One("PRAGMA quick_check"),"ok") || s.One("PRAGMA foreign_key_check") != null)
             throw new InvalidDataException("DamagedCatalog");
         s.Tx.Commit();
@@ -230,10 +231,12 @@ public sealed partial class FeedCatalog
             """)!;
         if(includeHistory) stored+=(double)s.One("""
             SELECT (SELECT total(length(definition)) FROM StructureHistory) +
-                   (SELECT total(length(definition)) FROM StructureComparisons)
+                   (SELECT total(length(definition)) FROM StructureComparisons) +
+                   (SELECT count(*)*400.0 FROM StructureObservations) +
+                   (SELECT count(*)*40.0 FROM ObservationRevisions)
             """)!;
         if(stored>2L*limit) throw new InvalidDataException("ConfigurationBudget");
-        var exported=Pack(new Configuration(2,Groups(s),s.Strings("SELECT id FROM Feeds ORDER BY id")
+        var exported=Pack(new Configuration(3,Groups(s),s.Strings("SELECT id FROM Feeds ORDER BY id")
             .Select(id => Read(s,Guid.Parse(id)).Definition).Select(f => f with
             { Sources = f.Sources.Select(src => src with { SecretId = null }).ToArray() }).ToArray(),Backup(s,includeHistory)));
         if(exported.Length>limit) throw new InvalidDataException("ConfigurationBudget");
@@ -243,7 +246,8 @@ public sealed partial class FeedCatalog
     {
         Policy.Check(json.Length <= (includeHistory?32_000_000:4_000_000));
         var cfg = Decode<Configuration>(json);
-        Policy.Check((cfg.Version==2 || (cfg.Version==1 && cfg.Mapping==null)) && cfg.Feeds.Select(f=>f.Id).Distinct().Count()==cfg.Feeds.Length &&
+        Policy.Check((cfg.Version is 2 or 3 || (cfg.Version==1 && cfg.Mapping==null)) &&
+            (cfg.Version==3 || cfg.Mapping?.Observations==null) && cfg.Feeds.Select(f=>f.Id).Distinct().Count()==cfg.Feeds.Length &&
             cfg.Groups.Select(g=>g.Id).Distinct().Count()==cfg.Groups.Length);
         Use(s =>
         {
@@ -271,17 +275,22 @@ public sealed partial class FeedCatalog
             state.Revision,DateTimeOffset.UtcNow.ToString("O"),outcome);
         return true;
     });
-    internal void Success(FeedState state, Acquisition a, Validator? validator, string? publishedStage = null) => Use(s =>
+    internal Acquisition Success(FeedState state, Acquisition a, Validator? validator, string? publishedStage = null) => Use(s =>
     {
         string id = state.Definition.Id.ToString();
+        a=a with {AcquisitionId=Guid.NewGuid()};
         s.Exec("INSERT INTO Snapshots VALUES($p0,$p1) ON CONFLICT(hash) DO NOTHING",a.Hash,a.Bytes);
         s.Exec("UPDATE Feeds SET snapshot=$p2,success=$p3,attempt=$p4,outcome='Success' WHERE id=$p0 AND revision=$p1",
             id,state.Revision,a.Hash,Pack(a),a.At.ToString("O"));
         if ((long)s.One("SELECT changes()")! != 1) throw new InvalidOperationException("DefinitionChanged");
+        s.Exec("""
+            INSERT INTO FeedAcquisitions(id,feed,sequence,hash,acquired)
+            SELECT $p0,$p1,coalesce(max(sequence),0)+1,$p2,$p3 FROM FeedAcquisitions WHERE feed=$p1
+            """,a.AcquisitionId.ToString(),id,a.Hash,a.At.ToString("O"));
         if (validator != null) s.Exec("INSERT OR REPLACE INTO Validators VALUES($p0,$p1,$p2,$p3,$p4)",a.SourceId.ToString(),
             a.Hash,validator.Endpoint,validator.Tag,validator.Modified?.ToString("O"));
         if (publishedStage != null) s.Exec("DELETE FROM WorkFiles WHERE stage=$p0 AND hash=$p1",publishedStage,a.Hash);
-        return true;
+        return a;
     });
     internal void RecoverAttempts() => Use(s => { s.Exec("UPDATE Feeds SET outcome='Interrupted' WHERE outcome='Running'"); return true; });
 }

@@ -11,6 +11,21 @@ RHM2 rozšiřuje hranici B1-05 pro operace Structure, Preview a Extract. Worker 
 - Mapované hodnoty přenášet po fragmentech s identitou záznamu, pole a pořadím výskytu. Ověřit návaznost, ukončení hodnoty a hranice UTF-8. Kontrolovat délku rámce před alokací, počet záznamů, bajty na hodnotu, na záznam i na celou odpověď. Pomalý příjemce musí zpomalit producenta bez neomezené fronty.
 - Všechny mezivýsledky patří rozpracované generaci. Publikace vyžaduje povolené pořadí rámců, shodu výzvy, počtů a hashe snapshotu, korektní závěr, EOF a úspěšný exit. Překročení limitu, neznámá verze, neúplná odpověď nebo zrušení ukončí job a rozpracovanou generaci. Review a testy hranic protokolu předcházejí jeho použití v hostiteli.
 
+### Návrh velkoobjemového režimu pro fázi D
+
+Interaktivní RHM2 má souhrnnou výstupní kvótu 128 MiB, nejvýše 256 MiB. Pro hustý feed má D přidat samostatný verzovaný indexační požadavek. Vyjednaný limit přenesených bajtů může přesáhnout 256 MiB. Každá úloha přitom musí mít konečné rozpočty uložené spolu s identitou feedu, akvizice, hashe a mapovací revize.
+
+| Rozpočet | Vynucení v navrženém režimu |
+|---|---|
+| Paměť | Zachovat fyzický fragment do 16 KiB, logickou zprávu do 1 MiB, omezení polí a záznamu, kanál čtyř záznamů a pevný limit Windows jobu. Spotřebitel čeká na dokončení omezené dávky zápisu. Zaplněná fronta pozastaví příjem a následně producenta. |
+| Objem | Před startem vyžadovat strop celkových vstupních i výstupních bajtů, počtu rámců, záznamů a hodnot. Kontrolovat kumulativně s ochranou před přetečením i mezi dávkami. Limity volí hostitel z místní politiky. |
+| Disk | Před startem rezervovat rozpočet stagingu včetně databáze, WAL a dočasných souborů a stanovit minimální zbývající volné místo. Ověřovat skutečný růst po dávkách. Překročení nebo SQLITE_FULL ukončí pokus a zachová dosavadní aktivní generaci. |
+| Čas | Stanovit celkový deadline, limit nečinnosti a lhůtu pro čekání na zápis dávky. Watchdog, cancellation, skutečný exit a spojení pump použijí kontrakt B1. |
+
+Výsledky se zapisují po dávkách pod vlastním ID neveřejné staging generace. Čtenáři až do konce používají dosavadní aktivní ukazatel. Teprve po ověření výzvy a identity požadavku, nezávislého SHA-256, počtů bajtů, záznamů a hodnot, koncového rámce, EOF a úspěšného exitu smí transakce označit generaci za připravenou k aktivaci. Po chybě, zrušení nebo pádu zůstává staging neaktivní a jeho úklid musí prokázat vlastnictví. D má otestovat pomalého spotřebitele, přenos nad 256 MiB, selhání posledního rámce, vyčerpání disku i restart mezi zápisem poslední dávky a potvrzením.
+
+### Knihovna XML enginu
+
 Knihovna RadimHub.XmlProcessing 0.1.0 používá net10.0 a System.Xml. Přijímá bajtový stream v aktuální pozici a půjčuje si jej na dobu synchronního volání. Funguje i bez Seek. Vlastník zodpovídá za stabilitu bajtů během čtení a za zavření streamu. Hash označuje skutečně přečtené bajty včetně BOM. Engine nepřistupuje k souborům či síti, nezapisuje do vstupu a vrací dokončený výsledek až po ověření celého dokumentu.
 
 | Veřejné API | Použití a význam |

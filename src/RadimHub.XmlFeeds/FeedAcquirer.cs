@@ -220,8 +220,7 @@ public sealed class FeedAcquirer
             ct.ThrowIfCancellationRequested();
             var success = new Acquisition(source.Id,result.Hash,result.Bytes,result.Nodes,result.Paths,DateTimeOffset.UtcNow,
                 transfer.Modified,fallback,transfer.Unchanged);
-            catalog.Success(state,success,transfer.Endpoint == null ? null : new(result.Hash,transfer.Endpoint,transfer.ETag,transfer.Modified),publishedStage);
-            return success;
+            return catalog.Success(state,success,transfer.Endpoint == null ? null : new(result.Hash,transfer.Endpoint,transfer.ETag,transfer.Modified),publishedStage);
         }
         finally
         {
