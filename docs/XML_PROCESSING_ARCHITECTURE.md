@@ -1,0 +1,23 @@
+# Streamovaný XML engine
+
+Vstupem jádra je Stream, politika limitů, sink událostí a CancellationToken. XmlReader dekóduje dokument podle BOM a deklarace. SHA-256 se počítá nad původními bajty při stejném čtení. Hash se přijme až po EOF. Zachovat zdrojový snapshot pro přesné bajty, mezery, prefixy a zápis entit. Hodnoty vrácené parserem jsou podle XML normalizované (např. konce řádků). Kód 0007 se přenáší jako text. Strom spotřebovává události element/atribut/text/CDATA/konec v původním pořadí. Tabulka skládá vybrané relativní cesty v hranicích záznamu. Zdrojový pohled bude dekódovat stránky připnutého snapshotu.
+
+Identita segmentu je (parent, druh uzlu, URI, localName), porovnání ordinal. Parent odkazuje na internovaný předchozí segment. Stejná jména s jiným prefixem a stejným URI se setkají, neprefixované atributy mají prázdné URI. Deklarace namespace evidovat odděleně od datových atributů. Produkční profil připojí čítače výskytů, počet rodičů s výskytem a min/max kardinalitu. Paměť roste s počtem různých cest a hloubkou, délku textu lze zpracovat pomocí ReadValueChunk v pevném bufferu. Sonda internuje cesty, ale ještě nepočítá kardinalitu u všech rodičů.
+
+## Výběr záznamu a navigace
+
+Opakovaní sourozenci jsou kandidáti, nikoliv univerzální pravidlo. Uživatel může vybrat jinou cestu nebo kořen jako jediný záznam. Jeden vstup lze procházet i bez záznamového mapování. Pevný selektor r a pole code/title v sondě definují pouze měřicí fixture. Do knihovny A se nepřevezmou jako implicitní schéma. K výsledku patří hash a ordinal ve verzi selektoru. Bezpečná výchozí navigace znovu otevře připnutý snapshot a postupně přeskočí předchozí záznamy, v nejhorším O(velikost vstupu). Sonda vyhledává tisící záznam. FileStream.Position pod XmlReader ukazuje čtení napřed. Spolehlivý rychlý přístup vyžaduje vlastní ověřenou mapu bajtových hranic s kódováním a zděděným namespace kontextem nebo samostatné fragmenty; změřit v A. Neověřený offset nikdy nepoužít.
+
+## Mapování a kvóty
+
+Streamovatelnou podmnožinu definovat gramatikou dětských kroků s explicitním prefixem/URI, koncový atribut nebo textový obsah, podmínka rovnosti atributu na aktuálním kroku. Sběr opakovaných hodnot má pořadí a samostatný limit výskytů. Podmínka podle pozdějšího sourozence, last(), zpětné osy nebo třídění vyžadují odložené vyhodnocení. Povolit pouze relativní XPath 1.0 nad izolovaným omezeným podstromem s explicitními namespace bindings; zákaz rozšíření, externích dokumentů a úniku mimo záznam. Vyhodnotit povolený AST před spuštěním, omezit složitost a čas. Sonda s XPathDocument ověřuje výběr atributu, opakování, predikátu a last() nad izolovaným vzorkem. Pro enormní záznam překročení rozpočtu ukončí dané mapování s identifikací pole. Nepoužívat ReadOuterXml nebo XElement.Load před kontrolou velikosti. V C počítat rozsah během příjmu a zastavit materializaci před alokací.
+
+V sondě je DTD zakázáno, resolver null, limit 2 147 483 648 znaků, hloubka <127, nejvýše 128 atributů, 8192 cest, klíč 256 a mapovaný titulek 4096 UTF-16 jednotek. XPath fixture připouští 64 KiB. To jsou ověřovací meze, ne záruka pevné paměti pro libovolné XML. Parser může předat řízení až po interním načtení dlouhého názvu, atributu, CDATA, komentáře či deklarace. Naměřená dlouhá hodnota je obyčejný text. Pro nedůvěryhodné dokumenty v A kvalifikovat i tyto případy, omezit NameTable, počet událostí a délku názvů, prosadit tvrdý limit paměti a času izolovaným procesem při nemožnosti limit vynutit uvnitř parseru. Kvóty platí i v jednoduchém náhledu. DTD-dependentní dokumenty explicitně odmítnout.
+
+## Životní cyklus a síť
+
+ModuleHost vytváří adresář a volá Initialize při prvním otevření. Domů skryje instanci. Každý dlouhý přenos, indexace i export poběží přes context.Tasks.Start s ID XmlFeedExplorer, token propojit s Lifetime, hlásit průběh s omezenou frekvencí. Vlastní seznam dokončení je nutný, Start vrací Guid. Ukončení zastaví plánovač, odmítne nové operace, zruší práci a vrátí jeden sdílený Task pokrývající rollback, zavření streamů a dokončení úloh. Dvousekundové čekání hostitele může vypršet; pokračující cleanup nesmí použít již zrušený pracovní token. Dispose až po dokončení. UI aktualizovat na UI vlákně.
+
+Síťové adaptéry ověřují TLS, čas připojení i nečinnosti, délku a povolená schémata při každém redirectu. Nepřenášet autentizaci na nový origin. HTTP bez šifrování pouze explicitně pro veřejný vstup bez tajemství. U uživatelem zadaných intranetových a UNC zdrojů vyžadovat explicitní volbu důvěryhodného cíle, automatický refresh nesmí rozšířit povolené cíle. Omezený souběh a kvóty mají platit i pro celý dávkový výběr.
+
+[Datový model, aktualizace a úložiště](XML_FEED_STORAGE.md)

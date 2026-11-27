@@ -1,0 +1,52 @@
+# Vlastnictví a konzistence dat
+
+Veškeré vlastní soubory modulu vznikají pod ModuleContext.DataDirectory. Cesty uživatele a UNC jsou pouze vstupy, export či záloha mimo kořen vyžaduje uživatelskou volbu cíle. Pracovní soubory sondy jsou syntetické a patří do artifacts/xml-probe.
+
+| Podstrom | Obsah a životnost |
+|---|---|
+| settings/ | verzované preference UI a limity, atomická náhrada JSON |
+| library/feed.db | autoritativní katalog, mapování, historie a logicky oddělené obnovitelné indexové tabulky; jedna lokální WAL databáze pro atomickou změnu ukazatele |
+| snapshots/ | neměnné bajty rozbaleného XML pojmenované SHA-256; sdílení při shodném obsahu |
+| staging/ | náhodné pracovní názvy a manifesty vlastněných pokusů o aktualizaci |
+| secrets/ | obálky Windows DPAPI CurrentUser, ACL aktuálního uživatele, v definici jen náhodné ID |
+| diagnostics/ | rotované počty, doby, kódy chyb, ID operací; výjimky před hlášením sanitizovat |
+
+## Relační model
+
+Následující návrh je pro novou databázi. Zapnout foreign_keys na každém spojení. ID entit jsou UUID, technické ID řádku hodnoty je INTEGER PRIMARY KEY pro vazbu na FTS5. Generace i verze mapování jsou po zveřejnění neměnné.
+
+| Tabulka | Identita, vazby a pravidla |
+|---|---|
+| Feeds | FeedId PK stabilní i po přejmenování, Name, Enabled, Schedule, ActiveGenerationId nullable; složený FK (FeedId,ActiveGenerationId) brání aktivaci cizí generace |
+| FeedSources | SourceId PK, FeedId FK, Kind, sanitizovaná Location, SecretId, Priority, Validator; UNIQUE(FeedId,Priority) |
+| FeedGroups / FeedGroupMembers | GroupId PK, Name; složený PK(GroupId,FeedId), oba FK |
+| FeedGenerations | GenerationId PK, FeedId FK, UNIQUE(FeedId,GenerationId), SourceId, SnapshotHash, ByteLength, ProfileRevisionId, Mode, State, CreatedUtc, ExpectedPrevious; nejvýše jedna připravovaná generace na feed |
+| MappingProfiles | ProfileRevisionId PK, ProfileId, FeedId, Revision, RecordSelector, namespace bindings; UNIQUE(ProfileId,Revision), publikované revize pouze pro čtení |
+| MappingFields | PK(ProfileRevisionId,FieldId), stabilní FieldId, název, kategorie, relativní výraz, cardinalita, politika délky |
+| Records | PK(GenerationId,Ordinal), volitelný BusinessKey s neunikátním indexem; ordinal je pořadí vybraného record selectoru, duplicity klíče jsou legální |
+| StructurePaths | PathId PK, GenerationId, ParentId, Kind, NamespaceUri, LocalName; unikátní segment pod rodičem v generaci, explicitní kořenový sentinel, rodič téže generace, počty přítomnosti a opakování |
+| IndexedValues | ValueId PK, GenerationId, RecordOrdinal, PathId, FieldId nullable, Occurrence, RawText, SearchText; FK na záznam a cestu stejné generace, FieldId musí patřit její revizi; vícenásobnost daná pořadím v dokumentu |
+| SchemaSnapshots | SchemaId PK, FeedId, ObservedUtc, SnapshotHash, verze algoritmu, samostatný profil kanonických cest, četností a vzorkovacího rozsahu; vlastní úplná data bez FK do indexu |
+| SchemaChanges | ChangeId PK, dvojice SchemaId téhož feedu, kanonická cesta, typ, závažnost a důvod; samostatná retence historie |
+| UpdateHistory | AttemptId PK, FeedId, čas, SourceId, base/target UUID jako auditní hodnoty, výsledek, počty, bezpečný kód chyby |
+| ValueFTS | FTS5(SearchText), rowid = ValueId; zapisovat/mazat ve stejné transakci s IndexedValues, přestavitelné z hodnot |
+
+Strukturální režim ukládá jen cesty, statistiky a lokátory. Selektivní ukládá výskyty vybraných cest. Sémantický používá potvrzené mapování FieldId a kategorii. Kompletní zahrnuje všechny povolené texty a atributy včetně vícenásobnosti; předem odhadnout prostor z pilotní dávky, při překročení kvóty atomicky zamítnout generaci. Texty nekonvertovat automaticky na čísla; normalizace pro hledání je druhý sloupec. FTS jen pro povolené vyhledatelné hodnoty. B-tree na (SearchText,GenerationId), (FieldId,SearchText,GenerationId) a (GenerationId,RecordOrdinal). Hromadný dotaz spojuje tabulku hledaných výrazů a vybraných FeedId s aktivními generacemi ve stejné čtecí transakci. Parametrizace SQL, literalizace FTS syntaxe pro běžné vstupy, omezený počet výsledků a doba dotazu. Trigram je volitelný kvůli velikosti, pod tři znaky použít omezený scan nebo vyžádat užší rozsah.
+
+## Aktualizace a zotavení
+
+1. Rozbal výběr skupin na jedinečné FeedId. Na feed rezervuj jeden pokus pod zámkem s obnovitelným lease. ETag, Last-Modified, velikost a čas změny jsou předfiltry. Kandidáty zkoušej podle priority, vykazuj použitý zdroj a důvod fallbacku.
+2. Kopíruj do nového staging souboru. Lokální handle pokud možno blokuje zápis a přejmenování. Při slabších garancích ověř před/po identitu, délku, čas a druhým čtením hash. Neověřitelnou stabilitu na UNC odmítni. Pro HTTP ověř odpověď a očekávanou délku, hlídej timeout i během těla. Částečné přenosy zahoď. Pro ZIP vyber explicitní entry při nejednoznačnosti; streamuj do vlastního souboru, nikdy neextrahuj cesty z archivu. Limit vstupních i rozbalených bajtů, počtu položek, poměru a času. Vnořené archivy v první verzi odmítnout.
+3. Zavři a flushni snapshot, validuj XML do EOF, spočítej hash skutečných XML bajtů včetně BOM, analyzuj profil. Přejmenuj ve stejném svazku do cache. Existující objekt téhož hashe ověř před znovupoužitím.
+4. Porovnej kanonické cesty, četnost přítomnosti v rodičích a kardinalitu s historií. Nová volitelná cesta je informace, jednorázová absence dříve volitelné je variabilita. Změna URI, ztráta povinného klíče či přechod 1:N u jednohodnotového mapování vyžadují kontrolu. U malého vzorku označ závěr jako nejistý. Nekompatibilní mapování zadrží aktivaci.
+5. Zapiš staging generaci v omezených transakčních dávkách. Během indexace pro všechny dotazy platí starý aktivní ukazatel. Sleduj velikost DB, WAL, staging, cache a volný prostor pro rollback i souběh dvou generací.
+6. Jedna krátká transakce ověří existující snapshot, očekávanou starou generaci a revizi profilu, počty a stav. Nastaví aktivní ukazatel pod podmínkou původního ID, uloží historii struktury, úspěch a stav. Při konfliktu rollback a nový pokus. Zrušení před commitem znamená rollback, po commitu zaznamenat úspěch.
+7. Výsledek nese FeedId, GenerationId, hash, revizi selektoru a ordinal. Čtenář si na dobu používání připne generaci i snapshot. Při expiraci nabídni obnovení dotazu. Při startu ověř manifesty, zámky a integritu; nedokončené kandidáty opusť a odstraň po dávkách. Uvolni pouze neaktivní generace bez lease, následně snapshot bez referencí. Kontroluj vlastnictví, skutečný kořen, reparse pointy a souběh nového držitele. Nikdy nečisti originál zdroje.
+
+## Záloha a prostor
+
+Databáze s WAL vyžaduje lokální souborový systém se sdílenou pamětí a zamykáním. Inicializace ověří vlastnosti poskytnutého kořene. Při nepodporovaném přesměrování oznámí problém; nesmí si vybrat náhradní cestu mimo modul. Omezení se týká databáze, zdrojový adaptér může číst vzdálený feed.
+
+Serializace konfigurace i diagnostiky používá povolovací seznam vlastností. V importu zakázat přímé credential hodnoty, záhlaví Authorization/Cookie, URI s userinfo a URL s přístupovým podpisem. Citlivou část zdroje uložit odděleně přes secret reference. Do diagnostiky nevkládat zdrojové XML, hodnoty indexu, odpověď HTTP ani úplné URL. Cache XML a index mohou samy obsahovat osobní údaje; omezit přístup ACL účtu a umožnit řízené odstranění feedu včetně cache a historie.
+
+Verzovaný JSON export konzistentně čte preference, skupiny, zdroje, plánování, mapování a kategorii; samostatně nabídnout zahrnutí strukturálních profilů a historie. Redigovat userinfo, query tokeny a hlavičky, přihlašovací údaje získat při obnově znovu. Záloha konfigurace sama neobnoví nedostupné XML. Pro plnou obnovu použít SQLite backup API a připnuté snapshoty s manifestem hashů; živý WAL nekopírovat jako samotný db soubor. Import do staging ověří schéma, limity, duplicity, reference, URI a konflikty ID před jedinou transakcí. Migrace používá user_version, zálohu, transakci a kontrolu FK; novější neznámé schéma otevřít pouze pro diagnostiku. Retence historie oddělená od cache. Výchozí politika při nedostatku prostoru zastaví nový pokus a zobrazí potřebné bajty, vždy chrání aktivní a připnuté generace. Kvóty, limity záloh a četnost checkpointů určí měření v D/E.
