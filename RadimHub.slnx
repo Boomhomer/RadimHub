@@ -11,4 +11,7 @@
 <Project Path="tests/RadimHub.ImageBatch.Tests/RadimHub.ImageBatch.Tests.csproj" />
 <Project Path="src/RadimHub.XmlProcessing/RadimHub.XmlProcessing.csproj" />
 <Project Path="tests/RadimHub.XmlProcessing.Tests/RadimHub.XmlProcessing.Tests.csproj" />
+<Project Path="src/RadimHub.XmlFeeds/RadimHub.XmlFeeds.csproj" />
+<Project Path="src/RadimHub.XmlWorker/RadimHub.XmlWorker.csproj" />
+<Project Path="tests/RadimHub.XmlFeeds.Tests/RadimHub.XmlFeeds.Tests.csproj" />
 </Solution>

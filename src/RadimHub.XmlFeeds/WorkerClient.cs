@@ -1,0 +1,147 @@
+using System.Buffers.Binary;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace RadimHub.XmlFeeds;
+
+public sealed record VerifiedXml(string Hash, long Bytes, long Nodes, int Paths);
+public sealed class WorkerClient
+{
+    private readonly string executable;
+    public WorkerClient(string trustedExecutable)
+    {
+        if (!Path.IsPathFullyQualified(trustedExecutable)) throw new ArgumentException("Absolute worker path required");
+        executable = trustedExecutable;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ExtendedLimits
+    {
+        public long ProcessTime, JobTime;
+        public uint Flags;
+        public nuint MinimumWorkingSet, MaximumWorkingSet;
+        public uint ActiveProcesses;
+        public nuint Affinity;
+        public uint Priority, Scheduling;
+        public ulong ReadOperations, WriteOperations, OtherOperations, ReadBytes, WriteBytes, OtherBytes;
+        public nuint ProcessMemory, JobMemory, PeakProcess, PeakJob;
+    }
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern SafeFileHandle CreateJobObjectW(nint attributes, nint name);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetInformationJobObject(SafeFileHandle job, int infoClass, ref ExtendedLimits info, int size);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool AssignProcessToJobObject(SafeFileHandle job, SafeProcessHandle process);
+
+    public async Task<VerifiedXml> AnalyzeAsync(Stream snapshot, AcquisitionLimits limits,
+        Action<AcquisitionProgress>? progress = null, CancellationToken cancellation = default)
+    {
+        limits.Validate();
+        cancellation.ThrowIfCancellationRequested();
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        deadline.CancelAfter(limits.WorkerTime);
+        using var job = CreateJobObjectW(0,0);
+        var settings = new ExtendedLimits { Flags = 0x100 | 0x2000, ProcessMemory = (nuint)limits.WorkerMiB << 20 };
+        if (job.IsInvalid || !SetInformationJobObject(job,9,ref settings,Marshal.SizeOf<ExtendedLimits>()))
+            throw new Win32Exception();
+        var start = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardInput = true,
+            RedirectStandardOutput = true, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(executable)! };
+        // The worker receives no caller-supplied environment secrets.
+        start.Environment.Clear();
+        start.Environment["SystemRoot"] = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        using var child = Process.Start(start) ?? throw new IOException("WorkerStart");
+        Task? exchange = null;
+        try
+        {
+            if (!AssignProcessToJobObject(job,child.SafeHandle)) throw new Win32Exception();
+            byte[] header = new byte[28];
+            "RHB1"u8.CopyTo(header);
+            RandomNumberGenerator.Fill(header.AsSpan(4,16));
+            BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(20),limits.XmlBytes);
+            async Task<(string Hash,long Bytes)> Send()
+            {
+                using var pipe = child.StandardInput.BaseStream;
+                await pipe.WriteAsync(header,deadline.Token).ConfigureAwait(false);
+                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                long total = 0, reported = 0;
+                byte[] buffer = new byte[65536];
+                int n;
+                while ((n = await snapshot.ReadAsync(buffer,deadline.Token).ConfigureAwait(false)) > 0)
+                {
+                    if (n > limits.XmlBytes-total) throw new InvalidDataException("XmlBytes");
+                    total += n;
+                    hash.AppendData(buffer,0,n);
+                    await pipe.WriteAsync(buffer.AsMemory(0,n),deadline.Token).ConfigureAwait(false);
+                    if (total-reported >= 8<<20)
+                    {
+                        reported = total;
+                        progress?.Invoke(new("Validating",total));
+                    }
+                }
+                return (Convert.ToHexString(hash.GetHashAndReset()),total);
+            }
+            async Task<VerifiedXml> Receive()
+            {
+                var pipe = child.StandardOutput.BaseStream;
+                byte[] frame = new byte[21];
+                await pipe.ReadExactlyAsync(frame,deadline.Token).ConfigureAwait(false);
+                if (!frame.AsSpan(0,20).SequenceEqual(header.AsSpan(0,20)) || frame[20] is 0 or > 192)
+                    throw new InvalidDataException("WorkerProtocol");
+                byte[] name = new byte[frame[20]];
+                await pipe.ReadExactlyAsync(name,deadline.Token).ConfigureAwait(false);
+                string rootName = new UTF8Encoding(false,true).GetString(name);
+                try { System.Xml.XmlConvert.VerifyNCName(rootName); }
+                catch (System.Xml.XmlException) { throw new InvalidDataException("WorkerProtocol"); }
+                progress?.Invoke(new("Validating",0,rootName));
+                byte[] reply = new byte[52];
+                await pipe.ReadExactlyAsync(reply,deadline.Token).ConfigureAwait(false);
+                long bytes = BinaryPrimitives.ReadInt64LittleEndian(reply.AsSpan(32));
+                long nodes = BinaryPrimitives.ReadInt64LittleEndian(reply.AsSpan(40));
+                int paths = BinaryPrimitives.ReadInt32LittleEndian(reply.AsSpan(48));
+                if (bytes < 1 || bytes > limits.XmlBytes || nodes is < 1 or > 100_000_000 ||
+                    paths is < 1 or > 8192 || paths > nodes || await pipe.ReadAsync(frame.AsMemory(0,1),deadline.Token) != 0)
+                    throw new InvalidDataException("WorkerProtocol");
+                return new(Convert.ToHexString(reply,0,32),bytes,nodes,paths);
+            }
+            var send = Task.Run(Send);
+            var receive = Task.Run(Receive);
+            exchange = Task.WhenAll((Task)send,receive);
+            var first = await Task.WhenAny(send,receive).WaitAsync(deadline.Token).ConfigureAwait(false);
+            await first.ConfigureAwait(false);
+            await exchange.WaitAsync(deadline.Token).ConfigureAwait(false);
+            await child.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+            var sent = await send;
+            var result = await receive;
+            if (child.ExitCode != 0 || result.Hash != sent.Hash || result.Bytes != sent.Bytes)
+                throw new InvalidDataException("WorkerIdentity");
+            return result;
+        }
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { throw new TimeoutException("WorkerTimeout"); }
+        catch (IOException) when (!deadline.IsCancellationRequested)
+        {
+            // A resource denial can close either pipe first. Preserve the bounded exit diagnostic.
+            if (child.WaitForExit(500))
+            {
+                if (child.ExitCode == 77) throw new InvalidDataException("WorkerMemory");
+                if (child.ExitCode == 78) throw new InvalidDataException("WorkerRejected");
+            }
+            throw;
+        }
+        finally
+        {
+            deadline.Cancel();
+            job.Dispose();
+            if (!child.HasExited)
+            {
+                try { child.Kill(); } catch (InvalidOperationException) when (child.HasExited) { }
+            }
+            await child.WaitForExitAsync().ConfigureAwait(false);
+            if (exchange != null) { try { await exchange.ConfigureAwait(false); } catch { /* observed by owner */ } }
+        }
+    }
+}

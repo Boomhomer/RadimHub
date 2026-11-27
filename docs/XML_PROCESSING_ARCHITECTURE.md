@@ -1,5 +1,7 @@
 # XML engine – veřejné API a garance fáze A
 
+Ve fázi B zajišťuje příjem nedůvěryhodných bajtů produkční RadimHub.XmlWorker. WorkerClient ověří přiřazení k Windows Job Object před odesláním XML, hlídá čas a ověřuje omezenou verzovanou odpověď proti vlastnímu SHA-256. FeedAcquirer předává průběh kopírování, stagingu, validace včetně předběžného názvu kořene a ověření. Testovací worker fáze A slouží nadále jako evidence této dřívější etapy. [Protokol a garance B](XML_FEED_EXPLORER_PHASE_B.md)
+
 Knihovna RadimHub.XmlProcessing 0.1.0 používá net10.0 a System.Xml. Přijímá bajtový stream v aktuální pozici a půjčuje si jej na dobu synchronního volání. Funguje i bez Seek. Vlastník zodpovídá za stabilitu bajtů během čtení a za zavření streamu. Hash označuje skutečně přečtené bajty včetně BOM. Engine nepřistupuje k souborům či síti, nezapisuje do vstupu a vrací dokončený výsledek až po ověření celého dokumentu.
 
 | Veřejné API | Použití a význam |

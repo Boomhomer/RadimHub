@@ -1,0 +1,210 @@
+using Microsoft.Data.Sqlite;
+using System.Text.Json;
+
+namespace RadimHub.XmlFeeds;
+
+internal sealed class Session : IDisposable
+{
+    internal readonly SqliteConnection Db;
+    internal SqliteTransaction? Tx;
+    internal Session(string connection)
+    {
+        Db = new(connection);
+        try
+        {
+            Db.Open();
+            Exec("PRAGMA synchronous=FULL; PRAGMA trusted_schema=OFF");
+        }
+        catch { Db.Dispose(); throw; }
+    }
+    internal SqliteCommand Command(string sql, params object?[] args)
+    {
+        var c = Db.CreateCommand();
+        c.Transaction = Tx;
+        c.CommandText = sql;
+        for (int i = 0; i < args.Length; i++) c.Parameters.AddWithValue("$p" + i, args[i] ?? DBNull.Value);
+        return c;
+    }
+    internal object? One(string sql, params object?[] args) { using var c = Command(sql,args); return c.ExecuteScalar(); }
+    internal void Exec(string sql, params object?[] args) { using var c = Command(sql,args); c.ExecuteNonQuery(); }
+    internal List<string> Strings(string sql, params object?[] args)
+    {
+        using var c = Command(sql,args);
+        using var r = c.ExecuteReader();
+        var list = new List<string>();
+        while (r.Read()) list.Add(r.GetString(0));
+        return list;
+    }
+    public void Dispose() { Tx?.Dispose(); Db.Dispose(); }
+}
+
+internal sealed record Validator(string Hash, string Endpoint, string? Tag, DateTimeOffset? Modified);
+
+public sealed class FeedCatalog
+{
+    internal readonly string Root;
+    private readonly string connection;
+    private const int ApplicationId = 0x52484642;
+    public FeedCatalog(string dataDirectory)
+    {
+        if (!Path.IsPathFullyQualified(dataDirectory)) throw new ArgumentException("Absolute data root required");
+        Root = Path.GetFullPath(dataDirectory);
+        if (Paths.Network(Root) || new DriveInfo(Path.GetPathRoot(Root)!).DriveType != DriveType.Fixed)
+            throw new IOException("LocalFixedVolumeRequired");
+        var path = Path.Combine(Paths.DirectoryUnder(Root,"library"),"feed.db");
+        foreach (var suffix in new[] { "", "-wal", "-shm" }) Paths.CheckLinks(path + suffix);
+        connection = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString();
+        using var s = new Session(connection);
+        s.Tx = s.Db.BeginTransaction();
+        long version = (long)s.One("PRAGMA user_version")!;
+        long app = (long)s.One("PRAGMA application_id")!;
+        if (version == 0 && app == 0 && (long)s.One("SELECT count(*) FROM sqlite_master")! == 0)
+        {
+            s.Exec("""
+                CREATE TABLE Snapshots(hash TEXT PRIMARY KEY,bytes INTEGER NOT NULL);
+                CREATE TABLE Feeds(id TEXT PRIMARY KEY,name TEXT NOT NULL,description TEXT,enabled INTEGER NOT NULL,
+                  fallback INTEGER NOT NULL,minutes INTEGER,revision INTEGER NOT NULL,success TEXT,
+                  snapshot TEXT REFERENCES Snapshots(hash),attempt TEXT,outcome TEXT);
+                CREATE TABLE FeedGroups(id TEXT PRIMARY KEY,name TEXT NOT NULL);
+                CREATE TABLE FeedGroupMembers(feed TEXT REFERENCES Feeds ON DELETE CASCADE,
+                  grp TEXT REFERENCES FeedGroups ON DELETE CASCADE,PRIMARY KEY(feed,grp));
+                CREATE TABLE FeedSources(id TEXT PRIMARY KEY, feed TEXT NOT NULL REFERENCES Feeds ON DELETE CASCADE,
+                  priority INTEGER NOT NULL, config TEXT NOT NULL, UNIQUE(feed,priority));
+                CREATE TABLE Validators(source TEXT PRIMARY KEY REFERENCES FeedSources ON DELETE CASCADE,
+                  hash TEXT NOT NULL REFERENCES Snapshots(hash), endpoint TEXT NOT NULL, tag TEXT, modified TEXT);
+                PRAGMA application_id=0x52484642;
+                PRAGMA user_version=1;
+                """);
+        }
+        else if (version != 1 || app != ApplicationId) throw new InvalidDataException("UnknownCatalog");
+        if (!Equals(s.One("PRAGMA quick_check"),"ok") || s.One("PRAGMA foreign_key_check") != null)
+            throw new InvalidDataException("DamagedCatalog");
+        s.Tx.Commit();
+        s.Tx.Dispose();
+        s.Tx = null;
+        if (!Equals(s.One("PRAGMA journal_mode=WAL"),"wal")) throw new IOException("WalUnavailable");
+    }
+
+    internal T Use<T>(Func<Session,T> action, bool write = true)
+    {
+        using var s = new Session(connection);
+        s.Tx = s.Db.BeginTransaction(deferred: !write);
+        T result = action(s);
+        s.Tx.Commit();
+        return result;
+    }
+    private static string? String(object? value) => value is string text ? text : null;
+    private static T Decode<T>(string json) => JsonSerializer.Deserialize<T>(json,Policy.Json) ?? throw new InvalidDataException("CatalogJson");
+    internal static string Pack<T>(T value) => JsonSerializer.Serialize(value,Policy.Json);
+    private static void Group(Session s, FeedGroup group)
+    {
+        Policy.Check(group.Id != Guid.Empty && !string.IsNullOrWhiteSpace(group.Name) && group.Name.Length <= 256);
+        s.Exec("INSERT INTO FeedGroups VALUES($p0,$p1) ON CONFLICT(id) DO UPDATE SET name=excluded.name",group.Id.ToString(),group.Name);
+    }
+    public void SaveGroup(FeedGroup group) => Use(s => { Group(s,group); return true; });
+    public void RemoveGroup(Guid id) => Use(s => { s.Exec("DELETE FROM FeedGroups WHERE id=$p0",id.ToString()); return true; });
+    public void RemoveFeed(Guid id) => Use(s => { s.Exec("DELETE FROM Feeds WHERE id=$p0",id.ToString()); return true; });
+    private void Save(Session s, Feed f)
+    {
+        Policy.Validate(f);
+        f = f with { Sources = f.Sources.Select(Paths.PinNetworkLocation).ToArray() };
+        foreach (var source in f.Sources.Where(src => src.Kind != SourceKind.Http))
+        {
+            string path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(source.Location));
+            foreach (string owned in new[] { "library", "secrets", "snapshots", "staging" })
+            {
+                string directory = Path.Combine(Root,owned);
+                Policy.Check(!path.Equals(directory,StringComparison.OrdinalIgnoreCase) &&
+                    !path.StartsWith(directory+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase));
+            }
+        }
+        string id = f.Id.ToString();
+        s.Exec("""
+            INSERT INTO Feeds(id,name,description,enabled,fallback,minutes,revision) VALUES($p0,$p1,$p2,$p3,$p4,$p5,random())
+            ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,enabled=excluded.enabled,
+            fallback=excluded.fallback,minutes=excluded.minutes,revision=revision+1
+            """,id,f.Name,f.Description,f.Enabled,f.Fallback,f.UpdateIntervalMinutes);
+        s.Exec("DELETE FROM FeedSources WHERE feed=$p0",id);
+        s.Exec("DELETE FROM FeedGroupMembers WHERE feed=$p0",id);
+        foreach (var group in f.Groups) s.Exec("INSERT INTO FeedGroupMembers VALUES($p0,$p1)",id,group.ToString());
+        for (int i = 0; i < f.Sources.Length; i++)
+            s.Exec("INSERT INTO FeedSources VALUES($p0,$p1,$p2,$p3)",f.Sources[i].Id.ToString(),id,i,Pack(f.Sources[i]));
+    }
+    public void SaveFeed(Feed feed) => Use(s => { Save(s,feed); return true; });
+    private static FeedState Read(Session s, Guid id)
+    {
+        string key = id.ToString();
+        var sources = s.Strings("SELECT config FROM FeedSources WHERE feed=$p0 ORDER BY priority",key).Select(Decode<Source>).ToArray();
+        var groups = s.Strings("SELECT grp FROM FeedGroupMembers WHERE feed=$p0 ORDER BY grp",key).Select(Guid.Parse).ToArray();
+        using var c = s.Command("SELECT name,description,enabled,fallback,minutes,revision,success,outcome,attempt FROM Feeds WHERE id=$p0",key);
+        using var r = c.ExecuteReader();
+        if (!r.Read()) throw new KeyNotFoundException("FeedMissing");
+        var f = new Feed(id,r.GetString(0),sources,groups,String(r[1]),r.GetBoolean(2),r.GetBoolean(3),r.IsDBNull(4)?null:r.GetInt32(4));
+        return new(f,r.GetInt64(5),r.IsDBNull(6)?null:Decode<Acquisition>(r.GetString(6)),String(r[7]),
+            r.IsDBNull(8)?null:DateTimeOffset.Parse(r.GetString(8)));
+    }
+    public FeedState Load(Guid id) => Use(s => Read(s,id),false);
+    public IReadOnlyList<Guid> Select(IEnumerable<Guid>? feeds = null, IEnumerable<Guid>? groups = null, bool all = false)
+        => Use(s =>
+        {
+            var ids = new SortedSet<Guid>();
+            if (all) ids.UnionWith(s.Strings("SELECT id FROM Feeds").Select(Guid.Parse));
+            foreach (var id in feeds ?? []) { _ = Read(s,id); ids.Add(id); }
+            foreach (var group in groups ?? [])
+            {
+                if (s.One("SELECT id FROM FeedGroups WHERE id=$p0",group.ToString()) == null) throw new KeyNotFoundException("GroupMissing");
+                ids.UnionWith(s.Strings("SELECT feed FROM FeedGroupMembers WHERE grp=$p0",group.ToString()).Select(Guid.Parse));
+            }
+            return ids.ToArray();
+        },false);
+
+    private static FeedGroup[] Groups(Session s) => s.Strings("SELECT id FROM FeedGroups ORDER BY id")
+        .Select(id => new FeedGroup(Guid.Parse(id),(string)s.One("SELECT name FROM FeedGroups WHERE id=$p0",id)!)).ToArray();
+    public FeedGroup[] LoadGroups() => Use(Groups,false);
+    public string Export() => Use(s => Pack(new Configuration(1,Groups(s),s.Strings("SELECT id FROM Feeds ORDER BY id")
+        .Select(id => Read(s,Guid.Parse(id)).Definition).Select(f => f with
+        { Sources = f.Sources.Select(src => src with { SecretId = null }).ToArray() }).ToArray())),false);
+    public void Import(string json)
+    {
+        Policy.Check(json.Length <= 4_000_000);
+        var cfg = Decode<Configuration>(json);
+        Policy.Check(cfg.Version == 1 && cfg.Feeds.Select(f=>f.Id).Distinct().Count()==cfg.Feeds.Length &&
+            cfg.Groups.Select(g=>g.Id).Distinct().Count()==cfg.Groups.Length);
+        Use(s =>
+        {
+            foreach (var g in cfg.Groups) Group(s,g);
+            foreach (var f in cfg.Feeds)
+            {
+                Policy.Check(f.Sources.All(src => src.SecretId == null));
+                Save(s,f);
+            }
+            return true;
+        });
+    }
+
+    internal Validator? Validation(Guid source) => Use(s =>
+    {
+        using var c = s.Command("SELECT hash,endpoint,tag,modified FROM Validators WHERE source=$p0",source.ToString());
+        using var r = c.ExecuteReader();
+        return !r.Read()?null:new Validator(r.GetString(0),r.GetString(1),String(r[2]),r.IsDBNull(3)?null:DateTimeOffset.Parse(r.GetString(3)));
+    },false);
+
+    internal void Attempt(FeedState state, string outcome) => Use(s =>
+    {
+        s.Exec("UPDATE Feeds SET attempt=$p2,outcome=$p3 WHERE id=$p0 AND revision=$p1",state.Definition.Id.ToString(),
+            state.Revision,DateTimeOffset.UtcNow.ToString("O"),outcome);
+        return true;
+    });
+    internal void Success(FeedState state, Acquisition a, Validator? validator) => Use(s =>
+    {
+        string id = state.Definition.Id.ToString();
+        s.Exec("INSERT INTO Snapshots VALUES($p0,$p1) ON CONFLICT(hash) DO NOTHING",a.Hash,a.Bytes);
+        s.Exec("UPDATE Feeds SET snapshot=$p2,success=$p3,attempt=$p4,outcome='Success' WHERE id=$p0 AND revision=$p1",
+            id,state.Revision,a.Hash,Pack(a),a.At.ToString("O"));
+        if ((long)s.One("SELECT changes()")! != 1) throw new InvalidOperationException("DefinitionChanged");
+        if (validator != null) s.Exec("INSERT OR REPLACE INTO Validators VALUES($p0,$p1,$p2,$p3,$p4)",a.SourceId.ToString(),
+            a.Hash,validator.Endpoint,validator.Tag,validator.Modified?.ToString("O"));
+        return true;
+    });
+    internal void RecoverAttempts() => Use(s => { s.Exec("UPDATE Feeds SET outcome='Interrupted' WHERE outcome='Running'"); return true; });
+}

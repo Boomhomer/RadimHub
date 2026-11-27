@@ -1,0 +1,100 @@
+using RadimHub.XmlFeeds;
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+if (args.Length == 0)
+{
+    // Protocol fault fixture. Started by WorkerClient with redirected stdin.
+    using var input = Console.OpenStandardInput();
+    using var output = Console.OpenStandardOutput();
+    byte[] header = new byte[28];
+    input.ReadExactly(header);
+    int mode = input.ReadByte();
+    if (mode == 'X') return 31;
+    if (mode == 'T') { await Task.Delay(Timeout.InfiniteTimeSpan); return 32; }
+    output.Write(header,0,20);
+    output.WriteByte(mode == 'M' ? (byte)255 : (byte)1);
+    output.WriteByte((byte)'r');
+    if (mode == 'E') return 0;
+    byte[] summary = new byte[52];
+    BinaryPrimitives.WriteInt64LittleEndian(summary.AsSpan(32),1);
+    BinaryPrimitives.WriteInt64LittleEndian(summary.AsSpan(40),1);
+    BinaryPrimitives.WriteInt32LittleEndian(summary.AsSpan(48),1);
+    output.Write(summary);
+    if (mode == 'O') output.WriteByte(1);
+    return 0;
+}
+if (!File.Exists("RadimHub.slnx") || !Directory.Exists(".git")) throw new IOException("RepositoryRootRequired");
+if (args is ["crash", var workerFile, var catalogPath, var feedId])
+{
+    var library = new FeedCatalog(catalogPath);
+    await new FeedAcquirer(library,new WorkerClient(Path.GetFullPath(workerFile))).AcquireAsync(Guid.Parse(feedId),
+        p => { if (p.ProvisionalRoot != null) Environment.Exit(93); });
+    return 1;
+}
+string parent = Path.GetFullPath("artifacts/xml-feeds/runs");
+Paths.CheckLinks(parent);
+Directory.CreateDirectory(parent);
+string dir = Path.Combine(parent,Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(dir);
+var worker = new WorkerClient(Path.GetFullPath(args[1]));
+try
+{
+    if (args[0] == "check") await Checks.Run(dir,worker);
+    else if (args[0] == "bench")
+    {
+        long bytes = long.Parse(args[2]);
+        if (bytes is not (50_000_000 or 600_000_000 or 1_000_000_000)) throw new ArgumentException();
+        string path = Path.Combine(dir,"fixture.xml");
+        using (var output = File.Create(path))
+        {
+            byte[] start = [0xef,0xbb,0xbf,.."<root>"u8];
+            output.Write(start);
+            byte[] row = Encoding.UTF8.GetBytes("<entry key='0007'>"+new string('a',8192)+"</entry>");
+            while (output.Position+row.Length+7 <= bytes) output.Write(row);
+            output.Write("</root>"u8);
+            output.Write(Encoding.ASCII.GetBytes(new string(' ',(int)(bytes-output.Position))));
+        }
+        var catalog = new FeedCatalog(Path.Combine(dir,"data"));
+        var source = new Source(Guid.NewGuid(),SourceKind.File,path);
+        var id = Guid.NewGuid();
+        catalog.SaveFeed(new(id,"benchmark",[source],[]));
+        using var proc = Process.GetCurrentProcess();
+        var clock = Stopwatch.StartNew();
+        double firstCopy = 0, copied = 0, preview = 0, staged = 0, verified = 0;
+        var result = await new FeedAcquirer(catalog,worker).AcquireAsync(id,p =>
+        {
+            if (p.Stage == "Copying")
+            {
+                if (firstCopy == 0) firstCopy = clock.Elapsed.TotalMilliseconds;
+                copied = clock.Elapsed.TotalMilliseconds;
+            }
+            if (p.ProvisionalRoot != null) preview = clock.Elapsed.TotalMilliseconds;
+            if (p.Stage == "Staged") staged = clock.Elapsed.TotalMilliseconds;
+            if (p.Stage == "Verified") verified = clock.Elapsed.TotalMilliseconds;
+        });
+        double total = clock.Elapsed.TotalMilliseconds;
+        using var original = File.OpenRead(path);
+        if (result.Bytes != bytes || Convert.ToHexString(await SHA256.HashDataAsync(original)) != result.Hash ||
+            catalog.Load(id).LastSuccess?.Hash != result.Hash) throw new InvalidDataException("Benchmark verification");
+        proc.Refresh();
+        Console.WriteLine(JsonSerializer.Serialize(new { bytes,result.Nodes,result.Paths,result.Hash,
+            firstCopyProgressMs=firstCopy,lastCopyProgressMs=copied,stagedMs=staged,workerRootMs=preview,
+            validationAndIpcMs=verified-staged,publicationMs=total-verified,totalMs=total,
+            MBps=bytes/total/1000,hostPeakWorkingSet=proc.PeakWorkingSet64,snapshotBytes=new FileInfo(Path.Combine(dir,"data","snapshots",result.Hash+".xml")).Length }));
+    }
+    else throw new ArgumentException("Unknown mode");
+}
+finally
+{
+    // Only synthetic data below the unique directory allocated by this invocation.
+    if (Path.GetDirectoryName(Path.GetFullPath(dir)) != parent || !Guid.TryParseExact(Path.GetFileName(dir),"N",out _))
+        throw new IOException("Unexpected test directory");
+    Paths.CheckLinks(dir);
+    foreach (string item in Directory.EnumerateFileSystemEntries(dir,"*",SearchOption.AllDirectories)) Paths.CheckLinks(item);
+    Directory.Delete(dir,true);
+}
+return 0;

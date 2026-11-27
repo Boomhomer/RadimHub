@@ -1,0 +1,8 @@
+PASS Catalog CRUD, persistence, references, import rollback and scopes
+PASS Priority, fallback, deduplication, immutable bytes and concurrent attempts
+PASS Stable file handle, folder tie, malformed source and cancellation
+PASS ZIP/GZIP selection, CRC, boundaries, quotas and nested data
+PASS HTTP 200/304, redirect, failure, idle, Basic and Bearer TLS origin policy
+PASS DPAPI, public export and storage schema refusal
+PASS Crash during production acquisition and restart cleanup
+PASS Worker memory ceiling, watchdog, cancellation, bad/truncated/oversized IPC

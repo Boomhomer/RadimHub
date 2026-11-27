@@ -1,5 +1,13 @@
 # XML Feed Explorer – plán implementace
 
+## Nálezy pro navazující etapy po B
+
+- **B-01** má produkční implementaci v XmlFeeds a samostatném Windows workeru. [Evidence fáze B](XML_FEED_EXPLORER_PHASE_B.md)
+- **B-02, D** navrhnout persistentní rychlou navigaci k libovolnému záznamu podle konkrétní generace XML. Cache vybraných náhledů pokrývá pouze předem zvolené pozice.
+- **B-03, C/D** měřit kumulativní alokace CDATA na reálných feedech před rozhodnutím o optimalizaci.
+- **B-04, F** připojit události AcquisitionProgress k UI vláknu. Název kořene je předběžný, úspěch přijmout až po návratu AcquireAsync.
+- **B-05, C** samostatně definovat přímý text elementu a XPath string-value zahrnující text potomků. Přidat test smíšeného obsahu a pořadí textu.
+
 | Etapa | Závislost | Rozsah a výstup | Kritérium přijetí |
 |---|---|---|---|
 | 0 Foundation & Technology Validation | kompatibilní main | izolovaná konzolová sonda, měření, model úložiště a rozhodnutí | reprodukovatelné 600 MB a 1 GB, funkční FTS5 ve win-x64 balíčku, nezávislé review |
