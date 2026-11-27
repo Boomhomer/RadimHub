@@ -2,7 +2,7 @@
 
 ## Implementované úložiště fáze B
 
-FeedCatalog používá absolutní privátní kořen od volajícího. Před otevřením ověří pevný lokální svazek a odmítne reparse pointy. Katalog v library/feed.db používá application_id 0x52484642 a user_version 1. Při inicializaci proběhne transakční vytvoření prázdného schématu, quick_check, foreign_key_check a ověření skutečného návratu WAL. Každé krátkodobé spojení má foreign_keys, synchronous FULL a vypnuté trusted_schema i pooling. Neznámá verze nebo poškození akvizici zastaví.
+FeedCatalog používá absolutní privátní kořen od volajícího. Před otevřením ověří pevný lokální svazek a odmítne reparse pointy. Katalog v library/feed.db používá application_id 0x52484642 a od B1 user_version 2. Přechod z verze 1 vytvoří žurnál, nastaví síťové výjimky bez doloženého původu k opětovnému schválení, odebere příslušné validátory a změní revize dotčených feedů v jediné transakci. Při otevření se kontroluje quick_check, foreign_key_check a skutečný návrat WAL. Každé krátkodobé spojení má foreign_keys, synchronous FULL a vypnuté trusted_schema i pooling. Neznámá verze nebo poškození akvizici zastaví.
 
 | Tabulka fáze B | Význam |
 |---|---|
@@ -11,10 +11,15 @@ FeedCatalog používá absolutní privátní kořen od volajícího. Před otev�
 | FeedGroups, FeedGroupMembers | pojmenovaná skupina a dvojice FK s kompozitním primárním klíčem a kaskádou při odstranění |
 | Snapshots | hash rozbalených bajtů jako sdílený klíč a přesná délka |
 | Validators | SourceId, FK na ověřený hash, otisk skutečného koncového URI, ETag a poslední modifikace |
+| WorkFiles | UUID staging souboru, identita získaná z otevřeného handle (svazek, file ID, čas vytvoření), zamýšlený SHA-256 a diagnostický stav |
 
 Krátké DB transakce dovolují čtení katalogu během přenosu. Exkluzivní souborový lease staging/acquisition.lock v B serializuje akvizice a úklid pro jeden katalog i mezi procesy. Výhodou je jednoznačné vlastnictví stagingu a deterministické zveřejnění při souběhu stejných hashů. Cenou je čekání různých feedů na jeden přenos. Aktualizace konfigurace může probíhat souběžně. Úspěšný commit vyžaduje původní revizi definice. Staging má vlastní UUID názvy a soubory jsou otevřeny pouze knihovnou. Před porovnáním či zveřejněním se flushnou, komprimovaný vstup je rozbalen do druhého pracovního souboru.
 
-Nový objekt se přesune v rámci svazku do snapshots/HASH.xml. Před přesunem vznikne flushnutý HASH.pending. Jiné existující bajty pod stejným názvem se opraví pouze z nově ověřené kopie. Shodný soubor se po kontrole SHA sdílí. Teprve poté jediná transakce uloží snapshot, validátor a úspěch. Po pádu RecoverAsync označí Running jako Interrupted, odstraní pracovní soubory vlastního jmenného prostoru a zpracuje pending značky. U osiřelé publikace odstraní pouze objekt bez záznamu v DB, který odpovídá hashi značky. Commitnutý objekt ponechá. Poslední úspěch změna zdroje ani neúspěšný pokus nepřepisují.
+Staging se registruje podle otevřeného handle ihned po vytvoření souboru. Před přesunem do snapshots/HASH.xml se do WorkFiles zapíše zamýšlený hash. Jediná transakce dokončí registraci snapshotu, validátor i poslední úspěch a vyřadí dokončenou publikaci ze žurnálu. Podmínka na revizi feedu chrání souběžnou editaci. Oprava známého poškozeného snapshotu z ověřených bajtů uchová předchozí obsah ve staging/quarantine jako *.replaced. Platný katalogový objekt může sdílet více feedů.
+
+RecoverAsync pod exkluzivním lease označí Running jako Interrupted. Při úklidu porovnává identitu otevřeného souboru se žurnálem a provádí odstranění nebo přesun stejným handle. Vlastněný osiřelý objekt se shodným hashem lze odstranit, poškozený se přesune pod deterministické jméno v karanténě. Při opakování lze dohledat výsledek i po přerušení mezi přesunem a zápisem diagnózy. Známý poškozený nebo chybějící cíl rozpracované publikace dostane stav KnownCorrupt nebo KnownMissing. Neznámý cíl, zaměněný staging nebo konflikt v karanténě vyžaduje kontrolu vlastníkem.
+
+RecoveryFindingsAsync vrací stav žurnálu, staging bez doloženého původu, uchované náhrady a staré *.pending značky. U staré značky diagnostika pod lease ověří přítomnost a hash cíle a rozliší katalogový a nezařazený objekt. Značka i soubor zůstanou dostupné ke kontrole. Pád mezi vytvořením a registrací stagingu může zanechat takový nezařazený soubor. Ruční kontrola má počítat s místem pro karanténu a s časem na ověření velkých souborů. [Vypořádání review B1](XML_FEED_EXPLORER_PHASE_B1.md)
 
 Kořen musí být přístupný jen oprávněnému účtu. Privátní podstromy jsou vyhrazené pro modul. DPAPI nešifruje samotné zdrojové XML. JSON je konfigurační export bez snapshotů, historie pokusů, validátorů, soukromých URL nebo obálek. Při obnově autentizovaného zdroje znovu propojit secret. B ponechává historicky úspěšné objekty a DPAPI obálky na disku. Retence po odstranění feedu musí později respektovat sdílení a připnuté čtenáře. Následující širší model popisuje také budoucí etapy. [Implementace B](XML_FEED_EXPLORER_PHASE_B.md)
 

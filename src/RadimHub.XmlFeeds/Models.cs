@@ -10,7 +10,7 @@ public enum Authentication { None, Basic, Bearer }
 public sealed record Source(Guid Id, SourceKind Kind, string Location, ArchiveKind Archive = ArchiveKind.None,
     string? Entry = null, string Pattern = "*.xml", bool OldestFirst = false, bool TrustNetwork = false,
     bool PublicHttp = false, string[]? RedirectOrigins = null, Authentication Auth = Authentication.None,
-    bool PrivateQuery = false, Guid? SecretId = null);
+    bool PrivateQuery = false, Guid? SecretId = null, bool ApprovalRequired = false, string[]? TrustedAddresses = null);
 public sealed record Feed(Guid Id, string Name, Source[] Sources, Guid[] Groups, string? Description = null,
     bool Enabled = true, bool Fallback = true, int? UpdateIntervalMinutes = null);
 public sealed record FeedGroup(Guid Id, string Name);
@@ -44,7 +44,7 @@ internal static class Policy
 {
     internal static readonly JsonSerializerOptions Json = new() { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
     internal static void Check(bool ok) { if (!ok) throw new InvalidDataException("InvalidConfiguration"); }
-    internal static void Validate(Feed f)
+    internal static void Validate(Feed f, bool offline = false)
     {
         Check(f.Id != Guid.Empty && !string.IsNullOrWhiteSpace(f.Name) && f.Name.Length <= 256 &&
             f.Description?.Length is not > 4096 && f.Sources is { Length: > 0 and <= 64 } &&
@@ -58,6 +58,8 @@ internal static class Policy
                 s.Pattern.Length is > 0 and <= 255 && s.Pattern.IndexOfAny(['/', '\\', ':']) < 0 && s.Pattern != "..");
             if (s.Kind == SourceKind.Http)
             {
+                Check(s.TrustedAddresses == null || (s.TrustNetwork && s.TrustedAddresses.Length <= 32 &&
+                    s.TrustedAddresses.All(address => System.Net.IPAddress.TryParse(address,out _))));
                 var uri = new Uri(s.Location, UriKind.Absolute);
                 Check(uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0 &&
                     (uri.Scheme == "https" || (uri.Scheme == "http" && s.PublicHttp && !s.PrivateQuery && s.Auth == Authentication.None && s.SecretId == null)));
@@ -72,7 +74,7 @@ internal static class Policy
             {
                 Check(Path.IsPathFullyQualified(s.Location) && !s.Location.StartsWith(@"\\?\") &&
                     !s.Location.StartsWith(@"\\.\") && s.Auth == Authentication.None && !s.PrivateQuery && s.SecretId == null);
-                var path = Path.GetFullPath(s.Location);
+                var path = offline || s.ApprovalRequired ? Paths.LexicalPath(s.Location) : Path.GetFullPath(s.Location);
                 Check(!path.StartsWith(@"\\?\") && !path.StartsWith(@"\\.\") &&
                     !path[(Path.GetPathRoot(path)!.Length)..].Contains(':'));
                 if (path.StartsWith(@"\\"))
@@ -80,7 +82,7 @@ internal static class Policy
                     var segments = path[2..].Split('\\');
                     Check(segments.Length >= 2 && !new[] {"pipe","mailslot","IPC$"}.Contains(segments[1],StringComparer.OrdinalIgnoreCase));
                 }
-                if (Paths.Network(path)) Check(s.TrustNetwork);
+                if (!offline && !s.ApprovalRequired && Paths.Network(path)) Check(s.TrustNetwork);
             }
         }
     }
@@ -88,6 +90,21 @@ internal static class Policy
 
 internal static class Paths
 {
+    // GetFullPath on Windows can expand short names. Imports must never probe a drive or UNC share.
+    internal static string LexicalPath(string path)
+    {
+        path = path.Replace('/','\\');
+        Policy.Check(Path.IsPathFullyQualified(path));
+        string root = Path.GetPathRoot(path)!;
+        var parts = new List<string>();
+        foreach (var part in path[root.Length..].Split('\\',StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part == ".") continue;
+            if (part == "..") { if (parts.Count>0) parts.RemoveAt(parts.Count-1); }
+            else parts.Add(part);
+        }
+        return Path.Combine(root,string.Join('\\',parts));
+    }
     [System.Runtime.InteropServices.DllImport("mpr.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling=true)]
     private static extern int WNetGetConnectionW(string drive, System.Text.StringBuilder target, ref int length);
 

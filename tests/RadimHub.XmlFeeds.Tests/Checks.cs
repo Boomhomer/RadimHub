@@ -136,7 +136,7 @@ internal static class Checks
             File.WriteAllBytes(objectPath,"orphan"u8.ToArray());
             File.WriteAllBytes(Path.Combine(catalog.Root,"staging",orphan+".pending"),[]);
             await acquire.RecoverAsync();
-            That(!File.Exists(objectPath),"uncommitted publication recovery");
+            That(File.Exists(objectPath) && (await acquire.RecoveryFindingsAsync()).Any(f=>f.SnapshotHash==orphan),"unclaimed legacy publication retained");
         });
         await Step("Worker memory ceiling, watchdog, cancellation, bad/truncated/oversized IPC",async () =>
         {

@@ -39,6 +39,7 @@ internal sealed class FileSource(AcquisitionLimits limits, CopyPolicy copy) : IS
 {
     public async Task<Transfer> Copy(Source s, Stream staging, Validator? validator, CancellationToken token)
     {
+        if (s.ApprovalRequired) throw new InvalidOperationException("ApprovalRequired");
         string path = Path.GetFullPath(s.Location);
         if (Paths.Network(path) && (!s.TrustNetwork || !path.StartsWith(@"\\")))
             throw new InvalidDataException("NetworkTrust");
@@ -94,12 +95,25 @@ internal sealed class HttpSource(AcquisitionLimits limits, CopyPolicy copy, Secr
         if (ip.AddressFamily == AddressFamily.InterNetworkV6 && !GlobalV6.Contains(ip)) return false;
         return !PrivateOrSpecial.Any(range => range.Contains(ip));
     }
-    private static async ValueTask<Stream> Connect(SocketsHttpConnectionContext context,bool trust,CancellationToken ct)
+    internal static bool AllowsAddress(Source source, Uri target, IPAddress address)
+    {
+        if (source.ApprovalRequired) return false;
+        var initial = new Uri(source.Location);
+        string origin = target.GetLeftPart(UriPartial.Authority);
+        bool first = origin.Equals(initial.GetLeftPart(UriPartial.Authority),StringComparison.OrdinalIgnoreCase);
+        if (!first && !(source.RedirectOrigins ?? []).Contains(origin,StringComparer.OrdinalIgnoreCase)) return false;
+        if (first && source.TrustedAddresses is { Length: > 0 } pins)
+            return source.TrustNetwork && pins.Any(pin=>IPAddress.Parse(pin).Equals(address));
+        if (IsPublic(address)) return true;
+        // A private literal is its own pin. A redirect hostname cannot inherit the initial pins.
+        return source.TrustNetwork && IPAddress.TryParse(target.IdnHost,out var literal) && literal.Equals(address);
+    }
+    private static async ValueTask<Stream> Connect(SocketsHttpConnectionContext context,Source source,CancellationToken ct)
     {
         var endpoint = context.DnsEndPoint;
         foreach (var ip in await Dns.GetHostAddressesAsync(endpoint.Host,ct))
         {
-            if (!trust && !IsPublic(ip)) continue;
+            if (!AllowsAddress(source,context.InitialRequestMessage.RequestUri!,ip)) continue;
             var socket = new Socket(ip.AddressFamily,SocketType.Stream,ProtocolType.Tcp);
             try { await socket.ConnectAsync(ip,endpoint.Port,ct); return new NetworkStream(socket,true); }
             catch (SocketException) { socket.Dispose(); }
@@ -110,6 +124,7 @@ internal sealed class HttpSource(AcquisitionLimits limits, CopyPolicy copy, Secr
 
     public async Task<Transfer> Copy(Source s, Stream staging, Validator? validator, CancellationToken token)
     {
+        if (s.ApprovalRequired) throw new InvalidOperationException("ApprovalRequired");
         var initial = new Uri(s.Location);
         SourceSecret? secret = null;
         if (s.Auth != Authentication.None || s.PrivateQuery)
@@ -122,7 +137,7 @@ internal sealed class HttpSource(AcquisitionLimits limits, CopyPolicy copy, Secr
         }
         using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false,
             MaxResponseHeadersLength = 32, ConnectTimeout = limits.Connect,
-            ConnectCallback = (ctx,ct) => Connect(ctx,s.TrustNetwork,ct) };
+            ConnectCallback = (ctx,ct) => Connect(ctx,s,ct) };
         if (chainPolicy != null) handler.SslOptions.CertificateChainPolicy = chainPolicy;
         using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         bool credentialsAllowed = true;

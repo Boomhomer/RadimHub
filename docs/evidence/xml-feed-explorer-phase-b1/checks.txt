@@ -1,0 +1,9 @@
+PASS worker cancel, PID 7228 exited, joined in 454 ms from start
+PASS worker timeout, PID 17116 exited, joined in 3008 ms from start
+PASS uncooperative input, blocked callback ownership, malformed/truncated IPC and digest
+PASS real IPC 8395789 bytes, root 274 ms, joined 701 ms
+PASS abrupt acquisition process exit 93 and recovery under a new lease
+PASS rename and metadata including priority, HTTP 200=1 HTTP 304=2
+PASS import, explicit revision-bound approval, UNC, origin/DNS policy, validator invalidation and v1 migration
+PASS journal recovery, quarantine restart window, owned orphan, unknown replacement and stage, legacy marker, shared corrupt/missing snapshot
+PASS HTTP/TLS regression including redirect credentials, partial transfer and timeouts

@@ -1,6 +1,15 @@
 # XML engine – veřejné API a garance fáze A
 
-Ve fázi B zajišťuje příjem nedůvěryhodných bajtů produkční RadimHub.XmlWorker. WorkerClient ověří přiřazení k Windows Job Object před odesláním XML, hlídá čas a ověřuje omezenou verzovanou odpověď proti vlastnímu SHA-256. FeedAcquirer předává průběh kopírování, stagingu, validace včetně předběžného názvu kořene a ověření. Testovací worker fáze A slouží nadále jako evidence této dřívější etapy. [Protokol a garance B](XML_FEED_EXPLORER_PHASE_B.md)
+Nedůvěryhodné XML přijímá produkční RadimHub.XmlWorker. WorkerClient před odesláním bajtů ověří přiřazení k Windows Job Object. Host kontroluje omezenou odpověď proti vlastnímu SHA-256. Během validace lze číst předběžné jméno kořene a počet odeslaných bajtů z WorkerProgress. Volající vlastní vstup až do dokončení vrácené úlohy. [Protokol RHB1](XML_FEED_EXPLORER_PHASE_B.md) · [Životnost a timeout B1](XML_FEED_EXPLORER_PHASE_B1.md)
+
+### Požadavek na protokol fáze C
+
+Parsování snapshotu, sestavení strukturálního profilu a vyhodnocení mapování poběží uvnitř izolovaného workeru. Hostitel bude konzumovat pouze validované zprávy. Současný RHB1 přenáší jméno kořene a souhrn. Před mapováním je nutné navrhnout novou verzi protokolu a otestovat následující kontrakt.
+
+- Hlavička spojí verzi, režim operace, výzvu, očekávanou identitu snapshotu a rozpočty obou stran. Požadavek na mapování musí mít omezený počet polí, délku výrazů a pravidla pro materializaci záznamu.
+- Profil přenášet v omezených dávkách. ID cesty svázat s druhem uzlu, namespace URI a lokálním názvem v rámci téže odpovědi. Limitovat hloubku, počet unikátních cest, délku jmen, počet zpráv i jejich souhrnnou velikost.
+- Mapované hodnoty přenášet po fragmentech s identitou záznamu, pole a pořadím výskytu. Ověřit návaznost, ukončení hodnoty a hranice UTF-8. Kontrolovat délku rámce před alokací, počet záznamů, bajty na hodnotu, na záznam i na celou odpověď. Pomalý příjemce musí zpomalit producenta bez neomezené fronty.
+- Všechny mezivýsledky patří rozpracované generaci. Publikace vyžaduje povolené pořadí rámců, shodu výzvy, počtů a hashe snapshotu, korektní závěr, EOF a úspěšný exit. Překročení limitu, neznámá verze, neúplná odpověď nebo zrušení ukončí job a rozpracovanou generaci. Review a testy hranic protokolu předcházejí jeho použití v hostiteli.
 
 Knihovna RadimHub.XmlProcessing 0.1.0 používá net10.0 a System.Xml. Přijímá bajtový stream v aktuální pozici a půjčuje si jej na dobu synchronního volání. Funguje i bez Seek. Vlastník zodpovídá za stabilitu bajtů během čtení a za zavření streamu. Hash označuje skutečně přečtené bajty včetně BOM. Engine nepřistupuje k souborům či síti, nezapisuje do vstupu a vrací dokončený výsledek až po ověření celého dokumentu.
 

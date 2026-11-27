@@ -10,6 +10,7 @@ public sealed class FeedAcquirer
     private readonly WorkerClient worker;
     private readonly AcquisitionLimits limits;
     private readonly string staging, snapshots;
+    private readonly WorkJournal journal;
 
     public FeedAcquirer(FeedCatalog catalog, WorkerClient worker, AcquisitionLimits? limits = null)
     {
@@ -19,6 +20,12 @@ public sealed class FeedAcquirer
         this.limits.Validate();
         staging = Paths.DirectoryUnder(catalog.Root,"staging");
         snapshots = Paths.DirectoryUnder(catalog.Root,"snapshots");
+        journal = new(catalog,staging,snapshots);
+    }
+    public async Task<IReadOnlyList<RecoveryFinding>> RecoveryFindingsAsync(CancellationToken cancellation = default)
+    {
+        using var lease = await Lock(cancellation);
+        return await journal.Findings(cancellation);
     }
 
     private async Task<FileStream> Lock(CancellationToken ct)
@@ -72,27 +79,14 @@ public sealed class FeedAcquirer
     private async Task Recover(CancellationToken ct)
     {
         catalog.RecoverAttempts();
-        foreach (string path in Directory.EnumerateFiles(staging,"*.rhstage"))
+        foreach (string stage in catalog.Use(s=>s.Strings("SELECT stage FROM WorkFiles"),false))
         {
             ct.ThrowIfCancellationRequested();
-            if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(path),"N",out _)) continue;
-            Paths.CheckLinks(path);
-            File.Delete(path);
-        }
-        foreach (string marker in Directory.EnumerateFiles(staging,"*.pending"))
-        {
-            ct.ThrowIfCancellationRequested();
-            string hash = Path.GetFileNameWithoutExtension(marker);
-            if (hash.Length!=64 || !hash.All(char.IsAsciiHexDigit)) continue;
-            Paths.CheckLinks(marker);
-            string target = Cache(hash);
-            bool known = catalog.Use(s=>s.One("SELECT 1 FROM Snapshots WHERE hash=$p0",hash)!=null,false);
-            if (!known && await Matches(target,hash,ct)) File.Delete(target);
-            File.Delete(marker);
+            await journal.Recover(stage,ct);
         }
     }
     public async Task<Acquisition> AcquireAsync(Guid feedId, Action<AcquisitionProgress>? progress = null,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default, WorkerProgress? live = null)
     {
         using var total = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         total.CancelAfter(limits.Total);
@@ -108,7 +102,14 @@ public sealed class FeedAcquirer
             foreach (var source in state.Definition.Sources)
             {
                 ct.ThrowIfCancellationRequested();
-                try { return await AcquireSource(state,source,fallback,progress,ct); }
+                if (source.ApprovalRequired)
+                {
+                    if (!state.Definition.Fallback || source == state.Definition.Sources[^1])
+                        throw new AcquisitionException("ApprovalRequired");
+                    fallback ??= "ApprovalRequired";
+                    continue;
+                }
+                try { return await AcquireSource(state,source,fallback,progress,ct,live); }
                 catch (Exception ex) when (!ct.IsCancellationRequested && IsSourceFailure(ex))
                 {
                     string reason = Reason(ex);
@@ -148,7 +149,7 @@ public sealed class FeedAcquirer
     };
 
     private async Task<Acquisition> AcquireSource(FeedState state,Source source,string? fallback,
-        Action<AcquisitionProgress>? progress,CancellationToken ct)
+        Action<AcquisitionProgress>? progress,CancellationToken ct, WorkerProgress? live)
     {
         var validator = catalog.Validation(source.Id);
         if (validator != null && !await Matches(Cache(validator.Hash),validator.Hash,ct)) validator = null;
@@ -159,7 +160,7 @@ public sealed class FeedAcquirer
         async Task<VerifiedXml> Verify(Stream xml)
         {
             progress?.Invoke(new("Staged",xml.Length));
-            var result = await worker.AnalyzeAsync(xml,limits,progress,ct);
+            var result = await worker.AnalyzeAsync(xml,limits,progress,ct,live);
             progress?.Invoke(new("Verified",result.Bytes));
             return result;
         }
@@ -168,7 +169,7 @@ public sealed class FeedAcquirer
             Transfer transfer;
             VerifiedXml result;
             string candidate = raw;
-            using (var download = new FileStream(raw,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,65536,true))
+            using (var download = journal.Create(raw))
             {
                 transfer = await adapter.Copy(source,download,validator,ct);
                 download.Position = 0;
@@ -186,7 +187,7 @@ public sealed class FeedAcquirer
                 else
                 {
                     candidate = expanded;
-                    using var xml = new FileStream(expanded,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,65536,true);
+                    using var xml = journal.Create(expanded);
                     await Archives.Expand(source,download,xml,limits,ct);
                     xml.Flush(true);
                     xml.Position = 0;
@@ -194,37 +195,43 @@ public sealed class FeedAcquirer
                 }
             }
             string cache = Cache(result.Hash);
-            string? marker = null;
+            string? publishedStage = null;
             if (!transfer.Unchanged)
             {
                 ct.ThrowIfCancellationRequested();
                 if (File.Exists(cache))
                 {
-                    if (!await Matches(cache,result.Hash,ct)) File.Move(candidate,cache,overwrite:true);
+                    if (!catalog.Use(s=>s.One("SELECT 1 FROM Snapshots WHERE hash=$p0",result.Hash)!=null,false))
+                        throw new IOException("UnclaimedTarget");
+                    if (!await Matches(cache,result.Hash,ct))
+                    {
+                        string backup = Path.Combine(Paths.DirectoryUnder(staging,"quarantine"),
+                            result.Hash+"-"+Guid.NewGuid().ToString("N")+".replaced");
+                        File.Replace(candidate,cache,backup);
+                    }
                 }
                 else
                 {
-                    marker = Path.Combine(staging,result.Hash+".pending");
-                    using (var pending = new FileStream(marker,FileMode.CreateNew,FileAccess.Write,FileShare.None)) pending.Flush(true);
+                    journal.Publishing(candidate,result.Hash);
                     File.Move(candidate,cache);
+                    publishedStage = Path.GetFileName(candidate);
                 }
             }
             ct.ThrowIfCancellationRequested();
             var success = new Acquisition(source.Id,result.Hash,result.Bytes,result.Nodes,result.Paths,DateTimeOffset.UtcNow,
                 transfer.Modified,fallback,transfer.Unchanged);
-            catalog.Success(state,success,transfer.Endpoint == null ? null : new(result.Hash,transfer.Endpoint,transfer.ETag,transfer.Modified));
-            if (marker != null) Cleanup(marker);
+            catalog.Success(state,success,transfer.Endpoint == null ? null : new(result.Hash,transfer.Endpoint,transfer.ETag,transfer.Modified),publishedStage);
             return success;
         }
         finally
         {
-            Cleanup(raw);
-            Cleanup(expanded);
+            await Cleanup(raw);
+            await Cleanup(expanded);
         }
     }
-    private static void Cleanup(string owned)
+    private async Task Cleanup(string owned)
     {
-        try { File.Delete(owned); }
+        try { await journal.Recover(Path.GetFileName(owned),CancellationToken.None); }
         catch (IOException) { /* Recovery retries after the acquisition lease is released. */ }
         catch (UnauthorizedAccessException) { /* Do not misreport a committed acquisition. */ }
     }

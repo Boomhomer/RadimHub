@@ -9,6 +9,30 @@ using Microsoft.Win32.SafeHandles;
 namespace RadimHub.XmlFeeds;
 
 public sealed record VerifiedXml(string Hash, long Bytes, long Nodes, int Paths);
+
+/// <summary>One instance per operation. Consumers can poll without running caller code on a pipe pump.</summary>
+public sealed class WorkerProgress
+{
+    private string? root;
+    private long bytes;
+    private long rootTimestamp;
+    public string? ProvisionalRoot => Volatile.Read(ref root);
+    public long Bytes => Interlocked.Read(ref bytes);
+    internal long RootTimestamp => Interlocked.Read(ref rootTimestamp);
+    internal void BeginAttempt()
+    {
+        Volatile.Write(ref root,null);
+        Interlocked.Exchange(ref rootTimestamp,0);
+        Interlocked.Exchange(ref bytes,0);
+    }
+    internal void ReportRoot(string value)
+    {
+        Interlocked.Exchange(ref rootTimestamp,Stopwatch.GetTimestamp());
+        Volatile.Write(ref root,value);
+    }
+    internal void ReportBytes(long value) => Interlocked.Exchange(ref bytes,value);
+}
+
 public sealed class WorkerClient
 {
     private readonly string executable;
@@ -38,7 +62,30 @@ public sealed class WorkerClient
     private static extern bool AssignProcessToJobObject(SafeFileHandle job, SafeProcessHandle process);
 
     public async Task<VerifiedXml> AnalyzeAsync(Stream snapshot, AcquisitionLimits limits,
-        Action<AcquisitionProgress>? progress = null, CancellationToken cancellation = default)
+        Action<AcquisitionProgress>? progress = null, CancellationToken cancellation = default, WorkerProgress? live = null)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.GetType()!=typeof(MemoryStream) && snapshot.GetType()!=typeof(FileStream))
+            throw new ArgumentException("A concrete memory stream or seekable snapshot file is required",nameof(snapshot));
+        if (!snapshot.CanRead || !snapshot.CanSeek) throw new ArgumentException("Unreadable snapshot",nameof(snapshot));
+        if (snapshot is FileStream file)
+        {
+            if (!Path.IsPathFullyQualified(file.Name) || file.Name.StartsWith(@"\\") ||
+                new DriveInfo(Path.GetPathRoot(file.Name)!).DriveType != DriveType.Fixed)
+                throw new ArgumentException("A named local snapshot file is required",nameof(snapshot));
+            Paths.CheckLinks(file.Name);
+        }
+        var state = live ?? new WorkerProgress();
+        state.BeginAttempt();
+        var result = await ExchangeAsync(snapshot,limits,state,cancellation).ConfigureAwait(false);
+        // Application code runs only after the job, process and both pumps have been joined.
+        progress?.Invoke(new("Validating",state.Bytes,state.ProvisionalRoot));
+        cancellation.ThrowIfCancellationRequested();
+        return result;
+    }
+
+    private async Task<VerifiedXml> ExchangeAsync(Stream snapshot, AcquisitionLimits limits,
+        WorkerProgress progress, CancellationToken cancellation)
     {
         limits.Validate();
         cancellation.ThrowIfCancellationRequested();
@@ -59,6 +106,7 @@ public sealed class WorkerClient
         try
         {
             if (!AssignProcessToJobObject(job,child.SafeHandle)) throw new Win32Exception();
+            using var watchdog = deadline.Token.Register(job.Dispose);
             byte[] header = new byte[28];
             "RHB1"u8.CopyTo(header);
             RandomNumberGenerator.Fill(header.AsSpan(4,16));
@@ -80,9 +128,10 @@ public sealed class WorkerClient
                     if (total-reported >= 8<<20)
                     {
                         reported = total;
-                        progress?.Invoke(new("Validating",total));
+                        progress.ReportBytes(total);
                     }
                 }
+                progress.ReportBytes(total);
                 return (Convert.ToHexString(hash.GetHashAndReset()),total);
             }
             async Task<VerifiedXml> Receive()
@@ -97,7 +146,7 @@ public sealed class WorkerClient
                 string rootName = new UTF8Encoding(false,true).GetString(name);
                 try { System.Xml.XmlConvert.VerifyNCName(rootName); }
                 catch (System.Xml.XmlException) { throw new InvalidDataException("WorkerProtocol"); }
-                progress?.Invoke(new("Validating",0,rootName));
+                progress.ReportRoot(rootName);
                 byte[] reply = new byte[52];
                 await pipe.ReadExactlyAsync(reply,deadline.Token).ConfigureAwait(false);
                 long bytes = BinaryPrimitives.ReadInt64LittleEndian(reply.AsSpan(32));
@@ -121,7 +170,11 @@ public sealed class WorkerClient
                 throw new InvalidDataException("WorkerIdentity");
             return result;
         }
-        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { throw new TimeoutException("WorkerTimeout"); }
+        catch (Exception) when (deadline.IsCancellationRequested)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            throw new TimeoutException("WorkerTimeout");
+        }
         catch (IOException) when (!deadline.IsCancellationRequested)
         {
             // A resource denial can close either pipe first. Preserve the bounded exit diagnostic.
@@ -134,13 +187,13 @@ public sealed class WorkerClient
         }
         finally
         {
-            deadline.Cancel();
             job.Dispose();
             if (!child.HasExited)
             {
                 try { child.Kill(); } catch (InvalidOperationException) when (child.HasExited) { }
             }
             await child.WaitForExitAsync().ConfigureAwait(false);
+            await deadline.CancelAsync().ConfigureAwait(false);
             if (exchange != null) { try { await exchange.ConfigureAwait(false); } catch { /* observed by owner */ } }
         }
     }

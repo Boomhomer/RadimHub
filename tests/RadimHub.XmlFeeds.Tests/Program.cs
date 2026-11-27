@@ -14,6 +14,22 @@ if (args.Length == 0)
     input.ReadExactly(header);
     int mode = input.ReadByte();
     if (mode == 'X') return 31;
+    if (mode is 'L' or 'P')
+    {
+        output.Write(header,0,20);
+        byte[] pid = Encoding.ASCII.GetBytes("p"+Environment.ProcessId);
+        output.WriteByte((byte)pid.Length);
+        output.Write(pid);
+        output.Flush();
+        if (mode=='L') await Task.Delay(Timeout.InfiniteTimeSpan);
+        byte[] valid = new byte[52];
+        SHA256.HashData(new byte[]{(byte)mode}).CopyTo(valid,0);
+        BinaryPrimitives.WriteInt64LittleEndian(valid.AsSpan(32),1);
+        BinaryPrimitives.WriteInt64LittleEndian(valid.AsSpan(40),1);
+        BinaryPrimitives.WriteInt32LittleEndian(valid.AsSpan(48),1);
+        output.Write(valid);
+        return 0;
+    }
     if (mode == 'T') { await Task.Delay(Timeout.InfiniteTimeSpan); return 32; }
     output.Write(header,0,20);
     output.WriteByte(mode == 'M' ? (byte)255 : (byte)1);
@@ -43,7 +59,8 @@ Directory.CreateDirectory(dir);
 var worker = new WorkerClient(Path.GetFullPath(args[1]));
 try
 {
-    if (args[0] == "check") await Checks.Run(dir,worker);
+    if (args[0] == "b1") await Hardening.Run(dir,worker);
+    else if (args[0] == "check") await Checks.Run(dir,worker);
     else if (args[0] == "bench")
     {
         long bytes = long.Parse(args[2]);
@@ -64,7 +81,9 @@ try
         catalog.SaveFeed(new(id,"benchmark",[source],[]));
         using var proc = Process.GetCurrentProcess();
         var clock = Stopwatch.StartNew();
-        double firstCopy = 0, copied = 0, preview = 0, staged = 0, verified = 0;
+        var live = new WorkerProgress();
+        long started = Stopwatch.GetTimestamp();
+        double firstCopy = 0, copied = 0, staged = 0, verified = 0;
         var result = await new FeedAcquirer(catalog,worker).AcquireAsync(id,p =>
         {
             if (p.Stage == "Copying")
@@ -72,10 +91,10 @@ try
                 if (firstCopy == 0) firstCopy = clock.Elapsed.TotalMilliseconds;
                 copied = clock.Elapsed.TotalMilliseconds;
             }
-            if (p.ProvisionalRoot != null) preview = clock.Elapsed.TotalMilliseconds;
             if (p.Stage == "Staged") staged = clock.Elapsed.TotalMilliseconds;
             if (p.Stage == "Verified") verified = clock.Elapsed.TotalMilliseconds;
-        });
+        },live:live);
+        double preview = Stopwatch.GetElapsedTime(started,live.RootTimestamp).TotalMilliseconds;
         double total = clock.Elapsed.TotalMilliseconds;
         using var original = File.OpenRead(path);
         if (result.Bytes != bytes || Convert.ToHexString(await SHA256.HashDataAsync(original)) != result.Hash ||

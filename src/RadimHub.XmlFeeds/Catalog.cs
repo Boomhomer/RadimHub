@@ -75,8 +75,22 @@ public sealed class FeedCatalog
                 PRAGMA application_id=0x52484642;
                 PRAGMA user_version=1;
                 """);
+            version = 1;
         }
-        else if (version != 1 || app != ApplicationId) throw new InvalidDataException("UnknownCatalog");
+        else if (version is not (1 or 2) || app != ApplicationId) throw new InvalidDataException("UnknownCatalog");
+        if (version == 1)
+        {
+            // v1 never recorded whether sensitive settings came from a local decision or an import.
+            s.Exec("CREATE TABLE WorkFiles(stage TEXT PRIMARY KEY, identity TEXT NOT NULL, hash TEXT, issue TEXT)");
+            foreach (var source in s.Strings("SELECT config FROM FeedSources").Select(Decode<Source>).Where(NeedsApproval))
+            {
+                string key = source.Id.ToString();
+                s.Exec("UPDATE FeedSources SET config=$p1 WHERE id=$p0",key,Pack(source with { ApprovalRequired=true }));
+                s.Exec("DELETE FROM Validators WHERE source=$p0",key);
+                s.Exec("UPDATE Feeds SET revision=revision+1 WHERE id=(SELECT feed FROM FeedSources WHERE id=$p0)",key);
+            }
+            s.Exec("PRAGMA user_version=2");
+        }
         if (!Equals(s.One("PRAGMA quick_check"),"ok") || s.One("PRAGMA foreign_key_check") != null)
             throw new InvalidDataException("DamagedCatalog");
         s.Tx.Commit();
@@ -104,13 +118,35 @@ public sealed class FeedCatalog
     public void SaveGroup(FeedGroup group) => Use(s => { Group(s,group); return true; });
     public void RemoveGroup(Guid id) => Use(s => { s.Exec("DELETE FROM FeedGroups WHERE id=$p0",id.ToString()); return true; });
     public void RemoveFeed(Guid id) => Use(s => { s.Exec("DELETE FROM Feeds WHERE id=$p0",id.ToString()); return true; });
-    private void Save(Session s, Feed f)
+    private static bool NeedsApproval(Source src) => src.TrustNetwork || src.PublicHttp ||
+        src.RedirectOrigins is { Length: > 0 } || (src.Kind != SourceKind.Http &&
+        (Paths.LexicalPath(src.Location).StartsWith(@"\\") || src.Location.Contains('~')));
+    private void Save(Session s, Feed f, bool importing = false, Guid? approved = null)
     {
-        Policy.Validate(f);
-        f = f with { Sources = f.Sources.Select(Paths.PinNetworkLocation).ToArray() };
+        Policy.Validate(f, offline:true);
+        string id = f.Id.ToString();
+        var previous = s.Strings("SELECT config FROM FeedSources WHERE feed=$p0",id)
+            .Select(Decode<Source>).ToDictionary(source=>source.Id);
+        Source Prepare(Source src)
+        {
+            if (!importing)
+            {
+                if (src.ApprovalRequired || (approved!=src.Id && previous.TryGetValue(src.Id,out var old) && old.ApprovalRequired))
+                    return src with { ApprovalRequired=true };
+                return Paths.PinNetworkLocation(src);
+            }
+            // Import is lexical only. In particular do not resolve DNS, mapped drives or UNC.
+            if (previous.TryGetValue(src.Id,out var local) && !local.ApprovalRequired &&
+                Pack(local with { SecretId=null }) == Pack(src with { ApprovalRequired=false }))
+                return local;
+            return src with { ApprovalRequired = NeedsApproval(src) || src.ApprovalRequired || local?.ApprovalRequired==true };
+        }
+        f = f with { Sources = f.Sources.Select(Prepare).ToArray() };
+        if (!importing) Policy.Validate(f);
         foreach (var source in f.Sources.Where(src => src.Kind != SourceKind.Http))
         {
-            string path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(source.Location));
+            string path = Path.TrimEndingDirectorySeparator(importing || source.ApprovalRequired ?
+                Paths.LexicalPath(source.Location) : Path.GetFullPath(source.Location));
             foreach (string owned in new[] { "library", "secrets", "snapshots", "staging" })
             {
                 string directory = Path.Combine(Root,owned);
@@ -118,19 +154,40 @@ public sealed class FeedCatalog
                     !path.StartsWith(directory+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase));
             }
         }
-        string id = f.Id.ToString();
         s.Exec("""
             INSERT INTO Feeds(id,name,description,enabled,fallback,minutes,revision) VALUES($p0,$p1,$p2,$p3,$p4,$p5,random())
             ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,enabled=excluded.enabled,
             fallback=excluded.fallback,minutes=excluded.minutes,revision=revision+1
             """,id,f.Name,f.Description,f.Enabled,f.Fallback,f.UpdateIntervalMinutes);
-        s.Exec("DELETE FROM FeedSources WHERE feed=$p0",id);
+        // Temporarily move old priorities outside the final range to permit swaps.
+        s.Exec("UPDATE FeedSources SET priority=-1-priority WHERE feed=$p0",id);
+        foreach (var removed in previous.Keys.Except(f.Sources.Select(src=>src.Id)))
+            s.Exec("DELETE FROM FeedSources WHERE id=$p0",removed.ToString());
         s.Exec("DELETE FROM FeedGroupMembers WHERE feed=$p0",id);
         foreach (var group in f.Groups) s.Exec("INSERT INTO FeedGroupMembers VALUES($p0,$p1)",id,group.ToString());
         for (int i = 0; i < f.Sources.Length; i++)
-            s.Exec("INSERT INTO FeedSources VALUES($p0,$p1,$p2,$p3)",f.Sources[i].Id.ToString(),id,i,Pack(f.Sources[i]));
+        {
+            var source = f.Sources[i];
+            string key = source.Id.ToString(), config = Pack(source);
+            if (previous.TryGetValue(source.Id,out var old))
+            {
+                if (Pack(old)!=config) s.Exec("DELETE FROM Validators WHERE source=$p0",key);
+                s.Exec("UPDATE FeedSources SET priority=$p1,config=$p2 WHERE id=$p0",key,i,config);
+            }
+            else s.Exec("INSERT INTO FeedSources VALUES($p0,$p1,$p2,$p3)",key,id,i,config);
+        }
     }
     public void SaveFeed(Feed feed) => Use(s => { Save(s,feed); return true; });
+    public void ApproveSource(Guid feed, Guid source, long reviewedRevision) => Use(s =>
+    {
+        var state = Read(s,feed);
+        if (state.Revision!=reviewedRevision) throw new InvalidOperationException("DefinitionChanged");
+        if (!state.Definition.Sources.Any(src=>src.Id==source && src.ApprovalRequired))
+            throw new InvalidOperationException("NoPendingApproval");
+        Save(s,state.Definition with { Sources=state.Definition.Sources.Select(src=>src.Id==source ?
+            src with { ApprovalRequired=false } : src).ToArray() },approved:source);
+        return true;
+    });
     private static FeedState Read(Session s, Guid id)
     {
         string key = id.ToString();
@@ -176,7 +233,7 @@ public sealed class FeedCatalog
             foreach (var f in cfg.Feeds)
             {
                 Policy.Check(f.Sources.All(src => src.SecretId == null));
-                Save(s,f);
+                Save(s,f,importing:true);
             }
             return true;
         });
@@ -195,7 +252,7 @@ public sealed class FeedCatalog
             state.Revision,DateTimeOffset.UtcNow.ToString("O"),outcome);
         return true;
     });
-    internal void Success(FeedState state, Acquisition a, Validator? validator) => Use(s =>
+    internal void Success(FeedState state, Acquisition a, Validator? validator, string? publishedStage = null) => Use(s =>
     {
         string id = state.Definition.Id.ToString();
         s.Exec("INSERT INTO Snapshots VALUES($p0,$p1) ON CONFLICT(hash) DO NOTHING",a.Hash,a.Bytes);
@@ -204,6 +261,7 @@ public sealed class FeedCatalog
         if ((long)s.One("SELECT changes()")! != 1) throw new InvalidOperationException("DefinitionChanged");
         if (validator != null) s.Exec("INSERT OR REPLACE INTO Validators VALUES($p0,$p1,$p2,$p3,$p4)",a.SourceId.ToString(),
             a.Hash,validator.Endpoint,validator.Tag,validator.Modified?.ToString("O"));
+        if (publishedStage != null) s.Exec("DELETE FROM WorkFiles WHERE stage=$p0 AND hash=$p1",publishedStage,a.Hash);
         return true;
     });
     internal void RecoverAttempts() => Use(s => { s.Exec("UPDATE Feeds SET outcome='Interrupted' WHERE outcome='Running'"); return true; });
