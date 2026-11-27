@@ -27,7 +27,7 @@ internal static class Hardening
         }
     }
 
-    private static async Task WorkerLifecycle()
+    internal static async Task WorkerLifecycle()
     {
         var fixture = new WorkerClient(Environment.ProcessPath!);
         using var stalled = new StalledInput();
@@ -171,7 +171,7 @@ internal static class Hardening
         }
         catalog.SaveFeed(feed);
         var revision = catalog.Load(feed.Id).Revision;
-        catalog.Use(s=>{s.Exec("DROP TABLE WorkFiles; PRAGMA user_version=1");return true;});
+        catalog.Use(s=>{s.Exec(MappingChecks.DropMappingTables+"DROP TABLE WorkFiles; PRAGMA user_version=1");return true;});
         var migrated = new FeedCatalog(catalog.Root);
         That(migrated.Load(feed.Id).Definition.Sources[0].ApprovalRequired &&
             migrated.Load(feed.Id).Revision!=revision && migrated.Load(feed.Id).LastSuccess?.Hash==result.Hash,

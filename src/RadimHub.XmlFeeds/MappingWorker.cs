@@ -1,0 +1,165 @@
+using System.Buffers.Binary;
+using System.Threading.Channels;
+using RadimHub.XmlProcessing;
+
+namespace RadimHub.XmlFeeds;
+
+public sealed record MappingResult(MappingFooter Footer,IReadOnlyList<PathStatistics> Structure,long WireBytes);
+
+/// <summary>Drain provisional records, then await Completion before committing any consumer transaction.</summary>
+public sealed class MappingRun : IAsyncDisposable
+{
+    private readonly CancellationTokenSource stop;
+    public ChannelReader<MappedRecord> Records {get;}
+    public Task<MappingResult> Completion {get;}
+    internal MappingRun(ChannelReader<MappedRecord> reader,Task<MappingResult> completion,CancellationTokenSource stop)
+        => (Records,Completion,this.stop)=(reader,completion,stop);
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await stop.CancelAsync();
+            try {await Completion.ConfigureAwait(false);} catch (OperationCanceledException) when(stop.IsCancellationRequested) {}
+        }
+        finally {stop.Dispose();}
+    }
+}
+
+public sealed partial class WorkerClient
+{
+    public MappingRun Map(Stream snapshot,MappingRequest request,AcquisitionLimits? limits=null,
+        CancellationToken cancellation=default,WorkerProgress? live=null)
+    {
+        ValidateInput(snapshot);
+        var exchange=new MappingExchange(request);
+        var stop=CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        var state=live??new();
+        state.BeginAttempt();
+        async Task<MappingResult> Run()
+        {
+            try
+            {
+                await ExchangeAsync(snapshot,limits??new(),state,stop.Token,exchange).ConfigureAwait(false);
+                stop.Token.ThrowIfCancellationRequested();
+                return exchange.Result!;
+            }
+            finally {exchange.Queue.Writer.TryComplete();}
+        }
+        return new(exchange.Queue.Reader,Run(),stop);
+    }
+
+    private sealed class MappingExchange
+    {
+        internal readonly Channel<MappedRecord> Queue=Channel.CreateBounded<MappedRecord>(new BoundedChannelOptions(4)
+            {SingleReader=true,SingleWriter=true,AllowSynchronousContinuations=false,FullMode=BoundedChannelFullMode.Wait});
+        internal readonly byte[] RequestBytes;
+        private readonly MappingRequest request;
+        internal MappingResult? Result;
+        internal MappingExchange(MappingRequest original)
+        {
+            MappingRules.Validate(original);
+            var data=MappingWire.Encode(original);
+            if (data.Length>MappingWire.RequestLimit) throw new InvalidDataException("RequestBudget");
+            request=MappingWire.Decode<MappingRequest>(data);
+            RequestBytes=new byte[data.Length+4];
+            BinaryPrimitives.WriteInt32LittleEndian(RequestBytes,data.Length);
+            data.CopyTo(RequestBytes,4);
+        }
+        private static void Check(bool ok)
+        {
+            if (!ok) throw new InvalidDataException("MappingProtocol");
+        }
+        internal async Task<VerifiedXml> Receive(Stream pipe,byte[] header,long maximum,WorkerProgress live,CancellationToken ct)
+        {
+            byte[] identity=new byte[20];
+            await pipe.ReadExactlyAsync(identity,ct).ConfigureAwait(false);
+            Check(identity.AsSpan().SequenceEqual(header.AsSpan(0,20)));
+            var wire=new MappingWire(pipe,request.OutputBudget);
+            var paths=new List<PathStatistics>();
+            var keys=new HashSet<string>(StringComparer.Ordinal);
+            var errors=new Dictionary<(Guid,string),long>();
+            long emitted=0,progress=0,structureBytes=0,nodes=0;
+            var fields=request.Plan?.Fields??[];
+            while (true)
+            {
+                var (type,data)=await wire.ReadAsync(ct).ConfigureAwait(false);
+                switch(type)
+                {
+                    case MappingWire.Record:
+                        var row=MappingWire.Decode<MappedRecord>(data);
+                        Check(request.Plan!=null && paths.Count==0 && row.Fields.Length==fields.Length &&
+                            (request.Mode!=MappingMode.Preview || emitted<request.PreviewCount));
+                        if (request.PreviewOccurrences is {} positions)
+                            Check(emitted<positions.Length && row.Occurrence==positions[emitted]);
+                        else Check(row.Occurrence==emitted+1);
+                        emitted++;
+                        for(int i=0;i<fields.Length;i++)
+                        {
+                            var f=fields[i];
+                            var value=row.Fields[i];
+                            Check(value.FieldId==f.FieldId && value.Original.Length<=f.CountLimit &&
+                                value.Interpreted.Length<=f.CountLimit && value.Issues.Length<=3 &&
+                                value.Original.Concat(value.Interpreted).All(v=>v.Length<=f.ValueLimit));
+                            foreach (var code in value.Issues)
+                            {
+                                Check(code is "RequiredMissing" or "Cardinality" or "TransformFailed");
+                                var key=(f.FieldId,code);
+                                errors[key]=errors.GetValueOrDefault(key)+1;
+                            }
+                        }
+                        await Queue.Writer.WriteAsync(row,ct).ConfigureAwait(false);
+                        break;
+                    case MappingWire.Path:
+                        structureBytes+=data.Length;
+                        Check(paths.Count<8192 && structureBytes<=16<<20);
+                        var p=MappingWire.Decode<PathStatistics>(data);
+                        Check(p.Path.Canonical.Length is >0 and <=65536 && keys.Add(p.Path.Canonical) && Enum.IsDefined(p.Path.Kind) &&
+                            p.Path.LocalName.Length<=4096 && p.Path.NamespaceUri.Length<=4096 && p.Occurrences is >0 and <=100_000_000 &&
+                            p.ParentCount>0 && p.ParentsContaining>0 && p.ParentsContaining<=p.ParentCount &&
+                            p.Minimum>=0 && p.Maximum>=p.Minimum && p.Maximum<=p.Occurrences &&
+                            p.Empty>=0 && p.Nonempty>=0 && p.WhitespaceOnly>=0 &&
+                            p.EstimatedType is ("unknown" or "container" or "mixed" or "text" or "integer" or "decimal" or "boolean") &&
+                            checked(p.Empty+p.Nonempty+p.WhitespaceOnly)==p.Occurrences &&
+                            p.Samples.Count<=(request.Samples?3:0) && p.Samples.All(v=>v.Length<=80));
+                        nodes+=p.Occurrences;
+                        paths.Add(p);
+                        break;
+                    case MappingWire.Progress:
+                        long next=MappingWire.Decode<long>(data);
+                        Check(paths.Count==0 && next>progress && next<=maximum);
+                        progress=next;
+                        live.ReportParsed(next);
+                        break;
+                    case MappingWire.Failure:
+                        var reason=MappingWire.Decode<string>(data);
+                        throw new XmlProcessingException(reason is "SubtreeBudget" or "MappedRecordLimit" or "MappedValueLimit" or
+                            "MappedFieldLimit" or "MappedAttributeLimit" or "SnapshotMismatch" or "XmlRejected" or "Depth" or
+                            "Attributes" or "Paths" or "PathCharacters" or "ValueLength" or "Events" or
+                            "NameLength" or "NameTable" or "DocumentBytes" ? reason : "WorkerRejected");
+                    case MappingWire.End:
+                        var end=MappingWire.Decode<MappingFooter>(data);
+                        long records=request.Plan==null?0:paths.FirstOrDefault(p=>p.Path.Canonical==request.Plan.RecordPath &&
+                            p.Path.Kind==NodeKind.Element)?.Occurrences??0;
+                        Check(end.Hash==request.Hash && end.Bytes>=1 && end.Bytes<=maximum && end.Bytes>=progress &&
+                            paths.Count>0 && end.Paths==paths.Count && end.Nodes==nodes && nodes<=100_000_000 &&
+                            end.Counts.Records==records && end.Counts.Emitted==emitted &&
+                            emitted==(request.PreviewOccurrences?.LongCount(n=>n<=records) ??
+                                (request.Mode==MappingMode.Preview?Math.Min(records,request.PreviewCount):records)) &&
+                            end.Counts.Issues.Length==errors.Count);
+                        foreach(var issue in end.Counts.Issues)
+                            Check(errors.Remove((issue.FieldId,issue.Reason),out var count) && count==issue.Records);
+                        foreach(var entry in paths)
+                        {
+                            string parent=MappingRules.ParentPath(entry.Path);
+                            Check(parent.Length==0 || keys.Contains(parent));
+                        }
+                        Check(await pipe.ReadAsync(identity.AsMemory(0,1),ct).ConfigureAwait(false)==0);
+                        live.ReportParsed(end.Bytes);
+                        Result=new(end,paths.AsReadOnly(),wire.Transferred);
+                        return new(end.Hash,end.Bytes,end.Nodes,end.Paths);
+                    default: throw new InvalidDataException("MappingProtocol");
+                }
+            }
+        }
+    }
+}

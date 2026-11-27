@@ -12,6 +12,7 @@ if (args.Length == 0)
     using var output = Console.OpenStandardOutput();
     byte[] header = new byte[28];
     input.ReadExactly(header);
+    if(header.AsSpan(0,4).SequenceEqual("RHM2"u8)) return MappingChecks.FaultReply(header,input,output);
     int mode = input.ReadByte();
     if (mode == 'X') return 31;
     if (mode is 'L' or 'P')
@@ -59,7 +60,9 @@ Directory.CreateDirectory(dir);
 var worker = new WorkerClient(Path.GetFullPath(args[1]));
 try
 {
-    if (args[0] == "b1") await Hardening.Run(dir,worker);
+    if (args[0]=="mapping-bench") await MappingBench.Run(dir,worker,int.Parse(args[2]));
+    else if (args[0]=="mapping") await MappingChecks.Run(dir,worker);
+    else if (args[0] == "b1") await Hardening.Run(dir,worker);
     else if (args[0] == "check") await Checks.Run(dir,worker);
     else if (args[0] == "bench")
     {

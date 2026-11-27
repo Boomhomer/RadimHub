@@ -1,0 +1,184 @@
+using RadimHub.XmlProcessing;
+
+namespace RadimHub.XmlFeeds;
+
+public sealed record MappingBackup(SemanticCategory[] Categories,MappingRevision[] Revisions,
+    StructureSnapshot[]? History=null,SchemaComparison[]? Comparisons=null);
+
+public sealed partial class FeedCatalog
+{
+    private static void MigrateMapping(Session s)
+    {
+        s.Exec("""
+            CREATE TABLE SemanticCategories(key TEXT PRIMARY KEY,definition TEXT NOT NULL,builtin INTEGER NOT NULL);
+            CREATE TABLE MappingProfiles(id TEXT PRIMARY KEY,feed TEXT NOT NULL REFERENCES Feeds ON DELETE CASCADE);
+            CREATE TABLE MappingRevisions(id TEXT PRIMARY KEY,profile TEXT NOT NULL REFERENCES MappingProfiles ON DELETE CASCADE,
+                number INTEGER NOT NULL,definition TEXT NOT NULL,UNIQUE(profile,number));
+            CREATE TABLE StructureHistory(id TEXT PRIMARY KEY,feed TEXT NOT NULL REFERENCES Feeds ON DELETE CASCADE,
+                hash TEXT NOT NULL,algorithm INTEGER NOT NULL,definition TEXT NOT NULL,UNIQUE(feed,hash,algorithm));
+            CREATE TABLE StructureComparisons(previous TEXT NOT NULL REFERENCES StructureHistory ON DELETE CASCADE,
+                current TEXT NOT NULL REFERENCES StructureHistory ON DELETE CASCADE,
+                revision TEXT REFERENCES MappingRevisions ON DELETE CASCADE,definition TEXT NOT NULL,UNIQUE(previous,current,revision));
+            CREATE UNIQUE INDEX UnmappedComparison ON StructureComparisons(previous,current) WHERE revision IS NULL;
+            PRAGMA user_version=3;
+            """);
+        string[] defaults=["gtin|EAN / GTIN / Barcode|ean|barcode","mpn|Manufacturer Part Number|pn|partnumber","sku|SKU",
+            "name|Product Name|name|title","brand|Brand","description|Description","category|Category","price|Price",
+            "currency|Currency","vat|VAT","quantity|Stock Quantity|stock","availability|Availability",
+            "url|Product URL|link","image|Image URL|image_url","weight|Weight","width|Width","height|Height","depth|Depth",
+            "country|Country of Origin|country_of_origin","taric|TARIC"];
+        foreach (string item in defaults)
+        {
+            var values=item.Split('|');
+            Category(s,new(values[0],values[1],values[2..]),true);
+        }
+    }
+
+    private static void Category(Session s,SemanticCategory c,bool builtin=false)
+    {
+        Policy.Check(c.Key is {Length:>0 and <=64} && c.Key.All(ch=>char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_') &&
+            c.Name is {Length:>0 and <=256} && c.Aliases is {Length:<=32} && c.Aliases.All(a=>a.Length is >0 and <=128));
+        var data=Pack(c);
+        var old=s.One("SELECT definition FROM SemanticCategories WHERE key=$p0",c.Key);
+        if (old!=null) {Policy.Check(Equals(old,data));return;}
+        s.Exec("INSERT INTO SemanticCategories VALUES($p0,$p1,$p2)",c.Key,data,builtin);
+    }
+    public void AddCategory(SemanticCategory category)=>Use(s=>{Category(s,category);return true;});
+    public IReadOnlyList<SemanticCategory> Categories()=>Use(s=>s.Strings("SELECT definition FROM SemanticCategories ORDER BY key")
+        .Select(Decode<SemanticCategory>).ToArray(),false);
+
+    private static void ValidatePlan(Session s,MappingPlan plan)
+    {
+        _=MappingRules.FieldPaths(plan);
+        Policy.Check(MappingWire.Encode(plan).Length<MappingWire.RequestLimit-512);
+        foreach(var f in plan.Fields)
+            if(f.Category!=null) Policy.Check(s.One("SELECT 1 FROM SemanticCategories WHERE key=$p0",f.Category)!=null);
+    }
+    private static MappingRevision InsertRevision(Session s,MappingRevision revision)
+    {
+        ValidatePlan(s,revision.Plan);
+        Policy.Check(revision.ProfileId!=Guid.Empty && revision.RevisionId!=Guid.Empty && revision.Number>0);
+        string profile=revision.ProfileId.ToString(),feed=revision.FeedId.ToString();
+        s.Exec("INSERT INTO MappingProfiles VALUES($p0,$p1) ON CONFLICT(id) DO NOTHING",profile,feed);
+        Policy.Check(Equals(s.One("SELECT feed FROM MappingProfiles WHERE id=$p0",profile),feed));
+        s.Exec("INSERT INTO MappingRevisions VALUES($p0,$p1,$p2,$p3)",revision.RevisionId.ToString(),profile,revision.Number,Pack(revision));
+        return revision;
+    }
+    private static MappingRevision Revision(Session s,Guid id)=>Decode<MappingRevision>(
+        s.One("SELECT definition FROM MappingRevisions WHERE id=$p0",id.ToString()) as string ?? throw new KeyNotFoundException("MappingRevision"));
+    public MappingRevision LoadRevision(Guid id)=>Use(s=>Revision(s,id),false);
+    public IReadOnlyList<MappingRevision> Revisions(Guid feed)=>Use(s=>s.Strings("""
+        SELECT definition FROM MappingRevisions r JOIN MappingProfiles p ON r.profile=p.id
+        WHERE p.feed=$p0 ORDER BY p.id,r.number
+        """,feed.ToString()).Select(Decode<MappingRevision>).ToArray(),false);
+    public MappingRevision CreateDraft(Guid feed,MappingPlan plan)=>Use(s=>InsertRevision(s,
+        new(Guid.NewGuid(),Guid.NewGuid(),feed,1,DateTimeOffset.UtcNow,null,plan)));
+    public MappingRevision Edit(Guid previous,MappingPlan plan)=>Use(s=>
+    {
+        var old=Revision(s,previous);
+        return InsertRevision(s,old with {RevisionId=Guid.NewGuid(),Number=checked(old.Number+1),Created=DateTimeOffset.UtcNow,Confirmed=null,Plan=plan});
+    });
+    public MappingRevision Duplicate(Guid revision,Guid targetFeed)
+    {
+        var plan=LoadRevision(revision).Plan;
+        return CreateDraft(targetFeed,plan with {Fields=plan.Fields.Select(f=>f with {FieldId=Guid.NewGuid()}).ToArray()});
+    }
+    public MappingRevision Confirm(Guid revision,Guid structureId,string selectedRecordPath)=>Use(s=>
+    {
+        var draft=Revision(s,revision);
+        var structure=Snapshot(s,structureId);
+        Policy.Check(draft.Confirmed==null && draft.FeedId==structure.FeedId && structure.Complete &&
+            draft.Plan.RecordPath==selectedRecordPath && structure.Paths.Any(p=>p.Path.Kind==NodeKind.Element && p.Path.Canonical==selectedRecordPath));
+        var confirmed=draft with {Confirmed=DateTimeOffset.UtcNow};
+        s.Exec("UPDATE MappingRevisions SET definition=$p1 WHERE id=$p0",revision.ToString(),Pack(confirmed));
+        return confirmed;
+    });
+
+    private static StructureSnapshot Snapshot(Session s,Guid id)=>Decode<StructureSnapshot>(
+        s.One("SELECT definition FROM StructureHistory WHERE id=$p0",id.ToString()) as string ?? throw new KeyNotFoundException("StructureProfile"));
+    private static void InsertSnapshot(Session s,StructureSnapshot o)=>s.Exec("INSERT INTO StructureHistory VALUES($p0,$p1,$p2,$p3,$p4)",
+        o.Id.ToString(),o.FeedId.ToString(),o.Hash,o.Algorithm,Pack(o));
+    internal StructureSnapshot Observe(Guid feed,MappingResult result,MappingRevision? revision)=>Use(s=>
+    {
+        string feedKey=feed.ToString();
+        var hash=result.Footer.Hash;
+        var known=s.One("SELECT id FROM StructureHistory WHERE feed=$p0 AND hash=$p1 AND algorithm=$p2",feedKey,hash,SchemaDiff.Algorithm);
+        StructureSnapshot current;
+        if (known is string id)
+        {
+            current=Snapshot(s,Guid.Parse(id));
+            var fresh=current with {Paths=result.Structure.ToArray(),Shape=SchemaDiff.Fingerprint(result.Structure)};
+            if (Pack(PublicSnapshot(current))!=Pack(PublicSnapshot(fresh))) throw new InvalidDataException("HistoryConflict");
+            if (!current.Paths.Any(p=>p.Samples.Count>0) && fresh.Paths.Any(p=>p.Samples.Count>0))
+            {
+                current=fresh;
+                s.Exec("UPDATE StructureHistory SET definition=$p1 WHERE id=$p0",id,Pack(current));
+            }
+        }
+        else
+        {
+            current=new(Guid.NewGuid(),feed,hash,SchemaDiff.Algorithm,SchemaDiff.Fingerprint(result.Structure),
+                DateTimeOffset.UtcNow,true,result.Structure.ToArray());
+            InsertSnapshot(s,current);
+        }
+        var earlier=s.One("""
+            SELECT definition FROM StructureHistory WHERE feed=$p0 AND algorithm=$p1
+              AND rowid<(SELECT rowid FROM StructureHistory WHERE id=$p2) ORDER BY rowid DESC LIMIT 1
+            """,feedKey,current.Algorithm,current.Id.ToString());
+        if (earlier is string previous)
+        {
+            var comparison=SchemaDiff.Compare(Decode<StructureSnapshot>(previous),current,revision);
+            if(comparison.Changes.Length>0) InsertComparison(s,comparison);
+        }
+        return current;
+    });
+    private static void InsertComparison(Session s,SchemaComparison c)=>s.Exec("""
+        INSERT INTO StructureComparisons VALUES($p0,$p1,$p2,$p3) ON CONFLICT DO NOTHING
+        """,c.Previous.ToString(),c.Current.ToString(),c.RevisionId?.ToString(),Pack(c));
+    public IReadOnlyList<StructureSnapshot> History(params Guid[] feeds)=>Use(s=>feeds.Distinct().SelectMany(id=>
+        s.Strings("SELECT definition FROM StructureHistory WHERE feed=$p0 ORDER BY rowid",id.ToString()).Select(Decode<StructureSnapshot>)).ToArray(),false);
+    public IReadOnlyList<SchemaComparison> Changes(params Guid[] feeds)=>Use(s=>feeds.Distinct().SelectMany(id=>
+        s.Strings("""
+            SELECT c.definition FROM StructureComparisons c JOIN StructureHistory h ON h.id=c.current WHERE h.feed=$p0 ORDER BY c.rowid
+            """,id.ToString()).Select(Decode<SchemaComparison>)).ToArray(),false);
+
+    private static StructureSnapshot PublicSnapshot(StructureSnapshot o)=>o with {
+        Paths=o.Paths.Select(p=>p with {Samples=Array.Empty<string>()}).ToArray()};
+    private static MappingBackup Backup(Session s,bool history)=>new(
+        s.Strings("SELECT definition FROM SemanticCategories WHERE builtin=0 ORDER BY key").Select(Decode<SemanticCategory>).ToArray(),
+        s.Strings("SELECT definition FROM MappingRevisions ORDER BY profile,number").Select(Decode<MappingRevision>).ToArray(),
+        history?s.Strings("SELECT definition FROM StructureHistory ORDER BY rowid").Select(Decode<StructureSnapshot>).Select(PublicSnapshot).ToArray():null,
+        history?s.Strings("SELECT definition FROM StructureComparisons ORDER BY rowid").Select(Decode<SchemaComparison>).ToArray():null);
+    private static void Restore(Session s,MappingBackup backup,bool history)
+    {
+        foreach(var c in backup.Categories) Category(s,c);
+        foreach(var r in backup.Revisions)
+        {
+            var old=s.One("SELECT definition FROM MappingRevisions WHERE id=$p0",r.RevisionId.ToString());
+            if(old is string existing)
+                Policy.Check(Pack(Decode<MappingRevision>(existing) with {Confirmed=null})==Pack(r with {Confirmed=null}));
+            else InsertRevision(s,r with {Confirmed=null});
+        }
+        if (!history) return;
+        foreach(var o in backup.History??[])
+        {
+            Policy.Check(o.Id!=Guid.Empty && o.Hash.Length==64 && o.Hash.All(char.IsAsciiHexDigit) && o.Algorithm==SchemaDiff.Algorithm &&
+                o.Paths.Length is >0 and <=8192 && o.Paths.All(p=>p.Samples.Count==0 && p.Occurrences is >0 and <=100_000_000 && p.ParentCount>0 &&
+                    p.ParentsContaining>0 && p.ParentsContaining<=p.ParentCount && p.Minimum>=0 && p.Maximum>=p.Minimum &&
+                    p.Maximum<=p.Occurrences && p.Empty>=0 && p.Nonempty>=0 && p.WhitespaceOnly>=0 &&
+                    checked(p.Empty+p.Nonempty+p.WhitespaceOnly)==p.Occurrences && Enum.IsDefined(p.Path.Kind) &&
+                    p.Path.Canonical.Length is >0 and <=65536) &&
+                o.Paths.Select(p=>p.Path.Canonical).Distinct().Count()==o.Paths.Length && o.Shape==SchemaDiff.Fingerprint(o.Paths));
+            var keys=o.Paths.Select(p=>p.Path.Canonical).ToHashSet();
+            Policy.Check(o.Paths.Select(p=>MappingRules.ParentPath(p.Path)).All(parent=>parent.Length==0 || keys.Contains(parent)));
+            if(s.One("SELECT 1 FROM StructureHistory WHERE id=$p0",o.Id.ToString())==null) InsertSnapshot(s,o);
+            else Policy.Check(Pack(PublicSnapshot(Snapshot(s,o.Id)))==Pack(o));
+        }
+        foreach(var c in backup.Comparisons??[])
+        {
+            var verified=SchemaDiff.Compare(Snapshot(s,c.Previous),Snapshot(s,c.Current),c.RevisionId is Guid id?Revision(s,id):null);
+            Policy.Check(Pack(verified)==Pack(c));
+            InsertComparison(s,verified);
+        }
+    }
+}

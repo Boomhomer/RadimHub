@@ -1,0 +1,206 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
+
+namespace RadimHub.XmlProcessing;
+
+public enum TextMode { Direct, StringValue }
+public enum Multiplicity { All, First, Last, Join, ExactlyOne }
+public enum Interpretation { Text, Number, Boolean }
+public enum TransformKind { Trim, Upper, Lower, Replace, Number, Boolean, Unit }
+public sealed record Transform(TransformKind Kind,string Argument="",string Replacement="",decimal Factor=1);
+public sealed record MappingField(Guid FieldId,string Name,string Selector,string? Category=null,bool Required=false,
+    int Minimum=0,int Maximum=256,TextMode Text=TextMode.Direct,Multiplicity Policy=Multiplicity.All,
+    Interpretation Type=Interpretation.Text,string Culture="",Transform[]? Transforms=null,string Separator=", ",
+    int ValueLimit=16384,int CountLimit=256);
+public sealed record MappingPlan(string RecordPath,Dictionary<string,string> Namespaces,MappingField[] Fields);
+public sealed record FieldValues(Guid FieldId,string[] Original,string[] Interpreted,string[] Issues);
+public sealed record MappedRecord(long Occurrence,FieldValues[] Fields);
+public enum MappingMode { Structure, Preview, Extract }
+public sealed record MappingRequest(string Hash,MappingMode Mode,MappingPlan? Plan=null,int PreviewCount=5,bool Samples=false,
+    int SubtreeBudget=512*1024,int OutputBudget=128*1024*1024,long[]? PreviewOccurrences=null);
+public sealed record FieldIssue(Guid FieldId,string Reason,long Records);
+public sealed record MappingCounts(long Records,long Emitted,FieldIssue[] Issues);
+public sealed record RecordProposal(string Path,double Confidence,string Reason);
+
+public static class MappingRules
+{
+    internal static void Require(bool ok,string code)
+    {
+        if (!ok) throw new XmlProcessingException(code);
+    }
+
+    public static void Validate(MappingRequest r)
+    {
+        Require(r.Hash is {Length:64} && r.Hash.All(char.IsAsciiHexDigit) && r.Hash==r.Hash.ToUpperInvariant() &&
+            Enum.IsDefined(r.Mode) && r.PreviewCount is >=1 and <=100 && r.SubtreeBudget is >=1024 and <=2*1024*1024 &&
+            r.OutputBudget is >=1024 and <=256*1024*1024,"MappingRequest");
+        if (r.Mode==MappingMode.Structure) Require(r.Plan==null,"MappingRequest");
+        else Compile(r.Plan ?? throw new XmlProcessingException("MappingPlan"));
+        if (r.PreviewOccurrences is {} positions)
+            Require(r.Mode==MappingMode.Preview && positions.Length is >0 and <=100 && positions.Length<=r.PreviewCount &&
+                positions.All(n=>n>0) && positions.SequenceEqual(positions.Distinct().Order()),"PreviewOccurrences");
+    }
+
+    internal sealed record Step(XName Name,bool Attribute,XName? Filter,string? Literal,bool AttributeFilter);
+    internal sealed record Selector(MappingField Field,Step[] Steps,bool Fallback,string Canonical);
+    private const string QName = @"[\p{L}_][\p{L}\p{N}_.-]*(?::[\p{L}_][\p{L}\p{N}_.-]*)?";
+    private static readonly Regex Segment = new(
+        "^(?<attr>@)?(?<name>"+QName+@")(?:(?:\[(?<last>last\(\))\])|(?:\[(?<attribute>@)?(?<key>"+QName+
+        ")=(?:'(?<literal>[^'/\\[\\]]*)'|\"(?<literal>[^\"/\\[\\]]*)\")\\]))?$",
+        RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(100));
+
+    internal static string SegmentKey(NodeKind kind,XName name) => FormattableString.Invariant(
+        $"/{kind}:{name.NamespaceName.Length}:{name.NamespaceName}{name.LocalName.Length}:{name.LocalName}");
+    public static string ParentPath(NodePath path)
+    {
+        string suffix=FormattableString.Invariant($"/{path.Kind}:{path.NamespaceUri.Length}:{path.NamespaceUri}{path.LocalName.Length}:{path.LocalName}");
+        Require(path.Canonical.EndsWith(suffix,StringComparison.Ordinal),"CanonicalPath");
+        return path.Canonical[..^suffix.Length];
+    }
+    public static IReadOnlyDictionary<Guid,string> FieldPaths(MappingPlan plan) =>
+        Compile(plan).ToDictionary(s=>s.Field.FieldId,s=>s.Canonical);
+    public static IReadOnlyDictionary<Guid,string[]> Dependencies(MappingPlan plan) =>
+        Compile(plan).ToDictionary(s=>s.Field.FieldId,s=>
+        {
+            var paths=new List<string>{s.Canonical};
+            string parent=plan.RecordPath;
+            foreach(var step in s.Steps)
+            {
+                parent+=SegmentKey(step.Attribute?NodeKind.Attribute:NodeKind.Element,step.Name);
+                if(step.Filter!=null) paths.Add(parent+SegmentKey(step.AttributeFilter?NodeKind.Attribute:NodeKind.Element,step.Filter));
+            }
+            return paths.ToArray();
+        });
+    internal static Selector[] Compile(MappingPlan plan)
+    {
+        Require(plan.RecordPath is {Length:>0 and <=16384} && plan.RecordPath.StartsWith("/Element:",StringComparison.Ordinal) &&
+            plan.Namespaces is {Count:<=32} && plan.Fields is {Length:<=32},"MappingPlan");
+        foreach (var (prefix,uri) in plan.Namespaces)
+        {
+            XmlConvert.VerifyNCName(prefix);
+            Require(prefix!="xmlns" && uri.Length is >0 and <=2048 &&
+                (prefix=="xml")==(uri=="http://www.w3.org/XML/1998/namespace"),"NamespaceBinding");
+        }
+        Require(plan.Fields.Select(f=>f.FieldId).Distinct().Count()==plan.Fields.Length,"FieldIdentity");
+        XName Expand(string qname)
+        {
+            int colon=qname.IndexOf(':');
+            if (colon<0) return XName.Get(XmlConvert.VerifyNCName(qname));
+            if (!plan.Namespaces.TryGetValue(qname[..colon],out var uri)) throw new XmlProcessingException("NamespaceBinding");
+            return XName.Get(XmlConvert.VerifyNCName(qname[(colon+1)..]),uri);
+        }
+        return plan.Fields.Select(f=>
+        {
+            Require(f.FieldId!=Guid.Empty && f.Name is {Length:>0 and <=256} && f.Selector is {Length:>0 and <=512} &&
+                f.CountLimit is >=1 and <=1024 && f.ValueLimit is >=1 and <=65536 && f.Minimum>=0 &&
+                f.Maximum>=f.Minimum && f.Maximum<=f.CountLimit && f.Separator.Length<=64 &&
+                Enum.IsDefined(f.Text) && Enum.IsDefined(f.Policy) && Enum.IsDefined(f.Type) &&
+                (f.Transforms?.Length??0)<=8 && f.Culture.Length<=85 && f.Category?.Length is not >64,"FieldLimits");
+            if (f.Category is "gtin" or "mpn" or "sku")
+                Require(f.Type==Interpretation.Text && !(f.Transforms??[]).Any(t=>t.Kind is TransformKind.Number or
+                    TransformKind.Boolean or TransformKind.Unit),"TextIdentifier");
+            _=CultureInfo.GetCultureInfo(f.Culture);
+            foreach (var t in f.Transforms??[])
+            {
+                Require(Enum.IsDefined(t.Kind) && t.Argument.Length<=128 && t.Replacement.Length<=128 &&
+                    (t.Kind is not (TransformKind.Replace or TransformKind.Unit) || t.Argument.Length>0),"Transform");
+                if (t.Kind==TransformKind.Number) _=CultureInfo.GetCultureInfo(t.Argument);
+            }
+            var pieces=f.Selector=="." ? [] : f.Selector.Split('/');
+            Require(pieces.Length<=16,"SelectorDepth");
+            var steps=new List<Step>();
+            bool fallback=false;
+            string path=plan.RecordPath;
+            foreach (var piece in pieces)
+            {
+                var m=Segment.Match(piece);
+                Require(m.Success && m.Length==piece.Length,"UnsupportedSelector");
+                bool attr=m.Groups["attr"].Success;
+                Require(!steps.Any(s=>s.Attribute) && !(attr && (m.Groups["key"].Success || m.Groups["last"].Success)),"UnsupportedSelector");
+                var name=Expand(m.Groups["name"].Value);
+                XName? filter=m.Groups["key"].Success ? Expand(m.Groups["key"].Value) : null;
+                fallback |= m.Groups["last"].Success || (filter!=null && !m.Groups["attribute"].Success);
+                steps.Add(new(name,attr,filter,m.Groups["literal"].Value,m.Groups["attribute"].Success));
+                path+=SegmentKey(attr?NodeKind.Attribute:NodeKind.Element,name);
+            }
+            return new Selector(f,steps.ToArray(),fallback,path);
+        }).ToArray();
+    }
+
+    internal static FieldValues Interpret(MappingField f,List<string> raw)
+    {
+        var issues=new HashSet<string>(StringComparer.Ordinal);
+        if (f.Required && raw.Count==0) issues.Add("RequiredMissing");
+        if (raw.Count<f.Minimum || raw.Count>f.Maximum || (f.Policy==Multiplicity.ExactlyOne && raw.Count!=1))
+            issues.Add("Cardinality");
+        IEnumerable<string> selected=f.Policy switch {
+            Multiplicity.First=>raw.Take(1), Multiplicity.Last=>raw.TakeLast(1),
+            Multiplicity.ExactlyOne when raw.Count!=1=>[], _=>raw };
+        var values=new List<string>();
+        foreach (string original in selected)
+        {
+            string v=original;
+            try
+            {
+                foreach (var t in f.Transforms??[])
+                {
+                    v=t.Kind switch {
+                        TransformKind.Trim=>v.Trim(),TransformKind.Upper=>v.ToUpperInvariant(),TransformKind.Lower=>v.ToLowerInvariant(),
+                        TransformKind.Replace=>Replace(v,t,f.ValueLimit),
+                        TransformKind.Number=>Number(v,t.Argument).ToString(CultureInfo.InvariantCulture),
+                        TransformKind.Boolean=>bool.Parse(v).ToString().ToLowerInvariant(),
+                        TransformKind.Unit when v.EndsWith(t.Argument,StringComparison.Ordinal)=>
+                            (Number(v[..^t.Argument.Length].Trim(),f.Culture)*t.Factor).ToString(CultureInfo.InvariantCulture)+t.Replacement,
+                        _=>throw new FormatException() };
+                    Require(v.Length<=f.ValueLimit,"MappedValueLimit");
+                }
+                v=f.Type switch {
+                    Interpretation.Number=>Number(v,f.Culture).ToString(CultureInfo.InvariantCulture),
+                    Interpretation.Boolean=>bool.Parse(v).ToString().ToLowerInvariant(), _=>v };
+                Require(v.Length<=f.ValueLimit,"MappedValueLimit");
+                values.Add(v);
+            }
+            catch (Exception e) when(e is FormatException or OverflowException) {issues.Add("TransformFailed");}
+        }
+        if (f.Policy==Multiplicity.Join && values.Count>0)
+        {
+            Require(values.Sum(v=>v.Length)+(values.Count-1)*f.Separator.Length<=f.ValueLimit,"MappedValueLimit");
+            values=[string.Join(f.Separator,values)];
+        }
+        return new(f.FieldId,raw.ToArray(),values.ToArray(),issues.ToArray());
+    }
+    private static decimal Number(string v,string culture) => decimal.Parse(v,NumberStyles.Number,CultureInfo.GetCultureInfo(culture));
+    private static string Replace(string v,Transform t,int limit)
+    {
+        if (t.Replacement.Length>t.Argument.Length)
+        {
+            int count=0,offset=0;
+            while ((offset=v.IndexOf(t.Argument,offset,StringComparison.Ordinal))>=0) {count++; offset+=t.Argument.Length;}
+            Require(v.Length+(long)count*(t.Replacement.Length-t.Argument.Length)<=limit,"MappedValueLimit");
+        }
+        return v.Replace(t.Argument,t.Replacement,StringComparison.Ordinal);
+    }
+
+    public static IReadOnlyList<RecordProposal> Propose(IReadOnlyList<PathStatistics> paths)
+    {
+        var parents=paths.Where(p=>p.Path.Kind==NodeKind.Element).ToDictionary(p=>p.Path.Canonical,StringComparer.Ordinal);
+        var children=new Dictionary<string,int>();
+        foreach (var p in paths.Where(p=>p.Path.Kind is NodeKind.Element or NodeKind.Attribute))
+        {
+            string segment=SegmentKey(p.Path.Kind,XName.Get(p.Path.LocalName,p.Path.NamespaceUri));
+            string parent=p.Path.Canonical[..^segment.Length];
+            children[parent]=children.GetValueOrDefault(parent)+1;
+        }
+        return parents.Values.Where(p=>p.Maximum>1 || p.Path.Canonical==SegmentKey(NodeKind.Element,XName.Get(p.Path.LocalName,p.Path.NamespaceUri)))
+            .Select(p=>{
+                int child=children.GetValueOrDefault(p.Path.Canonical);
+                double presence=(double)p.ParentsContaining/p.ParentCount;
+                double regular=(double)p.Minimum/p.Maximum;
+                double score=p.Maximum>1 ? Math.Min(.99,.35+Math.Min(.2,Math.Log2(p.Occurrences+1)/30)+
+                    .12*presence+.08*regular+Math.Min(.2,child*.05)) : .25;
+                return new RecordProposal(p.Path.Canonical,score,FormattableString.Invariant($"occurrences={p.Occurrences}, range/parent={p.Minimum}..{p.Maximum}, presence={presence:F2}, child paths={child}"));
+            }).OrderByDescending(p=>p.Confidence).ThenBy(p=>p.Path,StringComparer.Ordinal).ToArray();
+    }
+}

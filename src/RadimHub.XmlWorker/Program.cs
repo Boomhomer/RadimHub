@@ -10,7 +10,9 @@ try
     byte[] header = new byte[28];
     input.ReadExactly(header);
     long maximum = BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(20));
-    if (!header.AsSpan(0,4).SequenceEqual("RHB1"u8) || maximum is < 1 or > (2L << 30)) return 2;
+    if (maximum is < 1 or > (2L << 30)) return 2;
+    if (header.AsSpan(0,4).SequenceEqual("RHM2"u8)) return Map(input,output,header,maximum);
+    if (!header.AsSpan(0,4).SequenceEqual("RHB1"u8)) return 2;
     output.Write(header,0,20);
     var result = XmlEngine.Analyze(input,new() { DocumentBytes = maximum, SamplesPerPath = 0 },new(0,0),
         new Preview(output));
@@ -25,6 +27,38 @@ try
 }
 catch (OutOfMemoryException) { return 77; }
 catch (Exception) { return 78; }
+
+static int Map(Stream input,Stream output,byte[] header,long maximum)
+{
+    Span<byte> size=stackalloc byte[4];
+    input.ReadExactly(size);
+    int length=BinaryPrimitives.ReadInt32LittleEndian(size);
+    if (length is <1 or >MappingWire.RequestLimit) return 78;
+    var data=new byte[length];
+    input.ReadExactly(data);
+    var request=MappingWire.Decode<MappingRequest>(data);
+    MappingRules.Validate(request);
+    output.Write(header,0,20);
+    var wire=new MappingWire(output,request.OutputBudget);
+    try
+    {
+        var sink=request.Plan==null ? null : new MappingSink(request,r=>wire.Write(MappingWire.Record,r));
+        long last=0;
+        var result=XmlEngine.Analyze(input,new(){DocumentBytes=maximum,SamplesPerPath=request.Samples?3:0},
+            new(0,0),sink,bytes=>{
+                if (bytes-last>=8<<20) {wire.Write(MappingWire.Progress,bytes);last=bytes;}
+            });
+        if (result.Sha256!=request.Hash) throw new XmlProcessingException("SnapshotMismatch");
+        foreach (var path in result.Structure) wire.Write(MappingWire.Path,path);
+        using var self=System.Diagnostics.Process.GetCurrentProcess();
+        wire.Write(MappingWire.End,new MappingFooter(result.Sha256,result.Bytes,result.Nodes,result.Structure.Count,
+            sink?.Counts??new(0,0,[]),self.PeakWorkingSet64,wire.WritingMs,sink?.SubtreeEvaluationMs??0));
+        output.Flush();
+        return 0;
+    }
+    catch (XmlProcessingException e) {wire.Write(MappingWire.Failure,e.Code); return 78;}
+    catch (InvalidDataException) {return 79;}
+}
 
 internal sealed class Preview(Stream output) : IXmlEventSink
 {

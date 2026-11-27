@@ -1,0 +1,66 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace RadimHub.XmlProcessing;
+
+public sealed record MappingFooter(string Hash,long Bytes,long Nodes,int Paths,MappingCounts Counts,long WorkerPeakBytes,
+    double WritingMs=0,double SubtreeEvaluationMs=0);
+
+// Shared wire format. Readers check physical, logical and session lengths before retaining payloads.
+public sealed class MappingWire(Stream pipe,int budget)
+{
+    public const int RequestLimit=128*1024;
+    private const int Fragment=16384, MessageLimit=1024*1024;
+    public const byte Record=1,Path=2,End=3,Progress=4,Failure=5;
+    private static readonly JsonSerializerOptions Json=new(){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow};
+    public long Transferred {get;private set;}
+    private long writeTicks;
+    public double WritingMs => writeTicks*1000d/Stopwatch.Frequency;
+    private readonly byte[] header=new byte[6];
+    public static T Decode<T>(ReadOnlySpan<byte> bytes) => JsonSerializer.Deserialize<T>(bytes,Json) ??
+        throw new InvalidDataException("MappingProtocol");
+    public static byte[] Encode<T>(T value)=>JsonSerializer.SerializeToUtf8Bytes(value,Json);
+    private void Count(int n)
+    {
+        if (n<1 || n>Fragment || n+6>budget-Transferred) throw new InvalidDataException("OutputBudget");
+        Transferred+=n+6;
+    }
+    public void Write<T>(byte type,T value)
+    {
+        long started=Stopwatch.GetTimestamp();
+        byte[] payload=Encode(value);
+        if (payload.Length>MessageLimit) throw new InvalidDataException("FrameBudget");
+        for(int pos=0;pos<payload.Length;)
+        {
+            int n=Math.Min(Fragment,payload.Length-pos);
+            Count(n);
+            header[0]=type;
+            header[1]=(byte)(pos+n==payload.Length?1:0);
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(2),n);
+            pipe.Write(header);
+            pipe.Write(payload,pos,n);
+            pos+=n;
+        }
+        writeTicks+=Stopwatch.GetTimestamp()-started;
+    }
+    public async Task<(byte Type,byte[] Payload)> ReadAsync(CancellationToken ct)
+    {
+        using var message=new MemoryStream();
+        byte type=0;
+        do
+        {
+            await pipe.ReadExactlyAsync(header,ct).ConfigureAwait(false);
+            int n=BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(2));
+            Count(n);
+            if (header[0] is <Record or >Failure || header[1]>1 || (type!=0 && header[0]!=type) ||
+                n>MessageLimit-message.Length || (header[1]==0 && n!=Fragment)) throw new InvalidDataException("MappingProtocol");
+            type=header[0];
+            int offset=(int)message.Length;
+            message.SetLength(offset+n);
+            await pipe.ReadExactlyAsync(message.GetBuffer().AsMemory(offset,n),ct).ConfigureAwait(false);
+        } while(header[1]==0);
+        return (type,message.ToArray());
+    }
+}

@@ -2,9 +2,9 @@
 
 Nedůvěryhodné XML přijímá produkční RadimHub.XmlWorker. WorkerClient před odesláním bajtů ověří přiřazení k Windows Job Object. Host kontroluje omezenou odpověď proti vlastnímu SHA-256. Během validace lze číst předběžné jméno kořene a počet odeslaných bajtů z WorkerProgress. Volající vlastní vstup až do dokončení vrácené úlohy. [Protokol RHB1](XML_FEED_EXPLORER_PHASE_B.md) · [Životnost a timeout B1](XML_FEED_EXPLORER_PHASE_B1.md)
 
-### Požadavek na protokol fáze C
+### Produkční protokol fáze C
 
-Parsování snapshotu, sestavení strukturálního profilu a vyhodnocení mapování poběží uvnitř izolovaného workeru. Hostitel bude konzumovat pouze validované zprávy. Současný RHB1 přenáší jméno kořene a souhrn. Před mapováním je nutné navrhnout novou verzi protokolu a otestovat následující kontrakt.
+RHM2 rozšiřuje hranici B1-05 pro operace Structure, Preview a Extract. Worker vrací profilové cesty, vybrané záznamy a výsledek kompatibility polí pomocí omezených rámců. Host porovná souhrn se skutečně přijatými výsledky a ověří hash proti nezávislému čtení vstupu. Původní RHB1 obsluhuje akvizici. Následující pravidla platí také pro konzumenta ve fázi D. [Formát, životnost a kvóty RHM2](XML_FEED_MAPPING.md)
 
 - Hlavička spojí verzi, režim operace, výzvu, očekávanou identitu snapshotu a rozpočty obou stran. Požadavek na mapování musí mít omezený počet polí, délku výrazů a pravidla pro materializaci záznamu.
 - Profil přenášet v omezených dávkách. ID cesty svázat s druhem uzlu, namespace URI a lokálním názvem v rámci téže odpovědi. Limitovat hloubku, počet unikátních cest, délku jmen, počet zpráv i jejich souhrnnou velikost.
@@ -56,7 +56,7 @@ Cancellation se kontroluje před čtením vstupu, mezi událostmi a bloky 4096 z
 
 ## Mapování a kvóty
 
-Streamovatelnou podmnožinu definovat gramatikou dětských kroků s explicitním prefixem/URI, koncový atribut nebo textový obsah, podmínka rovnosti atributu na aktuálním kroku. Sběr opakovaných hodnot má pořadí a samostatný limit výskytů. Podmínka podle pozdějšího sourozence, last(), zpětné osy nebo třídění vyžadují odložené vyhodnocení. Povolit pouze relativní XPath 1.0 nad izolovaným omezeným podstromem s explicitními namespace bindings; zákaz rozšíření, externích dokumentů a úniku mimo záznam. Vyhodnotit povolený AST před spuštěním, omezit složitost a čas. Sonda s XPathDocument ověřuje výběr atributu, opakování, predikátu a last() nad izolovaným vzorkem. Pro enormní záznam překročení rozpočtu ukončí dané mapování s identifikací pole. Nepoužívat ReadOuterXml nebo XElement.Load před kontrolou velikosti. V C počítat rozsah během příjmu a zastavit materializaci před alokací.
+MappingRules ověří a přeloží selektory před zpracováním XML. MappingSink používá události XmlEngine a drží přímý text nebo text včetně potomků podle pole. Podmínka podle hodnoty potomka a last() spouštějí omezený XPath 1.0, až když události celého vybraného záznamu projdou rozpočtem. Chyba kvóty zneplatní celý předběžný výstup. Povoleny jsou pouze konstrukce popsané v gramatice. [Mapovací API](XML_FEED_MAPPING.md)
 
 ## Životní cyklus a síť
 

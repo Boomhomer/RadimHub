@@ -1,5 +1,13 @@
 # Vlastnictví a konzistence dat
 
+## Katalog fáze C
+
+Aktuální schéma má user_version 3. Transakce 2 → 3 přidává tabulky SemanticCategories, MappingProfiles, MappingRevisions, StructureHistory a StructureComparisons a dvacet vestavěných kategorií. Application ID, zdroje, akvizice, validátory a žurnál stagingu patří stejnému katalogu. Chyba během DDL vrátí i předchozí kroky migrace.
+
+MappingProfiles váže stabilní ProfileId na feed. MappingRevisions vynucuje unikátní dvojici profilu a pořadového čísla. Každá revize má vlastní UUID a úplnou definici včetně stabilních FieldId. Strukturální historie má vlastní UUID a unikátní klíč (FeedId, SHA-256, verze algoritmu). Záznam může přežít odstranění fyzického XML i všech budoucích indexů. Porovnání identifikuje předchozí a současné pozorování a volitelnou mapovací revizi. Opakované ověření stejných bajtů kontroluje shodu uložených statistik. Výslovné smazání feedu smaže jeho vlastní definice a historii.
+
+JSON verze 2 přidává vlastní kategorie a mapovací revize. Export i import nabízejí volbu includeHistory zvlášť. Při exportu se z historie vždy odeberou vzorky hodnot. Výchozí strop zálohy je 4 miliony znaků, s historií 32 milionů. Nadměrný rozsah skončí chybou ConfigurationBudget při exportu. Obnova zapíše nové mapovací revize jako koncepty. Kolize identity s jiným obsahem vrátí celou transakci. Změny historie při importu znovu vypočítá z dodaných profilů. Starší JSON verze 1 se obnovuje stejným offline postupem B1 pro síťové výjimky. [Mapování a historie](XML_FEED_MAPPING.md)
+
 ## Implementované úložiště fáze B
 
 FeedCatalog používá absolutní privátní kořen od volajícího. Před otevřením ověří pevný lokální svazek a odmítne reparse pointy. Katalog v library/feed.db používá application_id 0x52484642 a od B1 user_version 2. Přechod z verze 1 vytvoří žurnál, nastaví síťové výjimky bez doloženého původu k opětovnému schválení, odebere příslušné validátory a změní revize dotčených feedů v jediné transakci. Při otevření se kontroluje quick_check, foreign_key_check a skutečný návrat WAL. Každé krátkodobé spojení má foreign_keys, synchronous FULL a vypnuté trusted_schema i pooling. Neznámá verze nebo poškození akvizici zastaví.

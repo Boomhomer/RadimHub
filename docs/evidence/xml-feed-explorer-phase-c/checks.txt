@@ -1,0 +1,7 @@
+PASS worker cancel, PID 20996 exited, joined in 291 ms from start
+PASS worker timeout, PID 2332 exited, joined in 3004 ms from start
+PASS uncooperative input, blocked callback ownership, malformed/truncated IPC and digest
+PASS RHM2 fragments, quota and incomplete frames, hash rejection, backpressure/cancel, bounded fallback and selector allowlist
+PASS v2 migration/rollback, candidates and root, namespaces, selectors, cardinality, text modes, raw/transformed values
+PASS drafts, confirmation, duplication, compatibility, shape fingerprint, severity, detached history and safe JSON import
+PASS non-repeating and alternative structures, count-only revisions, namespace/kind/type/cardinality/presence changes, rename/move hints and uncertain optional absence

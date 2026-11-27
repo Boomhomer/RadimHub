@@ -6,14 +6,14 @@
 - **B-02, D** navrhnout persistentní rychlou navigaci k libovolnému záznamu podle konkrétní generace XML. Cache vybraných náhledů pokrývá pouze předem zvolené pozice.
 - **B-03, C/D** měřit kumulativní alokace CDATA na reálných feedech před rozhodnutím o optimalizaci.
 - **B-04, F** připojit události AcquisitionProgress k UI vláknu. Název kořene je předběžný, úspěch přijmout až po návratu AcquireAsync.
-- **B-05, C** samostatně definovat přímý text elementu a XPath string-value zahrnující text potomků. Přidat test smíšeného obsahu a pořadí textu.
+- **B-05 a B1-05, C** přímý text i XPath string-value mají explicitní režim a test smíšeného obsahu. Izolovaný worker podporuje omezený přenos struktur a mapovaných výsledků přes RHM2. D má spotřebovat předběžné záznamy ve staging transakci a potvrdit je po ověření Completion. [Předání C](XML_FEED_EXPLORER_PHASE_C.md)
 
 | Etapa | Závislost | Rozsah a výstup | Kritérium přijetí |
 |---|---|---|---|
 | 0 Foundation & Technology Validation | kompatibilní main | izolovaná konzolová sonda, měření, model úložiště a rozhodnutí | reprodukovatelné 600 MB a 1 GB, funkční FTS5 ve win-x64 balíčku, nezávislé review |
 | A Universal XML Engine | schválená 0 | net10.0 knihovna XmlProcessing a její testy, omezený proud událostí, profil, stránkovaný náhled, hash a lokátor | dokument bez známého schématu včetně dokumentu bez opakování, UTF-8/16, dlouhé hodnoty, kvóty a zrušení v regresních testech |
 | B Feed Sources & Library | A | XmlFeeds a testy, registrace, skupiny, pořadí zdrojů, snapshot, lokální/UNC/HTTPS/HTTP/ZIP/GZIP adaptéry | změna souboru během kopie, odpojení, poškozený archiv, přesměrování a limit dekomprese nezveřejní neúplný snapshot |
-| C Mapping & Schema Diff | A,B | návrhy opakovaných cest podle četnosti, potvrzení uživatelem, editor definic vlastních polí a kategorií, revize profilu a strukturální historie | dvě různá namespace se nesloučí, volitelné pole nevyvolá poruchu, překročení kvóty vrátí diagnostiku |
+| C Mapping & Schema Diff | A, B, B1 | knihovní API mapování, koncepty, potvrzené revize, katalog kategorií, historie, kompatibilita a izolované IPC | ověřit namespace, volitelnou absenci, hranice XPath a IPC, průchody 50/600 MB a nezávislé review |
 | D Index & Search Engine | A–C | čtyři režimy indexace, přesné/prefixové/fulltext a dávkové dotazy, lokátor výsledku | globální dotaz nad aktivními generacemi, stránkování stabilní při přepnutí, otestované duplicity a více hodnot, kvóty při plném indexu |
 | E Update Engine | B–D | ruční a plánované úlohy, rozsah jeden/výběr/skupina/vše, staging a úklid | paralelní požadavky na feed se sloučí, pád v každém bodě obnoví konzistentní stav, stará generace dostupná při chybě |
 | F Viewer & Shell Integration | A–E | první registrace IModule, virtuální strom/tabulka/zdroj, proklik na záznam, společné ovládací prvky | bezpečné zavření při práci, UI bez blokování, Dark/Light, DPI a snímky Hero/Background/Compact podle designového standardu |

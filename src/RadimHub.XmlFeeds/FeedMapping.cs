@@ -1,0 +1,60 @@
+using RadimHub.XmlProcessing;
+
+namespace RadimHub.XmlFeeds;
+
+public sealed record RecordSample(string Hash,string RecordPath,MappedRecord Record);
+
+/// <summary>Catalog-facing operations over the current verified acquisition of a feed.</summary>
+public sealed class FeedMapping(FeedCatalog catalog,WorkerClient worker,AcquisitionLimits? limits=null)
+{
+    private readonly FeedAcquirer snapshots=new(catalog,worker,limits);
+    private string Current(Guid feed)=>catalog.Load(feed).LastSuccess?.Hash ?? throw new InvalidOperationException("NoSnapshot");
+
+    public async Task<StructureSnapshot> ProfileAsync(Guid feed,bool samples=false,CancellationToken cancellation=default)
+    {
+        string hash=Current(feed);
+        using var snapshot=await snapshots.OpenSnapshotAsync(hash,cancellation);
+        await using var run=worker.Map(snapshot,new(hash,MappingMode.Structure,Samples:samples),limits,cancellation);
+        return catalog.Observe(feed,await run.Completion,null);
+    }
+
+    public async Task<IReadOnlyList<RecordSample>> PreviewAsync(Guid feed,MappingPlan plan,int count=5,CancellationToken cancellation=default,
+        long[]? occurrences=null)
+    {
+        string hash=Current(feed);
+        if (plan.Fields.Length==0) plan=plan with {Fields=[new(Guid.NewGuid(),"Text",".",Text:TextMode.StringValue)]};
+        using var snapshot=await snapshots.OpenSnapshotAsync(hash,cancellation);
+        await using var run=worker.Map(snapshot,new(hash,MappingMode.Preview,plan,count,PreviewOccurrences:occurrences),limits,cancellation);
+        var rows=new List<RecordSample>();
+        await foreach(var row in run.Records.ReadAllAsync(cancellation)) rows.Add(new(hash,plan.RecordPath,row));
+        await run.Completion;
+        return rows;
+    }
+
+    public async Task<CompatibilityReport> CompatibilityAsync(Guid revisionId,CancellationToken cancellation=default)
+    {
+        var revision=catalog.LoadRevision(revisionId);
+        if (revision.Confirmed==null) throw new InvalidOperationException("DraftMapping");
+        string hash=Current(revision.FeedId);
+        using var snapshot=await snapshots.OpenSnapshotAsync(hash,cancellation);
+        var issues=new List<CompatibilityIssue>();
+        try
+        {
+            await using var run=worker.Map(snapshot,new(hash,MappingMode.Extract,revision.Plan),limits,cancellation);
+            await foreach(var _ in run.Records.ReadAllAsync(cancellation)) { }
+            var result=await run.Completion;
+            if(result.Footer.Counts.Records==0) issues.Add(new("RecordPathAbsent",Severity.Incompatible,null,0));
+            foreach(var issue in result.Footer.Counts.Issues)
+                issues.Add(new(issue.Reason,Severity.Incompatible,issue.FieldId,issue.Records));
+            var uris=result.Structure.Select(p=>p.Path.NamespaceUri).ToHashSet();
+            foreach(var uri in revision.Plan.Namespaces.Values.Distinct().Where(uri=>!uris.Contains(uri)))
+                issues.Add(new("NamespaceNotObserved",Severity.Review,null,1));
+            catalog.Observe(revision.FeedId,result,revision);
+        }
+        catch(XmlProcessingException ex) {issues.Add(new(ex.Code,Severity.Incompatible,null,1));}
+        catch(InvalidDataException ex) when(ex.Message is "WorkerMemory" or "OutputBudget" or "WorkerRejected")
+        {issues.Add(new(ex.Message,Severity.Incompatible,null,1));}
+        catch(TimeoutException) {issues.Add(new("WorkerTimeout",Severity.Incompatible,null,1));}
+        return new(revision.FeedId,hash,revisionId,issues.All(i=>i.Severity!=Severity.Incompatible),issues.ToArray());
+    }
+}

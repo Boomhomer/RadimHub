@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
+using RadimHub.XmlProcessing;
 
 namespace RadimHub.XmlFeeds;
 
@@ -15,15 +16,19 @@ public sealed class WorkerProgress
 {
     private string? root;
     private long bytes;
+    private long parsed;
     private long rootTimestamp;
     public string? ProvisionalRoot => Volatile.Read(ref root);
     public long Bytes => Interlocked.Read(ref bytes);
+    public long ParsedBytes => Interlocked.Read(ref parsed);
+    internal void ReportParsed(long value) => Interlocked.Exchange(ref parsed,value);
     internal long RootTimestamp => Interlocked.Read(ref rootTimestamp);
     internal void BeginAttempt()
     {
         Volatile.Write(ref root,null);
         Interlocked.Exchange(ref rootTimestamp,0);
         Interlocked.Exchange(ref bytes,0);
+        Interlocked.Exchange(ref parsed,0);
     }
     internal void ReportRoot(string value)
     {
@@ -33,7 +38,7 @@ public sealed class WorkerProgress
     internal void ReportBytes(long value) => Interlocked.Exchange(ref bytes,value);
 }
 
-public sealed class WorkerClient
+public sealed partial class WorkerClient
 {
     private readonly string executable;
     public WorkerClient(string trustedExecutable)
@@ -64,6 +69,17 @@ public sealed class WorkerClient
     public async Task<VerifiedXml> AnalyzeAsync(Stream snapshot, AcquisitionLimits limits,
         Action<AcquisitionProgress>? progress = null, CancellationToken cancellation = default, WorkerProgress? live = null)
     {
+        ValidateInput(snapshot);
+        var state = live ?? new WorkerProgress();
+        state.BeginAttempt();
+        var result = await ExchangeAsync(snapshot,limits,state,cancellation).ConfigureAwait(false);
+        progress?.Invoke(new("Validating",state.Bytes,state.ProvisionalRoot));
+        cancellation.ThrowIfCancellationRequested();
+        return result;
+    }
+
+    private static void ValidateInput(Stream snapshot)
+    {
         ArgumentNullException.ThrowIfNull(snapshot);
         if (snapshot.GetType()!=typeof(MemoryStream) && snapshot.GetType()!=typeof(FileStream))
             throw new ArgumentException("A concrete memory stream or seekable snapshot file is required",nameof(snapshot));
@@ -75,17 +91,10 @@ public sealed class WorkerClient
                 throw new ArgumentException("A named local snapshot file is required",nameof(snapshot));
             Paths.CheckLinks(file.Name);
         }
-        var state = live ?? new WorkerProgress();
-        state.BeginAttempt();
-        var result = await ExchangeAsync(snapshot,limits,state,cancellation).ConfigureAwait(false);
-        // Application code runs only after the job, process and both pumps have been joined.
-        progress?.Invoke(new("Validating",state.Bytes,state.ProvisionalRoot));
-        cancellation.ThrowIfCancellationRequested();
-        return result;
     }
 
     private async Task<VerifiedXml> ExchangeAsync(Stream snapshot, AcquisitionLimits limits,
-        WorkerProgress progress, CancellationToken cancellation)
+        WorkerProgress progress, CancellationToken cancellation, MappingExchange? mapping=null)
     {
         limits.Validate();
         cancellation.ThrowIfCancellationRequested();
@@ -108,13 +117,14 @@ public sealed class WorkerClient
             if (!AssignProcessToJobObject(job,child.SafeHandle)) throw new Win32Exception();
             using var watchdog = deadline.Token.Register(job.Dispose);
             byte[] header = new byte[28];
-            "RHB1"u8.CopyTo(header);
+            (mapping==null?"RHB1"u8:"RHM2"u8).CopyTo(header);
             RandomNumberGenerator.Fill(header.AsSpan(4,16));
             BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(20),limits.XmlBytes);
             async Task<(string Hash,long Bytes)> Send()
             {
                 using var pipe = child.StandardInput.BaseStream;
                 await pipe.WriteAsync(header,deadline.Token).ConfigureAwait(false);
+                if (mapping!=null) await pipe.WriteAsync(mapping.RequestBytes,deadline.Token).ConfigureAwait(false);
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 long total = 0, reported = 0;
                 byte[] buffer = new byte[65536];
@@ -137,6 +147,7 @@ public sealed class WorkerClient
             async Task<VerifiedXml> Receive()
             {
                 var pipe = child.StandardOutput.BaseStream;
+                if (mapping!=null) return await mapping.Receive(pipe,header,limits.XmlBytes,progress,deadline.Token).ConfigureAwait(false);
                 byte[] frame = new byte[21];
                 await pipe.ReadExactlyAsync(frame,deadline.Token).ConfigureAwait(false);
                 if (!frame.AsSpan(0,20).SequenceEqual(header.AsSpan(0,20)) || frame[20] is 0 or > 192)
@@ -161,7 +172,13 @@ public sealed class WorkerClient
             var receive = Task.Run(Receive);
             exchange = Task.WhenAll((Task)send,receive);
             var first = await Task.WhenAny(send,receive).WaitAsync(deadline.Token).ConfigureAwait(false);
-            await first.ConfigureAwait(false);
+            try { await first.ConfigureAwait(false); }
+            catch (IOException) when (mapping!=null && first==send && !deadline.IsCancellationRequested && child.WaitForExit(500))
+            {
+                // The worker can report a quota before consuming all XML. Prefer its bounded diagnostic.
+                await receive.WaitAsync(deadline.Token).ConfigureAwait(false);
+                throw;
+            }
             await exchange.WaitAsync(deadline.Token).ConfigureAwait(false);
             await child.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
             var sent = await send;
@@ -182,6 +199,7 @@ public sealed class WorkerClient
             {
                 if (child.ExitCode == 77) throw new InvalidDataException("WorkerMemory");
                 if (child.ExitCode == 78) throw new InvalidDataException("WorkerRejected");
+                if (child.ExitCode == 79) throw new InvalidDataException("OutputBudget");
             }
             throw;
         }

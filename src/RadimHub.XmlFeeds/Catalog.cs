@@ -40,7 +40,7 @@ internal sealed class Session : IDisposable
 
 internal sealed record Validator(string Hash, string Endpoint, string? Tag, DateTimeOffset? Modified);
 
-public sealed class FeedCatalog
+public sealed partial class FeedCatalog
 {
     internal readonly string Root;
     private readonly string connection;
@@ -77,7 +77,7 @@ public sealed class FeedCatalog
                 """);
             version = 1;
         }
-        else if (version is not (1 or 2) || app != ApplicationId) throw new InvalidDataException("UnknownCatalog");
+        else if (version is not (1 or 2 or 3) || app != ApplicationId) throw new InvalidDataException("UnknownCatalog");
         if (version == 1)
         {
             // v1 never recorded whether sensitive settings came from a local decision or an import.
@@ -90,7 +90,9 @@ public sealed class FeedCatalog
                 s.Exec("UPDATE Feeds SET revision=revision+1 WHERE id=(SELECT feed FROM FeedSources WHERE id=$p0)",key);
             }
             s.Exec("PRAGMA user_version=2");
+            version=2;
         }
+        if (version==2) MigrateMapping(s);
         if (!Equals(s.One("PRAGMA quick_check"),"ok") || s.One("PRAGMA foreign_key_check") != null)
             throw new InvalidDataException("DamagedCatalog");
         s.Tx.Commit();
@@ -218,14 +220,30 @@ public sealed class FeedCatalog
     private static FeedGroup[] Groups(Session s) => s.Strings("SELECT id FROM FeedGroups ORDER BY id")
         .Select(id => new FeedGroup(Guid.Parse(id),(string)s.One("SELECT name FROM FeedGroups WHERE id=$p0",id)!)).ToArray();
     public FeedGroup[] LoadGroups() => Use(Groups,false);
-    public string Export() => Use(s => Pack(new Configuration(1,Groups(s),s.Strings("SELECT id FROM Feeds ORDER BY id")
-        .Select(id => Read(s,Guid.Parse(id)).Definition).Select(f => f with
-        { Sources = f.Sources.Select(src => src with { SecretId = null }).ToArray() }).ToArray())),false);
-    public void Import(string json)
+    public string Export(bool includeHistory=false) => Use(s =>
     {
-        Policy.Check(json.Length <= 4_000_000);
+        int limit=includeHistory?32_000_000:4_000_000;
+        double stored=(double)s.One("""
+            SELECT (SELECT total(length(definition)) FROM MappingRevisions) +
+                   (SELECT total(length(definition)) FROM SemanticCategories WHERE builtin=0) +
+                   (SELECT total(length(config)) FROM FeedSources)
+            """)!;
+        if(includeHistory) stored+=(double)s.One("""
+            SELECT (SELECT total(length(definition)) FROM StructureHistory) +
+                   (SELECT total(length(definition)) FROM StructureComparisons)
+            """)!;
+        if(stored>2L*limit) throw new InvalidDataException("ConfigurationBudget");
+        var exported=Pack(new Configuration(2,Groups(s),s.Strings("SELECT id FROM Feeds ORDER BY id")
+            .Select(id => Read(s,Guid.Parse(id)).Definition).Select(f => f with
+            { Sources = f.Sources.Select(src => src with { SecretId = null }).ToArray() }).ToArray(),Backup(s,includeHistory)));
+        if(exported.Length>limit) throw new InvalidDataException("ConfigurationBudget");
+        return exported;
+    },false);
+    public void Import(string json,bool includeHistory=false)
+    {
+        Policy.Check(json.Length <= (includeHistory?32_000_000:4_000_000));
         var cfg = Decode<Configuration>(json);
-        Policy.Check(cfg.Version == 1 && cfg.Feeds.Select(f=>f.Id).Distinct().Count()==cfg.Feeds.Length &&
+        Policy.Check((cfg.Version==2 || (cfg.Version==1 && cfg.Mapping==null)) && cfg.Feeds.Select(f=>f.Id).Distinct().Count()==cfg.Feeds.Length &&
             cfg.Groups.Select(g=>g.Id).Distinct().Count()==cfg.Groups.Length);
         Use(s =>
         {
@@ -235,6 +253,7 @@ public sealed class FeedCatalog
                 Policy.Check(f.Sources.All(src => src.SecretId == null));
                 Save(s,f,importing:true);
             }
+            if (cfg.Mapping!=null) Restore(s,cfg.Mapping,includeHistory);
             return true;
         });
     }
