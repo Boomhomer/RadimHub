@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 using System.Text.Json;
 
@@ -7,12 +8,13 @@ internal sealed class Session : IDisposable
 {
     internal readonly SqliteConnection Db;
     internal SqliteTransaction? Tx;
-    internal Session(string connection)
+    internal Session(string connection,Action? opened=null)
     {
         Db = new(connection);
         try
         {
             Db.Open();
+            opened?.Invoke();
             Exec("PRAGMA synchronous=FULL; PRAGMA trusted_schema=OFF");
         }
         catch { Db.Dispose(); throw; }
@@ -40,13 +42,19 @@ internal sealed class Session : IDisposable
 
 internal sealed record Validator(string Hash, string Endpoint, string? Tag, DateTimeOffset? Modified);
 
+public sealed record CatalogOpenTimings(TimeSpan Paths,TimeSpan Open,TimeSpan ConnectionSettings,TimeSpan Schema,
+    TimeSpan QuickCheck,TimeSpan ForeignKeyCheck,TimeSpan CommitAndWal);
+
 public sealed partial class FeedCatalog
 {
     internal readonly string Root;
     private readonly string connection;
     private const int ApplicationId = 0x52484642;
+    public CatalogOpenTimings OpenTimings {get;}
     public FeedCatalog(string dataDirectory)
     {
+        var watch=Stopwatch.StartNew();
+        TimeSpan Lap() {var value=watch.Elapsed;watch.Restart();return value;}
         if (!Path.IsPathFullyQualified(dataDirectory)) throw new ArgumentException("Absolute data root required");
         Root = Path.GetFullPath(dataDirectory);
         if (Paths.Network(Root) || new DriveInfo(Path.GetPathRoot(Root)!).DriveType != DriveType.Fixed)
@@ -54,7 +62,10 @@ public sealed partial class FeedCatalog
         var path = Path.Combine(Paths.DirectoryUnder(Root,"library"),"feed.db");
         foreach (var suffix in new[] { "", "-wal", "-shm" }) Paths.CheckLinks(path + suffix);
         connection = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString();
-        using var s = new Session(connection);
+        var paths=Lap();
+        TimeSpan open=default;
+        using var s = new Session(connection,()=>open=Lap());
+        var settings=Lap();
         s.Tx = s.Db.BeginTransaction();
         long version = (long)s.One("PRAGMA user_version")!;
         long app = (long)s.One("PRAGMA application_id")!;
@@ -95,12 +106,17 @@ public sealed partial class FeedCatalog
         if (version==2) { MigrateMapping(s); version=3; }
         if (version==3) { MigrateObservations(s); version=4; }
         if (version==4) MigrateIndex(s);
-        if (!Equals(s.One("PRAGMA quick_check"),"ok") || s.One("PRAGMA foreign_key_check") != null)
+        var schema=Lap();
+        if (!Equals(s.One("PRAGMA quick_check"),"ok")) throw new InvalidDataException("DamagedCatalog");
+        var quick=Lap();
+        if (s.One("PRAGMA foreign_key_check") != null)
             throw new InvalidDataException("DamagedCatalog");
+        var foreignKeys=Lap();
         s.Tx.Commit();
         s.Tx.Dispose();
         s.Tx = null;
         if (!Equals(s.One("PRAGMA journal_mode=WAL"),"wal")) throw new IOException("WalUnavailable");
+        OpenTimings=new(paths,open,settings,schema,quick,foreignKeys,Lap());
     }
 
     internal Session OpenIndexSession() => new(connection);

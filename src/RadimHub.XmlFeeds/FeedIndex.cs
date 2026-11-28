@@ -32,15 +32,16 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
         if (acquisition.Bytes>budgets.InputBytes) throw new InvalidDataException("InputBudget");
         using var snapshot=await new FeedAcquirer(catalog,worker).OpenSnapshotAsync(acquisition.Hash,ct).ConfigureAwait(false);
         using var lease=catalog.IndexWriterLock();
-        catalog.RecoverIndexUnderLock(ct);
         var meter=new DiskMeter(catalog.Root,budgets);
+        catalog.RecoverIndexUnderLock(ct,meter.LimitTransaction);
         long estimate=EstimateBytes(acquisition.Bytes,definition);
         long reusable=catalog.Use(s=>checked((long)s.One("PRAGMA freelist_count")!*(long)s.One("PRAGMA page_size")!),false);
-        meter.Check(Math.Max(0,estimate-reusable));
+        // Estimates describe likely growth. The SQLite pager enforces actual capacity at each write.
         ct.ThrowIfCancellationRequested();
         var identity=new GenerationIdentity(feed,Guid.NewGuid(),acquisition.AcquisitionId,acquisition.Hash,revision?.RevisionId);
         string owner=Guid.NewGuid().ToString();
         long g=catalog.Use(s=>{
+            meter.LimitTransaction(s);
             s.Exec("""
                 INSERT INTO FeedGenerations(id,feed,acquisition,hash,revision,mode,algorithm,budgets,definition,trigram,state,owner,created)
                 VALUES($p0,$p1,$p2,$p3,$p4,$p5,1,$p6,$p7,$p8,'Building',$p9,$p10)
@@ -57,6 +58,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
             if (end.Hash!=identity.Hash || end.Bytes!=acquisition.Bytes || end.Nodes!=acquisition.Nodes || end.Paths!=acquisition.Paths)
                 throw new InvalidDataException("SnapshotMismatch");
             catalog.Use(s=>{
+                meter.LimitTransaction(s);
                 if (!Equals(s.One("SELECT count(*) FROM Records WHERE g=$p0",g),end.Records) ||
                     !writer.VerifyPostings(s,end.Values) ||
                     !Equals(s.One("SELECT count(*) FROM IndexedValues WHERE g=$p0",g),end.Values) ||
@@ -67,11 +69,11 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
                     WHERE g=$p0 AND owner=$p1 AND state='Building'
                     """,g,owner,DateTimeOffset.UtcNow.ToString("O"),end.Records,end.Paths,end.Values);
                 if (!Equals(s.One("SELECT changes()"),1L)) throw new InvalidOperationException("GenerationOwner");
-                meter.Check(0);
+                meter.Check();
                 ct.ThrowIfCancellationRequested();
                 return true;
             });
-            return new(identity,end,result.WireBytes,result.Frames,estimate,meter.DbPeak,meter.WalPeak,writer.Batches);
+            return new(identity,end,result.WireBytes,result.Frames,estimate,meter.DbPeak,meter.WalPeak,writer.Batches){ReusableBytes=reusable};
         }
         catch(Exception e)
         {
@@ -83,13 +85,14 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
                 InvalidDataException {Message:"DiskBudget"}=>"DiskBudget",
                 _=>"IndexFailed"};
             bool failed=catalog.Use(s=>{
+                meter.LimitTransaction(s);
                 s.Exec("""
                     UPDATE FeedGenerations SET state=$p2,owner=NULL,completed=$p3,diagnostic=$p4
                     WHERE g=$p0 AND owner=$p1 AND state='Building'
                     """,g,owner,reason=="Canceled"?"Canceled":"Failed",DateTimeOffset.UtcNow.ToString("O"),reason);
                 return Equals(s.One("SELECT changes()"),1L);
             });
-            if (failed) catalog.ClearIndexRows(g);
+            if (failed) catalog.ClearIndexRows(g,limitWrite:meter.LimitTransaction);
             throw;
         }
     }
@@ -101,7 +104,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
         private readonly string directory=Path.Combine(root,"library");
         private readonly DriveInfo drive=new(Path.GetPathRoot(root)!);
         internal long DbPeak,WalPeak;
-        internal long Check(long additional)
+        internal long Check()
         {
             long db=0,wal=0,total=0;
             foreach (var file in new DirectoryInfo(directory).EnumerateFiles())
@@ -112,12 +115,21 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
             }
             DbPeak=Math.Max(DbPeak,db);
             WalPeak=Math.Max(WalPeak,wal);
-            if (additional>budgets.DatabaseBytes-db || additional>budgets.DiskBytes-total || drive.AvailableFreeSpace-budgets.FreeReserve<additional)
+            long free=drive.AvailableFreeSpace-budgets.FreeReserve;
+            if (db>budgets.DatabaseBytes || total>budgets.DiskBytes || free<0)
                 throw new InvalidDataException("DiskBudget");
             // With spilling disabled, a transaction appends at most one WAL frame per dirty page.
             // Budget both the complete database and a second copy of every page in the WAL.
-            long capacity=Math.Min(budgets.DiskBytes-(total-db),drive.AvailableFreeSpace-budgets.FreeReserve+db);
-            return Math.Min(budgets.DatabaseBytes,Math.Max(0,capacity-32)*512/1048);
+            return Math.Min(budgets.DiskBytes-(total-db),free+db);
+        }
+        internal void LimitTransaction(Session s)
+        {
+            long capacity=Check();
+            long size=(long)s.One("PRAGMA page_size")!;
+            long pages=Math.Min(budgets.DatabaseBytes/size,Math.Max(0,capacity-32-32768)/(2*size+24+32));
+            s.Exec("PRAGMA cache_spill=OFF");
+            if (pages<1 || (long)s.One(FormattableString.Invariant($"PRAGMA max_page_count={pages}"))!>pages)
+                throw new InvalidDataException("DiskBudget");
         }
     }
 
@@ -178,15 +190,12 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
         }
         private void Write(List<IndexPacket> packets,CancellationToken ct)
         {
-            long ceiling=meter.Check(0);
-            long pages=ceiling/(long)session.One("PRAGMA page_size")!;
-            if ((long)session.One(FormattableString.Invariant($"PRAGMA max_page_count={Math.Max(1,pages)}"))!>pages)
-                throw new InvalidDataException("DiskBudget");
             using var tx=session.Db.BeginTransaction();
             session.Tx=tx;
             record.Transaction=value.Transaction=fts.Transaction=trigram.Transaction=tx;
             try
             {
+                meter.LimitTransaction(session);
                 foreach (var packet in packets)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -200,10 +209,10 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
                             paths[stats.Path.Canonical],FeedCatalog.Pack(stats));
                     else Insert(packet.Record!);
                 }
-                meter.Check(0);
+                meter.Check();
                 tx.Commit();
                 Batches++;
-                meter.Check(0);
+                meter.Check();
             }
             finally {session.Tx=null;}
         }

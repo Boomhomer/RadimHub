@@ -12,6 +12,23 @@ ObservationChanges ukládá rozdíly mezi sousedními analyzovanými akvizicemi 
 
 JSON verze 3 nese audit potvrzení a volitelnou historii včetně časů, pořadí a revizí pozorování. Nové revize z cizí zálohy se obnoví jako místní koncepty bez potvrzení. Opakovaný import shodné revize zachová místní důkaz. Volba includeHistory platí samostatně pro export i import. Export vynechává vzorky hodnot. Strop zálohy je 4 miliony znaků, s historií 32 milionů. Obnova přepočte přechody v jejich pořadí, rozporné identity nebo obsazené pořadí jiné akvizice vrátí celou transakci. Archivní rozdíly ověřuje původní metodou C. Import přijímá také verze 1 a 2 a zachovává místní pravidla pro síťová oprávnění z B1. [Mapování a historie](XML_FEED_MAPPING.md)
 
+## Fyzická retence snapshotů ve fázi E
+
+Ve schématu 5 má i generace ve stavu Deleted povinnou FK `FeedGenerations.hash → Snapshots.hash`. Tím lze uchovat identitu, velikost, původní počty, čas, stav a bezpečnou diagnostiku pokusu po odstranění indexovaných řádků. Odstranění řádku Snapshots by porušilo FK. Odstranění privátního souboru XML je samostatná operace. FeedAcquisitions uchovává hash, UUID a pořadí. StructureObservations odkazuje na akvizici a profil, ObservationRevisions a přechody zachovávají mapovací kontext. Historické hashe a důkazy potvrzení revizí musí přežít úklid.
+
+Návrh pro E má tyto kroky.
+
+1. Ponechat Snapshots jako registr identity a délky. Evidovat dostupnost fyzického souboru a žurnál záměru pro konkrétní hash. `OpenSnapshotAsync`, zálohy, opětovná publikace a HTTP 304 musí umět rozpoznat chybějící soubor. Po 304 bez dostupných bajtů je nutné získat celé tělo a před zpřístupněním opět ověřit hash.
+2. Kandidáta vybírat podle všech feedů sdílejících hash. Chránit poslední použitelný snapshot feedu, platné validátory, Building a Ready, aktivní generace, všechny platné GenerationPins, otevřené čtenáře, probíhající akvizice, zálohy a WorkFiles. Retired lze uvolnit podle politiky až po skončení posledního připnutí. Zápis pinu a výběr kandidáta musí sdílet synchronizaci. Samotné stáří souboru ani stav Deleted jedné generace nestačí.
+3. Pod společným zámkem publikace, indexace a retence v transakci znovu ověřit reference a uložit záměr. Do jeho vypořádání musí nové otevření nebo pin záměr zrušit či vyčkat. Pod tímto zámkem ověřit skutečný kořen, vlastnictví fyzického souboru, identitu otevřeného handle, délku a hash. Přesunout výhradně soubor modulu do privátní karantény na stejném svazku. Potvrdit nedostupnost v katalogu a poté dokončit odstranění. Po pádu obnovit soubor nebo dokončit záměr podle trvalého stavu a znovu zkontrolovaných referencí. Zdroj definovaný uživatelem leží mimo tento postup.
+4. Ověřit souběh přepnutí generací, pinů, opětovné akvizice téhož hashe i obnovu po pádu na každé hranici. Vyzkoušet také načtení historie, revizí a auditu po fyzickém úklidu.
+
+Odstranění indexovaných řádků vrací stránky do SQLite freelistu. Další sestavení je může využít při zachování velikosti souboru DB. WAL se vyhodnocuje samostatně. V E použít běžný PASSIVE checkpoint s ohledem na čtenáře, TRUNCATE plánovat až po uvolnění čtenářů a koordinaci zapisovačů. Fyzickou kompakci VACUUM nabídnout v servisním okně s ověřeným volným místem pro pracovní kopii a výhradním přístupem. D1 dodává návrh a měření znovu využitelného místa.
+
+## Životní cyklus katalogu pro E/F
+
+`FeedCatalog.OpenTimings` měří kontrolu cest, otevření SQLite, pragmata připojení, schéma včetně případné migrace, quick_check, foreign_key_check a commit s ověřením režimu WAL. Běžná operace již používá krátké spojení s vypnutým poolingem. Pro každý datový kořen má budoucí modul při inicializaci na pracovním vlákně jednou vytvořit plně ověřenou instanci katalogu a tu sdílet mezi operacemi. Souběžnou první inicializaci serializovat. Po obnově, změně identity či schématu DB, havárii nebo podezření na poškození znovu vyžadovat plné ověření před přijetím práce. Po ukončení instance končí i platnost jejího ověření. Rozklad latence včetně podmínek OS cache uvádí [měření D1](evidence/xml-feed-explorer-phase-d1/README.md).
+
 ## Implementované úložiště fáze B
 
 FeedCatalog používá absolutní privátní kořen od volajícího. Před otevřením ověří pevný lokální svazek a odmítne reparse pointy. Katalog v library/feed.db používá application_id 0x52484642 a od B1 user_version 2. Přechod z verze 1 vytvoří žurnál, nastaví síťové výjimky bez doloženého původu k opětovnému schválení, odebere příslušné validátory a změní revize dotčených feedů v jediné transakci. Při otevření se kontroluje quick_check, foreign_key_check a skutečný návrat WAL. Každé krátkodobé spojení má foreign_keys, synchronous FULL a vypnuté trusted_schema i pooling. Neznámá verze nebo poškození akvizici zastaví.

@@ -46,6 +46,11 @@ if (args.Length == 0)
     return 0;
 }
 if (!File.Exists("RadimHub.slnx") || !Directory.Exists(".git")) throw new IOException("RepositoryRootRequired");
+if (args is ["d1-open",var measuredCatalog])
+{
+    IndexHardening.MeasureOpen(measuredCatalog,true);
+    return 0;
+}
 if (args is ["index-pin",var pinCatalog,var pinFeed])
 {
     var library=new FeedCatalog(pinCatalog);
@@ -89,7 +94,8 @@ Directory.CreateDirectory(dir);
 var worker = new WorkerClient(Path.GetFullPath(args[1]));
 try
 {
-    if (args[0]=="index") await IndexChecks.Run(dir,worker,Path.GetFullPath(args[1]));
+    if (args[0]=="d1") await IndexHardening.Run(dir,worker);
+    else if (args[0] is "index" or "index-search") await IndexChecks.Run(dir,worker,Path.GetFullPath(args[1]),args[0]=="index-search");
     else if (args[0]=="c1") await HistoryHardening.Run(dir,worker);
     else if (args[0]=="mapping-bench") await MappingBench.Run(dir,worker,int.Parse(args[2]));
     else if (args[0]=="mapping") await MappingChecks.Run(dir,worker);

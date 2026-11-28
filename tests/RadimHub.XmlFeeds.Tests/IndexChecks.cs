@@ -37,7 +37,7 @@ internal static class IndexChecks
     }
     private static string Hash(string xml)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(xml)));
 
-    internal static async Task Run(string dir,WorkerClient worker,string workerPath)
+    internal static async Task Run(string dir,WorkerClient worker,string workerPath,bool searchOnly=false)
     {
         var catalog=new FeedCatalog(Path.Combine(dir,"catalog"));
         var acquirer=new FeedAcquirer(catalog,worker);
@@ -155,6 +155,7 @@ internal static class IndexChecks
         Plans(catalog);
         Console.WriteLine("PASS four modes, node details, leading zeros, FTS, prefix, trigram, literals, bulk, scopes, mapping, activation rollback, old-reader keyset and deletion");
         await Migration(catalog,feed,revision,original);
+        if(searchOnly) return;
         await Protocol(worker);
         await Recovery(catalog,service,worker,workerPath,source,feed);
         await BatchCost(dir,worker);

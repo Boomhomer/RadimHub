@@ -9,15 +9,16 @@ public sealed record FeedScope(Guid[]? Feeds=null,Guid[]? Groups=null,bool All=f
 public sealed record ValueFilter(Guid[]? Fields=null,string[]? Categories=null,string[]? Paths=null,bool Interpreted=false);
 public enum SearchOrder { Relevance, ValueId }
 public sealed record SearchOptions(MatchMode Mode=MatchMode.Exact,bool CaseSensitive=true,int PageSize=50,
-    int Maximum=10000,TimeSpan? Timeout=null,SearchOrder Order=SearchOrder.Relevance);
+    int Maximum=10000,TimeSpan? Timeout=null,SearchOrder Order=SearchOrder.Relevance,int PageBytes=1<<20);
 public sealed record SearchHit(GenerationIdentity Identity,long Ordinal,long ValueId,string Path,long Occurrence,
-    string Value,Guid? Field,string? Category);
+    string Value,Guid? Field,string? Category,bool ValueOmitted=false,bool PathOmitted=false);
 public sealed record IndexedPath(int PathId,PathStatistics Statistics);
 public sealed record RecordDetail(GenerationIdentity Identity,long Ordinal,string Path,long Occurrence,bool Limited,
     DetailEvent[] Events,IReadOnlyDictionary<int,NodePath> Paths);
 public enum BulkDisposition { Found, NotFound, Unknown }
-public sealed record BulkMatch(int Position,string Input,long Matches,int Feeds,bool MultipleInFeed,bool ScopeComplete=true)
+public sealed record BulkMatch(int Position,string Input,long Matches,int Feeds,bool MultipleInFeed,bool ScopeComplete=true,long UniqueRecords=0,bool RepeatedInRecord=false)
 {
+    public long Occurrences=>Matches;
     public BulkDisposition Disposition=>Matches>0?BulkDisposition.Found:ScopeComplete?BulkDisposition.NotFound:BulkDisposition.Unknown;
 }
 public sealed record BulkResults(IReadOnlyList<BulkMatch> Items,IReadOnlyList<Guid> MissingIndexes,bool Complete,string? Diagnostic);
@@ -60,8 +61,13 @@ public sealed partial class FeedCatalog
                 if (reader.IsDBNull(1)) {missing.Add(feed);continue;}
                 var def=Decode<IndexDefinition>(reader.GetString(2));
                 var plan=!reader.IsDBNull(3)?Revision(s,reader.GetGuid(3)).Plan:null;
-                if (!navigation && (def.Mode==IndexMode.Structural || requireTrigram && !def.Trigram || !Covers(def,plan,filter)))
-                {missing.Add(feed);continue;}
+                if (!navigation)
+                {
+                    var coverage=def.Mode==IndexMode.Structural || requireTrigram && !def.Trigram
+                        ? Coverage.None : AssessCoverage(def,plan,filter);
+                    if(coverage!=Coverage.Complete) missing.Add(feed);
+                    if(coverage==Coverage.None) continue;
+                }
                 s.Exec("INSERT INTO GenerationPins VALUES($p0,$p1,$p2)",session,reader.GetInt64(1),expires);
                 identities.Add(new(feed,reader.GetGuid(4),reader.IsDBNull(5)?null:reader.GetGuid(5),reader.GetString(6),plan==null?null:reader.GetGuid(3)));
                 pinned++;
@@ -74,16 +80,55 @@ public sealed partial class FeedCatalog
         });
     }
 
-    private static bool Covers(IndexDefinition definition,MappingPlan? plan,ValueFilter filter)
+    private enum Coverage {None,Partial,Complete}
+    private static Coverage AssessCoverage(IndexDefinition definition,MappingPlan? plan,ValueFilter filter)
     {
         if (plan==null)
-            return filter.Fields is not {Length:>0} && filter.Categories is not {Length:>0} && !filter.Interpreted &&
-                (definition.Mode==IndexMode.Full || filter.Paths==null || filter.Paths.All(p=>definition.Paths!.Contains(p)));
-        var fields=plan.Fields.Where(f=>definition.Fields==null || definition.Fields.Contains(f.FieldId)).ToArray();
-        var paths=MappingRules.FieldPaths(plan with {Fields=fields});
-        return (filter.Fields??[]).All(f=>paths.ContainsKey(f)) &&
-            (filter.Categories??[]).All(c=>fields.Any(f=>f.Category==c)) &&
-            (filter.Paths??[]).All(p=>paths.Values.Contains(p));
+        {
+            if(filter.Fields is {Length:>0} || filter.Categories is {Length:>0} || filter.Interpreted) return Coverage.None;
+            if(filter.Paths is not {Length:>0}) return Coverage.Complete;
+            int covered=filter.Paths.Count(p=>SupportsPath(p,definition.Mode) &&
+                (definition.Mode==IndexMode.Full || definition.Paths!.Contains(p)));
+            return covered==0?Coverage.None:covered==filter.Paths.Length?Coverage.Complete:Coverage.Partial;
+        }
+        if (filter.Fields is not {Length:>0} && filter.Paths is not {Length:>0} && filter.Categories is not {Length:>0})
+            return plan.Fields.Length>0?Coverage.Complete:Coverage.None;
+        var paths=MappingRules.FieldPaths(plan);
+        var matching=plan.Fields.Where(f=>
+            (filter.Fields is not {Length:>0} || filter.Fields.Contains(f.FieldId)) &&
+            (filter.Categories is not {Length:>0} || filter.Categories.Contains(f.Category)) &&
+            (filter.Paths is not {Length:>0} || filter.Paths.Contains(paths[f.FieldId]))).ToArray();
+        if(!matching.Any(f=>definition.Fields==null || definition.Fields.Contains(f.FieldId))) return Coverage.None;
+        bool complete=matching.All(f=>definition.Fields==null || definition.Fields.Contains(f.FieldId)) &&
+            (filter.Fields??[]).All(id=>matching.Any(f=>f.FieldId==id)) &&
+            (filter.Categories??[]).All(c=>matching.Any(f=>f.Category==c)) &&
+            (filter.Paths??[]).All(p=>matching.Any(f=>paths[f.FieldId]==p));
+        return complete?Coverage.Complete:Coverage.Partial;
+    }
+
+    private static bool SupportsPath(string canonical,IndexMode mode)
+    {
+        // Namespace URIs can contain '/'. Walk the length-prefixed expanded names.
+        var rest=canonical.AsSpan();
+        while (!rest.IsEmpty && rest[0]=='/')
+        {
+            rest=rest[1..];
+            int colon=rest.IndexOf(':');
+            if (colon<1) return false;
+            var kind=rest[..colon];
+            rest=rest[(colon+1)..];
+            for(int i=0;i<2;i++)
+            {
+                colon=rest.IndexOf(':');
+                if (colon<=0 || !int.TryParse(rest[..colon],System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture,out int size) || size>rest.Length-colon-1) return false;
+                rest=rest[(colon+1+size)..];
+            }
+            if (rest.IsEmpty) return kind is "Element" or "Attribute" ||
+                mode==IndexMode.Selective && kind is "Text" or "Whitespace" or "CData";
+            if (!kind.SequenceEqual("Element")) return false;
+        }
+        return false;
     }
 }
 
@@ -185,7 +230,7 @@ public sealed class IndexSearch : IDisposable
         if (navigation) throw new InvalidOperationException("NavigationSession");
         options??=new();
         if (text==null || options.Mode!=MatchMode.Exact && string.IsNullOrWhiteSpace(text) || text.Length>2048 || text.Contains('\0') || !Enum.IsDefined(options.Mode) || !Enum.IsDefined(options.Order) ||
-            options.PageSize is <1 or >1000 || options.Maximum is <1 or >1_000_000)
+            options.PageBytes is <1024 or >(16<<20) || options.PageSize is <1 or >1000 || options.Maximum is <1 or >1_000_000)
             throw new ArgumentOutOfRangeException(nameof(text));
         if (options.Mode==MatchMode.Substring && (!trigram || text.EnumerateRunes().Take(3).Count()<3))
             throw new ArgumentException("SubstringRequiresTrigramAndThreeCharacters");
@@ -213,6 +258,7 @@ public sealed class IndexSearch : IDisposable
         private readonly SearchOptions options;
         private long id,rank=-1;
         private int returned;
+        public bool IsComplete=>returned>=options.Maximum;
         internal SearchPages(IndexSearch search,string text,SearchOptions options)=>(this.search,this.text,this.options)=(search,text,options);
         public IReadOnlyList<SearchHit> Next(CancellationToken cancellation=default)
         {
@@ -251,8 +297,8 @@ public sealed class IndexSearch : IDisposable
                     if (options.Order==SearchOrder.Relevance) score="CASE WHEN v.folded=$q THEN 0 WHEN instr(v.folded,$q)=1 THEN 1 WHEN instr(v.folded,$q)>0 THEN 2 ELSE 3 END";
                 }
                 c.CommandText=$"""
-                    SELECT d.feed,d.id,d.acquisition,d.hash,d.revision,v.ordinal,v.id,p.canonical,r.occurrence,
-                        v.text,v.field,v.category,{score} AS relevance
+                    SELECT d.feed,d.id,d.acquisition,d.hash,d.revision,v.ordinal,v.id,length(CAST(p.canonical AS BLOB)),r.occurrence,
+                        length(CAST(v.text AS BLOB)),v.field,v.category,{score} AS relevance
                     FROM GenerationPins pin JOIN FeedGenerations d ON d.g=pin.g
                     JOIN IndexedValues v ON v.g=d.g {join}
                     JOIN StructurePaths p ON p.g=v.g AND p.path=v.path JOIN Records r ON r.g=v.g AND r.ordinal=v.ordinal
@@ -266,17 +312,38 @@ public sealed class IndexSearch : IDisposable
                 using var r=c.ExecuteReader();
                 var hits=new List<SearchHit>();
                 long lastRank=rank;
+                long remaining=options.PageBytes;
+                bool volumeStop=false;
+                using var payload=s.Command("SELECT p.canonical,v.text FROM IndexedValues v JOIN StructurePaths p ON p.g=v.g AND p.path=v.path WHERE v.id=$p0",0);
                 while(r.Read())
                 {
                     ct.ThrowIfCancellationRequested();
-                    hits.Add(new(Identity(r),r.GetInt64(5),r.GetInt64(6),r.GetString(7),r.GetInt64(8),r.GetString(9),
-                        r.IsDBNull(10)?null:r.GetGuid(10),r.IsDBNull(11)?null:r.GetString(11)));
+                    long pathBytes=2*r.GetInt64(7),valueBytes=2*r.GetInt64(9);
+                    string? category=r.IsDBNull(11)?null:r.GetString(11);
+                    long fixedBytes=512+2*(category?.Length??0);
+                    if (fixedBytes+pathBytes+valueBytes>remaining && hits.Count>0) {volumeStop=true;break;}
+                    remaining-=fixedBytes;
+                    bool omitPath=pathBytes>remaining;
+                    if (!omitPath) remaining-=pathBytes;
+                    bool omitValue=valueBytes>remaining;
+                    if (!omitValue) remaining-=valueBytes;
+                    string path="",value="";
+                    if (!omitPath || !omitValue)
+                    {
+                        payload.Parameters[0].Value=r.GetInt64(6);
+                        using var data=payload.ExecuteReader();
+                        if(!data.Read()) throw new InvalidDataException("IndexIntegrity");
+                        if(!omitPath) path=data.GetString(0);
+                        if(!omitValue) value=data.GetString(1);
+                    }
+                    hits.Add(new(Identity(r),r.GetInt64(5),r.GetInt64(6),path,r.GetInt64(8),value,
+                        r.IsDBNull(10)?null:r.GetGuid(10),category,omitValue,omitPath));
                     lastRank=r.GetInt64(12);
                 }
-                return (hits,lastRank);
+                return (hits,lastRank,volumeStop);
             });
             if (result.hits.Count>0) { id=result.hits[^1].ValueId; rank=result.lastRank; }
-            returned=result.hits.Count<take?options.Maximum:returned+result.hits.Count;
+            returned=!result.volumeStop && result.hits.Count<take?options.Maximum:returned+result.hits.Count;
             return result.hits;
         }
     }
@@ -284,22 +351,42 @@ public sealed class IndexSearch : IDisposable
     private static GenerationIdentity Identity(SqliteDataReader r)=>new(r.GetGuid(0),r.GetGuid(1),
         r.IsDBNull(2)?null:r.GetGuid(2),r.GetString(3),r.IsDBNull(4)?null:r.GetGuid(4));
 
-    public IReadOnlyList<IndexedPath> Structure(Guid generation,int afterPath=0,int limit=100,CancellationToken cancellation=default)
+    public string ReadValue(GenerationIdentity identity,long ordinal,long valueId,CancellationToken cancellation=default)=>
+        Read(null,cancellation,(s,ct)=>s.One("""
+            SELECT v.text FROM GenerationPins pin JOIN FeedGenerations d ON d.g=pin.g JOIN IndexedValues v ON v.g=d.g
+            WHERE pin.session=$p0 AND d.id=$p1 AND d.feed=$p2 AND d.hash=$p3 AND d.acquisition IS $p4 AND d.revision IS $p5
+              AND v.ordinal=$p6 AND v.id=$p7
+            """,session,identity.GenerationId.ToString(),identity.FeedId.ToString(),identity.Hash,identity.AcquisitionId?.ToString(),
+            identity.RevisionId?.ToString(),ordinal,valueId) as string??throw new KeyNotFoundException("ValueMissingRepeatSearch"));
+
+    public IReadOnlyList<IndexedPath> Structure(Guid generation,int afterPath=0,int limit=100,CancellationToken cancellation=default,int pageBytes=4<<20)
     {
-        if (limit is <1 or >512) throw new ArgumentOutOfRangeException(nameof(limit));
+        if (pageBytes is <1024 or >(16<<20) || limit is <1 or >512) throw new ArgumentOutOfRangeException(nameof(limit));
         return Read(null,cancellation,(s,ct)=>{
             using var c=s.Command("""
-            SELECT p.path,p.stats FROM StructurePaths p JOIN FeedGenerations d ON d.g=p.g JOIN GenerationPins pin ON pin.g=d.g
+            SELECT p.path,p.stats,length(CAST(p.stats AS BLOB)) FROM StructurePaths p JOIN FeedGenerations d ON d.g=p.g JOIN GenerationPins pin ON pin.g=d.g
             WHERE pin.session=$p0 AND d.id=$p1 AND p.path>$p2 ORDER BY p.path LIMIT $p3
             """,session,generation.ToString(),afterPath,limit);
             using var r=c.ExecuteReader();
             var rows=new List<IndexedPath>();
-            while(r.Read()) rows.Add(new(r.GetInt32(0),System.Text.Json.JsonSerializer.Deserialize<PathStatistics>(r.GetString(1))!));
+            long remaining=pageBytes;
+            while(r.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                long charge=256+2*r.GetInt64(2);
+                if(charge>remaining)
+                {
+                    if(rows.Count==0) throw new InvalidOperationException("StructurePageBudget");
+                    break;
+                }
+                rows.Add(new(r.GetInt32(0),System.Text.Json.JsonSerializer.Deserialize<PathStatistics>(r.GetString(1))!));
+                remaining-=charge;
+            }
             return rows;
         });
     }
 
-    public RecordDetail OpenNode(GenerationIdentity identity,string path,long occurrence,CancellationToken cancellation=default)
+    public RecordDetail OpenNode(GenerationIdentity identity,string path,long occurrence,CancellationToken cancellation=default,int detailBytes=4<<20)
     {
         var ordinal=Read(null,cancellation,(s,ct)=>s.One("""
             SELECT r.ordinal FROM FeedGenerations d JOIN GenerationPins pin ON pin.g=d.g
@@ -307,28 +394,56 @@ public sealed class IndexSearch : IDisposable
             WHERE pin.session=$p0 AND d.id=$p1 AND p.canonical=$p2 AND r.occurrence=$p3
             """,session,identity.GenerationId.ToString(),path,occurrence));
         if (ordinal is not long n) throw new KeyNotFoundException("NodeMissing");
-        return OpenDetail(identity,n,cancellation);
+        return OpenDetail(identity,n,cancellation,detailBytes);
     }
 
-    public RecordDetail OpenDetail(GenerationIdentity identity,long ordinal,CancellationToken cancellation=default)=>
+    public RecordDetail OpenDetail(GenerationIdentity identity,long ordinal,CancellationToken cancellation=default,int detailBytes=4<<20)=>
         Read(null,cancellation,(s,ct)=>{
+            if(detailBytes is <1024 or >(64<<20)) throw new ArgumentOutOfRangeException(nameof(detailBytes));
             using var c=s.Command("""
-                SELECT d.feed,d.id,d.acquisition,d.hash,d.revision,p.canonical,r.occurrence,r.detail,r.limited,r.g
+                SELECT d.feed,d.id,d.acquisition,d.hash,d.revision,p.canonical,r.occurrence,r.detail,r.limited,r.g,
+                    length(r.detail),length(CAST(p.canonical AS BLOB))
                 FROM FeedGenerations d JOIN GenerationPins pin ON pin.g=d.g JOIN Records r ON r.g=d.g
                 JOIN StructurePaths p ON p.g=r.g AND p.path=r.path
                 WHERE pin.session=$p0 AND d.id=$p1 AND r.ordinal=$p2
                 """,session,identity.GenerationId.ToString(),ordinal);
             using var r=c.ExecuteReader();
             if (!r.Read() || Identity(r)!=identity) throw new KeyNotFoundException("DetailMissingRepeatSearch");
+            long remaining=detailBytes-512-4*r.GetInt64(10)-2*r.GetInt64(11);
+            if(remaining<0) throw new InvalidOperationException("DetailByteBudget");
             var events=MappingWire.Decode<DetailEvent[]>((byte[])r[7]);
             using var paths=s.Command("""
-                SELECT path,stats FROM StructurePaths WHERE g=$p0 AND path IN (SELECT value FROM json_each($p1))
+                SELECT path,stats,length(CAST(stats AS BLOB)) FROM StructurePaths WHERE g=$p0 AND path IN (SELECT value FROM json_each($p1))
                 """,r.GetInt64(9),FeedCatalog.Pack(events.Select(e=>e.Path).Distinct()));
             using var pr=paths.ExecuteReader();
             var names=new Dictionary<int,NodePath>();
-            while(pr.Read()) names.Add(pr.GetInt32(0),System.Text.Json.JsonSerializer.Deserialize<PathStatistics>(pr.GetString(1))!.Path);
+            while(pr.Read())
+            {
+                remaining-=256+2*pr.GetInt64(2);
+                if(remaining<0) throw new InvalidOperationException("DetailByteBudget");
+                names.Add(pr.GetInt32(0),System.Text.Json.JsonSerializer.Deserialize<PathStatistics>(pr.GetString(1))!.Path);
+            }
             return new RecordDetail(identity,ordinal,r.GetString(5),r.GetInt64(6),r.GetBoolean(8),events,names);
         });
+
+    internal SqliteCommand BulkCommand(Session s,bool caseSensitive)
+    {
+        var c=s.Command("");
+        string column=caseSensitive?"text":"folded";
+        string index=caseSensitive?"ValueExact":"ValueFolded";
+        c.CommandText=$"""
+            WITH perfeed AS MATERIALIZED (
+              SELECT w.key AS pos,(SELECT json_array(count(*),count(DISTINCT v.ordinal)) FROM IndexedValues v INDEXED BY {index}
+                JOIN StructurePaths p ON p.g=v.g AND p.path=v.path
+                WHERE v.g=pin.g AND v.{column}=w.value {Filters(c)}) AS n
+              FROM json_each($inputs) w LEFT JOIN GenerationPins pin ON pin.session=$session)
+            SELECT pos,sum(n->>0),sum((n->>1)>0),max(n->>1),sum(n->>1),max((n->>0)>(n->>1))
+            FROM perfeed GROUP BY pos ORDER BY pos
+            """;
+        c.Parameters.Add("$inputs",SqliteType.Text);
+        c.Parameters.AddWithValue("$session",session);
+        return c;
+    }
 
     public BulkResults Bulk(IReadOnlyList<string> inputs,bool caseSensitive=true,TimeSpan? timeout=null,CancellationToken cancellation=default)
     {
@@ -339,20 +454,8 @@ public sealed class IndexSearch : IDisposable
         try
         {
             Read(timeout,cancellation,(s,ct)=>{
-                // json_each supplies a bounded ordinal input table. CROSS JOIN fixes the lookup order.
-                using var c=s.Command("");
-                string column=caseSensitive?"text":"folded";
-                string index=caseSensitive?"ValueExact":"ValueFolded";
-                c.CommandText=$"""
-                    WITH perfeed AS MATERIALIZED (
-                      SELECT w.key AS pos,(SELECT count(*) FROM IndexedValues v INDEXED BY {index}
-                        JOIN StructurePaths p ON p.g=v.g AND p.path=v.path
-                        WHERE v.g=pin.g AND v.{column}=w.value {Filters(c)}) AS n
-                      FROM json_each($inputs) w LEFT JOIN GenerationPins pin ON pin.session=$session)
-                    SELECT pos,sum(n),sum(n>0),max(n) FROM perfeed GROUP BY pos ORDER BY pos
-                    """;
-                var inputTable=c.Parameters.Add("$inputs",SqliteType.Text);
-                c.Parameters.AddWithValue("$session",session);
+                using var c=BulkCommand(s,caseSensitive);
+                var inputTable=c.Parameters["$inputs"];
                 // Bound intermediate aggregates even when every scoped feed has duplicates.
                 int batchSize=Math.Min(512,Math.Max(1,8192/Math.Max(count,1)));
                 for(int offset=0;offset<inputs.Count;offset+=batchSize)
@@ -367,7 +470,8 @@ public sealed class IndexSearch : IDisposable
                     {
                         ct.ThrowIfCancellationRequested();
                         int pos=offset+r.GetInt32(0);
-                        items.Add(new(pos,inputs[pos],r.GetInt64(1),r.GetInt32(2),r.GetInt64(3)>1,MissingIndexes.Count==0));
+                        items.Add(new(pos,inputs[pos],r.GetInt64(1),r.GetInt32(2),r.GetInt64(3)>1,MissingIndexes.Count==0,
+                            r.GetInt64(4),r.GetBoolean(5)));
                     }
                 }
                 return true;

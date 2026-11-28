@@ -29,6 +29,11 @@ public sealed record ScalarValue(int Path, string Text);
 public sealed record ExtractedRecord(int Path,long Occurrence,DetailEvent[] Detail,bool Limited,
     ScalarValue[] Values,FieldValues[] Fields);
 public sealed record IndexPath(int Id,NodePath Path);
+public sealed class IndexMappingException(FieldIssue[] issues) : XmlProcessingException("IncompatibleMapping")
+{
+    public IReadOnlyList<FieldIssue> FieldIssues {get;}=Array.AsReadOnly(issues);
+}
+
 public sealed record IndexFooter(string Hash,long Bytes,long Nodes,int Paths,long Records,long Values,long WorkerPeakBytes,
     double ExtractionMs,double WritingMs);
 
@@ -162,7 +167,8 @@ public sealed class IndexExtraction : IXmlEventSink
         elements.Pop();
         owner.Note(id,node.Occurrence,true,null);
         if (!frame.Root) return;
-        if (mapped.Any(f=>f.Issues.Length!=0)) throw new XmlProcessingException("IncompatibleMapping");
+        if (mapped.Any(f=>f.Issues.Length!=0))
+            throw new IndexMappingException(mapped.SelectMany(f=>f.Issues.Select(reason=>new FieldIssue(f.FieldId,reason,1))).ToArray());
         if (enabledFields!=null) mapped=mapped.Where(f=>enabledFields.Contains(f.FieldId)).ToArray();
         long count=owner.Values.Count+mapped.Sum(f=>(long)f.Original.Length+f.Interpreted.Length);
         MappingRules.Require(records<request.Records && count<=request.Values-values,"IndexCountLimit");
@@ -191,6 +197,7 @@ public sealed class IndexExtraction : IXmlEventSink
             wire.Write(MappingWire.End,new IndexFooter(result.Sha256,result.Bytes,result.Nodes,result.Structure.Count,
                 sink.records,sink.values,self.PeakWorkingSet64,watch.Elapsed.TotalMilliseconds,wire.WritingMs));
         }
+        catch(IndexMappingException e) {wire.Write(MappingWire.Failure,e.FieldIssues);throw;}
         catch(XmlProcessingException e) {wire.Write(MappingWire.Failure,e.Code);throw;}
         finally {output.Flush();}
     }

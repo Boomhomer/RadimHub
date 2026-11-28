@@ -15,10 +15,13 @@
 | B Feed Sources & Library | A | XmlFeeds a testy, registrace, skupiny, pořadí zdrojů, snapshot, lokální/UNC/HTTPS/HTTP/ZIP/GZIP adaptéry | změna souboru během kopie, odpojení, poškozený archiv, přesměrování a limit dekomprese nezveřejní neúplný snapshot |
 | C Mapping & Schema Diff | A, B, B1 | knihovní API mapování, koncepty, potvrzené revize, katalog kategorií, historie, kompatibilita a izolované IPC | ověřit namespace, volitelnou absenci, hranice XPath a IPC, průchody 50/600 MB a nezávislé review |
 | D Index & Search Engine | A–C | čtyři režimy indexace, přesné/prefixové/fulltext a dávkové dotazy, lokátor výsledku | globální dotaz nad aktivními generacemi, stránkování stabilní při přepnutí, otestované duplicity a více hodnot, kvóty při plném indexu |
-| E Update Engine | B–D | ruční a plánované úlohy, rozsah jeden/výběr/skupina/vše, staging a úklid | paralelní požadavky na feed se sloučí, pád v každém bodě obnoví konzistentní stav, stará generace dostupná při chybě |
+| D1 Index & Search Hardening | D | počty záznamů a výskytů, pokrytí dotazů, předání profilu C1, diskové a stránkové rozpočty, měření otevření | cílené regrese, plány SQLite, menší výkonové měření a nezávislé review |
+| E Update Engine | B–D1 | ruční a plánované úlohy, rozsah jeden/výběr/skupina/vše, staging a úklid | paralelní požadavky na feed se sloučí, pád v každém bodě obnoví konzistentní stav, stará generace dostupná při chybě |
 | F Viewer & Shell Integration | A–E | první registrace IModule, virtuální strom/tabulka/zdroj, proklik na záznam, společné ovládací prvky | bezpečné zavření při práci, UI bez blokování, Dark/Light, DPI a snímky Hero/Background/Compact podle designového standardu |
 | G Analytics & Export | C–F | statistiky, duplicity podle zvolených polí, porovnání generací/feedů, export XLSX/CSV/XML a JSON záloha/obnova | počty a vícenásobné hodnoty souhlasí, textové kódy drží nuly, CSV/XLSX neaktivují vzorce ze vstupu, import ověří verzi a reference |
 | H Release Candidate | A–G | audit distribuce, licence, migrace, regresní a výkonová kvalifikace, uživatelský návod | spuštění na čistých Windows x64 pod standardním účtem, obnova zálohy, konečná vizuální kontrola, schválené vydání a changelog |
+
+E použije idempotentní ObserveGeneration a bude koordinovat jeho opakování po pádu s aktivací. Retenci fyzických snapshotů předchází evidence dostupnosti a zkoušky zámků, společných hashů a obnovy. Pro přesnější odhad místa má E zaznamenat samostatné statistiky odpovídající generace téhož feedu a porovnat predikci se skutečným přídělem stránek. E/F budou sdílet prvotní ověření katalogu v rámci života modulu. F musí umět zobrazit neúplné pokrytí a vynechané hodnoty a pokračovat i po krátké stránce. [Předání D1](XML_FEED_EXPLORER_PHASE_D1.md)
 
 UI strukturální historie ve fázi F má výslovně vybírat mapovací kontext přechodu a používat ChangesForRevision. Souhrnný výběr podle pořadí UUID zůstává pouze historickou projekcí katalogu.
 

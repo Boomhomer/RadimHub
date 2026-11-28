@@ -28,7 +28,7 @@ public sealed record XmlLimits
 }
 
 /// <summary>Safe diagnostic code; malformed XML includes line and column only.</summary>
-public sealed class XmlProcessingException(string code, int line = 0, int column = 0) : Exception(code)
+public class XmlProcessingException(string code, int line = 0, int column = 0) : Exception(code)
 {
     public string Code { get; } = code;
     public int Line => line;

@@ -157,9 +157,17 @@ public sealed partial class WorkerClient
                         live.ReportParsed(progress=next);
                         continue;
                     case MappingWire.Failure:
+                        if (data.Length>0 && data[0]=='[')
+                        {
+                            var issues=MappingWire.Decode<FieldIssue[]>(data);
+                            Check(request.Plan!=null && issues.Length is >0 and <=96 && issues.All(i=>
+                                request.Plan!.Fields.Any(f=>f.FieldId==i.FieldId) && i.Records==1 &&
+                                i.Reason is "RequiredMissing" or "Cardinality" or "TransformFailed"));
+                            throw new IndexMappingException(issues);
+                        }
                         var code=MappingWire.Decode<string>(data);
                         throw new XmlProcessingException(code is "SnapshotMismatch" or "IncompatibleMapping" or
-                            "IndexValueLimit" or "IndexRecordLimit" or "IndexCountLimit" or "SubtreeBudget" ? code:"WorkerRejected");
+                            "XmlRejected" or "IndexValueLimit" or "IndexRecordLimit" or "IndexCountLimit" or "SubtreeBudget" ? code:"WorkerRejected");
                     case MappingWire.End:
                         var end=MappingWire.Decode<IndexFooter>(data);
                         Check(end.Hash==request.Hash && end.Bytes>=Math.Max(1,progress) && end.Bytes<=maximum &&

@@ -17,6 +17,10 @@ RHI1 používá pro indexační operaci samostatný požadavek, omezený slovní
 
 Host zkontroluje výzvu, pole, pořadí výskytů, profil, počty, nezávislý SHA-256, konec přenosu a skutečný exit procesu v jobu. Teprve potom může staging získat stav Ready. RHI1 využívá stejný izolovaný proces pro generickou extrakci i potvrzený MappingSink. Přesné limity, životnost a měření jsou součástí [specifikace indexu](XML_FEED_INDEXING.md) a [evidence D](evidence/xml-feed-explorer-phase-d/README.md).
 
+Úspěšný RHI1 průchod vytvoří jednu sadu strukturálních statistik. Katalog váže indexační algoritmus 1 na profilovací algoritmus 1 a předá statistiky, identitu akvizice, hash a potvrzenou mapovací revizi stejné funkci C1 jako mapovací protokol RHM2. Ověřenou generaci může Update Engine předat po restartu nebo při opožděném dokončení. Dokončenost přenosu a kompatibilita mapování mají odlišný význam. Strukturální režimy neposuzují kompatibilitu konkrétní revize.
+
+Při selhání indexace host rozlišuje `XmlRejected`, `IncompatibleMapping`, zrušení a technickou příčinu. Rámec Failure může kromě dosavadního řetězcového kódu nést omezené pole diagnostik první nekompatibility. Host ověřuje identitu pole proti plánu, povolený důvod a počet. Uživatelův text se v diagnostice nepřenáší. Starší worker může dodat pouze kód. Diagnostiky polí vyžadují odpovídající host a worker. Selhání kteréhokoli z nich ukončí staging před publikací. [Kontrakt generací a historie](XML_FEED_INDEXING.md)
+
 ### Knihovna XML enginu
 
 Knihovna RadimHub.XmlProcessing 0.1.0 používá net10.0 a System.Xml. Přijímá bajtový stream v aktuální pozici a půjčuje si jej na dobu synchronního volání. Funguje i bez Seek. Vlastník zodpovídá za stabilitu bajtů během čtení a za zavření streamu. Hash označuje skutečně přečtené bajty včetně BOM. Engine nepřistupuje k souborům či síti, nezapisuje do vstupu a vrací dokončený výsledek až po ověření celého dokumentu.

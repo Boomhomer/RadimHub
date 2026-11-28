@@ -29,11 +29,26 @@ public sealed record IndexDefinition(IndexMode Mode,string? RecordPath=null,stri
     Guid? RevisionId=null,bool Trigram=false,Guid[]? Fields=null);
 public sealed record GenerationIdentity(Guid FeedId,Guid GenerationId,Guid? AcquisitionId,string Hash,Guid? RevisionId);
 public sealed record GenerationReport(GenerationIdentity Identity,IndexFooter Extraction,long WireBytes,long Frames,
-    long EstimatedBytes,long PeakDatabaseBytes,long PeakWalBytes,int Batches);
+    long EstimatedBytes,long PeakDatabaseBytes,long PeakWalBytes,int Batches)
+{
+    public long ReusableBytes {get;init;}
+    public long EstimatedGrowthBytes=>Math.Max(0,EstimatedBytes-ReusableBytes);
+}
 
+public sealed record IndexObservation(GenerationIdentity Identity,StructureSnapshot Profile,CompatibilityReport? Compatibility);
+
+public enum IndexFailureKind { IncompatibleMapping, InvalidXml, Technical, Canceled }
 public sealed record GenerationStatus(long Sequence,GenerationIdentity Identity,IndexDefinition Definition,IndexBudgets Budgets,
     int Algorithm,string State,DateTimeOffset Created,DateTimeOffset? Completed,DateTimeOffset? Activated,long Records,
-    long Paths,long Values,string? Diagnostic);
+    long Paths,long Values,string? Diagnostic)
+{
+    public bool HasVerifiedProfile=>State is "Ready" or "Active" or "Retired";
+    public IndexFailureKind? FailureKind=>State switch {
+        "Canceled"=>IndexFailureKind.Canceled,
+        "Failed" when Diagnostic=="IncompatibleMapping"=>IndexFailureKind.IncompatibleMapping,
+        "Failed" when Diagnostic=="XmlRejected"=>IndexFailureKind.InvalidXml,
+        "Failed"=>IndexFailureKind.Technical,_=>null};
+}
 
 public sealed partial class FeedCatalog
 {
@@ -89,6 +104,40 @@ public sealed partial class FeedCatalog
         },false);
     }
 
+    /// <summary>Publish a complete index profile to C1 history using the verified generation as the trust boundary.</summary>
+    public IndexObservation ObserveGeneration(Guid generation)=>Use(s=>
+    {
+        using var c=s.Command("""
+            SELECT g,feed,acquisition,hash,revision,paths,algorithm FROM FeedGenerations
+            WHERE id=$p0 AND state IN ('Ready','Active','Retired')
+            """,generation.ToString());
+        using var r=c.ExecuteReader();
+        if(!r.Read()) throw new InvalidOperationException("VerifiedGenerationRequired");
+        var g=r.GetInt64(0);
+        var identity=new GenerationIdentity(r.GetGuid(1),generation,r.IsDBNull(2)?null:r.GetGuid(2),r.GetString(3),
+            r.IsDBNull(4)?null:r.GetGuid(4));
+        // Generation algorithm 1 used profiler 1, including catalogs built before D1.
+        int profileAlgorithm=r.GetInt32(6) switch {1=>1,_=>throw new InvalidDataException("UnknownIndexAlgorithm")};
+        if(profileAlgorithm!=SchemaDiff.Algorithm) throw new InvalidDataException("ProfileAlgorithmMismatch");
+        var count=r.GetInt32(5);
+        r.Close();
+        if(count is <1 or >8192) throw new InvalidDataException("IndexIntegrity");
+        var paths=s.Strings("SELECT stats FROM StructurePaths WHERE g=$p0 ORDER BY path LIMIT 8193",g)
+            .Select(Decode<PathStatistics>).ToArray();
+        if(paths.Length!=count) throw new InvalidDataException("IndexIntegrity");
+        var revision=identity.RevisionId is Guid id?Revision(s,id):null;
+        var profile=ObserveVerified(s,identity.FeedId,identity.AcquisitionId,identity.Hash,paths,revision);
+        CompatibilityReport? compatibility=null;
+        if(revision!=null)
+        {
+            var uris=paths.Select(p=>p.Path.NamespaceUri).ToHashSet();
+            var warnings=revision.Plan.Namespaces.Values.Distinct().Where(uri=>!uris.Contains(uri))
+                .Select(_=>new CompatibilityIssue("NamespaceNotObserved",Severity.Review,null,1)).ToArray();
+            compatibility=new(identity.FeedId,identity.Hash,revision.RevisionId,true,warnings);
+        }
+        return new IndexObservation(identity,profile,compatibility);
+    });
+
     public Guid? ActiveGeneration(Guid feed)=>Use(s=>s.One("SELECT id FROM FeedGenerations WHERE feed=$p0 AND state='Active'",
         feed.ToString()) is string value?Guid.Parse(value):(Guid?)null,false);
 
@@ -123,12 +172,13 @@ public sealed partial class FeedCatalog
         return new(path,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
     }
 
-    internal void ClearIndexRows(long generation,CancellationToken cancellation=default)
+    internal void ClearIndexRows(long generation,CancellationToken cancellation=default,Action<Session>? limitWrite=null)
     {
         if (Use(s=>s.One("SELECT state FROM FeedGenerations WHERE g=$p0",generation),false) is not ("Failed" or "Canceled" or "Deleting"))
             throw new InvalidOperationException("GenerationInUseOrMissing");
         while (Use(s=>{
             cancellation.ThrowIfCancellationRequested();
+            limitWrite?.Invoke(s);
             // Rowids of a generation need not be contiguous. Take only owned IDs.
             var ids="SELECT id FROM IndexedValues WHERE g=$p0 ORDER BY ordinal,id LIMIT 2048";
             s.Exec("DELETE FROM ValueFTS WHERE rowid IN ("+ids+")",generation);
@@ -138,10 +188,12 @@ public sealed partial class FeedCatalog
         })) { }
         while (Use(s=>{
             cancellation.ThrowIfCancellationRequested();
+            limitWrite?.Invoke(s);
             s.Exec("DELETE FROM Records WHERE g=$p0 AND ordinal IN (SELECT ordinal FROM Records WHERE g=$p0 LIMIT 2048)",generation);
             return (long)s.One("SELECT changes()")!>0;
         })) { }
         Use(s=>{
+            limitWrite?.Invoke(s);
             s.Exec("DELETE FROM StructurePaths WHERE g=$p0",generation);
             s.Exec("UPDATE FeedGenerations SET state='Deleted' WHERE g=$p0 AND state='Deleting'",generation);
             return true;
@@ -153,9 +205,10 @@ public sealed partial class FeedCatalog
         using var lease=IndexWriterLock();
         RecoverIndexUnderLock(cancellation);
     }
-    internal void RecoverIndexUnderLock(CancellationToken cancellation)
+    internal void RecoverIndexUnderLock(CancellationToken cancellation,Action<Session>? limitWrite=null)
     {
         Use(s=>{
+            limitWrite?.Invoke(s);
             s.Exec("DELETE FROM GenerationPins WHERE expires<=unixepoch()");
             s.Exec("""
                 UPDATE FeedGenerations SET state='Failed',owner=NULL,diagnostic='Interrupted',completed=$p0
@@ -166,7 +219,7 @@ public sealed partial class FeedCatalog
         while (Use(s=>s.One("""
             SELECT g FROM FeedGenerations f WHERE state='Deleting' OR
             (state IN ('Failed','Canceled') AND EXISTS(SELECT 1 FROM StructurePaths p WHERE p.g=f.g)) LIMIT 1
-            """),false) is long g) ClearIndexRows(g,cancellation);
+            """),false) is long g) ClearIndexRows(g,cancellation,limitWrite);
     }
     public void DeleteGeneration(Guid generation)
     {

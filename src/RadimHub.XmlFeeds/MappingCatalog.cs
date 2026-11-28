@@ -102,27 +102,33 @@ public sealed partial class FeedCatalog
         o.Id.ToString(),o.FeedId.ToString(),o.Hash,o.Algorithm,Pack(o));
     internal StructureSnapshot Observe(Guid feed,Acquisition acquisition,MappingResult result,MappingRevision? revision)=>Use(s=>
     {
+        Policy.Check(acquisition.Hash==result.Footer.Hash);
+        return ObserveVerified(s,feed,acquisition.AcquisitionId,acquisition.Hash,result.Structure,revision);
+    });
+
+    private static StructureSnapshot ObserveVerified(Session s,Guid feed,Guid? acquisitionId,string hash,
+        IReadOnlyList<PathStatistics> paths,MappingRevision? revision)
+    {
         string feedKey=feed.ToString();
-        var hash=result.Footer.Hash;
-        Policy.Check(acquisition.Hash==hash && (revision==null || revision.FeedId==feed));
+        Policy.Check(revision==null || revision.FeedId==feed);
         var known=s.One("SELECT id FROM StructureHistory WHERE feed=$p0 AND hash=$p1 AND algorithm=$p2",feedKey,hash,SchemaDiff.Algorithm);
         StructureSnapshot current;
         if (known is string id)
         {
             current=Snapshot(s,Guid.Parse(id));
-            var fresh=current with {Paths=result.Structure.ToArray(),Shape=SchemaDiff.Fingerprint(result.Structure)};
+            var fresh=current with {Paths=paths.ToArray(),Shape=SchemaDiff.Fingerprint(paths)};
             if (Pack(PublicSnapshot(current))!=Pack(PublicSnapshot(fresh))) throw new InvalidDataException("HistoryConflict");
             current=fresh; // Return samples from this request without rewriting the archived profile.
         }
         else
         {
-            current=new(Guid.NewGuid(),feed,hash,SchemaDiff.Algorithm,SchemaDiff.Fingerprint(result.Structure),
-                DateTimeOffset.UtcNow,true,result.Structure.ToArray());
+            current=new(Guid.NewGuid(),feed,hash,SchemaDiff.Algorithm,SchemaDiff.Fingerprint(paths),
+                DateTimeOffset.UtcNow,true,paths.ToArray());
             InsertSnapshot(s,current);
         }
-        if (acquisition.AcquisitionId is Guid receipt) ObserveAcquisition(s,receipt,current,revision?.RevisionId);
+        if (acquisitionId is Guid receipt) ObserveAcquisition(s,receipt,current,revision?.RevisionId);
         return current;
-    });
+    }
     private static void InsertComparison(Session s,SchemaComparison c)=>s.Exec("""
         INSERT INTO StructureComparisons VALUES($p0,$p1,$p2,$p3) ON CONFLICT DO NOTHING
         """,c.Previous.ToString(),c.Current.ToString(),c.RevisionId?.ToString(),Pack(c));
