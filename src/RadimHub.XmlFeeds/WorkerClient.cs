@@ -94,7 +94,7 @@ public sealed partial class WorkerClient
     }
 
     private async Task<VerifiedXml> ExchangeAsync(Stream snapshot, AcquisitionLimits limits,
-        WorkerProgress progress, CancellationToken cancellation, MappingExchange? mapping=null)
+        WorkerProgress progress, CancellationToken cancellation, WorkerExchange? mapping=null)
     {
         limits.Validate();
         cancellation.ThrowIfCancellationRequested();
@@ -117,7 +117,7 @@ public sealed partial class WorkerClient
             if (!AssignProcessToJobObject(job,child.SafeHandle)) throw new Win32Exception();
             using var watchdog = deadline.Token.Register(job.Dispose);
             byte[] header = new byte[28];
-            (mapping==null?"RHB1"u8:"RHM2"u8).CopyTo(header);
+            System.Text.Encoding.ASCII.GetBytes(mapping?.Magic??"RHB1").CopyTo(header,0);
             RandomNumberGenerator.Fill(header.AsSpan(4,16));
             BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(20),limits.XmlBytes);
             async Task<(string Hash,long Bytes)> Send()

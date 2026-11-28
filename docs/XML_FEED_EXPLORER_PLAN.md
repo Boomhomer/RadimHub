@@ -3,7 +3,7 @@
 ## Nálezy pro navazující etapy po B
 
 - **B-01** má produkční implementaci v XmlFeeds a samostatném Windows workeru. [Evidence fáze B](XML_FEED_EXPLORER_PHASE_B.md)
-- **B-02, D** navrhnout persistentní rychlou navigaci k libovolnému záznamu podle konkrétní generace XML. Cache vybraných náhledů pokrývá pouze předem zvolené pozice.
+- **B-02 a C1-03, D** mají implementaci persistentního detailu a samostatného protokolu RHI1. [Předání D](XML_FEED_EXPLORER_PHASE_D.md)
 - **B-03, C/D** měřit kumulativní alokace CDATA na reálných feedech před rozhodnutím o optimalizaci.
 - **B-04, F** připojit události AcquisitionProgress k UI vláknu. Název kořene je předběžný, úspěch přijmout až po návratu AcquireAsync.
 - **B-05 a B1-05, C** přímý text i XPath string-value mají explicitní režim a test smíšeného obsahu. Izolovaný worker podporuje omezený přenos struktur a mapovaných výsledků přes RHM2. D má spotřebovat předběžné záznamy ve staging transakci a potvrdit je po ověření Completion. [Předání C](XML_FEED_EXPLORER_PHASE_C.md)
@@ -19,6 +19,8 @@
 | F Viewer & Shell Integration | A–E | první registrace IModule, virtuální strom/tabulka/zdroj, proklik na záznam, společné ovládací prvky | bezpečné zavření při práci, UI bez blokování, Dark/Light, DPI a snímky Hero/Background/Compact podle designového standardu |
 | G Analytics & Export | C–F | statistiky, duplicity podle zvolených polí, porovnání generací/feedů, export XLSX/CSV/XML a JSON záloha/obnova | počty a vícenásobné hodnoty souhlasí, textové kódy drží nuly, CSV/XLSX neaktivují vzorce ze vstupu, import ověří verzi a reference |
 | H Release Candidate | A–G | audit distribuce, licence, migrace, regresní a výkonová kvalifikace, uživatelský návod | spuštění na čistých Windows x64 pod standardním účtem, obnova zálohy, konečná vizuální kontrola, schválené vydání a changelog |
+
+UI strukturální historie ve fázi F má výslovně vybírat mapovací kontext přechodu a používat ChangesForRevision. Souhrnný výběr podle pořadí UUID zůstává pouze historickou projekcí katalogu.
 
 Produkční umístění bude `src/RadimHub.XmlProcessing`, `src/RadimHub.XmlFeeds` a `src/Modules/XmlFeedExplorer/XmlFeedExplorer.Module`. Testy knihoven patří do `tests/RadimHub.XmlProcessing.Tests` a `tests/RadimHub.XmlFeeds.Tests`. Projekty vzniknou v etapě prvního konzumenta. XmlFeeds závisí na XmlProcessing, obě knihovny explicitně vypnou zděděné UseWindowsForms a cílí net10.0. WinForms adaptér obdrží ModuleContext přes Contracts a předá službám abstrakci kořene a tokeny. ID XmlFeedExplorer vyhovuje obecnému pravidlu HubPaths. Modul předá API 1 a ComponentVersion.Of(typeof(XmlFeedExplorerModule)) ze svého sestavení.
 

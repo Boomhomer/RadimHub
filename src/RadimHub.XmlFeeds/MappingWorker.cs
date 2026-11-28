@@ -48,11 +48,18 @@ public sealed partial class WorkerClient
         return new(exchange.Queue.Reader,Run(),stop);
     }
 
-    private sealed class MappingExchange
+    private abstract class WorkerExchange
+    {
+        internal abstract string Magic {get;}
+        internal byte[] RequestBytes=[];
+        internal abstract Task<VerifiedXml> Receive(Stream pipe,byte[] header,long maximum,WorkerProgress live,CancellationToken ct);
+    }
+
+    private sealed class MappingExchange : WorkerExchange
     {
         internal readonly Channel<MappedRecord> Queue=Channel.CreateBounded<MappedRecord>(new BoundedChannelOptions(4)
             {SingleReader=true,SingleWriter=true,AllowSynchronousContinuations=false,FullMode=BoundedChannelFullMode.Wait});
-        internal readonly byte[] RequestBytes;
+        internal override string Magic => "RHM2";
         private readonly MappingRequest request;
         internal MappingResult? Result;
         internal MappingExchange(MappingRequest original)
@@ -69,7 +76,7 @@ public sealed partial class WorkerClient
         {
             if (!ok) throw new InvalidDataException("MappingProtocol");
         }
-        internal async Task<VerifiedXml> Receive(Stream pipe,byte[] header,long maximum,WorkerProgress live,CancellationToken ct)
+        internal override async Task<VerifiedXml> Receive(Stream pipe,byte[] header,long maximum,WorkerProgress live,CancellationToken ct)
         {
             byte[] identity=new byte[20];
             await pipe.ReadExactlyAsync(identity,ct).ConfigureAwait(false);

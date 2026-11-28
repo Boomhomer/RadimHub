@@ -77,7 +77,7 @@ public sealed partial class FeedCatalog
                 """);
             version = 1;
         }
-        else if (version is not (1 or 2 or 3 or 4) || app != ApplicationId) throw new InvalidDataException("UnknownCatalog");
+        else if (version is not (1 or 2 or 3 or 4 or 5) || app != ApplicationId) throw new InvalidDataException("UnknownCatalog");
         if (version == 1)
         {
             // v1 never recorded whether sensitive settings came from a local decision or an import.
@@ -93,7 +93,8 @@ public sealed partial class FeedCatalog
             version=2;
         }
         if (version==2) { MigrateMapping(s); version=3; }
-        if (version==3) MigrateObservations(s);
+        if (version==3) { MigrateObservations(s); version=4; }
+        if (version==4) MigrateIndex(s);
         if (!Equals(s.One("PRAGMA quick_check"),"ok") || s.One("PRAGMA foreign_key_check") != null)
             throw new InvalidDataException("DamagedCatalog");
         s.Tx.Commit();
@@ -101,6 +102,8 @@ public sealed partial class FeedCatalog
         s.Tx = null;
         if (!Equals(s.One("PRAGMA journal_mode=WAL"),"wal")) throw new IOException("WalUnavailable");
     }
+
+    internal Session OpenIndexSession() => new(connection);
 
     internal T Use<T>(Func<Session,T> action, bool write = true)
     {
@@ -120,7 +123,12 @@ public sealed partial class FeedCatalog
     }
     public void SaveGroup(FeedGroup group) => Use(s => { Group(s,group); return true; });
     public void RemoveGroup(Guid id) => Use(s => { s.Exec("DELETE FROM FeedGroups WHERE id=$p0",id.ToString()); return true; });
-    public void RemoveFeed(Guid id) => Use(s => { s.Exec("DELETE FROM Feeds WHERE id=$p0",id.ToString()); return true; });
+    public void RemoveFeed(Guid id) => Use(s =>
+    {
+        s.Exec("DELETE FROM FeedGenerations WHERE feed=$p0 AND state='Deleted'",id.ToString());
+        s.Exec("DELETE FROM Feeds WHERE id=$p0",id.ToString());
+        return true;
+    });
     private static bool NeedsApproval(Source src) => src.TrustNetwork || src.PublicHttp ||
         src.RedirectOrigins is { Length: > 0 } || (src.Kind != SourceKind.Http &&
         (Paths.LexicalPath(src.Location).StartsWith(@"\\") || src.Location.Contains('~')));

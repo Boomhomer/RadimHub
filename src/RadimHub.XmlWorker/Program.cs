@@ -11,6 +11,16 @@ try
     input.ReadExactly(header);
     long maximum = BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(20));
     if (maximum is < 1 or > (2L << 30)) return 2;
+    if (header.AsSpan(0,4).SequenceEqual("RHI1"u8))
+    {
+        var request=MappingWire.Decode<IndexRequest>(ReadRequest(input));
+        request.Validate();
+        using var buffered=new BufferedStream(output,65536);
+        buffered.Write(header,0,20);
+        buffered.Flush();
+        IndexExtraction.Run(input,buffered,maximum,request);
+        return 0;
+    }
     if (header.AsSpan(0,4).SequenceEqual("RHM2"u8)) return Map(input,output,header,maximum);
     if (!header.AsSpan(0,4).SequenceEqual("RHB1"u8)) return 2;
     output.Write(header,0,20);
@@ -28,15 +38,20 @@ try
 catch (OutOfMemoryException) { return 77; }
 catch (Exception) { return 78; }
 
-static int Map(Stream input,Stream output,byte[] header,long maximum)
+static byte[] ReadRequest(Stream input)
 {
     Span<byte> size=stackalloc byte[4];
     input.ReadExactly(size);
     int length=BinaryPrimitives.ReadInt32LittleEndian(size);
-    if (length is <1 or >MappingWire.RequestLimit) return 78;
+    if (length is <1 or >MappingWire.RequestLimit) throw new InvalidDataException("RequestBudget");
     var data=new byte[length];
     input.ReadExactly(data);
-    var request=MappingWire.Decode<MappingRequest>(data);
+    return data;
+}
+
+static int Map(Stream input,Stream output,byte[] header,long maximum)
+{
+    var request=MappingWire.Decode<MappingRequest>(ReadRequest(input));
     MappingRules.Validate(request);
     output.Write(header,0,20);
     var wire=new MappingWire(output,request.OutputBudget);

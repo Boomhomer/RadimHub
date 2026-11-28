@@ -11,7 +11,9 @@ internal static class MappingChecks
 {
     private static string Hash(byte[] data)=>Convert.ToHexString(SHA256.HashData(data));
     private static MappingField Field(string name,string selector)=>new(Guid.NewGuid(),name,selector);
-    internal const string DropObservationTables="DROP TABLE ObservationChanges; DROP TABLE ObservationRevisions; "+
+    internal const string DropIndexTables="DROP TABLE ValueTrigram; DROP TABLE ValueFTS; DROP TABLE IndexedValues; "+
+        "DROP TABLE Records; DROP TABLE StructurePaths; DROP TABLE GenerationPins; DROP TABLE FeedGenerations;";
+    internal const string DropObservationTables=DropIndexTables+"DROP TABLE ObservationChanges; DROP TABLE ObservationRevisions; "+
         "DROP TABLE StructureObservations; DROP TABLE FeedAcquisitions;";
     internal const string DropMappingTables=DropObservationTables+"DROP TABLE StructureComparisons; DROP TABLE StructureHistory; "+
         "DROP TABLE MappingRevisions; DROP TABLE MappingProfiles; DROP TABLE SemanticCategories;";

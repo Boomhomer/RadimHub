@@ -12,6 +12,7 @@ if (args.Length == 0)
     using var output = Console.OpenStandardOutput();
     byte[] header = new byte[28];
     input.ReadExactly(header);
+    if(header.AsSpan(0,4).SequenceEqual("RHI1"u8)) return IndexChecks.Fault(header,input,output);
     if(header.AsSpan(0,4).SequenceEqual("RHM2"u8)) return MappingChecks.FaultReply(header,input,output);
     int mode = input.ReadByte();
     if (mode == 'X') return 31;
@@ -45,12 +46,40 @@ if (args.Length == 0)
     return 0;
 }
 if (!File.Exists("RadimHub.slnx") || !Directory.Exists(".git")) throw new IOException("RepositoryRootRequired");
+if (args is ["index-pin",var pinCatalog,var pinFeed])
+{
+    var library=new FeedCatalog(pinCatalog);
+    var lease=library.OpenNavigation(new([Guid.Parse(pinFeed)]),TimeSpan.FromSeconds(10));
+    if (lease.Generations.Count!=1) return 1;
+    Environment.Exit(94);
+}
+if (args is ["index-crash",var childWorker,var childCatalog,var childFeed])
+{
+    await new FeedIndex(new FeedCatalog(childCatalog),new WorkerClient(Path.GetFullPath(childWorker)))
+        .BuildAsync(Guid.Parse(childFeed),new(RadimHub.XmlProcessing.IndexMode.Structural));
+    return 0;
+}
 if (args is ["crash", var workerFile, var catalogPath, var feedId])
 {
     var library = new FeedCatalog(catalogPath);
     await new FeedAcquirer(library,new WorkerClient(Path.GetFullPath(workerFile))).AcquireAsync(Guid.Parse(feedId),
         p => { if (p.ProvisionalRoot != null) Environment.Exit(93); });
     return 1;
+}
+if (args is ["index-bench-search" or "index-bench-distribution",var searchRun])
+{
+    if (!Guid.TryParseExact(searchRun,"N",out _)) throw new ArgumentException("RunId");
+    string runRoot=Path.GetFullPath(Path.Combine("artifacts/xml-index/runs",searchRun));
+    if(args[0]=="index-bench-search") IndexBench.Search(runRoot);
+    else IndexBench.Distribution(runRoot);
+    return 0;
+}
+if (args is ["index-bench-build",var indexWorker,var sizeText,var runName])
+{
+    if (!Guid.TryParseExact(runName,"N",out _)) throw new ArgumentException("RunId");
+    await IndexBench.Build(Path.GetFullPath(Path.Combine("artifacts/xml-index/runs",runName)),
+        new WorkerClient(Path.GetFullPath(indexWorker)),int.Parse(sizeText));
+    return 0;
 }
 string parent = Path.GetFullPath("artifacts/xml-feeds/runs");
 Paths.CheckLinks(parent);
@@ -60,7 +89,8 @@ Directory.CreateDirectory(dir);
 var worker = new WorkerClient(Path.GetFullPath(args[1]));
 try
 {
-    if (args[0]=="c1") await HistoryHardening.Run(dir,worker);
+    if (args[0]=="index") await IndexChecks.Run(dir,worker,Path.GetFullPath(args[1]));
+    else if (args[0]=="c1") await HistoryHardening.Run(dir,worker);
     else if (args[0]=="mapping-bench") await MappingBench.Run(dir,worker,int.Parse(args[2]));
     else if (args[0]=="mapping") await MappingChecks.Run(dir,worker);
     else if (args[0] == "b1") await Hardening.Run(dir,worker);

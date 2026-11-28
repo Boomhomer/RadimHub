@@ -9,13 +9,15 @@ public sealed record MappingFooter(string Hash,long Bytes,long Nodes,int Paths,M
     double WritingMs=0,double SubtreeEvaluationMs=0);
 
 // Shared wire format. Readers check physical, logical and session lengths before retaining payloads.
-public sealed class MappingWire(Stream pipe,int budget)
+public sealed class MappingWire(Stream pipe,long budget,long frameLimit = long.MaxValue, byte lastType = MappingWire.Failure)
 {
+    public MappingWire(Stream pipe,int budget) : this(pipe,(long)budget) { }
     public const int RequestLimit=128*1024;
     private const int Fragment=16384, MessageLimit=1024*1024;
-    public const byte Record=1,Path=2,End=3,Progress=4,Failure=5;
+    public const byte Record=1,Path=2,End=3,Progress=4,Failure=5,Statistics=6;
     private static readonly JsonSerializerOptions Json=new(){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow};
     public long Transferred {get;private set;}
+    public long Frames {get;private set;}
     private long writeTicks;
     public double WritingMs => writeTicks*1000d/Stopwatch.Frequency;
     private readonly byte[] header=new byte[6];
@@ -25,7 +27,9 @@ public sealed class MappingWire(Stream pipe,int budget)
     private void Count(int n)
     {
         if (n<1 || n>Fragment || n+6>budget-Transferred) throw new InvalidDataException("OutputBudget");
-        Transferred+=n+6;
+        if (Frames>=frameLimit) throw new InvalidDataException("FrameBudget");
+        Frames++;
+        Transferred=checked(Transferred+n+6);
     }
     public void Write<T>(byte type,T value)
     {
@@ -54,7 +58,7 @@ public sealed class MappingWire(Stream pipe,int budget)
             await pipe.ReadExactlyAsync(header,ct).ConfigureAwait(false);
             int n=BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(2));
             Count(n);
-            if (header[0] is <Record or >Failure || header[1]>1 || (type!=0 && header[0]!=type) ||
+            if (header[0]<Record || header[0]>lastType || header[1]>1 || (type!=0 && header[0]!=type) ||
                 n>MessageLimit-message.Length || (header[1]==0 && n!=Fragment)) throw new InvalidDataException("MappingProtocol");
             type=header[0];
             int offset=(int)message.Length;

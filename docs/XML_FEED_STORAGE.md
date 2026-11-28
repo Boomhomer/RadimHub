@@ -2,7 +2,7 @@
 
 ## Katalog mapování a pozorování
 
-Aktuální schéma má user_version 4. Migrace 3 → 4 přidává prázdnou evidenci akvizic, pozorování, mapovacích kontextů a přechodů. Původní profily a porovnání verze 3 jsou zachované. Pád transakce nebo chyba DDL vrátí celou migraci. Novější neznámou verzi katalog odmítne.
+Aktuální schéma má user_version 5. Migrace 4 → 5 doplňuje obnovitelné tabulky indexu, vyhledávání a krátkodobé připnutí. Popis skutečných tabulek, vlastnictví a přepnutí generací je v [dokumentaci indexu](XML_FEED_INDEXING.md). Migrace 3 → 4 přidává prázdnou evidenci akvizic, pozorování, mapovacích kontextů a přechodů. Původní profily a porovnání verze 3 jsou zachované. Pád transakce nebo chyba DDL vrátí celou migraci. Novější neznámou verzi katalog odmítne.
 
 MappingProfiles váže stabilní ProfileId na feed. MappingRevisions vynucuje unikátní dvojici profilu a pořadového čísla. Každá revize má vlastní UUID a úplnou definici včetně stabilních FieldId. Strukturální historie má vlastní UUID a unikátní klíč (FeedId, SHA-256, verze algoritmu). Záznam může přežít odstranění fyzického XML i všech budoucích indexů. Porovnání identifikuje předchozí a současné pozorování a volitelnou mapovací revizi. Opakované ověření stejných bajtů kontroluje shodu uložených statistik. Výslovné smazání feedu smaže jeho vlastní definice a historii.
 
@@ -48,7 +48,7 @@ Veškeré vlastní soubory modulu vznikají pod ModuleContext.DataDirectory. Ces
 
 ## Relační model
 
-Následující návrh je pro novou databázi. Zapnout foreign_keys na každém spojení. ID entit jsou UUID, technické ID řádku hodnoty je INTEGER PRIMARY KEY pro vazbu na FTS5. Generace i verze mapování jsou po zveřejnění neměnné.
+Následující původní návrh popisuje také budoucí Update Engine. Konkrétní schéma 5 a jeho rozdíly v pojmenování klíčů uvádí dokumentace indexu výše. Zapnout foreign_keys na každém spojení. ID entit jsou UUID, technické ID řádku hodnoty je INTEGER PRIMARY KEY pro vazbu na FTS5. Generace i verze mapování jsou po zveřejnění neměnné.
 
 | Tabulka | Identita, vazby a pravidla |
 |---|---|
