@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Microsoft.Data.Sqlite;
 
 namespace RadimHub.XmlFeeds;
 
@@ -85,8 +86,12 @@ public sealed class FeedAcquirer
             await journal.Recover(stage,ct);
         }
     }
-    public async Task<Acquisition> AcquireAsync(Guid feedId, Action<AcquisitionProgress>? progress = null,
-        CancellationToken cancellation = default, WorkerProgress? live = null,bool force=false,Action<Guid>? onSource=null)
+    public Task<Acquisition> AcquireAsync(Guid feedId, Action<AcquisitionProgress>? progress = null,
+        CancellationToken cancellation = default, WorkerProgress? live = null,bool force=false,Action<Guid>? onSource=null) =>
+        Acquire(feedId,progress,cancellation,live,force,onSource,null);
+
+    internal async Task<Acquisition> Acquire(Guid feedId,Action<AcquisitionProgress>? progress,
+        CancellationToken cancellation,WorkerProgress? live,bool force,Action<Guid>? onSource,Func<Source,long>? stagingBudget)
     {
         using var total = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         total.CancelAfter(limits.Total);
@@ -95,7 +100,8 @@ public sealed class FeedAcquirer
         await Recover(ct);
         var state = catalog.Load(feedId);
         if (!state.Definition.Enabled) throw new AcquisitionException("Inactive");
-        catalog.Attempt(state,"Running");
+        try {catalog.Attempt(state,"Running");}
+        catch(SqliteException e) when(e.SqliteErrorCode==13) {throw new AcquisitionException("AuditStorageFull");}
         string? fallback = null;
         try
         {
@@ -110,7 +116,7 @@ public sealed class FeedAcquirer
                     fallback ??= "ApprovalRequired";
                     continue;
                 }
-                try { return await AcquireSource(state,source,fallback,progress,ct,live,force); }
+                try { return await AcquireSource(state,source,fallback,progress,ct,live,force,stagingBudget); }
                 catch (Exception ex) when (!ct.IsCancellationRequested && IsSourceFailure(ex))
                 {
                     string reason = Reason(ex);
@@ -123,7 +129,8 @@ public sealed class FeedAcquirer
         catch (Exception ex)
         {
             string reason = cancellation.IsCancellationRequested ? "Canceled" : ct.IsCancellationRequested ? "Timeout" : Reason(ex);
-            catalog.Attempt(state,reason);
+            try {catalog.Attempt(state,reason);}
+            catch(SqliteException e) when(e.SqliteErrorCode==13) {throw new AcquisitionException("AuditStorageFull");}
             cancellation.ThrowIfCancellationRequested();
             if (ct.IsCancellationRequested) throw new TimeoutException("AcquisitionTimeout");
             throw new AcquisitionException(reason);
@@ -157,7 +164,7 @@ public sealed class FeedAcquirer
     }
 
     private async Task<Acquisition> AcquireSource(FeedState state,Source source,string? fallback,
-        Action<AcquisitionProgress>? progress,CancellationToken ct, WorkerProgress? live,bool force)
+        Action<AcquisitionProgress>? progress,CancellationToken ct, WorkerProgress? live,bool force,Func<Source,long>? stagingBudget)
     {
         var validator = force?null:catalog.Validation(source.Id);
         using var validated = validator==null?null:await TryValidationSnapshot(validator.Hash,ct);
@@ -178,10 +185,17 @@ public sealed class FeedAcquirer
             Transfer transfer;
             VerifiedXml result;
             string candidate = raw;
-            using (var download = journal.Create(raw))
+            FileStream? download = null;
+            long maximum = limits.InputBytes;
+            try
             {
-                transfer = await adapter.Copy(source,download,validator,ct);
-                download.Position = 0;
+                transfer = await adapter.Copy(source,length=>{
+                    maximum = Math.Min(limits.InputBytes,stagingBudget?.Invoke(source)??limits.InputBytes);
+                    if(maximum<1 || length>maximum) throw new AcquisitionException("TransferDiskBudget");
+                    download=journal.Create(raw);
+                    return (download,maximum);
+                },validator,ct);
+                if(download!=null) download.Position=0;
                 if (transfer.Unchanged)
                 {
                     if(validated==null || validator==null) throw new InvalidDataException("UnverifiedNotModified");
@@ -191,19 +205,20 @@ public sealed class FeedAcquirer
                 }
                 else if (source.Archive == ArchiveKind.None)
                 {
-                    download.Flush(true);
+                    download!.Flush(true);
                     result = await Verify(download);
                 }
                 else
                 {
                     candidate = expanded;
                     using var xml = journal.Create(expanded);
-                    await Archives.Expand(source,download,xml,limits,ct);
+                    await Archives.Expand(source,download!,xml,limits,ct,stagingBudget==null?null:maximum);
                     xml.Flush(true);
                     xml.Position = 0;
                     result = await Verify(xml);
                 }
             }
+            finally {download?.Dispose();}
             string cache = Cache(result.Hash);
             string? publishedStage = null;
             if (!transfer.Unchanged)
@@ -233,7 +248,12 @@ public sealed class FeedAcquirer
             var success = new Acquisition(source.Id,result.Hash,result.Bytes,result.Nodes,result.Paths,DateTimeOffset.UtcNow,
                 transfer.Modified,fallback,transfer.Unchanged);
             using var published=File.OpenRead(cache);
-            return catalog.Success(state,success,transfer.Endpoint == null ? null : new(result.Hash,transfer.Endpoint,transfer.ETag,transfer.Modified),publishedStage,WorkJournal.Identity(published));
+            try
+            {
+                return catalog.Success(state,success,transfer.Endpoint == null ? null :
+                    new(result.Hash,transfer.Endpoint,transfer.ETag,transfer.Modified),publishedStage,WorkJournal.Identity(published));
+            }
+            catch(SqliteException e) when(e.SqliteErrorCode==13) {throw new AcquisitionException("AuditStorageFull");}
         }
         finally
         {

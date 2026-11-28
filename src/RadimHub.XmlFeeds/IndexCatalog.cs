@@ -183,8 +183,9 @@ public sealed partial class FeedCatalog
         return new(path,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
     }
 
-    internal void ClearIndexRows(long generation,CancellationToken cancellation=default,Action<Session>? limitWrite=null)
+    internal void ClearIndexRows(long generation,CancellationToken cancellation=default,Action<Session>? limitWrite=null,Action? onFirstBatchCommitted=null)
     {
+        cancellation.ThrowIfCancellationRequested();
         if (Use(s=>s.One("SELECT state FROM FeedGenerations WHERE g=$p0",generation),false) is not ("Failed" or "Canceled" or "Deleting"))
             throw new InvalidOperationException("GenerationInUseOrMissing");
         while(Use(s=>{
@@ -198,7 +199,11 @@ public sealed partial class FeedCatalog
                 """,generation);
             s.Exec("DELETE FROM Records WHERE g=$p0 AND ordinal IN ("+slice+")",generation);
             return (long)s.One("SELECT changes()")!>0;
-        })) {}
+        }))
+        {
+            onFirstBatchCommitted?.Invoke();
+            onFirstBatchCommitted=null;
+        }
         // Older interrupted batches can already have queued shared bodies. Discard those intents without touching FTS.
         while(Use(s=>{
             cancellation.ThrowIfCancellationRequested();
@@ -231,6 +236,7 @@ public sealed partial class FeedCatalog
             return true;
         })) {}
         Use(s=>{
+            cancellation.ThrowIfCancellationRequested();
             limitWrite?.Invoke(s);
             s.Exec("DELETE FROM GenerationOrigins WHERE g=$p0",generation);
             s.Exec("DELETE FROM StructurePaths WHERE g=$p0 AND NOT EXISTS(SELECT 1 FROM IndexBodies WHERE g=$p0)",generation);
@@ -276,9 +282,13 @@ public sealed partial class FeedCatalog
         using var lease=IndexWriterLock();
         DeleteGenerationUnderLock(generation);
     }
-    internal void DeleteGenerationUnderLock(Guid generation)
+    internal void DeleteGenerationUnderLock(Guid generation,CancellationToken cancellation=default,
+        Action<Session>? limitWrite=null,Action? onFirstBatchCommitted=null)
     {
+        cancellation.ThrowIfCancellationRequested();
         var g=Use(s=>{
+            cancellation.ThrowIfCancellationRequested();
+            limitWrite?.Invoke(s);
             s.Exec("DELETE FROM GenerationPins WHERE expires<=unixepoch()");
             var key=s.One("""
                 SELECT g FROM FeedGenerations f WHERE id=$p0 AND state IN ('Retired','Ready','Failed','Canceled')
@@ -291,6 +301,6 @@ public sealed partial class FeedCatalog
             s.Exec("UPDATE FeedGenerations SET state='Deleting' WHERE g=$p0",found);
             return found;
         });
-        ClearIndexRows(g);
+        ClearIndexRows(g,cancellation,limitWrite,onFirstBatchCommitted);
     }
 }

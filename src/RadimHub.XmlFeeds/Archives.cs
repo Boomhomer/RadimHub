@@ -44,17 +44,22 @@ internal static class Archives
         throw new InvalidDataException("ZipDirectory");
     }
 
-    internal static async Task Expand(Source s, Stream input, Stream output, AcquisitionLimits limits, CancellationToken token)
+    internal static async Task Expand(Source s, Stream input, Stream output, AcquisitionLimits limits, CancellationToken token, long? diskLimit=null)
     {
         long bytes = 0;
         long compressed = input.Length;
         var crc = new Crc32();
         byte[] block = new byte[65536];
+        void CheckLength(long length)
+        {
+            Require(length <= limits.XmlBytes && (decimal)length <= (decimal)compressed*limits.Ratio);
+            if(diskLimit is long available && length>available) throw new AcquisitionException("TransferDiskBudget");
+        }
         async Task Emit(int n)
         {
             token.ThrowIfCancellationRequested();
             bytes += n;
-            Require(bytes <= limits.XmlBytes && (decimal)bytes <= (decimal)compressed*limits.Ratio);
+            CheckLength(bytes);
             crc.Update(new ArraySegment<byte>(block,0,n));
             await output.WriteAsync(block.AsMemory(0,n),token);
         }
@@ -67,7 +72,7 @@ internal static class Archives
             Require(matches.Length == 1);
             var item = matches[0];
             compressed = item.CompressedLength;
-            Require(item.Length <= limits.XmlBytes && (decimal)item.Length <= (decimal)compressed*limits.Ratio);
+            CheckLength(item.Length);
             using var content = item.Open();
             int n;
             while ((n = await content.ReadAsync(block,token)) != 0) await Emit(n);

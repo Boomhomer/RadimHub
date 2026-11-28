@@ -8,6 +8,7 @@ public sealed record UpdateProgress(Guid Feed,Guid Attempt,string Stage,long Byt
 
 internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
 {
+    internal const long AuditReserveBytes=64<<10;
     internal async Task<UpdateAttempt> Run(Guid id,Guid request,Guid feed,UpdateOperation operation,Action<UpdateProgress> progress,CancellationToken ct)
     {
         var state=catalog.Load(feed);
@@ -15,9 +16,12 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
         var initial=catalog.ActiveGeneration(feed);
         var a=new UpdateAttempt(id,feed,operation,DateTimeOffset.UtcNow,state.Revision,initial){RequestId=request};
         void Stage(string name,long bytes=0)=>progress(new(feed,id,name,bytes));
-        catalog.StoreAttempt(a);
         try
         {
+            var drive=new DriveInfo(Path.GetPathRoot(catalog.Root)!);
+            if(drive.AvailableFreeSpace<AuditReserveBytes) return NoAuditSpace(a);
+            try {catalog.StoreAttempt(a);}
+            catch(SqliteException e) when(e.SqliteErrorCode==13){return NoAuditSpace(a);}
             var budget=policy.Budgets??new();
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(budget.Total);
@@ -26,12 +30,13 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
                 throw new InvalidOperationException("AutomaticDisabled");
             long ExternalBytes()=>new[]{"snapshots","staging"}.Sum(name=>new DirectoryInfo(Paths.DirectoryUnder(catalog.Root,name))
                 .EnumerateFiles("*",new EnumerationOptions{RecurseSubdirectories=true,AttributesToSkip=FileAttributes.ReparsePoint,IgnoreInaccessible=false}).Sum(f=>f.Length));
-            long library=new DirectoryInfo(Paths.DirectoryUnder(catalog.Root,"library")).EnumerateFiles().Sum(f=>f.Length);
-            long headroom=Math.Min(policy.WorkspaceBytes-ExternalBytes()-library,
-                new DriveInfo(Path.GetPathRoot(catalog.Root)!).AvailableFreeSpace-budget.FreeReserve);
-            long transferLimit=Math.Min(budget.InputBytes,(headroom-65536)/2);
-            if(transferLimit<1) throw new InvalidDataException("DiskBudget");
-            var acquirer=new FeedAcquirer(catalog,worker,new(){XmlBytes=transferLimit,InputBytes=transferLimit,
+            long StagingBudget(Source source)
+            {
+                long library=new DirectoryInfo(Paths.DirectoryUnder(catalog.Root,"library")).EnumerateFiles().Sum(f=>f.Length);
+                long headroom=Math.Min(policy.WorkspaceBytes-ExternalBytes()-library,drive.AvailableFreeSpace-budget.FreeReserve);
+                return (headroom-AuditReserveBytes)/(source.Archive==ArchiveKind.None?1:2);
+            }
+            var acquirer=new FeedAcquirer(catalog,worker,new(){XmlBytes=budget.InputBytes,InputBytes=budget.InputBytes,
                 WorkerMiB=budget.WorkerMiB,WorkerTime=budget.Total,Total=budget.Total});
             var clock=Stopwatch.StartNew();
             var receipt=state.LastSuccess;
@@ -40,7 +45,8 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
             if(operation is not (UpdateOperation.Reindex or UpdateOperation.Full))
             {
                 Stage("SourceCheck");
-                receipt=await acquirer.AcquireAsync(feed,p=>Stage("Acquisition",p.Bytes),token,force:operation==UpdateOperation.Fetch,onSource:source=>a=a with {Source=source}).ConfigureAwait(false);
+                receipt=await acquirer.Acquire(feed,p=>Stage("Acquisition",p.Bytes),token,null,operation==UpdateOperation.Fetch,
+                    source=>a=a with {Source=source},StagingBudget).ConfigureAwait(false);
                 a=a with {CheckedAt=receipt.At};
             }
             if(receipt==null) throw new InvalidOperationException("NoSnapshot");
@@ -71,8 +77,8 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
             Stage("Index");
             clock.Restart();
             long libraryLimit=Math.Min(budget.DiskBytes,policy.WorkspaceBytes-ExternalBytes());
-            if(libraryLimit<65536) throw new InvalidDataException("DiskBudget");
-            budget=budget with {DiskBytes=libraryLimit};
+            if(libraryLimit<AuditReserveBytes) throw new InvalidDataException("IndexDiskBudget");
+            budget=budget with {DiskBytes=libraryLimit,FreeReserve=Math.Max(budget.FreeReserve,AuditReserveBytes)};
             var built=await new FeedIndex(catalog,worker).Build(feed,definition,budget,token,incremental?initial:null,id).ConfigureAwait(false);
             a=a with {Candidate=built.Identity.GenerationId,Changes=built.Changes,WireBytes=built.WireBytes,BuildMs=clock.Elapsed.TotalMilliseconds};
             if(built.Identity.Hash!=receipt.Hash || built.Identity.AcquisitionId!=receipt.AcquisitionId)
@@ -104,9 +110,15 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
             a=a with {State=result,Ended=DateTimeOffset.UtcNow,ResultGeneration=initial,
                 Diagnostic=Reason(ex),Cleanup=ex.Data["CleanupFailure"] as string,
                 Compatible=ex is IndexMappingException?false:a.Compatible,Fields=(ex as IndexMappingException)?.FieldIssues.ToArray()};
-            try {return catalog.StoreAttempt(a);} catch(SqliteException) {return a with {Cleanup=a.Cleanup??"AuditPending"};}
+            try {return catalog.StoreAttempt(a);}
+            catch(SqliteException e) when(e.SqliteErrorCode==13) {return NoAuditSpace(a) with {Cleanup=a.Cleanup??"AuditPending"};}
+            catch(SqliteException) {return a with {Cleanup=a.Cleanup??"AuditPending"};}
         }
     }
+    private static UpdateAttempt NoAuditSpace(UpdateAttempt a)=>a with {
+        State=UpdateState.Failed,Ended=DateTimeOffset.UtcNow,ResultGeneration=a.Previous,
+        Diagnostic="AuditStorageFull",Cleanup="AuditPending"};
+
     private async Task<UpdateAttempt> Maintain(UpdateAttempt a,UpdatePolicy policy,FeedAcquirer acquirer,
         Action<UpdateProgress> progress,CancellationToken token)
     {
@@ -114,7 +126,8 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
         try
         {
             progress(new(a.Feed,a.Id,"Maintenance"));
-            await catalog.MaintainAsync(a.Feed,policy.Retention??new(),acquirer,token).ConfigureAwait(false);
+            await catalog.MaintainAsync(a.Feed,policy.Retention??new(),acquirer,token,
+                ()=>progress(new(a.Feed,a.Id,"MaintenanceBatch"))).ConfigureAwait(false);
         }
         catch(Exception ex){a=a with {Cleanup=Reason(ex)};}
         a=a with {MaintenanceMs=watch.Elapsed.TotalMilliseconds};
@@ -128,7 +141,7 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
         AcquisitionException e=>e.Message,
         OperationCanceledException=>"CanceledOrDeadline",TimeoutException=>"Timeout",
         IOException e when (e.HResult&65535) is 32 or 33=>"WriterBusy",
-        IOException=>"IO",InvalidDataException {Message:"DiskBudget" or "SnapshotCorrupt" or "IndexIntegrity" or "SnapshotOwnershipChanged"} e=>e.Message,
-        InvalidOperationException {Message:"UpdateConflict" or "ActivationConflict" or "BaseChanged" or "DefinitionChanged" or "AutomaticDisabled" or "ConfirmedMappingRequired"} e=>e.Message,
+        IOException=>"IO",InvalidDataException {Message:"DiskBudget" or "IndexDiskBudget" or "MaintenanceDiskBudget" or "SnapshotCorrupt" or "IndexIntegrity" or "SnapshotOwnershipChanged"} e=>e.Message,
+        InvalidOperationException {Message:"UpdateConflict" or "ActivationConflict" or "BaseChanged" or "DefinitionChanged" or "AutomaticDisabled" or "AuditStorageFull" or "ConfirmedMappingRequired"} e=>e.Message,
         _=>"UpdateFailed"};
 }

@@ -6,10 +6,17 @@ public sealed record MaintenanceResult(int Generations,int Snapshots,long Releas
 
 public sealed partial class FeedCatalog
 {
-    internal async Task<MaintenanceResult> MaintainAsync(Guid feed,RetentionPolicy policy,FeedAcquirer acquisition,CancellationToken ct)
+    internal async Task<MaintenanceResult> MaintainAsync(Guid feed,RetentionPolicy policy,FeedAcquirer acquisition,CancellationToken ct,Action? onFirstBatchCommitted=null)
     {
         using var publishing=await acquisition.Lock(ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
         using var writing=IndexWriterLock();
+        var drive=new DriveInfo(Path.GetPathRoot(Root)!);
+        void CheckDisk()
+        {
+            if(drive.AvailableFreeSpace<UpdateRunner.AuditReserveBytes)
+                throw new InvalidDataException("MaintenanceDiskBudget");
+        }
         int generations=0,snapshots=0;
         long released=0;
         var cutoff=DateTimeOffset.UtcNow.AddDays(-policy.Days).ToString("O");
@@ -30,7 +37,7 @@ public sealed partial class FeedCatalog
         foreach(string id in candidates)
         {
             ct.ThrowIfCancellationRequested();
-            try {DeleteGenerationUnderLock(Guid.Parse(id));generations++;}
+            try {DeleteGenerationUnderLock(Guid.Parse(id),ct,_=>CheckDisk(),onFirstBatchCommitted);generations++;}
             catch(InvalidOperationException e) when(e.Message=="GenerationInUseOrMissing") {}
         }
         const string protectedHash="""
@@ -51,6 +58,7 @@ public sealed partial class FeedCatalog
         {
             ct.ThrowIfCancellationRequested();
             if(hash.Length!=64 || !hash.All(char.IsAsciiHexDigit)) throw new InvalidDataException("SnapshotId");
+            CheckDisk();
             string? identity=Use(s=>{
                 s.Exec($"UPDATE SnapshotFiles AS b SET state='Deleting' WHERE hash=$p0 AND {protectedHash}",hash);
                 return Equals(s.One("SELECT changes()"),1L)?s.One("SELECT identity FROM SnapshotFiles WHERE hash=$p0",hash) as string:null;
@@ -64,6 +72,7 @@ public sealed partial class FeedCatalog
                 {
                     if(WorkJournal.Identity(file)!=identity || Convert.ToHexString(await SHA256.HashDataAsync(file,ct))!=hash)
                         throw new InvalidDataException("SnapshotOwnershipChanged");
+                    ct.ThrowIfCancellationRequested();
                     long length=file.Length;
                     WorkJournal.Delete(file);
                     released+=length;
@@ -72,6 +81,7 @@ public sealed partial class FeedCatalog
             Use(s=>{s.Exec("UPDATE SnapshotFiles SET state='Missing' WHERE hash=$p0 AND identity=$p1",hash,identity);return true;});
             snapshots++;
         }
+        ct.ThrowIfCancellationRequested();
         using var session=OpenIndexSession();
         using var c=session.Command("PRAGMA wal_checkpoint(PASSIVE)");
         using var r=c.ExecuteReader();

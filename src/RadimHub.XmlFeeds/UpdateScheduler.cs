@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using Microsoft.Data.Sqlite;
 
 namespace RadimHub.XmlFeeds;
 
@@ -18,10 +18,13 @@ public sealed class UpdateScheduler : IAsyncDisposable
         internal Guid PendingAttempt;
         internal DateTimeOffset Enqueued;
     }
+    private sealed record SourceSignal(long Revision,DateTimeOffset At);
+    private const int QueueLimit=256;
     private readonly object gate=new();
     private readonly List<Job> queue=[];
-    private readonly Dictionary<(Guid,string),FileSystemWatcher> watchers=[];
-    private readonly Dictionary<Guid,DateTimeOffset> signals=[];
+    private readonly Dictionary<(Guid Feed,string Path,long Revision),FileSystemWatcher> watchers=[];
+    private readonly Dictionary<Guid,long> watchedRevisions=[];
+    private readonly Dictionary<Guid,SourceSignal> signals=[];
     private readonly SemaphoreSlim pulse=new(0,1);
     private readonly CancellationTokenSource stop=new();
     private readonly FileStream coordinator,dbHandle;
@@ -73,7 +76,10 @@ public sealed class UpdateScheduler : IAsyncDisposable
         lock(gate)
         {
             ObjectDisposedException.ThrowIf(stop.IsCancellationRequested,this);
-            if(feeds.Count(f=>Find(f,operation)==null)+queue.Count>256) throw new InvalidOperationException("QueueFull");
+            int additions=feeds.Count(f=>Find(f,operation)==null);
+            if(additions+queue.Count>QueueLimit) throw new InvalidOperationException("QueueFull");
+            if(additions>0 && new DriveInfo(Path.GetPathRoot(Catalog.Root)!).AvailableFreeSpace<UpdateRunner.AuditReserveBytes)
+                throw new InvalidOperationException("AuditStorageFull");
             var result=new List<UpdateTicket>();
             foreach(var feed in feeds)
             {
@@ -83,7 +89,12 @@ public sealed class UpdateScheduler : IAsyncDisposable
                     job=new(feed,operation);
                     job.PendingAttempt=job.Ticket;
                     job.Enqueued=DateTimeOffset.UtcNow;
-                    Catalog.StoreAttempt(Waiting(job,UpdateState.Queued));
+                    try {Catalog.StoreAttempt(Waiting(job,UpdateState.Queued));}
+                    catch(SqliteException e) when(e.SqliteErrorCode==13)
+                    {
+                        job.Cancel.Dispose();
+                        throw new InvalidOperationException("AuditStorageFull",e);
+                    }
                     queue.Add(job);
                 }
                 result.Add(new(job.Ticket,feed,operation,job.Done.Task));
@@ -92,7 +103,7 @@ public sealed class UpdateScheduler : IAsyncDisposable
             return result;
         }
     }
-    private Job? Find(Guid feed,UpdateOperation op)=>running?.Feed==feed && running.Operation==op?running:
+    private Job? Find(Guid feed,UpdateOperation op)=>running?.Feed==feed && running.Operation==op && !running.Done.Task.IsCompleted?running:
         queue.FirstOrDefault(j=>j.Feed==feed && j.Operation==op);
     public UpdateQueueItem[] Queue()
     {
@@ -124,10 +135,16 @@ public sealed class UpdateScheduler : IAsyncDisposable
         while(!stop.IsCancellationRequested)
         {
             Job? job;
+            SourceSignal? claimed=null;
             lock(gate)
             {
                 job=queue.Where(j=>j.Due<=DateTimeOffset.UtcNow).OrderBy(j=>j.Operation==UpdateOperation.Automatic).FirstOrDefault();
-                if(job!=null){queue.Remove(job);running=job;}
+                if(job!=null)
+                {
+                    queue.Remove(job);
+                    running=job;
+                    if(job.Operation==UpdateOperation.Automatic) signals.TryGetValue(job.Feed,out claimed);
+                }
             }
             if(job==null)
             {
@@ -140,6 +157,12 @@ public sealed class UpdateScheduler : IAsyncDisposable
             {
                 if(verifyAgain) { _=new FeedCatalog(Catalog.Root);verifyAgain=false; }
                 var report=await runner.Run(job.PendingAttempt,job.Ticket,job.Feed,job.Operation,p=>{
+                    if(p.Stage=="SourceCheck" && claimed!=null)
+                    {
+                        lock(gate)
+                            if(signals.TryGetValue(job.Feed,out var latest) && ReferenceEquals(latest,claimed))
+                                signals.Remove(job.Feed);
+                    }
                     try {Progress?.Invoke(p);}catch(Exception){ScheduleDiagnostic="ProgressObserver";}
                 },job.Cancel.Token);
                 verifyAgain=report.Diagnostic is "Sqlite11" or "Sqlite26" or "IndexIntegrity";
@@ -147,7 +170,11 @@ public sealed class UpdateScheduler : IAsyncDisposable
                 lock(gate)
                 {
                     retry=!job.Cancel.IsCancellationRequested && !stop.IsCancellationRequested && job.Retries<policy.Retries &&
+                        queue.Count<QueueLimit && (job.Operation!=UpdateOperation.Automatic || policy.Automatic) &&
                         (report.State==UpdateState.Unavailable || report.Diagnostic=="WriterBusy");
+                    var earliest=DateTimeOffset.UtcNow.AddSeconds(policy.MinimumSeconds);
+                    foreach(var pending in queue.Where(j=>j.Feed==job.Feed && j.Operation==UpdateOperation.Automatic))
+                        if(pending.Due<earliest) pending.Due=earliest;
                     if(retry)
                     {
                         job.Due=DateTimeOffset.UtcNow.AddSeconds(Math.Max(policy.MinimumSeconds,1<<++job.Retries));
@@ -158,6 +185,11 @@ public sealed class UpdateScheduler : IAsyncDisposable
                     }
                     else job.Done.TrySetResult(report);
                 }
+            }
+            catch(SqliteException e) when(e.SqliteErrorCode==13)
+            {
+                retry=false;
+                job.Done.TrySetException(new InvalidOperationException("AuditStorageFull",e));
             }
             catch(Exception e){retry=false;job.Done.TrySetException(e);}
             finally {lock(gate){if(!retry){running=null;job.Cancel.Dispose();}}}
@@ -178,11 +210,23 @@ public sealed class UpdateScheduler : IAsyncDisposable
             } while(await timer.WaitForNextTickAsync(stop.Token));
         }
         catch(OperationCanceledException) when(stop.IsCancellationRequested){}
+        catch(ObjectDisposedException) when(stop.IsCancellationRequested){}
     }
+    internal bool SignalSourceChange(Guid feed,long revision)
+    {
+        lock(gate)
+        {
+            if(stop.IsCancellationRequested || !watchedRevisions.TryGetValue(feed,out var current) || current!=revision)
+                return false;
+            signals[feed]=new(revision,DateTimeOffset.UtcNow);
+            return true;
+        }
+    }
+
     private void Refresh(bool opening)
     {
         var now=DateTimeOffset.UtcNow;
-        var desired=new HashSet<(Guid,string)>();
+        var desired=new HashSet<(Guid Feed,string Path,long Revision)>();
         foreach(var feed in Catalog.Select(all:true))
         {
             if(stop.IsCancellationRequested) return;
@@ -196,25 +240,44 @@ public sealed class UpdateScheduler : IAsyncDisposable
                 if(!policy.Triggers.HasFlag(folder?UpdateTrigger.FolderChanged:UpdateTrigger.FileChanged)) continue;
                 string dir=folder?src.Location:Path.GetDirectoryName(src.Location)!;
                 string filter=folder?src.Pattern:Path.GetFileName(src.Location);
-                var key=(feed,dir+"|"+filter);desired.Add(key);
+                var key=(feed,dir+"|"+filter,state.Revision);desired.Add(key);
+                lock(gate)
+                {
+                    if(signals.TryGetValue(feed,out var pending) && pending.Revision!=state.Revision)
+                        signals[feed]=new(state.Revision,DateTimeOffset.UtcNow);
+                    watchedRevisions[feed]=state.Revision;
+                }
                 if(watchers.ContainsKey(key) || !Directory.Exists(dir)) continue;
                 var watcher=new FileSystemWatcher(dir,filter);
-                void Signal(){lock(gate){if(!stop.IsCancellationRequested) signals[feed]=DateTimeOffset.UtcNow;}}
+                void Signal()=>SignalSourceChange(feed,state.Revision);
                 watcher.Changed+=(_,_)=>Signal();watcher.Created+=(_,_)=>Signal();watcher.Renamed+=(_,_)=>Signal();
                 watcher.Deleted+=(_,_)=>Signal();watcher.Error+=(_,_)=>Signal();
                 watchers.Add(key,watcher);watcher.EnableRaisingEvents=true;
             }
             bool signal;
-            lock(gate){signal=signals.TryGetValue(feed,out var last) && now-last>=TimeSpan.FromSeconds(policy.MinimumSeconds);}
+            lock(gate)
+            {
+                if(running?.Feed==feed || Find(feed,UpdateOperation.Automatic)!=null) continue;
+                signal=signals.TryGetValue(feed,out var last) && last.Revision==state.Revision &&
+                    now-last.At>=TimeSpan.FromSeconds(policy.MinimumSeconds);
+            }
             var attempt=Catalog.UpdateHistory(feed,1).FirstOrDefault();
             if(attempt?.Ended is {} ended && now-ended<TimeSpan.FromSeconds(policy.MinimumSeconds)) continue;
             bool interval=policy.Triggers.HasFlag(UpdateTrigger.Interval) && (attempt==null || now-attempt.Started>=TimeSpan.FromMinutes(policy.IntervalMinutes));
             if(!signal && (!interval || attempt is {State:UpdateState.Review} && attempt.Revision==state.Revision) &&
                 !(opening && policy.Triggers.HasFlag(UpdateTrigger.Open))) continue;
-            Enqueue(new([feed]),UpdateOperation.Automatic);
-            lock(gate) signals.Remove(feed);
+            try {Enqueue(new([feed]),UpdateOperation.Automatic);}
+            catch(InvalidOperationException ex) when(ex.Message=="QueueFull"){ScheduleDiagnostic="QueueFull";}
         }
         foreach(var key in watchers.Keys.Except(desired).ToArray()){watchers[key].Dispose();watchers.Remove(key);}
+        var revisions=desired.Select(k=>(k.Feed,k.Revision)).ToHashSet();
+        lock(gate)
+        {
+            foreach(var (feed,revision) in watchedRevisions.ToArray())
+                if(!revisions.Contains((feed,revision))) watchedRevisions.Remove(feed);
+            foreach(var (feed,signal) in signals.ToArray())
+                if(!revisions.Contains((feed,signal.Revision))) signals.Remove(feed);
+        }
     }
     public Task StopAsync()
     {

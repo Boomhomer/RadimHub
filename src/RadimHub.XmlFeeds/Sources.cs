@@ -9,12 +9,13 @@ namespace RadimHub.XmlFeeds;
 internal sealed record Transfer(DateTimeOffset? Modified, string? Endpoint = null, string? ETag = null, bool Unchanged = false);
 internal interface ISourceAdapter
 {
-    Task<Transfer> Copy(Source source, Stream staging, Validator? validator, CancellationToken token);
+    // The caller owns the stream. Ask for staging only when a response has a body to copy.
+    Task<Transfer> Copy(Source source, Func<long?, (Stream Stream, long Limit)> staging, Validator? validator, CancellationToken token);
 }
 
 internal sealed class CopyPolicy(AcquisitionLimits limits, Action<AcquisitionProgress>? progress)
 {
-    internal async Task<long> Copy(Stream input, Stream output, long maximum, string stage, CancellationToken token)
+    internal async Task<long> Copy(Stream input, Stream output, long maximum, string stage, CancellationToken token, bool diskLimited = false)
     {
         byte[] buffer = new byte[65536];
         long total = 0, reported = 0;
@@ -27,7 +28,11 @@ internal sealed class CopyPolicy(AcquisitionLimits limits, Action<AcquisitionPro
             catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new TimeoutException("IdleTimeout"); }
             idle.CancelAfter(Timeout.InfiniteTimeSpan);
             if (n == 0) return total;
-            if (n > maximum-total) throw new InvalidDataException("ByteLimit");
+            if (n > maximum-total)
+            {
+                if (diskLimited) throw new AcquisitionException("TransferDiskBudget");
+                throw new InvalidDataException("ByteLimit");
+            }
             await output.WriteAsync(buffer.AsMemory(0,n),token).ConfigureAwait(false);
             total += n;
             if (total-reported >= 1<<20) { progress?.Invoke(new(stage,total)); reported = total; }
@@ -37,7 +42,7 @@ internal sealed class CopyPolicy(AcquisitionLimits limits, Action<AcquisitionPro
 
 internal sealed class FileSource(AcquisitionLimits limits, CopyPolicy copy) : ISourceAdapter
 {
-    public async Task<Transfer> Copy(Source s, Stream staging, Validator? validator, CancellationToken token)
+    public async Task<Transfer> Copy(Source s, Func<long?, (Stream Stream, long Limit)> staging, Validator? validator, CancellationToken token)
     {
         if (s.ApprovalRequired) throw new InvalidOperationException("ApprovalRequired");
         string path = Path.GetFullPath(s.Location);
@@ -62,15 +67,16 @@ internal sealed class FileSource(AcquisitionLimits limits, CopyPolicy copy) : IS
         long length = input.Length;
         var modified = File.GetLastWriteTimeUtc(path);
         if (length > limits.InputBytes) throw new InvalidDataException("ByteLimit");
-        long copied = await copy.Copy(input,staging,limits.InputBytes,"Copying",token);
+        var (output, maximum) = staging(length);
+        long copied = await copy.Copy(input,output,maximum,"Copying",token,maximum<limits.InputBytes);
         if (copied != length || input.Length != length || File.GetLastWriteTimeUtc(path) != modified)
             throw new IOException("SourceChanged");
         if (Paths.Network(path))
         {
             using var reopened = File.OpenRead(path);
             byte[] check = await SHA256.HashDataAsync(reopened,token);
-            staging.Position = 0;
-            byte[] received = await SHA256.HashDataAsync(staging,token);
+            output.Position = 0;
+            byte[] received = await SHA256.HashDataAsync(output,token);
             if (!check.SequenceEqual(received)) throw new IOException("SourceChanged");
         }
         return new(modified);
@@ -122,7 +128,7 @@ internal sealed class HttpSource(AcquisitionLimits limits, CopyPolicy copy, Secr
         throw new HttpRequestException("DestinationUnavailable");
     }
 
-    public async Task<Transfer> Copy(Source s, Stream staging, Validator? validator, CancellationToken token)
+    public async Task<Transfer> Copy(Source s, Func<long?, (Stream Stream, long Limit)> staging, Validator? validator, CancellationToken token)
     {
         if (s.ApprovalRequired) throw new InvalidOperationException("ApprovalRequired");
         var initial = new Uri(s.Location);
@@ -185,8 +191,9 @@ internal sealed class HttpSource(AcquisitionLimits limits, CopyPolicy copy, Secr
                 if (response.StatusCode != HttpStatusCode.OK) throw new HttpRequestException("HttpStatus",null,response.StatusCode);
                 long? length = response.Content.Headers.ContentLength;
                 if (length > limits.InputBytes) throw new InvalidDataException("ByteLimit");
+                var (output, maximum) = staging(length);
                 using var body = await response.Content.ReadAsStreamAsync(token);
-                long actual = await copy.Copy(body,staging,limits.InputBytes,"Downloading",token);
+                long actual = await copy.Copy(body,output,maximum,"Downloading",token,maximum<limits.InputBytes);
                 if (length != null && actual != length) throw new EndOfStreamException();
                 return new(response.Content.Headers.LastModified,endpoint,response.Headers.ETag?.ToString());
             }

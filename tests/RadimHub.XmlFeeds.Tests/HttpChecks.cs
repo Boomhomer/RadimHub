@@ -131,7 +131,7 @@ internal static class HttpChecks
         var signed = new Source(Guid.NewGuid(),SourceKind.Http,first.Origin,TrustNetwork:true,PrivateQuery:true,
             SecretId:vault.Store(new(Query:"key=canary",Path:"/private/feed")));
         using var signedBody = new MemoryStream();
-        await adapter.Copy(signed,signedBody,null,default);
+        await adapter.Copy(signed,_=>(signedBody,limits.InputBytes),null,default);
         Checks.That(Encoding.UTF8.GetString(signedBody.ToArray())=="<signed/>","private URL path and query");
         foreach (var mode in new[] { RadimHub.XmlFeeds.Authentication.Basic,RadimHub.XmlFeeds.Authentication.Bearer })
         {
@@ -139,10 +139,10 @@ internal static class HttpChecks
                 Auth:mode,SecretId:id,RedirectOrigins:[second.Origin]);
             using var output = new MemoryStream();
             if (mode == RadimHub.XmlFeeds.Authentication.Basic)
-                await Checks.Fails<HttpRequestException>(()=>new HttpSource(limits,new(limits,null),vault).Copy(source,output,null,default));
-            await adapter.Copy(source,output,null,default);
+                await Checks.Fails<HttpRequestException>(()=>new HttpSource(limits,new(limits,null),vault).Copy(source,_=>(output,limits.InputBytes),null,default));
+            await adapter.Copy(source,_=>(output,limits.InputBytes),null,default);
             Checks.That(initial==(mode==RadimHub.XmlFeeds.Authentication.Basic?"Basic dXNlcjpwYXNz":"Bearer test-canary") && forwarded==null,"redirect auth");
-            await Checks.Fails<InvalidDataException>(()=>adapter.Copy(source with {RedirectOrigins=[]},output,null,default));
+            await Checks.Fails<InvalidDataException>(()=>adapter.Copy(source with {RedirectOrigins=[]},_=>(output,limits.InputBytes),null,default));
         }
     }
 }

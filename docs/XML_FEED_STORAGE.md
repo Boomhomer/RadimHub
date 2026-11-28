@@ -14,7 +14,7 @@ JSON verze 3 nese audit potvrzení a volitelnou historii včetně časů, pořad
 
 ## Fyzická retence snapshotů
 
-Schéma 6 eviduje dostupnost a záměr odstranění v SnapshotFiles. Implementace používá koordinované zámky, kontrolu původního handle a smazání pomocí téhož handle. Výsledek obnoví idempotentně i po pádu mezi smazáním a potvrzením. [Aktuální politika retence a ochrana referencí](XML_FEED_UPDATES.md)
+Schéma 6 eviduje dostupnost a záměr odstranění v SnapshotFiles. Implementace používá koordinované zámky, kontrolu původního handle a smazání pomocí téhož handle. Výsledek obnoví idempotentně i po pádu mezi smazáním a potvrzením. Při rušení SQL úklidu zůstane v Deleting pouze nedokončená generace a čekající záměry chrání sdílená těla. Počítají se i samostatně potvrzené dávky. Zápisy údržby potřebují základní rezervu svazku a mohou využít uvolněné stránky i tehdy, když rozpočet přenosu nebo nového indexu nestačí. [Aktuální politika retence a ochrana referencí](XML_FEED_UPDATES.md)
 
 ### Návrhová východiska D1
 
