@@ -37,7 +37,9 @@ RecordPath seskupuje celý podstrom vybraného elementu. V nesémantických rež
 
 `FeedCatalog.ObserveGeneration(generationId)` předává dokončené strukturální statistiky existující evidenci C1. Ověří stav Ready, Active nebo Retired, algoritmus a počet cest. Vrací `IndexObservation` s identitou generace, `StructureSnapshot` (hash, algoritmus, úplnost) a u sémantického indexu výsledek kompatibility potvrzené revize. Explicitní volání lze zopakovat po pádu i pro starší akvizici. Pořadí historie určuje akvizice. Chyba indexace je dostupná přes `GenerationStatus.FailureKind`, bezpečný důvod přes `Diagnostic`. `IndexMappingException.FieldIssues` zachycuje diagnostiku při prvním nekompatibilním záznamu. Soukromý staging není podkladem pro dokončené pozorování.
 
-## Schéma 5
+## Schéma 5 a migrace na 6
+
+Fáze E převádí vlastnictví detailů a hodnot do IndexBodies a vytváří členství Records. Následující tabulka zachycuje původní schéma 5. Sémantická podmnožina polí bez explicitního filtru má částečné pokrytí. Při stránkování značí SearchEnd.Maximum další dostupné shody za limitem a Exhausted skutečné vyčerpání. [Současný model a pořadí dotazů](XML_FEED_INCREMENTAL_INDEXING.md)
 
 Migrace 4 → 5 vytváří pouze nové tabulky a indexy ve stávající transakci katalogu. Starší migrace na ni navazují. Všechny krátké transakce používají stejnou WAL databázi. JSON export verze 3 přenáší konfiguraci a volitelnou strukturální historii.
 
@@ -82,7 +84,7 @@ stateDiagram-v2
 
 Režimy Words, Phrase a WordPrefix vyžadují CaseSensitive=false. Unicode61 s remove_diacritics 2 najde například „Žlutý kůň“ dotazem „zluty kun“. Přesné hledání i běžný prefix drží diakritiku. CaseSensitive=false používá invariantní velká písmena a NFC. Substring zachovává diakritiku a dovoluje obě politiky velikosti písmen. FTS dotaz se skládá z citovaných literálů s escapovanými uvozovkami. Uživatelské operátory, názvy polí a SQL text se nevkládají do příkazů.
 
-Relevance rozlišuje celou normalizovanou hodnotu, začátek, souvislý výskyt a ostatní tokenové shody. Rowid rozhoduje rovnost. Volba SearchOrder.ValueId řadí i fulltextové výsledky přímo podle rowid. Skóre je nezávislé na počtu dokumentů ostatních generací. `Query(...).Next()` posouvá kurzor podle poslední dvojice skóre/rowid. Každý kurzor používá jeden spotřebitel. Stránka má nejvýše 1 000 hodnot, celý kurzor nanejvýš milion. Časový rozpočet platí pro jednotlivé načtení stránky, standardně 15 s a nejvýše 5 minut. SQLite progress handler kontroluje deadline i uvnitř dotazu.
+Relevance rozlišuje celou normalizovanou hodnotu, začátek, souvislý výskyt a ostatní tokenové shody. Rovnost relevance rozlišuje generace, ordinal a fyzický rowid. Volba SearchOrder.ValueId řadí i fulltextové výsledky přímo podle rowid. Skóre je nezávislé na počtu dokumentů ostatních generací. `Query(...).Next()` posouvá kurzor podle posledního klíče vráceného výsledku. Každý kurzor používá jeden spotřebitel. Stránka má nejvýše 1 000 hodnot, celý kurzor nanejvýš milion. Časový rozpočet platí pro jednotlivé načtení stránky, standardně 15 s a nejvýše 5 minut. SQLite progress handler kontroluje deadline i uvnitř dotazu.
 
 `SearchOptions.PageBytes` je standardně 1 MiB, povolený rozsah je 1 KiB až 16 MiB. Do rozpočtu výsledku se započte 512 B pro metadata, UTF-16 délka kategorie v bajtech a dvojnásobek uložených UTF-8 bajtů cesty a hodnoty. Řadicí dotaz předává délky. Text se načte až pro přijaté výsledky. První samostatně nadlimitní shoda si ponechá identitu a sloupce, které se vejdou (přednost má cesta). Prázdný řetězec s `ValueOmitted` nebo `PathOmitted` znamená celý vynechaný sloupec. `ReadValue(hit.Identity, hit.Ordinal, hit.ValueId, ct)` načte úplnou uloženou hodnotu v platné připnuté relaci. Volající pokračuje přes `Next()` až do `IsComplete` nebo prázdné stránky. Krátká stránka může skončit na objemovém limitu. Kurzor posune klíč jen o vydané řádky.
 

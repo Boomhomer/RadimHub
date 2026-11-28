@@ -14,7 +14,7 @@ public sealed record Source(Guid Id, SourceKind Kind, string Location, ArchiveKi
 public sealed record Feed(Guid Id, string Name, Source[] Sources, Guid[] Groups, string? Description = null,
     bool Enabled = true, bool Fallback = true, int? UpdateIntervalMinutes = null);
 public sealed record FeedGroup(Guid Id, string Name);
-public sealed record Configuration(int Version, FeedGroup[] Groups, Feed[] Feeds,MappingBackup? Mapping=null);
+public sealed record Configuration(int Version, FeedGroup[] Groups, Feed[] Feeds,MappingBackup? Mapping=null,[property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] PolicyEntry[]? Policies=null);
 public sealed record Acquisition(Guid SourceId, string Hash, long Bytes, long Nodes, int Paths,
     DateTimeOffset At, DateTimeOffset? SourceModified, string? FallbackReason, bool NotModified, Guid? AcquisitionId=null);
 public sealed record FeedState(Feed Definition, long Revision, Acquisition? LastSuccess, string? LastResult,

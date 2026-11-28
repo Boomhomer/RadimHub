@@ -1,0 +1,134 @@
+using System.Diagnostics;
+using Microsoft.Data.Sqlite;
+using RadimHub.XmlProcessing;
+
+namespace RadimHub.XmlFeeds;
+
+public sealed record UpdateProgress(Guid Feed,Guid Attempt,string Stage,long Bytes=0);
+
+internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
+{
+    internal async Task<UpdateAttempt> Run(Guid id,Guid request,Guid feed,UpdateOperation operation,Action<UpdateProgress> progress,CancellationToken ct)
+    {
+        var state=catalog.Load(feed);
+        var policy=catalog.GetUpdatePolicy(feed);
+        var initial=catalog.ActiveGeneration(feed);
+        var a=new UpdateAttempt(id,feed,operation,DateTimeOffset.UtcNow,state.Revision,initial){RequestId=request};
+        void Stage(string name,long bytes=0)=>progress(new(feed,id,name,bytes));
+        catalog.StoreAttempt(a);
+        try
+        {
+            var budget=policy.Budgets??new();
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(budget.Total);
+            var token=timeout.Token;
+            if(operation==UpdateOperation.Automatic && (!policy.Automatic || !state.Definition.Enabled))
+                throw new InvalidOperationException("AutomaticDisabled");
+            long ExternalBytes()=>new[]{"snapshots","staging"}.Sum(name=>new DirectoryInfo(Paths.DirectoryUnder(catalog.Root,name))
+                .EnumerateFiles("*",new EnumerationOptions{RecurseSubdirectories=true,AttributesToSkip=FileAttributes.ReparsePoint,IgnoreInaccessible=false}).Sum(f=>f.Length));
+            long library=new DirectoryInfo(Paths.DirectoryUnder(catalog.Root,"library")).EnumerateFiles().Sum(f=>f.Length);
+            long headroom=Math.Min(policy.WorkspaceBytes-ExternalBytes()-library,
+                new DriveInfo(Path.GetPathRoot(catalog.Root)!).AvailableFreeSpace-budget.FreeReserve);
+            long transferLimit=Math.Min(budget.InputBytes,(headroom-65536)/2);
+            if(transferLimit<1) throw new InvalidDataException("DiskBudget");
+            var acquirer=new FeedAcquirer(catalog,worker,new(){XmlBytes=transferLimit,InputBytes=transferLimit,
+                WorkerMiB=budget.WorkerMiB,WorkerTime=budget.Total,Total=budget.Total});
+            var clock=Stopwatch.StartNew();
+            var receipt=state.LastSuccess;
+            if(receipt==null && operation is (UpdateOperation.Reindex or UpdateOperation.Full))
+                return catalog.Finish(a with {State=UpdateState.PendingIndex,Diagnostic="NoSnapshot"},null,token);
+            if(operation is not (UpdateOperation.Reindex or UpdateOperation.Full))
+            {
+                Stage("SourceCheck");
+                receipt=await acquirer.AcquireAsync(feed,p=>Stage("Acquisition",p.Bytes),token,force:operation==UpdateOperation.Fetch,onSource:source=>a=a with {Source=source}).ConfigureAwait(false);
+                a=a with {CheckedAt=receipt.At};
+            }
+            if(receipt==null) throw new InvalidOperationException("NoSnapshot");
+            a=a with {Acquisition=receipt.AcquisitionId,Source=receipt.SourceId,Hash=receipt.Hash,Bytes=receipt.Bytes,AcquireMs=clock.Elapsed.TotalMilliseconds};
+            catalog.StoreAttempt(a);
+            var active=catalog.ActiveIndex(feed,token);
+            var revision=policy.Definition.RevisionId is Guid r?catalog.LoadRevision(r):null;
+            var definition=FeedIndex.Normalize(policy.Definition,revision);
+            bool compatible=active is {} b && b.Valid && b.Algorithm is 1 or 2 &&
+                FeedCatalog.Pack(FeedIndex.Normalize(b.Definition,revision))==FeedCatalog.Pack(definition);
+            bool same=compatible && active!.Value.Identity.Hash==receipt.Hash;
+            a=a with {Mapping=revision?.RevisionId};
+            if(operation==UpdateOperation.Check && !same)
+                return catalog.Finish(a with {State=UpdateState.PendingIndex},null,token);
+            if(same && operation is not (UpdateOperation.Full or UpdateOperation.Reindex))
+            {
+                using(var verified=await acquirer.OpenSnapshotAsync(receipt.Hash,token))
+                {
+                    var profile=catalog.ObserveGeneration(active!.Value.Identity.GenerationId);
+                    a=catalog.Finish(a with {State=UpdateState.Unchanged,Strategy=UpdateStrategy.Skip,Profile=profile.Profile.Id,
+                        Compatible=profile.Compatibility?.Compatible},null,token);
+                }
+                return operation==UpdateOperation.Check?a:await Maintain(a,policy,acquirer,progress,token);
+            }
+            bool incremental=compatible && active!.Value.Algorithm==2 && operation!=UpdateOperation.Full && !policy.PreferFull && catalog.PreferReuse(feed,definition,budget);
+            a=a with {Strategy=incremental?UpdateStrategy.Incremental:UpdateStrategy.Full};
+            catalog.StoreAttempt(a);
+            Stage("Index");
+            clock.Restart();
+            long libraryLimit=Math.Min(budget.DiskBytes,policy.WorkspaceBytes-ExternalBytes());
+            if(libraryLimit<65536) throw new InvalidDataException("DiskBudget");
+            budget=budget with {DiskBytes=libraryLimit};
+            var built=await new FeedIndex(catalog,worker).Build(feed,definition,budget,token,incremental?initial:null,id).ConfigureAwait(false);
+            a=a with {Candidate=built.Identity.GenerationId,Changes=built.Changes,WireBytes=built.WireBytes,BuildMs=clock.Elapsed.TotalMilliseconds};
+            if(built.Identity.Hash!=receipt.Hash || built.Identity.AcquisitionId!=receipt.AcquisitionId)
+                throw new InvalidOperationException("UpdateConflict");
+            Stage("Analysis");
+            clock.Restart();
+            var observation=catalog.ObserveGeneration(built.Identity.GenerationId);
+            var comparison=initial is Guid before && active?.Valid==true?SchemaDiff.Compare(
+                catalog.ObserveGeneration(before).Profile,observation.Profile,revision):null;
+            var severity=comparison?.Changes.Select(x=>x.Severity).Concat(observation.Compatibility?.Issues.Select(i=>i.Severity)??[])
+                .DefaultIfEmpty(Severity.Information).Max()??observation.Compatibility?.Issues.Select(i=>i.Severity).DefaultIfEmpty().Max();
+            a=a with {Profile=observation.Profile.Id,Difference=severity,Compatible=observation.Compatibility?.Compatible,
+                AnalyzeMs=clock.Elapsed.TotalMilliseconds};
+            if(severity>=Severity.Review)
+                return catalog.Finish(a with {State=UpdateState.Review,Diagnostic=severity.ToString()},null,token);
+            Stage("Activation");
+            using(var verified=await acquirer.OpenSnapshotAsync(receipt.Hash,token))
+                a=catalog.Finish(a with {State=UpdateState.Current},built.Identity,token);
+            return await Maintain(a,policy,acquirer,progress,token);
+        }
+        catch(Exception ex)
+        {
+            var result=ex switch {
+                OperationCanceledException when ct.IsCancellationRequested=>UpdateState.Canceled,
+                XmlProcessingException {Code:"IncompatibleMapping"}=>UpdateState.Review,
+                AcquisitionException e when e.Message is "SourceMissing" or "HttpUnavailable" or "IO" or "Timeout" or "HTTP429" || e.Message.StartsWith("HTTP5",StringComparison.Ordinal)=>UpdateState.Unavailable,
+                InvalidOperationException {Message:"UpdateConflict" or "ActivationConflict" or "BaseChanged" or "DefinitionChanged"}=>UpdateState.Stale,
+                _=>UpdateState.Failed};
+            a=a with {State=result,Ended=DateTimeOffset.UtcNow,ResultGeneration=initial,
+                Diagnostic=Reason(ex),Cleanup=ex.Data["CleanupFailure"] as string,
+                Compatible=ex is IndexMappingException?false:a.Compatible,Fields=(ex as IndexMappingException)?.FieldIssues.ToArray()};
+            try {return catalog.StoreAttempt(a);} catch(SqliteException) {return a with {Cleanup=a.Cleanup??"AuditPending"};}
+        }
+    }
+    private async Task<UpdateAttempt> Maintain(UpdateAttempt a,UpdatePolicy policy,FeedAcquirer acquirer,
+        Action<UpdateProgress> progress,CancellationToken token)
+    {
+        var watch=Stopwatch.StartNew();
+        try
+        {
+            progress(new(a.Feed,a.Id,"Maintenance"));
+            await catalog.MaintainAsync(a.Feed,policy.Retention??new(),acquirer,token).ConfigureAwait(false);
+        }
+        catch(Exception ex){a=a with {Cleanup=Reason(ex)};}
+        a=a with {MaintenanceMs=watch.Elapsed.TotalMilliseconds};
+        try {catalog.StoreAttempt(a);} catch(SqliteException) { /* activation is already durable */ }
+        return a;
+    }
+
+    internal static string Reason(Exception ex)=>ex switch {
+        SqliteException e=>$"Sqlite{e.SqliteErrorCode}",
+        XmlProcessingException e=>e.Code,
+        AcquisitionException e=>e.Message,
+        OperationCanceledException=>"CanceledOrDeadline",TimeoutException=>"Timeout",
+        IOException e when (e.HResult&65535) is 32 or 33=>"WriterBusy",
+        IOException=>"IO",InvalidDataException {Message:"DiskBudget" or "SnapshotCorrupt" or "IndexIntegrity" or "SnapshotOwnershipChanged"} e=>e.Message,
+        InvalidOperationException {Message:"UpdateConflict" or "ActivationConflict" or "BaseChanged" or "DefinitionChanged" or "AutomaticDisabled" or "ConfirmedMappingRequired"} e=>e.Message,
+        _=>"UpdateFailed"};
+}

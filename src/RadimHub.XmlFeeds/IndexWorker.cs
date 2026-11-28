@@ -117,7 +117,7 @@ public sealed partial class WorkerClient
                         var row=MappingWire.Decode<ExtractedRecord>(data);
                         Check(seen.Count==0 && ++records<=request.Records && row.Path>0 && row.Path<=paths.Count &&
                             paths[row.Path-1].Kind==NodeKind.Element && row.Occurrence==totals.GetValueOrDefault(row.Path)+1 &&
-                            row.Values.Length<=2048 && row.Fields.Length==fields.Length && row.Detail.Length is >0 and <=342 &&
+                            row.ContentHash is { Length:64 } digest && digest.All(char.IsAsciiHexDigit) && row.Values.Length<=2048 && row.Fields.Length==fields.Length && row.Detail.Length is >0 and <=342 &&
                             row.Detail[0].Path==row.Path && row.Detail[0].Occurrence==row.Occurrence &&
                             row.Detail.All(d=>d.Path>0 && d.Path<=paths.Count && d.Occurrence>0 && d.Text?.Length is not >8192));
                         totals[row.Path]=row.Occurrence;

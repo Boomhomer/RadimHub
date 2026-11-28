@@ -58,6 +58,14 @@ if (args is ["index-pin",var pinCatalog,var pinFeed])
     if (lease.Generations.Count!=1) return 1;
     Environment.Exit(94);
 }
+if(args is ["update-crash",var executable,var directory,var target])
+{
+    var catalog=new FeedCatalog(directory);
+    var feed=Guid.Parse(target);
+    await new FeedIndex(catalog,new WorkerClient(executable)).BuildAsync(feed,new(RadimHub.XmlProcessing.IndexMode.Full,IndexBench.RowPath),
+        new(){BatchRecords=16},reuseGeneration:catalog.ActiveGeneration(feed));
+    return 0;
+}
 if (args is ["index-crash",var childWorker,var childCatalog,var childFeed])
 {
     await new FeedIndex(new FeedCatalog(childCatalog),new WorkerClient(Path.GetFullPath(childWorker)))
@@ -87,6 +95,14 @@ if (args is ["index-bench-build",var indexWorker,var sizeText,var runName])
     return 0;
 }
 string parent = Path.GetFullPath("artifacts/xml-feeds/runs");
+if(args is ["updates-large-resume",var resumeWorker,var runId])
+{
+    if(!Guid.TryParseExact(runId,"N",out _)) throw new ArgumentException("RunId");
+    string run=Path.Combine(parent,runId);
+    Paths.CheckLinks(run);
+    await UpdateBench.Run(run,new WorkerClient(Path.GetFullPath(resumeWorker)),large:true,resume:true);
+    return 0;
+}
 Paths.CheckLinks(parent);
 Directory.CreateDirectory(parent);
 string dir = Path.Combine(parent,Guid.NewGuid().ToString("N"));
@@ -94,7 +110,10 @@ Directory.CreateDirectory(dir);
 var worker = new WorkerClient(Path.GetFullPath(args[1]));
 try
 {
-    if (args[0]=="d1") await IndexHardening.Run(dir,worker);
+    if(args[0]=="update-recovery") await UpdateRecovery.Run(dir,worker,Path.GetFullPath(args[1]));
+    else if(args[0]=="updates") await UpdateChecks.Run(dir,worker);
+    else if(args[0] is "updates-bench" or "updates-large") await UpdateBench.Run(dir,worker,args[0]=="updates-large");
+    else if (args[0]=="d1") await IndexHardening.Run(dir,worker);
     else if (args[0] is "index" or "index-search") await IndexChecks.Run(dir,worker,Path.GetFullPath(args[1]),args[0]=="index-search");
     else if (args[0]=="c1") await HistoryHardening.Run(dir,worker);
     else if (args[0]=="mapping-bench") await MappingBench.Run(dir,worker,int.Parse(args[2]));

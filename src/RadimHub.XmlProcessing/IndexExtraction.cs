@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace RadimHub.XmlProcessing;
@@ -27,7 +30,7 @@ public sealed record IndexRequest(string Hash, IndexMode Mode, string? RecordPat
 public sealed record DetailEvent(int Path, long Occurrence, bool Closing, string? Text);
 public sealed record ScalarValue(int Path, string Text);
 public sealed record ExtractedRecord(int Path,long Occurrence,DetailEvent[] Detail,bool Limited,
-    ScalarValue[] Values,FieldValues[] Fields);
+    ScalarValue[] Values,FieldValues[] Fields,string? ContentHash=null);
 public sealed record IndexPath(int Id,NodePath Path);
 public sealed class IndexMappingException(FieldIssue[] issues) : XmlProcessingException("IncompatibleMapping")
 {
@@ -41,6 +44,24 @@ public sealed class IndexExtraction : IXmlEventSink
 {
     private sealed class Record(int path,long occurrence)
     {
+        internal readonly IncrementalHash Digest=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        internal long TextBytes;
+        internal void Text(ReadOnlySpan<char> text)
+        {
+            var bytes=MemoryMarshal.AsBytes(text);
+            Digest.AppendData(bytes);
+            TextBytes+=bytes.Length;
+        }
+        // Fixed-size suffix makes each event unambiguous independent of parser chunk boundaries.
+        internal void Event(byte kind,byte[] pathDigest)
+        {
+            Span<byte> suffix=stackalloc byte[9];
+            BinaryPrimitives.WriteInt64LittleEndian(suffix,TextBytes);
+            suffix[8]=kind;
+            Digest.AppendData(pathDigest);
+            Digest.AppendData(suffix);
+            TextBytes=0;
+        }
         internal readonly int Path=path;
         internal readonly long Occurrence=occurrence;
         internal readonly List<DetailEvent> Detail=[];
@@ -66,6 +87,7 @@ public sealed class IndexExtraction : IXmlEventSink
     private readonly IndexRequest request;
     private readonly MappingWire wire;
     private readonly Dictionary<string,int> paths=new(StringComparer.Ordinal);
+    private readonly List<byte[]> pathDigests=[];
     private readonly HashSet<string> selected;
     private readonly HashSet<Guid>? enabledFields;
     private readonly Stack<(NodeAddress Node, Record? Owner,bool Root)> elements=new();
@@ -93,6 +115,7 @@ public sealed class IndexExtraction : IXmlEventSink
         if (!paths.TryGetValue(key,out int id))
         {
             paths.Add(key,id=paths.Count+1);
+            pathDigests.Add(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
             wire.Write(MappingWire.Path,new IndexPath(id,node.Path));
         }
         var parent=elements.TryPeek(out var top)?top.Owner:null;
@@ -102,9 +125,10 @@ public sealed class IndexExtraction : IXmlEventSink
             bool inside=parent!=null && request.RecordPath!=null &&
                 (top.Node.Path.Canonical==request.RecordPath || top.Node.Path.Canonical.StartsWith(request.RecordPath+"/",StringComparison.Ordinal));
             bool root=boundary || (!inside && request.Mode!=IndexMode.Semantic);
-            if (root && parent!=null) parent.Note(id,node.Occurrence,false,null);
+            if (root && parent!=null) {parent.Event(3,pathDigests[id-1]);parent.Note(id,node.Occurrence,false,null);}
             var owner=root?new Record(id,node.Occurrence):parent;
             elements.Push((node,owner,root));
+            owner?.Event(1,pathDigests[id-1]);
             owner?.Note(id,node.Occurrence,false,null);
         }
         else
@@ -121,6 +145,7 @@ public sealed class IndexExtraction : IXmlEventSink
     public void Characters(ReadOnlySpan<char> text)
     {
         mapping?.Characters(text);
+        if(elements.TryPeek(out var current)) current.Owner?.Text(text);
         if (indexLeaf)
         {
             MappingRules.Require(text.Length<=65536-leaf.Length,"IndexValueLimit");
@@ -143,6 +168,7 @@ public sealed class IndexExtraction : IXmlEventSink
         }
         var owner=frame.Owner;
         int id=paths[node.Path.Canonical];
+        owner.Event(node.Path.Kind==NodeKind.Element?(byte)2:(byte)4,pathDigests[id-1]);
         if (node.Path.Kind!=NodeKind.Element)
         {
             if (detailClipped && leaf.Length>0 && char.IsHighSurrogate(leaf[^1])) leaf.Length--;
@@ -174,8 +200,11 @@ public sealed class IndexExtraction : IXmlEventSink
         MappingRules.Require(records<request.Records && count<=request.Values-values,"IndexCountLimit");
         records++;
         values+=count;
+        if(mapped.Length>0) owner.Digest.AppendData(MappingWire.Encode(mapped));
+        string digest=Convert.ToHexString(owner.Digest.GetHashAndReset());
+        owner.Digest.Dispose();
         wire.Write(MappingWire.Record,new ExtractedRecord(owner.Path,owner.Occurrence,owner.Detail.ToArray(),
-            owner.Limited,owner.Values.ToArray(),mapped));
+            owner.Limited,owner.Values.ToArray(),mapped,digest));
         mapped=[];
     }
 

@@ -184,7 +184,7 @@ internal static class IndexChecks
                 ("SELECT id FROM IndexedValues WHERE g=1 AND category='sku' AND text=$p0","ValueCategory"),
                 ("SELECT id FROM IndexedValues WHERE g=1 AND field='id' AND text=$p0","ValueField"),
                 ("SELECT path FROM StructurePaths WHERE g=1 AND canonical=$p0","INDEX"),
-                ("SELECT detail FROM Records WHERE g=1 AND ordinal=1","INDEX"),
+                ("SELECT detail FROM IndexBodies WHERE g=1 AND ordinal=1","INDEX"),
                 ("SELECT rowid FROM ValueFTS WHERE ValueFTS MATCH $p0","VIRTUAL TABLE")})
             {
                 using var c=s.Command("EXPLAIN QUERY PLAN "+sql,"value");

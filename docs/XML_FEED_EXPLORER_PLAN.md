@@ -21,6 +21,8 @@
 | G Analytics & Export | C–F | statistiky, duplicity podle zvolených polí, porovnání generací/feedů, export XLSX/CSV/XML a JSON záloha/obnova | počty a vícenásobné hodnoty souhlasí, textové kódy drží nuly, CSV/XLSX neaktivují vzorce ze vstupu, import ověří verzi a reference |
 | H Release Candidate | A–G | audit distribuce, licence, migrace, regresní a výkonová kvalifikace, uživatelský návod | spuštění na čistých Windows x64 pod standardním účtem, obnova zálohy, konečná vizuální kontrola, schválené vydání a changelog |
 
+Implementace a stav kvalifikace E jsou v [předání aktualizačního enginu](XML_FEED_EXPLORER_PHASE_E.md). Následující požadavky byly vstupem do této etapy.
+
 E použije idempotentní ObserveGeneration a bude koordinovat jeho opakování po pádu s aktivací. Retenci fyzických snapshotů předchází evidence dostupnosti a zkoušky zámků, společných hashů a obnovy. Pro přesnější odhad místa má E zaznamenat samostatné statistiky odpovídající generace téhož feedu a porovnat predikci se skutečným přídělem stránek. E/F budou sdílet prvotní ověření katalogu v rámci života modulu. F musí umět zobrazit neúplné pokrytí a vynechané hodnoty a pokračovat i po krátké stránce. [Předání D1](XML_FEED_EXPLORER_PHASE_D1.md)
 
 UI strukturální historie ve fázi F má výslovně vybírat mapovací kontext přechodu a používat ChangesForRevision. Souhrnný výběr podle pořadí UUID zůstává pouze historickou projekcí katalogu.

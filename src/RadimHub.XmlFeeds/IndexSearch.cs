@@ -7,6 +7,7 @@ namespace RadimHub.XmlFeeds;
 public enum MatchMode { Exact, Prefix, Words, Phrase, WordPrefix, Substring }
 public sealed record FeedScope(Guid[]? Feeds=null,Guid[]? Groups=null,bool All=false);
 public sealed record ValueFilter(Guid[]? Fields=null,string[]? Categories=null,string[]? Paths=null,bool Interpreted=false);
+public enum SearchEnd { More, Exhausted, Maximum }
 public enum SearchOrder { Relevance, ValueId }
 public sealed record SearchOptions(MatchMode Mode=MatchMode.Exact,bool CaseSensitive=true,int PageSize=50,
     int Maximum=10000,TimeSpan? Timeout=null,SearchOrder Order=SearchOrder.Relevance,int PageBytes=1<<20);
@@ -92,7 +93,7 @@ public sealed partial class FeedCatalog
             return covered==0?Coverage.None:covered==filter.Paths.Length?Coverage.Complete:Coverage.Partial;
         }
         if (filter.Fields is not {Length:>0} && filter.Paths is not {Length:>0} && filter.Categories is not {Length:>0})
-            return plan.Fields.Length>0?Coverage.Complete:Coverage.None;
+            return definition.Fields==null || plan.Fields.All(f=>definition.Fields.Contains(f.FieldId)) ? Coverage.Complete : Coverage.Partial;
         var paths=MappingRules.FieldPaths(plan);
         var matching=plan.Fields.Where(f=>
             (filter.Fields is not {Length:>0} || filter.Fields.Contains(f.FieldId)) &&
@@ -256,14 +257,15 @@ public sealed class IndexSearch : IDisposable
         private readonly IndexSearch search;
         private readonly string text;
         private readonly SearchOptions options;
-        private long id,rank=-1;
+        private long id,rank=-1,lastGeneration,lastOrdinal;
         private int returned;
-        public bool IsComplete=>returned>=options.Maximum;
+        public SearchEnd End {get;private set;}
+        public bool IsComplete=>End!=SearchEnd.More;
         internal SearchPages(IndexSearch search,string text,SearchOptions options)=>(this.search,this.text,this.options)=(search,text,options);
         public IReadOnlyList<SearchHit> Next(CancellationToken cancellation=default)
         {
             int take=Math.Min(options.PageSize,options.Maximum-returned);
-            if (take==0) return [];
+            if (IsComplete) return [];
             var result=search.Read(options.Timeout,cancellation,(s,ct)=>{
                 using var c=s.Command("");
                 string column=options.CaseSensitive?"v.text":"v.folded";
@@ -296,32 +298,38 @@ public sealed class IndexSearch : IDisposable
                     // Corpus-independent relevance keeps a pinned cursor stable during unrelated writes.
                     if (options.Order==SearchOrder.Relevance) score="CASE WHEN v.folded=$q THEN 0 WHEN instr(v.folded,$q)=1 THEN 1 WHEN instr(v.folded,$q)>0 THEN 2 ELSE 3 END";
                 }
+                string valueJoin=options.Mode is MatchMode.Exact or MatchMode.Prefix?"CROSS JOIN":"JOIN";
+                string generationOrder=options.Order==SearchOrder.ValueId?"0":"d.g";
+                string recordOrder=options.Order==SearchOrder.ValueId?"0":"r.ordinal";
                 c.CommandText=$"""
-                    SELECT d.feed,d.id,d.acquisition,d.hash,d.revision,v.ordinal,v.id,length(CAST(p.canonical AS BLOB)),r.occurrence,
-                        length(CAST(v.text AS BLOB)),v.field,v.category,{score} AS relevance
+                    SELECT d.feed,d.id,d.acquisition,d.hash,d.revision,r.ordinal,v.id,length(CAST(p.canonical AS BLOB)),r.occurrence,
+                        length(CAST(v.text AS BLOB)),v.field,v.category,{score} AS relevance,{generationOrder} AS genSort,{recordOrder} AS ordSort
                     FROM GenerationPins pin JOIN FeedGenerations d ON d.g=pin.g
-                    JOIN IndexedValues v ON v.g=d.g {join}
-                    JOIN StructurePaths p ON p.g=v.g AND p.path=v.path JOIN Records r ON r.g=v.g AND r.ordinal=v.ordinal
+                    JOIN GenerationOrigins o ON o.g=d.g {valueJoin} IndexedValues v ON v.g=o.origin {join}
+                    JOIN StructurePaths p ON p.g=v.g AND p.path=v.path CROSS JOIN Records r ON r.g=d.g AND r.bodyG=v.g AND r.bodyOrdinal=v.ordinal
                     WHERE pin.session=$session AND {condition} {search.Filters(c)}
-                    AND {(score=="0"?"v.id>$last":$"({score},v.id)>($rank,$last)")} ORDER BY relevance,v.id LIMIT $take
+                    AND ({score},{generationOrder},{recordOrder},v.id)>($rank,$gen,$ord,$last) ORDER BY relevance,genSort,ordSort,v.id LIMIT $take
                     """;
                 c.Parameters.AddWithValue("$session",search.session);
                 c.Parameters.AddWithValue("$rank",rank);
+                c.Parameters.AddWithValue("$gen",lastGeneration);
+                c.Parameters.AddWithValue("$ord",lastOrdinal);
                 c.Parameters.AddWithValue("$last",id);
-                c.Parameters.AddWithValue("$take",take);
+                c.Parameters.AddWithValue("$take",take+1);
                 using var r=c.ExecuteReader();
                 var hits=new List<SearchHit>();
-                long lastRank=rank;
+                long lastRank=rank,gen=lastGeneration,ord=lastOrdinal;
                 long remaining=options.PageBytes;
-                bool volumeStop=false;
+                bool more=false;
                 using var payload=s.Command("SELECT p.canonical,v.text FROM IndexedValues v JOIN StructurePaths p ON p.g=v.g AND p.path=v.path WHERE v.id=$p0",0);
                 while(r.Read())
                 {
                     ct.ThrowIfCancellationRequested();
+                    if(hits.Count==take) {more=true;break;}
                     long pathBytes=2*r.GetInt64(7),valueBytes=2*r.GetInt64(9);
                     string? category=r.IsDBNull(11)?null:r.GetString(11);
                     long fixedBytes=512+2*(category?.Length??0);
-                    if (fixedBytes+pathBytes+valueBytes>remaining && hits.Count>0) {volumeStop=true;break;}
+                    if (fixedBytes+pathBytes+valueBytes>remaining && hits.Count>0) {more=true;break;}
                     remaining-=fixedBytes;
                     bool omitPath=pathBytes>remaining;
                     if (!omitPath) remaining-=pathBytes;
@@ -338,12 +346,13 @@ public sealed class IndexSearch : IDisposable
                     }
                     hits.Add(new(Identity(r),r.GetInt64(5),r.GetInt64(6),path,r.GetInt64(8),value,
                         r.IsDBNull(10)?null:r.GetGuid(10),category,omitValue,omitPath));
-                    lastRank=r.GetInt64(12);
+                    lastRank=r.GetInt64(12);gen=r.GetInt64(13);ord=r.GetInt64(14);
                 }
-                return (hits,lastRank,volumeStop);
+                return (hits,lastRank,gen,ord,more);
             });
-            if (result.hits.Count>0) { id=result.hits[^1].ValueId; rank=result.lastRank; }
-            returned=!result.volumeStop && result.hits.Count<take?options.Maximum:returned+result.hits.Count;
+            if (result.hits.Count>0) { id=result.hits[^1].ValueId; rank=result.lastRank;lastGeneration=result.gen;lastOrdinal=result.ord; }
+            returned+=result.hits.Count;
+            End=!result.more?SearchEnd.Exhausted:returned==options.Maximum?SearchEnd.Maximum:SearchEnd.More;
             return result.hits;
         }
     }
@@ -353,9 +362,9 @@ public sealed class IndexSearch : IDisposable
 
     public string ReadValue(GenerationIdentity identity,long ordinal,long valueId,CancellationToken cancellation=default)=>
         Read(null,cancellation,(s,ct)=>s.One("""
-            SELECT v.text FROM GenerationPins pin JOIN FeedGenerations d ON d.g=pin.g JOIN IndexedValues v ON v.g=d.g
+            SELECT v.text FROM GenerationPins pin JOIN FeedGenerations d ON d.g=pin.g JOIN Records r ON r.g=d.g JOIN IndexedValues v ON v.g=r.bodyG AND v.ordinal=r.bodyOrdinal
             WHERE pin.session=$p0 AND d.id=$p1 AND d.feed=$p2 AND d.hash=$p3 AND d.acquisition IS $p4 AND d.revision IS $p5
-              AND v.ordinal=$p6 AND v.id=$p7
+              AND r.ordinal=$p6 AND v.id=$p7
             """,session,identity.GenerationId.ToString(),identity.FeedId.ToString(),identity.Hash,identity.AcquisitionId?.ToString(),
             identity.RevisionId?.ToString(),ordinal,valueId) as string??throw new KeyNotFoundException("ValueMissingRepeatSearch"));
 
@@ -401,10 +410,10 @@ public sealed class IndexSearch : IDisposable
         Read(null,cancellation,(s,ct)=>{
             if(detailBytes is <1024 or >(64<<20)) throw new ArgumentOutOfRangeException(nameof(detailBytes));
             using var c=s.Command("""
-                SELECT d.feed,d.id,d.acquisition,d.hash,d.revision,p.canonical,r.occurrence,r.detail,r.limited,r.g,
-                    length(r.detail),length(CAST(p.canonical AS BLOB))
+                SELECT d.feed,d.id,d.acquisition,d.hash,d.revision,p.canonical,r.occurrence,coalesce(r.detailOverride,b.detail),b.limited,r.g,
+                    length(coalesce(r.detailOverride,b.detail)),length(CAST(p.canonical AS BLOB))
                 FROM FeedGenerations d JOIN GenerationPins pin ON pin.g=d.g JOIN Records r ON r.g=d.g
-                JOIN StructurePaths p ON p.g=r.g AND p.path=r.path
+                JOIN IndexBodies b ON b.g=r.bodyG AND b.ordinal=r.bodyOrdinal JOIN StructurePaths p ON p.g=r.g AND p.path=r.path
                 WHERE pin.session=$p0 AND d.id=$p1 AND r.ordinal=$p2
                 """,session,identity.GenerationId.ToString(),ordinal);
             using var r=c.ExecuteReader();
@@ -433,9 +442,10 @@ public sealed class IndexSearch : IDisposable
         string index=caseSensitive?"ValueExact":"ValueFolded";
         c.CommandText=$"""
             WITH perfeed AS MATERIALIZED (
-              SELECT w.key AS pos,(SELECT json_array(count(*),count(DISTINCT v.ordinal)) FROM IndexedValues v INDEXED BY {index}
+              SELECT w.key AS pos,(SELECT json_array(count(*),count(DISTINCT r.ordinal)) FROM GenerationOrigins o CROSS JOIN IndexedValues v INDEXED BY {index} ON v.g=o.origin
+                CROSS JOIN Records r ON r.g=o.g AND r.bodyG=v.g AND r.bodyOrdinal=v.ordinal
                 JOIN StructurePaths p ON p.g=v.g AND p.path=v.path
-                WHERE v.g=pin.g AND v.{column}=w.value {Filters(c)}) AS n
+                WHERE o.g=pin.g AND v.{column}=w.value {Filters(c)}) AS n
               FROM json_each($inputs) w LEFT JOIN GenerationPins pin ON pin.session=$session)
             SELECT pos,sum(n->>0),sum((n->>1)>0),max(n->>1),sum(n->>1),max((n->>0)>(n->>1))
             FROM perfeed GROUP BY pos ORDER BY pos

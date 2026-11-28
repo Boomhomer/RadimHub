@@ -88,7 +88,7 @@ public sealed partial class FeedCatalog
                 """);
             version = 1;
         }
-        else if (version is not (1 or 2 or 3 or 4 or 5) || app != ApplicationId) throw new InvalidDataException("UnknownCatalog");
+        else if (version is not (1 or 2 or 3 or 4 or 5 or 6) || app != ApplicationId) throw new InvalidDataException("UnknownCatalog");
         if (version == 1)
         {
             // v1 never recorded whether sensitive settings came from a local decision or an import.
@@ -105,7 +105,8 @@ public sealed partial class FeedCatalog
         }
         if (version==2) { MigrateMapping(s); version=3; }
         if (version==3) { MigrateObservations(s); version=4; }
-        if (version==4) MigrateIndex(s);
+        if (version==4) {MigrateIndex(s);version=5;}
+        if (version==5) MigrateUpdates(s);
         var schema=Lap();
         if (!Equals(s.One("PRAGMA quick_check"),"ok")) throw new InvalidDataException("DamagedCatalog");
         var quick=Lap();
@@ -260,9 +261,10 @@ public sealed partial class FeedCatalog
                    (SELECT count(*)*40.0 FROM ObservationRevisions)
             """)!;
         if(stored>2L*limit) throw new InvalidDataException("ConfigurationBudget");
-        var exported=Pack(new Configuration(3,Groups(s),s.Strings("SELECT id FROM Feeds ORDER BY id")
+        var entries=s.Strings("SELECT feed FROM UpdatePolicies ORDER BY feed").Select(Guid.Parse).Select(id=>new PolicyEntry(id,ReadPolicy(s,id))).ToArray();
+        var exported=Pack(new Configuration(entries.Length==0?3:4,Groups(s),s.Strings("SELECT id FROM Feeds ORDER BY id")
             .Select(id => Read(s,Guid.Parse(id)).Definition).Select(f => f with
-            { Sources = f.Sources.Select(src => src with { SecretId = null }).ToArray() }).ToArray(),Backup(s,includeHistory)));
+            { Sources = f.Sources.Select(src => src with { SecretId = null }).ToArray() }).ToArray(),Backup(s,includeHistory),entries.Length==0?null:entries));
         if(exported.Length>limit) throw new InvalidDataException("ConfigurationBudget");
         return exported;
     },false);
@@ -270,8 +272,8 @@ public sealed partial class FeedCatalog
     {
         Policy.Check(json.Length <= (includeHistory?32_000_000:4_000_000));
         var cfg = Decode<Configuration>(json);
-        Policy.Check((cfg.Version is 2 or 3 || (cfg.Version==1 && cfg.Mapping==null)) &&
-            (cfg.Version==3 || cfg.Mapping?.Observations==null) && cfg.Feeds.Select(f=>f.Id).Distinct().Count()==cfg.Feeds.Length &&
+        Policy.Check((cfg.Version is 2 or 3 or 4 || (cfg.Version==1 && cfg.Mapping==null)) &&
+            (cfg.Version>=3 || cfg.Mapping?.Observations==null) && (cfg.Version==4 || cfg.Policies==null) && cfg.Feeds.Select(f=>f.Id).Distinct().Count()==cfg.Feeds.Length &&
             cfg.Groups.Select(g=>g.Id).Distinct().Count()==cfg.Groups.Length);
         Use(s =>
         {
@@ -282,6 +284,15 @@ public sealed partial class FeedCatalog
                 Save(s,f,importing:true);
             }
             if (cfg.Mapping!=null) Restore(s,cfg.Mapping,includeHistory);
+            if(cfg.Policies is {} policies)
+            {
+                Policy.Check(policies.Length<=cfg.Feeds.Length && policies.Select(p=>p.Feed).Distinct().Count()==policies.Length);
+                foreach(var entry in policies)
+                {
+                    Policy.Check(cfg.Feeds.Any(f=>f.Id==entry.Feed));
+                    StorePolicy(s,entry.Feed,entry.Policy);
+                }
+            }
             return true;
         });
     }
@@ -299,7 +310,7 @@ public sealed partial class FeedCatalog
             state.Revision,DateTimeOffset.UtcNow.ToString("O"),outcome);
         return true;
     });
-    internal Acquisition Success(FeedState state, Acquisition a, Validator? validator, string? publishedStage = null) => Use(s =>
+    internal Acquisition Success(FeedState state, Acquisition a, Validator? validator, string? publishedStage = null,string? identity=null) => Use(s =>
     {
         string id = state.Definition.Id.ToString();
         a=a with {AcquisitionId=Guid.NewGuid()};
@@ -313,7 +324,14 @@ public sealed partial class FeedCatalog
             """,a.AcquisitionId.ToString(),id,a.Hash,a.At.ToString("O"));
         if (validator != null) s.Exec("INSERT OR REPLACE INTO Validators VALUES($p0,$p1,$p2,$p3,$p4)",a.SourceId.ToString(),
             a.Hash,validator.Endpoint,validator.Tag,validator.Modified?.ToString("O"));
-        if (publishedStage != null) s.Exec("DELETE FROM WorkFiles WHERE stage=$p0 AND hash=$p1",publishedStage,a.Hash);
+        if (publishedStage != null)
+        {
+            s.Exec("""
+                INSERT OR REPLACE INTO SnapshotFiles(hash,identity,state)
+                SELECT hash,identity,'Available' FROM WorkFiles WHERE stage=$p0 AND hash=$p1 AND identity=$p2
+                """,publishedStage,a.Hash,identity);
+            s.Exec("DELETE FROM WorkFiles WHERE stage=$p0 AND hash=$p1",publishedStage,a.Hash);
+        }
         return a;
     });
     internal void RecoverAttempts() => Use(s => { s.Exec("UPDATE Feeds SET outcome='Interrupted' WHERE outcome='Running'"); return true; });

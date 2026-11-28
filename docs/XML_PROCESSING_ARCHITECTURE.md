@@ -21,6 +21,8 @@ Host zkontroluje výzvu, pole, pořadí výskytů, profil, počty, nezávislý S
 
 Při selhání indexace host rozlišuje `XmlRejected`, `IncompatibleMapping`, zrušení a technickou příčinu. Rámec Failure může kromě dosavadního řetězcového kódu nést omezené pole diagnostik první nekompatibility. Host ověřuje identitu pole proti plánu, povolený důvod a počet. Uživatelův text se v diagnostice nepřenáší. Starší worker může dodat pouze kód. Diagnostiky polí vyžadují odpovídající host a worker. Selhání kteréhokoli z nich ukončí staging před publikací. [Kontrakt generací a historie](XML_FEED_INDEXING.md)
 
+Worker pro indexační algoritmus 2 předává s každým výsledkem 64 hexadecimálních číslic SHA-256. Otisk vzniká během stejného průchodu jako strukturální statistika. Host vyžaduje párovanou verzi workeru. [Pravidla otisku a sdílení](XML_FEED_INCREMENTAL_INDEXING.md)
+
 ### Knihovna XML enginu
 
 Knihovna RadimHub.XmlProcessing 0.1.0 používá net10.0 a System.Xml. Přijímá bajtový stream v aktuální pozici a půjčuje si jej na dobu synchronního volání. Funguje i bez Seek. Vlastník zodpovídá za stabilitu bajtů během čtení a za zavření streamu. Hash označuje skutečně přečtené bajty včetně BOM. Engine nepřistupuje k souborům či síti, nezapisuje do vstupu a vrací dokončený výsledek až po ověření celého dokumentu.

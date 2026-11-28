@@ -26,14 +26,18 @@ public sealed record IndexBudgets
 }
 
 public sealed record IndexDefinition(IndexMode Mode,string? RecordPath=null,string[]? Paths=null,
-    Guid? RevisionId=null,bool Trigram=false,Guid[]? Fields=null);
+    Guid? RevisionId=null,bool Trigram=false,Guid[]? Fields=null,Guid[]? KeyFields=null);
 public sealed record GenerationIdentity(Guid FeedId,Guid GenerationId,Guid? AcquisitionId,string Hash,Guid? RevisionId);
 public sealed record GenerationReport(GenerationIdentity Identity,IndexFooter Extraction,long WireBytes,long Frames,
     long EstimatedBytes,long PeakDatabaseBytes,long PeakWalBytes,int Batches)
 {
+    public RecordChanges Changes {get;init;}=new();
+    public long UsedGrowthBytes {get;init;}
     public long ReusableBytes {get;init;}
     public long EstimatedGrowthBytes=>Math.Max(0,EstimatedBytes-ReusableBytes);
 }
+
+public sealed record RecordChanges(long Unchanged=0,long Modified=0,long Added=0,long Removed=0,long Moved=0,long WrittenValues=0,double DetectionMs=0,double WriteMs=0);
 
 public sealed record IndexObservation(GenerationIdentity Identity,StructureSnapshot Profile,CompatibilityReport? Compatibility);
 
@@ -117,7 +121,7 @@ public sealed partial class FeedCatalog
         var identity=new GenerationIdentity(r.GetGuid(1),generation,r.IsDBNull(2)?null:r.GetGuid(2),r.GetString(3),
             r.IsDBNull(4)?null:r.GetGuid(4));
         // Generation algorithm 1 used profiler 1, including catalogs built before D1.
-        int profileAlgorithm=r.GetInt32(6) switch {1=>1,_=>throw new InvalidDataException("UnknownIndexAlgorithm")};
+        int profileAlgorithm=r.GetInt32(6) switch {1 or 2=>1,_=>throw new InvalidDataException("UnknownIndexAlgorithm")};
         if(profileAlgorithm!=SchemaDiff.Algorithm) throw new InvalidDataException("ProfileAlgorithmMismatch");
         var count=r.GetInt32(5);
         r.Close();
@@ -141,8 +145,15 @@ public sealed partial class FeedCatalog
     public Guid? ActiveGeneration(Guid feed)=>Use(s=>s.One("SELECT id FROM FeedGenerations WHERE feed=$p0 AND state='Active'",
         feed.ToString()) is string value?Guid.Parse(value):(Guid?)null,false);
 
-    public void ActivateGeneration(GenerationIdentity identity,Guid? expectedActive,CancellationToken cancellation=default)=>Use(s=>
+    public void ActivateGeneration(GenerationIdentity identity,Guid? expectedActive,CancellationToken cancellation=default)=>
+        Use(s=>Activate(s,identity,expectedActive,cancellation));
+
+    internal static bool Activate(Session s,GenerationIdentity identity,Guid? expectedActive,CancellationToken cancellation,bool reviewed=false,Guid? attempt=null)
     {
+        if(!Equals(s.One("SELECT updateAttempt FROM FeedGenerations WHERE id=$p0",identity.GenerationId.ToString()) as string,attempt?.ToString()))
+            throw new InvalidOperationException("UpdateAttemptRequired");
+        if(!reviewed && s.One("SELECT 1 FROM UpdateAttempts WHERE result='Review' AND json_extract(report,'$.Candidate')=$p0",identity.GenerationId.ToString())!=null)
+            throw new InvalidOperationException("ReviewRequired");
         var current=Read(s,identity.FeedId).LastSuccess;
         string feed=identity.FeedId.ToString();
         if (current==null || current.Hash!=identity.Hash || current.AcquisitionId!=identity.AcquisitionId ||
@@ -156,13 +167,13 @@ public sealed partial class FeedCatalog
         s.Exec("UPDATE FeedGenerations SET state='Retired' WHERE feed=$p0 AND state='Active'",feed);
         s.Exec("""
             UPDATE FeedGenerations SET state='Active',activated=$p5 WHERE id=$p0 AND feed=$p1 AND hash=$p2
-            AND acquisition IS $p3 AND revision IS $p4 AND state='Ready' AND algorithm=1
+            AND acquisition IS $p3 AND revision IS $p4 AND state='Ready' AND algorithm IN (1,2)
             """,identity.GenerationId.ToString(),feed,identity.Hash,identity.AcquisitionId?.ToString(),
             identity.RevisionId?.ToString(),DateTimeOffset.UtcNow.ToString("O"));
         if (!Equals(s.One("SELECT changes()"),1L)) throw new InvalidOperationException("GenerationNotReady");
         cancellation.ThrowIfCancellationRequested();
         return true;
-    });
+    }
 
     // Exclusive handle spans staging and cleanup. Windows releases it on process termination.
     internal FileStream IndexWriterLock()
@@ -176,25 +187,53 @@ public sealed partial class FeedCatalog
     {
         if (Use(s=>s.One("SELECT state FROM FeedGenerations WHERE g=$p0",generation),false) is not ("Failed" or "Canceled" or "Deleting"))
             throw new InvalidOperationException("GenerationInUseOrMissing");
-        while (Use(s=>{
+        while(Use(s=>{
             cancellation.ThrowIfCancellationRequested();
             limitWrite?.Invoke(s);
-            // Rowids of a generation need not be contiguous. Take only owned IDs.
-            var ids="SELECT id FROM IndexedValues WHERE g=$p0 ORDER BY ordinal,id LIMIT 2048";
-            s.Exec("DELETE FROM ValueFTS WHERE rowid IN ("+ids+")",generation);
-            s.Exec("DELETE FROM ValueTrigram WHERE rowid IN ("+ids+")",generation);
-            s.Exec("DELETE FROM IndexedValues WHERE id IN ("+ids+")",generation);
+            const string slice="SELECT ordinal FROM Records WHERE g=$p0 ORDER BY ordinal LIMIT 256";
+            s.Exec($"""
+                INSERT OR IGNORE INTO UnusedBodies
+                SELECT r.bodyG,r.bodyOrdinal FROM Records r WHERE r.g=$p0 AND r.ordinal IN ({slice})
+                AND NOT EXISTS(SELECT 1 FROM Records held WHERE held.bodyG=r.bodyG AND held.bodyOrdinal=r.bodyOrdinal AND held.g<>r.g)
+                """,generation);
+            s.Exec("DELETE FROM Records WHERE g=$p0 AND ordinal IN ("+slice+")",generation);
             return (long)s.One("SELECT changes()")!>0;
-        })) { }
-        while (Use(s=>{
+        })) {}
+        // Older interrupted batches can already have queued shared bodies. Discard those intents without touching FTS.
+        while(Use(s=>{
             cancellation.ThrowIfCancellationRequested();
             limitWrite?.Invoke(s);
-            s.Exec("DELETE FROM Records WHERE g=$p0 AND ordinal IN (SELECT ordinal FROM Records WHERE g=$p0 LIMIT 2048)",generation);
-            return (long)s.One("SELECT changes()")!>0;
-        })) { }
+            s.Exec("""
+                DELETE FROM UnusedBodies WHERE (g,ordinal) IN (
+                    SELECT b.g,b.ordinal FROM UnusedBodies b WHERE EXISTS(
+                        SELECT 1 FROM Records r WHERE r.bodyG=b.g AND r.bodyOrdinal=b.ordinal) LIMIT 2048)
+                """);
+            return Equals(s.One("SELECT changes()"),2048L);
+        })) {}
+        while(Use(s=>{
+            cancellation.ThrowIfCancellationRequested();
+            limitWrite?.Invoke(s);
+            s.Exec("CREATE TEMP TABLE garbage(g,ordinal,PRIMARY KEY(g,ordinal)) WITHOUT ROWID");
+            s.Exec("INSERT INTO garbage SELECT g,ordinal FROM UnusedBodies LIMIT 64");
+            if(Equals(s.One("SELECT changes()"),0L)) return false;
+            s.Exec("DELETE FROM UnusedBodies WHERE (g,ordinal) IN garbage");
+            s.Exec("DELETE FROM garbage WHERE EXISTS(SELECT 1 FROM Records r WHERE r.bodyG=garbage.g AND r.bodyOrdinal=garbage.ordinal)");
+            const string values="SELECT v.id FROM garbage b CROSS JOIN IndexedValues v INDEXED BY ValueRecord ON v.g=b.g AND v.ordinal=b.ordinal";
+            s.Exec("DELETE FROM ValueFTS WHERE rowid IN ("+values+")");
+            s.Exec("DELETE FROM ValueTrigram WHERE rowid IN ("+values+")");
+            s.Exec("DELETE FROM IndexedValues WHERE id IN ("+values+")");
+            s.Exec("DELETE FROM IndexBodies WHERE (g,ordinal) IN garbage");
+            s.Exec("""
+                DELETE FROM StructurePaths WHERE g IN (SELECT g FROM garbage)
+                AND g IN (SELECT g FROM FeedGenerations WHERE state='Deleted')
+                AND NOT EXISTS(SELECT 1 FROM IndexBodies b WHERE b.g=StructurePaths.g)
+                """);
+            return true;
+        })) {}
         Use(s=>{
             limitWrite?.Invoke(s);
-            s.Exec("DELETE FROM StructurePaths WHERE g=$p0",generation);
+            s.Exec("DELETE FROM GenerationOrigins WHERE g=$p0",generation);
+            s.Exec("DELETE FROM StructurePaths WHERE g=$p0 AND NOT EXISTS(SELECT 1 FROM IndexBodies WHERE g=$p0)",generation);
             s.Exec("UPDATE FeedGenerations SET state='Deleted' WHERE g=$p0 AND state='Deleting'",generation);
             return true;
         });
@@ -202,8 +241,19 @@ public sealed partial class FeedCatalog
 
     public void RecoverIndex(CancellationToken cancellation=default)
     {
-        using var lease=IndexWriterLock();
-        RecoverIndexUnderLock(cancellation);
+        for(int attempt=0;;attempt++)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            FileStream lease;
+            try {lease=IndexWriterLock();}
+            catch(IOException e) when((e.HResult&65535) is 32 or 33 && attempt<5)
+            {
+                cancellation.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(100<<attempt));
+                continue;
+            }
+            using(lease) RecoverIndexUnderLock(cancellation);
+            return;
+        }
     }
     internal void RecoverIndexUnderLock(CancellationToken cancellation,Action<Session>? limitWrite=null)
     {
@@ -224,11 +274,18 @@ public sealed partial class FeedCatalog
     public void DeleteGeneration(Guid generation)
     {
         using var lease=IndexWriterLock();
+        DeleteGenerationUnderLock(generation);
+    }
+    internal void DeleteGenerationUnderLock(Guid generation)
+    {
         var g=Use(s=>{
             s.Exec("DELETE FROM GenerationPins WHERE expires<=unixepoch()");
             var key=s.One("""
                 SELECT g FROM FeedGenerations f WHERE id=$p0 AND state IN ('Retired','Ready','Failed','Canceled')
                 AND NOT EXISTS(SELECT 1 FROM GenerationPins p WHERE p.g=f.g)
+                AND NOT EXISTS(SELECT 1 FROM UpdateAttempts a WHERE a.feed=f.feed AND (a.result='Running' OR (a.result='Review' AND json_extract(a.report,'$.Candidate')=f.id
+                    AND EXISTS(SELECT 1 FROM Feeds q WHERE q.id=f.feed AND q.revision=json_extract(a.report,'$.Revision')
+                        AND json_extract(q.success,'$.AcquisitionId') IS f.acquisition))))
                 """,generation.ToString());
             if (key is not long found) throw new InvalidOperationException("GenerationInUseOrMissing");
             s.Exec("UPDATE FeedGenerations SET state='Deleting' WHERE g=$p0",found);

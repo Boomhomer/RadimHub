@@ -2,7 +2,7 @@
 
 ## Katalog mapování a pozorování
 
-Aktuální schéma má user_version 5. Migrace 4 → 5 doplňuje obnovitelné tabulky indexu, vyhledávání a krátkodobé připnutí. Popis skutečných tabulek, vlastnictví a přepnutí generací je v [dokumentaci indexu](XML_FEED_INDEXING.md). Migrace 3 → 4 přidává prázdnou evidenci akvizic, pozorování, mapovacích kontextů a přechodů. Původní profily a porovnání verze 3 jsou zachované. Pád transakce nebo chyba DDL vrátí celou migraci. Novější neznámou verzi katalog odmítne.
+Aktuální schéma má user_version 6. Migrace 5 → 6 přidává členství záznamů, aktualizační audit, politiky a evidenci fyzické dostupnosti snapshotů. [Aktualizace a retence](XML_FEED_UPDATES.md) Migrace 4 → 5 doplňuje obnovitelné tabulky indexu, vyhledávání a krátkodobé připnutí. Popis skutečných tabulek, vlastnictví a přepnutí generací je v [dokumentaci indexu](XML_FEED_INDEXING.md). Migrace 3 → 4 přidává prázdnou evidenci akvizic, pozorování, mapovacích kontextů a přechodů. Původní profily a porovnání verze 3 jsou zachované. Pád transakce nebo chyba DDL vrátí celou migraci. Novější neznámou verzi katalog odmítne.
 
 MappingProfiles váže stabilní ProfileId na feed. MappingRevisions vynucuje unikátní dvojici profilu a pořadového čísla. Každá revize má vlastní UUID a úplnou definici včetně stabilních FieldId. Strukturální historie má vlastní UUID a unikátní klíč (FeedId, SHA-256, verze algoritmu). Záznam může přežít odstranění fyzického XML i všech budoucích indexů. Porovnání identifikuje předchozí a současné pozorování a volitelnou mapovací revizi. Opakované ověření stejných bajtů kontroluje shodu uložených statistik. Výslovné smazání feedu smaže jeho vlastní definice a historii.
 
@@ -12,7 +12,11 @@ ObservationChanges ukládá rozdíly mezi sousedními analyzovanými akvizicemi 
 
 JSON verze 3 nese audit potvrzení a volitelnou historii včetně časů, pořadí a revizí pozorování. Nové revize z cizí zálohy se obnoví jako místní koncepty bez potvrzení. Opakovaný import shodné revize zachová místní důkaz. Volba includeHistory platí samostatně pro export i import. Export vynechává vzorky hodnot. Strop zálohy je 4 miliony znaků, s historií 32 milionů. Obnova přepočte přechody v jejich pořadí, rozporné identity nebo obsazené pořadí jiné akvizice vrátí celou transakci. Archivní rozdíly ověřuje původní metodou C. Import přijímá také verze 1 a 2 a zachovává místní pravidla pro síťová oprávnění z B1. [Mapování a historie](XML_FEED_MAPPING.md)
 
-## Fyzická retence snapshotů ve fázi E
+## Fyzická retence snapshotů
+
+Schéma 6 eviduje dostupnost a záměr odstranění v SnapshotFiles. Implementace používá koordinované zámky, kontrolu původního handle a smazání pomocí téhož handle. Výsledek obnoví idempotentně i po pádu mezi smazáním a potvrzením. [Aktuální politika retence a ochrana referencí](XML_FEED_UPDATES.md)
+
+### Návrhová východiska D1
 
 Ve schématu 5 má i generace ve stavu Deleted povinnou FK `FeedGenerations.hash → Snapshots.hash`. Tím lze uchovat identitu, velikost, původní počty, čas, stav a bezpečnou diagnostiku pokusu po odstranění indexovaných řádků. Odstranění řádku Snapshots by porušilo FK. Odstranění privátního souboru XML je samostatná operace. FeedAcquisitions uchovává hash, UUID a pořadí. StructureObservations odkazuje na akvizici a profil, ObservationRevisions a přechody zachovávají mapovací kontext. Historické hashe a důkazy potvrzení revizí musí přežít úklid.
 

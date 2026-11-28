@@ -28,7 +28,7 @@ public sealed class FeedAcquirer
         return await journal.Findings(cancellation);
     }
 
-    private async Task<FileStream> Lock(CancellationToken ct)
+    internal async Task<FileStream> Lock(CancellationToken ct)
     {
         string path = Path.Combine(staging,"acquisition.lock");
         Paths.CheckLinks(path);
@@ -86,7 +86,7 @@ public sealed class FeedAcquirer
         }
     }
     public async Task<Acquisition> AcquireAsync(Guid feedId, Action<AcquisitionProgress>? progress = null,
-        CancellationToken cancellation = default, WorkerProgress? live = null)
+        CancellationToken cancellation = default, WorkerProgress? live = null,bool force=false,Action<Guid>? onSource=null)
     {
         using var total = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         total.CancelAfter(limits.Total);
@@ -102,6 +102,7 @@ public sealed class FeedAcquirer
             foreach (var source in state.Definition.Sources)
             {
                 ct.ThrowIfCancellationRequested();
+                onSource?.Invoke(source.Id);
                 if (source.ApprovalRequired)
                 {
                     if (!state.Definition.Fallback || source == state.Definition.Sources[^1])
@@ -109,7 +110,7 @@ public sealed class FeedAcquirer
                     fallback ??= "ApprovalRequired";
                     continue;
                 }
-                try { return await AcquireSource(state,source,fallback,progress,ct,live); }
+                try { return await AcquireSource(state,source,fallback,progress,ct,live,force); }
                 catch (Exception ex) when (!ct.IsCancellationRequested && IsSourceFailure(ex))
                 {
                     string reason = Reason(ex);
@@ -148,11 +149,19 @@ public sealed class FeedAcquirer
         _ => "Failed"
     };
 
-    private async Task<Acquisition> AcquireSource(FeedState state,Source source,string? fallback,
-        Action<AcquisitionProgress>? progress,CancellationToken ct, WorkerProgress? live)
+    private async Task<Stream?> TryValidationSnapshot(string hash,CancellationToken ct)
     {
-        var validator = catalog.Validation(source.Id);
-        if (validator != null && !await Matches(Cache(validator.Hash),validator.Hash,ct)) validator = null;
+        try {return await OpenSnapshotAsync(hash,ct).ConfigureAwait(false);}
+        catch(FileNotFoundException){return null;}
+        catch(InvalidDataException e) when(e.Message=="SnapshotCorrupt"){return null;}
+    }
+
+    private async Task<Acquisition> AcquireSource(FeedState state,Source source,string? fallback,
+        Action<AcquisitionProgress>? progress,CancellationToken ct, WorkerProgress? live,bool force)
+    {
+        var validator = force?null:catalog.Validation(source.Id);
+        using var validated = validator==null?null:await TryValidationSnapshot(validator.Hash,ct);
+        if(validated==null) validator=null;
         var copy = new CopyPolicy(limits,progress);
         ISourceAdapter adapter = source.Kind == SourceKind.Http ? new HttpSource(limits,copy,new SecretVault(catalog)) : new FileSource(limits,copy);
         string Fresh() => Path.Combine(staging,Guid.NewGuid().ToString("N")+".rhstage");
@@ -175,8 +184,9 @@ public sealed class FeedAcquirer
                 download.Position = 0;
                 if (transfer.Unchanged)
                 {
-                    using var cached = File.OpenRead(Cache(validator!.Hash));
-                    result = await Verify(cached);
+                    if(validated==null || validator==null) throw new InvalidDataException("UnverifiedNotModified");
+                    result = state.LastSuccess is {} known && known.Hash==validator.Hash && known.Bytes==validated.Length
+                        ? new(known.Hash,known.Bytes,known.Nodes,known.Paths) : await Verify(validated);
                     if (result.Hash != validator.Hash) throw new InvalidDataException("SnapshotCorrupt");
                 }
                 else if (source.Archive == ArchiveKind.None)
@@ -207,7 +217,9 @@ public sealed class FeedAcquirer
                     {
                         string backup = Path.Combine(Paths.DirectoryUnder(staging,"quarantine"),
                             result.Hash+"-"+Guid.NewGuid().ToString("N")+".replaced");
+                        journal.Publishing(candidate,result.Hash);
                         File.Replace(candidate,cache,backup);
+                        publishedStage=Path.GetFileName(candidate);
                     }
                 }
                 else
@@ -220,7 +232,8 @@ public sealed class FeedAcquirer
             ct.ThrowIfCancellationRequested();
             var success = new Acquisition(source.Id,result.Hash,result.Bytes,result.Nodes,result.Paths,DateTimeOffset.UtcNow,
                 transfer.Modified,fallback,transfer.Unchanged);
-            return catalog.Success(state,success,transfer.Endpoint == null ? null : new(result.Hash,transfer.Endpoint,transfer.ETag,transfer.Modified),publishedStage);
+            using var published=File.OpenRead(cache);
+            return catalog.Success(state,success,transfer.Endpoint == null ? null : new(result.Hash,transfer.Endpoint,transfer.ETag,transfer.Modified),publishedStage,WorkJournal.Identity(published));
         }
         finally
         {

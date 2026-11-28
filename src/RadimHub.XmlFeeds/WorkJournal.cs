@@ -35,7 +35,7 @@ internal sealed class WorkJournal(FeedCatalog catalog,string staging,string snap
         if (!SetFileInformationByHandle(stream.SafeFileHandle,kind,data,(uint)data.Length))
             throw new IOException("Cannot reconcile work file",new Win32Exception(Marshal.GetLastWin32Error()));
     }
-    private static void Delete(FileStream stream) => SetInfo(stream,4,[1]); // FileDispositionInfo
+    internal static void Delete(FileStream stream) => SetInfo(stream,4,[1]); // FileDispositionInfo
     private static void Quarantine(FileStream stream,string destination)
     {
         byte[] name = Encoding.Unicode.GetBytes(destination);
@@ -46,7 +46,7 @@ internal sealed class WorkJournal(FeedCatalog catalog,string staging,string snap
         SetInfo(stream,3,info); // FileRenameInfo, ReplaceIfExists=false
     }
 
-    private static string Identity(FileStream stream)
+    internal static string Identity(FileStream stream)
     {
         if (!GetFileInformationByHandle(stream.SafeFileHandle,out var info)) throw new Win32Exception();
         return $"{info.Volume:X8}:{info.IndexHigh:X8}{info.IndexLow:X8}:{info.Created.dwHighDateTime:X8}{info.Created.dwLowDateTime:X8}";
@@ -75,7 +75,7 @@ internal sealed class WorkJournal(FeedCatalog catalog,string staging,string snap
     private void Mark(string stage,string issue) => catalog.Use(s=>
     { s.Exec("UPDATE WorkFiles SET issue=$p1 WHERE stage=$p0",stage,issue); return true; });
 
-    private static FileStream? Open(string path,bool mutable=false)
+    internal static FileStream? Open(string path,bool mutable=false)
     {
         Paths.CheckLinks(path);
         if (mutable)
