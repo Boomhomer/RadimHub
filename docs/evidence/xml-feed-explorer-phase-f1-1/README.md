@@ -8,15 +8,19 @@ používá stejný režim jako F1, včetně izolovaného workeru a jeho runtime 
 
 Šest snímků bylo pořízeno přes Win32 PrintWindow z publikovaného Shellu
 s izolovanými daty. Klientská plocha všech oken je 1280 × 800 px při 96 DPI.
-Soubory jsou v `artifacts/xml-feed-explorer-f1-1/screenshots/`.
-Soubor `capture.json` vedle složky uvádí cestu k EXE, revizi sestavení
-a naměřené rozměry.
+Pro review jsou snímky uložené v adresáři [screenshots](screenshots/).
+Rozcestník je zachycen z commitu `aee00a2` po opravě rozestupu v sekci Skupiny.
+Image Converter a XML Feed Explorer jsou zachyceny ze sestavení F1.1
+v commitu `85acd72`.
 
 | Modul | Světlý motiv | Tmavý motiv |
 | --- | --- | --- |
-| Rozcestník | `rozcestnik-light.png` | `rozcestnik-dark.png` |
-| Image Converter | `imageconverter-light.png` | `imageconverter-dark.png` |
-| XML Feed Explorer | `xmlfeedexplorer-light.png` | `xmlfeedexplorer-dark.png` |
+| Rozcestník | [Snímek](screenshots/rozcestnik-light.png) | [Snímek](screenshots/rozcestnik-dark.png) |
+| Image Converter | [Snímek](screenshots/imageconverter-light.png) | [Snímek](screenshots/imageconverter-dark.png) |
+| XML Feed Explorer | [Snímek](screenshots/xmlfeedexplorer-light.png) | [Snímek](screenshots/xmlfeedexplorer-dark.png) |
+
+Lokální záznamy `capture.json` s revizí, cestou k EXE a rozměry jsou
+v `artifacts/xml-feed-explorer-f1-1/` a `artifacts/rozcestnik-group-spacing/`.
 
 ## Nově naměřené výsledky
 
@@ -27,7 +31,7 @@ a naměřené rozměry.
 | Balení | Kontrola obsahu Release x64, přítomnosti workeru, SQLite a shody sestavení XmlProcessing u hostitele i workeru. |
 
 Logy `ui-f11.log`, `test-build.log`, `publish.log` a
-`current-manifest.json` jsou vedle složky se snímky. Rozsah pokrývá
+`current-manifest.json` jsou v `artifacts/xml-feed-explorer-f1-1/`. Rozsah pokrývá
 nové komponenty Controls a jejich přímé použití v modulech. Škálování
 100 %, 125 %, 150 % a 200 % je ověřeno přepočtem rozložení na jednom
 monitoru. Ruční přesun mezi monitory s různým DPI zůstává k ověření.
