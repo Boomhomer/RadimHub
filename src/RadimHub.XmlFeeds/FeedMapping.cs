@@ -19,10 +19,29 @@ public sealed class FeedMapping(FeedCatalog catalog,WorkerClient worker,Acquisit
         return catalog.Observe(feed,acquisition,await run.Completion,null);
     }
 
-    public async Task<IReadOnlyList<RecordSample>> PreviewAsync(Guid feed,MappingPlan plan,int count=5,CancellationToken cancellation=default,
-        long[]? occurrences=null)
+    public async Task<StructureSnapshot> ProfileSnapshotAsync(Guid feed,Guid snapshotId,CancellationToken cancellation=default)
     {
-        string hash=Current(feed).Hash;
+        var receipt=catalog.MappingSnapshot(feed,snapshotId);
+        var archived=catalog.MappingStructure(feed,receipt.Hash);
+        if (archived!=null) return archived;
+        using var snapshot=await snapshots.OpenSnapshotAsync(receipt.Hash,cancellation);
+        await using var run=worker.Map(snapshot,new(receipt.Hash,MappingMode.Structure),limits,cancellation);
+        var result=await run.Completion;
+        cancellation.ThrowIfCancellationRequested();
+        return catalog.RecordMappingStructure(feed,receipt,result);
+    }
+
+    public Task<IReadOnlyList<RecordSample>> PreviewAsync(Guid feed,MappingPlan plan,int count=5,CancellationToken cancellation=default,
+        long[]? occurrences=null)
+        => PreviewHashAsync(Current(feed).Hash,plan,count,cancellation,occurrences);
+
+    public Task<IReadOnlyList<RecordSample>> PreviewSnapshotAsync(Guid feed,Guid snapshotId,MappingPlan plan,
+        long[] occurrences,CancellationToken cancellation=default) =>
+        PreviewHashAsync(catalog.MappingSnapshot(feed,snapshotId).Hash,plan,occurrences.Length,cancellation,occurrences);
+
+    private async Task<IReadOnlyList<RecordSample>> PreviewHashAsync(string hash,MappingPlan plan,int count,
+        CancellationToken cancellation,long[]? occurrences)
+    {
         if (plan.Fields.Length==0) plan=plan with {Fields=[new(Guid.NewGuid(),"Text",".",Text:TextMode.StringValue)]};
         using var snapshot=await snapshots.OpenSnapshotAsync(hash,cancellation);
         await using var run=worker.Map(snapshot,new(hash,MappingMode.Preview,plan,count,PreviewOccurrences:occurrences),limits,cancellation);

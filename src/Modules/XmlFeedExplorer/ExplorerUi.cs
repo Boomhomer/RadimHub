@@ -199,6 +199,13 @@ internal sealed class ExplorerGrid<T> : DataGridView
         .Where(row => row.Index >= 0 && row.Index < _rows.Length).OrderBy(row => row.Index)
         .Select(row => _rows[row.Index]).ToArray();
 
+    public bool TryItemAt(int index, out T item)
+    {
+        if (index >= 0 && index < _rows.Length) { item = _rows[index]; return true; }
+        item = default!;
+        return false;
+    }
+
     private HashSet<Guid> SelectionIds() => SelectedItems.Select(_identity).ToHashSet();
 
     public void SetRows(T[] rows)

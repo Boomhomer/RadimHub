@@ -131,6 +131,12 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
     internal static IndexDefinition Normalize(IndexDefinition def,MappingRevision? revision)=>def with {
         RecordPath=revision?.Plan.RecordPath??def.RecordPath,Paths=def.Paths?.Distinct().Order(StringComparer.Ordinal).ToArray(),
         Fields=def.Fields?.Distinct().Order().ToArray(),KeyFields=def.KeyFields?.ToArray()};
+
+    /// <summary>Logical keys use exactly one nonempty original value per component.</summary>
+    public static string? FingerprintRecordKey(string[][] originalValues) =>
+        originalValues.Length > 0 && originalValues.All(part => part.Length == 1 && part[0].Length > 0)
+            ? Convert.ToHexString(SHA256.HashData(MappingWire.Encode(originalValues))) : null;
+
     private static long UsedPagesBytes(Session s)=>((long)s.One("PRAGMA page_count")!-(long)s.One("PRAGMA freelist_count")!)*(long)s.One("PRAGMA page_size")!;
     internal static string Fold(string text)=>text.Normalize(NormalizationForm.FormC).ToUpperInvariant();
 
@@ -277,13 +283,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
             }
             detectionTicks+=Stopwatch.GetTimestamp()-started;
             byte[] detail=MappingWire.Encode(row.Detail);
-            string? key=null;
-            if(keys.Length!=0)
-            {
-                var parts=keys.Select(k=>row.Fields.First(f=>f.FieldId==k).Original).ToArray();
-                if(parts.All(p=>p.Length==1 && p[0].Length>0))
-                    key=Convert.ToHexString(SHA256.HashData(MappingWire.Encode(parts)));
-            }
+            string? key=keys.Length==0?null:FingerprintRecordKey(keys.Select(k=>row.Fields.First(f=>f.FieldId==k).Original).ToArray());
             if(prior==0)
             {
                 record.Parameters[1].Value=ordinal;

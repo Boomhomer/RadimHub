@@ -110,7 +110,9 @@ Directory.CreateDirectory(dir);
 var worker = new WorkerClient(Path.GetFullPath(args[1]));
 try
 {
-    if(args[0]=="e1") await UpdateHardening.Run(dir,worker);
+    if(args[0]=="f4") await MappingEditorChecks.Run(dir,worker);
+    else if(args[0]=="f4-reference") await MappingEditorChecks.Reference(dir,worker,args[2],args[3]);
+    else if(args[0]=="e1") await UpdateHardening.Run(dir,worker);
     else if(args[0]=="update-recovery") await UpdateRecovery.Run(dir,worker,Path.GetFullPath(args[1]));
     else if(args[0]=="updates") await UpdateChecks.Run(dir,worker);
     else if(args[0] is "updates-bench" or "updates-large") await UpdateBench.Run(dir,worker,args[0]=="updates-large");

@@ -1,0 +1,357 @@
+using RadimHub.Controls;
+using RadimHub.XmlFeeds;
+using RadimHub.XmlProcessing;
+using static RadimHub.Modules.XmlFeedExplorer.MappingPresentation;
+
+namespace RadimHub.Modules.XmlFeedExplorer;
+
+internal sealed partial class MappingEditor : Form
+{
+    private readonly ExplorerOperations _operations;
+    private readonly CancellationToken _lifetime;
+    private readonly MappingFeedSummary _feed;
+    private readonly MappingRevision? _baseline;
+    private readonly bool _readOnly, _dark;
+    private SemanticSchema _schema;
+    private MappingRevision? _revision;
+    private readonly Dictionary<Guid, MappingField> _bindings = [];
+    private readonly Dictionary<string, string> _namespaces = new(StringComparer.Ordinal);
+    private Guid[] _keys;
+    private string _recordPath;
+    private readonly Label _status = ExplorerUi.Label("");
+    private readonly Label _validation = ExplorerUi.Label("");
+    private readonly Label _recordInfo = ExplorerUi.Label("");
+    private readonly FluentComboBox _snapshots = ExplorerUi.Choice("MappingSnapshot", "Snapshot XML");
+    private readonly FluentComboBox _recordOptions = ExplorerUi.Choice("MappingRecordCandidates", "Návrhy záznamové cesty");
+    private readonly FluentTextBox _manualPath = ExplorerUi.TextBox("MappingRecordPath", maxLength: 16384);
+    private readonly FluentComboBox _targetGroup = ExplorerUi.Choice("MappingTargetGroup", "Skupina cílových polí");
+    private readonly FluentButton _previousSnapshots = MappingButton("Novější", "MappingNewerSnapshots", 74);
+    private readonly FluentButton _nextSnapshots = MappingButton("Starší", "MappingOlderSnapshots", 63);
+    private readonly FluentButton _analyze = MappingButton("Analyzovat", "MappingAnalyze", 91);
+    private readonly FluentButton _save = MappingButton("Uložit koncept", "MappingSaveDraft", 110);
+    private readonly FluentButton _confirm = MappingButton("Potvrdit revizi", "MappingConfirm", 119, primary: true);
+    private readonly FluentButton _cancel = MappingButton("Zrušit práci", "MappingCancel", 97);
+    private readonly FluentButton _close = MappingButton("Zavřít", "MappingCloseEditor", 75);
+    private readonly ExplorerGrid<Target> _targets;
+    private readonly FluentTabControl _results = MappingTabs("MappingResults", "Náhled a strukturální historie");
+    private StructureSnapshot? _structure;
+    private readonly Dictionary<string, PathStatistics> _paths = new(StringComparer.Ordinal);
+    private readonly HashSet<Guid> _rejected = [];
+    private Task _pending = Task.CompletedTask;
+    private Task? _closingWork;
+    private CancellationTokenSource? _work;
+    private bool _allowClose, _stopping, _mutation, _fillingSnapshot, _dirty, _verified, _previewValid;
+    private int _snapshotOffset;
+    private const int SnapshotPage = 40;
+
+    private sealed record Target(Guid Id, string Group, string Name, SemanticField? Field, MappingField? Binding, string Status);
+
+    public MappingEditor(Control parent, ExplorerOperations operations, CancellationToken lifetime, MappingFeedSummary feed,
+        SemanticSchema schema, MappingRevision? revision, Guid[] keys, bool readOnly, MappingRevision? baseline,
+        MappingConfiguration? starting, bool dark)
+    {
+        _operations = operations;
+        _lifetime = lifetime;
+        _feed = feed;
+        _schema = schema;
+        _revision = revision;
+        _readOnly = readOnly;
+        _baseline = baseline;
+        _dark = dark;
+        _keys = starting?.Keys ?? keys;
+        _dirty = starting != null;
+        var plan = starting?.Plan ?? revision?.Plan;
+        _recordPath = plan?.RecordPath ?? "";
+        foreach (var (key, uri) in plan?.Namespaces ?? []) _namespaces.Add(key, uri);
+        foreach (var binding in plan?.Fields ?? []) _bindings.Add(binding.FieldId, binding);
+
+        Name = "MappingEditor";
+        Text = "Mapování · " + feed.Name;
+        AccessibleName = "Vizuální mapovací editor";
+        Font = parent.Font;
+        ClientSize = new(1340, 835);
+        MinimumSize = new(900, 735);
+        StartPosition = FormStartPosition.CenterParent;
+        ShowInTaskbar = false;
+        AutoScaleDimensions = new(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Padding = new(14);
+        var available = Screen.FromControl(parent).WorkingArea;
+        Size = new Size(Math.Min(Width, available.Width - 18), Math.Min(Height, available.Height - 18));
+        void FitStatus()
+        {
+            var limit = new Size(Math.Max(275, ClientSize.Width - Padding.Horizontal - 8), 0);
+            _validation.MaximumSize = _status.MaximumSize = limit;
+        }
+        ClientSizeChanged += (_, _) => FitStatus();
+        FitStatus();
+
+        _targets = new("MappingTargets", "Cílová pole a mapovací vazby", t => t.Id,
+        [
+            new("Stav", 138, t => t.Status), new("Pole", 184, t => t.Name),
+            new("Skupina", 164, t => t.Group), new("Selektor", 255, t => t.Binding?.Selector ?? "—"),
+            new("Typ / hodnoty", 143, t => t.Field is { } f ? Type(f.Type) + (f.Multiple ? " · více" : " · jedna") : Type(t.Binding!.Type))
+        ], (t, theme) =>
+        {
+            var colors = ControlTokens.For(theme);
+            return t.Status is "Neplatný selektor" or "Chybí cesta" or "Povinné · chybí" or "Nesoulad definice" or "Konflikt počtu" ? colors.Error :
+                t.Status == "Kontrola typu" ? RadimHub.VisualIdentity.ModuleIdentity.For(XmlFeedExplorerModule.Id).AccentFor(theme) : null;
+        });
+        _targets.MultiSelect = false;
+        _targets.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
+        var split = new SplitContainer { Dock = DockStyle.Fill, SplitterWidth = 7, Size = new(1100, 465), SplitterDistance = 406,
+            Panel1MinSize = 275, Panel2MinSize = 330 };
+        split.Panel1.Controls.Add(SourceView());
+        split.Panel2.Controls.Add(TargetView());
+        var vertical = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 7,
+            Size = new(1300, 650), SplitterDistance = 404, Panel1MinSize = 335, Panel2MinSize = 150 };
+        void FitPanels()
+        {
+            int availableHeight = vertical.Height - vertical.SplitterWidth;
+            if (availableHeight <= 0) return;
+            int resultMin = Math.Min(vertical.LogicalToDeviceUnits(142), availableHeight / 3);
+            vertical.Panel2MinSize = resultMin;
+            vertical.Panel1MinSize = Math.Min(vertical.LogicalToDeviceUnits(336), availableHeight - resultMin);
+        }
+        vertical.SizeChanged += (_, _) => FitPanels();
+        vertical.DpiChangedAfterParent += (_, _) => FitPanels();
+        vertical.Panel1.Controls.Add(split);
+        _results.TabPages.Add(ExplorerUi.Tab("Náhled hodnot", PreviewView()));
+        _results.TabPages.Add(ExplorerUi.Tab("Strukturální změny", HistoryView()));
+        vertical.Panel2.Controls.Add(_results);
+
+        var snapshots = new TableLayoutPanel { ColumnCount = 5, RowCount = 1, AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty };
+        snapshots.ColumnStyles.Add(new(SizeType.Absolute, 88));
+        snapshots.ColumnStyles.Add(new(SizeType.Percent, 100));
+        snapshots.ColumnStyles.Add(new(SizeType.AutoSize));
+        snapshots.ColumnStyles.Add(new(SizeType.AutoSize));
+        snapshots.ColumnStyles.Add(new(SizeType.AutoSize));
+        snapshots.Controls.Add(ExplorerUi.Label("Snapshot"), 0, 0);
+        snapshots.Controls.Add(_snapshots, 1, 0);
+        snapshots.Controls.Add(_previousSnapshots, 2, 0);
+        snapshots.Controls.Add(_nextSnapshots, 3, 0);
+        snapshots.Controls.Add(_analyze, 4, 0);
+        var actions = ExplorerUi.Actions();
+        actions.Controls.AddRange([_save, _confirm, _cancel, _close]);
+        var feedName = ExplorerUi.Label(feed.Name);
+        feedName.AccessibleName = "Feed mapovací revize";
+        Controls.Add(ExplorerUi.Rows((feedName, false), (snapshots, false), (_validation, false), (vertical, true), (_status, false), (actions, false)));
+        _snapshots.SelectedIndexChanged += (_, _) => { if (!_fillingSnapshot) Start(SelectSnapshot); };
+        _previousSnapshots.Click += (_, _) => Start(t => LoadSnapshots(_snapshotOffset - SnapshotPage, t));
+        _nextSnapshots.Click += (_, _) => Start(t => LoadSnapshots(_snapshotOffset + SnapshotPage, t));
+        _analyze.Click += (_, _) => Start(Analyze);
+        _save.Click += (_, _) => Start(Save, mutation: true);
+        _confirm.Click += (_, _) => Start(ConfirmRevision, mutation: true);
+        _cancel.Click += (_, _) => _work?.Cancel();
+        _close.Click += (_, _) => Close();
+        _manualPath.Text = _recordPath;
+        ReloadTargetGroups();
+        UpdateTargets();
+        ExplorerUi.Theme(this, dark);
+        _targets.UseTheme(dark);
+        ThemeSourceAndResults(dark);
+        Shown += (_, _) => { FitPanels(); Start(t => LoadSnapshots(0, t)); };
+        FormClosing += BeforeClose;
+        UpdateControls();
+    }
+
+    private FeedAcquisitionEntry? SelectedSnapshot => (_snapshots.SelectedItem as Option<FeedAcquisitionEntry>)?.Value;
+
+    private void Start(Func<CancellationToken, Task> work, bool mutation = false)
+    {
+        if (_stopping || _mutation || _lifetime.IsCancellationRequested) return;
+        var previous = _pending;
+        _work?.Cancel();
+        var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
+        _work = request;
+        _mutation = mutation;
+        UpdateControls();
+        _pending = Execute(previous, work, request);
+    }
+
+    private async Task Execute(Task previous, Func<CancellationToken, Task> work, CancellationTokenSource request)
+    {
+        try
+        {
+            await previous;
+            request.Token.ThrowIfCancellationRequested();
+            await work(request.Token);
+        }
+        catch (OperationCanceledException) { if (!_stopping && ReferenceEquals(_work, request)) _status.Text = "Práce byla zrušena."; }
+        catch (Exception error) { if (!_stopping && ReferenceEquals(_work, request)) _status.Text = Error(error); }
+        finally
+        {
+            if (ReferenceEquals(_work, request))
+            {
+                _work = null;
+                _mutation = false;
+                if (!_stopping) UpdateControls();
+            }
+            request.Dispose();
+        }
+    }
+
+    private async Task<T> Run<T>(string name, Func<UpdateScheduler, CancellationToken, Task<T>> action, CancellationToken request)
+    {
+        try { return await _operations.Run(name, action, request, Error); }
+        catch (InvalidOperationException e) { throw new MappingUiException(e.Message); }
+    }
+
+    private async Task LoadSnapshots(int offset, CancellationToken token)
+    {
+        _status.Text = "Načítám snapshoty a historii…";
+        var data = await _operations.Read(c => (c.ViewerSnapshots(_feed.Id, offset, SnapshotPage + 1),
+            c.MappingStructures(_feed.Id, limit: 100)));
+        token.ThrowIfCancellationRequested();
+        _snapshotOffset = offset;
+        _fillingSnapshot = true;
+        var items = data.Item1.Take(SnapshotPage).Select(e => new Option<FeedAcquisitionEntry>(e,
+            $"{FeedText.Date(e.Acquired)}   ·   {FeedText.Bytes(e.Bytes)}   ·   {e.Hash[..12]}")).ToArray();
+        _snapshots.Items.Clear();
+        _snapshots.Items.AddRange(items);
+        if (items.Length > 0)
+        {
+            int match = _readOnly && offset == 0 ? Array.FindIndex(items, e => e.Value.Hash == _revision?.Evidence?.Hash) : -1;
+            _snapshots.SelectedIndex = Math.Max(0, match);
+        }
+        _fillingSnapshot = false;
+        _previousSnapshots.Enabled = offset > 0;
+        _nextSnapshots.Enabled = data.Item1.Count > SnapshotPage;
+        SetHistory(data.Item2);
+        await SelectSnapshot(token);
+    }
+
+    private async Task SelectSnapshot(CancellationToken token)
+    {
+        ResetPreview();
+        SetStructure(null);
+        var snapshot = SelectedSnapshot;
+        UpdateControls();
+        if (snapshot == null) { _status.Text = "Pořiďte nejdřív snapshot aktualizací feedu v Knihovně."; return; }
+        _status.Text = "Načítám dostupnou strukturu…";
+        var structure = await _operations.Read(c => c.MappingStructure(_feed.Id, snapshot.Hash));
+        token.ThrowIfCancellationRequested();
+        SetStructure(structure);
+        _status.Text = structure == null ? "Vybraný snapshot zatím nemá strukturální profil. Spusťte analýzu." :
+            "Struktura vybraného snapshotu je dostupná.";
+    }
+
+    private async Task Analyze(CancellationToken token)
+    {
+        if (SelectedSnapshot is not { } snapshot) return;
+        _status.Text = "Worker analyzuje strukturu vybraného snapshotu…";
+        var profile = await Run("analýza struktury pro mapování",
+            (scheduler, ct) => scheduler.CreateMapping().ProfileSnapshotAsync(_feed.Id, snapshot.Id, ct), token);
+        token.ThrowIfCancellationRequested();
+        SetStructure(profile);
+        var history = await _operations.Read(c => c.MappingStructures(_feed.Id, limit: 100));
+        token.ThrowIfCancellationRequested();
+        SetHistory(history);
+        _status.Text = $"Analyzováno {profile.Paths.Length:N0} strukturálních cest.";
+    }
+
+    private void SetStructure(StructureSnapshot? structure)
+    {
+        _structure = structure;
+        _paths.Clear();
+        foreach (var path in structure?.Paths ?? [])
+            if (path.Path.Kind is NodeKind.Element or NodeKind.Attribute) _paths.Add(path.Path.Canonical, path);
+        FillTreeAndCandidates();
+        ClearChanges();
+        UpdateTargets();
+        UpdateControls();
+    }
+
+    private MappingPlan Plan() => new(_recordPath, new(_namespaces, StringComparer.Ordinal), _bindings.Values.ToArray());
+
+    private void Changed()
+    {
+        _dirty = true;
+        ResetPreview();
+        _status.Text = "Neuložené změny konceptu.";
+        UpdateTargets();
+        UpdateControls();
+    }
+
+    private async Task Save(CancellationToken token)
+    {
+        var plan = Plan();
+        _ = MappingRules.FieldPaths(plan);
+        Guid[] keys = _keys;
+        var prior = _revision?.RevisionId;
+        _status.Text = "Ukládám koncept…";
+        var saved = await Run("uložení mapovacího konceptu",
+            (scheduler, _) => Task.FromResult(scheduler.Catalog.SaveEditorDraft(_feed.Id, prior, plan, keys)), token);
+        _revision = saved;
+        _dirty = false;
+        if (!_stopping) _status.Text = $"Koncept r{saved.Number} je uložen.";
+    }
+
+    private async Task ConfirmRevision(CancellationToken token)
+    {
+        if (_structure == null || !_verified || !_previewValid || ValidationErrors().Count != 0) return;
+        var generation = _feed.ActiveGeneration is Guid id ? $"Aktivní generace {ShortId(id)} zůstane k dispozici." :
+            "Feed bude mít potvrzenou revizi k dispozici pro nastavení indexace.";
+        if (!Confirm(this, "Potvrdit revizi k analyzovanému snapshotu? Náhled ověřil vybrané záznamy.\n\n" +
+            generation + " Novou revizi pro příští indexaci lze vybrat v historii revizí.", "Potvrzení mapování")) return;
+        if (_revision?.Confirmed != null || _revision == null || _dirty) await Save(token);
+        if (_stopping) return;
+        token.ThrowIfCancellationRequested();
+        var plan = Plan();
+        var keys = _keys;
+        Guid structure = _structure.Id, revision = _revision!.RevisionId;
+        _revision = await Run("potvrzení mapovací revize", (scheduler, _) =>
+            Task.FromResult(scheduler.Catalog.ConfirmEditorDraft(revision, structure, plan, keys)), token);
+        if (!_stopping) _status.Text = $"Revize r{_revision.Number} potvrzena. Nastavení indexace zůstává podle aktualizační politiky.";
+    }
+
+    private void UpdateControls()
+    {
+        bool canEdit = !_readOnly && !_mutation && !_stopping;
+        _snapshots.Enabled = !_mutation;
+        _analyze.Enabled = !_mutation && SelectedSnapshot != null && _structure == null;
+        _manualPath.ReadOnly = !canEdit;
+        _recordOptions.Enabled = canEdit;
+        _targetGroup.Enabled = !_mutation;
+        _targets.AllowDrop = canEdit;
+        _dropHint.AllowDrop = canEdit;
+        _preview.Enabled = !_mutation && _structure != null && _paths.ContainsKey(_recordPath) && _bindings.Count > 0;
+        _firstRecord.Enabled = _recordCount.Enabled = !_mutation;
+        _save.Enabled = canEdit && _dirty && _recordPath.Length > 0;
+        var problems = ValidationErrors();
+        _confirm.Enabled = canEdit && (_revision?.Confirmed == null || _dirty) && _verified && _previewValid && problems.Count == 0;
+        _cancel.Enabled = _work != null;
+        var label = _dirty ? "Neuložený koncept" : _revision is { Confirmed: not null } r ? $"Potvrzená r{r.Number}" :
+            _revision is { } d ? $"Uložený koncept r{d.Number}" : "Nové mapování";
+        if (_readOnly) label += " · Jen pro čtení";
+        string preview = _verified ? (_previewValid ? "Náhled ověřen" : "Náhled s diagnostikou") : "Náhled neověřen";
+        _validation.Text = $"{label}   ·   {_bindings.Count}/32 vazeb   ·   {preview}" +
+            (problems.Count == 0 ? "" : $"   ·   {string.Join(" · ", problems)}");
+    }
+
+    private void BeforeClose(object? sender, FormClosingEventArgs e)
+    {
+        if (_allowClose) return;
+        if (!_stopping && !_mutation && _dirty &&
+            !Confirm(this, "Zahodit neuložené změny konceptu?", "Zavřít editor"))
+        {
+            e.Cancel = true;
+            return;
+        }
+        e.Cancel = true;
+        _ = StopAsync();
+    }
+
+    internal Task StopAsync() => _closingWork ??= Finish();
+
+    private async Task Finish()
+    {
+        _stopping = true;
+        _work?.Cancel();
+        await _pending;
+        await Task.Yield();
+        if (IsDisposed) return;
+        _allowClose = true;
+        Close();
+    }
+}

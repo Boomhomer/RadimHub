@@ -54,6 +54,7 @@ public sealed class UpdateScheduler : IAsyncDisposable
     private Task? closing;
     public FeedCatalog Catalog {get;}
     public ViewerWorkspace CreateViewer() => new(Catalog, worker);
+    public FeedMapping CreateMapping() => new(Catalog, worker);
     public event Action<UpdateProgress>? Progress;
     public string? ScheduleDiagnostic {get;private set;}
 

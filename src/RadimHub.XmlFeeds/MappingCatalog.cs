@@ -85,7 +85,10 @@ public sealed partial class FeedCatalog
         var plan=LoadRevision(revision).Plan;
         return CreateDraft(targetFeed,plan with {Fields=plan.Fields.Select(f=>f with {FieldId=Guid.NewGuid()}).ToArray()});
     }
-    public MappingRevision Confirm(Guid revision,Guid structureId,string selectedRecordPath)=>Use(s=>
+    public MappingRevision Confirm(Guid revision,Guid structureId,string selectedRecordPath)=>
+        Use(s=>ConfirmRevision(s, revision, structureId, selectedRecordPath));
+
+    private static MappingRevision ConfirmRevision(Session s,Guid revision,Guid structureId,string selectedRecordPath)
     {
         var draft=Revision(s,revision);
         var structure=Snapshot(s,structureId);
@@ -94,7 +97,7 @@ public sealed partial class FeedCatalog
         var confirmed=draft with {Confirmed=DateTimeOffset.UtcNow,Evidence=new(structure.Id,structure.Hash,structure.Algorithm)};
         s.Exec("UPDATE MappingRevisions SET definition=$p1 WHERE id=$p0",revision.ToString(),Pack(confirmed));
         return confirmed;
-    });
+    }
 
     private static StructureSnapshot Snapshot(Session s,Guid id)=>Decode<StructureSnapshot>(
         s.One("SELECT definition FROM StructureHistory WHERE id=$p0",id.ToString()) as string ?? throw new KeyNotFoundException("StructureProfile"));

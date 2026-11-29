@@ -48,6 +48,7 @@ internal static class UpdateRecovery
 
         // This fixture has a single full physical generation. Reconstruct the original v5 tables exactly.
         catalog.Use(s=>{
+            s.Exec(MappingChecks.DropSemanticTables);
             s.Exec("""
                 DROP TABLE Records; DROP TABLE GenerationOrigins; DROP TABLE UnusedBodies; DROP TABLE GenerationCosts;
                 ALTER TABLE FeedGenerations DROP COLUMN updateAttempt;

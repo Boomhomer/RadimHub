@@ -61,6 +61,12 @@ public static class MappingRules
     }
     public static IReadOnlyDictionary<Guid,string> FieldPaths(MappingPlan plan) =>
         Compile(plan).ToDictionary(s=>s.Field.FieldId,s=>s.Canonical);
+
+    public static bool HasObservedCardinalityConflict(string recordPath, MappingField binding, PathStatistics path) =>
+        ParentPath(path.Path) == recordPath && !binding.Selector.Contains('[') &&
+        (path.Maximum > binding.Maximum || path.Minimum < Math.Max(binding.Minimum, binding.Required ? 1 : 0) ||
+            (binding.Policy == Multiplicity.ExactlyOne && (path.Minimum != 1 || path.Maximum != 1)));
+
     public static IReadOnlyDictionary<Guid,string[]> Dependencies(MappingPlan plan) =>
         Compile(plan).ToDictionary(s=>s.Field.FieldId,s=>
         {
