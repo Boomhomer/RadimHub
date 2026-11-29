@@ -1,0 +1,244 @@
+using RadimHub.Controls;
+using RadimHub.VisualIdentity;
+
+namespace RadimHub.Modules.XmlFeedExplorer;
+
+internal static class ExplorerUi
+{
+    public static FluentButton Button(string text, string name, int width = 136, bool primary = false) => new()
+    {
+        Text = text, AccessibleName = text, Name = name, Width = width, Height = ControlTokens.Height,
+        Primary = primary, Margin = new(0, 0, 6, 4)
+    };
+
+    public static FluentComboBox Choice(string name, string accessibleName) => new()
+    {
+        Name = name, AccessibleName = accessibleName, DropDownStyle = ComboBoxStyle.DropDownList,
+        Dock = DockStyle.Fill, Margin = new(0, 0, 8, 5), Height = ControlTokens.Height
+    };
+
+    public static FlowLayoutPanel Actions() => new()
+    {
+        Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = new(0, 0, 0, 4)
+    };
+
+    public static Label Label(string text) => new()
+    {
+        Text = text, AutoSize = true, UseMnemonic = false, Margin = new(0, 4, 0, 5)
+    };
+
+    public static TableLayoutPanel FormFields() => new()
+    {
+        AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top, ColumnCount = 2,
+        ColumnStyles = { new ColumnStyle(SizeType.Absolute, 182), new ColumnStyle(SizeType.Percent, 100) }
+    };
+
+    public static void Field(TableLayoutPanel fields, string label, Control control)
+    {
+        int row = fields.RowCount++;
+        fields.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        fields.Controls.Add(Label(label), 0, row);
+        if (control is not System.Windows.Forms.Label)
+        {
+            control.Dock = DockStyle.Top;
+            control.Margin = new(0, 0, 0, 7);
+            control.AccessibleName ??= label;
+        }
+        fields.Controls.Add(control, 1, row);
+    }
+
+    public static FluentTextBox TextBox(string name, string? text = null, int maxLength = 8192, int height = ControlTokens.Height) => new()
+    {
+        Name = name, Text = text, MaxLength = maxLength, Multiline = height > ControlTokens.Height,
+        Height = height, ScrollBars = height > ControlTokens.Height ? ScrollBars.Vertical : ScrollBars.None
+    };
+
+    public static TableLayoutPanel Rows(params (Control Control, bool Fill)[] items)
+    {
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Margin = Padding.Empty };
+        panel.ColumnStyles.Add(new(SizeType.Percent, 100));
+        foreach (var (item, fill) in items)
+        {
+            panel.RowStyles.Add(new(fill ? SizeType.Percent : SizeType.AutoSize, fill ? 100 : 0));
+            panel.Controls.Add(item, 0, panel.RowCount++);
+        }
+        return panel;
+    }
+
+    public static string[] Lines(string value) => value.Split(['\r', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+    public static TabPage Tab(string title, Control content, bool scroll = false)
+    {
+        var page = new TabPage(title) { Padding = new(12), AutoScroll = scroll };
+        page.Controls.Add(content);
+        return page;
+    }
+
+    public static Form Dialog(Control parent, string title, Size size) => new()
+    {
+        Text = title, ClientSize = size, MinimumSize = new Size(540, 405),
+        StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false,
+        AutoScaleDimensions = new(96, 96), AutoScaleMode = AutoScaleMode.Dpi, Font = parent.Font, Padding = new(14)
+    };
+
+    public static void Theme(Control control, bool dark)
+    {
+        ControlTokens colors = ControlTokens.For(dark);
+        var identity = ModuleIdentity.For(XmlFeedExplorerModule.Id);
+        Apply(control);
+        void Apply(Control area)
+        {
+            area.BackColor = area is System.Windows.Forms.Button or TextBoxBase or ListControl or TabPage or NumericUpDown ? colors.Panel : colors.Canvas;
+            area.ForeColor = colors.Text;
+            if (area is IAccentControl themed) themed.Accent = identity.AccentFor(dark);
+            if (area is FluentButton { Primary: true } primary)
+            {
+                primary.Accent = dark ? identity.Accent : identity.LightInk;
+                primary.ForeColor = dark ? Color.Black : Color.White;
+            }
+            if (area is DataGridView grid)
+            {
+                grid.BackgroundColor = colors.Panel;
+                grid.GridColor = colors.Border;
+                grid.DefaultCellStyle.BackColor = colors.Panel;
+                grid.DefaultCellStyle.ForeColor = colors.Text;
+                grid.DefaultCellStyle.SelectionBackColor = colors.Raised;
+                grid.DefaultCellStyle.SelectionForeColor = colors.Text;
+                grid.ColumnHeadersDefaultCellStyle.BackColor = colors.Raised;
+                grid.ColumnHeadersDefaultCellStyle.ForeColor = colors.Text;
+                grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = colors.Raised;
+                grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = colors.Text;
+            }
+            if (area.ContextMenuStrip is { } menu) { menu.BackColor = colors.Panel; menu.ForeColor = colors.Text; }
+            foreach (Control child in area.Controls) Apply(child);
+            area.Invalidate();
+        }
+    }
+}
+
+internal sealed record ExplorerColumn<T>(string Header, int Width, Func<T, string> Value, Func<T, IComparable?>? Sort = null);
+
+// WinForms supplies a native accessible table. Only visible values are formatted by the virtual grid.
+internal sealed class ExplorerGrid<T> : DataGridView
+{
+    private readonly Func<T, Guid> _identity;
+    private readonly ExplorerColumn<T>[] _columns;
+    private readonly Func<T, bool, Color?>? _stateInk;
+    private T[] _input = [], _rows = [];
+    private int _sort = -1;
+    private bool _descending;
+    private bool _dark;
+    private bool _replacing;
+
+    public ExplorerGrid(string name, string accessibleName, Func<T, Guid> identity, ExplorerColumn<T>[] columns,
+        Func<T, bool, Color?>? stateInk = null)
+    {
+        _identity = identity;
+        _columns = columns;
+        _stateInk = stateInk;
+        Name = name;
+        AccessibleName = accessibleName;
+        Dock = DockStyle.Fill;
+        Margin = Padding.Empty;
+        VirtualMode = true;
+        ReadOnly = true;
+        AllowUserToAddRows = AllowUserToDeleteRows = AllowUserToResizeRows = false;
+        AllowUserToOrderColumns = true;
+        AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.None;
+        ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+        RowHeadersVisible = false;
+        EnableHeadersVisualStyles = false;
+        ColumnHeadersHeight = 31;
+        RowTemplate.Height = 29;
+        SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+        BorderStyle = BorderStyle.FixedSingle;
+        DoubleBuffered = true;
+        foreach (var column in columns)
+            Columns.Add(new DataGridViewTextBoxColumn
+            {
+                HeaderText = column.Header, Width = column.Width, SortMode = DataGridViewColumnSortMode.Programmatic
+            });
+        CellValueNeeded += (_, e) =>
+        {
+            if (e.RowIndex >= 0 && e.RowIndex < _rows.Length)
+                e.Value = _columns[e.ColumnIndex].Value(_rows[e.RowIndex]);
+        };
+        CellFormatting += (_, e) =>
+        {
+            if (e.ColumnIndex == 0 && e.RowIndex >= 0 && e.RowIndex < _rows.Length && _stateInk?.Invoke(_rows[e.RowIndex], _dark) is Color ink)
+                e.CellStyle!.ForeColor = e.CellStyle.SelectionForeColor = ink;
+        };
+        ColumnHeaderMouseClick += (_, e) =>
+        {
+            if (Columns[e.ColumnIndex].SortMode != DataGridViewColumnSortMode.Programmatic) return;
+            _descending = _sort == e.ColumnIndex && !_descending;
+            _sort = e.ColumnIndex;
+            foreach (DataGridViewColumn column in Columns)
+                column.HeaderCell.SortGlyphDirection = column.Index != _sort ? SortOrder.None
+                    : _descending ? SortOrder.Descending : SortOrder.Ascending;
+            Present(SelectionIds());
+        };
+        CellMouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Right || e.RowIndex < 0 || Rows[e.RowIndex].Selected) return;
+            ClearSelection();
+            Rows[e.RowIndex].Selected = true;
+            CurrentCell = Rows[e.RowIndex].Cells[Math.Max(0, e.ColumnIndex)];
+        };
+    }
+
+    public event EventHandler? SelectionUpdated;
+    protected override void OnSelectionChanged(EventArgs e)
+    {
+        base.OnSelectionChanged(e);
+        if (!_replacing) SelectionUpdated?.Invoke(this, e);
+    }
+
+    public IReadOnlyList<T> SelectedItems => SelectedRows.Cast<DataGridViewRow>()
+        .Where(row => row.Index >= 0 && row.Index < _rows.Length).OrderBy(row => row.Index)
+        .Select(row => _rows[row.Index]).ToArray();
+
+    private HashSet<Guid> SelectionIds() => SelectedItems.Select(_identity).ToHashSet();
+
+    public void SetRows(T[] rows)
+    {
+        if (_input.SequenceEqual(rows)) return;
+        _input = rows;
+        Present(SelectionIds());
+    }
+
+    public void UseTheme(bool dark) { _dark = dark; Invalidate(); }
+
+    public void SelectId(Guid id)
+    {
+        int index = Array.FindIndex(_rows, item => _identity(item) == id);
+        if (index < 0) return;
+        CurrentCell = Rows[index].Cells[0];
+        Rows[index].Selected = true;
+    }
+
+    private void Present(HashSet<Guid> selection)
+    {
+        _replacing = true;
+        try
+        {
+            int top = IsHandleCreated && RowCount > 0 ? FirstDisplayedScrollingRowIndex : -1;
+            if (_sort >= 0)
+            {
+                var column = _columns[_sort];
+                IComparable? Key(T item) => column.Sort is null ? column.Value(item) : column.Sort(item);
+                _rows = (_descending ? _input.OrderByDescending(Key) : _input.OrderBy(Key)).ToArray();
+            }
+            else _rows = _input;
+            RowCount = _rows.Length;
+            ClearSelection();
+            if (top >= 0 && top < _rows.Length) FirstDisplayedScrollingRowIndex = top;
+            for (int i = 0; i < _rows.Length && selection.Count > 0; i++)
+                if (selection.Remove(_identity(_rows[i]))) Rows[i].Selected = true;
+            Invalidate();
+        }
+        finally { _replacing = false; }
+        SelectionUpdated?.Invoke(this, EventArgs.Empty);
+    }
+}

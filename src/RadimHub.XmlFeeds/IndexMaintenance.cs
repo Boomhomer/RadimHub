@@ -6,7 +6,8 @@ public sealed record MaintenanceResult(int Generations,int Snapshots,long Releas
 
 public sealed partial class FeedCatalog
 {
-    internal async Task<MaintenanceResult> MaintainAsync(Guid feed,RetentionPolicy policy,FeedAcquirer acquisition,CancellationToken ct,Action? onFirstBatchCommitted=null)
+    internal async Task<MaintenanceResult> MaintainAsync(Guid feed,RetentionPolicy policy,FeedAcquirer acquisition,CancellationToken ct,
+        Action? onFirstBatchCommitted=null,bool includeUnregisteredSnapshots=false)
     {
         using var publishing=await acquisition.Lock(ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
@@ -50,10 +51,11 @@ public sealed partial class FeedCatalog
         // Only an acquisition with an attested publication handle establishes file ownership.
         var hashes=Use(s=>s.Strings($"""
             SELECT b.hash FROM SnapshotFiles b WHERE b.state!='Missing' AND {protectedHash}
-            AND (b.state='Deleting' OR EXISTS(SELECT 1 FROM FeedAcquisitions a WHERE a.feed=$p0 AND a.hash=b.hash))
+            AND (b.state='Deleting' OR EXISTS(SELECT 1 FROM FeedAcquisitions a WHERE a.feed=$p0 AND a.hash=b.hash)
+                OR $p3 AND NOT EXISTS(SELECT 1 FROM FeedAcquisitions a WHERE a.hash=b.hash))
             AND (b.state='Deleting' OR $p1 OR NOT EXISTS(SELECT 1 FROM FeedAcquisitions a WHERE a.hash=b.hash AND a.acquired>=$p2)
                 OR EXISTS(SELECT 1 FROM FeedGenerations f WHERE f.hash=b.hash AND f.state='Deleted'))
-            """,feed.ToString(),occupied>policy.CacheBytes,cutoff),false);
+            """,feed.ToString(),occupied>policy.CacheBytes,cutoff,includeUnregisteredSnapshots),false);
         foreach(string hash in hashes)
         {
             ct.ThrowIfCancellationRequested();

@@ -120,8 +120,7 @@ public sealed partial class FeedCatalog
 
     public async Task<UpdateAttempt> AcceptReviewAsync(Guid attempt,WorkerClient worker,CancellationToken cancellation=default)
     {
-        var a=Use(s=>Decode<UpdateAttempt>(s.One("SELECT report FROM UpdateAttempts WHERE id=$p0 AND result='Review'",attempt.ToString()) as string
-            ??throw new InvalidOperationException("ReviewRequired")),false);
+        var a=Use(s=>ReadReview(s,attempt),false);
         if(a.Candidate is not Guid candidate || a.Difference!=Severity.Review || a.Compatible==false)
             throw new InvalidOperationException("IncompatibleCandidate");
         var observed=ObserveGeneration(candidate);
@@ -129,7 +128,19 @@ public sealed partial class FeedCatalog
         return Finish(a with {State=UpdateState.Current,Diagnostic="ReviewAccepted"},observed.Identity,cancellation,reviewed:true);
     }
 
+    public void RejectReview(Guid attempt) => Use(s =>
+    {
+        var review = ReadReview(s, attempt);
+        SaveAttempt(s, review with { State = UpdateState.Stale, Diagnostic = "ReviewRejected" });
+        return true;
+    });
+
+    private static UpdateAttempt ReadReview(Session s, Guid attempt) =>
+        Decode<UpdateAttempt>(s.One("SELECT report FROM UpdateAttempts WHERE id=$p0 AND result='Review'", attempt.ToString()) as string
+            ?? throw new InvalidOperationException("ReviewRequired"));
+
     internal UpdateAttempt Finish(UpdateAttempt a,GenerationIdentity? activate,CancellationToken ct,bool reviewed=false)=>Use(s=>{
+        if (reviewed) _ = ReadReview(s, a.Id);
         var state=Read(s,a.Feed);
         if(state.Revision!=a.Revision || state.LastSuccess?.AcquisitionId!=a.Acquisition ||
             !Equals(s.One("SELECT id FROM FeedGenerations WHERE feed=$p0 AND state='Active'",a.Feed.ToString()),a.Previous?.ToString()))

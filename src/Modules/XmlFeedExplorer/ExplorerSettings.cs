@@ -11,7 +11,7 @@ internal sealed class ExplorerSettings(string directory)
     private bool _canSave;
     private byte[]? _original;
 
-    public (ExplorerSection Section, string? Warning) Load()
+    public (ExplorerSection Section, string? Group, string? Warning) Load()
     {
         try
         {
@@ -22,30 +22,32 @@ internal sealed class ExplorerSettings(string directory)
                 version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out int schema) || schema != SchemaVersion ||
                 !root.TryGetProperty("section", out var section) || section.ValueKind != JsonValueKind.String ||
                 !Enum.TryParse(section.GetString(), out ExplorerSection value) || Enum.GetName(value) != section.GetString())
-                return (ExplorerSection.Overview, "Nastavení pracovní plochy používá neznámý nebo neplatný formát.");
+                return (ExplorerSection.Overview, null, "Nastavení pracovní plochy používá neznámý nebo neplatný formát.");
+            string? group = root.TryGetProperty("group", out JsonElement entry) && entry.ValueKind == JsonValueKind.String
+                ? entry.GetString() : null;
             _original = bytes;
             _canSave = true;
-            return (value, null);
+            return (value, group is "ungrouped" || Guid.TryParseExact(group, "D", out _) ? group : null, null);
         }
         catch (FileNotFoundException)
         {
             _canSave = true;
-            return (ExplorerSection.Overview, null);
+            return (ExplorerSection.Overview, null, null);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {
             System.Diagnostics.Debug.WriteLine(error);
-            return (ExplorerSection.Overview, "Nastavení pracovní plochy se nepodařilo načíst.");
+            return (ExplorerSection.Overview, null, "Nastavení pracovní plochy se nepodařilo načíst.");
         }
     }
 
-    public string? Save(ExplorerSection section)
+    public string? Save(ExplorerSection section, string? group)
     {
         if (!_canSave) return null;
         string temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = SchemaVersion, section = section.ToString() });
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = SchemaVersion, section = section.ToString(), group });
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 stream.Write(bytes);
@@ -60,7 +62,7 @@ internal sealed class ExplorerSettings(string directory)
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             System.Diagnostics.Debug.WriteLine(error);
-            return "Výběr sekce se nepodařilo uložit.";
+            return "Výběr sekce a skupiny se nepodařilo uložit.";
         }
         finally
         {

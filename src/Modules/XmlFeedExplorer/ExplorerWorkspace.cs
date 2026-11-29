@@ -11,7 +11,10 @@ internal sealed class ExplorerWorkspace : UserControl
     private readonly CancellationTokenSource _lifetime;
     private readonly ExplorerSettings _settings;
     private readonly ModuleIdentity _identity = ModuleIdentity.For(XmlFeedExplorerModule.Id);
-    private readonly OverviewSection _overview = new();
+    private readonly OverviewSection _overview;
+    private readonly ExplorerOperations _operations;
+    private readonly LibrarySection _library;
+    private readonly TasksSection _tasks;
     private readonly ExplorerSectionView[] _sections;
     private readonly ModuleNavigationItem[] _buttons;
     private readonly ModuleSidebar _sidebar;
@@ -24,8 +27,10 @@ internal sealed class ExplorerWorkspace : UserControl
     private bool _started, _stopping, _noticeError, _noticeRetry, _userSelected;
     private ExplorerSection _selected;
     private UpdateScheduler? _scheduler;
+    private UpdateProgress? _progress;
     private int _dirty = 1;
     private long _refreshAfter;
+    private long _viewRevision;
     private Task _initialization = Task.CompletedTask, _refresh = Task.CompletedTask, _settingsWork = Task.CompletedTask;
     private Task? _shutdown;
     private ControlTokens _colors = ControlTokens.Dark;
@@ -40,8 +45,17 @@ internal sealed class ExplorerWorkspace : UserControl
         Dock = DockStyle.Fill;
         SuspendLayout();
 
-        _sections = [_overview, new LibrarySection(), new ViewerSection(), new MappingSection(),
-            new SearchSection(), new AnalysisSection(), new TasksSection()];
+        _operations = new(context, _lifetime.Token);
+        _library = new(_operations);
+        _tasks = new(_operations);
+        _overview = new(() => Navigate(ExplorerSection.Library),
+            () => { _library.ShowAttention(); Navigate(ExplorerSection.Library); },
+            () => Navigate(ExplorerSection.Tasks));
+        _library.RefreshRequested += (_, _) => RequestRefresh();
+        _library.GroupChanged += (_, _) => SaveSettings();
+        _tasks.RefreshRequested += (_, _) => RequestRefresh();
+        _sections = [_overview, _library, new ViewerSection(), new MappingSection(),
+            new SearchSection(), new AnalysisSection(), _tasks];
         string[] glyphs = ["\uE80F", "\uE8B7", "\uE943", "\uE81E", "\uE721", "\uE9D2", "\uE9F5"];
         _buttons = new ModuleNavigationItem[_sections.Length];
         var navigation = new ModuleSidebarStack { AccessibleName = "Sekce XML Feed Exploreru" };
@@ -51,13 +65,7 @@ internal sealed class ExplorerWorkspace : UserControl
             ExplorerSection section = (ExplorerSection)i;
             var button = new ModuleNavigationItem(_sections[i].AccessibleName!, glyphs[i])
                 { TabIndex = i, Name = $"Navigate{section}" };
-            button.Click += (_, _) =>
-            {
-                if (_stopping || _lifetime.IsCancellationRequested) return;
-                _userSelected = true;
-                SelectSection(section);
-                _settingsWork = SaveSettingsAsync(_settingsWork, section);
-            };
+            button.Click += (_, _) => Navigate(section);
             _buttons[i] = button;
             navigation.Controls.Add(button);
         }
@@ -110,13 +118,22 @@ internal sealed class ExplorerWorkspace : UserControl
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
-        if (_started) UpdatePolling();
+        if (_started) { _viewRevision++; UpdatePolling(); }
+    }
+
+    private void Navigate(ExplorerSection section)
+    {
+        if (_stopping || _lifetime.IsCancellationRequested) return;
+        _userSelected = true;
+        SelectSection(section);
+        SaveSettings();
     }
 
     private void SelectSection(ExplorerSection section)
     {
+        _viewRevision++;
         _selected = section;
-        if (_scheduler is not null && section != ExplorerSection.Overview) ShowNotice(null);
+        if (_scheduler is not null) ShowNotice(null);
         for (int i = 0; i < _sections.Length; i++)
         {
             bool selected = i == (int)section;
@@ -163,6 +180,7 @@ internal sealed class ExplorerWorkspace : UserControl
             });
             _scheduler = await opened.Task;
             if (_stopping || _lifetime.IsCancellationRequested) return;
+            _operations.Scheduler = _scheduler;
             _scheduler.Progress += OnProgress;
             ShowNotice(null);
             UpdatePolling();
@@ -188,66 +206,91 @@ internal sealed class ExplorerWorkspace : UserControl
         _ => "Katalog se nepodařilo otevřít. Ověřte dostupnost dat a případné použití katalogu jinou instancí."
     };
 
-    // The worker thread only marks a bounded flag. The UI timer consumes it and
-    // also observes queue and audit changes that do not produce a progress event.
     private void OnProgress(UpdateProgress progress)
     {
-        if (progress.Stage is "SourceCheck" or "Index" or "Activation" or "MaintenanceBatch")
+        var previous = Interlocked.Exchange(ref _progress, progress);
+        if (previous?.Attempt != progress.Attempt || previous?.Stage != progress.Stage)
             Interlocked.Exchange(ref _dirty, 1);
     }
 
-    private bool OverviewVisible => Visible && _selected == ExplorerSection.Overview;
+    private bool CatalogSectionVisible => Visible && _selected is ExplorerSection.Overview or ExplorerSection.Library or ExplorerSection.Tasks;
 
     private void UpdatePolling()
     {
-        bool active = !_stopping && !_lifetime.IsCancellationRequested && _scheduler is not null && OverviewVisible;
+        bool active = !_stopping && !_lifetime.IsCancellationRequested && _scheduler is not null && CatalogSectionVisible;
         _poll.Enabled = active;
-        if (active)
-        {
-            Interlocked.Exchange(ref _dirty, 1);
-            StartRefresh();
-        }
+        if (active) RequestRefresh();
+    }
+
+    private void RequestRefresh()
+    {
+        _viewRevision++;
+        Interlocked.Exchange(ref _dirty, 1);
+        StartRefresh();
     }
 
     private void StartRefresh()
     {
-        if (_stopping || _lifetime.IsCancellationRequested || _scheduler is null || !_refresh.IsCompleted) return;
+        if (_stopping || _lifetime.IsCancellationRequested || !CatalogSectionVisible || _scheduler is null || !_refresh.IsCompleted) return;
         Interlocked.Exchange(ref _dirty, 0);
-        _refreshAfter = Environment.TickCount64 + 5_000;
-        _refresh = RefreshAsync(_scheduler);
+        _refreshAfter = Environment.TickCount64 + (_selected == ExplorerSection.Tasks ? 750 : 4_000);
+        _refresh = RefreshAsync(_scheduler, _selected, _viewRevision);
     }
 
-    private async Task RefreshAsync(UpdateScheduler scheduler)
+    private async Task RefreshAsync(UpdateScheduler scheduler, ExplorerSection section, long revision)
     {
         CancellationToken token = _lifetime.Token;
+        bool Current() => !_stopping && !token.IsCancellationRequested && CatalogSectionVisible && _viewRevision == revision;
         try
         {
-            var (snapshot, queue) = await Task.Run(() => (scheduler.Catalog.ReadOverview(token), scheduler.Queue()), token);
-            if (_stopping || token.IsCancellationRequested || !OverviewVisible) return;
-            _overview.ShowSnapshot(snapshot, queue);
-            ShowNotice(null);
+            switch (section)
+            {
+                case ExplorerSection.Overview:
+                    var (overview, overviewQueue) = await Task.Run(() => (scheduler.Catalog.ReadOverview(token), scheduler.Queue()), token);
+                    if (Current()) _overview.ShowSnapshot(overview, overviewQueue);
+                    break;
+                case ExplorerSection.Library:
+                    var (library, libraryQueue) = await Task.Run(() => (scheduler.Catalog.ReadLibrary(token), scheduler.Queue()), token);
+                    if (Current()) _library.ShowSnapshot(library, libraryQueue);
+                    break;
+                case ExplorerSection.Tasks:
+                    var (names, jobs, recent) = await Task.Run(() => (scheduler.Catalog.ReadFeedNames(), scheduler.Queue(),
+                        scheduler.Catalog.RecentUpdates()), token);
+                    if (Current()) _tasks.ShowSnapshot(names, jobs, recent, Volatile.Read(ref _progress));
+                    break;
+            }
+            if (Current()) ShowNotice(null);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error)
         {
             System.Diagnostics.Debug.WriteLine(error);
-            if (!_stopping && !token.IsCancellationRequested && OverviewVisible)
-                ShowNotice("Přehled katalogu se nepodařilo obnovit.", error: true, retry: true);
+            if (Current()) ShowNotice("Data z katalogu se nepodařilo obnovit.", error: true, retry: true);
         }
     }
 
     private async Task LoadSettingsAsync()
     {
-        var (section, warning) = await Task.Run(_settings.Load);
+        var (section, group, warning) = await Task.Run(_settings.Load);
         if (_stopping || _lifetime.IsCancellationRequested) return;
-        if (!_userSelected) SelectSection(section);
+        if (!_userSelected)
+        {
+            _library.RestoreGroup(group);
+            SelectSection(section);
+        }
         ShowSettingsWarning(warning);
     }
 
-    private async Task SaveSettingsAsync(Task earlier, ExplorerSection section)
+    private void SaveSettings()
+    {
+        if (!_stopping && !_lifetime.IsCancellationRequested)
+            _settingsWork = SaveSettingsAsync(_settingsWork, _selected, _library.PreferredGroup);
+    }
+
+    private async Task SaveSettingsAsync(Task earlier, ExplorerSection section, string? group)
     {
         await earlier;
-        string? warning = await Task.Run(() => _settings.Save(section));
+        string? warning = await Task.Run(() => _settings.Save(section, group));
         if (!_stopping && warning is not null) ShowSettingsWarning(warning);
     }
 

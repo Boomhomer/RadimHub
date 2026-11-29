@@ -27,7 +27,7 @@ Před verzí 0.2.0 zbývá schválení konkrétní distribuce a předání sourc
 
 XML Feed Explorer navazuje na schválený backend E1. Pořadí prací v UI je
 F1 Module Foundation & UI Shell, F1.1 Unified Module Layout & Sidebar,
-F2 Feed Library & Update Management,
+F2 Feed Library & Update Management (předáno k nezávislému review),
 F3 Universal XML Viewer, F4 Visual Mapping Editor, F5 Search & Record Detail
 a F6 UI Hardening & Polish. Na UI navazují G Analytics & Export a H Release Candidate.
-[Fázový plán](XML_FEED_EXPLORER_PLAN.md) · [Předání F1](XML_FEED_EXPLORER_PHASE_F1.md)
+[Fázový plán](XML_FEED_EXPLORER_PLAN.md) · [Předání F1](XML_FEED_EXPLORER_PHASE_F1.md) · [Předání F2](XML_FEED_EXPLORER_PHASE_F2.md)

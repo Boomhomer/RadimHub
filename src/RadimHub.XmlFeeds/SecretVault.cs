@@ -23,6 +23,12 @@ public sealed class SecretVault
         }
         finally { CryptographicOperations.ZeroMemory(plain); }
     }
+    internal void RemoveUnreferenced(Guid id)
+    {
+        string file = Path.Combine(directory,id.ToString("N")+".dpapi");
+        Paths.CheckLinks(file);
+        File.Delete(file);
+    }
     internal SourceSecret Get(Guid id)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();

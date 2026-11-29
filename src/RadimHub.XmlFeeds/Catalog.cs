@@ -142,10 +142,14 @@ public sealed partial class FeedCatalog
     public void RemoveGroup(Guid id) => Use(s => { s.Exec("DELETE FROM FeedGroups WHERE id=$p0",id.ToString()); return true; });
     public void RemoveFeed(Guid id) => Use(s =>
     {
-        s.Exec("DELETE FROM FeedGenerations WHERE feed=$p0 AND state='Deleted'",id.ToString());
-        s.Exec("DELETE FROM Feeds WHERE id=$p0",id.ToString());
+        RemoveRegistration(s,id.ToString());
         return true;
     });
+    private static void RemoveRegistration(Session s, string id)
+    {
+        s.Exec("DELETE FROM FeedGenerations WHERE feed=$p0 AND state='Deleted'",id);
+        s.Exec("DELETE FROM Feeds WHERE id=$p0",id);
+    }
     private static bool NeedsApproval(Source src) => src.TrustNetwork || src.PublicHttp ||
         src.RedirectOrigins is { Length: > 0 } || (src.Kind != SourceKind.Http &&
         (Paths.LexicalPath(src.Location).StartsWith(@"\\") || src.Location.Contains('~')));
@@ -243,8 +247,14 @@ public sealed partial class FeedCatalog
             return ids.ToArray();
         },false);
 
-    private static FeedGroup[] Groups(Session s) => s.Strings("SELECT id FROM FeedGroups ORDER BY id")
-        .Select(id => new FeedGroup(Guid.Parse(id),(string)s.One("SELECT name FROM FeedGroups WHERE id=$p0",id)!)).ToArray();
+    private static FeedGroup[] Groups(Session s)
+    {
+        using var command = s.Command("SELECT id, name FROM FeedGroups ORDER BY id");
+        using var rows = command.ExecuteReader();
+        var groups = new List<FeedGroup>();
+        while (rows.Read()) groups.Add(new(rows.GetGuid(0), rows.GetString(1)));
+        return groups.ToArray();
+    }
     public FeedGroup[] LoadGroups() => Use(Groups,false);
     public string Export(bool includeHistory=false) => Use(s =>
     {

@@ -3,7 +3,10 @@ using Microsoft.Data.Sqlite;
 namespace RadimHub.XmlFeeds;
 
 public sealed record UpdateTicket(Guid Id,Guid Feed,UpdateOperation Operation,Task<UpdateAttempt> Completion);
-public sealed record UpdateQueueItem(Guid Ticket,Guid Feed,UpdateOperation Operation,UpdateState State,DateTimeOffset Eligible);
+public sealed record UpdateQueueItem(Guid Ticket,Guid Feed,UpdateOperation Operation,UpdateState State,DateTimeOffset Eligible)
+{
+    public Guid Attempt { get; init; }
+}
 
 public sealed class UpdateScheduler : IAsyncDisposable
 {
@@ -72,10 +75,10 @@ public sealed class UpdateScheduler : IAsyncDisposable
     public IReadOnlyList<UpdateTicket> Enqueue(FeedScope scope,UpdateOperation operation)
     {
         if(!Enum.IsDefined(operation)) throw new ArgumentOutOfRangeException(nameof(operation));
-        var feeds=Catalog.Select(scope.Feeds,scope.Groups,scope.All);
         lock(gate)
         {
             ObjectDisposedException.ThrowIf(stop.IsCancellationRequested,this);
+            var feeds=Catalog.Select(scope.Feeds,scope.Groups,scope.All);
             int additions=feeds.Count(f=>Find(f,operation)==null);
             if(additions+queue.Count>QueueLimit) throw new InvalidOperationException("QueueFull");
             if(additions>0 && new DriveInfo(Path.GetPathRoot(Catalog.Root)!).AvailableFreeSpace<UpdateRunner.AuditReserveBytes)
@@ -107,9 +110,29 @@ public sealed class UpdateScheduler : IAsyncDisposable
         queue.FirstOrDefault(j=>j.Feed==feed && j.Operation==op);
     public UpdateQueueItem[] Queue()
     {
-        lock(gate) return queue.Select(j=>new UpdateQueueItem(j.Ticket,j.Feed,j.Operation,UpdateState.Queued,j.Due))
-            .Concat(running==null?[]:[new(running.Ticket,running.Feed,running.Operation,UpdateState.Running,running.Due)]).ToArray();
+        lock(gate) return queue.Select(j=>Describe(j,UpdateState.Queued))
+            .Concat(running==null?[]:[Describe(running,UpdateState.Running)]).ToArray();
     }
+    private static UpdateQueueItem Describe(Job job,UpdateState state) =>
+        new(job.Ticket,job.Feed,job.Operation,state,job.Due) { Attempt = job.PendingAttempt };
+
+    public void RemoveRegistration(Guid feed, long reviewedRevision)
+    {
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(stop.IsCancellationRequested, this);
+            if (running?.Feed == feed || queue.Any(job => job.Feed == feed))
+                throw new InvalidOperationException("FeedBusy");
+            Catalog.RemoveRegistration(feed, reviewedRevision);
+        }
+    }
+
+    public Task<UpdateAttempt> AcceptReviewAsync(Guid attempt, CancellationToken cancellation = default) =>
+        Catalog.AcceptReviewAsync(attempt, worker, cancellation);
+
+    public Task<MaintenanceResult> MaintainFeedAsync(Guid feed, CancellationToken cancellation = default) =>
+        Catalog.MaintainAsync(feed, Catalog.GetUpdatePolicy(feed).Retention ?? new(), new FeedAcquirer(Catalog, worker), cancellation,
+            includeUnregisteredSnapshots: true);
     public bool Cancel(Guid ticket)
     {
         lock(gate)

@@ -53,7 +53,13 @@ internal static class XmlFeedExplorerTests
                 .Invoke(button, [new KeyEventArgs(Keys.Space)]);
             typeof(Button).GetMethod("OnKeyUp", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .Invoke(button, [new KeyEventArgs(Keys.Space)]);
-            Check(TextVisible(view, "Připravovaná funkce") && button.AccessibleDescription == "Aktivní sekce", $"Selection for {section}");
+            string expected = section switch
+            {
+                "Library" => "Správa XML feedů, zdrojů a aktualizací.",
+                "Tasks" => "Fronta a výsledky aktualizací XML feedů.",
+                _ => "Připravovaná funkce"
+            };
+            Check(TextVisible(view, expected) && button.AccessibleDescription == "Aktivní sekce", $"Selection for {section}");
         }
 
         var tasksButton = Find<Button>(view, "NavigateTasks");

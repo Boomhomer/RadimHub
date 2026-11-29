@@ -11,12 +11,13 @@ internal sealed class OverviewSection : ExplorerSectionView
     private readonly TableLayoutPanel _metrics = new() { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 4, Margin = new(0, 0, 0, 16) };
     private readonly Label _empty = new() { AutoSize = true, Margin = Padding.Empty };
     private readonly Label _recentTitle;
+    private readonly FlowLayoutPanel _actions = ExplorerUi.Actions();
     private readonly TableLayoutPanel _results = new() { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 3, Margin = Padding.Empty };
     private IReadOnlyList<RecentFeedUpdate> _recent = [];
     private ControlTokens _colors = ControlTokens.Dark;
     private bool _dark = true;
 
-    public OverviewSection() : base("Přehled", "Stav feedů a poslední výsledky aktualizací.")
+    public OverviewSection(Action library, Action attention, Action tasks) : base("Přehled", "Stav feedů a poslední výsledky aktualizací.")
     {
         string[] captions = ["Registrované feedy", "S aktivní generací", "Aktuální / zastaralé", "Čekají / probíhají"];
         for (int i = 0; i < captions.Length; i++)
@@ -38,7 +39,15 @@ internal sealed class OverviewSection : ExplorerSectionView
         _results.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _results.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _recentTitle = Heading("Poslední výsledky aktualizací");
+        var openLibrary = ExplorerUi.Button("Otevřít knihovnu", "OverviewLibrary", 135, primary: true);
+        var openAttention = ExplorerUi.Button("Vyžaduje pozornost", "OverviewAttention", 154);
+        var openTasks = ExplorerUi.Button("Otevřít úlohy", "OverviewTasks", 115);
+        openLibrary.Click += (_, _) => library();
+        openAttention.Click += (_, _) => attention();
+        openTasks.Click += (_, _) => tasks();
+        _actions.Controls.AddRange([openLibrary, openAttention, openTasks]);
         Append(_metrics);
+        Append(_actions);
         Append(_recentTitle);
         Append(_results);
         Append(_empty);
@@ -82,6 +91,7 @@ internal sealed class OverviewSection : ExplorerSectionView
     public override void ApplyTheme(ControlTokens colors, bool dark)
     {
         base.ApplyTheme(colors, dark);
+        ExplorerUi.Theme(_actions, dark);
         _colors = colors;
         _dark = dark;
         foreach (Control tile in _metrics.Controls) tile.BackColor = colors.Panel;

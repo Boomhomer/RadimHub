@@ -1,0 +1,348 @@
+using RadimHub.Controls;
+using RadimHub.XmlFeeds;
+using RadimHub.XmlProcessing;
+
+namespace RadimHub.Modules.XmlFeedExplorer;
+
+internal sealed record FeedDetails(FeedEditorData Editor, FeedUpdateStatus Status, IReadOnlyList<UpdateAttempt> Attempts,
+    IReadOnlyList<GenerationStatus> Generations, IReadOnlyList<FeedAcquisitionEntry> Acquisitions, FeedStorage Storage,
+    GenerationStatus? Active);
+
+internal static class FeedDetail
+{
+    private const int HistoryLimit = 80;
+    private sealed record SourceRow(Source Source, int Priority, UpdateAttempt? Attempt);
+
+    public static FeedDetails Load(FeedCatalog catalog, Guid id)
+    {
+        var state = catalog.Load(id);
+        var status = catalog.UpdateStatus(id);
+        var history = catalog.GenerationHistory(id, limit: HistoryLimit);
+        var active = status.ActiveGeneration is Guid generation ? catalog.ReadGeneration(id, generation) : null;
+        return new(new(state, catalog.GetUpdatePolicy(id), catalog.LoadGroups(), catalog.Revisions(id)), status,
+            catalog.UpdateHistory(id, HistoryLimit), history, catalog.AcquisitionHistory(id, HistoryLimit), catalog.ReadStorage(id), active);
+    }
+
+    public static FeedEdit? Show(Control owner, ExplorerOperations operations, FeedDetails initial, bool dark)
+    {
+        var data = initial;
+        FeedState State() => data.Editor.State!;
+        Feed Feed() => State().Definition;
+        using var dialog = ExplorerUi.Dialog(owner, "Detail XML feedu · " + Feed().Name, new(864, 595));
+        dialog.Name = "FeedDetails";
+        var tabs = new FluentTabControl { Dock = DockStyle.Fill, Name = "FeedDetailTabs", AccessibleName = "Detail feedu" };
+        var status = ExplorerUi.Label("");
+        var actions = ExplorerUi.Actions();
+        var edit = ExplorerUi.Button("Upravit feed", "EditFeed", 110, primary: true);
+        var remove = ExplorerUi.Button("Odstranit registraci", "RemoveFeed", 155);
+        var refresh = ExplorerUi.Button("Obnovit", "ReloadFeedDetail", 84);
+        var close = ExplorerUi.Button("Zavřít", "CloseFeedDetail", 85);
+        close.DialogResult = DialogResult.Cancel;
+        actions.Controls.AddRange([edit, remove, refresh, close]);
+        dialog.Controls.Add(ExplorerUi.Rows((tabs, true), (actions, false), (status, false)));
+        dialog.CancelButton = close;
+        bool busy = false;
+        FeedEdit? result = null;
+        edit.Click += (_, _) =>
+        {
+            result = FeedEditor.Show(dialog, data.Editor, dark);
+            if (result is not null) dialog.DialogResult = DialogResult.OK;
+        };
+        refresh.Click += async (_, _) => await Change(() => Task.FromResult("Detail byl obnoven."));
+        remove.Click += async (_, _) =>
+        {
+            var feed = Feed();
+            long revision = State().Revision;
+            if (!Confirm("Odstranit registraci", "Registrace, členství ve skupinách a historie feedu se odstraní. Zdrojové soubory zůstanou na místě. Nepoužívané snapshoty může později odebrat úklid.")) return;
+            await Change(async () =>
+            {
+                await operations.Change("odstranění registrace", scheduler => scheduler.RemoveRegistration(feed.Id, revision));
+                dialog.DialogResult = DialogResult.Cancel;
+                return "Registrace byla odstraněna.";
+            }, reload: false);
+        };
+        dialog.FormClosing += (_, e) => { if (busy && e.CloseReason == CloseReason.UserClosing && dialog.DialogResult != DialogResult.Cancel) e.Cancel = true; };
+
+        bool Confirm(string title, string message) => MessageBox.Show(dialog, message, title, MessageBoxButtons.OKCancel,
+            MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.OK;
+
+        async Task Change(Func<Task<string>> run, bool reload = true)
+        {
+            if (busy) return;
+            busy = true;
+            tabs.Enabled = edit.Enabled = remove.Enabled = refresh.Enabled = false;
+            try
+            {
+                string message = await run();
+                if (reload && !dialog.IsDisposed)
+                {
+                    Guid id = Feed().Id;
+                    var next = await operations.Read(catalog => Load(catalog, id));
+                    if (!dialog.IsDisposed) { data = next; Present(); }
+                }
+                if (!dialog.IsDisposed) status.Text = message;
+            }
+            catch (OperationCanceledException) { }
+            catch (InvalidOperationException error) { if (!dialog.IsDisposed) status.Text = error.Message; }
+            finally { busy = false; if (!dialog.IsDisposed) Enable(); }
+        }
+
+        void Enable()
+        {
+            tabs.Enabled = edit.Enabled = refresh.Enabled = !busy;
+            remove.Enabled = !busy && data.Storage.Generations == 0;
+        }
+
+        TabPage Values(string title, params (string Caption, string? Value)[] values)
+        {
+            var fields = ExplorerUi.FormFields();
+            foreach (var (caption, value) in values)
+            {
+                var label = ExplorerUi.Label(string.IsNullOrWhiteSpace(value) ? FeedText.Unknown : value);
+                fields.SizeChanged += (_, _) => label.MaximumSize = new(Math.Max(80, fields.ClientSize.Width - 207), 0);
+                ExplorerUi.Field(fields, caption, label);
+            }
+            return ExplorerUi.Tab(title, fields, scroll: true);
+        }
+
+        void Present()
+        {
+            int selected = Math.Max(0, tabs.SelectedIndex);
+            foreach (var page in tabs.TabPages.Cast<TabPage>().ToArray()) page.Dispose();
+            var feed = Feed();
+            var policy = data.Editor.Policy;
+            var status = data.Status;
+            var current = data.Active;
+            var retention = policy.Retention ?? new();
+            var definition = policy.Definition;
+            string? membership = string.Join(", ", data.Editor.Groups.Where(group => feed.Groups.Contains(group.Id)).Select(group => group.Name));
+            string currentLabel = current is null ? "Bez aktivní generace" : current.Identity.GenerationId.ToString();
+            var general = Values("Obecné", ("Název", feed.Name), ("Popis", feed.Description),
+                ("Identita feedu", feed.Id.ToString()), ("Skupiny", membership.Length == 0 ? "Bez skupiny" : membership),
+                ("Stav", FeedText.State(status.LastAttempt is null && status.LastAcquisition is null ? null : status.State)),
+                ("Aktivní generace", currentLabel),
+                ("Dostupnost dat", current is null ? "K dispozici je konfigurace feedu."
+                    : "Aktivní generace zůstává dostupná i při chybě nebo čekajícím review."),
+                ("Poslední kontrola", FeedText.Date(status.LastChecked)), ("Poslední aktivace", FeedText.Date(status.LastActivated)));
+            var indexing = Values("Indexace", ("Režim", definition.Mode.ToString()), ("Zpracování", FeedText.ModeHint(definition.Mode)),
+                ("Revize mapování", definition.RevisionId?.ToString() ??
+                    (definition.Mode == IndexMode.Semantic ? "Chybí potvrzené mapování." : "Mapování se nepoužívá.")),
+                ("Vybrané cesty", definition.Paths?.Length.ToString("N0") ??
+                    (definition.Mode == IndexMode.Selective ? "Chybí výběr kanonických cest." : "Výběr cest se nepoužívá.")),
+                ("Aktivní generace", currentLabel), ("Záznamů", current?.Records.ToString("N0") ?? FeedText.Unavailable),
+                ("Cest", current?.Paths.ToString("N0") ?? FeedText.Unavailable), ("Hodnot", current?.Values.ToString("N0") ?? FeedText.Unavailable),
+                ("Hash indexu", AuditDialog.Hash(current?.Identity.Hash)));
+            var storage = Values("Úložiště", ("Retence generací", retention.Generations.ToString("N0")), ("Retence ve dnech", retention.Days.ToString("N0")),
+                ("Rozpočet mezipaměti", FeedText.Bytes(retention.CacheBytes)), ("Uchovávané generace", data.Storage.Generations.ToString("N0")),
+                ("Dostupné snapshoty", data.Storage.Snapshots.ToString("N0")), ("Velikost dostupných XML", FeedText.Bytes(data.Storage.SnapshotBytes)),
+                ("Snapshoty bez stavu", data.Storage.UnknownSnapshots.ToString("N0")), ("Připnuté generace", data.Storage.Pinned.ToString("N0")),
+                ("Ochrana dat", "Aktivní a připnuté generace chrání katalog. Velikost XML může zahrnovat snapshoty sdílené s jinými feedy."));
+            var cleanup = ExplorerUi.Button("Spustit retenční úklid", "RunMaintenance", 178);
+            var fields = (TableLayoutPanel)storage.Controls[0];
+            ExplorerUi.Field(fields, "Údržba", cleanup);
+            cleanup.Click += async (_, _) =>
+            {
+                Guid id = Feed().Id;
+                if (!Confirm("Retenční úklid", "Katalog může odebrat generace a snapshoty mimo retenční limit. Aktivní, chráněná a sdílená data ponechá podle pravidel jejich použití.")) return;
+                await Change(async () =>
+                {
+                    var cleaned = await operations.Run("retenční úklid", (scheduler, token) => scheduler.MaintainFeedAsync(id, token));
+                    return $"Úklid dokončen. Generací {cleaned.Generations:N0}, snapshotů {cleaned.Snapshots:N0}, uvolněno {FeedText.Bytes(cleaned.ReleasedCacheBytes)}.";
+                });
+            };
+            tabs.TabPages.AddRange([general, Sources(), Updates(), indexing, History(), storage]);
+            tabs.SelectedIndex = selected;
+            ExplorerUi.Theme(dialog, dark);
+            Enable();
+        }
+
+        TabPage Sources()
+        {
+            var grid = new ExplorerGrid<SourceRow>("FeedDetailSources", "Zdroje feedu", row => row.Source.Id,
+            [
+                new("Priorita", 71, row => $"{row.Priority}"),
+                new("Typ", 100, row => FeedText.SourceType(row.Source)),
+                new("Zdroj", 264, row => FeedText.Location(row.Source)),
+                new("Přístup", 146, row => row.Source.ApprovalRequired ? "Čeká na schválení" : row.Source.Auth == Authentication.None && !row.Source.PrivateQuery
+                    ? "Připraven" : row.Source.SecretId is null ? "Chybí přístupové údaje" : "Uložené ověření"),
+                new("Poslední výsledek", 139, row => row.Attempt is null ? FeedText.Never : FeedText.State(row.Attempt.State)),
+                new("Čas", 145, row => FeedText.Date(row.Attempt?.Ended))
+            ]) { MultiSelect = false };
+            grid.SetRows(Feed().Sources.Select((source, index) => new SourceRow(source, index + 1,
+                data.Attempts.FirstOrDefault(attempt => attempt.Source == source.Id && attempt.Ended is not null))).ToArray());
+            var hint = ExplorerUi.Label(Feed().Fallback ? "Pořadí určuje prioritu. Při selhání lze zkusit další zdroj." : "Pořadí určuje prioritu. Fallback je vypnutý.");
+            var approve = ExplorerUi.Button("Schválit přístup", "ApproveSource", 144, primary: true);
+            var info = ExplorerUi.Button("Podrobnosti zdroje", "SourceDetails", 155);
+            var rowActions = ExplorerUi.Actions();
+            rowActions.Controls.AddRange([approve, info]);
+            void Selected()
+            {
+                var row = grid.SelectedItems.FirstOrDefault();
+                approve.Enabled = row?.Source.ApprovalRequired == true;
+                info.Enabled = row is not null;
+            }
+            Selected();
+            grid.SelectionUpdated += (_, _) => Selected();
+            static string YesNo(bool flag) => flag ? "Ano" : "Ne";
+            static string Addresses(string[]? items) => items is { Length: > 0 } ? string.Join(", ", items) : "Žádné";
+            info.Click += (_, _) =>
+            {
+                if (grid.SelectedItems.FirstOrDefault() is not { } row) return;
+                var source = row.Source;
+                AuditDialog.Show(dialog, dark, "Přístup ke zdroji", new Dictionary<string, string?>
+                {
+                    ["Zdroj"] = FeedText.Location(source), ["Typ"] = FeedText.SourceType(source), ["Priorita"] = row.Priority.ToString(),
+                    ["Čeká na schválení"] = YesNo(source.ApprovalRequired), ["Ověřování"] = source.Auth.ToString(),
+                    ["Soukromý dotaz"] = YesNo(source.PrivateQuery), ["Povolená privátní síť"] = YesNo(source.TrustNetwork),
+                    ["Povolený veřejný HTTP"] = YesNo(source.PublicHttp), ["Povolené cíle přesměrování"] = Addresses(source.RedirectOrigins),
+                    ["Schválené IP adresy"] = Addresses(source.TrustedAddresses), ["Poslední výsledek"] = FeedText.Diagnostic(row.Attempt?.Diagnostic)
+                });
+            };
+            approve.Click += async (_, _) =>
+            {
+                if (grid.SelectedItems.FirstOrDefault()?.Source is not { ApprovalRequired: true } source) return;
+                Guid feed = Feed().Id;
+                long revision = State().Revision;
+                string intent = $"Schválit požadovanou konfiguraci pro {FeedText.Location(source)}?\n\n" +
+                    $"Privátní síť: {YesNo(source.TrustNetwork)}\nVeřejný HTTP: {YesNo(source.PublicHttp)}\n" +
+                    $"Přesměrování: {Addresses(source.RedirectOrigins)}\nPevné IP: {Addresses(source.TrustedAddresses)}\n" +
+                    $"Ověřování: {source.Auth}, soukromý dotaz: {YesNo(source.PrivateQuery)}";
+                if (!Confirm("Schválení zdroje", intent)) return;
+                await Change(async () =>
+                {
+                    await operations.Change("schválení zdroje", scheduler => scheduler.Catalog.ApproveSource(feed, source.Id, revision));
+                    return "Konfigurace zdroje byla schválena.";
+                });
+            };
+            return ExplorerUi.Tab("Zdroje", ExplorerUi.Rows((hint, false), (grid, true), (rowActions, false)));
+        }
+
+        TabPage Updates()
+        {
+            var policy = data.Editor.Policy;
+            var latest = data.Status.LastAttempt;
+            // A later check can supersede the displayed status while its candidate is still current.
+            var review = data.Attempts.FirstOrDefault(attempt => attempt.State == UpdateState.Review && attempt.Revision == State().Revision &&
+                attempt.Acquisition == data.Status.LastAcquisition?.AcquisitionId && attempt.Previous == data.Status.ActiveGeneration);
+            var page = Values("Aktualizace", ("Automatické aktualizace", policy.Automatic && Feed().Enabled ? "Zapnuté" : "Vypnuté"),
+                ("Plánovač", "Běží při spuštěném RadimHubu po inicializaci XML Feed Exploreru."),
+                ("Spouštěče", FeedText.Triggers(policy.Triggers)), ("Interval", $"{policy.IntervalMinutes:N0} min"),
+                ("Minimální prodleva", $"{policy.MinimumSeconds:N0} s"), ("Opakování při selhání", policy.Retries.ToString("N0")),
+                ("Poslední výsledek", latest is null ? FeedText.Never : FeedText.State(latest.State)));
+            var fields = (TableLayoutPanel)page.Controls[0];
+            if (latest?.Id != review?.Id && FeedText.Diagnostic(latest?.Diagnostic) is string diagnosis)
+                ExplorerUi.Field(fields, "Diagnostika", ExplorerUi.Label(diagnosis));
+            if (review is null) return page;
+            var candidate = data.Generations.FirstOrDefault(generation => generation.Identity.GenerationId == review.Candidate);
+            string GenerationInfo(GenerationStatus? generation) => generation is null ? FeedText.Unavailable
+                : $"{generation.Identity.GenerationId} · {FeedText.Generation(generation.State)} · {generation.Records:N0} záznamů";
+            ExplorerUi.Field(fields, "Review", ExplorerUi.Label(FeedText.Diagnostic(review.Diagnostic) ?? "Kandidát vyžaduje rozhodnutí."));
+            ExplorerUi.Field(fields, "Platná generace", ExplorerUi.Label(GenerationInfo(data.Active)));
+            ExplorerUi.Field(fields, "Kandidátní generace", ExplorerUi.Label(GenerationInfo(candidate)));
+            var buttons = ExplorerUi.Actions();
+            var accept = ExplorerUi.Button("Schválit kandidáta", "AcceptReview", 145, primary: true);
+            var reject = ExplorerUi.Button("Odmítnout kandidáta", "RejectReview", 155);
+            accept.Enabled = candidate?.State == "Ready" && review.Difference == Severity.Review && review.Compatible != false;
+            accept.Click += async (_, _) =>
+            {
+                if (!Confirm("Schválit kandidáta", "Backend ověří kandidátní generaci, snapshot i platnou konfiguraci před aktivací.")) return;
+                await Change(async () =>
+                {
+                    await operations.Run("schválení kandidáta", (scheduler, token) => scheduler.AcceptReviewAsync(review.Id, token));
+                    return "Kandidát byl schválen a aktivován.";
+                });
+            };
+            reject.Click += async (_, _) =>
+            {
+                if (!Confirm("Odmítnout kandidáta", "Kandidát zůstane v historii k retenčnímu úklidu. Dosavadní platná generace zůstane aktivní.")) return;
+                await Change(async () =>
+                {
+                    await operations.Change("odmítnutí kandidáta", scheduler => scheduler.Catalog.RejectReview(review.Id));
+                    return "Kandidát byl odmítnut.";
+                });
+            };
+            buttons.Controls.AddRange([accept, reject]);
+            ExplorerUi.Field(fields, "Rozhodnutí", buttons);
+            return page;
+        }
+
+        TabPage History()
+        {
+            var show = new FluentTabControl { Dock = DockStyle.Fill, Name = "FeedHistoryTabs", AccessibleName = "Druhy historie" };
+            var attempts = new ExplorerGrid<UpdateAttempt>("AttemptHistory", "Pokusy o aktualizaci", attempt => attempt.Id,
+            [
+                new("Výsledek", 126, attempt => FeedText.State(attempt.State)),
+                new("Operace", 185, attempt => FeedText.Operation(attempt.Operation)),
+                new("Zahájení", 145, attempt => FeedText.Date(attempt.Started), attempt => attempt.Started),
+                new("Dokončení", 145, attempt => FeedText.Date(attempt.Ended), attempt => attempt.Ended),
+                new("Velikost", 102, attempt => attempt.Hash is null ? FeedText.Unknown : FeedText.Bytes(attempt.Bytes), attempt => attempt.Bytes)
+            ], (attempt, dark) => FeedText.StateInk(attempt.State, dark)) { MultiSelect = false };
+            attempts.UseTheme(dark);
+            attempts.SetRows(data.Attempts.ToArray());
+            var acquisitions = new ExplorerGrid<FeedAcquisitionEntry>("AcquisitionHistory", "Akvizice a snapshoty", entry => entry.Id,
+            [
+                new("Získáno", 146, entry => FeedText.Date(entry.Acquired), entry => entry.Acquired),
+                new("Dostupnost", 106, entry => FeedText.Snapshot(entry.Availability)),
+                new("Velikost", 108, entry => FeedText.Bytes(entry.Bytes), entry => entry.Bytes),
+                new("SHA-256", 484, entry => AuditDialog.Hash(entry.Hash) ?? FeedText.Unknown)
+            ]) { MultiSelect = false };
+            acquisitions.SetRows(data.Acquisitions.ToArray());
+            var generations = new ExplorerGrid<GenerationStatus>("GenerationHistory", "Generace indexu", item => item.Identity.GenerationId,
+            [
+                new("Stav", 113, item => FeedText.Generation(item.State)),
+                new("Vytvořeno", 145, item => FeedText.Date(item.Created), item => item.Created),
+                new("Režim", 90, item => item.Definition.Mode.ToString()),
+                new("Záznamů", 92, item => item.Records.ToString("N0"), item => item.Records),
+                new("Generace", 281, item => item.Identity.GenerationId.ToString())
+            ]) { MultiSelect = false };
+            generations.SetRows(data.Generations.ToArray());
+            var removeGeneration = ExplorerUi.Button("Odstranit historickou generaci", "DeleteGeneration", 222);
+            removeGeneration.Enabled = false;
+            generations.SelectionUpdated += (_, _) => removeGeneration.Enabled =
+                generations.SelectedItems.FirstOrDefault()?.State is "Retired" or "Failed" or "Canceled";
+            removeGeneration.Click += async (_, _) =>
+            {
+                if (generations.SelectedItems.FirstOrDefault() is not { } item ||
+                    !Confirm("Odstranit historickou generaci", "Záznamy této generace se odeberou. Katalog znovu ověří, že generace není aktivní, používaná nebo chráněná.")) return;
+                await Change(async () =>
+                {
+                    await operations.Change("odstranění generace", scheduler => scheduler.Catalog.DeleteGeneration(item.Identity.GenerationId));
+                    return "Historická generace byla odstraněna.";
+                });
+            };
+            show.TabPages.AddRange([
+                Table("Aktualizace", attempts, attempt => AuditDialog.Attempt(dialog, dark, Feed().Name, attempt, Feed().Sources)),
+                Table("Akvizice a snapshoty", acquisitions, entry => AuditDialog.Show(dialog, dark, "Akvizice XML", new Dictionary<string, string?>
+                {
+                    ["Akvizice"] = entry.Id.ToString(), ["SHA-256"] = AuditDialog.Hash(entry.Hash), ["Získáno"] = FeedText.Date(entry.Acquired),
+                    ["Velikost"] = FeedText.Bytes(entry.Bytes), ["Dostupnost"] = FeedText.Snapshot(entry.Availability)
+                })),
+                Table("Generace indexu", generations, item => AuditDialog.Show(dialog, dark, "Generace indexu", new Dictionary<string, string?>
+                {
+                    ["Generace"] = item.Identity.GenerationId.ToString(), ["Akvizice"] = item.Identity.AcquisitionId?.ToString(),
+                    ["Vytvořeno"] = FeedText.Date(item.Created), ["Aktivováno"] = FeedText.Date(item.Activated), ["Dokončeno"] = FeedText.Date(item.Completed),
+                    ["SHA-256"] = AuditDialog.Hash(item.Identity.Hash), ["Stav"] = FeedText.Generation(item.State), ["Záznamů"] = item.Records.ToString("N0"),
+                    ["Cest"] = item.Paths.ToString("N0"), ["Hodnot"] = item.Values.ToString("N0"), ["Diagnostika"] = FeedText.Diagnostic(item.Diagnostic)
+                }), removeGeneration)
+            ]);
+            return ExplorerUi.Tab("Historie", ExplorerUi.Rows((ExplorerUi.Label($"Až {HistoryLimit} nejnovějších záznamů v každé záložce."), false), (show, true)));
+        }
+
+        static TabPage Table<T>(string name, ExplorerGrid<T> grid, Action<T> open, Control? extra = null) where T : class
+        {
+            var actions = ExplorerUi.Actions();
+            var detail = ExplorerUi.Button("Podrobnosti", "OpenHistoryEntry", 112);
+            detail.Enabled = false;
+            actions.Controls.Add(detail);
+            if (extra is not null) actions.Controls.Add(extra);
+            grid.SelectionUpdated += (_, _) => detail.Enabled = grid.SelectedRows.Count == 1;
+            void Open() { if (grid.SelectedItems.FirstOrDefault() is { } item) open(item); }
+            detail.Click += (_, _) => Open();
+            grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) Open(); };
+            return ExplorerUi.Tab(name, ExplorerUi.Rows((grid, true), (actions, false)));
+        }
+
+        Present();
+        return dialog.ShowDialog(owner) == DialogResult.OK ? result : null;
+    }
+}

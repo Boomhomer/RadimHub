@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using RadimHub.XmlProcessing;
 
 namespace RadimHub.XmlFeeds;
@@ -100,13 +101,27 @@ public sealed partial class FeedCatalog
                 """,feed.ToString(),before,limit);
             using var r=c.ExecuteReader();
             var rows=new List<GenerationStatus>();
-            while(r.Read()) rows.Add(new(r.GetInt64(0),new(feed,r.GetGuid(1),r.IsDBNull(2)?null:r.GetGuid(2),
-                r.GetString(3),r.IsDBNull(4)?null:r.GetGuid(4)),Decode<IndexDefinition>(r.GetString(5)),Decode<IndexBudgets>(r.GetString(6)),
-                r.GetInt32(7),r.GetString(8),r.GetDateTimeOffset(9),r.IsDBNull(10)?null:r.GetDateTimeOffset(10),
-                r.IsDBNull(11)?null:r.GetDateTimeOffset(11),r.GetInt64(12),r.GetInt64(13),r.GetInt64(14),r.IsDBNull(15)?null:r.GetString(15)));
+            while(r.Read()) rows.Add(ReadGeneration(r, feed));
             return rows;
         },false);
     }
+
+    public GenerationStatus? ReadGeneration(Guid feed, Guid generation) => Use(s =>
+    {
+        using var command = s.Command("""
+            SELECT g,id,acquisition,hash,revision,definition,budgets,algorithm,state,created,completed,activated,
+                   records,paths,vals,diagnostic FROM FeedGenerations WHERE id=$p0 AND feed=$p1
+            """, generation.ToString(), feed.ToString());
+        using var row = command.ExecuteReader();
+        return row.Read() ? ReadGeneration(row, feed) : null;
+    }, false);
+
+    private static GenerationStatus ReadGeneration(SqliteDataReader row, Guid feed) =>
+        new(row.GetInt64(0), new(feed, row.GetGuid(1), row.IsDBNull(2) ? null : row.GetGuid(2),
+            row.GetString(3), row.IsDBNull(4) ? null : row.GetGuid(4)), Decode<IndexDefinition>(row.GetString(5)), Decode<IndexBudgets>(row.GetString(6)),
+            row.GetInt32(7), row.GetString(8), row.GetDateTimeOffset(9), row.IsDBNull(10) ? null : row.GetDateTimeOffset(10),
+            row.IsDBNull(11) ? null : row.GetDateTimeOffset(11), row.GetInt64(12), row.GetInt64(13), row.GetInt64(14),
+            row.IsDBNull(15) ? null : row.GetString(15));
 
     /// <summary>Publish a complete index profile to C1 history using the verified generation as the trust boundary.</summary>
     public IndexObservation ObserveGeneration(Guid generation)=>Use(s=>
