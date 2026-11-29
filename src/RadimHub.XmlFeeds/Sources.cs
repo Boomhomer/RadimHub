@@ -84,7 +84,8 @@ internal sealed class FileSource(AcquisitionLimits limits, CopyPolicy copy) : IS
 }
 
 internal sealed class HttpSource(AcquisitionLimits limits, CopyPolicy copy, SecretVault vault,
-    System.Security.Cryptography.X509Certificates.X509ChainPolicy? chainPolicy = null) : ISourceAdapter
+    System.Security.Cryptography.X509Certificates.X509ChainPolicy? chainPolicy = null,
+    SourceSecret? sessionSecret = null) : ISourceAdapter
 {
     // Connect to the actual address checked here, including after every redirect.
     private static readonly System.Net.IPNetwork[] PrivateOrSpecial = new[]
@@ -134,7 +135,7 @@ internal sealed class HttpSource(AcquisitionLimits limits, CopyPolicy copy, Secr
         var initial = new Uri(s.Location);
         SourceSecret? secret = null;
         if (s.Auth != Authentication.None || s.PrivateQuery)
-            secret = vault.Get(s.SecretId ?? throw new InvalidDataException("SecretRequired"));
+            secret = sessionSecret ?? vault.Get(s.SecretId ?? throw new InvalidDataException("SecretRequired"));
         var uri = initial;
         if (s.PrivateQuery)
         {

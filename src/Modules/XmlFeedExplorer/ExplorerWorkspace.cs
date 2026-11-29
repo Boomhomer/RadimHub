@@ -14,6 +14,7 @@ internal sealed class ExplorerWorkspace : UserControl
     private readonly OverviewSection _overview;
     private readonly ExplorerOperations _operations;
     private readonly LibrarySection _library;
+    private readonly ViewerSection _viewer;
     private readonly TasksSection _tasks;
     private readonly ExplorerSectionView[] _sections;
     private readonly ModuleNavigationItem[] _buttons;
@@ -47,6 +48,7 @@ internal sealed class ExplorerWorkspace : UserControl
 
         _operations = new(context, _lifetime.Token);
         _library = new(_operations);
+        _viewer = new(_operations, _lifetime.Token);
         _tasks = new(_operations);
         _overview = new(() => Navigate(ExplorerSection.Library),
             () => { _library.ShowAttention(); Navigate(ExplorerSection.Library); },
@@ -54,7 +56,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _library.RefreshRequested += (_, _) => RequestRefresh();
         _library.GroupChanged += (_, _) => SaveSettings();
         _tasks.RefreshRequested += (_, _) => RequestRefresh();
-        _sections = [_overview, _library, new ViewerSection(), new MappingSection(),
+        _sections = [_overview, _library, _viewer, new MappingSection(),
             new SearchSection(), new AnalysisSection(), _tasks];
         string[] glyphs = ["\uE80F", "\uE8B7", "\uE943", "\uE81E", "\uE721", "\uE9D2", "\uE9F5"];
         _buttons = new ModuleNavigationItem[_sections.Length];
@@ -339,6 +341,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _poll.Stop();
         Task cancellation = _lifetime.CancelAsync();
         Task reads = _operations.DrainReadsAsync();
+        Task viewer = _viewer.StopAsync();
         await _initialization;
         Task schedulerStop = Task.CompletedTask;
         if (_scheduler is UpdateScheduler scheduler)
@@ -346,7 +349,7 @@ internal sealed class ExplorerWorkspace : UserControl
             scheduler.Progress -= OnProgress;
             schedulerStop = Task.Run(scheduler.StopAsync);
         }
-        await Task.WhenAll(schedulerStop, cancellation, reads, _refresh, _settingsWork);
+        await Task.WhenAll(schedulerStop, cancellation, reads, viewer, _refresh, _settingsWork);
     }
 
     protected override void Dispose(bool disposing)

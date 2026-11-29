@@ -60,7 +60,6 @@ internal abstract class PlannedSection : ExplorerSectionView
         Append(Heading("Připravovaná funkce"));
 }
 
-internal sealed class ViewerSection() : PlannedSection("Prohlížeč XML", "Struktura dokumentu, záznamy a XML zdroj.");
 internal sealed class MappingSection() : PlannedSection("Mapování", "Definice polí a jejich vazby na strukturu XML.");
 internal sealed class SearchSection() : PlannedSection("Vyhledávání", "Hledání v indexovaných feedech a podrobnosti záznamů.");
 internal sealed class AnalysisSection() : PlannedSection("Analýza", "Porovnání feedů a generací, statistiky a export.");

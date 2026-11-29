@@ -56,6 +56,7 @@ internal static class XmlFeedExplorerTests
             string expected = section switch
             {
                 "Library" => "Správa XML feedů, zdrojů a aktualizací.",
+                "Viewer" => "Struktura dokumentu, záznamy a XML zdroj.",
                 "Tasks" => "Fronta a výsledky aktualizací XML feedů.",
                 _ => "Připravovaná funkce"
             };

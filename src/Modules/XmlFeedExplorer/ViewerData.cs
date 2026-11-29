@@ -1,0 +1,446 @@
+using System.Text;
+using RadimHub.Controls;
+using RadimHub.XmlFeeds;
+using RadimHub.XmlProcessing;
+
+namespace RadimHub.Modules.XmlFeedExplorer;
+
+internal sealed partial class ViewerSection
+{
+    private const int ColumnLimit = 24;
+
+    private void ResetDocument()
+    {
+        _tree.Nodes.Clear();
+        _detail.Nodes.Clear();
+        _detailValue.Clear();
+        _detailPath.Clear();
+        _stats.Clear();
+        _children.Clear();
+        _displayPaths.Clear();
+        _aliases.Clear();
+        _path.Clear();
+        _ordinal.Clear();
+        _ordinal.InvalidInput = false;
+        _record = _selectedPath = null;
+        _inspection = null;
+        _firstRow = 1;
+        _page = [];
+        _cells = [];
+        _columns = _availableFields = [];
+        _table.RowCount = 0;
+        _table.Columns.Clear();
+        _candidates.Items.Clear();
+        _xmlMode.SelectedIndex = 0;
+        _pageLabel.Text = "";
+        RenderActive();
+    }
+
+    private void PresentDocument(ViewerDocument document)
+    {
+        foreach (var stats in document.Structure) _stats.Add(stats.Path.Canonical, stats);
+        foreach (string uri in document.Structure.Select(stats => stats.Path.NamespaceUri)
+            .Where(uri => uri.Length != 0 && uri != "http://www.w3.org/2000/xmlns/").Distinct(StringComparer.Ordinal))
+            _aliases.Add(uri, "ns" + (_aliases.Count + 1));
+        foreach (var group in document.Structure.GroupBy(stats => MappingRules.ParentPath(stats.Path)))
+            _children.Add(group.Key, group.ToArray());
+        foreach (var stats in document.Structure.OrderBy(stats => stats.Path.Canonical.Length))
+            _displayPaths.Add(stats.Path.Canonical,
+                _displayPaths.GetValueOrDefault(MappingRules.ParentPath(stats.Path), "") + "/" + ViewerPresentation.ExpandedName(stats.Path));
+        _tree.BeginUpdate();
+        foreach (var stats in _children[""].Where(VisiblePath)) _tree.Nodes.Add(StructureNode(stats));
+        _tree.Nodes.Cast<TreeNode>().First(node => node.Tag is PathStatistics { Path.Kind: NodeKind.Element }).Expand();
+        _tree.EndUpdate();
+        _document.Text = ViewerPresentation.Short(_sourceName, 124) + $"  ·  {FeedText.Bytes(document.Profile.Bytes)}  ·  {document.Encoding}";
+        var proposals = MappingRules.Propose(document.Structure).Where(proposal => _stats[proposal.Path].Maximum > 1).Take(24).ToArray();
+        _candidates.Items.AddRange(proposals.Select(proposal =>
+        {
+            var stats = _stats[proposal.Path];
+            return new Candidate(stats, $"{CompactPath(stats.Path)} · {stats.Occurrences:N0} výskytů · {proposal.Confidence:P0}");
+        }).ToArray());
+        if (proposals.Length != 0) SetRecord(_stats[proposals[0].Path]);
+        else
+        {
+            _pageLabel.Text = "Nebyly nalezeny opakované záznamy. Element lze vybrat ze stromu.";
+            _xmlMode.SelectedIndex = 1;
+            RenderActive();
+        }
+    }
+
+    private static bool VisiblePath(PathStatistics stats) => stats.Path.Kind != NodeKind.Whitespace;
+
+    private string FullPath(NodePath path) => _displayPaths.GetValueOrDefault(path.Canonical, ViewerPresentation.ExpandedName(path));
+
+    private string CompactName(NodePath path)
+    {
+        if (!_aliases.TryGetValue(path.NamespaceUri, out var prefix)) return ViewerPresentation.Name(path);
+        return (path.Kind == NodeKind.Attribute ? "@" : "") + prefix + ":" + path.LocalName;
+    }
+
+    private string CompactPath(NodePath path, string? relative = null)
+    {
+        var names = new Stack<string>();
+        NodePath current = path;
+        while (current.Canonical != relative)
+        {
+            names.Push(CompactName(current));
+            if (!_stats.TryGetValue(MappingRules.ParentPath(current), out var parent)) break;
+            current = parent.Path;
+        }
+        return names.Count == 0 ? "." : (relative is null ? "/" : "") + string.Join("/", names);
+    }
+
+    private TreeNode StructureNode(PathStatistics stats)
+    {
+        string multiple = stats.Maximum > 1 ? " ×" : "";
+        var node = new TreeNode($"{CompactName(stats.Path)}  ·  {stats.Occurrences:N0}{multiple}")
+            { Tag = stats, ToolTipText = $"{ViewerPresentation.Kind(stats.Path.Kind)} · {FullPath(stats.Path)}" };
+        if (_children.TryGetValue(stats.Path.Canonical, out var paths) && paths.Any(VisiblePath)) node.Nodes.Add("");
+        return node;
+    }
+
+    private void ExpandStructure(TreeNode? node)
+    {
+        if (node?.Tag is not PathStatistics stats || node.Nodes.Count != 1 || node.Nodes[0].Tag is not null) return;
+        node.Nodes.Clear();
+        node.Nodes.AddRange(_children[stats.Path.Canonical].Where(VisiblePath).Select(StructureNode).ToArray());
+    }
+
+    private void SelectPath(PathStatistics? stats)
+    {
+        _selectedPath = stats;
+        _path.Text = stats is null ? "" : FullPath(stats.Path);
+        if (_tabs.SelectedIndex == 3) RenderStatistics();
+    }
+
+    private ContextMenuStrip MakeStructureMenu()
+    {
+        var menu = new ContextMenuStrip();
+        var record = menu.Items.Add("Použít jako cestu k záznamům", null, (_, _) =>
+        {
+            if (_selectedPath is { Path.Kind: NodeKind.Element } stats)
+            {
+                _tabs.SelectedIndex = 0;
+                SetRecord(stats);
+            }
+        });
+        var preview = menu.Items.Add("Náhled prvního výskytu", null, (_, _) =>
+        {
+            if (_selectedPath is { } stats) Read(stats, 1, 1, 1, previewOnly: true);
+        });
+        menu.Items.Add("Kopírovat název", null, (_, _) => { if (_selectedPath is { } stats) Copy(CompactName(stats.Path)); });
+        menu.Items.Add("Kopírovat úplnou cestu", null, (_, _) => Copy(_path.Text));
+        menu.Opening += (_, e) =>
+        {
+            e.Cancel = _selectedPath is null;
+            record.Enabled = _selectedPath?.Path.Kind == NodeKind.Element;
+            preview.Enabled = _current is not null;
+        };
+        return menu;
+    }
+
+    private void SetRecord(PathStatistics stats)
+    {
+        _record = stats;
+        _inspection = null;
+        _firstRow = 1;
+        _ordinal.InvalidInput = false;
+        _ordinal.Text = "1";
+        _page = [];
+        _cells = [];
+        _table.RowCount = 0;
+        string key = stats.Path.Canonical;
+        _settingPath = true;
+        try
+        {
+            var choice = _candidates.Items.Cast<Candidate>().FirstOrDefault(candidate => candidate.Stats.Path.Canonical == key);
+            if (choice is null)
+            {
+                choice = new(stats, $"{CompactPath(stats.Path)} · {stats.Occurrences:N0} výskytů · ruční výběr");
+                _candidates.Items.Add(choice);
+            }
+            _candidates.SelectedItem = choice;
+        }
+        finally { _settingPath = false; }
+        _availableFields = _current!.Structure.Where(item =>
+            (item.Path.Canonical == key || item.Path.Canonical.StartsWith(key + "/", StringComparison.Ordinal)) &&
+            (item.Path.Kind == NodeKind.Attribute || item.Path.Kind == NodeKind.Element && IsValue(item))).ToArray();
+        SetColumns(_availableFields.Take(8).ToArray());
+        ReadPage(1);
+        RenderActive();
+
+        bool IsValue(PathStatistics item) => !_children.TryGetValue(item.Path.Canonical, out var children) ||
+            children.Any(child => child.Path.Kind is NodeKind.Text or NodeKind.CData) ||
+            children.All(child => child.Path.Kind != NodeKind.Element);
+    }
+
+    private void SetColumns(PathStatistics[] columns)
+    {
+        _presenting = true;
+        try
+        {
+            _columns = columns;
+            _table.RowCount = 0;
+            _table.Columns.Clear();
+            _table.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "#", Width = 70, Frozen = true, SortMode = DataGridViewColumnSortMode.NotSortable });
+            foreach (var column in columns)
+                _table.Columns.Add(new DataGridViewTextBoxColumn
+                {
+                    HeaderText = CompactPath(column.Path, _record!.Path.Canonical),
+                    ToolTipText = FullPath(column.Path), Width = 148, SortMode = DataGridViewColumnSortMode.NotSortable
+                });
+            BuildCells();
+            _table.RowCount = _page.Length;
+        }
+        finally { _presenting = false; }
+    }
+
+    private void ChooseFields()
+    {
+        if (_record is null) return;
+        using var dialog = ExplorerUi.Dialog(this, "Sloupce tabulky XML", new(660, 505));
+        dialog.Name = "ViewerColumnPicker";
+        var items = new CheckedListBox { CheckOnClick = true, Dock = DockStyle.Fill, Name = "ViewerColumnList" };
+        var selected = _columns.ToHashSet();
+        foreach (var field in _availableFields) items.Items.Add(CompactPath(field.Path, _record.Path.Canonical), selected.Contains(field));
+        var hint = ExplorerUi.Label($"Zobrazit lze nejvýše {ColumnLimit} strukturálních polí.");
+        var buttons = ExplorerUi.Actions();
+        var apply = ExplorerUi.Button("Použít", "ViewerApplyColumns", 86, primary: true);
+        var close = ExplorerUi.Button("Zrušit", "ViewerCloseColumns", 86);
+        apply.DialogResult = DialogResult.OK;
+        close.DialogResult = DialogResult.Cancel;
+        buttons.Controls.AddRange([apply, close]);
+        items.ItemCheck += (_, e) =>
+        {
+            if (e.NewValue == CheckState.Checked && items.CheckedItems.Count >= ColumnLimit) e.NewValue = e.CurrentValue;
+        };
+        dialog.Controls.Add(ExplorerUi.Rows((hint, false), (items, true), (buttons, false)));
+        dialog.AcceptButton = apply;
+        dialog.CancelButton = close;
+        ExplorerUi.Theme(dialog, _dark);
+        if (dialog.ShowDialog(this) == DialogResult.OK && !_stopping)
+            SetColumns(items.CheckedIndices.Cast<int>().Select(index => _availableFields[index]).ToArray());
+    }
+
+    private void ReadPage(long first, long? target = null)
+    {
+        if (_record is { } record && first <= record.Occurrences)
+            Read(record, first, ViewerDocument.PageSize, target ?? first, previewOnly: false);
+    }
+
+    private void Read(PathStatistics path, long first, int count, long target, bool previewOnly)
+    {
+        if (_stopping || _current is not { } document) return;
+        _readCancel?.Cancel();
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
+        _readCancel = cancellation;
+        long version = ++_pageVersion, generation = _generation;
+        _status.Text = previewOnly ? "Načítám výřez uzlu…" : "Načítám stránku záznamů…";
+        EnableNavigation();
+        _reading = ReadAfter(_reading);
+
+        async Task ReadAfter(Task previous)
+        {
+            bool Current() => !_stopping && !IsDisposed && generation == _generation && version == _pageVersion;
+            try
+            {
+                await previous;
+                var token = cancellation.Token;
+                var result = await Task.Run(() => document.ReadPage(path.Path.Canonical, first, count, token), token);
+                if (!Current() || token.IsCancellationRequested || (previewOnly && _selectedPath?.Path != path.Path)) return;
+                if (previewOnly)
+                {
+                    _inspection = result.FirstOrDefault();
+                    _tabs.SelectedIndex = 1;
+                }
+                else
+                {
+                    _page = result;
+                    _firstRow = first;
+                    BuildCells();
+                    _presenting = true;
+                    try
+                    {
+                        _table.RowCount = result.Length;
+                        _inspection = null;
+                        if (result.Length > 0)
+                        {
+                            int row = (int)Math.Clamp(target - first, 0, result.Length - 1);
+                            _table.CurrentCell = _table[Math.Min(1, _table.Columns.Count - 1), row];
+                            _inspection = result[row];
+                            _ordinal.Text = _inspection.Ordinal.ToString();
+                        }
+                        _table.Invalidate();
+                    }
+                    finally { _presenting = false; }
+                    _pageLabel.Text = $"{first:N0}–{first + result.Length - 1:N0} z {path.Occurrences:N0}";
+                }
+                _status.Text = result.Any(fragment => fragment.Limited)
+                    ? "Některé hodnoty nebo záznamy přesahují velikost výřezu. Omezení je uvedeno v detailu."
+                    : $"Analýza dokončena · {FeedText.Bytes(document.Profile.Bytes)} · {document.Duration.TotalSeconds:N1} s";
+                RenderActive();
+            }
+            catch (OperationCanceledException) { if (Current()) _status.Text = "Načítání bylo zrušeno."; }
+            catch (Exception error) { if (Current()) _status.Text = ViewerError(error); }
+            finally
+            {
+                if (ReferenceEquals(_readCancel, cancellation)) _readCancel = null;
+                cancellation.Dispose();
+                if (Current()) EnableNavigation();
+            }
+        }
+    }
+
+    private void BuildCells()
+    {
+        var fields = _columns.Select(field => field.Path.Canonical).ToHashSet(StringComparer.Ordinal);
+        _cells = _page.Select(fragment => ViewerPresentation.Values(fragment, fields)).ToArray();
+    }
+
+    private string Cell(int row, int col, bool compact)
+    {
+        if (col == 0) return _page[row].Ordinal.ToString();
+        if (!_cells[row].TryGetValue(_columns[col - 1].Path.Canonical, out var values))
+            return compact ? (_page[row].Limited ? "…?" : "—") : "";
+        if (!compact) return string.Join("\n", values);
+        string first = values[0].Length == 0 ? "(prázdné)" : ViewerPresentation.Short(values[0], 100);
+        return values.Count == 1 ? first : $"{first}  [{(_page[row].Limited ? "≥" : "")}{values.Count}×]";
+    }
+
+    private void CopyCells()
+    {
+        var selection = _table.SelectedCells.Cast<DataGridViewCell>().Where(cell => cell.RowIndex < _page.Length).ToArray();
+        if (selection.Length == 0) return;
+        if (selection.Length == 1) { Copy(Cell(selection[0].RowIndex, selection[0].ColumnIndex, compact: false)); return; }
+        var rows = selection.Select(cell => cell.RowIndex).Distinct().Order().ToArray();
+        var columns = selection.Select(cell => cell.ColumnIndex).Distinct().OrderBy(col => _table.Columns[col].DisplayIndex).ToArray();
+        var chosen = selection.Select(cell => (cell.RowIndex, cell.ColumnIndex)).ToHashSet();
+        Copy(string.Join("\r\n", rows.Select(row => string.Join('\t', columns.Select(column =>
+            chosen.Contains((row, column)) ? Excel(Cell(row, column, compact: false)) : "")))));
+
+        static string Excel(string value)
+        {
+            if (value.TrimStart().FirstOrDefault() is '=' or '+' or '-' or '@') value = "'" + value;
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
+    }
+
+    private void Copy(string text)
+    {
+        if (text.Length == 0) return;
+        try { Clipboard.SetText(text); }
+        catch (System.Runtime.InteropServices.ExternalException) { _status.Text = "Schránka je právě nedostupná."; }
+    }
+
+    private void RenderActive()
+    {
+        switch (_tabs.SelectedIndex)
+        {
+            case 1: RenderDetail(); break;
+            case 2: RenderXml(); break;
+            case 3: RenderStatistics(); break;
+        }
+    }
+
+    private void RenderDetail()
+    {
+        _detail.BeginUpdate();
+        _detail.Nodes.Clear();
+        _detailValue.Clear();
+        _detailPath.Clear();
+        _detailLabel.Text = "Vyberte řádek nebo otevřete náhled uzlu ze stromu.";
+        if (_inspection is { Values.Count: > 0 } fragment)
+        {
+            var path = fragment.Values[0].Path;
+            _detailLabel.Text = $"Výskyt {fragment.Ordinal:N0} · {ViewerPresentation.Short(CompactPath(path), 94)}" +
+                (fragment.Limited ? " · omezený výřez" : "");
+            _detailLabel.AccessibleDescription = FullPath(path);
+            var nodes = new List<TreeNode>(fragment.Values.Count);
+            foreach (var value in fragment.Values)
+            {
+                string summary = value.Text is null ? "" : "  " + ViewerPresentation.Short(value.Text.Replace("\r", "␍").Replace("\n", "↵"), 84);
+                var node = new TreeNode(CompactName(value.Path) + summary + (value.Limited ? " …" : "")) { Tag = value };
+                if (value.Parent < 0) _detail.Nodes.Add(node);
+                else nodes[value.Parent].Nodes.Add(node);
+                nodes.Add(node);
+            }
+            _detail.Nodes[0].Expand();
+            foreach (TreeNode child in _detail.Nodes[0].Nodes)
+                if (child.Nodes.Count <= 8) child.Expand();
+            _detail.SelectedNode = _detail.Nodes[0];
+        }
+        _detail.EndUpdate();
+    }
+
+    private void RenderXml()
+    {
+        if (_current is null)
+        {
+            _xmlLabel.Text = "Otevřete dokument.";
+            _xml.SetXml("");
+            return;
+        }
+        if (_xmlMode.SelectedIndex == 1)
+        {
+            _xmlLabel.Text = _current.SourceLimited ? "Původní zdrojový text · omezený začátek souboru (48 KiB)" : "Původní zdrojový text";
+            _xml.SetXml(_current.SourcePrefix);
+            return;
+        }
+        if (_inspection is not { Values.Count: > 0 } fragment)
+        {
+            _xmlLabel.Text = "Vyberte řádek nebo otevřete náhled uzlu.";
+            _xml.SetXml("");
+            return;
+        }
+        try
+        {
+            _xmlLabel.Text = (fragment.Values[0].Path.Kind == NodeKind.Element ? "Rekonstruovaný XML výřez" : "Text vybraného uzlu") +
+                $" · výskyt {fragment.Ordinal:N0}" + (fragment.Limited ? " · zkráceno" : "");
+            _xml.SetXml(ViewerPresentation.Reconstruct(fragment));
+        }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException or System.Xml.XmlException)
+        {
+            _xmlLabel.Text = "Tento omezený výřez nelze znovu sestavit. Text je dostupný v detailu.";
+            _xml.SetXml("");
+        }
+    }
+
+    private void RenderStatistics()
+    {
+        if (_current is not { } document) { _statistics.Text = "Statistiky budou dostupné po dokončení analýzy."; return; }
+        var elements = document.Structure.Where(stats => stats.Path.Kind == NodeKind.Element).ToArray();
+        var root = _children[""].Single(stats => stats.Path.Kind == NodeKind.Element);
+        int depth = elements.Max(stats =>
+        {
+            int count = 1;
+            while (_stats.TryGetValue(MappingRules.ParentPath(stats.Path), out var parent)) { count++; stats = parent; }
+            return count;
+        });
+        var text = new StringBuilder();
+        void Line(string label, string value) => text.AppendLine($"{label,-21}{value}");
+        Line("Zdroj", _sourceName);
+        Line("Velikost", $"{FeedText.Bytes(document.Profile.Bytes)}  ({document.Profile.Bytes:N0} B)");
+        Line("Kódování", document.Encoding);
+        Line("Kořen", FullPath(root.Path));
+        Line("Elementy", $"{elements.Sum(stats => stats.Occurrences):N0}");
+        Line("Atributy", $"{document.Structure.Where(stats => stats.Path.Kind == NodeKind.Attribute).Sum(stats => stats.Occurrences):N0}");
+        Line("Strukturální cesty", $"{document.Structure.Count:N0}");
+        Line("Maximální hloubka", $"{depth:N0}");
+        Line("Záznamy", _record is null ? "cesta nevybrána" : $"{_record.Occurrences:N0} · {CompactPath(_record.Path)}");
+        Line("Analýza", $"Dokončena za {document.Duration.TotalSeconds:N1} s");
+        Line("Navigační cache", FeedText.Bytes(document.CacheBytes));
+        if (_selectedPath is { } current)
+            text.AppendLine().AppendLine($"Vybraný uzel · {ViewerPresentation.Kind(current.Path.Kind)}")
+                .AppendLine(FullPath(current.Path))
+                .AppendLine($"{current.Occurrences:N0} výskytů · {current.Minimum:N0}–{current.Maximum:N0} na rodiče · přítomno u {current.ParentsContaining:N0} z {current.ParentCount:N0} rodičů");
+        if (_aliases.Count != 0)
+        {
+            text.AppendLine().AppendLine("Jmenné prostory");
+            foreach (var pair in _aliases) text.AppendLine($"{pair.Value}\t{pair.Key}");
+        }
+        text.AppendLine().AppendLine("Nejčastější strukturální cesty");
+        foreach (var path in document.Structure.Where(VisiblePath).OrderByDescending(stats => stats.Occurrences).Take(18))
+            text.AppendLine($"{path.Occurrences,10:N0}\t{CompactPath(path.Path)}");
+        _statistics.Text = text.ToString();
+    }
+}

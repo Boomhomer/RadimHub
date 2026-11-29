@@ -22,6 +22,19 @@ try
         return 0;
     }
     if (header.AsSpan(0,4).SequenceEqual("RHM2"u8)) return Map(input,output,header,maximum);
+    if (header.AsSpan(0,4).SequenceEqual("RHV1"u8))
+    {
+        using var buffered = new BufferedStream(output, 65536);
+        buffered.Write(header, 0, 20);
+        try { ViewerCapture.Run(input, buffered, maximum); }
+        catch (XmlProcessingException error)
+        {
+            new MappingWire(buffered, 1024).Write(MappingWire.Failure, error.Code);
+            return 78;
+        }
+        catch (InvalidDataException) { return 79; }
+        return 0;
+    }
     if (!header.AsSpan(0,4).SequenceEqual("RHB1"u8)) return 2;
     output.Write(header,0,20);
     var result = XmlEngine.Analyze(input,new() { DocumentBytes = maximum, SamplesPerPath = 0 },new(0,0),

@@ -7,14 +7,14 @@ internal sealed record SourceDraft(Source Source, SourceSecret? Secret = null);
 
 internal static class SourceEditor
 {
-    public static SourceDraft? Show(Control parent, SourceDraft? draft, bool dark)
+    public static SourceDraft? Show(Control parent, SourceDraft? draft, bool dark, SourceKind initial = SourceKind.File)
     {
         Source? old = draft?.Source;
         using Form dialog = ExplorerUi.Dialog(parent, old is null ? "Přidat zdroj" : "Upravit zdroj", new(710, 570));
         dialog.Name = "SourceEditor";
         var kind = ExplorerUi.Choice("SourceKind", "Typ zdroje");
         kind.Items.AddRange(["Soubor", "Složka", "HTTP / HTTPS"]);
-        kind.SelectedIndex = (int)(old?.Kind ?? SourceKind.File);
+        kind.SelectedIndex = (int)(old?.Kind ?? initial);
         var path = ExplorerUi.TextBox("SourceLocation", old?.Location);
         var browse = ExplorerUi.Button("Procházet…", "BrowseSource", 110);
         var location = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, AutoSize = true, Margin = Padding.Empty };

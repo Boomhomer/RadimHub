@@ -12,14 +12,16 @@ internal sealed class ExplorerOperations(ModuleContext context, CancellationToke
     public UpdateScheduler? Scheduler { get; set; }
     public bool IsStopping => lifetime.IsCancellationRequested;
 
-    public Task<T> Run<T>(string name, Func<UpdateScheduler, CancellationToken, Task<T>> work)
+    public Task<T> Run<T>(string name, Func<UpdateScheduler, CancellationToken, Task<T>> work, CancellationToken request = default,
+        Func<Exception, string>? errorMessage = null)
     {
         lifetime.ThrowIfCancellationRequested();
         var scheduler = Scheduler ?? throw new InvalidOperationException("CatalogNotReady");
         var result = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        context.Tasks.Start(XmlFeedExplorerModule.Id, "XML Feed Explorer · " + name, async (token, _) =>
+        var started = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Guid id = context.Tasks.Start(XmlFeedExplorerModule.Id, "XML Feed Explorer · " + name, async (token, _) =>
         {
-            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime);
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime, request);
             try
             {
                 cancellation.Token.ThrowIfCancellationRequested();
@@ -27,17 +29,21 @@ internal sealed class ExplorerOperations(ModuleContext context, CancellationToke
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
+                if (request.IsCancellationRequested && !token.IsCancellationRequested &&
+                    context.Tasks.Cancel(await started.Task.ConfigureAwait(false)))
+                    await Task.Delay(Timeout.Infinite, token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 result.SetCanceled(cancellation.Token);
                 throw;
             }
             catch (Exception error)
             {
                 // Shell's task history is visible outside the module. Include only an allowlisted message.
-                var safe = new InvalidOperationException(FeedText.Error(error));
+                var safe = new InvalidOperationException((errorMessage ?? FeedText.Error)(error));
                 result.SetException(safe);
                 throw safe;
             }
         });
+        started.SetResult(id);
         return result.Task;
     }
 

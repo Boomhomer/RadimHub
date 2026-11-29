@@ -1,0 +1,289 @@
+using RadimHub.Controls;
+using RadimHub.XmlFeeds;
+using RadimHub.XmlProcessing;
+
+namespace RadimHub.Modules.XmlFeedExplorer;
+
+internal sealed partial class ViewerSection : ExplorerSectionView
+{
+    private sealed record Candidate(PathStatistics Stats, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    private readonly ExplorerOperations _operations;
+    private readonly CancellationToken _lifetime;
+    private readonly SplitContainer _split = new() { Dock = DockStyle.Fill, Name = "ViewerSplit", SplitterWidth = 7 };
+    private readonly TreeView _tree = new() { Dock = DockStyle.Fill, Name = "ViewerStructure", AccessibleName = "Struktura XML", HideSelection = false, ShowNodeToolTips = true };
+    private readonly TreeView _detail = new() { Dock = DockStyle.Fill, Name = "ViewerDetail", AccessibleName = "Obsah záznamu", HideSelection = false };
+    private readonly FluentTabControl _tabs = new() { Dock = DockStyle.Fill, Name = "ViewerTabs", AccessibleName = "Zobrazení dokumentu" };
+    private readonly FluentComboBox _candidates = ViewerChoice("ViewerRecordPath", "Cesta k záznamu");
+    private readonly DataGridView _table = new()
+    {
+        Name = "ViewerTable", AccessibleName = "Tabulka XML", Dock = DockStyle.Fill, VirtualMode = true, ReadOnly = true,
+        AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false, EnableHeadersVisualStyles = false,
+        RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.CellSelect, ClipboardCopyMode = DataGridViewClipboardCopyMode.Disable
+    };
+    private readonly FluentTextBox _ordinal = ExplorerUi.TextBox("ViewerOrdinal", maxLength: 15);
+    private readonly FluentTextBox _path = ExplorerUi.TextBox("ViewerSelectedPath");
+    private readonly FluentTextBox _detailValue = ExplorerUi.TextBox("ViewerDetailValue", height: 84);
+    private readonly FluentTextBox _detailPath = ExplorerUi.TextBox("ViewerDetailPath");
+    private readonly FluentButton _cancel = ExplorerUi.Button("Zrušit", "ViewerCancel", 80);
+    private readonly FluentButton _snapshot = ExplorerUi.Button("Snapshot…", "ViewerOpenSnapshot", 100);
+    private readonly FluentButton _fields = ExplorerUi.Button("Sloupce…", "ViewerColumns", 100);
+    private readonly FluentButton _first = ExplorerUi.Button("První", "ViewerFirst", 56);
+    private readonly FluentButton _previous = ExplorerUi.Button("Předchozí", "ViewerPrevious", 87);
+    private readonly FluentButton _next = ExplorerUi.Button("Další", "ViewerNext", 57);
+    private readonly FluentButton _last = ExplorerUi.Button("Poslední", "ViewerLast", 77);
+    private readonly FluentButton _jump = ExplorerUi.Button("Přejít", "ViewerJump", 59);
+    private readonly Label _document = ExplorerUi.Label("Otevřete soubor, zdroj nebo snapshot.");
+    private readonly Label _status = ExplorerUi.Label("");
+    private readonly Label _pageLabel = ExplorerUi.Label("");
+    private readonly Label _detailLabel = ExplorerUi.Label("");
+    private readonly Label _xmlLabel = ExplorerUi.Label("");
+    private readonly FluentComboBox _xmlMode = ViewerChoice("ViewerXmlMode", "Obsah XML náhledu");
+    private readonly ViewerXmlText _xml = new();
+    private readonly FluentTextBox _statistics = ExplorerUi.TextBox("ViewerStatistics", height: 180);
+    private readonly Font _statisticsFont = new("Consolas", 10);
+    private readonly System.Windows.Forms.Timer _poll = new() { Interval = 220 };
+    private readonly Dictionary<string, PathStatistics> _stats = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PathStatistics[]> _children = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _displayPaths = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _aliases = new(StringComparer.Ordinal);
+    private ViewerDocument? _current;
+    private PathStatistics? _record, _selectedPath;
+    private PathStatistics[] _availableFields = [], _columns = [];
+    private ViewerFragment[] _page = [];
+    private Dictionary<string, List<string>>[] _cells = [];
+    private ViewerFragment? _inspection;
+    private long _firstRow = 1, _generation, _pageVersion;
+    private bool _dark, _settingPath, _presenting, _stopping, _choosingSnapshot;
+    private Task _opening = Task.CompletedTask, _reading = Task.CompletedTask;
+    private CancellationTokenSource? _openCancel, _readCancel;
+    private WorkerProgress? _workerProgress;
+    private AcquisitionProgress? _transferProgress;
+
+    public ViewerSection(ExplorerOperations operations, CancellationToken lifetime)
+        : base("Prohlížeč XML", "Struktura dokumentu, záznamy a XML zdroj.", fill: true)
+    {
+        _operations = operations;
+        _lifetime = lifetime;
+        var tools = ExplorerUi.Actions();
+        var file = ExplorerUi.Button("Soubor…", "ViewerOpenFile", 92, primary: true);
+        var source = ExplorerUi.Button("URL / zdroj…", "ViewerOpenSource", 116);
+        var toggle = ExplorerUi.Button("Skrýt strom", "ViewerToggleTree", 110);
+        tools.Controls.AddRange([file, source, _snapshot, toggle, _cancel]);
+        file.Click += (_, _) =>
+        {
+            using var picker = new OpenFileDialog { Filter = "XML a archivy|*.xml;*.zip;*.gz;*.gzip|Všechny soubory|*.*" };
+            if (picker.ShowDialog(this) == DialogResult.OK) OpenFile(picker.FileName);
+        };
+        source.Click += (_, _) =>
+        {
+            if (SourceEditor.Show(this, null, _dark, SourceKind.Http) is { } draft) OpenSource(draft.Source, draft.Secret);
+        };
+        _snapshot.Click += async (_, _) => await ChooseSnapshot();
+        toggle.Click += (_, _) =>
+        {
+            _split.Panel1Collapsed = !_split.Panel1Collapsed;
+            toggle.Text = _split.Panel1Collapsed ? "Zobrazit strom" : "Skrýt strom";
+        };
+        _cancel.Click += (_, _) =>
+        {
+            _openCancel?.Cancel();
+            _readCancel?.Cancel();
+        };
+
+        var structure = ExplorerUi.Rows((ExplorerUi.Label("Struktura dokumentu"), false), (_tree, true), (_path, false));
+        structure.Padding = new(0, 0, 4, 0);
+        _path.ReadOnly = true;
+        _path.Dock = DockStyle.Top;
+        _path.AccessibleName = "Úplná cesta vybraného uzlu";
+        _tree.BeforeExpand += (_, e) => ExpandStructure(e.Node);
+        _tree.AfterSelect += (_, e) => SelectPath(e.Node?.Tag as PathStatistics);
+        _tree.NodeMouseClick += (_, e) => { if (e.Button == MouseButtons.Right) _tree.SelectedNode = e.Node; };
+        _tree.ContextMenuStrip = MakeStructureMenu();
+        _split.Panel1.Controls.Add(structure);
+        _split.Panel2.Controls.Add(_tabs);
+        _split.Size = new(900, 560);
+        _split.Panel1MinSize = 150;
+        _split.Panel2MinSize = 270;
+        _split.SplitterDistance = 245;
+        _tabs.TabPages.AddRange([ConfigureTable(), ConfigureDetail(), ConfigureXml(), ConfigureStatistics()]);
+        _tabs.SelectedIndexChanged += (_, _) => RenderActive();
+        _document.Name = "ViewerDocument";
+        _status.Name = "ViewerStatus";
+        Append(tools);
+        Append(_document);
+        Append(_split, fill: true);
+        Append(_status);
+        foreach (Control control in new Control[] { this, _table, _tree, _detail, _xml, _statistics })
+        {
+            control.AllowDrop = true;
+            control.DragEnter += (_, e) =>
+            {
+                e.Effect = e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } && !_stopping
+                    ? DragDropEffects.Copy : DragDropEffects.None;
+            };
+            control.DragDrop += (_, e) => { if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files) OpenFile(files[0]); };
+        }
+        _poll.Tick += (_, _) =>
+        {
+            if (_openCancel is not null) ShowProgress();
+            _snapshot.Enabled = _operations.Scheduler is not null && !_choosingSnapshot;
+        };
+        VisibleChanged += (_, _) => { if (!_stopping) _poll.Enabled = Visible; };
+        EnableNavigation();
+    }
+
+    private static FluentComboBox ViewerChoice(string name, string description)
+    {
+        var choice = ExplorerUi.Choice(name, description);
+        choice.Dock = DockStyle.Top;
+        return choice;
+    }
+
+    private TabPage ConfigureTable()
+    {
+        var selection = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoSize = true, Margin = Padding.Empty };
+        selection.ColumnStyles.Add(new(SizeType.Percent, 100));
+        selection.ColumnStyles.Add(new(SizeType.AutoSize));
+        selection.Controls.Add(_candidates, 0, 0);
+        selection.Controls.Add(_fields, 1, 0);
+        _candidates.SelectedIndexChanged += (_, _) =>
+        {
+            if (!_settingPath && _candidates.SelectedItem is Candidate candidate) SetRecord(candidate.Stats);
+        };
+        _fields.Click += (_, _) => ChooseFields();
+
+        var paging = ExplorerUi.Actions();
+        _ordinal.Width = 90;
+        _ordinal.AccessibleName = "Pořadové číslo záznamu";
+        _ordinal.Margin = new(0, 0, 6, 4);
+        paging.Controls.AddRange([_first, _previous, _next, _last, _ordinal, _jump, _pageLabel]);
+        _first.Click += (_, _) => ReadPage(1);
+        _previous.Click += (_, _) => ReadPage(Math.Max(1, _firstRow - ViewerDocument.PageSize));
+        _next.Click += (_, _) => ReadPage(_firstRow + ViewerDocument.PageSize);
+        _last.Click += (_, _) =>
+        {
+            if (_record is not null) ReadPage((_record.Occurrences - 1) / ViewerDocument.PageSize * ViewerDocument.PageSize + 1,
+                _record.Occurrences);
+        };
+        _jump.Click += (_, _) => Jump();
+        _ordinal.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Jump(); } };
+
+        _table.RowTemplate.Height = 28;
+        _table.ColumnHeadersHeight = 32;
+        _table.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.None;
+        _table.CellValueNeeded += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.RowIndex >= _page.Length) return;
+            if (e.ColumnIndex == 0) e.Value = _page[e.RowIndex].Ordinal;
+            else if (e.ColumnIndex <= _columns.Length)
+                e.Value = Cell(e.RowIndex, e.ColumnIndex, compact: true);
+        };
+        _table.CellEnter += (_, e) =>
+        {
+            if (_presenting || e.RowIndex < 0 || e.RowIndex >= _page.Length) return;
+            _inspection = _page[e.RowIndex];
+            RenderActive();
+        };
+        _table.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0 && e.RowIndex < _page.Length) _tabs.SelectedIndex = 1; };
+        _table.KeyDown += (_, e) =>
+        {
+            if (e.Control && e.KeyCode == Keys.C) { e.SuppressKeyPress = true; CopyCells(); }
+            if (e.KeyCode == Keys.Enter && _inspection is not null) { e.SuppressKeyPress = true; _tabs.SelectedIndex = 1; }
+        };
+        _table.CellMouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right && e.RowIndex >= 0 && e.ColumnIndex >= 0 && !_table[e.ColumnIndex, e.RowIndex].Selected)
+                _table.CurrentCell = _table[e.ColumnIndex, e.RowIndex];
+        };
+        _table.ContextMenuStrip = new();
+        _table.ContextMenuStrip.Items.Add("Kopírovat výběr", null, (_, _) => CopyCells());
+        _table.ContextMenuStrip.Items.Add("Zobrazit detail", null, (_, _) => _tabs.SelectedIndex = 1);
+        return ExplorerUi.Tab("Tabulka", ExplorerUi.Rows((ExplorerUi.Label("Cesta k záznamům"), false),
+            (selection, false), (_table, true), (paging, false)));
+    }
+
+    private TabPage ConfigureDetail()
+    {
+        _detailValue.ReadOnly = true;
+        _detailValue.Dock = DockStyle.Top;
+        _detailValue.AccessibleName = "Původní textová hodnota";
+        _detailPath.ReadOnly = true;
+        _detailPath.Dock = DockStyle.Top;
+        _detailPath.AccessibleName = "Úplná cesta v detailu";
+        _detail.AfterSelect += (_, e) =>
+        {
+            var value = e.Node?.Tag as ViewerValue;
+            _detailValue.Text = value?.Text ?? "";
+            _detailPath.Text = value is null ? "" : FullPath(value.Path);
+        };
+        _detail.NodeMouseClick += (_, e) => { if (e.Button == MouseButtons.Right) _detail.SelectedNode = e.Node; };
+        _detail.ContextMenuStrip = new();
+        _detail.ContextMenuStrip.Items.Add("Kopírovat hodnotu", null, (_, _) => Copy(_detailValue.Text));
+        _detail.ContextMenuStrip.Items.Add("Kopírovat cestu", null, (_, _) =>
+        {
+            if (_detail.SelectedNode?.Tag is ViewerValue value) Copy(FullPath(value.Path));
+        });
+        return ExplorerUi.Tab("Detail", ExplorerUi.Rows((_detailLabel, false), (_detailPath, false), (_detail, true), (_detailValue, false)));
+    }
+
+    private TabPage ConfigureXml()
+    {
+        var controls = ExplorerUi.Actions();
+        _xmlMode.Dock = DockStyle.None;
+        _xmlMode.Width = 218;
+        _xmlMode.Items.AddRange(["Rekonstruovaný výřez", "Původní začátek souboru"]);
+        _xmlMode.SelectedIndex = 0;
+        var wrap = new FluentCheckBox { Text = "Zalamovat řádky", AutoSize = true, Margin = new(6, 7, 14, 4) };
+        var copy = ExplorerUi.Button("Kopírovat XML", "ViewerCopyXml", 114);
+        controls.Controls.AddRange([_xmlMode, wrap, copy]);
+        _xmlMode.SelectedIndexChanged += (_, _) => RenderXml();
+        wrap.CheckedChanged += (_, _) => _xml.SetWrap(wrap.Checked);
+        copy.Click += (_, _) => Copy(_xml.CopyText);
+        return ExplorerUi.Tab("XML", ExplorerUi.Rows((controls, false), (_xmlLabel, false), (_xml, true)));
+    }
+
+    private TabPage ConfigureStatistics()
+    {
+        _statistics.ReadOnly = true;
+        _statistics.Font = _statisticsFont;
+        _statistics.Dock = DockStyle.Fill;
+        return ExplorerUi.Tab("Statistiky", _statistics);
+    }
+
+    private void Jump()
+    {
+        if (_record is null || !long.TryParse(_ordinal.Text, out long value) || value < 1 || value > _record.Occurrences)
+        {
+            _ordinal.InvalidInput = true;
+            _status.Text = "Zadejte existující pořadové číslo záznamu.";
+            return;
+        }
+        _ordinal.InvalidInput = false;
+        ReadPage((value - 1) / ViewerDocument.PageSize * ViewerDocument.PageSize + 1, value);
+    }
+
+    private void EnableNavigation()
+    {
+        bool ready = _record is not null;
+        _fields.Enabled = ready && _availableFields.Length != 0;
+        _candidates.Enabled = _current is not null && _candidates.Items.Count > 0;
+        _first.Enabled = _previous.Enabled = ready && _firstRow > 1;
+        _next.Enabled = _last.Enabled = _record is not null && _firstRow + ViewerDocument.PageSize <= _record.Occurrences;
+        _jump.Enabled = _ordinal.Enabled = ready;
+        _cancel.Enabled = _openCancel is not null || _readCancel is not null;
+    }
+
+    public override void ApplyTheme(ControlTokens colors, bool dark)
+    {
+        _dark = dark;
+        ExplorerUi.Theme(Content, dark);
+        base.ApplyTheme(colors, dark);
+        _tree.BackColor = _detail.BackColor = colors.Panel;
+        _status.ForeColor = _pageLabel.ForeColor = _xmlLabel.ForeColor = colors.Muted;
+        _xml.ApplyTheme(colors, dark);
+    }
+}

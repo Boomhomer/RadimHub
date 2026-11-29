@@ -32,9 +32,11 @@ public sealed class MappingWire(Stream pipe,long budget,long frameLimit = long.M
         Transferred=checked(Transferred+n+6);
     }
     public void Write<T>(byte type,T value)
+        => WritePayload(type, Encode(value));
+
+    public void WritePayload(byte type, ReadOnlySpan<byte> payload)
     {
         long started=Stopwatch.GetTimestamp();
-        byte[] payload=Encode(value);
         if (payload.Length>MessageLimit) throw new InvalidDataException("FrameBudget");
         for(int pos=0;pos<payload.Length;)
         {
@@ -44,7 +46,7 @@ public sealed class MappingWire(Stream pipe,long budget,long frameLimit = long.M
             header[1]=(byte)(pos+n==payload.Length?1:0);
             BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(2),n);
             pipe.Write(header);
-            pipe.Write(payload,pos,n);
+            pipe.Write(payload.Slice(pos,n));
             pos+=n;
         }
         writeTicks+=Stopwatch.GetTimestamp()-started;
