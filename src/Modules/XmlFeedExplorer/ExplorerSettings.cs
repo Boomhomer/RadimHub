@@ -10,6 +10,7 @@ internal sealed class ExplorerSettings(string directory)
     private readonly string _path = Path.Combine(directory, "workspace.json");
     private bool _canSave;
     private byte[]? _original;
+    public SearchPreferences? Search { get; private set; }
 
     public (ExplorerSection Section, string? Group, string? Warning) Load()
     {
@@ -27,6 +28,11 @@ internal sealed class ExplorerSettings(string directory)
                 ? entry.GetString() : null;
             _original = bytes;
             _canSave = true;
+            if (root.TryGetProperty("search", out var search))
+            {
+                try { Search = search.Deserialize<SearchPreferences>(); }
+                catch (JsonException) { Search = null; }
+            }
             return (value, group is "ungrouped" || Guid.TryParseExact(group, "D", out _) ? group : null, null);
         }
         catch (FileNotFoundException)
@@ -41,13 +47,13 @@ internal sealed class ExplorerSettings(string directory)
         }
     }
 
-    public string? Save(ExplorerSection section, string? group)
+    public string? Save(ExplorerSection section, string? group, SearchPreferences? search = null)
     {
         if (!_canSave) return null;
         string temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = SchemaVersion, section = section.ToString(), group });
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = SchemaVersion, section = section.ToString(), group, search });
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 stream.Write(bytes);

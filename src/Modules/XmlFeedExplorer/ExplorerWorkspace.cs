@@ -16,6 +16,7 @@ internal sealed class ExplorerWorkspace : UserControl
     private readonly LibrarySection _library;
     private readonly ViewerSection _viewer;
     private readonly MappingSection _mapping;
+    private readonly SearchSection _search;
     private readonly TasksSection _tasks;
     private readonly ExplorerSectionView[] _sections;
     private readonly ModuleNavigationItem[] _buttons;
@@ -51,6 +52,12 @@ internal sealed class ExplorerWorkspace : UserControl
         _library = new(_operations);
         _viewer = new(_operations, _lifetime.Token);
         _mapping = new(_operations, _lifetime.Token);
+        _search = new(_operations, _lifetime.Token, (identity,path,occurrence) =>
+        {
+            Navigate(ExplorerSection.Viewer);
+            _viewer.OpenSearchRecord(identity,path,occurrence);
+        });
+        _search.PreferencesChanged += (_, _) => SaveSettings();
         _tasks = new(_operations);
         _overview = new(() => Navigate(ExplorerSection.Library),
             () => { _library.ShowAttention(); Navigate(ExplorerSection.Library); },
@@ -59,7 +66,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _library.GroupChanged += (_, _) => SaveSettings();
         _tasks.RefreshRequested += (_, _) => RequestRefresh();
         _sections = [_overview, _library, _viewer, _mapping,
-            new SearchSection(), new AnalysisSection(), _tasks];
+            _search, new AnalysisSection(), _tasks];
         string[] glyphs = ["\uE80F", "\uE8B7", "\uE943", "\uE81E", "\uE721", "\uE9D2", "\uE9F5"];
         _buttons = new ModuleNavigationItem[_sections.Length];
         var navigation = new ModuleSidebarStack { AccessibleName = "Sekce XML Feed Exploreru" };
@@ -122,6 +129,11 @@ internal sealed class ExplorerWorkspace : UserControl
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
+        if (_started && _selected == ExplorerSection.Search)
+        {
+            if (Visible) _search.ActivateView();
+            else _search.DeactivateView();
+        }
         if (_started) { _viewRevision++; UpdatePolling(); }
     }
 
@@ -135,6 +147,7 @@ internal sealed class ExplorerWorkspace : UserControl
 
     private void SelectSection(ExplorerSection section)
     {
+        if (_selected == ExplorerSection.Search && section != ExplorerSection.Search) _search.DeactivateView();
         _viewRevision++;
         _selected = section;
         if (_scheduler is not null) ShowNotice(null);
@@ -146,6 +159,7 @@ internal sealed class ExplorerWorkspace : UserControl
         }
         UpdatePolling();
         if (section == ExplorerSection.Mapping) _mapping.RefreshData();
+        if (section == ExplorerSection.Search) _search.ActivateView();
     }
 
     private void StartInitialization()
@@ -187,6 +201,7 @@ internal sealed class ExplorerWorkspace : UserControl
             if (_stopping || _lifetime.IsCancellationRequested) return;
             _operations.Scheduler = _scheduler;
             if (_selected == ExplorerSection.Mapping) _mapping.RefreshData();
+            if (_selected == ExplorerSection.Search) _search.ActivateView();
             _scheduler.Progress += OnProgress;
             ShowNotice(null);
             UpdatePolling();
@@ -279,6 +294,7 @@ internal sealed class ExplorerWorkspace : UserControl
     {
         var (section, group, warning) = await Task.Run(_settings.Load);
         if (_stopping || _lifetime.IsCancellationRequested) return;
+        _search.Restore(_settings.Search);
         if (!_userSelected)
         {
             _library.RestoreGroup(group);
@@ -290,13 +306,13 @@ internal sealed class ExplorerWorkspace : UserControl
     private void SaveSettings()
     {
         if (!_stopping && !_lifetime.IsCancellationRequested)
-            _settingsWork = SaveSettingsAsync(_settingsWork, _selected, _library.PreferredGroup);
+            _settingsWork = SaveSettingsAsync(_settingsWork, _selected, _library.PreferredGroup, _search.Preferences());
     }
 
-    private async Task SaveSettingsAsync(Task earlier, ExplorerSection section, string? group)
+    private async Task SaveSettingsAsync(Task earlier, ExplorerSection section, string? group, SearchPreferences search)
     {
         await earlier;
-        string? warning = await Task.Run(() => _settings.Save(section, group));
+        string? warning = await Task.Run(() => _settings.Save(section, group, search));
         if (!_stopping && warning is not null) ShowSettingsWarning(warning);
     }
 
@@ -347,6 +363,7 @@ internal sealed class ExplorerWorkspace : UserControl
         Task reads = _operations.DrainReadsAsync();
         Task viewer = _viewer.StopAsync();
         Task mapping = _mapping.StopAsync();
+        Task search = _search.StopAsync();
         await _initialization;
         Task schedulerStop = Task.CompletedTask;
         if (_scheduler is UpdateScheduler scheduler)
@@ -354,7 +371,7 @@ internal sealed class ExplorerWorkspace : UserControl
             scheduler.Progress -= OnProgress;
             schedulerStop = Task.Run(scheduler.StopAsync);
         }
-        await Task.WhenAll(schedulerStop, cancellation, reads, viewer, mapping, _refresh, _settingsWork);
+        await Task.WhenAll(schedulerStop, cancellation, reads, viewer, mapping, search, _refresh, _settingsWork);
     }
 
     protected override void Dispose(bool disposing)

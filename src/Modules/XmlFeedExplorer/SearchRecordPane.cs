@@ -1,0 +1,438 @@
+using RadimHub.Controls;
+using RadimHub.XmlFeeds;
+using RadimHub.XmlProcessing;
+using static RadimHub.Modules.XmlFeedExplorer.MappingPresentation;
+
+namespace RadimHub.Modules.XmlFeedExplorer;
+
+internal sealed class SearchRecordPane : UserControl
+{
+    private readonly ExplorerOperations _operations;
+    private readonly CancellationToken _lifetime;
+    private readonly Func<string,CancellationToken,Task<byte[]>> _fetchImage=ProductImageSource.FetchAsync;
+    private readonly Action<GenerationIdentity,string,long> _openViewer;
+    private readonly FluentTabControl _tabs;
+    private readonly Label _heading=ExplorerUi.Label("Vyberte výsledek");
+    private readonly Label _status=ExplorerUi.Label("");
+    private readonly Label _xmlNote=ExplorerUi.Label("Rekonstruovaný výřez indexu");
+    private readonly TextBox _xml=new() {Name="SearchXmlText",Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,WordWrap=false,ScrollBars=ScrollBars.Both};
+    private readonly TextBox _source=new() {Name="SearchOriginText",Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical};
+    private readonly TreeView _tree=new() {Name="SearchOriginalTree",Dock=DockStyle.Fill,ShowNodeToolTips=true,HideSelection=false};
+    private readonly ListBox _images=new() {Name="SearchImageUrls",Dock=DockStyle.Fill,HorizontalScrollbar=true};
+    private readonly PictureBox _picture=new() {Name="SearchImagePreview",Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom};
+    private readonly ExplorerGrid<FieldRow> _fields;
+    private readonly FluentButton _more=MappingButton("Další hodnoty","SearchMoreValues",112);
+    private Task _work=Task.CompletedTask,_imageWork=Task.CompletedTask;
+    private CancellationTokenSource? _readCancel,_imageCancel;
+    private long _version,_imageVersion;
+    private bool _dark,_stopping,_xmlLimited;
+    private BoundRecord? _selection;
+    private RecordDetail? _detail;
+    private SearchValuePage? _values;
+    private Form? _zoom;
+    private string? _loadedUrl;
+
+    private sealed record BoundRecord(IndexSearch Session,SearchHit Hit,string Name,SemanticSchema Schema,FeedLibrary Library,SearchOrigin? Origin)
+    {
+        public SearchRecord Record=>new(Hit.Identity,Hit.Ordinal);
+    }
+    private sealed record FieldRow(Guid Id,string Group,string Name,string Kind,string Text,SearchValue? Value);
+    private sealed record Picture(string Original,string Display)
+    {
+        public override string ToString()=>Display;
+    }
+
+    public SearchRecordPane(ExplorerOperations operations,CancellationToken lifetime,Action<GenerationIdentity,string,long> openViewer,
+        bool expanded=false)
+    {
+        _operations=operations;
+        _lifetime=lifetime;
+        _openViewer=openViewer;
+        _tabs=MappingTabs("SearchRecordTabs","Detail výsledku",compact:!expanded);
+        Name="SearchRecordDetail";
+        AccessibleName="Detail vybraného záznamu";
+        Dock=DockStyle.Fill;
+        _fields=new("SearchDetailValues","Hodnoty záznamu",r=>r.Id,
+        [
+            new("Pole",expanded?188:107,r=>r.Name),new("Hodnota",expanded?405:132,r=>r.Text),
+            new("Význam",expanded?163:118,r=>r.Kind),new("Skupina",expanded?197:134,r=>r.Group)
+        ]) {MultiSelect=false,ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable};
+        var data=ExplorerUi.Actions();
+        data.Controls.Add(_more);
+        _more.Click+=(_,_)=>NextValues();
+        Action(data,"Celá hodnota…","SearchFullValue",121,()=>ShowValue(false));
+        Action(data,"Kopírovat","SearchCopyValue",89,()=>ShowValue(true));
+        _fields.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) ShowValue(false);};
+        _tabs.TabPages.Add(ExplorerUi.Tab(expanded?"Hodnoty":"Data",ExplorerUi.Rows((_fields,true),(data,false))));
+        _tree.AfterSelect+=(_,e)=>{if(e.Node?.Tag is ViewerValue v && v.Text!=null) _status.Text=ViewerPresentation.Short((v.Limited?ViewerPresentation.PartialMark:"")+v.Text,160);};
+        _tabs.TabPages.Add(ExplorerUi.Tab(expanded?"Struktura":"Uzly",_tree));
+        var xml=ExplorerUi.Actions();
+        Action(xml,"Načíst ze snapshotu…","SearchReadXml",162,ReadSourceXml);
+        Action(xml,"Otevřít v prohlížeči","SearchOpenViewer",161,OpenViewer);
+        Action(xml,"Kopírovat XML","SearchCopyXml",112,CopyXml);
+        _xml.ContextMenuStrip=new ContextMenuStrip();
+        _xml.ContextMenuStrip.Items.Add("Kopírovat XML",null,(_,_)=>CopyXml());
+        _xml.KeyDown+=(_,e)=>{if(e.Control && e.KeyCode==Keys.C) { e.SuppressKeyPress=true; CopyXml(); }};
+        _tabs.TabPages.Add(ExplorerUi.Tab("XML",ExplorerUi.Rows((_xmlNote,false),(_xml,true),(xml,false))));
+        var pictures=ExplorerUi.Actions();
+        Action(pictures,"Načíst náhled","SearchLoadImage",112,()=>LoadImage(),true);
+        Action(pictures,"Otevřít obrázek","SearchOpenImageUrl",112,()=>LoadImage(open:true));
+        Action(pictures,"Kopírovat URL","SearchCopyImageUrl",114,CopyImageUrl);
+        Action(pictures,"‹","SearchPreviousImage",30,()=>MoveImage(-1));
+        Action(pictures,"›","SearchNextImage",30,()=>MoveImage(1));
+        Action(pictures,"Zrušit","SearchCancelImage",69,()=>_imageCancel?.Cancel());
+        var imageLayout=new SplitContainer {Dock=DockStyle.Fill,Orientation=Orientation.Horizontal,Size=new(480,440),
+            SplitterDistance=81,Panel1MinSize=72,Panel2MinSize=66,FixedPanel=FixedPanel.Panel1};
+        imageLayout.Panel1.Controls.Add(_images); imageLayout.Panel2.Controls.Add(_picture);
+        _images.SelectedIndexChanged+=(_,_)=>ClearImage();
+        _picture.DoubleClick+=(_,_)=>ZoomImage();
+        _tabs.TabPages.Add(ExplorerUi.Tab("Obrázky",ExplorerUi.Rows((imageLayout,true),(pictures,false))));
+        _tabs.TabPages.Add(ExplorerUi.Tab("Zdroj",_source));
+        var bottom=ExplorerUi.Actions();
+        Action(bottom,"Zrušit čtení","SearchCancelDetail",99,()=>_readCancel?.Cancel());
+        bottom.Controls.Add(_status);
+        Controls.Add(ExplorerUi.Rows((_heading,false),(_tabs,true),(bottom,false)));
+        Resize+=(_,_)=>{ var width=new Size(Math.Max(200,Width-15),0); _status.MaximumSize=width; _heading.MaximumSize=width; };
+        Blank();
+    }
+
+    public void UseTheme(bool dark)
+    {
+        _dark=dark;
+        ExplorerUi.Theme(this,dark);
+        var palette=ControlTokens.For(dark);
+        _fields.UseTheme(dark);
+        _tree.BackColor=palette.Panel; _tree.ForeColor=palette.Text;
+        _picture.BackColor=palette.Panel;
+    }
+
+    public void ShowRecord(IndexSearch session,SearchHit hit,string name,SemanticSchema schema,FeedLibrary library)
+    {
+        if(_stopping || (_selection?.Session==session && _selection.Hit==hit)) return;
+        var pending=Clear();
+        var selected=new BoundRecord(session,hit,name,schema,library,null);
+        _selection=selected;
+        _heading.Text=$"{name} · záznam {hit.Occurrence:N0}";
+        Run(async token=>
+        {
+            await pending;
+            var result=await Task.Run(()=>(session.OpenDetail(hit.Identity,hit.Ordinal,token),
+                session.RecordValues(selected.Record,cancellation:token),session.Origin(hit.Identity,token)),token);
+            token.ThrowIfCancellationRequested();
+            selected=selected with {Origin=result.Item3};
+            _selection=selected;
+            _detail=result.Item1;
+            _values=result.Item2;
+            var fragment=SearchPresentation.Fragment(_detail);
+            PresentStructure(fragment);
+            PresentValues(selected,result.Item2);
+            PresentSource(selected,result.Item1);
+            _status.Text=result.Item2.More?"Zobrazená stránka hodnot. Další lze načíst pod tabulkou.":"";
+        });
+    }
+
+    public Task Clear()
+    {
+        _version++;
+        _readCancel?.Cancel();
+        _readCancel=null;
+        ClearImage();
+        _selection=null;
+        _detail=null;
+        _values=null;
+        if(!IsDisposed) Blank();
+        return Task.WhenAll(_work,_imageWork);
+    }
+
+    public Task StopAsync()
+    {
+        _stopping=true;
+        _zoom?.Close();
+        return Clear();
+    }
+
+    private void Blank()
+    {
+        _heading.Text="Vyberte výsledek";
+        _status.Text="";
+        _fields.SetRows([]);
+        _xmlNote.Text="Rekonstruovaný výřez indexu";
+        _xml.Clear(); _source.Clear(); _tree.Nodes.Clear(); _images.Items.Clear();
+        _more.Enabled=false;
+    }
+
+    private void Run(Func<CancellationToken,Task> action)
+    {
+        if(_stopping || _lifetime.IsCancellationRequested) return;
+        long version=_version;
+        var prior=_work;
+        _readCancel?.Cancel();
+        var stop=CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
+        _readCancel=stop;
+        _work=Work();
+        async Task Work()
+        {
+            try { await prior; stop.Token.ThrowIfCancellationRequested(); await action(stop.Token); }
+            catch(OperationCanceledException) { if(Current()) _status.Text="Čtení bylo zrušeno."; }
+            catch(InvalidOperationException error) { if(Current()) _status.Text=error.Message=="SearchExpiredRepeatSearch"?SearchPresentation.Error(error):error.Message; }
+            catch(Exception error) { if(Current()) _status.Text=SearchPresentation.Error(error); }
+            finally
+            {
+                if(ReferenceEquals(_readCancel,stop)) _readCancel=null;
+                stop.Dispose();
+            }
+            bool Current()=>!_stopping && !IsDisposed && _version==version;
+        }
+    }
+
+    private void NextValues()
+    {
+        if(_selection is not { } selected || _values is not {More:true} page || page.Rows.Count==0) return;
+        long after=page.Rows[^1].Id;
+        Run(async token=>
+        {
+            var values=await Task.Run(()=>selected.Session.RecordValues(selected.Record,after,cancellation:token),token);
+            token.ThrowIfCancellationRequested();
+            _values=values;
+            PresentValues(selected,values,first:false);
+            _status.Text=values.More?"Další stránka indexovaných hodnot je dostupná.":"Poslední stránka indexovaných hodnot.";
+        });
+    }
+
+    private void PresentValues(BoundRecord selected,SearchValuePage page,bool first=true)
+    {
+        var schema=selected.Schema.Fields.ToDictionary(f=>f.Id);
+        var groups=selected.Schema.Groups.ToDictionary(g=>g.Id);
+        var map=(selected.Origin?.Revision?.Plan.Fields??[]).ToDictionary(f=>f.FieldId);
+        var rows=new List<(int Group,int Order,FieldRow Row)>();
+        foreach(var value in page.Rows)
+        {
+            var field=value.Field is Guid id?schema.GetValueOrDefault(id):null;
+            string label=value.Field is Guid key?map.GetValueOrDefault(key)?.Name??SearchPresentation.ExpandedPath(value.Path):
+                SearchPresentation.ExpandedPath(value.Path);
+            string kind=value.Interpreted?"Interpretovaná":"Původní";
+            string text=value.Omitted?"[Výřez vynechán]":value.Text?.Length==0?"[Prázdná hodnota]":value.Text??"";
+            Add(field,label,kind,text,value);
+        }
+        if(first)
+        {
+            var present=page.Rows.Select(v=>v.Field).ToHashSet();
+            foreach(var binding in map.Values.Where(b=>!present.Contains(b.FieldId)))
+            {
+                var indexed=selected.Origin?.Definition.Fields;
+                string status=indexed!=null && !indexed.Contains(binding.FieldId)?"Neindexováno":
+                    page.More?ViewerPresentation.UnknownMark:"[Hodnota v indexu chybí]";
+                Add(schema.GetValueOrDefault(binding.FieldId),binding.Name,"",status,null);
+            }
+        }
+        _fields.SetRows(rows.OrderBy(r=>r.Group).ThenBy(r=>r.Order).Select(r=>r.Row).ToArray());
+        _more.Enabled=page.More;
+        var photos=page.Rows.Where(v=>v.Interpreted && v.Field is Guid id && schema.TryGetValue(id,out var f) &&
+                f.Category=="image" && f.Key is "image" or "gallery" && v.Text!=null)
+            .Select(v=>(Value:v.Text!,Field:schema[v.Field!.Value])).OrderBy(v=>v.Field.Key=="image"?0:1)
+            .DistinctBy(v=>v.Value,StringComparer.Ordinal);
+        if(first) _images.Items.Clear();
+        var known=_images.Items.OfType<Picture>().Select(p=>p.Original).ToHashSet(StringComparer.Ordinal);
+        foreach(var item in photos)
+        {
+            if(_images.Items.Count>=128 || !known.Add(item.Value) || !ProductImageSource.TryUrl(item.Value,out var url)) continue;
+            string role=item.Field.Key=="image"?"Hlavní obrázek":"Galerie";
+            string disclosed=url.Query.Length==0?url.GetLeftPart(UriPartial.Path):url.GetLeftPart(UriPartial.Authority)+"/[…]";
+            _images.Items.Add(new Picture(item.Value,$"{role} · {disclosed}"));
+        }
+        if(_images.Items.Count>0 && _images.SelectedIndex<0) _images.SelectedIndex=0;
+
+        void Add(SemanticField? field,string label,string kind,string text,SearchValue? value)
+        {
+            var group=field!=null?groups.GetValueOrDefault(field.Group):null;
+            string name=field==null?label:field.Name+(field.Archived?" · archivováno":"");
+            if(field?.Unit is {Length:>0} unit && value is {Interpreted:true}) name+=$" ({unit})";
+            rows.Add((group?.Order??int.MaxValue,field?.Order??int.MaxValue,
+                new(Guid.NewGuid(),group?.Name??(value?.Field!=null?"Historická pole":"Původní struktura"),name,kind,text,value)));
+        }
+    }
+
+    private void PresentStructure(ViewerFragment fragment)
+    {
+        _tree.BeginUpdate();
+        _tree.Nodes.Clear();
+        var nodes=new TreeNode[fragment.Values.Count];
+        for(int i=0;i<nodes.Length;i++)
+        {
+            var value=fragment.Values[i];
+            string text=ViewerPresentation.ExpandedName(value.Path);
+            if(value.Text!=null) text+=" · "+ViewerPresentation.Short(value.Text,99);
+            nodes[i]=new(text) {Tag=value,ToolTipText=SearchPresentation.ExpandedPath(value.Path.Canonical)};
+            if(value.Parent>=0 && value.Parent<i) nodes[value.Parent].Nodes.Add(nodes[i]);
+            else _tree.Nodes.Add(nodes[i]);
+        }
+        if(_tree.Nodes.Count>0) _tree.Nodes[0].Expand();
+        _tree.EndUpdate();
+        PresentXml(fragment,"Rekonstruovaný výřez indexu");
+    }
+
+    private void PresentXml(ViewerFragment fragment,string label)
+    {
+        _xmlLimited=fragment.Limited || fragment.BoundaryLimited;
+        try { _xml.Text=ViewerPresentation.Reconstruct(fragment); }
+        catch(Exception e) when(e is ArgumentException or InvalidOperationException or System.Xml.XmlException)
+        {
+            _xml.Text="Dostupné uzly lze prohlédnout ve stromu detailu.";
+            _xmlLimited=true;
+        }
+        _xmlNote.Text=label+(_xmlLimited?" · neúplný":" · struktura XML");
+    }
+
+    private void PresentSource(BoundRecord selected,RecordDetail detail)
+    {
+        var g=selected.Hit.Identity;
+        var feed=selected.Library.Feeds.FirstOrDefault(f=>f.Id==g.FeedId);
+        var groups=selected.Library.Groups.Where(gr=>feed?.Groups.Contains(gr.Id)==true).Select(gr=>gr.Name);
+        _source.Text=string.Join(Environment.NewLine,
+        [
+            $"Feed · {selected.Name}", $"Skupiny · {string.Join(", ",groups)}",
+            $"Akvizice · {g.AcquisitionId?.ToString()??"—"}", $"Získáno · {FeedText.Date(selected.Origin?.Acquired)}",
+            $"SHA-256 · {g.Hash}", $"Generace · {g.GenerationId}", $"Režim · {selected.Origin?.Definition.Mode}",
+            $"Mapování · {(selected.Origin?.Revision is { } r?$"r{r.Number} · {g.RevisionId}":"—")}",
+            $"Záznam · ordinal {detail.Ordinal} · výskyt {detail.Occurrence}", $"Cesta · {SearchPresentation.ExpandedPath(detail.Path)}",
+            $"Nalezené pole · {(selected.Hit.Field is Guid field ? selected.Origin?.Revision?.Plan.Fields.FirstOrDefault(f=>f.FieldId==field)?.Name??field.ToString() : "—")}",
+            $"Nalezená cesta · {SearchPresentation.ExpandedPath(selected.Hit.Path)}",
+            $"Stav při načtení · {(feed?.ActiveGeneration==g.GenerationId?"Aktivní generace":"Historická generace")}"
+        ]);
+    }
+
+    private void ShowValue(bool copy)
+    {
+        if(_selection is not { } selected || _fields.SelectedItems.FirstOrDefault()?.Value is not { } value) return;
+        Run(async token=>
+        {
+            string text=value.Text??await Task.Run(()=>selected.Session.ReadValue(value.Record.Identity,value.Record.Ordinal,value.Id,token),token);
+            token.ThrowIfCancellationRequested();
+            if(copy) { SearchPresentation.Copy(text); return; }
+            using var dialog=ExplorerUi.Dialog(this,"Celá indexovaná hodnota",new(730,460));
+            var view=new TextBox {Dock=DockStyle.Fill,ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Both,Text=text};
+            dialog.Controls.Add(view);
+            ExplorerUi.Theme(dialog,_dark);
+            dialog.ShowDialog(this);
+        });
+    }
+
+    private void OpenViewer()
+    {
+        if(_detail is not { } detail || !Confirm(this,
+            "Prohlížeč otevře přesný snapshot výsledku. U velkého dokumentu může jeho ověření chvíli trvat.",
+            "Otevření v prohlížeči")) return;
+        _openViewer(detail.Identity,detail.Path,detail.Occurrence);
+    }
+
+    private void ReadSourceXml()
+    {
+        if(_selection is not { } selected || _detail is not { } detail) return;
+        if(!Confirm(this,"Ověření může provést celý průchod přes původní snapshot. Čtení lze zrušit. Načíst výskyt ze snapshotu?",
+            "Čtení původního snapshotu")) return;
+        _status.Text="Zpracovávám původní snapshot v izolovaném workeru…";
+        Run(async token=>
+        {
+            var fragment=await _operations.Run("čtení záznamu ze snapshotu",async (scheduler,ct)=>
+            {
+                _=selected.Session.Origin(detail.Identity,ct);
+                using var viewer=await scheduler.CreateViewer().OpenSnapshotAsync(detail.Identity.FeedId,detail.Identity.Hash,cancellation:ct);
+                return viewer.ReadPage(detail.Path,detail.Occurrence,1,ct).Single();
+            },token,SearchPresentation.Error);
+            token.ThrowIfCancellationRequested();
+            PresentXml(fragment,"Rekonstrukce z původního snapshotu");
+            _status.Text="Načten výskyt z připnuté generace.";
+        });
+    }
+
+    private void CopyXml()
+    {
+        if(_xmlLimited && !Confirm(this,"XML může obsahovat pouze část záznamu. Zkopírovat s označením neúplnosti?","Kopírování XML")) return;
+        TryCopy((_xmlLimited?ViewerPresentation.PartialMark+"\r\n":"")+_xml.Text);
+    }
+
+    private void MoveImage(int delta)
+    {
+        int index=_images.SelectedIndex+delta;
+        if(index>=0 && index<_images.Items.Count) _images.SelectedIndex=index;
+    }
+
+    private void CopyImageUrl()
+    {
+        if(_images.SelectedItem is Picture picture) TryCopy(picture.Original);
+    }
+
+    private void TryCopy(string text)
+    {
+        try { SearchPresentation.Copy(text); }
+        catch(System.Runtime.InteropServices.ExternalException) { _status.Text="Schránka je právě nedostupná."; }
+    }
+
+    private void LoadImage(bool open=false)
+    {
+        if(_stopping || _images.SelectedItem is not Picture url || _imageCancel!=null) return;
+        if(_loadedUrl==url.Original)
+        {
+            if(open) ZoomImage();
+            return;
+        }
+        var previous=_imageWork;
+        long version=_imageVersion;
+        var stop=CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
+        _imageCancel=stop;
+        _status.Text="Načítám vybraný obrázek…";
+        _imageWork=Load(previous);
+        async Task Load(Task prior)
+        {
+            Bitmap? bitmap=null;
+            try
+            {
+                await prior;
+                bitmap=await Task.Run(async ()=>SearchImage.Decode(await _fetchImage(url.Original,stop.Token)),stop.Token);
+                if(!Current() || stop.IsCancellationRequested) return;
+                _picture.Image=bitmap; bitmap=null; _loadedUrl=url.Original;
+                _status.Text="Náhled vybraného obrázku je načtený.";
+                if(open) ZoomImage();
+            }
+            catch(OperationCanceledException) { if(Current()) _status.Text="Načítání obrázku bylo zrušeno."; }
+            catch(Exception) { if(Current()) _status.Text="Obrázek se nepodařilo načíst. Ověřte dostupnost, formát a bezpečnostní limity."; }
+            finally
+            {
+                bitmap?.Dispose();
+                if(ReferenceEquals(_imageCancel,stop)) _imageCancel=null;
+                stop.Dispose();
+            }
+            bool Current()=>!_stopping && !IsDisposed && version==_imageVersion;
+        }
+    }
+
+    private void ClearImage()
+    {
+        _imageVersion++;
+        _imageCancel?.Cancel();
+        _imageCancel=null;
+        _loadedUrl=null;
+        var image=_picture.Image;
+        _picture.Image=null;
+        image?.Dispose();
+    }
+
+    private void ZoomImage()
+    {
+        if(_picture.Image is not Image source) return;
+        using var zoom=ExplorerUi.Dialog(this,"Obrázek z původní URL",new(945,690));
+        using var image=new Bitmap(source);
+        var view=new PictureBox {Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,Image=image};
+        zoom.Controls.Add(view);
+        ExplorerUi.Theme(zoom,_dark);
+        _zoom=zoom;
+        try { zoom.ShowDialog(this); }
+        finally { _zoom=null; }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if(disposing) ClearImage();
+        base.Dispose(disposing);
+    }
+}

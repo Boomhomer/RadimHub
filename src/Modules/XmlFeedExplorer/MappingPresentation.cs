@@ -26,7 +26,7 @@ internal static class MappingPresentation
         return button;
     }
 
-    public static FluentTabControl MappingTabs(string name, string accessibleName)
+    public static FluentTabControl MappingTabs(string name, string accessibleName, bool compact = false)
     {
         var tabs = new FluentTabControl { Name = name, AccessibleName = accessibleName, Dock = DockStyle.Fill, SizeMode = TabSizeMode.Fixed };
         void FitLater()
@@ -37,7 +37,9 @@ internal static class MappingPresentation
                 if (tabs.IsDisposed || tabs.TabCount == 0) return;
                 int width = tabs.TabPages.Cast<TabPage>().Max(page => TextRenderer.MeasureText(page.Text, tabs.Font).Width)
                     + tabs.LogicalToDeviceUnits(24);
-                tabs.ItemSize = new Size(width, tabs.ItemSize.Height);
+                if (compact) width = tabs.LogicalToDeviceUnits(61);
+                var size = new Size(width, tabs.ItemSize.Height);
+                if (tabs.ItemSize != size) tabs.ItemSize = size;
             });
         }
         tabs.HandleCreated += (_, _) => FitLater();

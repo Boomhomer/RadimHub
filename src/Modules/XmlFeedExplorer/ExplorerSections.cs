@@ -60,5 +60,4 @@ internal abstract class PlannedSection : ExplorerSectionView
         Append(Heading("Připravovaná funkce"));
 }
 
-internal sealed class SearchSection() : PlannedSection("Vyhledávání", "Hledání v indexovaných feedech a podrobnosti záznamů.");
 internal sealed class AnalysisSection() : PlannedSection("Analýza", "Porovnání feedů a generací, statistiky a export.");

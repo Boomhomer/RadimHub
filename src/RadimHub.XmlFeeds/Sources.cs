@@ -83,7 +83,7 @@ internal sealed class FileSource(AcquisitionLimits limits, CopyPolicy copy) : IS
     }
 }
 
-internal sealed class HttpSource(AcquisitionLimits limits, CopyPolicy copy, SecretVault vault,
+internal sealed class HttpSource(AcquisitionLimits limits, CopyPolicy copy, SecretVault? vault,
     System.Security.Cryptography.X509Certificates.X509ChainPolicy? chainPolicy = null,
     SourceSecret? sessionSecret = null) : ISourceAdapter
 {
@@ -129,13 +129,25 @@ internal sealed class HttpSource(AcquisitionLimits limits, CopyPolicy copy, Secr
         throw new HttpRequestException("DestinationUnavailable");
     }
 
+    internal static bool ValidateTarget(Source source,Uri initial,Uri target)
+    {
+        bool same=Uri.Compare(target,initial,UriComponents.SchemeAndServer,UriFormat.SafeUnescaped,StringComparison.OrdinalIgnoreCase)==0;
+        if (!same && !(source.RedirectOrigins ?? []).Contains(target.GetLeftPart(UriPartial.Authority),StringComparer.OrdinalIgnoreCase))
+            throw new InvalidDataException("RedirectTrust");
+        if (target.UserInfo.Length!=0 || target.Fragment.Length!=0 ||
+            !(target.Scheme=="https" || (target.Scheme=="http" && source.PublicHttp && source.Auth==Authentication.None &&
+            !source.PrivateQuery && target.Query.Length==0 && initial.Scheme=="http"))) throw new InvalidDataException("RedirectPolicy");
+        return same;
+    }
+
     public async Task<Transfer> Copy(Source s, Func<long?, (Stream Stream, long Limit)> staging, Validator? validator, CancellationToken token)
     {
         if (s.ApprovalRequired) throw new InvalidOperationException("ApprovalRequired");
         var initial = new Uri(s.Location);
         SourceSecret? secret = null;
         if (s.Auth != Authentication.None || s.PrivateQuery)
-            secret = sessionSecret ?? vault.Get(s.SecretId ?? throw new InvalidDataException("SecretRequired"));
+            secret = sessionSecret ?? vault?.Get(s.SecretId ?? throw new InvalidDataException("SecretRequired"))
+                ?? throw new InvalidDataException("SecretRequired");
         var uri = initial;
         if (s.PrivateQuery)
         {
@@ -150,13 +162,7 @@ internal sealed class HttpSource(AcquisitionLimits limits, CopyPolicy copy, Secr
         bool credentialsAllowed = true;
         for (int hop = 0; hop <= 5; hop++)
         {
-            bool same = Uri.Compare(uri,initial,UriComponents.SchemeAndServer,UriFormat.SafeUnescaped,StringComparison.OrdinalIgnoreCase)==0;
-            credentialsAllowed &= same;
-            if (!same && !(s.RedirectOrigins ?? []).Contains(uri.GetLeftPart(UriPartial.Authority),StringComparer.OrdinalIgnoreCase))
-                throw new InvalidDataException("RedirectTrust");
-            if (uri.UserInfo.Length != 0 || uri.Fragment.Length != 0 ||
-                !(uri.Scheme == "https" || (uri.Scheme == "http" && s.PublicHttp && s.Auth == Authentication.None &&
-                !s.PrivateQuery && uri.Query.Length == 0 && initial.Scheme == "http"))) throw new InvalidDataException("RedirectPolicy");
+            credentialsAllowed &= ValidateTarget(s,initial,uri);
             string endpoint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsoluteUri)));
             using var request = new HttpRequestMessage(HttpMethod.Get,uri);
             if (credentialsAllowed && s.Auth == Authentication.Basic)

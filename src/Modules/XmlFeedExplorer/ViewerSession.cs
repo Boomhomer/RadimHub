@@ -126,7 +126,20 @@ internal sealed partial class ViewerSection
         }
     }
 
-    private void StartOpen(string name, OpenDocument operation)
+    internal void OpenSearchRecord(GenerationIdentity identity,string path,long occurrence)
+    {
+        StartOpen("Snapshot "+identity.Hash[..12],(viewer,report,live,token)=>
+            viewer.OpenSnapshotAsync(identity.FeedId,identity.Hash,report,live,token),()=>
+        {
+            if(_stats.TryGetValue(path,out var stats) && occurrence<=stats.Occurrences)
+            {
+                SetRecord(stats);
+                GoToRecord(occurrence);
+            }
+        });
+    }
+
+    private void StartOpen(string name, OpenDocument operation, Action? selectRecord = null)
     {
         if (_stopping || _lifetime.IsCancellationRequested) return;
         if (_operations.Scheduler is null) { _status.Text = "Modul se ještě inicializuje."; return; }
@@ -141,11 +154,11 @@ internal sealed partial class ViewerSection
         _transferProgress = null;
         _status.Text = "Otevírám dokument…";
         EnableNavigation();
-        _opening = OpenAfter(previous, generation, cancellation, _workerProgress, operation);
+        _opening = OpenAfter(previous, generation, cancellation, _workerProgress, operation, selectRecord);
     }
 
     private async Task OpenAfter(Task pending, long generation, CancellationTokenSource cancellation,
-        WorkerProgress live, OpenDocument operation)
+        WorkerProgress live, OpenDocument operation, Action? selectRecord)
     {
         bool Current() => !_stopping && !IsDisposed && _generation == generation;
         ViewerDocument? document = null;
@@ -162,6 +175,7 @@ internal sealed partial class ViewerSection
             _current = document;
             document = null;
             PresentDocument(_current);
+            selectRecord?.Invoke();
             _status.Text = $"Analýza dokončena · {FeedText.Bytes(_current.Profile.Bytes)} · {_current.Duration.TotalSeconds:N1} s";
         }
         catch (OperationCanceledException) { if (Current()) _status.Text = "Otevírání dokumentu bylo zrušeno."; }

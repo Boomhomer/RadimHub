@@ -19,6 +19,7 @@ public sealed record RecordDetail(GenerationIdentity Identity,long Ordinal,strin
 public enum BulkDisposition { Found, NotFound, Unknown }
 public sealed record BulkMatch(int Position,string Input,long Matches,int Feeds,bool MultipleInFeed,bool ScopeComplete=true,long UniqueRecords=0,bool RepeatedInRecord=false)
 {
+    public bool Evaluated { get; init; } = true;
     public long Occurrences=>Matches;
     public BulkDisposition Disposition=>Matches>0?BulkDisposition.Found:ScopeComplete?BulkDisposition.NotFound:BulkDisposition.Unknown;
 }
@@ -45,6 +46,7 @@ public sealed partial class FeedCatalog
         return Use(s=>{
             s.Exec("DELETE FROM GenerationPins WHERE expires<=unixepoch()");
             var missing=new List<Guid>();
+            var reports=new List<SearchCoverage>();
             var identities=new List<GenerationIdentity>();
             long expires=DateTimeOffset.UtcNow.Add(lease).ToUnixTimeSeconds();
             using var query=s.Command("""
@@ -59,25 +61,38 @@ public sealed partial class FeedCatalog
             {
                 if (++count>4096) throw new InvalidOperationException("FeedScopeBudget");
                 var feed=reader.GetGuid(0);
-                if (reader.IsDBNull(1)) {missing.Add(feed);continue;}
+                if (reader.IsDBNull(1)) {missing.Add(feed);reports.Add(new(feed,null,SearchCoverageKind.NoIndex));continue;}
                 var def=Decode<IndexDefinition>(reader.GetString(2));
-                var plan=!reader.IsDBNull(3)?Revision(s,reader.GetGuid(3)).Plan:null;
+                var revision=!reader.IsDBNull(3)?Revision(s,reader.GetGuid(3)):null;
+                var plan=revision?.Plan;
+                var identity=new GenerationIdentity(feed,reader.GetGuid(4),reader.IsDBNull(5)?null:reader.GetGuid(5),reader.GetString(6),revision?.RevisionId);
                 if (!navigation)
                 {
                     var coverage=def.Mode==IndexMode.Structural || requireTrigram && !def.Trigram
                         ? Coverage.None : AssessCoverage(def,plan,filter);
+                    var reason=coverage switch
+                    {
+                        Coverage.Complete => SearchCoverageKind.Complete,
+                        Coverage.Partial => SearchCoverageKind.PartialFields,
+                        _ when def.Mode==IndexMode.Structural => SearchCoverageKind.StructureOnly,
+                        _ when requireTrigram && !def.Trigram => SearchCoverageKind.NoTrigram,
+                        _ when plan==null && (filter.Fields is {Length:>0} || filter.Categories is {Length:>0} || filter.Interpreted) => SearchCoverageKind.IncompatibleMode,
+                        _ => SearchCoverageKind.MissingFieldOrPath
+                    };
+                    reports.Add(new(feed,identity,reason));
                     if(coverage!=Coverage.Complete) missing.Add(feed);
                     if(coverage==Coverage.None) continue;
                 }
+                else reports.Add(new(feed,identity,SearchCoverageKind.Complete));
                 s.Exec("INSERT INTO GenerationPins VALUES($p0,$p1,$p2)",session,reader.GetInt64(1),expires);
-                identities.Add(new(feed,reader.GetGuid(4),reader.IsDBNull(5)?null:reader.GetGuid(5),reader.GetString(6),plan==null?null:reader.GetGuid(3)));
+                identities.Add(identity);
                 pinned++;
             }
             foreach(var explicitFeed in scope.Feeds?.Distinct()??Enumerable.Empty<Guid>())
                 if (s.One("SELECT id FROM Feeds WHERE id=$p0",explicitFeed.ToString())==null) throw new KeyNotFoundException("FeedMissing");
             foreach(var group in scope.Groups?.Distinct()??Enumerable.Empty<Guid>())
                 if (s.One("SELECT id FROM FeedGroups WHERE id=$p0",group.ToString())==null) throw new KeyNotFoundException("GroupMissing");
-            return new IndexSearch(this,session,filter,requireTrigram,pinned,expires,missing.AsReadOnly(),identities.AsReadOnly(),navigation);
+            return new IndexSearch(this,session,filter,requireTrigram,pinned,expires,missing.AsReadOnly(),identities.AsReadOnly(),navigation, reports.AsReadOnly());
         });
     }
 
@@ -133,7 +148,7 @@ public sealed partial class FeedCatalog
     }
 }
 
-public sealed class IndexSearch : IDisposable
+public sealed partial class IndexSearch : IDisposable
 {
     private readonly FeedCatalog catalog;
     private readonly string session;
@@ -144,10 +159,11 @@ public sealed class IndexSearch : IDisposable
     private readonly bool navigation;
     public IReadOnlyList<GenerationIdentity> Generations {get;}
     public IReadOnlyList<Guid> MissingIndexes {get;}
-    internal IndexSearch(FeedCatalog catalog,string session,ValueFilter filter,bool trigram,int count,long expires,IReadOnlyList<Guid> missing,IReadOnlyList<GenerationIdentity> identities,bool navigation)
+    public IReadOnlyList<SearchCoverage> Coverage {get;}
+    internal IndexSearch(FeedCatalog catalog,string session,ValueFilter filter,bool trigram,int count,long expires,IReadOnlyList<Guid> missing,IReadOnlyList<GenerationIdentity> identities,bool navigation,IReadOnlyList<SearchCoverage> coverage)
     {
         this.catalog=catalog; this.session=session; this.filter=filter; this.trigram=trigram;
-        this.count=count; this.expires=expires; MissingIndexes=missing; Generations=identities; this.navigation=navigation;
+        this.count=count; this.expires=expires; MissingIndexes=missing; Generations=identities; this.navigation=navigation; Coverage=coverage;
     }
     private void CheckLease(Session s)
     {
@@ -262,6 +278,10 @@ public sealed class IndexSearch : IDisposable
         public SearchEnd End {get;private set;}
         public bool IsComplete=>End!=SearchEnd.More;
         internal SearchPages(IndexSearch search,string text,SearchOptions options)=>(this.search,this.text,this.options)=(search,text,options);
+        public SearchPages Fork() => new(search,text,options)
+        {
+            id=id,rank=rank,lastGeneration=lastGeneration,lastOrdinal=lastOrdinal,returned=returned,End=End
+        };
         public IReadOnlyList<SearchHit> Next(CancellationToken cancellation=default)
         {
             int take=Math.Min(options.PageSize,options.Maximum-returned);
@@ -490,7 +510,7 @@ public sealed class IndexSearch : IDisposable
         }
         catch(Exception ex) when(ex is OperationCanceledException or SqliteException or TimeoutException)
         {
-            for(int i=items.Count;i<inputs.Count;i++) items.Add(new(i,inputs[i],0,0,false,false));
+            for(int i=items.Count;i<inputs.Count;i++) items.Add(new(i,inputs[i],0,0,false,false) { Evaluated=false });
             return new(items,MissingIndexes,false,ex is OperationCanceledException?"Canceled":ex is TimeoutException?"Timeout":"DatabaseError");
         }
     }

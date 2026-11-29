@@ -12,6 +12,11 @@ public static partial class StartupHook
 {
     public static void Initialize()
     {
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_F5_EVIDENCE")))
+        {
+            Application.Idle += BeginSearch;
+            return;
+        }
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_F4_EVIDENCE")) ||
             !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_F41_EVIDENCE")))
         {
