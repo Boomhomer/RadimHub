@@ -6,7 +6,11 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 // Tracks the use of the one F1 scheduler in the Shell. Queued work remains owned by the scheduler.
 internal sealed class ExplorerOperations(ModuleContext context, CancellationToken lifetime)
 {
+    private readonly object _readGate = new();
+    private readonly HashSet<Task> _reads = [];
+
     public UpdateScheduler? Scheduler { get; set; }
+    public bool IsStopping => lifetime.IsCancellationRequested;
 
     public Task<T> Run<T>(string name, Func<UpdateScheduler, CancellationToken, Task<T>> work)
     {
@@ -37,8 +41,39 @@ internal sealed class ExplorerOperations(ModuleContext context, CancellationToke
         return result.Task;
     }
 
-    public Task<T> Read<T>(Func<FeedCatalog, T> read) =>
-        Run("načtení katalogu", (scheduler, _) => Task.FromResult(read(scheduler.Catalog)));
+    public Task<T> Read<T>(Func<FeedCatalog, T> read)
+    {
+        lock (_readGate)
+        {
+            lifetime.ThrowIfCancellationRequested();
+            var catalog = (Scheduler ?? throw new InvalidOperationException("CatalogNotReady")).Catalog;
+            Task<T> work = Task.Run(() =>
+            {
+                lifetime.ThrowIfCancellationRequested();
+                T value;
+                try { value = read(catalog); }
+                catch (Exception error) { throw new InvalidOperationException(FeedText.Error(error)); }
+                lifetime.ThrowIfCancellationRequested();
+                return value;
+            }, lifetime);
+            _reads.Add(work);
+            _ = work.ContinueWith(task =>
+            {
+                lock (_readGate) _reads.Remove(task);
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            return work;
+        }
+    }
+
+    // Called after lifetime cancellation has closed admission to new reads.
+    public async Task DrainReadsAsync()
+    {
+        Task pending;
+        lock (_readGate) pending = Task.WhenAll(_reads);
+        try { await pending.ConfigureAwait(false); }
+        catch (OperationCanceledException) { }
+        catch (InvalidOperationException) { } // The requesting view receives the failure.
+    }
 
     public Task Change(string name, Action<UpdateScheduler> change) =>
         Run(name, (scheduler, _) => { change(scheduler); return Task.FromResult(true); });
@@ -55,30 +90,37 @@ internal sealed class ExplorerOperations(ModuleContext context, CancellationToke
             try
             {
                 cancellation.Token.ThrowIfCancellationRequested();
-                var tickets = scheduler.Enqueue(scope, operation);
-                accepted.SetResult(tickets.Count);
-                using var registration = cancellation.Token.Register(() =>
+                UpdateAttempt[] results;
+                await using (var request = scheduler.EnqueueRequest(scope, operation))
                 {
-                    foreach (var ticket in tickets) scheduler.Cancel(ticket.Id);
-                });
-                // A ticket may be shared after scheduler deduplication. Every observer waits for actual completion.
-                var results = await Task.WhenAll(tickets.Select(ticket => ticket.Completion)).ConfigureAwait(false);
+                    cancellation.Token.ThrowIfCancellationRequested();
+                    accepted.SetResult(request.Tickets.Count);
+                    results = await Task.WhenAll(request.Tickets.Select(ticket =>
+                        ticket.Completion.WaitAsync(cancellation.Token))).ConfigureAwait(false);
+                }
+                cancellation.Token.ThrowIfCancellationRequested();
                 if (results.Any(a => a.State is UpdateState.Failed or UpdateState.Unavailable))
                     throw new InvalidOperationException("UpdateFailed");
-                if (results.Length > 0 && results.All(a => a.State == UpdateState.Canceled) &&
-                    context.Tasks.Cancel(await started.Task.ConfigureAwait(false)))
-                    await Task.Delay(Timeout.Infinite, token).ConfigureAwait(false);
+                if (results.Length > 0 && results.All(a => a.State == UpdateState.Canceled))
+                    await MarkCanceled();
             }
-            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            catch (Exception) when (cancellation.IsCancellationRequested || token.IsCancellationRequested)
             {
                 accepted.TrySetCanceled(cancellation.Token);
-                throw;
+                await MarkCanceled();
+                throw new OperationCanceledException(cancellation.Token);
             }
             catch (Exception error)
             {
                 var safe = new InvalidOperationException(FeedText.Error(error));
                 accepted.TrySetException(safe);
                 throw safe;
+            }
+
+            async Task MarkCanceled()
+            {
+                if (!token.IsCancellationRequested && context.Tasks.Cancel(await started.Task.ConfigureAwait(false)))
+                    await Task.Delay(Timeout.Infinite, token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
         });
         started.SetResult(workId);

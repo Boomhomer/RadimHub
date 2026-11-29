@@ -290,7 +290,7 @@ internal sealed class LibrarySection : ExplorerSectionView
         try
         {
             var data = await _operations.Read(catalog => FeedDetail.Load(catalog, row.Id));
-            if (request != _detailRequest || !Visible || IsDisposed) return;
+            if (!Current()) return;
             await Perform(async () =>
             {
                 if (FeedDetail.Show(this, _operations, data, _dark) is { } edit) await Save(edit);
@@ -298,7 +298,9 @@ internal sealed class LibrarySection : ExplorerSectionView
             });
         }
         catch (OperationCanceledException) { }
-        catch (InvalidOperationException error) { if (request == _detailRequest && Visible && !IsDisposed) Notify(error.Message); }
+        catch (InvalidOperationException error) { if (Current()) Notify(error.Message); }
+
+        bool Current() => !_operations.IsStopping && !IsDisposed && Visible && request == _detailRequest;
     }
 
     private async Task Save(FeedEdit edit)
@@ -327,7 +329,7 @@ internal sealed class LibrarySection : ExplorerSectionView
         try { await work(); }
         catch (OperationCanceledException) { }
         catch (InvalidOperationException error) { if (!IsDisposed) Notify(error.Message); }
-        finally { _busy = false; if (!IsDisposed) EnableActions(); }
+        finally { _busy = false; if (!IsDisposed && !_operations.IsStopping) EnableActions(); }
     }
 
     private void EnableActions()
@@ -337,7 +339,12 @@ internal sealed class LibrarySection : ExplorerSectionView
         _update.Enabled = !_busy && _library?.Feeds.Length > 0;
     }
 
-    private void Notify(string message) { _message.Tag = true; _message.Text = message; }
+    private void Notify(string message)
+    {
+        if (IsDisposed || _operations.IsStopping) return;
+        _message.Tag = true;
+        _message.Text = message;
+    }
 
     public override void ApplyTheme(ControlTokens colors, bool dark)
     {

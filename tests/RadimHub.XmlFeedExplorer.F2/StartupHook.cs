@@ -8,11 +8,13 @@ using RadimHub.Shell;
 using RadimHub.XmlFeeds;
 using RadimHub.XmlProcessing;
 
-public static class StartupHook
+public static partial class StartupHook
 {
     public static void Initialize()
     {
-        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_F2_EVIDENCE")))
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_F21_EVIDENCE")))
+            Application.Idle += BeginHardening;
+        else if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_F2_EVIDENCE")))
             Application.Idle += Begin;
     }
 

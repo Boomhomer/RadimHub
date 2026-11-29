@@ -57,7 +57,7 @@ internal static class FeedDetail
             await Change(async () =>
             {
                 await operations.Change("odstranění registrace", scheduler => scheduler.RemoveRegistration(feed.Id, revision));
-                dialog.DialogResult = DialogResult.Cancel;
+                if (CanPresent()) dialog.DialogResult = DialogResult.Cancel;
                 return "Registrace byla odstraněna.";
             }, reload: false);
         };
@@ -68,24 +68,26 @@ internal static class FeedDetail
 
         async Task Change(Func<Task<string>> run, bool reload = true)
         {
-            if (busy) return;
+            if (busy || !CanPresent()) return;
             busy = true;
             tabs.Enabled = edit.Enabled = remove.Enabled = refresh.Enabled = false;
             try
             {
                 string message = await run();
-                if (reload && !dialog.IsDisposed)
+                if (reload && CanPresent())
                 {
                     Guid id = Feed().Id;
                     var next = await operations.Read(catalog => Load(catalog, id));
-                    if (!dialog.IsDisposed) { data = next; Present(); }
+                    if (CanPresent()) { data = next; Present(); }
                 }
-                if (!dialog.IsDisposed) status.Text = message;
+                if (CanPresent()) status.Text = message;
             }
             catch (OperationCanceledException) { }
-            catch (InvalidOperationException error) { if (!dialog.IsDisposed) status.Text = error.Message; }
-            finally { busy = false; if (!dialog.IsDisposed) Enable(); }
+            catch (InvalidOperationException error) { if (CanPresent()) status.Text = error.Message; }
+            finally { busy = false; if (CanPresent()) Enable(); }
         }
+
+        bool CanPresent() => !dialog.IsDisposed && !operations.IsStopping;
 
         void Enable()
         {

@@ -338,6 +338,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _stopping = true;
         _poll.Stop();
         Task cancellation = _lifetime.CancelAsync();
+        Task reads = _operations.DrainReadsAsync();
         await _initialization;
         Task schedulerStop = Task.CompletedTask;
         if (_scheduler is UpdateScheduler scheduler)
@@ -345,7 +346,7 @@ internal sealed class ExplorerWorkspace : UserControl
             scheduler.Progress -= OnProgress;
             schedulerStop = Task.Run(scheduler.StopAsync);
         }
-        await Task.WhenAll(schedulerStop, cancellation, _refresh, _settingsWork);
+        await Task.WhenAll(schedulerStop, cancellation, reads, _refresh, _settingsWork);
     }
 
     protected override void Dispose(bool disposing)

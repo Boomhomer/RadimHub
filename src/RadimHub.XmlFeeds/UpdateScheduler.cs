@@ -3,6 +3,20 @@ using Microsoft.Data.Sqlite;
 namespace RadimHub.XmlFeeds;
 
 public sealed record UpdateTicket(Guid Id,Guid Feed,UpdateOperation Operation,Task<UpdateAttempt> Completion);
+public sealed class UpdateRequest : IAsyncDisposable
+{
+    private readonly Lazy<Task> release;
+    public IReadOnlyList<UpdateTicket> Tickets {get;}
+
+    internal UpdateRequest(UpdateTicket[] tickets, Func<Task> release)
+    {
+        Tickets=Array.AsReadOnly(tickets);
+        this.release=new(release);
+    }
+
+    /// <summary>Release this request and wait for any work canceled on its behalf.</summary>
+    public ValueTask DisposeAsync()=>new(release.Value);
+}
 public sealed record UpdateQueueItem(Guid Ticket,Guid Feed,UpdateOperation Operation,UpdateState State,DateTimeOffset Eligible)
 {
     public Guid Attempt { get; init; }
@@ -18,6 +32,8 @@ public sealed class UpdateScheduler : IAsyncDisposable
         internal readonly CancellationTokenSource Cancel=new();
         internal DateTimeOffset Due=DateTimeOffset.UtcNow;
         internal int Retries;
+        internal int Requests;
+        internal bool IndependentlyOwned;
         internal Guid PendingAttempt;
         internal DateTimeOffset Enqueued;
     }
@@ -72,7 +88,19 @@ public sealed class UpdateScheduler : IAsyncDisposable
         catch {db?.Dispose();lease.Dispose();throw;}
     },cancellation);
     private void Wake() {if(pulse.CurrentCount==0) {try {pulse.Release();}catch(SemaphoreFullException){}}}
-    public IReadOnlyList<UpdateTicket> Enqueue(FeedScope scope,UpdateOperation operation)
+    public IReadOnlyList<UpdateTicket> Enqueue(FeedScope scope,UpdateOperation operation) =>
+        EnqueueJobs(scope,operation,scoped:false).Select(Ticket).ToArray();
+
+    /// <summary>Keep deduplicated work alive for this request until it is released.</summary>
+    public UpdateRequest EnqueueRequest(FeedScope scope,UpdateOperation operation)
+    {
+        var jobs=EnqueueJobs(scope,operation,scoped:true);
+        return new(jobs.Select(Ticket).ToArray(),()=>ReleaseRequest(jobs));
+    }
+
+    private static UpdateTicket Ticket(Job job)=>new(job.Ticket,job.Feed,job.Operation,job.Done.Task);
+
+    private Job[] EnqueueJobs(FeedScope scope,UpdateOperation operation,bool scoped)
     {
         if(!Enum.IsDefined(operation)) throw new ArgumentOutOfRangeException(nameof(operation));
         lock(gate)
@@ -83,30 +111,69 @@ public sealed class UpdateScheduler : IAsyncDisposable
             if(additions+queue.Count>QueueLimit) throw new InvalidOperationException("QueueFull");
             if(additions>0 && new DriveInfo(Path.GetPathRoot(Catalog.Root)!).AvailableFreeSpace<UpdateRunner.AuditReserveBytes)
                 throw new InvalidOperationException("AuditStorageFull");
-            var result=new List<UpdateTicket>();
-            foreach(var feed in feeds)
+            var jobs=new List<Job>();
+            var created=new List<Job>();
+            try
             {
-                var job=Find(feed,operation);
-                if(job==null)
+                foreach(var feed in feeds)
                 {
-                    job=new(feed,operation);
-                    job.PendingAttempt=job.Ticket;
-                    job.Enqueued=DateTimeOffset.UtcNow;
-                    try {Catalog.StoreAttempt(Waiting(job,UpdateState.Queued));}
-                    catch(SqliteException e) when(e.SqliteErrorCode==13)
+                    var job=Find(feed,operation);
+                    if(job==null)
                     {
-                        job.Cancel.Dispose();
-                        throw new InvalidOperationException("AuditStorageFull",e);
+                        job=new(feed,operation);
+                        job.PendingAttempt=job.Ticket;
+                        job.Enqueued=DateTimeOffset.UtcNow;
+                        try {Catalog.StoreAttempt(Waiting(job,UpdateState.Queued));}
+                        catch(Exception error)
+                        {
+                            job.Cancel.Dispose();
+                            if(error is SqliteException {SqliteErrorCode:13})
+                                throw new InvalidOperationException("AuditStorageFull",error);
+                            throw;
+                        }
+                        queue.Add(job);
+                        if(scoped) created.Add(job);
                     }
-                    queue.Add(job);
+                    if(!scoped) job.IndependentlyOwned=true;
+                    jobs.Add(job);
                 }
-                result.Add(new(job.Ticket,feed,operation,job.Done.Task));
+                if(scoped)
+                    foreach(var job in jobs) job.Requests++;
+                Wake();
+                return jobs.ToArray();
             }
-            Wake();
-            return result;
+            catch
+            {
+                foreach(var job in created)
+                {
+                    queue.Remove(job);
+                    CancelWaiting(job);
+                    // The failed enqueue never handed these tickets to an observer.
+                    _=job.Done.Task.Exception;
+                }
+                throw;
+            }
         }
     }
-    private Job? Find(Guid feed,UpdateOperation op)=>running?.Feed==feed && running.Operation==op && !running.Done.Task.IsCompleted?running:
+
+    private Task ReleaseRequest(Job[] jobs)
+    {
+        var canceled=new List<Task>();
+        lock(gate)
+        {
+            foreach(var job in jobs)
+            {
+                job.Requests--;
+                if(job.Requests!=0 || job.IndependentlyOwned || job.Done.Task.IsCompleted) continue;
+                CancelJob(job);
+                canceled.Add(job.Done.Task);
+            }
+        }
+        return Task.WhenAll(canceled);
+    }
+
+    private Job? Find(Guid feed,UpdateOperation op)=>running?.Feed==feed && running.Operation==op &&
+        !running.Cancel.IsCancellationRequested && !running.Done.Task.IsCompleted?running:
         queue.FirstOrDefault(j=>j.Feed==feed && j.Operation==op);
     public UpdateQueueItem[] Queue()
     {
@@ -137,11 +204,17 @@ public sealed class UpdateScheduler : IAsyncDisposable
     {
         lock(gate)
         {
-            if(running?.Ticket==ticket){running.Cancel.Cancel();return true;}
-            var job=queue.Find(j=>j.Ticket==ticket);
-            if(job==null) return false;
-            queue.Remove(job);CancelWaiting(job);return true;
+            var job=running?.Ticket==ticket?running:queue.Find(j=>j.Ticket==ticket);
+            return job!=null && CancelJob(job);
         }
+    }
+    private bool CancelJob(Job job)
+    {
+        if(job.Done.Task.IsCompleted) return false;
+        if(running==job){job.Cancel.Cancel();return true;}
+        if(!queue.Remove(job)) return false;
+        CancelWaiting(job);
+        return true;
     }
     private UpdateAttempt Waiting(Job job,UpdateState state)=>new(job.PendingAttempt,job.Feed,job.Operation,job.Enqueued,
         Catalog.Load(job.Feed).Revision,Catalog.ActiveGeneration(job.Feed))

@@ -15,6 +15,7 @@ internal sealed class TasksSection : ExplorerSectionView
     private readonly Label _activity = ExplorerUi.Label("Načítání fronty…");
     private readonly ProgressBar _progress = new() { Width = 109, Height = 13, Style = ProgressBarStyle.Marquee, Margin = new(12, 7, 0, 0), Visible = false };
     private IReadOnlyDictionary<Guid, NamedUpdateAttempt> _attempts = new Dictionary<Guid, NamedUpdateAttempt>();
+    private long _detailRequest;
     private bool _dark, _canceling;
 
     public event EventHandler? RefreshRequested;
@@ -47,6 +48,7 @@ internal sealed class TasksSection : ExplorerSectionView
         _detail = ExplorerUi.Button("Podrobnosti výsledku", "OpenUpdateResult", 162);
         recentActions.Controls.Add(_detail);
         _detail.Click += async (_, _) => await Open();
+        VisibleChanged += (_, _) => { if (!Visible) _detailRequest++; };
         _recent.SelectionUpdated += (_, _) => _detail.Enabled = _recent.SelectedRows.Count == 1;
         _recent.CellDoubleClick += async (_, e) => { if (e.RowIndex >= 0) await Open(); };
         _cancel.Enabled = _detail.Enabled = false;
@@ -100,14 +102,18 @@ internal sealed class TasksSection : ExplorerSectionView
     private async Task Open()
     {
         if (_recent.SelectedItems.FirstOrDefault() is not { } row || !_attempts.TryGetValue(row.Id, out var attempt)) return;
+        long request = ++_detailRequest;
         try
         {
             var sources = await _operations.Read(catalog => catalog.Load(attempt.Attempt.Feed).Definition.Sources);
-            if (IsDisposed || !Visible || _recent.SelectedItems.FirstOrDefault()?.Id != row.Id) return;
+            if (!Current()) return;
             AuditDialog.Attempt(this, _dark, attempt.FeedName, attempt.Attempt, sources);
         }
         catch (OperationCanceledException) { }
-        catch (InvalidOperationException error) { if (!IsDisposed && Visible) _activity.Text = error.Message; }
+        catch (InvalidOperationException error) { if (Current()) _activity.Text = error.Message; }
+
+        bool Current() => !_operations.IsStopping && !IsDisposed && Visible && request == _detailRequest &&
+            _recent.SelectedItems.FirstOrDefault()?.Id == row.Id;
     }
 
     private void EnableCancel() => _cancel.Enabled = !_canceling && _pending.SelectedRows.Count == 1;
