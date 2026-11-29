@@ -1,0 +1,72 @@
+using System.Text.Json;
+
+namespace RadimHub.Modules.XmlFeedExplorer;
+
+internal enum ExplorerSection { Overview, Library, Viewer, Mapping, Search, Analysis, Tasks }
+
+internal sealed class ExplorerSettings(string directory)
+{
+    private const int SchemaVersion = 1;
+    private readonly string _path = Path.Combine(directory, "workspace.json");
+    private bool _canSave;
+    private byte[]? _original;
+
+    public (ExplorerSection Section, string? Warning) Load()
+    {
+        try
+        {
+            byte[] bytes = File.ReadAllBytes(_path);
+            using var document = JsonDocument.Parse(bytes);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var version) ||
+                version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out int schema) || schema != SchemaVersion ||
+                !root.TryGetProperty("section", out var section) || section.ValueKind != JsonValueKind.String ||
+                !Enum.TryParse(section.GetString(), out ExplorerSection value) || Enum.GetName(value) != section.GetString())
+                return (ExplorerSection.Overview, "Nastavení pracovní plochy používá neznámý nebo neplatný formát.");
+            _original = bytes;
+            _canSave = true;
+            return (value, null);
+        }
+        catch (FileNotFoundException)
+        {
+            _canSave = true;
+            return (ExplorerSection.Overview, null);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            System.Diagnostics.Debug.WriteLine(error);
+            return (ExplorerSection.Overview, "Nastavení pracovní plochy se nepodařilo načíst.");
+        }
+    }
+
+    public string? Save(ExplorerSection section)
+    {
+        if (!_canSave) return null;
+        string temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = SchemaVersion, section = section.ToString() });
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes);
+                stream.Flush(flushToDisk: true);
+            }
+            if (_original is byte[] original && !original.AsSpan().SequenceEqual(File.ReadAllBytes(_path)))
+                return "Nastavení pracovní plochy se změnilo mimo modul.";
+            File.Move(temporary, _path, overwrite: _original is not null);
+            _original = bytes;
+            return null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Debug.WriteLine(error);
+            return "Výběr sekce se nepodařilo uložit.";
+        }
+        finally
+        {
+            try { File.Delete(temporary); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            { System.Diagnostics.Debug.WriteLine(error); }
+        }
+    }
+}

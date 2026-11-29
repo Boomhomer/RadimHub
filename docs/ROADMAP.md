@@ -24,3 +24,9 @@ A–D dodaly engine, dávky přes TaskService a pracovní rozhraní D3b. E1a
 uzavřela výchozí CSV guard a E1b ověřila relink libheif. E2 předává lokální
 win-x64 kandidát pro [nezávislé review](IMAGE_CONVERTER_PHASE_E2.md).
 Před verzí 0.2.0 zbývá schválení konkrétní distribuce a předání source kitu.
+
+XML Feed Explorer navazuje na schválený backend E1. Pořadí prací v UI je
+F1 Module Foundation & UI Shell, F2 Feed Library & Update Management,
+F3 Universal XML Viewer, F4 Visual Mapping Editor, F5 Search & Record Detail
+a F6 UI Hardening & Polish. Na UI navazují G Analytics & Export a H Release Candidate.
+[Fázový plán](XML_FEED_EXPLORER_PLAN.md) · [Předání F1](XML_FEED_EXPLORER_PHASE_F1.md)

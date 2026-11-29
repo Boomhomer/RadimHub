@@ -6,6 +6,7 @@ using RadimHub.Contracts;
 using RadimHub.Core;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Rozcestnik;
+using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Shell;
 using RadimHub.Shell.UI;
 using Rozcestnik;
@@ -38,7 +39,8 @@ internal static class ModuleDesignTests
         { Check(watch.Elapsed < TimeSpan.FromSeconds(12), "Module design UI timeout"); Application.DoEvents(); Thread.Sleep(3); }
         Application.DoEvents();
     }
-    private static readonly Assembly[] Consumers = [typeof(MainForm).Assembly, typeof(RozcestnikModule).Assembly, typeof(ImageConverterModule).Assembly];
+    private static readonly Assembly[] Consumers = [typeof(MainForm).Assembly, typeof(RozcestnikModule).Assembly,
+        typeof(ImageConverterModule).Assembly, typeof(XmlFeedExplorerModule).Assembly];
     // Inspect each private compiled copy: shared presentation code does not need a
     // new public API or friend access from Shell just to support verification.
     private static Type IdentityType(Assembly assembly) => assembly.GetType("RadimHub.VisualIdentity.ModuleIdentity", throwOnError: true)!;
@@ -49,7 +51,7 @@ internal static class ModuleDesignTests
         foreach (Assembly assembly in Consumers)
         {
             Check(!IdentityType(assembly).IsPublic, "Shared implementation leaked into public module API");
-            foreach (string id in new[] { "Rozcestnik", "ImageConverter", "FutureModule" })
+            foreach (string id in new[] { "Rozcestnik", "ImageConverter", "XmlFeedExplorer", "FutureModule" })
             {
                 object identity = Identity(assembly, id); ModuleVisualProfile shell = ModuleVisualProfile.For(id);
                 Check(ColorOf(identity, "Accent") == shell.Accent && ColorOf(identity, "Highlight") == shell.Highlight &&
@@ -77,10 +79,10 @@ internal static class ModuleDesignTests
     {
         foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
         foreach (bool dark in new[] { true, false })
-        foreach (string id in new[] { "Rozcestnik", "ImageConverter", "FutureModule" })
+        foreach (string id in new[] { "Rozcestnik", "ImageConverter", "XmlFeedExplorer", "FutureModule" })
         {
             using Bitmap shell = Draw(Consumers[0], id, dark, scale);
-            using Bitmap module = Draw(Consumers[1], id, dark, scale);
+            using Bitmap module = Draw(id == "XmlFeedExplorer" ? Consumers[3] : Consumers[1], id, dark, scale);
             Color background = dark ? ModulePalette.Dark.Sidebar : ModulePalette.Light.Surface;
             object profile = Identity(Consumers[1], id);
             Color ink = (Color)profile.GetType().GetMethod("Ink")!.Invoke(profile, [dark])!;

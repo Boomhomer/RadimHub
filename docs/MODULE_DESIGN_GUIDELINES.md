@@ -119,6 +119,7 @@ na kopii modelu a její promítnutí do všech tří režimů.
 | --- | --- | --- | --- |
 | Rozcestník | Síť propojených pracovních uzlů | `#21B7AA` / `#70DDD0` | `#087F77` / `#08746C` |
 | Image Converter | Fotografie, vrstvy a transformace | `#8B8CF8` / `#BEBEFF` | `#524BAE` |
+| XML Feed Explorer | Dokument, XML tag a lupa | `#F59E0B` / `#FCD34D` | `#B45309` / `#92400E` |
 | Neznámý modul | Neutrální pracovní plocha | `#6EA5C3` / `#B3D1E2` | `#365E77` |
 
 Akcent se používá účelně, nikoli na každý obrys nebo celý povrch. Barvy nesmějí

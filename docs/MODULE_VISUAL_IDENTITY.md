@@ -122,3 +122,11 @@ redesign a nepřibyl nový modul. Samostatný repozitář Rozcestníku je nedot�
 Aktuální verze: Shell 0.2.0, Rozcestník 1.11.0, Core/Contracts/Image Converter
 0.1.0. Modulový CHANGELOG obsahuje záznam 1.11.0; historie samostatného
 Rozcestníku a ostatní komponenty zůstávají beze změny.
+
+## Navazující modul XML Feed Explorer
+
+Sdílený motiv dokumentu, XML tagu a lupy se vykresluje jako Hero na domovské
+kartě, Background v záhlaví navigace a Compact u názvu modulu. Se světlou a
+tmavou variantou se mění dostupné odstíny jantarové, panel navigace používá
+neutrální ControlTokens a výsledek aktualizace používá barvy odpovídající jeho stavu.
+[Náhledy obou motivů](evidence/xml-feed-explorer-phase-f1/README.md)

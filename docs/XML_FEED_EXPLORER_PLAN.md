@@ -18,8 +18,13 @@
 | D1 Index & Search Hardening | D | počty záznamů a výskytů, pokrytí dotazů, předání profilu C1, diskové a stránkové rozpočty, měření otevření | cílené regrese, plány SQLite, menší výkonové měření a nezávislé review |
 | E Update Engine | B–D1 | ruční a plánované úlohy, rozsah jeden/výběr/skupina/vše, staging a úklid | paralelní požadavky na feed se sloučí, pád v každém bodě obnoví konzistentní stav, stará generace dostupná při chybě |
 | E1 Update Engine Hardening | E | rozpočty kontroly, potvrzování souborových signálů a zrušitelná retence | cílené regrese a nezávislé review |
-| F Viewer & Shell Integration | A–E1 | první registrace IModule, virtuální strom/tabulka/zdroj, proklik na záznam, společné ovládací prvky | bezpečné zavření při práci, UI bez blokování, Dark/Light, DPI a snímky Hero/Background/Compact podle designového standardu |
-| G Analytics & Export | C–F | statistiky, duplicity podle zvolených polí, porovnání generací/feedů, export XLSX/CSV/XML a JSON záloha/obnova | počty a vícenásobné hodnoty souhlasí, textové kódy drží nuly, CSV/XLSX neaktivují vzorce ze vstupu, import ověří verzi a reference |
+| F1 Module Foundation & UI Shell | E1 | registrace, modulová identita, navigace, přehled a životnost plánovače | bezpečné zavření, UI bez blokování, oba motivy, DPI a snímky Hero/Background/Compact |
+| F2 Feed Library & Update Management | F1 | registrace zdrojů, skupiny, pravidla aktualizací, fronta a historie | práce nad skutečným katalogem a správa pokusů přes E1 |
+| F3 Universal XML Viewer | F2 | virtuální strom, tabulka a XML zdroj | velké dokumenty lze stránkovat a přejít na zdrojový záznam |
+| F4 Visual Mapping Editor | F3 | editor revizí a kontrola kompatibility | lze ověřit změnu struktury a zvolit kontext mapování |
+| F5 Search & Record Detail | F3–F4 | hledání, stránkování a detail záznamu | úplnost pokrytí je viditelná a výsledek lze dohledat ve zdroji |
+| F6 UI Hardening & Polish | F1–F5 | dostupnost, malé rozměry, výkon, obnovitelnost a sjednocení rozhraní | cílené ověření běžných pracovních postupů i hraničních stavů |
+| G Analytics & Export | C–F6 | statistiky, duplicity podle zvolených polí, porovnání generací/feedů, export XLSX/CSV/XML a JSON záloha/obnova | počty a vícenásobné hodnoty souhlasí, textové kódy drží nuly, CSV/XLSX neaktivují vzorce ze vstupu, import ověří verzi a reference |
 | H Release Candidate | A–G | audit distribuce, licence, migrace, regresní a výkonová kvalifikace, uživatelský návod | spuštění na čistých Windows x64 pod standardním účtem, obnova zálohy, konečná vizuální kontrola, schválené vydání a changelog |
 
 Implementace a stav kvalifikace E jsou v [předání aktualizačního enginu](XML_FEED_EXPLORER_PHASE_E.md). Následující požadavky byly vstupem do této etapy.
@@ -30,6 +35,10 @@ E1 ověřuje kontrolu HTTP bez stagingu, zachování souborových změn při bě
 
 UI strukturální historie ve fázi F má výslovně vybírat mapovací kontext přechodu a používat ChangesForRevision. Souhrnný výběr podle pořadí UUID zůstává pouze historickou projekcí katalogu.
 
-Produkční umístění bude `src/RadimHub.XmlProcessing`, `src/RadimHub.XmlFeeds` a `src/Modules/XmlFeedExplorer/XmlFeedExplorer.Module`. Testy knihoven patří do `tests/RadimHub.XmlProcessing.Tests` a `tests/RadimHub.XmlFeeds.Tests`. Projekty vzniknou v etapě prvního konzumenta. XmlFeeds závisí na XmlProcessing, obě knihovny explicitně vypnou zděděné UseWindowsForms a cílí net10.0. WinForms adaptér obdrží ModuleContext přes Contracts a předá službám abstrakci kořene a tokeny. ID XmlFeedExplorer vyhovuje obecnému pravidlu HubPaths. Modul předá API 1 a ComponentVersion.Of(typeof(XmlFeedExplorerModule)) ze svého sestavení.
+Produkční projekty jsou `src/RadimHub.XmlProcessing`, `src/RadimHub.XmlFeeds`,
+`src/RadimHub.XmlWorker` a `src/Modules/XmlFeedExplorer`. Shell registruje
+WinForms modul s ID `XmlFeedExplorer`, API 1 a verzí z jeho sestavení.
+ModuleContext poskytuje kořen dat, TaskService a token životnosti.
+[Předání F1](XML_FEED_EXPLORER_PHASE_F1.md)
 
 [Architektura](XML_PROCESSING_ARCHITECTURE.md) · [Úložiště](XML_FEED_STORAGE.md) · [Rozhodnutí fáze 0](XML_FEED_EXPLORER_PHASE_0.md)

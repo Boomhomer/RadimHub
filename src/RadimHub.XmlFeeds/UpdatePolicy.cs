@@ -92,12 +92,15 @@ public sealed partial class FeedCatalog
         using var c=s.Command("SELECT id,activated,hash FROM FeedGenerations WHERE feed=$p0 AND state='Active'",feed.ToString());
         using var r=c.ExecuteReader();
         bool active=r.Read();
-        var result=attempt?.State??UpdateState.PendingIndex;
-        if(result is UpdateState.Current or UpdateState.Unchanged && (!active || state.Revision!=attempt?.Revision || r.GetString(2)!=state.LastSuccess?.Hash))
-            result=UpdateState.Stale;
+        var result=EffectiveUpdateState(attempt?.State??UpdateState.PendingIndex,
+            active ? r.GetString(2) : null,state.LastSuccess?.Hash,state.Revision,attempt?.Revision);
         return new FeedUpdateStatus(result,attempt,state.LastSuccess,checkedAt==null?null:DateTimeOffset.Parse(checkedAt),
             active?r.GetGuid(0):null,active?r.GetDateTimeOffset(1):null);
     },false);
+    private static UpdateState EffectiveUpdateState(UpdateState result,string? activeHash,string? latestHash,
+        long revision,long? attemptRevision) =>
+        result is UpdateState.Current or UpdateState.Unchanged &&
+        (activeHash==null || revision!=attemptRevision || activeHash!=latestHash) ? UpdateState.Stale : result;
     internal void RecoverUpdates()=>Use(s=>{
         foreach(string json in s.Strings("SELECT report FROM UpdateAttempts WHERE result IN ('Running','Queued')"))
             SaveAttempt(s,Decode<UpdateAttempt>(json) with {State=UpdateState.Failed,Ended=DateTimeOffset.UtcNow,Diagnostic="Interrupted"});

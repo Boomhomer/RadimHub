@@ -1,6 +1,6 @@
 # Architektura
 
-V kandidátu E2 Shell registruje oba moduly explicitně. Image Converter D3b
+Shell registruje Rozcestník, Image Converter a XML Feed Explorer explicitně. Image Converter D3b
 vlastní pracovní seznam a nastavení, spouští dávky v RadimHub.ImageProcessing
 a přes TaskService sleduje průběh, zrušení a dokončení. ImageProcessing volá
 Magick.NET-Q8-x64 15.1.0 a načítá samostatnou nativní DLL. Konkrétní win-x64
@@ -11,6 +11,14 @@ Core → Contracts. Moduly → Contracts; schválená úzká výjimka ve fázi B
 Image Converter → také RadimHub.ImageProcessing. Moduly neznají Shell ani jiný modul.
 ImageProcessing je samostatná net10.0 knihovna bez WinForms a bez závislosti
 na Contracts/Core/Shellu/modulech. Podrobnosti: [obrazový engine](IMAGE_PROCESSING_ARCHITECTURE.md).
+
+XML Feed Explorer používá Contracts, Controls a XmlFeeds. XmlFeeds používá
+XmlProcessing a spouští izolovaný XmlWorker přes schválený WorkerClient.
+Shell zahrne do výstupu worker s vlastním běhovým prostředím win-x64 přes
+sestavovací referenci. Pro host i worker se použije tentýž projekt XmlProcessing.
+Modul inicializuje katalog a plánovač při prvním zobrazení přes TaskService a
+čeká na StopAsync ve svém ShutdownAsync.
+[Integrace F1](XML_FEED_EXPLORER_PHASE_F1.md)
 
 IModule poskytuje ModuleInfo (ID, název, popis, textová ikona, verze a API),
 UserControl Screen, Initialize(ModuleContext), ApplyTheme, ShutdownAsync a Dispose.
