@@ -2,6 +2,8 @@
 
 Ověření běží v publikovaném Shellu pro Windows x64 s izolovaným katalogem a deterministickými syntetickými dokumenty. Pro zrušení je použit syntetický dokument s dostatkem uzlů pro spolehlivé zachycení probíhajícího parsování.
 
+Všechny tři scénáře prošly v Release sestavení při 96 DPI. Snímek pochází ze stejného průchodu. [Zdrojový commit 53e4bee](https://github.com/Boomhomer/RadimHub/commit/53e4bee5983603fd640b0d818338f0dba71288ed)
+
 | Scénář | Ověřované chování |
 | --- | --- |
 | Zavření | Uvolnění zdrojového souboru, snapshotu i cache, reset všech panelů, zavření během analýzy, žádný pozdní výsledek v UI a opětovné otevření |
