@@ -18,6 +18,41 @@ internal static class ModuleLayoutTests
         run("F1.1: shared brand, sidebar content and module switching", Integrations);
         run("F1.1: sidebar geometry at minimum, maximized and 100/125/150/200 percent", Geometry);
         run("F1.1: navigation contrast, wrapping, hover, focus, disabled and Space", NavigationStates);
+        run("Rozcestnik: group management button fits above navigation", GroupSpacing);
+    }
+
+    public static void GroupSpacing()
+    {
+        using var session = new Session(linksOnly: true);
+        var shell = session.Shell;
+        shell.OpenModule(Ids[0]);
+        var view = session.Views[0];
+        var manage = Descendants(view).Single(control => control.AccessibleName == "Spravovat skupiny");
+        var stack = Descendants(view).OfType<ModuleSidebarStack>().Single();
+        var firstGroup = stack.Controls.OfType<ModuleNavigationItem>().First();
+        shell.Size = shell.MinimumSize;
+
+        float previous = 1;
+        foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
+        {
+            if (scale != 1)
+            {
+                shell.ClientSize = new((int)(1100 * scale), (int)(640 * scale));
+                view.Scale(new SizeF(scale / previous, scale / previous));
+            }
+            previous = scale;
+            foreach (HubTheme theme in Enum.GetValues<HubTheme>())
+            {
+                shell.SetTheme(theme);
+                Application.DoEvents();
+                Rectangle button = view.RectangleToClient(manage.RectangleToScreen(manage.ClientRectangle));
+                Rectangle group = view.RectangleToClient(firstGroup.RectangleToScreen(firstGroup.ClientRectangle));
+                Check(manage.Parent!.ClientRectangle.Contains(manage.Bounds) &&
+                    manage.Height >= ControlTokens.Height * scale - 3, "Group management button is clipped");
+                Check(group.Top - button.Bottom >= 2 * ModuleLayoutTokens.NavigationGap * scale - 2,
+                    "Group navigation is too close to the group management button");
+            }
+        }
     }
 
     private static void Integrations()
@@ -256,19 +291,20 @@ internal static class ModuleLayoutTests
         public MainForm Shell { get; }
         public UserControl[] Views => _modules.Select(module => module.Screen).ToArray();
 
-        public Session()
+        public Session(bool linksOnly = false)
         {
             string root = Path.GetFullPath(Path.Combine("artifacts", "xml-feed-explorer-f1-1", "test-data", Guid.NewGuid().ToString("N")));
             Directory.CreateDirectory(root);
             string links = Path.Combine(root, "links.json");
             RozcestnikIntegrationTests.CreateFile(links);
-            _modules = [new RozcestnikModule(links), new ImageConverterModule(), new XmlFeedExplorerModule()];
+            var linksModule = new RozcestnikModule(links);
+            _modules = linksOnly ? [linksModule] : [linksModule, new ImageConverterModule(), new XmlFeedExplorerModule()];
             var tasks = new TaskService();
             var paths = new HubPaths(root);
             Shell = new MainForm(new ModuleHost(_modules, paths, tasks), tasks, new ShellSettingsStore(paths.ShellDirectory));
             Shell.Show();
             Shell.ClientSize = new(1220, 760);
-            foreach (string id in Ids) Shell.OpenModule(id);
+            foreach (IModule module in _modules) Shell.OpenModule(module.Info.Id);
             Shell.ShowHome();
             Application.DoEvents();
         }

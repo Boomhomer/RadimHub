@@ -339,6 +339,7 @@ public partial class Form1 : UserControl
 
     private Control CreateSidebar()
     {
+        const int buttonInset = 3;
         var body = new TableLayoutPanel
         {
             ColumnCount = 1,
@@ -346,7 +347,8 @@ public partial class Form1 : UserControl
             Margin = Padding.Empty
         };
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, ControlTokens.Height));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute,
+            ControlTokens.Height + 2 * buttonInset + 2 * ModuleLayoutTokens.NavigationGap));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var groupsHeader = new TableLayoutPanel
@@ -354,10 +356,11 @@ public partial class Form1 : UserControl
             Dock = DockStyle.Fill,
             ColumnCount = 2,
             RowCount = 1,
-            Margin = Padding.Empty
+            Margin = new Padding(0, 0, 0, 2 * ModuleLayoutTokens.NavigationGap)
         };
         groupsHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        groupsHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, ControlTokens.Height));
+        groupsHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, ControlTokens.Height + 2 * buttonInset));
+        groupsHeader.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var groupsTitle = UiTheme.Bind(this, new Label
         {
             Dock = DockStyle.Fill,
@@ -373,7 +376,7 @@ public partial class Form1 : UserControl
             IconSize = 15,
             FlatStyle = FlatStyle.Flat,
             CornerRadius = 8,
-            Margin = new Padding(2, 3, 2, 3),
+            Margin = new Padding(buttonInset),
             AccessibleName = "Spravovat skupiny"
         }, (c, p) =>
         {
