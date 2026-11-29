@@ -85,8 +85,15 @@ public sealed partial class FeedCatalog
         var plan=LoadRevision(revision).Plan;
         return CreateDraft(targetFeed,plan with {Fields=plan.Fields.Select(f=>f with {FieldId=Guid.NewGuid()}).ToArray()});
     }
-    public MappingRevision Confirm(Guid revision,Guid structureId,string selectedRecordPath)=>
-        Use(s=>ConfirmRevision(s, revision, structureId, selectedRecordPath));
+    public MappingRevision Confirm(Guid revision,Guid structureId,string selectedRecordPath)=>Use(s=>
+    {
+        var draft=Revision(s,revision);
+        if (s.One("""
+            SELECT 1 FROM MappingRecordKeys k JOIN MappingRevisions r ON r.id=k.revision WHERE r.profile=$p0 LIMIT 1
+            """, draft.ProfileId.ToString())!=null || draft.Plan.Fields.Any(f=>FindField(s,f.FieldId)!=null))
+            throw new InvalidOperationException("MappingPreviewRequired");
+        return ConfirmRevision(s, revision, structureId, selectedRecordPath);
+    });
 
     private static MappingRevision ConfirmRevision(Session s,Guid revision,Guid structureId,string selectedRecordPath)
     {

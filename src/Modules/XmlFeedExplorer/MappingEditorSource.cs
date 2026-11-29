@@ -314,7 +314,7 @@ internal sealed partial class MappingEditor
                 var alias = namespaces.FirstOrDefault(kv => kv.Value == step.NamespaceUri).Key;
                 if (alias == null)
                 {
-                    if (namespaces.Count >= 32) throw new XmlProcessingException("NamespaceBinding");
+                    if (namespaces.Count >= MappingRules.MaxNamespaces) throw new XmlProcessingException("NamespaceBinding");
                     if (step.NamespaceUri == "http://www.w3.org/XML/1998/namespace") alias = "xml";
                     else
                     {
@@ -364,13 +364,13 @@ internal sealed partial class MappingEditor
             !_paths.TryGetValue(source.Path.Canonical, out var current) || !ReferenceEquals(current, source) || !InsideRecord(source))
             return (null, null, false, -1);
         var point = control.PointToClient(new Point(e.X, e.Y));
-        if (control == _dropHint) return (source, null, _schema.Groups.Length > 0 && _bindings.Count < 32, -1);
+        if (control == _dropHint) return (source, null, _schema.Groups.Length > 0 && _bindings.Count < MappingRules.MaxFields, -1);
         var hit = _targets.HitTest(point.X, point.Y);
         if (_targets.TryItemAt(hit.RowIndex, out var target) && hit.Type == DataGridViewHitTestType.Cell &&
-            (target.Field?.Archived == false || target.Binding != null) && (target.Binding != null || _bindings.Count < 32))
+            (target.Field?.Archived == false || target.Binding != null) && (target.Binding != null || _bindings.Count < MappingRules.MaxFields))
             return (source, target, false, hit.RowIndex);
         return (source, null, hit.Type == DataGridViewHitTestType.None && point.Y > _targets.ColumnHeadersHeight &&
-            _schema.Groups.Length > 0 && _bindings.Count < 32, -1);
+            _schema.Groups.Length > 0 && _bindings.Count < MappingRules.MaxFields, -1);
     }
 
     private void DropFeedback(int row, string text)
@@ -385,7 +385,11 @@ internal sealed partial class MappingEditor
     private void Assign(PathStatistics source, Target target, bool configure)
     {
         if (!CanEdit || !InsideRecord(source)) return;
-        if (target.Binding == null && _bindings.Count >= 32) { _status.Text = "Profil má maximálně 32 vazeb."; return; }
+        if (target.Binding == null && _bindings.Count >= MappingRules.MaxFields)
+        {
+            _status.Text = $"Profil má maximálně {MappingRules.MaxFields} vazeb.";
+            return;
+        }
         if (target.Binding != null && !configure && !Confirm(this,
             $"Nahradit selektor pole „{target.Name}“? Jeho transformace a nastavení hodnot zůstanou.",
             "Nahradit existující vazbu")) return;
@@ -409,7 +413,7 @@ internal sealed partial class MappingEditor
     {
         var group = _schema.Groups.FirstOrDefault(g => g.Id == (_targetGroup.SelectedItem as Option<Guid?>)?.Value)
             ?? _schema.Groups.FirstOrDefault();
-        if (group == null || _bindings.Count >= 32) return;
+        if (group == null || _bindings.Count >= MappingRules.MaxFields) return;
         var name = source.Path.LocalName;
         var key = new string(name.ToLowerInvariant().Select(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-' ? ch : '_').Take(64).ToArray());
         var candidate = new SemanticField(Guid.NewGuid(), group.Id, key, name, "", "custom",

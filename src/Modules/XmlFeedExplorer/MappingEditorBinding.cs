@@ -100,7 +100,7 @@ internal sealed partial class MappingEditor
     private void EditSelectedBinding(bool openReadOnly)
     {
         if ((!CanEdit && !(_readOnly && openReadOnly)) || SelectedTarget() is not { } target || _recordPath.Length == 0) return;
-        if (target.Binding == null && (_readOnly || _bindings.Count >= 32)) return;
+        if (target.Binding == null && (_readOnly || _bindings.Count >= MappingRules.MaxFields)) return;
         var binding = target.Binding ?? DefaultBinding(target.Field!, "");
         var namespaces = new Dictionary<string, string>(_namespaces);
         PathStatistics? observed = null;

@@ -9,7 +9,7 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 internal sealed partial class MappingEditor
 {
     private readonly NumericUpDown _firstRecord = Numeric("MappingPreviewOrdinal", 1, 1, int.MaxValue);
-    private readonly NumericUpDown _recordCount = Numeric("MappingPreviewCount", 3, 1, 8);
+    private readonly NumericUpDown _recordCount = Numeric("MappingPreviewCount", 3, 1, FeedMapping.EditorPreviewLimit);
     private readonly FluentButton _preview = MappingButton("Náhled záznamů", "MappingRunPreview", 125, primary: true);
     private readonly Label _previewNote = ExplorerUi.Label("Vyberte záznamy pro omezený náhled skutečných hodnot.");
     private readonly FluentComboBox _comparisonSource = ExplorerUi.Choice("MappingHistoryBase", "Struktura k porovnání");
@@ -66,7 +66,7 @@ internal sealed partial class MappingEditor
 
     private async Task Preview(CancellationToken request)
     {
-        if (_structure == null || SelectedSnapshot is not { } snapshot || !_paths.TryGetValue(_recordPath, out var record) ||
+        if (_structure is not { } profile || SelectedSnapshot is not { } snapshot || !_paths.TryGetValue(_recordPath, out var record) ||
             _firstRecord.Value > record.Occurrences || _bindings.Count == 0)
         {
             _status.Text = "Vyberte analyzovaný snapshot, platnou záznamovou cestu a pořadí záznamu. Přidejte alespoň jednu vazbu.";
@@ -76,7 +76,6 @@ internal sealed partial class MappingEditor
         long version = _previewVersion;
         var plan = Plan();
         Guid[] keys = _keys;
-        _ = MappingRules.FieldPaths(plan);
         long first = (long)_firstRecord.Value;
         int count = (int)Math.Min(_recordCount.Value, record.Occurrences - first + 1);
         long[] positions = Enumerable.Range(0, count).Select(i => first + i).ToArray();
@@ -87,15 +86,13 @@ internal sealed partial class MappingEditor
         _previewNote.Text = "Náhled se zpracovává.";
         try
         {
-            var records = await Task.Run(() => scheduler.CreateMapping().PreviewSnapshotAsync(_feed.Id, snapshot.Id, plan, positions,
+            var preview = await Task.Run(() => scheduler.CreateMapping().PreviewEditorAsync(_feed.Id, snapshot.Id, profile.Id, plan, keys, positions,
                 cancellation.Token), cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (version != _previewVersion) return;
-            bool expectedRecords = records.Select(r => r.Record.Occurrence).SequenceEqual(positions);
-            var keyIssues = CheckKeys(records, keys);
             var bindings = plan.Fields.ToDictionary(b => b.FieldId);
             var rows = new List<PreviewRow>();
-            foreach (var sample in records)
+            foreach (var sample in preview.Records)
             {
                 foreach (var value in sample.Record.Fields)
                 {
@@ -107,11 +104,11 @@ internal sealed partial class MappingEditor
             }
             _previewRows.SetRows(rows.ToArray());
             if (rows.Count > 0) _previewRows.SelectId(rows[0].Id);
-            _verified = expectedRecords;
-            _previewValid = expectedRecords && keyIssues.Count == 0 && rows.All(r => r.Values.Issues.Length == 0);
-            _previewNote.Text = !expectedRecords ? "Náhled je neúplný, některé požadované záznamy chybí." :
-                keyIssues.Count > 0 ? string.Join(" · ", keyIssues.Take(2)) : PreviewNote;
-            _status.Text = $"Náhled {records.Count} záznamů · snapshot {snapshot.Hash[..12]}";
+            _verified = preview.Complete;
+            _previewProof = preview.Proof;
+            _previewNote.Text = !preview.Complete ? "Náhled je neúplný, některé požadované záznamy chybí." :
+                preview.KeyIssues.Count > 0 ? string.Join(" · ", preview.KeyIssues.Take(2).Select(KeyIssueText)) : PreviewNote;
+            _status.Text = $"Náhled {preview.Records.Count} záznamů · snapshot {snapshot.Hash[..12]}";
             UpdateControls();
         }
         catch (OperationCanceledException) when (version != _previewVersion) { }
@@ -124,33 +121,17 @@ internal sealed partial class MappingEditor
         finally { _previewCancellation = null; }
     }
 
-    private static List<string> CheckKeys(IReadOnlyList<RecordSample> samples, Guid[] keys)
-    {
-        var issues = new List<string>();
-        if (keys.Length == 0) return issues;
-        var seen = new Dictionary<string, long>(StringComparer.Ordinal);
-        foreach (var sample in samples)
-        {
-            var values = sample.Record.Fields.ToDictionary(f => f.FieldId);
-            var key = FeedIndex.FingerprintRecordKey(keys.Select(id => values.GetValueOrDefault(id)?.Original ?? []).ToArray());
-            if (key == null)
-            {
-                issues.Add($"Záznam {sample.Record.Occurrence} · původní hodnota klíče chybí, je prázdná nebo vícehodnotová");
-                continue;
-            }
-            if (seen.TryGetValue(key, out var first))
-                issues.Add($"Duplicitní klíč v ukázce u záznamů {first} a {sample.Record.Occurrence}");
-            else seen.Add(key, sample.Record.Occurrence);
-        }
-        return issues;
-    }
+    private static string KeyIssueText(PreviewKeyIssue issue) => issue.DuplicateOf is long first
+        ? $"Duplicitní klíč v ukázce u záznamů {first} a {issue.Record}"
+        : $"Záznam {issue.Record} · původní hodnota klíče chybí, je prázdná nebo vícehodnotová";
 
     private void ResetPreview()
     {
         _previewVersion++;
         _previewCancellation?.Cancel();
         _previewRows.SetRows([]);
-        _verified = _previewValid = false;
+        _verified = false;
+        _previewProof = null;
         _previewNote.Text = "Spusťte náhled pro zvolený snapshot a aktuální vazby.";
     }
 

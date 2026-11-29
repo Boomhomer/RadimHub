@@ -75,13 +75,13 @@ internal static class MappingEditorChecks
         var keys = new[] { gtin.Id, name.Id };
         var draft = catalog.SaveEditorDraft(feed, null, plan, keys);
         That(catalog.ReadMappingFeeds().Single().Drafts == 1 && catalog.GetUpdatePolicy(feed).Definition.Mode == IndexMode.Structural, "draft does not set policy");
-        var preview = await mapper.PreviewSnapshotAsync(feed, receipt.AcquisitionId!.Value, plan, [2]);
-        var record = preview.Single().Record;
+        var preview = await mapper.PreviewEditorAsync(feed, receipt.AcquisitionId!.Value, first.Id, plan, keys, [2]);
+        var record = preview.Records.Single().Record;
         That(record.Occurrence == 2 && record.Fields[0].Interpreted.SequenceEqual(["000002"]) &&
             record.Fields[1].Original.SequenceEqual(["  lampa 2  "]) && record.Fields[1].Interpreted.SequenceEqual(["LAMPA 2"]) &&
             record.Fields[2].Interpreted.SequenceEqual(["první", "druhá"]) &&
             record.Fields[3].Interpreted.SequenceEqual(["Jantarová"]) && record.Fields.All(f => f.Issues.Length == 0), "worker mapping");
-        var signed = catalog.ConfirmEditorDraft(draft.RevisionId, first.Id, plan, keys);
+        var signed = catalog.ConfirmEditorDraft(draft.RevisionId, receipt.AcquisitionId.Value, first.Id, preview.Proof);
         That(catalog.ActiveGeneration(feed) == g.Identity.GenerationId && catalog.GetUpdatePolicy(feed).Definition.Mode == IndexMode.Structural &&
             signed.Evidence?.Hash == receipt.Hash, "confirm freezes evidence and preserves active index");
         catalog.ConfigureSemanticIndex(signed.RevisionId);
@@ -113,7 +113,8 @@ internal static class MappingEditorChecks
             "current structural difference and affected binding");
         That((await mapper.ProfileSnapshotAsync(feed, receipt.AcquisitionId.Value)).Id == first.Id, "historical snapshot selection");
         var newDraft = catalog.SaveEditorDraft(feed, signed.RevisionId, plan, keys);
-        await Fails<InvalidDataException>(() => Task.Run(() => catalog.ConfirmEditorDraft(newDraft.RevisionId, profile.Id, plan, keys)));
+        await Fails<InvalidDataException>(() => Task.Run(() =>
+            catalog.ConfirmEditorDraft(newDraft.RevisionId, newer.AcquisitionId.Value, profile.Id, preview.Proof)));
         That(catalog.LoadRevision(newDraft.RevisionId).Confirmed == null, "incompatible confirmation blocked");
         using (var cancellation = new CancellationTokenSource())
         {

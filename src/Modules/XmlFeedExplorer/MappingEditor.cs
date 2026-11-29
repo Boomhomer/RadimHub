@@ -40,7 +40,8 @@ internal sealed partial class MappingEditor : Form
     private Task _pending = Task.CompletedTask;
     private Task? _closingWork;
     private CancellationTokenSource? _work;
-    private bool _allowClose, _stopping, _mutation, _fillingSnapshot, _dirty, _verified, _previewValid;
+    private bool _allowClose, _stopping, _mutation, _fillingSnapshot, _dirty, _verified;
+    private MappingPreviewProof? _previewProof;
     private int _snapshotOffset;
     private const int SnapshotPage = 40;
 
@@ -289,7 +290,8 @@ internal sealed partial class MappingEditor : Form
 
     private async Task ConfirmRevision(CancellationToken token)
     {
-        if (_structure == null || !_verified || !_previewValid || ValidationErrors().Count != 0) return;
+        if (_structure is not { } profile || SelectedSnapshot is not { } snapshot ||
+            _previewProof is not { } proof || ValidationErrors().Count != 0) return;
         var generation = _feed.ActiveGeneration is Guid id ? $"Aktivní generace {ShortId(id)} zůstane k dispozici." :
             "Feed bude mít potvrzenou revizi k dispozici pro nastavení indexace.";
         if (!Confirm(this, "Potvrdit revizi k analyzovanému snapshotu? Náhled ověřil vybrané záznamy.\n\n" +
@@ -297,11 +299,17 @@ internal sealed partial class MappingEditor : Form
         if (_revision?.Confirmed != null || _revision == null || _dirty) await Save(token);
         if (_stopping) return;
         token.ThrowIfCancellationRequested();
-        var plan = Plan();
-        var keys = _keys;
-        Guid structure = _structure.Id, revision = _revision!.RevisionId;
-        _revision = await Run("potvrzení mapovací revize", (scheduler, _) =>
-            Task.FromResult(scheduler.Catalog.ConfirmEditorDraft(revision, structure, plan, keys)), token);
+        Guid revision = _revision!.RevisionId;
+        try
+        {
+            _revision = await Run("potvrzení mapovací revize", (scheduler, ct) =>
+                Task.FromResult(scheduler.Catalog.ConfirmEditorDraft(revision, snapshot.Id, profile.Id, proof, ct)), token);
+        }
+        catch (MappingUiException error) when (error.Message == StalePreview)
+        {
+            ResetPreview();
+            throw;
+        }
         if (!_stopping) _status.Text = $"Revize r{_revision.Number} potvrzena. Nastavení indexace zůstává podle aktualizační politiky.";
     }
 
@@ -319,13 +327,13 @@ internal sealed partial class MappingEditor : Form
         _firstRecord.Enabled = _recordCount.Enabled = !_mutation;
         _save.Enabled = canEdit && _dirty && _recordPath.Length > 0;
         var problems = ValidationErrors();
-        _confirm.Enabled = canEdit && (_revision?.Confirmed == null || _dirty) && _verified && _previewValid && problems.Count == 0;
+        _confirm.Enabled = canEdit && (_revision?.Confirmed == null || _dirty) && _previewProof != null && problems.Count == 0;
         _cancel.Enabled = _work != null;
         var label = _dirty ? "Neuložený koncept" : _revision is { Confirmed: not null } r ? $"Potvrzená r{r.Number}" :
             _revision is { } d ? $"Uložený koncept r{d.Number}" : "Nové mapování";
         if (_readOnly) label += " · Jen pro čtení";
-        string preview = _verified ? (_previewValid ? "Náhled ověřen" : "Náhled s diagnostikou") : "Náhled neověřen";
-        _validation.Text = $"{label}   ·   {_bindings.Count}/32 vazeb   ·   {preview}" +
+        string preview = _verified ? (_previewProof != null ? "Náhled ověřen" : "Náhled s diagnostikou") : "Náhled neověřen";
+        _validation.Text = $"{label}   ·   {_bindings.Count}/{MappingRules.MaxFields} vazeb   ·   {preview}" +
             (problems.Count == 0 ? "" : $"   ·   {string.Join(" · ", problems)}");
     }
 

@@ -62,6 +62,10 @@ public sealed partial class FeedCatalog
 
     private static void StoreField(Session s, SemanticField field)
     {
+        if (FindField(s, field.Id) is { Archived: true } archived &&
+            (!archived.SameMeaning(field) || archived.Previous != field.Previous || !field.Archived))
+            throw new InvalidDataException("SemanticArchived");
+
         Policy.Check(field.Id != Guid.Empty && field.Name.Trim().Length is > 0 and <= 256 &&
             MachineKey(field.Key) && MachineKey(field.Category) && field.Description.Length <= 2048 && field.Unit.Length <= 32 &&
             field.Order >= 0 && Enum.IsDefined(field.Type) && field.Aliases.Length <= 32 &&

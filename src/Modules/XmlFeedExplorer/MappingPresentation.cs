@@ -7,6 +7,7 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 
 internal static class MappingPresentation
 {
+    public const string StalePreview = "Náhled neodpovídá uloženému konceptu, schématu nebo snapshotu. Ověřte aktuální konfiguraci znovu.";
     public static void Action(FlowLayoutPanel panel, string label, string name, int width, Action action, bool primary = false)
     {
         var button = MappingButton(label, name, width, primary);
@@ -102,6 +103,7 @@ internal static class MappingPresentation
         "SemanticConflict" => "Identita, strojový název nebo význam pole koliduje s místním schématem. Zkontrolujte definice a identifikátory.",
         "SemanticPresentationConflict" => "Stejná identita má jiné zobrazované údaje.",
         "SemanticInUse" => "Pole používá mapovací revize nebo navazující definice.",
+        "SemanticArchived" => "Význam archivovaného pole je neměnný.",
         "SemanticTextIdentifier" or "TextIdentifier" => "Identifikátory se ukládají jako text včetně počátečních nul.",
         "MappingSemanticMismatch" => "Vazba odporuje kategorii, typu, povinnosti, násobnosti nebo jednotce společného pole.",
         "MappingRecordKey" => "Klíč může obsahovat nejvýše osm různých namapovaných polí s jedinou výslednou hodnotou.",
@@ -109,12 +111,13 @@ internal static class MappingPresentation
         "MappingPathsAbsent" => "Některá cesta nebo podmínka ve zvoleném snapshotu chybí.",
         "MappingCardinalityConflict" => "Úplná struktura snapshotu dokládá konflikt násobnosti přímé vazby.",
         "MappingPrivateConfiguration" => "Konfigurace obsahuje soukromý jmenný prostor, síťovou adresu nebo souborovou cestu.",
-        "MappingDraftChanged" => "Koncept se mezitím změnil. Otevřete jeho aktuální verzi.",
+        "MappingPreviewRequired" => "Před potvrzením spusťte úspěšný náhled.",
+        "MappingPreviewMismatch" => StalePreview,
         "MappingConfirmed" or "MappingNotConfirmed" => "Operace vyžaduje odpovídající potvrzenou revizi nebo koncept.",
         "MappingLegacyFields" => "Profil obsahuje historické identifikátory mimo společné schéma. Před exportem je nahraďte existujícími společnými poli.",
         "UnsupportedSelector" or "SelectorDepth" => "Selektor nepoužívá podporovaný tvar nebo je příliš hluboký.",
         "NamespaceBinding" => "Selektor potřebuje platný prefix a jeho jmenný prostor.",
-        "CanonicalPath" or "MappingPlan" => "Doplňte kanonickou cestu záznamu. Profil podporuje až 32 vazeb a 32 prefixů.",
+        "CanonicalPath" or "MappingPlan" => $"Doplňte kanonickou cestu záznamu. Profil podporuje až {MappingRules.MaxFields} vazeb a {MappingRules.MaxNamespaces} prefixů.",
         "FieldLimits" => "Zkontrolujte délku selektoru, rozsah násobnosti a limity vazby.",
         "Transform" => "Zkontrolujte argumenty transformace. Vazba podporuje nejvýše osm transformací.",
         "NoSnapshot" => "Snapshot není v katalogu dostupný.",

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using RadimHub.XmlProcessing;
 
 namespace RadimHub.XmlFeeds;
@@ -59,7 +60,9 @@ public sealed partial class FeedCatalog
         return result.ToArray();
     }, false);
 
-    internal FeedAcquisitionEntry MappingSnapshot(Guid feed, Guid id) => Use(s =>
+    internal FeedAcquisitionEntry MappingSnapshot(Guid feed, Guid id) => Use(s => MappingSnapshot(s, feed, id), false);
+
+    private static FeedAcquisitionEntry MappingSnapshot(Session s, Guid feed, Guid id)
     {
         using var query = s.Command("""
             SELECT a.hash,a.acquired,n.bytes FROM FeedAcquisitions a JOIN Snapshots n ON n.hash=a.hash
@@ -68,7 +71,7 @@ public sealed partial class FeedCatalog
         using var row = query.ExecuteReader();
         if (!row.Read()) throw new InvalidOperationException("NoSnapshot");
         return new FeedAcquisitionEntry(id, row.GetString(0), row.GetDateTimeOffset(1), row.GetInt64(2), "Available");
-    }, false);
+    }
 
     public StructureSnapshot? MappingStructure(Guid feed, string hash) => Use(s =>
         s.One("SELECT definition FROM StructureHistory WHERE feed=$p0 AND hash=$p1 AND algorithm=$p2",
@@ -114,12 +117,11 @@ public sealed partial class FeedCatalog
 
     private static bool CanBeRecordKey(MappingField f) => f.Policy != Multiplicity.All || f.Maximum == 1;
 
-    private static void ValidateEditorPlan(Session s, MappingPlan plan, Guid[] keys, bool confirming)
+    private static void ValidateEditorPlan(Session s, MappingPlan plan, Guid[] keys, SemanticSchema schema, bool confirming)
     {
         ValidatePlan(s, plan);
         if (keys.Length > 8 || keys.Distinct().Count() != keys.Length ||
             keys.Any(k => !plan.Fields.Any(f => f.FieldId == k && CanBeRecordKey(f)))) throw new InvalidDataException("MappingRecordKey");
-        var schema = ReadSemanticSchema(s);
         var definitions = schema.Fields.ToDictionary(f => f.Id);
         foreach (var binding in plan.Fields)
         {
@@ -133,10 +135,11 @@ public sealed partial class FeedCatalog
 
     public MappingRevision SaveEditorDraft(Guid feed, Guid? previous, MappingPlan plan, Guid[] keys) => Use(s =>
     {
-        ValidateEditorPlan(s, plan, keys, false);
+        var schema = ReadSemanticSchema(s);
+        ValidateEditorPlan(s, plan, keys, schema, false);
         var revision = previous is Guid id ? Revision(s, id) : null;
         if (revision != null && revision.FeedId != feed) throw new InvalidDataException("InvalidConfiguration");
-        var known = ReadSemanticSchema(s).Fields.Select(f => f.Id).ToHashSet();
+        var known = schema.Fields.Select(f => f.Id).ToHashSet();
         if (revision != null) known.UnionWith(revision.Plan.Fields.Select(f => f.FieldId));
         if (plan.Fields.Any(f => !known.Contains(f.FieldId))) throw new InvalidDataException("SemanticConflict");
         if (revision is { Confirmed: null })
@@ -164,12 +167,49 @@ public sealed partial class FeedCatalog
         return true;
     });
 
-    public MappingRevision ConfirmEditorDraft(Guid id, Guid structureId, MappingPlan expected, Guid[] keys) => Use(s =>
+    internal MappingPreviewContext PrepareEditorPreview(Guid feed, Guid snapshotId, Guid structureId, MappingPlan plan, Guid[] keys) =>
+        Use(s =>
+        {
+            var schema = ReadSemanticSchema(s);
+            ValidateEditorPlan(s, plan, keys, schema, false);
+            return EditorPreviewContext(s, feed, snapshotId, structureId, plan, keys, schema);
+        }, false);
+
+    private MappingPreviewContext EditorPreviewContext(Session s, Guid feed, Guid snapshotId, Guid structureId,
+        MappingPlan plan, Guid[] keys, SemanticSchema schema)
     {
+        var receipt = MappingSnapshot(s, feed, snapshotId);
+        if (s.One("""
+            SELECT 1 FROM StructureHistory WHERE id=$p0 AND feed=$p1 AND hash=$p2 AND algorithm=$p3
+                AND json_extract(definition,'$.Complete')=1
+            """, structureId.ToString(), feed.ToString(), receipt.Hash, SchemaDiff.Algorithm) == null)
+            throw new InvalidDataException("MappingPreviewMismatch");
+
+        var fields = plan.Fields.Select(f => f.FieldId).ToHashSet();
+        var configuration = new
+        {
+            Plan = plan with { Namespaces = plan.Namespaces.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary() },
+            Keys = keys,
+            Definitions = schema.Fields.Where(f => fields.Contains(f.Id)).OrderBy(f => f.Id)
+                .Select(f => new { f.Id, f.Type, f.Category, f.Unit, f.Required, f.Multiple, f.Archived, f.Previous }),
+            Required = schema.Fields.Where(f => f.Required && !f.Archived).Select(f => f.Id).Order()
+        };
+        return new(this, feed, snapshotId, receipt.Hash, structureId,
+            Convert.ToHexString(SHA256.HashData(MappingWire.Encode(configuration))));
+    }
+
+    public MappingRevision ConfirmEditorDraft(Guid id, Guid snapshotId, Guid structureId, MappingPreviewProof? proof,
+        CancellationToken cancellation = default) => Use(s =>
+    {
+        cancellation.ThrowIfCancellationRequested();
+        if (proof == null) throw new InvalidOperationException("MappingPreviewRequired");
         var revision = Revision(s, id);
-        if (Pack(revision.Plan) != Pack(expected) || !RecordKeys(s, id).SequenceEqual(keys))
-            throw new InvalidOperationException("MappingDraftChanged");
-        ValidateEditorPlan(s, revision.Plan, keys, true);
+        if (revision.Confirmed != null) throw new InvalidOperationException("MappingConfirmed");
+        var keys = RecordKeys(s, id);
+        var schema = ReadSemanticSchema(s);
+        if (proof.Context != EditorPreviewContext(s, revision.FeedId, snapshotId, structureId, revision.Plan, keys, schema))
+            throw new InvalidDataException("MappingPreviewMismatch");
+        ValidateEditorPlan(s, revision.Plan, keys, schema, true);
         var structure = Snapshot(s, structureId);
         var paths = structure.Paths.ToDictionary(p => p.Path.Canonical, StringComparer.Ordinal);
         var dependencies = MappingRules.Dependencies(revision.Plan);
@@ -181,6 +221,7 @@ public sealed partial class FeedCatalog
             if (MappingRules.HasObservedCardinalityConflict(revision.Plan.RecordPath, binding, observed))
                 throw new InvalidDataException("MappingCardinalityConflict");
         }
+        cancellation.ThrowIfCancellationRequested();
         return ConfirmRevision(s, id, structureId, revision.Plan.RecordPath);
     });
 
@@ -256,7 +297,7 @@ public sealed partial class FeedCatalog
                 Fields = config.Fields.Where(f => !excluded.Contains(f.Id)).ToArray(),
                 Keys = config.Keys.Where(k => !excluded.Contains(k)).ToArray()
             };
-        ValidateEditorPlan(s, config.Plan, config.Keys, false);
+        ValidateEditorPlan(s, config.Plan, config.Keys, ReadSemanticSchema(s), false);
         return config;
     }, false);
 }

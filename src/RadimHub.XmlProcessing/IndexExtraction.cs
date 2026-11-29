@@ -15,7 +15,7 @@ public sealed record IndexRequest(string Hash, IndexMode Mode, string? RecordPat
         MappingRules.Validate(new(Hash, Plan == null ? MappingMode.Structure : MappingMode.Extract, Plan));
         MappingRules.Require(Enum.IsDefined(Mode) && (Mode == IndexMode.Semantic) == (Plan != null) &&
             (Plan == null || Plan.RecordPath == RecordPath) &&
-            (Fields==null || Plan!=null && Fields.Length is >0 and <=32 && Fields.Distinct().Count()==Fields.Length &&
+            (Fields==null || Plan!=null && Fields.Length is >0 and <=MappingRules.MaxFields && Fields.Distinct().Count()==Fields.Length &&
                 Fields.All(id=>Plan.Fields.Any(f=>f.FieldId==id))) &&
             (RecordPath == null || RecordPath.Length is > 0 and <= 16384 && RecordPath.StartsWith("/Element:",StringComparison.Ordinal)) &&
             Paths is {Length: <= 512} && Paths.All(p => p.Length is > 0 and <= 16384) &&

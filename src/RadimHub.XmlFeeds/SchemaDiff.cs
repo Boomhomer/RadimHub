@@ -190,7 +190,7 @@ public static class SchemaDiff
                 {
                     var key=bindings.FirstOrDefault(kv=>kv.Value==node.NamespaceUri).Key ??
                         (node.NamespaceUri=="http://www.w3.org/XML/1998/namespace"?"xml":"ns"+(bindings.Count+1));
-                    if(!bindings.ContainsKey(key) && bindings.Count==32) {parts.Clear();break;}
+                    if(!bindings.ContainsKey(key) && bindings.Count==MappingRules.MaxNamespaces) {parts.Clear();break;}
                     bindings[key]=node.NamespaceUri;
                     prefix=key+":";
                 }

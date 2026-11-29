@@ -14,12 +14,14 @@ public static partial class StartupHook
         if (Application.OpenForms.OfType<MainForm>().FirstOrDefault() is not { } shell) return;
         Application.Idle -= BeginMapping;
         Control.CheckForIllegalCrossThreadCalls = true;
-        string output = Path.GetFullPath(Environment.GetEnvironmentVariable("RADIMHUB_F4_EVIDENCE")!);
+        var hardening = Environment.GetEnvironmentVariable("RADIMHUB_F41_EVIDENCE");
+        string output = Path.GetFullPath(hardening ?? Environment.GetEnvironmentVariable("RADIMHUB_F4_EVIDENCE")!);
         Directory.CreateDirectory(output);
         try
         {
             var run = new MappingJourney(shell, output);
-            await run.Verify();
+            if (hardening == null) await run.Verify();
+            else await run.VerifyHardening();
             File.WriteAllText(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new
             {
                 Process = Environment.ProcessPath,
@@ -37,7 +39,7 @@ public static partial class StartupHook
         finally { if (!shell.IsDisposed) shell.Close(); }
     }
 
-    private sealed class MappingJourney(MainForm shell, string output)
+    private sealed partial class MappingJourney(MainForm shell, string output)
     {
         private readonly string _root = Path.Combine(output, "session-" + Guid.NewGuid().ToString("N"));
         private readonly Guid _feed = Guid.NewGuid();

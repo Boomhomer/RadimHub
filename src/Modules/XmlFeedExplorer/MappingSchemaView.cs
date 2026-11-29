@@ -164,6 +164,11 @@ internal sealed partial class MappingSection
         var aliases = ExplorerUi.TextBox("SemanticAliases", string.Join(Environment.NewLine, field?.Aliases ?? defaults?.Aliases ?? []), 4096, 63);
         var required = Check("SemanticRequired", "Povinné pole", field?.Required ?? false);
         var multiple = Check("SemanticMultiple", "Povolit více hodnot", field?.Multiple ?? defaults?.Multiple ?? false);
+        if (field is { Archived: true })
+        {
+            category.ReadOnly = unit.ReadOnly = true;
+            type.Enabled = required.Enabled = multiple.Enabled = false;
+        }
         var flags = ExplorerUi.Actions();
         flags.Controls.AddRange([required, multiple]);
         var fields = ExplorerUi.FormFields();

@@ -160,7 +160,8 @@ public sealed partial class WorkerClient
                         if (data.Length>0 && data[0]=='[')
                         {
                             var issues=MappingWire.Decode<FieldIssue[]>(data);
-                            Check(request.Plan!=null && issues.Length is >0 and <=96 && issues.All(i=>
+                            Check(request.Plan!=null && issues.Length>0 && issues.Length<=3*request.Plan.Fields.Length &&
+                                issues.Select(i=>(i.FieldId,i.Reason)).Distinct().Count()==issues.Length && issues.All(i=>
                                 request.Plan!.Fields.Any(f=>f.FieldId==i.FieldId) && i.Records==1 &&
                                 i.Reason is "RequiredMissing" or "Cardinality" or "TransformFailed"));
                             throw new IndexMappingException(issues);

@@ -26,6 +26,9 @@ public sealed record RecordProposal(string Path,double Confidence,string Reason)
 
 public static class MappingRules
 {
+    public const int MaxFields = 128;
+    public const int MaxNamespaces = 32;
+
     internal static void Require(bool ok,string code)
     {
         if (!ok) throw new XmlProcessingException(code);
@@ -82,7 +85,7 @@ public static class MappingRules
     internal static Selector[] Compile(MappingPlan plan)
     {
         Require(plan.RecordPath is {Length:>0 and <=16384} && plan.RecordPath.StartsWith("/Element:",StringComparison.Ordinal) &&
-            plan.Namespaces is {Count:<=32} && plan.Fields is {Length:<=32},"MappingPlan");
+            plan.Namespaces is {Count:<=MaxNamespaces} && plan.Fields is {Length:<=MaxFields},"MappingPlan");
         foreach (var (prefix,uri) in plan.Namespaces)
         {
             XmlConvert.VerifyNCName(prefix);
