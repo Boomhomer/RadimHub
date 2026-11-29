@@ -19,12 +19,15 @@ public static partial class StartupHook
         if (Application.OpenForms.OfType<MainForm>().FirstOrDefault() is not { } shell) return;
         Application.Idle -= BeginViewer;
         Control.CheckForIllegalCrossThreadCalls = true;
-        var output = Path.GetFullPath(Environment.GetEnvironmentVariable("RADIMHUB_F3_EVIDENCE")!);
+        string? hardening = Environment.GetEnvironmentVariable("RADIMHUB_F31_EVIDENCE");
+        bool verifyHardening = !string.IsNullOrWhiteSpace(hardening);
+        var output = Path.GetFullPath((verifyHardening ? hardening : Environment.GetEnvironmentVariable("RADIMHUB_F3_EVIDENCE"))!);
         Directory.CreateDirectory(output);
         try
         {
             var run = new ViewerJourney(shell, output);
-            await run.Verify();
+            if (verifyHardening) await run.VerifyHardening();
+            else await run.Verify();
             File.WriteAllText(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new
             {
                 Process = Environment.ProcessPath,
@@ -41,7 +44,7 @@ public static partial class StartupHook
         finally { shell.Close(); }
     }
 
-    private sealed class ViewerJourney(MainForm shell, string output)
+    private sealed partial class ViewerJourney(MainForm shell, string output)
     {
         private readonly string _root = Path.Combine(output, "session-" + Guid.NewGuid().ToString("N"));
         private const string Id = "XmlFeedExplorer";
@@ -339,6 +342,18 @@ public static partial class StartupHook
 
         private async Task Shutdown()
         {
+            Drop(await CreateCancellationFixture());
+            var open = Field<Task>(_viewer, "_opening");
+            await Until(() => Field<WorkerProgress?>(_viewer, "_workerProgress") is { ParsedBytes: > 0 } &&
+                !open.IsCompleted, "worker parsing when shutdown starts");
+            Check(!open.IsCompleted, "actual viewer operation pending");
+            await _module.ShutdownAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(25));
+            Check(open.IsCompleted && !Directory.EnumerateFiles(Path.Combine(_moduleRoot, "viewer")).Any(), "viewer files released on shutdown");
+            Passed.Add("Module shutdown joins pending opening and removes owned temporary files");
+        }
+
+        private async Task<string> CreateCancellationFixture()
+        {
             string input = Path.Combine(_root, "zruseni-analyzy.xml");
             await Task.Run(() =>
             {
@@ -348,14 +363,7 @@ public static partial class StartupHook
                 for (int i = 0; i < 85_000; i++) writer.Write(value);
                 writer.Write("</fixture>");
             });
-            Drop(input);
-            var open = Field<Task>(_viewer, "_opening");
-            await Until(() => Field<WorkerProgress?>(_viewer, "_workerProgress") is { ParsedBytes: > 0 } &&
-                !open.IsCompleted, "worker parsing when shutdown starts");
-            Check(!open.IsCompleted, "actual viewer operation pending");
-            await _module.ShutdownAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(25));
-            Check(open.IsCompleted && !Directory.EnumerateFiles(Path.Combine(_moduleRoot, "viewer")).Any(), "viewer files released on shutdown");
-            Passed.Add("Module shutdown joins pending opening and removes owned temporary files");
+            return input;
         }
 
         private async Task<ViewerDocument> Ready()

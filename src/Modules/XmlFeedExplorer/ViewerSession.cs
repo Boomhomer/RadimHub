@@ -130,11 +130,8 @@ internal sealed partial class ViewerSection
     {
         if (_stopping || _lifetime.IsCancellationRequested) return;
         if (_operations.Scheduler is null) { _status.Text = "Modul se ještě inicializuje."; return; }
-        _openCancel?.Cancel();
-        _readCancel?.Cancel();
-        var old = _current;
-        _current = null;
-        long generation = ++_generation;
+        Task previous = ReleaseDocument();
+        long generation = _generation;
         _sourceName = name;
         ResetDocument();
         _document.Text = ViewerPresentation.Short(name, 160);
@@ -144,10 +141,10 @@ internal sealed partial class ViewerSection
         _transferProgress = null;
         _status.Text = "Otevírám dokument…";
         EnableNavigation();
-        _opening = OpenAfter(Task.WhenAll(_opening, _reading), old, generation, cancellation, _workerProgress, operation);
+        _opening = OpenAfter(previous, generation, cancellation, _workerProgress, operation);
     }
 
-    private async Task OpenAfter(Task pending, ViewerDocument? old, long generation, CancellationTokenSource cancellation,
+    private async Task OpenAfter(Task pending, long generation, CancellationTokenSource cancellation,
         WorkerProgress live, OpenDocument operation)
     {
         bool Current() => !_stopping && !IsDisposed && _generation == generation;
@@ -155,7 +152,6 @@ internal sealed partial class ViewerSection
         try
         {
             await pending;
-            if (old is not null) await Task.Run(old.Dispose);
             cancellation.Token.ThrowIfCancellationRequested();
             document = await _operations.Run("otevření a analýza XML", (scheduler, token) =>
                 operation(scheduler.CreateViewer(), progress =>
@@ -177,6 +173,47 @@ internal sealed partial class ViewerSection
             if (ReferenceEquals(_openCancel, cancellation)) _openCancel = null;
             cancellation.Dispose();
             if (Current()) EnableNavigation();
+        }
+    }
+
+    private async Task CloseDocument()
+    {
+        if (_stopping) return;
+        var closing = ReleaseDocument();
+        _opening = closing; // A new open also waits for this release.
+        long generation = _generation;
+        _sourceName = "";
+        ResetDocument();
+        _tabs.SelectedIndex = 0;
+        _document.Text = "Otevřete soubor, zdroj nebo snapshot.";
+        _status.Text = "Zavírám dokument…";
+        EnableNavigation();
+        try
+        {
+            await closing;
+            if (Current()) _status.Text = "";
+        }
+        catch (Exception error) { if (Current()) _status.Text = ViewerError(error); }
+
+        bool Current() => !_stopping && !IsDisposed && generation == _generation;
+    }
+
+    private Task ReleaseDocument()
+    {
+        _generation++;
+        _openCancel?.Cancel();
+        _readCancel?.Cancel();
+        _openCancel = _readCancel = null;
+        _workerProgress = null;
+        _transferProgress = null;
+        var old = _current;
+        _current = null;
+        return ReleaseAfter(Task.WhenAll(_opening, _reading), old);
+
+        static async Task ReleaseAfter(Task pending, ViewerDocument? document)
+        {
+            try { await pending.ConfigureAwait(false); }
+            finally { if (document is not null) await Task.Run(document.Dispose).ConfigureAwait(false); }
         }
     }
 
@@ -217,14 +254,7 @@ internal sealed partial class ViewerSection
     {
         _stopping = true;
         _poll.Stop();
-        _openCancel?.Cancel();
-        _readCancel?.Cancel();
-        await Task.WhenAll(_opening, _reading);
-        if (_current is { } document)
-        {
-            _current = null;
-            await Task.Run(document.Dispose);
-        }
+        await ReleaseDocument();
     }
 
     protected override void Dispose(bool disposing)

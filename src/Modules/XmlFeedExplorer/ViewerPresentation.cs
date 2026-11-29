@@ -6,8 +6,20 @@ using RadimHub.XmlProcessing;
 
 namespace RadimHub.Modules.XmlFeedExplorer;
 
+internal sealed class ViewerCell
+{
+    internal List<string> Values { get; } = [];
+    internal bool Truncated { get; set; }
+    internal bool BoundaryLimited { get; set; }
+}
+
 internal static class ViewerPresentation
 {
+    internal const string TruncatedMark = "[Zkráceno] ";
+    internal const string PartialMark = "[Možná neúplné] ";
+    internal const string PartialListMark = "[Možná neúplný seznam] ";
+    internal const string UnknownMark = "[Přítomnost neznámá]";
+
     internal static string Name(NodePath path) => path.Kind switch
     {
         NodeKind.Attribute => "@" + path.LocalName,
@@ -40,28 +52,37 @@ internal static class ViewerPresentation
         _ => "Text"
     };
 
-    internal static Dictionary<string, List<string>> Values(ViewerFragment fragment, HashSet<string> wanted)
+    internal static Dictionary<string, ViewerCell> Values(ViewerFragment fragment, HashSet<string> wanted)
     {
-        var result = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        var elements = new Dictionary<int, StringBuilder>();
+        var result = new Dictionary<string, ViewerCell>(StringComparer.Ordinal);
+        var elements = new Dictionary<int, (StringBuilder Text, bool Truncated)>();
         for (int i = 0; i < fragment.Values.Count; i++)
         {
             var value = fragment.Values[i];
             if (value.Path.Kind == NodeKind.Element && wanted.Contains(value.Path.Canonical))
-                elements.Add(i, new());
+                elements.Add(i, (new(), false));
             else if (value.Path.Kind == NodeKind.Attribute && wanted.Contains(value.Path.Canonical))
-                Add(value.Path.Canonical, value.Text!);
+                Add(value.Path.Canonical, value.Text!, value.Limited, false);
             else if (value.Path.Kind is NodeKind.Text or NodeKind.Whitespace or NodeKind.CData &&
                 elements.TryGetValue(value.Parent, out var element))
-                element.Append(value.Text);
+            {
+                element.Text.Append(value.Text);
+                if (value.Limited) elements[value.Parent] = (element.Text, true);
+            }
         }
-        foreach (var (index, value) in elements) Add(fragment.Values[index].Path.Canonical, value.ToString());
+        foreach (var (index, value) in elements)
+        {
+            var node = fragment.Values[index];
+            Add(node.Path.Canonical, value.Text.ToString(), value.Truncated, node.BoundaryLimited);
+        }
         return result;
 
-        void Add(string path, string value)
+        void Add(string path, string value, bool truncated, bool boundaryLimited)
         {
-            if (!result.TryGetValue(path, out var list)) result[path] = list = [];
-            list.Add(value);
+            if (!result.TryGetValue(path, out var cell)) result[path] = cell = new();
+            cell.Values.Add(value);
+            cell.Truncated |= truncated;
+            cell.BoundaryLimited |= boundaryLimited;
         }
     }
 

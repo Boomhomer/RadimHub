@@ -5,8 +5,14 @@ using RadimHub.XmlProcessing;
 
 namespace RadimHub.XmlFeeds;
 
-public sealed record ViewerValue(NodePath Path, int Parent, string? Text, bool Limited);
-public sealed record ViewerFragment(long Ordinal, IReadOnlyList<ViewerValue> Values, bool Limited);
+public sealed record ViewerValue(NodePath Path, int Parent, string? Text, bool Limited)
+{
+    public bool BoundaryLimited { get; init; }
+}
+public sealed record ViewerFragment(long Ordinal, IReadOnlyList<ViewerValue> Values, bool Limited)
+{
+    public bool BoundaryLimited { get; init; }
+}
 
 /// <summary>A verified document and its disposable navigation cache.</summary>
 public sealed class ViewerDocument : IDisposable
@@ -226,7 +232,9 @@ internal sealed class ViewerTape(FileStream events, FileStream offsets, long bud
                 limited |= clipped;
             }
         }
-        return new(ordinal, values, true);
+        // Only elements still open at the cut can have missing children or text.
+        foreach (int index in parents) values[index] = values[index] with { BoundaryLimited = true };
+        return new(ordinal, values, true) { BoundaryLimited = true };
     }
 
     private static void Check(bool valid)

@@ -23,6 +23,7 @@ internal sealed partial class ViewerSection
         _ordinal.Clear();
         _ordinal.InvalidInput = false;
         _record = _selectedPath = null;
+        _selectedRecord = null;
         _inspection = null;
         _firstRow = 1;
         _page = [];
@@ -33,7 +34,9 @@ internal sealed partial class ViewerSection
         _candidates.Items.Clear();
         _xmlMode.SelectedIndex = 0;
         _pageLabel.Text = "";
-        RenderActive();
+        RenderDetail();
+        RenderXml();
+        RenderStatistics();
     }
 
     private void PresentDocument(ViewerDocument document)
@@ -142,6 +145,7 @@ internal sealed partial class ViewerSection
     private void SetRecord(PathStatistics stats)
     {
         _record = stats;
+        _selectedRecord = null;
         _inspection = null;
         _firstRow = 1;
         _ordinal.InvalidInput = false;
@@ -176,6 +180,7 @@ internal sealed partial class ViewerSection
 
     private void SetColumns(PathStatistics[] columns)
     {
+        int selectedRow = _table.CurrentCell?.RowIndex ?? -1;
         _presenting = true;
         try
         {
@@ -191,6 +196,8 @@ internal sealed partial class ViewerSection
                 });
             BuildCells();
             _table.RowCount = _page.Length;
+            if (selectedRow >= 0 && selectedRow < _page.Length)
+                _table.CurrentCell = _table[Math.Min(1, _table.Columns.Count - 1), selectedRow];
         }
         finally { _presenting = false; }
     }
@@ -228,6 +235,42 @@ internal sealed partial class ViewerSection
             Read(record, first, ViewerDocument.PageSize, target ?? first, previewOnly: false);
     }
 
+    private void GoToRecord(long ordinal)
+    {
+        long row = ordinal - _firstRow;
+        if (row < 0 || row >= _page.Length)
+        {
+            ReadPage((ordinal - 1) / ViewerDocument.PageSize * ViewerDocument.PageSize + 1, ordinal);
+            return;
+        }
+        _presenting = true;
+        try { _table.CurrentCell = _table[Math.Min(1, _table.Columns.Count - 1), (int)row]; }
+        finally { _presenting = false; }
+        ShowRecord((int)row);
+    }
+
+    private void ShowRecord(int row)
+    {
+        if (_readCancel is { } old)
+        {
+            _pageVersion++;
+            _readCancel = null;
+            old.Cancel();
+            if (_current is { } document) ShowPageStatus(document, _page);
+        }
+        _inspection = _page[row];
+        _selectedRecord = _inspection.Ordinal;
+        _ordinal.InvalidInput = false;
+        _ordinal.Text = _inspection.Ordinal.ToString();
+        EnableNavigation();
+        RenderActive();
+    }
+
+    private void ShowPageStatus(ViewerDocument document, ViewerFragment[] fragments) =>
+        _status.Text = fragments.Any(fragment => fragment.Limited)
+            ? "Některé hodnoty nebo záznamy přesahují velikost výřezu. Omezení je uvedeno v detailu."
+            : $"Analýza dokončena · {FeedText.Bytes(document.Profile.Bytes)} · {document.Duration.TotalSeconds:N1} s";
+
     private void Read(PathStatistics path, long first, int count, long target, bool previewOnly)
     {
         if (_stopping || _current is not { } document) return;
@@ -263,11 +306,13 @@ internal sealed partial class ViewerSection
                     {
                         _table.RowCount = result.Length;
                         _inspection = null;
+                        _selectedRecord = null;
                         if (result.Length > 0)
                         {
                             int row = (int)Math.Clamp(target - first, 0, result.Length - 1);
                             _table.CurrentCell = _table[Math.Min(1, _table.Columns.Count - 1), row];
                             _inspection = result[row];
+                            _selectedRecord = _inspection.Ordinal;
                             _ordinal.Text = _inspection.Ordinal.ToString();
                         }
                         _table.Invalidate();
@@ -275,9 +320,7 @@ internal sealed partial class ViewerSection
                     finally { _presenting = false; }
                     _pageLabel.Text = $"{first:N0}–{first + result.Length - 1:N0} z {path.Occurrences:N0}";
                 }
-                _status.Text = result.Any(fragment => fragment.Limited)
-                    ? "Některé hodnoty nebo záznamy přesahují velikost výřezu. Omezení je uvedeno v detailu."
-                    : $"Analýza dokončena · {FeedText.Bytes(document.Profile.Bytes)} · {document.Duration.TotalSeconds:N1} s";
+                ShowPageStatus(document, result);
                 RenderActive();
             }
             catch (OperationCanceledException) { if (Current()) _status.Text = "Načítání bylo zrušeno."; }
@@ -300,18 +343,38 @@ internal sealed partial class ViewerSection
     private string Cell(int row, int col, bool compact)
     {
         if (col == 0) return _page[row].Ordinal.ToString();
-        if (!_cells[row].TryGetValue(_columns[col - 1].Path.Canonical, out var values))
-            return compact ? (_page[row].Limited ? "…?" : "—") : "";
-        if (!compact) return string.Join("\n", values);
-        string first = values[0].Length == 0 ? "(prázdné)" : ViewerPresentation.Short(values[0], 100);
-        return values.Count == 1 ? first : $"{first}  [{(_page[row].Limited ? "≥" : "")}{values.Count}×]";
+        string path = _columns[col - 1].Path.Canonical;
+        _cells[row].TryGetValue(path, out var cell);
+        int count = cell?.Values.Count ?? 0;
+        bool mayHaveMore = _page[row].BoundaryLimited && CouldHaveMore(path, count);
+        if (cell is null)
+            return mayHaveMore ? ViewerPresentation.UnknownMark : compact ? "—" : "[Chybí]";
+
+        string warning = (cell.Truncated ? ViewerPresentation.TruncatedMark : "") +
+            (mayHaveMore ? ViewerPresentation.PartialListMark : cell.BoundaryLimited ? ViewerPresentation.PartialMark : "");
+        if (!compact) return warning + string.Join("\n", cell.Values);
+        string first = cell.Values[0].Length == 0 && !cell.BoundaryLimited ? "(prázdné)" : ViewerPresentation.Short(cell.Values[0], 100);
+        return warning + first + (count == 1 && !mayHaveMore ? "" : $"  [{(mayHaveMore ? "≥" : "")}{count}×]");
+    }
+
+    private bool CouldHaveMore(string path, int count)
+    {
+        // Structural maxima are upper bounds even when several ancestors can repeat.
+        long maximum = 1;
+        while (path != _record!.Path.Canonical)
+        {
+            var item = _stats[path];
+            maximum = Math.Min(count + 1L, maximum * item.Maximum);
+            path = MappingRules.ParentPath(item.Path);
+        }
+        return maximum > count;
     }
 
     private void CopyCells()
     {
         var selection = _table.SelectedCells.Cast<DataGridViewCell>().Where(cell => cell.RowIndex < _page.Length).ToArray();
         if (selection.Length == 0) return;
-        if (selection.Length == 1) { Copy(Cell(selection[0].RowIndex, selection[0].ColumnIndex, compact: false)); return; }
+        if (selection.Length == 1) { Copy(Cell(selection[0].RowIndex, selection[0].ColumnIndex, compact: false), allowEmpty: true); return; }
         var rows = selection.Select(cell => cell.RowIndex).Distinct().Order().ToArray();
         var columns = selection.Select(cell => cell.ColumnIndex).Distinct().OrderBy(col => _table.Columns[col].DisplayIndex).ToArray();
         var chosen = selection.Select(cell => (cell.RowIndex, cell.ColumnIndex)).ToHashSet();
@@ -325,10 +388,14 @@ internal sealed partial class ViewerSection
         }
     }
 
-    private void Copy(string text)
+    private void Copy(string text, bool allowEmpty = false)
     {
-        if (text.Length == 0) return;
-        try { Clipboard.SetText(text); }
+        if (text.Length == 0 && !allowEmpty) return;
+        try
+        {
+            if (text.Length == 0) Clipboard.Clear();
+            else Clipboard.SetText(text);
+        }
         catch (System.Runtime.InteropServices.ExternalException) { _status.Text = "Schránka je právě nedostupná."; }
     }
 
@@ -353,13 +420,16 @@ internal sealed partial class ViewerSection
         {
             var path = fragment.Values[0].Path;
             _detailLabel.Text = $"Výskyt {fragment.Ordinal:N0} · {ViewerPresentation.Short(CompactPath(path), 94)}" +
-                (fragment.Limited ? " · omezený výřez" : "");
+                (fragment.BoundaryLimited ? " · omezený výřez, může chybět část obsahu" :
+                    fragment.Limited ? " · obsahuje zkrácené hodnoty" : "");
             _detailLabel.AccessibleDescription = FullPath(path);
             var nodes = new List<TreeNode>(fragment.Values.Count);
             foreach (var value in fragment.Values)
             {
                 string summary = value.Text is null ? "" : "  " + ViewerPresentation.Short(value.Text.Replace("\r", "␍").Replace("\n", "↵"), 84);
-                var node = new TreeNode(CompactName(value.Path) + summary + (value.Limited ? " …" : "")) { Tag = value };
+                string warning = value.Limited ? ViewerPresentation.TruncatedMark :
+                    value.BoundaryLimited ? ViewerPresentation.PartialMark : "";
+                var node = new TreeNode(warning + CompactName(value.Path) + summary) { Tag = value };
                 if (value.Parent < 0) _detail.Nodes.Add(node);
                 else nodes[value.Parent].Nodes.Add(node);
                 nodes.Add(node);

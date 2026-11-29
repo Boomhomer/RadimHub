@@ -29,6 +29,7 @@ internal sealed partial class ViewerSection : ExplorerSectionView
     private readonly FluentTextBox _detailValue = ExplorerUi.TextBox("ViewerDetailValue", height: 84);
     private readonly FluentTextBox _detailPath = ExplorerUi.TextBox("ViewerDetailPath");
     private readonly FluentButton _cancel = ExplorerUi.Button("Zrušit", "ViewerCancel", 80);
+    private readonly FluentButton _closeDocument = ExplorerUi.Button("Zavřít dokument", "ViewerCloseDocument", 138);
     private readonly FluentButton _snapshot = ExplorerUi.Button("Snapshot…", "ViewerOpenSnapshot", 100);
     private readonly FluentButton _fields = ExplorerUi.Button("Sloupce…", "ViewerColumns", 100);
     private readonly FluentButton _first = ExplorerUi.Button("První", "ViewerFirst", 56);
@@ -54,8 +55,9 @@ internal sealed partial class ViewerSection : ExplorerSectionView
     private PathStatistics? _record, _selectedPath;
     private PathStatistics[] _availableFields = [], _columns = [];
     private ViewerFragment[] _page = [];
-    private Dictionary<string, List<string>>[] _cells = [];
+    private Dictionary<string, ViewerCell>[] _cells = [];
     private ViewerFragment? _inspection;
+    private long? _selectedRecord;
     private long _firstRow = 1, _generation, _pageVersion;
     private bool _dark, _settingPath, _presenting, _stopping, _choosingSnapshot;
     private Task _opening = Task.CompletedTask, _reading = Task.CompletedTask;
@@ -72,7 +74,7 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         var file = ExplorerUi.Button("Soubor…", "ViewerOpenFile", 92, primary: true);
         var source = ExplorerUi.Button("URL / zdroj…", "ViewerOpenSource", 116);
         var toggle = ExplorerUi.Button("Skrýt strom", "ViewerToggleTree", 110);
-        tools.Controls.AddRange([file, source, _snapshot, toggle, _cancel]);
+        tools.Controls.AddRange([file, source, _snapshot, toggle, _cancel, _closeDocument]);
         file.Click += (_, _) =>
         {
             using var picker = new OpenFileDialog { Filter = "XML a archivy|*.xml;*.zip;*.gz;*.gzip|Všechny soubory|*.*" };
@@ -83,6 +85,7 @@ internal sealed partial class ViewerSection : ExplorerSectionView
             if (SourceEditor.Show(this, null, _dark, SourceKind.Http) is { } draft) OpenSource(draft.Source, draft.Secret);
         };
         _snapshot.Click += async (_, _) => await ChooseSnapshot();
+        _closeDocument.Click += async (_, _) => await CloseDocument();
         toggle.Click += (_, _) =>
         {
             _split.Panel1Collapsed = !_split.Panel1Collapsed;
@@ -113,6 +116,7 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         _tabs.SelectedIndexChanged += (_, _) => RenderActive();
         _document.Name = "ViewerDocument";
         _status.Name = "ViewerStatus";
+        _detailLabel.Name = "ViewerDetailLabel";
         Append(tools);
         Append(_document);
         Append(_split, fill: true);
@@ -161,13 +165,12 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         _ordinal.AccessibleName = "Pořadové číslo záznamu";
         _ordinal.Margin = new(0, 0, 6, 4);
         paging.Controls.AddRange([_first, _previous, _next, _last, _ordinal, _jump, _pageLabel]);
-        _first.Click += (_, _) => ReadPage(1);
+        _first.Click += (_, _) => GoToRecord(1);
         _previous.Click += (_, _) => ReadPage(Math.Max(1, _firstRow - ViewerDocument.PageSize));
         _next.Click += (_, _) => ReadPage(_firstRow + ViewerDocument.PageSize);
         _last.Click += (_, _) =>
         {
-            if (_record is not null) ReadPage((_record.Occurrences - 1) / ViewerDocument.PageSize * ViewerDocument.PageSize + 1,
-                _record.Occurrences);
+            if (_record is not null) GoToRecord(_record.Occurrences);
         };
         _jump.Click += (_, _) => Jump();
         _ordinal.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Jump(); } };
@@ -185,8 +188,7 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         _table.CellEnter += (_, e) =>
         {
             if (_presenting || e.RowIndex < 0 || e.RowIndex >= _page.Length) return;
-            _inspection = _page[e.RowIndex];
-            RenderActive();
+            ShowRecord(e.RowIndex);
         };
         _table.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0 && e.RowIndex < _page.Length) _tabs.SelectedIndex = 1; };
         _table.KeyDown += (_, e) =>
@@ -217,7 +219,7 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         _detail.AfterSelect += (_, e) =>
         {
             var value = e.Node?.Tag as ViewerValue;
-            _detailValue.Text = value?.Text ?? "";
+            _detailValue.Text = value is { Limited: true } ? ViewerPresentation.TruncatedMark + value.Text : value?.Text ?? "";
             _detailPath.Text = value is null ? "" : FullPath(value.Path);
         };
         _detail.NodeMouseClick += (_, e) => { if (e.Button == MouseButtons.Right) _detail.SelectedNode = e.Node; };
@@ -263,7 +265,7 @@ internal sealed partial class ViewerSection : ExplorerSectionView
             return;
         }
         _ordinal.InvalidInput = false;
-        ReadPage((value - 1) / ViewerDocument.PageSize * ViewerDocument.PageSize + 1, value);
+        GoToRecord(value);
     }
 
     private void EnableNavigation()
@@ -271,10 +273,13 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         bool ready = _record is not null;
         _fields.Enabled = ready && _availableFields.Length != 0;
         _candidates.Enabled = _current is not null && _candidates.Items.Count > 0;
-        _first.Enabled = _previous.Enabled = ready && _firstRow > 1;
-        _next.Enabled = _last.Enabled = _record is not null && _firstRow + ViewerDocument.PageSize <= _record.Occurrences;
+        _first.Enabled = ready && _selectedRecord is > 1;
+        _last.Enabled = _record is not null && _selectedRecord is long ordinal && ordinal < _record.Occurrences;
+        _previous.Enabled = ready && _firstRow > 1;
+        _next.Enabled = _record is not null && _firstRow + ViewerDocument.PageSize <= _record.Occurrences;
         _jump.Enabled = _ordinal.Enabled = ready;
         _cancel.Enabled = _openCancel is not null || _readCancel is not null;
+        _closeDocument.Enabled = _current is not null || _openCancel is not null;
     }
 
     public override void ApplyTheme(ControlTokens colors, bool dark)
