@@ -26,8 +26,7 @@ internal sealed class ConverterSettingsPanel : Panel
     internal ImageBatchSettings Settings { get; private set; } = new();
     // The basic and advanced surfaces own different controls, but every value
     // still goes through this single settings builder. No synchronized copies.
-    internal FlowLayoutPanel Basic { get; } = new() { Name = "BasicSettings", Dock = DockStyle.Fill,
-        FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new(16, 8, 12, 16) };
+    internal ModuleSidebarStack Basic { get; } = new() { Name = "BasicSettings" };
     internal event EventHandler? SettingsChanged;
     internal event EventHandler? DraftChanged;
     private readonly Label _dimensions = new ConverterLabel { AutoSize = true, MaximumSize = new(380, 0) };
@@ -103,7 +102,7 @@ internal sealed class ConverterSettingsPanel : Panel
         var label = new ConverterLabel { Text = caption, AutoSize = true, Margin = new(0, 10, 0, 6) };
         control.AccessibleName = caption; _captions.Add(control, label);
         if (surface == this) { Add(label); Add(control); }
-        else { control.Width = 228; control.Margin = new(0, 0, 0, 12); surface.Controls.Add(label); surface.Controls.Add(control); }
+        else { control.Margin = new(0, 0, 0, 12); surface.Controls.Add(label); surface.Controls.Add(control); }
     }
     private void Add(Control control)
     {

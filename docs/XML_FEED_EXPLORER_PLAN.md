@@ -19,7 +19,8 @@
 | E Update Engine | B–D1 | ruční a plánované úlohy, rozsah jeden/výběr/skupina/vše, staging a úklid | paralelní požadavky na feed se sloučí, pád v každém bodě obnoví konzistentní stav, stará generace dostupná při chybě |
 | E1 Update Engine Hardening | E | rozpočty kontroly, potvrzování souborových signálů a zrušitelná retence | cílené regrese a nezávislé review |
 | F1 Module Foundation & UI Shell | E1 | registrace, modulová identita, navigace, přehled a životnost plánovače | bezpečné zavření, UI bez blokování, oba motivy, DPI a snímky Hero/Background/Compact |
-| F2 Feed Library & Update Management | F1 | registrace zdrojů, skupiny, pravidla aktualizací, fronta a historie | práce nad skutečným katalogem a správa pokusů přes E1 |
+| F1.1 Unified Module Layout & Sidebar | F1 | společná šířka, branding, motiv a navigační stavy v Controls pro všechny tři moduly | nezávislé review a uživatelské schválení šesti snímků a sestavení win-x64 |
+| F2 Feed Library & Update Management | schválená F1.1 | registrace zdrojů, skupiny, pravidla aktualizací, fronta a historie | práce nad skutečným katalogem a správa pokusů přes E1 |
 | F3 Universal XML Viewer | F2 | virtuální strom, tabulka a XML zdroj | velké dokumenty lze stránkovat a přejít na zdrojový záznam |
 | F4 Visual Mapping Editor | F3 | editor revizí a kontrola kompatibility | lze ověřit změnu struktury a zvolit kontext mapování |
 | F5 Search & Record Detail | F3–F4 | hledání, stránkování a detail záznamu | úplnost pokrytí je viditelná a výsledek lze dohledat ve zdroji |

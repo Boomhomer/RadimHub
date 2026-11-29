@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using RadimHub.Contracts;
+using RadimHub.Controls;
 using RadimHub.Core;
 using RadimHub.ImageProcessing;
 using RadimHub.Modules.ImageConverter;
@@ -72,7 +73,7 @@ internal static class ImageWorkspaceTests
         using var s = new Session();
         Check(s.List.VirtualMode && s.List.View == View.Details && s.List.Columns.Count == 7 && s.List.MultiSelect);
         Check(!Find<Button>(s.View, "StartBatch").Enabled && !All(s.View).OfType<Button>().Any(b => b.Text.Contains("ukázkovou")));
-        Check(All(s.View).OfType<ConverterBrandPanel>().Single().AccessibleRole == AccessibleRole.Graphic);
+        Check(All(s.View).Single(control => control.Name == "ModuleBrandArtwork").AccessibleRole == AccessibleRole.Graphic);
         Check(s.Module.Info.Version == ComponentVersion.Of(typeof(ImageConverterModule)) &&
             !typeof(ImageSourceCatalog).Assembly.GetReferencedAssemblies().Any(a => a.Name!.Contains("Windows.Forms")));
     }
@@ -354,7 +355,7 @@ internal static class ImageWorkspaceTests
         foreach (Control control in All(s.View).Where(c => c.Parent is not UpDownBase && c is Button or TextBox or ComboBox or NumericUpDown or CheckBox or ListView))
             Check(!string.IsNullOrWhiteSpace(control.AccessibleName), "Unnamed control: " + control.Name);
         Check(s.List.Width > 350 && s.List.Height > 55 && s.View.Controls.Count == 1);
-        Check(All(s.View).OfType<ConverterBrandPanel>().Single().TabStop == false);
+        Check(!All(s.View).Single(control => control.Name == "ModuleBrandArtwork").TabStop);
         Check(s.View.RectangleToClient(s.List.RectangleToScreen(s.List.ClientRectangle)).Right <= s.View.Width);
         Check(s.List.CanSelect && s.List.TabStop);
     }
@@ -368,7 +369,7 @@ internal static class ImageWorkspaceTests
             s.View.Scale(new SizeF(scale, scale)); s.Shell.ClientSize = new((int)(1200 * scale), (int)(800 * scale));
             s.Shell.PerformLayout(); Application.DoEvents();
             var root = s.View.Controls.OfType<TableLayoutPanel>().Single();
-            Check(Math.Abs(root.ColumnStyles[0].Width - 264 * scale) <= 2, "Sidebar logical width did not scale");
+            Check(Math.Abs(root.ColumnStyles[0].Width - ModuleLayoutTokens.SidebarWidth * scale) <= 2, "Sidebar logical width did not scale");
             Check(s.List.Width >= 350 * scale && s.List.Height >= 55 * scale && s.View.Controls.Count == 1, "Layout collapsed");
         }
     }

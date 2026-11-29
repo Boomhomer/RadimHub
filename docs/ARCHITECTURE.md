@@ -98,9 +98,12 @@ Nový modul:
 6. Definovat vizuální profil podle [designového standardu modulů](MODULE_DESIGN_GUIDELINES.md).
 
 Prezentační profily a vektorové kresby jsou sdílené zdrojově v
-`src/Shared/VisualIdentity/` přes Compile/Link. Nevytvářejí další runtime
-knihovnu ani veřejné modulové API. Shell používá své adaptéry; modul vlastní
-svůj ovládací prvek a jeho motiv. Podrobnosti kompromisu popisuje designový standard.
+`src/Shared/VisualIdentity/` přes Compile/Link. Shell používá svůj adaptér
+pro domovské karty, `RadimHub.Controls` poskytuje `ModuleSidebar`,
+`ModuleBrandHeader`, `ModuleSidebarStack` a `ModuleNavigationItem`.
+Modul vytváří sidebar a dodává obsah, identitu a aktuální motiv. Contracts
+ani Shell nepotřebují novou službu nebo změnu modulového API.
+[Rozložení F1.1](XML_FEED_EXPLORER_PHASE_F1_1.md)
 
 Integrovaný Rozcestník 1.11.0 finalizuje tento standard beze změny modulového API
 nebo schématu 4. Jeden modul má jednu společnou grafickou identitu a tři režimy:

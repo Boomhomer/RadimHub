@@ -3,6 +3,7 @@ using System.Drawing.Imaging;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using RadimHub.Contracts;
+using RadimHub.Controls;
 using RadimHub.Core;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Rozcestnik;
@@ -22,10 +23,10 @@ internal static class ModuleDesignTests
             ArtworkRegressionTests.Register(run);
             return;
         }
-        run("UI: sidebar uses accessible vector mark, original texts and original tray icon", Sidebar);
+        run("UI: sidebar uses accessible vector artwork, title, caption and original tray icon", Sidebar);
         run("UI: module identity follows themes without rebuilding workspace or changing data", State);
         run("UI: sidebar mark, labels and navigation fit minimum and wide windows", Layout);
-        run("UI: subtle network stays on the right and keeps sidebar text readable", Background);
+        run("UI: the network has a separate area above readable sidebar text", Illustration);
         if (screenshots is not null) run("UI: actual sidebar, workspace and home card captures", () => Screenshots(screenshots));
     }
     private static void Check(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
@@ -67,7 +68,7 @@ internal static class ModuleDesignTests
         int extent = (int)Math.Ceiling(44 * scale);
         var bitmap = new Bitmap(extent, extent);
         using Graphics g = Graphics.FromImage(bitmap);
-        g.Clear(dark ? ModulePalette.Dark.Sidebar : ModulePalette.Light.Surface);
+        g.Clear(ControlTokens.For(dark).Panel);
         object profile = Identity(assembly, id); Type type = profile.GetType();
         Color ink = (Color)type.GetMethod("Ink")!.Invoke(profile, [dark])!;
         Color accent = (Color)type.GetMethod("AccentFor")!.Invoke(profile, [dark])!;
@@ -83,7 +84,7 @@ internal static class ModuleDesignTests
         {
             using Bitmap shell = Draw(Consumers[0], id, dark, scale);
             using Bitmap module = Draw(id == "XmlFeedExplorer" ? Consumers[3] : Consumers[1], id, dark, scale);
-            Color background = dark ? ModulePalette.Dark.Sidebar : ModulePalette.Light.Surface;
+            Color background = ControlTokens.For(dark).Panel;
             object profile = Identity(Consumers[1], id);
             Color ink = (Color)profile.GetType().GetMethod("Ink")!.Invoke(profile, [dark])!;
             Color accent = (Color)profile.GetType().GetMethod("AccentFor")!.Invoke(profile, [dark])!;
@@ -128,10 +129,10 @@ internal static class ModuleDesignTests
     private static void Sidebar()
     {
         using var session = new Session();
-        ModuleBrandMark mark = session.Mark; Control header = mark.Parent!;
+        Control mark = session.Mark; Control header = mark.Parent!;
         Check(!Descendants(header).OfType<PictureBox>().Any(), "Historical sidebar bitmap is still shown");
         Check(typeof(Form1).GetField("_applicationLogo", BindingFlags.Instance | BindingFlags.NonPublic) is null, "Sidebar still loads an unused historical bitmap");
-        Check(Descendants(header).OfType<Label>().Any(label => label.Text == "ROZCESTNÍK") &&
+        Check(Descendants(header).OfType<Label>().Any(label => label.Text == "Rozcestník") &&
             Descendants(header).OfType<Label>().Any(label => label.Text == "Vše důležité po ruce"), "Brand text changed");
         Check(!mark.TabStop && mark.AccessibilityObject.Role == AccessibleRole.Graphic && mark.AccessibleName!.Contains("Rozcestník"), "Mark is not accessible");
         using Icon original = AppIcon.Create(); using Bitmap expected = original.ToBitmap();
@@ -151,10 +152,9 @@ internal static class ModuleDesignTests
             HubHeader headerBar = Descendants(session.Shell).OfType<HubHeader>().Single();
             Check(headerBar.Controls.OfType<Label>().Any(label => label.Visible && label.Text == $"v{version}") &&
                 headerBar.AccessibleName == $"Rozcestník, verze {version}", "Workspace header version is stale");
-            Check(ReferenceEquals(mark, session.Mark), "Version display/navigation recreated the compact mark");
-            Check(mark.BackColor == ModulePalette.For(theme).Sidebar && mark.ForeColor == ModuleVisualProfile.For("Rozcestnik").Highlight,
-                "Mark does not follow the actual dark sidebar surface");
-            Check(Ratio(mark.ForeColor, mark.BackColor) >= 4.5, "Sidebar stroke contrast too low");
+            Check(ReferenceEquals(mark, session.Mark), "Version display/navigation recreated the artwork");
+            Check(mark.BackColor == ControlTokens.For(theme == HubTheme.Dark).Panel,
+                "Artwork does not follow the sidebar surface");
             using var rendered = new Bitmap(mark.Width, mark.Height); mark.DrawToBitmap(rendered, mark.ClientRectangle);
             Check(Enumerable.Range(0, rendered.Width).Any(x => rendered.GetPixel(x, rendered.Height / 2).ToArgb() != mark.BackColor.ToArgb()), "Sidebar mark is blank");
         }
@@ -166,43 +166,24 @@ internal static class ModuleDesignTests
             if (first.GetPixel(x, y).ToArgb() != second.GetPixel(x, y).ToArgb()) return false;
         return true;
     }
-    private static void Background()
+    private static void Illustration()
     {
         using var session = new Session();
-        var panel = (ModuleBrandPanel)session.Mark.Parent!;
-        foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
+        Control artwork = session.Mark;
+        Control header = artwork.Parent!;
+        foreach (HubTheme theme in Enum.GetValues<HubTheme>())
         {
             session.Shell.SetTheme(theme);
-            Check(ReferenceEquals(panel, session.Mark.Parent) && panel.BackgroundImage is null, "Background replaced the panel or uses a bitmap");
-            using Bitmap window = Capture(session.Shell);
-            Rectangle bounds = session.Shell.RectangleToClient(panel.RectangleToScreen(panel.ClientRectangle));
-            using Bitmap rendered = window.Clone(bounds, PixelFormat.Format32bppArgb);
-            float scale = panel.DeviceDpi / 96f;
-            var points = new List<Point>();
-            for (int y = (int)(58 * scale); y < rendered.Height; y++)
-            for (int x = 0; x < rendered.Width; x++)
-            {
-                Color pixel = rendered.GetPixel(x, y);
-                if (pixel.G > panel.BackColor.G + 6) points.Add(new(x, y));
-            }
-            Check(points.Count > 60 * scale * scale && points.Min(p => p.X) >= rendered.Width / 2 &&
-                points.Max(p => p.X) - points.Min(p => p.X) > 55 * scale &&
-                points.Max(p => p.Y) - points.Min(p => p.Y) > 25 * scale,
-                "Sidebar network disappeared or extends outside its decorative region");
-            // Render only the panel's actual background to measure contrast beneath
-            // every label, without counting the label's foreground pixels as background.
-            using var background = new Bitmap(panel.Width, panel.Height); using Graphics g = Graphics.FromImage(background);
-            typeof(ModuleBrandPanel).GetMethod("OnPaintBackground", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .Invoke(panel, [new PaintEventArgs(g, panel.ClientRectangle)]);
-            foreach (Label label in panel.Controls.OfType<Label>())
-            for (int y = label.Top; y < label.Bottom; y++) for (int x = label.Left; x < label.Right; x++)
-                Check(Ratio(label.ForeColor, background.GetPixel(x, y)) >= 4.5, "Artwork reduces header text contrast");
+            Check(ReferenceEquals(header, session.Mark.Parent), "Theme switch replaced the header");
+            foreach (Label label in header.Controls.OfType<Label>())
+                Check(!label.Bounds.IntersectsWith(artwork.Bounds) && Ratio(label.ForeColor, header.BackColor) >= 4.5,
+                    "Artwork overlaps a header label or its text has low contrast");
         }
     }
     private static void State()
     {
         using var session = new Session();
-        ModuleBrandMark mark = session.Mark; Form1 view = session.View;
+        Control mark = session.Mark; Form1 view = session.View;
         Control brandPanel = mark.Parent!;
         TextBox search = Field<TextBox>(view, "_searchBox"); search.Text = "Dokumentace";
         FlowLayoutPanel groups = Field<FlowLayoutPanel>(view, "_groupsPanel");
@@ -223,12 +204,12 @@ internal static class ModuleDesignTests
         foreach (Size size in new[] { session.Shell.MinimumSize, new Size(1280, 920), new Size(1600, 1000) })
         {
             session.Shell.Size = size; session.Shell.PerformLayout(); Application.DoEvents();
-            ModuleBrandMark mark = session.Mark; Control header = mark.Parent!;
+            Control mark = session.Mark; Control header = mark.Parent!;
             Check(header.ClientRectangle.Contains(mark.Bounds), "Sidebar mark clipped");
             foreach (Label label in header.Controls.OfType<Label>())
                 Check(header.ClientRectangle.Contains(label.Bounds) && !label.Bounds.IntersectsWith(mark.Bounds), "Sidebar text clipped or overlaps mark");
             var root = session.View.Controls.OfType<TableLayoutPanel>().Single();
-            Check(Math.Abs(root.ColumnStyles[0].Width - 236 * session.View.DeviceDpi / 96f) <= 1, "Sidebar width changed");
+            Check(Math.Abs(root.ColumnStyles[0].Width - ModuleLayoutTokens.SidebarWidth * session.View.DeviceDpi / 96f) <= 1, "Sidebar width changed");
             Check(session.View.ClientRectangle.Contains(session.View.RectangleToClient(mark.RectangleToScreen(mark.ClientRectangle))), "Brand is outside the module workspace");
             foreach (string name in new[] { "_searchBox", "_groupsPanel", "_gridViewButton", "_listViewButton", "_condensedViewButton", "_sortButton" })
             {
@@ -413,7 +394,7 @@ internal static class ModuleDesignTests
                 bitmap.Save(System.IO.Path.Combine(directory, "module-cards-" + suffix + ".png"), ImageFormat.Png);
             }
             session.Shell.OpenModule("ImageConverter");
-            Control converterBrand = Descendants(session.Shell).Single(item => item.Name == "ConverterBrand");
+            Control converterBrand = Descendants(session.Shell).OfType<ModuleBrandHeader>().Single(item => item.Visible);
             using (Bitmap bitmap = Capture(session.Shell))
             {
                 Rectangle bounds = session.Shell.RectangleToClient(converterBrand.RectangleToScreen(converterBrand.ClientRectangle));
@@ -429,7 +410,7 @@ internal static class ModuleDesignTests
             {
                 graphics.Clear(ShellPalette.For(theme).Canvas);
                 graphics.DrawString("Hero – domovská karta", font, text, 16, 12);
-                graphics.DrawString("Background – sidebar", font, text, hero.Width + 32, 12);
+                graphics.DrawString("Artwork – sidebar", font, text, hero.Width + 32, 12);
                 graphics.DrawImageUnscaled(hero, 16, 40); graphics.DrawImageUnscaled(backdrop, hero.Width + 32, 40);
             }
             comparison.Save(System.IO.Path.Combine(directory, "artwork-comparison-" + suffix + ".png"), ImageFormat.Png);
@@ -446,7 +427,7 @@ internal static class ModuleDesignTests
         private ModuleHost Host { get; }
         public MainForm Shell { get; }
         public Form1 View => (Form1)Module.Screen;
-        public ModuleBrandMark Mark => Descendants(View).OfType<ModuleBrandMark>().Single();
+        public Control Mark => Descendants(View).Single(item => item.Name == "ModuleBrandArtwork");
         public Session()
         {
             Directory.CreateDirectory(_root); RozcestnikIntegrationTests.CreateFile(Path);

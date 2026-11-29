@@ -11,11 +11,10 @@ internal sealed class ExplorerWorkspace : UserControl
     private readonly CancellationTokenSource _lifetime;
     private readonly ExplorerSettings _settings;
     private readonly ModuleIdentity _identity = ModuleIdentity.For(XmlFeedExplorerModule.Id);
-    private readonly ExplorerBrand _brand = new();
     private readonly OverviewSection _overview = new();
     private readonly ExplorerSectionView[] _sections;
-    private readonly ExplorerNavigationButton[] _buttons;
-    private readonly TableLayoutPanel _navigation = new() { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new(10, 7, 10, 8), Margin = Padding.Empty };
+    private readonly ModuleNavigationItem[] _buttons;
+    private readonly ModuleSidebar _sidebar;
     private readonly Panel _page = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
     private readonly TableLayoutPanel _notice = new() { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 2, Margin = Padding.Empty, Padding = new(22, 5, 14, 5) };
     private readonly Label _status = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = Padding.Empty };
@@ -44,14 +43,13 @@ internal sealed class ExplorerWorkspace : UserControl
         _sections = [_overview, new LibrarySection(), new ViewerSection(), new MappingSection(),
             new SearchSection(), new AnalysisSection(), new TasksSection()];
         string[] glyphs = ["\uE80F", "\uE8B7", "\uE943", "\uE81E", "\uE721", "\uE9D2", "\uE9F5"];
-        _buttons = new ExplorerNavigationButton[_sections.Length];
-        _navigation.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        _navigation.RowStyles.Add(new RowStyle(SizeType.Absolute, 68));
-        _navigation.Controls.Add(_brand, 0, _navigation.RowCount++);
+        _buttons = new ModuleNavigationItem[_sections.Length];
+        var navigation = new ModuleSidebarStack { AccessibleName = "Sekce XML Feed Exploreru" };
+        _sidebar = new ModuleSidebar(new ModuleBrandHeader(XmlFeedExplorerModule.Id, "XML Feed Explorer"), navigation);
         for (int i = 0; i < _sections.Length; i++)
         {
             ExplorerSection section = (ExplorerSection)i;
-            var button = new ExplorerNavigationButton(_sections[i].AccessibleName!, glyphs[i])
+            var button = new ModuleNavigationItem(_sections[i].AccessibleName!, glyphs[i])
                 { TabIndex = i, Name = $"Navigate{section}" };
             button.Click += (_, _) =>
             {
@@ -61,11 +59,8 @@ internal sealed class ExplorerWorkspace : UserControl
                 _settingsWork = SaveSettingsAsync(_settingsWork, section);
             };
             _buttons[i] = button;
-            _navigation.RowStyles.Add(new RowStyle(SizeType.Absolute, 37));
-            _navigation.Controls.Add(button, 0, _navigation.RowCount++);
+            navigation.Controls.Add(button);
         }
-        _navigation.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        _navigation.RowCount++;
         _page.Controls.AddRange(_sections);
         _notice.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         _notice.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -87,10 +82,10 @@ internal sealed class ExplorerWorkspace : UserControl
         work.Controls.Add(_settingsWarning, 0, 1);
         work.Controls.Add(_page, 0, 2);
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 186));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, ModuleLayoutTokens.SidebarWidth));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.Controls.Add(_navigation, 0, 0);
+        layout.Controls.Add(_sidebar, 0, 0);
         layout.Controls.Add(work, 1, 0);
         Controls.Add(layout);
         _poll.Tick += (_, _) =>
@@ -126,7 +121,7 @@ internal sealed class ExplorerWorkspace : UserControl
         {
             bool selected = i == (int)section;
             _sections[i].Visible = selected;
-            _buttons[i].SelectSection(selected);
+            _buttons[i].IsSelected = selected;
         }
         UpdatePolling();
     }
@@ -282,14 +277,14 @@ internal sealed class ExplorerWorkspace : UserControl
         _colors = ControlTokens.For(dark);
         ForeColor = _colors.Text;
         BackColor = _colors.Canvas;
-        _navigation.BackColor = _notice.BackColor = _colors.Panel;
+        _notice.BackColor = _colors.Panel;
         _status.ForeColor = _noticeError ? _colors.Error : _colors.Muted;
         _settingsWarning.ForeColor = _colors.Muted;
         _retry.Accent = dark ? _identity.Accent : _identity.LightInk;
         _retry.ForeColor = dark ? Color.Black : Color.White;
         _retry.Invalidate();
-        _brand.ApplyTheme(_colors, dark);
-        foreach (var button in _buttons) button.ApplyTheme(_colors, _identity.AccentFor(dark), _identity.Ink(dark));
+        _sidebar.ApplyTheme(dark);
+        foreach (var button in _buttons) button.ApplyTheme(XmlFeedExplorerModule.Id, dark);
         foreach (var section in _sections) section.ApplyTheme(_colors, dark);
     }
 

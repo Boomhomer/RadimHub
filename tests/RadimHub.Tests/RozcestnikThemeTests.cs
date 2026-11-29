@@ -128,7 +128,7 @@ internal static class RozcestnikThemeTests
             Check(Ratio(p.AccentText, p.Accent) >= 4.5, "Low primary/selected contrast");
             Check(Ratio(p.AccentText, p.AccentPressed) >= 4.5, "Low primary pressed contrast");
             Check(Ratio(p.TextMuted, p.SurfaceHover) >= 3, "Low action icon hover contrast");
-            Check(Ratio(p.SidebarText, p.SidebarSelected) >= 4.5, "Low sidebar selection contrast");
+            Check(Ratio(p.Text, p.SurfaceMuted) >= 4.5, "Low sidebar selection contrast");
             foreach (RoundedPanel card in Field<IList>(session.View, "_displayedItemControls"))
             {
                 Check(Same(card.BackColor, p.Surface) && Same(card.GradientColor, p.Surface), "Item retained a light/pastel surface");

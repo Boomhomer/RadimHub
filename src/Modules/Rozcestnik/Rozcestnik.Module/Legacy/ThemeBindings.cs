@@ -86,9 +86,6 @@ internal static partial class UiTheme
                     if (!Bindings.TryGetValue(field.Content, out _))
                     { field.Content.BackColor = p.Surface; field.Content.ForeColor = p.Text; }
                     break;
-                case NavigationButton navigation:
-                    navigation.BackColor = p.Sidebar; navigation.ForeColor = p.SidebarText;
-                    break;
                 case PillLabel pill:
                     pill.FillColor = p.SurfaceMuted; pill.BorderColor = p.Border; pill.ForeColor = p.TextMuted;
                     break;

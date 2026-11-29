@@ -28,11 +28,4 @@ internal sealed record ModulePalette(bool IsDark)
     public Color AccentText => IsDark ? Canvas : Color.White;
     public Color AccentInk => AccentHover;
     public Color Danger => Tokens.Error;
-    // The sidebar deliberately keeps a dark surface in both themes.
-    public Color Sidebar => Hex(0x172A3B);
-    public Color SidebarHover => Hex(0x243F53);
-    public Color SidebarSelected => Hex(0x28566A);
-    public Color SidebarText => Hex(0xF2F5F7);
-    public Color SidebarMuted => Hex(0xACBDCB);
-    public Color SidebarAccent => Hex(0x70DDD0);
 }

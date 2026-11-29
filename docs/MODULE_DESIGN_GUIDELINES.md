@@ -35,13 +35,13 @@ Hero, Background a Compact. Referencí vizuální výraznosti je Image Converter
 
 ## Modulový artwork – jednotný vizuální jazyk
 
-Každý modul povinně odvozuje hero, sidebar (Background) a compact z jednoho
+Každý modul odvozuje velkou ilustraci, dekorativní pozadí a kompaktní značku z jednoho
 vlastního tematického motivu. Vychází ze sdíleného rendereru a komponent Shellu.
 Lehký styl Fluent / Microsoft 365 využívá vzdušnou geometrii, jemné konzistentní
 linky, průsvitné vrstvy a střídmý akcent sladěný s aktuálním tématem Shellu.
-Hero má největší prostor pro detail. V sidebaru míříme přibližně na 20–35 %
-optické výraznosti hero; hodnotí se celková kompozice, velikost a kontrast.
-Compact redukuje motiv na okamžitě rozpoznatelný symbol.
+Domovská karta i hlavička sidebaru vykreslují Hero ve vyhrazené ploše.
+Compact redukuje motiv na symbol pro malé povrchy. Background slouží jako
+dekorativní režim tam, kde ho pracovní plocha potřebuje.
 
 Před dokončením každého modulu musí review potvrdit shodu s tímto standardem.
 Porovnej všechny tři reprezentace s existujícími moduly v Dark i Light,
@@ -65,7 +65,8 @@ původní tray ikona Rozcestníku se touto změnou sidebaru nenahrazuje.
 | --- | --- |
 | Akcent | Hlavní rozpoznávací barva a vhodná varianta pro světlý povrch |
 | Velká ilustrace | Motiv domovské karty vyjadřující účel modulu |
-| Background | Subtilní kresba téhož motivu v brand panelu |
+| Sidebar | Vlastní oblast pro Hero nad názvem modulu |
+| Background | Volitelná méně výrazná kresba téhož motivu |
 | Kompaktní značka | Zjednodušená verze téhož motivu pro malé rozměry |
 | Tmavá varianta | Čitelné obrysy, výplně a akcenty na tmavém povrchu |
 | Světlá varianta | Tmavší kresba s dostatečným kontrastem na světlém povrchu |
@@ -79,12 +80,12 @@ a komponentu `ModuleCard`.
 
 ## 3. Jediná geometrie a tři režimy
 
-**Hero** je velká ilustrace domovské karty. Může obsahovat prostorovou kompozici, další spojnice, jemné
+**Hero** je ilustrace domovské karty a hlavičky sidebaru. Může obsahovat prostorovou kompozici, další spojnice, jemné
 dekorace, průsvitné vrstvy nebo detaily uzlů. Musí zůstat oddělená od textů,
 čísel verze a akcí karty. Nepřidává ovládací prvky ani vlastní časovače.
 
-**Background** je jemná dekorativní kresba za obsahem brand panelu nebo vhodné
-části pracovní plochy. Používá stejnou síť, jinou velikost a nižší opacitu.
+**Background** je jemná dekorativní kresba ve vhodné části pracovní plochy.
+Používá stejný motiv, jinou velikost a nižší opacitu.
 Může použít vyplnění plochy s částečným ořezem; vždy musí respektovat clip
 panelu. Texty chrání umístění kresby a prolnutí do podkladu. Nenahrazuje se
 samostatnou druhou ikonou ani bitmapovým pozadím.
@@ -130,11 +131,11 @@ Image Converter používá vrstvy fotografií na kartě i v brand panelu.
 
 ## 5. Tmavý a světlý motiv
 
-Volba barev se řídí skutečným podkladem, nikoli pouze globálním přepínačem.
-Rozcestník si ponechává tmavý sidebar `#172A3B` v obou motivech. Jeho značka
-proto v obou případech používá světlé tyrkysové obrysy a tyrkysovou výplň.
-Na světlém povrchu se používá tmavší varianta profilu. Pozadí pracovní plochy
-zůstává `#101D2B` / `#F4F7FA` podle motivu.
+Sidebar používá neutrální `ControlTokens.Panel` a pro zvýraznění
+`ControlTokens.Raised` v obou motivech. Sdílená hlavička vybírá odstíny
+z `ModuleIdentity` podle povrchu. Název používá `Text`, podtitul `Muted`.
+Modulový akcent zvýrazňuje ilustraci, výběr a focus. Barvy úspěchu,
+varování a chyby patří příslušnému stavu.
 
 Změna motivu aktualizuje barvy a invaliduje kresbu. Nesmí vytvářet novou
 pracovní plochu, resetovat hledání, skupiny nebo scroll, restartovat metadata
@@ -143,17 +144,33 @@ ani vyvolávat uložení dat. Vzhled si každý modul nadále spravuje svým
 
 ## 6. Umístění a rozložení
 
-Modul se sidebarem umístí kompaktní značku do jeho hlavičky nebo úvodní části.
-Modul bez sidebaru ji může umístit do přirozené hlavičky pracovní plochy.
-Nevytváří se globální sidebar RadimHubu ani povinný jednotný layout modulů.
+Modul se sidebarem použije `ModuleSidebar` a `ModuleBrandHeader` z
+`RadimHub.Controls`. Brand má samostatný řádek pro proporcionálně vykreslenou
+ilustraci a oddělené řádky pro název a případný podtitul. Artwork má roli Graphic
+a nepatří do pořadí Tab. Modul bez sidebaru může využít společnou hlavičku nebo
+Compact podle velikosti vlastní pracovní plochy.
 
-U Rozcestníku zůstávají stávající šířka sloupce sidebaru 236 logických px
-a texty **ROZCESTNÍK** a **Vše důležité po ruce**. V brand řádku se síť
-kreslí napravo na barvu sidebaru v `ModuleBrandPanel.OnPaintBackground`.
-Malý symbol je nadále samostatný doplněk; jeho
-topologie se odvozuje z téhož aktualizovaného modelu.
-Symbol zabírá 36 logických px uvnitř původního prostoru 42 × 42 px. Značka není novou
-navigační akcí a nevstupuje do pořadí klávesy Tab.
+| Token při 96 DPI | Hodnota |
+| --- | --- |
+| Šířka sidebaru | 232 px |
+| Vodorovné a dolní odsazení | 14 px |
+| Branding | 186 px celkem, artwork 112 px, mezera pod artworkem 8 px |
+| Název a podtitul | 26 a 20 px, Segoe UI 13 pt tučně a 9 pt |
+| Navigační položka | 42 px, mezera 4 px, ikona 19 px, Segoe UI 10 pt |
+| Odsazení uvnitř položky | 12 px po stranách, 10 px mezi ikonou a textem |
+
+Šířku sloupce a rozteče bere modul z `ModuleLayoutTokens`. `ModuleSidebarStack`
+se přizpůsobí šířce svého výřezu a při nedostatku výšky použije svislý posuv.
+`ModuleNavigationItem` přebírá klávesové chování `FluentButton`. Výchozí stav
+používá neutrální podklad, hover zvýšený podklad s akcentním rámem a výběr
+svislou značku a přístupný popis. Focus má samostatný obrys. Zakázaná položka
+používá tlumený text a ikonu. Delší názvy se zalomí do dvou řádků. Nad tento
+rozsah se použije výpustka a celý text poskytne přístupný název. Skupiny
+Rozcestníku zpřístupňují celé názvy i v tooltipu.
+
+Obsah sidebaru určuje modul. Rozcestník kombinuje skupiny, jejich správu a
+Nastavení. Image Converter používá místo navigace nastavení výstupu a akci
+Rozšířená nastavení. XML Feed Explorer vkládá sedm přepínatelných sekcí.
 
 ## 7. Kontrast, DPI, malé velikosti a přístupnost
 
@@ -181,8 +198,9 @@ se kvůli grafice nemění. Vizuální profil neobsahuje provozní ani datovou l
 Kvůli značce nevzniká nová systémová služba, runtime registr nebo designový
 framework a nepřidávají se externí balíčky.
 
-Současný kompromis je sdílený zdrojový kód přes `Compile Include` / `Link`.
-Stejné interní typy se přeloží do obou spotřebitelů. Existuje jediná udržovaná
+Renderer a identity jsou sdílené zdrojově přes `Compile Include` / `Link`.
+Instanci sidebaru a brandingu poskytuje existující knihovna `RadimHub.Controls`.
+Existuje jediná udržovaná
 definice barev a geometrie; nevzniká nová runtime knihovna ani závislost modulu
 na Shellu. Typy z těchto dvou assembly se mezi nimi nepředávají. Duplikace
 malého množství IL je přijatelná pro nynější rozsah. Samostatný projekt pro
@@ -195,12 +213,13 @@ grafiku má smysl až při skutečné potřebě, po samostatném schválení arc
    doplnit i jeho mapování v prezentačním adaptéru Shellu. Nevytvářet další registr.
 3. Zachovat neutrální fallback pro neznámé ID. Nevkládat designové příklady
    do seznamu skutečných modulů aplikace.
-4. V projektu modulu připojit sdílené zdroje, použít kompaktní značku a
-   subtilní Background. Se sidebarem patří do jeho brand oblasti;
-   bez sidebaru může být v hlavičce pracovní plochy. Nenutit modulům sidebar.
+4. Do sloupce o šířce `ModuleLayoutTokens.SidebarWidth` vložit
+   `ModuleSidebar` s `ModuleBrandHeader` a vlastním obsahem. Navigační
+   položky realizovat přes `ModuleNavigationItem`. Modul bez sidebaru
+   použije vhodnou variantu identity přímo ve své pracovní ploše.
 5. Ověřit oba motivy, malou velikost, DPI, kontrast, klávesnici, navigaci,
    zachování stavu i bezpečné ukončení. Používat izolovaná dočasná data.
-6. Přiložit skutečné screenshoty karty, background oblasti a pracovní plochy pro přímé srovnání.
+6. Přiložit skutečné screenshoty sidebaru a pracovní plochy pro přímé srovnání.
    Vlastní verzování modulu řešit při code review, nezvyšovat automaticky Shell.
 
 Možnými budoucími motivy jsou struktury a datové toky pro XML, datové vztahy
