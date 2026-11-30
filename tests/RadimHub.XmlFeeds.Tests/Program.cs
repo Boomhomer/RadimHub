@@ -117,6 +117,8 @@ var worker = new WorkerClient(Path.GetFullPath(args[1]));
 try
 {
     if(args[0]=="g11") await ComparisonChecks.Harden(dir,worker);
+    else if(args[0]=="g2") await QualityChecks.Run(dir,worker);
+    else if(args[0]=="g2-perf") await QualityChecks.Measure(dir,worker);
     else if(args[0]=="g1") await ComparisonChecks.Run(dir,worker);
     else if(args[0]=="g1-perf") await ComparisonChecks.Measure(dir,worker);
     else if(args[0]=="f62") await UnitNormalizationChecks.RunHardening(dir,worker);

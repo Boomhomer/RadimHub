@@ -18,7 +18,7 @@ internal sealed class ExplorerWorkspace : UserControl
     private readonly ViewerSection _viewer;
     private readonly MappingSection _mapping;
     private readonly SearchSection _search;
-    private readonly AnalysisSection _analysis;
+    private readonly AnalyticsSection _analysis;
     private readonly TasksSection _tasks;
     private readonly ExplorerSectionView[] _sections;
     private readonly ModuleNavigationItem[] _buttons;
@@ -70,6 +70,7 @@ internal sealed class ExplorerWorkspace : UserControl
             _viewer.OpenSearchRecord(identity,path,occurrence);
         });
         _analysis.PreferencesChanged += (_, _) => SaveSettings();
+        _analysis.Comparison.PreferencesChanged += (_, _) => SaveSettings();
         _tasks = new(_operations);
         _overview = new(() => Navigate(ExplorerSection.Library),
             () => { _library.ShowAttention(); Navigate(ExplorerSection.Library); },
@@ -320,7 +321,8 @@ internal sealed class ExplorerWorkspace : UserControl
         var (section, group, warning) = await Task.Run(_settings.Load);
         if (_stopping || _lifetime.IsCancellationRequested) return;
         _search.Restore(_settings.Search);
-        _analysis.Restore(_settings.Layout?.Analysis);
+        _analysis.Comparison.Restore(_settings.Layout?.Analysis);
+        _analysis.Restore(_settings.Layout?.Analytics);
         _workLayout.Load(_settings.Layout ?? _search.LegacyLayout(_settings.Search));
         _search.RefreshLayout();
         _viewer.SetPageSize(_workLayout.ViewerPageSize);
@@ -346,7 +348,8 @@ internal sealed class ExplorerWorkspace : UserControl
     private void FlushSettings()
     {
         _saveDelay.Stop();
-        var layout = _workLayout.Snapshot() with { LibraryFeed = _library.PreferredFeed, Analysis = _analysis.Preferences };
+        var layout = _workLayout.Snapshot() with
+        { LibraryFeed = _library.PreferredFeed, Analysis = _analysis.Comparison.Preferences, Analytics = _analysis.Preferences };
         _settingsWork = SaveSettingsAsync(_settingsWork, _selected, _library.PreferredGroup, _search.Preferences(), layout);
     }
 

@@ -18,30 +18,29 @@ internal sealed record ComparisonBudget(int Records=250_000,int PayloadBytes=96<
 public sealed class ComparisonSession : IAsyncDisposable
 {
     public const int FeedLimit=32, IdentityLimit=4, FieldLimit=12, PageLimit=64;
-    private readonly IndexSearch pins;
+    private readonly AnalyticalPins lease;
+    private IndexSearch pins=>lease.Search;
     private readonly AnalyticalStore temporary;
     private Session store=>temporary.Session;
     private readonly ComparisonRequest request;
     private readonly Dictionary<Guid,SemanticField> fields;
     private readonly SemaphoreSlim gate=new(1);
-    private readonly CancellationTokenSource closing=new(), expired=new();
-    private readonly Task renewal;
+    private readonly CancellationTokenSource closing=new();
     private readonly object disposeGate=new();
     private Task? disposal;
     private ComparisonSource[] sources=[];
     public IReadOnlyList<ComparisonSource> Sources {get;private set;}=[];
     public ComparisonSummary Summary {get;private set;}=new(0,0,0,0,0,0,0,0,0,0,null);
-    public bool LeaseExpired=>expired.IsCancellationRequested || pins.LeaseExpired;
+    public bool LeaseExpired=>lease.Expired;
     public long TemporaryBytes {get;private set;}
 
     private ComparisonSession(IndexSearch pins,AnalyticalStore temporary,ComparisonRequest request,
         Dictionary<Guid,SemanticField> fields,TimeSpan lease,TimeSpan interval)
     {
-        this.pins=pins;
+        this.lease=new(pins,lease,interval);
         this.temporary=temporary;
         this.request=request;
         this.fields=fields;
-        renewal=Task.Run(()=>Renew(lease,interval));
     }
 
     internal static ComparisonSession Run(FeedCatalog catalog,ComparisonRequest request,IProgress<ComparisonStage>? progress,
@@ -93,7 +92,7 @@ public sealed class ComparisonSession : IAsyncDisposable
 
     private void Materialize(IProgress<ComparisonStage>? progress,CancellationToken cancellation,ComparisonBudget budget,Guid? title)
     {
-        using var active=CancellationTokenSource.CreateLinkedTokenSource(cancellation,expired.Token);
+        using var active=CancellationTokenSource.CreateLinkedTokenSource(cancellation,lease.Expiration);
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(active.Token);
         deadline.CancelAfter(budget.Duration??TimeSpan.FromMinutes(2));
         var ct=deadline.Token;
@@ -287,20 +286,8 @@ public sealed class ComparisonSession : IAsyncDisposable
 
     private ComparisonSource Describe((Guid Feed,string Name,SearchOrigin? Origin,bool Older,bool Candidate,bool Review) entry,Guid[] used)
     {
-        var plan=entry.Origin?.Revision?.Plan;
         var mode=entry.Origin?.Definition.Mode;
-        var bindings=plan?.Fields.ToDictionary(x=>x.FieldId)??[];
-        var availability=new Dictionary<Guid,ComparisonFieldCoverage>();
-        foreach(Guid id in used)
-        {
-            var field=fields[id];
-            if(mode==IndexMode.Structural) {availability[id]=ComparisonFieldCoverage.Missing;continue;}
-            if(bindings.TryGetValue(id,out var binding) && (entry.Origin?.Definition.Fields?.Contains(id)??true))
-            {availability[id]=field.Accepts(binding)?ComparisonFieldCoverage.Indexed:ComparisonFieldCoverage.Incompatible;continue;}
-            bool replaced=Ancestors(field).Any(bindings.ContainsKey) || bindings.Keys.Any(other=>
-                fields.TryGetValue(other,out var definition) && Ancestors(definition).Contains(id));
-            availability[id]=replaced?ComparisonFieldCoverage.Incompatible:ComparisonFieldCoverage.Missing;
-        }
+        var availability=used.ToDictionary(id=>id,id=>AnalyticalFields.ForComparison(AnalyticalFields.Coverage(entry.Origin,fields[id],fields)));
         var state=entry.Origin==null?ComparisonCoverage.NoIndex:mode==IndexMode.Structural?ComparisonCoverage.StructureOnly:
             request.Identity.Any(id=>availability[id]==ComparisonFieldCoverage.Incompatible)?ComparisonCoverage.IncompatibleIdentity:
             entry.Origin.Definition.RecordPath==null || request.Identity.Any(id=>availability[id]!=ComparisonFieldCoverage.Indexed)?ComparisonCoverage.MissingIdentity:
@@ -308,15 +295,6 @@ public sealed class ComparisonSession : IAsyncDisposable
         return new(entry.Feed,entry.Name,entry.Origin,state,new System.Collections.ObjectModel.ReadOnlyDictionary<Guid,ComparisonFieldCoverage>(availability),
             entry.Older,entry.Candidate,entry.Review);
 
-        IEnumerable<Guid> Ancestors(SemanticField current)
-        {
-            var visited=new HashSet<Guid>{current.Id};
-            while(current.Previous is Guid id && visited.Add(id) && fields.TryGetValue(id,out var prior))
-            {
-                yield return id;
-                current=prior;
-            }
-        }
     }
 
     public ComparisonPage Page(ComparisonFilter filter=ComparisonFilter.All,string? identity=null,string? after=null,
@@ -402,7 +380,7 @@ public sealed class ComparisonSession : IAsyncDisposable
     private T Read<T>(CancellationToken cancellation,Func<T> action)
     {
         RequireActive(cancellation);
-        using var read=CancellationTokenSource.CreateLinkedTokenSource(cancellation,closing.Token,expired.Token);
+        using var read=CancellationTokenSource.CreateLinkedTokenSource(cancellation,closing.Token,lease.Expiration);
         read.CancelAfter(TimeSpan.FromSeconds(15));
         var token=read.Token;
         gate.Wait(token);
@@ -440,24 +418,6 @@ public sealed class ComparisonSession : IAsyncDisposable
         if(LeaseExpired) throw new InvalidOperationException("SearchExpiredRepeatSearch");
     }
 
-    private async Task Renew(TimeSpan lease,TimeSpan interval)
-    {
-        using var timer=new PeriodicTimer(interval);
-        try
-        {
-            while(await timer.WaitForNextTickAsync(closing.Token).ConfigureAwait(false))
-            {
-                while(!pins.TryRenew(lease,closing.Token))
-                {
-                    if(pins.LeaseExpired) throw new InvalidOperationException("SearchExpiredRepeatSearch");
-                    await Task.Delay(250,closing.Token).ConfigureAwait(false);
-                }
-            }
-        }
-        catch(OperationCanceledException) when(closing.IsCancellationRequested) { }
-        catch(Exception) {await expired.CancelAsync().ConfigureAwait(false);}
-    }
-
     public ValueTask DisposeAsync()
     {
         lock(disposeGate) return new(disposal??=Release());
@@ -466,11 +426,10 @@ public sealed class ComparisonSession : IAsyncDisposable
     private async Task Release()
     {
         await closing.CancelAsync().ConfigureAwait(false);
-        await renewal.ConfigureAwait(false);
         await gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            try {await Task.Run(pins.Dispose).ConfigureAwait(false);}
+            try {await lease.Release().ConfigureAwait(false);}
             catch(Exception error)
             {
                 try {temporary.Dispose();}

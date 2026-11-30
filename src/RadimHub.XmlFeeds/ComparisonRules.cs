@@ -28,16 +28,19 @@ internal static class ComparisonRules
         }
     }
 
-    internal static (ComparisonKeyPart[]? Parts,bool Ambiguous) Key(ComparisonInput record,ComparisonRequest request)
+    internal static (ComparisonKeyPart[]? Parts,bool Ambiguous) Key(ComparisonInput record,ComparisonRequest request)=>
+        Key(record,request.Identity,request.IgnoreCase,request.TrimIdentity);
+
+    internal static (ComparisonKeyPart[]? Parts,bool Ambiguous) Key(ComparisonInput record,Guid[] identity,bool ignoreCase,bool trimIdentity)
     {
-        var parts=new List<ComparisonKeyPart>(request.Identity.Length);
+        var parts=new List<ComparisonKeyPart>(identity.Length);
         bool missing=false,ambiguous=false;
-        foreach(Guid id in request.Identity)
+        foreach(Guid id in identity)
         {
             if(!record.Values.TryGetValue(id,out var values)) {missing=true;continue;}
             if(values.OriginalLimited) {ambiguous=true;continue;}
-            var variants=values.Original.Select(v=>request.TrimIdentity?v.Trim():v)
-                .Select(v=>request.IgnoreCase?v.ToUpperInvariant():v).Distinct(StringComparer.Ordinal).ToArray();
+            var variants=values.Original.Select(v=>trimIdentity?v.Trim():v)
+                .Select(v=>ignoreCase?v.ToUpperInvariant():v).Distinct(StringComparer.Ordinal).ToArray();
             if(variants.Length>1) {ambiguous=true;continue;}
             if(variants.Length!=1 || string.IsNullOrWhiteSpace(variants[0]) || variants[0].Length>512)
             {missing=true;continue;}
@@ -54,8 +57,7 @@ internal static class ComparisonRules
         bool numeric=field.Type==Interpretation.Number && !request.Raw;
         bool price=field.Category=="price";
         var target=field.EffectiveTarget;
-        bool lacksPhysicalTarget=target==null && numeric && field.Category is
-            ("length" or "height" or "width" or "depth" or "weight" or "mass" or "volume" or "power" or "capacity");
+        bool lacksPhysicalTarget=target==null && numeric && IsPhysical(field);
         for(int i=0;i<sources.Length;i++)
         {
             var source=sources[i];
@@ -83,29 +85,17 @@ internal static class ComparisonRules
             bool conditional=false;
             if(target!=null && !request.Raw)
             {
-                origins=data!.Units.Select(u=>u?.Origin??UnitOrigin.Undetermined).Distinct().ToArray();
-                unit=PhysicalUnits.Find(target.UnitId)?.Symbol;
-                if(data.Units.Any(p=>p!=null && (p.TargetUnit!=target.UnitId || PhysicalUnits.Find(p.SourceUnit)?.Quantity!=target.Quantity)))
-                {cells[i]=Cell(ComparisonValueState.Incomparable,"UnitTarget",unit,origins);continue;}
-                bool historical=data.Units.Count!=text.Length || data.Units.Any(p=>p?.InterpretationVersion!=UnitNormalization.InterpretationVersion ||
-                    SearchValue.ClassifyUnit(p)==SearchNormalizationStatus.Unproven);
-                bool assumed=data.Units.Any(p=>SearchValue.ClassifyUnit(p) is SearchNormalizationStatus.ManualAssumed or
-                    SearchNormalizationStatus.Default or SearchNormalizationStatus.Override);
-                if(historical && !request.AllowHistoricalUnits || assumed && !request.AllowAssumedUnits)
-                {cells[i]=Cell(ComparisonValueState.Incomparable,historical?"HistoricalUnit":"AssumedUnit",unit,origins);continue;}
-                conditional=historical || assumed;
+                var proof=PhysicalProof(target,data!,request.AllowHistoricalUnits,request.AllowAssumedUnits);
+                (unit,origins,conditional)=(proof.Unit,proof.Origins,proof.Conditional);
+                if(proof.Error!=null) {cells[i]=Cell(ComparisonValueState.Incomparable,proof.Error,unit,origins);continue;}
             }
             if(price)
             {
-                var context=request.Price??new();
-                var values=payloads[i]!.Values;
-                string? currency=Basis(context.Currency,context.AssumeCurrency,values,source,ref conditional);
-                string? tax=Basis(context.TaxBasis,context.AssumeTaxBasis,values,source,ref conditional);
-                string? quantity=Basis(context.QuantityBasis,context.AssumeQuantityBasis,values,source,ref conditional);
-                if(currency is not {Length:3} || !currency.All(c=>c is >= 'A' and <= 'Z') || tax==null || quantity==null)
+                var context=PriceProof(request.Price??new(),payloads[i]!.Values,source.Fields,ref conditional);
+                if(context==null)
                 {cells[i]=Cell(ComparisonValueState.Incomparable,"PriceBasis");continue;}
-                basis=FeedCatalog.Pack(new[]{currency,tax,quantity});
-                unit=currency;
+                basis=FeedCatalog.Pack(context);
+                unit=context[0];
             }
             decimal[]? numbers=null;
             if(numeric)
@@ -200,11 +190,41 @@ internal static class ComparisonRules
         return new(field.Id,field.Name,state,cells,ranges.ToArray(),conditionalComparison,outside,verifiedOutside);
     }
 
-    private static string? Basis(Guid? key,string? fallback,Dictionary<Guid,ComparisonValues> fields,ComparisonSource source,ref bool conditional)
+    internal static bool IsPhysical(SemanticField field)=>field.EffectiveTarget!=null || field.Category is
+        ("length" or "height" or "width" or "depth" or "weight" or "mass" or "volume" or "power" or "capacity");
+
+    internal static (string? Error,string? Unit,UnitOrigin[] Origins,bool Conditional) PhysicalProof(UnitTarget target,ComparisonValues data,
+        bool allowHistorical,bool allowAssumed)
+    {
+        var origins=data.Units.Select(u=>u?.Origin??UnitOrigin.Undetermined).Distinct().ToArray();
+        var symbol=PhysicalUnits.Find(target.UnitId)?.Symbol;
+        if(data.Units.Any(p=>p!=null && (p.TargetUnit!=target.UnitId || PhysicalUnits.Find(p.SourceUnit)?.Quantity!=target.Quantity)))
+            return ("UnitTarget",symbol,origins,false);
+        bool historical=data.Units.Count!=data.Interpreted.Count || data.Units.Any(p=>p?.InterpretationVersion!=UnitNormalization.InterpretationVersion ||
+            SearchValue.ClassifyUnit(p)==SearchNormalizationStatus.Unproven);
+        bool assumed=data.Units.Any(p=>SearchValue.ClassifyUnit(p) is SearchNormalizationStatus.ManualAssumed or
+            SearchNormalizationStatus.Default or SearchNormalizationStatus.Override);
+        string? error=historical && !allowHistorical?"HistoricalUnit":assumed && !allowAssumed?"AssumedUnit":null;
+        return (error,symbol,origins,error==null && (historical || assumed));
+    }
+
+    internal static string[]? PriceProof(ComparisonPriceContext context,Dictionary<Guid,ComparisonValues> fields,
+        IReadOnlyDictionary<Guid,ComparisonFieldCoverage> coverage,ref bool conditional)
+    {
+        string? currency=Basis(context.Currency,context.AssumeCurrency,fields,coverage,ref conditional);
+        string? tax=Basis(context.TaxBasis,context.AssumeTaxBasis,fields,coverage,ref conditional);
+        string? quantity=Basis(context.QuantityBasis,context.AssumeQuantityBasis,fields,coverage,ref conditional);
+        return Currency(currency) && tax!=null && quantity!=null?[currency!,tax,quantity]:null;
+    }
+
+    internal static bool Currency(string? value)=>value is {Length:3} && value.All(c=>c is >= 'A' and <= 'Z');
+
+    private static string? Basis(Guid? key,string? fallback,Dictionary<Guid,ComparisonValues> fields,
+        IReadOnlyDictionary<Guid,ComparisonFieldCoverage> coverage,ref bool conditional)
     {
         if(key is Guid id)
         {
-            if(source.Fields.GetValueOrDefault(id)==ComparisonFieldCoverage.Incompatible) return null;
+            if(coverage.GetValueOrDefault(id)==ComparisonFieldCoverage.Incompatible) return null;
             if(fields.TryGetValue(id,out var data))
             {
                 if(data.InterpretedLimited) return null;

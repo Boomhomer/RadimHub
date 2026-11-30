@@ -3,6 +3,40 @@ using RadimHub.XmlProcessing;
 
 namespace RadimHub.XmlFeeds;
 
+internal static class AnalyticalFields
+{
+    internal static QualityFieldCoverage Coverage(SearchOrigin? origin,SemanticField field,IReadOnlyDictionary<Guid,SemanticField> schema)
+    {
+        var plan=origin?.Revision?.Plan;
+        if(plan==null || origin!.Definition.Mode==IndexMode.Structural) return QualityFieldCoverage.Unmapped;
+        var binding=plan.Fields.FirstOrDefault(f=>f.FieldId==field.Id);
+        if(binding!=null)
+        {
+            if(!field.Accepts(binding)) return QualityFieldCoverage.DifferentMeaning;
+            return origin.Definition.Fields?.Contains(field.Id)==false?QualityFieldCoverage.Unindexed:QualityFieldCoverage.Indexed;
+        }
+        bool related=Ancestors(field).Any(id=>plan.Fields.Any(f=>f.FieldId==id)) || plan.Fields.Any(f=>
+            schema.TryGetValue(f.FieldId,out var definition) && Ancestors(definition).Contains(field.Id));
+        return related?QualityFieldCoverage.DifferentMeaning:QualityFieldCoverage.Unmapped;
+
+        IEnumerable<Guid> Ancestors(SemanticField current)
+        {
+            var visited=new HashSet<Guid>{current.Id};
+            while(current.Previous is Guid id && visited.Add(id) && schema.TryGetValue(id,out var prior))
+            {
+                yield return id;
+                current=prior;
+            }
+        }
+    }
+
+    internal static ComparisonFieldCoverage ForComparison(QualityFieldCoverage coverage)=>coverage switch
+    {
+        QualityFieldCoverage.Indexed=>ComparisonFieldCoverage.Indexed,
+        QualityFieldCoverage.DifferentMeaning=>ComparisonFieldCoverage.Incompatible,_=>ComparisonFieldCoverage.Missing
+    };
+}
+
 public sealed partial class FeedCatalog
 {
     internal IndexSearch PinComparison(FeedScope scope, TimeSpan lease, CancellationToken token) =>

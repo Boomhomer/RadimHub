@@ -3,7 +3,8 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 internal sealed record SplitLayout(int FirstPercent, bool HideFirst, bool HideSecond);
 internal sealed record ColumnLayout(string Key, int Width, bool Visible);
 internal sealed record WorkLayout(Dictionary<string, SplitLayout>? Panels, Dictionary<string, ColumnLayout[]>? Tables,
-    int ViewerPageSize = 25, Guid? LibraryFeed = null, RadimHub.XmlFeeds.ComparisonRequest? Analysis = null);
+    int ViewerPageSize = 25, Guid? LibraryFeed = null, RadimHub.XmlFeeds.ComparisonRequest? Analysis = null,
+    AnalyticsPreferences? Analytics = null);
 
 // Each splitter remembers a ratio. The current client area and DPI determine the usable distance.
 internal sealed class ExplorerSplit : SplitContainer

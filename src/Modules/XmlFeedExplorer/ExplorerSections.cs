@@ -40,6 +40,9 @@ internal abstract class ExplorerSectionView : UserControl
         Text = text, AutoSize = true, Font = _headingFont, Margin = new(0, 0, 0, 6)
     };
 
+    internal void HideTitle() => _title.Visible = false;
+    protected void HideDescription() => _description.Visible = false;
+
     public virtual void ApplyTheme(ControlTokens colors, bool dark)
     {
         BackColor = colors.Canvas;

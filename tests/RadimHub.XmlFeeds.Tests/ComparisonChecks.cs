@@ -9,7 +9,7 @@ internal static class ComparisonChecks
     private sealed class Progress(Action<ComparisonStage> see) : IProgress<ComparisonStage>
     { public void Report(ComparisonStage value)=>see(value); }
 
-    private sealed record Fixture(FeedCatalog Catalog,WorkerClient Worker,string Root,Dictionary<string,SemanticField> Schema)
+    internal sealed record Fixture(FeedCatalog Catalog,WorkerClient Worker,string Root,Dictionary<string,SemanticField> Schema)
     {
         internal Guid Id(string key)=>Schema[key].Id;
 
@@ -54,7 +54,7 @@ internal static class ComparisonChecks
         }
     }
 
-    private static Fixture Setup(string root,WorkerClient worker)
+    internal static Fixture Setup(string root,WorkerClient worker)
     {
         var catalog=new FeedCatalog(Path.Combine(root,"compare"));
         catalog.SetProductSchema(true);

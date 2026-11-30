@@ -1,0 +1,355 @@
+using System.Collections.ObjectModel;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using RadimHub.XmlProcessing;
+
+namespace RadimHub.XmlFeeds;
+
+public sealed partial class FeedCatalog
+{
+    public QualitySession CheckQuality(QualityRequest request,IProgress<ComparisonStage>? progress=null,
+        CancellationToken cancellation=default)=>QualitySession.Run(this,request,progress,cancellation,new());
+}
+
+internal sealed record QualityBudget(int Records=250_000,int Findings=60_000,int PayloadBytes=96<<20,int Batch=256,
+    TimeSpan? Duration=null,TimeSpan? ResultDuration=null,Action<ComparisonStage>? SqlStep=null);
+
+/// <summary>Quality checks over one immutable scope of pinned index generations.</summary>
+public sealed partial class QualitySession : IAsyncDisposable
+{
+    public const int RuleLimit=32, PageLimit=64;
+    private readonly AnalyticalPins lease;
+    private readonly AnalyticalStore temporary;
+    private readonly CancellationTokenSource closing=new();
+    private readonly SemaphoreSlim gate=new(1);
+    private readonly object disposeGate=new();
+    private readonly Dictionary<Guid,SemanticField> schema;
+    private readonly QualityRule[] rules;
+    private readonly QualityRequest request;
+    private readonly QualitySource[] sources;
+    private readonly Counts[,] counts;
+    private Task? disposal;
+    private Session Store=>temporary.Session;
+    public IReadOnlyList<QualitySource> Sources {get;}
+    public QualitySummary Summary {get;private set;}=new(0,0,0,0,0,0,0,0,0,0,0,0,0,null,null);
+    public long TemporaryBytes {get;private set;}
+    public bool LeaseExpired=>lease.Expired;
+
+    private struct Counts
+    {
+        internal long Evaluated,Passed,Findings,Conditional,Unavailable;
+        internal void Add(Counts next)
+        {
+            Evaluated+=next.Evaluated; Passed+=next.Passed; Findings+=next.Findings;
+            Conditional+=next.Conditional; Unavailable+=next.Unavailable;
+        }
+        internal void Record(QualityEvaluation outcome)
+        {
+            if(outcome.Certainty==QualityCertainty.Unavailable) {Unavailable++;return;}
+            Evaluated++;
+            if(outcome.Code==null) Passed++;
+            else
+            {
+                Findings++;
+                if(outcome.Certainty==QualityCertainty.Conditional) Conditional++;
+            }
+        }
+    }
+
+    private QualitySession(AnalyticalPins lease,AnalyticalStore temporary,Dictionary<Guid,SemanticField> schema,
+        QualityRequest request,QualitySource[] sources)
+    {
+        this.lease=lease;
+        this.temporary=temporary;
+        this.schema=schema;
+        this.request=request;
+        this.sources=sources;
+        rules=request.Rules;
+        counts=new Counts[sources.Length,rules.Length];
+        Sources=Array.AsReadOnly(sources);
+    }
+
+    internal static QualitySession Run(FeedCatalog catalog,QualityRequest input,IProgress<ComparisonStage>? progress,
+        CancellationToken cancellation,QualityBudget budget)
+    {
+        progress?.Report(ComparisonStage.Scope);
+        var semantic=catalog.ReadSemanticSchema();
+        var fields=semantic.Fields.ToDictionary(f=>f.Id);
+        new QualityConfiguration(1,input.Rules).Validate();
+        var active=input.Rules.Where(x=>x.Enabled).ToArray();
+        Guid? currency=semantic.Fields.FirstOrDefault(f=>!f.Archived && f.Key=="currency")?.Id;
+        var price=WithCurrency(input.Price??new());
+        if(active.Length>RuleLimit || active.Length==0 && !input.DuplicateAnalysis ||
+            input.Identity.Length>ComparisonSession.IdentityLimit || input.Identity.Distinct().Count()!=input.Identity.Length ||
+            input.DuplicateAnalysis && input.Identity.Length==0 || input.Identity.Any(id=>fields.GetValueOrDefault(id)?.Type!=Interpretation.Text) ||
+            active.Any(rule=>QualityPresets.Invalid(rule,semantic)!=null) || QualityPresets.InvalidPrice(price))
+            throw new ArgumentException("QualityConfiguration");
+        active=active.Select(r=>r with {Price=r.Price==null?null:WithCurrency(r.Price),
+            OtherPrice=r.OtherPrice==null?null:WithCurrency(r.OtherPrice)}).ToArray();
+        var used=active.SelectMany(r=>r.Fields).Concat(input.Identity)
+            .Concat(active.SelectMany(r=>PriceFields(r.Price).Concat(PriceFields(r.OtherPrice)))).Concat(PriceFields(price)).Distinct().ToArray();
+        if(used.Any(id=>!fields.ContainsKey(id))) throw new ArgumentException("QualityConfiguration");
+        // Copy the boundary configuration so callers cannot mutate the definition of a running check.
+        var request=input with {Identity=input.Identity.ToArray(),Rules=active.Select(r=>r with
+            {Fields=r.Fields.ToArray(),Values=r.Values?.ToArray(),GtinLengths=r.GtinLengths?.ToArray()}).ToArray(),Price=price};
+        var lifetime=TimeSpan.FromMinutes(3);
+        var pinned=catalog.PinComparison(request.Scope,lifetime,cancellation);
+        AnalyticalPins? lease=null;
+        AnalyticalStore? temporary=null;
+        QualitySession? result=null;
+        try
+        {
+            lease=new(pinned,lifetime,TimeSpan.FromSeconds(25));
+            temporary=AnalyticalStore.Open(catalog.Root);
+            var sources=pinned.ComparisonOrigins(cancellation).Select(e=>new QualitySource(e.Feed,e.Name,e.Origin,
+                new ReadOnlyDictionary<Guid,QualityFieldCoverage>(used.ToDictionary(id=>id,id=>AnalyticalFields.Coverage(e.Origin,fields[id],fields))),
+                e.Origin?.Definition is {Mode:not IndexMode.Structural,RecordPath:not null},e.Older,e.Candidate,e.Review)).ToArray();
+            result=new(lease,temporary,fields,request,sources);
+            result.Materialize(FeedCatalog.Pack(used),progress,cancellation,budget);
+            return result;
+        }
+        catch(Exception error)
+        {
+            try
+            {
+                if(result!=null) result.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                else
+                {
+                    try {if(lease==null) pinned.Dispose(); else lease.Release().GetAwaiter().GetResult();}
+                    finally {temporary?.Dispose();}
+                }
+            }
+            catch(Exception cleanup) {error.Data["AnalyticalCleanup"]=cleanup.GetType().Name;}
+            throw;
+        }
+        ComparisonPriceContext WithCurrency(ComparisonPriceContext context)=>context.Currency==null?context with {Currency=currency}:context;
+    }
+
+    private static IEnumerable<Guid> PriceFields(ComparisonPriceContext? context)=>
+        new[]{context?.Currency,context?.TaxBasis,context?.QuantityBasis}.OfType<Guid>();
+
+    private void Materialize(string fields,IProgress<ComparisonStage>? progress,CancellationToken cancellation,QualityBudget budget)
+    {
+        Store.Exec("""
+            CREATE TABLE records(id INTEGER PRIMARY KEY, feed INTEGER NOT NULL, ordinal INTEGER NOT NULL, occurrence INTEGER NOT NULL,
+                identity TEXT, originals TEXT NOT NULL);
+            CREATE TABLE members(rule INTEGER NOT NULL, k TEXT NOT NULL, feed INTEGER NOT NULL, record INTEGER NOT NULL, originals TEXT NOT NULL,
+                PRIMARY KEY(rule,k,feed,record)) WITHOUT ROWID;
+            CREATE INDEX members_by_record ON members(rule,k,record);
+            CREATE TABLE groups(id INTEGER PRIMARY KEY, rule INTEGER NOT NULL, k TEXT NOT NULL, feed INTEGER, records INTEGER NOT NULL, feeds INTEGER NOT NULL);
+            CREATE TABLE findings(id INTEGER PRIMARY KEY, rule INTEGER NOT NULL, feed INTEGER NOT NULL, record INTEGER NOT NULL,
+                certainty INTEGER NOT NULL, code TEXT NOT NULL, original TEXT NOT NULL, interpreted TEXT NOT NULL, context TEXT, grp INTEGER);
+            """);
+        using var active=CancellationTokenSource.CreateLinkedTokenSource(cancellation,lease.Expiration);
+        using var input=CancellationTokenSource.CreateLinkedTokenSource(active.Token);
+        input.CancelAfter(budget.Duration??TimeSpan.FromMinutes(2));
+        long recordCount=0,findingCount=0,payload=0;
+        string? inputLimit=null,resultLimit=null;
+        progress?.Report(ComparisonStage.Identities);
+        for(int f=0;f<sources.Length && inputLimit==null;f++)
+        {
+            var source=sources[f];
+            if(!source.Searchable) continue;
+            var coverage=source.Fields.ToDictionary(pair=>pair.Key,pair=>AnalyticalFields.ForComparison(pair.Value));
+            long after=0;
+            while(inputLimit==null)
+            {
+                var staged=new Counts[rules.Length];
+                var next=source;
+                long bytes=payload,records=recordCount,findings=findingCount;
+                string? stop=null;
+                Interrupt(input.Token,ComparisonStage.Identities,budget);
+                try
+                {
+                    int read=temporary.Chunk(input.Token,()=>
+                    {
+                        using var rec=Store.Command("INSERT INTO records VALUES($p0,$p1,$p2,$p3,$p4,$p5)",0,0,0,0,null,"");
+                        using var member=Store.Command("INSERT INTO members VALUES($p0,$p1,$p2,$p3,$p4)",0,"",0,0,"");
+                        using var finding=Store.Command("INSERT INTO findings VALUES(NULL,$p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,NULL)",0,0,0,0,"","","",null);
+                        rec.Prepare(); member.Prepare(); finding.Prepare();
+                        return lease.Search.ReadComparison(source.Origin!.Identity,source.Origin.Definition.RecordPath!,fields,
+                            after,budget.Batch,Accept,input.Token);
+
+                        void Accept(ComparisonInput row)
+                        {
+                            if(stop!=null) return;
+                            input.Token.ThrowIfCancellationRequested();
+                            if(records>=budget.Records) {stop="Records";return;}
+                            var key=Key(row,request.Identity,source,request.IgnoreCase,request.TrimIdentity);
+                            string? identity=key.Parts==null?null:Display(key.Parts);
+                            string originals=FeedCatalog.Pack(Bounded(request.Identity.SelectMany(id=>QualityRules.Values(row.Values.GetValueOrDefault(id),true))));
+                            var newMembers=new List<(int Rule,string Key,string Originals)>();
+                            var newFindings=new List<(int Rule,QualityEvaluation Outcome,string Original,string Interpreted,string? Context)>();
+                            var outcomes=new QualityEvaluation[rules.Length];
+                            if(request.DuplicateAnalysis)
+                            {
+                                if(key.Parts!=null) newMembers.Add((0,FeedCatalog.Pack(key.Parts),originals));
+                                if(key.Status!=null) newFindings.Add((0,new(key.Status,QualityCertainty.Unavailable),originals,"[]",null));
+                                if(key.Repeated) newFindings.Add((0,new("RepeatedIdentifier"),originals,"[]",null));
+                            }
+                            for(int i=0;i<rules.Length;i++)
+                            {
+                                var rule=rules[i];
+                                if(rule.Kind==QualityKind.Unique)
+                                {
+                                    var unique=Key(row,rule.Fields,source,request.IgnoreCase,request.TrimIdentity);
+                                    if(unique.Parts!=null) newMembers.Add((i+1,FeedCatalog.Pack(unique.Parts),FeedCatalog.Pack(Bounded(
+                                        rule.Fields.SelectMany(id=>QualityRules.Values(row.Values.GetValueOrDefault(id),true))))));
+                                    else outcomes[i]=QualityRules.Unavailable(unique.Status??"MissingKey");
+                                }
+                                else outcomes[i]=QualityRules.Evaluate(rule,schema,source,row,request.Price!,coverage);
+                                var outcome=outcomes[i];
+                                if(outcome.Code==null || outcome.Certainty==QualityCertainty.Unavailable && !rule.ReportUnavailable) continue;
+                                var operands=rule.Fields.Select(id=>row.Values.GetValueOrDefault(id)).ToArray();
+                                newFindings.Add((i+1,outcome,
+                                    FeedCatalog.Pack(Bounded(operands.SelectMany(d=>QualityRules.Values(d,true)))),
+                                    FeedCatalog.Pack(Bounded(operands.SelectMany(d=>QualityRules.Values(d,false)))),
+                                    outcome.Context==null?null:FeedCatalog.Pack(outcome.Context)));
+                            }
+                            long rowBytes=192+Size(identity)+Size(originals)+newMembers.Sum(x=>80+Size(x.Key)+Size(x.Originals))+
+                                newFindings.Sum(x=>96+Size(x.Original)+Size(x.Interpreted)+Size(x.Context));
+                            if(bytes+rowBytes>budget.PayloadBytes) {stop="Storage";return;}
+                            if(findings+newFindings.Count>budget.Findings) {stop="Findings";return;}
+                            long id=records+1;
+                            Insert(rec,id,f,row.Ordinal,row.Occurrence,identity,originals);
+                            foreach(var value in newMembers) Insert(member,value.Rule,value.Key,f,id,value.Originals);
+                            foreach(var value in newFindings)
+                                Insert(finding,value.Rule,f,id,(int)value.Outcome.Certainty,value.Outcome.Code,value.Original,value.Interpreted,value.Context);
+                            for(int i=0;i<rules.Length;i++) staged[i].Record(outcomes[i]);
+                            after=row.Ordinal;
+                            records++; findings+=newFindings.Count; bytes+=rowBytes;
+                            next=next with {Records=next.Records+1,MissingKey=next.MissingKey+(key.Status=="MissingKey"?1:0),
+                                AmbiguousKey=next.AmbiguousKey+(key.Status=="AmbiguousKey"?1:0),
+                                LimitedKey=next.LimitedKey+(key.Status=="LimitedKey"?1:0),
+                                RepeatedIdentifier=next.RepeatedIdentifier+(key.Repeated?1:0)};
+                        }
+                    });
+                    recordCount=records; findingCount=findings; payload=bytes; inputLimit=stop;
+                    source=next with {Exhausted=read<budget.Batch && inputLimit==null};
+                    for(int i=0;i<rules.Length;i++) counts[f,i].Add(staged[i]);
+                    if(source.Exhausted) break;
+                }
+                catch(Exception error) when(ComparisonSession.Limit(error,input.Token,active.Token)!=null)
+                {inputLimit=ComparisonSession.Limit(error,input.Token,active.Token);}
+                catch(Exception) when(active.IsCancellationRequested) {RequireActive(cancellation);throw;}
+                finally {temporary.ClearInterrupt();}
+            }
+            sources[f]=source;
+        }
+
+        RequireActive(cancellation);
+        progress?.Report(ComparisonStage.Values);
+        using var result=CancellationTokenSource.CreateLinkedTokenSource(active.Token);
+        result.CancelAfter(budget.ResultDuration??TimeSpan.FromSeconds(30));
+        Interrupt(result.Token,ComparisonStage.Values,budget);
+        try
+        {
+            long uniqueFindings=temporary.Chunk(result.Token,()=>
+            {
+                Store.Exec("""
+                    INSERT INTO groups(rule,k,feed,records,feeds)
+                    SELECT rule,k,feed,count(*),1 FROM members GROUP BY rule,k,feed HAVING count(*)>1
+                    ORDER BY rule,k,feed;
+                    INSERT INTO groups(rule,k,feed,records,feeds)
+                    SELECT rule,k,NULL,count(*),count(DISTINCT feed) FROM members WHERE rule=0
+                        GROUP BY k HAVING count(DISTINCT feed)>1 ORDER BY k;
+                    """);
+                long needed=(long)Store.One("SELECT coalesce(sum(records),0) FROM groups WHERE rule>0")!;
+                Store.Exec("""
+                    INSERT INTO findings(rule,feed,record,certainty,code,original,interpreted,grp)
+                    SELECT g.rule,m.feed,m.record,0,'NotUnique',m.originals,g.k,g.id FROM groups g
+                    JOIN members m ON m.rule=g.rule AND m.k=g.k AND m.feed=g.feed
+                    WHERE g.rule>0 ORDER BY g.id,m.record LIMIT $p0
+                    """,budget.Findings-findingCount);
+                return findingCount+needed>budget.Findings?-1L:needed;
+            });
+            if(uniqueFindings<0) resultLimit="Findings";
+            using var pairs=Store.Command("SELECT rule,feed,sum(records) FROM groups WHERE rule>0 GROUP BY rule,feed");
+            using var rows=pairs.ExecuteReader();
+            while(rows.Read())
+            {
+                int f=rows.GetInt32(1), r=rows.GetInt32(0)-1;
+                long n=rows.GetInt64(2);
+                counts[f,r].Passed-=n;
+                counts[f,r].Findings+=n;
+            }
+        }
+        catch(Exception error) when(ComparisonSession.Limit(error,result.Token,active.Token)!=null)
+        {resultLimit=ComparisonSession.Limit(error,result.Token,active.Token);}
+        catch(Exception) when(active.IsCancellationRequested) {RequireActive(cancellation);throw;}
+        finally {temporary.ClearInterrupt();}
+
+        // A prefix proves a collision but cannot prove uniqueness.
+        for(int f=0;f<sources.Length;f++)
+        for(int r=0;r<rules.Length;r++)
+        {
+            if(rules[r].Kind!=QualityKind.Unique || (sources[f].Exhausted && resultLimit==null)) continue;
+            ref var value=ref counts[f,r];
+            if(resultLimit is "Storage" or "Time") value.Findings=0;
+            long uncertain=value.Evaluated-value.Findings;
+            value.Passed=0;value.Evaluated-=uncertain;value.Unavailable+=uncertain;
+        }
+        RequireActive(cancellation);
+        progress?.Report(ComparisonStage.Results);
+        Interrupt(active.Token,ComparisonStage.Results,budget);
+        try {Summarize(inputLimit,resultLimit);}
+        catch(Exception) when(active.IsCancellationRequested) {RequireActive(cancellation);throw;}
+        finally {temporary.ClearInterrupt();}
+        TemporaryBytes=temporary.Bytes;
+        progress?.Report(inputLimit==null && resultLimit==null?ComparisonStage.Complete:ComparisonStage.Partial);
+    }
+
+    private void Summarize(string? inputLimit,string? resultLimit)
+    {
+        var totals=new Counts();
+        var severities=new long[3];
+        long info=0;
+        for(int f=0;f<sources.Length;f++)
+        {
+            info+=sources[f].RepeatedIdentifier;
+            for(int r=0;r<rules.Length;r++)
+            {
+                var count=counts[f,r];
+                totals.Add(count);
+                severities[(int)rules[r].Severity]+=count.Findings;
+            }
+        }
+        long affected=(long)Store.One("""
+            SELECT count(*) FROM (
+                SELECT record FROM findings WHERE certainty<>$p0 UNION
+                SELECT m.record FROM groups g JOIN members m ON m.rule=g.rule AND m.k=g.k AND m.feed=g.feed
+            )
+            """,(int)QualityCertainty.Unavailable)!;
+        long within=(long)Store.One("SELECT count(*) FROM groups WHERE feed IS NOT NULL AND rule "+(request.DuplicateAnalysis?"=0":">0"))!;
+        long cross=(long)Store.One("SELECT count(*) FROM groups WHERE rule=0 AND feed IS NULL")!;
+        Summary=new(sources.Length,sources.Count(s=>s.Exhausted || s.Records>0),sources.Sum(s=>s.Records),rules.Length,totals.Evaluated,
+            severities[0],severities[1],severities[2]+(request.DuplicateAnalysis?info:0),totals.Conditional,totals.Unavailable,
+            affected,within,cross,inputLimit,resultLimit);
+    }
+
+    private static (string[]? Parts,string? Status,bool Repeated) Key(ComparisonInput row,Guid[] identity,QualitySource source,bool ignoreCase,bool trim)
+    {
+        if(identity.Length==0) return (null,null,false);
+        if(identity.Any(id=>source.Fields[id]!=QualityFieldCoverage.Indexed)) return (null,"UncoveredKey",false);
+        if(identity.Any(id=>row.Values.GetValueOrDefault(id)?.OriginalLimited==true)) return (null,"LimitedKey",false);
+        var (parts,ambiguous)=ComparisonRules.Key(row,identity,ignoreCase,trim);
+        return (parts?.Select(p=>p.Value).ToArray(),ambiguous?"AmbiguousKey":parts==null?"MissingKey":null,
+            identity.Any(id=>row.Values.GetValueOrDefault(id)?.Original.GroupBy(x=>x,StringComparer.Ordinal).Any(g=>g.Count()>1)==true));
+    }
+
+    private static string Display(string[] parts)=>parts.Length==1?parts[0]:string.Join(" + ",parts.Select(p=>JsonSerializer.Serialize(p)));
+    private static string[] Bounded(IEnumerable<string> values)
+    {
+        int remaining=8192;
+        return values.Take(32).TakeWhile(v=>(remaining-=v.Length)>=0).ToArray();
+    }
+    private static int Size(string? text)=>text==null?0:Encoding.UTF8.GetByteCount(text);
+    private static void Insert(SqliteCommand command,params object?[] args)
+    {
+        for(int i=0;i<args.Length;i++) command.Parameters[i].Value=args[i]??DBNull.Value;
+        command.ExecuteNonQuery();
+    }
+    private void Interrupt(CancellationToken token,ComparisonStage stage,QualityBudget budget)=>
+        temporary.Interrupt(token,budget.SqlStep==null?null:()=>budget.SqlStep(stage));
+}
