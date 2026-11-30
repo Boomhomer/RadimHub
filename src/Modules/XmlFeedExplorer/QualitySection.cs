@@ -7,19 +7,21 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 
 internal sealed record QualityPreferences(FeedScope Scope,Guid[] Identity,bool IgnoreCase=false,bool TrimIdentity=false,
     ComparisonPriceContext? Price=null);
-internal sealed record AnalyticsPreferences(QualityPreferences? Duplicates,QualityPreferences? Quality,string? Rules,StructureMonitorQuery? Structure=null);
+internal sealed record AnalyticsPreferences(QualityPreferences? Duplicates,QualityPreferences? Quality,string? Rules,
+    StructureMonitorQuery? Structure=null,HistoryPreferences? Assortment=null);
 
 internal sealed class AnalyticsSection : ExplorerSectionView
 {
     private readonly AnalysisSection comparison;
     private readonly QualitySection duplicates,quality;
     private readonly StructureSection structure;
+    private readonly HistorySection history;
     private readonly TabPage monitorPage;
     private string? rules;
     private readonly FluentTabControl tabs=MappingTabs("AnalyticsWorkspaces","Pracovní plochy Analýzy");
     internal event EventHandler? PreferencesChanged;
     internal event EventHandler? WorkspaceChanged;
-    internal AnalyticsPreferences Preferences=>new(duplicates.Preferences,quality.Preferences,rules,structure.Preferences);
+    internal AnalyticsPreferences Preferences=>new(duplicates.Preferences,quality.Preferences,rules,structure.Preferences,history.Preferences);
 
     internal AnalyticsSection(ExplorerOperations operations,CancellationToken lifetime,Action<GenerationIdentity,string,long> viewer,
         Action<Guid> library,Action<StructureEventDetail,StructureRevisionImpact?> mapping,Action invalidated)
@@ -30,14 +32,17 @@ internal sealed class AnalyticsSection : ExplorerSectionView
         duplicates=new(operations,lifetime,viewer,true,()=>null,_=>{});
         quality=new(operations,lifetime,viewer,false,()=>rules,value=>{rules=value;Changed();});
         structure=new(operations,lifetime,library,mapping,invalidated);
+        history=new(operations,lifetime,viewer);
         duplicates.PreferencesChanged+=(_,_)=>Changed();
         quality.PreferencesChanged+=(_,_)=>Changed();
         structure.PreferencesChanged+=(_,_)=>Changed();
+        history.PreferencesChanged+=(_,_)=>Changed();
         tabs.TabPages.Add(ExplorerUi.Tab("Porovnání feedů",comparison));
         tabs.TabPages.Add(ExplorerUi.Tab("Duplicity",duplicates));
         tabs.TabPages.Add(ExplorerUi.Tab("Kvalita dat",quality));
         monitorPage=ExplorerUi.Tab("Strukturální změny",structure);
         tabs.TabPages.Add(monitorPage);
+        tabs.TabPages.Add(ExplorerUi.Tab("Historie sortimentu",history));
         tabs.SelectedIndexChanged+=(_,_)=>WorkspaceChanged?.Invoke(this,EventArgs.Empty);
         comparison.Padding=new(6,9,6,4);
         comparison.HideTitle(); duplicates.HideTitle(); quality.HideTitle();
@@ -60,6 +65,7 @@ internal sealed class AnalyticsSection : ExplorerSectionView
         duplicates.Restore(value.Duplicates);
         quality.Restore(value.Quality);
         structure.Restore(value.Structure);
+        history.Restore(value.Assortment);
     }
     internal void RefreshAvailability()
     {
@@ -67,14 +73,16 @@ internal sealed class AnalyticsSection : ExplorerSectionView
         duplicates.RefreshAvailability();
         quality.RefreshAvailability();
         structure.Activate();
+        history.RefreshAvailability();
     }
-    internal Task StopAsync()=>Task.WhenAll(comparison.StopAsync(),duplicates.StopAsync(),quality.StopAsync(),structure.StopAsync());
+    internal Task StopAsync()=>Task.WhenAll(comparison.StopAsync(),duplicates.StopAsync(),quality.StopAsync(),structure.StopAsync(),history.StopAsync());
     public override void ApplyTheme(ControlTokens colors,bool dark)
     {
         base.ApplyTheme(colors,dark);
         ExplorerUi.Theme(tabs,dark);
         comparison.ApplyTheme(colors,dark); duplicates.ApplyTheme(colors,dark); quality.ApplyTheme(colors,dark);
         structure.ApplyTheme(colors,dark);
+        history.ApplyTheme(colors,dark);
     }
 }
 
