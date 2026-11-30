@@ -79,7 +79,7 @@ public sealed partial class ComparisonSession : IAsyncDisposable
         }
     }
 
-    private static void Validate(ComparisonRequest request,Dictionary<Guid,SemanticField> fields,int fieldLimit)
+    internal static void Validate(ComparisonRequest request,Dictionary<Guid,SemanticField> fields,int fieldLimit)
     {
         if(request.Identity.Length is <1 or >IdentityLimit || request.Identity.Distinct().Count()!=request.Identity.Length ||
             fieldLimit is <1 or >32 || request.Fields.Length>fieldLimit || request.Fields.Distinct().Count()!=request.Fields.Length ||

@@ -11,7 +11,9 @@ public sealed partial class FeedCatalog
 
 public sealed class EnrichmentSession : IAsyncDisposable
 {
-    private readonly ComparisonSession comparison;
+    private static readonly TimeSpan Lease=TimeSpan.FromMinutes(3);
+    private readonly AnalyticalPins pins;
+    private readonly EnrichmentLookup lookup;
     private readonly AnalyticalStore temporary;
     private Session db=>temporary.Session;
     private readonly SemaphoreSlim gate=new(1),exports=new(1);
@@ -23,20 +25,32 @@ public sealed class EnrichmentSession : IAsyncDisposable
     public EnrichmentPreset Preset {get;}
     public string[] Headers {get;}
     public IReadOnlyList<SemanticField> OutputFields=>Preset.Fields.Select(f=>schema[f.Field]).ToArray();
-    public IReadOnlyList<ComparisonSource> Sources=>comparison.Sources;
-    public bool LeaseExpired=>comparison.LeaseExpired;
-    public long TemporaryBytes=>temporary.Bytes+comparison.TemporaryBytes;
+    public IReadOnlyList<ComparisonSource> Sources=>lookup.Sources;
+    public bool LeaseExpired=>pins.Expired;
+    public long TemporaryBytes=>temporary.Bytes;
+    public long CandidatesRead=>lookup.CandidatesRead;
+    public long FallbackRecordsRead=>lookup.FallbackRecordsRead;
     public string? Limit {get;private set;}
     public long LookupMilliseconds {get;private set;}
     public long SelectionMilliseconds {get;private set;}
-    public IndexSearch RecordNavigation(CancellationToken ct=default)=>comparison.RecordNavigation(ct);
+    public IndexSearch RecordNavigation(CancellationToken ct=default)
+    {
+        ct.ThrowIfCancellationRequested();
+        closing.Token.ThrowIfCancellationRequested();
+        if(pins.Expired) throw new InvalidOperationException("SearchExpiredRepeatSearch");
+        pins.Search.CheckComparisonLease(ct);
+        return pins.Search;
+    }
 
-    private EnrichmentSession(ComparisonSession comparison,AnalyticalStore temporary,EnrichmentInput input,EnrichmentPreset preset,
-        Dictionary<Guid,SemanticField> schema)
-    {this.comparison=comparison;this.temporary=temporary;Preset=preset;Headers=input.Headers.ToArray();this.schema=schema;}
+    private EnrichmentSession(AnalyticalPins pins,AnalyticalStore temporary,EnrichmentInput input,EnrichmentPreset preset,
+        Dictionary<Guid,SemanticField> schema,ComparisonRequest request,EnrichmentBudget budget)
+    {
+        this.pins=pins;this.temporary=temporary;Preset=preset;Headers=input.Headers.ToArray();this.schema=schema;
+        lookup=new(pins,temporary,request,schema,budget);
+    }
 
     internal static EnrichmentSession Run(FeedCatalog catalog,EnrichmentInput input,EnrichmentPreset preset,IProgress<ComparisonStage>? progress,
-        CancellationToken ct,ComparisonBudget? budget=null)
+        CancellationToken ct,EnrichmentBudget? budget=null)
     {
         var schema=catalog.ReadSemanticSchema().Fields.ToDictionary(f=>f.Id);
         EnrichmentLimits.Validate(input,preset,schema);
@@ -47,16 +61,26 @@ public sealed class EnrichmentSession : IAsyncDisposable
         var request=new ComparisonRequest(preset.Scope,preset.Keys.Select(k=>k.Field).ToArray(),preset.Fields.Select(f=>f.Field).ToArray(),
             IgnoreCase:preset.IgnoreCase,TrimIdentity:preset.Trim,AllowAssumedUnits:preset.AllowAssumedUnits,
             AllowHistoricalUnits:preset.AllowHistoricalUnits,Price:preset.Price);
-        var comparison=ComparisonSession.Run(catalog,request,progress,ct,budget??new(Fields:EnrichmentLimits.Fields));
+        ComparisonSession.Validate(request,schema,EnrichmentLimits.Fields);
+        string[] keys=input.Rows.Select(row=>KeyParts(row,preset)).Where(parts=>!parts.Any(string.IsNullOrWhiteSpace))
+            .Select(FeedCatalog.Pack).Distinct(StringComparer.Ordinal).ToArray();
+        progress?.Report(ComparisonStage.Scope);
+        var pins=new AnalyticalPins(catalog.PinComparison(preset.Scope,Lease,ct),Lease,TimeSpan.FromSeconds(25));
         AnalyticalStore? temp=null;EnrichmentSession? session=null;
         try
         {
-            temp=AnalyticalStore.Open(catalog.Root);session=new(comparison,temp,input,preset,schema){LookupMilliseconds=clock.ElapsedMilliseconds};
+            temp=AnalyticalStore.Open(catalog.Root);session=new(pins,temp,input,preset,schema,request,budget??new());
+            progress?.Report(ComparisonStage.Identities);
+            session.lookup.Read(keys,ct);
+            session.Limit=session.lookup.Limit;
+            session.LookupMilliseconds=clock.ElapsedMilliseconds;
+            progress?.Report(ComparisonStage.Values);
             clock.Restart();session.Materialize(input,ct);session.SelectionMilliseconds=clock.ElapsedMilliseconds;
+            progress?.Report(session.Limit==null?ComparisonStage.Complete:ComparisonStage.Partial);
             return session;
         }
         catch {if(session!=null) session.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            else {comparison.DisposeAsync().AsTask().GetAwaiter().GetResult();temp?.Dispose();}throw;}
+            else {try {pins.Release().GetAwaiter().GetResult();}finally {temp?.Dispose();}}throw;}
     }
 
     private void Materialize(EnrichmentInput input,CancellationToken ct)
@@ -81,7 +105,6 @@ public sealed class EnrichmentSession : IAsyncDisposable
                 }
                 return true;
             });
-        Limit=comparison.Summary.Limit;
         string after="";long bytes=0;
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);deadline.CancelAfter(TimeSpan.FromMinutes(3));
         while(true)
@@ -90,10 +113,10 @@ public sealed class EnrichmentSession : IAsyncDisposable
             if(deadline.IsCancellationRequested) {Limit??="SelectionTime";break;}
             var keys=db.Strings("SELECT DISTINCT k FROM inputs WHERE k>$p0 ORDER BY k LIMIT 64",after).ToArray();
             if(keys.Length==0) break;
-            var projection=comparison.Project(keys,ct);
+            var projection=lookup.Project(keys,ct);
             foreach(var key in keys)
             {
-                var row=Resolve(key,projection.GetValueOrDefault(key));string packed=FeedCatalog.Pack(row);
+                var row=Resolve(key,projection[key]);string packed=FeedCatalog.Pack(row);
                 bytes+=Encoding.UTF8.GetByteCount(packed);
                 if(bytes>96L<<20) {Limit??="SelectionStorage";return;}
                 db.Exec("INSERT INTO resolved VALUES($p0,$p1)",key,packed);
@@ -106,16 +129,22 @@ public sealed class EnrichmentSession : IAsyncDisposable
         }
     }
 
-    private string Key(string?[] row)=>FeedCatalog.Pack(Preset.Keys.Select(k=>
-    {string value=row[k.Column]??"";if(Preset.Trim) value=value.Trim();return Preset.IgnoreCase?value.ToUpperInvariant():value;}));
+    private string Key(string?[] row)=>FeedCatalog.Pack(KeyParts(row,Preset));
+    private static string[] KeyParts(string?[] row,EnrichmentPreset preset)=>preset.Keys.Select(k=>
+    {
+        string value=row[k.Column]??"";
+        if(preset.Trim) value=value.Trim();
+        return preset.IgnoreCase?value.ToUpperInvariant():value;
+    }).ToArray();
 
-    private EnrichmentRow Resolve(string key,EnrichmentProjection? group)
+    private EnrichmentRow Resolve(string key,EnrichmentProjection group)
     {
         var parts=Deserialize<string[]>(key);bool empty=parts.Any(string.IsNullOrWhiteSpace);
-        var sources=Sources.ToArray();
-        var counts=group?.Counts??new long[sources.Length];var payloads=group?.Payloads??new ComparisonPayload?[sources.Length];
-        bool complete=sources.Length>0 && sources.All(s=>s.IdentityComplete) && comparison.Summary.InputLimit==null;
-        var status=empty?EnrichmentStatus.Empty:counts.Any(n=>n>1)?EnrichmentStatus.Ambiguous:counts.Sum()==0?
+        var counts=group.Counts;var payloads=group.Payloads;
+        var sources=Sources.Select((source,i)=>source with {Exhausted=group.Certified[i] && !group.Ambiguous[i]}).ToArray();
+        bool ambiguity=counts.Any(n=>n>1) || group.Ambiguous.Any(x=>x);
+        bool complete=sources.Length>0 && sources.All(s=>s.IdentityComplete);
+        var status=empty?EnrichmentStatus.Empty:ambiguity?EnrichmentStatus.Ambiguous:counts.Sum()==0?
             complete?EnrichmentStatus.NotFound:EnrichmentStatus.Unverified:counts.Count(n=>n>0)>1?EnrichmentStatus.MultipleFeeds:EnrichmentStatus.Found;
         var fields=Preset.Fields.Select(spec=>
         {
@@ -124,43 +153,54 @@ public sealed class EnrichmentSession : IAsyncDisposable
                 AllowAssumedUnits:Preset.AllowAssumedUnits,AllowHistoricalUnits:Preset.AllowHistoricalUnits,Price:Preset.Price??new(
                     Currency:schema.Values.FirstOrDefault(f=>f.Key=="currency" && !f.Archived)?.Id));
             var compared=ComparisonRules.Compare(field,request,sources,counts,payloads);
-            bool conflict=compared.OutsideTolerance || compared.State is ComparisonValueState.Different or ComparisonValueState.Incomparable or ComparisonValueState.Ambiguous;
+            bool conflict=ambiguity || compared.OutsideTolerance || compared.State is ComparisonValueState.Different or ComparisonValueState.Incomparable or ComparisonValueState.Ambiguous;
             bool evidence=complete && !counts.Any(n=>n>1) && compared.Cells.All(c=>c.Diagnostic!="Limited" &&
                 c.State is not (ComparisonValueState.Unindexed or ComparisonValueState.Incomparable));
             var candidates=Enumerable.Range(0,sources.Length).Where(i=>counts[i]==1 && payloads[i]!=null &&
-                Usable(compared.Cells[i])).Select(i=>comparison.Candidate(spec.Field,spec.Raw,i,group!.MemberIds[i],group.Ordinals[i],
+                Usable(compared.Cells[i])).Select(i=>lookup.Candidate(spec.Field,spec.Raw,i,group.MemberIds[i],group.Ordinals[i],
                     group.Occurrences[i],payloads[i]!,compared.Cells[i])).ToArray();
             var strategy=spec.Strategy??Preset.Strategy;
             var priority=spec.Priority??Preset.Priority;
             if(Preset.Reference is Guid reference && spec.Priority==null) priority=[reference,..priority.Where(id=>id!=reference)];
             candidates=candidates.OrderBy(c=>{int index=Array.IndexOf(priority,c.Record.Identity.FeedId);return index<0?int.MaxValue:index;}).ToArray();
             EnrichmentCandidate? selected=null;
-            bool ambiguity=counts.Any(n=>n>1);
+            bool unanimous=!conflict && evidence && candidates.Length>1 &&
+                compared.Cells.Where(c=>c.Values.Length>0).All(c=>c.State==ComparisonValueState.Equal);
             if(!empty && !ambiguity && candidates.Length>0)
             {
                 if(strategy==EnrichmentStrategy.SelectedSource) selected=candidates.FirstOrDefault(c=>
                     c.Record.Identity.FeedId==(priority.Length>0?priority[0]:Guid.Empty));
                 else if(strategy==EnrichmentStrategy.Priority) selected=candidates.FirstOrDefault(c=>priority.Contains(c.Record.Identity.FeedId));
                 else if(strategy==EnrichmentStrategy.NoConflict && !conflict && evidence) selected=candidates[0];
-                else if(strategy==EnrichmentStrategy.Agreement && !conflict && evidence && candidates.Length>1 &&
-                    compared.Cells.Where(c=>c.Values.Length>0).All(c=>c.State==ComparisonValueState.Equal)) selected=candidates[0];
+                else if(strategy==EnrichmentStrategy.Agreement && unanimous) selected=candidates[0];
             }
             string[] values=selected?.Cell.Values??[];
             EnrichmentCandidate[]? contributors=null;
-            if(spec.Union && field.Multiple && !empty && !ambiguity && evidence && candidates.Length>0 &&
-                candidates.All(c=>(c.Coverage&(QualityValueCoverage.Unknown|QualityValueCoverage.Truncated|QualityValueCoverage.Omitted))==0) &&
-                candidates.All(c=>c.Cell.State!=ComparisonValueState.Incomparable))
+            var allowedUnion=strategy switch
+            {
+                EnrichmentStrategy.Priority=>candidates.Where(c=>priority.Contains(c.Record.Identity.FeedId)).ToArray(),
+                EnrichmentStrategy.NoConflict when !conflict=>candidates,
+                EnrichmentStrategy.Agreement when unanimous=>candidates,
+                _=>[]
+            };
+            if(spec.Union && field.Multiple && !empty && !ambiguity && evidence && allowedUnion.Length>1 &&
+                allowedUnion.All(c=>(c.Coverage&(QualityValueCoverage.Unknown|QualityValueCoverage.Truncated|QualityValueCoverage.Omitted))==0))
             {
                 // A union has multiple sources. Do not attribute the combined value to just one candidate.
-                values=candidates.SelectMany(c=>c.Cell.Values).ToArray();selected=null;
-                contributors=candidates;
+                values=allowedUnion.SelectMany(c=>c.Cell.Values).ToArray();selected=null;
+                contributors=allowedUnion;
             }
             if(spec.Deduplicate) values=values.Distinct(StringComparer.Ordinal).ToArray();
             return new EnrichmentCell(spec.Field,values,compared.State,conflict,selected?.Cell.Conditional??
                 (compared.Conditional || contributors?.Any(c=>c.Cell.Conditional)==true),
-                evidence,EnrichmentEdit.Automatic,selected,spec.Union?"ExplicitUnion":strategy.ToString(),Contributors:contributors);
+                evidence,EnrichmentEdit.Automatic,selected,contributors!=null?"ExplicitUnion":strategy.ToString(),Contributors:contributors);
         }).ToArray();
-        return new(0,key,string.Join(" + ",parts),[],status,counts.Count(n=>n>0),counts.Sum(),fields,complete);
+        var proof=sources.Select((source,i)=>new EnrichmentSourceEvidence(source.Feed,
+            source.Origin==null?EnrichmentIdentityEvidence.Unavailable:!source.Searched?EnrichmentIdentityEvidence.Uncovered:
+            counts[i]>1?EnrichmentIdentityEvidence.Duplicate:group.Ambiguous[i]?EnrichmentIdentityEvidence.Ambiguous:
+            counts[i]==1?(group.Certified[i]?EnrichmentIdentityEvidence.Unique:EnrichmentIdentityEvidence.PresentUnverified):
+            group.Certified[i]?EnrichmentIdentityEvidence.Absent:EnrichmentIdentityEvidence.Unverified,counts[i])).ToArray();
+        return new(0,key,string.Join(" + ",parts),[],status,counts.Count(n=>n>0),counts.Sum(),fields,complete,proof);
     }
 
     private static bool Usable(ComparisonCell cell)=>cell.Values.Length>0 &&
@@ -211,7 +251,10 @@ public sealed class EnrichmentSession : IAsyncDisposable
     });
 
     public EnrichmentCandidate[] Candidates(string key,Guid field,long after=0,int size=40,CancellationToken cancellation=default)=>
-        comparison.Candidates(key,field,Preset.Fields.Single(f=>f.Field==field).Raw,after,size,cancellation);
+        Read(cancellation,()=>ReadCandidates(key,field,after,size,cancellation));
+
+    private EnrichmentCandidate[] ReadCandidates(string key,Guid field,long after,int size,CancellationToken cancellation)=>
+        lookup.Candidates(key,field,Preset.Fields.Single(f=>f.Field==field).Raw,after,size,cancellation);
 
     public void Edit(long position,Guid field,long? candidate=null,string? entered=null,bool reset=false,CancellationToken cancellation=default)=>Read(cancellation,()=>
     {
@@ -226,7 +269,7 @@ public sealed class EnrichmentSession : IAsyncDisposable
             if(candidate is long id)
             {
                 if(id<1) throw new ArgumentOutOfRangeException(nameof(candidate));
-                var chosen=Candidates(row.Key,field,id-1,1,cancellation).SingleOrDefault(c=>c.Cursor==id)??throw new KeyNotFoundException("EnrichmentCandidate");
+                var chosen=ReadCandidates(row.Key,field,id-1,1,cancellation).SingleOrDefault(c=>c.Cursor==id)??throw new KeyNotFoundException("EnrichmentCandidate");
                 if(!Usable(chosen.Cell) && !(chosen.Cell.State==ComparisonValueState.Empty &&
                     (chosen.Coverage&(QualityValueCoverage.Unknown|QualityValueCoverage.Truncated|QualityValueCoverage.Omitted))==0))
                     throw new InvalidOperationException("EnrichmentCandidateUnusable");
@@ -274,7 +317,7 @@ public sealed class EnrichmentSession : IAsyncDisposable
     private T Read<T>(CancellationToken ct,Func<T> action)
     {
         using var linked=CancellationTokenSource.CreateLinkedTokenSource(ct,closing.Token);gate.Wait(linked.Token);
-        try {comparison.RecordNavigation(linked.Token);temporary.Interrupt(linked.Token);return action();}
+        try {RecordNavigation(linked.Token);temporary.Interrupt(linked.Token);return action();}
         finally {temporary.ClearInterrupt();gate.Release();}
     }
     private static T Deserialize<T>(string text)=>JsonSerializer.Deserialize<T>(text)??throw new InvalidDataException("EnrichmentData");
@@ -282,7 +325,7 @@ public sealed class EnrichmentSession : IAsyncDisposable
     private async Task Release()
     {
         await closing.CancelAsync().ConfigureAwait(false);await exports.WaitAsync().ConfigureAwait(false);await gate.WaitAsync().ConfigureAwait(false);
-        try {try {await comparison.DisposeAsync().ConfigureAwait(false);}finally {temporary.Dispose();}}
+        try {try {await pins.Release().ConfigureAwait(false);}finally {temporary.Dispose();}}
         finally {gate.Release();exports.Release();}
     }
 }

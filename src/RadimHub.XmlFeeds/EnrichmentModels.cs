@@ -6,6 +6,8 @@ public enum EnrichmentStrategy { NoConflict, Priority, Agreement, SelectedSource
 public enum EnrichmentStatus { Found, MultipleFeeds, Ambiguous, NotFound, Unverified, Empty }
 public enum EnrichmentFilter { All, Found, NotFound, Unverified, Ambiguous, Conflicts, Missing, Conditional, Manual }
 public enum EnrichmentEdit { Automatic, Candidate, Entered }
+public enum EnrichmentIdentityEvidence { Unique, PresentUnverified, Duplicate, Absent, Unverified, Uncovered, Unavailable, Ambiguous }
+public sealed record EnrichmentSourceEvidence(Guid Feed,EnrichmentIdentityEvidence Evidence,long ConfirmedRecords);
 public enum EnrichmentInputMode { Append, FillEmpty, Compare, ReplaceColumn }
 public sealed record EnrichmentKey(int Column,Guid Field);
 public sealed record EnrichmentField(Guid Field,bool Raw=false,EnrichmentStrategy? Strategy=null,Guid[]? Priority=null,
@@ -21,7 +23,7 @@ public sealed record EnrichmentCell(Guid Field,string[] Values,ComparisonValueSt
     bool Complete,EnrichmentEdit Edit,EnrichmentCandidate? Selected,string Rule,string? Input=null,
     EnrichmentCandidate[]? Contributors=null);
 public sealed record EnrichmentRow(long Position,string Key,string Identity,string?[] Input,EnrichmentStatus Status,int Feeds,
-    long Records,EnrichmentCell[] Cells,bool Complete)
+    long Records,EnrichmentCell[] Cells,bool Complete,EnrichmentSourceEvidence[]? Evidence=null)
 {
     public int Conflicts=>Cells.Count(c=>c.Conflict);
     public int Missing=>Cells.Count(c=>c.Values.Length==0);
@@ -31,7 +33,16 @@ public sealed record EnrichmentRow(long Position,string Key,string Identity,stri
 public sealed record EnrichmentPage(EnrichmentRow[] Rows,long? Next);
 public sealed record EnrichmentSummary(long Inputs,long UniqueIdentities,long Found,long NotFound,long Unverified,long Ambiguous,
     long Selected,long Conflicts,long Missing,long Manual,IReadOnlyDictionary<Guid,long> Coverage,string? Limit);
-internal sealed record EnrichmentProjection(long[] Counts,ComparisonPayload?[] Payloads,long[] MemberIds,long[] Ordinals,long[] Occurrences);
+internal sealed class EnrichmentProjection(int sources)
+{
+    internal long[] Counts {get;}=new long[sources];
+    internal ComparisonPayload?[] Payloads {get;}=new ComparisonPayload?[sources];
+    internal long[] MemberIds {get;}=new long[sources];
+    internal long[] Ordinals {get;}=new long[sources];
+    internal long[] Occurrences {get;}=new long[sources];
+    internal bool[] Certified {get;}=new bool[sources];
+    internal bool[] Ambiguous {get;}=new bool[sources];
+}
 
 public static class EnrichmentLimits
 {

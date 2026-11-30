@@ -92,6 +92,7 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         fields.Columns.Add(new DataGridViewComboBoxColumn{Name="InputColumn",HeaderText="Vstupní sloupec",Width=150});
         fields.Columns.Add(new DataGridViewComboBoxColumn{Name="InputMode",HeaderText="Zachování vstupu",Width=130,DataSource=Enum.GetNames<EnrichmentInputMode>()});
         fields.Columns.Add(new DataGridViewCheckBoxColumn{Name="Union",HeaderText="Sjednotit",Width=70});
+        fields.Columns["Union"].ToolTipText="Sjednocení respektuje strategii pole. Pouze ruční výběr nic nesjednocuje. První vybraný zdroj zůstává jediným zdrojem. Priorita omezuje sjednocení na zdroje v pořadí.";
         fields.Columns.Add(new DataGridViewCheckBoxColumn{Name="Deduplicate",HeaderText="Bez duplicit",Width=85});
         var fieldActions=ExplorerUi.Actions();Button(fieldActions,"Pole výše","EnrichmentFieldUp",()=>MoveItem(fields,-1));
         Button(fieldActions,"Pole níže","EnrichmentFieldDown",()=>MoveItem(fields,1));
@@ -99,7 +100,7 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         steps.TabPages.Add(ExplorerUi.Tab("3 · Výstupní pole",ExplorerUi.Rows((fieldActions,false),(fields,true))));
         var priorityActions=ExplorerUi.Actions();Button(priorityActions,"Zdroj výše","EnrichmentPriorityUp",()=>MoveItem(priority,-1));
         Button(priorityActions,"Zdroj níže","EnrichmentPriorityDown",()=>MoveItem(priority,1));
-        var notes=ExplorerUi.Label("NoConflict: vybírá pouze bez konfliktu a při úplném pokrytí. Priority: vybírá podle pořadí a ponechává konflikt viditelný.\nAgreement: vyžaduje shodu alespoň dvou zdrojů. SelectedSource: pouze první zdroj. ManualOnly: bez automatického výběru.");
+        var notes=ExplorerUi.Label("Při sjednocení platí stejná pravidla jako při výběru hodnoty. Priorita povoluje jen zdroje ve zvoleném pořadí.\nJediný zdroj nepřidává další přispěvatele a ruční režim ponechává výběr na vás.");
         steps.TabPages.Add(ExplorerUi.Tab("4 · Strategie",ExplorerUi.Rows((strategy,false),(notes,false),(assumed,false),(historical,false),
             (PriceOptions(),false),(preserve,false),(priorityActions,false),(priority,true))));
         var resultActions=ExplorerUi.Actions();resultActions.Controls.Add(filter);
@@ -241,7 +242,8 @@ internal sealed class EnrichmentSection : ExplorerSectionView
             .Concat(run.Preset.Fields.Select(f=>schema.Fields.First(x=>x.Id==f.Field).Name))) results.Columns.Add(Guid.NewGuid().ToString(),label);
         foreach(DataGridViewColumn c in results.Columns){c.Width=c.Index switch{0=>95,1=>125,2=>150,3 or 4 or 5 or 6 or 7=>75,_=>170};
             c.SortMode=DataGridViewColumnSortMode.NotSortable;}
-        foreach(var row in page) results.Rows.Add(new object[]{row.Position,row.Identity,StatusText(row.Status),row.Feeds,row.Records,row.Conflicts,row.Missing,row.Conditional}
+        foreach(var row in page) results.Rows.Add(new object[]{row.Position,row.Identity,StatusText(row.Status)+
+            (!row.Complete && row.Status is EnrichmentStatus.Found or EnrichmentStatus.MultipleFeeds?" · neúplný důkaz":""),row.Feeds,row.Records,row.Conflicts,row.Missing,row.Conditional}
             .Concat(row.Cells.Select(c=>(object)(string.Join(" | ",c.Values)+(c.Conflict?" ⚠":"")+(c.Conditional?" *":"")))).ToArray());
         summary.Text=$"Vstupy {totals.Inputs:N0} · identity {totals.UniqueIdentities:N0} · nalezené {totals.Found:N0} · nenalezené {totals.NotFound:N0} · neověřitelné {totals.Unverified:N0} · nejednoznačné {totals.Ambiguous:N0}\n"+
             $"Vybrané buňky {totals.Selected:N0} · konflikty {totals.Conflicts:N0} · chybějící {totals.Missing:N0} · ruční {totals.Manual:N0}";

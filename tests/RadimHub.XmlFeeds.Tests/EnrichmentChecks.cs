@@ -75,8 +75,8 @@ internal static class EnrichmentChecks
         }
         await using(var run=a.Catalog.Enrich(originals,fill with {EmptyMarkers=["N/A"]}))
             That(run.Page().Rows[0].Cells[0].Selected!=null,"only an explicit placeholder rule treats NA as empty");
-        await using(var run=EnrichmentSession.Run(a.Catalog,many,priority,null,default,new(Records:1,Fields:32)))
-            That(run.Limit=="Records" && run.Page().Rows.All(r=>!r.Complete && r.Status!=EnrichmentStatus.NotFound),
+        await using(var run=EnrichmentSession.Run(a.Catalog,many,priority,null,default,new(Candidates:1)))
+            That(run.Limit=="Candidates" && run.Page().Rows.All(r=>!r.Complete && r.Status!=EnrichmentStatus.NotFound),
                 "limited materialization never claims complete products or confirmed absence");
         // Modify only this synthetic fixture's proof to exercise old/assumed evidence without new worker runs.
         string originalUnit=(string)a.Catalog.Use(s=>s.One("SELECT unit FROM IndexedValues WHERE field=$p0 AND interpreted=1 LIMIT 1",height.ToString()),false)!;
