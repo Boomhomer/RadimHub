@@ -5,6 +5,8 @@ using static RadimHub.Modules.XmlFeedExplorer.MappingPresentation;
 
 namespace RadimHub.Modules.XmlFeedExplorer;
 
+internal sealed record MappingMonitorContext(StructureEvent Event,Guid? Field,bool UseCurrent);
+
 internal sealed partial class MappingEditor : Form
 {
     private readonly ExplorerOperations _operations;
@@ -12,6 +14,8 @@ internal sealed partial class MappingEditor : Form
     private readonly MappingFeedSummary _feed;
     private readonly MappingRevision? _baseline;
     private readonly bool _readOnly, _dark;
+    private readonly MappingMonitorContext? _monitor;
+    private readonly Label _monitorHint=ExplorerUi.Label("");
     private SemanticSchema _schema;
     private MappingRevision? _revision;
     private readonly Dictionary<Guid, MappingField> _bindings = [];
@@ -49,7 +53,7 @@ internal sealed partial class MappingEditor : Form
 
     public MappingEditor(Control parent, ExplorerOperations operations, CancellationToken lifetime, MappingFeedSummary feed,
         SemanticSchema schema, MappingRevision? revision, Guid[] keys, bool readOnly, MappingRevision? baseline,
-        MappingConfiguration? starting, bool dark)
+        MappingConfiguration? starting, bool dark,MappingMonitorContext? monitor=null)
     {
         _operations = operations;
         _lifetime = lifetime;
@@ -59,6 +63,7 @@ internal sealed partial class MappingEditor : Form
         _readOnly = readOnly;
         _baseline = baseline;
         _dark = dark;
+        _monitor=monitor;
         _keys = starting?.Keys ?? keys;
         _dirty = starting != null;
         var plan = starting?.Plan ?? revision?.Plan;
@@ -80,7 +85,7 @@ internal sealed partial class MappingEditor : Form
         void FitStatus()
         {
             var limit = new Size(Math.Max(275, ClientSize.Width - Padding.Horizontal - 8), 0);
-            _validation.MaximumSize = _status.MaximumSize = limit;
+            _validation.MaximumSize = _status.MaximumSize = _monitorHint.MaximumSize = limit;
         }
         ClientSizeChanged += (_, _) => FitStatus();
         FitStatus();
@@ -142,7 +147,12 @@ internal sealed partial class MappingEditor : Form
         vertical.PreferenceChanged += (_, _) => NameToggles();
         var feedName = ExplorerUi.Label(feed.Name);
         feedName.AccessibleName = "Feed mapovací revize";
-        Controls.Add(ExplorerUi.Rows((feedName, false), (snapshots, false), (_validation, false), (vertical, true), (_status, false), (actions, false)));
+        _monitorHint.Name="MappingMonitorHint";
+        _monitorHint.Visible=monitor!=null;
+        if(monitor!=null)
+            _monitorHint.Text=$"Strukturální změna · {StructurePresentation.Kind(monitor.Event.Kind)} · {StructurePresentation.Path(monitor.Event)}"+
+                (monitor.UseCurrent?" · Historický snapshot chybí, otevřen aktuální dostupný kontext.":"");
+        Controls.Add(ExplorerUi.Rows((feedName, false), (_monitorHint,false), (snapshots, false), (_validation, false), (vertical, true), (_status, false), (actions, false)));
         _snapshots.SelectedIndexChanged += (_, _) => { if (!_fillingSnapshot) Start(SelectSnapshot); };
         _previousSnapshots.Click += (_, _) => Start(t => LoadSnapshots(_snapshotOffset - SnapshotPage, t));
         _nextSnapshots.Click += (_, _) => Start(t => LoadSnapshots(_snapshotOffset + SnapshotPage, t));
@@ -219,25 +229,41 @@ internal sealed partial class MappingEditor : Form
     private async Task LoadSnapshots(int offset, CancellationToken token)
     {
         _status.Text = "Načítám snapshoty a historii…";
+        bool exact=offset==0 && _monitor is {UseCurrent:false,Event.Acquisition:not null};
         var data = await _operations.Read(c => (c.ViewerSnapshots(_feed.Id, offset, SnapshotPage + 1),
-            c.MappingStructures(_feed.Id, limit: 100)));
+            c.MappingStructures(_feed.Id, limit: 100),exact?c.AvailableMappingSnapshot(_feed.Id,_monitor!.Event.Acquisition!.Value):null));
         token.ThrowIfCancellationRequested();
         _snapshotOffset = offset;
         _fillingSnapshot = true;
-        var items = data.Item1.Take(SnapshotPage).Select(e => new Option<FeedAcquisitionEntry>(e,
+        var choices=data.Item1.Take(SnapshotPage).ToList();
+        if(data.Item3 is {} requested && choices.All(x=>x.Id!=requested.Id)) choices.Insert(0,requested);
+        var items = choices.Select(e => new Option<FeedAcquisitionEntry>(e,
             $"{FeedText.Date(e.Acquired)}   ·   {FeedText.Bytes(e.Bytes)}   ·   {e.Hash[..12]}")).ToArray();
         _snapshots.Items.Clear();
         _snapshots.Items.AddRange(items);
         if (items.Length > 0)
         {
-            int match = _readOnly && offset == 0 ? Array.FindIndex(items, e => e.Value.Hash == _revision?.Evidence?.Hash) : -1;
-            _snapshots.SelectedIndex = Math.Max(0, match);
+            int match = exact ? Array.FindIndex(items,e=>e.Value.Id==data.Item3?.Id) :
+                _readOnly && offset == 0 ? Array.FindIndex(items, e => e.Value.Hash == _revision?.Evidence?.Hash) : -1;
+            _snapshots.SelectedIndex = exact?match:Math.Max(0,match);
         }
         _fillingSnapshot = false;
         _previousSnapshots.Enabled = offset > 0;
         _nextSnapshots.Enabled = data.Item1.Count > SnapshotPage;
         SetHistory(data.Item2);
         await SelectSnapshot(token);
+        if(exact && data.Item3==null)
+            _monitorHint.Text="Snapshot pozorování mezitím přestal být dostupný. V seznamu můžete vybrat jiný snapshot.";
+        if(offset==0 && _monitor is {} context)
+        {
+            if(context.Field is Guid field && field!=Guid.Empty) _targets.SelectId(field);
+            var selector=context.Event.After??context.Event.Before;
+            if(selector!=null && _paths.ContainsKey(selector)) _search.Text=DisplayPath(selector);
+            _results.SelectedIndex=1;
+            for(int i=0;i<_comparisonSource.Items.Count;i++)
+                if(_comparisonSource.Items[i] is Option<MappingStructureEntry> item && item.Value.Id==context.Event.Previous)
+                {_comparisonSource.SelectedIndex=i;break;}
+        }
     }
 
     private async Task SelectSnapshot(CancellationToken token)

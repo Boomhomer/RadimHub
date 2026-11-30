@@ -64,6 +64,12 @@ public sealed partial class FeedCatalog
 
     internal FeedAcquisitionEntry MappingSnapshot(Guid feed, Guid id) => Use(s => MappingSnapshot(s, feed, id), false);
 
+    public FeedAcquisitionEntry? AvailableMappingSnapshot(Guid feed,Guid id)=>Use(s=>
+    {
+        try { return MappingSnapshot(s,feed,id); }
+        catch(InvalidOperationException error) when(error.Message=="NoSnapshot") {return null;}
+    },false);
+
     private static FeedAcquisitionEntry MappingSnapshot(Session s, Guid feed, Guid id)
     {
         using var query = s.Command("""
@@ -80,6 +86,14 @@ public sealed partial class FeedCatalog
             feed.ToString(), hash, SchemaDiff.Algorithm) is string value ? PublicSnapshot(Decode<StructureSnapshot>(value)) : null, false);
 
     public StructureSnapshot ReadMappingStructure(Guid id) => Use(s => PublicSnapshot(Snapshot(s, id)), false);
+
+    internal StructureSnapshot ObserveCachedMappingStructure(Guid feed,FeedAcquisitionEntry receipt,Guid profile)=>Use(s=>
+    {
+        var stored=Snapshot(s,profile);
+        Policy.Check(stored.FeedId==feed && stored.Hash==receipt.Hash && stored.Algorithm==SchemaDiff.Algorithm);
+        ObserveAcquisition(s,receipt.Id,stored,null);
+        return PublicSnapshot(stored);
+    });
 
     public MappingStructureEntry[] MappingStructures(Guid feed, int offset = 0, int limit = 50)
     {

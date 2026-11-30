@@ -11,13 +11,15 @@ internal sealed class OverviewSection : ExplorerSectionView
     private readonly TableLayoutPanel _metrics = new() { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 4, Margin = new(0, 0, 0, 16) };
     private readonly Label _empty = new() { AutoSize = true, Margin = Padding.Empty };
     private readonly Label _recentTitle;
+    private readonly Label _structure=ExplorerUi.Label("");
+    private readonly FlowLayoutPanel _structureActions=ExplorerUi.Actions();
     private readonly FlowLayoutPanel _actions = ExplorerUi.Actions();
     private readonly TableLayoutPanel _results = new() { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 3, Margin = Padding.Empty };
     private IReadOnlyList<RecentFeedUpdate> _recent = [];
     private ControlTokens _colors = ControlTokens.Dark;
     private bool _dark = true;
 
-    public OverviewSection(Action library, Action attention, Action tasks) : base("Přehled", "Stav feedů a poslední výsledky aktualizací.")
+    public OverviewSection(Action library, Action attention, Action tasks,Action structure) : base("Přehled", "Stav feedů a poslední výsledky aktualizací.")
     {
         string[] captions = ["Registrované feedy", "S aktivní generací", "Aktuální / zastaralé", "Čekají / probíhají"];
         for (int i = 0; i < captions.Length; i++)
@@ -49,12 +51,18 @@ internal sealed class OverviewSection : ExplorerSectionView
         openAttention.Click += (_, _) => attention();
         openTasks.Click += (_, _) => tasks();
         _actions.Controls.AddRange([openLibrary, openAttention, openTasks]);
+        var openStructure=MappingPresentation.MappingButton("Strukturální změny","OverviewStructure",142);
+        openStructure.Click+=(_,_)=>structure();
+        _structure.Name="OverviewStructureSummary";
+        _structure.Margin=new(3,8,4,5);
+        _structureActions.Controls.AddRange([openStructure,_structure]);
         Append(_metrics);
         Append(_actions);
+        Append(_structureActions);
         Append(_recentTitle);
         Append(_results);
         Append(_empty);
-        _metrics.Visible = _recentTitle.Visible = _results.Visible = _empty.Visible = false;
+        _metrics.Visible = _recentTitle.Visible = _results.Visible = _empty.Visible = _structureActions.Visible = false;
     }
 
     private void FitMetrics()
@@ -80,6 +88,9 @@ internal sealed class OverviewSection : ExplorerSectionView
         _values[2].Text = $"{snapshot.Current:N0} / {snapshot.Stale:N0}";
         _values[3].Text = $"{queue.Count(item => item.State == UpdateState.Queued):N0} / {queue.Count(item => item.State == UpdateState.Running):N0}";
         _metrics.Visible = true;
+        _structureActions.Visible=snapshot.Structure!=null;
+        if(snapshot.Structure is {} monitor)
+            _structure.Text=$"Feedy se změnami {monitor.Feeds:N0}   ·   Nezkontrolované {monitor.Unreviewed:N0}   ·   Kritické {monitor.Critical:N0}";
         _recentTitle.Visible = _results.Visible = snapshot.Recent.Count > 0;
         _empty.Visible = snapshot.Recent.Count == 0;
         _empty.Text = snapshot.Registered == 0 ? "Katalog zatím neobsahuje žádné feedy." : "Zatím nejsou k dispozici výsledky aktualizací.";
@@ -111,6 +122,7 @@ internal sealed class OverviewSection : ExplorerSectionView
     {
         base.ApplyTheme(colors, dark);
         ExplorerUi.Theme(_actions, dark);
+        ExplorerUi.Theme(_structureActions,dark);
         _colors = colors;
         _dark = dark;
         foreach (Control tile in _metrics.Controls) tile.BackColor = colors.Panel;

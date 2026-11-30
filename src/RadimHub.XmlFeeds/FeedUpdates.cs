@@ -79,7 +79,25 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
             long libraryLimit=Math.Min(budget.DiskBytes,policy.WorkspaceBytes-ExternalBytes());
             if(libraryLimit<AuditReserveBytes) throw new InvalidDataException("IndexDiskBudget");
             budget=budget with {DiskBytes=libraryLimit,FreeReserve=Math.Max(budget.FreeReserve,AuditReserveBytes)};
-            var built=await new FeedIndex(catalog,worker).Build(feed,definition,budget,token,incremental?initial:null,id).ConfigureAwait(false);
+            GenerationReport built;
+            try
+            {
+                built=await new FeedIndex(catalog,worker).Build(feed,definition,budget,token,incremental?initial:null,id).ConfigureAwait(false);
+            }
+            catch(IndexMappingException error) when(receipt.AcquisitionId!=null && !token.IsCancellationRequested)
+            {
+                // The verified acquisition is still usable for structural profiling when semantic extraction rejects it.
+                try
+                {
+                    Stage("Analysis");
+                    var profiled=await new FeedMapping(catalog,worker,new(){XmlBytes=budget.InputBytes,InputBytes=budget.InputBytes,
+                        WorkerMiB=budget.WorkerMiB,WorkerTime=budget.Total,Total=budget.Total})
+                        .ProfileSnapshotAsync(feed,receipt.AcquisitionId.Value,token).ConfigureAwait(false);
+                    a=a with {Profile=profiled.Id};
+                }
+                catch(Exception profiling) {error.Data["StructureObservation"]=Reason(profiling);}
+                throw;
+            }
             a=a with {Candidate=built.Identity.GenerationId,Changes=built.Changes,WireBytes=built.WireBytes,BuildMs=clock.Elapsed.TotalMilliseconds};
             if(built.Identity.Hash!=receipt.Hash || built.Identity.AcquisitionId!=receipt.AcquisitionId)
                 throw new InvalidOperationException("UpdateConflict");

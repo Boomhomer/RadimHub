@@ -88,6 +88,39 @@ public static class MappingRules
             }
             return paths.ToArray();
         });
+
+    public static IReadOnlyDictionary<Guid,string[]> UnitDependencies(MappingPlan plan) =>
+        Compile(plan).Where(s=>s.Field.Normalization!=null).ToDictionary(s=>s.Field.FieldId,s=>
+        {
+            var contexts=new List<string>{plan.RecordPath};
+            foreach(var step in s.Steps.Where(step=>!step.Attribute))
+                contexts.Add(contexts[^1]+SegmentKey(NodeKind.Element,step.Name));
+            var paths=new HashSet<string>(StringComparer.Ordinal);
+            foreach(var source in s.Field.Normalization!.Sources)
+            {
+                if(source.Kind==UnitSourceKind.Inline) continue;
+                if(source.Kind==UnitSourceKind.ElementName) {paths.Add(s.Canonical);continue;}
+                int anchor=source.Kind==UnitSourceKind.Record?0:contexts.Count-1-source.Ancestors;
+                if(anchor<0) continue;
+                string path=contexts[anchor];
+                if(source.Selector!=".")
+                foreach(string piece in source.Selector.Split('/'))
+                {
+                    var match=Segment.Match(piece);
+                    path+=SegmentKey(match.Groups["attr"].Success?NodeKind.Attribute:NodeKind.Element,Expand(match.Groups["name"].Value));
+                    if(match.Groups["key"].Success)
+                        paths.Add(path+SegmentKey(match.Groups["attribute"].Success?NodeKind.Attribute:NodeKind.Element,Expand(match.Groups["key"].Value)));
+                }
+                paths.Add(path);
+            }
+            return paths.Order(StringComparer.Ordinal).ToArray();
+
+            XName Expand(string name)
+            {
+                int split=name.IndexOf(':');
+                return split<0? XName.Get(name):XName.Get(name[(split+1)..],plan.Namespaces[name[..split]]);
+            }
+        });
     internal static Selector[] Compile(MappingPlan plan)
     {
         Require(plan.RecordPath is {Length:>0 and <=16384} && plan.RecordPath.StartsWith("/Element:",StringComparison.Ordinal) &&

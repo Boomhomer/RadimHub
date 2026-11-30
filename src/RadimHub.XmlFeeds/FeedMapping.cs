@@ -44,7 +44,11 @@ public sealed class FeedMapping(FeedCatalog catalog,WorkerClient worker,Acquisit
     {
         var receipt=catalog.MappingSnapshot(feed,snapshotId);
         var archived=catalog.MappingStructure(feed,receipt.Hash);
-        if (archived!=null) return archived;
+        if (archived!=null)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            return catalog.ObserveCachedMappingStructure(feed,receipt,archived.Id);
+        }
         using var snapshot=await snapshots.OpenSnapshotAsync(receipt.Hash,cancellation);
         await using var run=worker.Map(snapshot,new(receipt.Hash,MappingMode.Structure),limits,cancellation);
         var result=await run.Completion;

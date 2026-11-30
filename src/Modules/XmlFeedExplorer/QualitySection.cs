@@ -7,35 +7,51 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 
 internal sealed record QualityPreferences(FeedScope Scope,Guid[] Identity,bool IgnoreCase=false,bool TrimIdentity=false,
     ComparisonPriceContext? Price=null);
-internal sealed record AnalyticsPreferences(QualityPreferences? Duplicates,QualityPreferences? Quality,string? Rules);
+internal sealed record AnalyticsPreferences(QualityPreferences? Duplicates,QualityPreferences? Quality,string? Rules,StructureMonitorQuery? Structure=null);
 
 internal sealed class AnalyticsSection : ExplorerSectionView
 {
     private readonly AnalysisSection comparison;
     private readonly QualitySection duplicates,quality;
+    private readonly StructureSection structure;
+    private readonly TabPage monitorPage;
     private string? rules;
     private readonly FluentTabControl tabs=MappingTabs("AnalyticsWorkspaces","Pracovní plochy Analýzy");
     internal event EventHandler? PreferencesChanged;
-    internal AnalyticsPreferences Preferences=>new(duplicates.Preferences,quality.Preferences,rules);
+    internal event EventHandler? WorkspaceChanged;
+    internal AnalyticsPreferences Preferences=>new(duplicates.Preferences,quality.Preferences,rules,structure.Preferences);
 
-    internal AnalyticsSection(ExplorerOperations operations,CancellationToken lifetime,Action<GenerationIdentity,string,long> viewer)
+    internal AnalyticsSection(ExplorerOperations operations,CancellationToken lifetime,Action<GenerationIdentity,string,long> viewer,
+        Action<Guid> library,Action<StructureEventDetail,StructureRevisionImpact?> mapping,Action invalidated)
         :base("Analýza","",fill:true)
     {
         HideDescription();
         comparison=new(operations,lifetime,viewer);
         duplicates=new(operations,lifetime,viewer,true,()=>null,_=>{});
         quality=new(operations,lifetime,viewer,false,()=>rules,value=>{rules=value;Changed();});
+        structure=new(operations,lifetime,library,mapping,invalidated);
         duplicates.PreferencesChanged+=(_,_)=>Changed();
         quality.PreferencesChanged+=(_,_)=>Changed();
+        structure.PreferencesChanged+=(_,_)=>Changed();
         tabs.TabPages.Add(ExplorerUi.Tab("Porovnání feedů",comparison));
         tabs.TabPages.Add(ExplorerUi.Tab("Duplicity",duplicates));
         tabs.TabPages.Add(ExplorerUi.Tab("Kvalita dat",quality));
+        monitorPage=ExplorerUi.Tab("Strukturální změny",structure);
+        tabs.TabPages.Add(monitorPage);
+        tabs.SelectedIndexChanged+=(_,_)=>WorkspaceChanged?.Invoke(this,EventArgs.Empty);
         comparison.Padding=new(6,9,6,4);
         comparison.HideTitle(); duplicates.HideTitle(); quality.HideTitle();
         Append(tabs,true);
     }
 
     internal AnalysisSection Comparison=>comparison;
+    internal bool StructureActive=>tabs.SelectedTab==monitorPage;
+    internal void ShowStructure(Guid? feed)
+    {
+        structure.ShowScope(feed);
+        tabs.SelectedTab=monitorPage;
+    }
+    internal void RefreshHistory()=>structure.RefreshHistory();
     private void Changed()=>PreferencesChanged?.Invoke(this,EventArgs.Empty);
     internal void Restore(AnalyticsPreferences? value)
     {
@@ -43,19 +59,22 @@ internal sealed class AnalyticsSection : ExplorerSectionView
         rules??=value.Rules;
         duplicates.Restore(value.Duplicates);
         quality.Restore(value.Quality);
+        structure.Restore(value.Structure);
     }
     internal void RefreshAvailability()
     {
         comparison.RefreshAvailability();
         duplicates.RefreshAvailability();
         quality.RefreshAvailability();
+        structure.Activate();
     }
-    internal Task StopAsync()=>Task.WhenAll(comparison.StopAsync(),duplicates.StopAsync(),quality.StopAsync());
+    internal Task StopAsync()=>Task.WhenAll(comparison.StopAsync(),duplicates.StopAsync(),quality.StopAsync(),structure.StopAsync());
     public override void ApplyTheme(ControlTokens colors,bool dark)
     {
         base.ApplyTheme(colors,dark);
         ExplorerUi.Theme(tabs,dark);
         comparison.ApplyTheme(colors,dark); duplicates.ApplyTheme(colors,dark); quality.ApplyTheme(colors,dark);
+        structure.ApplyTheme(colors,dark);
     }
 }
 

@@ -3,8 +3,9 @@ using Microsoft.Data.Sqlite;
 namespace RadimHub.XmlFeeds;
 
 public sealed record RecentFeedUpdate(string FeedName, UpdateState State, DateTimeOffset Ended);
+public sealed record StructureOverview(long Feeds,long Unreviewed,long Critical);
 public sealed record FeedOverview(int Registered, int Active, int Current, int Stale,
-    IReadOnlyList<RecentFeedUpdate> Recent);
+    IReadOnlyList<RecentFeedUpdate> Recent, StructureOverview? Structure=null);
 
 public sealed partial class FeedCatalog
 {
@@ -52,7 +53,15 @@ public sealed partial class FeedCatalog
             var updates = new List<RecentFeedUpdate>();
             while (reader.Read())
                 updates.Add(new(reader.GetString(0), Enum.Parse<UpdateState>(reader.GetString(1)), reader.GetDateTimeOffset(2)));
-            return new FeedOverview(registered, active, current, stale, updates.AsReadOnly());
+            reader.Close();
+            using var monitor=session.Command("""
+                SELECT count(DISTINCT feed),count(*),count(*) FILTER(WHERE importance=3)
+                FROM StructureMonitorEvents WHERE reviewed IS NULL
+                """);
+            using var counts=monitor.ExecuteReader();
+            counts.Read();
+            return new FeedOverview(registered, active, current, stale, updates.AsReadOnly(),
+                new(counts.GetInt64(0),counts.GetInt64(1),counts.GetInt64(2)));
         }
         catch (SqliteException) when (cancellation.IsCancellationRequested)
         { throw new OperationCanceledException(cancellation); }

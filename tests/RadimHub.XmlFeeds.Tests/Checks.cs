@@ -112,9 +112,9 @@ internal static class Checks
             await Fails<InvalidDataException>(()=>Task.Run(()=>catalog.SaveFeed(feed with {Sources=[secure with {Location="http://example.invalid/?key="+secret}]})));
             await Fails<InvalidDataException>(()=>Task.Run(()=>catalog.SaveFeed(feed with {Sources=[source with {Location=@"\\unapproved\share\feed.xml"}]})));
             var unknown=new FeedCatalog(Path.Combine(dir,"unknown"));
-            unknown.Use(s=>{ s.Exec("PRAGMA user_version=9");return true; });
+            unknown.Use(s=>{ s.Exec("PRAGMA user_version=10");return true; });
             await Fails<InvalidDataException>(()=>Task.Run(()=>new FeedCatalog(unknown.Root)));
-            That(unknown.Use(s=>(long)s.One("PRAGMA user_version")!,false)==9,"unknown version");
+            That(unknown.Use(s=>(long)s.One("PRAGMA user_version")!,false)==10,"unknown version");
             string bad=Directory.CreateDirectory(Path.Combine(dir,"bad","library")).FullName;
             string file=Path.Combine(bad,"feed.db");
             File.WriteAllText(file,"damaged");

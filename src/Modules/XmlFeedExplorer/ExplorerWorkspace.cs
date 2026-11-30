@@ -55,7 +55,7 @@ internal sealed class ExplorerWorkspace : UserControl
         SuspendLayout();
 
         _operations = new(context, _lifetime.Token);
-        _library = new(_operations);
+        _library = new(_operations,feed=>OpenStructure(feed));
         _viewer = new(_operations, _lifetime.Token);
         _mapping = new(_operations, _lifetime.Token, _workLayout);
         _search = new(_operations, _lifetime.Token, (identity,path,occurrence) =>
@@ -68,13 +68,22 @@ internal sealed class ExplorerWorkspace : UserControl
         {
             Navigate(ExplorerSection.Viewer);
             _viewer.OpenSearchRecord(identity,path,occurrence);
-        });
+        },feed=>
+        {
+            _library.ShowFeed(feed);
+            Navigate(ExplorerSection.Library);
+        },(entry,revision)=>
+        {
+            Navigate(ExplorerSection.Mapping);
+            _mapping.OpenStructureEvent(entry,revision);
+        },RequestRefresh);
         _analysis.PreferencesChanged += (_, _) => SaveSettings();
+        _analysis.WorkspaceChanged+=(_,_)=>UpdatePolling();
         _analysis.Comparison.PreferencesChanged += (_, _) => SaveSettings();
         _tasks = new(_operations);
         _overview = new(() => Navigate(ExplorerSection.Library),
             () => { _library.ShowAttention(); Navigate(ExplorerSection.Library); },
-            () => Navigate(ExplorerSection.Tasks));
+            () => Navigate(ExplorerSection.Tasks),()=>OpenStructure(null));
         _library.RefreshRequested += (_, _) => RequestRefresh();
         _library.GroupChanged += (_, _) => SaveSettings();
         _library.FeedPreferenceChanged += (_, _) => SaveSettings();
@@ -260,7 +269,14 @@ internal sealed class ExplorerWorkspace : UserControl
             Interlocked.Exchange(ref _dirty, 1);
     }
 
-    private bool CatalogSectionVisible => Visible && _selected is ExplorerSection.Overview or ExplorerSection.Library or ExplorerSection.Tasks;
+    private bool CatalogSectionVisible => Visible && (_selected is ExplorerSection.Overview or ExplorerSection.Library or ExplorerSection.Tasks ||
+        _selected==ExplorerSection.Analysis && _analysis.StructureActive);
+
+    private void OpenStructure(Guid? feed)
+    {
+        _analysis.ShowStructure(feed);
+        Navigate(ExplorerSection.Analysis);
+    }
 
     private void UpdatePolling()
     {
@@ -297,13 +313,16 @@ internal sealed class ExplorerWorkspace : UserControl
                     if (Current()) _overview.ShowSnapshot(overview, overviewQueue);
                     break;
                 case ExplorerSection.Library:
-                    var (library, libraryQueue) = await Task.Run(() => (scheduler.Catalog.ReadLibrary(token), scheduler.Queue()), token);
+                    var (library, libraryQueue) = await Task.Run(() => (scheduler.Catalog.ReadLibrary(token,includeStructureAlerts:true), scheduler.Queue()), token);
                     if (Current()) _library.ShowSnapshot(library, libraryQueue);
                     break;
                 case ExplorerSection.Tasks:
                     var (names, jobs, recent) = await Task.Run(() => (scheduler.Catalog.ReadFeedNames(), scheduler.Queue(),
                         scheduler.Catalog.RecentUpdates()), token);
                     if (Current()) _tasks.ShowSnapshot(names, jobs, recent, Volatile.Read(ref _progress));
+                    break;
+                case ExplorerSection.Analysis:
+                    if(Current()) _analysis.RefreshHistory();
                     break;
             }
             if (Current()) ShowNotice(null);

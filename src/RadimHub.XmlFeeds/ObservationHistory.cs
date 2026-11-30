@@ -88,10 +88,10 @@ public sealed partial class FeedCatalog
             WHERE a.feed=$p0 AND o.algorithm=$p1 AND a.sequence<$p2 ORDER BY a.sequence DESC LIMIT 1
             """,profile.FeedId.ToString(),profile.Algorithm,sequence);
         using var reader=cmd.ExecuteReader();
-        if(!reader.Read()) return;
+        if(!reader.Read()) {reader.Close();ClearStructureEvents(s,id,profile.Algorithm);return;}
         Guid previousAcquisition=Guid.Parse(reader.GetString(0)),structure=Guid.Parse(reader.GetString(1));
         reader.Close();
-        if(structure==profile.Id) return;
+        if(structure==profile.Id) { ClearStructureEvents(s,id,profile.Algorithm);return; }
         var before=Snapshot(s,structure);
         var contexts=Contexts(s,id,profile.Algorithm);
         foreach(string context in contexts.DefaultIfEmpty(""))
@@ -102,6 +102,7 @@ public sealed partial class FeedCatalog
             if(diff.Changes.Length>0) s.Exec("INSERT INTO ObservationChanges VALUES($p0,$p1,$p2,$p3)",
                 id,profile.Algorithm,context,Pack(diff));
         }
+        ProjectStructureEvents(s,before,profile,previousAcquisition,Guid.Parse(id),sequence);
     }
 
     // One chronological projection per transition. Additional mapping contexts can be requested explicitly.

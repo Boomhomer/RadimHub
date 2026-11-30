@@ -118,6 +118,7 @@ try
 {
     if(args[0]=="g11") await ComparisonChecks.Harden(dir,worker);
     else if(args[0]=="g21") await QualityChecks.Harden(dir,worker);
+    else if(args[0]=="g31") await StructureMonitorChecks.Run(dir,worker);
     else if(args[0]=="g2") await QualityChecks.Run(dir,worker);
     else if(args[0]=="g2-perf") await QualityChecks.Measure(dir,worker);
     else if(args[0]=="g1") await ComparisonChecks.Run(dir,worker);

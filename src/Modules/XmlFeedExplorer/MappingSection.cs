@@ -116,14 +116,30 @@ internal sealed partial class MappingSection : ExplorerSectionView
         await Open(feed, revision, false);
     }
 
-    private async Task Open(MappingFeedSummary feed, MappingRevision? revision, bool readOnly, MappingConfiguration? starting = null)
+    internal void OpenStructureEvent(StructureEventDetail entry,StructureRevisionImpact? impact)=>Begin(async ()=>
+    {
+        var feed=await _operations.Read(c=>c.ReadMappingFeeds().SingleOrDefault(f=>f.Id==entry.Event.Feed));
+        if(_stopping || !Visible) return;
+        if(feed==null) {_status.Text="Feed pozorování už v katalogu není.";return;}
+        bool useCurrent=!entry.SnapshotAvailable;
+        if(useCurrent && !Confirm(this,"Snapshot tohoto pozorování není dostupný. Otevřít mapování s aktuálním dostupným snapshotem?",
+            "Historický snapshot")) return;
+        var selected=impact?.Revision??feed.Latest?.Revision;
+        var data=selected is Guid id?await _operations.Read(c=>c.Revisions(feed.Id).FirstOrDefault(r=>r.RevisionId==id)):null;
+        if(selected!=null && data==null) {_status.Text="Mapovací revize už není dostupná.";return;}
+        _feeds.SelectId(feed.Id);
+        await Open(feed,data,false,monitor:new(entry.Event,impact?.Fields.FirstOrDefault(),useCurrent));
+    });
+
+    private async Task Open(MappingFeedSummary feed, MappingRevision? revision, bool readOnly, MappingConfiguration? starting = null,
+        MappingMonitorContext? monitor=null)
     {
         var data = await _operations.Read(c => (c.ReadSemanticSchema(),
             revision is not null ? c.ReadMappingKeys(revision.RevisionId) : [],
             feed.Confirmed is { } confirmed ? c.LoadRevision(confirmed.Revision) : null));
         if (_stopping || IsDisposed || !Visible) return;
         using var editor = new MappingEditor(this, _operations, _lifetime, feed, data.Item1, revision, data.Item2,
-            readOnly, data.Item3, starting, _dark);
+            readOnly, data.Item3, starting, _dark,monitor);
         _workLayout.Bind(editor);
         _editor = editor;
         try { editor.ShowDialog(this); }

@@ -157,6 +157,32 @@ internal static class MappingPresentation
 
     public static string ShortId(Guid id) => id.ToString()[..8];
 
+    internal static string CanonicalDisplay(string path,bool namespaced=false)
+    {
+        var pieces=new List<string>();
+        int offset=0;
+        while(offset<path.Length)
+        {
+            int kindEnd=path.IndexOf(':',offset);
+            if(kindEnd<0 || !ReadLength(kindEnd+1,out int uriStart,out int uriLength) ||
+                !ReadLength(uriStart+uriLength,out int nameStart,out int nameLength)) return path;
+            string prefix=path.AsSpan(offset,kindEnd-offset).SequenceEqual("/Attribute")?"@":"";
+            string ns=namespaced && uriLength>0?"{"+path.Substring(uriStart,uriLength)+"}":"";
+            pieces.Add(prefix+ns+path.Substring(nameStart,nameLength));
+            offset=nameStart+nameLength;
+        }
+        return "/"+string.Join('/',pieces);
+
+        bool ReadLength(int start,out int data,out int length)
+        {
+            int colon=path.IndexOf(':',start);
+            data=colon+1;
+            length=0;
+            return colon>=start && int.TryParse(path.AsSpan(start,colon-start),out length) &&
+                length>=0 && length<=path.Length-data;
+        }
+    }
+
     public static async Task<string> ReadConfigurationAsync(string path, CancellationToken token)
     {
         await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);

@@ -4,7 +4,8 @@ namespace RadimHub.XmlFeeds;
 
 public sealed record LibraryFeed(Guid Id, string Name, bool Enabled, bool Fallback, Guid[] Groups, Source[] Sources,
     UpdatePolicy Policy, UpdateState? State, DateTimeOffset? LastChecked, DateTimeOffset? LastSuccessfulUpdate,
-    Acquisition? Snapshot, string? SnapshotState, Guid? ActiveGeneration, long? ActiveRecords, bool IndexReady);
+    Acquisition? Snapshot, string? SnapshotState, Guid? ActiveGeneration, long? ActiveRecords, bool IndexReady,
+    FeedStructureAlert? StructureAlert=null);
 public sealed record FeedLibrary(FeedGroup[] Groups, LibraryFeed[] Feeds);
 public sealed record FeedAcquisitionEntry(Guid Id, string Hash, DateTimeOffset Acquired, long Bytes, string? Availability)
 {
@@ -25,11 +26,12 @@ public sealed partial class FeedCatalog
     }, false);
 
     /// <summary>Projects library metadata in one read transaction. Index bodies and XML files are outside this query.</summary>
-    public FeedLibrary ReadLibrary(CancellationToken cancellation = default) => Use(s =>
+    public FeedLibrary ReadLibrary(CancellationToken cancellation = default,bool includeStructureAlerts=false) => Use(s =>
     {
         var groups = Groups(s);
         var sources = new Dictionary<Guid, List<Source>>();
         var memberships = new Dictionary<Guid, List<Guid>>();
+        var alerts=includeStructureAlerts?StructureAlerts(s,cancellation):null;
         using (var command = s.Command("SELECT feed, config FROM FeedSources ORDER BY feed, priority"))
         using (var rows = command.ExecuteReader())
         {
@@ -91,7 +93,8 @@ public sealed partial class FeedCatalog
             feeds.Add(new(id, reader.GetString(1), reader.GetBoolean(2), reader.GetBoolean(16),
                 memberships.GetValueOrDefault(id)?.ToArray() ?? [], sources.GetValueOrDefault(id)?.ToArray() ?? [],
                 policy, state, DateAt(13), DateAt(15) ?? DateAt(11), snapshot, String(reader[12]),
-                reader.IsDBNull(8) ? null : reader.GetGuid(8), reader.IsDBNull(10) ? null : reader.GetInt64(10), valid));
+                reader.IsDBNull(8) ? null : reader.GetGuid(8), reader.IsDBNull(10) ? null : reader.GetInt64(10), valid,
+                alerts?.GetValueOrDefault(id)));
             DateTimeOffset? DateAt(int index) => reader.IsDBNull(index) ? null : reader.GetDateTimeOffset(index);
         }
         return new FeedLibrary(groups, feeds.ToArray());

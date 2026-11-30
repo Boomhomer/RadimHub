@@ -89,7 +89,7 @@ public sealed partial class FeedCatalog
                 """);
             version = 1;
         }
-        else if (version is <1 or >8 || app != ApplicationId) throw new InvalidDataException("UnknownCatalog");
+        else if (version is <1 or >9 || app != ApplicationId) throw new InvalidDataException("UnknownCatalog");
         if (version == 1)
         {
             // v1 never recorded whether sensitive settings came from a local decision or an import.
@@ -109,7 +109,8 @@ public sealed partial class FeedCatalog
         if (version==4) {MigrateIndex(s);version=5;}
         if (version==5) { MigrateUpdates(s); version=6; }
         if (version==6) { MigrateSemanticSchema(s); version=7; }
-        if (version==7) s.Exec("ALTER TABLE IndexedValues ADD COLUMN unit TEXT; PRAGMA user_version=8");
+        if (version==7) {s.Exec("ALTER TABLE IndexedValues ADD COLUMN unit TEXT; PRAGMA user_version=8");version=8;}
+        if (version==8) MigrateStructureMonitor(s);
         var schema=Lap();
         if (!Equals(s.One("PRAGMA quick_check"),"ok")) throw new InvalidDataException("DamagedCatalog");
         var quick=Lap();

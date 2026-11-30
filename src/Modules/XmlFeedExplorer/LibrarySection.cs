@@ -12,7 +12,7 @@ internal sealed class LibrarySection : ExplorerSectionView
     private sealed record StateFilter(UpdateState? State, bool All, bool Attention, string Text);
     private sealed record Row(Guid Id, UpdateState? State, string Name, string Groups, string Kind, string Source,
         DateTimeOffset? Checked, DateTimeOffset? Updated, bool Automatic, string Mode, long? Bytes,
-        long? Records, string Index, string Addresses, bool ConfigurationNeedsAttention);
+        long? Records, string Index, string Addresses, bool ConfigurationNeedsAttention,FeedStructureAlert? Structure);
 
     private static readonly UpdateOperation[] Operations =
         [UpdateOperation.Check, UpdateOperation.IfChanged, UpdateOperation.Fetch, UpdateOperation.Reindex, UpdateOperation.Full];
@@ -22,7 +22,7 @@ internal sealed class LibrarySection : ExplorerSectionView
     private readonly FluentTextBox _search = ExplorerUi.TextBox("SearchFeeds", maxLength: 256);
     private readonly Label _message = ExplorerUi.Label("Načítání katalogu…");
     private readonly ExplorerGrid<Row> _grid;
-    private readonly FluentButton _add, _manage, _detail, _update;
+    private readonly FluentButton _add, _manage, _detail, _update, _structure;
     private readonly ContextMenuStrip _actions = new() { ShowImageMargin = false };
     private readonly ToolStripMenuItem _selectedUpdates, _groupUpdates, _allUpdates;
     private FeedLibrary? _library;
@@ -38,7 +38,7 @@ internal sealed class LibrarySection : ExplorerSectionView
     public string? PreferredGroup { get; private set; }
     public Guid? PreferredFeed { get; private set; }
 
-    public LibrarySection(ExplorerOperations operations) : base("Knihovna", "Správa XML feedů, zdrojů a aktualizací.", fill: true)
+    public LibrarySection(ExplorerOperations operations,Action<Guid> openStructure) : base("Knihovna", "Správa XML feedů, zdrojů a aktualizací.", fill: true)
     {
         _operations = operations;
         _grid = new("FeedLibraryGrid", "Knihovna XML feedů", row => row.Id,
@@ -54,10 +54,20 @@ internal sealed class LibrarySection : ExplorerSectionView
             new("Režim indexace", 110, row => row.Mode),
             new("Snapshot", 112, row => row.Bytes is long bytes ? FeedText.Bytes(bytes) : FeedText.Never, row => row.Bytes),
             new("Záznamů", 110, row => row.Records?.ToString("N0") ?? FeedText.Unavailable, row => row.Records),
-            new("Index", 174, row => row.Index)
+            new("Index", 174, row => row.Index),
+            new("Nové změny XML",146,row=>row.Structure is {} alert?$"{alert.Unreviewed:N0}  ·  {StructurePresentation.Importance(alert.Highest??StructureImportance.Unknown)}":"—",
+                row=>row.Structure?.Unreviewed??0)
         ], (row, dark) => FeedText.StateInk(row.State, dark));
         ExplorerUi.ColumnKeys(_grid, "status", "feed-name", "groups", "source-type", "source", "checked", "updated",
-            "automatic", "index-mode", "snapshot", "records", "index-status");
+            "automatic", "index-mode", "snapshot", "records", "index-status","structure-changes");
+        var structureColumn=_grid.Columns["structure-changes"]!;
+        structureColumn.DisplayIndex=2;
+        _grid.CellToolTipTextNeeded+=(_,e)=>
+        {
+            if(e.RowIndex>=0 && e.ColumnIndex==structureColumn.Index &&
+                _grid.TryItemAt(e.RowIndex,out var row) && row.Structure is {} alert)
+                e.ToolTipText=$"Nezkontrolované {alert.Unreviewed:N0} · kritické {alert.Critical:N0} · poslední pozorování {FeedText.Date(alert.LastObserved)}";
+        };
         _grid.MultiSelect = true;
         _grid.CellDoubleClick += async (_, e) => { if (e.RowIndex >= 0) await OpenDetail(); };
         _grid.SelectionUpdated += (_, _) =>
@@ -88,7 +98,9 @@ internal sealed class LibrarySection : ExplorerSectionView
         _manage = ExplorerUi.Button("Správa skupin", "ManageGroups", 128);
         _detail = ExplorerUi.Button("Detail feedu", "OpenFeedDetail", 114);
         _update = ExplorerUi.Button("Aktualizace ▾", "FeedOperations", 115);
-        actions.Controls.AddRange([_add, _manage, _detail, _update]);
+        _structure = MappingPresentation.MappingButton("Strukturální změny","LibraryStructure",143);
+        _structure.Click+=(_,_)=>OpenStructure();
+        actions.Controls.AddRange([_add, _manage, _detail, _update,_structure]);
         _add.Click += async (_, _) => await Create();
         _manage.Click += (_, _) =>
         {
@@ -103,15 +115,18 @@ internal sealed class LibrarySection : ExplorerSectionView
         var detail = new ToolStripMenuItem("Otevřít detail");
         var history = new ToolStripMenuItem("Otevřít historii");
         var review = new ToolStripMenuItem("Důvod kontroly…");
+        var structure = new ToolStripMenuItem("Strukturální změny");
         detail.Click += async (_, _) => await OpenDetail();
         history.Click += async (_, _) => await OpenDetail("Historie");
         review.Click += async (_, _) => await OpenDetail("Aktualizace");
-        _actions.Items.AddRange([detail, history, review, new ToolStripSeparator(), _selectedUpdates, _groupUpdates, _allUpdates]);
+        structure.Click+=(_,_)=>OpenStructure();
+        _actions.Items.AddRange([detail, history, review, new ToolStripSeparator(), _selectedUpdates, _groupUpdates, _allUpdates,structure]);
         _actions.Opening += (_, _) =>
         {
             detail.Enabled = _detail.Enabled;
             history.Enabled = _detail.Enabled;
             review.Visible = _grid.SelectedItems.Count == 1 && _grid.SelectedItems[0].State == UpdateState.Review;
+            structure.Enabled=_structure.Enabled;
             _selectedUpdates.Enabled = SelectedFeeds().Length > 0;
             _groupUpdates.Enabled = _groups.SelectedItem is GroupFilter { Ungrouped: true } or GroupFilter { Group: not null } && GroupFeeds().Length > 0;
             _allUpdates.Enabled = _library?.Feeds.Length > 0;
@@ -152,6 +167,11 @@ internal sealed class LibrarySection : ExplorerSectionView
         Append(_grid, fill: true);
         Append(_message);
         EnableActions();
+
+        void OpenStructure()
+        {
+            if(_grid.SelectedItems is [var row]) openStructure(row.Id);
+        }
     }
 
     protected override bool ProcessCmdKey(ref Message message, Keys key)
@@ -182,6 +202,14 @@ internal sealed class LibrarySection : ExplorerSectionView
     {
         PreferredFeed = _restoreFeed = id;
         SelectRestoredFeed();
+    }
+
+    public void ShowFeed(Guid id)
+    {
+        _search.Clear();
+        RestoreGroup(null);
+        _states.SelectedIndex=0;
+        RestoreFeed(id);
     }
 
     private void SelectRestoredFeed()
@@ -240,7 +268,8 @@ internal sealed class LibrarySection : ExplorerSectionView
                 source is null ? FeedText.Unavailable : FeedText.Location(source),
                 feed.LastChecked, feed.LastSuccessfulUpdate, feed.Enabled && feed.Policy.Automatic, feed.Policy.Definition.Mode.ToString(),
                 feed.Snapshot?.Bytes, feed.ActiveRecords, index, string.Join('\n', feed.Sources.Select(FeedText.Location)),
-                !feed.IndexReady || feed.Sources.Any(source => source.ApprovalRequired) || !FeedText.HasUsableSource(feed.Sources, feed.Fallback));
+                !feed.IndexReady || feed.Sources.Any(source => source.ApprovalRequired) || !FeedText.HasUsableSource(feed.Sources, feed.Fallback),
+                feed.StructureAlert);
         }).Where(row => (filter is null || filter.All || (filter.Attention ? NeedsAttention(row) : filter.State == row.State)) &&
             (keyword.Length == 0 || row.Name.Contains(keyword, StringComparison.CurrentCultureIgnoreCase) ||
              row.Addresses.Contains(keyword, StringComparison.CurrentCultureIgnoreCase)))
@@ -252,7 +281,7 @@ internal sealed class LibrarySection : ExplorerSectionView
 
     private static bool NeedsAttention(Row row) =>
         row.State is UpdateState.Review or UpdateState.Failed or UpdateState.Unavailable or UpdateState.Stale or UpdateState.PendingIndex ||
-        row.ConfigurationNeedsAttention;
+        row.ConfigurationNeedsAttention || row.Structure?.Unreviewed>0;
 
     private LibraryFeed[] SelectedFeeds()
     {
@@ -373,6 +402,7 @@ internal sealed class LibrarySection : ExplorerSectionView
     {
         _add.Enabled = _manage.Enabled = !_busy && _library is not null;
         _detail.Enabled = !_busy && _grid.SelectedRows.Count == 1;
+        _structure.Enabled=_detail.Enabled;
         _update.Enabled = !_busy && _library?.Feeds.Length > 0;
     }
 

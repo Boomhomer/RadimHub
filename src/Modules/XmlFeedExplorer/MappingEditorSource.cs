@@ -228,30 +228,7 @@ internal sealed partial class MappingEditor
         return "/" + string.Join('/', parts);
     }
 
-    private static string PrettyCanonical(string path)
-    {
-        var pieces = new List<string>();
-        int offset = 0;
-        while (offset < path.Length)
-        {
-            int kindEnd = path.IndexOf(':', offset);
-            if (kindEnd < 0 || !ReadLength(kindEnd + 1, out int uriStart, out int uriLength) ||
-                !ReadLength(uriStart + uriLength, out int nameStart, out int nameLength)) return path;
-            string prefix = path.AsSpan(offset, kindEnd - offset).SequenceEqual("/Attribute") ? "@" : "";
-            pieces.Add(prefix + path.Substring(nameStart, nameLength));
-            offset = nameStart + nameLength;
-        }
-        return "/" + string.Join('/', pieces);
-
-        bool ReadLength(int start, out int data, out int length)
-        {
-            int colon = path.IndexOf(':', start);
-            data = colon + 1;
-            length = 0;
-            return colon >= start && int.TryParse(path.AsSpan(start, colon - start), out length) &&
-                length >= 0 && length <= path.Length - data;
-        }
-    }
+    private static string PrettyCanonical(string path)=>CanonicalDisplay(path);
 
     private void ShowRecord()
     {

@@ -197,6 +197,7 @@ public sealed partial class FeedCatalog
                 """,c.Previous.ToString(),c.Current.ToString(),c.RevisionId?.ToString());
             if(existing is string archived) Policy.Check(Pack(Decode<SchemaComparison>(archived))==Pack(c));
             InsertComparison(s,c);
+            if((long)s.One("SELECT changes()")! !=0) ProjectStructureEvents(s,left,right,null,null,0);
         }
         foreach(var observation in backup.Observations??[]) RestoreObservation(s,observation);
     }
