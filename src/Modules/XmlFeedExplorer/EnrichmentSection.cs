@@ -1,0 +1,271 @@
+using System.Text.Json;
+using RadimHub.Controls;
+using RadimHub.XmlFeeds;
+using static RadimHub.Modules.XmlFeedExplorer.MappingPresentation;
+
+namespace RadimHub.Modules.XmlFeedExplorer;
+
+internal sealed class EnrichmentSection : ExplorerSectionView
+{
+    private readonly ExplorerOperations operations;
+    private readonly CancellationToken lifetime;
+    private readonly Action<GenerationIdentity,string,long> viewer;
+    private readonly FluentTabControl steps=MappingTabs("EnrichmentSteps","Obohacování dat – pracovní kroky");
+    private readonly FluentTextBox inputText=ExplorerUi.TextBox("EnrichmentInput",maxLength:EnrichmentLimits.InputBytes,height:180);
+    private readonly FluentCheckBox header=new(){Text="První řádek obsahuje záhlaví",Checked=true,AutoSize=true},
+        all=new(){Text="Všechny feedy (nejvýše 32)",Checked=true,AutoSize=true},
+        ignoreCase=new(){Text="Ignorovat velikost písmen",AutoSize=true},trim=new(){Text="Oříznout okrajové mezery",AutoSize=true},
+        assumed=new(){Text="Povolit předpokládané jednotky (podmíněně)",AutoSize=true},
+        historical=new(){Text="Povolit historické nedoložené jednotky (podmíněně)",AutoSize=true};
+    private readonly FluentComboBox delimiter=ExplorerUi.Choice("EnrichmentDelimiter","Oddělovač"),
+        strategy=ExplorerUi.Choice("EnrichmentStrategy","Strategie"),filter=ExplorerUi.Choice("EnrichmentFilter","Globální filtr"),
+        presetsBox=ExplorerUi.Choice("EnrichmentPresets","Předvolby");
+    // Editable tabular mapping needs native grid cells; there is no equivalent shared Fluent grid editor.
+    private readonly DataGridView preview=Grid("EnrichmentPreview"),keys=Grid("EnrichmentKeys",false),fields=Grid("EnrichmentFields",false),
+        results=Grid("EnrichmentResults");
+    private readonly CheckedListBox feeds=new(){Dock=DockStyle.Fill,CheckOnClick=true,IntegralHeight=false},
+        groups=new(){Dock=DockStyle.Fill,CheckOnClick=true,IntegralHeight=false};
+    private readonly ListBox priority=new(){Dock=DockStyle.Fill,IntegralHeight=false};
+    private readonly Label status=ExplorerUi.Label("Vložte tabulku nebo otevřete CSV/TSV. Původní data se nepřepisují."),summary=ExplorerUi.Label("");
+    private readonly Dictionary<Guid,Guid[]> fieldPriorities=[];
+    private List<EnrichmentPreset> presets=[];
+    private FeedLibrary library=new([],[]);
+    private SemanticSchema schema=new(1,[],[]);
+    private EnrichmentInput? input;
+    internal EnrichmentSession? Session {get;private set;}
+    private EnrichmentRow[] page=[];
+    private readonly List<long> cursors=[0];private int pageNumber;private long? next;
+    private Task work=Task.CompletedTask;private CancellationTokenSource? cancellation;private bool stopping,dark,ready;
+    private Form? dialog;
+    internal event EventHandler? PreferencesChanged;
+    internal event EventHandler? ExportRequested;
+    internal EnrichmentPreset[] Preferences=>presets.ToArray();
+    internal void Restore(EnrichmentPreset[]? value) {if(value is {Length:<=64}) {presets=value.ToList();RefreshPresets();}}
+    internal EnrichmentFilter CurrentFilter=>filter.SelectedItem is EnrichmentFilter f?f:EnrichmentFilter.All;
+    internal EnrichmentRow[] CurrentRows=>page;
+    internal long[] SelectedRows=>results.SelectedCells.Cast<DataGridViewCell>().Select(c=>page[c.RowIndex].Position).Distinct().ToArray();
+
+    internal EnrichmentSection(ExplorerOperations operations,CancellationToken lifetime,Action<GenerationIdentity,string,long> viewer)
+        :base("Obohacování dat","",fill:true)
+    {
+        this.operations=operations;this.lifetime=lifetime;this.viewer=viewer;HideTitle();HideDescription();
+        status.Name="EnrichmentStatus";summary.Name="EnrichmentSummary";
+        delimiter.Items.AddRange(["Tabulátor","Středník","Čárka"]);delimiter.SelectedIndex=0;delimiter.Width=150;delimiter.Dock=DockStyle.None;
+        strategy.Items.AddRange(Enum.GetValues<EnrichmentStrategy>().Cast<object>().ToArray());strategy.SelectedItem=EnrichmentStrategy.NoConflict;
+        filter.Items.AddRange(Enum.GetValues<EnrichmentFilter>().Cast<object>().ToArray());filter.SelectedIndex=0;filter.Width=150;filter.Dock=DockStyle.None;
+        var importActions=ExplorerUi.Actions();importActions.Controls.AddRange([header,delimiter]);
+        Button(importActions,"Vložit schránku","EnrichmentPaste",()=>Begin(_=>{inputText.Text=Clipboard.GetText();return Import();}));
+        Button(importActions,"Otevřít CSV/TSV…","EnrichmentFile",()=>Begin(LoadInput));
+        Button(importActions,"Načíst náhled","EnrichmentPreviewRun",()=>Begin(_=>Import()));
+        inputText.Dock=DockStyle.Fill;
+        steps.TabPages.Add(ExplorerUi.Tab("1 · Vstup",ExplorerUi.Rows((importActions,false),(inputText,false),(preview,true))));
+        keys.Columns.Add(new DataGridViewCheckBoxColumn{Name="Used",HeaderText="Použít",Width=65});
+        keys.Columns.Add(new DataGridViewComboBoxColumn{Name="Column",HeaderText="Vstupní sloupec",Width=220});
+        keys.Columns.Add(new DataGridViewComboBoxColumn{Name="Field",HeaderText="Sémantická identita",Width=260});
+        keys.Height=145;keys.Dock=DockStyle.Top;
+        var scope=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=2};
+        scope.ColumnStyles.Add(new(SizeType.Percent,60));scope.ColumnStyles.Add(new(SizeType.Percent,40));
+        scope.RowStyles.Add(new(SizeType.AutoSize));scope.RowStyles.Add(new(SizeType.Percent,100));
+        scope.Controls.Add(ExplorerUi.Label("Jednotlivé feedy"),0,0);scope.Controls.Add(ExplorerUi.Label("Skupiny feedů"),1,0);
+        scope.Controls.Add(feeds,0,1);scope.Controls.Add(groups,1,1);
+        var identityActions=ExplorerUi.Actions();identityActions.Controls.AddRange([all,ignoreCase,trim]);
+        steps.TabPages.Add(ExplorerUi.Tab("2 · Zdroje a klíč",ExplorerUi.Rows((keys,false),(identityActions,false),(scope,true))));
+        fields.Columns.Add(new DataGridViewCheckBoxColumn{Name="Used",HeaderText="Použít",Width=65});
+        fields.Columns.Add(new DataGridViewTextBoxColumn{Name="Name",HeaderText="Pole",Width=180,ReadOnly=true});
+        fields.Columns.Add(new DataGridViewCheckBoxColumn{Name="Raw",HeaderText="Původní",Width=75});
+        fields.Columns.Add(new DataGridViewComboBoxColumn{Name="Strategy",HeaderText="Strategie pole",Width=130,DataSource=new[]{"Výchozí"}.Concat(Enum.GetNames<EnrichmentStrategy>()).ToArray()});
+        fields.Columns.Add(new DataGridViewComboBoxColumn{Name="InputColumn",HeaderText="Vstupní sloupec",Width=150});
+        fields.Columns.Add(new DataGridViewComboBoxColumn{Name="InputMode",HeaderText="Zachování vstupu",Width=130,DataSource=Enum.GetNames<EnrichmentInputMode>()});
+        fields.Columns.Add(new DataGridViewCheckBoxColumn{Name="Union",HeaderText="Sjednotit",Width=70});
+        fields.Columns.Add(new DataGridViewCheckBoxColumn{Name="Deduplicate",HeaderText="Bez duplicit",Width=85});
+        var fieldActions=ExplorerUi.Actions();Button(fieldActions,"Pole výše","EnrichmentFieldUp",()=>MoveItem(fields,-1));
+        Button(fieldActions,"Pole níže","EnrichmentFieldDown",()=>MoveItem(fields,1));
+        Button(fieldActions,"Priorita pro pole…","EnrichmentFieldPriority",FieldPriority);
+        steps.TabPages.Add(ExplorerUi.Tab("3 · Výstupní pole",ExplorerUi.Rows((fieldActions,false),(fields,true))));
+        var priorityActions=ExplorerUi.Actions();Button(priorityActions,"Zdroj výše","EnrichmentPriorityUp",()=>MoveItem(priority,-1));
+        Button(priorityActions,"Zdroj níže","EnrichmentPriorityDown",()=>MoveItem(priority,1));
+        var notes=ExplorerUi.Label("NoConflict: vybírá pouze bez konfliktu a při úplném pokrytí. Priority: vybírá podle pořadí a ponechává konflikt viditelný.\nAgreement: vyžaduje shodu alespoň dvou zdrojů. SelectedSource: pouze první zdroj. ManualOnly: bez automatického výběru.");
+        steps.TabPages.Add(ExplorerUi.Tab("4 · Strategie",ExplorerUi.Rows((strategy,false),(notes,false),(assumed,false),(historical,false),
+            (priorityActions,false),(priority,true))));
+        var resultActions=ExplorerUi.Actions();resultActions.Controls.Add(filter);
+        Button(resultActions,"Použít filtr","EnrichmentApply",()=>Begin(ct=>ShowPage(0,ct)));
+        Button(resultActions,"‹ Zpět","EnrichmentPrevious",()=>Begin(ct=>ShowPage(Math.Max(0,pageNumber-1),ct)));
+        Button(resultActions,"Další ›","EnrichmentNext",()=>{if(next!=null) Begin(ct=>ShowPage(pageNumber+1,ct));});
+        Button(resultActions,"Kandidáti / upravit…","EnrichmentDetail",()=>Begin(Detail));
+        Button(resultActions,"Exportovat…","EnrichmentExport",()=>ExportRequested?.Invoke(this,EventArgs.Empty));
+        results.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) Begin(Detail);};
+        steps.TabPages.Add(ExplorerUi.Tab("5 · Výsledky",ExplorerUi.Rows((resultActions,false),(summary,false),(results,true))));
+        var actions=ExplorerUi.Actions();
+        Button(actions,"Dohledat produkty","EnrichmentRun",()=>Begin(Run),true);
+        Button(actions,"Zrušit","EnrichmentCancel",()=>cancellation?.Cancel());
+        presetsBox.Width=180;presetsBox.Dock=DockStyle.None;actions.Controls.Add(presetsBox);
+        Button(actions,"Použít předvolbu","EnrichmentPresetLoad",()=>{if(presetsBox.SelectedItem is Named p) Apply(presets.Single(x=>x.Id==p.Id));});
+        Button(actions,"Uložit předvolbu…","EnrichmentPresetSave",()=>SavePreset(false));
+        Button(actions,"Duplikovat…","EnrichmentPresetCopy",()=>SavePreset(true));
+        Button(actions,"Přejmenovat…","EnrichmentPresetRename",RenamePreset);
+        Button(actions,"Odstranit","EnrichmentPresetDelete",()=>{if(presetsBox.SelectedItem is Named p) {presets.RemoveAll(x=>x.Id==p.Id);Changed();}});
+        Append(ExplorerUi.Rows((actions,false),(status,false),(steps,true)),true);
+    }
+
+    private static DataGridView Grid(string name,bool readOnly=true)=>new(){Name=name,AccessibleName=name,Dock=DockStyle.Fill,
+        ReadOnly=readOnly,AllowUserToAddRows=false,AllowUserToDeleteRows=false,AutoGenerateColumns=false,RowHeadersVisible=false,
+        BackgroundColor=Color.White,BorderStyle=BorderStyle.None,SelectionMode=DataGridViewSelectionMode.CellSelect,
+        AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.None,RowTemplate={Height=30},ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable};
+    private static void Button(FlowLayoutPanel bar,string text,string name,Action action,bool primary=false)
+    {var b=ExplorerUi.Button(text,name,Math.Max(90,text.Length*7+18),primary);b.Click+=(_,_)=>action();bar.Controls.Add(b);}
+    private sealed record Named(Guid Id,string Name) {public override string ToString()=>Name;}
+    private sealed record Column(int Index,string Name) {public override string ToString()=>Name;}
+    private async Task Import()
+    {
+        string text=inputText.Text;char sep=delimiter.SelectedIndex==0?'\t':delimiter.SelectedIndex==1?';':',';bool hasHeader=header.Checked;
+        input=await Task.Run(()=>TabularInput.Read(text,sep,hasHeader),lifetime);
+        preview.Columns.Clear();foreach(var label in input.Headers) preview.Columns.Add(Guid.NewGuid().ToString(),label);
+        preview.Rows.Clear();foreach(var row in input.Rows.Take(50)) preview.Rows.Add(row.Select(x=>(object)(x??"" )).ToArray());
+        ConfigureColumns();status.Text=$"Načteno {input.Rows.Length:N0} řádků, {input.Headers.Length} sloupců. Náhled prvních 50 řádků.";
+    }
+    private async Task LoadInput(CancellationToken ct)
+    {
+        using var file=new OpenFileDialog{Filter="Tabulka CSV/TSV|*.csv;*.tsv;*.txt",CheckFileExists=true};
+        if(file.ShowDialog(this)!=DialogResult.OK) return;
+        if(new FileInfo(file.FileName).Length>EnrichmentLimits.InputBytes) throw new InvalidDataException("InputBudget");
+        inputText.Text=await File.ReadAllTextAsync(file.FileName,ct);await Import();
+    }
+    internal void RefreshAvailability()
+    {
+        if(ready || stopping || operations.Scheduler==null) return;
+        Begin(async ct=>
+        {
+            (library,schema)=await operations.Read(c=>(c.ReadLibrary(ct),c.ReadSemanticSchema()));ready=true;
+            foreach(var f in library.Feeds) {feeds.Items.Add(new Named(f.Id,f.Name));priority.Items.Add(new Named(f.Id,f.Name));}
+            foreach(var g in library.Groups) groups.Items.Add(new Named(g.Id,g.Name));
+            var identities=schema.Fields.Where(f=>!f.Archived && f.Type==RadimHub.XmlProcessing.Interpretation.Text).Select(f=>new Named(f.Id,f.Name)).ToArray();
+            var keyFields=(DataGridViewComboBoxColumn)keys.Columns[2];keyFields.DataSource=identities;keyFields.ValueMember="Id";keyFields.DisplayMember="Name";
+            Guid key=schema.Fields.FirstOrDefault(f=>f.Key=="gtin")?.Id??identities[0].Id;
+            for(int i=0;i<4;i++) keys.Rows.Add(i==0,0,key);
+            foreach(var f in schema.Fields.Where(f=>!f.Archived))
+            {
+                int at=fields.Rows.Add(new[]{"name","gtin","mpn","stock","gallery","net_height"}.Contains(f.Key),f.Name,false,"Výchozí",-1,
+                    EnrichmentInputMode.Append.ToString(),false,false);fields.Rows[at].Tag=f.Id;
+            }
+            ConfigureColumns();
+        });
+    }
+    private void ConfigureColumns()
+    {
+        var columns=new[]{new Column(-1,"Žádný")}.Concat((input?.Headers??["Sloupec 1"]).Select((h,i)=>new Column(i,h))).ToArray();
+        foreach(var combo in new[]{(DataGridViewComboBoxColumn)keys.Columns[1],(DataGridViewComboBoxColumn)fields.Columns[4]})
+        {combo.DataSource=columns;combo.ValueMember="Index";combo.DisplayMember="Name";}
+        foreach(DataGridViewRow row in keys.Rows) if(row.Cells[1].Value==null) row.Cells[1].Value=0;
+    }
+    private EnrichmentPreset Configuration(Guid id,string name)
+    {
+        fields.EndEdit();keys.EndEdit();
+        var output=fields.Rows.Cast<DataGridViewRow>().Where(r=>r.Cells[0].Value is true).Select(r=>
+            new EnrichmentField((Guid)r.Tag!,r.Cells[2].Value is true,
+                Enum.TryParse<EnrichmentStrategy>(r.Cells[3].Value?.ToString(),out var mode)?mode:null,
+                fieldPriorities.GetValueOrDefault((Guid)r.Tag!),Convert.ToInt32(r.Cells[4].Value) is int col && col>=0?col:null,
+                Enum.Parse<EnrichmentInputMode>(r.Cells[5].Value!.ToString()!),r.Cells[6].Value is true,r.Cells[7].Value is true)).ToArray();
+        return new(id,name,new(feeds.CheckedItems.Cast<Named>().Select(x=>x.Id).ToArray(),groups.CheckedItems.Cast<Named>().Select(x=>x.Id).ToArray(),all.Checked),
+            keys.Rows.Cast<DataGridViewRow>().Where(r=>r.Cells[0].Value is true).Select(r=>new EnrichmentKey(Convert.ToInt32(r.Cells[1].Value),(Guid)r.Cells[2].Value!)).ToArray(),
+            output,priority.Items.Cast<Named>().Select(x=>x.Id).ToArray(),(EnrichmentStrategy)strategy.SelectedItem!,IgnoreCase:ignoreCase.Checked,
+            Trim:trim.Checked,AllowAssumedUnits:assumed.Checked,AllowHistoricalUnits:historical.Checked);
+    }
+    private async Task Run(CancellationToken ct)
+    {
+        if(input==null) await Import();var preset=Configuration(Guid.NewGuid(),"Aktuální");
+        if(Session!=null) {await Session.DisposeAsync();Session=null;}
+        Session=await operations.Run("obohacování dat",(s,t)=>Task.Run(()=>s.Catalog.Enrich(input!,preset,cancellation:t),t),ct);
+        cursors.Clear();cursors.Add(0);await ShowPage(0,ct);steps.SelectedIndex=4;
+    }
+    private async Task ShowPage(int number,CancellationToken ct)
+    {
+        if(Session==null) return;if(number==0){cursors.Clear();cursors.Add(0);}
+        var run=Session;var chosen=CurrentFilter;long cursor=cursors[number];
+        var data=await Task.Run(()=>run.Page(chosen,cursor,cancellation:ct),ct);var totals=await Task.Run(()=>run.Summary(ct),ct);
+        page=data.Rows;pageNumber=number;next=data.Next;if(next!=null && cursors.Count==number+1)cursors.Add(next.Value);
+        results.Columns.Clear();foreach(string label in new[]{"Vstupní řádek","Identita","Stav","Feedů","Záznamů","Konfliktů","Chybí","Podmíněné"}
+            .Concat(run.Preset.Fields.Select(f=>schema.Fields.First(x=>x.Id==f.Field).Name))) results.Columns.Add(Guid.NewGuid().ToString(),label);
+        foreach(var row in page) results.Rows.Add(new object[]{row.Position,row.Identity,row.Status.ToString(),row.Feeds,row.Records,row.Conflicts,row.Missing,row.Conditional}
+            .Concat(row.Cells.Select(c=>(object)(string.Join(" | ",c.Values)+(c.Conflict?" ⚠":"")+(c.Conditional?" *":"")))).ToArray());
+        summary.Text=$"Vstupy {totals.Inputs:N0} · identity {totals.UniqueIdentities:N0} · nalezené {totals.Found:N0} · nenalezené {totals.NotFound:N0} · neověřitelné {totals.Unverified:N0} · nejednoznačné {totals.Ambiguous:N0}\n"+
+            $"Vybrané buňky {totals.Selected:N0} · konflikty {totals.Conflicts:N0} · chybějící {totals.Missing:N0} · ruční {totals.Manual:N0}";
+        status.Text=$"Strana {number+1}; konkrétní generace zůstávají připnuté."+(totals.Limit==null?"":" Neúplný výsledek: "+totals.Limit);
+    }
+    private async Task Detail(CancellationToken ct)
+    {
+        if(Session==null || results.CurrentCell is not {} current || current.RowIndex>=page.Length) return;
+        var run=Session;var row=page[current.RowIndex];int fieldIndex=Math.Clamp(current.ColumnIndex-8,0,run.Preset.Fields.Length-1);
+        Guid field=run.Preset.Fields[fieldIndex].Field;
+        using var window=ExplorerUi.Dialog(this,"Kandidáti · "+schema.Fields.First(f=>f.Id==field).Name,new(1080,680));dialog=window;
+        var grid=Grid("EnrichmentCandidates");foreach(string label in new[]{"Zdroj","Původní","Interpretovaná","Stav","Jednotka","Podmíněná","Generace"}) grid.Columns.Add(label,label);
+        var info=ExplorerUi.Label("Priorita zdroje není důkaz správnosti. Výběr ponechá konflikt viditelný.");
+        var manual=ExplorerUi.TextBox("EnrichmentManualValue",height:74,maxLength:EnrichmentLimits.ValueCharacters);manual.Dock=DockStyle.Top;
+        EnrichmentCandidate[] candidates=[];long after=0;
+        async Task ReadCandidates() {candidates=await Task.Run(()=>run.Candidates(row.Key,field,after),ct);grid.Rows.Clear();
+            foreach(var c in candidates) grid.Rows.Add(library.Feeds.FirstOrDefault(f=>f.Id==c.Record.Identity.FeedId)?.Name??c.Record.Identity.FeedId.ToString(),
+                string.Join(" | ",c.Original),string.Join(" | ",c.Interpreted),c.Cell.State+" · "+c.Cell.Diagnostic,c.Cell.Unit??"",c.Cell.Conditional,c.Record.Identity.GenerationId);}
+        var actions=ExplorerUi.Actions();
+        Button(actions,"Vybrat kandidáta","EnrichmentChooseCandidate",()=>{if(grid.CurrentCell is {} cell){run.Edit(row.Position,field,candidates[cell.RowIndex].Cursor);window.Close();}});
+        Button(actions,"Zadat ručně","EnrichmentEnterValue",()=>{run.Edit(row.Position,field,entered:manual.Text);window.Close();});
+        Button(actions,"Obnovit automaticky","EnrichmentResetValue",()=>{run.Edit(row.Position,field,reset:true);window.Close();});
+        Button(actions,"Další kandidáti","EnrichmentMoreCandidates",async ()=>{if(candidates.Length>0){after=candidates[^1].Cursor;await ReadCandidates();}});
+        Button(actions,"Otevřít záznam","EnrichmentOpenRecord",async ()=>
+        {
+            if(grid.CurrentCell is not {} cell) return;var candidate=candidates[cell.RowIndex];
+            await HistorySection.OpenHistoricalRecord(window,operations,lifetime,viewer,f=>f.ShowDialog(window),dark,run.RecordNavigation,candidate.Record,
+                candidate.Path,candidate.Occurrence,schema,library,ct);
+        });
+        Button(actions,"Zavřít","EnrichmentDetailClose",window.Close);
+        window.Controls.Add(ExplorerUi.Rows((info,false),(grid,true),(manual,false),(actions,false)));ExplorerUi.Theme(window,dark);
+        try {await ReadCandidates();window.ShowDialog(this);}finally {dialog=null;}
+        await ShowPage(0,ct);
+    }
+    private void FieldPriority()
+    {
+        if(fields.CurrentCell==null) return;Guid id=(Guid)fields.Rows[fields.CurrentCell.RowIndex].Tag!;
+        using var window=ExplorerUi.Dialog(this,"Priorita zdrojů pro pole",new(560,480));
+        var list=new ListBox{Dock=DockStyle.Fill};var ordered=fieldPriorities.GetValueOrDefault(id)??priority.Items.Cast<Named>().Select(x=>x.Id).ToArray();
+        foreach(Guid feed in ordered) if(library.Feeds.FirstOrDefault(f=>f.Id==feed) is {} f) list.Items.Add(new Named(f.Id,f.Name));
+        var bar=ExplorerUi.Actions();Button(bar,"Výše","FieldPriorityUp",()=>MoveItem(list,-1));Button(bar,"Níže","FieldPriorityDown",()=>MoveItem(list,1));
+        Button(bar,"Použít","FieldPrioritySave",()=>{fieldPriorities[id]=list.Items.Cast<Named>().Select(x=>x.Id).ToArray();window.Close();});
+        Button(bar,"Globální priorita","FieldPriorityReset",()=>{fieldPriorities.Remove(id);window.Close();});
+        window.Controls.Add(ExplorerUi.Rows((list,true),(bar,false)));ExplorerUi.Theme(window,dark);window.ShowDialog(this);
+    }
+    private void SavePreset(bool duplicate)
+    {
+        string? name=Ask("Název předvolby",presetsBox.SelectedItem?.ToString()??"Moje obohacování");if(name==null)return;
+        Guid id=!duplicate && presetsBox.SelectedItem is Named old?old.Id:Guid.NewGuid();
+        var p=Configuration(id,name);presets.RemoveAll(x=>x.Id==id);presets.Add(p);Changed();
+    }
+    private void RenamePreset() {if(presetsBox.SelectedItem is not Named p)return;string? name=Ask("Přejmenovat předvolbu",p.Name);
+        if(name!=null){int at=presets.FindIndex(x=>x.Id==p.Id);presets[at]=presets[at] with {Name=name};Changed();}}
+    private string? Ask(string title,string initial)
+    {using var form=ExplorerUi.Dialog(this,title,new(500,160));var text=ExplorerUi.TextBox("PresetName",initial,maxLength:100);string? value=null;
+        var bar=ExplorerUi.Actions();Button(bar,"Uložit","PresetAccept",()=>{if(!string.IsNullOrWhiteSpace(text.Text)){value=text.Text;form.Close();}});
+        form.Controls.Add(ExplorerUi.Rows((text,false),(bar,false)));ExplorerUi.Theme(form,dark);form.ShowDialog(this);return value;}
+    private void Apply(EnrichmentPreset p)
+    {
+        all.Checked=p.Scope.All;ignoreCase.Checked=p.IgnoreCase;trim.Checked=p.Trim;assumed.Checked=p.AllowAssumedUnits;historical.Checked=p.AllowHistoricalUnits;
+        strategy.SelectedItem=p.Strategy;fieldPriorities.Clear();
+        for(int i=0;i<feeds.Items.Count;i++) feeds.SetItemChecked(i,p.Scope.Feeds?.Contains(((Named)feeds.Items[i]).Id)==true);
+        for(int i=0;i<groups.Items.Count;i++) groups.SetItemChecked(i,p.Scope.Groups?.Contains(((Named)groups.Items[i]).Id)==true);
+        var names=priority.Items.Cast<Named>().ToArray();priority.Items.Clear();
+        foreach(var item in names.OrderBy(f=>{int at=Array.IndexOf(p.Priority,f.Id);return at<0?int.MaxValue:at;})) priority.Items.Add(item);
+        for(int i=0;i<keys.Rows.Count;i++){keys.Rows[i].Cells[0].Value=i<p.Keys.Length;if(i<p.Keys.Length){keys.Rows[i].Cells[1].Value=p.Keys[i].Column;keys.Rows[i].Cells[2].Value=p.Keys[i].Field;}}
+        foreach(DataGridViewRow row in fields.Rows)
+        {var f=p.Fields.FirstOrDefault(x=>x.Field==(Guid)row.Tag!);row.Cells[0].Value=f!=null;if(f==null)continue;
+            row.Cells[2].Value=f.Raw;row.Cells[3].Value=f.Strategy?.ToString()??"Výchozí";row.Cells[4].Value=f.InputColumn??-1;
+            row.Cells[5].Value=f.InputMode.ToString();row.Cells[6].Value=f.Union;row.Cells[7].Value=f.Deduplicate;if(f.Priority!=null)fieldPriorities[f.Field]=f.Priority;}
+    }
+    private void Changed(){RefreshPresets();PreferencesChanged?.Invoke(this,EventArgs.Empty);}
+    private void RefreshPresets(){presetsBox.Items.Clear();foreach(var p in presets)presetsBox.Items.Add(new Named(p.Id,p.Name));if(presetsBox.Items.Count>0)presetsBox.SelectedIndex=0;}
+    private static void MoveItem(ListBox list,int delta){int at=list.SelectedIndex;if(at<0 || at+delta<0 || at+delta>=list.Items.Count)return;var item=list.Items[at];list.Items.RemoveAt(at);list.Items.Insert(at+delta,item);list.SelectedIndex=at+delta;}
+    private static void MoveItem(DataGridView grid,int delta){int at=grid.CurrentCell?.RowIndex??-1;if(at<0 || at+delta<0 || at+delta>=grid.Rows.Count)return;
+        var row=grid.Rows[at];grid.Rows.RemoveAt(at);grid.Rows.Insert(at+delta,row);grid.CurrentCell=row.Cells[1];}
+    private void Begin(Func<CancellationToken,Task> action)
+    {if(stopping || !work.IsCompleted)return;cancellation?.Dispose();cancellation=CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+        work=Execute();async Task Execute(){try{await action(cancellation.Token);}catch(OperationCanceledException){status.Text="Operace zrušena.";}
+            catch(Exception e){status.Text="Operace se nezdařila: "+e.Message;}}}
+    internal async Task StopAsync(){stopping=true;dialog?.Close();cancellation?.Cancel();await work;if(Session!=null){await Session.DisposeAsync();Session=null;}}
+    public override void ApplyTheme(ControlTokens colors,bool dark){base.ApplyTheme(colors,dark);this.dark=dark;ExplorerUi.Theme(Content,dark);}
+}

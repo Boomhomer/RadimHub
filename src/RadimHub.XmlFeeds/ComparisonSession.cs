@@ -12,10 +12,10 @@ public sealed partial class FeedCatalog
 
 internal sealed record ComparisonBudget(int Records=250_000,int PayloadBytes=96<<20,int Batch=256,
     TimeSpan? Lease=null, TimeSpan? Renewal=null, TimeSpan? Duration=null, TimeSpan? ResultDuration=null,
-    int ResultBatch=64,Action<ComparisonStage>? SqlStep=null,int ResultGroups=int.MaxValue);
+    int ResultBatch=64,Action<ComparisonStage>? SqlStep=null,int ResultGroups=int.MaxValue,int Fields=ComparisonSession.FieldLimit);
 
 /// <summary>One bounded comparison over immutable, pinned index generations.</summary>
-public sealed class ComparisonSession : IAsyncDisposable
+public sealed partial class ComparisonSession : IAsyncDisposable
 {
     public const int FeedLimit=32, IdentityLimit=4, FieldLimit=12, PageLimit=64;
     private readonly AnalyticalPins lease;
@@ -53,7 +53,7 @@ public sealed class ComparisonSession : IAsyncDisposable
         if(price.Currency==null)
             price=price with {Currency=schema.Fields.FirstOrDefault(f=>!f.Archived && f.Key=="currency")?.Id};
         request=request with {Identity=request.Identity.ToArray(),Fields=request.Fields.ToArray(),Price=price};
-        Validate(request,fields);
+        Validate(request,fields,budget.Fields);
         var lease=budget.Lease??TimeSpan.FromMinutes(3);
         var interval=budget.Renewal??TimeSpan.FromSeconds(25);
         var pinned=catalog.PinComparison(request.Scope,lease,cancellation);
@@ -79,10 +79,10 @@ public sealed class ComparisonSession : IAsyncDisposable
         }
     }
 
-    private static void Validate(ComparisonRequest request,Dictionary<Guid,SemanticField> fields)
+    private static void Validate(ComparisonRequest request,Dictionary<Guid,SemanticField> fields,int fieldLimit)
     {
         if(request.Identity.Length is <1 or >IdentityLimit || request.Identity.Distinct().Count()!=request.Identity.Length ||
-            request.Fields.Length>FieldLimit || request.Fields.Distinct().Count()!=request.Fields.Length ||
+            fieldLimit is <1 or >32 || request.Fields.Length>fieldLimit || request.Fields.Distinct().Count()!=request.Fields.Length ||
             request.Identity.Any(id=>fields.GetValueOrDefault(id)?.Type!=Interpretation.Text) || request.Fields.Any(id=>!fields.ContainsKey(id)) ||
             request.AbsoluteTolerance<0 || request.RelativeTolerance<0 ||
             new[]{request.Price?.Currency,request.Price?.TaxBasis,request.Price?.QuantityBasis}.OfType<Guid>().Any(id=>!fields.ContainsKey(id)) ||

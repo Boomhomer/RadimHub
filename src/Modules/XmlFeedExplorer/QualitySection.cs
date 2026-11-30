@@ -9,7 +9,7 @@ internal sealed record QualityPreferences(FeedScope Scope,Guid[] Identity,bool I
     ComparisonPriceContext? Price=null);
 internal sealed record AnalyticsPreferences(QualityPreferences? Duplicates,QualityPreferences? Quality,string? Rules,
     StructureMonitorQuery? Structure=null,HistoryPreferences? Assortment=null,HistoryPreferences? ValuePair=null,
-    HistoryTimelinePreferences? Timeline=null);
+    HistoryTimelinePreferences? Timeline=null,EnrichmentPreset[]? Enrichment=null);
 
 internal sealed class AnalyticsSection : ExplorerSectionView
 {
@@ -18,6 +18,7 @@ internal sealed class AnalyticsSection : ExplorerSectionView
     private readonly StructureSection structure;
     private readonly HistorySection history,valuePair;
     private readonly HistoryTimelineSection timeline;
+    internal EnrichmentSection Enrichment {get;}
     private readonly TabPage monitorPage,historyValues,timelinePage;
     private readonly FluentTabControl valueModes=MappingTabs("HistoryValueModes","Režimy historie hodnot");
     private string? rules;
@@ -25,7 +26,7 @@ internal sealed class AnalyticsSection : ExplorerSectionView
     internal event EventHandler? PreferencesChanged;
     internal event EventHandler? WorkspaceChanged;
     internal AnalyticsPreferences Preferences=>new(duplicates.Preferences,quality.Preferences,rules,structure.Preferences,
-        history.Preferences,valuePair.Preferences,timeline.Preferences);
+        history.Preferences,valuePair.Preferences,timeline.Preferences,Enrichment.Preferences);
 
     internal AnalyticsSection(ExplorerOperations operations,CancellationToken lifetime,Action<GenerationIdentity,string,long> viewer,
         Action<Guid> library,Action<StructureEventDetail,StructureRevisionImpact?> mapping,Action invalidated)
@@ -39,6 +40,8 @@ internal sealed class AnalyticsSection : ExplorerSectionView
         history=new(operations,lifetime,viewer);
         valuePair=new(operations,lifetime,viewer,values:true);
         timeline=new(operations,lifetime,viewer);
+        Enrichment=new(operations,lifetime,viewer);
+        Enrichment.PreferencesChanged+=(_,_)=>Changed();
         duplicates.PreferencesChanged+=(_,_)=>Changed();
         quality.PreferencesChanged+=(_,_)=>Changed();
         structure.PreferencesChanged+=(_,_)=>Changed();
@@ -56,6 +59,7 @@ internal sealed class AnalyticsSection : ExplorerSectionView
         valueModes.TabPages.Add(timelinePage);
         historyValues=ExplorerUi.Tab("Historie hodnot",valueModes);
         tabs.TabPages.Add(historyValues);
+        tabs.TabPages.Add(ExplorerUi.Tab("Obohacování dat",Enrichment));
         tabs.SelectedIndexChanged+=(_,_)=>WorkspaceChanged?.Invoke(this,EventArgs.Empty);
         comparison.Padding=new(6,9,6,4);
         comparison.HideTitle(); duplicates.HideTitle(); quality.HideTitle();
@@ -87,6 +91,7 @@ internal sealed class AnalyticsSection : ExplorerSectionView
         history.Restore(value.Assortment);
         valuePair.Restore(value.ValuePair);
         timeline.Restore(value.Timeline);
+        Enrichment.Restore(value.Enrichment);
     }
     internal void RefreshAvailability()
     {
@@ -97,9 +102,10 @@ internal sealed class AnalyticsSection : ExplorerSectionView
         history.RefreshAvailability();
         valuePair.RefreshAvailability();
         timeline.RefreshAvailability();
+        Enrichment.RefreshAvailability();
     }
     internal Task StopAsync()=>Task.WhenAll(comparison.StopAsync(),duplicates.StopAsync(),quality.StopAsync(),structure.StopAsync(),
-        history.StopAsync(),valuePair.StopAsync(),timeline.StopAsync());
+        history.StopAsync(),valuePair.StopAsync(),timeline.StopAsync(),Enrichment.StopAsync());
     public override void ApplyTheme(ControlTokens colors,bool dark)
     {
         base.ApplyTheme(colors,dark);
@@ -109,6 +115,7 @@ internal sealed class AnalyticsSection : ExplorerSectionView
         history.ApplyTheme(colors,dark);
         ExplorerUi.Theme(valueModes,dark);
         valuePair.ApplyTheme(colors,dark);timeline.ApplyTheme(colors,dark);
+        Enrichment.ApplyTheme(colors,dark);
     }
 }
 
