@@ -20,6 +20,9 @@ internal static class ViewerPresentation
     internal const string PartialListMark = "[Možná neúplný seznam] ";
     internal const string UnknownMark = "[Přítomnost neznámá]";
 
+    internal static string Completeness(ViewerValue value) => value.Limited ? TruncatedMark :
+        value.BoundaryLimited ? PartialMark : "";
+
     internal static string Name(NodePath path) => path.Kind switch
     {
         NodeKind.Attribute => "@" + path.LocalName,

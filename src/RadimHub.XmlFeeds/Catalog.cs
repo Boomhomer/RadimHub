@@ -8,9 +8,10 @@ internal sealed class Session : IDisposable
 {
     internal readonly SqliteConnection Db;
     internal SqliteTransaction? Tx;
-    internal Session(string connection,Action? opened=null)
+    internal Session(string connection,Action? opened=null,int? timeout=null)
     {
         Db = new(connection);
+        if(timeout is int seconds) Db.DefaultTimeout=seconds;
         try
         {
             Db.Open();
@@ -121,7 +122,7 @@ public sealed partial class FeedCatalog
         OpenTimings=new(paths,open,settings,schema,quick,foreignKeys,Lap());
     }
 
-    internal Session OpenIndexSession() => new(connection);
+    internal Session OpenIndexSession(int? timeout=null) => new(connection,timeout:timeout);
 
     internal T Use<T>(Func<Session,T> action, bool write = true)
     {

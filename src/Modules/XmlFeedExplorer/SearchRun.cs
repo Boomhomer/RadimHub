@@ -1,4 +1,5 @@
 using RadimHub.XmlFeeds;
+using RadimHub.XmlProcessing;
 using static RadimHub.Modules.XmlFeedExplorer.MappingPresentation;
 
 namespace RadimHub.Modules.XmlFeedExplorer;
@@ -7,19 +8,36 @@ internal sealed partial class SearchSection
 {
     private sealed class SearchRun(IndexSearch session,Request request)
     {
+        public CancellationTokenSource PinStop {get;}=new();
+        public Task PinWork {get;set;}=Task.CompletedTask;
         public IndexSearch Session {get;}=session;
         public Request Request {get;}=request;
         public List<IndexSearch.SearchPages>? Pages {get;set;}
         public SearchEnd PageEnd {get;set;}
         public HashSet<SearchRecord> Records {get;}=[];
+        public Dictionary<GenerationIdentity,HashSet<Guid>> NumericFields {get;}=[];
         public int Hits {get;set;}
         public int CountedPages {get;set;}
         public BulkRow[] Bulk {get;set;}=[];
         public string? Diagnostic {get;set;}
         public bool Newer {get;set;}
+
+        public async Task Release()
+        {
+            PinStop.Cancel();
+            try { await PinWork.ConfigureAwait(false); }
+            finally
+            {
+                PinStop.Dispose();
+                await Task.Run(Session.Dispose).ConfigureAwait(false);
+            }
+        }
     }
+    private enum PinNotice { NewerGeneration, RenewalInterrupted, Expired }
     private sealed record SearchPage(ResultRow[] Rows,IndexSearch.SearchPages Continuation);
     private static readonly TimeSpan Lease=TimeSpan.FromMinutes(3);
+    private TimeSpan _pinInterval=TimeSpan.FromSeconds(30);
+    private Func<IndexSearch,TimeSpan,CancellationToken,bool> _renewPins=(search,lease,token)=>search.TryRenew(lease,token);
     private Task _queuedBulkSelection=Task.CompletedTask;
 
     private void StartSearch()
@@ -50,6 +68,9 @@ internal sealed partial class SearchSection
         var names=_library.Feeds.ToDictionary(f=>f.Id,f=>f.Name);
         var fields=_columns.ToDictionary();
         var fieldNames=_schema.Fields.ToDictionary(f=>f.Id,f=>f.Name);
+        var progress=new Progress<(SearchRun Run,PinNotice Notice)>(change=>ReportPins(change.Run,change.Notice));
+        var interval=_pinInterval;
+        var renew=_renewPins;
         _work=Work();
         async Task Work()
         {
@@ -59,9 +80,11 @@ internal sealed partial class SearchSection
                 await prior;
                 source.Token.ThrowIfCancellationRequested();
                 var opened=await _operations.Run("vyhledávání v XML indexech",(scheduler,ct)=>
-                    Task.FromResult(OpenQuery(scheduler.Catalog,request,names,fields,fieldNames,ct)),source.Token,SearchPresentation.Error);
+                    OpenQuery(scheduler.Catalog,request,names,fields,fieldNames,interval,renew,progress,ct),source.Token,SearchPresentation.Error);
                 owned=opened.Run;
                 if(!Current(revision)) return;
+                if(owned.PinWork.IsCompleted || owned.Session.LeaseExpired)
+                    throw new InvalidOperationException(SearchPresentation.Expired);
                 _run=owned; owned=null;
                 _page=0;
                 _status.Text="";
@@ -86,7 +109,7 @@ internal sealed partial class SearchSection
             catch(Exception error) { if(Current(revision)) _status.Text=SearchPresentation.Error(error); }
             finally
             {
-                if(owned!=null) await Task.Run(owned.Session.Dispose);
+                if(owned!=null) await owned.Release();
                 if(ReferenceEquals(_workCancel,source)) { _workCancel=null; if(!_stopping) SetControls(); }
                 source.Dispose();
             }
@@ -103,13 +126,15 @@ internal sealed partial class SearchSection
         return false;
     }
 
-    private static (SearchRun Run,SearchPage? First) OpenQuery(FeedCatalog catalog,Request request,Dictionary<Guid,string> names,
-        Dictionary<string,Guid> columns,Dictionary<Guid,string> labels,CancellationToken token)
+    private static async Task<(SearchRun Run,SearchPage? First)> OpenQuery(FeedCatalog catalog,Request request,Dictionary<Guid,string> names,
+        Dictionary<string,Guid> columns,Dictionary<Guid,string> labels,TimeSpan interval,
+        Func<IndexSearch,TimeSpan,CancellationToken,bool> renew,IProgress<(SearchRun,PinNotice)> progress,CancellationToken token)
     {
         var pinned=catalog.OpenSearch(request.Scope,request.Filter,request.Mode==MatchMode.Substring,Lease);
+        var run=new SearchRun(pinned,request);
+        run.PinWork=KeepPins(run,interval,renew,progress);
         try
         {
-            var run=new SearchRun(pinned,request);
             if(!request.Bulk)
             {
                 var first=pinned.Query(request.Input,new(request.Mode,request.Case,PageSize:40,Maximum:10000));
@@ -136,7 +161,7 @@ internal sealed partial class SearchSection
             run.Diagnostic=results.Diagnostic;
             return (run,null);
         }
-        catch { pinned.Dispose(); throw; }
+        catch { await run.Release().ConfigureAwait(false); throw; }
     }
 
     private static SearchPage ReadPage(SearchRun run,IndexSearch.SearchPages start,Dictionary<Guid,string> names,
@@ -154,8 +179,23 @@ internal sealed partial class SearchSection
             var available=projection.ToDictionary(v=>machineKeys[v.Field!.Value],v=>v.Omitted?ViewerPresentation.TruncatedMark.Trim():v.Text??"—");
             string matched=hit.Field is Guid field && labels.TryGetValue(field,out string? name)?name:
                 hit.PathOmitted?"[Cesta vynechána]":SearchPresentation.ExpandedPath(hit.Path);
+            var numbers=projection.Where(v=>v.Interpreted && !v.Omitted && IsNumber(v.Field))
+                .Select(v=>machineKeys[v.Field!.Value]).ToHashSet();
             return new ResultRow(Guid.NewGuid(),hit,names.GetValueOrDefault(hit.Identity.FeedId,ShortId(hit.Identity.FeedId)),
-                matched,available,hit.ValueOmitted || hit.PathOmitted || projection.Any(v=>v.Omitted));
+                matched,available,numbers,projection.Where(v=>v.Omitted).Select(v=>machineKeys[v.Field!.Value]).ToHashSet(),
+                run.Request.Filter.Interpreted && !hit.ValueOmitted && IsNumber(hit.Field));
+
+            bool IsNumber(Guid? id)
+            {
+                if(id is not Guid fieldId) return false;
+                if(!run.NumericFields.TryGetValue(hit.Identity,out var numeric))
+                {
+                    var mapping=run.Session.Origin(hit.Identity,cancellation).Revision;
+                    numeric=mapping?.Plan.Fields.Where(f=>f.Type==Interpretation.Number).Select(f=>f.FieldId).ToHashSet()??[];
+                    run.NumericFields.Add(hit.Identity,numeric);
+                }
+                return numeric.Contains(fieldId);
+            }
         }).ToArray(),cursor);
     }
 
@@ -245,25 +285,67 @@ internal sealed partial class SearchSection
         }
     }
 
-    private async Task Renew(CancellationToken cancellation)
+    private static async Task KeepPins(SearchRun run,TimeSpan interval,Func<IndexSearch,TimeSpan,CancellationToken,bool> renew,
+        IProgress<(SearchRun,PinNotice)> progress)
     {
-        if(_run is not { } run) return;
+        var cancellation=run.PinStop.Token;
+        TimeSpan delay=interval;
+        bool newer=false, interrupted=false;
         try
         {
-            bool newer=await Task.Run(()=>
+            while(true)
             {
-                run.Session.Renew(Lease);
-                return run.Session.HasNewerGenerations(cancellation);
-            },cancellation);
-            if(!ReferenceEquals(run,_run) || cancellation.IsCancellationRequested) return;
-            run.Newer=newer;
-            if(newer) _status.Text="Některé feedy mají novější generaci. Spusťte nové hledání pro aktuální data.";
+                await Task.Delay(delay,cancellation).ConfigureAwait(false);
+                try
+                {
+                    bool renewed=renew(run.Session,Lease,cancellation);
+                    delay=renewed?interval:TimeSpan.FromSeconds(1);
+                    if(!renewed) continue;
+                    interrupted=false;
+                    if(!newer && run.Session.HasNewerGenerations(cancellation))
+                    {
+                        newer=true;
+                        progress.Report((run,PinNotice.NewerGeneration));
+                    }
+                }
+                catch(Exception error) when(error is not OperationCanceledException &&
+                    error is not InvalidOperationException {Message:"SearchExpiredRepeatSearch"})
+                {
+                    delay=TimeSpan.FromSeconds(1);
+                    if(!interrupted) progress.Report((run,PinNotice.RenewalInterrupted));
+                    interrupted=true;
+                }
+            }
         }
         catch(InvalidOperationException e) when(e.Message=="SearchExpiredRepeatSearch")
         {
-            if(ReferenceEquals(run,_run)) InvalidateResults();
-            _status.Text=SearchPresentation.Error(e);
+            progress.Report((run,PinNotice.Expired));
         }
+        catch(OperationCanceledException) when(cancellation.IsCancellationRequested) { }
+    }
+
+    private void ReportPins(SearchRun run,PinNotice notice)
+    {
+        if(_stopping || IsDisposed || !ReferenceEquals(run,_run)) return;
+        switch(notice)
+        {
+            case PinNotice.Expired:
+                ExpireResults();
+                break;
+            case PinNotice.NewerGeneration:
+                run.Newer=true;
+                _status.Text="Některé feedy mají novější generaci. Spusťte nové hledání pro aktuální data.";
+                break;
+            case PinNotice.RenewalInterrupted:
+                _status.Text="Obnova ochrany výsledků se přerušila. Probíhá nový pokus.";
+                break;
+        }
+    }
+
+    private void ExpireResults()
+    {
+        InvalidateResults();
+        _status.Text=SearchPresentation.Expired;
     }
 
     private void Begin(Func<Task> action)=>Begin(_=>action());
@@ -283,7 +365,7 @@ internal sealed partial class SearchSection
             catch(OperationCanceledException) { if(Current(revision)) _status.Text="Operace byla zrušena."; }
             catch(InvalidOperationException error) when(error.Message=="SearchExpiredRepeatSearch")
             {
-                if(Current(revision)) { InvalidateResults(); _status.Text=SearchPresentation.Error(error); }
+                if(Current(revision)) ExpireResults();
             }
             catch(Exception error) { if(Current(revision)) _status.Text=SearchPresentation.Error(error); }
             finally
@@ -302,6 +384,8 @@ internal sealed partial class SearchSection
         var run=_run;
         _run=null;
         var previous=_work;
+        run?.PinStop.Cancel();
+        if(_stopping || _expanded is {Name:"SearchRecordWindow"}) _expanded?.Close();
         var clear=_detail.Clear();
         _work=Release();
         _grid.SetRows(_rows=[]); _bulkGrid.SetRows([]);
@@ -311,7 +395,7 @@ internal sealed partial class SearchSection
         async Task Release()
         {
             try { await Task.WhenAll(previous,clear); }
-            finally { if(run!=null) await Task.Run(run.Session.Dispose); }
+            finally { if(run!=null) await run.Release(); }
         }
     }
 }

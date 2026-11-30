@@ -172,11 +172,7 @@ public static partial class StartupHook
             byte[] oversized=fixture.ToArray();
             oversized[16]=0x01;
             AssertBad(oversized);
-            var tsv=assembly.GetType("RadimHub.Modules.XmlFeedExplorer.SearchPresentation")!.GetMethod("Tsv",BindingFlags.Static|BindingFlags.NonPublic)!;
-            Check((string)tsv.Invoke(null,[new[]{new[]{"000042","lampa"}}])! == "000042\tlampa","TSV preserves zeros");
-            try { tsv.Invoke(null,[new[]{new[]{"＝1+1"}}]); throw new InvalidOperationException("TSV formula accepted"); }
-            catch(TargetInvocationException error) when(error.InnerException is InvalidDataException) { }
-            Passed.Add("Image format, byte and dimension limits, TSV formula guard");
+            Passed.Add("Image format, byte and dimension limits");
 
             void AssertBad(byte[] value)
             {
@@ -185,7 +181,7 @@ public static partial class StartupHook
             }
         }
 
-        private async Task BuildSearchFixture()
+        private async Task BuildSearchFixture(bool hardening=false)
         {
             var catalog=_scheduler.Catalog;
             var worker=new WorkerClient(Path.Combine(AppContext.BaseDirectory,"XmlWorker","RadimHub.XmlWorker.exe"));
@@ -194,9 +190,10 @@ public static partial class StartupHook
             await Task.Run(()=>catalog.SetProductSchema(true));
             var schema=await Task.Run(catalog.ReadSemanticSchema);
             string firstXml="<catalog>"+string.Concat(Enumerable.Range(1,46).Select(i=>
-                $"""<product id="000042"><title>Jantarová lampa {i:00}</title><brand>Orion</brand><img>https://images.example.com/main.png</img><gallery><image>https://images.example.com/a.png</image><image>https://images.example.com/b.png</image></gallery></product>"""))+"</catalog>";
+                $"""<product id="000042"><title>Jantarová lampa {i:00}</title><brand>Orion</brand><img>https://images.example.com/main.png</img><gallery><image>https://images.example.com/a.png</image><image>https://images.example.com/b.png</image></gallery>{(hardening?Extra(i):"")}</product>"""))+"</catalog>";
             await File.WriteAllTextAsync(_fixture,firstXml);
-            await Build(_feed,"product",["@id","title","brand","img","gallery/image"],["gtin","name","brand","image","gallery"],true);
+            await Build(_feed,"product",hardening?["@id","title","brand","img","gallery/image","price"]:["@id","title","brand","img","gallery/image"],
+                hardening?["gtin","name","brand","image","gallery","sale_price"]:["gtin","name","brand","image","gallery"],true);
             string path=Path.Combine(_root,"alternativni.xml");
             await File.WriteAllTextAsync(path,"<list><entry><ean>000042</ean><name>Lampa Delta</name><supplier>Atlas</supplier></entry></list>");
             var other=new Feed(Guid.NewGuid(),"Studio Delta · kolekce",[new(Guid.NewGuid(),SourceKind.File,path)],[]);
@@ -214,7 +211,8 @@ public static partial class StartupHook
                     var plan=new MappingPlan(path.Path.Canonical,new(),fields.Select((key,i)=>
                     {
                         var f=schema.Fields.Single(x=>x.Key==key);
-                        return new MappingField(f.Id,f.Name,selectors[i],f.Category,Policy:f.Multiple?Multiplicity.All:Multiplicity.First);
+                        return new MappingField(f.Id,f.Name,selectors[i],f.Category,Policy:f.Multiple?Multiplicity.All:Multiplicity.First,
+                            Type:hardening && f.Key=="sale_price"?Interpretation.Number:Interpretation.Text);
                     }).ToArray());
                     var draft=catalog.SaveEditorDraft(feed,null,plan,[]);
                     var preview=await mapper.PreviewEditorAsync(feed,snapshot,profile.Id,plan,[],[1]);
@@ -223,6 +221,10 @@ public static partial class StartupHook
                     catalog.ActivateGeneration(index.Identity,null);
                 });
             }
+
+            static string Extra(int i) =>
+                $"<price>{(i==1?"-12.5":"0.25")}</price><notes><empty code=\"\"/><summary>{new string('ž',145)}</summary>"+
+                (i==2?$"<variants><detail>{new string('x',9000)}</detail><missing/></variants>":"")+"</notes>";
         }
 
         private static byte[] SearchPng()

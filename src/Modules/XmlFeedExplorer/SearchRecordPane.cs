@@ -14,6 +14,7 @@ internal sealed class SearchRecordPane : UserControl
     private readonly FluentTabControl _tabs;
     private readonly Label _heading=ExplorerUi.Label("Vyberte výsledek");
     private readonly Label _status=ExplorerUi.Label("");
+    private readonly Label _treeNote=ExplorerUi.Label("");
     private readonly Label _xmlNote=ExplorerUi.Label("Rekonstruovaný výřez indexu");
     private readonly TextBox _xml=new() {Name="SearchXmlText",Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,WordWrap=false,ScrollBars=ScrollBars.Both};
     private readonly TextBox _source=new() {Name="SearchOriginText",Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical};
@@ -64,8 +65,12 @@ internal sealed class SearchRecordPane : UserControl
         Action(data,"Kopírovat","SearchCopyValue",89,()=>ShowValue(true));
         _fields.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) ShowValue(false);};
         _tabs.TabPages.Add(ExplorerUi.Tab(expanded?"Hodnoty":"Data",ExplorerUi.Rows((_fields,true),(data,false))));
-        _tree.AfterSelect+=(_,e)=>{if(e.Node?.Tag is ViewerValue v && v.Text!=null) _status.Text=ViewerPresentation.Short((v.Limited?ViewerPresentation.PartialMark:"")+v.Text,160);};
-        _tabs.TabPages.Add(ExplorerUi.Tab(expanded?"Struktura":"Uzly",_tree));
+        _tree.AfterSelect+=(_,e)=>{ if(e.Node!=null) _status.Text=NodeStatus(e.Node); };
+        _tree.NodeMouseClick+=(_,e)=>{ if(e.Button==MouseButtons.Right) _tree.SelectedNode=e.Node; };
+        _tree.ContextMenuStrip=new ContextMenuStrip();
+        _tree.ContextMenuStrip.Items.Add("Kopírovat uzel",null,(_,_)=>CopyNode());
+        _tree.KeyDown+=(_,e)=>{ if(e.Control && e.KeyCode==Keys.C) { e.SuppressKeyPress=true; CopyNode(); } };
+        _tabs.TabPages.Add(ExplorerUi.Tab(expanded?"Struktura":"Uzly",ExplorerUi.Rows((_treeNote,false),(_tree,true))));
         var xml=ExplorerUi.Actions();
         Action(xml,"Načíst ze snapshotu…","SearchReadXml",162,ReadSourceXml);
         Action(xml,"Otevřít v prohlížeči","SearchOpenViewer",161,OpenViewer);
@@ -92,7 +97,8 @@ internal sealed class SearchRecordPane : UserControl
         Action(bottom,"Zrušit čtení","SearchCancelDetail",99,()=>_readCancel?.Cancel());
         bottom.Controls.Add(_status);
         Controls.Add(ExplorerUi.Rows((_heading,false),(_tabs,true),(bottom,false)));
-        Resize+=(_,_)=>{ var width=new Size(Math.Max(200,Width-15),0); _status.MaximumSize=width; _heading.MaximumSize=width; };
+        Resize+=(_,_)=>{ var width=new Size(Math.Max(200,Width-15),0); _status.MaximumSize=width; _heading.MaximumSize=width;
+            _treeNote.MaximumSize=new(Math.Max(150,Width-30),0); };
         Blank();
     }
 
@@ -156,6 +162,7 @@ internal sealed class SearchRecordPane : UserControl
         _heading.Text="Vyberte výsledek";
         _status.Text="";
         _fields.SetRows([]);
+        _treeNote.Text="";
         _xmlNote.Text="Rekonstruovaný výřez indexu";
         _xml.Clear(); _source.Clear(); _tree.Nodes.Clear(); _images.Items.Clear();
         _more.Enabled=false;
@@ -254,21 +261,49 @@ internal sealed class SearchRecordPane : UserControl
 
     private void PresentStructure(ViewerFragment fragment)
     {
+        _treeNote.Text=fragment.BoundaryLimited?
+            "Omezený výřez indexu · "+ViewerPresentation.UnknownMark+" u nezachycených uzlů." :
+            fragment.Limited?"Výřez indexu · obsahuje zkrácené hodnoty":"Úplný výřez záznamu v indexu";
         _tree.BeginUpdate();
         _tree.Nodes.Clear();
         var nodes=new TreeNode[fragment.Values.Count];
         for(int i=0;i<nodes.Length;i++)
         {
             var value=fragment.Values[i];
-            string text=ViewerPresentation.ExpandedName(value.Path);
-            if(value.Text!=null) text+=" · "+ViewerPresentation.Short(value.Text,99);
-            nodes[i]=new(text) {Tag=value,ToolTipText=SearchPresentation.ExpandedPath(value.Path.Canonical)};
+            string text=ViewerPresentation.Completeness(value)+ViewerPresentation.ExpandedName(value.Path);
+            if(value.Text!=null) text+=" · "+(value.Text.Length==0 && !value.BoundaryLimited && !value.Limited
+                ?"(prázdné)":ViewerPresentation.Short(value.Text.ReplaceLineEndings(" ↵ "),99));
+            nodes[i]=new(text) {Tag=value};
             if(value.Parent>=0 && value.Parent<i) nodes[value.Parent].Nodes.Add(nodes[i]);
             else _tree.Nodes.Add(nodes[i]);
         }
+        foreach(var node in nodes)
+            node.ToolTipText=SearchPresentation.ExpandedPath(((ViewerValue)node.Tag!).Path.Canonical)+"\r\n"+NodeStatus(node);
         if(_tree.Nodes.Count>0) _tree.Nodes[0].Expand();
         _tree.EndUpdate();
         PresentXml(fragment,"Rekonstruovaný výřez indexu");
+    }
+
+    private static string NodeStatus(TreeNode node)
+    {
+        var value=(ViewerValue)node.Tag!;
+        if(value.Limited) return ViewerPresentation.TruncatedMark+"Index zachytil pouze začátek hodnoty.";
+        if(value.BoundaryLimited) return ViewerPresentation.PartialMark+
+            (value.Text==null?ViewerPresentation.UnknownMark+" u dalších uzlů.":"Hodnota leží na hranici výřezu.");
+        if(value.Text is { } text) return text.Length==0?"Prázdná hodnota.":
+            text.ReplaceLineEndings(" ↵ ").Length>99?"Úplná hodnota · zobrazený náhled má výpustku.":"Úplná hodnota.";
+        bool content=node.Nodes.Cast<TreeNode>().Any(child=>((ViewerValue)child.Tag!).Path.Kind is
+            NodeKind.Element or NodeKind.Text or NodeKind.CData or NodeKind.Whitespace);
+        return content?"Uzavřený element v indexovém výřezu.":"Prázdný element · text a vnořené elementy chybí.";
+    }
+
+    private void CopyNode()
+    {
+        if(_tree.SelectedNode is not {Tag:ViewerValue value} node) return;
+        string mark=ViewerPresentation.Completeness(value);
+        string text=mark+(value.Text??SearchPresentation.ExpandedPath(value.Path.Canonical));
+        if(value.Text==null || text.Length==0) text+="\r\n"+NodeStatus(node);
+        CopyTableValue(new(text,Limited:value.Limited || value.BoundaryLimited));
     }
 
     private void PresentXml(ViewerFragment fragment,string label)
@@ -308,7 +343,13 @@ internal sealed class SearchRecordPane : UserControl
         {
             string text=value.Text??await Task.Run(()=>selected.Session.ReadValue(value.Record.Identity,value.Record.Ordinal,value.Id,token),token);
             token.ThrowIfCancellationRequested();
-            if(copy) { SearchPresentation.Copy(text); return; }
+            if(copy)
+            {
+                bool number=value.Interpreted && selected.Origin?.Revision?.Plan.Fields.Any(f=>
+                    f.FieldId==value.Field && f.Type==Interpretation.Number)==true;
+                CopyTableValue(new(text,number));
+                return;
+            }
             using var dialog=ExplorerUi.Dialog(this,"Celá indexovaná hodnota",new(730,460));
             var view=new TextBox {Dock=DockStyle.Fill,ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Both,Text=text};
             dialog.Controls.Add(view);
@@ -348,7 +389,8 @@ internal sealed class SearchRecordPane : UserControl
     private void CopyXml()
     {
         if(_xmlLimited && !Confirm(this,"XML může obsahovat pouze část záznamu. Zkopírovat s označením neúplnosti?","Kopírování XML")) return;
-        TryCopy((_xmlLimited?ViewerPresentation.PartialMark+"\r\n":"")+_xml.Text);
+        if(_xml.Text.Length==0) return;
+        TryCopy(_xmlNote.Text+"\r\n"+(_xmlLimited?ViewerPresentation.PartialMark+"\r\n":"")+_xml.Text);
     }
 
     private void MoveImage(int delta)
@@ -364,8 +406,15 @@ internal sealed class SearchRecordPane : UserControl
 
     private void TryCopy(string text)
     {
-        try { SearchPresentation.Copy(text); }
-        catch(System.Runtime.InteropServices.ExternalException) { _status.Text="Schránka je právě nedostupná."; }
+        try { SearchPresentation.Copy(text); _status.Text="Zkopírováno jako text."; }
+        catch(InvalidDataException error) { _status.Text=error.Message; }
+        catch(System.Runtime.InteropServices.ExternalException) { _status.Text=SearchClipboard.Unavailable; }
+    }
+
+    private void CopyTableValue(SearchClipboardCell cell)
+    {
+        try { _status.Text=SearchClipboard.Encode([[cell]]).Publish(SearchClipboard.Write); }
+        catch(InvalidDataException error) { _status.Text=error.Message; }
     }
 
     private void LoadImage(bool open=false)

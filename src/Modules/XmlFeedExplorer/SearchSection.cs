@@ -29,7 +29,6 @@ internal sealed partial class SearchSection : ExplorerSectionView
     private readonly SplitContainer _split;
     private readonly Panel _bulkPanel;
     private readonly SearchRecordPane _detail;
-    private readonly System.Windows.Forms.Timer _leaseTimer=new() {Interval=30_000};
     private FeedScope _scope=new(All:true);
     private FeedLibrary _library=new([],[]);
     private SemanticSchema _schema=new(1,[],[]);
@@ -55,9 +54,11 @@ internal sealed partial class SearchSection : ExplorerSectionView
     {
         public override string ToString()=>Title;
     }
-    private sealed record ResultRow(Guid Id,SearchHit Hit,string Feed,string Matched,IReadOnlyDictionary<string,string> Values,bool Partial)
+    private sealed record ResultRow(Guid Id,SearchHit Hit,string Feed,string Matched,IReadOnlyDictionary<string,string> Values,
+        IReadOnlySet<string> Numbers,IReadOnlySet<string> Omitted,bool HitNumber)
     {
         public SearchRecord Record=>new(Hit.Identity,Hit.Ordinal);
+        public bool Partial=>Hit.ValueOmitted || Hit.PathOmitted || Omitted.Count>0;
     }
     private sealed record BulkRow(Guid Id,int Line,string Original,string? Input,BulkMatch? Match,string? Interruption=null)
     {
@@ -96,11 +97,11 @@ internal sealed partial class SearchSection : ExplorerSectionView
         _grid.CellDoubleClick+=(_,e)=> { if(e.RowIndex>=0) Begin(Expand); };
         _grid.ColumnStateChanged+=(_,e)=> { if(e.StateChanged==DataGridViewElementStates.Visible && !_editingInputs) PreferencesChanged?.Invoke(this,EventArgs.Empty); };
         _grid.ContextMenuStrip=new ContextMenuStrip();
-        AddMenu("Kopírovat buňku",()=>Begin(CopyCell));
+        AddMenu("Kopírovat buňku",CopyCell);
         AddMenu("Přepnout výběr buněk / řádků",ToggleCellSelection);
-        AddMenu("Kopírovat vybrané buňky jako TSV",CopyCells);
-        AddMenu("Kopírovat vybrané řádky jako TSV",()=>CopyRows(SelectedResults()));
-        AddMenu("Kopírovat stránku jako TSV",()=>CopyRows(_rows));
+        AddMenu("Kopírovat výběr",CopySelection);
+        AddMenu("Kopírovat vybrané celé řádky",()=>CopyRows(SelectedResults()));
+        AddMenu("Kopírovat stránku",()=>CopyRows(_rows));
         AddMenu("Kopírovat identifikátory",()=>CopyIdentifiers(SelectedResults()));
         AddMenu("Otevřít detail",()=>Begin(Expand));
         _grid.KeyDown+=(_,e)=>
@@ -108,8 +109,7 @@ internal sealed partial class SearchSection : ExplorerSectionView
             if(e.Control && e.KeyCode==Keys.C)
             {
                 e.SuppressKeyPress=true;
-                if(_grid.SelectionMode==DataGridViewSelectionMode.CellSelect) CopyCells();
-                else CopyRows(SelectedResults());
+                CopySelection();
             }
         };
         _grid.CurrentCellChanged+=(_,_)=>{if(_grid.SelectionMode==DataGridViewSelectionMode.CellSelect) SelectResult();};
@@ -160,7 +160,6 @@ internal sealed partial class SearchSection : ExplorerSectionView
             SetControls();
             ShowInputCount();
         };
-        _leaseTimer.Tick+=(_,_)=> { if(_run!=null && _work.IsCompleted) Begin(Renew); };
         SetControls();
 
         void AddMenu(string label,Action work) => _grid.ContextMenuStrip.Items.Add(label,null,(_,_)=>work());
@@ -175,13 +174,11 @@ internal sealed partial class SearchSection : ExplorerSectionView
     public void ActivateView()
     {
         if(_stopping || _operations.Scheduler==null || !_loading.IsCompleted) return;
-        _leaseTimer.Start();
         _loading=LoadMetadata();
     }
 
     public void DeactivateView()
     {
-        _leaseTimer.Stop();
         if(_run!=null || _workCancel!=null) InvalidateResults();
     }
 
@@ -285,16 +282,8 @@ internal sealed partial class SearchSection : ExplorerSectionView
     internal Task StopAsync()
     {
         _stopping=true;
-        _leaseTimer.Stop();
-        _expanded?.Close();
         InvalidateResults();
         return Task.WhenAll(_work,_loading,_detail.StopAsync());
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if(disposing) _leaseTimer.Dispose();
-        base.Dispose(disposing);
     }
 
     public override void ApplyTheme(ControlTokens colors,bool dark)

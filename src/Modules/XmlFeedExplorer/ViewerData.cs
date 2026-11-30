@@ -427,8 +427,7 @@ internal sealed partial class ViewerSection
             foreach (var value in fragment.Values)
             {
                 string summary = value.Text is null ? "" : "  " + ViewerPresentation.Short(value.Text.Replace("\r", "␍").Replace("\n", "↵"), 84);
-                string warning = value.Limited ? ViewerPresentation.TruncatedMark :
-                    value.BoundaryLimited ? ViewerPresentation.PartialMark : "";
+                string warning = ViewerPresentation.Completeness(value);
                 var node = new TreeNode(warning + CompactName(value.Path) + summary) { Tag = value };
                 if (value.Parent < 0) _detail.Nodes.Add(node);
                 else nodes[value.Parent].Nodes.Add(node);

@@ -7,6 +7,8 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 
 internal static class SearchPresentation
 {
+    internal const string Expired = "Ochrana výsledků vypršela. Spusťte nové vyhledávání.";
+
     internal static string Mode(MatchMode value) => value switch
     {
         MatchMode.Prefix => "Začátek hodnoty", MatchMode.Substring => "Podřetězec · trigram",
@@ -28,7 +30,8 @@ internal static class SearchPresentation
     internal static string Error(Exception error) => error switch
     {
         TimeoutException => "Vypršel časový limit. Pokračujte novým vyhledáním nebo opakujte načtení stránky.",
-        {Message:"SearchExpiredRepeatSearch" or "DetailMissingRepeatSearch" or "ValueMissingRepeatSearch"} =>
+        {Message:"SearchExpiredRepeatSearch"} => Expired,
+        {Message:"DetailMissingRepeatSearch" or "ValueMissingRepeatSearch"} =>
             "Výsledková relace nebo její data již nejsou dostupná. Vyhledejte znovu.",
         {Message:"FeedScopeBudget"} => "Rozsah může zahrnovat nejvýše 4 096 feedů.",
         {Message:"SubstringRequiresTrigramAndThreeCharacters"} => "Podřetězec musí mít alespoň tři znaky a vyžaduje trigramový index.",
@@ -74,18 +77,21 @@ internal static class SearchPresentation
         var stack=new Stack<int>();
         var values=new List<ViewerValue>();
         bool limited=detail.Limited;
-        foreach(var item in detail.Events)
+        for(int i=0;i<detail.Events.Length;i++)
         {
-            if (!detail.Paths.TryGetValue(item.Path,out var path)) continue;
+            var item=detail.Events[i];
+            if (!detail.Paths.TryGetValue(item.Path,out var path)) { limited=true; continue; }
             if (item.Closing)
             {
                 if(stack.TryPeek(out int open) && values[open].Path==path) stack.Pop();
+                else limited=true;
                 continue;
             }
             string expected=MappingRules.ParentPath(path);
             while(stack.TryPeek(out int openParent) && values[openParent].Path.Canonical!=expected)
             {
-                stack.Pop();
+                int incomplete=stack.Pop();
+                values[incomplete]=values[incomplete] with {BoundaryLimited=true};
                 limited=true;
             }
             int parent=stack.TryPeek(out int current)?current:-1;
@@ -94,37 +100,22 @@ internal static class SearchPresentation
                 stack.Push(values.Count);
                 values.Add(new(path,parent,null,false));
             }
-            else if(item.Text!=null) values.Add(new(path,parent,item.Text,detail.Limited));
-        }
-        return new(detail.Occurrence,values,limited || stack.Count!=0);
-    }
-
-    // The same normalized-prefix rule as guarded report exports. TSV also forbids structural control characters.
-    internal static string Tsv(IEnumerable<IEnumerable<string>> rows)
-    {
-        var result=new StringBuilder();
-        foreach(var row in rows)
-        {
-            if(result.Length>0) result.AppendLine();
-            bool first=true;
-            foreach(string value in row)
+            else if(item.Text!=null)
             {
-                if (!first) result.Append('\t');
-                first=false;
-                string normalized=value.Normalize(NormalizationForm.FormKC);
-                var leading=normalized.EnumerateRunes().FirstOrDefault(r=>!Rune.IsWhiteSpace(r));
-                bool risky=leading.Value is '=' or '+' or '-' or '@' ||
-                    normalized.EnumerateRunes().Any(r=>Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format);
-                if(risky) throw new InvalidDataException("Některá buňka obsahuje více řádků, řídicí znaky nebo možný vzorec. Zkopírujte ji samostatně jako text.");
-                result.Append(value);
-                if(result.Length>1_000_000) throw new InvalidDataException("Výběr překročil limit jednoho milionu znaků.");
+                // Older generations only record a limit for the whole fragment. The last value can be its cut point.
+                bool uncertain=detail.Limited && i==detail.Events.Length-1 && !item.Truncated;
+                values.Add(new(path,parent,item.Text,item.Truncated) {BoundaryLimited=uncertain});
             }
         }
-        return result.ToString();
+        foreach(int open in stack) values[open]=values[open] with {BoundaryLimited=true};
+        bool boundary=limited || stack.Count!=0;
+        return new(detail.Occurrence,values,values.Any(v=>v.Limited)) {BoundaryLimited=boundary};
     }
 
     internal static void Copy(string text)
     {
-        if(text.Length is >0 and <=1_000_000) Clipboard.SetText(text);
+        if(text.Length==0) throw new InvalidDataException(SearchClipboard.Empty);
+        if(text.Length>SearchClipboard.CharacterLimit) throw new InvalidDataException(SearchClipboard.Budget);
+        Clipboard.SetText(text);
     }
 }

@@ -155,6 +155,7 @@ public sealed partial class IndexSearch : IDisposable
     private readonly ValueFilter filter;
     private readonly bool trigram;
     private readonly int count;
+    private readonly object leaseGate=new();
     private long expires;
     private readonly bool navigation;
     public IReadOnlyList<GenerationIdentity> Generations {get;}
@@ -167,22 +168,48 @@ public sealed partial class IndexSearch : IDisposable
     }
     private void CheckLease(Session s)
     {
-        if (DateTimeOffset.UtcNow.ToUnixTimeSeconds()>=Interlocked.Read(ref expires) ||
-            !Equals(s.One("SELECT count(*) FROM GenerationPins WHERE session=$p0 AND expires>unixepoch()",session),(long)count))
+        long deadline=Interlocked.Read(ref expires);
+        if (deadline==0 || (count==0 ? DateTimeOffset.UtcNow.ToUnixTimeSeconds()>=deadline :
+            !Equals(s.One("SELECT count(*) FROM GenerationPins WHERE session=$p0 AND expires>unixepoch()",session),(long)count)))
             throw new InvalidOperationException("SearchExpiredRepeatSearch");
     }
-    public void Renew(TimeSpan lifetime)
+    public bool LeaseExpired => DateTimeOffset.UtcNow.ToUnixTimeSeconds()>=Interlocked.Read(ref expires);
+
+    public void Renew(TimeSpan lifetime) => RenewCore(lifetime,null,default);
+
+    /// <summary>Attempts a bounded renewal. Busy or locked databases can be retried while the lease is valid.</summary>
+    public bool TryRenew(TimeSpan lifetime,CancellationToken cancellation=default)
+    {
+        try { RenewCore(lifetime,1,cancellation); return true; }
+        catch(SqliteException error) when(error.SqliteErrorCode is 5 or 6) { return false; }
+    }
+
+    private void RenewCore(TimeSpan lifetime,int? timeout,CancellationToken cancellation)
     {
         if (lifetime<TimeSpan.FromSeconds(1) || lifetime>TimeSpan.FromHours(24)) throw new ArgumentOutOfRangeException(nameof(lifetime));
-        long until=catalog.Use(s=>{
+        lock(leaseGate)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if(LeaseExpired) throw new InvalidOperationException("SearchExpiredRepeatSearch");
+            using var s=catalog.OpenIndexSession(timeout);
+            s.Tx=s.Db.BeginTransaction(deferred:false);
+            cancellation.ThrowIfCancellationRequested();
             CheckLease(s);
+            if(LeaseExpired) throw new InvalidOperationException("SearchExpiredRepeatSearch");
             var expiry=DateTimeOffset.UtcNow.Add(lifetime).ToUnixTimeSeconds();
-            s.Exec("UPDATE GenerationPins SET expires=$p1 WHERE session=$p0",session,expiry);
-            return expiry;
-        });
-        Interlocked.Exchange(ref expires,until);
+            using var change=s.Command("UPDATE GenerationPins SET expires=$p1 WHERE session=$p0 AND expires>unixepoch()",session,expiry);
+            if(change.ExecuteNonQuery()!=count) throw new InvalidOperationException("SearchExpiredRepeatSearch");
+            cancellation.ThrowIfCancellationRequested();
+            s.Tx.Commit();
+            Interlocked.Exchange(ref expires,expiry);
+        }
     }
     public void Dispose()
+    {
+        lock(leaseGate) Release();
+    }
+
+    private void Release()
     {
         if (Interlocked.Read(ref expires)==0) return;
         for(int retry=0;;retry++)

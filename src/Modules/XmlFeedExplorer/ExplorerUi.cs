@@ -181,10 +181,20 @@ internal sealed class ExplorerGrid<T> : DataGridView
         };
         CellMouseDown += (_, e) =>
         {
-            if (e.Button != MouseButtons.Right || e.RowIndex < 0 || Rows[e.RowIndex].Selected) return;
+            if (e.Button != MouseButtons.Right || e.RowIndex < 0) return;
+            var cell=Rows[e.RowIndex].Cells[Math.Max(0,e.ColumnIndex)];
+            if(SelectionMode==DataGridViewSelectionMode.CellSelect)
+            {
+                if(cell.Selected) return;
+                ClearSelection();
+                CurrentCell=cell;
+                cell.Selected=true;
+                return;
+            }
+            if(Rows[e.RowIndex].Selected) return;
             ClearSelection();
             Rows[e.RowIndex].Selected = true;
-            CurrentCell = Rows[e.RowIndex].Cells[Math.Max(0, e.ColumnIndex)];
+            CurrentCell = cell;
         };
     }
 

@@ -259,19 +259,9 @@ internal sealed partial class SearchSection
         finally { _expanded=null; }
     }
 
-    private async Task CopyCell(CancellationToken token)
+    private void CopyCell()
     {
-        if(_grid.CurrentCell is not { } cell || !_grid.TryItemAt(cell.RowIndex,out var row)) return;
-        string value=cell.Value?.ToString()??"";
-        if(cell.ColumnIndex==_grid.Columns.Count-1 && _run!=null)
-        {
-            var session=_run.Session;
-            value=row.Hit.ValueOmitted?await Task.Run(()=>session.ReadValue(row.Hit.Identity,row.Hit.Ordinal,row.Hit.ValueId,token),token):row.Hit.Value;
-        }
-        token.ThrowIfCancellationRequested();
-        if(value.StartsWith(ViewerPresentation.TruncatedMark.Trim(),StringComparison.Ordinal) &&
-            !Confirm(this,"Hodnota byla v tabulkové projekci vynechána. Zkopírovat označení neúplnosti?","Kopírování")) return;
-        SearchPresentation.Copy(value);
+        CopyRectangle(_grid.CurrentCell is { } cell?[(cell.RowIndex,cell.ColumnIndex)]:[]);
     }
 
     private ResultRow[] SelectedResults()
@@ -291,50 +281,83 @@ internal sealed partial class SearchSection
         _status.Text=_grid.SelectionMode==DataGridViewSelectionMode.CellSelect?"Výběr jednotlivých buněk.":"Výběr řádků.";
     }
 
-    private void CopyCells()
+    private void CopySelection()
     {
-        var cells=_grid.SelectedCells.Cast<DataGridViewCell>().Where(c=>c.Visible).Take(1000).ToArray();
-        CopyTable(cells.GroupBy(c=>c.RowIndex).OrderBy(g=>g.Key).Select(g=>
-            _grid.TryItemAt(g.Key,out var row)?g.OrderBy(c=>_grid.Columns[c.ColumnIndex].DisplayIndex)
-                .Select(c=>ResultCell(row,c.ColumnIndex)):[]),
-            cells.Length<_grid.SelectedCells.Count || SelectedResults().Any(r=>r.Partial));
+        if(_grid.SelectionMode==DataGridViewSelectionMode.CellSelect)
+            CopyRectangle(_grid.SelectedCells.Cast<DataGridViewCell>().Select(c=>(c.RowIndex,c.ColumnIndex)));
+        else CopyRows(_grid.SelectedItems);
     }
 
     private void CopyRows(IEnumerable<ResultRow> rows)
     {
-        var selected=rows.Take(100).ToArray();
-        CopyTable(selected.Select(r=>_grid.Columns.Cast<DataGridViewColumn>().Where(c=>c.Visible)
-            .OrderBy(c=>c.DisplayIndex).Select(c=>ResultCell(r,c.Index))),selected.Any(r=>r.Partial));
+        var columns=_grid.Columns.Cast<DataGridViewColumn>().Where(c=>c.Visible).Select(c=>c.Index).ToArray();
+        CopyRectangle(VisualRows(rows).SelectMany(r=>columns.Select(c=>(r,c))));
     }
 
-    private string ResultCell(ResultRow row,int i)=>i==0?row.Feed:i<=ProductColumns.Length?
-        row.Values.GetValueOrDefault(ProductColumns[i-1].Key,"—"):i==_grid.Columns.Count-1?row.Hit.ValueOmitted?ViewerPresentation.TruncatedMark:row.Hit.Value:row.Matched;
+    private IEnumerable<int> VisualRows(IEnumerable<ResultRow> rows)
+    {
+        var selected=rows.Select(r=>r.Id).ToHashSet();
+        for(int i=0;i<_grid.RowCount;i++)
+            if(_grid.Rows[i].Visible && _grid.TryItemAt(i,out var row) && selected.Contains(row.Id))
+                yield return i;
+    }
+
+    private void CopyRectangle(IEnumerable<(int Row,int Column)> selection) =>
+        CopyTable(()=>SearchClipboard.Rectangle(_grid,selection,(row,col)=>
+            _grid.TryItemAt(row,out var item)?ResultCell(item,col):new("")));
+
+    private SearchClipboardCell ResultCell(ResultRow row,int col)
+    {
+        if(col==0) return new(row.Feed);
+        if(col<=ProductColumns.Length)
+        {
+            string key=ProductColumns[col-1].Key;
+            return new(row.Values.GetValueOrDefault(key,"—"),row.Numbers.Contains(key),row.Omitted.Contains(key));
+        }
+        return col==_grid.Columns.Count-1
+            ?new(row.Hit.ValueOmitted?ViewerPresentation.TruncatedMark.TrimEnd():row.Hit.Value,row.HitNumber,row.Hit.ValueOmitted)
+            :new(row.Matched,Limited:row.Hit.PathOmitted);
+    }
 
     private void CopyIdentifiers(IEnumerable<ResultRow> rows)
     {
-        var selected=rows.Take(100).ToArray();
-        CopyTable(selected.Select(r=>new[] {r.Values.GetValueOrDefault("gtin",r.Values.GetValueOrDefault("sku",r.Values.GetValueOrDefault("mpn","")))}),
-            selected.Any(r=>r.Partial));
+        CopyTable(()=>VisualRows(rows).Select(index=>
+        {
+            _grid.TryItemAt(index,out var row);
+            string key=new[]{"gtin","sku","mpn"}.FirstOrDefault(row.Values.ContainsKey)??"gtin";
+            return new SearchClipboardCell?[] { new SearchClipboardCell(row.Values.GetValueOrDefault(key,""),Limited:row.Omitted.Contains(key)) };
+        }).ToArray());
     }
 
     private void CopyBulk()
     {
-        var items=_run?.Bulk.Take(1000).ToArray()??[];
-        CopyTable(items.Select(r=>new[]{r.Line.ToString(),r.Original,r.State,BulkCount(r,r.Match?.UniqueRecords),BulkCount(r,r.Match?.Feeds)}),
-            items.Any(r=>r.Match?.ScopeComplete!=true) || _run?.Bulk.Length>items.Length);
+        CopyTable(()=>
+        {
+            var items=_run?.Bulk??[];
+            if(items.Length>SearchClipboard.CellLimit/5)
+                throw new InvalidDataException("Tabulka je příliš velká pro schránku. Použijte méně vstupních řádků.");
+            return items.Select(row=>new SearchClipboardCell?[]
+            {
+                new SearchClipboardCell(row.Line.ToString(System.Globalization.CultureInfo.InvariantCulture),Number:true),
+                new SearchClipboardCell(row.Original),
+                new SearchClipboardCell(row.State,Limited:row.Match?.ScopeComplete!=true),
+                Count(row,row.Match?.UniqueRecords),Count(row,row.Match?.Feeds)
+            }).ToArray();
+        });
+
+        static SearchClipboardCell Count(BulkRow row,long? n)
+        {
+            string text=BulkCount(row,n);
+            return new(text,Number:row.Match is {Evaluated:true} && n.HasValue && !text.StartsWith("≥",StringComparison.Ordinal));
+        }
     }
 
-    private void CopyTable(IEnumerable<IEnumerable<string>> contents,bool limited)
+    private void CopyTable(Func<SearchClipboardCell?[][]> cells)
     {
-        if(limited && !Confirm(this,"Výběr může obsahovat neúplné hodnoty nebo má omezený počet řádků. Zkopírovat označený výsledek?",
-            "Kopírování")) return;
         try
         {
-            SearchPresentation.Copy(SearchPresentation.Tsv(contents));
-            _status.Text="Zkopírováno jako text. Formát při vložení určuje cílová aplikace.";
+            _status.Text=SearchClipboard.Encode(cells()).Publish(SearchClipboard.Write);
         }
         catch(InvalidDataException error) { _status.Text=error.Message; }
-        catch(Exception error) when(error is System.Runtime.InteropServices.ExternalException or ArgumentException)
-        { _status.Text=SearchPresentation.Error(error); }
     }
 }

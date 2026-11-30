@@ -27,7 +27,11 @@ public sealed record IndexRequest(string Hash, IndexMode Mode, string? RecordPat
 
 // Detail is an ordered outline, with expanded path identities and bounded text prefixes.
 // A child of a node-level record can be followed by its own path and occurrence.
-public sealed record DetailEvent(int Path, long Occurrence, bool Closing, string? Text);
+public sealed record DetailEvent(int Path, long Occurrence, bool Closing, string? Text)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Truncated { get; init; }
+}
 public sealed record ScalarValue(int Path, string Text);
 public sealed record ExtractedRecord(int Path,long Occurrence,DetailEvent[] Detail,bool Limited,
     ScalarValue[] Values,FieldValues[] Fields,string? ContentHash=null);
@@ -68,7 +72,7 @@ public sealed class IndexExtraction : IXmlEventSink
         internal readonly List<ScalarValue> Values=[];
         internal int DetailCost, ValueCost;
         internal bool Limited;
-        internal void Note(int id,long n,bool close,string? value)
+        internal void Note(int id,long n,bool close,string? value,bool truncated=false)
         {
             if (Limited) return;
             int remaining=8192-DetailCost-24;
@@ -77,9 +81,10 @@ public sealed class IndexExtraction : IXmlEventSink
             {
                 if (remaining>0 && char.IsHighSurrogate(value[remaining-1])) remaining--;
                 value=value[..remaining];
-                Limited=true;
+                truncated=true;
             }
-            Detail.Add(new(id,n,close,value));
+            Detail.Add(new(id,n,close,value) {Truncated=truncated});
+            Limited=truncated;
             DetailCost+=24+(value?.Length??0);
         }
     }
@@ -173,8 +178,7 @@ public sealed class IndexExtraction : IXmlEventSink
         {
             if (detailClipped && leaf.Length>0 && char.IsHighSurrogate(leaf[^1])) leaf.Length--;
             string value=leaf.ToString();
-            owner.Note(id,node.Occurrence,false,value);
-            owner.Limited|=detailClipped;
+            owner.Note(id,node.Occurrence,false,value,detailClipped);
             if (indexLeaf)
             {
                 owner.ValueCost=checked(owner.ValueCost+value.Length+24);
