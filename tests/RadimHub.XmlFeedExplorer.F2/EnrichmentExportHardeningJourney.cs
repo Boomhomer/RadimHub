@@ -77,6 +77,14 @@ public static partial class StartupHook
             Passed.Add("G4.1 ManualOnly + Union keeps the conflict visible and leaves the value unselected.");
 
             Choose(strategy,"SelectedSource");
+            for(int i=0;i<feedOptions.Items.Count;i++)
+                feedOptions.SetItemChecked(i,feedOptions.Items[i]!.ToString()!.StartsWith("Studio Boreal",StringComparison.Ordinal));
+            Click(_screen,"EnrichmentRun");
+            await Until(()=>results.Rows.Count==2 && results.Rows[0].Cells[2].Value?.ToString()=="Nalezeno" &&
+                results.Rows[0].Cells[4].Value is 1L && results.Rows[1].Cells[2].Value?.ToString()=="Nenalezeno",
+                "a single covered supplier proves uniqueness and absence");
+            await CapturePolish(app,"05-dolozena-shoda-a-nepritomnost");
+            Passed.Add("G4.1 a single covered supplier produces one definite match and one confirmed absence.");
             Find<CheckBox>(_screen,"EnrichmentAllFeeds").Checked=true;
             Click(_screen,"EnrichmentRun");
             await Until(()=>results.Rows.Count==2 && results.Rows[0].Cells[8].Value?.ToString()?.Contains("b-two",StringComparison.Ordinal)==true &&

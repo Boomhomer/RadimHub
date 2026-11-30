@@ -1,0 +1,45 @@
+﻿{
+    "commit":  "d89034e83df973e199f29934d45d70a08a7ea70d",
+    "configuration":  "Release",
+    "rid":  "win-x64",
+    "root":  "artifacts/current",
+    "dotnetSdk":  "10.0.400",
+    "workerRuntime":  [
+                          {
+                              "name":  "Microsoft.NETCore.App",
+                              "version":  "10.0.11"
+                          }
+                      ],
+    "files":  [
+                  {
+                      "path":  "RadimHub.Shell.exe",
+                      "bytes":  299520,
+                      "sha256":  "C6314973B05B92BE2BE4309F68097D980E2196E9426E2A8FA4A70B5FF322D2C9"
+                  },
+                  {
+                      "path":  "RadimHub.Shell.dll",
+                      "bytes":  2470400,
+                      "sha256":  "9AB9BF84B1D23174C6C1B014D26D64EC70A3F33E22CC8677A5F980A4E5538C43"
+                  },
+                  {
+                      "path":  "RadimHub.XmlFeedExplorer.dll",
+                      "bytes":  1196544,
+                      "sha256":  "A42CB7FF2E23A6B4A8BEEB8329AEC7EB242FA4955F9583715A7506041D6B3AEB"
+                  },
+                  {
+                      "path":  "RadimHub.XmlFeeds.dll",
+                      "bytes":  1349120,
+                      "sha256":  "4A444A5706BD93210C74B98EB6D072628648C8EBBA44EE9771520411533EB3B7"
+                  },
+                  {
+                      "path":  "XmlWorker/RadimHub.XmlWorker.exe",
+                      "bytes":  162816,
+                      "sha256":  "AF5F2BA2639B92991B28EC0A6C04AF74D6AAAD40C2B7A551323E35E0245200A0"
+                  },
+                  {
+                      "path":  "XmlWorker/System.Private.CoreLib.dll",
+                      "bytes":  16033616,
+                      "sha256":  "ED80A1A5DD066C0407AD59686F9AF90A4F3E55DBF3E4C973B53CC8C9D0706F82"
+                  }
+              ]
+}
