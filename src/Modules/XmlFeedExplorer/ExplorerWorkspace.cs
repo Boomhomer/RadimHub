@@ -18,6 +18,7 @@ internal sealed class ExplorerWorkspace : UserControl
     private readonly ViewerSection _viewer;
     private readonly MappingSection _mapping;
     private readonly SearchSection _search;
+    private readonly AnalysisSection _analysis;
     private readonly TasksSection _tasks;
     private readonly ExplorerSectionView[] _sections;
     private readonly ModuleNavigationItem[] _buttons;
@@ -63,6 +64,12 @@ internal sealed class ExplorerWorkspace : UserControl
             _viewer.OpenSearchRecord(identity,path,occurrence);
         });
         _search.PreferencesChanged += (_, _) => SaveSettings();
+        _analysis = new(_operations, _lifetime.Token, (identity,path,occurrence) =>
+        {
+            Navigate(ExplorerSection.Viewer);
+            _viewer.OpenSearchRecord(identity,path,occurrence);
+        });
+        _analysis.PreferencesChanged += (_, _) => SaveSettings();
         _tasks = new(_operations);
         _overview = new(() => Navigate(ExplorerSection.Library),
             () => { _library.ShowAttention(); Navigate(ExplorerSection.Library); },
@@ -72,7 +79,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _library.FeedPreferenceChanged += (_, _) => SaveSettings();
         _tasks.RefreshRequested += (_, _) => RequestRefresh();
         _sections = [_overview, _library, _viewer, _mapping,
-            _search, new AnalysisSection(), _tasks];
+            _search, _analysis, _tasks];
         string[] glyphs = ["\uE80F", "\uE8B7", "\uE943", "\uE81E", "\uE721", "\uE9D2", "\uE9F5"];
         _buttons = new ModuleNavigationItem[_sections.Length];
         var navigation = new ModuleSidebarStack { AccessibleName = "Sekce XML Feed Exploreru" };
@@ -176,6 +183,7 @@ internal sealed class ExplorerWorkspace : UserControl
         UpdatePolling();
         if (section == ExplorerSection.Mapping) _mapping.RefreshData();
         if (section == ExplorerSection.Search) _search.ActivateView();
+        if (section == ExplorerSection.Analysis) _analysis.RefreshAvailability();
     }
 
     private void StartInitialization()
@@ -216,6 +224,7 @@ internal sealed class ExplorerWorkspace : UserControl
             _scheduler = await opened.Task;
             if (_stopping || _lifetime.IsCancellationRequested) return;
             _operations.Scheduler = _scheduler;
+            _analysis.RefreshAvailability();
             if (_selected == ExplorerSection.Mapping) _mapping.RefreshData();
             if (_selected == ExplorerSection.Search) _search.ActivateView();
             _scheduler.Progress += OnProgress;
@@ -311,6 +320,7 @@ internal sealed class ExplorerWorkspace : UserControl
         var (section, group, warning) = await Task.Run(_settings.Load);
         if (_stopping || _lifetime.IsCancellationRequested) return;
         _search.Restore(_settings.Search);
+        _analysis.Restore(_settings.Layout?.Analysis);
         _workLayout.Load(_settings.Layout ?? _search.LegacyLayout(_settings.Search));
         _search.RefreshLayout();
         _viewer.SetPageSize(_workLayout.ViewerPageSize);
@@ -336,7 +346,7 @@ internal sealed class ExplorerWorkspace : UserControl
     private void FlushSettings()
     {
         _saveDelay.Stop();
-        var layout = _workLayout.Snapshot() with { LibraryFeed = _library.PreferredFeed };
+        var layout = _workLayout.Snapshot() with { LibraryFeed = _library.PreferredFeed, Analysis = _analysis.Preferences };
         _settingsWork = SaveSettingsAsync(_settingsWork, _selected, _library.PreferredGroup, _search.Preferences(), layout);
     }
 
@@ -397,6 +407,7 @@ internal sealed class ExplorerWorkspace : UserControl
         Task viewer = _viewer.StopAsync();
         Task mapping = _mapping.StopAsync();
         Task search = _search.StopAsync();
+        Task analysis = _analysis.StopAsync();
         await _initialization;
         Task schedulerStop = Task.CompletedTask;
         if (_scheduler is UpdateScheduler scheduler)
@@ -404,7 +415,7 @@ internal sealed class ExplorerWorkspace : UserControl
             scheduler.Progress -= OnProgress;
             schedulerStop = Task.Run(scheduler.StopAsync);
         }
-        await Task.WhenAll(schedulerStop, cancellation, reads, viewer, mapping, search, _refresh, _settingsWork);
+        await Task.WhenAll(schedulerStop, cancellation, reads, viewer, mapping, search, analysis, _refresh, _settingsWork);
     }
 
     protected override void Dispose(bool disposing)

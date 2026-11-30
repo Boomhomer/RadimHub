@@ -1,0 +1,104 @@
+using System.Text.Json;
+using RadimHub.XmlProcessing;
+
+namespace RadimHub.XmlFeeds;
+
+public sealed partial class FeedCatalog
+{
+    internal IndexSearch PinComparison(FeedScope scope, TimeSpan lease, CancellationToken token) =>
+        OpenSession(scope,null,false,lease,navigation:true,ComparisonSession.FeedLimit,token);
+}
+
+public sealed partial class IndexSearch
+{
+    internal void CheckComparisonLease(CancellationToken token)=>Read(null,token,(_,_)=>true);
+
+    internal (Guid Feed,string Name,SearchOrigin? Origin,bool Older,bool Candidate,bool Review)[] ComparisonOrigins(CancellationToken token) =>
+        Read(null,token,(s,ct)=>
+        {
+            using var command=s.Command("""
+                SELECT f.id,f.name,d.id,d.acquisition,d.hash,d.revision,d.definition,r.definition,a.acquired,
+                    f.snapshot IS NOT NULL AND f.snapshot<>d.hash,
+                    EXISTS(SELECT 1 FROM FeedGenerations x WHERE x.feed=f.id AND x.state='Ready' AND (d.g IS NULL OR x.g>d.g)),
+                    (SELECT result FROM UpdateAttempts WHERE feed=f.id ORDER BY started DESC,id DESC LIMIT 1)='Review'
+                FROM json_each($p0) ids JOIN Feeds f ON f.id=ids.value
+                LEFT JOIN FeedGenerations d ON d.feed=f.id AND d.g IN (SELECT g FROM GenerationPins WHERE session=$p1)
+                LEFT JOIN MappingRevisions r ON r.id=d.revision LEFT JOIN FeedAcquisitions a ON a.id=d.acquisition
+                ORDER BY f.name COLLATE NOCASE,f.id
+                """,FeedCatalog.Pack(Coverage.Select(x=>x.Feed)),session);
+            using var rows=command.ExecuteReader();
+            var result=new List<(Guid,string,SearchOrigin?,bool,bool,bool)>();
+            while(rows.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                Guid feed=rows.GetGuid(0);
+                SearchOrigin? origin=null;
+                if(!rows.IsDBNull(2))
+                {
+                    var identity=new GenerationIdentity(feed,rows.GetGuid(2),rows.IsDBNull(3)?null:rows.GetGuid(3),rows.GetString(4),
+                        rows.IsDBNull(5)?null:rows.GetGuid(5));
+                    origin=new(identity,JsonSerializer.Deserialize<IndexDefinition>(rows.GetString(6))!,
+                        rows.IsDBNull(7)?null:JsonSerializer.Deserialize<MappingRevision>(rows.GetString(7)),
+                        rows.IsDBNull(8)?null:rows.GetDateTimeOffset(8));
+                }
+                result.Add((feed,rows.GetString(1),origin,!rows.IsDBNull(9) && rows.GetBoolean(9),rows.GetBoolean(10),
+                    !rows.IsDBNull(11) && rows.GetBoolean(11)));
+            }
+            return result.ToArray();
+        });
+
+    internal int ReadComparison(GenerationIdentity identity,string path,string fields,long after,int limit,
+        Action<ComparisonInput> accept,CancellationToken token) => Read(null,token,(s,ct)=>
+    {
+        using var cmd=s.Command("""
+            WITH chosen AS MATERIALIZED (
+                SELECT r.ordinal,r.occurrence,r.bodyG,r.bodyOrdinal
+                FROM FeedGenerations d JOIN StructurePaths p ON p.g=d.g AND p.canonical=$p1
+                JOIN Records r ON r.g=d.g AND r.path=p.path
+                WHERE d.id=$p0 AND r.ordinal>$p2 ORDER BY r.ordinal LIMIT $p3
+            )
+            SELECT r.ordinal,r.occurrence,v.field,v.interpreted,
+                CASE WHEN length(CAST(v.text AS BLOB))<=4096 THEN v.text END,
+                CASE WHEN length(CAST(v.unit AS BLOB))<=8192 THEN v.unit END,v.unit IS NOT NULL
+            FROM chosen r LEFT JOIN IndexedValues v INDEXED BY ValueRecord ON v.g=r.bodyG AND v.ordinal=r.bodyOrdinal
+                AND v.field IN (SELECT value FROM json_each($p4))
+            ORDER BY r.ordinal,v.id
+            """,identity.GenerationId.ToString(),path,after,limit,fields);
+        using var rows=cmd.ExecuteReader();
+        ComparisonInput? current=null;
+        int count=0, bytes=0;
+        while(rows.Read())
+        {
+            ct.ThrowIfCancellationRequested();
+            long ordinal=rows.GetInt64(0);
+            if(current?.Ordinal!=ordinal)
+            {
+                if(current!=null) accept(current);
+                current=new(ordinal,rows.GetInt64(1),[]);
+                count++;
+                bytes=0;
+            }
+            if(rows.IsDBNull(2)) continue;
+            Guid field=rows.GetGuid(2);
+            if(!current.Values.TryGetValue(field,out var values)) current.Values.Add(field,values=new());
+            bool interpreted=rows.GetBoolean(3);
+            var target=interpreted?values.Interpreted:values.Original;
+            string? value=rows.IsDBNull(4)?null:rows.GetString(4);
+            string? unit=interpreted && !rows.IsDBNull(5)?rows.GetString(5):null;
+            if(value==null || target.Count>=32 || bytes+value.Length+(unit?.Length??0)>16_384)
+            {
+                if(interpreted) values.InterpretedLimited=true; else values.OriginalLimited=true;
+                continue;
+            }
+            bytes+=value.Length+(unit?.Length??0);
+            target.Add(value);
+            if(interpreted)
+            {
+                if(rows.GetBoolean(6) && unit==null) values.InterpretedLimited=true;
+                values.Units.Add(unit==null?null:JsonSerializer.Deserialize<SearchUnitLink>(unit)?.Conversion);
+            }
+        }
+        if(current!=null) accept(current);
+        return count;
+    });
+}

@@ -53,11 +53,3 @@ internal abstract class ExplorerSectionView : UserControl
         if (disposing) { _titleFont.Dispose(); _headingFont.Dispose(); }
     }
 }
-
-internal abstract class PlannedSection : ExplorerSectionView
-{
-    protected PlannedSection(string title, string description) : base(title, description) =>
-        Append(Heading("Připravovaná funkce"));
-}
-
-internal sealed class AnalysisSection() : PlannedSection("Analýza", "Porovnání feedů a generací, statistiky a export.");

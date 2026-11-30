@@ -33,7 +33,8 @@ public sealed partial class FeedCatalog
     public IndexSearch OpenSearch(FeedScope scope,ValueFilter? filter=null,bool requireTrigram=false,TimeSpan? lifetime=null) =>
         OpenSession(scope,filter,requireTrigram,lifetime,navigation:false);
 
-    private IndexSearch OpenSession(FeedScope scope,ValueFilter? filter,bool requireTrigram,TimeSpan? lifetime,bool navigation)
+    private IndexSearch OpenSession(FeedScope scope,ValueFilter? filter,bool requireTrigram,TimeSpan? lifetime,bool navigation,
+        int maximumFeeds=4096,CancellationToken cancellation=default)
     {
         filter??=new();
         var lease=lifetime??TimeSpan.FromMinutes(10);
@@ -44,6 +45,7 @@ public sealed partial class FeedCatalog
         filter=new(filter.Fields?.ToArray(),filter.Categories?.ToArray(),filter.Paths?.ToArray(),filter.Interpreted);
         var session=Guid.NewGuid().ToString();
         return Use(s=>{
+            cancellation.ThrowIfCancellationRequested();
             s.Exec("DELETE FROM GenerationPins WHERE expires<=unixepoch()");
             var missing=new List<Guid>();
             var reports=new List<SearchCoverage>();
@@ -53,13 +55,14 @@ public sealed partial class FeedCatalog
                 SELECT f.id,d.g,d.definition,d.revision,d.id,d.acquisition,d.hash FROM Feeds f
                 LEFT JOIN FeedGenerations d ON d.feed=f.id AND d.state='Active'
                 WHERE $p0 OR f.id IN (SELECT value FROM json_each($p1)) OR f.id IN
-                (SELECT feed FROM FeedGroupMembers WHERE grp IN (SELECT value FROM json_each($p2))) ORDER BY f.id LIMIT 4097
-                """,scope.All,Pack(scope.Feeds??[]),Pack(scope.Groups??[]));
+                (SELECT feed FROM FeedGroupMembers WHERE grp IN (SELECT value FROM json_each($p2))) ORDER BY f.id LIMIT $p3
+                """,scope.All,Pack(scope.Feeds??[]),Pack(scope.Groups??[]),maximumFeeds+1);
             using var reader=query.ExecuteReader();
             int count=0,pinned=0;
             while(reader.Read())
             {
-                if (++count>4096) throw new InvalidOperationException("FeedScopeBudget");
+                cancellation.ThrowIfCancellationRequested();
+                if (++count>maximumFeeds) throw new InvalidOperationException("FeedScopeBudget");
                 var feed=reader.GetGuid(0);
                 if (reader.IsDBNull(1)) {missing.Add(feed);reports.Add(new(feed,null,SearchCoverageKind.NoIndex));continue;}
                 var def=Decode<IndexDefinition>(reader.GetString(2));

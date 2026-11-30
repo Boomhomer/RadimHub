@@ -13,8 +13,10 @@ public sealed record SearchValue(SearchRecord Record, long Id, Guid? Field, bool
     internal bool UnitProvenanceOmitted {get;init;}
 
     /// <summary>Classification of this indexed value. Field definitions alone do not establish a conversion.</summary>
-    public SearchNormalizationStatus Normalization => Omitted || UnitProvenanceOmitted ? SearchNormalizationStatus.Unknown :
-        Unit?.Conversion?.Origin switch
+    public SearchNormalizationStatus Normalization => ClassifyUnit(Unit?.Conversion,Omitted || UnitProvenanceOmitted);
+
+    internal static SearchNormalizationStatus ClassifyUnit(UnitProvenance? conversion,bool unavailable=false) =>
+        unavailable ? SearchNormalizationStatus.Unknown : conversion?.Origin switch
         {
             UnitOrigin.Declared=>SearchNormalizationStatus.Declared,
             UnitOrigin.ManualVerified=>SearchNormalizationStatus.ManualVerified,
