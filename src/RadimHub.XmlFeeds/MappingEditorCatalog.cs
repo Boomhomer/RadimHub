@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json.Serialization;
 using RadimHub.XmlProcessing;
 
 namespace RadimHub.XmlFeeds;
@@ -9,7 +10,8 @@ public sealed record MappingFeedSummary(Guid Id, string Name, string Groups, Map
     MappingProfileHead? Confirmed, int Drafts, Guid? PolicyRevision, Guid? ActiveRevision, Guid? ActiveGeneration,
     string? CurrentHash, bool SnapshotAvailable, bool StructureObserved, bool Review, bool? Compatible);
 public sealed record MappingFieldReference(Guid Id, string Key, string Name, string Category, Interpretation Type,
-    string Unit, bool Required, bool Multiple, bool Archived, Guid? Previous);
+    string Unit, bool Required, bool Multiple, bool Archived, Guid? Previous,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] UnitTarget? PhysicalTarget=null);
 public sealed record MappingConfiguration(int Version, MappingPlan Plan, Guid[] Keys, MappingFieldReference[] Fields);
 public sealed record MappingStructureEntry(Guid Id, string Hash, DateTimeOffset Created);
 
@@ -246,9 +248,10 @@ public sealed partial class FeedCatalog
         var schema = ReadSemanticSchema();
         var fields = r.Plan.Fields.Select(b => schema.Fields.FirstOrDefault(f => f.Id == b.FieldId) ??
             throw new InvalidDataException("MappingLegacyFields")).Select(f => new MappingFieldReference(f.Id, f.Key, f.Name, f.Category,
-                f.Type, f.Unit, f.Required, f.Multiple, f.Archived, f.Previous)).ToArray();
+                f.Type, f.Unit, f.Required, f.Multiple, f.Archived, f.Previous,f.PhysicalTarget)).ToArray();
         ValidatePortableProfile(r.Plan);
-        return Pack(new MappingConfiguration(1, r.Plan, ReadMappingKeys(revision), fields));
+        bool modern=fields.Any(f=>f.PhysicalTarget!=null) || r.Plan.Fields.Any(f=>f.Normalization!=null);
+        return Pack(new MappingConfiguration(modern?2:1, r.Plan, ReadMappingKeys(revision), fields));
     }
 
     private static bool ContainsEndpoint(string value) => value.Contains("://", StringComparison.Ordinal) ||
@@ -267,7 +270,8 @@ public sealed partial class FeedCatalog
         }
         if (plan.Namespaces.Values.Any(uri => !PortableNamespace(uri)) || plan.Fields.Any(f => ContainsEndpoint(f.Name) ||
             ContainsEndpoint(f.Selector) || ContainsEndpoint(f.Separator) ||
-            (f.Transforms ?? []).Any(t => ContainsEndpoint(t.Argument) || ContainsEndpoint(t.Replacement))))
+            (f.Transforms ?? []).Any(t => ContainsEndpoint(t.Argument) || ContainsEndpoint(t.Replacement)) ||
+            f.Normalization is { } units && units.Sources.Any(s=>ContainsEndpoint(s.Selector))))
             throw new InvalidDataException("MappingPrivateConfiguration");
     }
 
@@ -275,14 +279,21 @@ public sealed partial class FeedCatalog
         bool excludeConflictingFields = false) => Use(s =>
     {
         var config = Decode<MappingConfiguration>(json);
-        Policy.Check(config.Version == 1 && config.Fields.Length == config.Plan.Fields.Length &&
+        Policy.Check(config.Version is 1 or 2 && (config.Version==2 ||
+            config.Fields.All(f=>f.PhysicalTarget==null) && config.Plan.Fields.All(f=>f.Normalization==null)) &&
+            config.Fields.Length == config.Plan.Fields.Length &&
             config.Fields.Select(f => f.Id).ToHashSet().SetEquals(config.Plan.Fields.Select(f => f.FieldId)));
+        _=MappingRules.FieldPaths(config.Plan);
+        ValidatePortableProfile(config.Plan);
         var excluded = new HashSet<Guid>();
         bool presentationConflict = false;
         foreach (var foreign in config.Fields)
         {
             var local = FindField(s, foreign.Id);
+            if(foreign.PhysicalTarget is { } target && (foreign.Type!=Interpretation.Number || !PhysicalUnits.IsValid(target) ||
+                foreign.Unit!=PhysicalUnits.Find(target.UnitId)!.Symbol)) throw new InvalidDataException("SemanticUnitTarget");
             if (local == null || local.Type != foreign.Type || local.Unit != foreign.Unit || local.Category != foreign.Category ||
+                local.EffectiveTarget!=(foreign.PhysicalTarget??SemanticField.LegacyTarget(foreign.Type,foreign.Unit)) ||
                 local.Multiple != foreign.Multiple || local.Required != foreign.Required || local.Previous != foreign.Previous)
                 excluded.Add(foreign.Id);
             else if (local.Key != foreign.Key || local.Name != foreign.Name || local.Archived != foreign.Archived)

@@ -218,9 +218,9 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
             findBody=Prepare(FindBodySql,3);
             findBody.Parameters[1].Value=basis;
             value=Prepare("""
-                INSERT INTO IndexedValues(g,ordinal,path,field,category,interpreted,text,folded)
-                VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7) RETURNING id
-                """,8);
+                INSERT INTO IndexedValues(g,ordinal,path,field,category,interpreted,text,folded,unit)
+                VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8) RETURNING id
+                """,9);
             fts=Prepare("INSERT INTO ValueFTS(rowid,text) VALUES($p0,$p1)",2);
             trigram=Prepare("INSERT INTO ValueTrigram(rowid,text) VALUES($p0,$p1)",2);
         }
@@ -298,8 +298,14 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
                     if (mapped.Original.Length==0 && mapped.Interpreted.Length==0) continue;
                     int path=paths[mappedPaths[mapped.FieldId]];
                     var field=fields[mapped.FieldId];
-                    foreach (string text in mapped.Original) AddValue(path,field,false,text);
-                    foreach (string text in mapped.Interpreted) AddValue(path,field,true,text);
+                    var proofs=mapped.UnitValues?.Where(p=>p.ResultIndex!=null).ToDictionary(p=>p.ResultIndex!.Value);
+                    for(int i=0;i<mapped.Original.Length;i++)
+                        AddValue(path,field,false,mapped.Original[i],proofs!=null?new(i):null);
+                    for(int i=0;i<mapped.Interpreted.Length;i++)
+                    {
+                        var proof=proofs?.GetValueOrDefault(i);
+                        AddValue(path,field,true,mapped.Interpreted[i],proof==null?null:new(proof.OriginalIndex,proof));
+                    }
                 }
             }
             else {reused++;if(prior!=ordinal) moved++;}
@@ -320,7 +326,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
             return new(reused,modified,ordinal-reused-modified,previous-reused-modified,moved,WrittenValues,
                 detectionTicks*1000.0/Stopwatch.Frequency,(writeTicks-detectionTicks)*1000.0/Stopwatch.Frequency);
         }
-        private void AddValue(int path,MappingField? field,bool interpreted,string text)
+        private void AddValue(int path,MappingField? field,bool interpreted,string text,SearchUnitLink? unit=null)
         {
             WrittenValues++;
             string folded=Fold(text);
@@ -331,6 +337,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
             value.Parameters[5].Value=interpreted;
             value.Parameters[6].Value=text;
             value.Parameters[7].Value=folded;
+            value.Parameters[8].Value=unit==null?DBNull.Value:Encoding.UTF8.GetString(MappingWire.Encode(unit));
             long id=(long)value.ExecuteScalar()!;
             if (firstValue==0) firstValue=id;
             lastValue=id;

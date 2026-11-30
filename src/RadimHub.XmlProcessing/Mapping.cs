@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using System.Text.Json.Serialization;
 
 namespace RadimHub.XmlProcessing;
 
@@ -13,9 +14,14 @@ public sealed record Transform(TransformKind Kind,string Argument="",string Repl
 public sealed record MappingField(Guid FieldId,string Name,string Selector,string? Category=null,bool Required=false,
     int Minimum=0,int Maximum=256,TextMode Text=TextMode.Direct,Multiplicity Policy=Multiplicity.All,
     Interpretation Type=Interpretation.Text,string Culture="",Transform[]? Transforms=null,string Separator=", ",
-    int ValueLimit=16384,int CountLimit=256);
+    int ValueLimit=16384,int CountLimit=256,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] UnitNormalization? Normalization=null);
 public sealed record MappingPlan(string RecordPath,Dictionary<string,string> Namespaces,MappingField[] Fields);
-public sealed record FieldValues(Guid FieldId,string[] Original,string[] Interpreted,string[] Issues);
+public sealed record FieldValues(Guid FieldId,string[] Original,string[] Interpreted,string[] Issues)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public UnitProvenance[]? UnitValues {get;init;}
+}
 public sealed record MappedRecord(long Occurrence,FieldValues[] Fields);
 public enum MappingMode { Structure, Preview, Extract }
 public sealed record MappingRequest(string Hash,MappingMode Mode,MappingPlan? Plan=null,int PreviewCount=5,bool Samples=false,
@@ -29,7 +35,7 @@ public static class MappingRules
     public const int MaxFields = 128;
     public const int MaxNamespaces = 32;
 
-    internal static void Require(bool ok,string code)
+    internal static void Require([System.Diagnostics.CodeAnalysis.DoesNotReturnIf(false)] bool ok,string code)
     {
         if (!ok) throw new XmlProcessingException(code);
     }
@@ -47,7 +53,7 @@ public static class MappingRules
     }
 
     internal sealed record Step(XName Name,bool Attribute,XName? Filter,string? Literal,bool AttributeFilter);
-    internal sealed record Selector(MappingField Field,Step[] Steps,bool Fallback,string Canonical);
+    internal sealed record Selector(MappingField Field,Step[] Steps,bool Fallback,string Canonical,UnitRule? Units);
     private const string QName = @"[\p{L}_][\p{L}\p{N}_.-]*(?::[\p{L}_][\p{L}\p{N}_.-]*)?";
     private static readonly Regex Segment = new(
         "^(?<attr>@)?(?<name>"+QName+@")(?:(?:\[(?<last>last\(\))\])|(?:\[(?<attribute>@)?(?<key>"+QName+
@@ -117,7 +123,14 @@ public static class MappingRules
                     (t.Kind is not (TransformKind.Replace or TransformKind.Unit) || t.Argument.Length>0),"Transform");
                 if (t.Kind==TransformKind.Number) _=CultureInfo.GetCultureInfo(t.Argument);
             }
-            var pieces=f.Selector=="." ? [] : f.Selector.Split('/');
+            var parsed=Parse(f.Selector);
+            var units=UnitRule.Compile(f,plan.Namespaces,s=>{ _=Parse(s); });
+            return new Selector(f,parsed.Steps,parsed.Fallback || units is {RequiresContext:true},parsed.Path,units);
+        }).ToArray();
+
+        (Step[] Steps,bool Fallback,string Path) Parse(string selector)
+        {
+            var pieces=selector=="." ? [] : selector.Split('/');
             Require(pieces.Length<=16,"SelectorDepth");
             var steps=new List<Step>();
             bool fallback=false;
@@ -134,19 +147,46 @@ public static class MappingRules
                 steps.Add(new(name,attr,filter,m.Groups["literal"].Value,m.Groups["attribute"].Success));
                 path+=SegmentKey(attr?NodeKind.Attribute:NodeKind.Element,name);
             }
-            return new Selector(f,steps.ToArray(),fallback,path);
-        }).ToArray();
+            return (steps.ToArray(),fallback,path);
+        }
+    }
+
+    internal static FieldValues InterpretUnits(Selector selector,List<string> raw,List<XObject>? nodes,XElement? record)
+    {
+        var f=selector.Field;
+        var issues=CheckCardinality(f,raw.Count);
+        var values=new List<string>();
+        var proofs=new List<UnitProvenance>();
+        foreach(int index in Selected(f.Policy,raw.Count))
+        {
+            var result=selector.Units!.Interpret(raw[index],nodes?[index],record,index,values.Count);
+            proofs.Add(result.Proof);
+            if(result.Value is { } text) values.Add(text);
+            else if(result.Proof.Issue is string reason) issues.Add(reason);
+        }
+        return new(f.FieldId,raw.ToArray(),values.ToArray(),issues.Distinct(StringComparer.Ordinal).ToArray())
+            { UnitValues=proofs.ToArray() };
+    }
+
+    private static IEnumerable<int> Selected(Multiplicity policy,int count)=>policy switch
+    {
+        Multiplicity.First=>Enumerable.Range(0,Math.Min(1,count)),
+        Multiplicity.Last=>Enumerable.Range(Math.Max(0,count-1),Math.Min(1,count)),
+        Multiplicity.ExactlyOne when count!=1=>[],_=>Enumerable.Range(0,count)
+    };
+
+    private static HashSet<string> CheckCardinality(MappingField f,int count)
+    {
+        var issues=new HashSet<string>(StringComparer.Ordinal);
+        if (f.Required && count==0) issues.Add("RequiredMissing");
+        if (count<f.Minimum || count>f.Maximum || (f.Policy==Multiplicity.ExactlyOne && count!=1)) issues.Add("Cardinality");
+        return issues;
     }
 
     internal static FieldValues Interpret(MappingField f,List<string> raw)
     {
-        var issues=new HashSet<string>(StringComparer.Ordinal);
-        if (f.Required && raw.Count==0) issues.Add("RequiredMissing");
-        if (raw.Count<f.Minimum || raw.Count>f.Maximum || (f.Policy==Multiplicity.ExactlyOne && raw.Count!=1))
-            issues.Add("Cardinality");
-        IEnumerable<string> selected=f.Policy switch {
-            Multiplicity.First=>raw.Take(1), Multiplicity.Last=>raw.TakeLast(1),
-            Multiplicity.ExactlyOne when raw.Count!=1=>[], _=>raw };
+        var issues=CheckCardinality(f,raw.Count);
+        var selected=Selected(f.Policy,raw.Count).Select(i=>raw[i]);
         var values=new List<string>();
         foreach (string original in selected)
         {
@@ -156,8 +196,7 @@ public static class MappingRules
                 foreach (var t in f.Transforms??[])
                 {
                     v=t.Kind switch {
-                        TransformKind.Trim=>v.Trim(),TransformKind.Upper=>v.ToUpperInvariant(),TransformKind.Lower=>v.ToLowerInvariant(),
-                        TransformKind.Replace=>Replace(v,t,f.ValueLimit),
+                        TransformKind.Trim or TransformKind.Upper or TransformKind.Lower or TransformKind.Replace=>TextTransform(v,t,f.ValueLimit),
                         TransformKind.Number=>Number(v,t.Argument).ToString(CultureInfo.InvariantCulture),
                         TransformKind.Boolean=>bool.Parse(v).ToString().ToLowerInvariant(),
                         TransformKind.Unit when v.EndsWith(t.Argument,StringComparison.Ordinal)=>
@@ -180,6 +219,22 @@ public static class MappingRules
         }
         return new(f.FieldId,raw.ToArray(),values.ToArray(),issues.ToArray());
     }
+    internal static string TransformText(MappingField field,string text)
+    {
+        foreach(var transform in field.Transforms??[])
+        {
+            text=TextTransform(text,transform,field.ValueLimit);
+            Require(text.Length<=field.ValueLimit,"MappedValueLimit");
+        }
+        return text;
+    }
+
+    private static string TextTransform(string text,Transform transform,int limit)=>transform.Kind switch
+    {
+        TransformKind.Trim=>text.Trim(),TransformKind.Upper=>text.ToUpperInvariant(),
+        TransformKind.Lower=>text.ToLowerInvariant(),TransformKind.Replace=>Replace(text,transform,limit),
+        _=>throw new XmlProcessingException("UnitConfiguration")
+    };
     private static decimal Number(string v,string culture) => decimal.Parse(v,NumberStyles.Number,CultureInfo.GetCultureInfo(culture));
     private static string Replace(string v,Transform t,int limit)
     {

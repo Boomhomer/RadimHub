@@ -161,6 +161,31 @@ internal sealed partial class MappingSection
         var category = ExplorerUi.TextBox("SemanticCategory", field?.Category ?? defaults?.Category, 64);
         var type = Options("SemanticType", "Datový typ", Enum.GetValues<Interpretation>(), field?.Type ?? Interpretation.Text, Type);
         var unit = ExplorerUi.TextBox("SemanticUnit", field?.Unit, 32);
+        var existingTarget=field?.EffectiveTarget;
+        var quantity=Options<PhysicalQuantity?>("SemanticQuantity","Fyzikální veličina",
+            new PhysicalQuantity?[]{null}.Concat(Enum.GetValues<PhysicalQuantity>().Select(q=>(PhysicalQuantity?)q)),
+            existingTarget?.Quantity,q=>q is PhysicalQuantity value?UnitPresentation.Quantity(value):"Bez registrované veličiny");
+        var registered=ExplorerUi.Choice("SemanticTargetUnit","Cílová jednotka");
+        var draftUnits=new Dictionary<PhysicalQuantity,string>();
+        if(existingTarget!=null) draftUnits[existingTarget.Quantity]=existingTarget.UnitId;
+        void LoadUnits()
+        {
+            registered.Items.Clear();
+            var q=Value<PhysicalQuantity?>(quantity);
+            bool typed=Value<Interpretation>(type)==Interpretation.Number && q.HasValue;
+            unit.Enabled=!typed;
+            quantity.Enabled=Value<Interpretation>(type)==Interpretation.Number && field?.Archived!=true;
+            registered.Enabled=typed && field?.Archived!=true;
+            if(!typed) return;
+            var units=PhysicalUnits.All.Where(u=>u.Quantity==q).ToArray();
+            registered.Items.AddRange(units.Select(u=>new Option<PhysicalUnit>(u,u.Symbol)).ToArray());
+            string preferred=draftUnits.GetValueOrDefault(q!.Value)??(q==PhysicalQuantity.Length?"m":q==PhysicalQuantity.Mass?"kg":"");
+            registered.SelectedIndex=Math.Max(0,Array.FindIndex(units,u=>u.Id==preferred));
+        }
+        registered.SelectedIndexChanged+=(_,_)=> { if(registered.SelectedItem is Option<PhysicalUnit> item) draftUnits[item.Value.Quantity]=item.Value.Id; };
+        type.SelectedIndexChanged+=(_,_)=>LoadUnits();
+        quantity.SelectedIndexChanged+=(_,_)=>LoadUnits();
+        LoadUnits();
         var aliases = ExplorerUi.TextBox("SemanticAliases", string.Join(Environment.NewLine, field?.Aliases ?? defaults?.Aliases ?? []), 4096, 63);
         var required = Check("SemanticRequired", "Povinné pole", field?.Required ?? false);
         var multiple = Check("SemanticMultiple", "Povolit více hodnot", field?.Multiple ?? defaults?.Multiple ?? false);
@@ -178,7 +203,9 @@ internal sealed partial class MappingSection
         ExplorerUi.Field(fields, "Skupina", target);
         ExplorerUi.Field(fields, "Kategorie", category);
         ExplorerUi.Field(fields, "Datový typ", type);
-        ExplorerUi.Field(fields, "Cílová jednotka", unit);
+        ExplorerUi.Field(fields, "Fyzikální veličina", quantity);
+        ExplorerUi.Field(fields, "Cílová jednotka z registru", registered);
+        ExplorerUi.Field(fields, "Volný popis jednotky", unit);
         ExplorerUi.Field(fields, "Alias na každém řádku", aliases);
         ExplorerUi.Field(fields, "Hodnoty", flags);
         if (field != null) ExplorerUi.Field(fields, "Identita pole", ExplorerUi.Label(field.Id.ToString()));
@@ -197,8 +224,11 @@ internal sealed partial class MappingSection
             var newGroup = Value<SemanticGroup>(target).Id;
             int order = field?.Group == newGroup ? field.Order : schema.Fields.Where(f => f.Group == newGroup).Select(f => f.Order)
                 .DefaultIfEmpty(-1).Max() + 1;
+            var selectedUnit=registered.SelectedItem as Option<PhysicalUnit>;
+            var meaning=selectedUnit==null?null:new UnitTarget(selectedUnit.Value.Quantity,selectedUnit.Value.Id);
             result = new(field?.Id ?? Guid.NewGuid(), newGroup, key.Text.Trim(), name.Text.Trim(), description.Text.Trim(), category.Text.Trim(),
-                Value<Interpretation>(type), unit.Text.Trim(), required.Checked, multiple.Checked, synonyms, order, field?.Archived ?? false, field?.Previous);
+                Value<Interpretation>(type), selectedUnit?.Value.Symbol??unit.Text.Trim(), required.Checked, multiple.Checked, synonyms,
+                order, field?.Archived ?? false, field?.Previous, meaning);
             return true;
         }
         return FinishDialog(dialog, fields, status, Save, dark) ? result : null;

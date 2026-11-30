@@ -1,18 +1,30 @@
 using RadimHub.XmlProcessing;
+using System.Text.Json.Serialization;
 
 namespace RadimHub.XmlFeeds;
 
 public sealed record SemanticGroup(Guid Id, string Name, int Order);
 public sealed record SemanticField(Guid Id, Guid Group, string Key, string Name, string Description, string Category,
     Interpretation Type, string Unit, bool Required, bool Multiple, string[] Aliases, int Order,
-    bool Archived = false, Guid? Previous = null)
+    bool Archived = false, Guid? Previous = null,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] UnitTarget? PhysicalTarget = null)
 {
+    [JsonIgnore]
+    public UnitTarget? EffectiveTarget => PhysicalTarget ?? LegacyTarget(Type,Unit);
+
+    internal static UnitTarget? LegacyTarget(Interpretation type,string symbol)
+    {
+        if(type!=Interpretation.Number || PhysicalUnits.Resolve(symbol) is not { } unit || unit.Symbol!=symbol) return null;
+        return new(unit.Quantity,unit.Id);
+    }
+
     public bool SameMeaning(SemanticField other) => Type == other.Type && Unit == other.Unit &&
-        Category == other.Category && Multiple == other.Multiple && Required == other.Required;
+        EffectiveTarget == other.EffectiveTarget && Category == other.Category && Multiple == other.Multiple && Required == other.Required;
 
     public bool Accepts(MappingField binding) => binding.Type == Type && binding.Category == Category &&
         (!Required || binding.Required) && (Multiple || binding.Policy != Multiplicity.All || binding.Maximum == 1) &&
         (binding.Policy != Multiplicity.Join || Type == Interpretation.Text) &&
+        (binding.Normalization==null || binding.Normalization.Target==EffectiveTarget) &&
         !(binding.Transforms ?? []).Any(t => t.Kind == TransformKind.Unit &&
             (Type == Interpretation.Number ? t.Replacement.Length > 0 : t.Replacement != Unit));
 }
@@ -72,6 +84,9 @@ public sealed partial class FeedCatalog
             field.Aliases.All(a => a.Trim().Length is > 0 and <= 128) && field.Previous != field.Id);
         if ((field.Category is "gtin" or "mpn" or "sku" or "taric") && field.Type != Interpretation.Text)
             throw new InvalidDataException("SemanticTextIdentifier");
+        if(field.PhysicalTarget is { } target && (field.Type!=Interpretation.Number || !PhysicalUnits.IsValid(target) ||
+            field.Unit!=PhysicalUnits.Find(target.UnitId)!.Symbol))
+            throw new InvalidDataException("SemanticUnitTarget");
         if (s.One("SELECT 1 FROM SemanticCategories WHERE key=$p0", field.Category) == null)
             Category(s, new(field.Category, field.Category, []));
         s.Exec("""
@@ -189,7 +204,7 @@ public sealed partial class FeedCatalog
                 var p = definitions[i].Split('|');
                 var type = p[2] is "#" or "m" or "kg" ? Interpretation.Number : Interpretation.Text;
                 StoreField(s, new(Guid.NewGuid(), group.Id, p[0], p[1], "", p[3], type,
-                    p[2] is "m" or "kg" ? p[2] : "", false, p[2] == "*", p[4..], i));
+                    p[2] is "m" or "kg" ? p[2] : "", false, p[2] == "*", p[4..], i, PhysicalTarget:SemanticField.LegacyTarget(type,p[2])));
             }
         }
         Group("Identifikace", "gtin|EAN / GTIN||gtin|ean|barcode", "mpn|Kód výrobce (PN / MPN)||mpn|pn|product_code|partnumber",
@@ -221,13 +236,14 @@ public sealed partial class FeedCatalog
         if (schema.Groups.Any(g => ContainsEndpoint(g.Name)) || schema.Fields.Any(f => ContainsEndpoint(f.Name) ||
             ContainsEndpoint(f.Description) || ContainsEndpoint(f.Unit) || f.Aliases.Any(ContainsEndpoint)))
             throw new InvalidDataException("MappingPrivateConfiguration");
-        return Pack(schema with { ProductOffered = true });
+        return Pack(schema with { ProductOffered = true, Version=schema.Fields.Any(f=>f.PhysicalTarget!=null)?2:1 });
     }
 
     public void ImportSemanticSchema(string json, bool replacePresentation = false) => Use(s =>
     {
         var incoming = Decode<SemanticSchema>(json);
-        Policy.Check(incoming.Version == 1 && incoming.Groups.Length <= 256 && incoming.Fields.Length <= 2048 &&
+        Policy.Check(incoming.Version is 1 or 2 && (incoming.Version==2 || incoming.Fields.All(f=>f.PhysicalTarget==null)) &&
+            incoming.Groups.Length <= 256 && incoming.Fields.Length <= 2048 &&
             incoming.Groups.Select(g => g.Id).Distinct().Count() == incoming.Groups.Length &&
             incoming.Fields.Select(f => f.Id).Distinct().Count() == incoming.Fields.Length);
         foreach (var group in incoming.Groups)

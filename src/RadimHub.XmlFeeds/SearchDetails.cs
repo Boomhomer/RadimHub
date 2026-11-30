@@ -5,7 +5,11 @@ namespace RadimHub.XmlFeeds;
 public enum SearchCoverageKind { Complete, PartialFields, NoIndex, StructureOnly, IncompatibleMode, NoTrigram, MissingFieldOrPath }
 public sealed record SearchCoverage(Guid Feed, GenerationIdentity? Identity, SearchCoverageKind Kind);
 public sealed record SearchRecord(GenerationIdentity Identity, long Ordinal);
-public sealed record SearchValue(SearchRecord Record, long Id, Guid? Field, bool Interpreted, string Path, string? Text, bool Omitted);
+public sealed record SearchUnitLink(int OriginalIndex,UnitProvenance? Conversion=null);
+public sealed record SearchValue(SearchRecord Record, long Id, Guid? Field, bool Interpreted, string Path, string? Text, bool Omitted)
+{
+    public SearchUnitLink? Unit {get;init;}
+}
 public sealed record SearchValuePage(IReadOnlyList<SearchValue> Rows, bool More);
 public sealed record SearchOrigin(GenerationIdentity Identity, IndexDefinition Definition, MappingRevision? Revision, DateTimeOffset? Acquired);
 public sealed record SearchFieldAvailability(Guid Id,string Name,string? Category,Interpretation Type,bool Indexed);
@@ -83,9 +87,10 @@ public sealed partial class IndexSearch
                   JOIN IndexedValues v ON v.id=(SELECT min(x.id) FROM IndexedValues x
                       WHERE x.g=r.bodyG AND x.ordinal=r.bodyOrdinal AND x.field=field.value AND x.interpreted=1)
                   """;
+            string units=fields==null?"v.unit,coalesce(length(CAST(v.unit AS BLOB)),0)":"NULL,0";
             using var c=s.Command($"""
                 SELECT q.key,v.id,v.field,v.interpreted,p.canonical,v.text,
-                    length(CAST(p.canonical AS BLOB)),length(CAST(v.text AS BLOB))
+                    length(CAST(p.canonical AS BLOB)),length(CAST(v.text AS BLOB)),{units}
                 FROM json_each($p1) q JOIN FeedGenerations d ON d.id=json_extract(q.value,'$.Identity.GenerationId')
                 JOIN GenerationPins pin ON pin.g=d.g AND pin.session=$p0
                 JOIN Records r ON r.g=d.g AND r.ordinal=json_extract(q.value,'$.Ordinal')
@@ -97,12 +102,15 @@ public sealed partial class IndexSearch
             while(rows.Read())
             {
                 ct.ThrowIfCancellationRequested();
-                int charge=160+(int)Math.Min(1<<20,2*(rows.GetInt64(6)+rows.GetInt64(7)));
+                int charge=160+(int)Math.Min(1<<20,2*(rows.GetInt64(6)+rows.GetInt64(7)+rows.GetInt64(9)));
                 if (result.Count==limit || (fields==null && charge>bytes && result.Count>0)) return new SearchValuePage(result,true);
                 bool omitted=charge>bytes || (fields!=null && rows.GetInt64(7)>8192);
                 bytes=Math.Max(0,bytes-(omitted?160:charge));
                 result.Add(new(records[rows.GetInt32(0)],rows.GetInt64(1),rows.IsDBNull(2)?null:rows.GetGuid(2),
-                    rows.GetBoolean(3),omitted?"":rows.GetString(4),omitted?null:rows.GetString(5),omitted));
+                    rows.GetBoolean(3),omitted?"":rows.GetString(4),omitted?null:rows.GetString(5),omitted)
+                {
+                    Unit=!omitted && !rows.IsDBNull(8)?MappingWire.Decode<SearchUnitLink>(System.Text.Encoding.UTF8.GetBytes(rows.GetString(8))):null
+                });
             }
             return new SearchValuePage(result,false);
         });

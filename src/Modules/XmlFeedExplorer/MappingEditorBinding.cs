@@ -44,7 +44,7 @@ internal sealed partial class MappingEditor
             if (dependencies.Any(p => !_paths.ContainsKey(p))) return "Chybí cesta";
             var observed = _paths[dependencies[0]];
             if (MappingRules.HasObservedCardinalityConflict(_recordPath, binding, observed)) return "Konflikt počtu";
-            if (observed.Nonempty > 0 && (binding.Type switch
+            if (binding.Normalization==null && observed.Nonempty > 0 && (binding.Type switch
             {
                 Interpretation.Number => observed.EstimatedType is not ("integer" or "decimal"),
                 Interpretation.Boolean => observed.EstimatedType != "boolean",
@@ -177,6 +177,13 @@ internal sealed partial class MappingEditor
         detailsPanel.Controls.Add(details);
         tabs.TabPages.Add(ExplorerUi.Tab("Selektor a hodnoty", detailsPanel));
         tabs.TabPages.Add(ExplorerUi.Tab("Transformace", TransformView(dialog, transforms, readOnly)));
+        UnitBindingPane? units=null;
+        if((field?.EffectiveTarget??binding.Normalization?.Target) is { } physical)
+        {
+            units=new UnitBindingPane(physical,binding.Normalization,_dark,readOnly,()=>
+                _tree.SelectedNode?.Tag is PathStatistics path && InsideRecord(path)?RelativeSelector(path,namespaces):null);
+            tabs.TabPages.Add(ExplorerUi.Tab("Normalizace jednotek",units));
+        }
         var status = ExplorerUi.Label("Selektory podporují relativní XML cesty, atributy, podmínku na přímé dítě a [last()].");
         var actions = ExplorerUi.Actions();
         MappingField? result = null;
@@ -189,7 +196,8 @@ internal sealed partial class MappingEditor
                     Name = field?.Name ?? binding.Name, Selector = selector.Text.Trim(), Category = field?.Category ?? binding.Category,
                     Required = required.Checked, Minimum = (int)min.Value, Maximum = (int)max.Value,
                     Text = Value<TextMode>(extraction), Policy = Value<Multiplicity>(policy), Type = Value<Interpretation>(type),
-                    Culture = culture.Text.Trim(), Transforms = transforms.ToArray(), Separator = separator.Text
+                    Culture = culture.Text.Trim(), Transforms = transforms.ToArray(), Separator = separator.Text,
+                    Normalization = units?.Read()
                 };
                 try
                 {

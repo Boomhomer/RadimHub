@@ -1,5 +1,6 @@
 using RadimHub.Controls;
 using RadimHub.XmlFeeds;
+using RadimHub.XmlProcessing;
 using static RadimHub.Modules.XmlFeedExplorer.MappingPresentation;
 
 namespace RadimHub.Modules.XmlFeedExplorer;
@@ -165,6 +166,7 @@ internal sealed partial class MappingSection : ExplorerSectionView
         Action(actions, "Zahodit koncept", "MappingDiscardRevision", 126, () => Choose("discard"));
         Action(actions, "Nastavit pro indexaci", "MappingUseRevision", 154, () => Choose("index"));
         Action(actions, "Export JSON", "MappingExportRevision", 100, () => Choose("export"));
+        Action(actions, "Porovnat jednotky", "MappingCompareUnits",126,()=>Choose("units"));
         Action(actions, "Zavřít", "MappingCloseRevisions", 76, dialog.Close);
         table.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) Choose("open"); };
         dialog.Controls.Add(ExplorerUi.Rows((table, true), (actions, false)));
@@ -190,10 +192,49 @@ internal sealed partial class MappingSection : ExplorerSectionView
             case "export":
                 await Export(selected.RevisionId);
                 break;
+            case "units":
+                var previous=revisions.Where(r=>r.ProfileId==selected.ProfileId && r.Number<selected.Number)
+                    .MaxBy(r=>r.Number);
+                if(previous==null) _status.Text="Tato revize nemá předchozí revizi ve stejném profilu.";
+                else CompareUnits(previous,selected);
+                break;
             default:
                 await Open(feed, selected, command == "open" && selected.Confirmed != null);
                 break;
         }
+    }
+
+    private sealed record UnitChange(Guid Id,string Name,string Before,string After);
+
+    private void CompareUnits(MappingRevision previous,MappingRevision current)
+    {
+        var before=previous.Plan.Fields.ToDictionary(f=>f.FieldId);
+        var after=current.Plan.Fields.ToDictionary(f=>f.FieldId);
+        var rows=before.Keys.Union(after.Keys).Select(id=>(Id:id,Before:before.GetValueOrDefault(id),After:after.GetValueOrDefault(id)))
+            .Where(p=>p.Before?.Normalization!=null || p.After?.Normalization!=null)
+            .Where(p=>!MappingWire.Encode(p.Before?.Normalization).AsSpan().SequenceEqual(MappingWire.Encode(p.After?.Normalization)) ||
+                p.Before?.Culture!=p.After?.Culture)
+            .Select(p=>new UnitChange(p.Id,p.After?.Name??p.Before!.Name,Describe(p.Before),Describe(p.After))).ToArray();
+        using var dialog=ExplorerUi.Dialog(this,$"Normalizace jednotek · r{previous.Number} a r{current.Number}",new(970,580));
+        var grid=new ExplorerGrid<UnitChange>("MappingUnitChanges","Změny normalizace",row=>row.Id,
+            [new("Pole",160,row=>row.Name),new($"r{previous.Number}",360,row=>row.Before),new($"r{current.Number}",360,row=>row.After)]);
+        grid.SetRows(rows);
+        var details=new TextBox {Name="MappingUnitChangeDetails",Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical};
+        grid.SelectionUpdated+=(_,_)=>details.Text=grid.SelectedItems.FirstOrDefault() is { } row?
+            $"r{previous.Number}{Environment.NewLine}{row.Before}{Environment.NewLine}{Environment.NewLine}r{current.Number}{Environment.NewLine}{row.After}":"";
+        var split=new ExplorerSplit("MappingUnitDiff",Orientation.Horizontal,124,110,43);
+        split.Panel1.Controls.Add(grid);
+        split.Panel2.Controls.Add(details);
+        var actions=ExplorerUi.Actions();
+        Action(actions,"Zavřít","MappingCloseUnitChanges",83,dialog.Close);
+        if(rows.Length>0) grid.SelectId(rows[0].Id);
+        dialog.Controls.Add(ExplorerUi.Rows((ExplorerUi.Label(rows.Length==0?"Pravidla jednotek jsou shodná.":$"Změněná pole · {rows.Length}"),false),
+            (split,true),(actions,false)));
+        ExplorerUi.Theme(dialog,_dark);
+        dialog.ShowDialog(this);
+
+        static string Describe(MappingField? field)=>UnitPresentation.Describe(field?.Normalization)+
+            (field?.Normalization!=null?Environment.NewLine+"Kultura · "+(field.Culture.Length==0?"invariantní":field.Culture):"");
     }
 
     private async Task Copy()

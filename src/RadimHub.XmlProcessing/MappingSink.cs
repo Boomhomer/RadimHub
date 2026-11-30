@@ -27,6 +27,7 @@ public sealed class MappingSink : IXmlEventSink
     private readonly Dictionary<(Guid,string),long> issues=[];
     private readonly bool fallback;
     private readonly List<string>[] values;
+    private readonly List<XObject>?[] unitNodes;
     private readonly XPathExpression?[] expressions;
     private long records,emitted;
     private long subtreeTicks;
@@ -51,6 +52,7 @@ public sealed class MappingSink : IXmlEventSink
         expressions=selectors.Select(s=>s.Fallback?XPathExpression.Compile(s.Field.Selector,namespaces):null).ToArray();
         fallback=selectors.Any(s=>s.Fallback);
         values=selectors.Select(_=>new List<string>()).ToArray();
+        unitNodes=selectors.Select(s=>s.Units!=null && s.Fallback?new List<XObject>():null).ToArray();
     }
 
     private void Charge(int bytes)
@@ -173,23 +175,30 @@ public sealed class MappingSink : IXmlEventSink
         stack.RemoveAt(stack.Count-1);
         if (fallback) {Charge(32); tape.Add(new(NodeKind.Element,null,null,true));}
         if (stack.Count!=0) return;
+        XElement? record=null;
         if (fallback)
         {
             long started=Stopwatch.GetTimestamp();
-            EvaluateSubtree();
+            record=EvaluateSubtree();
             subtreeTicks+=Stopwatch.GetTimestamp()-started;
         }
         var fields=new FieldValues[selectors.Length];
         for (int i=0;i<fields.Length;i++)
         {
-            fields[i]=MappingRules.Interpret(selectors[i].Field,values[i]);
+            fields[i]=selectors[i].Units!=null
+                ?MappingRules.InterpretUnits(selectors[i],values[i],unitNodes[i],record)
+                :MappingRules.Interpret(selectors[i].Field,values[i]);
             foreach (var v in fields[i].Interpreted) Retain(v.Length);
+            if(fields[i].UnitValues is { } proofs)
+                foreach(var proof in proofs)
+                    Retain(112+(proof.Component?.Length??0)+proof.Declared.Sum(s=>s.Length+8));
             foreach (var issue in fields[i].Issues)
             {
                 var key=(fields[i].FieldId,issue);
                 issues[key]=issues.GetValueOrDefault(key)+1;
             }
             values[i].Clear();
+            unitNodes[i]?.Clear();
         }
         emit(new(node.Occurrence,fields));
         emitted++;
@@ -198,7 +207,7 @@ public sealed class MappingSink : IXmlEventSink
         active=false;
     }
 
-    private void EvaluateSubtree()
+    private XElement EvaluateSubtree()
     {
         // The entire event tape has passed the byte and node charges before allocating the tree.
         XElement? current=null,root=null;
@@ -225,8 +234,10 @@ public sealed class MappingSink : IXmlEventSink
                 string value=nodes.Current!.UnderlyingObject is XElement e && selectors[i].Field.Text==TextMode.Direct ?
                     string.Concat(e.Nodes().OfType<XText>().Select(t=>t.Value)) : nodes.Current.Value;
                 Add(i,value);
+                if(unitNodes[i] is { } contexts) contexts.Add((XObject)nodes.Current.UnderlyingObject!);
             }
         }
+        return root!;
     }
 
     public MappingCounts Counts => new(records,emitted,issues.Select(p=>new FieldIssue(p.Key.Item1,p.Key.Item2,p.Value)).ToArray());

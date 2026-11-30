@@ -29,9 +29,9 @@ internal sealed partial class MappingEditor
         [
             new("Záznam", 84, r => r.Ordinal.ToString(CultureInfo.CurrentCulture), r => r.Ordinal),
             new("Pole", 155, r => r.Name), new("Původní XML", 227, r => PreviewValue(r.Values.Original)),
-            new("Výsledek", 227, r => PreviewValue(r.Values.Interpreted)),
+            new("Výsledek", 183, r => UnitPreview(r.Values)),
             new("Transformace", 178, r => r.Transformations),
-            new("Diagnostika", 215, r => string.Join(" · ", r.Values.Issues.Select(Diagnostic)))
+            new("Diagnostika / původ", 265, r => PreviewDiagnostics(r.Values))
         ]);
         _previewRows.MultiSelect = false;
         _previewRows.CellDoubleClick += (_, e) =>
@@ -99,6 +99,7 @@ internal sealed partial class MappingEditor
                     var field = bindings[value.FieldId];
                     var transforms = (field.Transforms ?? []).Select(t => TransformName(t.Kind)).ToArray();
                     rows.Add(new(Guid.NewGuid(), sample.Record.Occurrence, FieldName(field.FieldId), value,
+                        field.Normalization!=null?"Normalizace jednotek":
                         transforms.Length > 0 ? string.Join(" → ", transforms) : "—"));
                 }
             }
@@ -107,7 +108,8 @@ internal sealed partial class MappingEditor
             _verified = preview.Complete;
             _previewProof = preview.Proof;
             _previewNote.Text = !preview.Complete ? "Náhled je neúplný, některé požadované záznamy chybí." :
-                preview.KeyIssues.Count > 0 ? string.Join(" · ", preview.KeyIssues.Take(2).Select(KeyIssueText)) : PreviewNote;
+                preview.KeyIssues.Count > 0 ? string.Join(" · ", preview.KeyIssues.Take(2).Select(KeyIssueText)) :
+                preview.Proof==null?"Některé hodnoty mají chybu interpretace. Opravte vazbu a spusťte nový náhled.":PreviewNote;
             _status.Text = $"Náhled {preview.Records.Count} záznamů · snapshot {snapshot.Hash[..12]}";
             UpdateControls();
         }
@@ -143,6 +145,17 @@ internal sealed partial class MappingEditor
         return values.Length > 3 ? shown + $"  + {values.Length - 3}" : shown;
     }
 
+    private static string UnitPreview(FieldValues values)
+    {
+        if(values.UnitValues is not {Length:>0} normalized) return PreviewValue(values.Interpreted);
+        var output=normalized.Where(p=>p.ResultIndex!=null)
+            .Select(p=>values.Interpreted[p.ResultIndex!.Value]+" "+UnitPresentation.Symbol(p.TargetUnit)).ToArray();
+        return PreviewValue(output);
+    }
+
+    private static string PreviewDiagnostics(FieldValues values)=>string.Join(" · ",values.Issues.Select(Diagnostic)
+        .Concat(values.UnitValues?.Take(2).Select(UnitPresentation.Explain)??[]));
+
     private void PreviewDetail(PreviewRow row)
     {
         using var dialog = ExplorerUi.Dialog(this, $"Záznam {row.Ordinal} · {row.Name}", new(900, 470));
@@ -150,7 +163,11 @@ internal sealed partial class MappingEditor
         string Full(string[] values) => values.Length == 0 ? "— chybí" :
             string.Join(Environment.NewLine, values.Select((x, i) => $"{i + 1}. {(x.Length == 0 ? "(prázdná)" : x)}"));
         var original = ValueBox("MappingOriginalValues", Full(row.Values.Original));
-        var interpreted = ValueBox("MappingInterpretedValues", Full(row.Values.Interpreted));
+        var interpreted = ValueBox("MappingInterpretedValues",row.Values.UnitValues is {Length:>0} proofs
+            ?string.Join(Environment.NewLine,proofs.Select(p=>$"{p.OriginalIndex+1}. "+
+                (p.ResultIndex is int i?row.Values.Interpreted[i]+" "+UnitPresentation.Symbol(p.TargetUnit):"— bez výsledku")+
+                Environment.NewLine+UnitPresentation.Explain(p)+Environment.NewLine))
+            :Full(row.Values.Interpreted));
         var side = new SplitContainer { Dock = DockStyle.Fill, Size = new(866, 420), SplitterDistance = 430 };
         side.Panel1.Controls.Add(ExplorerUi.Rows((ExplorerUi.Label("Původní hodnoty XML"), false), (original, true)));
         side.Panel2.Controls.Add(ExplorerUi.Rows((ExplorerUi.Label("Výsledek mapování"), false), (interpreted, true)));

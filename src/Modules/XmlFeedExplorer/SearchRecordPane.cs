@@ -79,6 +79,11 @@ internal sealed class SearchRecordPane : UserControl
                     _=>$"{field.Group} · {field.Name} · {field.Status}"
                 };
         };
+        _fields.CellEnter+=(_,e)=>
+        {
+            if(e.RowIndex>=0 && _fields.TryItemAt(e.RowIndex,out var field) && field.Interpreted?.Unit?.Conversion is {} proof)
+                _status.Text=UnitPresentation.Explain(proof)+(_selection?.Origin?.Revision is {} revision?$" · Revize r{revision.Number}":"");
+        };
         var data=ExplorerUi.Actions();
         data.Controls.Add(_more);
         _more.Click+=(_,_)=>NextValues();
@@ -245,10 +250,20 @@ internal sealed class SearchRecordPane : UserControl
             var interpreted=fieldValues.Where(v=>v.Interpreted).ToArray();
             bool boundary=(!first && fieldValues.Key==page.Rows[0].Field) ||
                 (page.More && fieldValues.Key==page.Rows[^1].Field);
+            if(binding?.Normalization!=null && !boundary && originals.Length==interpreted.Length && originals.Length>0 &&
+                originals.All(v=>v.Unit!=null) && interpreted.All(v=>v.Unit?.Conversion!=null))
+            {
+                var byIndex=originals.ToDictionary(v=>v.Unit!.OriginalIndex);
+                if(interpreted.Select(v=>v.Unit!.OriginalIndex).ToHashSet().SetEquals(byIndex.Keys))
+                {
+                    foreach(var value in interpreted) Add(field,label,byIndex[value.Unit!.OriginalIndex],value,"");
+                    continue;
+                }
+            }
             // The generation stores the two arrays in source order. Pair only a complete field
             // whose historical binding guarantees one interpreted value per raw value.
             bool pair=!boundary && originals.Length==interpreted.Length && originals.Length>0 &&
-                binding is {Policy:Multiplicity.All or Multiplicity.ExactlyOne} && binding.Transforms is null or {Length:0};
+                binding is {Policy:Multiplicity.All or Multiplicity.ExactlyOne,Normalization:null} && binding.Transforms is null or {Length:0};
             if(pair)
             {
                 for(int i=0;i<originals.Length;i++) Add(field,label,originals[i],interpreted[i],"");
@@ -292,10 +307,14 @@ internal sealed class SearchRecordPane : UserControl
             string name=label+(field?.Archived==true?" · archivováno":"");
             if(original?.Omitted==true || interpreted?.Omitted==true)
                 status=(status.Length>0?status+" · ":"")+"Hodnota v náhledu vynechána";
+            var proof=interpreted?.Unit?.Conversion;
+            if(proof!=null)
+                status=(status.Length>0?status+" · ":"")+UnitPresentation.Explain(proof);
             string section=group?.Name??(original?.Field!=null || interpreted?.Field!=null || map.Values.Any(f=>f.Name==label)
                 ?"Historická pole":"Původní struktura");
             rows.Add((group?.Order??int.MaxValue,field?.Order??int.MaxValue,
-                new(Guid.NewGuid(),section,name,original,interpreted,interpreted!=null?field?.Unit??"":"",status)));
+                new(Guid.NewGuid(),section,name,original,interpreted,proof!=null?UnitPresentation.Symbol(proof.TargetUnit):
+                    interpreted!=null?field?.Unit??"":"",status)));
         }
     }
 

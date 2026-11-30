@@ -55,6 +55,35 @@ public sealed partial class WorkerClient
         internal abstract Task<VerifiedXml> Receive(Stream pipe,byte[] header,long maximum,WorkerProgress live,CancellationToken ct);
     }
 
+    private static bool MappingIssue(MappingField field,string code) =>
+        code is "RequiredMissing" or "Cardinality" or "TransformFailed" || field.Normalization!=null && code is
+            ("UnitMissing" or "UnitEmpty" or "UnitUnknown" or "UnitIncompatible" or "UnitConflict" or "UnitAmbiguous" or
+            "UnitContextOutsideRecord" or "UnitNumberEmpty" or "UnitNumberPrecision" or "UnitNumberInvalid" or "UnitNegative" or
+            "UnitOverflow" or "UnitPrecision" or "UnitDimensionCount" or "UnitDimensionSharing");
+
+    private static bool UnitEvidence(MappingField field,FieldValues value)
+    {
+        if(field.Normalization is not { } units) return value.UnitValues==null;
+        if(value.UnitValues is not { } proofs || proofs.Length>value.Original.Length) return false;
+        int raw=-1,result=0;
+        foreach(var proof in proofs)
+        {
+            if(proof==null || proof.OriginalIndex<=raw || proof.OriginalIndex>=value.Original.Length ||
+                proof.TargetUnit!=units.Target.UnitId || !Enum.IsDefined(proof.Origin) ||
+                proof.DeclarationSource is { } source && !Enum.IsDefined(source) ||
+                proof.SourceUnit!=null && PhysicalUnits.Find(proof.SourceUnit)?.Quantity!=units.Target.Quantity ||
+                proof.Declared is not {Length:<=8} || proof.Declared.Any(s=>s==null || s.Length>96) ||
+                proof.Component?.Length>128 || proof.Issue!=null && !MappingIssue(field,proof.Issue)) return false;
+            raw=proof.OriginalIndex;
+            if(proof.ResultIndex is { } ordinal)
+            {
+                if(ordinal!=result++ || proof.SourceUnit==null || proof.Origin==UnitOrigin.Undetermined) return false;
+            }
+            else if(proof.Issue==null || !value.Issues.Contains(proof.Issue,StringComparer.Ordinal)) return false;
+        }
+        return result==value.Interpreted.Length;
+    }
+
     private sealed class MappingExchange : WorkerExchange
     {
         internal readonly Channel<MappedRecord> Queue=Channel.CreateBounded<MappedRecord>(new BoundedChannelOptions(4)
@@ -105,11 +134,12 @@ public sealed partial class WorkerClient
                             var f=fields[i];
                             var value=row.Fields[i];
                             Check(value.FieldId==f.FieldId && value.Original.Length<=f.CountLimit &&
-                                value.Interpreted.Length<=f.CountLimit && value.Issues.Length<=3 &&
-                                value.Original.Concat(value.Interpreted).All(v=>v.Length<=f.ValueLimit));
+                                value.Interpreted.Length<=f.CountLimit && value.Issues.Length<=(f.Normalization==null?3:18) &&
+                                (f.Normalization==null || value.Issues.Distinct(StringComparer.Ordinal).Count()==value.Issues.Length) &&
+                                value.Original.Concat(value.Interpreted).All(v=>v.Length<=f.ValueLimit) && UnitEvidence(f,value));
                             foreach (var code in value.Issues)
                             {
-                                Check(code is "RequiredMissing" or "Cardinality" or "TransformFailed");
+                                Check(MappingIssue(f,code));
                                 var key=(f.FieldId,code);
                                 errors[key]=errors.GetValueOrDefault(key)+1;
                             }

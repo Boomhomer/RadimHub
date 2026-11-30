@@ -81,7 +81,7 @@ internal static class MappingPresentation
         Multiplicity.Join => "Spojit", Multiplicity.ExactlyOne => "Právě jedna", _ => policy.ToString()
     };
 
-    public static string Diagnostic(string key) => key switch
+    public static string Diagnostic(string key) => UnitPresentation.Error(key) ?? (key switch
     {
         "RequiredMissing" => "Chybí povinná hodnota",
         "Cardinality" => "Počet hodnot je mimo nastavený rozsah",
@@ -98,9 +98,9 @@ internal static class MappingPresentation
         "NodeKindChanged" => "Změna druhu uzlu",
         "SelectedPathMissing" or "RecordPathAbsent" => "Chybí záznamová cesta",
         _ => key
-    };
+    });
 
-    public static string Error(Exception error) => error.Message switch
+    public static string Error(Exception error) => UnitPresentation.Error(error.Message) ?? (error.Message switch
     {
         "SemanticConflict" => "Identita, strojový název nebo význam pole koliduje s místním schématem. Zkontrolujte definice a identifikátory.",
         "SemanticPresentationConflict" => "Stejná identita má jiné zobrazované údaje.",
@@ -131,16 +131,17 @@ internal static class MappingPresentation
         _ when error is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 } => "Definice koliduje s existujícím názvem nebo odkazuje na chybějící skupinu.",
         _ when error is MappingUiException => error.Message,
         _ => FeedText.Error(error)
-    };
+    });
 
     public static bool Confirm(Control owner, string question, string title) =>
         MessageBox.Show(owner, question, title, MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
             MessageBoxDefaultButton.Button2) == DialogResult.Yes;
 
-    public static bool FinishDialog(Form dialog, TableLayoutPanel form, Label status, Func<bool> apply, bool dark)
+    public static bool FinishDialog(Form dialog, TableLayoutPanel form, Label status, Func<bool> apply, bool dark,
+        string applyCaption="Potvrdit",string applyName="MappingDialogApply")
     {
         var actions = ExplorerUi.Actions();
-        var save = MappingButton("Potvrdit", "MappingDialogApply", 112, primary: true);
+        var save = MappingButton(applyCaption, applyName, 112, primary: true);
         save.Click += (_, _) => { if (apply()) dialog.DialogResult = DialogResult.OK; };
         var cancel = MappingButton("Zrušit", "MappingDialogCancel", 90);
         cancel.DialogResult = DialogResult.Cancel;
