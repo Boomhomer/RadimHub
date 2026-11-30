@@ -196,8 +196,10 @@ public sealed partial class FeedCatalog
                 .Select(f => new { f.Id, f.Type, f.Category, f.Unit, f.Required, f.Multiple, f.Archived, f.Previous }),
             Required = schema.Fields.Where(f => f.Required && !f.Archived).Select(f => f.Id).Order()
         };
-        return new(this, feed, snapshotId, receipt.Hash, structureId,
-            Convert.ToHexString(SHA256.HashData(MappingWire.Encode(configuration))));
+        using var digest=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        digest.AppendData(MappingWire.Encode(configuration));
+        if(plan.Fields.Any(f=>f.Normalization!=null)) digest.AppendData(MappingWire.Encode(UnitNormalization.InterpretationVersion));
+        return new(this, feed, snapshotId, receipt.Hash, structureId,Convert.ToHexString(digest.GetHashAndReset()));
     }
 
     public MappingRevision ConfirmEditorDraft(Guid id, Guid snapshotId, Guid structureId, MappingPreviewProof? proof,

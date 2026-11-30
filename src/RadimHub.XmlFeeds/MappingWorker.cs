@@ -55,11 +55,13 @@ public sealed partial class WorkerClient
         internal abstract Task<VerifiedXml> Receive(Stream pipe,byte[] header,long maximum,WorkerProgress live,CancellationToken ct);
     }
 
+    private const int MaxUnitIssues=19;
+
     private static bool MappingIssue(MappingField field,string code) =>
         code is "RequiredMissing" or "Cardinality" or "TransformFailed" || field.Normalization!=null && code is
             ("UnitMissing" or "UnitEmpty" or "UnitUnknown" or "UnitIncompatible" or "UnitConflict" or "UnitAmbiguous" or
             "UnitContextOutsideRecord" or "UnitNumberEmpty" or "UnitNumberPrecision" or "UnitNumberInvalid" or "UnitNegative" or
-            "UnitOverflow" or "UnitPrecision" or "UnitDimensionCount" or "UnitDimensionSharing");
+            "UnitOverflow" or "UnitPrecision" or "UnitDimensionCount" or "UnitDimensionSharing" or "UnitDeclarationTransformed");
 
     private static bool UnitEvidence(MappingField field,FieldValues value)
     {
@@ -69,11 +71,16 @@ public sealed partial class WorkerClient
         foreach(var proof in proofs)
         {
             if(proof==null || proof.OriginalIndex<=raw || proof.OriginalIndex>=value.Original.Length ||
-                proof.TargetUnit!=units.Target.UnitId || !Enum.IsDefined(proof.Origin) ||
+                proof.TargetUnit!=units.Target.UnitId || proof.InterpretationVersion!=UnitNormalization.InterpretationVersion ||
+                !Enum.IsDefined(proof.Origin) ||
                 proof.DeclarationSource is { } source && !Enum.IsDefined(source) ||
                 proof.SourceUnit!=null && PhysicalUnits.Find(proof.SourceUnit)?.Quantity!=units.Target.Quantity ||
                 proof.Declared is not {Length:<=8} || proof.Declared.Any(s=>s==null || s.Length>96) ||
-                proof.Component?.Length>128 || proof.Issue!=null && !MappingIssue(field,proof.Issue)) return false;
+                proof.Component?.Length>128 || proof.Issue!=null && !MappingIssue(field,proof.Issue) ||
+                proof.RecognizedUnit!=null && PhysicalUnits.Find(proof.RecognizedUnit)==null ||
+                proof.InlineChange is { } change && (change.Original?.Length>96 || change.Transformed?.Length>96) ||
+                proof.ComponentAxis is { } axis && units.Split?.Order.Contains(axis)!=true ||
+                proof.IssueAxis is { } issueAxis && (proof.Issue==null || units.Split?.Order.Contains(issueAxis)!=true)) return false;
             raw=proof.OriginalIndex;
             if(proof.ResultIndex is { } ordinal)
             {
@@ -134,7 +141,7 @@ public sealed partial class WorkerClient
                             var f=fields[i];
                             var value=row.Fields[i];
                             Check(value.FieldId==f.FieldId && value.Original.Length<=f.CountLimit &&
-                                value.Interpreted.Length<=f.CountLimit && value.Issues.Length<=(f.Normalization==null?3:18) &&
+                                value.Interpreted.Length<=f.CountLimit && value.Issues.Length<=(f.Normalization==null?3:MaxUnitIssues) &&
                                 (f.Normalization==null || value.Issues.Distinct(StringComparer.Ordinal).Count()==value.Issues.Length) &&
                                 value.Original.Concat(value.Interpreted).All(v=>v.Length<=f.ValueLimit) && UnitEvidence(f,value));
                             foreach (var code in value.Issues)

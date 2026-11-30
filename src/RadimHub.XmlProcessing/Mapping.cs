@@ -219,13 +219,10 @@ public static class MappingRules
         }
         return new(f.FieldId,raw.ToArray(),values.ToArray(),issues.ToArray());
     }
-    internal static string TransformText(MappingField field,string text)
+    internal static string TransformText(MappingField field,string text,Transform transform)
     {
-        foreach(var transform in field.Transforms??[])
-        {
-            text=TextTransform(text,transform,field.ValueLimit);
-            Require(text.Length<=field.ValueLimit,"MappedValueLimit");
-        }
+        text=TextTransform(text,transform,field.ValueLimit);
+        Require(text.Length<=field.ValueLimit,"MappedValueLimit");
         return text;
     }
 

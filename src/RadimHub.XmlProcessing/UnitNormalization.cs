@@ -18,16 +18,35 @@ public sealed record UnitSource(UnitSourceKind Kind,string Selector="",int Ances
 public sealed record DimensionSplit(string Separator,DimensionAxis[] Order,int Index,DimensionUnits Units);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record UnitNormalization(UnitTarget Target,UnitSource[] Sources,ManualUnit? Fixed=null,
-    ManualUnit? Default=null,ManualUnit? Override=null,DimensionSplit? Split=null,int? RoundDigits=null,bool NonNegative=true);
+    ManualUnit? Default=null,ManualUnit? Override=null,DimensionSplit? Split=null,int? RoundDigits=null,bool NonNegative=true)
+{
+    public const int InterpretationVersion=2;
+}
+
+public sealed record InlineUnitChange(string? Original,string? Transformed);
 
 // Ordinals are zero-based offsets into the raw and interpreted arrays of this field in one record.
 public sealed record UnitProvenance(int OriginalIndex,int? ResultIndex,string[] Declared,string? SourceUnit,
     UnitOrigin Origin,string TargetUnit,string? Component,UnitSourceKind? DeclarationSource=null,
-    string? Issue=null,bool Rounded=false);
+    string? Issue=null,bool Rounded=false)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public int InterpretationVersion {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public string? RecognizedUnit {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public InlineUnitChange? InlineChange {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public DimensionAxis? ComponentAxis {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public DimensionAxis? IssueAxis {get;init;}
+}
 
 internal sealed class UnitRule
 {
     private sealed record Rule(UnitSource Source,XPathExpression? Expression);
+    private readonly record struct Declaration(UnitSourceKind Kind,string? Text,string? Additional=null,string? Issue=null);
+    private readonly record struct Part(string Number,string? Inline,InlineUnitChange? Change,bool UnsafeChange);
     private static readonly IReadOnlyDictionary<string,PhysicalUnits.Exact> Factors=
         PhysicalUnits.All.ToDictionary(u=>u.Id,PhysicalUnits.Factor,StringComparer.Ordinal);
     private readonly MappingField field;
@@ -93,158 +112,204 @@ internal sealed class UnitRule
 
     internal (string? Value,UnitProvenance Proof) Interpret(string original,XObject? node,XElement? record,int originalIndex,int resultIndex)
     {
-        var declared=new List<string>(rules.Length);
-        var matches=new List<(PhysicalUnit Unit,UnitSourceKind Kind)>(rules.Length);
-        string? problem=null,component=null,sourceId=null;
-        UnitOrigin origin=UnitOrigin.Undetermined;
+        var split=config.Split;
+        var parts=split==null?[original]:original.Split(split.Separator,split.Order.Length+1,StringSplitOptions.None);
+        if(split!=null)
+        {
+            if(parts.Length!=split.Order.Length) return (null,Proof() with {Issue="UnitDimensionCount"});
+            int blank=Array.FindIndex(parts,string.IsNullOrWhiteSpace);
+            if(blank>=0) return (null,Proof() with {Issue="UnitDimensionCount",IssueAxis=split.Order[blank]});
+        }
+
+        var input=parts.Select(Prepare).ToArray();
+        bool shared=split?.Units==DimensionUnits.Shared;
+        if(shared && (inline || config.Override!=null))
+        {
+            for(int i=0;i<input.Length-1;i++)
+            {
+                if(input[i].Inline==null && input[i].Change?.Transformed==null) continue;
+                return (null,Proof() with
+                {
+                    Component=Sample(parts[i],128),ComponentAxis=split!.Order[i],IssueAxis=split.Order[i],
+                    Declared=input[i].Inline is {} extra?[Sample(extra,96)]:[],
+                    InlineChange=input[i].Change,Issue="UnitDimensionSharing"
+                });
+            }
+        }
+
+        int selected=split?.Index??0;
+        var declarations=ReadDeclarations(node as XElement??(node as XAttribute)?.Parent,record);
+        (string? Value,UnitProvenance Proof) choice=(null,Proof());
+        UnitProvenance? warning=null;
+        for(int i=0;i<input.Length;i++)
+        {
+            var suffix=input[shared?input.Length-1:i];
+            var axis=split?.Order[i];
+            var outcome=Evaluate(input[i],suffix,declarations,Proof() with
+            {
+                Component=axis.HasValue?Sample(parts[i],128):null,ComponentAxis=axis,
+                InlineChange=input[i].Change??suffix.Change
+            },shared?split!.Order[^1]:axis,resultIndex);
+            if(outcome.Value==null)
+            {
+                if(shared && outcome.Proof.IssueAxis!=axis)
+                    outcome.Proof=outcome.Proof with {Component=Sample(parts[^1],128),ComponentAxis=outcome.Proof.IssueAxis};
+                return outcome;
+            }
+            if(i==selected) choice=outcome;
+            if(outcome.Proof.Issue!=null) warning??=outcome.Proof;
+        }
+        if(choice.Proof.Issue==null && warning!=null)
+            choice.Proof=choice.Proof with {Issue=warning.Issue,IssueAxis=warning.IssueAxis};
+        return choice;
+
+        UnitProvenance Proof()=>new(originalIndex,null,[],null,UnitOrigin.Undetermined,config.Target.UnitId,null)
+            {InterpretationVersion=UnitNormalization.InterpretationVersion};
+    }
+
+    private (string? Value,UnitProvenance Proof) Evaluate(Part part,Part suffix,Declaration[] sources,UnitProvenance proof,
+        DimensionAxis? suffixAxis,int resultIndex)
+    {
+        var declared=new List<string>(8);
+        PhysicalUnit? recognized=null;
+        PhysicalUnit? changedInline=null;
+        bool conflict=false;
         UnitSourceKind? primary=null;
+        string? problem=null;
+        var issueAxis=proof.ComponentAxis;
+        if(part.UnsafeChange || suffix.UnsafeChange)
+        {
+            problem="UnitDeclarationTransformed";
+            if(!part.UnsafeChange) issueAxis=suffixAxis;
+        }
+
+        foreach(var source in sources)
+        {
+            if(source.Kind==UnitSourceKind.Inline)
+            {
+                if(suffix.Inline!=null) Declare(suffix.Inline,source.Kind);
+                continue;
+            }
+            problem??=source.Issue;
+            if(source.Text!=null) Declare(source.Text,source.Kind);
+            if(source.Additional!=null) Remember(source.Additional);
+        }
+        // A removed declaration cannot turn into a missing one even with the Inline source disabled.
+        if(!inline && suffix.Inline!=null)
+        {
+            if(config.Override!=null) Declare(suffix.Inline,UnitSourceKind.Inline);
+            else if(suffix.UnsafeChange)
+            {
+                Remember(suffix.Inline);
+                if(suffix.Inline.Length<=96) changedInline=PhysicalUnits.Resolve(suffix.Inline);
+            }
+        }
+        if(conflict) problem??="UnitConflict";
+        proof=proof with
+        {
+            Declared=declared.ToArray(),DeclarationSource=primary,
+            RecognizedUnit=conflict || problem=="UnitAmbiguous"?null:(recognized??changedInline)?.Id
+        };
         try
         {
-            var parts=Components(original,out var inlineUnits,out component);
-            var context=node as XElement??(node as XAttribute)?.Parent;
-            foreach(var rule in rules)
-            {
-                var kind=rule.Source.Kind;
-                switch(kind)
-                {
-                    case UnitSourceKind.Inline:
-                        if(inlineUnits[0]!=null) Declare(inlineUnits[0]!,kind);
-                        break;
-                    case UnitSourceKind.ElementName:
-                        if(context!.Name.LocalName.EndsWith(rule.Source.Selector,StringComparison.Ordinal))
-                            Declare(PhysicalUnits.Find(rule.Source.UnitId)!.Symbol,kind);
-                        break;
-                    default:
-                        XElement? anchor=kind==UnitSourceKind.Record?record:context;
-                        for(int i=0;i<rule.Source.Ancestors && anchor!=null;i++)
-                            anchor=ReferenceEquals(anchor,record)?null:anchor.Parent;
-                        if(anchor==null) { problem??="UnitContextOutsideRecord"; break; }
-                        var values=anchor.CreateNavigator().Select(rule.Expression!);
-                        if(values.MoveNext())
-                        {
-                            Declare(values.Current!.Value,kind);
-                            if(values.MoveNext())
-                            {
-                                Remember(values.Current!.Value);
-                                problem="UnitAmbiguous";
-                            }
-                        }
-                        break;
-                }
-            }
-            if(matches.Select(m=>m.Unit.Id).Distinct().Skip(1).Any()) problem??="UnitConflict";
-            if(config.Override is { } over)
-            {
-                sourceId=over.UnitId;
-                origin=over.Verified?UnitOrigin.OverrideVerified:UnitOrigin.OverrideAssumed;
-                primary=matches.Count==0?null:matches[0].Kind;
-            }
-            else if(config.Fixed is { } fixedUnit)
-            {
-                sourceId=fixedUnit.UnitId;
-                origin=fixedUnit.Verified?UnitOrigin.ManualVerified:UnitOrigin.ManualAssumed;
-            }
-            else
-            {
-                if(problem!=null) throw new XmlProcessingException(problem);
-                if(matches.Count>0)
-                {
-                    sourceId=matches[0].Unit.Id;
-                    primary=matches[0].Kind;
-                    origin=UnitOrigin.Declared;
-                }
-                else if(config.Default is { } assumed)
-                {
-                    sourceId=assumed.UnitId;
-                    origin=assumed.Verified?UnitOrigin.DefaultVerified:UnitOrigin.DefaultAssumed;
-                }
-                else
-                {
-                    _=PhysicalUnits.Parse(parts[0],culture);
-                    throw new XmlProcessingException("UnitMissing");
-                }
-            }
-            var number=PhysicalUnits.Parse(parts[0],culture);
+            if(problem!=null && config.Override==null) throw new XmlProcessingException(problem);
+            var number=PhysicalUnits.Parse(part.Number,culture);
             MappingRules.Require(!config.NonNegative || number.Coefficient.Sign>=0,"UnitNegative");
-            if(config.Split is { } split)
-            {
-                for(int i=1;i<parts.Length;i++)
-                {
-                    var other=PhysicalUnits.Parse(parts[i],culture);
-                    MappingRules.Require(!config.NonNegative || other.Coefficient.Sign>=0,"UnitNegative");
-                    if(split.Units==DimensionUnits.PerComponent && inlineUnits[i] is { } symbol && config.Override==null)
-                    {
-                        var recognized=PhysicalUnits.Resolve(symbol);
-                        MappingRules.Require(recognized!=null,"UnitUnknown");
-                        MappingRules.Require(recognized!.Quantity==config.Target.Quantity,"UnitIncompatible");
-                    }
-                }
-            }
-            string result=PhysicalUnits.Convert(number,Factors[sourceId],target,config.RoundDigits,out bool rounded);
+            var (used,origin)=config.Override is {} over?(over.UnitId,over.Verified?UnitOrigin.OverrideVerified:UnitOrigin.OverrideAssumed):
+                config.Fixed is {} fixedUnit?(fixedUnit.UnitId,fixedUnit.Verified?UnitOrigin.ManualVerified:UnitOrigin.ManualAssumed):
+                recognized!=null?(recognized.Id,UnitOrigin.Declared):
+                config.Default is {} fallback?(fallback.UnitId,fallback.Verified?UnitOrigin.DefaultVerified:UnitOrigin.DefaultAssumed):
+                throw new XmlProcessingException("UnitMissing");
+            proof=proof with {SourceUnit=used,Origin=origin};
+            string result=PhysicalUnits.Convert(number,Factors[used],target,config.RoundDigits,out bool rounded);
             MappingRules.Require(result.Length<=field.ValueLimit,"MappedValueLimit");
-            return (result,new(originalIndex,resultIndex,declared.ToArray(),sourceId,origin,config.Target.UnitId,component,primary,problem,rounded));
+            return (result,proof with {ResultIndex=resultIndex,Rounded=rounded,Issue=problem,IssueAxis=problem==null?null:issueAxis});
         }
         catch(XmlProcessingException error) when(error.Code.StartsWith("Unit",StringComparison.Ordinal))
         {
-            return (null,new(originalIndex,null,declared.ToArray(),sourceId,origin,config.Target.UnitId,component,primary,error.Code));
+            return (null,proof with {Issue=error.Code,IssueAxis=error.Code==problem?issueAxis:proof.ComponentAxis});
         }
 
-        void Remember(string value)
+        void Remember(string text)
         {
-            if(declared.Count>=8) return;
-            string sample=value.Trim();
-            if(sample.Length>96)
-            {
-                int end=char.IsHighSurrogate(sample[94])?94:95;
-                sample=sample[..end]+"…";
-            }
+            if(declared.Count==8) return;
+            string sample=Sample(text,96);
             if(!declared.Contains(sample,StringComparer.Ordinal)) declared.Add(sample);
         }
 
-        void Declare(string value,UnitSourceKind kind)
+        void Declare(string text,UnitSourceKind kind)
         {
-            Remember(value);
-            string normalized=value.Trim();
-            if(normalized.Length==0) { problem??="UnitEmpty"; return; }
-            var unit=normalized.Length<=96?PhysicalUnits.Resolve(normalized):null;
-            if(unit==null) problem??="UnitUnknown";
-            else if(unit.Quantity!=config.Target.Quantity) problem??="UnitIncompatible";
-            else matches.Add((unit,kind));
+            Remember(text);
+            string symbol=text.Trim();
+            if(symbol.Length==0) {problem??="UnitEmpty";return;}
+            var unit=symbol.Length<=96?PhysicalUnits.Resolve(symbol):null;
+            if(unit==null) {problem??="UnitUnknown";return;}
+            if(recognized!=null && recognized.Id!=unit.Id) conflict=true;
+            recognized??=unit;
+            primary??=kind;
+            if(unit.Quantity!=config.Target.Quantity) problem??="UnitIncompatible";
         }
     }
 
-    private string[] Components(string original,out string?[] declarations,out string? component)
+    private Declaration[] ReadDeclarations(XElement? context,XElement? record)
     {
-        component=null;
-        var split=config.Split;
-        var parts=split==null?[original]:original.Split(split.Separator,split.Order.Length+1,StringSplitOptions.None);
-        MappingRules.Require(split==null || parts.Length==split.Order.Length && parts.All(s=>!string.IsNullOrWhiteSpace(s)),"UnitDimensionCount");
-        var values=new string[parts.Length];
-        declarations=new string?[parts.Length];
-        for(int i=0;i<parts.Length;i++)
+        var declarations=new Declaration[rules.Length];
+        for(int i=0;i<rules.Length;i++)
         {
-            string text=MappingRules.TransformText(field,parts[i]).Trim();
-            MappingRules.Require(text.Length>0,"UnitNumberEmpty");
-            (values[i],declarations[i])=inline?SplitSuffix(text):(text,null);
-        }
-        if(split!=null)
-        {
-            component=parts[split.Index].Trim();
-            if(component.Length>128)
+            var rule=rules[i];
+            var kind=rule.Source.Kind;
+            declarations[i]=new(kind,null);
+            switch(kind)
             {
-                int end=char.IsHighSurrogate(component[126])?126:127;
-                component=component[..end]+"…";
+                case UnitSourceKind.Inline:
+                    break;
+                case UnitSourceKind.ElementName:
+                    if(context!.Name.LocalName.EndsWith(rule.Source.Selector,StringComparison.Ordinal))
+                        declarations[i]=new(kind,PhysicalUnits.Find(rule.Source.UnitId)!.Symbol);
+                    break;
+                default:
+                    XElement? anchor=kind==UnitSourceKind.Record?record:context;
+                    for(int level=0;level<rule.Source.Ancestors && anchor!=null;level++)
+                        anchor=ReferenceEquals(anchor,record)?null:anchor.Parent;
+                    if(anchor==null) {declarations[i]=new(kind,null,Issue:"UnitContextOutsideRecord");break;}
+                    var values=anchor.CreateNavigator().Select(rule.Expression!);
+                    if(!values.MoveNext()) break;
+                    string first=values.Current!.Value;
+                    declarations[i]=values.MoveNext()?new(kind,first,values.Current!.Value,"UnitAmbiguous"):new(kind,first);
+                    break;
             }
-            if(split.Units==DimensionUnits.Shared)
-            {
-                MappingRules.Require(declarations.Take(declarations.Length-1).All(d=>d==null),"UnitDimensionSharing");
-                declarations[split.Index]=declarations[^1];
-            }
-            (values[0],values[split.Index])=(values[split.Index],values[0]);
-            (declarations[0],declarations[split.Index])=(declarations[split.Index],declarations[0]);
         }
-        return values;
+        return declarations;
     }
+
+    private Part Prepare(string original)
+    {
+        string text=original;
+        var (_,before)=SplitSuffix(text.Trim());
+        foreach(var operation in field.Transforms??[])
+        {
+            if(operation.Kind is TransformKind.Upper or TransformKind.Lower && SplitSuffix(text.TrimStart()).Suffix is {} suffix)
+                text=MappingRules.TransformText(field,text[..^suffix.Length],operation)+suffix;
+            else text=MappingRules.TransformText(field,text,operation);
+        }
+
+        var (magnitude,after)=SplitSuffix(text.Trim());
+        bool changed=!string.Equals(before,after,StringComparison.Ordinal);
+        var change=changed?new InlineUnitChange(before==null?null:Sample(before,96),after==null?null:Sample(after,96)):null;
+        bool unsafeChange=changed && (before==null || after==null ||
+            before.Length>96 || after.Length>96 || PhysicalUnits.Resolve(before) is not {} registered ||
+            PhysicalUnits.Resolve(after)?.Id!=registered.Id);
+        return new(inline || config.Override!=null?magnitude:text,before,change,unsafeChange);
+    }
+
+    private static string Sample(string value,int maximum)
+    {
+        string text=value.Trim();
+        if(text.Length<=maximum) return text;
+        int end=char.IsHighSurrogate(text[maximum-2])?maximum-2:maximum-1;
+        return text[..end]+"…";
+    }
+
 
     private (string Number,string? Suffix) SplitSuffix(string text)
     {

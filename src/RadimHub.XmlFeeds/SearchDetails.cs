@@ -6,9 +6,23 @@ public enum SearchCoverageKind { Complete, PartialFields, NoIndex, StructureOnly
 public sealed record SearchCoverage(Guid Feed, GenerationIdentity? Identity, SearchCoverageKind Kind);
 public sealed record SearchRecord(GenerationIdentity Identity, long Ordinal);
 public sealed record SearchUnitLink(int OriginalIndex,UnitProvenance? Conversion=null);
+public enum SearchNormalizationStatus { Unproven, Declared, ManualVerified, ManualAssumed, Default, Override, Unknown }
 public sealed record SearchValue(SearchRecord Record, long Id, Guid? Field, bool Interpreted, string Path, string? Text, bool Omitted)
 {
     public SearchUnitLink? Unit {get;init;}
+    internal bool UnitProvenanceOmitted {get;init;}
+
+    /// <summary>Classification of this indexed value. Field definitions alone do not establish a conversion.</summary>
+    public SearchNormalizationStatus Normalization => Omitted || UnitProvenanceOmitted ? SearchNormalizationStatus.Unknown :
+        Unit?.Conversion?.Origin switch
+        {
+            UnitOrigin.Declared=>SearchNormalizationStatus.Declared,
+            UnitOrigin.ManualVerified=>SearchNormalizationStatus.ManualVerified,
+            UnitOrigin.ManualAssumed=>SearchNormalizationStatus.ManualAssumed,
+            UnitOrigin.DefaultVerified or UnitOrigin.DefaultAssumed=>SearchNormalizationStatus.Default,
+            UnitOrigin.OverrideVerified or UnitOrigin.OverrideAssumed=>SearchNormalizationStatus.Override,
+            _=>SearchNormalizationStatus.Unproven
+        };
 }
 public sealed record SearchValuePage(IReadOnlyList<SearchValue> Rows, bool More);
 public sealed record SearchOrigin(GenerationIdentity Identity, IndexDefinition Definition, MappingRevision? Revision, DateTimeOffset? Acquired);
@@ -87,7 +101,7 @@ public sealed partial class IndexSearch
                   JOIN IndexedValues v ON v.id=(SELECT min(x.id) FROM IndexedValues x
                       WHERE x.g=r.bodyG AND x.ordinal=r.bodyOrdinal AND x.field=field.value AND x.interpreted=1)
                   """;
-            string units=fields==null?"v.unit,coalesce(length(CAST(v.unit AS BLOB)),0)":"NULL,0";
+            string units=fields==null?"v.unit,coalesce(length(CAST(v.unit AS BLOB)),0),0":"NULL,0,v.unit IS NOT NULL";
             using var c=s.Command($"""
                 SELECT q.key,v.id,v.field,v.interpreted,p.canonical,v.text,
                     length(CAST(p.canonical AS BLOB)),length(CAST(v.text AS BLOB)),{units}
@@ -109,7 +123,8 @@ public sealed partial class IndexSearch
                 result.Add(new(records[rows.GetInt32(0)],rows.GetInt64(1),rows.IsDBNull(2)?null:rows.GetGuid(2),
                     rows.GetBoolean(3),omitted?"":rows.GetString(4),omitted?null:rows.GetString(5),omitted)
                 {
-                    Unit=!omitted && !rows.IsDBNull(8)?MappingWire.Decode<SearchUnitLink>(System.Text.Encoding.UTF8.GetBytes(rows.GetString(8))):null
+                    Unit=!omitted && !rows.IsDBNull(8)?MappingWire.Decode<SearchUnitLink>(System.Text.Encoding.UTF8.GetBytes(rows.GetString(8))):null,
+                    UnitProvenanceOmitted=rows.GetBoolean(10)
                 });
             }
             return new SearchValuePage(result,false);

@@ -58,7 +58,7 @@ internal sealed class SearchRecordPane : UserControl
             new("Skupina",expanded?138:72,r=>r.Group), new("Pole",expanded?155:83,r=>r.Name),
             new(expanded?"Původní hodnota":"Původní",expanded?193:83,r=>FormatValue(r.Original)),
             new(expanded?"Interpretovaná hodnota":"Interpretovaná",expanded?193:106,r=>FormatValue(r.Interpreted)),
-            new("Jednotka",expanded?75:66,r=>r.Unit), new("Stav",expanded?188:174,r=>r.Status)
+            new("Jednotka",expanded?102:91,r=>r.Unit), new("Stav",expanded?188:174,r=>r.Status)
         ]) {MultiSelect=false,SelectionMode=DataGridViewSelectionMode.CellSelect,ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable};
         _fields.ColumnHeadersDefaultCellStyle.WrapMode=DataGridViewTriState.False;
         _fields.ContextMenuStrip=new();
@@ -81,8 +81,9 @@ internal sealed class SearchRecordPane : UserControl
         };
         _fields.CellEnter+=(_,e)=>
         {
-            if(e.RowIndex>=0 && _fields.TryItemAt(e.RowIndex,out var field) && field.Interpreted?.Unit?.Conversion is {} proof)
-                _status.Text=UnitPresentation.Explain(proof)+(_selection?.Origin?.Revision is {} revision?$" · Revize r{revision.Number}":"");
+            if(e.RowIndex>=0 && _fields.TryItemAt(e.RowIndex,out var field))
+                _status.Text=_selection?.Origin?.Revision is {} revision
+                    ?(field.Status.Length==0?"":field.Status+" · ")+$"Revize r{revision.Number}":field.Status;
         };
         var data=ExplorerUi.Actions();
         data.Controls.Add(_more);
@@ -308,13 +309,19 @@ internal sealed class SearchRecordPane : UserControl
             if(original?.Omitted==true || interpreted?.Omitted==true)
                 status=(status.Length>0?status+" · ":"")+"Hodnota v náhledu vynechána";
             var proof=interpreted?.Unit?.Conversion;
-            if(proof!=null)
-                status=(status.Length>0?status+" · ":"")+UnitPresentation.Explain(proof);
+            string? normalization=interpreted?.Normalization switch
+            {
+                SearchNormalizationStatus.Unknown when field?.Unit.Length>0=>"Původ převodu v tomto výřezu není dostupný",
+                SearchNormalizationStatus.Unproven when field?.Unit.Length>0=>"Bez doložené normalizace · jednotka je cíl pole",
+                _ when proof!=null=>UnitPresentation.Explain(proof),
+                _=>null
+            };
+            if(normalization!=null) status=(status.Length>0?status+" · ":"")+normalization;
             string section=group?.Name??(original?.Field!=null || interpreted?.Field!=null || map.Values.Any(f=>f.Name==label)
                 ?"Historická pole":"Původní struktura");
             rows.Add((group?.Order??int.MaxValue,field?.Order??int.MaxValue,
                 new(Guid.NewGuid(),section,name,original,interpreted,proof!=null?UnitPresentation.Symbol(proof.TargetUnit):
-                    interpreted!=null?field?.Unit??"":"",status)));
+                    interpreted!=null && field?.Unit.Length>0?"Cíl pole · "+field.Unit:"",status)));
         }
     }
 

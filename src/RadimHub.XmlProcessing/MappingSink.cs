@@ -191,7 +191,8 @@ public sealed class MappingSink : IXmlEventSink
             foreach (var v in fields[i].Interpreted) Retain(v.Length);
             if(fields[i].UnitValues is { } proofs)
                 foreach(var proof in proofs)
-                    Retain(112+(proof.Component?.Length??0)+proof.Declared.Sum(s=>s.Length+8));
+                    Retain(160+(proof.Component?.Length??0)+proof.Declared.Sum(s=>s.Length+8)+
+                        (proof.InlineChange?.Original?.Length??0)+(proof.InlineChange?.Transformed?.Length??0));
             foreach (var issue in fields[i].Issues)
             {
                 var key=(fields[i].FieldId,issue);

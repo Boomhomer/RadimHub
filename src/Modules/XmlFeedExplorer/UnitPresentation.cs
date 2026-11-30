@@ -58,6 +58,7 @@ internal static class UnitPresentation
         "UnitRounding"=>"Počet desetinných míst musí být od 0 do 28.",
         "UnitDimensionCount"=>"Počet komponent nesouhlasí nebo některá komponenta chybí.",
         "UnitDimensionSharing"=>"Společná přípona může být jen za poslední komponentou.",
+        "UnitDeclarationTransformed"=>"Textová transformace změnila deklaraci jednotky. Upravte transformaci nebo jednotku výslovně přepište.",
         "SemanticUnitTarget"=>"Cílová jednotka musí odpovídat veličině číselného pole.",
         _=>null
     };
@@ -67,8 +68,17 @@ internal static class UnitPresentation
         string text=$"{Symbol(value.SourceUnit)} → {Symbol(value.TargetUnit)} · {Origin(value.Origin)}";
         if(value.DeclarationSource is { } kind) text+=" · "+Source(kind);
         if(value.Declared.Length>0) text+=" · XML "+string.Join(" / ",value.Declared.Select(s=>s.Length==0?"(prázdná)":s));
-        if(value.Component!=null) text+=" · komponenta "+value.Component;
-        if(value.Issue!=null) text+=" · "+Error(value.Issue);
+        if(value.InlineChange is { } change)
+            text+=$" · přípona {change.Original??"(chybí)"} → {change.Transformed??"(chybí)"}";
+        if(value.RecognizedUnit!=null && value.RecognizedUnit!=value.SourceUnit)
+            text+=" · rozpoznaná "+Symbol(value.RecognizedUnit);
+        if(value.Component!=null)
+            text+=" · komponenta "+(value.ComponentAxis is { } axis?Axis(axis)+" · ":"")+value.Component;
+        if(value.Issue!=null)
+        {
+            string issue=(value.IssueAxis is { } issueAxis?"Osa "+Axis(issueAxis)+" · ":"")+Error(value.Issue);
+            text=value.ResultIndex==null?issue+" · "+text:text+" · "+issue;
+        }
         if(value.Rounded) text+=" · zaokrouhleno";
         return text;
     }

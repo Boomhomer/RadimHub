@@ -12,7 +12,8 @@ public static partial class StartupHook
 {
     public static void Initialize()
     {
-        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_F61_EVIDENCE")))
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_F62_EVIDENCE")) ||
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_F61_EVIDENCE")))
         {
             Application.Idle += BeginUnitJourney;
             return;

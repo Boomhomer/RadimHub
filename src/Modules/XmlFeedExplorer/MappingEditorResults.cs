@@ -153,8 +153,12 @@ internal sealed partial class MappingEditor
         return PreviewValue(output);
     }
 
-    private static string PreviewDiagnostics(FieldValues values)=>string.Join(" · ",values.Issues.Select(Diagnostic)
-        .Concat(values.UnitValues?.Take(2).Select(UnitPresentation.Explain)??[]));
+    private static string PreviewDiagnostics(FieldValues values)
+    {
+        var proofs=values.UnitValues?.OrderBy(p=>p.ResultIndex.HasValue).Take(2).ToArray()??[];
+        return string.Join(" · ",values.Issues.Where(i=>proofs.All(p=>p.Issue!=i)).Select(Diagnostic)
+            .Concat(proofs.Select(UnitPresentation.Explain)));
+    }
 
     private void PreviewDetail(PreviewRow row)
     {
@@ -173,9 +177,11 @@ internal sealed partial class MappingEditor
         side.Panel2.Controls.Add(ExplorerUi.Rows((ExplorerUi.Label("Výsledek mapování"), false), (interpreted, true)));
         var close = ExplorerUi.Actions();
         Action(close, "Zavřít", "MappingPreviewDetailClose", 78, dialog.Close);
-        string diagnostics = string.Join(" · ", row.Values.Issues.Select(Diagnostic));
+        var explained = row.Values.UnitValues?.Select(p => p.Issue).ToHashSet() ?? [];
+        string diagnostics = string.Join(" · ", row.Values.Issues.Where(i => !explained.Contains(i)).Select(Diagnostic));
         var operations = _bindings.GetValueOrDefault(row.Values.FieldId)?.Transforms ?? [];
-        var info = ExplorerUi.Label($"Transformace · {(operations.Length > 0 ? string.Join(" → ", operations.Select(TransformCaption)) : "žádné")}" +
+        string operationLabel = row.Values.UnitValues!=null ? "Textové transformace" : "Transformace";
+        var info = ExplorerUi.Label($"{operationLabel} · {(operations.Length > 0 ? string.Join(" → ", operations.Select(TransformCaption)) : "žádné")}" +
             (diagnostics.Length > 0 ? "\n" + diagnostics : ""));
         info.MaximumSize = new(838, 0);
         dialog.Controls.Add(ExplorerUi.Rows((ExplorerUi.Label($"Záznam {row.Ordinal} · {row.Name}"), false), (info, false), (side, true), (close, false)));
