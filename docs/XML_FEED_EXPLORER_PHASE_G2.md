@@ -48,3 +48,5 @@ FeedCatalog.CheckQuality otevírá QualitySession nad stávajícím IndexSearch 
 | Piny | Tříminutový pronájem a samostatná obnova po 25 sekundách |
 
 Kontrola pracuje s indexovanými hodnotami. Ukončení relace zruší dotazy, vyčká na jejich doběhnutí a uvolní piny i vlastněné dočasné soubory. Přesnost je omezená rozsahem indexu, rozpočtem a případným stářím připnuté generace. Rozlišení skutečných rozpočtových mezí a pokrytí feedu a nová evidence jsou v [záznamu G2](evidence/xml-feed-explorer-phase-g2/README.md). Čtyři samostatné opravy analytického základu popisuje [G1.1](XML_FEED_EXPLORER_PHASE_G1_1.md).
+
+Cílené scénáře G1.1 i G2 prošly. Syntetické měření 6 000 záznamů a deseti pravidel skončilo za 1,527 s. První stránka 40 nálezů se načetla za 13,6 ms. Kombinovaný průchod z Release Windows x64 ověřil reálné chování v obou motivech při 96 DPI.
