@@ -18,7 +18,7 @@ public sealed partial class FeedCatalog
         AND ($p5 IS NULL OR e.importance=$p5) AND ($p6 IS NULL OR e.kind=$p6)
         AND ($p7=1 OR ($p7=0 AND e.reviewed IS NULL) OR ($p7=2 AND e.reviewed IS NOT NULL))
         AND ($p8 IS NULL OR ($p8=0 AND e.impact=0) OR e.impact & $p8<>0)
-        AND ($p9 IS NULL OR instr(e.beforePath,$p9)>0 OR instr(e.afterPath,$p9)>0)
+        AND ($p9 IS NULL OR monitor_path(e.beforePath,$p9) OR monitor_path(e.afterPath,$p9))
         """;
 
     public StructureMonitorPage ReadStructureEvents(StructureMonitorQuery query,StructureMonitorCursor? after=null,
@@ -67,13 +67,14 @@ public sealed partial class FeedCatalog
         using var cmd=s.Command($"""
             SELECT count(DISTINCT e.feed),count(DISTINCT e.acquisition||':'||e.algorithm),count(*),
                 count(*) FILTER(WHERE e.reviewed IS NULL),count(*) FILTER(WHERE e.importance=3),
-                count(*) FILTER(WHERE e.importance=2),count(*) FILTER(WHERE e.importance=1),count(*) FILTER(WHERE e.importance=0)
+                count(*) FILTER(WHERE e.importance=2),count(*) FILTER(WHERE e.importance=1),count(*) FILTER(WHERE e.importance=0),
+                count(DISTINCT CASE WHEN e.acquisition IS NULL THEN e.feed||':'||e.previous||':'||e.current||':'||e.algorithm END)
             FROM StructureMonitorEvents e {MonitorWhere} {state}
             """,args);
         using var rows=cmd.ExecuteReader();
         rows.Read();
         return new StructureMonitorSummary(rows.GetInt64(0),rows.GetInt64(1),rows.GetInt64(2),rows.GetInt64(3),
-            rows.GetInt64(4),rows.GetInt64(5),rows.GetInt64(6),rows.GetInt64(7));
+            rows.GetInt64(4),rows.GetInt64(5),rows.GetInt64(6),rows.GetInt64(7),rows.GetInt64(8));
     }
 
     private static Dictionary<Guid,FeedStructureAlert> StructureAlerts(Session s,CancellationToken cancellation)
@@ -101,7 +102,8 @@ public sealed partial class FeedCatalog
         string? beforePath=entry.Before??entry.After,afterPath=entry.After??entry.Before;
         var oldStats=old.Paths.FirstOrDefault(p=>p.Path.Canonical==beforePath);
         var newStats=current.Paths.FirstOrDefault(p=>p.Path.Canonical==afterPath);
-        var revisions=RevisionImpacts(StructureContexts(s,entry.Feed,entry.Acquisition,entry.Algorithm),entry.Kind,oldStats,newStats,current.Complete);
+        var revisions=RevisionImpacts(StructureContexts(s,entry.Feed,entry.Acquisition,entry.Algorithm,entry.PreviousAcquisition),
+            entry.Kind,entry.Before==null?null:oldStats,entry.After==null?null:newStats,current.Complete);
         var wanted=revisions.SelectMany(r=>r.Fields).ToHashSet();
         var names=ReadSemanticSchema(s).Fields.Where(f=>wanted.Contains(f.Id)).ToDictionary(f=>f.Id,f=>f.Name);
         var before=ReadStructureOccurrence(s,entry.PreviousAcquisition,entry.Algorithm);
@@ -149,6 +151,7 @@ public sealed partial class FeedCatalog
     private T MonitorRead<T>(CancellationToken token,Func<Session,T> read)=>Use(s=>
     {
         token.ThrowIfCancellationRequested();
+        s.Db.CreateFunction<string?,string?,bool>("monitor_path",MonitorPathMatches,isDeterministic:true);
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(8));
         SQLitePCL.raw.sqlite3_progress_handler(s.Db.Handle,1000,_=>deadline.IsCancellationRequested?1:0,null);
@@ -166,6 +169,11 @@ public sealed partial class FeedCatalog
         }
         finally {SQLitePCL.raw.sqlite3_progress_handler(s.Db.Handle,0,null,null);}
     },false);
+
+    private static bool MonitorPathMatches(string? canonical,string? filter)=>canonical!=null && filter!=null &&
+        (canonical.Contains(filter,StringComparison.Ordinal) ||
+            CanonicalXmlPath.Display(canonical).Contains(filter,StringComparison.Ordinal) ||
+            CanonicalXmlPath.Display(canonical,includeNamespace:true).Contains(filter,StringComparison.Ordinal));
 
     private static string ReviewPredicate(StructureReviewFilter review)=>review switch
     {

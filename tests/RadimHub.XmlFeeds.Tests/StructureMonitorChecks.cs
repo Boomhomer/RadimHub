@@ -8,6 +8,89 @@ internal static class StructureMonitorChecks
         if(!condition) throw new InvalidDataException(reason);
     }
 
+
+    internal static async Task Harden(string root,WorkerClient worker)
+    {
+        var catalog=new FeedCatalog(Path.Combine(root,"hardened"));
+        string source=Path.Combine(root,"changes.xml");
+        var feed=new Feed(Guid.NewGuid(),"Transition",[new(Guid.NewGuid(),SourceKind.File,source)],[]);
+        catalog.SaveFeed(feed);
+        var acquirer=new FeedAcquirer(catalog,worker);
+        var mapper=new FeedMapping(catalog,worker);
+
+        var baseline=await Observe("<shop xmlns:p='urn:old' xmlns:q='urn:keep'><row><p:price unit='CZK'>100</p:price>"+
+            "<q:price>11</q:price><label>Stará</label><price>22</price></row></shop>");
+        const string canonical="/Element:0:4:shop/Element:0:3:row";
+        var removed=new MappingField(Guid.NewGuid(),"Old","old:price",Required:true,Policy:Multiplicity.First);
+        var added=new MappingField(Guid.NewGuid(),"New","next:price",Required:true,Policy:Multiplicity.First);
+        var names=new Dictionary<string,string>{{"old","urn:old"},{"next","urn:new"}};
+        var before=catalog.CreateDraft(feed.Id,new(canonical,names,[removed]));
+        before=catalog.Confirm(before.RevisionId,baseline.Profile.Id,canonical);
+        catalog.SaveUpdatePolicy(feed.Id,new(new(IndexMode.Semantic,RevisionId:before.RevisionId)));
+        var onlyNew=catalog.CreateDraft(feed.Id,new(canonical,names,[added]));
+        var together=catalog.CreateDraft(feed.Id,new(canonical,names,[removed,added]));
+
+        var changed=await Observe("<shop xmlns:n='urn:new' xmlns:q='urn:keep'><row><n:price>120</n:price>"+
+            "<q:price unit='EUR'>11</q:price><description>Nová</description></row></shop>");
+        onlyNew=catalog.Confirm(onlyNew.RevisionId,changed.Profile.Id,canonical);
+        var level=new StructureMonitorQuery(new([feed.Id]),Review:StructureReviewFilter.All);
+        var ns=catalog.ReadStructureEvents(level).Rows.Single(e=>e.Kind==StructureChangeKind.Namespace &&
+            e.Before?.Contains("urn:old",StringComparison.Ordinal)==true);
+        var details=catalog.ReadStructureEvent(ns.Id)!;
+        Verify(details.Revisions.Single(r=>r.Revision==before.RevisionId) is {Before:not StructureImpact.None,After:StructureImpact.None}
+            && details.Revisions.Single(r=>r.Revision==onlyNew.RevisionId) is {Before:StructureImpact.None,After:not StructureImpact.None}
+            && details.Revisions.Single(r=>r.Revision==together.RevisionId) is
+                {Before:not StructureImpact.None,After:not StructureImpact.None} &&
+            details.Revisions.Any(r=>r.BeforeFields?.Contains(removed.FieldId)==true && r.AfterFields?.Contains(added.FieldId)==true) &&
+            details.Revisions.All(r=>r.Importance!=StructureImportance.Critical),"both namespace-aware sides, all roles, no inferred critical loss");
+        var byPath=catalog.ReadStructureMonitor(level with {CanonicalPath="/shop/row/price"},size:1);
+        var nextPage=catalog.ReadStructureMonitor(level with {CanonicalPath="/shop/row/price"},byPath.Page.Next,size:1);
+        Verify(byPath.Page.Next!=null && byPath.Page.Rows[0].Id!=nextPage.Page.Rows[0].Id &&
+            byPath.Summary==nextPage.Summary && byPath.Summary.Differences>=3,"global readable path and stable cursor");
+        Verify(catalog.ReadStructureEvents(level with {CanonicalPath="price"}).Rows.SelectMany(r=>new[]{r.Before,r.After}).OfType<string>()
+            .Where(p=>p.Contains("urn:",StringComparison.Ordinal)).Select(p=>p.Contains("urn:old",StringComparison.Ordinal)?"old":
+                p.Contains("urn:new",StringComparison.Ordinal)?"new":"keep").Distinct().Count()==3 &&
+            catalog.ReadStructureEvents(level with {CanonicalPath="@unit"}).Rows.Count>=2 &&
+            catalog.ReadStructureEvents(level with {CanonicalPath="5:price"}).Rows.Any(e=>e.Id==ns.Id) &&
+            catalog.ReadStructureEvents(level with {CanonicalPath="{urn:new}price"}).Rows.Any(e=>e.Id==ns.Id),
+            "plain element, attribute, canonical and expanded namespace filters");
+        Verify(catalog.ReadStructureEvents(level).Rows.All(e=>e.Kind!=StructureChangeKind.PossibleRename || e.Importance!=StructureImportance.Critical),
+            "possible rename is not certain loss");
+
+        catalog.MarkStructureEvents([ns.Id],true);
+        catalog.Use(s=>
+        {
+            s.Exec("UPDATE StructureMonitorEvents SET impact=0 WHERE id=$p0",ns.Id.ToString());
+            s.Exec("PRAGMA user_version=9");
+            return true;
+        });
+        catalog=new FeedCatalog(catalog.Root);
+        var reclassified=catalog.ReadStructureEvent(ns.Id)!;
+        Verify(reclassified.Event.ReviewedAt!=null && reclassified.Event.Impact!=StructureImpact.None,
+            "version 9 migration updates classification and preserves ID and review");
+
+        var legacy=SchemaDiff.CompareLegacy(baseline.Profile,changed.Profile,null);
+        catalog.Use(s=>
+        {
+            s.Exec("INSERT INTO StructureComparisons VALUES($p0,$p1,NULL,$p2)",legacy.Previous.ToString(),legacy.Current.ToString(),FeedCatalog.Pack(legacy));
+            s.Exec(MappingChecks.DropMonitorTables+"PRAGMA user_version=8");
+            return true;
+        });
+        catalog=new FeedCatalog(catalog.Root);
+        var projection=catalog.ReadStructureMonitor(level with {CanonicalPath="price"},size:64);
+        Verify(projection.Summary is {Observations:1,LegacyTransitions:1} &&
+            projection.Summary.Differences==projection.Page.Rows.Count &&
+            projection.Page.Rows.Where(e=>e.Acquisition==null).All(e=>e.ObservedAt==null) &&
+            projection.Page.Rows.Any(e=>e.Acquisition!=null),"separate undated legacy transition count and filtered differences");
+        Console.WriteLine("PASS G3.1 hardening: both paths, review-preserving migration, legacy totals, readable paths and cursor");
+
+        async Task<(Acquisition Entry,StructureSnapshot Profile)> Observe(string xml)
+        {
+            await File.WriteAllTextAsync(source,xml);
+            var entry=await acquirer.AcquireAsync(feed.Id);
+            return (entry,await mapper.ProfileSnapshotAsync(feed.Id,entry.AcquisitionId!.Value));
+        }
+    }
     internal static async Task Run(string root,WorkerClient worker)
     {
         var catalog=new FeedCatalog(Path.Combine(root,"catalog"));
@@ -171,7 +254,7 @@ internal static class StructureMonitorChecks
         });
         var migrated=new FeedCatalog(catalog.Root);
         var projected=migrated.ReadStructureEvents(new(new([history.Id]),Review:StructureReviewFilter.All),size:64).Rows;
-        Verify(migrated.Use(s=>(long)s.One("PRAGMA user_version")!,false)==9 &&
+        Verify(migrated.Use(s=>(long)s.One("PRAGMA user_version")!,false)==10 &&
             projected.Where(e=>e.Acquisition!=null).Select(e=>e.Id).ToHashSet().SetEquals(previous) &&
             projected.Any(e=>e.Acquisition==null && e.ObservedAt==null && e.PreviousAcquisition==null),
             "version 8 projection preserves stable chronology plus undated legacy data");

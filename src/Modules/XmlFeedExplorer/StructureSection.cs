@@ -97,8 +97,8 @@ internal sealed class StructureSection : ExplorerSectionView
         importance=Box(Any<StructureImportance>("StructureImportanceFilter","Všechny závažnosti",StructurePresentation.Importance),185);
         kind=Box(Any<StructureChangeKind>("StructureKindFilter","Všechny druhy",StructurePresentation.Kind),205);
         impact=Box(Any<StructureImpact>("StructureImpactFilter","Všechny dopady",StructurePresentation.Impact),174);
-        path.Width=178;path.Dock=DockStyle.None;path.PlaceholderText="Kanonická cesta";
-        path.AccessibleName="Filtrovat kanonickou cestu";
+        path.Width=178;path.Dock=DockStyle.None;path.PlaceholderText="Cesta nebo název uzlu";
+        path.AccessibleName="Filtrovat čitelnou nebo kanonickou XML cestu";
         path.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;Apply();}};
         filters.Controls.AddRange([review,importance,kind,impact,path]);
         apply=Add(filters,"Použít filtr","StructureApply",96,Apply,true);
@@ -135,10 +135,18 @@ internal sealed class StructureSection : ExplorerSectionView
         events.KeyDown+=(_,e)=>{if(e.Control && e.KeyCode==Keys.C){e.SuppressKeyPress=true;CopyPaths();}};
 
         revisions=new("StructureRevisions","Dopady na konkrétní mapovací revize",r=>r.Revision,
-            [new("Revize",72,r=>$"r{r.Number}"),new("Role",359,r=>StructurePresentation.Role(r.Role)),
-             new("Dopad",255,r=>StructurePresentation.Impact(r.Impact)),new("Závažnost",128,r=>StructurePresentation.Importance(r.Importance)),
-             new("Sémantická pole",260,r=>string.Join(" · ",r.Fields.Select(FieldName)))]) {MultiSelect=false};
-        ExplorerUi.ColumnKeys(revisions,"revision","role","impact","severity","fields");
+            [new("Revize",68,r=>$"r{r.Number}"),new("Role",254,r=>StructurePresentation.Role(r.Role)),
+             new("Dopad před",210,r=>StructurePresentation.Impact(r.Before)),new("Závažnost",100,r=>StructurePresentation.Importance(r.Importance)),
+             new("Sémantická pole",173,r=>string.Join(" · ",r.Fields.Select(FieldName))),
+             new("Dopad po",212,r=>StructurePresentation.Impact(r.After))]) {MultiSelect=false};
+        ExplorerUi.ColumnKeys(revisions,"revision","role","impact","severity","fields","after-impact");
+        revisions.CellToolTipTextNeeded+=(_,e)=>
+        {
+            if(e.RowIndex<0 || e.ColumnIndex<0 || !revisions.TryItemAt(e.RowIndex,out var revision)) return;
+            var fields=e.ColumnIndex==2?revision.BeforeFields:e.ColumnIndex==5?revision.AfterFields:null;
+            e.ToolTipText=revisions[e.ColumnIndex,e.RowIndex].Value?.ToString()+
+                (fields is {Length:>0}?" · "+string.Join(", ",fields.Select(FieldName)):"");
+        };
         occurrences=new("StructurePathHistory","Doložené výskyty XML cesty",_=>Guid.NewGuid(),
             [new("Cesta",255,r=>CanonicalDisplay(r.CanonicalPath,namespaced:true)),new("První známý výskyt",158,r=>Date(r.First)),
              new("Poslední výskyt",158,r=>Date(r.Last)),new("První doložená absence",176,r=>Date(r.FirstAbsentAfterPresence)),
@@ -313,7 +321,7 @@ internal sealed class StructureSection : ExplorerSectionView
                 }
                 finally {filling=false;}
                 var totals=data.Summary;
-                summary.Text=$"Feedy {N(totals.Feeds)} · Pozorování {N(totals.Observations)} · Rozdíly {N(totals.Differences)} · Nezkontrolované {N(totals.Unreviewed)}"+
+                summary.Text=$"Feedy {N(totals.Feeds)} · Pozorování s akvizicí {N(totals.Observations)} · Starší přechody {N(totals.LegacyTransitions)} · Rozdíly {N(totals.Differences)} · Nezkontrolované {N(totals.Unreviewed)}"+
                     $"\nKritické {N(totals.Critical)} · Upozornění {N(totals.Warnings)} · Informace {N(totals.Information)} · Neurčený dopad {N(totals.Unknown)}";
                 status.Text=$"Strana {page+1} · {N(data.Page.Rows.Count)} z {N(totals.Differences)} změn splňujících filtr";
                 if(!same) Selection();

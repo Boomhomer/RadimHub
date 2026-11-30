@@ -30,10 +30,11 @@ public sealed record StructureMonitorCursor(long Observed,long Sequence,Guid Id)
 public sealed record StructureMonitorPage(IReadOnlyList<StructureEvent> Rows,StructureMonitorCursor? Next);
 public sealed record StructureMonitorResult(StructureMonitorPage Page,StructureMonitorSummary Summary);
 public sealed record StructureMonitorSummary(long Feeds,long Observations,long Differences,long Unreviewed,long Critical,
-    long Warnings,long Information,long Unknown);
+    long Warnings,long Information,long Unknown,long LegacyTransitions=0);
 public sealed record FeedStructureAlert(long Unreviewed,long Critical,StructureImportance? Highest,DateTimeOffset? LastObserved);
 public sealed record StructureRevisionImpact(Guid Revision,int Number,StructureRevisionRole Role,bool Confirmed,
-    StructureImpact Impact,StructureImportance Importance,Guid[] Fields);
+    StructureImpact Impact,StructureImportance Importance,Guid[] Fields,StructureImpact Before=StructureImpact.None,
+    StructureImpact After=StructureImpact.None,Guid[]? BeforeFields=null,Guid[]? AfterFields=null);
 public sealed record StructurePathOccurrence(Guid Acquisition,Guid Structure,DateTimeOffset AcquiredAt,DateTimeOffset ObservedAt);
 public sealed record StructurePathHistory(string CanonicalPath,StructurePathOccurrence? First,StructurePathOccurrence? Last,
     StructurePathOccurrence? FirstAbsentAfterPresence,StructurePathOccurrence? Returned,bool Limited);
@@ -115,17 +116,45 @@ public sealed partial class FeedCatalog
     private static void ClearStructureEvents(Session s,string acquisition,int algorithm)=>
         s.Exec("DELETE FROM StructureMonitorEvents WHERE acquisition=$p0 AND algorithm=$p1",acquisition,algorithm);
 
-    private static void ProjectStructureEvents(Session s,StructureSnapshot previous,StructureSnapshot current,Guid? predecessor,
-        Guid? acquisition,long sequence)
+    private static void MigrateStructureImpact(Session s)
     {
-        if(acquisition is Guid id)
+        long after=0;
+        while(true)
+        {
+            using var query=s.Command("""
+                SELECT e.rowid,e.previous,e.current,e.predecessor,e.acquisition,e.sequence FROM StructureMonitorEvents e
+                WHERE e.rowid>$p0 AND e.beforePath<>e.afterPath AND e.rowid=(
+                    SELECT min(c.rowid) FROM StructureMonitorEvents c WHERE c.acquisition IS e.acquisition
+                    AND c.previous=e.previous AND c.current=e.current AND c.beforePath<>c.afterPath)
+                ORDER BY e.rowid LIMIT 64
+                """,after);
+            var batch=new List<(Guid Previous,Guid Current,Guid? Predecessor,Guid? Acquisition,long Sequence)>();
+            using(var rows=query.ExecuteReader())
+            while(rows.Read())
+            {
+                after=rows.GetInt64(0);
+                batch.Add((rows.GetGuid(1),rows.GetGuid(2),rows.IsDBNull(3)?null:rows.GetGuid(3),
+                    rows.IsDBNull(4)?null:rows.GetGuid(4),rows.GetInt64(5)));
+            }
+            if(batch.Count==0) break;
+            foreach(var edge in batch)
+                ProjectStructureEvents(s,Snapshot(s,edge.Previous),Snapshot(s,edge.Current),
+                    edge.Predecessor,edge.Acquisition,edge.Sequence,pairedOnly:true);
+        }
+        s.Exec("PRAGMA user_version=10");
+    }
+
+    private static void ProjectStructureEvents(Session s,StructureSnapshot previous,StructureSnapshot current,Guid? predecessor,
+        Guid? acquisition,long sequence,bool pairedOnly=false)
+    {
+        if(!pairedOnly && acquisition is Guid id)
             s.Exec("DELETE FROM StructureMonitorEvents WHERE acquisition=$p0 AND algorithm=$p1 AND predecessor IS NOT $p2",
                 id.ToString(),current.Algorithm,predecessor?.ToString());
         if(previous.Id==current.Id) return;
         long observed=Stamp(ReadStructureOccurrence(s,acquisition,current.Algorithm)?.ObservedAt);
         var oldPaths=previous.Paths.ToDictionary(x=>x.Path.Canonical,StringComparer.Ordinal);
         var newPaths=current.Paths.ToDictionary(x=>x.Path.Canonical,StringComparer.Ordinal);
-        var revisions=StructureContexts(s,current.FeedId,acquisition,current.Algorithm);
+        var revisions=StructureContexts(s,current.FeedId,acquisition,current.Algorithm,predecessor);
         using var insert=s.Command("""
             INSERT INTO StructureMonitorEvents VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8,NULL,$p9,$p10,$p11,$p12,$p13,$p14,$p15)
             ON CONFLICT(id) DO UPDATE SET importance=excluded.importance,impact=excluded.impact
@@ -134,6 +163,7 @@ public sealed partial class FeedCatalog
         insert.Prepare();
         foreach(var change in SchemaDiff.Compare(previous,current).Changes)
         {
+            if(pairedOnly && (change.Before==null || change.After==null || change.Before==change.After)) continue;
             PathStatistics? old=change.Before is {} before?oldPaths[before]:null;
             PathStatistics? next=change.After is {} after?newPaths[after]:null;
             if((old??next)?.Path.Kind is not (NodeKind.Element or NodeKind.Attribute)) continue;
@@ -183,7 +213,7 @@ public sealed partial class FeedCatalog
     private sealed record MonitorRevision(MappingRevision Revision,StructureRevisionRole Role,Guid[] Keys,
         IReadOnlyDictionary<Guid,string[]> Dependencies,IReadOnlyDictionary<Guid,string[]> Units,IReadOnlyDictionary<Guid,string> Paths);
 
-    private static MonitorRevision[] StructureContexts(Session s,Guid feed,Guid? acquisition,int algorithm)
+    private static MonitorRevision[] StructureContexts(Session s,Guid feed,Guid? acquisition,int algorithm,Guid? predecessor=null)
     {
         string id=feed.ToString();
         var roles=new Dictionary<Guid,StructureRevisionRole>();
@@ -194,10 +224,10 @@ public sealed partial class FeedCatalog
         Add(policy.RevisionId,StructureRevisionRole.UpdatePolicy);
         Add(Latest(true),StructureRevisionRole.LatestConfirmed);
         Add(Latest(false),StructureRevisionRole.Draft);
-        if(acquisition!=null)
+        foreach(var observation in new[]{predecessor,acquisition}.OfType<Guid>())
             foreach(string context in s.Strings("""
                 SELECT revision FROM ObservationRevisions WHERE acquisition=$p0 AND algorithm=$p1 ORDER BY revision LIMIT 12
-                """,acquisition.ToString(),algorithm)) Add(Guid.Parse(context),StructureRevisionRole.Observation);
+                """,observation.ToString(),algorithm)) Add(Guid.Parse(context),StructureRevisionRole.Observation);
 
         var revisions=new List<MonitorRevision>();
         foreach(var (revisionId,role) in roles)
@@ -230,52 +260,53 @@ public sealed partial class FeedCatalog
     private static StructureRevisionImpact[] RevisionImpacts(MonitorRevision[] revisions,StructureChangeKind kind,
         PathStatistics? old,PathStatistics? next,bool complete)
     {
-        bool removal=kind is StructureChangeKind.ElementRemoved or StructureChangeKind.AttributeRemoved or StructureChangeKind.RecordPath;
+        bool removal=kind is StructureChangeKind.ElementRemoved or StructureChangeKind.AttributeRemoved;
         bool range=kind==StructureChangeKind.Multiplicity;
         bool hint=kind is StructureChangeKind.PossibleMove or StructureChangeKind.PossibleRename;
-        string path=(old??next)!.Path.Canonical;
-        string branch=path+"/";
         var affected=new List<StructureRevisionImpact>();
         foreach(var entry in revisions)
         {
             var revision=entry.Revision;
-            var flags=StructureImpact.None;
-            var fields=new List<Guid>();
-            bool critical=false;
-            if(Related(revision.Plan.RecordPath))
-            {
-                flags|=StructureImpact.RecordPath;
-                critical=removal;
-            }
-            foreach(var binding in revision.Plan.Fields)
-            {
-                Guid id=binding.FieldId;
-                bool mapped=entry.Dependencies[id].Any(Related);
-                bool units=entry.Units.TryGetValue(id,out var unitPaths) && unitPaths.Any(Related);
-                if(!mapped && !units) continue;
-                fields.Add(id);
-                if(units) flags|=StructureImpact.UnitContext;
-                if(!mapped) continue;
-                flags|=StructureImpact.UsedPath;
-                bool required=binding.Required || binding.Minimum>0 || binding.Policy==Multiplicity.ExactlyOne;
-                bool key=entry.Keys.Contains(id);
-                flags|=required?StructureImpact.Required:StructureImpact.Optional;
-                if(key) flags|=StructureImpact.Identity;
-                if(range)
-                {
-                    flags|=StructureImpact.Multiplicity;
-                    critical|=next!=null && (required || key) && entry.Paths[id]==path &&
-                        MappingRules.HasObservedCardinalityConflict(revision.Plan.RecordPath,binding,next);
-                }
-                if(removal && (required || key)) critical=true;
-            }
+            var before=EvaluateSide(old,entry,removal,range:false);
+            var after=EvaluateSide(next,entry,removal:false,range);
+            var flags=before.Flags|after.Flags;
+            bool critical=before.Critical||after.Critical;
             var importance=critical && complete && revision.Confirmed!=null?StructureImportance.Critical:
                 flags==StructureImpact.None?StructureImportance.Information:
                 hint || removal && !complete?StructureImportance.Unknown:StructureImportance.Warning;
-            affected.Add(new(revision.RevisionId,revision.Number,entry.Role,revision.Confirmed!=null,flags,importance,fields.ToArray()));
+            affected.Add(new(revision.RevisionId,revision.Number,entry.Role,revision.Confirmed!=null,flags,importance,
+                before.Fields.Concat(after.Fields).Distinct().ToArray(),before.Flags,after.Flags,before.Fields,after.Fields));
         }
         return affected.ToArray();
+    }
 
+    private static (StructureImpact Flags,bool Critical,Guid[] Fields) EvaluateSide(PathStatistics? evidence,MonitorRevision entry,
+        bool removal,bool range)
+    {
+        if(evidence==null) return (StructureImpact.None,false,[]);
+        string path=evidence.Path.Canonical,branch=path+"/";
+        bool record=Related(entry.Revision.Plan.RecordPath);
+        var flags=record?StructureImpact.RecordPath:StructureImpact.None;
+        bool critical=record && removal;
+        var fields=new List<Guid>();
+        foreach(var binding in entry.Revision.Plan.Fields)
+        {
+            Guid id=binding.FieldId;
+            bool mapped=entry.Dependencies[id].Any(Related);
+            bool units=entry.Units.TryGetValue(id,out var unitPaths) && unitPaths.Any(Related);
+            if(!mapped && !units) continue;
+            fields.Add(id);
+            if(units) flags|=StructureImpact.UnitContext;
+            if(!mapped) continue;
+            bool required=binding.Required || binding.Minimum>0 || binding.Policy==Multiplicity.ExactlyOne;
+            bool key=entry.Keys.Contains(id);
+            flags|=StructureImpact.UsedPath|(required?StructureImpact.Required:StructureImpact.Optional);
+            if(key) flags|=StructureImpact.Identity;
+            if(range) flags|=StructureImpact.Multiplicity;
+            if(required || key) critical|=removal || range && entry.Paths[id]==path &&
+                MappingRules.HasObservedCardinalityConflict(entry.Revision.Plan.RecordPath,binding,evidence);
+        }
+        return (flags,critical,fields.ToArray());
         bool Related(string target)=>target==path || target.StartsWith(branch,StringComparison.Ordinal);
     }
 

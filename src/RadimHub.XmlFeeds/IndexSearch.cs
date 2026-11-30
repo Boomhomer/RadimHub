@@ -129,20 +129,8 @@ public sealed partial class FeedCatalog
     {
         // Namespace URIs can contain '/'. Walk the length-prefixed expanded names.
         var rest=canonical.AsSpan();
-        while (!rest.IsEmpty && rest[0]=='/')
+        while (CanonicalXmlPath.TryReadSegment(ref rest,out var kind,out _,out _))
         {
-            rest=rest[1..];
-            int colon=rest.IndexOf(':');
-            if (colon<1) return false;
-            var kind=rest[..colon];
-            rest=rest[(colon+1)..];
-            for(int i=0;i<2;i++)
-            {
-                colon=rest.IndexOf(':');
-                if (colon<=0 || !int.TryParse(rest[..colon],System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture,out int size) || size>rest.Length-colon-1) return false;
-                rest=rest[(colon+1+size)..];
-            }
             if (rest.IsEmpty) return kind is "Element" or "Attribute" ||
                 mode==IndexMode.Selective && kind is "Text" or "Whitespace" or "CData";
             if (!kind.SequenceEqual("Element")) return false;
