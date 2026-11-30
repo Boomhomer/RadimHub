@@ -422,6 +422,7 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         {
             "Meaning"=>"jiná historická definice", "UnitTarget"=>"jiný cíl převodu", "UnknownUnitTarget"=>"neznámá cílová jednotka",
             "HistoricalUnit"=>"historická nebo nedoložená jednotka",
+            "UnitEvidenceUnavailable"=>"provenance přesahuje dostupný výřez",
             "AssumedUnit"=>"ruční předpoklad, výchozí nebo přepsaná jednotka", "PriceBasis"=>"chybí měna, daňový nebo množstevní základ",
             "PriceMismatch"=>"jiný základ ceny", "InvalidNumber"=>"neplatné nebo nepřesné číslo", "Limited"=>"hodnoty jsou omezené",
             "DifferenceOverflow"=>"rozdíl je mimo rozsah", "ZeroReference" or "ZeroGroup"=>"nulový základ pro procenta",

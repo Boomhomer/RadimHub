@@ -111,10 +111,10 @@ internal static class QualityRules
             if(ComparisonRules.IsPhysical(field))
             {
                 if(rule.Raw || field.EffectiveTarget is not {} target) return ([],"UnknownUnitTarget",true);
-                if(data!.Units.Count!=items.Count || data.Units.Any(u=>u?.SourceUnit==null ||
-                    u.Origin==UnitOrigin.Undetermined)) return ([],"UnknownUnit",true);
                 var proof=ComparisonRules.PhysicalProof(target,data!,rule.AllowHistorical,rule.AllowAssumed);
-                contextValues.AddRange(proof.Origins.Select(o=>o.ToString()));
+                contextValues.AddRange(proof.Origins.Select(o=>o==UnitOrigin.Undetermined?"HistoricalWithoutProof":o.ToString()));
+                if(data!.Units.Any(u=>u!=null && u.InterpretationVersion!=UnitNormalization.InterpretationVersion))
+                    contextValues.Add("HistoricalProof");
                 if(proof.Unit!=null) contextValues.Add(proof.Unit);
                 if(proof.Error!=null) return ([],proof.Error,true);
                 conditional|=proof.Conditional;
@@ -150,6 +150,7 @@ internal static class QualityRules
                 for(int i=value.Length-2,weight=3;i>=0;i--,weight=4-weight) sum+=(value[i]-'0')*weight;
                 return (10-sum%10)%10==value[^1]-'0'?null:"GtinCheck";
             }
+            case QualityFormat.Number: return ComparisonRules.Parse(text,out _) ? null : "InvalidNumber";
             case QualityFormat.Kn8: return text.Length==8 && text.All(char.IsAsciiDigit)?null:"Kn8Format";
             case QualityFormat.Country:
                 if(text.Length!=2 || text.Any(c=>c is < 'A' or > 'Z')) return "CountryFormat";

@@ -56,6 +56,9 @@ internal sealed class ComparisonValues
     public List<UnitProvenance?> Units { get; init; } = [];
     public bool OriginalLimited { get; set; }
     public bool InterpretedLimited { get; set; }
+    public QualityValueCoverage OriginalCoverage { get; set; }
+    public QualityValueCoverage InterpretedCoverage { get; set; }
+    public bool UnitEvidenceUnavailable { get; set; }
 }
 
 internal sealed record ComparisonInput(long Ordinal,long Occurrence,Dictionary<Guid,ComparisonValues> Values);

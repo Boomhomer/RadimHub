@@ -2,11 +2,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using RadimHub.XmlProcessing;
 
 namespace RadimHub.XmlFeeds;
 
 public enum QualityKind { Required, NonBlank, MinLength, MaxLength, Allowed, Forbidden, Range, Format, Relation, Unique, Gallery }
-public enum QualityFormat { Identifier, Gtin, Kn8, Country, Currency, Url }
+public enum QualityFormat { Identifier, Gtin, Kn8, Country, Currency, Url, Number }
 public enum QualityOperator { Equal, NotEqual, Less, LessOrEqual, Greater, GreaterOrEqual }
 public enum QualitySign { Any, NonNegative, Positive }
 public enum QualitySeverity { Error, Warning, Information }
@@ -14,6 +15,8 @@ public enum QualityCertainty { Proven, Conditional, Unavailable }
 public enum QualityFieldCoverage { Indexed, Unmapped, Unindexed, DifferentMeaning }
 public enum DuplicateKind { WithinFeed, AcrossFeeds }
 public enum QualityDimension { Feed, Rule, Field, Severity, Coverage }
+[Flags]
+public enum QualityValueCoverage { Complete=0, Truncated=1, Omitted=2, Unknown=4, Missing=8, Empty=16 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record QualityRule(Guid Id,string Name,QualityKind Kind,Guid[] Fields,QualitySeverity Severity=QualitySeverity.Warning,
@@ -46,7 +49,7 @@ public sealed record QualityConfiguration(int Version,QualityRule[] Rules)
 
     public void Validate()
     {
-        if(Version!=1 || Rules is not {Length:<=128} || Rules.Any(r=>r==null || QualityPresets.Invalid(r)!=null) ||
+        if(Version!=1 || Rules is not {Length:<=128} || Rules.Any(r=>r==null || !QualityPresets.SafeShape(r)) ||
             Rules.Select(r=>r.Id).Distinct().Count()!=Rules.Length) throw new InvalidDataException("QualityConfiguration");
     }
 }
@@ -57,18 +60,26 @@ public sealed record QualitySource(Guid Feed,string Name,SearchOrigin? Origin,IR
     bool Searchable,bool Older,bool Candidate,bool Review,long Records=0,bool Exhausted=false,long MissingKey=0,long AmbiguousKey=0,
     long RepeatedIdentifier=0,long LimitedKey=0);
 public sealed record QualitySummary(int Feeds,int ReadFeeds,long Records,int Rules,long Evaluated,long Errors,long Warnings,
-    long Information,long Conditional,long Unavailable,long AffectedRecords,long WithinGroups,long CrossGroups,string? InputLimit,string? ResultLimit);
+    long Information,long Conditional,long Unavailable,long AffectedRecords,long WithinGroups,long CrossGroups,string? InputLimit,string? ResultLimit,
+    QualityFindingCounts? Availability=null,bool FindingsLowerBound=false);
+public sealed record QualityFindingCounts(long Known,long Stored,long Unavailable,long StoredUnavailable,long HiddenUnavailable)
+{
+    public long Omitted=>Known-Stored;
+    public long OmittedUnavailable=>Unavailable-StoredUnavailable-HiddenUnavailable;
+}
 public sealed record QualityAggregate(QualityDimension Dimension,string Key,Guid? Field,string Label,long Evaluated,long Passed,long Findings,
-    long Conditional,long Unavailable);
+    long Conditional,long Unavailable,QualityFindingCounts? Availability=null,bool FindingsLowerBound=false);
 public sealed record QualityQuery(Guid? Feed=null,Guid? Rule=null,QualitySeverity? Severity=null,Guid? Field=null,
     QualityCertainty? Certainty=null,string? Identity=null);
-public sealed record QualityRecord(SearchRecord Record,string Path,long Occurrence,string? Identity,string[] OriginalIdentifiers);
+public sealed record QualityRecord(SearchRecord Record,string Path,long Occurrence,string? Identity,string[] OriginalIdentifiers,
+    QualityValueCoverage IdentifierCoverage=QualityValueCoverage.Complete);
 public sealed record QualityRecordMember(long Cursor,string FeedName,QualityRecord Record);
 public sealed record QualityFinding(long Cursor,Guid Rule,string RuleName,QualitySeverity Severity,QualityCertainty Certainty,
     Guid Feed,Guid Field,QualityRecord? Record,string? Identity,string Code,string[] Original,string[] Interpreted,long? Group=null,
-    string? Expected=null,string[]? Context=null,Guid[]? Fields=null);
+    string? Expected=null,string[]? Context=null,Guid[]? Fields=null,
+    QualityValueCoverage OriginalCoverage=QualityValueCoverage.Complete,QualityValueCoverage InterpretedCoverage=QualityValueCoverage.Complete);
 public sealed record QualityGroup(long Cursor,Guid? Rule,DuplicateKind Kind,string Identity,Guid? Feed,long Records,int Feeds,bool Complete);
-public sealed record QualityPage<T>(IReadOnlyList<T> Rows,long? Next);
+public sealed record QualityPage<T>(IReadOnlyList<T> Rows,long? Next,long? Available=null);
 
 public static class QualityPresets
 {
@@ -117,7 +128,7 @@ public static class QualityPresets
 
     public static string? Invalid(QualityRule rule,SemanticSchema? schema=null)
     {
-        if(rule.Id==Guid.Empty || string.IsNullOrWhiteSpace(rule.Name) || rule.Name.Length>160 || rule.Name.Any(char.IsControl) ||
+        if(!SafeShape(rule) || string.IsNullOrWhiteSpace(rule.Name) ||
             !Enum.IsDefined(rule.Kind) || !Enum.IsDefined(rule.Severity) || !Enum.IsDefined(rule.Format) ||
             !Enum.IsDefined(rule.Sign) || !Enum.IsDefined(rule.Operator) || rule.Fields is not {Length:>=1 and <=4} ||
             rule.Fields.Contains(Guid.Empty) || rule.Fields.Distinct().Count()!=rule.Fields.Length ||
@@ -131,15 +142,57 @@ public static class QualityPresets
             rule.Kind==QualityKind.Format && rule.Format==QualityFormat.Country && rule.Values is {Length:>0} &&
                 string.IsNullOrWhiteSpace(rule.CodeListVersion) ||
             rule.CodeListVersion?.Length>80 || InvalidPrice(rule.Price) || InvalidPrice(rule.OtherPrice)) return "InvalidRule";
+        bool range=rule.Kind==QualityKind.Range,relation=rule.Kind==QualityKind.Relation,format=rule.Kind==QualityKind.Format;
+        if(!range && (rule.Sign!=QualitySign.Any || rule.Min!=null || rule.Max!=null || rule.Integer || rule.DecimalPlaces!=null) ||
+            !range && !relation && (rule.AllowAssumed || rule.AllowHistorical) || !relation &&
+            (rule.Operator!=QualityOperator.GreaterOrEqual || rule.Price!=null || rule.OtherPrice!=null) ||
+            !format && rule.Format!=QualityFormat.Identifier ||
+            (!format || rule.Format!=QualityFormat.Gtin) && rule.GtinLengths is {Length:>0} ||
+            rule.Length!=null && rule.Kind is not (QualityKind.MinLength or QualityKind.MaxLength) && (!format || rule.Format!=QualityFormat.Identifier) ||
+            rule.Values is {Length:>0} && rule.Kind is not (QualityKind.Allowed or QualityKind.Forbidden) && (!format || rule.Format!=QualityFormat.Country) ||
+            rule.CodeListVersion!=null && (!format || rule.Format!=QualityFormat.Country) ||
+            rule.Kind==QualityKind.Unique && (rule.RequireValue || rule.NoEdgeSpace || rule.MaxOccurrences!=null))
+            return "InvalidRuleParameters";
+        if(format && rule.Format==QualityFormat.Number && !rule.Raw) return "NumericSyntaxRequiresRaw";
         if(schema!=null)
         {
             var fields=rule.Fields.Select(id=>schema.Fields.FirstOrDefault(f=>f.Id==id)).ToArray();
             if(fields.Any(f=>f==null)) return "MissingRuleField";
-            if(rule.Kind==QualityKind.Unique && fields.Any(f=>f!.Type!=RadimHub.XmlProcessing.Interpretation.Text)) return "InvalidIdentityField";
-            if(rule.Kind==QualityKind.Relation && fields.Any(f=>f!.Type!=RadimHub.XmlProcessing.Interpretation.Number)) return "InvalidNumericField";
+            var incompatible=fields.Select(f=>FieldError(rule.Kind,rule.Format,f!)).FirstOrDefault(error=>error!=null);
+            if(incompatible!=null) return incompatible;
+            var left=fields[0]!;
+            bool physical=ComparisonRules.IsPhysical(left);
+            if((range || relation) && physical && rule.Raw) return "PhysicalRuleRequiresInterpretation";
+            if((rule.AllowHistorical || rule.AllowAssumed) && !physical) return "InvalidUnitParameters";
+            if(relation)
+            {
+                var right=fields[1]!;
+                if(physical!=ComparisonRules.IsPhysical(right) ||
+                    (physical ? left.EffectiveTarget==null || left.EffectiveTarget!=right.EffectiveTarget :
+                    left.Category!=right.Category || left.Unit!=right.Unit)) return "IncompatibleNumericFields";
+                if((rule.Price!=null || rule.OtherPrice!=null) && left.Category!="price") return "InvalidPriceParameters";
+            }
         }
         return null;
     }
+
+    public static string? FieldError(QualityKind kind,QualityFormat format,SemanticField field)=>kind switch
+    {
+        QualityKind.Range or QualityKind.Relation when field.Type!=Interpretation.Number=>"InvalidNumericField",
+        QualityKind.Format when format==QualityFormat.Number && field.Type!=Interpretation.Number=>"InvalidNumericField",
+        QualityKind.Unique when field.Type!=Interpretation.Text=>"InvalidIdentityField",
+        QualityKind.Format when format!=QualityFormat.Number && field.Type!=Interpretation.Text=>"InvalidIdentifierField",
+        QualityKind.Gallery when field.Type!=Interpretation.Text || !field.Multiple=>"InvalidGalleryField",
+        _=>null
+    };
+
+    public static bool PhysicalField(SemanticField field)=>ComparisonRules.IsPhysical(field);
+
+    internal static bool SafeShape(QualityRule rule)=>rule.Id!=Guid.Empty && rule.Name is {Length:<=160} &&
+        !rule.Name.Any(char.IsControl) && rule.Fields is {Length:<=4} && (rule.Values?.Length??0)<=256 &&
+        rule.Values?.Any(v=>v is not {Length:>0 and <=256} || v.Any(char.IsControl))!=true &&
+        (rule.GtinLengths?.Length??0)<=4 && (rule.CodeListVersion?.Length??0)<=80 &&
+        !InvalidPrice(rule.Price) && !InvalidPrice(rule.OtherPrice);
 
     internal static bool InvalidPrice(ComparisonPriceContext? context)=>
         new[]{context?.AssumeTaxBasis,context?.AssumeQuantityBasis,context?.AssumeCurrency}.OfType<string>().Any(s=>s.Length>64 || s.Any(char.IsControl));

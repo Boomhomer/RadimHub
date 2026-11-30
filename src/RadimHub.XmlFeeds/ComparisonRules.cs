@@ -196,9 +196,13 @@ internal static class ComparisonRules
     internal static (string? Error,string? Unit,UnitOrigin[] Origins,bool Conditional) PhysicalProof(UnitTarget target,ComparisonValues data,
         bool allowHistorical,bool allowAssumed)
     {
-        var origins=data.Units.Select(u=>u?.Origin??UnitOrigin.Undetermined).Distinct().ToArray();
-        var symbol=PhysicalUnits.Find(target.UnitId)?.Symbol;
-        if(data.Units.Any(p=>p!=null && (p.TargetUnit!=target.UnitId || PhysicalUnits.Find(p.SourceUnit)?.Quantity!=target.Quantity)))
+        var origins=data.Interpreted.Select((_,i)=>i<data.Units.Count?data.Units[i]?.Origin??UnitOrigin.Undetermined:UnitOrigin.Undetermined).Distinct().ToArray();
+        var unit=PhysicalUnits.Find(target.UnitId);
+        var symbol=unit?.Symbol;
+        if(data.InterpretedLimited || data.UnitEvidenceUnavailable)
+            return ("UnitEvidenceUnavailable",symbol,origins,false);
+        if(unit?.Quantity!=target.Quantity || data.Units.Any(p=>p!=null &&
+            (p.TargetUnit!=target.UnitId || PhysicalUnits.Find(p.SourceUnit)?.Quantity!=target.Quantity || p.Origin==UnitOrigin.Undetermined)))
             return ("UnitTarget",symbol,origins,false);
         bool historical=data.Units.Count!=data.Interpreted.Count || data.Units.Any(p=>p?.InterpretationVersion!=UnitNormalization.InterpretationVersion ||
             SearchValue.ClassifyUnit(p)==SearchNormalizationStatus.Unproven);

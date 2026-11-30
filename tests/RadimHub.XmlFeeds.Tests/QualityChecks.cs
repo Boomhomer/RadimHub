@@ -10,6 +10,105 @@ internal static class QualityChecks
         if(!condition) throw new InvalidDataException(statement);
     }
 
+
+    internal static async Task Harden(string root,WorkerClient worker)
+    {
+        var fixture=ComparisonChecks.Setup(root,worker);
+        var schema=fixture.Catalog.ReadSemanticSchema();
+        Guid Field(string name)=>fixture.Id(name);
+        QualityRule Rule(QualityKind kind,params string[] keys)=>new(Guid.NewGuid(),string.Join(" ",keys),kind,keys.Select(Field).ToArray());
+        var numeric=Rule(QualityKind.Range,"net_height") with {Min=2};
+        var validSyntax=Rule(QualityKind.Format,"net_height") with {Format=QualityFormat.Number,Raw=true};
+        var legacy=Rule(QualityKind.Range,"name") with {Min=2};
+        Verify(QualityPresets.Invalid(legacy,schema)=="InvalidNumericField" && QualityPresets.Invalid(validSyntax,schema)==null &&
+            QualityPresets.Invalid(validSyntax with {Raw=false},schema)=="NumericSyntaxRequiresRaw" &&
+            QualityPresets.Invalid(numeric with {Format=QualityFormat.Gtin},schema)=="InvalidRuleParameters" &&
+            QualityPresets.Invalid(Rule(QualityKind.Gallery,"name"),schema)=="InvalidGalleryField" &&
+            QualityPresets.Invalid(Rule(QualityKind.Relation,"net_height","net_weight"),schema)=="IncompatibleNumericFields",
+            "G2.1 shape, parameter, field and relation validation");
+        var loaded=QualityConfiguration.Read(new QualityConfiguration(1,[legacy]).Write()).Rules.Single();
+        Verify(loaded.Id==legacy.Id && QualityPresets.Invalid(loaded,schema)=="InvalidNumericField" &&
+            QualityConfiguration.Read(new QualityConfiguration(1,[loaded with {Enabled=false}]).Write()).Rules.Single().Enabled==false,
+            "G2.1 legacy invalid rule can be loaded and disabled without changing its ID");
+
+        var relation=Rule(QualityKind.Relation,"gross_weight","net_weight");
+        var fieldMap=schema.Fields.ToDictionary(f=>f.Id);
+        var source=new QualitySource(Guid.NewGuid(),"fixture",null,fieldMap.Keys.ToDictionary(x=>x,_=>QualityFieldCoverage.Indexed),true,false,false,false);
+        var values=new ComparisonInput(1,1,[]);
+        var gross=new ComparisonValues {Original=["1"],Interpreted=["1"],Units=[null]};
+        var net=new ComparisonValues {Original=["1.5"],Interpreted=["1.5"],Units=[new(0,0,["kg"],"kg",UnitOrigin.Declared,"kg",null)
+            {InterpretationVersion=UnitNormalization.InterpretationVersion}]};
+        values.Values.Add(Field("gross_weight"),gross);
+        values.Values.Add(Field("net_weight"),net);
+        values.Values.Add(Field("net_height"),new() {Original=["0.85"],Interpreted=["0.85"]});
+        var availability=fieldMap.Keys.ToDictionary(x=>x,_=>ComparisonFieldCoverage.Indexed);
+        QualityEvaluation Evaluate(QualityRule rule)=>QualityRules.Evaluate(rule,fieldMap,source,values,new(),availability);
+        var target=fieldMap[Field("gross_weight")].EffectiveTarget!;
+        Verify(Evaluate(relation).Code=="HistoricalUnit" && ComparisonRules.PhysicalProof(target,gross,false,false).Error=="HistoricalUnit" &&
+            Evaluate(relation with {AllowHistorical=true}) is {Code:"Relation",Certainty:QualityCertainty.Conditional,Context:var context} &&
+            context!.Contains("HistoricalWithoutProof") && ComparisonRules.PhysicalProof(target,gross,true,false).Conditional &&
+            Evaluate(validSyntax).Code==null,"G2.1 shared historical decision and valid raw numeric syntax");
+        gross.UnitEvidenceUnavailable=true;
+        Verify(Evaluate(relation with {AllowHistorical=true}).Code=="UnitEvidenceUnavailable","G2.1 omitted proof cannot be assumed historical");
+        gross.UnitEvidenceUnavailable=false;
+        gross.Units[0]=net.Units[0]! with {SourceUnit="m"};
+        Verify(Evaluate(relation with {AllowHistorical=true}).Code=="UnitTarget","G2.1 incompatible units remain unavailable");
+
+        var certain=new ComparisonValues {Original=["001"],Interpreted=["1"]};
+        var reduced=QualitySession.Bounded([certain],true,limit:2);
+        var shortSet=QualitySession.Bounded([new() {Original=["a","b"],Interpreted=["a","b"]}],true,occurrences:1);
+        Verify(reduced is {Coverage:QualityValueCoverage.Truncated,Values:["00"]} && shortSet.Coverage==QualityValueCoverage.Omitted &&
+            QualitySession.Bounded([certain],false).Coverage==QualityValueCoverage.Complete &&
+            QualitySession.Bounded([new() {Original=[""]}],true).Coverage==QualityValueCoverage.Empty &&
+            QualitySession.Bounded([],true).Coverage==QualityValueCoverage.Missing &&
+            QualitySession.Bounded([],true,unknown:true).Coverage==QualityValueCoverage.Unknown,
+            "G2.1 evidence categories and exact boundary");
+
+        string xml="<feed>"+string.Concat(new[]{2600,4500,8}.Select(n=>
+            $"<r><e>001</e><n>{new string('A',n)}</n><h>1</h></r>"))+"</feed>";
+        var input=await fixture.Add("Historický feed","feed","r",xml,legacy:true);
+        var scope=new FeedScope([input.Feed]);
+        var identity=new[]{Field("gtin")};
+        var unique=Rule(QualityKind.Unique,"gtin") with {Raw=true};
+        var hidden=Rule(QualityKind.Range,"stock") with {ReportUnavailable=false};
+        var request=new QualityRequest(scope,identity,[unique,hidden]);
+        await using(var limited=QualitySession.Run(fixture.Catalog,request,null,default,new(Findings:1,Batch:1)))
+        {
+            var summary=limited.Summary;
+            var rows=limited.Findings(new(Rule:unique.Id),size:1);
+            Verify(summary is {Records:3,Evaluated:3,AffectedRecords:3,InputLimit:null,ResultLimit:"Findings",FindingsLowerBound:false,
+                Availability:{Known:3,Stored:1,Omitted:2,Unavailable:3,HiddenUnavailable:3,OmittedUnavailable:0}} &&
+                rows is {Available:1,Next:null} && rows.Rows.Single().OriginalCoverage==QualityValueCoverage.Complete &&
+                limited.Findings(new(Certainty:QualityCertainty.Unavailable)).Available==0,
+                "G2.1 complete input and known unique counts beyond retained detail");
+            foreach(var dimension in new[]{QualityDimension.Feed,QualityDimension.Rule,QualityDimension.Field,QualityDimension.Severity})
+            {
+                var breakdown=limited.Aggregates(dimension);
+                Verify(breakdown.Sum(a=>a.Availability!.Stored)==1 && breakdown.Sum(a=>a.Availability!.Omitted)==2 &&
+                    breakdown.Sum(a=>a.Availability!.HiddenUnavailable)==3,"G2.1 availability aggregate "+dimension);
+            }
+        }
+        await using(var partial=QualitySession.Run(fixture.Catalog,request,null,default,new(Records:1,Batch:1)))
+            Verify(partial.Summary is {FindingsLowerBound:true,InputLimit:"Records",Evaluated:0},"G2.1 partial uniqueness and lower bound");
+
+        var text=Rule(QualityKind.MaxLength,"name") with {Length=3};
+        await using(var run=fixture.Catalog.CheckQuality(new(scope,identity,[text,numeric with {AllowHistorical=true}])))
+        {
+            var findings=run.Findings().Rows;
+            Verify(findings.Count(x=>x.Rule==numeric.Id && x.Certainty==QualityCertainty.Conditional)==3 &&
+                findings.Any(x=>x.Rule==text.Id && x.Certainty==QualityCertainty.Proven &&
+                    x.OriginalCoverage==QualityValueCoverage.Truncated && x.InterpretedCoverage==QualityValueCoverage.Truncated &&
+                    x.Original.Single().Length==2048) &&
+                findings.Any(x=>x.Rule==text.Id && x.Certainty==QualityCertainty.Unavailable &&
+                    x.OriginalCoverage==QualityValueCoverage.Truncated && x.InterpretedCoverage==QualityValueCoverage.Truncated) &&
+                findings.Any(x=>x.Rule==text.Id && x.OriginalCoverage==QualityValueCoverage.Complete &&
+                    x.InterpretedCoverage==QualityValueCoverage.Complete),"G2.1 independent index projection and evidence display limits");
+        }
+        await using(var run=fixture.Catalog.CheckQuality(new(scope,identity,[numeric])))
+            Verify(run.Findings().Rows.All(x=>x.Code=="HistoricalUnit" && x.Certainty==QualityCertainty.Unavailable),
+                "G2.1 production history rejects absent proof when disabled");
+        Console.WriteLine("PASS G2.1 historical units, typed rules, availability reconciliation and bounded evidence");
+    }
     internal static async Task Run(string root,WorkerClient worker)
     {
         var f=ComparisonChecks.Setup(root,worker);
@@ -177,7 +276,8 @@ internal static class QualityChecks
         Unit("gross_weight","1","kg","kg",version:1);
         Verify(Check(weight with {AllowHistorical=true}).Certainty==QualityCertainty.Conditional,"G2 explicitly accepted historical proof");
         Set("gross_weight","1");
-        Verify(Check(weight with {AllowHistorical=true}) is {Code:"UnknownUnit",Certainty:QualityCertainty.Unavailable},"G2 unknown unit excluded");
+        Verify(Check(weight).Certainty==QualityCertainty.Unavailable &&
+            Check(weight with {AllowHistorical=true}).Certainty==QualityCertainty.Conditional,"G2 historical absence requires opt-in");
         Unit("gross_height","0.2","mm","m");Unit("net_height","0.3","cm","m");
         Verify(Check(Rule(QualityKind.Relation,"gross_height","net_height")).Code=="OrientationReview","G2 dimensional orientation review");
         var numeric=Rule(QualityKind.Range,"stock") with {Sign=QualitySign.NonNegative,Max=10,Integer=true,DecimalPlaces=1};

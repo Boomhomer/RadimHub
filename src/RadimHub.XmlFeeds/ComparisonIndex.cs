@@ -92,7 +92,8 @@ public sealed partial class IndexSearch
                 WHERE d.id=$p0 AND r.ordinal>$p2 ORDER BY r.ordinal LIMIT $p3
             )
             SELECT r.ordinal,r.occurrence,v.field,v.interpreted,
-                CASE WHEN length(CAST(v.text AS BLOB))<=4096 THEN v.text END,
+                CASE WHEN length(CAST(v.text AS BLOB))<=4096 THEN v.text ELSE substr(v.text,1,256) END,
+                length(CAST(v.text AS BLOB))>4096,
                 CASE WHEN length(CAST(v.unit AS BLOB))<=8192 THEN v.unit END,v.unit IS NOT NULL
             FROM chosen r LEFT JOIN IndexedValues v INDEXED BY ValueRecord ON v.g=r.bodyG AND v.ordinal=r.bodyOrdinal
                 AND v.field IN (SELECT value FROM json_each($p4))
@@ -118,18 +119,26 @@ public sealed partial class IndexSearch
             bool interpreted=rows.GetBoolean(3);
             var target=interpreted?values.Interpreted:values.Original;
             string? value=rows.IsDBNull(4)?null:rows.GetString(4);
-            string? unit=interpreted && !rows.IsDBNull(5)?rows.GetString(5):null;
+            string? unit=interpreted && !rows.IsDBNull(6)?rows.GetString(6):null;
             if(value==null || target.Count>=32 || bytes+value.Length+(unit?.Length??0)>16_384)
             {
-                if(interpreted) values.InterpretedLimited=true; else values.OriginalLimited=true;
+                Mark(QualityValueCoverage.Omitted);
                 continue;
             }
             bytes+=value.Length+(unit?.Length??0);
             target.Add(value);
+            if(rows.GetBoolean(5)) Mark(QualityValueCoverage.Truncated);
             if(interpreted)
             {
-                if(rows.GetBoolean(6) && unit==null) values.InterpretedLimited=true;
-                values.Units.Add(unit==null?null:JsonSerializer.Deserialize<SearchUnitLink>(unit)?.Conversion);
+                var proof=unit==null?null:JsonSerializer.Deserialize<SearchUnitLink>(unit)?.Conversion;
+                if(rows.GetBoolean(7) && proof==null) values.UnitEvidenceUnavailable=true;
+                values.Units.Add(proof);
+            }
+
+            void Mark(QualityValueCoverage coverage)
+            {
+                if(interpreted) {values.InterpretedLimited=true;values.InterpretedCoverage|=coverage;}
+                else {values.OriginalLimited=true;values.OriginalCoverage|=coverage;}
             }
         }
         if(current!=null) accept(current);

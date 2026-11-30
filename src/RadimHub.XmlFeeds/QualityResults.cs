@@ -20,30 +20,37 @@ public sealed partial class QualitySession
                 return (query.Rule==null || query.Rule==rule.Id) && (query.Severity==null || query.Severity==rule.Severity) &&
                     (query.Field==null || rule.Fields.Contains(query.Field.Value));
             });
-            using var command=Store.Command("""
+            string criteria="""
+                WHERE ($p0 IS NULL OR h.feed=$p0) AND ($p1 IS NULL OR h.certainty=$p1)
+                    AND h.rule IN (SELECT value FROM json_each($p2))
+                    AND ($p3='' OR instr(r.identity,$p3)>0)
+                """;
+            object?[] args=[FeedIndex(query.Feed),(int?)query.Certainty,FeedCatalog.Pack(allowed),IdentityFilter(query.Identity)];
+            long available=(long)Store.One($"SELECT count(*) FROM findings h JOIN records r ON r.id=h.record {criteria}",args)!;
+            using var command=Store.Command($"""
                 SELECT h.id,h.rule,h.certainty,h.code,h.original,h.interpreted,h.context,h.grp,
                     r.id,r.feed,r.ordinal,r.occurrence,r.identity,r.originals
                 FROM findings h JOIN records r ON r.id=h.record
-                WHERE h.id>$p0 AND ($p1 IS NULL OR h.feed=$p1) AND ($p2 IS NULL OR h.certainty=$p2)
-                    AND h.rule IN (SELECT value FROM json_each($p3))
-                    AND ($p4='' OR instr(r.identity,$p4)>0)
-                ORDER BY h.id LIMIT $p5
-                """,after,FeedIndex(query.Feed),(int?)query.Certainty,FeedCatalog.Pack(allowed),IdentityFilter(query.Identity),size+1);
+                {criteria} AND h.id>$p4 ORDER BY h.id LIMIT $p5
+                """,[..args,after,size+1]);
             using var rows=command.ExecuteReader();
             var items=new List<QualityFinding>(size);
             while(rows.Read())
             {
-                if(items.Count==size) return new QualityPage<QualityFinding>(items,items[^1].Cursor);
+                if(items.Count==size) return new QualityPage<QualityFinding>(items,items[^1].Cursor,available);
                 int r=rows.GetInt32(1), f=rows.GetInt32(9);
                 var rule=r==0?null:rules[r-1];
                 var record=ReadRecord(rows,8);
+                var original=ReadEvidence(rows,4);
+                var interpreted=ReadEvidence(rows,5);
                 var field=rule?.Fields[0]??request.Identity.FirstOrDefault();
                 items.Add(new(rows.GetInt64(0),rule?.Id??Guid.Empty,rule?.Name??"Identita",rule?.Severity??QualitySeverity.Information,
                     (QualityCertainty)rows.GetInt32(2),sources[f].Feed,field,record,record.Identity,rows.GetString(3),
-                    Strings(rows,4),Strings(rows,5),rows.IsDBNull(7)?null:rows.GetInt64(7),Expected(rule),
-                    rows.IsDBNull(6)?null:Strings(rows,6),rule?.Fields.ToArray()??request.Identity.ToArray()));
+                    original.Values,interpreted.Values,rows.IsDBNull(7)?null:rows.GetInt64(7),Expected(rule),
+                    rows.IsDBNull(6)?null:Strings(rows,6),rule?.Fields.ToArray()??request.Identity.ToArray(),
+                    original.Coverage,interpreted.Coverage));
             }
-            return new QualityPage<QualityFinding>(items,null);
+            return new QualityPage<QualityFinding>(items,null,available);
         });
 
     public QualityPage<QualityGroup> Groups(DuplicateKind kind,Guid? feed=null,string? identity=null,long after=0,
@@ -105,7 +112,11 @@ public sealed partial class QualitySession
             {
                 if(items.Count==size) return new QualityPage<QualityRecordMember>(items,items[^1].Cursor);
                 var record=ReadRecord(rows,0);
-                if(rows.GetInt32(7)!=0) record=record with {Identity=Display(Strings(rows,6)),OriginalIdentifiers=Strings(rows,8)};
+                if(rows.GetInt32(7)!=0)
+                {
+                    var original=ReadEvidence(rows,8);
+                    record=record with {Identity=Display(Strings(rows,6)),OriginalIdentifiers=original.Values,IdentifierCoverage=original.Coverage};
+                }
                 items.Add(new(rows.GetInt64(0),sources[rows.GetInt32(1)].Name,record));
             }
             return new QualityPage<QualityRecordMember>(items,null);
@@ -139,7 +150,7 @@ public sealed partial class QualitySession
             }
         }
         return result.Select(x=>new QualityAggregate(dimension,x.Key.Key,x.Key.Field,x.Key.Name,x.Value.Evaluated,x.Value.Passed,
-            x.Value.Findings,x.Value.Conditional,x.Value.Unavailable)).ToArray();
+            x.Value.Findings,x.Value.Conditional,x.Value.Unavailable,x.Value.Availability,x.Value.LowerBound)).ToArray();
 
         void Add(string key,Guid? field,string name,Counts count)
         {
@@ -161,10 +172,13 @@ public sealed partial class QualitySession
     private QualityRecord ReadRecord(SqliteDataReader row,int at)
     {
         var origin=sources[row.GetInt32(at+1)].Origin!;
+        var original=ReadEvidence(row,at+5);
         return new(new(origin.Identity,row.GetInt64(at+2)),origin.Definition.RecordPath!,row.GetInt64(at+3),
-            row.IsDBNull(at+4)?null:row.GetString(at+4),Strings(row,at+5));
+            row.IsDBNull(at+4)?null:row.GetString(at+4),original.Values,original.Coverage);
     }
 
+    private static Evidence ReadEvidence(SqliteDataReader row,int at)=>
+        JsonSerializer.Deserialize<Evidence>(row.GetString(at))??throw new InvalidDataException("QualityEvidence");
     private static string[] Strings(SqliteDataReader row,int at)=>JsonSerializer.Deserialize<string[]>(row.GetString(at))??[];
     private static string? Expected(QualityRule? rule)
     {

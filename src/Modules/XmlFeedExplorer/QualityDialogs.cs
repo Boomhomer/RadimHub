@@ -215,6 +215,7 @@ internal static class QualityDialogs
         var status=ExplorerUi.Label("");
         kind.SelectedIndexChanged+=(_,_)=>Enable();
         format.SelectedIndexChanged+=(_,_)=>Enable();
+        foreach(var choice in chosen) choice.SelectedIndexChanged+=(_,_)=>EnableOptions();
         Enable();
         QualityRule? result=null;
         Finish(dialog,tabs,status,dark,show,"QualityRuleSave","Uložit pravidlo",Save);
@@ -224,9 +225,9 @@ internal static class QualityDialogs
         {
             var k=Value<QualityKind>(kind);
             var f=Value<QualityFormat>(format);
-            bool relation=k==QualityKind.Relation,numeric=relation || k==QualityKind.Range;
+            var eligible=fields.Where(field=>QualityPresets.FieldError(k,f,field)==null).ToArray();
+            bool relation=k==QualityKind.Relation;
             for(int i=1;i<chosen.Length;i++) chosen[i].Enabled=k==QualityKind.Unique || relation && i==1;
-            raw.Enabled=k!=QualityKind.Unique;
             format.Enabled=k==QualityKind.Format;
             digits.Enabled=format.Enabled && f==QualityFormat.Gtin;
             values.Enabled=k is QualityKind.Allowed or QualityKind.Forbidden || format.Enabled && f==QualityFormat.Country;
@@ -234,8 +235,22 @@ internal static class QualityDialogs
             length.Enabled=k is QualityKind.MinLength or QualityKind.MaxLength || format.Enabled && f==QualityFormat.Identifier;
             op.Enabled=relation;
             sign.Enabled=min.Enabled=max.Enabled=integer.Enabled=decimals.Enabled=k==QualityKind.Range;
-            assumed.Enabled=historical.Enabled=numeric;
-            if(tabs.TabCount>3) tabs.TabPages[2].Enabled=tabs.TabPages[3].Enabled=relation;
+            foreach(var choice in chosen) Fill(choice,"Vyberte pole",eligible,Selected(choice),fields);
+            EnableOptions();
+        }
+
+        void EnableOptions()
+        {
+            var k=Value<QualityKind>(kind);
+            var f=Value<QualityFormat>(format);
+            var left=fields.FirstOrDefault(field=>field.Id==Selected(chosen[0]));
+            bool relation=k==QualityKind.Relation;
+            bool physical=(relation || k==QualityKind.Range) && left!=null && QualityPresets.PhysicalField(left);
+            bool numericSyntax=k==QualityKind.Format && f==QualityFormat.Number;
+            raw.Enabled=k!=QualityKind.Unique && !physical && !numericSyntax;
+            assumed.Enabled=historical.Enabled=physical;
+            required.Enabled=spaces.Enabled=occurrences.Enabled=k!=QualityKind.Unique;
+            if(tabs.TabCount>3) tabs.TabPages[2].Enabled=tabs.TabPages[3].Enabled=relation && left?.Category=="price";
         }
 
         bool Save()
@@ -252,13 +267,17 @@ internal static class QualityDialogs
             var configured=current with
             {
                 Name=name.Text.Trim(),Kind=k,Fields=chosenFields,Severity=Value<QualitySeverity>(severity),Enabled=enabled.Checked,
-                Raw=k==QualityKind.Unique || raw.Checked,ReportUnavailable=unavailable.Checked,
-                RequireValue=required.Checked,NoEdgeSpace=spaces.Checked,Length=len,MaxOccurrences=occ,
-                Format=Value<QualityFormat>(format),GtinLengths=gtin.Length==0?null:gtin.Select(v=>int.Parse(v,CultureInfo.InvariantCulture)).Distinct().ToArray(),
-                Values=values.Enabled?ExplorerUi.Lines(values.Text):null,CodeListVersion=version.Enabled?Supply(version):null,Sign=Value<QualitySign>(sign),
-                Min=lower,Max=upper,Integer=integer.Enabled && integer.Checked,DecimalPlaces=places,Operator=Value<QualityOperator>(op),
+                Raw=k==QualityKind.Unique || k==QualityKind.Format && Value<QualityFormat>(format)==QualityFormat.Number || raw.Enabled && raw.Checked,
+                ReportUnavailable=unavailable.Checked,
+                RequireValue=required.Enabled && required.Checked,NoEdgeSpace=spaces.Enabled && spaces.Checked,Length=len,MaxOccurrences=occ,
+                Format=format.Enabled?Value<QualityFormat>(format):QualityFormat.Identifier,
+                GtinLengths=gtin.Length==0?null:gtin.Select(v=>int.Parse(v,CultureInfo.InvariantCulture)).Distinct().ToArray(),
+                Values=values.Enabled?ExplorerUi.Lines(values.Text):null,CodeListVersion=version.Enabled?Supply(version):null,
+                Sign=sign.Enabled?Value<QualitySign>(sign):QualitySign.Any,
+                Min=lower,Max=upper,Integer=integer.Enabled && integer.Checked,DecimalPlaces=places,
+                Operator=op.Enabled?Value<QualityOperator>(op):QualityOperator.GreaterOrEqual,
                 AllowAssumed=assumed.Enabled && assumed.Checked,AllowHistorical=historical.Enabled && historical.Checked,
-                Price=k==QualityKind.Relation?price.Read():null,OtherPrice=k==QualityKind.Relation?otherPrice.Read():null
+                Price=tabs.TabPages[2].Enabled?price.Read():null,OtherPrice=tabs.TabPages[3].Enabled?otherPrice.Read():null
             };
             if(Selected(chosen[0])==null || QualityPresets.Invalid(configured,schema) is not null)
             {status.Text=Invalid(QualityPresets.Invalid(configured,schema)??"InvalidRule");return false;}
@@ -311,10 +330,25 @@ internal static class QualityDialogs
     }
     private static FluentComboBox Pick(string name,string empty,IEnumerable<SemanticField> fields,Guid? chosen)
     {
+        var choice=ExplorerUi.Choice(name,empty);
+        Fill(choice,empty,fields,chosen);
+        return choice;
+    }
+    private static void Fill(ComboBox choice,string empty,IEnumerable<SemanticField> fields,Guid? chosen,SemanticField[]? definitions=null)
+    {
         var choices=fields.Select(f=>new Option<Guid?>(f.Id,f.Name+(f.Archived?" · archivováno":""))).ToList();
         choices.Insert(0,new(null,empty));
-        if(chosen is Guid id && choices.All(x=>x.Value!=id)) choices.Add(new(id,"Chybějící pole · "+ShortId(id)));
-        return Choices(name,empty,choices,choices.FirstOrDefault(x=>x.Value==chosen)??choices[0]);
+        if(chosen is Guid id && choices.All(x=>x.Value!=id))
+            choices.Add(new(id,definitions?.FirstOrDefault(x=>x.Id==id) is {} field?
+                field.Name+" · nekompatibilní":"Chybějící pole · "+ShortId(id)));
+        choice.BeginUpdate();
+        try
+        {
+            choice.Items.Clear();
+            choice.Items.AddRange(choices.Cast<object>().ToArray());
+            choice.SelectedIndex=Math.Max(0,choices.FindIndex(x=>x.Value==chosen));
+        }
+        finally {choice.EndUpdate();}
     }
     private static Guid? Selected(ComboBox control)=>(control.SelectedItem as Option<Guid?>)?.Value;
     private static CheckedListBox List(string name,string caption,IEnumerable<(Guid Id,string Name)> values,Guid[]? chosen,bool dark)
@@ -337,11 +371,19 @@ internal static class QualityDialogs
         if(parse(box.Text,out T value)) {result=value;return true;}
         box.InvalidInput=true;return false;
     }
-    private static string Invalid(string key)=>key switch
+    internal static string Invalid(string key)=>key switch
     {
         "MissingRuleField"=>"Odkazované sémantické pole chybí.",
         "InvalidIdentityField"=>"Pro klíč vyberte textová pole.",
-        "InvalidNumericField"=>"Pro číselný vztah vyberte dvě číselná pole.",
+        "InvalidNumericField"=>"Zvolte číselné sémantické pole.",
+        "IncompatibleNumericFields"=>"Číselná pole musejí mít kompatibilní kategorie a jednotky.",
+        "InvalidIdentifierField"=>"Tento formát vyžaduje textové pole.",
+        "InvalidGalleryField"=>"Galerie vyžaduje vícehodnotové textové pole.",
+        "NumericSyntaxRequiresRaw"=>"Formát čísla ověřuje původní zápis.",
+        "PhysicalRuleRequiresInterpretation"=>"Pro tuto veličinu použijte interpretovanou hodnotu.",
+        "InvalidUnitParameters"=>"Nastavení provenience lze použít u fyzikální veličiny.",
+        "InvalidPriceParameters"=>"Cenový základ je dostupný při vztahu cen.",
+        "InvalidRuleParameters"=>"Některé parametry neodpovídají vybranému typu pravidla.",
         _=>"Zkontrolujte název, cílová pole a parametry pravidla."
     };
     private static string Kind(QualityKind k)=>k switch
@@ -354,7 +396,7 @@ internal static class QualityDialogs
     private static string Format(QualityFormat f)=>f switch
     {
         QualityFormat.Identifier=>"Textový identifikátor",QualityFormat.Gtin=>"EAN / GTIN",QualityFormat.Kn8=>"KN8",QualityFormat.Country=>"Země alpha-2",
-        QualityFormat.Currency=>"Měna · tři písmena",_=>"Adresa obrázku"
+        QualityFormat.Currency=>"Měna · tři písmena",QualityFormat.Number=>"Číslo · původní zápis",_=>"Adresa obrázku"
     };
     private static string Sign(QualitySign s)=>s switch {QualitySign.Any=>"Libovolné",QualitySign.NonNegative=>"Nezáporná hodnota",_=>"Kladná hodnota"};
     private static string Operator(QualityOperator op)=>op switch

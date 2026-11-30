@@ -118,10 +118,11 @@ internal sealed class QualitySection : ExplorerSectionView
             [new("Jistota",125,r=>Certainty(r.Certainty)),new("Závažnost",88,r=>Severity(r.Severity)),
              new("Identita",132,r=>r.Identity??"—"),new("Feed",127,r=>FeedName(r.Feed)),
              new("Pravidlo",177,r=>r.RuleName),new("Pole",132,r=>r.Fields is {Length:>0}?string.Join(" · ",r.Fields.Select(Field)):Field(r.Field)),new("Zjištění",238,r=>Code(r.Code)),
-             new("Původní",150,r=>Join(r.Original)),new("Interpretovaná",151,r=>Join(r.Interpreted))]);
+             new("Původní",150,r=>Evidence(r.Original,r.OriginalCoverage)),
+             new("Interpretovaná",151,r=>Evidence(r.Interpreted,r.InterpretedCoverage))]);
         members=new(prefix+"Members","Konkrétní záznamy ve skupině",r=>Id(r.Cursor),
             [new("Feed",161,r=>r.FeedName),new("Identita",158,r=>r.Record.Identity??"—"),
-             new("Původní identifikátory",242,r=>Join(r.Record.OriginalIdentifiers)),new("Výskyt",80,r=>N(r.Record.Occurrence),r=>r.Record.Occurrence),
+             new("Původní identifikátory",242,r=>Evidence(r.Record.OriginalIdentifiers,r.Record.IdentifierCoverage)),new("Výskyt",80,r=>N(r.Record.Occurrence),r=>r.Record.Occurrence),
              new("Generace",97,r=>r.Record.Record.Identity.GenerationId.ToString()[..8])]);
         ExplorerColumn<QualitySource>[] identityCoverage=duplicates?
             [new("Chybí klíč",82,r=>N(r.MissingKey),r=>r.MissingKey),new("Více klíčů",82,r=>N(r.AmbiguousKey),r=>r.AmbiguousKey),
@@ -133,16 +134,21 @@ internal sealed class QualitySection : ExplorerSectionView
         aggregates=new(prefix+"Breakdown","Souhrn kontrol",_=>Guid.NewGuid(),
             [new("Položka",242,r=>r.Label),new("Pokrytí pole",142,r=>r.Dimension==QualityDimension.Coverage?CoverageName(r.Key):"—"),
              new("Vyhodnoceno",104,r=>N(r.Evaluated),r=>r.Evaluated),new("Vyhovělo",86,r=>N(r.Passed),r=>r.Passed),
-             new("Nálezy",75,r=>N(r.Findings),r=>r.Findings),new("Podmíněné",100,r=>N(r.Conditional),r=>r.Conditional),
-             new("Nevyhodnotitelné",124,r=>N(r.Unavailable),r=>r.Unavailable)]);
+             new("Zjištěné",76,r=>Known(r.Findings,r.FindingsLowerBound),r=>r.Findings),
+             new("Dostupné",78,r=>N(r.Availability?.Stored??0)),new("Vynechané",81,r=>N(r.Availability?.Omitted??0)),
+             new("Podmíněné",92,r=>N(r.Conditional),r=>r.Conditional),new("Nevyhodnotitelné",124,r=>N(r.Unavailable),r=>r.Unavailable),
+             new("Nevyhodn. dostupné",142,r=>N(r.Availability?.StoredUnavailable??0)),
+             new("Nevyhodn. skryté",131,r=>N(r.Availability?.HiddenUnavailable??0)),
+             new("Nevyhodn. vynechané",148,r=>N(r.Availability?.OmittedUnavailable??0))]);
         ExplorerUi.ColumnKeys(groups,"identity","feed","records","feeds","coverage");
         ExplorerUi.ColumnKeys(findings,"certainty","severity","identity","feed","rule","field","reason","original","interpreted");
         ExplorerUi.ColumnKeys(members,"feed","identity","original","occurrence","generation");
         ExplorerUi.ColumnKeys(coverage,duplicates?["feed","status","records","missing","ambiguous","repeat","limited","details"]:
             ["feed","status","records","fields","details"]);
-        ExplorerUi.ColumnKeys(aggregates,"label","coverage","evaluated","passed","findings","conditional","unavailable");
+        ExplorerUi.ColumnKeys(aggregates,"label","coverage","evaluated","passed","findings","stored","omitted","conditional","unavailable",
+            "storedUnavailable","hiddenUnavailable","omittedUnavailable");
         ClipboardFor(groups,2,3);ClipboardFor(findings);ClipboardFor(members,3);ClipboardFor(coverage,duplicates?[2,3,4,5,6]:[2]);
-        ClipboardFor(aggregates,2,3,4,5,6);
+        ClipboardFor(aggregates,2,3,4,5,6,7,8,9,10,11);
 
         var actions=ExplorerUi.Actions();
         configure=Add(actions,duplicates?"Rozsah a klíč…":"Rozsah kontroly…",prefix+"Scope",135,()=>Begin(Configure));
@@ -224,6 +230,7 @@ internal sealed class QualitySection : ExplorerSectionView
     }
     private static Guid Id(long cursor)=>new((int)(cursor>>32),(short)(cursor>>16),(short)cursor,new byte[8]);
     private static string N(long value)=>value.ToString("N0",CultureInfo.CurrentCulture);
+    private static string Known(long value,bool lower)=>(lower?"≥ ":"")+N(value);
     private string FeedName(Guid? id)=>id is {} value?names.GetValueOrDefault(value,"—"):"Více feedů";
     private string Field(Guid id)=>fields.GetValueOrDefault(id,"—");
     private static string Join(string[] values)=>values.Length==0?"—":string.Join(" · ",values.Select(v=>v.Length==0?"⟨prázdné⟩":v));
@@ -309,8 +316,11 @@ internal sealed class QualitySection : ExplorerSectionView
         status.Text="Připravuji rozsah…";
         await LoadChoices(token);
         var chosen=preferences??Defaults();
-        QualityRule[] active=duplicates?[]:Rules().Rules.Where(r=>r.Enabled).ToArray();
-        if(!duplicates && active.Length==0) {status.Text="Aktivujte alespoň jedno pravidlo.";return;}
+        QualityRule[] enabled=duplicates?[]:Rules().Rules.Where(r=>r.Enabled).ToArray();
+        QualityRule[] active=enabled.Where(r=>QualityPresets.Invalid(r,schema)==null).ToArray();
+        int invalid=enabled.Length-active.Length;
+        if(!duplicates && active.Length==0)
+        {status.Text=invalid==0?"Aktivujte alespoň jedno pravidlo.":"Ve správci pravidel opravte nebo deaktivujte neplatná pravidla.";return;}
         var request=new QualityRequest(chosen.Scope,chosen.Identity,active,duplicates,chosen.IgnoreCase,chosen.TrimIdentity,chosen.Price);
         var progress=new Progress<ComparisonStage>(s=>
         {
@@ -335,8 +345,12 @@ internal sealed class QualitySection : ExplorerSectionView
             summary.Text=duplicates?scope+$"   ·   Skupiny uvnitř feedů {N(s.WithinGroups)}   ·   Shody napříč feedy {N(s.CrossGroups)}"+
                 $"\nBez klíče {N(session.Sources.Sum(x=>x.MissingKey))}   ·   Více klíčů {N(session.Sources.Sum(x=>x.AmbiguousKey))}   ·   Opakování v záznamu {N(session.Sources.Sum(x=>x.RepeatedIdentifier))}":
                 scope+$"   ·   Pravidla {N(s.Rules)}   ·   Vyhodnoceno {N(s.Evaluated)} z {N(s.Evaluated+s.Unavailable)} kontrol"+
-                $"\nChyby {N(s.Errors)}   ·   Upozornění {N(s.Warnings)}   ·   Informace {N(s.Information)}   ·   Podmíněné {N(s.Conditional)}   ·   Nevyhodnotitelné {N(s.Unavailable)}"+
-                $"   ·   Dotčené záznamy {N(s.AffectedRecords)}   ·   Skupiny duplicit {N(s.WithinGroups)}";
+                $"\nChyby {Known(s.Errors,s.FindingsLowerBound)}   ·   Upozornění {Known(s.Warnings,s.FindingsLowerBound)}   ·   Informace {Known(s.Information,s.FindingsLowerBound)}   ·   Podmíněné {N(s.Conditional)}"+
+                $"   ·   Dotčené záznamy {Known(s.AffectedRecords,s.FindingsLowerBound)}   ·   Skupiny duplicit {N(s.WithinGroups)}";
+            if(s.Availability is {} counts)
+                summary.Text+=$"\nNálezy {Known(counts.Known,s.FindingsLowerBound)} · dostupné {N(counts.Stored)} · vynechané {N(counts.Omitted)}"+
+                    $"   |   Nevyhodnotitelné {N(counts.Unavailable)} · dostupné {N(counts.StoredUnavailable)} · skryté {N(counts.HiddenUnavailable)} · vynechané {N(counts.OmittedUnavailable)}";
+            if(invalid>0) summary.Text+=$"\nVynechaná neplatná pravidla {N(invalid)}. Podrobnosti jsou ve správci pravidel.";
             RefreshAggregate();
             if(!IsResultsTab) pages.SelectedIndex=0;
             await Apply(token);
@@ -369,6 +383,7 @@ internal sealed class QualitySection : ExplorerSectionView
         bool show=ShowGroups;
         long cursor=cursors[number];
         int rows;
+        long? available=null;
         if(show)
         {
             var data=await Task.Run(()=>run.Groups(kind,query.Feed,query.Identity,cursor,cancellation:token),token);
@@ -380,6 +395,7 @@ internal sealed class QualitySection : ExplorerSectionView
             var data=await Task.Run(()=>run.Findings(query,cursor,cancellation:token),token);
             token.ThrowIfCancellationRequested();
             findings.SetRows(data.Rows.ToArray());rows=data.Rows.Count;resultNext=data.Next;
+            available=data.Available;
         }
         if(ShowGroups!=show || !IsResultsTab) {resultNext=null;return;}
         page=number;
@@ -387,7 +403,7 @@ internal sealed class QualitySection : ExplorerSectionView
         group=null;memberCursor=null;members.SetRows([]);
         detail.Text=show?"Vyberte skupinu duplicit.":"Vyberte nález.";
         if(!show && findings.TryItemAt(0,out var finding)) ShowFinding(finding);
-        status.Text=$"Strana {number+1} · {N(rows)} položek"+
+        status.Text=$"Strana {number+1} · {N(rows)} položek"+(available is long total?$" · {N(total)} dostupných po filtrování":"")+
             (run.Summary.InputLimit is string input?" · Neúplné vstupy ("+Limit(input)+")":"")+
             (run.Summary.ResultLimit is string result?" · Neúplný přehled ("+Limit(result)+")":"");
     }
@@ -444,9 +460,28 @@ internal sealed class QualitySection : ExplorerSectionView
     {
         detail.Text=$"{item.RuleName} · {Certainty(item.Certainty)} · {Code(item.Code)}"+
             (item.Record is {} entry?$"   ·   Generace {entry.Record.Identity.GenerationId.ToString()[..8]}, záznam {N(entry.Record.Ordinal)}":"")+
-            $"\nPůvodní {ViewerPresentation.Short(Join(item.Original),175)}   ·   Interpretovaná {ViewerPresentation.Short(Join(item.Interpreted),175)}"+
+            $"\nPůvodní {Evidence(item.Original,item.OriginalCoverage,150)}   ·   Interpretovaná {Evidence(item.Interpreted,item.InterpretedCoverage,150)}"+
             (item.Expected is {} expected?"   ·   Podmínka "+QualityDialogs.Expected(expected):"")+
-            (item.Context is {Length:>0} context?"   ·   "+ViewerPresentation.Short(Join(context),145):"");
+            (item.Context is {Length:>0} context?"   ·   "+ViewerPresentation.Short(Join(context.Select(ContextText).ToArray()),180):"");
+    }
+
+    private static string ContextText(string value)=>value switch
+    {
+        "HistoricalWithoutProof"=>"Historická hodnota bez doloženého převodu",
+        "HistoricalProof"=>"Doložený převod ze starší interpretace",
+        _=>Enum.TryParse<RadimHub.XmlProcessing.UnitOrigin>(value,out var origin)?UnitPresentation.Origin(origin):value
+    };
+
+    internal static string Evidence(string[] values,QualityValueCoverage coverage,int visible=int.MaxValue)
+    {
+        var labels=new List<string>();
+        if(coverage.HasFlag(QualityValueCoverage.Truncated)) labels.Add("zkráceno");
+        if(coverage.HasFlag(QualityValueCoverage.Omitted)) labels.Add("část výskytů vynechána");
+        if(coverage.HasFlag(QualityValueCoverage.Unknown)) labels.Add("úplnost neznámá");
+        if(coverage.HasFlag(QualityValueCoverage.Missing)) labels.Add("chybí");
+        string value=Join(values);
+        if(value.Length>visible) value=ViewerPresentation.Short(value,visible);
+        return labels.Count==0?value:"⟨"+string.Join(", ",labels)+"⟩ "+value;
     }
 
     private string Coverage(QualitySource source)
@@ -486,7 +521,11 @@ internal sealed class QualitySection : ExplorerSectionView
                 string text=grid[column,row].Value?.ToString()??"";
                 if(numbers.Contains(column) && long.TryParse(text,NumberStyles.AllowThousands,CultureInfo.CurrentCulture,out long value))
                     return new(value.ToString(CultureInfo.InvariantCulture),Number:true);
-                return new(text);
+                var coverage=QualityValueCoverage.Complete;
+                if(grid==findings && column is 7 or 8 && findings.TryItemAt(row,out var item))
+                    coverage=column==7?item.OriginalCoverage:item.InterpretedCoverage;
+                if(grid==members && column==2 && members.TryItemAt(row,out var member)) coverage=member.Record.IdentifierCoverage;
+                return new(text,Limited:(coverage&(QualityValueCoverage.Truncated|QualityValueCoverage.Omitted|QualityValueCoverage.Unknown))!=0);
             }
         }
         catch(InvalidDataException error) {status.Text=error.Message;}
@@ -552,7 +591,8 @@ internal sealed class QualitySection : ExplorerSectionView
         "Kn8Format"=>"KN8 vyžaduje osm ASCII číslic","CountryFormat"=>"Kód země není ve formátu alpha-2",
         "CountryCode"=>"Kód země chybí v nastaveném seznamu","CurrencyFormat"=>"Měna nemá tři velká ASCII písmena",
         "UrlSyntax"=>"Neplatná syntaxe URL","UrlPolicy"=>"Adresa odporuje zásadám pro obrázky","RepeatedUrl"=>"Opakovaná URL",
-        "UnitTarget" or "UnknownUnitTarget"=>"Nedoložený nebo nekompatibilní cíl normalizace","PriceBasis"=>"Nedoložený cenový základ",
+        "UnitTarget" or "UnknownUnitTarget"=>"Nedoložený nebo nekompatibilní cíl normalizace",
+        "UnitEvidenceUnavailable"=>"Provenance přesahuje dostupný výřez","PriceBasis"=>"Nedoložený cenový základ",
         "PriceMismatch"=>"Cenové základy se liší","MultipleValues"=>"Vztah vyžaduje jedinou hodnotu v každém poli",
         "InvalidNumber"=>"Neplatné číslo","Positive"=>"Hodnota není kladná","Negative"=>"Záporná hodnota",
         "Range"=>"Hodnota je mimo rozsah","Integer"=>"Hodnota není celé číslo","DecimalPlaces"=>"Příliš mnoho desetinných míst",
