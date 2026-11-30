@@ -1,0 +1,386 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using RadimHub.FileNaming;
+using RadimHub.ImageProcessing;
+
+namespace RadimHub.ImageDownloading;
+
+/// <summary>Owns a pooled HTTP client. Supports one active batch per instance.</summary>
+public sealed class ImageDownloadEngine : IAsyncDisposable
+{
+    private readonly object _gate = new();
+    private readonly CancellationTokenSource _shutdown = new();
+    private readonly DownloadNetwork _network;
+    private readonly ImageDownloadSettings _settings;
+    private Task<ImageDownloadBatch>? _active;
+    private Task? _closing;
+
+    public ImageDownloadEngine(ImageDownloadSettings? settings = null) : this(settings ?? new(), null) { }
+
+    internal ImageDownloadEngine(ImageDownloadSettings settings, HttpMessageHandler? testHandler)
+    {
+        settings.Validate();
+        _settings = settings;
+        _network = new(settings.Network ?? new(), testHandler);
+    }
+
+    public Task<ImageDownloadBatch> DownloadAsync(IEnumerable<ImageDownloadRequest> requests, string outputRoot,
+        IProgress<ImageDownloadProgress>? progress = null, CancellationToken cancellation = default)
+    {
+        ArgumentNullException.ThrowIfNull(requests);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputRoot);
+        var limits = _settings.Limits ?? new();
+        long metadata = 0;
+        var snapshot = requests.Take(limits.MaxRequests + 1).Select(request => Snapshot(request, ref metadata)).ToArray();
+        if (snapshot.Length > limits.MaxRequests) throw new ArgumentException("RequestCountBudget", nameof(requests));
+        if (snapshot.Any(request => request.Id.Length > 256 || string.IsNullOrWhiteSpace(request.Id)) ||
+            snapshot.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count() != snapshot.Length)
+            throw new ArgumentException("RequestIdsMustBeUnique", nameof(requests));
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_closing != null, this);
+            if (_active is { IsCompleted: false }) throw new InvalidOperationException("BatchAlreadyActive");
+            var linked = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token, cancellation);
+            _active = Task.Run(async () =>
+            {
+                using (linked)
+                using (var batch = new DownloadRun(snapshot, _settings, _network, progress))
+                    return await batch.RunAsync(outputRoot, linked.Token).ConfigureAwait(false);
+            });
+            return _active;
+        }
+    }
+
+    private static ImageDownloadRequest Snapshot(ImageDownloadRequest request, ref long metadata)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(request.Identifiers);
+        ArgumentNullException.ThrowIfNull(request.Id);
+        var provenance = request.Provenance;
+        var identifiers = request.Identifiers;
+        var custom = Freeze(identifiers.Custom, ref metadata);
+        var details = Freeze(provenance?.Details, ref metadata);
+        foreach (string? value in new[] { request.Id, request.Url, request.Supplier, identifiers.ProductId, identifiers.Ean,
+            identifiers.Pn, identifiers.Sku, identifiers.InternalId, provenance?.Source, provenance?.Record }) metadata += value?.Length ?? 0;
+        if (metadata > 16L << 20) throw new ArgumentException("BatchMetadataBudget");
+        return request with
+        {
+            Identifiers = identifiers with { Custom = custom },
+            Provenance = provenance == null ? null : provenance with { Details = details }
+        };
+
+        static IReadOnlyDictionary<string, string>? Freeze(IReadOnlyDictionary<string, string>? values, ref long size)
+        {
+            if (values == null) return null;
+            if (values.Count > 64 || values.Any(pair => pair.Key.Length > 128 || pair.Value.Length > 2048))
+                throw new ArgumentException("RequestMetadataBudget");
+            size += values.Sum(pair => (long)pair.Key.Length + pair.Value.Length);
+            return new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(values, StringComparer.Ordinal));
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        lock (_gate) return new(_closing ??= CloseAsync(_active));
+    }
+
+    private async Task CloseAsync(Task<ImageDownloadBatch>? active)
+    {
+        try
+        {
+            await _shutdown.CancelAsync().ConfigureAwait(false);
+            if (active != null) await active.ConfigureAwait(false);
+        }
+        finally { _network.Dispose(); _shutdown.Dispose(); }
+    }
+}
+
+internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownloadSettings settings, DownloadNetwork network,
+    IProgress<ImageDownloadProgress>? progress) : IDisposable
+{
+    private readonly DownloadNetworkOptions _networkOptions = settings.Network ?? new();
+    private readonly ImageProcessingLimits _limits = new()
+    {
+        MaxInputBytes = (settings.Limits ?? new()).MaxImageBytes,
+        MaxDimension = (settings.Limits ?? new()).MaxDimension,
+        MaxPixels = (settings.Limits ?? new()).MaxPixels
+    };
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly ImageDownloadResult?[] _results = new ImageDownloadResult?[requests.Length];
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _hosts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Item> _contents = new(StringComparer.Ordinal);
+    private readonly Dictionary<(Product Product, string Hash), ImageDownloadResult> _galleries = [];
+    private long _transferred;
+    private int _finished, _published, _skipped, _failed, _canceled, _activity, _http;
+
+    private sealed record Product(string? Supplier, string? Id, string? Ean, string? Pn, string? Sku, string? InternalId, string? Custom);
+    private sealed record Item(int Index, ImageDownloadRequest Request, Product Product, int Ordinal, PlannedImageName? Name, Uri? Uri);
+    private sealed record Job(Uri Uri, List<Item> Items);
+
+    private sealed class Downloaded : IDisposable
+    {
+        internal BatchTemporary? Temp;
+        internal Transfer? Transfer;
+        internal OriginalImageInformation? Image;
+        internal int Attempts;
+        internal TimeSpan Elapsed;
+        internal DownloadState Error;
+        internal string? Diagnostic;
+        public void Dispose() => Temp?.Dispose();
+    }
+
+    internal async Task<ImageDownloadBatch> RunAsync(string root, CancellationToken token)
+    {
+        var jobs = Plan(token);
+        if (jobs.Count > 0)
+        {
+            DownloadPublication? publication = null;
+            try { if (!token.IsCancellationRequested) publication = new(root); }
+            catch (Exception error) when (FileFailure(error))
+            {
+                foreach (var item in jobs.SelectMany(j => j.Items)) Finish(item, DownloadState.FileError, DescribeFile(error));
+            }
+            using (publication)
+            {
+                var processor = new ImageProcessor(_limits);
+                foreach (var wave in jobs.Chunk(_networkOptions.Workers))
+                {
+                    if (publication == null || token.IsCancellationRequested) break;
+                    var completed = new Downloaded?[wave.Length];
+                    try
+                    {
+                        await Task.WhenAll(wave.Select((job, index) => FetchAndStore(job, index))).ConfigureAwait(false);
+                        for (int i = 0; i < wave.Length; i++)
+                            await PublishAsync(wave[i], completed[i]!, publication, token).ConfigureAwait(false);
+
+                        async Task FetchAndStore(Job job, int index) => completed[index] =
+                            await FetchAsync(job, publication, processor, token).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        for (int i = 0; i < completed.Length; i++)
+                        {
+                            try { completed[i]?.Dispose(); }
+                            catch (IOException error)
+                            {
+                                foreach (var item in wave[i].Items)
+                                {
+                                    string diagnostic = "StagingCleanup: " + DescribeFile(error);
+                                    if (_results[item.Index] is { } current)
+                                        _results[item.Index] = current with { Diagnostic = current.Diagnostic == null ? diagnostic : current.Diagnostic + " · " + diagnostic };
+                                    else Finish(item, DownloadState.FileError, diagnostic);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        foreach (var item in jobs.SelectMany(j => j.Items).Where(item => _results[item.Index] == null))
+            Finish(item, DownloadState.Canceled, "BatchCanceled");
+        return new(Array.AsReadOnly(_results.Select(item => item!).ToArray()), Summary(), _clock.Elapsed);
+    }
+
+    private List<Job> Plan(CancellationToken token)
+    {
+        Product ProductOf(ImageDownloadRequest item)
+        {
+            var id = item.Identifiers;
+            if (!string.IsNullOrWhiteSpace(id.ProductId)) return new(item.Supplier, id.ProductId, null, null, null, null, null);
+            bool explicitIdentifiers = new[] { id.Ean, id.Pn, id.Sku, id.InternalId }.Any(value => !string.IsNullOrWhiteSpace(value));
+            string? custom = explicitIdentifiers ? null : id.Custom is { Count: > 0 } ?
+                System.Text.Json.JsonSerializer.Serialize(id.Custom.OrderBy(pair => pair.Key, StringComparer.Ordinal)) : item.Id;
+            return new(item.Supplier, null, id.Ean, id.Pn, id.Sku, id.InternalId, custom);
+        }
+        var products = requests.Select(ProductOf).ToArray();
+        var groups = requests.Select((request, index) => (request, index)).ToLookup(pair => products[pair.index]);
+        var hasMain = groups.ToDictionary(group => group.Key, group => group.Any(pair => pair.request.Role == ImageRole.Main));
+        var used = groups.ToDictionary(group => group.Key, group => group.Where(pair => pair.request.Role != ImageRole.Main &&
+            pair.request.GalleryOrdinal is >= 1 and <= 100_000).Select(pair => pair.request.GalleryOrdinal!.Value).ToHashSet());
+        var next = new Dictionary<Product, int>();
+        var planner = new ImageNamePlanner(settings.Naming ?? new());
+        var keyed = new Dictionary<string, Job>(StringComparer.Ordinal);
+        var jobs = new List<Job>();
+        for (int index = 0; index < requests.Length; index++)
+        {
+            var request = requests[index];
+            var product = products[index];
+            int ordinal = request.GalleryOrdinal ?? 1;
+            if (request.GalleryOrdinal == null && request.Role != ImageRole.Main)
+            {
+                ordinal = next.GetValueOrDefault(product, 1);
+                while (used[product].Contains(ordinal)) ordinal++;
+                next[product] = ordinal + 1;
+            }
+            var item = new Item(index, request, product, ordinal, null, null);
+            Report(item, DownloadState.Waiting);
+            if (token.IsCancellationRequested) { Finish(item, DownloadState.Canceled, "BatchCanceled"); continue; }
+            try
+            {
+                item = item with { Uri = DownloadNetwork.Target(request.Url, _networkOptions.AllowPublicHttp) };
+                item = item with { Name = planner.Plan(request.Identifiers, request.Supplier, request.Role, ordinal, hasMain[product]) };
+            }
+            catch (DownloadFailure error) { Finish(item, DownloadState.RejectedUrl, error.Message); continue; }
+            catch (ArgumentException error) { Finish(item, DownloadState.InvalidName, error.Message); continue; }
+            if (!keyed.TryGetValue(request.Url, out var job))
+            {
+                job = new(item.Uri, []);
+                keyed.Add(request.Url, job);
+                jobs.Add(job);
+            }
+            job.Items.Add(item);
+        }
+        return jobs;
+    }
+
+    private async Task<Downloaded> FetchAsync(Job job, DownloadPublication publication, ImageProcessor processor, CancellationToken token)
+    {
+        var outcome = new Downloaded();
+        var watch = Stopwatch.StartNew();
+        long bytes = 0;
+        long lastUpdate = 0;
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            outcome.Temp = publication.Stage();
+            outcome.Transfer = await network.FetchAsync(job.Uri, outcome.Temp.Stream, _limits.MaxInputBytes,
+                host => _hosts.GetOrAdd(host, _ => new(_networkOptions.PerHost, _networkOptions.PerHost)),
+                attempt =>
+                {
+                    outcome.Attempts = attempt;
+                    bytes = lastUpdate = 0;
+                    foreach (var item in job.Items) Report(item, DownloadState.Downloading);
+                }, (received, expected) =>
+                {
+                    Interlocked.Add(ref _transferred, received);
+                    bytes += received;
+                    if (watch.ElapsedMilliseconds - lastUpdate >= 100)
+                    {
+                        lastUpdate = watch.ElapsedMilliseconds;
+                        Report(job.Items[0], DownloadState.Downloading, bytes, expected);
+                    }
+                }, delta =>
+                {
+                    Interlocked.Add(ref _activity, delta);
+                    if (delta > 0) Interlocked.Increment(ref _http);
+                }, token).ConfigureAwait(false);
+            foreach (var item in job.Items) Report(item, DownloadState.Validating, outcome.Transfer.Value.Bytes);
+            await outcome.Temp.Stream.FlushAsync(token).ConfigureAwait(false);
+            outcome.Temp.Stream.Position = 0;
+            if (SvgOriginal.LooksLikeXml(outcome.Temp.Stream)) outcome.Image = SvgOriginal.Validate(outcome.Temp.Stream, _limits, token);
+            else
+            {
+                var raster = await processor.ValidateRasterOriginalAsync(outcome.Temp.Stream, token).ConfigureAwait(false);
+                outcome.Image = raster.Image ?? throw RasterFailure(raster.Error!);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        { outcome.Error = DownloadState.Canceled; outcome.Diagnostic = "BatchCanceled"; }
+        catch (DownloadFailure error)
+        {
+            outcome.Error = error.Kind switch
+            {
+                Failure.Url => DownloadState.RejectedUrl, Failure.ByteLimit => DownloadState.LimitExceeded,
+                Failure.Format => DownloadState.UnsupportedFormat, Failure.Invalid => DownloadState.InvalidContent,
+                _ => DownloadState.NetworkError
+            };
+            outcome.Diagnostic = error.Message;
+        }
+        catch (Exception error) when (FileFailure(error))
+        { outcome.Error = DownloadState.FileError; outcome.Diagnostic = DescribeFile(error); }
+        catch { outcome.Dispose(); throw; }
+        finally { outcome.Elapsed = watch.Elapsed; }
+        return outcome;
+    }
+
+    private async Task PublishAsync(Job job, Downloaded data, DownloadPublication publication, CancellationToken token)
+    {
+        var first = job.Items[0];
+        foreach (var item in job.Items)
+        {
+            var duplicates = new DownloadDuplicates(item == first ? null : first.Request.Id);
+            if (data.Image == null || data.Transfer is not { } transfer)
+            {
+                Finish(item, data.Error, data.Diagnostic, data: data, duplicates: duplicates);
+                continue;
+            }
+            if (token.IsCancellationRequested)
+            {
+                Finish(item, DownloadState.Canceled, "BatchCanceled", data: data, duplicates: duplicates);
+                continue;
+            }
+            if (!_contents.TryAdd(transfer.Sha256, item)) duplicates = duplicates with { ContentRequest = _contents[transfer.Sha256].Request.Id };
+            var gallery = (item.Product, transfer.Sha256);
+            bool galleryDedup = settings.GalleryDuplicates == GalleryDuplicatePolicy.SkipIdentical && item.Request.Role != ImageRole.Unspecified;
+            if (galleryDedup && item.Request.Role == ImageRole.Gallery && _galleries.TryGetValue(gallery, out var original))
+            {
+                Finish(item, duplicates.UrlRequest != null ? DownloadState.DuplicateUrl : DownloadState.DuplicateContent, "IdenticalGalleryContent",
+                    original.OutputPath, data, duplicates with { GalleryRequest = original.RequestId });
+                continue;
+            }
+            var watch = Stopwatch.StartNew();
+            try
+            {
+                Report(item, DownloadState.Publishing, transfer.Bytes);
+                var saved = await publication.PublishAsync(data.Temp!, item.Name!.RelativePath(Extension(data.Image.Format)), transfer,
+                    settings.Collision, token).ConfigureAwait(false);
+                var result = Finish(item, saved.State, saved.Diagnostic, saved.Path, data,
+                    duplicates with { ExistingIdentical = saved.State == DownloadState.ExistingIdentical }, watch.Elapsed);
+                if (galleryDedup && result.State is DownloadState.Completed or DownloadState.ExistingIdentical)
+                    _galleries.TryAdd(gallery, result);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            { Finish(item, DownloadState.Canceled, "BatchCanceled", data: data, duplicates: duplicates, publication: watch.Elapsed); }
+            catch (Exception error) when (FileFailure(error))
+            { Finish(item, DownloadState.FileError, DescribeFile(error), data: data, duplicates: duplicates, publication: watch.Elapsed); }
+        }
+    }
+
+    private void Report(Item item, DownloadState state, long received = 0, long? expected = null) =>
+        progress?.Report(new(item.Request.Id, state, received, expected, Summary()));
+
+    private ImageDownloadResult Finish(Item item, DownloadState state, string? diagnostic, string? path = null,
+        Downloaded? data = null, DownloadDuplicates? duplicates = null, TimeSpan publication = default)
+    {
+        var result = new ImageDownloadResult(item.Request.Id, item.Request.Identifiers, item.Request.Supplier, item.Request.Role,
+            item.Ordinal, DownloadNetwork.Display(item.Uri), state, item.Name, data?.Image, data?.Transfer?.Bytes, data?.Transfer?.Sha256, path,
+            data?.Attempts ?? 0, (data?.Elapsed ?? TimeSpan.Zero) + publication, duplicates ?? new(), item.Request.Provenance, diagnostic);
+        _results[item.Index] = result;
+        _finished++;
+        switch (state)
+        {
+            case DownloadState.Completed: _published++; break;
+            case DownloadState.Canceled: _canceled++; break;
+            case DownloadState.ExistingIdentical or DownloadState.SkippedExisting or DownloadState.DuplicateUrl or DownloadState.DuplicateContent:
+                _skipped++; break;
+            default: _failed++; break;
+        }
+        Report(item, state, data?.Transfer?.Bytes ?? 0);
+        return result;
+    }
+
+    private DownloadBatchProgress Summary() => new(requests.Length, _finished, _published, _skipped, _failed, _canceled,
+        Interlocked.Read(ref _transferred), Volatile.Read(ref _activity), Volatile.Read(ref _http));
+
+    private static DownloadFailure RasterFailure(ImageProcessingError error) => new(error.Code switch
+    {
+        ImageErrorCode.ResourceLimit => Failure.ByteLimit,
+        ImageErrorCode.UnsupportedFormat or ImageErrorCode.UnsupportedAnimation or ImageErrorCode.UnsupportedFeature or
+            ImageErrorCode.UnsupportedBitDepth or ImageErrorCode.UnsupportedColorSpace => Failure.Format,
+        _ => Failure.Invalid
+    }, error.Code + ": " + error.Message);
+
+    private static bool FileFailure(Exception error) => error is IOException or UnauthorizedAccessException or
+        ProcessingFailure or ArgumentException or NotSupportedException;
+
+    private static string DescribeFile(Exception error) => error is ProcessingFailure image ?
+        image.Error.Code + ": " + image.Error.Message : error.GetType().Name + " (" + error.HResult.ToString("X8") + ")";
+
+    internal static string Extension(OriginalImageFormat format) => format switch
+    {
+        OriginalImageFormat.Jpeg => ".jpg", OriginalImageFormat.Tiff => ".tif", OriginalImageFormat.Heif => ".heic",
+        _ => "." + format.ToString().ToLowerInvariant()
+    };
+
+    public void Dispose() { foreach (var gate in _hosts.Values) gate.Dispose(); }
+}

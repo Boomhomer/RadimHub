@@ -19,7 +19,7 @@ internal sealed class BatchPlan : IDisposable
     private readonly List<FileStream> _protectedStreams = [];
     private readonly Dictionary<string, StorageIdentity> _seenPaths = new(StringComparer.OrdinalIgnoreCase);
     private int _aliases;
-    private BatchPlan(RemoteLabScope? lab) => Directories = new(lab);
+    private BatchPlan(RemoteLabScope? lab, bool rejectReparse = false) => Directories = new(lab, rejectReparse);
     private int _entries;
     internal int Duplicates;
     internal ImageBatchRootMap? RootMap;
@@ -168,9 +168,9 @@ internal sealed class BatchPlan : IDisposable
             Directories.Pin(existing!, use: StorageUse.PublishNew);
         }
     }
-    internal static BatchPlan NewReport(IEnumerable<string> protectedPaths)
+    internal static BatchPlan NewReport(IEnumerable<string> protectedPaths, bool rejectReparse = false)
     {
-        var plan = new BatchPlan(null);
+        var plan = new BatchPlan(null, rejectReparse);
         try { foreach (string path in protectedPaths) plan.Paths.Add(SafeFiles.FullPath(path)); return plan; }
         catch { plan.Dispose(); throw; }
     }

@@ -47,7 +47,7 @@ internal static class BatchPublication
     private static readonly SemaphoreSlim Gate = new(1, 1);
     internal static async Task<string> PublishAsync(BatchTemporary temporary, BatchPlan plan, string requested,
         BatchCollisionPolicy policy, CancellationToken token, BatchTestHooks? hooks = null,
-        Func<string, CancellationToken, Task<bool>>? confirmOverwrite = null)
+        Func<string, CancellationToken, Task<bool>>? confirmOverwrite = null, IReadOnlySet<string>? reserved = null)
     {
         string directory = Path.GetDirectoryName(requested)!;
         var pinned = plan.Directories.Pin(directory, create: true, use: StorageUse.PublishNew);
@@ -61,6 +61,11 @@ internal static class BatchPublication
                 token.ThrowIfCancellationRequested();
                 string name = number == 0 ? Path.GetFileName(requested) : stem + " (" + number + ")" + extension;
                 string path = Path.Combine(pinned.Canonical, name);
+                if (reserved?.Contains(path) == true)
+                {
+                    if (policy == BatchCollisionPolicy.Number) continue;
+                    throw new ProcessingFailure(ImageErrorCode.Collision, "Cíl je rezervován pro výsledek aktuální dávky.");
+                }
                 bool exists = EntryExists(path);
                 bool source = plan.Paths.Contains(path) || plan.Paths.Contains(Path.Combine(directory, name));
                 StorageIdentity? existingIdentity = null;

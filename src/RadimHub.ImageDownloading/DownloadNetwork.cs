@@ -50,7 +50,7 @@ internal sealed class DownloadNetwork : IDisposable
 
     internal static Uri Target(string raw, bool http, Uri? previous = null)
     {
-        if (raw.Length is < 1 or > 8192 || raw.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c == '\\') ||
+        if (string.IsNullOrEmpty(raw) || raw.Length > 8192 || raw.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c == '\\') ||
             !Uri.TryCreate(raw, UriKind.Absolute, out var uri) || uri.HostNameType is UriHostNameType.Unknown or UriHostNameType.Basic ||
             uri.UserInfo.Length != 0 || raw.Contains('#') || uri.IdnHost.Length == 0 ||
             (uri.Scheme != "https" && !(uri.Scheme == "http" && http && uri.Query.Length == 0 && previous?.Scheme != "https")))
@@ -160,7 +160,7 @@ internal sealed class DownloadNetwork : IDisposable
                     if (location.OriginalString.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c == '\\'))
                         throw new DownloadFailure(Failure.Url, "RedirectPolicy");
                     var destination = Target(next.AbsoluteUri, _options.AllowPublicHttp, uri);
-                    if (!destination.IdnHost.Equals(uri.IdnHost, StringComparison.OrdinalIgnoreCase) &&
+                    if (!destination.Authority.Equals(uri.Authority, StringComparison.OrdinalIgnoreCase) &&
                         uri.Query.Length != 0 && destination.Query.Equals(uri.Query, StringComparison.Ordinal))
                         throw new DownloadFailure(Failure.Url, "RedirectQueryForwarding");
                     uri = destination;
@@ -185,7 +185,7 @@ internal sealed class DownloadNetwork : IDisposable
         if (length > maxBytes) throw new DownloadFailure(Failure.ByteLimit, "ContentLengthBudget");
         if (content.Headers.ContentEncoding.Count != 0) throw new DownloadFailure(Failure.Invalid, "UnsupportedContentEncoding");
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        using var body = await content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        using var body = await OpenBodyAsync(content, token).ConfigureAwait(false);
         byte[] buffer = ArrayPool<byte>.Shared.Rent(65536);
         try
         {
@@ -208,8 +208,16 @@ internal sealed class DownloadNetwork : IDisposable
         finally { ArrayPool<byte>.Shared.Return(buffer); }
     }
 
+    private static async Task<Stream> OpenBodyAsync(HttpContent content, CancellationToken token)
+    {
+        try { return await content.ReadAsStreamAsync(token).ConfigureAwait(false); }
+        catch (IOException) { throw new DownloadFailure(Failure.Network, "ResponseInterrupted", true); }
+    }
+
     private static DownloadFailure HttpFailure(HttpRequestException error)
     {
+        if (error.HttpRequestError == HttpRequestError.SecureConnectionError)
+            return new(Failure.Network, "SecureConnectionError");
         for (Exception? cause = error; cause != null; cause = cause.InnerException)
         {
             if (cause is DownloadFailure policy) return policy;

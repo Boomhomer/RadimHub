@@ -5,7 +5,7 @@ namespace RadimHub.ImageProcessing;
 
 internal static class Preflight
 {
-    internal static ContainerInfo Inspect(Stream stream, ImageProcessingLimits limits, CancellationToken token)
+    internal static ContainerInfo Inspect(Stream stream, ImageProcessingLimits limits, CancellationToken token, bool preserveGif = false)
     {
         var r = new ContainerReader(stream, limits, token);
         Span<byte> signature = stackalloc byte[12];
@@ -18,7 +18,7 @@ internal static class Preflight
         else if (signature[4..8].SequenceEqual("ftyp"u8)) info = AvifPreflight.Inspect(r);
         else if (signature[..2].SequenceEqual("II"u8) || signature[..2].SequenceEqual("MM"u8)) info = RasterPreflight.Tiff(r);
         else if (signature[..2].SequenceEqual("BM"u8)) info = RasterPreflight.Bmp(r);
-        else if (signature[..6].SequenceEqual("GIF87a"u8) || signature[..6].SequenceEqual("GIF89a"u8)) info = RasterPreflight.Gif(r);
+        else if (signature[..6].SequenceEqual("GIF87a"u8) || signature[..6].SequenceEqual("GIF89a"u8)) info = RasterPreflight.Gif(r, preserveGif);
         else throw new ProcessingFailure(ImageErrorCode.UnsupportedFormat, "Nerozpoznaný formát obrázku.");
         Validation.Dimensions(info.Width, info.Height, limits);
         Validation.Require(info.Depth <= 8, ImageErrorCode.UnsupportedBitDepth, "Vyšší než 8bitová obrazová data nejsou podporována.");
