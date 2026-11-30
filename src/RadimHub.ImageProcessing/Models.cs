@@ -46,6 +46,9 @@ public sealed record ImageConversionOptions
     public TiffCompression TiffCompression { get; init; } = TiffCompression.Lzw;
     public int PngCompression { get; init; } = 6;
     public bool WebPLossless { get; init; }
+    public bool JpegProgressive { get; init; }
+    public int AvifSpeed { get; init; } = 8;
+    public int GifColors { get; init; } = 256;
     public RgbaColor JpegBackground { get; init; } = RgbaColor.White;
     public ImageResizeOptions Resize { get; init; } = new();
     public WhiteBorderTrimOptions WhiteBorderTrim { get; init; } = new();

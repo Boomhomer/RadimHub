@@ -10,7 +10,7 @@ using RadimHub.FileNaming;
 using RadimHub.ImageDownloading;
 using RadimHub.ImageProcessing;
 
-internal static class Program
+internal static partial class Program
 {
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
     private static string _root = "";
@@ -30,9 +30,11 @@ internal static class Program
             ("Formats and actual persisted payload", Formats), ("Restricted SVG and byte-for-byte original", Svg),
             ("Network policy, redirects, rebinding, retry and limits", Network), ("Naming and deterministic gallery ordinals", Naming),
             ("URL, SHA and independent product results", Duplicates), ("Publication, collisions and owned cleanup", Publication),
-            ("G6.1 output reservations and gallery priority", Hardening), ("1,000 controlled requests and cancellation", Measure)
+            ("G6.1 output reservations and gallery priority", Hardening), ("G6.2 conversion, output verification and SVG", Processing),
+            ("1,000 controlled requests and cancellation", Measure)
         };
-        foreach (var (name, test) in args.Contains("--hardening") ? suites[^2..^1] : args.Contains("--checks-only") ? suites[..^1] : suites)
+        foreach (var (name, test) in args.Contains("--hardening") ? suites[^3..^2] : args.Contains("--g62") ? suites[^3..^1] :
+            args.Contains("--checks-only") ? suites[..^2] : suites)
         {
             var watch = Stopwatch.StartNew();
             string? error = null;

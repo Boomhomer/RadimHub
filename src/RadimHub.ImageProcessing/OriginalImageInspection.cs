@@ -6,7 +6,10 @@ namespace RadimHub.ImageProcessing;
 public enum OriginalImageFormat { Jpeg, Png, WebP, Avif, Tiff, Bmp, Gif, Heif, Ico, Svg }
 public enum OriginalValidationLevel { Container, PixelData, SafeSvg }
 public sealed record OriginalImageInformation(OriginalImageFormat Format, int? Width, int? Height,
-    int Frames, OriginalValidationLevel Validation);
+    int Frames, OriginalValidationLevel Validation)
+{
+    public bool? HasAlpha { get; init; }
+}
 public sealed record OriginalImageInspection(OriginalImageInformation? Image, ImageProcessingError? Error);
 
 public sealed partial class ImageProcessor
@@ -49,9 +52,9 @@ public sealed partial class ImageProcessor
             }
         }
         var image = Preflight.Inspect(stream, _limits, token, preserveGif: true);
-        ValidatePixels(stream, image, token);
+        bool alpha = ValidatePixels(stream, image, token);
         return new(Enum.Parse<OriginalImageFormat>(image.Format.ToString()), image.Width, image.Height, image.Pages,
-            OriginalValidationLevel.PixelData);
+            OriginalValidationLevel.PixelData) { HasAlpha = alpha };
     }
 
     private bool IsHeif(Stream stream, CancellationToken token)
@@ -68,9 +71,10 @@ public sealed partial class ImageProcessor
         return heif;
     }
 
-    private void ValidatePixels(Stream stream, ContainerInfo header, CancellationToken token)
+    private bool ValidatePixels(Stream stream, ContainerInfo header, CancellationToken token)
     {
         long pixels = 0;
+        bool alpha = false;
         for (int index = 0; index < header.Pages; index++)
         {
             token.ThrowIfCancellationRequested();
@@ -83,6 +87,7 @@ public sealed partial class ImageProcessor
             if (header.Pages > 1) { settings.FrameIndex = (uint)index; settings.FrameCount = 1; }
             settings.SetDefine(MagickFormat.Png, "preserve-iCCP", true);
             image.Read(stream, settings);
+            alpha |= image.HasAlpha;
             token.ThrowIfCancellationRequested();
             Validation.Dimensions(image.Width, image.Height, _limits);
             pixels += (long)image.Width * image.Height;
@@ -91,6 +96,7 @@ public sealed partial class ImageProcessor
             ImageTransforms.NormalizeColors(image, _limits);
             Validation.Require(warnings == 0, ImageErrorCode.InvalidImage, "Dekódování nebo validace barev ohlásila chybu.");
         }
+        return alpha;
     }
 
     private OriginalImageInformation ValidateIcon(Stream stream, CancellationToken token)

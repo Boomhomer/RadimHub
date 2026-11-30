@@ -20,6 +20,20 @@ internal sealed class DownloadPublication : IDisposable
 
     internal BatchTemporary Stage() => new(_root, transactional: false);
 
+    internal static string? CheckDirectory(string path)
+    {
+        try
+        {
+            if (!Path.IsPathFullyQualified(path)) return "Vyberte existující absolutní výstupní adresář.";
+            using var pins = new DirectoryPins(rejectReparse: true);
+            pins.Pin(SafeFiles.FullPath(path), use: StorageUse.PublishNew);
+            return null;
+        }
+        catch (ProcessingFailure error) { return error.Error.Message; }
+        catch (Exception error) when (error is IOException or ArgumentException or NotSupportedException or UnauthorizedAccessException)
+        { return "Cílový adresář nelze bezpečně připnout (" + error.HResult.ToString("X8") + ")."; }
+    }
+
     internal async Task<Publication> PublishAsync(BatchTemporary source, string relative, Transfer transfer,
         DownloadCollision collision, CancellationToken token)
     {

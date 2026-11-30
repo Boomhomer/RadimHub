@@ -189,6 +189,7 @@ internal static class ImageTransforms
         switch (options.Format)
         {
             case ImageFileFormat.Jpeg:
+                if (options.JpegProgressive) image.Settings.Interlace = Interlace.Jpeg;
                 image.BackgroundColor = Color(options.JpegBackground);
                 image.Alpha(AlphaAction.Remove);
                 break;
@@ -210,7 +211,10 @@ internal static class ImageTransforms
                 };
                 break;
             case ImageFileFormat.Avif:
-                image.Settings.SetDefine(MagickFormat.Heic, "speed", "8");
+                image.Settings.SetDefine(MagickFormat.Heic, "speed", options.AvifSpeed.ToString(CultureInfo.InvariantCulture));
+                break;
+            case ImageFileFormat.Gif when options.GifColors < 256:
+                image.Quantize(new QuantizeSettings { Colors = (uint)options.GifColors });
                 break;
         }
 

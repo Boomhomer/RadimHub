@@ -12,7 +12,7 @@ public sealed class ImageDownloadEngine : IAsyncDisposable
     private readonly CancellationTokenSource _shutdown = new();
     private readonly DownloadNetwork _network;
     private readonly ImageDownloadSettings _settings;
-    private Task<ImageDownloadBatch>? _active;
+    private Task? _active;
     private Task? _closing;
 
     public ImageDownloadEngine(ImageDownloadSettings? settings = null) : this(settings ?? new(), null) { }
@@ -41,15 +41,34 @@ public sealed class ImageDownloadEngine : IAsyncDisposable
             ObjectDisposedException.ThrowIf(_closing != null, this);
             if (_active is { IsCompleted: false }) throw new InvalidOperationException("BatchAlreadyActive");
             var linked = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token, cancellation);
-            _active = Task.Run(async () =>
+            var active = Task.Run(async () =>
             {
                 using (linked)
                 using (var batch = new DownloadRun(snapshot, _settings, _network, progress))
                     return await batch.RunAsync(outputRoot, linked.Token).ConfigureAwait(false);
             });
-            return _active;
+            _active = active;
+            return active;
         }
     }
+
+    public Task<ImageDownloadPreview> PreviewAsync(string url, CancellationToken cancellation = default)
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_closing != null, this);
+            if (_active is { IsCompleted: false }) throw new InvalidOperationException("BatchAlreadyActive");
+            var linked = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token, cancellation);
+            var active = Task.Run(async () =>
+            {
+                using (linked) return await ImagePreview.RetrieveAsync(_network, _settings, url, linked.Token).ConfigureAwait(false);
+            });
+            _active = active;
+            return active;
+        }
+    }
+
+    public static string? CheckOutputDirectory(string path) => DownloadPublication.CheckDirectory(path);
 
     private static ImageDownloadRequest Snapshot(ImageDownloadRequest request, ref long metadata)
     {
@@ -61,7 +80,7 @@ public sealed class ImageDownloadEngine : IAsyncDisposable
         var custom = Freeze(identifiers.Custom, ref metadata);
         var details = Freeze(provenance?.Details, ref metadata);
         foreach (string? value in new[] { request.Id, request.Url, request.Supplier, identifiers.ProductId, identifiers.Ean,
-            identifiers.Pn, identifiers.Sku, identifiers.InternalId, provenance?.Source, provenance?.Record }) metadata += value?.Length ?? 0;
+            identifiers.Pn, identifiers.Sku, identifiers.InternalId, provenance?.Source, provenance?.Record, request.OutputGroup }) metadata += value?.Length ?? 0;
         if (metadata > 16L << 20) throw new ArgumentException("BatchMetadataBudget");
         return request with
         {
@@ -84,12 +103,12 @@ public sealed class ImageDownloadEngine : IAsyncDisposable
         lock (_gate) return new(_closing ??= CloseAsync(_active));
     }
 
-    private async Task CloseAsync(Task<ImageDownloadBatch>? active)
+    private async Task CloseAsync(Task? active)
     {
         try
         {
             await _shutdown.CancelAsync().ConfigureAwait(false);
-            if (active != null) await active.ConfigureAwait(false);
+            if (active != null) await active.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
         finally { _network.Dispose(); _shutdown.Dispose(); }
     }
@@ -110,9 +129,12 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
     private readonly ImageDownloadResult?[] _results = new ImageDownloadResult?[requests.Length];
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _hosts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Item> _contents = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Item> _outputs = new(StringComparer.Ordinal);
     private readonly Dictionary<(Product Product, string Hash), ImageDownloadResult> _galleries = [];
     private long _transferred;
+    private long _acquisitionTicks, _validationTicks, _conversionTicks, _publicationTicks;
     private int _finished, _published, _skipped, _failed, _canceled, _activity, _http;
+    private int _started, _originals, _converted;
 
     private sealed record Product(string? Supplier, string? Id, string? Ean, string? Pn, string? Sku, string? InternalId, string? Custom);
     private sealed record Item(int Index, ImageDownloadRequest Request, Product Product, int Ordinal, PlannedImageName? Name, Uri? Uri);
@@ -123,6 +145,7 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
         internal BatchTemporary? Temp;
         internal Transfer? Transfer;
         internal OriginalImageInformation? Image;
+        internal DownloadOutput? Output;
         internal int Attempts;
         internal TimeSpan Elapsed;
         internal DownloadState Error;
@@ -148,7 +171,9 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
         }
         foreach (var item in jobs.SelectMany(j => j.Items).Where(item => _results[item.Index] == null))
             Finish(item, DownloadState.Canceled, "BatchCanceled");
-        return new(Array.AsReadOnly(_results.Select(item => item!).ToArray()), Summary(), _clock.Elapsed);
+        return new(Array.AsReadOnly(_results.Select(item => item!).ToArray()), Summary(), _clock.Elapsed)
+        { Timings = new(TimeSpan.FromTicks(_acquisitionTicks), TimeSpan.FromTicks(_validationTicks),
+            TimeSpan.FromTicks(_conversionTicks), TimeSpan.FromTicks(_publicationTicks)) };
     }
 
     private async Task ProcessAsync(List<Job> jobs, DownloadPublication publication, CancellationToken token)
@@ -181,7 +206,7 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
                         var job = wave[i];
                         var download = files[i]!;
                         files[i] = null;
-                        if (download.Image == null) Release(job, download);
+                        if (download.Error != DownloadState.Waiting) Release(job, download);
                         available.Add(job, download);
                         retained += download.Temp?.Stream.Length ?? 0;
                         while (next < ordered.Length && available.TryGetValue(ordered[next].Job, out var ready))
@@ -237,6 +262,7 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
     {
         Product ProductOf(ImageDownloadRequest item)
         {
+            if (!string.IsNullOrWhiteSpace(item.OutputGroup)) return new(null, "explicit:" + item.OutputGroup, null, null, null, null, null);
             var id = item.Identifiers;
             if (!string.IsNullOrWhiteSpace(id.ProductId)) return new(item.Supplier, id.ProductId, null, null, null, null, null);
             bool explicitIdentifiers = new[] { id.Ean, id.Pn, id.Sku, id.InternalId }.Any(value => !string.IsNullOrWhiteSpace(value));
@@ -270,7 +296,7 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
             try
             {
                 item = item with { Uri = DownloadNetwork.Target(request.Url, _networkOptions.AllowPublicHttp) };
-                item = item with { Name = planner.Plan(request.Identifiers, request.Supplier, request.Role, ordinal, hasMain[product]) };
+                item = item with { Name = planner.Plan(request.Identifiers, request.Supplier, request.Role, ordinal, request.GroupIncludesMain ?? hasMain[product]) };
             }
             catch (DownloadFailure error) { Finish(item, DownloadState.RejectedUrl, error.Message); continue; }
             catch (ArgumentException error) { Finish(item, DownloadState.InvalidName, error.Message); continue; }
@@ -289,11 +315,14 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
     {
         var outcome = new Downloaded();
         var watch = Stopwatch.StartNew();
+        var stage = Stopwatch.StartNew();
         long bytes = 0;
         long lastUpdate = 0;
+        bool conversion = false;
         try
         {
             token.ThrowIfCancellationRequested();
+            Interlocked.Add(ref _started, job.Items.Count);
             outcome.Temp = publication.Stage();
             outcome.Transfer = await network.FetchAsync(job.Uri, outcome.Temp.Stream, _limits.MaxInputBytes,
                 host => _hosts.GetOrAdd(host, _ => new(_networkOptions.PerHost, _networkOptions.PerHost)),
@@ -316,18 +345,35 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
                     Interlocked.Add(ref _activity, delta);
                     if (delta > 0) Interlocked.Increment(ref _http);
                 }, token).ConfigureAwait(false);
+            Interlocked.Add(ref _acquisitionTicks, stage.Elapsed.Ticks);
+            stage.Restart();
             foreach (var item in job.Items) Report(item, DownloadState.Validating, outcome.Transfer.Value.Bytes);
             await outcome.Temp.Stream.FlushAsync(token).ConfigureAwait(false);
-            outcome.Temp.Stream.Position = 0;
-            if (SvgOriginal.LooksLikeXml(outcome.Temp.Stream)) outcome.Image = SvgOriginal.Validate(outcome.Temp.Stream, _limits, token);
-            else
+            outcome.Image = await DownloadImageProcessing.InspectAsync(outcome.Temp.Stream, processor, _limits, token).ConfigureAwait(false);
+            Interlocked.Add(ref _validationTicks, stage.Elapsed.Ticks);
+            Interlocked.Add(ref _originals, job.Items.Count);
+            if (settings.Processing is { PreserveOriginal: false } processing)
             {
-                var raster = await processor.ValidateRasterOriginalAsync(outcome.Temp.Stream, token).ConfigureAwait(false);
-                outcome.Image = raster.Image ?? throw RasterFailure(raster.Error!);
+                conversion = true;
+                stage.Restart();
+                foreach (var item in job.Items) Report(item, DownloadState.Processing, outcome.Transfer.Value.Bytes);
+                var encoded = publication.Stage();
+                try
+                {
+                    outcome.Output = await DownloadImageProcessing.ConvertAsync(outcome.Temp.Stream, encoded.Stream,
+                        outcome.Image, processing, _limits, token).ConfigureAwait(false);
+                    Release(job, outcome);
+                    outcome.Temp = encoded;
+                    Interlocked.Add(ref _converted, job.Items.Count);
+                }
+                catch { encoded.Dispose(); throw; }
+                finally { Interlocked.Add(ref _conversionTicks, stage.Elapsed.Ticks); }
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         { outcome.Error = DownloadState.Canceled; outcome.Diagnostic = "BatchCanceled"; }
+        catch (Exception error) when (conversion && (error is DownloadFailure || ImageProcessor.Handleable(error)))
+        { outcome.Error = DownloadState.ConversionError; outcome.Diagnostic = error is DownloadFailure or ArgumentException ? error.Message : ImageProcessor.Map(error).Message; }
         catch (DownloadFailure error)
         {
             outcome.Error = error.Kind switch
@@ -349,7 +395,7 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
     {
         var first = job.Items[0];
             var duplicates = new DownloadDuplicates(item == first ? null : first.Request.Id);
-            if (data.Image == null || data.Transfer is not { } transfer)
+            if (data.Error != DownloadState.Waiting || data.Image == null || data.Transfer is not { } transfer)
             {
                 Finish(item, data.Error, data.Diagnostic, data: data, duplicates: duplicates);
                 return;
@@ -360,7 +406,10 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
                 return;
             }
             if (!_contents.TryAdd(transfer.Sha256, item)) duplicates = duplicates with { ContentRequest = _contents[transfer.Sha256].Request.Id };
-            var gallery = (item.Product, transfer.Sha256);
+            Transfer published = data.Output is { } output ? new(output.Bytes, output.Sha256) : transfer;
+            if (data.Output != null && !_outputs.TryAdd(published.Sha256, item))
+                duplicates = duplicates with { OutputRequest = _outputs[published.Sha256].Request.Id };
+            var gallery = (item.Product, published.Sha256);
             bool galleryDedup = settings.GalleryDuplicates == GalleryDuplicatePolicy.SkipIdentical && item.Request.Role != ImageRole.Unspecified;
             if (galleryDedup && item.Request.Role == ImageRole.Gallery && _galleries.TryGetValue(gallery, out var original))
             {
@@ -372,7 +421,7 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
             try
             {
                 Report(item, DownloadState.Publishing, transfer.Bytes);
-                var saved = await publication.PublishAsync(data.Temp!, item.Name!.RelativePath(Extension(data.Image.Format)), transfer,
+                var saved = await publication.PublishAsync(data.Temp!, item.Name!.RelativePath(Extension(data.Output?.Image.Format ?? data.Image.Format)), published,
                     settings.Collision, token).ConfigureAwait(false);
                 var result = Finish(item, saved.State, saved.Diagnostic, saved.Path, data,
                     duplicates with { ExistingIdentical = saved.State == DownloadState.ExistingIdentical }, watch.Elapsed);
@@ -383,6 +432,7 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
             { Finish(item, DownloadState.Canceled, "BatchCanceled", data: data, duplicates: duplicates, publication: watch.Elapsed); }
             catch (Exception error) when (FileFailure(error))
             { Finish(item, DownloadState.FileError, DescribeFile(error), data: data, duplicates: duplicates, publication: watch.Elapsed); }
+            finally { Interlocked.Add(ref _publicationTicks, watch.Elapsed.Ticks); }
     }
 
     private void Report(Item item, DownloadState state, long received = 0, long? expected = null) =>
@@ -393,7 +443,8 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
     {
         var result = new ImageDownloadResult(item.Request.Id, item.Request.Identifiers, item.Request.Supplier, item.Request.Role,
             item.Ordinal, DownloadNetwork.Display(item.Uri), state, item.Name, data?.Image, data?.Transfer?.Bytes, data?.Transfer?.Sha256, path,
-            data?.Attempts ?? 0, (data?.Elapsed ?? TimeSpan.Zero) + publication, duplicates ?? new(), item.Request.Provenance, diagnostic);
+            data?.Attempts ?? 0, (data?.Elapsed ?? TimeSpan.Zero) + publication, duplicates ?? new(), item.Request.Provenance, diagnostic)
+        { Output = data?.Output ?? (settings.Processing?.PreserveOriginal != false && data?.Image is { } image && data.Transfer is { } original ? new(image, original.Bytes, original.Sha256) : null) };
         _results[item.Index] = result;
         _finished++;
         switch (state)
@@ -409,15 +460,8 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
     }
 
     private DownloadBatchProgress Summary() => new(requests.Length, _finished, _published, _skipped, _failed, _canceled,
-        Interlocked.Read(ref _transferred), Volatile.Read(ref _activity), Volatile.Read(ref _http));
-
-    private static DownloadFailure RasterFailure(ImageProcessingError error) => new(error.Code switch
-    {
-        ImageErrorCode.ResourceLimit => Failure.ByteLimit,
-        ImageErrorCode.UnsupportedFormat or ImageErrorCode.UnsupportedAnimation or ImageErrorCode.UnsupportedFeature or
-            ImageErrorCode.UnsupportedBitDepth or ImageErrorCode.UnsupportedColorSpace => Failure.Format,
-        _ => Failure.Invalid
-    }, error.Code + ": " + error.Message);
+        Interlocked.Read(ref _transferred), Volatile.Read(ref _activity), Volatile.Read(ref _http))
+    { Started = Volatile.Read(ref _started), Originals = Volatile.Read(ref _originals), Converted = Volatile.Read(ref _converted) };
 
     private static bool FileFailure(Exception error) => error is IOException or UnauthorizedAccessException or
         ProcessingFailure or ArgumentException or NotSupportedException;
@@ -430,6 +474,9 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
         OriginalImageFormat.Jpeg => ".jpg", OriginalImageFormat.Tiff => ".tif", OriginalImageFormat.Heif => ".heic",
         _ => "." + format.ToString().ToLowerInvariant()
     };
+
+    public static string OutputExtension(DownloadProcessingOptions options) => options.PreserveOriginal ? "" :
+        Extension(options.IconSize != null ? OriginalImageFormat.Ico : Enum.Parse<OriginalImageFormat>(options.Conversion!.Format.ToString()));
 
     public void Dispose() { foreach (var gate in _hosts.Values) gate.Dispose(); }
 }
