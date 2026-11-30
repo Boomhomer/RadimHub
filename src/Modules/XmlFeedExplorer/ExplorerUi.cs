@@ -74,12 +74,32 @@ internal static class ExplorerUi
         return page;
     }
 
-    public static Form Dialog(Control parent, string title, Size size) => new()
+    public static Form Dialog(Control parent, string title, Size size)
     {
-        Text = title, ClientSize = size, MinimumSize = new Size(540, 405),
-        StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false,
-        AutoScaleDimensions = new(96, 96), AutoScaleMode = AutoScaleMode.Dpi, Font = parent.Font, Padding = new(14)
-    };
+        var dialog = new Form
+        {
+            Text = title, ClientSize = size, StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false,
+            AutoScaleDimensions = new(96, 96), AutoScaleMode = AutoScaleMode.Dpi, Font = parent.Font, Padding = new(14)
+        };
+        FitDialog(dialog, parent, new Size(540, 405));
+        return dialog;
+    }
+
+    public static void FitDialog(Form dialog, Control parent, Size minimum)
+    {
+        dialog.Shown += (_, _) => Fit();
+        dialog.DpiChanged += (_, _) => dialog.BeginInvoke(Fit);
+        void Fit()
+        {
+            var area = Screen.FromControl(dialog.IsHandleCreated ? dialog : parent).WorkingArea;
+            dialog.MinimumSize = new(Math.Min(area.Width, dialog.LogicalToDeviceUnits(minimum.Width)),
+                Math.Min(area.Height, dialog.LogicalToDeviceUnits(minimum.Height)));
+            int width = Math.Min(area.Width, dialog.Width), height = Math.Min(area.Height, dialog.Height);
+            if (dialog.WindowState == FormWindowState.Normal)
+                dialog.Bounds = new Rectangle(Math.Clamp(dialog.Left, area.Left, area.Right - width),
+                    Math.Clamp(dialog.Top, area.Top, area.Bottom - height), width, height);
+        }
+    }
 
     public static void Theme(Control control, bool dark)
     {
@@ -88,7 +108,7 @@ internal static class ExplorerUi
         Apply(control);
         void Apply(Control area)
         {
-            area.BackColor = area is System.Windows.Forms.Button or TextBoxBase or ListControl or TabPage or NumericUpDown ? colors.Panel : colors.Canvas;
+            area.BackColor = area is System.Windows.Forms.Button or TextBoxBase or ListControl or TabPage or NumericUpDown or TreeView ? colors.Panel : colors.Canvas;
             area.ForeColor = colors.Text;
             if (area is IAccentControl themed) themed.Accent = identity.AccentFor(dark);
             if (area is FluentButton { Primary: true } primary)
@@ -100,19 +120,108 @@ internal static class ExplorerUi
             {
                 grid.BackgroundColor = colors.Panel;
                 grid.GridColor = colors.Border;
+                grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
                 grid.DefaultCellStyle.BackColor = colors.Panel;
                 grid.DefaultCellStyle.ForeColor = colors.Text;
-                grid.DefaultCellStyle.SelectionBackColor = colors.Raised;
+                grid.DefaultCellStyle.SelectionBackColor = Selection(colors, identity.AccentFor(dark));
                 grid.DefaultCellStyle.SelectionForeColor = colors.Text;
                 grid.ColumnHeadersDefaultCellStyle.BackColor = colors.Raised;
                 grid.ColumnHeadersDefaultCellStyle.ForeColor = colors.Text;
                 grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = colors.Raised;
                 grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = colors.Text;
             }
-            if (area.ContextMenuStrip is { } menu) { menu.BackColor = colors.Panel; menu.ForeColor = colors.Text; }
+            if (area is TreeView { DrawMode: TreeViewDrawMode.Normal } tree)
+            {
+                tree.DrawMode = TreeViewDrawMode.OwnerDrawText;
+                tree.DrawNode += DrawNode;
+                tree.GotFocus += (_, _) => tree.Invalidate();
+                tree.LostFocus += (_, _) => tree.Invalidate();
+            }
+            if (area is ListBox { DrawMode: DrawMode.Normal } list && area is not CheckedListBox)
+            {
+                list.DrawMode = DrawMode.OwnerDrawFixed;
+                list.DrawItem += DrawListItem;
+            }
+            if (area.ContextMenuStrip is { } menu) ThemeMenu(menu, dark);
             foreach (Control child in area.Controls) Apply(child);
             area.Invalidate();
         }
+    }
+
+    private static Color Selection(ControlTokens colors, Color accent) => Color.FromArgb(
+        (colors.Raised.R * 7 + accent.R) / 8, (colors.Raised.G * 7 + accent.G) / 8, (colors.Raised.B * 7 + accent.B) / 8);
+
+    private static (ControlTokens Colors, Color Accent) Ink(Control area)
+    {
+        bool dark = area.BackColor.GetBrightness() < .5f;
+        return (ControlTokens.For(dark), ModuleIdentity.For(XmlFeedExplorerModule.Id).AccentFor(dark));
+    }
+
+    private static void DrawNode(object? sender, DrawTreeNodeEventArgs e)
+    {
+        if (sender is not TreeView tree || e.Bounds.IsEmpty || e.Node is null) return;
+        if (SystemInformation.HighContrast) { e.DrawDefault = true; return; }
+        var (colors, accent) = Ink(tree);
+        bool selected = e.Node.IsSelected;
+        Color background = selected ? Selection(colors, accent) : tree.BackColor;
+        using var fill = new SolidBrush(background);
+        e.Graphics.FillRectangle(fill, e.Bounds);
+        TextRenderer.DrawText(e.Graphics, e.Node.Text, tree.Font, e.Bounds, tree.Enabled ? colors.Text : colors.Muted,
+            TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+        if (selected && tree.Focused) ControlPaint.DrawFocusRectangle(e.Graphics, e.Bounds, accent, background);
+    }
+
+    private static void DrawListItem(object? sender, DrawItemEventArgs e)
+    {
+        if (sender is not ListBox list || e.Index < 0) return;
+        var (colors, accent) = Ink(list);
+        bool selected = (e.State & DrawItemState.Selected) != 0;
+        Color background = SystemInformation.HighContrast ? e.BackColor : selected ? Selection(colors, accent) : list.BackColor;
+        using var fill = new SolidBrush(background);
+        e.Graphics.FillRectangle(fill, e.Bounds);
+        TextRenderer.DrawText(e.Graphics, list.GetItemText(list.Items[e.Index]), e.Font, e.Bounds,
+            SystemInformation.HighContrast ? e.ForeColor : list.Enabled ? colors.Text : colors.Muted,
+            TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
+        e.DrawFocusRectangle();
+    }
+
+    public static void ThemeMenu(ContextMenuStrip menu, bool dark)
+    {
+        if (SystemInformation.HighContrast) return;
+        var colors = ControlTokens.For(dark);
+        if (menu.Renderer is not ToolStripProfessionalRenderer { ColorTable: MenuColors pal } || pal.Palette != colors)
+            menu.Renderer = new ToolStripProfessionalRenderer(new MenuColors(colors, ModuleIdentity.For(XmlFeedExplorerModule.Id).AccentFor(dark)));
+        SetItems(menu.Items);
+        menu.BackColor = colors.Panel;
+        menu.ForeColor = colors.Text;
+
+        void SetItems(ToolStripItemCollection items)
+        {
+            foreach (ToolStripItem item in items)
+            {
+                item.ForeColor = colors.Text;
+                if (item is ToolStripDropDownItem child) SetItems(child.DropDownItems);
+            }
+        }
+    }
+
+    private sealed class MenuColors(ControlTokens colors, Color accent) : ProfessionalColorTable
+    {
+        public ControlTokens Palette => colors;
+        public override Color ToolStripDropDownBackground => colors.Panel;
+        public override Color ImageMarginGradientBegin => colors.Panel;
+        public override Color ImageMarginGradientMiddle => colors.Panel;
+        public override Color ImageMarginGradientEnd => colors.Panel;
+        public override Color MenuItemSelected => Selection(colors, accent);
+        public override Color MenuItemBorder => accent;
+        public override Color MenuBorder => colors.Border;
+        public override Color SeparatorDark => colors.Border;
+        public override Color SeparatorLight => colors.Panel;
+    }
+
+    public static void ColumnKeys(DataGridView grid, params string[] keys)
+    {
+        for (int i = 0; i < keys.Length; i++) grid.Columns[i].Name = keys[i];
     }
 }
 
@@ -171,7 +280,7 @@ internal sealed class ExplorerGrid<T> : DataGridView
         };
         ColumnHeaderMouseClick += (_, e) =>
         {
-            if (Columns[e.ColumnIndex].SortMode != DataGridViewColumnSortMode.Programmatic) return;
+            if (e.Button != MouseButtons.Left || Columns[e.ColumnIndex].SortMode != DataGridViewColumnSortMode.Programmatic) return;
             _descending = _sort == e.ColumnIndex && !_descending;
             _sort = e.ColumnIndex;
             foreach (DataGridViewColumn column in Columns)

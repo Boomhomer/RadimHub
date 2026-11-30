@@ -29,11 +29,14 @@ internal sealed class LibrarySection : ExplorerSectionView
     private UpdateQueueItem[] _queue = [];
     private long _detailRequest;
     private Guid? _selectedFeed;
+    private Guid? _restoreFeed;
     private bool _dark, _busy, _groupLoading;
 
     public event EventHandler? RefreshRequested;
     public event EventHandler? GroupChanged;
+    public event EventHandler? FeedPreferenceChanged;
     public string? PreferredGroup { get; private set; }
+    public Guid? PreferredFeed { get; private set; }
 
     public LibrarySection(ExplorerOperations operations) : base("Knihovna", "Správa XML feedů, zdrojů a aktualizací.", fill: true)
     {
@@ -53,6 +56,8 @@ internal sealed class LibrarySection : ExplorerSectionView
             new("Záznamů", 110, row => row.Records?.ToString("N0") ?? FeedText.Unavailable, row => row.Records),
             new("Index", 174, row => row.Index)
         ], (row, dark) => FeedText.StateInk(row.State, dark));
+        ExplorerUi.ColumnKeys(_grid, "status", "feed-name", "groups", "source-type", "source", "checked", "updated",
+            "automatic", "index-mode", "snapshot", "records", "index-status");
         _grid.MultiSelect = true;
         _grid.CellDoubleClick += async (_, e) => { if (e.RowIndex >= 0) await OpenDetail(); };
         _grid.SelectionUpdated += (_, _) =>
@@ -60,11 +65,17 @@ internal sealed class LibrarySection : ExplorerSectionView
             Guid? selected = _grid.SelectedRows.Count == 1 ? _grid.SelectedItems.FirstOrDefault()?.Id : null;
             if (_selectedFeed != selected) _detailRequest++;
             _selectedFeed = selected;
+            if (selected is not null && PreferredFeed != selected)
+            {
+                _restoreFeed = null;
+                PreferredFeed = selected;
+                FeedPreferenceChanged?.Invoke(this, EventArgs.Empty);
+            }
             EnableActions();
         };
         _message.Name = "LibraryMessage";
         Content.SizeChanged += (_, _) => _message.MaximumSize = new(Math.Max(100, Content.ClientSize.Width), 0);
-        VisibleChanged += (_, _) => { if (!Visible) _detailRequest++; };
+        VisibleChanged += (_, _) => { if (!Visible) _detailRequest++; else SelectRestoredFeed(); };
         _grid.KeyDown += async (_, e) =>
         {
             if (e.KeyCode != Keys.Enter) return;
@@ -90,11 +101,17 @@ internal sealed class LibrarySection : ExplorerSectionView
         _groupUpdates = ScopeMenu("Zvolená skupina", GroupFeeds, GroupScope);
         _allUpdates = ScopeMenu("Všechny feedy", () => _library?.Feeds ?? [], () => new(All: true));
         var detail = new ToolStripMenuItem("Otevřít detail");
+        var history = new ToolStripMenuItem("Otevřít historii");
+        var review = new ToolStripMenuItem("Důvod kontroly…");
         detail.Click += async (_, _) => await OpenDetail();
-        _actions.Items.AddRange([detail, new ToolStripSeparator(), _selectedUpdates, _groupUpdates, _allUpdates]);
+        history.Click += async (_, _) => await OpenDetail("Historie");
+        review.Click += async (_, _) => await OpenDetail("Aktualizace");
+        _actions.Items.AddRange([detail, history, review, new ToolStripSeparator(), _selectedUpdates, _groupUpdates, _allUpdates]);
         _actions.Opening += (_, _) =>
         {
             detail.Enabled = _detail.Enabled;
+            history.Enabled = _detail.Enabled;
+            review.Visible = _grid.SelectedItems.Count == 1 && _grid.SelectedItems[0].State == UpdateState.Review;
             _selectedUpdates.Enabled = SelectedFeeds().Length > 0;
             _groupUpdates.Enabled = _groups.SelectedItem is GroupFilter { Ungrouped: true } or GroupFilter { Group: not null } && GroupFeeds().Length > 0;
             _allUpdates.Enabled = _library?.Feeds.Length > 0;
@@ -137,6 +154,12 @@ internal sealed class LibrarySection : ExplorerSectionView
         EnableActions();
     }
 
+    protected override bool ProcessCmdKey(ref Message message, Keys key)
+    {
+        if (key == (Keys.Control | Keys.F)) { _search.Focus(); return true; }
+        return base.ProcessCmdKey(ref message, key);
+    }
+
     public void ShowAttention()
     {
         _search.Clear();
@@ -153,6 +176,19 @@ internal sealed class LibrarySection : ExplorerSectionView
         _groups.SelectedIndex = Math.Max(0, Array.FindIndex(_groups.Items.Cast<GroupFilter>().ToArray(), group => group.Key == key));
         _groupLoading = false;
         Present();
+    }
+
+    public void RestoreFeed(Guid? id)
+    {
+        PreferredFeed = _restoreFeed = id;
+        SelectRestoredFeed();
+    }
+
+    private void SelectRestoredFeed()
+    {
+        if (_restoreFeed is not Guid id || !Visible) return;
+        _grid.SelectId(id);
+        if (_grid.SelectedItems.FirstOrDefault()?.Id == id) _restoreFeed = null;
     }
 
     public void ShowSnapshot(FeedLibrary library, UpdateQueueItem[] queue)
@@ -210,6 +246,7 @@ internal sealed class LibrarySection : ExplorerSectionView
              row.Addresses.Contains(keyword, StringComparison.CurrentCultureIgnoreCase)))
             .OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(row => row.Id).ToArray();
         _grid.SetRows(rows);
+        SelectRestoredFeed();
         EnableActions();
     }
 
@@ -283,7 +320,7 @@ internal sealed class LibrarySection : ExplorerSectionView
         });
     }
 
-    private async Task OpenDetail()
+    private async Task OpenDetail(string? initialTab = null)
     {
         if (_busy || _grid.SelectedRows.Count != 1 || _grid.SelectedItems.FirstOrDefault() is not { } row) return;
         long request = ++_detailRequest;
@@ -293,7 +330,7 @@ internal sealed class LibrarySection : ExplorerSectionView
             if (!Current()) return;
             await Perform(async () =>
             {
-                if (FeedDetail.Show(this, _operations, data, _dark) is { } edit) await Save(edit);
+                if (FeedDetail.Show(this, _operations, data, _dark, initialTab) is { } edit) await Save(edit);
                 else RefreshRequested?.Invoke(this, EventArgs.Empty);
             });
         }

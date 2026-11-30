@@ -79,6 +79,9 @@ public sealed class ModuleBrandHeader : TableLayoutPanel
     private readonly BrandArtwork _artwork;
 
     public ModuleBrandHeader(string moduleId, string title, string? caption = null)
+        : this(moduleId, title, caption, false) { }
+
+    public ModuleBrandHeader(string moduleId, string title, string? caption, bool wrapTitle)
     {
         Name = "ModuleBrandHeader";
         AccessibleName = title;
@@ -114,6 +117,11 @@ public sealed class ModuleBrandHeader : TableLayoutPanel
         Controls.Add(_artwork, 0, 0);
         Controls.Add(_title, 0, 1);
         if (caption is not null) Controls.Add(_caption, 0, 2);
+        else if (wrapTitle)
+        {
+            _title.AutoEllipsis = false;
+            SetRowSpan(_title, 2);
+        }
     }
 
     internal void ApplyTheme(bool dark, ControlTokens tokens)

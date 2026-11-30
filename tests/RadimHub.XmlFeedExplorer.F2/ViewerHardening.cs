@@ -189,7 +189,7 @@ public static partial class StartupHook
                 Check(Ordinal() == "" && Find<ComboBox>(_viewer, "ViewerRecordPath").Items.Count == 0 &&
                     Find<TreeView>(_viewer, "ViewerStructure").Nodes.Count == 0 && Grid(_viewer, "ViewerTable").RowCount == 0 &&
                     Find<TreeView>(_viewer, "ViewerDetail").Nodes.Count == 0 && Find<RichTextBox>(_viewer, "ViewerXmlText").Text == "" &&
-                    Find<TextBox>(_viewer, "ViewerStatistics").Text == "Statistiky budou dostupné po dokončení analýzy." &&
+                    HasRow(Grid(_viewer, "ViewerStatistics"), 2, "Statistiky budou dostupné po dokončení analýzy.") &&
                     !Directory.EnumerateFiles(Path.Combine(_moduleRoot, "viewer"), "*.tmp").Any(), "all panes and caches reset");
             }
 

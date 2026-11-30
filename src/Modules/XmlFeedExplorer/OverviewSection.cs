@@ -34,7 +34,10 @@ internal sealed class OverviewSection : ExplorerSectionView
             tile.Controls.Add(_values[i], 0, 0);
             tile.Controls.Add(_captions[i], 0, 1);
             _metrics.Controls.Add(tile, i, 0);
+            int item = i;
+            tile.SizeChanged += (_, _) => _captions[item].MaximumSize = new(Math.Max(30, tile.Width - tile.Padding.Horizontal), 0);
         }
+        Content.SizeChanged += (_, _) => FitMetrics();
         _results.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         _results.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _results.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -52,6 +55,22 @@ internal sealed class OverviewSection : ExplorerSectionView
         Append(_results);
         Append(_empty);
         _metrics.Visible = _recentTitle.Visible = _results.Visible = _empty.Visible = false;
+    }
+
+    private void FitMetrics()
+    {
+        int columns = Content.ClientSize.Width < LogicalToDeviceUnits(650) ? 2 : 4;
+        if (_metrics.ColumnCount == columns) return;
+        _metrics.SuspendLayout();
+        try
+        {
+            var tiles = _metrics.Controls.Cast<Control>().ToArray();
+            _metrics.ColumnCount = columns;
+            _metrics.ColumnStyles.Clear();
+            for (int i = 0; i < columns; i++) _metrics.ColumnStyles.Add(new(SizeType.Percent, 100f/columns));
+            for (int i = 0; i < tiles.Length; i++) _metrics.SetCellPosition(tiles[i], new(i%columns,i/columns));
+        }
+        finally { _metrics.ResumeLayout(); }
     }
 
     public void ShowSnapshot(FeedOverview snapshot, UpdateQueueItem[] queue)

@@ -10,6 +10,7 @@ internal sealed class ExplorerWorkspace : UserControl
     private readonly ModuleContext _context;
     private readonly CancellationTokenSource _lifetime;
     private readonly ExplorerSettings _settings;
+    private readonly ExplorerWorkLayout _workLayout;
     private readonly ModuleIdentity _identity = ModuleIdentity.For(XmlFeedExplorerModule.Id);
     private readonly OverviewSection _overview;
     private readonly ExplorerOperations _operations;
@@ -21,12 +22,14 @@ internal sealed class ExplorerWorkspace : UserControl
     private readonly ExplorerSectionView[] _sections;
     private readonly ModuleNavigationItem[] _buttons;
     private readonly ModuleSidebar _sidebar;
+    private readonly FluentButton _resetLayout = ExplorerUi.Button("Výchozí rozložení", "ResetExplorerLayout");
     private readonly Panel _page = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
     private readonly TableLayoutPanel _notice = new() { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 2, Margin = Padding.Empty, Padding = new(22, 5, 14, 5) };
     private readonly Label _status = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = Padding.Empty };
     private readonly FluentButton _retry = new() { Text = "Zkusit znovu", Primary = true, Anchor = AnchorStyles.Right, Margin = new(8, 0, 0, 0) };
     private readonly Label _settingsWarning = new() { AutoSize = true, Margin = new(22, 6, 22, 6), Visible = false };
     private readonly System.Windows.Forms.Timer _poll = new() { Interval = 250 };
+    private readonly System.Windows.Forms.Timer _saveDelay = new() { Interval = 350 };
     private bool _started, _stopping, _noticeError, _noticeRetry, _userSelected;
     private ExplorerSection _selected;
     private UpdateScheduler? _scheduler;
@@ -43,6 +46,8 @@ internal sealed class ExplorerWorkspace : UserControl
         _context = context;
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.Lifetime);
         _settings = new(context.DataDirectory);
+        _workLayout = new(SaveSettings);
+        _saveDelay.Tick += (_, _) => FlushSettings();
         AutoScaleDimensions = new(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         Dock = DockStyle.Fill;
@@ -51,7 +56,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _operations = new(context, _lifetime.Token);
         _library = new(_operations);
         _viewer = new(_operations, _lifetime.Token);
-        _mapping = new(_operations, _lifetime.Token);
+        _mapping = new(_operations, _lifetime.Token, _workLayout);
         _search = new(_operations, _lifetime.Token, (identity,path,occurrence) =>
         {
             Navigate(ExplorerSection.Viewer);
@@ -64,13 +69,22 @@ internal sealed class ExplorerWorkspace : UserControl
             () => Navigate(ExplorerSection.Tasks));
         _library.RefreshRequested += (_, _) => RequestRefresh();
         _library.GroupChanged += (_, _) => SaveSettings();
+        _library.FeedPreferenceChanged += (_, _) => SaveSettings();
         _tasks.RefreshRequested += (_, _) => RequestRefresh();
         _sections = [_overview, _library, _viewer, _mapping,
             _search, new AnalysisSection(), _tasks];
         string[] glyphs = ["\uE80F", "\uE8B7", "\uE943", "\uE81E", "\uE721", "\uE9D2", "\uE9F5"];
         _buttons = new ModuleNavigationItem[_sections.Length];
         var navigation = new ModuleSidebarStack { AccessibleName = "Sekce XML Feed Exploreru" };
-        _sidebar = new ModuleSidebar(new ModuleBrandHeader(XmlFeedExplorerModule.Id, "XML Feed Explorer"), navigation);
+        _resetLayout.Click += (_, _) =>
+        {
+            _workLayout.Reset();
+            _viewer.RefreshLayout();
+            _viewer.SetPageSize(_workLayout.ViewerPageSize);
+            _search.ResetLayout();
+            ShowSettingsWarning(null);
+        };
+        _sidebar = new ModuleSidebar(new ModuleBrandHeader(XmlFeedExplorerModule.Id, "XML Feed Explorer", null, wrapTitle: true), navigation, _resetLayout);
         for (int i = 0; i < _sections.Length; i++)
         {
             ExplorerSection section = (ExplorerSection)i;
@@ -81,6 +95,8 @@ internal sealed class ExplorerWorkspace : UserControl
             navigation.Controls.Add(button);
         }
         _page.Controls.AddRange(_sections);
+        _workLayout.Bind(_page);
+        _viewer.PageSizeChanged += (_, _) => _workLayout.SetViewerPageSize(_viewer.RowsPerPage);
         _notice.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         _notice.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _notice.Controls.Add(_status, 0, 0);
@@ -295,9 +311,14 @@ internal sealed class ExplorerWorkspace : UserControl
         var (section, group, warning) = await Task.Run(_settings.Load);
         if (_stopping || _lifetime.IsCancellationRequested) return;
         _search.Restore(_settings.Search);
+        _workLayout.Load(_settings.Layout ?? _search.LegacyLayout(_settings.Search));
+        _search.RefreshLayout();
+        _viewer.SetPageSize(_workLayout.ViewerPageSize);
+        _viewer.RefreshLayout();
         if (!_userSelected)
         {
             _library.RestoreGroup(group);
+            _library.RestoreFeed(_settings.Layout?.LibraryFeed);
             SelectSection(section);
         }
         ShowSettingsWarning(warning);
@@ -306,13 +327,23 @@ internal sealed class ExplorerWorkspace : UserControl
     private void SaveSettings()
     {
         if (!_stopping && !_lifetime.IsCancellationRequested)
-            _settingsWork = SaveSettingsAsync(_settingsWork, _selected, _library.PreferredGroup, _search.Preferences());
+        {
+            _saveDelay.Stop();
+            _saveDelay.Start();
+        }
     }
 
-    private async Task SaveSettingsAsync(Task earlier, ExplorerSection section, string? group, SearchPreferences search)
+    private void FlushSettings()
+    {
+        _saveDelay.Stop();
+        var layout = _workLayout.Snapshot() with { LibraryFeed = _library.PreferredFeed };
+        _settingsWork = SaveSettingsAsync(_settingsWork, _selected, _library.PreferredGroup, _search.Preferences(), layout);
+    }
+
+    private async Task SaveSettingsAsync(Task earlier, ExplorerSection section, string? group, SearchPreferences search, WorkLayout layout)
     {
         await earlier;
-        string? warning = await Task.Run(() => _settings.Save(section, group, search));
+        string? warning = await Task.Run(() => _settings.Save(section, group, search, layout));
         if (!_stopping && warning is not null) ShowSettingsWarning(warning);
     }
 
@@ -349,6 +380,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _retry.ForeColor = dark ? Color.Black : Color.White;
         _retry.Invalidate();
         _sidebar.ApplyTheme(dark);
+        ExplorerUi.Theme(_resetLayout, dark);
         foreach (var button in _buttons) button.ApplyTheme(XmlFeedExplorerModule.Id, dark);
         foreach (var section in _sections) section.ApplyTheme(_colors, dark);
     }
@@ -357,6 +389,7 @@ internal sealed class ExplorerWorkspace : UserControl
 
     private async Task StopCoreAsync()
     {
+        if (_saveDelay.Enabled) FlushSettings();
         _stopping = true;
         _poll.Stop();
         Task cancellation = _lifetime.CancelAsync();
@@ -379,6 +412,7 @@ internal sealed class ExplorerWorkspace : UserControl
         if (disposing)
         {
             _poll.Dispose();
+            _saveDelay.Dispose();
             _lifetime.Dispose();
         }
         base.Dispose(disposing);

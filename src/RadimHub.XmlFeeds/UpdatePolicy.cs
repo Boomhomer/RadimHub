@@ -78,8 +78,16 @@ public sealed partial class FeedCatalog
     public IReadOnlyList<UpdateAttempt> UpdateHistory(Guid feed,int limit=50)
     {
         if(limit is <1 or >1000) throw new ArgumentOutOfRangeException(nameof(limit));
-        return Use(s=>s.Strings("SELECT report FROM UpdateAttempts WHERE feed=$p0 ORDER BY started DESC LIMIT $p1",feed.ToString(),limit)
+        return Use(s=>s.Strings("SELECT report FROM UpdateAttempts WHERE feed=$p0 ORDER BY started DESC,id DESC LIMIT $p1",feed.ToString(),limit)
             .Select(Decode<UpdateAttempt>).ToArray(),false);
+    }
+    public IReadOnlyList<UpdateAttempt> UpdateHistory(Guid feed,DateTimeOffset before,Guid beforeId,int limit)
+    {
+        if(limit is <1 or >1000) throw new ArgumentOutOfRangeException(nameof(limit));
+        return Use(s=>s.Strings("""
+            SELECT report FROM UpdateAttempts WHERE feed=$p0 AND (started,id)<($p1,$p2)
+            ORDER BY started DESC,id DESC LIMIT $p3
+            """,feed.ToString(),before.ToString("O"),beforeId.ToString(),limit).Select(Decode<UpdateAttempt>).ToArray(),false);
     }
     public FeedUpdateStatus UpdateStatus(Guid feed)=>Use(s=>{
         var state=Read(s,feed);

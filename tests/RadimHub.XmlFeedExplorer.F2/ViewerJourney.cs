@@ -179,7 +179,7 @@ public static partial class StartupHook
             Find<ComboBox>(_viewer, "ViewerXmlMode").SelectedIndex = 1;
             Check(xml.Text.StartsWith("<?xml", StringComparison.Ordinal), "original prefix separate from reconstruction");
             Tabs().SelectedIndex = 3;
-            Check(Find<TextBox>(_viewer, "ViewerStatistics").Text.Contains("urn:sample:metadata"), "statistics include namespace");
+            Check(HasRow(Grid(_viewer, "ViewerStatistics"), 2, "urn:sample:metadata"), "statistics include namespace");
             await Capture("05-statistiky");
             Passed.Add("Ad-hoc drop, namespace-aware lazy tree, candidate and manual path, bounded paging, details, XML, splitter and themes");
         }

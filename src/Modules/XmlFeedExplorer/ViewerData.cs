@@ -232,7 +232,7 @@ internal sealed partial class ViewerSection
     private void ReadPage(long first, long? target = null)
     {
         if (_record is { } record && first <= record.Occurrences)
-            Read(record, first, ViewerDocument.PageSize, target ?? first, previewOnly: false);
+            Read(record, first, RowsPerPage, target ?? first, previewOnly: false);
     }
 
     private void GoToRecord(long ordinal)
@@ -240,7 +240,7 @@ internal sealed partial class ViewerSection
         long row = ordinal - _firstRow;
         if (row < 0 || row >= _page.Length)
         {
-            ReadPage((ordinal - 1) / ViewerDocument.PageSize * ViewerDocument.PageSize + 1, ordinal);
+            ReadPage((ordinal - 1) / RowsPerPage * RowsPerPage + 1, ordinal);
             return;
         }
         _presenting = true;
@@ -476,7 +476,11 @@ internal sealed partial class ViewerSection
 
     private void RenderStatistics()
     {
-        if (_current is not { } document) { _statistics.Text = "Statistiky budou dostupné po dokončení analýzy."; return; }
+        if (_current is not { } document)
+        {
+            _statistics.SetRows([new(Guid.Empty, "Dokument", "Stav", "Statistiky budou dostupné po dokončení analýzy.")]);
+            return;
+        }
         var elements = document.Structure.Where(stats => stats.Path.Kind == NodeKind.Element).ToArray();
         var root = _children[""].Single(stats => stats.Path.Kind == NodeKind.Element);
         int depth = elements.Max(stats =>
@@ -485,8 +489,9 @@ internal sealed partial class ViewerSection
             while (_stats.TryGetValue(MappingRules.ParentPath(stats.Path), out var parent)) { count++; stats = parent; }
             return count;
         });
-        var text = new StringBuilder();
-        void Line(string label, string value) => text.AppendLine($"{label,-21}{value}");
+        var rows = new List<Statistic>();
+        string group = "Dokument";
+        void Line(string label, string value) => rows.Add(new(Guid.NewGuid(), group, label, value));
         Line("Zdroj", _sourceName);
         Line("Velikost", $"{FeedText.Bytes(document.Profile.Bytes)}  ({document.Profile.Bytes:N0} B)");
         Line("Kódování", document.Encoding);
@@ -499,17 +504,18 @@ internal sealed partial class ViewerSection
         Line("Analýza", $"Dokončena za {document.Duration.TotalSeconds:N1} s");
         Line("Navigační cache", FeedText.Bytes(document.CacheBytes));
         if (_selectedPath is { } current)
-            text.AppendLine().AppendLine($"Vybraný uzel · {ViewerPresentation.Kind(current.Path.Kind)}")
-                .AppendLine(FullPath(current.Path))
-                .AppendLine($"{current.Occurrences:N0} výskytů · {current.Minimum:N0}–{current.Maximum:N0} na rodiče · přítomno u {current.ParentsContaining:N0} z {current.ParentCount:N0} rodičů");
-        if (_aliases.Count != 0)
         {
-            text.AppendLine().AppendLine("Jmenné prostory");
-            foreach (var pair in _aliases) text.AppendLine($"{pair.Value}\t{pair.Key}");
+            group = "Vybraný uzel";
+            Line(ViewerPresentation.Kind(current.Path.Kind), FullPath(current.Path));
+            Line("Výskyty", $"{current.Occurrences:N0} · {current.Minimum:N0}–{current.Maximum:N0} na rodiče");
+            Line("Přítomnost", $"U {current.ParentsContaining:N0} z {current.ParentCount:N0} rodičů");
         }
-        text.AppendLine().AppendLine("Nejčastější strukturální cesty");
+        group = "Jmenné prostory";
+        foreach (var pair in _aliases.Take(40)) Line(pair.Value, pair.Key);
+        if (_aliases.Count > 40) Line("Zobrazeno", $"40 z {_aliases.Count:N0} jmenných prostorů");
+        group = "Časté cesty";
         foreach (var path in document.Structure.Where(VisiblePath).OrderByDescending(stats => stats.Occurrences).Take(18))
-            text.AppendLine($"{path.Occurrences,10:N0}\t{CompactPath(path.Path)}");
-        _statistics.Text = text.ToString();
+            Line(CompactPath(path.Path), $"{path.Occurrences:N0} výskytů");
+        _statistics.SetRows(rows.ToArray());
     }
 }

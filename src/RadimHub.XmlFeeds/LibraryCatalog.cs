@@ -6,7 +6,10 @@ public sealed record LibraryFeed(Guid Id, string Name, bool Enabled, bool Fallba
     UpdatePolicy Policy, UpdateState? State, DateTimeOffset? LastChecked, DateTimeOffset? LastSuccessfulUpdate,
     Acquisition? Snapshot, string? SnapshotState, Guid? ActiveGeneration, long? ActiveRecords, bool IndexReady);
 public sealed record FeedLibrary(FeedGroup[] Groups, LibraryFeed[] Feeds);
-public sealed record FeedAcquisitionEntry(Guid Id, string Hash, DateTimeOffset Acquired, long Bytes, string? Availability);
+public sealed record FeedAcquisitionEntry(Guid Id, string Hash, DateTimeOffset Acquired, long Bytes, string? Availability)
+{
+    public long Sequence { get; init; }
+}
 public sealed record FeedStorage(int Generations, int Snapshots, long SnapshotBytes, int Pinned, int UnknownSnapshots);
 public sealed record NamedUpdateAttempt(string FeedName, UpdateAttempt Attempt);
 
@@ -94,21 +97,24 @@ public sealed partial class FeedCatalog
         return new FeedLibrary(groups, feeds.ToArray());
     }, false);
 
-    public IReadOnlyList<FeedAcquisitionEntry> AcquisitionHistory(Guid feed, int limit = 80)
+    public IReadOnlyList<FeedAcquisitionEntry> AcquisitionHistory(Guid feed, int limit = 80) =>
+        AcquisitionHistory(feed, long.MaxValue, limit);
+
+    public IReadOnlyList<FeedAcquisitionEntry> AcquisitionHistory(Guid feed, long before, int limit)
     {
         if (limit is < 1 or > 256) throw new ArgumentOutOfRangeException(nameof(limit));
         return Use(s =>
         {
             using var command = s.Command("""
-                SELECT a.id, a.hash, a.acquired, n.bytes, b.state
+                SELECT a.id, a.hash, a.acquired, n.bytes, b.state, a.sequence
                 FROM FeedAcquisitions a JOIN Snapshots n ON n.hash=a.hash
                 LEFT JOIN SnapshotFiles b ON b.hash=a.hash
-                WHERE a.feed=$p0 ORDER BY a.sequence DESC LIMIT $p1
-                """, feed.ToString(), limit);
+                WHERE a.feed=$p0 AND a.sequence<$p1 ORDER BY a.sequence DESC LIMIT $p2
+                """, feed.ToString(), before, limit);
             using var rows = command.ExecuteReader();
             var entries = new List<FeedAcquisitionEntry>();
             while (rows.Read()) entries.Add(new(rows.GetGuid(0), rows.GetString(1), rows.GetDateTimeOffset(2),
-                rows.GetInt64(3), String(rows[4])));
+                rows.GetInt64(3), String(rows[4])) { Sequence = rows.GetInt64(5) });
             return entries;
         }, false);
     }

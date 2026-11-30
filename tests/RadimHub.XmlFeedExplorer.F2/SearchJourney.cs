@@ -70,7 +70,7 @@ public static partial class StartupHook
             input.Text="000042";
             Click(_screen,"SearchRun");
             await Until(()=>grid.RowCount==40 && detail.RowCount>0,"exact search first page with detail");
-            Check(HasRow(grid,1,"000042") && HasRow(detail,1,"000042") && requested==0,"leading zero and no automatic image requests");
+            Check(HasRow(grid,1,"000042") && HasRow(detail,2,"000042") && requested==0,"leading zero and no automatic image requests");
             await Capture(app,"01-vyhledavani-svetle");
             Click(_screen,"SearchNext");
             await Until(()=>grid.RowCount==7 && Find<Button>(_screen,"SearchPrevious").Enabled,"next pinned page");
@@ -96,7 +96,7 @@ public static partial class StartupHook
             {
                 var values=Grid(form,"SearchDetailValues");
                 await Until(()=>values.RowCount>=10,"record values");
-                Check(HasRow(values,2,"Původní") && HasRow(values,2,"Interpretovaná"),"raw and interpreted");
+                Check(HasRow(values,2,"000042") && HasRow(values,3,"000042"),"raw and interpreted");
                 await Capture(form,"03-semanticke-hodnoty");
                 SelectTab(form,"SearchRecordTabs","XML");
                 Check(Find<TextBox>(form,"SearchXmlText").Text.Contains("000042"),"XML reconstructed");
@@ -181,7 +181,7 @@ public static partial class StartupHook
             }
         }
 
-        private async Task BuildSearchFixture(bool hardening=false)
+        private async Task BuildSearchFixture(bool hardening=false, bool polish=false)
         {
             var catalog=_scheduler.Catalog;
             var worker=new WorkerClient(Path.Combine(AppContext.BaseDirectory,"XmlWorker","RadimHub.XmlWorker.exe"));
@@ -211,7 +211,14 @@ public static partial class StartupHook
                     var plan=new MappingPlan(path.Path.Canonical,new(),fields.Select((key,i)=>
                     {
                         var f=schema.Fields.Single(x=>x.Key==key);
-                        return new MappingField(f.Id,f.Name,selectors[i],f.Category,Policy:f.Multiple?Multiplicity.All:Multiplicity.First,
+                        var policy = polish ? key switch
+                        {
+                            "gallery" => Multiplicity.First,
+                            "gtin" => Multiplicity.ExactlyOne,
+                            "sale_price" => Multiplicity.ExactlyOne,
+                            _ => f.Multiple?Multiplicity.All:Multiplicity.First
+                        } : f.Multiple?Multiplicity.All:Multiplicity.First;
+                        return new MappingField(f.Id,f.Name,selectors[i],f.Category,Policy:policy,
                             Type:hardening && f.Key=="sale_price"?Interpretation.Number:Interpretation.Text);
                     }).ToArray());
                     var draft=catalog.SaveEditorDraft(feed,null,plan,[]);

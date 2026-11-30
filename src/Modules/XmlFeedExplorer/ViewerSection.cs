@@ -10,10 +10,13 @@ internal sealed partial class ViewerSection : ExplorerSectionView
     {
         public override string ToString() => Label;
     }
+    private sealed record Statistic(Guid Id, string Group, string Metric, string Value);
 
     private readonly ExplorerOperations _operations;
     private readonly CancellationToken _lifetime;
-    private readonly SplitContainer _split = new() { Dock = DockStyle.Fill, Name = "ViewerSplit", SplitterWidth = 7 };
+    private readonly ExplorerSplit _split = new("ViewerSplit", Orientation.Vertical, 150, 270, 28);
+    private readonly FluentButton _toggleTree = ExplorerUi.Button("Skrýt strom", "ViewerToggleTree", 122);
+    private readonly FluentComboBox _pageSize = ViewerChoice("ViewerPageSize", "Počet záznamů na stránku");
     private readonly TreeView _tree = new() { Dock = DockStyle.Fill, Name = "ViewerStructure", AccessibleName = "Struktura XML", HideSelection = false, ShowNodeToolTips = true };
     private readonly TreeView _detail = new() { Dock = DockStyle.Fill, Name = "ViewerDetail", AccessibleName = "Obsah záznamu", HideSelection = false };
     private readonly FluentTabControl _tabs = new() { Dock = DockStyle.Fill, Name = "ViewerTabs", AccessibleName = "Zobrazení dokumentu" };
@@ -44,8 +47,8 @@ internal sealed partial class ViewerSection : ExplorerSectionView
     private readonly Label _xmlLabel = ExplorerUi.Label("");
     private readonly FluentComboBox _xmlMode = ViewerChoice("ViewerXmlMode", "Obsah XML náhledu");
     private readonly ViewerXmlText _xml = new();
-    private readonly FluentTextBox _statistics = ExplorerUi.TextBox("ViewerStatistics", height: 180);
-    private readonly Font _statisticsFont = new("Consolas", 10);
+    private readonly ExplorerGrid<Statistic> _statistics = new("ViewerStatistics", "Statistiky struktury XML", row => row.Id,
+        [new("Oblast", 139, row => row.Group), new("Ukazatel", 236, row => row.Metric), new("Hodnota", 400, row => row.Value)]);
     private readonly System.Windows.Forms.Timer _poll = new() { Interval = 220 };
     private readonly Dictionary<string, PathStatistics> _stats = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PathStatistics[]> _children = new(StringComparer.Ordinal);
@@ -64,6 +67,8 @@ internal sealed partial class ViewerSection : ExplorerSectionView
     private CancellationTokenSource? _openCancel, _readCancel;
     private WorkerProgress? _workerProgress;
     private AcquisitionProgress? _transferProgress;
+    internal event EventHandler? PageSizeChanged;
+    internal int RowsPerPage { get; private set; } = ViewerDocument.PageSize;
 
     public ViewerSection(ExplorerOperations operations, CancellationToken lifetime)
         : base("Prohlížeč XML", "Struktura dokumentu, záznamy a XML zdroj.", fill: true)
@@ -73,8 +78,7 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         var tools = ExplorerUi.Actions();
         var file = ExplorerUi.Button("Soubor…", "ViewerOpenFile", 92, primary: true);
         var source = ExplorerUi.Button("URL / zdroj…", "ViewerOpenSource", 116);
-        var toggle = ExplorerUi.Button("Skrýt strom", "ViewerToggleTree", 110);
-        tools.Controls.AddRange([file, source, _snapshot, toggle, _cancel, _closeDocument]);
+        tools.Controls.AddRange([file, source, _snapshot, _toggleTree, _cancel, _closeDocument]);
         file.Click += (_, _) =>
         {
             using var picker = new OpenFileDialog { Filter = "XML a archivy|*.xml;*.zip;*.gz;*.gzip|Všechny soubory|*.*" };
@@ -86,10 +90,10 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         };
         _snapshot.Click += async (_, _) => await ChooseSnapshot();
         _closeDocument.Click += async (_, _) => await CloseDocument();
-        toggle.Click += (_, _) =>
+        _toggleTree.Click += (_, _) =>
         {
-            _split.Panel1Collapsed = !_split.Panel1Collapsed;
-            toggle.Text = _split.Panel1Collapsed ? "Zobrazit strom" : "Skrýt strom";
+            _split.HidePane(1, !_split.Preference.HideFirst);
+            RefreshLayout();
         };
         _cancel.Click += (_, _) =>
         {
@@ -106,12 +110,13 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         _tree.AfterSelect += (_, e) => SelectPath(e.Node?.Tag as PathStatistics);
         _tree.NodeMouseClick += (_, e) => { if (e.Button == MouseButtons.Right) _tree.SelectedNode = e.Node; };
         _tree.ContextMenuStrip = MakeStructureMenu();
+        _tree.KeyDown += (_, e) =>
+        {
+            if (e.Control && e.KeyCode == Keys.C && _tree.SelectedNode?.Tag is PathStatistics value)
+            { e.SuppressKeyPress = true; Copy(FullPath(value.Path)); }
+        };
         _split.Panel1.Controls.Add(structure);
         _split.Panel2.Controls.Add(_tabs);
-        _split.Size = new(900, 560);
-        _split.Panel1MinSize = 150;
-        _split.Panel2MinSize = 270;
-        _split.SplitterDistance = 245;
         _tabs.TabPages.AddRange([ConfigureTable(), ConfigureDetail(), ConfigureXml(), ConfigureStatistics()]);
         _tabs.SelectedIndexChanged += (_, _) => RenderActive();
         _document.Name = "ViewerDocument";
@@ -121,6 +126,8 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         Append(_document);
         Append(_split, fill: true);
         Append(_status);
+        Content.SizeChanged += (_, _) =>
+            _document.MaximumSize = _status.MaximumSize = new(Math.Max(120, Content.Width - 10), 0);
         foreach (Control control in new Control[] { this, _table, _tree, _detail, _xml, _statistics })
         {
             control.AllowDrop = true;
@@ -164,10 +171,18 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         _ordinal.Width = 90;
         _ordinal.AccessibleName = "Pořadové číslo záznamu";
         _ordinal.Margin = new(0, 0, 6, 4);
-        paging.Controls.AddRange([_first, _previous, _next, _last, _ordinal, _jump, _pageLabel]);
+        _pageSize.Dock = DockStyle.None;
+        _pageSize.Width = 92;
+        _pageSize.Items.AddRange([5, 10, 15, 20, ViewerDocument.PageSize]);
+        _pageSize.SelectedItem = RowsPerPage;
+        _pageSize.SelectedIndexChanged += (_, _) =>
+        {
+            if (_pageSize.SelectedItem is int value && value != RowsPerPage) SetPageSize(value);
+        };
+        paging.Controls.AddRange([_first, _previous, _next, _last, _ordinal, _jump, ExplorerUi.Label("Na stránku"), _pageSize, _pageLabel]);
         _first.Click += (_, _) => GoToRecord(1);
-        _previous.Click += (_, _) => ReadPage(Math.Max(1, _firstRow - ViewerDocument.PageSize));
-        _next.Click += (_, _) => ReadPage(_firstRow + ViewerDocument.PageSize);
+        _previous.Click += (_, _) => ReadPage(Math.Max(1, _firstRow - RowsPerPage));
+        _next.Click += (_, _) => ReadPage(_firstRow + RowsPerPage);
         _last.Click += (_, _) =>
         {
             if (_record is not null) GoToRecord(_record.Occurrences);
@@ -219,12 +234,13 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         _detail.AfterSelect += (_, e) =>
         {
             var value = e.Node?.Tag as ViewerValue;
-            _detailValue.Text = value is { Limited: true } ? ViewerPresentation.TruncatedMark + value.Text : value?.Text ?? "";
+            _detailValue.Text = value is null ? "" : ViewerPresentation.Completeness(value) + (value.Text ?? "");
             _detailPath.Text = value is null ? "" : FullPath(value.Path);
         };
         _detail.NodeMouseClick += (_, e) => { if (e.Button == MouseButtons.Right) _detail.SelectedNode = e.Node; };
         _detail.ContextMenuStrip = new();
         _detail.ContextMenuStrip.Items.Add("Kopírovat hodnotu", null, (_, _) => Copy(_detailValue.Text));
+        _detail.KeyDown += (_, e) => { if (e.Control && e.KeyCode == Keys.C) { e.SuppressKeyPress = true; Copy(_detailValue.Text); } };
         _detail.ContextMenuStrip.Items.Add("Kopírovat cestu", null, (_, _) =>
         {
             if (_detail.SelectedNode?.Tag is ViewerValue value) Copy(FullPath(value.Path));
@@ -250,10 +266,36 @@ internal sealed partial class ViewerSection : ExplorerSectionView
 
     private TabPage ConfigureStatistics()
     {
-        _statistics.ReadOnly = true;
-        _statistics.Font = _statisticsFont;
-        _statistics.Dock = DockStyle.Fill;
+        _statistics.MultiSelect = false;
+        _statistics.Columns[2].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+        _statistics.CellToolTipTextNeeded += (_, e) =>
+        {
+            if (e.RowIndex >= 0 && _statistics.TryItemAt(e.RowIndex, out var stat)) e.ToolTipText = stat.Value;
+        };
         return ExplorerUi.Tab("Statistiky", _statistics);
+    }
+
+    internal void RefreshLayout() => _toggleTree.Text = _split.Preference.HideFirst ? "Zobrazit strom" : "Skrýt strom";
+
+    internal void SetPageSize(int size)
+    {
+        if (size == RowsPerPage || !_pageSize.Items.Contains(size)) return;
+        RowsPerPage = size;
+        _pageSize.SelectedItem = size;
+        long selected = _selectedRecord ?? Math.Max(1, _firstRow);
+        ReadPage((selected - 1) / size * size + 1, selected);
+        PageSizeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    protected override bool ProcessCmdKey(ref Message message, Keys key)
+    {
+        if (key == Keys.Escape && (_openCancel is not null || _readCancel is not null))
+        {
+            _openCancel?.Cancel();
+            _readCancel?.Cancel();
+            return true;
+        }
+        return base.ProcessCmdKey(ref message, key);
     }
 
     private void Jump()
@@ -276,7 +318,7 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         _first.Enabled = ready && _selectedRecord is > 1;
         _last.Enabled = _record is not null && _selectedRecord is long ordinal && ordinal < _record.Occurrences;
         _previous.Enabled = ready && _firstRow > 1;
-        _next.Enabled = _record is not null && _firstRow + ViewerDocument.PageSize <= _record.Occurrences;
+        _next.Enabled = _record is not null && _firstRow + RowsPerPage <= _record.Occurrences;
         _jump.Enabled = _ordinal.Enabled = ready;
         _cancel.Enabled = _openCancel is not null || _readCancel is not null;
         _closeDocument.Enabled = _current is not null || _openCancel is not null;

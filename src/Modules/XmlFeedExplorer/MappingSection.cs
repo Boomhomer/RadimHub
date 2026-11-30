@@ -16,12 +16,14 @@ internal sealed partial class MappingSection : ExplorerSectionView
     private Task _loading = Task.CompletedTask, _action = Task.CompletedTask;
     private bool _dark, _stopping;
     private SemanticSchema _schema = new(1, [], [], false);
+    private readonly ExplorerWorkLayout _workLayout;
 
-    public MappingSection(ExplorerOperations operations, CancellationToken lifetime)
+    public MappingSection(ExplorerOperations operations, CancellationToken lifetime, ExplorerWorkLayout workLayout)
         : base("Mapování", "Vazby mezi XML feedy a společnými poli.", fill: true)
     {
         _operations = operations;
         _lifetime = lifetime;
+        _workLayout = workLayout;
         _feeds = new("MappingFeeds", "Mapovací profily registrovaných feedů", f => f.Id,
         [
             new("Feed", 230, f => f.Name),
@@ -33,6 +35,7 @@ internal sealed partial class MappingSection : ExplorerSectionView
             new("Aktuální struktura", 154, Compatibility),
             new("Snapshot", 86, f => f.SnapshotAvailable ? "Dostupný" : "Nedostupný")
         ]);
+        ExplorerUi.ColumnKeys(_feeds,"feed","groups","state","confirmed","bindings","changed","structure","snapshot");
         _feeds.MultiSelect = false;
 
         var actions = ExplorerUi.Actions();
@@ -120,6 +123,7 @@ internal sealed partial class MappingSection : ExplorerSectionView
         if (_stopping || IsDisposed || !Visible) return;
         using var editor = new MappingEditor(this, _operations, _lifetime, feed, data.Item1, revision, data.Item2,
             readOnly, data.Item3, starting, _dark);
+        _workLayout.Bind(editor);
         _editor = editor;
         try { editor.ShowDialog(this); }
         finally

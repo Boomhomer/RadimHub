@@ -71,14 +71,12 @@ internal sealed partial class MappingEditor : Form
         AccessibleName = "Vizuální mapovací editor";
         Font = parent.Font;
         ClientSize = new(1340, 835);
-        MinimumSize = new(900, 735);
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
         AutoScaleDimensions = new(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         Padding = new(14);
-        var available = Screen.FromControl(parent).WorkingArea;
-        Size = new Size(Math.Min(Width, available.Width - 18), Math.Min(Height, available.Height - 18));
+        ExplorerUi.FitDialog(this, parent, new Size(790, 630));
         void FitStatus()
         {
             var limit = new Size(Math.Max(275, ClientSize.Width - Padding.Horizontal - 8), 0);
@@ -99,23 +97,19 @@ internal sealed partial class MappingEditor : Form
                 t.Status == "Kontrola typu" ? RadimHub.VisualIdentity.ModuleIdentity.For(XmlFeedExplorerModule.Id).AccentFor(theme) : null;
         });
         _targets.MultiSelect = false;
+        ExplorerUi.ColumnKeys(_targets,"state","field","group","selector","type");
+        _targets.CellToolTipTextNeeded += (_, e) =>
+        {
+            if (e.RowIndex >= 0 && _targets.TryItemAt(e.RowIndex, out var target))
+                e.ToolTipText = e.ColumnIndex == 3 ? target.Binding?.Selector ?? "" : $"{target.Name} · {target.Status}";
+        };
         _targets.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
-        var split = new SplitContainer { Dock = DockStyle.Fill, SplitterWidth = 7, Size = new(1100, 465), SplitterDistance = 406,
-            Panel1MinSize = 275, Panel2MinSize = 330 };
+        var split = new ExplorerSplit("MappingEditorSources", Orientation.Vertical, 245, 330, 36);
+        split.SetLayout(null);
         split.Panel1.Controls.Add(SourceView());
         split.Panel2.Controls.Add(TargetView());
-        var vertical = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 7,
-            Size = new(1300, 650), SplitterDistance = 404, Panel1MinSize = 335, Panel2MinSize = 150 };
-        void FitPanels()
-        {
-            int availableHeight = vertical.Height - vertical.SplitterWidth;
-            if (availableHeight <= 0) return;
-            int resultMin = Math.Min(vertical.LogicalToDeviceUnits(142), availableHeight / 3);
-            vertical.Panel2MinSize = resultMin;
-            vertical.Panel1MinSize = Math.Min(vertical.LogicalToDeviceUnits(336), availableHeight - resultMin);
-        }
-        vertical.SizeChanged += (_, _) => FitPanels();
-        vertical.DpiChangedAfterParent += (_, _) => FitPanels();
+        var vertical = new ExplorerSplit("MappingEditorResults", Orientation.Horizontal, 270, 136, 64);
+        vertical.SetLayout(null);
         vertical.Panel1.Controls.Add(split);
         _results.TabPages.Add(ExplorerUi.Tab("Náhled hodnot", PreviewView()));
         _results.TabPages.Add(ExplorerUi.Tab("Strukturální změny", HistoryView()));
@@ -134,6 +128,18 @@ internal sealed partial class MappingEditor : Form
         snapshots.Controls.Add(_analyze, 4, 0);
         var actions = ExplorerUi.Actions();
         actions.Controls.AddRange([_save, _confirm, _cancel, _close]);
+        var sourceToggle = ExplorerUi.Button("Skrýt zdroj", "MappingToggleSource", 120);
+        var previewToggle = ExplorerUi.Button("Skrýt náhled", "MappingTogglePreview", 123);
+        actions.Controls.AddRange([sourceToggle, previewToggle]);
+        sourceToggle.Click += (_, _) => split.HidePane(1, !split.Preference.HideFirst);
+        previewToggle.Click += (_, _) => vertical.HidePane(2, !vertical.Preference.HideSecond);
+        void NameToggles()
+        {
+            sourceToggle.Text = split.Preference.HideFirst ? "Zobrazit zdroj" : "Skrýt zdroj";
+            previewToggle.Text = vertical.Preference.HideSecond ? "Zobrazit náhled" : "Skrýt náhled";
+        }
+        split.PreferenceChanged += (_, _) => NameToggles();
+        vertical.PreferenceChanged += (_, _) => NameToggles();
         var feedName = ExplorerUi.Label(feed.Name);
         feedName.AccessibleName = "Feed mapovací revize";
         Controls.Add(ExplorerUi.Rows((feedName, false), (snapshots, false), (_validation, false), (vertical, true), (_status, false), (actions, false)));
@@ -151,9 +157,21 @@ internal sealed partial class MappingEditor : Form
         ExplorerUi.Theme(this, dark);
         _targets.UseTheme(dark);
         ThemeSourceAndResults(dark);
-        Shown += (_, _) => { FitPanels(); Start(t => LoadSnapshots(0, t)); };
+        Shown += (_, _) => { NameToggles(); Start(t => LoadSnapshots(0, t)); };
         FormClosing += BeforeClose;
         UpdateControls();
+    }
+
+    protected override bool ProcessCmdKey(ref Message message, Keys key)
+    {
+        if (key == (Keys.Control | Keys.F) && _search.Visible) { _search.Focus(); return true; }
+        if (key == Keys.Escape)
+        {
+            if (_work is not null && !_mutation) _work.Cancel();
+            else Close();
+            return true;
+        }
+        return base.ProcessCmdKey(ref message, key);
     }
 
     private FeedAcquisitionEntry? SelectedSnapshot => (_snapshots.SelectedItem as Option<FeedAcquisitionEntry>)?.Value;

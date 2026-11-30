@@ -37,7 +37,7 @@ internal sealed class SearchRecordPane : UserControl
     {
         public SearchRecord Record=>new(Hit.Identity,Hit.Ordinal);
     }
-    private sealed record FieldRow(Guid Id,string Group,string Name,string Kind,string Text,SearchValue? Value);
+    private sealed record FieldRow(Guid Id,string Group,string Name,SearchValue? Original,SearchValue? Interpreted,string Unit,string Status);
     private sealed record Picture(string Original,string Display)
     {
         public override string ToString()=>Display;
@@ -55,9 +55,30 @@ internal sealed class SearchRecordPane : UserControl
         Dock=DockStyle.Fill;
         _fields=new("SearchDetailValues","Hodnoty záznamu",r=>r.Id,
         [
-            new("Pole",expanded?188:107,r=>r.Name),new("Hodnota",expanded?405:132,r=>r.Text),
-            new("Význam",expanded?163:118,r=>r.Kind),new("Skupina",expanded?197:134,r=>r.Group)
-        ]) {MultiSelect=false,ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable};
+            new("Skupina",expanded?138:72,r=>r.Group), new("Pole",expanded?155:83,r=>r.Name),
+            new(expanded?"Původní hodnota":"Původní",expanded?193:83,r=>FormatValue(r.Original)),
+            new(expanded?"Interpretovaná hodnota":"Interpretovaná",expanded?193:106,r=>FormatValue(r.Interpreted)),
+            new("Jednotka",expanded?75:66,r=>r.Unit), new("Stav",expanded?188:174,r=>r.Status)
+        ]) {MultiSelect=false,SelectionMode=DataGridViewSelectionMode.CellSelect,ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable};
+        _fields.ColumnHeadersDefaultCellStyle.WrapMode=DataGridViewTriState.False;
+        _fields.ContextMenuStrip=new();
+        _fields.ContextMenuStrip.Items.Add("Celá vybraná hodnota…",null,(_,_)=>ShowValue(false));
+        _fields.ContextMenuStrip.Items.Add("Kopírovat vybranou hodnotu",null,(_,_)=>ShowValue(true));
+        _fields.KeyDown+=(_,e)=>
+        {
+            if(e.Control && e.KeyCode==Keys.C) { e.SuppressKeyPress=true; ShowValue(true); }
+            if(e.KeyCode==Keys.Enter) { e.SuppressKeyPress=true; ShowValue(false); }
+        };
+        _fields.CellToolTipTextNeeded+=(_,e)=>
+        {
+            if(e.RowIndex>=0 && _fields.TryItemAt(e.RowIndex,out var field))
+                e.ToolTipText=e.ColumnIndex switch
+                {
+                    2=>ViewerPresentation.Short(FormatValue(field.Original),320),
+                    3=>ViewerPresentation.Short(FormatValue(field.Interpreted),320),
+                    _=>$"{field.Group} · {field.Name} · {field.Status}"
+                };
+        };
         var data=ExplorerUi.Actions();
         data.Controls.Add(_more);
         _more.Click+=(_,_)=>NextValues();
@@ -86,8 +107,8 @@ internal sealed class SearchRecordPane : UserControl
         Action(pictures,"‹","SearchPreviousImage",30,()=>MoveImage(-1));
         Action(pictures,"›","SearchNextImage",30,()=>MoveImage(1));
         Action(pictures,"Zrušit","SearchCancelImage",69,()=>_imageCancel?.Cancel());
-        var imageLayout=new SplitContainer {Dock=DockStyle.Fill,Orientation=Orientation.Horizontal,Size=new(480,440),
-            SplitterDistance=81,Panel1MinSize=72,Panel2MinSize=66,FixedPanel=FixedPanel.Panel1};
+        var imageLayout=new ExplorerSplit("SearchImages",Orientation.Horizontal,70,68,29);
+        imageLayout.SetLayout(null);
         imageLayout.Panel1.Controls.Add(_images); imageLayout.Panel2.Controls.Add(_picture);
         _images.SelectedIndexChanged+=(_,_)=>ClearImage();
         _picture.DoubleClick+=(_,_)=>ZoomImage();
@@ -212,14 +233,29 @@ internal sealed class SearchRecordPane : UserControl
         var groups=selected.Schema.Groups.ToDictionary(g=>g.Id);
         var map=(selected.Origin?.Revision?.Plan.Fields??[]).ToDictionary(f=>f.FieldId);
         var rows=new List<(int Group,int Order,FieldRow Row)>();
-        foreach(var value in page.Rows)
+        foreach(var value in page.Rows.Where(v=>v.Field==null))
+            Add(null,SearchPresentation.ExpandedPath(value.Path),value.Interpreted?null:value,value.Interpreted?value:null,"Původní struktura");
+        var mapped=page.Rows.Where(v=>v.Field!=null).GroupBy(v=>v.Field!.Value);
+        foreach(var fieldValues in mapped)
         {
-            var field=value.Field is Guid id?schema.GetValueOrDefault(id):null;
-            string label=value.Field is Guid key?map.GetValueOrDefault(key)?.Name??SearchPresentation.ExpandedPath(value.Path):
-                SearchPresentation.ExpandedPath(value.Path);
-            string kind=value.Interpreted?"Interpretovaná":"Původní";
-            string text=value.Omitted?"[Výřez vynechán]":value.Text?.Length==0?"[Prázdná hodnota]":value.Text??"";
-            Add(field,label,kind,text,value);
+            var field=schema.GetValueOrDefault(fieldValues.Key);
+            var binding=map.GetValueOrDefault(fieldValues.Key);
+            string label=binding?.Name??field?.Name??SearchPresentation.ExpandedPath(fieldValues.First().Path);
+            var originals=fieldValues.Where(v=>!v.Interpreted).ToArray();
+            var interpreted=fieldValues.Where(v=>v.Interpreted).ToArray();
+            bool boundary=(!first && fieldValues.Key==page.Rows[0].Field) ||
+                (page.More && fieldValues.Key==page.Rows[^1].Field);
+            // The generation stores the two arrays in source order. Pair only a complete field
+            // whose historical binding guarantees one interpreted value per raw value.
+            bool pair=!boundary && originals.Length==interpreted.Length && originals.Length>0 &&
+                binding is {Policy:Multiplicity.All or Multiplicity.ExactlyOne} && binding.Transforms is null or {Length:0};
+            if(pair)
+            {
+                for(int i=0;i<originals.Length;i++) Add(field,label,originals[i],interpreted[i],"");
+                continue;
+            }
+            foreach(var value in originals) Add(field,label,value,null,boundary?"Část původní množiny":"Původní množina");
+            foreach(var value in interpreted) Add(field,label,null,value,boundary?"Část interpretované množiny":"Interpretovaná množina");
         }
         if(first)
         {
@@ -229,10 +265,11 @@ internal sealed class SearchRecordPane : UserControl
                 var indexed=selected.Origin?.Definition.Fields;
                 string status=indexed!=null && !indexed.Contains(binding.FieldId)?"Neindexováno":
                     page.More?ViewerPresentation.UnknownMark:"[Hodnota v indexu chybí]";
-                Add(schema.GetValueOrDefault(binding.FieldId),binding.Name,"",status,null);
+                Add(schema.GetValueOrDefault(binding.FieldId),binding.Name,null,null,status);
             }
         }
         _fields.SetRows(rows.OrderBy(r=>r.Group).ThenBy(r=>r.Order).Select(r=>r.Row).ToArray());
+        if(_fields.TryItemAt(0,out var top)) _fields.CurrentCell=_fields[top.Original==null && top.Interpreted!=null?3:2,0];
         _more.Enabled=page.More;
         var photos=page.Rows.Where(v=>v.Interpreted && v.Field is Guid id && schema.TryGetValue(id,out var f) &&
                 f.Category=="image" && f.Key is "image" or "gallery" && v.Text!=null)
@@ -249,15 +286,26 @@ internal sealed class SearchRecordPane : UserControl
         }
         if(_images.Items.Count>0 && _images.SelectedIndex<0) _images.SelectedIndex=0;
 
-        void Add(SemanticField? field,string label,string kind,string text,SearchValue? value)
+        void Add(SemanticField? field,string label,SearchValue? original,SearchValue? interpreted,string status)
         {
             var group=field!=null?groups.GetValueOrDefault(field.Group):null;
-            string name=field==null?label:field.Name+(field.Archived?" · archivováno":"");
-            if(field?.Unit is {Length:>0} unit && value is {Interpreted:true}) name+=$" ({unit})";
+            string name=label+(field?.Archived==true?" · archivováno":"");
+            if(original?.Omitted==true || interpreted?.Omitted==true)
+                status=(status.Length>0?status+" · ":"")+"Hodnota v náhledu vynechána";
+            string section=group?.Name??(original?.Field!=null || interpreted?.Field!=null || map.Values.Any(f=>f.Name==label)
+                ?"Historická pole":"Původní struktura");
             rows.Add((group?.Order??int.MaxValue,field?.Order??int.MaxValue,
-                new(Guid.NewGuid(),group?.Name??(value?.Field!=null?"Historická pole":"Původní struktura"),name,kind,text,value)));
+                new(Guid.NewGuid(),section,name,original,interpreted,interpreted!=null?field?.Unit??"":"",status)));
         }
     }
+
+    private static string FormatValue(SearchValue? value) => value switch
+    {
+        null => "",
+        {Omitted:true} => "[Výřez vynechán]",
+        {Text:""} => "[Prázdná hodnota]",
+        _ => value.Text??""
+    };
 
     private void PresentStructure(ViewerFragment fragment)
     {
@@ -338,7 +386,10 @@ internal sealed class SearchRecordPane : UserControl
 
     private void ShowValue(bool copy)
     {
-        if(_selection is not { } selected || _fields.SelectedItems.FirstOrDefault()?.Value is not { } value) return;
+        if(_selection is not { } selected || _fields.CurrentCell is not { } cell ||
+            !_fields.TryItemAt(cell.RowIndex,out var row)) return;
+        var value=cell.ColumnIndex switch {2=>row.Original,3=>row.Interpreted,_=>row.Original??row.Interpreted};
+        if(value==null) return;
         Run(async token=>
         {
             string text=value.Text??await Task.Run(()=>selected.Session.ReadValue(value.Record.Identity,value.Record.Ordinal,value.Id,token),token);

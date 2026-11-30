@@ -11,6 +11,7 @@ internal sealed record FeedDetails(FeedEditorData Editor, FeedUpdateStatus Statu
 internal static class FeedDetail
 {
     private const int HistoryLimit = 80;
+    private const int HistoryPageSize = 25;
     private sealed record SourceRow(Source Source, int Priority, UpdateAttempt? Attempt);
 
     public static FeedDetails Load(FeedCatalog catalog, Guid id)
@@ -23,7 +24,7 @@ internal static class FeedDetail
             catalog.UpdateHistory(id, HistoryLimit), history, catalog.AcquisitionHistory(id, HistoryLimit), catalog.ReadStorage(id), active);
     }
 
-    public static FeedEdit? Show(Control owner, ExplorerOperations operations, FeedDetails initial, bool dark)
+    public static FeedEdit? Show(Control owner, ExplorerOperations operations, FeedDetails initial, bool dark, string? initialTab = null)
     {
         var data = initial;
         FeedState State() => data.Editor.State!;
@@ -280,7 +281,6 @@ internal static class FeedDetail
                 new("Velikost", 102, attempt => attempt.Hash is null ? FeedText.Unknown : FeedText.Bytes(attempt.Bytes), attempt => attempt.Bytes)
             ], (attempt, dark) => FeedText.StateInk(attempt.State, dark)) { MultiSelect = false };
             attempts.UseTheme(dark);
-            attempts.SetRows(data.Attempts.ToArray());
             var acquisitions = new ExplorerGrid<FeedAcquisitionEntry>("AcquisitionHistory", "Akvizice a snapshoty", entry => entry.Id,
             [
                 new("Získáno", 146, entry => FeedText.Date(entry.Acquired), entry => entry.Acquired),
@@ -288,7 +288,6 @@ internal static class FeedDetail
                 new("Velikost", 108, entry => FeedText.Bytes(entry.Bytes), entry => entry.Bytes),
                 new("SHA-256", 484, entry => AuditDialog.Hash(entry.Hash) ?? FeedText.Unknown)
             ]) { MultiSelect = false };
-            acquisitions.SetRows(data.Acquisitions.ToArray());
             var generations = new ExplorerGrid<GenerationStatus>("GenerationHistory", "Generace indexu", item => item.Identity.GenerationId,
             [
                 new("Stav", 113, item => FeedText.Generation(item.State)),
@@ -297,7 +296,6 @@ internal static class FeedDetail
                 new("Záznamů", 92, item => item.Records.ToString("N0"), item => item.Records),
                 new("Generace", 281, item => item.Identity.GenerationId.ToString())
             ]) { MultiSelect = false };
-            generations.SetRows(data.Generations.ToArray());
             var removeGeneration = ExplorerUi.Button("Odstranit historickou generaci", "DeleteGeneration", 222);
             removeGeneration.Enabled = false;
             generations.SelectionUpdated += (_, _) => removeGeneration.Enabled =
@@ -313,13 +311,20 @@ internal static class FeedDetail
                 });
             };
             show.TabPages.AddRange([
-                Table("Aktualizace", attempts, attempt => AuditDialog.Attempt(dialog, dark, Feed().Name, attempt, Feed().Sources)),
-                Table("Akvizice a snapshoty", acquisitions, entry => AuditDialog.Show(dialog, dark, "Akvizice XML", new Dictionary<string, string?>
+                Table("Aktualizace", attempts, data.Attempts, attempt => (attempt.Started, attempt.Id),
+                    (catalog, cursor) => cursor is { } key ? catalog.UpdateHistory(Feed().Id, key.Started, key.Id, HistoryPageSize+1) :
+                        catalog.UpdateHistory(Feed().Id, HistoryPageSize+1),
+                    attempt => AuditDialog.Attempt(dialog, dark, Feed().Name, attempt, Feed().Sources)),
+                Table("Akvizice a snapshoty", acquisitions, data.Acquisitions, entry => entry.Sequence,
+                    (catalog, cursor) => catalog.AcquisitionHistory(Feed().Id, cursor ?? long.MaxValue, HistoryPageSize+1),
+                    entry => AuditDialog.Show(dialog, dark, "Akvizice XML", new Dictionary<string, string?>
                 {
                     ["Akvizice"] = entry.Id.ToString(), ["SHA-256"] = AuditDialog.Hash(entry.Hash), ["Získáno"] = FeedText.Date(entry.Acquired),
                     ["Velikost"] = FeedText.Bytes(entry.Bytes), ["Dostupnost"] = FeedText.Snapshot(entry.Availability)
                 })),
-                Table("Generace indexu", generations, item => AuditDialog.Show(dialog, dark, "Generace indexu", new Dictionary<string, string?>
+                Table("Generace indexu", generations, data.Generations, entry => entry.Sequence,
+                    (catalog, cursor) => catalog.GenerationHistory(Feed().Id, cursor ?? long.MaxValue, HistoryPageSize+1),
+                    item => AuditDialog.Show(dialog, dark, "Generace indexu", new Dictionary<string, string?>
                 {
                     ["Generace"] = item.Identity.GenerationId.ToString(), ["Akvizice"] = item.Identity.AcquisitionId?.ToString(),
                     ["Vytvořeno"] = FeedText.Date(item.Created), ["Aktivováno"] = FeedText.Date(item.Activated), ["Dokončeno"] = FeedText.Date(item.Completed),
@@ -327,24 +332,75 @@ internal static class FeedDetail
                     ["Cest"] = item.Paths.ToString("N0"), ["Hodnot"] = item.Values.ToString("N0"), ["Diagnostika"] = FeedText.Diagnostic(item.Diagnostic)
                 }), removeGeneration)
             ]);
-            return ExplorerUi.Tab("Historie", ExplorerUi.Rows((ExplorerUi.Label($"Až {HistoryLimit} nejnovějších záznamů v každé záložce."), false), (show, true)));
+            return ExplorerUi.Tab("Historie", show);
         }
 
-        static TabPage Table<T>(string name, ExplorerGrid<T> grid, Action<T> open, Control? extra = null) where T : class
+        TabPage Table<T, TCursor>(string name, ExplorerGrid<T> grid, IReadOnlyList<T> initial,
+            Func<T, TCursor> key, Func<FeedCatalog, TCursor?, IReadOnlyList<T>> load, Action<T> open, Control? extra = null)
+            where T : class where TCursor : struct
         {
             var actions = ExplorerUi.Actions();
             var detail = ExplorerUi.Button("Podrobnosti", "OpenHistoryEntry", 112);
+            var previous = ExplorerUi.Button("‹ Novější", grid.Name+"Previous", 92);
+            var next = ExplorerUi.Button("Starší ›", grid.Name+"Next", 87);
+            var pageText = ExplorerUi.Label("");
+            pageText.Name = grid.Name+"Page";
+            var cursors = new List<TCursor?> { null };
+            int page = 0;
+            bool reading = false;
+            IReadOnlyList<T> current = initial;
             detail.Enabled = false;
-            actions.Controls.Add(detail);
+            actions.Controls.AddRange([previous, next, detail]);
             if (extra is not null) actions.Controls.Add(extra);
-            grid.SelectionUpdated += (_, _) => detail.Enabled = grid.SelectedRows.Count == 1;
+            actions.Controls.Add(pageText);
+            grid.SelectionUpdated += (_, _) => detail.Enabled = !reading && grid.SelectedRows.Count == 1;
             void Open() { if (grid.SelectedItems.FirstOrDefault() is { } item) open(item); }
             detail.Click += (_, _) => Open();
             grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) Open(); };
+            previous.Click += async (_, _) => await Read(page - 1);
+            next.Click += async (_, _) => await Read(page + 1);
+            PresentPage();
             return ExplorerUi.Tab(name, ExplorerUi.Rows((grid, true), (actions, false)));
+
+            async Task Read(int target)
+            {
+                if (reading || busy || !CanPresent() || target < 0 || target > page && current.Count <= HistoryPageSize) return;
+                if (target == cursors.Count) cursors.Add(key(current[HistoryPageSize-1]));
+                TCursor? cursor = cursors[target];
+                reading = true;
+                previous.Enabled = next.Enabled = detail.Enabled = false;
+                pageText.Text = "Načítám historii…";
+                try
+                {
+                    var read = await operations.Read(catalog => load(catalog, cursor));
+                    if (grid.IsDisposed || !CanPresent()) return;
+                    current = read;
+                    page = target;
+                    if (cursors.Count > page+1) cursors.RemoveRange(page+1, cursors.Count-page-1);
+                }
+                catch (OperationCanceledException) { }
+                catch (InvalidOperationException error) { if (CanPresent()) status.Text = error.Message; }
+                finally
+                {
+                    reading = false;
+                    if (!grid.IsDisposed && CanPresent()) PresentPage();
+                }
+            }
+
+            void PresentPage()
+            {
+                grid.SetRows(current.Take(HistoryPageSize).ToArray());
+                previous.Enabled = page > 0;
+                next.Enabled = current.Count > HistoryPageSize;
+                detail.Enabled = grid.SelectedRows.Count == 1;
+                pageText.Text = current.Count == 0 ? $"Strana {page+1} · Bez záznamů" :
+                    $"Strana {page+1} · Zobrazeno {Math.Min(current.Count,HistoryPageSize)}";
+            }
         }
 
         Present();
+        if(initialTab!=null && tabs.TabPages.Cast<TabPage>().FirstOrDefault(tab=>tab.Text==initialTab) is { } start)
+            tabs.SelectedTab=start;
         return dialog.ShowDialog(owner) == DialogResult.OK ? result : null;
     }
 }

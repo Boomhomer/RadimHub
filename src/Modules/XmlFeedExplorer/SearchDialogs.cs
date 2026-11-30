@@ -14,7 +14,7 @@ internal sealed partial class SearchSection
     private Guid? _restoreField;
 
     public SearchPreferences Preferences() => new(Value<MatchMode>(_mode),_scope.All,_scope.Feeds??[],_scope.Groups??[],
-        SelectedTarget.Field??_restoreField,ColumnKeys(),_split.Panel2Collapsed,_split.SplitterDistance);
+        SelectedTarget.Field??_restoreField,ColumnKeys(),_split.Preference.HideSecond,_split.SplitterDistance);
 
     public void Restore(SearchPreferences? data)
     {
@@ -25,12 +25,26 @@ internal sealed partial class SearchSection
         _scope=new((data.Feeds??[]).Take(4096).ToArray(),(data.Groups??[]).Take(4096).ToArray(),data.All);
         _preferredColumns=(data.Columns??[]).Take(ProductColumns.Length).ToHashSet(StringComparer.Ordinal);
         _restoreField=data.Field;
-        _split.Panel2Collapsed=data.HideDetail;
-        int minimum=_split.Panel1MinSize,maximum=_split.Width-_split.Panel2MinSize-_split.SplitterWidth;
-        if(maximum>=minimum && data.Split>=minimum && data.Split<=maximum) _split.SplitterDistance=data.Split;
         UpdateTargets();
         UpdateScope();
         _editingInputs=false;
+    }
+
+    internal WorkLayout? LegacyLayout(SearchPreferences? data = null)
+    {
+        if(data==null) return null;
+        int available=_split.Width-_split.SplitterWidth;
+        int percent=data.Split>=200 && available>400?Math.Clamp((int)(100L*data.Split/available),35,80):67;
+        return new(new() {[_split.Key]=new(percent,false,data.HideDetail)},null);
+    }
+
+    internal void ResetLayout()
+    {
+        _preferredColumns=null;
+        _showCompactDetail=false;
+        UpdateTargets();
+        UpdateSearchLayout();
+        SelectResult();
     }
 
     private void RestoreTarget()
@@ -64,6 +78,7 @@ internal sealed partial class SearchSection
         Action(actions,"Označit feedy","SearchSelectAll",119,()=>{all.Checked=false; Set(feeds,true);});
         Action(actions,"Zrušit výběr","SearchClearScope",111,()=>{all.Checked=false; Set(feeds,false); Set(groups,false);});
         Action(actions,"Zavřít","SearchCloseScope",75,dialog.Close);
+        dialog.CancelButton=(IButtonControl)actions.Controls["SearchCloseScope"]!;
         all.CheckedChanged+=(_,_)=>split.Enabled=!all.Checked;
         split.Enabled=!all.Checked;
         dialog.Controls.Add(ExplorerUi.Rows((all,false),(split,true),(actions,false)));
@@ -227,7 +242,10 @@ internal sealed partial class SearchSection
 
     private void ToggleDetail()
     {
-        _split.Panel2Collapsed=!_split.Panel2Collapsed;
+        bool show=_split.Panel2Collapsed;
+        if(CompactSearch) _showCompactDetail=show;
+        _split.HidePane(2,!show);
+        UpdateSearchLayout();
         SelectResult();
         PreferencesChanged?.Invoke(this,EventArgs.Empty);
     }
@@ -244,6 +262,7 @@ internal sealed partial class SearchSection
         },expanded:true) {Dock=DockStyle.Fill};
         var actions=ExplorerUi.Actions();
         Action(actions,"Zavřít","SearchCloseWindow",75,dialog.Close);
+        dialog.CancelButton=(IButtonControl)actions.Controls["SearchCloseWindow"]!;
         dialog.Controls.Add(ExplorerUi.Rows((pane,true),(actions,false)));
         ExplorerUi.Theme(dialog,_dark);
         pane.UseTheme(_dark);
@@ -329,12 +348,13 @@ internal sealed partial class SearchSection
         }).ToArray());
     }
 
-    private void CopyBulk()
+    private void CopyBulk() => CopyBulkRows(_run?.Bulk??[]);
+
+    private void CopyBulkRows(IReadOnlyList<BulkRow> items)
     {
         CopyTable(()=>
         {
-            var items=_run?.Bulk??[];
-            if(items.Length>SearchClipboard.CellLimit/5)
+            if(items.Count>SearchClipboard.CellLimit/5)
                 throw new InvalidDataException("Tabulka je příliš velká pro schránku. Použijte méně vstupních řádků.");
             return items.Select(row=>new SearchClipboardCell?[]
             {

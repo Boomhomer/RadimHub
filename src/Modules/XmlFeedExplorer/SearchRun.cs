@@ -88,7 +88,8 @@ internal sealed partial class SearchSection
                 _run=owned; owned=null;
                 _page=0;
                 _status.Text="";
-                _bulkPanel.Visible=request.Bulk;
+                _inputCollapsed=request.Bulk;
+                UpdateSearchLayout();
                 if(request.Bulk)
                 {
                     _bulkGrid.SetRows(_run.Bulk);
@@ -230,7 +231,7 @@ internal sealed partial class SearchSection
         };
         _counts.Text=(run.Request.Bulk?$"{run.Bulk.Length:N0} vstupů · ":"")+
             $"Strana {index+1:N0} · {run.Hits:N0} načtených shod hodnot {state} · {CoverageText(run)}";
-        _status.Text=run.Newer?"Některé feedy mají novější generaci. Nový dotaz ji použije.":"Řazení záhlavím platí pro aktuální stránku.";
+        _status.Text=run.Newer?"Některé feedy mají novější generaci. Nový dotaz ji použije.":"";
         SetControls();
     }
 
@@ -389,7 +390,8 @@ internal sealed partial class SearchSection
         var clear=_detail.Clear();
         _work=Release();
         _grid.SetRows(_rows=[]); _bulkGrid.SetRows([]);
-        _bulkPanel.Visible=false;
+        _maximized=false;
+        UpdateSearchLayout();
         _counts.Text="";
         SetControls();
         async Task Release()

@@ -275,6 +275,5 @@ internal sealed partial class ViewerSection
     {
         if (disposing) _poll.Dispose();
         base.Dispose(disposing);
-        if (disposing) _statisticsFont.Dispose();
     }
 }

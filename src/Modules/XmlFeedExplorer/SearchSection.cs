@@ -26,8 +26,16 @@ internal sealed partial class SearchSection : ExplorerSectionView
     private readonly FluentButton _next=MappingButton("Další ›","SearchNext",71);
     private readonly ExplorerGrid<ResultRow> _grid;
     private readonly ExplorerGrid<BulkRow> _bulkGrid;
-    private readonly SplitContainer _split;
+    private readonly ExplorerSplit _split = new("SearchSplit", Orientation.Vertical, 290, 290, 67);
+    private readonly ExplorerSplit _bulkSplit = new("SearchBulkSplit", Orientation.Horizontal, 98, 120, 44);
     private readonly Panel _bulkPanel;
+    private readonly FluentButton _inputToggle=MappingButton("Skrýt vstup","SearchToggleInput",122);
+    private readonly FluentButton _maximize=MappingButton("Jen shody","SearchMaximizeResults",127);
+    private readonly FluentButton _detailToggle=MappingButton("Skrýt detail","SearchToggleDetail",125);
+    private readonly Label _sortNote=ExplorerUi.Label("Řazení platí pro načtenou stránku.");
+    private readonly Label _shortCriteria=ExplorerUi.Label("");
+    private readonly FlowLayoutPanel _queryHeader=ExplorerUi.Actions();
+    private bool _inputCollapsed, _maximized, _showCompactDetail;
     private readonly SearchRecordPane _detail;
     private FeedScope _scope=new(All:true);
     private FeedLibrary _library=new([],[]);
@@ -77,13 +85,12 @@ internal sealed partial class SearchSection : ExplorerSectionView
         _text.PlaceholderText="Hledaná hodnota nebo text";
         _target.Items.Add(new Target("Všechna dostupná pole"));
         _target.SelectedIndex=0;
-        var header=ExplorerUi.Actions();
         _mode.Width=220; _mode.Dock=DockStyle.None;
         _target.Width=270; _target.Dock=DockStyle.None;
-        header.Controls.AddRange([_mode,_target]);
-        Action(header,"Cesta XML…","SearchChoosePath",110,()=>Begin(ChoosePath));
-        Action(header,"Rozsah…","SearchScope",91,()=>Begin(ChooseScope));
-        header.Controls.Add(_scopeText);
+        _queryHeader.Controls.AddRange([_mode,_target]);
+        Action(_queryHeader,"Cesta XML…","SearchChoosePath",110,()=>Begin(ChoosePath));
+        Action(_queryHeader,"Rozsah…","SearchScope",91,()=>Begin(ChooseScope));
+        _queryHeader.Controls.Add(_scopeText);
         var actions=ExplorerUi.Actions();
         actions.Controls.AddRange([_go,_cancel,_bulk,_normalize,_case,_interpreted]);
 
@@ -92,6 +99,7 @@ internal sealed partial class SearchSection : ExplorerSectionView
         columns.Add(new("Pole / cesta",130,r=>r.Matched));
         columns.Add(new("Shoda",143,r=>HitText(r.Hit)));
         _grid=new("SearchResults","Výsledky vyhledávání na stránce",r=>r.Id,columns.ToArray());
+        ExplorerUi.ColumnKeys(_grid,["feed",..ProductColumns.Select(p=>p.Key),"matched-path","match"]);
         _grid.ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable;
         _grid.SelectionUpdated+=(_,_)=>SelectResult();
         _grid.CellDoubleClick+=(_,e)=> { if(e.RowIndex>=0) Begin(Expand); };
@@ -120,25 +128,52 @@ internal sealed partial class SearchSection : ExplorerSectionView
             new("Stav",214,r=>r.State),new("Záznamy",82,r=>BulkCount(r,r.Match?.UniqueRecords)),
             new("Feedy",72,r=>BulkCount(r,r.Match?.Feeds)),new("Pokrytí",125,r=>r.Match is { Evaluated:true,ScopeComplete:true }?"Úplné":"Neúplné")
         ]) {MultiSelect=false,ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable};
+        ExplorerUi.ColumnKeys(_bulkGrid,"input-line","identifier","status","records","feeds","coverage");
+        foreach(DataGridViewColumn column in _bulkGrid.Columns) column.SortMode=DataGridViewColumnSortMode.NotSortable;
         _bulkGrid.SelectionUpdated+=(_,_)=>PickBulk();
-        var bulkActions=ExplorerUi.Actions();
-        Action(bulkActions,"Kopírovat tabulku vstupů","SearchCopyBulk",178,CopyBulk);
-        _bulkPanel=new Panel { Dock=DockStyle.Fill,Height=188,MinimumSize=new(0,175),Visible=false };
-        _bulkPanel.Controls.Add(ExplorerUi.Rows((bulkActions,false),(_bulkGrid,true)));
+        _bulkGrid.ContextMenuStrip=new();
+        _bulkGrid.ContextMenuStrip.Items.Add("Kopírovat vybraný vstup",null,(_,_)=>CopyBulkRows(_bulkGrid.SelectedItems));
+        _bulkGrid.ContextMenuStrip.Items.Add("Kopírovat tabulku vstupů",null,(_,_)=>CopyBulk());
+        _bulkGrid.KeyDown+=(_,e)=>
+        {
+            if(e.Control && e.KeyCode==Keys.C)
+            {
+                e.SuppressKeyPress=true;
+                CopyBulkRows(_bulkGrid.SelectedItems);
+            }
+        };
+        _bulkPanel=new Panel { Dock=DockStyle.Fill, Margin=Padding.Empty };
+        _bulkPanel.Controls.Add(_bulkGrid);
+        _bulkSplit.Panel1.Controls.Add(_bulkPanel);
+        _bulkSplit.Panel2.Controls.Add(_grid);
+        _bulkSplit.ShowBoth(false);
 
         var paging=ExplorerUi.Actions();
         paging.Controls.AddRange([_previous,_next]);
         Action(paging,"Pokrytí…","SearchCoverage",92,()=>Begin(ShowCoverage));
         Action(paging,"Sloupce…","SearchColumns",94,()=>Begin(ChooseColumns));
-        Action(paging,"Detail","SearchToggleDetail",73,ToggleDetail);
+        paging.Controls.AddRange([_detailToggle,_maximize]);
         Action(paging,"Detail v okně","SearchWindow",112,()=>Begin(Expand));
-        var pane=ExplorerUi.Rows((_bulkPanel,false),(_grid,true),(paging,false));
+        Action(paging,"Kopírovat vstupy","SearchCopyBulk",136,CopyBulk);
         _detail=new(operations,lifetime,openViewer);
-        _split=new SplitContainer {Dock=DockStyle.Fill,Size=new(1200,550),Orientation=Orientation.Vertical,SplitterWidth=7,
-            SplitterDistance=795,Panel1MinSize=290,Panel2MinSize=290};
-        _split.Panel1.Controls.Add(pane); _split.Panel2.Controls.Add(_detail);
-        _split.SplitterMoved+=(_,_)=> { if(!_editingInputs) PreferencesChanged?.Invoke(this,EventArgs.Empty); };
-        Append(header); Append(_text); Append(actions); Append(_counts); Append(_split,fill:true); Append(_status);
+        _split.Panel1.Controls.Add(_bulkSplit); _split.Panel2.Controls.Add(_detail);
+        _split.PreferenceChanged+=(_,_)=>UpdateSearchLayout();
+        _inputToggle.Click+=(_,_)=> { _inputCollapsed=!_inputCollapsed; UpdateSearchLayout(); if(!_inputCollapsed) _text.Focus(); };
+        _maximize.Click+=(_,_)=> { _maximized=!_maximized; if(_maximized) _inputCollapsed=true; UpdateSearchLayout(); SelectResult(); };
+        _detailToggle.Click+=(_,_)=>ToggleDetail();
+        actions.Controls.Add(_inputToggle);
+        Append(_queryHeader); Append(actions); Append(_text); Append(_shortCriteria); Append(_counts); Append(_split,fill:true);
+        Append(paging); Append(_sortNote); Append(_status);
+        _status.Visible=false;
+        _status.TextChanged+=(_,_)=>_status.Visible=_status.Text.Length>0;
+        Content.SizeChanged+=(_,_)=>_scopeText.MaximumSize=_counts.MaximumSize=_status.MaximumSize=
+            _shortCriteria.MaximumSize=new(Math.Max(120,Content.Width-10),0);
+        SizeChanged+=(_,_)=>
+        {
+            bool wasCollapsed=_split.Panel2Collapsed;
+            UpdateSearchLayout();
+            if(wasCollapsed!=_split.Panel2Collapsed) SelectResult();
+        };
         _go.Click+=(_,_)=>StartSearch();
         _cancel.Click+=(_,_)=>_workCancel?.Cancel();
         _previous.Click+=(_,_)=>ChangePage(-1);
@@ -152,17 +187,63 @@ internal sealed partial class SearchSection : ExplorerSectionView
         _interpreted.CheckedChanged+=(_,_)=>InputsChanged();
         _bulk.CheckedChanged+=(_,_)=>
         {
+            _inputCollapsed=_maximized=false;
             _text.Multiline=_bulk.Checked;
             _text.ScrollBars=_bulk.Checked?ScrollBars.Vertical:ScrollBars.None;
-            _text.Height=_bulk.Checked?98:ControlTokens.Height;
+            _text.Height=LogicalToDeviceUnits(_bulk.Checked?82:ControlTokens.Height);
             _text.PlaceholderText=_bulk.Checked?"Jeden identifikátor na řádek":"Hledaná hodnota nebo text";
             InputsChanged();
             SetControls();
             ShowInputCount();
+            UpdateSearchLayout();
         };
         SetControls();
+        UpdateSearchLayout();
 
         void AddMenu(string label,Action work) => _grid.ContextMenuStrip.Items.Add(label,null,(_,_)=>work());
+    }
+
+    private void UpdateSearchLayout()
+    {
+        bool bulk=_run is {Request.Bulk:true};
+        bool compactSettings=bulk && _inputCollapsed && CompactSearch;
+        _text.Visible=!_inputCollapsed;
+        _queryHeader.Visible=!compactSettings;
+        _shortCriteria.Visible=compactSettings;
+        if(compactSettings) _shortCriteria.Text=$"{SelectedTarget.Title} · {_scopeText.Text}";
+        _normalize.Visible=_bulk.Checked && !compactSettings;
+        _case.Visible=_interpreted.Visible=!compactSettings;
+        _inputToggle.Visible=_bulk.Checked;
+        _inputToggle.Text=_inputCollapsed?"Zobrazit vstup":"Skrýt vstup";
+        _maximize.Visible=bulk;
+        _sortNote.Visible=_run!=null;
+        _maximize.Text=_maximized?"Obnovit panely":"Jen shody";
+        _split.ShowSecond(!_maximized && (!CompactSearch || _showCompactDetail));
+        _detailToggle.Enabled=!_maximized;
+        _detailToggle.Text=_split.Panel2Collapsed?"Zobrazit detail":"Skrýt detail";
+        _bulkSplit.ShowBoth(bulk && !_maximized);
+        if(_maximize.Parent?.Controls["SearchCopyBulk"] is Control copy) copy.Visible=bulk && !_maximized;
+    }
+
+    private bool CompactSearch => Width<LogicalToDeviceUnits(865) || Height<LogicalToDeviceUnits(640);
+
+    internal void RefreshLayout() => UpdateSearchLayout();
+
+    protected override bool ProcessCmdKey(ref Message message,Keys key)
+    {
+        if(key==(Keys.Control|Keys.F))
+        {
+            _inputCollapsed=false;
+            UpdateSearchLayout();
+            _text.Focus();
+            return true;
+        }
+        if(key==Keys.Escape && _workCancel is { } cancel)
+        {
+            cancel.Cancel();
+            return true;
+        }
+        return base.ProcessCmdKey(ref message,key);
     }
 
     public event EventHandler? PreferencesChanged;
@@ -173,6 +254,7 @@ internal sealed partial class SearchSection : ExplorerSectionView
 
     public void ActivateView()
     {
+        UpdateSearchLayout();
         if(_stopping || _operations.Scheduler==null || !_loading.IsCompleted) return;
         _loading=LoadMetadata();
     }
@@ -265,7 +347,6 @@ internal sealed partial class SearchSection : ExplorerSectionView
         _go.Enabled=!_stopping;
         _mode.Enabled=!_bulk.Checked;
         _case.Enabled=!FullText(Mode);
-        _normalize.Visible=_bulk.Checked;
         _cancel.Enabled=_workCancel!=null;
         _previous.Enabled=_run?.Pages!=null && _workCancel==null && _page>0;
         _next.Enabled=_run?.PageEnd==SearchEnd.More && _run.Pages!=null && _workCancel==null;
