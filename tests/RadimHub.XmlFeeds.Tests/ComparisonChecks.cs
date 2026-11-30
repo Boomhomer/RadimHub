@@ -61,6 +61,109 @@ internal static class ComparisonChecks
         return new(catalog,worker,root,catalog.ReadSemanticSchema().Fields.ToDictionary(f=>f.Key));
     }
 
+    internal static async Task Harden(string root,WorkerClient worker)
+    {
+        var f=Setup(root,worker);
+        var a=await f.Add("Alfa","feed","r","""
+            <feed><r><e>001</e><q>2</q><h>850</h><p>10</p></r><r><e>002</e><q>5</q><h>600</h><p>30</p></r></feed>
+            """,assumed:true);
+        var b=await f.Add("Beta","feed","r","""
+            <feed><r><e>003</e><q>8</q><h>80 cm</h><p>10</p><c>CZK</c></r>
+            <r><e>001</e><q>2</q><h>90 cm</h><p>20</p><c>CZK</c></r><r><e>002</e><q>5</q><h>60 cm</h><p>30</p><c>CZK</c></r></feed>
+            """);
+        var request=new ComparisonRequest(new([a.Feed,b.Feed]),[f.Id("gtin")],[f.Id("net_height"),f.Id("purchase_price")],a.Feed,
+            AllowAssumedUnits:true,Price:new(AssumeCurrency:"CZK",AssumeTaxBasis:"netto",AssumeQuantityBasis:"1 ks"));
+        await using(var compared=f.Catalog.Compare(request))
+        {
+            var row=compared.Page(identity:"001").Rows.Single();
+            var detail=compared.Detail(row.Cursor);
+            That(row is {Differences:2,Conditional:true,Incomplete:false,VerifiedDifferences:0} && detail is {Conditional:true,Incomplete:false},
+                "reference assumptions propagate without classifying a complete row as incomplete");
+            var proved=detail.Fields[0].Cells.Single(x=>x.Feed==b.Feed);
+            That(proved is {Conditional:false,ComparisonConditional:true,Origins:[UnitOrigin.Declared]} &&
+                detail.Fields[1].Ranges.Single().Conditional && detail.Fields[1].Cells.All(x=>x.ComparisonConditional),"individual proof stays intact");
+            That(compared.Page(ComparisonFilter.Conditional).Rows.Any(x=>x.Cursor==row.Cursor) &&
+                !compared.Page(ComparisonFilter.VerifiedDifferences).Rows.Any(x=>x.Cursor==row.Cursor) &&
+                !compared.Page(ComparisonFilter.Incomplete).Rows.Any(x=>x.Cursor==row.Cursor),"global conditional and confirmed filters match row flags");
+        }
+
+        var stock=f.Schema["stock"];
+        var source=new ComparisonSource(Guid.NewGuid(),"",null,ComparisonCoverage.Complete,
+            new Dictionary<Guid,ComparisonFieldCoverage>{{stock.Id,ComparisonFieldCoverage.Indexed}},false,false,false,1,1,Exhausted:true);
+        var group=request with { Reference=null, Fields=[stock.Id], RelativeTolerance=50, AbsoluteTolerance=0 };
+        foreach(var (values,outside,spans) in new (string[][],bool,bool)[]
+        {
+            ([["1"],["2"],["3"]],true,true), ([["-2"],["-4"]],false,true), ([["0"],["0"]],false,true),
+            ([["0"],["-2"]],true,true), ([["1","2"],["2","1"]],false,false),
+            ([["1","4"],["2","1"]],true,false), ([["1","2"],["1"]],true,false)
+        })
+        {
+            var first=Group(values,group);
+            var reversed=Group(values.Reverse().ToArray(),group);
+            That(first.OutsideTolerance==outside && reversed.OutsideTolerance==outside && first.State==reversed.State &&
+                first.Ranges.Any()==spans,"symmetric range and tolerance ignore feed order");
+        }
+        That(!Group([["0"],["-2"]],group with {AbsoluteTolerance=2}).OutsideTolerance &&
+            Group([["0"],["0"]],group).Cells.All(x=>x.RelativePercent==null) &&
+            Group([["1","2"],["2","1"]],group with {AsSet=true}).State==ComparisonValueState.Equal,
+            "absolute tolerance and zero handling and set normalization");
+        var scalar=request with {Fields=[f.Id("stock")]};
+        await using(var limited=ComparisonSession.Run(f.Catalog,scalar,null,default,new(Records:3)))
+        {
+            var row=limited.Page(identity:"003").Rows.Single();
+            var detail=limited.Detail(row.Cursor);
+            That(limited.Summary is {InputLimit:"Records",ResultLimit:null} && row.Incomplete && detail.Incomplete &&
+                row.Reference==ComparisonPresence.Absent && limited.Page(ComparisonFilter.MissingReference).Rows.Any(r=>r.Cursor==row.Cursor) &&
+                limited.Page(ComparisonFilter.NoDifferences).Rows.Count==0,"partial inputs preserve known absence but cannot prove equality");
+        }
+        await using(var one=ComparisonSession.Run(f.Catalog,scalar,null,default,new(ResultBatch:1,ResultGroups:1)))
+        {
+            var row=one.Page(ComparisonFilter.NoDifferences).Rows.Single();
+            That(one.Summary is {InputLimit:null,ResultLimit:"Groups",UniqueIdentities:1} && !row.Incomplete &&
+                !one.Detail(row.Cursor).Incomplete && one.Page(ComparisonFilter.Incomplete).Rows.Count==0,"result-only limit leaves committed rows complete");
+        }
+        await using(var timed=ComparisonSession.Run(f.Catalog,scalar,null,default,new(ResultDuration:TimeSpan.Zero)))
+            That(timed.Summary is {InputLimit:null,ResultLimit:"Time",Records:5,UniqueIdentities:0},"result deadline has distinct completeness");
+        foreach(var stage in new[]{ComparisonStage.Identities,ComparisonStage.Values})
+        {
+            using var stop=new CancellationTokenSource();
+            bool hit=false;
+            try
+            {
+                await using var unexpected=ComparisonSession.Run(f.Catalog,scalar,null,stop.Token,new(SqlStep:phase=>
+                {if(phase==stage){hit=true;stop.Cancel();}}));
+                throw new InvalidOperationException("Expected SQLite interruption");
+            }
+            catch(OperationCanceledException) when(hit && stop.IsCancellationRequested) { }
+        }
+        string staging=Path.Combine(f.Catalog.Root,"staging","analysis");
+        That(!Directory.EnumerateFileSystemEntries(staging).Any() && f.Catalog.ReadStorage(a.Feed).Pinned==0 && f.Catalog.ReadStorage(b.Feed).Pinned==0,
+            "cancellation drains pins and temp resources");
+        using(var active=AnalyticalStore.Open(f.Catalog.Root))
+        {
+            active.Session.Exec("CREATE TABLE alive(n INT)");
+            string live=Directory.EnumerateDirectories(staging).Single();
+            using var child=Process.Start(new ProcessStartInfo(Environment.ProcessPath!)
+            {UseShellExecute=false,CreateNoWindow=true,ArgumentList={"g11-orphan",f.Catalog.Root}})!;
+            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+            That(child.ExitCode==77,"orphan process ended before cleanup");
+            string orphan=Directory.EnumerateDirectories(staging).Single(p=>p!=live);
+            string unrelated=Directory.CreateDirectory(Path.Combine(staging,Guid.NewGuid().ToString("N"))).FullName;
+            await File.WriteAllTextAsync(Path.Combine(unrelated,"analysis.db"),"foreign");
+            AnalyticalStore.Sweep(staging);
+            That(!Directory.Exists(orphan) && Directory.Exists(live) && File.Exists(Path.Combine(unrelated,"analysis.db")),
+                "cleanup removes only a claimed orphan and protects active and unrelated files");
+        }
+        Console.WriteLine("PASS G1.1 assumptions, symmetric tolerance, phase completeness, SQLite interrupts and owned orphan cleanup");
+
+        ComparisonField Group(string[][] items,ComparisonRequest configuration)
+        {
+            var sources=items.Select(_=>source with {Feed=Guid.NewGuid()}).ToArray();
+            return ComparisonRules.Compare(stock,configuration,sources,items.Select(_=>1L).ToArray(),
+                items.Select(v=>new ComparisonPayload([],new(){{stock.Id,new() {Interpreted=[..v]}}})).ToArray());
+        }
+    }
+
     internal static async Task Run(string root,WorkerClient worker)
     {
         var f=Setup(root,worker);

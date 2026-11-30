@@ -9,6 +9,25 @@ internal static class ComparisonRules
     private static readonly BigInteger Scale=BigInteger.Pow(10,28);
     private static readonly BigInteger Maximum=new BigInteger(decimal.MaxValue)*Scale;
 
+    private sealed class PairOutcome
+    {
+        internal bool Different,Outside,Conditional,Zero;
+        internal BigInteger? Absolute;
+        internal (BigInteger Delta,BigInteger Denominator)? Relative;
+
+        internal void Add(bool equal,bool within,bool conditional,BigInteger? delta,BigInteger? basis)
+        {
+            Different|=!equal;
+            Outside|=!within;
+            Conditional|=conditional;
+            if(delta is not {} difference || basis is not {} scale) return;
+            if(Absolute==null || difference>Absolute) Absolute=difference;
+            if(scale.IsZero) {Zero=true;return;}
+            if(Relative is not {} previous || difference*previous.Denominator>previous.Delta*scale)
+                Relative=(difference,scale);
+        }
+    }
+
     internal static (ComparisonKeyPart[]? Parts,bool Ambiguous) Key(ComparisonInput record,ComparisonRequest request)
     {
         var parts=new List<ComparisonKeyPart>(request.Identity.Length);
@@ -50,6 +69,7 @@ internal static class ComparisonRules
             {cells[i]=Cell(ComparisonValueState.Unindexed);continue;}
             if(availability==ComparisonFieldCoverage.Incompatible)
             {cells[i]=Cell(ComparisonValueState.Incomparable,"Meaning");continue;}
+            if(counts[i]==1 && !source.Exhausted) {cells[i]=Cell(ComparisonValueState.Unknown,"InputsPartial");continue;}
             if(counts[i]==0 && !source.IdentityComplete) {cells[i]=Cell(ComparisonValueState.Unknown);continue;}
             if(request.Raw?data?.OriginalLimited==true:data?.InterpretedLimited==true)
             {cells[i]=Cell(ComparisonValueState.Unknown,"Limited");continue;}
@@ -101,21 +121,23 @@ internal static class ComparisonRules
         }
 
         var ranges=new List<ComparisonRange>();
-        bool compared=false,different=false;
+        bool compared=false,different=false,conditionalComparison=false,outside=false,verifiedOutside=false;
         bool differentPriceBasis=price && comparable.Select(x=>x.Basis).Distinct(StringComparer.Ordinal).Skip(1).Any();
         foreach(var set in comparable.GroupBy(x=>x.Basis,StringComparer.Ordinal))
         {
             var members=set.ToArray();
-            int baseline=request.Reference is Guid reference?Array.FindIndex(members,x=>sources[x.At].Feed==reference):0;
+            int baseline=request.Reference is Guid reference?Array.FindIndex(members,x=>sources[x.At].Feed==reference):-1;
             if(members.Length>1 && numeric && members.All(x=>x.Numbers is {Length:1}))
             {
-                var low=members.MinBy(x=>x.Numbers![0]);
-                var high=members.MaxBy(x=>x.Numbers![0]);
-                ranges.Add(new(Format(low.Numbers![0]),sources[low.At].Feed,Format(high.Numbers![0]),sources[high.At].Feed,
-                    Difference(Scaled(high.Numbers![0])-Scaled(low.Numbers![0])),cells[low.At].Unit,
-                    members.Any(x=>cells[x.At].Conditional),price && set.Key!=null?System.Text.Json.JsonSerializer.Deserialize<string[]>(set.Key):null));
+                decimal low=members.Min(x=>x.Numbers![0]),high=members.Max(x=>x.Numbers![0]);
+                var lowFeeds=members.Where(x=>x.Numbers![0]==low).Select(x=>sources[x.At].Feed).ToArray();
+                var highFeeds=members.Where(x=>x.Numbers![0]==high).Select(x=>sources[x.At].Feed).ToArray();
+                ranges.Add(new(Format(low),lowFeeds.Length==1?lowFeeds[0]:Guid.Empty,Format(high),highFeeds.Length==1?highFeeds[0]:Guid.Empty,
+                    Difference(Scaled(high)-Scaled(low)),cells[members[0].At].Unit,
+                    members.Any(x=>cells[x.At].Conditional),price && set.Key!=null?System.Text.Json.JsonSerializer.Deserialize<string[]>(set.Key):null,
+                    lowFeeds.Length>1?lowFeeds:null,highFeeds.Length>1?highFeeds:null));
             }
-            if(baseline<0 || members.Length<2)
+            if(members.Length<2 || request.Reference!=null && baseline<0)
             {
                 foreach(var entry in members)
                     cells[entry.At]=cells[entry.At] with {State=differentPriceBasis?ComparisonValueState.Incomparable:ComparisonValueState.Unknown,
@@ -123,37 +145,49 @@ internal static class ComparisonRules
                 continue;
             }
             compared=true;
-            var basis=members[baseline];
-            bool aligns=true;
-            foreach(var entry in members.Where(x=>x.At!=basis.At))
+            var outcomes=members.Select(_=>new PairOutcome()).ToArray();
+            for(int left=0;left<members.Length-1;left++)
+            for(int right=left+1;right<members.Length;right++)
             {
-                bool equal;
-                bool? within=null;
-                string? absolute=null,relative=null,diagnostic=null;
-                if(numeric)
-                {
-                    var a=basis.Numbers!;
-                    var b=entry.Numbers!;
-                    equal=a.SequenceEqual(b);
-                    within=a.Length==b.Length && a.Zip(b).All(p=>Within(p.First,p.Second,request));
-                    if(a.Length==1 && b.Length==1)
-                    {
-                        var referenceValue=BigInteger.Abs(Scaled(a[0]));
-                        var delta=BigInteger.Abs(Scaled(b[0])-Scaled(a[0]));
-                        absolute=Difference(delta);
-                        relative=referenceValue.IsZero?null:Relative(delta,referenceValue);
-                        if(absolute==null) diagnostic="DifferenceOverflow";
-                        else if(referenceValue.IsZero) diagnostic="ZeroReference";
-                    }
-                }
-                else equal=basis.Text.SequenceEqual(entry.Text,StringComparer.Ordinal);
-                aligns&=equal;
+                if(baseline>=0 && left!=baseline && right!=baseline) continue;
+                int first=right==baseline?right:left, second=right==baseline?left:right;
+                var a=members[first];
+                var b=members[second];
+                bool equal=numeric?a.Numbers!.SequenceEqual(b.Numbers!):a.Text.SequenceEqual(b.Text,StringComparer.Ordinal);
+                bool within=equal || numeric && a.Numbers!.Length==b.Numbers!.Length &&
+                    a.Numbers.Zip(b.Numbers).All(p=>Within(p.First,p.Second,request,baseline<0));
+                bool conditional=cells[a.At].Conditional || cells[b.At].Conditional;
                 different|=!equal;
-                cells[entry.At]=cells[entry.At] with {State=equal?ComparisonValueState.Equal:ComparisonValueState.Different,
-                    AbsoluteDifference=absolute,RelativePercent=relative,WithinTolerance=within,Diagnostic=diagnostic,
-                    BaselineFeed=sources[basis.At].Feed,Baseline=cells[basis.At].Values};
+                outside|=!within;
+                verifiedOutside|=!within && !conditional;
+                conditionalComparison|=conditional;
+                BigInteger? delta=null,denominator=null;
+                if(numeric && a.Numbers!.Length==1 && b.Numbers!.Length==1)
+                {
+                    var x=Scaled(a.Numbers[0]);var y=Scaled(b.Numbers[0]);
+                    delta=BigInteger.Abs(y-x);
+                    denominator=baseline<0?BigInteger.Max(BigInteger.Abs(x),BigInteger.Abs(y)):BigInteger.Abs(x);
+                }
+                outcomes[first].Add(equal,within,conditional,baseline<0?delta:null,denominator);
+                outcomes[second].Add(equal,within,conditional,delta,denominator);
             }
-            cells[basis.At]=cells[basis.At] with {State=aligns?ComparisonValueState.Equal:ComparisonValueState.Different};
+            for(int i=0;i<members.Length;i++)
+            {
+                int at=members[i].At;
+                var result=outcomes[i];
+                string? absolute=result.Absolute is {} delta?Difference(delta):null;
+                string? relative=result.Relative is {} ratio?Relative(ratio.Delta,ratio.Denominator):null;
+                cells[at]=cells[at] with
+                {
+                    State=result.Different?ComparisonValueState.Different:ComparisonValueState.Equal,
+                    AbsoluteDifference=absolute,RelativePercent=relative,WithinTolerance=numeric?!result.Outside:null,
+                    Diagnostic=result.Absolute!=null && absolute==null?"DifferenceOverflow":
+                        result.Zero && relative==null?(baseline<0?"ZeroGroup":"ZeroReference"):null,
+                    BaselineFeed=baseline>=0 && i!=baseline?sources[members[baseline].At].Feed:null,
+                    Baseline=baseline>=0 && i!=baseline?cells[members[baseline].At].Values:null,
+                    ComparisonConditional=result.Conditional
+                };
+            }
         }
         var state=differentPriceBasis?ComparisonValueState.Incomparable:different?ComparisonValueState.Different:
             cells.Any(c=>c.State==ComparisonValueState.Incomparable)?ComparisonValueState.Incomparable:
@@ -163,7 +197,7 @@ internal static class ComparisonRules
             cells.Any(c=>c.State==ComparisonValueState.Empty)?ComparisonValueState.Empty:
             cells.Any(c=>c.State==ComparisonValueState.Missing)?ComparisonValueState.Missing:
             compared?ComparisonValueState.Equal:ComparisonValueState.Unknown;
-        return new(field.Id,field.Name,state,cells,ranges.ToArray());
+        return new(field.Id,field.Name,state,cells,ranges.ToArray(),conditionalComparison,outside,verifiedOutside);
     }
 
     private static string? Basis(Guid? key,string? fallback,Dictionary<Guid,ComparisonValues> fields,ComparisonSource source,ref bool conditional)
@@ -206,9 +240,10 @@ internal static class ComparisonRules
         return (d<0?-whole:whole)*BigInteger.Pow(10,28-((bits[3]>>16)&255));
     }
 
-    private static bool Within(decimal basis,decimal value,ComparisonRequest request)
+    private static bool Within(decimal basis,decimal value,ComparisonRequest request,bool symmetric)
     {
         var reference=BigInteger.Abs(Scaled(basis));
+        if(symmetric) reference=BigInteger.Max(reference,BigInteger.Abs(Scaled(value)));
         var difference=BigInteger.Abs(Scaled(value)-Scaled(basis));
         return difference<=Scaled(request.AbsoluteTolerance) ||
             !reference.IsZero && difference*100*Scale<=reference*Scaled(request.RelativeTolerance);

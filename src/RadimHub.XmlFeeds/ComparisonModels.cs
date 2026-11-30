@@ -15,7 +15,7 @@ public enum ComparisonCoverage { Complete, Partial, NoIndex, StructureOnly, Miss
 public enum ComparisonFieldCoverage { Indexed, Missing, Incompatible }
 public enum ComparisonPresence { Present, Ambiguous, Absent, NotFoundInPart, Unknown }
 public enum ComparisonValueState { Equal, Different, Missing, Empty, Unindexed, Ambiguous, Incomparable, Unknown }
-public enum ComparisonFilter { All, SingleFeed, MultipleFeeds, AllCovered, Differences, NoDifferences, Ambiguous, Incomplete, MissingReference, ReferenceOnly }
+public enum ComparisonFilter { All, SingleFeed, MultipleFeeds, AllCovered, Differences, NoDifferences, Ambiguous, Incomplete, MissingReference, ReferenceOnly, Conditional, VerifiedDifferences }
 
 public sealed record ComparisonSource(Guid Feed, string Name, SearchOrigin? Origin, ComparisonCoverage Coverage,
     IReadOnlyDictionary<Guid,ComparisonFieldCoverage> Fields, bool OlderSnapshot, bool NewerCandidate, bool Review,
@@ -27,10 +27,12 @@ public sealed record ComparisonSource(Guid Feed, string Name, SearchOrigin? Orig
 }
 
 public sealed record ComparisonSummary(int Feeds, int SearchedFeeds, long Records, long UsableRecords, long UniqueIdentities,
-    long SingleFeed, long MultipleFeeds, long AllCovered, long Ambiguous, long UnusableRecords, string? Limit);
+    long SingleFeed, long MultipleFeeds, long AllCovered, long Ambiguous, long UnusableRecords, string? Limit,
+    string? InputLimit=null, string? ResultLimit=null, long Conditional=0, long Incomplete=0);
 public sealed record ComparisonKeyPart(Guid Field, string Value, string[] Indexed, string[] Original);
 public sealed record ComparisonRow(string Cursor, string Identity, string? Name, Guid? NameFeed, int Feeds, long Records,
-    int Differences, bool Ambiguous, bool Incomplete, bool AllCovered, ComparisonPresence? Reference, string? Price);
+    int Differences, bool Ambiguous, bool Incomplete, bool AllCovered, ComparisonPresence? Reference, string? Price,
+    bool Conditional=false, int VerifiedDifferences=0);
 public sealed record ComparisonPage(IReadOnlyList<ComparisonRow> Rows, string? Next);
 public sealed record ComparisonMembership(ComparisonSource Source, ComparisonPresence Presence, long Records);
 public sealed record ComparisonMember(long Cursor, SearchRecord Record, string Path, long Occurrence, ComparisonKeyPart[] Identity);
@@ -39,11 +41,13 @@ public sealed record ComparisonMemberPage(IReadOnlyList<ComparisonMember> Rows, 
 public sealed record ComparisonCell(Guid Feed, ComparisonValueState State, string[] Values, string[] Original,
     string? Diagnostic = null, string? Unit = null, UnitOrigin[]? Origins = null, bool Conditional = false,
     string? AbsoluteDifference = null, string? RelativePercent = null, bool? WithinTolerance = null,
-    Guid? BaselineFeed = null, string[]? Baseline = null);
+    Guid? BaselineFeed = null, string[]? Baseline = null, bool ComparisonConditional=false);
 public sealed record ComparisonRange(string Low, Guid LowFeed, string High, Guid HighFeed, string? Span, string? Basis, bool Conditional,
-    string[]? PriceContext=null);
-public sealed record ComparisonField(Guid Id, string Name, ComparisonValueState State, ComparisonCell[] Cells, ComparisonRange[] Ranges);
-public sealed record ComparisonDetail(IReadOnlyList<ComparisonMembership> Presence, IReadOnlyList<ComparisonField> Fields);
+    string[]? PriceContext=null, Guid[]? LowTies=null, Guid[]? HighTies=null);
+public sealed record ComparisonField(Guid Id, string Name, ComparisonValueState State, ComparisonCell[] Cells, ComparisonRange[] Ranges,
+    bool Conditional=false, bool OutsideTolerance=false, bool VerifiedOutsideTolerance=false);
+public sealed record ComparisonDetail(IReadOnlyList<ComparisonMembership> Presence, IReadOnlyList<ComparisonField> Fields,
+    bool Incomplete=false, bool Conditional=false);
 
 internal sealed class ComparisonValues
 {

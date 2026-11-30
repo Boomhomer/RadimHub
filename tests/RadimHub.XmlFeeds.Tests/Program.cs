@@ -46,6 +46,12 @@ if (args.Length == 0)
     return 0;
 }
 if (!File.Exists("RadimHub.slnx") || !Directory.Exists(".git")) throw new IOException("RepositoryRootRequired");
+if(args is ["g11-orphan",var orphanRoot])
+{
+    using var abandoned=AnalyticalStore.Open(Path.GetFullPath(orphanRoot));
+    abandoned.Session.Exec("CREATE TABLE fixture(value TEXT); INSERT INTO fixture VALUES('synthetic')");
+    Environment.Exit(77);
+}
 if (args is ["d1-open",var measuredCatalog])
 {
     IndexHardening.MeasureOpen(measuredCatalog,true);
@@ -110,7 +116,8 @@ Directory.CreateDirectory(dir);
 var worker = new WorkerClient(Path.GetFullPath(args[1]));
 try
 {
-    if(args[0]=="g1") await ComparisonChecks.Run(dir,worker);
+    if(args[0]=="g11") await ComparisonChecks.Harden(dir,worker);
+    else if(args[0]=="g1") await ComparisonChecks.Run(dir,worker);
     else if(args[0]=="g1-perf") await ComparisonChecks.Measure(dir,worker);
     else if(args[0]=="f62") await UnitNormalizationChecks.RunHardening(dir,worker);
     else if(args[0]=="f61") await UnitNormalizationChecks.Run(dir,worker);

@@ -63,7 +63,7 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         [new("Identita",164,r=>r.Identity),new("Název a zdroj",263,r=>r.Name is null?"—":r.Name+" · "+NameOf(r.NameFeed)),
          new("Feedů",62,r=>Num(r.Feeds),r=>r.Feeds),new("Záznamů",75,r=>Num(r.Records),r=>r.Records),
          new("Cenové rozpětí",135,r=>r.Price??"—"),new("Rozdíly",68,r=>Num(r.Differences),r=>r.Differences),
-         new("Stav",221,r=>r.Ambiguous?"Nejednoznačná identita":r.Incomplete?"Neúplné / podmíněné":r.Differences>0?"Rozdíly":"Bez rozdílu"),
+         new("Stav",236,RowStatus),
          new("Reference",164,r=>r.Reference is {} status?PresenceText(status):"—")]);
         _coverage=new("AnalysisCoverage","Pokrytí porovnávaných feedů",r=>r.Feed,
         [new("Feed",194,r=>r.Name),new("Pokrytí",173,CoverageText),new("Záznamů",72,r=>Num(r.Records),r=>r.Records),
@@ -237,7 +237,7 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
             _coverage.SetRows(opened.Sources.ToArray());
             var s=opened.Summary;
             _metrics.Text=$"Feedy {Num(s.SearchedFeeds)} / {Num(s.Feeds)} prohledány   ·   Záznamy {Num(s.Records)}   ·   Použitelné klíče {Num(s.UsableRecords)}   ·   Bez použitelného klíče {Num(s.UnusableRecords)}\n"+
-                $"Identity {Num(s.UniqueIdentities)}   ·   Nalezené v jednom feedu {Num(s.SingleFeed)}   ·   Ve více {Num(s.MultipleFeeds)}   ·   Ve všech plně pokrytých {Num(s.AllCovered)}   ·   Nejednoznačné {Num(s.Ambiguous)}";
+                $"Identity {Num(s.UniqueIdentities)}   ·   V jednom feedu {Num(s.SingleFeed)}   ·   Ve více {Num(s.MultipleFeeds)}   ·   Ve všech plně pokrytých {Num(s.AllCovered)}   ·   Nejednoznačné {Num(s.Ambiguous)}   ·   Podmíněné {Num(s.Conditional)}   ·   Neúplné {Num(s.Incomplete)}";
             await Apply(ct);
         }
         catch {await ReleaseRun();throw;}
@@ -262,7 +262,8 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         _results.SetRows(page.Rows.ToArray());
         if(page.Rows.Count>0) _results.CurrentCell=_results[0,0];
         _status.Text=$"Strana {number+1} · {page.Rows.Count} identit · globální filtr a pořadí podle klíče"+
-            (run.Summary.Limit is {} limit?" · Neúplný výsledek ("+LimitText(limit)+"). Zmenšete rozsah.":"");
+            (run.Summary.InputLimit is {} input?" · Neúplné vstupy ("+LimitText(input)+").":"")+
+            (run.Summary.ResultLimit is {} result?" · Neúplný přehled identit ("+LimitText(result)+").":"");
     }
 
     private async Task ReadDetail(CancellationToken ct)
@@ -272,15 +273,17 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         var data=await Task.Run(()=>run.Detail(row.Cursor,ct),ct);
         ct.ThrowIfCancellationRequested();
         _selected=row;
-        _detailTitle.Text=row.Identity+(row.Name==null?"":" · "+row.Name)+$" · {Num(row.Records)} záznamů";
+        _detailTitle.Text=row.Identity+(row.Name==null?"":" · "+row.Name)+$" · {Num(row.Records)} záznamů · "+RowStatus(row);
         _presence.SetRows(data.Presence.ToArray());
         _values.SetRows(data.Fields.SelectMany(field=>field.Cells.Select(value=>new ValueRow(Guid.NewGuid(),field,value,
             string.Join(" · ",field.Ranges.Select(RangeText))))).ToArray());
         await ReadMembers(ct,false);
     }
 
-    private string RangeText(ComparisonRange range)=>$"{range.Low} ({NameOf(range.LowFeed)}) až {range.High} ({NameOf(range.HighFeed)}) {range.Basis}"+
+    private string RangeText(ComparisonRange range)=>$"{range.Low} ({Extrema(range.LowFeed,range.LowTies)}) až {range.High} ({Extrema(range.HighFeed,range.HighTies)}) {range.Basis}"+
         $" · rozpětí {range.Span??"mimo rozsah"}"+(range.PriceContext is [_,var tax,var quantity]? $" · {tax} · {quantity}":"");
+
+    private string Extrema(Guid unique,Guid[]? ties)=>ties==null?NameOf(unique):string.Join(", ",ties.Select(id=>NameOf(id)).Order(StringComparer.CurrentCulture));
 
     private async Task ReadMembers(CancellationToken ct,bool next)
     {
@@ -408,8 +411,12 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
                 source.Review?"Vyžaduje kontrolu mapování":null}.OfType<string>()));
     }
 
+    private static string RowStatus(ComparisonRow row)=>(row.Ambiguous?"Nejednoznačná identita":row.Incomplete?"Neúplné":
+        row.Differences>0?"Rozdíly mimo toleranci":"Bez rozdílů mimo toleranci")+(row.Conditional?" · podmíněné":"");
+
     private static string CellStatus(ComparisonCell cell)=>StateText(cell.State)+
-        (cell.Conditional?" · podmíněně srovnatelné":"")+(cell.WithinTolerance==true && cell.State==ComparisonValueState.Different?" · v toleranci":"")+
+        (cell.ComparisonConditional?" · podmíněné porovnání":"")+(cell.Conditional?" · podmíněná hodnota":"")+
+        (cell.WithinTolerance==true && cell.State==ComparisonValueState.Different?" · v toleranci":"")+
         (cell.Origins is {Length:>0}?" · "+string.Join(", ",cell.Origins.Select(UnitPresentation.Origin)):"")+
         (cell.Diagnostic is {} code?" · "+(code switch
         {
@@ -417,7 +424,8 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
             "HistoricalUnit"=>"historická nebo nedoložená jednotka",
             "AssumedUnit"=>"ruční předpoklad, výchozí nebo přepsaná jednotka", "PriceBasis"=>"chybí měna, daňový nebo množstevní základ",
             "PriceMismatch"=>"jiný základ ceny", "InvalidNumber"=>"neplatné nebo nepřesné číslo", "Limited"=>"hodnoty jsou omezené",
-            "DifferenceOverflow"=>"rozdíl je mimo rozsah", "ZeroReference"=>"nulový základ pro procenta", _=>"neúplný údaj"
+            "DifferenceOverflow"=>"rozdíl je mimo rozsah", "ZeroReference" or "ZeroGroup"=>"nulový základ pro procenta",
+            "InputsPartial"=>"část záznamů feedu zbývá ověřit", _=>"neúplný údaj"
         }):"");
 
     private static string FilterText(ComparisonFilter f)=>f switch
@@ -426,6 +434,7 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         ComparisonFilter.AllCovered=>"Ve všech plně pokrytých",ComparisonFilter.Differences=>"Rozdíly mimo toleranci",
         ComparisonFilter.NoDifferences=>"Bez zjištěných rozdílů",ComparisonFilter.Ambiguous=>"Nejednoznačné identity",
         ComparisonFilter.Incomplete=>"Neúplné nebo nesrovnatelné",ComparisonFilter.MissingReference=>"Potvrzeně chybí v referenci",
+        ComparisonFilter.Conditional=>"Podmíněná porovnání",ComparisonFilter.VerifiedDifferences=>"Doložené rozdíly mimo toleranci",
         _=>"Potvrzeně pouze v referenci"
     };
 
@@ -457,7 +466,7 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         ComparisonStage.Partial=>"Částečný výsledek",_=>"Porovnání dokončeno"
     };
 
-    private static string LimitText(string limit)=>limit switch {"Records"=>"limit záznamů","Storage"=>"limit úložiště",_=>"časový limit"};
+    private static string LimitText(string limit)=>limit switch {"Records"=>"limit záznamů","Groups"=>"limit identit","Storage"=>"limit úložiště",_=>"časový limit"};
 
     private static string AnalysisError(Exception error)=>error.Message switch
     {
