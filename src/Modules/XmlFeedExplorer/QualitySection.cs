@@ -9,7 +9,8 @@ internal sealed record QualityPreferences(FeedScope Scope,Guid[] Identity,bool I
     ComparisonPriceContext? Price=null);
 internal sealed record AnalyticsPreferences(QualityPreferences? Duplicates,QualityPreferences? Quality,string? Rules,
     StructureMonitorQuery? Structure=null,HistoryPreferences? Assortment=null,HistoryPreferences? ValuePair=null,
-    HistoryTimelinePreferences? Timeline=null,EnrichmentPreset[]? Enrichment=null,ExportProfile[]? Exports=null);
+    HistoryTimelinePreferences? Timeline=null,EnrichmentPreset[]? Enrichment=null,ExportProfile[]? Exports=null,
+    ProductImageProfile[]? ImageProfiles=null);
 
 internal sealed class AnalyticsSection : ExplorerSectionView
 {

@@ -34,7 +34,7 @@ internal sealed class DownloadPublication : IDisposable
         { return "Cílový adresář nelze bezpečně připnout (" + error.HResult.ToString("X8") + ")."; }
     }
 
-    internal async Task<Publication> PublishAsync(BatchTemporary source, string relative, Transfer transfer,
+    internal async Task<Publication> PublishAsync(Stream source, string relative, Transfer transfer,
         DownloadCollision collision, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -75,8 +75,8 @@ internal sealed class DownloadPublication : IDisposable
             _ => BatchCollisionPolicy.Skip
         };
         using var temporary = new BatchTemporary(directory.Canonical, transactional: false);
-        source.Stream.Position = 0;
-        await source.Stream.CopyToAsync(temporary.Stream, 65536, token).ConfigureAwait(false);
+        source.Position = 0;
+        await source.CopyToAsync(temporary.Stream, 65536, token).ConfigureAwait(false);
         await temporary.Stream.FlushAsync(token).ConfigureAwait(false);
         temporary.Stream.Flush(flushToDisk: true);
         string target;

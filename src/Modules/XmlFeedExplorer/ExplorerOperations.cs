@@ -1,5 +1,6 @@
 using RadimHub.Contracts;
 using RadimHub.XmlFeeds;
+using RadimHub.ImageDownloading;
 
 namespace RadimHub.Modules.XmlFeedExplorer;
 
@@ -12,23 +13,32 @@ internal sealed class ExplorerOperations(ModuleContext context, CancellationToke
     public UpdateScheduler? Scheduler { get; set; }
     public bool IsStopping => lifetime.IsCancellationRequested;
     internal List<ExportProfile> ExportProfiles {get;}=[];
+    internal List<ProductImageProfile> ImageProfiles {get;}=[];
+    internal Func<ImageDownloadSettings,ImageDownloadEngine> CreateImageDownloader {get;set;}=static settings=>new(settings);
     internal event EventHandler? ExportProfilesChanged;
     internal void SaveExportProfiles()=>ExportProfilesChanged?.Invoke(this,EventArgs.Empty);
 
     public Task<T> Run<T>(string name, Func<UpdateScheduler, CancellationToken, Task<T>> work, CancellationToken request = default,
-        Func<Exception, string>? errorMessage = null)
+        Func<Exception, string>? errorMessage = null) => RunTracked(name,(scheduler,token,_)=>work(scheduler,token),request,errorMessage);
+
+    internal Task<T> RunTracked<T>(string name, Func<UpdateScheduler,CancellationToken,IProgress<double>,Task<T>> work,
+        CancellationToken request=default,Func<Exception,string>? errorMessage=null,bool returnCanceledResults=false)
     {
         lifetime.ThrowIfCancellationRequested();
         var scheduler = Scheduler ?? throw new InvalidOperationException("CatalogNotReady");
         var result = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Guid id = context.Tasks.Start(XmlFeedExplorerModule.Id, "XML Feed Explorer · " + name, async (token, _) =>
+        Guid id = context.Tasks.Start(XmlFeedExplorerModule.Id, "XML Feed Explorer · " + name, async (token, progress) =>
         {
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime, request);
             try
             {
                 cancellation.Token.ThrowIfCancellationRequested();
-                result.SetResult(await work(scheduler, cancellation.Token).ConfigureAwait(false));
+                T value=await work(scheduler,cancellation.Token,progress).ConfigureAwait(false);
+                if(returnCanceledResults && cancellation.IsCancellationRequested && !token.IsCancellationRequested &&
+                    context.Tasks.Cancel(await started.Task.ConfigureAwait(false)))
+                    await Task.Delay(Timeout.Infinite,token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                result.SetResult(value);
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {

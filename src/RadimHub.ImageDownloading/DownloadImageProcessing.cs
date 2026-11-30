@@ -11,10 +11,33 @@ internal static class DownloadImageProcessing
     internal static void ValidateOptions(DownloadProcessingOptions options)
     {
         if (options.Conversion == null || options.IconSize is not (null or 16 or 24 or 32 or 48 or 64 or 128 or 256) ||
-            options.TiffPage is < 1 or > 32 || options.Svg is { Width: < 1 or > 2048 } or { Height: < 1 or > 2048 } ||
+            options.TiffPage is < 1 or > 32 || options.SplitTiffPages && options.TiffPage.HasValue ||
+            options.Svg is { Width: < 1 or > 2048 } or { Height: < 1 or > 2048 } ||
             options.IconSize != null && (options.Conversion.Format != ImageFileFormat.Png || options.Conversion.Resize.Mode != ImageResizeMode.None))
             throw new ArgumentException("InvalidDownloadProcessingOptions");
         if (new ImageProcessor().ValidateOptions(options.Conversion) is { } error) throw new ArgumentException(error.Message);
+    }
+
+    internal sealed record StagedPage(int Page, long Offset, DownloadOutput Output);
+
+    internal static async Task<StagedPage[]> ConvertPagesAsync(Stream source, Stream combined, OriginalImageInformation original,
+        DownloadProcessingOptions options, ImageProcessingLimits limits, CancellationToken token)
+    {
+        var pages = new List<StagedPage>(original.Frames);
+        using var scratch = new TemporaryFile();
+        for (int page = 1; page <= original.Frames; page++)
+        {
+            token.ThrowIfCancellationRequested();
+            scratch.Stream.SetLength(0);
+            scratch.Stream.Position = 0;
+            var output = await ConvertAsync(source, scratch.Stream, original, options with { TiffPage = page, SplitTiffPages = false },
+                limits, token).ConfigureAwait(false);
+            if (combined.Position + output.Bytes > MaximumOutputBytes) throw new DownloadFailure(Failure.ByteLimit, "SplitTiffOutputBudget");
+            pages.Add(new(page, combined.Position, output));
+            scratch.Stream.Position = 0;
+            await scratch.Stream.CopyToAsync(combined, 65536, token).ConfigureAwait(false);
+        }
+        return pages.ToArray();
     }
 
     internal static async Task<OriginalImageInformation> InspectAsync(Stream source, ImageProcessor processor,
@@ -56,10 +79,12 @@ internal static class DownloadImageProcessing
         var processor = new ImageProcessor(limits with { MaxOutputBytes = MaximumOutputBytes, MaxInputBytes = Math.Max(limits.MaxInputBytes, MaximumOutputBytes) });
         var result = await processor.ConvertPageAsync(prepared?.Stream ?? (Stream?)embedded ?? source, png?.Stream ?? output,
             codec, original.Format == OriginalImageFormat.Tiff ? options.TiffPage - 1 : null, token).ConfigureAwait(false);
-        if (!result.Succeeded) throw new ArgumentException(result.Error!.Code + ": " + result.Error.Message);
+        if (!result.Succeeded) throw new ArgumentException("Kódování: " + result.Error!.Code + ": " + result.Error.Message);
         if (png != null) await WriteIconAsync(png.Stream, output, options.IconSize!.Value, token).ConfigureAwait(false);
         if (output.Length > MaximumOutputBytes) throw new DownloadFailure(Failure.ByteLimit, "ConvertedByteBudget");
-        var verified = await InspectAsync(output, processor, limits with { MaxInputBytes = MaximumOutputBytes }, token).ConfigureAwait(false);
+        OriginalImageInformation verified;
+        try { verified = await InspectAsync(output, processor, limits with { MaxInputBytes = MaximumOutputBytes }, token).ConfigureAwait(false); }
+        catch (DownloadFailure error) { throw new ArgumentException("Ověření výstupu: " + error.Message); }
         var expected = options.IconSize == null ? Enum.Parse<OriginalImageFormat>(codec.Format.ToString()) : OriginalImageFormat.Ico;
         if (verified.Format != expected || verified.Width != result.Image!.Width || verified.Height != result.Image.Height)
             throw new ArgumentException("ConvertedFormatOrDimensionsMismatch");

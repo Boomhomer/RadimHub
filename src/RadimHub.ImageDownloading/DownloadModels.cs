@@ -7,7 +7,7 @@ public enum DownloadState
 {
     Waiting, Downloading, Validating, Publishing, Completed, SkippedExisting, ExistingIdentical,
     DuplicateUrl, DuplicateContent, NameConflict, InvalidName, RejectedUrl, UnsupportedFormat,
-    InvalidContent, LimitExceeded, NetworkError, FileError, PublicationUncertain, Canceled, Processing, ConversionError
+    InvalidContent, LimitExceeded, NetworkError, FileError, PublicationUncertain, Canceled, Processing, ConversionError, PartiallyPublished
 }
 
 public enum DownloadCollision { Skip, Unique, Overwrite, Conflict }
@@ -27,7 +27,7 @@ public sealed record DownloadLimits(long MaxImageBytes = 32L << 20, int MaxReque
     int MaxDimension = 16_384, long MaxPixels = 32_000_000);
 
 public sealed record DownloadProcessingOptions(bool PreserveOriginal = true, ImageConversionOptions? Conversion = null,
-    SvgRasterOptions? Svg = null, int? IconSize = null, int? TiffPage = null);
+    SvgRasterOptions? Svg = null, int? IconSize = null, int? TiffPage = null, bool SplitTiffPages = false);
 
 public sealed record ImageDownloadSettings(int SchemaVersion = 1, DownloadNetworkOptions? Network = null,
     DownloadLimits? Limits = null, ImageNamingOptions? Naming = null, DownloadCollision Collision = DownloadCollision.Conflict,
@@ -51,6 +51,7 @@ public sealed record DownloadDuplicates(string? UrlRequest = null, string? Conte
     bool ExistingIdentical = false, string? OutputRequest = null);
 
 public sealed record DownloadOutput(OriginalImageInformation Image, long Bytes, string Sha256);
+public sealed record DownloadPageResult(int Page, DownloadOutput Output, DownloadState State, string? OutputPath, string? Diagnostic);
 
 public sealed record ImageDownloadResult(string RequestId, ImageIdentifiers Identifiers, string? Supplier, ImageRole Role,
     int Ordinal, string DisplayUrl, DownloadState State, PlannedImageName? Name, OriginalImageInformation? Image,
@@ -59,6 +60,7 @@ public sealed record ImageDownloadResult(string RequestId, ImageIdentifiers Iden
 {
     public bool PublishedOwnFile => State == DownloadState.Completed;
     public DownloadOutput? Output { get; init; }
+    public IReadOnlyList<DownloadPageResult>? Pages { get; init; }
 }
 
 public sealed record DownloadBatchProgress(int Total, int Finished, int Published, int Skipped, int Failed, int Canceled,

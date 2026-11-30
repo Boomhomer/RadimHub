@@ -350,6 +350,8 @@ internal sealed class ExplorerWorkspace : UserControl
         _analysis.Comparison.Restore(_settings.Layout?.Analysis);
         _analysis.Restore(_settings.Layout?.Analytics);
         if(_settings.Layout?.Analytics?.Exports is {Length:<=64} profiles) _operations.ExportProfiles.AddRange(profiles);
+        if(_settings.Layout?.Analytics?.ImageProfiles is {Length:<=32} imageProfiles)
+            foreach(var profile in imageProfiles.Where(ProductImageProfile.Valid)) _operations.ImageProfiles.Add(profile);
         _workLayout.Load(_settings.Layout ?? _search.LegacyLayout(_settings.Search));
         _search.RefreshLayout();
         _viewer.SetPageSize(_workLayout.ViewerPageSize);
@@ -377,7 +379,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _saveDelay.Stop();
         var layout = _workLayout.Snapshot() with
         { LibraryFeed = _library.PreferredFeed, Analysis = _analysis.Comparison.Preferences,
-            Analytics = _analysis.Preferences with {Exports=_operations.ExportProfiles.ToArray()} };
+            Analytics = _analysis.Preferences with {Exports=_operations.ExportProfiles.ToArray(),ImageProfiles=_operations.ImageProfiles.ToArray()} };
         _settingsWork = SaveSettingsAsync(_settingsWork, _selected, _library.PreferredGroup, _search.Preferences(), layout);
     }
 

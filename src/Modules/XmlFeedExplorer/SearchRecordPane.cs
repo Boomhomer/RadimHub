@@ -116,6 +116,16 @@ internal sealed class SearchRecordPane : UserControl
         _xml.KeyDown+=(_,e)=>{if(e.Control && e.KeyCode==Keys.C) { e.SuppressKeyPress=true; CopyXml(); }};
         _tabs.TabPages.Add(ExplorerUi.Tab("XML",ExplorerUi.Rows((_xmlNote,false),(_xml,true),(xml,false))));
         var pictures=ExplorerUi.Actions();
+        Action(pictures,"Správce obrázků…","SearchRecordManageImages",138,()=>
+        {
+            if(_selection is not {} selected)return;
+            Run(async token=>
+            {
+                var snapshot=await Task.Run(()=>ProductImageSnapshots.FromSearch(selected.Session,selected.Schema,selected.Library,
+                    [(selected.Record,selected.Hit.ValueOmitted || selected.Hit.PathOmitted)],null,token),token);
+                await ProductImageManager.Show(this,_operations,snapshot,_dark,token);
+            });
+        });
         Action(pictures,"Načíst náhled","SearchLoadImage",112,()=>LoadImage(),true);
         Action(pictures,"Otevřít obrázek","SearchOpenImageUrl",112,()=>LoadImage(open:true));
         Action(pictures,"Kopírovat URL","SearchCopyImageUrl",114,CopyImageUrl);

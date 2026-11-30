@@ -22,6 +22,7 @@ internal static partial class SvgRasterizer
     private readonly record struct Matrix(double A, double B, double C, double D, double E, double F)
     {
         internal static Matrix Identity => new(1, 0, 0, 1, 0, 0);
+        internal PointD Point(double x,double y)=>new(Bound(A*x+C*y+E),Bound(B*x+D*y+F));
         internal Matrix Then(Matrix n)
         {
             var combined = new Matrix(A * n.A + C * n.B, B * n.A + D * n.B, A * n.C + C * n.D, B * n.C + D * n.D,
@@ -70,8 +71,10 @@ internal static partial class SvgRasterizer
                     var clock = Stopwatch.StartNew();
                     Draw(root, new(), viewport);
                     Check();
+                    image.ColorSpace = ColorSpace.sRGB;
                     image.ColorType = ColorType.TrueColorAlpha;
                     image.Depth = 8;
+                    image.Settings.SetDefine(MagickFormat.Png,"color-type","6");
                     image.Write(scratch.Stream, MagickFormat.Png);
                     Check();
                     scratch.Stream.Position = 0;
@@ -109,9 +112,13 @@ internal static partial class SvgRasterizer
                         Need(!element.Elements().Any() && ++count <= MaxShapes && style.StrokeWidth is >= 0 and <= 1024 &&
                             style.FillAlpha is >= 0 and <= 1 && style.StrokeAlpha is >= 0 and <= 1, "SvgShapeBudget");
                         var draw = new Drawables();
-                        draw.Affine(next.A, next.D, next.C, next.B, next.E, next.F)
-                            .FillColor(Color(style.Fill)).StrokeColor(Color(style.Stroke)).StrokeWidth(style.StrokeWidth)
-                            .FillOpacity(new Percentage(100 * opacity * style.FillAlpha)).StrokeOpacity(new Percentage(100 * opacity * style.StrokeAlpha))
+                        var fill=Color(style.Fill);
+                        var stroke=Color(style.Stroke);
+                        double strokeScale=Math.Sqrt(Math.Abs(next.A*next.D-next.B*next.C));
+                        Need(style.StrokeWidth*strokeScale<=1024,"SvgStrokeScaleBudget");
+                        draw.FillColor(fill).StrokeColor(stroke).StrokeWidth(style.StrokeWidth*strokeScale)
+                            .FillOpacity(new Percentage(100 * opacity * style.FillAlpha*fill.A/255d))
+                            .StrokeOpacity(new Percentage(100 * opacity * style.StrokeAlpha*stroke.A/255d))
                             .FillRule(style.Rule);
                         if (Attribute(element, "stroke-linecap") is { } cap) draw.StrokeLineCap(Enum.Parse<LineCap>(cap, true));
                         if (Attribute(element, "stroke-linejoin") is { } join) draw.StrokeLineJoin(Enum.Parse<LineJoin>(join, true));
@@ -125,23 +132,24 @@ internal static partial class SvgRasterizer
                                 Need(ew >= 0 && eh >= 0, "SvgRectangle");
                                 double rx = Length(element, "rx", At("ry")), ry = Length(element, "ry", At("rx"));
                                 Need(rx >= 0 && ry >= 0, "SvgRectangleRadius");
-                                if (rx == 0 || ry == 0) draw.Rectangle(x, y, x + ew, y + eh);
-                                else draw.RoundRectangle(x, y, x + ew, y + eh, Math.Min(rx, ew / 2), Math.Min(ry, eh / 2));
+                                draw.Path(Rectangle(next,x,y,ew,eh,Math.Min(rx,ew/2),Math.Min(ry,eh/2)));
                                 break;
                             case "circle":
                                 Need(At("r") >= 0, "SvgCircle");
-                                draw.Circle(At("cx"), At("cy"), At("cx") + At("r"), At("cy")); break;
+                                draw.Path(Ellipse(next,At("cx"),At("cy"),At("r"),At("r")));break;
                             case "ellipse":
                                 Need(At("rx") >= 0 && At("ry") >= 0, "SvgEllipse");
-                                draw.Ellipse(At("cx"), At("cy"), At("rx"), At("ry"), 0, 360); break;
-                            case "line": draw.Line(At("x1"), At("y1"), At("x2"), At("y2")); break;
+                                draw.Path(Ellipse(next,At("cx"),At("cy"),At("rx"),At("ry")));break;
+                            case "line": draw.Path([Move(next,At("x1"),At("y1")),Line(next,At("x2"),At("y2"))]);break;
                             case "polygon": case "polyline":
                                 var points = Numbers(Attribute(element, "points") ?? "");
                                 Need(points.Length is >= 4 and <= 2048 && points.Length % 2 == 0, "SvgPoints");
-                                var pairs = points.Chunk(2).Select(p => new PointD(p[0], p[1]));
-                                if (name == "polygon") draw.Polygon(pairs); else draw.Polyline(pairs);
+                                var path = new List<IPath>{Move(next,points[0],points[1])};
+                                for(int i=2;i<points.Length;i+=2)path.Add(Line(next,points[i],points[i+1]));
+                                if(name=="polygon")path.Add(new PathClose());
+                                draw.Path(path);
                                 break;
-                            case "path": draw.Path(ParsePath(Attribute(element, "d") ?? "")); break;
+                            case "path": draw.Path(ParsePath(Attribute(element, "d") ?? "",next)); break;
                             default: throw new DownloadFailure(Failure.Invalid, "SvgRasterElement:" + name);
                         }
                         draw.Draw(image);
@@ -186,7 +194,28 @@ internal static partial class SvgRasterizer
         }
     }
 
-    private static List<IPath> ParsePath(string value)
+    private const double Quadrant = 0.5522847498307936;
+    private static IPath Move(Matrix m,double x,double y){var p=m.Point(x,y);return new PathMoveToAbs(p.X,p.Y);}
+    private static IPath Line(Matrix m,double x,double y){var p=m.Point(x,y);return new PathLineToAbs(p.X,p.Y);}
+    private static IPath Curve(Matrix m,double x1,double y1,double x2,double y2,double x,double y)=>
+        new PathCurveToAbs(m.Point(x1,y1),m.Point(x2,y2),m.Point(x,y));
+    private static IPath[] Ellipse(Matrix m,double x,double y,double rx,double ry) =>
+    [
+        Move(m,x+rx,y),Curve(m,x+rx,y+ry*Quadrant,x+rx*Quadrant,y+ry,x,y+ry),
+        Curve(m,x-rx*Quadrant,y+ry,x-rx,y+ry*Quadrant,x-rx,y),
+        Curve(m,x-rx,y-ry*Quadrant,x-rx*Quadrant,y-ry,x,y-ry),
+        Curve(m,x+rx*Quadrant,y-ry,x+rx,y-ry*Quadrant,x+rx,y),new PathClose()
+    ];
+    private static IPath[] Rectangle(Matrix m,double x,double y,double width,double height,double rx,double ry)
+    {
+        double r=x+width, b=y+height, dx=rx*Quadrant, dy=ry*Quadrant;
+        if(rx<=0 || ry<=0)return [Move(m,x,y),Line(m,r,y),Line(m,r,b),Line(m,x,b),new PathClose()];
+        return [Move(m,x+rx,y),Line(m,r-rx,y),Curve(m,r-rx+dx,y,r,y+ry-dy,r,y+ry),Line(m,r,b-ry),
+            Curve(m,r,b-ry+dy,r-rx+dx,b,r-rx,b),Line(m,x+rx,b),Curve(m,x+rx-dx,b,x,b-ry+dy,x,b-ry),Line(m,x,y+ry),
+            Curve(m,x,y+ry-dy,x+rx-dx,y,x+rx,y),new PathClose()];
+    }
+
+    private static List<IPath> ParsePath(string value,Matrix transform)
     {
         var parts = Tokens(value, true);
         var path = new List<IPath>();
@@ -208,10 +237,10 @@ internal static partial class SvgRasterizer
             double Y() => Bound(Next() + (relative ? y : 0));
             switch (kind)
             {
-                case 'M': x = startX = X(); y = startY = Y(); path.Add(new PathMoveToAbs(x, y)); command = relative ? 'l' : 'L'; break;
-                case 'L': x = X(); y = Y(); path.Add(new PathLineToAbs(x, y)); break;
-                case 'H': x = X(); path.Add(new PathLineToAbs(x, y)); break;
-                case 'V': y = Y(); path.Add(new PathLineToAbs(x, y)); break;
+                case 'M': x = startX = X(); y = startY = Y(); path.Add(Move(transform,x,y)); command = relative ? 'l' : 'L'; break;
+                case 'L': x = X(); y = Y(); path.Add(Line(transform,x,y)); break;
+                case 'H': x = X(); path.Add(Line(transform,x,y)); break;
+                case 'V': y = Y(); path.Add(Line(transform,x,y)); break;
                 case 'C': case 'S': case 'Q': case 'T':
                     double firstX = kind == 'S' && previous is 'C' or 'S' || kind == 'T' && previous is 'Q' or 'T'
                         ? Bound(2 * x - controlX) : kind is 'C' or 'Q' ? X() : x;
@@ -220,9 +249,9 @@ internal static partial class SvgRasterizer
                     bool quad = kind is 'Q' or 'T';
                     controlX = quad ? firstX : X(); controlY = quad ? firstY : Y();
                     double endX = X(), endY = Y();
-                    path.Add(quad ? new PathCurveToAbs(x + (firstX - x) * 2 / 3, y + (firstY - y) * 2 / 3,
+                    path.Add(quad ? Curve(transform,x + (firstX - x) * 2 / 3, y + (firstY - y) * 2 / 3,
                         endX + (firstX - endX) * 2 / 3, endY + (firstY - endY) * 2 / 3, endX, endY) :
-                        new PathCurveToAbs(firstX, firstY, controlX, controlY, endX, endY));
+                        Curve(transform,firstX, firstY, controlX, controlY, endX, endY));
                     x = endX; y = endY; break;
                 case 'Z': path.Add(new PathClose()); x = startX; y = startY; command = '\0'; break;
                 default: throw new DownloadFailure(Failure.Invalid, "SvgPathCommandUnsupported");

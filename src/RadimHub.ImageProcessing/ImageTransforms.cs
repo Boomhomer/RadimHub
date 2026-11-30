@@ -30,8 +30,10 @@ internal static class ImageTransforms
             if (image.ColorSpace != ColorSpace.sRGB) image.ColorSpace = ColorSpace.sRGB;
             image.SetProfile(ColorProfiles.SRGB);
         }
-        Validation.Require(image.ColorSpace == ColorSpace.sRGB, ImageErrorCode.UnsupportedColorSpace, "Výsledný barevný prostor není sRGB.");
         image.ColorType = image.HasAlpha ? ColorType.TrueColorAlpha : ColorType.TrueColor;
+        // A neutral raster may keep Magick's Gray marker until true-color channels are materialized.
+        if (image.ColorSpace is ColorSpace.Gray or ColorSpace.LinearGray) image.ColorSpace = ColorSpace.sRGB;
+        Validation.Require(image.ColorSpace == ColorSpace.sRGB, ImageErrorCode.UnsupportedColorSpace, "Výsledný barevný prostor není sRGB.");
     }
 
     internal static void Trim(MagickImage image, WhiteBorderTrimOptions options, CancellationToken token)

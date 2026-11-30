@@ -14,6 +14,7 @@ public sealed class ImageDownloadEngine : IAsyncDisposable
     private readonly ImageDownloadSettings _settings;
     private Task? _active;
     private Task? _closing;
+    internal long SharedStageLimit { get; init; } = 256L << 20;
 
     public ImageDownloadEngine(ImageDownloadSettings? settings = null) : this(settings ?? new(), null) { }
 
@@ -44,7 +45,7 @@ public sealed class ImageDownloadEngine : IAsyncDisposable
             var active = Task.Run(async () =>
             {
                 using (linked)
-                using (var batch = new DownloadRun(snapshot, _settings, _network, progress))
+                using (var batch = new DownloadRun(snapshot, _settings, _network, progress, SharedStageLimit))
                     return await batch.RunAsync(outputRoot, linked.Token).ConfigureAwait(false);
             });
             _active = active;
@@ -69,6 +70,9 @@ public sealed class ImageDownloadEngine : IAsyncDisposable
     }
 
     public static string? CheckOutputDirectory(string path) => DownloadPublication.CheckDirectory(path);
+
+    public static string OutputExtension(DownloadProcessingOptions options) => options.PreserveOriginal ? "" :
+        DownloadRun.Extension(options.IconSize != null ? OriginalImageFormat.Ico : Enum.Parse<OriginalImageFormat>(options.Conversion!.Format.ToString()));
 
     private static ImageDownloadRequest Snapshot(ImageDownloadRequest request, ref long metadata)
     {
@@ -115,9 +119,8 @@ public sealed class ImageDownloadEngine : IAsyncDisposable
 }
 
 internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownloadSettings settings, DownloadNetwork network,
-    IProgress<ImageDownloadProgress>? progress) : IDisposable
+    IProgress<ImageDownloadProgress>? progress, long sharedStageLimit) : IDisposable
 {
-    internal const long SharedStageLimit = 256L << 20;
     private readonly DownloadNetworkOptions _networkOptions = settings.Network ?? new();
     private readonly ImageProcessingLimits _limits = new()
     {
@@ -146,6 +149,8 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
         internal Transfer? Transfer;
         internal OriginalImageInformation? Image;
         internal DownloadOutput? Output;
+        internal DownloadImageProcessing.StagedPage[]? Pages;
+        internal string? PageSetHash;
         internal int Attempts;
         internal TimeSpan Elapsed;
         internal DownloadState Error;
@@ -218,7 +223,7 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
                             available.Remove(entry.Job);
                             Release(entry.Job, ready);
                         }
-                        if (retained > SharedStageLimit && download.Temp != null)
+                        if (retained > sharedStageLimit && download.Temp != null)
                         {
                             retained -= download.Temp.Stream.Length;
                             Release(job, download);
@@ -360,7 +365,15 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
                 var encoded = publication.Stage();
                 try
                 {
-                    outcome.Output = await DownloadImageProcessing.ConvertAsync(outcome.Temp.Stream, encoded.Stream,
+                    if (processing.SplitTiffPages && outcome.Image is { Format: OriginalImageFormat.Tiff, Frames: > 1 })
+                    {
+                        outcome.Pages = await DownloadImageProcessing.ConvertPagesAsync(outcome.Temp.Stream, encoded.Stream,
+                            outcome.Image, processing, _limits, token).ConfigureAwait(false);
+                        outcome.Output = outcome.Pages[0].Output;
+                        outcome.PageSetHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                            System.Text.Encoding.ASCII.GetBytes(string.Concat(outcome.Pages.Select(page => page.Output.Sha256)))));
+                    }
+                    else outcome.Output = await DownloadImageProcessing.ConvertAsync(outcome.Temp.Stream, encoded.Stream,
                         outcome.Image, processing, _limits, token).ConfigureAwait(false);
                     Release(job, outcome);
                     outcome.Temp = encoded;
@@ -407,26 +420,34 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
             }
             if (!_contents.TryAdd(transfer.Sha256, item)) duplicates = duplicates with { ContentRequest = _contents[transfer.Sha256].Request.Id };
             Transfer published = data.Output is { } output ? new(output.Bytes, output.Sha256) : transfer;
-            if (data.Output != null && !_outputs.TryAdd(published.Sha256, item))
-                duplicates = duplicates with { OutputRequest = _outputs[published.Sha256].Request.Id };
-            var gallery = (item.Product, published.Sha256);
+            string fingerprint = data.PageSetHash ?? published.Sha256;
+            if (data.Output != null && !_outputs.TryAdd(fingerprint, item))
+                duplicates = duplicates with { OutputRequest = _outputs[fingerprint].Request.Id };
+            var gallery = (item.Product, fingerprint);
             bool galleryDedup = settings.GalleryDuplicates == GalleryDuplicatePolicy.SkipIdentical && item.Request.Role != ImageRole.Unspecified;
             if (galleryDedup && item.Request.Role == ImageRole.Gallery && _galleries.TryGetValue(gallery, out var original))
             {
                 Finish(item, duplicates.UrlRequest != null ? DownloadState.DuplicateUrl : DownloadState.DuplicateContent, "IdenticalGalleryContent",
-                    original.OutputPath, data, duplicates with { GalleryRequest = original.RequestId });
+                    original.OutputPath, data, duplicates with { GalleryRequest = original.RequestId }, pages: original.Pages);
                 return;
             }
             var watch = Stopwatch.StartNew();
             try
             {
                 Report(item, DownloadState.Publishing, transfer.Bytes);
-                var saved = await publication.PublishAsync(data.Temp!, item.Name!.RelativePath(Extension(data.Output?.Image.Format ?? data.Image.Format)), published,
-                    settings.Collision, token).ConfigureAwait(false);
-                var result = Finish(item, saved.State, saved.Diagnostic, saved.Path, data,
-                    duplicates with { ExistingIdentical = saved.State == DownloadState.ExistingIdentical }, watch.Elapsed);
+                var result = data.Pages != null ? await PublishPagesAsync(item, data, duplicates, publication, watch, token).ConfigureAwait(false) :
+                    await PublishSingleAsync().ConfigureAwait(false);
                 if (galleryDedup && result.State is DownloadState.Completed or DownloadState.ExistingIdentical)
                     _galleries.TryAdd(gallery, result);
+
+                async Task<ImageDownloadResult> PublishSingleAsync()
+                {
+                    var saved = await publication.PublishAsync(data.Temp!.Stream,
+                        item.Name!.RelativePath(Extension(data.Output?.Image.Format ?? data.Image.Format)), published,
+                        settings.Collision, token).ConfigureAwait(false);
+                    return Finish(item, saved.State, saved.Diagnostic, saved.Path, data,
+                        duplicates with { ExistingIdentical = saved.State == DownloadState.ExistingIdentical }, watch.Elapsed);
+                }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             { Finish(item, DownloadState.Canceled, "BatchCanceled", data: data, duplicates: duplicates, publication: watch.Elapsed); }
@@ -435,16 +456,48 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
             finally { Interlocked.Add(ref _publicationTicks, watch.Elapsed.Ticks); }
     }
 
+    private async Task<ImageDownloadResult> PublishPagesAsync(Item item, Downloaded data, DownloadDuplicates duplicates,
+        DownloadPublication publication, Stopwatch clock, CancellationToken token)
+    {
+        var result = new List<DownloadPageResult>(data.Pages!.Length);
+        foreach (var page in data.Pages)
+        {
+            var name = item.Name! with { Stem = item.Name!.Stem + "_p" + page.Page.ToString("D3", System.Globalization.CultureInfo.InvariantCulture) };
+            string relative = name.RelativePath(Extension(page.Output.Image.Format));
+            try
+            {
+                using var content = new WindowStream(data.Temp!.Stream, page.Offset, page.Output.Bytes, token);
+                var saved = await publication.PublishAsync(content, relative, new(page.Output.Bytes, page.Output.Sha256),
+                    settings.Collision, token).ConfigureAwait(false);
+                result.Add(new(page.Page, page.Output, saved.State, saved.Path, saved.Diagnostic));
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            { result.Add(new(page.Page, page.Output, DownloadState.Canceled, null, "BatchCanceled")); }
+            catch (Exception error) when (FileFailure(error))
+            { result.Add(new(page.Page, page.Output, DownloadState.FileError, null, DescribeFile(error))); }
+        }
+        var success = result.Where(page => page.State is DownloadState.Completed or DownloadState.ExistingIdentical).ToArray();
+        var primary = success.FirstOrDefault() ?? result[0];
+        DownloadState state = success.Length == result.Count ? success.Any(page => page.State == DownloadState.Completed) ?
+            DownloadState.Completed : DownloadState.ExistingIdentical : success.Length == 0 ? primary.State : DownloadState.PartiallyPublished;
+        data.Output = primary.Output;
+        return Finish(item, state, success.Length == result.Count ? null : $"TIFF: publikováno nebo potvrzeno {success.Length}/{result.Count} stran.",
+            primary.OutputPath, data, duplicates with { ExistingIdentical = state == DownloadState.ExistingIdentical }, clock.Elapsed, result.AsReadOnly());
+    }
+
     private void Report(Item item, DownloadState state, long received = 0, long? expected = null) =>
         progress?.Report(new(item.Request.Id, state, received, expected, Summary()));
 
     private ImageDownloadResult Finish(Item item, DownloadState state, string? diagnostic, string? path = null,
-        Downloaded? data = null, DownloadDuplicates? duplicates = null, TimeSpan publication = default)
+        Downloaded? data = null, DownloadDuplicates? duplicates = null, TimeSpan publication = default, IReadOnlyList<DownloadPageResult>? pages = null)
     {
         var result = new ImageDownloadResult(item.Request.Id, item.Request.Identifiers, item.Request.Supplier, item.Request.Role,
             item.Ordinal, DownloadNetwork.Display(item.Uri), state, item.Name, data?.Image, data?.Transfer?.Bytes, data?.Transfer?.Sha256, path,
             data?.Attempts ?? 0, (data?.Elapsed ?? TimeSpan.Zero) + publication, duplicates ?? new(), item.Request.Provenance, diagnostic)
-        { Output = data?.Output ?? (settings.Processing?.PreserveOriginal != false && data?.Image is { } image && data.Transfer is { } original ? new(image, original.Bytes, original.Sha256) : null) };
+        {
+            Output = data?.Output ?? (settings.Processing?.PreserveOriginal != false && data?.Image is { } image && data.Transfer is { } original ? new(image, original.Bytes, original.Sha256) : null),
+            Pages = pages
+        };
         _results[item.Index] = result;
         _finished++;
         switch (state)
@@ -474,9 +527,6 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
         OriginalImageFormat.Jpeg => ".jpg", OriginalImageFormat.Tiff => ".tif", OriginalImageFormat.Heif => ".heic",
         _ => "." + format.ToString().ToLowerInvariant()
     };
-
-    public static string OutputExtension(DownloadProcessingOptions options) => options.PreserveOriginal ? "" :
-        Extension(options.IconSize != null ? OriginalImageFormat.Ico : Enum.Parse<OriginalImageFormat>(options.Conversion!.Format.ToString()));
 
     public void Dispose() { foreach (var gate in _hosts.Values) gate.Dispose(); }
 }

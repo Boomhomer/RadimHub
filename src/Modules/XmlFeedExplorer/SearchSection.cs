@@ -95,6 +95,7 @@ internal sealed partial class SearchSection : ExplorerSectionView
         Action(_queryHeader,"Rozsah…","SearchScope",91,()=>Begin(ChooseScope));
         _queryHeader.Controls.Add(_scopeText);
         var actions=ExplorerUi.Actions();
+        MappingPresentation.Action(actions,"Obrázky…","SearchManageImages",100,()=>Begin(ShowProductImages));
         MappingPresentation.Action(actions,"Exportovat…","SearchExport",110,()=>Begin(async ct=>
         {
             if(_run is not {} run)return;

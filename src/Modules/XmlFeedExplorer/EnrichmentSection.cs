@@ -112,6 +112,34 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         Button(resultActions,"Další ›","EnrichmentNext",()=>{if(next!=null) Begin(ct=>ShowPage(pageNumber+1,ct));});
         Button(resultActions,"Kandidáti / upravit…","EnrichmentDetail",()=>Begin(Detail));
         Button(resultActions,"Exportovat…","EnrichmentExport",()=>ExportRequested?.Invoke(this,EventArgs.Empty));
+        Button(resultActions,"Obrázky…","EnrichmentImages",()=>Begin(async ct=>
+        {
+            if(Session is not {} session)return;
+            var selected=SelectedRows.ToHashSet();var current=page;
+            var filter=CurrentFilter;var definitions=schema;
+            string[] scopes=selected.Count==0?["Aktuální stránka","Všechny výsledky aktuálního filtru","Celá analytická relace"]:
+                ["Aktuální stránka","Všechny výsledky aktuálního filtru","Celá analytická relace","Vybrané řádky"];
+            int range=ProductImageManager.Scope(this,dark,scopes);if(range<0)return;
+            var snapshot=await session.WithExport(t=>Task.Run(()=>ProductImageSnapshots.FromEnrichment(session,definitions,Rows(t),t),t),ct);
+            await ProductImageManager.Show(this,operations,snapshot,dark,ct);
+
+            IEnumerable<EnrichmentRow> Rows(CancellationToken token)
+            {
+                if(range is 0 or 3)
+                {
+                    foreach(var row in current)if(range==0 || selected.Contains(row.Position))yield return row;
+                    yield break;
+                }
+                long cursor=0;
+                while(true)
+                {
+                    var fetched=session.Page(range==1?filter:EnrichmentFilter.All,cursor,cancellation:token);
+                    foreach(var row in fetched.Rows)yield return row;
+                    if(fetched.Next is not long after)yield break;
+                    cursor=after;
+                }
+            }
+        }));
         ExportRequested+=(_,_)=>Begin(async ct=>
         {
             if(Session is not {} session)return;
