@@ -1,0 +1,17 @@
+{
+  "Total": 1000,
+  "HttpRequests": 115,
+  "Published": 887,
+  "Failed": 113,
+  "duplicateUrl": 885,
+  "duplicateContent": 883,
+  "TransferredBytes": 80896,
+  "milliseconds": 56084.6148,
+  "outputsPerSecond": 15.815389000407292,
+  "peakTransfers": 4,
+  "peakPerHost": 1,
+  "peakWorkingSetIncreaseBytes": 14659584,
+  "sampledPeakTemporaryBytes": 5649,
+  "cancellationMilliseconds": 2.8493,
+  "deterministicAcrossConcurrency": true
+}

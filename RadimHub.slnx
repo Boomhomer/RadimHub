@@ -10,6 +10,7 @@
 <Project Path="src/RadimHub.ImageProcessing/RadimHub.ImageProcessing.csproj" />
 <Project Path="src/RadimHub.ImageDownloading/RadimHub.ImageDownloading.csproj" />
 <Project Path="src/RadimHub.FileNaming/RadimHub.FileNaming.csproj" />
+<Project Path="tests/RadimHub.ImageDownloading.Tests/RadimHub.ImageDownloading.Tests.csproj" />
 <Project Path="tests/RadimHub.ImageProcessing.Tests/RadimHub.ImageProcessing.Tests.csproj" />
 <Project Path="tests/RadimHub.ImageBatch.Tests/RadimHub.ImageBatch.Tests.csproj" />
 <Project Path="src/RadimHub.XmlProcessing/RadimHub.XmlProcessing.csproj" />

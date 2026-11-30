@@ -1,0 +1,26 @@
+﻿PASS: B1 valid signature, dimensions and native ping: Jpeg
+PASS: B1 valid signature, dimensions and native ping: Png
+PASS: B1 valid signature, dimensions and native ping: WebP
+PASS: B1 valid signature, dimensions and native ping: Avif
+PASS: B1 valid signature, dimensions and native ping: Tiff
+PASS: B1 valid signature, dimensions and native ping: Bmp
+PASS: B1 valid signature, dimensions and native ping: Gif
+PASS: B1 relative stream offset
+PASS: B1 independent 16-bit PNG rejected before decode
+PASS: B1 APNG rejected despite reader first-image behavior
+PASS: B1 WebP animation flag and frames rejected
+PASS: B1 AVIF sequence and primary-still variant rejected
+PASS: B1 high-depth AVIF rejected
+PASS: B1 own dimension and input-byte limits
+PASS: B1 PNG CRC and trailing bytes rejected
+PASS: B1 overflowing AVIF box rejected
+PASS: B1 already canceled token, caller stream remains open
+PASS: TIFF pages, pixels, DPI and None
+PASS: TIFF pages, pixels, DPI and Lzw
+PASS: TIFF pages, pixels, DPI and Zip
+PASS: Batch TIFF page filenames, collisions and source protection
+PASS: Cancel after publishing TIFF page one
+PASS: Animated GIF requires explicit refusal
+PASS: TIFF grayscale, orientation, sRGB and GPS policy
+PASS: 16-bit TIFF and BigTIFF are explicitly refused
+RESULT: 25 passed, 0 failed

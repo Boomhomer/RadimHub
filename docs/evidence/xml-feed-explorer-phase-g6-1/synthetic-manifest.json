@@ -1,0 +1,296 @@
+[
+  {
+    "RequestId": "one",
+    "Identifiers": {
+      "ProductId": "A",
+      "Ean": "00042",
+      "Pn": null,
+      "Sku": null,
+      "InternalId": null,
+      "Custom": null
+    },
+    "Supplier": "Orion",
+    "Role": "Main",
+    "Ordinal": 1,
+    "DisplayUrl": "https://pictures.example",
+    "State": "Completed",
+    "Name": {
+      "OriginalStem": "00042",
+      "Stem": "00042",
+      "Directories": [
+        "Orion",
+        "00042"
+      ]
+    },
+    "Image": {
+      "Format": "Png",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 1,
+      "Validation": "PixelData"
+    },
+    "Bytes": 310,
+    "Sha256": "ECE468409A2FC0014151DAE090BFEBC26D0EED48786D4B18091C824D9CA14B6E",
+    "OutputPath": "Orion\\00042\\00042.png",
+    "Attempts": 1,
+    "Elapsed": "00:00:00.0734244",
+    "Duplicates": {
+      "UrlRequest": null,
+      "ContentRequest": null,
+      "GalleryRequest": null,
+      "ExistingIdentical": false
+    },
+    "Provenance": {
+      "Source": "synthetic",
+      "Record": "one",
+      "Details": null
+    },
+    "Diagnostic": null,
+    "PublishedOwnFile": true
+  },
+  {
+    "RequestId": "same-url",
+    "Identifiers": {
+      "ProductId": "A",
+      "Ean": "00042",
+      "Pn": null,
+      "Sku": null,
+      "InternalId": null,
+      "Custom": null
+    },
+    "Supplier": "Orion",
+    "Role": "Gallery",
+    "Ordinal": 1,
+    "DisplayUrl": "https://pictures.example",
+    "State": "DuplicateUrl",
+    "Name": {
+      "OriginalStem": "00042",
+      "Stem": "00042_1",
+      "Directories": [
+        "Orion",
+        "00042"
+      ]
+    },
+    "Image": {
+      "Format": "Png",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 1,
+      "Validation": "PixelData"
+    },
+    "Bytes": 310,
+    "Sha256": "ECE468409A2FC0014151DAE090BFEBC26D0EED48786D4B18091C824D9CA14B6E",
+    "OutputPath": "Orion\\00042\\00042.png",
+    "Attempts": 1,
+    "Elapsed": "00:00:00.0048685",
+    "Duplicates": {
+      "UrlRequest": "one",
+      "ContentRequest": "one",
+      "GalleryRequest": "one",
+      "ExistingIdentical": false
+    },
+    "Provenance": {
+      "Source": "synthetic",
+      "Record": "same-url",
+      "Details": null
+    },
+    "Diagnostic": "IdenticalGalleryContent",
+    "PublishedOwnFile": false
+  },
+  {
+    "RequestId": "same-content",
+    "Identifiers": {
+      "ProductId": "A",
+      "Ean": "00042",
+      "Pn": null,
+      "Sku": null,
+      "InternalId": null,
+      "Custom": null
+    },
+    "Supplier": "Orion",
+    "Role": "Gallery",
+    "Ordinal": 2,
+    "DisplayUrl": "https://pictures.example",
+    "State": "DuplicateContent",
+    "Name": {
+      "OriginalStem": "00042",
+      "Stem": "00042_2",
+      "Directories": [
+        "Orion",
+        "00042"
+      ]
+    },
+    "Image": {
+      "Format": "Png",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 1,
+      "Validation": "PixelData"
+    },
+    "Bytes": 310,
+    "Sha256": "ECE468409A2FC0014151DAE090BFEBC26D0EED48786D4B18091C824D9CA14B6E",
+    "OutputPath": "Orion\\00042\\00042.png",
+    "Attempts": 1,
+    "Elapsed": "00:00:00.0048172",
+    "Duplicates": {
+      "UrlRequest": null,
+      "ContentRequest": "one",
+      "GalleryRequest": "one",
+      "ExistingIdentical": false
+    },
+    "Provenance": {
+      "Source": "synthetic",
+      "Record": "same-content",
+      "Details": null
+    },
+    "Diagnostic": "IdenticalGalleryContent",
+    "PublishedOwnFile": false
+  },
+  {
+    "RequestId": "other-product",
+    "Identifiers": {
+      "ProductId": "B",
+      "Ean": "00043",
+      "Pn": null,
+      "Sku": null,
+      "InternalId": null,
+      "Custom": null
+    },
+    "Supplier": "Orion",
+    "Role": "Main",
+    "Ordinal": 1,
+    "DisplayUrl": "https://pictures.example",
+    "State": "Completed",
+    "Name": {
+      "OriginalStem": "00043",
+      "Stem": "00043",
+      "Directories": [
+        "Orion",
+        "00043"
+      ]
+    },
+    "Image": {
+      "Format": "Png",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 1,
+      "Validation": "PixelData"
+    },
+    "Bytes": 310,
+    "Sha256": "ECE468409A2FC0014151DAE090BFEBC26D0EED48786D4B18091C824D9CA14B6E",
+    "OutputPath": "Orion\\00043\\00043.png",
+    "Attempts": 1,
+    "Elapsed": "00:00:00.0703471",
+    "Duplicates": {
+      "UrlRequest": "one",
+      "ContentRequest": "one",
+      "GalleryRequest": null,
+      "ExistingIdentical": false
+    },
+    "Provenance": {
+      "Source": "synthetic",
+      "Record": "other-product",
+      "Details": null
+    },
+    "Diagnostic": null,
+    "PublishedOwnFile": true
+  },
+  {
+    "RequestId": "other-supplier",
+    "Identifiers": {
+      "ProductId": "A",
+      "Ean": "00042",
+      "Pn": null,
+      "Sku": null,
+      "InternalId": null,
+      "Custom": null
+    },
+    "Supplier": "Boreal",
+    "Role": "Main",
+    "Ordinal": 1,
+    "DisplayUrl": "https://pictures.example",
+    "State": "Completed",
+    "Name": {
+      "OriginalStem": "00042",
+      "Stem": "00042",
+      "Directories": [
+        "Boreal",
+        "00042"
+      ]
+    },
+    "Image": {
+      "Format": "Png",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 1,
+      "Validation": "PixelData"
+    },
+    "Bytes": 310,
+    "Sha256": "ECE468409A2FC0014151DAE090BFEBC26D0EED48786D4B18091C824D9CA14B6E",
+    "OutputPath": "Boreal\\00042\\00042.png",
+    "Attempts": 1,
+    "Elapsed": "00:00:00.0544711",
+    "Duplicates": {
+      "UrlRequest": "one",
+      "ContentRequest": "one",
+      "GalleryRequest": null,
+      "ExistingIdentical": false
+    },
+    "Provenance": {
+      "Source": "synthetic",
+      "Record": "other-supplier",
+      "Details": null
+    },
+    "Diagnostic": null,
+    "PublishedOwnFile": true
+  },
+  {
+    "RequestId": "last",
+    "Identifiers": {
+      "ProductId": "A",
+      "Ean": "00042",
+      "Pn": null,
+      "Sku": null,
+      "InternalId": null,
+      "Custom": null
+    },
+    "Supplier": "Orion",
+    "Role": "Gallery",
+    "Ordinal": 3,
+    "DisplayUrl": "https://pictures.example",
+    "State": "Completed",
+    "Name": {
+      "OriginalStem": "00042",
+      "Stem": "00042_3",
+      "Directories": [
+        "Orion",
+        "00042"
+      ]
+    },
+    "Image": {
+      "Format": "Jpeg",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 1,
+      "Validation": "PixelData"
+    },
+    "Bytes": 297,
+    "Sha256": "8DBEFA681C23AFEBE4F3C5F37C3E9FB5117E6ADF22FF1760906E77B8121A392E",
+    "OutputPath": "Orion\\00042\\00042_3.jpg",
+    "Attempts": 1,
+    "Elapsed": "00:00:00.0940191",
+    "Duplicates": {
+      "UrlRequest": null,
+      "ContentRequest": null,
+      "GalleryRequest": null,
+      "ExistingIdentical": false
+    },
+    "Provenance": {
+      "Source": "synthetic",
+      "Record": "last",
+      "Details": null
+    },
+    "Diagnostic": null,
+    "PublishedOwnFile": true
+  }
+]
