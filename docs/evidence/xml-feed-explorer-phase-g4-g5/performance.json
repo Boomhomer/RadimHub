@@ -1,0 +1,21 @@
+{
+  "inputs": 10000,
+  "uniqueInputs": 800,
+  "feeds": 3,
+  "indexedRecords": 2250,
+  "fields": 15,
+  "lookupMs": 1183,
+  "selectionMs": 3223,
+  "totalMs": 4460,
+  "firstPageMs": 40.8389,
+  "nextPageMs": 30.333,
+  "xlsxMs": 6005.2411,
+  "csvMs": 6957.5847,
+  "workingSetBaseline": 82829312,
+  "workingSetPeak": 120782848,
+  "workingSetIncrease": 37953536,
+  "temporaryBytes": 20193280,
+  "xlsxBytes": 1700474,
+  "csvBytes": 5675830,
+  "cancellationMs": 2.4683
+}

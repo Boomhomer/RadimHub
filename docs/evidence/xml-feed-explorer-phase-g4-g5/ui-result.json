@@ -1,0 +1,25 @@
+{
+  "Process": "D:\\Projects\\RadimHUB\\artifacts\\current\\RadimHub.Shell.exe",
+  "Build": "0.3.0\u002Be6675398e1b9226d4a4c271ac6528ab685f325ad",
+  "Dpi": 96,
+  "Tests": [
+    "Profile storage rejects oversized configuration without replacing the previous valid workspace.json.",
+    "G4 published UI: TSV preview, key mapping, feed selection, field selection, priorities, conflicts, conditional units, manual candidate, exact record detail, global filters and preset",
+    "G5 published UI: profile save, column order and custom header, preview, completed XLSX and CSV, filtered export and cancellation",
+    "Skute\u010Dn\u00E9 vlo\u017Een\u00ED historick\u00E9 hodnoty ze schr\u00E1nky do pr\u00E1zdn\u00E9ho Excelu: p\u0159esn\u00FD text decimal.MaxValue.",
+    "G3 published UI: observed empty value has a source cause; nearby maximum decimal observations remain distinct chart values",
+    "G3 published summary explicitly labels incomplete assortment evidence despite completed computation.",
+    "G45 module shutdown awaited work and released all generation pins."
+  ],
+  "Images": {
+    "01-vstupni-tabulka.png": 96,
+    "02-zdroje-a-identita.png": 96,
+    "03-priorita-zdroju.png": 96,
+    "04-obohacene-vysledky.png": 96,
+    "05-konflikt-a-kandidati.png": 96,
+    "06-exportni-profil.png": 96,
+    "07-nahled-exportu.png": 96,
+    "08-tmavy-motiv.png": 96
+  },
+  "Limitations": []
+}

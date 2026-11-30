@@ -116,7 +116,8 @@ Directory.CreateDirectory(dir);
 var worker = new WorkerClient(Path.GetFullPath(args[1]));
 try
 {
-    if(args[0]=="g45-perf") await EnrichmentExportMeasure.Run(dir,worker);
+    if(args[0]=="g5-faults") await ExportChecks.Faults(dir);
+    else if(args[0]=="g45-perf") await EnrichmentExportMeasure.Run(dir,worker);
     else if(args[0]=="g5") await ExportChecks.Run(dir);
     else if(args[0]=="g4") await EnrichmentChecks.Run(dir,worker);
     else if(args[0]=="g3-hardening") await HistoryChecks.HardenAnalytics(dir,worker);

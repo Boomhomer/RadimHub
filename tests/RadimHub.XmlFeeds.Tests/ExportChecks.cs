@@ -7,6 +7,29 @@ using static Checks;
 
 internal static class ExportChecks
 {
+    internal static async Task Faults(string root)
+    {
+        var source=ExportSources.Snapshot("faults","Syntetická kontrola chyb",[new("value","Hodnota")],
+            [new("1",new Dictionary<string,ExportValue>{{"value",new("Syntetická hodnota")}})]);
+        var profile=ExportProfiles.Default(source);string target=Path.Combine(root,"existing.xlsx");
+        const string original="ORIGINAL SYNTHETIC FILE";await File.WriteAllTextAsync(target,original);
+        using(var locked=new FileStream(target,FileMode.Open,FileAccess.Read,FileShare.None))
+        {
+            try{await ExportWriter.WriteAsync(source,profile,target,ExportCollision.Overwrite);throw new Exception("Expected locked target failure");}
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException) { }
+        }
+        That(await File.ReadAllTextAsync(target)==original,"locked target remains untouched after real publication failure");
+        async IAsyncEnumerable<ExportRecord> Fail([EnumeratorCancellation]CancellationToken ct)
+        {await foreach(var row in source.Read(ct))yield return row;throw new IOException("SyntheticReadFailure");}
+        try{await ExportWriter.WriteAsync(source with {Read=Fail},profile,target,ExportCollision.Overwrite);throw new Exception("Expected read failure");}
+        catch(IOException e) when(e.Message=="SyntheticReadFailure") { }
+        That(await File.ReadAllTextAsync(target)==original,"read failure preserves the previous target");
+        try{await ExportWriter.WriteAsync(source,profile,Path.Combine(root,"unavailable","result.xlsx"));throw new Exception("Expected unavailable path");}
+        catch(DirectoryNotFoundException) { }
+        That(!Directory.EnumerateFiles(root,".radimhub-*").Any(),"real lock and read failures clean up owned temporary files");
+        Console.WriteLine("PASS G5 failures: locked target, unavailable directory, source read error, original preservation and temporary cleanup");
+    }
+
     internal static async Task Run(string root)
     {
         ExportColumn[] columns=[new("ean","EAN"),new("gtin","Dlouhý GTIN"),new("kn","KN8"),new("number","Číslo",ExportCellType.Number),

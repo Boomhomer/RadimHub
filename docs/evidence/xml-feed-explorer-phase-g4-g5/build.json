@@ -1,0 +1,44 @@
+﻿{
+    "Implementation":  "e6675398e1b9226d4a4c271ac6528ab685f325ad",
+    "RuntimeIdentifier":  "win-x64",
+    "Configuration":  "Release",
+    "Binaries":  [
+                     {
+                         "Sha256":  "271867B3302BD0FDF588CCA703AF8D66E57596C0CD1CF5A7EED0A78D30F32C83",
+                         "File":  "RadimHub.Shell.exe",
+                         "Bytes":  299520
+                     },
+                     {
+                         "Sha256":  "FE1CAD6F1860E1A3CEB51B32EA560FB8A1878485C43A13BEA7ACCF9921E32EF8",
+                         "File":  "RadimHub.Shell.dll",
+                         "Bytes":  2470400
+                     },
+                     {
+                         "Sha256":  "7B651206433859CD75B89A28ADB59EB760B5A0C2180DEE44D07D4AB3CB23FE04",
+                         "File":  "RadimHub.XmlFeedExplorer.dll",
+                         "Bytes":  1195008
+                     },
+                     {
+                         "Sha256":  "E95E012DB398FC7518705C1119DE5AF6ABC5F4C5A76786AD9A3D88882466E0E0",
+                         "File":  "RadimHub.XmlFeeds.dll",
+                         "Bytes":  1310208
+                     },
+                     {
+                         "Sha256":  "64987F9654C0EF1CAA3EACFB5F63587F157386EE8FB4FEE9D0CAF83A7BABC0B5",
+                         "File":  "XmlWorker/RadimHub.XmlWorker.exe",
+                         "Bytes":  162816
+                     },
+                     {
+                         "Sha256":  "F68177B70520B2B0615C2412D0AA5C4573D69AD2F8FB98129CD143B7F107CEF8",
+                         "File":  "XmlWorker/RadimHub.XmlProcessing.dll",
+                         "Bytes":  159232
+                     },
+                     {
+                         "Sha256":  "ED80A1A5DD066C0407AD59686F9AF90A4F3E55DBF3E4C973B53CC8C9D0706F82",
+                         "File":  "XmlWorker/System.Private.CoreLib.dll",
+                         "Bytes":  16033616
+                     }
+                 ],
+    "ShellSelfContained":  false,
+    "WorkerSelfContained":  true
+}

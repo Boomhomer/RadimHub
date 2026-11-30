@@ -1,0 +1,15 @@
+﻿{
+    "TextIdentifier":  true,
+    "LongGtin":  true,
+    "TextKn8":  true,
+    "NumericNegative":  true,
+    "PrecisionAsText":  true,
+    "RealZero":  true,
+    "TrulyBlank":  true,
+    "UnicodeAndMultiline":  true,
+    "FormulaLikeText":  true,
+    "HeaderOrder":  true,
+    "AllRows":  true,
+    "NormalOpenXmlWorkbook":  true,
+    "RealBoolean":  true
+}
