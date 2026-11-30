@@ -61,6 +61,8 @@ vlastní záhlaví, pořadí a typy. Dialog nabízí uložení, změnu názvu, d
 odstranění, obnovení výchozího profilu a samostatný JSON import/export.
 Profil s chybějícím polem lze otevřít; neplatné sloupce lze odškrtnout a
 profil opravit. Nepřemapovává se automaticky podle názvu.
+Při překročení 512 KiB celého nastavení pracovní plochy se zápis odmítne
+s upozorněním a předchozí platná konfigurace se zachová.
 
 Výchozí produktová projekce G4 preferuje vstupní identifikátor, EAN, název,
 značku, PN a další dostupná pole společného schématu v pracovním pořadí

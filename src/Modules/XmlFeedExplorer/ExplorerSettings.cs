@@ -63,6 +63,7 @@ internal sealed class ExplorerSettings(string directory)
         try
         {
             byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = SchemaVersion, section = section.ToString(), group, search, layout });
+            if(bytes.Length>512*1024) return "Předvolby překročily limit 512 KiB nastavení pracovní plochy. Zmenšete počet nebo rozsah profilů; původní soubor zůstal zachovaný.";
             if (_original is byte[] unchanged && unchanged.AsSpan().SequenceEqual(bytes)) return null;
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {

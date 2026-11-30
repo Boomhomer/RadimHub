@@ -30,6 +30,7 @@ public static partial class StartupHook
         {
             await OpenShell();app.ClientSize=new(1536,960);
             var history=await SetupHistory(_scheduler.Catalog);var extra=await BuildG45Supplier();
+            CheckProfileStorageBudget();
             var schema=_scheduler.Catalog.ReadSemanticSchema();var name=schema.Fields.Single(f=>f.Key=="name").Id;
             Click(_screen,"NavigateAnalysis");SelectTab(_screen,"AnalyticsWorkspaces","Obohacování dat");
             var fieldGrid=Grid(_screen,"EnrichmentFields");
@@ -170,6 +171,21 @@ public static partial class StartupHook
             }
             catch(Exception error){G45Limitations.Add("Skutečné vložení G3 do Excelu neproběhlo: "+error.Message);}
             finally{if(book!=null){book.Close(false);Marshal.FinalReleaseComObject(book);}if(excel!=null){excel.Quit();Marshal.FinalReleaseComObject(excel);}}
+        }
+
+        private void CheckProfileStorageBudget()
+        {
+            string directory=Path.Combine(_root,"profile-budget");Directory.CreateDirectory(directory);
+            var assembly=_screen.GetType().Assembly;var type=assembly.GetType("RadimHub.Modules.XmlFeedExplorer.ExplorerSettings")!;
+            var settings=Activator.CreateInstance(type,directory)!;type.GetMethod("Load")!.Invoke(settings,null);
+            var section=Enum.Parse(assembly.GetType("RadimHub.Modules.XmlFeedExplorer.ExplorerSection")!,"Analysis");
+            var save=type.GetMethod("Save")!;save.Invoke(settings,[section,null,null,null]);
+            string path=Path.Combine(directory,"workspace.json");byte[] original=File.ReadAllBytes(path);
+            var layout=JsonSerializer.Deserialize("{\"Analytics\":{\"Rules\":\""+new string('x',600_000)+"\"}}",assembly.GetType("RadimHub.Modules.XmlFeedExplorer.WorkLayout")!);
+            var warning=save.Invoke(settings,[section,null,null,layout]) as string;
+            Check(warning?.Contains("512",StringComparison.Ordinal)==true && original.AsSpan().SequenceEqual(File.ReadAllBytes(path)),
+                "oversized profile settings preserve the existing valid configuration");
+            Passed.Add("Profile storage rejects oversized configuration without replacing the previous valid workspace.json.");
         }
 
         private async Task<(Guid Feed,Guid Before,Guid After,IndexDefinition Definition)> BuildG45Supplier()

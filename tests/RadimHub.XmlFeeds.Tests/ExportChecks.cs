@@ -11,14 +11,15 @@ internal static class ExportChecks
     {
         ExportColumn[] columns=[new("ean","EAN"),new("gtin","Dlouhý GTIN"),new("kn","KN8"),new("number","Číslo",ExportCellType.Number),
             new("precise","Přesné číslo",ExportCellType.Number),new("zero","Nula",ExportCellType.Number),new("blank","Prázdné"),
-            new("text","Popis"),new("formula","Doslovný text"),new("gallery","Galerie")];
+            new("text","Popis"),new("formula","Doslovný text"),new("gallery","Galerie"),new("boolean","Příznak",ExportCellType.Boolean)];
         var source=new ExportSource("test","Syntetický export",columns,Read,Count:130,Diagnostic:"SyntheticConditionalEvidence");
         async IAsyncEnumerable<ExportRecord> Read([EnumeratorCancellation]CancellationToken ct)
         {
             for(int i=0;i<130;i++) {ct.ThrowIfCancellationRequested();yield return new(i.ToString(),new Dictionary<string,ExportValue>
             { ["ean"]=new("000042"),["gtin"]=new("123456789012345678901234567890"),["kn"]=new("00112233"),["number"]=new("-12.5"),
                 ["precise"]=new("1234567890123456.7"),["zero"]=new("0"),["blank"]=new(null),["text"]=new("Čeština\tUnicode\nřádek \"dva\"; _x0000_"),
-                ["formula"]=new("\t＝HYPERLINK(\"https://example.invalid\")"),["gallery"]=new(null,Values:["https://example.invalid/a?X=1","https://example.invalid/b"],Provenance:"Synthetic only") });await Task.Yield();}
+                ["formula"]=new("\t＝HYPERLINK(\"https://example.invalid\")"),["gallery"]=new(null,Values:["https://example.invalid/a?X=1","https://example.invalid/b"],Provenance:"Synthetic only"),
+                ["boolean"]=new("true",ExportCellType.Boolean) });await Task.Yield();}
         }
         var profile=ExportProfiles.Default(source) with {Provenance=true};
         string path=Path.Combine(root,"test.xlsx");var result=await ExportWriter.WriteAsync(source,profile,path);
@@ -38,6 +39,7 @@ internal static class ExportChecks
                 "real numbers, precision fallback, zero and genuinely blank cell");
             That(!sheet.Descendants(ns+"f").Any() && cells[8].Value.Contains("HYPERLINK",StringComparison.Ordinal) &&
                 cells[7].Value.Contains("_x005F_x0000_",StringComparison.Ordinal),"literal formula-like and escaped SpreadsheetML text");
+            That((string?)cells[10].Attribute("t")=="b" && cells[10].Value=="1","semantic boolean is a real XLSX boolean cell");
             That(zip.GetEntry("xl/worksheets/sheet2.xml")!=null && result.Diagnostics>0,"provenance and mandatory diagnostics");
         }
         That(ExportProfiles.FromJson(ExportProfiles.ToJson(profile))==profile ||
