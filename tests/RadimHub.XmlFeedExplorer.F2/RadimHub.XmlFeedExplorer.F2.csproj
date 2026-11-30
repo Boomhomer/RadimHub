@@ -9,5 +9,6 @@
     <Reference Include="RadimHub.Controls" HintPath="$(PublishedShell)/RadimHub.Controls.dll" Private="false" />
     <Reference Include="RadimHub.XmlFeeds" HintPath="$(PublishedShell)/RadimHub.XmlFeeds.dll" Private="false" />
     <Reference Include="RadimHub.XmlProcessing" HintPath="$(PublishedShell)/RadimHub.XmlProcessing.dll" Private="false" />
+    <Reference Include="Microsoft.Data.Sqlite" HintPath="$(PublishedShell)/Microsoft.Data.Sqlite.dll" Private="false" />
   </ItemGroup>
 </Project>

@@ -10,6 +10,7 @@ internal sealed partial class SearchSection : ExplorerSectionView
     private readonly ExplorerOperations _operations;
     private readonly CancellationToken _lifetime;
     private readonly Action<GenerationIdentity,string,long> _openViewer;
+    private readonly Action<HistoryProductSeed>? _openHistory;
     private readonly FluentTextBox _text=ExplorerUi.TextBox("SearchText",maxLength:4_000_000);
     private readonly FluentComboBox _mode=Options("SearchMatch","Způsob shody",Enum.GetValues<MatchMode>(),MatchMode.Exact,SearchPresentation.Mode);
     private readonly FluentComboBox _target=ExplorerUi.Choice("SearchTarget","Oblast hodnot");
@@ -75,12 +76,14 @@ internal sealed partial class SearchSection : ExplorerSectionView
     }
     private sealed record Request(string Input,bool Bulk,bool Trim,MatchMode Mode,bool Case,ValueFilter Filter,FeedScope Scope,Guid[] Fields);
 
-    public SearchSection(ExplorerOperations operations,CancellationToken lifetime,Action<GenerationIdentity,string,long> openViewer)
+    public SearchSection(ExplorerOperations operations,CancellationToken lifetime,Action<GenerationIdentity,string,long> openViewer,
+        Action<HistoryProductSeed>? openHistory=null)
         :base("Vyhledávání","Záznamy z připnutých indexových generací.",fill:true)
     {
         _operations=operations;
         _lifetime=lifetime;
         _openViewer=openViewer;
+        _openHistory=openHistory;
         _text.Dock=DockStyle.Fill;
         _text.PlaceholderText="Hledaná hodnota nebo text";
         _target.Items.Add(new Target("Všechna dostupná pole"));
@@ -155,7 +158,7 @@ internal sealed partial class SearchSection : ExplorerSectionView
         paging.Controls.AddRange([_detailToggle,_maximize]);
         Action(paging,"Detail v okně","SearchWindow",112,()=>Begin(Expand));
         Action(paging,"Kopírovat vstupy","SearchCopyBulk",136,CopyBulk);
-        _detail=new(operations,lifetime,openViewer);
+        _detail=new(operations,lifetime,openViewer,openHistory:openHistory);
         _split.Panel1.Controls.Add(_bulkSplit); _split.Panel2.Controls.Add(_detail);
         _split.PreferenceChanged+=(_,_)=>UpdateSearchLayout();
         _inputToggle.Click+=(_,_)=> { _inputCollapsed=!_inputCollapsed; UpdateSearchLayout(); if(!_inputCollapsed) _text.Focus(); };

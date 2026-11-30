@@ -82,23 +82,27 @@ public sealed partial class IndexSearch
         });
 
     internal int ReadComparison(GenerationIdentity identity,string path,string fields,long after,int limit,
-        Action<ComparisonInput> accept,CancellationToken token) => Read(null,token,(s,ct)=>
-    {
-        using var cmd=s.Command("""
+        Action<ComparisonInput> accept,CancellationToken token) => Read(null,token,(s,ct)=>ReadAnalyticalRows(s,"""
             WITH chosen AS MATERIALIZED (
                 SELECT r.ordinal,r.occurrence,r.bodyG,r.bodyOrdinal
                 FROM FeedGenerations d JOIN StructurePaths p ON p.g=d.g AND p.canonical=$p1
                 JOIN Records r ON r.g=d.g AND r.path=p.path
                 WHERE d.id=$p0 AND r.ordinal>$p2 ORDER BY r.ordinal LIMIT $p3
             )
+            """,fields,accept,ct,identity.GenerationId.ToString(),path,after,limit));
+
+    private static int ReadAnalyticalRows(Session s,string chosen,string fields,Action<ComparisonInput> accept,
+        CancellationToken ct,params object?[] parameters)
+    {
+        using var cmd=s.Command(chosen+"\n"+$"""
             SELECT r.ordinal,r.occurrence,v.field,v.interpreted,
                 CASE WHEN length(CAST(v.text AS BLOB))<=4096 THEN v.text ELSE substr(v.text,1,256) END,
                 length(CAST(v.text AS BLOB))>4096,
                 CASE WHEN length(CAST(v.unit AS BLOB))<=8192 THEN v.unit END,v.unit IS NOT NULL
             FROM chosen r LEFT JOIN IndexedValues v INDEXED BY ValueRecord ON v.g=r.bodyG AND v.ordinal=r.bodyOrdinal
-                AND v.field IN (SELECT value FROM json_each($p4))
+                AND v.field IN (SELECT value FROM json_each($p{parameters.Length}))
             ORDER BY r.ordinal,v.id
-            """,identity.GenerationId.ToString(),path,after,limit,fields);
+            """,[..parameters,fields]);
         using var rows=cmd.ExecuteReader();
         ComparisonInput? current=null;
         int count=0, bytes=0;
@@ -143,5 +147,5 @@ public sealed partial class IndexSearch
         }
         if(current!=null) accept(current);
         return count;
-    });
+    }
 }

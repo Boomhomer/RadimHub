@@ -259,7 +259,7 @@ internal sealed partial class SearchSection
         {
             dialog.Close();
             _openViewer(identity,path,occurrence);
-        },expanded:true) {Dock=DockStyle.Fill};
+        },expanded:true,openHistory:_openHistory==null?null:seed=>{dialog.Close();_openHistory(seed);}) {Dock=DockStyle.Fill};
         var actions=ExplorerUi.Actions();
         Action(actions,"Zavřít","SearchCloseWindow",75,dialog.Close);
         dialog.CancelButton=(IButtonControl)actions.Controls["SearchCloseWindow"]!;

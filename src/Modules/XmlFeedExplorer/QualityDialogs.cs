@@ -285,7 +285,7 @@ internal static class QualityDialogs
         }
     }
 
-    private static (Control View,Func<ComparisonPriceContext?> Read) PricePanel(string key,SemanticField[] fields,ComparisonPriceContext? context,bool inherit)
+    internal static (Control View,Func<ComparisonPriceContext?> Read) PricePanel(string key,SemanticField[] fields,ComparisonPriceContext? context,bool inherit)
     {
         var panel=ExplorerUi.FormFields();
         var inheritCheck=Check(key+"Inherit","Použít společný cenový základ",context==null);

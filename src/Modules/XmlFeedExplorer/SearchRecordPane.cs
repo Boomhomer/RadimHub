@@ -23,6 +23,8 @@ internal sealed class SearchRecordPane : UserControl
     private readonly PictureBox _picture=new() {Name="SearchImagePreview",Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom};
     private readonly ExplorerGrid<FieldRow> _fields;
     private readonly FluentButton _more=MappingButton("Další hodnoty","SearchMoreValues",112);
+    private readonly FluentButton? _history;
+    private readonly Action<HistoryProductSeed>? _openHistory;
     private Task _work=Task.CompletedTask,_imageWork=Task.CompletedTask;
     private CancellationTokenSource? _readCancel,_imageCancel;
     private long _version,_imageVersion;
@@ -44,11 +46,12 @@ internal sealed class SearchRecordPane : UserControl
     }
 
     public SearchRecordPane(ExplorerOperations operations,CancellationToken lifetime,Action<GenerationIdentity,string,long> openViewer,
-        bool expanded=false)
+        bool expanded=false,Action<HistoryProductSeed>? openHistory=null)
     {
         _operations=operations;
         _lifetime=lifetime;
         _openViewer=openViewer;
+        _openHistory=openHistory;
         _tabs=MappingTabs("SearchRecordTabs","Detail výsledku",compact:!expanded);
         Name="SearchRecordDetail";
         AccessibleName="Detail vybraného záznamu";
@@ -90,6 +93,12 @@ internal sealed class SearchRecordPane : UserControl
         _more.Click+=(_,_)=>NextValues();
         Action(data,"Celá hodnota…","SearchFullValue",121,()=>ShowValue(false));
         Action(data,"Kopírovat","SearchCopyValue",89,()=>ShowValue(true));
+        if(openHistory!=null)
+        {
+            _history=MappingButton("Historie produktu…","SearchOpenHistory",140);
+            _history.Click+=(_,_)=>OpenHistory();
+            data.Controls.Add(_history);
+        }
         _fields.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) ShowValue(false);};
         _tabs.TabPages.Add(ExplorerUi.Tab(expanded?"Hodnoty":"Data",ExplorerUi.Rows((_fields,true),(data,false))));
         _tree.AfterSelect+=(_,e)=>{ if(e.Node!=null) _status.Text=NodeStatus(e.Node); };
@@ -154,6 +163,7 @@ internal sealed class SearchRecordPane : UserControl
             token.ThrowIfCancellationRequested();
             selected=selected with {Origin=result.Item3};
             _selection=selected;
+            if(_history!=null) _history.Enabled=HistoryKey(selected)!=null;
             _detail=result.Item1;
             _values=result.Item2;
             var fragment=SearchPresentation.Fragment(_detail);
@@ -193,6 +203,32 @@ internal sealed class SearchRecordPane : UserControl
         _xmlNote.Text="Rekonstruovaný výřez indexu";
         _xml.Clear(); _source.Clear(); _tree.Nodes.Clear(); _images.Items.Clear();
         _more.Enabled=false;
+        if(_history!=null) _history.Enabled=false;
+    }
+
+    private static Guid? HistoryKey(BoundRecord selected)
+    {
+        var field=selected.Schema.Fields.FirstOrDefault(f=>!f.Archived && f.Key=="gtin");
+        var origin=selected.Origin;
+        if(field==null || origin?.Revision?.Plan.Fields.FirstOrDefault(f=>f.FieldId==field.Id) is not {} mapping ||
+            !field.Accepts(mapping) || origin.Definition.Fields?.Contains(field.Id)==false) return null;
+        return field.Id;
+    }
+
+    private void OpenHistory()
+    {
+        if(_openHistory==null || _selection is not {} selected || HistoryKey(selected) is not Guid id) return;
+        Run(async token=>
+        {
+            var value=await Task.Run(()=>selected.Session.ReadHistoryRecordKey(selected.Record,id,token),token);
+            token.ThrowIfCancellationRequested();
+            if(value==null) {_status.Text="Záznam nemá jednoznačný původní GTIN. V historii lze zadat klíč ručně.";return;}
+            BeginInvoke(()=>
+            {
+                if(!_stopping && _selection?.Record==selected.Record)
+                    _openHistory(new(selected.Record.Identity.FeedId,id,value));
+            });
+        });
     }
 
     private void Run(Func<CancellationToken,Task> action)

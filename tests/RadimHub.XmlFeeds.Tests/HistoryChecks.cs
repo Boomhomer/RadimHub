@@ -17,11 +17,12 @@ internal static partial class HistoryChecks
         internal IndexDefinition? Definition {get;private set;}
         internal GenerationIdentity? Active {get;private set;}
 
-        internal Fixture(string root,WorkerClient worker)
+        internal Fixture(string root,WorkerClient worker,FeedCatalog? shared=null)
         {
             this.worker=worker;
-            Catalog=new FeedCatalog(Path.Combine(root,"history-catalog"));
-            Catalog.SetProductSchema(true);
+            Directory.CreateDirectory(root);
+            Catalog=shared??new FeedCatalog(Path.Combine(root,"history-catalog"));
+            if(shared==null) Catalog.SetProductSchema(true);
             schema=Catalog.ReadSemanticSchema().Fields.ToDictionary(f=>f.Key);
             input=Path.Combine(root,"history-source.xml");
             Catalog.SaveFeed(new(Feed,"Historie · vzorek",[new(Guid.NewGuid(),SourceKind.File,input)],[]));
@@ -33,25 +34,30 @@ internal static partial class HistoryChecks
             return (await new FeedAcquirer(Catalog,worker).AcquireAsync(Feed)).AcquisitionId!.Value;
         }
 
-        internal async Task<GenerationIdentity> Add(string xml,Guid[]? fields=null,string key="e",bool active=true,bool reuse=false)
+        internal async Task<GenerationIdentity> Add(string xml,Guid[]? fields=null,string key="e",bool active=true,bool reuse=false,
+            string? heightUnit=null,string row="r",IndexMode mode=IndexMode.Semantic)
         {
             var receipt=await Acquire(xml);
-            return await Build(receipt,fields,key,active,reuse);
+            return await Build(receipt,fields,key,active,reuse,heightUnit,row,mode);
         }
-        internal async Task<GenerationIdentity> Build(Guid receipt,Guid[]? fields=null,string key="e",bool active=true,bool reuse=false)
+        internal async Task<GenerationIdentity> Build(Guid receipt,Guid[]? fields=null,string key="e",bool active=true,bool reuse=false,
+            string? heightUnit=null,string row="r",IndexMode mode=IndexMode.Semantic)
         {
-            if(!reuse || Definition==null)
+            string path=Segment("feed")+Segment(row);
+            if(mode==IndexMode.Selective)
+                Definition=new(mode,path,Paths:[path+Segment("e")]);
+            else if(!reuse || Definition==null)
             {
                 var editor=new FeedMapping(Catalog,worker);
                 var profile=await editor.ProfileSnapshotAsync(Feed,receipt);
                 var columns=new[]{("gtin",key),("mpn","pn"),("name","n"),("stock","q"),("purchase_price","p"),
                     ("currency","c"),("availability","a"),("net_height","h"),("gallery","pic")};
-                var mapping=new MappingPlan(PathToRow,new(),columns.Where(x=>profile.Paths.Any(p=>p.Path.Canonical==PathToRow+Segment(x.Item2)))
+                var mapping=new MappingPlan(path,new(),columns.Where(x=>profile.Paths.Any(p=>p.Path.Canonical==path+Segment(x.Item2)))
                     .Select(x=>Field(x.Item1,x.Item2)).ToArray());
                 var draft=Catalog.SaveEditorDraft(Feed,Definition?.RevisionId,mapping,[]);
                 var preview=await editor.PreviewEditorAsync(Feed,receipt,profile.Id,mapping,[],[1]);
                 var verified=Catalog.ConfirmEditorDraft(draft.RevisionId,receipt,profile.Id,preview.Proof);
-                Definition=new(IndexMode.Semantic,PathToRow,RevisionId:verified.RevisionId,Fields:fields,
+                Definition=new(IndexMode.Semantic,path,RevisionId:verified.RevisionId,Fields:fields,
                     KeyFields:mapping.Fields.Any(f=>f.FieldId==Id("gtin")) && (fields==null || fields.Contains(Id("gtin")))?[Id("gtin")]:null);
             }
             var report=await new FeedIndex(Catalog,worker).BuildAsync(Feed,Definition);
@@ -68,7 +74,8 @@ internal static partial class HistoryChecks
                 var field=schema[name];
                 return new(field.Id,field.Name,selector,field.Category,
                     Policy:field.Multiple?Multiplicity.All:Multiplicity.First, Type:field.Type,
-                    Normalization:name=="net_height"?new(new(PhysicalQuantity.Length,"m"),[new(UnitSourceKind.Inline)]):null);
+                    Normalization:name!="net_height"?null:heightUnit==null?
+                        new(new(PhysicalQuantity.Length,"m"),[new(UnitSourceKind.Inline)]):new(new(PhysicalQuantity.Length,"m"),[],Fixed:new(heightUnit,true)));
             }
         }
 
@@ -112,6 +119,8 @@ internal static partial class HistoryChecks
             That(f.Catalog.DefaultHistoryPair(f.Feed).After?.Id==replacement.GenerationId &&
                 run.RecordNavigation().Generations.Contains(first) && run.ReadMembers(r.Cursor).Rows.Select(x=>x.Record.Identity).SequenceEqual([first,second]),
                 "new activation never redirects historical record links");
+            try {f.Catalog.DeleteGeneration(first.GenerationId);throw new Exception("Expected pinned generation");}
+            catch(InvalidOperationException e) when(e.Message=="GenerationInUseOrMissing") { }
         }
         var differentPath=await f.Add(Xml(Item("unused","Produkt","<other>001</other>")),key:"other");
         await using(var uncertain=f.Catalog.CompareHistory(f.Pair(first,differentPath)))
@@ -140,6 +149,22 @@ internal static partial class HistoryChecks
             throw new Exception("Expected cancellation");
         }
         catch(OperationCanceledException) when(stopped.IsCancellationRequested) { }
+        var selective=await f.Add(Xml(Item("001","Selektivní")),mode:IndexMode.Selective);
+        await using(var run=f.Catalog.CompareHistory(f.Pair(first,selective)))
+            That(run.Summary is {Added:0,Removed:0,Compatibility:HistoryIdentityCompatibility.Unknown},"selective index without semantic identity");
+        var otherRow=await f.Add("<feed><row><e>001</e><n>Nová cesta</n></row></feed>",row:"row");
+        await using(var run=f.Catalog.CompareHistory(f.Pair(first,otherRow)))
+            That(run.Summary is {Added:0,Removed:0,Compatibility:HistoryIdentityCompatibility.Conditional},"changed record path requires opt-in");
+        var badKey=await f.Add(Xml(Item("001","Více hodnot","<e>002</e>"),"<r><n>Bez klíče</n></r>"),reuse:false);
+        await using(var run=f.Catalog.CompareHistory(f.Pair(first,badKey)))
+            That(run.Summary is {Added:0,Removed:0,Unusable:2} && run.ReadMembers(null).Rows.Any(x=>x.KeyStatus==HistoryKeyStatus.Ambiguous),
+                "several raw identifiers and missing keys are unresolved");
+        var check=f.Catalog.StoreAttempt(new(Guid.NewGuid(),f.Feed,UpdateOperation.Check,DateTimeOffset.UtcNow,0,badKey.GenerationId)
+            {State=UpdateState.Unchanged,Ended=DateTimeOffset.UtcNow});
+        f.Catalog.DeleteGeneration(first.GenerationId);
+        var review=f.Catalog.ReadHistoryInventory(f.Feed);
+        That(review.Attempts.Contains(check) && review.Generations.Single(g=>g.Id==first.GenerationId).Kind==HistoryGenerationKind.Deleted &&
+            review.Generations.Count(g=>g.Id==badKey.GenerationId)==1,"unchanged attempt and deletion remain separate evidence");
         That((long)f.Catalog.Use(s=>s.One("SELECT count(*) FROM GenerationPins"),false)! == 0 &&
             !Directory.EnumerateFileSystemEntries(Path.Combine(f.Catalog.Root,"staging","analysis")).Any(),"pins and spool released");
         Console.WriteLine("PASS G3.2 exact and composite identities; directional assortment; duplicates; pinned detail; coverage; reindex; paging; cancellation and cleanup");

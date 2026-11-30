@@ -5,7 +5,7 @@ using static RadimHub.Modules.XmlFeedExplorer.MappingPresentation;
 
 namespace RadimHub.Modules.XmlFeedExplorer;
 
-internal sealed record HistoryPreferences(Guid Feed,HistoryIdentity Identity,bool Candidates=false);
+internal sealed record HistoryPreferences(Guid Feed,HistoryIdentity Identity,bool Candidates=false,HistoryValueOptions? Values=null);
 internal sealed record HistorySelection(HistoryRequest Request,FeedLibrary Library,SemanticSchema Schema);
 
 internal sealed class HistorySelectionDialog : Form
@@ -21,6 +21,7 @@ internal sealed class HistorySelectionDialog : Form
     private readonly ExplorerGrid<FeedAcquisitionEntry> receipts;
     private readonly ExplorerGrid<UpdateAttempt> attempts;
     private readonly List<HistoryGeneration> generations=[];
+    private readonly HistoryValueSettings? valueSettings;
     private CancellationTokenSource? read;
     private long? cursor;
     private bool loading;
@@ -28,13 +29,15 @@ internal sealed class HistorySelectionDialog : Form
     internal HistoryRequest? Selection {get;private set;}
 
     internal HistorySelectionDialog(ExplorerOperations operations,Control owner,FeedLibrary library,SemanticSchema schema,
-        HistoryPreferences? prefs,HistoryRequest? last,bool dark,CancellationToken token)
+        HistoryPreferences? prefs,HistoryRequest? last,bool dark,CancellationToken token,bool values=false)
     {
         this.operations=operations;
         closing=CancellationTokenSource.CreateLinkedTokenSource(token);
         Name="HistoryScopeWindow";Text="Historické generace a identita";StartPosition=FormStartPosition.CenterParent;
         ClientSize=new(1080,655);MinimumSize=new(850,585);ShowInTaskbar=false;MaximizeBox=false;MinimizeBox=false;Padding=new(12);
         Font=owner.Font;
+        AutoScaleDimensions=new(96,96);AutoScaleMode=AutoScaleMode.Dpi;
+        ExplorerUi.FitDialog(this,owner,new(850,585));
         feed=Options("HistoryFeed","Feed",library.Feeds,library.Feeds.FirstOrDefault(f=>f.Id==prefs?.Feed)??library.Feeds.First(),f=>f.Name);
         before=ExplorerUi.Choice("HistoryBefore","Výchozí generace");
         after=ExplorerUi.Choice("HistoryAfter","Cílová generace");
@@ -55,11 +58,19 @@ internal sealed class HistorySelectionDialog : Form
         var keyRow=ExplorerUi.Actions();keyRow.Controls.AddRange(keys);
         var settings=ExplorerUi.Actions();settings.Controls.AddRange([candidates,ignoreCase,trim,conditional]);
         inventory=new("HistoryGenerations","Indexové generace",g=>g.Id,
-            [new("Akvizice",147,g=>When(g.Acquired)),new("Vytvoření indexu",147,g=>When(g.Index.Created)),new("Aktivace",147,g=>When(g.Index.Activated)),
-             new("Generace",276,g=>g.Id.ToString()),new("Mapovací revize",276,g=>g.Index.Identity.RevisionId?.ToString()??"—"),
-             new("Režim",96,g=>g.Index.Definition.Mode.ToString()),new("Stav",151,g=>Kind(g.Kind)),
-             new("Záznamy",88,g=>g.Index.Completed==null?"—":g.Index.Records.ToString("N0")),
-             new("Snapshot",100,g=>g.SnapshotAvailable?"Dostupný":"Nedostupný")]);
+            [new("Akvizice",130,g=>When(g.Acquired),g=>g.Acquired),new("Indexace",130,g=>When(g.Index.Created),g=>g.Index.Created),
+             new("Aktivace",130,g=>When(g.Index.Activated),g=>g.Index.Activated),new("Stav",136,g=>Kind(g.Kind)),
+             new("Režim",85,g=>g.Index.Definition.Mode.ToString()),
+             new("Záznamy",78,g=>g.Index.Completed==null?"—":g.Index.Records.ToString("N0"),g=>g.Index.Records),
+             new("Generace",91,g=>HistorySection.Short(g.Id)),
+             new("Revize",91,g=>g.Index.Identity.RevisionId is Guid revision?HistorySection.Short(revision):"—"),
+             new("Snapshot",103,g=>g.SnapshotAvailable?"Dostupný":"Nedostupný")]);
+        inventory.CellToolTipTextNeeded+=(_,e)=>
+        {
+            if(!inventory.TryItemAt(e.RowIndex,out var item)) return;
+            if(e.ColumnIndex==6) e.ToolTipText=item.Id.ToString();
+            if(e.ColumnIndex==7) e.ToolTipText=item.Index.Identity.RevisionId?.ToString();
+        };
         receipts=new("HistoryReceipts","Poslední akvizice",r=>r.Id,
             [new("Čas akvizice",174,r=>When(r.Acquired)),new("Akvizice",276,r=>r.Id.ToString()),
              new("Stav indexu",345,r=>Receipt(r.Id)),new("Snapshot",116,r=>r.Availability=="Available"?"Dostupný":"Nedostupný")]);
@@ -70,6 +81,11 @@ internal sealed class HistorySelectionDialog : Form
         evidence.TabPages.Add(ExplorerUi.Tab("Indexové generace",inventory));
         evidence.TabPages.Add(ExplorerUi.Tab("Poslední akvizice",receipts));
         evidence.TabPages.Add(ExplorerUi.Tab("Pokusy o aktualizaci",attempts));
+        if(values)
+        {
+            valueSettings=new("HistoryPair",schema,prefs?.Values);
+            valueSettings.AddTabs(evidence);
+        }
         var controls=ExplorerUi.Actions();
         more=HistorySection.Add(controls,"Starší generace","HistoryOlder",125,()=>LoadInventory(false,null));
         accept=HistorySection.Add(controls,"Použít výběr","HistoryAccept",122,Confirm,true);
@@ -185,7 +201,9 @@ internal sealed class HistorySelectionDialog : Form
     private void Confirm()
     {
         if(!accept.Enabled || feed.SelectedItem is not Option<LibraryFeed> f || Selected(before) is not {} a || Selected(after) is not {} b) return;
-        Selection=new(f.Value.Id,a.Id,b.Id,new(Keys(),ignoreCase.Checked,trim.Checked,conditional.Checked),candidates.Checked);
+        var values=valueSettings?.Read();
+        if(valueSettings!=null && values==null) {notice.Text="Zvolte 1 až 12 sledovaných polí a nezáporné tolerance.";return;}
+        Selection=new(f.Value.Id,a.Id,b.Id,new(Keys(),ignoreCase.Checked,trim.Checked,conditional.Checked),candidates.Checked,values);
         DialogResult=DialogResult.OK;
     }
 

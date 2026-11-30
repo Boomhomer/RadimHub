@@ -62,7 +62,7 @@ internal sealed class ExplorerWorkspace : UserControl
         {
             Navigate(ExplorerSection.Viewer);
             _viewer.OpenSearchRecord(identity,path,occurrence);
-        });
+        },OpenProductHistory);
         _search.PreferencesChanged += (_, _) => SaveSettings();
         _analysis = new(_operations, _lifetime.Token, (identity,path,occurrence) =>
         {
@@ -148,6 +148,12 @@ internal sealed class ExplorerWorkspace : UserControl
         ShowNotice("Otevírání katalogu XML feedů…");
         SelectSection(ExplorerSection.Overview);
         ResumeLayout();
+    }
+
+    private void OpenProductHistory(HistoryProductSeed seed)
+    {
+        Navigate(ExplorerSection.Analysis);
+        _analysis.OpenProductHistory(seed);
     }
 
     protected override void OnLoad(EventArgs e)

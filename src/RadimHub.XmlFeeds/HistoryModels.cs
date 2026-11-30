@@ -17,7 +17,8 @@ public sealed record HistoryGeneration(GenerationStatus Index,HistoryGenerationK
 public sealed record HistoryInventory(IReadOnlyList<HistoryGeneration> Generations,IReadOnlyList<FeedAcquisitionEntry> Acquisitions,
     IReadOnlyList<UpdateAttempt> Attempts,long? NextGeneration,string? DefaultUnavailable);
 public sealed record HistoryIdentity(Guid[] Fields,bool IgnoreCase=false,bool Trim=false,bool AllowConditional=false);
-public sealed record HistoryRequest(Guid Feed,Guid Before,Guid After,HistoryIdentity Identity,bool IncludeCandidates=false);
+public sealed record HistoryRequest(Guid Feed,Guid Before,Guid After,HistoryIdentity Identity,bool IncludeCandidates=false,
+    HistoryValueOptions? Values=null);
 public sealed record HistorySource(HistoryGeneration Generation,SearchOrigin Origin,IReadOnlyDictionary<Guid,QualityFieldCoverage> Fields,
     bool Searchable,bool Exhausted=false,long Scanned=0,long Missing=0,long Ambiguous=0,long Limited=0,long Repeated=0)
 {
@@ -30,11 +31,11 @@ public sealed record HistorySummary(long BeforeRecords,long AfterRecords,long Be
     public bool LowerBound=>InputLimit!=null || ResultLimit!=null;
 }
 public sealed record HistoryRow(string Cursor,string Identity,string? Name,Guid? NameGeneration,long Before,long After,
-    HistoryComparisonState State,bool Conditional,bool Complete);
+    HistoryComparisonState State,bool Conditional,bool Complete,int ValueChanges=0,int UncertainValues=0);
 public sealed record HistoryPage<T>(IReadOnlyList<T> Rows,string? Next);
 public sealed record HistoryMember(long Cursor,SearchRecord Record,string Path,long Occurrence,ComparisonKeyPart[] Identity,
     HistoryKeyStatus KeyStatus,bool Repeated,string[] OriginalIdentifiers);
-public sealed record HistoryFilter(HistoryComparisonState? State=null,string? Identity=null);
+public sealed record HistoryFilter(HistoryComparisonState? State=null,string? Identity=null,bool ChangesOnly=false,bool UncertainOnly=false);
 
 internal sealed record HistoryBudget(int Records=250_000,int PayloadBytes=96<<20,int Batch=256,
     TimeSpan? Duration=null,TimeSpan? ResultDuration=null,Action<ComparisonStage>? SqlStep=null);
