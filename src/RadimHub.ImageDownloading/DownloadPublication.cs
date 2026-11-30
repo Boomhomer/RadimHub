@@ -7,6 +7,7 @@ internal sealed class DownloadPublication : IDisposable
 {
     private readonly DirectoryPins _rootPins = new(rejectReparse: true);
     private readonly HashSet<string> _reserved = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Transfer> _confirmed = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _root;
 
     internal DownloadPublication(string root)
@@ -35,11 +36,21 @@ internal sealed class DownloadPublication : IDisposable
         string path = Path.Combine(directory.Canonical, Path.GetFileName(requested));
         bool reserved = _reserved.Contains(path);
         if (reserved && collision != DownloadCollision.Unique)
-            return new(collision == DownloadCollision.Skip ? DownloadState.SkippedExisting : DownloadState.NameConflict, path, "BatchNameReserved");
+        {
+            if (collision is DownloadCollision.Skip or DownloadCollision.Overwrite &&
+                _confirmed.TryGetValue(path, out var proof) && proof == transfer &&
+                await ExistingMatchesAsync(path, transfer, token).ConfigureAwait(false))
+                return new(DownloadState.ExistingIdentical, path, "IdenticalReservedContent");
+            return new(DownloadState.NameConflict, path, "BatchNameReserved");
+        }
         if (!reserved && BatchPublication.EntryExists(path))
         {
-            if (await ExistingMatchesAsync(path, transfer, token).ConfigureAwait(false))
+            if (collision != DownloadCollision.Unique && await ExistingMatchesAsync(path, transfer, token).ConfigureAwait(false))
+            {
+                _reserved.Add(path);
+                _confirmed.Add(path, transfer);
                 return new(DownloadState.ExistingIdentical, path, "IdenticalExistingContent");
+            }
             if (collision == DownloadCollision.Skip) return new(DownloadState.SkippedExisting, path, "ExistingTarget");
             if (collision == DownloadCollision.Conflict) return new(DownloadState.NameConflict, path, "ExistingTarget");
         }
@@ -73,6 +84,7 @@ internal sealed class DownloadPublication : IDisposable
             return new(DownloadState.PublicationUncertain, path, error.Error.Detail ?? "PublicationUncertain");
         }
         _reserved.Add(target);
+        _confirmed.Add(target, transfer);
         return new(DownloadState.Completed, target, null);
     }
 

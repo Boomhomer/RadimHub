@@ -98,6 +98,7 @@ public sealed class ImageDownloadEngine : IAsyncDisposable
 internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownloadSettings settings, DownloadNetwork network,
     IProgress<ImageDownloadProgress>? progress) : IDisposable
 {
+    internal const long SharedStageLimit = 256L << 20;
     private readonly DownloadNetworkOptions _networkOptions = settings.Network ?? new();
     private readonly ImageProcessingLimits _limits = new()
     {
@@ -142,43 +143,94 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
             }
             using (publication)
             {
-                var processor = new ImageProcessor(_limits);
-                foreach (var wave in jobs.Chunk(_networkOptions.Workers))
-                {
-                    if (publication == null || token.IsCancellationRequested) break;
-                    var completed = new Downloaded?[wave.Length];
-                    try
-                    {
-                        await Task.WhenAll(wave.Select((job, index) => FetchAndStore(job, index))).ConfigureAwait(false);
-                        for (int i = 0; i < wave.Length; i++)
-                            await PublishAsync(wave[i], completed[i]!, publication, token).ConfigureAwait(false);
-
-                        async Task FetchAndStore(Job job, int index) => completed[index] =
-                            await FetchAsync(job, publication, processor, token).ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        for (int i = 0; i < completed.Length; i++)
-                        {
-                            try { completed[i]?.Dispose(); }
-                            catch (IOException error)
-                            {
-                                foreach (var item in wave[i].Items)
-                                {
-                                    string diagnostic = "StagingCleanup: " + DescribeFile(error);
-                                    if (_results[item.Index] is { } current)
-                                        _results[item.Index] = current with { Diagnostic = current.Diagnostic == null ? diagnostic : current.Diagnostic + " · " + diagnostic };
-                                    else Finish(item, DownloadState.FileError, diagnostic);
-                                }
-                            }
-                        }
-                    }
-                }
+                if (publication != null) await ProcessAsync(jobs, publication, token).ConfigureAwait(false);
             }
         }
         foreach (var item in jobs.SelectMany(j => j.Items).Where(item => _results[item.Index] == null))
             Finish(item, DownloadState.Canceled, "BatchCanceled");
         return new(Array.AsReadOnly(_results.Select(item => item!).ToArray()), Summary(), _clock.Elapsed);
+    }
+
+    private async Task ProcessAsync(List<Job> jobs, DownloadPublication publication, CancellationToken token)
+    {
+        var order = jobs.SelectMany(job => job.Items.Select(item => (Job: job, Item: item)));
+        if (settings.GalleryDuplicates == GalleryDuplicatePolicy.SkipIdentical)
+        {
+            var products = order.OrderBy(entry => entry.Item.Index).ToLookup(entry => entry.Item.Product);
+            order = products.SelectMany(product => product.OrderBy(entry => entry.Item.Request.Role switch
+                { ImageRole.Main => 0, ImageRole.Gallery => 1, _ => 2 })
+                .ThenBy(entry => entry.Item.Ordinal).ThenBy(entry => entry.Item.Index));
+        }
+        var ordered = order.ToArray();
+        var processor = new ImageProcessor(_limits);
+        var remaining = jobs.ToDictionary(job => job, job => job.Items.Count);
+        var available = new Dictionary<Job, Downloaded>();
+        int next = 0;
+        long retained = 0;
+        try
+        {
+            foreach (var wave in ordered.Select(entry => entry.Job).Distinct().Chunk(_networkOptions.Workers))
+            {
+                if (token.IsCancellationRequested) break;
+                var files = new Downloaded?[wave.Length];
+                try
+                {
+                    await Task.WhenAll(wave.Select((job, index) => FetchAndStore(job, index))).ConfigureAwait(false);
+                    for (int i = 0; i < wave.Length; i++)
+                    {
+                        var job = wave[i];
+                        var download = files[i]!;
+                        files[i] = null;
+                        if (download.Image == null) Release(job, download);
+                        available.Add(job, download);
+                        retained += download.Temp?.Stream.Length ?? 0;
+                        while (next < ordered.Length && available.TryGetValue(ordered[next].Job, out var ready))
+                        {
+                            var entry = ordered[next++];
+                            await PublishAsync(entry.Job, entry.Item, ready, publication, token).ConfigureAwait(false);
+                            if (--remaining[entry.Job] != 0) continue;
+                            retained -= ready.Temp?.Stream.Length ?? 0;
+                            available.Remove(entry.Job);
+                            Release(entry.Job, ready);
+                        }
+                        if (retained > SharedStageLimit && download.Temp != null)
+                        {
+                            retained -= download.Temp.Stream.Length;
+                            Release(job, download);
+                            download.Image = null;
+                            download.Error = DownloadState.LimitExceeded;
+                            download.Diagnostic = "SharedStageBudget";
+                        }
+                    }
+
+                    async Task FetchAndStore(Job job, int index) => files[index] =
+                        await FetchAsync(job, publication, processor, token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    for (int i = 0; i < files.Length; i++)
+                        if (files[i] is { } file) Release(wave[i], file);
+                }
+            }
+        }
+        finally
+        {
+            foreach (var (job, download) in available) Release(job, download);
+        }
+    }
+
+    private void Release(Job job, Downloaded download)
+    {
+        try { download.Dispose(); }
+        catch (IOException error)
+        {
+            string notice = "StagingCleanup: " + DescribeFile(error);
+            foreach (var item in job.Items)
+                if (_results[item.Index] is { } result)
+                    _results[item.Index] = result with { Diagnostic = result.Diagnostic == null ? notice : result.Diagnostic + " · " + notice };
+            download.Diagnostic = download.Diagnostic == null ? notice : download.Diagnostic + " · " + notice;
+        }
+        finally { download.Temp = null; }
     }
 
     private List<Job> Plan(CancellationToken token)
@@ -293,21 +345,19 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
         return outcome;
     }
 
-    private async Task PublishAsync(Job job, Downloaded data, DownloadPublication publication, CancellationToken token)
+    private async Task PublishAsync(Job job, Item item, Downloaded data, DownloadPublication publication, CancellationToken token)
     {
         var first = job.Items[0];
-        foreach (var item in job.Items)
-        {
             var duplicates = new DownloadDuplicates(item == first ? null : first.Request.Id);
             if (data.Image == null || data.Transfer is not { } transfer)
             {
                 Finish(item, data.Error, data.Diagnostic, data: data, duplicates: duplicates);
-                continue;
+                return;
             }
             if (token.IsCancellationRequested)
             {
                 Finish(item, DownloadState.Canceled, "BatchCanceled", data: data, duplicates: duplicates);
-                continue;
+                return;
             }
             if (!_contents.TryAdd(transfer.Sha256, item)) duplicates = duplicates with { ContentRequest = _contents[transfer.Sha256].Request.Id };
             var gallery = (item.Product, transfer.Sha256);
@@ -316,7 +366,7 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
             {
                 Finish(item, duplicates.UrlRequest != null ? DownloadState.DuplicateUrl : DownloadState.DuplicateContent, "IdenticalGalleryContent",
                     original.OutputPath, data, duplicates with { GalleryRequest = original.RequestId });
-                continue;
+                return;
             }
             var watch = Stopwatch.StartNew();
             try
@@ -333,7 +383,6 @@ internal sealed class DownloadRun(ImageDownloadRequest[] requests, ImageDownload
             { Finish(item, DownloadState.Canceled, "BatchCanceled", data: data, duplicates: duplicates, publication: watch.Elapsed); }
             catch (Exception error) when (FileFailure(error))
             { Finish(item, DownloadState.FileError, DescribeFile(error), data: data, duplicates: duplicates, publication: watch.Elapsed); }
-        }
     }
 
     private void Report(Item item, DownloadState state, long received = 0, long? expected = null) =>

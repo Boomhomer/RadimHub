@@ -30,9 +30,9 @@ internal static class Program
             ("Formats and actual persisted payload", Formats), ("Restricted SVG and byte-for-byte original", Svg),
             ("Network policy, redirects, rebinding, retry and limits", Network), ("Naming and deterministic gallery ordinals", Naming),
             ("URL, SHA and independent product results", Duplicates), ("Publication, collisions and owned cleanup", Publication),
-            ("1,000 controlled requests and cancellation", Measure)
+            ("G6.1 output reservations and gallery priority", Hardening), ("1,000 controlled requests and cancellation", Measure)
         };
-        foreach (var (name, test) in args.Contains("--checks-only") ? suites[..^1] : suites)
+        foreach (var (name, test) in args.Contains("--hardening") ? suites[^2..^1] : args.Contains("--checks-only") ? suites[..^1] : suites)
         {
             var watch = Stopwatch.StartNew();
             string? error = null;
@@ -312,6 +312,56 @@ internal static class Program
         States(await bad.DownloadAsync([Request("a", "a", supplier: "supplier")], root), DownloadState.FileError);
         Need(File.ReadAllText(obstructed) == "no directory" && File.ReadAllText(unrelated) == "retain me", "Foreign file changed");
         Clean(root);
+    }
+
+    private static async Task Hardening()
+    {
+        string reservedRoot = Dir("reserved");
+        Directory.CreateDirectory(reservedRoot);
+        string existing = Path.Combine(reservedRoot, "proof.png");
+        File.WriteAllBytes(existing, Png);
+        using var proofServer = new Handler((uri, _, _) => Task.FromResult(Reply(uri.AbsolutePath == "/different" ? OtherPng() : Png)));
+        await using var proofEngine = new ImageDownloadEngine(new(Collision: DownloadCollision.Overwrite), proofServer);
+        var proof = await proofEngine.DownloadAsync([Request("first", "same", "proof"), Request("also", "same", "PROOF"),
+            Request("later", "different", "pRoOf")], reservedRoot);
+        States(proof, DownloadState.ExistingIdentical, DownloadState.ExistingIdentical, DownloadState.NameConflict);
+        Need(proof.Results[0].Sha256 == proof.Results[1].Sha256 && File.ReadAllBytes(existing).SequenceEqual(Png), "Confirmed file was modified");
+
+        var requests = new[]
+        {
+            Request("shared-other", "a", "other", product: "other"),
+            Request("late-gallery", "a", "same", ImageRole.Gallery, 3, "same"),
+            Request("first-gallery", "b", "same", ImageRole.Gallery, 1, "same"),
+            Request("eventual-main", "c", "same", ImageRole.Main, product: "same"),
+            Request("early-fallback", "b", "blocked", ImageRole.Gallery, 1, "fallback"),
+            Request("later-fallback", "a", "blocked", ImageRole.Gallery, 2, "fallback"),
+            Request("blocked-main", "c", "blocked", ImageRole.Main, product: "fallback")
+        };
+        foreach (int workers in new[] { 1, 4 })
+        {
+            string root = Dir("hardening-" + workers);
+            Directory.CreateDirectory(root);
+            File.WriteAllText(Path.Combine(root, "blocked.png"), "previous content");
+            using var server = new Handler(async (uri, _, token) =>
+            {
+                if (uri.AbsolutePath == "/c") await Task.Delay(20, token);
+                return Reply(Png);
+            });
+            await using var engine = new ImageDownloadEngine(new(Network: new(Workers: workers), GalleryDuplicates: GalleryDuplicatePolicy.SkipIdentical), server);
+            var result = await engine.DownloadAsync(requests, root);
+            States(result, DownloadState.Completed, DownloadState.DuplicateUrl, DownloadState.DuplicateContent,
+                DownloadState.Completed, DownloadState.Completed, DownloadState.DuplicateUrl, DownloadState.NameConflict);
+            Need(result.Results[1].Duplicates.GalleryRequest == "eventual-main" && result.Results[2].Duplicates.GalleryRequest == "eventual-main" &&
+                result.Results[5].Duplicates.GalleryRequest == "early-fallback" && result.Results[4].OutputPath!.EndsWith("blocked_1.png", StringComparison.Ordinal) &&
+                server.Calls.Count == 3 && result.Results.Select(x => x.RequestId).SequenceEqual(requests.Select(x => x.Id)), "Gallery winner or shared transfer order");
+            Clean(root);
+        }
+
+        static byte[] OtherPng()
+        {
+            using var image = new MagickImage(MagickColors.Gold, 32, 24);
+            return image.ToByteArray(MagickFormat.Png);
+        }
     }
 
     private static async Task Measure()
