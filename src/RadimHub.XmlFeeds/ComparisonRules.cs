@@ -257,7 +257,7 @@ internal static class ComparisonRules
 
     internal static string Format(decimal value)=>value.ToString("0.############################",CultureInfo.InvariantCulture);
 
-    private static BigInteger Scaled(decimal d)
+    internal static BigInteger Scaled(decimal d)
     {
         var bits=decimal.GetBits(d);
         var whole=(BigInteger)(uint)bits[0]+((BigInteger)(uint)bits[1]<<32)+((BigInteger)(uint)bits[2]<<64);

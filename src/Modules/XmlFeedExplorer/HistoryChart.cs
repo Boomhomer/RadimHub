@@ -56,10 +56,12 @@ internal sealed class HistoryChart : Control
         decimal low=data.Min(),high=data.Max();
         long start=items.Min(x=>x.Acquired.UtcTicks),end=items.Max(x=>x.Acquired.UtcTicks);
         int u(int value)=>LogicalToDeviceUnits(value);
-        var axes=new Rectangle(u(108),u(20),Math.Max(1,Width-u(134)),Math.Max(1,Height-u(83)));
+        string lowText=HistoryValuePresentation.Significant(low),highText=HistoryValuePresentation.Significant(high);
+        int labelWidth=(int)Math.Ceiling(Math.Max(e.Graphics.MeasureString(lowText,Font).Width,e.Graphics.MeasureString(highText,Font).Width));
+        int left=Math.Max(u(108),labelWidth+u(14));
+        var axes=new Rectangle(left,u(20),Math.Max(1,Width-left-u(26)),Math.Max(1,Height-u(83)));
         using var edge=new Pen(palette.Border);
         using var gap=new Pen(palette.Muted);
-        string lowText=HistoryValuePresentation.Significant(low),highText=HistoryValuePresentation.Significant(high);
         e.Graphics.DrawLine(edge,axes.Left,axes.Top,axes.Right,axes.Top);
         e.Graphics.DrawLine(edge,axes.Left,axes.Bottom,axes.Right,axes.Bottom);
         e.Graphics.DrawLine(edge,axes.Left,axes.Top,axes.Left,axes.Bottom);
@@ -89,8 +91,7 @@ internal sealed class HistoryChart : Control
                     e.Graphics.DrawLine(gap,x-u(3),y+u(3),x+u(3),y-u(3));
                     previous=null;segment=null;continue;
                 }
-                double span=(double)high-(double)low;
-                float yValue=axes.Bottom-(span==0?.5f:(float)(((double)number-(double)low)/span))*axes.Height;
+                float yValue=axes.Bottom-(float)HistoryChartScale.Position(number,low,high)*axes.Height;
                 var xy=new PointF(x,yValue);
                 bool conditional=point.Conditional || observed.Value.Cell.Conditional;
                 if(previous is {} earlier && segment==observed.Segment) e.Graphics.DrawLine(conditional?conditionalStroke:stroke,earlier,xy);

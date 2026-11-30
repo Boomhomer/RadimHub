@@ -63,7 +63,8 @@ public sealed partial class HistorySession : IAsyncDisposable
                 var origin=search.Origin(g.Index.Identity,cancellation);
                 var coverage=new ReadOnlyDictionary<Guid,QualityFieldCoverage>(fields.ToDictionary(id=>id,
                     id=>AnalyticalFields.Coverage(origin,schema[id],schema)));
-                return new HistorySource(g,origin,coverage,origin.Definition.RecordPath!=null);
+                return new HistorySource(g,origin,coverage,origin.Definition.RecordPath!=null)
+                    {IdentityFieldsCovered=keys.All(id=>coverage[id]==QualityFieldCoverage.Indexed)};
             }).ToArray(),fields,valueFields,title,budget,progress,cancellation);
             return history;
         }
@@ -229,7 +230,12 @@ public sealed partial class HistorySession : IAsyncDisposable
         bool complete=sources.All(s=>s.Complete) && inputLimit==null && resultLimit==null;
         long? net=complete && compatibility==HistoryIdentityCompatibility.Compatible && counts[3]==0 && counts[4]==0?counts[0]-counts[1]:null;
         Summary=new(sources[0].Scanned,sources[1].Scanned,before,after,identities,counts[0],counts[1],counts[2],counts[3],counts[4],
-            sources.Sum(s=>s.Missing+s.Ambiguous+s.Limited),net,before==0 || net==null?null:100m*net.Value/before,compatibility,sameSource,inputLimit,resultLimit);
+            sources.Sum(s=>s.Missing+s.Ambiguous+s.Limited),net,before==0 || net==null?null:100m*net.Value/before,compatibility,sameSource,inputLimit,resultLimit)
+        {
+            Evidence=new(inputLimit==null && resultLimit==null,sources.All(s=>s.Searchable && s.Exhausted),
+                sources.All(s=>s.Generation.Available),sources.All(s=>s.Complete),
+                compatibility==HistoryIdentityCompatibility.Compatible,resultLimit==null)
+        };
         TemporaryBytes=temporary.Bytes;
         progress?.Report(Summary.LowerBound?ComparisonStage.Partial:ComparisonStage.Complete);
 

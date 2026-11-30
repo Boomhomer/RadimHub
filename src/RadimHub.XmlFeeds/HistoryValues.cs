@@ -113,7 +113,7 @@ internal static class HistoricalValues
         };
     }
 
-    private static HistoryValueCause Cause(SemanticField field,HistoryValueState state,bool sameSource,bool sameMap,
+    internal static HistoryValueCause Cause(SemanticField field,HistoryValueState state,bool sameSource,bool sameMap,
         HistoryValueSide first,HistoryValueSide second,bool sameSelector,bool asSet)
     {
         if(state is HistoryValueState.Incomparable or HistoryValueState.Unindexed or HistoryValueState.Ambiguous)
@@ -121,7 +121,8 @@ internal static class HistoricalValues
         if(state==HistoryValueState.Incomplete) return HistoryValueCause.Uncertain;
         if(state is not (HistoryValueState.Changed or HistoryValueState.NewlyAvailable or HistoryValueState.NoLongerAvailable))
             return HistoryValueCause.None;
-        bool complete=(first.OriginalCoverage|second.OriginalCoverage)==QualityValueCoverage.Complete;
+        const QualityValueCoverage incomplete=QualityValueCoverage.Truncated|QualityValueCoverage.Omitted|QualityValueCoverage.Unknown;
+        bool complete=((first.OriginalCoverage|second.OriginalCoverage)&incomplete)==0;
         bool different=complete && !(asSet?first.Original.ToHashSet(StringComparer.Ordinal).SetEquals(second.Original):
             first.Original.SequenceEqual(second.Original,StringComparer.Ordinal));
         if(sameSource)

@@ -227,7 +227,7 @@ internal sealed partial class HistorySection : ExplorerSectionView
             token.ThrowIfCancellationRequested();
             coverage.SetRows(session.Sources.ToArray());
             var s=session.Summary;
-            string K(long value)=>(s.LowerBound?"≥ ":"")+N(value);
+            string K(long value)=>N(value);
             summary.Text=$"Záznamy přečteny {N(s.BeforeRecords)} → {N(s.AfterRecords)}   ·   Identity {K(s.Identities)}"+
                 $" ({K(s.BeforeIdentities)} → {K(s.AfterIdentities)})   ·   Záznamy bez klíče {N(s.Unusable)}\n"+
                 $"Přidané {K(s.Added)}   ·   Odebrané {K(s.Removed)}   ·   Zachované {K(s.Retained)}   ·   Nejednoznačné {K(s.Ambiguous)}   ·   Neověřitelné {K(s.Unverified)}"+
@@ -237,6 +237,7 @@ internal sealed partial class HistorySection : ExplorerSectionView
                 summary.Text=$"Přečtené záznamy {N(s.BeforeRecords)} → {N(s.AfterRecords)}   ·   Identit {K(s.Identities)}   ·   {Compatibility(s.Compatibility)}"+
                     (s.SameSource?"   ·   Stejný obsah zdroje":"");
             else chart.ShowSummary(s);
+            if(s.LowerBound) summary.Text+="\nNeúplná evidence sortimentu: počty se vztahují pouze k dostupným vyhodnoceným identitám.";
             await Apply(token);
         }
         catch {await ReleaseRun();throw;}
@@ -261,6 +262,7 @@ internal sealed partial class HistorySection : ExplorerSectionView
         page=number;resultNext=data.Next;
         if(resultNext!=null && cursors.Count==number+1) cursors.Add(resultNext);
         status.Text=$"Strana {page+1} · {N(data.Rows.Count)} identit"+
+            (run.Summary.LowerBound?" · Neúplná evidence sortimentu":"")+
             (run.Summary.InputLimit is string input?" · Omezený vstup ("+Limit(input)+")":"")+
             (run.Summary.ResultLimit is string result?" · Omezený výsledek ("+Limit(result)+")":"");
     }

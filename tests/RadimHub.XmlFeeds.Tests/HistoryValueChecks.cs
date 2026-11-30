@@ -6,6 +6,25 @@ using static Checks;
 
 internal static partial class HistoryChecks
 {
+    private static void CheckCauses(SemanticField field,HistoryValueChange change)
+    {
+        That(change is {State:HistoryValueState.NewlyAvailable,Cause:HistoryValueCause.Source},
+            "observed empty to nonempty is a source change with matching mapping");
+        HistoryValueCause Cause(HistoryValueSide before,bool sameMap=true,bool sameSource=false)=>
+            HistoricalValues.Cause(field,HistoryValueState.NewlyAvailable,sameSource,sameMap,before,change.After,true,false);
+        That(Cause(change.Before with {Original=[],OriginalCoverage=QualityValueCoverage.Missing})==HistoryValueCause.Source,
+            "documented absence also supplies complete evidence");
+        That(HistoricalValues.Cause(field,HistoryValueState.NoLongerAvailable,false,true,change.After,change.Before,true,false)
+            ==HistoryValueCause.Source,"nonempty to documented empty is also a source change");
+        foreach(var flag in new[]{QualityValueCoverage.Truncated,QualityValueCoverage.Omitted,QualityValueCoverage.Unknown})
+            That(Cause(change.Before with {OriginalCoverage=QualityValueCoverage.Empty|flag})==HistoryValueCause.Uncertain,
+                "empty flag cannot hide incomplete evidence: "+flag);
+        That(Cause(change.Before,false)==HistoryValueCause.Both && Cause(change.Before,false,true)==HistoryValueCause.Interpretation,
+            "simultaneous mapping change is not classified as source-only");
+        That(HistoricalValues.Cause(field,HistoryValueState.NewlyAvailable,false,false,change.Before,change.After,false,false)
+            ==HistoryValueCause.Uncertain,"changed selector does not prove that raw values have the same meaning");
+    }
+
     internal static async Task Values(string root,WorkerClient worker)
     {
         var f=new Fixture(root,worker);

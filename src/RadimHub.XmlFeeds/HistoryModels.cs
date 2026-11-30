@@ -22,13 +22,22 @@ public sealed record HistoryRequest(Guid Feed,Guid Before,Guid After,HistoryIden
 public sealed record HistorySource(HistoryGeneration Generation,SearchOrigin Origin,IReadOnlyDictionary<Guid,QualityFieldCoverage> Fields,
     bool Searchable,bool Exhausted=false,long Scanned=0,long Missing=0,long Ambiguous=0,long Limited=0,long Repeated=0)
 {
-    public bool Complete=>Searchable && Exhausted && Missing==0 && Ambiguous==0 && Limited==0;
+    public bool IdentityFieldsCovered {get;init;}=true;
+    public bool Complete=>Searchable && Exhausted && IdentityFieldsCovered && Missing==0 && Ambiguous==0 && Limited==0;
+}
+// Evidence concerns these two pinned indexes, not the continuity of the acquisition timeline.
+public sealed record HistoryEvidence(bool ComputationComplete,bool InputsComplete,bool GenerationsAvailable,
+    bool IdentityCoverageComplete,bool MappingCompatible,bool ResultsComplete)
+{
+    public bool Complete=>ComputationComplete && InputsComplete && GenerationsAvailable &&
+        IdentityCoverageComplete && MappingCompatible && ResultsComplete;
 }
 public sealed record HistorySummary(long BeforeRecords,long AfterRecords,long BeforeIdentities,long AfterIdentities,long Identities,
     long Added,long Removed,long Retained,long Ambiguous,long Unverified,long Unusable,long? Net,decimal? Percent,
     HistoryIdentityCompatibility Compatibility,bool SameSource,string? InputLimit,string? ResultLimit)
 {
-    public bool LowerBound=>InputLimit!=null || ResultLimit!=null;
+    public HistoryEvidence Evidence {get;init;}=new(false,false,false,false,false,false);
+    public bool LowerBound=>!Evidence.Complete;
 }
 public sealed record HistoryRow(string Cursor,string Identity,string? Name,Guid? NameGeneration,long Before,long After,
     HistoryComparisonState State,bool Conditional,bool Complete,int ValueChanges=0,int UncertainValues=0);
