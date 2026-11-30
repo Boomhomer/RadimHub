@@ -14,6 +14,9 @@ public static class ExportWriter
     private const string Rel="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private static readonly CultureInfo Invariant=CultureInfo.InvariantCulture;
 
+    public static Task<ExportPreview> PreviewAsync(ExportSource source,ExportProfile profile,CancellationToken cancellation=default)=>
+        ExportProjection.Preview(source,profile,cancellation);
+
     public static async Task<ExportResult> WriteAsync(ExportSource source,ExportProfile profile,string target,
         ExportCollision collision=ExportCollision.Ask,IProgress<ExportProgress>? progress=null,CancellationToken cancellation=default)
     {
@@ -27,66 +30,52 @@ public static class ExportWriter
         string extra=Path.Combine(parent,".radimhub-"+token+".values"),proof=Path.Combine(parent,".radimhub-"+token+".proof");
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(cancellation);deadline.CancelAfter(TimeSpan.FromMinutes(5));
         var ct=deadline.Token;long rows=0,cells=0,diagnostics=0;
+        var ownedFiles=new List<string>(3);
         progress?.Report(new(ExportStage.Preparing,0,source.Count));
         try
         {
-            using(var output=new FileStream(temporary,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,65536))
-            using(var extraStream=new FileStream(extra,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None))
-            using(var proofStream=new FileStream(proof,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None))
-            using(var extraWriter=new StreamWriter(extraStream,new UTF8Encoding(false),65536,leaveOpen:true))
-            using(var proofWriter=new StreamWriter(proofStream,new UTF8Encoding(false),65536,leaveOpen:true))
+            using(var output=OpenOwned(temporary))
+            using(var extraStream=profile.Format==ExportFormat.Xlsx && (profile.LongText==ExportLongText.LinkedSheet ||
+                profile.Fields.Any(f=>f.Multiple==ExportMultiple.Sheet))?OpenOwned(extra):null)
+            using(var proofStream=profile.Format==ExportFormat.Xlsx && profile.Provenance?OpenOwned(proof):null)
+            using(var extraWriter=extraStream==null?null:new StreamWriter(extraStream,new UTF8Encoding(false),65536,leaveOpen:true))
+            using(var proofWriter=proofStream==null?null:new StreamWriter(proofStream,new UTF8Encoding(false),65536,leaveOpen:true))
             {
                 ZipArchive? zip=profile.Format==ExportFormat.Xlsx?new(output,ZipArchiveMode.Create,leaveOpen:true):null;
                 XmlWriter? xml=null;StreamWriter? csv=null;
-                var headings=profile.Fields.SelectMany(f=>f.Multiple==ExportMultiple.Columns?
-                    Enumerable.Range(1,f.Occurrences).Select(i=>f.Header+" "+i):[f.Header]).Append("Diagnostika / úplnost").ToArray();
+                var projection=new ExportProjection(source,profile);
+                var headerCells=projection.Headers();
+                var headings=headerCells.Select(h=>h.Text!).ToArray();
                 try
                 {
                     if(zip!=null) xml=StartSheet(zip,"xl/worksheets/sheet1.xml",headings,profile);
                     else csv=new(output,new UTF8Encoding(profile.Bom),65536,leaveOpen:true);
-                    if(profile.Header) WriteRow(headings.Select(h=>new ExportValue(h)).ToArray(),0);
+                    if(profile.Header) WriteRow(headerCells,0);
                     progress?.Report(new(ExportStage.Reading,0,source.Count));
                     await foreach(var row in source.Read(ct).WithCancellation(ct).ConfigureAwait(false))
                     {
                         ct.ThrowIfCancellationRequested();if(++rows>RowBudget) throw new InvalidDataException("ExportRowBudget");
-                        if(row.Id.Length>16384) throw new InvalidDataException("ExportIdentityBudget");
-                        long rowBytes=0;
-                        var notes=new List<string>();if(source.Diagnostic!=null) notes.Add(source.Diagnostic);if(row.Diagnostic!=null) notes.Add(row.Diagnostic);
-                        var values=new List<ExportValue>();
-                        foreach(var f in profile.Fields)
+                        var projected=projection.Row(row,attachment=>Spill(attachment,
+                            (attachment.Kind==ExportAttachmentKind.Values?extraWriter:proofWriter)!));
+                        diagnostics+=projected.Diagnostics;
+                        WriteRow(projected.Cells,rows);
+                        if(rows%64==0)
                         {
-                            var original=row.Values.GetValueOrDefault(f.Id)??new(null);
-                            if(original.Diagnostic!=null) notes.Add(f.Header+": "+original.Diagnostic);
-                            var many=f.Raw?original.Original??original.Values??(original.Text==null?[]:[original.Text]):original.Values??(original.Text==null?[]:[original.Text]);
-                            if(many.Any(v=>v?.Length>ValueBudget) || many.Length>4096) throw new InvalidDataException("ExportValueBudget");
-                            rowBytes+=many.Sum(s=>(long)(s?.Length??0)*2);if(rowBytes>8L<<20)throw new InvalidDataException("ExportRowMemoryBudget");
-                            if(f.Multiple==ExportMultiple.Sheet && many.Length>0)
-                            {
-                                for(int i=0;i<many.Length;i++) Spill(row.Id,f.Id,i+1,many[i]??"",extraWriter);
-                                values.Add(new($"Výskyty: {many.Length} · řádek {row.Id}"));
-                            }
-                            else if(f.Multiple==ExportMultiple.Columns)
-                            {
-                                if(many.Length>f.Occurrences) throw new InvalidDataException("ExportOccurrenceLimit");
-                                for(int i=0;i<f.Occurrences;i++) values.Add(Prepare(i<many.Length?many[i]:null,f,row.Id,notes));
-                            }
-                            else values.Add(Prepare(many.Length==0?null:string.Join(f.Separator,many),f,row.Id,notes));
-                            if(profile.Provenance && original.Provenance!=null) Spill(row.Id,f.Id,0,original.Provenance,proofWriter);
+                            progress?.Report(new(ExportStage.Writing,rows,source.Count));
+                            await FlushAttachments();
                         }
-                        values.Add(new(string.Join(" · ",notes.Distinct(StringComparer.Ordinal))));diagnostics+=notes.Count;
-                        WriteRow(values.ToArray(),rows);
-                        if(rows%64==0) {progress?.Report(new(ExportStage.Writing,rows,source.Count));await extraWriter.FlushAsync(ct);await proofWriter.FlushAsync(ct);}
-                        if(output.Length>FileBudget || extraStream.Length+proofStream.Length>SpoolBudget) throw new InvalidDataException("ExportStorageBudget");
+                        if(output.Length>FileBudget || (extraStream?.Length??0)+(proofStream?.Length??0)>SpoolBudget)
+                            throw new InvalidDataException("ExportStorageBudget");
                     }
                     if(xml!=null) {EndSheet(xml,headings.Length,rows+(profile.Header?1:0),profile);xml.Dispose();xml=null;}
                     if(csv!=null) {await csv.FlushAsync(ct);csv.Dispose();csv=null;}
-                    await extraWriter.FlushAsync(ct);await proofWriter.FlushAsync(ct);
+                    await FlushAttachments();
                     progress?.Report(new(ExportStage.Finalizing,rows,source.Count));
                     if(zip!=null)
                     {
                         var names=new List<string>{"Výsledky"};
-                        if(extraStream.Length>0) {extraStream.Position=0;names.Add("Výskyty");WriteSpool(extraStream,names.Count);}
-                        if(proofStream.Length>0) {proofStream.Position=0;names.Add("Provenance");WriteSpool(proofStream,names.Count);}
+                        if(extraStream is {Length:>0}) {extraStream.Position=0;names.Add("Výskyty");WriteSpool(extraStream,names.Count);}
+                        if(proofStream is {Length:>0}) {proofStream.Position=0;names.Add("Provenance");WriteSpool(proofStream,names.Count);}
                         if(profile.Information)
                         {
                             names.Add("Informace");using var info=StartSheet(zip,$"xl/worksheets/sheet{names.Count}.xml",["Vlastnost","Hodnota"],profile);
@@ -103,30 +92,21 @@ public static class ExportWriter
                     {
                         cells+=value.Length;if(cells>CellBudget) throw new InvalidDataException("ExportCellBudget");
                         if(xml!=null) SheetRow(xml,value,index+(profile.Header?1:0),profile.Wrap);
-                        else csv!.WriteLine(string.Join(profile.Delimiter,value.Select(v=>Csv(v,profile.SafeCsv))));
+                        else csv!.WriteLine(string.Join(profile.Delimiter,value.Select(Csv)));
                     }
-                    ExportValue Prepare(string? value,ExportField field,string id,List<string> notes)
+                    async Task FlushAttachments()
                     {
-                        var type=field.Type;
-                        if(type==ExportCellType.Number && value!=null && !SafeNumber(value))
-                        {type=ExportCellType.Text;notes.Add(field.Header+": NumberStoredAsText");}
-                        if(profile.Format==ExportFormat.Xlsx && value!=null && (value.Length>32767 || value.Count(c=>c=='\n')>253))
-                        {
-                            if(profile.LongText==ExportLongText.Reject) throw new InvalidDataException("XlsxCellLimitChooseLinkedSheetOrCsv");
-                            if(profile.LongText==ExportLongText.Truncate) {value=SafeChunk(value,0,Math.Min(32700,value.Length));notes.Add(field.Header+": ExplicitlyTruncated");}
-                            else {Spill(id,field.Id,1,value,extraWriter);value="Dlouhá hodnota: list Výskyty · řádek "+id;notes.Add(field.Header+": LinkedLongValue");}
-                        }
-                        if(profile.Format==ExportFormat.Csv && profile.SafeCsv && type==ExportCellType.Text && value!=null && Dangerous(value))
-                        {value="'"+value;notes.Add(field.Header+": CsvTextProtected");}
-                        if(profile.Format==ExportFormat.Csv && type==ExportCellType.Number && profile.DecimalComma) value=value?.Replace('.',',');
-                        return new(value,type);
+                        if(extraWriter!=null) await extraWriter.FlushAsync(ct);
+                        if(proofWriter!=null) await proofWriter.FlushAsync(ct);
                     }
-                    void Spill(string id,string field,int occurrence,string text,StreamWriter writer)
+                    void Spill(ExportAttachment attachment,StreamWriter writer)
                     {
+                        string text=attachment.Text;
                         int part=0;for(int start=0;start<Math.Max(1,text.Length);)
                         {
-                            string chunk=SafeChunk(text,start,Math.Min(16000,text.Length-start));
-                            writer.WriteLine(JsonSerializer.Serialize(new[]{id,field,occurrence.ToString(Invariant),(++part).ToString(Invariant),chunk}));
+                            ct.ThrowIfCancellationRequested();
+                            string chunk=ExportProjection.SafeChunk(text,start,Math.Min(16000,text.Length-start));
+                            writer.WriteLine(JsonSerializer.Serialize(new[]{attachment.Row,attachment.Field,attachment.Occurrence.ToString(Invariant),(++part).ToString(Invariant),chunk}));
                             if(writer.BaseStream.Length>SpoolBudget)throw new InvalidDataException("ExportSpoolBudget");
                             if(chunk.Length==0)break;start+=chunk.Length;
                         }
@@ -147,12 +127,20 @@ public static class ExportWriter
             ct.ThrowIfCancellationRequested();
             if(collision==ExportCollision.Unique) target=Unique(target);
             File.Move(temporary,target,collision==ExportCollision.Overwrite);
+            ownedFiles.Remove(temporary);
             var result=new ExportResult(target,rows,cells,new FileInfo(target).Length,diagnostics);
             progress?.Report(new(ExportStage.Complete,rows,source.Count));return result;
         }
         catch(OperationCanceledException) {progress?.Report(new(ExportStage.Canceled,rows,source.Count));throw;}
         catch {progress?.Report(new(ExportStage.Error,rows,source.Count));throw;}
-        finally {foreach(var owned in new[]{temporary,extra,proof}) if(File.Exists(owned)) File.Delete(owned);}
+        finally {foreach(var owned in ownedFiles) File.Delete(owned);}
+
+        FileStream OpenOwned(string path)
+        {
+            var stream=new FileStream(path,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,65536);
+            ownedFiles.Add(path);
+            return stream;
+        }
     }
 
     private static string Unique(string target)
@@ -160,19 +148,7 @@ public static class ExportWriter
         for(int i=0;i<10000;i++){string path=i==0?target:Path.Combine(parent,$"{name} ({i}){extension}");if(!File.Exists(path))return path;}throw new IOException("ExportNameLimit");}
     public static bool SafeNumber(string value)=>ComparisonRules.Parse(value,out _) &&
         value.TrimStart('-','+').Replace(".","",StringComparison.Ordinal).TrimStart('0').Length<=15;
-    private static bool Dangerous(string value)
-    {
-        string normalized=value.Normalize(NormalizationForm.FormKC);
-        foreach(var r in normalized.EnumerateRunes())
-        {var category=Rune.GetUnicodeCategory(r);if(Rune.IsWhiteSpace(r) || category is UnicodeCategory.Control or UnicodeCategory.Format)continue;
-            return r.Value is '=' or '+' or '-' or '@';}return false;
-    }
-    private static string Csv(ExportValue value,bool safe)
-    {if(value.Text==null)return "";string text=value.Text;if(safe && value.Type!=ExportCellType.Number && Dangerous(text))text="'"+text;
-        return "\""+text.Replace("\"","\"\"",StringComparison.Ordinal)+"\"";}
-    private static string SafeChunk(string value,int start,int length)
-    {int lines=0;for(int i=start;i<start+length;i++)if(value[i]=='\n' && ++lines>250){length=i-start;break;}
-        if(length>0 && start+length<value.Length && char.IsHighSurrogate(value[start+length-1]))length--;return value.Substring(start,length);}
+    private static string Csv(ExportValue value)=>value.Text==null?"":"\""+value.Text.Replace("\"","\"\"",StringComparison.Ordinal)+"\"";
     private static XmlWriter Writer(Stream stream)=>XmlWriter.Create(stream,new(){Encoding=new UTF8Encoding(false),CloseOutput=true,NewLineHandling=NewLineHandling.Entitize});
     private static XmlWriter StartSheet(ZipArchive zip,string path,string[] headings,ExportProfile profile)
     {
@@ -195,7 +171,7 @@ public static class ExportWriter
             if(v.Text!=null)
             {
                 if(v.Text.Length>32767 || v.Text.Count(c=>c=='\n')>253)throw new InvalidDataException("XlsxCellLimitChooseLinkedSheetOrCsv");
-                bool number=v.Type==ExportCellType.Number && SafeNumber(v.Text);bool boolean=v.Type==ExportCellType.Boolean && bool.TryParse(v.Text,out _);
+                bool number=v.Type==ExportCellType.Number;bool boolean=v.Type==ExportCellType.Boolean;
                 xml.WriteAttributeString("t",number?"n":boolean?"b":"inlineStr");
                 if(number || boolean) xml.WriteElementString("v",boolean?(bool.Parse(v.Text)?"1":"0"):v.Text);
                 else {xml.WriteStartElement("is");xml.WriteStartElement("t");xml.WriteAttributeString("xml","space",null,"preserve");xml.WriteString(XmlText(v.Text));xml.WriteEndElement();xml.WriteEndElement();}

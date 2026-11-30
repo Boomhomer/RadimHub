@@ -86,7 +86,9 @@ public static partial class StartupHook
                 await CapturePolish(form,"07-nahled-exportu");
                 Find<TextBox>(form,"ExportPath").Text=xlsx;Click(form,"ExportRun");
                 await Until(()=>File.Exists(xlsx) && Find<Label>(form,"ExportStatus").Text.Contains("Dokončeno",StringComparison.Ordinal),"UI XLSX actually completed");
-                Choose(Find<ComboBox>(form,"ExportFormat"),"Csv");Find<TextBox>(form,"ExportPath").Text=csv;Click(form,"ExportRun");
+                Choose(Find<ComboBox>(form,"ExportFormat"),"Csv");
+                Find<CheckBox>(form,"ExportInformation").Checked=false;
+                Find<TextBox>(form,"ExportPath").Text=csv;Click(form,"ExportRun");
                 await Until(()=>File.Exists(csv) && Find<Label>(form,"ExportStatus").Text.Contains("Dokončeno",StringComparison.Ordinal),"UI CSV actually completed");
                 string canceled=Path.Combine(output,"ui-canceled.csv");Find<TextBox>(form,"ExportPath").Text=canceled;
                 Click(form,"ExportRun");Click(form,"ExportCancel");

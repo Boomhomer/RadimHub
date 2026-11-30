@@ -27,7 +27,7 @@ internal static class EnrichmentExportMeasure
         var source=ExportSources.Enrichment(run);var profile=ExportProfiles.Default(source);
         string xlsx=Path.Combine(root,"measure.xlsx"),csv=Path.Combine(root,"measure.csv");
         clock.Restart();var xlsxResult=await run.WithExport(ct=>ExportWriter.WriteAsync(source,profile,xlsx,cancellation:ct));double xlsxMs=clock.Elapsed.TotalMilliseconds;
-        clock.Restart();var csvResult=await run.WithExport(ct=>ExportWriter.WriteAsync(source,profile with {Format=ExportFormat.Csv},csv,cancellation:ct));double csvMs=clock.Elapsed.TotalMilliseconds;
+        clock.Restart();var csvResult=await run.WithExport(ct=>ExportWriter.WriteAsync(source,profile with {Format=ExportFormat.Csv,Information=false},csv,cancellation:ct));double csvMs=clock.Elapsed.TotalMilliseconds;
         That(xlsxResult.Rows==10_000 && csvResult.Rows==10_000 && next.Rows[0].Position==65,"entire result exports all pages");
         var selected=ExportSources.Enrichment(run,selected:[1,10000]);var selectedResult=await ExportWriter.WriteAsync(selected,ExportProfiles.Default(selected),Path.Combine(root,"selected.xlsx"));
         That(selectedResult.Rows==2,"selected rows are independent of the current page");

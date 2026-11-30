@@ -18,11 +18,11 @@ internal static class ExportCenter
         var sep=ExplorerUi.Choice("ExportDelimiter","Oddělovač CSV");sep.Items.AddRange(["Středník","Čárka","Tabulátor"]);sep.SelectedIndex=0;
         var longText=ExplorerUi.Choice("ExportLongText","Dlouhé hodnoty");longText.Items.AddRange(Enum.GetNames<ExportLongText>());longText.SelectedIndex=0;
         var bom=new FluentCheckBox{Text="UTF-8 BOM",Checked=true,AutoSize=true};var safe=new FluentCheckBox{Text="Bezpečné CSV pro Excel",Checked=true,AutoSize=true};
-        var comma=new FluentCheckBox{Text="Desetinná čárka CSV",Checked=true,AutoSize=true};var provenance=new FluentCheckBox{Text="List provenance",AutoSize=true};
-        var info=new FluentCheckBox{Text="List informací",Checked=true,AutoSize=true};var wrap=new FluentCheckBox{Text="Zalamovat text XLSX",AutoSize=true};
+        var comma=new FluentCheckBox{Text="Desetinná čárka CSV",Checked=true,AutoSize=true};var provenance=new FluentCheckBox{Name="ExportProvenance",Text="Přidat provenanci",AutoSize=true};
+        var info=new FluentCheckBox{Name="ExportInformation",Text="List Informace (XLSX)",Checked=true,AutoSize=true};var wrap=new FluentCheckBox{Text="Zalamovat text XLSX",AutoSize=true};
         var header=new FluentCheckBox{Text="Záhlaví",Checked=true,AutoSize=true};var freeze=new FluentCheckBox{Text="Ukotvit záhlaví",Checked=true,AutoSize=true};
         var autofilter=new FluentCheckBox{Text="Automatický filtr",Checked=true,AutoSize=true};
-        var status=ExplorerUi.Label("CSV neobsahuje typy buněk. Běžné otevření v Excelu nemusí zachovat počáteční nuly. Pro typy použijte XLSX.");status.Name="ExportStatus";
+        var status=ExplorerUi.Label("");status.Name="ExportStatus";
         var path=ExplorerUi.TextBox("ExportPath",maxLength:8192);path.Dock=DockStyle.Fill;
         // Editable column schemas need native typed grid cells, unavailable in shared Fluent controls.
         var grid=new DataGridView{Name="ExportColumns",AccessibleName="Výběr a pořadí exportních sloupců",Dock=DockStyle.Fill,
@@ -40,7 +40,8 @@ internal static class ExportCenter
         var tabs=MappingTabs("ExportTabs","Exportní profil a náhled");
         var colActions=ExplorerUi.Actions();Button(colActions,"Výše","ExportColumnUp",()=>MoveRow(-1));Button(colActions,"Níže","ExportColumnDown",()=>MoveRow(1));
         tabs.TabPages.Add(ExplorerUi.Tab("Profil a sloupce",ExplorerUi.Rows((colActions,false),(grid,true))));
-        tabs.TabPages.Add(ExplorerUi.Tab("Náhled",preview));
+        var previewNote=ExplorerUi.Label("Náhled ukazuje prvních pět řádků. Další řádky mohou obsahovat hodnoty, které se nevejdou do zvoleného formátu.");
+        tabs.TabPages.Add(ExplorerUi.Tab("Náhled",ExplorerUi.Rows((previewNote,false),(preview,true))));
         var options=ExplorerUi.Actions();foreach(var box in new Control[]{bom,safe,comma,header,provenance,info,freeze,autofilter,wrap}) options.Controls.Add(box);
         var form=ExplorerUi.FormFields();ExplorerUi.Field(form,"Rozsah",source);ExplorerUi.Field(form,"Profil",profiles);
         ExplorerUi.Field(form,"Název profilu",profileName);ExplorerUi.Field(form,"Formát",format);ExplorerUi.Field(form,"CSV oddělovač",sep);
@@ -50,6 +51,16 @@ internal static class ExportCenter
         void Advanced(){options.Visible=advanced.Checked;foreach(int row in new[]{4,5})foreach(int column in new[]{0,1})
             if(form.GetControlFromPosition(column,row) is {} control)control.Visible=advanced.Checked;}
         advanced.CheckedChanged+=(_,_)=>Advanced();Advanced();
+        var formatHint=ExplorerUi.Label("");formatHint.Name="ExportFormatHint";
+        void ExplainFormat()
+        {
+            bool csv=format.SelectedIndex==1;
+            formatHint.Text=csv?"CSV ukládá provenanci ve sloupci JSON. Běžné otevření v Excelu může odstranit počáteční nuly."+
+                (info.Checked?" V rozšířeném nastavení vypněte list Informace.":""):"XLSX ukládá provenanci na samostatný list.";
+        }
+        format.SelectedIndexChanged+=(_,_)=>ExplainFormat();
+        info.CheckedChanged+=(_,_)=>ExplainFormat();
+        ExplainFormat();
         var cancel=CancellationTokenSource.CreateLinkedTokenSource(lifetime);string? completed=null;
         ExportSource Current()=>scopes[(string)source.SelectedItem!];
         ExportProfile ReadProfile()
@@ -81,14 +92,31 @@ internal static class ExportCenter
         Button(profileActions,"Výchozí profil","ExportResetProfile",()=>Apply(ExportProfiles.Default(Current())));
         Button(profileActions,"Import JSON…","ExportImportProfile",()=>{using var file=new OpenFileDialog{Filter="Exportní profil|*.json"};
             if(file.ShowDialog(window)==DialogResult.OK){if(new FileInfo(file.FileName).Length>512<<10)throw new InvalidDataException("ExportProfileBudget");
-                var p=ExportProfiles.FromJson(File.ReadAllText(file.FileName));Apply(p);status.Text="Profil otevřen. Chybějící pole opravte před exportem.";}});
+                var p=ExportProfiles.FromJson(File.ReadAllText(file.FileName),forEditing:true);Apply(p);status.Text="Profil otevřen. Chybějící pole opravte před exportem.";}});
         Button(profileActions,"Export JSON…","ExportExportProfile",()=>{using var file=new SaveFileDialog{Filter="Exportní profil|*.json",DefaultExt="json"};
             if(file.ShowDialog(window)==DialogResult.OK)File.WriteAllText(file.FileName,ExportProfiles.ToJson(ReadProfile()));});
         Button(profileActions,"Obnovit náhled","ExportPreviewRun",()=>Start(async ()=>
         {
-            var p=ReadProfile();ExportProfiles.Validate(p,Current());preview.Columns.Clear();foreach(var f in p.Fields)preview.Columns.Add(f.Id,f.Header);
-            int count=0;await foreach(var row in Current().Read(cancel.Token)){preview.Rows.Add(p.Fields.Select(f=>(object)(row.Values.GetValueOrDefault(f.Id)?.Text??
-                string.Join(f.Separator,row.Values.GetValueOrDefault(f.Id)?.Values??[]))).ToArray());if(++count==5)break;}tabs.SelectedIndex=1;
+            var p=ReadProfile();
+            var selectedSource=Current();
+            var token=cancel.Token;
+            var projected=await Task.Run(()=>ExportWriter.PreviewAsync(selectedSource,p,token),token);
+            preview.Columns.Clear();
+            for(int i=0;i<projected.Headers.Length;i++)
+            {
+                int column=preview.Columns.Add("preview-"+i,projected.Headers[i]);
+                bool diagnostic=i==projected.Headers.Length-1;
+                preview.Columns[column].Width=diagnostic?540:140;
+                if(diagnostic)preview.Columns[column].DefaultCellStyle.WrapMode=DataGridViewTriState.True;
+            }
+            foreach(var row in projected.Rows)
+            {
+                var line=preview.Rows[preview.Rows.Add(row.Select(v=>(object)(v.Text??"")).ToArray())];
+                line.Height=Math.Max(line.Height,preview.Font.Height*3+8);
+                for(int i=0;i<row.Length-1;i++)line.Cells[i].ToolTipText=row[i].Type.ToString();
+            }
+            tabs.SelectedIndex=1;
+            status.Text="Náhled je připravený.";
         }));
         var actions=ExplorerUi.Actions();
         Button(actions,"Vybrat soubor…","ExportBrowse",()=>{using var file=new SaveFileDialog{Filter=format.SelectedIndex==0?"Excel|*.xlsx":"CSV|*.csv",DefaultExt=format.SelectedIndex==0?"xlsx":"csv"};
@@ -111,7 +139,7 @@ internal static class ExportCenter
         Button(actions,"Zavřít","ExportClose",window.Close);
         window.FormClosing+=(_,e)=>{if(!pending.IsCompleted){closeRequested=true;cancel.Cancel();e.Cancel=true;}};
         using var registration=lifetime.Register(()=>{if(window.IsHandleCreated && !window.IsDisposed)window.BeginInvoke(window.Close);});
-        window.Controls.Add(ExplorerUi.Rows((form,false),(profileActions,false),(options,false),(tabs,true),(path,false),(status,false),(actions,false)));
+        window.Controls.Add(ExplorerUi.Rows((form,false),(profileActions,false),(options,false),(formatHint,false),(tabs,true),(path,false),(status,false),(actions,false)));
         ExplorerUi.Theme(window,dark);RefreshProfiles();Apply(ExportProfiles.Default(Current()));
         try{window.ShowDialog(owner);}finally{cancel.Cancel();await pending;cancel.Dispose();}
 

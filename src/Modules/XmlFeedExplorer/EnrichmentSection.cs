@@ -91,8 +91,11 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         fields.Columns.Add(new DataGridViewComboBoxColumn{Name="Strategy",HeaderText="Strategie pole",Width=130,DataSource=new[]{"Výchozí"}.Concat(Enum.GetNames<EnrichmentStrategy>()).ToArray()});
         fields.Columns.Add(new DataGridViewComboBoxColumn{Name="InputColumn",HeaderText="Vstupní sloupec",Width=150});
         fields.Columns.Add(new DataGridViewComboBoxColumn{Name="InputMode",HeaderText="Zachování vstupu",Width=130,DataSource=Enum.GetNames<EnrichmentInputMode>()});
-        fields.Columns.Add(new DataGridViewCheckBoxColumn{Name="Union",HeaderText="Sjednotit",Width=70});
-        fields.Columns["Union"].ToolTipText="Sjednocení respektuje strategii pole. Pouze ruční výběr nic nesjednocuje. První vybraný zdroj zůstává jediným zdrojem. Priorita omezuje sjednocení na zdroje v pořadí.";
+        fields.Columns.Add(new DataGridViewCheckBoxColumn
+        {
+            Name="Union",HeaderText="Sjednotit",Width=70,
+            ToolTipText="Sjednocení respektuje strategii pole. Pouze ruční výběr nic nesjednocuje. První vybraný zdroj zůstává jediným zdrojem. Priorita omezuje sjednocení na zdroje v pořadí."
+        });
         fields.Columns.Add(new DataGridViewCheckBoxColumn{Name="Deduplicate",HeaderText="Bez duplicit",Width=85});
         var fieldActions=ExplorerUi.Actions();Button(fieldActions,"Pole výše","EnrichmentFieldUp",()=>MoveItem(fields,-1));
         Button(fieldActions,"Pole níže","EnrichmentFieldDown",()=>MoveItem(fields,1));
@@ -240,7 +243,7 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         page=data.Rows;pageNumber=number;next=data.Next;if(next!=null && cursors.Count==number+1)cursors.Add(next.Value);
         results.Columns.Clear();foreach(string label in new[]{"Vstupní řádek","Identita","Stav","Feedů","Záznamů","Konfliktů","Chybí","Podmíněné"}
             .Concat(run.Preset.Fields.Select(f=>schema.Fields.First(x=>x.Id==f.Field).Name))) results.Columns.Add(Guid.NewGuid().ToString(),label);
-        foreach(DataGridViewColumn c in results.Columns){c.Width=c.Index switch{0=>95,1=>125,2=>150,3 or 4 or 5 or 6 or 7=>75,_=>170};
+        foreach(DataGridViewColumn c in results.Columns){c.Width=c.Index switch{0=>95,1=>125,2=>225,3 or 4 or 5 or 6 or 7=>75,_=>170};
             c.SortMode=DataGridViewColumnSortMode.NotSortable;}
         foreach(var row in page) results.Rows.Add(new object[]{row.Position,row.Identity,StatusText(row.Status)+
             (!row.Complete && row.Status is EnrichmentStatus.Found or EnrichmentStatus.MultipleFeeds?" · neúplný důkaz":""),row.Feeds,row.Records,row.Conflicts,row.Missing,row.Conditional}

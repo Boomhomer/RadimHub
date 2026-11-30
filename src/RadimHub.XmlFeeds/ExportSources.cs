@@ -64,8 +64,8 @@ public static class ExportSources
     {
         var rows=timeline.Points.SelectMany(p=>p.Values.Cast<HistoryTimelineValue?>().DefaultIfEmpty(null).Select(v=>new ExportRecord(p.Acquisition+":"+v?.Field,
             new Dictionary<string,ExportValue>{["feed"]=new(p.Feed.ToString()),["time"]=new(p.Acquired.ToString("O"),ExportCellType.DateTime),
-                ["field"]=new(v?.Name),["value"]=new(null,Values:v?.Value.Interpreted,Original:v?.Value.Original,Provenance:v==null?null:JsonSerializer.Serialize(v.Value)),
-                ["presence"]=new(p.Presence.ToString())},p.Conditional || v?.Value.Cell.Conditional==true?"Conditional":null))).ToArray();
+                ["field"]=new(v?.Name),["value"]=v==null?new(null):HistorySide(v.Value),
+                ["presence"]=new(p.Presence.ToString())},TimelineDiagnostic(p)))).ToArray();
         return Snapshot("timeline","Historie hodnot produktu",[new("feed","Feed"),new("time","Akvizice UTC",ExportCellType.DateTime),
             new("field","Pole"),new("value","Hodnoty"),new("presence","Přítomnost")],rows,timeline.Partial?"Neúplná časová historie":null);
     }
@@ -162,14 +162,58 @@ public static class ExportSources
         async IAsyncEnumerable<ExportRecord> Read([EnumeratorCancellation]CancellationToken ct)
         {
             string? after=null;do {var page=session.ReadPage(filter,after,64,ct);foreach(var row in page.Rows)
-                foreach(var change in session.ReadChanges(row.Cursor,ct))yield return new(row.Cursor+":"+change.Field,
+                foreach(var change in session.ReadChanges(row.Cursor,ct).Where(change=>
+                    (!filter.ChangesOnly || change.Changed) && (!filter.UncertainOnly || change.Uncertain)))
+                    yield return new(row.Cursor+":"+change.Field,
                     new Dictionary<string,ExportValue>{["identity"]=new(row.Identity),["field"]=new(change.Name),
-                        ["before"]=new(null,Values:change.Before.Interpreted,Original:change.Before.Original,Provenance:JsonSerializer.Serialize(change.Before)),
-                        ["after"]=new(null,Values:change.After.Interpreted,Original:change.After.Original,Provenance:JsonSerializer.Serialize(change.After)),
+                        ["before"]=HistorySide(change.Before),
+                        ["after"]=HistorySide(change.After),
                         ["state"]=new(change.State.ToString()),["cause"]=new(change.Cause.ToString()),["difference"]=new(change.AbsoluteDifference,ExportCellType.Number)},
-                    (change.Conditional?"Conditional; ":"")+(change.Uncertain?"UncertainEvidence":""));
+                    string.Join(" · ",new[]{!row.Complete?"IncompleteIdentityEvidence":null,change.Conditional?"Conditional":null,
+                        change.Uncertain?"UncertainEvidence":null,"ChangeState="+change.State,"Cause="+change.Cause}.OfType<string>()));
                 after=page.Next;await Task.Yield();}while(after!=null);
         }
+    }
+
+    private static ExportValue HistorySide(HistoryValueSide side)=>new(null,Values:side.Interpreted,Original:side.Original,
+        Diagnostic:HistorySideDiagnostic(side,false),Provenance:JsonSerializer.Serialize(side),OriginalDiagnostic:HistorySideDiagnostic(side,true));
+
+    private static string HistorySideDiagnostic(HistoryValueSide side,bool raw)
+    {
+        var coverage=raw?side.OriginalCoverage:side.InterpretedCoverage;
+        var values=raw?side.Original:side.Interpreted;
+        if(side.Coverage!=QualityFieldCoverage.Indexed || side.Record==null) coverage|=QualityValueCoverage.Unknown;
+        else if((coverage&(QualityValueCoverage.Truncated|QualityValueCoverage.Omitted|QualityValueCoverage.Unknown))==0)
+        {
+            if(values.Length==0) coverage|=QualityValueCoverage.Missing;
+            else if(values.Any(string.IsNullOrEmpty)) coverage|=QualityValueCoverage.Empty;
+        }
+        var notes=new List<string>{(raw?"OriginalCoverage=":"InterpretedCoverage=")+coverage,"FieldCoverage="+side.Coverage};
+        if(side.Record==null) notes.Add("RecordUnavailableOrAbsent");
+        if(side.Cell.State is ComparisonValueState.Ambiguous or ComparisonValueState.Incomparable or ComparisonValueState.Unindexed)
+            notes.Add("ComparisonState="+side.Cell.State);
+        if(side.Cell.Diagnostic is string diagnostic && (!raw || diagnostic!="Limited")) notes.Add("ComparisonDiagnostic="+diagnostic);
+        if(side.Cell.Conditional || side.Cell.ComparisonConditional) notes.Add("Conditional");
+        if(side.UnitEvidenceUnavailable) notes.Add("UnitEvidenceUnavailable");
+        if(side.Cell.Unit is string unit) notes.Add("Unit="+unit);
+        if(side.Units.Any(u=>u!=null)) notes.Add("UnitOrigins="+string.Join(",",side.Units.OfType<UnitProvenance>().Select(u=>u.Origin).Distinct()));
+        if(side.PriceBasis is [var currency,var tax,var quantity]) notes.Add($"PriceBasis={currency} / {tax} / {quantity}");
+        return string.Join(" · ",notes);
+    }
+
+    private static string TimelineDiagnostic(HistoryPoint point)
+    {
+        string evidence=point.Presence switch
+        {
+            HistoryPresence.Absent=>"ConfirmedProductAbsence",
+            HistoryPresence.NoIndex=>"MissingIndex",
+            HistoryPresence.Deleted=>"DeletedGeneration",
+            HistoryPresence.Partial=>"UnverifiedObservation",
+            HistoryPresence.Ambiguous=>"AmbiguousIdentity",
+            HistoryPresence.Incompatible=>"IncompatibleMapping",
+            _=>"Present"
+        };
+        return point.Conditional?evidence+" · Conditional":evidence;
     }
 
     public static ExportSource Quality(QualitySession session,QualityQuery query)

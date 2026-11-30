@@ -5,7 +5,7 @@ using System.Xml.Linq;
 using RadimHub.XmlFeeds;
 using static Checks;
 
-internal static class ExportChecks
+internal static partial class ExportChecks
 {
     internal static async Task Faults(string root)
     {
@@ -72,7 +72,7 @@ internal static class ExportChecks
         foreach(char separator in new[]{';',',','\t'})
         {
             string csv=Path.Combine(root,"csv-"+(int)separator+".csv");
-            await ExportWriter.WriteAsync(source,profile with {Format=ExportFormat.Csv,Delimiter=separator},csv);
+            await ExportWriter.WriteAsync(source,profile with {Format=ExportFormat.Csv,Information=false,Delimiter=separator},csv);
             byte[] bytes=await File.ReadAllBytesAsync(csv);string text=Encoding.UTF8.GetString(bytes.AsSpan(3));
             That(bytes.AsSpan(0,3).SequenceEqual(new byte[]{239,187,191}) && text.Contains("-12,5",StringComparison.Ordinal) &&
                 text.Contains("'\t＝HYPERLINK",StringComparison.Ordinal),"CSV encoding, comma decimal and Unicode formula protection");
