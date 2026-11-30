@@ -101,6 +101,9 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         _records.MultiSelect=false;
 
         var actions=ExplorerUi.Actions();
+        MappingPresentation.Action(actions,"Exportovat…","AnalysisExport",110,()=>Begin(ct=>_run==null?Task.CompletedTask:
+            ExportCenter.Show(this,_operations,ct,_dark,new Dictionary<string,ExportSource>
+                {["Celý dostupný výsledek"]=ExportSources.Comparison(_run),["Aktuální globální filtr"]=ExportSources.Comparison(_run,_currentFilter,_currentFind)})));
         _settings=Button(actions,"Nastavení…","AnalysisConfigure",112,()=>Begin(Configure));
         _runButton=Button(actions,"Spustit porovnání","AnalysisRun",145,()=>Begin(Execute),true);
         _cancelButton=Button(actions,"Zrušit","AnalysisCancel",77,Cancel);

@@ -28,6 +28,12 @@ internal sealed class EnrichmentSection : ExplorerSectionView
     private readonly ListBox priority=new(){Dock=DockStyle.Fill,IntegralHeight=false};
     private readonly Label status=ExplorerUi.Label("Vložte tabulku nebo otevřete CSV/TSV. Původní data se nepřepisují."),summary=ExplorerUi.Label("");
     private readonly Dictionary<Guid,Guid[]> fieldPriorities=[];
+    private readonly FluentTextBox assumeCurrency=ExplorerUi.TextBox("EnrichmentAssumeCurrency",maxLength:64),
+        assumeTax=ExplorerUi.TextBox("EnrichmentAssumeTax",maxLength:64),assumeQuantity=ExplorerUi.TextBox("EnrichmentAssumeQuantity",maxLength:64);
+    private readonly FluentCheckBox preserve=new(){Text="Zachovat původní vstupní sloupce v exportu",Checked=true,AutoSize=true};
+    private readonly FluentComboBox reference=ExplorerUi.Choice("EnrichmentReference","Referenční zdroj");
+    private readonly FluentTextBox emptyMarkers=ExplorerUi.TextBox("EnrichmentEmptyMarkers",maxLength:512);
+    private EnrichmentPreset? restored;
     private List<EnrichmentPreset> presets=[];
     private FeedLibrary library=new([],[]);
     private SemanticSchema schema=new(1,[],[]);
@@ -49,7 +55,16 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         :base("Obohacování dat","",fill:true)
     {
         this.operations=operations;this.lifetime=lifetime;this.viewer=viewer;HideTitle();HideDescription();
+        feeds.Name="EnrichmentFeeds";groups.Name="EnrichmentGroups";priority.Name="EnrichmentPriority";
+        all.Name="EnrichmentAllFeeds";assumed.Name="EnrichmentAssumedUnits";historical.Name="EnrichmentHistoricalUnits";
         status.Name="EnrichmentStatus";summary.Name="EnrichmentSummary";
+        filter.FormattingEnabled=true;filter.Format+=(_,e)=>{if(e.ListItem is EnrichmentFilter f)e.Value=f switch
+            {EnrichmentFilter.All=>"Všechny vstupy",EnrichmentFilter.Found=>"Nalezené",EnrichmentFilter.NotFound=>"Nenalezené",
+                EnrichmentFilter.Unverified=>"Neověřitelné",EnrichmentFilter.Ambiguous=>"Nejednoznačné",EnrichmentFilter.Conflicts=>"S konflikty",
+                EnrichmentFilter.Missing=>"S chybějícími údaji",EnrichmentFilter.Conditional=>"S podmíněnými údaji",_=>"Ručně upravené"};};
+        strategy.FormattingEnabled=true;strategy.Format+=(_,e)=>{if(e.ListItem is EnrichmentStrategy s)e.Value=s switch
+            {EnrichmentStrategy.NoConflict=>"Bez výběru při konfliktu",EnrichmentStrategy.Priority=>"První použitelná hodnota podle priority",
+                EnrichmentStrategy.Agreement=>"Pouze při shodě zdrojů",EnrichmentStrategy.SelectedSource=>"Pouze první vybraný zdroj",_=>"Pouze ruční výběr"};};
         delimiter.Items.AddRange(["Tabulátor","Středník","Čárka"]);delimiter.SelectedIndex=0;delimiter.Width=150;delimiter.Dock=DockStyle.None;
         strategy.Items.AddRange(Enum.GetValues<EnrichmentStrategy>().Cast<object>().ToArray());strategy.SelectedItem=EnrichmentStrategy.NoConflict;
         filter.Items.AddRange(Enum.GetValues<EnrichmentFilter>().Cast<object>().ToArray());filter.SelectedIndex=0;filter.Width=150;filter.Dock=DockStyle.None;
@@ -86,13 +101,25 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         Button(priorityActions,"Zdroj níže","EnrichmentPriorityDown",()=>MoveItem(priority,1));
         var notes=ExplorerUi.Label("NoConflict: vybírá pouze bez konfliktu a při úplném pokrytí. Priority: vybírá podle pořadí a ponechává konflikt viditelný.\nAgreement: vyžaduje shodu alespoň dvou zdrojů. SelectedSource: pouze první zdroj. ManualOnly: bez automatického výběru.");
         steps.TabPages.Add(ExplorerUi.Tab("4 · Strategie",ExplorerUi.Rows((strategy,false),(notes,false),(assumed,false),(historical,false),
-            (priorityActions,false),(priority,true))));
+            (PriceOptions(),false),(preserve,false),(priorityActions,false),(priority,true))));
         var resultActions=ExplorerUi.Actions();resultActions.Controls.Add(filter);
         Button(resultActions,"Použít filtr","EnrichmentApply",()=>Begin(ct=>ShowPage(0,ct)));
         Button(resultActions,"‹ Zpět","EnrichmentPrevious",()=>Begin(ct=>ShowPage(Math.Max(0,pageNumber-1),ct)));
         Button(resultActions,"Další ›","EnrichmentNext",()=>{if(next!=null) Begin(ct=>ShowPage(pageNumber+1,ct));});
         Button(resultActions,"Kandidáti / upravit…","EnrichmentDetail",()=>Begin(Detail));
         Button(resultActions,"Exportovat…","EnrichmentExport",()=>ExportRequested?.Invoke(this,EventArgs.Empty));
+        ExportRequested+=(_,_)=>Begin(async ct=>
+        {
+            if(Session is not {} session)return;
+            var scopes=new Dictionary<string,ExportSource>
+            {
+                ["Všechny výsledky relace"]=ExportSources.Enrichment(session),
+                ["Všechny výsledky aktuálního filtru"]=ExportSources.Enrichment(session,CurrentFilter),
+                ["Aktuální stránka"]=ExportSources.Enrichment(session,currentPage:page)
+            };
+            if(SelectedRows.Length>0)scopes["Vybrané řádky"]=ExportSources.Enrichment(session,selected:SelectedRows);
+            await ExportCenter.Show(this,operations,ct,dark,scopes,session.WithExport);
+        });
         results.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) Begin(Detail);};
         steps.TabPages.Add(ExplorerUi.Tab("5 · Výsledky",ExplorerUi.Rows((resultActions,false),(summary,false),(results,true))));
         var actions=ExplorerUi.Actions();
@@ -105,11 +132,12 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         Button(actions,"Přejmenovat…","EnrichmentPresetRename",RenamePreset);
         Button(actions,"Odstranit","EnrichmentPresetDelete",()=>{if(presetsBox.SelectedItem is Named p) {presets.RemoveAll(x=>x.Id==p.Id);Changed();}});
         Append(ExplorerUi.Rows((actions,false),(status,false),(steps,true)),true);
+        HistorySection.EnableClipboard(results,[0,3,4,5,6,7],status);
     }
 
     private static DataGridView Grid(string name,bool readOnly=true)=>new(){Name=name,AccessibleName=name,Dock=DockStyle.Fill,
         ReadOnly=readOnly,AllowUserToAddRows=false,AllowUserToDeleteRows=false,AutoGenerateColumns=false,RowHeadersVisible=false,
-        BackgroundColor=Color.White,BorderStyle=BorderStyle.None,SelectionMode=DataGridViewSelectionMode.CellSelect,
+        BackgroundColor=Color.White,BorderStyle=BorderStyle.None,SelectionMode=DataGridViewSelectionMode.CellSelect,EnableHeadersVisualStyles=false,
         AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.None,RowTemplate={Height=30},ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable};
     private static void Button(FlowLayoutPanel bar,string text,string name,Action action,bool primary=false)
     {var b=ExplorerUi.Button(text,name,Math.Max(90,text.Length*7+18),primary);b.Click+=(_,_)=>action();bar.Controls.Add(b);}
@@ -125,18 +153,39 @@ internal sealed class EnrichmentSection : ExplorerSectionView
     }
     private async Task LoadInput(CancellationToken ct)
     {
-        using var file=new OpenFileDialog{Filter="Tabulka CSV/TSV|*.csv;*.tsv;*.txt",CheckFileExists=true};
+        using var file=new OpenFileDialog{Filter="Tabulka CSV/TSV/XLSX|*.csv;*.tsv;*.txt;*.xlsx",CheckFileExists=true};
         if(file.ShowDialog(this)!=DialogResult.OK) return;
         if(new FileInfo(file.FileName).Length>EnrichmentLimits.InputBytes) throw new InvalidDataException("InputBudget");
+        if(Path.GetExtension(file.FileName).Equals(".xlsx",StringComparison.OrdinalIgnoreCase))
+        {
+            var sheets=await Task.Run(()=>XlsxInput.Sheets(file.FileName),ct);
+            using var chooser=ExplorerUi.Dialog(this,"List sešitu XLSX",new(500,180));var sheet=ExplorerUi.Choice("EnrichmentSheet","List XLSX");
+            sheet.Items.AddRange(sheets.Cast<object>().ToArray());if(sheet.Items.Count>0)sheet.SelectedIndex=0;
+            bool accepted=false;var bar=ExplorerUi.Actions();Button(bar,"Načíst list","EnrichmentSheetAccept",()=>{accepted=true;chooser.Close();});
+            chooser.Controls.Add(ExplorerUi.Rows((sheet,false),(bar,false)));ExplorerUi.Theme(chooser,dark);chooser.ShowDialog(this);
+            if(!accepted || sheet.SelectedItem is not string selected)return;
+            bool hasHeader=header.Checked;input=await Task.Run(()=>XlsxInput.Read(file.FileName,selected,hasHeader),ct);
+            preview.Columns.Clear();foreach(var h in input.Headers)preview.Columns.Add(Guid.NewGuid().ToString(),h);
+            preview.Rows.Clear();foreach(var row in input.Rows.Take(50))preview.Rows.Add(row.Select(x=>(object)(x??"")).ToArray());
+            ConfigureColumns();status.Text=$"XLSX: {input.Rows.Length:N0} řádků. "+string.Join(" ",input.Warnings.Take(3));return;
+        }
         inputText.Text=await File.ReadAllTextAsync(file.FileName,ct);await Import();
     }
     internal void RefreshAvailability()
     {
-        if(ready || stopping || operations.Scheduler==null) return;
+        if(stopping || operations.Scheduler==null) return;
         Begin(async ct=>
         {
-            (library,schema)=await operations.Read(c=>(c.ReadLibrary(ct),c.ReadSemanticSchema()));ready=true;
+            var (newLibrary,newSchema)=await operations.Read(c=>(c.ReadLibrary(ct),c.ReadSemanticSchema()));
+            if(ready && newLibrary.Feeds.Select(f=>(f.Id,f.Name)).SequenceEqual(library.Feeds.Select(f=>(f.Id,f.Name))) &&
+                JsonSerializer.Serialize(newSchema)==JsonSerializer.Serialize(schema))return;
+            library=newLibrary;schema=newSchema;
+            if(!schema.Fields.Any(f=>!f.Archived && f.Type==RadimHub.XmlProcessing.Interpretation.Text))
+            {status.Text="Nejprve nastavte sémantické schéma v sekci Mapování.";return;}
+            ready=true;feeds.Items.Clear();groups.Items.Clear();priority.Items.Clear();keys.Rows.Clear();fields.Rows.Clear();
+            reference.Items.Clear();reference.Items.Add(new Named(Guid.Empty,"Dle pořadí zdrojů"));reference.SelectedIndex=0;
             foreach(var f in library.Feeds) {feeds.Items.Add(new Named(f.Id,f.Name));priority.Items.Add(new Named(f.Id,f.Name));}
+            foreach(var f in library.Feeds)reference.Items.Add(new Named(f.Id,f.Name));
             foreach(var g in library.Groups) groups.Items.Add(new Named(g.Id,g.Name));
             var identities=schema.Fields.Where(f=>!f.Archived && f.Type==RadimHub.XmlProcessing.Interpretation.Text).Select(f=>new Named(f.Id,f.Name)).ToArray();
             var keyFields=(DataGridViewComboBoxColumn)keys.Columns[2];keyFields.DataSource=identities;keyFields.ValueMember="Id";keyFields.DisplayMember="Name";
@@ -168,7 +217,12 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         return new(id,name,new(feeds.CheckedItems.Cast<Named>().Select(x=>x.Id).ToArray(),groups.CheckedItems.Cast<Named>().Select(x=>x.Id).ToArray(),all.Checked),
             keys.Rows.Cast<DataGridViewRow>().Where(r=>r.Cells[0].Value is true).Select(r=>new EnrichmentKey(Convert.ToInt32(r.Cells[1].Value),(Guid)r.Cells[2].Value!)).ToArray(),
             output,priority.Items.Cast<Named>().Select(x=>x.Id).ToArray(),(EnrichmentStrategy)strategy.SelectedItem!,IgnoreCase:ignoreCase.Checked,
-            Trim:trim.Checked,AllowAssumedUnits:assumed.Checked,AllowHistoricalUnits:historical.Checked);
+            Trim:trim.Checked,AllowAssumedUnits:assumed.Checked,AllowHistoricalUnits:historical.Checked,
+            Reference:reference.SelectedItem is Named {Id:var referenceId} && referenceId!=Guid.Empty?referenceId:null,
+            PreserveInputs:preserve.Checked,EmptyMarkers:emptyMarkers.Text.Length==0?null:emptyMarkers.Text.Split(';'),
+            Price:new(restored?.Price?.Currency,restored?.Price?.TaxBasis,restored?.Price?.QuantityBasis,
+                string.IsNullOrEmpty(assumeCurrency.Text)?null:assumeCurrency.Text,string.IsNullOrEmpty(assumeTax.Text)?null:assumeTax.Text,
+                string.IsNullOrEmpty(assumeQuantity.Text)?null:assumeQuantity.Text));
     }
     private async Task Run(CancellationToken ct)
     {
@@ -185,7 +239,9 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         page=data.Rows;pageNumber=number;next=data.Next;if(next!=null && cursors.Count==number+1)cursors.Add(next.Value);
         results.Columns.Clear();foreach(string label in new[]{"Vstupní řádek","Identita","Stav","Feedů","Záznamů","Konfliktů","Chybí","Podmíněné"}
             .Concat(run.Preset.Fields.Select(f=>schema.Fields.First(x=>x.Id==f.Field).Name))) results.Columns.Add(Guid.NewGuid().ToString(),label);
-        foreach(var row in page) results.Rows.Add(new object[]{row.Position,row.Identity,row.Status.ToString(),row.Feeds,row.Records,row.Conflicts,row.Missing,row.Conditional}
+        foreach(DataGridViewColumn c in results.Columns){c.Width=c.Index switch{0=>95,1=>125,2=>150,3 or 4 or 5 or 6 or 7=>75,_=>170};
+            c.SortMode=DataGridViewColumnSortMode.NotSortable;}
+        foreach(var row in page) results.Rows.Add(new object[]{row.Position,row.Identity,StatusText(row.Status),row.Feeds,row.Records,row.Conflicts,row.Missing,row.Conditional}
             .Concat(row.Cells.Select(c=>(object)(string.Join(" | ",c.Values)+(c.Conflict?" ⚠":"")+(c.Conditional?" *":"")))).ToArray());
         summary.Text=$"Vstupy {totals.Inputs:N0} · identity {totals.UniqueIdentities:N0} · nalezené {totals.Found:N0} · nenalezené {totals.NotFound:N0} · neověřitelné {totals.Unverified:N0} · nejednoznačné {totals.Ambiguous:N0}\n"+
             $"Vybrané buňky {totals.Selected:N0} · konflikty {totals.Conflicts:N0} · chybějící {totals.Missing:N0} · ruční {totals.Manual:N0}";
@@ -197,10 +253,11 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         var run=Session;var row=page[current.RowIndex];int fieldIndex=Math.Clamp(current.ColumnIndex-8,0,run.Preset.Fields.Length-1);
         Guid field=run.Preset.Fields[fieldIndex].Field;
         using var window=ExplorerUi.Dialog(this,"Kandidáti · "+schema.Fields.First(f=>f.Id==field).Name,new(1080,680));dialog=window;
+        window.Name="EnrichmentCandidateWindow";
         var grid=Grid("EnrichmentCandidates");foreach(string label in new[]{"Zdroj","Původní","Interpretovaná","Stav","Jednotka","Podmíněná","Generace"}) grid.Columns.Add(label,label);
         var info=ExplorerUi.Label("Priorita zdroje není důkaz správnosti. Výběr ponechá konflikt viditelný.");
         var manual=ExplorerUi.TextBox("EnrichmentManualValue",height:74,maxLength:EnrichmentLimits.ValueCharacters);manual.Dock=DockStyle.Top;
-        EnrichmentCandidate[] candidates=[];long after=0;
+        EnrichmentCandidate[] candidates=[];long after=0;Task detailWork=Task.CompletedTask;
         async Task ReadCandidates() {candidates=await Task.Run(()=>run.Candidates(row.Key,field,after),ct);grid.Rows.Clear();
             foreach(var c in candidates) grid.Rows.Add(library.Feeds.FirstOrDefault(f=>f.Id==c.Record.Identity.FeedId)?.Name??c.Record.Identity.FeedId.ToString(),
                 string.Join(" | ",c.Original),string.Join(" | ",c.Interpreted),c.Cell.State+" · "+c.Cell.Diagnostic,c.Cell.Unit??"",c.Cell.Conditional,c.Record.Identity.GenerationId);}
@@ -208,8 +265,8 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         Button(actions,"Vybrat kandidáta","EnrichmentChooseCandidate",()=>{if(grid.CurrentCell is {} cell){run.Edit(row.Position,field,candidates[cell.RowIndex].Cursor);window.Close();}});
         Button(actions,"Zadat ručně","EnrichmentEnterValue",()=>{run.Edit(row.Position,field,entered:manual.Text);window.Close();});
         Button(actions,"Obnovit automaticky","EnrichmentResetValue",()=>{run.Edit(row.Position,field,reset:true);window.Close();});
-        Button(actions,"Další kandidáti","EnrichmentMoreCandidates",async ()=>{if(candidates.Length>0){after=candidates[^1].Cursor;await ReadCandidates();}});
-        Button(actions,"Otevřít záznam","EnrichmentOpenRecord",async ()=>
+        AsyncButton("Další kandidáti","EnrichmentMoreCandidates",async ()=>{if(candidates.Length>0){after=candidates[^1].Cursor;await ReadCandidates();}});
+        AsyncButton("Otevřít záznam","EnrichmentOpenRecord",async ()=>
         {
             if(grid.CurrentCell is not {} cell) return;var candidate=candidates[cell.RowIndex];
             await HistorySection.OpenHistoricalRecord(window,operations,lifetime,viewer,f=>f.ShowDialog(window),dark,run.RecordNavigation,candidate.Record,
@@ -217,8 +274,11 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         });
         Button(actions,"Zavřít","EnrichmentDetailClose",window.Close);
         window.Controls.Add(ExplorerUi.Rows((info,false),(grid,true),(manual,false),(actions,false)));ExplorerUi.Theme(window,dark);
-        try {await ReadCandidates();window.ShowDialog(this);}finally {dialog=null;}
+        try {await ReadCandidates();window.ShowDialog(this);}finally {dialog=null;await detailWork;}
         await ShowPage(0,ct);
+        void AsyncButton(string text,string name,Func<Task> action)
+        {Button(actions,text,name,()=>{if(!detailWork.IsCompleted)return;detailWork=Execute();
+            async Task Execute(){try{await action();}catch(OperationCanceledException){}catch(Exception e){if(!info.IsDisposed)info.Text=e.Message;}}});}
     }
     private void FieldPriority()
     {
@@ -240,11 +300,14 @@ internal sealed class EnrichmentSection : ExplorerSectionView
     private void RenamePreset() {if(presetsBox.SelectedItem is not Named p)return;string? name=Ask("Přejmenovat předvolbu",p.Name);
         if(name!=null){int at=presets.FindIndex(x=>x.Id==p.Id);presets[at]=presets[at] with {Name=name};Changed();}}
     private string? Ask(string title,string initial)
-    {using var form=ExplorerUi.Dialog(this,title,new(500,160));var text=ExplorerUi.TextBox("PresetName",initial,maxLength:100);string? value=null;
+    {using var form=ExplorerUi.Dialog(this,title,new(500,160));form.Name="EnrichmentPresetWindow";var text=ExplorerUi.TextBox("PresetName",initial,maxLength:100);string? value=null;
         var bar=ExplorerUi.Actions();Button(bar,"Uložit","PresetAccept",()=>{if(!string.IsNullOrWhiteSpace(text.Text)){value=text.Text;form.Close();}});
         form.Controls.Add(ExplorerUi.Rows((text,false),(bar,false)));ExplorerUi.Theme(form,dark);form.ShowDialog(this);return value;}
     private void Apply(EnrichmentPreset p)
     {
+        restored=p;preserve.Checked=p.PreserveInputs;assumeCurrency.Text=p.Price?.AssumeCurrency??"";assumeTax.Text=p.Price?.AssumeTaxBasis??"";
+        assumeQuantity.Text=p.Price?.AssumeQuantityBasis??"";
+        emptyMarkers.Text=string.Join(';',p.EmptyMarkers??[]);reference.SelectedItem=reference.Items.Cast<Named>().FirstOrDefault(f=>f.Id==(p.Reference??Guid.Empty));
         all.Checked=p.Scope.All;ignoreCase.Checked=p.IgnoreCase;trim.Checked=p.Trim;assumed.Checked=p.AllowAssumedUnits;historical.Checked=p.AllowHistoricalUnits;
         strategy.SelectedItem=p.Strategy;fieldPriorities.Clear();
         for(int i=0;i<feeds.Items.Count;i++) feeds.SetItemChecked(i,p.Scope.Feeds?.Contains(((Named)feeds.Items[i]).Id)==true);
@@ -256,8 +319,16 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         {var f=p.Fields.FirstOrDefault(x=>x.Field==(Guid)row.Tag!);row.Cells[0].Value=f!=null;if(f==null)continue;
             row.Cells[2].Value=f.Raw;row.Cells[3].Value=f.Strategy?.ToString()??"Výchozí";row.Cells[4].Value=f.InputColumn??-1;
             row.Cells[5].Value=f.InputMode.ToString();row.Cells[6].Value=f.Union;row.Cells[7].Value=f.Deduplicate;if(f.Priority!=null)fieldPriorities[f.Field]=f.Priority;}
+        var ordered=fields.Rows.Cast<DataGridViewRow>().OrderBy(r=>{int at=Array.FindIndex(p.Fields,f=>f.Field==(Guid)r.Tag!);return at<0?int.MaxValue:at;}).ToArray();
+        fields.Rows.Clear();fields.Rows.AddRange(ordered);
     }
+    private Control PriceOptions()
+    {var form=ExplorerUi.FormFields();ExplorerUi.Field(form,"Referenční zdroj",reference);ExplorerUi.Field(form,"Předpokládaná měna",assumeCurrency);
+        ExplorerUi.Field(form,"Předpokládaný daňový základ",assumeTax);ExplorerUi.Field(form,"Předpokládaný množstevní základ",assumeQuantity);
+        ExplorerUi.Field(form,"Prázdné značky (oddělené ;)",emptyMarkers);return form;}
     private void Changed(){RefreshPresets();PreferencesChanged?.Invoke(this,EventArgs.Empty);}
+    private static string StatusText(EnrichmentStatus status)=>status switch{EnrichmentStatus.Found=>"Nalezeno",EnrichmentStatus.MultipleFeeds=>"Více dodavatelů",
+        EnrichmentStatus.Ambiguous=>"Nejednoznačné",EnrichmentStatus.NotFound=>"Nenalezeno",EnrichmentStatus.Unverified=>"Neověřitelné",_=>"Prázdná identita"};
     private void RefreshPresets(){presetsBox.Items.Clear();foreach(var p in presets)presetsBox.Items.Add(new Named(p.Id,p.Name));if(presetsBox.Items.Count>0)presetsBox.SelectedIndex=0;}
     private static void MoveItem(ListBox list,int delta){int at=list.SelectedIndex;if(at<0 || at+delta<0 || at+delta>=list.Items.Count)return;var item=list.Items[at];list.Items.RemoveAt(at);list.Items.Insert(at+delta,item);list.SelectedIndex=at+delta;}
     private static void MoveItem(DataGridView grid,int delta){int at=grid.CurrentCell?.RowIndex??-1;if(at<0 || at+delta<0 || at+delta>=grid.Rows.Count)return;

@@ -62,6 +62,33 @@ internal static class EnrichmentChecks
         await using(var run=a.Catalog.Enrich(new(["EAN","PN"],[["000042","P-1"],["missing","P-1"]],[]),composite))
             That(run.Page().Rows[0] is {Complete:false,Status:EnrichmentStatus.Found} && run.Page().Rows[1].Status==EnrichmentStatus.Unverified,
                 "missing composite key coverage preserves known matches but cannot prove absence");
+        var fill=priority with {Fields=[new(name,InputColumn:1,InputMode:EnrichmentInputMode.FillEmpty)]};
+        var originals=new EnrichmentInput(["EAN","Původní"],[["000042","N/A"],["000042","0"],["000042",null],["000042",""]],[]);
+        await using(var run=a.Catalog.Enrich(originals,fill))
+        {
+            var rows=run.Page().Rows;
+            That(rows[0].Cells[0] is {Values:["N/A"],Selected:null} && rows[1].Cells[0].Values.SequenceEqual(["0"]) &&
+                rows[2].Cells[0].Selected!=null && rows[3].Cells[0].Selected!=null,"fill only truly empty cells, retaining NA and zero");
+            run.Edit(1,name,entered:"Výslovná ruční změna");That(run.Page().Rows[0].Cells[0].Values.SequenceEqual(["Výslovná ruční změna"]),
+                "an explicit manual edit overrides input preservation without changing the input");
+            run.Edit(1,name,reset:true);That(run.Page().Rows[0].Cells[0].Values.SequenceEqual(["N/A"]),"reset restores preserved input");
+        }
+        await using(var run=a.Catalog.Enrich(originals,fill with {EmptyMarkers=["N/A"]}))
+            That(run.Page().Rows[0].Cells[0].Selected!=null,"only an explicit placeholder rule treats NA as empty");
+        await using(var run=EnrichmentSession.Run(a.Catalog,many,priority,null,default,new(Records:1,Fields:32)))
+            That(run.Limit=="Records" && run.Page().Rows.All(r=>!r.Complete && r.Status!=EnrichmentStatus.NotFound),
+                "limited materialization never claims complete products or confirmed absence");
+        // Modify only this synthetic fixture's proof to exercise old/assumed evidence without new worker runs.
+        string originalUnit=(string)a.Catalog.Use(s=>s.One("SELECT unit FROM IndexedValues WHERE field=$p0 AND interpreted=1 LIMIT 1",height.ToString()),false)!;
+        a.Catalog.Use(s=>{s.Exec("UPDATE IndexedValues SET unit=json_remove(unit,'$.Conversion.InterpretationVersion') WHERE field=$p0 AND interpreted=1",height.ToString());return true;});
+        var units=priority with {Scope=new([b.Feed]),Fields=[new(height)]};
+        await using(var run=a.Catalog.Enrich(originals,units))That(run.Page().Rows[0].Cells[0].Values.Length==0,"unproven historical units are excluded");
+        await using(var run=a.Catalog.Enrich(originals,units with {AllowHistoricalUnits=true}))
+            That(run.Page().Rows[0].Cells[0] is {Conditional:true,Values.Length:1},"historical opt-in remains conditional");
+        a.Catalog.Use(s=>{s.Exec("UPDATE IndexedValues SET unit=json_set($p1,'$.Conversion.Origin',3) WHERE field=$p0 AND interpreted=1",height.ToString(),originalUnit);return true;});
+        await using(var run=a.Catalog.Enrich(originals,units))That(run.Page().Rows[0].Cells[0].Values.Length==0,"assumed units require explicit opt-in");
+        await using(var run=a.Catalog.Enrich(originals,units with {AllowAssumedUnits=true}))
+            That(run.Page().Rows[0].Cells[0] is {Conditional:true,Values.Length:1},"assumed unit opt-in remains conditional");
         using var cancel=new CancellationTokenSource();cancel.Cancel();
         try {await using var run=a.Catalog.Enrich(many,priority,cancellation:cancel.Token);throw new Exception("Expected cancellation");}
         catch(OperationCanceledException) { }

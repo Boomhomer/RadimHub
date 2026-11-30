@@ -64,6 +64,7 @@ internal sealed partial class ViewerSection : ExplorerSectionView
     private long _firstRow = 1, _generation, _pageVersion;
     private bool _dark, _settingPath, _presenting, _stopping, _choosingSnapshot;
     private Task _opening = Task.CompletedTask, _reading = Task.CompletedTask;
+    private Task _exportWork=Task.CompletedTask;
     private CancellationTokenSource? _openCancel, _readCancel;
     private WorkerProgress? _workerProgress;
     private AcquisitionProgress? _transferProgress;
@@ -79,6 +80,7 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         var file = ExplorerUi.Button("Soubor…", "ViewerOpenFile", 92, primary: true);
         var source = ExplorerUi.Button("URL / zdroj…", "ViewerOpenSource", 116);
         tools.Controls.AddRange([file, source, _snapshot, _toggleTree, _cancel, _closeDocument]);
+        MappingPresentation.Action(tools,"Exportovat…","ViewerExport",110,()=>{if(_exportWork.IsCompleted)_exportWork=ExportDocument();});
         file.Click += (_, _) =>
         {
             using var picker = new OpenFileDialog { Filter = "XML a archivy|*.xml;*.zip;*.gz;*.gzip|Všechny soubory|*.*" };
@@ -332,5 +334,24 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         _tree.BackColor = _detail.BackColor = colors.Panel;
         _status.ForeColor = _pageLabel.ForeColor = _xmlLabel.ForeColor = colors.Muted;
         _xml.ApplyTheme(colors, dark);
+    }
+
+    private async Task ExportDocument()
+    {
+        try
+        {
+            if(_current is not {} document || _record is not {} record)return;
+            var scopes=new Dictionary<string,ExportSource>
+            {
+                ["Všechny dostupné záznamy vybrané XML cesty"]=ExportSources.Viewer(document,record.Path.Canonical,_columns),
+                ["Aktuální stránka tabulky"]=ExportSources.Viewer(document,record.Path.Canonical,_columns,_firstRow,_firstRow+_page.Length-1)
+            };
+            var columns=new ExportColumn[]{new("path","XML cesta"),new("count","Výskytů",ExportCellType.Number)};
+            scopes["Struktura otevřeného XML"]=ExportSources.Snapshot("xml-structure","Struktura XML",columns,
+                document.Structure.Select(p=>new ExportRecord(p.Path.Canonical,new Dictionary<string,ExportValue>{["path"]=new(p.Path.Canonical),
+                    ["count"]=new(p.Occurrences.ToString(),ExportCellType.Number)})).ToArray());
+            await ExportCenter.Show(this,_operations,_lifetime,_dark,scopes);
+        }
+        catch(Exception e) when(e is not OutOfMemoryException){_status.Text="Export se nezdařil: "+e.Message;}
     }
 }

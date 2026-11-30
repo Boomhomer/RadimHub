@@ -55,6 +55,7 @@ internal sealed class ExplorerWorkspace : UserControl
         SuspendLayout();
 
         _operations = new(context, _lifetime.Token);
+        _operations.ExportProfilesChanged+=(_,_)=>SaveSettings();
         _library = new(_operations,feed=>OpenStructure(feed));
         _viewer = new(_operations, _lifetime.Token);
         _mapping = new(_operations, _lifetime.Token, _workLayout);
@@ -348,6 +349,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _search.Restore(_settings.Search);
         _analysis.Comparison.Restore(_settings.Layout?.Analysis);
         _analysis.Restore(_settings.Layout?.Analytics);
+        if(_settings.Layout?.Analytics?.Exports is {Length:<=64} profiles) _operations.ExportProfiles.AddRange(profiles);
         _workLayout.Load(_settings.Layout ?? _search.LegacyLayout(_settings.Search));
         _search.RefreshLayout();
         _viewer.SetPageSize(_workLayout.ViewerPageSize);
@@ -374,7 +376,8 @@ internal sealed class ExplorerWorkspace : UserControl
     {
         _saveDelay.Stop();
         var layout = _workLayout.Snapshot() with
-        { LibraryFeed = _library.PreferredFeed, Analysis = _analysis.Comparison.Preferences, Analytics = _analysis.Preferences };
+        { LibraryFeed = _library.PreferredFeed, Analysis = _analysis.Comparison.Preferences,
+            Analytics = _analysis.Preferences with {Exports=_operations.ExportProfiles.ToArray()} };
         _settingsWork = SaveSettingsAsync(_settingsWork, _selected, _library.PreferredGroup, _search.Preferences(), layout);
     }
 

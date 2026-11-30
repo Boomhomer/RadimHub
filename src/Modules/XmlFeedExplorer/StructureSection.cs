@@ -70,6 +70,7 @@ internal sealed class StructureSection : ExplorerSectionView
     private StructureEventDetail? current;
     private CancellationTokenSource? loadToken,detailToken;
     private Task load=Task.CompletedTask,detail=Task.CompletedTask,mutation=Task.CompletedTask;
+    private Task exportWork=Task.CompletedTask;
     private int page;
     private bool following,dark,stopping,filling,seen,scopeBusy;
     private Form? dialog;
@@ -87,6 +88,7 @@ internal sealed class StructureSection : ExplorerSectionView
         status.Name="StructureStatus";summary.Name="StructureSummary";scopeSummary.Name="StructureScopeSummary";
         detailTitle.Name="StructureDetailHeading";
         var bar=ExplorerUi.Actions();
+        Add(bar,"Exportovat…","StructureExport",110,()=>{if(exportWork.IsCompleted)exportWork=ExportEvents();});
         scopeButton=Add(bar,"Rozsah a období…","StructureScope",143,()=>ManageScope());
         Add(bar,"Obnovit","StructureRefresh",77,()=>Reload(0,true));
         bar.Controls.Add(scopeSummary);
@@ -499,7 +501,15 @@ internal sealed class StructureSection : ExplorerSectionView
     internal async Task StopAsync()
     {
         stopping=true;dialog?.Close();loadToken?.Cancel();detailToken?.Cancel();
-        await Task.WhenAll(load,detail,mutation);
+        await Task.WhenAll(load,detail,mutation,exportWork);
+    }
+
+    private async Task ExportEvents()
+    {
+        try {if(operations.Scheduler is not {} scheduler)return;
+            await ExportCenter.Show(this,operations,lifetime,dark,new Dictionary<string,ExportSource>
+                {["Všechny události aktuálního filtru"]=ExportSources.Structure(scheduler.Catalog,filter)});}
+        catch(Exception e) when(e is not OutOfMemoryException){status.Text="Export se nezdařil: "+e.Message;}
     }
 
     public override void ApplyTheme(ControlTokens colors,bool isDark)

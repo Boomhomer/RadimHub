@@ -10,6 +10,7 @@ oddělovače uvnitř textu a víceřádkové hodnoty. Prázdná neuzavřená bu�
 Záhlaví a oddělovač určuje uživatel. Náhled ukazuje prvních 50 řádků.
 
 Klíč tvoří 1 až 4 textová sémantická GUID přiřazená vstupním sloupcům.
+Jedna složka identifikátoru má nejvýše 512 znaků; delší vstup je výslovně odmítnut.
 Výchozí porovnání je přesné; ořez a ignorování velikosti jsou explicitní.
 Počáteční nuly a vnitřní oddělovače se zachovávají. Dávková projekce čte až
 64 unikátních identit jedním indexovým SQL dotazem; opakované vstupy sdílejí

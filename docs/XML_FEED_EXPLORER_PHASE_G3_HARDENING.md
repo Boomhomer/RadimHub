@@ -3,7 +3,8 @@
 Pracovní evidence z 30. 11. 2026. Výchozí commit
 `9d4fca3a73f66cdeaedf7b8665616cc5e57182f1`, větev
 `feature/xml-feed-explorer-ui`. Tento dokument popisuje pouze část A zadání
-G3 Hardening + G4 + G5. G4 a G5 zatím nejsou implementované.
+G3 Hardening + G4 + G5. Navazující implementace mají vlastní dokumentaci
+[G4](XML_FEED_EXPLORER_PHASE_G4.md) a [G5](XML_FEED_EXPLORER_PHASE_G5.md).
 
 ## G3-01: úplnost evidence
 
@@ -80,14 +81,16 @@ Pracovní výstupy jsou `artifacts/g3-hardening/chart-light.png` a
 `artifacts/g3-hardening/visual/`. Jsou to rendery konkrétního ovládacího
 prvku, nikoliv screenshoty publikovaného Shellu.
 
-## Zbývající práce a omezení
+## Společné ověření a omezení
 
-Dosud neproběhl kombinovaný průchod publikovaným Shellem, skutečné vložení
-historických hodnot do Excelu ani kvalifikace vyššího DPI. Tato evidence se
-nepovažuje za úspěšně provedenou. Pro G4/G5 zatím nejsou exportní soubory,
-výkonnostní měření, screenshoty ani nový výsledný publikovaný build.
-Předchozí evidence se zde uvádí pouze jako kontext; žádný starý výsledek
-nenahrazuje nové cílené ověření popsaných oprav.
+Kombinovaný průchod publikovaným Shellem ověřil upozornění na neúplnou
+evidenci po dokončeném výpočtu, zdrojovou příčinu přechodu prázdného názvu
+na neprázdný a časovou řadu velkých blízkých hodnot. Skutečný přenos
+historické hodnoty `decimal.MaxValue` ze schránky do prázdného Excelu
+zachoval všech 29 číslic jako text. Nové testy a skutečné screenshoty
+dokládá [společná evidence G4/G5](evidence/xml-feed-explorer-phase-g4-g5/README.md).
+Vyšší nativní DPI se v tomto běhu nekvalifikovalo; zůstává požadavkem H.
+Předchozí evidence tvoří kontext a nenahrazuje nové cílené ověření oprav.
 
 Verze XmlFeeds ani XmlFeedExplorer se nezvyšují: uživatel výslovně zakázal
 změnu produktových verzí a tato práce není finální vydání H. Na vstupu byly

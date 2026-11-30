@@ -85,6 +85,10 @@ internal sealed partial class HistorySection : ExplorerSectionView
         var actions=ExplorerUi.Actions();
         configure=Add(actions,values?"Generace, identita a pole…":"Feed, generace a klíč…",prefix+"Scope",values?200:171,()=>Begin(Configure));
         start=Add(actions,values?"Porovnat hodnoty":"Porovnat sortiment",prefix+"Run",151,()=>Begin(Run),true);
+        Add(actions,"Exportovat…",prefix+"Export",110,()=>Begin(ct=>session==null?Task.CompletedTask:
+            ExportCenter.Show(this,operations,ct,dark,new Dictionary<string,ExportSource>
+                {["Celý dostupný výsledek"]=valueMode?ExportSources.HistoryValues(session,new()):ExportSources.History(session,new()),
+                    ["Aktuální globální filtr"]=valueMode?ExportSources.HistoryValues(session,filter):ExportSources.History(session,filter)})));
         cancel=Add(actions,"Zrušit",prefix+"Cancel",74,()=>{status.Text="Ruším porovnání…";operation?.Cancel();});
         release=Add(actions,"Ukončit relaci",prefix+"Release",118,()=>Begin(_=>ReleaseRun()));
         var filters=ExplorerUi.Actions();

@@ -48,5 +48,6 @@ public static class EnrichmentLimits
             input.Rows.SelectMany(r=>r).Any(s=>s?.Length>ValueCharacters) ||
             input.Rows.SelectMany(r=>r).Sum(s=>(long)System.Text.Encoding.UTF8.GetByteCount(s??""))>InputBytes)
             throw new ArgumentException("EnrichmentConfigurationOrBudget");
+        if(input.Rows.Any(r=>preset.Keys.Any(k=>r[k.Column]?.Length>512)))throw new ArgumentException("EnrichmentIdentifierLimit512");
     }
 }

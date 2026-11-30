@@ -11,6 +11,9 @@ internal sealed class ExplorerOperations(ModuleContext context, CancellationToke
 
     public UpdateScheduler? Scheduler { get; set; }
     public bool IsStopping => lifetime.IsCancellationRequested;
+    internal List<ExportProfile> ExportProfiles {get;}=[];
+    internal event EventHandler? ExportProfilesChanged;
+    internal void SaveExportProfiles()=>ExportProfilesChanged?.Invoke(this,EventArgs.Empty);
 
     public Task<T> Run<T>(string name, Func<UpdateScheduler, CancellationToken, Task<T>> work, CancellationToken request = default,
         Func<Exception, string>? errorMessage = null)

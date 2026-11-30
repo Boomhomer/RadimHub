@@ -52,6 +52,8 @@ internal sealed class HistoryTimelineSection : ExplorerSectionView
         scope.Name="HistoryTimelineScopeSummary";status.Name="HistoryTimelineStatus";note.Name="HistoryTimelineOccurrences";
         rangeNote.Name="HistoryTimelineRangeNote";
         var actions=ExplorerUi.Actions();
+        HistorySection.Add(actions,"Exportovat…","HistoryTimelineExport",110,()=>Begin(ct=>timeline==null?Task.CompletedTask:
+            ExportCenter.Show(this,operations,ct,dark,new Dictionary<string,ExportSource>{["Dostupná časová historie"]=ExportSources.Timeline(timeline)})));
         configure=HistorySection.Add(actions,"Produkt, období a pole…","HistoryTimelineScope",181,()=>Begin(t=>Configure(null,t)));
         run=HistorySection.Add(actions,"Načíst časovou historii","HistoryTimelineRun",174,()=>Begin(Run),true);
         cancel=HistorySection.Add(actions,"Zrušit","HistoryTimelineCancel",73,()=>

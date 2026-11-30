@@ -19,8 +19,10 @@ public sealed class EnrichmentSession : IAsyncDisposable
     private readonly object disposeGate=new();
     private Task? disposal;
     private readonly Dictionary<Guid,SemanticField> schema;
+    private EnrichmentSummary? cachedSummary;
     public EnrichmentPreset Preset {get;}
     public string[] Headers {get;}
+    public IReadOnlyList<SemanticField> OutputFields=>Preset.Fields.Select(f=>schema[f.Field]).ToArray();
     public IReadOnlyList<ComparisonSource> Sources=>comparison.Sources;
     public bool LeaseExpired=>comparison.LeaseExpired;
     public long TemporaryBytes=>temporary.Bytes+comparison.TemporaryBytes;
@@ -34,17 +36,18 @@ public sealed class EnrichmentSession : IAsyncDisposable
     {this.comparison=comparison;this.temporary=temporary;Preset=preset;Headers=input.Headers.ToArray();this.schema=schema;}
 
     internal static EnrichmentSession Run(FeedCatalog catalog,EnrichmentInput input,EnrichmentPreset preset,IProgress<ComparisonStage>? progress,
-        CancellationToken ct)
+        CancellationToken ct,ComparisonBudget? budget=null)
     {
         var schema=catalog.ReadSemanticSchema().Fields.ToDictionary(f=>f.Id);
         EnrichmentLimits.Validate(input,preset,schema);
         // Snapshot caller-owned arrays before admitting background work.
         preset=JsonSerializer.Deserialize<EnrichmentPreset>(FeedCatalog.Pack(preset))!;
+        preset=preset with {Price=(preset.Price??new()) with {Currency=preset.Price?.Currency??schema.Values.FirstOrDefault(f=>!f.Archived && f.Key=="currency")?.Id}};
         var clock=System.Diagnostics.Stopwatch.StartNew();
         var request=new ComparisonRequest(preset.Scope,preset.Keys.Select(k=>k.Field).ToArray(),preset.Fields.Select(f=>f.Field).ToArray(),
             IgnoreCase:preset.IgnoreCase,TrimIdentity:preset.Trim,AllowAssumedUnits:preset.AllowAssumedUnits,
             AllowHistoricalUnits:preset.AllowHistoricalUnits,Price:preset.Price);
-        var comparison=ComparisonSession.Run(catalog,request,progress,ct,new(Fields:EnrichmentLimits.Fields));
+        var comparison=ComparisonSession.Run(catalog,request,progress,ct,budget??new(Fields:EnrichmentLimits.Fields));
         AnalyticalStore? temp=null;EnrichmentSession? session=null;
         try
         {
@@ -174,8 +177,8 @@ public sealed class EnrichmentSession : IAsyncDisposable
             var cell=edits.FirstOrDefault(e=>e.Field==original.Field)??original;
             var spec=Preset.Fields.Single(f=>f.Field==cell.Field);string? source=spec.InputColumn is int at?input[at]:null;
             bool empty=source==null || source.Length==0 || Preset.EmptyMarkers?.Contains(source,StringComparer.Ordinal)==true;
-            if(spec.InputMode==EnrichmentInputMode.FillEmpty && !empty)
-                cell=cell with {Values=[source!],Selected=null,Rule="PreservedInput",Complete=true,Conditional=false};
+            if(spec.InputMode==EnrichmentInputMode.FillEmpty && !empty && cell.Edit==EnrichmentEdit.Automatic)
+                cell=cell with {Values=[source!],Selected=null,Contributors=null,Rule="PreservedInput",Complete=true,Conditional=false,Edit=EnrichmentEdit.Automatic};
             return cell with {Input=source};
         }).ToArray();
         return row with {Position=pos,Input=input,Cells=cells};
@@ -224,24 +227,27 @@ public sealed class EnrichmentSession : IAsyncDisposable
             {
                 if(id<1) throw new ArgumentOutOfRangeException(nameof(candidate));
                 var chosen=Candidates(row.Key,field,id-1,1,cancellation).SingleOrDefault(c=>c.Cursor==id)??throw new KeyNotFoundException("EnrichmentCandidate");
-                if(!Usable(chosen.Cell)) throw new InvalidOperationException("EnrichmentCandidateUnusable");
-                edit=original with {Values=chosen.Cell.Values,Selected=chosen,Conditional=chosen.Cell.Conditional,
+                if(!Usable(chosen.Cell) && !(chosen.Cell.State==ComparisonValueState.Empty &&
+                    (chosen.Coverage&(QualityValueCoverage.Unknown|QualityValueCoverage.Truncated|QualityValueCoverage.Omitted))==0))
+                    throw new InvalidOperationException("EnrichmentCandidateUnusable");
+                edit=original with {Values=chosen.Cell.Values,Selected=chosen,Contributors=null,Conditional=chosen.Cell.Conditional,
                     Complete=(chosen.Coverage&(QualityValueCoverage.Unknown|QualityValueCoverage.Truncated|QualityValueCoverage.Omitted))==0,
                     Edit=EnrichmentEdit.Candidate,Rule="ManualCandidate"};
             }
             else
             {
                 if(entered==null || entered.Length>EnrichmentLimits.ValueCharacters) throw new ArgumentException("EnrichmentManualValue");
-                edit=original with {Values=[entered],Selected=null,Edit=EnrichmentEdit.Entered,Rule="ManualEntry",Complete=true,Conditional=false};
+                edit=original with {Values=[entered],Selected=null,Contributors=null,Edit=EnrichmentEdit.Entered,Rule="ManualEntry",Complete=true,Conditional=false};
             }
             db.Exec("INSERT INTO edits VALUES($p0,$p1,$p2) ON CONFLICT(pos,field) DO UPDATE SET data=excluded.data",position,field.ToString(),FeedCatalog.Pack(edit));
         }
         var edits=db.Strings("SELECT data FROM edits WHERE pos=$p0",position).Select(Deserialize<EnrichmentCell>).ToArray();
-        Counters(Compose(position,input,row,edits));return true;
+        Counters(Compose(position,input,row,edits));cachedSummary=null;return true;
     });
 
     public EnrichmentSummary Summary(CancellationToken cancellation=default)=>Read(cancellation,()=>
     {
+        if(cachedSummary!=null)return cachedSummary;
         using var cmd=db.Command("SELECT count(*),count(DISTINCT CASE WHEN status<>5 THEN k END),sum(status IN (0,1)),sum(status=3),sum(status=4),sum(status=2),sum(conflicts),sum(missing),sum(manual) FROM inputs");
         using var r=cmd.ExecuteReader();r.Read();long N(int i)=>r.IsDBNull(i)?0:r.GetInt64(i);
         var counts=Enumerable.Range(0,9).Select(N).ToArray();
@@ -255,7 +261,7 @@ public sealed class EnrichmentSession : IAsyncDisposable
             var row=Compose(pos,Deserialize<string?[]>(data.GetString(1)),data.IsDBNull(2)?null:Deserialize<EnrichmentRow>(data.GetString(2)),edits);
             foreach(var c in row.Cells) {if(c.Values.Length>0) {selected++;coverage[c.Field]++;}if(c.Edit!=EnrichmentEdit.Automatic) manual++;}
         }
-        return new EnrichmentSummary(counts[0],counts[1],counts[2],counts[3],counts[4],counts[5],selected,counts[6],counts[7],manual,coverage,Limit);
+        return cachedSummary=new EnrichmentSummary(counts[0],counts[1],counts[2],counts[3],counts[4],counts[5],selected,counts[6],counts[7],manual,coverage,Limit);
     });
 
     public async Task<T> WithExport<T>(Func<CancellationToken,Task<T>> work,CancellationToken cancellation=default)

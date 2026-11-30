@@ -9,7 +9,7 @@ internal sealed record QualityPreferences(FeedScope Scope,Guid[] Identity,bool I
     ComparisonPriceContext? Price=null);
 internal sealed record AnalyticsPreferences(QualityPreferences? Duplicates,QualityPreferences? Quality,string? Rules,
     StructureMonitorQuery? Structure=null,HistoryPreferences? Assortment=null,HistoryPreferences? ValuePair=null,
-    HistoryTimelinePreferences? Timeline=null,EnrichmentPreset[]? Enrichment=null);
+    HistoryTimelinePreferences? Timeline=null,EnrichmentPreset[]? Enrichment=null,ExportProfile[]? Exports=null);
 
 internal sealed class AnalyticsSection : ExplorerSectionView
 {
@@ -211,6 +211,10 @@ internal sealed class QualitySection : ExplorerSectionView
         ClipboardFor(aggregates,2,3,4,5,6,7,8,9,10,11);
 
         var actions=ExplorerUi.Actions();
+        MappingPresentation.Action(actions,"Exportovat…",prefix+"Export",110,()=>Begin(ct=>session==null?Task.CompletedTask:
+            ExportCenter.Show(this,operations,ct,dark,new Dictionary<string,ExportSource>
+            {["Všechny výsledky aktuálního filtru"]=duplicates?ExportSources.Duplicates(session,kind,query.Feed,query.Identity,query.Rule):
+                ExportSources.Quality(session,query)})));
         configure=Add(actions,duplicates?"Rozsah a klíč…":"Rozsah kontroly…",prefix+"Scope",135,()=>Begin(Configure));
         if(!duplicates) manageRules=Add(actions,"Pravidla…","QualityRules",90,()=>Begin(ManageRules));
         start=Add(actions,duplicates?"Najít duplicity":"Spustit kontrolu",prefix+"Run",136,()=>Begin(Run),true);

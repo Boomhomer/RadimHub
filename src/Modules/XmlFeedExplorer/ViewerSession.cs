@@ -268,6 +268,7 @@ internal sealed partial class ViewerSection
     {
         _stopping = true;
         _poll.Stop();
+        await _exportWork;
         await ReleaseDocument();
     }
 

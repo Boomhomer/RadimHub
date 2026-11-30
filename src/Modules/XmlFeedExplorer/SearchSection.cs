@@ -95,6 +95,21 @@ internal sealed partial class SearchSection : ExplorerSectionView
         Action(_queryHeader,"Rozsah…","SearchScope",91,()=>Begin(ChooseScope));
         _queryHeader.Controls.Add(_scopeText);
         var actions=ExplorerUi.Actions();
+        MappingPresentation.Action(actions,"Exportovat…","SearchExport",110,()=>Begin(async ct=>
+        {
+            if(_run is not {} run)return;
+            var scopes=new Dictionary<string,ExportSource>();
+            if(run.Request.Bulk)
+            {
+                var columns=new ExportColumn[]{new("input","Původní vstup"),new("state","Stav"),new("records","Záznamů",ExportCellType.Number)};
+                var rows=run.Bulk.Select(b=>new ExportRecord(b.Line.ToString(),new Dictionary<string,ExportValue>{["input"]=new(b.Original),["state"]=new(b.State),
+                    ["records"]=new(b.Match?.UniqueRecords.ToString(),ExportCellType.Number)},b.Match?.ScopeComplete==true?null:"IncompleteScope")).ToArray();
+                scopes["Všechny vstupy hromadného hledání"]=ExportSources.Snapshot("bulk-search","Hromadné vyhledávání",columns,rows,run.Diagnostic);
+            }
+            else scopes["Všechny dostupné shody dotazu (limit 10 000)"]=ExportSources.Search(run.Session,run.Request.Input,
+                new(run.Request.Mode,run.Request.Case,Maximum:10000));
+            await ExportCenter.Show(this,_operations,ct,_dark,scopes);
+        }));
         actions.Controls.AddRange([_go,_cancel,_bulk,_normalize,_case,_interpreted]);
 
         List<ExplorerColumn<ResultRow>> columns=[new("Feed",167,r=>r.Feed)];
