@@ -1,0 +1,556 @@
+[
+  {
+    "test": "Jpeg-20",
+    "State": "Completed",
+    "Image": {
+      "Format": "Png",
+      "Width": 192,
+      "Height": 128,
+      "Frames": 1,
+      "Validation": "PixelData",
+      "HasAlpha": false
+    },
+    "Output": {
+      "Image": {
+        "Format": "Jpeg",
+        "Width": 192,
+        "Height": 128,
+        "Frames": 1,
+        "Validation": "PixelData",
+        "HasAlpha": false
+      },
+      "Bytes": 6205,
+      "Sha256": "CCB964F6DC3EF3A4A583BA84EF2783DE66A39C41B764FB3AAD86F11077E57537"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  },
+  {
+    "test": "Jpeg-90",
+    "State": "Completed",
+    "Image": {
+      "Format": "Png",
+      "Width": 192,
+      "Height": 128,
+      "Frames": 1,
+      "Validation": "PixelData",
+      "HasAlpha": false
+    },
+    "Output": {
+      "Image": {
+        "Format": "Jpeg",
+        "Width": 192,
+        "Height": 128,
+        "Frames": 1,
+        "Validation": "PixelData",
+        "HasAlpha": false
+      },
+      "Bytes": 27018,
+      "Sha256": "6A0FCCC79B448CD95ED4B2DEA39BD84134A152833CDFF79E3D81606DF7CB9066"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  },
+  {
+    "test": "WebP-20",
+    "State": "Completed",
+    "Image": {
+      "Format": "Png",
+      "Width": 192,
+      "Height": 128,
+      "Frames": 1,
+      "Validation": "PixelData",
+      "HasAlpha": false
+    },
+    "Output": {
+      "Image": {
+        "Format": "WebP",
+        "Width": 192,
+        "Height": 128,
+        "Frames": 1,
+        "Validation": "PixelData",
+        "HasAlpha": false
+      },
+      "Bytes": 7122,
+      "Sha256": "F671302F33A0008D949422F5BB36C7714C6F0EFC7B00AEFE6994061063677968"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  },
+  {
+    "test": "WebP-90",
+    "State": "Completed",
+    "Image": {
+      "Format": "Png",
+      "Width": 192,
+      "Height": 128,
+      "Frames": 1,
+      "Validation": "PixelData",
+      "HasAlpha": false
+    },
+    "Output": {
+      "Image": {
+        "Format": "WebP",
+        "Width": 192,
+        "Height": 128,
+        "Frames": 1,
+        "Validation": "PixelData",
+        "HasAlpha": false
+      },
+      "Bytes": 14566,
+      "Sha256": "A0AB7513E40C91708724716A115E1CD54104CF0A94FD7562462ABD5B83135324"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  },
+  {
+    "test": "Avif-20",
+    "State": "Completed",
+    "Image": {
+      "Format": "Png",
+      "Width": 192,
+      "Height": 128,
+      "Frames": 1,
+      "Validation": "PixelData",
+      "HasAlpha": false
+    },
+    "Output": {
+      "Image": {
+        "Format": "Avif",
+        "Width": 192,
+        "Height": 128,
+        "Frames": 1,
+        "Validation": "PixelData",
+        "HasAlpha": false
+      },
+      "Bytes": 4860,
+      "Sha256": "81C2DB2DF1FD64393B9150FB905FF1E280FA7948F9534AD02E95F3602DD1FFB9"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  },
+  {
+    "test": "Avif-90",
+    "State": "Completed",
+    "Image": {
+      "Format": "Png",
+      "Width": 192,
+      "Height": 128,
+      "Frames": 1,
+      "Validation": "PixelData",
+      "HasAlpha": false
+    },
+    "Output": {
+      "Image": {
+        "Format": "Avif",
+        "Width": 192,
+        "Height": 128,
+        "Frames": 1,
+        "Validation": "PixelData",
+        "HasAlpha": false
+      },
+      "Bytes": 16120,
+      "Sha256": "85C7D1F3CD2607E30D016ADAF634827CA4AD2688C45473813A11429D7B63E0F5"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  },
+  {
+    "test": "png-1",
+    "State": "Completed",
+    "Image": {
+      "Format": "Png",
+      "Width": 192,
+      "Height": 128,
+      "Frames": 1,
+      "Validation": "PixelData",
+      "HasAlpha": false
+    },
+    "Output": {
+      "Image": {
+        "Format": "Png",
+        "Width": 192,
+        "Height": 128,
+        "Frames": 1,
+        "Validation": "PixelData",
+        "HasAlpha": false
+      },
+      "Bytes": 15503,
+      "Sha256": "692B516B1E8585AE71F6539ACF55EA1A7AC7018D9F0F60623CE56FB178239F5A"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  },
+  {
+    "test": "png-9",
+    "State": "Completed",
+    "Image": {
+      "Format": "Png",
+      "Width": 192,
+      "Height": 128,
+      "Frames": 1,
+      "Validation": "PixelData",
+      "HasAlpha": false
+    },
+    "Output": {
+      "Image": {
+        "Format": "Png",
+        "Width": 192,
+        "Height": 128,
+        "Frames": 1,
+        "Validation": "PixelData",
+        "HasAlpha": false
+      },
+      "Bytes": 13969,
+      "Sha256": "7E2DFFAE68E5768D748B24C0C2C5CAC712682022FB5DF1709CF345E78C97F98A"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  },
+  {
+    "test": "webp-lossless",
+    "State": "Completed",
+    "Image": {
+      "Format": "Png",
+      "Width": 192,
+      "Height": 128,
+      "Frames": 1,
+      "Validation": "PixelData",
+      "HasAlpha": false
+    },
+    "Output": {
+      "Image": {
+        "Format": "WebP",
+        "Width": 192,
+        "Height": 128,
+        "Frames": 1,
+        "Validation": "PixelData",
+        "HasAlpha": false
+      },
+      "Bytes": 14652,
+      "Sha256": "FF10B8E9C98BFA24F270F1DF617B60471E201F3BAC1C2B1B5A4D4656DA6651FF"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  },
+  {
+    "test": "tiff-None",
+    "State": "Completed",
+    "Image": {
+      "Format": "Tiff",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 2,
+      "Validation": "PixelData",
+      "HasAlpha": false
+    },
+    "Output": {
+      "Image": {
+        "Format": "Tiff",
+        "Width": 32,
+        "Height": 24,
+        "Frames": 2,
+        "Validation": "PixelData",
+        "HasAlpha": false
+      },
+      "Bytes": 11464,
+      "Sha256": "4A77359107917B13FC6F0EF8CD7188B0070916DFFA7EE8B6547B0D3A304DB0A1"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  },
+  {
+    "test": "tiff-Lzw",
+    "State": "Completed",
+    "Image": {
+      "Format": "Tiff",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 2,
+      "Validation": "PixelData",
+      "HasAlpha": false
+    },
+    "Output": {
+      "Image": {
+        "Format": "Tiff",
+        "Width": 32,
+        "Height": 24,
+        "Frames": 2,
+        "Validation": "PixelData",
+        "HasAlpha": false
+      },
+      "Bytes": 7112,
+      "Sha256": "6C02ADDE91E9EBBE9810D54E071EC0010C9FA539BFC5C4ADFC5CD75CC61C7112"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  },
+  {
+    "test": "tiff-Zip",
+    "State": "Completed",
+    "Image": {
+      "Format": "Tiff",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 2,
+      "Validation": "PixelData",
+      "HasAlpha": false
+    },
+    "Output": {
+      "Image": {
+        "Format": "Tiff",
+        "Width": 32,
+        "Height": 24,
+        "Frames": 2,
+        "Validation": "PixelData",
+        "HasAlpha": false
+      },
+      "Bytes": 6950,
+      "Sha256": "EBB97C74EDA5001D749072DEF6E9663BF2580ADD44F2C14085EAEEB4DECFBAB6"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  },
+  {
+    "test": "split-tiff",
+    "State": "Completed",
+    "Image": {
+      "Format": "Tiff",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 2,
+      "Validation": "PixelData",
+      "HasAlpha": false
+    },
+    "Output": {
+      "Image": {
+        "Format": "Jpeg",
+        "Width": 32,
+        "Height": 24,
+        "Frames": 1,
+        "Validation": "PixelData",
+        "HasAlpha": false
+      },
+      "Bytes": 3459,
+      "Sha256": "9615F7835AAF6A0DAC8F2AA42197BE1C8DC57691BA5FDB5AC481E582EF8147CA"
+    },
+    "Pages": [
+      {
+        "Page": 1,
+        "Output": {
+          "Image": {
+            "Format": "Jpeg",
+            "Width": 32,
+            "Height": 24,
+            "Frames": 1,
+            "Validation": "PixelData",
+            "HasAlpha": false
+          },
+          "Bytes": 3459,
+          "Sha256": "9615F7835AAF6A0DAC8F2AA42197BE1C8DC57691BA5FDB5AC481E582EF8147CA"
+        },
+        "State": "Completed",
+        "OutputPath": "D:\\Projects\\RadimHUB\\artifacts\\g62\\backend-final-evidence\\split-tiff\\split-tiff_p001.jpg",
+        "Diagnostic": null
+      },
+      {
+        "Page": 2,
+        "Output": {
+          "Image": {
+            "Format": "Jpeg",
+            "Width": 32,
+            "Height": 24,
+            "Frames": 1,
+            "Validation": "PixelData",
+            "HasAlpha": false
+          },
+          "Bytes": 3459,
+          "Sha256": "01C952107225C4927A64134B955E7659DF136BC815B00DF5DD5ADBAA91D78DBE"
+        },
+        "State": "Completed",
+        "OutputPath": "D:\\Projects\\RadimHUB\\artifacts\\g62\\backend-final-evidence\\split-tiff\\split-tiff_p002.jpg",
+        "Diagnostic": null
+      }
+    ],
+    "Diagnostic": null
+  },
+  {
+    "test": "svg-png",
+    "State": "Completed",
+    "Image": {
+      "Format": "Svg",
+      "Width": null,
+      "Height": null,
+      "Frames": 1,
+      "Validation": "SafeSvg",
+      "HasAlpha": null
+    },
+    "Output": {
+      "Image": {
+        "Format": "Png",
+        "Width": 96,
+        "Height": 48,
+        "Frames": 1,
+        "Validation": "PixelData",
+        "HasAlpha": true
+      },
+      "Bytes": 319,
+      "Sha256": "AAF37664BECAC46B9E498F8ACAB6A00909A62C17A42409C017822CE845F85A34"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  },
+  {
+    "test": "svg-jpeg",
+    "State": "Completed",
+    "Image": {
+      "Format": "Svg",
+      "Width": null,
+      "Height": null,
+      "Frames": 1,
+      "Validation": "SafeSvg",
+      "HasAlpha": null
+    },
+    "Output": {
+      "Image": {
+        "Format": "Jpeg",
+        "Width": 80,
+        "Height": 80,
+        "Frames": 1,
+        "Validation": "PixelData",
+        "HasAlpha": false
+      },
+      "Bytes": 4160,
+      "Sha256": "2803573D53E29FDF2654CFDE263331A6675F68ED85DDBCB15E9D3DFA12356CA1"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  },
+  {
+    "test": "svg-icon",
+    "State": "Completed",
+    "Image": {
+      "Format": "Svg",
+      "Width": null,
+      "Height": null,
+      "Frames": 1,
+      "Validation": "SafeSvg",
+      "HasAlpha": null
+    },
+    "Output": {
+      "Image": {
+        "Format": "Ico",
+        "Width": 48,
+        "Height": 48,
+        "Frames": 1,
+        "Validation": "PixelData",
+        "HasAlpha": null
+      },
+      "Bytes": 444,
+      "Sha256": "7DC5031191B7130F451FD351C78074CF3F933A451D538D90D95D9E399F824251"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  },
+  {
+    "test": "vector-no-upscale",
+    "State": "Completed",
+    "Image": {
+      "Format": "Svg",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 1,
+      "Validation": "SafeSvg",
+      "HasAlpha": null
+    },
+    "Output": {
+      "Image": {
+        "Format": "Jpeg",
+        "Width": 320,
+        "Height": 220,
+        "Frames": 1,
+        "Validation": "PixelData",
+        "HasAlpha": false
+      },
+      "Bytes": 9136,
+      "Sha256": "633C107E24A7CBEA11CE3A5BFAFD751D3B81A9119C0545EBEEFE952105D5CB61"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  },
+  {
+    "test": "vector-geometry",
+    "State": "Completed",
+    "Image": {
+      "Format": "Svg",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 1,
+      "Validation": "SafeSvg",
+      "HasAlpha": null
+    },
+    "Output": {
+      "Image": {
+        "Format": "Png",
+        "Width": 320,
+        "Height": 220,
+        "Frames": 1,
+        "Validation": "PixelData",
+        "HasAlpha": true
+      },
+      "Bytes": 1831,
+      "Sha256": "999642857B411AF6B2AAC7EF5FC49C2D5E85AFACB8598A2511B6A52789178544"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  },
+  {
+    "test": "invalid-svg",
+    "State": "InvalidContent",
+    "Image": null,
+    "Output": null,
+    "Pages": null,
+    "Diagnostic": "SvgElement:image"
+  },
+  {
+    "test": "reject-heif",
+    "State": "ConversionError",
+    "Image": {
+      "Format": "Heif",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 1,
+      "Validation": "Container",
+      "HasAlpha": null
+    },
+    "Output": null,
+    "Pages": null,
+    "Diagnostic": "HEIF: dostupn\u00E1 je validace kontejneru bez dekod\u00E9ru."
+  },
+  {
+    "test": "longest",
+    "State": "Completed",
+    "Image": {
+      "Format": "Png",
+      "Width": 192,
+      "Height": 128,
+      "Frames": 1,
+      "Validation": "PixelData",
+      "HasAlpha": false
+    },
+    "Output": {
+      "Image": {
+        "Format": "Png",
+        "Width": 96,
+        "Height": 58,
+        "Frames": 1,
+        "Validation": "PixelData",
+        "HasAlpha": false
+      },
+      "Bytes": 14461,
+      "Sha256": "EAA0646721BDAE6E5D7C3DDEA61BE2E8FDA07247CA1A5718D8B6131271370904"
+    },
+    "Pages": null,
+    "Diagnostic": null
+  }
+]

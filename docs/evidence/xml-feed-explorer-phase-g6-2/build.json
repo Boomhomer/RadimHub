@@ -1,0 +1,58 @@
+﻿{
+    "commit":  "9356b053e3e9f205624a6cf06289a7f0706defe8",
+    "productBuild":  "0.3.0+9356b053e3e9f205624a6cf06289a7f0706defe8",
+    "configuration":  "Release",
+    "rid":  "win-x64",
+    "root":  "artifacts/current",
+    "testedRoot":  "artifacts/g62/final-release",
+    "matchingFiles":  235,
+    "dotnetSdk":  "10.0.400",
+    "workerRuntime":  [
+                          {
+                              "name":  "Microsoft.NETCore.App",
+                              "version":  "10.0.11"
+                          }
+                      ],
+    "files":  [
+                  {
+                      "path":  "RadimHub.Shell.exe",
+                      "bytes":  299520,
+                      "sha256":  "E8D709A1A2D1F36619795FF7877AF25825BE9F587B367A2ED02A9D442C8115D0"
+                  },
+                  {
+                      "path":  "RadimHub.Shell.dll",
+                      "bytes":  2470400,
+                      "sha256":  "3B58A01529F9A40B9C9A48FAD0D86D5042F1702F97B012E91D354263C603E032"
+                  },
+                  {
+                      "path":  "RadimHub.ImageDownloading.dll",
+                      "bytes":  167424,
+                      "sha256":  "C6C545C17F3D868F82B66FB30F3C9DCED86529E78F4609515CECFA93FD74E279"
+                  },
+                  {
+                      "path":  "RadimHub.FileNaming.dll",
+                      "bytes":  21504,
+                      "sha256":  "F5F797F925C500075515A74118BB8D7C4B76D54F8A9B247C8D6E373C4B1CFF99"
+                  },
+                  {
+                      "path":  "RadimHub.ImageProcessing.dll",
+                      "bytes":  247296,
+                      "sha256":  "F4162E35BA0D685344E8FE74EC2FFDEE6C0CD6FFDF36BAF88509C99C790F5D12"
+                  },
+                  {
+                      "path":  "RadimHub.XmlFeedExplorer.dll",
+                      "bytes":  1309696,
+                      "sha256":  "79BB2942FD27826003CD2322D0872F908AD9DD59197D627678AB09959ECB5CE0"
+                  },
+                  {
+                      "path":  "XmlWorker/RadimHub.XmlWorker.exe",
+                      "bytes":  162816,
+                      "sha256":  "15C8472D7728E456D206EBB45A0BEE9EE55F5669FAC567C65A7B85D40852139A"
+                  },
+                  {
+                      "path":  "XmlWorker/System.Private.CoreLib.dll",
+                      "bytes":  16033616,
+                      "sha256":  "ED80A1A5DD066C0407AD59686F9AF90A4F3E55DBF3E4C973B53CC8C9D0706F82"
+                  }
+              ]
+}

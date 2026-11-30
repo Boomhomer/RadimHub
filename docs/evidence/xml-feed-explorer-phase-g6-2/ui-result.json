@@ -1,0 +1,21 @@
+{
+  "Process": "D:\\Projects\\RadimHUB\\artifacts\\g62\\final-release\\RadimHub.Shell.exe",
+  "Build": "0.3.0\u002B9356b053e3e9f205624a6cf06289a7f0706defe8",
+  "Dpi": 96,
+  "Tests": [
+    "G4 ManualOnly leaves confirmed candidates unselected until individual approval.",
+    "A candidate previously chosen in the G4 record picker is preserved by the snapshot.",
+    "G4 SelectedSource, distinct internal IDs, generation snapshot, explicit preview, role/reorder, original bytes, JPEG/SVG, profile, retry, manifest and drained cancellation.",
+    "Light and dark published Windows workspace closed and module shut down."
+  ],
+  "Images": {
+    "01-pracovni-snapshot.png": 96,
+    "02-bezpecny-nahled.png": 96,
+    "03-role-a-poradi.png": 96,
+    "04-navrh-nazvu.png": 96,
+    "05-format-a-kvalita.png": 96,
+    "06-svg-a-rozmery.png": 96,
+    "07-manifest-vysledku.png": 96,
+    "08-spravce-tmavy.png": 96
+  }
+}

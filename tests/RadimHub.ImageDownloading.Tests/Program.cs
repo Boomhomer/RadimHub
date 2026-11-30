@@ -31,10 +31,10 @@ internal static partial class Program
             ("Network policy, redirects, rebinding, retry and limits", Network), ("Naming and deterministic gallery ordinals", Naming),
             ("URL, SHA and independent product results", Duplicates), ("Publication, collisions and owned cleanup", Publication),
             ("G6.1 output reservations and gallery priority", Hardening), ("G6.2 conversion, output verification and SVG", Processing),
-            ("1,000 controlled requests and cancellation", Measure)
+            ("G6.2 representative conversion measurement", MeasureG62), ("1,000 controlled requests and cancellation", Measure)
         };
-        foreach (var (name, test) in args.Contains("--hardening") ? suites[^3..^2] : args.Contains("--g62") ? suites[^3..^1] :
-            args.Contains("--checks-only") ? suites[..^2] : suites)
+        foreach (var (name, test) in args.Contains("--hardening") ? suites[^4..^3] : args.Contains("--g62") ? suites[^4..^2] :
+            args.Contains("--measure-g62") ? suites[^2..^1] : args.Contains("--checks-only") ? suites[..^2] : suites.Where(s=>s.Item2!=MeasureG62))
         {
             var watch = Stopwatch.StartNew();
             string? error = null;
@@ -144,6 +144,8 @@ internal static partial class Program
             Xml("<use href='https://forbidden.example/image.svg#one'/>"), Xml("<image href='https://forbidden.example/track.png'/>"),
             Xml("<style>@import 'https://forbidden.example/style.css';</style>"), Xml("<rect fill='url(https://forbidden.example/paint)'/>"),
             Xml("<rect fill='&#117;rl(https://forbidden.example/paint)'/>"), Xml("<?xml-stylesheet href='https://forbidden.example/style'?>"),
+            Xml("<defs><linearGradient id='g'/></defs><rect fill='url(#g)'/>"),Xml("<clipPath id='clip'><rect width='1' height='1'/></clipPath>"),
+            Xml("<rect style='fill:blue'/>"),
             Xml(string.Concat(Enumerable.Repeat("<g>", 34)) + string.Concat(Enumerable.Repeat("</g>", 34)))
         ];
         using var server = new Handler((uri, _, _) => Task.FromResult(Reply(blocked[int.Parse(uri.AbsolutePath[1..])])));
@@ -358,6 +360,14 @@ internal static partial class Program
                 server.Calls.Count == 3 && result.Results.Select(x => x.RequestId).SequenceEqual(requests.Select(x => x.Id)), "Gallery winner or shared transfer order");
             Clean(root);
         }
+        using var shared=new Handler((_,_,_)=>Task.FromResult(Reply(Png)));
+        await using var bounded=new ImageDownloadEngine(new(GalleryDuplicates:GalleryDuplicatePolicy.SkipIdentical),shared)
+        {SharedStageLimit=Png.Length-1};
+        string limited=Dir("shared-limit");
+        var saturated=await bounded.DownloadAsync(requests[..4],limited);
+        Need(saturated.Results[0].PublishedOwnFile && saturated.Results[1] is {State:DownloadState.LimitExceeded,Diagnostic:"SharedStageBudget"} &&
+            saturated.Results[3].PublishedOwnFile && shared.Calls.Count==3,"Bounded retained payload leaves published files and records the late budget limit");
+        Clean(limited);
 
         static byte[] OtherPng()
         {

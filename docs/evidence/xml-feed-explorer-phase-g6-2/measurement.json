@@ -1,0 +1,20 @@
+{
+  "samples": 144,
+  "HttpRequests": 36,
+  "Published": 136,
+  "Failed": 8,
+  "TransferredBytes": 1598201,
+  "elapsedMilliseconds": 11110.6812,
+  "acquisitionMilliseconds": 1213.3067,
+  "validationMilliseconds": 1818.8376,
+  "conversionMilliseconds": 17657.8643,
+  "publicationMilliseconds": 5129.6621,
+  "resultingBytes": 10360716,
+  "peakWorkingSetIncreaseBytes": 59166720,
+  "peakSampledBatchStagingBytes": 710806,
+  "peakTransfers": 2,
+  "uniqueSizes": 20,
+  "shortestSource": 1100,
+  "longestSource": 2373,
+  "cancellationMilliseconds": 3.347
+}
