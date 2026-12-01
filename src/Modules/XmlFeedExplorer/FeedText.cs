@@ -156,6 +156,13 @@ internal static class FeedText
         "SecretRequired" => "Chybí uložené přihlašovací údaje.",
         "Timeout" => "Zdroj nebo worker nedokončil práci v časovém limitu.",
         "XmlRejected" => "Worker odmítl XML.",
+        "MappedValueLimit" => "Mapovaná hodnota překročila limit vazby. Upravte limit hodnoty v mapování a ověřte nový koncept.",
+        "MappedRecordLimit" or "MappedFieldLimit" or "MappedAttributeLimit" or "SubtreeBudget" =>
+            "Mapování překročilo limit záznamu, pole, atributu nebo vyhodnocovaného výřezu.",
+        "IndexValueLimit" or "IndexRecordLimit" or "IndexCountLimit" or "InputBudget" or "OutputBudget" =>
+            "Zpracování překročilo kapacitní limit indexace.",
+        "IndexIntegrity" or "SnapshotCorrupt" or "SnapshotMismatch" => "Kontrola integrity indexu nebo snapshotu selhala.",
+        "ConfirmedMappingRequired" => "Pro indexaci vyberte potvrzenou revizi tohoto feedu.",
         "UpdateConflict" or "ActivationConflict" or "DefinitionChanged" => "Mezitím se změnila konfigurace nebo aktivní generace.",
         "CanceledOrDeadline" => "Operace byla přerušena nebo dosáhla časového limitu.",
         "Interrupted" => "Pokus byl přerušen při ukončení.",
@@ -163,7 +170,20 @@ internal static class FeedText
         "TransferDiskBudget" or "IndexDiskBudget" or "AuditStorageFull" => "Operace překročila diskový rozpočet nebo chybí místo.",
         "AuditPending" => "Zápis auditu čeká na obnovení.",
         "HttpUnavailable" or "IO" => "Zdroj je nedostupný.",
+        "Unexpected" or "UpdateFailed" => "Aktualizace skončila neočekávanou chybou. Technický kontext je v podrobnostech pokusu.",
         _ => "Backend zaznamenal technický stav."
+    };
+
+    public static string? Phase(UpdateFailurePhase? phase) => phase switch
+    {
+        UpdateFailurePhase.Preparation => "Příprava pokusu",
+        UpdateFailurePhase.Source => "Kontrola nebo načtení zdroje",
+        UpdateFailurePhase.Xml => "Zpracování XML",
+        UpdateFailurePhase.Mapping => "Vyhodnocení mapování",
+        UpdateFailurePhase.Index => "Vytvoření indexu",
+        UpdateFailurePhase.Analysis => "Analýza změn a kompatibility",
+        UpdateFailurePhase.Activation => "Aktivace generace",
+        _ => null
     };
 
     public static string Error(Exception error) => error.Message switch

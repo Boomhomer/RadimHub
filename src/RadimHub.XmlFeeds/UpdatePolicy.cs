@@ -7,6 +7,7 @@ public enum UpdateTrigger { Manual=0, Open=1, Interval=2, FileChanged=4, FolderC
 public enum UpdateOperation { Check, IfChanged, Fetch, Reindex, Full, Automatic }
 public enum UpdateStrategy { Skip, Incremental, Full }
 public enum UpdateState { Queued, Running, Current, Unchanged, PendingIndex, Review, Stale, Unavailable, Failed, Canceled }
+public enum UpdateFailurePhase { Preparation, Source, Xml, Mapping, Index, Analysis, Activation }
 public sealed record RetentionPolicy(int Generations=3,int Days=30,long CacheBytes=8L<<30);
 public sealed record UpdatePolicy(IndexDefinition Definition,UpdateTrigger Triggers=UpdateTrigger.Manual,
     bool Automatic=false,int IntervalMinutes=60,int MinimumSeconds=30,int Retries=2,bool PreferFull=false,
@@ -35,6 +36,8 @@ public sealed record UpdateAttempt(Guid Id,Guid Feed,UpdateOperation Operation,D
     public double ActivateMs {get;init;}
     public double MaintenanceMs {get;init;}
     public string? Diagnostic {get;init;}
+    public UpdateFailurePhase? FailurePhase {get;init;}
+    public string? ExceptionType {get;init;}
     public string? Cleanup {get;init;}
     public FieldIssue[]? Fields {get;init;}
     public Severity? Difference {get;init;}

@@ -154,6 +154,9 @@ internal sealed partial class MappingEditor
         required.Enabled = field?.Required != true;
         var min = Numeric("BindingMinimum", binding.Minimum, 0, binding.CountLimit);
         var max = Numeric("BindingMaximum", binding.Maximum, 0, binding.CountLimit);
+        var valueLimit = parameter == null
+            ? Numeric("BindingValueLimit", binding.ValueLimit, 1, MappingRules.MaximumValueCharacters)
+            : null;
         var policy = Options("BindingMultiplicity", "Výběr hodnot", Enum.GetValues<Multiplicity>(), binding.Policy, MultiplicityName);
         var separator = ExplorerUi.TextBox("BindingSeparator", binding.Separator, 64);
         separator.Enabled = binding.Policy == Multiplicity.Join;
@@ -225,6 +228,11 @@ internal sealed partial class MappingEditor
         ExplorerUi.Field(details, "Povinnost", required);
         ExplorerUi.Field(details, "Minimální počet hodnot", min);
         ExplorerUi.Field(details, "Maximální počet hodnot", max);
+        if (valueLimit != null)
+        {
+            valueLimit.AccessibleDescription = "Nejvyšší délka každé původní i výsledné hodnoty. Limit celého záznamu platí dál.";
+            ExplorerUi.Field(details, "Limit hodnoty (znaky)", valueLimit);
+        }
         ExplorerUi.Field(details, "Zpracování více hodnot", policy);
         ExplorerUi.Field(details, "Oddělovač při spojení", separator);
         var transforms = (binding.Transforms ?? []).ToList();
@@ -252,6 +260,7 @@ internal sealed partial class MappingEditor
                     Name = parameterName?.Text.Trim() ?? field?.Name ?? binding.Name, Selector = selector.Text.Trim(), Category = field?.Category ?? binding.Category,
                     Required = required.Checked, Minimum = (int)min.Value, Maximum = (int)max.Value,
                     Text = Value<TextMode>(extraction), Policy = Value<Multiplicity>(policy), Type = Value<Interpretation>(type),
+                    ValueLimit = (int)(valueLimit?.Value ?? binding.ValueLimit),
                     Culture = culture.Text.Trim(), Transforms = transforms.ToArray(), Separator = separator.Text,
                     Normalization = parameter==null?units?.Read():parameterNormalization
                 };

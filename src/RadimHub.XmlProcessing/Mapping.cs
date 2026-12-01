@@ -40,6 +40,7 @@ public static class MappingRules
 {
     public const int MaxFields = 128;
     public const int MaxNamespaces = 32;
+    public const int MaximumValueCharacters = 65536;
 
     internal static void Require([System.Diagnostics.CodeAnalysis.DoesNotReturnIf(false)] bool ok,string code)
     {
@@ -163,7 +164,7 @@ public static class MappingRules
         {
             var f=input.Field;
             Require(f.FieldId!=Guid.Empty && f.Name is {Length:>0 and <=256} && f.Selector is {Length:>0 and <=512} &&
-                f.CountLimit is >=1 and <=1024 && f.ValueLimit is >=1 and <=65536 && f.Minimum>=0 &&
+                f.CountLimit is >=1 and <=1024 && f.ValueLimit is >=1 and <=MaximumValueCharacters && f.Minimum>=0 &&
                 f.Maximum>=f.Minimum && f.Maximum<=f.CountLimit && f.Separator.Length<=64 &&
                 Enum.IsDefined(f.Text) && Enum.IsDefined(f.Policy) && Enum.IsDefined(f.Type) &&
                 (f.Transforms?.Length??0)<=8 && f.Culture.Length<=85 && f.Category?.Length is not >64,"FieldLimits");

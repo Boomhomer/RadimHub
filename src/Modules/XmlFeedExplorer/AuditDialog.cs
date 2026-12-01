@@ -4,19 +4,19 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 
 internal static class AuditDialog
 {
-    public static void Attempt(Control owner, bool dark, string feedName, UpdateAttempt attempt, IReadOnlyList<Source>? sources = null)
+    public static void Attempt(Control owner, bool dark, UpdateAttempt attempt)
     {
-        var used = sources?.FirstOrDefault(source => source.Id == attempt.Source);
         var lines = new Dictionary<string, string?>
         {
-            ["Feed"] = feedName,
+            ["Feed"] = attempt.Feed.ToString(),
             ["Pokus"] = attempt.Id.ToString(),
+            ["Požadavek"] = attempt.RequestId?.ToString(),
             ["Operace"] = FeedText.Operation(attempt.Operation),
             ["Výsledek"] = FeedText.State(attempt.State),
             ["Zahájení"] = FeedText.Date(attempt.Started),
             ["Dokončení"] = FeedText.Date(attempt.Ended),
             ["Kontrola zdroje"] = FeedText.Date(attempt.CheckedAt),
-            ["Zdroj"] = used is null ? attempt.Source?.ToString() : FeedText.Location(used),
+            ["Zdroj"] = attempt.Source?.ToString(),
             ["Velikost XML"] = attempt.Hash is null ? null : FeedText.Bytes(attempt.Bytes),
             ["SHA-256"] = Hash(attempt.Hash),
             ["Akvizice"] = attempt.Acquisition?.ToString(),
@@ -29,8 +29,12 @@ internal static class AuditDialog
                 ? $"Beze změny {changes.Unchanged:N0}, změněno {changes.Modified:N0}, přidáno {changes.Added:N0}, odebráno {changes.Removed:N0}, přesunuto {changes.Moved:N0}"
                 : null,
             ["Diagnostika"] = FeedText.Diagnostic(attempt.Diagnostic),
+            ["Diagnostický kód"] = UpdateDiagnostics.SafeCode(attempt.Diagnostic),
+            ["Fáze chyby"] = FeedText.Phase(attempt.FailurePhase ?? UpdateDiagnostics.Phase(attempt.Diagnostic)),
+            ["Typ výjimky"] = UpdateDiagnostics.SafeExceptionType(attempt.ExceptionType),
             ["Problematická pole"] = attempt.Fields?.Length.ToString("N0"),
-            ["Úklid"] = FeedText.Diagnostic(attempt.Cleanup)
+            ["Úklid"] = FeedText.Diagnostic(attempt.Cleanup),
+            ["Kód úklidu"] = UpdateDiagnostics.SafeCode(attempt.Cleanup)
         };
         Show(owner, dark, "Podrobnosti aktualizace", lines);
     }

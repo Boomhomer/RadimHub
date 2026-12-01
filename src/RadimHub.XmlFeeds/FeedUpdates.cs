@@ -15,6 +15,7 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
         var policy=catalog.GetUpdatePolicy(feed);
         var initial=catalog.ActiveGeneration(feed);
         var a=new UpdateAttempt(id,feed,operation,DateTimeOffset.UtcNow,state.Revision,initial){RequestId=request};
+        var phase=UpdateFailurePhase.Preparation;
         void Stage(string name,long bytes=0)=>progress(new(feed,id,name,bytes));
         try
         {
@@ -44,27 +45,37 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
                 return catalog.Finish(a with {State=UpdateState.PendingIndex,Diagnostic="NoSnapshot"},null,token);
             if(operation is not (UpdateOperation.Reindex or UpdateOperation.Full))
             {
+                phase=UpdateFailurePhase.Source;
                 Stage("SourceCheck");
-                receipt=await acquirer.Acquire(feed,p=>Stage("Acquisition",p.Bytes),token,null,operation==UpdateOperation.Fetch,
-                    source=>a=a with {Source=source},StagingBudget).ConfigureAwait(false);
+                receipt=await acquirer.Acquire(feed,p=>{
+                    if(p.Stage=="Staged") phase=UpdateFailurePhase.Xml;
+                    Stage("Acquisition",p.Bytes);
+                },token,null,operation==UpdateOperation.Fetch,source=>{
+                    phase=UpdateFailurePhase.Source;
+                    a=a with {Source=source};
+                },StagingBudget).ConfigureAwait(false);
                 a=a with {CheckedAt=receipt.At};
             }
             if(receipt==null) throw new InvalidOperationException("NoSnapshot");
             a=a with {Acquisition=receipt.AcquisitionId,Source=receipt.SourceId,Hash=receipt.Hash,Bytes=receipt.Bytes,AcquireMs=clock.Elapsed.TotalMilliseconds};
             catalog.StoreAttempt(a);
+            phase=UpdateFailurePhase.Index;
             var active=catalog.ActiveIndex(feed,token);
+            phase=UpdateFailurePhase.Mapping;
             var revision=policy.Definition.RevisionId is Guid r?catalog.LoadRevision(r):null;
+            a=a with {Mapping=revision?.RevisionId};
             var definition=FeedIndex.Normalize(policy.Definition,revision);
+            phase=UpdateFailurePhase.Index;
             bool compatible=active is {} b && b.Valid && b.Algorithm is 1 or 2 &&
                 FeedCatalog.Pack(FeedIndex.Normalize(b.Definition,revision))==FeedCatalog.Pack(definition);
             bool same=compatible && active!.Value.Identity.Hash==receipt.Hash;
-            a=a with {Mapping=revision?.RevisionId};
             if(operation==UpdateOperation.Check && !same)
                 return catalog.Finish(a with {State=UpdateState.PendingIndex},null,token);
             if(same && operation is not (UpdateOperation.Full or UpdateOperation.Reindex))
             {
                 using(var verified=await acquirer.OpenSnapshotAsync(receipt.Hash,token))
                 {
+                    phase=UpdateFailurePhase.Analysis;
                     var profile=catalog.ObserveGeneration(active!.Value.Identity.GenerationId);
                     a=catalog.Finish(a with {State=UpdateState.Unchanged,Strategy=UpdateStrategy.Skip,Profile=profile.Profile.Id,
                         Compatible=profile.Compatibility?.Compatible},null,token);
@@ -102,6 +113,7 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
             if(built.Identity.Hash!=receipt.Hash || built.Identity.AcquisitionId!=receipt.AcquisitionId)
                 throw new InvalidOperationException("UpdateConflict");
             Stage("Analysis");
+            phase=UpdateFailurePhase.Analysis;
             clock.Restart();
             var observation=catalog.ObserveGeneration(built.Identity.GenerationId);
             var comparison=initial is Guid before && active?.Valid==true?SchemaDiff.Compare(
@@ -113,6 +125,7 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
             if(severity>=Severity.Review)
                 return catalog.Finish(a with {State=UpdateState.Review,Diagnostic=severity.ToString()},null,token);
             Stage("Activation");
+            phase=UpdateFailurePhase.Activation;
             using(var verified=await acquirer.OpenSnapshotAsync(receipt.Hash,token))
                 a=catalog.Finish(a with {State=UpdateState.Current},built.Identity,token);
             return await Maintain(a,policy,acquirer,progress,token);
@@ -125,8 +138,11 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
                 AcquisitionException e when e.Message is "SourceMissing" or "HttpUnavailable" or "IO" or "Timeout" or "HTTP429" || e.Message.StartsWith("HTTP5",StringComparison.Ordinal)=>UpdateState.Unavailable,
                 InvalidOperationException {Message:"UpdateConflict" or "ActivationConflict" or "BaseChanged" or "DefinitionChanged"}=>UpdateState.Stale,
                 _=>UpdateState.Failed};
+            string code=Reason(ex);
             a=a with {State=result,Ended=DateTimeOffset.UtcNow,ResultGeneration=initial,
-                Diagnostic=Reason(ex),Cleanup=ex.Data["CleanupFailure"] as string,
+                Diagnostic=code,FailurePhase=UpdateDiagnostics.Phase(code)??phase,
+                ExceptionType=UpdateDiagnostics.SafeExceptionType(ex.GetType().Name),
+                Cleanup=UpdateDiagnostics.SafeCode(ex.Data["CleanupFailure"] as string),
                 Compatible=ex is IndexMappingException?false:a.Compatible,Fields=(ex as IndexMappingException)?.FieldIssues.ToArray()};
             try {return catalog.StoreAttempt(a);}
             catch(SqliteException e) when(e.SqliteErrorCode==13) {return NoAuditSpace(a) with {Cleanup=a.Cleanup??"AuditPending"};}
@@ -135,7 +151,7 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
     }
     private static UpdateAttempt NoAuditSpace(UpdateAttempt a)=>a with {
         State=UpdateState.Failed,Ended=DateTimeOffset.UtcNow,ResultGeneration=a.Previous,
-        Diagnostic="AuditStorageFull",Cleanup="AuditPending"};
+        Diagnostic="AuditStorageFull",Cleanup="AuditPending",FailurePhase=a.FailurePhase??UpdateFailurePhase.Preparation};
 
     private async Task<UpdateAttempt> Maintain(UpdateAttempt a,UpdatePolicy policy,FeedAcquirer acquirer,
         Action<UpdateProgress> progress,CancellationToken token)
@@ -153,13 +169,14 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
         return a;
     }
 
-    internal static string Reason(Exception ex)=>ex switch {
+    internal static string Reason(Exception ex)=>UpdateDiagnostics.SafeCode(ex switch {
         SqliteException e=>$"Sqlite{e.SqliteErrorCode}",
         XmlProcessingException e=>e.Code,
         AcquisitionException e=>e.Message,
         OperationCanceledException=>"CanceledOrDeadline",TimeoutException=>"Timeout",
         IOException e when (e.HResult&65535) is 32 or 33=>"WriterBusy",
-        IOException=>"IO",InvalidDataException {Message:"DiskBudget" or "IndexDiskBudget" or "MaintenanceDiskBudget" or "SnapshotCorrupt" or "IndexIntegrity" or "SnapshotOwnershipChanged"} e=>e.Message,
-        InvalidOperationException {Message:"UpdateConflict" or "ActivationConflict" or "BaseChanged" or "DefinitionChanged" or "AutomaticDisabled" or "AuditStorageFull" or "ConfirmedMappingRequired"} e=>e.Message,
-        _=>"UpdateFailed"};
+        IOException=>"IO",
+        InvalidDataException or InvalidOperationException or KeyNotFoundException=>ex.Message,
+        ArgumentException {Message:"InvalidRecordKey"}=>"InvalidRecordKey",
+        _=>null})??"Unexpected";
 }

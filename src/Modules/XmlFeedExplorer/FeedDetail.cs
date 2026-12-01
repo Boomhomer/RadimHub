@@ -361,7 +361,7 @@ internal static class FeedDetail
                 Table("Aktualizace", attempts, data.Attempts, attempt => (attempt.Started, attempt.Id),
                     (catalog, cursor) => cursor is { } key ? catalog.UpdateHistory(Feed().Id, key.Started, key.Id, HistoryPageSize+1) :
                         catalog.UpdateHistory(Feed().Id, HistoryPageSize+1),
-                    attempt => AuditDialog.Attempt(dialog, dark, Feed().Name, attempt, Feed().Sources)),
+                    attempt => AuditDialog.Attempt(dialog, dark, attempt)),
                 Table("Akvizice a snapshoty", acquisitions, data.Acquisitions, entry => entry.Sequence,
                     (catalog, cursor) => catalog.AcquisitionHistory(Feed().Id, cursor ?? long.MaxValue, HistoryPageSize+1),
                     entry => AuditDialog.Show(dialog, dark, "Akvizice XML", new Dictionary<string, string?>
