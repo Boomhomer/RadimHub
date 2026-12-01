@@ -11,7 +11,6 @@ internal sealed partial class MappingSection
     private ExplorerGrid<SemanticField> _fields = null!;
     private ExplorerGrid<SemanticUse> _dependencies = null!;
     private readonly Label _usage = ExplorerUi.Label("Vyberte pole pro zobrazení závislostí.");
-    private FlowLayoutPanel _offer = null!;
     private long _dependencyRequest;
     private bool _showingSchema;
 
@@ -51,11 +50,6 @@ internal sealed partial class MappingSection
         _groups.SelectionUpdated += (_, _) => { if (!_showingSchema) ShowFields(); };
         _fields.SelectionUpdated += async (_, _) => { if (!_showingSchema) await ShowUses(); };
 
-        _offer = ExplorerUi.Actions();
-        Action(_offer, "Přidat výchozí produktová pole", "MappingSeedSchema", 208,
-            () => Begin(() => Run("vytvoření produktového schématu", c => { c.SetProductSchema(true); return true; })));
-        Action(_offer, "Začít s prázdným schématem", "MappingEmptySchema", 199,
-            () => Begin(() => Run("nastavení schématu", c => { c.SetProductSchema(false); return true; })));
         var files = ExplorerUi.Actions();
         Action(files, "Import JSON", "MappingImportSchema", 107, () => Begin(ImportSchema));
         Action(files, "Export JSON", "MappingExportSchema", 103, () => Begin(ExportSchema));
@@ -67,7 +61,7 @@ internal sealed partial class MappingSection
         fields.Panel1.Controls.Add(ExplorerUi.Rows((keys, false), (_fields, true)));
         fields.Panel2.Controls.Add(ExplorerUi.Rows((_usage, false), (_dependencies, true)));
         divider.Panel2.Controls.Add(fields);
-        return ExplorerUi.Rows((files, false), (_offer, false), (divider, true));
+        return ExplorerUi.Rows((files, false), (divider, true));
     }
 
     private SemanticGroup? SelectedGroup() => _groups.SelectedItems.FirstOrDefault();
@@ -76,7 +70,6 @@ internal sealed partial class MappingSection
     private void ShowSchema()
     {
         _showingSchema = true;
-        _offer.Visible = !_schema.ProductOffered && _schema.Groups.Length == 0;
         var selected = SelectedGroup()?.Id;
         _groups.SetRows(_schema.Groups);
         if (selected == null && _schema.Groups.Length > 0) _groups.SelectId(_schema.Groups[0].Id);

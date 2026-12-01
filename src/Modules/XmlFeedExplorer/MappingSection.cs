@@ -62,7 +62,7 @@ internal sealed partial class MappingSection : ExplorerSectionView
     {
         try
         {
-            var data = await _operations.Read(c => (c.ReadMappingFeeds(), c.ReadSemanticSchema()));
+            var data = await _operations.Read(c => (c.ReadMappingFeeds(), c.PrepareSemanticSchema()));
             if (_stopping || IsDisposed) return;
             _feedRows = data.Item1;
             _feeds.SetRows(_feedRows);
@@ -134,7 +134,7 @@ internal sealed partial class MappingSection : ExplorerSectionView
     private async Task Open(MappingFeedSummary feed, MappingRevision? revision, bool readOnly, MappingConfiguration? starting = null,
         MappingMonitorContext? monitor=null)
     {
-        var data = await _operations.Read(c => (c.ReadSemanticSchema(),
+        var data = await _operations.Read(c => (c.PrepareSemanticSchema(),
             revision is not null ? c.ReadMappingKeys(revision.RevisionId) : [],
             feed.Confirmed is { } confirmed ? c.LoadRevision(confirmed.Revision) : null));
         if (_stopping || IsDisposed || !Visible) return;

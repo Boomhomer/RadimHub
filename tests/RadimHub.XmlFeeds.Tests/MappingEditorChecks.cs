@@ -44,11 +44,10 @@ internal static class MappingEditorChecks
         Console.WriteLine("PASS atomic v6 → v7 rollback and preserved feed, acquisition, C1 GUID, structure and active index");
 
         That(!catalog.ReadSemanticSchema().ProductOffered && catalog.ReadSemanticSchema().Fields.Length == 0, "untouched schema");
-        catalog.SetProductSchema(true);
-        var schema = catalog.ReadSemanticSchema();
+        var schema = catalog.PrepareSemanticSchema();
         That(schema.Fields.Length == 39 && schema.Groups.Length == 10 && schema.Fields.Single(f => f.Key == "gtin").Type == Interpretation.Text &&
             schema.Fields.Single(f => f.Key == "gallery").Multiple && schema.Fields.Single(f => f.Key == "net_weight").Unit == "kg", "seed data");
-        That(new FeedCatalog(catalog.Root).ReadSemanticSchema().Fields.Select(f => f.Id).SequenceEqual(schema.Fields.Select(f => f.Id)), "stable seed");
+        That(new FeedCatalog(catalog.Root).PrepareSemanticSchema().Fields.Select(f => f.Id).SequenceEqual(schema.Fields.Select(f => f.Id)), "stable seed");
         var gtin = schema.Fields.Single(f => f.Key == "gtin");
         var name = schema.Fields.Single(f => f.Key == "name");
         var gallery = schema.Fields.Single(f => f.Key == "gallery");

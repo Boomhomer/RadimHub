@@ -47,6 +47,22 @@ public sealed partial class FeedCatalog
 
     public SemanticSchema ReadSemanticSchema() => Use(ReadSemanticSchema, false);
 
+    public SemanticSchema PrepareSemanticSchema()
+    {
+        var schema = ReadSemanticSchema();
+        if (schema.ProductOffered) return schema;
+        return Use(s =>
+        {
+            if (Equals(s.One("SELECT offered FROM SemanticSchemaOptions"), 0L))
+            {
+                if (s.One("SELECT 1 FROM SemanticSchemaGroups LIMIT 1") == null)
+                    SeedProduct(s);
+                s.Exec("UPDATE SemanticSchemaOptions SET offered=1");
+            }
+            return ReadSemanticSchema(s);
+        });
+    }
+
     private static SemanticSchema ReadSemanticSchema(Session s) => new(1,
         s.Strings("SELECT definition FROM SemanticSchemaGroups").Select(Decode<SemanticGroup>)
             .OrderBy(g => g.Order).ThenBy(g => g.Name).ToArray(),
