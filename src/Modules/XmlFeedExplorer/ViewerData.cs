@@ -12,6 +12,8 @@ internal sealed partial class ViewerSection
     private void ResetDocument()
     {
         _tree.Nodes.Clear();
+        ResetStructureSearch();
+        ResetXmlPage();
         _detail.Nodes.Clear();
         _detailValue.Clear();
         _detailPath.Clear();
@@ -33,6 +35,8 @@ internal sealed partial class ViewerSection
         _table.Columns.Clear();
         _candidates.Items.Clear();
         _xmlMode.SelectedIndex = 0;
+        _xml.SetXml("");
+        _xmlLabel.Text = "Otevřete dokument.";
         _pageLabel.Text = "";
         RenderDetail();
         RenderXml();
@@ -51,8 +55,10 @@ internal sealed partial class ViewerSection
             _displayPaths.Add(stats.Path.Canonical,
                 _displayPaths.GetValueOrDefault(MappingRules.ParentPath(stats.Path), "") + "/" + ViewerPresentation.ExpandedName(stats.Path));
         _tree.BeginUpdate();
-        foreach (var stats in _children[""].Where(VisiblePath)) _tree.Nodes.Add(StructureNode(stats));
-        _tree.Nodes.Cast<TreeNode>().First(node => node.Tag is PathStatistics { Path.Kind: NodeKind.Element }).Expand();
+        FillStructure(_tree.Nodes, "", 0);
+        var root = _children[""].First(item => item.Path.Kind == NodeKind.Element);
+        RevealStructure(root);
+        _tree.SelectedNode?.Expand();
         _tree.EndUpdate();
         _document.Text = ViewerPresentation.Short(_sourceName, 124) + $"  ·  {FeedText.Bytes(document.Profile.Bytes)}  ·  {document.Encoding}";
         var proposals = MappingRules.Propose(document.Structure).Where(proposal => _stats[proposal.Path].Maximum > 1).Take(24).ToArray();
@@ -69,8 +75,6 @@ internal sealed partial class ViewerSection
             RenderActive();
         }
     }
-
-    private static bool VisiblePath(PathStatistics stats) => stats.Path.Kind != NodeKind.Whitespace;
 
     private string FullPath(NodePath path) => _displayPaths.GetValueOrDefault(path.Canonical, ViewerPresentation.ExpandedName(path));
 
@@ -95,9 +99,8 @@ internal sealed partial class ViewerSection
 
     private TreeNode StructureNode(PathStatistics stats)
     {
-        string multiple = stats.Maximum > 1 ? " ×" : "";
-        var node = new TreeNode($"{CompactName(stats.Path)}  ·  {stats.Occurrences:N0}{multiple}")
-            { Tag = stats, ToolTipText = $"{ViewerPresentation.Kind(stats.Path.Kind)} · {FullPath(stats.Path)}" };
+        var node = new TreeNode(CompactName(stats.Path))
+            { Tag = stats, ToolTipText = $"{ViewerPresentation.Kind(stats.Path.Kind)} · {stats.Occurrences:N0} výskytů · {FullPath(stats.Path)}" };
         if (_children.TryGetValue(stats.Path.Canonical, out var paths) && paths.Any(VisiblePath)) node.Nodes.Add("");
         return node;
     }
@@ -106,13 +109,14 @@ internal sealed partial class ViewerSection
     {
         if (node?.Tag is not PathStatistics stats || node.Nodes.Count != 1 || node.Nodes[0].Tag is not null) return;
         node.Nodes.Clear();
-        node.Nodes.AddRange(_children[stats.Path.Canonical].Where(VisiblePath).Select(StructureNode).ToArray());
+        FillStructure(node.Nodes, stats.Path.Canonical, 0);
     }
 
     private void SelectPath(PathStatistics? stats)
     {
         _selectedPath = stats;
         _path.Text = stats is null ? "" : FullPath(stats.Path);
+        ReadSample(stats);
         if (_tabs.SelectedIndex == 3) RenderStatistics();
     }
 
@@ -133,17 +137,20 @@ internal sealed partial class ViewerSection
         });
         menu.Items.Add("Kopírovat název", null, (_, _) => { if (_selectedPath is { } stats) Copy(CompactName(stats.Path)); });
         menu.Items.Add("Kopírovat úplnou cestu", null, (_, _) => Copy(_path.Text));
+        var copySample = menu.Items.Add("Kopírovat ukázkovou hodnotu", null, (_, _) => Copy(_sample.Text, allowEmpty: true));
         menu.Opening += (_, e) =>
         {
             e.Cancel = _selectedPath is null;
             record.Enabled = _selectedPath?.Path.Kind == NodeKind.Element;
             preview.Enabled = _current is not null;
+            copySample.Enabled = _sampleReady;
         };
         return menu;
     }
 
     private void SetRecord(PathStatistics stats)
     {
+        ResetXmlPage();
         _record = stats;
         _selectedRecord = null;
         _inspection = null;
@@ -251,6 +258,7 @@ internal sealed partial class ViewerSection
 
     private void ShowRecord(int row)
     {
+        ResetXmlPage();
         if (_readCancel is { } old)
         {
             _pageVersion++;
@@ -443,6 +451,9 @@ internal sealed partial class ViewerSection
 
     private void RenderXml()
     {
+        _xmlPrevious.Enabled = _xmlNext.Enabled = false;
+        _xmlCount.Enabled = _record is not null && _xmlMode.SelectedIndex == 0;
+        if (_tabs.SelectedIndex != 2) { _xmlCancel?.Cancel(); return; }
         if (_current is null)
         {
             _xmlLabel.Text = "Otevřete dokument.";
@@ -451,8 +462,17 @@ internal sealed partial class ViewerSection
         }
         if (_xmlMode.SelectedIndex == 1)
         {
-            _xmlLabel.Text = _current.SourceLimited ? "Původní zdrojový text · omezený začátek souboru (48 KiB)" : "Původní zdrojový text";
-            _xml.SetXml(_current.SourcePrefix);
+            _xmlCancel?.Cancel();
+            _xmlRequest = null;
+            _xmlLabel.Text = _current.SourceLimited ? "Původní zdrojový text · omezený začátek souboru (48 KiB)" : "Původní zdrojový text · celý dokument";
+            _xml.SetXml(_current.SourcePrefix, _current.SourceLimited ? "Omezený začátek původního dokumentu" : null);
+            return;
+        }
+        if (_record is {} record && (_inspection == null || _inspection.Values.Count == 0 ||
+            _inspection.Values[0].Path.Canonical == record.Path.Canonical || _xmlCount.SelectedIndex > 0))
+        {
+            long first = _xmlFirst ??= _selectedRecord ?? 1;
+            RenderXmlPage(_current, record, first, _xmlCount.SelectedItem is int size ? size : 1);
             return;
         }
         if (_inspection is not { Values.Count: > 0 } fragment)
@@ -461,11 +481,13 @@ internal sealed partial class ViewerSection
             _xml.SetXml("");
             return;
         }
+        _xmlCancel?.Cancel();
+        _xmlRequest = null;
         try
         {
             _xmlLabel.Text = (fragment.Values[0].Path.Kind == NodeKind.Element ? "Rekonstruovaný XML výřez" : "Text vybraného uzlu") +
                 $" · výskyt {fragment.Ordinal:N0}" + (fragment.Limited ? " · zkráceno" : "");
-            _xml.SetXml(ViewerPresentation.Reconstruct(fragment));
+            _xml.SetXml(ViewerPresentation.Reconstruct(fragment), fragment.Limited ? "Omezený výřez" : null);
         }
         catch (Exception error) when (error is InvalidOperationException or ArgumentException or System.Xml.XmlException)
         {

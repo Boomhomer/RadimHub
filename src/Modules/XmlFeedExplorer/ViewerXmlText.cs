@@ -16,8 +16,10 @@ internal sealed class ViewerXmlText : UserControl
     };
     private readonly Control _numbers = new() { Dock = DockStyle.Left, Width = 47, TabStop = false };
     private string _value = "";
+    private string? _copyWarning;
     private int[] _lines = [0];
     private bool _dark, _colored;
+    internal event EventHandler? CopyRequested;
 
     public ViewerXmlText()
     {
@@ -28,6 +30,12 @@ internal sealed class ViewerXmlText : UserControl
         _text.VScroll += (_, _) => _numbers.Invalidate();
         _text.TextChanged += (_, _) => _numbers.Invalidate();
         _text.Resize += (_, _) => _numbers.Invalidate();
+        _text.KeyDown += (_, e) =>
+        {
+            if (!e.Control || e.KeyCode is not (Keys.C or Keys.Insert)) return;
+            e.SuppressKeyPress = true;
+            CopyRequested?.Invoke(this, EventArgs.Empty);
+        };
         _numbers.Paint += DrawLines;
     }
 
@@ -37,10 +45,12 @@ internal sealed class ViewerXmlText : UserControl
         _numbers.Invalidate();
     }
 
-    public string CopyText => _text.SelectionLength == 0 ? _value : _text.SelectedText;
+    public string CopyText => (_copyWarning is null ? "" : $"<!-- {_copyWarning} -->\r\n") +
+        (_text.SelectionLength == 0 ? _value : _text.SelectedText);
 
-    public void SetXml(string value)
+    public void SetXml(string value, string? copyWarning = null)
     {
+        _copyWarning = copyWarning;
         if (_colored && _value == value) return;
         _value = value;
         _text.Text = value;
@@ -82,7 +92,7 @@ internal sealed class ViewerXmlText : UserControl
         _numbers.BackColor = colors.Raised;
         _numbers.ForeColor = colors.Muted;
         _colored = false;
-        SetXml(_value);
+        SetXml(_value, _copyWarning);
     }
 
     private void DrawLines(object? sender, PaintEventArgs e)

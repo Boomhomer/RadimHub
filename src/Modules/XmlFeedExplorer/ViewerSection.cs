@@ -119,9 +119,11 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         {
             _openCancel?.Cancel();
             _readCancel?.Cancel();
+            _xmlCancel?.Cancel();
+            _sampleCancel?.Cancel();
         };
 
-        var structure = ExplorerUi.Rows((ExplorerUi.Label("Struktura dokumentu"), false), (_tree, true), (_path, false));
+        var structure = ConfigureStructure();
         structure.Padding = new(0, 0, 4, 0);
         _path.ReadOnly = true;
         _path.Dock = DockStyle.Top;
@@ -273,14 +275,35 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         var controls = ExplorerUi.Actions();
         _xmlMode.Dock = DockStyle.None;
         _xmlMode.Width = 218;
-        _xmlMode.Items.AddRange(["Rekonstruovaný výřez", "Původní začátek souboru"]);
+        _xmlMode.Items.AddRange(["Rekonstruované záznamy", "Původní zdrojový text"]);
         _xmlMode.SelectedIndex = 0;
         var wrap = new FluentCheckBox { Text = "Zalamovat řádky", AutoSize = true, Margin = new(6, 7, 14, 4) };
         var copy = ExplorerUi.Button("Kopírovat XML", "ViewerCopyXml", 114);
-        controls.Controls.AddRange([_xmlMode, wrap, copy]);
+        _xmlCount.Items.AddRange([1, 5, 10, 25, 50, 100]);
+        _xmlCount.SelectedIndex = 0;
+        _xmlCount.Dock = DockStyle.None;
+        _xmlCount.Width = 86;
+        controls.Controls.AddRange([_xmlMode, _xmlCount, _xmlPrevious, _xmlNext, wrap, copy]);
         _xmlMode.SelectedIndexChanged += (_, _) => RenderXml();
+        _xmlCount.SelectedIndexChanged += (_, _) => { ResetXmlPage(); RenderXml(); };
+        _xmlPrevious.Click += (_, _) =>
+        {
+            if (_xmlBack.Count == 0) return;
+            _xmlFirst = _xmlBack[^1];
+            _xmlBack.RemoveAt(_xmlBack.Count - 1);
+            RenderXml();
+        };
+        _xmlNext.Click += (_, _) =>
+        {
+            if (_xmlNextOrdinal is not long next) return;
+            if (_xmlBack.Count == 64) _xmlBack.RemoveAt(0);
+            _xmlBack.Add(_xmlFirst ?? 1);
+            _xmlFirst = next;
+            RenderXml();
+        };
         wrap.CheckedChanged += (_, _) => _xml.SetWrap(wrap.Checked);
         copy.Click += (_, _) => Copy(_xml.CopyText);
+        _xml.CopyRequested += (_, _) => Copy(_xml.CopyText);
         return ExplorerUi.Tab("XML", ExplorerUi.Rows((controls, false), (_xmlLabel, false), (_xml, true)));
     }
 
@@ -309,10 +332,12 @@ internal sealed partial class ViewerSection : ExplorerSectionView
 
     protected override bool ProcessCmdKey(ref Message message, Keys key)
     {
-        if (key == Keys.Escape && (_openCancel is not null || _readCancel is not null))
+        if (key == Keys.Escape && (_openCancel is not null || _readCancel is not null || _xmlCancel is not null || _sampleCancel is not null))
         {
             _openCancel?.Cancel();
             _readCancel?.Cancel();
+            _xmlCancel?.Cancel();
+            _sampleCancel?.Cancel();
             return true;
         }
         return base.ProcessCmdKey(ref message, key);
@@ -340,7 +365,7 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         _previous.Enabled = ready && _firstRow > 1;
         _next.Enabled = _record is not null && _firstRow + RowsPerPage <= _record.Occurrences;
         _jump.Enabled = _ordinal.Enabled = ready;
-        _cancel.Enabled = _openCancel is not null || _readCancel is not null;
+        _cancel.Enabled = _openCancel is not null || _readCancel is not null || _xmlCancel is not null || _sampleCancel is not null;
         _closeDocument.Enabled = _current is not null || _openCancel is not null;
     }
 

@@ -223,12 +223,14 @@ internal sealed partial class ViewerSection
         _register.Visible = false;
         _openCancel?.Cancel();
         _readCancel?.Cancel();
+        _xmlCancel?.Cancel();
+        _sampleCancel?.Cancel();
         _openCancel = _readCancel = null;
         _workerProgress = null;
         _transferProgress = null;
         var old = _current;
         _current = null;
-        return ReleaseAfter(Task.WhenAll(_opening, _reading), old);
+        return ReleaseAfter(Task.WhenAll(_opening, _reading, _xmlReading, _sampleReading), old);
 
         static async Task ReleaseAfter(Task pending, ViewerDocument? document)
         {
