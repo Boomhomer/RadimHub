@@ -52,6 +52,10 @@ internal static class ComparisonRules
     internal static ComparisonField Compare(SemanticField field,ComparisonRequest request,ComparisonSource[] sources,
         long[] counts,ComparisonPayload?[] payloads)
     {
+        if(field.Key=="parameters" && (sources.Any(s=>s.Origin?.Revision?.Plan.Fields
+                .Any(f=>f.FieldId==field.Id && f.Parameters!=null)==true) ||
+            payloads.Any(p=>p?.Values.GetValueOrDefault(field.Id)?.Parameters!=null)))
+            return ParameterComparisonRules.Compare(field,request,sources,counts,payloads);
         var cells=new ComparisonCell[sources.Length];
         var comparable=new List<(int At,string? Basis,decimal[]? Numbers,string[] Text)>();
         bool numeric=field.Type==Interpretation.Number && !request.Raw;

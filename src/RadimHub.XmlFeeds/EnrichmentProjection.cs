@@ -304,7 +304,8 @@ internal sealed class EnrichmentLookup(AnalyticalPins pins,AnalyticalStore tempo
         var price=schema[field].Category=="price"?ComparisonRules.PriceProof(request.Price??new(),payload.Values,sources[at].Fields,ref conditional):null;
         var origin=sources[at].Origin!;
         return new(id,new(origin.Identity,ordinal),origin.Definition.RecordPath!,occurrence,cell,
-            data?.Original.ToArray()??[],data?.Interpreted.ToArray()??[],
+            data?.Parameters is { } parameters?ParameterText.Values(parameters,true):data?.Original.ToArray()??[],
+            data?.Parameters is { } interpreted?ParameterText.Values(interpreted,false):data?.Interpreted.ToArray()??[],
             (raw?data?.OriginalCoverage:data?.InterpretedCoverage)??QualityValueCoverage.Missing,data?.Units.ToArray()??[],price);
     }
 

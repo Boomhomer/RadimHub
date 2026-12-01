@@ -154,10 +154,13 @@ public sealed class EnrichmentSession : IAsyncDisposable
                     Currency:schema.Values.FirstOrDefault(f=>f.Key=="currency" && !f.Archived)?.Id));
             var compared=ComparisonRules.Compare(field,request,sources,counts,payloads);
             bool conflict=ambiguity || compared.OutsideTolerance || compared.State is ComparisonValueState.Different or ComparisonValueState.Incomparable or ComparisonValueState.Ambiguous;
-            bool evidence=complete && !counts.Any(n=>n>1) && compared.Cells.All(c=>c.Diagnostic!="Limited" &&
+            bool parameters=compared.Parameters!=null;
+            if(parameters && counts.Count(n=>n>0)>1 && compared.State!=ComparisonValueState.Equal) conflict=true;
+            bool evidence=complete && !compared.ParametersLimited && !counts.Any(n=>n>1) && compared.Cells.All(c=>c.Diagnostic!="Limited" &&
                 c.State is not (ComparisonValueState.Unindexed or ComparisonValueState.Incomparable));
             var candidates=Enumerable.Range(0,sources.Length).Where(i=>counts[i]==1 && payloads[i]!=null &&
-                Usable(compared.Cells[i])).Select(i=>lookup.Candidate(spec.Field,spec.Raw,i,group.MemberIds[i],group.Ordinals[i],
+                (Usable(compared.Cells[i]) || parameters && compared.Cells[i].Parameters is { } items &&
+                    items.Any(p=>p.Original.Length>0))).Select(i=>lookup.Candidate(spec.Field,spec.Raw,i,group.MemberIds[i],group.Ordinals[i],
                     group.Occurrences[i],payloads[i]!,compared.Cells[i])).ToArray();
             var strategy=spec.Strategy??Preset.Strategy;
             var priority=spec.Priority??Preset.Priority;
@@ -171,7 +174,8 @@ public sealed class EnrichmentSession : IAsyncDisposable
                 if(strategy==EnrichmentStrategy.SelectedSource) selected=candidates.FirstOrDefault(c=>
                     c.Record.Identity.FeedId==(priority.Length>0?priority[0]:Guid.Empty));
                 else if(strategy==EnrichmentStrategy.Priority) selected=candidates.FirstOrDefault(c=>priority.Contains(c.Record.Identity.FeedId));
-                else if(strategy==EnrichmentStrategy.NoConflict && !conflict && evidence) selected=candidates[0];
+                else if(strategy==EnrichmentStrategy.NoConflict && ((!conflict && evidence) ||
+                    parameters && complete && candidates.Length==1 && counts.Count(n=>n>0)==1)) selected=candidates[0];
                 else if(strategy==EnrichmentStrategy.Agreement && unanimous) selected=candidates[0];
             }
             string[] values=selected?.Cell.Values??[];

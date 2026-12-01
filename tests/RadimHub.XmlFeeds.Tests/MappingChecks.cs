@@ -12,6 +12,7 @@ internal static class MappingChecks
     private static string Hash(byte[] data)=>Convert.ToHexString(SHA256.HashData(data));
     private static MappingField Field(string name,string selector)=>new(Guid.NewGuid(),name,selector);
     internal const string DropMonitorTables="DROP TABLE StructureMonitorEvents; DROP INDEX MonitorGroupLookup;";
+    internal const string DropProductParameterColumns="ALTER TABLE IndexBodies DROP COLUMN parameters; ALTER TABLE IndexedValues DROP COLUMN parameter;";
     internal const string DropSemanticTables=DropMonitorTables+"DROP TABLE MappingRecordKeys; DROP TABLE SemanticSchemaFields; DROP TABLE SemanticSchemaGroups; DROP TABLE SemanticSchemaOptions;";
     internal const string DropIndexTables=DropSemanticTables+"DROP TABLE SnapshotFiles; DROP TABLE UpdateAttempts; DROP TABLE UpdatePolicies; DROP TABLE GenerationCosts; DROP TABLE UnusedBodies; DROP TABLE GenerationOrigins; DROP TABLE Records; DROP TABLE ValueTrigram; DROP TABLE ValueFTS; DROP TABLE IndexedValues; "+
         "DROP TABLE IndexBodies; DROP TABLE StructurePaths; DROP TABLE GenerationPins; DROP TABLE FeedGenerations;";

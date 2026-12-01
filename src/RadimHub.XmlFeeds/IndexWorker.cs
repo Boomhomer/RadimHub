@@ -128,10 +128,8 @@ public sealed partial class WorkerClient
                         for(int i=0;i<fields.Length;i++)
                         {
                             var f=row.Fields[i];
-                            Check(f.FieldId==fields[i].FieldId && f.Issues.Length==0 &&
-                                f.Original.Length<=fields[i].CountLimit && f.Interpreted.Length<=fields[i].CountLimit &&
-                                f.Original.Concat(f.Interpreted).All(v=>v.Length<=fields[i].ValueLimit) && UnitEvidence(fields[i],f));
-                            values=checked(values+f.Original.Length+f.Interpreted.Length);
+                            Check(f!=null && ValidMappedValue(fields[i],f) && f.Issues.Length==0);
+                            values=checked(values+IndexExtraction.CountIndexValues(f!));
                         }
                         Check(values<=request.Values);
                         packet=new(data.Length,Record:row);
@@ -167,7 +165,8 @@ public sealed partial class WorkerClient
                         }
                         var code=MappingWire.Decode<string>(data);
                         throw new XmlProcessingException(code is "SnapshotMismatch" or "IncompatibleMapping" or
-                            "XmlRejected" or "IndexValueLimit" or "IndexRecordLimit" or "IndexCountLimit" or "SubtreeBudget" ? code:"WorkerRejected");
+                            "XmlRejected" or "IndexValueLimit" or "IndexRecordLimit" or "IndexCountLimit" or "SubtreeBudget" or
+                            "MappedRecordLimit" or "MappedValueLimit" or "MappedFieldLimit" or "MappedAttributeLimit" ? code:"WorkerRejected");
                     case MappingWire.End:
                         var end=MappingWire.Decode<IndexFooter>(data);
                         Check(end.Hash==request.Hash && end.Bytes>=Math.Max(1,progress) && end.Bytes<=maximum &&

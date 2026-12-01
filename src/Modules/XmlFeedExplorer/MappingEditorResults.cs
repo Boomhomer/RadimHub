@@ -20,7 +20,8 @@ internal sealed partial class MappingEditor
     private long _previewVersion;
     private const string PreviewNote = "Náhled ověřuje vybrané záznamy a neprokazuje globální jedinečnost klíče.";
 
-    private sealed record PreviewRow(Guid Id, long Ordinal, string Name, FieldValues Values, string Transformations);
+    private sealed record PreviewRow(Guid Id, long Ordinal, string Name, FieldValues Values, string Transformations,
+        ProductParameterValue? Parameter=null);
     private sealed record ChangeRow(Guid Id, SchemaChange Change, string Path, string Affected);
 
     private Control PreviewView()
@@ -29,9 +30,11 @@ internal sealed partial class MappingEditor
         [
             new("Záznam", 84, r => r.Ordinal.ToString(CultureInfo.CurrentCulture), r => r.Ordinal),
             new("Pole", 155, r => r.Name), new("Původní XML", 227, r => PreviewValue(r.Values.Original)),
-            new("Výsledek", 183, r => UnitPreview(r.Values)),
+            new("Výsledek", 183, r => UnitPreview(r.Values)+(r is { Parameter.Unit.Length: > 0, Values.UnitValues: null } &&
+                r.Values.Interpreted.Length>0?" "+r.Parameter.Unit:"")),
             new("Transformace", 178, r => r.Transformations),
-            new("Diagnostika / původ", 265, r => PreviewDiagnostics(r.Values))
+            new("Diagnostika / původ", 265, r => PreviewDiagnostics(r.Values)+
+                (r.Parameter?.Issues.Contains("ParameterUnitUnverified")==true ? " · Jednotka bez normalizace" : ""))
         ]);
         _previewRows.MultiSelect = false;
         _previewRows.CellDoubleClick += (_, e) =>
@@ -91,12 +94,24 @@ internal sealed partial class MappingEditor
             cancellation.Token.ThrowIfCancellationRequested();
             if (version != _previewVersion) return;
             var bindings = plan.Fields.ToDictionary(b => b.FieldId);
+            var parameterPaths=MappingRules.ParameterPaths(plan);
             var rows = new List<PreviewRow>();
             foreach (var sample in preview.Records)
             {
                 foreach (var value in sample.Record.Fields)
                 {
                     var field = bindings[value.FieldId];
+                    if(field.Parameters is { } parameters && value.Parameters is { } mapped)
+                    {
+                        for(int i=0;i<parameters.Length;i++)
+                        {
+                            var parameter=parameters[i];
+                            var data=ProductParameterLimits.Describe(parameter,parameterPaths[parameter.Binding.FieldId],mapped[i]);
+                            rows.Add(new(Guid.NewGuid(),sample.Record.Occurrence,parameter.Binding.Name,mapped[i],
+                                string.Join(" → ",(parameter.Binding.Transforms??[]).Select(t=>TransformName(t.Kind))),data));
+                        }
+                        continue;
+                    }
                     var transforms = (field.Transforms ?? []).Select(t => TransformName(t.Kind)).ToArray();
                     rows.Add(new(Guid.NewGuid(), sample.Record.Occurrence, FieldName(field.FieldId), value,
                         field.Normalization!=null?"Normalizace jednotek":
@@ -179,10 +194,14 @@ internal sealed partial class MappingEditor
         Action(close, "Zavřít", "MappingPreviewDetailClose", 78, dialog.Close);
         var explained = row.Values.UnitValues?.Select(p => p.Issue).ToHashSet() ?? [];
         string diagnostics = string.Join(" · ", row.Values.Issues.Where(i => !explained.Contains(i)).Select(Diagnostic));
-        var operations = _bindings.GetValueOrDefault(row.Values.FieldId)?.Transforms ?? [];
+        var operations = _bindings.GetValueOrDefault(row.Values.FieldId)?.Transforms ??
+            _bindings.Values.SelectMany(b=>b.Parameters??[]).FirstOrDefault(p=>p.Binding.FieldId==row.Values.FieldId)?.Binding.Transforms ?? [];
         string operationLabel = row.Values.UnitValues!=null ? "Textové transformace" : "Transformace";
         var info = ExplorerUi.Label($"{operationLabel} · {(operations.Length > 0 ? string.Join(" → ", operations.Select(TransformCaption)) : "žádné")}" +
-            (diagnostics.Length > 0 ? "\n" + diagnostics : ""));
+            (diagnostics.Length > 0 ? "\n" + diagnostics : "")+
+            (row.Parameter is not { } parameter ? "" : "\n" + PrettyCanonical(parameter.Path) +
+                (parameter.Unit.Length>0 ? " · " + parameter.Unit : "") +
+                (parameter.Issues.Contains("ParameterUnitUnverified") ? " · Jednotka bez normalizace" : "")));
         info.MaximumSize = new(838, 0);
         dialog.Controls.Add(ExplorerUi.Rows((ExplorerUi.Label($"Záznam {row.Ordinal} · {row.Name}"), false), (info, false), (side, true), (close, false)));
         dialog.ActiveControl = close.Controls[0];

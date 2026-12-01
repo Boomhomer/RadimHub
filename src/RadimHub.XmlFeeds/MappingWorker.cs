@@ -63,6 +63,20 @@ public sealed partial class WorkerClient
             "UnitContextOutsideRecord" or "UnitNumberEmpty" or "UnitNumberPrecision" or "UnitNumberInvalid" or "UnitNegative" or
             "UnitOverflow" or "UnitPrecision" or "UnitDimensionCount" or "UnitDimensionSharing" or "UnitDeclarationTransformed");
 
+    private static bool ValidMappedValue(MappingField field,FieldValues value)
+    {
+        if(value.FieldId!=field.FieldId || value.Original==null || value.Interpreted==null || value.Issues==null) return false;
+        if(field.Parameters is { } parameters)
+            return value.Original.Length==0 && value.Interpreted.Length==0 && value.Issues.Length==0 &&
+                value.UnitValues==null && value.Parameters is { } values && values.Length==parameters.Length &&
+                parameters.Select((p,i)=>values[i]!=null && ValidMappedValue(p.Binding,values[i])).All(valid=>valid);
+        return value.Parameters==null && value.Original.Length<=field.CountLimit && value.Interpreted.Length<=field.CountLimit &&
+            value.Issues.Length<=(field.Normalization==null?3:MaxUnitIssues) &&
+            value.Issues.Distinct(StringComparer.Ordinal).Count()==value.Issues.Length &&
+            value.Issues.All(code=>MappingIssue(field,code)) &&
+            value.Original.Concat(value.Interpreted).All(v=>v!=null && v.Length<=field.ValueLimit) && UnitEvidence(field,value);
+    }
+
     private static bool UnitEvidence(MappingField field,FieldValues value)
     {
         if(field.Normalization is not { } units) return value.UnitValues==null;
@@ -140,11 +154,8 @@ public sealed partial class WorkerClient
                         {
                             var f=fields[i];
                             var value=row.Fields[i];
-                            Check(value.FieldId==f.FieldId && value.Original.Length<=f.CountLimit &&
-                                value.Interpreted.Length<=f.CountLimit && value.Issues.Length<=(f.Normalization==null?3:MaxUnitIssues) &&
-                                (f.Normalization==null || value.Issues.Distinct(StringComparer.Ordinal).Count()==value.Issues.Length) &&
-                                value.Original.Concat(value.Interpreted).All(v=>v.Length<=f.ValueLimit) && UnitEvidence(f,value));
-                            foreach (var code in value.Issues)
+                            Check(value!=null && ValidMappedValue(f,value));
+                            foreach (var code in value!.Issues)
                             {
                                 Check(MappingIssue(f,code));
                                 var key=(f.FieldId,code);

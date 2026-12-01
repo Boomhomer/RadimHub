@@ -39,7 +39,8 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
             throw new InvalidOperationException("ConfirmedMappingRequired");
         definition=Normalize(definition,revision);
         if(definition.KeyFields is {} keys && (keys.Length is <1 or >8 || keys.Distinct().Count()!=keys.Length ||
-            keys.Any(k=>revision==null || !revision.Plan.Fields.Any(f=>f.FieldId==k) || definition.Fields!=null && !definition.Fields.Contains(k))))
+            keys.Any(k=>revision==null || !revision.Plan.Fields.Any(f=>f.FieldId==k && f.Parameters==null) ||
+                definition.Fields!=null && !definition.Fields.Contains(k))))
             throw new ArgumentException("InvalidRecordKey");
         var request=new IndexRequest(acquisition.Hash,definition.Mode,definition.RecordPath,definition.Paths??[],revision?.Plan,
             budgets.OutputBytes,budgets.Frames,budgets.Records,budgets.Values,definition.Fields);
@@ -188,6 +189,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
         private readonly Dictionary<string,int> paths=new(StringComparer.Ordinal);
         private readonly IReadOnlyDictionary<Guid,string> mappedPaths;
         private readonly Dictionary<Guid,MappingField> fields;
+        private readonly IReadOnlyDictionary<Guid,string> parameterPaths;
         private readonly int batchRecords;
         private long ordinal,firstValue,lastValue;
         internal int Batches;
@@ -201,6 +203,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
             keys=definition.KeyFields??[];
             mappedPaths=revision==null?new Dictionary<Guid,string>():MappingRules.FieldPaths(revision.Plan);
             fields=revision?.Plan.Fields.ToDictionary(f=>f.FieldId)??[];
+            parameterPaths=revision==null?new Dictionary<Guid,string>():MappingRules.ParameterPaths(revision.Plan);
             session=catalog.OpenIndexSession();
             session.Db.DefaultTimeout=1;
             session.Exec("PRAGMA temp_store=MEMORY; PRAGMA cache_size=-8192; PRAGMA cache_spill=OFF");
@@ -210,7 +213,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
                 cmd.Parameters[0].Value=generation;
                 return cmd;
             }
-            record=Prepare("INSERT INTO IndexBodies VALUES($p0,$p1,$p2,$p3,$p4,$p5)",6);
+            record=Prepare("INSERT INTO IndexBodies VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6)",7);
             member=Prepare("""
                 INSERT INTO Records SELECT $p0,$p1,$p2,$p3,b.g,b.ordinal,CASE WHEN b.detail=$p6 THEN NULL ELSE $p6 END,$p7,$p8,$p9
                 FROM IndexBodies b WHERE b.g=$p4 AND b.ordinal=$p5
@@ -218,9 +221,9 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
             findBody=Prepare(FindBodySql,3);
             findBody.Parameters[1].Value=basis;
             value=Prepare("""
-                INSERT INTO IndexedValues(g,ordinal,path,field,category,interpreted,text,folded,unit)
-                VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8) RETURNING id
-                """,9);
+                INSERT INTO IndexedValues(g,ordinal,path,field,category,interpreted,text,folded,unit,parameter)
+                VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8,$p9) RETURNING id
+                """,10);
             fts=Prepare("INSERT INTO ValueFTS(rowid,text) VALUES($p0,$p1)",2);
             trigram=Prepare("INSERT INTO ValueTrigram(rowid,text) VALUES($p0,$p1)",2);
         }
@@ -291,8 +294,32 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
                 record.Parameters[3].Value=row.Occurrence;
                 record.Parameters[4].Value=detail;
                 record.Parameters[5].Value=row.Limited;
+                IndexedProductParameters? collection=null;
+                if (row.Fields.SingleOrDefault(f=>f.Parameters!=null) is { } mappedCollection)
+                {
+                    var definitions=fields[mappedCollection.FieldId].Parameters!;
+                    var parameters=mappedCollection.Parameters!;
+                    collection=new(mappedCollection.FieldId,definitions.Select((p,i)=>
+                        ProductParameterLimits.Describe(p,parameterPaths[p.Binding.FieldId],parameters[i])).ToArray());
+                }
+                string? parameterJson=collection==null?null:FeedCatalog.Pack(collection);
+                if(parameterJson!=null && Encoding.UTF8.GetByteCount(parameterJson)>IndexedProductParameters.MaximumBytes)
+                    throw new InvalidDataException("ProductParameterStorageBudget");
+                record.Parameters[6].Value=(object?)parameterJson??DBNull.Value;
                 record.ExecuteNonQuery();
                 foreach (var scalar in row.Values) AddValue(scalar.Path,null,false,scalar.Text);
+                if(collection!=null)
+                {
+                    var field=fields[collection.Field];
+                    foreach(var parameter in collection.Values.Where(p=>p.Original.Length>0))
+                    {
+                        int path=paths[parameter.Path];
+                        AddValue(path,field,false,parameter.Name,parameter:true);
+                        AddValue(path,field,true,parameter.Name,parameter:true);
+                        foreach(string item in parameter.Original) AddValue(path,field,false,item,parameter:true);
+                        foreach(string item in parameter.Interpreted) AddValue(path,field,true,item,parameter:true);
+                    }
+                }
                 foreach (var mapped in row.Fields)
                 {
                     if (mapped.Original.Length==0 && mapped.Interpreted.Length==0) continue;
@@ -326,7 +353,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
             return new(reused,modified,ordinal-reused-modified,previous-reused-modified,moved,WrittenValues,
                 detectionTicks*1000.0/Stopwatch.Frequency,(writeTicks-detectionTicks)*1000.0/Stopwatch.Frequency);
         }
-        private void AddValue(int path,MappingField? field,bool interpreted,string text,SearchUnitLink? unit=null)
+        private void AddValue(int path,MappingField? field,bool interpreted,string text,SearchUnitLink? unit=null,bool parameter=false)
         {
             WrittenValues++;
             string folded=Fold(text);
@@ -338,6 +365,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
             value.Parameters[6].Value=text;
             value.Parameters[7].Value=folded;
             value.Parameters[8].Value=unit==null?DBNull.Value:Encoding.UTF8.GetString(MappingWire.Encode(unit));
+            value.Parameters[9].Value=parameter;
             long id=(long)value.ExecuteScalar()!;
             if (firstValue==0) firstValue=id;
             lastValue=id;

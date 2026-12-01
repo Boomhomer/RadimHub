@@ -93,7 +93,8 @@ internal sealed partial class MappingEditor : Form
         _targets = new("MappingTargets", "Cílová pole a mapovací vazby", t => t.Id,
         [
             new("Stav", 138, t => t.Status), new("Pole", 184, t => t.Name),
-            new("Skupina", 164, t => t.Group), new("Selektor", 255, t => t.Binding?.Selector ?? "—"),
+            new("Skupina", 164, t => t.Group), new("Selektor", 255, t => t.Binding?.Parameters is { } p ?
+                $"Kolekce · {p.Length} parametrů" : t.Binding?.Selector ?? "—"),
             new("Typ / hodnoty", 143, t => t.Field is { } f ? Type(f.Type) + (f.Multiple ? " · více" : " · jedna") : Type(t.Binding!.Type))
         ], (t, theme) =>
         {
@@ -110,14 +111,15 @@ internal sealed partial class MappingEditor : Form
         };
         _targets.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
         _xmlTree = new("Mapping", "MappingSourceTree", ViewerPresentation.ExpandedName,
-            p => DisplayPath(p.Canonical), ExplorerUi.TextBox("MappingSelectedPath"), null, lifetime);
+            p => CanonicalDisplay(p.Canonical,namespaced:true), ExplorerUi.TextBox("MappingSelectedPath"), null, lifetime,
+            _useTreeRecord,_assignNode);
         _search.Name = "MappingSourceSearch";
         _xmlTree.BusyChanged += (_, _) => _cancel.Enabled = _work != null || _xmlTree.Busy;
         var split = new ExplorerSplit("MappingEditorSources", Orientation.Vertical, 245, 330, 50);
         split.SetLayout(null);
         split.Panel1.Controls.Add(SourceView());
         split.Panel2.Controls.Add(TargetView());
-        var vertical = new ExplorerSplit("MappingEditorResults", Orientation.Horizontal, 320, 100, 72);
+        var vertical = new ExplorerSplit("MappingEditorResults", Orientation.Horizontal, 320, 125, 66);
         vertical.SetLayout(null);
         vertical.Panel1.Controls.Add(split);
         _results.TabPages.Add(ExplorerUi.Tab("Náhled hodnot", PreviewView()));
@@ -141,11 +143,26 @@ internal sealed partial class MappingEditor : Form
         var previewToggle = ExplorerUi.Button("Skrýt náhled", "MappingTogglePreview", 123);
         actions.Controls.AddRange([sourceToggle, previewToggle]);
         sourceToggle.Click += (_, _) => split.HidePane(1, !split.Preference.HideFirst);
-        previewToggle.Click += (_, _) => vertical.HidePane(2, !vertical.Preference.HideSecond);
+        bool showCompactPreview = false;
+        previewToggle.Click += (_, _) =>
+        {
+            bool show = vertical.Panel2Collapsed;
+            showCompactPreview = show;
+            vertical.HidePane(2, !show);
+            FitPreview();
+        };
+        vertical.SizeChanged += (_, _) => FitPreview();
+        void FitPreview()
+        {
+            bool compact = vertical.ClientSize.Height < vertical.LogicalToDeviceUnits(370);
+            if (!compact) showCompactPreview = false;
+            vertical.ShowSecond(!compact || showCompactPreview);
+            NameToggles();
+        }
         void NameToggles()
         {
             sourceToggle.Text = split.Preference.HideFirst ? "Zobrazit zdroj" : "Skrýt zdroj";
-            previewToggle.Text = vertical.Preference.HideSecond ? "Zobrazit náhled" : "Skrýt náhled";
+            previewToggle.Text = vertical.Panel2Collapsed ? "Zobrazit náhled" : "Skrýt náhled";
         }
         split.PreferenceChanged += (_, _) => NameToggles();
         vertical.PreferenceChanged += (_, _) => NameToggles();
@@ -171,7 +188,7 @@ internal sealed partial class MappingEditor : Form
         ExplorerUi.Theme(this, dark);
         _targets.UseTheme(dark);
         ThemeSourceAndResults(dark);
-        Shown += (_, _) => { NameToggles(); Start(t => LoadSnapshots(0, t)); };
+        Shown += (_, _) => { FitPreview(); Start(t => LoadSnapshots(0, t)); };
         FormClosing += BeforeClose;
         UpdateControls();
     }

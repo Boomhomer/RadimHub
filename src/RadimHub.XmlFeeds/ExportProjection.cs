@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using RadimHub.XmlProcessing;
 
 namespace RadimHub.XmlFeeds;
 
@@ -39,6 +40,20 @@ internal sealed class ExportProjection(ExportSource source,ExportProfile profile
             string? diagnostic=field.Raw?value.OriginalDiagnostic??value.Diagnostic:value.Diagnostic;
             if(!string.IsNullOrEmpty(diagnostic)) notes.Add(field.Header+": "+diagnostic);
             string[] values=(field.Raw?value.Original:null)??value.Values??(value.Text==null?[]:[value.Text]);
+            if(value.Parameters is { } parameters)
+            {
+                var json=parameters.Where(p=>field.Raw || !p.SkipEmpty || p.Original.Length==0 ||
+                    !p.Original.All(string.IsNullOrWhiteSpace))
+                    .Select(p=>JsonSerializer.Serialize(new
+                    {
+                        p.Id,p.Name,Values=field.Raw?p.Original.Cast<object>().ToArray():
+                            p.Interpreted.Select(text=>ParameterValue(p.Type,text)).ToArray(),
+                        Type=p.Type.ToString(),p.Unit,p.Original,p.Path,p.Issues,p.UnitValues
+                    },ParameterJson));
+                values=field.Multiple==ExportMultiple.Joined?["["+string.Join(",",json)+"]"]:json.ToArray();
+                var issues=parameters.SelectMany(p=>p.Issues).Distinct(StringComparer.Ordinal).ToArray();
+                if(issues.Length>0) notes.Add(field.Header+": "+string.Join(" · ",issues));
+            }
             Budget(values);
             if(field.Multiple==ExportMultiple.Sheet && values.Length>0)
             {
@@ -100,6 +115,8 @@ internal sealed class ExportProjection(ExportSource source,ExportProfile profile
                 type=ExportCellType.Text;
                 if(profile.LongText==ExportLongText.Truncate)
                 {
+                    if(row.Values.GetValueOrDefault(field.Id)?.Parameters!=null)
+                        throw new InvalidDataException("XlsxCellLimitChooseLinkedSheetOrCsv");
                     value=SafeChunk(value,0,Math.Min(32700,value.Length));
                     if(addNote) notes.Add(field.Header+": ExplicitlyTruncated");
                     else value+=" · Diagnostika zkrácena";
@@ -134,6 +151,18 @@ internal sealed class ExportProjection(ExportSource source,ExportProfile profile
             if(bytes>8L<<20) throw new InvalidDataException("ExportRowMemoryBudget");
         }
     }
+
+    private static readonly JsonSerializerOptions ParameterJson=new()
+    {
+        Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    private static object ParameterValue(Interpretation type,string text) => type switch
+    {
+        Interpretation.Number when decimal.TryParse(text,NumberStyles.Number,CultureInfo.InvariantCulture,out decimal number)=>number,
+        Interpretation.Boolean when bool.TryParse(text,out bool boolean)=>boolean,
+        _=>text
+    };
 
     private ExportValue SafeText(string? value,out bool changed)
     {

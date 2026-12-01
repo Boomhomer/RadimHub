@@ -107,7 +107,11 @@ public static class ExportSources
                             cell.Edit!=EnrichmentEdit.Automatic?cell.Rule:null}.Where(s=>s!=null));
                         values[cell.Field.ToString()]=new(cell.Values.FirstOrDefault(),Values:cell.Values,Original:source?.Original??
                             cell.Contributors?.SelectMany(c=>c.Original).ToArray(),
-                            Diagnostic:diagnostic.Length==0?null:diagnostic,Provenance:JsonSerializer.Serialize(new{cell.Field,cell.Rule,cell.Edit,cell.Selected,cell.Contributors}));
+                            Diagnostic:diagnostic.Length==0?null:diagnostic,Provenance:JsonSerializer.Serialize(new{cell.Field,cell.Rule,cell.Edit,cell.Selected,cell.Contributors}))
+                        {
+                            Parameters=source?.Cell.Parameters ?? (cell.Contributors?.Any(c=>c.Cell.Parameters!=null)==true
+                                ? cell.Contributors.SelectMany(c=>c.Cell.Parameters??[]).ToArray() : null)
+                        };
                         if(spec.InputMode==EnrichmentInputMode.Compare && cell.Input!=null)
                             values[cell.Field.ToString()]=values[cell.Field.ToString()] with {Diagnostic=diagnostic+"; Input="+cell.Input+
                                 "; ExactInputTextEqual="+(cell.Values is [var one] && one==cell.Input)};
@@ -176,7 +180,8 @@ public static class ExportSources
     }
 
     private static ExportValue HistorySide(HistoryValueSide side)=>new(null,Values:side.Interpreted,Original:side.Original,
-        Diagnostic:HistorySideDiagnostic(side,false),Provenance:JsonSerializer.Serialize(side),OriginalDiagnostic:HistorySideDiagnostic(side,true));
+        Diagnostic:HistorySideDiagnostic(side,false),Provenance:JsonSerializer.Serialize(side),OriginalDiagnostic:HistorySideDiagnostic(side,true))
+        { Parameters=side.Cell.Parameters };
 
     private static string HistorySideDiagnostic(HistoryValueSide side,bool raw)
     {

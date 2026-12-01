@@ -52,7 +52,11 @@ public sealed partial class FeedCatalog
         _=MappingRules.FieldPaths(plan);
         Policy.Check(MappingWire.Encode(plan).Length<MappingWire.RequestLimit-512);
         foreach(var f in plan.Fields)
+        {
             if(f.Category!=null) Policy.Check(s.One("SELECT 1 FROM SemanticCategories WHERE key=$p0",f.Category)!=null);
+            if(f.Parameters!=null && FindField(s,f.FieldId) is not { Key:"parameters" })
+                throw new InvalidDataException("MappingSemanticMismatch");
+        }
     }
     private static MappingRevision InsertRevision(Session s,MappingRevision revision)
     {
@@ -83,7 +87,7 @@ public sealed partial class FeedCatalog
     public MappingRevision Duplicate(Guid revision,Guid targetFeed)
     {
         var plan=LoadRevision(revision).Plan;
-        return CreateDraft(targetFeed,plan with {Fields=plan.Fields.Select(f=>f with {FieldId=Guid.NewGuid()}).ToArray()});
+        return CreateDraft(targetFeed,plan with {Fields=plan.Fields.Select(f=>f.Parameters!=null?f:f with {FieldId=Guid.NewGuid()}).ToArray()});
     }
     public MappingRevision Confirm(Guid revision,Guid structureId,string selectedRecordPath)=>Use(s=>
     {

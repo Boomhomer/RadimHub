@@ -33,8 +33,6 @@ internal sealed partial class MappingEditor
             if (_xmlTree.StructuralPath(e.Item as TreeNode) is { } node && CanAssign(node))
                 tree.DoDragDrop(node, DragDropEffects.Copy);
         };
-        var treeActions = ExplorerUi.Actions();
-        treeActions.Controls.AddRange([_useTreeRecord, _assignNode]);
         _useTreeRecord.Click += (_, _) =>
         {
             if (_xmlTree.SelectedPath is { Path.Kind: NodeKind.Element } node) ChooseRecord(node.Path.Canonical);
@@ -45,7 +43,7 @@ internal sealed partial class MappingEditor
             if (SelectedTarget() is { } target) Assign(source, target, false);
             else ChooseTarget(source);
         };
-        sourceTabs.TabPages.Add(ExplorerUi.Tab("Strom XML", ExplorerUi.Rows((treeActions, false), (_xmlTree, true))));
+        sourceTabs.TabPages.Add(ExplorerUi.Tab("Strom XML", _xmlTree));
 
         _suggestions = new("MappingSuggestions", "Návrhy mapování a alternativy", s => s.Id,
         [
@@ -404,6 +402,11 @@ internal sealed partial class MappingEditor
             _status.Text = $"Profil má maximálně {MappingRules.MaxFields} vazeb.";
             return;
         }
+        if (IsParameterTarget(target))
+        {
+            EditParameters(target,source);
+            return;
+        }
         if (target.Binding != null && !configure && !Confirm(this,
             $"Nahradit selektor pole „{target.Name}“? Jeho transformace a nastavení hodnot zůstanou.",
             "Nahradit existující vazbu")) return;
@@ -465,7 +468,7 @@ internal sealed partial class MappingEditor
             _suggestions.SetRows([]);
             return;
         }
-        var fields = _schema.Fields.Where(f => !f.Archived && !_bindings.ContainsKey(f.Id)).ToArray();
+        var fields = _schema.Fields.Where(f => !f.Archived && f.Key!="parameters" && !_bindings.ContainsKey(f.Id)).ToArray();
         var byId = fields.ToDictionary(f => f.Id.ToString("N"));
         var categories = fields.Select(f => new SemanticCategory(f.Id.ToString("N"), f.Name, f.Aliases.Append(f.Key).ToArray()));
         var suggestions = SchemaDiff.Suggest(_paths.Values.Where(InsideRecord), categories)

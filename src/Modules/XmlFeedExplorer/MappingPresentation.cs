@@ -83,6 +83,7 @@ internal static class MappingPresentation
 
     public static string Diagnostic(string key) => UnitPresentation.Error(key) ?? (key switch
     {
+        "ParameterUnitUnverified" => "Jednotka bez ověřené normalizace",
         "RequiredMissing" => "Chybí povinná hodnota",
         "Cardinality" => "Počet hodnot je mimo nastavený rozsah",
         "TransformFailed" => "Hodnotu nelze převést podle konfigurace",
@@ -108,6 +109,10 @@ internal static class MappingPresentation
         "SemanticArchived" => "Význam archivovaného pole je neměnný.",
         "SemanticTextIdentifier" or "TextIdentifier" => "Identifikátory se ukládají jako text včetně počátečních nul.",
         "MappingSemanticMismatch" => "Vazba odporuje kategorii, typu, povinnosti, násobnosti nebo jednotce společného pole.",
+        "ProductParameterLimits" => "Zkontrolujte název, typ, jednotku a počet produktových parametrů.",
+        "ProductParameterComparisonKey" => "Identita porovnání musí být v kolekci jedinečná.",
+        "ProductParameterUnit" => "Upravte cílovou jednotku nebo vypněte nastavenou normalizaci.",
+        "ProductParameterStorageBudget" => "Produktové parametry záznamu přesáhly limit uloženého objemu.",
         "MappingRecordKey" => "Klíč může obsahovat nejvýše osm různých namapovaných polí s jedinou výslednou hodnotou.",
         "MappingRequired" => "Doplňte vazby všech aktivních povinných polí.",
         "MappingPathsAbsent" => "Některá cesta nebo podmínka ve zvoleném snapshotu chybí.",

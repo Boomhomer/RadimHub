@@ -278,8 +278,10 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         _selected=row;
         _detailTitle.Text=row.Identity+(row.Name==null?"":" · "+row.Name)+$" · {Num(row.Records)} záznamů · "+RowStatus(row);
         _presence.SetRows(data.Presence.ToArray());
-        _values.SetRows(data.Fields.SelectMany(field=>field.Cells.Select(value=>new ValueRow(Guid.NewGuid(),field,value,
-            string.Join(" · ",field.Ranges.Select(RangeText))))).ToArray());
+        _values.SetRows(data.Fields.SelectMany(field=>field.Parameters is { Length: >0 } parameters ?
+            parameters.SelectMany(parameter=>parameter.Cells.Select(value=>new ValueRow(Guid.NewGuid(),
+                field with { Name=parameter.Name, State=parameter.State },value,""))) :
+            field.Cells.Select(value=>new ValueRow(Guid.NewGuid(),field,value,string.Join(" · ",field.Ranges.Select(RangeText))))).ToArray());
         await ReadMembers(ct,false);
     }
 

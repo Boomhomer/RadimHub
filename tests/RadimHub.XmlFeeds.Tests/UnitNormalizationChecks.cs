@@ -407,7 +407,8 @@ internal static class UnitNormalizationChecks
         var oldDef=new IndexDefinition(IndexMode.Semantic,RevisionId:legacy.RevisionId);
         var prior=await index.BuildAsync(feed.Id,oldDef);
         catalog.ActivateGeneration(prior.Identity,null);
-        catalog.Use(s=>{s.Exec(MappingChecks.DropMonitorTables+"ALTER TABLE IndexedValues DROP COLUMN unit; PRAGMA user_version=7");return true;});
+        catalog.Use(s=>{s.Exec(MappingChecks.DropProductParameterColumns+MappingChecks.DropMonitorTables+
+            "ALTER TABLE IndexedValues DROP COLUMN unit; PRAGMA user_version=7");return true;});
         catalog=new FeedCatalog(catalog.Root);
         mapper=new(catalog,worker);index=new(catalog,worker);acquirer=new(catalog,worker);
         using var oldSearch=catalog.OpenSearch(new([feed.Id]),new(Fields:[field.Id],Interpreted:true));

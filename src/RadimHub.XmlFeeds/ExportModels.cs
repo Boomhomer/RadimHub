@@ -11,7 +11,10 @@ public enum ExportCollision { Ask, Overwrite, Unique }
 public enum ExportStage { Preparing, Reading, Writing, Finalizing, Complete, Canceling, Canceled, Error }
 public sealed record ExportColumn(string Id,string Name,ExportCellType Type=ExportCellType.Text,bool Identifier=false);
 public sealed record ExportValue(string? Text,ExportCellType Type=ExportCellType.Text,string[]? Values=null,string[]? Original=null,
-    string? Diagnostic=null,string? Provenance=null,string? OriginalDiagnostic=null);
+    string? Diagnostic=null,string? Provenance=null,string? OriginalDiagnostic=null)
+{
+    public RadimHub.XmlProcessing.ProductParameterValue[]? Parameters { get; init; }
+}
 public sealed record ExportRecord(string Id,IReadOnlyDictionary<string,ExportValue> Values,string? Diagnostic=null);
 public sealed record ExportField(string Id,string Header,ExportCellType Type=ExportCellType.Text,bool Raw=false,
     ExportMultiple Multiple=ExportMultiple.Joined,int Occurrences=8,string Separator=" | ");

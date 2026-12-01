@@ -187,7 +187,7 @@ public sealed class MappingSink : IXmlEventSink
         {
             fields[i]=selectors[i].Units!=null
                 ?MappingRules.InterpretUnits(selectors[i],values[i],unitNodes[i],record)
-                :MappingRules.Interpret(selectors[i].Field,values[i]);
+                :MappingRules.Interpret(selectors[i].Field,values[i],selectors[i].SkipEmpty);
             foreach (var v in fields[i].Interpreted) Retain(v.Length);
             if(fields[i].UnitValues is { } proofs)
                 foreach(var proof in proofs)
@@ -195,11 +195,23 @@ public sealed class MappingSink : IXmlEventSink
                         (proof.InlineChange?.Original?.Length??0)+(proof.InlineChange?.Transformed?.Length??0));
             foreach (var issue in fields[i].Issues)
             {
-                var key=(fields[i].FieldId,issue);
+                var key=(selectors[i].Owner,issue);
+                if (selectors[i].Owner != fields[i].FieldId) continue;
                 issues[key]=issues.GetValueOrDefault(key)+1;
             }
             values[i].Clear();
             unitNodes[i]?.Clear();
+        }
+        if (request.Plan!.Fields.Length != fields.Length || request.Plan.Fields.Any(ProductParameterLimits.IsCollection))
+        {
+            int offset=0;
+            fields=request.Plan.Fields.Select(f=>
+            {
+                if (f.Parameters is not { } parameters) return fields[offset++];
+                var collection=fields.AsSpan(offset,parameters.Length).ToArray();
+                offset+=parameters.Length;
+                return new FieldValues(f.FieldId,[],[],[]) { Parameters=collection };
+            }).ToArray();
         }
         emit(new(node.Occurrence,fields));
         emitted++;

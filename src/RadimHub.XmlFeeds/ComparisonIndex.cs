@@ -98,9 +98,13 @@ public sealed partial class IndexSearch
             SELECT r.ordinal,r.occurrence,v.field,v.interpreted,
                 CASE WHEN length(CAST(v.text AS BLOB))<=4096 THEN v.text ELSE substr(v.text,1,256) END,
                 length(CAST(v.text AS BLOB))>4096,
-                CASE WHEN length(CAST(v.unit AS BLOB))<=8192 THEN v.unit END,v.unit IS NOT NULL
+                CASE WHEN length(CAST(v.unit AS BLOB))<=8192 THEN v.unit END,v.unit IS NOT NULL,
+                CASE WHEN length(CAST(b.parameters AS BLOB))<={IndexedProductParameters.AnalyticalBytes} THEN b.parameters END,
+                CASE WHEN b.parameters IS NOT NULL THEN json_extract(b.parameters,'$.Field') END
             FROM chosen r LEFT JOIN IndexedValues v INDEXED BY ValueRecord ON v.g=r.bodyG AND v.ordinal=r.bodyOrdinal
-                AND v.field IN (SELECT value FROM json_each($p{parameters.Length}))
+                AND v.parameter=0 AND v.field IN (SELECT value FROM json_each($p{parameters.Length}))
+            LEFT JOIN IndexBodies b ON b.g=r.bodyG AND b.ordinal=r.bodyOrdinal AND b.parameters IS NOT NULL
+                AND json_extract(b.parameters,'$.Field') IN (SELECT value FROM json_each($p{parameters.Length}))
             ORDER BY r.ordinal,v.id
             """,[..parameters,fields]);
         using var rows=cmd.ExecuteReader();
@@ -116,6 +120,17 @@ public sealed partial class IndexSearch
                 current=new(ordinal,rows.GetInt64(1),[]);
                 count++;
                 bytes=0;
+                if(!rows.IsDBNull(9))
+                {
+                    var parameterValues=new ComparisonValues();
+                    if(rows.IsDBNull(8)) parameterValues.ParametersLimited=true;
+                    else
+                    {
+                        var collection=IndexedProductParameters.Read(rows.GetString(8));
+                        parameterValues.Parameters=collection.Values;
+                    }
+                    current.Values.Add(rows.GetGuid(9),parameterValues);
+                }
             }
             if(rows.IsDBNull(2)) continue;
             Guid field=rows.GetGuid(2);

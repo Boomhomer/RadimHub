@@ -30,7 +30,7 @@ internal static class MappingEditorChecks
         original.Use(s =>
         {
             s.Exec(MappingChecks.DropSemanticTables);
-            s.Exec("ALTER TABLE IndexedValues DROP COLUMN unit; CREATE TABLE MappingRecordKeys(conflict); PRAGMA user_version=6");
+            s.Exec(MappingChecks.DropProductParameterColumns+"ALTER TABLE IndexedValues DROP COLUMN unit; CREATE TABLE MappingRecordKeys(conflict); PRAGMA user_version=6");
             return true;
         });
         await Fails<Microsoft.Data.Sqlite.SqliteException>(() => Task.Run(() => new FeedCatalog(original.Root)));

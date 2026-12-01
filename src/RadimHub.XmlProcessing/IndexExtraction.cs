@@ -95,6 +95,7 @@ public sealed class IndexExtraction : IXmlEventSink
     private readonly List<byte[]> pathDigests=[];
     private readonly HashSet<string> selected;
     private readonly HashSet<Guid>? enabledFields;
+    private readonly byte[]? parameterConfiguration;
     private readonly Stack<(NodeAddress Node, Record? Owner,bool Root)> elements=new();
     private readonly MappingSink? mapping;
     private readonly StringBuilder leaf=new();
@@ -108,6 +109,13 @@ public sealed class IndexExtraction : IXmlEventSink
         request.Validate();
         this.request=request;
         enabledFields=request.Fields?.ToHashSet();
+        if(request.Plan?.Fields.SingleOrDefault(f=>f.Parameters!=null) is { } collection &&
+            (enabledFields==null || enabledFields.Contains(collection.FieldId)))
+            parameterConfiguration=SHA256.HashData(MappingWire.Encode(new
+            {
+                collection.Parameters, Namespaces=request.Plan.Namespaces.OrderBy(n=>n.Key,StringComparer.Ordinal),
+                UnitNormalization.InterpretationVersion
+            }));
         this.wire=wire;
         selected=request.Paths.ToHashSet(StringComparer.Ordinal);
         if (request.Plan != null) mapping=new(new(request.Hash,MappingMode.Extract,request.Plan),r=>mapped=r.Fields);
@@ -200,17 +208,22 @@ public sealed class IndexExtraction : IXmlEventSink
         if (mapped.Any(f=>f.Issues.Length!=0))
             throw new IndexMappingException(mapped.SelectMany(f=>f.Issues.Select(reason=>new FieldIssue(f.FieldId,reason,1))).ToArray());
         if (enabledFields!=null) mapped=mapped.Where(f=>enabledFields.Contains(f.FieldId)).ToArray();
-        long count=owner.Values.Count+mapped.Sum(f=>(long)f.Original.Length+f.Interpreted.Length);
+        long count=owner.Values.Count+mapped.Sum(CountIndexValues);
         MappingRules.Require(records<request.Records && count<=request.Values-values,"IndexCountLimit");
         records++;
         values+=count;
         if(mapped.Length>0) owner.Digest.AppendData(MappingWire.Encode(mapped));
+        if(parameterConfiguration!=null) owner.Digest.AppendData(parameterConfiguration);
         string digest=Convert.ToHexString(owner.Digest.GetHashAndReset());
         owner.Digest.Dispose();
         wire.Write(MappingWire.Record,new ExtractedRecord(owner.Path,owner.Occurrence,owner.Detail.ToArray(),
             owner.Limited,owner.Values.ToArray(),mapped,digest));
         mapped=[];
     }
+
+    public static long CountIndexValues(FieldValues field)=>field.Parameters is { } parameters
+        ? parameters.Sum(p=>p.Original.Length==0?0L:2L+p.Original.Length+p.Interpreted.Length)
+        : (long)field.Original.Length+field.Interpreted.Length;
 
     public static void Run(Stream input,Stream output,long maximum,IndexRequest request)
     {

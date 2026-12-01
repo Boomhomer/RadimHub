@@ -15,12 +15,18 @@ public sealed record MappingField(Guid FieldId,string Name,string Selector,strin
     int Minimum=0,int Maximum=256,TextMode Text=TextMode.Direct,Multiplicity Policy=Multiplicity.All,
     Interpretation Type=Interpretation.Text,string Culture="",Transform[]? Transforms=null,string Separator=", ",
     int ValueLimit=16384,int CountLimit=256,
-    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] UnitNormalization? Normalization=null);
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] UnitNormalization? Normalization=null)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public ProductParameter[]? Parameters { get; init; }
+}
 public sealed record MappingPlan(string RecordPath,Dictionary<string,string> Namespaces,MappingField[] Fields);
 public sealed record FieldValues(Guid FieldId,string[] Original,string[] Interpreted,string[] Issues)
 {
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public UnitProvenance[]? UnitValues {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public FieldValues[]? Parameters {get;init;}
 }
 public sealed record MappedRecord(long Occurrence,FieldValues[] Fields);
 public enum MappingMode { Structure, Preview, Extract }
@@ -53,7 +59,7 @@ public static class MappingRules
     }
 
     internal sealed record Step(XName Name,bool Attribute,XName? Filter,string? Literal,bool AttributeFilter);
-    internal sealed record Selector(MappingField Field,Step[] Steps,bool Fallback,string Canonical,UnitRule? Units);
+    internal sealed record Selector(MappingField Field,Step[] Steps,bool Fallback,string Canonical,UnitRule? Units,Guid Owner,bool SkipEmpty);
     private const string QName = @"[\p{L}_][\p{L}\p{N}_.-]*(?::[\p{L}_][\p{L}\p{N}_.-]*)?";
     private static readonly Regex Segment = new(
         "^(?<attr>@)?(?<name>"+QName+@")(?:(?:\[(?<last>last\(\))\])|(?:\[(?<attribute>@)?(?<key>"+QName+
@@ -69,7 +75,13 @@ public static class MappingRules
         return path.Canonical[..^suffix.Length];
     }
     public static IReadOnlyDictionary<Guid,string> FieldPaths(MappingPlan plan) =>
-        Compile(plan).ToDictionary(s=>s.Field.FieldId,s=>s.Canonical);
+        Compile(plan).GroupBy(s=>s.Owner).ToDictionary(g=>g.Key,g=>g.First().Field.FieldId==g.Key?g.First().Canonical:plan.RecordPath);
+
+    public static IReadOnlyDictionary<Guid,string> ParameterPaths(MappingPlan plan) =>
+        Compile(plan).Where(s=>s.Owner!=s.Field.FieldId).ToDictionary(s=>s.Field.FieldId,s=>s.Canonical);
+
+    public static IEnumerable<MappingField> ValueBindings(MappingPlan plan) =>
+        plan.Fields.SelectMany(f=>f.Parameters?.Select(p=>p.Binding) ?? [f]);
 
     public static bool HasObservedCardinalityConflict(string recordPath, MappingField binding, PathStatistics path) =>
         ParentPath(path.Path) == recordPath && !binding.Selector.Contains('[') &&
@@ -77,7 +89,7 @@ public static class MappingRules
             (binding.Policy == Multiplicity.ExactlyOne && (path.Minimum != 1 || path.Maximum != 1)));
 
     public static IReadOnlyDictionary<Guid,string[]> Dependencies(MappingPlan plan) =>
-        Compile(plan).ToDictionary(s=>s.Field.FieldId,s=>
+        Compile(plan).GroupBy(s=>s.Owner).ToDictionary(g=>g.Key,g=>g.SelectMany(s=>
         {
             var paths=new List<string>{s.Canonical};
             string parent=plan.RecordPath;
@@ -87,10 +99,10 @@ public static class MappingRules
                 if(step.Filter!=null) paths.Add(parent+SegmentKey(step.AttributeFilter?NodeKind.Attribute:NodeKind.Element,step.Filter));
             }
             return paths.ToArray();
-        });
+        }).Distinct(StringComparer.Ordinal).ToArray());
 
     public static IReadOnlyDictionary<Guid,string[]> UnitDependencies(MappingPlan plan) =>
-        Compile(plan).Where(s=>s.Field.Normalization!=null).ToDictionary(s=>s.Field.FieldId,s=>
+        Compile(plan).Where(s=>s.Field.Normalization!=null).GroupBy(s=>s.Owner).ToDictionary(g=>g.Key,g=>g.SelectMany(s=>
         {
             var contexts=new List<string>{plan.RecordPath};
             foreach(var step in s.Steps.Where(step=>!step.Attribute))
@@ -120,7 +132,7 @@ public static class MappingRules
                 int split=name.IndexOf(':');
                 return split<0? XName.Get(name):XName.Get(name[(split+1)..],plan.Namespaces[name[..split]]);
             }
-        });
+        }).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray());
     internal static Selector[] Compile(MappingPlan plan)
     {
         Require(plan.RecordPath is {Length:>0 and <=16384} && plan.RecordPath.StartsWith("/Element:",StringComparison.Ordinal) &&
@@ -131,7 +143,15 @@ public static class MappingRules
             Require(prefix!="xmlns" && uri.Length is >0 and <=2048 &&
                 (prefix=="xml")==(uri=="http://www.w3.org/XML/1998/namespace"),"NamespaceBinding");
         }
-        Require(plan.Fields.Select(f=>f.FieldId).Distinct().Count()==plan.Fields.Length,"FieldIdentity");
+        Require(plan.Fields.All(f=>f!=null && f.FieldId!=Guid.Empty && f.Name is {Length:>0 and <=256}),"FieldLimits");
+        foreach (var owner in plan.Fields)
+            if (owner.Parameters is { } parameters) ProductParameterLimits.Validate(owner,parameters);
+        var inputs=plan.Fields.SelectMany(owner=>owner.Parameters?.Select(p=>(Field:p.Binding,Owner:owner.FieldId,p.SkipEmpty)) ??
+            [(Field:owner,Owner:owner.FieldId,SkipEmpty:false)]).ToArray();
+        var ids=plan.Fields.Select(f=>f.FieldId).Concat(inputs.Where(p=>p.Owner!=p.Field.FieldId).Select(p=>p.Field.FieldId)).ToArray();
+        Require(inputs.Length<=MaxFields && plan.Fields.Count(f=>f.Parameters!=null)<=1 &&
+            plan.Fields.SelectMany(f=>f.Parameters??[]).All(p=>!plan.Fields.Any(f=>f.FieldId==p.Binding.FieldId)) &&
+            ids.Distinct().Count()==ids.Length,"FieldIdentity");
         XName Expand(string qname)
         {
             int colon=qname.IndexOf(':');
@@ -139,8 +159,9 @@ public static class MappingRules
             if (!plan.Namespaces.TryGetValue(qname[..colon],out var uri)) throw new XmlProcessingException("NamespaceBinding");
             return XName.Get(XmlConvert.VerifyNCName(qname[(colon+1)..]),uri);
         }
-        return plan.Fields.Select(f=>
+        return inputs.Select(input=>
         {
+            var f=input.Field;
             Require(f.FieldId!=Guid.Empty && f.Name is {Length:>0 and <=256} && f.Selector is {Length:>0 and <=512} &&
                 f.CountLimit is >=1 and <=1024 && f.ValueLimit is >=1 and <=65536 && f.Minimum>=0 &&
                 f.Maximum>=f.Minimum && f.Maximum<=f.CountLimit && f.Separator.Length<=64 &&
@@ -158,7 +179,7 @@ public static class MappingRules
             }
             var parsed=Parse(f.Selector);
             var units=UnitRule.Compile(f,plan.Namespaces,s=>{ _=Parse(s); });
-            return new Selector(f,parsed.Steps,parsed.Fallback || units is {RequiresContext:true},parsed.Path,units);
+            return new Selector(f,parsed.Steps,parsed.Fallback || units is {RequiresContext:true},parsed.Path,units,input.Owner,input.SkipEmpty);
         }).ToArray();
 
         (Step[] Steps,bool Fallback,string Path) Parse(string selector)
@@ -192,6 +213,7 @@ public static class MappingRules
         var proofs=new List<UnitProvenance>();
         foreach(int index in Selected(f.Policy,raw.Count))
         {
+            if(selector.SkipEmpty && string.IsNullOrWhiteSpace(raw[index])) continue;
             var result=selector.Units!.Interpret(raw[index],nodes?[index],record,index,values.Count);
             proofs.Add(result.Proof);
             if(result.Value is { } text) values.Add(text);
@@ -216,13 +238,14 @@ public static class MappingRules
         return issues;
     }
 
-    internal static FieldValues Interpret(MappingField f,List<string> raw)
+    internal static FieldValues Interpret(MappingField f,List<string> raw,bool skipEmpty=false)
     {
         var issues=CheckCardinality(f,raw.Count);
         var selected=Selected(f.Policy,raw.Count).Select(i=>raw[i]);
         var values=new List<string>();
         foreach (string original in selected)
         {
+            if(skipEmpty && string.IsNullOrWhiteSpace(original)) continue;
             string v=original;
             try
             {
@@ -237,6 +260,7 @@ public static class MappingRules
                         _=>throw new FormatException() };
                     Require(v.Length<=f.ValueLimit,"MappedValueLimit");
                 }
+                if(skipEmpty && string.IsNullOrWhiteSpace(v)) continue;
                 v=f.Type switch {
                     Interpretation.Number=>Number(v,f.Culture).ToString(CultureInfo.InvariantCulture),
                     Interpretation.Boolean=>bool.Parse(v).ToString().ToLowerInvariant(), _=>v };

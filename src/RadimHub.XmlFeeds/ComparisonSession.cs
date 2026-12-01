@@ -276,7 +276,7 @@ public sealed partial class ComparisonSession : IAsyncDisposable
         request.Fields.Select(id=>ComparisonRules.Compare(fields[id],request,sources,counts,payload)).ToArray();
 
     private bool RowIncomplete(long[] counts,ComparisonField[] compared)=>counts.Any(n=>n>1) ||
-        sources.Any(s=>!s.FullyCovered) || compared.Any(x=>x.State==ComparisonValueState.Incomparable ||
+        sources.Any(s=>!s.FullyCovered) || compared.Any(x=>x.ParametersLimited || x.State==ComparisonValueState.Incomparable ||
             x.Cells.Any(c=>c.State is not (ComparisonValueState.Equal or ComparisonValueState.Different)));
 
     internal static string? Limit(Exception error,CancellationToken deadline,CancellationToken active)=>

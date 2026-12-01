@@ -97,11 +97,11 @@ public sealed partial class IndexSearch
         {
             // Projection seeks the first indexed value for each requested field in the selected body.
             string select=fields==null
-                ? "JOIN IndexedValues v ON v.g=r.bodyG AND v.ordinal=r.bodyOrdinal AND v.id>$p2"
+                ? "JOIN IndexedValues v ON v.g=r.bodyG AND v.ordinal=r.bodyOrdinal AND v.id>$p2 AND v.parameter=0"
                 : """
                   CROSS JOIN json_each($p3) field
                   JOIN IndexedValues v ON v.id=(SELECT min(x.id) FROM IndexedValues x
-                      WHERE x.g=r.bodyG AND x.ordinal=r.bodyOrdinal AND x.field=field.value AND x.interpreted=1)
+                      WHERE x.g=r.bodyG AND x.ordinal=r.bodyOrdinal AND x.field=field.value AND x.interpreted=1 AND x.parameter=0)
                   """;
             string units=fields==null?"v.unit,coalesce(length(CAST(v.unit AS BLOB)),0),0":"NULL,0,v.unit IS NOT NULL";
             using var c=s.Command($"""

@@ -61,7 +61,7 @@ internal static class StructureMonitorChecks
         catalog.Use(s=>
         {
             s.Exec("UPDATE StructureMonitorEvents SET impact=0 WHERE id=$p0",ns.Id.ToString());
-            s.Exec("PRAGMA user_version=9");
+            s.Exec(MappingChecks.DropProductParameterColumns+"PRAGMA user_version=9");
             return true;
         });
         catalog=new FeedCatalog(catalog.Root);
@@ -73,7 +73,7 @@ internal static class StructureMonitorChecks
         catalog.Use(s=>
         {
             s.Exec("INSERT INTO StructureComparisons VALUES($p0,$p1,NULL,$p2)",legacy.Previous.ToString(),legacy.Current.ToString(),FeedCatalog.Pack(legacy));
-            s.Exec(MappingChecks.DropMonitorTables+"PRAGMA user_version=8");
+            s.Exec(MappingChecks.DropProductParameterColumns+MappingChecks.DropMonitorTables+"PRAGMA user_version=8");
             return true;
         });
         catalog=new FeedCatalog(catalog.Root);
@@ -249,12 +249,12 @@ internal static class StructureMonitorChecks
             var profiles=catalog.History(history.Id).Take(2).ToArray();
             var legacy=SchemaDiff.CompareLegacy(profiles[0],profiles[1],null);
             s.Exec("INSERT INTO StructureComparisons VALUES($p0,$p1,NULL,$p2)",legacy.Previous.ToString(),legacy.Current.ToString(),FeedCatalog.Pack(legacy));
-            s.Exec(MappingChecks.DropMonitorTables+"PRAGMA user_version=8");
+            s.Exec(MappingChecks.DropProductParameterColumns+MappingChecks.DropMonitorTables+"PRAGMA user_version=8");
             return true;
         });
         var migrated=new FeedCatalog(catalog.Root);
         var projected=migrated.ReadStructureEvents(new(new([history.Id]),Review:StructureReviewFilter.All),size:64).Rows;
-        Verify(migrated.Use(s=>(long)s.One("PRAGMA user_version")!,false)==10 &&
+        Verify(migrated.Use(s=>(long)s.One("PRAGMA user_version")!,false)==11 &&
             projected.Where(e=>e.Acquisition!=null).Select(e=>e.Id).ToHashSet().SetEquals(previous) &&
             projected.Any(e=>e.Acquisition==null && e.ObservedAt==null && e.PreviousAcquisition==null),
             "version 8 projection preserves stable chronology plus undated legacy data");

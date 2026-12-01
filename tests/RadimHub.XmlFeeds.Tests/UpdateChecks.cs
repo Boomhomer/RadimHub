@@ -87,7 +87,8 @@ internal static class UpdateChecks
         That(bad.Diagnostic=="IncompatibleMapping" && bad.Cleanup!=null,"primary and secondary failures");
         catalog.Use(s=>{s.Exec("DROP TRIGGER refuse_cleanup");return true;});
         catalog.RecoverIndex();
-        That(bad is {State:UpdateState.Review,Profile:null,Compatible:false} && catalog.ActiveGeneration(feed.Id)==different.Candidate,"incompatible staging");
+        That(bad is {State:UpdateState.Review,Profile:not null,Compatible:false} &&
+            catalog.ActiveGeneration(feed.Id)==different.Candidate,"incompatible staging retains the previous index and records the reviewed structure");
         Console.WriteLine("PASS reuse, membership multiplicity, stable and absent keys, full equivalence, pin, retention, maximum, incomplete mapping");
 
         File.WriteAllText(file,next);

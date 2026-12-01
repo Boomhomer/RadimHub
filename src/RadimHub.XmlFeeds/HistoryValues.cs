@@ -142,7 +142,11 @@ internal static class HistoricalValues
         var plan=source.Revision?.Plan;
         var field=plan?.Fields.FirstOrDefault(f=>f.FieldId==id);
         if(plan==null || field==null) return null;
-        return FeedCatalog.Pack(new {plan.RecordPath,Namespaces=plan.Namespaces.OrderBy(x=>x.Key,StringComparer.Ordinal),field.Selector});
+        var namespaces=plan.Namespaces.OrderBy(x=>x.Key,StringComparer.Ordinal);
+        return field.Parameters==null
+            ? FeedCatalog.Pack(new {plan.RecordPath,Namespaces=namespaces,field.Selector})
+            : FeedCatalog.Pack(new {plan.RecordPath,Namespaces=namespaces,
+                Parameters=field.Parameters.Select(p=>new {p.Binding.FieldId,p.Binding.Selector,p.Binding.Text})});
     }
 
     internal static HistoryValueSide Describe(ComparisonCell cell,SemanticField field,HistoryValueOptions options,
@@ -154,8 +158,12 @@ internal static class HistoricalValues
         bool conditional=false;
         string[]? price=field.Category=="price" && member!=null?
             ComparisonRules.PriceProof(options.Price??new(),member.Values,ready.Fields,ref conditional):null;
+        var original=data?.Parameters is { } parameters?ParameterText.Values(parameters,true):data?.Original.ToArray()??[];
+        var interpreted=data?.Parameters is { } values?ParameterText.Values(values,false):data?.Interpreted.ToArray()??[];
+        var originalCoverage=data?.ParametersLimited==true?QualityValueCoverage.Omitted:data?.OriginalCoverage??unknown;
+        var interpretedCoverage=data?.ParametersLimited==true?QualityValueCoverage.Omitted:data?.InterpretedCoverage??unknown;
         return new(source.Generation,member==null?null:new(source.Origin.Identity,member.Ordinal),source.Origin.Definition.RecordPath,member?.Occurrence,
-            coverage,data?.Original.ToArray()??[],data?.Interpreted.ToArray()??[],data?.OriginalCoverage??unknown,data?.InterpretedCoverage??unknown,
+            coverage,original,interpreted,originalCoverage,interpretedCoverage,
             data?.Units.ToArray()??[],data?.UnitEvidenceUnavailable==true,price,cell with {Conditional=cell.Conditional || conditional});
     }
 }

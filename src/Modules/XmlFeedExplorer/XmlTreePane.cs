@@ -54,7 +54,7 @@ internal sealed class XmlTreePane : UserControl
     public event EventHandler? SelectionChanged, ModeChanged, BusyChanged;
 
     public XmlTreePane(string prefix, string treeName, Func<NodePath,string> name, Func<NodePath,string> path,
-        FluentTextBox selectedPath, Control? structureSample, CancellationToken lifetime)
+        FluentTextBox selectedPath, Control? structureSample, CancellationToken lifetime, params Control[] tools)
     {
         Name = prefix + "TreePane";
         Dock = DockStyle.Fill;
@@ -74,7 +74,7 @@ internal sealed class XmlTreePane : UserControl
         _hideText = new() { Name = prefix + "HideText", AutoSize = true, Text = "Skrýt text()" };
         _mode = ExplorerUi.Choice(prefix + "TreeMode", "Režim XML stromu");
         _mode.Dock = DockStyle.None;
-        _mode.Width = 138;
+        _mode.Width = 173;
         _mode.Items.AddRange(["Struktura", "Ukázková data"]);
         _mode.SelectedIndex = 0;
         _tree.DrawMode = TreeViewDrawMode.OwnerDrawText;
@@ -109,16 +109,16 @@ internal sealed class XmlTreePane : UserControl
         var actions = ExplorerUi.Actions();
         actions.Controls.Add(_mode);
         actions.Controls.Add(_hideText);
-        var expand = ExplorerUi.Button("Rozbalit uzel", prefix + "ExpandBranch", 105);
-        var collapse = ExplorerUi.Button("Sbalit vše", prefix + "CollapseTree", 88);
-        if (prefix == "Viewer") actions.Controls.AddRange([expand, collapse]);
         _hideText.CheckedChanged += (_, _) => RebuildStructure();
-        expand.Click += (_, _) =>
+        if (structureSample != null)
         {
-            if (_tree.SelectedNode?.Tag is MoreNodes) ShowMore(_tree.SelectedNode);
-            else _tree.SelectedNode?.Expand();
-        };
-        collapse.Click += (_, _) => _tree.CollapseAll();
+            var expand = ExplorerUi.Button("Rozbalit uzel", prefix + "ExpandBranch", 105);
+            var collapse = ExplorerUi.Button("Sbalit vše", prefix + "CollapseTree", 88);
+            expand.Click += (_, _) => ExpandSelection();
+            collapse.Click += (_, _) => _tree.CollapseAll();
+            actions.Controls.AddRange([expand,collapse]);
+        }
+        actions.Controls.AddRange(tools);
 
         _tree.BeforeExpand += (_, e) => ExpandNode(e.Node);
         _tree.AfterSelect += (_, _) => PresentSelection();
@@ -132,11 +132,7 @@ internal sealed class XmlTreePane : UserControl
             }
         };
         _tree.ContextMenuStrip = new ContextMenuStrip();
-        _tree.ContextMenuStrip.Items.Add("Rozbalit uzel", null, (_, _) =>
-        {
-            if (_tree.SelectedNode?.Tag is MoreNodes) ShowMore(_tree.SelectedNode);
-            else _tree.SelectedNode?.Expand();
-        });
+        _tree.ContextMenuStrip.Items.Add("Rozbalit uzel", null, (_, _) => ExpandSelection());
         _tree.ContextMenuStrip.Items.Add("Sbalit vše", null, (_, _) => _tree.CollapseAll());
         var explore = _tree.ContextMenuStrip.Items.Add("Prozkoumat výskyty této větve", null, (_, _) =>
         {
@@ -168,11 +164,12 @@ internal sealed class XmlTreePane : UserControl
             copyValue.Enabled = _tree.SelectedNode?.Tag is SampleNode { Value: not null };
         };
 
-        var occurrence = new TableLayoutPanel { ColumnCount = 4, AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty };
+        var occurrence = new TableLayoutPanel { ColumnCount = 5, AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty };
+        occurrence.ColumnStyles.Add(new(SizeType.AutoSize));
+        occurrence.ColumnStyles.Add(new(SizeType.Absolute,78));
+        occurrence.ColumnStyles.Add(new(SizeType.AutoSize));
         occurrence.ColumnStyles.Add(new(SizeType.AutoSize));
         occurrence.ColumnStyles.Add(new(SizeType.Percent,100));
-        occurrence.ColumnStyles.Add(new(SizeType.AutoSize));
-        occurrence.ColumnStyles.Add(new(SizeType.AutoSize));
         var previous = ExplorerUi.Button("‹", prefix + "SamplePrevious", 34);
         previous.AccessibleName = "Předchozí výskyt";
         var next = ExplorerUi.Button("›", prefix + "SampleNext", 34);
@@ -181,15 +178,13 @@ internal sealed class XmlTreePane : UserControl
         occurrence.Controls.Add(_ordinal, 1, 0);
         occurrence.Controls.Add(previous, 2, 0);
         occurrence.Controls.Add(next, 3, 0);
-        _sampleTools = ExplorerUi.Rows((occurrence, false), (_sampleStatus, false));
-        // This nested table participates in its parent auto-size row.
-        _sampleTools.AutoSize = true;
-        _sampleTools.Dock = DockStyle.Top;
+        occurrence.Controls.Add(_sampleStatus,4,0);
+        _sampleTools = occurrence;
         _sampleTools.Visible = false;
         _sampleStatus.AutoEllipsis = true;
         _sampleStatus.AutoSize = false;
-        _sampleStatus.Dock = DockStyle.Top;
-        _sampleStatus.Height = 23;
+        _sampleStatus.Dock = DockStyle.Fill;
+        _sampleStatus.TextAlign = ContentAlignment.MiddleLeft;
         previous.Click += (_, _) => MoveSample(_position - 1);
         next.Click += (_, _) => MoveSample(_position + 1);
         _ordinal.KeyDown += (_, e) =>
@@ -214,7 +209,6 @@ internal sealed class XmlTreePane : UserControl
             {
                 _cancel?.Cancel();
                 RebuildStructure();
-                PresentSelection();
             }
             if (!_restoring) ModeChanged?.Invoke(this, EventArgs.Empty);
         };
@@ -295,6 +289,12 @@ internal sealed class XmlTreePane : UserControl
         RequestSample();
     }
 
+    private void ExpandSelection()
+    {
+        if (_tree.SelectedNode?.Tag is MoreNodes) ShowMore(_tree.SelectedNode);
+        else _tree.SelectedNode?.Expand();
+    }
+
     private void RequestSample()
     {
         _cancel?.Cancel();
@@ -334,8 +334,8 @@ internal sealed class XmlTreePane : UserControl
                     RenderSample();
                 }
                 _sampleStatus.Text = result == null ? "Výskyt chybí nebo jeho data nejsou dostupná." :
-                    $"{position:N0} / {scope.Occurrences:N0} · {CompactName(scope.Path)}" +
-                    (result.Limited ? " · Ukázka je omezená" : "");
+                    (result.Limited ? "Omezená ukázka · " : "") +
+                    $"{position:N0} / {scope.Occurrences:N0} · {CompactName(scope.Path)}";
                 _sampleStatus.AccessibleDescription = _sampleStatus.Text;
             }
             catch (OperationCanceledException) { if (Current() && ReferenceEquals(scope, _scope)) _sampleStatus.Text = "Načtení ukázky zrušeno."; }

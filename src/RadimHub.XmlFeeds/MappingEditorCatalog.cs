@@ -131,7 +131,7 @@ public sealed partial class FeedCatalog
         return definition.RevisionId == id ? definition.KeyFields ?? [] : [];
     }, false);
 
-    private static bool CanBeRecordKey(MappingField f) => f.Policy != Multiplicity.All || f.Maximum == 1;
+    private static bool CanBeRecordKey(MappingField f) => f.Parameters == null && (f.Policy != Multiplicity.All || f.Maximum == 1);
 
     private static void ValidateEditorPlan(Session s, MappingPlan plan, Guid[] keys, SemanticSchema schema, bool confirming)
     {
@@ -141,7 +141,12 @@ public sealed partial class FeedCatalog
         var definitions = schema.Fields.ToDictionary(f => f.Id);
         foreach (var binding in plan.Fields)
         {
-            if (!definitions.TryGetValue(binding.FieldId, out var f)) continue;
+            if (!definitions.TryGetValue(binding.FieldId, out var f))
+            {
+                if(binding.Parameters!=null) throw new InvalidDataException("MappingSemanticMismatch");
+                continue;
+            }
+            if(binding.Parameters!=null && f.Key!="parameters") throw new InvalidDataException("MappingSemanticMismatch");
             if (!f.Accepts(binding))
                 throw new InvalidDataException("MappingSemanticMismatch");
         }
@@ -212,7 +217,7 @@ public sealed partial class FeedCatalog
         };
         using var digest=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         digest.AppendData(MappingWire.Encode(configuration));
-        if(plan.Fields.Any(f=>f.Normalization!=null)) digest.AppendData(MappingWire.Encode(UnitNormalization.InterpretationVersion));
+        if(MappingRules.ValueBindings(plan).Any(f=>f.Normalization!=null)) digest.AppendData(MappingWire.Encode(UnitNormalization.InterpretationVersion));
         return new(this, feed, snapshotId, receipt.Hash, structureId,Convert.ToHexString(digest.GetHashAndReset()));
     }
 
@@ -233,9 +238,11 @@ public sealed partial class FeedCatalog
         var dependencies = MappingRules.Dependencies(revision.Plan);
         if (revision.Plan.Fields.Length == 0 || dependencies.Values.SelectMany(p => p).Any(p => !paths.ContainsKey(p)))
             throw new InvalidDataException("MappingPathsAbsent");
-        foreach (var binding in revision.Plan.Fields)
+        var fieldPaths=MappingRules.FieldPaths(revision.Plan);
+        var parameterPaths=MappingRules.ParameterPaths(revision.Plan);
+        foreach (var binding in MappingRules.ValueBindings(revision.Plan))
         {
-            var observed = paths[dependencies[binding.FieldId][0]];
+            var observed = paths[parameterPaths.TryGetValue(binding.FieldId,out var parameterPath)?parameterPath:fieldPaths[binding.FieldId]];
             if (MappingRules.HasObservedCardinalityConflict(revision.Plan.RecordPath, binding, observed))
                 throw new InvalidDataException("MappingCardinalityConflict");
         }
@@ -267,7 +274,8 @@ public sealed partial class FeedCatalog
                 f.Type, f.Unit, f.Required, f.Multiple, f.Archived, f.Previous,f.PhysicalTarget)).ToArray();
         ValidatePortableProfile(r.Plan);
         bool modern=fields.Any(f=>f.PhysicalTarget!=null) || r.Plan.Fields.Any(f=>f.Normalization!=null);
-        return Pack(new MappingConfiguration(modern?2:1, r.Plan, ReadMappingKeys(revision), fields));
+        int version=r.Plan.Fields.Any(ProductParameterLimits.IsCollection)?3:modern?2:1;
+        return Pack(new MappingConfiguration(version, r.Plan, ReadMappingKeys(revision), fields));
     }
 
     private static bool ContainsEndpoint(string value) => value.Contains("://", StringComparison.Ordinal) ||
@@ -284,7 +292,9 @@ public sealed partial class FeedCatalog
                     .Any(suffix => uri.IdnHost.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) &&
                 uri.UserInfo.Length == 0 && uri.Query.Length == 0;
         }
-        if (plan.Namespaces.Values.Any(uri => !PortableNamespace(uri)) || plan.Fields.Any(f => ContainsEndpoint(f.Name) ||
+        if (plan.Namespaces.Values.Any(uri => !PortableNamespace(uri)) ||
+            plan.Fields.SelectMany(f=>f.Parameters??[]).Any(p=>ContainsEndpoint(p.Unit) || ContainsEndpoint(p.ComparisonKey)) ||
+            plan.Fields.Concat(MappingRules.ValueBindings(plan)).Any(f => ContainsEndpoint(f.Name) ||
             ContainsEndpoint(f.Selector) || ContainsEndpoint(f.Separator) ||
             (f.Transforms ?? []).Any(t => ContainsEndpoint(t.Argument) || ContainsEndpoint(t.Replacement)) ||
             f.Normalization is { } units && units.Sources.Any(s=>ContainsEndpoint(s.Selector))))
@@ -295,7 +305,8 @@ public sealed partial class FeedCatalog
         bool excludeConflictingFields = false) => Use(s =>
     {
         var config = Decode<MappingConfiguration>(json);
-        Policy.Check(config.Version is 1 or 2 && (config.Version==2 ||
+        Policy.Check(config.Version is >=1 and <=3 &&
+            (config.Version==3 || !config.Plan.Fields.Any(ProductParameterLimits.IsCollection)) && (config.Version>=2 ||
             config.Fields.All(f=>f.PhysicalTarget==null) && config.Plan.Fields.All(f=>f.Normalization==null)) &&
             config.Fields.Length == config.Plan.Fields.Length &&
             config.Fields.Select(f => f.Id).ToHashSet().SetEquals(config.Plan.Fields.Select(f => f.FieldId)));

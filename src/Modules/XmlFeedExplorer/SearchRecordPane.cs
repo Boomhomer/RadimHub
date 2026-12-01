@@ -22,6 +22,8 @@ internal sealed class SearchRecordPane : UserControl
     private readonly ListBox _images=new() {Name="SearchImageUrls",Dock=DockStyle.Fill,HorizontalScrollbar=true};
     private readonly PictureBox _picture=new() {Name="SearchImagePreview",Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom};
     private readonly ExplorerGrid<FieldRow> _fields;
+    private readonly ExplorerGrid<ProductParameterValue> _parameters;
+    private readonly TabPage _parameterPage;
     private readonly FluentButton _more=MappingButton("Další hodnoty","SearchMoreValues",112);
     private readonly FluentButton? _history;
     private readonly Action<HistoryProductSeed>? _openHistory;
@@ -139,6 +141,21 @@ internal sealed class SearchRecordPane : UserControl
         _picture.DoubleClick+=(_,_)=>ZoomImage();
         _tabs.TabPages.Add(ExplorerUi.Tab("Obrázky",ExplorerUi.Rows((imageLayout,true),(pictures,false))));
         _tabs.TabPages.Add(ExplorerUi.Tab("Zdroj",_source));
+        _parameters=new("SearchProductParameters","Pojmenované produktové parametry",p=>p.Id,
+            [new("Parametr",155,p=>p.Name),new("Hodnota",145,ParameterResult),
+             new("Jednotka",90,p=>p.Unit),new("Původní hodnota",163,p=>ParameterValues(p.Original)),
+             new("Typ",105,p=>Type(p.Type)),new("Diagnostika",164,p=>string.Join(" · ",p.Issues.Select(Diagnostic)))]);
+        _parameters.MultiSelect=false;
+        _parameters.CellToolTipTextNeeded+=(_,e)=>
+        {
+            if(_parameters.TryItemAt(e.RowIndex,out var item))
+                e.ToolTipText=CanonicalDisplay(item.Path);
+        };
+        _parameters.CellDoubleClick+=(_,e)=>
+        {
+            if(_parameters.TryItemAt(e.RowIndex,out var item)) ShowParameter(item);
+        };
+        _parameterPage=ExplorerUi.Tab("Parametry",_parameters);
         var bottom=ExplorerUi.Actions();
         Action(bottom,"Zrušit čtení","SearchCancelDetail",99,()=>_readCancel?.Cancel());
         bottom.Controls.Add(_status);
@@ -154,6 +171,8 @@ internal sealed class SearchRecordPane : UserControl
         ExplorerUi.Theme(this,dark);
         var palette=ControlTokens.For(dark);
         _fields.UseTheme(dark);
+        _parameters.UseTheme(dark);
+        ExplorerUi.Theme(_parameterPage,dark);
         _tree.BackColor=palette.Panel; _tree.ForeColor=palette.Text;
         _picture.BackColor=palette.Panel;
     }
@@ -169,7 +188,8 @@ internal sealed class SearchRecordPane : UserControl
         {
             await pending;
             var result=await Task.Run(()=>(session.OpenDetail(hit.Identity,hit.Ordinal,token),
-                session.RecordValues(selected.Record,cancellation:token),session.Origin(hit.Identity,token)),token);
+                session.RecordValues(selected.Record,cancellation:token),session.Origin(hit.Identity,token),
+                session.RecordParameters(selected.Record,token)),token);
             token.ThrowIfCancellationRequested();
             selected=selected with {Origin=result.Item3};
             _selection=selected;
@@ -179,6 +199,8 @@ internal sealed class SearchRecordPane : UserControl
             var fragment=SearchPresentation.Fragment(_detail);
             PresentStructure(fragment);
             PresentValues(selected,result.Item2);
+            _parameters.SetRows(result.Item4?.Values??[]);
+            if(result.Item4!=null && !_tabs.TabPages.Contains(_parameterPage)) _tabs.TabPages.Add(_parameterPage);
             PresentSource(selected,result.Item1);
             _status.Text=result.Item2.More?"Zobrazená stránka hodnot. Další lze načíst pod tabulkou.":"";
         });
@@ -209,11 +231,38 @@ internal sealed class SearchRecordPane : UserControl
         _heading.Text="Vyberte výsledek";
         _status.Text="";
         _fields.SetRows([]);
+        _parameters.SetRows([]);
+        _tabs.TabPages.Remove(_parameterPage);
         _treeNote.Text="";
         _xmlNote.Text="Rekonstruovaný výřez indexu";
         _xml.Clear(); _source.Clear(); _tree.Nodes.Clear(); _images.Items.Clear();
         _more.Enabled=false;
         if(_history!=null) _history.Enabled=false;
+    }
+
+    private static string ParameterValues(string[] values) => values.Length==0?"— chybí":
+        string.Join(" · ",values.Select(v=>v.Length==0?"(prázdná)":v));
+
+    private static string ParameterResult(ProductParameterValue item) => item.Interpreted.Length>0
+        ? ParameterValues(item.Interpreted) : item.Original.Length==0 ? "— chybí" :
+            item.Issues.Any(i=>i!="ParameterUnitUnverified") ? "— bez výsledku" : "— prázdná, vynechána";
+
+    private void ShowParameter(ProductParameterValue item)
+    {
+        using var dialog=ExplorerUi.Dialog(this,item.Name,new(820,520));
+        var text=ExplorerUi.TextBox("SearchParameterDetail",height:84);
+        text.ReadOnly=true;
+        text.Dock=DockStyle.Fill;
+        text.Text=CanonicalDisplay(item.Path)+Environment.NewLine+
+            "Původní hodnota · "+ParameterValues(item.Original)+Environment.NewLine+
+            "Výsledek · "+ParameterResult(item)+" "+item.Unit+Environment.NewLine+
+            string.Join(Environment.NewLine,item.Issues.Select(Diagnostic)
+                .Concat(item.UnitValues?.Select(UnitPresentation.Explain)??[]));
+        var actions=ExplorerUi.Actions();
+        Action(actions,"Zavřít","SearchParameterDetailClose",79,dialog.Close);
+        dialog.Controls.Add(ExplorerUi.Rows((text,true),(actions,false)));
+        ExplorerUi.Theme(dialog,_dark);
+        dialog.ShowDialog(this);
     }
 
     private static Guid? HistoryKey(BoundRecord selected)
@@ -604,7 +653,11 @@ internal sealed class SearchRecordPane : UserControl
 
     protected override void Dispose(bool disposing)
     {
-        if(disposing) ClearImage();
+        if(disposing)
+        {
+            ClearImage();
+            if(!_tabs.TabPages.Contains(_parameterPage)) _parameterPage.Dispose();
+        }
         base.Dispose(disposing);
     }
 }

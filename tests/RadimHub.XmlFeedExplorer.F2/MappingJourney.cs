@@ -20,9 +20,11 @@ public static partial class StartupHook
         try
         {
             var run = new MappingJourney(shell, output);
-            if (hardening == null) await run.Verify();
+            if (Environment.GetEnvironmentVariable("RADIMHUB_H2_REOPEN")=="1") await run.VerifyReopenedLayout();
+            else if (hardening == null) await run.Verify();
             else await run.VerifyHardening();
-            File.WriteAllText(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new
+            string result=Environment.GetEnvironmentVariable("RADIMHUB_H2_REOPEN")=="1"?"restart-result.json":"result.json";
+            File.WriteAllText(Path.Combine(output, result), JsonSerializer.Serialize(new
             {
                 Process = Environment.ProcessPath,
                 Build = typeof(MainForm).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
@@ -41,7 +43,7 @@ public static partial class StartupHook
 
     private sealed partial class MappingJourney(MainForm shell, string output)
     {
-        private readonly string _root = Path.Combine(output, "session-" + Guid.NewGuid().ToString("N"));
+        private readonly string _root = SessionDirectory(output);
         private readonly Guid _feed = Guid.NewGuid();
         private readonly Guid _otherFeed = Guid.NewGuid();
         private Control _screen = null!;
@@ -58,14 +60,26 @@ public static partial class StartupHook
             await Schema();
             await Editor();
             await LaterSnapshot();
+            await SetLayoutPreferences();
             await Shutdown();
+            File.WriteAllText(Path.Combine(output,"restart-directory.txt"),Path.GetFileName(_root));
         }
 
-        private async Task OpenShell()
+        private static string SessionDirectory(string output)
+        {
+            if(Environment.GetEnvironmentVariable("RADIMHUB_H2_REOPEN")!="1")
+                return Path.Combine(output,"session-"+Guid.NewGuid().ToString("N"));
+            string directory=File.ReadAllText(Path.Combine(output,"restart-directory.txt"));
+            if(!directory.StartsWith("session-",StringComparison.Ordinal) || !Guid.TryParseExact(directory[8..],"N",out _))
+                throw new InvalidDataException("Unexpected workspace directory");
+            return Path.Combine(output,directory);
+        }
+
+        private async Task OpenShell(bool reopen=false)
         {
             Directory.CreateDirectory(_root);
             _fixture = Path.Combine(_root, "svitidla.xml");
-            await File.WriteAllTextAsync(_fixture, Xml("name"));
+            if(!reopen) await File.WriteAllTextAsync(_fixture, Xml("name"));
             var storage = new HubPaths(_root);
             var host = Field<ModuleHost>(shell, "_host");
             SetField(host, "_paths", storage);
@@ -80,7 +94,7 @@ public static partial class StartupHook
             _module = Field<Dictionary<string, IModule>>(host, "_modules")["XmlFeedExplorer"];
             _screen = _module.Screen;
             await Until(() => (_scheduler = Field<UpdateScheduler>(_screen, "_scheduler")) is not null, "mapping scheduler ready");
-            await Task.Run(() =>
+            if(!reopen) await Task.Run(() =>
             {
                 var group = new FeedGroup(Guid.NewGuid(), "Ukázkové zdroje");
                 _scheduler.Catalog.SaveGroup(group);
@@ -88,9 +102,44 @@ public static partial class StartupHook
                 _scheduler.Catalog.SaveFeed(new(_otherFeed, "Dílna Atlas · doplňky", [new(Guid.NewGuid(), SourceKind.File, _fixture)], [group.Id]));
                 return _scheduler.CreateMapping();
             });
-            await Acquire();
+            if(!reopen) await Acquire();
             Click(_screen, "NavigateMapping");
             await Until(() => Grid(_screen, "MappingFeeds").RowCount == 2, "feed mapping overview");
+        }
+
+        private async Task SetLayoutPreferences()
+        {
+            Click(_screen,"NavigateViewer");
+            Choose(Find<ComboBox>(_screen,"ViewerTreeMode"),"Ukázková data");
+            Click(_screen,"NavigateMapping");
+            Select(Grid(_screen,"MappingFeeds"),0,"Ateliér Orion · svítidla");
+            await DriveModal(_screen,"MappingOpenEditor","MappingEditor",editor=>
+            {
+                Choose(Find<ComboBox>(editor,"MappingTreeMode"),"Ukázková data");
+                Click(editor,"MappingToggleSource");
+                Click(editor,"MappingTogglePreview");
+                Click(editor,"MappingCloseEditor");
+                return Task.CompletedTask;
+            });
+        }
+
+        public async Task VerifyReopenedLayout()
+        {
+            await OpenShell(reopen:true);
+            Click(_screen,"NavigateViewer");
+            Check(Find<ComboBox>(_screen,"ViewerTreeMode").SelectedIndex==1,"viewer sample mode survived restart");
+            Click(_screen,"NavigateMapping");
+            Select(Grid(_screen,"MappingFeeds"),0,"Ateliér Orion · svítidla");
+            await DriveModal(_screen,"MappingOpenEditor","MappingEditor",editor=>
+            {
+                Check(Find<ComboBox>(editor,"MappingTreeMode").SelectedIndex==1 &&
+                    Find<SplitContainer>(editor,"MappingEditorSources").Panel1Collapsed &&
+                    Find<SplitContainer>(editor,"MappingEditorResults").Panel2Collapsed,"mapping mode and panel visibility survived restart");
+                Click(editor,"MappingCloseEditor");
+                return Task.CompletedTask;
+            });
+            await _module.ShutdownAsync(CancellationToken.None);
+            Passed.Add("A second Shell process restored both XML tree modes and the mapping panel visibility.");
         }
 
         private Task<Acquisition> Acquire() => new FeedAcquirer(_scheduler.Catalog,
@@ -108,11 +157,93 @@ public static partial class StartupHook
                 Choose(Find<ComboBox>(editor, "MappingRecordCandidates"), "/catalog/product");
                 SelectTab(editor, "MappingSourceTabs", "Návrhy vazeb");
                 await Until(() => HasRow(Grid(editor, "MappingSuggestions"), 0, "EAN / GTIN"), "EAN alias in first editor");
+                SelectTab(editor, "MappingSourceTabs", "Strom XML");
+                var targets=Grid(editor,"MappingTargets");
+                targets.ClearSelection();
+                Reveal(editor,"@code");
+                await DriveModal(editor,"MappingAssignNode","MappingChooseTarget",choice=>
+                {
+                    Find<TextBox>(choice,"MappingChooseTargetSearch").Text="Identifikace";
+                    var fields=Grid(choice,"MappingChooseTargetFields");
+                    Check(fields.RowCount==4,"target picker filters by group");
+                    Select(fields,0,"EAN / GTIN");
+                    Click(choice,"MappingChooseTargetApply");
+                    return Task.CompletedTask;
+                });
+                Check(HasRow(targets,3,"@code"),"assignment without a preselected target");
+                Select(targets,1,"Značka");
+                Reveal(editor,"brand");
+                Click(editor,"MappingAssignNode");
+                Check(HasRow(targets,3,"ns1:brand"),"assignment to a preselected target");
+                var modes=Find<ComboBox>(editor,"MappingTreeMode");
+                Choose(modes,"Ukázková data");
+                var tree=Find<TreeView>(editor,"MappingSourceTree");
+                await Until(()=>tree.Nodes.Count==1 && tree.Nodes[0].Nodes.Cast<TreeNode>()
+                    .Any(n=>n.Text.Contains("000041",StringComparison.Ordinal)), "first occurrence comes from the same record");
+                Click(editor,"MappingSampleNext");
+                await Until(()=>tree.Nodes.Count==1 && tree.Nodes[0].Nodes.Cast<TreeNode>()
+                    .Any(n=>n.Text.Contains("000042",StringComparison.Ordinal)), "next actual record");
+                var nodes=tree.Nodes[0].Nodes.Cast<TreeNode>().ToArray();
+                Check(!nodes.Any(n=>n.Text.Contains("PouzePrvni",StringComparison.Ordinal)) &&
+                    nodes.Any(n=>n.Text.Contains("[Prázdná hodnota]",StringComparison.Ordinal)) &&
+                    nodes.Any(n=>n.Text.Contains("lampa A2",StringComparison.Ordinal)),
+                    "sample distinguishes missing and empty and does not mix records");
+                var images=nodes.Single(n=>n.Text.EndsWith("images",StringComparison.Ordinal));
+                Check(!images.IsExpanded,"nested sample nodes start collapsed");
+                images.Expand();
+                Check(images.Nodes.Cast<TreeNode>().Count(n=>n.Text.Contains(".png",StringComparison.Ordinal))==2,
+                    "every repeated image occurrence is available separately");
+                var dataNode=nodes.Single(n=>n.Text.Contains("Napeti",StringComparison.Ordinal));
+                var pane=Find<Control>(editor,"MappingTreePane");
+                var structural=pane.GetType().GetMethod("StructuralPath")!.Invoke(pane,[dataNode]);
+                Check(structural is PathStatistics {Path.LocalName:"Napeti"},"sample resolves to the registered structural identity");
+                await Capture(editor,"08-ukazkova-data-svetly");
+                Choose(Find<ComboBox>(editor,"MappingTargetGroup"),"Další");
+                var row=Select(targets,1,"Produktové parametry");
+                await DriveModal(()=>DropNode(structural!,targets,Position(row,targets)),"MappingProductParameters",async collection=>
+                {
+                    var detail=await ParameterDialog();
+                    Find<TextBox>(detail,"ParameterName").Text="Napětí";
+                    Find<TextBox>(detail,"ParameterUnit").Text="V";
+                    Click(detail,"MappingBindingApply");
+                    var entries=Grid(collection,"MappingParameterRows");
+                    await Until(()=>entries.RowCount==1,"first parameter added");
+                    Click(collection,"MappingParameterApply");
+                });
+                var next=nodes.Single(n=>n.Text.Contains("Kapacita",StringComparison.Ordinal));
+                var nextIdentity=pane.GetType().GetMethod("StructuralPath")!.Invoke(pane,[next]);
+                row=Select(targets,1,"Produktové parametry");
+                await DriveModal(()=>DropNode(nextIdentity!,targets,Position(row,targets)),"MappingProductParameters",async collection=>
+                {
+                    var detail=await ParameterDialog();
+                    Find<TextBox>(detail,"ParameterName").Text="Kapacita";
+                    Click(detail,"MappingBindingApply");
+                    var entries=Grid(collection,"MappingParameterRows");
+                    await Until(()=>entries.RowCount==2,"second drop appends to the collection");
+                    Select(entries,0,"Kapacita");
+                    Click(collection,"MappingParameterUp");
+                    Check(Equals(entries.Rows[0].Cells[0].Value,"Kapacita"),"parameter order can be changed");
+                    await Capture(collection,"09-kolekce-parametru");
+                    Click(collection,"MappingParameterApply");
+                });
+                Choose(Find<ComboBox>(editor,"MappingTargetGroup"),"Všechny skupiny");
+                Click(editor,"MappingRunPreview");
+                await Until(()=>HasRow(Grid(editor,"MappingPreviewRows"),1,"Napětí") &&
+                    HasRow(Grid(editor,"MappingPreviewRows"),1,"Kapacita"),"both parameters appear in the preview");
+                Choose(modes,"Struktura");
                 var discard = Answer("Zavřít editor", 6);
                 Click(editor, "MappingCloseEditor");
                 await discard;
             });
-            Passed.Add("Clean catalogue populates 39 targets and proposes EAN before opening schema management");
+            Passed.Add("First editor has 39 fields and EAN suggestions. Source assignment, actual sample occurrences, repeated nodes, sample drop, append, reorder and parameter preview work.");
+
+            static async Task<Form> ParameterDialog()
+            {
+                Form? result=null;
+                await Until(()=>(result=Application.OpenForms.Cast<Form>().FirstOrDefault(f=>f.Name=="MappingBindingDialog"))!=null,
+                    "parameter binding dialog after a drop");
+                return result!;
+            }
         }
 
         private async Task Schema()
@@ -284,6 +415,13 @@ public static partial class StartupHook
                 Click(editor, "MappingRunPreview");
                 await Until(() => Grid(editor, "MappingPreviewRows").RowCount == 18, "dark editor preview");
                 await Capture(editor, "04-editor-tmavy");
+                var modes=Find<ComboBox>(editor,"MappingTreeMode");
+                Choose(modes,"Ukázková data");
+                await Until(()=>Find<TreeView>(editor,"MappingSourceTree").Nodes.Count==1 &&
+                    Find<TreeView>(editor,"MappingSourceTree").Nodes[0].Nodes.Cast<TreeNode>()
+                    .Any(n=>n.Text.Contains("lampa A1",StringComparison.Ordinal)),"dark sample tree");
+                await Capture(editor,"10-ukazkova-data-tmavy");
+                Choose(modes,"Struktura");
                 var editorSize = editor.Size;
                 editor.Size = editor.MinimumSize;
                 await Task.Delay(120);
@@ -337,6 +475,8 @@ public static partial class StartupHook
             string.Concat(Enumerable.Range(1, 10).Select(i =>
                 $"<p:product code='{i + 40:000000}'><p:{title}>  lampa A{i}  </p:{title}><p:brand>Ateliér Orion</p:brand>" +
                 $"<p:EAN>{i + 40:000000}</p:EAN><p:ref>Orion</p:ref><p:images><p:image>obrazek-01.png</p:image><p:image>obrazek-02.png</p:image></p:images>" +
+                $"<p:Napeti>{i},1V</p:Napeti><p:Kapacita>8400 mAh</p:Kapacita><p:Prazdny/>"+
+                (i==1?"<p:PouzePrvni>první</p:PouzePrvni>":"")+
                 "<p:parameters><p:parameter><p:key>Barva</p:key><p:value>Modrá</p:value><p:value>Jantarová</p:value>" +
                 "</p:parameter></p:parameters></p:product>")) + "</catalog>";
 
@@ -376,14 +516,21 @@ public static partial class StartupHook
 
         private static void Drop(TreeNode source, DataGridViewRow row, DataGridView target)
         {
-            var rect = target.GetCellDisplayRectangle(1, row.Index, false);
-            Drop(source, target, new Point(rect.X + rect.Width / 2, rect.Y + rect.Height / 2));
+            DropNode(source.Tag!,target,Position(row,target));
         }
 
-        private static void Drop(TreeNode source, Control target, Point position)
+        private static Point Position(DataGridViewRow row,DataGridView target)
+        {
+            var rect=target.GetCellDisplayRectangle(1,row.Index,false);
+            return new(rect.X+rect.Width/2,rect.Y+rect.Height/2);
+        }
+
+        private static void Drop(TreeNode source, Control target, Point position) =>DropNode(source.Tag!,target,position);
+
+        private static void DropNode(object source, Control target, Point position)
         {
             var point = target.PointToScreen(position);
-            var args = new DragEventArgs(new DataObject(source.Tag!), 0, point.X, point.Y, DragDropEffects.Copy, DragDropEffects.None);
+            var args = new DragEventArgs(new DataObject(source), 0, point.X, point.Y, DragDropEffects.Copy, DragDropEffects.None);
             typeof(Control).GetMethod("OnDragOver", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(target, [args]);
             Check(args.Effect == DragDropEffects.Copy, "drag feedback accepts target");
             typeof(Control).GetMethod("OnDragDrop", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(target, [args]);

@@ -42,6 +42,7 @@ internal sealed partial class MappingEditor
             var dependencies = MappingRules.Dependencies(new(_recordPath, _namespaces, [binding]))[binding.FieldId];
             if (_structure == null) return "Syntaxe platná";
             if (dependencies.Any(p => !_paths.ContainsKey(p))) return "Chybí cesta";
+            if (binding.Parameters != null) return field?.Archived == true ? "Archivovaná kolekce" : "Namapováno";
             var observed = _paths[dependencies[0]];
             if (MappingRules.HasObservedCardinalityConflict(_recordPath, binding, observed)) return "Konflikt počtu";
             if (binding.Normalization==null && observed.Nonempty > 0 && (binding.Type switch
@@ -74,14 +75,18 @@ internal sealed partial class MappingEditor
                 var dependencies = MappingRules.Dependencies(plan);
                 if (_structure != null && (!_paths.ContainsKey(_recordPath) ||
                     dependencies.Values.SelectMany(p => p).Any(p => !_paths.ContainsKey(p)))) errors.Add("cesty k ověření");
-                if (_structure != null && plan.Fields.Any(b => _paths.TryGetValue(dependencies[b.FieldId][0], out var p) &&
+                var selectors = MappingRules.FieldPaths(plan);
+                var parameters = MappingRules.ParameterPaths(plan);
+                if (_structure != null && MappingRules.ValueBindings(plan).Any(b => _paths.TryGetValue(
+                    parameters.TryGetValue(b.FieldId,out var path)?path:selectors[b.FieldId], out var p) &&
                     MappingRules.HasObservedCardinalityConflict(_recordPath, b, p))) errors.Add("konflikt násobnosti");
             }
             catch (Exception error) when (InvalidSyntax(error)) { errors.Add("neplatný selektor nebo konfigurace"); }
         }
         if (!_readOnly && _schema.Fields.Any(f => !f.Archived && f.Required && !_bindings.ContainsKey(f.Id))) errors.Add("chybí povinná pole");
         if (_schema.Fields.Any(f => _bindings.TryGetValue(f.Id, out var b) && !MatchesMeaning(f, b))) errors.Add("nesoulad definic");
-        if (_keys.Any(k => !_bindings.TryGetValue(k, out var b) || (b.Policy == Multiplicity.All && b.Maximum != 1))) errors.Add("neplatný klíč");
+        if (_keys.Any(k => !_bindings.TryGetValue(k, out var b) || b.Parameters!=null ||
+            (b.Policy == Multiplicity.All && b.Maximum != 1))) errors.Add("neplatný klíč");
         return errors;
     }
 
@@ -101,6 +106,11 @@ internal sealed partial class MappingEditor
     {
         if ((!CanEdit && !(_readOnly && openReadOnly)) || SelectedTarget() is not { } target || _recordPath.Length == 0) return;
         if (target.Binding == null && (_readOnly || _bindings.Count >= MappingRules.MaxFields)) return;
+        if (IsParameterTarget(target) && (target.Binding==null || target.Binding.Parameters!=null))
+        {
+            EditParameters(target);
+            return;
+        }
         var binding = target.Binding ?? DefaultBinding(target.Field!, "");
         var namespaces = new Dictionary<string, string>(_namespaces);
         PathStatistics? observed = null;
@@ -128,9 +138,10 @@ internal sealed partial class MappingEditor
     }
 
     private MappingField? ChooseBinding(MappingField binding, SemanticField? field, Dictionary<string, string> namespaces,
-        PathStatistics? observed, bool readOnly)
+        PathStatistics? observed, bool readOnly, ParameterBindingSettings? parameter=null, Control? parent=null)
     {
-        using var dialog = ExplorerUi.Dialog(this, "Mapovací vazba · " + (field?.Name ?? binding.Name), new(790, 628));
+        parent ??= this;
+        using var dialog = ExplorerUi.Dialog(parent, "Mapovací vazba · " + (field?.Name ?? binding.Name), new(790, 628));
         dialog.Name = "MappingBindingDialog";
         var selector = ExplorerUi.TextBox("BindingSelector", binding.Selector, 512);
         var type = Options("BindingType", "Výsledný typ", Enum.GetValues<Interpretation>(), binding.Type, Type);
@@ -148,6 +159,51 @@ internal sealed partial class MappingEditor
         separator.Enabled = binding.Policy == Multiplicity.Join;
         policy.SelectedIndexChanged += (_, _) => separator.Enabled = Value<Multiplicity>(policy) == Multiplicity.Join;
         var details = ExplorerUi.FormFields();
+        FluentTextBox? parameterName=null, parameterUnit=null, parameterKey=null;
+        FluentCheckBox? skipEmpty=null;
+        UnitNormalization? parameterNormalization=binding.Normalization;
+        if(parameter!=null)
+        {
+            var configuration=parameter.Parameter;
+            parameterName=ExplorerUi.TextBox("ParameterName",binding.Name,ProductParameterLimits.NameCharacters);
+            parameterUnit=ExplorerUi.TextBox("ParameterUnit",configuration.Unit,ProductParameterLimits.UnitCharacters);
+            parameterKey=ExplorerUi.TextBox("ParameterComparisonKey",configuration.ComparisonKey,64);
+            parameterKey.PlaceholderText="Volitelné, pouze pro ověřený společný význam";
+            skipEmpty=Check("ParameterSkipEmpty","Vynechat prázdné výsledky",configuration.SkipEmpty);
+            required.Enabled=false;
+            ExplorerUi.Field(details,"Název parametru",parameterName);
+            ExplorerUi.Field(details,"Jednotka hodnoty",parameterUnit);
+            ExplorerUi.Field(details,"Identita pro porovnání",parameterKey);
+            ExplorerUi.Field(details,"Prázdné hodnoty",skipEmpty);
+            var unitLabel=ExplorerUi.Label("");
+            var unitActions=ExplorerUi.Actions();
+            var edit=MappingButton("Normalizace…","MappingParameterNormalize",113);
+            unitActions.Controls.AddRange([edit,unitLabel]);
+            UnitTarget? TargetUnit()
+            {
+                var symbol=parameterUnit.Text.Trim();
+                return Value<Interpretation>(type)==Interpretation.Number && PhysicalUnits.Resolve(symbol) is { } unit &&
+                    unit.Symbol==symbol ? new(unit.Quantity,unit.Id) : null;
+            }
+            void ShowStatus()
+            {
+                var target=TargetUnit();
+                edit.Enabled=target!=null;
+                unitLabel.Text=parameterNormalization?.Target==target && parameterNormalization!=null ? "Nastavená" :
+                    parameterUnit.Text.Trim().Length==0 ? "" : target==null ? "Jednotka bez normalizace" : "Vypnutá";
+            }
+            edit.Click+=(_,_) =>
+            {
+                if(TargetUnit() is not { } target) return;
+                parameterNormalization=EditParameterUnits(dialog,target,
+                    parameterNormalization?.Target==target?parameterNormalization:null,namespaces,readOnly);
+                ShowStatus();
+            };
+            parameterUnit.TextChanged+=(_,_)=>ShowStatus();
+            type.SelectedIndexChanged+=(_,_)=>ShowStatus();
+            ExplorerUi.Field(details,"Převod jednotky",unitActions);
+            ShowStatus();
+        }
         ExplorerUi.Field(details, "Cílové pole", ExplorerUi.Label((field?.Name ?? binding.Name) +
             (field?.Unit is { Length: > 0 } unit ? $" · cílová jednotka {unit}" : "")));
         ExplorerUi.Field(details, "Relativní selektor", selector);
@@ -178,7 +234,7 @@ internal sealed partial class MappingEditor
         tabs.TabPages.Add(ExplorerUi.Tab("Selektor a hodnoty", detailsPanel));
         tabs.TabPages.Add(ExplorerUi.Tab("Transformace", TransformView(dialog, transforms, readOnly)));
         UnitBindingPane? units=null;
-        if((field?.EffectiveTarget??binding.Normalization?.Target) is { } physical)
+        if(parameter==null && (field?.EffectiveTarget??binding.Normalization?.Target) is { } physical)
         {
             units=new UnitBindingPane(physical,binding.Normalization,_dark,readOnly,()=>
                 _xmlTree.SelectedPath is { } path && CanAssign(path)?RelativeSelector(path,namespaces):null);
@@ -193,16 +249,27 @@ internal sealed partial class MappingEditor
             {
                 var draft = binding with
                 {
-                    Name = field?.Name ?? binding.Name, Selector = selector.Text.Trim(), Category = field?.Category ?? binding.Category,
+                    Name = parameterName?.Text.Trim() ?? field?.Name ?? binding.Name, Selector = selector.Text.Trim(), Category = field?.Category ?? binding.Category,
                     Required = required.Checked, Minimum = (int)min.Value, Maximum = (int)max.Value,
                     Text = Value<TextMode>(extraction), Policy = Value<Multiplicity>(policy), Type = Value<Interpretation>(type),
                     Culture = culture.Text.Trim(), Transforms = transforms.ToArray(), Separator = separator.Text,
-                    Normalization = units?.Read()
+                    Normalization = parameter==null?units?.Read():parameterNormalization
                 };
                 try
                 {
                     _ = MappingRules.FieldPaths(new(_recordPath, namespaces, [draft]));
                     if (!MatchesMeaning(field, draft)) throw new InvalidDataException("MappingSemanticMismatch");
+                    if(parameter!=null)
+                    {
+                        var symbol=parameterUnit!.Text.Trim();
+                        if(draft.Normalization is { } normalization &&
+                            PhysicalUnits.Find(normalization.Target.UnitId)?.Symbol!=symbol)
+                            throw new InvalidDataException("ProductParameterUnit");
+                        parameter.Parameter=parameter.Parameter with
+                        {
+                            Unit=symbol,ComparisonKey=parameterKey!.Text.Trim(),SkipEmpty=skipEmpty!.Checked
+                        };
+                    }
                     result = draft;
                     dialog.DialogResult = DialogResult.OK;
                 }
@@ -213,7 +280,7 @@ internal sealed partial class MappingEditor
         Action(actions, "Zavřít", "MappingBindingClose", 79, dialog.Close);
         dialog.Controls.Add(ExplorerUi.Rows((tabs, true), (status, false), (actions, false)));
         ExplorerUi.Theme(dialog, _dark);
-        dialog.ShowDialog(this);
+        dialog.ShowDialog(parent);
         return result;
     }
 

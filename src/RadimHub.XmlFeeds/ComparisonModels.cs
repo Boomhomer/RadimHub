@@ -41,11 +41,19 @@ public sealed record ComparisonMemberPage(IReadOnlyList<ComparisonMember> Rows, 
 public sealed record ComparisonCell(Guid Feed, ComparisonValueState State, string[] Values, string[] Original,
     string? Diagnostic = null, string? Unit = null, UnitOrigin[]? Origins = null, bool Conditional = false,
     string? AbsoluteDifference = null, string? RelativePercent = null, bool? WithinTolerance = null,
-    Guid? BaselineFeed = null, string[]? Baseline = null, bool ComparisonConditional=false);
+    Guid? BaselineFeed = null, string[]? Baseline = null, bool ComparisonConditional=false)
+{
+    public ProductParameterValue[]? Parameters { get; init; }
+}
 public sealed record ComparisonRange(string Low, Guid LowFeed, string High, Guid HighFeed, string? Span, string? Basis, bool Conditional,
     string[]? PriceContext=null, Guid[]? LowTies=null, Guid[]? HighTies=null);
 public sealed record ComparisonField(Guid Id, string Name, ComparisonValueState State, ComparisonCell[] Cells, ComparisonRange[] Ranges,
-    bool Conditional=false, bool OutsideTolerance=false, bool VerifiedOutsideTolerance=false);
+    bool Conditional=false, bool OutsideTolerance=false, bool VerifiedOutsideTolerance=false)
+{
+    public ParameterComparison[]? Parameters { get; init; }
+    public bool ParametersLimited { get; init; }
+}
+public sealed record ParameterComparison(string Name, ComparisonValueState State, ComparisonCell[] Cells);
 public sealed record ComparisonDetail(IReadOnlyList<ComparisonMembership> Presence, IReadOnlyList<ComparisonField> Fields,
     bool Incomplete=false, bool Conditional=false);
 
@@ -59,6 +67,8 @@ internal sealed class ComparisonValues
     public QualityValueCoverage OriginalCoverage { get; set; }
     public QualityValueCoverage InterpretedCoverage { get; set; }
     public bool UnitEvidenceUnavailable { get; set; }
+    public ProductParameterValue[]? Parameters { get; set; }
+    public bool ParametersLimited { get; set; }
 }
 
 internal sealed record ComparisonInput(long Ordinal,long Occurrence,Dictionary<Guid,ComparisonValues> Values);
