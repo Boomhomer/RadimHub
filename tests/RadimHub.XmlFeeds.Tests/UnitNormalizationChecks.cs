@@ -177,7 +177,12 @@ internal static class UnitNormalizationChecks
             ("85 × 60 × 55 cm","×",[w,h,d],1,DimensionUnits.Shared,"0.6",""),
             ("0.85;0.60;0.55",";",[w,d,h],2,DimensionUnits.Shared,"0.55",""),
             ("850 mm x 60 cm x 0.55 m","x",[h,w,d],2,DimensionUnits.PerComponent,"0.55",""),
-            ("0,85;0,60;0,55 m",";",[h,w,d],1,DimensionUnits.Shared,"0.6","cs-CZ")
+            ("0,85;0,60;0,55 m",";",[h,w,d],1,DimensionUnits.Shared,"0.6","cs-CZ"),
+            ("271mm x 40mm x 53mm","x",[h,w,d],0,DimensionUnits.PerComponent,"0.271",""),
+            ("271mm - 40mm - 53mm"," - ",[h,w,d],1,DimensionUnits.PerComponent,"0.04",""),
+            ("271|40|53 mm","|",[h,w,d],2,DimensionUnits.Shared,"0.053",""),
+            ("271/40/53 mm","/",[h,w,d],2,DimensionUnits.Shared,"0.053",""),
+            ("271,40,53 mm",",",[h,w,d],2,DimensionUnits.Shared,"0.053","")
         })
         {
             var cfg=separator==";" && culture==""?new UnitNormalization(Metre,[],Fixed:new("m")):new(Metre,[Inline]);
@@ -191,8 +196,9 @@ internal static class UnitNormalizationChecks
         Failure("<v>850 x xyz x 550 mm</v>",shared,"UnitDimensionCount");
         Failure("<v>850 x bad x 550 mm</v>",shared,"UnitNumberInvalid");
         Failure("<v>850 mm x 600 cm x 550 mm</v>",shared,"UnitDimensionSharing");
-        Reject("UnitDimensionsConfiguration",()=>Capture("<v>1,2,3</v>","v",shared with {Split=shared.Split! with {Separator=","}}));
-        Console.WriteLine("PASS x/×/semicolon, permutations, shared and mixed units, decimal comma and malformed dimensions");
+        foreach (string invalid in new[]{ "", new string('x', 33), "\u0001" })
+            Reject("UnitDimensionsConfiguration",()=>Capture("<v>1,2,3</v>","v",shared with {Split=shared.Split! with {Separator=invalid}}));
+        Console.WriteLine("PASS presets and literal delimiters, permutations, shared and mixed units, decimal comma and malformed dimensions");
     }
 
     private static void Assert(string xml,string selector,UnitNormalization settings,string expected,UnitOrigin origin,string culture="")

@@ -15,7 +15,16 @@ public sealed record ManualUnit(string UnitId,bool Verified=false);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record UnitSource(UnitSourceKind Kind,string Selector="",int Ancestors=0,string? UnitId=null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record DimensionSplit(string Separator,DimensionAxis[] Order,int Index,DimensionUnits Units);
+public sealed record DimensionSplit(string Separator,DimensionAxis[] Order,int Index,DimensionUnits Units)
+{
+    public const int SeparatorLimit = 32;
+    public static bool ValidSeparator(string? value)
+    {
+        if (value is not { Length: > 0 and <= SeparatorLimit } || value.Any(char.IsControl)) return false;
+        try { XmlConvert.VerifyXmlChars(value); return true; }
+        catch (XmlException) { return false; }
+    }
+}
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record UnitNormalization(UnitTarget Target,UnitSource[] Sources,ManualUnit? Fixed=null,
     ManualUnit? Default=null,ManualUnit? Override=null,DimensionSplit? Split=null,int? RoundDigits=null,bool NonNegative=true)
@@ -81,7 +90,7 @@ internal sealed class UnitRule
             MappingRules.Require(PhysicalUnits.Find(manual.UnitId)?.Quantity==config.Target.Quantity,"UnitIncompatible");
         if(config.Split is { } split)
             MappingRules.Require(config.Target.Quantity==PhysicalQuantity.Length &&
-                split.Separator is "x" or "×" or ";" && split.Order is {Length:>=2 and <=3} &&
+                DimensionSplit.ValidSeparator(split.Separator) && split.Order is {Length:>=2 and <=3} &&
                 split.Order.All(Enum.IsDefined) && split.Order.Distinct().Count()==split.Order.Length &&
                 split.Index>=0 && split.Index<split.Order.Length && Enum.IsDefined(split.Units),"UnitDimensionsConfiguration");
         var namespaces=new XmlNamespaceManager(new NameTable());

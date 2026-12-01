@@ -199,10 +199,17 @@ internal sealed class UnitBindingPane : Panel
 
     private static SplitChoice? EditSplit(Control parent,DimensionSplit? current,bool dark)
     {
-        using var dialog=ExplorerUi.Dialog(parent,"Kombinované rozměry",new(690,430));
+        using var dialog=ExplorerUi.Dialog(parent,"Kombinované rozměry",new(690,492));
         dialog.Name="UnitDimensionsDialog";
         var enabled=Check("UnitSplitEnabled","Rozdělit hodnotu na komponenty",current!=null);
-        var separator=Options("UnitDimensionSeparator","Oddělovač",new[]{"x","×",";"},current?.Separator??"x",s=>s);
+        const string custom="Vlastní…";
+        string value=current?.Separator??"x";
+        bool preset=value is "x" or "×" or ";";
+        var separator=Options("UnitDimensionSeparator","Oddělovač",new[]{"x","×",";",custom},preset?value:custom,s=>s);
+        var literal=ExplorerUi.TextBox("UnitCustomSeparator",preset?"":value,DimensionSplit.SeparatorLimit);
+        literal.Enabled=!preset;
+        literal.TextChanged+=(_,_)=>literal.InvalidInput=false;
+        separator.SelectedIndexChanged+=(_,_)=>literal.Enabled=Value<string>(separator)==custom;
         var axes=Enum.GetValues<DimensionAxis>();
         var orders=axes.SelectMany(a=>axes.Where(b=>a!=b).Select(b=>new[]{a,b,axes.Single(c=>c!=a && c!=b)})).ToArray();
         var all=orders.Concat(orders.Select(o=>o.Take(2).ToArray())).ToArray();
@@ -215,6 +222,7 @@ internal sealed class UnitBindingPane : Panel
         var fields=ExplorerUi.FormFields();
         ExplorerUi.Field(fields,"Rozdělení",enabled);
         ExplorerUi.Field(fields,"Oddělovač",separator);
+        ExplorerUi.Field(fields,"Vlastní oddělovač",literal);
         ExplorerUi.Field(fields,"Počet a pořadí",order);
         ExplorerUi.Field(fields,"Komponenta tohoto pole",index);
         ExplorerUi.Field(fields,"Jednotky",units);
@@ -222,7 +230,14 @@ internal sealed class UnitBindingPane : Panel
         SplitChoice? result=null;
         return FinishDialog(dialog,fields,hint,()=>
         {
-            result=new(enabled.Checked?new(Value<string>(separator),Value<DimensionAxis[]>(order),(int)index.Value-1,Value<DimensionUnits>(units)):null);
+            string token=Value<string>(separator)==custom?literal.Text:Value<string>(separator);
+            if(enabled.Checked && !DimensionSplit.ValidSeparator(token))
+            {
+                literal.InvalidInput=true;
+                hint.Text="Zadejte doslovný oddělovač o délce 1 až 32 znaků. Mezery se zachovají.";
+                return false;
+            }
+            result=new(enabled.Checked?new(token,Value<DimensionAxis[]>(order),(int)index.Value-1,Value<DimensionUnits>(units)):null);
             return true;
         },dark,"Použít rozdělení","UnitDimensionApply")?result:null;
     }
