@@ -19,6 +19,14 @@
 - Po každé vývojové fázi ukliď nepotřebné regenerovatelné výstupy.
 - Před mazáním ověř vlastníka a účel dat, skutečnou cestu včetně případných přesměrování a zda jsou data nahraditelná.
 
+## Střídání agentů
+
+- Na projektu se střídají Codex a Claude, vždy pracuje jen jeden z nich. Pravidla této sekce platí pro oba a na všech počítačích. Druhý agent mezitím nic neupravuje ani nespouští build, protože i ten může změnit lock soubory a `artifacts/current/`.
+- Před začátkem práce zkontroluj `git status`, poslední commity a skutečný stav vzdálené větve, například pomocí `git ls-remote`. Samotný `git status` porovnává jen s naposledy staženým stavem. Pull proveď pouze se souhlasem uživatele.
+- Při předání dokonči rozdělanou práci a stručně popiš, co se změnilo a co bylo otestováno. Commit a push proveď pouze se souhlasem uživatele.
+- Cizí neuložené změny ani stash neměň, nemaž a necommituj.
+- Pokud se stav repozitáře během práce nečekaně změní, zastav se a zeptej se uživatele.
+
 ## Rozsah testování
 
 - Rozsah testování vždy odvoď od skutečného rozsahu změn, rizik a přímých i nepřímých dopadů na závislé komponenty.
