@@ -137,13 +137,16 @@ internal sealed partial class ViewerSection
         });
         menu.Items.Add("Kopírovat název", null, (_, _) => { if (_selectedPath is { } stats) Copy(CompactName(stats.Path)); });
         menu.Items.Add("Kopírovat úplnou cestu", null, (_, _) => Copy(_path.Text));
-        var copySample = menu.Items.Add("Kopírovat ukázkovou hodnotu", null, (_, _) => Copy(_sample.Text, allowEmpty: true));
+        var copySample = menu.Items.Add("Kopírovat ukázkovou hodnotu", null, (_, _) =>
+        {
+            if (_sampleCopy != null) Copy(_sampleCopy, allowEmpty: true);
+        });
         menu.Opening += (_, e) =>
         {
             e.Cancel = _selectedPath is null;
             record.Enabled = _selectedPath?.Path.Kind == NodeKind.Element;
             preview.Enabled = _current is not null;
-            copySample.Enabled = _sampleReady;
+            copySample.Enabled = _sampleCopy != null;
         };
         return menu;
     }

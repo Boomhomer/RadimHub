@@ -273,6 +273,7 @@ internal sealed partial class ViewerSection : ExplorerSectionView
     private TabPage ConfigureXml()
     {
         var controls = ExplorerUi.Actions();
+        _xmlLabel.Name = "ViewerXmlSummary";
         _xmlMode.Dock = DockStyle.None;
         _xmlMode.Width = 218;
         _xmlMode.Items.AddRange(["Rekonstruované záznamy", "Původní zdrojový text"]);

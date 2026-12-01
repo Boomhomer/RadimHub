@@ -168,7 +168,7 @@ internal static class UnitNormalizationChecks
         Console.WriteLine("PASS all XML contexts, namespace, distinct occurrences, culture, fallback/override and distinct diagnostics, bounded subtree");
     }
 
-    private static void CheckDimensions()
+    internal static void CheckDimensions()
     {
         DimensionAxis h=DimensionAxis.Height,w=DimensionAxis.Width,d=DimensionAxis.Depth;
         foreach(var (value,separator,order,at,units,result,culture) in new (string,string,DimensionAxis[],int,DimensionUnits,string,string)[]

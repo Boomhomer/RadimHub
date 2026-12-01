@@ -60,7 +60,7 @@ internal sealed partial class ViewerSection
                 _xmlNextOrdinal = last < record.Occurrences ? last + 1 : null;
                 _xmlLabel.Text = $"Rekonstruované záznamy · {first:N0}–{last:N0} z {record.Occurrences:N0}" +
                     (page.Limited ? " · omezené výřezy" : "") + (page.BudgetReached ? " · limit textu stránky" : "");
-                _xml.SetXml(page.Text, page.Limited ? "Rekonstruované výřezy obsahují omezené záznamy" : "Rekonstruované záznamy");
+                _xml.SetXml(page.Text, page.Limited || page.BudgetReached ? "Rekonstruované záznamy · omezený náhled" : "Rekonstruované záznamy");
                 _xmlPrevious.Enabled = _xmlBack.Count > 0;
                 _xmlNext.Enabled = _xmlNextOrdinal != null;
             }

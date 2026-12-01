@@ -71,6 +71,7 @@ internal static class FeedDetail
         async Task Change(Func<Task<string>> run, bool reload = true)
         {
             if (busy || !CanPresent()) return;
+            int selected = Math.Max(0, tabs.SelectedIndex);
             busy = true;
             tabs.Enabled = edit.Enabled = remove.Enabled = refresh.Enabled = false;
             try
@@ -86,7 +87,15 @@ internal static class FeedDetail
             }
             catch (OperationCanceledException) { }
             catch (InvalidOperationException error) { if (CanPresent()) status.Text = error.Message; }
-            finally { busy = false; if (CanPresent()) Enable(); }
+            finally
+            {
+                busy = false;
+                if (CanPresent())
+                {
+                    Enable();
+                    if (selected < tabs.TabCount) tabs.SelectedIndex = selected;
+                }
+            }
         }
 
         bool CanPresent() => !dialog.IsDisposed && !operations.IsStopping;
@@ -111,7 +120,6 @@ internal static class FeedDetail
 
         void Present()
         {
-            int selected = Math.Max(0, tabs.SelectedIndex);
             foreach (var page in tabs.TabPages.Cast<TabPage>().ToArray()) page.Dispose();
             var feed = Feed();
             var policy = data.Editor.Policy;
@@ -155,7 +163,6 @@ internal static class FeedDetail
                 });
             };
             tabs.TabPages.AddRange([general, Sources(), Updates(), indexing, History(), storage]);
-            tabs.SelectedIndex = selected;
             ExplorerUi.Theme(dialog, dark);
             Enable();
         }

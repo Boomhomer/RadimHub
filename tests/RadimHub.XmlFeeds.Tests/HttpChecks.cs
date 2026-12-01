@@ -104,7 +104,7 @@ internal static class HttpChecks
         await Authentication(catalog);
     }
 
-    private static async Task Authentication(FeedCatalog catalog)
+    internal static async Task Authentication(FeedCatalog catalog)
     {
         using var key = RSA.Create(2048);
         var request = new CertificateRequest("CN=localhost",key,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
@@ -121,7 +121,7 @@ internal static class HttpChecks
         await using var first = new LocalServer(r=>
         {
             initial=r.Headers.GetValueOrDefault("Authorization");
-            if (r.Path=="/private/feed?key=canary") return new(200,"<signed/>");
+            if (r.Path=="/private/feed?key=%63anary&key=%2f&space=a+b&tilde=%7e") return new(200,"<signed/>");
             return new(302,"","Location: "+second.Origin+"/data\r\n");
         },cert);
         var vault = new SecretVault(catalog);
@@ -129,10 +129,15 @@ internal static class HttpChecks
         var limits = new AcquisitionLimits();
         var adapter = new HttpSource(limits,new(limits,null),vault,chain);
         var signed = new Source(Guid.NewGuid(),SourceKind.Http,first.Origin,TrustNetwork:true,PrivateQuery:true,
-            SecretId:vault.Store(new(Query:"key=canary",Path:"/private/feed")));
+            SecretId:vault.Store(new(Query:"key=%63anary&key=%2f&space=a+b&tilde=%7e",Path:"/private/feed")));
         using var signedBody = new MemoryStream();
         await adapter.Copy(signed,_=>(signedBody,limits.InputBytes),null,default);
         Checks.That(Encoding.UTF8.GetString(signedBody.ToArray())=="<signed/>","private URL path and query");
+        await Checks.Fails<InvalidDataException>(()=>adapter.Copy(signed with
+        {
+            RedirectOrigins=[second.Origin], SecretId=vault.Store(new(Query:"key=redirect"))
+        },_=>(signedBody,limits.InputBytes),null,default));
+        Checks.That(forwarded=="unvisited","private query forbids even an approved cross-origin redirect");
         foreach (var mode in new[] { RadimHub.XmlFeeds.Authentication.Basic,RadimHub.XmlFeeds.Authentication.Bearer })
         {
             var source = new Source(Guid.NewGuid(),SourceKind.Http,first.Origin+"/data",TrustNetwork:true,

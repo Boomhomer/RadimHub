@@ -208,8 +208,6 @@ internal sealed class UnitBindingPane : Panel
         var separator=Options("UnitDimensionSeparator","Oddělovač",new[]{"x","×",";",custom},preset?value:custom,s=>s);
         var literal=ExplorerUi.TextBox("UnitCustomSeparator",preset?"":value,DimensionSplit.SeparatorLimit);
         literal.Enabled=!preset;
-        literal.TextChanged+=(_,_)=>literal.InvalidInput=false;
-        separator.SelectedIndexChanged+=(_,_)=>literal.Enabled=Value<string>(separator)==custom;
         var axes=Enum.GetValues<DimensionAxis>();
         var orders=axes.SelectMany(a=>axes.Where(b=>a!=b).Select(b=>new[]{a,b,axes.Single(c=>c!=a && c!=b)})).ToArray();
         var all=orders.Concat(orders.Select(o=>o.Take(2).ToArray())).ToArray();
@@ -226,7 +224,15 @@ internal sealed class UnitBindingPane : Panel
         ExplorerUi.Field(fields,"Počet a pořadí",order);
         ExplorerUi.Field(fields,"Komponenta tohoto pole",index);
         ExplorerUi.Field(fields,"Jednotky",units);
-        var hint=ExplorerUi.Label("V je výška, Š šířka a H hloubka. Pořadí zvolte podle dokumentace feedu.");
+        const string guidance="V je výška, Š šířka a H hloubka. Pořadí zvolte podle dokumentace feedu.";
+        var hint=ExplorerUi.Label(guidance);
+        literal.TextChanged+=(_,_)=>ClearValidation();
+        enabled.CheckedChanged+=(_,_)=>ClearValidation();
+        separator.SelectedIndexChanged+=(_,_)=>
+        {
+            literal.Enabled=Value<string>(separator)==custom;
+            ClearValidation();
+        };
         SplitChoice? result=null;
         return FinishDialog(dialog,fields,hint,()=>
         {
@@ -240,5 +246,11 @@ internal sealed class UnitBindingPane : Panel
             result=new(enabled.Checked?new(token,Value<DimensionAxis[]>(order),(int)index.Value-1,Value<DimensionUnits>(units)):null);
             return true;
         },dark,"Použít rozdělení","UnitDimensionApply")?result:null;
+
+        void ClearValidation()
+        {
+            literal.InvalidInput=false;
+            hint.Text=guidance;
+        }
     }
 }

@@ -158,7 +158,7 @@ public static partial class StartupHook
                 "overview publishes pending and critical counts");
             CountPending(pending);
             await CapturePolish(app,"03-prehled");
-            Click(_screen,"OverviewStructure");
+            ActivateLink(Find<LinkLabel>(_screen,"OverviewStructureSummary"));
             var events=Grid(_screen,"StructureEvents");
             await Until(()=>events.RowCount==pending && Find<Button>(_screen,"StructureApply").Enabled,"all pending events from overview");
             Click(_screen,"NavigateLibrary");
@@ -224,7 +224,7 @@ public static partial class StartupHook
             await Until(()=>Find<Label>(_screen,"OverviewStructureSummary").Text.Contains($"Nezkontrolované {pending-1:N0}",StringComparison.Ordinal),
                 "pending totals survive module restart");
             Check(_scheduler.Catalog.ReadStructureEvent(critical.Id)?.Event.ReviewedAt!=null,"review time persists in catalog");
-            Click(_screen,"OverviewStructure");
+            ActivateLink(Find<LinkLabel>(_screen,"OverviewStructureSummary"));
             var darkEvents=Grid(_screen,"StructureEvents");
             await Until(()=>darkEvents.RowCount==pending-1 && Find<Button>(_screen,"StructureApply").Enabled,"pending page after restart");
             SelectTab(_screen,"StructureDetailTabs","Výskyty");

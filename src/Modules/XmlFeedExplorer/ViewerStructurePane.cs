@@ -14,7 +14,7 @@ internal sealed partial class ViewerSection
     private readonly FluentCheckBox _hideText = new() { Name = "ViewerHideText", AutoSize = true, Text = "Skrýt text()" };
     private Task _sampleReading = Task.CompletedTask;
     private CancellationTokenSource? _sampleCancel;
-    private bool _sampleReady;
+    private string? _sampleCopy;
     private sealed record MoreNodes(string Parent, int Offset);
     private sealed record StructureMatch(PathStatistics? Stats, string Caption)
     {
@@ -24,7 +24,6 @@ internal sealed partial class ViewerSection
     private Control ConfigureStructure()
     {
         _tree.DrawMode = TreeViewDrawMode.OwnerDrawText;
-        _tree.FullRowSelect = true;
         _tree.ShowLines = false;
         _tree.DrawNode += DrawStructureNode;
         _tree.DpiChangedAfterParent += (_, _) => SetTreeMetrics();
@@ -71,7 +70,7 @@ internal sealed partial class ViewerSection
         _sample.AccessibleName = "Ukázková hodnota prvního výskytu uzlu";
         _sample.PlaceholderText = "Ukázka prvního výskytu";
         return ExplorerUi.Rows((_structureSearch, false), (_structureMatches, false), (actions, false),
-            (_tree, true), (_path, false), (_sample, false));
+            (_tree, true), (_path, false), (ExplorerUi.Label("Ukázka prvního výskytu"), false), (_sample, false));
     }
 
     private void SetTreeMetrics()
@@ -222,7 +221,7 @@ internal sealed partial class ViewerSection
     private void ReadSample(PathStatistics? stats)
     {
         _sampleCancel?.Cancel();
-        _sampleReady = false;
+        _sampleCopy = null;
         _sample.Clear();
         if (_current is not {} document || stats == null) return;
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
@@ -248,10 +247,10 @@ internal sealed partial class ViewerSection
                     return (cell?.Values.FirstOrDefault(), fragment.Limited || cell?.Truncated == true);
                 }, token);
                 if (!Current() || token.IsCancellationRequested) return;
-                _sampleReady = sample.Item1 != null;
-                string display = sample.Item1?.Replace("\r", "␍").Replace("\n", "↵") ?? "";
-                _sample.Text = !_sampleReady ? "Ukázková hodnota není dostupná." :
-                    (sample.Item2 || display.Length > 240 ? ViewerPresentation.TruncatedMark : "") + ViewerPresentation.Short(display, 240);
+                if (sample.Item1 is not string value) { _sample.Text = "Ukázková hodnota není dostupná."; return; }
+                _sampleCopy = (sample.Item2 || value.Length > 240 ? ViewerPresentation.TruncatedMark : "") +
+                    ViewerPresentation.Short(value, 240);
+                _sample.Text = _sampleCopy.Replace("\r", "␍").Replace("\n", "↵");
             }
             catch (OperationCanceledException) { if (Current()) _sample.Text = "Načtení ukázky zrušeno."; }
             catch (Exception) { if (Current()) _sample.Text = "Ukázková hodnota není dostupná."; }

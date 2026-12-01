@@ -32,7 +32,7 @@ internal sealed class LibrarySection : ExplorerSectionView
     private readonly ContextMenuStrip _actions = new() { ShowImageMargin = false };
     private FeedLibrary? _library;
     private UpdateQueueItem[] _queue = [];
-    private long _detailRequest;
+    private long _detailRequest, _detailNavigation;
     private Guid? _selectedFeed;
     private Guid? _restoreFeed;
     private bool _dark, _busy, _groupLoading;
@@ -93,7 +93,7 @@ internal sealed class LibrarySection : ExplorerSectionView
         };
         _message.Name = "LibraryMessage";
         Content.SizeChanged += (_, _) => _message.MaximumSize = new(Math.Max(100, Content.ClientSize.Width), 0);
-        VisibleChanged += (_, _) => { if (!Visible) _detailRequest++; else SelectRestoredFeed(); };
+        VisibleChanged += (_, _) => { if (!Visible) _detailNavigation++; else SelectRestoredFeed(); };
         _grid.KeyDown += async (_, e) =>
         {
             if (e.KeyCode != Keys.Enter) return;
@@ -450,23 +450,20 @@ internal sealed class LibrarySection : ExplorerSectionView
                 : Path.TrimEndingDirectorySeparator(a.Location).Equals(Path.TrimEndingDirectorySeparator(b.Location), StringComparison.OrdinalIgnoreCase));
     }
 
-    internal Task OpenIssue(Guid feed, string initialTab)
-    {
-        ShowFeed(feed);
-        return OpenDetailFor(feed, initialTab);
-    }
+    internal Task OpenIssue(Guid feed, string initialTab) => OpenDetailFor(feed, initialTab, fromIssue: true);
 
     private Task OpenDetail(string? initialTab = null) =>
         _grid.SelectedItems is [var row] ? OpenDetailFor(row.Id, initialTab) : Task.CompletedTask;
 
-    private async Task OpenDetailFor(Guid feed, string? initialTab)
+    private async Task OpenDetailFor(Guid feed, string? initialTab, bool fromIssue = false)
     {
         if (_busy) return;
-        long request = ++_detailRequest;
+        long navigation = ++_detailNavigation, selection = _detailRequest;
         try
         {
             var data = await _operations.Read(catalog => FeedDetail.Load(catalog, feed));
             if (!Current()) return;
+            if (fromIssue) ShowFeed(feed);
             await Perform(async () =>
             {
                 if (FeedDetail.Show(this, _operations, data, _dark, initialTab) is { } edit) await Save(edit);
@@ -476,7 +473,8 @@ internal sealed class LibrarySection : ExplorerSectionView
         catch (OperationCanceledException) { }
         catch (InvalidOperationException error) { if (Current()) Notify(error.Message); }
 
-        bool Current() => !_operations.IsStopping && !IsDisposed && Visible && request == _detailRequest;
+        bool Current() => !_operations.IsStopping && !IsDisposed && Visible && navigation == _detailNavigation &&
+            (fromIssue || selection == _detailRequest);
     }
 
     private async Task Save(FeedEdit edit, Control? owner = null)
