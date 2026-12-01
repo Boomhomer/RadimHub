@@ -3,7 +3,7 @@ using System.Numerics;
 
 namespace RadimHub.XmlProcessing;
 
-public enum PhysicalQuantity { Length, Mass, Volume, Power, ElectricCharge }
+public enum PhysicalQuantity { Length, Mass, Volume, Power, ElectricCharge, Duration }
 public sealed record PhysicalUnit(string Id, string Symbol, PhysicalQuantity Quantity, decimal Factor);
 [System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
 public sealed record UnitTarget(PhysicalQuantity Quantity, string UnitId);
@@ -44,6 +44,8 @@ public static class PhysicalUnits
         Add(power,"MW",1000000,null,"megawatt");
         Add(PhysicalQuantity.ElectricCharge,"mAh",.001m);
         Add(PhysicalQuantity.ElectricCharge,"Ah",1);
+        Add(PhysicalQuantity.Duration,"month",1,"měsíce","měsíc","měsíců","měs","mo","months");
+        Add(PhysicalQuantity.Duration,"year",12,"roky","rok","let","years");
         All=Array.AsReadOnly(Ids.Values.ToArray());
 
         void Add(PhysicalQuantity quantity,string id,decimal factor,string? symbol=null,params string[] aliases)

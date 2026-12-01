@@ -117,6 +117,7 @@ var worker = new WorkerClient(Path.GetFullPath(args[1]));
 try
 {
     if(args[0]=="h3-index") await H3IndexChecks.Run(dir,worker);
+    else if(args[0]=="h3-mapping") await H3MappingChecks.Run(dir,worker);
     else if(args[0]=="h2") await ProductParameterChecks.Run(dir,worker);
     else if(args[0]=="g41") await EnrichmentHardening.Run(dir,worker);
     else if(args[0]=="g51") await ExportChecks.Hardening(dir,worker);

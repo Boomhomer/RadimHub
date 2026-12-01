@@ -286,17 +286,29 @@ public sealed partial class FeedCatalog
         static bool PortableNamespace(string value)
         {
             if (!value.Contains("://", StringComparison.Ordinal)) return !ContainsEndpoint(value);
+            return PortableWebUri(value);
+        }
+
+        static bool PortableWebUri(string value)
+        {
             return Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" &&
                 uri.HostNameType == UriHostNameType.Dns && uri.IdnHost.Contains('.') && !uri.IsLoopback &&
                 !new[] { ".local", ".localhost", ".internal", ".lan", ".home", ".corp", ".private", ".test" }
                     .Any(suffix => uri.IdnHost.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) &&
                 uri.UserInfo.Length == 0 && uri.Query.Length == 0;
         }
+        static bool PortableTransform(Transform transform) =>
+            !ContainsEndpoint(transform.Replacement) &&
+            (!ContainsEndpoint(transform.Argument) ||
+                transform.Kind==TransformKind.Prefix && PortableWebUri(transform.Argument) &&
+                !transform.Argument.Contains('#') && !transform.Argument.Contains('\\') &&
+                Uri.IsWellFormedUriString(transform.Argument,UriKind.Absolute));
+
         if (plan.Namespaces.Values.Any(uri => !PortableNamespace(uri)) ||
             plan.Fields.SelectMany(f=>f.Parameters??[]).Any(p=>ContainsEndpoint(p.Unit) || ContainsEndpoint(p.ComparisonKey)) ||
             plan.Fields.Concat(MappingRules.ValueBindings(plan)).Any(f => ContainsEndpoint(f.Name) ||
             ContainsEndpoint(f.Selector) || ContainsEndpoint(f.Separator) ||
-            (f.Transforms ?? []).Any(t => ContainsEndpoint(t.Argument) || ContainsEndpoint(t.Replacement)) ||
+            (f.Transforms ?? []).Any(t => !PortableTransform(t)) ||
             f.Normalization is { } units && units.Sources.Any(s=>ContainsEndpoint(s.Selector))))
             throw new InvalidDataException("MappingPrivateConfiguration");
     }

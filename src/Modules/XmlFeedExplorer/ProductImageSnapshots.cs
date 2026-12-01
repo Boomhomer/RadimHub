@@ -22,14 +22,14 @@ internal sealed record ProductImageProduct(Guid Id,string Label,ImageIdentifiers
 {
     internal IEnumerable<ImageDownloadRequest> Requests(bool includeUnchecked=false)
     {
-        bool hasMain=Images.Any(image=>image.Main);
+        bool hasMain=Images.Any(image=>image.Main && (image.Use || includeUnchecked));
         int ordinal=0;
         foreach(var image in Images)
         {
+            if(!image.Use && !includeUnchecked) continue;
             int position=image.Main?1:++ordinal;
-            if(image.Use || includeUnchecked)
-                yield return new(image.Id.ToString("N"),image.Url,Keys,image.Supplier,image.Main?ImageRole.Main:ImageRole.Gallery,
-                    position,image.Provenance){OutputGroup=Id.ToString("N"),GroupIncludesMain=hasMain};
+            yield return new(image.Id.ToString("N"),image.Url,Keys,image.Supplier,image.Main?ImageRole.Main:ImageRole.Gallery,
+                position,image.Provenance){OutputGroup=Id.ToString("N"),GroupIncludesMain=hasMain};
         }
     }
 }
@@ -84,7 +84,7 @@ internal static class ProductImageSnapshots
                 if((cell.Conflict || !cell.Complete || strategy==EnrichmentStrategy.ManualOnly) && strategy!=EnrichmentStrategy.SelectedSource)
                 {
                     foreach(var candidate in session.Candidates(row.Key,field,size:16,cancellation:token))
-                    foreach(string url in candidate.Original)
+                    foreach(string url in candidate.Interpreted)
                     {
                         if(images.Count>=128) break;
                         if(!images.Any(item=>item.SourceRole==role && item.Url.Equals(url,StringComparison.Ordinal)))
@@ -124,7 +124,8 @@ internal static class ProductImageSnapshots
                 foreach(var cell in page.Rows)
                 {
                     partial|=cell.Omitted;
-                    if(cell.Interpreted || cell.Omitted || cell.Field is not Guid field || !fields.TryGetValue(field,out string? key) || cell.Text is not string value) continue;
+                    if(cell.Omitted || cell.Field is not Guid field || !fields.TryGetValue(field,out string? key) || cell.Text is not string value ||
+                        cell.Interpreted!=(key is "image" or "gallery")) continue;
                     if(!values.TryGetValue(key,out var entries)) values.Add(key,entries=[]);
                     entries.Add(value);
                 }
@@ -163,9 +164,8 @@ internal static class ProductImageSnapshots
             characters+=row.Keys.Custom?.Values.Sum(value=>(long)value.Length)??0;
             if(characters>SnapshotCharacters) {AppendLimit();break;}
             var kept=new List<ProductImageEntry>();
-            foreach(var item in row.Images)
+            foreach(var item in MergeDuplicates(row.Images))
             {
-                if(string.IsNullOrWhiteSpace(item.Url)) continue;
                 characters+=item.Url.Length+(item.Provenance.Record?.Length??0);
                 characters+=item.Provenance.Details?.Values.Sum(value=>(long)value.Length)??0;
                 if(images==MaximumImages || characters>SnapshotCharacters) {AppendLimit();break;}
@@ -177,6 +177,30 @@ internal static class ProductImageSnapshots
         }
         return new(rows.ToArray(),diagnostic);
         void AppendLimit()=>diagnostic=(diagnostic==null?"":diagnostic+" · ")+"Dosažen rozpočet pracovního snapshotu.";
+    }
+
+    private static IEnumerable<ProductImageEntry> MergeDuplicates(IReadOnlyList<ProductImageEntry> images)
+    {
+        return images.Select((image,index)=>(image,index)).Where(item=>!string.IsNullOrWhiteSpace(item.image.Url))
+            .GroupBy(item=>item.image.Url,StringComparer.Ordinal).Select(group=>
+            {
+                var winner=group.OrderByDescending(item=>item.image.Selected)
+                    .ThenByDescending(item=>item.image.Main || item.image.SourceRole==ImageRole.Main).First();
+                var others=group.Where(item=>item.index!=winner.index).Select(item=>item.image).ToArray();
+                if(others.Length==0) return winner;
+                var provenance=winner.image.Provenance;
+                var details=new Dictionary<string,string>(provenance.Details??new Dictionary<string,string>());
+                details["duplicateBindings"]=others.Length.ToString(CultureInfo.InvariantCulture);
+                details["sourceRoles"]=string.Join(", ",group.Select(item=>item.image.SourceRole).Distinct());
+                var links=others.SelectMany(image=>
+                    (image.Provenance.Details??new Dictionary<string,string>())
+                        .Where(pair=>pair.Key.StartsWith("record",StringComparison.Ordinal)).Select(pair=>pair.Value)
+                        .Prepend(image.Provenance.Record??"")
+                        .Select(record=>$"{image.SourceRole} · {image.Provenance.Source} · {record} · {(image.Selected?"vybráno":"kandidát")}"))
+                    .Distinct(StringComparer.Ordinal).Take(48).ToArray();
+                for(int i=0;i<links.Length;i++) details["duplicateOrigin"+(i+1).ToString(CultureInfo.InvariantCulture)]=links[i];
+                return (image:winner.image with {Provenance=provenance with {Details=details}},winner.index);
+            }).OrderBy(item=>item.index).Select(item=>item.image);
     }
 
     private static IEnumerable<EnrichmentCandidate> ProofFor(EnrichmentCell cell,string url) =>

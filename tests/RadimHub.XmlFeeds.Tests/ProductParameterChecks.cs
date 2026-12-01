@@ -58,7 +58,7 @@ internal static class ProductParameterChecks
             "profile JSON preserves order, stable IDs, types, unit rules and transformations");
         var copied=catalog.SaveEditorDraft(copy,null,configuration.Plan,configuration.Keys);
         That(copied.Plan.Fields.Single(f=>f.FieldId==parameters.Id).Parameters!.Select(p=>p.Binding.FieldId)
-            .SequenceEqual(selected.Select(p=>p.Binding.FieldId)) && catalog.PrepareSemanticSchema().Fields.Length==39,
+            .SequenceEqual(selected.Select(p=>p.Binding.FieldId)) && catalog.PrepareSemanticSchema().Fields.Length==40,
             "profile copy preserves local parameters without creating global fields");
         var first=await Build(feed,signed.RevisionId);
         using var search=catalog.OpenSearch(new([feed]),new(Fields:[parameters.Id],Interpreted:true),requireTrigram:true);

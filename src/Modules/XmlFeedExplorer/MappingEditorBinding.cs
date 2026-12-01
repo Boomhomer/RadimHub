@@ -344,6 +344,7 @@ internal sealed partial class MappingEditor
     {
         TransformKind.Trim => "Odstranit mezery na okrajích", TransformKind.Upper => "Velká písmena",
         TransformKind.Lower => "Malá písmena", TransformKind.Replace => "Nahradit text",
+        TransformKind.Prefix => "Přidat předponu", TransformKind.Suffix => "Přidat příponu",
         TransformKind.Number => "Normalizovat číslo", TransformKind.Boolean => "Normalizovat pravdivost",
         TransformKind.Unit => "Převést jednotku", _ => type.ToString()
     };
@@ -351,6 +352,7 @@ internal sealed partial class MappingEditor
     private static string TransformCaption(Transform t) => TransformName(t.Kind) + (t.Kind switch
     {
         TransformKind.Replace => $" · „{t.Argument}“ → „{t.Replacement}“",
+        TransformKind.Prefix or TransformKind.Suffix => $" · „{t.Argument}“",
         TransformKind.Unit => $" · {t.Argument} × {t.Factor:G} → {(t.Replacement.Length == 0 ? "číslo" : t.Replacement)}",
         TransformKind.Number => $" · {(t.Argument.Length == 0 ? "invariantní" : t.Argument)}",
         _ => ""
@@ -369,7 +371,8 @@ internal sealed partial class MappingEditor
         void Describe()
         {
             var value = Value<TransformKind>(kind);
-            argument.Enabled = value is TransformKind.Replace or TransformKind.Unit or TransformKind.Number;
+            argument.Enabled = value is TransformKind.Replace or TransformKind.Unit or TransformKind.Number or
+                TransformKind.Prefix or TransformKind.Suffix;
             replacement.Enabled = value is TransformKind.Replace or TransformKind.Unit;
             factor.Enabled = value == TransformKind.Unit;
             status.Text = value switch
@@ -377,6 +380,8 @@ internal sealed partial class MappingEditor
                 TransformKind.Replace => "Argument je hledaný text, výsledek je jeho náhrada.",
                 TransformKind.Unit => "Argument je původní přípona. Faktor uvádějte s tečkou. Pro číselný výsledek ponechte příponu prázdnou.",
                 TransformKind.Number => "Argument může obsahovat kód kultury pro vstupní číslo.",
+                TransformKind.Prefix => "Text se přidá před každou neprázdnou hodnotu.",
+                TransformKind.Suffix => "Text se přidá za každou neprázdnou hodnotu.",
                 _ => "Tato transformace nemá volitelné argumenty."
             };
             status.MaximumSize = new(590, 0);
@@ -392,8 +397,13 @@ internal sealed partial class MappingEditor
         {
             var k = Value<TransformKind>(kind);
             decimal multiplier = 1;
-            if ((k is TransformKind.Replace or TransformKind.Unit && argument.Text.Length == 0) ||
-                (k == TransformKind.Unit && !decimal.TryParse(factor.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out multiplier)))
+            if (k is TransformKind.Replace or TransformKind.Unit or TransformKind.Prefix or TransformKind.Suffix &&
+                argument.Text.Length == 0)
+            {
+                status.Text = "Doplňte textový argument.";
+                return false;
+            }
+            if (k == TransformKind.Unit && !decimal.TryParse(factor.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out multiplier))
             {
                 status.Text = "Doplňte argument a platný převodní faktor.";
                 return false;

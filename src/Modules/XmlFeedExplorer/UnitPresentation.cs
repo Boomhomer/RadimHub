@@ -7,7 +7,8 @@ internal static class UnitPresentation
     internal static string Quantity(PhysicalQuantity value)=>value switch
     {
         PhysicalQuantity.Length=>"Délka",PhysicalQuantity.Mass=>"Hmotnost",PhysicalQuantity.Volume=>"Objem",
-        PhysicalQuantity.Power=>"Výkon",PhysicalQuantity.ElectricCharge=>"Elektrický náboj / kapacita",_=>"—"
+        PhysicalQuantity.Power=>"Výkon",PhysicalQuantity.ElectricCharge=>"Elektrický náboj / kapacita",
+        PhysicalQuantity.Duration=>"Doba trvání",_=>"—"
     };
     internal static string Symbol(string? id)=>PhysicalUnits.Find(id)?.Symbol??"—";
     internal static string Origin(UnitOrigin value)=>value switch

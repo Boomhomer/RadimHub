@@ -244,6 +244,26 @@ public sealed partial class FeedCatalog
             "product_url|Produktová stránka||url|url|link", "documentation|Dokumentace|*|document|document|manual",
             "energy_label|Energetický štítek||document|energylabel", "product_sheet|Informační list produktu||document|productsheet");
         Group("Další", "parameters|Produktové parametry|*|parameter|param|parameter");
+        AddWarrantyField(s);
+    }
+
+    private static void AddWarrantyField(Session s)
+    {
+        var fieldId=new Guid("5a227b8d-69d3-48d3-b9ef-ba19f4025358");
+        const string key="warranty", name="Obchodní údaje";
+        if (s.One("SELECT 1 FROM SemanticSchemaFields WHERE id=$p0 OR key=$p1 COLLATE NOCASE LIMIT 1",fieldId.ToString(),key)!=null)
+            return;
+        var schema=ReadSemanticSchema(s);
+        var group=schema.Groups.FirstOrDefault(g=>g.Name.Equals(name,StringComparison.OrdinalIgnoreCase));
+        if (group==null)
+        {
+            group=new(new("d07a0395-c893-42bb-9468-58dd2bbc398c"),name,schema.Groups.Select(g=>g.Order).DefaultIfEmpty(-1).Max()+1);
+            if (schema.Groups.Any(g=>g.Id==group.Id)) return;
+            StoreGroup(s,group);
+        }
+        int order=schema.Fields.Where(f=>f.Group==group.Id).Select(f=>f.Order).DefaultIfEmpty(-1).Max()+1;
+        StoreField(s,new(fieldId,group.Id,key,"Záruka","",key,Interpretation.Number,"měsíce",false,false,
+            ["zar","záruka","warranty"],order,PhysicalTarget:new(PhysicalQuantity.Duration,"month")));
     }
 
     public string ExportSemanticSchema()

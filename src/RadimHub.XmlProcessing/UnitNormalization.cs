@@ -81,7 +81,8 @@ internal sealed class UnitRule
             config.Target!=null && PhysicalUnits.IsValid(config.Target) &&
             config.Sources is {Length:<=8} && config.Sources.Distinct().Count()==config.Sources.Length &&
             config.RoundDigits is null or >=0 and <=28 &&
-            (field.Transforms??[]).All(t=>t.Kind is TransformKind.Trim or TransformKind.Replace or TransformKind.Upper or TransformKind.Lower),
+            (field.Transforms??[]).All(t=>t.Kind is TransformKind.Trim or TransformKind.Replace or TransformKind.Upper or
+                TransformKind.Lower or TransformKind.Prefix or TransformKind.Suffix),
             "UnitConfiguration");
         MappingRules.Require(config.Fixed==null || config.Sources.Length==0 && config.Default==null && config.Override==null,"UnitConfiguration");
         MappingRules.Require(config.Default==null || config.Override==null,"UnitConfiguration");

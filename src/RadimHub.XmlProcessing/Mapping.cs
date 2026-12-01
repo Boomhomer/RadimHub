@@ -9,7 +9,7 @@ namespace RadimHub.XmlProcessing;
 public enum TextMode { Direct, StringValue }
 public enum Multiplicity { All, First, Last, Join, ExactlyOne }
 public enum Interpretation { Text, Number, Boolean }
-public enum TransformKind { Trim, Upper, Lower, Replace, Number, Boolean, Unit }
+public enum TransformKind { Trim, Upper, Lower, Replace, Number, Boolean, Unit, Prefix, Suffix }
 public sealed record Transform(TransformKind Kind,string Argument="",string Replacement="",decimal Factor=1);
 public sealed record MappingField(Guid FieldId,string Name,string Selector,string? Category=null,bool Required=false,
     int Minimum=0,int Maximum=256,TextMode Text=TextMode.Direct,Multiplicity Policy=Multiplicity.All,
@@ -175,7 +175,8 @@ public static class MappingRules
             foreach (var t in f.Transforms??[])
             {
                 Require(Enum.IsDefined(t.Kind) && t.Argument.Length<=128 && t.Replacement.Length<=128 &&
-                    (t.Kind is not (TransformKind.Replace or TransformKind.Unit) || t.Argument.Length>0),"Transform");
+                    (t.Kind is not (TransformKind.Replace or TransformKind.Unit or TransformKind.Prefix or TransformKind.Suffix) ||
+                    t.Argument.Length>0),"Transform");
                 if (t.Kind==TransformKind.Number) _=CultureInfo.GetCultureInfo(t.Argument);
             }
             var parsed=Parse(f.Selector);
@@ -253,7 +254,8 @@ public static class MappingRules
                 foreach (var t in f.Transforms??[])
                 {
                     v=t.Kind switch {
-                        TransformKind.Trim or TransformKind.Upper or TransformKind.Lower or TransformKind.Replace=>TextTransform(v,t,f.ValueLimit),
+                        TransformKind.Trim or TransformKind.Upper or TransformKind.Lower or TransformKind.Replace or
+                            TransformKind.Prefix or TransformKind.Suffix=>TextTransform(v,t,f.ValueLimit),
                         TransformKind.Number=>Number(v,t.Argument).ToString(CultureInfo.InvariantCulture),
                         TransformKind.Boolean=>bool.Parse(v).ToString().ToLowerInvariant(),
                         TransformKind.Unit when v.EndsWith(t.Argument,StringComparison.Ordinal)=>
@@ -288,8 +290,15 @@ public static class MappingRules
     {
         TransformKind.Trim=>text.Trim(),TransformKind.Upper=>text.ToUpperInvariant(),
         TransformKind.Lower=>text.ToLowerInvariant(),TransformKind.Replace=>Replace(text,transform,limit),
+        TransformKind.Prefix or TransformKind.Suffix=>AddAffix(text,transform,limit),
         _=>throw new XmlProcessingException("UnitConfiguration")
     };
+    private static string AddAffix(string text,Transform transform,int limit)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return text;
+        Require(transform.Argument.Length<=limit-text.Length,"MappedValueLimit");
+        return transform.Kind==TransformKind.Prefix?transform.Argument+text:text+transform.Argument;
+    }
     private static decimal Number(string v,string culture) => decimal.Parse(v,NumberStyles.Number,CultureInfo.GetCultureInfo(culture));
     private static string Replace(string v,Transform t,int limit)
     {

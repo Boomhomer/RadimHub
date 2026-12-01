@@ -155,7 +155,7 @@ public static partial class StartupHook
             Select(Grid(_screen, "MappingFeeds"), 0, "Ateliér Orion · svítidla");
             await DriveModal(_screen, "MappingOpenEditor", "MappingEditor", async editor =>
             {
-                await Until(() => Grid(editor, "MappingTargets").RowCount == 39, "defaults before visiting schema management");
+                await Until(() => Grid(editor, "MappingTargets").RowCount == 40, "defaults before visiting schema management");
                 await Until(() => Find<Button>(editor, "MappingAnalyze").Enabled, "snapshot ready");
                 Click(editor, "MappingAnalyze");
                 await Until(() => Find<ComboBox>(editor, "MappingRecordCandidates").Items.Count > 0, "record candidates");
@@ -240,7 +240,7 @@ public static partial class StartupHook
                 Click(editor, "MappingCloseEditor");
                 await discard;
             });
-            Passed.Add("First editor has 39 fields and EAN suggestions. Source assignment, actual sample occurrences, repeated nodes, sample drop, append, reorder and parameter preview work.");
+            Passed.Add("First editor has 40 fields and EAN suggestions. Source assignment, actual sample occurrences, repeated nodes, sample drop, append, reorder and parameter preview work.");
 
             static async Task<Form> ParameterDialog()
             {

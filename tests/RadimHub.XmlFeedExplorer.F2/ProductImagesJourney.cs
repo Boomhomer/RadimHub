@@ -44,7 +44,7 @@ public static partial class StartupHook
             var worker=new WorkerClient(Path.Combine(AppContext.BaseDirectory,"XmlWorker","RadimHub.XmlWorker.exe"));
             var feedB=Guid.NewGuid();
             var sourceA=await Build(_feed,"Ateliér Orion · syntetický","other.png",["one.svg"],null);
-            var sourceB=await Build(feedB,"Studio Boreal · syntetický","light.png",["brand.svg","retry.png","spare.png"],null);
+            var sourceB=await Build(feedB,"Studio Boreal · syntetický","light.png",["light.png","brand.svg","retry.png","spare.png"],null);
 
             byte[] png;
             using(var bitmap=new Bitmap(384,240))
@@ -119,9 +119,11 @@ public static partial class StartupHook
             await OpenManager(async form=>
             {
                 var grid=Grid(form,"ProductImageProducts");var gallery=Grid(form,"ProductImageEntries");
-                await Until(()=>grid.RowCount==2 && gallery.RowCount>=4,"product snapshot ready");
+                await Until(()=>grid.RowCount==2 && gallery.RowCount==4,"product snapshot deduplicates transformed main and gallery");
                 Check(HasRow(grid,1,"000042") && HasRow(grid,2,"INT-701") && HasRow(grid,2,"INT-702") && transport.Count==0 &&
-                    gallery.Rows.Cast<DataGridViewRow>().All(row=>Equals(row.Cells[3].Value,"Studio Boreal · syntetický")),"Input IDs, proof, and no automatic preview");
+                    gallery.Rows.Cast<DataGridViewRow>().All(row=>Equals(row.Cells[3].Value,"Studio Boreal · syntetický")) &&
+                    gallery.Rows.Cast<DataGridViewRow>().Count(row=>Equals(row.Cells[2].Value,"light.png"))==1,
+                    "Input IDs, proof, one main image, and no automatic preview");
                 await CapturePolish(form,"01-pracovni-snapshot");
                 SelectRow(gallery,0);Click(form,"ProductImageLoadPreview");
                 await Until(()=>Find<PictureBox>(form,"ProductImagePreview").Image!=null,"preview loaded");
@@ -138,7 +140,9 @@ public static partial class StartupHook
                 await DriveModal(form,"ProductImageNames","ProductImageNamesWindow",async names=>
                 {
                     var proposed=Find<ListBox>(names,"ProductImageProposedNames");
-                    Check(proposed.Items.Cast<string>().Any(name=>name.StartsWith("INT-701.",StringComparison.Ordinal)),"proposed internal code");
+                    Check(proposed.Items.Cast<string>().Any(name=>name.StartsWith("INT-701.",StringComparison.Ordinal)) &&
+                        proposed.Items.Cast<string>().Any(name=>name.StartsWith("INT-701_1.",StringComparison.Ordinal)),
+                        "proposed internal code and consecutive gallery numbering");
                     await CapturePolish(names,"04-navrh-nazvu");Click(names,"ProductImageNamesClose");
                 });
                 Click(form,"ProductImageRun");
@@ -224,9 +228,9 @@ public static partial class StartupHook
             async Task<GenerationIdentity> Build(Guid feed,string title,string main,string[] gallery,GenerationIdentity? previous)
             {
                 string file=Path.Combine(_root,feed+".xml");
-                string Url(string name)=>SecurityElement.Escape("https://studio.example/"+name+"?token=synthetic");
-                await File.WriteAllTextAsync(file,"<feed><r><e>000042</e><n>Stolní lampa</n><main>"+Url(main)+"</main>"+
-                    string.Concat(gallery.Select(item=>"<pic>"+Url(item)+"</pic>"))+"</r></feed>");
+                string FileName(string name)=>SecurityElement.Escape(name+"?token=synthetic");
+                await File.WriteAllTextAsync(file,"<feed><r><e>000042</e><n>Stolní lampa</n><main>"+FileName(main)+"</main>"+
+                    string.Concat(gallery.Select(item=>"<pic>"+FileName(item)+"</pic>"))+"</r></feed>");
                 catalog.SaveFeed(new(feed,title,[new(Guid.NewGuid(),SourceKind.File,file)],[]));
                 Guid acquisition=(await new FeedAcquirer(catalog,worker).AcquireAsync(feed)).AcquisitionId!.Value;
                 const string recordPath="/Element:0:4:feed/Element:0:1:r";
@@ -246,7 +250,8 @@ public static partial class StartupHook
             MappingField FieldFor(string key,string selector)
             {
                 var field=schema[key=="main"?"image":key];
-                return new(field.Id,field.Name,selector,field.Category,Policy:field.Multiple?Multiplicity.All:Multiplicity.First,Type:field.Type);
+                return new(field.Id,field.Name,selector,field.Category,Policy:field.Multiple?Multiplicity.All:Multiplicity.First,
+                    Type:field.Type,Transforms:key is "main" or "gallery"?[new(TransformKind.Prefix,"https://studio.example/")]:null);
             }
         }
     }
