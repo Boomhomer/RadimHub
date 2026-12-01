@@ -20,17 +20,21 @@ public static partial class StartupHook
         try
         {
             var run = new MappingJourney(shell, output);
-            if (Environment.GetEnvironmentVariable("RADIMHUB_H2_REOPEN")=="1") await run.VerifyReopenedLayout();
+            if (Environment.GetEnvironmentVariable("RADIMHUB_H21_MODE") is { } h21) await run.VerifyH21(h21);
+            else if (Environment.GetEnvironmentVariable("RADIMHUB_H2_REOPEN")=="1") await run.VerifyReopenedLayout();
             else if (hardening == null) await run.Verify();
             else await run.VerifyHardening();
-            string result=Environment.GetEnvironmentVariable("RADIMHUB_H2_REOPEN")=="1"?"restart-result.json":"result.json";
+            bool restarted = Environment.GetEnvironmentVariable("RADIMHUB_H2_REOPEN")=="1" ||
+                Environment.GetEnvironmentVariable("RADIMHUB_H21_MODE")=="reopen";
+            string result=restarted?"restart-result.json":"result.json";
             File.WriteAllText(Path.Combine(output, result), JsonSerializer.Serialize(new
             {
                 Process = Environment.ProcessPath,
                 Build = typeof(MainForm).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
                 shell.DeviceDpi,
                 Tests = run.Passed,
-                Images = run.Images
+                Images = run.Images,
+                Layout = run.Measurements
             }, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception error)
@@ -67,7 +71,8 @@ public static partial class StartupHook
 
         private static string SessionDirectory(string output)
         {
-            if(Environment.GetEnvironmentVariable("RADIMHUB_H2_REOPEN")!="1")
+            if(Environment.GetEnvironmentVariable("RADIMHUB_H2_REOPEN")!="1" &&
+                Environment.GetEnvironmentVariable("RADIMHUB_H21_MODE")!="reopen")
                 return Path.Combine(output,"session-"+Guid.NewGuid().ToString("N"));
             string directory=File.ReadAllText(Path.Combine(output,"restart-directory.txt"));
             if(!directory.StartsWith("session-",StringComparison.Ordinal) || !Guid.TryParseExact(directory[8..],"N",out _))
@@ -411,7 +416,11 @@ public static partial class StartupHook
                 await Ready(editor, expectProfile: true);
                 TreeNode root = Find<TreeView>(editor, "MappingSourceTree").Nodes.Cast<TreeNode>().Single();
                 root.Expand();
-                root.Nodes.Cast<TreeNode>().Single(n => n.Tag is PathStatistics { Path.LocalName: "product" }).Expand();
+                var record = root.Nodes.Cast<TreeNode>().Single(n => n.Tag is PathStatistics { Path.LocalName: "product" });
+                record.Expand();
+                Check(record.Nodes.Cast<TreeNode>().Single(n => n.Tag is PathStatistics
+                    { Path.Kind: NodeKind.Attribute, Path.LocalName: "code" }).ToolTipText
+                    .Contains("Přiřazeno k · EAN / GTIN", StringComparison.Ordinal), "confirmed revision restores source marker");
                 Click(editor, "MappingRunPreview");
                 await Until(() => Grid(editor, "MappingPreviewRows").RowCount == 18, "dark editor preview");
                 await Capture(editor, "04-editor-tmavy");

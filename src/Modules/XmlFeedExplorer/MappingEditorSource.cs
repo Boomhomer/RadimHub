@@ -11,7 +11,7 @@ internal sealed partial class MappingEditor
     private readonly XmlTreePane _xmlTree;
     private FluentTextBox _search => _xmlTree.Search;
     private readonly FluentButton _assignNode = MappingButton("Přiřadit uzel", "MappingAssignNode", 115);
-    private readonly FluentButton _useTreeRecord = MappingButton("Použít jako záznam", "MappingUseTreeRecord", 145);
+    private ToolStripItem _useTreeRecord = null!;
     private readonly Label _suggestionStatus = ExplorerUi.Label("");
     private ViewerDocument? _sampleDocument;
     private readonly Label _dropHint = ExplorerUi.Label("Přetáhněte uzel na pole. Volná plocha vytvoří nové pole po potvrzení.");
@@ -33,17 +33,19 @@ internal sealed partial class MappingEditor
             if (_xmlTree.StructuralPath(e.Item as TreeNode) is { } node && CanAssign(node))
                 tree.DoDragDrop(node, DragDropEffects.Copy);
         };
-        _useTreeRecord.Click += (_, _) =>
+        _useTreeRecord = tree.ContextMenuStrip!.Items.Add("Použít jako záznam", null, (_, _) =>
         {
             if (_xmlTree.SelectedPath is { Path.Kind: NodeKind.Element } node) ChooseRecord(node.Path.Canonical);
-        };
+        });
         _assignNode.Click += (_, _) =>
         {
             if (_xmlTree.SelectedPath is not { } source || !CanAssign(source)) return;
             if (SelectedTarget() is { } target) Assign(source, target, false);
             else ChooseTarget(source);
         };
-        sourceTabs.TabPages.Add(ExplorerUi.Tab("Strom XML", _xmlTree));
+        var source = ExplorerUi.Tab("Strom XML", _xmlTree);
+        source.Padding = new(0, 4, 0, 0);
+        sourceTabs.TabPages.Add(source);
 
         _suggestions = new("MappingSuggestions", "Návrhy mapování a alternativy", s => s.Id,
         [
@@ -70,16 +72,6 @@ internal sealed partial class MappingEditor
         apply.Click += (_, _) => UseManualPath();
         var namespaces = MappingButton("Jmenné prostory", "MappingNamespaces", 124);
         namespaces.Click += (_, _) => EditNamespaces();
-        var pathRow = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty };
-        pathRow.ColumnStyles.Add(new(SizeType.Percent, 100));
-        pathRow.ColumnStyles.Add(new(SizeType.AutoSize));
-        pathRow.Controls.Add(_manualPath, 0, 0);
-        pathRow.Controls.Add(apply, 1, 0);
-        var recordRow = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty };
-        recordRow.ColumnStyles.Add(new(SizeType.Percent, 100));
-        recordRow.ColumnStyles.Add(new(SizeType.AutoSize));
-        recordRow.Controls.Add(_recordInfo, 0, 0);
-        recordRow.Controls.Add(namespaces, 1, 0);
         _manualPath.Dock = DockStyle.Fill;
         _manualPath.PlaceholderText = "Kanonická cesta nebo /prefix:kořen/prefix:záznam";
         _manualPath.KeyDown += (_, e) =>
@@ -92,19 +84,21 @@ internal sealed partial class MappingEditor
         {
             if (!_fillingRecords && _recordOptions.SelectedItem is Option<RecordProposal> option) ChooseRecord(option.Value.Path);
         };
-        var record = new TableLayoutPanel { ColumnCount = 3, RowCount = 2, AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty };
+        var record = new TableLayoutPanel { ColumnCount = 5, RowCount = 1, AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty };
         record.ColumnStyles.Add(new(SizeType.AutoSize));
         record.ColumnStyles.Add(new(SizeType.Percent, 42));
         record.ColumnStyles.Add(new(SizeType.Percent, 58));
+        record.ColumnStyles.Add(new(SizeType.AutoSize));
+        record.ColumnStyles.Add(new(SizeType.AutoSize));
         record.Controls.Add(ExplorerUi.Label("Záznamová cesta"), 0, 0);
         record.Controls.Add(_recordOptions, 1, 0);
-        record.Controls.Add(pathRow, 2, 0);
-        record.Controls.Add(recordRow, 1, 1);
-        record.SetColumnSpan(recordRow, 2);
+        record.Controls.Add(_manualPath, 2, 0);
+        record.Controls.Add(apply, 3, 0);
+        record.Controls.Add(namespaces, 4, 0);
         return record;
     }
 
-    private Control TargetView()
+    private Control TargetView(Control viewport)
     {
         var actions = ExplorerUi.Actions();
         Action(actions, "Upravit vazbu", "MappingEditBinding", 106, () => EditSelectedBinding(true));
@@ -128,7 +122,40 @@ internal sealed partial class MappingEditor
             if (_dragRow >= 0 && e.RowIndex == _dragRow)
                 e.CellStyle!.BackColor = e.CellStyle.SelectionBackColor = ControlTokens.For(_dark).Raised;
         };
-        return ExplorerUi.Rows((_targetGroup, false), (actions, false), (_targets, true), (_dropHint, false));
+        return ExplorerUi.Rows((_targetGroup, false), (actions, false), (viewport, true), (_dropHint, false));
+    }
+
+    private void RefreshMappedSources()
+    {
+        var sources = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        if (_structure != null && _paths.ContainsKey(_recordPath))
+        {
+            foreach (var binding in _bindings.Values)
+            {
+                var plan = new MappingPlan(_recordPath, _namespaces, [binding]);
+                try
+                {
+                    if (binding.Parameters is { } parameters)
+                    {
+                        var paths = MappingRules.ParameterPaths(plan);
+                        foreach (var parameter in parameters)
+                            Add(paths[parameter.Binding.FieldId], $"{FieldName(binding.FieldId)} · {parameter.Binding.Name}");
+                    }
+                    else Add(MappingRules.FieldPaths(plan)[binding.FieldId], FieldName(binding.FieldId));
+                }
+                catch (Exception error) when (InvalidSyntax(error))
+                {
+                    // A draft selector can be unresolved while its record path or namespaces are being edited.
+                }
+            }
+        }
+        _xmlTree.SetMappedSources(sources);
+
+        void Add(string path, string target)
+        {
+            if (!sources.TryGetValue(path, out var names)) sources.Add(path, names = []);
+            names.Add(target);
+        }
     }
 
     private void ReloadTargetGroups()
@@ -264,7 +291,7 @@ internal sealed partial class MappingEditor
     private void ShowRecord()
     {
         _recordInfo.Text = _paths.TryGetValue(_recordPath, out var row)
-            ? $"{DisplayPath(_recordPath)} · {row.Occurrences:N0} záznamů"
+            ? $"{row.Occurrences:N0} záznamů"
             : _recordPath.Length > 0 ? "Zvolená cesta v této struktuře není doložena." : "Zvolte element opakujícího se záznamu.";
         _recordInfo.Tag = _recordPath;
         _xmlTree.SetRecord(_paths.GetValueOrDefault(_recordPath));

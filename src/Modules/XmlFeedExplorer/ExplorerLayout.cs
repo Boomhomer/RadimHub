@@ -4,7 +4,8 @@ internal sealed record SplitLayout(int FirstPercent, bool HideFirst, bool HideSe
 internal sealed record ColumnLayout(string Key, int Width, bool Visible);
 internal sealed record WorkLayout(Dictionary<string, SplitLayout>? Panels, Dictionary<string, ColumnLayout[]>? Tables,
     int ViewerPageSize = 25, Guid? LibraryFeed = null, RadimHub.XmlFeeds.ComparisonRequest? Analysis = null,
-    AnalyticsPreferences? Analytics = null, LibraryUpdateScope? UpdateScope = null, Dictionary<string, bool>? XmlTreeModes = null);
+    AnalyticsPreferences? Analytics = null, LibraryUpdateScope? UpdateScope = null, Dictionary<string, bool>? XmlTreeModes = null,
+    int MappingLayoutRevision = 0, bool MappingHideMapped = false);
 
 // Each splitter remembers a ratio. The current client area and DPI determine the usable distance.
 internal sealed class ExplorerSplit : SplitContainer
@@ -129,6 +130,8 @@ internal sealed class ExplorerSplit : SplitContainer
 
 internal sealed class ExplorerWorkLayout(Action changed)
 {
+    internal const int MappingWorkAreaPercent = 78;
+    internal const string MappingResultsSplit = "MappingEditorResults";
     private readonly Dictionary<string, SplitLayout> _panels = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ColumnLayout[]> _tables = new(StringComparer.Ordinal);
     private readonly Dictionary<ExplorerSplit, Action> _splitControls = [];
@@ -137,6 +140,7 @@ internal sealed class ExplorerWorkLayout(Action changed)
     private readonly HashSet<XmlTreePane> _trees = [];
     private bool _applying;
     private bool _ready;
+    private bool _hideMapped;
     public int ViewerPageSize { get; private set; } = 25;
 
     public void Load(WorkLayout? data)
@@ -145,16 +149,20 @@ internal sealed class ExplorerWorkLayout(Action changed)
         _tables.Clear();
         _treeModes.Clear();
         foreach (var (key, panel) in data?.Panels?.Take(24) ?? [])
-            if (panel is not null) _panels[key] = panel;
+            if (panel is not null)
+                _panels[key] = key == MappingResultsSplit && data?.MappingLayoutRevision == 0 && panel.FirstPercent < 75
+                    ? panel with { FirstPercent = MappingWorkAreaPercent } : panel;
         foreach (var (key, columns) in data?.Tables?.Take(24) ?? [])
             if (columns is not null) _tables[key] = columns.Where(c => c is not null && !string.IsNullOrEmpty(c.Key)).Take(32).ToArray();
         foreach (var (key, mode) in data?.XmlTreeModes?.Take(8) ?? []) _treeModes[key] = mode;
+        _hideMapped = data?.MappingHideMapped == true;
         ViewerPageSize = data?.ViewerPageSize is 5 or 10 or 15 or 20 or 25 ? data.ViewerPageSize : 25;
         ApplyAll();
         _ready = true;
     }
 
-    public WorkLayout Snapshot() => new(new(_panels), new(_tables), ViewerPageSize, XmlTreeModes: new(_treeModes));
+    public WorkLayout Snapshot() => new(new(_panels), new(_tables), ViewerPageSize, XmlTreeModes: new(_treeModes),
+        MappingLayoutRevision: 1, MappingHideMapped: _hideMapped);
 
     public void SetViewerPageSize(int size)
     {
@@ -168,6 +176,7 @@ internal sealed class ExplorerWorkLayout(Action changed)
         _panels.Clear();
         _tables.Clear();
         _treeModes.Clear();
+        _hideMapped = false;
         ViewerPageSize = 25;
         ApplyAll();
         Changed();
@@ -177,12 +186,19 @@ internal sealed class ExplorerWorkLayout(Action changed)
     {
         if (root is XmlTreePane tree && _trees.Add(tree))
         {
-            tree.SetMode(_treeModes.GetValueOrDefault(tree.Name));
+            ApplyTree(tree);
             tree.ModeChanged += (_, _) =>
             {
                 _treeModes[tree.Name] = tree.SampleMode;
                 Changed();
             };
+            if (tree.CanHideMapped)
+                tree.HideMappedChanged += (_, _) =>
+                {
+                    if (_applying) return;
+                    _hideMapped = tree.HideMapped;
+                    Changed();
+                };
             tree.Disposed += (_, _) => _trees.Remove(tree);
         }
         if (root is ExplorerSplit split && !_splitControls.ContainsKey(split))
@@ -202,6 +218,12 @@ internal sealed class ExplorerWorkLayout(Action changed)
             !_tableControls.ContainsKey(grid))
             BindTable(grid);
         foreach (Control child in root.Controls) Bind(child);
+    }
+
+    private void ApplyTree(XmlTreePane tree)
+    {
+        tree.SetHideMapped(_hideMapped);
+        tree.SetMode(_treeModes.GetValueOrDefault(tree.Name));
     }
 
     private void BindTable(DataGridView grid)
@@ -287,7 +309,7 @@ internal sealed class ExplorerWorkLayout(Action changed)
         _applying = true;
         try
         {
-            foreach (var tree in _trees) tree.SetMode(_treeModes.GetValueOrDefault(tree.Name));
+            foreach (var tree in _trees) ApplyTree(tree);
             foreach (var apply in _splitControls.Values) apply();
             foreach (var apply in _tableControls.Values) apply();
         }

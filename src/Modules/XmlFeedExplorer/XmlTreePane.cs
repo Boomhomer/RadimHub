@@ -14,6 +14,8 @@ internal sealed class XmlTreePane : UserControl
     private readonly FluentComboBox _mode;
     private readonly FluentTextBox _ordinal;
     private readonly FluentCheckBox _hideText;
+    private readonly FluentCheckBox? _hideMapped;
+    private readonly Panel _viewport;
     private readonly Control _sampleTools;
     private readonly Control? _structureSample;
     private readonly Label _sampleStatus = ExplorerUi.Label("");
@@ -38,8 +40,12 @@ internal sealed class XmlTreePane : UserControl
     private sealed record SampleNode(int Index, ViewerValue Node, string? Value, bool Limited);
     private SampleNode[] _samples = [];
     private Dictionary<int, SampleNode[]> _sampleChildren = new();
+    private IReadOnlyDictionary<string, List<string>> _mappedSources = new Dictionary<string, List<string>>();
+    private readonly HashSet<string> _structureContext = new(StringComparer.Ordinal);
+    private bool[] _sampleContext = [];
 
     public TreeView Tree => _tree;
+    public Panel Viewport => _viewport;
     public FluentTextBox Search => _structureSearch;
     public PathStatistics? SelectedPath => StructuralPath(_tree.SelectedNode);
     public PathStatistics? StructuralPath(TreeNode? node) => node?.Tag switch
@@ -49,12 +55,15 @@ internal sealed class XmlTreePane : UserControl
         _ => null
     };
     public bool SampleMode => _mode.SelectedIndex == 1;
+    public bool CanHideMapped => _hideMapped != null;
+    public bool HideMapped => _hideMapped?.Checked == true;
     public bool Busy => _cancel is not null;
     public Task Pending => _reading;
     public event EventHandler? SelectionChanged, ModeChanged, BusyChanged;
+    public event EventHandler? HideMappedChanged;
 
     public XmlTreePane(string prefix, string treeName, Func<NodePath,string> name, Func<NodePath,string> path,
-        FluentTextBox selectedPath, Control? structureSample, CancellationToken lifetime, params Control[] tools)
+        FluentTextBox selectedPath, Control? structureSample, CancellationToken lifetime, bool mapping = false, params Control[] tools)
     {
         Name = prefix + "TreePane";
         Dock = DockStyle.Fill;
@@ -66,6 +75,8 @@ internal sealed class XmlTreePane : UserControl
         _structureSample = structureSample;
         _tree = new() { Dock = DockStyle.Fill, Name = treeName, AccessibleName = "Strom XML",
             HideSelection = false, ShowNodeToolTips = true };
+        _viewport = new() { Dock = DockStyle.Fill, Margin = _tree.Margin };
+        _viewport.Controls.Add(_tree);
         _structureSearch = ExplorerUi.TextBox(prefix + "StructureSearch", maxLength: 256);
         _structureMatches = ExplorerUi.Choice(prefix + "StructureMatches", "Výsledky hledání");
         _ordinal = ExplorerUi.TextBox(prefix + "SampleOrdinal", "1", maxLength: 15);
@@ -108,7 +119,19 @@ internal sealed class XmlTreePane : UserControl
         };
         var actions = ExplorerUi.Actions();
         actions.Controls.Add(_mode);
-        actions.Controls.Add(_hideText);
+        if (mapping)
+        {
+            _hideMapped = new() { Name = prefix + "HideMapped", AutoSize = true, Text = "Skrýt namapované",
+                AccessibleDescription = "Ponechá větve s dosud nenamapovanými elementy nebo atributy." };
+            actions.Controls.Add(_hideMapped);
+            _hideMapped.CheckedChanged += (_, _) =>
+            {
+                UpdateStructureContext();
+                RebuildStructure();
+                HideMappedChanged?.Invoke(this, EventArgs.Empty);
+            };
+        }
+        else actions.Controls.Add(_hideText);
         _hideText.CheckedChanged += (_, _) => RebuildStructure();
         if (structureSample != null)
         {
@@ -134,6 +157,13 @@ internal sealed class XmlTreePane : UserControl
         _tree.ContextMenuStrip = new ContextMenuStrip();
         _tree.ContextMenuStrip.Items.Add("Rozbalit uzel", null, (_, _) => ExpandSelection());
         _tree.ContextMenuStrip.Items.Add("Sbalit vše", null, (_, _) => _tree.CollapseAll());
+        if (mapping)
+        {
+            var hideText = new ToolStripMenuItem("Skrýt text()") { CheckOnClick = true };
+            hideText.CheckedChanged += (_, _) => _hideText.Checked = hideText.Checked;
+            _tree.ContextMenuStrip.Items.Add(hideText);
+            Disposed += (_, _) => _hideText.Dispose();
+        }
         var explore = _tree.ContextMenuStrip.Items.Add("Prozkoumat výskyty této větve", null, (_, _) =>
         {
             _scope = SelectedPath;
@@ -218,10 +248,29 @@ internal sealed class XmlTreePane : UserControl
         _path.ReadOnly = true;
         _path.Dock = DockStyle.Top;
         _path.AccessibleName = "Úplná cesta vybraného uzlu";
-        var rows = new List<(Control, bool)> { (actions, false), (_structureSearch, false), (_structureMatches, false),
-            (_sampleTools, false), (_tree, true), (_path, false) };
+        List<(Control, bool)> rows = mapping ? [(MappingSearchBar(actions), false)] :
+            [(actions, false), (_structureSearch, false)];
+        rows.AddRange([(_structureMatches, false), (_sampleTools, false), (_viewport, true), (_path, false)]);
         if (_structureSample != null) rows.Add((_structureSample, false));
         Controls.Add(ExplorerUi.Rows(rows.ToArray()));
+    }
+
+    private Control MappingSearchBar(FlowLayoutPanel actions)
+    {
+        var tools = actions.Controls.Cast<Control>().ToArray();
+        _structureSearch.Dock = DockStyle.None;
+        actions.Controls.Add(_structureSearch);
+        actions.ClientSizeChanged += (_, _) => Fit();
+        DpiChangedAfterParent += (_, _) => Fit();
+        return actions;
+
+        void Fit()
+        {
+            int width = actions.ClientSize.Width - actions.Padding.Horizontal - _structureSearch.Margin.Horizontal;
+            int available = width - tools.Sum(c => (c.AutoSize ? c.GetPreferredSize(Size.Empty).Width : c.Width)
+                + c.Margin.Horizontal);
+            _structureSearch.Width = Math.Max(0, available >= LogicalToDeviceUnits(130) ? available : width);
+        }
     }
 
     public void SetMode(bool sampleMode)
@@ -229,6 +278,28 @@ internal sealed class XmlTreePane : UserControl
         _restoring = true;
         try { _mode.SelectedIndex = sampleMode ? 1 : 0; }
         finally { _restoring = false; }
+    }
+
+    public void SetHideMapped(bool hide)
+    {
+        if (_hideMapped != null) _hideMapped.Checked = hide;
+    }
+
+    public void SetMappedSources(IReadOnlyDictionary<string, List<string>> sources)
+    {
+        bool pathsChanged = sources.Count != _mappedSources.Count || sources.Keys.Any(path => !_mappedSources.ContainsKey(path));
+        if (!pathsChanged && sources.All(pair => pair.Value.SequenceEqual(_mappedSources[pair.Key]))) return;
+        _mappedSources = sources;
+        if (HideMapped && pathsChanged)
+        {
+            UpdateStructureContext();
+            RebuildStructure();
+        }
+        else
+        {
+            RefreshTooltips(_tree.Nodes);
+            _tree.Invalidate();
+        }
     }
 
     public void SetDocument(IReadOnlyDictionary<string, PathStatistics> paths,
@@ -240,6 +311,7 @@ internal sealed class XmlTreePane : UserControl
         _children.Clear();
         foreach (var group in paths.Values.GroupBy(item => MappingRules.ParentPath(item.Path)))
             _children.Add(group.Key, group.ToArray());
+        UpdateStructureContext();
         _scope = _defaultScope = record ?? RootPath();
         _position = 1;
         _tree.SelectedNode = null;
@@ -316,7 +388,7 @@ internal sealed class XmlTreePane : UserControl
         long position = _position;
         var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
         _cancel = request;
-        _sampleStatus.Text = "Na??t?m uk?zkov? data?";
+        _sampleStatus.Text = "Načítám ukázková data…";
         _reading = Load(_reading);
         BusyChanged?.Invoke(this, EventArgs.Empty);
 
@@ -383,8 +455,16 @@ internal sealed class XmlTreePane : UserControl
         _sampleChildren = _samples.GroupBy(s => s.Node.Parent).ToDictionary(g => g.Key, g => g.ToArray());
     }
 
-    private bool VisibleSample(SampleNode node) => node.Node.Path.Kind != NodeKind.Whitespace &&
-        (!_hideText.Checked || node.Node.Path.Kind != NodeKind.Text);
+    private bool VisibleSample(SampleNode node)
+    {
+        if (!VisibleKind(node.Node.Path.Kind)) return false;
+        if (!HideMapped) return true;
+        if (HiddenSample(node)) return false;
+        return Assignable(node.Node.Path) || node.Node.Parent < 0 || !HiddenSample(_samples[node.Node.Parent]);
+    }
+
+    private bool HiddenSample(SampleNode node) =>
+        _mappedSources.ContainsKey(node.Node.Path.Canonical) && !_sampleContext[node.Index];
 
     private TreeNode MakeSampleNode(SampleNode sample)
     {
@@ -398,7 +478,8 @@ internal sealed class XmlTreePane : UserControl
         else if (!container) caption += "[Prázdná hodnota]";
         var node = new TreeNode(CompactName(sample.Node.Path) + (caption.Length > 0 ? "  ·  " + caption : ""))
         {
-            Tag = sample, ToolTipText = FullPath(sample.Node.Path)
+            Tag = sample, ToolTipText = NodeTooltip(sample.Node.Path,
+                CanHideMapped ? _stats.GetValueOrDefault(sample.Node.Path.Canonical) : null)
         };
         if (_sampleChildren.GetValueOrDefault(sample.Index)?.Any(VisibleSample) == true) node.Nodes.Add("");
         return node;
@@ -406,23 +487,42 @@ internal sealed class XmlTreePane : UserControl
 
     private void RenderSample()
     {
+        int? selected = (_tree.SelectedNode?.Tag as SampleNode)?.Index;
+        var expanded = ExpandedNodes(_tree.Nodes).Select(n => n.Tag).OfType<SampleNode>().Select(n => n.Index).ToArray();
+        _sampleContext = HideMapped ? new bool[_samples.Length] : [];
+        for (int i = _sampleContext.Length - 1; i >= 0; i--)
+        {
+            var value = _samples[i].Node;
+            _sampleContext[i] |= value.BoundaryLimited || IsUnmappedAssignable(value.Path);
+            if (value.Parent >= 0 && _sampleContext[i]) _sampleContext[value.Parent] = true;
+        }
         _tree.BeginUpdate();
         try
         {
             _tree.Nodes.Clear();
-            if (!_sampleChildren.TryGetValue(-1, out var roots)) return;
-            foreach (var root in roots.Where(VisibleSample)) _tree.Nodes.Add(MakeSampleNode(root));
+            if (_sampleChildren.TryGetValue(-1, out var roots))
+                foreach (var root in roots.Where(VisibleSample)) _tree.Nodes.Add(MakeSampleNode(root));
             if (_tree.Nodes.Count > 0)
             {
-                _tree.SelectedNode = _tree.Nodes[0];
                 _tree.Nodes[0].Expand();
+                foreach (int index in expanded)
+                    if (index < _samples.Length && VisibleSample(_samples[index])) FindSampleNode(index)?.Expand();
+                while (selected is int index && index < _samples.Length && !VisibleSample(_samples[index]))
+                {
+                    int parent = _samples[index].Node.Parent;
+                    selected = parent >= 0 ? parent : null;
+                }
+                _tree.SelectedNode = selected is int at && at < _samples.Length ? FindSampleNode(at) ?? _tree.Nodes[0] : _tree.Nodes[0];
             }
             FindStructure();
+            PresentSelection();
         }
         finally { _tree.EndUpdate(); }
     }
 
-    private NodePath? SelectedNodePath() => _tree.SelectedNode?.Tag switch
+    private NodePath? SelectedNodePath() => NodePathOf(_tree.SelectedNode);
+
+    private static NodePath? NodePathOf(TreeNode? node) => node?.Tag switch
     {
         PathStatistics stats => stats.Path, SampleNode sample => sample.Node.Path, _ => null
     };
@@ -447,11 +547,47 @@ internal sealed class XmlTreePane : UserControl
         var node = new TreeNode(CompactName(stats.Path))
         {
             Tag = stats,
-            ToolTipText = $"{ViewerPresentation.Kind(stats.Path.Kind)} · {stats.Occurrences:N0} výskytů · " +
-                $"{stats.Minimum}–{stats.Maximum} na rodiče · {FullPath(stats.Path)}"
+            ToolTipText = NodeTooltip(stats.Path, stats)
         };
         if (_children.TryGetValue(stats.Path.Canonical, out var paths) && paths.Any(VisiblePath)) node.Nodes.Add("");
         return node;
+    }
+
+    private string NodeTooltip(NodePath path, PathStatistics? stats)
+    {
+        string title = stats == null ? FullPath(path) :
+            $"{ViewerPresentation.Kind(path.Kind)} · {stats.Occurrences:N0} výskytů · " +
+            $"{stats.Minimum}–{stats.Maximum} na rodiče · {FullPath(path)}";
+        return _mappedSources.TryGetValue(path.Canonical, out var targets)
+            ? title + "\nPřiřazeno k · " + string.Join(" · ", targets) : title;
+    }
+
+    private void RefreshTooltips(TreeNodeCollection nodes)
+    {
+        foreach (TreeNode node in nodes)
+        {
+            if (NodePathOf(node) is { } path)
+                node.ToolTipText = NodeTooltip(path, _stats.GetValueOrDefault(path.Canonical));
+            RefreshTooltips(node.Nodes);
+        }
+    }
+
+    private static bool Assignable(NodePath path) => path.Kind is NodeKind.Element or NodeKind.Attribute;
+
+    private bool IsUnmappedAssignable(NodePath path) =>
+        Assignable(path) && !_mappedSources.ContainsKey(path.Canonical);
+
+    private void UpdateStructureContext()
+    {
+        _structureContext.Clear();
+        if (!HideMapped || _mappedSources.Count == 0) return;
+        foreach (var item in _stats.Values)
+        {
+            if (!IsUnmappedAssignable(item.Path)) continue;
+            string parent = MappingRules.ParentPath(item.Path);
+            while (_stats.TryGetValue(parent, out var ancestor) && _structureContext.Add(parent))
+                parent = MappingRules.ParentPath(ancestor.Path);
+        }
     }
 
     private static void Copy(string value)
@@ -469,8 +605,17 @@ internal sealed class XmlTreePane : UserControl
         _tree.Indent = LogicalToDeviceUnits(17);
     }
 
-    public bool VisiblePath(PathStatistics stats) => stats.Path.Kind != NodeKind.Whitespace &&
-        (!_hideText.Checked || stats.Path.Kind != NodeKind.Text);
+    private bool VisibleKind(NodeKind kind) => kind != NodeKind.Whitespace && (!_hideText.Checked || kind != NodeKind.Text);
+
+    public bool VisiblePath(PathStatistics stats)
+    {
+        var path = stats.Path;
+        if (!VisibleKind(path.Kind)) return false;
+        if (!HideMapped) return true;
+        return !HiddenPath(path.Canonical) && (Assignable(path) || !HiddenPath(MappingRules.ParentPath(path)));
+    }
+
+    private bool HiddenPath(string path) => _mappedSources.ContainsKey(path) && !_structureContext.Contains(path);
 
     private void FillStructure(TreeNodeCollection nodes, string parent, int offset)
     {
@@ -507,16 +652,16 @@ internal sealed class XmlTreePane : UserControl
     {
         if (SampleMode) { RenderSample(); return; }
         var selected = SelectedPath;
+        var expanded = ExpandedNodes(_tree.Nodes).Select(node => node.Tag).OfType<PathStatistics>().ToArray();
         _tree.BeginUpdate();
         try
         {
             _tree.Nodes.Clear();
             FillStructure(_tree.Nodes, "", 0);
-            if (selected is {} candidate)
-            {
-                if (VisiblePath(candidate)) RevealStructure(candidate);
-                else if (_stats.TryGetValue(MappingRules.ParentPath(candidate.Path), out var parent)) RevealStructure(parent);
-            }
+            foreach (var path in expanded.Where(VisiblePath)) FindStructureNode(path)?.Expand();
+            while (selected != null && !VisiblePath(selected))
+                selected = _stats.GetValueOrDefault(MappingRules.ParentPath(selected.Path));
+            if (selected != null) RevealStructure(selected);
             FindStructure();
             PresentSelection();
         }
@@ -555,6 +700,13 @@ internal sealed class XmlTreePane : UserControl
 
     public void RevealStructure(PathStatistics stats)
     {
+        if (!VisiblePath(stats) || FindStructureNode(stats) is not { } node) return;
+        _tree.SelectedNode = node;
+        node.EnsureVisible();
+    }
+
+    private TreeNode? FindStructureNode(PathStatistics stats)
+    {
         var ancestors = new Stack<PathStatistics>();
         for (var item = stats; ; )
         {
@@ -581,39 +733,60 @@ internal sealed class XmlTreePane : UserControl
             }
             nodes = current.Nodes;
         }
-        if (current == null) return;
-        _tree.SelectedNode = current;
-        current.EnsureVisible();
+        return current;
+    }
+
+    private static IEnumerable<TreeNode> ExpandedNodes(TreeNodeCollection nodes)
+    {
+        foreach (TreeNode node in nodes)
+        {
+            if (!node.IsExpanded || node.Tag is not (PathStatistics or SampleNode)) continue;
+            yield return node;
+            foreach (var child in ExpandedNodes(node.Nodes)) yield return child;
+        }
     }
 
     private void DrawStructureNode(object? sender, DrawTreeNodeEventArgs e)
     {
-        if (e.Node == null || SystemInformation.HighContrast) { e.DrawDefault = true; return; }
+        bool mapped = NodePathOf(e.Node) is { } path && _mappedSources.ContainsKey(path.Canonical);
+        bool highContrast = SystemInformation.HighContrast;
+        if (e.Node == null || highContrast && !mapped) { e.DrawDefault = true; return; }
         var palette = ControlTokens.For(_dark);
         int right = _tree.ClientSize.Width - LogicalToDeviceUnits(8);
         var row = new Rectangle(e.Bounds.X, e.Bounds.Y, Math.Max(0, right - e.Bounds.X), _tree.ItemHeight);
         if (row.Width == 0) return;
         bool selected = (e.State & TreeNodeStates.Selected) != 0;
-        using var fill = new SolidBrush(selected ? palette.Raised : palette.Panel);
+        var background = highContrast ? (selected ? SystemColors.Highlight : SystemColors.Window) :
+            selected ? palette.Raised : palette.Panel;
+        var ink = highContrast ? (selected ? SystemColors.HighlightText : SystemColors.WindowText) : palette.Text;
+        var mappedInk = highContrast ? ink : _dark ? Color.FromArgb(0xA8, 0xE8, 0xB4) : Color.FromArgb(0x20, 0x55, 0x28);
+        using var fill = new SolidBrush(background);
         e.Graphics.FillRectangle(fill, row);
         var stats = e.Node.Tag as PathStatistics;
         var sample = e.Node.Tag as SampleNode;
         string glyph = (stats?.Path.Kind ?? sample?.Node.Path.Kind) switch
         {
-            NodeKind.Element when stats?.Maximum > 1 => "▤",
+            NodeKind.Element when (stats ?? StructuralPath(e.Node))?.Maximum > 1 => "▤",
             NodeKind.Element => "◇", NodeKind.Attribute => "@", NodeKind.Namespace => "↳",
             NodeKind.Text or NodeKind.CData => "·", _ => "○"
         };
         int marker = LogicalToDeviceUnits(21), countWidth = stats == null || row.Width < 105 ? 0 : LogicalToDeviceUnits(66);
         const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
             TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
-        TextRenderer.DrawText(e.Graphics, glyph, _tree.Font, new Rectangle(row.X, row.Y, marker, row.Height),
-            ModuleIdentity.For(XmlFeedExplorerModule.Id).AccentFor(_dark), flags);
-        TextRenderer.DrawText(e.Graphics, e.Node.Text, _tree.Font, new Rectangle(row.X + marker, row.Y,
-            Math.Max(0, row.Width - marker - countWidth), row.Height), palette.Text, flags);
+        int textLeft = row.X;
+        if (mapped)
+        {
+            TextRenderer.DrawText(e.Graphics, "✓", _tree.Font, new Rectangle(textLeft, row.Y, marker, row.Height), mappedInk, flags);
+            textLeft += marker;
+        }
+        TextRenderer.DrawText(e.Graphics, glyph, _tree.Font, new Rectangle(textLeft, row.Y, marker, row.Height),
+            highContrast ? ink : ModuleIdentity.For(XmlFeedExplorerModule.Id).AccentFor(_dark), flags);
+        textLeft += marker;
+        TextRenderer.DrawText(e.Graphics, e.Node.Text, _tree.Font, new Rectangle(textLeft,row.Y,
+            Math.Max(0, right - textLeft - countWidth), row.Height), mapped ? mappedInk : ink, flags);
         if (countWidth > 0 && stats != null)
             TextRenderer.DrawText(e.Graphics, stats.Occurrences.ToString("N0"), _tree.Font,
-                new Rectangle(right-countWidth, row.Y, countWidth, row.Height), palette.Muted, flags | TextFormatFlags.Right);
+                new Rectangle(right-countWidth, row.Y, countWidth, row.Height), highContrast ? ink : palette.Muted, flags | TextFormatFlags.Right);
         if (selected && _tree.Focused) ControlPaint.DrawFocusRectangle(e.Graphics, row);
     }
 
@@ -628,20 +801,24 @@ internal sealed class XmlTreePane : UserControl
     private void Reveal(object? match)
     {
         if (match is StructureMatch { Stats: { } path }) RevealStructure(path);
-        if (match is not SampleMatch sample) return;
+        if (match is not SampleMatch sample || FindSampleNode(sample.Value.Index) is not { } current) return;
+        _tree.SelectedNode = current;
+        current.EnsureVisible();
+    }
+
+    private TreeNode? FindSampleNode(int index)
+    {
         var ancestors = new Stack<int>();
-        for (int i = sample.Value.Index; i >= 0; i = _samples[i].Node.Parent) ancestors.Push(i);
+        for (int i = index; i >= 0; i = _samples[i].Node.Parent) ancestors.Push(i);
         var nodes = _tree.Nodes;
         TreeNode? current = null;
-        while (ancestors.TryPop(out int index))
+        while (ancestors.TryPop(out int part))
         {
-            current = nodes.Cast<TreeNode>().FirstOrDefault(n => n.Tag is SampleNode child && child.Index == index);
-            if (current == null) return;
+            current = nodes.Cast<TreeNode>().FirstOrDefault(n => n.Tag is SampleNode child && child.Index == part);
+            if (current == null) return null;
             if (ancestors.Count > 0) current.Expand();
             nodes = current.Nodes;
         }
-        if (current == null) return;
-        _tree.SelectedNode = current;
-        current.EnsureVisible();
+        return current;
     }
 }

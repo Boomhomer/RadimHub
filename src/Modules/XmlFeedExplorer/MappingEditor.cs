@@ -80,12 +80,14 @@ internal sealed partial class MappingEditor : Form
         ShowInTaskbar = false;
         AutoScaleDimensions = new(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Padding = new(14);
+        Padding = new(10);
         ExplorerUi.FitDialog(this, parent, new Size(790, 630));
         void FitStatus()
         {
             var limit = new Size(Math.Max(275, ClientSize.Width - Padding.Horizontal - 8), 0);
-            _validation.MaximumSize = _status.MaximumSize = _monitorHint.MaximumSize = limit;
+            _status.MaximumSize = _monitorHint.MaximumSize = limit;
+            _recordInfo.MaximumSize = new(limit.Width * 40 / 100, 0);
+            _validation.MaximumSize = new(limit.Width * 60 / 100, 0);
         }
         ClientSizeChanged += (_, _) => FitStatus();
         FitStatus();
@@ -112,18 +114,24 @@ internal sealed partial class MappingEditor : Form
         _targets.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
         _xmlTree = new("Mapping", "MappingSourceTree", ViewerPresentation.ExpandedName,
             p => CanonicalDisplay(p.Canonical,namespaced:true), ExplorerUi.TextBox("MappingSelectedPath"), null, lifetime,
-            _useTreeRecord,_assignNode);
+            mapping: true, tools: [_assignNode]);
         _search.Name = "MappingSourceSearch";
         _xmlTree.BusyChanged += (_, _) => _cancel.Enabled = _work != null || _xmlTree.Busy;
         var split = new ExplorerSplit("MappingEditorSources", Orientation.Vertical, 245, 330, 50);
         split.SetLayout(null);
         split.Panel1.Controls.Add(SourceView());
-        split.Panel2.Controls.Add(TargetView());
-        var vertical = new ExplorerSplit("MappingEditorResults", Orientation.Horizontal, 320, 125, 66);
+        var targetViewport = new Panel { Dock = DockStyle.Fill, Margin = _targets.Margin };
+        targetViewport.Controls.Add(_targets);
+        split.Panel2.Controls.Add(TargetView(targetViewport));
+        AlignMappingAreas(_xmlTree.Viewport, targetViewport);
+        var vertical = new ExplorerSplit(ExplorerWorkLayout.MappingResultsSplit, Orientation.Horizontal, 270, 95,
+            ExplorerWorkLayout.MappingWorkAreaPercent);
         vertical.SetLayout(null);
         vertical.Panel1.Controls.Add(split);
-        _results.TabPages.Add(ExplorerUi.Tab("Náhled hodnot", PreviewView()));
-        _results.TabPages.Add(ExplorerUi.Tab("Strukturální změny", HistoryView()));
+        var previewPage = ExplorerUi.Tab("Náhled hodnot", PreviewView());
+        var historyPage = ExplorerUi.Tab("Strukturální změny", HistoryView());
+        previewPage.Padding = historyPage.Padding = new(8, 4, 8, 4);
+        _results.TabPages.AddRange([previewPage, historyPage]);
         vertical.Panel2.Controls.Add(_results);
 
         var snapshots = new TableLayoutPanel { ColumnCount = 5, RowCount = 1, AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty };
@@ -154,7 +162,7 @@ internal sealed partial class MappingEditor : Form
         vertical.SizeChanged += (_, _) => FitPreview();
         void FitPreview()
         {
-            bool compact = vertical.ClientSize.Height < vertical.LogicalToDeviceUnits(370);
+            bool compact = vertical.ClientSize.Height < vertical.LogicalToDeviceUnits(410);
             if (!compact) showCompactPreview = false;
             vertical.ShowSecond(!compact || showCompactPreview);
             NameToggles();
@@ -166,14 +174,21 @@ internal sealed partial class MappingEditor : Form
         }
         split.PreferenceChanged += (_, _) => NameToggles();
         vertical.PreferenceChanged += (_, _) => NameToggles();
-        var feedName = ExplorerUi.Label(feed.Name);
-        feedName.AccessibleName = "Feed mapovací revize";
         _monitorHint.Name="MappingMonitorHint";
         _monitorHint.Visible=monitor!=null;
         if(monitor!=null)
             _monitorHint.Text=$"Strukturální změna · {StructurePresentation.Kind(monitor.Event.Kind)} · {StructurePresentation.Path(monitor.Event)}"+
                 (monitor.UseCurrent?" · Historický snapshot chybí, otevřen aktuální dostupný kontext.":"");
-        Controls.Add(ExplorerUi.Rows((feedName, false), (_monitorHint,false), (snapshots, false), (RecordView(), false), (_validation, false), (vertical, true), (_status, false), (actions, false)));
+        var summary = new TableLayoutPanel
+        {
+            AutoSize = true, Dock = DockStyle.Top, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty
+        };
+        summary.ColumnStyles.Add(new(SizeType.Percent, 40));
+        summary.ColumnStyles.Add(new(SizeType.Percent, 60));
+        summary.Controls.Add(_recordInfo, 0, 0);
+        summary.Controls.Add(_validation, 1, 0);
+        Controls.Add(ExplorerUi.Rows((_monitorHint,false), (snapshots,false), (RecordView(),false), (summary,false),
+            (vertical,true), (_status,false), (actions,false)));
         _snapshots.SelectedIndexChanged += (_, _) => { if (!_fillingSnapshot) Start(SelectSnapshot); };
         _previousSnapshots.Click += (_, _) => Start(t => LoadSnapshots(_snapshotOffset - SnapshotPage, t));
         _nextSnapshots.Click += (_, _) => Start(t => LoadSnapshots(_snapshotOffset + SnapshotPage, t));
@@ -191,6 +206,49 @@ internal sealed partial class MappingEditor : Form
         Shown += (_, _) => { FitPreview(); Start(t => LoadSnapshots(0, t)); };
         FormClosing += BeforeClose;
         UpdateControls();
+    }
+
+    private void AlignMappingAreas(Panel source, Panel targets)
+    {
+        bool queued = false, applying = false;
+        foreach (var panel in new[] { source, targets })
+        {
+            panel.SizeChanged += QueueAlignment;
+            panel.LocationChanged += QueueAlignment;
+            panel.VisibleChanged += QueueAlignment;
+        }
+        Shown += QueueAlignment;
+        DpiChanged += (_, e) => QueueAlignment(this, e);
+
+        void QueueAlignment(object? sender, EventArgs e)
+        {
+            if (queued || applying || !IsHandleCreated || IsDisposed) return;
+            queued = true;
+            BeginInvoke(() =>
+            {
+                queued = false;
+                if (IsDisposed) return;
+                applying = true;
+                try
+                {
+                    if (source.Visible && targets.Visible)
+                    {
+                        var left = source.RectangleToScreen(source.ClientRectangle);
+                        var right = targets.RectangleToScreen(targets.ClientRectangle);
+                        int top = Math.Max(left.Top, right.Top);
+                        int bottom = Math.Min(left.Bottom, right.Bottom);
+                        if (bottom > top)
+                        {
+                            source.Padding = new(0, top-left.Top, 0, left.Bottom-bottom);
+                            targets.Padding = new(0, top-right.Top, 0, right.Bottom-bottom);
+                            return;
+                        }
+                    }
+                    source.Padding = targets.Padding = Padding.Empty;
+                }
+                finally { applying = false; }
+            });
+        }
     }
 
     protected override bool ProcessCmdKey(ref Message message, Keys key)
@@ -323,6 +381,7 @@ internal sealed partial class MappingEditor : Form
         _paths.Clear();
         foreach (var path in structure?.Paths ?? [])
             if (path.Path.Kind is NodeKind.Element or NodeKind.Attribute) _paths.Add(path.Path.Canonical, path);
+        RefreshMappedSources();
         FillTreeAndCandidates();
         ClearChanges();
         UpdateTargets();
@@ -336,6 +395,7 @@ internal sealed partial class MappingEditor : Form
         _dirty = true;
         ResetPreview();
         _status.Text = "Neuložené změny konceptu.";
+        RefreshMappedSources();
         UpdateTargets();
         UpdateControls();
     }

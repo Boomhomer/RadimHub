@@ -1,5 +1,15 @@
 # XML Feed Explorer – změny
 
+## 0.3.1 – 2026-12-01
+
+- Mapovací editor zarovnává XML strom a tabulku sémantických polí. Kompaktní
+  hlavička a náhled nechávají více místa mapování. Přizpůsobení příček
+  i ostatní nastavení pracovního prostoru se ukládají.
+- Strom označuje uzly použité v aktuálním mapování a v tooltipu uvádí
+  všechna cílová pole a produktové parametry. Volitelný filtr ponechává
+  větve s dosud nenamapovanými potomky.
+  [Technická dokumentace H2.1](../../../docs/XML_FEED_EXPLORER_PHASE_H2_1.md)
+
 ## 0.3.0 – 2026-12-01
 
 - Prohlížeč a mapovací editor sdílejí XML strom se strukturou a ukázkou
