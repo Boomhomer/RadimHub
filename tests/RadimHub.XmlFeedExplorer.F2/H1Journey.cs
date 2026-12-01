@@ -248,6 +248,16 @@ public static partial class StartupHook
             Check(children.Contains(NodeKind.Attribute) && children.Contains(NodeKind.Text), "attribute and helper text nodes are accessible");
             await Until(() => Find<TextBox>(viewer,"ViewerStructureSample").Text == "Ukázka hodnoty", "namespaced element sample");
 
+            Find<TextBox>(viewer,"ViewerStructureSearch").Text = "branches";
+            matches.SelectedIndex = 1;
+            typeof(ComboBox).GetMethod("OnSelectionChangeCommitted",BindingFlags.Instance|BindingFlags.NonPublic)!
+                .Invoke(matches,[EventArgs.Empty]);
+            Check(tree.SelectedNode?.Tag is PathStatistics {Path.LocalName:"branches"},"document branch outside records");
+            tree.ContextMenuStrip!.Items.Cast<ToolStripItem>().Single(i=>i.Text=="Prozkoumat výskyty této větve").PerformClick();
+            await Until(()=>Find<Label>(viewer,"ViewerSampleStatus").Text.Contains("Omezená ukázka",StringComparison.Ordinal) &&
+                tree.Nodes.Count==1 && tree.Nodes[0].Nodes.Count is >0 and <512,"bounded real branch occurrence");
+            Choose(Find<ComboBox>(viewer,"ViewerTreeMode"),"Struktura");
+
             SelectTab(viewer,"ViewerTabs","XML");
             Find<ComboBox>(viewer,"ViewerXmlMode").SelectedIndex = 0;
             var count = Find<ComboBox>(viewer,"ViewerXmlCount");

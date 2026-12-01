@@ -1,5 +1,16 @@
 # XML Feed Explorer – změny
 
+## 0.3.0 – 2026-12-01
+
+- Prohlížeč a mapovací editor sdílejí XML strom se strukturou a ukázkou
+  konkrétních výskytů. Editor používá vyvážené pracovní plochy a ukládá rozložení.
+- Mapování připraví výchozí sémantické schéma při prvním použití. Přiřazení
+  uzlu nabízí vyhledat cílové pole. Opravené sdílené textové pole používá
+  správnou geometrii v obou motivech.
+- Produktové parametry podporují pojmenované vazby s vlastními typy,
+  transformacemi a jednotkami. Kolekce je dostupná v indexu, detailu produktu,
+  porovnání, obohacování a exportu. [Technická dokumentace H2](../../../docs/XML_FEED_EXPLORER_PHASE_H2.md)
+
 ## 0.2.0 – 2026-12-01
 
 - Přidána správa knihovny feedů se zdroji, skupinami, aktualizacemi a historií.

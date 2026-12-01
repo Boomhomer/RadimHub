@@ -1,5 +1,11 @@
 # RadimHub.XmlFeeds
 
+## 0.2.0 – 2026-12-01
+
+Katalog v11 ukládá strukturované parametry v rámci ověřených generací.
+Přidána příprava výchozího schématu, JSON mapovacích profilů v3 a čtení
+pojmenovaných parametrů v detailu, analytice, obohacování a exportu.
+
 ## 0.1.0 – 2026-11-27
 
 První verze katalogu feedů pro .NET 10. Zahrnuje SQLite knihovnu, skupiny a priority zdrojů, konfigurační JSON, DPAPI úložiště, akvizici lokálních, síťových a HTTP zdrojů, ZIP/GZIP, ověření ve workeru a publikaci snapshotů podle SHA-256. [API a omezení](../../docs/XML_FEED_EXPLORER_PHASE_B.md)

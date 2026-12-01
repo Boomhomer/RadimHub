@@ -109,8 +109,9 @@ public static class ExportSources
                             cell.Contributors?.SelectMany(c=>c.Original).ToArray(),
                             Diagnostic:diagnostic.Length==0?null:diagnostic,Provenance:JsonSerializer.Serialize(new{cell.Field,cell.Rule,cell.Edit,cell.Selected,cell.Contributors}))
                         {
-                            Parameters=source?.Cell.Parameters ?? (cell.Contributors?.Any(c=>c.Cell.Parameters!=null)==true
-                                ? cell.Contributors.SelectMany(c=>c.Cell.Parameters??[]).ToArray() : null)
+                            Parameters=source?.Cell.Parameters?.Select(p=>new ExportParameter(p,source.Record)).ToArray() ??
+                                (cell.Contributors?.Any(c=>c.Cell.Parameters!=null)==true ? cell.Contributors.SelectMany(c=>
+                                    (c.Cell.Parameters??[]).Select(p=>new ExportParameter(p,c.Record))).ToArray() : null)
                         };
                         if(spec.InputMode==EnrichmentInputMode.Compare && cell.Input!=null)
                             values[cell.Field.ToString()]=values[cell.Field.ToString()] with {Diagnostic=diagnostic+"; Input="+cell.Input+
@@ -181,7 +182,7 @@ public static class ExportSources
 
     private static ExportValue HistorySide(HistoryValueSide side)=>new(null,Values:side.Interpreted,Original:side.Original,
         Diagnostic:HistorySideDiagnostic(side,false),Provenance:JsonSerializer.Serialize(side),OriginalDiagnostic:HistorySideDiagnostic(side,true))
-        { Parameters=side.Cell.Parameters };
+        { Parameters=side.Cell.Parameters?.Select(p=>new ExportParameter(p,side.Record)).ToArray() };
 
     private static string HistorySideDiagnostic(HistoryValueSide side,bool raw)
     {

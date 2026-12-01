@@ -61,7 +61,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Data.Sqlite": "[10.0.15, 10.0.15]",
-          "RadimHub.XmlProcessing": "[0.1.0, )",
+          "RadimHub.XmlProcessing": "[0.2.0, )",
           "SharpZipLib": "[1.4.2, 1.4.2]",
           "System.Security.Cryptography.ProtectedData": "[10.0.0, 10.0.0]"
         }

@@ -250,6 +250,7 @@ internal static class ModuleDesignTests
                 detail.Save(Path.Combine(directory, $"{name}-{theme}.png"), ImageFormat.Png);
             }
             shell.SetTheme(theme);
+            CheckTextFrames(theme, directory);
             shell.ShowHome();
             Save(shell, "Shell");
             shell.OpenModule("Rozcestnik");
@@ -358,6 +359,49 @@ internal static class ModuleDesignTests
             SendMessage(check.Handle, 0x100, 0x20, 0);
             SendMessage(check.Handle, 0x101, 0x20, 0);
             Check(!check.Checked && radio.Checked, "Keyboard checkbox toggle affected selection state");
+        }
+    }
+
+    private static void CheckTextFrames(HubTheme theme,string directory)
+    {
+        var colors=RadimHub.Controls.ControlTokens.For(theme==HubTheme.Dark);
+        using var form=new Form { ClientSize=new(580,250), BackColor=colors.Panel, ShowInTaskbar=false };
+        var edit=TextBox("Upravitelná hodnota",20);
+        var read=TextBox("Čitelná cesta /Feed/Produkt",70);
+        read.ReadOnly=true;
+        var search=TextBox("",120);
+        search.PlaceholderText="Hledat ve struktuře";
+        var password=TextBox("test-mask-42",170);
+        password.UseSystemPasswordChar=true;
+        form.Show();
+        edit.Select();
+        edit.Select(0,11);
+        Check(edit.Focused && edit.SelectedText=="Upravitelná","native selection and focus in a framed edit");
+        read.Select(0,7);
+        Check(read.SelectedText=="Čitelná","read-only field supports text selection");
+        Check(password.UseSystemPasswordChar && password.Text=="test-mask-42","native password mode preserves the input");
+        using var larger=new Font(edit.Font.FontFamily,12.0f);
+        edit.Font=larger;
+        form.Width-=70;
+        foreach(var box in new[]{edit,read,search,password})
+        {
+            Check(GetWindowRect(box.Handle,out var rect),"native text box window");
+            var client=box.RectangleToScreen(box.ClientRectangle);
+            Check(client.Top>rect.Top && client.Bottom<rect.Bottom && client.Left>rect.Left && client.Right<rect.Right,
+                "editable area lies inside the non-client frame");
+            Check(Math.Abs((client.Top-rect.Top)-(rect.Bottom-client.Bottom))<=1 &&
+                client.Height>=box.Font.Height,"native edit geometry is centered after font and size changes");
+        }
+        using var shot=Capture(form);
+        shot.Save(Path.Combine(directory,$"TextBox-variants-{theme}.png"),ImageFormat.Png);
+
+        RadimHub.Controls.FluentTextBox TextBox(string text,int top)
+        {
+            var value=new RadimHub.Controls.FluentTextBox {Text=text,Left=14,Top=top,Width=500,
+                BackColor=colors.Raised,ForeColor=colors.Text,
+                Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top};
+            form.Controls.Add(value);
+            return value;
         }
     }
     [DllImport("user32.dll")] private static extern nint SendMessage(nint hwnd, uint message, nint w, nint l);

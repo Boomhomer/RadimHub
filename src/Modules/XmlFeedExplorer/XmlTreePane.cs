@@ -153,7 +153,9 @@ internal sealed class XmlTreePane : UserControl
         var copyPath = _tree.ContextMenuStrip.Items.Add("Kopírovat úplnou cestu", null, (_, _) => Copy(_path.Text));
         var copyValue = _tree.ContextMenuStrip.Items.Add("Kopírovat hodnotu", null, (_, _) =>
         {
-            if (_tree.SelectedNode?.Tag is SampleNode { Value: string value }) Copy(value);
+            if (_tree.SelectedNode?.Tag is SampleNode { Value: string value } sample)
+                Copy((sample.Node.BoundaryLimited ? ViewerPresentation.PartialMark : "") +
+                    (sample.Limited ? ViewerPresentation.TruncatedMark : "") + value);
         });
         _tree.ContextMenuStrip.Opening += (_, _) =>
         {
@@ -182,6 +184,7 @@ internal sealed class XmlTreePane : UserControl
         _sampleTools = occurrence;
         _sampleTools.Visible = false;
         _sampleStatus.AutoEllipsis = true;
+        _sampleStatus.Name = prefix + "SampleStatus";
         _sampleStatus.AutoSize = false;
         _sampleStatus.Dock = DockStyle.Fill;
         _sampleStatus.TextAlign = ContentAlignment.MiddleLeft;
@@ -531,8 +534,9 @@ internal sealed class XmlTreePane : UserControl
             var found = _samples.Where(item => VisibleSample(item) &&
                 (Matches(CompactName(item.Node.Path), query) || Matches(FullPath(item.Node.Path), query) ||
                     Matches(item.Value ?? "", query))).Take(SearchResultLimit + 1).ToArray();
-            _structureMatches.Items.Add(found.Length == 0 ? (_fragment?.Limited == true ?
-                "V dostupném výřezu bez shody" : "Ve výskytu chybí hledaný uzel nebo hodnota") :
+            _structureMatches.Items.Add(found.Length == 0 ? (_fragment == null
+                ? (Busy ? "Načítám ukázková data…" : "Ukázka není dostupná.")
+                : _fragment.Limited ? "V dostupném výřezu bez shody" : "Ve výskytu chybí hledaný uzel nebo hodnota") :
                 found.Length > SearchResultLimit ? "Prvních 64 výsledků · upřesněte dotaz" : $"{found.Length} výsledků");
             _structureMatches.Items.AddRange(found.Take(SearchResultLimit).Select(item =>
                 new SampleMatch(item, MakeSampleNode(item).Text)).ToArray());

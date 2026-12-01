@@ -42,6 +42,7 @@ internal static class ProductParameterChecks
         var legacyIndex=await Build(copy,oldRevision.RevisionId);
         catalog.Use(s=>{s.Exec(MappingChecks.DropProductParameterColumns+"PRAGMA user_version=10");return true;});
         catalog=new FeedCatalog(catalog.Root);
+        mapper=new(catalog,worker);
         using(var old=catalog.OpenNavigation(new([copy])))
         {
             var oldRecord=new SearchRecord(legacyIndex.Identity,1);
@@ -119,7 +120,7 @@ internal static class ProductParameterChecks
                     data.RootElement[0].GetProperty("Values")[0].GetDecimal()==12.5m && exported.Rows==1,
                     "structured preview retains item boundaries, unit and type");
                 string? written=format==ExportFormat.Csv
-                    ? TabularInput.Read(await File.ReadAllTextAsync(destination),header:true).Rows.Single()[0]
+                    ? TabularInput.Read(await File.ReadAllTextAsync(destination),separator:options.Delimiter,header:true).Rows.Single()[0]
                     : XlsxInput.Read(destination,XlsxInput.Sheets(destination)[0],header:true).Rows.Single()[0];
                 That(written==cell,"actual export matches the preview");
             }

@@ -42,16 +42,20 @@ internal sealed class ExportProjection(ExportSource source,ExportProfile profile
             string[] values=(field.Raw?value.Original:null)??value.Values??(value.Text==null?[]:[value.Text]);
             if(value.Parameters is { } parameters)
             {
-                var json=parameters.Where(p=>field.Raw || !p.SkipEmpty || p.Original.Length==0 ||
-                    !p.Original.All(string.IsNullOrWhiteSpace))
-                    .Select(p=>JsonSerializer.Serialize(new
+                var json=parameters.Where(item=>field.Raw || !item.Value.SkipEmpty || item.Value.Original.Length==0 ||
+                    !item.Value.Original.All(string.IsNullOrWhiteSpace))
+                    .Select(item=>
                     {
-                        p.Id,p.Name,Values=field.Raw?p.Original.Cast<object>().ToArray():
-                            p.Interpreted.Select(text=>ParameterValue(p.Type,text)).ToArray(),
-                        Type=p.Type.ToString(),p.Unit,p.Original,p.Path,p.Issues,p.UnitValues
-                    },ParameterJson));
+                        var p=item.Value;
+                        return JsonSerializer.Serialize(new
+                        {
+                            p.Id,p.Name,Values=field.Raw?p.Original.Cast<object>().ToArray():
+                                p.Interpreted.Select(text=>ParameterValue(p.Type,text)).ToArray(),
+                            Type=p.Type.ToString(),p.Unit,p.Original,p.Path,p.Issues,p.UnitValues,Source=item.Record
+                        },ParameterJson);
+                    });
                 values=field.Multiple==ExportMultiple.Joined?["["+string.Join(",",json)+"]"]:json.ToArray();
-                var issues=parameters.SelectMany(p=>p.Issues).Distinct(StringComparer.Ordinal).ToArray();
+                var issues=parameters.SelectMany(p=>p.Value.Issues).Distinct(StringComparer.Ordinal).ToArray();
                 if(issues.Length>0) notes.Add(field.Header+": "+string.Join(" · ",issues));
             }
             Budget(values);
