@@ -9,13 +9,14 @@ internal sealed record FeedEdit(Feed Feed, UpdatePolicy Policy, long? Revision, 
 
 internal static class FeedEditor
 {
-    public static FeedEdit? Show(Control owner, FeedEditorData data, bool dark)
+    public static FeedEdit? Show(Control owner, FeedEditorData data, bool dark, ExplorerOperations operations, SourceDraft? initial = null)
     {
         Feed? old = data.State?.Definition;
         var sources = (old?.Sources ?? []).Select(source => new SourceDraft(source)).ToList();
+        if (old is null && initial != null) sources.Add(initial);
         using var dialog = ExplorerUi.Dialog(owner, old is null ? "Registrace XML feedu" : "Úprava XML feedu", new(770, 600));
         dialog.Name = old is null ? "RegisterFeed" : "EditFeedDialog";
-        var name = ExplorerUi.TextBox("FeedName", old?.Name, 256);
+        var name = ExplorerUi.TextBox("FeedName", old?.Name ?? (initial == null ? null : FeedText.ShortLocation(initial.Source)), 256);
         var description = ExplorerUi.TextBox("FeedDescription", old?.Description, 4096, 76);
         var enabled = new FluentCheckBox { AutoSize = true, Text = "Povolit automatické zpracování feedu", Checked = old?.Enabled ?? true };
         var fallback = new FluentCheckBox { AutoSize = true, Text = "Při selhání zkusit další zdroj", Checked = old?.Fallback ?? true };
@@ -45,7 +46,13 @@ internal static class FeedEditor
         var remove = ExplorerUi.Button("Odebrat", "RemoveSource", 84);
         var up = ExplorerUi.Button("Výš", "SourceUp", 58);
         var down = ExplorerUi.Button("Níže", "SourceDown", 58);
-        sourceActions.Controls.AddRange([add, edit, remove, up, down]);
+        var compare = ExplorerUi.Button("Porovnat s primárním…", "CompareDraftSource", 164);
+        sourceActions.Controls.AddRange([add, edit, remove, up, down, compare]);
+        compare.Click += (_, _) =>
+        {
+            if (Selected() is int index && index > 0)
+                SourceComparisonDialog.Show(dialog, operations, old?.Id ?? Guid.Empty, null, sources[0], sources[index], dark);
+        };
         sourceGrid.SelectionUpdated += (_, _) => UpdateActions();
         add.Click += (_, _) => { if (SourceEditor.Show(dialog, null, dark) is { } source) { sources.Add(source); Present(sources.Count - 1); } };
         edit.Click += (_, _) => EditSource();
@@ -85,6 +92,7 @@ internal static class FeedEditor
             edit.Enabled = remove.Enabled = index >= 0;
             up.Enabled = index > 0;
             down.Enabled = index >= 0 && index < sources.Count - 1;
+            compare.Enabled = index > 0;
         }
         Present(sources.Count > 0 ? 0 : -1);
 

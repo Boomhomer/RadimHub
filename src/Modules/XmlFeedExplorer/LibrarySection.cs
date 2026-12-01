@@ -14,7 +14,7 @@ internal sealed class LibrarySection : ExplorerSectionView
     private sealed record StateFilter(UpdateState? State, bool All, bool Attention, string Text);
     private sealed record Row(Guid Id, UpdateState? State, string Name, string Groups, string Kind, string Source,
         DateTimeOffset? Checked, DateTimeOffset? Updated, bool Automatic, string Mode, long? Bytes,
-        long? Records, string Index, string Addresses, bool ConfigurationNeedsAttention,FeedStructureAlert? Structure);
+        long? Records, string Index, string Addresses, bool ConfigurationNeedsAttention,FeedStructureAlert? Structure, bool WaitingForFirst);
 
     private static readonly UpdateOperation[] Operations =
         [UpdateOperation.Check, UpdateOperation.IfChanged, UpdateOperation.Fetch, UpdateOperation.Reindex, UpdateOperation.Full];
@@ -50,7 +50,7 @@ internal sealed class LibrarySection : ExplorerSectionView
         _operations = operations;
         _grid = new("FeedLibraryGrid", "Knihovna XML feedů", row => row.Id,
         [
-            new("Stav", 134, row => FeedText.State(row.State)),
+            new("Stav", 166, row => row.WaitingForFirst ? "Čeká na první stažení" : FeedText.State(row.State)),
             new("Název feedu", 177, row => row.Name),
             new("Skupiny", 136, row => row.Groups),
             new("Typ zdroje", 100, row => row.Kind),
@@ -307,7 +307,7 @@ internal sealed class LibrarySection : ExplorerSectionView
                 feed.LastChecked, feed.LastSuccessfulUpdate, feed.Enabled && feed.Policy.Automatic, feed.Policy.Definition.Mode.ToString(),
                 feed.Snapshot?.Bytes, feed.ActiveRecords, index, string.Join('\n', feed.Sources.Select(FeedText.Location)),
                 !feed.IndexReady || feed.Sources.Any(source => source.ApprovalRequired) || !FeedText.HasUsableSource(feed.Sources, feed.Fallback),
-                feed.StructureAlert);
+                feed.StructureAlert, state is null && feed.Snapshot is null);
         }).Where(row => (filter is null || filter.All || (filter.Attention ? NeedsAttention(row) : filter.State == row.State)) &&
             (keyword.Length == 0 || row.Name.Contains(keyword, StringComparison.CurrentCultureIgnoreCase) ||
              row.Addresses.Contains(keyword, StringComparison.CurrentCultureIgnoreCase)))
@@ -416,9 +416,38 @@ internal sealed class LibrarySection : ExplorerSectionView
         var groups = _library.Groups;
         await Perform(async () =>
         {
-            var edit = FeedEditor.Show(this, new(null, new(new(RadimHub.XmlProcessing.IndexMode.Structural)), groups, []), _dark);
+            var edit = FeedEditor.Show(this, new(null, new(new(RadimHub.XmlProcessing.IndexMode.Structural)), groups, []), _dark, _operations);
             if (edit is not null) await Save(edit);
         });
+    }
+
+    internal async Task<bool> RegisterDocument(Control owner, SourceDraft draft)
+    {
+        if (_busy) return false;
+        bool saved = false;
+        await Perform(async () =>
+        {
+            var library = await _operations.Read(catalog => catalog.ReadLibrary());
+            if (owner.IsDisposed || !owner.Visible || _operations.IsStopping) return;
+            if (library.Feeds.Any(feed => feed.Sources.Any(source => SameLocation(source, draft.Source))))
+            {
+                MessageBox.Show(owner, "Zdroj se stejnou adresou už je v Knihovně. Jeho nastavení lze otevřít v detailu feedu.",
+                    "Registrace dokumentu", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (FeedEditor.Show(owner, new(null, new(new(RadimHub.XmlProcessing.IndexMode.Structural)), library.Groups, []), _dark, _operations, draft) is {} edit)
+            {
+                await Save(edit, owner);
+                saved = true;
+            }
+        });
+        return saved;
+
+        static bool SameLocation(Source a, Source b) => a.Kind == b.Kind &&
+            (a.Kind == SourceKind.Http
+                ? Uri.TryCreate(a.Location, UriKind.Absolute, out var first) && Uri.TryCreate(b.Location, UriKind.Absolute, out var second) &&
+                    first.AbsoluteUri.Equals(second.AbsoluteUri, StringComparison.Ordinal)
+                : Path.TrimEndingDirectorySeparator(a.Location).Equals(Path.TrimEndingDirectorySeparator(b.Location), StringComparison.OrdinalIgnoreCase));
     }
 
     internal Task OpenIssue(Guid feed, string initialTab)
@@ -450,11 +479,38 @@ internal sealed class LibrarySection : ExplorerSectionView
         bool Current() => !_operations.IsStopping && !IsDisposed && Visible && request == _detailRequest;
     }
 
-    private async Task Save(FeedEdit edit)
+    private async Task Save(FeedEdit edit, Control? owner = null)
     {
         await _operations.Change("uložení feedu", scheduler => scheduler.Catalog.ConfigureFeed(edit.Feed, edit.Policy, edit.Revision, edit.Secrets));
         RefreshRequested?.Invoke(this, EventArgs.Empty);
-        if (edit.RunAfter is UpdateOperation operation)
+        owner ??= this;
+        var operation = edit.RunAfter;
+        if (edit.Revision is null)
+        {
+            var details = await _operations.Read(catalog => FeedDetail.Load(catalog, edit.Feed.Id));
+            var saved = details.Editor.State!.Definition;
+            if (!FeedText.HasUsableSource(saved.Sources, saved.Fallback) && saved.Sources.Any(source => source.ApprovalRequired) &&
+                MessageBox.Show(owner, "Feed byl uložen. Chcete otevřít zdroje a zkontrolovat požadovaná schválení?",
+                    "První stažení", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            {
+                if (FeedDetail.Show(owner, _operations, details, _dark, "Zdroje") is {} correction)
+                {
+                    await Save(correction, owner);
+                    if (correction.RunAfter != null) return;
+                }
+                saved = await _operations.Read(catalog => catalog.Load(saved.Id).Definition);
+                RefreshRequested?.Invoke(this, EventArgs.Empty);
+            }
+            if (!FeedText.HasUsableSource(saved.Sources, saved.Fallback))
+            {
+                Notify("Feed byl uložen. Před prvním stažením zkontrolujte schválení a přístup na záložce Zdroje.");
+                return;
+            }
+            if (operation is null && !owner.IsDisposed && !_operations.IsStopping && MessageBox.Show(owner, "Feed byl uložen. Chcete nyní poprvé získat a ověřit XML?",
+                "První stažení", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+                operation = UpdateOperation.IfChanged;
+        }
+        if (operation is {} selected)
         {
             var saved = await _operations.Read(catalog => catalog.Load(edit.Feed.Id).Definition);
             if (!FeedText.HasUsableSource(saved.Sources, saved.Fallback))
@@ -462,11 +518,12 @@ internal sealed class LibrarySection : ExplorerSectionView
                 Notify("Feed byl uložen. Schvalte zdroj nebo doplňte přístupové údaje v jeho konfiguraci.");
                 return;
             }
-            int count = await _operations.Queue(new(Feeds: [edit.Feed.Id]), operation);
-            Notify(count == 0 ? "Feed byl uložen. Fronta teď nepřijala požadavek." : "Feed byl uložen a operace je v Úlohách.");
+            int count = await _operations.Queue(new(Feeds: [edit.Feed.Id]), selected);
+            Notify(count == 0 ? "Feed byl uložen. Fronta teď nepřijala požadavek." :
+                "Požadavek byl zařazen. Průběh najdete v Úlohách, výsledek ve stavu feedu a v jeho Historii.");
             RefreshRequested?.Invoke(this, EventArgs.Empty);
         }
-        else Notify("Feed byl uložen.");
+        else Notify(edit.Revision is null ? "Feed byl uložen a čeká na první stažení. Spusťte ho akcí Aktualizovat." : "Feed byl uložen.");
     }
 
     private async Task Perform(Func<Task> work)

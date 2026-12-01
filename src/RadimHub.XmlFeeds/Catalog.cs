@@ -176,7 +176,7 @@ public sealed partial class FeedCatalog
             if (previous.TryGetValue(src.Id,out var local) && !local.ApprovalRequired &&
                 Pack(local with { SecretId=null }) == Pack(src with { ApprovalRequired=false }))
                 return local;
-            return src with { ApprovalRequired = NeedsApproval(src) || src.ApprovalRequired || local?.ApprovalRequired==true };
+            return src with { ApprovalRequired = true };
         }
         f = f with { Sources = f.Sources.Select(Prepare).ToArray() };
         if (!importing) Policy.Validate(f);

@@ -57,7 +57,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _operations = new(context, _lifetime.Token);
         _operations.ExportProfilesChanged+=(_,_)=>SaveSettings();
         _library = new(_operations,feed=>OpenStructure(feed));
-        _viewer = new(_operations, _lifetime.Token);
+        _viewer = new(_operations, _lifetime.Token, _library.RegisterDocument);
         _mapping = new(_operations, _lifetime.Token, _workLayout);
         _search = new(_operations, _lifetime.Token, (identity,path,occurrence) =>
         {

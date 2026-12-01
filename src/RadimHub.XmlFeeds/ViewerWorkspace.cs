@@ -7,7 +7,7 @@ using Microsoft.Win32.SafeHandles;
 namespace RadimHub.XmlFeeds;
 
 /// <summary>Ad-hoc documents use the feed adapters, with disposable staging and no catalogue registration.</summary>
-public sealed class ViewerWorkspace(FeedCatalog catalog, WorkerClient worker)
+public sealed partial class ViewerWorkspace(FeedCatalog catalog, WorkerClient worker)
 {
     private const long SpaceReserve = 256L << 20;
     private readonly AcquisitionLimits _limits = new() { WorkerTime = TimeSpan.FromMinutes(10) };

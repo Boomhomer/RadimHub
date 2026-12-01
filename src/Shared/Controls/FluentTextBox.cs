@@ -5,7 +5,7 @@ namespace RadimHub.Controls;
 
 // Reserve a non-client frame around the real edit window. Selection, caret,
 // clipboard, IME and horizontal scrolling stay inside the native client area.
-public sealed class FluentTextBox : TextBox, IAccentControl
+public class FluentTextBox : TextBox, IAccentControl
 {
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color Accent { get; set; } = SystemColors.Highlight;

@@ -96,7 +96,7 @@ internal sealed class HttpSource(AcquisitionLimits limits, CopyPolicy copy, Secr
         "2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20"
     }.Select(s => System.Net.IPNetwork.Parse(s)).ToArray();
     private static readonly System.Net.IPNetwork GlobalV6 = System.Net.IPNetwork.Parse("2000::/3");
-    private static bool IsPublic(IPAddress ip)
+    internal static bool IsPublic(IPAddress ip)
     {
         if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
         if (ip.AddressFamily == AddressFamily.InterNetworkV6 && !GlobalV6.Contains(ip)) return false;
@@ -148,12 +148,7 @@ internal sealed class HttpSource(AcquisitionLimits limits, CopyPolicy copy, Secr
         if (s.Auth != Authentication.None || s.PrivateQuery)
             secret = sessionSecret ?? vault?.Get(s.SecretId ?? throw new InvalidDataException("SecretRequired"))
                 ?? throw new InvalidDataException("SecretRequired");
-        var uri = initial;
-        if (s.PrivateQuery)
-        {
-            if (string.IsNullOrEmpty(secret!.Query) && string.IsNullOrEmpty(secret.Path)) throw new InvalidDataException("SecretRequired");
-            uri = new UriBuilder(uri) { Path = secret.Path ?? uri.AbsolutePath, Query = secret.Query ?? "" }.Uri;
-        }
+        var uri = s.PrivateQuery ? ProtectedUri(initial, secret!) : initial;
         using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false,
             MaxResponseHeadersLength = 32, ConnectTimeout = limits.Connect,
             ConnectCallback = (ctx,ct) => Connect(ctx,s,ct) };
@@ -206,5 +201,20 @@ internal sealed class HttpSource(AcquisitionLimits limits, CopyPolicy copy, Secr
             }
         }
         throw new InvalidDataException("RedirectLimit");
+    }
+
+    internal static Uri ProtectedUri(Uri initial, SourceSecret secret)
+    {
+        if (string.IsNullOrEmpty(secret.Query) && string.IsNullOrEmpty(secret.Path)) throw new InvalidDataException("SecretRequired");
+        var builder = new UriBuilder(initial) { Path = secret.Path ?? initial.AbsolutePath, Query = "" };
+        if (string.IsNullOrEmpty(secret.Query)) return builder.Uri;
+        if (!SourceQuery.IsEscaped(secret.Query))
+        {
+            // Older protected settings accepted text that UriBuilder had to encode.
+            builder.Query = secret.Query;
+            return builder.Uri;
+        }
+        var validated = builder.Uri;
+        return new Uri(validated.AbsoluteUri + "?" + secret.Query, new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = true });
     }
 }

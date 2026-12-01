@@ -34,6 +34,7 @@ internal sealed partial class ViewerSection : ExplorerSectionView
     private readonly FluentButton _cancel = ExplorerUi.Button("Zrušit", "ViewerCancel", 80);
     private readonly FluentButton _closeDocument = ExplorerUi.Button("Zavřít dokument", "ViewerCloseDocument", 138);
     private readonly FluentButton _snapshot = ExplorerUi.Button("Snapshot…", "ViewerOpenSnapshot", 100);
+    private readonly FluentButton _register = ExplorerUi.Button("Do knihovny…", "ViewerRegisterSource", 114);
     private readonly FluentButton _fields = ExplorerUi.Button("Sloupce…", "ViewerColumns", 100);
     private readonly FluentButton _first = ExplorerUi.Button("První", "ViewerFirst", 56);
     private readonly FluentButton _previous = ExplorerUi.Button("Předchozí", "ViewerPrevious", 87);
@@ -71,7 +72,7 @@ internal sealed partial class ViewerSection : ExplorerSectionView
     internal event EventHandler? PageSizeChanged;
     internal int RowsPerPage { get; private set; } = ViewerDocument.PageSize;
 
-    public ViewerSection(ExplorerOperations operations, CancellationToken lifetime)
+    public ViewerSection(ExplorerOperations operations, CancellationToken lifetime, Func<Control, SourceDraft, Task<bool>> register)
         : base("Prohlížeč XML", "Struktura dokumentu, záznamy a XML zdroj.", fill: true)
     {
         _operations = operations;
@@ -79,7 +80,24 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         var tools = ExplorerUi.Actions();
         var file = ExplorerUi.Button("Soubor…", "ViewerOpenFile", 92, primary: true);
         var source = ExplorerUi.Button("URL / zdroj…", "ViewerOpenSource", 116);
-        tools.Controls.AddRange([file, source, _snapshot, _toggleTree, _cancel, _closeDocument]);
+        tools.Controls.AddRange([file, source, _snapshot, _register, _toggleTree, _cancel, _closeDocument]);
+        _register.Visible = false;
+        _register.Click += async (_, _) =>
+        {
+            if (_registration is not {} draft) return;
+            long generation = _generation;
+            _register.Enabled = false;
+            try
+            {
+                if (await register(this, draft) && generation == _generation && !_stopping)
+                {
+                    _registration = null;
+                    _register.Visible = false;
+                    _status.Text = "Zdroj je registrovaný v Knihovně.";
+                }
+            }
+            finally { if (!IsDisposed && !_stopping) _register.Enabled = true; }
+        };
         MappingPresentation.Action(tools,"Exportovat…","ViewerExport",110,()=>{if(_exportWork.IsCompleted)_exportWork=ExportDocument();});
         file.Click += (_, _) =>
         {

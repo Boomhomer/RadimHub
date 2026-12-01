@@ -184,7 +184,10 @@ public sealed partial class FeedCatalog
                         created.Add(key);
                         source = source with { SecretId = key };
                     }
-                    bool sensitive = NeedsApproval(source) || source.Auth != Authentication.None || source.PrivateQuery;
+                    // This entry point receives a reviewed local editor draft. Import goes through Save(importing: true).
+                    bool sensitive = NeedsApproval(source) || source.TrustedAddresses is { Length: > 0 } ||
+                        (source.Kind == SourceKind.Http && Uri.TryCreate(source.Location, UriKind.Absolute, out var address) &&
+                            (address.IsLoopback || System.Net.IPAddress.TryParse(address.IdnHost, out var ip) && !HttpSource.IsPublic(ip)));
                     bool changed = !previous.TryGetValue(source.Id, out var old) ||
                         Pack(old with { ApprovalRequired = false }) != Pack(source with { ApprovalRequired = false });
                     return source with { ApprovalRequired = source.ApprovalRequired || (sensitive && changed) };

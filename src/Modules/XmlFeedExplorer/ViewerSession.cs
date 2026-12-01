@@ -8,6 +8,7 @@ internal sealed partial class ViewerSection
     private delegate Task<ViewerDocument> OpenDocument(ViewerWorkspace viewer, Action<AcquisitionProgress> report,
         WorkerProgress progress, CancellationToken cancellation);
     private string _sourceName = "";
+    private SourceDraft? _registration;
 
     private void OpenFile(string file)
     {
@@ -36,7 +37,8 @@ internal sealed partial class ViewerSection
             "Schválení zdroje", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
             return;
         string label = source.Kind == SourceKind.Http ? FeedText.Location(source) : Path.GetFileName(source.Location);
-        StartOpen(label, (viewer, report, live, ct) => viewer.OpenSourceAsync(source, approve, secret, report, live, ct));
+        StartOpen(label, (viewer, report, live, ct) => viewer.OpenSourceAsync(source, approve, secret, report, live, ct),
+            registration: new(source, secret));
     }
 
     private async Task ChooseSnapshot()
@@ -139,7 +141,7 @@ internal sealed partial class ViewerSection
         });
     }
 
-    private void StartOpen(string name, OpenDocument operation, Action? selectRecord = null)
+    private void StartOpen(string name, OpenDocument operation, Action? selectRecord = null, SourceDraft? registration = null)
     {
         if (_stopping || _lifetime.IsCancellationRequested) return;
         if (_operations.Scheduler is null) { _status.Text = "Modul se ještě inicializuje."; return; }
@@ -154,11 +156,11 @@ internal sealed partial class ViewerSection
         _transferProgress = null;
         _status.Text = "Otevírám dokument…";
         EnableNavigation();
-        _opening = OpenAfter(previous, generation, cancellation, _workerProgress, operation, selectRecord);
+        _opening = OpenAfter(previous, generation, cancellation, _workerProgress, operation, selectRecord, registration);
     }
 
     private async Task OpenAfter(Task pending, long generation, CancellationTokenSource cancellation,
-        WorkerProgress live, OpenDocument operation, Action? selectRecord)
+        WorkerProgress live, OpenDocument operation, Action? selectRecord, SourceDraft? registration)
     {
         bool Current() => !_stopping && !IsDisposed && _generation == generation;
         ViewerDocument? document = null;
@@ -173,6 +175,8 @@ internal sealed partial class ViewerSection
                 }, live, token), cancellation.Token, ViewerError);
             if (!Current() || cancellation.IsCancellationRequested) return;
             _current = document;
+            _registration = registration;
+            _register.Visible = registration != null;
             document = null;
             PresentDocument(_current);
             selectRecord?.Invoke();
@@ -215,6 +219,8 @@ internal sealed partial class ViewerSection
     private Task ReleaseDocument()
     {
         _generation++;
+        _registration = null;
+        _register.Visible = false;
         _openCancel?.Cancel();
         _readCancel?.Cancel();
         _openCancel = _readCancel = null;

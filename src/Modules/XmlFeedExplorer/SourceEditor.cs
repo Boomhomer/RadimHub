@@ -15,7 +15,7 @@ internal static class SourceEditor
         var kind = ExplorerUi.Choice("SourceKind", "Typ zdroje");
         kind.Items.AddRange(["Soubor", "Složka", "HTTP / HTTPS"]);
         kind.SelectedIndex = (int)(old?.Kind ?? initial);
-        var path = ExplorerUi.TextBox("SourceLocation", old?.Location);
+        var path = new SourceLocationBox { Name = "SourceLocation", Text = old?.Location ?? "", MaxLength = 8192 };
         var browse = ExplorerUi.Button("Procházet…", "BrowseSource", 110);
         var location = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, AutoSize = true, Margin = Padding.Empty };
         location.ColumnStyles.Add(new(SizeType.Percent, 100));
@@ -115,6 +115,29 @@ internal static class SourceEditor
         };
 
         SourceDraft? result = null;
+        path.SplitPaste = pasted =>
+        {
+            if (!pasted.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
+                !pasted.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) return false;
+            int question = pasted.IndexOf('?');
+            bool parsed = Uri.TryCreate(pasted, UriKind.Absolute, out var url);
+            if (!parsed || url!.UserInfo.Length != 0 || pasted.Contains('#') ||
+                question >= 0 && (url.Scheme != "https" || !SourceQuery.IsEscaped(pasted[(question + 1)..])))
+            {
+                Explain("Zkontrolujte adresu. Je nutná platná URL bez přihlašovacích údajů a fragmentu. Neveřejná query vyžaduje HTTPS a platné kódování.");
+                return true;
+            }
+            if (question < 0) return false;
+            if (MessageBox.Show(dialog, "Vložit veřejnou část adresy do zdroje a parametry do chráněného pole na záložce Citlivé údaje?",
+                "Rozdělit HTTPS adresu", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            {
+                kind.SelectedIndex = (int)SourceKind.Http;
+                path.Text = pasted[..question];
+                privateQuery.Checked = true;
+                query.Text = pasted[(question + 1)..];
+            }
+            return true;
+        };
         save.Click += (_, _) =>
         {
             var media = (SourceKind)kind.SelectedIndex;
@@ -156,8 +179,13 @@ internal static class SourceEditor
                     Explain("Při výměně zadejte všechny údaje vyžadované zvoleným přihlášením a neveřejnou částí adresy.");
                     return;
                 }
+                if (useQuery && query.TextLength > 0 && !SourceQuery.IsEscaped(query.Text))
+                {
+                    Explain("Zadejte parametry v přesném URL kódování za prvním otazníkem.");
+                    return;
+                }
                 secret = new(user.Enabled ? user.Text : null, password.Enabled ? password.Text : null,
-                    token.Enabled ? token.Text : null, query.Enabled ? Empty(query.Text.TrimStart('?')) : null,
+                    token.Enabled ? token.Text : null, query.Enabled ? Empty(query.Text) : null,
                     secretPath.Enabled ? Empty(secretPath.Text) : null);
                 secretId = null;
             }
@@ -177,4 +205,27 @@ internal static class SourceEditor
     private static FluentCheckBox Check(string text, bool value) => new() { Text = text, AutoSize = true, Checked = value };
     private static string? Empty(string value) => value.Length == 0 ? null : value;
     private static string[]? Split(string value) => ExplorerUi.Lines(value) is { Length: > 0 } lines ? lines : null;
+
+    private sealed class SourceLocationBox : FluentTextBox
+    {
+        internal Func<string, bool>? SplitPaste;
+
+        private bool TrySplitPaste()
+        {
+            string value;
+            try { value = Clipboard.GetText().Trim(); }
+            catch (System.Runtime.InteropServices.ExternalException) { return false; }
+            return SplitPaste?.Invoke(value) == true;
+        }
+
+        protected override bool ProcessCmdKey(ref Message message, Keys keyData) =>
+            ((keyData == (Keys.Control | Keys.V) || keyData == (Keys.Shift | Keys.Insert)) && TrySplitPaste()) ||
+            base.ProcessCmdKey(ref message, keyData);
+
+        protected override void WndProc(ref Message message)
+        {
+            if (message.Msg == 0x0302 && TrySplitPaste()) return; // WM_PASTE
+            base.WndProc(ref message);
+        }
+    }
 }

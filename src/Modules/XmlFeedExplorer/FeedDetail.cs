@@ -47,7 +47,7 @@ internal static class FeedDetail
         FeedEdit? result = null;
         edit.Click += (_, _) =>
         {
-            result = FeedEditor.Show(dialog, data.Editor, dark);
+            result = FeedEditor.Show(dialog, data.Editor, dark, operations);
             if (result is not null) dialog.DialogResult = DialogResult.OK;
         };
         refresh.Click += async (_, _) => await Change(() => Task.FromResult("Detail byl obnoven."));
@@ -184,12 +184,18 @@ internal static class FeedDetail
                 (Feed().Fallback ? "Po selhání se zkoušejí podle priority." : "Náhradní zdroje jsou vypnuté."));
             var approve = ExplorerUi.Button("Schválit přístup", "ApproveSource", 144, primary: true);
             var info = ExplorerUi.Button("Podrobnosti zdroje", "SourceDetails", 155);
+            var compare = ExplorerUi.Button("Porovnat s primárním…", "CompareSavedSource", 164);
             var up = ExplorerUi.Button("↑", "DetailSourceUp", 38);
             var down = ExplorerUi.Button("↓", "DetailSourceDown", 38);
             up.AccessibleName = "Zvýšit prioritu zdroje";
             down.AccessibleName = "Snížit prioritu zdroje";
             var rowActions = ExplorerUi.Actions();
-            rowActions.Controls.AddRange([up, down, approve, info]);
+            rowActions.Controls.AddRange([up, down, approve, info, compare]);
+            compare.Click += (_, _) =>
+            {
+                if (grid.SelectedItems.FirstOrDefault() is { Priority: > 1 } row)
+                    SourceComparisonDialog.Show(dialog, operations, Feed().Id, State().Revision, new(Feed().Sources[0]), new(row.Source), dark);
+            };
             void Selected()
             {
                 var row = grid.SelectedItems.FirstOrDefault();
@@ -197,6 +203,7 @@ internal static class FeedDetail
                 info.Enabled = row is not null;
                 up.Enabled = row is { Priority: > 1 };
                 down.Enabled = row != null && row.Priority < Feed().Sources.Length;
+                compare.Enabled = row is { Priority: > 1 };
             }
             Selected();
             grid.SelectionUpdated += (_, _) => Selected();
