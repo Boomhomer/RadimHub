@@ -32,9 +32,13 @@ internal static class FeedEditor
         var sourceGrid = new ExplorerGrid<SourceDraft>("EditSources", "Pořadí zdrojů", s => s.Source.Id,
         [
             new("Typ", 120, s => FeedText.SourceType(s.Source)),
-            new("Cesta nebo URL", 430, s => FeedText.Location(s.Source)),
+            new("Cesta nebo URL", 180, s => FeedText.ShortLocation(s.Source)),
         ]) { MultiSelect = false, ColumnHeadersHeight = 32 };
         foreach (DataGridViewColumn column in sourceGrid.Columns) column.SortMode = DataGridViewColumnSortMode.NotSortable;
+        sourceGrid.CellToolTipTextNeeded += (_, e) =>
+        {
+            if (e.ColumnIndex == 1 && sourceGrid.TryItemAt(e.RowIndex, out var item)) e.ToolTipText = FeedText.Location(item.Source);
+        };
         var sourceActions = ExplorerUi.Actions();
         var add = ExplorerUi.Button("Přidat zdroj", "AddSource", 112, primary: true);
         var edit = ExplorerUi.Button("Upravit", "EditSource", 84);
@@ -84,7 +88,7 @@ internal static class FeedEditor
         }
         Present(sources.Count > 0 ? 0 : -1);
 
-        var sourceHint = ExplorerUi.Label("Pořadí určuje prioritu. Zdroje čekající na schválení najdete v detailu po uložení feedu.");
+        var sourceHint = ExplorerUi.Label("Zdroje jsou alternativní umístění stejných dat. Pořadí určuje prioritu. Schválení je dostupné v detailu feedu.");
         var policy = new FeedPolicyEditor(data.Policy, data.Revisions);
         var tabs = new FluentTabControl { Dock = DockStyle.Fill, AccessibleName = "Konfigurace feedu", Name = "FeedEditorTabs" };
         tabs.TabPages.AddRange([

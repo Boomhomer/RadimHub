@@ -43,6 +43,7 @@ internal static class FeedDetail
         dialog.Controls.Add(ExplorerUi.Rows((tabs, true), (actions, false), (status, false)));
         dialog.CancelButton = close;
         bool busy = false;
+        Guid? selectedSource = null;
         FeedEdit? result = null;
         edit.Click += (_, _) =>
         {
@@ -165,27 +166,59 @@ internal static class FeedDetail
             [
                 new("Priorita", 71, row => $"{row.Priority}"),
                 new("Typ", 100, row => FeedText.SourceType(row.Source)),
-                new("Zdroj", 264, row => FeedText.Location(row.Source)),
+                new("Zdroj", 160, row => FeedText.ShortLocation(row.Source)),
                 new("Přístup", 146, row => row.Source.ApprovalRequired ? "Čeká na schválení" : row.Source.Auth == Authentication.None && !row.Source.PrivateQuery
                     ? "Připraven" : row.Source.SecretId is null ? "Chybí přístupové údaje" : "Uložené ověření"),
                 new("Poslední výsledek", 139, row => row.Attempt is null ? FeedText.Never : FeedText.State(row.Attempt.State)),
                 new("Čas", 145, row => FeedText.Date(row.Attempt?.Ended))
             ]) { MultiSelect = false };
+            foreach (DataGridViewColumn column in grid.Columns) column.SortMode = DataGridViewColumnSortMode.NotSortable;
+            grid.CellToolTipTextNeeded += (_, e) =>
+            {
+                if (e.ColumnIndex == 2 && grid.TryItemAt(e.RowIndex, out var item)) e.ToolTipText = FeedText.Location(item.Source);
+            };
             grid.SetRows(Feed().Sources.Select((source, index) => new SourceRow(source, index + 1,
                 data.Attempts.FirstOrDefault(attempt => attempt.Source == source.Id && attempt.Ended is not null))).ToArray());
-            var hint = ExplorerUi.Label(Feed().Fallback ? "Pořadí určuje prioritu. Při selhání lze zkusit další zdroj." : "Pořadí určuje prioritu. Fallback je vypnutý.");
+            if (selectedSource is Guid selected) grid.SelectId(selected);
+            var hint = ExplorerUi.Label("Zdroje jsou alternativní umístění stejných dat. " +
+                (Feed().Fallback ? "Po selhání se zkoušejí podle priority." : "Náhradní zdroje jsou vypnuté."));
             var approve = ExplorerUi.Button("Schválit přístup", "ApproveSource", 144, primary: true);
             var info = ExplorerUi.Button("Podrobnosti zdroje", "SourceDetails", 155);
+            var up = ExplorerUi.Button("↑", "DetailSourceUp", 38);
+            var down = ExplorerUi.Button("↓", "DetailSourceDown", 38);
+            up.AccessibleName = "Zvýšit prioritu zdroje";
+            down.AccessibleName = "Snížit prioritu zdroje";
             var rowActions = ExplorerUi.Actions();
-            rowActions.Controls.AddRange([approve, info]);
+            rowActions.Controls.AddRange([up, down, approve, info]);
             void Selected()
             {
                 var row = grid.SelectedItems.FirstOrDefault();
                 approve.Enabled = row?.Source.ApprovalRequired == true;
                 info.Enabled = row is not null;
+                up.Enabled = row is { Priority: > 1 };
+                down.Enabled = row != null && row.Priority < Feed().Sources.Length;
             }
             Selected();
             grid.SelectionUpdated += (_, _) => Selected();
+            up.Click += async (_, _) => await MoveSource(-1);
+            down.Click += async (_, _) => await MoveSource(1);
+            async Task MoveSource(int delta)
+            {
+                if (grid.SelectedItems.FirstOrDefault() is not {} row) return;
+                var sources = Feed().Sources.ToArray();
+                int index = row.Priority - 1, target = index + delta;
+                if (target < 0 || target >= sources.Length) return;
+                (sources[index], sources[target]) = (sources[target], sources[index]);
+                selectedSource = row.Source.Id;
+                var feed = Feed() with { Sources = sources };
+                var revision = State().Revision;
+                var policy = data.Editor.Policy;
+                await Change(async () =>
+                {
+                    await operations.Change("změna priority zdrojů", scheduler => scheduler.Catalog.ConfigureFeed(feed, policy, revision));
+                    return "Pořadí zdrojů bylo uloženo.";
+                });
+            }
             static string YesNo(bool flag) => flag ? "Ano" : "Ne";
             static string Addresses(string[]? items) => items is { Length: > 0 } ? string.Join(", ", items) : "Žádné";
             info.Click += (_, _) =>

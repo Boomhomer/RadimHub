@@ -90,6 +90,14 @@ internal static class FeedText
         return uri.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
     }
 
+    public static string ShortLocation(Source source)
+    {
+        if (source.Kind == SourceKind.Http)
+            return Uri.TryCreate(source.Location, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri.IdnHost : Unavailable;
+        string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(source.Location));
+        return name.Length == 0 ? source.Location : name;
+    }
+
     public static bool HasUsableSource(IEnumerable<Source> sources, bool fallback) => (fallback ? sources : sources.Take(1)).Any(source =>
         !source.ApprovalRequired && ((source.Auth == Authentication.None && !source.PrivateQuery) || source.SecretId is not null));
 

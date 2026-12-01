@@ -54,7 +54,7 @@ internal sealed class LibrarySection : ExplorerSectionView
             new("Název feedu", 177, row => row.Name),
             new("Skupiny", 136, row => row.Groups),
             new("Typ zdroje", 100, row => row.Kind),
-            new("Prioritní zdroj", 210, row => row.Source),
+            new("Prioritní zdroj", 160, row => row.Source),
             new("Poslední kontrola", 149, row => FeedText.Date(row.Checked), row => row.Checked),
             new("Úspěšná aktualizace", 163, row => FeedText.Date(row.Updated), row => row.Updated),
             new("Automatika", 92, row => row.Automatic ? "Zapnutá" : "Vypnutá"),
@@ -71,8 +71,9 @@ internal sealed class LibrarySection : ExplorerSectionView
         structureColumn.DisplayIndex=2;
         _grid.CellToolTipTextNeeded+=(_,e)=>
         {
-            if(e.RowIndex>=0 && e.ColumnIndex==structureColumn.Index &&
-                _grid.TryItemAt(e.RowIndex,out var row) && row.Structure is {} alert)
+            if (!_grid.TryItemAt(e.RowIndex, out var row)) return;
+            if (e.ColumnIndex == _grid.Columns["source"]!.Index) e.ToolTipText = row.Addresses.Split('\n')[0];
+            if(e.ColumnIndex==structureColumn.Index && row.Structure is {} alert)
                 e.ToolTipText=$"Nezkontrolované {alert.Unreviewed:N0} · kritické {alert.Critical:N0} · poslední pozorování {FeedText.Date(alert.LastObserved)}";
         };
         _grid.MultiSelect = true;
@@ -302,7 +303,7 @@ internal sealed class LibrarySection : ExplorerSectionView
             return new Row(feed.Id, state, feed.Name, feed.Groups.Length == 0 ? "Bez skupiny" :
                 string.Join(", ", feed.Groups.Select(id => groupNames.GetValueOrDefault(id)).Where(name => name is not null).Order()),
                 source is null ? FeedText.Unavailable : FeedText.SourceType(source),
-                source is null ? FeedText.Unavailable : FeedText.Location(source),
+                source is null ? FeedText.Unavailable : FeedText.ShortLocation(source),
                 feed.LastChecked, feed.LastSuccessfulUpdate, feed.Enabled && feed.Policy.Automatic, feed.Policy.Definition.Mode.ToString(),
                 feed.Snapshot?.Bytes, feed.ActiveRecords, index, string.Join('\n', feed.Sources.Select(FeedText.Location)),
                 !feed.IndexReady || feed.Sources.Any(source => source.ApprovalRequired) || !FeedText.HasUsableSource(feed.Sources, feed.Fallback),
@@ -420,13 +421,22 @@ internal sealed class LibrarySection : ExplorerSectionView
         });
     }
 
-    private async Task OpenDetail(string? initialTab = null)
+    internal Task OpenIssue(Guid feed, string initialTab)
     {
-        if (_busy || _grid.SelectedRows.Count != 1 || _grid.SelectedItems.FirstOrDefault() is not { } row) return;
+        ShowFeed(feed);
+        return OpenDetailFor(feed, initialTab);
+    }
+
+    private Task OpenDetail(string? initialTab = null) =>
+        _grid.SelectedItems is [var row] ? OpenDetailFor(row.Id, initialTab) : Task.CompletedTask;
+
+    private async Task OpenDetailFor(Guid feed, string? initialTab)
+    {
+        if (_busy) return;
         long request = ++_detailRequest;
         try
         {
-            var data = await _operations.Read(catalog => FeedDetail.Load(catalog, row.Id));
+            var data = await _operations.Read(catalog => FeedDetail.Load(catalog, feed));
             if (!Current()) return;
             await Perform(async () =>
             {

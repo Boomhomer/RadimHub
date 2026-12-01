@@ -82,9 +82,11 @@ internal sealed class ExplorerWorkspace : UserControl
         _analysis.WorkspaceChanged+=(_,_)=>UpdatePolling();
         _analysis.Comparison.PreferencesChanged += (_, _) => SaveSettings();
         _tasks = new(_operations);
-        _overview = new(() => Navigate(ExplorerSection.Library),
-            () => { _library.ShowAttention(); Navigate(ExplorerSection.Library); },
-            () => Navigate(ExplorerSection.Tasks),()=>OpenStructure(null));
+        _overview = new(async (feed, tab) =>
+        {
+            Navigate(ExplorerSection.Library);
+            await _library.OpenIssue(feed, tab);
+        }, () => OpenStructure(null));
         _library.RefreshRequested += (_, _) => RequestRefresh();
         _library.GroupChanged += (_, _) => SaveSettings();
         _library.FeedPreferenceChanged += (_, _) => SaveSettings();

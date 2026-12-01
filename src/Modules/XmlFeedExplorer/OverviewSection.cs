@@ -11,16 +11,16 @@ internal sealed class OverviewSection : ExplorerSectionView
     private readonly TableLayoutPanel _metrics = new() { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 4, Margin = new(0, 0, 0, 16) };
     private readonly Label _empty = new() { AutoSize = true, Margin = Padding.Empty };
     private readonly Label _recentTitle;
-    private readonly Label _structure=ExplorerUi.Label("");
-    private readonly FlowLayoutPanel _structureActions=ExplorerUi.Actions();
-    private readonly FlowLayoutPanel _actions = ExplorerUi.Actions();
+    private readonly LinkLabel _structure = new() { AutoSize = true, Name = "OverviewStructureSummary", Margin = new(0, 0, 0, 14) };
+    private readonly Action<Guid, string> _openIssue;
     private readonly TableLayoutPanel _results = new() { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 3, Margin = Padding.Empty };
     private IReadOnlyList<RecentFeedUpdate> _recent = [];
     private ControlTokens _colors = ControlTokens.Dark;
     private bool _dark = true;
 
-    public OverviewSection(Action library, Action attention, Action tasks,Action structure) : base("Přehled", "Stav feedů a poslední výsledky aktualizací.")
+    public OverviewSection(Action<Guid, string> openIssue, Action structure) : base("Přehled", "Stav feedů a poslední výsledky aktualizací.")
     {
+        _openIssue = openIssue;
         string[] captions = ["Registrované feedy", "S aktivní generací", "Aktuální / zastaralé", "Čekají / probíhají"];
         for (int i = 0; i < captions.Length; i++)
         {
@@ -44,25 +44,13 @@ internal sealed class OverviewSection : ExplorerSectionView
         _results.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _results.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _recentTitle = Heading("Poslední výsledky aktualizací");
-        var openLibrary = ExplorerUi.Button("Otevřít knihovnu", "OverviewLibrary", 135, primary: true);
-        var openAttention = ExplorerUi.Button("Vyžaduje pozornost", "OverviewAttention", 154);
-        var openTasks = ExplorerUi.Button("Otevřít úlohy", "OverviewTasks", 115);
-        openLibrary.Click += (_, _) => library();
-        openAttention.Click += (_, _) => attention();
-        openTasks.Click += (_, _) => tasks();
-        _actions.Controls.AddRange([openLibrary, openAttention, openTasks]);
-        var openStructure=MappingPresentation.MappingButton("Strukturální změny","OverviewStructure",142);
-        openStructure.Click+=(_,_)=>structure();
-        _structure.Name="OverviewStructureSummary";
-        _structure.Margin=new(3,8,4,5);
-        _structureActions.Controls.AddRange([openStructure,_structure]);
+        _structure.LinkClicked += (_, _) => structure();
         Append(_metrics);
-        Append(_actions);
-        Append(_structureActions);
+        Append(_structure);
         Append(_recentTitle);
         Append(_results);
         Append(_empty);
-        _metrics.Visible = _recentTitle.Visible = _results.Visible = _empty.Visible = _structureActions.Visible = false;
+        _metrics.Visible = _recentTitle.Visible = _results.Visible = _empty.Visible = _structure.Visible = false;
     }
 
     private void FitMetrics()
@@ -88,7 +76,7 @@ internal sealed class OverviewSection : ExplorerSectionView
         _values[2].Text = $"{snapshot.Current:N0} / {snapshot.Stale:N0}";
         _values[3].Text = $"{queue.Count(item => item.State == UpdateState.Queued):N0} / {queue.Count(item => item.State == UpdateState.Running):N0}";
         _metrics.Visible = true;
-        _structureActions.Visible=snapshot.Structure!=null;
+        _structure.Visible = snapshot.Structure?.Unreviewed > 0;
         if(snapshot.Structure is {} monitor)
             _structure.Text=$"Feedy se změnami {monitor.Feeds:N0}   ·   Nezkontrolované {monitor.Unreviewed:N0}   ·   Kritické {monitor.Critical:N0}";
         _recentTitle.Visible = _results.Visible = snapshot.Recent.Count > 0;
@@ -110,7 +98,17 @@ internal sealed class OverviewSection : ExplorerSectionView
                 feed.AutoSize = false;
                 feed.Dock = DockStyle.Fill;
                 _results.Controls.Add(feed, 0, row);
-                _results.Controls.Add(ResultCell(StateText(result.State)), 1, row);
+                Control state = ResultCell(StateText(result.State));
+                if (result.FeedId != Guid.Empty && result.State is UpdateState.Failed or UpdateState.Unavailable or UpdateState.Review or UpdateState.PendingIndex or UpdateState.Stale)
+                {
+                    state.Dispose();
+                    var link = new LinkLabel { Name = $"OverviewIssue{row}", Text = StateText(result.State),
+                        AccessibleName = $"{StateText(result.State)} · {result.FeedName}", AutoSize = true, Padding = new(10, 7, 10, 7), Margin = Padding.Empty };
+                    link.LinkClicked += (_, _) => _openIssue(result.FeedId,
+                        result.State == UpdateState.Review ? "Aktualizace" : result.State == UpdateState.PendingIndex ? "Indexace" : "Historie");
+                    state = link;
+                }
+                _results.Controls.Add(state, 1, row);
                 _results.Controls.Add(ResultCell($"{result.Ended.ToLocalTime():g}"), 2, row);
             }
             ThemeResults();
@@ -121,13 +119,12 @@ internal sealed class OverviewSection : ExplorerSectionView
     public override void ApplyTheme(ControlTokens colors, bool dark)
     {
         base.ApplyTheme(colors, dark);
-        ExplorerUi.Theme(_actions, dark);
-        ExplorerUi.Theme(_structureActions,dark);
         _colors = colors;
         _dark = dark;
         foreach (Control tile in _metrics.Controls) tile.BackColor = colors.Panel;
         foreach (Label caption in _captions) caption.ForeColor = colors.Muted;
         _empty.ForeColor = colors.Muted;
+        _structure.LinkColor = _structure.ActiveLinkColor = Ink(0xFCD34D, 0x92400E);
         ThemeResults();
     }
 
@@ -155,6 +152,7 @@ internal sealed class OverviewSection : ExplorerSectionView
                 UpdateState.Stale or UpdateState.Review or UpdateState.PendingIndex => Ink(0xFDE68A, 0x854D0E),
                 _ => _colors.Muted
             };
+            if (state is LinkLabel link) link.LinkColor = link.ActiveLinkColor = state.ForeColor;
         }
     }
 
