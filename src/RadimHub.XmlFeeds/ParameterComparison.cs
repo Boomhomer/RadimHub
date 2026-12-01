@@ -27,8 +27,9 @@ internal static class ParameterComparisonRules
             var effective=sources.ToArray();
             var values=new ComparisonPayload?[sources.Length];
             var excluded=new ComparisonCell?[sources.Length];
-            bool matching=group.All(item=>item.Parameter.Type==sample.Type && item.Parameter.Unit==sample.Unit &&
-                item.Parameter.PhysicalTarget==sample.PhysicalTarget);
+            string? mismatch=group.Any(item=>item.Parameter.Type!=sample.Type)?"ParameterType":
+                group.Any(item=>item.Parameter.PhysicalTarget!=sample.PhysicalTarget)?"ParameterTarget":
+                group.Any(item=>item.Parameter.Unit!=sample.Unit)?"ParameterUnit":null;
             for(int i=0;i<sources.Length;i++)
             {
                 var parameter=entries.GetValueOrDefault(i);
@@ -40,10 +41,10 @@ internal static class ParameterComparisonRules
                     string[] text=request.Raw?parameter.Original:parameter.Interpreted;
                     ComparisonValueState? state=parameter.Original.Length==0?ComparisonValueState.Missing:
                         parameter.Original.All(string.IsNullOrWhiteSpace)?ComparisonValueState.Empty:
-                        !matching || !request.Raw && parameter.Issues.Length>0?ComparisonValueState.Incomparable:null;
+                        mismatch!=null || !request.Raw && parameter.Issues.Length>0?ComparisonValueState.Incomparable:null;
                     if(state is { } invalid)
                         excluded[i]=new(sources[i].Feed,invalid,text,parameter.Original,
-                            !matching?"ParameterTypeOrUnit":string.Join(" · ",parameter.Issues),parameter.Unit);
+                            mismatch??string.Join(" · ",parameter.Issues),parameter.Unit);
                     else
                         values[i]=new([],new()
                         {
@@ -73,7 +74,9 @@ internal static class ParameterComparisonRules
             var items=data[i]?.Parameters;
             var state=Coverage(i)??(items==null?ComparisonValueState.Missing:Summarize(comparisons.Select(p=>p.Cells[i].State)));
             return new ComparisonCell(source.Feed,state,ParameterText.Values(items,request.Raw),ParameterText.Values(items,true),
-                data[i]?.ParametersLimited==true?"Limited":legacy[i]?"LegacyParameterCollection":null)
+                data[i]?.ParametersLimited==true?"Limited":legacy[i]?"LegacyParameterCollection":
+                comparisons.Select(p=>p.Cells[i].Diagnostic).FirstOrDefault(d=>!string.IsNullOrEmpty(d)),
+                Conditional:comparisons.Any(p=>p.Cells[i].Conditional))
                 { Parameters=items };
         }).ToArray();
         return new(field.Id,field.Name,Summarize(comparisons.Select(p=>p.State).Concat(collections.Select(c=>c.State))),

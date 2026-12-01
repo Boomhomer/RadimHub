@@ -33,7 +33,11 @@ public enum MappingMode { Structure, Preview, Extract }
 public sealed record MappingRequest(string Hash,MappingMode Mode,MappingPlan? Plan=null,int PreviewCount=5,bool Samples=false,
     int SubtreeBudget=512*1024,int OutputBudget=128*1024*1024,long[]? PreviewOccurrences=null);
 public sealed record FieldIssue(Guid FieldId,string Reason,long Records);
-public sealed record MappingCounts(long Records,long Emitted,FieldIssue[] Issues);
+public sealed record MappingCounts(long Records,long Emitted,FieldIssue[] Issues)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public FieldIssue[]? ParameterIssues {get;init;}
+}
 public sealed record RecordProposal(string Path,double Confidence,string Reason);
 
 public static class MappingRules

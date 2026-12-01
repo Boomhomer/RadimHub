@@ -135,6 +135,7 @@ public sealed partial class WorkerClient
             var paths=new List<PathStatistics>();
             var keys=new HashSet<string>(StringComparer.Ordinal);
             var errors=new Dictionary<(Guid,string),long>();
+            var parameterErrors=new Dictionary<(Guid,string),long>();
             long emitted=0,progress=0,structureBytes=0,nodes=0;
             var fields=request.Plan?.Fields??[];
             while (true)
@@ -161,6 +162,16 @@ public sealed partial class WorkerClient
                                 var key=(f.FieldId,code);
                                 errors[key]=errors.GetValueOrDefault(key)+1;
                             }
+                            if(f.Parameters is {} parameters)
+                                for(int j=0;j<parameters.Length;j++)
+                                {
+                                    var parameter=parameters[j];
+                                    foreach (var code in ProductParameterLimits.DiagnosticIssues(parameter,value.Parameters![j]))
+                                    {
+                                        var key=(parameter.Binding.FieldId,code);
+                                        parameterErrors[key]=parameterErrors.GetValueOrDefault(key)+1;
+                                    }
+                                }
                         }
                         await Queue.Writer.WriteAsync(row,ct).ConfigureAwait(false);
                         break;
@@ -203,6 +214,15 @@ public sealed partial class WorkerClient
                             end.Counts.Issues.Length==errors.Count);
                         foreach(var issue in end.Counts.Issues)
                             Check(errors.Remove((issue.FieldId,issue.Reason),out var count) && count==issue.Records);
+                        if(end.Counts.ParameterIssues is {} nested)
+                        {
+                            Check(nested.Length==parameterErrors.Count);
+                            foreach(var issue in nested)
+                                Check(parameterErrors.Remove((issue.FieldId,issue.Reason),out var count) && count==issue.Records);
+                        }
+                        else if(parameterErrors.Count!=0)
+                            end=end with {Counts=end.Counts with {ParameterIssues=parameterErrors.Select(p=>
+                                new FieldIssue(p.Key.Item1,p.Key.Item2,p.Value)).ToArray()}};
                         foreach(var entry in paths)
                         {
                             string parent=MappingRules.ParentPath(entry.Path);

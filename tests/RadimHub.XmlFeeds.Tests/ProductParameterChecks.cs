@@ -78,6 +78,23 @@ internal static class ProductParameterChecks
         That(absent.Single(p=>p.Id==blank.Binding.FieldId).Original.Length==0,"missing differs from an observed empty parameter");
         That(search.RecordValues(pin).Rows.Count(r=>r.Field==gallery.Id && r.Interpreted)==2,
             "ordinary multi-value gallery remains intact");
+        var advisoryPlan=plan with {Fields=plan.Fields.Select(f=>f.Parameters==null?f:f with
+        {
+            Parameters=selected.Select(p=>p.Binding.FieldId==boolean.Binding.FieldId
+                ?p with {Binding=p.Binding with {Type=Interpretation.Number}}:p).ToArray()
+        }).ToArray()};
+        using (var snapshot=await acquirer.OpenSnapshotAsync(entry.Hash))
+        {
+            await using var scan=worker.Map(snapshot,new(entry.Hash,MappingMode.Preview,advisoryPlan,2));
+            await foreach (var _ in scan.Records.ReadAllAsync()) { }
+            var diagnostics=(await scan.Completion).Footer.Counts;
+            That(diagnostics.Issues.Length==0 && diagnostics.ParameterIssues is { } warnings &&
+                warnings.Contains(new(voltage.Binding.FieldId,"ParameterUnitUnverified",1)) &&
+                warnings.Contains(new(boolean.Binding.FieldId,"TransformFailed",1)), "R03 separate verified parameter totals");
+        }
+        var advisory=await mapper.PreviewEditorAsync(feed,entry.AcquisitionId!.Value,profile.Id,advisoryPlan,[gtin.Id],[1,2]);
+        That(advisory.Proof!=null && advisory.Records[0].Record.Fields[1].Parameters!
+            .Any(p=>p.Issues.Contains("TransformFailed")), "optional parameter issues preserve detail and do not invalidate preview");
 
         await Acquire(feed,path,Xml("12,5V","t"));
         var updated=await Build(feed,signed.RevisionId,first.Identity.GenerationId);
@@ -89,7 +106,7 @@ internal static class ProductParameterChecks
         var independent=selected.Select(p=>p with { Binding=p.Binding with { FieldId=Guid.NewGuid() } }).ToArray();
         var otherPlan=plan with {Fields=plan.Fields.Select(f=>f.Parameters==null?f:f with {Parameters=independent}).ToArray()};
         var otherMap=await Sign(secondFeed,otherEntry,otherProfile,otherPlan);
-        await Build(secondFeed,otherMap.RevisionId);
+        var otherGeneration=await Build(secondFeed,otherMap.RevisionId);
         await using(var compare=catalog.Compare(new(new([feed,secondFeed]),[gtin.Id],[parameters.Id])))
         {
             var row=compare.Page(identity:"000042").Rows.Single();
@@ -101,8 +118,36 @@ internal static class ProductParameterChecks
                 compared.Count(p=>p.Name=="Typ článku")==4,
                 "comparison pairs explicit verified meanings and keeps unpaired duplicate names independent");
         }
+        var differentTarget=otherPlan with {Fields=otherPlan.Fields.Select(f=>f.Parameters==null?f:f with
+        {
+            Parameters=independent.Select(p=>p.ComparisonKey!="battery-length"?p:p with
+            {
+                Unit="cm",Binding=p.Binding with {Normalization=new(new(PhysicalQuantity.Length,"cm"),[new(UnitSourceKind.Inline)])}
+            }).ToArray()
+        }).ToArray()};
+        var differentRevision=await Sign(secondFeed,otherEntry,otherProfile,differentTarget);
+        var newTargetIndex=await index.BuildAsync(secondFeed,new(IndexMode.Semantic,RevisionId:differentRevision.RevisionId,
+            Trigram:true,KeyFields:[gtin.Id]));
+        catalog.ActivateGeneration(newTargetIndex.Identity,otherGeneration.Identity.GenerationId);
+        await using(var compare=catalog.Compare(new(new([feed,secondFeed]),[gtin.Id],[parameters.Id])))
+        {
+            var row=compare.Page(identity:"000042").Rows.Single();
+            var lengthDifference=compare.Detail(row.Cursor).Fields.Single().Parameters!.Single(p=>p.Name=="Délka");
+            That(lengthDifference.State==ComparisonValueState.Incomparable &&
+                lengthDifference.Cells.All(c=>c.Diagnostic=="ParameterTarget"), "R02 distinct targets are incomparable");
+        }
 
         var input=new EnrichmentInput(["EAN"],[["000042"]],[]);
+        await using(var automatic=catalog.Enrich(input,new(Guid.NewGuid(),"Parametry",new([feed]),[new(0,gtin.Id)],
+            [new(parameters.Id)],[feed],EnrichmentStrategy.NoConflict)))
+        {
+            var row=automatic.Page().Rows.Single();
+            That(row.Cells.Single().Values.Length==0,"R01 single unverified collection is never auto-selected");
+            var candidate=automatic.Candidates(row.Key,parameters.Id).Single();
+            automatic.Edit(row.Position,parameters.Id,candidate.Cursor);
+            That(automatic.Page().Rows.Single().Cells.Single() is {Edit:EnrichmentEdit.Candidate, Conditional:true,
+                Selected.Cell.Parameters: {Length:>0}}, "explicit manual choice keeps evidence and diagnostic");
+        }
         await using(var run=catalog.Enrich(input,new(Guid.NewGuid(),"Parametry",new([feed]),[new(0,gtin.Id)],
             [new(parameters.Id)],[feed],EnrichmentStrategy.Priority)))
         {

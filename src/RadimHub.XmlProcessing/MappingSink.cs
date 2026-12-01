@@ -25,6 +25,8 @@ public sealed class MappingSink : IXmlEventSink
     private readonly HashSet<XName> interesting=[];
     private readonly XmlNamespaceManager namespaces=new(new NameTable());
     private readonly Dictionary<(Guid,string),long> issues=[];
+    private readonly Dictionary<(Guid,string),long> parameterIssues=[];
+    private readonly Dictionary<Guid,ProductParameter> parameters;
     private readonly bool fallback;
     private readonly List<string>[] values;
     private readonly List<XObject>?[] unitNodes;
@@ -43,6 +45,7 @@ public sealed class MappingSink : IXmlEventSink
         this.request=request;
         this.emit=emit;
         selectors=MappingRules.Compile(request.Plan!);
+        parameters=request.Plan!.Fields.SelectMany(f=>f.Parameters??[]).ToDictionary(p=>p.Binding.FieldId);
         foreach (var (prefix,uri) in request.Plan!.Namespaces) namespaces.AddNamespace(prefix,uri);
         foreach (var step in selectors.SelectMany(s=>s.Steps))
         {
@@ -193,11 +196,12 @@ public sealed class MappingSink : IXmlEventSink
                 foreach(var proof in proofs)
                     Retain(160+(proof.Component?.Length??0)+proof.Declared.Sum(s=>s.Length+8)+
                         (proof.InlineChange?.Original?.Length??0)+(proof.InlineChange?.Transformed?.Length??0));
-            foreach (var issue in fields[i].Issues)
+            bool nested=parameters.TryGetValue(fields[i].FieldId,out var parameter);
+            var totals=nested?parameterIssues:issues;
+            foreach (var issue in parameter!=null?ProductParameterLimits.DiagnosticIssues(parameter,fields[i]):fields[i].Issues)
             {
-                var key=(selectors[i].Owner,issue);
-                if (selectors[i].Owner != fields[i].FieldId) continue;
-                issues[key]=issues.GetValueOrDefault(key)+1;
+                var key=(fields[i].FieldId,issue);
+                totals[key]=totals.GetValueOrDefault(key)+1;
             }
             values[i].Clear();
             unitNodes[i]?.Clear();
@@ -253,5 +257,8 @@ public sealed class MappingSink : IXmlEventSink
         return root!;
     }
 
-    public MappingCounts Counts => new(records,emitted,issues.Select(p=>new FieldIssue(p.Key.Item1,p.Key.Item2,p.Value)).ToArray());
+    public MappingCounts Counts => new(records,emitted,issues.Select(p=>new FieldIssue(p.Key.Item1,p.Key.Item2,p.Value)).ToArray())
+    {
+        ParameterIssues=parameterIssues.Count==0?null:parameterIssues.Select(p=>new FieldIssue(p.Key.Item1,p.Key.Item2,p.Value)).ToArray()
+    };
 }

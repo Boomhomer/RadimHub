@@ -158,6 +158,9 @@ public sealed class EnrichmentSession : IAsyncDisposable
             if(parameters && counts.Count(n=>n>0)>1 && compared.State!=ComparisonValueState.Equal) conflict=true;
             bool evidence=complete && !compared.ParametersLimited && !counts.Any(n=>n>1) && compared.Cells.All(c=>c.Diagnostic!="Limited" &&
                 c.State is not (ComparisonValueState.Unindexed or ComparisonValueState.Incomparable));
+            if(parameters)
+                evidence&=!compared.Conditional && compared.Cells.All(c=>c.State!=ComparisonValueState.Unknown &&
+                    (c.Parameters?.All(p=>p.Issues.Length==0)??true));
             var candidates=Enumerable.Range(0,sources.Length).Where(i=>counts[i]==1 && payloads[i]!=null &&
                 (Usable(compared.Cells[i]) || parameters && compared.Cells[i].Parameters is { } items &&
                     items.Any(p=>p.Original.Length>0))).Select(i=>lookup.Candidate(spec.Field,spec.Raw,i,group.MemberIds[i],group.Ordinals[i],
@@ -174,8 +177,7 @@ public sealed class EnrichmentSession : IAsyncDisposable
                 if(strategy==EnrichmentStrategy.SelectedSource) selected=candidates.FirstOrDefault(c=>
                     c.Record.Identity.FeedId==(priority.Length>0?priority[0]:Guid.Empty));
                 else if(strategy==EnrichmentStrategy.Priority) selected=candidates.FirstOrDefault(c=>priority.Contains(c.Record.Identity.FeedId));
-                else if(strategy==EnrichmentStrategy.NoConflict && ((!conflict && evidence) ||
-                    parameters && complete && candidates.Length==1 && counts.Count(n=>n>0)==1)) selected=candidates[0];
+                else if(strategy==EnrichmentStrategy.NoConflict && !conflict && evidence) selected=candidates[0];
                 else if(strategy==EnrichmentStrategy.Agreement && unanimous) selected=candidates[0];
             }
             string[] values=selected?.Cell.Values??[];
@@ -274,11 +276,14 @@ public sealed class EnrichmentSession : IAsyncDisposable
             {
                 if(id<1) throw new ArgumentOutOfRangeException(nameof(candidate));
                 var chosen=ReadCandidates(row.Key,field,id-1,1,cancellation).SingleOrDefault(c=>c.Cursor==id)??throw new KeyNotFoundException("EnrichmentCandidate");
-                if(!Usable(chosen.Cell) && !(chosen.Cell.State==ComparisonValueState.Empty &&
+                bool manualParameter=chosen.Cell.Parameters is {Length:>0} && chosen.Cell.Values.Length>0;
+                if(!Usable(chosen.Cell) && !manualParameter && !(chosen.Cell.State==ComparisonValueState.Empty &&
                     (chosen.Coverage&(QualityValueCoverage.Unknown|QualityValueCoverage.Truncated|QualityValueCoverage.Omitted))==0))
                     throw new InvalidOperationException("EnrichmentCandidateUnusable");
-                edit=original with {Values=chosen.Cell.Values,Selected=chosen,Contributors=null,Conditional=chosen.Cell.Conditional,
-                    Complete=(chosen.Coverage&(QualityValueCoverage.Unknown|QualityValueCoverage.Truncated|QualityValueCoverage.Omitted))==0,
+                edit=original with {Values=chosen.Cell.Values,Selected=chosen,Contributors=null,
+                    Conditional=chosen.Cell.Conditional || manualParameter && chosen.Cell.Parameters!.Any(p=>p.Issues.Length!=0),
+                    Complete=(chosen.Coverage&(QualityValueCoverage.Unknown|QualityValueCoverage.Truncated|QualityValueCoverage.Omitted))==0 &&
+                        chosen.Cell.Diagnostic!="Limited",
                     Edit=EnrichmentEdit.Candidate,Rule="ManualCandidate"};
             }
             else

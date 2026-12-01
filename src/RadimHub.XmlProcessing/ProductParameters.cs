@@ -37,7 +37,10 @@ public static class ProductParameterLimits
 
     public static ProductParameterValue Describe(ProductParameter definition, string path, FieldValues values) =>
         new(definition.Binding.FieldId, definition.Binding.Name, path, definition.Binding.Type, definition.Unit,
-            values.Original, values.Interpreted, definition.Unit.Length>0 && definition.Binding.Normalization==null
-                ? [..values.Issues,"ParameterUnitUnverified"] : values.Issues, definition.SkipEmpty, values.UnitValues,
+            values.Original, values.Interpreted, DiagnosticIssues(definition,values), definition.SkipEmpty, values.UnitValues,
             definition.ComparisonKey,definition.Binding.Normalization?.Target);
+
+    public static string[] DiagnosticIssues(ProductParameter definition,FieldValues values) =>
+        definition.Unit.Length>0 && definition.Binding.Normalization==null && values.Interpreted.Any(v=>!string.IsNullOrWhiteSpace(v))
+            ? [..values.Issues,"ParameterUnitUnverified"] : values.Issues;
 }

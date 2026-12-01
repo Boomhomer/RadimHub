@@ -431,6 +431,10 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
             "AssumedUnit"=>"ruční předpoklad, výchozí nebo přepsaná jednotka", "PriceBasis"=>"chybí měna, daňový nebo množstevní základ",
             "PriceMismatch"=>"jiný základ ceny", "InvalidNumber"=>"neplatné nebo nepřesné číslo", "Limited"=>"hodnoty jsou omezené",
             "DifferenceOverflow"=>"rozdíl je mimo rozsah", "ZeroReference" or "ZeroGroup"=>"nulový základ pro procenta",
+            "ParameterType"=>"parametry mají odlišný datový typ",
+            "ParameterUnit"=>"parametry uvádějí odlišné jednotky",
+            "ParameterTarget"=>"parametry mají odlišný cíl normalizace",
+            "ParameterUnitUnverified"=>"jednotka parametru nebyla ověřena",
             "InputsPartial"=>"část záznamů feedu zbývá ověřit", _=>"neúplný údaj"
         }):"");
 
