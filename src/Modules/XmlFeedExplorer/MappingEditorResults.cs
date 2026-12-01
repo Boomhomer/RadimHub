@@ -285,10 +285,8 @@ internal sealed partial class MappingEditor
     private void ThemeSourceAndResults(bool dark)
     {
         var colors = ControlTokens.For(dark);
-        _tree.BackColor = colors.Panel;
-        _tree.ForeColor = colors.Text;
+        _xmlTree.UseTheme(dark);
         _status.ForeColor = colors.Muted;
-        _sourceHint.ForeColor = colors.Muted;
         _dropHint.ForeColor = colors.Muted;
         _suggestions.UseTheme(dark);
         _previewRows.UseTheme(dark);

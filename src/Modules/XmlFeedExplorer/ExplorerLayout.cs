@@ -4,7 +4,7 @@ internal sealed record SplitLayout(int FirstPercent, bool HideFirst, bool HideSe
 internal sealed record ColumnLayout(string Key, int Width, bool Visible);
 internal sealed record WorkLayout(Dictionary<string, SplitLayout>? Panels, Dictionary<string, ColumnLayout[]>? Tables,
     int ViewerPageSize = 25, Guid? LibraryFeed = null, RadimHub.XmlFeeds.ComparisonRequest? Analysis = null,
-    AnalyticsPreferences? Analytics = null, LibraryUpdateScope? UpdateScope = null);
+    AnalyticsPreferences? Analytics = null, LibraryUpdateScope? UpdateScope = null, Dictionary<string, bool>? XmlTreeModes = null);
 
 // Each splitter remembers a ratio. The current client area and DPI determine the usable distance.
 internal sealed class ExplorerSplit : SplitContainer
@@ -133,6 +133,8 @@ internal sealed class ExplorerWorkLayout(Action changed)
     private readonly Dictionary<string, ColumnLayout[]> _tables = new(StringComparer.Ordinal);
     private readonly Dictionary<ExplorerSplit, Action> _splitControls = [];
     private readonly Dictionary<DataGridView, Action> _tableControls = [];
+    private readonly Dictionary<string, bool> _treeModes = new(StringComparer.Ordinal);
+    private readonly HashSet<XmlTreePane> _trees = [];
     private bool _applying;
     private bool _ready;
     public int ViewerPageSize { get; private set; } = 25;
@@ -141,16 +143,18 @@ internal sealed class ExplorerWorkLayout(Action changed)
     {
         _panels.Clear();
         _tables.Clear();
+        _treeModes.Clear();
         foreach (var (key, panel) in data?.Panels?.Take(24) ?? [])
             if (panel is not null) _panels[key] = panel;
         foreach (var (key, columns) in data?.Tables?.Take(24) ?? [])
             if (columns is not null) _tables[key] = columns.Where(c => c is not null && !string.IsNullOrEmpty(c.Key)).Take(32).ToArray();
+        foreach (var (key, mode) in data?.XmlTreeModes?.Take(8) ?? []) _treeModes[key] = mode;
         ViewerPageSize = data?.ViewerPageSize is 5 or 10 or 15 or 20 or 25 ? data.ViewerPageSize : 25;
         ApplyAll();
         _ready = true;
     }
 
-    public WorkLayout Snapshot() => new(new(_panels), new(_tables), ViewerPageSize);
+    public WorkLayout Snapshot() => new(new(_panels), new(_tables), ViewerPageSize, XmlTreeModes: new(_treeModes));
 
     public void SetViewerPageSize(int size)
     {
@@ -163,6 +167,7 @@ internal sealed class ExplorerWorkLayout(Action changed)
     {
         _panels.Clear();
         _tables.Clear();
+        _treeModes.Clear();
         ViewerPageSize = 25;
         ApplyAll();
         Changed();
@@ -170,6 +175,16 @@ internal sealed class ExplorerWorkLayout(Action changed)
 
     public void Bind(Control root)
     {
+        if (root is XmlTreePane tree && _trees.Add(tree))
+        {
+            tree.SetMode(_treeModes.GetValueOrDefault(tree.Name));
+            tree.ModeChanged += (_, _) =>
+            {
+                _treeModes[tree.Name] = tree.SampleMode;
+                Changed();
+            };
+            tree.Disposed += (_, _) => _trees.Remove(tree);
+        }
         if (root is ExplorerSplit split && !_splitControls.ContainsKey(split))
         {
             void Apply() => split.SetLayout(_panels.GetValueOrDefault(split.Key));
@@ -272,6 +287,7 @@ internal sealed class ExplorerWorkLayout(Action changed)
         _applying = true;
         try
         {
+            foreach (var tree in _trees) tree.SetMode(_treeModes.GetValueOrDefault(tree.Name));
             foreach (var apply in _splitControls.Values) apply();
             foreach (var apply in _tableControls.Values) apply();
         }

@@ -17,7 +17,9 @@ internal sealed partial class ViewerSection : ExplorerSectionView
     private readonly ExplorerSplit _split = new("ViewerSplit", Orientation.Vertical, 150, 270, 28);
     private readonly FluentButton _toggleTree = ExplorerUi.Button("Skrýt strom", "ViewerToggleTree", 122);
     private readonly FluentComboBox _pageSize = ViewerChoice("ViewerPageSize", "Počet záznamů na stránku");
-    private readonly TreeView _tree = new() { Dock = DockStyle.Fill, Name = "ViewerStructure", AccessibleName = "Struktura XML", HideSelection = false, ShowNodeToolTips = true };
+    private readonly XmlTreePane _xmlTree;
+    private TreeView _tree => _xmlTree.Tree;
+    private readonly FluentTextBox _sample = ExplorerUi.TextBox("ViewerStructureSample");
     private readonly TreeView _detail = new() { Dock = DockStyle.Fill, Name = "ViewerDetail", AccessibleName = "Obsah záznamu", HideSelection = false };
     private readonly FluentTabControl _tabs = new() { Dock = DockStyle.Fill, Name = "ViewerTabs", AccessibleName = "Zobrazení dokumentu" };
     private readonly FluentComboBox _candidates = ViewerChoice("ViewerRecordPath", "Cesta k záznamu");
@@ -121,23 +123,19 @@ internal sealed partial class ViewerSection : ExplorerSectionView
             _readCancel?.Cancel();
             _xmlCancel?.Cancel();
             _sampleCancel?.Cancel();
+            _xmlTree?.Cancel();
         };
 
-        var structure = ConfigureStructure();
-        structure.Padding = new(0, 0, 4, 0);
-        _path.ReadOnly = true;
-        _path.Dock = DockStyle.Top;
-        _path.AccessibleName = "Úplná cesta vybraného uzlu";
-        _tree.BeforeExpand += (_, e) => ExpandStructure(e.Node);
-        _tree.AfterSelect += (_, e) => SelectPath(e.Node?.Tag as PathStatistics);
-        _tree.NodeMouseClick += (_, e) => { if (e.Button == MouseButtons.Right) _tree.SelectedNode = e.Node; };
-        _tree.ContextMenuStrip = MakeStructureMenu();
-        _tree.KeyDown += (_, e) =>
-        {
-            if (e.Control && e.KeyCode == Keys.C && _tree.SelectedNode?.Tag is PathStatistics value)
-            { e.SuppressKeyPress = true; Copy(FullPath(value.Path)); }
-        };
-        _split.Panel1.Controls.Add(structure);
+        _sample.ReadOnly = true;
+        _sample.Dock = DockStyle.Fill;
+        _sample.AccessibleName = "Ukázková hodnota prvního výskytu uzlu";
+        _sample.PlaceholderText = "Ukázka prvního výskytu";
+        _xmlTree = new("Viewer", "ViewerStructure", CompactName, FullPath, _path, _sample, lifetime);
+        _xmlTree.Padding = new(0, 0, 4, 0);
+        _xmlTree.SelectionChanged += (_, _) => SelectPath(_xmlTree.SelectedPath);
+        _xmlTree.BusyChanged += (_, _) => EnableNavigation();
+        AddStructureActions(_tree.ContextMenuStrip!);
+        _split.Panel1.Controls.Add(_xmlTree);
         _split.Panel2.Controls.Add(_tabs);
         _tabs.TabPages.AddRange([ConfigureTable(), ConfigureDetail(), ConfigureXml(), ConfigureStatistics()]);
         _tabs.SelectedIndexChanged += (_, _) => RenderActive();
@@ -333,12 +331,13 @@ internal sealed partial class ViewerSection : ExplorerSectionView
 
     protected override bool ProcessCmdKey(ref Message message, Keys key)
     {
-        if (key == Keys.Escape && (_openCancel is not null || _readCancel is not null || _xmlCancel is not null || _sampleCancel is not null))
+        if (key == Keys.Escape && (_openCancel is not null || _readCancel is not null || _xmlCancel is not null || _sampleCancel is not null || _xmlTree.Busy))
         {
             _openCancel?.Cancel();
             _readCancel?.Cancel();
             _xmlCancel?.Cancel();
             _sampleCancel?.Cancel();
+            _xmlTree.Cancel();
             return true;
         }
         return base.ProcessCmdKey(ref message, key);
@@ -366,7 +365,7 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         _previous.Enabled = ready && _firstRow > 1;
         _next.Enabled = _record is not null && _firstRow + RowsPerPage <= _record.Occurrences;
         _jump.Enabled = _ordinal.Enabled = ready;
-        _cancel.Enabled = _openCancel is not null || _readCancel is not null || _xmlCancel is not null || _sampleCancel is not null;
+        _cancel.Enabled = _openCancel is not null || _readCancel is not null || _xmlCancel is not null || _sampleCancel is not null || _xmlTree.Busy;
         _closeDocument.Enabled = _current is not null || _openCancel is not null;
     }
 
@@ -375,7 +374,8 @@ internal sealed partial class ViewerSection : ExplorerSectionView
         _dark = dark;
         ExplorerUi.Theme(Content, dark);
         base.ApplyTheme(colors, dark);
-        _tree.BackColor = _detail.BackColor = colors.Panel;
+        _xmlTree.UseTheme(dark);
+        _detail.BackColor = colors.Panel;
         _status.ForeColor = _pageLabel.ForeColor = _xmlLabel.ForeColor = colors.Muted;
         _xml.ApplyTheme(colors, dark);
     }

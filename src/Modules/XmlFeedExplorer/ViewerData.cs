@@ -11,8 +11,7 @@ internal sealed partial class ViewerSection
 
     private void ResetDocument()
     {
-        _tree.Nodes.Clear();
-        ResetStructureSearch();
+        _xmlTree.SetDocument(new Dictionary<string, PathStatistics>(), null);
         ResetXmlPage();
         _detail.Nodes.Clear();
         _detailValue.Clear();
@@ -54,12 +53,13 @@ internal sealed partial class ViewerSection
         foreach (var stats in document.Structure.OrderBy(stats => stats.Path.Canonical.Length))
             _displayPaths.Add(stats.Path.Canonical,
                 _displayPaths.GetValueOrDefault(MappingRules.ParentPath(stats.Path), "") + "/" + ViewerPresentation.ExpandedName(stats.Path));
-        _tree.BeginUpdate();
-        FillStructure(_tree.Nodes, "", 0);
-        var root = _children[""].First(item => item.Path.Kind == NodeKind.Element);
-        RevealStructure(root);
-        _tree.SelectedNode?.Expand();
-        _tree.EndUpdate();
+        _xmlTree.SetDocument(_stats, (path, ordinal, token) => Task.Run<ViewerFragment?>(() =>
+            document.ReadPage(path, ordinal, 1, token).FirstOrDefault(), token));
+        if (!_xmlTree.SampleMode)
+        {
+            _xmlTree.RevealStructure(_children[""].First(item => item.Path.Kind == NodeKind.Element));
+            _tree.SelectedNode?.Expand();
+        }
         _document.Text = ViewerPresentation.Short(_sourceName, 124) + $"  ·  {FeedText.Bytes(document.Profile.Bytes)}  ·  {document.Encoding}";
         var proposals = MappingRules.Propose(document.Structure).Where(proposal => _stats[proposal.Path].Maximum > 1).Take(24).ToArray();
         _candidates.Items.AddRange(proposals.Select(proposal =>
@@ -97,64 +97,43 @@ internal sealed partial class ViewerSection
         return names.Count == 0 ? "." : (relative is null ? "/" : "") + string.Join("/", names);
     }
 
-    private TreeNode StructureNode(PathStatistics stats)
-    {
-        var node = new TreeNode(CompactName(stats.Path))
-            { Tag = stats, ToolTipText = $"{ViewerPresentation.Kind(stats.Path.Kind)} · {stats.Occurrences:N0} výskytů · {FullPath(stats.Path)}" };
-        if (_children.TryGetValue(stats.Path.Canonical, out var paths) && paths.Any(VisiblePath)) node.Nodes.Add("");
-        return node;
-    }
-
-    private void ExpandStructure(TreeNode? node)
-    {
-        if (node?.Tag is not PathStatistics stats || node.Nodes.Count != 1 || node.Nodes[0].Tag is not null) return;
-        node.Nodes.Clear();
-        FillStructure(node.Nodes, stats.Path.Canonical, 0);
-    }
-
     private void SelectPath(PathStatistics? stats)
     {
         _selectedPath = stats;
-        _path.Text = stats is null ? "" : FullPath(stats.Path);
-        ReadSample(stats);
+        ReadSample(_xmlTree.SampleMode ? null : stats);
         if (_tabs.SelectedIndex == 3) RenderStatistics();
     }
 
-    private ContextMenuStrip MakeStructureMenu()
+    private void AddStructureActions(ContextMenuStrip menu)
     {
-        var menu = new ContextMenuStrip();
         var record = menu.Items.Add("Použít jako cestu k záznamům", null, (_, _) =>
         {
-            if (_selectedPath is { Path.Kind: NodeKind.Element } stats)
-            {
-                _tabs.SelectedIndex = 0;
-                SetRecord(stats);
-            }
+            if (_selectedPath is not { Path.Kind: NodeKind.Element } stats) return;
+            _tabs.SelectedIndex = 0;
+            SetRecord(stats);
         });
         var preview = menu.Items.Add("Náhled prvního výskytu", null, (_, _) =>
         {
             if (_selectedPath is { } stats) Read(stats, 1, 1, 1, previewOnly: true);
         });
-        menu.Items.Add("Kopírovat název", null, (_, _) => { if (_selectedPath is { } stats) Copy(CompactName(stats.Path)); });
-        menu.Items.Add("Kopírovat úplnou cestu", null, (_, _) => Copy(_path.Text));
         var copySample = menu.Items.Add("Kopírovat ukázkovou hodnotu", null, (_, _) =>
         {
             if (_sampleCopy != null) Copy(_sampleCopy, allowEmpty: true);
         });
-        menu.Opening += (_, e) =>
+        menu.Opening += (_, _) =>
         {
-            e.Cancel = _selectedPath is null;
             record.Enabled = _selectedPath?.Path.Kind == NodeKind.Element;
-            preview.Enabled = _current is not null;
+            preview.Visible = copySample.Visible = !_xmlTree.SampleMode;
+            preview.Enabled = _selectedPath != null;
             copySample.Enabled = _sampleCopy != null;
         };
-        return menu;
     }
 
     private void SetRecord(PathStatistics stats)
     {
         ResetXmlPage();
         _record = stats;
+        _xmlTree.SetRecord(stats);
         _selectedRecord = null;
         _inspection = null;
         _firstRow = 1;
@@ -539,7 +518,7 @@ internal sealed partial class ViewerSection
         foreach (var pair in _aliases.Take(40)) Line(pair.Value, pair.Key);
         if (_aliases.Count > 40) Line("Zobrazeno", $"40 z {_aliases.Count:N0} jmenných prostorů");
         group = "Časté cesty";
-        foreach (var path in document.Structure.Where(VisiblePath).OrderByDescending(stats => stats.Occurrences).Take(18))
+        foreach (var path in document.Structure.Where(_xmlTree.VisiblePath).OrderByDescending(stats => stats.Occurrences).Take(18))
             Line(CompactPath(path.Path), $"{path.Occurrences:N0} výskytů");
         _statistics.SetRows(rows.ToArray());
     }

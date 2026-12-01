@@ -54,6 +54,7 @@ public static partial class StartupHook
         public async Task Verify()
         {
             await OpenShell();
+            await FirstEditor();
             await Schema();
             await Editor();
             await LaterSnapshot();
@@ -95,10 +96,28 @@ public static partial class StartupHook
         private Task<Acquisition> Acquire() => new FeedAcquirer(_scheduler.Catalog,
             new WorkerClient(Path.Combine(AppContext.BaseDirectory, "XmlWorker", "RadimHub.XmlWorker.exe"))).AcquireAsync(_feed);
 
+        private async Task FirstEditor()
+        {
+            Select(Grid(_screen, "MappingFeeds"), 0, "Ateliér Orion · svítidla");
+            await DriveModal(_screen, "MappingOpenEditor", "MappingEditor", async editor =>
+            {
+                await Until(() => Grid(editor, "MappingTargets").RowCount == 39, "defaults before visiting schema management");
+                await Until(() => Find<Button>(editor, "MappingAnalyze").Enabled, "snapshot ready");
+                Click(editor, "MappingAnalyze");
+                await Until(() => Find<ComboBox>(editor, "MappingRecordCandidates").Items.Count > 0, "record candidates");
+                Choose(Find<ComboBox>(editor, "MappingRecordCandidates"), "/catalog/product");
+                SelectTab(editor, "MappingSourceTabs", "Návrhy vazeb");
+                await Until(() => HasRow(Grid(editor, "MappingSuggestions"), 0, "EAN / GTIN"), "EAN alias in first editor");
+                var discard = Answer("Zavřít editor", 6);
+                Click(editor, "MappingCloseEditor");
+                await discard;
+            });
+            Passed.Add("Clean catalogue populates 39 targets and proposes EAN before opening schema management");
+        }
+
         private async Task Schema()
         {
             SelectTab(_screen, "MappingTabs", "Sémantické schéma");
-            Click(_screen, "MappingSeedSchema");
             var groups = Grid(_screen, "MappingSchemaGroups");
             await Until(() => groups.RowCount == 10 && Grid(_screen, "MappingSchemaFields").RowCount == 4, "product schema seed");
             await DriveModal(_screen, "MappingAddGroup", "MappingSchemaGroupDialog", form =>
@@ -137,8 +156,6 @@ public static partial class StartupHook
             Select(Grid(_screen, "MappingFeeds"), 0, "Ateliér Orion · svítidla");
             await DriveModal(_screen, "MappingOpenEditor", "MappingEditor", async editor =>
             {
-                await Ready(editor, expectProfile: false);
-                Click(editor, "MappingAnalyze");
                 await Ready(editor, expectProfile: true);
                 var candidate = Find<ComboBox>(editor, "MappingRecordCandidates");
                 Choose(candidate, "/catalog/product ·");
@@ -147,14 +164,13 @@ public static partial class StartupHook
                 var tree = Find<TreeView>(editor, "MappingSourceTree");
                 Choose(Find<ComboBox>(editor, "MappingTargetGroup"), "Identifikace");
                 search.Text = "code";
-                Drop(tree.Nodes.Cast<TreeNode>().Single(n => n.Tag is PathStatistics { Path.Kind: NodeKind.Attribute, Path.LocalName: "code" }),
+                Drop(Reveal(editor, "@code"),
                     Select(targets, 1, "EAN / GTIN"), targets);
                 Check(HasRow(targets, 3, "@code"), "attribute drag and drop");
 
                 Choose(Find<ComboBox>(editor, "MappingTargetGroup"), "Základní informace");
                 search.Text = "name";
-                Drop(tree.Nodes.Cast<TreeNode>().Single(n => n.Tag is PathStatistics p && p.Path.LocalName == "name" &&
-                    n.Text == "/catalog/product/name"), Select(targets, 1, "Název"), targets);
+                Drop(Reveal(editor, "name"), Select(targets, 1, "Název"), targets);
                 Check(HasRow(targets, 3, "ns1:name"), "namespace-aware element drag and drop");
                 SelectTab(editor, "MappingSourceTabs", "Návrhy vazeb");
                 var suggestions = Grid(editor, "MappingSuggestions");
@@ -165,7 +181,7 @@ public static partial class StartupHook
                 SelectTab(editor, "MappingSourceTabs", "Strom XML");
                 Choose(Find<ComboBox>(editor, "MappingTargetGroup"), "Média");
                 search.Text = "image";
-                Drop(tree.Nodes.Cast<TreeNode>().Single(n => n.Tag is PathStatistics { Path.LocalName: "image" }),
+                Drop(Reveal(editor, "{urn:radimhub:synthetic-f4}image"),
                     Select(targets, 1, "Galerie obrázků"), targets);
                 Choose(Find<ComboBox>(editor, "MappingTargetGroup"), "Základní informace");
                 Select(targets, 1, "Název");
@@ -194,7 +210,7 @@ public static partial class StartupHook
                 });
                 Check(HasRow(targets, 3, "ns1:parameters/ns1:parameter[ns1:key='Barva']/ns1:value[last()]"), "manual predicate and last");
                 search.Text = "ref";
-                var reference = tree.Nodes.Cast<TreeNode>().Single(n => n.Tag is PathStatistics { Path.LocalName: "ref" });
+                var reference = Reveal(editor, "ref");
                 var zone = Find<Label>(editor, "MappingNewFieldDropZone");
                 await DriveModal(() => Drop(reference, zone, new Point(30, 10)), "MappingSemanticFieldDialog", field =>
                 {
@@ -320,7 +336,7 @@ public static partial class StartupHook
         private static string Xml(string title) => "<catalog xmlns:p='urn:radimhub:synthetic-f4'>" +
             string.Concat(Enumerable.Range(1, 10).Select(i =>
                 $"<p:product code='{i + 40:000000}'><p:{title}>  lampa A{i}  </p:{title}><p:brand>Ateliér Orion</p:brand>" +
-                "<p:ref>Orion</p:ref><p:images><p:image>obrazek-01.png</p:image><p:image>obrazek-02.png</p:image></p:images>" +
+                $"<p:EAN>{i + 40:000000}</p:EAN><p:ref>Orion</p:ref><p:images><p:image>obrazek-01.png</p:image><p:image>obrazek-02.png</p:image></p:images>" +
                 "<p:parameters><p:parameter><p:key>Barva</p:key><p:value>Modrá</p:value><p:value>Jantarová</p:value>" +
                 "</p:parameter></p:parameters></p:product>")) + "</catalog>";
 
@@ -346,6 +362,16 @@ public static partial class StartupHook
                 combo.Items[n]?.ToString()?.StartsWith(text, StringComparison.Ordinal) == true, -1);
             Check(index >= 0, "choice " + text);
             combo.SelectedIndex = index;
+        }
+
+        private static TreeNode Reveal(Form editor, string query)
+        {
+            Find<TextBox>(editor, "MappingSourceSearch").Text = query;
+            var matches = Find<ComboBox>(editor, "MappingStructureMatches");
+            matches.SelectedIndex = 1;
+            typeof(ComboBox).GetMethod("OnSelectionChangeCommitted", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(matches, [EventArgs.Empty]);
+            return Find<TreeView>(editor, "MappingSourceTree").SelectedNode!;
         }
 
         private static void Drop(TreeNode source, DataGridViewRow row, DataGridView target)

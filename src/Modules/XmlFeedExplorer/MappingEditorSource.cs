@@ -8,73 +8,44 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 
 internal sealed partial class MappingEditor
 {
-    private readonly TreeView _tree = new()
-    {
-        Name = "MappingSourceTree", AccessibleName = "Struktura XML, elementy a atributy",
-        Dock = DockStyle.Fill, HideSelection = false, ShowNodeToolTips = true
-    };
-    private readonly FluentTextBox _search = ExplorerUi.TextBox("MappingSourceSearch", maxLength: 150);
-    private readonly Label _sourceHint = ExplorerUi.Label("");
+    private readonly XmlTreePane _xmlTree;
+    private FluentTextBox _search => _xmlTree.Search;
+    private readonly FluentButton _assignNode = MappingButton("Přiřadit uzel", "MappingAssignNode", 115);
+    private readonly FluentButton _useTreeRecord = MappingButton("Použít jako záznam", "MappingUseTreeRecord", 145);
+    private readonly Label _suggestionStatus = ExplorerUi.Label("");
+    private ViewerDocument? _sampleDocument;
     private readonly Label _dropHint = ExplorerUi.Label("Přetáhněte uzel na pole. Volná plocha vytvoří nové pole po potvrzení.");
-    private readonly Dictionary<string, PathStatistics[]> _children = new(StringComparer.Ordinal);
     private ExplorerGrid<Suggestion> _suggestions = null!;
     private bool _fillingRecords;
     private int _dragRow = -1;
-    private const int TreePage = 160;
 
     private sealed record Suggestion(Guid Id, SemanticField Field, PathStatistics Source, string Selector, double Score, string Reason);
-    private sealed record MoreNodes(string Parent, int Offset);
 
     private bool CanEdit => !_readOnly && !_mutation && !_stopping;
 
     private Control SourceView()
     {
         var sourceTabs = MappingTabs("MappingSourceTabs", "Zdroj a návrhy mapování");
-        _search.PlaceholderText = "Hledat cestu nebo jméno uzlu";
-        _search.Dock = DockStyle.Fill;
-        _sourceHint.Visible = false;
-        _search.TextChanged += (_, _) => FillTree();
-        _tree.BeforeExpand += (_, e) =>
+        var tree = _xmlTree.Tree;
+        _xmlTree.SelectionChanged += (_, _) => UpdateSourceActions();
+        tree.ItemDrag += (_, e) =>
         {
-            if (e.Node is { Tag: PathStatistics path } node && node.Nodes.Count == 1 && node.Nodes[0].Tag == null)
-            {
-                node.Nodes.Clear();
-                AddChildren(node.Nodes, path.Path.Canonical, 0);
-            }
-        };
-        _tree.NodeMouseDoubleClick += (_, e) =>
-        {
-            if (e.Node?.Tag is MoreNodes more)
-            {
-                var collection = e.Node.Parent?.Nodes ?? _tree.Nodes;
-                e.Node.Remove();
-                AddChildren(collection, more.Parent, more.Offset);
-            }
-        };
-        _tree.AfterSelect += (_, e) =>
-        {
-            if (e.Node?.Tag is PathStatistics node)
-            {
-                _sourceHint.Visible = true;
-                _sourceHint.Text = $"{DisplayPath(node.Path.Canonical)} · {node.Occurrences:N0}× · {SourceType(node.EstimatedType)}";
-            }
-        };
-        _tree.ItemDrag += (_, e) =>
-        {
-            if (CanEdit && e.Item is TreeNode { Tag: PathStatistics node } && InsideRecord(node))
-                _tree.DoDragDrop(node, DragDropEffects.Copy);
+            if (_xmlTree.StructuralPath(e.Item as TreeNode) is { } node && CanAssign(node))
+                tree.DoDragDrop(node, DragDropEffects.Copy);
         };
         var treeActions = ExplorerUi.Actions();
-        Action(treeActions, "Použít jako záznam", "MappingUseTreeRecord", 145, () =>
+        treeActions.Controls.AddRange([_useTreeRecord, _assignNode]);
+        _useTreeRecord.Click += (_, _) =>
         {
-            if (_tree.SelectedNode?.Tag is PathStatistics { Path.Kind: NodeKind.Element } node) ChooseRecord(node.Path.Canonical);
-        });
-        Action(treeActions, "Přiřadit uzel", "MappingAssignNode", 115, () =>
+            if (_xmlTree.SelectedPath is { Path.Kind: NodeKind.Element } node) ChooseRecord(node.Path.Canonical);
+        };
+        _assignNode.Click += (_, _) =>
         {
-            if (_tree.SelectedNode?.Tag is PathStatistics node && SelectedTarget() is { } target)
-                Assign(node, target, false);
-        });
-        sourceTabs.TabPages.Add(ExplorerUi.Tab("Strom XML", ExplorerUi.Rows((_search, false), (treeActions, false), (_tree, true), (_sourceHint, false))));
+            if (_xmlTree.SelectedPath is not { } source || !CanAssign(source)) return;
+            if (SelectedTarget() is { } target) Assign(source, target, false);
+            else ChooseTarget(source);
+        };
+        sourceTabs.TabPages.Add(ExplorerUi.Tab("Strom XML", ExplorerUi.Rows((treeActions, false), (_xmlTree, true))));
 
         _suggestions = new("MappingSuggestions", "Návrhy mapování a alternativy", s => s.Id,
         [
@@ -90,8 +61,13 @@ internal sealed partial class MappingEditor
         {
             if (_suggestions.SelectedItems.FirstOrDefault() is { } s) { _rejected.Add(s.Id); ShowSuggestions(); }
         });
-        sourceTabs.TabPages.Add(ExplorerUi.Tab("Návrhy vazeb", ExplorerUi.Rows((suggestionActions, false), (_suggestions, true))));
+        sourceTabs.TabPages.Add(ExplorerUi.Tab("Návrhy vazeb", ExplorerUi.Rows((suggestionActions, false), (_suggestionStatus, false), (_suggestions, true))));
 
+        return sourceTabs;
+    }
+
+    private Control RecordView()
+    {
         var apply = MappingButton("Použít cestu", "MappingUseManual", 108);
         apply.Click += (_, _) => UseManualPath();
         var namespaces = MappingButton("Jmenné prostory", "MappingNamespaces", 124);
@@ -118,8 +94,16 @@ internal sealed partial class MappingEditor
         {
             if (!_fillingRecords && _recordOptions.SelectedItem is Option<RecordProposal> option) ChooseRecord(option.Value.Path);
         };
-        return ExplorerUi.Rows((ExplorerUi.Label("Záznamová cesta"), false), (_recordOptions, false), (pathRow, false),
-            (recordRow, false), (sourceTabs, true));
+        var record = new TableLayoutPanel { ColumnCount = 3, RowCount = 2, AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty };
+        record.ColumnStyles.Add(new(SizeType.AutoSize));
+        record.ColumnStyles.Add(new(SizeType.Percent, 42));
+        record.ColumnStyles.Add(new(SizeType.Percent, 58));
+        record.Controls.Add(ExplorerUi.Label("Záznamová cesta"), 0, 0);
+        record.Controls.Add(_recordOptions, 1, 0);
+        record.Controls.Add(pathRow, 2, 0);
+        record.Controls.Add(recordRow, 1, 1);
+        record.SetColumnSpan(recordRow, 2);
+        return record;
     }
 
     private Control TargetView()
@@ -161,9 +145,6 @@ internal sealed partial class MappingEditor
 
     private void FillTreeAndCandidates()
     {
-        _children.Clear();
-        foreach (var group in _paths.Values.GroupBy(p => MappingRules.ParentPath(p.Path)))
-            _children.Add(group.Key, group.OrderBy(p => p.Path.Kind).ThenBy(p => p.Path.LocalName, StringComparer.CurrentCultureIgnoreCase).ToArray());
         _rejected.Clear();
         _fillingRecords = true;
         _recordOptions.Items.Clear();
@@ -175,44 +156,96 @@ internal sealed partial class MappingEditor
             _recordOptions.SelectedIndex = Array.FindIndex(options, r => r.Value.Path == _recordPath);
         }
         _fillingRecords = false;
-        FillTree();
+        _xmlTree.SetDocument(_structure == null ? new Dictionary<string, PathStatistics>() :
+            _structure.Paths.ToDictionary(p => p.Path.Canonical, StringComparer.Ordinal),
+            SelectedSnapshot is { } snapshot && _structure != null ?
+                (path, ordinal, token) => ReadSample(snapshot.Hash, path, ordinal, token) : null,
+            _paths.GetValueOrDefault(_recordPath));
         ShowRecord();
         ShowSuggestions();
     }
 
-    private void FillTree()
+    private async Task<ViewerFragment?> ReadSample(string hash, string path, long ordinal, CancellationToken token)
     {
-        _sourceHint.Visible = false;
-        _tree.BeginUpdate();
-        _tree.Nodes.Clear();
-        try
+        if (_sampleDocument?.Profile.Hash != hash)
         {
-            var query = _search.Text.Trim();
-            if (query.Length == 0)
-            {
-                AddChildren(_tree.Nodes, "", 0);
-                return;
-            }
-            var hits = _paths.Values.Where(p => p.Path.LocalName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                p.Path.Canonical.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(TreePage + 1).ToArray();
-            foreach (var path in hits.Take(TreePage))
-                _tree.Nodes.Add(new TreeNode(DisplayPath(path.Path.Canonical)) { Tag = path, ToolTipText = path.Path.Canonical });
-            if (hits.Length > TreePage) _tree.Nodes.Add("Zpřesněte hledání pro další cesty.");
+            _sampleDocument?.Dispose();
+            _sampleDocument = null;
+            var scheduler = _operations.Scheduler ?? throw new InvalidOperationException("CatalogNotReady");
+            // XmlTreePane serializes these reads and drains them before the editor releases the cache.
+            _sampleDocument = await Task.Run(() =>
+                scheduler.CreateViewer().OpenSnapshotAsync(_feed.Id, hash, cancellation: token), token);
         }
-        finally { _tree.EndUpdate(); }
+        token.ThrowIfCancellationRequested();
+        var document = _sampleDocument;
+        return await Task.Run(() => document.ReadPage(path, ordinal, 1, token).FirstOrDefault(), token);
     }
 
-    private void AddChildren(TreeNodeCollection nodes, string parent, int offset)
+    private bool CanAssign(PathStatistics source) => CanEdit &&
+        _paths.ContainsKey(source.Path.Canonical) && InsideRecord(source);
+
+    private void UpdateSourceActions()
     {
-        if (!_children.TryGetValue(parent, out var children)) return;
-        foreach (var child in children.Skip(offset).Take(TreePage))
+        var source = _xmlTree.SelectedPath;
+        _useTreeRecord.Enabled = CanEdit && source is { Path.Kind: NodeKind.Element } &&
+            _paths.ContainsKey(source.Path.Canonical);
+        _assignNode.Enabled = source != null && CanAssign(source);
+        _assignNode.AccessibleDescription = _assignNode.Enabled ? "Přiřadí uzel vybranému poli nebo nabídne výběr cíle." :
+            "Vyberte element nebo atribut uvnitř záznamové cesty.";
+    }
+
+    private void ChooseTarget(PathStatistics source)
+    {
+        using var dialog = ExplorerUi.Dialog(this, "Přiřadit XML uzel", new(645, 510));
+        dialog.Name = "MappingChooseTarget";
+        var search = ExplorerUi.TextBox("MappingChooseTargetSearch", maxLength: 256);
+        search.PlaceholderText = "Hledat pole nebo skupinu";
+        search.AccessibleName = search.PlaceholderText;
+        search.Dock = DockStyle.Top;
+        var grid = new ExplorerGrid<Target>("MappingChooseTargetFields", "Cílová pole", t => t.Id,
+            [new("Pole", 248, t => t.Name), new("Skupina", 185, t => t.Group), new("Stav", 120, t => t.Status)]);
+        grid.MultiSelect = false;
+        var actions = ExplorerUi.Actions();
+        var apply = MappingButton("Přiřadit", "MappingChooseTargetApply", 95, primary: true);
+        apply.Click += (_, _) => { if (grid.SelectedItems.Count > 0) dialog.DialogResult = DialogResult.OK; };
+        grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) apply.PerformClick(); };
+        grid.SelectionUpdated += (_, _) => apply.Enabled = grid.SelectedItems.Count > 0;
+        actions.Controls.Add(apply);
+        bool create = false;
+        var newField = MappingButton("Nové pole…", "MappingChooseTargetCreate", 110);
+        newField.Enabled = _schema.Groups.Length > 0 && _bindings.Count < MappingRules.MaxFields;
+        newField.Click += (_, _) =>
         {
-            var node = new TreeNode(ViewerPresentation.ExpandedName(child.Path)) { Tag = child, ToolTipText = DisplayPath(child.Path.Canonical) };
-            if (_children.ContainsKey(child.Path.Canonical)) node.Nodes.Add("Načíst…");
-            nodes.Add(node);
+            create = true;
+            dialog.DialogResult = DialogResult.OK;
+        };
+        actions.Controls.Add(newField);
+        Action(actions, "Zrušit", "MappingChooseTargetCancel", 80, () => dialog.DialogResult = DialogResult.Cancel);
+        var groups = _schema.Groups.ToDictionary(g => g.Id, g => g.Name);
+        var targets = _schema.Fields.Where(f => !f.Archived && (_bindings.ContainsKey(f.Id) || _bindings.Count < MappingRules.MaxFields))
+            .Select(f =>
+            {
+                var mapped = _bindings.GetValueOrDefault(f.Id);
+                return new Target(f.Id, groups[f.Group], f.Name, f, mapped, mapped == null ? "Bez vazby" : "Namapováno");
+            }).ToArray();
+        void Filter()
+        {
+            string query = search.Text.Trim();
+            grid.SetRows(targets.Where(t => t.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                t.Group.Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToArray());
         }
-        if (offset + TreePage < children.Length)
-            nodes.Add(new TreeNode("Další uzly… (dvojklik)") { Tag = new MoreNodes(parent, offset + TreePage) });
+        search.TextChanged += (_, _) => Filter();
+        Filter();
+        apply.Enabled = false;
+        dialog.AcceptButton = apply;
+        dialog.Controls.Add(ExplorerUi.Rows((ExplorerUi.Label(DisplayPath(source.Path.Canonical)), false), (search, false),
+            (grid, true), (actions, false)));
+        ExplorerUi.Theme(dialog, _dark);
+        grid.UseTheme(_dark);
+        dialog.ActiveControl = search;
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (create) Start(ct => NewDroppedField(source, ct), mutation: true);
+        else if (grid.SelectedItems.FirstOrDefault() is { } target) Assign(source, target, false);
     }
 
     private string DisplayPath(string path)
@@ -236,6 +269,8 @@ internal sealed partial class MappingEditor
             ? $"{DisplayPath(_recordPath)} · {row.Occurrences:N0} záznamů"
             : _recordPath.Length > 0 ? "Zvolená cesta v této struktuře není doložena." : "Zvolte element opakujícího se záznamu.";
         _recordInfo.Tag = _recordPath;
+        _xmlTree.SetRecord(_paths.GetValueOrDefault(_recordPath));
+        UpdateSourceActions();
         if (!_manualPath.Focused && _paths.ContainsKey(_recordPath)) _manualPath.Text = DisplayPath(_recordPath);
     }
 
@@ -330,7 +365,8 @@ internal sealed partial class MappingEditor
             var (source, target, blank, row) = DropTarget(control, e);
             e.Effect = source != null && (target != null || blank) ? DragDropEffects.Copy : DragDropEffects.None;
             DropFeedback(e.Effect == DragDropEffects.Copy ? row : -1,
-                target != null ? target.Binding == null ? $"Přiřadit k poli „{target.Name}“" : $"Upravit vazbu pole „{target.Name}“" :
+                target != null ? IsParameterTarget(target) ? "Přidat pojmenovaný parametr" :
+                    target.Binding == null ? $"Přiřadit k poli „{target.Name}“" : $"Upravit vazbu pole „{target.Name}“" :
                     blank ? "Vytvořit nové pole po potvrzení" : "Zde nelze vytvořit vazbu.");
         }
     }
@@ -338,8 +374,9 @@ internal sealed partial class MappingEditor
     private (PathStatistics? Source, Target? Target, bool Blank, int Row) DropTarget(Control control, DragEventArgs e)
     {
         if (!CanEdit || e.Data?.GetData(typeof(PathStatistics)) is not PathStatistics source ||
-            !_paths.TryGetValue(source.Path.Canonical, out var current) || !ReferenceEquals(current, source) || !InsideRecord(source))
+            !_paths.TryGetValue(source.Path.Canonical, out var current) || !InsideRecord(current))
             return (null, null, false, -1);
+        source = current;
         var point = control.PointToClient(new Point(e.X, e.Y));
         if (control == _dropHint) return (source, null, _schema.Groups.Length > 0 && _bindings.Count < MappingRules.MaxFields, -1);
         var hit = _targets.HitTest(point.X, point.Y);
@@ -424,6 +461,7 @@ internal sealed partial class MappingEditor
     {
         if (_structure == null || !_paths.ContainsKey(_recordPath))
         {
+            _suggestionStatus.Text = "Pro návrhy vazeb vyberte záznamovou cestu v analyzovaném snapshotu.";
             _suggestions.SetRows([]);
             return;
         }
@@ -455,6 +493,7 @@ internal sealed partial class MappingEditor
             }).OfType<Suggestion>()
             .Where(s => !_rejected.Contains(s.Id)).GroupBy(s => s.Field.Id)
             .SelectMany(g => g.OrderByDescending(s => s.Score).Take(5)).OrderByDescending(s => s.Score).Take(240).ToArray();
+        _suggestionStatus.Text = suggestions.Length == 0 ? "Pro zbývající pole nejsou dostupné návrhy vazeb." : "";
         _suggestions.SetRows(suggestions);
     }
 

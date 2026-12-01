@@ -181,7 +181,7 @@ internal sealed partial class MappingEditor
         if((field?.EffectiveTarget??binding.Normalization?.Target) is { } physical)
         {
             units=new UnitBindingPane(physical,binding.Normalization,_dark,readOnly,()=>
-                _tree.SelectedNode?.Tag is PathStatistics path && InsideRecord(path)?RelativeSelector(path,namespaces):null);
+                _xmlTree.SelectedPath is { } path && CanAssign(path)?RelativeSelector(path,namespaces):null);
             tabs.TabPages.Add(ExplorerUi.Tab("Normalizace jednotek",units));
         }
         var status = ExplorerUi.Label("Selektory podporují relativní XML cesty, atributy, podmínku na přímé dítě a [last()].");

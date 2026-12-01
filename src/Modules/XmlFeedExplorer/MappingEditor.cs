@@ -109,11 +109,15 @@ internal sealed partial class MappingEditor : Form
                 e.ToolTipText = e.ColumnIndex == 3 ? target.Binding?.Selector ?? "" : $"{target.Name} · {target.Status}";
         };
         _targets.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
-        var split = new ExplorerSplit("MappingEditorSources", Orientation.Vertical, 245, 330, 36);
+        _xmlTree = new("Mapping", "MappingSourceTree", ViewerPresentation.ExpandedName,
+            p => DisplayPath(p.Canonical), ExplorerUi.TextBox("MappingSelectedPath"), null, lifetime);
+        _search.Name = "MappingSourceSearch";
+        _xmlTree.BusyChanged += (_, _) => _cancel.Enabled = _work != null || _xmlTree.Busy;
+        var split = new ExplorerSplit("MappingEditorSources", Orientation.Vertical, 245, 330, 50);
         split.SetLayout(null);
         split.Panel1.Controls.Add(SourceView());
         split.Panel2.Controls.Add(TargetView());
-        var vertical = new ExplorerSplit("MappingEditorResults", Orientation.Horizontal, 270, 136, 64);
+        var vertical = new ExplorerSplit("MappingEditorResults", Orientation.Horizontal, 320, 100, 72);
         vertical.SetLayout(null);
         vertical.Panel1.Controls.Add(split);
         _results.TabPages.Add(ExplorerUi.Tab("Náhled hodnot", PreviewView()));
@@ -152,14 +156,14 @@ internal sealed partial class MappingEditor : Form
         if(monitor!=null)
             _monitorHint.Text=$"Strukturální změna · {StructurePresentation.Kind(monitor.Event.Kind)} · {StructurePresentation.Path(monitor.Event)}"+
                 (monitor.UseCurrent?" · Historický snapshot chybí, otevřen aktuální dostupný kontext.":"");
-        Controls.Add(ExplorerUi.Rows((feedName, false), (_monitorHint,false), (snapshots, false), (_validation, false), (vertical, true), (_status, false), (actions, false)));
+        Controls.Add(ExplorerUi.Rows((feedName, false), (_monitorHint,false), (snapshots, false), (RecordView(), false), (_validation, false), (vertical, true), (_status, false), (actions, false)));
         _snapshots.SelectedIndexChanged += (_, _) => { if (!_fillingSnapshot) Start(SelectSnapshot); };
         _previousSnapshots.Click += (_, _) => Start(t => LoadSnapshots(_snapshotOffset - SnapshotPage, t));
         _nextSnapshots.Click += (_, _) => Start(t => LoadSnapshots(_snapshotOffset + SnapshotPage, t));
         _analyze.Click += (_, _) => Start(Analyze);
         _save.Click += (_, _) => Start(Save, mutation: true);
         _confirm.Click += (_, _) => Start(ConfirmRevision, mutation: true);
-        _cancel.Click += (_, _) => _work?.Cancel();
+        _cancel.Click += (_, _) => { _work?.Cancel(); _xmlTree.Cancel(); };
         _close.Click += (_, _) => Close();
         _manualPath.Text = _recordPath;
         ReloadTargetGroups();
@@ -178,6 +182,7 @@ internal sealed partial class MappingEditor : Form
         if (key == Keys.Escape)
         {
             if (_work is not null && !_mutation) _work.Cancel();
+            else if (_xmlTree.Busy) _xmlTree.Cancel();
             else Close();
             return true;
         }
@@ -372,7 +377,8 @@ internal sealed partial class MappingEditor : Form
         _save.Enabled = canEdit && _dirty && _recordPath.Length > 0;
         var problems = ValidationErrors();
         _confirm.Enabled = canEdit && (_revision?.Confirmed == null || _dirty) && _previewProof != null && problems.Count == 0;
-        _cancel.Enabled = _work != null;
+        _cancel.Enabled = _work != null || _xmlTree.Busy;
+        UpdateSourceActions();
         var label = _dirty ? "Neuložený koncept" : _revision is { Confirmed: not null } r ? $"Potvrzená r{r.Number}" :
             _revision is { } d ? $"Uložený koncept r{d.Number}" : "Nové mapování";
         if (_readOnly) label += " · Jen pro čtení";
@@ -400,7 +406,8 @@ internal sealed partial class MappingEditor : Form
     {
         _stopping = true;
         _work?.Cancel();
-        await _pending;
+        await Task.WhenAll(_pending, _xmlTree.StopAsync());
+        _sampleDocument?.Dispose();
         await Task.Yield();
         if (IsDisposed) return;
         _allowClose = true;
