@@ -25,12 +25,13 @@ internal static class FluentPaint
             ? Blend(tokens.Border, accent, 75) : Blend(tokens.Border, tokens.Muted, 32);
     }
 
-    internal static void Frame(Control c, Graphics g, Color edge, Color? surface = null, bool pressed = false, bool flatFill = false)
+    internal static void Frame(Control c, Graphics g, Color edge, Color? surface = null, bool pressed = false,
+        bool flatFill = false, Rectangle? bounds = null)
     {
         if (c.Width < 8 || c.Height < 8) return;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         int inset = c.LogicalToDeviceUnits(pressed ? 3 : 2);
-        var box = Rectangle.Inflate(new Rectangle(0, 0, c.Width, c.Height), -inset, -inset);
+        var box = Rectangle.Inflate(bounds ?? c.ClientRectangle, -inset, -inset);
         if (box.Width < 2 || box.Height < 2) return;
         int curve = Math.Min(c.LogicalToDeviceUnits(ControlTokens.CornerDiameter), Math.Min(box.Width, box.Height));
         var radius = new Size(curve, curve);
@@ -73,7 +74,7 @@ public class FluentButton : Button, IAccentControl
     protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Space) Pressed = true; Invalidate(); base.OnKeyDown(e); }
     protected override void OnKeyUp(KeyEventArgs e) { Pressed = false; Invalidate(); base.OnKeyUp(e); }
     protected override void OnLostFocus(EventArgs e) { Pressed = false; Invalidate(); base.OnLostFocus(e); }
-    protected void PaintSurface(Graphics g, Color fill, Color ink)
+    protected void PaintSurface(Graphics g, Color fill, Color ink, Rectangle? bounds = null)
     {
         Control? ancestor = Parent;
         while (ancestor is not null && ancestor.BackColor.A != 255) ancestor = ancestor.Parent;
@@ -83,7 +84,7 @@ public class FluentButton : Button, IAccentControl
         Color surface = !Enabled ? FluentPaint.Blend(parent, Parent?.ForeColor ?? ink, 10) :
             Pressed ? FluentPaint.Blend(fill, Color.Black, 22) : FluentPaint.Blend(fill, Accent, Hovered ? 18 : 0);
         var edge = Focused && ShowFocusCues ? (fill == Accent ? ink : Accent) : Hovered && Enabled ? Accent : FluentPaint.Blend(ControlTokens.On(parent).Border, ink, 20);
-        FluentPaint.Frame(this, g, edge, surface, Pressed && Enabled);
+        FluentPaint.Frame(this, g, edge, surface, Pressed && Enabled, bounds: bounds);
         if (Pressed && Enabled) g.TranslateTransform(0, LogicalToDeviceUnits(1));
     }
     protected override void OnPaint(PaintEventArgs e)

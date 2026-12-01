@@ -88,6 +88,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _library.RefreshRequested += (_, _) => RequestRefresh();
         _library.GroupChanged += (_, _) => SaveSettings();
         _library.FeedPreferenceChanged += (_, _) => SaveSettings();
+        _library.UpdateScopeChanged += (_, _) => SaveSettings();
         _tasks.RefreshRequested += (_, _) => RequestRefresh();
         _sections = [_overview, _library, _viewer, _mapping,
             _search, _analysis, _tasks];
@@ -356,6 +357,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _search.RefreshLayout();
         _viewer.SetPageSize(_workLayout.ViewerPageSize);
         _viewer.RefreshLayout();
+        _library.RestoreUpdateScope(_settings.Layout?.UpdateScope);
         if (!_userSelected)
         {
             _library.RestoreGroup(group);
@@ -378,7 +380,7 @@ internal sealed class ExplorerWorkspace : UserControl
     {
         _saveDelay.Stop();
         var layout = _workLayout.Snapshot() with
-        { LibraryFeed = _library.PreferredFeed, Analysis = _analysis.Comparison.Preferences,
+        { LibraryFeed = _library.PreferredFeed, UpdateScope = _library.UpdateScope, Analysis = _analysis.Comparison.Preferences,
             Analytics = _analysis.Preferences with {Exports=_operations.ExportProfiles.ToArray(),ImageProfiles=_operations.ImageProfiles.ToArray()} };
         _settingsWork = SaveSettingsAsync(_settingsWork, _selected, _library.PreferredGroup, _search.Preferences(), layout);
     }

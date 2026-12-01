@@ -3,6 +3,8 @@ using RadimHub.XmlFeeds;
 
 namespace RadimHub.Modules.XmlFeedExplorer;
 
+internal enum LibraryUpdateScope { All, Selected, Group }
+
 internal sealed class LibrarySection : ExplorerSectionView
 {
     private sealed record GroupFilter(Guid? Group, bool Ungrouped, string Text)
@@ -22,9 +24,12 @@ internal sealed class LibrarySection : ExplorerSectionView
     private readonly FluentTextBox _search = ExplorerUi.TextBox("SearchFeeds", maxLength: 256);
     private readonly Label _message = ExplorerUi.Label("Načítání katalogu…");
     private readonly ExplorerGrid<Row> _grid;
-    private readonly FluentButton _add, _manage, _detail, _update, _structure;
+    private readonly FluentButton _add, _manage, _detail, _structure;
+    private readonly FluentSplitButton _update;
+    private readonly ToolTip _updateTip = new();
+    private readonly ContextMenuStrip _updateMenu = new() { ShowImageMargin = false, ShowCheckMargin = true };
+    private readonly Dictionary<LibraryUpdateScope, ToolStripMenuItem> _scopeItems = [];
     private readonly ContextMenuStrip _actions = new() { ShowImageMargin = false };
-    private readonly ToolStripMenuItem _selectedUpdates, _groupUpdates, _allUpdates;
     private FeedLibrary? _library;
     private UpdateQueueItem[] _queue = [];
     private long _detailRequest;
@@ -35,8 +40,10 @@ internal sealed class LibrarySection : ExplorerSectionView
     public event EventHandler? RefreshRequested;
     public event EventHandler? GroupChanged;
     public event EventHandler? FeedPreferenceChanged;
+    public event EventHandler? UpdateScopeChanged;
     public string? PreferredGroup { get; private set; }
     public Guid? PreferredFeed { get; private set; }
+    public LibraryUpdateScope UpdateScope { get; private set; }
 
     public LibrarySection(ExplorerOperations operations,Action<Guid> openStructure) : base("Knihovna", "Správa XML feedů, zdrojů a aktualizací.", fill: true)
     {
@@ -97,7 +104,11 @@ internal sealed class LibrarySection : ExplorerSectionView
         _add = ExplorerUi.Button("Přidat feed", "AddFeed", 112, primary: true);
         _manage = ExplorerUi.Button("Správa skupin", "ManageGroups", 128);
         _detail = ExplorerUi.Button("Detail feedu", "OpenFeedDetail", 114);
-        _update = ExplorerUi.Button("Aktualizace ▾", "FeedOperations", 115);
+        _update = new("⟳  Aktualizovat", "Rozsah a pokročilé operace aktualizace")
+            { Name = "FeedUpdateSplit", Margin = new(0, 0, 6, 4) };
+        _update.ActionButton.Name = "FeedOperations";
+        _update.ActionButton.AccessibleName = "Aktualizovat";
+        _update.MenuButton.Name = "FeedUpdateMenu";
         _structure = MappingPresentation.MappingButton("Strukturální změny","LibraryStructure",143);
         _structure.Click+=(_,_)=>OpenStructure();
         actions.Controls.AddRange([_add, _manage, _detail, _update,_structure]);
@@ -108,10 +119,32 @@ internal sealed class LibrarySection : ExplorerSectionView
                 RefreshRequested?.Invoke(this, EventArgs.Empty);
         };
         _detail.Click += async (_, _) => await OpenDetail();
-        _update.Click += (_, _) => _actions.Show(_update, new Point(0, _update.Height));
-        _selectedUpdates = ScopeMenu("Vybrané feedy", SelectedFeeds, () => new(Feeds: SelectedFeeds().Select(feed => feed.Id).ToArray()));
-        _groupUpdates = ScopeMenu("Zvolená skupina", GroupFeeds, GroupScope);
-        _allUpdates = ScopeMenu("Všechny feedy", () => _library?.Feeds ?? [], () => new(All: true));
+        _update.ActionButton.Click += async (_, _) =>
+        {
+            var feeds = StandardFeeds();
+            await Queue(new(Feeds: feeds.Select(feed => feed.Id).ToArray()), UpdateOperation.IfChanged, feeds);
+        };
+        _update.MenuButton.Click += (_, _) => _updateMenu.Show(_update, new Point(0, _update.Height));
+        _update.MenuButton.ContextMenuStrip = _updateMenu;
+        _updateMenu.Items.Add(new ToolStripLabel("Rozsah aktualizace"));
+        foreach (var scope in Enum.GetValues<LibraryUpdateScope>())
+        {
+            var item = new ToolStripMenuItem(ScopeLabel(scope)) { Name = $"UpdateScope{scope}" };
+            item.Click += (_, _) =>
+            {
+                if (UpdateScope == scope) return;
+                RestoreUpdateScope(scope);
+                UpdateScopeChanged?.Invoke(this, EventArgs.Empty);
+            };
+            _scopeItems.Add(scope, item);
+            _updateMenu.Items.Add(item);
+        }
+        var advanced = new ToolStripMenuItem("Pokročilé operace") { Name = "AdvancedFeedOperations" };
+        var advancedScopes = AdvancedMenus(Operations.Where(op => op != UpdateOperation.IfChanged));
+        advanced.DropDownItems.AddRange(advancedScopes);
+        _updateMenu.Items.AddRange([new ToolStripSeparator(), advanced]);
+        _updateMenu.Opening += (_, _) => EnableScopes(advancedScopes);
+        var contextScopes = AdvancedMenus(Operations);
         var detail = new ToolStripMenuItem("Otevřít detail");
         var history = new ToolStripMenuItem("Otevřít historii");
         var review = new ToolStripMenuItem("Důvod kontroly…");
@@ -120,16 +153,14 @@ internal sealed class LibrarySection : ExplorerSectionView
         history.Click += async (_, _) => await OpenDetail("Historie");
         review.Click += async (_, _) => await OpenDetail("Aktualizace");
         structure.Click+=(_,_)=>OpenStructure();
-        _actions.Items.AddRange([detail, history, review, new ToolStripSeparator(), _selectedUpdates, _groupUpdates, _allUpdates,structure]);
+        _actions.Items.AddRange([detail, history, review, new ToolStripSeparator(), ..contextScopes, structure]);
         _actions.Opening += (_, _) =>
         {
             detail.Enabled = _detail.Enabled;
             history.Enabled = _detail.Enabled;
             review.Visible = _grid.SelectedItems.Count == 1 && _grid.SelectedItems[0].State == UpdateState.Review;
             structure.Enabled=_structure.Enabled;
-            _selectedUpdates.Enabled = SelectedFeeds().Length > 0;
-            _groupUpdates.Enabled = _groups.SelectedItem is GroupFilter { Ungrouped: true } or GroupFilter { Group: not null } && GroupFeeds().Length > 0;
-            _allUpdates.Enabled = _library?.Feeds.Length > 0;
+            EnableScopes(contextScopes);
         };
         _grid.ContextMenuStrip = _actions;
 
@@ -202,6 +233,12 @@ internal sealed class LibrarySection : ExplorerSectionView
     {
         PreferredFeed = _restoreFeed = id;
         SelectRestoredFeed();
+    }
+
+    public void RestoreUpdateScope(LibraryUpdateScope? scope)
+    {
+        UpdateScope = scope is {} value && Enum.IsDefined(value) ? value : LibraryUpdateScope.All;
+        EnableActions();
     }
 
     public void ShowFeed(Guid id)
@@ -299,10 +336,43 @@ internal sealed class LibrarySection : ExplorerSectionView
     private FeedScope GroupScope() => _groups.SelectedItem is GroupFilter { Group: Guid id }
         ? new(Groups: [id]) : new(Feeds: GroupFeeds().Select(feed => feed.Id).ToArray());
 
-    private ToolStripMenuItem ScopeMenu(string name, Func<LibraryFeed[]> feeds, Func<FeedScope> scope)
+    private bool HasGroup => _groups.SelectedItem is GroupFilter { Ungrouped: true } or GroupFilter { Group: not null };
+
+    private LibraryFeed[] StandardFeeds() => UpdateScope switch
     {
-        var menu = new ToolStripMenuItem(name);
-        foreach (var operation in Operations)
+        LibraryUpdateScope.Selected => SelectedFeeds(),
+        LibraryUpdateScope.Group => HasGroup ? GroupFeeds() : [],
+        _ => _library?.Feeds.Where(feed => feed.Enabled).ToArray() ?? []
+    };
+
+    private static string ScopeLabel(LibraryUpdateScope scope) => scope switch
+    {
+        LibraryUpdateScope.Selected => "Vybrané feedy",
+        LibraryUpdateScope.Group => "Aktuální skupina",
+        _ => "Všechny feedy"
+    };
+
+    private ToolStripMenuItem[] AdvancedMenus(IEnumerable<UpdateOperation> operations)
+    {
+        var available = operations.ToArray();
+        return [
+            ScopeMenu(LibraryUpdateScope.Selected, SelectedFeeds, () => new(Feeds: SelectedFeeds().Select(feed => feed.Id).ToArray()), available),
+            ScopeMenu(LibraryUpdateScope.Group, () => HasGroup ? GroupFeeds() : [], GroupScope, available),
+            ScopeMenu(LibraryUpdateScope.All, () => _library?.Feeds ?? [], () => new(All: true), available)
+        ];
+    }
+
+    private void EnableScopes(IList<ToolStripMenuItem> menus)
+    {
+        menus[0].Enabled = !_busy && SelectedFeeds().Length > 0;
+        menus[1].Enabled = !_busy && HasGroup && GroupFeeds().Length > 0;
+        menus[2].Enabled = !_busy && _library?.Feeds.Length > 0;
+    }
+
+    private ToolStripMenuItem ScopeMenu(LibraryUpdateScope kind, Func<LibraryFeed[]> feeds, Func<FeedScope> scope, UpdateOperation[] operations)
+    {
+        var menu = new ToolStripMenuItem(ScopeLabel(kind)) { Name = $"Operations{kind}" };
+        foreach (var operation in operations)
         {
             var item = new ToolStripMenuItem(FeedText.Operation(operation))
                 { Name = $"Run{operation}", ToolTipText = FeedText.OperationHint(operation) };
@@ -312,8 +382,8 @@ internal sealed class LibrarySection : ExplorerSectionView
         menu.DropDownOpening += (_, _) =>
         {
             var candidates = feeds();
-            for (int i = 0; i < Operations.Length; i++)
-                menu.DropDownItems[i].Enabled = !_busy && candidates.Any(feed => CanQueue(feed, Operations[i]));
+            for (int i = 0; i < operations.Length; i++)
+                menu.DropDownItems[i].Enabled = !_busy && candidates.Any(feed => CanQueue(feed, operations[i]));
         };
         return menu;
     }
@@ -327,6 +397,7 @@ internal sealed class LibrarySection : ExplorerSectionView
 
     private async Task Queue(FeedScope scope, UpdateOperation operation, LibraryFeed[] feeds)
     {
+        if (_busy) return;
         Guid[] eligible = feeds.Where(feed => CanQueue(feed, operation)).Select(feed => feed.Id).ToArray();
         if (eligible.Length == 0) return;
         await Perform(async () =>
@@ -403,7 +474,21 @@ internal sealed class LibrarySection : ExplorerSectionView
         _add.Enabled = _manage.Enabled = !_busy && _library is not null;
         _detail.Enabled = !_busy && _grid.SelectedRows.Count == 1;
         _structure.Enabled=_detail.Enabled;
-        _update.Enabled = !_busy && _library?.Feeds.Length > 0;
+        bool eligible = StandardFeeds().Any(feed => CanQueue(feed, UpdateOperation.IfChanged));
+        _update.ActionButton.Enabled = !_busy && eligible;
+        _update.MenuButton.Enabled = _library is not null;
+        foreach (var (scope, item) in _scopeItems) item.Checked = UpdateScope == scope;
+        string scopeLabel = UpdateScope switch
+        {
+            LibraryUpdateScope.Group when HasGroup => $"Aktuální skupina · {_groups.Text}",
+            LibraryUpdateScope.All => "Všechny aktivní feedy bez ohledu na filtr",
+            _ => ScopeLabel(UpdateScope)
+        };
+        string tip = $"Aktualizovat při změně · {scopeLabel}." + (eligible ? "" :
+            " V tomto rozsahu není žádný feed připravený k aktualizaci.");
+        _update.ActionButton.AccessibleDescription = tip;
+        _updateTip.SetToolTip(_update.ActionButton, tip);
+        _updateTip.SetToolTip(_update, tip);
     }
 
     private void Notify(string message)
@@ -420,5 +505,16 @@ internal sealed class LibrarySection : ExplorerSectionView
         base.ApplyTheme(colors, dark);
         _message.ForeColor = colors.Muted;
         _grid.UseTheme(dark);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _updateTip.Dispose();
+            _updateMenu.Dispose();
+            _actions.Dispose();
+        }
+        base.Dispose(disposing);
     }
 }

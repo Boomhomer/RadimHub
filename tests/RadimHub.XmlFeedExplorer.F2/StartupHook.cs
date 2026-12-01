@@ -12,6 +12,11 @@ public static partial class StartupHook
 {
     public static void Initialize()
     {
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_UX005")))
+        {
+            Application.Idle += BeginUpdateSplit;
+            return;
+        }
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_G62_EVIDENCE")))
         {Application.Idle+=BeginG62;return;}
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_G4151_EVIDENCE")))
@@ -636,7 +641,8 @@ public static partial class StartupHook
     private static bool HasRow(DataGridView grid, int column, string value) =>
         grid.Rows.Cast<DataGridViewRow>().Any(row => Equals(row.Cells[column].Value, value));
     private static void RunMenu(DataGridView grid, int scope, UpdateOperation op) =>
-        ((ToolStripMenuItem)grid.ContextMenuStrip!.Items[scope]).DropDownItems[$"Run{op}"]!.PerformClick();
+        ((ToolStripMenuItem)grid.ContextMenuStrip!.Items[scope switch
+        { 2 => "OperationsSelected", 3 => "OperationsGroup", _ => "OperationsAll" }]!).DropDownItems[$"Run{op}"]!.PerformClick();
     private static void Check(bool valid, string reason) { if (!valid) throw new InvalidOperationException(reason); }
     private static async Task Until(Func<bool> condition, string description)
     {
