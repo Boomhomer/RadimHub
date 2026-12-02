@@ -2,17 +2,32 @@
 
 ## Stav předání
 
-**Implementace probíhá. Blok 1 (data a výpočty) je hotový a otestovaný, UI zatím neexistuje.**
+**Implementace probíhá. Bloky 1 (data a výpočty) a 2 (týden a poznámky) jsou hotové a otestované. Modul zatím není zapojený do Shellu.**
 
-- **Dokončené požadavky:** blok 1. Projekt `src/Modules/Kalendar/RadimHub.Kalendar.csproj` (verze 0.1.0, závislosti Contracts, Controls a zdrojově VisualIdentity) obsahuje v `Data/` model poznámky a pravidla (`CalendarNote.cs`), neměnný dokument a striktní JSON (`CalendarDocument.cs`), bezpečné úložiště (`CalendarStore.cs`), pracovní stav s vrácením smazání (`CalendarBook.cs`), předvyplnění druhu (`KindDetector.cs`) a ISO týdny se svátky (`CzechCalendar.cs`).
+- **Dokončené požadavky:**
+  - Blok 1: projekt `src/Modules/Kalendar/RadimHub.Kalendar.csproj` (verze 0.1.0; závislosti Contracts, Controls a zdrojově VisualIdentity). Složka `Data/` obsahuje model poznámky a pravidla (`CalendarNote.cs`), neměnný dokument a striktní JSON (`CalendarDocument.cs`), bezpečné úložiště (`CalendarStore.cs`), pracovní stav s vrácením smazání (`CalendarBook.cs`), předvyplnění druhu (`KindDetector.cs`) a ISO týdny se svátky (`CzechCalendar.cs`).
+  - Blok 2: `KalendarModule` (`IModule`, verze přes `ComponentVersion`) a `UI/` obsahuje pracovní plochu týdne (`KalendarWorkspace.cs`), řádky dní a poznámek (`DayRow.cs`), sdílený editor zápisu (`NoteEditor.cs`), barvy a vektorové značky druhů (`KalendarPalette.cs`) a české formáty dat (`DateText.cs`). Součástí je i ukládání rozepsaného textu při zavírání modulu.
 - **Rozpracované požadavky:** žádné.
-- **Zbývající požadavky:** blok 2 (týden a poznámky), blok 3 (přehled a vzhled), zapojení do aplikace (`IModule`, Shell, `Program.cs`, `CHANGELOG.md`, ukládání při zavírání) a závěrečné ověření.
-- **Testy:** `tests/RadimHub.Kalendar.Tests` (samostatný konzolový projekt bez balíčků, jen smyšlená data v dočasných složkách). Běh 2. 12. 2026: 18 úspěšných, 0 neúspěšných. Pokrývá uložení a nové načtení, chybějící soubor, chybu zápisu s návratem stavu, 18 variant poškozeného souboru, neznámé schéma, externí změnu, smazání i souběžné vytvoření souboru, úklid dočasných souborů, smazání a vrácení (10 s, zachování ID a pořadí, pozdější změny), rozpoznání druhu, ISO týdny včetně 53. týdne 2026, přestupné roky, rozsah 366 dní, Velikonoce (9 let) a 13 svátků. Ostatní testovací sady se nespouštěly, protože blok nemění žádnou existující komponentu.
-- **Známá omezení:** [náhled vzhledu](https://claude.ai/artifact/AcygUGWLH5rKhbAvYbwpwR) je soukromý a otevře ho jen uživatel nebo ten, komu dá přístup. Kresba kalendáře v něm je orientační. Pro implementaci platí toto zadání. Rozpoznání druhu podle zadání bere i malé „ho“ jako Home office (například „zavolat mu a poslat ho“). Ohýbané tvary („lékaře“) a text bez diakritiky („lekar“) se nerozpoznají. Svátky odpovídají současnému zákonu i pro minulé roky.
+- **Zbývající požadavky:**
+  - Blok 3: malý měsíc, přehled na 14 dní a legenda v sidebaru, funkční hledání (pole v záhlaví zatím nic nedělá) a motiv kalendáře v `ModuleIdentity`. Sidebar zatím používá neutrální náhradní kresbu a barvy modulu jsou dočasně v `KalendarPalette`.
+  - Zapojení do Shellu (`RadimHub.Shell.csproj`, `Program.cs`) a `CHANGELOG.md`.
+  - Závěrečné ověření (DPI, 5 000 poznámek, všechny tři režimy artworku) a sestavení v `artifacts/current`.
+- **Testy:** `tests/RadimHub.Kalendar.Tests` je samostatný konzolový projekt bez balíčků a používá jen smyšlená data v dočasných složkách. Výsledky z 2. 12. 2026:
+  - Data (`RadimHub.Kalendar.Tests.exe`): 18 úspěšných, 0 neúspěšných. Pokrývají uložení a nové načtení, chybějící soubor, chybu zápisu s návratem stavu, 18 variant poškozeného souboru, neznámé schéma a externí změnu. Dále smazání i souběžné vytvoření souboru, úklid dočasných souborů, smazání a vrácení (10 s, zachování ID a pořadí, pozdější změny), rozpoznání druhu, ISO týdny včetně 53. týdne 2026, přestupné roky, rozsah 366 dní, Velikonoce (9 let) a 13 svátků.
+  - UI (`RadimHub.Kalendar.Tests.exe --ui [--screenshots <složka>]`, vyžaduje interaktivní relaci Windows; okno testu je v popředí, během běhu nepište na klávesnici): 15 úspěšných, 0 neúspěšných. Pokrývá Enter a Esc, přesun mezi poli, kliknutí jinam, změnu týdne i návrat Domů při chybě uložení a rozpoznání druhu včetně ručního výběru a úprav. Dále úpravu s prázdným textem, vícedenní poznámku přes přelom týdne a roku (týdny 52, 53 a 1), Delete v textu a na poznámce, vrácení do 10 s, ovládání klávesnicí, změnu dne o půlnoci, poškozený soubor, zavření s rozepsaným textem i při chybě uložení (nabídka kopie, schránka se po testu obnoví), den s 20 poznámkami, nižší víkendy, svátek, minimální okno Shellu a kontrast značek a textu na všech plochách včetně vybraného řádku a řádku pod myší.
+  - Jeden běh UI selhal kvůli skutečnému stisku klávesy v okně testu. Opakovaný běh prošel.
+  - Ostatní sady se nespouštěly, protože blok nemění Shell ani sdílené komponenty.
+- **Vizuální kontrola:** snímky obou motivů (týden s otevřeným zápisem, nabídka Vrátit a úprava vícedenní poznámky v minimálním okně) z UI testu při 96 DPI v `artifacts/kalendar/block2` jsou zkontrolované. Do dokumentace se přiloží až při závěrečném ověření. Vyšší DPI zatím ověřené není.
+- **Známá omezení:**
+  - [Náhled vzhledu](https://claude.ai/artifact/AcygUGWLH5rKhbAvYbwpwR) je soukromý a otevře ho jen uživatel nebo ten, komu dá přístup. Kresba kalendáře v něm je orientační, pro implementaci platí toto zadání.
+  - Rozpoznání druhu podle zadání bere i malé „ho“ jako Home office (například „zavolat mu a poslat ho“). Ohýbané tvary („lékaře“) a text bez diakritiky („lekar“) se nerozpoznají. Návrh brát jen velké „HO“ čeká na rozhodnutí uživatele.
+  - Svátky odpovídají současnému zákonu i pro minulé roky.
+  - Datum bez roku se čte jako nejbližší budoucí výskyt („do 3. 1.“ v prosinci znamená příští rok).
+  - Pokud uložení při zavírání selže, Shell může zavření nejprve odmítnout a nabídka kopie se zobrazí až po jeho opakování. Zatím ověřeno jen přímým voláním `ShutdownAsync`, ne v Shellu.
 - **Souhlas s commitem a pushem:** udělen 2. 12. 2026 pro průběžné commity a push po ověřených blocích na větvi `feature/kalendar`, nikoli pro `main`.
 - **Výchozí větev:** `feature/kalendar`, založená z `main` `7dc726c` (už obsahuje XML Feed Explorer H3, sdílený sidebar a aktuální `AGENTS.md`).
-- **Sestavení:** modul zatím není zapojený do Shellu, `artifacts/current` se proto nemění. Testy bloku 1 lze na jiném počítači spustit příkazem `dotnet run --project tests/RadimHub.Kalendar.Tests -c Release`.
-- **Doporučený další krok:** blok 2, tedy pracovní plocha týdne s rychlým zápisem nad `CalendarBook`.
+- **Sestavení:** modul zatím není zapojený do Shellu, `artifacts/current` se proto nemění. Testy lze na jiném počítači spustit příkazem `dotnet run --project tests/RadimHub.Kalendar.Tests -c Release` (s parametrem `-- --ui` pro UI).
+- **Doporučený další krok:** blok 3, tedy sidebar s malým měsícem a přehledem, hledání a motiv kalendáře v `ModuleIdentity`.
 
 ### Rozhodnutí bloku 1
 
@@ -22,6 +37,15 @@
 - Zápis jde přes dočasný soubor s WriteThrough ve stejné složce a `File.Move`. Před nahrazením se porovná SHA-256 s načteným obsahem. Externí změna, smazání nebo souběžné vytvoření souboru zablokuje další zápisy až do nového otevření. Přechodná chyba (například soubor jen pro čtení) zápis neblokuje.
 - Každá změna se nejdřív uloží a teprve potom převezme do paměti. Při chybě zůstává dokument v paměti beze změny. Chybové zprávy neobsahují text poznámek.
 - Text se při zadání ořízne a zalomení řádků nebo tabulátory z vloženého textu se nahradí mezerou. Délka se počítá v UTF-16 znacích, stejně jako `TextBox.MaxLength`.
+
+### Rozhodnutí bloku 2
+
+- Zápis probíhá v jediném sdíleném editoru přímo v řádku dne. Nový zápis má text, druh a volitelné datum „do“, úprava navíc datum „od“. Data se píší česky („5. 12.“ nebo „5. 12. 2026“). V úzkém okně se druh a data zalomí pod text.
+- Každá poznámka je samostatný prvek s přístupným názvem („Volno: text, rozsah“) a tooltipem se jménem i tvarem značky. Dny a poznámky se procházejí šipkami. Enter na dni přidá poznámku, Enter na poznámce ji otevře k úpravě a Delete ji smaže. Místní nabídka nabízí Upravit a Smazat.
+- Týden se přepíná šipkami v záhlaví, klávesami Page Up / Page Down (také Alt+šipka) a tlačítkem Dnes (Ctrl+Home). Ctrl+Z vrací smazání, pokud se zrovna nepíše, a Ctrl+F přejde do hledání.
+- Klik na poznámku nebo do dne se zpracuje až po dokončení události myši či klávesy. Rozepsaný text se proto vždy nejdřív uloží a teprve potom se týden překreslí.
+- Prázdná úprava poznámku nemění ani nemaže a zobrazí o tom zprávu. Chyba uložení nebo neplatné datum ponechá editor otevřený, zvýrazní pole a zobrazí chybu v pruhu pod záhlavím.
+- Zavření modulu uloží neprázdný rozepsaný text. Když to nejde, nabídne zkopírování textu do schránky a vrácený `Task` skončí až po odpovědi, bez výjimky.
 
 ## Zadání
 

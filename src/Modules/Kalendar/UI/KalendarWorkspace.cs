@@ -1,0 +1,692 @@
+using System.Runtime.InteropServices;
+using RadimHub.Contracts;
+using RadimHub.Controls;
+using RadimHub.Modules.Kalendar.Data;
+
+namespace RadimHub.Modules.Kalendar.UI;
+
+/// <summary>
+/// Pracovní plocha Kalendáře: sidebar, záhlaví týdne a sedm řádků dní s rychlým zápisem.
+/// Každá změna se ukládá okamžitě přes <see cref="CalendarBook"/>; při chybě zůstává
+/// rozepsaný text v editoru a přechod jinam se neprovede.
+/// </summary>
+internal sealed class KalendarWorkspace : UserControl
+{
+    private readonly CalendarBook _book;
+    private readonly TimeProvider _time;
+    private readonly Func<string, string, bool> _offerCopy;
+    private readonly Font _font = new("Segoe UI", 10f);
+    private readonly Font _bold = new("Segoe UI", 10.5f, FontStyle.Bold);
+    private readonly Font _small = new("Segoe UI", 8.5f);
+    private readonly Font _titleFont = new("Segoe UI", 16f, FontStyle.Bold);
+    private readonly Font _subFont = new("Segoe UI", 10f);
+    private readonly DayRow[] _rows = new DayRow[7];
+    private readonly NoteEditor _editor = new();
+    private readonly DaysPanel _days = new();
+    private readonly ModuleSidebar _sidebar;
+    private readonly TableLayoutPanel _header = new();
+    private readonly Label _weekTitle = new();
+    private readonly Label _weekRange = new();
+    private readonly FluentButton _previous = new();
+    private readonly FluentButton _todayButton = new();
+    private readonly FluentButton _next = new();
+    private readonly FluentTextBox _search = new();
+    private readonly TableLayoutPanel _notice = new();
+    private readonly Label _message = new();
+    private readonly FluentButton _undo = new();
+    private readonly ToolTip _tips = new();
+    private readonly ContextMenuStrip _menu = new();
+    private readonly System.Windows.Forms.Timer _clock = new() { Interval = 20_000 };
+    private readonly System.Windows.Forms.Timer _undoTimer = new() { Interval = 250 };
+    private ControlTokens _tokens = ControlTokens.Dark;
+    private bool _dark = true;
+    private bool _stopping;
+    private bool _messageIsError;
+    private Task? _shutdown;
+
+    public KalendarWorkspace(string dataDirectory, TimeProvider time, Func<string, string, bool>? offerCopy = null)
+    {
+        _time = time;
+        _offerCopy = offerCopy ?? OfferCopy;
+        _book = new CalendarBook(new CalendarStore(dataDirectory), time);
+        Name = "KalendarWorkspace";
+        AutoScaleDimensions = new(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Dock = DockStyle.Fill;
+        SuspendLayout();
+
+        var body = new ModuleSidebarStack { AccessibleName = "Přehled kalendáře" };
+        _sidebar = new ModuleSidebar(new ModuleBrandHeader(KalendarModule.Id, "Kalendář", "Týdenní poznámky"), body);
+
+        BuildHeader();
+        BuildNotice();
+        for (int i = 0; i < 7; i++)
+        {
+            var row = new DayRow { Name = "Day" + i, TabIndex = i };
+            row.SetFonts(_font, _bold, _small);
+            row.AddRequested += (_, _) => Post(() => OpenNew(row.Day));
+            row.NoteCreated += (_, line) => WireLine(line);
+            row.KeyDown += (_, e) => OnItemKey(row, e);
+            _rows[i] = row;
+            _days.Controls.Add(row);
+        }
+        _days.Rows = _rows;
+        _days.Name = "Days";
+        _days.AccessibleName = "Dny týdne";
+        _editor.Submit += (_, _) => TryCommit(continueNew: true);
+        _editor.Cancel += (_, _) => CancelEdit();
+        _editor.Leave += (_, _) => Post(() => { if (_editor.Active && !_editor.ContainsFocus) TryCommit(continueNew: false); });
+
+        _menu.Items.Add(new ToolStripMenuItem("Upravit", null, (_, _) => { if (_menu.SourceControl is NoteLine l) OpenEdit(l.Note.Id, l.Day); }) { Name = "MenuEdit" });
+        _menu.Items.Add(new ToolStripMenuItem("Smazat", null, (_, _) => { if (_menu.SourceControl is NoteLine l) Delete(l.Note.Id); }) { Name = "MenuDelete", ShortcutKeyDisplayString = "Delete" });
+
+        var work = new TableLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 1, RowCount = 3 };
+        work.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        work.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        work.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        work.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        work.Controls.Add(_header, 0, 0);
+        work.Controls.Add(_notice, 0, 1);
+        work.Controls.Add(_days, 0, 2);
+        _days.Dock = DockStyle.Fill;
+        _days.Margin = Padding.Empty;
+
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, ModuleLayoutTokens.SidebarWidth));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.Controls.Add(_sidebar, 0, 0);
+        layout.Controls.Add(work, 1, 0);
+        Controls.Add(layout);
+        foreach (Control surface in new Control[] { layout, work, _header, _weekTitle, _weekRange, _notice, _message, _days, _sidebar })
+            surface.MouseDown += (_, _) => CommitOnOutsideClick();
+
+        _clock.Tick += (_, _) => CheckClock();
+        _undoTimer.Tick += (_, _) => UpdateUndo();
+
+        CalendarLoad load = _book.Open();
+        Today = CurrentDay();
+        Week = IsoWeek.Of(Today);
+        if (load.Error != null) ShowMessage(load.Error, error: true);
+        else ShowMessage(null);
+        Render();
+        ApplyTheme(HubTheme.Dark);
+        ResumeLayout();
+        _clock.Start();
+    }
+
+    // ---- stav pro testy a modul ---------------------------------------------------------
+
+    internal CalendarBook Book => _book;
+    internal NoteEditor Editor => _editor;
+    internal IReadOnlyList<DayRow> Rows => _rows;
+    internal IsoWeek Week { get; private set; }
+    internal DateOnly Today { get; private set; }
+    internal string? NoticeText => _notice.Visible ? _message.Text : null;
+    internal bool MessageIsError => _notice.Visible && _messageIsError;
+    internal bool UndoVisible => _notice.Visible && _undo.Visible;
+    internal FluentButton UndoButton => _undo;
+    internal FluentTextBox SearchBox => _search;
+    internal Label WeekTitle => _weekTitle;
+    internal Label WeekRange => _weekRange;
+    internal DaysPanel DaysView => _days;
+    internal ContextMenuStrip NoteMenu => _menu;
+
+    private DateOnly CurrentDay() => DateOnly.FromDateTime(_time.GetLocalNow().DateTime);
+
+    // ---- sestavení ----------------------------------------------------------------------
+
+    private void BuildHeader()
+    {
+        _header.Name = "WeekHeader";
+        _header.Dock = DockStyle.Fill;
+        _header.AutoSize = true;
+        _header.Margin = Padding.Empty;
+        _header.Padding = new(22, 14, 18, 12);
+        _header.ColumnCount = 6;
+        _header.RowCount = 2;
+        _header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (int i = 0; i < 4; i++) _header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _weekTitle.Name = "WeekTitle"; _weekTitle.AutoSize = true; _weekTitle.Font = _titleFont; _weekTitle.Margin = Padding.Empty; _weekTitle.UseMnemonic = false;
+        _weekRange.Name = "WeekRange"; _weekRange.AutoSize = true; _weekRange.Font = _subFont; _weekRange.Margin = new(1, 2, 0, 0); _weekRange.UseMnemonic = false;
+        Setup(_previous, "PreviousWeek", "\uE76B", "Předchozí týden", 40);
+        Setup(_todayButton, "TodayWeek", "Dnes", "Přejít na dnešní týden", 76);
+        Setup(_next, "NextWeek", "\uE76C", "Další týden", 40);
+        _previous.Font = _next.Font = new Font("Segoe MDL2 Assets", 10f);
+        _previous.Click += (_, _) => ShowWeek(Week.Previous);
+        _next.Click += (_, _) => ShowWeek(Week.Next);
+        _todayButton.Click += (_, _) => ShowToday();
+        _tips.SetToolTip(_previous, "Předchozí týden (Page Up)");
+        _tips.SetToolTip(_next, "Další týden (Page Down)");
+        _tips.SetToolTip(_todayButton, "Dnešní týden (Ctrl+Home)");
+        _search.Name = "Search";
+        _search.AccessibleName = "Hledat v poznámkách";
+        _search.PlaceholderText = "Hledat v poznámkách";
+        _search.Width = 240;
+        _search.Margin = new(16, 0, 0, 0);
+        _search.Anchor = AnchorStyles.Right;
+        _search.TabIndex = 3;
+        _header.Controls.Add(_weekTitle, 0, 0);
+        _header.Controls.Add(_weekRange, 0, 1);
+        _header.Controls.Add(_previous, 1, 0);
+        _header.Controls.Add(_todayButton, 2, 0);
+        _header.Controls.Add(_next, 3, 0);
+        _header.Controls.Add(_search, 5, 0);
+        foreach (Control c in new Control[] { _previous, _todayButton, _next, _search }) _header.SetRowSpan(c, 2);
+        _header.SizeChanged += (_, _) => FitSearch();
+    }
+
+    /// <summary>V úzkém okně zúží hledání, aby se název a rozsah týdne nezalamovaly.</summary>
+    private void FitSearch()
+    {
+        int title = Math.Max(TextRenderer.MeasureText(_weekRange.Text, _subFont).Width, TextRenderer.MeasureText(_weekTitle.Text, _titleFont).Width)
+            + LogicalToDeviceUnits(12);
+        int buttons = _previous.Width + _todayButton.Width + _next.Width + LogicalToDeviceUnits(3 * 6 + 16);
+        int free = _header.ClientSize.Width - _header.Padding.Horizontal - title - buttons;
+        int width = Math.Clamp(free, LogicalToDeviceUnits(120), LogicalToDeviceUnits(240));
+        if (_search.Width != width) _search.Width = width;
+    }
+
+    private void Setup(FluentButton button, string name, string text, string accessible, int width)
+    {
+        button.Name = name;
+        button.Text = text;
+        button.AccessibleName = accessible;
+        button.Width = width;
+        button.Margin = new(6, 0, 0, 0);
+        button.Anchor = AnchorStyles.Right;
+        button.TabIndex = name switch { "PreviousWeek" => 0, "TodayWeek" => 1, _ => 2 };
+    }
+
+    private void BuildNotice()
+    {
+        _notice.Name = "Notice";
+        _notice.Dock = DockStyle.Fill;
+        _notice.AutoSize = true;
+        _notice.Margin = Padding.Empty;
+        _notice.Padding = new(22, 6, 18, 6);
+        _notice.ColumnCount = 2;
+        _notice.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _notice.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _message.Name = "NoticeText"; _message.AutoSize = true; _message.Anchor = AnchorStyles.Left; _message.Margin = Padding.Empty;
+        _message.UseMnemonic = false; _message.Font = _font;
+        _undo.Name = "Undo"; _undo.Text = "Vrátit"; _undo.AccessibleName = "Vrátit smazání"; _undo.Primary = true; _undo.Width = 96;
+        _undo.Margin = new(12, 0, 0, 0); _undo.Anchor = AnchorStyles.Right;
+        _undo.Click += (_, _) => Undo();
+        _tips.SetToolTip(_undo, "Vrátit smazání (Ctrl+Z)");
+        _notice.Controls.Add(_message, 0, 0);
+        _notice.Controls.Add(_undo, 1, 0);
+        _notice.SizeChanged += (_, _) => _message.MaximumSize = new(Math.Max(100, _notice.ClientSize.Width - _notice.Padding.Horizontal - _undo.Width - 24), 0);
+    }
+
+    private void WireLine(NoteLine line)
+    {
+        line.ContextMenuStrip = _menu;
+        _tips.SetToolTip(line, line.ToolTipText);
+        line.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left) { Guid id = line.Note.Id; DateOnly day = line.Day; Post(() => OpenEdit(id, day)); }
+        };
+        line.KeyDown += (_, e) => OnItemKey(line, e);
+    }
+
+    // ---- vykreslení týdne -------------------------------------------------------------
+
+    private void Render()
+    {
+        _weekTitle.Text = DateText.WeekTitle(Week);
+        _weekRange.Text = DateText.WeekRange(Week);
+        _weekTitle.AccessibleName = $"{DateText.WeekTitle(Week)}, {DateText.WeekRange(Week)}";
+        FitSearch();
+        CalendarNote[] week = _book.Document.Between(Week.Monday, Week.Sunday).ToArray();
+        _days.SuspendLayout();
+        for (int i = 0; i < 7; i++)
+        {
+            DateOnly day = Week.Monday.AddDays(i);
+            foreach (NoteLine old in _rows[i].Lines) _tips.SetToolTip(old, null);
+            bool host = _editor.Active && _editor.HostDay == day;
+            _rows[i].Bind(day, week.Where(n => n.Covers(day)), day == Today, host ? _editor : null, host ? _editor.NoteId : null);
+            _rows[i].ApplyTheme(_tokens, _dark);
+        }
+        _days.ResumeLayout(false);
+        _days.PerformLayout(); // výšky dní závisí na obsahu řádků, ne na změně ovládacích prvků panelu
+        UpdateUndo();
+    }
+
+    // ---- týdny ------------------------------------------------------------------------
+
+    /// <summary>Přejde na týden. Rozepsaný text se nejdřív uloží; při chybě přechod neproběhne.</summary>
+    internal bool ShowWeek(IsoWeek week)
+    {
+        if (!TryCommit(continueNew: false)) return false;
+        Week = week;
+        Render();
+        _days.AutoScrollPosition = Point.Empty;
+        return true;
+    }
+
+    internal bool ShowToday()
+    {
+        Today = CurrentDay();
+        if (!ShowWeek(IsoWeek.Of(Today))) return false;
+        DayRow row = _rows.First(r => r.Day == Today);
+        _days.EnsureVisible(row);
+        row.Focus();
+        return true;
+    }
+
+    /// <summary>Po půlnoci přesune zvýraznění dneška; zobrazený týden se nemění.</summary>
+    internal void CheckClock()
+    {
+        DateOnly today = CurrentDay();
+        if (today == Today) return;
+        Today = today;
+        foreach (DayRow row in _rows) row.SetToday(row.Day == today);
+    }
+
+    // ---- zápis --------------------------------------------------------------------------
+
+    internal void OpenNew(DateOnly day)
+    {
+        if (_stopping) return;
+        if (!TryCommit(continueNew: false)) return;
+        DayRow? row = _rows.FirstOrDefault(r => r.Day == day);
+        if (row == null) return;
+        _editor.BeginNew(day);
+        row.AttachEditor(_editor, null);
+        _days.PerformLayout();
+        _editor.FocusText();
+        _days.EnsureVisible(_editor);
+    }
+
+    internal void OpenEdit(Guid id, DateOnly hostDay)
+    {
+        if (_stopping) return;
+        if (_editor.Active && _editor.NoteId == id) { _editor.FocusText(); return; }
+        if (!TryCommit(continueNew: false)) return;
+        CalendarNote? note = _book.Document.Find(id);
+        DayRow? row = _rows.FirstOrDefault(r => r.Day == hostDay);
+        if (note == null || row == null) return;
+        _editor.BeginEdit(note, hostDay);
+        row.AttachEditor(_editor, id);
+        _days.PerformLayout();
+        _editor.FocusText();
+        _days.EnsureVisible(_editor);
+    }
+
+    /// <summary>
+    /// Uloží rozepsaný zápis. Prázdný nový zápis se zahodí, prázdná úprava nic nezmění.
+    /// Vrací false, pokud se uložení nepodařilo; editor pak zůstává otevřený s textem.
+    /// </summary>
+    internal bool TryCommit(bool continueNew)
+    {
+        if (!_editor.Active) return true;
+        string text = NoteRules.Clean(_editor.Draft);
+        DateOnly host = _editor.HostDay;
+        if (_editor.Mode == EditorMode.New)
+        {
+            if (text.Length == 0) { CloseEditor(); return true; }
+            if (!ReadTo(host, out DateOnly? to)) return false;
+            BookResult added = _book.Add(text, host, to, _editor.Kind);
+            if (!added.Success) return Fail(added.Error!, _editor.TextField);
+            ShowMessage(null);
+            if (continueNew && !_stopping)
+            {
+                _editor.Continue();
+                Render();
+                _editor.FocusText();
+                _days.EnsureVisible(_editor);
+            }
+            else { CloseEditor(); Render(); }
+            return true;
+        }
+
+        Guid id = _editor.NoteId!.Value;
+        if (text.Length == 0)
+        {
+            CloseEditor();
+            Render();
+            ShowMessage("Prázdný text se neuložil. Poznámka zůstala beze změny.");
+            FocusNote(id, host);
+            return true;
+        }
+        CalendarNote? original = _book.Document.Find(id);
+        DateOnly reference = original != null ? new DateOnly(original.From.Year, 1, 1) : host;
+        if (!DateText.TryParse(_editor.FromField.Text, reference, out DateOnly from))
+        {
+            _editor.FromField.InvalidInput = true;
+            return Fail("Datum „od“ zadejte jako den a měsíc, například 5. 12. nebo 5. 12. 2026.", _editor.FromField);
+        }
+        if (!ReadTo(from, out DateOnly? end)) return false;
+        BookResult updated = _book.Update(id, text, from, end, _editor.Kind);
+        if (!updated.Success) return Fail(updated.Error!, _editor.TextField);
+        ShowMessage(null);
+        CloseEditor();
+        Render();
+        FocusNote(id, host);
+        return true;
+    }
+
+    private bool ReadTo(DateOnly from, out DateOnly? to)
+    {
+        to = null;
+        if (string.IsNullOrWhiteSpace(_editor.ToField.Text)) return true;
+        if (DateText.TryParse(_editor.ToField.Text, from, out DateOnly parsed)) { to = parsed; return true; }
+        _editor.ToField.InvalidInput = true;
+        Fail("Datum „do“ zadejte jako den a měsíc, například 5. 12. nebo 5. 12. 2026.", _editor.ToField);
+        return false;
+    }
+
+    private bool Fail(string error, Control focus)
+    {
+        ShowMessage(error, error: true);
+        if (!_stopping && _editor.Active && Visible) Post(() => { if (_editor.Active && !_editor.ContainsFocus) focus.Focus(); });
+        return false;
+    }
+
+    internal void CancelEdit()
+    {
+        if (!_editor.Active) return;
+        Guid? id = _editor.NoteId;
+        DateOnly host = _editor.HostDay;
+        CloseEditor();
+        if (_messageIsError && _book.CanSave) ShowMessage(null);
+        if (id is Guid note) FocusNote(note, host);
+        else _rows.FirstOrDefault(r => r.Day == host)?.Focus();
+    }
+
+    private void CloseEditor()
+    {
+        _editor.End();
+        foreach (DayRow row in _rows) if (row.HostsEditor) row.DetachEditor();
+        _days.PerformLayout();
+    }
+
+    private void CommitOnOutsideClick()
+    {
+        if (_editor.Active) Post(() => TryCommit(continueNew: false));
+    }
+
+    // ---- mazání -------------------------------------------------------------------------
+
+    internal bool Delete(Guid id)
+    {
+        if (!TryCommit(continueNew: false)) return false;
+        NoteLine? focused = _rows.SelectMany(r => r.Lines).FirstOrDefault(l => l.Note.Id == id && l.Focused);
+        DateOnly day = focused?.Day ?? _rows.FirstOrDefault(r => r.Lines.Any(l => l.Note.Id == id))?.Day ?? Week.Monday;
+        BookResult result = _book.Delete(id);
+        if (!result.Success) { ShowMessage(result.Error, error: true); return false; }
+        Render();
+        ShowMessage(result.Note!.IsMultiDay ? "Vícedenní poznámka byla smazána celá." : "Poznámka byla smazána.");
+        _rows.FirstOrDefault(r => r.Day == day)?.Focus();
+        return true;
+    }
+
+    internal bool Undo()
+    {
+        if (!TryCommit(continueNew: false)) return false;
+        CalendarNote? note = _book.Undoable;
+        BookResult result = _book.Undo();
+        if (!result.Success) { ShowMessage(result.Error, error: true); return false; }
+        ShowMessage("Poznámka byla vrácena.");
+        Render();
+        if (note != null)
+        {
+            DateOnly day = note.From < Week.Monday ? Week.Monday : note.From;
+            FocusNote(note.Id, day);
+        }
+        return true;
+    }
+
+    private void UpdateUndo()
+    {
+        bool available = _book.Undoable != null;
+        if (_undo.Visible != available)
+        {
+            _undo.Visible = available;
+            if (!available && !_messageIsError && _message.Text.Contains("smazána", StringComparison.Ordinal)) ShowMessage(null);
+            else _notice.Visible = _undo.Visible || !string.IsNullOrEmpty(_message.Text);
+        }
+        if (available) { _undo.Text = $"Vrátit ({Math.Ceiling(_book.UndoRemaining.TotalSeconds):0} s)"; _undoTimer.Start(); }
+        else _undoTimer.Stop();
+    }
+
+    // ---- klávesnice -----------------------------------------------------------------------
+
+    private void OnItemKey(Control item, KeyEventArgs e)
+    {
+        if (e.KeyCode is Keys.Up or Keys.Down)
+        {
+            var order = new List<Control>();
+            foreach (DayRow row in _rows)
+            {
+                order.Add(row);
+                order.AddRange(row.Lines.Where(l => l.Visible));
+            }
+            int index = order.IndexOf(item) + (e.KeyCode == Keys.Down ? 1 : -1);
+            if (index >= 0 && index < order.Count)
+            {
+                order[index].Focus();
+                _days.EnsureVisible(order[index]);
+            }
+            e.Handled = true;
+        }
+        // Akce mohou překreslit týden a zrušit právě zpracovávaný prvek: provedou se až po klávese.
+        else if (e.KeyCode == Keys.Enter)
+        {
+            if (item is DayRow row) { DateOnly day = row.Day; Post(() => OpenNew(day)); }
+            else if (item is NoteLine line) { Guid id = line.Note.Id; DateOnly day = line.Day; Post(() => OpenEdit(id, day)); }
+            e.Handled = true;
+        }
+        else if (e.KeyCode == Keys.Delete && item is NoteLine target)
+        {
+            Guid id = target.Note.Id;
+            Post(() => Delete(id));
+            e.Handled = true;
+        }
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        bool typing = ActiveLeaf() is TextBoxBase;
+        switch (keyData)
+        {
+            case Keys.PageUp or (Keys.Alt | Keys.Left): ShowWeek(Week.Previous); return true;
+            case Keys.PageDown or (Keys.Alt | Keys.Right): ShowWeek(Week.Next); return true;
+            case (Keys.Control | Keys.Home) or (Keys.Alt | Keys.Home): ShowToday(); return true;
+            case Keys.Control | Keys.F: _search.Focus(); _search.SelectAll(); return true;
+            case Keys.Control | Keys.Z when !typing && _book.Undoable != null: Undo(); return true;
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private Control? ActiveLeaf()
+    {
+        Control? active = ActiveControl;
+        while (active is ContainerControl container && container.ActiveControl != null) active = container.ActiveControl;
+        return active;
+    }
+
+    private void FocusNote(Guid id, DateOnly day)
+    {
+        NoteLine? line = _rows.FirstOrDefault(r => r.Day == day)?.Lines.FirstOrDefault(l => l.Note.Id == id)
+            ?? _rows.SelectMany(r => r.Lines).FirstOrDefault(l => l.Note.Id == id);
+        if (line != null) { line.Focus(); _days.EnsureVisible(line); }
+    }
+
+    // ---- zprávy -------------------------------------------------------------------------
+
+    private void ShowMessage(string? text, bool error = false)
+    {
+        if (text == null && !_book.CanSave && _book.BlockReason != null) { text = _book.BlockReason; error = true; }
+        _messageIsError = error && text != null;
+        _message.Text = text ?? "";
+        _message.ForeColor = _messageIsError ? _tokens.Error : _tokens.Muted;
+        _message.AccessibleRole = _messageIsError ? AccessibleRole.Alert : AccessibleRole.StaticText;
+        _notice.Visible = text != null || _undo.Visible;
+    }
+
+    // ---- motiv, viditelnost a ukončení -----------------------------------------------
+
+    public void ApplyTheme(HubTheme theme)
+    {
+        _dark = theme == HubTheme.Dark;
+        _tokens = ControlTokens.For(_dark);
+        Color accent = KalendarPalette.Accent(_dark);
+        BackColor = _tokens.Canvas;
+        ForeColor = _tokens.Text;
+        _sidebar.ApplyTheme(_dark);
+        _header.BackColor = _tokens.Canvas;
+        _weekTitle.ForeColor = _tokens.Text;
+        _weekRange.ForeColor = _tokens.Muted;
+        _notice.BackColor = _tokens.Panel;
+        _message.ForeColor = _messageIsError ? _tokens.Error : _tokens.Muted;
+        _days.BackColor = _tokens.Canvas;
+        foreach (FluentButton button in new[] { _previous, _todayButton, _next })
+        {
+            button.BackColor = _tokens.Panel; button.ForeColor = _tokens.Text; button.Accent = accent; button.Invalidate();
+        }
+        _undo.Accent = accent; _undo.ForeColor = KalendarPalette.OnAccent(_dark); _undo.BackColor = _tokens.Panel; _undo.Invalidate();
+        _search.BackColor = _tokens.Panel; _search.ForeColor = _tokens.Text; _search.Accent = accent; _search.Invalidate();
+        _editor.ApplyTheme(_tokens, _dark);
+        _menu.BackColor = _tokens.Raised;
+        _menu.ForeColor = _tokens.Text;
+        _menu.Renderer = new MenuRenderer(_tokens, accent);
+        foreach (ToolStripItem item in _menu.Items) { item.BackColor = _tokens.Raised; item.ForeColor = _tokens.Text; }
+        foreach (DayRow row in _rows) row.ApplyTheme(_tokens, _dark);
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        // Návrat Domů skryje modul: neprázdný text se uloží. Při chybě zůstane v editoru.
+        if (!Visible && _editor.Active && !_stopping) TryCommit(continueNew: false);
+    }
+
+    /// <summary>
+    /// Při zavírání uloží rozepsaný text. Pokud to nejde, nabídne jeho zkopírování; vrácený
+    /// Task skončí až po odpovědi. Očekávaná chyba uložení nevyvolá výjimku.
+    /// </summary>
+    public Task StopAsync() => _shutdown ??= StopCore();
+
+    private Task StopCore()
+    {
+        _clock.Stop();
+        _undoTimer.Stop();
+        bool hasDraft = _editor.Active && NoteRules.Clean(_editor.Draft).Length > 0;
+        _stopping = true;
+        if (!hasDraft || TryCommit(continueNew: false)) { _editor.End(); return Task.CompletedTask; }
+        string text = NoteRules.Clean(_editor.Draft);
+        string error = NoticeText ?? "Kalendář se nepodařilo uložit.";
+        if (!IsHandleCreated) return Task.CompletedTask;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        BeginInvoke(() =>
+        {
+            try
+            {
+                if (_offerCopy(text, error)) Clipboard.SetText(text);
+            }
+            catch (ExternalException) { }
+            catch (ThreadStateException) { }
+            finally { done.TrySetResult(); }
+        });
+        return done.Task;
+    }
+
+    private bool OfferCopy(string text, string error) =>
+        MessageBox.Show(FindForm(), "Rozepsanou poznámku se nepodařilo uložit.\n\n" + error +
+            "\n\nZkopírovat její text do schránky?", "Kalendář", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
+
+    private void Post(Action action)
+    {
+        if (IsHandleCreated && !IsDisposed) BeginInvoke(action);
+        else action();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _clock.Dispose(); _undoTimer.Dispose(); _tips.Dispose(); _menu.Dispose();
+            if (_editor.Parent == null) _editor.Dispose();
+        }
+        base.Dispose(disposing);
+        if (disposing)
+        {
+            _font.Dispose(); _bold.Dispose(); _small.Dispose(); _titleFont.Dispose(); _subFont.Dispose();
+            _previous.Font.Dispose();
+        }
+    }
+
+    private sealed class MenuRenderer : ToolStripProfessionalRenderer
+    {
+        private readonly Color _text;
+        public MenuRenderer(ControlTokens tokens, Color accent) : base(new MenuColors(tokens, accent)) => _text = tokens.Text;
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            e.TextColor = _text;
+            base.OnRenderItemText(e);
+        }
+    }
+
+    private sealed class MenuColors(ControlTokens tokens, Color accent) : ProfessionalColorTable
+    {
+        private Color Hover => KalendarPalette.Blend(tokens.Raised, accent, 18);
+        public override Color ToolStripDropDownBackground => tokens.Raised;
+        public override Color ImageMarginGradientBegin => tokens.Raised;
+        public override Color ImageMarginGradientMiddle => tokens.Raised;
+        public override Color ImageMarginGradientEnd => tokens.Raised;
+        public override Color MenuBorder => tokens.Border;
+        public override Color MenuItemBorder => accent;
+        public override Color MenuItemSelected => Hover;
+        public override Color MenuItemSelectedGradientBegin => Hover;
+        public override Color MenuItemSelectedGradientEnd => Hover;
+        public override Color SeparatorDark => tokens.Border;
+    }
+}
+
+/// <summary>Svislý seznam sedmi dní s posuvem; každý den má výšku podle svého obsahu.</summary>
+internal sealed class DaysPanel : Panel
+{
+    public DaysPanel()
+    {
+        AutoScroll = true;
+        DoubleBuffered = true;
+    }
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public DayRow[] Rows { get; set; } = [];
+
+    protected override void OnLayout(LayoutEventArgs levent)
+    {
+        int width = ClientSize.Width;
+        int total = Rows.Sum(r => r.PreferredHeightFor(width));
+        if (total > ClientSize.Height && !VerticalScroll.Visible) width -= SystemInformation.VerticalScrollBarWidth;
+        int y = AutoScrollPosition.Y;
+        foreach (DayRow row in Rows)
+        {
+            int height = row.PreferredHeightFor(width);
+            row.SetBounds(0, y, width, height);
+            y += height;
+        }
+        AutoScrollMinSize = new Size(0, y - AutoScrollPosition.Y);
+        base.OnLayout(levent); // ScrollableControl teprve zde přepočítá posuvník podle umístěných řádků
+    }
+
+    /// <summary>Posune týden tak, aby byl prvek (i vnořený v řádku dne) celý vidět.</summary>
+    public void EnsureVisible(Control control)
+    {
+        PerformLayout();
+        Rectangle bounds = RectangleToClient(control.RectangleToScreen(control.ClientRectangle));
+        int margin = LogicalToDeviceUnits(8), offset = -AutoScrollPosition.Y;
+        if (bounds.Bottom + margin > ClientSize.Height) offset += bounds.Bottom + margin - ClientSize.Height;
+        if (bounds.Top - margin < 0) offset += bounds.Top - margin;
+        if (offset != -AutoScrollPosition.Y) AutoScrollPosition = new Point(0, Math.Max(0, offset));
+    }
+
+    // Fokus vnořeného prvku nesmí posouvat podle výchozího chování; posun řídí EnsureVisible.
+    protected override Point ScrollToControl(Control activeControl) => AutoScrollPosition;
+}
