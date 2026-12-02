@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>WinExe</OutputType><Version>0.3.0</Version></PropertyGroup>
+<PropertyGroup><OutputType>WinExe</OutputType><Version>0.4.0</Version></PropertyGroup>
 <PropertyGroup><ApplicationIcon>../../assets/branding/radimhub.ico</ApplicationIcon></PropertyGroup>
 <PropertyGroup>
   <XmlWorkerProject>../RadimHub.XmlWorker/RadimHub.XmlWorker.csproj</XmlWorkerProject>

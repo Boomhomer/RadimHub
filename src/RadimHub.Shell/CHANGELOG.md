@@ -1,5 +1,10 @@
 # RadimHub Shell
 
+## 0.4.0
+
+- Domovská obrazovka nabízí nový modul Kalendář 0.1.0 (týdenní poznámky). Karta používá jeho motiv stolního kalendáře se spirálou a růžový akcent.
+- Sestavení Release spolehlivě přibalí izolovaný XmlWorker i na SDK, které cesty jeho souborů dříve vyhodnocovalo vůči složce Shellu.
+
 ## 0.3.0
 
 - Shell používá sdílené ovládací prvky RadimHubu a jednotné povrchy, rámečky a indikátory zaměření ve světlém i tmavém motivu.

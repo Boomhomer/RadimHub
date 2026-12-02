@@ -6,7 +6,7 @@ UI konstant. Aktuální stav (`main` po začlenění XML Feed Exploreru H3):
 
 | Komponenta | Verze | CHANGELOG |
 | --- | --- | --- |
-| Shell | 0.3.0 | `src/RadimHub.Shell/CHANGELOG.md` |
+| Shell | 0.4.0 | `src/RadimHub.Shell/CHANGELOG.md` |
 | Core, Contracts | 0.1.0 | — |
 | RadimHub.Controls (sdílené ovládací prvky) | 0.1.0 | — |
 | Rozcestník | 1.12.1 | `src/Modules/Rozcestnik/Rozcestnik.Module/CHANGELOG.md` |
