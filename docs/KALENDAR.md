@@ -20,7 +20,7 @@
 - **Vizuální kontrola:** snímky obou motivů (týden s otevřeným zápisem, nabídka Vrátit a úprava vícedenní poznámky v minimálním okně) z UI testu při 96 DPI v `artifacts/kalendar/block2` jsou zkontrolované. Do dokumentace se přiloží až při závěrečném ověření. Vyšší DPI zatím ověřené není.
 - **Známá omezení:**
   - [Náhled vzhledu](https://claude.ai/artifact/AcygUGWLH5rKhbAvYbwpwR) je soukromý a otevře ho jen uživatel nebo ten, komu dá přístup. Kresba kalendáře v něm je orientační, pro implementaci platí toto zadání.
-  - Rozpoznání druhu podle zadání bere i malé „ho“ jako Home office (například „zavolat mu a poslat ho“). Ohýbané tvary („lékaře“) a text bez diakritiky („lekar“) se nerozpoznají. Návrh brát jen velké „HO“ čeká na rozhodnutí uživatele.
+  - Rozpoznání druhu bere „HO“ v jakékoli velikosti písmen jako Home office, tedy i malé „ho“ (například „zavolat mu a poslat ho“). Uživatel to potvrdil 2. 12. 2026. Ohýbané tvary („lékaře“) a text bez diakritiky („lekar“) se nerozpoznají.
   - Svátky odpovídají současnému zákonu i pro minulé roky.
   - Datum bez roku se čte jako nejbližší budoucí výskyt („do 3. 1.“ v prosinci znamená příští rok).
   - Pokud uložení při zavírání selže, Shell může zavření nejprve odmítnout a nabídka kopie se zobrazí až po jeho opakování. Zatím ověřeno jen přímým voláním `ShutdownAsync`, ne v Shellu.
