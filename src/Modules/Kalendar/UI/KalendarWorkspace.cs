@@ -55,11 +55,12 @@ internal sealed class KalendarWorkspace : UserControl
     private bool _messageIsError;
     private Task? _shutdown;
 
-    public KalendarWorkspace(string dataDirectory, TimeProvider time, Func<string, string, bool>? offerCopy = null)
+    public KalendarWorkspace(string dataDirectory, TimeProvider time, Func<string, string, bool>? offerCopy = null,
+        Func<IDisposable>? enterWriter = null)
     {
         _time = time;
         _offerCopy = offerCopy ?? OfferCopy;
-        _book = new CalendarBook(new CalendarStore(dataDirectory), time);
+        _book = new CalendarBook(new CalendarStore(dataDirectory, enterWriter), time);
         Name = "KalendarWorkspace";
         AutoScaleDimensions = new(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -503,7 +504,7 @@ internal sealed class KalendarWorkspace : UserControl
 
     internal void OpenNew(DateOnly day)
     {
-        if (_stopping) return;
+        if (_stopping || _book.Frozen) return;
         if (!TryCommit(continueNew: false)) return;
         DayRow? row = _rows.FirstOrDefault(r => r.Day == day);
         if (row == null) return;
@@ -516,7 +517,7 @@ internal sealed class KalendarWorkspace : UserControl
 
     internal void OpenEdit(Guid id, DateOnly hostDay)
     {
-        if (_stopping) return;
+        if (_stopping || _book.Frozen) return;
         if (_editor.Active && _editor.NoteId == id) { _editor.FocusText(); return; }
         if (!TryCommit(continueNew: false)) return;
         CalendarNote? note = _book.Document.Find(id);
@@ -620,6 +621,31 @@ internal sealed class KalendarWorkspace : UserControl
     private void CommitOnOutsideClick()
     {
         if (_editor.Active) Post(() => TryCommit(continueNew: false));
+    }
+
+    // ---- obnova dat ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Zmrazí zápis před obnovou dat. Neprázdný rozepsaný text obnovu odmítne a zůstane
+    /// v editoru beze změny; uživatel ho musí nejdřív dokončit nebo zrušit.
+    /// </summary>
+    internal bool TryFreezeForRestore()
+    {
+        if (_editor.Active && NoteRules.Clean(_editor.Draft).Length > 0)
+        {
+            ShowMessage("Před obnovou dat dokončete nebo zrušte rozepsanou poznámku.", error: true);
+            return false;
+        }
+        if (_editor.Active) CloseEditor();
+        _book.Frozen = true;
+        ShowMessage("Probíhá obnova dat. Kalendář je dočasně jen pro čtení.");
+        return true;
+    }
+
+    internal void UnfreezeAfterRestore()
+    {
+        _book.Frozen = false;
+        ShowMessage(null);
     }
 
     // ---- mazání -------------------------------------------------------------------------

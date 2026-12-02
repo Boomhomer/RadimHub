@@ -16,6 +16,8 @@ public sealed class CalendarBook(CalendarStore store, TimeProvider time)
     private (CalendarNote Note, DateTimeOffset At)? _deleted;
 
     public CalendarDocument Document { get; private set; } = CalendarDocument.Empty;
+    /// <summary>Po zmrazení kvůli obnově dat se žádná změna neuloží.</summary>
+    public bool Frozen { get; internal set; }
     public bool CanSave => store.CanSave;
     public string? BlockReason => store.BlockReason;
     public string FilePath => store.FilePath;
@@ -96,6 +98,7 @@ public sealed class CalendarBook(CalendarStore store, TimeProvider time)
 
     private BookResult Commit(CalendarDocument next, CalendarNote note)
     {
+        if (Frozen) return BookResult.Fail("Kalendář je uzamčený kvůli obnově dat. Změna se neuložila.");
         if (!store.Save(next, out string? error)) return BookResult.Fail(error ?? "Kalendář se nepodařilo uložit.");
         Document = next;
         Changed?.Invoke(this, EventArgs.Empty);

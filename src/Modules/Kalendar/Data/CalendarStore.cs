@@ -15,11 +15,18 @@ public sealed class CalendarStore
 {
     public const string FileName = "calendar.json";
     private readonly DocumentFile _file;
+    private readonly Func<IDisposable>? _enterWriter;
     private readonly object _gate = new();
     private DocumentRevision _revision;
     private string? _blocked = "Kalendář ještě nebyl načten.";
 
-    public CalendarStore(string directory) => _file = new(Path.Combine(directory, FileName));
+    /// <param name="enterWriter">Volitelná společná brána obnovy. Získává se před zámkem úložiště,
+    /// nečeká a obsazená brána odmítne jen aktuální zápis bez trvalého zablokování.</param>
+    public CalendarStore(string directory, Func<IDisposable>? enterWriter = null)
+    {
+        _file = new(Path.Combine(directory, FileName));
+        _enterWriter = enterWriter;
+    }
 
     public string FilePath => _file.FilePath;
     /// <summary>Důvod trvalého zablokování zápisu, nebo null.</summary>
@@ -65,7 +72,15 @@ public sealed class CalendarStore
     /// <summary>Uloží dokument. Při chybě vrátí false a původní soubor zůstane beze změny.</summary>
     public bool Save(CalendarDocument document, out string? error)
     {
-        lock (_gate) return SaveCore(document, out error);
+        IDisposable? lease;
+        try { lease = _enterWriter?.Invoke(); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            error = "Zápis kalendáře je zablokovaný probíhající nebo dokončenou obnovou dat. Změna se neuložila.";
+            return false;
+        }
+        using (lease)
+            lock (_gate) return SaveCore(document, out error);
     }
 
     private bool SaveCore(CalendarDocument document, out string? error)

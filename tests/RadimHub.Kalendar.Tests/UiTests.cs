@@ -48,11 +48,12 @@ internal static partial class UiTests
         public readonly List<(string Text, string Error)> Offers = [];
         public bool CopyAnswer = true;
 
-        public Host(TempFolder? temp = null, DateTimeOffset? now = null, HubTheme theme = HubTheme.Dark, Size? size = null)
+        public Host(TempFolder? temp = null, DateTimeOffset? now = null, HubTheme theme = HubTheme.Dark, Size? size = null,
+            Func<IDisposable>? enterWriter = null)
         {
             Temp = temp ?? new TempFolder();
             Time = new ManualTime(now ?? Start);
-            Module = new KalendarModule(Time, (text, error) => { Offers.Add((text, error)); return CopyAnswer; });
+            Module = new KalendarModule(Time, (text, error) => { Offers.Add((text, error)); return CopyAnswer; }, enterWriter);
             Module.Initialize(new ModuleContext(Temp.Root, new NoTasks(), CancellationToken.None));
             Module.ApplyTheme(theme);
             Form = new Form

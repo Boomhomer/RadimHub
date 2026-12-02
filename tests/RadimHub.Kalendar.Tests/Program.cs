@@ -12,7 +12,16 @@ internal static partial class Program
     {
         Console.OutputEncoding = Encoding.UTF8;
         if (args is ["--storage-writer-child", var root]) return StorageTests.WriterChild(root);
-        if (args.Contains("--ui"))
+        if (args.Contains("--restore"))
+        {
+            // SPB-07B: záloha a obnova Kalendáře včetně zmrazení skutečného editoru.
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            TransferTests.Register(Run);
+            int shots = Array.IndexOf(args, "--screenshots");
+            UiTests.RegisterRestore(Run, shots >= 0 ? args[shots + 1] : null);
+        }
+        else if (args.Contains("--ui"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             ApplicationConfiguration.Initialize();

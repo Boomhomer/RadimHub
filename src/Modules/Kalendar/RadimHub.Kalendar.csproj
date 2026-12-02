@@ -7,6 +7,8 @@
     <InternalsVisibleTo Include="RadimHub.Tests" />
     <ProjectReference Include="../../RadimHub.Contracts/RadimHub.Contracts.csproj" />
     <ProjectReference Include="../../RadimHub.Storage/RadimHub.Storage.csproj" />
+    <ProjectReference Include="../../RadimHub.Backup/RadimHub.Backup.csproj" />
+    <ProjectReference Include="../../RadimHub.Restore/RadimHub.Restore.csproj" />
     <ProjectReference Include="../../Shared/Controls/RadimHub.Controls.csproj" />
     <Compile Include="../../Shared/VisualIdentity/*.cs" Link="UI/Shared/%(Filename)%(Extension)" />
   </ItemGroup>

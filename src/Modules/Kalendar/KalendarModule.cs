@@ -8,6 +8,8 @@ public sealed class KalendarModule : IModule
     internal const string Id = "Kalendar";
     private readonly TimeProvider _time;
     private readonly Func<string, string, bool>? _offerCopy;
+    private readonly Func<IDisposable>? _enterWriter;
+    private bool _restoreFrozen;
     private KalendarWorkspace? _screen;
     private HubTheme _theme;
     private Task? _shutdown;
@@ -15,11 +17,15 @@ public sealed class KalendarModule : IModule
 
     public KalendarModule() : this(TimeProvider.System, null) { }
 
+    /// <summary>Modul se společnou bránou obnovy pro všechny zápisy kalendáře.</summary>
+    public KalendarModule(Func<IDisposable> enterWriter) : this(TimeProvider.System, null, enterWriter) { }
+
     /// <summary>Pro testy: vlastní čas a odpověď na nabídku zkopírování neuloženého textu.</summary>
-    internal KalendarModule(TimeProvider time, Func<string, string, bool>? offerCopy)
+    internal KalendarModule(TimeProvider time, Func<string, string, bool>? offerCopy, Func<IDisposable>? enterWriter = null)
     {
         _time = time;
         _offerCopy = offerCopy;
+        _enterWriter = enterWriter;
     }
 
     public ModuleInfo Info { get; } = new(Id, "Kalendář",
@@ -34,8 +40,37 @@ public sealed class KalendarModule : IModule
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_screen is not null) return;
-        _screen = new KalendarWorkspace(context.DataDirectory, _time, _offerCopy);
+        _screen = new KalendarWorkspace(context.DataDirectory, _time, _offerCopy, _enterWriter);
         _screen.ApplyTheme(_theme);
+        if (_restoreFrozen) _screen.TryFreezeForRestore();
+    }
+
+    /// <summary>
+    /// Volá se na UI vlákně před obnovou dat. Vrátí null, pokud editor obsahuje neuložený
+    /// text; ten zůstane beze změny. Uvolnění zámku (Dispose) po neprovedené obnově zápis
+    /// znovu povolí. Po dokončené obnově se zámek neuvolňuje a modul se zavírá bez ukládání.
+    /// </summary>
+    public IDisposable? TryFreezeForRestore()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_restoreFrozen) throw new InvalidOperationException("Kalendář je už zmrazený kvůli obnově.");
+        if (_screen is not null && !_screen.TryFreezeForRestore()) return null;
+        _restoreFrozen = true;
+        return new RestoreFreeze(this);
+    }
+
+    private sealed class RestoreFreeze(KalendarModule owner) : IDisposable
+    {
+        private int _released;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) != 0) return;
+            KalendarWorkspace? screen = owner._screen;
+            if (screen is null || screen.IsDisposed) { owner._restoreFrozen = false; return; }
+            void Release() { owner._restoreFrozen = false; if (!screen.IsDisposed) screen.UnfreezeAfterRestore(); }
+            if (screen.InvokeRequired) screen.BeginInvoke(Release);
+            else Release();
+        }
     }
 
     public void ApplyTheme(HubTheme theme)

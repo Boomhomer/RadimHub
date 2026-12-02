@@ -61,7 +61,7 @@ public sealed class CalendarDocument
 
     // ---- JSON -------------------------------------------------------------------------
 
-    private const string DateFormat = "yyyy-MM-dd";
+    internal const string DateFormat = "yyyy-MM-dd";
     private static readonly string[] RootNames = ["schemaVersion", "nextSequence", "notes"];
     private static readonly string[] NoteNames = ["id", "sequence", "text", "from", "to", "kind"];
 
@@ -74,7 +74,7 @@ public sealed class CalendarDocument
         _ => throw new InvalidDataException("Neznámý druh poznámky."),
     };
 
-    private static NoteKind ParseKind(string? name) => name switch
+    internal static NoteKind ParseKind(string? name) => name switch
     {
         "volno" => NoteKind.Volno,
         "homeOffice" => NoteKind.HomeOffice,
