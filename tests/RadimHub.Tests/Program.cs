@@ -173,6 +173,11 @@ internal static class Program
             RozcestnikThemeTests.Register(Run, index >= 0 ? args[index + 1] : null);
             RozcestnikCardTests.Register(Run);
         }
+        else if (args.Contains("--settings-shell"))
+        {
+            ApplicationConfiguration.Initialize();
+            ShellComponentTests.Register(Run);
+        }
         else if (args.Contains("--settings-integration"))
         {
             ApplicationConfiguration.Initialize();

@@ -8,7 +8,10 @@ namespace RadimHub.Restore;
 /// <see cref="DocumentFile"/>. Plan and ReadRevision never create files or directories.
 /// Every cooperating writer of the document must hold RestoreGate for its whole operation;
 /// the target then only re-checks content revisions before publication and rollback.
+/// Each operation first refuses redirected, offline or unsupported locations of the document,
+/// its write-lock sidecar and ancestors (<see cref="LocalStoragePath"/>).
 /// </summary>
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public abstract class DocumentRestoreTarget : IRestoreTarget
 {
     private readonly DocumentFile _file;
@@ -37,6 +40,7 @@ public abstract class DocumentRestoreTarget : IRestoreTarget
     /// <summary>Read-only snapshot of the current bytes, or null when the document does not exist.</summary>
     protected (RestoreRevision Revision, byte[]? Bytes) ReadCurrent()
     {
+        RequireLocation();
         var snapshot = _file.Read();
         return (Revision(snapshot.Bytes), snapshot.Bytes);
     }
@@ -49,6 +53,7 @@ public abstract class DocumentRestoreTarget : IRestoreTarget
     public long Preflight(ReadOnlyMemory<byte> candidate)
     {
         ValidateCandidate(candidate.Span);
+        RequireLocation();
         var current = _file.Read();
         string directory = Path.GetDirectoryName(FilePath) ?? throw new IOException("Dokument nemá nadřazenou složku.");
         string existing = directory;
@@ -69,6 +74,7 @@ public abstract class DocumentRestoreTarget : IRestoreTarget
 
     public void CreateRecoveryCopy(string path)
     {
+        RequireLocation();
         var current = _file.Read();
         if (current.Bytes is null) throw new IOException("Původní dokument mezitím zmizel.");
         using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough);
@@ -82,6 +88,7 @@ public abstract class DocumentRestoreTarget : IRestoreTarget
     public void Apply(ReadOnlyMemory<byte> candidate, RestoreRevision original, Guid operationId)
     {
         ValidateCandidate(candidate.Span);
+        RequireLocation();
         var current = _file.Read();
         Require(Revision(current.Bytes), original);
         _file.Write(current.Revision, candidate.Span);
@@ -89,6 +96,7 @@ public abstract class DocumentRestoreTarget : IRestoreTarget
 
     public void RestoreOriginal(string? copy, RestoreRevision expected, RestoreRevision original)
     {
+        RequireLocation();
         var current = _file.Read();
         Require(Revision(current.Bytes), expected);
         if (copy is null)
@@ -101,6 +109,8 @@ public abstract class DocumentRestoreTarget : IRestoreTarget
         Require(Revision(bytes), original);
         _file.Write(current.Revision, bytes);
     }
+
+    private void RequireLocation() => LocalStoragePath.Require(FilePath, ".write.lock");
 
     private static RestoreRevision Revision(byte[]? bytes) =>
         bytes is null ? RestoreRevision.Missing : new(true, Integrity.Hash(bytes));

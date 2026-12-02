@@ -259,11 +259,11 @@ internal sealed class SettingsWork(TaskService tasks)
     }
 
     internal async Task<T> Run<T>(string title, Func<CancellationToken, Task<T>> operation,
-        Func<T, WorkResult>? present = null, Action<T>? beforeRelease = null, WorkResult? canceled = null)
+        Func<T, WorkResult>? present = null, Action<T>? beforeRelease = null, WorkResult? canceled = null, string owner = "Shell")
     {
         if (Busy) throw new InvalidOperationException("Jiná operace nastavení právě probíhá.");
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Guid job = tasks.StartTracked("Shell", title, async (token, _) =>
+        Guid job = tasks.StartTracked(owner, title, async (token, _) =>
         {
             try
             {

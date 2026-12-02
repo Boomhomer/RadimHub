@@ -261,7 +261,7 @@ internal sealed class SettingsRestore : SettingsPage
             {
                 _work.Blocked = result.Outcome == RestoreOutcome.Blocked;
                 Report(RestorePresentation.Outcome(result).Detail);
-            }, RestorePresentation.Canceled);
+            }, RestorePresentation.Canceled, RecoveryLifecycle.ControlOwnerId);
         }
         catch (RestorePlanChangedException) { _input = null; Report("Vstup nebo úložiště se změnilo. Ověřte soubor a vytvořte nový náhled."); }
         catch (OperationCanceledException) { Report(RestorePresentation.Canceled.Detail); }

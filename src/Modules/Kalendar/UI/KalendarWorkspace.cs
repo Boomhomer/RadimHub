@@ -638,6 +638,7 @@ internal sealed class KalendarWorkspace : UserControl
         }
         if (_editor.Active) CloseEditor();
         _book.Frozen = true;
+        foreach (DayRow row in _rows) row.AddEnabled = false;
         ShowMessage("Probíhá obnova dat. Kalendář je dočasně jen pro čtení.");
         return true;
     }
@@ -645,6 +646,7 @@ internal sealed class KalendarWorkspace : UserControl
     internal void UnfreezeAfterRestore()
     {
         _book.Frozen = false;
+        foreach (DayRow row in _rows) row.AddEnabled = true;
         ShowMessage(null);
     }
 

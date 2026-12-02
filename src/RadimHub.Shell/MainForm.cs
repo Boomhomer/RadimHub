@@ -163,7 +163,7 @@ public sealed class MainForm : Form
     private void ChangeSettingsTheme(HubTheme theme)
     {
         SetTheme(theme);
-        if (!_settingsStore.Save(CaptureSettings(), out string? error))
+        if (!_settingsStore.Save(CaptureSettings(), out string? error) && error is not null)
             MessageBox.Show(this, error, "Nastavení nebylo uloženo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
@@ -262,7 +262,8 @@ public sealed class MainForm : Form
             }
             else
             {
-                if (!_settingsStore.Save(CaptureSettings(), out string? error))
+                // A store retired after a committed restore declines silently: no stale write, no prompt.
+                if (!_settingsStore.Save(CaptureSettings(), out string? error) && error is not null)
                     MessageBox.Show(this, error, "Nastavení nebylo uloženo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 _host.Dispose(); _tasks.Dispose();
                 _canClose = true;

@@ -58,6 +58,7 @@ internal static partial class UiTests
         using (var freeze = host.Module.TryFreezeForRestore())
         {
             Assert.True(freeze is not null && !host.Editor.Active && host.W.Book.Frozen, "Empty editor must close and freeze");
+            Assert.True(host.W.Rows.All(row => !row.AddEnabled), "Frozen days must not offer adding a note");
             byte[] before = File.ReadAllBytes(host.Temp.File);
             host.W.OpenNew(Wednesday);
             host.W.OpenEdit(note.Id, Wednesday);
@@ -67,7 +68,7 @@ internal static partial class UiTests
             Assert.SameBytes(before, host.Temp.File);
         }
         Pump();
-        Assert.True(!host.W.Book.Frozen, "Release must unfreeze");
+        Assert.True(!host.W.Book.Frozen && host.W.Rows.All(row => row.AddEnabled), "Release must unfreeze");
         host.W.OpenNew(Wednesday);
         host.Type("Po uvolnění");
         Key(Keys.Enter);

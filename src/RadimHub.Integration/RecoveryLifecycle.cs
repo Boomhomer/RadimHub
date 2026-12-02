@@ -33,6 +33,12 @@ public interface IRestoreEditorFreeze : IDisposable
 
 public sealed class RecoveryLifecycle
 {
+    /// <summary>
+    /// TaskService owner of the task that drives <see cref="ApplyAsync"/>. It lies outside the component ID space
+    /// (':' is not a valid component character), so pausing the restored components never waits for the controller.
+    /// </summary>
+    public const string ControlOwnerId = "restore:control";
+
     private readonly object _state = new();
     private readonly RestoreGate _gate;
     private readonly RestoreCoordinator _restore;

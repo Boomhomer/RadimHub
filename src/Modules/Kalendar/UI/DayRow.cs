@@ -116,6 +116,14 @@ internal sealed class DayRow : Control
     public IReadOnlyList<NoteLine> Lines => _lines;
     public bool Weekend => CzechCalendar.IsWeekend(Day);
     public event EventHandler? AddRequested;
+    private bool _addEnabled = true;
+    /// <summary>Při zmrazení kvůli obnově dat den nenabízí ani nevyvolá přidání poznámky.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool AddEnabled
+    {
+        get => _addEnabled;
+        set { if (_addEnabled == value) return; _addEnabled = value; Invalidate(); }
+    }
     /// <summary>Nový prvek poznámky: vlastník na něj jednou připojí obsluhu událostí.</summary>
     public event EventHandler<NoteLine>? NoteCreated;
     /// <summary>Prvek dostal poznámku (nový i znovu použitý), například pro aktualizaci tooltipu.</summary>
@@ -279,7 +287,7 @@ internal sealed class DayRow : Control
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (e.Button == MouseButtons.Left) AddRequested?.Invoke(this, EventArgs.Empty);
+        if (e.Button == MouseButtons.Left && _addEnabled) AddRequested?.Invoke(this, EventArgs.Empty);
     }
 
     public void ApplyTheme(ControlTokens tokens, bool dark)
@@ -317,7 +325,7 @@ internal sealed class DayRow : Control
                 _tokens.Muted, TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
         }
         Rectangle add = AddArea;
-        if ((_hover || Focused) && _editor == null && add.Height >= LogicalToDeviceUnits(20))
+        if ((_hover || Focused) && _addEnabled && _editor == null && add.Height >= LogicalToDeviceUnits(20))
         {
             var hint = new Rectangle(add.Left + LogicalToDeviceUnits(10), add.Top, add.Width, Math.Min(LineHeight, add.Height));
             TextRenderer.DrawText(g, "+ Přidat poznámku", _font, hint, _tokens.Muted,
