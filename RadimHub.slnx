@@ -3,6 +3,8 @@
 <Project Path="src/RadimHub.Contracts/RadimHub.Contracts.csproj" />
 <Project Path="src/RadimHub.Core/RadimHub.Core.csproj" />
 <Project Path="src/RadimHub.Storage/RadimHub.Storage.csproj" />
+<Project Path="src/RadimHub.Profiles/RadimHub.Profiles.csproj" />
+<Project Path="tests/RadimHub.Profiles.Tests/RadimHub.Profiles.Tests.csproj" />
 <Project Path="src/RadimHub.Shell/RadimHub.Shell.csproj" />
 <Project Path="src/Modules/Rozcestnik/Rozcestnik.Module/Rozcestnik.Module.csproj" />
 <Project Path="src/Modules/ImageConverter/ImageConverter.Module/ImageConverter.Module.csproj" />

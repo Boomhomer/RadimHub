@@ -1,0 +1,277 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using RadimHub.Storage;
+
+namespace RadimHub.Profiles;
+
+public sealed record ProfileInfo(Guid Id, string Name, int PayloadVersion);
+
+public sealed record ProfileSelection(IReadOnlyList<ProfileInfo> Profiles, Guid? DefaultId, Guid? LastActiveId)
+{
+    public Guid? PreferredId => LastActiveId ?? DefaultId;
+}
+
+public enum ProfileImportMode { RejectConflicts, ReplaceById, Copy }
+
+public enum ProfileConflict { Id, Name, DraftChanged }
+
+public sealed class ProfileConflictException(ProfileConflict conflict, string message) : InvalidOperationException(message)
+{
+    public ProfileConflict Conflict { get; } = conflict;
+}
+
+/// <summary>A session over a single family. Reload before retrying an operation rejected for a stale document.</summary>
+public sealed class ProfileStore<T> where T : notnull
+{
+    private const int FormatVersion = 1;
+    private const string DocumentFormat = "radimhub-profile-library";
+    private const string ExportFormat = "radimhub-profile";
+    private static readonly JsonSerializerOptions Wire = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        RespectRequiredConstructorParameters = true,
+        WriteIndented = true
+    };
+
+    private readonly object _gate = new();
+    private readonly DocumentFile _file;
+    private readonly ProfileFamily<T> _family;
+    private Library? _library;
+    private DocumentRevision _revision;
+
+    public ProfileStore(string dataDirectory, ProfileFamily<T> family)
+    {
+        _family = family;
+        _file = new(Path.Combine(dataDirectory, "profiles", "component-" + family.ComponentId, "kind-" + family.ProfileKind + ".json"));
+        Reload();
+    }
+
+    public string FilePath => _file.FilePath;
+
+    public void Reload()
+    {
+        lock (_gate)
+        {
+            _library = null;
+            var snapshot = _file.Read();
+            _library = snapshot.Bytes is { } bytes
+                ? ReadLibrary(bytes)
+                : new(DocumentFormat, FormatVersion, _family.ComponentId, _family.ProfileKind, [], null, null);
+            _revision = snapshot.Revision;
+        }
+    }
+
+    public ProfileSelection Inspect()
+    {
+        lock (_gate)
+        {
+            var library = Current;
+            return new(library.Profiles.Select(Info).ToArray(), library.DefaultId, library.LastActiveId);
+        }
+    }
+
+    public ProfileInfo Create(string name, T value) => Change(library =>
+        Put(library, new(Guid.NewGuid(), NormalizeName(name), _family.PayloadVersion, _family.Normalize(_family.Encode(value)))));
+
+    public ProfileInfo Rename(Guid id, string name) =>
+        Change(library => Put(library, Find(library, id) with { Name = NormalizeName(name) }));
+
+    public ProfileInfo Duplicate(Guid id, string name) =>
+        Change(library => Put(library, Find(library, id) with { Id = Guid.NewGuid(), Name = NormalizeName(name) }));
+
+    public void Remove(Guid id)
+    {
+        lock (_gate)
+        {
+            var library = Current;
+            var removed = Find(library, id);
+            Commit(library with
+            {
+                Profiles = library.Profiles.Where(p => p != removed).ToArray(),
+                DefaultId = library.DefaultId == id ? null : library.DefaultId,
+                LastActiveId = library.LastActiveId == id ? null : library.LastActiveId
+            });
+        }
+    }
+
+    public void SetDefault(Guid? id) => Select(id, (library, next) => library with { DefaultId = next });
+
+    public void SetLastActive(Guid? id) => Select(id, (library, next) => library with { LastActiveId = next });
+
+    public Draft BeginDraft(Guid id)
+    {
+        lock (_gate) return new(this, id, Find(Current, id).Payload);
+    }
+
+    public byte[] Export(Guid id)
+    {
+        lock (_gate)
+        {
+            return JsonSerializer.SerializeToUtf8Bytes(
+                new Exchange(ExportFormat, FormatVersion, _family.ComponentId, _family.ProfileKind, Find(Current, id)), Wire);
+        }
+    }
+
+    public ProfileInfo Import(ReadOnlyMemory<byte> json, ProfileImportMode mode = ProfileImportMode.RejectConflicts, string? name = null)
+    {
+        var source = Deserialize<Exchange>(json);
+        CheckHeader(source.Format, source.FormatVersion, source.ComponentId, source.ProfileKind, ExportFormat);
+        var candidate = Validate(source.Profile);
+        return Change(library => mode switch
+        {
+            ProfileImportMode.RejectConflicts when library.Profiles.Any(p => p.Id == candidate.Id) =>
+                throw new ProfileConflictException(ProfileConflict.Id, "Profil s tímto ID již existuje."),
+            ProfileImportMode.ReplaceById when library.Profiles.All(p => p.Id != candidate.Id) =>
+                throw new ProfileConflictException(ProfileConflict.Id, "Profil k nahrazení již není k dispozici."),
+            ProfileImportMode.RejectConflicts or ProfileImportMode.ReplaceById =>
+                Put(library, candidate with { Name = name is null ? candidate.Name : NormalizeName(name) }),
+            ProfileImportMode.Copy => Put(library, candidate with
+            {
+                Id = Guid.NewGuid(), Name = name is null ? candidate.Name : NormalizeName(name)
+            }),
+            _ => throw new ArgumentOutOfRangeException(nameof(mode))
+        });
+    }
+
+    private ProfileInfo Change(Func<Library, (Library Next, Entry Entry)> edit)
+    {
+        lock (_gate)
+        {
+            var (next, entry) = edit(Current);
+            Commit(next);
+            return Info(entry);
+        }
+    }
+
+    private void Select(Guid? id, Func<Library, Guid?, Library> edit)
+    {
+        lock (_gate)
+        {
+            var library = Current;
+            if (id is Guid selected) Find(library, selected);
+            Commit(edit(library, id));
+        }
+    }
+
+    private JsonElement SaveDraft(Guid id, JsonElement baseline, T value)
+    {
+        lock (_gate)
+        {
+            var library = Current;
+            var entry = library.Profiles.FirstOrDefault(p => p.Id == id);
+            if (entry is null || !JsonElement.DeepEquals(entry.Payload, baseline))
+                throw new ProfileConflictException(ProfileConflict.DraftChanged, "Uložený profil byl mezitím změněn nebo odstraněn.");
+            var payload = _family.Normalize(_family.Encode(value));
+            Commit(Put(library, entry with { Payload = payload }).Next);
+            return payload;
+        }
+    }
+
+    private Library Current => _library ?? throw new InvalidOperationException("Nejprve znovu načtěte knihovnu profilů.");
+
+    private void Commit(Library candidate)
+    {
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(candidate, Wire);
+        try { _revision = _file.Write(_revision, bytes); }
+        catch (DocumentChangedException) { _library = null; throw; }
+        _library = candidate;
+    }
+
+    private Library ReadLibrary(ReadOnlyMemory<byte> json)
+    {
+        var library = Deserialize<Library>(json);
+        CheckHeader(library.Format, library.FormatVersion, library.ComponentId, library.ProfileKind, DocumentFormat);
+        if (library.Profiles is null) throw new InvalidDataException("Chybí seznam profilů.");
+        var profiles = library.Profiles.Select(Validate).ToArray();
+        var ids = profiles.Select(p => p.Id).ToHashSet();
+        if (ids.Count != profiles.Length ||
+            profiles.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != profiles.Length ||
+            (library.DefaultId is Guid defaultId && !ids.Contains(defaultId)) ||
+            (library.LastActiveId is Guid lastId && !ids.Contains(lastId)))
+            throw new InvalidDataException("Knihovna obsahuje duplicitní záznamy nebo neplatné odkazy.");
+        return library with { Profiles = profiles };
+    }
+
+    private void CheckHeader(string format, int version, string component, string kind, string expectedFormat)
+    {
+        if (format != expectedFormat || version != FormatVersion || component != _family.ComponentId || kind != _family.ProfileKind)
+            throw new InvalidDataException("Nepodporovaný formát nebo jiná rodina profilu.");
+    }
+
+    private Entry Validate(Entry? entry)
+    {
+        if (entry is null || entry.Id == Guid.Empty || entry.PayloadVersion != _family.PayloadVersion)
+            throw new InvalidDataException("Neplatné ID nebo nepodporovaná verze obsahu profilu.");
+        return entry with { Name = NormalizeName(entry.Name), Payload = _family.Normalize(entry.Payload) };
+    }
+
+    private static TWire Deserialize<TWire>(ReadOnlyMemory<byte> json) where TWire : class
+    {
+        try
+        {
+            if (json.Span.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) json = json[3..];
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowDuplicateProperties = false });
+            return document.RootElement.Deserialize<TWire>(Wire) ?? throw new InvalidDataException("Chybí dokument profilu.");
+        }
+        catch (JsonException error)
+        {
+            throw new InvalidDataException("Neplatný dokument profilu.", error);
+        }
+    }
+
+    private static string NormalizeName(string? name)
+    {
+        name = name?.Trim().Normalize();
+        if (name is not { Length: > 0 and <= 100 } || name.Any(char.IsControl))
+            throw new InvalidDataException("Název profilu musí obsahovat 1 až 100 znaků bez řídicích znaků.");
+        return name;
+    }
+
+    private static Entry Find(Library library, Guid id) =>
+        library.Profiles.FirstOrDefault(p => p.Id == id) ?? throw new KeyNotFoundException("Profil nebyl nalezen.");
+
+    private static ProfileInfo Info(Entry entry) => new(entry.Id, entry.Name, entry.PayloadVersion);
+
+    private static (Library Next, Entry Entry) Put(Library library, Entry entry)
+    {
+        if (library.Profiles.Any(p => p.Id != entry.Id && p.Name.Equals(entry.Name, StringComparison.OrdinalIgnoreCase)))
+            throw new ProfileConflictException(ProfileConflict.Name, "Profil s tímto názvem již existuje.");
+        int index = Array.FindIndex(library.Profiles, p => p.Id == entry.Id);
+        Entry[] updated = index < 0 ? [..library.Profiles, entry] : (Entry[])library.Profiles.Clone();
+        if (index >= 0) updated[index] = entry;
+        return (library with { Profiles = updated }, entry);
+    }
+
+    private sealed record Entry(Guid Id, string Name, int PayloadVersion, JsonElement Payload);
+    private sealed record Library(string Format, int FormatVersion, string ComponentId, string ProfileKind,
+        Entry[] Profiles, Guid? DefaultId = null, Guid? LastActiveId = null);
+    private sealed record Exchange(string Format, int FormatVersion, string ComponentId, string ProfileKind, Entry Profile);
+
+    /// <summary>Editor-owned working copy. A successful save updates its baseline.</summary>
+    public sealed class Draft
+    {
+        private readonly ProfileStore<T> _owner;
+        private JsonElement _baseline;
+
+        internal Draft(ProfileStore<T> owner, Guid id, JsonElement baseline)
+        {
+            _owner = owner;
+            Id = id;
+            _baseline = baseline;
+            Value = owner._family.Read(baseline);
+        }
+
+        public Guid Id { get; }
+        public T Value { get; set; }
+        public bool IsDirty => !JsonElement.DeepEquals(_baseline, _owner._family.Encode(Value));
+
+        public void Save()
+        {
+            _baseline = _owner.SaveDraft(Id, _baseline, Value);
+            Value = _owner._family.Read(_baseline);
+        }
+
+        public void Discard() => Value = _owner._family.Read(_baseline);
+    }
+}
