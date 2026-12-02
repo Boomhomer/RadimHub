@@ -1,0 +1,68 @@
+namespace RadimHub.Backup;
+
+public sealed record BackupArtifact(string FilePath, Guid BackupId, DateTimeOffset CreatedUtc, BackupKind Kind, string Sha256);
+
+public sealed class BackupExportException(string componentId, Exception cause)
+    : IOException($"Komponentu {componentId} se nepodařilo exportovat.", cause)
+{
+    public string ComponentId { get; } = componentId;
+}
+
+public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProvider = null)
+{
+    private readonly BackupFormat _format = new(registry);
+    internal TimeProvider Time { get; } = timeProvider ?? TimeProvider.System;
+
+    public BackupDocument Validate(ReadOnlyMemory<byte> bytes) => _format.Read(bytes);
+    public BackupDocument ValidateFile(string path) => Validate(BackupFiles.Read(path));
+
+    public async Task<BackupArtifact> ExportManualAsync(string path, IReadOnlyCollection<string>? selection = null,
+        CancellationToken cancellationToken = default)
+    {
+        path = Path.GetFullPath(path);
+        var (bytes, document) = await CaptureAsync(Guid.NewGuid(), Time.GetUtcNow(), BackupKind.Manual, selection, cancellationToken)
+            .ConfigureAwait(false);
+        BackupFiles.PrepareLocalDirectory(Path.GetDirectoryName(path)!);
+        return BackupFiles.PublishNew(path, bytes, document, identify: false).Artifact;
+    }
+
+    /// <summary>Copies an already completed backup. The destination directory must exist.</summary>
+    public string PublishCopy(BackupArtifact local, string externalDirectory)
+    {
+        byte[] bytes = BackupFiles.Read(local.FilePath);
+        if (!BackupFiles.DigestMatches(bytes, local.Sha256))
+            throw new InvalidDataException("Místní záloha se od ověření změnila.");
+        var document = Validate(bytes);
+        if (document.BackupId != local.BackupId || document.Kind != local.Kind || document.CreatedUtc != local.CreatedUtc)
+            throw new InvalidDataException("Místní záloha neodpovídá očekávaným metadatům.");
+        string target = Path.Combine(Path.GetFullPath(externalDirectory), Path.GetFileName(local.FilePath));
+        return BackupFiles.PublishNew(target, bytes, document, identify: false).Artifact.FilePath;
+    }
+
+    internal async Task<(byte[] Bytes, BackupDocument Document)> CaptureAsync(Guid id, DateTimeOffset now, BackupKind kind,
+        IReadOnlyCollection<string>? selection, CancellationToken token)
+    {
+        var adapters = registry.Select(selection);
+        var entries = new List<BackupFormat.Entry>(adapters.Count);
+        long payloadBytes = 0;
+        foreach (var adapter in adapters)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                var payload = await adapter.Capture(token).ConfigureAwait(false);
+                payloadBytes += BackupFormat.CheckPayload(payload);
+                if (payloadBytes > BackupLimits.DocumentBytes) throw new InvalidDataException("Záloha překročila velikostní limit.");
+                entries.Add(new(adapter.Id, adapter.PayloadVersion, payload));
+            }
+            catch (Exception error) when (error is not (OperationCanceledException or OutOfMemoryException))
+            {
+                throw new BackupExportException(adapter.Id, error);
+            }
+        }
+        byte[] bytes = _format.Encode(id, now.ToUniversalTime(), kind, entries.ToArray());
+        var document = Validate(bytes);
+        token.ThrowIfCancellationRequested();
+        return (bytes, document);
+    }
+}
