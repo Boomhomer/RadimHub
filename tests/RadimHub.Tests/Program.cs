@@ -178,6 +178,13 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             ShellComponentTests.Register(Run);
         }
+        else if (args.Contains("--settings-rozcestnik-b31"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            RozcestnikIncompleteTests.Register(Run, index >= 0 ? args[index + 1] : null);
+        }
         else if (args.Contains("--settings-rozcestnik"))
         {
             ApplicationConfiguration.Initialize();

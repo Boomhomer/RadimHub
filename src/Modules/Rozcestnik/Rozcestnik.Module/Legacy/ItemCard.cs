@@ -35,6 +35,10 @@ internal sealed class ItemCard : RoundedPanel
     internal const string CopiedToolTip = "Zkopírováno";
     internal const string MetadataLoadingToolTip =
         "Rekurzivně počítám podsložky, soubory a jejich velikost.";
+    internal const string IncompleteText = "Neúplný odkaz · doplňte cíl";
+    internal const string IncompleteBadge = "· neúplný";
+    internal const string IncompleteToolTip =
+        "Neúplný odkaz: citlivou část adresy záloha nepřenáší. Doplňte cíl v úpravě položky.";
 
     private static readonly Font TileNameFont = UiTheme.CreateFont(11.5F, FontStyle.Bold);
     private static readonly Font ListNameFont = UiTheme.CreateFont(10.8F, FontStyle.Bold);
@@ -61,6 +65,7 @@ internal sealed class ItemCard : RoundedPanel
     private readonly string _groupName;
     private readonly string _pathText;
     private readonly bool _isFolder;
+    private readonly bool _incomplete;
     private readonly ItemColorScheme _scheme;
     private string _metadataText = FolderMetadataFormatter.LoadingText;
     private string? _metadataToolTip;
@@ -85,6 +90,7 @@ internal sealed class ItemCard : RoundedPanel
         _groupName = groupName;
         _pathText = pathText;
         _isFolder = item.IconType == ItemIconType.Folder;
+        _incomplete = item.IncompleteTarget;
         _scheme = ItemColorPalette.GetScheme(item.ColorId);
         Item = item;
         Tag = item;
@@ -92,7 +98,7 @@ internal sealed class ItemCard : RoundedPanel
         TabStop = false;
         BorderWidth = 1;
         AccentColor = _scheme.BaseColor;
-        AccessibleName = item.Name;
+        AccessibleName = _incomplete ? item.Name + ", neúplný odkaz" : item.Name;
         AccessibleRole = AccessibleRole.ListItem;
 
         switch (layout)
@@ -201,9 +207,12 @@ internal sealed class ItemCard : RoundedPanel
 
     internal string? GetToolTip(ItemCardPart part)
     {
+        string incomplete = IncompleteToolTip + "\n" + Item.Path;
         return (_layout, part) switch
         {
             (_, ItemCardPart.Copy) => _copyFeedback ? CopiedToolTip : CopyToolTip,
+            (not ItemCardLayout.Condensed, ItemCardPart.Path) when _incomplete => incomplete,
+            (ItemCardLayout.Condensed, ItemCardPart.Icon or ItemCardPart.Name) when _incomplete => incomplete,
             (ItemCardLayout.Tile, ItemCardPart.Path) => Item.Path.Length > 38 ? Item.Path : null,
             (ItemCardLayout.List, ItemCardPart.Path) => Item.Path,
             (not ItemCardLayout.Condensed, ItemCardPart.Metadata) => _metadataToolTip ?? MetadataLoadingToolTip,
@@ -353,15 +362,15 @@ internal sealed class ItemCard : RoundedPanel
                     DrawGroup(graphics, g.Group, SmallFont, secondary);
                     if (ShowsMetadata)
                         DrawLabel(graphics, _metadataText, SmallFont, g.Metadata, secondary, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
-                    DrawLabel(graphics, _pathText, PathFont, g.Path, secondary, TextFormatFlags.Top | TextFormatFlags.Left);
+                    DrawLabel(graphics, PathText, PathFont, g.Path, PathColor(palette, secondary), TextFormatFlags.Top | TextFormatFlags.Left);
                     break;
                 case ItemCardLayout.Condensed:
-                    DrawLabel(graphics, Item.Name, CondensedNameFont, g.Name, palette.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+                    DrawCondensedName(graphics, palette, g.Name);
                     DrawGroup(graphics, g.Group, SmallFont, secondary);
                     break;
                 default:
                     DrawLabel(graphics, Item.Name, TileNameFont, g.Name, palette.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
-                    DrawLabel(graphics, _pathText, PathFont, g.Path, secondary, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+                    DrawLabel(graphics, PathText, PathFont, g.Path, PathColor(palette, secondary), TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
                     if (ShowsMetadata)
                         DrawLabel(graphics, _metadataText, SmallFont, g.Metadata, secondary, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
                     DrawGroup(graphics, g.Group, TileGroupFont, secondary);
@@ -387,6 +396,27 @@ internal sealed class ItemCard : RoundedPanel
     protected override AccessibleObject CreateAccessibilityInstance() => new CardAccessibleObject(this);
 
     private static bool IsButton(ItemCardPart part) => part is ItemCardPart.Copy or ItemCardPart.Menu;
+
+    private string PathText => _incomplete ? IncompleteText : _pathText;
+    private Color PathColor(ModulePalette palette, Color secondary) => _incomplete ? palette.Danger : secondary;
+
+    /// <summary>Condensed cards have no path row: an incomplete link gets a short warning badge after its name.</summary>
+    private void DrawCondensedName(Graphics graphics, ModulePalette palette, Rectangle bounds)
+    {
+        const TextFormatFlags alignment = TextFormatFlags.VerticalCenter | TextFormatFlags.Left;
+        if (!_incomplete)
+        {
+            DrawLabel(graphics, Item.Name, CondensedNameFont, bounds, palette.Text, alignment);
+            return;
+        }
+        const TextFormatFlags measure = TextFormatFlags.SingleLine | TextFormatFlags.TextBoxControl | TextFormatFlags.HidePrefix;
+        int badge = TextRenderer.MeasureText(graphics, IncompleteBadge, PathFont, Size.Empty, measure).Width;
+        var name = bounds with { Width = Math.Max(0, bounds.Width - badge) };
+        DrawLabel(graphics, Item.Name, CondensedNameFont, name, palette.Text, alignment | TextFormatFlags.SingleLine);
+        int used = Math.Min(name.Width, TextRenderer.MeasureText(graphics, Item.Name, CondensedNameFont, Size.Empty, measure).Width);
+        DrawLabel(graphics, IncompleteBadge, PathFont,
+            Rectangle.FromLTRB(name.Left + used, bounds.Top, bounds.Right, bounds.Bottom), palette.Danger, alignment | TextFormatFlags.SingleLine);
+    }
 
     private static void ResetQuality(Graphics graphics)
     {

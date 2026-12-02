@@ -51,7 +51,8 @@ poprvé vytvořit, bez přepsání souboru vzniklého mezitím.
 Záloha a obnova RH-050 (SPB-07B) používá `RozcestnikTransfer` v sestavení modulu. Čtení
 pro export a náhled je striktní čtečka schématu 4, která nezakládá soubor ani corrupt kopii.
 Přenáší se jen povolená pole a neklasifikovaná rozšíření zůstávají v místním dokumentu.
-Odkaz s přihlašovacími údaji, tokenem nebo podpisem se exportuje jen začerněný.
+Cíl URL se přenáší beze změny jen podle přísného povolovacího seznamu, jinak zakrytý. Takto obnovený
+odkaz nese rozšiřující pole `incompleteTarget`, karta ho označí a modul ho nespustí, dokud uživatel cíl nedoplní.
 `LinkStore` zapisuje pod společnou bránou obnovy. Otevřený modul musí být pro obnovu
 zmrazený. Bez otevřeného modulu drží cíl obnovy během každého zápisu tentýž mutex a
 obsazený mutex jiného procesu odmítne bez čekání. Samostatná původní aplikace je opuštěná:

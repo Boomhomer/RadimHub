@@ -1676,9 +1676,26 @@ public partial class Form1 : UserControl
         }
     }
 
+    // Test seams: the prompt for an incomplete link and the process launch.
+    internal Func<string, DialogResult>? IncompletePrompt;
+    internal Action<ProcessStartInfo> Launch = info => Process.Start(info);
+
+    internal const string IncompleteMessage =
+        "Odkaz je neúplný. Citlivou část adresy (přihlašovací údaje, token nebo podpis) záloha nepřenáší, " +
+        "proto se odkaz nespustí.";
+
     private void OpenItem(LinkItem item)
     {
         string target = item.Path.Trim();
+
+        if (item.IncompleteTarget)
+        {
+            string message = IncompleteMessage + $"\n\n{target}\n\nChcete cíl doplnit v úpravě položky?";
+            DialogResult answer = IncompletePrompt?.Invoke(message) ?? MessageBox.Show(
+                this, message, "Neúplný odkaz", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+            if (answer == DialogResult.Yes) EditItem(item);
+            return;
+        }
 
         try
         {
@@ -1695,7 +1712,7 @@ public partial class Form1 : UserControl
                 return;
             }
 
-            Process.Start(LinkTarget.CreateStartInfo(target));
+            Launch(LinkTarget.CreateStartInfo(target));
         }
         catch (Exception exception)
         {

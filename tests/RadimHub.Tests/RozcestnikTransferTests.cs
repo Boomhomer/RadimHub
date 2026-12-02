@@ -223,7 +223,7 @@ internal static class RozcestnikTransferTests
             Check(!text.Contains(secret, StringComparison.Ordinal), "Sensitive value leaked: " + secret);
         var portable = RozcestnikTransfer.Read(fixture.SourceLinks);
         Check(portable.Links.Where(link => link.TargetRedacted).Select(link => link.Id).Order().SequenceEqual(["s1", "s2", "s3", "s4"]),
-            "Exactly the sensitive targets must be redacted");
+            "Exactly the sensitive targets must be redacted: " + string.Join(" ", portable.Links.Where(link => link.TargetRedacted).Select(link => link.Id + "=" + link.Target)));
         Check(portable.Links.Single(link => link.Id == "s2").Target == $"https://api.example/x?lang=cs&access_token={RozcestnikTransfer.RedactedValue}&page=2");
         Check(portable.Links.Single(link => link.Id == "s5").Target == "mailto:radim@example.cz" &&
             portable.Links.Single(link => link.Id == "s6").Target == "https://www.example/search?q=sleva&page=2");

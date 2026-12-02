@@ -88,6 +88,8 @@ public static class RozcestnikTransfer
             data.Links.Select(link =>
             {
                 string target = Redact(link.Path, out bool redacted);
+                // A locally marked incomplete link is always exported as incomplete.
+                if (link.IncompleteTarget && !redacted) (target, redacted) = (RedactedValue, true);
                 return new RozcestnikPortableLink(link.Id, link.Name, target, redacted, link.GroupId, Name(link.IconType), link.ColorId);
             }).ToArray());
         Decode(portable);
@@ -123,7 +125,13 @@ public static class RozcestnikTransfer
                 if (!groupIds.Contains(group)) throw new InvalidDataException("Položka zálohy Rozcestníku odkazuje na neznámou skupinu.");
                 if (link.Color is null || !ItemColorPalette.IsValidId(link.Color))
                     throw new InvalidDataException("Záloha Rozcestníku obsahuje neznámou barvu.");
-                return new LinkData(Id(link.Id), Text(link.Name, MaxName), Text(link.Target, MaxTarget),
+                // The export policy applies to import as well: a plain target must pass it unchanged and the flag
+                // must match the redaction mark. Anything else is a foreign or modified backup and is refused.
+                string target = Text(link.Target, MaxTarget);
+                if (Redact(target, out bool marked) != target || marked != link.TargetRedacted)
+                    throw new InvalidDataException($"Záloha Rozcestníku obsahuje u položky „{link.Name}“ nezakrytý citlivý " +
+                        "nebo nekonzistentně označený cíl. Komponentu Rozcestník nelze z této zálohy obnovit.");
+                return new LinkData(Id(link.Id), Text(link.Name, MaxName), target,
                     groups.First(item => item.Id.Equals(group, StringComparison.OrdinalIgnoreCase)).Id,
                     Parse<ItemIconType>(link.Icon), ItemColorPalette.Get(link.Color).Id, link.TargetRedacted);
             }).ToArray();
@@ -136,38 +144,73 @@ public static class RozcestnikTransfer
     }
 
     /// <summary>
-    /// Removes credentials and values of sensitive query or fragment parameters from absolute URIs with an authority.
-    /// File system paths, commands and ordinary URLs are returned unchanged.
+    /// Conservative transfer policy for link targets. Windows paths, UNC paths and commands are kept. A URI is kept
+    /// unchanged only without credentials and fragment, with query parameters from a short allowlist of harmless
+    /// names with short non-opaque values and without path segments resembling a token. Everything else is replaced
+    /// by <see cref="RedactedValue"/>; a suspicious path segment redacts the path from that segment on. The result is
+    /// idempotent, and <paramref name="redacted"/> is true whenever the result carries the redaction mark.
     /// </summary>
     internal static string Redact(string target, out bool redacted)
     {
-        redacted = false;
-        if (!Uri.TryCreate(target.Trim(), UriKind.Absolute, out Uri? uri) || uri.IsFile || uri.IsUnc ||
-            string.IsNullOrEmpty(uri.Authority) || uri.Scheme == Uri.UriSchemeMailto)
-            return target;
-        bool secretQuery = Secret(uri.Query.TrimStart('?')), secretFragment = Secret(uri.Fragment.TrimStart('#'));
-        if (uri.UserInfo.Length == 0 && !secretQuery && !secretFragment) return target;
-        redacted = true;
-        string result = uri.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
-        if (uri.Query.Length > 1) result += "?" + Scrub(uri.Query.TrimStart('?'));
-        if (uri.Fragment.Length > 1) result += "#" + Scrub(uri.Fragment.TrimStart('#'));
-        return result;
+        redacted = target.Contains(RedactedValue, StringComparison.Ordinal);
+        string trimmed = target.Trim();
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out Uri? uri)) return target;
+        if ((uri.IsFile || uri.IsUnc) && !trimmed.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) return target;
+
+        int colon = trimmed.IndexOf(':');
+        string rest = trimmed[(colon + 1)..], fragment = "", query = "";
+        bool hasQuery = false;
+        int hash = rest.IndexOf('#');
+        if (hash >= 0) { fragment = rest[(hash + 1)..]; rest = rest[..hash]; }
+        int question = rest.IndexOf('?');
+        if (question >= 0) { query = rest[(question + 1)..]; rest = rest[..question]; hasQuery = true; }
+
+        var result = new StringBuilder(trimmed[..(colon + 1)]);
+        if (rest.StartsWith("//", StringComparison.Ordinal))
+        {
+            int slash = rest.IndexOf('/', 2);
+            string authority = slash < 0 ? rest[2..] : rest[2..slash];
+            rest = slash < 0 ? "" : rest[slash..];
+            // Credentials never leave; the mark keeps the link visibly incomplete.
+            int at = authority.LastIndexOf('@');
+            result.Append("//").Append(at < 0 ? authority : RedactedValue + "@" + authority[(at + 1)..]);
+        }
+        string[] segments = rest.Split('/');
+        int opaque = Array.FindIndex(segments, segment => segment != RedactedValue && TokenLike(segment));
+        result.Append(opaque < 0 ? rest : string.Join('/', segments[..opaque].Append(RedactedValue)));
+        if (hasQuery) result.Append('?').Append(string.Join('&', query.Split('&').Select(Parameter)));
+        if (hash >= 0) result.Append('#').Append(fragment.Length == 0 ? "" : RedactedValue);
+
+        string portable = result.ToString();
+        redacted = portable.Contains(RedactedValue, StringComparison.Ordinal);
+        return portable == trimmed ? target : portable;
     }
 
-    private static readonly string[] SecretNames = ["key", "sig", "pwd", "pass", "auth", "code", "sid", "session", "jwt", "bearer", "otp"];
-    private static readonly string[] SecretParts = ["token", "secret", "passw", "signature", "apikey", "credential", "sessionid", "authorization", "privatekey"];
+    private static readonly string[] HarmlessParameters = ["q", "query", "search", "s", "lang", "hl", "locale", "page", "tab", "view", "sort", "order"];
 
-    private static bool SecretName(string name)
+    private static string Parameter(string part)
     {
-        string normalized = new(Uri.UnescapeDataString(name).Where(char.IsAsciiLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
-        return SecretNames.Contains(normalized) || SecretParts.Any(part => normalized.Contains(part, StringComparison.Ordinal));
+        if (part.Length == 0) return part;
+        int equals = part.IndexOf('=');
+        if (equals <= 0) return part == RedactedValue ? part : RedactedValue;
+        string name = part[..equals], value = part[(equals + 1)..];
+        if (HarmlessParameters.Contains(Uri.UnescapeDataString(name).ToLowerInvariant()) && value.Length <= 64 && !TokenLike(value))
+            return part;
+        // A short plain name stays readable for manual completion; anything else is removed completely.
+        return name.Length <= 32 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.')
+            ? name + "=" + RedactedValue : RedactedValue;
     }
 
-    private static bool Secret(string parameters) => parameters.Length > 0 &&
-        parameters.Split('&').Any(part => part.Contains('=') && SecretName(part[..part.IndexOf('=')]));
-
-    private static string Scrub(string parameters) => string.Join('&', parameters.Split('&').Select(part =>
-        part.Contains('=') && SecretName(part[..part.IndexOf('=')]) ? part[..(part.IndexOf('=') + 1)] + RedactedValue : part));
+    /// <summary>Opaque value resembling a token, key, signature or capability ID rather than a readable word.</summary>
+    internal static bool TokenLike(string raw)
+    {
+        string value = Uri.UnescapeDataString(raw);
+        if (value.StartsWith("eyJ", StringComparison.Ordinal) && value.Count(c => c == '.') >= 2) return true;
+        if (value.Length < 16 || !value.All(c => char.IsAsciiLetterOrDigit(c) || "-_.~=+/%".Contains(c))) return false;
+        bool digit = value.Any(char.IsAsciiDigit), upper = value.Any(char.IsAsciiLetterUpper), lower = value.Any(char.IsAsciiLetterLower);
+        return digit && (value.Length >= 32 || (upper && lower) || value.EndsWith('=') ||
+            (value.Length >= 24 && value.All(c => char.IsAsciiHexDigit(c) || c == '-')));
+    }
 
     /// <summary>Typed remapping of absolute Windows targets only. URLs, commands and relative targets stay unchanged.</summary>
     internal static string Remap(string target, PathRemapper paths)
@@ -242,7 +285,7 @@ public static class RozcestnikTransfer
             ? new(new(LinkSortMode.NameAscending, ViewData.Of(new ViewPreferences()), ViewData.Of(new ViewPreferences())), [], [])
             : new(new(data.Settings.SortMode, ViewData.Of(data.Settings), ViewData.Of(data.Settings.GetGroupView(LinkGroups.AllId))),
                 data.Groups.Select(group => new GroupData(group.Id, group.Name, group.Icon, ViewData.Of(data.Settings.GetGroupView(group.Id)))).ToArray(),
-                data.Links.Select(link => new LinkData(link.Id, link.Name, link.Path, link.GroupId, link.IconType, link.ColorId, false)).ToArray());
+                data.Links.Select(link => new LinkData(link.Id, link.Name, link.Path, link.GroupId, link.IconType, link.ColorId, link.IncompleteTarget)).ToArray());
     }
 }
 
@@ -272,7 +315,7 @@ internal static class RozcestnikRestorePlanner
         {
             if (link.Redacted)
                 return localLinks.TryGetValue(link.Id, out var own) &&
-                    RozcestnikTransfer.Redact(own.Target, out _) == link.Target ? link with { Target = own.Target, Redacted = false } : link;
+                    RozcestnikTransfer.Redact(own.Target, out _) == link.Target ? link with { Target = own.Target, Redacted = own.Redacted } : link;
             return link with { Target = RozcestnikTransfer.Remap(link.Target, paths) };
         }).ToArray();
         incoming = incoming with { Links = links };
@@ -281,9 +324,7 @@ internal static class RozcestnikRestorePlanner
             ? Replace(targetId, local, incoming, conflicts)
             : Merge(targetId, local, before, incoming, resolutions.ToDictionary(resolution => resolution.Key), conflicts);
         candidate.Normalize();
-        var after = RozcestnikTransfer.Model.Of(candidate);
-        var placeholders = incoming.Links.Where(link => link.Redacted).Select(link => link.Target).ToHashSet(StringComparer.Ordinal);
-        return new(candidate, Changes(before, after, local is not null, placeholders), conflicts.ToArray());
+        return new(candidate, Changes(before, RozcestnikTransfer.Model.Of(candidate), local is not null), conflicts.ToArray());
     }
 
     private static AppData Replace(string targetId, AppData? local, RozcestnikTransfer.Model incoming, List<RestoreConflict> conflicts)
@@ -308,7 +349,7 @@ internal static class RozcestnikRestorePlanner
             data.Links.Add(new LinkItem
             {
                 Id = link.Id, Name = link.Name, Path = link.Target, GroupId = link.GroupId, IconType = link.Icon,
-                ColorId = link.Color, AdditionalData = Copy(own?.AdditionalData)
+                ColorId = link.Color, AdditionalData = Copy(own?.AdditionalData), IncompleteTarget = link.Redacted
             });
         }
         data.Settings = settings;
@@ -322,7 +363,7 @@ internal static class RozcestnikRestorePlanner
                 conflicts.Add(new(new(targetId, RozcestnikTransfer.GroupKey(group.Id), RestoreConflictKind.Identity),
                     $"Nahrazení by odstranilo skupinu „{group.Name}“ s nerozpoznanými rozšiřujícími daty. Použijte sloučení."));
         foreach (var link in local.Links.Where(link => !links.Contains(link.Id)))
-            if (Has(link.AdditionalData))
+            if (Has(link.AdditionalData, LinkItem.IncompleteTargetField))
                 conflicts.Add(new(new(targetId, RozcestnikTransfer.LinkKey(link.Id), RestoreConflictKind.Identity),
                     $"Nahrazení by odstranilo položku „{link.Name}“ s nerozpoznanými rozšiřujícími daty. Použijte sloučení."));
         return data;
@@ -406,7 +447,7 @@ internal static class RozcestnikRestorePlanner
             if (existing is not null)
             {
                 var own = new RozcestnikTransfer.LinkData(existing.Id, existing.Name, existing.Path, existing.GroupId,
-                    existing.IconType, existing.ColorId, false);
+                    existing.IconType, existing.ColorId, existing.IncompleteTarget);
                 if (Same(own, link)) continue;
                 var key = new ConflictKey(targetId, item, RestoreConflictKind.Identity);
                 var resolution = decisions.GetValueOrDefault(key);
@@ -457,43 +498,43 @@ internal static class RozcestnikRestorePlanner
             if (existing is not null)
             {
                 existing.Name = link.Name; existing.Path = link.Target; existing.GroupId = link.GroupId;
-                existing.IconType = link.Icon; existing.ColorId = link.Color;
+                existing.IconType = link.Icon; existing.ColorId = link.Color; existing.IncompleteTarget = link.Redacted;
             }
             else data.Links.Add(new LinkItem
             {
-                Id = link.Id, Name = link.Name, Path = link.Target, GroupId = link.GroupId, IconType = link.Icon, ColorId = link.Color
+                Id = link.Id, Name = link.Name, Path = link.Target, GroupId = link.GroupId, IconType = link.Icon, ColorId = link.Color,
+                IncompleteTarget = link.Redacted
             });
         }
         return data;
     }
 
-    private static IReadOnlyList<RestoreChange> Changes(RozcestnikTransfer.Model before, RozcestnikTransfer.Model after, bool localExists,
-        HashSet<string> placeholders)
+    /// <summary>
+    /// The kind of each change comes from the compared model values including the completeness mark. The redacted
+    /// description is built afterwards and never decides the kind.
+    /// </summary>
+    internal static IReadOnlyList<RestoreChange> Changes(RozcestnikTransfer.Model before, RozcestnikTransfer.Model after, bool localExists)
     {
         var changes = new List<RestoreChange>
         {
-            Change(RozcestnikTransfer.Preferences, localExists ? Describe(before.Settings) : null, Describe(after.Settings))
+            Change(RozcestnikTransfer.Preferences, localExists ? before.Settings : null, after.Settings, Describe)
         };
         foreach (string id in before.Groups.Select(group => group.Id).Union(after.Groups.Select(group => group.Id), Ids))
-        {
-            var old = before.Groups.FirstOrDefault(group => Ids.Equals(group.Id, id));
-            var next = after.Groups.FirstOrDefault(group => Ids.Equals(group.Id, id));
-            changes.Add(Change(RozcestnikTransfer.GroupKey(id), old is null ? null : Describe(old), next is null ? null : Describe(next)));
-        }
+            changes.Add(Change(RozcestnikTransfer.GroupKey(id), before.Groups.FirstOrDefault(group => Ids.Equals(group.Id, id)),
+                after.Groups.FirstOrDefault(group => Ids.Equals(group.Id, id)), Describe));
         foreach (string id in before.Links.Select(link => link.Id).Union(after.Links.Select(link => link.Id), Ids))
         {
             var old = before.Links.FirstOrDefault(link => Ids.Equals(link.Id, id));
             var next = after.Links.FirstOrDefault(link => Ids.Equals(link.Id, id));
-            string? text = next is null ? null : Describe(next, after) +
-                (placeholders.Contains(next.Target) ? " · cíl bez citlivých údajů, doplňte ho ručně" : "");
-            changes.Add(Change(RozcestnikTransfer.LinkKey(id), old is null ? null : Describe(old, before), text));
+            changes.Add(Change(RozcestnikTransfer.LinkKey(id), old, next, link => Describe(link, ReferenceEquals(link, old) ? before : after)));
         }
         return changes;
     }
 
-    private static RestoreChange Change(Guid id, string? before, string? after) => new(id,
+    private static RestoreChange Change<T>(Guid id, T? before, T? after, Func<T, string> describe) where T : class => new(id,
         before is null ? RestoreChangeKind.Added : after is null ? RestoreChangeKind.Removed :
-        before == after ? RestoreChangeKind.Preserved : RestoreChangeKind.Changed, before, after);
+        Equals(before, after) ? RestoreChangeKind.Preserved : RestoreChangeKind.Changed,
+        before is null ? null : describe(before), after is null ? null : describe(after));
 
     private static string Describe(RozcestnikTransfer.SettingsData settings) =>
         $"Zobrazení · řazení {RozcestnikTransfer.Name(settings.Sort)} · výchozí {settings.View} · Vše {settings.All}";
@@ -505,15 +546,18 @@ internal static class RozcestnikRestorePlanner
     private static string Describe(RozcestnikTransfer.LinkData link, RozcestnikTransfer.Model model) =>
         $"{link.Name} · {RozcestnikTransfer.Redact(link.Target, out _)} · " +
         (model.Groups.FirstOrDefault(group => Ids.Equals(group.Id, link.GroupId))?.Name ?? link.GroupId) +
-        $" · {RozcestnikTransfer.Name(link.Icon)} · {link.Color}";
+        $" · {RozcestnikTransfer.Name(link.Icon)} · {link.Color}" +
+        (link.Redacted ? " · neúplný cíl bez citlivých údajů, doplňte ho ručně" : "");
 
     private static bool Same(RozcestnikTransfer.LinkData a, RozcestnikTransfer.LinkData b) =>
-        a.Name == b.Name && a.Target == b.Target && Ids.Equals(a.GroupId, b.GroupId) && a.Icon == b.Icon && a.Color == b.Color;
+        a.Name == b.Name && a.Target == b.Target && Ids.Equals(a.GroupId, b.GroupId) && a.Icon == b.Icon && a.Color == b.Color &&
+        a.Redacted == b.Redacted;
 
     private static bool SameTarget(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
     private static bool ValidName(string name) => !string.IsNullOrWhiteSpace(name) && name.Trim().Length <= RozcestnikTransfer.MaxName &&
         !name.Any(char.IsControl);
-    private static bool Has(Dictionary<string, JsonElement>? data) => data is { Count: > 0 };
+    private static bool Has(Dictionary<string, JsonElement>? data, string? classified = null) =>
+        data?.Keys.Any(key => key != classified) == true;
     private static Dictionary<string, JsonElement>? Copy(Dictionary<string, JsonElement>? data) => data is null ? null : new(data);
     private static ViewPreferences? LocalView(AppData? local, string id) =>
         local?.Settings.GroupViews.TryGetValue(id, out var view) == true ? view : null;

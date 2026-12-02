@@ -326,11 +326,30 @@ internal sealed class LinkItem
     internal string? LegacyGroupName => _legacyGroupName;
     private int _legacyColorArgb;
 
+    /// <summary>Schema 4 extension field marking a target restored without its sensitive part.</summary>
+    internal const string IncompleteTargetField = "incompleteTarget";
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
 
     public string Name { get; set; } = string.Empty;
 
     public string Path { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The target lacks a part that a backup never transfers (credentials, token, signature). Stored as the
+    /// extension field <see cref="IncompleteTargetField"/>, so schema 4 and older readers keep it unchanged.
+    /// </summary>
+    [JsonIgnore]
+    internal bool IncompleteTarget
+    {
+        get => AdditionalData?.TryGetValue(IncompleteTargetField, out JsonElement value) == true &&
+            value.ValueKind == JsonValueKind.True;
+        set
+        {
+            if (value) (AdditionalData ??= [])[IncompleteTargetField] = JsonSerializer.SerializeToElement(true);
+            else if (AdditionalData?.Remove(IncompleteTargetField) == true && AdditionalData.Count == 0) AdditionalData = null;
+        }
+    }
 
     public string GroupId { get; set; } = string.Empty;
 
@@ -412,6 +431,8 @@ internal sealed class LinkItem
             colorId);
         editedItem.Id = Id;
         editedItem.AdditionalData = AdditionalData is null ? null : new(AdditionalData);
+        // A changed target is the user's completion of an incomplete link.
+        if (!string.Equals(editedItem.Path, Path, StringComparison.Ordinal)) editedItem.IncompleteTarget = false;
         return editedItem;
     }
 
