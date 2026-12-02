@@ -1,4 +1,166 @@
-# Roadmapa
+# RadimHub – roadmapa 1.9
+
+Revize 2. 12. 2026. Referenční stav main: `57ab4e345ae8b9287e4f7a349dcb416ecaab0a35`.
+Tento dokument je produktový backlog a pořadí plánovaných etap, nikoli souhlas s implementací, vydáním nebo mergem. RH-ID jsou stabilní; dokončené či překrývající se požadavky se nemažou. Další volné ID: RH-053.
+
+## Aktuální základ
+
+| Komponenta | Verze |
+| --- | --- |
+| Shell | 0.4.0 |
+| Rozcestník | 1.13.0 |
+| Image Converter | 0.4.0 |
+| XML Feed Explorer | 0.4.0 |
+| Kalendář | 0.1.0 |
+
+Autoritativní verze jsou v příslušných csproj, viz [MODULE_VERSIONING.md](MODULE_VERSIONING.md).
+Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessing, ImageDownloading a FileNaming. Rozšiřovat je podle potřeby; nevytvářet paralelní implementace. ImageDownloading a FileNaming mají zatím obrazově specifický rozsah. Revize vychází z vybraného kódu, changelogů a dokumentace, nikoli z nového běhu testů. Stav „částečně“ nebo „prověřit“ není potvrzením úplného splnění.
+
+## Pořadí realizace a předávací bloky
+
+| Etapa | Bloky | Náplň |
+| --- | --- | --- |
+| 0 | Stabilizace | Praktické ověření main, XML RC, Kalendář a známé regrese |
+| 1 | R-A až R-D | Rozcestník: audit a data; oblíbené/historie/řazení; akce a hromadná správa; artwork a kvalifikace (3–4 bloky) |
+| 2 | SPB-A až SPB-D | Settings, Profiles & Backup: audit/úložiště, profily, globální export/obnova, integrace (6–8 předávacích bloků) |
+| 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
+| 4 | IC-A až IC-F | Image Converter: audit, pipeline, geometrie, komprese/grafika, náhledy/profily/názvy, duplicity (8–12 bloků) |
+| 5 | PDF-A až PDF-C | PDF prototyp, engine, UI a kvalifikace (5–7 bloků); prototyp lze zařadit dříve, nikoli současně druhým agentem |
+| 6 | XML-A až XML-C | Ověření zbývajících potřeb XML Feed Exploreru podle praktického používání |
+| 7 | AT-A až AT-C | Archive Tool Lite: prototyp/licence, engine, UI a kvalifikace (3–4 bloky) |
+| 8 | W-A až W-C | Propojení modulů, historie/workflow, sledované složky a dry run (4–6 bloků) |
+| 9 | Odloženo | RHA, Helios, updater, pokročilé PDF/OCR |
+
+Počty a hranice bloků jsou orientační. Podrobné schválené zadání vzniká v dokumentu konkrétní etapy. Rozcestník lze realizovat před společnou správou nastavení pouze při zachování bezpečnosti a kompatibility jeho dat. Rozsáhlý redesign Shellu není nyní cílem.
+
+## Backlog (52 stabilních požadavků)
+
+### Rozcestník
+| ID | Požadavek a zbývající rozsah | Stav |
+| --- | --- | --- |
+| RH-001 | Otevřít umístění vedle kopírování cesty; soubor označit v Exploreru, složku otevřít; lokální i síťové cesty | Plán |
+| RH-002 | Nahradit Vše sekcí Oblíbené; hvězdička, trvalé uložení, zachování skupin, export/import | Plán |
+| RH-019 | Ruční Drag & Drop řazení položek a skupin, trvalé pořadí, chování při filtrování | Prověřit existující řazení |
+| RH-020 | Naposledy otevřené položky bez duplicit, vymazání historie; návrh limitu 20 | Plán |
+| RH-021 | Neblokující kontrola dostupnosti cest, cache, ruční obnova, rozlišení neznámého/nedostupného/neexistujícího | Rozšíření |
+| RH-022 | Multivýběr, přesun, oblíbené, odstranění s potvrzením; případně náhrada části cesty s náhledem | Plán |
+| RH-047 | Nový tyrkysový artwork (kompas, dodané SVG), Hero/Background/Compact, oba motivy, DPI | Plán; SVG nutno dodat |
+
+Zachovat výkon vlastního vykreslování 1.13.0, původní `links.json` schématu 4 a ochranu souběhu. Migraci a dopad na samostatný Rozcestník výslovně posoudit; nepřepisovat neznámá či poškozená data. Opravit známý kontrast karty, pokud souvisí s etapou. Dodržet [designový standard](MODULE_DESIGN_GUIDELINES.md).
+
+### Shell a společné služby
+| ID | Požadavek a zbývající rozsah | Stav |
+| --- | --- | --- |
+| RH-010 | Cílený audit architektury Shellu, bez přepisu pro přepis | Zúženo |
+| RH-011 | Centrální přehled úloh, průběh, rušení a detail; využít TaskService | Částečně |
+| RH-012 | Centrum oznámení | Plán |
+| RH-013 | Centrální zálohování | Součást RH-050 |
+| RH-014 | Bezpečné předávání dat mezi moduly bez přímé závislosti modulů | Plán |
+| RH-015 | Diagnostické centrum, bezpečná diagnostika bez tajných údajů | Rozšíření |
+| RH-016 | Aktualizace a rollback | Odloženo |
+| RH-017 | Globální vyhledávání a příkazová paleta | Plán |
+| RH-018 | Průběžný technický dohled, audit před rizikovými změnami | Průběžné pravidlo |
+| RH-039 | Trvalá historie zpracování; odlišit od omezené historie TaskService | Prověřit |
+| RH-040 | Automatizované pracovní postupy | Plán |
+| RH-041 | Sledované složky za běhu aplikace | Plán |
+| RH-042 | Dry run, náhled plánovaných změn bez zápisu | Plán |
+| RH-043 | Sdílené stahování; rozšířit existující ImageDownloading podle potřeby | Částečně |
+| RH-045 | Šablony názvů s proměnnými podle modulu; využít FileNaming | Částečně |
+| RH-050 | Settings, Profiles & Backup (viz samostatná sekce) | Vysoká priorita |
+| RH-052 | Střídavý vývoj Codex/Claude | Schváleno, pravidla existují |
+
+### Image Converter
+| ID | Požadavek a zbývající rozsah | Stav |
+| --- | --- | --- |
+| RH-003 | Audit a reorganizace všech rozšířených nastavení | Plán |
+| RH-004 | Volitelná posloupnost obrazových operací; změna pořadí, vypnutí, individuální parametry; validace a finální kódování poslední | Plán |
+| RH-005 | Nejdelší/nejkratší strana, šířka/výška, pevné rozměry, procenta, poměr stran a volba nezvětšovat | Částečně; nejdelší strana v XML UI přes Fit |
+| RH-006 | Samostatné záložky Rozměry, Ořez, Automatický ořez; využít existující ořez bílých a průhledných okrajů | Rozšíření |
+| RH-009 | Vlastní konverzní profily | Součást RH-050 |
+| RH-023 | Interaktivní porovnání před/po | Rozšíření náhledu |
+| RH-024 | Cílová velikost souboru, definovat chování při nedosažitelném cíli | Plán |
+| RH-025 | Hromadné přejmenování, využít FileNaming | Plán |
+| RH-026 | Vodoznaky, loga, grafické štítky (např. Black Friday) | Plán |
+| RH-027 | Duplicity: fyzická identita, SHA-256, shoda dekódovaných pixelů, experimentální perceptuální podobnost; testovací sada, potvrzení, bez automatického mazání | Částečný základ |
+| RH-028 | Plátno, okraje, výplň, pozadí a kotvy | Rozšíření existující geometrie |
+| RH-051 | Lanczos (výchozí), Mitchell, Bicubic, Bilinear, Nearest Neighbor v ImageProcessing; nezávisle na kvalitě komprese; Image Converter i XML Feed Explorer; vlastní profily | Plán, nízká priorita, 2/10 |
+
+Pipeline nesmí obejít bezpečné dekódování, limity, ochranu originálů a publikaci. Zachovat výchozí chování a zpětnou kompatibilitu. IC-A audit, IC-B pipeline, IC-C geometrie a RH-051, IC-D velikost/grafika, IC-E náhledy/profily/názvy, IC-F experimentální duplicity.
+
+### PDF Converter
+| ID | Požadavek | Stav |
+| --- | --- | --- |
+| RH-007 | Dávkový PDF → obrázky; profil Energetické štítky | Plán |
+| RH-008 | Samostatné PDF profily | Součást RH-050 |
+| RH-035 | Extrakce vložených obrázků (odlišit od renderování stránky) | Pozdější rozšíření |
+| RH-036 | Obrázky → PDF | Pozdější rozšíření |
+| RH-037 | Slučování, rozdělování a organizace stránek | Pozdější rozšíření |
+| RH-038 | Extrakce textu a OCR | Odloženo |
+
+První verze vychází z dosavadního Python workflow: dávka PDF, JPEG RGB 200 DPI, kvalita 90, optimalizovaný progresivní výstup, každá stránka zvlášť, první base.jpg, další base_2.jpg atd., časová výstupní složka, paralelní zpracování, log a otevření výstupu. Chování ověřit proti skutečnému skriptu a vzorku štítků. Prototyp rendereru (např. PDFium) musí prověřit licence, distribuci, bezpečnost, souběh a výslednou kvalitu. Využít existující ImageProcessing pro bitmapový výstup a EnergyLabel preset po ověření, nikoli předávat PDF do obrazového enginu. 
+
+### XML Feed Explorer
+| ID | Požadavek | Stav |
+| --- | --- | --- |
+| RH-029 | Porovnávání feedů | Prověřit rozsah |
+| RH-030 | Validace produktových dat | Částečně |
+| RH-031 | Statistiky | Základ existuje |
+| RH-032 | Datové transformace | Základ existuje |
+| RH-033 | Kontrola URL | Částečný základ |
+| RH-034 | Historie feedů | Základ existuje |
+| RH-044 | Galerie přímo v detailu produktu: náhledy, role, kopie/otevření URL, stažení a předání do konvertoru | Významný základ G6.2/H3; ověřit mezery |
+
+Nevytvářet druhého správce obrázků. G6.2 již poskytuje náhledy, omezenou cache, stahování, pojmenování, konverzi a obsahovou deduplikaci. Před další implementací porovnat s aktuálním kódem a uživatelským workflow. 
+
+### Archive Tool a budoucí integrace
+| ID | Požadavek | Stav |
+| --- | --- | --- |
+| RH-046 | SQLite referenční databáze EAN → interní ID Heliosu; až bude efektivní TXT/CSV export | Odloženo |
+| RH-048 | Archive Tool Lite | Plán |
+| RH-049 | Vlastní formát RHA | Odložený experiment |
+
+RH-048: vytváření a rozbalování otevřených formátů ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, GZIP; RAR pouze čtení/rozbalování. Seznam je cílový, nikoli ověřená schopnost jedné knihovny. AT-A ověří engine, licence a portable distribuci; AT-B komprese, rozbalování, integrita a bezpečnost; AT-C UI, prohlížení obsahu, dávky, úroveň komprese, drag/drop, samostatné profily a kvalifikace. Chránit před únikem cest, odkazy, dekompresními bombami, kolizemi a nedostatkem místa. Šifrování, editace a vícedílné archivy nejsou podmínkou Lite.
+RH-049: vlastní verzovaný kontejner s existujícími algoritmy (Zstandard/LZMA2), adaptivní kompresí, prověřeným šifrováním, obnovou poškozených dat a samostatnou čtečkou. Neznámý formát není šifrování. Bez závazku realizace.
+
+## RH-050 – Settings, Profiles & Backup
+
+Globální infrastruktura, ne funkce jediného modulu. RH-008, RH-009 a RH-013 se implementují v této etapě.
+- SPB-A: audit existujících úložišť, společné rozhraní konfigurace, verze schémat, bezpečné migrace, atomický zápis, detekce poškození, obnova výchozích hodnot, ochrana před externí změnou. Zachovat existující bezpečnostní vlastnosti.
+- SPB-B: společný technický základ profilů, samostatná data a parametry každého modulu; vytvoření, přejmenování, duplikace, odstranění, výchozí a poslední aktivní profil, rychlé přepnutí, samostatný export/import.
+- SPB-C: sekce Zálohování a obnovení v Shellu; jeden verzovaný JSON, úplný/selektivní export a import, náhled změn, nahrazení nebo bezpečné sloučení, validace integrity/kompatibility/referencí, konflikty, automatická bezpečnostní záloha před obnovou a bezpečný rollback i při dílčím selhání. Přemapování cest mezi PC a nepřepisování nepodporovaných schémat. Integraci neznámých modulů, transakční obnovu přes různá úložiště a případný restart navrhnout explicitně.
+- SPB-D: integrovat Shell a všechny čtyři aktuální moduly a definovat registrační kontrakt budoucích modulů. Převzít použitelné dosavadní exporty a předvolby; nevytvářet duplicitní ukládání.
+
+Obsah zálohy: Shell (motiv a preference), Rozcestník (odkazy/skupiny/oblíbené/nastavení), Image Converter (konverze/výstupy/profily/preference), XML Feed Explorer (feedy/skupiny/zdroje bez tajných údajů, sémantické schéma, potřebné revize mapování, politiky aktualizace/indexace/retence, jednotky/transformace, UI preference), Kalendář (poznámky včetně stabilních ID a případná nastavení; nenahraditelná uživatelská data). Zahrnout konfigurační data uložená v SQLite logickým exportem, nikoli kopírováním živé DB.
+Nezahrnovat indexy SQLite, XML snapshoty, stažené obrázky, dočasná data, cache, historii úloh, logy ani hesla/tokeny v otevřeném textu. Tajné údaje oddělit; při přenosu je znovu zadat nebo řešit zvlášť schváleným bezpečným mechanismem. Úplná záloha provozních dat je samostatný budoucí úkol.
+
+## RH-052 – Střídavý vývoj Codex a Claude
+
+Platí [AGENTS.md](../AGENTS.md); tato roadmapa jej nenahrazuje. Paralelní vývoj není schválen.
+- V jednom okamžiku pracuje pouze jeden agent; druhý neprovádí změny ani build.
+- Stejná pracovní větev a existující pracovní kořen na daném PC; na jiném PC navázat po kontrole vzdáleného stavu a schváleném pullu. Nevytvářet další worktree/klony bez svolení.
+- Zadání nezávislá na agentovi, malé uzavřené bloky s jasnými akceptačními kritérii.
+- Schválené zadání a Stav předání v docs: hotovo, rozpracováno, zbývá, testy a důkazy, omezení, další krok.
+- Commit a push po ověřeném bloku jen s uděleným souhlasem pro danou větev; WIP pouze podle pravidel. Přebírající agent ověří stav proti kódu a neopakuje nezměněné ověřené práce.
+- Střídat implementaci podle dostupné kapacity; nezávislé review druhým agentem až po předání, nikoli souběžná práce.
+- Cílené testy dle dopadu, vizuální kontrola změn UI, plná regrese dle AGENTS.md. Build pro uživatele do artifacts/current. Merge do main a vydání vyžadují zvláštní schválení.
+
+## Technický dluh a kvalifikace
+
+- XML H3: RC kvalifikace, čisté Windows, licence/distribuce; katalog v12 není zpětně kompatibilní, záloha před migrací.
+- ImageProcessing: produkční SMB není kvalifikováno (C4d); neobcházet ochrany, testovat na reálném cílovém prostředí. Distribuční/licenční podmínky nativních knihoven zůstávají relevantní.
+- Známé regrese: pixelový baseline artworku Image Converteru a kontrast karty Rozcestníku ve světlém hover stavu; stav ověřit při relevantní etapě.
+- Kalendář: reálné vyšší DPI 125–200 %, formální vydání podle schválení.
+- ImageDownloading a FileNaming: explicitní verze a changelog při prvním schváleném vydání.
+- Portable Windows x64, bez administrátorských práv; framework-dependent distribuce vyžaduje příslušný runtime. Zachovat licenční doprovod a izolovaný worker.
+
+## Orientační zbývající náročnost
+
+Rozcestník 4/10; cílený Shell 2,5/10; společné služby 3,5/10; Settings/Profiles/Backup 6–7/10; Image Converter 6,5/10; PDF první verze 4–5/10; Archive Lite 4/10; RHA 8–9/10. Nejde o časový odhad ani závazek. 
+
+## Historický vývojový plán
+
+Následující původní záznam je zachován pro kontext; jeho starší verze a pořadí nenahrazují aktuální backlog výše.
+
 
 0. Základ Shellu, explicitní moduly, domovská navigace, motivy, oddělené nastavení,
    evidencia úloh, dva placeholdery a automatické testy.
