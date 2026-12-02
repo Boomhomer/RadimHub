@@ -332,7 +332,23 @@ Ozubené kolečko otevře plnohodnotnou pracovní plochu nastavení. Sekce Obecn
 
 ## Implementační plán a akceptace
 
+### Schválené doplnění pro SPB-02
+
+Architektonické review SPB-01 proběhlo kladně. SPB-02 vyčlení úzkou knihovnu bez WinForms a zachová formáty Shellu a Kalendáře. Doménová validace a rozhodnutí o migraci zůstávají u vlastníka dat. Dokumentace popíše pořadí zámků, souběh a hranice záruk. Zápis migrace vyžaduje ověřený interní bod návratu. Přenosná JSON záloha má vlastní pozdější blok. Shell a Kalendář se ověří včetně souběhu, externích změn, poškození, prvního vytvoření a chyby zápisu. Rozsah implementace končí SPB-02 a zachovává stávající modulové API, úložiště XML a Rozcestníku i verze komponent. Po ověření následuje schválení výsledku.
+
+### Implementace SPB-02
+
+`RadimHub.Storage` je knihovna pro `net10.0` bez projektových a balíčkových závislostí. `DocumentFile` čte původní bajty a vrací obsahovou revizi SHA-256 nebo stav absence. Vlastníci dokumentů nadále parsují a validují svá schémata a rozhodují o chybě a výchozím stavu. Shell a Kalendář používají shodný souborový protokol se svými původními formáty schématu 1. [DocumentFile](../src/RadimHub.Storage/DocumentFile.cs) · [ShellSettingsStore](../src/RadimHub.Core/ShellSettingsStore.cs) · [CalendarStore](../src/Modules/Kalendar/Data/CalendarStore.cs)
+
+Pořadí zámků při zápisu je zámek instance klienta, výhradní handle `<soubor>.write.lock`, dočasný soubor a případné ověřovací čtení. Každý zápis drží jediný zámek dokumentu a žádný druhý zámek dokumentu nezískává. Vedlejší soubor zůstává na disku, vlastnictví určuje otevřený handle, který OS uvolní i při ukončení procesu. Obsazený souborový zámek vede k okamžité chybě zápisu a lze to zkusit znovu. Potvrzený nesoulad revize zablokuje zápis v klientovi do dalšího úspěšného načtení. Čtení běžného dokumentu nevyžaduje souborový zámek zapisovače. Revize je obsahová, shodné bajty představují tentýž stav.
+
+Pod výhradním handle se připraví jedinečný temp ve stejné složce, flushne se na disk a těsně před přesunem se ověří očekávaná revize. První publikace nepoužívá přepsání. Kooperující zapisovači na stejné lokální cestě nemohou oba přepsat změněný obsah z téže revize. Nekooperující proces může změnit existující cíl mezi kontrolou a nahrazením. Různé aliasy cesty, přesměrované či vzdálené kořeny, výpadek média a zotavení napříč dokumenty jsou mimo ověřené záruky SPB-02. Produkční zápisy obou klientů používají důvěryhodné lokální datové cesty.
+
+`WriteMigration` dostane kandidáta validovaného vlastníkem schématu a očekávanou existující revizi. Pod stejným zámkem uloží přesné původní bajty pod unikátním jménem v místním adresáři pro návrat, znovu je přečte a ověří jejich otisk. Ověřená kopie zůstane otevřená pro čtení až do publikace. Selhání vytvoření či ověření kopie zastaví zápis cíle. Při chybě samotné publikace ověřená kopie zůstane zachovaná. Budoucí volající musí dodat důvěryhodnou lokální složku s omezenými oprávněními. Kopie může obsahovat citlivá data a uchovává se jako interní bod návratu. Přenosná záloha má samostatný formát a pravidla připravovaná v SPB-04. V SPB-02 žádný stávající klient migraci při načtení nespouští.
+
 Každý blok má vlastní ověření a předání v tomto dokumentu. Až po cíleném ověření a případné vizuální kontrole pokračuje schváleným commitem a pushem na pracovní větvi. Schválení bloku neznamená vydání komponenty. Práci na XML adaptéru v SPB-07 zahájit až po koordinaci navazujících změn SQL, profilů a životního cyklu XML s oddělenou prací druhého agenta. [Pravidla repozitáře](../AGENTS.md)
+
+Uživatel 2. 12. 2026 schválil průběžné commity a pushe ověřených bloků SPB-02 až SPB-08 na větvi `feature/settings-profiles-backup`. Souhlas platí pro tuto etapu a pracovní větev. Rozsah ověření každého bloku vychází z jeho zadání a z `AGENTS.md`. Dřívější výsledky se u nezměněných částí přebírají podle pravidel repozitáře.
 
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
@@ -367,8 +383,8 @@ Každý blok má vlastní ověření a předání v tomto dokumentu. Až po cíl
 
 ## Stav předání
 
-- **Dokončeno k architektonickému review:** SPB-01. Schválené zadání, inventář a zdrojové odkazy, návrh služeb a obnovovacího protokolu, migrace, akceptační kritéria a kvalifikace jsou v tomto dokumentu.
-- **Rozpracováno:** žádný implementační blok. SPB-02 až SPB-08 čekají na navazující zadání. Architektonická rozhodnutí v tomto dokumentu jsou návrhy.
-- **Ověření:** statické čtení zdrojového kódu a porovnání s dokumentací větve, kontrola úplnosti zadání, odkazů a rozsahu změny. Build, spouštění aplikace, vizuální a runtime testy se ve SPB-01 neprováděly. Audit nemění kód ani UI. Kvalifikace víceprocesového zápisu, obnovy po pádu a vzdálených cílů zůstává pro implementaci. Nejsou převzaté výsledky běhů testů.
-- **Verze:** Shell, Rozcestník, Image Converter, XML Feed Explorer a Kalendář nevyžadují vydání, etapa mění pouze dokumentaci. U Core, Contracts, XmlFeeds a dalších zkoumaných knihoven rovněž nevzniká důvod k vydání. Zdrojem verzí jsou nadále jejich `.csproj`.
-- **Předání:** uživatel schválil commit a push auditu SPB-01 na `feature/settings-profiles-backup`. Pro navázání zbývá posoudit otevřená architektonická rozhodnutí a schválit zadání dalšího bloku. K předání dokumentu na jiném počítači stačí pracovní větev.
+- **Dokončeno:** SPB-01 prošel architektonickým review a je na pracovní větvi v commitu `a30a782`. Implementace SPB-02 je uzavřená a připravená k nezávislému review. Společný zápis používají Core (nastavení Shellu) a Kalendář. Přibyla knihovna Storage a cílené testy. Lockfile ImageBatch.Tests zaznamenává novou tranzitivní projektovou závislost z Core.
+- **Převzaté výsledky SPB-02:** Release sestavení celé solution bez chyb a varování. Datové testy Kalendáře a sdíleného úložiště 25/25, cílený výběr `RadimHub.Tests --only "Shell settings|Corrupt/future|First creation|External edits|Failed write|Independent module versions"` 9/9. Ověřen souběh instancí, výhradní zápis vůči druhému procesu, cizí změna a smazání, první vytvoření, poškozený a nepodporovaný vstup, neúspěšný zápis, zachování kopie a odmítnutí migračního zápisu. Od těchto běhů se v kódu změnil jen XML komentář v `CalendarStore`. Při uzavření bloku se build ani testy neopakovaly. Úplná regrese, UI, benchmarky a distribuční testy nebyly součástí ověření.
+- **Zbývá:** SPB-03 až SPB-08. Zotavení po pádu napříč dokumenty, integrační migrace jednotlivých formátů a kvalifikace síťových cílů patří do navazujících bloků. Ověřený souborový protokol chrání kooperující zapisovače na stejné lokální cestě a má hranice popsané v implementaci SPB-02.
+- **Verze:** Shell, Core a Kalendář mění techniku ukládání při zachování formátu a veřejných klientských vstupů. Změny lze zahrnout do budoucího schváleného vydání RH-050. SPB-02 žádné vydání neprovádí. Storage je interní závislost bez samostatného vydání.
+- **Předání:** nezávislé review commitu SPB-02 na `feature/settings-profiles-backup`. SPB-03 čeká na samostatné zadání. Pro případné opakování testů na jiném počítači je po převzetí zdrojů potřeba nové sestavení.

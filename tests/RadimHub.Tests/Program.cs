@@ -207,6 +207,7 @@ internal static class Program
             Run("First creation collision never overwrites another file", Collision);
             Run("External edits block saving without changing original bytes", ExternalEdit);
             Run("Failed write leaves existing file unchanged", WriteFailure);
+            Run("Shell settings concurrent writers cannot both publish from the same revision", ConcurrentSettingsWrites);
             Run("Separated paths and traversal rejection", Paths);
             Run("Independent module versions and API compatibility", Versions);
             RozcestnikIntegrationTests.Register(Run);
@@ -300,6 +301,27 @@ internal static class Program
         finally { File.SetAttributes(temp.Path, FileAttributes.Normal); }
         Check(!Directory.GetFiles(temp.Root, "*.tmp").Any());
     }
+    private static void ConcurrentSettingsWrites()
+    {
+        using var temp = new Temp();
+        var first = new ShellSettingsStore(temp.Root);
+        first.Load();
+        Check(first.Save(new(), out _));
+        var second = new ShellSettingsStore(temp.Root);
+        Check(second.Load().CanSave);
+        var left = new ShellSettings { X = 135 };
+        var right = new ShellSettings { X = 145 };
+        bool wroteLeft = false, wroteRight = false;
+        using var start = new Barrier(2);
+        Parallel.Invoke(
+            () => { Check(start.SignalAndWait(TimeSpan.FromSeconds(10))); wroteLeft = first.Save(left, out _); },
+            () => { Check(start.SignalAndWait(TimeSpan.FromSeconds(10))); wroteRight = second.Save(right, out _); });
+        Check(wroteLeft != wroteRight);
+        Check(new ShellSettingsStore(temp.Root).Load().Settings == (wroteLeft ? left : right));
+        Check(!(wroteLeft ? second : first).Save(new(), out _));
+        Check(new ShellSettingsStore(temp.Root).Load().Settings == (wroteLeft ? left : right));
+    }
+
     private static void Paths()
     {
         using var temp = new Temp();

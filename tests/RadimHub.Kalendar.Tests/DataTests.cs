@@ -18,6 +18,7 @@ internal static partial class DataTests
         run("Data: external change blocks saving and keeps foreign bytes", ExternalChange);
         run("Data: file created by someone else before first save is kept", CompetingCreation);
         run("Data: no temporary files remain after success or failure", NoTemporaryFiles);
+        StorageTests.Register(run);
         run("Data: delete and undo keep id and order within 10 s window", DeleteUndo);
         run("Data: undo does not overwrite later changes of other notes", UndoKeepsLaterChanges);
         run("Data: failed undo save keeps undo available", UndoFailure);
@@ -242,7 +243,8 @@ internal static partial class DataTests
         File.SetAttributes(temp.File, FileAttributes.ReadOnly);
         book.Add("Dvě", Day, null, NoteKind.Jine);
         File.SetAttributes(temp.File, FileAttributes.Normal);
-        Assert.True(Directory.GetFiles(temp.Root).Select(Path.GetFileName).SequenceEqual([CalendarStore.FileName]),
+        Assert.True(Directory.GetFiles(temp.Root).Select(Path.GetFileName).ToHashSet()
+            .SetEquals([CalendarStore.FileName, CalendarStore.FileName + ".write.lock"]),
             "Unexpected files: " + string.Join(", ", Directory.GetFiles(temp.Root)));
     }
 

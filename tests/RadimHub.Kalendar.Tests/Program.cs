@@ -11,6 +11,7 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (args is ["--storage-writer-child", var root]) return StorageTests.WriterChild(root);
         if (args.Contains("--ui"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

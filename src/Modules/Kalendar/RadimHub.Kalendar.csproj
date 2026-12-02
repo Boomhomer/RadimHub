@@ -6,6 +6,7 @@
     <InternalsVisibleTo Include="RadimHub.Kalendar.Tests" />
     <InternalsVisibleTo Include="RadimHub.Tests" />
     <ProjectReference Include="../../RadimHub.Contracts/RadimHub.Contracts.csproj" />
+    <ProjectReference Include="../../RadimHub.Storage/RadimHub.Storage.csproj" />
     <ProjectReference Include="../../Shared/Controls/RadimHub.Controls.csproj" />
     <Compile Include="../../Shared/VisualIdentity/*.cs" Link="UI/Shared/%(Filename)%(Extension)" />
   </ItemGroup>

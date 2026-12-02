@@ -32,7 +32,8 @@
       "radimhub.core": {
         "type": "Project",
         "dependencies": {
-          "RadimHub.Contracts": "[0.1.0, )"
+          "RadimHub.Contracts": "[0.1.0, )",
+          "RadimHub.Storage": "[1.0.0, )"
         }
       },
       "radimhub.imageprocessing": {
@@ -40,6 +41,9 @@
         "dependencies": {
           "Magick.NET-Q8-x64": "[15.1.0, 15.1.0]"
         }
+      },
+      "radimhub.storage": {
+        "type": "Project"
       }
     },
     "net10.0-windows7.0/win-x64": {
