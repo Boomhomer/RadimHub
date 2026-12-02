@@ -33,7 +33,7 @@ public partial class Form1 : UserControl
     {
         Interval = 150
     };
-    private readonly Dictionary<RoundedButton, long> _copyFeedbackDeadlines = [];
+    private readonly Dictionary<ItemCard, long> _copyFeedbackDeadlines = [];
     public event EventHandler? ActivationRequested;
     private Form? _hostWindow;
     protected override void OnParentChanged(EventArgs e)
@@ -71,8 +71,8 @@ public partial class Form1 : UserControl
     private readonly System.Windows.Forms.Timer _itemRenderTimer = new() { Interval = 16 };
     private int _nextMetadataBinding;
     private readonly List<LinkItem> _displayedItems = [];
-    private readonly List<RoundedPanel> _displayedItemControls = [];
-    private readonly Dictionary<LinkItem, RoundedPanel> _itemControlCache = [];
+    private readonly List<ItemCard> _displayedItemControls = [];
+    private readonly Dictionary<LinkItem, ItemCard> _itemControlCache = [];
     private readonly HashSet<string> _hoveredItemIds =
         new(StringComparer.Ordinal);
 
@@ -909,6 +909,7 @@ public partial class Form1 : UserControl
         _isKeyboardSelectionVisible = false;
         _itemRenderTimer.Stop();
 
+        _tilesPanel.BeginUpdate();
         _tilesPanel.SuspendLayout();
         try
         {
@@ -964,6 +965,7 @@ public partial class Form1 : UserControl
         finally
         {
             _tilesPanel.ResumeLayout(true);
+            _tilesPanel.EndUpdate();
         }
     }
 
@@ -1011,14 +1013,14 @@ public partial class Form1 : UserControl
             for (int index = _displayedItemControls.Count; index < end; index++)
             {
                 LinkItem item = _displayedItems[index];
-                if (!_itemControlCache.TryGetValue(item, out RoundedPanel? card))
+                if (!_itemControlCache.TryGetValue(item, out ItemCard? card))
                 {
-                    card = CurrentView.ViewMode switch
+                    card = CreateItemCard(item, width, CurrentView.ViewMode switch
                     {
-                        ItemViewMode.List => CreateListRow(item, width),
-                        ItemViewMode.Condensed => CreateCondensedRow(item, width),
-                        _ => CreateTile(item, width)
-                    };
+                        ItemViewMode.List => ItemCardLayout.List,
+                        ItemViewMode.Condensed => ItemCardLayout.Condensed,
+                        _ => ItemCardLayout.Tile
+                    });
                     _itemControlCache.Add(item, card);
                     _tilesPanel.Controls.Add(card);
                 }
@@ -1048,14 +1050,33 @@ public partial class Form1 : UserControl
         _folderMetadataBindings.Clear();
         _nextMetadataBinding = 0;
 
-        RoundedPanel[] staleControls =
+        ItemCard[] staleControls =
             _itemControlCache.Values.ToArray();
         _itemControlCache.Clear();
-        _tilesPanel.Controls.Clear();
 
-        foreach (RoundedPanel staleControl in staleControls)
+        // Zrušení přímo v panelu od konce: okno zanikne bez přesunu do odkladacího
+        // okna, které by dělalo Controls.Clear(), a seznam prvků se neposouvá.
+        _tilesPanel.BeginUpdate();
+        try
         {
-            staleControl.Dispose();
+            for (int index = _tilesPanel.Controls.Count - 1; index >= 0; index--)
+            {
+                if (_tilesPanel.Controls[index] is ItemCard card)
+                {
+                    card.Dispose();
+                }
+            }
+
+            foreach (ItemCard staleControl in staleControls)
+            {
+                staleControl.Dispose();
+            }
+
+            _tilesPanel.Controls.Clear();
+        }
+        finally
+        {
+            _tilesPanel.EndUpdate();
         }
 
         _emptyStateControl?.Dispose();
@@ -1242,9 +1263,13 @@ public partial class Form1 : UserControl
 
         int itemWidth = CalculateCurrentItemWidth();
         int emptyStateWidth = CalculateFullContentWidth();
+        // Skryté položky z mezipaměti dostanou šířku při dalším zobrazení
+        // v RenderItemsThrough. Control.Visible nestačí: je false i při skrytém modulu.
+        var displayed = new HashSet<Control>(_displayedItemControls);
+        bool NeedsWidth(Control control) => control is not ItemCard || displayed.Contains(control);
         bool widthChanged = _tilesPanel.Controls
             .Cast<Control>()
-            .Any(control => control.Width != (control.Tag is LinkItem
+            .Any(control => NeedsWidth(control) && control.Width != (control.Tag is LinkItem
                 ? itemWidth
                 : emptyStateWidth));
 
@@ -1253,6 +1278,7 @@ public partial class Form1 : UserControl
             return;
         }
 
+        _tilesPanel.BeginUpdate();
         _tilesPanel.SuspendLayout();
 
         foreach (Control control in _tilesPanel.Controls)
@@ -1261,13 +1287,14 @@ public partial class Form1 : UserControl
                 ? itemWidth
                 : emptyStateWidth;
 
-            if (control.Width != targetWidth)
+            if (NeedsWidth(control) && control.Width != targetWidth)
             {
                 control.Width = targetWidth;
             }
         }
 
         _tilesPanel.ResumeLayout(true);
+        _tilesPanel.EndUpdate();
     }
 
     private void MoveItemSelection(int offset)
@@ -1301,6 +1328,21 @@ public partial class Form1 : UserControl
         UpdateItemCardStates();
         _tilesPanel.ScrollControlIntoView(
             _displayedItemControls[_selectedItemIndex]);
+    }
+
+    private bool ShowSelectedItemMenu()
+    {
+        if (!_isKeyboardSelectionVisible ||
+            _selectedItemIndex < 0 ||
+            _selectedItemIndex >= _displayedItemControls.Count)
+        {
+            return false;
+        }
+
+        ItemCard card = _displayedItemControls[_selectedItemIndex];
+        _tilesPanel.ScrollControlIntoView(card);
+        ShowItemMenu(card.Item, card, card.MenuAnchor);
+        return true;
     }
 
     private void OpenSelectedItem()
@@ -1348,445 +1390,55 @@ public partial class Form1 : UserControl
         }
     }
 
-    private RoundedPanel CreateTile(LinkItem item, int tileWidth)
+    private ItemCard CreateItemCard(LinkItem item, int width, ItemCardLayout layout)
     {
-        ItemColorScheme scheme =
-            ItemColorPalette.GetScheme(item.ColorId);
-        bool showFolderMetadata = item.IconType == ItemIconType.Folder;
-
-        var tile = UiTheme.Bind(this, new RoundedPanel
+        var card = UiTheme.Bind(this, new ItemCard(
+            layout,
+            item,
+            GetGroupName(item.GroupId),
+            layout == ItemCardLayout.Tile ? ShortenPath(item.Path) : item.Path,
+            _toolTip)
         {
-            Width = tileWidth,
-            Height = 164,
+            Width = width,
             BackColor = UiTheme.For(this).Surface,
             GradientColor = UiTheme.For(this).Surface,
-            CornerRadius = 15,
             BorderColor = UiTheme.For(this).BorderStrong,
-            BorderWidth = 1,
-            ShadowDepth = 2,
-            ShadowColor = UiTheme.For(this).CardShadow,
-            AccentColor = scheme.BaseColor,
-            AccentWidth = 4,
-            Margin = new Padding(0, 0, 14, 14),
-            Padding = new Padding(21, 15, 15, 16),
-            Cursor = Cursors.Hand,
-            Tag = item
-        }, (c, p) => { c.BackColor = p.Surface; c.GradientColor = p.Surface; c.BorderColor = p.BorderStrong; c.ShadowColor = p.CardShadow; });
-
-        var layout = new TableLayoutPanel
+            ShadowColor = UiTheme.For(this).CardShadow
+        }, (c, p) =>
         {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = showFolderMetadata ? 5 : 4,
-            BackColor = Color.Transparent,
-            Margin = Padding.Empty
-        };
+            c.BackColor = p.Surface;
+            c.GradientColor = p.Surface;
+            c.BorderColor = p.BorderStrong;
+            c.ShadowColor = p.CardShadow;
+        });
 
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        layout.RowStyles.Add(new RowStyle(
-            SizeType.Absolute,
-            showFolderMetadata ? 43F : 48F));
-        layout.RowStyles.Add(new RowStyle(
-            SizeType.Absolute,
-            showFolderMetadata ? 27F : 32F));
-        layout.RowStyles.Add(new RowStyle(
-            SizeType.Absolute,
-            showFolderMetadata ? 18F : 24F));
-
-        if (showFolderMetadata)
+        card.OpenRequested += (_, _) => OpenItem(item);
+        card.CopyRequested += (_, _) => CopyItemPath(item);
+        card.MenuRequested += (_, _) => ShowItemMenu(item, card, card.MenuAnchor);
+        card.HoverChanged += (_, _) =>
         {
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 19F));
-        }
-
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        var topRow = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 3,
-            RowCount = 1,
-            BackColor = Color.Transparent,
-            Margin = Padding.Empty
-        };
-
-        topRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        topRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 36F));
-        topRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34F));
-
-        var tileIcon = new ItemIconControl
-        {
-            Width = 43,
-            Height = 43,
-            IconType = item.IconType,
-            ColorId = item.ColorId,
-            Margin = Padding.Empty,
-            Anchor = AnchorStyles.Top | AnchorStyles.Left
-        };
-
-        var menuButton = UiTheme.Bind(this, new RoundedButton
-        {
-            Dock = DockStyle.Top,
-            Height = 32,
-            Text = string.Empty,
-            Icon = UiIcon.More,
-            IconSize = 18,
-            BackColor = UiTheme.For(this).Surface,
-            ForeColor = _mutedTextColor,
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand,
-            Tag = item,
-            Margin = Padding.Empty,
-            Padding = Padding.Empty,
-            CornerRadius = 8,
-            AccessibleName = $"Nabídka položky {item.Name}"
-        }, (c, p) => { c.BackColor = p.Surface; c.ForeColor = p.TextMuted; });
-
-        menuButton.FlatAppearance.BorderSize = 0;
-        UiTheme.Bind(this, menuButton, "FlatAppearance.MouseOverBackColor", (c, p) => c.FlatAppearance.MouseOverBackColor = p.SurfaceHover);
-        menuButton.Click += TileMenuButton_Click;
-
-        var name = UiTheme.Bind(this, new Label
-        {
-            Dock = DockStyle.Fill,
-            Text = item.Name,
-            ForeColor = _textColor,
-            Font = UiTheme.CreateFont(11.5F, FontStyle.Bold),
-            TextAlign = ContentAlignment.MiddleLeft,
-            AutoEllipsis = true,
-            Cursor = Cursors.Hand,
-            Margin = Padding.Empty
-        }, (c, p) => { c.ForeColor = p.Text; });
-
-        var path = UiTheme.Bind(this, new Label
-        {
-            Dock = DockStyle.Fill,
-            Text = ShortenPath(item.Path),
-            ForeColor = _mutedTextColor,
-            Font = UiTheme.CreateFont(8.8F),
-            TextAlign = ContentAlignment.MiddleLeft,
-            AutoEllipsis = true,
-            Cursor = Cursors.Hand,
-            Margin = Padding.Empty
-        }, (c, p) => { c.ForeColor = p.TextMuted; });
-
-        if (item.Path.Length > 38)
-        {
-            _toolTip.SetToolTip(path, item.Path);
-        }
-
-        Label? folderMetadata = showFolderMetadata
-            ? CreateFolderMetadataLabel(item, alignRight: false)
-            : null;
-
-        var group = UiTheme.Bind(this, new GroupIndicator
-        {
-            Size = new Size(108, 23),
-            Text = GetGroupName(item.GroupId),
-            AccentColor = scheme.BaseColor,
-            ForeColor = UiTheme.For(this).TextMuted,
-            Font = UiTheme.CreateFont(8.2F),
-            Anchor = AnchorStyles.Left | AnchorStyles.Bottom,
-            Cursor = Cursors.Hand,
-            Margin = new Padding(0, 3, 0, 0)
-        }, (c, p) => { c.ForeColor = p.TextMuted; });
-
-        var copyButton = CreateCopyButton(item);
-        copyButton.Dock = DockStyle.Top;
-        topRow.Controls.Add(tileIcon, 0, 0);
-        topRow.Controls.Add(copyButton, 1, 0);
-        topRow.Controls.Add(menuButton, 2, 0);
-
-        layout.Controls.Add(topRow, 0, 0);
-        layout.Controls.Add(name, 0, 1);
-        layout.Controls.Add(path, 0, 2);
-
-        if (folderMetadata is not null)
-        {
-            layout.Controls.Add(folderMetadata, 0, 3);
-            layout.Controls.Add(group, 0, 4);
-        }
-        else
-        {
-            layout.Controls.Add(group, 0, 3);
-        }
-
-        tile.Controls.Add(layout);
-        RegisterItemText(tile, item, path, group, folderMetadata);
-        AddTileHoverEffect(tile, item);
-
-        AttachOpenEvent(tile, item);
-        return tile;
-    }
-
-    private RoundedPanel CreateListRow(LinkItem item, int rowWidth)
-    {
-        ItemColorScheme scheme =
-            ItemColorPalette.GetScheme(item.ColorId);
-        bool showFolderMetadata = item.IconType == ItemIconType.Folder;
-
-        var row = UiTheme.Bind(this, new RoundedPanel
-        {
-            Width = rowWidth,
-            Height = 96,
-            BackColor = UiTheme.For(this).Surface,
-            GradientColor = UiTheme.For(this).Surface,
-            CornerRadius = 13,
-            BorderColor = UiTheme.For(this).BorderStrong,
-            BorderWidth = 1,
-            ShadowDepth = 2,
-            ShadowColor = UiTheme.For(this).CardShadow,
-            AccentColor = scheme.BaseColor,
-            AccentWidth = 4,
-            Margin = new Padding(0, 0, 14, 11),
-            Padding = new Padding(20, 9, 11, 11),
-            Cursor = Cursors.Hand,
-            Tag = item
-        }, (c, p) => { c.BackColor = p.Surface; c.GradientColor = p.Surface; c.BorderColor = p.BorderStrong; c.ShadowColor = p.CardShadow; });
-
-        var layout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 4,
-            RowCount = 1,
-            BackColor = Color.Transparent,
-            Margin = Padding.Empty,
-            Padding = Padding.Empty
-        };
-
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 56F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 36F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 36F));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        var rowIcon = new ItemIconControl
-        {
-            Width = 42,
-            Height = 42,
-            IconType = item.IconType,
-            ColorId = item.ColorId,
-            Margin = Padding.Empty,
-            Anchor = AnchorStyles.Left
-        };
-
-        var details = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 3,
-            BackColor = Color.Transparent,
-            Margin = Padding.Empty,
-            Padding = Padding.Empty
-        };
-
-        details.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        details.RowStyles.Add(new RowStyle(SizeType.Absolute, 26F));
-        details.RowStyles.Add(new RowStyle(SizeType.Absolute, 26F));
-        details.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        var name = UiTheme.Bind(this, new Label
-        {
-            Dock = DockStyle.Fill,
-            Text = item.Name,
-            ForeColor = _textColor,
-            Font = UiTheme.CreateFont(10.8F, FontStyle.Bold),
-            TextAlign = ContentAlignment.BottomLeft,
-            AutoEllipsis = true,
-            Cursor = Cursors.Hand,
-            Margin = Padding.Empty
-        }, (c, p) => { c.ForeColor = p.Text; });
-
-        var path = UiTheme.Bind(this, new Label
-        {
-            Dock = DockStyle.Fill,
-            Text = item.Path,
-            ForeColor = _mutedTextColor,
-            Font = UiTheme.CreateFont(8.8F),
-            TextAlign = ContentAlignment.TopLeft,
-            AutoEllipsis = true,
-            Cursor = Cursors.Hand,
-            Margin = Padding.Empty
-        }, (c, p) => { c.ForeColor = p.TextMuted; });
-
-        _toolTip.SetToolTip(path, item.Path);
-
-        var group = UiTheme.Bind(this, new GroupIndicator
-        {
-            Dock = DockStyle.Fill,
-            Text = GetGroupName(item.GroupId),
-            AccentColor = scheme.BaseColor,
-            ForeColor = UiTheme.For(this).TextMuted,
-            Font = UiTheme.CreateFont(8F),
-            Cursor = Cursors.Hand,
-            Margin = Padding.Empty
-        }, (c, p) => { c.ForeColor = p.TextMuted; });
-
-        Label? folderMetadata = showFolderMetadata ? CreateFolderMetadataLabel(item, alignRight: true) : null;
-        details.Controls.Add(name, 0, 0);
-
-        if (showFolderMetadata)
-        {
-            var contextRow = new TableLayoutPanel
+            if (card.IsHovered)
             {
-                Dock = DockStyle.Fill,
-                ColumnCount = 2,
-                RowCount = 1,
-                BackColor = Color.Transparent,
-                Margin = Padding.Empty,
-                Padding = Padding.Empty
-            };
-            contextRow.ColumnStyles.Add(
-                new ColumnStyle(SizeType.Absolute, 116F));
-            contextRow.ColumnStyles.Add(
-                new ColumnStyle(SizeType.Percent, 100F));
-            contextRow.Controls.Add(group, 0, 0);
-            contextRow.Controls.Add(
-                folderMetadata!,
-                1,
-                0);
-            details.Controls.Add(contextRow, 0, 1);
-        }
-        else
-        {
-            details.Controls.Add(group, 0, 1);
-        }
+                _hoveredItemIds.Add(item.Id);
+                HideKeyboardSelection();
+            }
+            else
+            {
+                _hoveredItemIds.Remove(item.Id);
+            }
 
-        details.Controls.Add(path, 0, 2);
-
-        var menuButton = UiTheme.Bind(this, new RoundedButton
-        {
-            Size = new Size(32, 32),
-            Anchor = AnchorStyles.None,
-            Text = string.Empty,
-            Icon = UiIcon.More,
-            IconSize = 18,
-            BackColor = UiTheme.For(this).Surface,
-            ForeColor = _mutedTextColor,
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand,
-            Tag = item,
-            Margin = Padding.Empty,
-            Padding = Padding.Empty,
-            CornerRadius = 8,
-            AccessibleName = $"Nabídka položky {item.Name}"
-        }, (c, p) => { c.BackColor = p.Surface; c.ForeColor = p.TextMuted; });
-
-        menuButton.FlatAppearance.BorderSize = 0;
-        UiTheme.Bind(this, menuButton, "FlatAppearance.MouseOverBackColor", (c, p) => c.FlatAppearance.MouseOverBackColor = p.SurfaceHover);
-        menuButton.Click += TileMenuButton_Click;
-
-        layout.Controls.Add(rowIcon, 0, 0);
-        layout.Controls.Add(details, 1, 0);
-        layout.Controls.Add(CreateCopyButton(item), 2, 0);
-        layout.Controls.Add(menuButton, 3, 0);
-
-        row.Controls.Add(layout);
-        RegisterItemText(row, item, path, group, folderMetadata);
-        AddTileHoverEffect(row, item);
-        AttachOpenEvent(row, item);
-        return row;
-    }
-
-    private RoundedPanel CreateCondensedRow(LinkItem item, int rowWidth)
-    {
-        ItemColorScheme scheme = ItemColorPalette.GetScheme(item.ColorId);
-        var row = UiTheme.Bind(this, new RoundedPanel
-        {
-            Width = rowWidth, Height = 40,
-            BackColor = UiTheme.For(this).Surface, GradientColor = UiTheme.For(this).Surface,
-            CornerRadius = 8, BorderColor = UiTheme.For(this).BorderStrong, BorderWidth = 1,
-            AccentColor = scheme.BaseColor, AccentWidth = 3,
-            Margin = new Padding(0, 0, 14, 5), Padding = new Padding(11, 3, 7, 3),
-            Cursor = Cursors.Hand, Tag = item
-        }, (c, p) => { c.BackColor = p.Surface; c.GradientColor = p.Surface; c.BorderColor = p.BorderStrong; });
-        var layout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1,
-            BackColor = Color.Transparent, Margin = Padding.Empty, Padding = Padding.Empty
+            ApplyItemCardState(card, item, card.IsHovered);
         };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 32F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 32F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 32F));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        var icon = new ItemIconControl
-        {
-            Size = new Size(24, 24), IconType = item.IconType, ColorId = item.ColorId,
-            Anchor = AnchorStyles.Left, Margin = Padding.Empty
-        };
-        var name = UiTheme.Bind(this, new Label
-        {
-            Dock = DockStyle.Fill, Text = item.Name, AutoEllipsis = true,
-            ForeColor = _textColor, Font = UiTheme.CreateFont(9.5F, FontStyle.Bold),
-            TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0, 0, 6, 0)
-        }, (c, p) => { c.ForeColor = p.Text; });
-        _toolTip.SetToolTip(name, item.Path);
-        _toolTip.SetToolTip(icon, item.Path);
+
         if (item.IconType == ItemIconType.Folder)
         {
-            _toolTip.SetToolTip(name, item.Path + "\n" + FolderMetadataFormatter.LoadingText);
             _folderMetadataBindings.Add(new FolderMetadataBinding(
-                name, item.Path, _displayGeneration, tooltipOnly: true));
+                card,
+                item.Path,
+                _displayGeneration));
         }
-        var group = UiTheme.Bind(this, new GroupIndicator
-        {
-            Dock = DockStyle.Fill, Text = GetGroupName(item.GroupId),
-            AccentColor = scheme.BaseColor, ForeColor = _mutedTextColor,
-            Font = UiTheme.CreateFont(8F), Margin = new Padding(0, 0, 4, 0)
-        }, (c, p) => { c.ForeColor = p.TextMuted; });
-        _toolTip.SetToolTip(group, GetGroupName(item.GroupId));
-        var copyButton = CreateCopyButton(item);
-        copyButton.Size = new Size(28, 28);
-        var menuButton = UiTheme.Bind(this, new RoundedButton
-        {
-            Size = new Size(28, 28), Anchor = AnchorStyles.None,
-            Icon = UiIcon.More, IconSize = 18, BackColor = UiTheme.For(this).Surface,
-            ForeColor = _mutedTextColor, FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand, Tag = item, Margin = Padding.Empty,
-            Padding = Padding.Empty, CornerRadius = 6,
-            AccessibleName = $"Nabídka položky {item.Name}"
-        }, (c, p) => { c.BackColor = p.Surface; c.ForeColor = p.TextMuted; });
-        menuButton.FlatAppearance.BorderSize = 0;
-        UiTheme.Bind(this, menuButton, "FlatAppearance.MouseOverBackColor", (c, p) => c.FlatAppearance.MouseOverBackColor = p.SurfaceHover);
-        menuButton.Click += TileMenuButton_Click;
-        layout.Controls.Add(icon, 0, 0);
-        layout.Controls.Add(name, 1, 0);
-        layout.Controls.Add(group, 2, 0);
-        layout.Controls.Add(copyButton, 3, 0);
-        layout.Controls.Add(menuButton, 4, 0);
-        row.Controls.Add(layout);
-        RegisterItemText(row, item, group);
-        AddTileHoverEffect(row, item);
-        AttachOpenEvent(row, item);
-        return row;
-    }
 
-    private RoundedButton CreateCopyButton(LinkItem item)
-    {
-        var button = UiTheme.Bind(this, new RoundedButton
-        {
-            Name = "CopyLinkButton",
-            Size = new Size(32, 32),
-            Anchor = AnchorStyles.None,
-            Text = string.Empty,
-            Icon = UiIcon.Copy,
-            IconSize = 18,
-            BackColor = UiTheme.For(this).Surface,
-            ForeColor = _mutedTextColor,
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand,
-            Tag = item,
-            Margin = Padding.Empty,
-            Padding = Padding.Empty,
-            CornerRadius = 8,
-            AccessibleName = $"Kopírovat cestu položky {item.Name}"
-        }, (c, p) => { c.BackColor = p.Surface; c.ForeColor = p.TextMuted; });
-        button.FlatAppearance.BorderSize = 0;
-        UiTheme.Bind(this, button, "FlatAppearance.MouseOverBackColor", (c, p) => c.FlatAppearance.MouseOverBackColor = p.SurfaceHover);
-        _toolTip.SetToolTip(button, "Kopírovat cestu (Ctrl+C)");
-        button.Click += (_, _) => CopyItemPath(item);
-        return button;
+        return card;
     }
 
     private void CopyItemPath(LinkItem item)
@@ -1803,18 +1455,15 @@ public partial class Form1 : UserControl
             return;
         }
 
-        if (_itemControlCache.TryGetValue(item, out RoundedPanel? card) &&
-            card.Controls.Find("CopyLinkButton", true).FirstOrDefault()
-                is RoundedButton button && !button.IsDisposed)
+        if (_itemControlCache.TryGetValue(item, out ItemCard? card) && !card.IsDisposed)
         {
-            button.Icon = UiIcon.Check;
-            UiTheme.Bind(this, button, "ForeColor", (c, p) => c.ForeColor = p.Accent);
-            _toolTip.SetToolTip(button, "Zkopírováno");
-            if (button.Visible && button.IsHandleCreated)
+            card.CopyFeedback = true;
+            if (card.Visible && card.IsHandleCreated)
             {
-                _toolTip.Show("Zkopírováno", button, 0, button.Height, 1200);
+                Rectangle copy = card.CopyBounds;
+                _toolTip.Show(ItemCard.CopiedToolTip, card, copy.Left, copy.Bottom, 1200);
             }
-            _copyFeedbackDeadlines[button] = Environment.TickCount64 + 1400;
+            _copyFeedbackDeadlines[card] = Environment.TickCount64 + 1400;
             _copyFeedbackTimer.Start();
         }
     }
@@ -1829,9 +1478,7 @@ public partial class Form1 : UserControl
             }
             else if (Environment.TickCount64 >= entry.Value)
             {
-                entry.Key.Icon = UiIcon.Copy;
-                UiTheme.Bind(this, entry.Key, "ForeColor", (c, p) => c.ForeColor = p.TextMuted);
-                _toolTip.SetToolTip(entry.Key, "Kopírovat cestu (Ctrl+C)");
+                entry.Key.CopyFeedback = false;
                 _copyFeedbackDeadlines.Remove(entry.Key);
             }
         }
@@ -1839,36 +1486,6 @@ public partial class Form1 : UserControl
         {
             _copyFeedbackTimer.Stop();
         }
-    }
-
-    private Label CreateFolderMetadataLabel(
-        LinkItem item,
-        bool alignRight)
-    {
-        var label = UiTheme.Bind(this, new Label
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = false,
-            Text = FolderMetadataFormatter.LoadingText,
-            ForeColor = UiTheme.For(this).TextSubtle,
-            Font = UiTheme.CreateFont(8F),
-            TextAlign = alignRight
-                ? ContentAlignment.MiddleRight
-                : ContentAlignment.MiddleLeft,
-            AutoEllipsis = true,
-            Cursor = Cursors.Hand,
-            Margin = Padding.Empty,
-            AccessibleName = $"Metadata složky {item.Name}"
-        }, (c, p) => { c.ForeColor = p.TextSubtle; });
-
-        _toolTip.SetToolTip(
-            label,
-            "Rekurzivně počítám podsložky, soubory a jejich velikost.");
-        _folderMetadataBindings.Add(new FolderMetadataBinding(
-            label,
-            item.Path,
-            _displayGeneration));
-        return label;
     }
 
     private void StartPendingFolderMetadataLoads()
@@ -1980,38 +1597,15 @@ public partial class Form1 : UserControl
             FolderMetadataBinding binding = update.Binding;
 
             if (binding.DisplayGeneration != _displayGeneration ||
-                binding.Label.IsDisposed ||
+                binding.Card.IsDisposed ||
                 IsDisposed)
             {
                 continue;
             }
 
-            string text = FolderMetadataFormatter.Format(update.Metadata);
-            Color color = update.Metadata.IsAvailable
-                ? UiTheme.For(this).TextMuted
-                : UiTheme.For(this).TextSubtle;
-            string toolTip = FolderMetadataFormatter.FormatToolTip(
-                update.Metadata);
-
-            if (binding.TooltipOnly)
-            {
-                toolTip = binding.Path + "\n" + toolTip;
-            }
-            if (!binding.TooltipOnly && binding.Label.Text != text)
-            {
-                binding.Label.Text = text;
-            }
-
-            if (!binding.TooltipOnly && binding.Label.ForeColor != color)
-            {
-                binding.Label.ForeColor = color;
-            }
-            UiTheme.RefreshRole(binding.Label, "ItemSecondaryText");
-
-            if (_toolTip.GetToolTip(binding.Label) != toolTip)
-            {
-                _toolTip.SetToolTip(binding.Label, toolTip);
-            }
+            binding.Card.SetFolderMetadata(
+                FolderMetadataFormatter.Format(update.Metadata),
+                FolderMetadataFormatter.FormatToolTip(update.Metadata));
 
             appliedUpdateCount++;
         }
@@ -2029,62 +1623,8 @@ public partial class Form1 : UserControl
         }
     }
 
-    private void AddTileHoverEffect(
-        RoundedPanel tile,
-        LinkItem item)
-    {
-        void SetHovered(bool hovered)
-        {
-            if (hovered)
-            {
-                _hoveredItemIds.Add(item.Id);
-                HideKeyboardSelection();
-            }
-            else
-            {
-                _hoveredItemIds.Remove(item.Id);
-            }
-
-            ApplyItemCardState(tile, item, hovered);
-        }
-
-        void Attach(Control control)
-        {
-            control.MouseEnter += (_, _) => SetHovered(true);
-            control.MouseLeave += (_, _) =>
-            {
-                Point cursorPosition = tile.PointToClient(Cursor.Position);
-
-                if (!tile.ClientRectangle.Contains(cursorPosition))
-                {
-                    SetHovered(false);
-                }
-            };
-
-            foreach (Control child in control.Controls)
-            {
-                Attach(child);
-            }
-        }
-
-        Attach(tile);
-    }
-
-    private void RegisterItemText(RoundedPanel card, LinkItem item, params Control?[] labels)
-    {
-        foreach (Control? label in labels)
-            if (label is not null)
-                UiTheme.Bind(this, label, "ItemSecondaryText", (c, p) =>
-                    c.ForeColor = _hoveredItemIds.Contains(item.Id) || IsKeyboardSelectedItem(item) ? p.Text : p.TextMuted);
-        UiTheme.Bind(this, card, "ItemSecondaryText", (_, _) =>
-        {
-            foreach (Control? label in labels)
-                if (label is not null) UiTheme.RefreshRole(label, "ItemSecondaryText");
-        });
-    }
-
     private void ApplyItemCardState(
-        RoundedPanel card,
+        ItemCard card,
         LinkItem item,
         bool hovered)
     {
@@ -2112,7 +1652,7 @@ public partial class Form1 : UserControl
             shadowColor: keyboardSelected || hovered
                 ? UiTheme.For(this).CardShadowHover
                 : UiTheme.For(this).CardShadow);
-        UiTheme.RefreshRole(card, "ItemSecondaryText");
+        card.Highlighted = hovered || keyboardSelected;
     }
 
     private bool IsKeyboardSelectedItem(LinkItem item)
@@ -2133,19 +1673,6 @@ public partial class Form1 : UserControl
                 _displayedItemControls[index],
                 _displayedItems[index],
                 _hoveredItemIds.Contains(_displayedItems[index].Id));
-        }
-    }
-
-    private void AttachOpenEvent(Control control, LinkItem item)
-    {
-        if (control is not Button)
-        {
-            control.Click += (_, _) => OpenItem(item);
-        }
-
-        foreach (Control child in control.Controls)
-        {
-            AttachOpenEvent(child, item);
         }
     }
 
@@ -2426,13 +1953,8 @@ public partial class Form1 : UserControl
         return true;
     }
 
-    private void TileMenuButton_Click(object? sender, EventArgs e)
+    private void ShowItemMenu(LinkItem item, Control anchor, Point location)
     {
-        if (sender is not Button button || button.Tag is not LinkItem item)
-        {
-            return;
-        }
-
         var menu = new ContextMenuStrip
         {
             AutoSize = true
@@ -2456,7 +1978,7 @@ public partial class Form1 : UserControl
         deleteItem.Padding = new Padding(7, 5, 9, 5);
         UiTheme.Bind(this, deleteItem, "ForeColor", (c, p) => c.ForeColor = p.Danger);
 
-        ShowContextMenu(menu, button);
+        ShowContextMenu(menu, anchor, location);
     }
 
     private void EditItem(LinkItem item)
@@ -2627,7 +2149,8 @@ public partial class Form1 : UserControl
 
     private static void ShowContextMenu(
         ContextMenuStrip menu,
-        Control anchor)
+        Control anchor,
+        Point? location = null)
     {
         menu.Closed += (_, _) =>
         {
@@ -2656,7 +2179,7 @@ public partial class Form1 : UserControl
 
         try
         {
-            menu.Show(anchor, new Point(0, anchor.Height));
+            menu.Show(anchor, location ?? new Point(0, anchor.Height));
         }
         catch
         {
@@ -2728,6 +2251,14 @@ public partial class Form1 : UserControl
                 CopyItemPath(selectedItem);
                 return true;
             }
+        }
+
+        if (((modifiers == Keys.None && keyCode == Keys.Apps) ||
+             (modifiers == Keys.Shift && keyCode == Keys.F10)) &&
+            focusedControl is not TextBoxBase && focusedControl is not ComboBox &&
+            ShowSelectedItemMenu())
+        {
+            return true;
         }
 
         if (modifiers == Keys.Control && keyCode == Keys.F)
@@ -2847,25 +2378,22 @@ public partial class Form1 : UserControl
     private sealed class FolderMetadataBinding
     {
         public FolderMetadataBinding(
-            Label label,
+            ItemCard card,
             string path,
-            int displayGeneration,
-            bool tooltipOnly = false)
+            int displayGeneration)
         {
-            Label = label;
+            Card = card;
             Path = path;
             DisplayGeneration = displayGeneration;
-            TooltipOnly = tooltipOnly;
         }
 
-        public Label Label { get; }
+        public ItemCard Card { get; }
 
         public string Path { get; }
 
         public int DisplayGeneration { get; }
 
         public bool Started { get; set; }
-        public bool TooltipOnly { get; }
     }
 
     private sealed record FolderMetadataUpdate(

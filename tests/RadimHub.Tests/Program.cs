@@ -149,12 +149,27 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("UI child: Rozcestnik dialogs and menus", RozcestnikThemeTests.Dialogs);
         }
+        else if (args.Contains("--rozcestnik-cards"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Application.EnableVisualStyles();
+            string directory = args[Array.IndexOf(args, "--rozcestnik-cards") + 1];
+            Run("Rozcestník card captures", () => RozcestnikPerformanceTests.CaptureCards(directory));
+        }
+        else if (args.Contains("--rozcestnik-perf"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            RozcestnikPerformanceTests.Register(Run);
+        }
         else if (args.Contains("--rozcestnik-theme"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             ApplicationConfiguration.Initialize();
             int index = Array.IndexOf(args, "--screenshots");
             RozcestnikThemeTests.Register(Run, index >= 0 ? args[index + 1] : null);
+            RozcestnikCardTests.Register(Run);
         }
         else if (args.Contains("--shell-ui"))
         {
@@ -181,6 +196,7 @@ internal static class Program
             IntegrationReviewTests.Register(Run);
             ShellUiTests.Register(Run);
             RozcestnikThemeTests.Register(Run);
+            RozcestnikCardTests.Register(Run);
             BrandingTests.Register(Run, ui: true);
             ModuleDesignTests.Register(Run, ui: true);
         }
