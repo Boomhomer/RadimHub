@@ -12,7 +12,6 @@ internal static class FeedDetail
 {
     private const int HistoryLimit = 80;
     private const int HistoryPageSize = 25;
-    private sealed record SourceRow(Source Source, int Priority, UpdateAttempt? Attempt);
 
     public static FeedDetails Load(FeedCatalog catalog, Guid id)
     {
@@ -24,7 +23,7 @@ internal static class FeedDetail
             catalog.UpdateHistory(id, HistoryLimit), history, catalog.AcquisitionHistory(id, HistoryLimit), catalog.ReadStorage(id), active);
     }
 
-    public static FeedEdit? Show(Control owner, ExplorerOperations operations, FeedDetails initial, bool dark, string? initialTab = null)
+    public static void Show(Control owner, ExplorerOperations operations, FeedDetails initial, bool dark, string? initialTab = null)
     {
         var data = initial;
         FeedState State() => data.Editor.State!;
@@ -34,22 +33,44 @@ internal static class FeedDetail
         var tabs = new FluentTabControl { Dock = DockStyle.Fill, Name = "FeedDetailTabs", AccessibleName = "Detail feedu" };
         var status = ExplorerUi.Label("");
         var actions = ExplorerUi.Actions();
-        var edit = ExplorerUi.Button("Upravit feed", "EditFeed", 110, primary: true);
+        var save = ExplorerUi.Button("Uložit změny", "SaveFeedChanges", 119, primary: true);
+        var run = ExplorerUi.Button("Aktualizace…", "FeedDetailOperations", 119);
+        using var menu=new ContextMenuStrip();
         var remove = ExplorerUi.Button("Odstranit registraci", "RemoveFeed", 155);
         var refresh = ExplorerUi.Button("Obnovit", "ReloadFeedDetail", 84);
         var close = ExplorerUi.Button("Zavřít", "CloseFeedDetail", 85);
-        close.DialogResult = DialogResult.Cancel;
-        actions.Controls.AddRange([edit, remove, refresh, close]);
+        actions.Controls.AddRange([close, save, run, refresh, remove]);
         dialog.Controls.Add(ExplorerUi.Rows((tabs, true), (actions, false), (status, false)));
         dialog.CancelButton = close;
+        close.DialogResult=DialogResult.None;
+        close.Click+=(_,_)=>dialog.Close();
         bool busy = false;
-        Guid? selectedSource = null;
-        FeedEdit? result = null;
-        edit.Click += (_, _) =>
+        bool removed=false;
+        FeedEditorView editor=null!;
+        menu.Items.Add("Zkontrolovat zdroj",null,async (_,_)=>await Queue(UpdateOperation.Check));
+        menu.Items.Add("Aktualizovat při změně",null,async (_,_)=>await Queue(UpdateOperation.IfChanged));
+        run.ContextMenuStrip=menu;
+        run.Click += (_,_)=>menu.Show(run,new Point(0,run.Height));
+        save.Click += async (_, _) =>
         {
-            result = FeedEditor.Show(dialog, data.Editor, dark, operations);
-            if (result is not null) dialog.DialogResult = DialogResult.OK;
+            if (!editor.Dirty()) { status.Text="Žádné změny k uložení."; return; }
+            await Change(async () =>
+            {
+                var change=editor.Read(null);
+                await operations.Change("uložení feedu",scheduler=>scheduler.Catalog.ConfigureFeed(
+                    change.Feed,change.Policy,change.Revision,change.Secrets));
+                return "Změny byly uloženy.";
+            },discardEdits:false);
         };
+        async Task Queue(UpdateOperation operation)
+        {
+            if (editor.Dirty()) { status.Text="Před aktualizací uložte změny konfigurace."; return; }
+            if (!FeedText.HasUsableSource(Feed().Sources,Feed().Fallback))
+            { status.Text="Před aktualizací zkontrolujte přístup a schválení zdroje."; return; }
+            await Change(async ()=>await operations.Queue(new([Feed().Id]),operation)>0
+                ?"Požadavek byl zařazen. Průběh najdete v Úlohách."
+                :"Požadavek se nepodařilo zařadit.",reload:false);
+        }
         refresh.Click += async (_, _) => await Change(() => Task.FromResult("Detail byl obnoven."));
         remove.Click += async (_, _) =>
         {
@@ -59,24 +80,32 @@ internal static class FeedDetail
             await Change(async () =>
             {
                 await operations.Change("odstranění registrace", scheduler => scheduler.RemoveRegistration(feed.Id, revision));
-                if (CanPresent()) dialog.DialogResult = DialogResult.Cancel;
+                removed=true;
                 return "Registrace byla odstraněna.";
-            }, reload: false);
+            }, reload: false,discardEdits:false);
+            if (removed) dialog.Close();
         };
-        dialog.FormClosing += (_, e) => { if (busy && e.CloseReason == CloseReason.UserClosing && dialog.DialogResult != DialogResult.Cancel) e.Cancel = true; };
+        dialog.FormClosing += (_, e) =>
+        {
+            if (e.CloseReason != CloseReason.UserClosing || removed || operations.IsStopping) return;
+            if (busy || (editor.Dirty() && !Confirm("Neuložené změny","Zavřít detail a zahodit neuložené změny?")))
+                e.Cancel=true;
+        };
 
         bool Confirm(string title, string message) => MessageBox.Show(dialog, message, title, MessageBoxButtons.OKCancel,
             MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.OK;
 
-        async Task Change(Func<Task<string>> run, bool reload = true)
+        async Task Change(Func<Task<string>> work, bool reload = true, bool discardEdits = true)
         {
             if (busy || !CanPresent()) return;
+            if (discardEdits && editor.Dirty() && !Confirm("Neuložené změny","Pokračovat a zahodit neuložené změny konfigurace?"))
+                return;
             int selected = Math.Max(0, tabs.SelectedIndex);
             busy = true;
-            tabs.Enabled = edit.Enabled = remove.Enabled = refresh.Enabled = false;
+            tabs.Enabled = save.Enabled = run.Enabled = remove.Enabled = refresh.Enabled = false;
             try
             {
-                string message = await run();
+                string message = await work();
                 if (reload && CanPresent())
                 {
                     Guid id = Feed().Id;
@@ -102,55 +131,50 @@ internal static class FeedDetail
 
         void Enable()
         {
-            tabs.Enabled = edit.Enabled = refresh.Enabled = !busy;
+            tabs.Enabled = save.Enabled = run.Enabled = refresh.Enabled = !busy;
             remove.Enabled = !busy && data.Storage.Generations == 0;
         }
 
-        TabPage Values(string title, params (string Caption, string? Value)[] values)
+        static TableLayoutPanel Fields(TabPage page)=>(TableLayoutPanel)page.Controls[0];
+
+        static void AddValues(TableLayoutPanel fields, params (string Caption, string? Value)[] values)
         {
-            var fields = ExplorerUi.FormFields();
             foreach (var (caption, value) in values)
             {
                 var label = ExplorerUi.Label(string.IsNullOrWhiteSpace(value) ? FeedText.Unknown : value);
                 fields.SizeChanged += (_, _) => label.MaximumSize = new(Math.Max(80, fields.ClientSize.Width - 207), 0);
                 ExplorerUi.Field(fields, caption, label);
             }
-            return ExplorerUi.Tab(title, fields, scroll: true);
         }
 
         void Present()
         {
+            Guid? selectedSource=editor?.SourceGrid.SelectedItems.FirstOrDefault()?.Source.Id;
             foreach (var page in tabs.TabPages.Cast<TabPage>().ToArray()) page.Dispose();
+            editor=FeedEditor.Create(dialog,data.Editor,dark,operations,history:data.Attempts);
+            if (selectedSource is Guid sourceId) editor.SourceGrid.SelectId(sourceId);
             var feed = Feed();
-            var policy = data.Editor.Policy;
             var status = data.Status;
             var current = data.Active;
-            var retention = policy.Retention ?? new();
-            var definition = policy.Definition;
-            string? membership = string.Join(", ", data.Editor.Groups.Where(group => feed.Groups.Contains(group.Id)).Select(group => group.Name));
             string currentLabel = current is null ? "Bez aktivní generace" : current.Identity.GenerationId.ToString();
-            var general = Values("Obecné", ("Název", feed.Name), ("Popis", feed.Description),
-                ("Identita feedu", feed.Id.ToString()), ("Skupiny", membership.Length == 0 ? "Bez skupiny" : membership),
+            AddValues(Fields(editor.General), ("Identita feedu", feed.Id.ToString()),
                 ("Stav", FeedText.State(status.LastAttempt is null && status.LastAcquisition is null ? null : status.State)),
                 ("Aktivní generace", currentLabel),
                 ("Dostupnost dat", current is null ? "K dispozici je konfigurace feedu."
                     : "Aktivní generace zůstává dostupná i při chybě nebo čekajícím review."),
                 ("Poslední kontrola", FeedText.Date(status.LastChecked)), ("Poslední aktivace", FeedText.Date(status.LastActivated)));
-            var indexing = Values("Indexace", ("Režim", definition.Mode.ToString()), ("Zpracování", FeedText.ModeHint(definition.Mode)),
-                ("Revize mapování", definition.RevisionId?.ToString() ??
-                    (definition.Mode == IndexMode.Semantic ? "Chybí potvrzené mapování." : "Mapování se nepoužívá.")),
-                ("Vybrané cesty", definition.Paths?.Length.ToString("N0") ??
-                    (definition.Mode == IndexMode.Selective ? "Chybí výběr kanonických cest." : "Výběr cest se nepoužívá.")),
-                ("Aktivní generace", currentLabel), ("Záznamů", current?.Records.ToString("N0") ?? FeedText.Unavailable),
+            var activeRevision=data.Editor.Revisions.FirstOrDefault(r=>r.RevisionId==current?.Identity.RevisionId);
+            AddValues(Fields(editor.Indexing), ("Aktivní generace", currentLabel), ("Režim generace", current?.Definition.Mode.ToString()),
+                ("Revize generace",activeRevision==null?current?.Identity.RevisionId?.ToString():$"r{activeRevision.Number}"),
+                ("Záznamů", current?.Records.ToString("N0") ?? FeedText.Unavailable),
                 ("Cest", current?.Paths.ToString("N0") ?? FeedText.Unavailable), ("Hodnot", current?.Values.ToString("N0") ?? FeedText.Unavailable),
                 ("Hash indexu", AuditDialog.Hash(current?.Identity.Hash)));
-            var storage = Values("Úložiště", ("Retence generací", retention.Generations.ToString("N0")), ("Retence ve dnech", retention.Days.ToString("N0")),
-                ("Rozpočet mezipaměti", FeedText.Bytes(retention.CacheBytes)), ("Uchovávané generace", data.Storage.Generations.ToString("N0")),
+            AddValues(Fields(editor.Storage), ("Uchovávané generace", data.Storage.Generations.ToString("N0")),
                 ("Dostupné snapshoty", data.Storage.Snapshots.ToString("N0")), ("Velikost dostupných XML", FeedText.Bytes(data.Storage.SnapshotBytes)),
                 ("Snapshoty bez stavu", data.Storage.UnknownSnapshots.ToString("N0")), ("Připnuté generace", data.Storage.Pinned.ToString("N0")),
                 ("Ochrana dat", "Aktivní a připnuté generace chrání katalog. Velikost XML může zahrnovat snapshoty sdílené s jinými feedy."));
             var cleanup = ExplorerUi.Button("Spustit retenční úklid", "RunMaintenance", 178);
-            var fields = (TableLayoutPanel)storage.Controls[0];
+            var fields = Fields(editor.Storage);
             ExplorerUi.Field(fields, "Údržba", cleanup);
             cleanup.Click += async (_, _) =>
             {
@@ -162,127 +186,77 @@ internal static class FeedDetail
                     return $"Úklid dokončen. Generací {cleaned.Generations:N0}, snapshotů {cleaned.Snapshots:N0}, uvolněno {FeedText.Bytes(cleaned.ReleasedCacheBytes)}.";
                 });
             };
-            tabs.TabPages.AddRange([general, Sources(), Updates(), indexing, History(), storage]);
+            AddSourceActions();
+            AddUpdateStatus();
+            tabs.TabPages.AddRange([editor.General, editor.Sources, editor.Updates, editor.Indexing, History(), editor.Storage]);
+            dialog.Text="Detail XML feedu · "+feed.Name;
             ExplorerUi.Theme(dialog, dark);
             Enable();
         }
 
-        TabPage Sources()
+        void AddSourceActions()
         {
-            var grid = new ExplorerGrid<SourceRow>("FeedDetailSources", "Zdroje feedu", row => row.Source.Id,
-            [
-                new("Priorita", 71, row => $"{row.Priority}"),
-                new("Typ", 100, row => FeedText.SourceType(row.Source)),
-                new("Zdroj", 160, row => FeedText.ShortLocation(row.Source)),
-                new("Přístup", 146, row => row.Source.ApprovalRequired ? "Čeká na schválení" : row.Source.Auth == Authentication.None && !row.Source.PrivateQuery
-                    ? "Připraven" : row.Source.SecretId is null ? "Chybí přístupové údaje" : "Uložené ověření"),
-                new("Poslední výsledek", 139, row => row.Attempt is null ? FeedText.Never : FeedText.State(row.Attempt.State)),
-                new("Čas", 145, row => FeedText.Date(row.Attempt?.Ended))
-            ]) { MultiSelect = false };
-            foreach (DataGridViewColumn column in grid.Columns) column.SortMode = DataGridViewColumnSortMode.NotSortable;
-            grid.CellToolTipTextNeeded += (_, e) =>
-            {
-                if (e.ColumnIndex == 2 && grid.TryItemAt(e.RowIndex, out var item)) e.ToolTipText = FeedText.Location(item.Source);
-            };
-            grid.SetRows(Feed().Sources.Select((source, index) => new SourceRow(source, index + 1,
-                data.Attempts.FirstOrDefault(attempt => attempt.Source == source.Id && attempt.Ended is not null))).ToArray());
-            if (selectedSource is Guid selected) grid.SelectId(selected);
-            var hint = ExplorerUi.Label("Zdroje jsou alternativní umístění stejných dat. " +
-                (Feed().Fallback ? "Po selhání se zkoušejí podle priority." : "Náhradní zdroje jsou vypnuté."));
-            var approve = ExplorerUi.Button("Schválit přístup", "ApproveSource", 144, primary: true);
-            var info = ExplorerUi.Button("Podrobnosti zdroje", "SourceDetails", 155);
-            var compare = ExplorerUi.Button("Porovnat s primárním…", "CompareSavedSource", 164);
-            var up = ExplorerUi.Button("↑", "DetailSourceUp", 38);
-            var down = ExplorerUi.Button("↓", "DetailSourceDown", 38);
-            up.AccessibleName = "Zvýšit prioritu zdroje";
-            down.AccessibleName = "Snížit prioritu zdroje";
-            var rowActions = ExplorerUi.Actions();
-            rowActions.Controls.AddRange([up, down, approve, info, compare]);
-            compare.Click += (_, _) =>
-            {
-                if (grid.SelectedItems.FirstOrDefault() is { Priority: > 1 } row)
-                    SourceComparisonDialog.Show(dialog, operations, Feed().Id, State().Revision, new(Feed().Sources[0]), new(row.Source), dark);
-            };
+            var grid=editor.SourceGrid;
+            var approve=ExplorerUi.Button("Schv?lit p??stup","ApproveSource",144);
+            var info=ExplorerUi.Button("Podrobnosti zdroje","SourceDetails",155);
+            editor.SourceActions.Controls.AddRange([approve,info]);
+            Source? SavedSource() => grid.SelectedItems.FirstOrDefault() is { } draft
+                ? Feed().Sources.FirstOrDefault(source=>source.Id==draft.Source.Id) : null;
             void Selected()
             {
-                var row = grid.SelectedItems.FirstOrDefault();
-                approve.Enabled = row?.Source.ApprovalRequired == true;
-                info.Enabled = row is not null;
-                up.Enabled = row is { Priority: > 1 };
-                down.Enabled = row != null && row.Priority < Feed().Sources.Length;
-                compare.Enabled = row is { Priority: > 1 };
+                var source=SavedSource();
+                approve.Enabled=source?.ApprovalRequired==true;
+                info.Enabled=source!=null;
             }
+            grid.SelectionUpdated+=(_,_)=>Selected();
             Selected();
-            grid.SelectionUpdated += (_, _) => Selected();
-            up.Click += async (_, _) => await MoveSource(-1);
-            down.Click += async (_, _) => await MoveSource(1);
-            async Task MoveSource(int delta)
+            static string YesNo(bool flag)=>flag?"Ano":"Ne";
+            static string Addresses(string[]? items)=>items is {Length:>0}?string.Join(", ",items):"??dn?";
+            info.Click+=(_,_)=>
             {
-                if (grid.SelectedItems.FirstOrDefault() is not {} row) return;
-                var sources = Feed().Sources.ToArray();
-                int index = row.Priority - 1, target = index + delta;
-                if (target < 0 || target >= sources.Length) return;
-                (sources[index], sources[target]) = (sources[target], sources[index]);
-                selectedSource = row.Source.Id;
-                var feed = Feed() with { Sources = sources };
-                var revision = State().Revision;
-                var policy = data.Editor.Policy;
-                await Change(async () =>
+                if (SavedSource() is not { } source) return;
+                var attempt=data.Attempts.FirstOrDefault(a=>a.Source==source.Id && a.Ended!=null);
+                AuditDialog.Show(dialog,dark,"P??stup ke zdroji",new Dictionary<string,string?>
                 {
-                    await operations.Change("změna priority zdrojů", scheduler => scheduler.Catalog.ConfigureFeed(feed, policy, revision));
-                    return "Pořadí zdrojů bylo uloženo.";
-                });
-            }
-            static string YesNo(bool flag) => flag ? "Ano" : "Ne";
-            static string Addresses(string[]? items) => items is { Length: > 0 } ? string.Join(", ", items) : "Žádné";
-            info.Click += (_, _) =>
-            {
-                if (grid.SelectedItems.FirstOrDefault() is not { } row) return;
-                var source = row.Source;
-                AuditDialog.Show(dialog, dark, "Přístup ke zdroji", new Dictionary<string, string?>
-                {
-                    ["Zdroj"] = FeedText.Location(source), ["Typ"] = FeedText.SourceType(source), ["Priorita"] = row.Priority.ToString(),
-                    ["Čeká na schválení"] = YesNo(source.ApprovalRequired), ["Ověřování"] = source.Auth.ToString(),
-                    ["Soukromý dotaz"] = YesNo(source.PrivateQuery), ["Povolená privátní síť"] = YesNo(source.TrustNetwork),
-                    ["Povolený veřejný HTTP"] = YesNo(source.PublicHttp), ["Povolené cíle přesměrování"] = Addresses(source.RedirectOrigins),
-                    ["Schválené IP adresy"] = Addresses(source.TrustedAddresses), ["Poslední výsledek"] = FeedText.Diagnostic(row.Attempt?.Diagnostic)
+                    ["Identifik?tor zdroje"]=source.Id.ToString(),["Typ"]=FeedText.SourceType(source),
+                    ["?ek? na schv?len?"]=YesNo(source.ApprovalRequired),["Ov??ov?n?"]=source.Auth.ToString(),
+                    ["Soukrom? dotaz"]=YesNo(source.PrivateQuery),["Povolen? priv?tn? s??"]=YesNo(source.TrustNetwork),
+                    ["Povolen? ve?ejn? HTTP"]=YesNo(source.PublicHttp),
+                    ["Po?et c?l? p?esm?rov?n?"]=source.RedirectOrigins?.Length.ToString(),
+                    ["Po?et pevn?ch IP adres"]=source.TrustedAddresses?.Length.ToString(),
+                    ["Posledn? v?sledek"]=FeedText.Diagnostic(attempt?.Diagnostic)
                 });
             };
-            approve.Click += async (_, _) =>
+            approve.Click+=async (_,_)=>
             {
-                if (grid.SelectedItems.FirstOrDefault()?.Source is not { ApprovalRequired: true } source) return;
-                Guid feed = Feed().Id;
-                long revision = State().Revision;
-                string intent = $"Schválit požadovanou konfiguraci pro {FeedText.Location(source)}?\n\n" +
-                    $"Privátní síť: {YesNo(source.TrustNetwork)}\nVeřejný HTTP: {YesNo(source.PublicHttp)}\n" +
-                    $"Přesměrování: {Addresses(source.RedirectOrigins)}\nPevné IP: {Addresses(source.TrustedAddresses)}\n" +
-                    $"Ověřování: {source.Auth}, soukromý dotaz: {YesNo(source.PrivateQuery)}";
-                if (!Confirm("Schválení zdroje", intent)) return;
-                await Change(async () =>
+                if (SavedSource() is not {ApprovalRequired:true} source) return;
+                if (editor.Dirty()) { status.Text="P?ed schv?len?m zdroje ulo?te zm?ny konfigurace."; return; }
+                Guid feed=Feed().Id;
+                long revision=State().Revision;
+                string intent=$"Schv?lit po?adovanou konfiguraci pro {FeedText.Location(source)}?\n\n"+
+                    $"Priv?tn? s??: {YesNo(source.TrustNetwork)}\nVe?ejn? HTTP: {YesNo(source.PublicHttp)}\n"+
+                    $"P?esm?rov?n?: {Addresses(source.RedirectOrigins)}\nPevn? IP: {Addresses(source.TrustedAddresses)}\n"+
+                    $"Ov??ov?n?: {source.Auth}, soukrom? dotaz: {YesNo(source.PrivateQuery)}";
+                if (!Confirm("Schv?len? zdroje",intent)) return;
+                await Change(async ()=>
                 {
-                    await operations.Change("schválení zdroje", scheduler => scheduler.Catalog.ApproveSource(feed, source.Id, revision));
-                    return "Konfigurace zdroje byla schválena.";
+                    await operations.Change("schv?len? zdroje",scheduler=>scheduler.Catalog.ApproveSource(feed,source.Id,revision));
+                    return "Konfigurace zdroje byla schv?lena.";
                 });
             };
-            return ExplorerUi.Tab("Zdroje", ExplorerUi.Rows((hint, false), (grid, true), (rowActions, false)));
         }
 
-        TabPage Updates()
+        void AddUpdateStatus()
         {
-            var policy = data.Editor.Policy;
             var latest = data.Status.LastAttempt;
             // A later check can supersede the displayed status while its candidate is still current.
             var review = data.Attempts.FirstOrDefault(attempt => attempt.State == UpdateState.Review && attempt.Revision == State().Revision &&
                 attempt.Acquisition == data.Status.LastAcquisition?.AcquisitionId && attempt.Previous == data.Status.ActiveGeneration);
-            var page = Values("Aktualizace", ("Automatické aktualizace", policy.Automatic && Feed().Enabled ? "Zapnuté" : "Vypnuté"),
-                ("Plánovač", "Běží při spuštěném RadimHubu po inicializaci XML Feed Exploreru."),
-                ("Spouštěče", FeedText.Triggers(policy.Triggers)), ("Interval", $"{policy.IntervalMinutes:N0} min"),
-                ("Minimální prodleva", $"{policy.MinimumSeconds:N0} s"), ("Opakování při selhání", policy.Retries.ToString("N0")),
-                ("Poslední výsledek", latest is null ? FeedText.Never : FeedText.State(latest.State)));
-            var fields = (TableLayoutPanel)page.Controls[0];
+            var fields=Fields(editor.Updates);
+            AddValues(fields,("Posledn? v?sledek",latest is null?FeedText.Never:FeedText.State(latest.State)));
             if (latest?.Id != review?.Id && FeedText.Diagnostic(latest?.Diagnostic) is string diagnosis)
                 ExplorerUi.Field(fields, "Diagnostika", ExplorerUi.Label(diagnosis));
-            if (review is null) return page;
+            if (review is null) return;
             var candidate = data.Generations.FirstOrDefault(generation => generation.Identity.GenerationId == review.Candidate);
             string GenerationInfo(GenerationStatus? generation) => generation is null ? FeedText.Unavailable
                 : $"{generation.Identity.GenerationId} · {FeedText.Generation(generation.State)} · {generation.Records:N0} záznamů";
@@ -313,7 +287,6 @@ internal static class FeedDetail
             };
             buttons.Controls.AddRange([accept, reject]);
             ExplorerUi.Field(fields, "Rozhodnutí", buttons);
-            return page;
         }
 
         TabPage History()
@@ -448,6 +421,6 @@ internal static class FeedDetail
         Present();
         if(initialTab!=null && tabs.TabPages.Cast<TabPage>().FirstOrDefault(tab=>tab.Text==initialTab) is { } start)
             tabs.SelectedTab=start;
-        return dialog.ShowDialog(owner) == DialogResult.OK ? result : null;
+        dialog.ShowDialog(owner);
     }
 }

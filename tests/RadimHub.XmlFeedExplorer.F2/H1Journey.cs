@@ -86,6 +86,10 @@ public static partial class StartupHook
                 Click(form, "DetailSourceUp");
                 await Until(() => Grid(form, "FeedDetailSources").Visible &&
                     Equals(Grid(form, "FeedDetailSources").Rows[0].Cells[2].Value, "alternative.xml"), "new priority is visible on the same tab");
+                Check(catalog.Load(_feed).Definition.Sources[0].Id != second.Id, "changes are staged before saving");
+                Click(form, "SaveFeedChanges");
+                await Until(() => catalog.Load(_feed).Definition.Sources[0].Id == second.Id &&
+                    Find<Button>(form,"CloseFeedDetail").Enabled, "priority saved from the detail");
                 await CapturePolish(form, "02-zdroje-a-priority");
                 Click(form, "CloseFeedDetail");
             });
@@ -313,7 +317,7 @@ public static partial class StartupHook
                 await DriveModal(viewer,"ViewerRegisterSource","RegisterFeed",async editor =>
                 {
                     SelectTab(editor,"FeedEditorTabs","Zdroje");
-                    Check(Equals(Grid(editor,"EditSources").Rows[0].Cells[1].Value, expectedSource), "source pre-filled");
+                    Check(Equals(Grid(editor,"EditSources").Rows[0].Cells[2].Value, expectedSource), "source pre-filled");
                     Find<TextBox>(editor,"FeedName").Text = name;
                     var follow = Answer("První stažení", now ? 6 : 7);
                     Click(editor,"SaveFeed");

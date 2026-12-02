@@ -33,11 +33,14 @@ internal sealed partial class MappingEditor : Form
     private readonly FluentButton _nextSnapshots = MappingButton("Starší", "MappingOlderSnapshots", 63);
     private readonly FluentButton _analyze = MappingButton("Analyzovat", "MappingAnalyze", 91);
     private readonly FluentButton _save = MappingButton("Uložit koncept", "MappingSaveDraft", 110);
-    private readonly FluentButton _confirm = MappingButton("Potvrdit revizi", "MappingConfirm", 119, primary: true);
+    private readonly FluentButton _confirm = MappingButton("Ověřit mapování", "MappingConfirm", 135, primary: true);
     private readonly FluentButton _cancel = MappingButton("Zrušit práci", "MappingCancel", 97);
     private readonly FluentButton _close = MappingButton("Zavřít", "MappingCloseEditor", 75);
     private readonly ExplorerGrid<Target> _targets;
     private readonly FluentTabControl _results = MappingTabs("MappingResults", "Náhled a strukturální historie");
+    private readonly Panel _workspace = new() { Dock = DockStyle.Fill, AutoScroll = true, Name = "MappingWorkspace" };
+    private readonly ExplorerSplit _resultSplit = new(ExplorerWorkLayout.MappingResultsSplit, Orientation.Horizontal, 390, 240,
+        ExplorerWorkLayout.MappingWorkAreaPercent);
     private StructureSnapshot? _structure;
     private readonly Dictionary<string, PathStatistics> _paths = new(StringComparer.Ordinal);
     private readonly HashSet<Guid> _rejected = [];
@@ -116,23 +119,23 @@ internal sealed partial class MappingEditor : Form
             p => CanonicalDisplay(p.Canonical,namespaced:true), ExplorerUi.TextBox("MappingSelectedPath"), null, lifetime,
             mapping: true, tools: [_assignNode]);
         _search.Name = "MappingSourceSearch";
-        _xmlTree.BusyChanged += (_, _) => _cancel.Enabled = _work != null || _xmlTree.Busy;
+        _xmlTree.BusyChanged += (_, _) => UpdateCancel();
         var split = new ExplorerSplit("MappingEditorSources", Orientation.Vertical, 245, 330, 50);
-        split.SetLayout(null);
-        split.Panel1.Controls.Add(SourceView());
+        var source = new Panel { Dock = DockStyle.Fill };
+        source.Controls.Add(SourceView());
+        split.Panel1.Controls.Add(source);
         var targetViewport = new Panel { Dock = DockStyle.Fill, Margin = _targets.Margin };
         targetViewport.Controls.Add(_targets);
         split.Panel2.Controls.Add(TargetView(targetViewport));
         AlignMappingAreas(_xmlTree.Viewport, targetViewport);
-        var vertical = new ExplorerSplit(ExplorerWorkLayout.MappingResultsSplit, Orientation.Horizontal, 270, 95,
-            ExplorerWorkLayout.MappingWorkAreaPercent);
-        vertical.SetLayout(null);
-        vertical.Panel1.Controls.Add(split);
+        _resultSplit.Panel1.Controls.Add(split);
         var previewPage = ExplorerUi.Tab("Náhled hodnot", PreviewView());
         var historyPage = ExplorerUi.Tab("Strukturální změny", HistoryView());
         previewPage.Padding = historyPage.Padding = new(8, 4, 8, 4);
         _results.TabPages.AddRange([previewPage, historyPage]);
-        vertical.Panel2.Controls.Add(_results);
+        var results = new Panel { Dock = DockStyle.Fill };
+        results.Controls.Add(_results);
+        _resultSplit.Panel2.Controls.Add(results);
 
         var snapshots = new TableLayoutPanel { ColumnCount = 5, RowCount = 1, AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty };
         snapshots.ColumnStyles.Add(new(SizeType.Absolute, 88));
@@ -146,34 +149,9 @@ internal sealed partial class MappingEditor : Form
         snapshots.Controls.Add(_nextSnapshots, 3, 0);
         snapshots.Controls.Add(_analyze, 4, 0);
         var actions = ExplorerUi.Actions();
-        actions.Controls.AddRange([_save, _confirm, _cancel, _close]);
-        var sourceToggle = ExplorerUi.Button("Skrýt zdroj", "MappingToggleSource", 120);
-        var previewToggle = ExplorerUi.Button("Skrýt náhled", "MappingTogglePreview", 123);
-        actions.Controls.AddRange([sourceToggle, previewToggle]);
-        sourceToggle.Click += (_, _) => split.HidePane(1, !split.Preference.HideFirst);
-        bool showCompactPreview = false;
-        previewToggle.Click += (_, _) =>
-        {
-            bool show = vertical.Panel2Collapsed;
-            showCompactPreview = show;
-            vertical.HidePane(2, !show);
-            FitPreview();
-        };
-        vertical.SizeChanged += (_, _) => FitPreview();
-        void FitPreview()
-        {
-            bool compact = vertical.ClientSize.Height < vertical.LogicalToDeviceUnits(410);
-            if (!compact) showCompactPreview = false;
-            vertical.ShowSecond(!compact || showCompactPreview);
-            NameToggles();
-        }
-        void NameToggles()
-        {
-            sourceToggle.Text = split.Preference.HideFirst ? "Zobrazit zdroj" : "Skrýt zdroj";
-            previewToggle.Text = vertical.Panel2Collapsed ? "Zobrazit náhled" : "Skrýt náhled";
-        }
-        split.PreferenceChanged += (_, _) => NameToggles();
-        vertical.PreferenceChanged += (_, _) => NameToggles();
+        actions.Controls.AddRange([_close, _save, _confirm, _cancel]);
+        var updateSourceToggle = PaneToggle(split, 1, source, split.Panel2, "Zdroj", "MappingToggleSource");
+        var updatePreviewToggle = PaneToggle(_resultSplit, 2, results, _resultSplit.Panel1, "Náhled", "MappingTogglePreview");
         _monitorHint.Name="MappingMonitorHint";
         _monitorHint.Visible=monitor!=null;
         if(monitor!=null)
@@ -187,14 +165,39 @@ internal sealed partial class MappingEditor : Form
         summary.ColumnStyles.Add(new(SizeType.Percent, 60));
         summary.Controls.Add(_recordInfo, 0, 0);
         summary.Controls.Add(_validation, 1, 0);
-        Controls.Add(ExplorerUi.Rows((_monitorHint,false), (snapshots,false), (RecordView(),false), (summary,false),
-            (vertical,true), (_status,false), (actions,false)));
+        var header=ExplorerUi.Rows((_monitorHint,false), (snapshots,false), (RecordView(),false), (summary,false));
+        header.AutoSize=true;
+        var work=ExplorerUi.Rows((header,false), (_resultSplit,false));
+        work.Dock=DockStyle.Top;
+        work.AutoSize=true;
+        work.AutoSizeMode=AutoSizeMode.GrowAndShrink;
+        work.RowStyles[1].SizeType=SizeType.Absolute;
+        _workspace.Controls.Add(work);
+        Controls.Add(ExplorerUi.Rows((_workspace,true), (_status,false), (IndexOfferView(),false), (actions,false)));
+        void FitWork()
+        {
+            int minimum=LogicalToDeviceUnits(_resultSplit.Panel2Collapsed?420:701);
+            int height=Math.Max(minimum,_workspace.ClientSize.Height-header.Height);
+            if(work.RowStyles[1].Height!=height) work.RowStyles[1].Height=height;
+        }
+        _workspace.ClientSizeChanged += (_, _) => FitWork();
+        header.SizeChanged += (_, _) => FitWork();
+        _resultSplit.PreferenceChanged += (_, _) => FitWork();
+        DpiChanged += (_, _) => BeginInvoke(FitWork);
         _snapshots.SelectedIndexChanged += (_, _) => { if (!_fillingSnapshot) Start(SelectSnapshot); };
         _previousSnapshots.Click += (_, _) => Start(t => LoadSnapshots(_snapshotOffset - SnapshotPage, t));
         _nextSnapshots.Click += (_, _) => Start(t => LoadSnapshots(_snapshotOffset + SnapshotPage, t));
         _analyze.Click += (_, _) => Start(Analyze);
         _save.Click += (_, _) => Start(Save, mutation: true);
-        _confirm.Click += (_, _) => Start(ConfirmRevision, mutation: true);
+        _confirm.Click += (_, _) =>
+        {
+            if (_previewProof!=null) Start(ConfirmRevision, mutation:true);
+            else
+            {
+                ShowPreview();
+                Start(Preview);
+            }
+        };
         _cancel.Click += (_, _) => { _work?.Cancel(); _xmlTree.Cancel(); };
         _close.Click += (_, _) => Close();
         _manualPath.Text = _recordPath;
@@ -203,9 +206,71 @@ internal sealed partial class MappingEditor : Form
         ExplorerUi.Theme(this, dark);
         _targets.UseTheme(dark);
         ThemeSourceAndResults(dark);
-        Shown += (_, _) => { FitPreview(); Start(t => LoadSnapshots(0, t)); };
+        Shown += (_, _) =>
+        {
+            updateSourceToggle();
+            updatePreviewToggle();
+            FitWork();
+            Start(async token =>
+            {
+                await LoadSnapshots(0,token);
+                await ShowIndexOffer(token);
+            });
+        };
         FormClosing += BeforeClose;
         UpdateControls();
+    }
+
+    private Action PaneToggle(ExplorerSplit split,int pane,Panel expanded,Panel opposite,string name,string controlName)
+    {
+        var collapsed=new Panel { Dock=pane==1?DockStyle.Top:DockStyle.Bottom, Height=37, Visible=false };
+        opposite.Controls.Add(collapsed);
+        var button=ExplorerUi.Button("",controlName,34);
+        button.Anchor=AnchorStyles.Top|AnchorStyles.Right;
+        var tip=new ToolTip();
+        Disposed += (_, _) => tip.Dispose();
+        button.Click += (_, _) =>
+        {
+            bool hidden=pane==1?split.Panel1Collapsed:split.Panel2Collapsed;
+            split.HidePane(pane,!hidden);
+            if (hidden && pane==2) ShowPreview();
+        };
+        split.PreferenceChanged += (_, _) => Place();
+        expanded.SizeChanged += (_, _) => Place();
+        collapsed.SizeChanged += (_, _) => Place();
+        return Place;
+
+        void Place()
+        {
+            bool hidden=pane==1?split.Panel1Collapsed:split.Panel2Collapsed;
+            var parent=hidden?collapsed:expanded;
+            if(button.Parent!=parent)
+            {
+                parent.Controls.Add(button);
+                button.BringToFront();
+            }
+            collapsed.Visible=hidden;
+            button.Width=LogicalToDeviceUnits(hidden?128:34);
+            button.Text=hidden?$"Zobrazit {name.ToLowerInvariant()}":"−";
+            button.AccessibleName=$"{(hidden?"Zobrazit":"Skrýt")} {name.ToLowerInvariant()}";
+            tip.SetToolTip(button,button.AccessibleName);
+            button.Location=new(Math.Max(0,parent.ClientSize.Width-button.Width-LogicalToDeviceUnits(6)),0);
+        }
+    }
+
+    private void ShowPreview()
+    {
+        if (_resultSplit.Panel2Collapsed) _resultSplit.HidePane(2,false);
+        _results.SelectedIndex=0;
+        if (IsHandleCreated) BeginInvoke(() =>
+        {
+            if (!IsDisposed) _workspace.ScrollControlIntoView(_results);
+        });
+    }
+
+    private void UpdateCancel()
+    {
+        _cancel.Enabled = _cancel.Visible = _work != null || _xmlTree.Busy;
     }
 
     private void AlignMappingAreas(Panel source, Panel targets)
@@ -436,7 +501,11 @@ internal sealed partial class MappingEditor : Form
             ResetPreview();
             throw;
         }
-        if (!_stopping) _status.Text = $"Revize r{_revision.Number} potvrzena. Nastavení indexace zůstává podle aktualizační politiky.";
+        if (!_stopping)
+        {
+            _status.Text = $"Revize r{_revision.Number} byla potvrzena.";
+            await ShowIndexOffer(token);
+        }
     }
 
     private void UpdateControls()
@@ -453,8 +522,15 @@ internal sealed partial class MappingEditor : Form
         _firstRecord.Enabled = _recordCount.Enabled = !_mutation;
         _save.Enabled = canEdit && _dirty && _recordPath.Length > 0;
         var problems = ValidationErrors();
-        _confirm.Enabled = canEdit && (_revision?.Confirmed == null || _dirty) && _previewProof != null && problems.Count == 0;
-        _cancel.Enabled = _work != null || _xmlTree.Busy;
+        _confirm.Text = _previewProof==null?"Ověřit mapování":"Potvrdit revizi";
+        _confirm.Visible = !_readOnly;
+        _confirm.Enabled = canEdit && (_revision?.Confirmed == null || _dirty) && _preview.Enabled && problems.Count == 0;
+        if (_indexOffer!=null)
+        {
+            _indexOffer.Enabled=canEdit;
+            if (_dirty) _indexOffer.Visible=false;
+        }
+        UpdateCancel();
         UpdateSourceActions();
         var label = _dirty ? "Neuložený koncept" : _revision is { Confirmed: not null } r ? $"Potvrzená r{r.Number}" :
             _revision is { } d ? $"Uložený koncept r{d.Number}" : "Nové mapování";

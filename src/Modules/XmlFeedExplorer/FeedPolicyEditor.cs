@@ -17,6 +17,8 @@ internal sealed class FeedPolicyEditor
     private readonly FluentComboBox _mode, _mapping;
     private readonly FluentTextBox _paths, _recordPath;
     private readonly Label _modeHint = ExplorerUi.Label("");
+    private readonly Label _revisionPath = ExplorerUi.Label("");
+    private TableLayoutPanel? _indexFields;
 
     public FeedPolicyEditor(UpdatePolicy initial, IEnumerable<MappingRevision> revisions)
     {
@@ -49,6 +51,7 @@ internal sealed class FeedPolicyEditor
         _recordPath = ExplorerUi.TextBox("RecordPath", initial.Definition.RecordPath, 16384);
         _trigram = Check("Trigramový index pro hledání podřetězců", initial.Definition.Trigram);
         _mode.SelectedIndexChanged += (_, _) => ModeChanged();
+        _mapping.SelectedIndexChanged += (_, _) => ModeChanged();
         _automatic.CheckedChanged += (_, _) => ScheduleChanged();
         _intervalTrigger.CheckedChanged += (_, _) => ScheduleChanged();
         ModeChanged();
@@ -76,16 +79,18 @@ internal sealed class FeedPolicyEditor
     public TabPage Indexing()
     {
         var fields = ExplorerUi.FormFields();
+        _indexFields=fields;
+        ExplorerUi.Field(fields, "Budoucí indexace", ExplorerUi.Label("Konfigurace příštího sestavení"));
         _modeHint.MaximumSize = new(425, 0);
+        _revisionPath.MaximumSize = new(520, 0);
         ExplorerUi.Field(fields, "Režim indexace", _mode);
         ExplorerUi.Field(fields, "", _modeHint);
         ExplorerUi.Field(fields, "Kanonická cesta záznamu", _recordPath);
         ExplorerUi.Field(fields, "Cesty (jedna na řádek)", _paths);
         ExplorerUi.Field(fields, "Potvrzená revize", _mapping);
+        ExplorerUi.Field(fields, "Cesta z revize", _revisionPath);
         ExplorerUi.Field(fields, "", _trigram);
-        var note = ExplorerUi.Label("Prázdná cesta záznamu použije výchozí chování backendu. Pro Selective použijte přesné kanonické cesty XML.");
-        note.MaximumSize = new(425, 0);
-        ExplorerUi.Field(fields, "", note);
+        ModeChanged();
         return ExplorerUi.Tab("Indexace", fields, scroll: true);
     }
 
@@ -111,7 +116,7 @@ internal sealed class FeedPolicyEditor
         if (paths is { Length: 0 }) throw new InvalidOperationException("Selective vyžaduje alespoň jednu kanonickou cestu.");
         string? record = revision?.Plan.RecordPath ?? (_recordPath.Text.Trim() is { Length: > 0 } path ? path : null);
         bool reuseFields = revision is not null && revision.RevisionId == _initial.Definition.RevisionId;
-        var definition = new IndexDefinition(mode, record, paths, revision?.RevisionId, _trigram.Checked,
+        var definition = new IndexDefinition(mode, record, paths, revision?.RevisionId, mode!=IndexMode.Structural && _trigram.Checked,
             reuseFields ? _initial.Definition.Fields : null, reuseFields ? _initial.Definition.KeyFields : null);
         var budgets = _initial.Budgets ?? new IndexBudgets();
         try
@@ -140,10 +145,35 @@ internal sealed class FeedPolicyEditor
     {
         if (_mode.SelectedItem is not IndexMode mode) return;
         _modeHint.Text = FeedText.ModeHint(mode);
+        _revisionPath.Text = (_mapping.SelectedItem as RevisionChoice)?.Revision.Plan.RecordPath is string path
+            ? MappingPresentation.CanonicalDisplay(path, namespaced:true)
+            : "Vyberte potvrzenou revizi tohoto feedu.";
         _paths.Enabled = mode == IndexMode.Selective;
         _mapping.Enabled = mode == IndexMode.Semantic;
         _recordPath.Enabled = mode != IndexMode.Semantic;
+        _trigram.Enabled = mode != IndexMode.Structural;
+        if (_indexFields is not { } fields) return;
+        SetVisible(_paths, _paths.Enabled);
+        SetVisible(_mapping, _mapping.Enabled);
+        SetVisible(_revisionPath, _mapping.Enabled);
+        SetVisible(_recordPath, _recordPath.Enabled);
+        SetVisible(_trigram, _trigram.Enabled);
+
+        void SetVisible(Control control,bool shown)
+        {
+            control.Visible=shown;
+            if(fields.GetControlFromPosition(0,fields.GetRow(control)) is { } label) label.Visible=shown;
+        }
     }
+
+    internal object Inputs() => new
+    {
+        Mode=_mode.SelectedItem, Revision=(_mapping.SelectedItem as RevisionChoice)?.Revision.RevisionId,
+        Paths=_paths.Text, Record=_recordPath.Text, Trigram=_trigram.Checked,
+        Automatic=_automatic.Checked, Open=_open.Checked, IntervalTrigger=_intervalTrigger.Checked, Files=_files.Checked,
+        Folders=_folders.Checked, PreferFull=_preferFull.Checked, Interval=_interval.Value, Delay=_delay.Value, Retries=_retries.Value,
+        Generations=_generations.Value, Days=_days.Value, Cache=_cache.Value
+    };
 
     private void ScheduleChanged()
     {

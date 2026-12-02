@@ -257,13 +257,15 @@ public sealed partial class FeedCatalog
         var group=schema.Groups.FirstOrDefault(g=>g.Name.Equals(name,StringComparison.OrdinalIgnoreCase));
         if (group==null)
         {
-            group=new(new("d07a0395-c893-42bb-9468-58dd2bbc398c"),name,schema.Groups.Select(g=>g.Order).DefaultIfEmpty(-1).Max()+1);
+            group=new(new("d07a0395-c893-42bb-9468-58dd2bbc398c"),name,NextOrder(schema.Groups.Select(g=>g.Order)));
             if (schema.Groups.Any(g=>g.Id==group.Id)) return;
             StoreGroup(s,group);
         }
-        int order=schema.Fields.Where(f=>f.Group==group.Id).Select(f=>f.Order).DefaultIfEmpty(-1).Max()+1;
+        int order=NextOrder(schema.Fields.Where(f=>f.Group==group.Id).Select(f=>f.Order));
         StoreField(s,new(fieldId,group.Id,key,"Záruka","",key,Interpretation.Number,"měsíce",false,false,
             ["zar","záruka","warranty"],order,PhysicalTarget:new(PhysicalQuantity.Duration,"month")));
+
+        static int NextOrder(IEnumerable<int> orders)=>(int)Math.Min(int.MaxValue,(long)orders.DefaultIfEmpty(-1).Max()+1);
     }
 
     public string ExportSemanticSchema()

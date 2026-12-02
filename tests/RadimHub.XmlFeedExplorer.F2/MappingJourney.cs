@@ -25,7 +25,7 @@ public static partial class StartupHook
             else if (hardening == null) await run.Verify();
             else await run.VerifyHardening();
             bool restarted = Environment.GetEnvironmentVariable("RADIMHUB_H2_REOPEN")=="1" ||
-                Environment.GetEnvironmentVariable("RADIMHUB_H21_MODE")=="reopen";
+                Environment.GetEnvironmentVariable("RADIMHUB_H21_MODE") is "reopen" or "h3-reopen";
             string result=restarted?"restart-result.json":"result.json";
             File.WriteAllText(Path.Combine(output, result), JsonSerializer.Serialize(new
             {
@@ -72,7 +72,7 @@ public static partial class StartupHook
         private static string SessionDirectory(string output)
         {
             if(Environment.GetEnvironmentVariable("RADIMHUB_H2_REOPEN")!="1" &&
-                Environment.GetEnvironmentVariable("RADIMHUB_H21_MODE")!="reopen")
+                Environment.GetEnvironmentVariable("RADIMHUB_H21_MODE") is not ("reopen" or "h3-reopen"))
                 return Path.Combine(output,"session-"+Guid.NewGuid().ToString("N"));
             string directory=File.ReadAllText(Path.Combine(output,"restart-directory.txt"));
             if(!directory.StartsWith("session-",StringComparison.Ordinal) || !Guid.TryParseExact(directory[8..],"N",out _))
@@ -255,14 +255,14 @@ public static partial class StartupHook
         {
             SelectTab(_screen, "MappingTabs", "Sémantické schéma");
             var groups = Grid(_screen, "MappingSchemaGroups");
-            await Until(() => groups.RowCount == 10 && Grid(_screen, "MappingSchemaFields").RowCount == 4, "product schema seed");
+            await Until(() => groups.RowCount == 11 && Grid(_screen, "MappingSchemaFields").RowCount == 4, "product schema seed");
             await DriveModal(_screen, "MappingAddGroup", "MappingSchemaGroupDialog", form =>
             {
                 Find<TextBox>(form, "MappingGroupName").Text = "Interní klasifikace";
                 Click(form, "MappingDialogApply");
                 return Task.CompletedTask;
             });
-            await Until(() => groups.RowCount == 11, "custom schema group");
+            await Until(() => groups.RowCount == 12, "custom schema group");
             Select(groups, 0, "Interní klasifikace");
             await DriveModal(_screen, "MappingAddField", "MappingSemanticFieldDialog", form =>
             {

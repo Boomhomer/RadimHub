@@ -270,35 +270,38 @@ public static partial class StartupHook
             var primary = registered.Sources[0].Id;
             await Detail("Import – ukázkový feed", async detail =>
             {
-                await Modal("EditFeedDialog", () => Click(detail, "EditFeed"), async edit =>
+                var edit=detail;
+                Find<TextBox>(edit, "FeedName").Text = "Import – doplněné zdroje";
+                SelectTab(edit, "FeedDetailTabs", "Zdroje");
+                var grid = Grid(edit, "FeedDetailSources");
+                SelectRow(grid, 1);
+                Click(edit, "RemoveSource");
+                SelectRow(grid, 0);
+                await Modal("SourceEditor", () => Click(edit, "EditSource"), source =>
                 {
-                    Find<TextBox>(edit, "FeedName").Text = "Import – doplněné zdroje";
-                    SelectTab(edit, "FeedEditorTabs", "Zdroje");
-                    var grid = Grid(edit, "EditSources");
-                    SelectRow(grid, 1);
-                    Click(edit, "RemoveSource");
-                    SelectRow(grid, 0);
-                    await Modal("SourceEditor", () => Click(edit, "EditSource"), source =>
-                    {
-                        Find<TextBox>(source, "SourceLocation").Text = _sample;
-                        Click(source, "SaveSource");
-                        return Task.CompletedTask;
-                    });
-                    await Modal("SourceEditor", () => Click(edit, "AddSource"), source =>
-                    {
-                        Find<ComboBox>(source, "SourceKind").SelectedIndex = (int)SourceKind.Http;
-                        Find<TextBox>(source, "SourceLocation").Text = "https://example.invalid/test.xml";
-                        var tabs = Descendants(source).OfType<TabControl>().Single();
-                        tabs.SelectedIndex = 1;
-                        Find<ComboBox>(source, "Authentication").SelectedIndex = (int)Authentication.Bearer;
-                        var token = Find<TextBox>(source, "SourceToken");
-                        token.Text = SecretMarker;
-                        Check(token.UseSystemPasswordChar, "masked input");
-                        Click(source, "SaveSource");
-                        return Task.CompletedTask;
-                    });
-                    Click(edit, "SaveAndUpdate");
+                    Find<TextBox>(source, "SourceLocation").Text = _sample;
+                    Click(source, "SaveSource");
+                    return Task.CompletedTask;
                 });
+                await Modal("SourceEditor", () => Click(edit, "AddSource"), source =>
+                {
+                    Find<ComboBox>(source, "SourceKind").SelectedIndex = (int)SourceKind.Http;
+                    Find<TextBox>(source, "SourceLocation").Text = "https://example.invalid/test.xml";
+                    var tabs = Descendants(source).OfType<TabControl>().Single();
+                    tabs.SelectedIndex = 1;
+                    Find<ComboBox>(source, "Authentication").SelectedIndex = (int)Authentication.Bearer;
+                    var token = Find<TextBox>(source, "SourceToken");
+                    token.Text = SecretMarker;
+                    Check(token.UseSystemPasswordChar, "masked input");
+                    Click(source, "SaveSource");
+                    return Task.CompletedTask;
+                });
+                Click(edit,"SaveFeedChanges");
+                await Until(()=>_catalog.Load(_newId).Definition.Name=="Import ? dopln?n? zdroje" &&
+                    Find<Button>(edit,"SaveFeedChanges").Enabled,"edited detail saved");
+                Find<Button>(edit,"FeedDetailOperations").ContextMenuStrip!.Items[1].PerformClick();
+                await Until(()=>Find<Button>(edit,"SaveFeedChanges").Enabled,"queued after detail save");
+                Click(edit,"CloseFeedDetail");
             });
             await Until(() => _catalog.Load(_newId).Definition.Name == "Import – doplněné zdroje", "edit saved");
             await Until(() => _catalog.ActiveGeneration(_newId) is not null, "save and update");

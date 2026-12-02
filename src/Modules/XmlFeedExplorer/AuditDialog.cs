@@ -13,6 +13,10 @@ internal static class AuditDialog
             ["Požadavek"] = attempt.RequestId?.ToString(),
             ["Operace"] = FeedText.Operation(attempt.Operation),
             ["Výsledek"] = FeedText.State(attempt.State),
+            ["Diagnostika"] = FeedText.Diagnostic(attempt.Diagnostic),
+            ["Diagnostický kód"] = UpdateDiagnostics.SafeCode(attempt.Diagnostic),
+            ["Fáze chyby"] = FeedText.Phase(attempt.FailurePhase ?? UpdateDiagnostics.Phase(attempt.Diagnostic)),
+            ["Typ výjimky"] = UpdateDiagnostics.SafeExceptionType(attempt.ExceptionType),
             ["Zahájení"] = FeedText.Date(attempt.Started),
             ["Dokončení"] = FeedText.Date(attempt.Ended),
             ["Kontrola zdroje"] = FeedText.Date(attempt.CheckedAt),
@@ -28,25 +32,27 @@ internal static class AuditDialog
             ["Záznamy"] = attempt.Changes is { } changes
                 ? $"Beze změny {changes.Unchanged:N0}, změněno {changes.Modified:N0}, přidáno {changes.Added:N0}, odebráno {changes.Removed:N0}, přesunuto {changes.Moved:N0}"
                 : null,
-            ["Diagnostika"] = FeedText.Diagnostic(attempt.Diagnostic),
-            ["Diagnostický kód"] = UpdateDiagnostics.SafeCode(attempt.Diagnostic),
-            ["Fáze chyby"] = FeedText.Phase(attempt.FailurePhase ?? UpdateDiagnostics.Phase(attempt.Diagnostic)),
-            ["Typ výjimky"] = UpdateDiagnostics.SafeExceptionType(attempt.ExceptionType),
             ["Problematická pole"] = attempt.Fields?.Length.ToString("N0"),
             ["Úklid"] = FeedText.Diagnostic(attempt.Cleanup),
             ["Kód úklidu"] = UpdateDiagnostics.SafeCode(attempt.Cleanup)
         };
-        Show(owner, dark, "Podrobnosti aktualizace", lines);
+        Show(owner, dark, "Podrobnosti aktualizace", lines,"UpdateAttemptDetails");
     }
 
     public static string? Hash(string? hash) => hash is { Length: 64 } && hash.All(Uri.IsHexDigit) ? hash : null;
 
-    public static void Show(Control owner, bool dark, string title, IReadOnlyDictionary<string, string?> lines)
+    public static void Show(Control owner, bool dark, string title, IReadOnlyDictionary<string, string?> lines,string? name=null)
     {
         using var dialog = ExplorerUi.Dialog(owner, title, new(710, 494));
+        if(name!=null) dialog.Name=name;
         var fields = ExplorerUi.FormFields();
         var report = lines.Where(item => item.Value is not null).ToArray();
-        foreach (var item in report) ExplorerUi.Field(fields, item.Key, ExplorerUi.Label(item.Value!));
+        foreach (var item in report)
+        {
+            var label=ExplorerUi.Label(item.Value!);
+            fields.SizeChanged+=(_,_)=>label.MaximumSize=new(Math.Max(100,fields.ClientSize.Width-fields.LogicalToDeviceUnits(200)),0);
+            ExplorerUi.Field(fields,item.Key,label);
+        }
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         scroll.Controls.Add(fields);
         var actions = ExplorerUi.Actions();

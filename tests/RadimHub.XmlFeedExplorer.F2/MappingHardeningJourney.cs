@@ -49,12 +49,12 @@ public static partial class StartupHook
                 await Ready(editor, expectProfile: true);
                 var confirm = Find<Button>(editor, "MappingConfirm");
                 var rows = Grid(editor, "MappingPreviewRows");
-                Check(!confirm.Enabled && Descendants(editor).OfType<Label>().Any(l => l.Text.Contains("39/128 vazeb")), "shared limit and no proof");
+                Check(confirm.Text=="Ověřit mapování" && Descendants(editor).OfType<Label>().Any(l => l.Text.Contains("39/128 vazeb")), "shared limit and no proof");
                 Click(editor, "MappingRunPreview");
                 await Until(() => rows.RowCount == 117 && confirm.Enabled, "39-field worker preview permits confirmation");
                 var first = Find<NumericUpDown>(editor, "MappingPreviewOrdinal");
                 first.Value = 2;
-                Check(!confirm.Enabled && rows.RowCount == 0, "changing ordinals invalidates preview");
+                Check(confirm.Text=="Ověřit mapování" && rows.RowCount == 0, "changing ordinals invalidates preview");
                 Click(editor, "MappingRunPreview");
                 await Until(() => rows.RowCount == 117 && confirm.Enabled, "updated worker proof");
                 await Capture(editor, "01-nahled-39-vazeb");
@@ -65,7 +65,7 @@ public static partial class StartupHook
                 await approval;
                 await Until(() => Descendants(editor).OfType<Label>().Any(l =>
                     l.Text.Contains("Náhled neodpovídá uloženému konceptu")), "backend rejects stale editor proof");
-                Check(catalog.LoadRevision(draft.RevisionId).Confirmed == null && !confirm.Enabled && rows.RowCount == 0,
+                Check(catalog.LoadRevision(draft.RevisionId).Confirmed == null && confirm.Text=="Ověřit mapování" && rows.RowCount == 0,
                     "stale proof leaves draft and clears preview");
                 Click(editor, "MappingCloseEditor");
             });
@@ -73,7 +73,7 @@ public static partial class StartupHook
             {
                 await Ready(editor, expectProfile: true);
                 Click(editor, "MappingRunPreview");
-                await Until(() => Find<Button>(editor, "MappingConfirm").Enabled, "new proof for current draft");
+                await Until(() => Find<Button>(editor, "MappingConfirm").Text=="Potvrdit revizi", "new proof for current draft");
                 var approval = Answer("Potvrzení mapování", 6);
                 Click(editor, "MappingConfirm");
                 await approval;

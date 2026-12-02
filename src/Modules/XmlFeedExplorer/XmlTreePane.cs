@@ -320,7 +320,11 @@ internal sealed class XmlTreePane : UserControl
         _fragment = null;
         ClearSample();
         if (SampleMode) RequestSample();
-        else RebuildStructure();
+        else
+        {
+            RebuildStructure();
+            if (CanHideMapped && record!=null) OpenRecord(record);
+        }
         PresentSelection();
     }
 
@@ -331,6 +335,16 @@ internal sealed class XmlTreePane : UserControl
         _defaultScope = _scope = record;
         _position = 1;
         if (SampleMode) RequestSample();
+        else if (CanHideMapped && record!=null) OpenRecord(record);
+    }
+
+    private void OpenRecord(PathStatistics record)
+    {
+        if (!VisiblePath(record) || FindStructureNode(record,expandAncestors:true) is not { } node) return;
+        node.Expand();
+        _tree.SelectedNode=node;
+        node.EnsureVisible();
+        _tree.TopNode=node;
     }
 
     private PathStatistics? RootPath() => _children.GetValueOrDefault("")?.FirstOrDefault(p => p.Path.Kind == NodeKind.Element);
@@ -705,7 +719,7 @@ internal sealed class XmlTreePane : UserControl
         node.EnsureVisible();
     }
 
-    private TreeNode? FindStructureNode(PathStatistics stats)
+    private TreeNode? FindStructureNode(PathStatistics stats,bool expandAncestors=false)
     {
         var ancestors = new Stack<PathStatistics>();
         for (var item = stats; ; )
@@ -731,6 +745,7 @@ internal sealed class XmlTreePane : UserControl
                 current = StructureNode(part);
                 nodes.Insert(Math.Max(0, nodes.Count - (nodes.Count > 0 && nodes[^1].Tag is MoreNodes ? 1 : 0)), current);
             }
+            if (expandAncestors && ancestors.Count>0) current.Expand();
             nodes = current.Nodes;
         }
         return current;

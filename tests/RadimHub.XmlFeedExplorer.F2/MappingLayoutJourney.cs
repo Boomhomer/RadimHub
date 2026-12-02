@@ -15,6 +15,7 @@ public static partial class StartupHook
 
         public async Task VerifyH21(string mode)
         {
+            if (mode is "h3" or "h3-reopen") { await VerifyH3(mode=="h3-reopen"); return; }
             bool legacy = mode.Contains("legacy", StringComparison.Ordinal);
             bool baseline = mode.StartsWith("baseline", StringComparison.Ordinal);
             bool reopened = mode == "reopen";
@@ -71,13 +72,6 @@ public static partial class StartupHook
                     {
                         Find<CheckBox>(editor,"MappingHideMapped").Checked=true;
                         Choose(Find<ComboBox>(editor,"MappingTreeMode"),"Ukázková data");
-                    }
-                    else
-                    {
-                        editor.WindowState=FormWindowState.Maximized;
-                        await Task.Delay(150);
-                        MoveSplitter(horizontal,50);
-                        MoveSplitter(vertical,78);
                     }
                 }
                 Click(editor, "MappingCloseEditor");
@@ -173,8 +167,8 @@ public static partial class StartupHook
                     $"filter is visible in the source toolbar ({name})");
                 Check(left.Height >= editor.LogicalToDeviceUnits(225) &&
                     sample.TopDifference <= 4 && sample.BottomDifference <= 4, $"aligned visible work areas {sample}");
-                Check(sample.Preview == 0 || (double)sample.MappingArea / sample.Workspace is >= .74 and <= .81,
-                    $"compact preview {sample}");
+                Check(sample.Preview == 0 || sample.Preview >= editor.LogicalToDeviceUnits(240),
+                    $"usable preview {sample}");
             }
         }
 

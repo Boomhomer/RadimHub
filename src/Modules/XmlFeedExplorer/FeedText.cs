@@ -171,6 +171,10 @@ internal static class FeedText
         "AuditPending" => "Zápis auditu čeká na obnovení.",
         "HttpUnavailable" or "IO" => "Zdroj je nedostupný.",
         "Unexpected" or "UpdateFailed" => "Aktualizace skončila neočekávanou chybou. Technický kontext je v podrobnostech pokusu.",
+        _ when UpdateDiagnostics.SafeCode(code)?.StartsWith("Sqlite",StringComparison.Ordinal)==true =>
+            "Katalog nebo index ohlásil chybu úložiště.",
+        _ when UpdateDiagnostics.SafeCode(code)?.StartsWith("HTTP",StringComparison.Ordinal)==true =>
+            "Zdroj vrátil chybový stav HTTP.",
         _ => "Backend zaznamenal technický stav."
     };
 

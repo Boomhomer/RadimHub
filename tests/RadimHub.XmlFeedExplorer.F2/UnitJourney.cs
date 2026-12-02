@@ -89,7 +89,7 @@ public static partial class StartupHook
                 await Until(()=>grid.RowCount==3,"actual rejected dimension preview");
                 int issueRow=Select(grid,1,"Výška netto").Index;
                 Check(grid.Rows[issueRow].Cells[5].Value?.ToString()?.Contains("Osa Š · Deklarace jednotky chybí")==true &&
-                    !Find<Button>(editor,"MappingConfirm").Enabled,"width diagnostic rejects selected height");
+                    Find<Button>(editor,"MappingConfirm").Text=="Ověřit mapování","width diagnostic rejects selected height");
                 await DriveModal(editor,"MappingPreviewDetail","MappingPreviewDetailDialog",async dialog=>
                 {
                     string original=Find<TextBox>(dialog,"MappingOriginalValues").Text;
@@ -142,7 +142,7 @@ public static partial class StartupHook
             Click(_screen,"NavigateMapping");
             SelectTab(_screen,"MappingTabs","Sémantické schéma");
             var groups=Grid(_screen,"MappingSchemaGroups");
-            await Until(()=>groups.RowCount==10,"semantic groups");
+            await Until(()=>groups.RowCount==11,"semantic groups");
             Select(groups,0,"Logistika NETTO");
             var schemaGrid=Grid(_screen,"MappingSchemaFields");
             await Until(()=>HasRow(schemaGrid,0,"Šířka netto"),"physical field in schema");
@@ -226,7 +226,7 @@ public static partial class StartupHook
                 var preview=Grid(editor,"MappingPreviewRows");
                 Click(editor,"MappingRunPreview");
                 await Until(()=>preview.RowCount==8,"first preview");
-                Check(!Find<Button>(editor,"MappingConfirm").Enabled &&
+                Check(Find<Button>(editor,"MappingConfirm").Text=="Ověřit mapování" &&
                     preview.Rows.Cast<DataGridViewRow>().Any(r=>r.Cells[5].Value?.ToString()?.Contains("odporují")==true),
                     "conflict blocks proof");
                 var split=Find<SplitContainer>(editor,"MappingEditorResults");

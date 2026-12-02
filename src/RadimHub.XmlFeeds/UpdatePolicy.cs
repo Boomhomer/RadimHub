@@ -52,6 +52,13 @@ public sealed partial class FeedCatalog
     private static UpdatePolicy ReadPolicy(Session s,Guid feed)=>s.One("SELECT policy FROM UpdatePolicies WHERE feed=$p0",feed.ToString()) is string json
         ? Decode<UpdatePolicy>(json):new(new(IndexMode.Structural));
     public void SaveUpdatePolicy(Guid feed,UpdatePolicy policy)=>Use(s=>{StorePolicy(s,feed,policy);return true;});
+    public void SaveUpdatePolicy(Guid feed,UpdatePolicy policy,long expectedRevision)=>Use(s=>
+    {
+        if (!Equals(s.One("SELECT revision FROM Feeds WHERE id=$p0",feed.ToString()),expectedRevision))
+            throw new InvalidOperationException("DefinitionChanged");
+        StorePolicy(s,feed,policy);
+        return true;
+    });
     private static void StorePolicy(Session s,Guid feed,UpdatePolicy p)
     {
         var def=p.Definition;

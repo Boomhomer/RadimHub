@@ -464,10 +464,11 @@ internal sealed class LibrarySection : ExplorerSectionView
             var data = await _operations.Read(catalog => FeedDetail.Load(catalog, feed));
             if (!Current()) return;
             if (fromIssue) ShowFeed(feed);
-            await Perform(async () =>
+            await Perform(() =>
             {
-                if (FeedDetail.Show(this, _operations, data, _dark, initialTab) is { } edit) await Save(edit);
-                else RefreshRequested?.Invoke(this, EventArgs.Empty);
+                FeedDetail.Show(this, _operations, data, _dark, initialTab);
+                RefreshRequested?.Invoke(this, EventArgs.Empty);
+                return Task.CompletedTask;
             });
         }
         catch (OperationCanceledException) { }
@@ -491,11 +492,7 @@ internal sealed class LibrarySection : ExplorerSectionView
                 MessageBox.Show(owner, "Feed byl uložen. Chcete otevřít zdroje a zkontrolovat požadovaná schválení?",
                     "První stažení", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             {
-                if (FeedDetail.Show(owner, _operations, details, _dark, "Zdroje") is {} correction)
-                {
-                    await Save(correction, owner);
-                    if (correction.RunAfter != null) return;
-                }
+                FeedDetail.Show(owner, _operations, details, _dark, "Zdroje");
                 saved = await _operations.Read(catalog => catalog.Load(saved.Id).Definition);
                 RefreshRequested?.Invoke(this, EventArgs.Empty);
             }

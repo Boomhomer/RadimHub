@@ -10,7 +10,7 @@ internal sealed partial class MappingEditor
 {
     private readonly NumericUpDown _firstRecord = Numeric("MappingPreviewOrdinal", 1, 1, int.MaxValue);
     private readonly NumericUpDown _recordCount = Numeric("MappingPreviewCount", 3, 1, FeedMapping.EditorPreviewLimit);
-    private readonly FluentButton _preview = MappingButton("Náhled záznamů", "MappingRunPreview", 125, primary: true);
+    private readonly FluentButton _preview = MappingButton("Zobrazit vzorky", "MappingRunPreview", 125);
     private readonly Label _previewNote = ExplorerUi.Label("Vyberte záznamy pro omezený náhled skutečných hodnot.");
     private readonly FluentComboBox _comparisonSource = ExplorerUi.Choice("MappingHistoryBase", "Struktura k porovnání");
     private readonly Label _changesStatus = ExplorerUi.Label("Vyberte dřívější strukturu a porovnejte ji s otevřeným snapshotem.");
@@ -125,6 +125,9 @@ internal sealed partial class MappingEditor
             _previewNote.Text = !preview.Complete ? "Náhled je neúplný, některé požadované záznamy chybí." :
                 preview.KeyIssues.Count > 0 ? string.Join(" · ", preview.KeyIssues.Take(2).Select(KeyIssueText)) :
                 preview.Proof==null?"Některé hodnoty mají chybu interpretace. Opravte vazbu a spusťte nový náhled.":PreviewNote;
+            var parameterIssues=rows.Where(r=>r.Parameter?.Issues.Length>0).ToArray();
+            if(parameterIssues.Length!=0)
+                _previewNote.Text += $" · Produktové parametry s diagnostikou: {parameterIssues.Length:N0} hodnot v {parameterIssues.Select(r=>r.Ordinal).Distinct().Count():N0} záznamech.";
             _status.Text = $"Náhled {preview.Records.Count} záznamů · snapshot {snapshot.Hash[..12]}";
             UpdateControls();
         }
