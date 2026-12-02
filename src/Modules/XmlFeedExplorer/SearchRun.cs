@@ -17,7 +17,6 @@ internal sealed partial class SearchSection
         public HashSet<SearchRecord> Records {get;}=[];
         public Dictionary<GenerationIdentity,HashSet<Guid>> NumericFields {get;}=[];
         public int Hits {get;set;}
-        public int CountedPages {get;set;}
         public BulkRow[] Bulk {get;set;}=[];
         public string? Diagnostic {get;set;}
         public bool Newer {get;set;}
@@ -86,7 +85,6 @@ internal sealed partial class SearchSection
                 if(owned.PinWork.IsCompleted || owned.Session.LeaseExpired)
                     throw new InvalidOperationException(SearchPresentation.Expired);
                 _run=owned; owned=null;
-                _page=0;
                 _status.Text="";
                 _inputCollapsed=request.Bulk;
                 UpdateSearchLayout();
@@ -103,7 +101,7 @@ internal sealed partial class SearchSection
                         _=>"Vyberte vstup pro zobrazení jednotlivých shod."
                     };
                 }
-                else if(opened.First!=null) PresentPage(_run,opened.First,0);
+                else if(opened.First!=null) PresentPage(_run,opened.First,false);
             }
             catch(OperationCanceledException) { if(Current(revision)) _status.Text="Dotaz byl zrušen."; }
             catch(InvalidOperationException error) { if(Current(revision)) _status.Text=error.Message; }
@@ -200,37 +198,40 @@ internal sealed partial class SearchSection
         }).ToArray(),cursor);
     }
 
-    private void PresentPage(SearchRun run,SearchPage page,int index)
+    /// <summary>Zobrazí první stránku shod, nebo při posunu připojí další.</summary>
+    private void PresentPage(SearchRun run,SearchPage page,bool append)
     {
-        _page=index;
-        var pages=run.Pages!;
-        if(index==run.CountedPages)
-        {
-            run.CountedPages++;
-            run.Hits+=page.Rows.Length;
-            foreach(var row in page.Rows) run.Records.Add(row.Record);
-            if(page.Continuation.End==SearchEnd.More) pages.Add(page.Continuation);
-        }
+        run.Hits+=page.Rows.Length;
+        foreach(var row in page.Rows) run.Records.Add(row.Record);
+        if(page.Continuation.End==SearchEnd.More) run.Pages!.Add(page.Continuation);
         run.PageEnd=page.Continuation.End;
-        _rows=page.Rows;
-        _grid.SetRows(_rows);
-        _= _detail.Clear();
-        if(_rows.Length>0)
+        if(append)
         {
-            if(_grid.SelectionMode==DataGridViewSelectionMode.CellSelect) _grid.CurrentCell=_grid[0,0];
-            else _grid.SelectId(_rows[0].Id);
+            _rows=[.._rows,..page.Rows];
+            _grid.AppendRows(page.Rows);
         }
-        SelectResult();
+        else
+        {
+            _rows=page.Rows;
+            _grid.SetRows(_rows);
+            _= _detail.Clear();
+            if(_rows.Length>0)
+            {
+                if(_grid.SelectionMode==DataGridViewSelectionMode.CellSelect) _grid.CurrentCell=_grid[0,0];
+                else _grid.SelectId(_rows[0].Id);
+            }
+            SelectResult();
+        }
         string state=page.Continuation.End switch
         {
             SearchEnd.Maximum=>"· dosažen limit výsledků",
-            SearchEnd.More=>"· další výsledky",
+            SearchEnd.More=>"· další se načtou při posunu",
             _ when run.Session.Generations.Count==0=>"· Žádný použitelný index",
             _=>run.Records.Count==0 ? (run.Session.MissingIndexes.Count==0?"· Bez shody":"· Bez shody v prohledané části") :
                 $"· {run.Records.Count:N0} záznamů v prohledané části"
         };
         _counts.Text=(run.Request.Bulk?$"{run.Bulk.Length:N0} vstupů · ":"")+
-            $"Strana {index+1:N0} · {run.Hits:N0} načtených shod hodnot {state} · {CoverageText(run)}";
+            $"Načtené shody hodnot: {run.Hits:N0} {state} · {CoverageText(run)}";
         _status.Text=run.Newer?"Některé feedy mají novější generaci. Nový dotaz ji použije.":"";
         SetControls();
     }
@@ -238,15 +239,16 @@ internal sealed partial class SearchSection
     private static string CoverageText(SearchRun run)=>$"{run.Session.Generations.Count}/{run.Session.Coverage.Count} prohledáno · " +
         (run.Session.MissingIndexes.Count==0?"úplné pokrytí":$"neúplné pokrytí {run.Session.MissingIndexes.Count} feedů");
 
-    private void ChangePage(int delta)
+    /// <summary>Při posunu na konec výsledků připojí další stránku shod.</summary>
+    private void LoadMore()
     {
-        if(_run is { Pages:{ } pages } run && _page+delta>=0 && _page+delta<pages.Count)
-            LoadPage(run,_page+delta);
+        if(_run is {Pages:{Count:>0}, PageEnd:SearchEnd.More} run && _work.IsCompleted && !_stopping)
+            LoadPage(run,true);
     }
 
-    private void LoadPage(SearchRun run,int index)
+    private void LoadPage(SearchRun run,bool append)
     {
-        var cursor=run.Pages![index];
+        var cursor=append?run.Pages![^1]:run.Pages![0];
         var names=_library.Feeds.ToDictionary(f=>f.Id,f=>f.Name);
         var columns=_columns.ToDictionary();
         var labels=_schema.Fields.ToDictionary(f=>f.Id,f=>f.Name);
@@ -254,7 +256,7 @@ internal sealed partial class SearchSection
         {
             var page=await Task.Run(()=>ReadPage(run,cursor,names,columns,labels,token),token);
             token.ThrowIfCancellationRequested();
-            if(ReferenceEquals(run,_run)) PresentPage(run,page,index);
+            if(ReferenceEquals(run,_run)) PresentPage(run,page,append);
         });
     }
 
@@ -276,8 +278,8 @@ internal sealed partial class SearchSection
             return;
         }
         run.Pages=[run.Session.Query(input,new(MatchMode.Exact,run.Request.Case,PageSize:40,Maximum:10000))];
-        run.Records.Clear(); run.Hits=0; run.CountedPages=0; _page=0;
-        LoadPage(run,0);
+        run.Records.Clear(); run.Hits=0;
+        LoadPage(run,false);
 
         async Task AfterPage(Task earlier)
         {
@@ -362,7 +364,8 @@ internal sealed partial class SearchSection
         async Task Perform()
         {
             await Task.Yield();
-            try { await action(source.Token); }
+            bool done=false;
+            try { await action(source.Token); done=true; }
             catch(OperationCanceledException) { if(Current(revision)) _status.Text="Operace byla zrušena."; }
             catch(InvalidOperationException error) when(error.Message=="SearchExpiredRepeatSearch")
             {
@@ -373,6 +376,8 @@ internal sealed partial class SearchSection
             {
                 if(ReferenceEquals(_workCancel,source)) { _workCancel=null; if(!_stopping) SetControls(); }
                 source.Dispose();
+                // Po chybě nebo zrušení se další shody samy znovu nenačítají.
+                if(done && !_stopping && Current(revision)) GridPaging.Check(_grid);
             }
         }
     }

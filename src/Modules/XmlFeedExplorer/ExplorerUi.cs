@@ -240,6 +240,38 @@ internal sealed record GridCommand(string Text, string Name, Action Run, Func<bo
     public bool Ready => Available?.Invoke() ?? true;
 }
 
+/// <summary>
+/// Dočítání při posunu místo stránkování: když je poslední načtený řádek (téměř) vidět, zavolá se
+/// <c>more</c>. Sekce v něm sama ověří, zda další data existují a zda zrovna neběží jiná operace;
+/// po skončení operace zavolá <see cref="Check"/>, aby se dočetlo i bez dalšího posunu.
+/// </summary>
+internal static class GridPaging
+{
+    private const int Margin = 3;
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DataGridView, Action> Checks = new();
+
+    public static void LoadOnScroll(DataGridView grid, Action more)
+    {
+        void Run() { if (NearEnd(grid)) more(); }
+        Checks.AddOrUpdate(grid, Run);
+        grid.Scroll += (_, e) => { if (e.ScrollOrientation == ScrollOrientation.VerticalScroll) Run(); };
+        grid.SizeChanged += (_, _) => Run();
+        grid.VisibleChanged += (_, _) => Run();
+        grid.CurrentCellChanged += (_, _) => Run();
+    }
+
+    /// <summary>Po načtení nebo dokončení operace znovu ověří, zda je potřeba dočíst další data.</summary>
+    public static void Check(DataGridView grid)
+    {
+        if (!grid.IsHandleCreated || grid.IsDisposed || !Checks.TryGetValue(grid, out var run)) return;
+        grid.BeginInvoke(() => { if (!grid.IsDisposed) run(); });
+    }
+
+    private static bool NearEnd(DataGridView grid) =>
+        grid.IsHandleCreated && grid.Visible && grid.RowCount > 0 &&
+        Math.Max(0, grid.FirstDisplayedScrollingRowIndex) + grid.DisplayedRowCount(true) >= grid.RowCount - Margin;
+}
+
 /// <summary>Kontextová nabídka tabulky: příkazy nahoře, kopírování dole, dostupnost se vyhodnotí při otevření.</summary>
 internal static class GridMenu
 {
@@ -395,6 +427,16 @@ internal sealed class ExplorerGrid<T> : DataGridView
         _input = rows;
         Present(SelectionIds());
     }
+
+    /// <summary>Připojí další dočtené řádky; výběr a pozice posunu zůstanou.</summary>
+    public void AppendRows(IReadOnlyCollection<T> rows)
+    {
+        if (rows.Count == 0) return;
+        _input = [.. _input, .. rows];
+        Present(SelectionIds());
+    }
+
+    public int LoadedCount => _input.Length;
 
     public void UseTheme(bool dark) { _dark = dark; Invalidate(); }
 

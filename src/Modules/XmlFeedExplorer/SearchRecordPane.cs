@@ -24,7 +24,6 @@ internal sealed class SearchRecordPane : UserControl
     private readonly ExplorerGrid<FieldRow> _fields;
     private readonly ExplorerGrid<ProductParameterValue> _parameters;
     private readonly TabPage _parameterPage;
-    private readonly FluentButton _more=MappingButton("Další hodnoty","SearchMoreValues",112);
     private readonly Control _cancelRead,_cancelImage;
     private readonly ProductHistoryPane? _history;
     private readonly TabPage? _historyPage;
@@ -85,10 +84,9 @@ internal sealed class SearchRecordPane : UserControl
                 _status.Text=_selection?.Origin?.Revision is {} revision
                     ?(field.Status.Length==0?"":field.Status+" · ")+$"Revize r{revision.Number}":field.Status;
         };
-        var data=ExplorerUi.Actions();
-        data.Controls.Add(_more);
-        _more.Click+=(_,_)=>NextValues();
-        _tabs.TabPages.Add(ExplorerUi.Tab(expanded?"Hodnoty":"Data",ExplorerUi.Rows((_fields,true),(data,false))));
+        // Další hodnoty záznamu se dočtou při posunu na konec tabulky.
+        GridPaging.LoadOnScroll(_fields,NextValues);
+        _tabs.TabPages.Add(ExplorerUi.Tab(expanded?"Hodnoty":"Data",_fields));
         if(openHistory!=null)
         {
             // Produktová karta: historie se načte sama při otevření záložky, Analýza zůstává pro upřesnění.
@@ -198,7 +196,7 @@ internal sealed class SearchRecordPane : UserControl
             _parameters.SetRows(result.Item4?.Values??[]);
             if(result.Item4!=null && !_tabs.TabPages.Contains(_parameterPage)) _tabs.TabPages.Add(_parameterPage);
             PresentSource(selected,result.Item1);
-            _status.Text=result.Item2.More?"Zobrazená stránka hodnot. Další lze načíst pod tabulkou.":"";
+            _status.Text=result.Item2.More?"Další hodnoty se načtou při posunu.":"";
         });
     }
 
@@ -232,7 +230,6 @@ internal sealed class SearchRecordPane : UserControl
         _treeNote.Text="";
         _xmlNote.Text="Rekonstruovaný výřez indexu";
         _xml.Clear(); _source.Clear(); _tree.Nodes.Clear(); _images.Items.Clear();
-        _more.Enabled=false;
         _history?.SetProduct(null);
     }
 
@@ -282,7 +279,8 @@ internal sealed class SearchRecordPane : UserControl
         _work=Work();
         async Task Work()
         {
-            try { await prior; stop.Token.ThrowIfCancellationRequested(); await action(stop.Token); }
+            bool done=false;
+            try { await prior; stop.Token.ThrowIfCancellationRequested(); await action(stop.Token); done=true; }
             catch(OperationCanceledException) { if(Current()) _status.Text="Čtení bylo zrušeno."; }
             catch(InvalidOperationException error) { if(Current()) _status.Text=error.Message=="SearchExpiredRepeatSearch"?SearchPresentation.Error(error):error.Message; }
             catch(Exception error) { if(Current()) _status.Text=SearchPresentation.Error(error); }
@@ -291,26 +289,31 @@ internal sealed class SearchRecordPane : UserControl
                 if(ReferenceEquals(_readCancel,stop)) _readCancel=null;
                 stop.Dispose();
                 ShowRunning();
+                // Po chybě nebo zrušení se další hodnoty samy znovu nenačítají.
+                if(done && Current()) GridPaging.Check(_fields);
             }
             bool Current()=>!_stopping && !IsDisposed && _version==version;
         }
     }
 
+    /// <summary>Připojí další stránku hodnot; načtené hodnoty se zobrazí jako jeden celek.</summary>
     private void NextValues()
     {
-        if(_selection is not { } selected || _values is not {More:true} page || page.Rows.Count==0) return;
+        if(_readCancel!=null || _selection is not { } selected || _values is not {More:true} page || page.Rows.Count==0) return;
         long after=page.Rows[^1].Id;
+        long version=_version;
         Run(async token=>
         {
             var values=await Task.Run(()=>selected.Session.RecordValues(selected.Record,after,cancellation:token),token);
             token.ThrowIfCancellationRequested();
-            _values=values;
-            PresentValues(selected,values,first:false);
-            _status.Text=values.More?"Další stránka indexovaných hodnot je dostupná.":"Poslední stránka indexovaných hodnot.";
+            if(_version!=version || !ReferenceEquals(_values,page)) return;
+            _values=new SearchValuePage([..page.Rows,..values.Rows],values.More);
+            PresentValues(selected,_values,keepView:true);
+            _status.Text=values.More?"Další hodnoty se načtou při posunu.":"Načteny všechny indexované hodnoty.";
         });
     }
 
-    private void PresentValues(BoundRecord selected,SearchValuePage page,bool first=true)
+    private void PresentValues(BoundRecord selected,SearchValuePage page,bool keepView=false)
     {
         var schema=selected.Schema.Fields.ToDictionary(f=>f.Id);
         var groups=selected.Schema.Groups.ToDictionary(g=>g.Id);
@@ -326,8 +329,7 @@ internal sealed class SearchRecordPane : UserControl
             string label=binding?.Name??field?.Name??SearchPresentation.ExpandedPath(fieldValues.First().Path);
             var originals=fieldValues.Where(v=>!v.Interpreted).ToArray();
             var interpreted=fieldValues.Where(v=>v.Interpreted).ToArray();
-            bool boundary=(!first && fieldValues.Key==page.Rows[0].Field) ||
-                (page.More && fieldValues.Key==page.Rows[^1].Field);
+            bool boundary=page.More && fieldValues.Key==page.Rows[^1].Field;
             if(binding?.Normalization!=null && !boundary && originals.Length==interpreted.Length && originals.Length>0 &&
                 originals.All(v=>v.Unit!=null) && interpreted.All(v=>v.Unit?.Conversion!=null))
             {
@@ -350,7 +352,6 @@ internal sealed class SearchRecordPane : UserControl
             foreach(var value in originals) Add(field,label,value,null,boundary?"Část původní množiny":"Původní množina");
             foreach(var value in interpreted) Add(field,label,null,value,boundary?"Část interpretované množiny":"Interpretovaná množina");
         }
-        if(first)
         {
             var present=page.Rows.Select(v=>v.Field).ToHashSet();
             foreach(var binding in map.Values.Where(b=>!present.Contains(b.FieldId)))
@@ -361,14 +362,21 @@ internal sealed class SearchRecordPane : UserControl
                 Add(schema.GetValueOrDefault(binding.FieldId),binding.Name,null,null,status);
             }
         }
+        // Po dočtení zůstane zachované místo, kde uživatel v tabulce je.
+        int firstShown=_fields.FirstDisplayedScrollingRowIndex;
+        var cell=_fields.CurrentCell is {} active?(Row:active.RowIndex,Column:active.ColumnIndex):(Row:-1,Column:-1);
         _fields.SetRows(rows.OrderBy(r=>r.Group).ThenBy(r=>r.Order).Select(r=>r.Row).ToArray());
-        if(_fields.TryItemAt(0,out var top)) _fields.CurrentCell=_fields[top.Original==null && top.Interpreted!=null?3:2,0];
-        _more.Enabled=page.More;
+        if(keepView && cell.Row>=0 && _fields.RowCount>0)
+        {
+            _fields.CurrentCell=_fields[cell.Column,Math.Min(cell.Row,_fields.RowCount-1)];
+            if(firstShown>=0) _fields.FirstDisplayedScrollingRowIndex=Math.Min(firstShown,_fields.RowCount-1);
+        }
+        else if(_fields.TryItemAt(0,out var top)) _fields.CurrentCell=_fields[top.Original==null && top.Interpreted!=null?3:2,0];
         var photos=page.Rows.Where(v=>v.Interpreted && v.Field is Guid id && schema.TryGetValue(id,out var f) &&
                 f.Category=="image" && f.Key is "image" or "gallery" && v.Text!=null)
             .Select(v=>(Value:v.Text!,Field:schema[v.Field!.Value])).OrderBy(v=>v.Field.Key=="image"?0:1)
             .DistinctBy(v=>v.Value,StringComparer.Ordinal);
-        if(first) _images.Items.Clear();
+        if(!keepView) _images.Items.Clear();
         var known=_images.Items.OfType<Picture>().Select(p=>p.Original).ToHashSet(StringComparer.Ordinal);
         foreach(var item in photos)
         {

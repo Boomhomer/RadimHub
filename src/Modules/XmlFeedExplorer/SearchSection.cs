@@ -23,8 +23,6 @@ internal sealed partial class SearchSection : ExplorerSectionView
     private readonly Label _status=ExplorerUi.Label("");
     private readonly FluentButton _go=MappingButton("Vyhledat","SearchRun",104,true);
     private readonly FluentButton _cancel=MappingButton("Zrušit hledání","SearchCancel",111);
-    private readonly FluentButton _previous=MappingButton("‹ Předchozí","SearchPrevious",93);
-    private readonly FluentButton _next=MappingButton("Další ›","SearchNext",71);
     private readonly ExplorerGrid<ResultRow> _grid;
     private readonly ExplorerGrid<BulkRow> _bulkGrid;
     private readonly ExplorerSplit _split = new("SearchSplit", Orientation.Vertical, 290, 290, 67);
@@ -33,7 +31,7 @@ internal sealed partial class SearchSection : ExplorerSectionView
     private readonly FluentButton _inputToggle=MappingButton("Skrýt vstup","SearchToggleInput",122);
     private readonly FluentButton _maximize=MappingButton("Jen shody","SearchMaximizeResults",127);
     private readonly FluentButton _detailToggle=MappingButton("Skrýt detail","SearchToggleDetail",125);
-    private readonly Label _sortNote=ExplorerUi.Label("Řazení platí pro načtenou stránku.");
+    private readonly Label _sortNote=ExplorerUi.Label("Řazení platí pro načtené výsledky; další se načtou při posunu.");
     private readonly Label _shortCriteria=ExplorerUi.Label("");
     private readonly FlowLayoutPanel _queryHeader=ExplorerUi.Actions();
     private bool _inputCollapsed, _maximized, _showCompactDetail;
@@ -45,7 +43,6 @@ internal sealed partial class SearchSection : ExplorerSectionView
     private readonly Dictionary<string,Guid> _columns=new(StringComparer.Ordinal);
     private string? _path;
     private bool _dark,_stopping,_editingInputs,_searchSettingsLoaded;
-    private int _page;
     private long _revision;
     private CancellationTokenSource? _workCancel;
     private Task _work=Task.CompletedTask,_loading=Task.CompletedTask;
@@ -117,7 +114,7 @@ internal sealed partial class SearchSection : ExplorerSectionView
         columns.AddRange(ProductColumns.Select(p=>new ExplorerColumn<ResultRow>(p.Title,p.Width,r=>r.Values.GetValueOrDefault(p.Key,"—"))));
         columns.Add(new("Pole / cesta",130,r=>r.Matched));
         columns.Add(new("Shoda",143,r=>HitText(r.Hit)));
-        _grid=new("SearchResults","Výsledky vyhledávání na stránce",r=>r.Id,columns.ToArray());
+        _grid=new("SearchResults","Načtené výsledky vyhledávání",r=>r.Id,columns.ToArray());
         ExplorerUi.ColumnKeys(_grid,["feed",..ProductColumns.Select(p=>p.Key),"matched-path","match"]);
         _grid.ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable;
         _grid.SelectionUpdated+=(_,_)=>SelectResult();
@@ -127,7 +124,7 @@ internal sealed partial class SearchSection : ExplorerSectionView
             new("Otevřít detail v okně","SearchOpenDetail",()=>Begin(Expand),()=>SelectedResults().Any()),
             new("Kopírovat buňku","SearchCopyCell",CopyCell),
             new("Kopírovat vybrané celé řádky","SearchCopyRows",()=>CopyRows(SelectedResults())),
-            new("Kopírovat stránku","SearchCopyPage",()=>CopyRows(_rows)),
+            new("Kopírovat načtené řádky","SearchCopyLoaded",()=>CopyRows(_rows)),
             new("Kopírovat identifikátory","SearchCopyIdentifiers",()=>CopyIdentifiers(SelectedResults())),
             new("Přepnout výběr buněk / řádků","SearchToggleSelection",ToggleCellSelection));
         _grid.AddCopy("SearchCopySelection",CopySelection);
@@ -151,7 +148,6 @@ internal sealed partial class SearchSection : ExplorerSectionView
         _bulkSplit.ShowBoth(false);
 
         var paging=ExplorerUi.Actions();
-        paging.Controls.AddRange([_previous,_next]);
         Action(paging,"Pokrytí…","SearchCoverage",92,()=>Begin(ShowCoverage));
         Action(paging,"Sloupce…","SearchColumns",94,()=>Begin(ChooseColumns));
         paging.Controls.AddRange([_detailToggle,_maximize]);
@@ -179,8 +175,8 @@ internal sealed partial class SearchSection : ExplorerSectionView
         };
         _go.Click+=(_,_)=>StartSearch();
         _cancel.Click+=(_,_)=>_workCancel?.Cancel();
-        _previous.Click+=(_,_)=>ChangePage(-1);
-        _next.Click+=(_,_)=>ChangePage(1);
+        // Další shody se dočtou při posunu na konec tabulky.
+        GridPaging.LoadOnScroll(_grid,LoadMore);
         _text.TextChanged+=(_,_)=> { InputsChanged(save:false); ShowInputCount(); };
         _text.KeyDown+=(_,e)=> { if(e.KeyCode==Keys.Enter && (!_bulk.Checked || e.Control)) { e.SuppressKeyPress=true; StartSearch(); } };
         _mode.SelectedIndexChanged+=(_,_)=> { InputsChanged(); SetControls(); };
@@ -349,8 +345,6 @@ internal sealed partial class SearchSection : ExplorerSectionView
         _mode.Enabled=!_bulk.Checked;
         _case.Enabled=!FullText(Mode);
         ExplorerUi.Running(_cancel,_workCancel!=null);
-        _previous.Enabled=_run?.Pages!=null && _workCancel==null && _page>0;
-        _next.Enabled=_run?.PageEnd==SearchEnd.More && _run.Pages!=null && _workCancel==null;
     }
 
     private void SelectResult()

@@ -129,7 +129,7 @@ internal sealed class QualitySection : ExplorerSectionView
     private readonly Func<string?> loadRules;
     private readonly Action<string> saveRules;
     private readonly Label summary=ExplorerUi.Label(""),status=ExplorerUi.Label(""),detail=ExplorerUi.Label("");
-    private readonly FluentButton configure,start,cancel,filter,first,previous,next,memberNext,memberFirst;
+    private readonly FluentButton configure,start,cancel,filter;
     private readonly FluentButton? manageRules;
     private readonly FluentTextBox identity=ExplorerUi.TextBox("QualityIdentityFilter",maxLength:512);
     private readonly FluentComboBox duplicateKind,feed,rule,field,severity,certainty,dimension;
@@ -139,7 +139,6 @@ internal sealed class QualitySection : ExplorerSectionView
     private readonly ExplorerGrid<QualitySource> coverage;
     private readonly ExplorerGrid<QualityAggregate> aggregates;
     private readonly FluentTabControl pages;
-    private readonly List<long> cursors=[0];
     private readonly System.Windows.Forms.Timer leaseCheck=new() {Interval=1000};
     private FeedLibrary library=new([],[]);
     private SemanticSchema schema=new(1,[],[]);
@@ -148,7 +147,6 @@ internal sealed class QualitySection : ExplorerSectionView
     private QualitySession? session;
     private QualityGroup? group;
     private long? resultNext,memberCursor;
-    private int page;
     private bool dark,stopping;
     private CancellationTokenSource? operation;
     private Task work=Task.CompletedTask;
@@ -243,13 +241,10 @@ internal sealed class QualitySection : ExplorerSectionView
         identity.Width=137;identity.Dock=DockStyle.None;identity.PlaceholderText="Identita produktu";identity.AccessibleName="Filtrovat podle identity";
         filters.Controls.AddRange(duplicates?[duplicateKind,feed,identity]:[feed,rule,field,severity,certainty,identity]);
         filter=Add(filters,"Použít filtr",prefix+"Filter",93,()=>Begin(Apply));
-        var nav=ExplorerUi.Actions();
-        first=Add(nav,"První",prefix+"First",64,()=>Begin(ct=>ReadPage(0,ct)));
-        previous=Add(nav,"‹ Zpět",prefix+"Previous",75,()=>Begin(ct=>ReadPage(page-1,ct)));
-        next=Add(nav,"Další ›",prefix+"Next",75,()=>Begin(ct=>ReadPage(page+1,ct)));
-        var memberActions=ExplorerUi.Actions();
-        memberFirst=Add(memberActions,"První členové",prefix+"MemberFirst",110,()=>Begin(ct=>ReadMembers(0,ct)));
-        memberNext=Add(memberActions,"Další členové",prefix+"MemberNext",111,()=>Begin(ct=>ReadMembers(memberCursor??0,ct)));
+        // Další skupiny, nálezy a členové se dočtou při posunu na konec tabulky.
+        void More() {if(resultNext!=null && Live()) Begin(ct=>ReadPage(true,ct));}
+        GridPaging.LoadOnScroll(groups,More);GridPaging.LoadOnScroll(findings,More);
+        GridPaging.LoadOnScroll(members,()=>{if(memberCursor is long cursor && group!=null && Live()) Begin(ct=>ReadMembers(cursor,ct));});
 
         pages=MappingTabs(prefix+"Results","Výsledky a pokrytí analytické relace");
         pages.TabPages.Add(ExplorerUi.Tab(duplicates?"Skupiny":"Nálezy",duplicates?groups:findings));
@@ -265,7 +260,7 @@ internal sealed class QualitySection : ExplorerSectionView
         }
         pages.SelectedIndexChanged+=(_,_)=>
         {
-            filters.Visible=nav.Visible=IsResultsTab;
+            filters.Visible=IsResultsTab;
             detail.Visible=IsResultsTab;
             if(session!=null && operation==null && IsResultsTab) Begin(Apply);
             else RefreshAvailability();
@@ -273,11 +268,11 @@ internal sealed class QualitySection : ExplorerSectionView
         if(duplicates)
         {
             var split=new ExplorerSplit(prefix+"Split",Orientation.Horizontal,196,156,57);
-            split.Panel1.Controls.Add(ExplorerUi.Rows((filters,false),(pages,true),(nav,false)));
-            split.Panel2.Controls.Add(ExplorerUi.Rows((detail,false),(members,true),(memberActions,false)));
+            split.Panel1.Controls.Add(ExplorerUi.Rows((filters,false),(pages,true)));
+            split.Panel2.Controls.Add(ExplorerUi.Rows((detail,false),(members,true)));
             Append(split,true);
         }
-        else Append(ExplorerUi.Rows((filters,false),(pages,true),(nav,false),(detail,false)),true);
+        else Append(ExplorerUi.Rows((filters,false),(pages,true),(detail,false)),true);
         Append(status);
         findings.CellEnter+=(_,e)=>{if(e.RowIndex>=0 && findings.TryItemAt(e.RowIndex,out var item)) ShowFinding(item);};
         Content.SizeChanged+=(_,_)=>summary.MaximumSize=status.MaximumSize=detail.MaximumSize=new(Math.Max(130,Content.Width-10),0);
@@ -307,8 +302,6 @@ internal sealed class QualitySection : ExplorerSectionView
         configure.Enabled=start.Enabled=idle;ExplorerUi.Running(cancel,!stopping && operation!=null,dialog==null);
         if(manageRules!=null) manageRules.Enabled=idle;
         filter.Enabled=live && IsResultsTab;
-        first.Enabled=previous.Enabled=filter.Enabled && page>0;next.Enabled=filter.Enabled && resultNext!=null;
-        memberFirst.Enabled=live && group!=null;memberNext.Enabled=memberFirst.Enabled && memberCursor!=null;
     }
 
     private void Begin(Func<CancellationToken,Task> action)
@@ -320,12 +313,19 @@ internal sealed class QualitySection : ExplorerSectionView
         async Task Execute()
         {
             await Task.Yield();
-            try {source.Token.ThrowIfCancellationRequested();await action(source.Token);}
+            bool done=false;
+            try {source.Token.ThrowIfCancellationRequested();await action(source.Token);done=true;}
             catch(OperationCanceledException) {if(!stopping) status.Text="Operace byla zrušena.";}
             catch(InvalidOperationException) when(source.IsCancellationRequested)
             {if(!stopping) status.Text="Operace byla zrušena.";}
             catch(Exception error) {if(!stopping) status.Text=Error(error);}
-            finally {operation=null;source.Dispose();if(!stopping) RefreshAvailability();}
+            finally
+            {
+                operation=null;source.Dispose();
+                if(!stopping) RefreshAvailability();
+                // Po chybě nebo zrušení se další stránka sama znovu nenačítá.
+                if(!stopping && done) {GridPaging.Check(groups);GridPaging.Check(findings);GridPaging.Check(members);}
+            }
         }
     }
 
@@ -435,37 +435,43 @@ internal sealed class QualitySection : ExplorerSectionView
         query=new((feed.SelectedItem as Option<Guid?>)?.Value,(rule.SelectedItem as Option<Guid?>)?.Value,
             Value<QualitySeverity?>(severity),(field.SelectedItem as Option<Guid?>)?.Value,Value<QualityCertainty?>(certainty),identity.Text);
         kind=Value<DuplicateKind>(duplicateKind);
-        cursors.Clear();cursors.Add(0);
-        await ReadPage(0,token);
+        resultNext=null;
+        await ReadPage(false,token);
     }
 
-    private async Task ReadPage(int number,CancellationToken token)
+    /// <summary>Načte první stránku výsledků, nebo při posunu připojí další.</summary>
+    private async Task ReadPage(bool append,CancellationToken token)
     {
-        if(session is not {} run || !IsResultsTab || number<0 || number>=cursors.Count) return;
+        if(session is not {} run || !IsResultsTab || append && resultNext==null) return;
         bool show=ShowGroups;
-        long cursor=cursors[number];
-        int rows;
+        long cursor=append?resultNext!.Value:0;
+        int loaded;
         long? available=null;
+        if(append) status.Text="Načítám další položky…";
         if(show)
         {
             var data=await Task.Run(()=>run.Groups(kind,query.Feed,query.Identity,cursor,cancellation:token),token);
             token.ThrowIfCancellationRequested();
-            groups.SetRows(data.Rows.ToArray());rows=data.Rows.Count;resultNext=data.Next;
+            if(append) groups.AppendRows(data.Rows.ToArray()); else groups.SetRows(data.Rows.ToArray());
+            loaded=groups.LoadedCount;resultNext=data.Next;
         }
         else
         {
             var data=await Task.Run(()=>run.Findings(query,cursor,cancellation:token),token);
             token.ThrowIfCancellationRequested();
-            findings.SetRows(data.Rows.ToArray());rows=data.Rows.Count;resultNext=data.Next;
+            if(append) findings.AppendRows(data.Rows.ToArray()); else findings.SetRows(data.Rows.ToArray());
+            loaded=findings.LoadedCount;resultNext=data.Next;
             available=data.Available;
         }
         if(ShowGroups!=show || !IsResultsTab) {resultNext=null;return;}
-        page=number;
-        if(resultNext is long following && cursors.Count==number+1) cursors.Add(following);
-        group=null;memberCursor=null;members.SetRows([]);
-        detail.Text=show?"Vyberte skupinu duplicit.":"Vyberte nález.";
-        if(!show && findings.TryItemAt(0,out var finding)) ShowFinding(finding);
-        status.Text=$"Strana {number+1} · {N(rows)} položek"+(available is long total?$" · {N(total)} dostupných po filtrování":"")+
+        if(!append)
+        {
+            group=null;memberCursor=null;members.SetRows([]);
+            detail.Text=show?"Vyberte skupinu duplicit.":"Vyberte nález.";
+            if(!show && findings.TryItemAt(0,out var finding)) ShowFinding(finding);
+        }
+        status.Text=$"Načtené položky: {N(loaded)}"+(available is long total?$" · {N(total)} dostupných po filtrování":"")+
+            (resultNext!=null?" · další se načtou při posunu":"")+
             (run.Summary.InputLimit is string input?" · Neúplné vstupy ("+Limit(input)+")":"")+
             (run.Summary.ResultLimit is string result?" · Neúplný přehled ("+Limit(result)+")":"");
     }
@@ -491,7 +497,9 @@ internal sealed class QualitySection : ExplorerSectionView
         if(session is not {} run || group is not {} chosen) return;
         var data=await Task.Run(()=>run.Members(chosen.Cursor,cursor,cancellation:token),token);
         token.ThrowIfCancellationRequested();
-        members.SetRows(data.Rows.ToArray());memberCursor=data.Next;
+        // Kurzor 0 je první stránka členů; další stránky se při posunu připojí.
+        if(cursor>0) members.AppendRows(data.Rows.ToArray()); else members.SetRows(data.Rows.ToArray());
+        memberCursor=data.Next;
         detail.Text=$"{chosen.Identity}   ·   {N(chosen.Records)} záznamů   ·   {N(chosen.Feeds)} feedů"+
             (chosen.Complete?"":"   ·   Počet odpovídá dostupné části vstupu");
     }

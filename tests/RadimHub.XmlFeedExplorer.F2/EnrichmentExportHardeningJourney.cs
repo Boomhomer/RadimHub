@@ -145,7 +145,7 @@ public static partial class StartupHook
             });
             Click(_screen,"HistoryValueRun");
             await Until(()=>Find<Label>(_screen,"HistoryValueSummary").Text.Contains("000",StringComparison.Ordinal) ||
-                Find<Label>(_screen,"HistoryValueStatus").Text.Contains("Strana",StringComparison.Ordinal),"historical values ready");
+                Find<Label>(_screen,"HistoryValueStatus").Text.Contains("Načtené identity",StringComparison.Ordinal),"historical values ready");
             string history=Path.Combine(output,"synthetic-history.xlsx");
             await DriveModal(_screen,"HistoryValueExport","ExportCenterWindow",async form=>
             {

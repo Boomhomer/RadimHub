@@ -164,7 +164,7 @@ XML-08 je již hotové.
 Blok je rozdělen na tři části s vlastním commitem:
 
 - 4a – sdílené ovládání tabulek, „Zrušit“ jen během běhu, bez „Ukončit relaci“ (dokončeno),
-- 4b – dočítání při posunu místo stránkování Zpět/Další (zbývá),
+- 4b – dočítání při posunu místo stránkování Zpět/Další (dokončeno),
 - 4c – technické údaje pod „Podrobnosti“ a lidské stavové řádky (zbývá).
 
 #### 4a – sdílené ovládání tabulek (dokončeno)
@@ -214,9 +214,52 @@ Blok je rozdělen na tři části s vlastním commitem:
   spouštějí příkazy nabídky přímo a nabídku otevírají programově.
 - Verze: při vydání vylepšení ovládání → součást `MINOR` vydání XML Feed Exploreru.
 
+#### 4b – dočítání při posunu (dokončeno)
+
+- **Sdílený mechanismus.** `GridPaging.LoadOnScroll` (`ExplorerUi.cs`) sleduje posun, změnu velikosti,
+  zobrazení a aktuální buňku tabulky. Když jsou vidět poslední tři načtené řádky, sekce připojí další
+  stránku (`ExplorerGrid.AppendRows`). Po dokončeném čtení `GridPaging.Check` ověří, zda je třeba číst
+  dál, takže tabulka se doplní i bez dalšího posunu. Po chybě nebo zrušení se čtení samo neopakuje,
+  pokračuje až dalším posunem.
+- **Kde nahradilo stránkování** (tlačítka zmizela, stavový řádek ukazuje např. „Načtené identity: N · další se načtou
+  při posunu“):
+  - Historie sortimentu a hodnot: identity i doložené záznamy (dříve „‹ Zpět“, „Další ›“, „Další záznamy“);
+  - Strukturální změny: události (dříve „‹ Předchozí“, „Další ›“). „Zkontrolovat všechny načtené…“
+    nahradilo označení stránky;
+  - Duplicity a Kvalita dat: skupiny, nálezy i členové (dříve „První“, „‹ Zpět“, „Další ›“,
+    „První členové“, „Další členové“);
+  - Porovnání feedů: identity i záznamy (dříve „‹ Předchozí“, „Další ›“, „Další záznamy“, „První záznamy“);
+  - Obohacování dat: výsledky (dříve „‹ Zpět“, „Další ›“). Rozsah exportu a obrázků „Aktuální stránka“
+    se jmenuje „Načtené řádky“, dočítání drží filtr, který byl použit, ne aktuální volbu v seznamu;
+  - Vyhledávání: shody (dříve „‹ Předchozí“, „Další ›“). „Kopírovat stránku“ je „Kopírovat načtené
+    řádky“, rozsah obrázků „Aktuální stránka“ je „Načtené shody“;
+  - detail záznamu: hodnoty (dříve „Další hodnoty“). Načtené stránky hodnot se skládají do jedné tabulky,
+    takže pole rozdělené mezi dvě stránky se po dočtení zobrazí celé; pozice v tabulce zůstává.
+- Řazení podle sloupce platí pro načtené řádky (jako dříve pro stránku).
+- Mimo rozsah zůstalo procházení, které není stránkováním výsledků analýzy: pokusy o stažení v detailu
+  feedu („‹ Novější“, „Starší ›“), záznamy v Prohlížeči a náhledu mapování, vzorky ve stromu XML,
+  „Další kandidáti“ v okně obohacování a „Další cesty“ ve výběru cesty.
+- Změna je jen v modulu (a v testovacím háku).
+- Testy (nově naměřené, Release, sestavení celého `RadimHub.slnx` bez varování):
+  - F5 nově ověřuje, že tlačítka stránkování nejsou, posun na konec připojí druhou připnutou stránku
+    (40 → 47 shod) a čtení se na konci zastaví. G4.15.1 čeká na nový stavový text Historie hodnot.
+  - UI průchody ve skutečném Shellu (izolovaná syntetická data): F5, F5.1, G3.1, G3 historie, G2, G1,
+    G4.5, G4.15.1, G6.2, F6.2 a F6 včetně fáze po restartu – vše úspěšné. Po úpravě stavových textů
+    znovu F5, G2, G1, G4.5 a G4.15.1 – úspěšné.
+  - F5.1 jednou selhal na textové části schránky („text path keeps geometry“), opakování prošlo.
+    Kopírování výběru se v 4b neměnilo; jde o známé občasné selhání čtení schránky.
+- Neověřeno: dočítání při skutečném posunu kolečkem a posuvníkem. Průchod posouvá aktuální buňkou,
+  stejný kontrolní kód však obsluhuje i událost posunu. Syntetická data mají v ostatních analýzách
+  méně řádků, než je jedna stránka, takže připojení další stránky je v průchodu ověřené jen ve Vyhledávání.
+- Vizuální kontrola: `block4b-search-scroll.png` (Vyhledávání po dočtení 47 shod, bez stránkování),
+  `block4b-comparison.png` (Porovnání feedů bez řádku stránkování a tlačítek záznamů),
+  `block4b-enrichment.png` (výsledky Obohacování). Zkontrolovány i Duplicity a Kvalita dat. Stavové texty
+  mají tvar „Načtené položky: N“, aby nevznikaly chybné tvary typu „1 položek“.
+- Verze: při vydání vylepšení ovládání → součást `MINOR` vydání XML Feed Exploreru.
+
 ### Celkově
 
-- Dokončeno: bloky 1–3 a část 4a.
-- Zbývá: části 4b a 4c, bloky 5–6.
+- Dokončeno: bloky 1–3 a části 4a a 4b.
+- Zbývá: část 4c, bloky 5–6.
 - `artifacts/current` obsahuje sestavení bloků 1–2 (2. 12. 2026). Na jiném počítači stačí běžný build.
-- Doporučený další krok: 4b – dočítání při posunu místo stránkování.
+- Doporučený další krok: 4c – technické údaje pod „Podrobnosti“ a lidské stavové řádky.

@@ -61,18 +61,18 @@ internal sealed class StructureSection : ExplorerSectionView
     private readonly ExplorerGrid<StructurePathHistory> occurrences;
     private readonly FluentComboBox review,importance,kind,impact;
     private readonly FluentTextBox path=ExplorerUi.TextBox("StructurePathFilter",maxLength:1024);
-    private readonly FluentButton scopeButton,apply,previous,next,reviewButton,openMap;
+    private readonly FluentButton scopeButton,apply,reviewButton,openMap;
     private readonly Label summary=ExplorerUi.Label(""),status=ExplorerUi.Label(""),detailTitle=ExplorerUi.Label("Vyberte strukturální změnu.");
     private readonly Label scopeSummary=ExplorerUi.Label("Všechny feedy · bez časového omezení");
     private readonly TextBox information=new() {Name="StructureDetails",Dock=DockStyle.Fill,ReadOnly=true,Multiline=true,WordWrap=true,ScrollBars=ScrollBars.Vertical};
-    private readonly List<StructureMonitorCursor?> cursors=[null];
+    private StructureMonitorCursor? nextCursor;
+    private int loadedPages;
     private StructureMonitorQuery filter=new();
     private StructureEventDetail? current;
     private CancellationTokenSource? loadToken,detailToken;
     private Task load=Task.CompletedTask,detail=Task.CompletedTask,mutation=Task.CompletedTask;
     private Task exportWork=Task.CompletedTask;
-    private int page;
-    private bool following,dark,stopping,filling,seen,scopeBusy;
+    private bool dark,stopping,filling,seen,scopeBusy;
     private Form? dialog;
 
     internal event EventHandler? PreferencesChanged;
@@ -90,7 +90,7 @@ internal sealed class StructureSection : ExplorerSectionView
         var bar=ExplorerUi.Actions();
         Add(bar,"Exportovat…","StructureExport",110,()=>{if(exportWork.IsCompleted)exportWork=ExportEvents();});
         scopeButton=Add(bar,"Rozsah a období…","StructureScope",143,()=>ManageScope());
-        Add(bar,"Obnovit","StructureRefresh",77,()=>Reload(0,true));
+        Add(bar,"Obnovit","StructureRefresh",77,()=>Reload());
         bar.Controls.Add(scopeSummary);
         Append(bar);Append(summary);
 
@@ -122,8 +122,8 @@ internal sealed class StructureSection : ExplorerSectionView
         };
 
         var commands=ExplorerUi.Actions();
-        previous=Add(commands,"‹ Předchozí","StructurePrevious",99,()=>Reload(page-1,false));
-        next=Add(commands,"Další ›","StructureNext",76,()=>Reload(page+1,false));
+        // Další změny se dočtou při posunu na konec seznamu.
+        GridPaging.LoadOnScroll(events,()=>Reload(append:true));
         reviewButton=Add(commands,"Zkontrolováno","StructureMark",112,()=>Mark(false,false,true));
         // Hromadné a méně časté akce nese kontextová nabídka; dvojklik otevře mapování vybrané události.
         bool Idle()=>!stopping && operations.Scheduler!=null && loadToken==null && mutation.IsCompleted;
@@ -135,7 +135,7 @@ internal sealed class StructureSection : ExplorerSectionView
             new("Znovu otevřít výběr","StructureUnmark",()=>Mark(false,false,false),()=>Idle() && events.SelectedItems.Any(x=>x.ReviewedAt!=null)),
             new("Zkontrolovat celé pozorování…","StructureMarkObservation",()=>Mark(true,false,true),()=>Idle() && events.SelectedItems.Count>0),
             new("Znovu otevřít celé pozorování…","StructureUnmarkObservation",()=>Mark(true,false,false),()=>Idle() && events.SelectedItems.Count>0),
-            new("Zkontrolovat celou stránku…","StructureMarkPage",()=>Mark(false,true,true),()=>Idle() && events.RowCount>0),
+            new("Zkontrolovat všechny načtené…","StructureMarkPage",()=>Mark(false,true,true),()=>Idle() && events.RowCount>0),
             new("Kopírovat diagnostiku","StructureCopy",CopyDetail,()=>current!=null));
         events.AddCopy("StructureCopyPaths",CopyPaths,"Kopírovat kanonické cesty");
 
@@ -176,7 +176,7 @@ internal sealed class StructureSection : ExplorerSectionView
         split.Panel2.Controls.Add(ExplorerUi.Rows((detailTitle,false),(detailTabs,true),(navigation,false)));
         Append(filters);Append(split,true);Append(status);
         Content.SizeChanged+=(_,_)=>status.MaximumSize=summary.MaximumSize=detailTitle.MaximumSize=new(Math.Max(150,Content.Width-12),0);
-        VisibleChanged+=(_,_)=>{if(Visible) {if(seen) Reload(0,true,preserveSelection:true);else Activate();}
+        VisibleChanged+=(_,_)=>{if(Visible) {if(seen) Reload(preserveSelection:true);else Activate();}
             else {loadToken?.Cancel();detailToken?.Cancel();}};
         Enable();
     }
@@ -208,7 +208,7 @@ internal sealed class StructureSection : ExplorerSectionView
     {
         filter=new(feed is Guid id?new([id]):null);
         ResetSelectors();
-        if(Visible) Reload(0,true);
+        if(Visible) Reload();
     }
 
     private void ResetSelectors()
@@ -231,13 +231,13 @@ internal sealed class StructureSection : ExplorerSectionView
     {
         if(stopping || !Visible) return;
         Enable();
-        if(operations.Scheduler!=null && !seen) Reload(0,true);
+        if(operations.Scheduler!=null && !seen) Reload();
     }
 
     internal void RefreshHistory()
     {
-        if(Visible && operations.Scheduler!=null && seen && load.IsCompleted && detail.IsCompleted && mutation.IsCompleted && page==0)
-            Reload(0,true,preserveSelection:true);
+        if(Visible && operations.Scheduler!=null && seen && load.IsCompleted && detail.IsCompleted && mutation.IsCompleted && loadedPages<=1)
+            Reload(preserveSelection:true);
     }
 
     private void Apply()
@@ -246,7 +246,7 @@ internal sealed class StructureSection : ExplorerSectionView
         filter=filter with {Review=Value<StructureReviewFilter>(review),Importance=Value<StructureImportance?>(importance),
             Kind=Value<StructureChangeKind?>(kind),Impact=Value<StructureImpact?>(impact),CanonicalPath=path.Text.Trim()};
         PreferencesChanged?.Invoke(this,EventArgs.Empty);
-        Reload(0,true);
+        Reload();
     }
 
     private async void ManageScope()
@@ -282,21 +282,22 @@ internal sealed class StructureSection : ExplorerSectionView
         scopeSummary.Text=selection+" · "+dates;
     }
 
-    private void Reload(int target,bool reset,bool preserveSelection=false)
+    /// <summary>Načte první stránku znovu (reset) nebo připojí další stránku při posunu (append).</summary>
+    private void Reload(bool append=false,bool preserveSelection=false)
     {
-        if(stopping || operations.Scheduler==null || target<0) return;
-        if(reset) {cursors.Clear();cursors.Add(null);}
-        if(target>=cursors.Count) return;
+        if(stopping || operations.Scheduler==null) return;
+        if(append && (nextCursor==null || loadToken!=null || !mutation.IsCompleted)) return;
         loadToken?.Cancel();
-        if(!preserveSelection) ClearDetail();
+        if(!preserveSelection && !append) ClearDetail();
         var prior=load;
         var source=CancellationTokenSource.CreateLinkedTokenSource(lifetime);
         var criteria=filter;
-        var cursor=cursors[target];
+        var cursor=append?nextCursor:null;
         var selected=preserveSelection?events.SelectedItems.Select(x=>x.Id).ToArray():[];
         loadToken=source;
         seen=true;
-        if(!preserveSelection) status.Text="Načítám strukturální změny…";
+        if(append) status.Text="Načítám další změny…";
+        else if(!preserveSelection) status.Text="Načítám strukturální změny…";
         load=Read();
         Enable();
 
@@ -304,34 +305,46 @@ internal sealed class StructureSection : ExplorerSectionView
         {
             await Task.Yield();
             await prior;
+            bool done=false;
             try
             {
                 source.Token.ThrowIfCancellationRequested();
                 var data=await operations.Read(c=>c.ReadStructureMonitor(criteria,cursor,cancellation:source.Token));
                 if(stopping || loadToken!=source || source.IsCancellationRequested || !Visible) return;
-                page=target;
-                following=data.Page.Next!=null;
-                if(following && cursors.Count==target+1) cursors.Add(data.Page.Next);
+                loadedPages=append?loadedPages+1:1;
+                nextCursor=data.Page.Next;
                 bool same=preserveSelection && current!=null && data.Page.Rows.Any(r=>r==current.Event);
                 filling=true;
                 try
                 {
-                    events.SetRows(data.Page.Rows.ToArray());
-                    if(selected.Length>0) foreach(var row in events.Rows.Cast<DataGridViewRow>())
-                        if(events.TryItemAt(row.Index,out var item) && selected.Contains(item.Id)) row.Selected=true;
-                    if(events.SelectedItems.Count==0 && data.Page.Rows.Count>0)
-                        events.SelectId((data.Page.Rows.FirstOrDefault(row=>row.Importance==StructureImportance.Critical)??data.Page.Rows[0]).Id);
+                    if(append) events.AppendRows(data.Page.Rows.ToArray());
+                    else
+                    {
+                        events.SetRows(data.Page.Rows.ToArray());
+                        if(selected.Length>0) foreach(var row in events.Rows.Cast<DataGridViewRow>())
+                            if(events.TryItemAt(row.Index,out var item) && selected.Contains(item.Id)) row.Selected=true;
+                        if(events.SelectedItems.Count==0 && data.Page.Rows.Count>0)
+                            events.SelectId((data.Page.Rows.FirstOrDefault(row=>row.Importance==StructureImportance.Critical)??data.Page.Rows[0]).Id);
+                    }
                 }
                 finally {filling=false;}
                 var totals=data.Summary;
                 summary.Text=$"Feedy {N(totals.Feeds)} · Pozorování s akvizicí {N(totals.Observations)} · Starší přechody {N(totals.LegacyTransitions)} · Rozdíly {N(totals.Differences)} · Nezkontrolované {N(totals.Unreviewed)}"+
                     $"\nKritické {N(totals.Critical)} · Upozornění {N(totals.Warnings)} · Informace {N(totals.Information)} · Neurčený dopad {N(totals.Unknown)}";
-                status.Text=$"Strana {page+1} · {N(data.Page.Rows.Count)} z {N(totals.Differences)} změn splňujících filtr";
-                if(!same) Selection();
+                status.Text=$"Načteno {N(events.LoadedCount)} z {N(totals.Differences)} změn splňujících filtr"+
+                    (nextCursor!=null?" · další se načtou při posunu":"");
+                if(!append && !same) Selection();
+                done=true;
             }
             catch(Exception error) when(!stopping && !source.IsCancellationRequested && loadToken==source) {status.Text=Error(error);}
             catch(Exception) when(stopping || source.IsCancellationRequested || loadToken!=source) { }
-            finally {if(loadToken==source) loadToken=null;source.Dispose();if(!stopping) Enable();}
+            finally
+            {
+                if(loadToken==source) loadToken=null;source.Dispose();
+                if(!stopping) Enable();
+                // Po chybě se další stránka sama znovu nenačítá.
+                if(!stopping && done) GridPaging.Check(events);
+            }
         }
     }
 
@@ -424,7 +437,7 @@ internal sealed class StructureSection : ExplorerSectionView
         string label=reviewed?"Označit jako zkontrolované":"Označit jako nezkontrolované";
         if((sameObservation || wholePage) && !Confirm(this,sameObservation?
             $"{label} všechny změny stejného pozorování feedu {entry.FeedName}? Rozsah zahrnuje také změny mimo aktuální filtr.":
-            $"{label} {items.Length:N0} událostí z této zobrazené stránky?",label)) return;
+            $"{label} {items.Length:N0} načtených událostí?",label)) return;
         mutation=Save();
         Enable();
         async Task Save()
@@ -436,7 +449,7 @@ internal sealed class StructureSection : ExplorerSectionView
                     c.MarkStructureEvents(items.Select(x=>x.Id).ToArray(),reviewed,lifetime));
                 if(stopping) return;
                 invalidated();
-                Reload(0,true);
+                Reload();
                 status.Text=$"Změněný stav u {N(count)} událostí.";
             }
             catch(Exception error) {if(!stopping) status.Text=Error(error);}
@@ -484,7 +497,6 @@ internal sealed class StructureSection : ExplorerSectionView
         bool available=!stopping && operations.Scheduler!=null;
         bool idle=available && loadToken==null && mutation.IsCompleted;
         scopeButton.Enabled=available && !scopeBusy && mutation.IsCompleted;apply.Enabled=available;
-        previous.Enabled=idle && page>0;next.Enabled=idle && following;
         var selected=events.SelectedItems;
         reviewButton.Enabled=idle && selected.Any(x=>x.ReviewedAt==null);
         openMap.Enabled=idle && current!=null;
