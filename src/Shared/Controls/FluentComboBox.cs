@@ -16,8 +16,19 @@ public sealed class FluentComboBox : ComboBox, IAccentControl
     }
     [DllImport("user32.dll")] private static extern bool GetComboBoxInfo(nint hwnd, ref PopupInfo info);
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
+    // OtevĹ™enĂ˝ seznam posouvĂˇ SelectedIndex za kurzorem myĹˇi i Ĺˇipkami. Fajfka proto patĹ™Ă­
+    // poloĹľce vybranĂ© v okamĹľiku otevĹ™enĂ­ a zvĂ˝raznÄ›nĂ­ pod kurzorem se kreslĂ­ zvlĂˇĹˇĹĄ.
+    private bool _listOpen;
+    private int _committedIndex = -1;
+    /// <summary>Index poloĹľky, u kterĂ© se kreslĂ­ fajfka; bÄ›hem otevĹ™enĂ­ se nemÄ›nĂ­ podle kurzoru.</summary>
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public int CheckedIndex => _listOpen ? _committedIndex : SelectedIndex;
+    protected override void OnHandleDestroyed(EventArgs e) { _listOpen = false; base.OnHandleDestroyed(e); }
     protected override void OnDropDown(EventArgs e)
     {
+        _committedIndex = SelectedIndex;
+        _listOpen = true;
         base.OnDropDown(e);
         var info = new PopupInfo { Size = Marshal.SizeOf<PopupInfo>() };
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) && !SystemInformation.HighContrast &&
@@ -29,7 +40,7 @@ public sealed class FluentComboBox : ComboBox, IAccentControl
         }
         Invalidate();
     }
-    protected override void OnDropDownClosed(EventArgs e) { base.OnDropDownClosed(e); Invalidate(); }
+    protected override void OnDropDownClosed(EventArgs e) { _listOpen = false; base.OnDropDownClosed(e); Invalidate(); }
     protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); Invalidate(); }
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Invalidate(); }
     public FluentComboBox() { DrawMode = DrawMode.OwnerDrawFixed; FlatStyle = FlatStyle.Flat; ItemHeight = Font.Height + LogicalToDeviceUnits(ControlTokens.Height - 20); }
@@ -74,7 +85,7 @@ public sealed class FluentComboBox : ComboBox, IAccentControl
             e.Graphics.FillRoundedRectangle(highlight, row, new Size(6, 6));
         }
         int gutter = LogicalToDeviceUnits(22);
-        if (e.Index >= 0 && e.Index == SelectedIndex)
+        if (e.Index >= 0 && e.Index == CheckedIndex)
         {
             int x = row.Left + LogicalToDeviceUnits(12), y = row.Top + row.Height / 2;
             using var marker = new Pen(Enabled ? Accent : textColor, LogicalToDeviceUnits(2));
