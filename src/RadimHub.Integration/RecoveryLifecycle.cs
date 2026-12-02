@@ -1,0 +1,177 @@
+using RadimHub.Backup;
+using RadimHub.Contracts;
+using RadimHub.Core;
+using RadimHub.Restore;
+
+namespace RadimHub.Integration;
+
+public static class RecoveryStartup
+{
+    public static string LocalRoot(HubPaths paths) => Path.Combine(paths.Root, "Recovery");
+
+    /// <summary>SPB-07A has no production adapters. Preserve evidence and keep editors closed if recovery is needed.</summary>
+    public static void CheckInactiveProduction(HubPaths paths) => RestoreGate.RequireNoPendingRecovery(LocalRoot(paths));
+
+    public static (RestoreResult Result, T? Host) Start<T>(RecoveryLifecycle recovery, Func<T> createHost) where T : class
+    {
+        var result = recovery.RecoverBeforeEditors();
+        return (result, result.Outcome == RestoreOutcome.Blocked ? null : createHost());
+    }
+}
+
+public interface IRestoreEditors
+{
+    /// <summary>Freeze editor actions. Return null if a draft has not already been explicitly resolved by the user.</summary>
+    IRestoreEditorFreeze? TryFreeze(IReadOnlyCollection<string> componentIds);
+}
+
+public interface IRestoreEditorFreeze : IDisposable
+{
+    /// <summary>Close the host through its no-save shutdown path. Never start another process here.</summary>
+    Task<bool> CloseWithoutSavingAsync();
+}
+
+public sealed class RecoveryLifecycle
+{
+    private readonly object _state = new();
+    private readonly RestoreGate _gate;
+    private readonly RestoreCoordinator _restore;
+    private readonly TaskService _tasks;
+    private readonly bool _registered;
+    private readonly bool _applyEnabled;
+    private bool _started, _blocked, _operating, _restartRequired, _closing;
+    private IRestoreEditorFreeze? _restartEditors;
+
+    public RecoveryLifecycle(RestoreGate gate, ComponentRegistry registry, IReadOnlyCollection<string> requiredIds,
+        TaskService tasks, bool enableRestore = false)
+    {
+        _gate = gate;
+        _tasks = tasks;
+        _registered = registry.IsComplete(requiredIds);
+        _applyEnabled = enableRestore && _registered;
+        Planner = new(new BackupEngine(registry.Backups), registry.Targets);
+        _restore = new(gate, Planner);
+    }
+
+    public RestorePlanner Planner { get; }
+    public bool CanRestore { get { lock (_state) return _started && _applyEnabled && !_blocked && !_operating && !_restartRequired; } }
+
+    internal RestoreResult RecoverBeforeEditors()
+    {
+        lock (_state)
+        {
+            if (_started) throw new InvalidOperationException("Startovní zotavení už proběhlo.");
+            RestoreResult result;
+            try
+            {
+                if (_registered) result = _restore.Recover();
+                else
+                {
+                    using var lease = _gate.EnterWriter();
+                    result = new(RestoreOutcome.Clean);
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                result = new(RestoreOutcome.Blocked, Failure: error);
+            }
+            _blocked = result.Outcome == RestoreOutcome.Blocked;
+            _started = true;
+            return result;
+        }
+    }
+
+    /// <summary>Acquire before taking any store lock. Every participating writer must hold this through publication.</summary>
+    public IDisposable EnterWriter()
+    {
+        lock (_state)
+        {
+            if (!_started || _blocked || _operating || _restartRequired)
+                throw new IOException("Zápisy jsou zablokované stavem obnovy.");
+            return _gate.EnterWriter();
+        }
+    }
+
+    public async Task<RestoreResult> ApplyAsync(RestorePlan plan, string confirmedHash, IRestoreEditors editors,
+        TimeSpan drainTimeout, CancellationToken token = default)
+    {
+        if (!plan.CanApply || !plan.ConfirmationHash.Equals(confirmedHash, StringComparison.Ordinal))
+            throw new InvalidOperationException("Obnova vyžaduje potvrzený plán bez otevřených konfliktů.");
+        lock (_state)
+        {
+            if (!CanRestore) throw new InvalidOperationException("Obnova není dostupná.");
+            _operating = true;
+        }
+        IRestoreEditorFreeze? frozen = null;
+        TaskService.ModuleTaskPause? pause = null;
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            var ids = plan.Preview.Select(item => item.ComponentId).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            frozen = editors.TryFreeze(Array.AsReadOnly(ids));
+            if (frozen is null) throw new OperationCanceledException("Otevřený koncept nebyl vyřešen.");
+            pause = _tasks.PauseModules(ids);
+            await pause.Completion.WaitAsync(drainTimeout);
+            token.ThrowIfCancellationRequested();
+            var result = await Task.Run(() => _restore.Apply(plan, confirmedHash, token), token);
+            lock (_state)
+            {
+                _blocked = result.Outcome == RestoreOutcome.Blocked;
+                _restartRequired = result.Outcome == RestoreOutcome.Committed;
+                if (_restartRequired || _blocked)
+                {
+                    _restartEditors = frozen;
+                    frozen = null;
+                    // This session must not restart affected work after a commit or a block.
+                    pause = null;
+                }
+            }
+            return result;
+        }
+        finally
+        {
+            try { frozen?.Dispose(); }
+            finally
+            {
+                pause?.Dispose();
+                lock (_state) _operating = false;
+            }
+        }
+    }
+
+    public async Task<bool> CloseForRestartAsync()
+    {
+        IRestoreEditorFreeze frozen;
+        lock (_state)
+        {
+            if (!_restartRequired || _operating || _closing || _restartEditors is not { } current) return false;
+            frozen = current;
+            _closing = true;
+        }
+        try
+        {
+            if (!await frozen.CloseWithoutSavingAsync()) return false;
+            lock (_state) _restartEditors = null;
+            frozen.Dispose();
+            return true;
+        }
+        finally { lock (_state) _closing = false; }
+    }
+}
+
+public static class RestorePresentation
+{
+    public static WorkResult Outcome(RestoreResult result) => result.Outcome switch
+    {
+        RestoreOutcome.Committed => new(WorkState.Completed, "Committed · obnova dokončena."),
+        RestoreOutcome.RolledBack when result.Failure is OperationCanceledException =>
+            new(WorkState.Canceled, "RolledBack · obnova byla zrušena a původní data byla obnovena."),
+        RestoreOutcome.RolledBack => new(WorkState.Failed, "RolledBack · původní data byla obnovena."),
+        RestoreOutcome.Blocked => new(WorkState.Failed, "Blocked · další zápisy jsou zablokované. Evidence obnovy vyžaduje kontrolu."),
+        _ when result.Failure is OperationCanceledException => Canceled,
+        _ when result.Failure is not null => new(WorkState.Failed, "Obnovu nebylo možné zahájit."),
+        _ => new(WorkState.Completed, "Operace nevytvořila změny.")
+    };
+
+    public static WorkResult Canceled { get; } = new(WorkState.Canceled, "Obnova byla bezpečně ukončena po zrušení.");
+}

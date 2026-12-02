@@ -30,7 +30,8 @@ internal sealed class SettingsWorkspace : UserControl
     private HubTheme _theme;
     private int _section;
 
-    internal SettingsWorkspace(IReadOnlyList<ModuleInfo> modules, TaskService tasks, SettingsAdapters? adapters, Action<HubTheme> changeTheme)
+    internal SettingsWorkspace(IReadOnlyList<ModuleInfo> modules, TaskService tasks, SettingsAdapters? adapters,
+        Action<HubTheme> changeTheme, Action refreshTaskStatus)
     {
         Name = "SettingsWorkspace";
         AutoScaleDimensions = new(96, 96);
@@ -89,7 +90,11 @@ internal sealed class SettingsWorkspace : UserControl
         var diagnostics = new SettingsPage(Sections[6]);
         _diagnostics = diagnostics.Note(adapters is null ? "Zálohování a zotavení zatím nejsou integrované." :
             "Testovací zálohování a zotavení jsou připravené.", "SettingsDiagnostics");
-        if (adapters is not null) _work.Changed += UpdateDiagnostics;
+        if (adapters is not null)
+        {
+            _work.Changed += UpdateDiagnostics;
+            _work.Changed += refreshTaskStatus;
+        }
         var about = new SettingsPage(Sections[7]);
         about.Note(AboutDialog.VersionDetails(modules), "SettingsAboutVersions");
         _content = [general, appearance, moduleList,
@@ -136,8 +141,7 @@ internal sealed class SettingsWorkspace : UserControl
         if (index == 6 && _profiles is not null) UpdateDiagnostics();
     }
 
-    private void UpdateDiagnostics() => _diagnostics.Text = _work.Blocked
-        ? "Zotavení je zablokované. Další zápisy jsou nedostupné." : _work.Status;
+    private void UpdateDiagnostics() => _diagnostics.Text = _work.Status;
 
     internal void ApplyTheme(HubTheme theme)
     {
@@ -254,23 +258,44 @@ internal sealed class SettingsWork(TaskService tasks)
         Notify();
     }
 
-    internal async Task<T> Run<T>(string title, Func<CancellationToken, Task<T>> operation)
+    internal async Task<T> Run<T>(string title, Func<CancellationToken, Task<T>> operation,
+        Func<T, WorkResult>? present = null, Action<T>? beforeRelease = null, WorkResult? canceled = null)
     {
         if (Busy) throw new InvalidOperationException("Jiná operace nastavení právě probíhá.");
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _job = tasks.Start("Shell", title, async (token, _) =>
+        Guid job = tasks.StartTracked("Shell", title, async (token, _) =>
         {
-            try { completion.SetResult(await operation(token).ConfigureAwait(false)); }
+            try
+            {
+                T result = await operation(token).ConfigureAwait(false);
+                var presentation = present?.Invoke(result) ?? (token.IsCancellationRequested
+                    ? new(WorkState.Canceled, "Operace nastavení byla zrušena.") : new(WorkState.Completed, "Dokončeno"));
+                completion.SetResult(result);
+                return presentation;
+            }
             catch (Exception error)
             {
                 completion.SetException(error);
+                if (error is OperationCanceledException && canceled is not null) return canceled;
                 if (error is OperationCanceledException && token.IsCancellationRequested) throw new OperationCanceledException(token);
                 throw new IOException("Operace nastavení se nezdařila.");
             }
         });
+        _job = job;
         Status = title + "…";
         Notify();
-        try { return await completion.Task; }
-        finally { _job = null; Notify(); }
+        try
+        {
+            T result;
+            try { result = await completion.Task; }
+            finally { await tasks.WaitForCompletionAsync(job); }
+            beforeRelease?.Invoke(result);
+            return result;
+        }
+        finally
+        {
+            _job = null;
+            Notify();
+        }
     }
 }

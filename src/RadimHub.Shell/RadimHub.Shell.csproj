@@ -15,6 +15,7 @@
 <ProjectReference Include="../RadimHub.Profiles/RadimHub.Profiles.csproj" />
 <ProjectReference Include="../RadimHub.Backup/RadimHub.Backup.csproj" />
 <ProjectReference Include="../RadimHub.Restore/RadimHub.Restore.csproj" />
+<ProjectReference Include="../RadimHub.Integration/RadimHub.Integration.csproj" />
 <InternalsVisibleTo Include="RadimHub.Tests" />
 <ProjectReference Include="../RadimHub.ImageDownloading/RadimHub.ImageDownloading.csproj" />
 <ProjectReference Include="../../src/Modules/Rozcestnik/Rozcestnik.Module/Rozcestnik.Module.csproj" />

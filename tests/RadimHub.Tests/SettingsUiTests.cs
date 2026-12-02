@@ -16,7 +16,7 @@ internal static partial class ShellUiTests
         run("SPB-06: isolated profile CRUD, exchange and draft prompts", ProfilesInSettings);
         run("SPB-06: isolated manual and scheduled backup results", BackupsInSettings);
         run("SPB-06: restore compatibility, conflicts, remapping and confirmation", RestoreInSettings);
-        run("SPB-06: task cancellation, rollback and blocked writing", RestoreOutcomes);
+        run("SPB-06: task cancellation, rollback and blocked writing", () => RestoreOutcomes(screenshots));
         if (screenshots is not null) run("SPB-06: settings visual evidence", () => SettingsCaptures(screenshots));
     }
 
@@ -161,7 +161,7 @@ internal static partial class ShellUiTests
         Check(fixture.Target!.Items.Single().Path!.Value == @"D:\Moved\feed", "Path rule was not applied");
     });
 
-    private static void RestoreOutcomes()
+    private static void RestoreOutcomes(string? screenshots)
     {
         foreach (bool block in new[] { false, true })
             WithSettings(true, (form, fixture) =>
@@ -193,15 +193,29 @@ internal static partial class ShellUiTests
                     finally { release.Set(); }
                 }
                 Pump(() => Find<Label>(form, "RestoreStatus").Text.StartsWith(block ? "Blocked" : "RolledBack", StringComparison.Ordinal));
+                string status = Find<Label>(form, "RestoreStatus").Text;
+                var job = fixture.Tasks.Snapshot.Single(item => item.Name == "Obnovení zálohy");
+                Check(job.State == (block ? WorkState.Failed : WorkState.Canceled) && fixture.Tasks.GetDetail(job.Id) == status,
+                    "TaskService and the restore wizard disagree");
+                var statusBar = Descendants(form).OfType<HubStatusBar>().Single().Controls.OfType<Label>()
+                    .Select(label => label.Text).ToArray();
+                Check(statusBar.Any(message => message.Contains(status, StringComparison.Ordinal)),
+                    $"The Shell status bar shows an outdated outcome: {string.Join(" | ", statusBar)}");
+                if (screenshots is not null)
+                {
+                    Directory.CreateDirectory(screenshots);
+                    Capture(form, Path.Combine(screenshots, block ? "restore-blocked.png" : "restore-rolled-back.png"));
+                }
                 Check(fixture.Target.Items.Any(item => item.Name == (block ? "Cizí změna" : "Místní záznam")), "Wrong state after recovery");
                 if (block)
                 {
                     OpenBackup(form, 0, reopen: false);
                     Set(form, "BackupLocal", Path.Combine(fixture.Root, "blocked.json"));
                     Check(!Find<HubButton>(form, "BackupRun").Enabled, "Blocked outcome allowed a new write");
-                    Click(form, "SettingsSection6");
-                    Has(form, "SettingsDiagnostics", "zablokované");
                 }
+                Click(form, "SettingsSection6");
+                Check(Find<Label>(form, "SettingsDiagnostics").Text == status, "Diagnostics and the restore wizard disagree");
+                if (block && screenshots is not null) Capture(form, Path.Combine(screenshots, "diagnostics-blocked.png"));
             });
     }
 
@@ -353,9 +367,9 @@ internal static partial class ShellUiTests
         public string? Input { get; }
     }
 
-    private sealed record TestPayload(RestoreItem[] Items);
+    internal sealed record TestPayload(RestoreItem[] Items);
 
-    private sealed class TestTarget(string path) : IRestoreTarget
+    internal sealed class TestTarget(string path) : IRestoreTarget
     {
         private readonly DocumentFile _file = new(path);
         private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };

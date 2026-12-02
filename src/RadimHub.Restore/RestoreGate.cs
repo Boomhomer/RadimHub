@@ -39,6 +39,16 @@ public sealed class RestoreGate
         catch { lease.Dispose(); throw; }
     }
 
+    /// <summary>Fail closed on existing recovery evidence without creating a recovery root.</summary>
+    public static void RequireNoPendingRecovery(string privateLocalDirectory)
+    {
+        string root = Path.GetFullPath(privateLocalDirectory);
+        CheckAncestors(root);
+        if (!Exists(root)) return;
+        var gate = new RestoreGate(root);
+        using var lease = gate.EnterWriter();
+    }
+
     internal FileStream Acquire(bool waitForSharing = false)
     {
         CheckAncestors(Root);

@@ -2,6 +2,8 @@ using RadimHub.Contracts;
 
 namespace RadimHub.Core;
 
+public sealed record WorkResult(WorkState State, string Detail);
+
 public sealed class TaskService : ITaskService, IDisposable
 {
     private sealed class Entry
@@ -10,11 +12,14 @@ public sealed class TaskService : ITaskService, IDisposable
         public readonly CancellationTokenSource Cancellation = new();
         public readonly TaskCompletionSource CancellationFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool CancellationRequested;
+        public bool Finalizing;
         public bool Finished;
+        public string? Detail;
         public Task Completion = Task.CompletedTask;
     }
     private readonly object _gate = new();
     private readonly Dictionary<Guid, Entry> _entries = [];
+    private readonly HashSet<string> _suspended = new(StringComparer.OrdinalIgnoreCase);
     private bool _stopping;
     public IReadOnlyList<WorkInfo> Snapshot
     { get { lock (_gate) return _entries.Values.Select(entry => entry.Info).ToArray(); } }
@@ -26,9 +31,26 @@ public sealed class TaskService : ITaskService, IDisposable
     public Guid Start(string moduleId, string name, Func<CancellationToken, IProgress<double>, Task> operation)
     {
         ArgumentNullException.ThrowIfNull(operation);
+        return StartCore(moduleId, name, async (token, progress) =>
+        {
+            await operation(token, progress).ConfigureAwait(false);
+            return null;
+        });
+    }
+
+    public Guid StartTracked(string moduleId, string name, Func<CancellationToken, IProgress<double>, Task<WorkResult>> operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        return StartCore(moduleId, name, async (token, progress) => await operation(token, progress).ConfigureAwait(false));
+    }
+
+    private Guid StartCore(string moduleId, string name,
+        Func<CancellationToken, IProgress<double>, Task<WorkResult?>> operation)
+    {
         lock (_gate)
         {
             if (_stopping) throw new InvalidOperationException("Aplikace se ukončuje.");
+            if (_suspended.Contains(moduleId)) throw new InvalidOperationException("Úlohy komponenty jsou pozastavené.");
             foreach (Guid old in _entries.Where(pair => pair.Value.Completion.IsCompleted &&
                          (!pair.Value.CancellationRequested || pair.Value.CancellationFinished.Task.IsCompleted))
                          .Select(pair => pair.Key).Take(Math.Max(0, _entries.Count - 99)).ToArray())
@@ -38,15 +60,22 @@ public sealed class TaskService : ITaskService, IDisposable
             entry.Completion = Task.Run(async () =>
             {
                 WorkState finalState;
+                WorkResult? result = null;
                 try
                 {
-                    await operation(entry.Cancellation.Token, new Reporter(value =>
+                    result = await operation(entry.Cancellation.Token, new Reporter(value =>
                     {
                         lock (_gate)
                             if (entry.Info.State == WorkState.Running && double.IsFinite(value))
                                 entry.Info = entry.Info with { Progress = Math.Clamp(value, 0, 1) };
                     })).ConfigureAwait(false);
-                    finalState = entry.Cancellation.IsCancellationRequested ? WorkState.Canceled : WorkState.Completed;
+                    finalState = result?.State ??
+                        (entry.Cancellation.IsCancellationRequested ? WorkState.Canceled : WorkState.Completed);
+                    if (finalState is not (WorkState.Completed or WorkState.Canceled or WorkState.Failed))
+                    {
+                        result = null;
+                        throw new InvalidOperationException("Úloha nevrátila konečný stav.");
+                    }
                 }
                 catch (OperationCanceledException) when (entry.Cancellation.IsCancellationRequested)
                 { finalState = WorkState.Canceled; }
@@ -55,10 +84,25 @@ public sealed class TaskService : ITaskService, IDisposable
                     finalState = WorkState.Failed;
                     lock (_gate) entry.Info = entry.Info with { Error = exception.Message };
                 }
+                if (result is not null)
+                {
+                    Task callbacks;
+                    lock (_gate)
+                    {
+                        entry.Finalizing = true;
+                        callbacks = entry.CancellationRequested ? entry.CancellationFinished.Task : Task.CompletedTask;
+                    }
+                    await callbacks.ConfigureAwait(false);
+                }
                 bool dispose;
                 lock (_gate)
                 {
-                    entry.Info = entry.Info with { State = entry.Info.Error is null ? finalState : WorkState.Failed };
+                    entry.Detail = result?.Detail;
+                    entry.Info = entry.Info with
+                    {
+                        State = result is not null || entry.Info.Error is null ? finalState : WorkState.Failed,
+                        Error = result is null ? entry.Info.Error : finalState == WorkState.Failed ? result.Detail : null
+                    };
                     entry.Finished = true;
                     dispose = !entry.CancellationRequested || entry.CancellationFinished.Task.IsCompleted;
                 }
@@ -67,12 +111,58 @@ public sealed class TaskService : ITaskService, IDisposable
             return entry.Info.Id;
         }
     }
+
+    public string? GetDetail(Guid id)
+    {
+        lock (_gate) return _entries.GetValueOrDefault(id)?.Detail;
+    }
+
+    public async Task WaitForCompletionAsync(Guid id)
+    {
+        Entry? entry;
+        lock (_gate) entry = _entries.GetValueOrDefault(id);
+        if (entry is null) return;
+        await entry.Completion.ConfigureAwait(false);
+        Task callbacks;
+        lock (_gate) callbacks = entry.CancellationRequested ? entry.CancellationFinished.Task : Task.CompletedTask;
+        await callbacks.ConfigureAwait(false);
+    }
+
+    private static Task CompletionOf(Entry entry) => entry.CancellationRequested
+        ? Task.WhenAll(entry.Completion, entry.CancellationFinished.Task) : entry.Completion;
+
+    public ModuleTaskPause PauseModules(IEnumerable<string> moduleIds)
+    {
+        var ids = moduleIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Entry[] request;
+        Task[] completion;
+        lock (_gate)
+        {
+            if (_stopping || ids.Overlaps(_suspended))
+                throw new InvalidOperationException("Úlohy vybraných komponent již nelze pozastavit.");
+            _suspended.UnionWith(ids);
+            var affected = _entries.Values.Where(entry => ids.Contains(entry.Info.ModuleId)).ToArray();
+            request = affected.Where(entry => !entry.Finalizing && !entry.Finished && !entry.CancellationRequested).ToArray();
+            foreach (var entry in request) entry.CancellationRequested = true;
+            completion = affected.Select(CompletionOf).ToArray();
+        }
+        foreach (var entry in request) _ = RequestCancellationAsync(entry);
+        return new(Task.WhenAll(completion), () => { lock (_gate) _suspended.ExceptWith(ids); });
+    }
+
+    public sealed class ModuleTaskPause : IDisposable
+    {
+        private Action? _resume;
+        internal ModuleTaskPause(Task completion, Action resume) { Completion = completion; _resume = resume; }
+        public Task Completion { get; }
+        public void Dispose() => Interlocked.Exchange(ref _resume, null)?.Invoke();
+    }
     public bool Cancel(Guid id)
     {
         Entry entry;
         lock (_gate)
         {
-            if (!_entries.TryGetValue(id, out entry!) || entry.Info.State != WorkState.Running) return false;
+            if (!_entries.TryGetValue(id, out entry!) || entry.Finalizing || entry.Info.State != WorkState.Running) return false;
             if (entry.CancellationRequested) return true;
             // This reservation pins the CTS until asynchronous callbacks have finished.
             entry.CancellationRequested = true;
@@ -85,8 +175,10 @@ public sealed class TaskService : ITaskService, IDisposable
         try { await entry.Cancellation.CancelAsync().ConfigureAwait(false); }
         catch (Exception exception)
         {
-            lock (_gate) entry.Info = entry.Info with
-            { State = entry.Finished ? WorkState.Failed : entry.Info.State, Error = "Zrušení úlohy: " + exception.Message };
+            lock (_gate)
+                if (entry.Detail is null)
+                    entry.Info = entry.Info with
+                    { State = entry.Finished ? WorkState.Failed : entry.Info.State, Error = "Zrušení úlohy: " + exception.Message };
         }
         finally
         {
@@ -107,7 +199,7 @@ public sealed class TaskService : ITaskService, IDisposable
         {
             _stopping = true;
             request = _entries.Values.Where(entry =>
-                entry.Info.State == WorkState.Running && !entry.CancellationRequested).ToArray();
+                entry.Info.State == WorkState.Running && !entry.Finalizing && !entry.CancellationRequested).ToArray();
             foreach (Entry entry in request) entry.CancellationRequested = true;
             work = _entries.Values.SelectMany(entry => entry.CancellationRequested
                 ? new[] { entry.Completion, entry.CancellationFinished.Task } : new[] { entry.Completion }).ToArray();

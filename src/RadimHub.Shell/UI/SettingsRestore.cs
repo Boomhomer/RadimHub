@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using RadimHub.Backup;
 using RadimHub.Controls;
+using RadimHub.Integration;
 using RadimHub.Restore;
 
 namespace RadimHub.Shell.UI;
@@ -249,34 +250,29 @@ internal sealed class SettingsRestore : SettingsPage
         _status.Text = "Probíhá obnova. Při zrušení vyčkám na bezpečné ukončení.";
         try
         {
-            var result = await _work.Run("Obnovení zálohy", token =>
+            await _work.Run("Obnovení zálohy", token =>
             {
                 token.ThrowIfCancellationRequested();
                 byte[] current = SettingsFiles.ReadBounded(path, BackupLimits.DocumentBytes);
                 if (Convert.ToHexString(SHA256.HashData(current)) != plan.BackupHash)
                     throw new RestorePlanChangedException();
                 return Task.FromResult(_adapters.Restore.Apply(plan, plan.ConfirmationHash, token));
-            });
-            _work.Blocked = result.Outcome == RestoreOutcome.Blocked;
-            string outcome = result.Outcome switch
+            }, RestorePresentation.Outcome, result =>
             {
-                RestoreOutcome.Committed => "Committed · obnova dokončena.",
-                RestoreOutcome.RolledBack => "RolledBack · původní data byla obnovena.",
-                RestoreOutcome.Blocked => "Blocked · další zápisy jsou zablokované. Bod návratu zůstal zachován.",
-                _ => "Operace nevytvořila změny."
-            };
-            Report(outcome);
+                _work.Blocked = result.Outcome == RestoreOutcome.Blocked;
+                Report(RestorePresentation.Outcome(result).Detail);
+            }, RestorePresentation.Canceled);
         }
         catch (RestorePlanChangedException) { _input = null; Report("Vstup nebo úložiště se změnilo. Ověřte soubor a vytvořte nový náhled."); }
-        catch (OperationCanceledException) { Report("Obnova byla bezpečně ukončena po zrušení."); }
+        catch (OperationCanceledException) { Report(RestorePresentation.Canceled.Detail); }
         catch (Exception error) when (SettingsFiles.IsExpected(error)) { Report("Obnovu nebylo možné zahájit."); }
     }
 
     private void Report(string message)
     {
         _work.Status = message;
-        _status.Text = message;
         _work.Notify();
+        _status.Text = message;
     }
 
     private void RefreshControls()

@@ -1,5 +1,6 @@
 using Microsoft.VisualBasic.ApplicationServices;
 using RadimHub.Core;
+using RadimHub.Integration;
 using RadimHub.Modules.Rozcestnik;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.XmlFeedExplorer;
@@ -18,17 +19,30 @@ internal static class Program
 
     private sealed class ShellApplication : WindowsFormsApplicationBase
     {
+        private readonly HubPaths _paths = new();
+
         public ShellApplication()
         {
             IsSingleInstance = true;
         }
 
+        protected override bool OnStartup(StartupEventArgs e)
+        {
+            try { RecoveryStartup.CheckInactiveProduction(_paths); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                MessageBox.Show("Blocked · místní stav obnovy nelze bezpečně otevřít. RadimHub neotevřel žádné editory.",
+                    "Zotavení RadimHubu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+            return base.OnStartup(e);
+        }
+
         protected override void OnCreateMainForm()
         {
             var tasks = new TaskService();
-            var paths = new HubPaths();
-            var host = new ModuleHost([new RozcestnikModule(), new ImageConverterModule(), new XmlFeedExplorerModule(), new KalendarModule()], paths, tasks);
-            MainForm = new MainForm(host, tasks, new ShellSettingsStore(paths.ShellDirectory));
+            var host = new ModuleHost([new RozcestnikModule(), new ImageConverterModule(), new XmlFeedExplorerModule(), new KalendarModule()], _paths, tasks);
+            MainForm = new MainForm(host, tasks, new ShellSettingsStore(_paths.ShellDirectory));
         }
 
         protected override void OnStartupNextInstance(StartupNextInstanceEventArgs e)

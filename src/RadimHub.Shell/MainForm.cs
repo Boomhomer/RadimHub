@@ -145,7 +145,8 @@ public sealed class MainForm : Form
         _previousFocus = FocusedControl(this);
         if (_settings is null)
         {
-            _settings = new SettingsWorkspace(_host.Available, _tasks, _settingsAdapters, ChangeSettingsTheme) { Dock = DockStyle.Fill };
+            _settings = new SettingsWorkspace(_host.Available, _tasks, _settingsAdapters, ChangeSettingsTheme, RefreshStatus)
+                { Dock = DockStyle.Fill };
             _workspace.Controls.Add(_settings);
         }
         _settings.ApplyTheme(_theme);
@@ -212,7 +213,7 @@ public sealed class MainForm : Form
             last is null ? "Vše je připraveno k práci" : WorkSummary(last),
             details, jobs.Any(job => job.State == WorkState.Failed));
     }
-    private static string WorkSummary(WorkInfo job) => job.Name + ": " + (job.Error ?? job.State switch
+    private string WorkSummary(WorkInfo job) => job.Name + ": " + (_tasks.GetDetail(job.Id) ?? job.Error ?? job.State switch
     {
         WorkState.Running => job.Progress is double progress ? $"Probíhá {progress:P0}" : "Probíhá",
         WorkState.Completed => "Dokončeno", WorkState.Canceled => "Zrušeno", _ => "Chyba"

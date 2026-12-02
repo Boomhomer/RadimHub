@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><UseWindowsForms>false</UseWindowsForms></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../RadimHub.Core/RadimHub.Core.csproj" />
+    <ProjectReference Include="../RadimHub.Profiles/RadimHub.Profiles.csproj" />
+    <ProjectReference Include="../RadimHub.Restore/RadimHub.Restore.csproj" />
+  </ItemGroup>
+</Project>
