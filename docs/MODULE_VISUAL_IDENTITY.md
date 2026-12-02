@@ -134,6 +134,14 @@ tmavou variantou se mění dostupné odstíny jantarové, panel navigace použí
 neutrální ControlTokens a výsledek aktualizace používá barvy odpovídající jeho stavu.
 [Náhledy obou motivů](evidence/xml-feed-explorer-phase-f1/README.md)
 
+## Navazující modul Kalendář
+
+Motiv stolního kalendáře se spirálou (`CalendarArtwork`) má jednu geometrii
+pro Hero na domovské kartě, Background a Compact. Akcent je růžový (`#EE6AC8`,
+ve světlém motivu `#A81B86`) a zvýrazňuje jen vybraný den motivu, dnešek
+a fokus. Barevné značky druhů poznámek mají vlastní schválené odstíny a tvary.
+[Zadání a stav](KALENDAR.md)
+
 ## Společný sidebar F1.1
 
 `ModuleBrandHeader` zobrazuje jedinou ilustraci nad názvem modulu.

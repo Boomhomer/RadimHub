@@ -12,6 +12,7 @@ UI konstant. Aktuální stav (`main` po začlenění XML Feed Exploreru H3):
 | Rozcestník | 1.12.1 | `src/Modules/Rozcestnik/Rozcestnik.Module/CHANGELOG.md` |
 | Image Converter | 0.4.0 | `src/Modules/ImageConverter/ImageConverter.Module/CHANGELOG.md` |
 | XML Feed Explorer | 0.4.0 | `src/Modules/XmlFeedExplorer/CHANGELOG.md` |
+| Kalendář (větev `feature/kalendar`, nevydáno) | 0.1.0 | `src/Modules/Kalendar/CHANGELOG.md` |
 | RadimHub.ImageProcessing | 0.1.0 | `src/RadimHub.ImageProcessing/CHANGELOG.md` |
 | RadimHub.XmlProcessing, XmlFeeds, XmlWorker | 0.3.0 | vlastní `CHANGELOG.md` v projektu |
 

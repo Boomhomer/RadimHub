@@ -2,10 +2,13 @@
 
 Kořen je %LOCALAPPDATA%\\RadimHub.
 Shell používá Shell/settings.json (schéma 1). Moduly dostávají adresáře
-Modules/&lt;ID modulu&gt; (Rozcestnik, ImageConverter, XmlFeedExplorer), vytvářené
+Modules/&lt;ID modulu&gt; (Rozcestnik, ImageConverter, XmlFeedExplorer, Kalendar), vytvářené
 při inicializaci. XML Feed Explorer v něm drží SQLite katalog, snapshoty a
 indexy; popis je v [úložišti XML feedů](XML_FEED_STORAGE.md). Před prvním
 otevřením novější verze modulu katalog zazálohujte, migrace schématu je jednosměrná.
+Kalendář ukládá všechny poznámky do `Modules/Kalendar/calendar.json` (schéma 1)
+stejným bezpečným zápisem jako Shell: poškozený, neznámý nebo externě změněný
+soubor nepřepíše a zablokuje zápis. Zálohu a obnovu popisuje [Kalendář](KALENDAR.md).
 Poznámka Image Converteru je pouze v paměti. Rozcestník používá původní osobní soubor dle níže uvedené výjimky.
 
 Shell ukládá motiv, normální rozměry a polohu okna a příznak maximalizace.

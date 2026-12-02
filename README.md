@@ -10,6 +10,7 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 | Rozcestník | 1.12.1 | Integrovaný Rozcestník (zdroj 1.8.0), schéma 4, původní `links.json` |
 | Image Converter | 0.4.0 | Dávkový převod obrázků pro místní testování na Windows x64 |
 | XML Feed Explorer | 0.4.0 | Knihovna XML feedů, prohlížeč, mapování, hledání, analytika a export |
+| Kalendář | 0.1.0 | Týdenní poznámky s rychlým zápisem, přehledem na 14 dní a hledáním (vývoj na `feature/kalendar`) |
 
 Všechny moduly používají společnou vizuální identitu Hero / Background / Compact
 a sdílené ovládací prvky z `src/Shared/Controls`.
@@ -28,6 +29,11 @@ v izolovaném procesu `RadimHub.XmlWorker`. Postup vývoje popisuje
 [H3](docs/XML_FEED_EXPLORER_PHASE_H3.md). Verze 0.4.0 převádí katalog
 na schéma v12, které starší sestavení neotevře. Před prvním spuštěním
 nového sestavení zazálohujte `%LOCALAPPDATA%\RadimHub\Modules\XmlFeedExplorer`.
+
+**Kalendář** nahrazuje papírový týdenní kalendář: klik do dne, text, Enter.
+Poznámky mají druh (Volno, Home office, Lékař, Jiné), mohou trvat více dní
+a ukládají se do jediného souboru `calendar.json`.
+[Návod, zadání a stav](docs/KALENDAR.md)
 
 ## Spuštění
 Vyžaduje Windows a .NET 10 SDK:
@@ -128,7 +134,7 @@ V etapě E1 měl modul verzi 0.1.0.
 Nastavení mění motiv; geometrie okna se ukládá při ukončení. O aplikaci ukazuje verze všech komponent.
 
 Struktura: `src/RadimHub.Shell`, `src/RadimHub.Core`, `src/RadimHub.Contracts`,
-`src/Shared/{Controls,VisualIdentity}`, `src/Modules/{Rozcestnik,ImageConverter,XmlFeedExplorer}`,
+`src/Shared/{Controls,VisualIdentity}`, `src/Modules/{Rozcestnik,ImageConverter,XmlFeedExplorer,Kalendar}`,
 knihovny `src/RadimHub.{ImageProcessing,ImageDownloading,FileNaming,XmlProcessing,XmlFeeds}`,
 izolovaný proces `src/RadimHub.XmlWorker`, testy v `tests/`, dále `docs`, `tools` a `assets`.
 Viz dokumentace architektury, verzování, úložiště a roadmapy v `docs`.
