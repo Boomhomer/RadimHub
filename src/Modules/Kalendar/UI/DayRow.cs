@@ -12,21 +12,29 @@ internal sealed class NoteLine : Control
 
     public NoteLine(CalendarNote note, DateOnly day)
     {
-        Note = note;
-        Day = day;
         SetStyle(ControlStyles.Selectable | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         TabStop = false;
-        Name = "Note_" + note.Id.ToString("N");
         AccessibleRole = AccessibleRole.ListItem;
-        string range = note.IsMultiDay ? ", " + DateText.NoteRange(note.From, note.To) : "";
-        AccessibleName = $"{NoteRules.Label(note.Kind)}: {note.Text}{range}";
         AccessibleDescription = "Enter upraví, Delete smaže, Shift+F10 otevře nabídku.";
         Cursor = Cursors.Hand;
+        Assign(note, day);
     }
 
-    public CalendarNote Note { get; }
-    public DateOnly Day { get; }
+    public CalendarNote Note { get; private set; } = null!;
+    public DateOnly Day { get; private set; }
+
+    /// <summary>Znovupoužití prvku pro jinou poznámku: vytváření oken je s tisíci poznámek drahé.</summary>
+    [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(Note))]
+    public void Assign(CalendarNote note, DateOnly day)
+    {
+        Note = note;
+        Day = day;
+        Name = "Note_" + note.Id.ToString("N");
+        string range = note.IsMultiDay ? ", " + DateText.NoteRange(note.From, note.To) : "";
+        AccessibleName = $"{NoteRules.Label(note.Kind)}: {note.Text}{range}";
+        Invalidate();
+    }
     public string ToolTipText => NoteRules.Label(Note.Kind) + " (" + KalendarPalette.Shape(Note.Kind) + ")" +
         (Note.IsMultiDay ? " · " + DateText.NoteRange(Note.From, Note.To) : "");
 
@@ -108,7 +116,12 @@ internal sealed class DayRow : Control
     public IReadOnlyList<NoteLine> Lines => _lines;
     public bool Weekend => CzechCalendar.IsWeekend(Day);
     public event EventHandler? AddRequested;
+    /// <summary>Nový prvek poznámky: vlastník na něj jednou připojí obsluhu událostí.</summary>
     public event EventHandler<NoteLine>? NoteCreated;
+    /// <summary>Prvek dostal poznámku (nový i znovu použitý), například pro aktualizaci tooltipu.</summary>
+    public event EventHandler<NoteLine>? NoteBound;
+    /// <summary>Prvek se odstraní a uvolní.</summary>
+    public event EventHandler<NoteLine>? NoteRemoved;
 
     public int HeaderWidth => LogicalToDeviceUnits(Width < LogicalToDeviceUnits(640) ? 128 : 168);
     private int LineHeight => LogicalToDeviceUnits(30);
@@ -124,15 +137,33 @@ internal sealed class DayRow : Control
     {
         SuspendLayout();
         Day = day; IsToday = today; Holiday = CzechCalendar.HolidayName(day);
-        foreach (NoteLine line in _lines) { Controls.Remove(line); line.Dispose(); }
-        _lines.Clear();
+        int count = 0;
         foreach (CalendarNote note in notes)
         {
-            var line = new NoteLine(note, day);
-            line.ApplyTheme(_tokens, _dark, _font);
-            _lines.Add(line);
-            Controls.Add(line);
-            NoteCreated?.Invoke(this, line);
+            NoteLine line;
+            if (count < _lines.Count)
+            {
+                line = _lines[count];
+                line.Assign(note, day);
+            }
+            else
+            {
+                line = new NoteLine(note, day);
+                line.ApplyTheme(_tokens, _dark, _font);
+                _lines.Add(line);
+                Controls.Add(line);
+                NoteCreated?.Invoke(this, line);
+            }
+            NoteBound?.Invoke(this, line);
+            count++;
+        }
+        for (int i = _lines.Count - 1; i >= count; i--)
+        {
+            NoteLine line = _lines[i];
+            _lines.RemoveAt(i);
+            NoteRemoved?.Invoke(this, line);
+            Controls.Remove(line);
+            line.Dispose();
         }
         AttachEditor(editor, editorNote);
         UpdateAccessibleName();

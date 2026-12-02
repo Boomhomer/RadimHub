@@ -77,6 +77,8 @@ internal sealed class KalendarWorkspace : UserControl
             row.SetFonts(_font, _bold, _small);
             row.AddRequested += (_, _) => Post(() => OpenNew(row.Day));
             row.NoteCreated += (_, line) => WireLine(line);
+            row.NoteBound += (_, line) => UpdateTip(line);
+            row.NoteRemoved += (_, line) => { _tips.SetToolTip(line, null); _lineTips.Remove(line); };
             row.KeyDown += (_, e) => OnItemKey(row, e);
             _rows[i] = row;
             _days.Controls.Add(row);
@@ -242,12 +244,22 @@ internal sealed class KalendarWorkspace : UserControl
     private void WireLine(NoteLine line)
     {
         line.ContextMenuStrip = _menu;
-        _tips.SetToolTip(line, line.ToolTipText);
         line.MouseDown += (_, e) =>
         {
             if (e.Button == MouseButtons.Left) { Guid id = line.Note.Id; DateOnly day = line.Day; Post(() => OpenEdit(id, day)); }
         };
         line.KeyDown += (_, e) => OnItemKey(line, e);
+    }
+
+    // Tooltip se mění jen při jiném textu; opakované SetToolTip u stovek prvků zdržuje změnu týdne.
+    private readonly Dictionary<NoteLine, string> _lineTips = [];
+
+    private void UpdateTip(NoteLine line)
+    {
+        string text = line.ToolTipText;
+        if (_lineTips.TryGetValue(line, out string? current) && current == text) return;
+        _lineTips[line] = text;
+        _tips.SetToolTip(line, text);
     }
 
     // ---- vykreslení týdne -------------------------------------------------------------
@@ -263,7 +275,6 @@ internal sealed class KalendarWorkspace : UserControl
         for (int i = 0; i < 7; i++)
         {
             DateOnly day = Week.Monday.AddDays(i);
-            foreach (NoteLine old in _rows[i].Lines) _tips.SetToolTip(old, null);
             bool host = _editor.Active && _editor.HostDay == day;
             _rows[i].Bind(day, week.Where(n => n.Covers(day)), day == Today, host ? _editor : null, host ? _editor.NoteId : null);
             _rows[i].ApplyTheme(_tokens, _dark);
@@ -316,18 +327,33 @@ internal sealed class KalendarWorkspace : UserControl
         _searchDelay.Tick += (_, _) => { _searchDelay.Stop(); RunSearch(); };
     }
 
+    // Přehled se přestaví jen při změně dat nebo dne. Změna týdne ho nemění
+    // a nezměněné položky se znovu použijí (s tisíci poznámek je vytváření prvků drahé).
+    private CalendarDocument? _upcomingDocument;
+    private DateOnly _upcomingToday;
+
     private void RefreshSidebar()
     {
         _month.Today = Today;
         _month.ShownWeek = Week;
+        if (ReferenceEquals(_upcomingDocument, _book.Document) && _upcomingToday == Today) return;
+        _upcomingDocument = _book.Document;
+        _upcomingToday = Today;
         RefreshMonthMarks();
         IReadOnlyList<CalendarNote> notes = CalendarQueries.Upcoming(_book.Document, Today);
+        Dictionary<Guid, NoteItem> previous = _upcoming.ToDictionary(i => i.Note.Id);
+        var next = new List<NoteItem>(notes.Count);
         _sidebarBody.SuspendLayout();
-        foreach (NoteItem old in _upcoming) { _sidebarBody.Controls.Remove(old); old.Dispose(); }
-        _upcoming.Clear();
         foreach (CalendarNote note in notes)
         {
-            var item = NewItem(note, UpcomingLabel(note), "Upcoming_" + note.Id.ToString("N"), _upcoming);
+            string label = UpcomingLabel(note);
+            if (previous.Remove(note.Id, out NoteItem? item) && item.Note == note && item.DateLabel == label)
+            {
+                next.Add(item);
+                continue;
+            }
+            if (item != null) DropItem(item, _sidebarBody);
+            item = NewItem(note, label, "Upcoming_" + note.Id.ToString("N"), _upcoming);
             item.Activated += (_, _) =>
             {
                 DateOnly day = note.From < Today ? Today : note.From;
@@ -335,9 +361,22 @@ internal sealed class KalendarWorkspace : UserControl
                 Post(() => { if (ShowWeek(IsoWeek.Of(day))) FocusNote(id, day); });
             };
             _sidebarBody.Controls.Add(item);
+            next.Add(item);
         }
+        foreach (NoteItem stale in previous.Values) DropItem(stale, _sidebarBody);
+        _upcoming.Clear();
+        _upcoming.AddRange(next);
+        int first = _sidebarBody.Controls.GetChildIndex(_upcomingEmpty) + 1;
+        for (int i = 0; i < next.Count; i++) _sidebarBody.Controls.SetChildIndex(next[i], first + i);
         _upcomingEmpty.Visible = notes.Count == 0;
         _sidebarBody.ResumeLayout(true);
+    }
+
+    private void DropItem(NoteItem item, Control parent)
+    {
+        _tips.SetToolTip(item, null);
+        parent.Controls.Remove(item);
+        item.Dispose();
     }
 
     private void RefreshMonthMarks()
@@ -356,7 +395,6 @@ internal sealed class KalendarWorkspace : UserControl
             if (index >= 0 && index < list.Count) list[index].Focus();
             else if (index < 0 && ReferenceEquals(list, _resultItems)) _search.Focus();
         };
-        list.Add(item);
         return item;
     }
 
@@ -382,7 +420,7 @@ internal sealed class KalendarWorkspace : UserControl
     {
         _searchDelay.Stop();
         string query = _search.Text;
-        foreach (NoteItem old in _resultItems) { _tips.SetToolTip(old, null); _results.Controls.Remove(old); old.Dispose(); }
+        foreach (NoteItem old in _resultItems) DropItem(old, _results);
         _resultItems.Clear();
         if (string.IsNullOrWhiteSpace(query))
         {
@@ -404,6 +442,7 @@ internal sealed class KalendarWorkspace : UserControl
             string date = note.IsMultiDay ? DateText.Range(note.From, note.To)
                 : DateText.Czech.DateTimeFormat.AbbreviatedDayNames[(int)note.From.DayOfWeek] + " " + DateText.Full(note.From);
             var item = NewItem(note, date, "Result_" + note.Id.ToString("N"), _resultItems);
+            _resultItems.Add(item);
             item.Activated += (_, _) => { CalendarNote target = note; Post(() => OpenResult(target)); };
             _results.Controls.Add(item);
         }

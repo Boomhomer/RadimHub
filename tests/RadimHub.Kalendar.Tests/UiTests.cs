@@ -33,6 +33,7 @@ internal static partial class UiTests
         run("UI: day grows with notes, weekend rows are lower, holiday shown", Layout);
         run("UI: marker and text contrast on rows, hover and selection", Contrast);
         RegisterOverview(run);
+        RegisterFinal(run, screenshots);
         if (screenshots != null) run("UI: screenshots in both themes", () => Screenshots(screenshots));
     }
 
