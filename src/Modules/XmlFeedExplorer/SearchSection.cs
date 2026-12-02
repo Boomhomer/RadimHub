@@ -75,7 +75,7 @@ internal sealed partial class SearchSection : ExplorerSectionView
 
     public SearchSection(ExplorerOperations operations,CancellationToken lifetime,Action<GenerationIdentity,string,long> openViewer,
         Action<HistoryProductSeed>? openHistory=null)
-        :base("Vyhledávání","Záznamy z připnutých indexových generací.",fill:true)
+        :base("Vyhledávání","Hledání záznamů v indexovaných feedech.",fill:true)
     {
         _operations=operations;
         _lifetime=lifetime;

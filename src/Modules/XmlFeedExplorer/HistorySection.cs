@@ -57,11 +57,11 @@ internal sealed partial class HistorySection : ExplorerSectionView
             [new("Před",58,x=>N(x.Before),x=>x.Before),new("Po",58,x=>N(x.After),x=>x.After)];
         results=new(prefix+"Results",values?"Historické změny hodnot":"Historické změny sortimentu",x=>ResultId(x.Cursor),
             [new(values?"Sortiment":"Změna",139,x=>State(x.State)),new("Identita",165,x=>x.Identity),new("Název",205,x=>x.Name??"—"),
-             new("Zdroj názvu",109,x=>x.NameGeneration?.ToString()[..8]??"—"),..countColumns,new("Pokrytí",106,x=>x.Complete?"Úplné":"Omezené"),
+             new("Zdroj názvu",109,x=>x.NameGeneration?.ToString()[..8]??"—",Technical:true),..countColumns,new("Pokrytí",106,x=>x.Complete?"Úplné":"Omezené"),
              new("Shoda",146,x=>x.Conditional?"Podmíněná":Compatibility(session?.Summary.Compatibility??HistoryIdentityCompatibility.Unknown))]);
         members=new(prefix+"Members","Všechny odpovídající záznamy",x=>MemberId(x.Cursor),
             [new("Strana",100,x=>session?.Sources[0].Generation.Id==x.Record.Identity.GenerationId?"Výchozí":"Cílová"),
-             new("Generace",130,x=>x.Record.Identity.GenerationId.ToString()[..8]),
+             new("Generace",130,x=>x.Record.Identity.GenerationId.ToString()[..8],Technical:true),
              new("Záznam",78,x=>N(x.Record.Ordinal),x=>x.Record.Ordinal),new("Původní identifikátory",294,x=>string.Join(" · ",x.OriginalIdentifiers)),
              new("Klíč",158,x=>x.Repeated?"Opakovaná stejná hodnota":x.KeyStatus switch
              {
@@ -69,15 +69,16 @@ internal sealed partial class HistorySection : ExplorerSectionView
                  HistoryKeyStatus.Limited=>"Omezená hodnota",_=>"Nedostupný v indexu"
              })]);
         coverage=new(prefix+"Coverage","Pokrytí a původ identit",x=>x.Generation.Id,
-            [new("Generace",116,x=>x.Generation.Id.ToString()[..8]),new("Stav",132,x=>HistorySelectionDialog.Kind(x.Generation.Kind)),
+            [new("Akvizice",130,x=>HistorySelectionDialog.When(x.Generation.Acquired),x=>x.Generation.Acquired),new("Stav",132,x=>HistorySelectionDialog.Kind(x.Generation.Kind)),
              new("Čtení",106,x=>x.Exhausted?"Dokončeno":x.Searchable?"Částečné":"Bez záznamové cesty"),
              new("Záznamy",81,x=>N(x.Scanned),x=>x.Scanned),new("Chybí klíč",86,x=>N(x.Missing),x=>x.Missing),
              new("Více hodnot",95,x=>N(x.Ambiguous),x=>x.Ambiguous),new("Omezené",87,x=>N(x.Limited),x=>x.Limited),
              new("Opakování",86,x=>N(x.Repeated),x=>x.Repeated),new("Pole",445,x=>string.Join(" · ",x.Fields.Select(f=>
-                 (selection?.Schema.Fields.FirstOrDefault(s=>s.Id==f.Key)?.Name??f.Key.ToString())+" – "+FieldCoverage(f.Value))))]);
-        ExplorerUi.ColumnKeys(results,"status","identity","name","name-origin",values?"changes":"before",values?"uncertain":"after","coverage","identity-match");
-        ExplorerUi.ColumnKeys(members,"side","generation","ordinal","original","status");
-        ExplorerUi.ColumnKeys(coverage,"generation","state","scan","records","missing","ambiguous","limited","repeated","fields");
+                 (selection?.Schema.Fields.FirstOrDefault(s=>s.Id==f.Key)?.Name??f.Key.ToString())+" – "+FieldCoverage(f.Value)))),
+             new("Generace",116,x=>x.Generation.Id.ToString()[..8],Technical:true)]);
+        ExplorerUi.ColumnKeys(results,"status","identity","name","name-origin-id",values?"changes":"before",values?"uncertain":"after","coverage","identity-match");
+        ExplorerUi.ColumnKeys(members,"side","generation-id","ordinal","original","status");
+        ExplorerUi.ColumnKeys(coverage,"acquired","state","scan","records","missing","ambiguous","limited","repeated","fields","generation-id");
 
         var actions=ExplorerUi.Actions();
         configure=Add(actions,values?"Generace, identita a pole…":"Feed, generace a klíč…",prefix+"Scope",values?200:171,()=>Begin(Configure));
@@ -192,7 +193,7 @@ internal sealed partial class HistorySection : ExplorerSectionView
         selection=new(selected,library,schema);
         preferences=new(selected.Feed,selected.Identity,selected.IncludeCandidates,selected.Values);
         PreferencesChanged?.Invoke(this,EventArgs.Empty);
-        scope.Text=$"{library.Feeds.First(f=>f.Id==selected.Feed).Name}   ·   {Short(selected.Before)} → {Short(selected.After)}   ·   "+
+        scope.Text=$"{library.Feeds.First(f=>f.Id==selected.Feed).Name}   ·   {window.PairText}   ·   "+
             string.Join(" + ",selected.Identity.Fields.Select(id=>schema.Fields.First(f=>f.Id==id).Name))+
             (selected.Values is {} options?$"   ·   {options.Fields.Length} sledovaných polí":"");
         status.Text="Výběr připraven.";
@@ -214,7 +215,7 @@ internal sealed partial class HistorySection : ExplorerSectionView
             if(!stopping && !token.IsCancellationRequested)
                 status.Text=s switch
                 {
-                    ComparisonStage.Scope=>"Připínám obě generace…",
+                    ComparisonStage.Scope=>"Připravuji obě generace…",
                     ComparisonStage.Identities=>"Načítám indexované identifikátory…",
                     ComparisonStage.Values=>valueMode?"Porovnávám historické hodnoty…":"Porovnávám historické identity…",
                     ComparisonStage.Results=>"Připravuji výsledky…",_=>status.Text

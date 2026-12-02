@@ -81,12 +81,18 @@ public static partial class StartupHook
             var members=Grid(_screen,"HistoryMembers");
             await Until(()=>HasRow(members,0,"Výchozí") && Available(_screen,"HistoryOpenRecord"),"exact old member");
             await CapturePolish(app,"04-odebrana-identita");
+            Check(!members.Columns["generation-id"]!.Visible && members.Columns["side"]!.Visible,"generation id is a hidden technical column");
             SelectRow(members,0);
             await DriveModal(_screen,"HistoryOpenRecord","HistoryRecordWindow",async window=>
             {
                 SelectTab(window,"SearchRecordTabs","Zdroj");
-                await Until(()=>Find<TextBox>(window,"SearchOriginText").Text.Contains(prepared.Before.ToString(),StringComparison.Ordinal),
+                var origin=Find<TextBox>(window,"SearchOriginText");
+                await Until(()=>origin.Text.Contains(prepared.Before.ToString(),StringComparison.Ordinal),
                     "old member detail uses selected generation");
+                int details=origin.Text.IndexOf("Podrobnosti",StringComparison.Ordinal);
+                Check(details>0 && origin.Text.IndexOf(prepared.Before.ToString(),StringComparison.Ordinal)>details &&
+                    origin.Text.IndexOf("Získáno",StringComparison.Ordinal)<details,"identifiers sit under Podrobnosti below readable origin");
+                await CapturePolish(window,"04b-zdroj-podrobnosti");
                 Click(window,"HistoryRecordClose");
             });
             await ChooseHistoryPair("HistoryScope",prepared.Old,prepared.After);

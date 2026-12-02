@@ -161,7 +161,7 @@ internal sealed class QualitySection : ExplorerSectionView
 
     internal QualitySection(ExplorerOperations operations,CancellationToken lifetime,Action<GenerationIdentity,string,long> viewer,bool duplicates,
         Func<string?> loadRules,Action<string> saveRules)
-        :base(duplicates?"Duplicity":"Kvalita dat",duplicates?"Skupiny záznamů se stejným identifikačním klíčem":"Kontrola hodnot v připnutých generacích",fill:true)
+        :base(duplicates?"Duplicity":"Kvalita dat",duplicates?"Skupiny záznamů se stejným identifikačním klíčem":"Kontrola hodnot v indexovaných feedech",fill:true)
     {
         this.operations=operations;this.lifetime=lifetime;this.duplicates=duplicates;openViewer=viewer;
         this.loadRules=loadRules;this.saveRules=saveRules;
@@ -182,12 +182,12 @@ internal sealed class QualitySection : ExplorerSectionView
         members=new(prefix+"Members","Konkrétní záznamy ve skupině",r=>Id(r.Cursor),
             [new("Feed",161,r=>r.FeedName),new("Identita",158,r=>r.Record.Identity??"—"),
              new("Původní identifikátory",242,r=>Evidence(r.Record.OriginalIdentifiers,r.Record.IdentifierCoverage)),new("Výskyt",80,r=>N(r.Record.Occurrence),r=>r.Record.Occurrence),
-             new("Generace",97,r=>r.Record.Record.Identity.GenerationId.ToString()[..8])]);
+             new("Generace",97,r=>r.Record.Record.Identity.GenerationId.ToString()[..8],Technical:true)]);
         ExplorerColumn<QualitySource>[] identityCoverage=duplicates?
             [new("Chybí klíč",82,r=>N(r.MissingKey),r=>r.MissingKey),new("Více klíčů",82,r=>N(r.AmbiguousKey),r=>r.AmbiguousKey),
              new("Opakování",83,r=>N(r.RepeatedIdentifier),r=>r.RepeatedIdentifier),new("Neúplný klíč",93,r=>N(r.LimitedKey),r=>r.LimitedKey)]:
             [new("Indexovaná pole",120,r=>N(r.Fields.Count(x=>x.Value==QualityFieldCoverage.Indexed))+" / "+N(r.Fields.Count))];
-        coverage=new(prefix+"Coverage","Pokrytí připnutých generací",r=>r.Feed,
+        coverage=new(prefix+"Coverage","Pokrytí kontrolovaných feedů",r=>r.Feed,
             [new("Feed",184,r=>r.Name),new("Stav čtení",169,r=>r.Exhausted?"Dokončeno":r.Searchable?"Částečné":"Bez záznamového indexu"),
              new("Záznamy",79,r=>N(r.Records),r=>r.Records),..identityCoverage,new("Omezení polí a generace",duplicates?390:602,Coverage)]);
         aggregates=new(prefix+"Breakdown","Souhrn kontrol",_=>Guid.NewGuid(),
@@ -201,7 +201,7 @@ internal sealed class QualitySection : ExplorerSectionView
              new("Nevyhodn. vynechané",148,r=>N(r.Availability?.OmittedUnavailable??0))]);
         ExplorerUi.ColumnKeys(groups,"identity","feed","records","feeds","coverage");
         ExplorerUi.ColumnKeys(findings,"certainty","severity","identity","feed","rule","field","reason","original","interpreted");
-        ExplorerUi.ColumnKeys(members,"feed","identity","original","occurrence","generation");
+        ExplorerUi.ColumnKeys(members,"feed","identity","original","occurrence","generation-id");
         ExplorerUi.ColumnKeys(coverage,duplicates?["feed","status","records","missing","ambiguous","repeat","limited","details"]:
             ["feed","status","records","fields","details"]);
         ExplorerUi.ColumnKeys(aggregates,"label","coverage","evaluated","passed","findings","stored","omitted","conditional","unavailable",
@@ -246,7 +246,7 @@ internal sealed class QualitySection : ExplorerSectionView
         GridPaging.LoadOnScroll(groups,More);GridPaging.LoadOnScroll(findings,More);
         GridPaging.LoadOnScroll(members,()=>{if(memberCursor is long cursor && group!=null && Live()) Begin(ct=>ReadMembers(cursor,ct));});
 
-        pages=MappingTabs(prefix+"Results","Výsledky a pokrytí analytické relace");
+        pages=MappingTabs(prefix+"Results","Výsledky a pokrytí");
         pages.TabPages.Add(ExplorerUi.Tab(duplicates?"Skupiny":"Nálezy",duplicates?groups:findings));
         if(duplicates) pages.TabPages.Add(ExplorerUi.Tab("Identita záznamů",findings));
         pages.TabPages.Add(ExplorerUi.Tab("Pokrytí",coverage));
@@ -389,7 +389,7 @@ internal sealed class QualitySection : ExplorerSectionView
             if(stopping || token.IsCancellationRequested) return;
             status.Text=s switch
             {
-                ComparisonStage.Scope=>"Připínám vybrané generace…",ComparisonStage.Identities=>"Čtu indexované hodnoty a vyhodnocuji pravidla…",
+                ComparisonStage.Scope=>"Připravuji vybraná data…",ComparisonStage.Identities=>"Čtu indexované hodnoty a vyhodnocuji pravidla…",
                 ComparisonStage.Values=>"Sestavuji skupiny shodných identit…",ComparisonStage.Results=>"Počítám souhrny…",_=>status.Text
             };
         });
@@ -470,7 +470,7 @@ internal sealed class QualitySection : ExplorerSectionView
             detail.Text=show?"Vyberte skupinu duplicit.":"Vyberte nález.";
             if(!show && findings.TryItemAt(0,out var finding)) ShowFinding(finding);
         }
-        status.Text=$"Načtené položky: {N(loaded)}"+(available is long total?$" · {N(total)} dostupných po filtrování":"")+
+        status.Text=$"Načtené položky: {N(loaded)}"+(available is long total?$" · dostupné po filtrování: {N(total)}":"")+
             (resultNext!=null?" · další se načtou při posunu":"")+
             (run.Summary.InputLimit is string input?" · Neúplné vstupy ("+Limit(input)+")":"")+
             (run.Summary.ResultLimit is string result?" · Neúplný přehled ("+Limit(result)+")":"");
@@ -528,7 +528,7 @@ internal sealed class QualitySection : ExplorerSectionView
     private void ShowFinding(QualityFinding item)
     {
         detail.Text=$"{item.RuleName} · {Certainty(item.Certainty)} · {Code(item.Code)}"+
-            (item.Record is {} entry?$"   ·   Generace {entry.Record.Identity.GenerationId.ToString()[..8]}, záznam {N(entry.Record.Ordinal)}":"")+
+            (item.Record is {} entry?$"   ·   Záznam {N(entry.Record.Ordinal)}":"")+
             $"\nPůvodní {Evidence(item.Original,item.OriginalCoverage,150)}   ·   Interpretovaná {Evidence(item.Interpreted,item.InterpretedCoverage,150)}"+
             (item.Expected is {} expected?"   ·   Podmínka "+QualityDialogs.Expected(expected):"")+
             (item.Context is {Length:>0} context?"   ·   "+ViewerPresentation.Short(Join(context.Select(ContextText).ToArray()),180):"");
@@ -559,7 +559,7 @@ internal sealed class QualitySection : ExplorerSectionView
         if(source.Origin==null) notes.Insert(0,"Generace chybí");
         else
         {
-            notes.Insert(0,"Generace "+source.Origin.Identity.GenerationId.ToString()[..8]);
+            notes.Insert(0,source.Origin.Acquired is {} acquired?"Získáno "+FeedText.Date(acquired):"Doba získání neznámá");
             if(source.Older) notes.Add("Starší snapshot");
             if(source.Candidate || source.Review) notes.Add("Novější generace nebo čeká na prověření");
         }

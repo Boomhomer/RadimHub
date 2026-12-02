@@ -101,6 +101,16 @@ internal static class FeedText
     public static bool HasUsableSource(IEnumerable<Source> sources, bool fallback) => (fallback ? sources : sources.Take(1)).Any(source =>
         !source.ApprovalRequired && ((source.Auth == Authentication.None && !source.PrivateQuery) || source.SecretId is not null));
 
+    /// <summary>Čitelný název režimu indexu pro stavové a detailní texty.</summary>
+    public static string Index(IndexMode mode) => mode switch
+    {
+        IndexMode.Structural => "Jen struktura",
+        IndexMode.Selective => "Vybrané cesty",
+        IndexMode.Semantic => "Podle mapování",
+        IndexMode.Full => "Úplný",
+        _ => Unknown
+    };
+
     public static string Date(DateTimeOffset? value, string fallback = Never) =>
         value?.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) ?? fallback;
 

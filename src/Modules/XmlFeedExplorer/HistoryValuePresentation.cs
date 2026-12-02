@@ -98,14 +98,18 @@ internal static class HistoryValuePresentation
     internal static string SideSummary(HistoryValueSide side)
     {
         var g=side.Generation;
-        return $"Generace {g.Id}\r\nAkvizice {HistorySelectionDialog.When(g.Acquired)} · {g.Index.Identity.AcquisitionId?.ToString()??"—"}\r\n"+
-            $"Indexace {HistorySelectionDialog.When(g.Index.Created)} · aktivace {HistorySelectionDialog.When(g.Index.Activated)}\r\n"+
-            $"Mapovací revize {g.Index.Identity.RevisionId?.ToString()??"—"} · {g.Index.Definition.Mode}\r\n"+
+        // Nahoře hodnota a její původ srozumitelně; identifikátory pro dohledání jsou pod „Podrobnosti“.
+        return $"Získáno {HistorySelectionDialog.When(g.Acquired)} · indexace {HistorySelectionDialog.When(g.Index.Created)}"+
+            $" · aktivace {HistorySelectionDialog.When(g.Index.Activated)}\r\n"+
             $"Původní {Evidence(side.Original,side.OriginalCoverage)}\r\n"+
             $"Interpretovaná {SideValues(side)}\r\nJednotka {side.Cell.Unit??"—"} · {Provenance(side.Units)}\r\n"+
             $"Cenový základ {(side.PriceBasis==null?"—":string.Join(" / ",side.PriceBasis))}\r\n"+
             $"Diagnostika {Diagnostic(side.Cell.Diagnostic)}"+
             (side.Cell.Conditional?" · Podmíněná hodnota":"")+
-            (g.SnapshotAvailable?"":"\r\nPůvodní snapshot není dostupný. Lze otevřít indexovaný záznam.");
+            (g.SnapshotAvailable?"":"\r\nPůvodní XML už není uložené. Lze otevřít indexovaný záznam.")+
+            "\r\n\r\nPodrobnosti\r\n"+
+            $"Režim indexu {FeedText.Index(g.Index.Definition.Mode)}\r\n"+
+            $"Generace {g.Id}\r\nAkvizice {g.Index.Identity.AcquisitionId?.ToString()??"—"}\r\n"+
+            $"Mapovací revize {g.Index.Identity.RevisionId?.ToString()??"—"}";
     }
 }

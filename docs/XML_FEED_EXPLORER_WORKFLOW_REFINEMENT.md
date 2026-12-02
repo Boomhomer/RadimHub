@@ -159,13 +159,13 @@ XML-08 je již hotové.
   `block3-product-card-history-light.png` (hlavní panel, světlý motiv), `block3-timeline-direct-ean.png`.
 - Verze: při vydání nová funkce → `MINOR` u XML Feed Exploreru (součást stejného vydání jako blok 2).
 
-### Blok 4 – jednotné ovládání analýz a detailů (rozpracováno)
+### Blok 4 – jednotné ovládání analýz a detailů (dokončeno)
 
 Blok je rozdělen na tři části s vlastním commitem:
 
 - 4a – sdílené ovládání tabulek, „Zrušit“ jen během běhu, bez „Ukončit relaci“ (dokončeno),
 - 4b – dočítání při posunu místo stránkování Zpět/Další (dokončeno),
-- 4c – technické údaje pod „Podrobnosti“ a lidské stavové řádky (zbývá).
+- 4c – technické údaje pod „Podrobnosti“ a lidské stavové řádky (dokončeno).
 
 #### 4a – sdílené ovládání tabulek (dokončeno)
 
@@ -257,9 +257,63 @@ Blok je rozdělen na tři části s vlastním commitem:
   mají tvar „Načtené položky: N“, aby nevznikaly chybné tvary typu „1 položek“.
 - Verze: při vydání vylepšení ovládání → součást `MINOR` vydání XML Feed Exploreru.
 
+#### 4c – technické údaje pod „Podrobnosti“ (dokončeno)
+
+- **Technické sloupce jsou skryté.** `ExplorerColumn` má příznak `Technical`. Takový sloupec je ve
+  výchozím stavu skrytý a zapne se v nabídce záhlaví sloupců (pravé tlačítko na záhlaví), kde ho
+  „Výchozí sloupce“ zase skryje. Jde o zkrácené identifikátory generací:
+  - Historie sortimentu a hodnot: „Zdroj názvu“ u identit a „Generace“ u doložených záznamů. V Pokrytí
+    je prvním sloupcem čitelný čas „Akvizice“, identifikátor generace je skrytý sloupec na konci;
+  - Porovnání feedů: „Generace“ v Přítomnosti a v Záznamech (obě tabulky nově mají pojmenované sloupce,
+    takže jdou zapnout);
+  - Duplicity a Kvalita dat: „Generace“ u členů skupiny;
+  - časová historie produktu: „Generace“ u hodnot i akvizic.
+  Technické sloupce mají nové klíče (`generation-id`, `name-origin-id`), takže dřív uložené rozložení
+  je znovu nezobrazí.
+- **Detaily.**
+  - Detail záznamu, záložka Zdroj: nahoře feed, skupiny, kdy byla data získána, zda jde o aktuální, nebo
+    starší stažení, revize mapování, výskyt, cesta a nalezené pole. Pod nadpisem „Podrobnosti“ režim
+    indexu, pořadí v indexu, identifikátory akvizice, generace a revize, SHA-256 a ID pole.
+  - Důkazy změny v Historii hodnot a v časové historii: nahoře časy a hodnoty, identifikátory
+    a režim indexu pod „Podrobnosti“.
+  - Řádek rozsahu Historie sortimentu a hodnot: dvojice generací podle času získání
+    („11.11.2026 9:00 → 20.11.2026 9:00“) místo zkrácených identifikátorů.
+  - Detail události ve Strukturálních změnách: pozorování s časem získání a pozorování, identifikátory
+    struktur a akvizic pod „Podrobnosti“.
+  - Nález v Kvalitě dat ukazuje jen číslo záznamu bez identifikátoru generace. Poznámka pokrytí
+    v Duplicitách a Kvalitě říká „Získáno …“ místo zkráceného identifikátoru.
+  - Okno kandidátů v Obohacování: stav hodnoty srozumitelně (stejný text jako v Porovnání), bez sloupců
+    „Podmíněná“ (True/False) a „Generace“. Původ kandidáta ukáže „Otevřít záznam“.
+  - Režim indexu má všude český název (Jen struktura, Vybrané cesty, Podle mapování, Úplný), včetně
+    detailu feedu a výběru generací v Historii.
+- **Stavové a průběhové řádky.** Bez „připínání generací“, „relací“ a „ochrany výsledků“:
+  - „Připravuji rozsah…“, „Připravuji vybraná data…“, „Prohledávám indexy feedů…“;
+  - Vyhledávání: „prohledané feedy: 2 z 3 · neúplné pokrytí, bez indexu: 1“, vypršení „Platnost
+    výsledků vypršela…“;
+  - Obohacování: bez „konkrétní generace zůstávají připnuté“, limit výsledku česky; rozsah exportu
+    a obrázků „Celý výsledek dohledání“ místo „Celá analytická relace“;
+  - Porovnání: „filtr platí pro celý výsledek, seřazeno podle identity“.
+- Relace analýz se uvolňují samy (od 4a). Mimo rozsah zůstaly technické přehledy, kde je identifikátor
+  hlavním obsahem: auditní okno pokusu, historie akvizic a generací v detailu feedu, výběr generací
+  v nastavení Historie a mapovací editor (hash snapshotu). Detail feedu se bude upravovat v bloku 5.
+- Změna je jen v modulu (a v testovacím háku).
+- Testy (nově naměřené, Release, sestavení celého `RadimHub.slnx` bez varování):
+  - G3 nově ověřuje, že identifikátor generace u doložených záznamů je skrytý technický sloupec a že
+    v záložce Zdroj jsou identifikátory pod „Podrobnosti“ až za čitelným původem.
+  - UI průchody ve skutečném Shellu (izolovaná syntetická data): G3 historie, G1, G2, G4.5, G4.15.1, F5,
+    F5.1, G6.2, F6.2 a F6 včetně fáze po restartu – vše úspěšné napoprvé. Po úpravě řádku rozsahu
+    Historie a detailu Strukturálních změn znovu G3 a G3.1 – úspěšné.
+- Neověřeno: zapnutí skrytého sloupce v nabídce záhlaví skutečným klikem (mechanismus je beze změny
+  z dřívějších etap, nový je jen výchozí stav). Detail feedu se neměnil kromě českého názvu režimu.
+- Vizuální kontrola: `block4c-record-details.png` (záložka Zdroj s „Podrobnosti“),
+  `block4c-history-scope.png` (rozsah podle času získání, doložené záznamy bez sloupce Generace),
+  `block4c-structure.png` (detail události s časy). Zkontrolovány i Porovnání, Duplicity, Obohacování
+  a Vyhledávání z průchodů.
+- Verze: při vydání vylepšení ovládání → součást `MINOR` vydání XML Feed Exploreru.
+
 ### Celkově
 
-- Dokončeno: bloky 1–3 a části 4a a 4b.
-- Zbývá: část 4c, bloky 5–6.
+- Dokončeno: bloky 1–4.
+- Zbývá: bloky 5–6 (u bloku 6 rozhodne uživatel politiku limitu před implementací).
 - `artifacts/current` obsahuje sestavení bloků 1–2 (2. 12. 2026). Na jiném počítači stačí běžný build.
-- Doporučený další krok: 4c – technické údaje pod „Podrobnosti“ a lidské stavové řádky.
+- Doporučený další krok: blok 5 – feed jako pracovní kontext a Přehled jako fronta práce.

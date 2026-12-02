@@ -63,7 +63,7 @@ internal sealed partial class SearchSection
         var source=CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
         _workCancel=source;
         SetControls();
-        _status.Text="Prohledávám připnuté generace…";
+        _status.Text="Prohledávám indexy feedů…";
         var names=_library.Feeds.ToDictionary(f=>f.Id,f=>f.Name);
         var fields=_columns.ToDictionary();
         var fieldNames=_schema.Fields.ToDictionary(f=>f.Id,f=>f.Name);
@@ -228,7 +228,7 @@ internal sealed partial class SearchSection
             SearchEnd.More=>"· další se načtou při posunu",
             _ when run.Session.Generations.Count==0=>"· Žádný použitelný index",
             _=>run.Records.Count==0 ? (run.Session.MissingIndexes.Count==0?"· Bez shody":"· Bez shody v prohledané části") :
-                $"· {run.Records.Count:N0} záznamů v prohledané části"
+                $"· záznamy v prohledané části: {run.Records.Count:N0}"
         };
         _counts.Text=(run.Request.Bulk?$"{run.Bulk.Length:N0} vstupů · ":"")+
             $"Načtené shody hodnot: {run.Hits:N0} {state} · {CoverageText(run)}";
@@ -236,8 +236,8 @@ internal sealed partial class SearchSection
         SetControls();
     }
 
-    private static string CoverageText(SearchRun run)=>$"{run.Session.Generations.Count}/{run.Session.Coverage.Count} prohledáno · " +
-        (run.Session.MissingIndexes.Count==0?"úplné pokrytí":$"neúplné pokrytí {run.Session.MissingIndexes.Count} feedů");
+    private static string CoverageText(SearchRun run)=>$"prohledané feedy: {run.Session.Generations.Count} z {run.Session.Coverage.Count} · " +
+        (run.Session.MissingIndexes.Count==0?"úplné pokrytí":$"neúplné pokrytí, bez indexu: {run.Session.MissingIndexes.Count}");
 
     /// <summary>Při posunu na konec výsledků připojí další stránku shod.</summary>
     private void LoadMore()
@@ -340,7 +340,7 @@ internal sealed partial class SearchSection
                 _status.Text="Některé feedy mají novější generaci. Spusťte nové hledání pro aktuální data.";
                 break;
             case PinNotice.RenewalInterrupted:
-                _status.Text="Obnova ochrany výsledků se přerušila. Probíhá nový pokus.";
+                _status.Text="Udržení výsledků se přerušilo. Zkouším to znovu.";
                 break;
         }
     }

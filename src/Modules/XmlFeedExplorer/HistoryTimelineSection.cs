@@ -78,11 +78,11 @@ internal sealed class HistoryTimelineSection : ExplorerSectionView
             [new("Akvizice",143,x=>Time(x.Point.Acquired),x=>x.Point.Acquired),new("Feed",151,x=>NameOf(x.Point.Feed)),
              new("Pole",154,x=>x.Value?.Name??"—"),new("Hodnota",165,x=>Display(x.Value)),
              new("Jednotka / základ",147,x=>x.Value?.Basis??"—"),new("Stav",183,x=>ObservationState(x)),
-             new("Generace",105,x=>x.Point.Generation is {} g?HistorySection.Short(g.Id):"—")]);
+             new("Generace",105,x=>x.Point.Generation is {} g?HistorySection.Short(g.Id):"—",Technical:true)]);
         observations=new("HistoryTimelineEvidence","Akvizice, generace a mezery",x=>x.Acquisition,
             [new("Akvizice",143,x=>Time(x.Acquired),x=>x.Acquired),new("Feed",171,x=>NameOf(x.Feed)),
              new("Přítomnost",166,x=>Presence(x.Presence)+(x.Conditional?" · podmíněně":"")),
-             new("Generace",115,x=>x.Generation is {} g?HistorySection.Short(g.Id):"—"),
+             new("Generace",115,x=>x.Generation is {} g?HistorySection.Short(g.Id):"—",Technical:true),
              new("Indexace",140,x=>Time(x.Generation?.Index.Created)),new("Aktivace",140,x=>Time(x.Generation?.Index.Activated)),
              new("Alternativy téže akvizice",140,x=>x.Alternatives.ToString("N0"),x=>x.Alternatives)]);
         attempts=new("HistoryTimelineAttempts","Pokusy bez nového aktivovaného indexu",
@@ -100,8 +100,8 @@ internal sealed class HistoryTimelineSection : ExplorerSectionView
              new("Minimum",100,x=>Significant(x.Minimum),x=>x.Minimum),new("Maximum",100,x=>Significant(x.Maximum),x=>x.Maximum),
              new("Poslední",100,x=>Significant(x.Latest),x=>x.Latest),new("Akvizice",145,x=>Time(x.Acquired)),
              new("Jistota",102,x=>x.Conditional?"Podmíněná":"Doložená")]);
-        ExplorerUi.ColumnKeys(data,"time","feed","field","value","basis","state","generation");
-        ExplorerUi.ColumnKeys(observations,"time","feed","presence","generation","index","activated","alternatives");
+        ExplorerUi.ColumnKeys(data,"time","feed","field","value","basis","state","generation-id");
+        ExplorerUi.ColumnKeys(observations,"time","feed","presence","generation-id","index","activated","alternatives");
         ExplorerUi.ColumnKeys(attempts,"time","feed","operation","outcome");
         ExplorerUi.ColumnKeys(occurrences,"feed","first","last","absence","returns","scope");
         ExplorerUi.ColumnKeys(ranges,"feed","field","basis","min","max","latest","time","certainty");
@@ -231,7 +231,7 @@ internal sealed class HistoryTimelineSection : ExplorerSectionView
             if(stopping || token.IsCancellationRequested) return;
             status.Text=stage switch
             {
-                ComparisonStage.Scope=>"Vyhledávám a připínám dostupné generace…",
+                ComparisonStage.Scope=>"Vyhledávám dostupná data produktu…",
                 ComparisonStage.Identities=>"Vyhledávám produkt v historických indexech…",
                 ComparisonStage.Results=>"Připravuji časové řady…",_=>status.Text
             };

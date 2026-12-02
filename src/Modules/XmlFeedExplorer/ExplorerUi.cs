@@ -232,7 +232,12 @@ internal static class ExplorerUi
     }
 }
 
-internal sealed record ExplorerColumn<T>(string Header, int Width, Func<T, string> Value, Func<T, IComparable?>? Sort = null);
+/// <summary>
+/// Sloupec tabulky. Technický sloupec (např. zkrácený identifikátor generace) je ve výchozím stavu skrytý;
+/// uživatel ho zapne v nabídce záhlaví sloupců, pokud má tabulka pojmenované sloupce.
+/// </summary>
+internal sealed record ExplorerColumn<T>(string Header, int Width, Func<T, string> Value, Func<T, IComparable?>? Sort = null,
+    bool Technical = false);
 
 /// <summary>Akce nad řádkem tabulky. Nabídka ji zobrazí vždy, <see cref="Available"/> určuje, zda je povolená.</summary>
 internal sealed record GridCommand(string Text, string Name, Action Run, Func<bool>? Available = null)
@@ -360,7 +365,8 @@ internal sealed class ExplorerGrid<T> : DataGridView
         foreach (var column in columns)
             Columns.Add(new DataGridViewTextBoxColumn
             {
-                HeaderText = column.Header, Width = column.Width, SortMode = DataGridViewColumnSortMode.Programmatic
+                HeaderText = column.Header, Width = column.Width, SortMode = DataGridViewColumnSortMode.Programmatic,
+                Visible = !column.Technical
             });
         CellValueNeeded += (_, e) =>
         {

@@ -7,7 +7,7 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 
 internal static class SearchPresentation
 {
-    internal const string Expired = "Ochrana výsledků vypršela. Spusťte nové vyhledávání.";
+    internal const string Expired = "Platnost výsledků vypršela. Spusťte nové vyhledávání.";
 
     internal static string Mode(MatchMode value) => value switch
     {
@@ -32,7 +32,7 @@ internal static class SearchPresentation
         TimeoutException => "Vypršel časový limit. Pokračujte novým vyhledáním nebo opakujte načtení stránky.",
         {Message:"SearchExpiredRepeatSearch"} => Expired,
         {Message:"DetailMissingRepeatSearch" or "ValueMissingRepeatSearch"} =>
-            "Výsledková relace nebo její data již nejsou dostupná. Vyhledejte znovu.",
+            "Výsledky už nejsou dostupné. Vyhledejte znovu.",
         {Message:"FeedScopeBudget"} => "Rozsah může zahrnovat nejvýše 4 096 feedů.",
         {Message:"SubstringRequiresTrigramAndThreeCharacters"} => "Podřetězec musí mít alespoň tři znaky a vyžaduje trigramový index.",
         {Message:"DetailByteBudget"} => "Indexový výřez překročil rozpočet detailu.",

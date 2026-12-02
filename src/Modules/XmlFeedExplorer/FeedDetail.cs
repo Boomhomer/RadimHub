@@ -164,7 +164,7 @@ internal static class FeedDetail
                     : "Aktivní generace zůstává dostupná i při chybě nebo čekajícím review."),
                 ("Poslední kontrola", FeedText.Date(status.LastChecked)), ("Poslední aktivace", FeedText.Date(status.LastActivated)));
             var activeRevision=data.Editor.Revisions.FirstOrDefault(r=>r.RevisionId==current?.Identity.RevisionId);
-            AddValues(Fields(editor.Indexing), ("Aktivní generace", currentLabel), ("Režim generace", current?.Definition.Mode.ToString()),
+            AddValues(Fields(editor.Indexing), ("Aktivní generace", currentLabel), ("Režim generace", current is null ? null : FeedText.Index(current.Definition.Mode)),
                 ("Revize generace",activeRevision==null?current?.Identity.RevisionId?.ToString():$"r{activeRevision.Number}"),
                 ("Záznamů", current?.Records.ToString("N0") ?? FeedText.Unavailable),
                 ("Cest", current?.Paths.ToString("N0") ?? FeedText.Unavailable), ("Hodnot", current?.Values.ToString("N0") ?? FeedText.Unavailable),
@@ -312,7 +312,7 @@ internal static class FeedDetail
             [
                 new("Stav", 113, item => FeedText.Generation(item.State)),
                 new("Vytvořeno", 145, item => FeedText.Date(item.Created), item => item.Created),
-                new("Režim", 90, item => item.Definition.Mode.ToString()),
+                new("Režim", 90, item => FeedText.Index(item.Definition.Mode)),
                 new("Záznamů", 92, item => item.Records.ToString("N0"), item => item.Records),
                 new("Generace", 281, item => item.Identity.GenerationId.ToString())
             ]) { MultiSelect = false };

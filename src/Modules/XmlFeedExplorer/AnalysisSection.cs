@@ -70,7 +70,7 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
              $"{FeedText.Date(r.Origin.Acquired)} · r{r.Origin.Revision?.Number.ToString()??"—"}")]);
         _presence=new("AnalysisPresence","Přítomnost v jednotlivých feedech",r=>r.Source.Feed,
             [new("Feed",218,r=>r.Source.Name),new("Přítomnost",192,r=>PresenceText(r.Presence)),
-             new("Záznamů",87,r=>Num(r.Records),r=>r.Records),new("Generace",138,r=>r.Source.Origin?.Identity.GenerationId.ToString()[..8]??"—"),
+             new("Záznamů",87,r=>Num(r.Records),r=>r.Records),new("Generace",138,r=>r.Source.Origin?.Identity.GenerationId.ToString()[..8]??"—",Technical:true),
              new("Pokrytí",207,r=>CoverageText(r.Source))]);
         _values=new("AnalysisValues","Srovnání hodnot podle feedu",r=>r.Id,
             [new("Pole",143,r=>r.Field.Name),new("Feed",145,r=>NameOf(r.Cell.Feed)),new("Hodnota",127,r=>Join(r.Cell.Values)),
@@ -79,7 +79,7 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
              new("Relativní %",98,r=>r.Cell.RelativePercent??"—")]);
         _records=new("AnalysisRecords","Konkrétní záznamy v generacích",r=>MemberId(r.Cursor),
             [new("Feed",209,r=>NameOf(r.Record.Identity.FeedId)),new("Výskyt",76,r=>Num(r.Occurrence),r=>r.Occurrence),
-             new("Generace",121,r=>r.Record.Identity.GenerationId.ToString()[..8]),
+             new("Generace",121,r=>r.Record.Identity.GenerationId.ToString()[..8],Technical:true),
              new("Původní identifikátory",305,r=>string.Join(" + ",r.Identity.Select(p=>Join(p.Original.Length>0?p.Original:p.Indexed))))]);
         foreach(DataGridView grid in new DataGridView[]{_results,_coverage,_presence,_values,_records})
         {
@@ -93,6 +93,8 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         ExplorerUi.ColumnKeys(_results,"key","name","feeds","records","price","differences","state","reference");
         ExplorerUi.ColumnKeys(_values,"field","feed","value","baseline","original","unit","state","absolute","relative");
         ExplorerUi.ColumnKeys(_coverage,"feed","coverage","records","missing","ambiguous","notes","snapshot");
+        ExplorerUi.ColumnKeys(_presence,"feed","presence","records","generation-id","coverage");
+        ExplorerUi.ColumnKeys(_records,"feed","occurrence","generation-id","original");
         _results.SelectionMode=_values.SelectionMode=DataGridViewSelectionMode.CellSelect;
         bool Live()=>!_stopping && _cancel==null && _operations.Scheduler!=null && _run is {LeaseExpired:false};
         // Výchozí akce řádku (dvojklik, Enter) je první příkaz; kopírování nese nabídka i Ctrl+C.
@@ -265,7 +267,7 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
             if(page.Rows.Count>0) _results.CurrentCell=_results[0,0];
         }
         _status.Text=$"Načtené identity: {Num(_results.LoadedCount)}"+(page.Next!=null?" · další se načtou při posunu":"")+
-            " · globální filtr a pořadí podle klíče"+
+            " · filtr platí pro celý výsledek, seřazeno podle identity"+
             (run.Summary.InputLimit is {} input?" · Neúplné vstupy ("+LimitText(input)+").":"")+
             (run.Summary.ResultLimit is {} result?" · Neúplný přehled identit ("+LimitText(result)+").":"");
     }
@@ -419,7 +421,7 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
     private static string RowStatus(ComparisonRow row)=>(row.Ambiguous?"Nejednoznačná identita":row.Incomplete?"Neúplné":
         row.Differences>0?"Rozdíly mimo toleranci":"Bez rozdílů mimo toleranci")+(row.Conditional?" · podmíněné":"");
 
-    private static string CellStatus(ComparisonCell cell)=>StateText(cell.State)+
+    internal static string CellStatus(ComparisonCell cell)=>StateText(cell.State)+
         (cell.ComparisonConditional?" · podmíněné porovnání":"")+(cell.Conditional?" · podmíněná hodnota":"")+
         (cell.WithinTolerance==true && cell.State==ComparisonValueState.Different?" · v toleranci":"")+
         (cell.Origins is {Length:>0}?" · "+string.Join(", ",cell.Origins.Select(UnitPresentation.Origin)):"")+
@@ -471,12 +473,12 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
 
     private static string StageText(ComparisonStage stage)=>stage switch
     {
-        ComparisonStage.Scope=>"Připravuji rozsah a připínám generace…",ComparisonStage.Identities=>"Analyzuji identity…",
+        ComparisonStage.Scope=>"Připravuji rozsah…",ComparisonStage.Identities=>"Analyzuji identity…",
         ComparisonStage.Values=>"Porovnávám hodnoty…",ComparisonStage.Results=>"Připravuji výsledky…",
         ComparisonStage.Partial=>"Částečný výsledek",_=>"Porovnání dokončeno"
     };
 
-    private static string LimitText(string limit)=>limit switch {"Records"=>"limit záznamů","Groups"=>"limit identit","Storage"=>"limit úložiště",_=>"časový limit"};
+    internal static string LimitText(string limit)=>limit switch {"Records"=>"limit záznamů","Groups"=>"limit identit","Storage"=>"limit úložiště",_=>"časový limit"};
 
     private static string AnalysisError(Exception error)=>error.Message switch
     {

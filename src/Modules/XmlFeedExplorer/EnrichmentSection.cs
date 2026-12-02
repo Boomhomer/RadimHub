@@ -115,8 +115,8 @@ internal sealed class EnrichmentSection : ExplorerSectionView
             if(Session is not {} session)return;
             var selected=SelectedRows.ToHashSet();var current=loaded;
             var filter=CurrentFilter;var definitions=schema;
-            string[] scopes=selected.Count==0?["Načtené řádky","Všechny výsledky aktuálního filtru","Celá analytická relace"]:
-                ["Načtené řádky","Všechny výsledky aktuálního filtru","Celá analytická relace","Vybrané řádky"];
+            string[] scopes=selected.Count==0?["Načtené řádky","Všechny výsledky aktuálního filtru","Celý výsledek dohledání"]:
+                ["Načtené řádky","Všechny výsledky aktuálního filtru","Celý výsledek dohledání","Vybrané řádky"];
             int range=ProductImageManager.Scope(this,dark,scopes);if(range<0)return;
             var snapshot=await session.WithExport(t=>Task.Run(()=>ProductImageSnapshots.FromEnrichment(session,definitions,Rows(t),t),t),ct);
             await ProductImageManager.Show(this,operations,snapshot,dark,ct);
@@ -143,7 +143,7 @@ internal sealed class EnrichmentSection : ExplorerSectionView
             if(Session is not {} session)return;
             var scopes=new Dictionary<string,ExportSource>
             {
-                ["Všechny výsledky relace"]=ExportSources.Enrichment(session),
+                ["Celý výsledek dohledání"]=ExportSources.Enrichment(session),
                 ["Všechny výsledky aktuálního filtru"]=ExportSources.Enrichment(session,CurrentFilter),
                 ["Načtené řádky"]=ExportSources.Enrichment(session,currentPage:loaded)
             };
@@ -302,14 +302,14 @@ internal sealed class EnrichmentSection : ExplorerSectionView
                 c.SortMode=DataGridViewColumnSortMode.NotSortable;}
             summary.Text=$"Vstupy {totals.Inputs:N0} · identity {totals.UniqueIdentities:N0} · nalezené {totals.Found:N0} · nenalezené {totals.NotFound:N0} · neověřitelné {totals.Unverified:N0} · nejednoznačné {totals.Ambiguous:N0}\n"+
                 $"Vybrané buňky {totals.Selected:N0} · konflikty {totals.Conflicts:N0} · chybějící {totals.Missing:N0} · ruční {totals.Manual:N0}";
-            limit=totals.Limit==null?"":" Neúplný výsledek: "+totals.Limit;
+            limit=totals.Limit==null?"":" · Neúplný výsledek ("+AnalysisSection.LimitText(totals.Limit)+")";
         }
         loaded=[..loaded,..data.Rows];
         foreach(var row in data.Rows) results.Rows.Add(new object[]{row.Position,row.Identity,StatusText(row.Status)+
             (!row.Complete && row.Status is EnrichmentStatus.Found or EnrichmentStatus.MultipleFeeds?" · neúplný důkaz":""),row.Feeds,row.Records,row.Conflicts,row.Missing,row.Conditional}
             .Concat(row.Cells.Select(c=>(object)(string.Join(" | ",c.Values)+(c.Conflict?" ⚠":"")+(c.Conditional?" *":"")))).ToArray());
         status.Text=$"Načtené řádky: {loaded.Length:N0}"+(next!=null?" · další se načtou při posunu":"")+
-            "; konkrétní generace zůstávají připnuté."+limit;
+            limit;
     }
     private async Task Detail(CancellationToken ct)
     {
@@ -318,13 +318,13 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         Guid field=run.Preset.Fields[fieldIndex].Field;
         using var window=ExplorerUi.Dialog(this,"Kandidáti · "+schema.Fields.First(f=>f.Id==field).Name,new(1080,680));dialog=window;
         window.Name="EnrichmentCandidateWindow";
-        var grid=Grid("EnrichmentCandidates");foreach(string label in new[]{"Zdroj","Původní","Interpretovaná","Stav","Jednotka","Podmíněná","Generace"}) grid.Columns.Add(label,label);
+        var grid=Grid("EnrichmentCandidates");foreach(string label in new[]{"Zdroj","Původní","Interpretovaná","Stav","Jednotka"}) grid.Columns.Add(label,label);
         var info=ExplorerUi.Label("Priorita zdroje není důkaz správnosti. Výběr ponechá konflikt viditelný.");
         var manual=ExplorerUi.TextBox("EnrichmentManualValue",height:74,maxLength:EnrichmentLimits.ValueCharacters);manual.Dock=DockStyle.Top;
         EnrichmentCandidate[] candidates=[];long after=0;Task detailWork=Task.CompletedTask;
         async Task ReadCandidates() {candidates=await Task.Run(()=>run.Candidates(row.Key,field,after),ct);grid.Rows.Clear();
             foreach(var c in candidates) grid.Rows.Add(library.Feeds.FirstOrDefault(f=>f.Id==c.Record.Identity.FeedId)?.Name??c.Record.Identity.FeedId.ToString(),
-                string.Join(" | ",c.Original),string.Join(" | ",c.Interpreted),c.Cell.State+" · "+c.Cell.Diagnostic,c.Cell.Unit??"",c.Cell.Conditional,c.Record.Identity.GenerationId);}
+                string.Join(" | ",c.Original),string.Join(" | ",c.Interpreted),AnalysisSection.CellStatus(c.Cell),c.Cell.Unit??"");}
         var actions=ExplorerUi.Actions();
         Button(actions,"Vybrat kandidáta","EnrichmentChooseCandidate",()=>{if(grid.CurrentCell is {} cell){run.Edit(row.Position,field,candidates[cell.RowIndex].Cursor);window.Close();}});
         Button(actions,"Zadat ručně","EnrichmentEnterValue",()=>{run.Edit(row.Position,field,entered:manual.Text);window.Close();});

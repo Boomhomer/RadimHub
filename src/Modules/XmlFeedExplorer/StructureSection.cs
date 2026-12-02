@@ -390,8 +390,8 @@ internal sealed class StructureSection : ExplorerSectionView
             "Dopad při zjištění  "+StructurePresentation.Impact(row.Impact),
             "Původní cesta  "+(row.Before==null?"—":CanonicalDisplay(row.Before,namespaced:true)),
             "Nová cesta  "+(row.After==null?"—":CanonicalDisplay(row.After,namespaced:true)),
-            "Předchozí pozorování  "+Observation(value.PreviousObservation,row.Previous),
-            "Nové pozorování  "+Observation(value.CurrentObservation,row.Current)
+            "Předchozí pozorování  "+Observation(value.PreviousObservation),
+            "Nové pozorování  "+Observation(value.CurrentObservation)
         };
         if(value.PreviousPath!=null || value.CurrentPath!=null)
             info.Add($"Násobnost a pokrytí  {Counts(value.PreviousPath)}  →  {Counts(value.CurrentPath)}");
@@ -405,6 +405,10 @@ internal sealed class StructureSection : ExplorerSectionView
             info.Add("Dotčené vazby  "+string.Join(" · ",value.Revisions.Where(r=>r.Impact!=StructureImpact.None)
                 .Take(4).Select(r=>$"r{r.Number} {StructurePresentation.Impact(r.Impact)}")));
         if(!value.SnapshotAvailable) info.Add("XML snapshot tohoto pozorování není dostupný.");
+        // Identifikátory struktur a akvizic jsou pro dohledání pod „Podrobnosti“, ne v hlavních řádcích.
+        info.AddRange(["","Podrobnosti",
+            "Předchozí struktura  "+Technical(value.PreviousObservation,row.Previous),
+            "Nová struktura  "+Technical(value.CurrentObservation,row.Current)]);
         information.Lines=info.ToArray();
         revisions.SetRows(value.Revisions.OrderByDescending(r=>r.Importance).ThenBy(r=>r.Number).ToArray());
         occurrences.SetRows(value.History.ToArray());
@@ -412,9 +416,10 @@ internal sealed class StructureSection : ExplorerSectionView
 
     private static string Counts(PathStatistics? path)=>path==null?"—":
         $"{N(path.Minimum)}–{N(path.Maximum)} na rodiče · {N(path.ParentsContaining)}/{N(path.ParentCount)} rodičů";
-    private static string Observation(StructurePathOccurrence? value,Guid structure)=>value is {} item?
-        $"{ShortId(structure)} · akvizice {ShortId(item.Acquisition)} {Moment(item.AcquiredAt)} · pozorováno {Moment(item.ObservedAt)}":
-        ShortId(structure)+" · čas akvizice a pozorování nedoložen";
+    private static string Observation(StructurePathOccurrence? value)=>value is {} item?
+        $"získáno {Moment(item.AcquiredAt)} · pozorováno {Moment(item.ObservedAt)}":"čas získání a pozorování nedoložen";
+    private static string Technical(StructurePathOccurrence? value,Guid structure)=>
+        $"{structure}"+(value is {} item?$" · akvizice {item.Acquisition}":"");
     private static string Date(StructurePathOccurrence? value)=>value==null?"Nedoloženo":FeedText.Date(value.ObservedAt);
     private static string Moment(DateTimeOffset? value)=>value?.ToLocalTime().ToString("G",CultureInfo.CurrentCulture)??"—";
     private string FieldName(Guid id)=>current?.FieldNames.GetValueOrDefault(id)??ShortId(id);

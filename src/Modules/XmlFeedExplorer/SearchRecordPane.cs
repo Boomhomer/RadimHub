@@ -482,16 +482,23 @@ internal sealed class SearchRecordPane : UserControl
         var g=selected.Hit.Identity;
         var feed=selected.Library.Feeds.FirstOrDefault(f=>f.Id==g.FeedId);
         var groups=selected.Library.Groups.Where(gr=>feed?.Groups.Contains(gr.Id)==true).Select(gr=>gr.Name);
+        // Nahoře čitelný původ záznamu; identifikátory a hash jsou pod „Podrobnosti“ pro dohledání a podporu.
         _source.Text=string.Join(Environment.NewLine,
         [
-            $"Feed · {selected.Name}", $"Skupiny · {string.Join(", ",groups)}",
-            $"Akvizice · {g.AcquisitionId?.ToString()??"—"}", $"Získáno · {FeedText.Date(selected.Origin?.Acquired)}",
-            $"SHA-256 · {g.Hash}", $"Generace · {g.GenerationId}", $"Režim · {selected.Origin?.Definition.Mode}",
-            $"Mapování · {(selected.Origin?.Revision is { } r?$"r{r.Number} · {g.RevisionId}":"—")}",
-            $"Záznam · ordinal {detail.Ordinal} · výskyt {detail.Occurrence}", $"Cesta · {SearchPresentation.ExpandedPath(detail.Path)}",
-            $"Nalezené pole · {(selected.Hit.Field is Guid field ? selected.Origin?.Revision?.Plan.Fields.FirstOrDefault(f=>f.FieldId==field)?.Name??field.ToString() : "—")}",
+            $"Feed · {selected.Name}", $"Skupiny · {(groups.Any()?string.Join(", ",groups):"—")}",
+            $"Získáno · {FeedText.Date(selected.Origin?.Acquired)}",
+            $"Data · {(feed?.ActiveGeneration==g.GenerationId?"aktuální":"starší stažení")}",
+            $"Mapování · {(selected.Origin?.Revision is { } r?$"revize r{r.Number}":"bez mapování")}",
+            $"Záznam · výskyt {detail.Occurrence:N0}", $"Cesta · {SearchPresentation.ExpandedPath(detail.Path)}",
+            $"Nalezené pole · {(selected.Hit.Field is Guid field ? selected.Origin?.Revision?.Plan.Fields.FirstOrDefault(f=>f.FieldId==field)?.Name??"—" : "—")}",
             $"Nalezená cesta · {SearchPresentation.ExpandedPath(selected.Hit.Path)}",
-            $"Stav při načtení · {(feed?.ActiveGeneration==g.GenerationId?"Aktivní generace":"Historická generace")}"
+            "",
+            "Podrobnosti",
+            $"Režim indexu · {(selected.Origin?.Definition.Mode is { } mode?FeedText.Index(mode):"—")}",
+            $"Pořadí v indexu · {detail.Ordinal:N0}",
+            $"Akvizice · {g.AcquisitionId?.ToString()??"—"}", $"Generace · {g.GenerationId}",
+            $"Revize mapování · {g.RevisionId?.ToString()??"—"}", $"SHA-256 · {g.Hash}",
+            $"Nalezené pole (ID) · {(selected.Hit.Field is Guid id?id.ToString():"—")}"
         ]);
     }
 
@@ -544,7 +551,7 @@ internal sealed class SearchRecordPane : UserControl
             },token,SearchPresentation.Error);
             token.ThrowIfCancellationRequested();
             PresentXml(fragment,"Rekonstrukce z původního snapshotu");
-            _status.Text="Načten výskyt z připnuté generace.";
+            _status.Text="Výskyt je načtený ze stejného stažení feedu.";
         });
     }
 
