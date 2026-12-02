@@ -1,0 +1,5 @@
+PASS declaration/prefix versus namespace URI, N-to-N minimum/maximum, expected cardinality, filtered dependencies, optional absence and record-count-only growth
+PASS A/A/B/A/B, acquisition UUID and order, three transitions, late insertion, idempotence, immutable profiles and equivalent snapshots
+PASS historical confirmation identity after XML removal, current incompatibility, stable IDs and revision numbers 1/2/3
+PASS JSON v3 timeline round-trip, import replay, foreign drafts, trust retention and conflict rollback
+PASS schema 3 -> 4, DDL rollback, preserved source/group/validator/snapshots/revisions/legacy diff, unknown schema and v2 backup

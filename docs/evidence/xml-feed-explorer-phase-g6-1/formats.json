@@ -1,0 +1,112 @@
+[
+  {
+    "Image": {
+      "Format": "Jpeg",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 1,
+      "Validation": "PixelData"
+    },
+    "Bytes": 297,
+    "Sha256": "8DBEFA681C23AFEBE4F3C5F37C3E9FB5117E6ADF22FF1760906E77B8121A392E"
+  },
+  {
+    "Image": {
+      "Format": "Png",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 1,
+      "Validation": "PixelData"
+    },
+    "Bytes": 310,
+    "Sha256": "ECE468409A2FC0014151DAE090BFEBC26D0EED48786D4B18091C824D9CA14B6E"
+  },
+  {
+    "Image": {
+      "Format": "WebP",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 1,
+      "Validation": "PixelData"
+    },
+    "Bytes": 76,
+    "Sha256": "0D52428DF024D3FCB41BF25AD4EAAB5B3FF3E4C9187A03BD6FCC211139830F97"
+  },
+  {
+    "Image": {
+      "Format": "Avif",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 1,
+      "Validation": "PixelData"
+    },
+    "Bytes": 298,
+    "Sha256": "114C327DC52AF178F06007711C5583BE368685B55996D10E0C6BD95647DEF29D"
+  },
+  {
+    "Image": {
+      "Format": "Bmp",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 1,
+      "Validation": "PixelData"
+    },
+    "Bytes": 2442,
+    "Sha256": "04A8F9EB9FC76B2613EE22DEE4DFB98234945906D31F7DC53D96190F0C9F45CD"
+  },
+  {
+    "Image": {
+      "Format": "Heif",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 1,
+      "Validation": "Container"
+    },
+    "Bytes": 470,
+    "Sha256": "857412276DCC1ABF0A0FC50276EF3B68862923B40692EE341CBD1AB67CCA3985"
+  },
+  {
+    "Image": {
+      "Format": "Gif",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 2,
+      "Validation": "PixelData"
+    },
+    "Bytes": 139,
+    "Sha256": "A4C30C3EC0AB39EAFB9B9811BA5AD1F451ECBAA06B084CEE8158954B29D53D76"
+  },
+  {
+    "Image": {
+      "Format": "Tiff",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 2,
+      "Validation": "PixelData"
+    },
+    "Bytes": 5152,
+    "Sha256": "38AD166451E5CBBD4FB71ACD1A89B40703B577B7BF0E3147B0B72A83E4BF711E"
+  },
+  {
+    "Image": {
+      "Format": "Ico",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 1,
+      "Validation": "PixelData"
+    },
+    "Bytes": 332,
+    "Sha256": "BAEFD9FA96B54E37B2C7486BBA829988316A27329BB8B241FCAC16FB9632ED65"
+  },
+  {
+    "Image": {
+      "Format": "Svg",
+      "Width": 32,
+      "Height": 24,
+      "Frames": 1,
+      "Validation": "SafeSvg"
+    },
+    "Bytes": 158,
+    "Sha256": "24E358989CBF0129331D9DE6ED15C67C4A898DA0D37FFFEAB147A3116492EA03"
+  }
+]

@@ -1,0 +1,12 @@
+﻿PASS G3 hardening: evidence dimensions, retained group, filters, empty/missing causes, incomplete proof, mapping and exact chart scale
+ENRICHMENT_10K total_ms=3199 lookup_ms=229 selection_ms=2031 temporary_bytes=782336
+PASS G4 input, shared comparison, priorities, conflicts, manual provenance, 10k, paging, activation and cleanup
+PASS G5 actual XLSX and CSV: types, precision, Unicode, multiline, injection, all rows, long values, profiles, collision, cancellation and atomic publication
+PASS G5 adapters: enrichment, global filter, selection, comparison, quality, duplicates, structure, histories, timeline, search and XML viewer
+G45_PERF {"inputs":10000,"uniqueInputs":800,"feeds":3,"indexedRecords":2250,"fields":15,"lookupMs":1183,"selectionMs":3223,"totalMs":4460,"firstPageMs":40.8389,"nextPageMs":30.333,"xlsxMs":6005.2411,"csvMs":6957.5847,"workingSetBaseline":82829312,"workingSetPeak":120782848,"workingSetIncrease":37953536,"temporaryBytes":20193280,"xlsxBytes":1700474,"csvBytes":5675830,"cancellationMs":2.4683}
+OPENXML_VALIDATION artifacts/g4-g5/synthetic-types.xlsx errors=0
+OPENXML_VALIDATION artifacts/g4-g5/synthetic-10000.xlsx errors=0
+OPENXML_VALIDATION artifacts/g4-g5/ui-final-e667539/ui-enrichment.xlsx errors=0
+OPENXML_VALIDATION artifacts/g4-g5/ui-final-e667539/ui-filtered.xlsx errors=0
+EXCEL_VERIFIED checks=13 dpi=96
+PASS G5 failures: locked target, unavailable directory, source read error, original preservation and temporary cleanup

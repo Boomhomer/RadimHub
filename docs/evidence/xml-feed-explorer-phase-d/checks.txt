@@ -1,0 +1,35 @@
+index
+PLAN SEARCH IndexedValues USING COVERING INDEX ValueExact (g=? AND text=? AND id>?)
+PLAN SEARCH IndexedValues USING COVERING INDEX ValueFolded (g=? AND folded=?)
+PLAN SEARCH IndexedValues USING COVERING INDEX ValueCategory (g=? AND category=? AND text=?)
+PLAN SEARCH IndexedValues USING COVERING INDEX ValueField (g=? AND field=? AND text=?)
+PLAN SEARCH StructurePaths USING INDEX sqlite_autoindex_StructurePaths_2 (g=? AND canonical=?)
+PLAN SEARCH Records USING INDEX sqlite_autoindex_Records_1 (g=? AND ordinal=?)
+PLAN SCAN ValueFTS VIRTUAL TABLE INDEX 0:M1
+PASS four modes, node details, leading zeros, FTS, prefix, trigram, literals, bulk, scopes, mapping, activation rollback, old-reader keyset and deletion
+PASS 4 -> 5 rollback and migration with byte-identical configuration/history export
+PASS cancellation with full channel and joined worker 27,3 ms
+PASS slow consumer 4007 packets, independent host hash and truncated final frame
+PASS crash after committed batch, restart recovery 435,3 ms
+PASS real SQLITE_FULL, failed staging cleanup and source ownership
+PASS cancellation during slow database write including cleanup 1794,1 ms
+PASS disk preflight, bounded node detail and retained full scalar
+BATCH 64 trigram=False ms=5303,3 tx=65 db=3444736
+BATCH 512 trigram=False ms=1948,6 tx=9 db=3444736
+BATCH 512 trigram=True ms=2221,6 tx=9 db=3907584
+
+mapping
+PASS worker cancel, PID 10208 exited, joined in 381 ms from start
+PASS worker timeout, PID 20792 exited, joined in 3010 ms from start
+PASS uncooperative input, blocked callback ownership, malformed/truncated IPC and digest
+PASS RHM2 fragments, quota and incomplete frames, hash rejection, backpressure/cancel, bounded fallback and selector allowlist
+PASS v2 migration/rollback, candidates and root, namespaces, selectors, cardinality, text modes, raw/transformed values
+PASS drafts, confirmation, duplication, compatibility, shape fingerprint, severity, detached history and safe JSON import
+PASS non-repeating and alternative structures, count-only revisions, namespace/kind/type/cardinality/presence changes, rename/move hints and uncertain optional absence
+
+c1
+PASS declaration/prefix versus namespace URI, N-to-N minimum/maximum, expected cardinality, filtered dependencies, optional absence and record-count-only growth
+PASS A/A/B/A/B, acquisition UUID and order, three transitions, late insertion, idempotence, immutable profiles and equivalent snapshots
+PASS historical confirmation identity after XML removal, current incompatibility, stable IDs and revision numbers 1/2/3
+PASS JSON v3 timeline round-trip, import replay, foreign drafts, trust retention and conflict rollback
+PASS schema 3 -> 4, DDL rollback, preserved source/group/validator/snapshots/revisions/legacy diff, unknown schema and v2 backup

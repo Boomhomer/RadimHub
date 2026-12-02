@@ -186,7 +186,12 @@ internal sealed class DirectoryPins : IDisposable
     private readonly Dictionary<string, SafeFileHandle> _pins = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();
     private readonly RemoteLabScope? _lab;
-    internal DirectoryPins(RemoteLabScope? lab = null) => _lab = lab;
+    private readonly bool _rejectReparse;
+    internal DirectoryPins(RemoteLabScope? lab = null, bool rejectReparse = false)
+    {
+        _lab = lab;
+        _rejectReparse = rejectReparse;
+    }
     internal sealed record Pinned(SafeFileHandle Handle, string Canonical, StorageFacts Facts);
     internal Pinned Pin(string path, bool create = false, StorageUse use = StorageUse.ReadSource)
     {
@@ -238,6 +243,7 @@ internal sealed class DirectoryPins : IDisposable
         // Directories need WRITE sharing for child creation/rename. Reparse nodes
         // themselves deny WRITE as well, blocking FSCTL_SET_REPARSE_POINT.
         bool reparse = (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+        Validation.Require(!_rejectReparse || !reparse, ImageErrorCode.Collision, "Výstupní adresář obsahuje reparse odkaz.");
         var handle = WindowsFileSafety.Open(path, WindowsFileSafety.Read, reparse ? 1u : 3u, 3, WindowsFileSafety.Backup | WindowsFileSafety.Reparse);
         try
         {

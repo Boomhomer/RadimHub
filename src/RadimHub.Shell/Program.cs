@@ -2,6 +2,7 @@ using Microsoft.VisualBasic.ApplicationServices;
 using RadimHub.Core;
 using RadimHub.Modules.Rozcestnik;
 using RadimHub.Modules.ImageConverter;
+using RadimHub.Modules.XmlFeedExplorer;
 
 namespace RadimHub.Shell;
 
@@ -25,7 +26,7 @@ internal static class Program
         {
             var tasks = new TaskService();
             var paths = new HubPaths();
-            var host = new ModuleHost([new RozcestnikModule(), new ImageConverterModule()], paths, tasks);
+            var host = new ModuleHost([new RozcestnikModule(), new ImageConverterModule(), new XmlFeedExplorerModule()], paths, tasks);
             MainForm = new MainForm(host, tasks, new ShellSettingsStore(paths.ShellDirectory));
         }
 

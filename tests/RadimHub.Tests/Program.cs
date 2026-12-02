@@ -92,6 +92,27 @@ internal static class Program
             int index = Array.IndexOf(args, "--screenshots");
             ImageWorkspaceTests.Register(Run, index >= 0 ? args[index + 1] : null);
         }
+        else if (args.Contains("--module-layout-f11") || args.Contains("--rozcestnik-group-spacing") || args.Contains("--xml-feed-explorer-f1"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Control.CheckForIllegalCrossThreadCalls = true;
+            using var context = new ApplicationContext();
+            void BeginTests(object? sender, EventArgs e)
+            {
+                Application.Idle -= BeginTests;
+                try
+                {
+                    if (args.Contains("--module-layout-f11")) ModuleLayoutTests.Register(Run);
+                    else if (args.Contains("--rozcestnik-group-spacing"))
+                        Run("Rozcestnik: group management button fits above navigation", ModuleLayoutTests.GroupSpacing);
+                    else XmlFeedExplorerTests.Register(Run);
+                }
+                finally { context.ExitThread(); }
+            }
+            Application.Idle += BeginTests;
+            Application.Run(context);
+        }
         else if (args.Contains("--module-design"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

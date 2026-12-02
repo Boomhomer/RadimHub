@@ -1,6 +1,6 @@
 namespace RadimHub.VisualIdentity;
 
-internal enum ModuleMotif { Connections, ImageLayers, Workspace }
+internal enum ModuleMotif { Connections, ImageLayers, Workspace, XmlDocument }
 
 // One authoritative source, linked into presentation consumers. No Shell dependency,
 // runtime registry, module API or operational/data behavior belongs here.
@@ -13,6 +13,9 @@ internal sealed record ModuleIdentity(ModuleMotif Motif, Color Accent, Color Hig
     private static readonly ModuleIdentity Images = new(ModuleMotif.ImageLayers,
         Color.FromArgb(139, 140, 248), Color.FromArgb(190, 190, 255),
         Color.FromArgb(82, 75, 174), Color.FromArgb(82, 75, 174));
+    private static readonly ModuleIdentity Xml = new(ModuleMotif.XmlDocument,
+        Color.FromArgb(245, 158, 11), Color.FromArgb(252, 211, 77),
+        Color.FromArgb(180, 83, 9), Color.FromArgb(146, 64, 14));
     private static readonly ModuleIdentity Default = new(ModuleMotif.Workspace,
         Color.FromArgb(110, 165, 195), Color.FromArgb(179, 209, 226),
         Color.FromArgb(54, 94, 119), Color.FromArgb(54, 94, 119));
@@ -21,6 +24,7 @@ internal sealed record ModuleIdentity(ModuleMotif Motif, Color Accent, Color Hig
     {
         "Rozcestnik" => Links,
         "ImageConverter" => Images,
+        "XmlFeedExplorer" => Xml,
         _ => Default
     };
     // Choose by the actual drawing surface: a module may retain a dark sidebar

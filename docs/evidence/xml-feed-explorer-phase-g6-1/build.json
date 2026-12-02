@@ -1,0 +1,51 @@
+﻿{
+    "commit":  "e3a4e49add3571a9be659c48383aa9872d348cb3",
+    "productBuild":  "0.3.0+e3a4e49add3571a9be659c48383aa9872d348cb3",
+    "configuration":  "Release",
+    "rid":  "win-x64",
+    "root":  "artifacts/current",
+    "dotnetSdk":  "10.0.400",
+    "workerRuntime":  [
+                          {
+                              "name":  "Microsoft.NETCore.App",
+                              "version":  "10.0.11"
+                          }
+                      ],
+    "files":  [
+                  {
+                      "path":  "RadimHub.Shell.exe",
+                      "bytes":  299520,
+                      "sha256":  "AFA8106343B1F861DAEC0563E7134EB09F380D5D6B992F70E0CC4E2155360986"
+                  },
+                  {
+                      "path":  "RadimHub.Shell.dll",
+                      "bytes":  2470400,
+                      "sha256":  "74355780AF1647435BAD651C85655C5DF48E807E83129FC08613CC8117180024"
+                  },
+                  {
+                      "path":  "RadimHub.ImageDownloading.dll",
+                      "bytes":  106496,
+                      "sha256":  "3F1A72BDF1302E690BF819530E7EF4C05EA58AB776B9B745965B39BB07B731F7"
+                  },
+                  {
+                      "path":  "RadimHub.FileNaming.dll",
+                      "bytes":  21504,
+                      "sha256":  "A696B5F582B247E50CCA0B3C84BE5B7B86D6D91CAA9E9463125F334F922AF088"
+                  },
+                  {
+                      "path":  "RadimHub.ImageProcessing.dll",
+                      "bytes":  245760,
+                      "sha256":  "1D5001B10129DFC77FC399ECF1DD1BDA4AB355F11FF88D0BFEA5ED867CB357DF"
+                  },
+                  {
+                      "path":  "XmlWorker/RadimHub.XmlWorker.exe",
+                      "bytes":  162816,
+                      "sha256":  "E0A160DCBC192F610C2E88BDF7F14AD421D83E5C7C46395B02D491EE42242341"
+                  },
+                  {
+                      "path":  "XmlWorker/System.Private.CoreLib.dll",
+                      "bytes":  16033616,
+                      "sha256":  "ED80A1A5DD066C0407AD59686F9AF90A4F3E55DBF3E4C973B53CC8C9D0706F82"
+                  }
+              ]
+}

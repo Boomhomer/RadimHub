@@ -15,5 +15,6 @@
     <None Update="ThirdPartyNotices/*.md;ThirdPartyNotices/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="RadimHub.ImageProcessing.Tests" />
     <InternalsVisibleTo Include="RadimHub.ImageBatch.Tests" />
+    <InternalsVisibleTo Include="RadimHub.ImageDownloading" />
   </ItemGroup>
 </Project>

@@ -1,33 +1,6 @@
 using System.Drawing.Drawing2D;
-using RadimHub.VisualIdentity;
 
 namespace RadimHub.Modules.ImageConverter;
-
-internal sealed class ConverterBrandPanel : Control
-{
-    internal ConverterBrandPanel()
-    {
-        DoubleBuffered = true; TabStop = false;
-        AccessibleName = "Image Converter – fotografie, vrstvy a transformace"; AccessibleRole = AccessibleRole.Graphic;
-    }
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        base.OnPaint(e);
-        var profile = ModuleIdentity.For("ImageConverter");
-        float s = DeviceDpi / 96f;
-        bool dark = BackColor.GetBrightness() < .5f;
-        var background = new RectangleF(100 * s, 16 * s, Width - 90 * s, Height - 12 * s);
-        ModuleArtworkDrawing.Draw(e.Graphics, background, profile.Motif, profile.Ink(dark), profile.AccentFor(dark), ArtworkMode.Background);
-        // Fade the decoration beneath the actual text; geometry remains shared.
-        using var fade = new LinearGradientBrush(ClientRectangle, BackColor, Color.FromArgb(110, BackColor), 0f);
-        e.Graphics.FillRectangle(fade, ClientRectangle);
-        ModuleArtworkDrawing.Draw(e.Graphics, new(16 * s, 17 * s, 36 * s, 36 * s), profile.Motif,
-            profile.Ink(dark), profile.AccentFor(dark), ArtworkMode.Compact);
-        TextRenderer.DrawText(e.Graphics, "Image Converter", Font, new Point((int)(62 * s), (int)(18 * s)), ForeColor);
-        TextRenderer.DrawText(e.Graphics, "Připravte. Nastavte. Proměňte.", SystemFonts.MessageBoxFont,
-            new Point((int)(16 * s), (int)(65 * s)), ForeColor);
-    }
-}
 
 internal sealed class ConverterPreview : Control
 {

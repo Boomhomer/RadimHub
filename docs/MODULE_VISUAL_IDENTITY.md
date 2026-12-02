@@ -1,5 +1,8 @@
 # Artwork Rozcestníku a pozadí brand panelu
 
+Následující části dokumentují původní vizuální etapy. Aktuální sidebar a
+vyhrazené oblasti artworku všech tří modulů popisuje [F1.1](XML_FEED_EXPLORER_PHASE_F1_1.md).
+
 Pracovní větev: `feature/module-visual-identity`. Tato etapa pokračuje z commitu
 `3a10099201e5787254d322321a7b446572004a7d`, který již sjednotil malou značku.
 Předmětem této změny je velký artwork a skutečné pozadí sidebaru.
@@ -122,3 +125,19 @@ redesign a nepřibyl nový modul. Samostatný repozitář Rozcestníku je nedot�
 Aktuální verze: Shell 0.2.0, Rozcestník 1.11.0, Core/Contracts/Image Converter
 0.1.0. Modulový CHANGELOG obsahuje záznam 1.11.0; historie samostatného
 Rozcestníku a ostatní komponenty zůstávají beze změny.
+
+## Navazující modul XML Feed Explorer
+
+Sdílený motiv dokumentu, XML tagu a lupy se vykresluje jako Hero na domovské
+kartě, Background v záhlaví navigace a Compact u názvu modulu. Se světlou a
+tmavou variantou se mění dostupné odstíny jantarové, panel navigace používá
+neutrální ControlTokens a výsledek aktualizace používá barvy odpovídající jeho stavu.
+[Náhledy obou motivů](evidence/xml-feed-explorer-phase-f1/README.md)
+
+## Společný sidebar F1.1
+
+`ModuleBrandHeader` zobrazuje jedinou ilustraci nad názvem modulu.
+Všechny tři hlavičky používají sdílené motivy a odvození barev podle motivu Shellu.
+Moduly mají společný prostor a typografii, přičemž oblast pod brandingem přijímá
+navigaci, skupiny nebo formulářové komponenty podle použití.
+[Šest snímků publikované aplikace](evidence/xml-feed-explorer-phase-f1-1/README.md)

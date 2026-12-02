@@ -1,4 +1,5 @@
 using RadimHub.Contracts;
+using RadimHub.Controls;
 using RadimHub.ImageProcessing;
 using RadimHub.VisualIdentity;
 
@@ -9,7 +10,6 @@ namespace RadimHub.Modules.ImageConverter;
 internal sealed partial class ConverterWorkspace
 {
     private readonly TableLayoutPanel _layout = new() { Name = "ConverterLayout", Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-    private readonly TableLayoutPanel _sidebar = new() { Name = "ConverterSidebar", Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
     private readonly Panel _surface = new() { Name = "ConverterSurface", Dock = DockStyle.Fill, Margin = Padding.Empty };
     private readonly TableLayoutPanel _work = new() { Name = "ConverterWork", Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 7, Padding = new(16, 12, 16, 12), Margin = Padding.Empty };
     private Form? _settingsDialog;
@@ -17,7 +17,7 @@ internal sealed partial class ConverterWorkspace
     private readonly Button _add = MakeButton("AddImagesMenu", "Přidat ▾");
     private readonly Button _more = MakeButton("MoreActions", "Další ⋯");
     private readonly Button _changeOutput = MakeButton("ChangeOutput", "Procházet…");
-    private readonly Label _outputLocation = new ConverterLabel { Name = "OutputLocationSummary", Width = 228, Height = 64, Margin = new(0, 6, 0, 8),
+    private readonly Label _outputLocation = new ConverterLabel { Name = "OutputLocationSummary", Height = 64, Margin = new(0, 6, 0, 8),
         AutoEllipsis = true, UseMnemonic = false, AccessibleName = "Umístění výsledků" };
     private readonly Label _phase = new() { Name = "ConversionPhase", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, AccessibleName = "Fáze práce" };
     private readonly ConverterProgress _progress = new() { Name = "InlineBatchProgress", Dock = DockStyle.Fill, Margin = Padding.Empty, AccessibleName = "Průběh práce Image Converteru" };
@@ -31,16 +31,15 @@ internal sealed partial class ConverterWorkspace
     private Orientation? _previewOrientation;
     private readonly TableLayoutPanel _previewLayout = new() { Name = "SourcePreviewPanel", Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty, Padding = new(10, 0, 0, 0) };
 
-    private float LayoutScale => _layout.ColumnStyles.Count == 0 ? 1 : _layout.ColumnStyles[0].Width / 264f;
+    private float LayoutScale => _layout.ColumnStyles.Count == 0 ? 1 : _layout.ColumnStyles[0].Width / ModuleLayoutTokens.SidebarWidth;
 
     private void InitializeLayout()
     {
-        _layout.ColumnStyles.Add(new(SizeType.Absolute, 264)); _layout.ColumnStyles.Add(new(SizeType.Percent, 100));
-        _sidebar.RowStyles.Add(new(SizeType.Absolute, 106)); _sidebar.RowStyles.Add(new(SizeType.Percent, 100)); _sidebar.RowStyles.Add(new(SizeType.Absolute, 62));
-        _sidebar.Controls.Add(new ConverterBrandPanel { Name = "ConverterBrand", Font = _titleFont, Dock = DockStyle.Fill, Margin = Padding.Empty }, 0, 0);
-        _sidebar.Controls.Add(_settings.Basic, 0, 1);
-        _advanced.Dock = DockStyle.Fill; _advanced.Margin = new(16, 8, 16, 16); _sidebar.Controls.Add(_advanced, 0, 2);
-        _layout.Controls.Add(_sidebar, 0, 0); _layout.Controls.Add(_surface, 1, 0); Controls.Add(_layout);
+        _layout.ColumnStyles.Add(new(SizeType.Absolute, ModuleLayoutTokens.SidebarWidth));
+        _layout.ColumnStyles.Add(new(SizeType.Percent, 100));
+        var sidebar = new ModuleSidebar(new ModuleBrandHeader("ImageConverter", "Image Converter", "Připravte. Nastavte. Proměňte."),
+            _settings.Basic, _advanced) { Name = "ConverterSidebar" };
+        _layout.Controls.Add(sidebar, 0, 0); _layout.Controls.Add(_surface, 1, 0); Controls.Add(_layout);
         _surface.Controls.Add(_work);
         _settings.Visible = false; _surface.Controls.Add(_settings);
         _work.ColumnStyles.Add(new(SizeType.Percent, 100));

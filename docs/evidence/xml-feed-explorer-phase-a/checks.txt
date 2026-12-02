@@ -1,0 +1,17 @@
+PASS Profile
+PASS EncodingAndEvents
+PASS LongValue
+PASS Navigation
+PASS Limits
+attribute: ValueLength, input bytes consumed 1048585/1048585
+CDATA: ValueLength, input bytes consumed 1048595/1048595
+comment: ValueLength, input bytes consumed 1048587/1048587
+name: NameLength, input bytes consumed 1048579/1048579
+namespace: NameLength, input bytes consumed 1048589/1048589
+PASS Extreme
+PASS Cancellation
+Worker normal: exit 0
+PASS isolated normal
+Worker memory: exit 77
+PASS isolated memory
+PASS isolated timeout

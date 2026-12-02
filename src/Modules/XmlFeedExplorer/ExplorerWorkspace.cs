@@ -1,0 +1,468 @@
+using RadimHub.Contracts;
+using RadimHub.Controls;
+using RadimHub.VisualIdentity;
+using RadimHub.XmlFeeds;
+
+namespace RadimHub.Modules.XmlFeedExplorer;
+
+internal sealed class ExplorerWorkspace : UserControl
+{
+    private readonly ModuleContext _context;
+    private readonly CancellationTokenSource _lifetime;
+    private readonly ExplorerSettings _settings;
+    private readonly ExplorerWorkLayout _workLayout;
+    private readonly ModuleIdentity _identity = ModuleIdentity.For(XmlFeedExplorerModule.Id);
+    private readonly OverviewSection _overview;
+    private readonly ExplorerOperations _operations;
+    private readonly LibrarySection _library;
+    private readonly ViewerSection _viewer;
+    private readonly MappingSection _mapping;
+    private readonly SearchSection _search;
+    private readonly AnalyticsSection _analysis;
+    private readonly TasksSection _tasks;
+    private readonly ExplorerSectionView[] _sections;
+    private readonly ModuleNavigationItem[] _buttons;
+    private readonly ModuleSidebar _sidebar;
+    private readonly FluentButton _resetLayout = ExplorerUi.Button("Výchozí rozložení", "ResetExplorerLayout");
+    private readonly Panel _page = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
+    private readonly TableLayoutPanel _notice = new() { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 2, Margin = Padding.Empty, Padding = new(22, 5, 14, 5) };
+    private readonly Label _status = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = Padding.Empty };
+    private readonly FluentButton _retry = new() { Text = "Zkusit znovu", Primary = true, Anchor = AnchorStyles.Right, Margin = new(8, 0, 0, 0) };
+    private readonly Label _settingsWarning = new() { AutoSize = true, Margin = new(22, 6, 22, 6), Visible = false };
+    private readonly System.Windows.Forms.Timer _poll = new() { Interval = 250 };
+    private readonly System.Windows.Forms.Timer _saveDelay = new() { Interval = 350 };
+    private bool _started, _stopping, _noticeError, _noticeRetry, _userSelected;
+    private ExplorerSection _selected;
+    private UpdateScheduler? _scheduler;
+    private UpdateProgress? _progress;
+    private int _dirty = 1;
+    private long _refreshAfter;
+    private long _viewRevision;
+    private Task _initialization = Task.CompletedTask, _refresh = Task.CompletedTask, _settingsWork = Task.CompletedTask;
+    private Task? _shutdown;
+    private ControlTokens _colors = ControlTokens.Dark;
+
+    public ExplorerWorkspace(ModuleContext context)
+    {
+        _context = context;
+        _lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.Lifetime);
+        _settings = new(context.DataDirectory);
+        _workLayout = new(SaveSettings);
+        _saveDelay.Tick += (_, _) => FlushSettings();
+        AutoScaleDimensions = new(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Dock = DockStyle.Fill;
+        SuspendLayout();
+
+        _operations = new(context, _lifetime.Token);
+        _operations.ExportProfilesChanged+=(_,_)=>SaveSettings();
+        _library = new(_operations,feed=>OpenStructure(feed));
+        _viewer = new(_operations, _lifetime.Token, _library.RegisterDocument);
+        _mapping = new(_operations, _lifetime.Token, _workLayout);
+        _search = new(_operations, _lifetime.Token, (identity,path,occurrence) =>
+        {
+            Navigate(ExplorerSection.Viewer);
+            _viewer.OpenSearchRecord(identity,path,occurrence);
+        },OpenProductHistory);
+        _search.PreferencesChanged += (_, _) => SaveSettings();
+        _analysis = new(_operations, _lifetime.Token, (identity,path,occurrence) =>
+        {
+            Navigate(ExplorerSection.Viewer);
+            _viewer.OpenSearchRecord(identity,path,occurrence);
+        },feed=>
+        {
+            _library.ShowFeed(feed);
+            Navigate(ExplorerSection.Library);
+        },(entry,revision)=>
+        {
+            Navigate(ExplorerSection.Mapping);
+            _mapping.OpenStructureEvent(entry,revision);
+        },RequestRefresh);
+        _analysis.PreferencesChanged += (_, _) => SaveSettings();
+        _analysis.WorkspaceChanged+=(_,_)=>UpdatePolling();
+        _analysis.Comparison.PreferencesChanged += (_, _) => SaveSettings();
+        _tasks = new(_operations);
+        _overview = new(async (feed, tab) =>
+        {
+            Navigate(ExplorerSection.Library);
+            await _library.OpenIssue(feed, tab);
+        }, () => OpenStructure(null));
+        _library.RefreshRequested += (_, _) => RequestRefresh();
+        _library.GroupChanged += (_, _) => SaveSettings();
+        _library.FeedPreferenceChanged += (_, _) => SaveSettings();
+        _library.UpdateScopeChanged += (_, _) => SaveSettings();
+        _tasks.RefreshRequested += (_, _) => RequestRefresh();
+        _sections = [_overview, _library, _viewer, _mapping,
+            _search, _analysis, _tasks];
+        string[] glyphs = ["\uE80F", "\uE8B7", "\uE943", "\uE81E", "\uE721", "\uE9D2", "\uE9F5"];
+        _buttons = new ModuleNavigationItem[_sections.Length];
+        var navigation = new ModuleSidebarStack { AccessibleName = "Sekce XML Feed Exploreru" };
+        _resetLayout.Click += (_, _) =>
+        {
+            _workLayout.Reset();
+            _viewer.RefreshLayout();
+            _viewer.SetPageSize(_workLayout.ViewerPageSize);
+            _search.ResetLayout();
+            ShowSettingsWarning(null);
+        };
+        _sidebar = new ModuleSidebar(new ModuleBrandHeader(XmlFeedExplorerModule.Id, "XML Feed Explorer", null, wrapTitle: true), navigation, _resetLayout);
+        for (int i = 0; i < _sections.Length; i++)
+        {
+            ExplorerSection section = (ExplorerSection)i;
+            var button = new ModuleNavigationItem(_sections[i].AccessibleName!, glyphs[i])
+                { TabIndex = i, Name = $"Navigate{section}" };
+            button.Click += (_, _) => Navigate(section);
+            _buttons[i] = button;
+            navigation.Controls.Add(button);
+        }
+        _page.Controls.AddRange(_sections);
+        _workLayout.Bind(_page);
+        _viewer.PageSizeChanged += (_, _) => _workLayout.SetViewerPageSize(_viewer.RowsPerPage);
+        _notice.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _notice.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _notice.Controls.Add(_status, 0, 0);
+        _notice.Controls.Add(_retry, 1, 0);
+        _notice.SizeChanged += (_, _) => FitNotice();
+        _retry.Click += (_, _) =>
+        {
+            if (_scheduler is null) StartInitialization();
+            else StartRefresh();
+        };
+
+        var work = new TableLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 1, RowCount = 3, TabIndex = 1 };
+        work.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        work.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        work.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        work.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        work.Controls.Add(_notice, 0, 0);
+        work.Controls.Add(_settingsWarning, 0, 1);
+        work.Controls.Add(_page, 0, 2);
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, ModuleLayoutTokens.SidebarWidth));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.Controls.Add(_sidebar, 0, 0);
+        layout.Controls.Add(work, 1, 0);
+        Controls.Add(layout);
+        _poll.Tick += (_, _) =>
+        {
+            if (Volatile.Read(ref _dirty) != 0 || Environment.TickCount64 >= _refreshAfter)
+                StartRefresh();
+        };
+        ShowNotice("Otevírání katalogu XML feedů…");
+        SelectSection(ExplorerSection.Overview);
+        ResumeLayout();
+    }
+
+    private void OpenProductHistory(HistoryProductSeed seed)
+    {
+        Navigate(ExplorerSection.Analysis);
+        _analysis.OpenProductHistory(seed);
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        if (_started || _stopping) return;
+        _started = true;
+        _settingsWork = LoadSettingsAsync();
+        StartInitialization();
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (_started && _selected == ExplorerSection.Search)
+        {
+            if (Visible) _search.ActivateView();
+            else _search.DeactivateView();
+        }
+        if (_started) { _viewRevision++; UpdatePolling(); }
+    }
+
+    private void Navigate(ExplorerSection section)
+    {
+        if (_stopping || _lifetime.IsCancellationRequested) return;
+        _userSelected = true;
+        SelectSection(section);
+        SaveSettings();
+    }
+
+    private void SelectSection(ExplorerSection section)
+    {
+        if (_selected == ExplorerSection.Search && section != ExplorerSection.Search) _search.DeactivateView();
+        _viewRevision++;
+        _selected = section;
+        if (_scheduler is not null) ShowNotice(null);
+        for (int i = 0; i < _sections.Length; i++)
+        {
+            bool selected = i == (int)section;
+            _sections[i].Visible = selected;
+            _buttons[i].IsSelected = selected;
+        }
+        UpdatePolling();
+        if (section == ExplorerSection.Mapping) _mapping.RefreshData();
+        if (section == ExplorerSection.Search) _search.ActivateView();
+        if (section == ExplorerSection.Analysis) _analysis.RefreshAvailability();
+    }
+
+    private void StartInitialization()
+    {
+        if (_stopping || _lifetime.IsCancellationRequested || _scheduler is not null || !_initialization.IsCompleted) return;
+        _initialization = InitializeAsync();
+    }
+
+    private async Task InitializeAsync()
+    {
+        ShowNotice("Otevírání katalogu XML feedů…");
+        var opened = new TaskCompletionSource<UpdateScheduler>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            _context.Tasks.Start(XmlFeedExplorerModule.Id, "XML Feed Explorer · otevření katalogu", async (token, _) =>
+            {
+                using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, _lifetime.Token);
+                try
+                {
+                    string worker = Path.Combine(AppContext.BaseDirectory, "XmlWorker", "RadimHub.XmlWorker.exe");
+                    if (!File.Exists(worker)) throw new FileNotFoundException("Chybí RadimHub.XmlWorker.exe.");
+                    opened.SetResult(await UpdateScheduler.OpenAsync(_context.DataDirectory, new WorkerClient(worker),
+                        cancellation.Token).ConfigureAwait(false));
+                }
+                catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+                {
+                    opened.SetCanceled(cancellation.Token);
+                    throw;
+                }
+                catch (Exception error)
+                {
+                    System.Diagnostics.Debug.WriteLine(error);
+                    var message = new IOException(InitializationError(error), error);
+                    opened.SetException(message);
+                    throw message;
+                }
+            });
+            _scheduler = await opened.Task;
+            if (_stopping || _lifetime.IsCancellationRequested) return;
+            _operations.Scheduler = _scheduler;
+            _analysis.RefreshAvailability();
+            if (_selected == ExplorerSection.Mapping) _mapping.RefreshData();
+            if (_selected == ExplorerSection.Search) _search.ActivateView();
+            _scheduler.Progress += OnProgress;
+            ShowNotice(null);
+            UpdatePolling();
+        }
+        catch (OperationCanceledException)
+        {
+            if (!_stopping && !_lifetime.IsCancellationRequested)
+                ShowNotice("Otevírání katalogu bylo zrušeno.", error: true, retry: true);
+        }
+        catch (Exception error)
+        {
+            if (!_stopping && !_lifetime.IsCancellationRequested)
+                ShowNotice(error.Message, error: true, retry: true);
+        }
+    }
+
+    private static string InitializationError(Exception error) => error switch
+    {
+        FileNotFoundException => "Chybí XML worker. Otevřete úplné sestavení RadimHubu.",
+        { Message: "UnknownCatalog" or "DamagedCatalog" } => "Katalog je poškozený nebo používá nepodporovaný formát.",
+        { Message: "LocalFixedVolumeRequired" } => "Katalog vyžaduje místní pevný disk.",
+        UnauthorizedAccessException => "RadimHub nemá přístup k datům katalogu.",
+        _ => "Katalog se nepodařilo otevřít. Ověřte dostupnost dat a případné použití katalogu jinou instancí."
+    };
+
+    private void OnProgress(UpdateProgress progress)
+    {
+        var previous = Interlocked.Exchange(ref _progress, progress);
+        if (previous?.Attempt != progress.Attempt || previous?.Stage != progress.Stage)
+            Interlocked.Exchange(ref _dirty, 1);
+    }
+
+    private bool CatalogSectionVisible => Visible && (_selected is ExplorerSection.Overview or ExplorerSection.Library or ExplorerSection.Tasks ||
+        _selected==ExplorerSection.Analysis && _analysis.StructureActive);
+
+    private void OpenStructure(Guid? feed)
+    {
+        _analysis.ShowStructure(feed);
+        Navigate(ExplorerSection.Analysis);
+    }
+
+    private void UpdatePolling()
+    {
+        bool active = !_stopping && !_lifetime.IsCancellationRequested && _scheduler is not null && CatalogSectionVisible;
+        _poll.Enabled = active;
+        if (active) RequestRefresh();
+    }
+
+    private void RequestRefresh()
+    {
+        _viewRevision++;
+        Interlocked.Exchange(ref _dirty, 1);
+        StartRefresh();
+    }
+
+    private void StartRefresh()
+    {
+        if (_stopping || _lifetime.IsCancellationRequested || !CatalogSectionVisible || _scheduler is null || !_refresh.IsCompleted) return;
+        Interlocked.Exchange(ref _dirty, 0);
+        _refreshAfter = Environment.TickCount64 + (_selected == ExplorerSection.Tasks ? 750 : 4_000);
+        _refresh = RefreshAsync(_scheduler, _selected, _viewRevision);
+    }
+
+    private async Task RefreshAsync(UpdateScheduler scheduler, ExplorerSection section, long revision)
+    {
+        CancellationToken token = _lifetime.Token;
+        bool Current() => !_stopping && !token.IsCancellationRequested && CatalogSectionVisible && _viewRevision == revision;
+        try
+        {
+            switch (section)
+            {
+                case ExplorerSection.Overview:
+                    var (overview, overviewQueue) = await Task.Run(() => (scheduler.Catalog.ReadOverview(token), scheduler.Queue()), token);
+                    if (Current()) _overview.ShowSnapshot(overview, overviewQueue);
+                    break;
+                case ExplorerSection.Library:
+                    var (library, libraryQueue) = await Task.Run(() => (scheduler.Catalog.ReadLibrary(token,includeStructureAlerts:true), scheduler.Queue()), token);
+                    if (Current()) _library.ShowSnapshot(library, libraryQueue);
+                    break;
+                case ExplorerSection.Tasks:
+                    var (names, jobs, recent) = await Task.Run(() => (scheduler.Catalog.ReadFeedNames(), scheduler.Queue(),
+                        scheduler.Catalog.RecentUpdates()), token);
+                    if (Current()) _tasks.ShowSnapshot(names, jobs, recent, Volatile.Read(ref _progress));
+                    break;
+                case ExplorerSection.Analysis:
+                    if(Current()) _analysis.RefreshHistory();
+                    break;
+            }
+            if (Current()) ShowNotice(null);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            System.Diagnostics.Debug.WriteLine(error);
+            if (Current()) ShowNotice("Data z katalogu se nepodařilo obnovit.", error: true, retry: true);
+        }
+    }
+
+    private async Task LoadSettingsAsync()
+    {
+        var (section, group, warning) = await Task.Run(_settings.Load);
+        if (_stopping || _lifetime.IsCancellationRequested) return;
+        _search.Restore(_settings.Search);
+        _analysis.Comparison.Restore(_settings.Layout?.Analysis);
+        _analysis.Restore(_settings.Layout?.Analytics);
+        if(_settings.Layout?.Analytics?.Exports is {Length:<=64} profiles) _operations.ExportProfiles.AddRange(profiles);
+        if(_settings.Layout?.Analytics?.ImageProfiles is {Length:<=32} imageProfiles)
+            foreach(var profile in imageProfiles.Where(ProductImageProfile.Valid)) _operations.ImageProfiles.Add(profile);
+        _workLayout.Load(_settings.Layout ?? _search.LegacyLayout(_settings.Search));
+        _search.RefreshLayout();
+        _viewer.SetPageSize(_workLayout.ViewerPageSize);
+        _viewer.RefreshLayout();
+        _library.RestoreUpdateScope(_settings.Layout?.UpdateScope);
+        if (!_userSelected)
+        {
+            _library.RestoreGroup(group);
+            _library.RestoreFeed(_settings.Layout?.LibraryFeed);
+            SelectSection(section);
+        }
+        ShowSettingsWarning(warning);
+    }
+
+    private void SaveSettings()
+    {
+        if (!_stopping && !_lifetime.IsCancellationRequested)
+        {
+            _saveDelay.Stop();
+            _saveDelay.Start();
+        }
+    }
+
+    private void FlushSettings()
+    {
+        _saveDelay.Stop();
+        var layout = _workLayout.Snapshot() with
+        { LibraryFeed = _library.PreferredFeed, UpdateScope = _library.UpdateScope, Analysis = _analysis.Comparison.Preferences,
+            Analytics = _analysis.Preferences with {Exports=_operations.ExportProfiles.ToArray(),ImageProfiles=_operations.ImageProfiles.ToArray()} };
+        _settingsWork = SaveSettingsAsync(_settingsWork, _selected, _library.PreferredGroup, _search.Preferences(), layout);
+    }
+
+    private async Task SaveSettingsAsync(Task earlier, ExplorerSection section, string? group, SearchPreferences search, WorkLayout layout)
+    {
+        await earlier;
+        string? warning = await Task.Run(() => _settings.Save(section, group, search, layout));
+        if (!_stopping && warning is not null) ShowSettingsWarning(warning);
+    }
+
+    private void ShowSettingsWarning(string? message)
+    {
+        _settingsWarning.Text = message;
+        _settingsWarning.Visible = message is not null;
+    }
+
+    private void ShowNotice(string? message, bool error = false, bool retry = false)
+    {
+        _noticeError = error;
+        _noticeRetry = retry;
+        _status.Text = message;
+        _status.ForeColor = error ? _colors.Error : _colors.Muted;
+        _retry.Visible = retry;
+        _notice.Visible = message is not null;
+        FitNotice();
+    }
+
+    private void FitNotice() => _status.MaximumSize = new(Math.Max(1, _notice.Width - _notice.Padding.Horizontal -
+        (_noticeRetry ? _retry.Width + _retry.Margin.Horizontal : 0)), 0);
+
+    public void ApplyTheme(HubTheme theme)
+    {
+        bool dark = theme == HubTheme.Dark;
+        _colors = ControlTokens.For(dark);
+        ForeColor = _colors.Text;
+        BackColor = _colors.Canvas;
+        _notice.BackColor = _colors.Panel;
+        _status.ForeColor = _noticeError ? _colors.Error : _colors.Muted;
+        _settingsWarning.ForeColor = _colors.Muted;
+        _retry.Accent = dark ? _identity.Accent : _identity.LightInk;
+        _retry.ForeColor = dark ? Color.Black : Color.White;
+        _retry.Invalidate();
+        _sidebar.ApplyTheme(dark);
+        ExplorerUi.Theme(_resetLayout, dark);
+        foreach (var button in _buttons) button.ApplyTheme(XmlFeedExplorerModule.Id, dark);
+        foreach (var section in _sections) section.ApplyTheme(_colors, dark);
+    }
+
+    public Task StopAsync() => _shutdown ??= StopCoreAsync();
+
+    private async Task StopCoreAsync()
+    {
+        if (_saveDelay.Enabled) FlushSettings();
+        _stopping = true;
+        _poll.Stop();
+        Task cancellation = _lifetime.CancelAsync();
+        Task reads = _operations.DrainReadsAsync();
+        Task viewer = _viewer.StopAsync();
+        Task mapping = _mapping.StopAsync();
+        Task search = _search.StopAsync();
+        Task analysis = _analysis.StopAsync();
+        await _initialization;
+        Task schedulerStop = Task.CompletedTask;
+        if (_scheduler is UpdateScheduler scheduler)
+        {
+            scheduler.Progress -= OnProgress;
+            schedulerStop = Task.Run(scheduler.StopAsync);
+        }
+        await Task.WhenAll(schedulerStop, cancellation, reads, viewer, mapping, search, analysis, _refresh, _settingsWork);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _poll.Dispose();
+            _saveDelay.Dispose();
+            _lifetime.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+}

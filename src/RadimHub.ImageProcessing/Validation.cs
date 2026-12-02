@@ -35,6 +35,8 @@ internal static class Validation
         Require(o.Quality is >= 1 and <= 100 && o.PngCompression is >= 0 and <= 9,
             ImageErrorCode.InvalidOptions, "Kvalita musí být 1–100 a komprese PNG 0–9.");
         Require(!o.WebPLossless || o.Format == ImageFileFormat.WebP, ImageErrorCode.InvalidOptions, "Bezztrátový WebP vyžaduje formát WebP.");
+        Require((!o.JpegProgressive || o.Format == ImageFileFormat.Jpeg) && o.AvifSpeed is >= 0 and <= 9 &&
+            o.GifColors is >= 2 and <= 256, ImageErrorCode.InvalidOptions, "Neplatná volba JPEG, AVIF nebo GIF.");
         Require(o.JpegBackground.A == 255, ImageErrorCode.InvalidOptions, "Pozadí JPEG musí být neprůhledné.");
         Require(!o.PreserveGps || o.Metadata == ImageMetadataMode.Preserve, ImageErrorCode.InvalidOptions, "Zachování GPS vyžaduje zachování metadat.");
         Require(o.WhiteBorderTrim is not null && o.Resize is not null, ImageErrorCode.InvalidOptions, "Chybí nastavení rozměrů nebo ořezu.");

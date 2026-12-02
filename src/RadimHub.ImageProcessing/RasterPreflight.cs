@@ -22,7 +22,7 @@ internal static class RasterPreflight
         return new(ImageFileFormat.Bmp, width, height, 8);
     }
 
-    internal static ContainerInfo Gif(ContainerReader r)
+    internal static ContainerInfo Gif(ContainerReader r, bool preserveAnimation = false)
     {
         int Short() => r.U8() | r.U8() << 8;
         void Palette(int packed)
@@ -31,6 +31,7 @@ internal static class RasterPreflight
         }
         r.Seek(6);
         int width = Short(), height = Short(), flags = r.U8();
+        Validation.Dimensions(width, height, r.Limits);
         r.Seek(13); Palette(flags);
         int images = 0;
         while (true)
@@ -40,17 +41,20 @@ internal static class RasterPreflight
             if (marker == 0x3b) break;
             if (marker == 0x2c)
             {
-                Validation.Require(++images == 1, ImageErrorCode.UnsupportedAnimation, "Animovaný GIF není podporován.");
+                images++;
+                Validation.Require(preserveAnimation || images == 1, ImageErrorCode.UnsupportedAnimation, "Animovaný GIF není podporován.");
+                Validation.Require(images <= 32 && (long)images * width * height <= r.Limits.MaxPixels,
+                    ImageErrorCode.ResourceLimit, "Snímky GIF překračují pracovní rozpočet.");
                 int left = Short(), top = Short(), w = Short(), h = Short();
                 Require(w > 0 && h > 0 && left + w <= width && top + h <= height, "Neplatné rozměry snímku GIF.");
-                Palette(r.U8()); r.U8();
+                Palette(r.U8()); Require(r.U8() is >= 2 and <= 8, "Neplatná velikost GIF LZW kódu.");
             }
             else { Require(marker == 0x21, "Neplatný blok GIF."); r.U8(); }
             int count;
             while ((count = r.U8()) != 0) r.Seek(r.Stream.Position + count);
         }
-        Require(images == 1 && r.Stream.Position == r.Length, "Neúplný GIF.");
-        return new(ImageFileFormat.Gif, width, height, 8);
+        Require(images > 0 && r.Stream.Position == r.Length, "Neúplný GIF.");
+        return new(ImageFileFormat.Gif, width, height, 8, Pages: images);
     }
 
     internal static ContainerInfo Tiff(ContainerReader r)

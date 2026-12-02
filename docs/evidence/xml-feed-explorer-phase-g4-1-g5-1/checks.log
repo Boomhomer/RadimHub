@@ -1,0 +1,6 @@
+﻿G41_MEASURE {"catalogRecords":250008,"uniqueQueries":6,"CandidatesRead":5,"FallbackRecordsRead":0,"LookupMilliseconds":383,"SelectionMilliseconds":96,"totalMs":574.0528,"TemporaryBytes":40960,"matchOrdinal":250002}
+PASS G4.1 indexed targets, composite originals, shared bodies, evidence, budgets, strategies and cancellation
+PASS historical export evidence: zero, empty, absent field, truncation, unindexed field, price, unit, gap and value filters
+PASS G5.1 CSV and XLSX provenance, profile validation, common projection and historical export diagnostics
+PASS G5 failures: locked target, unavailable directory, source read error, original preservation and temporary cleanup
+PASS G4 input, shared comparison, priorities, conflicts, manual provenance, 10k, paging, activation and cleanup

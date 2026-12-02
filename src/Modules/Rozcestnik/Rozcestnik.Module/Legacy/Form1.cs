@@ -15,13 +15,12 @@ public partial class Form1 : UserControl
     private const int FolderMetadataUiBatchSize = 24;
 
     private Color _backgroundColor => UiTheme.For(this).Canvas;
-    private Color _sidebarColor => UiTheme.For(this).Sidebar;
     private Color _accentColor => UiTheme.For(this).Accent;
     private Color _textColor => UiTheme.For(this).Text;
     private Color _mutedTextColor => UiTheme.For(this).TextMuted;
 
     private readonly BufferedFlowLayoutPanel _tilesPanel = new();
-    private readonly FlowLayoutPanel _groupsPanel = new();
+    private readonly ModuleSidebarStack _groupsPanel = new() { AccessibleName = "Skupiny odkazů" };
     private readonly TextBox _searchBox = new FluentTextBox();
     private readonly RoundedButton _gridViewButton = new();
     private readonly RoundedButton _listViewButton = new();
@@ -152,7 +151,7 @@ public partial class Form1 : UserControl
             Padding = Padding.Empty
         };
 
-        rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 236F));
+        rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, ModuleLayoutTokens.SidebarWidth));
         rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
@@ -340,129 +339,64 @@ public partial class Form1 : UserControl
 
     private Control CreateSidebar()
     {
-        var sidebar = UiTheme.Bind(this, new Panel
+        const int buttonInset = 3;
+        var body = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
-            BackColor = _sidebarColor,
-            Padding = new Padding(14, 20, 14, 16)
-        }, (c, p) => { c.BackColor = p.Sidebar; });
-
-        var layout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 4,
-            BackColor = Color.Transparent
+            RowCount = 2,
+            Margin = Padding.Empty
         };
-
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 164F));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34F));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 50F));
-
-        var logoPanel = UiTheme.Bind(this, new ModuleBrandPanel
-        {
-            Dock = DockStyle.Fill,
-        }, (c, p) => c.ApplyPalette(p));
-
-        var brandLogo = UiTheme.Bind(this, new ModuleBrandMark
-        {
-            Size = new Size(42, 42),
-            Location = new Point(4, 2),
-            TabStop = false
-        }, (c, p) => c.ApplyPalette(p));
-
-        var logo = new Label
-        {
-            AutoSize = true,
-            Text = "ROZCESTNÍK",
-            ForeColor = Color.White,
-            Font = UiTheme.CreateFont(13.5F, FontStyle.Bold),
-            Location = new Point(57, 3)
-        };
-
-        var subtitle = UiTheme.Bind(this, new Label
-        {
-            AutoSize = true,
-            Text = "Vše důležité po ruce",
-            ForeColor = UiTheme.For(this).SidebarMuted,
-            Font = UiTheme.CreateFont(8.8F),
-            Location = new Point(58, 29)
-        }, (c, p) => { c.ForeColor = p.SidebarMuted; });
-
-        logoPanel.Controls.Add(brandLogo);
-        logoPanel.Controls.Add(logo);
-        logoPanel.Controls.Add(subtitle);
-
-        var groupsTitle = UiTheme.Bind(this, new Label
-        {
-            Dock = DockStyle.Fill,
-            Text = "SKUPINY",
-            TextAlign = ContentAlignment.MiddleLeft,
-            ForeColor = UiTheme.For(this).SidebarMuted,
-            Font = UiTheme.CreateFont(8F, FontStyle.Bold),
-            Padding = new Padding(9, 0, 0, 0)
-        }, (c, p) => { c.ForeColor = p.SidebarMuted; });
+        body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute,
+            ControlTokens.Height + 2 * buttonInset + 2 * ModuleLayoutTokens.NavigationGap));
+        body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var groupsHeader = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
             RowCount = 1,
-            BackColor = Color.Transparent,
-            Margin = Padding.Empty,
-            Padding = Padding.Empty
+            Margin = new Padding(0, 0, 0, 2 * ModuleLayoutTokens.NavigationGap)
         };
-        groupsHeader.ColumnStyles.Add(
-            new ColumnStyle(SizeType.Percent, 100F));
-        groupsHeader.ColumnStyles.Add(
-            new ColumnStyle(SizeType.Absolute, 34F));
-
+        groupsHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        groupsHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, ControlTokens.Height + 2 * buttonInset));
+        groupsHeader.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var groupsTitle = UiTheme.Bind(this, new Label
+        {
+            Dock = DockStyle.Fill,
+            Text = "SKUPINY",
+            TextAlign = ContentAlignment.MiddleLeft,
+            Margin = Padding.Empty
+        }, (c, p) => c.ForeColor = p.TextMuted);
         var manageGroupsButton = UiTheme.Bind(this, new RoundedButton
         {
             Dock = DockStyle.Fill,
             Text = string.Empty,
             Icon = UiIcon.Plus,
             IconSize = 15,
-            BackColor = UiTheme.For(this).Sidebar,
-            ForeColor = UiTheme.For(this).SidebarMuted,
             FlatStyle = FlatStyle.Flat,
             CornerRadius = 8,
-            Margin = new Padding(2, 3, 2, 3),
+            Margin = new Padding(buttonInset),
             AccessibleName = "Spravovat skupiny"
-        }, (c, p) => { c.BackColor = p.Sidebar; c.ForeColor = p.SidebarMuted; });
+        }, (c, p) =>
+        {
+            c.BackColor = p.Surface;
+            c.ForeColor = p.TextMuted;
+            c.FlatAppearance.MouseOverBackColor = p.SurfaceMuted;
+        });
         manageGroupsButton.FlatAppearance.BorderSize = 0;
-        UiTheme.Bind(this, manageGroupsButton, "FlatAppearance.MouseOverBackColor", (c, p) => c.FlatAppearance.MouseOverBackColor = p.SidebarHover);
         manageGroupsButton.Click += (_, _) => OpenGroupManager();
         _toolTip.SetToolTip(manageGroupsButton, "Spravovat skupiny");
-
         groupsHeader.Controls.Add(groupsTitle, 0, 0);
         groupsHeader.Controls.Add(manageGroupsButton, 1, 0);
-
-        _groupsPanel.Dock = DockStyle.Fill;
-        _groupsPanel.FlowDirection = FlowDirection.TopDown;
-        _groupsPanel.WrapContents = false;
-        _groupsPanel.AutoScroll = true;
-        _groupsPanel.BackColor = Color.Transparent;
-        _groupsPanel.Padding = new Padding(0, 5, 0, 0);
-        _groupsPanel.Margin = Padding.Empty;
-
+        body.Controls.Add(groupsHeader, 0, 0);
+        body.Controls.Add(_groupsPanel, 0, 1);
         RebuildGroupButtons();
 
-        NavigationButton settingsButton = CreateSidebarButton(
-            "Nastavení",
-            UiIcon.Settings);
-        settingsButton.Dock = DockStyle.Fill;
-        settingsButton.Margin = Padding.Empty;
+        ModuleNavigationItem settingsButton = CreateSidebarButton("Nastavení", UiIcon.Settings);
         settingsButton.Click += (_, _) => OpenSettings();
-
-        layout.Controls.Add(logoPanel, 0, 0);
-        layout.Controls.Add(groupsHeader, 0, 1);
-        layout.Controls.Add(_groupsPanel, 0, 2);
-        layout.Controls.Add(settingsButton, 0, 3);
-
-        sidebar.Controls.Add(layout);
-        return sidebar;
+        var brand = new ModuleBrandHeader("Rozcestnik", "Rozcestník", "Vše důležité po ruce");
+        return UiTheme.Bind(this, new ModuleSidebar(brand, body, settingsButton), (c, p) => c.ApplyTheme(p.IsDark));
     }
 
     private void RebuildGroupButtons()
@@ -474,7 +408,7 @@ public partial class Form1 : UserControl
         }
 
         _groupsPanel.SuspendLayout();
-        _groupsPanel.Controls.Clear();
+        foreach (Control button in _groupsPanel.Controls.Cast<Control>().ToArray()) button.Dispose();
         _groupsPanel.Controls.Add(CreateGroupButton(
             LinkGroups.AllId,
             LinkGroups.AllName,
@@ -496,30 +430,21 @@ public partial class Form1 : UserControl
         string groupName,
         UiIcon icon)
     {
-        NavigationButton button = CreateSidebarButton(
+        ModuleNavigationItem button = CreateSidebarButton(
             groupName,
             icon);
         button.Tag = groupId;
         button.IsSelected = groupId == _selectedGroupId;
+        _toolTip.SetToolTip(button, groupName);
 
         button.Click += GroupButton_Click;
         return button;
     }
 
-    private NavigationButton CreateSidebarButton(
-        string text,
-        UiIcon icon)
-    {
-        return UiTheme.Bind(this, new NavigationButton
-        {
-            Text = text,
-            Icon = icon,
-            Width = 204,
-            Height = 46,
-            Margin = new Padding(0, 0, 0, 4),
-            AccessibleName = text
-        });
-    }
+    private ModuleNavigationItem CreateSidebarButton(string text, UiIcon icon) =>
+        UiTheme.Bind(this, new ModuleNavigationItem(text, (graphics, bounds, ink) =>
+            UiIconRenderer.Draw(graphics, bounds, icon, ink, 1.65F)),
+            (c, p) => c.ApplyTheme("Rozcestnik", p.IsDark));
 
     private Control CreateMainArea()
     {
@@ -2271,7 +2196,7 @@ public partial class Form1 : UserControl
         {
             foreach (Control control in selectedButton.Parent.Controls)
             {
-                if (control is NavigationButton button)
+                if (control is ModuleNavigationItem button)
                 {
                     button.IsSelected =
                         ReferenceEquals(button, selectedButton);

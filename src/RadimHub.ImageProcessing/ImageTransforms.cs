@@ -30,8 +30,10 @@ internal static class ImageTransforms
             if (image.ColorSpace != ColorSpace.sRGB) image.ColorSpace = ColorSpace.sRGB;
             image.SetProfile(ColorProfiles.SRGB);
         }
-        Validation.Require(image.ColorSpace == ColorSpace.sRGB, ImageErrorCode.UnsupportedColorSpace, "Výsledný barevný prostor není sRGB.");
         image.ColorType = image.HasAlpha ? ColorType.TrueColorAlpha : ColorType.TrueColor;
+        // A neutral raster may keep Magick's Gray marker until true-color channels are materialized.
+        if (image.ColorSpace is ColorSpace.Gray or ColorSpace.LinearGray) image.ColorSpace = ColorSpace.sRGB;
+        Validation.Require(image.ColorSpace == ColorSpace.sRGB, ImageErrorCode.UnsupportedColorSpace, "Výsledný barevný prostor není sRGB.");
     }
 
     internal static void Trim(MagickImage image, WhiteBorderTrimOptions options, CancellationToken token)
@@ -189,6 +191,7 @@ internal static class ImageTransforms
         switch (options.Format)
         {
             case ImageFileFormat.Jpeg:
+                if (options.JpegProgressive) image.Settings.Interlace = Interlace.Jpeg;
                 image.BackgroundColor = Color(options.JpegBackground);
                 image.Alpha(AlphaAction.Remove);
                 break;
@@ -210,7 +213,10 @@ internal static class ImageTransforms
                 };
                 break;
             case ImageFileFormat.Avif:
-                image.Settings.SetDefine(MagickFormat.Heic, "speed", "8");
+                image.Settings.SetDefine(MagickFormat.Heic, "speed", options.AvifSpeed.ToString(CultureInfo.InvariantCulture));
+                break;
+            case ImageFileFormat.Gif when options.GifColors < 256:
+                image.Quantize(new QuantizeSettings { Colors = (uint)options.GifColors });
                 break;
         }
 

@@ -5,8 +5,17 @@
 <Project Path="src/RadimHub.Shell/RadimHub.Shell.csproj" />
 <Project Path="src/Modules/Rozcestnik/Rozcestnik.Module/Rozcestnik.Module.csproj" />
 <Project Path="src/Modules/ImageConverter/ImageConverter.Module/ImageConverter.Module.csproj" />
+<Project Path="src/Modules/XmlFeedExplorer/RadimHub.XmlFeedExplorer.csproj" />
 <Project Path="tests/RadimHub.Tests/RadimHub.Tests.csproj" />
 <Project Path="src/RadimHub.ImageProcessing/RadimHub.ImageProcessing.csproj" />
+<Project Path="src/RadimHub.ImageDownloading/RadimHub.ImageDownloading.csproj" />
+<Project Path="src/RadimHub.FileNaming/RadimHub.FileNaming.csproj" />
+<Project Path="tests/RadimHub.ImageDownloading.Tests/RadimHub.ImageDownloading.Tests.csproj" />
 <Project Path="tests/RadimHub.ImageProcessing.Tests/RadimHub.ImageProcessing.Tests.csproj" />
 <Project Path="tests/RadimHub.ImageBatch.Tests/RadimHub.ImageBatch.Tests.csproj" />
+<Project Path="src/RadimHub.XmlProcessing/RadimHub.XmlProcessing.csproj" />
+<Project Path="tests/RadimHub.XmlProcessing.Tests/RadimHub.XmlProcessing.Tests.csproj" />
+<Project Path="src/RadimHub.XmlFeeds/RadimHub.XmlFeeds.csproj" />
+<Project Path="src/RadimHub.XmlWorker/RadimHub.XmlWorker.csproj" />
+<Project Path="tests/RadimHub.XmlFeeds.Tests/RadimHub.XmlFeeds.Tests.csproj" />
 </Solution>

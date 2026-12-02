@@ -362,11 +362,14 @@ internal sealed partial class ConverterWorkspace : UserControl
         Color accent = ModuleIdentity.For("ImageConverter").AccentFor(dark);
         void Paint(Control control)
         {
-            control.BackColor = control is TextBoxBase or ComboBox or NumericUpDown or ListView or Button or ConverterPreview ? surface : background;
+            if (control is ModuleBrandHeader) return;
+            bool inSidebar = control is ModuleSidebar or ModuleSidebarStack || control.Parent is ModuleSidebarStack;
+            control.BackColor = inSidebar || control is TextBoxBase or ComboBox or NumericUpDown or ListView or Button or ConverterPreview
+                ? surface : background;
             control.ForeColor = control.Enabled ? tokens.Text : tokens.Muted;
             if (control is IAccentControl themed) themed.Accent = accent;
             if (control is Button button) { button.FlatStyle = FlatStyle.Flat; button.FlatAppearance.BorderColor = accent; }
-            if (control is ConverterBrandPanel) control.ForeColor = ModuleIdentity.For("ImageConverter").Ink(dark);
+            if (control is ModuleSidebar sidebar) sidebar.ApplyTheme(dark);
             foreach (Control child in control.Controls) Paint(child);
             control.Invalidate();
         }

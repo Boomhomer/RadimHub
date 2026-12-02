@@ -1,0 +1,19 @@
+{
+  "Process": "D:\\Projects\\RadimHUB\\artifacts\\current\\RadimHub.Shell.exe",
+  "Build": "0.3.0\u002Bd89034e83df973e199f29934d45d70a08a7ea70d",
+  "Dpi": 96,
+  "Tests": [
+    "G4.1 ManualOnly \u002B Union keeps the conflict visible and leaves the value unselected.",
+    "G4.1 a single covered supplier produces one definite match and one confirmed absence.",
+    "G4.1 exact query proves the selected supplier\u0027s unique match. An unavailable source leaves the missing product unverified.",
+    "G5.1 preview and written CSV agree on original occurrences. The CSV preserves provenance and rejects the Information sheet before writing.",
+    "G5.1 historical preview and workbook expose truncated value evidence without a provenance sheet."
+  ],
+  "Images": {
+    "01-rucni-strategie.png": 96,
+    "05-dolozena-shoda-a-nepritomnost.png": 96,
+    "02-jediny-zdroj-a-pokryti.png": 96,
+    "03-nahled-csv.png": 96,
+    "04-historicky-export.png": 96
+  }
+}

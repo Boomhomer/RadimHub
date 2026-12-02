@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><OutputType>WinExe</OutputType><Version>0.3.0</Version></PropertyGroup>
 <PropertyGroup><ApplicationIcon>../../assets/branding/radimhub.ico</ApplicationIcon></PropertyGroup>
+<PropertyGroup>
+  <XmlWorkerProject>../RadimHub.XmlWorker/RadimHub.XmlWorker.csproj</XmlWorkerProject>
+  <XmlWorkerIndependentProperties>RuntimeIdentifier;SelfContained;PublishSelfContained;PublishSingleFile</XmlWorkerIndependentProperties>
+</PropertyGroup>
 <ItemGroup>
 <ProjectReference Include="../Shared/Controls/RadimHub.Controls.csproj" />
 <Compile Include="../Shared/VisualIdentity/*.cs" Link="UI/Shared/%(Filename)%(Extension)" />
@@ -8,6 +12,18 @@
 <EmbeddedResource Include="../../assets/branding/radimhub-icon.png" LogicalName="RadimHub.Branding.Symbol" />
 <EmbeddedResource Include="../../assets/branding/radimhub-logo-horizontal.png" LogicalName="RadimHub.Branding.Logo" />
 <ProjectReference Include="../RadimHub.Core/RadimHub.Core.csproj" />
+<ProjectReference Include="../RadimHub.ImageDownloading/RadimHub.ImageDownloading.csproj" />
 <ProjectReference Include="../../src/Modules/Rozcestnik/Rozcestnik.Module/Rozcestnik.Module.csproj" />
 <ProjectReference Include="../../src/Modules/ImageConverter/ImageConverter.Module/ImageConverter.Module.csproj" />
-</ItemGroup></Project>
+<ProjectReference Include="../Modules/XmlFeedExplorer/RadimHub.XmlFeedExplorer.csproj" />
+<ProjectReference Include="$(XmlWorkerProject)" ReferenceOutputAssembly="false" Private="false"
+                  SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="$(XmlWorkerIndependentProperties)" />
+</ItemGroup>
+<!-- WorkerClient clears the environment before launch. Bundle a private runtime for the worker. -->
+<Target Name="CollectXmlWorkerFiles" BeforeTargets="AssignTargetPaths" Condition="'$(DesignTimeBuild)' != 'true'">
+  <MSBuild Projects="$(XmlWorkerProject)" Targets="GetBundledWorkerFiles"
+           RemoveProperties="TargetFramework;$(XmlWorkerIndependentProperties)">
+    <Output TaskParameter="TargetOutputs" ItemName="Content" />
+  </MSBuild>
+</Target>
+</Project>

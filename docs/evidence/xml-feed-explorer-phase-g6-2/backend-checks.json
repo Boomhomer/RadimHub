@@ -1,0 +1,54 @@
+{
+  "passed": 8,
+  "failed": 0,
+  "records": [
+    {
+      "name": "Formats and actual persisted payload",
+      "passed": true,
+      "milliseconds": 1779,
+      "error": null
+    },
+    {
+      "name": "Restricted SVG and byte-for-byte original",
+      "passed": true,
+      "milliseconds": 60,
+      "error": null
+    },
+    {
+      "name": "Network policy, redirects, rebinding, retry and limits",
+      "passed": true,
+      "milliseconds": 3870,
+      "error": null
+    },
+    {
+      "name": "Naming and deterministic gallery ordinals",
+      "passed": true,
+      "milliseconds": 1,
+      "error": null
+    },
+    {
+      "name": "URL, SHA and independent product results",
+      "passed": true,
+      "milliseconds": 340,
+      "error": null
+    },
+    {
+      "name": "Publication, collisions and owned cleanup",
+      "passed": true,
+      "milliseconds": 594,
+      "error": null
+    },
+    {
+      "name": "G6.1 output reservations and gallery priority",
+      "passed": true,
+      "milliseconds": 715,
+      "error": null
+    },
+    {
+      "name": "G6.2 conversion, output verification and SVG",
+      "passed": true,
+      "milliseconds": 5366,
+      "error": null
+    }
+  ]
+}

@@ -3,7 +3,7 @@
 ## Verzování
 
 - Shell a všechny stávající i budoucí moduly mají vlastní nezávislou verzi ve tvaru `MAJOR.MINOR.PATCH`. Jediným zdrojem čísla verze každé komponenty je vlastnost `<Version>` v jejím souboru `.csproj`.
-- Při dokončení každé vývojové etapy Codex vyhodnotí změny u každé dotčené komponenty. Pokud etapa nové vydání nevyžaduje, stručně zdůvodní proč.
+- Při dokončení každé vývojové etapy agent vyhodnotí změny u každé dotčené komponenty. Pokud etapa nové vydání nevyžaduje, stručně zdůvodní proč.
 - Pro zásadní nebo nekompatibilní změny zvyš `MAJOR`, pro nové funkce a významná rozšíření nebo modernizace `MINOR`, pro opravy chyb a drobná vylepšení `PATCH`.
 - Při schváleném vydání změň verzi pouze vydávané komponenty a do jejího `CHANGELOG.md` přidej záznam se stejným číslem. Commit ani sestavení samy o sobě verzi nezvyšují.
 - Každý nový modul předává svou verzi v `ModuleInfo.Version` pomocí `ComponentVersion.Of(typeof(TypModulu))`, kde typ pochází z vlastního sestavení modulu. Shell zobrazuje tuto hodnotu pro všechny moduly stejně a vlastní verzi čte přes `ComponentVersion`. Čísla verzí do UI nezapisuj ručně.
@@ -18,6 +18,26 @@
 - Duplicitní kopie projektu a velké archivy vytvářej pouze při konkrétní potřebě.
 - Po každé vývojové fázi ukliď nepotřebné regenerovatelné výstupy.
 - Před mazáním ověř vlastníka a účel dat, skutečnou cestu včetně případných přesměrování a zda jsou data nahraditelná.
+
+## Střídání agentů
+
+- Na projektu se střídají Codex a Claude, vždy pracuje jen jeden z nich. Pravidla této sekce platí pro oba a na všech počítačích. Druhý agent mezitím nic neupravuje ani nespouští build, protože i ten může změnit lock soubory a `artifacts/current/`.
+- Před začátkem práce zkontroluj `git status`, poslední commity a skutečný stav vzdálené větve, například pomocí `git ls-remote`. Samotný `git status` porovnává jen s naposledy staženým stavem. Pull proveď pouze se souhlasem uživatele.
+- Při předání postupuj podle sekce Průběžné ukládání a předávání práce.
+- Cizí neuložené změny ani stash neměň, nemaž a necommituj.
+- Pokud se stav repozitáře během práce nečekaně změní, zastav se a zeptej se uživatele.
+
+## Průběžné ukládání a předávání práce
+
+- Rozsáhlejší etapy rozděl na malé, logicky ucelené bloky. Na začátku ulož schválené zadání do dokumentu etapy v `docs/`, a to bez přístupových údajů, citlivých adres a ostrých dat. Pozdější schválené změny zadání do něj doplň.
+- Souhlas s průběžným commitem, pushem a WIP commitem může uživatel dát předem v zadání. Platí jen pro danou etapu a její pracovní větev, nikdy pro `main`. Bez souhlasu tyto operace neprováděj.
+- Po dokončení a úspěšném cíleném ověření bloku proveď schválený commit a push, nečekej na konec etapy. U změn UI ověření zahrnuje povinnou vizuální kontrolu. Dřívější nesouvisející selhání testů dolož a zapiš. Pokud selhání souvisí se změnou nebo jeho příčina není jasná, blok není dokončený.
+- Commit musí mít srozumitelný popis a obsahovat pouze změny daného úkolu. Nepoužívej force push a nepřepisuj již odeslané commity. Pokud se vzdálená větev nečekaně změnila, zastav se a zeptej se uživatele.
+- V dokumentu etapy udržuj sekci „Stav předání“ a aktualizuj ji ve stejném commitu jako související změny. Uveď dokončené, rozpracované a zbývající požadavky, provedené testy a jejich výsledky, známé chyby, omezení a neověřené oblasti a doporučený další krok. U malých oprav stačí stručný popis v commitu a závěrečném reportu.
+- Git nepřenáší obsah `artifacts/`. Výsledky potřebné k navázání zapiš do dokumentace a uveď, zda je na jiném počítači potřeba nové sestavení.
+- Při plánovaném přerušení předej aktuální stav. Se souhlasem uživatele lze rozpracované změny uložit do pracovní větve jako commit označený `WIP:` a odeslat je pushem. Ve „Stavu předání“, u malé opravy v popisu commitu, uveď, zda jde projekt sestavit a co nefunguje nebo není ověřené. Neověřenou funkcionalitu neoznačuj za dokončenou.
+- Přebírající agent nejprve zkontroluje repozitář podle sekce Střídání agentů a prostuduje schválené zadání a dokumentaci etapy. Stav předání ověří proti kódu. Dokončenou práci zbytečně neopakuje a převzetí výsledků testů se řídí sekcí Rozsah testování.
+- Průběžný commit ani push neznamená schválení etapy, vydání nové verze ani souhlas se sloučením do `main`. Verzování a finální publikace sestavení se řídí sekcí Verzování a schváleným zadáním etapy.
 
 ## Rozsah testování
 

@@ -16,6 +16,7 @@ internal static class ModuleIllustration
     {
         ModuleArtwork.Connections => ModuleMotif.Connections,
         ModuleArtwork.ImageLayers => ModuleMotif.ImageLayers,
+        ModuleArtwork.XmlDocument => ModuleMotif.XmlDocument,
         _ => ModuleMotif.Workspace
     };
 }

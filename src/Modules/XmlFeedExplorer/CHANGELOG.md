@@ -1,0 +1,50 @@
+# XML Feed Explorer – změny
+
+## 0.4.0 – 2026-12-02
+
+- Mapovací editor má svislý scroll, automaticky rozbalí záznamovou
+  cestu a zpřístupní náhled při ověření. Potvrzenou revizi lze výslovně
+  použít pro další sémantickou indexaci.
+- Detail feedu slouží přímo k úpravě konfigurace. Neúspěšné pokusy uvádějí
+  bezpečný diagnostický kód, fázi a související identifikátory.
+- Vazby umožňují nastavit limit délky a přidat předponu či příponu.
+  Sémantické schéma obsahuje záruku. Správce obrázků slučuje přesně shodné
+  výsledné URL před číslováním. Obohacování produktových parametrů vyžaduje
+  doloženou porovnatelnost pro výběr bez konfliktu.
+  [Technická zpráva H3](../../../docs/XML_FEED_EXPLORER_PHASE_H3.md)
+
+## 0.3.1 – 2026-12-01
+
+- Mapovací editor zarovnává XML strom a tabulku sémantických polí. Kompaktní
+  hlavička a náhled nechávají více místa mapování. Přizpůsobení příček
+  i ostatní nastavení pracovního prostoru se ukládají.
+- Strom označuje uzly použité v aktuálním mapování a v tooltipu uvádí
+  všechna cílová pole a produktové parametry. Volitelný filtr ponechává
+  větve s dosud nenamapovanými potomky.
+  [Technická dokumentace H2.1](../../../docs/XML_FEED_EXPLORER_PHASE_H2_1.md)
+
+## 0.3.0 – 2026-12-01
+
+- Prohlížeč a mapovací editor sdílejí XML strom se strukturou a ukázkou
+  konkrétních výskytů. Editor používá vyvážené pracovní plochy a ukládá rozložení.
+- Mapování připraví výchozí sémantické schéma při prvním použití. Přiřazení
+  uzlu nabízí vyhledat cílové pole. Opravené sdílené textové pole používá
+  správnou geometrii v obou motivech.
+- Produktové parametry podporují pojmenované vazby s vlastními typy,
+  transformacemi a jednotkami. Kolekce je dostupná v indexu, detailu produktu,
+  porovnání, obohacování a exportu. [Technická dokumentace H2](../../../docs/XML_FEED_EXPLORER_PHASE_H2.md)
+
+## 0.2.0 – 2026-12-01
+
+- Přidána správa knihovny feedů se zdroji, skupinami, aktualizacemi a historií.
+- Prohlížeč XML podporuje hledání ve stromu, stránkování záznamů a registraci
+  otevřeného souboru nebo URL do knihovny.
+- Přidáno vizuální mapování, vyhledávání záznamů, normalizace jednotek a analýza
+  rozdílů mezi feedy.
+- Zjednodušeno první stažení, bezpečné zadávání HTTPS zdrojů a změna priority
+  alternativních zdrojů.
+
+## 0.1.0
+
+- F1 přidává registraci v Shellu, navigaci, přehled katalogu a provoz plánovače
+  v životním cyklu modulu.
