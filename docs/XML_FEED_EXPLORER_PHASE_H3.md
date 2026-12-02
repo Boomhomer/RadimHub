@@ -72,6 +72,9 @@ Automatizované běhy používají živý publikovaný Shell a izolovaný worker
 Rozhraní bylo vizuálně zkontrolováno ze snímků při 96 DPI. Posouvání
 a příčky ověřují testované ovládací prvky WinForms. Vyšší fyzické DPI
 a samostatné ruční tažení myší nebyly součástí ověření.
+Obecná sada Shellu narazila na nesouvisející pixelový baseline
+ilustrace Image Converteru. Totéž selhání se reprodukovalo s původním
+sestavením H2.1. Zdroje ilustrací v H3 se neměnily.
 
 ## Stav předání
 

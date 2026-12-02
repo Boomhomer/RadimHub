@@ -1,5 +1,12 @@
 # RadimHub.XmlFeeds
 
+## 0.3.0 – 2026-12-02
+
+Katalog v12 přidává výchozí pole záruky. Aktualizační pokusy ukládají
+bezpečné diagnostické kódy, fázi a typ výjimky. Přenosné konfigurace
+podporují předponu a příponu při zachování pravidel ochrany adres.
+Porovnávání a obohacování zpřesňují práci s důkazy produktových parametrů.
+
 ## 0.2.0 – 2026-12-01
 
 Katalog v11 ukládá strukturované parametry v rámci ověřených generací.

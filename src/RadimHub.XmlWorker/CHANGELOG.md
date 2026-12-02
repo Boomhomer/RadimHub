@@ -1,5 +1,10 @@
 # RadimHub.XmlWorker
 
+## 0.3.0 – 2026-12-02
+
+Přibalená verze mapovacího enginu podporuje předponu, příponu,
+převod roků na měsíce a souhrn vnořených diagnostik.
+
 ## 0.2.0 – 2026-12-01
 
 Izolovaný worker podporuje typované kolekce produktových parametrů při

@@ -45,13 +45,13 @@ internal static class MappingEditorChecks
 
         That(!catalog.ReadSemanticSchema().ProductOffered && catalog.ReadSemanticSchema().Fields.Length == 0, "untouched schema");
         var schema = catalog.PrepareSemanticSchema();
-        That(schema.Fields.Length == 39 && schema.Groups.Length == 10 && schema.Fields.Single(f => f.Key == "gtin").Type == Interpretation.Text &&
+        That(schema.Fields.Length == 40 && schema.Groups.Length == 11 && schema.Fields.Single(f => f.Key == "gtin").Type == Interpretation.Text &&
             schema.Fields.Single(f => f.Key == "gallery").Multiple && schema.Fields.Single(f => f.Key == "net_weight").Unit == "kg", "seed data");
         That(new FeedCatalog(catalog.Root).PrepareSemanticSchema().Fields.Select(f => f.Id).SequenceEqual(schema.Fields.Select(f => f.Id)), "stable seed");
         var gtin = schema.Fields.Single(f => f.Key == "gtin");
         var name = schema.Fields.Single(f => f.Key == "name");
         var gallery = schema.Fields.Single(f => f.Key == "gallery");
-        var lab = new SemanticGroup(Guid.NewGuid(), "Ověření", 10);
+        var lab = new SemanticGroup(Guid.NewGuid(), "Ověření", schema.Groups.Length);
         catalog.SaveSemanticGroup(lab);
         catalog.MoveSemanticItem(lab.Id, true, -1);
         That(catalog.ReadSemanticSchema().Groups[^2].Id == lab.Id, "group order");

@@ -1,5 +1,18 @@
 # XML Feed Explorer – změny
 
+## 0.4.0 – 2026-12-02
+
+- Mapovací editor má svislý scroll, automaticky rozbalí záznamovou
+  cestu a zpřístupní náhled při ověření. Potvrzenou revizi lze výslovně
+  použít pro další sémantickou indexaci.
+- Detail feedu slouží přímo k úpravě konfigurace. Neúspěšné pokusy uvádějí
+  bezpečný diagnostický kód, fázi a související identifikátory.
+- Vazby umožňují nastavit limit délky a přidat předponu či příponu.
+  Sémantické schéma obsahuje záruku. Správce obrázků slučuje přesně shodné
+  výsledné URL před číslováním. Obohacování produktových parametrů vyžaduje
+  doloženou porovnatelnost pro výběr bez konfliktu.
+  [Technická zpráva H3](../../../docs/XML_FEED_EXPLORER_PHASE_H3.md)
+
 ## 0.3.1 – 2026-12-01
 
 - Mapovací editor zarovnává XML strom a tabulku sémantických polí. Kompaktní

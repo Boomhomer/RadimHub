@@ -1,5 +1,11 @@
 # RadimHub.XmlProcessing
 
+## 0.3.0 – 2026-12-02
+
+Mapování podporuje textovou předponu a příponu a explicitní převod
+mezi roky a měsíci. Globální souhrn mapování samostatně uvádí
+diagnostiku vnořených produktových parametrů.
+
 ## 0.2.0 – 2026-12-01
 
 Mapovací kontrakty podporují pojmenované produktové parametry. Extrakce
