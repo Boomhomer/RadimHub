@@ -33,7 +33,7 @@ podle etapy H plánu: audit distribuce a licencí, kvalifikace na čistých
 Windows a schválené vydání.
 [Fázový plán](XML_FEED_EXPLORER_PLAN.md) · [Předání H3](XML_FEED_EXPLORER_PHASE_H3.md)
 
-Modul Kalendář 0.1.0 (týdenní poznámky místo papírového kalendáře) je na větvi
-`feature/kalendar` hotový včetně zapojení do Shellu. Zbývá závěrečné ověření,
-sestavení k místnímu testování a schválení vydání a sloučení do `main`.
+Modul Kalendář 0.1.0 (týdenní poznámky místo papírového kalendáře) je hotový
+a se Shellem 0.4.0 začleněný do `main` (2. 12. 2026). Zbývá ověření při
+škálování 125–200 % ve skutečném okně a schválení vydání Kalendáře.
 [Zadání a stav](KALENDAR.md)

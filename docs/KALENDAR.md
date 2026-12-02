@@ -2,7 +2,7 @@
 
 ## Stav předání
 
-**Implementace je hotová. Bloky 1–3 a zapojení do Shellu jsou otestované, závěrečné ověření proběhlo s výjimkou vyššího DPI v reálném okně. Sestavení je v `artifacts/current`. Zbývá ověření uživatelem a schválení sloučení do `main`.**
+**Etapa je dokončená. Bloky 1–3 a zapojení do Shellu jsou otestované, závěrečné ověření proběhlo s výjimkou vyššího DPI v reálném okně. Uživatel 2. 12. 2026 vyzkoušel sestavení z `artifacts/current` a schválil sloučení `feature/kalendar` do `main`.**
 
 - **Dokončené požadavky:**
   - Blok 1: projekt `src/Modules/Kalendar/RadimHub.Kalendar.csproj` (verze 0.1.0; závislosti Contracts, Controls a zdrojově VisualIdentity). Složka `Data/` obsahuje model poznámky a pravidla (`CalendarNote.cs`), neměnný dokument a striktní JSON (`CalendarDocument.cs`), bezpečné úložiště (`CalendarStore.cs`), pracovní stav s vrácením smazání (`CalendarBook.cs`), předvyplnění druhu (`KindDetector.cs`) a ISO týdny se svátky (`CzechCalendar.cs`).
@@ -16,7 +16,7 @@
 - **Rozpracované požadavky:** žádné.
 - **Zbývající požadavky:**
   - Ověření při 125, 150 a 200 % v reálném okně. Vyžaduje změnu škálování Windows, kterou testy nemění. Doporučeno ověřit při běžném škálování uživatele v sestavení z `artifacts/current`.
-  - Sloučení `feature/kalendar` do `main` po schválení uživatelem.
+  - Vydání Kalendáře 0.1.0: v `CHANGELOG.md` zatím chybí datum, uživatel výslovně schválil jen vydání Shellu 0.4.0.
 - **Testy:** `tests/RadimHub.Kalendar.Tests` je samostatný konzolový projekt bez balíčků a používá jen smyšlená data v dočasných složkách. Výsledky z 2. 12. 2026:
   - Data (`RadimHub.Kalendar.Tests.exe`): 21 úspěšných, 0 neúspěšných. Pokrývají uložení a nové načtení, chybějící soubor, chybu zápisu s návratem stavu, 18 variant poškozeného souboru, neznámé schéma a externí změnu. Dále smazání i souběžné vytvoření souboru, úklid dočasných souborů, smazání a vrácení (10 s, zachování ID a pořadí, pozdější změny), rozpoznání druhu, ISO týdny včetně 53. týdne 2026, přestupné roky, rozsah 366 dní, Velikonoce (9 let) a 13 svátků. Blok 3 přidal přehled na 14 dní (probíhající poznámky, okraje okna, každá poznámka jednou, pořadí), tečky ořezané na mřížku měsíce a hledání bez ohledu na velikost písmen, diakritiku a mezery, včetně hledání podle druhu.
   - UI (`RadimHub.Kalendar.Tests.exe --ui [--screenshots <složka>]`, vyžaduje interaktivní relaci Windows; okno testu je v popředí, během běhu nepište na klávesnici): 23 úspěšných, 0 neúspěšných (po závěrečném ověření dva běhy). Bloky 2 a 3 dohromady, dva po sobě jdoucí běhy. Blok 2 pokrývá Enter a Esc, přesun mezi poli, kliknutí jinam, změnu týdne i návrat Domů při chybě uložení a rozpoznání druhu včetně ručního výběru a úprav. Dále úpravu s prázdným textem, vícedenní poznámku přes přelom týdne a roku (týdny 52, 53 a 1), Delete v textu a na poznámce, vrácení do 10 s, ovládání klávesnicí, změnu dne o půlnoci, poškozený soubor, zavření s rozepsaným textem i při chybě uložení (nabídka kopie, schránka se po testu obnoví), den s 20 poznámkami, nižší víkendy, svátek, minimální okno Shellu a kontrast značek a textu na všech plochách včetně vybraného řádku a řádku pod myší. Blok 3 přidal:

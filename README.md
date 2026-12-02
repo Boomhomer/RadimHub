@@ -10,7 +10,7 @@ zdrojem je vždy `<Version>` v příslušném `.csproj`.
 | Rozcestník | 1.12.1 | Integrovaný Rozcestník (zdroj 1.8.0), schéma 4, původní `links.json` |
 | Image Converter | 0.4.0 | Dávkový převod obrázků pro místní testování na Windows x64 |
 | XML Feed Explorer | 0.4.0 | Knihovna XML feedů, prohlížeč, mapování, hledání, analytika a export |
-| Kalendář | 0.1.0 | Týdenní poznámky s rychlým zápisem, přehledem na 14 dní a hledáním (vývoj na `feature/kalendar`) |
+| Kalendář | 0.1.0 | Týdenní poznámky s rychlým zápisem, přehledem na 14 dní a hledáním |
 
 Všechny moduly používají společnou vizuální identitu Hero / Background / Compact
 a sdílené ovládací prvky z `src/Shared/Controls`.
