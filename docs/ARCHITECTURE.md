@@ -8,7 +8,7 @@ balení popisuje [E2](IMAGE_CONVERTER_PHASE_E2.md).
 
 Shell → Core a Contracts; Shell explicitně registruje projekty modulů.
 Core → Contracts. Moduly → Contracts; schválená úzká výjimka ve fázi B:
-Image Converter → také RadimHub.ImageProcessing. Moduly s adaptéry RH-050 smějí odkazovat
+Image Converter → také RadimHub.ImageProcessing. Moduly s adaptéry RH-050 (Kalendář, Rozcestník) smějí odkazovat
 na Storage, Backup a Restore, nikoli na Core či Integration. Moduly neznají Shell ani jiný modul.
 ImageProcessing je samostatná net10.0 knihovna bez WinForms a bez závislosti
 na Contracts/Core/Shellu/modulech. Podrobnosti: [obrazový engine](IMAGE_PROCESSING_ARCHITECTURE.md).

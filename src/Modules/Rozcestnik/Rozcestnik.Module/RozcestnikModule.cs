@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using RadimHub.Contracts;
 using global::Rozcestnik;
 
@@ -17,17 +15,24 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource
     private readonly string _path;
     private readonly string _mutexName;
     private readonly FolderMetadataProvider? _metadataProvider;
+    private readonly Func<IDisposable>? _enterWriter;
+    private LinkStore? _store;
+    private bool _restoreFrozen;
     internal RozcestnikModule(string dataFile, FolderMetadataProvider metadataProvider) : this(dataFile)
         => _metadataProvider = metadataProvider;
+    /// <summary>Production constructor with the shared restore gate taken before every data write.</summary>
+    public RozcestnikModule(Func<IDisposable> enterWriter) : this((string?)null, enterWriter) { }
     public event EventHandler? ActivationRequested;
     public ModuleInfo Info { get; } = new("Rozcestnik", "Rozcestník",
         "Odkazy, skupiny a pracovní místa. Integrovaná aplikace.", "↗",
         ComponentVersion.Of(typeof(RozcestnikModule)), ModuleApi.Version);
-    public RozcestnikModule(string? dataFile = null)
+    public RozcestnikModule(string? dataFile = null) : this(dataFile, (Func<IDisposable>?)null) { }
+    internal RozcestnikModule(string? dataFile, Func<IDisposable>? enterWriter)
     {
-        _path = Path.GetFullPath(dataFile ?? AppPaths.LinksFilePath);
-        _mutexName = dataFile is null ? AppInstance.MutexName :
-            @"Local\RadimHub.Rozcestnik.Test-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(_path.ToUpperInvariant())));
+        var location = RozcestnikLocation.Of(dataFile);
+        _path = location.FilePath;
+        _mutexName = location.MutexName;
+        _enterWriter = enterWriter;
     }
     public UserControl Screen => _screen ?? throw new InvalidOperationException("Modul není inicializován.");
     public void Initialize(ModuleContext context)
@@ -41,11 +46,14 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource
             throw new IOException("Rozcestník již používá jiná instance. Ukončete samostatný Rozcestník nebo druhý RadimHub a zkuste modul otevřít znovu.");
         }
         _instance = candidate;
+        RozcestnikLease.Open(_mutexName);
         try
         {
-            var store = new LinkStore(_path);
+            var store = new LinkStore(_path, enterWriter: _enterWriter);
             StoreLoadResult loaded = store.LoadOrCreate();
             if (!loaded.CanEdit) throw new InvalidDataException(loaded.WarningMessage);
+            _store = store;
+            store.Frozen = _restoreFrozen;
             _screen = new Form1(store, loaded, _metadataProvider, systemIntegration: _mutexName == AppInstance.MutexName) { Dock = DockStyle.Fill };
             _screen.ApplyTheme(_theme);
             _screen.ActivationRequested += (_, _) => ActivationRequested?.Invoke(this, EventArgs.Empty);
@@ -59,6 +67,8 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource
             _screen?.Dispose(); _screen = null;
             _registration?.Unregister(null); _registration = null;
             _activation?.Dispose(); _activation = null;
+            _store = null;
+            RozcestnikLease.Close(_mutexName);
             _instance.ReleaseMutex(); _instance.Dispose(); _instance = null;
             throw;
         }
@@ -96,7 +106,37 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource
         _screen?.Dispose();
         if (_instance is not null)
         {
+            RozcestnikLease.Close(_mutexName);
             _instance.ReleaseMutex(); _instance.Dispose(); _instance = null;
+        }
+    }
+
+    /// <summary>
+    /// Freezes data writes for a restore. Rozcestník edits run in modal dialogs that block the Shell, so no
+    /// unresolved draft can exist and the freeze always succeeds. Call on the UI thread; Dispose lifts the freeze.
+    /// </summary>
+    public IDisposable? TryFreezeForRestore()
+    {
+        if (_disposed) return null;
+        _restoreFrozen = true;
+        if (_store is not null) _store.Frozen = true;
+        RozcestnikLease.Freeze(_mutexName, true);
+        return new RestoreFreeze(this);
+    }
+
+    private void Unfreeze()
+    {
+        _restoreFrozen = false;
+        if (_store is not null) _store.Frozen = false;
+        RozcestnikLease.Freeze(_mutexName, false);
+    }
+
+    private sealed class RestoreFreeze(RozcestnikModule module) : IDisposable
+    {
+        private int _done;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _done, 1) == 0) module.Unfreeze();
         }
     }
 }

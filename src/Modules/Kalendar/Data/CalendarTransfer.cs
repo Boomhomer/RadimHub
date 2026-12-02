@@ -36,10 +36,12 @@ public static class CalendarTransfer
 
     public static IRestoreTarget Restore(string directory) => new CalendarRestoreTarget(directory);
 
-    /// <summary>Čistě čtecí přístup k dokumentu.</summary>
+    /// <summary>Čistě čtecí přístup k dokumentu. Přesměrované nebo nepodporované umístění odmítne stejně jako obnova.</summary>
     public static CalendarDocument Read(string directory)
     {
-        var snapshot = new DocumentFile(FilePath(directory)).Read();
+        string path = FilePath(directory);
+        LocalStoragePath.Require(path, ".write.lock");
+        var snapshot = new DocumentFile(path).Read();
         return snapshot.Bytes is { } bytes ? CalendarDocument.FromJson(bytes) : CalendarDocument.Empty;
     }
 

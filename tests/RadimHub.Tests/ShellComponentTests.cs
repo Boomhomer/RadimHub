@@ -254,7 +254,7 @@ internal static class ShellComponentTests
             [BackupComponentIds.Shell], tasks).Planner.Preview(backup, [BackupComponentIds.Shell], RestoreMode.Replace);
     }
 
-    private static void Junction(string link, string target) => Command("cmd.exe", "/c", "mklink", "/J", link, target);
+    internal static void Junction(string link, string target) => Command("cmd.exe", "/c", "mklink", "/J", link, target);
     private static void Subst(string drive, string argument) => Command("subst.exe", drive, argument);
 
     private static void Command(string file, params string[] arguments)

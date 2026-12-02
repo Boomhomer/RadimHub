@@ -43,18 +43,24 @@ internal sealed class LinkStore
 {
     private static readonly JsonSerializerOptions JsonOptions = CreateOptions();
     private readonly LinkStoreFileOperations _files;
+    private readonly Func<IDisposable>? _enterWriter;
     private byte[]? _loadedHash;
     private bool _canWrite;
+    private volatile bool _frozen;
 
-    public LinkStore(string filePath, LinkStoreFileOperations? files = null)
+    public LinkStore(string filePath, LinkStoreFileOperations? files = null, Func<IDisposable>? enterWriter = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         FilePath = Path.GetFullPath(filePath);
         _files = files ?? new LinkStoreFileOperations();
+        _enterWriter = enterWriter;
     }
 
     public string FilePath { get; }
     public StoreLoadState State { get; private set; } = StoreLoadState.NotLoaded;
+
+    /// <summary>Restore freeze: refuses every save without blocking the store permanently.</summary>
+    internal bool Frozen { get => _frozen; set => _frozen = value; }
 
     public StoreLoadResult LoadOrCreate()
     {
@@ -162,6 +168,11 @@ internal sealed class LinkStore
             errorMessage = "Zápis je zablokován. Ukončete a znovu spusťte aplikaci, aby se datový soubor bezpečně načetl.";
             return false;
         }
+        if (_frozen)
+        {
+            errorMessage = FrozenMessage;
+            return false;
+        }
         try
         {
             if (data.SchemaVersion != AppData.CurrentSchemaVersion)
@@ -180,13 +191,24 @@ internal sealed class LinkStore
         }
     }
 
+    private const string FrozenMessage = "Změny Rozcestníku jsou zablokované probíhající nebo dokončenou obnovou dat. Změna nebyla uložena.";
+
     private bool WriteData(AppData data, bool createNew, out string? errorMessage)
     {
         string directory = Path.GetDirectoryName(FilePath)!;
         string temporaryPath = Path.Combine(directory,
             $".{Path.GetFileName(FilePath)}.{Guid.NewGuid():N}.tmp");
+        IDisposable? lease = null;
         try
         {
+            // The shared restore gate is held from the revision check through publication.
+            // Acquisition never waits, so the order relative to the instance mutex cannot deadlock.
+            try { lease = _enterWriter?.Invoke(); }
+            catch (IOException exception)
+            {
+                errorMessage = FrozenMessage + "\n\n" + exception.Message;
+                return false;
+            }
             Directory.CreateDirectory(directory);
             using (var stream = new FileStream(temporaryPath, FileMode.CreateNew,
                        FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
@@ -217,9 +239,49 @@ internal sealed class LinkStore
         }
         finally
         {
+            lease?.Dispose();
             try { File.Delete(temporaryPath); }
             catch (Exception exception) when (IsAccessException(exception)) { }
         }
+    }
+
+    /// <summary>
+    /// Strict read-only parser of the current schema 4 for transfer and restore. It never creates,
+    /// backs up or migrates files: older, newer, legacy, corrupt or invalid input throws InvalidDataException.
+    /// </summary>
+    internal static AppData ParseCurrent(ReadOnlySpan<byte> original)
+    {
+        try
+        {
+            ReadOnlySpan<byte> json = original.StartsWith(new byte[] { 0xEF, 0xBB, 0xBF }) ? original[3..] : original;
+            using var document = JsonDocument.Parse(json.ToArray());
+            JsonElement root = document.RootElement;
+            (int version, bool legacy) = ReadSchema(root);
+            if (legacy || version != AppData.CurrentSchemaVersion)
+                throw new InvalidDataException("Datový soubor Rozcestníku nepoužívá aktuální schéma 4.");
+            ValidateStructure(root);
+            AppData data = root.Deserialize<AppData>(JsonOptions) ?? throw new JsonException("Datový soubor neobsahuje data.");
+            ValidateModel(data);
+            if (data.AdditionalData is not null)
+                foreach (string key in data.AdditionalData.Keys.Where(key =>
+                    key.Equals("formatVersion", StringComparison.OrdinalIgnoreCase)).ToArray())
+                    data.AdditionalData.Remove(key);
+            data.Normalize();
+            return data;
+        }
+        catch (Exception exception) when (exception is JsonException or NotSupportedException or ArgumentException)
+        {
+            throw new InvalidDataException("Datový soubor Rozcestníku je poškozený nebo neplatný.", exception);
+        }
+    }
+
+    /// <summary>Validates and serializes a normalized model exactly like a regular save.</summary>
+    internal static byte[] Serialize(AppData data)
+    {
+        if (data.SchemaVersion != AppData.CurrentSchemaVersion)
+            throw new InvalidDataException("Uložit lze pouze aktuální schéma.");
+        ValidateModel(data);
+        return JsonSerializer.SerializeToUtf8Bytes(data, JsonOptions);
     }
 
     private byte[] ReadBytes()

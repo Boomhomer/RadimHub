@@ -48,6 +48,16 @@ dle původního mechanismu. Chyba načtení se zobrazí Shellem; po nápravě lz
 otevřít znovu. Modul se nevytváří s náhradními daty. Chybějící soubor lze bezpečně
 poprvé vytvořit, bez přepsání souboru vzniklého mezitím.
 
+Záloha a obnova RH-050 (SPB-07B) používá `RozcestnikTransfer` v sestavení modulu. Čtení
+pro export a náhled je striktní čtečka schématu 4, která nezakládá soubor ani corrupt kopii.
+Přenáší se jen povolená pole a neklasifikovaná rozšíření zůstávají v místním dokumentu.
+Odkaz s přihlašovacími údaji, tokenem nebo podpisem se exportuje jen začerněný.
+`LinkStore` zapisuje pod společnou bránou obnovy. Otevřený modul musí být pro obnovu
+zmrazený. Bez otevřeného modulu drží cíl obnovy během každého zápisu tentýž mutex a
+obsazený mutex jiného procesu odmítne bez čekání. Samostatná původní aplikace je opuštěná:
+mutex zůstává jen jako ochrana s bezpečným odmítnutím a souběh s ní se neověřuje.
+Podrobnosti: [Nastavení, profily a zálohy](SETTINGS_PROFILES_BACKUP.md).
+
 ## Verze a testy
 Aktuální modulová verze 1.11.0 zahrnuje integraci, hostitelský životní cyklus,
 synchronizaci motivů a jednotnou vizuální identitu Hero / Background / Compact

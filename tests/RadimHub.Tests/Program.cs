@@ -178,6 +178,11 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             ShellComponentTests.Register(Run);
         }
+        else if (args.Contains("--settings-rozcestnik"))
+        {
+            ApplicationConfiguration.Initialize();
+            RozcestnikTransferTests.Register(Run);
+        }
         else if (args.Contains("--settings-integration"))
         {
             ApplicationConfiguration.Initialize();
