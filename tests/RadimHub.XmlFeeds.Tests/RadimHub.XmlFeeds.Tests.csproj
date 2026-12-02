@@ -4,6 +4,8 @@
     <UseWindowsForms>false</UseWindowsForms>
     <OutputType>Exe</OutputType>
     <Version>0.1.0</Version>
+    <!-- Každé obnovení balíčků zapíše i graf win-x64, takže build ani IDE nemění lock soubor. -->
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <NuGetAuditMode>all</NuGetAuditMode>
   </PropertyGroup>
