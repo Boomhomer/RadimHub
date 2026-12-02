@@ -1,0 +1,374 @@
+# RadimHub – Settings, Profiles & Backup (RH-050)
+
+## Schválené zadání
+
+### 1. Kontext a pravidla
+
+Pracujeme na větvi `feature/settings-profiles-backup`, založené z aktuálního main.
+
+Prostuduj `AGENTS.md`, `docs/ROADMAP.md`, `docs/ARCHITECTURE.md`, `docs/DATA_STORAGE.md` a relevantní dokumentaci jednotlivých modulů.
+
+Claude má pozastavenou práci na XML Feed Exploreru v samostatné pracovní větvi. Do této větve ani jejího rozpracovaného kódu nezasahuj. Existující stash ponech nedotčený.
+
+Dodržuj pravidla střídavého vývoje agentů.
+
+### 2. Cíl etapy
+
+Vytvořit společnou infrastrukturu RadimHubu pro:
+
+- Správu nastavení.
+- Pracovní profily jednotlivých modulů.
+- Globální a selektivní zálohování.
+- Bezpečné obnovení a slučování dat.
+- Přenos konfigurace mezi počítači.
+- Jednoduchou integraci budoucích modulů.
+
+Nejde o nový samostatný modul, ale o infrastrukturu dostupnou prostřednictvím Shellu.
+
+### 3. Schválené produktové požadavky
+
+#### Centrální nastavení
+
+Plnohodnotná obrazovka Shellu dostupná přes ozubené kolečko.
+
+Navrhované sekce:
+
+- Obecné
+- Vzhled
+- Moduly
+- Profily
+- Zálohování
+- Úložiště
+- Diagnostika
+- O aplikaci
+
+Využij existující prvky Shellu. Nevytvářej duplicitní funkcionalitu. Zachovej praktická lokální nastavení jednotlivých modulů.
+
+#### Konfigurační infrastruktura
+
+- Společný technický základ.
+- Samostatná datová úložiště jednotlivých modulů.
+- Verzování datových schémat a bezpečné migrace.
+- Atomický zápis tam, kde jej úložiště umožňuje.
+- Detekce poškozených a externě změněných dat.
+- Ochrana před souběžnými zápisy.
+- Bezpečné výchozí hodnoty bez automatického přepsání poškozených dat.
+- Oddělení uživatelských dat od regenerovatelných dat.
+
+Prověř možnosti využití existujících implementací ShellSettingsStore a CalendarStore.
+
+#### Pracovní profily
+
+Společná implementace, nikoliv společná data profilů.
+
+Každý modul vlastní své profily, jejich parametry a validaci.
+
+Požadované funkce:
+
+- Vytvořit, přejmenovat, duplikovat a odstranit.
+- Nastavit výchozí profil.
+- Zapamatovat poslední aktivní profil.
+- Rychlé přepínání přímo v modulu.
+- Centrální správa profilů.
+- Export a import.
+- Indikace neuložených změn aktivního profilu.
+- Explicitní uložení změn bez automatického přepisování uloženého profilu.
+
+Prověř existující předvolby a možnosti jejich sjednocení bez ztráty funkcionality.
+
+#### Globální záloha
+
+Jeden přenositelný, verzovaný JSON soubor.
+
+Výchozí rozsah zahrnuje všechny současné komponenty:
+
+- Shell – nastavení a preference.
+- Rozcestník – položky, skupiny, oblíbené a nastavení.
+- Image Converter – nastavení a profily.
+- XML Feed Explorer – feedy, skupiny, zdroje, sémantické schéma, mapování, potřebné revize, politiky a konfigurace.
+- Kalendář – všechny poznámky, stabilní identifikátory a pořadí.
+- Budoucí moduly prostřednictvím společného registračního kontraktu.
+
+Uživatel může jednotlivé komponenty z exportu vynechat.
+
+Záloha neobsahuje cache, indexy, XML snapshoty, stažené obrázky, provozní logy ani přihlašovací údaje.
+
+Přihlašovací údaje řeš odděleně. Prověř také možnost výskytu tajných údajů přímo v URL nebo konfiguraci zdrojů.
+
+#### Automatické zálohy
+
+- Povinná záloha před obnovením dat.
+- Povinná záloha před migrací datového schématu.
+- Volitelné pravidelné zálohování.
+- Nastavitelná cílová složka.
+- Výchozí retence 10 automatických záloh.
+- Budoucí podpora zálohování před aktualizací aplikace.
+
+Rozlišuj ruční a automatické zálohy. Retence nesmí odstraňovat ruční zálohy ani cizí soubory.
+
+Prověř bezpečnost zápisu na NAS, síťová a synchronizovaná úložiště. Lokální automatická záloha nesmí být závislá na dostupnosti vzdáleného úložiště.
+
+#### Obnovení dat
+
+- Selektivní výběr obnovovaných komponent.
+- Režim nahrazení.
+- Režim bezpečného sloučení.
+- Náhled změn před potvrzením.
+- Detekce konfliktů.
+- Kontrola integrity, kompatibility a referencí.
+- Bezpečnostní záloha před obnovou.
+- Obnova původního stavu při selhání.
+- Ochrana před přepsáním neznámých nebo nepodporovaných dat.
+- Přemapování absolutních cest při přenosu mezi počítači.
+
+Selektivní výběr komponent musí fungovat v obou režimech obnovy.
+
+Neprohlašuj obnovu přes více nezávislých úložišť za atomickou bez odpovídajícího mechanismu. Navrhni obnovitelný postup i při pádu procesu.
+
+#### Specifické požadavky modulů
+
+Rozcestník: zachovat kompatibilitu s původním samostatným Rozcestníkem, jeho schématem a ochranou souběhu.
+
+XML Feed Explorer: logický export konfigurace z SQLite. Nekopírovat živou databázi jako běžnou přenositelnou zálohu. Zachovat vazby, stabilní ID a bezpečnostní pravidla importu. Nepřenášet místní důkazy a síťová oprávnění jako automaticky platná.
+
+Kalendář: poznámky jsou nenahraditelná uživatelská data. Zachovat jejich obsah, identifikátory a pořadí.
+
+### 4. Rozdělení etapy
+
+| Blok | Obsah |
+|---|---|
+| SPB-01 | Audit současných datových úložišť a návrh architektury |
+| SPB-02 | Společný konfigurační engine |
+| SPB-03 | Engine pracovních profilů |
+| SPB-04 | Globální formát zálohy JSON |
+| SPB-05 | Bezpečná obnova, slučování a přemapování cest |
+| SPB-06 | Uživatelské rozhraní |
+| SPB-07 | Integrace Shellu a jednotlivých modulů |
+| SPB-08 | Kvalifikace, migrace a regresní testy |
+
+Každý blok musí být samostatně předatelný mezi Codexem a Claude.
+
+### 5. Aktuální úkol – pouze SPB-01
+
+Nezahajuj implementaci dalších bloků.
+
+Proveď audit skutečného zdrojového kódu a vytvoř `docs/SETTINGS_PROFILES_BACKUP.md`.
+
+Dokument musí obsahovat:
+
+1. Kompletní schválené zadání této etapy.
+2. Inventář existujících datových úložišť, jejich vlastníků, cest, schémat a životního cyklu.
+3. Inventář existujících profilů, předvoleb a importních/exportních mechanismů.
+4. Rozdělení dat na uživatelská, konfigurační, citlivá, provozní a regenerovatelná.
+5. Analýzu existujících mechanismů bezpečného zápisu a ochrany souběhu.
+6. Návrh společných služeb, rozhraní, závislostí a registračního mechanismu.
+7. Návrh formátu zálohy včetně verzování a integrity.
+8. Návrh obnovovacího protokolu, řešení konfliktů a zotavení po pádu.
+9. Návrh migrací a kompatibility stávajících dat.
+10. Detailní plán implementačních bloků SPB-02 až SPB-08 s akceptačními kritérii.
+11. Rizika, otevřená rozhodnutí a doporučený rozsah testování.
+12. Sekci Stav předání.
+
+Upřednostni rozšíření existující architektury před zaváděním nové. Odliš ověřené skutečnosti od návrhů.
+
+V SPB-01 neměň produkční kód, datová schémata, verze komponent ani existující uživatelská data.
+
+Před commitem a pushem předlož výsledek auditu ke schválení.
+
+Neprováděj merge do main.
+
+Po dokončení SPB-01 zastav práci a předlož výsledky k architektonickému review.
+
+## Audit zdrojového kódu
+
+Základ auditu je `9aa4394b82138de1996d6a193b63d171608e1082` na `feature/settings-profiles-backup`, shodný s ověřenou špičkou `origin/main` při zahájení. Inventář vychází z implementací ve větvi a z dokumentace jejich životního cyklu. Cesty níže jsou šablony z kódu. `<hub>` označuje `%LOCALAPPDATA%\RadimHub`, `<xml>` označuje `<hub>\Modules\XmlFeedExplorer`. `HubPaths` může pro testy dostat jiný kořen. Založení modulu obvykle čeká na první otevření a host pak uchovává jeho obrazovku v paměti. [HubPaths](../src/RadimHub.Core/HubPaths.cs) · [ModuleHost](../src/RadimHub.Core/ModuleHost.cs) · [Architektura](ARCHITECTURE.md) · [Úložiště](DATA_STORAGE.md)
+
+### Úložiště, schémata a životní cyklus
+
+| Vlastník a cesta | Uložený obsah a schéma | Životní cyklus a ochrany v současném kódu |
+|---|---|---|
+| Shell, `<hub>\Shell\settings.json` | JSON schéma 1, camelCase. Motiv, geometrie normálního okna a maximalizace. | Načtení při konstrukci okna. Uložení po potvrzení změny motivu a při řízeném zavření. Neplatné schéma, neznámé nebo duplicitní klíče, chybné hodnoty nebo chyba čtení blokují zápis, dočasně platí výchozí hodnoty. Chybějící soubor je samostatný stav. Při zápisu se používá SHA-256 původních bajtů, soubor v cílové složce, `CreateNew`, `WriteThrough`, `Flush(true)` a `File.Move` s přepsáním jen při dříve existujícím cíli. |
+| Rozcestník, `%LOCALAPPDATA%\Rozcestnik\links.json` | JSON schéma 4 původní aplikace. Položky se stabilními ID, názvy, cíle, skupiny, ikony a barvy, řazení, pohledy a hodnoty počtu sloupců včetně nastavení po skupinách. Rozšiřující JSON pole jsou součástí kompatibility. Model neobsahuje samostatné pole ani kolekci oblíbených, existující oblíbené odkazy může uživatel organizovat běžnými skupinami. | Daná lokální cesta je výjimka z modulového adresáře. `LoadOrCreate` při otevření může založit výchozí data nebo po syntaktické chybě vytvořit přesnou kopii `links.corrupt-*.json` vedle originálu. Starší i novější schéma aktivní čtečka odmítá. Úpravy ukládá průběžně přes `LinkStore`. Store validuje, normalizuje oddělený kandidát, kontroluje otisk, používá výhradní dočasný soubor a flush před přesunem. Sdílený mutex `AppInstance.MutexName` drží modul od inicializace do Dispose, včetně pobytu na Domů. |
+| Image Converter, `<hub>\Modules\ImageConverter\image-converter-settings.json` | JSON bez čísla schématu. `ImageBatchSettings` obsahuje konverzi, výstupní režim a složku, podsložku, kolize a parametry dávky. Workspace navíc ukládá `CollisionPolicyConfigured` a `PreviewLayout` (viditelnost a rozměry náhledu). | Načtení při otevření, zápis po potvrzení pokročilého nastavení a při ukončení. Starý `Skip` bez příznaku `CollisionPolicyConfigured` se čte jako `Overwrite`. Neplatný dokument může skončit náhradní konfigurací bez trvalého zablokování zápisu. Jedinečný dočasný soubor a přesun s přepsáním existují, chybí porovnání s načtenými bajty, zápis bez přepsání při prvním uložení a explicitní flush na disk. |
+| Kalendář, `<hub>\Modules\Kalendar\calendar.json` | Striktní JSON schéma 1. `nextSequence` a úplné poznámky `id`, `sequence`, `text`, `from`, `to`, `kind`. GUID a pořadí musí být unikátní, další pořadí přesahuje uložená. | `CalendarStore` načítá při otevření. `CalendarBook` publikuje nový neměnný dokument v paměti až po úspěšném zápisu změny. Editor potvrzuje koncept i při odchodu/zavření, při selhání chrání text v editoru nebo nabízí kopii. Store má obdobný temp + flush + SHA-256 + move jako Shell, detekuje i zmizení již načteného souboru. Poškozený nebo neznámý dokument vrátí prázdný pohled s blokací zápisu. Vrácení smazání je krátkodobé v paměti. |
+| XML Feed Explorer, `<xml>\workspace.json` | JSON verze 2. Čte 1 i 2, layout čte ve 2. Sekce a skupina, search, splittery, sloupce, stránkování, režimy stromu, vybraný feed, rozsah aktualizace, konfigurace analýz, pravidla kvality a knihovny předvoleb. Některé hodnoty odkazují na ID z katalogu. | Při otevření se načte pod limitem 512 KiB. Neplatný kořen nebo nepodporované schéma brání uložení z nové instance store, neplatná vnořená část může přejít na výchozí. Workspace řadí požadavky na uložení do posloupnosti úloh. Store porovnává původní bajty a publikuje flushnutý temp přes move bez přepsání při prvním vytvoření. Záruka pořadí platí uvnitř této instance workspace. |
+| XML Feed Explorer, `<xml>\library\feed.db` a SQLite sidecary `-wal`, `-shm` | `application_id=0x52484642`, `user_version=12`. V jedné DB žijí definice i provozní a odvozená data, viz níže. | Pozdní otevření na pevném lokálním svazku s kontrolami přesměrování, transakční migrace 1→12, `quick_check` a `foreign_key_check`, poté požadavek na WAL. `Session` používá FK, `synchronous=FULL` a parametrizované dotazy. Konstruktor při otevření starší DB migruje bez integrované předmigrační kopie. Plánovač, akvizice a indexace mají vlastní zámky operací, katalog má běžné transakce. |
+| XML Feed Explorer, `<xml>\secrets\<id>.dpapi` | `SourceSecret` zabalený DPAPI CurrentUser. Hlavní katalog drží odkaz `SecretId`. Uložitelné jsou například heslo, token, soukromá query a soukromá část cesty URL. | `SecretVault` zapisuje unikátní soubory přes `CreateNew` a flush. `ConfigureFeed` zapisuje reference v transakci a po chybě provádí úklid nepoužitých obálek podle dostupnosti. |
+| XML Feed Explorer, `<xml>\snapshots\<hash>.xml`, `staging\` (včetně `analysis\`, `quarantine\`), `viewer\` | XML cache identifikovaná SHA-256, kandidáti akvizice, dočasné soubory náhledu, pomocné relační SQLite analýz, provozní karanténa a zámky. | Publikace snapshotů a zotavení používají vlastnictví souborů, práci s žurnálem, očekávaný hash a kontrolu identity. Analytické relace a viewer mají vlastní životnost a úklid. `WorkFiles`, `SnapshotFiles`, piny a generace v katalogu jsou s nimi provázané. |
+| Soubory mimo spravovaný kořen | Originály a výstupy převodu, vstupní feedy, XLSX/CSV/JSON vytvořené uživatelem, uložené stažené obrázky a případné manifesty. | Jde o vstupy a výsledky na cestách zvolených uživatelem. Backup přenese podporovanou referenci nebo nastavení cesty, při exportu ani obnově tyto cíle neprochází a neupravuje. |
+
+Zdrojové opory k tabulce. [ShellSettingsStore](../src/RadimHub.Core/ShellSettingsStore.cs) · [MainForm](../src/RadimHub.Shell/MainForm.cs) · [LinkData](../src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/LinkData.cs) · [LinkStore](../src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/LinkStore.cs) · [RozcestnikModule](../src/Modules/Rozcestnik/Rozcestnik.Module/RozcestnikModule.cs) · [ConverterWorkspace](../src/Modules/ImageConverter/ImageConverter.Module/ConverterWorkspace.cs) · [BatchModels](../src/RadimHub.ImageProcessing/BatchModels.cs) · [CalendarStore](../src/Modules/Kalendar/Data/CalendarStore.cs) · [CalendarDocument](../src/Modules/Kalendar/Data/CalendarDocument.cs) · [CalendarBook](../src/Modules/Kalendar/Data/CalendarBook.cs) · [ExplorerSettings](../src/Modules/XmlFeedExplorer/ExplorerSettings.cs) · [ExplorerWorkspace](../src/Modules/XmlFeedExplorer/ExplorerWorkspace.cs) · [Catalog](../src/RadimHub.XmlFeeds/Catalog.cs) · [SecretVault](../src/RadimHub.XmlFeeds/SecretVault.cs) · [WorkJournal](../src/RadimHub.XmlFeeds/WorkJournal.cs)
+
+Inventář katalogu vychází z DDL a migrací, protože [XML_FEED_STORAGE.md](XML_FEED_STORAGE.md) místy popisuje návrhové tabulky. Závislosti pro přenos a zotavení jsou tyto.
+
+| Oblast katalogu | Tabulky a hranice přenosu |
+|---|---|
+| Knihovna | `Feeds` (definice i místní revize a stav akvizice), `FeedGroups`, `FeedGroupMembers`, `FeedSources` (konfigurační JSON a pořadí zdrojů), `UpdatePolicies`. Přenos zahrnuje vztahy a stabilní ID a pouze schválené konfigurační sloupce. |
+| Sémantika a mapování | `SemanticCategories`, `SemanticSchemaGroups`, `SemanticSchemaFields`, `SemanticSchemaOptions`, `MappingProfiles`, `MappingRevisions`, `MappingRecordKeys`. Přenos zahrnuje uživatelskou konfiguraci, stabilní identitu, vazby, plány, jednotky i transformace a potřebnou historii revizí. Příznaky potvrzení a doklady jsou místní. |
+| Pozorování a místní historie | `FeedAcquisitions`, `StructureHistory`, `StructureComparisons`, `StructureObservations`, `ObservationRevisions`, `ObservationChanges`, `StructureMonitorEvents`, `UpdateAttempts`, `GenerationCosts`. Historie může být uživatelsky hodnotná i po změně zdroje, proto je mimo rozsah výchozí přenosné zálohy a zůstává chráněná v lokální bezpečnostní kopii při obnově či migraci. Oddělit ji od sémantické definice a revizí mapování. |
+| Regenerace a provoz | `Snapshots`, `Validators`, `SnapshotFiles`, `WorkFiles`, `FeedGenerations`, `GenerationPins`, `GenerationOrigins`, `IndexBodies`, `UnusedBodies`, `StructurePaths`, `Records`, `IndexedValues`, `ValueFTS`, `ValueTrigram` a pomocné indexy. Přenos konfigurace tyto závislosti nenese. U obnovy se dotčená odvozená data odpojí nebo později znovu vytvoří výhradně řízenou cestou katalogu. |
+
+Opory ke katalogu. [MappingCatalog](../src/RadimHub.XmlFeeds/MappingCatalog.cs) · [MappingEditorCatalog](../src/RadimHub.XmlFeeds/MappingEditorCatalog.cs) · [SemanticSchema](../src/RadimHub.XmlFeeds/SemanticSchema.cs) · [UpdateCatalog](../src/RadimHub.XmlFeeds/UpdateCatalog.cs) · [UpdatePolicy](../src/RadimHub.XmlFeeds/UpdatePolicy.cs) · [ObservationHistory](../src/RadimHub.XmlFeeds/ObservationHistory.cs) · [StructureMonitor](../src/RadimHub.XmlFeeds/StructureMonitor.cs) · [IndexCatalog](../src/RadimHub.XmlFeeds/IndexCatalog.cs) · [H3](XML_FEED_EXPLORER_PHASE_H3.md)
+
+### Předvolby, profily a stávající výměna dat
+
+| Komponenta | Ověřená funkce a formát | Závěr pro návrh adaptace |
+|---|---|---|
+| Shell | Ozubené kolečko otevře dialog pro motiv. Samostatný `AboutDialog` zobrazuje informace o aplikaci a explicitně registrovaných modulech. Motiv se šíří přes `ApplyTheme`. Uživatelské profily ani výměna konfigurace zde nejsou. | Využít existující navigační vstup, nastavení motivu a data dialogu O aplikaci. |
+| Rozcestník | Globální výchozí pohled a nastavení pohledů po skupinách (Tiles/List/Condensed). Hromadný import přetažených cest s kontrolou kolizí a dialogem přidává položky, schéma výměny profilů nemá. Ruční kopie osobního JSON a jeho chybové kopie vycházejí ze schématu 4. | Profily omezit na pracovní preference pohledu a výběru. Skupiny, odkazy i přetažení zůstanou v jejich stávajícím datovém modelu. |
+| Image Converter | Jedna naposledy uložená konfigurace a editace s potvrzením/stornem. `ImageConversionPresets` v enginu jsou statické tovární hodnoty. Modul v prověřených vstupních bodech nemá vlastní knihovnu pojmenovaných profilů. Export výsledků dávky do CSV a volba vstupů jsou pracovní operace. | Převzít `ImageBatchSettings` a validaci. Uložený profil bude mít jiný životní cyklus než aktuální dávka nebo volby rozložení náhledu. |
+| Kalendář | Čte a zapisuje poznámky, při zavírání řeší rozepsaný text. Dokumentace popisuje ruční zálohu souboru při vypnuté aplikaci. Týden, vyhledávání a krátkodobé vrácení smazání jsou pracovní stav. | Přenos poznámek přes stávající dokument. Smysluplný rozsah případných kalendářových profilů vyžaduje produktové rozhodnutí. |
+| XML Explorer, export dat | `ExportCenter` rozlišuje profily podle zdroje. Uloží a smaže profil, nabízí tovární výchozí hodnoty a čte a zapisuje profil v JSON. CSV/XLSX výstupy jsou data exportu, načtení JSON profilu do editoru je oddělená operace. | Registrovat každou rodinu profilů jednou a zachovat její omezení i existující importy. |
+| XML Explorer, obrázky a obohacení | Správce obrázků má výběr, explicitní uložení, duplikaci, přejmenování, smazání, návrat k výchozím hodnotám a samostatný JSON schéma 1. Obohacení ukládá, kopíruje, přejmenovává a maže pojmenované předvolby ve workspace. Vložení schránky/CSV je vstup analýzy. | Převést knihovny se stabilními ID, společné operace použít i v místním rozhraní. Konfiguraci pravidel kvality, filtrů a historie převzít jako preference, dokud daný modul nedefinuje vlastní pojmenovaný typ. |
+| XML Explorer, schéma a mapování | UI sahá na oddělený export/import sémantického schématu (v1–2) a konfiguraci mapování (v1–3). Mapování má `ProfileId`, neměnné publikované revize a nové revize při úpravách s vlastním ověřením. | Znovu použít validátory a serializaci domény. Centrální správa se na potvrzení mapování předá jeho editoru. |
+| XML Explorer, katalog | `FeedCatalog.Export/Import` je knihovní rozhraní oddělené od exportu výsledků v UI. Export tvoří konfiguraci v3 nebo v4 s politikami, čte import v1–4 s omezeními. Volitelná historie má vlastní limity. Import provádí transakční upsert skupin a feedů a některé kolize revizí odmítne. | Převzít doménová pravidla a SQL pomocné operace, doplnit skutečný náhled, konfliktový plán a kompletní logický výřez. |
+
+Opory k předvolbám. [Shell UI](SHELL_UI_UX.md) · [Rozcestník](ROZCESTNIK_INTEGRATION.md) · [DroppedLinkImport](../src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/DroppedLinkImport.cs) · [Návod Image Converteru](IMAGE_CONVERTER_USER_GUIDE.md) · [ImageConversionPresets](../src/RadimHub.ImageProcessing/Models.cs) · [Návod Kalendáře](KALENDAR.md) · [ExportCenter](../src/Modules/XmlFeedExplorer/ExportCenter.cs) · [ProductImageManager](../src/Modules/XmlFeedExplorer/ProductImageManager.cs) · [EnrichmentSection](../src/Modules/XmlFeedExplorer/EnrichmentSection.cs) · [QualitySection](../src/Modules/XmlFeedExplorer/QualitySection.cs)
+
+Stávající export katalogu odstraní `SecretId`, ale serializuje zbývající vlastnosti zdrojů a celé definice revizí včetně místního potvrzení a důkazu. Import nových či změněných zdrojů ukládá `ApprovalRequired=true`, u shodného dříve schváleného může zachovat místní stav. Importované nové revize jsou drafty, u shodné místní revize se může uchovat místní potvrzení. Formát katalogu samostatně nepokrývá editory úplného sémantického schématu a klíčů z `MappingRecordKeys` ani soubor workspace. Obnovu pouze přes stávající `FeedCatalog.Import` proto nelze použít jako implementaci schváleného rozsahu. [Catalog.Export/Import](../src/RadimHub.XmlFeeds/Catalog.cs) · [MappingBackup](../src/RadimHub.XmlFeeds/MappingCatalog.cs) · [Model zdroje](../src/RadimHub.XmlFeeds/Models.cs)
+
+### Klasifikace a současné záruky
+
+| Třída | Příklady | Zacházení v návrhu |
+|---|---|---|
+| Uživatelská | Poznámky Kalendáře, odkazy a skupiny, vlastní definice feedů, skupin, mapování a sémantických polí, uložené profily. | Výchozí přenosný export všech registrovaných komponent. Zachovat identitu, pořadí a reference. |
+| Konfigurační | Motiv a geometrie, pohledy Rozcestníku, konverze a výstupní volby, workspace a politiky aktualizace, indexace a retence. | Přenos přes schéma vlastníka. Cesty, odkazy a monitorové rozložení vyžadují zvláštní zacházení při přenosu. |
+| Citlivá | Přístupové údaje a odkazy na vault, tokeny v URL včetně segmentů cesty, síťová oprávnění a místní důkazy. Text poznámek, názvy, cesty a pravidla mohou soukromé údaje obsahovat také. | Credential ani oprávnění do přenosu vůbec nepatří. Osobní uživatelský obsah zůstává v podporovaných datech a UI jej označí jako čitelný v exportu. Diagnostika zobrazí jen kódy, složku záloh a bezpečná metadata. |
+| Provozní | Výsledky úloh, akvizice, síťové validátory, relace, zámky, žurnály, lokální historie katalogu, počty a chyby. | Výchozí export je vynechá. Povinná lokální kopie chrání data potřebná pro návrat před konkrétní změnou. |
+| Regenerovatelná | Snapshoty, indexy, pomocné DB, náhledy, metadata složek, pracovní soubory a stažené obrázky. | Vynechat z přenosné zálohy. Praktická znovuvytvořitelnost snapshotu závisí na dostupnosti a obsahu originálu. Při obnově ponechat potřebné místní objekty a odložit úklid za dokončení operace. |
+
+- Zápisy Shellu, Kalendáře, Rozcestníku a XML workspace zmírňují riziko ztráty dat při chybě zápisu do temp a odhalí již nastalou změnu originálu. Porovnání před move samo o sobě ponechává okno pro zápis nekooperujícího procesu. Single-instance Shellu chrání běžné spuštění aplikace, úložiště z něj samostatný mezi­procesový protokol nezískávají. [Shell startup](../src/RadimHub.Shell/Program.cs) · [Úložiště](DATA_STORAGE.md)
+- Zámek Rozcestníku má původní rozsah `Local\` pro jednu Windows relaci. Připojení v jiné relaci či externí editor mohou použít tentýž soubor mimo tento protokol. Samostatný Rozcestník drží singleton stejným způsobem i při skrytém okně. [AppInstance](../src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/AppInstance.cs) · [Integrace a omezení](ROZCESTNIK_INTEGRATION.md)
+- XML akvizice, index a plánovač drží `acquisition.lock`, `index-writer.lock` a `updates.lock`. SQLite WAL řídí souběh uvnitř databáze. Žádný z těchto zámků samostatně nepokrývá všechny zápisy katalogu, workspace a ostatních komponent. [FeedAcquirer](../src/RadimHub.XmlFeeds/FeedAcquirer.cs) · [IndexCatalog](../src/RadimHub.XmlFeeds/IndexCatalog.cs) · [UpdateScheduler](../src/RadimHub.XmlFeeds/UpdateScheduler.cs) · [SQLite WAL](https://sqlite.org/wal.html)
+
+## Návrh architektury pro review
+
+### Služby, závislosti a registrace
+
+Názvy rozhraní popisují odpovědnosti pro review. Veřejný kontrakt zúží implementace podle prvních adaptérů. Shell dál explicitně sestavuje služby v `Program`, `ModuleHost` řídí životní cyklus UI, Contracts nese malé volitelné kontrakty a Core obsahuje koordinaci. Modul vlastní datové typy, limity, validaci, překlad schématu a pravidla konfliktů. Doménové projekty se neodkazují na Shell či jiný modul. Počáteční návrh ponechává povinný `IModule` i modulové API 1. [Contracts](../src/RadimHub.Contracts/Modules.cs) · [Program](../src/RadimHub.Shell/Program.cs) · [Architektura](ARCHITECTURE.md)
+
+| Služba nebo rozhraní | Vlastník a odpovědnost |
+|---|---|
+| Úložiště verzovaného dokumentu | Sdílený technický kód pro načtení, otisk původních bajtů, souběh, porovnání revize, zápis přes temp, ukládání a obnovitelnou migraci. Typovaný kodek vlastníka vrací validovaný dokument a vlastní klasifikaci chyby. Prvními referenčními klienty jsou Shell a Kalendář. Sdílenou mechaniku dát do úzké knihovny bez WinForms, pokud by využití z modulů vyžadovalo závislost na Core. Složení služeb a provozní orchestrace jsou v Core. |
+| Registr komponent a volitelný poskytovatel adaptérů | Core registruje Shell pod rezervovaným ID `Shell` a moduly podle stabilního ID `ModuleInfo.Id`. Explicitně sestavený adaptér nebo opt-in rozhraní modulu nabídne schopnosti nastavení, profilů a backup/restore. Registr ověří unikátnost ID bez ohledu na velikost písmen a rozsah deklarovaných formátů. Přijímá jen adaptéry registrované lokálním Shellem. |
+| Adaptér komponenty pro zálohu a obnovu | Dokáže pod zámkem číst validovaný přenosný stav i jeho revizi, analyzovat příchozí payload bez změny úložiště, připravit plán nahrazení/sloučení s validací a odkazy, zaznamenat původní lokální podobu, provést přechod a ověřit nebo vrátit výsledek. Zajišťuje zotavení i bez inicializace UI a hlásí obsazenost, blokaci, migraci nebo potřebu restartu. |
+| Schéma rodiny profilů a služba profilů | Každá rodina má klíč `(componentId, profileKind)`, vlastní typ obsahu a validátor, formát a případný tovární preset. Sdílená služba řídí operace se záznamy, revizi pro souběh, import/export a pracovní koncept. Centrální a místní UI používají stejnou instanci služby nad jedním autoritativním úložištěm. |
+| Koordinátor a automatické zálohy | Core spravuje registry, limity a politiku exportu, ochranu proti souběžným operacím, retenci, žurnál a zotavení. Shell předá notifikace do stávajícího stavového panelu a UI, používá `ITaskService` pro práci na pozadí s plnou životností úlohy. Zápis konfigurace záloh je samostatný lokální dokument Shellu, aby jej běžná selektivní obnova motivu nebo geometrie nepoužila bez potvrzení. |
+
+Registrace adaptéru vrátí dostupnost a metadata i pro neotevřený modul. Přednost má čistý přístup k dokumentu, jenž nezakládá výchozí data, neprovádí migraci a nespouští plánovač nebo síť. `LinkStore.LoadOrCreate` a konstruktor `FeedCatalog` proto potřebují zvláštní čtecí vstup se společným validátorem. Modul bez adaptéru se zobrazí jako nepodporovaný. Registrace dalšího modulu vyžaduje komponentové ID, adapter a test jeho kontraktu, formát Shellu se kvůli tomu měnit nemusí.
+
+Základ úložiště rozliší stavy chybí, validní, vyžaduje migraci, poškozený, nepodporovaný, externě změněný a dočasně nepřístupný. Pouze potvrzené chybění či úspěšně validovaný stav dovolí běžný zápis. Výchozí režim čtení při jiné chybě může vyplnit UI, jeho data jsou jen v paměti. Revize je stav absence nebo otisk bajtů, u SQLite transakční revize či otisk úplného dotčeného výřezu. Zápis pod per-store zámkem porovná očekávaný stav, validuje kandidáta a na podporovaném lokálním svazku jej zveřejní jednou operací ve stejné složce. Kolize prvního vytvoření končí chybou bez přepsání.
+
+Navržený souběh používá zámek celého datového kořene pro obnovu/migraci a jednotné pořadí při získávání zámků úložišť podle komponent a podúložišť. Běžné zápisy musejí používat stejnou bránu, pro více procesů zámek založený na výhradním otevřeném souboru v ověřeném lokálním adresáři. Podporované kooperující procesy přirozeně uvolní handle při pádu. Před obnovou se zastaví nové zápisy a doběhnou držitelé, včetně XML akvizice, plánovače, workeru, indexace a rozpracovaných uložení. U Rozcestníku původní mutex zůstane nutný, adaptér ho využije přes existujícího vlastníka nebo ho získá přes stejný protokol po dobu operace. Thread-affine zámek nelze převzít a uvolnit na různých vláknech. Verzi dat kontrolovat těsně před publikací a znovu při zotavení. Nekooperující editace, další relace původního EXE, fyzická ztráta média nebo přesměrované datové kořeny zůstávají explicitní hranicí záruk.
+
+### Pracovní profily
+
+- Dokument rodiny má svou verzi, stabilní GUID záznamů, název, verzi payloadu, modulový payload a volitelný `defaultId` / `lastActiveId`. Jméno je po ořezu unikátní uvnitř rodiny podle jedné dokumentované bezkulturní konvence. Aktuální výchozí volba se bere z posledního platného aktivního ID, poté z výchozího a poté z továrního stavu. Smazání upraví odkazy v téže operaci. Duplikace přidělí nové ID.
+- Profil v úložišti je oddělený od pracovního konceptu v paměti. Při úpravě se porovnává modulový normalizovaný payload. Přepnutí, odchod, obnovení dat nebo aktivace z druhého UI nabídnou uložit, zahodit nebo zůstat, pokud by koncept zanikl. Jméno, výchozí profil a poslední výběr se mění samostatnými operacemi. Běžné nastavení modulu může mít vlastní dosavadní pravidla automatického ukládání, uložení pojmenovaného profilu je vždy explicitní. Aktivní dávka používá svůj původní snapshot.
+- Individuální export profilu je obálka se stabilním ID komponenty, rodiny a záznamu, verzí formátu a payloadem. Import validuje a nabízí stejná pravidla konfliktů jako globální obnova. U XML zůstanou čitelné stávající formáty exportních a obrázkových profilů i vstupní tok mapování. Převzaté profily se migrují jednou a projeví se v obou UI, aby je později staré ukládání workspace neobnovilo.
+
+### Přenosný formát a automatické zálohy
+
+Jeden UTF-8 JSON soubor. Obálka `format="radimhub-backup"` a `formatVersion=1` nese objekt `body` s `backupId` (UUID), `createdUtc` (čas ISO 8601 v UTC), `kind` (`manual` nebo `scheduled`) a polem `components`. Každý záznam má `id`, celé kladné číslo `payloadVersion` a objekt `payload`. Komponentová verze aplikace smí být informativní, dostupnost se rozhoduje podle verze payloadu. Vynechaná komponenta chybí v seznamu. Vybraný podporovaný prázdný stav má explicitní validní payload, případná absence původního souboru je samostatný stav lokálního návratu. Případná přenosná kopie pořízená před obnovou nebo migrací používá tutéž obálku, evidenci důvodu a interních artefaktů vlastní lokální správce kopie.
+
+Návrh integrity používá `integrity.algorithm="SHA-256"` a `integrity.bodySha256`. Formát 1 hashuje přesnou UTF-8 sekvenci kořenové hodnoty `body` od otevírací po zavírací složenou závorku, včetně vnitřních mezer. Zapisovač zapíše ty samé bajty jednou, čtečka ověří rozsah tokenů před deserializací payloadů a nepřepočítává formátování. Změna bajtů těla úmyslně zneplatní kontrolu. SHA-256 ověřuje integritu, původ souboru ověření neprokazuje. Neznámá obálka nebo nesouhlasící hash blokují import všech komponent. Neznámé ID nebo nepodporovaný payload se po ověření obálky zobrazí jako nepoužitelný a ostatní položky zůstanou volitelné. Čtečka před stagingem omezí bajty, zanoření, velikosti položek a počty, odmítne duplicitní klíče a ID, neplatné typy a příliš velké vstupy. Stávající limity modulů se uplatní i uvnitř zálohy. Konkrétní čísla společných limitů ověří SPB-04/SPB-08 na syntetických datech s rezervou pro existující katalogy a Kalendář.
+
+Export ve výchozím stavu vybere Shell, Rozcestník, Image Converter, XML Feed Explorer i Kalendář. Před zápisem získá konsistentní snapshot uvnitř každé komponenty, včetně vazby XML workspace a katalogu. Zvolený rozsah je vidět v náhledu. Nedostupný adaptér nebo nečitelná data se hlásí jako chyba zvoleného rozsahu s možností dotčenou komponentu výslovně odškrtnout. Běžný export může číst různé komponenty v různých okamžicích, jejich vzájemné odkazy stávající schémata nemají. Bezpečnostní kopie pro obnovu vzniká ve chvíli, kdy je celý výběr už pod bránou pro zápis.
+
+Přenosný payload skládají povolovací seznamy. XML přenese pořadí, konfiguraci zdrojů, politiky, sémantické schéma a potřebné revize včetně záznamových klíčů. Z katalogu nepřebírá schválení, `SecretId`, důkazy a síťové piny. `Auth` / `PrivateQuery` lze vyjádřit jako požadavek na místní doplnění, bez přenosu hodnot. Současný `Policy.Validate` zakazuje query, fragment a userinfo v katalogovém HTTP endpointu, sám však nedokáže poznat token v libovolném segmentu cesty. V konzervativním přenosném formátu exportovat citlivou nebo neklasifikovanou adresu jako neaktivní položku vyžadující místní doplnění. Zachová se její stabilní ID a priorita. Před spuštěním importovaného feedu schválí uživatel zdroje a případné mapování na cílovém PC. Tuto reprezentaci musí podporovat nový adaptér, dnešní validátor očekává platnou neprázdnou adresu. Stejná zásada místního potvrzení se uplatní v předvolbách stažení obrázků, kde `DownloadNetworkOptions.AllowPublicHttp` rozšiřuje síťová oprávnění. [Parametry stahování](../src/RadimHub.ImageDownloading/DownloadNetwork.cs)
+
+Stejnou kontrolu musí projít odkazy Rozcestníku a další strukturovaná pole pro URL. Vložení plné adresy s autentizací nebo podpisem do zálohy nesmí být řešením neznámého tvaru odkazu. U rozšiřujících polí schématu 4 identifikovat povolené přenositelné rozšíření. Neznámá mohou zůstat v místním originálu a v omezené lokální kopii. Pokud adaptér neumí bezpečně přenést nebo zachovat jejich význam při nahrazení, komponentu nepovolí bez vyřešení v náhledu. Volné texty jako obsah poznámek jsou přesná uživatelská data. UI upozorní na jejich čitelnost a export je nebude svévolně redigovat. [Policy.Validate](../src/RadimHub.XmlFeeds/Models.cs) · [SourceEditor](../src/Modules/XmlFeedExplorer/SourceEditor.cs) · [LinkData](../src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/LinkData.cs)
+
+| Druh | Uložení a životnost |
+|---|---|
+| Ruční přenosná | Jednorázový zvolený cíl a rozsah. Cíl má jedinečné jméno, případné přepsání je samostatně potvrzené a ověřené na daném typu úložiště. Retence se jí nedotýká. |
+| Plánovaná automatická | Volitelná a výchozí vypnutá. Shell kontroluje splatnost při startu a za běhu, dohání nejvýše jeden termín, používá jeden souběžný běh a ukládá čas posledního ověřeného úspěchu. Nejprve dokončí lokální snapshot a volitelně publikuje kopii do nastavené složky. Naplánovaný běh mimo dobu spuštění aplikace nevyžaduje Windows službu. |
+| Povinná před obnovou a migrací | Navržený lokální adresář `<hub>\Backups\Automatic` na ověřeném svazku. Vznikne ověřený bod návratu všech zapisovaných úložišť, jehož přesnost odpovídá účelu obnovy. Pro funkční čitelný stav lze vytvořit i přenosný výřez. Interní kopie pro návrat může obsahovat původní bajty a lokální SQLite snapshot s místními vazbami. Drží se v odděleném zabezpečeném prostoru účtu, neproudí do NAS ani do synchronizace. Trezor zůstává na místě, jeho případný úklid až po ověřeném dokončení. Rozhodnutí o nečitelných nebo potenciálně citlivých datech viz níže. |
+
+Výchozí retence uchovává 10 spravovaných automatických záloh. Použije vyhrazený podadresář a trvalou evidenci vlastnictví s ID, druhem, skutečnou cestou a otiskem. K rotaci dojde až po ověření nové kopie, položky použité aktivním zotavením jsou připnuté. Smazání může proběhnout pouze pro ověřenou vlastní automatickou zálohu v očekávaném umístění po kontrole skutečné cesty a identity. Ruční, neznámé, přesměrované a nepotvrzené soubory včetně nalezených po ztrátě evidence zůstanou zachovány. Důvod budoucí povinné zálohy před aktualizací půjde přidat bez závislosti na konkrétním upgraderu.
+
+NAS, SMB a synchronizovaná složka jsou cíle pro přenosnou kopii. Každá publikace nejprve ověří lokální artefakt, poté kopíruje na unikátní temp ve složce cíle, flushne dle schopností cíle a znovu ověří cílový obsah před a po přejmenování bez kolize. Při odpojení před nebo po přejmenování může být výsledek vzdáleného zápisu neurčitý. Vyhodnotí se podle ID a hashe po opětovném připojení. Lokální záloha už je v té chvíli bezpečnostním bodem návratu. Cizí či již dokončený soubor se kvůli nejednoznačné odpovědi nepřepíše. Ověřená kopie ve synchronizované složce vypovídá o místním souboru, stav kopie v cloudu je samostatný. Při obnově se externí soubor nejprve načte do lokálního kandidáta s kontrolou limitů a hashe. Skutečné garance publikace na konkrétním NAS a klientu synchronizace ověří SPB-08. Živý katalog a žurnál obnovy zůstanou na lokálním ověřeném svazku. [Microsoft FlushFileBuffers](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-flushfilebuffers) · [Microsoft MoveFileEx](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexa) · [SQLite WAL](https://sqlite.org/wal.html) · [Repozitář, scénáře SMB](IMAGE_CONVERTER_C4_PROPOSAL.md)
+
+### Obnovovací protokol
+
+Obnova přes nezávislá úložiště je koordinovaná série ověřených dílčích commitů s trvalým žurnálem. Katalog může mít transakci pro vlastní změny, celá sada může být mezi commity částečně zapsaná. Uživatelskému rozhraní se přechod zpřístupní až po ověření výsledku nebo původního stavu.
+
+1. **Ověření vstupu a náhled.** Ověřit obálku, payloady, identity a odkazy, rozpočty a dostupnost adaptéru. Uživatel nastaví výběr pro jeden z režimů Nahrazení a Bezpečné sloučení. Náhled připraví seznam přidání, změn, odstranění a zachovaných položek, konflikty, přemapování, reference na místní data k novému ověření a případný restart. Podpis plánu váže hash zálohy, výběr, režim, řešení, mapování cest a výchozí revize všech zapisovaných podúložišť. Zrušení náhledu nemění aktivní data.
+2. **Potvrzení a izolace.** Získat výhradní bránu, zajistit Rozcestník a pozastavit zapisovače. Vyjasnit neuložené koncepty, vyčkat na dokončení skutečné práce a přepočítat cílové revize i aktivační předpoklady. Při změně se vrátit k novému náhledu. Čtení cesty a validace pro import jsou bez síťových probe či otevírání uživatelských odkazů. Nevybrané komponenty a jejich úložiště jsou mimo zápisový plán i rollback.
+3. **Lokální bod návratu.** Před prvním zásahem vytvořit a přečtením ověřit přesné původní bajty nebo stav absence jednotlivých souborů a konzistentní SQLite kopii přes Online Backup API pod blokací ostatních zapisovačů. Ověřit čitelnost, integritu, vazby, místo a pravomoci. Ponechat místní snapshoty, vault a další závislosti po dobu okna pro zotavení. Vybraná instalace ani vzdálenější kopie zálohy tuto podmínku nenahrazuje. Při chybě kopie, nedostatečném místě či obsazené bráně se žádná cílová data nemění. [SQLite Online Backup API](https://www.sqlite.org/backup.html)
+4. **Příprava a žurnál.** Ve vlastní lokální pracovní složce s omezenými oprávněními připravit a ověřit kandidáty a manifest. Zapsat trvalý stav `Prepared` i identitu operace, původní a očekávané revize, relativní interní identifikátory dat a kopie a pořadí commitů. Žurnál používá ověřený zápis a uložení mezi přechody, s rozlišením chybějícího a poškozeného záznamu. Cíle odvodit z lokálně registrovaných adaptérů a ověřené identity kořenů. Vstupní JSON neurčuje cílové soubory.
+5. **Commit po úložištích.** Nejdřív trvale zapsat záměr pro daný krok, pak publikovat kandidáta nebo provést transakci, pak výsledek znovu načíst a trvale zapsat dokončení kroku. U souborů se v recovery rozliší původní, zamýšlený a cizí stav podle revize a přítomnosti. U SQLite musí být prokazatelné, zda dílčí commit přežil i při pádu před zápisem do žurnálu. Preferovat identifikátor operace zapsaný ve stejné transakci jako data s ověřitelným otiskem zapisovaného stavu. Konkrétní realizace markeru a schopností odolného lokálního žurnálu je předmětem SPB-05/07. Úklid odvozených souborů a trezoru se odloží za commit celé obnovy. Pro běžící UI doplnit znovunačtení pod bránou nebo řízený restart bez zápisu ze starého workspace.
+6. **Dokončení nebo návrat.** Po ověření všech podúložišť a jejich referencí zapsat trvalé `Committed`. Uvolnit bránu až poté, co žádná stará instance editoru nemůže uložit starou revizi. Při chybě před `Committed` přejít na `RollingBack` a vrátit prokazatelně zapsané kroky v opačném pořadí. Rollback rozlišuje i původně chybějící soubory, které lze odstranit jen při shodě s kandidátem této operace. SQLite návrat vyžaduje držení brány, ověření markeru a bezpečnou obnovu ze snapshotu nativním SQLite postupem bez živých session. Po ověření původních revizí a referencí zapsat `RolledBack`. Uživatel může zrušit operaci před publikací. Poté zrušení může vyvolat koordinovaný návrat, nikdy přerušení uprostřed rollbacku.
+7. **Restart po pádu.** Start kontroluje žurnál pod bránou před načtením Shellu i modulů, plánovačem a automatickými zápisy. Pro neukončenou operaci je navržen výchozí rollback, shodné původní kroky přeskočí. Záměr zapsaný těsně před pádem rozliší podle skutečného cíle, stejně tak opakování nedokončeného rollbacku. Po `Committed` se dokončí znovunačtení a bezpečný úklid. Při cizí změně, chybě klíče, kopie nebo žurnálu se dotčené zapisovače nepovolí, podklady zůstanou pro ruční řešení a uživatel uvidí postiženou komponentu, stav a dostupný bod návratu. Recovery nesmí vyvozovat, že zmizelý žurnál znamená čistý stav, pokud manifest nebo připnutá kopie dokládají rozpracovanou operaci.
+
+### Konflikty, cesty a referenční integrita
+
+Nahrazení sestaví úplný podporovaný stav zvolené komponenty a ukáže, co bude ze spravované části odstraněno. Záloha s chybějící nebo neúplnou položkou, kterou nelze jednoznačně bezpečně převést, nedovolí nahrazení dotčeného obsahu. Bezpečné sloučení přidává nové identity a nemá implicitní mazání. Shodné ID a stejný sémantický obsah jsou opakovatelná operace bez změny. Shodné ID a různá data nebo odlišná ID v kolizi jednoznačného klíče vyžadují výslovný výběr. Obecné volby jsou ponechat místní, přijmout importované nebo přejmenovat či vytvořit kopii, pokud to doménové vazby dovolují. Po každé volbě se celý kandidát znovu ověří. Novější schéma aktivního úložiště ani neznámou místní část obnova nepřepíše. Schéma a vzhled konfliktu obrazu dat se posuzují po migraci payloadu v paměti.
+
+| Komponenta | Výchozí pravidla pro konflikt |
+|---|---|
+| Shell | Sloučit po polích nebo funkčních skupinách. Rozdílná preference vyžaduje volbu, tvary okna se uplatňují spolu s existující kontrolou dosažitelnosti monitoru. Nastavení cílů automatických záloh je místní, jeho případný přenos vždy ukáže novou cílovou složku a výslovnou aktivaci. |
+| Rozcestník | Porovnat položky a skupiny podle stabilního ID, připojit předvolby pohledu podle stejného ID skupiny, ukázat případnou kolizi názvu či cíle jako doménový konflikt. Přidělení nového ID přemapuje všechny importované reference. Platný výsledný soubor nadále patří do schématu 4. Zachovat známá a kompatibilně zpracovatelná rozšiřující data. |
+| Image Converter a ostatní rodiny profilů | ID záznamu a normalizovaný název se posuzují uvnitř rodiny. Operaci s přejmenováním a novým ID rozlišit v náhledu. Výchozí a poslední aktivní volby musí ukazovat na zachovaný záznam nebo být prázdné. Výstupní a kolizní volby při změně nabídnout k výslovnému potvrzení. |
+| Kalendář | V nahrazení zachovat všechna ID, přesné `sequence` a `nextSequence`. Ve sloučení zachovat místní pořadí. Nové importované záznamy přidat v jejich původním relativním pořadí za lokální posloupnost, obsazená či starší čísla přidělit z volného rozsahu a přečíslování zobrazit v náhledu. Rozdílný obsah shodného ID je konflikt a kopie vyžaduje záměrné nové ID. `nextSequence` je po sloučení alespoň maximum z obou přenesených hodnot a je vyšší než nejvyšší zachované pořadí. Přetečení ukončí plán místo ztráty pořadí. |
+| XML Feed Explorer | Vstup je graf skupin, feedů, zdrojů, sémantických polí, profilů, revizí, klíčů, politik a workspace. Patří sem i pořadí a unikátní číslo revize v rámci profilu. Před transakcí i po ní ověřit celý graf, včetně referencovaných typů polí, jednotek a vazeb workspace. Importovanou rozdílnou revizi nelze přepsat pod stejným ID, kopie musí explicitně přemapovat celý potřebný graf. Potvrzená místní revize může zůstat potvrzená, pouze když se její identita i obsah zachovaly a místní důkaz je stále platný. Nové či přemapované zdroje a mapování čekají na místní přezkum. Politika může referencovat importovanou revizi, automatické použití čeká na její nové ověření. |
+
+Přemapování je typovaná operace nad poli deklarovanými adaptérem, například nad cíli Rozcestníku, výstupní složkou Image Converteru nebo lokálními a UNC zdroji XML. Uchovává mapování starého prefixu na nový po celých segmentech, z více shod volí nejdelší a podporuje jednorázovou výjimku pro položku. Ověřuje typ cesty, kořen, zařízení, kolize a ochranu vlastních datových souborů. Stabilní ID a relativní názvy se ponechají. Přenos cesty s nedostupným nebo nepřemapovaným kořenem ukáže volbu ponechat jako neověřenou, přeskočit nebo zadat nový cíl podle modulu. Systém nepřepisuje URL plošnou náhradou textu, nepřipojuje se na síť a neprovádí akvizici z náhledu. Síťová oprávnění a případné potvrzení cest se získají v běžném modulovém toku po přenesení.
+
+### Migrace a kompatibilita
+
+| Data | Pravidlo návrhu |
+|---|---|
+| Obecně | Čtečka nejdřív rozezná schéma bez změny zdroje. Každý podporovaný krok migrace má vlastní hranice, validátor a test. Vyžaduje původní bezpečnostní kopii, získanou pod stejnou bránou ještě před prvním zápisem. Příprava, publikace a případný návrat sdílí mechanismus obnovy. Nikdy tiše nedowngradovat a výstup znovu validovat před povolením editorů. |
+| Shell a Kalendář | Schéma 1 zůstává čitelné i po výměně zapisovací mechaniky, pokud se formát nemění. Zachovat UTF-8 BOM kompatibilitu při čtení, stávající validační smlouvy, výchozí hodnoty a přesný obsah poznámek. Správa plánovaných záloh má vlastní lokální konfigurační dokument. |
+| Rozcestník | Zachovat běžnou kompatibilitu schématu 4 s původním EXE, včetně původního mutexu, vedlejšího rozšíření dat a zpracování možných kolizí. Případná knihovna profilů bude samostatný dokument v modulovém datovém kořeni. Vstupy bez verze a schémata starší než 4 vyžadují samostatné produktové schválení migrace. Kód `LinkStore` má po dřívějším odmítnutí staršího schématu větev pro migraci a kopii, aktivní cestou se k ní nedojde. |
+| Image Converter | Číst stávající nečíslovaný JSON s dosavadní interpretací `CollisionPolicyConfigured`, výstupních režimů, pamatování stromu a náhledu. Migrační kandidát zachová použitelné volby, rozliší známou historii od neplatného a neznámého obsahu, připraví pracovní stav a případný počáteční profil podle schváleného chování. Extrakci validace provést bez tichého uložení náhradních dat. |
+| XML workspace a profily | Ponechat čtení verzí 1/2 a převzít platné preference a existující profily se stabilním ID. Přesun dat do nového úložiště proběhne v jednom žurnálovaném kroku na rodinu nebo ve společné migraci. Jednoznačně označit, který formát je po úspěchu autoritativní. Stávající individuální exporty dál číst v podporovaných verzích. |
+| XML katalog | Zachovat ověřenou transakční posloupnost migrací a oddělit rozpoznání verze od zápisu. U existující DB vytvořit validní místní snapshot přes SQLite API před první migrací. Zachovat `application_id`, FK kontroly, limity, způsob ověřování zdroje a práci s WAL. Protokol logické obnovy využije validátory jednotlivých domén. Testovat existující katalog v12 i migrace od reprezentativních starších a hraničních verzí, na nichž se mění data zahrnutá do RH-050. Novější nebo cizí katalog zůstane blokovaný. |
+
+### Centrální obrazovka Shellu
+
+Ozubené kolečko otevře plnohodnotnou pracovní plochu nastavení. Sekce Obecné, Vzhled, Moduly, Profily, Zálohování, Úložiště, Diagnostika a O aplikaci pokryjí schválené funkce podle dostupnosti konfigurace. Sekce Vzhled převezme existující tok motivu, O aplikaci použije stejná metadata jako stávající dialog a Moduly zobrazí aktuálně registrované schopnosti. Profily nabídnou přepínač komponenty a rodiny, stav konceptu a stejnou validaci jako modul. Zálohování zobrazí výběr a stav komponent, umístění a druh kopie, omezení retence, náhled a možnost vrátit se k výběru. Úložiště a Diagnostika zpřístupní stav čitelnosti, migrace, zotavení a cíl bez zobrazení citlivých hodnot. UI používá existující ovládací prvky, témata, stavový panel, navigaci a pravidla bezpečného ukončení. Místní nastavení modulů zůstávají dostupná v jejich současných pracovních tocích. [Shell UI](SHELL_UI_UX.md) · [Designový standard](MODULE_DESIGN_GUIDELINES.md)
+
+## Implementační plán a akceptace
+
+Každý blok má vlastní ověření a předání v tomto dokumentu. Až po cíleném ověření a případné vizuální kontrole pokračuje schváleným commitem a pushem na pracovní větvi. Schválení bloku neznamená vydání komponenty. Práci na XML adaptéru v SPB-07 zahájit až po koordinaci navazujících změn SQL, profilů a životního cyklu XML s oddělenou prací druhého agenta. [Pravidla repozitáře](../AGENTS.md)
+
+| Blok a závislosti | Implementace | Akceptační kritéria |
+|---|---|---|
+| **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
+| **SPB-03** po SPB-02 | Dodat engine rodin profilů a typované adaptéry, perzistenci metadat výběru, pracovní koncept a individuální formát. Ověřit na modelovém klientovi a typech prvních modulů bez předčasného zapojení produkčního UI. | Vytvoření, přejmenování, duplikace, smazání, výchozí a poslední aktivní volba, pravidla kolizí a import/export procházejí cílenými testy. Pracovní koncept nepřepíše uložený profil. Souběžná změna z druhého klienta je vidět a neztratí se. Profil jedné rodiny nelze použít v jiné. |
+| **SPB-04** po SPB-02/03 | Dodat registr, přenosnou obálku, validátor a zápis globálního JSON, výchozí výběr, selektivní export a správu plánovaných kopií včetně lokální retence a externí publikace. Použít smluvní adaptéry a syntetické payloady do integrace skutečných komponent. | Výstup je jeden ověřitelný soubor. Round-trip ponechá všechna podporovaná data, vynechaný adaptér se vůbec nečte, neznámá obálka či změněný obsah se odmítnou. Duplicity, limity, tajné hodnoty ve strukturovaných polích a kolize názvů jsou pokryté. Po úspěchu běží retence 10 jen nad evidovanými vlastními automatickými kopiemi, připnuté, ruční a cizí kopie se nedotknou. Nedostupný vnější cíl nebrání vytvoření lokální kopie. |
+| **SPB-05** po SPB-04 | Dodat plán nahrazení/sloučení, konflikty, přemapování, bránu, žurnál, body návratu a startovní zotavení. Ověřit kombinaci více souborů a transakčního SQLite adaptéru. | Oba režimy respektují stejný výběr komponent, změna revize invaliduje náhled. Bez ověřeného bodu návratu nedojde k první publikaci. Blokující konflikt se nikdy tiše nepřepíše. Simulace chyb a ukončení procesu před a po každém zápisu záměru, commitu či rollbacku končí ověřeným výsledkem nebo blokovaným stavem s dostupnými kopiemi. Opakování zotavení je idempotentní. |
+| **SPB-06** po SPB-03 až SPB-05 | Postavit obrazovku Shellu a napojit motiv a O aplikaci. Připravit centrální správu profilů, dialogy výběru, náhled a potvrzení, cestu zotavení a bezpečnou diagnostiku. Pro ověření složitých stavů lze použít adaptéry s testovacími daty. | Ozubené kolečko otevře plnohodnotné nastavení, přepnutí motivu se promítne stejně jako dnes, sekce a navigace fungují klávesnicí. V obou režimech je vidět výběr a přesný dopad, u konfliktu nebo obsazenosti lze pokračovat bezpečnou volbou. Důležité stavy projdou vizuální kontrolou ve světlém/tmavém motivu, v malém okně a v rozsahu DPI podle standardu. |
+| **SPB-07** po SPB-06 | Zapojit adaptéry Shellu a všech čtyř modulů, lokální přepínače, skutečné verze dokumentů, migrace a restart/reload. XML adaptér implementuje logický výřez a transakční validaci celé definice, zohlední místní stav. Doplnit integrační příklad registrace nové komponenty v testu. | Výchozí export obsahuje všech pět komponent a respektuje vynechání. Ověřený round-trip každé komponenty na čistém kořeni plus selektivní obnova v obou režimech. Původní Rozcestník čte a zapisuje výsledné schéma 4 a zámek odmítne kolidujícího držitele. Kalendář nestratí poznámku, ID ani pořadí při nahrazení. XML obnoví graf s politikami, mapováním a klíči, bez převzetí místních důkazů a oprávnění. Převzaté profily se upravují z místního i centrálního UI v jediném úložišti. Řízené zavření po obnově nesmí zapsat původní stav. |
+| **SPB-08** po SPB-07 | Kvalifikovat migrace, Windows x64, pád a obnovu, interoperabilitu, reálné NAS/SMB/synchronizační scénáře a přenos mezi oddělenými prostředími. Zaznamenat důkazy a omezení. Vyhodnotit vydání komponent podle skutečných změn. | Kvalifikační matice rozlišuje čerstvé výsledky a dřívější důkazy s doloženou použitelností. Prokazuje obnovu z pádu také po novém spuštění aplikace a chování při souběhu. Reálné ověření externích cílů uvádí konkrétní zkoušené konfigurace a neověřené případy. Známé příčiny selhání se evidují, související nevysvětlené selhání blokuje dokončení. Před finálním vydáním kompletní regrese. Lokální testovací Release sestavení při vyžádání patří do `artifacts/current/`. |
+
+### Rizika a otevřená rozhodnutí pro architektonické review
+
+| Bod | Návrh k potvrzení nebo ověření |
+|---|---|
+| Přesný návrat XML může být velký a obsahuje místní data. | Schválit kapacitní preflight, místní přístupová práva, hranici viditelnosti a retenci interních kopií. Zdokumentovat rozdíl mezi přenosným JSON a důvěrným bodem návratu. Ověřit nativní způsob zotavení SQLite a chování starších verzí po rollbacku. U databáze s nečitelným nebo nepodporovaným stavem navrhnout samostatný asistenční postup bez přepsání originálu. |
+| JSON výřez s citlivými URL a rozšiřujícími poli může být neúplný. | Schválit pravidlo pro klasifikaci přenositelných URL a zástupná data čekající na ruční doplnění. Potvrdit hranici přenosu neznámých rozšíření a očekávané chování rozpoznaných oblíbených položek. Import ani ověření nesmí znovu aktivovat práva nebo vykonat přenesený cíl. |
+| Co přesně přenést z XML historie a z neaktivních revizí. | Výchozí návrh přenáší všechny bezpečně exportovatelné autorské revize v limitu a vždy uzávěr referencí politik i klíčů. Pokud plná sada limit překročí, export explicitně selže nebo nabídne schválený menší rozsah. Historické strukturální profily a zjištění jsou samostatná produktová volba. Doložit dopad nahrazení na místní historii, které se dotkne zrušení feedu nebo revize. |
+| Souběh prvního vydání a kompatibilita s původním Rozcestníkem. | Ověřit dvě Windows relace a chování samostatného EXE opouštějícího relaci držitele. Vymezit podporovaný provoz ve stejné relaci. Uzavřít, zda budoucí protokol mezi relacemi připadá v úvahu jako samostatná změna obou produktů. |
+| Ztráta procesu nebo výpadek úložiště při zápisu žurnálu. | Před SPB-05 potvrdit SQLite marker nebo rovnocenný transakční důkaz, lokální požadavky na perzistenci žurnálu a postup při chybě média. Když nelze prokázat původní či zamýšlený stav, je nutný blokovaný režim místo přepsání možné cizí změny. |
+| Rozsah profilů a předvoleb. | Vymezit rodiny v Rozcestníku a Kalendáři, rozhodnout počáteční pojmenovaný profil po migraci Image Converteru a oddělení XML mapování od pracovních předvoleb. Schválit, zda se preference výběru modulu po restartu mají nově ukládat. |
+| Provoz záloh a řízený restart. | Potvrdit kadenci, uživatelský výběr cílů, zásady pro přesměrované či synchronizované složky, viditelnost povinných kopií a přesné limity formátu. Pro první integraci vybrat bezpečně otestovatelnou variantu reloadu nebo restartu se zachováním konceptů. |
+
+### Doporučený rozsah testování
+
+- **Konfigurační a profilové jádro.** Formát a schéma včetně starších fixtures, první vytvoření, atomická publikace na kvalifikovaném lokálním svazku, poškozený JSON, externí změna a smazání, výpadek I/O a práva, dva procesy, neuložený koncept, kolize ID a názvu, přiřazení výchozího a posledního profilu, chybné nebo nepodporované rozšíření. Cílené sady Shell settings a Kalendář data po změně sdíleného zápisu. [Testy Shellu](../tests/RadimHub.Tests/Program.cs) · [Testy Kalendáře](../tests/RadimHub.Kalendar.Tests/DataTests.cs)
+- **Přenos a zotavení.** Bajtově odlišný hash, limit a hloubka, duplicitní klíče a ID, nepodporované payloady, odlišná sada modulů, prázdné a chybějící stavy, integrita a reference po obou režimech, přesnost chráněné lokální kopie, cizí zásah mezi náhledem a potvrzením, zámky a pád mezi trvalým záměrem a zápisem výsledku. Zahrnout nedostatek místa, pád v rollbacku a nečitelný žurnál. Testovat rozšíření přes nový modelový adaptér i nedostupnost existujícího.
+- **Modulové regrese.** Rozcestník lokální interoperabilita, zachování rozšíření a zámek v samostatném procesu. Image Converter čte stávající formát, zachová nastavení výstupu, rozložení a chování potvrzení. Kalendář porovná obsah, ID, data a pořadí při nahrazení a konflikty řazení při sloučení. XML testuje v12 i migrační fixtures, logický graf s klíči a revizemi, nezměněný místní důkaz proti novému neověřenému zdroji, přenos schématu a obnovu při běžícím plánovači. Secret fixtures obsahují nepravé hodnoty v URL, poli tajného zdroje, lokálním oprávnění i starém rozšíření. Výstup, náhled a diagnostiku ověřit bez úniku. [Testy Rozcestníku](../tests/RadimHub.Tests/RozcestnikIntegrationTests.cs) · [Image Workspace](../tests/RadimHub.Tests/ImageWorkspaceTests.cs) · [Testy XML katalogu](../tests/RadimHub.XmlFeeds.Tests)
+- **UI a životní cyklus.** Ověřit přepínání motivu, ovládání klávesnicí, přístupné názvy, fokus, čitelnost, malou velikost, 100/125/150/200 % dle standardu, indikaci změn a nepřístupných dat, zrušení a návrat, potvrzení plánů, ponechání neuložených konceptů a restart. Povinné snímky v každém bloku se změnou UI. Ověřit především změněné cesty `ModuleHost`, `MainForm`, automatických úloh a editorů.
+- **Cílová prostředí.** Čisté Windows x64 a offline lokální svazek, dvě instance či relace, skutečné UNC a mapovaná SMB cesta, odpojení před/po publikaci, chybějící práva, ztráta synchronizace, souběžné přejmenování a kolize se stejným jménem. Ověřit, že nezmizí okolní soubory a místní zálohy vzniknou i při výpadku. Pokud konkrétní NAS nebo synchronizační klient není k dispozici, zaznamenat přesnou mezeru kvalifikace.
+- Testování používat s izolovanými syntetickými kořeny. Sdílenou změnu ověřit u přímých a skutečně ovlivněných konzumentů, celou sadu až podle integračního dopadu a před vydáním. Benchmarky obrazového enginu a XML indexu opakovat jen při prokazatelném dopadu. [Rozsah testování](../AGENTS.md)
+
+## Stav předání
+
+- **Dokončeno k architektonickému review:** SPB-01. Schválené zadání, inventář a zdrojové odkazy, návrh služeb a obnovovacího protokolu, migrace, akceptační kritéria a kvalifikace jsou v tomto dokumentu.
+- **Rozpracováno:** žádný implementační blok. SPB-02 až SPB-08 čekají na navazující zadání. Architektonická rozhodnutí v tomto dokumentu jsou návrhy.
+- **Ověření:** statické čtení zdrojového kódu a porovnání s dokumentací větve, kontrola úplnosti zadání, odkazů a rozsahu změny. Build, spouštění aplikace, vizuální a runtime testy se ve SPB-01 neprováděly. Audit nemění kód ani UI. Kvalifikace víceprocesového zápisu, obnovy po pádu a vzdálených cílů zůstává pro implementaci. Nejsou převzaté výsledky běhů testů.
+- **Verze:** Shell, Rozcestník, Image Converter, XML Feed Explorer a Kalendář nevyžadují vydání, etapa mění pouze dokumentaci. U Core, Contracts, XmlFeeds a dalších zkoumaných knihoven rovněž nevzniká důvod k vydání. Zdrojem verzí jsou nadále jejich `.csproj`.
+- **Předání:** uživatel schválil commit a push auditu SPB-01 na `feature/settings-profiles-backup`. Pro navázání zbývá posoudit otevřená architektonická rozhodnutí a schválit zadání dalšího bloku. K předání dokumentu na jiném počítači stačí pracovní větev.
