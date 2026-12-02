@@ -2,11 +2,11 @@
 
 ## Stav předání
 
-**Etapa začala 2. 12. 2026. Lehká karta je hotová a ověřená, čeká se na schválení vydání Rozcestníku 1.13.0.**
+**Etapa začala 2. 12. 2026 a je dokončená. Uživatel schválil vydání Rozcestníku 1.13.0 a sloučení do `main` 2. 12. 2026.**
 
-- **Dokončené požadavky:** lehká karta položky pro všechny tři pohledy (`ItemCard`), hromadné změny položek bez průběžného překreslování, nové a upravené testy, porovnání vzhledu, měření.
+- **Dokončené požadavky:** lehká karta položky pro všechny tři pohledy (`ItemCard`), hromadné změny položek bez průběžného překreslování, nové a upravené testy, porovnání vzhledu, měření, vydání Rozcestníku 1.13.0 (`CHANGELOG.md`), sestavení v `artifacts/current/`.
 - **Rozpracované požadavky:** žádné.
-- **Zbývající požadavky:** schválení vydání Rozcestníku 1.13.0 uživatelem (verze a `CHANGELOG.md`), poté sestavení do `artifacts/current/`.
+- **Zbývající požadavky:** žádné.
 - **Testy (2. 12. 2026, Release, 96 DPI):**
   - Porovnání vzhledu `--rozcestnik-cards`: 90 snímků karet (3 pohledy × 2 motivy × 3 položky × 5 stavů) je shodných pixel po pixelu se stavem před změnou. Jediný rozdíl je náhodný název dočasné složky v cestě testovací položky.
   - `--rozcestnik-theme`: 7 testů motivů a 3 nové testy karty prošly.
@@ -18,7 +18,7 @@
 - **Souhlas s commitem a pushem:** udělen 2. 12. 2026 pro průběžné commity a push po ověřených blocích na větvi `feature/rozcestnik-vykon`, nikoli pro `main`.
 - **Výchozí větev:** `feature/rozcestnik-vykon`, založená z `main` `ea5a121`.
 - **Sestavení:** `artifacts/` se gitem nepřenáší. Na jiném počítači je potřeba nové sestavení.
-- **Doporučený další krok:** uživatel vyzkouší sestavení a schválí vydání 1.13.0.
+- **Doporučený další krok:** žádný. Případné úplné odstranění zbývající ceny oken (vykreslení celého seznamu jedním prvkem) je samostatná etapa.
 
 ## Zadání
 
@@ -29,7 +29,7 @@ Při větším počtu položek je v Rozcestníku znatelná prodleva vykreslován
 - Chování zůstává: klik otevře položku, tlačítka kopírují cestu a otevírají nabídku, tooltipy ukazují cestu, skupinu a údaje o složce, údaje o složce se načítají na pozadí jako dosud. Výběr klávesnicí, Ctrl+C, Enter a hledání fungují beze změny. Čtečka obrazovky dostane název položky a tlačítka jako samostatné prvky.
 - Data (`links.json`), nastavení pohledů ani načítání údajů o složkách se nemění.
 - Nová měřicí sada ověří zrychlení. Cíl: 85 položek se vykreslí do 0,3 s a žádná operace nezablokuje okno na déle než 100 ms.
-- Na konci připrav sestavení v `artifacts/current/`. Vydání Rozcestníku 1.13.0 (`MINOR`) schvaluje uživatel.
+- Na konci připrav sestavení v `artifacts/current/`. Vydání Rozcestníku 1.13.0 (`MINOR`) schvaluje uživatel. Schváleno 2. 12. 2026 spolu se sloučením do `main`.
 
 ## Výchozí měření
 

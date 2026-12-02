@@ -1,5 +1,13 @@
 # Rozcestník modul
 
+## 1.13.0 – Rychlé vykreslování položek
+
+- Každou položku ve všech třech pohledech vykresluje jediný vlastní prvek místo 7–11 vnořených. Vzhled zůstává stejný v obou motivech i ve všech stavech.
+- 85 položek se vykreslí za 0,13–0,29 s místo 1–4 s a okno se při dokreslování nezablokuje na déle než 70 ms. Přepnutí pohledu trvá asi 0,1 s místo 1,3–2,8 s, smazání hledání pod 0,1 s místo 0,8–1,4 s.
+- Hromadné změny položek (hledání, skupina, pohled, šířka okna) proběhnou bez průběžného překreslování.
+- Klávesa Nabídka nebo Shift+F10 otevře nabídku položky vybrané šipkami. Tlačítka Kopírovat a Nabídka už nejsou v pořadí klávesy Tab, čtečka obrazovky je vidí jako části položky.
+- Data, nastavení pohledů ani načítání údajů o složkách se nemění.
+
 ## 1.12.1
 
 - Při otevření dlouhého seznamu se nejprve vykreslí všechny viditelné položky a jeden řádek navíc pro posun. Zbývající položky se doplní po dávkách.
