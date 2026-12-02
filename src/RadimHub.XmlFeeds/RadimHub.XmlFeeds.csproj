@@ -3,6 +3,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <UseWindowsForms>false</UseWindowsForms>
     <Version>0.3.0</Version>
+    <!-- Každé obnovení balíčků zapíše i graf win-x64, takže build ani IDE nemění lock soubor. -->
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <NuGetAuditMode>all</NuGetAuditMode>
   </PropertyGroup>
