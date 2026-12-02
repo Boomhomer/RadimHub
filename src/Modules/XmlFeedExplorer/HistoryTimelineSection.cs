@@ -21,7 +21,7 @@ internal sealed class HistoryTimelineSection : ExplorerSectionView
     private readonly ExplorerGrid<HistoryNumericRange> ranges;
     private readonly HistoryChart chart=new();
     private readonly FluentComboBox field,basis;
-    private readonly FluentButton configure,run,cancel,release,proof;
+    private readonly FluentButton configure,run,cancel;
     private readonly FluentTextBox ean=ExplorerUi.TextBox("HistoryTimelineEan",maxLength:512);
     private readonly System.Windows.Forms.Timer leaseCheck=new(){Interval=1000};
     private HistoryTimelinePreferences? preferences;
@@ -61,13 +61,12 @@ internal sealed class HistoryTimelineSection : ExplorerSectionView
         actions.Controls.Add(ean);
         run=HistorySection.Add(actions,"Načíst historii","HistoryTimelineRun",128,()=>Begin(LoadHistory),true);
         configure=HistorySection.Add(actions,"Produkt, období a pole…","HistoryTimelineScope",181,()=>Begin(t=>Configure(null,t)));
+        HistorySection.Add(actions,"Exportovat…","HistoryTimelineExport",110,()=>Begin(ct=>timeline==null?Task.CompletedTask:
+            ExportCenter.Show(this,operations,ct,dark,new Dictionary<string,ExportSource>{["Dostupná časová historie"]=ExportSources.Timeline(timeline)})));
         cancel=HistorySection.Add(actions,"Zrušit","HistoryTimelineCancel",73,()=>
         {
             status.Text="Ruším načítání…";operation?.Cancel();
         });
-        release=HistorySection.Add(actions,"Ukončit relaci","HistoryTimelineRelease",116,()=>Begin(_=>ReleaseRun()));
-        HistorySection.Add(actions,"Exportovat…","HistoryTimelineExport",110,()=>Begin(ct=>timeline==null?Task.CompletedTask:
-            ExportCenter.Show(this,operations,ct,dark,new Dictionary<string,ExportSource>{["Dostupná časová historie"]=ExportSources.Timeline(timeline)})));
         field=ExplorerUi.Choice("HistoryTimelineChartField","Číselné pole");field.Dock=DockStyle.None;field.Width=205;
         basis=ExplorerUi.Choice("HistoryTimelineChartBasis","Jednotka nebo cenový základ");basis.Dock=DockStyle.None;basis.Width=222;
         field.SelectedIndexChanged+=(_,_)=>{if(!updating) PopulateBases();};
@@ -107,21 +106,17 @@ internal sealed class HistoryTimelineSection : ExplorerSectionView
         ExplorerUi.ColumnKeys(occurrences,"feed","first","last","absence","returns","scope");
         ExplorerUi.ColumnKeys(ranges,"feed","field","basis","min","max","latest","time","certainty");
 
-        var detailActions=ExplorerUi.Actions();
-        proof=HistorySection.Add(detailActions,"Důkazy pozorování…","HistoryTimelineDetail",157,()=>Begin(OpenRow));
-        HistorySection.Add(detailActions,"Kopírovat výběr","HistoryTimelineCopy",137,()=>HistorySection.Copy(data,[],status,DataCell));
-        HistorySection.EnableClipboard(data,[],status,DataCell);
+        data.AddCommands(new GridCommand("Důkazy pozorování…","HistoryTimelineDetail",()=>Begin(OpenRow),()=>!stopping && operation==null &&
+            operations.Scheduler!=null && timeline is {LeaseExpired:false} && HistorySection.Current(data)?.Value!=null));
+        HistorySection.EnableClipboard(data,[],status,DataCell,"HistoryTimelineCopy");
         HistorySection.EnableClipboard(ranges,[],status,RangeCell);
         HistorySection.EnableClipboard(observations,[6],status);
         HistorySection.EnableClipboard(attempts,[],status);
         HistorySection.EnableClipboard(occurrences,[],status);
-        data.SelectionUpdated+=(_,_)=>RefreshAvailability();
-        data.CurrentCellChanged+=(_,_)=>RefreshAvailability();
-        data.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) Begin(OpenRow);};
         var pages=MappingTabs("HistoryTimelineTabs","Časová historie a evidence");
         var split=new ExplorerSplit("HistoryTimelineSplit",Orientation.Horizontal,174,160,49);
         split.Panel1.Controls.Add(ExplorerUi.Rows((chartActions,false),(chart,true)));
-        split.Panel2.Controls.Add(ExplorerUi.Rows((data,true),(detailActions,false)));
+        split.Panel2.Controls.Add(data);
         pages.TabPages.Add(ExplorerUi.Tab("Časová řada",split));
         pages.TabPages.Add(ExplorerUi.Tab("Akvizice a mezery",ExplorerUi.Rows((note,false),(observations,true))));
         pages.TabPages.Add(ExplorerUi.Tab("Pokusy o aktualizaci",attempts));
@@ -143,9 +138,8 @@ internal sealed class HistoryTimelineSection : ExplorerSectionView
     internal void RefreshAvailability()
     {
         bool idle=!stopping && operation==null && operations.Scheduler!=null;
-        configure.Enabled=idle;run.Enabled=idle && (request!=null || ean.Text.Trim().Length>0);cancel.Enabled=!stopping && operation!=null && dialog==null;
-        release.Enabled=idle && timeline!=null;
-        proof.Enabled=idle && timeline is {LeaseExpired:false} && HistorySection.Current(data)?.Value!=null;
+        configure.Enabled=idle;run.Enabled=idle && (request!=null || ean.Text.Trim().Length>0);
+        ExplorerUi.Running(cancel,!stopping && operation!=null,dialog==null);
     }
 
     private void Begin(Func<CancellationToken,Task> action)

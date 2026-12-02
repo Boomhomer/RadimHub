@@ -17,7 +17,7 @@ internal sealed partial class HistorySection : ExplorerSectionView
     private readonly ExplorerGrid<HistoryRow> results;
     private readonly ExplorerGrid<HistoryMember> members;
     private readonly ExplorerGrid<HistorySource> coverage;
-    private readonly FluentButton configure,start,cancel,apply,previous,next,open,unresolved,memberNext,record,release;
+    private readonly FluentButton configure,start,cancel,apply,previous,next,memberNext;
     private readonly FluentComboBox state;
     private readonly FluentTextBox identity;
     private readonly System.Windows.Forms.Timer leaseCheck=new(){Interval=1000};
@@ -37,7 +37,6 @@ internal sealed partial class HistorySection : ExplorerSectionView
     private readonly bool valueMode;
     private readonly ExplorerGrid<HistoryValueChange>? changes;
     private readonly FluentComboBox? valueFilter;
-    private readonly FluentButton? openChange;
 
     internal event EventHandler? PreferencesChanged;
     internal HistoryPreferences? Preferences=>preferences;
@@ -90,7 +89,6 @@ internal sealed partial class HistorySection : ExplorerSectionView
                 {["Celý dostupný výsledek"]=valueMode?ExportSources.HistoryValues(session,new()):ExportSources.History(session,new()),
                     ["Aktuální globální filtr"]=valueMode?ExportSources.HistoryValues(session,filter):ExportSources.History(session,filter)})));
         cancel=Add(actions,"Zrušit",prefix+"Cancel",74,()=>{status.Text="Ruším porovnání…";operation?.Cancel();});
-        release=Add(actions,"Ukončit relaci",prefix+"Release",118,()=>Begin(_=>ReleaseRun()));
         var filters=ExplorerUi.Actions();
         state=Options<HistoryComparisonState?>(prefix+"State","Typ změny",[null,..Enum.GetValues<HistoryComparisonState>().Select(s=>(HistoryComparisonState?)s)],
             null,v=>v==null?"Všechny identity":State(v.Value));
@@ -108,14 +106,17 @@ internal sealed partial class HistorySection : ExplorerSectionView
         var navigation=ExplorerUi.Actions();
         previous=Add(navigation,"‹ Zpět",prefix+"Previous",71,()=>Begin(t=>Page(page-1,t)));
         next=Add(navigation,"Další ›",prefix+"Next",71,()=>Begin(t=>Page(page+1,t)));
-        open=Add(navigation,values?"Porovnané hodnoty":"Doložené záznamy",prefix+"OpenMembers",142,()=>Begin(SelectRow));
-        unresolved=Add(navigation,"Bez použitelné identity",prefix+"Unresolved",169,()=>Begin(t=>ReadMembers(null,0,t)));
-        Add(navigation,"Kopírovat výběr",prefix+"Copy",132,()=>Copy(results,[4,5],status));
+        bool Active()=>!stopping && operation==null && operations.Scheduler!=null && session is {LeaseExpired:false};
+        // Detail identity je výchozí akce (dvojklik, Enter); ostatní akce nese kontextová nabídka.
+        GridCommand detail=new(values?"Porovnané hodnoty":"Doložené záznamy",prefix+"OpenMembers",()=>Begin(SelectRow),
+            ()=>Active() && Current(results)!=null);
+        results.AddCommands(values?[detail]:[detail,new("Záznamy bez použitelné identity",prefix+"Unresolved",
+            ()=>Begin(t=>ReadMembers(null,0,t)),()=>Active() && session?.Summary.Unusable>0)]);
         var memberActions=ExplorerUi.Actions();
-        record=Add(memberActions,"Otevřít záznam",prefix+"OpenRecord",137,()=>Begin(OpenRecord));
         memberNext=Add(memberActions,"Další záznamy",prefix+"NextMember",123,()=>Begin(t=>ReadMembers(memberKey,nextMember??0,t)));
-        Add(memberActions,"Kopírovat výběr",prefix+"MemberCopy",132,()=>Copy(members,[2],status));
-        EnableClipboard(results,[4,5],status);EnableClipboard(members,[2],status);EnableClipboard(coverage,[3,4,5,6,7],status);
+        members.AddCommands(new GridCommand("Otevřít záznam",prefix+"OpenRecord",()=>Begin(OpenRecord),()=>Active() && Current(members)!=null));
+        EnableClipboard(results,[4,5],status,name:prefix+"Copy");EnableClipboard(members,[2],status,name:prefix+"MemberCopy");
+        EnableClipboard(coverage,[3,4,5,6,7],status);
         var pages=MappingTabs(prefix+"ResultTabs","Výsledky a pokrytí");
         pages.TabPages.Add(ExplorerUi.Tab(values?"Porovnané identity":"Změny sortimentu",ExplorerUi.Rows((filters,false),(results,true),(navigation,false))));
         pages.TabPages.Add(ExplorerUi.Tab("Pokrytí",coverage));
@@ -125,20 +126,15 @@ internal sealed partial class HistorySection : ExplorerSectionView
         if(values)
         {
             changes=BuildChangesGrid();
-            var valueActions=ExplorerUi.Actions();
-            openChange=Add(valueActions,"Důkazy změny…","HistoryValueDetail",145,()=>Begin(OpenChange));
-            Add(valueActions,"Kopírovat hodnoty","HistoryValueCopyFields",153,()=>Copy(changes,[],status,ChangeCell));
-            EnableClipboard(changes,[],status,ChangeCell);
+            changes.AddCommands(new GridCommand("Důkazy změny…","HistoryValueDetail",()=>Begin(OpenChange),()=>Active() && Current(changes)!=null));
+            EnableClipboard(changes,[],status,ChangeCell,"HistoryValueCopyFields");
             var details=MappingTabs("HistoryValueDetailTabs","Hodnoty a doložené záznamy");
-            details.TabPages.Add(ExplorerUi.Tab("Hodnoty",ExplorerUi.Rows((changes,true),(valueActions,false))));
+            details.TabPages.Add(ExplorerUi.Tab("Hodnoty",changes));
             details.TabPages.Add(ExplorerUi.Tab("Záznamy",memberBody));
             split.Panel2.Controls.Add(ExplorerUi.Rows((memberInfo,false),(details,true)));
         }
         else split.Panel2.Controls.Add(ExplorerUi.Rows((memberInfo,false),(memberBody,true)));
-        if(values) unresolved.Visible=false;
         Append(actions);Append(scope);Append(summary);if(!values) Append(chart);Append(split,true);Append(status);
-        results.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) Begin(SelectRow);};
-        members.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) Begin(OpenRecord);};
         results.SelectionUpdated+=(_,_)=>RefreshAvailability();
         members.SelectionUpdated+=(_,_)=>RefreshAvailability();
         results.CurrentCellChanged+=(_,_)=>RefreshAvailability();
@@ -161,12 +157,10 @@ internal sealed partial class HistorySection : ExplorerSectionView
     {
         bool idle=!stopping && operation==null && operations.Scheduler!=null;
         bool active=idle && session is {LeaseExpired:false};
-        configure.Enabled=idle;start.Enabled=idle && selection!=null;cancel.Enabled=operation!=null && dialog==null;
-        release.Enabled=idle && session!=null;
+        configure.Enabled=idle;start.Enabled=idle && selection!=null;
+        ExplorerUi.Running(cancel,operation!=null,dialog==null);
         apply.Enabled=active;previous.Enabled=active && page>0;next.Enabled=active && resultNext!=null;
-        open.Enabled=active && Current(results)!=null;unresolved.Enabled=active && session?.Summary.Unusable>0;
-        record.Enabled=active && Current(members)!=null;memberNext.Enabled=active && nextMember!=null;
-        if(openChange!=null) openChange.Enabled=active && changes!=null && Current(changes)!=null;
+        memberNext.Enabled=active && nextMember!=null;
     }
 
     private void Begin(Func<CancellationToken,Task> action)
@@ -377,13 +371,11 @@ internal sealed partial class HistorySection : ExplorerSectionView
     };
     private static string Limit(string value)=>value switch {"Records"=>"počet záznamů","Storage"=>"úložiště",_=>"čas"};
 
-    internal static void EnableClipboard(DataGridView grid,int[] numbers,Label status,Func<int,int,SearchClipboardCell>? cell=null)
+    internal static void EnableClipboard(DataGridView grid,int[] numbers,Label status,Func<int,int,SearchClipboardCell>? cell=null,string? name=null)
     {
         grid.SelectionMode=DataGridViewSelectionMode.CellSelect;
         grid.ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable;
-        grid.KeyDown+=(_,e)=>{if(e.Control && e.KeyCode==Keys.C){e.SuppressKeyPress=true;Copy(grid,numbers,status,cell);}};
-        grid.ContextMenuStrip=new ContextMenuStrip();
-        grid.ContextMenuStrip.Items.Add("Kopírovat výběr",null,(_,_)=>Copy(grid,numbers,status,cell));
+        GridMenu.Copy(grid,name??grid.Name+"Copy",()=>Copy(grid,numbers,status,cell));
         grid.CellToolTipTextNeeded+=(_,e)=>{if(e.RowIndex>=0 && e.ColumnIndex>=0) e.ToolTipText=grid[e.ColumnIndex,e.RowIndex].Value?.ToString();};
     }
 

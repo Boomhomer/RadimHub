@@ -8,11 +8,12 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 internal static class MappingPresentation
 {
     public const string StalePreview = "Náhled neodpovídá uloženému konceptu, schématu nebo snapshotu. Ověřte aktuální konfiguraci znovu.";
-    public static void Action(FlowLayoutPanel panel, string label, string name, int width, Action action, bool primary = false)
+    public static FluentButton Action(FlowLayoutPanel panel, string label, string name, int width, Action action, bool primary = false)
     {
         var button = MappingButton(label, name, width, primary);
         button.Click += (_, _) => action();
         panel.Controls.Add(button);
+        return button;
     }
 
     public static FluentButton MappingButton(string label, string name, int width, bool primary = false)

@@ -129,7 +129,7 @@ internal sealed class QualitySection : ExplorerSectionView
     private readonly Func<string?> loadRules;
     private readonly Action<string> saveRules;
     private readonly Label summary=ExplorerUi.Label(""),status=ExplorerUi.Label(""),detail=ExplorerUi.Label("");
-    private readonly FluentButton configure,start,cancel,filter,first,previous,next,open,memberNext,memberFirst,openMember;
+    private readonly FluentButton configure,start,cancel,filter,first,previous,next,memberNext,memberFirst;
     private readonly FluentButton? manageRules;
     private readonly FluentTextBox identity=ExplorerUi.TextBox("QualityIdentityFilter",maxLength:512);
     private readonly FluentComboBox duplicateKind,feed,rule,field,severity,certainty,dimension;
@@ -208,8 +208,15 @@ internal sealed class QualitySection : ExplorerSectionView
             ["feed","status","records","fields","details"]);
         ExplorerUi.ColumnKeys(aggregates,"label","coverage","evaluated","passed","findings","stored","omitted","conditional","unavailable",
             "storedUnavailable","hiddenUnavailable","omittedUnavailable");
-        ClipboardFor(groups,2,3);ClipboardFor(findings);ClipboardFor(members,3);ClipboardFor(coverage,duplicates?[2,3,4,5,6]:[2]);
-        ClipboardFor(aggregates,2,3,4,5,6,7,8,9,10,11);
+        bool Live()=>!stopping && operation==null && operations.Scheduler!=null && session is {LeaseExpired:false};
+        // Výchozí akce řádku (dvojklik, Enter) je první příkaz; další akce a kopírování nese kontextová nabídka.
+        groups.AddCommands(new GridCommand("Členové skupiny",prefix+"Open",()=>Begin(OpenGroup),()=>Live() && HistorySection.Current(groups)!=null));
+        findings.AddCommands(new GridCommand("Otevřít záznam",duplicates?prefix+"OpenFinding":prefix+"Open",()=>Begin(OpenFinding),
+            ()=>Live() && HistorySection.Current(findings)?.Record!=null));
+        members.AddCommands(new GridCommand("Otevřít záznam",prefix+"OpenMember",()=>Begin(OpenMember),()=>Live() && HistorySection.Current(members)!=null));
+        ClipboardFor(groups,duplicates?prefix+"Copy":null,2,3);ClipboardFor(findings,duplicates?prefix+"FindingsCopy":prefix+"Copy");
+        ClipboardFor(members,prefix+"CopyMembers",3);ClipboardFor(coverage,null,duplicates?[2,3,4,5,6]:[2]);
+        ClipboardFor(aggregates,null,2,3,4,5,6,7,8,9,10,11);
 
         var actions=ExplorerUi.Actions();
         MappingPresentation.Action(actions,"Exportovat…",prefix+"Export",110,()=>Begin(ct=>session==null?Task.CompletedTask:
@@ -220,6 +227,7 @@ internal sealed class QualitySection : ExplorerSectionView
         if(!duplicates) manageRules=Add(actions,"Pravidla…","QualityRules",90,()=>Begin(ManageRules));
         start=Add(actions,duplicates?"Najít duplicity":"Spustit kontrolu",prefix+"Run",136,()=>Begin(Run),true);
         cancel=Add(actions,"Zrušit",prefix+"Cancel",75,()=>operation?.Cancel());
+        // Export je první, aby skrývané „Zrušit“ na konci řádku neposouvalo ostatní tlačítka.
         Append(actions);Append(summary);
 
         var filters=ExplorerUi.Actions();
@@ -239,14 +247,9 @@ internal sealed class QualitySection : ExplorerSectionView
         first=Add(nav,"První",prefix+"First",64,()=>Begin(ct=>ReadPage(0,ct)));
         previous=Add(nav,"‹ Zpět",prefix+"Previous",75,()=>Begin(ct=>ReadPage(page-1,ct)));
         next=Add(nav,"Další ›",prefix+"Next",75,()=>Begin(ct=>ReadPage(page+1,ct)));
-        open=Add(nav,duplicates?"Členové skupiny":"Otevřít záznam",prefix+"Open",132,()=>Begin(SelectResult));
-        Add(nav,"Kopírovat výběr",prefix+"Copy",132,()=>Copy(duplicates && pages!.SelectedIndex==0?groups:findings,
-            duplicates && pages!.SelectedIndex==0?[2,3]:[]));
         var memberActions=ExplorerUi.Actions();
         memberFirst=Add(memberActions,"První členové",prefix+"MemberFirst",110,()=>Begin(ct=>ReadMembers(0,ct)));
         memberNext=Add(memberActions,"Další členové",prefix+"MemberNext",111,()=>Begin(ct=>ReadMembers(memberCursor??0,ct)));
-        openMember=Add(memberActions,"Otevřít záznam",prefix+"OpenMember",133,()=>Begin(OpenMember));
-        Add(memberActions,"Kopírovat členy",prefix+"CopyMembers",133,()=>Copy(members,[3]));
 
         pages=MappingTabs(prefix+"Results","Výsledky a pokrytí analytické relace");
         pages.TabPages.Add(ExplorerUi.Tab(duplicates?"Skupiny":"Nálezy",duplicates?groups:findings));
@@ -276,9 +279,6 @@ internal sealed class QualitySection : ExplorerSectionView
         }
         else Append(ExplorerUi.Rows((filters,false),(pages,true),(nav,false),(detail,false)),true);
         Append(status);
-        groups.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) Begin(SelectResult);};
-        findings.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) Begin(SelectResult);};
-        members.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) Begin(OpenMember);};
         findings.CellEnter+=(_,e)=>{if(e.RowIndex>=0 && findings.TryItemAt(e.RowIndex,out var item)) ShowFinding(item);};
         Content.SizeChanged+=(_,_)=>summary.MaximumSize=status.MaximumSize=detail.MaximumSize=new(Math.Max(130,Content.Width-10),0);
         leaseCheck.Tick+=(_,_)=>{if(session?.LeaseExpired==true){status.Text=SearchPresentation.Expired;RefreshAvailability();}};
@@ -304,14 +304,11 @@ internal sealed class QualitySection : ExplorerSectionView
     {
         bool idle=!stopping && operation==null && operations.Scheduler!=null;
         bool live=idle && session is {LeaseExpired:false};
-        configure.Enabled=start.Enabled=idle;cancel.Enabled=!stopping && operation!=null && dialog==null;
+        configure.Enabled=start.Enabled=idle;ExplorerUi.Running(cancel,!stopping && operation!=null,dialog==null);
         if(manageRules!=null) manageRules.Enabled=idle;
         filter.Enabled=live && IsResultsTab;
         first.Enabled=previous.Enabled=filter.Enabled && page>0;next.Enabled=filter.Enabled && resultNext!=null;
-        open.Enabled=filter.Enabled && (ShowGroups?groups.RowCount:findings.RowCount)>0;
-        open.Text=ShowGroups?"Členové skupiny":"Otevřít záznam";
         memberFirst.Enabled=live && group!=null;memberNext.Enabled=memberFirst.Enabled && memberCursor!=null;
-        openMember.Enabled=live && members.RowCount>0;
     }
 
     private void Begin(Func<CancellationToken,Task> action)
@@ -480,15 +477,14 @@ internal sealed class QualitySection : ExplorerSectionView
             Enum.TryParse<QualitySeverity>(x.Key,out var s)?x with {Label=Severity(s)}:x).ToArray());
     }
 
-    private async Task SelectResult(CancellationToken token)
+    private async Task OpenGroup(CancellationToken token)
     {
-        if(ShowGroups && groups.CurrentCell is {} cell && groups.TryItemAt(cell.RowIndex,out var picked))
-        {
-            group=picked;await ReadMembers(0,token);
-        }
-        else if(findings.CurrentCell is {} current && findings.TryItemAt(current.RowIndex,out var result) && result.Record is {} record)
-            await OpenRecord(record,token);
+        if(HistorySection.Current(groups) is not {} picked) return;
+        group=picked;await ReadMembers(0,token);
     }
+
+    private Task OpenFinding(CancellationToken token)=>HistorySection.Current(findings)?.Record is {} record
+        ?OpenRecord(record,token):Task.CompletedTask;
 
     private async Task ReadMembers(long cursor,CancellationToken token)
     {
@@ -562,14 +558,12 @@ internal sealed class QualitySection : ExplorerSectionView
         return string.Join(" · ",notes);
     }
 
-    private void ClipboardFor(DataGridView grid,params int[] numbers)
+    private void ClipboardFor<T>(ExplorerGrid<T> grid,string? name,params int[] numbers)
     {
         grid.SelectionMode=DataGridViewSelectionMode.CellSelect;
         grid.ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable;
         foreach(DataGridViewColumn column in grid.Columns) column.SortMode=DataGridViewColumnSortMode.NotSortable;
-        grid.KeyDown+=(_,e)=>{if(e.Control && e.KeyCode==Keys.C){e.SuppressKeyPress=true;Copy(grid,numbers);}};
-        grid.ContextMenuStrip=new ContextMenuStrip();
-        grid.ContextMenuStrip.Items.Add("Kopírovat výběr",null,(_,_)=>Copy(grid,numbers));
+        grid.AddCopy(name??grid.Name+"Copy",()=>Copy(grid,numbers));
         grid.CellToolTipTextNeeded+=(_,e)=>{if(e.RowIndex>=0 && e.ColumnIndex>=0) e.ToolTipText=grid[e.ColumnIndex,e.RowIndex].Value?.ToString();};
     }
 

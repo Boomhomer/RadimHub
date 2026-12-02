@@ -111,7 +111,7 @@ internal sealed partial class SearchSection : ExplorerSectionView
                 new(run.Request.Mode,run.Request.Case,Maximum:10000));
             await ExportCenter.Show(this,_operations,ct,_dark,scopes);
         }));
-        actions.Controls.AddRange([_go,_cancel,_bulk,_normalize,_case,_interpreted]);
+        actions.Controls.AddRange([_go,_bulk,_normalize,_case,_interpreted]);
 
         List<ExplorerColumn<ResultRow>> columns=[new("Feed",167,r=>r.Feed)];
         columns.AddRange(ProductColumns.Select(p=>new ExplorerColumn<ResultRow>(p.Title,p.Width,r=>r.Values.GetValueOrDefault(p.Key,"—"))));
@@ -121,24 +121,16 @@ internal sealed partial class SearchSection : ExplorerSectionView
         ExplorerUi.ColumnKeys(_grid,["feed",..ProductColumns.Select(p=>p.Key),"matched-path","match"]);
         _grid.ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable;
         _grid.SelectionUpdated+=(_,_)=>SelectResult();
-        _grid.CellDoubleClick+=(_,e)=> { if(e.RowIndex>=0) Begin(Expand); };
         _grid.ColumnStateChanged+=(_,e)=> { if(e.StateChanged==DataGridViewElementStates.Visible && !_editingInputs) PreferencesChanged?.Invoke(this,EventArgs.Empty); };
-        _grid.ContextMenuStrip=new ContextMenuStrip();
-        AddMenu("Kopírovat buňku",CopyCell);
-        AddMenu("Přepnout výběr buněk / řádků",ToggleCellSelection);
-        AddMenu("Kopírovat výběr",CopySelection);
-        AddMenu("Kopírovat vybrané celé řádky",()=>CopyRows(SelectedResults()));
-        AddMenu("Kopírovat stránku",()=>CopyRows(_rows));
-        AddMenu("Kopírovat identifikátory",()=>CopyIdentifiers(SelectedResults()));
-        AddMenu("Otevřít detail",()=>Begin(Expand));
-        _grid.KeyDown+=(_,e)=>
-        {
-            if(e.Control && e.KeyCode==Keys.C)
-            {
-                e.SuppressKeyPress=true;
-                CopySelection();
-            }
-        };
+        // Detail v okně je výchozí akce řádku (dvojklik, Enter); kopírování nese nabídka i Ctrl+C.
+        _grid.AddCommands(
+            new("Otevřít detail v okně","SearchOpenDetail",()=>Begin(Expand),()=>SelectedResults().Any()),
+            new("Kopírovat buňku","SearchCopyCell",CopyCell),
+            new("Kopírovat vybrané celé řádky","SearchCopyRows",()=>CopyRows(SelectedResults())),
+            new("Kopírovat stránku","SearchCopyPage",()=>CopyRows(_rows)),
+            new("Kopírovat identifikátory","SearchCopyIdentifiers",()=>CopyIdentifiers(SelectedResults())),
+            new("Přepnout výběr buněk / řádků","SearchToggleSelection",ToggleCellSelection));
+        _grid.AddCopy("SearchCopySelection",CopySelection);
         _grid.CurrentCellChanged+=(_,_)=>{if(_grid.SelectionMode==DataGridViewSelectionMode.CellSelect) SelectResult();};
 
         _bulkGrid=new("SearchBulkRows","Výsledky podle vstupních řádků",r=>r.Id,
@@ -150,17 +142,8 @@ internal sealed partial class SearchSection : ExplorerSectionView
         ExplorerUi.ColumnKeys(_bulkGrid,"input-line","identifier","status","records","feeds","coverage");
         foreach(DataGridViewColumn column in _bulkGrid.Columns) column.SortMode=DataGridViewColumnSortMode.NotSortable;
         _bulkGrid.SelectionUpdated+=(_,_)=>PickBulk();
-        _bulkGrid.ContextMenuStrip=new();
-        _bulkGrid.ContextMenuStrip.Items.Add("Kopírovat vybraný vstup",null,(_,_)=>CopyBulkRows(_bulkGrid.SelectedItems));
-        _bulkGrid.ContextMenuStrip.Items.Add("Kopírovat tabulku vstupů",null,(_,_)=>CopyBulk());
-        _bulkGrid.KeyDown+=(_,e)=>
-        {
-            if(e.Control && e.KeyCode==Keys.C)
-            {
-                e.SuppressKeyPress=true;
-                CopyBulkRows(_bulkGrid.SelectedItems);
-            }
-        };
+        GridMenu.Commands(_bulkGrid,[new("Kopírovat tabulku vstupů","SearchCopyBulkTable",CopyBulk)],bold:false);
+        _bulkGrid.AddCopy("SearchCopyBulkRow",()=>CopyBulkRows(_bulkGrid.SelectedItems),"Kopírovat vybraný vstup");
         _bulkPanel=new Panel { Dock=DockStyle.Fill, Margin=Padding.Empty };
         _bulkPanel.Controls.Add(_bulkGrid);
         _bulkSplit.Panel1.Controls.Add(_bulkPanel);
@@ -180,7 +163,8 @@ internal sealed partial class SearchSection : ExplorerSectionView
         _inputToggle.Click+=(_,_)=> { _inputCollapsed=!_inputCollapsed; UpdateSearchLayout(); if(!_inputCollapsed) _text.Focus(); };
         _maximize.Click+=(_,_)=> { _maximized=!_maximized; if(_maximized) _inputCollapsed=true; UpdateSearchLayout(); SelectResult(); };
         _detailToggle.Click+=(_,_)=>ToggleDetail();
-        actions.Controls.Add(_inputToggle);
+        // Zrušení je na konci řádku, aby jeho zobrazení během hledání neposouvalo volby.
+        actions.Controls.AddRange([_inputToggle,_cancel]);
         Append(_queryHeader); Append(actions); Append(_text); Append(_shortCriteria); Append(_counts); Append(_split,fill:true);
         Append(paging); Append(_sortNote); Append(_status);
         _status.Visible=false;
@@ -218,8 +202,6 @@ internal sealed partial class SearchSection : ExplorerSectionView
         };
         SetControls();
         UpdateSearchLayout();
-
-        void AddMenu(string label,Action work) => _grid.ContextMenuStrip.Items.Add(label,null,(_,_)=>work());
     }
 
     private void UpdateSearchLayout()
@@ -366,7 +348,7 @@ internal sealed partial class SearchSection : ExplorerSectionView
         _go.Enabled=!_stopping;
         _mode.Enabled=!_bulk.Checked;
         _case.Enabled=!FullText(Mode);
-        _cancel.Enabled=_workCancel!=null;
+        ExplorerUi.Running(_cancel,_workCancel!=null);
         _previous.Enabled=_run?.Pages!=null && _workCancel==null && _page>0;
         _next.Enabled=_run?.PageEnd==SearchEnd.More && _run.Pages!=null && _workCancel==null;
     }

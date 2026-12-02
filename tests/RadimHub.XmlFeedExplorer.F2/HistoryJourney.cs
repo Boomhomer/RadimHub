@@ -76,9 +76,10 @@ public static partial class StartupHook
             Click(_screen,"HistoryFilter");
             await Until(()=>assortment.RowCount==1 && HasRow(assortment,1,"000702"),"global removed filter");
             Select(assortment,1,"000702");
+            await CaptureMenu(app,assortment,"03b-nabidka-radku");
             Click(_screen,"HistoryOpenMembers");
             var members=Grid(_screen,"HistoryMembers");
-            await Until(()=>HasRow(members,0,"Výchozí") && Find<Button>(_screen,"HistoryOpenRecord").Enabled,"exact old member");
+            await Until(()=>HasRow(members,0,"Výchozí") && Available(_screen,"HistoryOpenRecord"),"exact old member");
             await CapturePolish(app,"04-odebrana-identita");
             SelectRow(members,0);
             await DriveModal(_screen,"HistoryOpenRecord","HistoryRecordWindow",async window=>
@@ -91,7 +92,7 @@ public static partial class StartupHook
             await ChooseHistoryPair("HistoryScope",prepared.Old,prepared.After);
             Choose(Find<ComboBox>(_screen,"HistoryState"),"Nejednoznačná");
             Click(_screen,"HistoryRun");
-            await Until(()=>HasRow(assortment,1,"000707") && Find<Button>(_screen,"HistoryOpenMembers").Enabled,"duplicate historical identity");
+            await Until(()=>HasRow(assortment,1,"000707") && Available(_screen,"HistoryOpenMembers"),"duplicate historical identity");
             Select(assortment,1,"000707");
             Click(_screen,"HistoryOpenMembers");
             await Until(()=>members.RowCount==2,"all physical members");
@@ -108,11 +109,11 @@ public static partial class StartupHook
             });
             Click(_screen,"HistoryValueRun");
             var valueRows=Grid(_screen,"HistoryValueResults");
-            await Until(()=>HasRow(valueRows,1,"000701") && Find<Button>(_screen,"HistoryValueOpenMembers").Enabled,"independent historical value session");
+            await Until(()=>HasRow(valueRows,1,"000701") && Available(_screen,"HistoryValueOpenMembers"),"independent historical value session");
             Select(valueRows,1,"000701");
             Click(_screen,"HistoryValueOpenMembers");
             var values=Grid(_screen,"HistoryValueChanges");
-            await Until(()=>HasRow(values,0,"Nákupní cena") && HasRow(values,0,"Skladové množství") && Find<Button>(_screen,"HistoryValueDetail").Enabled,
+            await Until(()=>HasRow(values,0,"Nákupní cena") && HasRow(values,0,"Skladové množství") && Available(_screen,"HistoryValueDetail"),
                 "price and stock rows in historical change detail");
             var price=Select(values,0,"Nákupní cena");
             Check(Equals(price.Cells[1].Value,"120") && Equals(price.Cells[2].Value,"149") &&
@@ -127,10 +128,10 @@ public static partial class StartupHook
 
             await ChooseHistoryPair("HistoryValueScope",prepared.InterpretBefore,prepared.InterpretAfter);
             Click(_screen,"HistoryValueRun");
-            await Until(()=>HasRow(valueRows,1,"000701") && Find<Button>(_screen,"HistoryValueOpenMembers").Enabled,"same acquisition reinterpreted");
+            await Until(()=>HasRow(valueRows,1,"000701") && Available(_screen,"HistoryValueOpenMembers"),"same acquisition reinterpreted");
             Select(valueRows,1,"000701");
             Click(_screen,"HistoryValueOpenMembers");
-            await Until(()=>Find<Button>(_screen,"HistoryValueDetail").Enabled &&
+            await Until(()=>Available(_screen,"HistoryValueDetail") &&
                 values.Rows.Cast<DataGridViewRow>().Any(r=>Equals(r.Cells[6].Value,"Změna interpretace")),"mapping cause, no supplier change");
             Select(values,6,"Změna interpretace");
             await DriveModal(_screen,"HistoryValueDetail","HistoryValueEvidenceWindow",async dialog=>
@@ -168,6 +169,7 @@ public static partial class StartupHook
             Choose(Find<ComboBox>(_screen,"HistoryTimelineChartField"),"Skladové množství");
             await CapturePolish(app,"08-skladova-rada-tmavy-motiv");
             Select(history,2,"Skladové množství");
+            await CaptureMenu(app,history,"08b-nabidka-tmavy-motiv");
             await DriveModal(_screen,"HistoryTimelineDetail","HistoryTimelineProofWindow",form=>
             {
                 Check(Find<TextBox>(form,"HistoryTimelineProof").Text.Contains("Mapovací revize",StringComparison.Ordinal),"timeline supports record provenance");
@@ -290,6 +292,7 @@ public static partial class StartupHook
                             SpreadsheetRows(ReadClipboard().Xml) is [[var cell]] && expected(cell);
                     }
                     catch(System.Runtime.InteropServices.ExternalException) { }
+                    catch(System.Xml.XmlException) { } // Schránku mezitím přepsal jiný proces; zkusí se znovu.
                     if(!copied) await Task.Delay(150);
                 }
                 if(copied) {Passed.Add("G3.3 Windows clipboard: "+description);return;}

@@ -625,5 +625,40 @@ public static partial class StartupHook
             bitmap.Save(Path.Combine(directory, fileName), ImageFormat.Png);
             Images.Add(fileName);
         }
+
+        /// <summary>Otevře kontextovou nabídku tabulky u aktuální buňky a uloží snímek okna i s nabídkou.</summary>
+        private async Task CaptureMenu(Form window, DataGridView grid, string name)
+        {
+            var menu = grid.ContextMenuStrip!;
+            var cell = grid.CurrentCell is { } current ? grid.GetCellDisplayRectangle(current.ColumnIndex, current.RowIndex, false) : Rectangle.Empty;
+            menu.Show(grid, new Point(cell.Left + 24, cell.Bottom - 4));
+            try
+            {
+                window.Refresh();
+                await Task.Delay(180);
+                string directory = Path.Combine(output, "screenshots");
+                Directory.CreateDirectory(directory);
+                using var bitmap = new Bitmap(window.ClientSize.Width, window.ClientSize.Height);
+                using (var graphics = Graphics.FromImage(bitmap))
+                {
+                    nint dc = graphics.GetHdc();
+                    try { Check(PrintWindow(window.Handle, dc, 3), "print window under menu " + name); }
+                    finally { graphics.ReleaseHdc(dc); }
+                }
+                using var popup = new Bitmap(menu.Width, menu.Height);
+                using (var graphics = Graphics.FromImage(popup))
+                {
+                    nint dc = graphics.GetHdc();
+                    try { Check(PrintWindow(menu.Handle, dc, 2), "print context menu " + name); }
+                    finally { graphics.ReleaseHdc(dc); }
+                }
+                using (var graphics = Graphics.FromImage(bitmap))
+                    graphics.DrawImage(popup, window.PointToClient(menu.Bounds.Location));
+                string fileName = name + ".png";
+                bitmap.Save(Path.Combine(directory, fileName), ImageFormat.Png);
+                Images.Add(fileName);
+            }
+            finally { menu.Close(); }
+        }
     }
 }

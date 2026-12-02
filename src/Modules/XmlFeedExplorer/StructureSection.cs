@@ -61,7 +61,7 @@ internal sealed class StructureSection : ExplorerSectionView
     private readonly ExplorerGrid<StructurePathHistory> occurrences;
     private readonly FluentComboBox review,importance,kind,impact;
     private readonly FluentTextBox path=ExplorerUi.TextBox("StructurePathFilter",maxLength:1024);
-    private readonly FluentButton scopeButton,apply,previous,next,reviewButton,unreviewButton,observeButton,pageButton,openLibrary,openMap,copy;
+    private readonly FluentButton scopeButton,apply,previous,next,reviewButton,openMap;
     private readonly Label summary=ExplorerUi.Label(""),status=ExplorerUi.Label(""),detailTitle=ExplorerUi.Label("Vyberte strukturální změnu.");
     private readonly Label scopeSummary=ExplorerUi.Label("Všechny feedy · bez časového omezení");
     private readonly TextBox information=new() {Name="StructureDetails",Dock=DockStyle.Fill,ReadOnly=true,Multiline=true,WordWrap=true,ScrollBars=ScrollBars.Vertical};
@@ -125,16 +125,19 @@ internal sealed class StructureSection : ExplorerSectionView
         previous=Add(commands,"‹ Předchozí","StructurePrevious",99,()=>Reload(page-1,false));
         next=Add(commands,"Další ›","StructureNext",76,()=>Reload(page+1,false));
         reviewButton=Add(commands,"Zkontrolováno","StructureMark",112,()=>Mark(false,false,true));
-        unreviewButton=Add(commands,"Znovu otevřít","StructureUnmark",108,()=>Mark(false,false,false));
-        observeButton=Add(commands,"Celé pozorování…","StructureMarkObservation",137,()=>Mark(true,false,true));
-        pageButton=Add(commands,"Tato stránka…","StructureMarkPage",110,()=>Mark(false,true,true));
-        var context=new ContextMenuStrip();
-        context.Items.Add("Označit výběr jako zkontrolovaný",null,(_,_)=>Mark(false,false,true));
-        context.Items.Add("Označit výběr jako nezkontrolovaný",null,(_,_)=>Mark(false,false,false));
-        context.Items.Add("Znovu otevřít celé pozorování…",null,(_,_)=>Mark(true,false,false));
-        context.Items.Add("Kopírovat kanonické cesty",null,(_,_)=>CopyPaths());
-        events.ContextMenuStrip=context;
-        events.KeyDown+=(_,e)=>{if(e.Control && e.KeyCode==Keys.C){e.SuppressKeyPress=true;CopyPaths();}};
+        // Hromadné a méně časté akce nese kontextová nabídka; dvojklik otevře mapování vybrané události.
+        bool Idle()=>!stopping && operations.Scheduler!=null && loadToken==null && mutation.IsCompleted;
+        events.AddCommands(
+            new("Otevřít mapování","StructureOpenMapping",OpenMapping,()=>Idle() && current!=null),
+            new("Otevřít v Knihovně","StructureLibrary",()=>{if(current!=null) library(current.Event.Feed);},()=>Idle() && current!=null),
+            new("Označit výběr jako zkontrolovaný","StructureMarkSelected",()=>Mark(false,false,true),
+                ()=>Idle() && events.SelectedItems.Any(x=>x.ReviewedAt==null)),
+            new("Znovu otevřít výběr","StructureUnmark",()=>Mark(false,false,false),()=>Idle() && events.SelectedItems.Any(x=>x.ReviewedAt!=null)),
+            new("Zkontrolovat celé pozorování…","StructureMarkObservation",()=>Mark(true,false,true),()=>Idle() && events.SelectedItems.Count>0),
+            new("Znovu otevřít celé pozorování…","StructureUnmarkObservation",()=>Mark(true,false,false),()=>Idle() && events.SelectedItems.Count>0),
+            new("Zkontrolovat celou stránku…","StructureMarkPage",()=>Mark(false,true,true),()=>Idle() && events.RowCount>0),
+            new("Kopírovat diagnostiku","StructureCopy",CopyDetail,()=>current!=null));
+        events.AddCopy("StructureCopyPaths",CopyPaths,"Kopírovat kanonické cesty");
 
         revisions=new("StructureRevisions","Dopady na konkrétní mapovací revize",r=>r.Revision,
             [new("Revize",68,r=>$"r{r.Number}"),new("Role",254,r=>StructurePresentation.Role(r.Role)),
@@ -167,9 +170,7 @@ internal sealed class StructureSection : ExplorerSectionView
         detailTabs.TabPages.Add(ExplorerUi.Tab("Dopad na mapování",revisions));
         detailTabs.TabPages.Add(ExplorerUi.Tab("Výskyty",occurrences));
         var navigation=ExplorerUi.Actions();
-        openLibrary=Add(navigation,"Otevřít v Knihovně","StructureLibrary",141,()=>{if(current!=null) library(current.Event.Feed);});
         openMap=Add(navigation,"Otevřít mapování","StructureMapping",138,OpenMapping,true);
-        copy=Add(navigation,"Kopírovat diagnostiku","StructureCopy",155,CopyDetail);
         var split=new ExplorerSplit("StructureMonitorSplit",Orientation.Horizontal,201,163,48);
         split.Panel1.Controls.Add(ExplorerUi.Rows((events,true),(commands,false)));
         split.Panel2.Controls.Add(ExplorerUi.Rows((detailTitle,false),(detailTabs,true),(navigation,false)));
@@ -486,9 +487,7 @@ internal sealed class StructureSection : ExplorerSectionView
         previous.Enabled=idle && page>0;next.Enabled=idle && following;
         var selected=events.SelectedItems;
         reviewButton.Enabled=idle && selected.Any(x=>x.ReviewedAt==null);
-        unreviewButton.Enabled=idle && selected.Any(x=>x.ReviewedAt!=null);
-        observeButton.Enabled=idle && selected.Count>0;pageButton.Enabled=idle && events.RowCount>0;
-        openLibrary.Enabled=openMap.Enabled=copy.Enabled=idle && current!=null;
+        openMap.Enabled=idle && current!=null;
     }
 
     private static string Error(Exception error)=>error.Message switch

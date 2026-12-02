@@ -20,7 +20,7 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
     private readonly ExplorerGrid<ComparisonMember> _records;
     private readonly FluentComboBox _filter;
     private readonly FluentTextBox _find=ExplorerUi.TextBox("AnalysisFindText",maxLength:512);
-    private readonly FluentButton _settings,_runButton,_cancelButton,_apply,_clear,_prev,_next,_open,_moreRecords,_openRecord;
+    private readonly FluentButton _settings,_runButton,_cancelButton,_apply,_clear,_prev,_next,_moreRecords;
     private readonly System.Windows.Forms.Timer _leaseCheck=new() {Interval=1000};
     private readonly List<string?> _cursors=[null];
     private ComparisonRequest? _request;
@@ -96,8 +96,13 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         ExplorerUi.ColumnKeys(_values,"field","feed","value","baseline","original","unit","state","absolute","relative");
         ExplorerUi.ColumnKeys(_coverage,"feed","coverage","records","missing","ambiguous","notes","snapshot");
         _results.SelectionMode=_values.SelectionMode=DataGridViewSelectionMode.CellSelect;
-        ClipboardFor(_results,ResultCell);
-        ClipboardFor(_values,ValueCell);
+        bool Live()=>!_stopping && _cancel==null && _operations.Scheduler!=null && _run is {LeaseExpired:false};
+        // Výchozí akce řádku (dvojklik, Enter) je první příkaz; kopírování nese nabídka i Ctrl+C.
+        _results.AddCommands(new GridCommand("Porovnat hodnoty","AnalysisOpen",()=>Begin(ReadDetail),()=>Live() && HistorySection.Current(_results)!=null));
+        _records.AddCommands(new GridCommand("Otevřít záznam","AnalysisOpenRecord",()=>Begin(OpenRecord),
+            ()=>Live() && _selected!=null && _records.SelectedItems.Count>0));
+        _results.AddCopy("AnalysisCopy",()=>Copy(_results,ResultCell));
+        _values.AddCopy("AnalysisCopyValues",()=>Copy(_values,ValueCell),"Kopírovat hodnoty");
         _records.MultiSelect=false;
 
         var actions=ExplorerUi.Actions();
@@ -120,21 +125,16 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         var pages=ExplorerUi.Actions();
         _prev=Button(pages,"‹ Předchozí","AnalysisPrevious",100,()=>Begin(ct=>ReadPage(_pageNumber-1,ct)));
         _next=Button(pages,"Další ›","AnalysisNext",90,()=>Begin(ct=>ReadPage(_pageNumber+1,ct)));
-        _open=Button(pages,"Porovnat hodnoty","AnalysisOpen",147,()=>Begin(ReadDetail));
-        Button(pages,"Kopírovat výběr","AnalysisCopy",132,()=>Copy(_results,ResultCell));
         var scopes=MappingTabs("AnalysisWorkspace","Výsledky a pokrytí");
         scopes.TabPages.Add(ExplorerUi.Tab("Výsledky",ExplorerUi.Rows((filters,false),(_results,true),(pages,false))));
         scopes.TabPages.Add(ExplorerUi.Tab("Pokrytí",_coverage));
 
         var detail=MappingTabs("AnalysisDetailTabs","Detail vybrané identity");
         detail.TabPages.Add(ExplorerUi.Tab("Přítomnost",_presence));
-        var valueActions=ExplorerUi.Actions();
-        Button(valueActions,"Kopírovat hodnoty","AnalysisCopyValues",151,()=>Copy(_values,ValueCell));
-        detail.TabPages.Add(ExplorerUi.Tab("Hodnoty",ExplorerUi.Rows((_values,true),(_valueStatus,false),(valueActions,false))));
+        detail.TabPages.Add(ExplorerUi.Tab("Hodnoty",ExplorerUi.Rows((_values,true),(_valueStatus,false))));
         var recordActions=ExplorerUi.Actions();
         _moreRecords=Button(recordActions,"Další záznamy","AnalysisMoreRecords",120,()=>Begin(ct=>ReadMembers(ct,true)));
         Button(recordActions,"První záznamy","AnalysisFirstRecords",113,()=>Begin(ct=>ReadMembers(ct,false)));
-        _openRecord=Button(recordActions,"Otevřít záznam","AnalysisOpenRecord",130,()=>Begin(OpenRecord),true);
         detail.TabPages.Add(ExplorerUi.Tab("Záznamy",ExplorerUi.Rows((_records,true),(recordActions,false))));
         var split=new ExplorerSplit("AnalysisComparison",Orientation.Horizontal,207,164,51);
         split.SetLayout(null);
@@ -147,8 +147,6 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
             var size=new Size(Math.Max(120,Content.Width-15),0);
             _metrics.MaximumSize=_status.MaximumSize=_valueStatus.MaximumSize=size;
         };
-        _results.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) Begin(ReadDetail);};
-        _records.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) Begin(OpenRecord);};
         _values.CellEnter+=(_,e)=>
         {
             if(e.RowIndex>=0 && _values.TryItemAt(e.RowIndex,out var row))
@@ -192,13 +190,11 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         bool idle=!_stopping && _cancel==null && _operations.Scheduler!=null;
         bool live=idle && _run is {LeaseExpired:false};
         _settings.Enabled=_runButton.Enabled=idle;
-        _cancelButton.Enabled=!_stopping && _cancel!=null && _dialog==null;
+        ExplorerUi.Running(_cancelButton,!_stopping && _cancel!=null,_dialog==null);
         _apply.Enabled=_clear.Enabled=live;
         _prev.Enabled=live && _pageNumber>0;
         _next.Enabled=live && _page?.Next!=null;
-        _open.Enabled=live && _page?.Rows.Count>0;
         _moreRecords.Enabled=live && _memberCursor!=null;
-        _openRecord.Enabled=live && _selected!=null && _records.RowCount>0;
     }
 
     private void Cancel()
@@ -365,11 +361,6 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
     {
         if(disposing) _leaseCheck.Dispose();
         base.Dispose(disposing);
-    }
-
-    private void ClipboardFor(DataGridView grid,Func<int,int,SearchClipboardCell> value)
-    {
-        grid.KeyDown+=(_,e)=>{if(e.Control && e.KeyCode==Keys.C){e.SuppressKeyPress=true;Copy(grid,value);}};
     }
 
     private void Copy(DataGridView grid,Func<int,int,SearchClipboardCell> value)

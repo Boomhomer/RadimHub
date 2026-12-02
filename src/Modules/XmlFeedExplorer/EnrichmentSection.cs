@@ -43,6 +43,7 @@ internal sealed class EnrichmentSection : ExplorerSectionView
     private readonly List<long> cursors=[0];private int pageNumber;private long? next;
     private Task work=Task.CompletedTask;private CancellationTokenSource? cancellation;private bool stopping,dark,ready;
     private Form? dialog;
+    private readonly FluentButton cancelButton;
     internal event EventHandler? PreferencesChanged;
     internal event EventHandler? ExportRequested;
     internal EnrichmentPreset[] Preferences=>presets.ToArray();
@@ -110,7 +111,6 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         Button(resultActions,"Použít filtr","EnrichmentApply",()=>Begin(ct=>ShowPage(0,ct)));
         Button(resultActions,"‹ Zpět","EnrichmentPrevious",()=>Begin(ct=>ShowPage(Math.Max(0,pageNumber-1),ct)));
         Button(resultActions,"Další ›","EnrichmentNext",()=>{if(next!=null) Begin(ct=>ShowPage(pageNumber+1,ct));});
-        Button(resultActions,"Kandidáti / upravit…","EnrichmentDetail",()=>Begin(Detail));
         Button(resultActions,"Exportovat…","EnrichmentExport",()=>ExportRequested?.Invoke(this,EventArgs.Empty));
         Button(resultActions,"Obrázky…","EnrichmentImages",()=>Begin(async ct=>
         {
@@ -152,17 +152,34 @@ internal sealed class EnrichmentSection : ExplorerSectionView
             if(SelectedRows.Length>0)scopes["Vybrané řádky"]=ExportSources.Enrichment(session,selected:SelectedRows);
             await ExportCenter.Show(this,operations,ct,dark,scopes,session.WithExport);
         });
+        // Detail řádku otevře dvojklik nebo kontextová nabídka.
+        GridMenu.Commands(results,[new("Kandidáti / upravit…","EnrichmentDetail",()=>Begin(Detail),
+            ()=>work.IsCompleted && Session!=null && results.CurrentCell is {RowIndex:>=0} cell && cell.RowIndex<page.Length)],bold:true);
         results.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) Begin(Detail);};
         steps.TabPages.Add(ExplorerUi.Tab("5 · Výsledky",ExplorerUi.Rows((resultActions,false),(summary,false),(results,true))));
         var actions=ExplorerUi.Actions();
         Button(actions,"Dohledat produkty","EnrichmentRun",()=>Begin(Run),true);
-        Button(actions,"Zrušit","EnrichmentCancel",()=>cancellation?.Cancel());
+        // Předvolby: výběr, použití a jedna nabídka pro správu místo pěti tlačítek.
         presetsBox.Width=180;presetsBox.Dock=DockStyle.None;actions.Controls.Add(presetsBox);
         Button(actions,"Použít předvolbu","EnrichmentPresetLoad",()=>{if(presetsBox.SelectedItem is Named p) Apply(presets.Single(x=>x.Id==p.Id));});
-        Button(actions,"Uložit předvolbu…","EnrichmentPresetSave",()=>SavePreset(false));
-        Button(actions,"Duplikovat…","EnrichmentPresetCopy",()=>SavePreset(true));
-        Button(actions,"Přejmenovat…","EnrichmentPresetRename",RenamePreset);
-        Button(actions,"Odstranit","EnrichmentPresetDelete",()=>{if(presetsBox.SelectedItem is Named p) {presets.RemoveAll(x=>x.Id==p.Id);Changed();}});
+        var manage=ExplorerUi.Button("Předvolby ▾","EnrichmentPresetMenu",110);
+        var menu=new ContextMenuStrip{Name="EnrichmentPresetActions"};
+        bool Chosen()=>presetsBox.SelectedItem is Named;
+        foreach(var (text,name,action,available) in new (string,string,Action,Func<bool>?)[]
+        {
+            ("Uložit předvolbu…","EnrichmentPresetSave",()=>SavePreset(false),null),
+            ("Duplikovat…","EnrichmentPresetCopy",()=>SavePreset(true),Chosen),
+            ("Přejmenovat…","EnrichmentPresetRename",RenamePreset,Chosen),
+            ("Odstranit","EnrichmentPresetDelete",()=>{if(presetsBox.SelectedItem is Named p) {presets.RemoveAll(x=>x.Id==p.Id);Changed();}},Chosen)
+        })
+            menu.Items.Add(new ToolStripMenuItem(text,null,(_,_)=>action()){Name=name,Tag=available});
+        menu.Opening+=(_,_)=>{menu.Font=manage.Font;foreach(ToolStripItem item in menu.Items) if(item.Tag is Func<bool> ready) item.Enabled=ready();};
+        manage.ContextMenuStrip=menu;
+        manage.Click+=(_,_)=>menu.Show(manage,new Point(0,manage.Height));
+        Disposed+=(_,_)=>menu.Dispose();
+        actions.Controls.Add(manage);
+        cancelButton=ExplorerUi.Button("Zrušit","EnrichmentCancel",90);cancelButton.Click+=(_,_)=>cancellation?.Cancel();
+        cancelButton.Visible=false;actions.Controls.Add(cancelButton);
         Append(ExplorerUi.Rows((actions,false),(status,false),(steps,true)),true);
         HistorySection.EnableClipboard(results,[0,3,4,5,6,7],status);
     }
@@ -368,8 +385,10 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         var row=grid.Rows[at];grid.Rows.RemoveAt(at);grid.Rows.Insert(at+delta,row);grid.CurrentCell=row.Cells[1];}
     private void Begin(Func<CancellationToken,Task> action)
     {if(stopping || !work.IsCompleted)return;cancellation?.Dispose();cancellation=CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+        ExplorerUi.Running(cancelButton,true);
         work=Execute();async Task Execute(){try{await action(cancellation.Token);}catch(OperationCanceledException){status.Text="Operace zrušena.";}
-            catch(Exception e){status.Text="Operace se nezdařila: "+e.Message;}}}
+            catch(Exception e){status.Text="Operace se nezdařila: "+e.Message;}
+            finally{if(!stopping) ExplorerUi.Running(cancelButton,false);}}}
     internal async Task StopAsync(){stopping=true;dialog?.Close();cancellation?.Cancel();await work;if(Session!=null){await Session.DisposeAsync();Session=null;}}
     public override void ApplyTheme(ControlTokens colors,bool dark){base.ApplyTheme(colors,dark);this.dark=dark;ExplorerUi.Theme(Content,dark);}
 }

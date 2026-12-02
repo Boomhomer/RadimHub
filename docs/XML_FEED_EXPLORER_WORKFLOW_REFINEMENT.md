@@ -159,9 +159,64 @@ XML-08 je již hotové.
   `block3-product-card-history-light.png` (hlavní panel, světlý motiv), `block3-timeline-direct-ean.png`.
 - Verze: při vydání nová funkce → `MINOR` u XML Feed Exploreru (součást stejného vydání jako blok 2).
 
+### Blok 4 – jednotné ovládání analýz a detailů (rozpracováno)
+
+Blok je rozdělen na tři části s vlastním commitem:
+
+- 4a – sdílené ovládání tabulek, „Zrušit“ jen během běhu, bez „Ukončit relaci“ (dokončeno),
+- 4b – dočítání při posunu místo stránkování Zpět/Další (zbývá),
+- 4c – technické údaje pod „Podrobnosti“ a lidské stavové řádky (zbývá).
+
+#### 4a – sdílené ovládání tabulek (dokončeno)
+
+- **Společný vzor tabulek.** `ExplorerGrid.AddCommands` a `GridMenu` (`ExplorerUi.cs`) dávají každé
+  tabulce stejné ovládání:
+  - první příkaz je výchozí, v kontextové nabídce je tučně, spustí ho dvojklik i Enter;
+  - další akce řádku jsou v kontextové nabídce, dostupnost se vyhodnotí při jejím otevření;
+  - „Kopírovat výběr“ je na konci nabídky s nápovědou Ctrl+C a Ctrl+C dělá totéž;
+  - nabídka přebírá písmo tabulky.
+- **Tlačítka odebraná pod tabulkami** (akce zůstávají v nabídce řádku pod stejným názvem):
+  - Historie sortimentu a hodnot: „Doložené záznamy“ / „Porovnané hodnoty“, „Bez použitelné identity“,
+    „Kopírovat výběr“, „Otevřít záznam“, „Důkazy změny…“, „Kopírovat hodnoty“;
+  - časová historie: „Důkazy pozorování…“, „Kopírovat výběr“;
+  - Duplicity a Kvalita dat: „Členové skupiny“ / „Otevřít záznam“, „Kopírovat výběr“, „Otevřít záznam“
+    a „Kopírovat členy“ u členů. Akce už nezávisí na vybrané záložce: skupina otevře členy, nález otevře
+    záznam;
+  - Porovnání feedů: „Porovnat hodnoty“, „Kopírovat výběr“, „Kopírovat hodnoty“, „Otevřít záznam“;
+  - Strukturální změny: pod tabulkou zůstalo „Zkontrolováno“ a pod detailem „Otevřít mapování“.
+    Znovu otevření výběru, hromadné označení pozorování nebo stránky, „Otevřít v Knihovně“
+    a „Kopírovat diagnostiku“ jsou v nabídce; dvojklik otevře mapování;
+  - Obohacování dat: „Kandidáti / upravit…“ (dvojklik a nabídka). Pět tlačítek předvoleb nahradil výběr,
+    „Použít předvolbu“ a nabídka „Předvolby ▾“ (Uložit, Duplikovat, Přejmenovat, Odstranit);
+  - detail záznamu: „Celá hodnota…“ a „Kopírovat“ (dvojklik, Enter, Ctrl+C a nabídka), detail
+    parametru dvojklikem nebo nabídkou;
+  - výsledky Vyhledávání: výchozí akcí je „Otevřít detail v okně“, kopírovací příkazy zůstaly v nabídce.
+- **„Zrušit“ jen během běhu.** Ve všech analýzách, ve Vyhledávání, v Obohacování i v detailu záznamu
+  (čtení a náhled obrázku) je tlačítko zrušení vidět jen během operace a je na konci řady, aby
+  neposouvalo ostatní ovládání. Mimo kartu jde úlohu zrušit v Úlohách Shellu.
+- **Bez „Ukončit relaci“.** Tlačítko zmizelo z Historie sortimentu, Historie hodnot a časové historie.
+  Relace se uvolní při novém spuštění, po vypršení zápůjčky a při zavření modulu, jako dosud.
+- Změna je jen v modulu. `MappingPresentation.Action` nově vrací vytvořené tlačítko.
+- Testy (nově naměřené, Release, sestavení celého `RadimHub.slnx` bez varování):
+  - Testovací `Click` najde i položku kontextové nabídky se stejným názvem, nový `Available` ověřuje
+    dostupnost tlačítka nebo příkazu. G3 nově snímá otevřenou nabídku řádku ve světlém i tmavém motivu.
+  - UI průchody ve skutečném Shellu (izolovaná syntetická data): G3 historie, G4.5 obohacování
+    a export, G1 porovnání, G2 kvalita a duplicity, G3.1 struktura, G6.2 obrázky, F5 vyhledávání,
+    F5.1 zpevnění vyhledávání, F6.2 jednotky, G4.15.1 zpevnění exportu, F6 včetně fáze po restartu –
+    vše úspěšné.
+  - Občasná selhání mimo změněný kód, opakování prošlo: F5.1 a G3 na čtení schránky (schránku
+    mezitím obsadil jiný proces), G4.15.1 hned po startu na navigačním tlačítku. Smyčka opakování
+    kopírování v G3 nově zachytí i poškozený obsah schránky.
+- Vizuální kontrola: `block4a-row-menu-light.png` (nabídka řádku Historie sortimentu),
+  `block4a-row-menu-dark.png` (časová historie, tmavý motiv), `block4a-enrichment-presets.png`.
+  Zkontrolovány i snímky Duplicit, Porovnání, Strukturálních změn a detailu záznamu z průchodů.
+- Neověřeno: dvojklik, Enter na řádku a klávesa nabídky (Shift+F10) ve skutečné interakci. Průchody
+  spouštějí příkazy nabídky přímo a nabídku otevírají programově.
+- Verze: při vydání vylepšení ovládání → součást `MINOR` vydání XML Feed Exploreru.
+
 ### Celkově
 
-- Dokončeno: bloky 1–3.
-- Zbývá: bloky 4–6.
+- Dokončeno: bloky 1–3 a část 4a.
+- Zbývá: části 4b a 4c, bloky 5–6.
 - `artifacts/current` obsahuje sestavení bloků 1–2 (2. 12. 2026). Na jiném počítači stačí běžný build.
-- Doporučený další krok: blok 4 – jednotné ovládání analýz a detailů.
+- Doporučený další krok: 4b – dočítání při posunu místo stránkování.

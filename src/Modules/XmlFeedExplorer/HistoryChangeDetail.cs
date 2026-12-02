@@ -15,10 +15,7 @@ internal sealed partial class HistorySection
              new("Stav",136,x=>HistoryValuePresentation.State(x.State)+(x.Conditional?" · podmíněně":"")+
                  (x.WithinTolerance==true && x.State==HistoryValueState.Changed?" · v toleranci":"")),
              new("Příčina",175,x=>Cause(x.Cause))]);
-        grid.SelectionUpdated+=(_,_)=>RefreshAvailability();
-        grid.CurrentCellChanged+=(_,_)=>RefreshAvailability();
         ExplorerUi.ColumnKeys(grid,"field","before","after","absolute","relative","state","cause");
-        grid.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) Begin(OpenChange);};
         return grid;
     }
 

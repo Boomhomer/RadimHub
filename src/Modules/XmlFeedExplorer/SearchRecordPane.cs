@@ -25,6 +25,7 @@ internal sealed class SearchRecordPane : UserControl
     private readonly ExplorerGrid<ProductParameterValue> _parameters;
     private readonly TabPage _parameterPage;
     private readonly FluentButton _more=MappingButton("Další hodnoty","SearchMoreValues",112);
+    private readonly Control _cancelRead,_cancelImage;
     private readonly ProductHistoryPane? _history;
     private readonly TabPage? _historyPage;
     private Task _work=Task.CompletedTask,_imageWork=Task.CompletedTask;
@@ -65,14 +66,9 @@ internal sealed class SearchRecordPane : UserControl
             new("Jednotka",expanded?102:91,r=>r.Unit), new("Stav",expanded?188:174,r=>r.Status)
         ]) {MultiSelect=false,SelectionMode=DataGridViewSelectionMode.CellSelect,ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable};
         _fields.ColumnHeadersDefaultCellStyle.WrapMode=DataGridViewTriState.False;
-        _fields.ContextMenuStrip=new();
-        _fields.ContextMenuStrip.Items.Add("Celá vybraná hodnota…",null,(_,_)=>ShowValue(false));
-        _fields.ContextMenuStrip.Items.Add("Kopírovat vybranou hodnotu",null,(_,_)=>ShowValue(true));
-        _fields.KeyDown+=(_,e)=>
-        {
-            if(e.Control && e.KeyCode==Keys.C) { e.SuppressKeyPress=true; ShowValue(true); }
-            if(e.KeyCode==Keys.Enter) { e.SuppressKeyPress=true; ShowValue(false); }
-        };
+        // Celou hodnotu otevře dvojklik nebo Enter, kopírování Ctrl+C; obojí je i v kontextové nabídce.
+        _fields.AddCommands(new GridCommand("Celá vybraná hodnota…","SearchFullValue",()=>ShowValue(false),()=>_fields.CurrentCell!=null));
+        _fields.AddCopy("SearchCopyValue",()=>ShowValue(true),"Kopírovat vybranou hodnotu");
         _fields.CellToolTipTextNeeded+=(_,e)=>
         {
             if(e.RowIndex>=0 && _fields.TryItemAt(e.RowIndex,out var field))
@@ -92,9 +88,6 @@ internal sealed class SearchRecordPane : UserControl
         var data=ExplorerUi.Actions();
         data.Controls.Add(_more);
         _more.Click+=(_,_)=>NextValues();
-        Action(data,"Celá hodnota…","SearchFullValue",121,()=>ShowValue(false));
-        Action(data,"Kopírovat","SearchCopyValue",89,()=>ShowValue(true));
-        _fields.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) ShowValue(false);};
         _tabs.TabPages.Add(ExplorerUi.Tab(expanded?"Hodnoty":"Data",ExplorerUi.Rows((_fields,true),(data,false))));
         if(openHistory!=null)
         {
@@ -134,7 +127,7 @@ internal sealed class SearchRecordPane : UserControl
         Action(pictures,"Kopírovat URL","SearchCopyImageUrl",114,CopyImageUrl);
         Action(pictures,"‹","SearchPreviousImage",30,()=>MoveImage(-1));
         Action(pictures,"›","SearchNextImage",30,()=>MoveImage(1));
-        Action(pictures,"Zrušit","SearchCancelImage",69,()=>_imageCancel?.Cancel());
+        _cancelImage=Action(pictures,"Zrušit","SearchCancelImage",69,()=>_imageCancel?.Cancel());
         var imageLayout=new ExplorerSplit("SearchImages",Orientation.Horizontal,70,68,29);
         imageLayout.SetLayout(null);
         imageLayout.Panel1.Controls.Add(_images); imageLayout.Panel2.Controls.Add(_picture);
@@ -152,18 +145,17 @@ internal sealed class SearchRecordPane : UserControl
             if(_parameters.TryItemAt(e.RowIndex,out var item))
                 e.ToolTipText=CanonicalDisplay(item.Path);
         };
-        _parameters.CellDoubleClick+=(_,e)=>
-        {
-            if(_parameters.TryItemAt(e.RowIndex,out var item)) ShowParameter(item);
-        };
+        _parameters.AddCommands(new GridCommand("Detail parametru…","SearchParameterDetail",
+            ()=>{if(HistorySection.Current(_parameters) is {} item) ShowParameter(item);},()=>HistorySection.Current(_parameters)!=null));
         _parameterPage=ExplorerUi.Tab("Parametry",_parameters);
         var bottom=ExplorerUi.Actions();
-        Action(bottom,"Zrušit čtení","SearchCancelDetail",99,()=>_readCancel?.Cancel());
+        _cancelRead=Action(bottom,"Zrušit čtení","SearchCancelDetail",99,()=>_readCancel?.Cancel());
         bottom.Controls.Add(_status);
         Controls.Add(ExplorerUi.Rows((_heading,false),(_tabs,true),(bottom,false)));
         Resize+=(_,_)=>{ var width=new Size(Math.Max(200,Width-15),0); _status.MaximumSize=width; _heading.MaximumSize=width;
             _treeNote.MaximumSize=new(Math.Max(150,Width-30),0); };
         Blank();
+        ShowRunning();
     }
 
     public void UseTheme(bool dark)
@@ -286,6 +278,7 @@ internal sealed class SearchRecordPane : UserControl
         _readCancel?.Cancel();
         var stop=CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
         _readCancel=stop;
+        ShowRunning();
         _work=Work();
         async Task Work()
         {
@@ -297,6 +290,7 @@ internal sealed class SearchRecordPane : UserControl
             {
                 if(ReferenceEquals(_readCancel,stop)) _readCancel=null;
                 stop.Dispose();
+                ShowRunning();
             }
             bool Current()=>!_stopping && !IsDisposed && _version==version;
         }
@@ -589,6 +583,7 @@ internal sealed class SearchRecordPane : UserControl
         long version=_imageVersion;
         var stop=CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
         _imageCancel=stop;
+        ShowRunning();
         _status.Text="Načítám vybraný obrázek…";
         _imageWork=Load(previous);
         async Task Load(Task prior)
@@ -610,9 +605,18 @@ internal sealed class SearchRecordPane : UserControl
                 bitmap?.Dispose();
                 if(ReferenceEquals(_imageCancel,stop)) _imageCancel=null;
                 stop.Dispose();
+                ShowRunning();
             }
             bool Current()=>!_stopping && !IsDisposed && version==_imageVersion;
         }
+    }
+
+    /// <summary>Zrušení čtení a obrázku je vidět jen během běhu.</summary>
+    private void ShowRunning()
+    {
+        if(IsDisposed) return;
+        ExplorerUi.Running(_cancelRead,_readCancel!=null);
+        ExplorerUi.Running(_cancelImage,_imageCancel!=null);
     }
 
     private void ClearImage()
