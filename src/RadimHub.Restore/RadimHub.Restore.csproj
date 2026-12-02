@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseWindowsForms>false</UseWindowsForms>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RadimHub.Restore.Tests" />
+    <ProjectReference Include="../RadimHub.Storage/RadimHub.Storage.csproj" />
+    <ProjectReference Include="../RadimHub.Backup/RadimHub.Backup.csproj" />
+  </ItemGroup>
+</Project>

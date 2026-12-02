@@ -1,0 +1,561 @@
+using System.Diagnostics;
+using System.Text;
+using RadimHub.Backup;
+using RadimHub.Restore;
+
+internal static class Program
+{
+    private static readonly Guid A = Guid.Parse("a0000000-0000-0000-0000-000000000001");
+    private static readonly Guid B = Guid.Parse("b0000000-0000-0000-0000-000000000002");
+    private static readonly Guid C = Guid.Parse("c0000000-0000-0000-0000-000000000003");
+    private static readonly Guid D = Guid.Parse("d0000000-0000-0000-0000-000000000004");
+    private static readonly Guid E = Guid.Parse("e0000000-0000-0000-0000-000000000005");
+
+    private static async Task<int> Main(string[] args)
+    {
+        Console.OutputEncoding = Encoding.UTF8;
+        if (args is ["--child", var childRoot, var scenario])
+        {
+            RunChild(childRoot, scenario);
+            return 3;
+        }
+        if (args is not [var workDirectory] || !Directory.Exists(workDirectory)) return 2;
+        (string Name, Func<string, Task> Run)[] tests =
+        [
+            ("Selective replacement and merge", Selective),
+            ("Preview is read-only and binds all reviewed inputs", Preview),
+            ("Explicit ID, name and reference conflict decisions", Conflicts),
+            ("Lexical typed path mapping and resulting collisions", Paths),
+            ("Revision changes invalidate a reviewed plan", Stale),
+            ("Capacity, permissions and verified recovery copy gate the first write", RequiresCopy),
+            ("Unselected components stay outside planning, write and rollback", Unselected),
+            ("Successful multi-store restore with SQLite transaction marker", MultiStore),
+            ("Failure after individual writes rolls back in reverse", WriteFailure),
+            ("Rollback restores original file absence", MissingOriginal),
+            ("Cooperating writers and restore exclude each other", Gate),
+            ("Process termination before and after file publication", FileCrash),
+            ("Process termination before and after SQLite COMMIT", SqliteCrash),
+            ("Repeated process termination during rollback", InterruptedRollback),
+            ("Foreign data and missing or corrupt evidence block writers", UnsafeState),
+            ("Repeated startup recovery leaves terminal state alone", Idempotent),
+            ("Unavailable copy and journal write failures", JournalFailure),
+            ("Cancellation before publication and after the first write", Cancellation)
+        ];
+        int failures = 0;
+        foreach (var test in tests)
+        {
+            string root = Path.Combine(workDirectory, "restore-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                await test.Run(root);
+                Console.WriteLine("PASS: " + test.Name);
+            }
+            catch (Exception error)
+            {
+                failures++;
+                Console.WriteLine($"FAIL: {test.Name}\n{error}");
+            }
+            finally { Directory.Delete(root, recursive: true); }
+        }
+        Console.WriteLine($"RESULT: {tests.Length - failures} passed, {failures} failed");
+        return failures == 0 ? 0 : 1;
+    }
+
+    private static async Task Selective(string root)
+    {
+        foreach (var mode in Enum.GetValues<RestoreMode>())
+        {
+            var fixture = new Fixture(Sub(root, mode.ToString()));
+            fixture.First.Seed(Item(A, "local"));
+            fixture.Second.Seed(Item(B, "untouched"));
+            await fixture.Backup(first: [Item(C, "incoming")], second: [Item(D, "other")]);
+            var plan = fixture.Preview(mode, ["First"]);
+            Check(plan.CanApply);
+            Equal(0, fixture.Second.Reads);
+            Equal(RestoreOutcome.Committed, fixture.Apply(plan).Outcome);
+            Check(fixture.First.ReadItems().Select(item => item.Id).SequenceEqual(mode == RestoreMode.Merge ? [A, C] : [C]));
+            Equal(B, fixture.Second.ReadItems().Single().Id);
+        }
+    }
+
+    private static async Task Preview(string root)
+    {
+        var fixture = new Fixture(root);
+        var same = Item(A, "stable");
+        fixture.First.Seed(same, Item(B, "before"), Item(C, "removed"));
+        fixture.Second.Seed(Item(D, "remain"));
+        var newValue = Item(B, "after");
+        await fixture.Backup(first: [same, newValue, Item(E, "added")], second: [Item(D, "remain")]);
+        var before = File.ReadAllBytes(fixture.First.FilePath);
+        var replace = fixture.Preview(RestoreMode.Replace, ["First"]);
+        var changes = replace.Preview.Single().Changes.ToDictionary(change => change.ItemId);
+        Equal(RestoreChangeKind.Preserved, changes[A].Kind);
+        Equal(RestoreChangeKind.Changed, changes[B].Kind);
+        Equal("before", changes[B].BeforeName);
+        Equal("after", changes[B].AfterName);
+        Equal(RestoreChangeKind.Removed, changes[C].Kind);
+        Equal(RestoreChangeKind.Added, changes[E].Kind);
+        Equal(replace.ConfirmationHash, fixture.Preview(RestoreMode.Replace, ["First"]).ConfirmationHash);
+        Check(replace.ConfirmationHash != fixture.Preview(RestoreMode.Replace, ["First", "Second"]).ConfirmationHash);
+        Check(replace.ConfirmationHash != fixture.Preview(RestoreMode.Merge, ["First"]).ConfirmationHash);
+        Check(replace.ConfirmationHash != fixture.Preview(RestoreMode.Replace, ["First"], paths: [Rule(@"C:\Old", @"D:\New")]).ConfirmationHash);
+        var bytes = File.ReadAllBytes(fixture.BackupPath);
+        byte[] withWhitespace = [..bytes, (byte)' '];
+        Check(replace.BackupHash != fixture.Planner.Preview(withWhitespace, ["First"], RestoreMode.Replace).BackupHash);
+        Throws<InvalidOperationException>(() => fixture.Coordinator.Apply(replace, "wrong confirmation"));
+        SameBytes(before, fixture.First.FilePath);
+        Check(!Directory.Exists(fixture.Gate.Pending));
+    }
+
+    private static async Task Conflicts(string root)
+    {
+        var fixture = new Fixture(root);
+        fixture.First.Seed(Item(A, "one"), Item(B, "two"));
+        await fixture.Backup(first: [Item(A, "one edited"), Item(C, "TWO") with { References = [E] }]);
+        var plan = fixture.Preview(RestoreMode.Merge, ["First"]);
+        Check(!plan.CanApply);
+        var initial = plan.Preview.Single().Conflicts.Select(conflict => conflict.Key).ToArray();
+        Equal(RestoreConflictKind.Identity, initial[0].Kind);
+        Equal(RestoreConflictKind.Name, initial[1].Kind);
+        Throws<InvalidOperationException>(() => fixture.Apply(plan));
+        RestoreResolution[] decisions =
+        [
+            new(initial[0], RestoreChoice.CopyIncoming, Name: "copied", Id: D),
+            new(initial[1], RestoreChoice.RenameIncoming, Name: "three")
+        ];
+        var pending = fixture.Preview(RestoreMode.Merge, ["First"], decisions);
+        var missing = pending.Preview.Single().Conflicts.Single().Key;
+        Equal(RestoreConflictKind.Reference, missing.Kind);
+        RestoreResolution[] confirmed = [..decisions, new(missing, RestoreChoice.RetargetReference, Id: D)];
+        plan = fixture.Preview(RestoreMode.Merge, ["First"], confirmed);
+        Check(plan.CanApply && plan.ConfirmationHash != pending.ConfirmationHash);
+        Equal(RestoreOutcome.Committed, fixture.Apply(plan).Outcome);
+        var items = fixture.First.ReadItems().ToDictionary(item => item.Id);
+        Equal("one", items[A].Name);
+        Equal("copied", items[D].Name);
+        Equal(D, items[C].References.Single());
+        Equal("two", items[B].Name);
+    }
+
+    private static async Task Paths(string root)
+    {
+        var rules = new PathRemapper([Rule(@"C:\Files", @"D:\Mapped"), Rule(@"C:\Files\Deep", @"\\host\share"), Rule(@"E:\", @"D:\E")]);
+        Equal(@"\\host\share\a", rules.Remap(new(@"c:\files\deep\a")).Value);
+        Equal(@"C:\Files2\a", rules.Remap(new(@"C:\Files2\a")).Value);
+        Equal(@"D:\E\a", rules.Remap(new(@"E:\a")).Value);
+        Equal(@"D:\Mapped", rules.Remap(new(@"C:\Files")).Value);
+        Throws<ArgumentException>(() => _ = new WindowsAbsolutePath(@"C:\Data\..\x"));
+        Throws<ArgumentException>(() => _ = new WindowsAbsolutePath(@"\\.\pipe\x"));
+        Throws<ArgumentException>(() => _ = new WindowsAbsolutePath(@"\\host\pipe\x"));
+        Throws<ArgumentException>(() => _ = new WindowsAbsolutePath(@"C:folder"));
+        Throws<ArgumentException>(() => _ = new PathRemapper([Rule(@"C:\A", @"D:\A"), Rule(@"c:\a", @"D:\B")]));
+        var fixture = new Fixture(root);
+        await fixture.Backup(first: [Item(A, "one", @"C:\Files\a"), Item(B, "two", @"C:\Files2\a")]);
+        PathRule[] colliding = [Rule(@"C:\Files", @"D:\Collision"), Rule(@"C:\Files2", @"D:\Collision")];
+        var plan = fixture.Preview(RestoreMode.Replace, ["First"], paths: colliding);
+        var conflict = plan.Preview.Single().Conflicts.Single().Key;
+        Equal(RestoreConflictKind.Path, conflict.Kind);
+        Check(!plan.CanApply && !File.Exists(fixture.First.FilePath));
+        plan = fixture.Preview(RestoreMode.Replace, ["First"],
+            [new(conflict, RestoreChoice.RemapItemPath, Path: new(@"D:\Other\a"))], colliding);
+        Check(plan.CanApply);
+        Equal(RestoreOutcome.Committed, fixture.Apply(plan).Outcome);
+        Equal(@"D:\Collision\a", fixture.First.ReadItems().First().Path!.Value);
+        Equal(@"D:\Other\a", fixture.First.ReadItems().Last().Path!.Value);
+    }
+
+    private static async Task Stale(string root)
+    {
+        var fixture = new Fixture(root);
+        fixture.First.Seed(Item(A, "origin"));
+        await fixture.Backup(first: [Item(A, "incoming")]);
+        var plan = fixture.Preview(RestoreMode.Replace, ["First"]);
+        using (fixture.Gate.EnterWriter()) fixture.First.Seed(Item(A, "new local"));
+        Throws<RestorePlanChangedException>(() => fixture.Apply(plan));
+        Equal("new local", fixture.First.ReadItems().Single().Name);
+        Check(!Directory.Exists(fixture.Gate.Pending));
+    }
+
+    private static async Task RequiresCopy(string root)
+    {
+        foreach (var reason in new[] { "missing", "corrupt", "capacity", "access" })
+        {
+            var fixture = new Fixture(Sub(root, reason));
+            fixture.First.Seed(Item(A, "original"));
+            fixture.Second.Seed(Item(B, "second"));
+            await fixture.Backup(first: [Item(A, "new")], second: [Item(B, "new")]);
+            var plan = fixture.Preview(RestoreMode.Replace, ["First", "Second"]);
+            byte[] original = File.ReadAllBytes(fixture.First.FilePath);
+            using var denied = reason == "access" ? File.Open(fixture.Second.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read) : null;
+            if (reason == "missing") fixture.Second.CopyOverride = _ => { };
+            if (reason == "corrupt") fixture.Second.CopyOverride = path => File.WriteAllText(path, "corrupt");
+            if (reason == "capacity") fixture.Second.RequiredSpace = long.MaxValue / 2;
+            ThrowsFile(() => fixture.Apply(plan));
+            SameBytes(original, fixture.First.FilePath);
+            Equal("second", fixture.Second.ReadItems().Single().Name);
+            Check(!Directory.Exists(fixture.Gate.Pending));
+        }
+        string publicRoot = Sub(root, "inherited-acl");
+        Throws<IOException>(() => _ = new RestoreGate(publicRoot));
+    }
+
+    private static async Task Unselected(string root)
+    {
+        var fixture = new Fixture(root);
+        fixture.First.Seed(Item(A, "old"));
+        fixture.Second.Seed(Item(B, "foreign format"));
+        File.WriteAllText(fixture.Second.FilePath, "unsupported local format");
+        byte[] untouched = File.ReadAllBytes(fixture.Second.FilePath);
+        await fixture.Backup(first: [Item(A, "new")], second: [Item(B, "import")]);
+        fixture.Coordinator.Checkpoint = (point, _) => { if (point == RestorePoint.AfterApply) throw new IOException("Synthetic failure"); };
+        Equal(RestoreOutcome.RolledBack, fixture.Apply(fixture.Preview(RestoreMode.Replace, ["First"])).Outcome);
+        Equal("old", fixture.First.ReadItems().Single().Name);
+        Equal(0, fixture.Second.Reads);
+        SameBytes(untouched, fixture.Second.FilePath);
+    }
+
+    private static async Task MultiStore(string root)
+    {
+        var fixture = await SeedCrashFixture(root);
+        var result = fixture.Apply(fixture.Preview(RestoreMode.Replace, ["Db", "Second", "First"]));
+        Equal(RestoreOutcome.Committed, result.Outcome);
+        Equal("first new", fixture.First.ReadItems().Single().Name);
+        Equal("second new", fixture.Second.ReadItems().Single().Name);
+        Equal("sqlite new", fixture.Db.ReadItems().Single().Name);
+        Check(fixture.Db.ReadRevision().Stamp.StartsWith(result.OperationId!.Value.ToString("N") + ":", StringComparison.Ordinal));
+        var archive = Directory.EnumerateDirectories(fixture.Gate.Root, "completed-*").Single();
+        Equal(JournalState.Committed, RestoreJournal.Read(archive).State);
+        Check(File.Exists(RestoreJournal.CopyPath(archive, 2)));
+        using var writer = fixture.Gate.EnterWriter();
+    }
+
+    private static async Task WriteFailure(string root)
+    {
+        for (int failure = 0; failure < 3; failure++)
+        {
+            var fixture = await SeedCrashFixture(Sub(root, "step-" + failure));
+            var reversed = new List<int>();
+            fixture.Coordinator.Checkpoint = (point, index) =>
+            {
+                if (point == RestorePoint.AfterApply && index == failure) throw new IOException("Synthetic publication failure");
+                if (point == RestorePoint.BeforeUndo) reversed.Add(index);
+            };
+            var result = fixture.Apply(fixture.Preview(RestoreMode.Replace, ["First", "Second", "Db"]));
+            Equal(RestoreOutcome.RolledBack, result.Outcome);
+            Check(result.Failure is IOException);
+            Check(reversed.SequenceEqual(Enumerable.Range(0, failure + 1).Reverse()));
+            Original(fixture);
+        }
+        var early = await SeedCrashFixture(Sub(root, "step-failure"));
+        early.Second.ApplyFailure = () => throw new IOException("Synthetic write exception");
+        Equal(RestoreOutcome.RolledBack, early.Apply(early.Preview(RestoreMode.Replace, ["First", "Second"])).Outcome);
+        Original(early);
+    }
+
+    private static async Task MissingOriginal(string root)
+    {
+        var fixture = new Fixture(root);
+        await fixture.Backup(first: [Item(A, "new in missing file")]);
+        fixture.Coordinator.Checkpoint = (point, _) =>
+        {
+            if (point == RestorePoint.AfterApply)
+            {
+                Check(File.Exists(fixture.First.FilePath));
+                throw new IOException("Return to absence");
+            }
+        };
+        Equal(RestoreOutcome.RolledBack, fixture.Apply(fixture.Preview(RestoreMode.Replace, ["First"])).Outcome);
+        Check(!File.Exists(fixture.First.FilePath));
+    }
+
+    private static async Task Gate(string root)
+    {
+        var fixture = new Fixture(root);
+        await fixture.Backup(first: [Item(A, "new")]);
+        var plan = fixture.Preview(RestoreMode.Replace, ["First"]);
+        var competing = new RestoreGate(fixture.Gate.Root);
+        using (competing.EnterWriter()) Throws<IOException>(() => fixture.Apply(plan));
+        fixture.Coordinator.Checkpoint = (point, _) =>
+        {
+            if (point == RestorePoint.BeforeApply) Throws<IOException>(() => competing.EnterWriter());
+        };
+        Equal(RestoreOutcome.Committed, fixture.Apply(plan).Outcome);
+        using var lease = competing.EnterWriter();
+    }
+
+    private static async Task FileCrash(string root)
+    {
+        foreach (string scenario in new[] { "file-before", "file-after" })
+        {
+            var fixture = await SeedCrashFixture(Sub(root, scenario));
+            await KillAt(fixture.Root, scenario);
+            Equal(scenario == "file-before" ? "first original" : "first new", fixture.First.ReadItems().Single().Name);
+            Throws<IOException>(() => fixture.Gate.EnterWriter());
+            Equal(RestoreOutcome.RolledBack, new Fixture(fixture.Root).Coordinator.Recover().Outcome);
+            Original(fixture);
+        }
+    }
+
+    private static async Task SqliteCrash(string root)
+    {
+        foreach (string scenario in new[] { "sqlite-before", "sqlite-after" })
+        {
+            var fixture = await SeedCrashFixture(Sub(root, scenario));
+            var original = fixture.Db.ReadRevision();
+            await KillAt(fixture.Root, scenario);
+            var journal = RestoreJournal.Read(fixture.Gate.Pending);
+            Equal(StepState.ApplyIntent, journal.Steps[^1].State);
+            if (scenario == "sqlite-before") Equal(original, fixture.Db.ReadRevision());
+            else
+            {
+                Equal(journal.Steps[^1].Target, fixture.Db.ReadRevision());
+                Equal("sqlite new", fixture.Db.ReadItems().Single().Name);
+            }
+            Equal(RestoreOutcome.RolledBack, new Fixture(fixture.Root).Coordinator.Recover().Outcome);
+            Equal(original, fixture.Db.ReadRevision());
+            Original(fixture);
+        }
+    }
+
+    private static async Task InterruptedRollback(string root)
+    {
+        var fixture = await SeedCrashFixture(root);
+        await KillAt(root, "sqlite-after");
+        await KillAt(root, "recover-before-undo");
+        Equal("sqlite new", fixture.Db.ReadItems().Single().Name);
+        await KillAt(root, "recover-after-undo");
+        Equal("sqlite original", fixture.Db.ReadItems().Single().Name);
+        Equal(RestoreOutcome.RolledBack, new Fixture(root).Coordinator.Recover().Outcome);
+        Original(fixture);
+        Equal(RestoreOutcome.Clean, new Fixture(root).Coordinator.Recover().Outcome);
+    }
+
+    private static async Task UnsafeState(string root)
+    {
+        foreach (string reason in new[] { "foreign", "bad-journal", "missing-journal", "missing-pending" })
+        {
+            var fixture = await SeedCrashFixture(Sub(root, reason));
+            await KillAt(fixture.Root, "file-after");
+            string journal = RestoreJournal.JournalPath(fixture.Gate.Pending);
+            switch (reason)
+            {
+                case "foreign": fixture.First.Seed(Item(A, "foreign edit")); break;
+                case "bad-journal": File.WriteAllText(journal, "corrupt"); break;
+                case "missing-journal": File.Delete(journal); break;
+                case "missing-pending": Directory.Move(fixture.Gate.Pending, Path.Combine(fixture.Gate.Root, "displaced")); break;
+            }
+            byte[] before = File.ReadAllBytes(fixture.First.FilePath);
+            var reopened = new Fixture(fixture.Root);
+            Equal(RestoreOutcome.Blocked, reopened.Coordinator.Recover().Outcome);
+            Throws<IOException>(() => reopened.Gate.EnterWriter());
+            Equal(RestoreOutcome.Blocked, reopened.Coordinator.Recover().Outcome);
+            SameBytes(before, fixture.First.FilePath);
+            Check(File.Exists(fixture.Gate.Active));
+        }
+    }
+
+    private static async Task Idempotent(string root)
+    {
+        foreach (string scenario in new[] { "committed", "archived" })
+        {
+            var fixture = await SeedCrashFixture(Sub(root, scenario));
+            await KillAt(fixture.Root, scenario);
+            var first = new Fixture(fixture.Root);
+            Equal(RestoreOutcome.Committed, first.Coordinator.Recover().Outcome);
+            Check(!File.Exists(fixture.Gate.Active));
+            byte[] contents = File.ReadAllBytes(fixture.First.FilePath);
+            var sqlite = fixture.Db.ReadRevision();
+            Equal(RestoreOutcome.Clean, new Fixture(fixture.Root).Coordinator.Recover().Outcome);
+            SameBytes(contents, fixture.First.FilePath);
+            Equal(sqlite, fixture.Db.ReadRevision());
+        }
+    }
+
+    private static async Task JournalFailure(string root)
+    {
+        var missing = await SeedCrashFixture(Sub(root, "copy"));
+        await KillAt(missing.Root, "file-after");
+        File.Delete(RestoreJournal.CopyPath(missing.Gate.Pending, 0));
+        Equal(RestoreOutcome.Blocked, new Fixture(missing.Root).Coordinator.Recover().Outcome);
+        Equal("first new", missing.First.ReadItems().Single().Name);
+        Throws<IOException>(() => missing.Gate.EnterWriter());
+        foreach (string phase in new[] { "before-prepared", "after-publication" })
+        {
+            var fixture = await SeedCrashFixture(Sub(root, phase));
+            int writes = 0;
+            fixture.Coordinator.Checkpoint = (point, ordinal) =>
+            {
+                if ((phase == "before-prepared" && point == RestorePoint.BeforePrepared) ||
+                    (phase == "after-publication" && point == RestorePoint.BeforeJournalWrite && ordinal == 0 && ++writes == 2))
+                    throw new IOException("Injected journal persistence error");
+            };
+            var plan = fixture.Preview(RestoreMode.Replace, ["First"]);
+            if (phase == "before-prepared") Throws<IOException>(() => fixture.Apply(plan));
+            else Equal(RestoreOutcome.RolledBack, fixture.Apply(plan).Outcome);
+            Original(fixture);
+            Equal(RestoreOutcome.Clean, new Fixture(fixture.Root).Coordinator.Recover().Outcome);
+        }
+    }
+
+    private static async Task Cancellation(string root)
+    {
+        foreach (var checkpoint in new[] { RestorePoint.BeforeApply, RestorePoint.AfterApply, RestorePoint.AfterApplied })
+        {
+            var fixture = await SeedCrashFixture(Sub(root, checkpoint.ToString()));
+            using var cancelled = new CancellationTokenSource();
+            var plan = fixture.Preview(RestoreMode.Replace, ["First", "Second"]);
+            Throws<OperationCanceledException>(() => fixture.Coordinator.Apply(plan, plan.ConfirmationHash, new(true)));
+            fixture.Coordinator.Checkpoint = (point, index) =>
+            {
+                if (point == checkpoint && index == 0) cancelled.Cancel();
+            };
+            var result = fixture.Coordinator.Apply(plan, plan.ConfirmationHash, cancelled.Token);
+            Equal(RestoreOutcome.RolledBack, result.Outcome);
+            Check(result.Failure is OperationCanceledException);
+            Original(fixture);
+        }
+    }
+
+    private static async Task<Fixture> SeedCrashFixture(string root)
+    {
+        var fixture = new Fixture(root);
+        fixture.First.Seed(Item(A, "first original"));
+        fixture.Second.Seed(Item(B, "second original"));
+        fixture.Db.Seed(Item(C, "sqlite original"));
+        await fixture.Backup([Item(A, "first new")], [Item(B, "second new")], [Item(C, "sqlite new")]);
+        return fixture;
+    }
+
+    private static void Original(Fixture fixture)
+    {
+        Equal("first original", fixture.First.ReadItems().Single().Name);
+        Equal("second original", fixture.Second.ReadItems().Single().Name);
+        Equal("sqlite original", fixture.Db.ReadItems().Single().Name);
+    }
+
+    private static async Task KillAt(string root, string scenario)
+    {
+        var start = new ProcessStartInfo(Environment.ProcessPath!)
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
+            RedirectStandardInput = true, CreateNoWindow = true
+        };
+        if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+            start.ArgumentList.Add(typeof(Program).Assembly.Location);
+        start.ArgumentList.Add("--child");
+        start.ArgumentList.Add(root);
+        start.ArgumentList.Add(scenario);
+        using var child = Process.Start(start)!;
+        try
+        {
+            string? reply = await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(15));
+            if (reply != "kill-here")
+                throw new InvalidOperationException("Child missed checkpoint. " + await child.StandardError.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+            child.Kill();
+            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            Check(child.ExitCode != 0);
+        }
+        finally
+        {
+            if (!child.HasExited)
+            {
+                child.Kill();
+                Check(child.WaitForExit(10_000));
+            }
+        }
+    }
+
+    private static void RunChild(string root, string scenario)
+    {
+        var fixture = new Fixture(root);
+        void Ready()
+        {
+            Console.WriteLine("kill-here");
+            Console.Out.Flush();
+            Console.ReadLine();
+            throw new InvalidOperationException("Parent must terminate the child at this checkpoint.");
+        }
+        if (scenario == "sqlite-before") fixture.Db.BeforeCommit = Ready;
+        if (scenario == "sqlite-after") fixture.Db.AfterCommit = Ready;
+        fixture.Coordinator.Checkpoint = (point, i) =>
+        {
+            if (scenario == "file-before" && point == RestorePoint.BeforeApply && i == 0 ||
+                scenario == "file-after" && point == RestorePoint.AfterApply && i == 0 ||
+                scenario == "recover-before-undo" && point == RestorePoint.BeforeUndo && i == 2 ||
+                scenario == "recover-after-undo" && point == RestorePoint.AfterUndo && i == 2 ||
+                scenario == "committed" && point == RestorePoint.AfterTerminal ||
+                scenario == "archived" && point == RestorePoint.AfterArchive)
+                Ready();
+        };
+        if (scenario.StartsWith("recover-", StringComparison.Ordinal)) fixture.Coordinator.Recover();
+        else fixture.Apply(fixture.Preview(RestoreMode.Replace, ["First", "Second", "Db"]));
+    }
+
+    private static string Sub(string root, string name) => Directory.CreateDirectory(Path.Combine(root, name)).FullName;
+    private static RestoreItem Item(Guid id, string name, string? path = null) =>
+        new(id, name, "synthetic", path is null ? null : new WindowsAbsolutePath(path), []);
+    private static PathRule Rule(string from, string to) => new(new(from), new(to));
+
+    private static void SameBytes(byte[] expected, string path) => Check(expected.AsSpan().SequenceEqual(File.ReadAllBytes(path)));
+    private static void Check(bool success)
+    {
+        if (!success) throw new InvalidOperationException("Assertion failed.");
+    }
+
+    private static void Equal<T>(T expected, T actual)
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual))
+            throw new InvalidOperationException($"Expected {expected}, got {actual}.");
+    }
+
+    private static void Throws<T>(Action action) where T : Exception
+    {
+        try { action(); }
+        catch (T) { return; }
+        throw new InvalidOperationException($"Expected {typeof(T).Name}.");
+    }
+
+    private static void ThrowsFile(Action action)
+    {
+        try { action(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return; }
+        throw new InvalidOperationException("Expected a file failure.");
+    }
+
+    private sealed class Fixture
+    {
+        public Fixture(string root)
+        {
+            Root = root;
+            Gate = new(Path.Combine(root, "private"));
+            First = new("First", "a-file", Path.Combine(root, "first.json"));
+            Second = new("Second", "b-file", Path.Combine(root, "second.json"));
+            Db = new("Db", "c-db", Path.Combine(root, "catalog.db"));
+            Planner = new(Engine([], [], []), [First, Second, Db]);
+            Coordinator = new(Gate, Planner);
+        }
+
+        public string Root { get; }
+        public string BackupPath => Path.Combine(Root, "portable.json");
+        public RestoreGate Gate { get; }
+        public FileTarget First { get; }
+        public FileTarget Second { get; }
+        public SqliteTarget Db { get; }
+        public RestorePlanner Planner { get; }
+        public RestoreCoordinator Coordinator { get; }
+
+        public async Task Backup(RestoreItem[]? first = null, RestoreItem[]? second = null, RestoreItem[]? db = null) =>
+            await Engine(first ?? [], second ?? [], db ?? []).ExportManualAsync(BackupPath);
+
+        public RestorePlan Preview(RestoreMode mode, string[] ids, RestoreResolution[]? choices = null, IEnumerable<PathRule>? paths = null) =>
+            Planner.Preview(File.ReadAllBytes(BackupPath), ids, mode, choices, paths);
+        public RestoreResult Apply(RestorePlan plan) => Coordinator.Apply(plan, plan.ConfirmationHash);
+
+        private static BackupEngine Engine(RestoreItem[] first, RestoreItem[] second, RestoreItem[] db) =>
+            new(new([Adapter("First", first), Adapter("Second", second), Adapter("Db", db)]));
+
+        private static BackupAdapter Adapter(string id, RestoreItem[] items) =>
+            BackupAdapter.Create<Payload>(id, 1, _ => ValueTask.FromResult(new Payload(items)));
+    }
+}

@@ -5,6 +5,8 @@
 <Project Path="src/RadimHub.Storage/RadimHub.Storage.csproj" />
 <Project Path="src/RadimHub.Profiles/RadimHub.Profiles.csproj" />
 <Project Path="src/RadimHub.Backup/RadimHub.Backup.csproj" />
+<Project Path="src/RadimHub.Restore/RadimHub.Restore.csproj" />
+<Project Path="tests/RadimHub.Restore.Tests/RadimHub.Restore.Tests.csproj" />
 <Project Path="tests/RadimHub.Backup.Tests/RadimHub.Backup.Tests.csproj" />
 <Project Path="tests/RadimHub.Profiles.Tests/RadimHub.Profiles.Tests.csproj" />
 <Project Path="src/RadimHub.Shell/RadimHub.Shell.csproj" />
