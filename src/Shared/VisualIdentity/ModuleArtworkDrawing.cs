@@ -15,6 +15,8 @@ internal static class ModuleArtworkDrawing
             ConnectionArtwork.Draw(g, bounds, ConnectionGeometry.Default, mode, ink, accent, emphasized);
         else if (motif == ModuleMotif.XmlDocument)
             XmlDocumentArtwork.Draw(g, bounds, mode, ink, accent, emphasized);
+        else if (motif == ModuleMotif.DeskCalendar)
+            CalendarArtwork.Draw(g, bounds, CalendarGeometry.Default, mode, ink, accent, emphasized);
         else if (mode == ArtworkMode.Compact) DrawCompact(g, bounds, motif, ink, accent);
         else if (mode == ArtworkMode.Background)
         {
@@ -107,6 +109,11 @@ internal static class ModuleArtworkDrawing
         if (motif == ModuleMotif.XmlDocument)
         {
             XmlDocumentArtwork.Draw(g, bounds, ArtworkMode.Compact, ink, accent);
+            return;
+        }
+        if (motif == ModuleMotif.DeskCalendar)
+        {
+            CalendarArtwork.Draw(g, bounds, CalendarGeometry.Default, ArtworkMode.Compact, ink, accent);
             return;
         }
         float scale = Math.Min(bounds.Width, bounds.Height) / 40;

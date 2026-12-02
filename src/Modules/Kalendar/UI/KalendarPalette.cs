@@ -1,17 +1,19 @@
 using System.Drawing.Drawing2D;
 using RadimHub.Controls;
 using RadimHub.Modules.Kalendar.Data;
+using RadimHub.VisualIdentity;
 
 namespace RadimHub.Modules.Kalendar.UI;
 
 /// <summary>
-/// Schválené barvy modulu a značky druhů. Neutrální plochy a text jsou vždy z ControlTokens,
-/// akcent slouží jen ke zvýraznění. Barvy identity se v bloku 3 přesunou do sdíleného ModuleIdentity.
+/// Barvy modulu (jediný zdroj je sdílený ModuleIdentity) a schválené značky druhů.
+/// Neutrální plochy a text jsou vždy z ControlTokens, akcent slouží jen ke zvýraznění.
 /// </summary>
 internal static class KalendarPalette
 {
-    public static Color Accent(bool dark) => dark ? Color.FromArgb(0xEE, 0x6A, 0xC8) : Color.FromArgb(0xA8, 0x1B, 0x86);
-    public static Color Ink(bool dark) => dark ? Color.FromArgb(0xF9, 0xC6, 0xEA) : Color.FromArgb(0x87, 0x15, 0x6C);
+    private static readonly ModuleIdentity Identity = ModuleIdentity.For(KalendarModule.Id);
+    public static Color Accent(bool dark) => Identity.AccentFor(dark);
+    public static Color Ink(bool dark) => Identity.Ink(dark);
     /// <summary>Text na akcentním povrchu primárního tlačítka.</summary>
     public static Color OnAccent(bool dark) => dark ? Color.Black : Color.White;
 

@@ -38,6 +38,17 @@ internal sealed class KalendarWorkspace : UserControl
     private readonly ContextMenuStrip _menu = new();
     private readonly System.Windows.Forms.Timer _clock = new() { Interval = 20_000 };
     private readonly System.Windows.Forms.Timer _undoTimer = new() { Interval = 250 };
+    private readonly System.Windows.Forms.Timer _searchDelay = new() { Interval = 150 };
+    private readonly MiniMonth _month = new();
+    private readonly Label _upcomingTitle = new();
+    private readonly Label _upcomingEmpty = new();
+    private readonly List<NoteItem> _upcoming = [];
+    private readonly ModuleSidebarStack _sidebarBody = new();
+    private readonly KindLegend _legend = new();
+    private readonly ModuleSidebarStack _results = new();
+    private readonly Label _resultsTitle = new();
+    private readonly List<NoteItem> _resultItems = [];
+    private const int MaxResults = 200;
     private ControlTokens _tokens = ControlTokens.Dark;
     private bool _dark = true;
     private bool _stopping;
@@ -55,8 +66,8 @@ internal sealed class KalendarWorkspace : UserControl
         Dock = DockStyle.Fill;
         SuspendLayout();
 
-        var body = new ModuleSidebarStack { AccessibleName = "Přehled kalendáře" };
-        _sidebar = new ModuleSidebar(new ModuleBrandHeader(KalendarModule.Id, "Kalendář", "Týdenní poznámky"), body);
+        BuildSidebar();
+        _sidebar = new ModuleSidebar(new ModuleBrandHeader(KalendarModule.Id, "Kalendář", "Týdenní poznámky"), _sidebarBody, _legend);
 
         BuildHeader();
         BuildNotice();
@@ -87,9 +98,14 @@ internal sealed class KalendarWorkspace : UserControl
         work.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         work.Controls.Add(_header, 0, 0);
         work.Controls.Add(_notice, 0, 1);
-        work.Controls.Add(_days, 0, 2);
+        var content = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, Name = "Content" };
+        content.Controls.Add(_days);
+        content.Controls.Add(_results);
+        work.Controls.Add(content, 0, 2);
         _days.Dock = DockStyle.Fill;
         _days.Margin = Padding.Empty;
+        _results.Dock = DockStyle.Fill;
+        _results.Visible = false;
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, ModuleLayoutTokens.SidebarWidth));
@@ -98,7 +114,7 @@ internal sealed class KalendarWorkspace : UserControl
         layout.Controls.Add(_sidebar, 0, 0);
         layout.Controls.Add(work, 1, 0);
         Controls.Add(layout);
-        foreach (Control surface in new Control[] { layout, work, _header, _weekTitle, _weekRange, _notice, _message, _days, _sidebar })
+        foreach (Control surface in new Control[] { layout, work, content, _header, _weekTitle, _weekRange, _notice, _message, _days, _sidebar, _sidebarBody, _upcomingTitle, _upcomingEmpty, _legend, _results, _resultsTitle })
             surface.MouseDown += (_, _) => CommitOnOutsideClick();
 
         _clock.Tick += (_, _) => CheckClock();
@@ -107,6 +123,7 @@ internal sealed class KalendarWorkspace : UserControl
         CalendarLoad load = _book.Open();
         Today = CurrentDay();
         Week = IsoWeek.Of(Today);
+        _month.ShowMonth(Today, Today);
         if (load.Error != null) ShowMessage(load.Error, error: true);
         else ShowMessage(null);
         Render();
@@ -254,15 +271,170 @@ internal sealed class KalendarWorkspace : UserControl
         _days.ResumeLayout(false);
         _days.PerformLayout(); // výšky dní závisí na obsahu řádků, ne na změně ovládacích prvků panelu
         UpdateUndo();
+        RefreshSidebar();
+    }
+
+    // ---- sidebar: měsíc, 14 dní, legenda --------------------------------------------------
+
+    private void BuildSidebar()
+    {
+        _sidebarBody.AccessibleName = "Přehled kalendáře";
+        _sidebarBody.Name = "SidebarBody";
+        _month.SetFonts(_font, _bold, _small);
+        _month.TabIndex = 0;
+        _month.DayChosen += (_, day) => Post(() =>
+        {
+            if (ShowWeek(IsoWeek.Of(day), day)) _month.Focus();
+        });
+        _month.MonthChanged += (_, _) => RefreshMonthMarks();
+        _upcomingTitle.Name = "UpcomingTitle";
+        _upcomingTitle.Text = "Příštích 14 dní";
+        _upcomingTitle.Font = _bold;
+        _upcomingTitle.AutoSize = true;
+        _upcomingTitle.Margin = new(0, 6, 0, 6);
+        _upcomingTitle.UseMnemonic = false;
+        _upcomingEmpty.Name = "UpcomingEmpty";
+        _upcomingEmpty.Text = "Žádné poznámky.";
+        _upcomingEmpty.Font = _small;
+        _upcomingEmpty.AutoSize = true;
+        _upcomingEmpty.Margin = new(0, 0, 0, 6);
+        _sidebarBody.Controls.Add(_month);
+        _sidebarBody.Controls.Add(_upcomingTitle);
+        _sidebarBody.Controls.Add(_upcomingEmpty);
+        _legend.Font = _small;
+
+        _results.Name = "SearchResults";
+        _results.AccessibleName = "Výsledky hledání";
+        _results.Padding = new(22, 10, 18, 10);
+        _resultsTitle.Name = "SearchResultsTitle";
+        _resultsTitle.AutoSize = true;
+        _resultsTitle.Font = _bold;
+        _resultsTitle.Margin = new(0, 0, 0, 8);
+        _resultsTitle.UseMnemonic = false;
+        _results.Controls.Add(_resultsTitle);
+        _search.TextChanged += (_, _) => { _searchDelay.Stop(); _searchDelay.Start(); };
+        _searchDelay.Tick += (_, _) => { _searchDelay.Stop(); RunSearch(); };
+    }
+
+    private void RefreshSidebar()
+    {
+        _month.Today = Today;
+        _month.ShownWeek = Week;
+        RefreshMonthMarks();
+        IReadOnlyList<CalendarNote> notes = CalendarQueries.Upcoming(_book.Document, Today);
+        _sidebarBody.SuspendLayout();
+        foreach (NoteItem old in _upcoming) { _sidebarBody.Controls.Remove(old); old.Dispose(); }
+        _upcoming.Clear();
+        foreach (CalendarNote note in notes)
+        {
+            var item = NewItem(note, UpcomingLabel(note), "Upcoming_" + note.Id.ToString("N"), _upcoming);
+            item.Activated += (_, _) =>
+            {
+                DateOnly day = note.From < Today ? Today : note.From;
+                Guid id = note.Id;
+                Post(() => { if (ShowWeek(IsoWeek.Of(day))) FocusNote(id, day); });
+            };
+            _sidebarBody.Controls.Add(item);
+        }
+        _upcomingEmpty.Visible = notes.Count == 0;
+        _sidebarBody.ResumeLayout(true);
+    }
+
+    private void RefreshMonthMarks()
+    {
+        _month.SetMarked(CalendarQueries.DaysWithNotes(_book.Document, _month.GridStart, _month.GridEnd));
+    }
+
+    private NoteItem NewItem(CalendarNote note, string date, string name, List<NoteItem> list)
+    {
+        var item = new NoteItem(note, date, name);
+        item.ApplyTheme(_tokens, _dark, _font, _small);
+        _tips.SetToolTip(item, note.Text + Environment.NewLine + NoteRules.Label(note.Kind) + " (" + KalendarPalette.Shape(note.Kind) + ") · " + date);
+        item.MoveRequested += (_, step) =>
+        {
+            int index = list.IndexOf(item) + step;
+            if (index >= 0 && index < list.Count) list[index].Focus();
+            else if (index < 0 && ReferenceEquals(list, _resultItems)) _search.Focus();
+        };
+        list.Add(item);
+        return item;
+    }
+
+    private string UpcomingLabel(CalendarNote note)
+    {
+        string Day(DateOnly d) => d == Today ? "dnes" : d == Today.AddDays(1) ? "zítra"
+            : DateText.Czech.DateTimeFormat.AbbreviatedDayNames[(int)d.DayOfWeek] + " " + DateText.Short(d);
+        if (!note.IsMultiDay) return Day(note.From);
+        if (note.From <= Today) return (note.From < Today ? "probíhá, " : "") + "do " + DateText.Short(note.To);
+        return DateText.NoteRange(note.From, note.To);
+    }
+
+    // ---- hledání -------------------------------------------------------------------------
+
+    internal ModuleSidebarStack ResultsView => _results;
+    internal IReadOnlyList<NoteItem> Results => _resultItems;
+    internal IReadOnlyList<NoteItem> Upcoming => _upcoming;
+    internal MiniMonth MonthView => _month;
+    internal KindLegend Legend => _legend;
+
+    /// <summary>Hledá okamžitě (bez prodlevy psaní). Prázdný dotaz vrátí zobrazení týdne.</summary>
+    internal void RunSearch()
+    {
+        _searchDelay.Stop();
+        string query = _search.Text;
+        foreach (NoteItem old in _resultItems) { _tips.SetToolTip(old, null); _results.Controls.Remove(old); old.Dispose(); }
+        _resultItems.Clear();
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            _results.Visible = false;
+            _days.Visible = true;
+            return;
+        }
+        IReadOnlyList<CalendarNote> found = CalendarQueries.Search(_book.Document, query);
+        _results.SuspendLayout();
+        _resultsTitle.Text = found.Count switch
+        {
+            0 => "Nic nenalezeno.",
+            1 => "Nalezena 1 poznámka",
+            < 5 => $"Nalezeny {found.Count} poznámky",
+            _ => $"Nalezeno {found.Count} poznámek",
+        } + (found.Count > MaxResults ? $", zobrazeno prvních {MaxResults}" : "");
+        foreach (CalendarNote note in found.Take(MaxResults))
+        {
+            string date = note.IsMultiDay ? DateText.Range(note.From, note.To)
+                : DateText.Czech.DateTimeFormat.AbbreviatedDayNames[(int)note.From.DayOfWeek] + " " + DateText.Full(note.From);
+            var item = NewItem(note, date, "Result_" + note.Id.ToString("N"), _resultItems);
+            item.Activated += (_, _) => { CalendarNote target = note; Post(() => OpenResult(target)); };
+            _results.Controls.Add(item);
+        }
+        _results.ResumeLayout(true);
+        _results.Visible = true;
+        _days.Visible = false;
+        _results.AutoScrollPosition = Point.Empty;
+    }
+
+    /// <summary>Otevře týden, ve kterém poznámka začíná, a zavře výsledky hledání.</summary>
+    internal bool OpenResult(CalendarNote note)
+    {
+        if (!TryCommit(continueNew: false)) return false;
+        _search.Text = "";
+        RunSearch();
+        if (!ShowWeek(IsoWeek.Of(note.From))) return false;
+        FocusNote(note.Id, note.From);
+        return true;
     }
 
     // ---- týdny ------------------------------------------------------------------------
 
     /// <summary>Přejde na týden. Rozepsaný text se nejdřív uloží; při chybě přechod neproběhne.</summary>
-    internal bool ShowWeek(IsoWeek week)
+    internal bool ShowWeek(IsoWeek week, DateOnly? selected = null)
     {
         if (!TryCommit(continueNew: false)) return false;
         Week = week;
+        DateOnly pick = selected is { } d && week.Monday <= d && d <= week.Sunday ? d
+            : week.Monday <= Today && Today <= week.Sunday ? Today : week.Monday;
+        _month.ShowMonth(pick, pick);
+        if (_results.Visible) { _search.Text = ""; RunSearch(); }
         Render();
         _days.AutoScrollPosition = Point.Empty;
         return true;
@@ -285,6 +457,7 @@ internal sealed class KalendarWorkspace : UserControl
         if (today == Today) return;
         Today = today;
         foreach (DayRow row in _rows) row.SetToday(row.Day == today);
+        RefreshSidebar();
     }
 
     // ---- zápis --------------------------------------------------------------------------
@@ -494,10 +667,19 @@ internal sealed class KalendarWorkspace : UserControl
         bool typing = ActiveLeaf() is TextBoxBase;
         switch (keyData)
         {
-            case Keys.PageUp or (Keys.Alt | Keys.Left): ShowWeek(Week.Previous); return true;
-            case Keys.PageDown or (Keys.Alt | Keys.Right): ShowWeek(Week.Next); return true;
+            // V malém měsíci mění Page Up a Page Down měsíc, ne týden.
+            case Keys.PageUp when !_month.Focused: ShowWeek(Week.Previous); return true;
+            case Keys.PageDown when !_month.Focused: ShowWeek(Week.Next); return true;
+            case Keys.Alt | Keys.Left: ShowWeek(Week.Previous); return true;
+            case Keys.Alt | Keys.Right: ShowWeek(Week.Next); return true;
             case (Keys.Control | Keys.Home) or (Keys.Alt | Keys.Home): ShowToday(); return true;
             case Keys.Control | Keys.F: _search.Focus(); _search.SelectAll(); return true;
+            case Keys.Escape when _search.Focused && _search.TextLength > 0: _search.Text = ""; RunSearch(); return true;
+            case Keys.Enter or Keys.Down when _search.Focused && _search.TextLength > 0:
+                if (_searchDelay.Enabled) RunSearch();
+                if (_resultItems.Count == 0) return true;
+                if (keyData == Keys.Enter) OpenResult(_resultItems[0].Note); else _resultItems[0].Focus();
+                return true;
             case Keys.Control | Keys.Z when !typing && _book.Undoable != null: Undo(); return true;
         }
         return base.ProcessCmdKey(ref msg, keyData);
@@ -557,6 +739,15 @@ internal sealed class KalendarWorkspace : UserControl
         _menu.Renderer = new MenuRenderer(_tokens, accent);
         foreach (ToolStripItem item in _menu.Items) { item.BackColor = _tokens.Raised; item.ForeColor = _tokens.Text; }
         foreach (DayRow row in _rows) row.ApplyTheme(_tokens, _dark);
+        _month.ApplyTheme(_tokens, _dark);
+        _legend.ApplyTheme(_tokens, _dark, _small);
+        _sidebarBody.BackColor = _tokens.Panel;
+        _upcomingTitle.ForeColor = _tokens.Text;
+        _upcomingEmpty.ForeColor = _tokens.Muted;
+        foreach (NoteItem item in _upcoming) item.ApplyTheme(_tokens, _dark, _font, _small);
+        _results.BackColor = _tokens.Canvas;
+        _resultsTitle.ForeColor = _tokens.Text;
+        foreach (NoteItem item in _resultItems) item.ApplyTheme(_tokens, _dark, _font, _small);
     }
 
     protected override void OnVisibleChanged(EventArgs e)
@@ -564,6 +755,12 @@ internal sealed class KalendarWorkspace : UserControl
         base.OnVisibleChanged(e);
         // Návrat Domů skryje modul: neprázdný text se uloží. Při chybě zůstane v editoru.
         if (!Visible && _editor.Active && !_stopping) TryCommit(continueNew: false);
+        // Při otevření modulu patří fokus dnešnímu dni, ne prvnímu prvku v pořadí tabulátoru.
+        if (Visible && !_stopping) Post(() =>
+        {
+            if (!Visible || _editor.Active || ContainsFocus && ActiveLeaf() is not MiniMonth) return;
+            (_rows.FirstOrDefault(r => r.Day == Today) ?? _rows.FirstOrDefault())?.Focus();
+        });
     }
 
     /// <summary>
@@ -610,7 +807,7 @@ internal sealed class KalendarWorkspace : UserControl
     {
         if (disposing)
         {
-            _clock.Dispose(); _undoTimer.Dispose(); _tips.Dispose(); _menu.Dispose();
+            _clock.Dispose(); _undoTimer.Dispose(); _searchDelay.Dispose(); _tips.Dispose(); _menu.Dispose();
             if (_editor.Parent == null) _editor.Dispose();
         }
         base.Dispose(disposing);

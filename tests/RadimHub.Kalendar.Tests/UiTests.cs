@@ -10,7 +10,7 @@ using RadimHub.Modules.Kalendar.UI;
 /// Blok 2: týden a poznámky ve skutečném okně WinForms. Vyžaduje interaktivní relaci Windows.
 /// Klávesy jdou cestou smyčky zpráv: PreProcessMessage a poté WM_KEYDOWN do okna prvku.
 /// </summary>
-internal static class UiTests
+internal static partial class UiTests
 {
     // Středa 2. 12. 2026, týden 49. Čas je v UTC, místní pásmo testu je také UTC.
     private static readonly DateTimeOffset Start = new(2026, 12, 2, 9, 0, 0, TimeSpan.Zero);
@@ -32,6 +32,7 @@ internal static class UiTests
         run("UI: closing saves draft or offers copy without exception", Shutdown);
         run("UI: day grows with notes, weekend rows are lower, holiday shown", Layout);
         run("UI: marker and text contrast on rows, hover and selection", Contrast);
+        RegisterOverview(run);
         if (screenshots != null) run("UI: screenshots in both themes", () => Screenshots(screenshots));
     }
 
@@ -552,6 +553,7 @@ internal static class UiTests
             Capture(host.Form, Path.Combine(directory, $"narrow-edit-{theme}.png"));
             Key(Keys.Escape);
         }
+        OverviewScreenshots(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(directory))!, "block3"));
     }
 
     private static void Capture(Form form, string path)

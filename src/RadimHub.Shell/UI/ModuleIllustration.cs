@@ -17,6 +17,7 @@ internal static class ModuleIllustration
         ModuleArtwork.Connections => ModuleMotif.Connections,
         ModuleArtwork.ImageLayers => ModuleMotif.ImageLayers,
         ModuleArtwork.XmlDocument => ModuleMotif.XmlDocument,
+        ModuleArtwork.DeskCalendar => ModuleMotif.DeskCalendar,
         _ => ModuleMotif.Workspace
     };
 }

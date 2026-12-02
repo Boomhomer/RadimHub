@@ -2,7 +2,7 @@ using System.Text;
 using RadimHub.Modules.Kalendar.Data;
 
 /// <summary>Blok 1: data, ukládání, týdny a svátky. Všechna data jsou smyšlená.</summary>
-internal static class DataTests
+internal static partial class DataTests
 {
     private static readonly DateOnly Day = new(2026, 12, 2);
 
@@ -26,6 +26,7 @@ internal static class DataTests
         run("Calendar: leap years and 366-day ranges", LeapYears);
         run("Calendar: Easter and all 13 Czech public holidays", Holidays);
         run("Data: multi-day note spans week and year boundary once", MultiDay);
+        RegisterQueries(run);
     }
 
     private static (CalendarBook Book, CalendarStore Store, ManualTime Time) Open(TempFolder temp, ManualTime? time = null)

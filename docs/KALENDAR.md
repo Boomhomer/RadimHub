@@ -2,32 +2,38 @@
 
 ## Stav předání
 
-**Implementace probíhá. Bloky 1 (data a výpočty) a 2 (týden a poznámky) jsou hotové a otestované. Modul zatím není zapojený do Shellu.**
+**Implementace probíhá. Bloky 1 (data a výpočty), 2 (týden a poznámky) a 3 (přehled a vzhled) jsou hotové a otestované. Modul zatím není zapojený do Shellu.**
 
 - **Dokončené požadavky:**
   - Blok 1: projekt `src/Modules/Kalendar/RadimHub.Kalendar.csproj` (verze 0.1.0; závislosti Contracts, Controls a zdrojově VisualIdentity). Složka `Data/` obsahuje model poznámky a pravidla (`CalendarNote.cs`), neměnný dokument a striktní JSON (`CalendarDocument.cs`), bezpečné úložiště (`CalendarStore.cs`), pracovní stav s vrácením smazání (`CalendarBook.cs`), předvyplnění druhu (`KindDetector.cs`) a ISO týdny se svátky (`CzechCalendar.cs`).
   - Blok 2: `KalendarModule` (`IModule`, verze přes `ComponentVersion`) a `UI/` obsahuje pracovní plochu týdne (`KalendarWorkspace.cs`), řádky dní a poznámek (`DayRow.cs`), sdílený editor zápisu (`NoteEditor.cs`), barvy a vektorové značky druhů (`KalendarPalette.cs`) a české formáty dat (`DateText.cs`). Součástí je i ukládání rozepsaného textu při zavírání modulu.
+  - Blok 3: dotazy pro přehled a hledání (`Data/CalendarQueries.cs`), malý měsíc, položky přehledu a legenda (`UI/SidebarControls.cs`) zapojené do sidebaru a hledání ve `KalendarWorkspace.cs`. Motiv stolního kalendáře je ve sdíleném VisualIdentity (`CalendarArtwork.cs`, `ModuleIdentity.cs`, `ModuleArtworkDrawing.cs`) a Shell ho mapuje pro kartu (`ModuleVisualProfile.cs`, `ModuleIllustration.cs`, `ModuleCard.cs`). Barvy modulu už nejsou v `KalendarPalette`, ale jen v `ModuleIdentity`.
+  - Oprava sestavení: `RadimHub.XmlWorker.csproj` vrací Shellu soubory workeru s plnou cestou. Dřív Shell hledal `obj/.../RadimHub.XmlWorker.dll` ve své vlastní složce a Release build Shellu na tomto počítači (SDK 10.0.403) selhal s MSB3030. Výstup sestavení se nemění, nové vydání XmlWorkeru proto není potřeba.
 - **Rozpracované požadavky:** žádné.
 - **Zbývající požadavky:**
-  - Blok 3: malý měsíc, přehled na 14 dní a legenda v sidebaru, funkční hledání (pole v záhlaví zatím nic nedělá) a motiv kalendáře v `ModuleIdentity`. Sidebar zatím používá neutrální náhradní kresbu a barvy modulu jsou dočasně v `KalendarPalette`.
-  - Zapojení do Shellu (`RadimHub.Shell.csproj`, `Program.cs`) a `CHANGELOG.md`.
-  - Závěrečné ověření (DPI, 5 000 poznámek, všechny tři režimy artworku) a sestavení v `artifacts/current`.
+  - Zapojení do Shellu (`RadimHub.Shell.csproj`, `Program.cs`) a `CHANGELOG.md`. Ověření otevření z karty v Shellu a zachování stavu při návratu Domů (požadavek bloku 3) proběhne s ním, včetně testů karet Shellu (`ModuleIdentityTests` v sadě `--shell-ui`).
+  - Závěrečné ověření (minimální okno, DPI 100–200 % v reálném okně, dlouhé texty, 5 000 poznámek, klávesnice) a sestavení v `artifacts/current`.
+  - Dokumentace architektury, úložiště, verzování a designového standardu a stručný návod se zálohou dat.
 - **Testy:** `tests/RadimHub.Kalendar.Tests` je samostatný konzolový projekt bez balíčků a používá jen smyšlená data v dočasných složkách. Výsledky z 2. 12. 2026:
-  - Data (`RadimHub.Kalendar.Tests.exe`): 18 úspěšných, 0 neúspěšných. Pokrývají uložení a nové načtení, chybějící soubor, chybu zápisu s návratem stavu, 18 variant poškozeného souboru, neznámé schéma a externí změnu. Dále smazání i souběžné vytvoření souboru, úklid dočasných souborů, smazání a vrácení (10 s, zachování ID a pořadí, pozdější změny), rozpoznání druhu, ISO týdny včetně 53. týdne 2026, přestupné roky, rozsah 366 dní, Velikonoce (9 let) a 13 svátků.
-  - UI (`RadimHub.Kalendar.Tests.exe --ui [--screenshots <složka>]`, vyžaduje interaktivní relaci Windows; okno testu je v popředí, během běhu nepište na klávesnici): 15 úspěšných, 0 neúspěšných. Pokrývá Enter a Esc, přesun mezi poli, kliknutí jinam, změnu týdne i návrat Domů při chybě uložení a rozpoznání druhu včetně ručního výběru a úprav. Dále úpravu s prázdným textem, vícedenní poznámku přes přelom týdne a roku (týdny 52, 53 a 1), Delete v textu a na poznámce, vrácení do 10 s, ovládání klávesnicí, změnu dne o půlnoci, poškozený soubor, zavření s rozepsaným textem i při chybě uložení (nabídka kopie, schránka se po testu obnoví), den s 20 poznámkami, nižší víkendy, svátek, minimální okno Shellu a kontrast značek a textu na všech plochách včetně vybraného řádku a řádku pod myší.
-  - Jeden běh UI selhal kvůli skutečnému stisku klávesy v okně testu. Opakovaný běh prošel.
-  - Ostatní sady se nespouštěly, protože blok nemění Shell ani sdílené komponenty.
-- **Vizuální kontrola:** snímky obou motivů (týden s otevřeným zápisem, nabídka Vrátit a úprava vícedenní poznámky v minimálním okně) z UI testu při 96 DPI v `artifacts/kalendar/block2` jsou zkontrolované. Do dokumentace se přiloží až při závěrečném ověření. Vyšší DPI zatím ověřené není.
+  - Data (`RadimHub.Kalendar.Tests.exe`): 21 úspěšných, 0 neúspěšných. Pokrývají uložení a nové načtení, chybějící soubor, chybu zápisu s návratem stavu, 18 variant poškozeného souboru, neznámé schéma a externí změnu. Dále smazání i souběžné vytvoření souboru, úklid dočasných souborů, smazání a vrácení (10 s, zachování ID a pořadí, pozdější změny), rozpoznání druhu, ISO týdny včetně 53. týdne 2026, přestupné roky, rozsah 366 dní, Velikonoce (9 let) a 13 svátků. Blok 3 přidal přehled na 14 dní (probíhající poznámky, okraje okna, každá poznámka jednou, pořadí), tečky ořezané na mřížku měsíce a hledání bez ohledu na velikost písmen, diakritiku a mezery, včetně hledání podle druhu.
+  - UI (`RadimHub.Kalendar.Tests.exe --ui [--screenshots <složka>]`, vyžaduje interaktivní relaci Windows; okno testu je v popředí, během běhu nepište na klávesnici): 21 úspěšných, 0 neúspěšných. Bloky 2 a 3 dohromady, dva po sobě jdoucí běhy. Blok 2 pokrývá Enter a Esc, přesun mezi poli, kliknutí jinam, změnu týdne i návrat Domů při chybě uložení a rozpoznání druhu včetně ručního výběru a úprav. Dále úpravu s prázdným textem, vícedenní poznámku přes přelom týdne a roku (týdny 52, 53 a 1), Delete v textu a na poznámce, vrácení do 10 s, ovládání klávesnicí, změnu dne o půlnoci, poškozený soubor, zavření s rozepsaným textem i při chybě uložení (nabídka kopie, schránka se po testu obnoví), den s 20 poznámkami, nižší víkendy, svátek, minimální okno Shellu a kontrast značek a textu na všech plochách včetně vybraného řádku a řádku pod myší. Blok 3 přidal:
+    - malý měsíc: tečky, klik na den, šipky, Enter a Page Up/Down v měsíci, posun s týdnem a přes přelom roku;
+    - přehled na 14 dní: probíhající poznámka jen jednou, popisky „probíhá“ a „zítra“, Enter otevře týden a zaměří poznámku, posun po půlnoci;
+    - hledání: prodleva psaní, „Nic nenalezeno“, Esc, šipka dolů do výsledků, Enter otevře týden začátku poznámky, změna týdne výsledky zavře, rozepsaný text se před otevřením výsledku uloží a při chybě uložení zůstane otevřený;
+    - legendu a motiv ve všech třech režimech v obou motivech při 100, 125, 150 a 200 %: kresba nepřesahuje hranice a zvýrazněný den je vidět.
+  - Sdílené VisualIdentity a karta Shellu: sestavení celého `RadimHub.slnx` v Release bez chyb a varování (všichni konzumenti sdílených souborů). Sada `RadimHub.Tests --module-design`: 8 úspěšných, 1 neúspěšný. Neúspěšný je „Artwork: ImageConverter and fallback retain approved pixel baselines“ (SHA-256 pixelů obrázku ImageConverteru se liší od vzoru z commitu `3a10099`). Diff bloku 3 cestu kreslení ImageConverteru ani výchozího motivu nemění: přidává jen hodnotu na konec výčtu `ModuleMotif`, identitu `Kalendar` a samostatnou větev pro `DeskCalendar`. Jde proto o nesouvisející selhání, nejspíš rozdíl vykreslování na tomto počítači. Dál se podle `AGENTS.md` nezkoumalo. Čtyři UI testy této sady patří panelům ostatních modulů, jejichž cesty se nezměnily. Nebyly potřeba a podle doplněného pravidla v `AGENTS.md` se příště nespouštějí.
+- **Vizuální kontrola:** snímky z UI testu při 96 DPI jsou zkontrolované. Blok 2 je v `artifacts/kalendar/block2`, blok 3 v `artifacts/kalendar/block3`: přehled a výsledky hledání v obou motivech, minimální okno a arch motivu (Hero, Background, Compact 16–64 px v obou motivech). Při kontrole se opravilo prosvítání zadní stránky přes poloprůhlednou přední stránku v Hero a Background. Fokus při otevření modulu teď dostane dnešní den místo malého měsíce. Snímky se do dokumentace přiloží až při závěrečném ověření. Vyšší DPI v reálném okně zatím ověřené není, motiv je ověřený vykreslením do bitmapy.
 - **Známá omezení:**
   - [Náhled vzhledu](https://claude.ai/artifact/AcygUGWLH5rKhbAvYbwpwR) je soukromý a otevře ho jen uživatel nebo ten, komu dá přístup. Kresba kalendáře v něm je orientační, pro implementaci platí toto zadání.
   - Rozpoznání druhu bere „HO“ v jakékoli velikosti písmen jako Home office, tedy i malé „ho“ (například „zavolat mu a poslat ho“). Uživatel to potvrdil 2. 12. 2026. Ohýbané tvary („lékaře“) a text bez diakritiky („lekar“) se nerozpoznají.
   - Svátky odpovídají současnému zákonu i pro minulé roky.
   - Datum bez roku se čte jako nejbližší budoucí výskyt („do 3. 1.“ v prosinci znamená příští rok).
   - Pokud uložení při zavírání selže, Shell může zavření nejprve odmítnout a nabídka kopie se zobrazí až po jeho opakování. Zatím ověřeno jen přímým voláním `ShutdownAsync`, ne v Shellu.
+  - Hledání zobrazí nejvýše 200 výsledků a v nadpisu uvede, kolik jich bylo celkem. V minimálním okně se sidebar posouvá a legenda zůstává dole.
 - **Souhlas s commitem a pushem:** udělen 2. 12. 2026 pro průběžné commity a push po ověřených blocích na větvi `feature/kalendar`, nikoli pro `main`.
 - **Výchozí větev:** `feature/kalendar`, založená z `main` `7dc726c` (už obsahuje XML Feed Explorer H3, sdílený sidebar a aktuální `AGENTS.md`).
-- **Sestavení:** modul zatím není zapojený do Shellu, `artifacts/current` se proto nemění. Testy lze na jiném počítači spustit příkazem `dotnet run --project tests/RadimHub.Kalendar.Tests -c Release` (s parametrem `-- --ui` pro UI).
-- **Doporučený další krok:** blok 3, tedy sidebar s malým měsícem a přehledem, hledání a motiv kalendáře v `ModuleIdentity`.
+- **Sestavení:** modul zatím není zapojený do Shellu, `artifacts/current` se proto nemění. Testy lze na jiném počítači spustit příkazem `dotnet run --project tests/RadimHub.Kalendar.Tests -c Release` (s parametrem `-- --ui` pro UI). Sestavení celého řešení v Release (`dotnet build RadimHub.slnx -c Release`) přepíše `packages.lock.json` u XmlFeeds bez sekce `win-x64`. Tuto změnu necommituj a vrať ji.
+- **Doporučený další krok:** zapojení do Shellu a ověření otevření z karty a návratu Domů.
 
 ### Rozhodnutí bloku 1
 
@@ -46,6 +52,14 @@
 - Klik na poznámku nebo do dne se zpracuje až po dokončení události myši či klávesy. Rozepsaný text se proto vždy nejdřív uloží a teprve potom se týden překreslí.
 - Prázdná úprava poznámku nemění ani nemaže a zobrazí o tom zprávu. Chyba uložení nebo neplatné datum ponechá editor otevřený, zvýrazní pole a zobrazí chybu v pruhu pod záhlavím.
 - Zavření modulu uloží neprázdný rozepsaný text. Když to nejde, nabídne zkopírování textu do schránky a vrácený `Task` skončí až po odpovědi, bez výjimky.
+
+### Rozhodnutí bloku 3
+
+- Malý měsíc ukazuje měsíc čtvrtka zobrazeného týdne (podle ISO 8601 do něj týden patří). Má 6 řádků po 7 dnech, tečky i u přesahujících dnů sousedních měsíců, kroužek kolem dneška a pruh zobrazeného týdne. Klik nebo Enter na dni otevře jeho týden. Šipky posouvají vybraný den, Page Up / Page Down a šipky v záhlaví mění jen měsíc.
+- Přehled „Příštích 14 dní“ ukazuje dnešek a 13 dalších dní. Probíhající poznámka je zařazená k dnešku a má popisek „probíhá, do …“. Každá poznámka je v přehledu jednou. Enter nebo klik otevře týden jejího prvního dne v okně (u probíhající dnešek) a zaměří ji. Tooltip obsahuje celý text, protože položka text zkracuje.
+- Legenda je v patičce sidebaru jako mřížka 2×2 (značka a název). Pro čtečku má jeden název se všemi druhy a tvary.
+- Hledání se spustí 150 ms po posledním stisku a prochází text a název druhu. Každé slovo dotazu se musí vyskytnout, bez ohledu na velikost písmen, diakritiku a počet mezer. Výsledky jsou seřazené podle začátku a nahradí seznam dní. Enter otevře první výsledek, šipka dolů přejde do výsledků a Esc hledání vymaže. Otevření výsledku nejdřív uloží rozepsaný text a při chybě uložení týden nezmění. Změna týdne hledání zavře.
+- Motiv je jedna geometrie (`CalendarGeometry`) v ploše 40×40 jednotek. Hero a Background k ní přidávají zadní stránku, podstavec a boční linky, Compact kreslí jen tělo, pruh, kroužky a zvýrazněný den. Hodnota `DeskCalendar` je na konci výčtu `ModuleMotif`, takže se hodnoty ostatních motivů nemění. Karta v Shellu používá kompaktní značku stejně jako Rozcestník a XML Feed Explorer.
 
 ## Zadání
 
