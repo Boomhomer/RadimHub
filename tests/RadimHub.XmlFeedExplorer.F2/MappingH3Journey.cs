@@ -62,7 +62,7 @@ public static partial class StartupHook
                 Check(workspace.VerticalScroll.Visible && primary.Text=="Ověřit mapování","scroll and verification are available");
                 Click(editor,"MappingConfirm");
                 var preview=Grid(editor,"MappingPreviewRows");
-                await Until(()=>preview.RowCount>=18 && primary.Text=="Potvrdit revizi","verification shows complete preview");
+                await Until(()=>preview.RowCount>=18 && primary.Text=="Uložit a indexovat","verification shows complete preview");
                 var viewport=workspace.RectangleToScreen(workspace.ClientRectangle);
                 Check(workspace.AutoScrollPosition.Y<0 && Rectangle.Intersect(viewport,preview.RectangleToScreen(preview.ClientRectangle)).Height>=95 &&
                     HasRow(preview,3,"24 měsíce") && preview.Rows.Cast<DataGridViewRow>().Any(r=>r.Cells[3].Value?.ToString()?.Contains(prefix+"B.jpg")==true),
@@ -83,17 +83,27 @@ public static partial class StartupHook
                 await Measure(editor,"resized-h3",verify:true);
                 Check(SavedRatio(horizontal)==44 && SavedRatio(vertical)==61,"splitters remain adjustable through resizing");
                 editor.Size=new(1366,768);
-                var accept=Answer("Potvrzení mapování",6);
+                var saveOnly=Find<Button>(editor,"MappingUseWithoutIndex");
+                Check(saveOnly.Visible && saveOnly.Enabled && catalog.GetUpdatePolicy(_feed).Definition.Mode==IndexMode.Structural,
+                    "verification alone leaves index policy");
+                var usage=Find<Label>(editor,"MappingIndexUsage");
+                var progress=Find<ProgressBar>(editor,"MappingIndexProgress");
+                bool sawProgress=false;
+                void Observe(object? sender,EventArgs e) { if(progress.Visible) sawProgress=true; }
+                progress.VisibleChanged+=Observe;
                 Click(editor,"MappingConfirm");
-                await accept;
-                await Until(()=>Find<Button>(editor,"MappingUseAndIndex").Visible,"index handoff offered");
-                Check(catalog.GetUpdatePolicy(_feed).Definition.Mode==IndexMode.Structural &&
-                    Find<Label>(editor,"MappingIndexUsage").Text.Contains("Structural"),"confirmation is separate from index policy");
-                await Capture(editor,"03-index-offer");
-                Click(editor,"MappingUseAndIndex");
+                await Until(()=>sawProgress && usage.Text.StartsWith("Indexuji revizi",StringComparison.Ordinal) ||
+                    usage.Text.StartsWith("Indexace dokončena",StringComparison.Ordinal),"editor shows indexing progress");
+                if(progress.Visible) await Capture(editor,"03-index-progress");
                 await Until(()=>catalog.GetUpdatePolicy(_feed).Definition.Mode==IndexMode.Semantic &&
                     catalog.UpdateHistory(_feed).Any(a=>a.Operation==UpdateOperation.Reindex && a.State==UpdateState.Current),
-                    "explicit handoff reindexes verified snapshot");
+                    "one-step save and index reindexes verified snapshot");
+                await Until(()=>usage.Text.StartsWith("Indexace dokončena",StringComparison.Ordinal) && !progress.Visible,
+                    "editor stays open and reports the result");
+                progress.VisibleChanged-=Observe;
+                Check(sawProgress && editor.Visible && primary.Text=="Ověřit mapování" && !primary.Enabled && !saveOnly.Visible,
+                    "progress was visible and nothing is left to do");
+                await Capture(editor,"03-index-result");
                 var semantic=catalog.UpdateHistory(_feed).First(a=>a.Operation==UpdateOperation.Reindex);
                 Check(semantic.Acquisition==snapshot && semantic.ResultGeneration!=structural.ResultGeneration,"same snapshot, new active generation");
                 Click(editor,"MappingCloseEditor");

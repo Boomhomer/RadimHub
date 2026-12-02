@@ -93,6 +93,13 @@ public static class MappingRules
         (path.Maximum > binding.Maximum || path.Minimum < Math.Max(binding.Minimum, binding.Required ? 1 : 0) ||
             (binding.Policy == Multiplicity.ExactlyOne && (path.Minimum != 1 || path.Maximum != 1)));
 
+    /// <summary>
+    /// Zda musí cesty vazby existovat v ověřovaném snapshotu. Volitelná pole se v něm vyskytovat nemusí,
+    /// protože feed je může uvádět jen u některých produktů nebo až v pozdějších dodávkách.
+    /// </summary>
+    public static bool RequiresObservedPaths(MappingField binding, IReadOnlyCollection<Guid> keys) =>
+        binding.Required || binding.Minimum > 0 || binding.Policy == Multiplicity.ExactlyOne || keys.Contains(binding.FieldId);
+
     public static IReadOnlyDictionary<Guid,string[]> Dependencies(MappingPlan plan) =>
         Compile(plan).GroupBy(s=>s.Owner).ToDictionary(g=>g.Key,g=>g.SelectMany(s=>
         {

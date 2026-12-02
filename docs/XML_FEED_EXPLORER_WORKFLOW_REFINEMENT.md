@@ -72,9 +72,53 @@ XML-08 je již hotové.
 - Vizuální kontrola: `docs/evidence/xml-feed-explorer-workflow-refinement/block1-combo-hover.png`.
 - Verze: při vydání odpovídá opravě `PATCH` u `RadimHub.Controls` (nyní 0.1.0).
 
+### Blok 2 – mapovací editor (dokončeno)
+
+- **Uložit a indexovat (XML-07).** Postup Ověřit mapování → Potvrdit revizi → potvrzovací dialog →
+  nabídka tří tlačítek nahradily dva kroky: **Ověřit mapování → Uložit a indexovat**. Druhý krok potvrdí
+  revizi, nastaví ji pro indexaci feedu a zařadí indexaci. Editor zůstane otevřený, ukazuje fázi
+  indexace a výsledek („Indexace dokončena · revize r1 je aktivní.“ nebo důvod selhání). Vedlejší akce
+  **Uložit bez indexace** revizi potvrdí a nastaví pro příští aktualizaci. U potvrzené revize, kterou
+  index ještě nepoužívá, nabízí editor **Indexovat** a lidsky popisuje stav místo technického řádku.
+  Samostatné „jen potvrdit bez nastavení indexace“ zaniklo; rozpracovanou práci drží „Uložit koncept“.
+  Tím se mění rozhodnutí UX-026/UX-028 z H3 (potvrzení oddělené od indexační politiky).
+- **Volitelná pole mimo snapshot (XML-05).** Nové sdílené pravidlo `MappingRules.RequiresObservedPaths`:
+  cesty povinných a klíčových vazeb a záznamová cesta musí ve snapshotu existovat, volitelné ne.
+  Platí v editoru i v `FeedCatalog.ConfirmEditorDraft`. Volitelná vazba má neutrální stav „Není ve
+  snapshotu“ s vysvětlením v nápovědě, povinná/klíčová červený „Chybí ve snapshotu“ a blokuje ověření
+  i indexaci.
+- **Snapshot a záznamová cesta (XML-03).** Výchozí je nejnovější snapshot (označený „Nejnovější“),
+  struktura se analyzuje automaticky. Stránkování je položkami seznamu („Starší snapshoty…“), tlačítko
+  „Analyzovat znovu“ se ukáže jen po zrušené nebo neúspěšné analýze. Hash zmizel z popisu snapshotu.
+  Záznamová cesta má jeden výběr s počtem záznamů; ruční zadání a jmenné prostory jsou v nabídce
+  „Další možnosti“.
+- **Hromadné přijetí návrhů.** „Přijmout jisté návrhy (N)“ přijme návrhy se skóre ≥ 85 % bez podobně
+  silné alternativy pro stejné pole. Nejisté návrhy zůstanou k ručnímu posouzení.
+- `ExplorerOperations.Enqueue` vrací kromě přijetí i dokončení pokusů, aby je editor mohl zobrazit;
+  `Queue` se chová beze změny.
+- Testy (nově naměřené, Release, sestavení celého `RadimHub.slnx` bez varování):
+  - `RadimHub.XmlFeeds.Tests workflow-mapping` (nový): volitelná vazba mimo snapshot se potvrdí
+    i zaindexuje, chybějící záznamová cesta se odmítne, pravidlo pro povinné/klíčové/ExactlyOne.
+  - Regrese změněného potvrzení revize: `h3-mapping`, `h3-index`, `f4`, `f41`, `f61`, `f62`, `h2` – vše
+    úspěšné. `g31` selhal na kontrole `PRAGMA user_version==11`; katalog má od H3 verzi 12
+    (`Catalog.cs`), změna migrace nemění → známé nesouvisející selhání.
+  - UI průchody ve skutečném Shellu (izolovaná syntetická data): H3 (Uložit a indexovat s průběhem,
+    editor zůstane otevřený), F4 (automatická analýza, hromadné přijetí, chybějící klíč blokuje
+    indexaci, Uložit bez indexace), F4.1 (zastaralý důkaz, Uložit bez indexace), F6.1, F6.2, G3.1
+    (editor otevřený z monitoru struktury vybere přesný snapshot) – vše úspěšné.
+  - F4.1 měl zastaralý krok mimo editor (sémantické schéma od H3 zakládá výchozí skupiny); test nově
+    vybírá importovanou skupinu.
+  - F6 (Polish): mapovací editor prošel, průchod pak selhal ve vyhledávání při čtení exportu ze schránky
+    („Root element is missing“). Vyhledávání změna nezasahuje → nesouvisející, dál nezkoumáno.
+- Vizuální kontrola: `block2-index-progress.png`, `block2-index-result.png`,
+  `block2-confident-suggestions.png`, `block2-missing-key-dark.png` v
+  `docs/evidence/xml-feed-explorer-workflow-refinement/`.
+- Verze: při vydání nová funkce → `MINOR` u XML Feed Exploreru, `PATCH` u `RadimHub.XmlFeeds`
+  a `RadimHub.XmlProcessing` (uvolněné pravidlo potvrzení).
+
 ### Celkově
 
-- Dokončeno: blok 1.
-- Zbývá: bloky 2–6.
+- Dokončeno: bloky 1 a 2.
+- Zbývá: bloky 3–6.
 - Sestavení pro `artifacts/current` se zatím neaktualizovalo; na jiném počítači stačí běžný build.
-- Doporučený další krok: blok 2 – mapování (Uložit a indexovat s průběhem, neblokující „Chybí cesta“).
+- Doporučený další krok: blok 3 – produktová karta s historií a hledání EAN.

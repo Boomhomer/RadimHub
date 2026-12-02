@@ -41,7 +41,8 @@ internal sealed partial class MappingEditor
         {
             var dependencies = MappingRules.Dependencies(new(_recordPath, _namespaces, [binding]))[binding.FieldId];
             if (_structure == null) return "Syntaxe platná";
-            if (dependencies.Any(p => !_paths.ContainsKey(p))) return "Chybí cesta";
+            if (dependencies.Any(p => !_paths.ContainsKey(p)))
+                return MappingRules.RequiresObservedPaths(binding, _keys) ? MissingRequiredPath : AbsentOptionalPath;
             if (binding.Parameters != null) return field?.Archived == true ? "Archivovaná kolekce" : "Namapováno";
             var observed = _paths[dependencies[0]];
             if (MappingRules.HasObservedCardinalityConflict(_recordPath, binding, observed)) return "Konflikt počtu";
@@ -55,6 +56,18 @@ internal sealed partial class MappingEditor
         }
         catch (Exception error) when (InvalidSyntax(error)) { return "Neplatný selektor"; }
     }
+
+    internal const string MissingRequiredPath = "Chybí ve snapshotu";
+    internal const string AbsentOptionalPath = "Není ve snapshotu";
+
+    /// <summary>Vysvětlení stavu vazby v bublině nápovědy.</summary>
+    private static string? StatusHint(string status) => status switch
+    {
+        MissingRequiredPath => "Povinné nebo klíčové pole se ve vybraném snapshotu nevyskytuje. Upravte selektor nebo vyberte jiný snapshot.",
+        AbsentOptionalPath => "Volitelné pole se ve vybraném snapshotu nevyskytuje. Mapování lze ověřit a uložit; " +
+            "hodnota se zaindexuje u produktů, které ji ve feedu uvádějí.",
+        _ => null
+    };
 
     private static bool InvalidSyntax(Exception error) =>
         error is XmlProcessingException or System.Xml.XmlException or ArgumentException;
@@ -73,8 +86,10 @@ internal sealed partial class MappingEditor
             {
                 var plan = Plan();
                 var dependencies = MappingRules.Dependencies(plan);
-                if (_structure != null && (!_paths.ContainsKey(_recordPath) ||
-                    dependencies.Values.SelectMany(p => p).Any(p => !_paths.ContainsKey(p)))) errors.Add("cesty k ověření");
+                // Volitelná pole se ve vybraném snapshotu vyskytovat nemusí, ověření neblokují.
+                if (_structure != null && !_paths.ContainsKey(_recordPath)) errors.Add("záznamová cesta chybí ve snapshotu");
+                else if (_structure != null && plan.Fields.Any(f => MappingRules.RequiresObservedPaths(f, _keys) &&
+                    dependencies[f.FieldId].Any(p => !_paths.ContainsKey(p)))) errors.Add("povinné pole chybí ve snapshotu");
                 var selectors = MappingRules.FieldPaths(plan);
                 var parameters = MappingRules.ParameterPaths(plan);
                 if (_structure != null && MappingRules.ValueBindings(plan).Any(b => _paths.TryGetValue(

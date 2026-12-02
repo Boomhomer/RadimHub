@@ -115,7 +115,7 @@ internal static class MappingPresentation
         "ProductParameterStorageBudget" => "Produktové parametry záznamu přesáhly limit uloženého objemu.",
         "MappingRecordKey" => "Klíč může obsahovat nejvýše osm různých namapovaných polí s jedinou výslednou hodnotou.",
         "MappingRequired" => "Doplňte vazby všech aktivních povinných polí.",
-        "MappingPathsAbsent" => "Některá cesta nebo podmínka ve zvoleném snapshotu chybí.",
+        "MappingPathsAbsent" => "Záznamová cesta nebo cesta povinného či klíčového pole ve zvoleném snapshotu chybí.",
         "MappingCardinalityConflict" => "Úplná struktura snapshotu dokládá konflikt násobnosti přímé vazby.",
         "MappingPrivateConfiguration" => "Konfigurace obsahuje soukromý jmenný prostor, síťovou adresu nebo souborovou cestu.",
         "MappingPreviewRequired" => "Před potvrzením spusťte úspěšný náhled.",

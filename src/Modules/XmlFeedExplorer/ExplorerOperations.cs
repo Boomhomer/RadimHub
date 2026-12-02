@@ -97,11 +97,18 @@ internal sealed class ExplorerOperations(ModuleContext context, CancellationToke
     public Task Change(string name, Action<UpdateScheduler> change) =>
         Run(name, (scheduler, _) => { change(scheduler); return Task.FromResult(true); });
 
-    public Task<int> Queue(FeedScope scope, UpdateOperation operation)
+    public Task<int> Queue(FeedScope scope, UpdateOperation operation) => Enqueue(scope, operation).Accepted;
+
+    /// <summary>
+    /// Zařadí aktualizace jako sledovanou úlohu Shellu. Accepted ohlásí počet přijatých požadavků,
+    /// Finished výsledky pokusů včetně neúspěšných, aby je mohl zobrazit i dialog, který práci spustil.
+    /// </summary>
+    internal (Task<int> Accepted, Task<UpdateAttempt[]> Finished) Enqueue(FeedScope scope, UpdateOperation operation)
     {
         lifetime.ThrowIfCancellationRequested();
         UpdateScheduler scheduler = Scheduler ?? throw new InvalidOperationException("CatalogNotReady");
         var accepted = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finished = new TaskCompletionSource<UpdateAttempt[]>(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
         Guid workId = context.Tasks.Start(XmlFeedExplorerModule.Id, "XML Feed Explorer · " + FeedText.Operation(operation), async (token, _) =>
         {
@@ -118,6 +125,7 @@ internal sealed class ExplorerOperations(ModuleContext context, CancellationToke
                         ticket.Completion.WaitAsync(cancellation.Token))).ConfigureAwait(false);
                 }
                 cancellation.Token.ThrowIfCancellationRequested();
+                finished.TrySetResult(results);
                 if (results.Any(a => a.State is UpdateState.Failed or UpdateState.Unavailable))
                     throw new InvalidOperationException("UpdateFailed");
                 if (results.Length > 0 && results.All(a => a.State == UpdateState.Canceled))
@@ -126,6 +134,7 @@ internal sealed class ExplorerOperations(ModuleContext context, CancellationToke
             catch (Exception) when (cancellation.IsCancellationRequested || token.IsCancellationRequested)
             {
                 accepted.TrySetCanceled(cancellation.Token);
+                finished.TrySetCanceled(cancellation.Token);
                 await MarkCanceled();
                 throw new OperationCanceledException(cancellation.Token);
             }
@@ -133,6 +142,7 @@ internal sealed class ExplorerOperations(ModuleContext context, CancellationToke
             {
                 var safe = new InvalidOperationException(FeedText.Error(error));
                 accepted.TrySetException(safe);
+                finished.TrySetException(safe);
                 throw safe;
             }
 
@@ -143,6 +153,9 @@ internal sealed class ExplorerOperations(ModuleContext context, CancellationToke
             }
         });
         started.SetResult(workId);
-        return accepted.Task;
+        // Volající, který dokončení nesleduje, nesmí nechat výjimku nepozorovanou.
+        _ = finished.Task.ContinueWith(static task => _ = task.Exception, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return (accepted.Task, finished.Task);
     }
 }

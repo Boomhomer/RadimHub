@@ -327,9 +327,7 @@ public static partial class StartupHook
                 Click(editor,"MappingRunPreview");
                 await Until(()=>Grid(editor,"MappingPreviewRows").RowCount==expected &&
                     Find<Button>(editor,"MappingConfirm").Enabled,"successful isolated preview");
-                var approve=Answer("Potvrzení mapování",6);
-                Click(editor,"MappingConfirm");
-                await approve;
+                Click(editor,"MappingUseWithoutIndex");
                 await Until(()=>catalog.Revisions(feed).Any(r=>r.Confirmed!=null),"confirmed unit mapping");
                 Click(editor,"MappingCloseEditor");
             }

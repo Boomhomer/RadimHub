@@ -236,13 +236,17 @@ public sealed partial class FeedCatalog
         var structure = Snapshot(s, structureId);
         var paths = structure.Paths.ToDictionary(p => p.Path.Canonical, StringComparer.Ordinal);
         var dependencies = MappingRules.Dependencies(revision.Plan);
-        if (revision.Plan.Fields.Length == 0 || dependencies.Values.SelectMany(p => p).Any(p => !paths.ContainsKey(p)))
+        // Záznamová cesta a cesty povinných a klíčových vazeb musí ve snapshotu existovat; volitelné ne.
+        if (revision.Plan.Fields.Length == 0 || !paths.ContainsKey(revision.Plan.RecordPath) ||
+            revision.Plan.Fields.Any(f => MappingRules.RequiresObservedPaths(f, keys) &&
+                dependencies[f.FieldId].Any(p => !paths.ContainsKey(p))))
             throw new InvalidDataException("MappingPathsAbsent");
         var fieldPaths=MappingRules.FieldPaths(revision.Plan);
         var parameterPaths=MappingRules.ParameterPaths(revision.Plan);
         foreach (var binding in MappingRules.ValueBindings(revision.Plan))
         {
-            var observed = paths[parameterPaths.TryGetValue(binding.FieldId,out var parameterPath)?parameterPath:fieldPaths[binding.FieldId]];
+            if (!paths.TryGetValue(parameterPaths.TryGetValue(binding.FieldId,out var parameterPath)?parameterPath:fieldPaths[binding.FieldId],
+                out var observed)) continue;
             if (MappingRules.HasObservedCardinalityConflict(revision.Plan.RecordPath, binding, observed))
                 throw new InvalidDataException("MappingCardinalityConflict");
         }
