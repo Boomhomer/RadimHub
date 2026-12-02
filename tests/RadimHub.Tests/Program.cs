@@ -7,6 +7,8 @@ using RadimHub.Shell;
 using RadimHub.Modules.Rozcestnik;
 using RadimHub.Modules.ImageConverter;
 
+// Both WinForms executable projects generate an internal ApplicationConfiguration.
+#pragma warning disable CS0436
 internal static class Program
 {
     private static int _passed, _failed;
@@ -170,6 +172,13 @@ internal static class Program
             int index = Array.IndexOf(args, "--screenshots");
             RozcestnikThemeTests.Register(Run, index >= 0 ? args[index + 1] : null);
             RozcestnikCardTests.Register(Run);
+        }
+        else if (args.Contains("--settings-ui"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            ShellUiTests.RegisterSettings(Run, index >= 0 ? args[index + 1] : null);
         }
         else if (args.Contains("--shell-ui"))
         {

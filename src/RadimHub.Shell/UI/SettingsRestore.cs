@@ -1,0 +1,310 @@
+using System.Security.Cryptography;
+using RadimHub.Backup;
+using RadimHub.Controls;
+using RadimHub.Restore;
+
+namespace RadimHub.Shell.UI;
+
+internal sealed class SettingsRestore : SettingsPage
+{
+    private readonly SettingsAdapters _adapters;
+    private readonly SettingsWork _work;
+    private readonly FluentTextBox _file, _from, _to, _decisionValue;
+    private readonly FluentComboBox _mode, _conflicts, _choices;
+    private readonly FlowLayoutPanel _components = new() { AutoSize = true, WrapContents = true, Margin = new(0, 0, 0, 8) };
+    private readonly List<PathRule> _rules = [];
+    private readonly Dictionary<ConflictKey, RestoreResolution> _decisions = [];
+    private readonly Label _status, _mapping;
+    private readonly FluentTextBox _preview;
+    private readonly FluentCheckBox _confirmed = new() { Name = "RestoreConfirmed", Text = "Potvrzuji tento konkrétní plán", AutoSize = true };
+    private readonly HubButton _verify, _planButton, _apply, _cancel, _resolve;
+    private readonly List<Control> _inputs = [];
+    private readonly Control[] _scope, _review, _resolution;
+    private byte[]? _input;
+    private RestorePlan? _plan;
+    private bool _sync;
+
+    internal SettingsRestore(SettingsAdapters adapters, SettingsWork work) : base("Obnovení dat")
+    {
+        _adapters = adapters;
+        _work = work;
+        _file = Field("RestoreFile", "Záložní soubor JSON");
+        _verify = Action("RestoreVerify", "Ověřit zálohu", Verify);
+        var browse = Action("RestoreBrowse", "Vybrat soubor…", () => _file.Text = SettingsFiles.Choose(this, false) ?? _file.Text);
+        Actions(browse, _verify);
+        _status = Note("Vyberte soubor a ověřte jeho integritu.", "RestoreStatus");
+        int scopeStart = Rows.Controls.Count;
+        Note("Komponenty k obnově");
+        Add(_components);
+        _mode = Choice("RestoreMode", "Režim obnovy");
+        _mode.Items.AddRange(["Bezpečné sloučení", "Nahrazení"]);
+        _mode.SelectedIndex = 0;
+        Add(_mode);
+        Note("Přemapování absolutních cest");
+        _from = Field("RestoreFrom", "Původní prefix");
+        _to = Field("RestoreTo", "Nový prefix");
+        var add = Action("RestoreRule", "Přidat přemapování", AddRule);
+        var clear = Action("RestoreClearRules", "Vymazat přemapování", () => { _rules.Clear(); MappingChanged(); });
+        Actions(add, clear);
+        _mapping = Note("Přemapování cest není zadané.");
+        _planButton = Button("RestorePreview", "Připravit náhled", PreviewPlan);
+        int reviewStart = Rows.Controls.Count;
+        _preview = new FluentTextBox { Name = "RestoreChanges", AccessibleName = "Náhled změn", Multiline = true,
+            ReadOnly = true, ScrollBars = ScrollBars.Vertical, Height = 108 };
+        Add(_preview);
+        int resolutionStart = Rows.Controls.Count;
+        _conflicts = Choice("RestoreConflict", "Konflikt");
+        _choices = Choice("RestoreChoice", "Řešení konfliktu");
+        Note("Konflikt a jeho řešení"); Add(_conflicts); Add(_choices);
+        _decisionValue = Field("RestoreDecisionValue", "Nový název, cesta nebo ID cíle podle zvoleného řešení");
+        _resolve = Button("RestoreResolve", "Potvrdit řešení a přepočítat", Resolve);
+        int resolutionEnd = Rows.Controls.Count;
+        Add(_confirmed);
+        _apply = Action("RestoreApply", "Provést obnovu", Apply);
+        _cancel = Action("RestoreCancel", "Zrušit operaci", work.Cancel);
+        Actions(_apply, _cancel);
+        _scope = Rows.Controls.Cast<Control>().Skip(scopeStart).Take(reviewStart - scopeStart).ToArray();
+        _review = Rows.Controls.Cast<Control>().Skip(reviewStart).Take(Rows.Controls.Count - reviewStart - 1).ToArray();
+        _resolution = Rows.Controls.Cast<Control>().Skip(resolutionStart).Take(resolutionEnd - resolutionStart).ToArray();
+        _inputs.AddRange([_file, browse, _mode, _from, _to, add, clear, _conflicts, _choices, _decisionValue]);
+        _file.TextChanged += (_, _) =>
+        {
+            _input = null;
+            foreach (Control control in _components.Controls.Cast<Control>().ToArray()) control.Dispose();
+            _decisions.Clear();
+            InvalidatePlan();
+            _status.Text = "Ověřte vybraný soubor.";
+        };
+        _mode.SelectedIndexChanged += (_, _) => { _decisions.Clear(); InvalidatePlan(); };
+        _from.TextChanged += (_, _) => { if (!_sync) InvalidatePlan(); };
+        _to.TextChanged += (_, _) => { if (!_sync) InvalidatePlan(); };
+        _conflicts.SelectedIndexChanged += (_, _) => SetChoices();
+        _confirmed.CheckedChanged += (_, _) => RefreshControls();
+        work.Changed += RefreshControls;
+        RefreshControls();
+    }
+
+    private async void Verify()
+    {
+        string path = _file.Text;
+        _input = null;
+        _decisions.Clear();
+        foreach (Control existing in _components.Controls.Cast<Control>().ToArray()) existing.Dispose();
+        InvalidatePlan();
+        _status.Text = "Ověřuji integritu souboru…";
+        try
+        {
+            var result = await _work.Run("Ověření zálohy", token =>
+            {
+                token.ThrowIfCancellationRequested();
+                byte[] bytes = SettingsFiles.ReadBounded(path, BackupLimits.DocumentBytes);
+                var document = _adapters.Backup.Validate(bytes);
+                token.ThrowIfCancellationRequested();
+                return Task.FromResult((bytes, document));
+            });
+            _input = result.bytes;
+            foreach (var component in result.document.Components)
+            {
+                bool supported = component.Status == BackupComponentStatus.Supported;
+                var check = new FluentCheckBox { Name = "RestoreComponent" + component.Id, Tag = component,
+                    Text = component.Id + (component.Status switch
+                    {
+                        BackupComponentStatus.UnknownComponent => " · neznámá komponenta",
+                        BackupComponentStatus.UnsupportedPayloadVersion => " · nepodporované schéma",
+                        _ => ""
+                    }), AutoSize = true, Enabled = supported, Checked = supported };
+                check.CheckedChanged += (_, _) => { _decisions.Clear(); InvalidatePlan(); };
+                _components.Controls.Add(check);
+                PaintTree(check, ShellPalette.For(BackColor.GetBrightness() < .5f ? RadimHub.Contracts.HubTheme.Dark : RadimHub.Contracts.HubTheme.Light));
+            }
+            _status.Text = "Integrita ověřena. Vyberte komponenty a režim obnovy.";
+        }
+        catch (OperationCanceledException) { _status.Text = "Ověřování bylo zrušeno."; }
+        catch (Exception error) when (SettingsFiles.IsExpected(error)) { _status.Text = "Záloha je neplatná, nečitelná nebo nekompatibilní."; }
+        RefreshControls();
+    }
+
+    private void AddRule()
+    {
+        try
+        {
+            var rule = new PathRule(new(_from.Text), new(_to.Text));
+            _ = new PathRemapper([.._rules, rule]);
+            _rules.Add(rule);
+            _sync = true;
+            try { _from.Clear(); _to.Clear(); }
+            finally { _sync = false; }
+            MappingChanged();
+        }
+        catch (ArgumentException) { _status.Text = "Zadejte dva platné absolutní prefixy bez duplicit."; }
+    }
+
+    private void MappingChanged()
+    {
+        _mapping.Text = _rules.Count == 0 ? "Přemapování cest není zadané." :
+            string.Join(Environment.NewLine, _rules.Select(rule => $"{rule.From} → {rule.To}"));
+        _decisions.Clear();
+        InvalidatePlan();
+    }
+
+    private void InvalidatePlan()
+    {
+        _plan = null;
+        _confirmed.Checked = false;
+        _preview.Clear();
+        _conflicts.Items.Clear();
+        SetChoices();
+        RefreshControls();
+    }
+
+    private string[] Selected() => _components.Controls.OfType<CheckBox>().Where(check => check.Checked &&
+        check.Tag is BackupComponent { Status: BackupComponentStatus.Supported })
+        .Select(check => ((BackupComponent)check.Tag!).Id).ToArray();
+
+    private async void PreviewPlan() => await BuildPlan();
+
+    private async Task BuildPlan()
+    {
+        if (_input is not { } input || _work.Busy || _work.Blocked) return;
+        string[] selection = Selected();
+        var mode = _mode.SelectedIndex == 1 ? RestoreMode.Replace : RestoreMode.Merge;
+        var choices = _decisions.Values.ToArray();
+        PathRule[] rules = _rules.ToArray();
+        InvalidatePlan();
+        _status.Text = "Připravuji náhled…";
+        try
+        {
+            _plan = await _work.Run("Náhled obnovy", token =>
+            {
+                token.ThrowIfCancellationRequested();
+                var plan = _adapters.Planner.Preview(input, selection, mode, choices, rules);
+                token.ThrowIfCancellationRequested();
+                return Task.FromResult(plan);
+            });
+            _preview.Text = string.Join(Environment.NewLine, _plan.Preview.SelectMany(section => section.Changes.Select(change =>
+                $"{section.ComponentId} · {ChangeName(change.Kind)} · {change.BeforeName ?? change.AfterName} · {change.ItemId:D}" +
+                (change.BeforeName != change.AfterName && change.BeforeName is not null && change.AfterName is not null ? $" → {change.AfterName}" : ""))));
+            if (_preview.TextLength == 0) _preview.Text = "Výběr neobsahuje žádné položky.";
+            _conflicts.Items.AddRange(_plan.Preview.SelectMany(item => item.Conflicts).Select(item => new ConflictOption(item)).ToArray());
+            if (_conflicts.Items.Count > 0) _conflicts.SelectedIndex = 0;
+            _status.Text = _plan.CanApply ? "Zkontrolujte náhled a potvrďte plán." : "Před obnovou vyřešte všechny konflikty.";
+        }
+        catch (OperationCanceledException) { _status.Text = "Příprava náhledu byla zrušena."; }
+        catch (Exception error) when (SettingsFiles.IsExpected(error)) { _status.Text = "Náhled nelze připravit. Zkontrolujte výběr a stav úložiště."; }
+        RefreshControls();
+    }
+
+    private static string ChangeName(RestoreChangeKind kind) => kind switch
+    {
+        RestoreChangeKind.Added => "Přidat", RestoreChangeKind.Changed => "Změnit",
+        RestoreChangeKind.Removed => "Odstranit", _ => "Zachovat"
+    };
+
+    private void SetChoices()
+    {
+        _choices.Items.Clear();
+        ChoiceOption[] options = (_conflicts.SelectedItem as ConflictOption)?.Conflict.Key.Kind switch
+        {
+            RestoreConflictKind.Identity => [new("Ponechat místní", RestoreChoice.KeepLocal), new("Použít importované", RestoreChoice.UseIncoming), new("Vytvořit kopii", RestoreChoice.CopyIncoming)],
+            RestoreConflictKind.Name when _mode.SelectedIndex == 0 => [new("Ponechat místní", RestoreChoice.KeepLocal), new("Přejmenovat importované", RestoreChoice.RenameIncoming)],
+            RestoreConflictKind.Name => [new("Přejmenovat importované", RestoreChoice.RenameIncoming)],
+            RestoreConflictKind.Reference => [new("Změnit cíl odkazu", RestoreChoice.RetargetReference)],
+            RestoreConflictKind.Path => [new("Přemapovat tuto položku", RestoreChoice.RemapItemPath)],
+            _ => []
+        };
+        _choices.Items.AddRange(options);
+        if (options.Length > 0) _choices.SelectedIndex = 0;
+    }
+
+    private async void Resolve()
+    {
+        if (_conflicts.SelectedItem is not ConflictOption conflict || _choices.SelectedItem is not ChoiceOption choice) return;
+        string value = _decisionValue.Text.Trim();
+        if ((choice.Choice is RestoreChoice.CopyIncoming or RestoreChoice.RenameIncoming) && value.Length == 0)
+        {
+            _status.Text = "Zadejte nový název.";
+            return;
+        }
+        try
+        {
+            var key = conflict.Conflict.Key;
+            _decisions[key] = choice.Choice switch
+            {
+                RestoreChoice.CopyIncoming => new(key, choice.Choice, Name: value, Id: Guid.NewGuid()),
+                RestoreChoice.RenameIncoming => new(key, choice.Choice, Name: value),
+                RestoreChoice.RetargetReference => new(key, choice.Choice, Id: Guid.Parse(value)),
+                RestoreChoice.RemapItemPath => new(key, choice.Choice, Path: new(value)),
+                _ => new(key, choice.Choice)
+            };
+            await BuildPlan();
+        }
+        catch (Exception error) when (error is FormatException or ArgumentException) { _status.Text = "Zadejte platnou hodnotu řešení konfliktu."; }
+    }
+
+    private async void Apply()
+    {
+        if (_plan is not { CanApply: true } plan || !_confirmed.Checked || _work.Busy || _work.Blocked) return;
+        string path = _file.Text;
+        InvalidatePlan();
+        _status.Text = "Probíhá obnova. Při zrušení vyčkám na bezpečné ukončení.";
+        try
+        {
+            var result = await _work.Run("Obnovení zálohy", token =>
+            {
+                token.ThrowIfCancellationRequested();
+                byte[] current = SettingsFiles.ReadBounded(path, BackupLimits.DocumentBytes);
+                if (Convert.ToHexString(SHA256.HashData(current)) != plan.BackupHash)
+                    throw new RestorePlanChangedException();
+                return Task.FromResult(_adapters.Restore.Apply(plan, plan.ConfirmationHash, token));
+            });
+            _work.Blocked = result.Outcome == RestoreOutcome.Blocked;
+            string outcome = result.Outcome switch
+            {
+                RestoreOutcome.Committed => "Committed · obnova dokončena.",
+                RestoreOutcome.RolledBack => "RolledBack · původní data byla obnovena.",
+                RestoreOutcome.Blocked => "Blocked · další zápisy jsou zablokované. Bod návratu zůstal zachován.",
+                _ => "Operace nevytvořila změny."
+            };
+            Report(outcome);
+        }
+        catch (RestorePlanChangedException) { _input = null; Report("Vstup nebo úložiště se změnilo. Ověřte soubor a vytvořte nový náhled."); }
+        catch (OperationCanceledException) { Report("Obnova byla bezpečně ukončena po zrušení."); }
+        catch (Exception error) when (SettingsFiles.IsExpected(error)) { Report("Obnovu nebylo možné zahájit."); }
+    }
+
+    private void Report(string message)
+    {
+        _work.Status = message;
+        _status.Text = message;
+        _work.Notify();
+    }
+
+    private void RefreshControls()
+    {
+        bool available = !_work.Busy && !_work.Blocked;
+        Rows.SuspendLayout();
+        try
+        {
+            foreach (Control row in _scope) row.Visible = _input is not null;
+            foreach (Control row in _review) row.Visible = _plan is not null && (!_resolution.Contains(row) || !_plan.CanApply);
+        }
+        finally { Rows.ResumeLayout(); }
+        if (_work.Busy && _work.Status.StartsWith("Čekám", StringComparison.Ordinal)) _status.Text = _work.Status;
+        foreach (Control input in _inputs) input.Enabled = available;
+        foreach (var item in _components.Controls.OfType<CheckBox>())
+            item.Enabled = available && _input is not null && item.Tag is BackupComponent { Status: BackupComponentStatus.Supported };
+        _verify.Enabled = available && !string.IsNullOrWhiteSpace(_file.Text);
+        _planButton.Enabled = available && _input is not null && Selected().Length > 0 && _from.TextLength == 0 && _to.TextLength == 0;
+        _resolve.Enabled = available && _conflicts.Items.Count > 0;
+        _confirmed.Enabled = available && _plan?.CanApply == true;
+        _apply.Enabled = _confirmed.Enabled && _confirmed.Checked;
+        _apply.Visible = _plan is not null;
+        _cancel.Enabled = _work.Busy;
+        _cancel.Visible = _work.Busy;
+    }
+
+    private sealed record ConflictOption(RestoreConflict Conflict)
+    { public override string ToString() => $"{Conflict.Key.TargetId} · {Conflict.Description} · {Conflict.Key.ItemId:D}"; }
+    private sealed record ChoiceOption(string Text, RestoreChoice Choice)
+    { public override string ToString() => Text; }
+}

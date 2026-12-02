@@ -1,0 +1,276 @@
+using RadimHub.Backup;
+using RadimHub.Contracts;
+using RadimHub.Controls;
+using RadimHub.Core;
+using RadimHub.Profiles;
+using RadimHub.Restore;
+
+namespace RadimHub.Shell.UI;
+
+internal sealed record SettingsProfileData(string Text);
+internal sealed record SettingsFamily(string ModuleId, string Name, ProfileStore<SettingsProfileData> Store)
+{
+    public override string ToString() => Name;
+}
+
+// Supplied only by an isolated test host in SPB-06.
+internal sealed record SettingsAdapters(IReadOnlyList<SettingsFamily> Families, BackupEngine Backup,
+    IReadOnlyList<string> Components, AutomaticBackups Schedule, RestorePlanner Planner, RestoreCoordinator Restore);
+
+internal sealed class SettingsWorkspace : UserControl
+{
+    private static readonly string[] Sections = ["Obecné", "Vzhled", "Moduly", "Profily", "Zálohování", "Úložiště", "Diagnostika", "O aplikaci"];
+    private readonly Panel _pages = new() { Dock = DockStyle.Fill };
+    private readonly HubButton[] _navigation;
+    private readonly Control[] _content;
+    private readonly FluentComboBox _themes = SettingsPage.Choice("SettingsTheme", "Barevný motiv");
+    private readonly SettingsProfiles? _profiles;
+    private readonly SettingsWork _work;
+    private readonly Label _diagnostics;
+    private HubTheme _theme;
+    private int _section;
+
+    internal SettingsWorkspace(IReadOnlyList<ModuleInfo> modules, TaskService tasks, SettingsAdapters? adapters, Action<HubTheme> changeTheme)
+    {
+        Name = "SettingsWorkspace";
+        AutoScaleDimensions = new(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+        layout.ColumnStyles.Add(new(SizeType.Absolute, 182));
+        layout.ColumnStyles.Add(new(SizeType.Percent, 100));
+        var sidebar = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
+        var menu = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new(12) };
+        menu.ColumnStyles.Add(new(SizeType.Percent, 100));
+        _navigation = Sections.Select((section, index) =>
+        {
+            var button = SettingsPage.Action("SettingsSection" + index, section, () => SelectSection(index));
+            button.Dock = DockStyle.Top;
+            button.Height = 34;
+            button.Margin = new(0, 0, 0, 5);
+            menu.Controls.Add(button);
+            return button;
+        }).ToArray();
+        menu.PreviewKeyDown += (_, e) => { if (e.KeyCode is Keys.Up or Keys.Down) e.IsInputKey = true; };
+        for (int i = 0; i < _navigation.Length; i++)
+        {
+            int current = i;
+            _navigation[i].PreviewKeyDown += (_, e) => { if (e.KeyCode is Keys.Up or Keys.Down) e.IsInputKey = true; };
+            _navigation[i].KeyDown += (_, e) =>
+            {
+                if (e.KeyCode is not (Keys.Up or Keys.Down)) return;
+                int next = (current + (e.KeyCode == Keys.Up ? -1 : 1) + _navigation.Length) % _navigation.Length;
+                _navigation[next].Focus();
+                e.Handled = true;
+            };
+        }
+        sidebar.Controls.Add(menu);
+        layout.Controls.Add(sidebar, 0, 0);
+        layout.Controls.Add(_pages, 1, 0);
+        Controls.Add(layout);
+
+        _work = new(tasks);
+        var general = new SettingsPage(Sections[0]);
+        general.Note("RadimHub otevírá přehled modulů. Nastavení můžete otevřít i během práce v modulu.");
+        if (adapters is not null) general.Note("Izolovaný testovací host používá syntetická data.");
+        var appearance = new SettingsPage(Sections[1]);
+        appearance.Note("Barevný motiv");
+        _themes.Items.AddRange(["Tmavý", "Světlý"]);
+        appearance.Add(_themes);
+        appearance.Button("SettingsApplyTheme", "Použít motiv", () => changeTheme((HubTheme)_themes.SelectedIndex));
+        var moduleList = new SettingsPage(Sections[2]);
+        foreach (var module in modules)
+            moduleList.Note($"{module.Name}  ·  {module.Version}\r\n{module.Description}", "SettingsModule" + module.Id);
+
+        if (adapters is not null) _profiles = new(modules, adapters.Families, _work);
+        var storage = new SettingsPage(Sections[5]);
+        storage.Note("Shell · místní nastavení");
+        storage.Note(adapters is null ? "Přehled úložišť modulů zatím není integrovaný." :
+            "Modulová data, místní zálohy i interní bod návratu používají izolovaná testovací úložiště.");
+        var diagnostics = new SettingsPage(Sections[6]);
+        _diagnostics = diagnostics.Note(adapters is null ? "Zálohování a zotavení zatím nejsou integrované." :
+            "Testovací zálohování a zotavení jsou připravené.", "SettingsDiagnostics");
+        if (adapters is not null) _work.Changed += UpdateDiagnostics;
+        var about = new SettingsPage(Sections[7]);
+        about.Note(AboutDialog.VersionDetails(modules), "SettingsAboutVersions");
+        _content = [general, appearance, moduleList,
+            (SettingsPage?)_profiles ?? Unavailable(Sections[3], "Správa pracovních profilů modulů zatím není integrovaná."),
+            adapters is null ? Unavailable(Sections[4], "Zálohování a obnovení dat modulů zatím nejsou integrované.")
+                : new SettingsBackups(adapters, _work),
+            storage, diagnostics, about];
+        foreach (var page in _content)
+        {
+            page.Dock = DockStyle.Fill;
+            page.Visible = false;
+            _pages.Controls.Add(page);
+        }
+        ShowSection(0);
+    }
+
+    private static SettingsPage Unavailable(string title, string text)
+    {
+        var page = new SettingsPage(title);
+        page.Note(text, "SettingsUnavailable");
+        return page;
+    }
+
+    internal void FocusNavigation() => _navigation[_section].Focus();
+    internal bool ConfirmDraft() => _profiles?.ConfirmDraft() ?? true;
+    internal bool CanLeave() => !_work.Busy && ConfirmDraft();
+
+    private void SelectSection(int index)
+    {
+        if (index == _section || (_section == 3 && !ConfirmDraft())) return;
+        ShowSection(index);
+    }
+
+    private void ShowSection(int index)
+    {
+        _section = index;
+        for (int i = 0; i < _content.Length; i++)
+        {
+            _content[i].Visible = i == index;
+            _navigation[i].Primary = i == index;
+            _navigation[i].Invalidate();
+        }
+        if (index == 1) _themes.SelectedIndex = (int)_theme;
+        if (index == 6 && _profiles is not null) UpdateDiagnostics();
+    }
+
+    private void UpdateDiagnostics() => _diagnostics.Text = _work.Blocked
+        ? "Zotavení je zablokované. Další zápisy jsou nedostupné." : _work.Status;
+
+    internal void ApplyTheme(HubTheme theme)
+    {
+        _theme = theme;
+        if (_section == 1) _themes.SelectedIndex = (int)theme;
+        SettingsPage.PaintTree(this, ShellPalette.For(theme));
+    }
+}
+
+internal class SettingsPage : UserControl
+{
+    protected readonly TableLayoutPanel Rows = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new(22, 16, 22, 16) };
+    private readonly Font _heading = new("Segoe UI", 18, FontStyle.Bold);
+    internal SettingsPage(string title)
+    {
+        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
+        Rows.ColumnStyles.Add(new(SizeType.Percent, 100));
+        scroll.Controls.Add(Rows);
+        Controls.Add(scroll);
+        var heading = Note(title);
+        heading.Font = _heading;
+        heading.Margin = new(3, 0, 3, 12);
+        Rows.SizeChanged += (_, _) =>
+        {
+            foreach (Label label in Rows.Controls.OfType<Label>())
+                label.MaximumSize = new(Math.Max(30, Rows.ClientSize.Width - Rows.Padding.Horizontal - 12), 0);
+        };
+    }
+
+    internal void Add(Control control)
+    {
+        control.Dock = DockStyle.Top;
+        if (control is ComboBox choice)
+        {
+            // Keep the native combo inside the row when the outer page scrolls
+            // or when a later restore step reveals its controls.
+            var row = new Panel { Dock = DockStyle.Top, Height = choice.Height };
+            choice.SizeChanged += (_, _) => row.Height = choice.Height;
+            row.Controls.Add(choice);
+            Rows.Controls.Add(row);
+        }
+        else Rows.Controls.Add(control);
+    }
+
+    internal Label Note(string text, string? name = null)
+    {
+        var label = new Label { Text = text, AutoSize = true, Name = name ?? "", Margin = new(3, 4, 3, 7) };
+        Add(label);
+        return label;
+    }
+
+    internal static HubButton Action(string name, string text, Action run)
+    {
+        var button = new HubButton { Name = name, Text = text, AccessibleName = text, AutoSize = true,
+            MinimumSize = new(90, 34), Padding = new(8, 0, 8, 0) };
+        button.Click += (_, _) => run();
+        return button;
+    }
+
+    internal HubButton Button(string name, string text, Action run)
+    {
+        var button = Action(name, text, run);
+        Actions(button);
+        return button;
+    }
+
+    internal void Actions(params Control[] controls)
+    {
+        var row = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = new(0, 3, 0, 6) };
+        row.Controls.AddRange(controls);
+        Add(row);
+    }
+
+    internal FluentTextBox Field(string name, string caption)
+    {
+        Note(caption);
+        var field = new FluentTextBox { Name = name, AccessibleName = caption };
+        Add(field);
+        return field;
+    }
+
+    internal static FluentComboBox Choice(string name, string caption) =>
+        new() { Name = name, AccessibleName = caption, DropDownStyle = ComboBoxStyle.DropDownList };
+
+    internal static void PaintTree(Control control, ShellPalette palette)
+    {
+        control.BackColor = control is TextBoxBase or ComboBox or ListBox ? palette.Surface : palette.Canvas;
+        control.ForeColor = palette.Text;
+        if (control is HubButton button) button.Palette = palette;
+        else if (control is IAccentControl accent) accent.Accent = palette.Accent;
+        foreach (Control child in control.Controls) PaintTree(child, palette);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing) _heading.Dispose();
+    }
+}
+
+internal sealed class SettingsWork(TaskService tasks)
+{
+    private Guid? _job;
+    internal bool Busy => _job.HasValue;
+    internal bool Blocked { get; set; }
+    internal string Status { get; set; } = "Připraveno";
+    internal event Action? Changed;
+    internal void Notify() => Changed?.Invoke();
+
+    internal void Cancel()
+    {
+        if (_job is not Guid job || !tasks.Cancel(job)) return;
+        Status = "Čekám na bezpečné ukončení…";
+        Notify();
+    }
+
+    internal async Task<T> Run<T>(string title, Func<CancellationToken, Task<T>> operation)
+    {
+        if (Busy) throw new InvalidOperationException("Jiná operace nastavení právě probíhá.");
+        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _job = tasks.Start("Shell", title, async (token, _) =>
+        {
+            try { completion.SetResult(await operation(token).ConfigureAwait(false)); }
+            catch (Exception error)
+            {
+                completion.SetException(error);
+                if (error is OperationCanceledException && token.IsCancellationRequested) throw new OperationCanceledException(token);
+                throw new IOException("Operace nastavení se nezdařila.");
+            }
+        });
+        Status = title + "…";
+        Notify();
+        try { return await completion.Task; }
+        finally { _job = null; Notify(); }
+    }
+}

@@ -20,6 +20,9 @@ public sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 150 };
     private Icon _applicationIcon = BrandingAssets.CreateIcon(32);
     private HubTheme _theme;
+    private readonly SettingsAdapters? _settingsAdapters;
+    private SettingsWorkspace? _settings;
+    private Control? _previousFocus;
     private bool _closing;
     private bool _closeRetryRequested;
     private bool _shutdownRequested;
@@ -27,8 +30,12 @@ public sealed class MainForm : Form
     private bool _resourcesDisposed;
     public string? ActiveModuleId => _host.ActiveId;
     public MainForm(ModuleHost host, TaskService tasks, ShellSettingsStore settingsStore)
+        : this(host, tasks, settingsStore, null) { }
+
+    internal MainForm(ModuleHost host, TaskService tasks, ShellSettingsStore settingsStore, SettingsAdapters? settingsAdapters)
     {
         _host = host; _tasks = tasks; _settingsStore = settingsStore;
+        _settingsAdapters = settingsAdapters;
         _home = new HubHome(host.Available, OpenModule);
         _homeButton = _header.HomeButton; _status = _statusBar.StateLabel;
         _host.ActivationRequested += OpenModule;
@@ -46,7 +53,7 @@ public sealed class MainForm : Form
         _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
         _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        _homeButton.Click += (_, _) => ShowHome();
+        _homeButton.Click += (_, _) => { if (_settings?.Visible == true) LeaveSettings(); else ShowHome(); };
         _header.SettingsButton.Click += (_, _) => ShowSettings();
         _header.AboutButton.Click += (_, _) =>
         {
@@ -73,6 +80,7 @@ public sealed class MainForm : Form
     public void ShowHome()
     {
         if (_closing || _shutdownRequested) return;
+        if (_settings?.Visible == true && !LeaveSettings()) return;
         foreach (Control control in _workspace.Controls) control.Visible = false;
         _home.Visible = true; _home.BringToFront(); _host.Home(); _header.ShowModule(null);
         MinimumSize = new Size(840, 600);
@@ -80,6 +88,7 @@ public sealed class MainForm : Form
     public void OpenModule(string id)
     {
         if (_closing || _shutdownRequested) return;
+        if (_settings?.Visible == true && !LeaveSettings()) return;
         try
         {
             UserControl screen = _host.Open(id);
@@ -106,6 +115,7 @@ public sealed class MainForm : Form
         BackColor = _workspace.BackColor = _root.BackColor = palette.Canvas;
         ForeColor = palette.Text;
         _header.ApplyPalette(palette); _home.ApplyPalette(palette); _statusBar.ApplyPalette(palette);
+        _settings?.ApplyTheme(_theme);
         _host.ApplyTheme(_theme);
     }
     private void UpdateChromeScale()
@@ -117,7 +127,7 @@ public sealed class MainForm : Form
     {
         base.OnDpiChanged(e); UpdateChromeScale();
         UpdateBrandIcon();
-        if (_host.ActiveId is string id && !_shutdownRequested) OpenModule(id);
+        if (_settings?.Visible != true && _host.ActiveId is string id && !_shutdownRequested) OpenModule(id);
     }
     protected override void OnHandleCreated(EventArgs e)
     { base.OnHandleCreated(e); UpdateBrandIcon(); }
@@ -130,39 +140,57 @@ public sealed class MainForm : Form
     }
     private void ShowSettings()
     {
-        if (_shutdownRequested) return;
-        using var dialog = new Form { Text = "Nastavení RadimHubu", StartPosition = FormStartPosition.CenterParent,
-            ClientSize = new Size(440,252), Font = Font, AutoScaleMode = AutoScaleMode.Dpi,
-            FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false };
-        var choice = new FluentComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill,
-            AccessibleName = "Barevný motiv Shellu", TabIndex = 0 };
-        ShellPalette colors = ShellPalette.For(_theme);
-        dialog.BackColor = colors.Canvas; dialog.ForeColor = colors.Text;
-        choice.Accent = colors.Accent; choice.BackColor = colors.Surface; choice.ForeColor = colors.Text;
-        choice.Items.AddRange(["Tmavý motiv", "Světlý motiv"]); choice.SelectedIndex = (int)_theme;
-        var save = new HubButton { Text = "Použít", Primary = true, Palette = colors, BackColor = colors.Canvas,
-            DialogResult = DialogResult.OK, TabIndex = 1 };
-        var cancel = new HubButton { Text = "Zrušit", Palette = colors, BackColor = colors.Canvas,
-            DialogResult = DialogResult.Cancel, TabIndex = 2 };
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), RowCount = 4, ColumnCount = 1 };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        layout.Controls.Add(new Label { Text = "Vyberte vzhled prostředí RadimHubu.", AutoSize = true, ForeColor = colors.Muted }, 0, 0);
-        layout.Controls.Add(new Label { Text = "Barevný motiv", AutoSize = true }, 0, 1);
-        layout.Controls.Add(choice, 0, 2);
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
-        actions.Controls.Add(save); actions.Controls.Add(cancel); layout.Controls.Add(actions, 0, 3);
-        dialog.Controls.Add(layout); dialog.AcceptButton = save; dialog.CancelButton = cancel;
-        if (dialog.ShowDialog(this) == DialogResult.OK)
+        if (_closing || _shutdownRequested) return;
+        if (_settings?.Visible == true) { LeaveSettings(); return; }
+        _previousFocus = FocusedControl(this);
+        if (_settings is null)
         {
-            SetTheme((HubTheme)choice.SelectedIndex);
-            if (!_settingsStore.Save(CaptureSettings(), out string? error))
-                MessageBox.Show(this, error, "Nastavení nebylo uloženo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            _settings = new SettingsWorkspace(_host.Available, _tasks, _settingsAdapters, ChangeSettingsTheme) { Dock = DockStyle.Fill };
+            _workspace.Controls.Add(_settings);
         }
+        _settings.ApplyTheme(_theme);
+        _settings.Visible = true;
+        _settings.BringToFront();
+        foreach (Control control in _workspace.Controls)
+            if (control != _settings) control.Visible = false;
+        _homeButton.Text = "Zpět";
+        _homeButton.AccessibleName = "Zpět z nastavení";
+        _header.ShowSettings();
+        _settings.FocusNavigation();
     }
+
+    private void ChangeSettingsTheme(HubTheme theme)
+    {
+        SetTheme(theme);
+        if (!_settingsStore.Save(CaptureSettings(), out string? error))
+            MessageBox.Show(this, error, "Nastavení nebylo uloženo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
+    private bool LeaveSettings()
+    {
+        if (_settings?.Visible != true) return true;
+        if (!_settings.CanLeave()) return false;
+        _settings.Hide();
+        _homeButton.Text = "Domů";
+        _homeButton.AccessibleName = "Domů – výběr modulů";
+        if (_host.ActiveId is { } id) OpenModule(id);
+        else ShowHome();
+        if (_previousFocus is { CanFocus: true }) _previousFocus.Focus();
+        else _header.SettingsButton.Focus();
+        return true;
+    }
+
+    private static Control? FocusedControl(Control parent) =>
+        parent.Focused ? parent : parent.Controls.Cast<Control>().Where(control => control.ContainsFocus)
+            .Select(FocusedControl).FirstOrDefault();
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData != Keys.Escape || _settings?.Visible != true) return base.ProcessCmdKey(ref msg, keyData);
+        LeaveSettings();
+        return true;
+    }
+
     private ShellSettings CaptureSettings()
     {
         Rectangle bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
@@ -204,6 +232,7 @@ public sealed class MainForm : Form
         if (_canClose) return;
         e.Cancel = true;
         if (_closing) { _closeRetryRequested = true; return; }
+        if (!_shutdownRequested && _settings?.Visible == true && !_settings.ConfirmDraft()) return;
         _closing = true; Enabled = false; _timer.Stop(); _status.Text = "Ukončuji úlohy a moduly…";
         _shutdownRequested = true;
         bool stopped = false;

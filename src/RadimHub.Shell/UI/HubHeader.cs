@@ -34,6 +34,16 @@ public sealed class HubHeader : UserControl
         AccessibleName = module is null ? "RadimHub" : module.Name + ", verze " + module.Version;
         PerformLayout(); Invalidate();
     }
+    internal void ShowSettings()
+    {
+        _inModule = true;
+        HomeButton.Visible = _module.Visible = true;
+        _brand.Visible = _version.Visible = false;
+        _module.Text = AccessibleName = "Nastavení";
+        _tips.SetToolTip(_module, _module.Text);
+        PerformLayout();
+        Invalidate();
+    }
     public void ApplyPalette(ShellPalette palette)
     {
         _palette = palette; BackColor = palette.Chrome;

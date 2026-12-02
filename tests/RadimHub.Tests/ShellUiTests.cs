@@ -9,13 +9,13 @@ using RadimHub.Modules.Rozcestnik;
 using RadimHub.Shell;
 using RadimHub.Shell.UI;
 
-internal static class ShellUiTests
+internal static partial class ShellUiTests
 {
     public static void Register(Action<string, Action> run, string? screenshots = null)
     {
         run("UI: Shell cards and Home preserve real module state", Navigation);
         run("UI: Shell palettes switch without painting module controls", Themes);
-        run("UI: settings dialog confirms or cancels theme changes", Settings);
+        run("UI: settings workspace preserves module, focus, metadata and theme", Settings);
         run("UI: responsive cards wrap long text and many modules", Responsive);
         run("UI: minimum Shell keeps navigation and all cards reachable", Minimum);
         run("UI: Tab, Space and Enter activate accessible Shell buttons", Keyboard);
@@ -102,36 +102,6 @@ internal static class ShellUiTests
         }
         window.Close();
     }
-    private static void Settings() => WithShell((form, _, _, _) =>
-    {
-        form.SetTheme(HubTheme.Dark);
-        foreach (bool confirm in new[] { false, true })
-        {
-            Exception? failure = null; bool visited = false;
-            using var timer = new System.Windows.Forms.Timer { Interval = 20 };
-            timer.Tick += (_, _) =>
-            {
-                Form? dialog = Application.OpenForms.Cast<Form>().FirstOrDefault(window => window.Text == "Nastavení RadimHubu");
-                if (dialog is null) return;
-                timer.Stop();
-                try
-                {
-                    ComboBox choices = Descendants(dialog).OfType<ComboBox>().Single();
-                    choices.SelectedIndex = (int)HubTheme.Light;
-                    HubButton button = Descendants(dialog).OfType<HubButton>().Single(control =>
-                        control.DialogResult == (confirm ? DialogResult.OK : DialogResult.Cancel));
-                    Check(button.Visible && dialog.ClientRectangle.Contains(dialog.RectangleToClient(
-                        button.RectangleToScreen(button.ClientRectangle))), "Settings action clipped");
-                    visited = true; button.PerformClick();
-                }
-                catch (Exception exception) { failure = exception; dialog.DialogResult = DialogResult.Cancel; dialog.Close(); }
-            };
-            timer.Start(); Find<HubButton>(form, "ShellSettings").PerformClick(); timer.Stop();
-            if (failure is not null) throw failure;
-            Check(visited, "Settings dialog not exercised");
-            Check(Home(form).Cards[0].Palette == ShellPalette.For(confirm ? HubTheme.Light : HubTheme.Dark), "Incorrect dialog result handling");
-        }
-    });
     private static void Minimum() => WithShell((form, _, _, _) =>
     {
         form.Size = form.MinimumSize; form.PerformLayout(); Application.DoEvents();

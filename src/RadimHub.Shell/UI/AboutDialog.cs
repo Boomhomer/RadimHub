@@ -29,10 +29,7 @@ internal sealed class AboutDialog : Form
             ReadOnly = true, BorderStyle = BorderStyle.None, ScrollBars = ScrollBars.Vertical, WordWrap = true,
             BackColor = palette.Canvas, ForeColor = palette.Text, Margin = new Padding(0, 0, 0, 12),
             AccessibleName = "Verze RadimHubu a jeho součástí", TabIndex = 1,
-            Text = "RadimHub Shell  " + ComponentVersion.Of(typeof(MainForm)) + "\r\n" +
-                "Core  " + ComponentVersion.Of(typeof(ModuleHost)) + "\r\nContracts  " + ComponentVersion.Of(typeof(IModule)) +
-                "\r\n\r\n" + string.Join("\r\n", modules.Select(module => module.Name + "  " + module.Version)) +
-                "\r\n\r\nSpolečné API: " + ModuleApi.Version };
+            Text = VersionDetails(modules) };
         var close = new HubButton { Text = "Zavřít", Name = "CloseAbout", DialogResult = DialogResult.OK,
             Palette = palette, Primary = true, BackColor = palette.Canvas, Anchor = AnchorStyles.Right,
             Size = new Size(112, 36), TabIndex = 0, AccessibleName = "Zavřít informace o aplikaci" };
@@ -40,6 +37,12 @@ internal sealed class AboutDialog : Form
         Controls.Add(layout); AcceptButton = close; CancelButton = close;
         ActiveControl = close;
     }
+    internal static string VersionDetails(IReadOnlyList<ModuleInfo> modules) =>
+        "RadimHub Shell  " + ComponentVersion.Of(typeof(MainForm)) + "\r\n" +
+        "Core  " + ComponentVersion.Of(typeof(ModuleHost)) + "\r\nContracts  " + ComponentVersion.Of(typeof(IModule)) +
+        "\r\n\r\n" + string.Join("\r\n", modules.Select(module => module.Name + "  " + module.Version)) +
+        "\r\n\r\nSpolečné API: " + ModuleApi.Version;
+
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
