@@ -297,7 +297,7 @@ public static partial class StartupHook
                     return Task.CompletedTask;
                 });
                 Click(edit,"SaveFeedChanges");
-                await Until(()=>_catalog.Load(_newId).Definition.Name=="Import ? dopln?n? zdroje" &&
+                await Until(()=>_catalog.Load(_newId).Definition.Name=="Import – doplněné zdroje" &&
                     Find<Button>(edit,"SaveFeedChanges").Enabled,"edited detail saved");
                 Find<Button>(edit,"FeedDetailOperations").ContextMenuStrip!.Items[1].PerformClick();
                 await Until(()=>Find<Button>(edit,"SaveFeedChanges").Enabled,"queued after detail save");

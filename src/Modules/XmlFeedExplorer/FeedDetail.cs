@@ -197,7 +197,7 @@ internal static class FeedDetail
         void AddSourceActions()
         {
             var grid=editor.SourceGrid;
-            var approve=ExplorerUi.Button("Schv?lit p??stup","ApproveSource",144);
+            var approve=ExplorerUi.Button("Schválit přístup","ApproveSource",144);
             var info=ExplorerUi.Button("Podrobnosti zdroje","SourceDetails",155);
             editor.SourceActions.Controls.AddRange([approve,info]);
             Source? SavedSource() => grid.SelectedItems.FirstOrDefault() is { } draft
@@ -211,37 +211,37 @@ internal static class FeedDetail
             grid.SelectionUpdated+=(_,_)=>Selected();
             Selected();
             static string YesNo(bool flag)=>flag?"Ano":"Ne";
-            static string Addresses(string[]? items)=>items is {Length:>0}?string.Join(", ",items):"??dn?";
+            static string Addresses(string[]? items)=>items is {Length:>0}?string.Join(", ",items):"Žádné";
             info.Click+=(_,_)=>
             {
                 if (SavedSource() is not { } source) return;
                 var attempt=data.Attempts.FirstOrDefault(a=>a.Source==source.Id && a.Ended!=null);
-                AuditDialog.Show(dialog,dark,"P??stup ke zdroji",new Dictionary<string,string?>
+                AuditDialog.Show(dialog,dark,"Přístup ke zdroji",new Dictionary<string,string?>
                 {
-                    ["Identifik?tor zdroje"]=source.Id.ToString(),["Typ"]=FeedText.SourceType(source),
-                    ["?ek? na schv?len?"]=YesNo(source.ApprovalRequired),["Ov??ov?n?"]=source.Auth.ToString(),
-                    ["Soukrom? dotaz"]=YesNo(source.PrivateQuery),["Povolen? priv?tn? s??"]=YesNo(source.TrustNetwork),
-                    ["Povolen? ve?ejn? HTTP"]=YesNo(source.PublicHttp),
-                    ["Po?et c?l? p?esm?rov?n?"]=source.RedirectOrigins?.Length.ToString(),
-                    ["Po?et pevn?ch IP adres"]=source.TrustedAddresses?.Length.ToString(),
-                    ["Posledn? v?sledek"]=FeedText.Diagnostic(attempt?.Diagnostic)
+                    ["Identifikátor zdroje"]=source.Id.ToString(),["Typ"]=FeedText.SourceType(source),
+                    ["Čeká na schválení"]=YesNo(source.ApprovalRequired),["Ověřování"]=source.Auth.ToString(),
+                    ["Soukromý dotaz"]=YesNo(source.PrivateQuery),["Povolená privátní síť"]=YesNo(source.TrustNetwork),
+                    ["Povolený veřejný HTTP"]=YesNo(source.PublicHttp),
+                    ["Počet cílů přesměrování"]=source.RedirectOrigins?.Length.ToString(),
+                    ["Počet pevných IP adres"]=source.TrustedAddresses?.Length.ToString(),
+                    ["Poslední výsledek"]=FeedText.Diagnostic(attempt?.Diagnostic)
                 });
             };
             approve.Click+=async (_,_)=>
             {
                 if (SavedSource() is not {ApprovalRequired:true} source) return;
-                if (editor.Dirty()) { status.Text="P?ed schv?len?m zdroje ulo?te zm?ny konfigurace."; return; }
+                if (editor.Dirty()) { status.Text="Před schválením zdroje uložte změny konfigurace."; return; }
                 Guid feed=Feed().Id;
                 long revision=State().Revision;
-                string intent=$"Schv?lit po?adovanou konfiguraci pro {FeedText.Location(source)}?\n\n"+
-                    $"Priv?tn? s??: {YesNo(source.TrustNetwork)}\nVe?ejn? HTTP: {YesNo(source.PublicHttp)}\n"+
-                    $"P?esm?rov?n?: {Addresses(source.RedirectOrigins)}\nPevn? IP: {Addresses(source.TrustedAddresses)}\n"+
-                    $"Ov??ov?n?: {source.Auth}, soukrom? dotaz: {YesNo(source.PrivateQuery)}";
-                if (!Confirm("Schv?len? zdroje",intent)) return;
+                string intent=$"Schválit požadovanou konfiguraci pro {FeedText.Location(source)}?\n\n"+
+                    $"Privátní síť: {YesNo(source.TrustNetwork)}\nVeřejný HTTP: {YesNo(source.PublicHttp)}\n"+
+                    $"Přesměrování: {Addresses(source.RedirectOrigins)}\nPevné IP: {Addresses(source.TrustedAddresses)}\n"+
+                    $"Ověřování: {source.Auth}, soukromý dotaz: {YesNo(source.PrivateQuery)}";
+                if (!Confirm("Schválení zdroje",intent)) return;
                 await Change(async ()=>
                 {
-                    await operations.Change("schv?len? zdroje",scheduler=>scheduler.Catalog.ApproveSource(feed,source.Id,revision));
-                    return "Konfigurace zdroje byla schv?lena.";
+                    await operations.Change("schválení zdroje",scheduler=>scheduler.Catalog.ApproveSource(feed,source.Id,revision));
+                    return "Konfigurace zdroje byla schválena.";
                 });
             };
         }
@@ -253,7 +253,7 @@ internal static class FeedDetail
             var review = data.Attempts.FirstOrDefault(attempt => attempt.State == UpdateState.Review && attempt.Revision == State().Revision &&
                 attempt.Acquisition == data.Status.LastAcquisition?.AcquisitionId && attempt.Previous == data.Status.ActiveGeneration);
             var fields=Fields(editor.Updates);
-            AddValues(fields,("Posledn? v?sledek",latest is null?FeedText.Never:FeedText.State(latest.State)));
+            AddValues(fields,("Poslední výsledek",latest is null?FeedText.Never:FeedText.State(latest.State)));
             if (latest?.Id != review?.Id && FeedText.Diagnostic(latest?.Diagnostic) is string diagnosis)
                 ExplorerUi.Field(fields, "Diagnostika", ExplorerUi.Label(diagnosis));
             if (review is null) return;
