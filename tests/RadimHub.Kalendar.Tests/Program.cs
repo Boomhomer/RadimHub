@@ -1,0 +1,59 @@
+using System.Text;
+using RadimHub.Modules.Kalendar.Data;
+
+// Testy Kalendáře. Používají jen smyšlená data a vlastní dočasné složky; skutečnou
+// datovou složku RadimHubu nečtou ani nemění. Bez externích testovacích balíčků.
+internal static partial class Program
+{
+    private static int _passed, _failed;
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        Console.OutputEncoding = Encoding.UTF8;
+        DataTests.Register(Run);
+        Console.WriteLine($"RESULT: {_passed} passed, {_failed} failed");
+        return _failed == 0 ? 0 : 1;
+    }
+
+    private static void Run(string name, Action action)
+    {
+        try { action(); _passed++; Console.WriteLine("PASS: " + name); }
+        catch (Exception exception) { _failed++; Console.WriteLine("FAIL: " + name + "\n" + exception); }
+    }
+}
+
+internal static class Assert
+{
+    public static void True(bool condition, string message = "Assertion failed")
+    { if (!condition) throw new InvalidOperationException(message); }
+
+    public static void Equal<T>(T expected, T actual, string? message = null)
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual))
+            throw new InvalidOperationException((message ?? "Values differ") + $": expected <{expected}>, actual <{actual}>");
+    }
+
+    public static void SameBytes(byte[] expected, string path) =>
+        True(expected.AsSpan().SequenceEqual(File.ReadAllBytes(path)), "File bytes changed");
+}
+
+internal sealed class TempFolder : IDisposable
+{
+    public string Root { get; } = Path.Combine(Path.GetTempPath(), "RadimHub-kalendar-tests-" + Guid.NewGuid().ToString("N"));
+    public string File => Path.Combine(Root, CalendarStore.FileName);
+    public TempFolder() => Directory.CreateDirectory(Root);
+    public void Dispose()
+    {
+        foreach (string file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
+            System.IO.File.SetAttributes(file, FileAttributes.Normal);
+        Directory.Delete(Root, true);
+    }
+}
+
+internal sealed class ManualTime(DateTimeOffset now) : TimeProvider
+{
+    public DateTimeOffset Now { get; set; } = now;
+    public override DateTimeOffset GetUtcNow() => Now;
+    public void Advance(TimeSpan by) => Now += by;
+}

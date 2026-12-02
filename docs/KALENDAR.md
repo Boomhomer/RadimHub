@@ -2,17 +2,26 @@
 
 ## Stav předání
 
-**Implementace nezačala. Začít lze až na výslovný pokyn uživatele.**
+**Implementace probíhá. Blok 1 (data a výpočty) je hotový a otestovaný, UI zatím neexistuje.**
 
-- **Dokončené požadavky:** žádné. Hotový je jen návrh. Uživatel ho včetně barev a značek schválil 1. 12. 2026.
+- **Dokončené požadavky:** blok 1. Projekt `src/Modules/Kalendar/RadimHub.Kalendar.csproj` (verze 0.1.0, závislosti Contracts, Controls a zdrojově VisualIdentity) obsahuje v `Data/` model poznámky a pravidla (`CalendarNote.cs`), neměnný dokument a striktní JSON (`CalendarDocument.cs`), bezpečné úložiště (`CalendarStore.cs`), pracovní stav s vrácením smazání (`CalendarBook.cs`), předvyplnění druhu (`KindDetector.cs`) a ISO týdny se svátky (`CzechCalendar.cs`).
 - **Rozpracované požadavky:** žádné.
-- **Zbývající požadavky:** bloky 1–3, zapojení do aplikace a závěrečné ověření.
-- **Testy:** žádné testy modulu neproběhly. Kontrast barev je jen spočítaný pro plné barvy na základních plochách, v aplikaci ověřený není.
-- **Známá omezení:** [náhled vzhledu](https://claude.ai/artifact/AcygUGWLH5rKhbAvYbwpwR) je soukromý a otevře ho jen uživatel nebo ten, komu dá přístup. Kresba kalendáře v něm je orientační. Pro implementaci platí toto zadání.
-- **Souhlas s commitem a pushem implementace:** zatím nebyl udělen. Vyžádej si ho při zahájení. Uložení tohoto dokumentu ho nenahrazuje.
-- **Výchozí větev:** potvrď s uživatelem při zahájení. Pokud XML větev ještě není v `main`, navržený základ je aktuální `feature/xml-feed-explorer-ui`. Kalendář pak může do `main` až s XML větví nebo po ní.
-- **Sestavení:** modul zatím žádné nemá. Na každém počítači bude potřeba nové.
-- **Doporučený další krok:** po pokynu uživatele zkontrolovat repozitář podle `AGENTS.md`, potvrdit výchozí větev a souhlasy a začít blokem 1.
+- **Zbývající požadavky:** blok 2 (týden a poznámky), blok 3 (přehled a vzhled), zapojení do aplikace (`IModule`, Shell, `Program.cs`, `CHANGELOG.md`, ukládání při zavírání) a závěrečné ověření.
+- **Testy:** `tests/RadimHub.Kalendar.Tests` (samostatný konzolový projekt bez balíčků, jen smyšlená data v dočasných složkách). Běh 2. 12. 2026: 18 úspěšných, 0 neúspěšných. Pokrývá uložení a nové načtení, chybějící soubor, chybu zápisu s návratem stavu, 18 variant poškozeného souboru, neznámé schéma, externí změnu, smazání i souběžné vytvoření souboru, úklid dočasných souborů, smazání a vrácení (10 s, zachování ID a pořadí, pozdější změny), rozpoznání druhu, ISO týdny včetně 53. týdne 2026, přestupné roky, rozsah 366 dní, Velikonoce (9 let) a 13 svátků. Ostatní testovací sady se nespouštěly, protože blok nemění žádnou existující komponentu.
+- **Známá omezení:** [náhled vzhledu](https://claude.ai/artifact/AcygUGWLH5rKhbAvYbwpwR) je soukromý a otevře ho jen uživatel nebo ten, komu dá přístup. Kresba kalendáře v něm je orientační. Pro implementaci platí toto zadání. Rozpoznání druhu podle zadání bere i malé „ho“ jako Home office (například „zavolat mu a poslat ho“). Ohýbané tvary („lékaře“) a text bez diakritiky („lekar“) se nerozpoznají. Svátky odpovídají současnému zákonu i pro minulé roky.
+- **Souhlas s commitem a pushem:** udělen 2. 12. 2026 pro průběžné commity a push po ověřených blocích na větvi `feature/kalendar`, nikoli pro `main`.
+- **Výchozí větev:** `feature/kalendar`, založená z `main` `7dc726c` (už obsahuje XML Feed Explorer H3, sdílený sidebar a aktuální `AGENTS.md`).
+- **Sestavení:** modul zatím není zapojený do Shellu, `artifacts/current` se proto nemění. Testy bloku 1 lze na jiném počítači spustit příkazem `dotnet run --project tests/RadimHub.Kalendar.Tests -c Release`.
+- **Doporučený další krok:** blok 2, tedy pracovní plocha týdne s rychlým zápisem nad `CalendarBook`.
+
+### Rozhodnutí bloku 1
+
+- `calendar.json` má schéma 1: `schemaVersion`, `nextSequence` a `notes`. Každá poznámka má `id`, `sequence`, `text`, `from`, `to` a `kind` (`volno`, `homeOffice`, `lekar`, `jine`). Data jsou ve tvaru `yyyy-MM-dd`, čeština zůstává v souboru čitelná.
+- Pořadí zápisu určuje `sequence` z monotónního čítače `nextSequence`. Úprava pořadí nemění a vrácení smazání obnoví původní ID i pořadí. Čítač se po smazání nesnižuje, takže se pořadí nikdy nepoužije dvakrát.
+- Načítání je striktní: neznámé nebo duplicitní vlastnosti, chybějící údaje, neplatná data, duplicitní ID či pořadí a porušená pravidla poznámky znamenají poškozený soubor. Zápis se zablokuje a soubor zůstane beze změny.
+- Zápis jde přes dočasný soubor s WriteThrough ve stejné složce a `File.Move`. Před nahrazením se porovná SHA-256 s načteným obsahem. Externí změna, smazání nebo souběžné vytvoření souboru zablokuje další zápisy až do nového otevření. Přechodná chyba (například soubor jen pro čtení) zápis neblokuje.
+- Každá změna se nejdřív uloží a teprve potom převezme do paměti. Při chybě zůstává dokument v paměti beze změny. Chybové zprávy neobsahují text poznámek.
+- Text se při zadání ořízne a zalomení řádků nebo tabulátory z vloženého textu se nahradí mezerou. Délka se počítá v UTF-16 znacích, stejně jako `TextBox.MaxLength`.
 
 ## Zadání
 
