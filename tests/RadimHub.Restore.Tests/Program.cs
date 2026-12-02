@@ -19,7 +19,9 @@ internal static class Program
             RunChild(childRoot, scenario);
             return 3;
         }
-        if (args is not [var workDirectory] || !Directory.Exists(workDirectory)) return 2;
+        if (args.Length == 0 || !Directory.Exists(args[0]) ||
+            (args.Length != 1 && (args.Length < 3 || args[1] != "--only"))) return 2;
+        string workDirectory = args[0];
         (string Name, Func<string, Task> Run)[] tests =
         [
             ("Selective replacement and merge", Selective),
@@ -39,8 +41,22 @@ internal static class Program
             ("Foreign data and missing or corrupt evidence block writers", UnsafeState),
             ("Repeated startup recovery leaves terminal state alone", Idempotent),
             ("Unavailable copy and journal write failures", JournalFailure),
-            ("Cancellation before publication and after the first write", Cancellation)
+            ("Cancellation before publication and after the first write", Cancellation),
+            ("CopyIncoming preserves identical local references", CopyPreservesLocalReferences),
+            ("CopyIncoming remaps new and explicitly replaced references", CopyRemapsImportedReferences),
+            ("Path conflicts identify the changed item in both orders", PathCollisionOrder),
+            ("Resolving a path conflict preserves local paths", PathCollisionResolution)
         ];
+        if (args.Length > 1)
+        {
+            var selected = args[2..].ToHashSet(StringComparer.OrdinalIgnoreCase);
+            tests = tests.Where(test => selected.Contains(test.Run.Method.Name)).ToArray();
+            if (tests.Length != selected.Count)
+            {
+                Console.Error.WriteLine("Unknown scenario in --only.");
+                return 2;
+            }
+        }
         int failures = 0;
         foreach (var test in tests)
         {
@@ -415,6 +431,78 @@ internal static class Program
             Check(result.Failure is OperationCanceledException);
             Original(fixture);
         }
+    }
+
+    private static Task CopyPreservesLocalReferences(string root)
+    {
+        var source = Item(A, "local");
+        var referencing = Item(B, "unchanged") with { References = [A] };
+        var preview = RestoreGraph.Plan("file", [source, referencing], [Item(A, "incoming"), referencing],
+            RestoreMode.Merge, [CopyChoice()], new([]));
+        Check(preview.Conflicts.Count == 0);
+        Equal(A, preview.Candidate.Single(item => item.Id == B).References.Single());
+        Equal(RestoreChangeKind.Preserved, preview.Changes.Single(change => change.ItemId == B).Kind);
+        Equal("local", preview.Candidate.Single(item => item.Id == A).Name);
+        Equal("incoming copy", preview.Candidate.Single(item => item.Id == D).Name);
+        return Task.CompletedTask;
+    }
+
+    private static Task CopyRemapsImportedReferences(string root)
+    {
+        var local = Item(B, "local reference") with { References = [A] };
+        var replacement = local with { Value = "replacement" };
+        var addition = Item(C, "new reference") with { References = [A] };
+        var preview = RestoreGraph.Plan("file", [Item(A, "local"), local], [Item(A, "incoming"), addition, replacement],
+            RestoreMode.Merge, [CopyChoice(), new(new("file", B, RestoreConflictKind.Identity), RestoreChoice.UseIncoming)], new([]));
+        Check(preview.Conflicts.Count == 0);
+        Equal(D, preview.Candidate.Single(item => item.Id == C).References.Single());
+        Equal(D, preview.Candidate.Single(item => item.Id == B).References.Single());
+        Equal(RestoreChangeKind.Added, preview.Changes.Single(change => change.ItemId == C).Kind);
+        Equal(RestoreChangeKind.Changed, preview.Changes.Single(change => change.ItemId == B).Kind);
+        return Task.CompletedTask;
+    }
+
+    private static Task PathCollisionOrder(string root)
+    {
+        foreach (bool reversed in new[] { false, true })
+        {
+            var preview = PlanPathCollision(reversed, resolve: false);
+            Equal(new ConflictKey("file", B, RestoreConflictKind.Path, A), preview.Conflicts.Single().Key);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task PathCollisionResolution(string root)
+    {
+        foreach (bool reversed in new[] { false, true })
+        {
+            var preview = PlanPathCollision(reversed, resolve: true);
+            Check(preview.Conflicts.Count == 0);
+            Equal(@"D:\Data\shared", preview.Candidate.Single(item => item.Id == A).Path!.Value);
+            Equal(@"D:\Data\renamed", preview.Candidate.Single(item => item.Id == B).Path!.Value);
+            Equal(@"D:\Other\untouched", preview.Candidate.Single(item => item.Id == C).Path!.Value);
+            Equal(RestoreChangeKind.Preserved, preview.Changes.Single(change => change.ItemId == A).Kind);
+            Equal(RestoreChangeKind.Preserved, preview.Changes.Single(change => change.ItemId == C).Kind);
+            Equal(RestoreChangeKind.Changed, preview.Changes.Single(change => change.ItemId == B).Kind);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static RestoreResolution CopyChoice() =>
+        new(new("file", A, RestoreConflictKind.Identity), RestoreChoice.CopyIncoming, Name: "incoming copy", Id: D);
+
+    private static GraphPreview PlanPathCollision(bool reversed, bool resolve)
+    {
+        var occupied = Item(A, "occupant", @"D:\Data\shared");
+        var changed = Item(B, "changed", @"D:\Data\previous");
+        var untouched = Item(C, "untouched", @"D:\Other\untouched");
+        RestoreItem[] local = reversed ? [changed, occupied, untouched] : [occupied, changed, untouched];
+        var incoming = changed with { Path = new(@"C:\Imported\shared") };
+        RestoreResolution replacement = new(new("file", B, RestoreConflictKind.Identity), RestoreChoice.UseIncoming);
+        RestoreResolution mapping = new(new("file", B, RestoreConflictKind.Path, A), RestoreChoice.RemapItemPath,
+            Path: new(@"D:\Data\renamed"));
+        return RestoreGraph.Plan("file", local, [incoming], RestoreMode.Merge,
+            resolve ? [replacement, mapping] : [replacement], new([Rule(@"C:\Imported", @"D:\Data")]));
     }
 
     private static async Task<Fixture> SeedCrashFixture(string root)

@@ -21,8 +21,10 @@ public static class RestoreGraph
         foreach (var item in imported.Values)
         {
             var candidate = item;
-            if (mode == RestoreMode.Merge && original.TryGetValue(item.Id, out var existing) && !Same(existing, item))
+            if (mode == RestoreMode.Merge && original.TryGetValue(item.Id, out var existing))
             {
+                // Identical entries retain their local references during a merge.
+                if (Same(existing, item)) continue;
                 var key = new ConflictKey(targetId, item.Id, RestoreConflictKind.Identity);
                 var resolution = decisions.GetValueOrDefault(key);
                 if (resolution?.Choice == RestoreChoice.KeepLocal) continue;
@@ -77,7 +79,9 @@ public static class RestoreGraph
         }
 
         var seenPaths = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in result.Values.ToArray())
+        // Preserved entries claim their paths first. IDs break ties within each group.
+        var pathOrder = result.Values.OrderBy(item => applied.Contains(item.Id)).ThenBy(item => item.Id).ToArray();
+        foreach (var item in pathOrder)
         {
             if (item.Path is { } path && !seenPaths.TryAdd(path.Value, item.Id))
             {
