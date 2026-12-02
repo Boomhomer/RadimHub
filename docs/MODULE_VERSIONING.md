@@ -1,13 +1,28 @@
 # Nezávislé verzování
 
 Autoritativní MAJOR.MINOR.PATCH je Version v jednotlivých csproj.
-Aktuální verze: Shell 0.3.0, Core 0.1.0, Contracts 0.1.0,
-Rozcestník 1.12.1 a Image Converter 0.4.0. Verze na kartách a v O aplikaci
-se čtou z assembly metadat, ne z duplicitních UI konstant.
+Verze na kartách a v O aplikaci se čtou z assembly metadat, ne z duplicitních
+UI konstant. Aktuální stav (`main` po začlenění XML Feed Exploreru H3):
 
-Interní knihovna RadimHub.ImageProcessing zavedená ve fázi B má vlastní
-verzi 0.1.0. Její zavedení nepřečísluje Image Converter ani Shell.
-Modulové API zůstává 1.
+| Komponenta | Verze | CHANGELOG |
+| --- | --- | --- |
+| Shell | 0.3.0 | `src/RadimHub.Shell/CHANGELOG.md` |
+| Core, Contracts | 0.1.0 | — |
+| RadimHub.Controls (sdílené ovládací prvky) | 0.1.0 | — |
+| Rozcestník | 1.12.1 | `src/Modules/Rozcestnik/Rozcestnik.Module/CHANGELOG.md` |
+| Image Converter | 0.4.0 | `src/Modules/ImageConverter/ImageConverter.Module/CHANGELOG.md` |
+| XML Feed Explorer | 0.4.0 | `src/Modules/XmlFeedExplorer/CHANGELOG.md` |
+| RadimHub.ImageProcessing | 0.1.0 | `src/RadimHub.ImageProcessing/CHANGELOG.md` |
+| RadimHub.XmlProcessing, XmlFeeds, XmlWorker | 0.3.0 | vlastní `CHANGELOG.md` v projektu |
+
+Knihovny RadimHub.ImageDownloading a RadimHub.FileNaming (zavedené pro
+správce obrázků XML Feed Exploreru) zatím vlastnost `<Version>` ani
+CHANGELOG nemají. Doplní se při jejich prvním schváleném vydání.
+
+Interní knihovny mají vlastní verze; jejich zavedení ani změna
+nepřečíslují automaticky moduly, které je používají, ani Shell.
+Modulové API zůstává 1. Katalog XML Feed Exploreru má vlastní schéma
+(aktuálně v12), oddělené od čísla verze modulu.
 
 Posouzení vydání na konci každé etapy upravuje [AGENTS.md](../AGENTS.md).
 Změna modulu nezvyšuje automaticky verzi Shellu ani jiného modulu.
