@@ -129,14 +129,13 @@ internal static class RozcestnikThemeTests
             Check(Ratio(p.AccentText, p.AccentPressed) >= 4.5, "Low primary pressed contrast");
             Check(Ratio(p.TextMuted, p.SurfaceHover) >= 3, "Low action icon hover contrast");
             Check(Ratio(p.Text, p.SurfaceMuted) >= 4.5, "Low sidebar selection contrast");
-            foreach (RoundedPanel card in Field<IList>(session.View, "_displayedItemControls"))
+            foreach (ItemCard card in Field<IList>(session.View, "_displayedItemControls"))
             {
                 Check(Same(card.BackColor, p.Surface) && Same(card.GradientColor, p.Surface), "Item retained a light/pastel surface");
-                ItemIconControl icon = Descendants(card).OfType<ItemIconControl>().Single();
-                Check(ItemColorPalette.All.Any(option => option.Id == icon.ColorId), "Semantic icon color lost");
+                Check(Same(card.AccentColor, ItemColorPalette.GetScheme(card.Item.ColorId).BaseColor), "Semantic icon color lost");
                 typeof(Control).GetMethod("OnMouseEnter", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(card, [EventArgs.Empty]);
-                foreach (Control text in Descendants(card).Where(control => control is Label or GroupIndicator))
-                    Check(Ratio(text.ForeColor, card.BackColor) >= 4.5, "Unreadable card hover text");
+                foreach (Color text in new[] { card.NameColor, card.SecondaryTextColor })
+                    Check(Ratio(text, card.BackColor) >= 4.5, "Unreadable card hover text");
                 var item = (LinkItem)card.Tag!;
                 Field<HashSet<string>>(session.View, "_hoveredItemIds").Remove(item.Id);
                 Call(session.View, "ApplyItemCardState", card, item, false);
@@ -226,7 +225,7 @@ internal static class RozcestnikThemeTests
             foreach (HubTheme theme in new[] { HubTheme.Light, HubTheme.Dark, HubTheme.Light }) session.Shell.SetTheme(theme);
             Check(calls == 1 && generation == Field<int>(session.View, "_displayGeneration"), "Theme restarted scans");
             release.Set();
-            Pump(() => Descendants(session.View).OfType<Label>().Any(label => label.Text == FolderMetadataFormatter.Format(result)));
+            Pump(() => Field<IList>(session.View, "_displayedItemControls").OfType<ItemCard>().Any(card => card.MetadataText == FolderMetadataFormatter.Format(result)));
         }
         finally { release.Set(); }
     }

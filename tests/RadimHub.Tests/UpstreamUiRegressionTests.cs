@@ -42,10 +42,10 @@ internal static class UpstreamUiRegressionTests
         Application.DoEvents();
     }
 
-    private static Label MetadataLabel(Form1 form)
+    private static ItemCard MetadataCard(Form1 form)
     {
         object binding = Field<IEnumerable>(form, "_folderMetadataBindings").Cast<object>().First();
-        return (Label)binding.GetType().GetProperty("Label")!.GetValue(binding)!;
+        return (ItemCard)binding.GetType().GetProperty("Card")!.GetValue(binding)!;
     }
 
     private static void Generation()
@@ -64,21 +64,21 @@ internal static class UpstreamUiRegressionTests
         try
         {
             PumpUntil(() => started.IsSet);
-            Label oldLabel = MetadataLabel(session.Form);
+            ItemCard oldCard = MetadataCard(session.Form);
             Field<Button>(session.Form, "_listViewButton").PerformClick();
-            Check(oldLabel.IsDisposed, "Old generation controls remain live");
+            Check(oldCard.IsDisposed, "Old generation controls remain live");
             int staleChanges = 0;
-            oldLabel.TextChanged += (_, _) => staleChanges++;
-            Label current = MetadataLabel(session.Form);
+            oldCard.MetadataChanged += (_, _) => staleChanges++;
+            ItemCard current = MetadataCard(session.Form);
             release.Set();
-            PumpUntil(() => current.Text == FolderMetadataFormatter.Format(Result));
+            PumpUntil(() => current.MetadataText == FolderMetadataFormatter.Format(Result));
             Check(calls == 1, "View change duplicated the running scan");
             Check(staleChanges == 0, "Old generation was updated");
             Field<Button>(session.Form, "_condensedViewButton").PerformClick();
-            Label condensed = MetadataLabel(session.Form);
-            var toolTip = Field<ToolTip>(session.Form, "_toolTip");
-            PumpUntil(() => toolTip.GetToolTip(condensed)!.Contains(FolderMetadataFormatter.Format(Result)));
-            Check(condensed.Text == session.Data.Links[0].Name, "Tooltip-only metadata replaced the item name");
+            ItemCard condensed = MetadataCard(session.Form);
+            Check(condensed.CardLayout == ItemCardLayout.Condensed && !condensed.ShowsMetadata);
+            PumpUntil(() => condensed.GetToolTip(ItemCardPart.Name)!.Contains(FolderMetadataFormatter.Format(Result)));
+            Check(condensed.AccessibilityObject.Name == session.Data.Links[0].Name, "Tooltip-only metadata replaced the item name");
             Check(calls == 1);
         }
         finally { release.Set(); }
@@ -113,8 +113,8 @@ internal static class UpstreamUiRegressionTests
     {
         using var session = new Session(new FolderMetadataProvider((_, _) =>
             throw new IOException("Simulated metadata failure"), TimeProvider.System, _ => false));
-        Label label = MetadataLabel(session.Form);
-        PumpUntil(() => label.Text == FolderMetadataFormatter.UnavailableText);
+        ItemCard card = MetadataCard(session.Form);
+        PumpUntil(() => card.MetadataText == FolderMetadataFormatter.UnavailableText);
         Check(!session.Form.IsDisposed);
     }
 
@@ -172,8 +172,8 @@ internal static class UpstreamUiRegressionTests
         // Wait for all metadata batches, then check that scrolling keeps the same controls.
         PumpUntil(() => Field<IEnumerable>(form, "_folderMetadataBindings").Cast<object>().All(binding =>
         {
-            var label = (Label)binding.GetType().GetProperty("Label")!.GetValue(binding)!;
-            return label.Text != FolderMetadataFormatter.LoadingText;
+            var card = (ItemCard)binding.GetType().GetProperty("Card")!.GetValue(binding)!;
+            return card.MetadataText != FolderMetadataFormatter.LoadingText;
         }));
         Control[] controls = Field<IList>(form, "_displayedItemControls").Cast<Control>().ToArray();
         panel.AutoScrollPosition = new Point(0, 200);
