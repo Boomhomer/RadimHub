@@ -209,7 +209,7 @@ internal static class ImageRedesignTests
             Check(!Find<Button>(dialog, "ApplySettings").Enabled);
         }, false);
         Until(s.Module.ShutdownAsync(CancellationToken.None));
-        string file = Directory.GetFiles(s.Root, "image-converter-settings.json", SearchOption.AllDirectories).Single();
+        string file = Directory.GetFiles(s.Root, "workspace.json", SearchOption.AllDirectories).Single();
         using var reopened = new ImageConverterModule();
         reopened.Initialize(new(Path.GetDirectoryName(file)!, s.Tasks, CancellationToken.None));
         Check(((ConverterWorkspace)reopened.Screen).Settings == s.View.Settings);
@@ -389,7 +389,7 @@ internal static class ImageRedesignTests
         Check(s.View.LastBatchRequest!.Settings is { OutputMode: BatchOutputMode.ConvertedBesideSource, OutputDirectory: null });
         Check(!Directory.Exists(folder) && s.View.LastBatchResult!.Items.All(i => i.State == BatchItemState.Completed));
         Until(s.Module.ShutdownAsync(CancellationToken.None));
-        string file = Directory.GetFiles(s.Root, "image-converter-settings.json", SearchOption.AllDirectories).Single();
+        string file = Directory.GetFiles(s.Root, "workspace.json", SearchOption.AllDirectories).Single();
         using var reopened = new ImageConverterModule();
         reopened.Initialize(new(Path.GetDirectoryName(file)!, s.Tasks, CancellationToken.None));
         var view = (ConverterWorkspace)reopened.Screen;
@@ -450,7 +450,7 @@ internal static class ImageRedesignTests
         s.Shell.SetTheme(HubTheme.Dark);
         toggle.PerformClick();
         s.Shell.Close(); Pump(() => s.Shell.IsDisposed);
-        string file = Directory.GetFiles(s.Root, "image-converter-settings.json", SearchOption.AllDirectories).Single();
+        string file = Directory.GetFiles(s.Root, "workspace.json", SearchOption.AllDirectories).Single();
         using var restart = new ImageConverterModule();
         restart.Initialize(new(Path.GetDirectoryName(file)!, s.Tasks, CancellationToken.None));
         using var host = new Form { ClientSize = new(1440, 900) };

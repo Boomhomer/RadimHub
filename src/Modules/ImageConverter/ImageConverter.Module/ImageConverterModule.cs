@@ -9,6 +9,13 @@ public sealed class ImageConverterModule : IModule
     private bool _disposed;
     private ImageBatchTaskService? _batches;
     private Task? _shutdown;
+    private readonly Func<IDisposable>? _enterWriter;
+
+    public ImageConverterModule() { }
+
+    /// <summary>Module whose settings and profile writes take the shared restore gate.</summary>
+    public ImageConverterModule(Func<IDisposable> enterWriter) => _enterWriter = enterWriter;
+
     public ImageBatchTaskService Batches => _batches ?? throw new InvalidOperationException("Modul není inicializován.");
     public ModuleInfo Info { get; } = new("ImageConverter", "Image Converter", "Příprava obrázků a nastavení dávkových úprav.", "▧",
         ComponentVersion.Of(typeof(ImageConverterModule)), ModuleApi.Version);
@@ -18,7 +25,7 @@ public sealed class ImageConverterModule : IModule
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_screen is not null) return;
         _batches = new(context.Tasks, context.Lifetime);
-        _screen = new(context, _batches);
+        _screen = new(context, _batches, _enterWriter);
         _screen.ApplyTheme(_theme);
     }
     public void ApplyTheme(HubTheme theme) { _theme = theme; _screen?.ApplyTheme(theme); }

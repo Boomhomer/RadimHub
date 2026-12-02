@@ -45,6 +45,9 @@ internal sealed class ConverterSettingsPanel : Panel
     private Control[] Editors => _tabs.TabPages.Cast<TabPage>().SelectMany(p => p.Controls[0].Controls.Cast<Control>()).ToArray();
     private ImageBatchSettings? _before;
     private readonly List<Action> _restore = new();
+    // Conversion options without an editing control (progressive JPEG, AVIF speed, GIF colors, JPEG background)
+    // keep their restored values instead of falling back to defaults. Progressive applies to JPEG only.
+    private ImageConversionOptions _carried = new();
     // The settings file also remembers the folder while beside-source mode is active.
     // Batch requests only receive the active directory from Committed.
     internal ImageBatchSettings ForStorage(ImageBatchSettings settings) => settings with
@@ -149,11 +152,12 @@ internal sealed class ConverterSettingsPanel : Panel
         _captions[_quality].Text = $"Kvalita · {_quality.Value}";
         Settings = new()
         {
-            Conversion = new()
+            Conversion = _carried with
             {
                 TiffCompression = format == ImageFileFormat.Tiff ? (TiffCompression)_tiffCompression.SelectedIndex : TiffCompression.Lzw,
                 Format = format, Quality = (int)_quality.Value, PngCompression = (int)_compression.Value,
                 WebPLossless = format == ImageFileFormat.WebP && _lossless.Checked,
+                JpegProgressive = format == ImageFileFormat.Jpeg && _carried.JpegProgressive,
                 Resize = new()
                 {
                     PaddingColor = _fill.SelectedIndex switch { 1 => new(0, 0, 0), 2 => RgbaColor.Transparent, _ => RgbaColor.White },
@@ -193,6 +197,7 @@ internal sealed class ConverterSettingsPanel : Panel
         var conversion = saved.Conversion;
         var resize = conversion.Resize;
         _ready = false;
+        _carried = conversion;
         _format.SelectedIndex = (int)conversion.Format;
         _tiffCompression.SelectedIndex = (int)conversion.TiffCompression;
         _quality.Value = conversion.Quality; _compression.Value = conversion.PngCompression;

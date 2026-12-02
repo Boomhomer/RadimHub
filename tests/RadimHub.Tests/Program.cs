@@ -190,6 +190,12 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             RozcestnikTransferTests.Register(Run);
         }
+        else if (args.Contains("--settings-imageconverter"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            ImageConverterSettingsTests.Register(Run);
+        }
         else if (args.Contains("--settings-integration"))
         {
             ApplicationConfiguration.Initialize();

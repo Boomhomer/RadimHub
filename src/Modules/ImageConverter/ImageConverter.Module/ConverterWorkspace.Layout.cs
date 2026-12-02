@@ -25,8 +25,7 @@ internal sealed partial class ConverterWorkspace
     private readonly ContextMenuStrip _moreMenu = new() { Name = "MoreImageActions", ShowImageMargin = false };
     private Control? _returnFocus;
     private bool _arranging;
-    private sealed record PreviewLayoutSettings(bool Visible = true, double? Width = null, double? Height = null);
-    private PreviewLayoutSettings _previewSettings = new(), _savedPreviewSettings;
+    private PreviewLayout _previewSettings = new();
     private readonly Button _togglePreview = MakeButton("TogglePreview", "Skrýt náhled");
     private Orientation? _previewOrientation;
     private readonly TableLayoutPanel _previewLayout = new() { Name = "SourcePreviewPanel", Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty, Padding = new(10, 0, 0, 0) };

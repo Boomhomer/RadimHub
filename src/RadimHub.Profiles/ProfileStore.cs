@@ -37,12 +37,16 @@ public sealed class ProfileStore<T> where T : notnull
     private readonly object _gate = new();
     private readonly DocumentFile _file;
     private readonly ProfileFamily<T> _family;
+    private readonly Func<IDisposable>? _enterWriter;
     private Library? _library;
     private DocumentRevision _revision;
 
-    public ProfileStore(string dataDirectory, ProfileFamily<T> family)
+    /// <param name="enterWriter">Optional shared restore gate. Acquired before the store lock for every write;
+    /// a busy gate rejects only the current operation and leaves the library unchanged.</param>
+    public ProfileStore(string dataDirectory, ProfileFamily<T> family, Func<IDisposable>? enterWriter = null)
     {
         _family = family;
+        _enterWriter = enterWriter;
         _file = new(Path.Combine(dataDirectory, "profiles", "component-" + family.ComponentId, "kind-" + family.ProfileKind + ".json"));
         Reload();
     }
@@ -82,6 +86,7 @@ public sealed class ProfileStore<T> where T : notnull
 
     public void Remove(Guid id)
     {
+        using (EnterWriter())
         lock (_gate)
         {
             var library = Current;
@@ -136,6 +141,7 @@ public sealed class ProfileStore<T> where T : notnull
 
     private ProfileInfo Change(Func<Library, (Library Next, Entry Entry)> edit)
     {
+        using (EnterWriter())
         lock (_gate)
         {
             var (next, entry) = edit(Current);
@@ -146,6 +152,7 @@ public sealed class ProfileStore<T> where T : notnull
 
     private void Select(Guid? id, Func<Library, Guid?, Library> edit)
     {
+        using (EnterWriter())
         lock (_gate)
         {
             var library = Current;
@@ -156,6 +163,7 @@ public sealed class ProfileStore<T> where T : notnull
 
     private JsonElement SaveDraft(Guid id, JsonElement baseline, T value)
     {
+        using (EnterWriter())
         lock (_gate)
         {
             var library = Current;
@@ -167,6 +175,8 @@ public sealed class ProfileStore<T> where T : notnull
             return payload;
         }
     }
+
+    private IDisposable? EnterWriter() => _enterWriter?.Invoke();
 
     private Library Current => _library ?? throw new InvalidOperationException("Nejprve znovu načtěte knihovnu profilů.");
 

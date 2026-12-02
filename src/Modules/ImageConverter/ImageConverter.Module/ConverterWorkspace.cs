@@ -1,4 +1,3 @@
-using System.Text.Json;
 using RadimHub.Controls;
 using System.Collections.Immutable;
 using RadimHub.Contracts;
@@ -15,8 +14,9 @@ internal sealed partial class ConverterWorkspace : UserControl
     private readonly List<ImageSourceItem> _items = [];
     private List<ImageSourceItem> _visible = [];
     private readonly HashSet<string> _selectedPaths = new(StringComparer.Ordinal);
-    private readonly string _settingsFile;
-    private ImageBatchSettings _savedSettings;
+    private readonly ConverterSettingsStore _store;
+    private readonly ConverterBatch _batch;
+    private ConverterState _savedState;
     private readonly ConverterSettingsPanel _settings = new();
     private readonly ConverterFileList _list = new()
     {
@@ -63,28 +63,15 @@ internal sealed partial class ConverterWorkspace : UserControl
     internal Bitmap? PreviewImage => _preview.Image;
     internal string? PreviewPath => _previewPath;
 
-    internal ConverterWorkspace(ModuleContext context, ImageBatchTaskService batches)
+    internal ConverterWorkspace(ModuleContext context, ImageBatchTaskService batches, Func<IDisposable>? enterWriter = null)
     {
-        _settingsFile = Path.Combine(context.DataDirectory, "image-converter-settings.json");
-        try
-        {
-            if (File.Exists(_settingsFile))
-            {
-                using var document = JsonDocument.Parse(File.ReadAllText(_settingsFile));
-                var root = document.RootElement;
-                if (root.Deserialize<ImageBatchSettings>() is { } saved
-                && saved.Conversion is { Resize: not null, WhiteBorderTrim: not null } && _validation.ValidateOptions(saved.Conversion) is null
-                && Enum.IsDefined(saved.OutputMode) && Enum.IsDefined(saved.CollisionPolicy))
-                    _settings.Restore(saved.CollisionPolicy == BatchCollisionPolicy.Skip && !root.TryGetProperty("CollisionPolicyConfigured", out _)
-                        ? saved with { CollisionPolicy = BatchCollisionPolicy.Overwrite } : saved);
-                if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("PreviewLayout", out var layout))
-                    _previewSettings = layout.Deserialize<PreviewLayoutSettings>() ?? new();
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or OverflowException)
-        { _settings.Restore(new() { CollisionPolicy = BatchCollisionPolicy.Overwrite }); }
-        _savedSettings = _settings.ForStorage(Settings);
-        _savedPreviewSettings = _previewSettings;
+        // Reads workspace.json or migrates the unversioned image-converter-settings.json once (see ConverterSettingsStore).
+        _store = new(context.DataDirectory, enterWriter);
+        var load = _store.Load();
+        _settings.Restore(load.State.ToSettings());
+        _previewSettings = load.State.Layout;
+        _batch = load.State.Batch;
+        _savedState = CurrentState(Settings);
         _batches = batches;
         _jobs = new(context.Tasks, context.Lifetime);
         Name = "ImageConverterWorkspace"; Dock = DockStyle.Fill; AutoScaleMode = AutoScaleMode.Dpi;
@@ -139,9 +126,10 @@ internal sealed partial class ConverterWorkspace : UserControl
         EnableDrop(this); _timer.Tick += (_, _) => Poll(); _timer.Start();
         _recursive.ToolTipText = "Platí pro přidávané a přetažené složky.";
         _tips.SetToolTip(_preview, "Náhled respektuje orientaci a sRGB. Zobrazuje zdroj, nikoli budoucí výsledek nastavení.");
-        SetStatus("Přidejte obrázky nebo sem přetáhněte soubory a složky. Síťová podpora C4d zůstává uzavřená.");
+        SetStatus(load.Message ?? "Přidejte obrázky nebo sem přetáhněte soubory a složky. Síťová podpora C4d zůstává uzavřená.");
         UpdateSummary(); UpdateActions();
     }
+    internal ConverterSettingsStore Store => _store;
     private static FlowLayoutPanel Flow() => new() { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new(0, 2, 0, 2), WrapContents = false };
     private static ToolStripMenuItem MenuItem(string name, string text) => new() { Name = name, Text = text, AccessibleName = text.TrimEnd('…') };
     private static FluentButton MakeButton(string name, string text, bool primary = false) => new()
@@ -384,23 +372,17 @@ internal sealed partial class ConverterWorkspace : UserControl
     private void UpdateListBorder() => _body.Panel1.BackColor = _list.Focused
         ? ModuleIdentity.For("ImageConverter").AccentFor(_dark) : ControlTokens.For(_dark).Border;
 
+    private ConverterState CurrentState(ImageBatchSettings settings) =>
+        new(ConverterProfile.From(_settings.ForStorage(settings)), _batch, _previewSettings);
+
+    /// <summary>Autosaves the working draft. A store blocked for this session only reports its reason.</summary>
     private void SaveSettings(ImageBatchSettings settings)
     {
-        settings = _settings.ForStorage(settings);
-        if ((_savedSettings == settings && _savedPreviewSettings == _previewSettings) || _validation.ValidateOptions(settings.Conversion) is not null) return;
-        Directory.CreateDirectory(Path.GetDirectoryName(_settingsFile)!);
-        string temporary = _settingsFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            var document = JsonSerializer.SerializeToNode(settings)!.AsObject();
-            document["CollisionPolicyConfigured"] = true;
-            document["PreviewLayout"] = JsonSerializer.SerializeToNode(_previewSettings);
-            File.WriteAllText(temporary, document.ToJsonString());
-            File.Move(temporary, _settingsFile, overwrite: true);
-            _savedSettings = settings;
-            _savedPreviewSettings = _previewSettings;
-        }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        var state = CurrentState(settings);
+        if (state == _savedState || _validation.ValidateOptions(settings.Conversion) is not null) return;
+        if (_store.BlockReason is { } blocked) { SetStatus(blocked); return; }
+        if (!_store.Save(state, out string? error)) throw new IOException(error);
+        _savedState = state;
     }
 
     internal Task ShutdownAsync()
