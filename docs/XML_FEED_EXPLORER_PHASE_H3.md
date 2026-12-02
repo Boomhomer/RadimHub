@@ -72,14 +72,16 @@ Automatizované běhy používají živý publikovaný Shell a izolovaný worker
 Rozhraní bylo vizuálně zkontrolováno ze snímků při 96 DPI. Posouvání
 a příčky ověřují testované ovládací prvky WinForms. Vyšší fyzické DPI
 a samostatné ruční tažení myší nebyly součástí ověření.
-Obecná sada Shellu narazila na nesouvisející pixelový baseline
-ilustrace Image Converteru. Totéž selhání se reprodukovalo s původním
-sestavením H2.1. Zdroje ilustrací v H3 se neměnily.
+Obecná sada Shellu skončila s 60 úspěšnými testy a jedním selháním
+porovnání pixelů ilustrace Image Converteru. Stejný výsledek se
+reprodukoval s původním sestavením H2.1. Zdroje ilustrací v H3 se neměnily.
 
 ## Stav předání
 
 Cílové sestavení obsahuje XML Feed Explorer 0.4.0. RadimHub.XmlProcessing,
 RadimHub.XmlFeeds a RadimHub.XmlWorker mají verzi 0.3.0 kvůli novému
 mapování, diagnostice a migraci. Shell používá svou verzi 0.3.0.
+Sestavení Release pro Windows x64 je v `artifacts/current`.
+Na jiném počítači je nutné sestavení znovu publikovat.
 
 [Snímky rozhraní](evidence/xml-feed-explorer-phase-h3/README.md)

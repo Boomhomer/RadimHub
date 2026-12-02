@@ -1,5 +1,6 @@
 using System.Reflection;
 using RadimHub.Contracts;
+using RadimHub.FileNaming;
 using RadimHub.ImageDownloading;
 using RadimHub.XmlFeeds;
 using RadimHub.XmlProcessing;
@@ -111,7 +112,7 @@ public static partial class StartupHook
                 var requests=((IEnumerable<ImageDownloadRequest>)product.GetType()
                     .GetMethod("Requests",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(product,[false])!).ToArray();
                 Check(requests.Select(r=>r.Url).SequenceEqual([prefix+"A.jpg",prefix+"B.jpg"]) &&
-                    requests[0].Role.ToString()=="Main" && requests[1].GalleryOrdinal==1 &&
+                    requests[0].Role==ImageRole.Main && requests[1].Role==ImageRole.Gallery && requests[1].GalleryOrdinal==1 &&
                     requests[0].Provenance?.Details?.GetValueOrDefault("duplicateBindings")=="1",
                     "search image snapshot uses transformed urls, preserves duplicate roles and starts gallery at one");
             }

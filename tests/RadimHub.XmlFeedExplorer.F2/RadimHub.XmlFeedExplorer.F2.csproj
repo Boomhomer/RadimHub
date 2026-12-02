@@ -10,6 +10,7 @@
     <Reference Include="RadimHub.XmlFeeds" HintPath="$(PublishedShell)/RadimHub.XmlFeeds.dll" Private="false" />
     <Reference Include="RadimHub.XmlProcessing" HintPath="$(PublishedShell)/RadimHub.XmlProcessing.dll" Private="false" />
     <Reference Include="RadimHub.ImageDownloading" HintPath="$(PublishedShell)/RadimHub.ImageDownloading.dll" Private="false" />
+    <Reference Include="RadimHub.FileNaming" HintPath="$(PublishedShell)/RadimHub.FileNaming.dll" Private="false" />
     <Reference Include="Microsoft.Data.Sqlite" HintPath="$(PublishedShell)/Microsoft.Data.Sqlite.dll" Private="false" />
   </ItemGroup>
 </Project>
