@@ -22,6 +22,7 @@ internal sealed class HistoryTimelineSection : ExplorerSectionView
     private readonly HistoryChart chart=new();
     private readonly FluentComboBox field,basis;
     private readonly FluentButton configure,run,cancel,release,proof;
+    private readonly FluentTextBox ean=ExplorerUi.TextBox("HistoryTimelineEan",maxLength:512);
     private readonly System.Windows.Forms.Timer leaseCheck=new(){Interval=1000};
     private HistoryTimelinePreferences? preferences;
     private HistoryTimelineRequest? request;
@@ -42,6 +43,7 @@ internal sealed class HistoryTimelineSection : ExplorerSectionView
     {
         if(value is {Feeds.Length:>=1 and <=4,Identity.Fields.Length:>=1 and <=4,Values.Fields.Length:>=1 and <=12})
             preferences??=value;
+        operations.HistoryPrice??=preferences?.Values.Price;
     }
 
     internal HistoryTimelineSection(ExplorerOperations operations,CancellationToken lifetime,Action<GenerationIdentity,string,long> openViewer)
@@ -52,15 +54,20 @@ internal sealed class HistoryTimelineSection : ExplorerSectionView
         scope.Name="HistoryTimelineScopeSummary";status.Name="HistoryTimelineStatus";note.Name="HistoryTimelineOccurrences";
         rangeNote.Name="HistoryTimelineRangeNote";
         var actions=ExplorerUi.Actions();
-        HistorySection.Add(actions,"Exportovat…","HistoryTimelineExport",110,()=>Begin(ct=>timeline==null?Task.CompletedTask:
-            ExportCenter.Show(this,operations,ct,dark,new Dictionary<string,ExportSource>{["Dostupná časová historie"]=ExportSources.Timeline(timeline)})));
+        // Běžný případ je jeden EAN: pole přímo na ploše, Enter načte historii ze všech feedů, kde EAN je.
+        ean.Dock=DockStyle.None;ean.Width=170;ean.PlaceholderText="EAN produktu";ean.AccessibleName="EAN produktu";
+        ean.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;Begin(LoadHistory);}};
+        ean.TextChanged+=(_,_)=>RefreshAvailability();
+        actions.Controls.Add(ean);
+        run=HistorySection.Add(actions,"Načíst historii","HistoryTimelineRun",128,()=>Begin(LoadHistory),true);
         configure=HistorySection.Add(actions,"Produkt, období a pole…","HistoryTimelineScope",181,()=>Begin(t=>Configure(null,t)));
-        run=HistorySection.Add(actions,"Načíst časovou historii","HistoryTimelineRun",174,()=>Begin(Run),true);
         cancel=HistorySection.Add(actions,"Zrušit","HistoryTimelineCancel",73,()=>
         {
             status.Text="Ruším načítání…";operation?.Cancel();
         });
         release=HistorySection.Add(actions,"Ukončit relaci","HistoryTimelineRelease",116,()=>Begin(_=>ReleaseRun()));
+        HistorySection.Add(actions,"Exportovat…","HistoryTimelineExport",110,()=>Begin(ct=>timeline==null?Task.CompletedTask:
+            ExportCenter.Show(this,operations,ct,dark,new Dictionary<string,ExportSource>{["Dostupná časová historie"]=ExportSources.Timeline(timeline)})));
         field=ExplorerUi.Choice("HistoryTimelineChartField","Číselné pole");field.Dock=DockStyle.None;field.Width=205;
         basis=ExplorerUi.Choice("HistoryTimelineChartBasis","Jednotka nebo cenový základ");basis.Dock=DockStyle.None;basis.Width=222;
         field.SelectedIndexChanged+=(_,_)=>{if(!updating) PopulateBases();};
@@ -136,7 +143,7 @@ internal sealed class HistoryTimelineSection : ExplorerSectionView
     internal void RefreshAvailability()
     {
         bool idle=!stopping && operation==null && operations.Scheduler!=null;
-        configure.Enabled=idle;run.Enabled=idle && request!=null;cancel.Enabled=!stopping && operation!=null && dialog==null;
+        configure.Enabled=idle;run.Enabled=idle && (request!=null || ean.Text.Trim().Length>0);cancel.Enabled=!stopping && operation!=null && dialog==null;
         release.Enabled=idle && timeline!=null;
         proof.Enabled=idle && timeline is {LeaseExpired:false} && HistorySection.Current(data)?.Value!=null;
     }
@@ -175,12 +182,50 @@ internal sealed class HistoryTimelineSection : ExplorerSectionView
         token.ThrowIfCancellationRequested();
         await ReleaseRun();
         request=selected;library=feeds;schema=fields;names=library.Feeds.ToDictionary(x=>x.Id,x=>x.Name);
+        ean.Text=Product(selected) ?? "";
         preferences=new(selected.Feeds,selected.Identity,selected.Values);
+        operations.HistoryPrice=selected.Values.Price;
         PreferencesChanged?.Invoke(this,EventArgs.Empty);
         scope.Text=string.Join(" + ",selected.Product)+"   ·   "+string.Join(" · ",selected.Feeds.Select(NameOf))+
             $"   ·   {selected.Values.Fields.Length} sledovaných polí"+
             (selected.From!=null || selected.Through!=null?$"   ·   {selected.From?.LocalDateTime.ToString("d")??"…"} – {selected.Through?.LocalDateTime.ToString("d")??"…"}":"");
         status.Text="Výběr připraven.";
+    }
+
+    /// <summary>EAN zadaný v poli má přednost před rozsahem z dialogu, pokud se od něj liší.</summary>
+    private async Task LoadHistory(CancellationToken token)
+    {
+        string typed=ean.Text.Trim();
+        if(typed.Length>0 && typed!=Product(request) && !await Locate(typed,token)) return;
+        await Run(token);
+    }
+
+    /// <summary>Jednosložkový klíč EAN/GTIN aktuálního rozsahu, jinak null.</summary>
+    private string? Product(HistoryTimelineRequest? value)=>value is {Product:[var product],Identity.Fields:[var key]} &&
+        schema.Fields.Any(f=>f.Id==key && f.Key=="gtin")?product:null;
+
+    private async Task<bool> Locate(string typed,CancellationToken token)
+    {
+        status.Text="Hledám feedy s tímto EAN…";
+        var tracked=preferences?.Values;var price=operations.HistoryPrice;
+        var (feeds,fields,found)=await operations.Read(c=>
+        {
+            var lib=c.ReadLibrary(token);var sch=c.ReadSemanticSchema();
+            var values=tracked!=null && tracked.Fields.All(id=>sch.Fields.Any(f=>f.Id==id))?tracked:null;
+            var key=ProductHistory.KeyField(sch);
+            return (lib,sch,key==null?null:ProductHistory.Locate(c,sch,key.Id,typed,null,values,price,token));
+        });
+        token.ThrowIfCancellationRequested();
+        if(found?.Request is not {} located)
+        {
+            status.Text=found==null?"Sémantické schéma nemá textové pole EAN / GTIN.":
+                found.FeedsFound==0?"EAN nebyl nalezen v žádném aktivním indexu.":"Vyberte sledovaná pole v rozsahu historie.";
+            return false;
+        }
+        await ReleaseRun();
+        request=located;library=feeds;schema=fields;names=library.Feeds.ToDictionary(x=>x.Id,x=>x.Name);
+        scope.Text=ProductHistory.Describe(located,found.FeedsFound,NameOf)+$"   ·   {located.Values.Fields.Length} sledovaných polí";
+        return true;
     }
 
     private async Task Run(CancellationToken token)
@@ -273,14 +318,16 @@ internal sealed class HistoryTimelineSection : ExplorerSectionView
         return request?.Values.Raw==true?Evidence(row.Value.Original,row.Value.OriginalCoverage):SideValues(row.Value);
     }
 
-    private string ObservationState(ObservationRow row)
+    private static string ObservationState(ObservationRow row)=>ObservationState(row.Point,row.Value);
+
+    internal static string ObservationState(HistoryPoint point,HistoryTimelineValue? observed)
     {
-        if(row.Value is not {} value) return Presence(row.Point.Presence);
+        if(observed is not {} value) return Presence(point.Presence);
         var cell=value.Value.Cell;
         return (cell.State==ComparisonValueState.Equal?"Pozorováno":cell.State==ComparisonValueState.Missing?"Chybí":
             cell.State==ComparisonValueState.Empty?"Prázdná":cell.State==ComparisonValueState.Unindexed?"Neindexováno":
             cell.Diagnostic==null?"Neúplná":HistoryValuePresentation.Diagnostic(cell.Diagnostic))+
-            (cell.Conditional || row.Point.Conditional?" · podmíněně":"");
+            (cell.Conditional || point.Conditional?" · podmíněně":"");
     }
 
     private static string Presence(HistoryPresence value)=>value switch

@@ -14,6 +14,8 @@ internal sealed class ExplorerOperations(ModuleContext context, CancellationToke
     public bool IsStopping => lifetime.IsCancellationRequested;
     internal List<ExportProfile> ExportProfiles {get;}=[];
     internal List<ProductImageProfile> ImageProfiles {get;}=[];
+    /// <summary>Cenový základ naposledy použitý v časové historii; karta produktu jím vykládá ceny stejně.</summary>
+    internal ComparisonPriceContext? HistoryPrice {get;set;}
     internal Func<ImageDownloadSettings,ImageDownloadEngine> CreateImageDownloader {get;set;}=static settings=>new(settings);
     internal event EventHandler? ExportProfilesChanged;
     internal void SaveExportProfiles()=>ExportProfilesChanged?.Invoke(this,EventArgs.Empty);

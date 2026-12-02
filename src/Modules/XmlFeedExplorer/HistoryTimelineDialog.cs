@@ -6,7 +6,7 @@ using static RadimHub.Modules.XmlFeedExplorer.MappingPresentation;
 namespace RadimHub.Modules.XmlFeedExplorer;
 
 internal sealed record HistoryTimelinePreferences(Guid[] Feeds,HistoryIdentity Identity,HistoryValueOptions Values);
-internal sealed record HistoryProductSeed(Guid Feed,Guid Field,string Identity);
+internal sealed record HistoryProductSeed(Guid Feed,Guid Field,string Identity,Guid[]? Feeds=null);
 
 internal static class HistoryTimelineDialog
 {
@@ -19,7 +19,7 @@ internal static class HistoryTimelineDialog
         var options=new HistoryValueSettings("HistoryTimeline",schema,prefs?.Values);
         var tabs=MappingTabs("HistoryTimelineSettings","Rozsah a pravidla časové historie");
         var choices=new CheckedListBox {Name="HistoryTimelineFeeds",AccessibleName="Samostatné řady feedů",Dock=DockStyle.Fill,CheckOnClick=true,IntegralHeight=false};
-        var selectedFeeds=seed is {} s?[s.Feed]:prefs?.Feeds??library.Feeds.Take(1).Select(f=>f.Id).ToArray();
+        var selectedFeeds=seed is {} s?s.Feeds??[s.Feed]:prefs?.Feeds??library.Feeds.Take(1).Select(f=>f.Id).ToArray();
         foreach(var item in library.Feeds.OrderBy(x=>x.Name,StringComparer.CurrentCulture))
             choices.Items.Add(new Option<Guid>(item.Id,item.Name),selectedFeeds.Contains(item.Id));
         var optionsById=new Guid?[]{null}.Concat(schema.Fields.Where(x=>x.Type==Interpretation.Text).Select(x=>(Guid?)x.Id)).ToArray();
@@ -46,8 +46,9 @@ internal static class HistoryTimelineDialog
         var trim=Check("HistoryTimelineTrim","Oříznout okrajové mezery",seed==null && prefs?.Identity.Trim==true);
         var conditional=Check("HistoryTimelineConditional","Povolit podmíněnou shodu klíče",seed==null && prefs?.Identity.AllowConditional==true);
         var flags=ExplorerUi.Actions();flags.Controls.AddRange([ignore,trim,conditional]);
-        var from=Date("HistoryTimelineFrom",last?.From);
-        var through=Date("HistoryTimelineThrough",last?.Through);
+        // Produkt předaný z karty si nese období, které karta zobrazovala.
+        var from=Date("HistoryTimelineFrom",seed!=null?ProductHistory.DefaultStart:last?.From);
+        var through=Date("HistoryTimelineThrough",seed!=null?null:last?.Through);
         ExplorerUi.Field(panel,"Akvizice od",from);ExplorerUi.Field(panel,"Akvizice do",through);
         var columns=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1};
         columns.ColumnStyles.Add(new(SizeType.Percent,32));columns.ColumnStyles.Add(new(SizeType.Percent,68));

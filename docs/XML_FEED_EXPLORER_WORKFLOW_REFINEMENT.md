@@ -116,9 +116,52 @@ XML-08 je již hotové.
 - Verze: při vydání nová funkce → `MINOR` u XML Feed Exploreru, `PATCH` u `RadimHub.XmlFeeds`
   a `RadimHub.XmlProcessing` (uvolněné pravidlo potvrzení).
 
+### Blok 3 – produktová karta s historií a hledání EAN (dokončeno)
+
+- **Záložka Historie v detailu produktu.** Detail výsledku ve Vyhledávání (panel i „Detail v okně“) má
+  hned za hodnotami záložku **Historie**. Po otevření se sama načte časová historie produktu:
+  - EAN se přečte ze záznamu (stejné pravidlo jako dosavadní předání do Analýzy).
+  - Feedy jsou všechny, jejichž aktivní index EAN obsahuje. Feed záznamu je první, nejvýše 4 feedy
+    (limit časové historie), při více feedech karta uvede „zobrazeny 4 z N feedů“.
+  - Výchozí období je posledních 90 dní.
+  - Sledovaná pole jsou prodejní a nákupní cena, sklad a dostupnost, pokud je feedy mapují; jinak název.
+  - Ceny vykládá stejným cenovým základem (měna, daňový a množstevní základ), který byl naposledy
+    použit v časové historii v Analýze. Bez něj zůstane cena v tabulce se stavem „Nedoložená měna…“
+    a graf ukáže jiné číselné pole.
+  - Karta ukazuje graf (číselné pole lze přepnout) a tabulku pozorování od nejnovějšího. Relaci
+    s připnutými generacemi uvolní hned po načtení.
+  - Tlačítko „Historie produktu…“ pod hodnotami nahradilo „Upřesnit v Analýze…“ uvnitř záložky. Předá
+    EAN, nalezené feedy i období karty do dialogu časové historie.
+- **Přímé hledání EAN v Analýze (XML-01).** Časová historie produktu má na ploše pole „EAN produktu“.
+  Enter nebo „Načíst historii“ najde feedy s tímto EAN a načte historii bez dialogu. Použije sledovaná
+  pole z posledního nastavení, jinak výchozí pole karty. Dialog „Produkt, období a pole…“ zůstává pro
+  vícesložkový klíč, jiné období nebo výběr feedů; po jeho potvrzení se EAN propíše do pole.
+  „Exportovat…“ se přesunulo na konec lišty.
+- Vyhledávání ve Vyhledávání už pole na ploše a Enter mělo, beze změny.
+- Změna je jen v modulu (`ProductHistory.cs` nový, `SearchRecordPane`, `HistoryTimelineSection`,
+  `HistoryTimelineDialog`, `ExplorerOperations`). `RadimHub.XmlFeeds` ani jádro se nemění.
+- Testy (nově naměřené, Release, sestavení celého `RadimHub.slnx` bez varování):
+  - UI průchod G3 historie (`RADIMHUB_G3_HISTORY_EVIDENCE`), rozšířený: přímý EAN v časové historii
+    bez dialogu; karta v okně i v hlavním panelu se načte sama, obsahuje ceny, sklad i mezeru bez
+    indexu, nejnovější pozorování nahoře; ceny používají cenový základ z Analýzy; předání do Analýzy
+    zachová EAN, feedy a období; po ukončení modulu nezůstane žádný pin. Úspěšné.
+  - Regrese dotčených cest: F5 (vyhledávání a detail), F5.1 (zpevnění vyhledávání), G4.5 (časová
+    historie a export), F6 včetně fáze po restartu (uložené rozložení) – vše úspěšné.
+  - F6 tentokrát prošel celý; selhání „Root element is missing“ z bloku 2 se neopakovalo. Šlo nejspíš
+    o obsazenou schránku Windows, stejně jako jednorázové selhání kopírování v G3 během tohoto bloku.
+    Jeden běh G3 selhal hned po startu (navigační tlačítko ještě nebylo viditelné). Opakování prošlo,
+    změna se startu netýká.
+- Neověřeno: karta s více než jedním feedem obsahujícím stejný EAN (testovací data mají EAN jen v jednom
+  feedu) a varianta „zobrazeny 4 z N“. Logika je společná s přímým hledáním a omezená limitem 4 feedů.
+- Omezení: v úzkém panelu Vyhledávání je graf karty malý. Dělič mezi grafem a tabulkou lze posunout
+  (rozložení se ukládá), větší pohled dává „Detail v okně“.
+- Vizuální kontrola: `block3-product-card-history-dark.png` (okno detailu, tmavý motiv),
+  `block3-product-card-history-light.png` (hlavní panel, světlý motiv), `block3-timeline-direct-ean.png`.
+- Verze: při vydání nová funkce → `MINOR` u XML Feed Exploreru (součást stejného vydání jako blok 2).
+
 ### Celkově
 
-- Dokončeno: bloky 1 a 2.
-- Zbývá: bloky 3–6.
-- Sestavení pro `artifacts/current` se zatím neaktualizovalo; na jiném počítači stačí běžný build.
-- Doporučený další krok: blok 3 – produktová karta s historií a hledání EAN.
+- Dokončeno: bloky 1–3.
+- Zbývá: bloky 4–6.
+- `artifacts/current` obsahuje sestavení bloků 1–2 (2. 12. 2026). Na jiném počítači stačí běžný build.
+- Doporučený další krok: blok 4 – jednotné ovládání analýz a detailů.
