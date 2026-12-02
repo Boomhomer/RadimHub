@@ -25,9 +25,15 @@ uzavřela výchozí CSV guard a E1b ověřila relink libheif. E2 předává lok�
 win-x64 kandidát pro [nezávislé review](IMAGE_CONVERTER_PHASE_E2.md).
 Před verzí 0.2.0 zbývá schválení konkrétní distribuce a předání source kitu.
 
-XML Feed Explorer navazuje na schválený backend E1. Pořadí prací v UI je
-F1 Module Foundation & UI Shell, F1.1 Unified Module Layout & Sidebar,
-F2 Feed Library & Update Management (předáno k nezávislému review),
-F3 Universal XML Viewer, F4 Visual Mapping Editor, F5 Search & Record Detail
-a F6 UI Hardening & Polish. Na UI navazují G Analytics & Export a H Release Candidate.
-[Fázový plán](XML_FEED_EXPLORER_PLAN.md) · [Předání F1](XML_FEED_EXPLORER_PHASE_F1.md) · [Předání F2](XML_FEED_EXPLORER_PHASE_F2.md)
+XML Feed Explorer prošel etapami 0–E (engine, zdroje, mapování, index,
+aktualizace), F1–F6 (uživatelské rozhraní), G (analytika, export, správce
+obrázků) a H1–H3. Verze 0.4.0 s katalogem v12 je začleněná do `main`
+(merge `7dc726c`, 2. 12. 2026). Zbývá plná kvalifikace Release Candidate
+podle etapy H plánu: audit distribuce a licencí, kvalifikace na čistých
+Windows a schválené vydání.
+[Fázový plán](XML_FEED_EXPLORER_PLAN.md) · [Předání H3](XML_FEED_EXPLORER_PHASE_H3.md)
+
+Modul Kalendář 0.1.0 (týdenní poznámky místo papírového kalendáře) je hotový
+a se Shellem 0.4.0 začleněný do `main` (2. 12. 2026). Zbývá ověření při
+škálování 125–200 % ve skutečném okně a schválení vydání Kalendáře.
+[Zadání a stav](KALENDAR.md)

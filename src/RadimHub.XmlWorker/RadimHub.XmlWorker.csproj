@@ -16,7 +16,8 @@
           Returns="@(_WorkerFiles)">
     <ItemGroup>
       <_WorkerRuntimePack Include="@(ResolvedRuntimePack)" Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
-      <_WorkerFiles Include="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.Extension)' != '.pdb'">
+      <!-- Full paths: the caller resolves relative items (obj/...) against its own project folder. -->
+      <_WorkerFiles Include="@(ResolvedFileToPublish->'%(FullPath)')" Condition="'%(ResolvedFileToPublish.Extension)' != '.pdb'">
         <TargetPath>XmlWorker/%(ResolvedFileToPublish.RelativePath)</TargetPath>
       </_WorkerFiles>
       <_WorkerFiles Include="@(_WorkerRuntimePack->'%(PackageDirectory)/LICENSE.TXT')">

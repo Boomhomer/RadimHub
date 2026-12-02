@@ -1,8 +1,26 @@
 # Vlastnictví a konzistence dat
 
+## Aktuální verze katalogu
+
+Katalog `library/feed.db` v datové složce modulu má aktuálně user_version 12
+(`src/RadimHub.XmlFeeds/Catalog.cs`). Migrace probíhají v jedné transakci
+postupně od nalezené verze. Verzi vyšší než 12 nebo cizí `application_id`
+katalog odmítne. Migrace nejsou zpětné: starší aplikace novější katalog
+neotevře, proto se před prvním spuštěním novější verze zálohuje.
+
+| Migrace | Obsah |
+| --- | --- |
+| 1 → 6 | Popsáno níže: schválení zdrojů, mapování, pozorování, index, aktualizace a retence |
+| 6 → 7 | Sémantické schéma ([F4](XML_FEED_EXPLORER_PHASE_F4.md)) |
+| 7 → 8 | Jednotka indexované hodnoty |
+| 8 → 9 | Monitoring strukturálních změn ([G3.1](XML_FEED_EXPLORER_PHASE_G3_1.md)) |
+| 9 → 10 | Dopady strukturálních změn ([G3.1 hardening](XML_FEED_EXPLORER_PHASE_G3_1_HARDENING.md)) |
+| 10 → 11 | Produktové parametry v indexu ([H2](XML_FEED_EXPLORER_PHASE_H2.md)) |
+| 11 → 12 | Pole záruky v existujícím sémantickém schématu ([H3](XML_FEED_EXPLORER_PHASE_H3.md)) |
+
 ## Katalog mapování a pozorování
 
-Aktuální schéma má user_version 6. Migrace 5 → 6 přidává členství záznamů, aktualizační audit, politiky a evidenci fyzické dostupnosti snapshotů. [Aktualizace a retence](XML_FEED_UPDATES.md) Migrace 4 → 5 doplňuje obnovitelné tabulky indexu, vyhledávání a krátkodobé připnutí. Popis skutečných tabulek, vlastnictví a přepnutí generací je v [dokumentaci indexu](XML_FEED_INDEXING.md). Migrace 3 → 4 přidává prázdnou evidenci akvizic, pozorování, mapovacích kontextů a přechodů. Původní profily a porovnání verze 3 jsou zachované. Pád transakce nebo chyba DDL vrátí celou migraci. Novější neznámou verzi katalog odmítne.
+Schéma 6 bylo stavem po etapě E. Migrace 5 → 6 přidává členství záznamů, aktualizační audit, politiky a evidenci fyzické dostupnosti snapshotů. [Aktualizace a retence](XML_FEED_UPDATES.md) Migrace 4 → 5 doplňuje obnovitelné tabulky indexu, vyhledávání a krátkodobé připnutí. Popis skutečných tabulek, vlastnictví a přepnutí generací je v [dokumentaci indexu](XML_FEED_INDEXING.md). Migrace 3 → 4 přidává prázdnou evidenci akvizic, pozorování, mapovacích kontextů a přechodů. Původní profily a porovnání verze 3 jsou zachované. Pád transakce nebo chyba DDL vrátí celou migraci. Novější neznámou verzi katalog odmítne.
 
 MappingProfiles váže stabilní ProfileId na feed. MappingRevisions vynucuje unikátní dvojici profilu a pořadového čísla. Každá revize má vlastní UUID a úplnou definici včetně stabilních FieldId. Strukturální historie má vlastní UUID a unikátní klíč (FeedId, SHA-256, verze algoritmu). Záznam může přežít odstranění fyzického XML i všech budoucích indexů. Porovnání identifikuje předchozí a současné pozorování a volitelnou mapovací revizi. Opakované ověření stejných bajtů kontroluje shodu uložených statistik. Výslovné smazání feedu smaže jeho vlastní definice a historii.
 

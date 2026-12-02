@@ -10,9 +10,17 @@ using RadimHub.Modules.ImageConverter;
 internal static class Program
 {
     private static int _passed, _failed;
+    // --only "a|b" runs only tests whose name contains one of the parts (targeted regression runs).
+    private static string[]? _only;
     [STAThread]
     private static int Main(string[] args)
     {
+        int only = Array.IndexOf(args, "--only");
+        if (only >= 0)
+        {
+            _only = args[only + 1].Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            args = [.. args[..only], .. args[(only + 2)..]];
+        }
         if (args.Length == 2 && args[0] == "--hold-rozcestnik-lease")
             return RozcestnikIntegrationTests.HoldLease(args[1]);
         if (args.Length == 2 && args[0] == "--cleanup-failure")
@@ -203,6 +211,7 @@ internal static class Program
     }
     private static void Run(string name, Action action)
     {
+        if (_only is not null && !_only.Any(part => name.Contains(part, StringComparison.OrdinalIgnoreCase))) return;
         try { action(); _passed++; Console.WriteLine("PASS: " + name); }
         catch (Exception exception) { _failed++; Console.WriteLine("FAIL: " + name + "\n" + exception); }
     }
@@ -289,7 +298,7 @@ internal static class Program
     {
         using var a = NewRozcestnik(); using var b = new ImageConverterModule();
         Check(a.Info.Version == ComponentVersion.Of(typeof(RozcestnikModule)) && b.Info.Version == ComponentVersion.Of(typeof(ImageConverterModule)));
-        Check(ComponentVersion.Of(typeof(MainForm)) == "0.3.0");
+        Check(ComponentVersion.Of(typeof(MainForm)) == "0.4.0");
         Check(ComponentVersion.Of(typeof(ModuleHost)) == "0.1.0");
         Check(ComponentVersion.Of(typeof(IModule)) == "0.1.0");
         Check(a.Info.ApiVersion == ModuleApi.Version && b.Info.ApiVersion == ModuleApi.Version);

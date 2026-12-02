@@ -37,7 +37,9 @@ internal static class ModuleIdentityTests
         Check(links.VisualProfile.Accent == Color.FromArgb(33, 183, 170), "Teal accent changed");
         Check(image.VisualProfile.Accent == Color.FromArgb(139, 140, 248), "Violet accent changed");
         Check(unknown.VisualProfile.Artwork == ModuleArtwork.Workspace && unknown.VisualProfile.Icon == HubIcon.Hub, "Unknown module has no fallback");
-        Check(new[] { links.VisualProfile.Accent, image.VisualProfile.Accent, unknown.VisualProfile.Accent }.Distinct().Count() == 3, "Profiles lost identity");
+        using var calendar = Card("Kalendar", HubTheme.Dark);
+        Check(calendar.VisualProfile.Artwork == ModuleArtwork.DeskCalendar && calendar.VisualProfile.Accent == Color.FromArgb(238, 106, 200), "Wrong calendar profile");
+        Check(new[] { links.VisualProfile.Accent, image.VisualProfile.Accent, calendar.VisualProfile.Accent, unknown.VisualProfile.Accent }.Distinct().Count() == 4, "Profiles lost identity");
         foreach (HubTheme theme in Enum.GetValues<HubTheme>())
         {
             unknown.Palette = ShellPalette.For(theme); unknown.BackColor = unknown.Palette.Canvas;
@@ -50,11 +52,13 @@ internal static class ModuleIdentityTests
     private static void Contrast()
     {
         using var window = new Form { ClientSize = new Size(450, 400) }; window.Show();
+        // Collect every low-contrast case so one module's failure does not hide the others.
+        var failures = new List<string>();
         foreach (HubTheme theme in Enum.GetValues<HubTheme>())
         {
             ShellPalette palette = ShellPalette.For(theme);
             Check(Ratio(palette.PrimaryText, palette.Accent) >= 4.5, "Primary button text lacks contrast");
-            foreach (string id in new[] { "Rozcestnik", "ImageConverter", "FutureModule" })
+            foreach (string id in new[] { "Rozcestnik", "ImageConverter", "Kalendar", "FutureModule" })
             {
                 using var card = Card(id, theme);
                 window.Controls.Add(card);
@@ -64,12 +68,13 @@ internal static class ModuleIdentityTests
                     using Bitmap bitmap = Render(card);
                     Color background = bitmap.GetPixel(12, 180);
                     foreach (Color text in new[] { palette.Text, palette.Muted, card.VisualProfile.Ink(palette) })
-                        Check(Ratio(text, background) >= 4.5, $"Low text/CTA contrast: {id}, {theme}, hover={hover}");
+                        if (Ratio(text, background) < 4.5) failures.Add($"{id}, {theme}, hover={hover}, {Ratio(text, background):0.00}");
                 }
                 window.Controls.Remove(card);
             }
         }
         window.Close();
+        Check(failures.Count == 0, "Low text/CTA contrast: " + string.Join("; ", failures.Distinct()));
     }
     private static double Ratio(Color first, Color second)
     {
@@ -87,7 +92,7 @@ internal static class ModuleIdentityTests
         var other = new Button { Text = "Other", Bounds = new Rectangle(0, 390, 80, 30) };
         window.Controls.Add(other);
         foreach (HubTheme theme in Enum.GetValues<HubTheme>())
-        foreach (string id in new[] { "Rozcestnik", "ImageConverter", "FutureModule" })
+        foreach (string id in new[] { "Rozcestnik", "ImageConverter", "Kalendar", "FutureModule" })
         {
             using var card = Card(id, theme); window.Controls.Add(card); window.Show(); other.Focus();
             Mouse(card, "OnMouseLeave"); using Bitmap normal = Render(card);

@@ -2,7 +2,7 @@ using RadimHub.VisualIdentity;
 
 namespace RadimHub.Shell.UI;
 
-public enum ModuleArtwork { Connections, ImageLayers, Workspace, XmlDocument }
+public enum ModuleArtwork { Connections, ImageLayers, Workspace, XmlDocument, DeskCalendar }
 
 // Shell-specific adapter over the shared presentation source. Module metadata/API
 // and the module implementations have no dependency on this Shell type.
@@ -18,6 +18,7 @@ public sealed record ModuleVisualProfile(HubIcon Icon, ModuleArtwork Artwork,
             ModuleMotif.Connections => (HubIcon.Links, ModuleArtwork.Connections),
             ModuleMotif.ImageLayers => (HubIcon.Image, ModuleArtwork.ImageLayers),
             ModuleMotif.XmlDocument => (HubIcon.Details, ModuleArtwork.XmlDocument),
+            ModuleMotif.DeskCalendar => (HubIcon.Hub, ModuleArtwork.DeskCalendar),
             _ => (HubIcon.Hub, ModuleArtwork.Workspace)
         };
         return new(icon, artwork, identity.Accent, identity.Highlight, identity.LightInk) { LightAccent = identity.LightAccent };

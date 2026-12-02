@@ -1,16 +1,39 @@
-# RadimHub Shell 0.2.0
+# RadimHub
 
-**Image Converter 0.2.0** je k dispozici pro místní testování. [Instalace a ovládání D3b](docs/IMAGE_CONVERTER_USER_GUIDE.md)
+Osobní pracovní centrum pro Windows 11, C# / .NET 10 / WinForms.
+Aktuální verze komponent jsou v [přehledu verzování](docs/MODULE_VERSIONING.md);
+zdrojem je vždy `<Version>` v příslušném `.csproj`.
+
+| Komponenta | Verze | Popis |
+| --- | --- | --- |
+| Shell | 0.4.0 | Domovská obrazovka, navigace, motivy, úlohy a sdílené ovládací prvky |
+| Rozcestník | 1.12.1 | Integrovaný Rozcestník (zdroj 1.8.0), schéma 4, původní `links.json` |
+| Image Converter | 0.4.0 | Dávkový převod obrázků pro místní testování na Windows x64 |
+| XML Feed Explorer | 0.4.0 | Knihovna XML feedů, prohlížeč, mapování, hledání, analytika a export |
+| Kalendář | 0.1.0 | Týdenní poznámky s rychlým zápisem, přehledem na 14 dní a hledáním |
+
+Všechny moduly používají společnou vizuální identitu Hero / Background / Compact
+a sdílené ovládací prvky z `src/Shared/Controls`.
+Rozcestník po otevření karty používá původní osobní links.json; nejde o import kopie.
+Před použitím čtěte docs/ROZCESTNIK_INTEGRATION.md včetně hranic souběhové ochrany.
+
+[Instalace a ovládání Image Converteru](docs/IMAGE_CONVERTER_USER_GUIDE.md)
 popisují práci s dávkou, kolizemi a CSV. Výsledky a rozhodnutí o vydání jsou
 v [reportu E2](docs/IMAGE_CONVERTER_PHASE_E2.md).
 
-Osobní pracovní centrum pro Windows 11, C# / .NET 10 / WinForms.
-Integrovaný Rozcestník má verzi 1.11.0 (zdroj 1.8.0), synchronizuje motiv se Shellem
-a používá společnou vizuální identitu Hero / Background / Compact.
-Shell 0.2.0 přináší nové prostředí a vizuální identity modulů.
-Core a Contracts zůstávají 0.1.0.
-Rozcestník po otevření karty používá původní osobní links.json; nejde o import kopie.
-Před použitím čtěte docs/ROZCESTNIK_INTEGRATION.md včetně hranic souběhové ochrany.
+**XML Feed Explorer** spravuje XML feedy, jejich aktualizace a generace,
+zobrazuje strom i zdroj, mapuje záznamy na sémantické schéma, indexuje
+v SQLite FTS5 a nabízí hledání, analytiku a export. Analýza XML běží
+v izolovaném procesu `RadimHub.XmlWorker`. Postup vývoje popisuje
+[fázový plán](docs/XML_FEED_EXPLORER_PLAN.md), poslední etapu
+[H3](docs/XML_FEED_EXPLORER_PHASE_H3.md). Verze 0.4.0 převádí katalog
+na schéma v12, které starší sestavení neotevře. Před prvním spuštěním
+nového sestavení zazálohujte `%LOCALAPPDATA%\RadimHub\Modules\XmlFeedExplorer`.
+
+**Kalendář** nahrazuje papírový týdenní kalendář: klik do dne, text, Enter.
+Poznámky mají druh (Volno, Home office, Lékař, Jiné), mohou trvat více dní
+a ukládají se do jediného souboru `calendar.json`.
+[Návod, zadání a stav](docs/KALENDAR.md)
 
 ## Spuštění
 Vyžaduje Windows a .NET 10 SDK:
@@ -18,8 +41,12 @@ Vyžaduje Windows a .NET 10 SDK:
 dotnet build RadimHub.slnx --configuration Release
 dotnet run --project src/RadimHub.Shell --configuration Release
 ```
-Spustit lze také `src/RadimHub.Shell/bin/Release/net10.0-windows/RadimHub.Shell.exe`.
-Pro přenos na jiný počítač použijte celý výstup, nikoli pouze EXE.
+Pro místní testování se celé sestavení Release pro Windows x64 publikuje do
+`artifacts/current/` a spouští se `artifacts/current/RadimHub.Shell.exe`
+(viz [AGENTS.md](AGENTS.md)). Adresář `artifacts/` Git nepřenáší, na jiném
+počítači je potřeba sestavení publikovat znovu.
+Pro přenos na jiný počítač použijte celý výstup včetně podsložky `XmlWorker`,
+nikoli pouze EXE.
 
 ## Společný obrazový engine — fáze B a C
 
@@ -107,5 +134,7 @@ V etapě E1 měl modul verzi 0.1.0.
 Nastavení mění motiv; geometrie okna se ukládá při ukončení. O aplikaci ukazuje verze všech komponent.
 
 Struktura: `src/RadimHub.Shell`, `src/RadimHub.Core`, `src/RadimHub.Contracts`,
-`src/Modules/{Rozcestnik,ImageConverter}`, `tests/RadimHub.Tests`, `docs`, `assets`.
+`src/Shared/{Controls,VisualIdentity}`, `src/Modules/{Rozcestnik,ImageConverter,XmlFeedExplorer,Kalendar}`,
+knihovny `src/RadimHub.{ImageProcessing,ImageDownloading,FileNaming,XmlProcessing,XmlFeeds}`,
+izolovaný proces `src/RadimHub.XmlWorker`, testy v `tests/`, dále `docs`, `tools` a `assets`.
 Viz dokumentace architektury, verzování, úložiště a roadmapy v `docs`.

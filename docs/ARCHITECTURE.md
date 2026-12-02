@@ -1,6 +1,6 @@
 # Architektura
 
-Shell registruje Rozcestník, Image Converter a XML Feed Explorer explicitně. Image Converter D3b
+Shell registruje Rozcestník, Image Converter, XML Feed Explorer a Kalendář explicitně. Image Converter D3b
 vlastní pracovní seznam a nastavení, spouští dávky v RadimHub.ImageProcessing
 a přes TaskService sleduje průběh, zrušení a dokončení. ImageProcessing volá
 Magick.NET-Q8-x64 15.1.0 a načítá samostatnou nativní DLL. Konkrétní win-x64
@@ -18,6 +18,12 @@ Shell zahrne do výstupu worker s vlastním běhovým prostředím win-x64 přes
 sestavovací referenci. Pro host i worker se použije tentýž projekt XmlProcessing.
 Modul inicializuje katalog a plánovač při prvním zobrazení přes TaskService a
 čeká na StopAsync ve svém ShutdownAsync.
+
+Kalendář používá jen Contracts, Controls a zdrojově sdílené VisualIdentity.
+Nespouští úlohy ani další procesy. Data (`Data/`) jsou neměnný dokument
+s bezpečným úložištěm a nezávisí na WinForms. UI (`UI/`) nad nimi drží jediný
+editor zápisu. `ShutdownAsync` uloží rozepsaný text, nebo nabídne jeho kopii
+a skončí bez výjimky až po odpovědi uživatele. Podrobnosti: [Kalendář](KALENDAR.md).
 [Integrace F1](XML_FEED_EXPLORER_PHASE_F1.md)
 
 IModule poskytuje ModuleInfo (ID, název, popis, textová ikona, verze a API),

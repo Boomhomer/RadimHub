@@ -3,6 +3,7 @@ using RadimHub.Core;
 using RadimHub.Modules.Rozcestnik;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.XmlFeedExplorer;
+using RadimHub.Modules.Kalendar;
 
 namespace RadimHub.Shell;
 
@@ -26,7 +27,7 @@ internal static class Program
         {
             var tasks = new TaskService();
             var paths = new HubPaths();
-            var host = new ModuleHost([new RozcestnikModule(), new ImageConverterModule(), new XmlFeedExplorerModule()], paths, tasks);
+            var host = new ModuleHost([new RozcestnikModule(), new ImageConverterModule(), new XmlFeedExplorerModule(), new KalendarModule()], paths, tasks);
             MainForm = new MainForm(host, tasks, new ShellSettingsStore(paths.ShellDirectory));
         }
 

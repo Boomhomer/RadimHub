@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using RadimHub.Contracts;
 using RadimHub.Core;
 using RadimHub.Modules.ImageConverter;
+using RadimHub.Modules.Kalendar;
 using RadimHub.Modules.Rozcestnik;
 using RadimHub.Shell;
 using RadimHub.Shell.UI;
@@ -19,8 +20,11 @@ internal static class ShellUiTests
         run("UI: minimum Shell keeps navigation and all cards reachable", Minimum);
         run("UI: Tab, Space and Enter activate accessible Shell buttons", Keyboard);
         run("UI: full task errors remain available in status details", Errors);
+        run("UI: Kalendar opens from its card, keeps state on Home and saves draft on close", KalendarInShell);
+        run("UI: Kalendar save failure on close keeps Shell open until the copy offer is answered", KalendarCloseFailure);
         ModuleIdentityTests.Register(run);
         if (screenshots is not null) run("UI: capture actual dark and light home windows", () => Screenshots(screenshots));
+        if (screenshots is not null) run("UI: capture Home with the Kalendar card and Kalendar in Shell", () => KalendarScreenshots(screenshots));
     }
     private static void Check(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
     private static void Pump(Func<bool> condition)
@@ -205,6 +209,124 @@ internal static class ShellUiTests
             bitmap.Save(Path.Combine(directory, "home-" + theme.ToString().ToLowerInvariant() + ".png"), ImageFormat.Png);
         }
     });
+    private static void KalendarScreenshots(string directory)
+    {
+        string root = KalendarRoot();
+        try
+        {
+            string links = Path.Combine(root, "links.json"); RozcestnikIntegrationTests.CreateFile(links);
+            using var tasks = new TaskService();
+            using var rozcestnik = new RozcestnikModule(links); using var converter = new ImageConverterModule();
+            using var calendar = new KalendarModule();
+            using var host = new ModuleHost([rozcestnik, converter, calendar], new(root), tasks);
+            using var form = new MainForm(host, tasks, new(Path.Combine(root, "shell")));
+            form.Show();
+            Directory.CreateDirectory(directory);
+            form.WindowState = FormWindowState.Normal;
+            form.Size = new Size(1280, 800); form.Location = new Point(80, 60);
+            foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
+            {
+                form.SetTheme(theme);
+                form.ShowHome();
+                Capture(form, Path.Combine(directory, "home-kalendar-" + theme.ToString().ToLowerInvariant() + ".png"));
+                Find<ModuleCard>(form, "CardKalendar").PerformClick();
+                Capture(form, Path.Combine(directory, "kalendar-in-shell-" + theme.ToString().ToLowerInvariant() + ".png"));
+            }
+            form.Close();
+            Pump(() => form.IsDisposed);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+    private static void Capture(Form form, string path)
+    {
+        Application.DoEvents(); form.Refresh();
+        using var bitmap = new Bitmap(form.ClientSize.Width, form.ClientSize.Height);
+        using (Graphics graphics = Graphics.FromImage(bitmap))
+        {
+            nint context = graphics.GetHdc();
+            try { Check(PrintWindow(form.Handle, context, 3), "PrintWindow could not capture the live Shell client area"); }
+            finally { graphics.ReleaseHdc(context); }
+        }
+        bitmap.Save(path, ImageFormat.Png);
+    }
+    private static string KalendarRoot()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "RadimHub-shell-ui-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        return root;
+    }
+    private static void KalendarInShell()
+    {
+        string root = KalendarRoot();
+        var offers = new List<string>();
+        try
+        {
+            using var tasks = new TaskService();
+            using var calendar = new KalendarModule(TimeProvider.System, (text, _) => { offers.Add(text); return false; });
+            using var host = new ModuleHost([calendar], new(root), tasks);
+            using var form = new MainForm(host, tasks, new(Path.Combine(root, "shell")));
+            form.Show();
+            ModuleCard card = Find<ModuleCard>(form, "CardKalendar");
+            Check(card.VisualProfile.Artwork == ModuleArtwork.DeskCalendar, "Kalendar card lost its motif");
+            card.PerformClick();
+            Check(form.ActiveModuleId == "Kalendar", "Card did not open Kalendar");
+            var workspace = calendar.Workspace!;
+            UserControl screen = calendar.Screen;
+            workspace.ShowWeek(workspace.Week.Next);
+            var week = workspace.Week;
+            workspace.OpenNew(week.Monday);
+            workspace.Editor.TextField.Text = "Smyšlený koncept";
+            Find<HubButton>(form, "HomeButton").PerformClick();
+            Check(form.ActiveModuleId is null && !screen.IsDisposed, "Home disposed Kalendar");
+            Check(workspace.Book.Document.Notes.Any(n => n.Text == "Smyšlený koncept"), "Home did not save the draft");
+            Find<ModuleCard>(form, "CardKalendar").PerformClick();
+            Check(ReferenceEquals(screen, calendar.Screen) && workspace.Week == week && screen.Dock == DockStyle.Fill, "Kalendar state lost on Home");
+
+            workspace.OpenNew(week.Monday);
+            workspace.Editor.TextField.Text = "Koncept při zavření";
+            form.Close();
+            Pump(() => form.IsDisposed);
+            string file = Path.Combine(root, "Modules", "Kalendar", "calendar.json");
+            Check(File.ReadAllText(file).Contains("Koncept při zavření"), "Close did not save the draft");
+            Check(offers.Count == 0, "Copy offered although saving worked");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+    private static void KalendarCloseFailure()
+    {
+        string root = KalendarRoot();
+        var offers = new List<string>();
+        try
+        {
+            using var tasks = new TaskService();
+            // The answer takes longer than the Shell's 2 s shutdown wait, like a user reading the dialog.
+            using var calendar = new KalendarModule(TimeProvider.System, (text, _) =>
+            {
+                offers.Add(text);
+                var watch = Stopwatch.StartNew();
+                while (watch.Elapsed < TimeSpan.FromSeconds(3)) { Application.DoEvents(); Thread.Sleep(10); }
+                return false;
+            });
+            using var host = new ModuleHost([calendar], new(root), tasks);
+            using var form = new MainForm(host, tasks, new(Path.Combine(root, "shell")));
+            form.Show();
+            Find<ModuleCard>(form, "CardKalendar").PerformClick();
+            var workspace = calendar.Workspace!;
+            workspace.OpenNew(workspace.Today);
+            workspace.Editor.TextField.Text = "Neuložitelný koncept";
+            string file = Path.Combine(root, "Modules", "Kalendar", "calendar.json");
+            File.WriteAllText(file, "{ cizí obsah");
+            form.Close();
+            Pump(() => offers.Count == 1 && form.Enabled);
+            Check(!form.IsDisposed, "Shell closed before the copy offer was answered");
+            Check(offers.Single() == "Neuložitelný koncept", "Wrong text offered for copy");
+            form.Close();
+            Pump(() => form.IsDisposed);
+            Check(offers.Count == 1, "Copy offered twice");
+            Check(File.ReadAllText(file) == "{ cizí obsah", "Foreign file was overwritten");
+        }
+        finally { Directory.Delete(root, true); }
+    }
     private static void WithShell(Action<MainForm, RozcestnikModule, ImageConverterModule, TaskService> test)
     {
         string root = Path.Combine(Path.GetTempPath(), "RadimHub-shell-ui-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
