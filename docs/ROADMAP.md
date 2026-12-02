@@ -1,7 +1,7 @@
-# RadimHub – roadmapa 1.9
+# RadimHub – roadmapa 2.0
 
 Revize 2. 12. 2026. Referenční stav main: `57ab4e345ae8b9287e4f7a349dcb416ecaab0a35`.
-Tento dokument je produktový backlog a pořadí plánovaných etap, nikoli souhlas s implementací, vydáním nebo mergem. RH-ID jsou stabilní; dokončené či překrývající se požadavky se nemažou. Další volné ID: RH-053.
+Tento dokument je produktový backlog a pořadí plánovaných etap, nikoli souhlas s implementací, vydáním nebo mergem. RH-ID jsou stabilní; dokončené či překrývající se požadavky se nemažou. Další volné ID: RH-054.
 
 ## Aktuální základ
 
@@ -21,7 +21,7 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 | Etapa | Bloky | Náplň |
 | --- | --- | --- |
 | 0 | Stabilizace | Praktické ověření main, XML RC, Kalendář a známé regrese |
-| 1 | R-A až R-D | Rozcestník: audit a data; oblíbené/historie/řazení; akce a hromadná správa; artwork a kvalifikace (3–4 bloky) |
+| 1 | R-A až R-D | Rozcestník: audit a data; oblíbené/historie/řazení; akce a hromadná správa; artwork, dedikované ikony formátů (RH-053) a kvalifikace (3–4 bloky) |
 | 2 | SPB-A až SPB-D | Settings, Profiles & Backup: audit/úložiště, profily, globální export/obnova, integrace (6–8 předávacích bloků) |
 | 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
 | 4 | IC-A až IC-F | Image Converter: audit, pipeline, geometrie, komprese/grafika, náhledy/profily/názvy, duplicity (8–12 bloků) |
@@ -33,7 +33,7 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 
 Počty a hranice bloků jsou orientační. Podrobné schválené zadání vzniká v dokumentu konkrétní etapy. Rozcestník lze realizovat před společnou správou nastavení pouze při zachování bezpečnosti a kompatibility jeho dat. Rozsáhlý redesign Shellu není nyní cílem.
 
-## Backlog (52 stabilních požadavků)
+## Backlog (53 stabilních požadavků)
 
 ### Rozcestník
 | ID | Požadavek a zbývající rozsah | Stav |
@@ -45,8 +45,21 @@ Počty a hranice bloků jsou orientační. Podrobné schválené zadání vznik�
 | RH-021 | Neblokující kontrola dostupnosti cest, cache, ruční obnova, rozlišení neznámého/nedostupného/neexistujícího | Rozšíření |
 | RH-022 | Multivýběr, přesun, oblíbené, odstranění s potvrzením; případně náhrada části cesty s náhledem | Plán |
 | RH-047 | Nový tyrkysový artwork (kompas, dodané SVG), Hero/Background/Compact, oba motivy, DPI | Plán; SVG nutno dodat |
+| RH-053 | Dedikované ikony nejpoužívanějších souborových formátů; automatický výběr podle přípony, ruční volba má přednost, sdílená komponenta FileTypeIcons | Schváleno, střední priorita, 3/10 |
 
 Zachovat výkon vlastního vykreslování 1.13.0, původní `links.json` schématu 4 a ochranu souběhu. Migraci a dopad na samostatný Rozcestník výslovně posoudit; nepřepisovat neznámá či poškozená data. Opravit známý kontrast karty, pokud souvisí s etapou. Dodržet [designový standard](MODULE_DESIGN_GUIDELINES.md).
+
+#### RH-053 – Dedikované ikony souborových formátů
+
+Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální rozlišení souborů bez závislosti na nainstalovaných aplikacích a bez čtení obsahu souboru.
+
+- Jednotný vektorový motiv dokumentu s rozlišitelným symbolem, zkratkou formátu a barvou; čitelnost i bez rozpoznání barvy.
+- Výběr podle přípony bez ohledu na velikost písmen. Složené přípony rozpoznávat před jednoduchými (např. TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST).
+- Přednost: ručně zvolená ikona uživatele → dedikovaná ikona formátu → obecná ikona souboru. Zachovat stávající zvláštní ikony složek a jiných typů položek i uživatelská nastavení.
+- Počáteční sada: XLSX, DOCX, PDF, PPTX, CSV, XML, JSON, TXT, ACCDB, SQL, ZIP, 7Z, RAR, EXE, LNK, JPG, PNG, PSD, PY, BAS, HTML, MD, BAT, PS1 a složené archivní přípony. RHA je rezerva pro budoucí RH-049, nikoli požadavek na implementaci tohoto formátu.
+- Jeden sdílený katalog a renderer FileTypeIcons využitelný později v Archive Toolu, PDF Converteru, Image Converteru a XML Feed Exploreru. Umístění určit podle existující architektury; nevytvářet duplicity ani zbytečné závislosti mezi moduly.
+- Podpora světlého a tmavého motivu, všech režimů zobrazení Rozcestníku a škálování DPI; cache s omezenou velikostí a správným uvolněním prostředků, bez síťových dotazů nebo diskového čtení při vykreslování.
+- Akceptace: testy rozpoznání běžných, složených, neznámých a různě zapsaných přípon, přednosti vlastní ikony a fallbacku. Vizuální ověření dotčených režimů, motivů a DPI podle designového standardu; cílené ověření výkonu vykreslování proti stávajícímu Rozcestníku. Zachovat kompatibilitu schématu 4 a existující uživatelské ikony.
 
 ### Shell a společné služby
 | ID | Požadavek a zbývající rozsah | Stav |
