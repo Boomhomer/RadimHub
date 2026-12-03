@@ -74,6 +74,12 @@ testování; ten sloužil jako vstup, závazné je toto zadání.
        bezchybná.
      - Politiku Omit u klíčových a povinných polí odmítne samotný engine i validátor importu, nejen
        mapovací editor.
+   - Po review 3. 12. 2026 byla schválena oprava 6A.1. Společnou jednotkou měření i stávajících
+     limitů zůstává jednotka UTF-16 (`utf16-v1`). Zjednodušit `ValueLength.Of` a `OfChunk`, upravit dokumentaci,
+     nápovědu a testy, odlišit naměřenou délku zdroje od délky po transformacích a ověřit zrušení
+     měření zavřením dialogu. Katalog zůstává ve verzi 13. Po cíleném ověření commit a push do
+     pracovní větve, pak společná kontrola před 6b. Verze komponent a `artifacts/current` se
+     v tomto bloku nemění. Sloučení `settings-profiles-backup` je odloženo.
 
 Odloženo: **XML-04** (vazby mimo hlavní záznam, např. kategorie v samostatné větvi spojené podle id).
 Jde o novou funkci jádra mapování, workeru i indexace; vrátíme se k ní u konkrétního feedu.
@@ -462,7 +468,7 @@ Blok je rozdělen na tři části s vlastním commitem:
 
 ### Blok 6 – limity délky hodnot (návrh odsouhlasen, rozpracováno)
 
-#### Současný stav (zjištěno v kódu)
+#### Stav před blokem 6 (zjištěno v kódu)
 
 - Limit už existuje: `MappingField.ValueLimit` (výchozí 16 384, nastavitelný 1–65 536 v editoru vazby)
   a `CountLimit` pro počet hodnot. Hodnota `ValueLimit` se ukládá v každé revizi mapování.
@@ -490,13 +496,12 @@ Blok je rozdělen na tři části s vlastním commitem:
 - **Jednotná délka (`ValueLength`):**
   - Jedna funkce v `RadimHub.XmlProcessing`, kterou používá analýza, transformace, interpretace,
     převod jednotek, kontrola hostitele i editor.
-  - Jednotka: Unicode znaky (skalární hodnoty, code points). Emoji je 1 znak, „é“ složené je
-    1 znak, rozložené 2 znaky.
-  - Text se nenormalizuje a grafémové shluky se nepoužívají, protože jsou drahé a závislé na verzi
-    ICU.
+  - Jednotka: počet jednotek UTF-16 (`string.Length`). Například 😀 má 2 jednotky, složené „é“
+    má 1 a rozložené 2. Text se při měření nenormalizuje.
   - Měří se text po XML parsování (entity rozvinuté, CDATA zahrnuté) bez ořezu mezer. Ořez je
     transformace.
-  - Při čtení po částech se počítá bez ukládání: délka UTF-16 minus počet nízkých surrogátů.
+  - Při čtení po částech se délky částí sčítají. Počet jednotek se zachová i při rozdělení
+    dvojice náhradních znaků mezi části.
 - **Co se měří a vynechává:**
   - Každá uložená hodnota zvlášť: každý výskyt původní hodnoty (i výskyty, které politika First/Last
     nevybere, protože se ukládají mezi původními) a každá interpretovaná hodnota po transformacích.
@@ -533,9 +538,10 @@ Blok je rozdělen na tři části s vlastním commitem:
   - Detail feedu (Aktualizace) a fronta v Přehledu ukážou konkrétní důvod: pole, cesta, limit, počet
     překročení a maximální délka.
 - **Editor mapování:**
-  - U vazby ukáže nejdelší naměřenou hodnotu cesty, navržený limit s tlačítkem „Použít návrh“
-    a volbu politiky. Návrh se do konceptu zapíše jen tímto tlačítkem a aktivuje se až potvrzením
-    revize.
+  - U vazby ukáže nejdelší naměřenou zdrojovou hodnotu cesty před transformacemi, navržený limit
+    s tlačítkem „Použít návrh“ a volbu politiky. Návrh vychází ze zdroje. Limit platí také po
+    transformacích a pro výsledek spojení hodnot. Návrh se do konceptu zapíše jen tímto tlačítkem
+    a aktivuje se až potvrzením revize.
   - Nové vazby dostanou výchozí politiku: klíčová a povinná pole Zastavit, ostatní Vynechat.
 - **Zobrazení:**
   - Vynechaná hodnota je všude označená „⟨vynecháno · 1 204 znaků, limit 1 000⟩“, odlišně od
@@ -545,7 +551,7 @@ Blok je rozdělen na tři části s vlastním commitem:
 
 #### Body k rozhodnutí
 
-1. Jednotka délky: Unicode znaky (doporučeno), UTF-16 jednotky (dnešní stav), nebo grafémy.
+1. Jednotka délky: po review 6a schváleno zachování jednotek UTF-16 pro měření i stávající limity.
 2. Klíčová a povinná pole: politika pevně Zastavit (doporučeno; vynechání by stejně vedlo k chybě
    klíče nebo povinného pole), nebo jen výchozí s možností změny.
 3. Stávající revize: `null` zůstává Zastavit i po úpravě v editoru. Doporučené politiky se nastaví jen
@@ -566,7 +572,9 @@ Blok je rozdělen na tři části s vlastním commitem:
   stávající revize fungují beze změny a předchozí aktivní generace zůstane.
 - 6c – zobrazení vynechaných hodnot ve všech čtenářích a exportu.
 
-#### 6a – měření délek a návrh limitu (dokončeno)
+#### 6a – původní měření délek a návrh limitu (`ec7ee14`)
+
+Tato část zachycuje první implementaci a její ověření. Aktuální definici délky a stav ověření uvádí 6A.1.
 
 - **`ValueLength`** (`RadimHub.XmlProcessing`): délka ve znacích Unicode (`Of`), příspěvek části
   textu při čtení po částech (`OfChunk`, rozdělená dvojice surrogátů se započte jednou) a návrh limitu
@@ -594,9 +602,8 @@ Blok je rozdělen na tři části s vlastním commitem:
   - „Použít návrh“ jen vyplní limit v dialogu vazby. Platí až po „Použít vazbu“, uložení konceptu
     a potvrzení revize; dialog to uživateli napíše.
   - „Změřit délky“ se nabídne u snapshotu bez měření.
-- **Záměrně až v 6b:** vynucení limitu dál počítá jednotky UTF-16 a překročení zastaví úlohu. Přechod
-  na znaky Unicode přijde spolu s politikou Omit/Stop. Do té doby může být návrh u textu s mnoha znaky
-  mimo základní rovinu (emoji) nižší, než kolik vyžaduje dnešní kontrola. 6a se samostatně nevydává.
+- **Připomínka z review:** vynucení limitu počítalo jednotky UTF-16, zatímco měření počítalo znaky
+  Unicode. Neshodu řeší 6A.1 zachováním jednotek UTF-16 i pro měření.
 - **Úpravy testů:** řetězce, které v testech vracejí katalog na starší verzi, nově odstraní i měření
   (`DropValueLengths`). Tři kontroly verze katalogu byly zastaralé už od zavedení verze 12 (5268a8c)
   a selhávaly: „neznámá verze“ v sadách `check` a `c1` nově používá 14, migrace v G3.1 očekává 13.
@@ -631,19 +638,47 @@ Blok je rozdělen na tři části s vlastním commitem:
 - **Vizuální kontrola:** dialog vazby ve světlém i tmavém motivu (`block6a-*`): stav bez měření
   s „Změřit délky“, změřené maximum s návrhem, upozornění na nižší limit se zalomením do šířky sloupce.
   Text měření má vlastní řádek a tlačítka jsou pod ním, takže se nic nepřekrývá ani při delším textu.
-- **Neověřeno:** zrušení měření zavřením dialogu během běhu workeru; patička s 8 192 cestami
-  (odhad ~150 kB, limit zprávy 1 MB) jen výpočtem.
+- **Otevřené po 6a:** zrušení měření zavřením dialogu během běhu workeru bylo předáno do 6A.1.
+  Velikost patičky s 8 192 cestami se ověřila výpočtem (odhad ~150 kB, limit zprávy 1 MB).
 - Verze: součást `MINOR` vydání XML Feed Exploreru spolu s 6b a 6c.
+
+#### 6A.1 – sjednocení měření se stávajícími limity UTF-16
+
+- `ValueLength.Of` a `OfChunk` vracejí délku UTF-16. `StructureBuilder` používá jediný čítač přímého
+  textu pro měření i stávající technický limit. Kontroly mapování, transformací a indexace již
+  používají jednotky UTF-16 a zachovávají význam limitů uložených v revizích.
+- Worker a hostitel používají identifikátor `utf16-v1`. Katalog v13 vybírá měření podle algoritmu,
+  takže snapshot s výsledky `codepoints-v1` lze znovu změřit bez změny schématu nebo historie struktury.
+- Dialog ukazuje maximum zdroje před transformacemi a z něj odvozený návrh. Nápověda u limitu vysvětluje
+  platnost i po transformacích a pro spojenou hodnotu. Pokud se dialog během měření zavře, zruší se
+  úloha a po zrušení se její výsledek nepromítá do editoru.
+- V Release prošlo 11/11 testů `RadimHub.XmlProcessing.Tests` včetně měření po částech
+  a kontroly identifikátoru v patičce. `RadimHub.XmlFeeds.Tests v6a` prošlo 6/6 kontrol včetně doměření po změně
+  algoritmu v katalogu v13, hranic limitu pro zdrojové, transformované a spojené hodnoty, retence
+  a uložení měření při indexaci.
+- Při UI průchodu V6A (`RADIMHUB_V6A`) zavření dialogu během měření v ukázkovém XML ukončilo worker
+  a Shell označil úlohu jako zrušenou. Katalog neměl výsledek zrušeného pokusu. Měření po novém
+  otevření dialogu prošlo a návrh se dal použít v konceptu vazby. Ověřen také výpočet délky názvu
+  s emoji a zachování konceptu po zavření dialogu bez použití vazby.
+- Vizuální kontrola dialogu při 96 DPI v obou motivech zahrnula stav před měřením, návrh a upozornění
+  na nižší limit. Snímky `block6a1-*` jsou v `docs/evidence/xml-feed-explorer-workflow-refinement/`.
+- Rozsah odpovídá změnám v měření, patičce protokolu, katalogu a dialogu. Z předchozího bloku zůstává
+  odhad velikosti patičky s 8 192 cestami bez měření a jsou evidována známá selhání F2 a F6.1.
+  Nezměněné regresní sady, benchmarky a jiná DPI se v této opravě nespouštěly.
+- Oprava navazuje na rozpracované vydání XML Feed Exploreru. XML Processing, XML Feeds, worker a Shell
+  se pro tuto pracovní etapu samostatně nevydávají. Pro lokální ověření se použil izolovaný Release
+  build pro Windows x64 v `artifacts/xml-refine/6a1/`.
 
 ### Celkově
 
-- Dokončeno: bloky 1–5.
-- Blok 6: návrh odsouhlasen 3. 12. 2026, 6a dokončeno. Zbývá 6b (politika Omit/Stop, přechod
-  vynucení na znaky Unicode, diagnostika, označení generace „dokončená s upozorněním“, odmítnutí Omit
-  u klíčových a povinných polí v enginu i validátoru importu) a 6c (zobrazení vynechaných hodnot).
+- Schváleny bloky 1–5B.
+- Blok 6: návrh odsouhlasen 3. 12. 2026, po review 6a následuje společná kontrola 6A.1. Zbývá 6b
+  (politika Omit/Stop v jednotkách UTF-16, diagnostika, označení generace „dokončená s upozorněním“,
+  odmítnutí Omit u klíčových a povinných polí v enginu i validátoru importu) a 6c (zobrazení
+  vynechaných hodnot).
 - Známé nesouvisející selhání F2 je evidované pro závěrečnou kontrolu. Přibylo selhání F6.1 (hledání
   po indexaci, pravděpodobně rozsah pracovního feedu z bloku 5), také pro závěrečnou kontrolu.
-- `artifacts/current` obsahuje sestavení bloků 1–2 (2. 12. 2026). Na jiném počítači stačí běžný build.
+- `artifacts/current` se v 6A.1 neaktualizuje. Pro místní spuštění 6A.1 na jiném počítači je nutné nové sestavení.
 - Katalog má po 6a verzi 13. Starší sestavení RadimHubu takový katalog odmítne otevřít, proto se po
   spuštění nové verze nevracejte ke staršímu sestavení bez zálohy dat.
-- Doporučený další krok: kontrola a schválení 6a, potom 6b.
+- Další krok je společná kontrola 6A.1 před 6b.

@@ -1,46 +1,23 @@
 namespace RadimHub.XmlProcessing;
 
 /// <summary>
-/// Jednotná definice délky hodnoty pro analýzu struktury, transformace a indexaci: počet znaků Unicode
-/// (code points). Znak mimo základní rovinu, například emoji, zapsaný v UTF-16 dvojicí náhradních znaků,
-/// se počítá jako jeden znak. Vícehodnotová pole se měří po jednotlivých hodnotách.
+/// Délka hodnoty v jednotkách UTF-16, stejně jako u stávajících limitů mapování. Znak mimo základní
+/// rovinu, například 😀, zabírá dvě jednotky. Vícehodnotová pole se měří po jednotlivých hodnotách.
 /// </summary>
 public static class ValueLength
 {
     /// <summary>Identifikátor definice uložený u měření, aby šlo starší měření rozpoznat a neplatné nepoužít.</summary>
-    public const string Algorithm = "codepoints-v1";
+    public const string Algorithm = "utf16-v1";
     /// <summary>Nejmenší navržený limit, aby krátké hodnoty měly rozumnou rezervu.</summary>
     public const int MinimumSuggestion = 16;
     /// <summary>Nejvyšší limit hodnoty mapovaného pole.</summary>
     public const int MaximumSuggestion = MappingRules.MaximumValueCharacters;
 
-    /// <summary>Délka hodnoty ve znacích Unicode. Osamocený náhradní znak se počítá jako jeden znak.</summary>
-    public static int Of(ReadOnlySpan<char> value)
-    {
-        // Běžný text bez náhradních znaků vyřídí jediné vektorizované hledání.
-        int first = value.IndexOfAnyInRange(LowSurrogateStart, LowSurrogateEnd);
-        if (first < 0) return value.Length;
-        int length = value.Length;
-        for (int i = Math.Max(first, 1); i < value.Length; i++)
-            if (char.IsLowSurrogate(value[i]) && char.IsHighSurrogate(value[i - 1])) length--;
-        return length;
-    }
+    /// <summary>Délka hodnoty v jednotkách UTF-16.</summary>
+    public static int Of(ReadOnlySpan<char> value) => value.Length;
 
-    private const char LowSurrogateStart = '\uDC00', LowSurrogateEnd = '\uDFFF';
-
-    /// <summary>
-    /// Příspěvek části souvislého platného textu k délce. Dvojice rozdělená mezi dvě části se započte jednou,
-    /// protože se odečítá jen její druhá polovina. Platí pro text z XML parseru, který osamocené náhradní znaky odmítá.
-    /// </summary>
-    public static int OfChunk(ReadOnlySpan<char> chunk)
-    {
-        int first = chunk.IndexOfAnyInRange(LowSurrogateStart, LowSurrogateEnd);
-        if (first < 0) return chunk.Length;
-        int length = chunk.Length;
-        foreach (char c in chunk[first..])
-            if (char.IsLowSurrogate(c)) length--;
-        return length;
-    }
+    /// <summary>Délky částí se sčítají i při rozdělení dvojice náhradních znaků.</summary>
+    public static int OfChunk(ReadOnlySpan<char> chunk) => Of(chunk);
 
     /// <summary>
     /// Navržený limit pro naměřené maximum: maximum zvýšené o 25 %, zaokrouhlené nahoru na dvě platné číslice

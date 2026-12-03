@@ -156,7 +156,7 @@ internal sealed partial class MappingEditor
         PathStatistics? observed, bool readOnly, ParameterBindingSettings? parameter=null, Control? parent=null)
     {
         parent ??= this;
-        using var dialog = ExplorerUi.Dialog(parent, "Mapovací vazba · " + (field?.Name ?? binding.Name), new(790, 628));
+        using var dialog = ExplorerUi.Dialog(parent, "Mapovací vazba · " + (field?.Name ?? binding.Name), new(790, parameter == null ? 660 : 628));
         dialog.Name = "MappingBindingDialog";
         var selector = ExplorerUi.TextBox("BindingSelector", binding.Selector, 512);
         var type = Options("BindingType", "Výsledný typ", Enum.GetValues<Interpretation>(), binding.Type, Type);
@@ -244,13 +244,12 @@ internal sealed partial class MappingEditor
         ExplorerUi.Field(details, "Povinnost", required);
         ExplorerUi.Field(details, "Minimální počet hodnot", min);
         ExplorerUi.Field(details, "Maximální počet hodnot", max);
-        Label? lengthStatus = null;
         using var measuring = new CancellationTokenSource();
         if (valueLimit != null)
         {
-            valueLimit.AccessibleDescription = "Nejvyšší délka každé původní i výsledné hodnoty. Limit celého záznamu platí dál.";
-            ExplorerUi.Field(details, "Limit hodnoty (znaky)", valueLimit);
-            lengthStatus = ExplorerUi.Label("");
+            valueLimit.AccessibleDescription = "Nejvyšší délka původní i výsledné hodnoty v jednotkách UTF-16. Například 😀 má dvě jednotky. Limit celého záznamu platí dál.";
+            ExplorerUi.Field(details, "Limit hodnoty (UTF-16)", valueLimit);
+            var lengthStatus = ExplorerUi.Label("");
             lengthStatus.Name = "BindingMeasuredLength";
             var suggest = MappingButton("Použít návrh", "BindingApplySuggestion", 105);
             var measure = MappingButton("Změřit délky", "BindingMeasureLengths", 105);
@@ -265,7 +264,10 @@ internal sealed partial class MappingEditor
             };
             lengthActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             lengthActions.Controls.Add(lengthStatus, 0, 0);
-            lengthActions.Controls.Add(lengthButtons, 0, 1);
+            var lengthHelp = ExplorerUi.Label("Limit platí i po transformacích a pro spojenou hodnotu.");
+            lengthHelp.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            lengthActions.Controls.Add(lengthHelp, 0, 1);
+            lengthActions.Controls.Add(lengthButtons, 0, 2);
             int? suggestion = null;
             void ShowLength()
             {
@@ -282,7 +284,7 @@ internal sealed partial class MappingEditor
                 if (suggestion is not int limit) return;
                 // Návrh jen předvyplní koncept vazby. Platí až po „Použít vazbu“, uložení a potvrzení revize.
                 valueLimit.Value = limit;
-                status.Text = $"Navržený limit {limit:N0} znaků je vyplněný v konceptu vazby. Aktivuje se až po použití vazby, uložení a potvrzení revize.";
+                status.Text = $"Navržený limit {limit:N0} je vyplněný v konceptu vazby. Aktivuje se až po použití vazby, uložení a potvrzení revize.";
             };
             dialog.FormClosed += (_, _) => measuring.Cancel();
             measure.Click += async (_, _) =>
@@ -299,15 +301,16 @@ internal sealed partial class MappingEditor
                     status.Text = "Délky hodnot jsou změřené.";
                     ShowLength();
                 }
-                catch (OperationCanceledException) when (measuring.IsCancellationRequested) { }
-                catch (Exception error) when (!measuring.IsCancellationRequested) { status.Text = Error(error); }
+                catch (Exception error)
+                {
+                    if (!measuring.IsCancellationRequested) status.Text = Error(error);
+                }
                 finally { if (!measuring.IsCancellationRequested) measure.Enabled = true; }
             };
             selector.TextChanged += (_, _) => ShowLength();
             extraction.SelectedIndexChanged += (_, _) => ShowLength();
             valueLimit.ValueChanged += (_, _) => ShowLength();
-            lengthActions.AccessibleName = "Naměřená délka";
-            ExplorerUi.Field(details, "Naměřená délka", lengthActions);
+            ExplorerUi.Field(details, "Délka zdroje", lengthActions);
             dialog.Shown += (_, _) => ShowLength();
         }
         ExplorerUi.Field(details, "Zpracování více hodnot", policy);
@@ -375,7 +378,7 @@ internal sealed partial class MappingEditor
         public string Text(int? suggestion, int limit)
         {
             if (Maximum is not long maximum || suggestion is not int proposed) return Reason;
-            string text = $"Nejdelší hodnota ve snapshotu: {maximum:N0} znaků";
+            string text = $"Maximum před transformacemi (UTF-16): {maximum:N0}";
             if (maximum > ValueLength.MaximumSuggestion)
                 return text + $" · přesahuje nejvyšší možný limit {ValueLength.MaximumSuggestion:N0}";
             text += $" · návrh limitu {proposed:N0}";
@@ -384,8 +387,8 @@ internal sealed partial class MappingEditor
     }
 
     /// <summary>
-    /// Největší naměřená délka hodnoty pro selektor a způsob extrakce. Měří se původní hodnota ve znacích Unicode
-    /// (<see cref="ValueLength"/>); text včetně potomků odpovídá extrakci <see cref="TextMode.StringValue"/>.
+    /// Největší délka zdrojové hodnoty pro selektor a způsob extrakce v jednotkách UTF-16.
+    /// Text včetně potomků odpovídá extrakci <see cref="TextMode.StringValue"/>.
     /// </summary>
     private MeasuredLength BindingLength(string selector, TextMode mode, Dictionary<string, string> namespaces, MappingField binding)
     {

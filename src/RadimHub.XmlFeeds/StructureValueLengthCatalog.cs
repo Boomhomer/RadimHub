@@ -47,8 +47,7 @@ public sealed partial class FeedCatalog
     });
 
     /// <summary>
-    /// Naměřené délky snapshotu podle kanonické cesty, nebo null, pokud snapshot dosud změřen nebyl
-    /// (starší analýza, nebo měření smazané retencí).
+    /// Naměřené délky snapshotu podle kanonické cesty, nebo null, pokud chybí měření současným algoritmem.
     /// </summary>
     public IReadOnlyDictionary<string, PathValueLength>? ReadValueLengths(string hash) => Use(s =>
     {

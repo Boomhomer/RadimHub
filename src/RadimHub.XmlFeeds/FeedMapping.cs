@@ -57,12 +57,13 @@ public sealed class FeedMapping(FeedCatalog catalog,WorkerClient worker,Acquisit
     }
 
     /// <summary>
-    /// Změří největší délky hodnot snapshotu, který byl analyzován před zavedením měření (nebo jehož měření
-    /// zatím chybí). Strukturu ani její historii nemění; uloží jen měření a vrátí je.
+    /// Vrátí největší délky hodnot snapshotu. Chybí-li měření současným algoritmem, změří je samostatným
+    /// průchodem. Struktura a její historie zůstanou beze změny.
     /// </summary>
     public async Task<IReadOnlyDictionary<string,PathValueLength>> MeasureValueLengthsAsync(Guid feed,Guid snapshotId,
         CancellationToken cancellation=default)
     {
+        cancellation.ThrowIfCancellationRequested();
         var receipt=catalog.MappingSnapshot(feed,snapshotId);
         if (catalog.ReadValueLengths(receipt.Hash) is {} known) return known;
         using var snapshot=await snapshots.OpenSnapshotAsync(receipt.Hash,cancellation);

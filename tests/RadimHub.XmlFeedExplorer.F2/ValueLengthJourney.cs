@@ -1,5 +1,8 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 using RadimHub.Contracts;
+using RadimHub.Core;
 using RadimHub.Shell;
 using RadimHub.XmlFeeds;
 using RadimHub.XmlProcessing;
@@ -37,8 +40,16 @@ public static partial class StartupHook
         {
             await OpenShell();
             var catalog = _scheduler.Catalog;
-            await File.WriteAllTextAsync(_fixture, "<feed>" + string.Concat(Enumerable.Range(1, 12).Select(i =>
-                $"<r><EAN>85910000{i:00000}</EAN><Nazev>Svítilna {i:00} 😀</Nazev><Popis>{new string('x', 80 * i)}</Popis></r>")) + "</feed>");
+            await using (var fixture = File.CreateText(_fixture))
+            {
+                await fixture.WriteAsync("<feed>");
+                // Komentáře prodlouží běh skutečného workeru, ale do délek mapovaných hodnot nevstoupí.
+                string comment = "<!--" + new string('x', 128 * 1024) + "-->";
+                for (int i = 0; i < 256; i++) await fixture.WriteAsync(comment);
+                for (int i = 1; i <= 12; i++)
+                    await fixture.WriteAsync($"<r><EAN>85910000{i:00000}</EAN><Nazev>Svítilna {i:00} 😀</Nazev><Popis>{new string('x', 80 * i)}</Popis></r>");
+                await fixture.WriteAsync("</feed>");
+            }
             var structural = await _scheduler.Enqueue(new FeedScope([_feed]), UpdateOperation.IfChanged).Single().Completion;
             Check(structural.State == UpdateState.Current, "structural generation");
             var profile = await _scheduler.CreateMapping().ProfileSnapshotAsync(_feed, structural.Acquisition!.Value);
@@ -47,7 +58,8 @@ public static partial class StartupHook
             MappingField Bind(string key, string selector) => new(schema[key].Id, schema[key].Name, selector, schema[key].Category,
                 Policy: Multiplicity.First, Type: schema[key].Type);
             var record = profile.Paths.Single(path => path.Path.Kind == NodeKind.Element && path.Path.LocalName == "r").Path.Canonical;
-            await Task.Run(() => catalog.SaveEditorDraft(_feed, null, new(record, new(), [Bind("name", "Nazev"), Bind("description", "Popis")]), []));
+            var descriptionBinding = Bind("description", "Popis") with { Transforms = [new(TransformKind.Prefix, "Popis: ")] };
+            await Task.Run(() => catalog.SaveEditorDraft(_feed, null, new(record, new(), [Bind("name", "Nazev"), descriptionBinding]), []));
             // Starší snapshot: analýza struktury proběhla před zavedením měření.
             await Task.Run(() =>
             {
@@ -64,11 +76,29 @@ public static partial class StartupHook
             await Until(() => HasRow(Grid(_screen, "MappingFeeds"), 2, "Koncepty · 1"), "mapping draft listed");
             Select(Grid(_screen, "MappingFeeds"), 0, "Ateliér Orion · svítidla");
             string description = schema["description"].Name, name = schema["name"].Name;
-            string measured = $"Nejdelší hodnota ve snapshotu: {960:N0} znaků · návrh limitu {1200:N0}";
+            string measured = $"Maximum před transformacemi (UTF-16): {960:N0} · návrh limitu {1200:N0}";
+            var tasks = Field<TaskService>(app, "_tasks");
             await DriveModal(_screen, "MappingOpenEditor", "MappingEditor", async editor =>
             {
                 await Ready(editor, true);
                 Select(Grid(editor, "MappingTargets"), 1, description);
+                WorkInfo? measurement = null;
+                int workerId = 0;
+                Check(CurrentMeasurementWorker() == 0, "no worker pending before measurement");
+                await DriveModal(editor, "MappingEditBinding", "MappingBindingDialog", async binding =>
+                {
+                    Click(binding, "BindingMeasureLengths");
+                    await Until(() => (measurement = tasks.Snapshot.SingleOrDefault(task =>
+                            task.State == WorkState.Running && task.Name.EndsWith("měření délek hodnot", StringComparison.Ordinal))) != null &&
+                        (workerId = CurrentMeasurementWorker()) != 0, "measurement worker running before closing the dialog");
+                    Click(binding, "MappingBindingClose");
+                });
+                await Until(() => tasks.Snapshot.Any(task => task.Id == measurement!.Id && task.State == WorkState.Canceled),
+                    "closing the dialog canceled the measurement task");
+                Check(CurrentMeasurementWorker() != workerId &&
+                    await Task.Run(() => catalog.ReadValueLengths(profile.Hash)) == null, "canceled worker exited without storing lengths");
+                Passed.Add("Closing the binding during a running measurement cancels the Shell task, exits the worker and leaves no measurement");
+
                 await DriveModal(editor, "MappingEditBinding", "MappingBindingDialog", async binding =>
                 {
                     var status = Find<Label>(binding, "BindingMeasuredLength");
@@ -105,16 +135,15 @@ public static partial class StartupHook
                 await DriveModal(editor, "MappingEditBinding", "MappingBindingDialog", async binding =>
                 {
                     var status = Find<Label>(binding, "BindingMeasuredLength");
-                    // „Svítilna 12 😀“ má 14 jednotek UTF-16, ale 13 znaků Unicode.
-                    await Until(() => status.Text == $"Nejdelší hodnota ve snapshotu: {13:N0} znaků · návrh limitu {17:N0}",
-                        "emoji counted as one character: " + status.Text);
+                    await Until(() => status.Text == $"Maximum před transformacemi (UTF-16): {14:N0} · návrh limitu {18:N0}",
+                        "emoji counted as two UTF-16 code units: " + status.Text);
                     Find<TextBox>(binding, "BindingSelector").Text = "Chybi";
                     Check(status.Text == "Cesta se ve snapshotu nevyskytuje.", "unknown path");
                     Find<TextBox>(binding, "BindingSelector").Text = "Nazev";
                     Click(binding, "MappingBindingClose");
                 });
                 Check(!Field<Label>(editor, "_status").Text.Contains("Neuložené", StringComparison.Ordinal), "editor draft untouched");
-                Passed.Add("Unicode code points, string value and unknown path; closing the dialog leaves the draft unchanged");
+                Passed.Add("UTF-16 source lengths, string value and unknown path; closing the dialog leaves the draft unchanged");
                 Click(editor, "MappingCloseEditor");
             });
             var draft = await Task.Run(() => catalog.Revisions(_feed).Single());
@@ -137,6 +166,26 @@ public static partial class StartupHook
             });
             app.SetTheme(HubTheme.Light);
             Passed.Add("Draft and confirmation unchanged; measurement persisted; dark theme captured");
+        }
+
+        private static int CurrentMeasurementWorker()
+        {
+            string executable = Path.Combine(AppContext.BaseDirectory, "XmlWorker", "RadimHub.XmlWorker.exe");
+            int id = 0;
+            foreach (var process in Process.GetProcessesByName("RadimHub.XmlWorker"))
+            {
+                using (process)
+                {
+                    try
+                    {
+                        if (string.Equals(process.MainModule?.FileName, executable, StringComparison.OrdinalIgnoreCase) && !process.HasExited)
+                            id = process.Id;
+                    }
+                    catch (InvalidOperationException) { } // Proces skončil během vyhledávání.
+                    catch (Win32Exception) { } // Proces jiné relace nebo proces, který právě skončil.
+                }
+            }
+            return id;
         }
     }
 }

@@ -22,9 +22,8 @@ internal sealed class StructureBuilder(XmlLimits limits, PageRequest page, IXmlE
         internal NodeAddress Address;
         internal readonly Dictionary<Entry, long> Children = [];
         internal readonly StringBuilder Prefix = new();
-        internal long Length;
-        /// <summary>Délka přímé hodnoty ve znacích Unicode a délka textu potomků uzavřených prvků.</summary>
-        internal long Points, Deep;
+        /// <summary>Délka přímé hodnoty a délka textu uzavřených potomků v jednotkách UTF-16.</summary>
+        internal long Length, Deep;
         internal bool NonWhitespace, HasElement;
         internal int PageSlot;
     }
@@ -91,9 +90,9 @@ internal sealed class StructureBuilder(XmlLimits limits, PageRequest page, IXmlE
 
     private void Append(Frame frame, ReadOnlySpan<char> value)
     {
-        if (value.Length > limits.ValueCharacters - frame.Length) throw new XmlProcessingException("ValueLength");
-        frame.Length += value.Length;
-        frame.Points += ValueLength.OfChunk(value);
+        int length = ValueLength.OfChunk(value);
+        if (length > limits.ValueCharacters - frame.Length) throw new XmlProcessingException("ValueLength");
+        frame.Length += length;
         if (!frame.NonWhitespace && value.IndexOfAnyExcept(" \t\r\n") >= 0) frame.NonWhitespace = true;
         frame.Prefix.Append(value[..Math.Min(value.Length, limits.SampleCharacters - frame.Prefix.Length)]);
     }
@@ -134,13 +133,13 @@ internal sealed class StructureBuilder(XmlLimits limits, PageRequest page, IXmlE
         }
         if (frame.PageSlot >= 0) preview[frame.PageSlot] = new(frame.Address, prefix, truncated);
         // Text prvku včetně potomků vzniká jen z textových uzlů; atributy ani komentáře se nepřičítají.
-        long deep = frame.Points + frame.Deep;
-        entry.MaxText = Math.Max(entry.MaxText, frame.Points);
+        long deep = frame.Length + frame.Deep;
+        entry.MaxText = Math.Max(entry.MaxText, frame.Length);
         entry.MaxDeep = Math.Max(entry.MaxDeep, deep);
         if (entry.Path.Kind == NodeKind.Element) frames[depth].Deep += deep;
         sink?.End(frame.Address);
         frame.Prefix.Clear();
-        frame.Length = frame.Points = frame.Deep = 0;
+        frame.Length = frame.Deep = 0;
         frame.HasElement = frame.NonWhitespace = false;
     }
 
