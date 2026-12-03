@@ -8,6 +8,9 @@ internal sealed partial class ViewerSection
     private delegate Task<ViewerDocument> OpenDocument(ViewerWorkspace viewer, Action<AcquisitionProgress> report,
         WorkerProgress progress, CancellationToken cancellation);
     private string _sourceName = "";
+    private WorkingFeed? _workingFeed;
+
+    internal void UseWorkingFeed(WorkingFeed? feed) => _workingFeed = feed;
     private SourceDraft? _registration;
 
     private void OpenFile(string file)
@@ -98,7 +101,8 @@ internal sealed partial class ViewerSection
         previous.Click += async (_, _) => { offset -= size; await Load(); };
         next.Click += async (_, _) => { offset += size; await Load(); };
         history.SelectedIndexChanged += (_, _) => open.Enabled = history.SelectedItem is SnapshotChoice;
-        dialog.Shown += (_, _) => feed.SelectedIndex = 0;
+        // Výchozí je pracovní feed z Knihovny, jinak první feed se snapshotem.
+        dialog.Shown += (_, _) => feed.SelectedIndex = Math.Max(0, Array.FindIndex(feeds, item => item.Id == _workingFeed?.Id));
         open.Enabled = previous.Enabled = next.Enabled = false;
         ExplorerUi.Theme(dialog, _dark);
         return Task.FromResult(dialog.ShowDialog(this) == DialogResult.OK ? history.SelectedItem as SnapshotChoice : null);

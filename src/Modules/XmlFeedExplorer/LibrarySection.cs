@@ -230,6 +230,8 @@ internal sealed class LibrarySection : ExplorerSectionView
         Present();
     }
 
+    public string? FeedName(Guid id) => _library?.Feeds.FirstOrDefault(feed => feed.Id == id)?.Name;
+
     public void RestoreFeed(Guid? id)
     {
         PreferredFeed = _restoreFeed = id;

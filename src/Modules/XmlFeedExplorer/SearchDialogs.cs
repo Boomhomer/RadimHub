@@ -13,6 +13,14 @@ internal sealed partial class SearchSection
     private HashSet<string>? _preferredColumns;
     private Guid? _restoreField;
 
+    /// <summary>Změněný pracovní feed předvyplní rozsah hledání; „Všechny feedy“ vrátí celý katalog.</summary>
+    internal void UseWorkingFeed(WorkingFeed? feed, bool apply)
+    {
+        if (!apply) return;
+        _scope = feed is { } chosen ? new(Feeds: [chosen.Id]) : new(All: true);
+        InputsChanged(); UpdateScope();
+    }
+
     public SearchPreferences Preferences() => new(Value<MatchMode>(_mode),_scope.All,_scope.Feeds??[],_scope.Groups??[],
         SelectedTarget.Field??_restoreField,ColumnKeys(),_split.Preference.HideSecond,_split.SplitterDistance);
 

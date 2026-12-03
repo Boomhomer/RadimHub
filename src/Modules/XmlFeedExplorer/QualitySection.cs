@@ -75,6 +75,13 @@ internal sealed class AnalyticsSection : ExplorerSectionView
         tabs.SelectedTab=monitorPage;
     }
     internal void RefreshHistory()=>structure.RefreshHistory();
+    /// <summary>Pracovní feed předvyplní rozsah analýz jednoho feedu. Porovnání, časová historie a obohacování pracují napříč feedy.</summary>
+    internal void UseWorkingFeed(WorkingFeed? feed,bool apply)
+    {
+        duplicates.UseWorkingFeed(feed,apply);quality.UseWorkingFeed(feed,apply);
+        history.UseWorkingFeed(feed,apply);valuePair.UseWorkingFeed(feed,apply);
+        if(apply) structure.ShowScope(feed?.Id);
+    }
     internal void OpenProductHistory(HistoryProductSeed seed)
     {
         tabs.SelectedTab=historyValues;
@@ -158,6 +165,18 @@ internal sealed class QualitySection : ExplorerSectionView
     {
         if(value is {Scope:not null,Identity:{Length:<=4}}) preferences??=value;
     }
+    private WorkingFeed? workingFeed;
+    internal void UseWorkingFeed(WorkingFeed? feed,bool apply)
+    {
+        workingFeed=feed;
+        if(!apply) return;
+        if(preferences!=null) {preferences=preferences with {Scope=ScopeOf(feed)};PreferencesChanged?.Invoke(this,EventArgs.Empty);}
+        if(session==null && operation==null) summary.Text=feed==null?Prompt:
+            $"Rozsah: {feed.Name}. "+(duplicates?"Identifikační klíč upravíte v Rozsahu a klíči.":"Pravidla upravíte v nastavení kontroly.");
+        else status.Text="Pracovní feed se změnil. Nový rozsah se použije při dalším spuštění.";
+    }
+    private static FeedScope ScopeOf(WorkingFeed? feed)=>feed is {} chosen?new(Feeds:[chosen.Id]):new(All:true);
+    private string Prompt=>duplicates?"Vyberte rozsah a identifikační klíč.":"Vyberte rozsah a pravidla kontroly.";
 
     internal QualitySection(ExplorerOperations operations,CancellationToken lifetime,Action<GenerationIdentity,string,long> viewer,bool duplicates,
         Func<string?> loadRules,Action<string> saveRules)
@@ -168,7 +187,7 @@ internal sealed class QualitySection : ExplorerSectionView
         Padding=new(6,9,6,4);
         string prefix=duplicates?"Duplicates":"Quality";
         status.Name=prefix+"Status";summary.Name=prefix+"Summary";detail.Name=prefix+"Detail";
-        summary.Text=duplicates?"Vyberte rozsah a identifikační klíč.":"Vyberte rozsah a pravidla kontroly.";
+        summary.Text=Prompt;
         detail.Text=duplicates?"Vyberte skupinu duplicit.":"Vyberte nález.";
         groups=new(prefix+"Groups","Skupiny shodných klíčů",r=>Id(r.Cursor),
             [new("Identita",203,r=>r.Identity),new("Feed",196,r=>FeedName(r.Feed)),new("Záznamy",80,r=>N(r.Records),r=>r.Records),
@@ -337,7 +356,7 @@ internal sealed class QualitySection : ExplorerSectionView
         fields=schema.Fields.ToDictionary(f=>f.Id,f=>f.Name);
     }
 
-    private QualityPreferences Defaults()=>new(new(All:true),schema.Fields.Where(x=>!x.Archived && x.Key=="gtin").Select(x=>x.Id).ToArray());
+    private QualityPreferences Defaults()=>new(ScopeOf(workingFeed),schema.Fields.Where(x=>!x.Archived && x.Key=="gtin").Select(x=>x.Id).ToArray());
     private QualityConfiguration Rules()=>loadRules() is string json?QualityConfiguration.Read(json):QualityPresets.Create(schema);
 
     private async Task Configure(CancellationToken token)
@@ -603,7 +622,7 @@ internal sealed class QualitySection : ExplorerSectionView
     {
         var old=session;session=null;group=null;resultNext=memberCursor=null;
         groups.SetRows([]);findings.SetRows([]);members.SetRows([]);coverage.SetRows([]);aggregates.SetRows([]);
-        summary.Text=duplicates?"Vyberte rozsah a identifikační klíč.":"Vyberte rozsah a pravidla kontroly.";
+        summary.Text=Prompt;
         detail.Text=duplicates?"Vyberte skupinu duplicit.":"Vyberte nález.";
         if(old!=null) await old.DisposeAsync();
     }

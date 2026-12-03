@@ -311,9 +311,47 @@ Blok je rozdělen na tři části s vlastním commitem:
   a Vyhledávání z průchodů.
 - Verze: při vydání vylepšení ovládání → součást `MINOR` vydání XML Feed Exploreru.
 
+### Blok 5 – feed jako pracovní kontext a Přehled jako fronta práce (rozpracováno)
+
+#### 5a – pracovní feed z Knihovny (dokončeno)
+
+- **Pracovní feed.** Výběr feedu v Knihovně (jen když ho uživatel vybere v sekci Knihovna) nastaví
+  pracovní feed. V Prohlížeči, Mapování, Vyhledávání a Analýzách ukazuje lišta nad obsahem
+  „Pracovní feed: … · předvyplňuje rozsah sekcí, ten lze dál měnit“ a tlačítko „Všechny feedy“, které
+  pracovní feed zruší. V Knihovně, Přehledu, Úlohách a Nastavení lišta není.
+- **Co se předvyplní.**
+  - Prohlížeč: výběr snapshotu nabídne snapshot pracovního feedu.
+  - Mapování: vybere se řádek feedu (i když se sekce teprve načítá).
+  - Vyhledávání: rozsah jen na pracovní feed, řádek rozsahu „Název · s indexem“. „Všechny feedy“
+    vrátí rozsah na všechny feedy.
+  - Analýzy: Duplicity, Kvalita dat, Historie sortimentu a hodnot, Párování hodnot a Strukturální
+    změny. Nastavení Duplicit a Kvality převezme rozsah. Bez spuštěné analýzy ukáže souhrn
+    „Rozsah: Název…“, během otevřeného výsledku se jen oznámí, že nový rozsah platí pro další spuštění.
+    Historie bez výsledku vyčistí výběr generací jiného feedu a vyzve k výběru generací a klíče.
+  - Porovnání feedů, Časová historie a Obohacování se nepředvyplňují, protože pracují napříč feedy.
+- Pracovní feed se ukládá do rozložení modulu a po restartu se obnoví jen jako lišta a výchozí
+  hodnota. Uložené rozsahy jednotlivých sekcí po restartu nepřepisuje.
+- Změna je jen v modulu (a v testovacím háku).
+- Testy (nově naměřené, Release, sestavení celého `RadimHub.slnx` bez varování):
+  - F6 nově ověřuje, že lišta v Knihovně není, že se pracovní feed z Knihovny propíše do rozsahu
+    Vyhledávání, Duplicit a Historie a že „Všechny feedy“ lištu skryje a vrátí rozsah Vyhledávání na
+    všechny feedy. F6 včetně fáze po restartu – úspěšné.
+  - Regresní UI průchody, které vybírají feed v Knihovně nebo pracují s rozsahem sekcí (Knihovna, Prohlížeč,
+    Mapování, Vyhledávání, Analýzy, rozdělení aktualizace): F2.1, H1, H2.1/H3, F4, F4.1, F5, F5.1, G2, G3 historie,
+    G3.1 a UX-005 – vše úspěšné napoprvé.
+  - Známé nesouvisející selhání: F2 (registrace a úpravy v Knihovně) čeká na potvrzovací okno „Politika
+    feedu“, které z kódu odstranil commit bf9b8f0 v `main` ještě před touto etapou. Změna 5a editor feedu
+    nezasahuje. Průchod F2 je potřeba aktualizovat; v této etapě se dosud nespouštěl.
+- Vizuální kontrola: `block5a-working-feed.png` (Vyhledávání s lištou pracovního feedu a rozsahem
+  předvyplněným na jeden feed), `block5a-working-feed-dark.png` (lišta v Prohlížeči v tmavém motivu).
+- Neověřeno UI průchodem: předvýběr snapshotu pracovního feedu v Prohlížeči a výběr řádku v Mapování.
+- Verze: při vydání nová funkce → součást `MINOR` vydání XML Feed Exploreru.
+
+#### 5b – Přehled jako fronta práce (zbývá)
+
 ### Celkově
 
-- Dokončeno: bloky 1–4.
-- Zbývá: bloky 5–6 (u bloku 6 rozhodne uživatel politiku limitu před implementací).
+- Dokončeno: bloky 1–4 a 5a.
+- Zbývá: 5b a blok 6 (u bloku 6 rozhodne uživatel politiku limitu před implementací).
 - `artifacts/current` obsahuje sestavení bloků 1–2 (2. 12. 2026). Na jiném počítači stačí běžný build.
-- Doporučený další krok: blok 5 – feed jako pracovní kontext a Přehled jako fronta práce.
+- Doporučený další krok: 5b – Přehled ukáže feedy vyžadující pozornost s jedním tlačítkem dalšího kroku.

@@ -29,6 +29,11 @@ internal sealed class ExplorerWorkspace : UserControl
     private readonly Label _status = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = Padding.Empty };
     private readonly FluentButton _retry = new() { Text = "Zkusit znovu", Primary = true, Anchor = AnchorStyles.Right, Margin = new(8, 0, 0, 0) };
     private readonly Label _settingsWarning = new() { AutoSize = true, Margin = new(22, 6, 22, 6), Visible = false };
+    private readonly TableLayoutPanel _contextBar = new() { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 2, Margin = Padding.Empty,
+        Padding = new(22, 4, 14, 4), Name = "WorkingFeedBar", Visible = false };
+    private readonly Label _contextText = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = Padding.Empty, Name = "WorkingFeedText", UseMnemonic = false };
+    private readonly FluentButton _contextClear = ExplorerUi.Button("Všechny feedy", "ClearWorkingFeed", 112);
+    private WorkingFeed? _workingFeed;
     private readonly System.Windows.Forms.Timer _poll = new() { Interval = 250 };
     private readonly System.Windows.Forms.Timer _saveDelay = new() { Interval = 350 };
     private bool _started, _stopping, _noticeError, _noticeRetry, _userSelected;
@@ -89,7 +94,13 @@ internal sealed class ExplorerWorkspace : UserControl
         }, () => OpenStructure(null));
         _library.RefreshRequested += (_, _) => RequestRefresh();
         _library.GroupChanged += (_, _) => SaveSettings();
-        _library.FeedPreferenceChanged += (_, _) => SaveSettings();
+        _library.FeedPreferenceChanged += (_, _) =>
+        {
+            // Pracovním feedem se stane jen feed, který uživatel vybral v Knihovně.
+            if (_selected == ExplorerSection.Library && _library.PreferredFeed is Guid id && _library.FeedName(id) is string name)
+                SetWorkingFeed(new(id, name));
+            SaveSettings();
+        };
         _library.UpdateScopeChanged += (_, _) => SaveSettings();
         _tasks.RefreshRequested += (_, _) => RequestRefresh();
         _sections = [_overview, _library, _viewer, _mapping,
@@ -123,20 +134,31 @@ internal sealed class ExplorerWorkspace : UserControl
         _notice.Controls.Add(_status, 0, 0);
         _notice.Controls.Add(_retry, 1, 0);
         _notice.SizeChanged += (_, _) => FitNotice();
+        _contextBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _contextBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _contextBar.Controls.Add(_contextText, 0, 0);
+        _contextBar.Controls.Add(_contextClear, 1, 0);
+        _contextClear.Anchor = AnchorStyles.Right;
+        _contextClear.Margin = new(8, 0, 0, 0);
+        _contextClear.Click += (_, _) => SetWorkingFeed(null);
+        _contextBar.SizeChanged += (_, _) => _contextText.MaximumSize =
+            new(Math.Max(1, _contextBar.Width - _contextBar.Padding.Horizontal - _contextClear.Width - _contextClear.Margin.Horizontal), 0);
         _retry.Click += (_, _) =>
         {
             if (_scheduler is null) StartInitialization();
             else StartRefresh();
         };
 
-        var work = new TableLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 1, RowCount = 3, TabIndex = 1 };
+        var work = new TableLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 1, RowCount = 4, TabIndex = 1 };
         work.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        work.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         work.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         work.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         work.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         work.Controls.Add(_notice, 0, 0);
         work.Controls.Add(_settingsWarning, 0, 1);
-        work.Controls.Add(_page, 0, 2);
+        work.Controls.Add(_contextBar, 0, 2);
+        work.Controls.Add(_page, 0, 3);
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, ModuleLayoutTokens.SidebarWidth));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -201,9 +223,35 @@ internal sealed class ExplorerWorkspace : UserControl
             _buttons[i].IsSelected = selected;
         }
         UpdatePolling();
+        ShowWorkingFeed();
         if (section == ExplorerSection.Mapping) _mapping.RefreshData();
         if (section == ExplorerSection.Search) _search.ActivateView();
         if (section == ExplorerSection.Analysis) _analysis.RefreshAvailability();
+    }
+
+    /// <summary>
+    /// Nastaví pracovní feed. Při změně uživatelem (<paramref name="apply"/>) předvyplní rozsah sekcí,
+    /// při obnovení nastavení jen připomene kontext a vlastní volby sekcí ponechá.
+    /// </summary>
+    private void SetWorkingFeed(WorkingFeed? feed, bool apply = true)
+    {
+        if (apply && _workingFeed == feed) return;
+        _workingFeed = feed;
+        _viewer.UseWorkingFeed(feed);
+        _mapping.UseWorkingFeed(feed, apply);
+        _search.UseWorkingFeed(feed, apply);
+        _analysis.UseWorkingFeed(feed, apply);
+        ShowWorkingFeed();
+        if (apply) SaveSettings();
+    }
+
+    private void ShowWorkingFeed()
+    {
+        _contextText.Text = _workingFeed is { } feed
+            ? $"Pracovní feed: {feed.Name}   ·   předvyplňuje rozsah sekcí, ten lze dál měnit"
+            : "";
+        _contextBar.Visible = _workingFeed is not null && _selected is ExplorerSection.Viewer or ExplorerSection.Mapping
+            or ExplorerSection.Search or ExplorerSection.Analysis;
     }
 
     private void StartInitialization()
@@ -360,6 +408,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _viewer.SetPageSize(_workLayout.ViewerPageSize);
         _viewer.RefreshLayout();
         _library.RestoreUpdateScope(_settings.Layout?.UpdateScope);
+        if (_settings.Layout?.WorkingFeed is { Name.Length: > 0 and <= 512 } working) SetWorkingFeed(working, apply: false);
         if (!_userSelected)
         {
             _library.RestoreGroup(group);
@@ -383,6 +432,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _saveDelay.Stop();
         var layout = _workLayout.Snapshot() with
         { LibraryFeed = _library.PreferredFeed, UpdateScope = _library.UpdateScope, Analysis = _analysis.Comparison.Preferences,
+            WorkingFeed = _workingFeed,
             Analytics = _analysis.Preferences with {Exports=_operations.ExportProfiles.ToArray(),ImageProfiles=_operations.ImageProfiles.ToArray()} };
         _settingsWork = SaveSettingsAsync(_settingsWork, _selected, _library.PreferredGroup, _search.Preferences(), layout);
     }
@@ -423,6 +473,9 @@ internal sealed class ExplorerWorkspace : UserControl
         _notice.BackColor = _colors.Panel;
         _status.ForeColor = _noticeError ? _colors.Error : _colors.Muted;
         _settingsWarning.ForeColor = _colors.Muted;
+        _contextBar.BackColor = _colors.Panel;
+        _contextText.ForeColor = _colors.Text;
+        ExplorerUi.Theme(_contextClear, dark);
         _retry.Accent = dark ? _identity.Accent : _identity.LightInk;
         _retry.ForeColor = dark ? Color.Black : Color.White;
         _retry.Invalidate();

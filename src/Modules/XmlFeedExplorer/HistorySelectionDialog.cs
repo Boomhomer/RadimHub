@@ -32,7 +32,7 @@ internal sealed class HistorySelectionDialog : Form
     private string Acquired(Guid id)=>generations.FirstOrDefault(g=>g.Id==id) is {} g?When(g.Acquired):HistorySection.Short(id);
 
     internal HistorySelectionDialog(ExplorerOperations operations,Control owner,FeedLibrary library,SemanticSchema schema,
-        HistoryPreferences? prefs,HistoryRequest? last,bool dark,CancellationToken token,bool values=false)
+        HistoryPreferences? prefs,HistoryRequest? last,bool dark,CancellationToken token,bool values=false,Guid? workingFeed=null)
     {
         this.operations=operations;
         closing=CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -41,7 +41,7 @@ internal sealed class HistorySelectionDialog : Form
         Font=owner.Font;
         AutoScaleDimensions=new(96,96);AutoScaleMode=AutoScaleMode.Dpi;
         ExplorerUi.FitDialog(this,owner,new(850,585));
-        feed=Options("HistoryFeed","Feed",library.Feeds,library.Feeds.FirstOrDefault(f=>f.Id==prefs?.Feed)??library.Feeds.First(),f=>f.Name);
+        feed=Options("HistoryFeed","Feed",library.Feeds,library.Feeds.FirstOrDefault(f=>f.Id==(prefs?.Feed??workingFeed))??library.Feeds.First(),f=>f.Name);
         before=ExplorerUi.Choice("HistoryBefore","Výchozí generace");
         after=ExplorerUi.Choice("HistoryAfter","Cílová generace");
         foreach(var box in new[]{feed,before,after}) {box.Dock=DockStyle.Fill;box.Margin=new(5,0,0,3);}

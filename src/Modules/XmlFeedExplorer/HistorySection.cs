@@ -42,6 +42,23 @@ internal sealed partial class HistorySection : ExplorerSectionView
     {
         if(value is {Identity.Fields.Length:>=1 and <=4}) preferences??=value;
     }
+    private WorkingFeed? workingFeed;
+    /// <summary>
+    /// Změněný pracovní feed předvyplní feed v nastavení. Hotové výsledky zůstanou; nespuštěný výběr jiného
+    /// feedu se zruší, aby se omylem neporovnal jiný feed, než ukazuje lišta pracovního feedu.
+    /// </summary>
+    internal void UseWorkingFeed(WorkingFeed? feed,bool apply)
+    {
+        workingFeed=feed;
+        if(!apply || feed==null) return;
+        if(preferences!=null && preferences.Feed!=feed.Id) {preferences=preferences with {Feed=feed.Id};PreferencesChanged?.Invoke(this,EventArgs.Empty);}
+        if(session==null && operation==null && selection?.Request.Feed!=feed.Id)
+        {
+            selection=null;
+            scope.Text=$"{feed.Name}   ·   generace a klíč vyberte v nastavení.";
+            RefreshAvailability();
+        }
+    }
 
     internal HistorySection(ExplorerOperations operations,CancellationToken lifetime,Action<GenerationIdentity,string,long> viewer,bool values=false)
         :base(values?"Porovnání hodnot":"Historie sortimentu","",fill:true)
@@ -187,7 +204,7 @@ internal sealed partial class HistorySection : ExplorerSectionView
         var (library,schema)=await operations.Read(c=>(c.ReadLibrary(token),c.ReadSemanticSchema()));
         token.ThrowIfCancellationRequested();
         if(library.Feeds.Length==0) {status.Text="Knihovna neobsahuje žádný feed.";return;}
-        using var window=new HistorySelectionDialog(operations,this,library,schema,preferences,selection?.Request,dark,token,valueMode);
+        using var window=new HistorySelectionDialog(operations,this,library,schema,preferences,selection?.Request,dark,token,valueMode,workingFeed?.Id);
         if(Owned(window)!=DialogResult.OK || window.Selection is not {} selected) return;
         token.ThrowIfCancellationRequested();await ReleaseRun();
         selection=new(selected,library,schema);

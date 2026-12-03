@@ -314,7 +314,8 @@ internal sealed partial class SearchSection : ExplorerSectionView
     {
         var feeds=Scoped().ToArray();
         int ready=feeds.Count(f=>f.ActiveGeneration!=null);
-        _scopeText.Text=$"{feeds.Length:N0} feedů · {ready:N0} s indexem";
+        _scopeText.Text=feeds is [var single]?$"{single.Name} · "+(ready==1?"s indexem":"bez indexu"):
+            $"Feedy: {feeds.Length:N0} · s indexem: {ready:N0}";
     }
 
     private IEnumerable<LibraryFeed> Scoped() => _library.Feeds.Where(f=>_scope.All ||

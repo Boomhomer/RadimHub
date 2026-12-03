@@ -175,6 +175,8 @@ public static partial class StartupHook
             await Until(()=>library.RowCount==2,"library group filter");
             SelectOrion(library);
             await CapturePolish(app,"01-knihovna");
+            await CheckWorkingFeed(app);
+            Click(_screen,"NavigateLibrary");
             await DriveModal(_screen,"OpenFeedDetail","FeedDetails",async dialog=>
             {
                 SelectTab(dialog,"FeedDetailTabs","Historie");
@@ -444,6 +446,30 @@ public static partial class StartupHook
                     Check(shouldSave?actual.Contains("\"schemaVersion\":2"):actual==source,"legacy/unknown/damaged layout handling");
                 }
             });
+        }
+
+        /// <summary>Feed vybraný v Knihovně předvyplní rozsah Vyhledávání a analýz; „Všechny feedy“ ho zruší.</summary>
+        private async Task CheckWorkingFeed(MainForm app)
+        {
+            var bar=Find<Control>(_screen,"WorkingFeedBar");
+            var search=Field<Control>(_screen,"_search");
+            var analysis=Field<Control>(_screen,"_analysis");
+            Check(!bar.Visible,"working feed bar hidden in Library");
+            Click(_screen,"NavigateSearch");
+            await Until(()=>bar.Visible && Find<Label>(_screen,"WorkingFeedText").Text.Contains("Ateliér Orion",StringComparison.Ordinal),"working feed shown");
+            Check(Field<Label>(search,"_scopeText").Text.StartsWith("Ateliér Orion",StringComparison.Ordinal),"search scope prefilled with working feed");
+            await CapturePolish(app,"01b-pracovni-feed");
+            Click(_screen,"NavigateAnalysis");
+            SelectTab(_screen,"AnalyticsWorkspaces","Duplicity");
+            Check(Find<Label>(Field<Control>(analysis,"duplicates"),"DuplicatesSummary").Text.StartsWith("Rozsah: Ateliér Orion",StringComparison.Ordinal),
+                "duplicates scope prefilled");
+            Check(Field<object?>(Field<Control>(analysis,"history"),"workingFeed") is not null,"history knows working feed");
+            Click(_screen,"ClearWorkingFeed");
+            await Until(()=>!bar.Visible,"working feed cleared");
+            Click(_screen,"NavigateSearch");
+            Check(Field<Label>(search,"_scopeText").Text.StartsWith("Feedy:",StringComparison.Ordinal),"search scope back to all feeds");
+            SelectTab(_screen,"AnalyticsWorkspaces","Porovnání feedů");
+            Passed.Add("Working feed from Library prefills Search, Duplicates and History scope and clears to all feeds");
         }
 
         private static void SelectOrion(DataGridView grid,int column=1)
