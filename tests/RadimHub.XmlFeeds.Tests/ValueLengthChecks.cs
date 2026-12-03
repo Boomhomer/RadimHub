@@ -29,7 +29,7 @@ internal static class ValueLengthChecks
             "worker transports UTF-16 lengths for attributes, direct text and string value");
         Console.WriteLine("PASS worker structure analysis stores UTF-16 lengths");
 
-        // Katalog v13 se starším algoritmem: doměření využije stejnou historii struktury.
+        // Doměření starého algoritmu využije stejnou historii struktury.
         string attribute = Record + "/Attribute:0:2:id";
         catalog.Use(s =>
         {
@@ -43,10 +43,10 @@ internal static class ValueLengthChecks
         var measured = await mapper.MeasureValueLengthsAsync(feed.Id, snapshot);
         That(measured[attribute] is { Text: 4, Deep: 4 } && catalog.ReadValueLengths(first.Hash)!.Count == measured.Count &&
             catalog.MappingStructure(feed.Id, first.Hash)?.Id == cached.Id &&
-            catalog.Use(s => (long)s.One("PRAGMA user_version")! == 13 &&
+            catalog.Use(s => (long)s.One("PRAGMA user_version")! == 14 &&
                 (long)s.One("SELECT count(*) FROM StructureValueLengths WHERE hash=$p0 AND path=$p1", first.Hash, attribute)! == 2, false),
             "UTF-16 remeasurement coexists with older data and keeps the structure and catalog version");
-        Console.WriteLine("PASS catalog v13 ignores old measurements and stores remeasured UTF-16 lengths");
+        Console.WriteLine("PASS catalog ignores old measurements and stores remeasured UTF-16 lengths");
 
         var field = new MappingField(Guid.NewGuid(), "Text", "d/i", ValueLimit: 5);
         Task<IReadOnlyList<RecordSample>> Preview(MappingField binding) =>
@@ -91,19 +91,19 @@ internal static class ValueLengthChecks
         // Migrace z verze 12 vytvoří tabulku i triggery a nemění ostatní data.
         catalog.Use(s =>
         {
-            s.Exec("""
+            s.Exec(MappingChecks.DropIndexOverflow+"""
                 DROP TRIGGER StructureValueLengthsRetention; DROP TRIGGER StructureValueLengthsAvailable;
                 DROP TABLE StructureValueLengths; PRAGMA user_version=12;
                 """);
             return true;
         });
         var migrated = new FeedCatalog(directory);
-        That(migrated.Use(s => (long)s.One("PRAGMA user_version")! == 13 &&
+        That(migrated.Use(s => (long)s.One("PRAGMA user_version")! == 14 &&
             (long)s.One("SELECT count(*) FROM sqlite_master WHERE name LIKE 'StructureValueLengths%'")! == 3, false),
-            "migration 12 to 13 creates table and retention triggers");
+            "migration from 12 creates the length table and retention triggers");
         That(migrated.ReadValueLengths(second.Hash) == null && migrated.MappingStructure(feed.Id, second.Hash) != null,
             "existing structure history survives without measurements");
-        Console.WriteLine("PASS catalog migration 12 to 13");
+        Console.WriteLine("PASS catalog migration from 12");
 
         // Běžná aktualizace archivuje strukturu přes indexaci; měření se uloží ve stejné transakci jako generace.
         await File.WriteAllTextAsync(xml, "<feed><r id='b'><name>indexovaná hodnota</name></r></feed>");

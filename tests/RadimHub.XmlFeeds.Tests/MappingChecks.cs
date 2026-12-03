@@ -13,7 +13,8 @@ internal static class MappingChecks
     private static MappingField Field(string name,string selector)=>new(Guid.NewGuid(),name,selector);
     internal const string DropMonitorTables=DropValueLengths+"DROP TABLE StructureMonitorEvents; DROP INDEX MonitorGroupLookup;";
     /// <summary>Návrat pod verzi 13: měření délek hodnot a jejich trigger retence (IF EXISTS kvůli skládání řetězců).</summary>
-    internal const string DropValueLengths="DROP TRIGGER IF EXISTS StructureValueLengthsRetention; DROP TABLE IF EXISTS StructureValueLengths;";
+    internal const string DropIndexOverflow="DROP TABLE IF EXISTS GenerationValueOverflow; DROP TABLE IF EXISTS IndexOmittedValues;";
+    internal const string DropValueLengths=DropIndexOverflow+"DROP TRIGGER IF EXISTS StructureValueLengthsRetention; DROP TABLE IF EXISTS StructureValueLengths;";
     internal const string DropProductParameterColumns=DropValueLengths+"ALTER TABLE IndexBodies DROP COLUMN parameters; ALTER TABLE IndexedValues DROP COLUMN parameter;";
     internal const string DropSemanticTables=DropMonitorTables+"DROP TABLE MappingRecordKeys; DROP TABLE SemanticSchemaFields; DROP TABLE SemanticSchemaGroups; DROP TABLE SemanticSchemaOptions;";
     internal const string DropIndexTables=DropSemanticTables+"DROP TABLE SnapshotFiles; DROP TABLE UpdateAttempts; DROP TABLE UpdatePolicies; DROP TABLE GenerationCosts; DROP TABLE UnusedBodies; DROP TABLE GenerationOrigins; DROP TABLE Records; DROP TABLE ValueTrigram; DROP TABLE ValueFTS; DROP TABLE IndexedValues; "+

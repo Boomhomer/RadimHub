@@ -32,7 +32,8 @@ internal static class H3IndexChecks
         var failed = await Run(UpdateOperation.Reindex);
         var stored = catalog.UpdateHistory(feed.Id).Single(a => a.Id == failed.Id);
         That(failed.State == UpdateState.Failed && stored.Diagnostic == "MappedValueLimit" &&
-            stored.FailurePhase == UpdateFailurePhase.Mapping && stored.ExceptionType == nameof(XmlProcessingException) &&
+            stored.FailurePhase == UpdateFailurePhase.Mapping && stored.ExceptionType == nameof(MappedValueOverflowException) &&
+            stored.Overflow?.Single().FieldId == description.FieldId &&
             stored.Mapping == original.RevisionId && stored.Acquisition == snapshot &&
             stored.ResultGeneration == structural.ResultGeneration && catalog.ActiveGeneration(feed.Id) == structural.ResultGeneration,
             "the per-binding limit is audited and keeps the previous generation");

@@ -88,7 +88,16 @@ internal static class OverflowChecks
         var attribute = (await Map("<feed><r val='a😀' kind='keep'/></feed>", field with { Selector="@val" })).Values.Single();
         var deep = (await Map("<feed><r><n><x>a😀</x></n></r></feed>", field with { Selector="n[last()]", Text=TextMode.StringValue })).Values.Single();
         That(attribute.Omitted!.Single().Length==3 && deep.Omitted!.Single().Length==3, "attribute and XPath string values are measured in UTF-16");
-        Console.WriteLine("PASS transformed, joined, attribute and contextual values");
+        var milligram=PhysicalUnits.Resolve("mg")!;
+        var normalized=(await Map("<feed><r><n>9 kg</n><n>1 mg</n></r></feed>", field with
+        {
+            Type=Interpretation.Number, ValueLimit=4,
+            Normalization=new(new(milligram.Quantity,milligram.Id),[new(UnitSourceKind.Inline)])
+        })).Values.Single();
+        That(normalized.Original.SequenceEqual(["1 mg"]) && normalized.Interpreted.SequenceEqual(["1"]) &&
+            normalized.Omitted!.SequenceEqual([new(0, OverflowStage.Interpreted, 7)]) &&
+            normalized.UnitValues!.Single() is {OriginalIndex:0,ResultIndex:0}, "unit conversion preserves ordinals for retained values");
+        Console.WriteLine("PASS transformed, joined, attribute, contextual and unit-normalized values");
 
         foreach (var policy in new OverflowPolicy?[] { null, OverflowPolicy.Stop })
         {
@@ -109,6 +118,19 @@ internal static class OverflowChecks
             throw new InvalidOperationException("Omit bypassed CountLimit");
         }
         catch (XmlProcessingException error) when (error.Code=="MappedFieldLimit") { }
-        Console.WriteLine("PASS early Stop and technical count limit");
+        try
+        {
+            var bindings=Enumerable.Range(0,128).Select(i=>field with {FieldId=Guid.NewGuid(),Name=$"Pole {i}"}).ToArray();
+            await Map("<feed><r>"+string.Concat(Enumerable.Repeat("<n>abc</n>",32))+"</r></feed>", bindings);
+            throw new InvalidOperationException("Omit bypassed record budget");
+        }
+        catch (XmlProcessingException error) when (error.Code=="MappedRecordLimit") { }
+        try
+        {
+            await Map($"<feed><r><n>{large}</n></r></feed>", field with {Selector="n[last()]"});
+            throw new InvalidOperationException("Omit bypassed contextual subtree budget");
+        }
+        catch (XmlProcessingException error) when (error.Code=="SubtreeBudget") { }
+        Console.WriteLine("PASS early Stop and technical count, record and subtree limits");
     }
 }

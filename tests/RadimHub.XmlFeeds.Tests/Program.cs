@@ -120,6 +120,7 @@ try
     else if(args[0]=="v6a") await ValueLengthChecks.Run(dir,worker);
     else if(args[0]=="v6b-policy") OverflowChecks.Policy(dir);
     else if(args[0]=="v6b-worker") await OverflowChecks.Worker(worker);
+    else if(args[0]=="v6b-index") await OverflowIndexChecks.Run(dir,worker);
     else if(args[0]=="h3-index") await H3IndexChecks.Run(dir,worker);
     else if(args[0]=="h3-mapping") await H3MappingChecks.Run(dir,worker);
     else if(args[0]=="h2") await ProductParameterChecks.Run(dir,worker);

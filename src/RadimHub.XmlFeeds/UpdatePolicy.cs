@@ -40,6 +40,8 @@ public sealed record UpdateAttempt(Guid Id,Guid Feed,UpdateOperation Operation,D
     public string? ExceptionType {get;init;}
     public string? Cleanup {get;init;}
     public FieldIssue[]? Fields {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ValueOverflowDiagnostic[]? Overflow {get;init;}
     public Severity? Difference {get;init;}
     public bool? Compatible {get;init;}
 }

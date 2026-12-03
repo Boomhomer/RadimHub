@@ -5,6 +5,7 @@ namespace RadimHub.XmlFeeds;
 public sealed record RecentFeedUpdate(string FeedName, UpdateState State, DateTimeOffset Ended)
 {
     public Guid FeedId { get; init; }
+    public bool HasWarnings { get; init; }
 }
 public sealed record StructureOverview(long Feeds,long Unreviewed,long Critical);
 public sealed record FeedOverview(int Registered, int Active, int Current, int Stale,
@@ -46,7 +47,8 @@ public sealed partial class FeedCatalog
             // The index on (feed, started) finds the latest finished attempt for each feed,
             // even if newer attempts are queued or running. Only the newest eight are returned.
             using var recent = session.Command("""
-                SELECT f.name, a.result, a.ended, f.id
+                SELECT f.name, a.result, a.ended, f.id,
+                    a.result IN ('Current','Unchanged') AND json_extract(a.report,'$.Overflow[0]') IS NOT NULL
                 FROM Feeds f
                 JOIN UpdateAttempts a ON a.id=(
                     SELECT id FROM UpdateAttempts WHERE feed=f.id AND ended IS NOT NULL ORDER BY started DESC LIMIT 1)
@@ -56,7 +58,7 @@ public sealed partial class FeedCatalog
             var updates = new List<RecentFeedUpdate>();
             while (reader.Read())
                 updates.Add(new(reader.GetString(0), Enum.Parse<UpdateState>(reader.GetString(1)), reader.GetDateTimeOffset(2))
-                    { FeedId = reader.GetGuid(3) });
+                    { FeedId = reader.GetGuid(3), HasWarnings = reader.GetBoolean(4) });
             reader.Close();
             using var monitor=session.Command("""
                 SELECT count(DISTINCT feed),count(*),count(*) FILTER(WHERE importance=3)

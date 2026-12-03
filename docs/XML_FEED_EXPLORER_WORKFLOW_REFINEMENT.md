@@ -701,6 +701,22 @@ Tato část zachycuje první implementaci a její ověření. Aktuální definic
   `h3-mapping`, `h2` a `f61`, které pokrývají změněnou extrakci, jednotky a protokol obou workerů.
 - Další část uloží ověřená vynechání a souhrny společně s generací a doplní diagnostiku aktualizací.
 
+#### 6B.3 – evidence v indexu a audit aktualizací
+
+- Katalog v14 ukládá pořadí vynechané hodnoty, fázi a délku u těla záznamu. Přírůstková generace
+  může sdílet tělo i s evidencí. Souhrn s názvem pole, selektorem, limitem, počtem překročení,
+  počtem záznamů a nejvyšší délkou se ověří proti uloženým datům a uloží samostatně pro generaci.
+  Retence odstraní vynechání až spolu s posledním odkazem na tělo záznamu.
+- Aktivní generace s vynecháním má příznak upozornění. Pokus o aktualizaci nese souhrn, včetně ověření
+  beze změny snapshotu. První překročení při Stop je v auditu pokusu i neúspěšné generace. Kandidát se
+  neaktivuje a případné dříve zapsané dávky se uklidí standardním mechanismem neúspěšných generací.
+- V Release prošlo `v6b-index` (migrace 13 → 14, export a import zálohy s politikou, Omit, vyhledávání
+  zachovaných hodnot, sdílená těla, retence a kvóta indexu, Stop s aktivní předchozí generací),
+  `h3-index`, `v6a`, `g31`, `g21`, `check`, `mapping` a `index`. `check` a protokolové testy používají
+  samostatné sestavení testovacího hostitele pro procesy spouštěné bez uživatelského prostředí.
+- Rozšířený `v6b-worker` navíc ověřil nadlimitní převod jednotek, pořadí uložených hodnot s proveniencí,
+  rozpočet záznamu při větším počtu vynechání a zachování rozpočtu kontextového selektoru.
+
 ### Celkově
 
 - Schváleny bloky 1–5B.
