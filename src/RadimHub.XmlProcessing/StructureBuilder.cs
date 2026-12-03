@@ -10,6 +10,8 @@ internal sealed class StructureBuilder(XmlLimits limits, PageRequest page, IXmlE
         internal readonly NodePath Path = path;
         internal readonly Entry? Parent = parent;
         internal long Total, Parents, Min = long.MaxValue, Max, Empty, Spaces, Nonempty;
+        /// <summary>Největší délka přímé hodnoty a hodnoty včetně potomků podle <see cref="ValueLength"/>.</summary>
+        internal long MaxText, MaxDeep;
         internal string Type = "unknown";
         internal readonly List<string> Samples = [];
     }
@@ -21,6 +23,8 @@ internal sealed class StructureBuilder(XmlLimits limits, PageRequest page, IXmlE
         internal readonly Dictionary<Entry, long> Children = [];
         internal readonly StringBuilder Prefix = new();
         internal long Length;
+        /// <summary>Délka přímé hodnoty ve znacích Unicode a délka textu potomků uzavřených prvků.</summary>
+        internal long Points, Deep;
         internal bool NonWhitespace, HasElement;
         internal int PageSlot;
     }
@@ -89,6 +93,7 @@ internal sealed class StructureBuilder(XmlLimits limits, PageRequest page, IXmlE
     {
         if (value.Length > limits.ValueCharacters - frame.Length) throw new XmlProcessingException("ValueLength");
         frame.Length += value.Length;
+        frame.Points += ValueLength.OfChunk(value);
         if (!frame.NonWhitespace && value.IndexOfAnyExcept(" \t\r\n") >= 0) frame.NonWhitespace = true;
         frame.Prefix.Append(value[..Math.Min(value.Length, limits.SampleCharacters - frame.Prefix.Length)]);
     }
@@ -128,9 +133,14 @@ internal sealed class StructureBuilder(XmlLimits limits, PageRequest page, IXmlE
             else if (entry.Type != hint) entry.Type = "mixed";
         }
         if (frame.PageSlot >= 0) preview[frame.PageSlot] = new(frame.Address, prefix, truncated);
+        // Text prvku včetně potomků vzniká jen z textových uzlů; atributy ani komentáře se nepřičítají.
+        long deep = frame.Points + frame.Deep;
+        entry.MaxText = Math.Max(entry.MaxText, frame.Points);
+        entry.MaxDeep = Math.Max(entry.MaxDeep, deep);
+        if (entry.Path.Kind == NodeKind.Element) frames[depth].Deep += deep;
         sink?.End(frame.Address);
         frame.Prefix.Clear();
-        frame.Length = 0;
+        frame.Length = frame.Points = frame.Deep = 0;
         frame.HasElement = frame.NonWhitespace = false;
     }
 
@@ -151,6 +161,9 @@ internal sealed class StructureBuilder(XmlLimits limits, PageRequest page, IXmlE
                 e.Max, e.Empty, e.Spaces, e.Nonempty, e.Type, e.Samples.AsReadOnly());
         }).ToArray();
         return new(hash, bytes, Nodes, stats, stats.Where(s => s.Path.Kind == NodeKind.Element && s.Maximum > 1)
-            .Select(s => s.Path).ToArray(), preview.AsReadOnly());
+            .Select(s => s.Path).ToArray(), preview.AsReadOnly())
+        {
+            ValueLengths = paths.Values.Select(e => new PathValueLength(e.Path.Canonical, e.MaxText, e.MaxDeep)).ToArray()
+        };
     }
 }

@@ -94,6 +94,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
                     WHERE g=$p0 AND owner=$p1 AND state='Building'
                     """,g,owner,DateTimeOffset.UtcNow.ToString("O"),end.Records,end.Paths,end.Values);
                 if (!Equals(s.One("SELECT changes()"),1L)) throw new InvalidOperationException("GenerationOwner");
+                FeedCatalog.StoreValueLengths(s,identity.Hash,result.ValueLengths);
                 long growth=Math.Max(0,UsedPagesBytes(s)-usedBefore);
                 var changes=writer.Changes(s);
                 s.Exec("INSERT INTO GenerationCosts VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6)",g,end.Bytes,growth,writer.WrittenValues,basis,changes.DetectionMs,changes.WriteMs);

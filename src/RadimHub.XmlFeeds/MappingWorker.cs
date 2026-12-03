@@ -4,7 +4,11 @@ using RadimHub.XmlProcessing;
 
 namespace RadimHub.XmlFeeds;
 
-public sealed record MappingResult(MappingFooter Footer,IReadOnlyList<PathStatistics> Structure,long WireBytes);
+public sealed record MappingResult(MappingFooter Footer,IReadOnlyList<PathStatistics> Structure,long WireBytes)
+{
+    /// <summary>Největší délky hodnot cest ověřené při příjmu; jen u analýzy struktury, jinak prázdné.</summary>
+    public IReadOnlyList<PathValueLength> ValueLengths {get;init;}=[];
+}
 
 /// <summary>Drain provisional records, then await Completion before committing any consumer transaction.</summary>
 public sealed class MappingRun : IAsyncDisposable
@@ -228,9 +232,16 @@ public sealed partial class WorkerClient
                             string parent=MappingRules.ParentPath(entry.Path);
                             Check(parent.Length==0 || keys.Contains(parent));
                         }
+                        IReadOnlyList<PathValueLength>? lengths=[];
+                        if(request.Mode==MappingMode.Structure)
+                        {
+                            lengths=end.ValueLengths?.Verify(paths.Select(p=>p.Path).ToArray());
+                            Check(lengths!=null);
+                        }
+                        else Check(end.ValueLengths==null);
                         Check(await pipe.ReadAsync(identity.AsMemory(0,1),ct).ConfigureAwait(false)==0);
                         live.ReportParsed(end.Bytes);
-                        Result=new(end,paths.AsReadOnly(),wire.Transferred);
+                        Result=new(end with {ValueLengths=null},paths.AsReadOnly(),wire.Transferred){ValueLengths=lengths!};
                         return new(end.Hash,end.Bytes,end.Nodes,end.Paths);
                     default: throw new InvalidDataException("MappingProtocol");
                 }

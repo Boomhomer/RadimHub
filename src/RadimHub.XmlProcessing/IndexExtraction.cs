@@ -42,7 +42,12 @@ public sealed class IndexMappingException(FieldIssue[] issues) : XmlProcessingEx
 }
 
 public sealed record IndexFooter(string Hash,long Bytes,long Nodes,int Paths,long Records,long Values,long WorkerPeakBytes,
-    double ExtractionMs,double WritingMs);
+    double ExtractionMs,double WritingMs)
+{
+    /// <summary>Největší délky hodnot ve stejném pořadí jako zprávy Statistics; host je ukládá ke snapshotu.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public FooterValueLengths? ValueLengths {get;init;}
+}
 
 public sealed class IndexExtraction : IXmlEventSink
 {
@@ -241,7 +246,10 @@ public sealed class IndexExtraction : IXmlEventSink
             foreach (var path in result.Structure) wire.Write(MappingWire.Statistics,path);
             using var self=Process.GetCurrentProcess();
             wire.Write(MappingWire.End,new IndexFooter(result.Sha256,result.Bytes,result.Nodes,result.Structure.Count,
-                sink.records,sink.values,self.PeakWorkingSet64,watch.Elapsed.TotalMilliseconds,wire.WritingMs));
+                sink.records,sink.values,self.PeakWorkingSet64,watch.Elapsed.TotalMilliseconds,wire.WritingMs)
+            {
+                ValueLengths=FooterValueLengths.Of(result)
+            });
         }
         catch(IndexMappingException e) {wire.Write(MappingWire.Failure,e.FieldIssues);throw;}
         catch(XmlProcessingException e) {wire.Write(MappingWire.Failure,e.Code);throw;}

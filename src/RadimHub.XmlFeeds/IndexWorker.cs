@@ -5,7 +5,11 @@ using RadimHub.XmlProcessing;
 namespace RadimHub.XmlFeeds;
 
 internal sealed record IndexPacket(int Size,IndexPath? Path=null,ExtractedRecord? Record=null,PathStatistics? Statistics=null);
-internal sealed record VerifiedIndex(IndexFooter Footer,long WireBytes,long Frames);
+internal sealed record VerifiedIndex(IndexFooter Footer,long WireBytes,long Frames)
+{
+    /// <summary>Největší délky hodnot cest snapshotu ověřené při příjmu.</summary>
+    public IReadOnlyList<PathValueLength> ValueLengths {get;init;}=[];
+}
 
 public sealed partial class WorkerClient
 {
@@ -88,6 +92,7 @@ public sealed partial class WorkerClient
             Check(identity.AsSpan().SequenceEqual(header.AsSpan(0,20)));
             var wire=new MappingWire(pipe,request.OutputBytes,request.Frames,MappingWire.Statistics);
             var paths=new List<NodePath>();
+            var statistics=new List<NodePath>();
             var ids=new Dictionary<string,int>(StringComparer.Ordinal);
             var totals=new Dictionary<int,long>();
             var seen=new HashSet<int>();
@@ -147,6 +152,7 @@ public sealed partial class WorkerClient
                         Check(totals.GetValueOrDefault(id)==(recordPath?stats.Occurrences:0));
                         if (recordPath) expectedRecords+=stats.Occurrences;
                         nodes=checked(nodes+stats.Occurrences);
+                        statistics.Add(stats.Path);
                         packet=new(data.Length,Statistics:stats);
                         break;
                     case MappingWire.Progress:
@@ -174,7 +180,9 @@ public sealed partial class WorkerClient
                             end.Nodes==nodes && nodes<=100_000_000 && end.Records==records && records>0 &&
                             expectedRecords==records && end.Values==values && end.WorkerPeakBytes>0 &&
                             await pipe.ReadAsync(identity.AsMemory(0,1),idle.Token).ConfigureAwait(false)==0);
-                        Result=new(end,wire.Transferred,wire.Frames);
+                        var lengths=end.ValueLengths?.Verify(statistics);
+                        Check(lengths!=null);
+                        Result=new(end with {ValueLengths=null},wire.Transferred,wire.Frames){ValueLengths=lengths!};
                         return new(end.Hash,end.Bytes,nodes,end.Paths);
                     default: throw new InvalidDataException("IndexProtocol");
                 }

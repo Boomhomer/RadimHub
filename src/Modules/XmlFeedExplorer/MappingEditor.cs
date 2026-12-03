@@ -40,6 +40,8 @@ internal sealed partial class MappingEditor : Form
     private readonly ExplorerSplit _resultSplit = new(ExplorerWorkLayout.MappingResultsSplit, Orientation.Horizontal, 390, 240,
         ExplorerWorkLayout.MappingWorkAreaPercent);
     private StructureSnapshot? _structure;
+    /// <summary>Naměřené délky hodnot vybraného snapshotu, nebo null, pokud ještě nebyly změřeny.</summary>
+    private IReadOnlyDictionary<string, PathValueLength>? _lengths;
     private readonly Dictionary<string, PathStatistics> _paths = new(StringComparer.Ordinal);
     private readonly HashSet<Guid> _rejected = [];
     private Task _pending = Task.CompletedTask;
@@ -400,14 +402,15 @@ internal sealed partial class MappingEditor : Form
     private async Task SelectSnapshot(CancellationToken token)
     {
         ResetPreview();
-        SetStructure(null);
+        SetStructure(null, null);
         var snapshot = SelectedSnapshot;
         UpdateControls();
         if (snapshot == null) { _status.Text = "Pořiďte nejdřív snapshot aktualizací feedu v Knihovně."; return; }
         _status.Text = "Načítám dostupnou strukturu…";
-        var structure = await _operations.Read(c => c.MappingStructure(_feed.Id, snapshot.Hash));
+        var (structure, lengths) = await _operations.Read(c => (c.MappingStructure(_feed.Id, snapshot.Hash),
+            c.ReadValueLengths(snapshot.Hash)));
         token.ThrowIfCancellationRequested();
-        SetStructure(structure);
+        SetStructure(structure, lengths);
         if (structure == null) await Analyze(token);
         else _status.Text = "Struktura vybraného snapshotu je dostupná.";
     }
@@ -425,16 +428,19 @@ internal sealed partial class MappingEditor : Form
         var profile = await Run("analýza struktury pro mapování",
             (scheduler, ct) => scheduler.CreateMapping().ProfileSnapshotAsync(_feed.Id, snapshot.Id, ct), token);
         token.ThrowIfCancellationRequested();
-        SetStructure(profile);
+        var lengths = await _operations.Read(c => c.ReadValueLengths(snapshot.Hash));
+        token.ThrowIfCancellationRequested();
+        SetStructure(profile, lengths);
         var history = await _operations.Read(c => c.MappingStructures(_feed.Id, limit: 100));
         token.ThrowIfCancellationRequested();
         SetHistory(history);
         _status.Text = $"Analyzováno {profile.Paths.Length:N0} strukturálních cest.";
     }
 
-    private void SetStructure(StructureSnapshot? structure)
+    private void SetStructure(StructureSnapshot? structure, IReadOnlyDictionary<string, PathValueLength>? lengths)
     {
         _structure = structure;
+        _lengths = structure == null ? null : lengths;
         _paths.Clear();
         foreach (var path in structure?.Paths ?? [])
             if (path.Path.Kind is NodeKind.Element or NodeKind.Attribute) _paths.Add(path.Path.Canonical, path);

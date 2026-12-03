@@ -56,6 +56,23 @@ public sealed class FeedMapping(FeedCatalog catalog,WorkerClient worker,Acquisit
         return catalog.RecordMappingStructure(feed,receipt,result);
     }
 
+    /// <summary>
+    /// Změří největší délky hodnot snapshotu, který byl analyzován před zavedením měření (nebo jehož měření
+    /// zatím chybí). Strukturu ani její historii nemění; uloží jen měření a vrátí je.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string,PathValueLength>> MeasureValueLengthsAsync(Guid feed,Guid snapshotId,
+        CancellationToken cancellation=default)
+    {
+        var receipt=catalog.MappingSnapshot(feed,snapshotId);
+        if (catalog.ReadValueLengths(receipt.Hash) is {} known) return known;
+        using var snapshot=await snapshots.OpenSnapshotAsync(receipt.Hash,cancellation);
+        await using var run=worker.Map(snapshot,new(receipt.Hash,MappingMode.Structure),limits,cancellation);
+        var result=await run.Completion;
+        cancellation.ThrowIfCancellationRequested();
+        catalog.RecordValueLengths(receipt.Hash,result);
+        return catalog.ReadValueLengths(receipt.Hash) ?? throw new InvalidOperationException("NoSnapshot");
+    }
+
     public Task<IReadOnlyList<RecordSample>> PreviewAsync(Guid feed,MappingPlan plan,int count=5,CancellationToken cancellation=default,
         long[]? occurrences=null)
         => PreviewHashAsync(Current(feed).Hash,plan,count,cancellation,occurrences);

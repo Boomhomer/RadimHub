@@ -114,6 +114,7 @@ public sealed partial class FeedCatalog
     internal StructureSnapshot RecordMappingStructure(Guid feed, FeedAcquisitionEntry receipt, MappingResult result) => Use(s =>
     {
         Policy.Check(receipt.Hash == result.Footer.Hash);
+        StoreValueLengths(s, receipt.Hash, result.ValueLengths);
         return PublicSnapshot(ObserveVerified(s, feed, receipt.Id, receipt.Hash, result.Structure, null));
     });
 

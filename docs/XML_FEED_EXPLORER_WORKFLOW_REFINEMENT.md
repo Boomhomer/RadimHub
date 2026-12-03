@@ -66,6 +66,14 @@ testování; ten sloužil jako vstup, závazné je toto zadání.
      - Budoucí SPB-07D: nové konfigurační hodnoty musí jít zahrnout do záloh mapovacích profilů.
      - Nejdřív se společně ujasní datový model a dopad na worker, katalog a indexaci, potom
        implementace. Známá selhání testů a zbývající ověření 5b zůstávají pro závěrečnou kontrolu.
+   - Odsouhlasení návrhu (3. 12. 2026, „GO pro 6a“): datový model z návrhu platí včetně doporučení
+     k bodům 1–6. Doplněno:
+     - Životní cyklus `StructureValueLengths` je provázaný s retencí snapshotů, nezůstávají osiřelá
+       měření.
+     - Generace s vynechanými hodnotami je viditelně označená jako dokončená s upozorněním, ne jako
+       bezchybná.
+     - Politiku Omit u klíčových a povinných polí odmítne samotný engine i validátor importu, nejen
+       mapovací editor.
 
 Odloženo: **XML-04** (vazby mimo hlavní záznam, např. kategorie v samostatné větvi spojené podle id).
 Jde o novou funkci jádra mapování, workeru i indexace; vrátíme se k ní u konkrétního feedu.
@@ -452,7 +460,7 @@ Blok je rozdělen na tři části s vlastním commitem:
   jako ověřené kroky; samotný text pravidla je v `FeedAttention`.
 - Verze: při vydání nová funkce → součást `MINOR` vydání XML Feed Exploreru.
 
-### Blok 6 – limity délky hodnot (návrh k odsouhlasení, implementace nezačala)
+### Blok 6 – limity délky hodnot (návrh odsouhlasen, rozpracováno)
 
 #### Současný stav (zjištěno v kódu)
 
@@ -558,11 +566,84 @@ Blok je rozdělen na tři části s vlastním commitem:
   stávající revize fungují beze změny a předchozí aktivní generace zůstane.
 - 6c – zobrazení vynechaných hodnot ve všech čtenářích a exportu.
 
+#### 6a – měření délek a návrh limitu (dokončeno)
+
+- **`ValueLength`** (`RadimHub.XmlProcessing`): délka ve znacích Unicode (`Of`), příspěvek části
+  textu při čtení po částech (`OfChunk`, rozdělená dvojice surrogátů se započte jednou) a návrh limitu
+  (`Suggest`: maximum + 25 %, nahoru na 2 platné číslice, 16–65 536). Identifikátor definice
+  `codepoints-v1` se ukládá u měření. Běžný text bez surrogátů vyřídí jedno vektorizované hledání.
+- **Analýza struktury:** `StructureBuilder` měří pro každou cestu nejdelší přímý text (u atributu
+  hodnotu) a nejdelší text včetně potomků. Atributy ani komentáře se do textu prvku nepřičítají,
+  CDATA ano. `XmlAnalysis.ValueLengths` má stejné pořadí jako `Structure`. `PathStatistics` se
+  nemění, takže archivované struktury, otisky ani sledování strukturálních změn nejsou dotčené.
+- **Přenos z workeru:** volitelné `ValueLengths` v patičce `MappingFooter` (jen analýza struktury)
+  a `IndexFooter` (každá indexace). Hostitel ověří identifikátor definice, počet a rozsahy. U analýzy
+  struktury bez měření a u jiných režimů s měřením odmítne odpověď jako porušení protokolu. Do patiček
+  předávaných dál (zprávy o aktualizaci) se měření nekopíruje.
+- **Katalog, verze 13:** tabulka `StructureValueLengths(hash, algorithm, path, text, deep)` s cizím
+  klíčem na `Snapshots` (kaskáda). Retence: trigger při změně stavu souboru snapshotu na `Missing`
+  smaže jeho měření a druhý trigger pro nedostupný snapshot nové měření neuloží. Měření se ukládá při
+  analýze pro mapování i při každé indexaci, ve stejné transakci jako dokončení generace. Stejný hash
+  znamená stejný obsah, proto se uložené měření nepřepisuje.
+- **Starší snapshoty:** `FeedMapping.MeasureValueLengthsAsync` změří délky samostatným průchodem,
+  strukturu ani historii nemění.
+- **Editor vazby:** řádek „Naměřená délka“ pod limitem hodnoty. Text: „Nejdelší hodnota ve snapshotu:
+  960 znaků · návrh limitu 1 200“, případně „· nastavený limit je nižší“ nebo „přesahuje nejvyšší
+  možný limit 65 536“. Délka se vybírá podle způsobu extrakce (přímý text / včetně potomků) a měří se
+  na původní hodnotě před transformacemi.
+  - „Použít návrh“ jen vyplní limit v dialogu vazby. Platí až po „Použít vazbu“, uložení konceptu
+    a potvrzení revize; dialog to uživateli napíše.
+  - „Změřit délky“ se nabídne u snapshotu bez měření.
+- **Záměrně až v 6b:** vynucení limitu dál počítá jednotky UTF-16 a překročení zastaví úlohu. Přechod
+  na znaky Unicode přijde spolu s politikou Omit/Stop. Do té doby může být návrh u textu s mnoha znaky
+  mimo základní rovinu (emoji) nižší, než kolik vyžaduje dnešní kontrola. 6a se samostatně nevydává.
+- **Úpravy testů:** řetězce, které v testech vracejí katalog na starší verzi, nově odstraní i měření
+  (`DropValueLengths`). Tři kontroly verze katalogu byly zastaralé už od zavedení verze 12 (5268a8c)
+  a selhávaly: „neznámá verze“ v sadách `check` a `c1` nově používá 14, migrace v G3.1 očekává 13.
+  Fixture protokolu RHM2 posílá platné měření a nový režim L ověřuje odmítnutí analýzy bez měření.
+- **Spouštění testů XmlFeeds:** sady se spouštěnými fixture procesy (`mapping`, `b1`) potřebují na
+  počítači s .NET instalovaným jen pro uživatele samostatné sestavení, protože `WorkerClient` záměrně
+  maže proměnné prostředí: `dotnet publish tests/RadimHub.XmlFeeds.Tests -c Release -r win-x64
+  --self-contained true -p:RestoreLockedMode=true --artifacts-path artifacts/xml-refine/sc`.
+- **Testy (nově naměřené 3. 12. 2026, finální kód):**
+  - `RadimHub.XmlProcessing.Tests`: všech 11 PASS včetně nového `ValueLengths` (code points,
+    rozdělená dvojice surrogátů, návrh limitu, přímý text / text včetně potomků, atribut, CDATA,
+    komentář, vícehodnotové maximum, astrální text po částech, odmítnutí neplatného měření).
+  - `RadimHub.XmlFeeds.Tests` `v6a` (nová): přenos z workeru, doměření staršího snapshotu, retence
+    (Missing smaže, vložení pro chybějící snapshot se ignoruje), migrace 12 → 13, uložení při indexaci
+    – PASS.
+  - Regrese sdíleného kódu (analýza struktury, patičky workeru, migrace katalogu): `mapping`
+    (včetně režimu L), `check`, `c1`, `b1`, `index`, `h3-mapping`, `f4`, `f61`, `g31`, `h2`,
+    `update-recovery`, `updates`, `d1`, `h1-sources`, `g11`, `g21`, `workflow-mapping` – PASS.
+    Sady `v6a`, `check`, `mapping` a `index` proběhly znovu po posledních úpravách kódu, ostatní
+    na předposledním stavu (rozdíl: ochrana proti null v `Verify` a vektorizované počítání).
+  - UI journeys: V6A (nový), F4, H3 – PASS. Dialog vazby se mění pro všechny vazby, proto F4 a H3.
+  - **F6.1 – FAIL**, krok „same normalized value from both suppliers“: obě sémantické indexace
+    proběhly (Current s generací), hledání ale nevrátilo 3 výsledky. Pravděpodobná příčina je blok 5:
+    vyhledávání respektuje pracovní feed a journey vybírá feedy v Knihovně, čímž ho od 5b nastaví.
+    Změny 6a výsledky hledání neovlivňují (jen ukládají měření a ověřují patičku). Neověřeno, evidováno
+    pro závěrečnou kontrolu; F6.1 se po bloku 5 do 6a nespouštěl.
+  - Benchmark analýzy 600 MB (`RadimHub.XmlProcessing.Tests bench`) byl na tomto stroji silně
+    rozkolísaný (sparse 43 / 17 / 27 MB/s, replay 2,4 až 101 s), proto ho nelze použít jako doklad.
+    Odhad: přidané počítání je jedno vektorizované hledání nízkého surrogátu na blok textu a dvě čísla
+    na uzel, tedy řádově desetiny sekundy na 1,2 GB textu proti sekundám parsování. Srovnání se stejným
+    strojem bez změny zůstává otevřené.
+- **Vizuální kontrola:** dialog vazby ve světlém i tmavém motivu (`block6a-*`): stav bez měření
+  s „Změřit délky“, změřené maximum s návrhem, upozornění na nižší limit se zalomením do šířky sloupce.
+  Text měření má vlastní řádek a tlačítka jsou pod ním, takže se nic nepřekrývá ani při delším textu.
+- **Neověřeno:** zrušení měření zavřením dialogu během běhu workeru; patička s 8 192 cestami
+  (odhad ~150 kB, limit zprávy 1 MB) jen výpočtem.
+- Verze: součást `MINOR` vydání XML Feed Exploreru spolu s 6b a 6c.
+
 ### Celkově
 
 - Dokončeno: bloky 1–5.
-- Zbývá: blok 6 – politika schválena (kombinace Vynechat/Zastavit po polích), návrh datového modelu
-  čeká na odsouhlasení bodů k rozhodnutí.
-- Známé nesouvisející selhání F2 je evidované pro závěrečnou kontrolu.
+- Blok 6: návrh odsouhlasen 3. 12. 2026, 6a dokončeno. Zbývá 6b (politika Omit/Stop, přechod
+  vynucení na znaky Unicode, diagnostika, označení generace „dokončená s upozorněním“, odmítnutí Omit
+  u klíčových a povinných polí v enginu i validátoru importu) a 6c (zobrazení vynechaných hodnot).
+- Známé nesouvisející selhání F2 je evidované pro závěrečnou kontrolu. Přibylo selhání F6.1 (hledání
+  po indexaci, pravděpodobně rozsah pracovního feedu z bloku 5), také pro závěrečnou kontrolu.
 - `artifacts/current` obsahuje sestavení bloků 1–2 (2. 12. 2026). Na jiném počítači stačí běžný build.
-- Doporučený další krok: odsouhlasit body k rozhodnutí v návrhu bloku 6 a zahájit 6a.
+- Katalog má po 6a verzi 13. Starší sestavení RadimHubu takový katalog odmítne otevřít, proto se po
+  spuštění nové verze nevracejte ke staršímu sestavení bez zálohy dat.
+- Doporučený další krok: kontrola a schválení 6a, potom 6b.

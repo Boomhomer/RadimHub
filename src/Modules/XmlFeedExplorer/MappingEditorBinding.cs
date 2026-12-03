@@ -177,6 +177,7 @@ internal sealed partial class MappingEditor
         separator.Enabled = binding.Policy == Multiplicity.Join;
         policy.SelectedIndexChanged += (_, _) => separator.Enabled = Value<Multiplicity>(policy) == Multiplicity.Join;
         var details = ExplorerUi.FormFields();
+        var status = ExplorerUi.Label("Selektory podporují relativní XML cesty, atributy, podmínku na přímé dítě a [last()].");
         FluentTextBox? parameterName=null, parameterUnit=null, parameterKey=null;
         FluentCheckBox? skipEmpty=null;
         UnitNormalization? parameterNormalization=binding.Normalization;
@@ -243,10 +244,71 @@ internal sealed partial class MappingEditor
         ExplorerUi.Field(details, "Povinnost", required);
         ExplorerUi.Field(details, "Minimální počet hodnot", min);
         ExplorerUi.Field(details, "Maximální počet hodnot", max);
+        Label? lengthStatus = null;
+        using var measuring = new CancellationTokenSource();
         if (valueLimit != null)
         {
             valueLimit.AccessibleDescription = "Nejvyšší délka každé původní i výsledné hodnoty. Limit celého záznamu platí dál.";
             ExplorerUi.Field(details, "Limit hodnoty (znaky)", valueLimit);
+            lengthStatus = ExplorerUi.Label("");
+            lengthStatus.Name = "BindingMeasuredLength";
+            var suggest = MappingButton("Použít návrh", "BindingApplySuggestion", 105);
+            var measure = MappingButton("Změřit délky", "BindingMeasureLengths", 105);
+            // Text měření má vlastní řádek a zalamuje se do šířky sloupce; tlačítka jsou pod ním.
+            var lengthButtons = ExplorerUi.Actions();
+            lengthButtons.Margin = Padding.Empty;
+            lengthButtons.Controls.AddRange([suggest, measure]);
+            lengthStatus.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            var lengthActions = new TableLayoutPanel
+            {
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Name = "BindingLengthPanel"
+            };
+            lengthActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            lengthActions.Controls.Add(lengthStatus, 0, 0);
+            lengthActions.Controls.Add(lengthButtons, 0, 1);
+            int? suggestion = null;
+            void ShowLength()
+            {
+                var length = BindingLength(selector.Text.Trim(), Value<TextMode>(extraction), namespaces, binding);
+                suggestion = length.Maximum is long maximum ? ValueLength.Suggest(maximum) : null;
+                lengthStatus.Text = length.Text(suggestion, (int)valueLimit.Value);
+                suggest.Visible = suggestion != null;
+                suggest.Enabled = !readOnly && suggestion != null && suggestion != (int)valueLimit.Value;
+                measure.Visible = length.CanMeasure;
+                lengthButtons.Visible = suggest.Visible || measure.Visible;
+            }
+            suggest.Click += (_, _) =>
+            {
+                if (suggestion is not int limit) return;
+                // Návrh jen předvyplní koncept vazby. Platí až po „Použít vazbu“, uložení a potvrzení revize.
+                valueLimit.Value = limit;
+                status.Text = $"Navržený limit {limit:N0} znaků je vyplněný v konceptu vazby. Aktivuje se až po použití vazby, uložení a potvrzení revize.";
+            };
+            dialog.FormClosed += (_, _) => measuring.Cancel();
+            measure.Click += async (_, _) =>
+            {
+                if (SelectedSnapshot is not { } snapshot) return;
+                measure.Enabled = false;
+                status.Text = "Měřím délky hodnot ve vybraném snapshotu…";
+                try
+                {
+                    var lengths = await Run("měření délek hodnot", (scheduler, ct) =>
+                        scheduler.CreateMapping().MeasureValueLengthsAsync(_feed.Id, snapshot.Id, ct), measuring.Token);
+                    if (measuring.IsCancellationRequested || SelectedSnapshot?.Id != snapshot.Id) return;
+                    _lengths = lengths;
+                    status.Text = "Délky hodnot jsou změřené.";
+                    ShowLength();
+                }
+                catch (OperationCanceledException) when (measuring.IsCancellationRequested) { }
+                catch (Exception error) when (!measuring.IsCancellationRequested) { status.Text = Error(error); }
+                finally { if (!measuring.IsCancellationRequested) measure.Enabled = true; }
+            };
+            selector.TextChanged += (_, _) => ShowLength();
+            extraction.SelectedIndexChanged += (_, _) => ShowLength();
+            valueLimit.ValueChanged += (_, _) => ShowLength();
+            lengthActions.AccessibleName = "Naměřená délka";
+            ExplorerUi.Field(details, "Naměřená délka", lengthActions);
+            dialog.Shown += (_, _) => ShowLength();
         }
         ExplorerUi.Field(details, "Zpracování více hodnot", policy);
         ExplorerUi.Field(details, "Oddělovač při spojení", separator);
@@ -263,7 +325,6 @@ internal sealed partial class MappingEditor
                 _xmlTree.SelectedPath is { } path && CanAssign(path)?RelativeSelector(path,namespaces):null);
             tabs.TabPages.Add(ExplorerUi.Tab("Normalizace jednotek",units));
         }
-        var status = ExplorerUi.Label("Selektory podporují relativní XML cesty, atributy, podmínku na přímé dítě a [last()].");
         var actions = ExplorerUi.Actions();
         MappingField? result = null;
         if (!readOnly)
@@ -306,6 +367,36 @@ internal sealed partial class MappingEditor
         ExplorerUi.Theme(dialog, _dark);
         dialog.ShowDialog(parent);
         return result;
+    }
+
+    /// <summary>Naměřená délka zdroje vazby a text pro dialog vazby.</summary>
+    private readonly record struct MeasuredLength(long? Maximum, string Reason, bool CanMeasure)
+    {
+        public string Text(int? suggestion, int limit)
+        {
+            if (Maximum is not long maximum || suggestion is not int proposed) return Reason;
+            string text = $"Nejdelší hodnota ve snapshotu: {maximum:N0} znaků";
+            if (maximum > ValueLength.MaximumSuggestion)
+                return text + $" · přesahuje nejvyšší možný limit {ValueLength.MaximumSuggestion:N0}";
+            text += $" · návrh limitu {proposed:N0}";
+            return maximum > limit ? text + " · nastavený limit je nižší" : text;
+        }
+    }
+
+    /// <summary>
+    /// Největší naměřená délka hodnoty pro selektor a způsob extrakce. Měří se původní hodnota ve znacích Unicode
+    /// (<see cref="ValueLength"/>); text včetně potomků odpovídá extrakci <see cref="TextMode.StringValue"/>.
+    /// </summary>
+    private MeasuredLength BindingLength(string selector, TextMode mode, Dictionary<string, string> namespaces, MappingField binding)
+    {
+        if (_structure == null) return new(null, "Délky jsou k dispozici po analýze struktury.", false);
+        if (selector.Length == 0) return new(null, "Zadejte selektor.", false);
+        string path;
+        try { path = MappingRules.FieldPaths(new(_recordPath, namespaces, [binding with { Selector = selector }]))[binding.FieldId]; }
+        catch (Exception error) when (InvalidSyntax(error)) { return new(null, "Selektor k ověření.", false); }
+        if (_lengths == null) return new(null, "Délky hodnot ve snapshotu zatím nebyly změřeny.", !_readOnly);
+        if (!_lengths.TryGetValue(path, out var length)) return new(null, "Cesta se ve snapshotu nevyskytuje.", false);
+        return new(mode == TextMode.StringValue ? length.Deep : length.Text, "", false);
     }
 
     private static NumericUpDown Numeric(string name, decimal value, decimal minimum, decimal maximum) =>

@@ -6,7 +6,36 @@ using System.Text.Json.Serialization;
 namespace RadimHub.XmlProcessing;
 
 public sealed record MappingFooter(string Hash,long Bytes,long Nodes,int Paths,MappingCounts Counts,long WorkerPeakBytes,
-    double WritingMs=0,double SubtreeEvaluationMs=0);
+    double WritingMs=0,double SubtreeEvaluationMs=0)
+{
+    /// <summary>Jen v režimu <see cref="MappingMode.Structure"/>: největší délky hodnot ve stejném pořadí jako zprávy Path.</summary>
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public FooterValueLengths? ValueLengths {get;init;}
+}
+
+/// <summary>Největší délky hodnot podle <see cref="ValueLength"/>; prvek i odpovídá i-té zprávě Path.</summary>
+public sealed record FooterValueLengths(string Algorithm,long[] Text,long[] Deep)
+{
+    public static FooterValueLengths Of(XmlAnalysis result)=>new(ValueLength.Algorithm,
+        result.ValueLengths.Select(v=>v.Text).ToArray(),result.ValueLengths.Select(v=>v.Deep).ToArray());
+
+    /// <summary>
+    /// Ověří měření přijaté od workeru proti cestám ve stejném pořadí a vrátí je, nebo null při porušení protokolu.
+    /// </summary>
+    public IReadOnlyList<PathValueLength>? Verify(IReadOnlyList<NodePath> paths)
+    {
+        // JSON může poslat null i u pole, které typ nepřipouští.
+        if (Algorithm!=ValueLength.Algorithm || Text is null || Deep is null || Text.Length!=paths.Count || Deep.Length!=paths.Count) return null;
+        var result=new PathValueLength[paths.Count];
+        for (int i=0;i<paths.Count;i++)
+        {
+            if (Text[i] is <0 or >16<<20 || Deep[i]<Text[i] || Deep[i]>2L<<30 ||
+                paths[i].Kind!=NodeKind.Element && Deep[i]!=Text[i]) return null;
+            result[i]=new(paths[i].Canonical,Text[i],Deep[i]);
+        }
+        return result;
+    }
+}
 
 // Shared wire format. Readers check physical, logical and session lengths before retaining payloads.
 public sealed class MappingWire(Stream pipe,long budget,long frameLimit = long.MaxValue, byte lastType = MappingWire.Failure)

@@ -127,7 +127,7 @@ internal static class HistoryHardening
         var imported=new FeedCatalog(Path.Combine(Path.GetDirectoryName(catalog.Root)!,"legacy-import"));
         imported.Import(FeedCatalog.Pack(oldCfg with {Version=2,Mapping=oldCfg.Mapping! with {Observations=null}}),true);
         That(imported.LegacyComparisons(feed).Count==1 && imported.Observations(feed).Count==0,"legacy JSON");
-        reopened.Use(s=>{s.Exec("PRAGMA user_version=12");return true;});
+        reopened.Use(s=>{s.Exec("PRAGMA user_version=14");return true;});
         await Fails<InvalidDataException>(()=>Task.Run(()=>new FeedCatalog(catalog.Root)));
         Console.WriteLine("PASS schema 3 -> 4, DDL rollback, preserved source/group/validator/snapshots/revisions/legacy diff, unknown schema and v2 backup");
     }
