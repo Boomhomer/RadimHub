@@ -925,9 +925,18 @@ a Kalendář 0.2.0.
 #### Schválené verze a ověřovací sestavení
 
 Uživatel schválil XML Feed Explorer 0.5.0, XmlWorker 0.4.0 a Shell 0.4.0 na pracovní větvi.
-Při zahájení verzování byl živý `origin/main` stále na začleněném commitu `9cd670a`.
-Kontrola zdrojových verzí všech pěti komponent v `.csproj`, changelozích, přehledu verzí a roadmapě
-prošla bez sestavení. Kontrola verzí v publikovaných souborech a test verzí sestavení následují
-po potvrzení zálohy.
-Sestavení Release pro Windows x64 se připraví po samostatném potvrzení zálohy dat modulu
-a ukončení RadimHubu. Migrace katalogu v12 → v14 je jednosměrná. Vyšší DPI zůstává neověřené.
+Při ověření před sestavením byl živý `origin/main` stále na začleněném commitu `9cd670a`.
+Uživatel se u obnovitelného testovacího feedu rozhodl zálohu vynechat a potvrdil jednosměrnou
+migraci katalogu v12 → v14. Před publikací bylo ověřeno, že RadimHub i XmlWorker jsou ukončené.
+
+Release pro Windows x64 z commitu `039596d` je v `artifacts/current` a je připravený
+k vyzkoušení spuštěním `artifacts/current/RadimHub.Shell.exe`. Publikace obsahuje 224 souborů
+bez ladicích symbolů a XmlWorker má vlastní runtime v podadresáři `XmlWorker`.
+V publikovaných souborech byly ověřeny verze Shell 0.4.0, Kalendář 0.2.0, Image Converter 0.4.1,
+XML Feed Explorer 0.5.0 a XmlWorker 0.4.0. Test `Independent module versions and API compatibility`
+prošel (1 úspěšný, 0 neúspěšných). Předchozí kontrola verzí v `.csproj`, changelozích,
+přehledu verzí a roadmapě také prošla.
+
+Vyšší DPI zůstává neověřené. RadimHub se při ověřování sestavení nespouštěl a migrace
+uživatelova katalogu zatím neproběhla. `artifacts/current` je lokální výstup a na jiném
+počítači je potřeba nové sestavení.
