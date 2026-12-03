@@ -49,6 +49,23 @@ testování; ten sloužil jako vstup, závazné je toto zadání.
 6. **Limity délky hodnot (XML-09).** Analýza struktury změří nejdelší hodnotu každé cesty, editor ji
    ukáže a navrhne limit. Politiku při překročení limitu (zastavit indexaci, nebo hodnotu vynechat
    s hlášením) rozhodne uživatel před implementací.
+   - Rozhodnutí uživatele (schváleno 3. 12. 2026, blok 5b schválen):
+     - Běžná pole: výchozí politika „Vynechat hodnotu a nahlásit“. Klíčová a povinná pole: výchozí
+       politika „Zastavit indexaci“. Politika se nastavuje u jednotlivých mapovaných polí.
+     - Hodnoty se nikdy automaticky nezkracují.
+     - Analýza struktury změří maximální skutečnou délku hodnot jednotlivých cest. Mapovací editor ji
+       ukáže a nabídne rozumně zaokrouhlený limit s rezervou. Navržený limit se bez potvrzení
+       uživatelem neaktivuje.
+     - Jednotná definice délky napříč analýzou, transformacemi a indexací, včetně Unicode
+       a vícehodnotových polí.
+     - Vynechaná hodnota musí být odlišitelná od prázdné i chybějící. Diagnostika uvede pole, cestu,
+       nastavený limit, počet překročení a maximální naměřenou délku.
+     - Při zastavení indexace zůstane předchozí aktivní generace nedotčená.
+     - Limit a politika jsou součástí revize mapování. Existující mapování bez nastaveného limitu
+       funguje beze změny.
+     - Budoucí SPB-07D: nové konfigurační hodnoty musí jít zahrnout do záloh mapovacích profilů.
+     - Nejdřív se společně ujasní datový model a dopad na worker, katalog a indexaci, potom
+       implementace. Známá selhání testů a zbývající ověření 5b zůstávají pro závěrečnou kontrolu.
 
 Odloženo: **XML-04** (vazby mimo hlavní záznam, např. kategorie v samostatné větvi spojené podle id).
 Jde o novou funkci jádra mapování, workeru i indexace; vrátíme se k ní u konkrétního feedu.
@@ -435,11 +452,117 @@ Blok je rozdělen na tři části s vlastním commitem:
   jako ověřené kroky; samotný text pravidla je v `FeedAttention`.
 - Verze: při vydání nová funkce → součást `MINOR` vydání XML Feed Exploreru.
 
+### Blok 6 – limity délky hodnot (návrh k odsouhlasení, implementace nezačala)
+
+#### Současný stav (zjištěno v kódu)
+
+- Limit už existuje: `MappingField.ValueLimit` (výchozí 16 384, nastavitelný 1–65 536 v editoru vazby)
+  a `CountLimit` pro počet hodnot. Hodnota `ValueLimit` se ukládá v každé revizi mapování.
+- Každé překročení dnes zastaví celou úlohu chybou `MappedValueLimit`. Kontroluje se ve workeru při
+  čtení původní hodnoty (`MappingSink`), po každé transformaci, po interpretaci, po spojení (Join)
+  i po převodu jednotek. Hostitel totéž znovu ověří (`MappingWorker`, `IndexWorker`).
+- Délka se všude měří jako `string.Length`, tedy v jednotkách UTF-16: emoji se počítá za 2 znaky.
+- Analýza struktury (`PathStatistics`) délku hodnot neměří. `Minimum` a `Maximum` jsou počty výskytů
+  v rodiči. Struktura se archivuje v `StructureHistory` a porovnává se celá
+  (`HistoryConflict`, otisk `Shape`).
+- Sémantický index přijme jen pole bez hlášených problémů (`IndexWorker`: `Issues.Length==0`). Jiný
+  problém ukončí sestavení (`IndexMappingException`). Index nemá žádný stav buňky „vynecháno“.
+- Při selhání sestavení zůstává aktivní předchozí generace (`ResultGeneration=a.Previous`).
+- Zálohy mapování (`MappingBackup`) obsahují celé revize včetně plánu, takže nová pole revize do nich
+  přejdou automaticky.
+
+#### Navržený datový model
+
+- **Revize mapování (`MappingField`):**
+  - `ValueLimit` zůstává limitem délky jedné uložené hodnoty.
+  - Nové volitelné pole `Overflow` (`Stop` / `Omit`) se zapisuje jen při nastavení. Hodnota `null`
+    znamená dosavadní chování (zastavit).
+  - JSON stávajících revizí, jejich otisky, důkazy náhledu i zálohy se proto nemění. Nová hodnota
+    se v zálohách (SPB-07D) objeví sama, protože je součástí plánu revize.
+- **Jednotná délka (`ValueLength`):**
+  - Jedna funkce v `RadimHub.XmlProcessing`, kterou používá analýza, transformace, interpretace,
+    převod jednotek, kontrola hostitele i editor.
+  - Jednotka: Unicode znaky (skalární hodnoty, code points). Emoji je 1 znak, „é“ složené je
+    1 znak, rozložené 2 znaky.
+  - Text se nenormalizuje a grafémové shluky se nepoužívají, protože jsou drahé a závislé na verzi
+    ICU.
+  - Měří se text po XML parsování (entity rozvinuté, CDATA zahrnuté) bez ořezu mezer. Ořez je
+    transformace.
+  - Při čtení po částech se počítá bez ukládání: délka UTF-16 minus počet nízkých surrogátů.
+- **Co se měří a vynechává:**
+  - Každá uložená hodnota zvlášť: každý výskyt původní hodnoty (i výskyty, které politika First/Last
+    nevybere, protože se ukládají mezi původními) a každá interpretovaná hodnota po transformacích.
+  - U spojení (Join) se měří výsledný text včetně oddělovačů.
+  - Při překročení se vynechá celá hodnota, původní i interpretovaná. Ostatní hodnoty
+    vícehodnotového pole zůstanou.
+  - Kardinalita (povinnost, minimum, ExactlyOne) se počítá ze zdrojových výskytů. Vynechání proto
+    samo nevyvolá „chybí“ ani „kardinalitu“.
+- **Analýza struktury:**
+  - Nová měření se ukládají mimo `PathStatistics`: pro každou cestu nejdelší přímý text
+    (resp. hodnota atributu) a nejdelší textová hodnota elementu včetně potomků (pro TextMode
+    StringValue).
+  - Ukládají se do nové tabulky vázané na otisk snapshotu (`StructureValueLengths`: hash, verze
+    algoritmu, cesta, délky).
+  - Archivované struktury, otisky ani sledování strukturálních změn se tím nemění. Změna délky není
+    strukturální změna.
+  - Starší snapshoty délky nemají. Editor nabídne „Změřit délky“, pokud je snapshot dostupný.
+- **Worker:**
+  - Při `Omit` vynechá hodnotu, pokračuje a do `FieldValues` přidá volitelný seznam vynechaných
+    hodnot (pořadí, fáze původní/interpretovaná, délka). Do počítadel patiček přidá souhrn po polích:
+    počet překročení, počet záznamů a maximální délku.
+  - Nepřekročitelný zbytek hodnoty jen počítá, neukládá, takže paměť zůstává omezená limitem.
+  - Při `Stop` (i `null`) dokončí průchod snapshotem bez zápisu výsledků, aby diagnostika měla úplné
+    počty a maximum, a teprve pak úlohu ukončí chybou `MappedValueLimit` se souhrnem.
+- **Index:**
+  - Nová tabulka vynechaných hodnot pro generaci (generace, záznam, pole, pořadí, fáze, délka)
+    a souhrn generace po polích (pole, cesta/selektor, limit, politika, počet překročení,
+    záznamy, maximum).
+  - Migrace schématu indexu, bez dopadu na stávající generace.
+  - Vyhledávání vynechané hodnoty neindexuje.
+  - Kontrola v `IndexWorker` přijme vynechání jen u polí s politikou `Omit`.
+- **Katalog a aktualizace:**
+  - Souhrn překročení se uloží k pokusu o aktualizaci (u `Stop`) i ke generaci (u `Omit`).
+  - Detail feedu (Aktualizace) a fronta v Přehledu ukážou konkrétní důvod: pole, cesta, limit, počet
+    překročení a maximální délka.
+- **Editor mapování:**
+  - U vazby ukáže nejdelší naměřenou hodnotu cesty, navržený limit s tlačítkem „Použít návrh“
+    a volbu politiky. Návrh se do konceptu zapíše jen tímto tlačítkem a aktivuje se až potvrzením
+    revize.
+  - Nové vazby dostanou výchozí politiku: klíčová a povinná pole Zastavit, ostatní Vynechat.
+- **Zobrazení:**
+  - Vynechaná hodnota je všude označená „⟨vynecháno · 1 204 znaků, limit 1 000⟩“, odlišně od
+    „⟨prázdné⟩“ i „—“ (chybí). Platí to pro detail záznamu, Historii hodnot, Kvalitu, Porovnání,
+    Obohacování a export.
+  - V porovnáních je vynechaná hodnota nesrovnatelná.
+
+#### Body k rozhodnutí
+
+1. Jednotka délky: Unicode znaky (doporučeno), UTF-16 jednotky (dnešní stav), nebo grafémy.
+2. Klíčová a povinná pole: politika pevně Zastavit (doporučeno; vynechání by stejně vedlo k chybě
+   klíče nebo povinného pole), nebo jen výchozí s možností změny.
+3. Stávající revize: `null` zůstává Zastavit i po úpravě v editoru. Doporučené politiky se nastaví jen
+   u nových vazeb a u stávajících až výslovnou akcí „Nastavit doporučené politiky“ (doporučeno).
+4. Zastavení: dokončit průchod kvůli úplné diagnostice (doporučeno), nebo skončit u prvního
+   překročení (rychlejší, ale jen jeden výskyt).
+5. Návrh limitu: maximum + 25 % rezervy, zaokrouhleno nahoru na 2 platné číslice (412 → 520,
+   87 → 110, 13 200 → 17 000), nejméně 16, nejvýš 65 536.
+6. Strukturální a výběrový index (bez mapování) mají vlastní technický limit `IndexValueLimit`. Ten
+   zůstává beze změny mimo rozsah bloku.
+
+#### Navržené dělení
+
+- 6a – `ValueLength`, měření délek v analýze struktury a jejich uložení, zobrazení a návrh limitu
+  v editoru. Bez změny chování indexace.
+- 6b – `Overflow` v revizi, worker (Omit/Stop s úplnou diagnostikou), index (vynechané hodnoty
+  a souhrn), kontrola hostitele, diagnostika aktualizace a důvod ve frontě Přehledu. Ověření, že
+  stávající revize fungují beze změny a předchozí aktivní generace zůstane.
+- 6c – zobrazení vynechaných hodnot ve všech čtenářích a exportu.
+
 ### Celkově
 
 - Dokončeno: bloky 1–5.
-- Zbývá: blok 6 – politiku při překročení limitu délky hodnot rozhodne uživatel společně s Claudem po 5b.
+- Zbývá: blok 6 – politika schválena (kombinace Vynechat/Zastavit po polích), návrh datového modelu
+  čeká na odsouhlasení bodů k rozhodnutí.
 - Známé nesouvisející selhání F2 je evidované pro závěrečnou kontrolu.
 - `artifacts/current` obsahuje sestavení bloků 1–2 (2. 12. 2026). Na jiném počítači stačí běžný build.
-- Doporučený další krok: rozhodnout politiku limitu délky hodnot (zastavit indexaci, nebo hodnotu vynechat
-  s hlášením) a podle ní zahájit blok 6.
+- Doporučený další krok: odsouhlasit body k rozhodnutí v návrhu bloku 6 a zahájit 6a.
