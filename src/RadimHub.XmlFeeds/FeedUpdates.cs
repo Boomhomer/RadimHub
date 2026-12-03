@@ -15,6 +15,7 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
         var policy=catalog.GetUpdatePolicy(feed);
         var initial=catalog.ActiveGeneration(feed);
         var a=new UpdateAttempt(id,feed,operation,DateTimeOffset.UtcNow,state.Revision,initial){RequestId=request};
+        MappingRevision? revision=null;
         var phase=UpdateFailurePhase.Preparation;
         void Stage(string name,long bytes=0)=>progress(new(feed,id,name,bytes));
         try
@@ -62,7 +63,7 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
             phase=UpdateFailurePhase.Index;
             var active=catalog.ActiveIndex(feed,token);
             phase=UpdateFailurePhase.Mapping;
-            var revision=policy.Definition.RevisionId is Guid r?catalog.LoadRevision(r):null;
+            revision=policy.Definition.RevisionId is Guid r?catalog.LoadRevision(r):null;
             a=a with {Mapping=revision?.RevisionId};
             var definition=FeedIndex.Normalize(policy.Definition,revision);
             phase=UpdateFailurePhase.Index;
@@ -77,8 +78,9 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
                 {
                     phase=UpdateFailurePhase.Analysis;
                     var profile=catalog.ObserveGeneration(active!.Value.Identity.GenerationId);
+                    var warnings=catalog.ReadValueOverflow(active.Value.Identity.GenerationId);
                     a=catalog.Finish(a with {State=UpdateState.Unchanged,Strategy=UpdateStrategy.Skip,Profile=profile.Profile.Id,
-                        Compatible=profile.Compatibility?.Compatible},null,token);
+                        Compatible=profile.Compatibility?.Compatible,Overflow=warnings.Count==0?null:warnings.ToArray()},null,token);
                 }
                 return operation==UpdateOperation.Check?a:await Maintain(a,policy,acquirer,progress,token);
             }
@@ -109,7 +111,8 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
                 catch(Exception profiling) {error.Data["StructureObservation"]=Reason(profiling);}
                 throw;
             }
-            a=a with {Candidate=built.Identity.GenerationId,Changes=built.Changes,WireBytes=built.WireBytes,BuildMs=clock.Elapsed.TotalMilliseconds};
+            a=a with {Candidate=built.Identity.GenerationId,Changes=built.Changes,WireBytes=built.WireBytes,
+                BuildMs=clock.Elapsed.TotalMilliseconds,Overflow=built.Overflow};
             if(built.Identity.Hash!=receipt.Hash || built.Identity.AcquisitionId!=receipt.AcquisitionId)
                 throw new InvalidOperationException("UpdateConflict");
             Stage("Analysis");
@@ -127,7 +130,7 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
             Stage("Activation");
             phase=UpdateFailurePhase.Activation;
             using(var verified=await acquirer.OpenSnapshotAsync(receipt.Hash,token))
-                a=catalog.Finish(a with {State=UpdateState.Current},built.Identity,token);
+                a=catalog.Finish(a with {State=UpdateState.Current,Diagnostic=built.Overflow==null?null:FeedCatalog.ValuesOmitted},built.Identity,token);
             return await Maintain(a,policy,acquirer,progress,token);
         }
         catch(Exception ex)
@@ -143,7 +146,10 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
                 Diagnostic=code,FailurePhase=UpdateDiagnostics.Phase(code)??phase,
                 ExceptionType=UpdateDiagnostics.SafeExceptionType(ex.GetType().Name),
                 Cleanup=UpdateDiagnostics.SafeCode(ex.Data["CleanupFailure"] as string),
-                Compatible=ex is IndexMappingException?false:a.Compatible,Fields=(ex as IndexMappingException)?.FieldIssues.ToArray()};
+                Compatible=ex is IndexMappingException or MappedValueOverflowException?false:a.Compatible,
+                Fields=(ex as IndexMappingException)?.FieldIssues.ToArray(),
+                Overflow=ex is MappedValueOverflowException overflow && revision!=null
+                    ? [FeedCatalog.DescribeValueOverflow(revision.Plan,overflow.Failure)] : a.Overflow};
             try {return catalog.StoreAttempt(a);}
             catch(SqliteException e) when(e.SqliteErrorCode==13) {return NoAuditSpace(a) with {Cleanup=a.Cleanup??"AuditPending"};}
             catch(SqliteException) {return a with {Cleanup=a.Cleanup??"AuditPending"};}

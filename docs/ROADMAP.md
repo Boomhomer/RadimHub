@@ -1,16 +1,17 @@
 # RadimHub – roadmapa 2.0
 
-Revize 3. 12. 2026. Referenční stav main: `81b0746d84ee2b50a7c60ef8a64189c33aefb8df`.
+Revize 3. 12. 2026. Referenční commit `main` je `9cd670aa1a1b9a8c8acc9ffe457c14a1bac420cb`.
 Tento dokument je produktový backlog a pořadí plánovaných etap, nikoli souhlas s implementací, vydáním nebo mergem. RH-ID jsou stabilní; dokončené či překrývající se požadavky se nemažou. Další volné ID: RH-063.
 
-## Aktuální základ
+## Aktuální základ na pracovní větvi
 
 | Komponenta | Verze |
 | --- | --- |
 | Shell | 0.4.0 |
 | Rozcestník | 1.13.0 |
 | Image Converter | 0.4.1 |
-| XML Feed Explorer | 0.4.0 |
+| XML Feed Explorer | 0.5.0 |
+| XmlWorker | 0.4.0 |
 | Kalendář | 0.2.0 |
 
 Autoritativní verze jsou v příslušných csproj, viz [MODULE_VERSIONING.md](MODULE_VERSIONING.md).
@@ -223,6 +224,11 @@ obrázků) a H1–H3. Verze 0.4.0 s katalogem v12 je začleněná do `main`
 podle etapy H plánu: audit distribuce a licencí, kvalifikace na čistých
 Windows a schválené vydání.
 [Fázový plán](XML_FEED_EXPLORER_PLAN.md) · [Předání H3](XML_FEED_EXPLORER_PHASE_H3.md)
+
+Verze 0.5.0 zjednodušuje pracovní postupy a přidává měření délek hodnot a
+politiku při překročení limitu. Společné ověřovací sestavení má schválené verze
+XML Feed Explorer 0.5.0, XmlWorker 0.4.0 a Shell 0.4.0. Katalog se při prvním
+otevření migruje z v12 na v14. [Stav předání](XML_FEED_EXPLORER_WORKFLOW_REFINEMENT.md)
 
 Modul Kalendář 0.1.0 (týdenní poznámky místo papírového kalendáře) je hotový
 a se Shellem 0.4.0 začleněný do `main` (merge `ea5a121`, 2. 12. 2026).

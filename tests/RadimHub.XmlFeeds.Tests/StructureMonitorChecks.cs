@@ -254,7 +254,7 @@ internal static class StructureMonitorChecks
         });
         var migrated=new FeedCatalog(catalog.Root);
         var projected=migrated.ReadStructureEvents(new(new([history.Id]),Review:StructureReviewFilter.All),size:64).Rows;
-        Verify(migrated.Use(s=>(long)s.One("PRAGMA user_version")!,false)==11 &&
+        Verify(migrated.Use(s=>(long)s.One("PRAGMA user_version")!,false)==14 &&
             projected.Where(e=>e.Acquisition!=null).Select(e=>e.Id).ToHashSet().SetEquals(previous) &&
             projected.Any(e=>e.Acquisition==null && e.ObservedAt==null && e.PreviousAcquisition==null),
             "version 8 projection preserves stable chronology plus undated legacy data");

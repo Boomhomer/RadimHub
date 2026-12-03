@@ -128,6 +128,8 @@ internal sealed partial class MappingEditor
             var parameterIssues=rows.Where(r=>r.Parameter?.Issues.Length>0).ToArray();
             if(parameterIssues.Length!=0)
                 _previewNote.Text += $" · Produktové parametry s diagnostikou: {parameterIssues.Length:N0} hodnot v {parameterIssues.Select(r=>r.Ordinal).Distinct().Count():N0} záznamech.";
+            int omitted=preview.Records.Sum(record=>record.Record.Fields.Sum(IndexExtraction.CountOmittedValues));
+            if (omitted>0) _previewNote.Text += $" · Překročení limitu, vynechané hodnoty: {omitted:N0}.";
             _status.Text = $"Náhled {preview.Records.Count} záznamů · snapshot {snapshot.Hash[..12]}";
             UpdateControls();
         }

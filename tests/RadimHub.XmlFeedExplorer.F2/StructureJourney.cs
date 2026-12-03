@@ -161,6 +161,25 @@ public static partial class StartupHook
             ActivateLink(Find<LinkLabel>(_screen,"OverviewStructureSummary"));
             var events=Grid(_screen,"StructureEvents");
             await Until(()=>events.RowCount==pending && Find<Button>(_screen,"StructureApply").Enabled,"all pending events from overview");
+            // Fronta práce v Přehledu: kandidát čekající na kontrolu blokuje aktivaci, proto má přednost před kritickou změnou struktury.
+            Click(_screen,"NavigateOverview");
+            int queued=-1;
+            await Until(()=>(queued=Enumerable.Range(0,Find<TableLayoutPanel>(_screen,"OverviewAttention").RowCount).FirstOrDefault(row=>
+                Descendants(_screen).OfType<Label>().Any(label=>label.Name==$"OverviewAttentionFeed{row}" && label.Text=="Ateliér Orion · svítidla"),-1))>=0,
+                "reviewed feed in overview work queue");
+            Check(Find<Label>(_screen,$"OverviewAttentionReason{queued}").Text.StartsWith("Výsledek aktualizace čeká na kontrolu",StringComparison.Ordinal) &&
+                Find<Button>(_screen,$"OverviewAttentionAction{queued}").Text=="Zkontrolovat",
+                "review outranks critical structure change: "+Find<Label>(_screen,$"OverviewAttentionReason{queued}").Text);
+            await DriveModal(()=>Click(_screen,$"OverviewAttentionAction{queued}"),"FeedDetails",dialog=>
+            {
+                Check(Find<TabControl>(dialog,"FeedDetailTabs").SelectedTab?.Text=="Aktualizace" && Find<Button>(dialog,"RejectReview").Visible,
+                    "review step opens the candidate decision");
+                Click(dialog,"CloseFeedDetail");
+                return Task.CompletedTask;
+            });
+            Click(_screen,"NavigateAnalysis");
+            await Until(()=>events.RowCount==pending,"structure monitor again");
+            Passed.Add("Overview work queue puts the pending review first and opens the candidate decision");
             Click(_screen,"NavigateLibrary");
             await Until(()=>library.RowCount>=2 && Find<Button>(_screen,"LibraryStructure").Enabled,"library feed selection");
             Select(library,1,"Ateliér Orion · svítidla");

@@ -117,6 +117,7 @@ public sealed partial class FeedCatalog
     internal StructureSnapshot Observe(Guid feed,Acquisition acquisition,MappingResult result,MappingRevision? revision)=>Use(s=>
     {
         Policy.Check(acquisition.Hash==result.Footer.Hash);
+        StoreValueLengths(s,acquisition.Hash,result.ValueLengths);
         return ObserveVerified(s,feed,acquisition.AcquisitionId,acquisition.Hash,result.Structure,revision);
     });
 

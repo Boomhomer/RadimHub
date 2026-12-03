@@ -18,10 +18,22 @@ public sealed record EnrichmentPreset(Guid Id,string Name,FeedScope Scope,Enrich
     bool PreserveInputs=true,string[]? EmptyMarkers=null);
 public sealed record EnrichmentInput(string[] Headers,string?[][] Rows,string[] Warnings);
 public sealed record EnrichmentCandidate(long Cursor,SearchRecord Record,string Path,long Occurrence,ComparisonCell Cell,
-    string[] Original,string[] Interpreted,QualityValueCoverage Coverage,UnitProvenance?[] Units,string[]? PriceBasis);
+    string[] Original,string[] Interpreted,QualityValueCoverage Coverage,UnitProvenance?[] Units,string[]? PriceBasis)
+{
+    public IndexedOmission[]? Omissions { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CanSelect => Cell.Omissions is not {Length:>0} && (Cell.Values.Length>0 &&
+        (Cell.State is ComparisonValueState.Equal or ComparisonValueState.Different ||
+         Cell.State==ComparisonValueState.Unknown && Cell.Diagnostic==null || Cell.Parameters is {Length:>0}) ||
+        Cell.State==ComparisonValueState.Empty &&
+        (Coverage&(QualityValueCoverage.Unknown|QualityValueCoverage.Truncated|QualityValueCoverage.Omitted))==0);
+}
 public sealed record EnrichmentCell(Guid Field,string[] Values,ComparisonValueState State,bool Conflict,bool Conditional,
     bool Complete,EnrichmentEdit Edit,EnrichmentCandidate? Selected,string Rule,string? Input=null,
-    EnrichmentCandidate[]? Contributors=null);
+    EnrichmentCandidate[]? Contributors=null)
+{
+    public RadimHub.XmlProcessing.IndexedOmission[]? Omissions { get; init; }
+}
 public sealed record EnrichmentRow(long Position,string Key,string Identity,string?[] Input,EnrichmentStatus Status,int Feeds,
     long Records,EnrichmentCell[] Cells,bool Complete,EnrichmentSourceEvidence[]? Evidence=null)
 {

@@ -283,6 +283,10 @@ public static partial class StartupHook
             }
             app.SetTheme(HubTheme.Dark);
             Click(_screen,"NavigateSearch");
+            Check(Find<Control>(_screen,"WorkingFeedBar").Visible &&
+                Find<Label>(_screen,"WorkingFeedText").Text.Contains(suppliers[^1].Item2,StringComparison.Ordinal),
+                "selecting the last supplier for reindex also sets the working feed");
+            Click(_screen,"ClearWorkingFeed");
             var target=Find<ComboBox>(_screen,"SearchTarget");
             await Until(()=>target.Items.Cast<object>().Any(o=>o.ToString()=="Hmotnost netto"),"search normalized field");
             Choose(target,"Hmotnost netto");
@@ -327,9 +331,7 @@ public static partial class StartupHook
                 Click(editor,"MappingRunPreview");
                 await Until(()=>Grid(editor,"MappingPreviewRows").RowCount==expected &&
                     Find<Button>(editor,"MappingConfirm").Enabled,"successful isolated preview");
-                var approve=Answer("Potvrzení mapování",6);
-                Click(editor,"MappingConfirm");
-                await approve;
+                Click(editor,"MappingUseWithoutIndex");
                 await Until(()=>catalog.Revisions(feed).Any(r=>r.Confirmed!=null),"confirmed unit mapping");
                 Click(editor,"MappingCloseEditor");
             }

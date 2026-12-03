@@ -14,7 +14,7 @@ internal sealed class LibrarySection : ExplorerSectionView
     private sealed record StateFilter(UpdateState? State, bool All, bool Attention, string Text);
     private sealed record Row(Guid Id, UpdateState? State, string Name, string Groups, string Kind, string Source,
         DateTimeOffset? Checked, DateTimeOffset? Updated, bool Automatic, string Mode, long? Bytes,
-        long? Records, string Index, string Addresses, bool ConfigurationNeedsAttention,FeedStructureAlert? Structure, bool WaitingForFirst);
+        long? Records, string Index, string Addresses, FeedAttentionItem? Attention,FeedStructureAlert? Structure, bool WaitingForFirst);
 
     private static readonly UpdateOperation[] Operations =
         [UpdateOperation.Check, UpdateOperation.IfChanged, UpdateOperation.Fetch, UpdateOperation.Reindex, UpdateOperation.Full];
@@ -36,10 +36,14 @@ internal sealed class LibrarySection : ExplorerSectionView
     private Guid? _selectedFeed;
     private Guid? _restoreFeed;
     private bool _dark, _busy, _groupLoading;
+    // Výběr změněný programem (obnovení, filtr, obnovení dat) není volbou uživatele.
+    private int _programmatic;
 
     public event EventHandler? RefreshRequested;
     public event EventHandler? GroupChanged;
     public event EventHandler? FeedPreferenceChanged;
+    /// <summary>Uživatel vybral feed v tabulce (změnou výběru nebo kliknutím na vybraný řádek).</summary>
+    public event EventHandler<Guid>? FeedChosen;
     public event EventHandler? UpdateScopeChanged;
     public string? PreferredGroup { get; private set; }
     public Guid? PreferredFeed { get; private set; }
@@ -78,11 +82,19 @@ internal sealed class LibrarySection : ExplorerSectionView
         };
         _grid.MultiSelect = true;
         _grid.CellDoubleClick += async (_, e) => { if (e.RowIndex >= 0) await OpenDetail(); };
+        // Klik na už vybraný řádek výběr nemění, ale je volbou feedu (např. po zrušení pracovního feedu).
+        _grid.CellMouseClick += (_, e) =>
+        {
+            if (e.RowIndex >= 0 && e.Button == MouseButtons.Left && _programmatic == 0 && _grid.SelectedItems is [var row])
+                FeedChosen?.Invoke(this, row.Id);
+        };
         _grid.SelectionUpdated += (_, _) =>
         {
             Guid? selected = _grid.SelectedRows.Count == 1 ? _grid.SelectedItems.FirstOrDefault()?.Id : null;
-            if (_selectedFeed != selected) _detailRequest++;
+            bool changed = _selectedFeed != selected;
+            if (changed) _detailRequest++;
             _selectedFeed = selected;
+            if (changed && _programmatic == 0 && selected is Guid chosen) FeedChosen?.Invoke(this, chosen);
             if (selected is not null && PreferredFeed != selected)
             {
                 _restoreFeed = null;
@@ -212,12 +224,19 @@ internal sealed class LibrarySection : ExplorerSectionView
         return base.ProcessCmdKey(ref message, key);
     }
 
-    public void ShowAttention()
+    public void ShowAttention() => Programmatic(() =>
     {
         _search.Clear();
         if (_groups.Items.Count > 0) _groups.SelectedIndex = 0;
         else PreferredGroup = null;
         _states.SelectedIndex = 1;
+    });
+
+    private void Programmatic(Action action)
+    {
+        _programmatic++;
+        try { action(); }
+        finally { _programmatic--; }
     }
 
     public void RestoreGroup(string? key)
@@ -229,6 +248,8 @@ internal sealed class LibrarySection : ExplorerSectionView
         _groupLoading = false;
         Present();
     }
+
+    public string? FeedName(Guid id) => _library?.Feeds.FirstOrDefault(feed => feed.Id == id)?.Name;
 
     public void RestoreFeed(Guid? id)
     {
@@ -242,18 +263,18 @@ internal sealed class LibrarySection : ExplorerSectionView
         EnableActions();
     }
 
-    public void ShowFeed(Guid id)
+    public void ShowFeed(Guid id) => Programmatic(() =>
     {
         _search.Clear();
         RestoreGroup(null);
         _states.SelectedIndex=0;
         RestoreFeed(id);
-    }
+    });
 
     private void SelectRestoredFeed()
     {
         if (_restoreFeed is not Guid id || !Visible) return;
-        _grid.SelectId(id);
+        Programmatic(() => _grid.SelectId(id));
         if (_grid.SelectedItems.FirstOrDefault()?.Id == id) _restoreFeed = null;
     }
 
@@ -287,6 +308,13 @@ internal sealed class LibrarySection : ExplorerSectionView
 
     private void Present()
     {
+        _programmatic++;
+        try { PresentRows(); }
+        finally { _programmatic--; }
+    }
+
+    private void PresentRows()
+    {
         if (_library is null) return;
         string keyword = _search.Text.Trim();
         var groupNames = _library.Groups.ToDictionary(group => group.Id, group => group.Name);
@@ -299,14 +327,14 @@ internal sealed class LibrarySection : ExplorerSectionView
             var source = feed.Sources.FirstOrDefault();
             string index = feed.ActiveGeneration is null ? "Bez aktivní generace"
                 : feed.State is UpdateState.Failed or UpdateState.Unavailable or UpdateState.Review or UpdateState.Stale or UpdateState.PendingIndex
-                    ? "Předchozí dostupný" : "Aktivní";
+                    ? "Předchozí dostupný" : feed.ActiveOverflow != null ? "Aktivní s upozorněním" : "Aktivní";
             return new Row(feed.Id, state, feed.Name, feed.Groups.Length == 0 ? "Bez skupiny" :
                 string.Join(", ", feed.Groups.Select(id => groupNames.GetValueOrDefault(id)).Where(name => name is not null).Order()),
                 source is null ? FeedText.Unavailable : FeedText.SourceType(source),
                 source is null ? FeedText.Unavailable : FeedText.ShortLocation(source),
                 feed.LastChecked, feed.LastSuccessfulUpdate, feed.Enabled && feed.Policy.Automatic, feed.Policy.Definition.Mode.ToString(),
                 feed.Snapshot?.Bytes, feed.ActiveRecords, index, string.Join('\n', feed.Sources.Select(FeedText.Location)),
-                !feed.IndexReady || feed.Sources.Any(source => source.ApprovalRequired) || !FeedText.HasUsableSource(feed.Sources, feed.Fallback),
+                FeedAttention.Of(feed),
                 feed.StructureAlert, state is null && feed.Snapshot is null);
         }).Where(row => (filter is null || filter.All || (filter.Attention ? NeedsAttention(row) : filter.State == row.State)) &&
             (keyword.Length == 0 || row.Name.Contains(keyword, StringComparison.CurrentCultureIgnoreCase) ||
@@ -317,9 +345,8 @@ internal sealed class LibrarySection : ExplorerSectionView
         EnableActions();
     }
 
-    private static bool NeedsAttention(Row row) =>
-        row.State is UpdateState.Review or UpdateState.Failed or UpdateState.Unavailable or UpdateState.Stale or UpdateState.PendingIndex ||
-        row.ConfigurationNeedsAttention || row.Structure?.Unreviewed>0;
+    // Stejné pravidlo jako fronta práce v Přehledu.
+    private static bool NeedsAttention(Row row) => row.Attention is not null;
 
     private LibraryFeed[] SelectedFeeds()
     {

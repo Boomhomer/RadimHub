@@ -219,13 +219,112 @@ internal static class ExplorerUi
         public override Color SeparatorLight => colors.Panel;
     }
 
+    /// <summary>Zrušení je na kartě vidět jen během běhu; jinak ho nese stavový řádek a Úlohy.</summary>
+    public static void Running(Control cancel, bool running, bool enabled = true)
+    {
+        cancel.Visible = running;
+        cancel.Enabled = running && enabled;
+    }
+
     public static void ColumnKeys(DataGridView grid, params string[] keys)
     {
         for (int i = 0; i < keys.Length; i++) grid.Columns[i].Name = keys[i];
     }
 }
 
-internal sealed record ExplorerColumn<T>(string Header, int Width, Func<T, string> Value, Func<T, IComparable?>? Sort = null);
+/// <summary>
+/// Sloupec tabulky. Technický sloupec (např. zkrácený identifikátor generace) je ve výchozím stavu skrytý;
+/// uživatel ho zapne v nabídce záhlaví sloupců, pokud má tabulka pojmenované sloupce.
+/// </summary>
+internal sealed record ExplorerColumn<T>(string Header, int Width, Func<T, string> Value, Func<T, IComparable?>? Sort = null,
+    bool Technical = false);
+
+/// <summary>Akce nad řádkem tabulky. Nabídka ji zobrazí vždy, <see cref="Available"/> určuje, zda je povolená.</summary>
+internal sealed record GridCommand(string Text, string Name, Action Run, Func<bool>? Available = null)
+{
+    public bool Ready => Available?.Invoke() ?? true;
+}
+
+/// <summary>
+/// Dočítání při posunu místo stránkování: když je poslední načtený řádek (téměř) vidět, zavolá se
+/// <c>more</c>. Sekce v něm sama ověří, zda další data existují a zda zrovna neběží jiná operace;
+/// po skončení operace zavolá <see cref="Check"/>, aby se dočetlo i bez dalšího posunu.
+/// </summary>
+internal static class GridPaging
+{
+    private const int Margin = 3;
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DataGridView, Action> Checks = new();
+
+    public static void LoadOnScroll(DataGridView grid, Action more)
+    {
+        void Run() { if (NearEnd(grid)) more(); }
+        Checks.AddOrUpdate(grid, Run);
+        grid.Scroll += (_, e) => { if (e.ScrollOrientation == ScrollOrientation.VerticalScroll) Run(); };
+        grid.SizeChanged += (_, _) => Run();
+        grid.VisibleChanged += (_, _) => Run();
+        grid.CurrentCellChanged += (_, _) => Run();
+    }
+
+    /// <summary>Po načtení nebo dokončení operace znovu ověří, zda je potřeba dočíst další data.</summary>
+    public static void Check(DataGridView grid)
+    {
+        if (!grid.IsHandleCreated || grid.IsDisposed || !Checks.TryGetValue(grid, out var run)) return;
+        grid.BeginInvoke(() => { if (!grid.IsDisposed) run(); });
+    }
+
+    private static bool NearEnd(DataGridView grid) =>
+        grid.IsHandleCreated && grid.Visible && grid.RowCount > 0 &&
+        Math.Max(0, grid.FirstDisplayedScrollingRowIndex) + grid.DisplayedRowCount(true) >= grid.RowCount - Margin;
+}
+
+/// <summary>Kontextová nabídka tabulky: příkazy nahoře, kopírování dole, dostupnost se vyhodnotí při otevření.</summary>
+internal static class GridMenu
+{
+    public static void Commands(DataGridView grid, GridCommand[] commands, bool bold)
+    {
+        var menu = Menu(grid);
+        int at = 0;
+        foreach (var command in commands)
+        {
+            var item = new ToolStripMenuItem(command.Text) { Name = command.Name, Tag = (Func<bool>)(() => command.Ready) };
+            item.Click += (_, _) => { if (command.Ready) command.Run(); };
+            menu.Items.Insert(at++, item);
+        }
+        if (at > 0 && at < menu.Items.Count && menu.Items[at] is not ToolStripSeparator) menu.Items.Insert(at, new ToolStripSeparator());
+        if (bold && at > 0) menu.Items[0].Font = new Font(menu.Font, FontStyle.Bold);
+    }
+
+    public static void Copy(DataGridView grid, string name, Action copy, string text = "Kopírovat výběr")
+    {
+        var menu = Menu(grid);
+        if (menu.Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
+        var item = new ToolStripMenuItem(text) { Name = name, ShortcutKeyDisplayString = "Ctrl+C" };
+        item.Click += (_, _) => copy();
+        menu.Items.Add(item);
+        grid.KeyDown += (_, e) => { if (e.Control && e.KeyCode == Keys.C) { e.SuppressKeyPress = true; copy(); } };
+    }
+
+    private static ContextMenuStrip Menu(DataGridView grid)
+    {
+        if (grid.ContextMenuStrip is { } menu) return menu;
+        menu = new ContextMenuStrip();
+        menu.Opening += (_, _) =>
+        {
+            // Stejné písmo jako tabulka (zděděné až po vložení do okna), aby nabídka nebyla drobnější než obsah.
+            if (!Equals(menu.Font, grid.Font))
+            {
+                menu.Font = grid.Font;
+                foreach (ToolStripItem item in menu.Items)
+                    if (item.Font.Bold) item.Font = new Font(grid.Font, FontStyle.Bold);
+            }
+            foreach (ToolStripItem item in menu.Items)
+                if (item.Tag is Func<bool> ready) item.Enabled = ready();
+        };
+        grid.ContextMenuStrip = menu;
+        grid.Disposed += (_, _) => menu.Dispose();
+        return menu;
+    }
+}
 
 // WinForms supplies a native accessible table. Only visible values are formatted by the virtual grid.
 internal sealed class ExplorerGrid<T> : DataGridView
@@ -266,7 +365,8 @@ internal sealed class ExplorerGrid<T> : DataGridView
         foreach (var column in columns)
             Columns.Add(new DataGridViewTextBoxColumn
             {
-                HeaderText = column.Header, Width = column.Width, SortMode = DataGridViewColumnSortMode.Programmatic
+                HeaderText = column.Header, Width = column.Width, SortMode = DataGridViewColumnSortMode.Programmatic,
+                Visible = !column.Technical
             });
         CellValueNeeded += (_, e) =>
         {
@@ -334,7 +434,58 @@ internal sealed class ExplorerGrid<T> : DataGridView
         Present(SelectionIds());
     }
 
+    /// <summary>Připojí další dočtené řádky; výběr a pozice posunu zůstanou.</summary>
+    public void AppendRows(IReadOnlyCollection<T> rows)
+    {
+        if (rows.Count == 0) return;
+        _input = [.. _input, .. rows];
+        Present(SelectionIds());
+    }
+
+    public int LoadedCount => _input.Length;
+
     public void UseTheme(bool dark) { _dark = dark; Invalidate(); }
+
+    private GridCommand? _activate;
+
+    /// <summary>
+    /// Přidá příkazy na začátek kontextové nabídky. První příkaz první skupiny je výchozí:
+    /// v nabídce je tučně a spustí ho dvojklik nebo Enter na řádku.
+    /// </summary>
+    public void AddCommands(params GridCommand[] commands)
+    {
+        GridMenu.Commands(this, commands, bold: _activate == null);
+        _activate ??= commands.FirstOrDefault();
+    }
+
+    /// <summary>Připojí kopírování výběru do nabídky (za ostatní příkazy) a na Ctrl+C.</summary>
+    public void AddCopy(string name, Action copy, string text = "Kopírovat výběr") => GridMenu.Copy(this, name, copy, text);
+
+    protected override void OnCellDoubleClick(DataGridViewCellEventArgs e)
+    {
+        base.OnCellDoubleClick(e);
+        if (e.RowIndex >= 0 && _activate is { Ready: true } command) command.Run();
+    }
+
+    protected override bool ProcessDialogKey(Keys keyData)
+    {
+        if (keyData == Keys.Enter && _activate != null && CurrentCell != null)
+        {
+            if (_activate.Ready) _activate.Run();
+            return true;
+        }
+        return base.ProcessDialogKey(keyData);
+    }
+
+    protected override bool ProcessDataGridViewKey(KeyEventArgs e)
+    {
+        if (e.KeyData == Keys.Enter && _activate != null && CurrentCell != null)
+        {
+            if (_activate.Ready) _activate.Run();
+            return true;
+        }
+        return base.ProcessDataGridViewKey(e);
+    }
 
     public void SelectId(Guid id)
     {

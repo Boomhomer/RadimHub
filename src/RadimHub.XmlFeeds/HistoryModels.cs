@@ -86,7 +86,8 @@ internal static class HistoryIdentityRules
         HistoryIdentity identity,IReadOnlyDictionary<Guid,QualityFieldCoverage> coverage)
     {
         if(identity.Fields.Any(id=>coverage[id]!=QualityFieldCoverage.Indexed)) return (null,HistoryKeyStatus.Uncovered,false);
-        if(identity.Fields.Any(id=>row.Values.GetValueOrDefault(id)?.OriginalLimited==true)) return (null,HistoryKeyStatus.Limited,false);
+        if(identity.Fields.Any(id=>row.Values.GetValueOrDefault(id) is { } data && (data.OriginalLimited || data.HasOmissions(true))))
+            return (null,HistoryKeyStatus.Limited,false);
         var (parts,ambiguous)=ComparisonRules.Key(row,identity.Fields,identity.IgnoreCase,identity.Trim);
         bool repeated=identity.Fields.Any(id=>row.Values.GetValueOrDefault(id)?.Original.GroupBy(
             value=>value,StringComparer.Ordinal).Any(g=>g.Count()>1)==true);

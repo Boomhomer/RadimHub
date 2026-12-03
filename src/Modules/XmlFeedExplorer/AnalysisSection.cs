@@ -20,15 +20,13 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
     private readonly ExplorerGrid<ComparisonMember> _records;
     private readonly FluentComboBox _filter;
     private readonly FluentTextBox _find=ExplorerUi.TextBox("AnalysisFindText",maxLength:512);
-    private readonly FluentButton _settings,_runButton,_cancelButton,_apply,_clear,_prev,_next,_open,_moreRecords,_openRecord;
+    private readonly FluentButton _settings,_runButton,_cancelButton,_apply,_clear;
     private readonly System.Windows.Forms.Timer _leaseCheck=new() {Interval=1000};
-    private readonly List<string?> _cursors=[null];
     private ComparisonRequest? _request;
     private ComparisonSession? _run;
-    private ComparisonPage? _page;
+    private string? _resultNext;
     private ComparisonRow? _selected;
     private long? _memberCursor;
-    private int _pageNumber;
     private ComparisonFilter _currentFilter;
     private string _currentFind="";
     private bool _dark,_stopping;
@@ -72,16 +70,17 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
              $"{FeedText.Date(r.Origin.Acquired)} · r{r.Origin.Revision?.Number.ToString()??"—"}")]);
         _presence=new("AnalysisPresence","Přítomnost v jednotlivých feedech",r=>r.Source.Feed,
             [new("Feed",218,r=>r.Source.Name),new("Přítomnost",192,r=>PresenceText(r.Presence)),
-             new("Záznamů",87,r=>Num(r.Records),r=>r.Records),new("Generace",138,r=>r.Source.Origin?.Identity.GenerationId.ToString()[..8]??"—"),
+             new("Záznamů",87,r=>Num(r.Records),r=>r.Records),new("Generace",138,r=>r.Source.Origin?.Identity.GenerationId.ToString()[..8]??"—",Technical:true),
              new("Pokrytí",207,r=>CoverageText(r.Source))]);
         _values=new("AnalysisValues","Srovnání hodnot podle feedu",r=>r.Id,
-            [new("Pole",143,r=>r.Field.Name),new("Feed",145,r=>NameOf(r.Cell.Feed)),new("Hodnota",127,r=>Join(r.Cell.Values)),
-             new("Základ",107,r=>Join(r.Cell.Baseline??[])),new("Původní",123,r=>Join(r.Cell.Original)),new("Jednotka",75,r=>r.Cell.Unit??"—"),
+            [new("Pole",143,r=>r.Field.Name),new("Feed",145,r=>NameOf(r.Cell.Feed)),new("Hodnota",127,r=>IndexedValuePresentation.Display(r.Cell.Values,r.Cell.Omissions)),
+             new("Základ",107,r=>Join(r.Cell.Baseline??[])),new("Původní",123,r=>IndexedValuePresentation.Display(r.Cell.Original,
+                 IndexedValueEvidence.Select(r.Cell.Omissions,true))),new("Jednotka",75,r=>r.Cell.Unit??"—"),
              new("Stav a původ",220,r=>CellStatus(r.Cell)),new("Absolutní rozdíl",111,r=>r.Cell.AbsoluteDifference??"—"),
              new("Relativní %",98,r=>r.Cell.RelativePercent??"—")]);
         _records=new("AnalysisRecords","Konkrétní záznamy v generacích",r=>MemberId(r.Cursor),
             [new("Feed",209,r=>NameOf(r.Record.Identity.FeedId)),new("Výskyt",76,r=>Num(r.Occurrence),r=>r.Occurrence),
-             new("Generace",121,r=>r.Record.Identity.GenerationId.ToString()[..8]),
+             new("Generace",121,r=>r.Record.Identity.GenerationId.ToString()[..8],Technical:true),
              new("Původní identifikátory",305,r=>string.Join(" + ",r.Identity.Select(p=>Join(p.Original.Length>0?p.Original:p.Indexed))))]);
         foreach(DataGridView grid in new DataGridView[]{_results,_coverage,_presence,_values,_records})
         {
@@ -95,9 +94,16 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         ExplorerUi.ColumnKeys(_results,"key","name","feeds","records","price","differences","state","reference");
         ExplorerUi.ColumnKeys(_values,"field","feed","value","baseline","original","unit","state","absolute","relative");
         ExplorerUi.ColumnKeys(_coverage,"feed","coverage","records","missing","ambiguous","notes","snapshot");
+        ExplorerUi.ColumnKeys(_presence,"feed","presence","records","generation-id","coverage");
+        ExplorerUi.ColumnKeys(_records,"feed","occurrence","generation-id","original");
         _results.SelectionMode=_values.SelectionMode=DataGridViewSelectionMode.CellSelect;
-        ClipboardFor(_results,ResultCell);
-        ClipboardFor(_values,ValueCell);
+        bool Live()=>!_stopping && _cancel==null && _operations.Scheduler!=null && _run is {LeaseExpired:false};
+        // Výchozí akce řádku (dvojklik, Enter) je první příkaz; kopírování nese nabídka i Ctrl+C.
+        _results.AddCommands(new GridCommand("Porovnat hodnoty","AnalysisOpen",()=>Begin(ReadDetail),()=>Live() && HistorySection.Current(_results)!=null));
+        _records.AddCommands(new GridCommand("Otevřít záznam","AnalysisOpenRecord",()=>Begin(OpenRecord),
+            ()=>Live() && _selected!=null && _records.SelectedItems.Count>0));
+        _results.AddCopy("AnalysisCopy",()=>Copy(_results,ResultCell));
+        _values.AddCopy("AnalysisCopyValues",()=>Copy(_values,ValueCell),"Kopírovat hodnoty");
         _records.MultiSelect=false;
 
         var actions=ExplorerUi.Actions();
@@ -117,25 +123,17 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         _apply=Button(filters,"Použít filtr","AnalysisApply",98,()=>Begin(Apply));
         _clear=Button(filters,"Vymazat","AnalysisClear",80,()=>Begin(async _=>
         { _filter.SelectedIndex=0;_find.Text="";await Apply(_); }));
-        var pages=ExplorerUi.Actions();
-        _prev=Button(pages,"‹ Předchozí","AnalysisPrevious",100,()=>Begin(ct=>ReadPage(_pageNumber-1,ct)));
-        _next=Button(pages,"Další ›","AnalysisNext",90,()=>Begin(ct=>ReadPage(_pageNumber+1,ct)));
-        _open=Button(pages,"Porovnat hodnoty","AnalysisOpen",147,()=>Begin(ReadDetail));
-        Button(pages,"Kopírovat výběr","AnalysisCopy",132,()=>Copy(_results,ResultCell));
+        // Další identity a záznamy se dočtou při posunu na konec tabulky.
+        GridPaging.LoadOnScroll(_results,()=>{if(_resultNext!=null && Live()) Begin(ct=>ReadPage(true,ct));});
+        GridPaging.LoadOnScroll(_records,()=>{if(_memberCursor!=null && _selected!=null && Live()) Begin(ct=>ReadMembers(ct,true));});
         var scopes=MappingTabs("AnalysisWorkspace","Výsledky a pokrytí");
-        scopes.TabPages.Add(ExplorerUi.Tab("Výsledky",ExplorerUi.Rows((filters,false),(_results,true),(pages,false))));
+        scopes.TabPages.Add(ExplorerUi.Tab("Výsledky",ExplorerUi.Rows((filters,false),(_results,true))));
         scopes.TabPages.Add(ExplorerUi.Tab("Pokrytí",_coverage));
 
         var detail=MappingTabs("AnalysisDetailTabs","Detail vybrané identity");
         detail.TabPages.Add(ExplorerUi.Tab("Přítomnost",_presence));
-        var valueActions=ExplorerUi.Actions();
-        Button(valueActions,"Kopírovat hodnoty","AnalysisCopyValues",151,()=>Copy(_values,ValueCell));
-        detail.TabPages.Add(ExplorerUi.Tab("Hodnoty",ExplorerUi.Rows((_values,true),(_valueStatus,false),(valueActions,false))));
-        var recordActions=ExplorerUi.Actions();
-        _moreRecords=Button(recordActions,"Další záznamy","AnalysisMoreRecords",120,()=>Begin(ct=>ReadMembers(ct,true)));
-        Button(recordActions,"První záznamy","AnalysisFirstRecords",113,()=>Begin(ct=>ReadMembers(ct,false)));
-        _openRecord=Button(recordActions,"Otevřít záznam","AnalysisOpenRecord",130,()=>Begin(OpenRecord),true);
-        detail.TabPages.Add(ExplorerUi.Tab("Záznamy",ExplorerUi.Rows((_records,true),(recordActions,false))));
+        detail.TabPages.Add(ExplorerUi.Tab("Hodnoty",ExplorerUi.Rows((_values,true),(_valueStatus,false))));
+        detail.TabPages.Add(ExplorerUi.Tab("Záznamy",_records));
         var split=new ExplorerSplit("AnalysisComparison",Orientation.Horizontal,207,164,51);
         split.SetLayout(null);
         split.Panel1.Controls.Add(scopes);
@@ -147,8 +145,6 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
             var size=new Size(Math.Max(120,Content.Width-15),0);
             _metrics.MaximumSize=_status.MaximumSize=_valueStatus.MaximumSize=size;
         };
-        _results.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) Begin(ReadDetail);};
-        _records.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) Begin(OpenRecord);};
         _values.CellEnter+=(_,e)=>
         {
             if(e.RowIndex>=0 && _values.TryItemAt(e.RowIndex,out var row))
@@ -180,10 +176,17 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         async Task Do()
         {
             await Task.Yield();
-            try {await action(source.Token);}
+            bool done=false;
+            try {await action(source.Token);done=true;}
             catch(OperationCanceledException) {if(!_stopping) _status.Text="Operace byla zrušena.";}
             catch(Exception error) {if(!_stopping) _status.Text=AnalysisError(error);}
-            finally {_cancel=null;source.Dispose();if(!_stopping) Enable();}
+            finally
+            {
+                _cancel=null;source.Dispose();
+                if(!_stopping) Enable();
+                // Po chybě nebo zrušení se další stránka sama znovu nenačítá.
+                if(!_stopping && done) {GridPaging.Check(_results);GridPaging.Check(_records);}
+            }
         }
     }
 
@@ -192,13 +195,8 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         bool idle=!_stopping && _cancel==null && _operations.Scheduler!=null;
         bool live=idle && _run is {LeaseExpired:false};
         _settings.Enabled=_runButton.Enabled=idle;
-        _cancelButton.Enabled=!_stopping && _cancel!=null && _dialog==null;
+        ExplorerUi.Running(_cancelButton,!_stopping && _cancel!=null,_dialog==null);
         _apply.Enabled=_clear.Enabled=live;
-        _prev.Enabled=live && _pageNumber>0;
-        _next.Enabled=live && _page?.Next!=null;
-        _open.Enabled=live && _page?.Rows.Count>0;
-        _moreRecords.Enabled=live && _memberCursor!=null;
-        _openRecord.Enabled=live && _selected!=null && _records.RowCount>0;
     }
 
     private void Cancel()
@@ -250,21 +248,27 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
     {
         _currentFilter=Value<ComparisonFilter>(_filter);
         _currentFind=_find.Text;
-        _cursors.Clear();_cursors.Add(null);
-        await ReadPage(0,ct);
+        _resultNext=null;
+        await ReadPage(false,ct);
     }
 
-    private async Task ReadPage(int number,CancellationToken ct)
+    /// <summary>Načte první stránku identit, nebo při posunu připojí další.</summary>
+    private async Task ReadPage(bool append,CancellationToken ct)
     {
-        if(_run is not {} run || number<0 || number>=_cursors.Count) return;
-        ClearDetail();
-        var page=await Task.Run(()=>run.Page(_currentFilter,_currentFind,_cursors[number],size:40,cancellation:ct),ct);
+        if(_run is not {} run || append && _resultNext==null) return;
+        if(append) _status.Text="Načítám další identity…";
+        else ClearDetail();
+        var page=await Task.Run(()=>run.Page(_currentFilter,_currentFind,append?_resultNext:null,size:40,cancellation:ct),ct);
         ct.ThrowIfCancellationRequested();
-        _pageNumber=number;_page=page;
-        if(page.Next!=null && _cursors.Count==number+1) _cursors.Add(page.Next);
-        _results.SetRows(page.Rows.ToArray());
-        if(page.Rows.Count>0) _results.CurrentCell=_results[0,0];
-        _status.Text=$"Strana {number+1} · {page.Rows.Count} identit · globální filtr a pořadí podle klíče"+
+        _resultNext=page.Next;
+        if(append) _results.AppendRows(page.Rows.ToArray());
+        else
+        {
+            _results.SetRows(page.Rows.ToArray());
+            if(page.Rows.Count>0) _results.CurrentCell=_results[0,0];
+        }
+        _status.Text=$"Načtené identity: {Num(_results.LoadedCount)}"+(page.Next!=null?" · další se načtou při posunu":"")+
+            " · filtr platí pro celý výsledek, seřazeno podle identity"+
             (run.Summary.InputLimit is {} input?" · Neúplné vstupy ("+LimitText(input)+").":"")+
             (run.Summary.ResultLimit is {} result?" · Neúplný přehled identit ("+LimitText(result)+").":"");
     }
@@ -295,8 +299,12 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         if(_run is not {} run || _selected is not {} row || next && _memberCursor==null) return;
         var page=await Task.Run(()=>run.Members(row.Cursor,next?_memberCursor!.Value:0,cancellation:ct),ct);
         ct.ThrowIfCancellationRequested();
-        _records.SetRows(page.Rows.ToArray());
-        if(page.Rows.Count>0) _records.SelectId(MemberId(page.Rows[0].Cursor));
+        if(next) _records.AppendRows(page.Rows.ToArray());
+        else
+        {
+            _records.SetRows(page.Rows.ToArray());
+            if(page.Rows.Count>0) _records.SelectId(MemberId(page.Rows[0].Cursor));
+        }
         _memberCursor=page.Next;
     }
 
@@ -338,7 +346,7 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
     private async Task ReleaseRun()
     {
         var old=_run;
-        _run=null;_page=null;
+        _run=null;_resultNext=null;
         _results.SetRows([]);_coverage.SetRows([]);ClearDetail();
         if(old!=null) await old.DisposeAsync();
     }
@@ -365,11 +373,6 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
     {
         if(disposing) _leaseCheck.Dispose();
         base.Dispose(disposing);
-    }
-
-    private void ClipboardFor(DataGridView grid,Func<int,int,SearchClipboardCell> value)
-    {
-        grid.KeyDown+=(_,e)=>{if(e.Control && e.KeyCode==Keys.C){e.SuppressKeyPress=true;Copy(grid,value);}};
     }
 
     private void Copy(DataGridView grid,Func<int,int,SearchClipboardCell> value)
@@ -399,7 +402,8 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         _values.TryItemAt(row,out var value);
         if((column==2?value.Cell.Values:column==3?value.Cell.Baseline:null) is [var single] && _request?.Raw!=true && _numeric.Contains(value.Field.Id) &&
             decimal.TryParse(single,NumberStyles.Number,CultureInfo.InvariantCulture,out _)) return new(single,Number:true);
-        return new(_values[column,row].Value?.ToString()??"",Limited:value.Cell.State==ComparisonValueState.Unknown && value.Cell.Diagnostic=="Limited");
+        return new(_values[column,row].Value?.ToString()??"",Limited:value.Cell.State==ComparisonValueState.Omitted ||
+            value.Cell.State==ComparisonValueState.Unknown && value.Cell.Diagnostic=="Limited");
     }
 
     private string NameOf(Guid? id)=>id is Guid key?_names.GetValueOrDefault(key,key.ToString()[..8]):"—";
@@ -419,7 +423,7 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
     private static string RowStatus(ComparisonRow row)=>(row.Ambiguous?"Nejednoznačná identita":row.Incomplete?"Neúplné":
         row.Differences>0?"Rozdíly mimo toleranci":"Bez rozdílů mimo toleranci")+(row.Conditional?" · podmíněné":"");
 
-    private static string CellStatus(ComparisonCell cell)=>StateText(cell.State)+
+    internal static string CellStatus(ComparisonCell cell)=>StateText(cell.State)+
         (cell.ComparisonConditional?" · podmíněné porovnání":"")+(cell.Conditional?" · podmíněná hodnota":"")+
         (cell.WithinTolerance==true && cell.State==ComparisonValueState.Different?" · v toleranci":"")+
         (cell.Origins is {Length:>0}?" · "+string.Join(", ",cell.Origins.Select(UnitPresentation.Origin)):"")+
@@ -466,17 +470,17 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
     {
         ComparisonValueState.Equal=>"Shoda",ComparisonValueState.Different=>"Rozdíl",ComparisonValueState.Missing=>"Chybí",
         ComparisonValueState.Empty=>"Prázdná",ComparisonValueState.Unindexed=>"Neindexováno",ComparisonValueState.Ambiguous=>"Nejednoznačná",
-        ComparisonValueState.Incomparable=>"Nesrovnatelná",_=>"Neznámá"
+        ComparisonValueState.Incomparable=>"Nesrovnatelná",ComparisonValueState.Omitted=>"Vynechání · nesrovnatelná",_=>"Neznámá"
     };
 
     private static string StageText(ComparisonStage stage)=>stage switch
     {
-        ComparisonStage.Scope=>"Připravuji rozsah a připínám generace…",ComparisonStage.Identities=>"Analyzuji identity…",
+        ComparisonStage.Scope=>"Připravuji rozsah…",ComparisonStage.Identities=>"Analyzuji identity…",
         ComparisonStage.Values=>"Porovnávám hodnoty…",ComparisonStage.Results=>"Připravuji výsledky…",
         ComparisonStage.Partial=>"Částečný výsledek",_=>"Porovnání dokončeno"
     };
 
-    private static string LimitText(string limit)=>limit switch {"Records"=>"limit záznamů","Groups"=>"limit identit","Storage"=>"limit úložiště",_=>"časový limit"};
+    internal static string LimitText(string limit)=>limit switch {"Records"=>"limit záznamů","Groups"=>"limit identit","Storage"=>"limit úložiště",_=>"časový limit"};
 
     private static string AnalysisError(Exception error)=>error.Message switch
     {

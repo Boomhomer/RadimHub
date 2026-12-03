@@ -82,7 +82,7 @@ public sealed partial class IndexSearch
             string? value=null;
             ReadAnalyticalRows(s,"""
                 WITH chosen AS MATERIALIZED (
-                    SELECT r.ordinal,r.occurrence,r.bodyG,r.bodyOrdinal
+                    SELECT r.ordinal,r.occurrence,r.bodyG,r.bodyOrdinal,d.revision
                     FROM FeedGenerations d JOIN GenerationPins pin ON pin.g=d.g AND pin.session=$p0
                     JOIN Records r ON r.g=d.g WHERE d.id=$p1 AND r.ordinal=$p2
                 )
@@ -107,7 +107,7 @@ public sealed partial class IndexSearch
             string? key=FeedIndex.FingerprintRecordKey(product.Select(p=>new[]{p}).ToArray());
             rows=ReadAnalyticalRows(s,"""
                 WITH chosen AS MATERIALIZED (
-                    SELECT r.ordinal,r.occurrence,r.bodyG,r.bodyOrdinal
+                    SELECT r.ordinal,r.occurrence,r.bodyG,r.bodyOrdinal,(SELECT revision FROM FeedGenerations WHERE g=$p0) AS revision
                     FROM Records r INDEXED BY MembersByKey JOIN StructurePaths p ON p.g=r.g AND p.path=r.path
                     WHERE r.g=$p0 AND r.recordKey=$p1 AND p.canonical=$p2 LIMIT $p3
                 )
@@ -124,7 +124,7 @@ public sealed partial class IndexSearch
                     JOIN StructurePaths p ON p.g=r.g AND p.path=r.path
                     WHERE o.g=$p0 AND v.interpreted=0 AND p.canonical=$p3 LIMIT $p4
                 ), chosen AS MATERIALIZED (
-                    SELECT r.ordinal,r.occurrence,r.bodyG,r.bodyOrdinal FROM Records r
+                    SELECT r.ordinal,r.occurrence,r.bodyG,r.bodyOrdinal,(SELECT revision FROM FeedGenerations WHERE g=$p0) AS revision FROM Records r
                     WHERE r.g=$p0 AND r.ordinal IN (SELECT ordinal FROM candidate)
                 )
                 """,fields,accept,ct,generation.Index.Sequence,identity.Fields[0].ToString(),product[0],path,hits+1);

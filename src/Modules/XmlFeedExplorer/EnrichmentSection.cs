@@ -39,17 +39,18 @@ internal sealed class EnrichmentSection : ExplorerSectionView
     private SemanticSchema schema=new(1,[],[]);
     private EnrichmentInput? input;
     internal EnrichmentSession? Session {get;private set;}
-    private EnrichmentRow[] page=[];
-    private readonly List<long> cursors=[0];private int pageNumber;private long? next;
+    private EnrichmentRow[] loaded=[];
+    private long? next;private EnrichmentFilter shownFilter;private string limit="";
     private Task work=Task.CompletedTask;private CancellationTokenSource? cancellation;private bool stopping,dark,ready;
     private Form? dialog;
+    private readonly FluentButton cancelButton;
     internal event EventHandler? PreferencesChanged;
     internal event EventHandler? ExportRequested;
     internal EnrichmentPreset[] Preferences=>presets.ToArray();
     internal void Restore(EnrichmentPreset[]? value) {if(value is {Length:<=64}) {presets=value.ToList();RefreshPresets();}}
     internal EnrichmentFilter CurrentFilter=>filter.SelectedItem is EnrichmentFilter f?f:EnrichmentFilter.All;
-    internal EnrichmentRow[] CurrentRows=>page;
-    internal long[] SelectedRows=>results.SelectedCells.Cast<DataGridViewCell>().Select(c=>page[c.RowIndex].Position).Distinct().ToArray();
+    internal EnrichmentRow[] CurrentRows=>loaded;
+    internal long[] SelectedRows=>results.SelectedCells.Cast<DataGridViewCell>().Select(c=>loaded[c.RowIndex].Position).Distinct().ToArray();
 
     internal EnrichmentSection(ExplorerOperations operations,CancellationToken lifetime,Action<GenerationIdentity,string,long> viewer)
         :base("Obohacování dat","",fill:true)
@@ -107,18 +108,15 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         steps.TabPages.Add(ExplorerUi.Tab("4 · Strategie",ExplorerUi.Rows((strategy,false),(notes,false),(assumed,false),(historical,false),
             (PriceOptions(),false),(preserve,false),(priorityActions,false),(priority,true))));
         var resultActions=ExplorerUi.Actions();resultActions.Controls.Add(filter);
-        Button(resultActions,"Použít filtr","EnrichmentApply",()=>Begin(ct=>ShowPage(0,ct)));
-        Button(resultActions,"‹ Zpět","EnrichmentPrevious",()=>Begin(ct=>ShowPage(Math.Max(0,pageNumber-1),ct)));
-        Button(resultActions,"Další ›","EnrichmentNext",()=>{if(next!=null) Begin(ct=>ShowPage(pageNumber+1,ct));});
-        Button(resultActions,"Kandidáti / upravit…","EnrichmentDetail",()=>Begin(Detail));
+        Button(resultActions,"Použít filtr","EnrichmentApply",()=>Begin(ct=>ShowPage(false,ct)));
         Button(resultActions,"Exportovat…","EnrichmentExport",()=>ExportRequested?.Invoke(this,EventArgs.Empty));
         Button(resultActions,"Obrázky…","EnrichmentImages",()=>Begin(async ct=>
         {
             if(Session is not {} session)return;
-            var selected=SelectedRows.ToHashSet();var current=page;
+            var selected=SelectedRows.ToHashSet();var current=loaded;
             var filter=CurrentFilter;var definitions=schema;
-            string[] scopes=selected.Count==0?["Aktuální stránka","Všechny výsledky aktuálního filtru","Celá analytická relace"]:
-                ["Aktuální stránka","Všechny výsledky aktuálního filtru","Celá analytická relace","Vybrané řádky"];
+            string[] scopes=selected.Count==0?["Načtené řádky","Všechny výsledky aktuálního filtru","Celý výsledek dohledání"]:
+                ["Načtené řádky","Všechny výsledky aktuálního filtru","Celý výsledek dohledání","Vybrané řádky"];
             int range=ProductImageManager.Scope(this,dark,scopes);if(range<0)return;
             var snapshot=await session.WithExport(t=>Task.Run(()=>ProductImageSnapshots.FromEnrichment(session,definitions,Rows(t),t),t),ct);
             await ProductImageManager.Show(this,operations,snapshot,dark,ct);
@@ -145,24 +143,43 @@ internal sealed class EnrichmentSection : ExplorerSectionView
             if(Session is not {} session)return;
             var scopes=new Dictionary<string,ExportSource>
             {
-                ["Všechny výsledky relace"]=ExportSources.Enrichment(session),
+                ["Celý výsledek dohledání"]=ExportSources.Enrichment(session),
                 ["Všechny výsledky aktuálního filtru"]=ExportSources.Enrichment(session,CurrentFilter),
-                ["Aktuální stránka"]=ExportSources.Enrichment(session,currentPage:page)
+                ["Načtené řádky"]=ExportSources.Enrichment(session,currentPage:loaded)
             };
             if(SelectedRows.Length>0)scopes["Vybrané řádky"]=ExportSources.Enrichment(session,selected:SelectedRows);
             await ExportCenter.Show(this,operations,ct,dark,scopes,session.WithExport);
         });
+        // Detail řádku otevře dvojklik nebo kontextová nabídka.
+        GridMenu.Commands(results,[new("Kandidáti / upravit…","EnrichmentDetail",()=>Begin(Detail),
+            ()=>work.IsCompleted && Session!=null && results.CurrentCell is {RowIndex:>=0} cell && cell.RowIndex<loaded.Length)],bold:true);
         results.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) Begin(Detail);};
+        // Další řádky výsledku se dočtou při posunu na konec tabulky.
+        GridPaging.LoadOnScroll(results,()=>{if(next!=null && Session!=null && work.IsCompleted && !stopping) Begin(ct=>ShowPage(true,ct));});
         steps.TabPages.Add(ExplorerUi.Tab("5 · Výsledky",ExplorerUi.Rows((resultActions,false),(summary,false),(results,true))));
         var actions=ExplorerUi.Actions();
         Button(actions,"Dohledat produkty","EnrichmentRun",()=>Begin(Run),true);
-        Button(actions,"Zrušit","EnrichmentCancel",()=>cancellation?.Cancel());
+        // Předvolby: výběr, použití a jedna nabídka pro správu místo pěti tlačítek.
         presetsBox.Width=180;presetsBox.Dock=DockStyle.None;actions.Controls.Add(presetsBox);
         Button(actions,"Použít předvolbu","EnrichmentPresetLoad",()=>{if(presetsBox.SelectedItem is Named p) Apply(presets.Single(x=>x.Id==p.Id));});
-        Button(actions,"Uložit předvolbu…","EnrichmentPresetSave",()=>SavePreset(false));
-        Button(actions,"Duplikovat…","EnrichmentPresetCopy",()=>SavePreset(true));
-        Button(actions,"Přejmenovat…","EnrichmentPresetRename",RenamePreset);
-        Button(actions,"Odstranit","EnrichmentPresetDelete",()=>{if(presetsBox.SelectedItem is Named p) {presets.RemoveAll(x=>x.Id==p.Id);Changed();}});
+        var manage=ExplorerUi.Button("Předvolby ▾","EnrichmentPresetMenu",110);
+        var menu=new ContextMenuStrip{Name="EnrichmentPresetActions"};
+        bool Chosen()=>presetsBox.SelectedItem is Named;
+        foreach(var (text,name,action,available) in new (string,string,Action,Func<bool>?)[]
+        {
+            ("Uložit předvolbu…","EnrichmentPresetSave",()=>SavePreset(false),null),
+            ("Duplikovat…","EnrichmentPresetCopy",()=>SavePreset(true),Chosen),
+            ("Přejmenovat…","EnrichmentPresetRename",RenamePreset,Chosen),
+            ("Odstranit","EnrichmentPresetDelete",()=>{if(presetsBox.SelectedItem is Named p) {presets.RemoveAll(x=>x.Id==p.Id);Changed();}},Chosen)
+        })
+            menu.Items.Add(new ToolStripMenuItem(text,null,(_,_)=>action()){Name=name,Tag=available});
+        menu.Opening+=(_,_)=>{menu.Font=manage.Font;foreach(ToolStripItem item in menu.Items) if(item.Tag is Func<bool> ready) item.Enabled=ready();};
+        manage.ContextMenuStrip=menu;
+        manage.Click+=(_,_)=>menu.Show(manage,new Point(0,manage.Height));
+        Disposed+=(_,_)=>menu.Dispose();
+        actions.Controls.Add(manage);
+        cancelButton=ExplorerUi.Button("Zrušit","EnrichmentCancel",90);cancelButton.Click+=(_,_)=>cancellation?.Cancel();
+        cancelButton.Visible=false;actions.Controls.Add(cancelButton);
         Append(ExplorerUi.Rows((actions,false),(status,false),(steps,true)),true);
         HistorySection.EnableClipboard(results,[0,3,4,5,6,7],status);
     }
@@ -261,41 +278,61 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         if(input==null) await Import();var preset=Configuration(Guid.NewGuid(),"Aktuální");
         if(Session!=null) {await Session.DisposeAsync();Session=null;}
         Session=await operations.Run("obohacování dat",(s,t)=>Task.Run(()=>s.Catalog.Enrich(input!,preset,cancellation:t),t),ct);
-        cursors.Clear();cursors.Add(0);await ShowPage(0,ct);steps.SelectedIndex=4;
+        await ShowPage(false,ct);steps.SelectedIndex=4;
     }
-    private async Task ShowPage(int number,CancellationToken ct)
+    /// <summary>Načte první stránku výsledků použitého filtru, nebo při posunu připojí další.</summary>
+    private async Task ShowPage(bool append,CancellationToken ct)
     {
-        if(Session==null) return;if(number==0){cursors.Clear();cursors.Add(0);}
-        var run=Session;var chosen=CurrentFilter;long cursor=cursors[number];
-        var data=await Task.Run(()=>run.Page(chosen,cursor,cancellation:ct),ct);var totals=await Task.Run(()=>run.Summary(ct),ct);
-        page=data.Rows;pageNumber=number;next=data.Next;if(next!=null && cursors.Count==number+1)cursors.Add(next.Value);
-        results.Columns.Clear();foreach(string label in new[]{"Vstupní řádek","Identita","Stav","Feedů","Záznamů","Konfliktů","Chybí","Podmíněné"}
-            .Concat(run.Preset.Fields.Select(f=>schema.Fields.First(x=>x.Id==f.Field).Name))) results.Columns.Add(Guid.NewGuid().ToString(),label);
-        foreach(DataGridViewColumn c in results.Columns){c.Width=c.Index switch{0=>95,1=>125,2=>225,3 or 4 or 5 or 6 or 7=>75,_=>170};
-            c.SortMode=DataGridViewColumnSortMode.NotSortable;}
-        foreach(var row in page) results.Rows.Add(new object[]{row.Position,row.Identity,StatusText(row.Status)+
+        if(Session==null || append && next==null) return;
+        var run=Session;
+        if(!append) shownFilter=CurrentFilter;
+        var chosen=shownFilter;long cursor=append?next!.Value:0;
+        if(append) status.Text="Načítám další řádky…";
+        var data=await Task.Run(()=>run.Page(chosen,cursor,cancellation:ct),ct);
+        ct.ThrowIfCancellationRequested();
+        next=data.Next;
+        if(!append)
+        {
+            var totals=await Task.Run(()=>run.Summary(ct),ct);
+            loaded=[];
+            results.Rows.Clear();results.Columns.Clear();
+            foreach(string label in new[]{"Vstupní řádek","Identita","Stav","Feedů","Záznamů","Konfliktů","Chybí","Podmíněné"}
+                .Concat(run.Preset.Fields.Select(f=>schema.Fields.First(x=>x.Id==f.Field).Name))) results.Columns.Add(Guid.NewGuid().ToString(),label);
+            foreach(DataGridViewColumn c in results.Columns){c.Width=c.Index switch{0=>95,1=>125,2=>225,3 or 4 or 5 or 6 or 7=>75,_=>170};
+                c.SortMode=DataGridViewColumnSortMode.NotSortable;}
+            summary.Text=$"Vstupy {totals.Inputs:N0} · identity {totals.UniqueIdentities:N0} · nalezené {totals.Found:N0} · nenalezené {totals.NotFound:N0} · neověřitelné {totals.Unverified:N0} · nejednoznačné {totals.Ambiguous:N0}\n"+
+                $"Vybrané buňky {totals.Selected:N0} · konflikty {totals.Conflicts:N0} · chybějící {totals.Missing:N0} · ruční {totals.Manual:N0}";
+            limit=totals.Limit==null?"":" · Neúplný výsledek ("+AnalysisSection.LimitText(totals.Limit)+")";
+        }
+        loaded=[..loaded,..data.Rows];
+        foreach(var row in data.Rows) results.Rows.Add(new object[]{row.Position,row.Identity,StatusText(row.Status)+
             (!row.Complete && row.Status is EnrichmentStatus.Found or EnrichmentStatus.MultipleFeeds?" · neúplný důkaz":""),row.Feeds,row.Records,row.Conflicts,row.Missing,row.Conditional}
-            .Concat(row.Cells.Select(c=>(object)(string.Join(" | ",c.Values)+(c.Conflict?" ⚠":"")+(c.Conditional?" *":"")))).ToArray());
-        summary.Text=$"Vstupy {totals.Inputs:N0} · identity {totals.UniqueIdentities:N0} · nalezené {totals.Found:N0} · nenalezené {totals.NotFound:N0} · neověřitelné {totals.Unverified:N0} · nejednoznačné {totals.Ambiguous:N0}\n"+
-            $"Vybrané buňky {totals.Selected:N0} · konflikty {totals.Conflicts:N0} · chybějící {totals.Missing:N0} · ruční {totals.Manual:N0}";
-        status.Text=$"Strana {number+1}; konkrétní generace zůstávají připnuté."+(totals.Limit==null?"":" Neúplný výsledek: "+totals.Limit);
+            .Concat(row.Cells.Select(c=>(object)(IndexedValuePresentation.Display(c.Values,c.Omissions)+(c.Conflict?" ⚠":"")+(c.Conditional?" *":"")))).ToArray());
+        status.Text=$"Načtené řádky: {loaded.Length:N0}"+(next!=null?" · další se načtou při posunu":"")+
+            limit;
     }
     private async Task Detail(CancellationToken ct)
     {
-        if(Session==null || results.CurrentCell is not {} current || current.RowIndex>=page.Length) return;
-        var run=Session;var row=page[current.RowIndex];int fieldIndex=Math.Clamp(current.ColumnIndex-8,0,run.Preset.Fields.Length-1);
+        if(Session==null || results.CurrentCell is not {} current || current.RowIndex>=loaded.Length) return;
+        var run=Session;var row=loaded[current.RowIndex];int fieldIndex=Math.Clamp(current.ColumnIndex-8,0,run.Preset.Fields.Length-1);
         Guid field=run.Preset.Fields[fieldIndex].Field;
         using var window=ExplorerUi.Dialog(this,"Kandidáti · "+schema.Fields.First(f=>f.Id==field).Name,new(1080,680));dialog=window;
         window.Name="EnrichmentCandidateWindow";
-        var grid=Grid("EnrichmentCandidates");foreach(string label in new[]{"Zdroj","Původní","Interpretovaná","Stav","Jednotka","Podmíněná","Generace"}) grid.Columns.Add(label,label);
+        var grid=Grid("EnrichmentCandidates");foreach(string label in new[]{"Zdroj","Původní","Interpretovaná","Stav","Jednotka"}) grid.Columns.Add(label,label);
         var info=ExplorerUi.Label("Priorita zdroje není důkaz správnosti. Výběr ponechá konflikt viditelný.");
         var manual=ExplorerUi.TextBox("EnrichmentManualValue",height:74,maxLength:EnrichmentLimits.ValueCharacters);manual.Dock=DockStyle.Top;
         EnrichmentCandidate[] candidates=[];long after=0;Task detailWork=Task.CompletedTask;
+        var choose=ExplorerUi.Button("Vybrat kandidáta","EnrichmentChooseCandidate",132);
+        void Selectable()=>choose.Enabled=grid.CurrentCell is {RowIndex:>=0} cell && cell.RowIndex<candidates.Length && candidates[cell.RowIndex].CanSelect;
+        grid.SelectionChanged+=(_,_)=>Selectable();
         async Task ReadCandidates() {candidates=await Task.Run(()=>run.Candidates(row.Key,field,after),ct);grid.Rows.Clear();
             foreach(var c in candidates) grid.Rows.Add(library.Feeds.FirstOrDefault(f=>f.Id==c.Record.Identity.FeedId)?.Name??c.Record.Identity.FeedId.ToString(),
-                string.Join(" | ",c.Original),string.Join(" | ",c.Interpreted),c.Cell.State+" · "+c.Cell.Diagnostic,c.Cell.Unit??"",c.Cell.Conditional,c.Record.Identity.GenerationId);}
+                IndexedValuePresentation.Display(c.Original,IndexedValueEvidence.Select(c.Omissions,true)),
+                IndexedValuePresentation.Display(c.Interpreted,c.Omissions),AnalysisSection.CellStatus(c.Cell),c.Cell.Unit??"");
+            Selectable();}
         var actions=ExplorerUi.Actions();
-        Button(actions,"Vybrat kandidáta","EnrichmentChooseCandidate",()=>{if(grid.CurrentCell is {} cell){run.Edit(row.Position,field,candidates[cell.RowIndex].Cursor);window.Close();}});
+        choose.Click+=(_,_)=>{if(choose.Enabled && grid.CurrentCell is {} cell){run.Edit(row.Position,field,candidates[cell.RowIndex].Cursor);window.Close();}};
+        actions.Controls.Add(choose);
         Button(actions,"Zadat ručně","EnrichmentEnterValue",()=>{run.Edit(row.Position,field,entered:manual.Text);window.Close();});
         Button(actions,"Obnovit automaticky","EnrichmentResetValue",()=>{run.Edit(row.Position,field,reset:true);window.Close();});
         AsyncButton("Další kandidáti","EnrichmentMoreCandidates",async ()=>{if(candidates.Length>0){after=candidates[^1].Cursor;await ReadCandidates();}});
@@ -308,7 +345,7 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         Button(actions,"Zavřít","EnrichmentDetailClose",window.Close);
         window.Controls.Add(ExplorerUi.Rows((info,false),(grid,true),(manual,false),(actions,false)));ExplorerUi.Theme(window,dark);
         try {await ReadCandidates();window.ShowDialog(this);}finally {dialog=null;await detailWork;}
-        await ShowPage(0,ct);
+        await ShowPage(false,ct);
         void AsyncButton(string text,string name,Func<Task> action)
         {Button(actions,text,name,()=>{if(!detailWork.IsCompleted)return;detailWork=Execute();
             async Task Execute(){try{await action();}catch(OperationCanceledException){}catch(Exception e){if(!info.IsDisposed)info.Text=e.Message;}}});}
@@ -368,8 +405,12 @@ internal sealed class EnrichmentSection : ExplorerSectionView
         var row=grid.Rows[at];grid.Rows.RemoveAt(at);grid.Rows.Insert(at+delta,row);grid.CurrentCell=row.Cells[1];}
     private void Begin(Func<CancellationToken,Task> action)
     {if(stopping || !work.IsCompleted)return;cancellation?.Dispose();cancellation=CancellationTokenSource.CreateLinkedTokenSource(lifetime);
-        work=Execute();async Task Execute(){try{await action(cancellation.Token);}catch(OperationCanceledException){status.Text="Operace zrušena.";}
-            catch(Exception e){status.Text="Operace se nezdařila: "+e.Message;}}}
+        ExplorerUi.Running(cancelButton,true);
+        work=Execute();async Task Execute(){bool done=false;try{await action(cancellation.Token);done=true;}catch(OperationCanceledException){status.Text="Operace zrušena.";}
+            catch(Exception e){status.Text="Operace se nezdařila: "+e.Message;}
+            finally{if(!stopping) ExplorerUi.Running(cancelButton,false);
+                // Po chybě nebo zrušení se další řádky samy znovu nenačítají.
+                if(!stopping && done) GridPaging.Check(results);}}}
     internal async Task StopAsync(){stopping=true;dialog?.Close();cancellation?.Cancel();await work;if(Session!=null){await Session.DisposeAsync();Session=null;}}
     public override void ApplyTheme(ControlTokens colors,bool dark){base.ApplyTheme(colors,dark);this.dark=dark;ExplorerUi.Theme(Content,dark);}
 }

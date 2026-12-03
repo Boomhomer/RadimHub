@@ -89,7 +89,7 @@ public sealed partial class FeedCatalog
                 """);
             version = 1;
         }
-        else if (version is <1 or >12 || app != ApplicationId) throw new InvalidDataException("UnknownCatalog");
+        else if (version is <1 or >14 || app != ApplicationId) throw new InvalidDataException("UnknownCatalog");
         if (version == 1)
         {
             // v1 never recorded whether sensitive settings came from a local decision or an import.
@@ -126,7 +126,10 @@ public sealed partial class FeedCatalog
             if (s.One("SELECT 1 FROM SemanticSchemaGroups LIMIT 1") != null)
                 AddWarrantyField(s);
             s.Exec("PRAGMA user_version=12");
+            version=12;
         }
+        if (version==12) { MigrateValueLengths(s); version=13; }
+        if (version==13) MigrateIndexOverflow(s);
         var schema=Lap();
         if (!Equals(s.One("PRAGMA quick_check"),"ok")) throw new InvalidDataException("DamagedCatalog");
         var quick=Lap();

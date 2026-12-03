@@ -76,22 +76,29 @@ public static partial class StartupHook
             Click(_screen,"HistoryFilter");
             await Until(()=>assortment.RowCount==1 && HasRow(assortment,1,"000702"),"global removed filter");
             Select(assortment,1,"000702");
+            await CaptureMenu(app,assortment,"03b-nabidka-radku");
             Click(_screen,"HistoryOpenMembers");
             var members=Grid(_screen,"HistoryMembers");
-            await Until(()=>HasRow(members,0,"Výchozí") && Find<Button>(_screen,"HistoryOpenRecord").Enabled,"exact old member");
+            await Until(()=>HasRow(members,0,"Výchozí") && Available(_screen,"HistoryOpenRecord"),"exact old member");
             await CapturePolish(app,"04-odebrana-identita");
+            Check(!members.Columns["generation-id"]!.Visible && members.Columns["side"]!.Visible,"generation id is a hidden technical column");
             SelectRow(members,0);
             await DriveModal(_screen,"HistoryOpenRecord","HistoryRecordWindow",async window=>
             {
                 SelectTab(window,"SearchRecordTabs","Zdroj");
-                await Until(()=>Find<TextBox>(window,"SearchOriginText").Text.Contains(prepared.Before.ToString(),StringComparison.Ordinal),
+                var origin=Find<TextBox>(window,"SearchOriginText");
+                await Until(()=>origin.Text.Contains(prepared.Before.ToString(),StringComparison.Ordinal),
                     "old member detail uses selected generation");
+                int details=origin.Text.IndexOf("Podrobnosti",StringComparison.Ordinal);
+                Check(details>0 && origin.Text.IndexOf(prepared.Before.ToString(),StringComparison.Ordinal)>details &&
+                    origin.Text.IndexOf("Získáno",StringComparison.Ordinal)<details,"identifiers sit under Podrobnosti below readable origin");
+                await CapturePolish(window,"04b-zdroj-podrobnosti");
                 Click(window,"HistoryRecordClose");
             });
             await ChooseHistoryPair("HistoryScope",prepared.Old,prepared.After);
             Choose(Find<ComboBox>(_screen,"HistoryState"),"Nejednoznačná");
             Click(_screen,"HistoryRun");
-            await Until(()=>HasRow(assortment,1,"000707") && Find<Button>(_screen,"HistoryOpenMembers").Enabled,"duplicate historical identity");
+            await Until(()=>HasRow(assortment,1,"000707") && Available(_screen,"HistoryOpenMembers"),"duplicate historical identity");
             Select(assortment,1,"000707");
             Click(_screen,"HistoryOpenMembers");
             await Until(()=>members.RowCount==2,"all physical members");
@@ -108,11 +115,11 @@ public static partial class StartupHook
             });
             Click(_screen,"HistoryValueRun");
             var valueRows=Grid(_screen,"HistoryValueResults");
-            await Until(()=>HasRow(valueRows,1,"000701") && Find<Button>(_screen,"HistoryValueOpenMembers").Enabled,"independent historical value session");
+            await Until(()=>HasRow(valueRows,1,"000701") && Available(_screen,"HistoryValueOpenMembers"),"independent historical value session");
             Select(valueRows,1,"000701");
             Click(_screen,"HistoryValueOpenMembers");
             var values=Grid(_screen,"HistoryValueChanges");
-            await Until(()=>HasRow(values,0,"Nákupní cena") && HasRow(values,0,"Skladové množství") && Find<Button>(_screen,"HistoryValueDetail").Enabled,
+            await Until(()=>HasRow(values,0,"Nákupní cena") && HasRow(values,0,"Skladové množství") && Available(_screen,"HistoryValueDetail"),
                 "price and stock rows in historical change detail");
             var price=Select(values,0,"Nákupní cena");
             Check(Equals(price.Cells[1].Value,"120") && Equals(price.Cells[2].Value,"149") &&
@@ -127,10 +134,10 @@ public static partial class StartupHook
 
             await ChooseHistoryPair("HistoryValueScope",prepared.InterpretBefore,prepared.InterpretAfter);
             Click(_screen,"HistoryValueRun");
-            await Until(()=>HasRow(valueRows,1,"000701") && Find<Button>(_screen,"HistoryValueOpenMembers").Enabled,"same acquisition reinterpreted");
+            await Until(()=>HasRow(valueRows,1,"000701") && Available(_screen,"HistoryValueOpenMembers"),"same acquisition reinterpreted");
             Select(valueRows,1,"000701");
             Click(_screen,"HistoryValueOpenMembers");
-            await Until(()=>Find<Button>(_screen,"HistoryValueDetail").Enabled &&
+            await Until(()=>Available(_screen,"HistoryValueDetail") &&
                 values.Rows.Cast<DataGridViewRow>().Any(r=>Equals(r.Cells[6].Value,"Změna interpretace")),"mapping cause, no supplier change");
             Select(values,6,"Změna interpretace");
             await DriveModal(_screen,"HistoryValueDetail","HistoryValueEvidenceWindow",async dialog=>
@@ -168,6 +175,7 @@ public static partial class StartupHook
             Choose(Find<ComboBox>(_screen,"HistoryTimelineChartField"),"Skladové množství");
             await CapturePolish(app,"08-skladova-rada-tmavy-motiv");
             Select(history,2,"Skladové množství");
+            await CaptureMenu(app,history,"08b-nabidka-tmavy-motiv");
             await DriveModal(_screen,"HistoryTimelineDetail","HistoryTimelineProofWindow",form=>
             {
                 Check(Find<TextBox>(form,"HistoryTimelineProof").Text.Contains("Mapovací revize",StringComparison.Ordinal),"timeline supports record provenance");
@@ -179,6 +187,16 @@ public static partial class StartupHook
             await Until(()=>Find<Label>(_screen,"HistoryTimelineStatus").Text.Contains("zrušena",StringComparison.Ordinal) &&
                 Find<Button>(_screen,"HistoryTimelineRun").Enabled,"real cancellation from the timeline");
 
+            // Přímé hledání EAN v časové historii: bez dialogu, feedy s EAN se najdou samy.
+            Check(Find<TextBox>(_screen,"HistoryTimelineEan").Text=="000701","configured product shown in the EAN field");
+            Find<TextBox>(_screen,"HistoryTimelineEan").Text="000705";
+            Click(_screen,"HistoryTimelineRun");
+            await Until(()=>Find<Label>(_screen,"HistoryTimelineScopeSummary").Text.StartsWith("EAN 000705",StringComparison.Ordinal) &&
+                Find<Button>(_screen,"HistoryTimelineRun").Enabled && HasRow(history,3,"235"),"direct EAN loads history without a dialog");
+            Check(Application.OpenForms.OfType<Form>().All(f=>f.Name!="HistoryTimelineWindow"),"no scope dialog for a plain EAN");
+            await CapturePolish(app,"09-primy-ean");
+            Passed.Add("Workflow refinement: plain EAN in the timeline locates its feeds and loads without the scope dialog");
+
             Click(_screen,"NavigateSearch");
             await Until(()=>Find<Button>(_screen,"SearchRun").Enabled,"ordinary product search");
             Find<TextBox>(_screen,"SearchText").Text="000701";
@@ -187,17 +205,49 @@ public static partial class StartupHook
             await Until(()=>search.RowCount>0 && Find<Button>(_screen,"SearchWindow").Enabled,"product found");
             await DriveModal(_screen,"SearchWindow","SearchRecordWindow",async detail=>
             {
-                await Until(()=>Find<Button>(detail,"SearchOpenHistory").Enabled,"safe history action in product detail");
+                SelectTab(detail,"SearchRecordTabs","Historie");
+                var card=Grid(detail,"SearchHistoryValues");
+                await Until(()=>Find<Label>(detail,"SearchHistorySummary").Text.StartsWith("EAN 000701",StringComparison.Ordinal) &&
+                    HasRow(card,3,"149") && HasRow(card,3,"120") && HasRow(card,4,"Bez dostupného indexu") &&
+                    Find<Button>(detail,"SearchOpenHistory").Enabled,"product card loads its history on its own");
+                Check(Find<ComboBox>(detail,"SearchHistoryChartField").Items.Count>0,"card chart offers numeric fields");
+                Check(Equals(card.Rows[0].Cells[3].Value,"142") || card.Rows.Cast<DataGridViewRow>().Take(3).Any(r=>Equals(r.Cells[3].Value,"142")),
+                    "newest observation first");
+                await CapturePolish(detail,"10-karta-historie");
                 await DriveModal(detail,"SearchOpenHistory","HistoryTimelineWindow",dialog=>
                 {
                     Check(Find<TextBox>(dialog,"HistoryTimelineProduct1").Text=="000701","handoff preserves exact leading zeros");
                     var feeds=Find<CheckedListBox>(dialog,"HistoryTimelineFeeds");
                     Check(feeds.CheckedItems.Count==1 && feeds.CheckedItems[0]!.ToString()!.Contains("Ateliér Orion",StringComparison.Ordinal),
-                        "handoff preserves explicit feed scope");
+                        "handoff preserves the card's feed scope");
+                    Check(Find<DateTimePicker>(dialog,"HistoryTimelineFrom").Checked,"handoff preserves the card's period");
                     Click(dialog,"HistoryTimelineClose");
                     return Task.CompletedTask;
                 });
             });
+            // Předání do Analýzy přepnulo sekci; karta v hlavním panelu se ověřuje po novém hledání.
+            Check(Find<Button>(_screen,"NavigateAnalysis") is {} && Find<Label>(_screen,"HistoryTimelineScopeSummary").Visible,"handoff navigated to Analysis");
+            app.SetTheme(HubTheme.Light);
+            Click(_screen,"NavigateSearch");
+            await Until(()=>Find<Button>(_screen,"SearchRun").Enabled,"search ready again");
+            Click(_screen,"SearchRun");
+            await Until(()=>search.RowCount>0,"product found again");
+            SelectTab(_screen,"SearchRecordTabs","Historie");
+            var compact=Grid(_screen,"SearchHistoryValues");
+            try
+            {
+                await Until(()=>HasRow(compact,3,"149") && compact.Rows.Cast<DataGridViewRow>().Any(r=>Equals(r.Cells[3].Value,"149") &&
+                    r.Cells[4].Value?.ToString()?.StartsWith("Pozorováno",StringComparison.Ordinal)==true),"card prices use the Analysis price basis");
+            }
+            catch(TimeoutException)
+            {
+                await Capture(app,"11-selhani");
+                throw new TimeoutException("card prices use the Analysis price basis · "+Find<Label>(_screen,"SearchHistoryStatus").Text+" · "+
+                    string.Join(" | ",compact.Rows.Cast<DataGridViewRow>().Select(r=>r.Cells[3].Value+"/"+r.Cells[4].Value)));
+            }
+            Check(Find<ComboBox>(_screen,"SearchHistoryChartField").Text=="Nákupní cena","price is charted first");
+            await CapturePolish(app,"11-karta-historie-svetly");
+            Passed.Add("Workflow refinement: product card history tab loads automatically, releases its session and hands off to Analysis");
 
             app.ShowHome();
             await _module.ShutdownAsync(CancellationToken.None);
@@ -248,6 +298,7 @@ public static partial class StartupHook
                             SpreadsheetRows(ReadClipboard().Xml) is [[var cell]] && expected(cell);
                     }
                     catch(System.Runtime.InteropServices.ExternalException) { }
+                    catch(System.Xml.XmlException) { } // Schránku mezitím přepsal jiný proces; zkusí se znovu.
                     if(!copied) await Task.Delay(150);
                 }
                 if(copied) {Passed.Add("G3.3 Windows clipboard: "+description);return;}

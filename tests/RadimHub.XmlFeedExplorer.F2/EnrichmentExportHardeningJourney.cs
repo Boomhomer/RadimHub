@@ -72,7 +72,8 @@ public static partial class StartupHook
             Choose(strategy,"ManualOnly");
             Click(_screen,"EnrichmentRun");
             var results=Grid(_screen,"EnrichmentResults");
-            await Until(()=>results.RowCount==2 && results.Rows[0].Cells[8].Value?.ToString()==" ⚠","manual only retains conflict without selecting union");
+            await Until(()=>results.RowCount==2 && Equals(results.Rows[0].Cells[8].Value,"— ⚠"),
+                "manual only marks the missing value and retains the conflict without selecting union");
             await CapturePolish(app,"01-rucni-strategie");
             Passed.Add("G4.1 ManualOnly + Union keeps the conflict visible and leaves the value unselected.");
 
@@ -145,7 +146,7 @@ public static partial class StartupHook
             });
             Click(_screen,"HistoryValueRun");
             await Until(()=>Find<Label>(_screen,"HistoryValueSummary").Text.Contains("000",StringComparison.Ordinal) ||
-                Find<Label>(_screen,"HistoryValueStatus").Text.Contains("Strana",StringComparison.Ordinal),"historical values ready");
+                Find<Label>(_screen,"HistoryValueStatus").Text.Contains("Načtené identity",StringComparison.Ordinal),"historical values ready");
             string history=Path.Combine(output,"synthetic-history.xlsx");
             await DriveModal(_screen,"HistoryValueExport","ExportCenterWindow",async form=>
             {

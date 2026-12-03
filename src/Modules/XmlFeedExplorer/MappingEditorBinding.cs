@@ -9,7 +9,28 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 internal sealed partial class MappingEditor
 {
     private static MappingField DefaultBinding(SemanticField field, string selector) =>
-        new(field.Id, field.Name, selector, field.Category, field.Required, Policy: field.Multiple ? Multiplicity.All : Multiplicity.First, Type: field.Type);
+        new(field.Id, field.Name, selector, field.Category, field.Required, Policy: field.Multiple ? Multiplicity.All : Multiplicity.First, Type: field.Type)
+        { Overflow = field.Required ? OverflowPolicy.Stop : OverflowPolicy.Omit };
+
+    private bool CanRecommendOverflow(MappingField field) =>
+        field.Overflow == null && !field.Required && !_keys.Contains(field.FieldId);
+
+    private bool HasImplicitOverflowDefaults() => CanEdit && _bindings.Values.Any(field =>
+        field.Parameters is { } parameters ? parameters.Any(p => CanRecommendOverflow(p.Binding)) : CanRecommendOverflow(field));
+
+    private void ApplyOverflowDefaults()
+    {
+        if (!HasImplicitOverflowDefaults()) return;
+        foreach (var (id, field) in _bindings.ToArray())
+        {
+            if (field.Parameters is { } parameters)
+                _bindings[id] = field with { Parameters = parameters.Select(p => p with { Binding = Recommend(p.Binding) }).ToArray() };
+            else _bindings[id] = Recommend(field);
+        }
+        Changed();
+
+        MappingField Recommend(MappingField field) => CanRecommendOverflow(field) ? field with { Overflow = OverflowPolicy.Omit } : field;
+    }
 
     private string FieldName(Guid id) => _schema.Fields.FirstOrDefault(f => f.Id == id)?.Name ??
         _bindings.GetValueOrDefault(id)?.Name ?? _baseline?.Plan.Fields.FirstOrDefault(f => f.FieldId == id)?.Name ?? ShortId(id);
@@ -41,7 +62,8 @@ internal sealed partial class MappingEditor
         {
             var dependencies = MappingRules.Dependencies(new(_recordPath, _namespaces, [binding]))[binding.FieldId];
             if (_structure == null) return "Syntaxe platná";
-            if (dependencies.Any(p => !_paths.ContainsKey(p))) return "Chybí cesta";
+            if (dependencies.Any(p => !_paths.ContainsKey(p)))
+                return MappingRules.RequiresObservedPaths(binding, _keys) ? MissingRequiredPath : AbsentOptionalPath;
             if (binding.Parameters != null) return field?.Archived == true ? "Archivovaná kolekce" : "Namapováno";
             var observed = _paths[dependencies[0]];
             if (MappingRules.HasObservedCardinalityConflict(_recordPath, binding, observed)) return "Konflikt počtu";
@@ -55,6 +77,18 @@ internal sealed partial class MappingEditor
         }
         catch (Exception error) when (InvalidSyntax(error)) { return "Neplatný selektor"; }
     }
+
+    internal const string MissingRequiredPath = "Chybí ve snapshotu";
+    internal const string AbsentOptionalPath = "Není ve snapshotu";
+
+    /// <summary>Vysvětlení stavu vazby v bublině nápovědy.</summary>
+    private static string? StatusHint(string status) => status switch
+    {
+        MissingRequiredPath => "Povinné nebo klíčové pole se ve vybraném snapshotu nevyskytuje. Upravte selektor nebo vyberte jiný snapshot.",
+        AbsentOptionalPath => "Volitelné pole se ve vybraném snapshotu nevyskytuje. Mapování lze ověřit a uložit; " +
+            "hodnota se zaindexuje u produktů, které ji ve feedu uvádějí.",
+        _ => null
+    };
 
     private static bool InvalidSyntax(Exception error) =>
         error is XmlProcessingException or System.Xml.XmlException or ArgumentException;
@@ -73,8 +107,10 @@ internal sealed partial class MappingEditor
             {
                 var plan = Plan();
                 var dependencies = MappingRules.Dependencies(plan);
-                if (_structure != null && (!_paths.ContainsKey(_recordPath) ||
-                    dependencies.Values.SelectMany(p => p).Any(p => !_paths.ContainsKey(p)))) errors.Add("cesty k ověření");
+                // Volitelná pole se ve vybraném snapshotu vyskytovat nemusí, ověření neblokují.
+                if (_structure != null && !_paths.ContainsKey(_recordPath)) errors.Add("záznamová cesta chybí ve snapshotu");
+                else if (_structure != null && plan.Fields.Any(f => MappingRules.RequiresObservedPaths(f, _keys) &&
+                    dependencies[f.FieldId].Any(p => !_paths.ContainsKey(p)))) errors.Add("povinné pole chybí ve snapshotu");
                 var selectors = MappingRules.FieldPaths(plan);
                 var parameters = MappingRules.ParameterPaths(plan);
                 if (_structure != null && MappingRules.ValueBindings(plan).Any(b => _paths.TryGetValue(
@@ -141,7 +177,7 @@ internal sealed partial class MappingEditor
         PathStatistics? observed, bool readOnly, ParameterBindingSettings? parameter=null, Control? parent=null)
     {
         parent ??= this;
-        using var dialog = ExplorerUi.Dialog(parent, "Mapovací vazba · " + (field?.Name ?? binding.Name), new(790, 628));
+        using var dialog = ExplorerUi.Dialog(parent, "Mapovací vazba · " + (field?.Name ?? binding.Name), new(790, parameter == null ? 704 : 672));
         dialog.Name = "MappingBindingDialog";
         var selector = ExplorerUi.TextBox("BindingSelector", binding.Selector, 512);
         var type = Options("BindingType", "Výsledný typ", Enum.GetValues<Interpretation>(), binding.Type, Type);
@@ -162,6 +198,7 @@ internal sealed partial class MappingEditor
         separator.Enabled = binding.Policy == Multiplicity.Join;
         policy.SelectedIndexChanged += (_, _) => separator.Enabled = Value<Multiplicity>(policy) == Multiplicity.Join;
         var details = ExplorerUi.FormFields();
+        var status = ExplorerUi.Label("Selektory podporují relativní XML cesty, atributy, podmínku na přímé dítě a [last()].");
         FluentTextBox? parameterName=null, parameterUnit=null, parameterKey=null;
         FluentCheckBox? skipEmpty=null;
         UnitNormalization? parameterNormalization=binding.Normalization;
@@ -228,11 +265,91 @@ internal sealed partial class MappingEditor
         ExplorerUi.Field(details, "Povinnost", required);
         ExplorerUi.Field(details, "Minimální počet hodnot", min);
         ExplorerUi.Field(details, "Maximální počet hodnot", max);
+        using var measuring = new CancellationTokenSource();
         if (valueLimit != null)
         {
-            valueLimit.AccessibleDescription = "Nejvyšší délka každé původní i výsledné hodnoty. Limit celého záznamu platí dál.";
-            ExplorerUi.Field(details, "Limit hodnoty (znaky)", valueLimit);
+            valueLimit.AccessibleDescription = "Nejvyšší délka původní i výsledné hodnoty v jednotkách UTF-16. Například 😀 má dvě jednotky. Limit celého záznamu platí dál.";
+            ExplorerUi.Field(details, "Limit hodnoty (UTF-16)", valueLimit);
+            var lengthStatus = ExplorerUi.Label("");
+            lengthStatus.Name = "BindingMeasuredLength";
+            var suggest = MappingButton("Použít návrh", "BindingApplySuggestion", 105);
+            var measure = MappingButton("Změřit délky", "BindingMeasureLengths", 105);
+            // Text měření má vlastní řádek a zalamuje se do šířky sloupce; tlačítka jsou pod ním.
+            var lengthButtons = ExplorerUi.Actions();
+            lengthButtons.Margin = Padding.Empty;
+            lengthButtons.Controls.AddRange([suggest, measure]);
+            lengthStatus.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            var lengthActions = new TableLayoutPanel
+            {
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Name = "BindingLengthPanel"
+            };
+            lengthActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            lengthActions.Controls.Add(lengthStatus, 0, 0);
+            var lengthHelp = ExplorerUi.Label("Limit platí i po transformacích a pro spojenou hodnotu.");
+            lengthHelp.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            lengthActions.Controls.Add(lengthHelp, 0, 1);
+            lengthActions.Controls.Add(lengthButtons, 0, 2);
+            int? suggestion = null;
+            void ShowLength()
+            {
+                var length = BindingLength(selector.Text.Trim(), Value<TextMode>(extraction), namespaces, binding);
+                suggestion = length.Maximum is long maximum ? ValueLength.Suggest(maximum) : null;
+                lengthStatus.Text = length.Text(suggestion, (int)valueLimit.Value);
+                suggest.Visible = suggestion != null;
+                suggest.Enabled = !readOnly && suggestion != null && suggestion != (int)valueLimit.Value;
+                measure.Visible = length.CanMeasure;
+                lengthButtons.Visible = suggest.Visible || measure.Visible;
+            }
+            suggest.Click += (_, _) =>
+            {
+                if (suggestion is not int limit) return;
+                // Návrh jen předvyplní koncept vazby. Platí až po „Použít vazbu“, uložení a potvrzení revize.
+                valueLimit.Value = limit;
+                status.Text = $"Navržený limit {limit:N0} je vyplněný v konceptu vazby. Aktivuje se až po použití vazby, uložení a potvrzení revize.";
+            };
+            dialog.FormClosed += (_, _) => measuring.Cancel();
+            measure.Click += async (_, _) =>
+            {
+                if (SelectedSnapshot is not { } snapshot) return;
+                measure.Enabled = false;
+                status.Text = "Měřím délky hodnot ve vybraném snapshotu…";
+                try
+                {
+                    var lengths = await Run("měření délek hodnot", (scheduler, ct) =>
+                        scheduler.CreateMapping().MeasureValueLengthsAsync(_feed.Id, snapshot.Id, ct), measuring.Token);
+                    if (measuring.IsCancellationRequested || SelectedSnapshot?.Id != snapshot.Id) return;
+                    _lengths = lengths;
+                    status.Text = "Délky hodnot jsou změřené.";
+                    ShowLength();
+                }
+                catch (Exception error)
+                {
+                    if (!measuring.IsCancellationRequested) status.Text = Error(error);
+                }
+                finally { if (!measuring.IsCancellationRequested) measure.Enabled = true; }
+            };
+            selector.TextChanged += (_, _) => ShowLength();
+            extraction.SelectedIndexChanged += (_, _) => ShowLength();
+            valueLimit.ValueChanged += (_, _) => ShowLength();
+            ExplorerUi.Field(details, "Délka zdroje", lengthActions);
+            dialog.Shown += (_, _) => ShowLength();
         }
+        var overflow = Options<OverflowPolicy?>("BindingOverflow", "Při překročení limitu",
+            [null, OverflowPolicy.Stop, OverflowPolicy.Omit], binding.Overflow, mode => mode switch
+            {
+                OverflowPolicy.Omit => "Vynechat hodnotu a nahlásit",
+                OverflowPolicy.Stop => "Zastavit indexaci",
+                _ => "Zastavit indexaci (dosavadní chování)"
+            });
+        void SetOverflowOptions()
+        {
+            bool mustStop = required.Checked || _keys.Contains(binding.FieldId);
+            if (mustStop && Value<OverflowPolicy?>(overflow) == OverflowPolicy.Omit) overflow.SelectedIndex = 1;
+            overflow.Enabled = !mustStop && !readOnly;
+        }
+        required.CheckedChanged += (_, _) => SetOverflowOptions();
+        SetOverflowOptions();
+        ExplorerUi.Field(details, "Při překročení limitu", overflow);
         ExplorerUi.Field(details, "Zpracování více hodnot", policy);
         ExplorerUi.Field(details, "Oddělovač při spojení", separator);
         var transforms = (binding.Transforms ?? []).ToList();
@@ -248,7 +365,6 @@ internal sealed partial class MappingEditor
                 _xmlTree.SelectedPath is { } path && CanAssign(path)?RelativeSelector(path,namespaces):null);
             tabs.TabPages.Add(ExplorerUi.Tab("Normalizace jednotek",units));
         }
-        var status = ExplorerUi.Label("Selektory podporují relativní XML cesty, atributy, podmínku na přímé dítě a [last()].");
         var actions = ExplorerUi.Actions();
         MappingField? result = null;
         if (!readOnly)
@@ -261,6 +377,7 @@ internal sealed partial class MappingEditor
                     Required = required.Checked, Minimum = (int)min.Value, Maximum = (int)max.Value,
                     Text = Value<TextMode>(extraction), Policy = Value<Multiplicity>(policy), Type = Value<Interpretation>(type),
                     ValueLimit = (int)(valueLimit?.Value ?? binding.ValueLimit),
+                    Overflow = Value<OverflowPolicy?>(overflow),
                     Culture = culture.Text.Trim(), Transforms = transforms.ToArray(), Separator = separator.Text,
                     Normalization = parameter==null?units?.Read():parameterNormalization
                 };
@@ -291,6 +408,36 @@ internal sealed partial class MappingEditor
         ExplorerUi.Theme(dialog, _dark);
         dialog.ShowDialog(parent);
         return result;
+    }
+
+    /// <summary>Naměřená délka zdroje vazby a text pro dialog vazby.</summary>
+    private readonly record struct MeasuredLength(long? Maximum, string Reason, bool CanMeasure)
+    {
+        public string Text(int? suggestion, int limit)
+        {
+            if (Maximum is not long maximum || suggestion is not int proposed) return Reason;
+            string text = $"Maximum před transformacemi (UTF-16): {maximum:N0}";
+            if (maximum > ValueLength.MaximumSuggestion)
+                return text + $" · přesahuje nejvyšší možný limit {ValueLength.MaximumSuggestion:N0}";
+            text += $" · návrh limitu {proposed:N0}";
+            return maximum > limit ? text + " · nastavený limit je nižší" : text;
+        }
+    }
+
+    /// <summary>
+    /// Největší délka zdrojové hodnoty pro selektor a způsob extrakce v jednotkách UTF-16.
+    /// Text včetně potomků odpovídá extrakci <see cref="TextMode.StringValue"/>.
+    /// </summary>
+    private MeasuredLength BindingLength(string selector, TextMode mode, Dictionary<string, string> namespaces, MappingField binding)
+    {
+        if (_structure == null) return new(null, "Délky jsou k dispozici po analýze struktury.", false);
+        if (selector.Length == 0) return new(null, "Zadejte selektor.", false);
+        string path;
+        try { path = MappingRules.FieldPaths(new(_recordPath, namespaces, [binding with { Selector = selector }]))[binding.FieldId]; }
+        catch (Exception error) when (InvalidSyntax(error)) { return new(null, "Selektor k ověření.", false); }
+        if (_lengths == null) return new(null, "Délky hodnot ve snapshotu zatím nebyly změřeny.", !_readOnly);
+        if (!_lengths.TryGetValue(path, out var length)) return new(null, "Cesta se ve snapshotu nevyskytuje.", false);
+        return new(mode == TextMode.StringValue ? length.Deep : length.Text, "", false);
     }
 
     private static NumericUpDown Numeric(string name, decimal value, decimal minimum, decimal maximum) =>
@@ -489,14 +636,17 @@ internal sealed partial class MappingEditor
             Action(edit, "Použít klíč", "MappingApplyKeys", 102, () => dialog.DialogResult = DialogResult.OK, primary: true);
         }
         Action(edit, "Zavřít", "MappingCloseKeys", 76, dialog.Close);
-        var message = ExplorerUi.Label("Klíč používá jednu původní XML hodnotu z každého pole. Náhled zkontroluje násobnost a duplicity v ukázce. " +
-            "Globální jedinečnost ukázka nepotvrzuje.");
+        var message = ExplorerUi.Label("Klíč používá jednu původní XML hodnotu z každého pole. Při překročení limitu klíčového pole se indexace zastaví. " +
+            "Náhled zkontroluje násobnost a duplicity v ukázce.");
         message.MaximumSize = new(590, 0);
         dialog.Controls.Add(ExplorerUi.Rows((message, false), (choice, false), (list, true), (edit, false)));
         ExplorerUi.Theme(dialog, _dark);
         if (dialog.ShowDialog(this) == DialogResult.OK)
         {
             _keys = chosen.ToArray();
+            foreach (Guid key in _keys)
+                if (_bindings.TryGetValue(key, out var binding) && binding.Overflow == OverflowPolicy.Omit)
+                    _bindings[key] = binding with { Overflow = OverflowPolicy.Stop };
             Changed();
         }
     }

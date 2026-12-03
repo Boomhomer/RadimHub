@@ -72,10 +72,15 @@ public static partial class StartupHook
             await Until(()=>grid.RowCount==40 && detail.RowCount>0,"exact search first page with detail");
             Check(HasRow(grid,1,"000042") && HasRow(detail,2,"000042") && requested==0,"leading zero and no automatic image requests");
             await Capture(app,"01-vyhledavani-svetle");
-            Click(_screen,"SearchNext");
-            await Until(()=>grid.RowCount==7 && Find<Button>(_screen,"SearchPrevious").Enabled,"next pinned page");
-            Click(_screen,"SearchPrevious");
-            await Until(()=>grid.RowCount==40 && Find<Button>(_screen,"SearchNext").Enabled,"back pinned page");
+            // Posun na konec tabulky připojí další připnutou stránku; tlačítka stránkování už nejsou.
+            Check(_screen.Controls.Find("SearchNext",true).Length==0 && _screen.Controls.Find("SearchPrevious",true).Length==0,"no paging buttons");
+            grid.CurrentCell=grid[0,grid.RowCount-1];
+            await Until(()=>grid.RowCount==47,"next pinned page appended on scroll");
+            await Task.Delay(300);
+            Check(grid.RowCount==47 && HasRow(grid,1,"000042"),"appended page keeps loaded rows and stops at the end");
+            grid.FirstDisplayedScrollingRowIndex=grid.RowCount-1;
+            await Capture(app,"01b-docteno-pri-posunu");
+            grid.FirstDisplayedScrollingRowIndex=0;grid.CurrentCell=grid[0,0];
             app.SetTheme(HubTheme.Dark);
             await Capture(app,"02-vyhledavani-tmave");
             await DriveModal(_screen,"SearchCoverage","SearchCoverageDialog",async form=>

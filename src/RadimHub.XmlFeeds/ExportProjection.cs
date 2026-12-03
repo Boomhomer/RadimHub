@@ -40,6 +40,12 @@ internal sealed class ExportProjection(ExportSource source,ExportProfile profile
             string? diagnostic=field.Raw?value.OriginalDiagnostic??value.Diagnostic:value.Diagnostic;
             if(!string.IsNullOrEmpty(diagnostic)) notes.Add(field.Header+": "+diagnostic);
             string[] values=(field.Raw?value.Original:null)??value.Values??(value.Text==null?[]:[value.Text]);
+            var evidence=field.Raw && value.OriginalOmissions!=null?value.OriginalOmissions:value.Omissions;
+            var state=IndexedValueEvidence.State(values,evidence);
+            if(evidence is {Length:>0})
+                notes.Add($"{field.Header}: ValueState={state}; {IndexedValueEvidence.Diagnostic(evidence)}");
+            else if(value.Indexed && value.Parameters==null && state is IndexedValueState.Missing or IndexedValueState.Empty)
+                notes.Add($"{field.Header}: ValueState={state}");
             if(value.Parameters is { } parameters)
             {
                 var json=parameters.Where(item=>field.Raw || !item.Value.SkipEmpty || item.Value.Original.Length==0 ||
@@ -57,6 +63,11 @@ internal sealed class ExportProjection(ExportSource source,ExportProfile profile
                 values=field.Multiple==ExportMultiple.Joined?["["+string.Join(",",json)+"]"]:json.ToArray();
                 var issues=parameters.SelectMany(p=>p.Value.Issues).Distinct(StringComparer.Ordinal).ToArray();
                 if(issues.Length>0) notes.Add(field.Header+": "+string.Join(" · ",issues));
+                foreach(var parameter in parameters)
+                {
+                    var omitted=IndexedValueEvidence.Select(parameter.Value.Omissions,field.Raw);
+                    if(omitted.Length>0) notes.Add($"{field.Header} / {parameter.Value.Name}: {IndexedValueEvidence.Diagnostic(omitted)}");
+                }
             }
             Budget(values);
             if(field.Multiple==ExportMultiple.Sheet && values.Length>0)

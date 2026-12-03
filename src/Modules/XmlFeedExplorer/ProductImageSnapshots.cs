@@ -83,7 +83,7 @@ internal static class ProductImageSnapshots
                 var strategy=session.Preset.Fields.Single(spec=>spec.Field==field).Strategy??session.Preset.Strategy;
                 if((cell.Conflict || !cell.Complete || strategy==EnrichmentStrategy.ManualOnly) && strategy!=EnrichmentStrategy.SelectedSource)
                 {
-                    foreach(var candidate in session.Candidates(row.Key,field,size:16,cancellation:token))
+                    foreach(var candidate in session.Candidates(row.Key,field,size:16,cancellation:token).Where(candidate=>candidate.CanSelect))
                     foreach(string url in candidate.Interpreted)
                     {
                         if(images.Count>=128) break;
@@ -112,7 +112,24 @@ internal static class ProductImageSnapshots
     {
         var fields=schema.Fields.ToDictionary(field=>field.Id,field=>field.Key);
         var names=library.Feeds.ToDictionary(feed=>feed.Id,feed=>feed.Name);
-        return Build(records.DistinctBy(item=>item.Record).Select(item=>Read(item.Record,item.Partial)),diagnostic,token);
+        return Build(Products(),diagnostic,token);
+
+        IEnumerable<ProductImageProduct> Products()
+        {
+            foreach(var batch in records.DistinctBy(item=>item.Record).Take(MaximumProducts+1).Chunk(64))
+            {
+                var omissions=index.ValueOmissions(batch.Select(item=>item.Record).ToArray(),token).ToLookup(item=>item.Record);
+                foreach(var (record,partial) in batch)
+                    yield return Read(record,partial || omissions[record].Any(IsRelevant));
+            }
+        }
+
+        bool IsRelevant(SearchFieldOmission item) => fields.GetValueOrDefault(item.Field) switch
+        {
+            "image" or "gallery"=>true,
+            "gtin" or "sku" or "mpn" or "internal_id" or "name"=>item.Evidence.Any(e=>e.AppliesTo(raw:true)),
+            _=>false
+        };
 
         ProductImageProduct Read(SearchRecord record,bool partial)
         {
@@ -120,7 +137,7 @@ internal static class ProductImageSnapshots
             long after=0;
             for(int count=0;count<4;count++)
             {
-                var page=index.RecordValues(record,after,256,token);
+                var page=index.RecordValues(record,after,256,token,includeOmissions:false);
                 foreach(var cell in page.Rows)
                 {
                     partial|=cell.Omitted;

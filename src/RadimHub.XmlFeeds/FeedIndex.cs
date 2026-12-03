@@ -42,8 +42,9 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
             keys.Any(k=>revision==null || !revision.Plan.Fields.Any(f=>f.FieldId==k && f.Parameters==null) ||
                 definition.Fields!=null && !definition.Fields.Contains(k))))
             throw new ArgumentException("InvalidRecordKey");
+        if (revision!=null) MappingRules.ValidateOverflowKeys(revision.Plan,catalog.ReadMappingKeys(revision.RevisionId));
         var request=new IndexRequest(acquisition.Hash,definition.Mode,definition.RecordPath,definition.Paths??[],revision?.Plan,
-            budgets.OutputBytes,budgets.Frames,budgets.Records,budgets.Values,definition.Fields);
+            budgets.OutputBytes,budgets.Frames,budgets.Records,budgets.Values,definition.Fields) {KeyFields=definition.KeyFields};
         request.Validate();
         if (acquisition.Bytes>budgets.InputBytes) throw new InvalidDataException("InputBudget");
         using var snapshot=await new FeedAcquirer(catalog,worker).OpenSnapshotAsync(acquisition.Hash,ct).ConfigureAwait(false);
@@ -79,6 +80,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
             using var writer=new BatchWriter(catalog,g,revision,definition,meter,budgets.BatchRecords,basis);
             var result=await worker.IndexAsync(snapshot,request,budgets,writer.Consume,ct).ConfigureAwait(false);
             var end=result.Footer;
+            var overflow=FeedCatalog.DescribeValueOverflow(revision?.Plan,end.Overflow);
             if (end.Hash!=identity.Hash || end.Bytes!=acquisition.Bytes || end.Nodes!=acquisition.Nodes || end.Paths!=acquisition.Paths)
                 throw new InvalidDataException("SnapshotMismatch");
             var metrics=catalog.Use(s=>{
@@ -87,13 +89,16 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
                 if (!Equals(s.One("SELECT count(*) FROM Records WHERE g=$p0",g),end.Records) ||
                     !writer.VerifyPostings(s,writer.WrittenValues) ||
                     !Equals(s.One("SELECT count(*) FROM Records r JOIN IndexedValues v ON v.g=r.bodyG AND v.ordinal=r.bodyOrdinal WHERE r.g=$p0",g),end.Values) ||
+                    end.Overflow!=null && !FeedCatalog.VerifyValueOverflow(s,g,end.Overflow,ct) ||
                     !Equals(s.One("SELECT count(*) FROM StructurePaths WHERE g=$p0 AND stats IS NOT NULL",g),(long)end.Paths))
                     throw new InvalidDataException("IndexIntegrity");
                 s.Exec("""
-                    UPDATE FeedGenerations SET state='Ready',owner=NULL,completed=$p2,records=$p3,paths=$p4,vals=$p5
+                    UPDATE FeedGenerations SET state='Ready',owner=NULL,completed=$p2,records=$p3,paths=$p4,vals=$p5,diagnostic=$p6
                     WHERE g=$p0 AND owner=$p1 AND state='Building'
-                    """,g,owner,DateTimeOffset.UtcNow.ToString("O"),end.Records,end.Paths,end.Values);
+                    """,g,owner,DateTimeOffset.UtcNow.ToString("O"),end.Records,end.Paths,end.Values,overflow==null?null:FeedCatalog.ValuesOmitted);
                 if (!Equals(s.One("SELECT changes()"),1L)) throw new InvalidOperationException("GenerationOwner");
+                FeedCatalog.StoreValueLengths(s,identity.Hash,result.ValueLengths);
+                FeedCatalog.RecordValueOverflow(s,g,overflow);
                 long growth=Math.Max(0,UsedPagesBytes(s)-usedBefore);
                 var changes=writer.Changes(s);
                 s.Exec("INSERT INTO GenerationCosts VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6)",g,end.Bytes,growth,writer.WrittenValues,basis,changes.DetectionMs,changes.WriteMs);
@@ -101,7 +106,8 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
                 ct.ThrowIfCancellationRequested();
                 return (growth,changes);
             });
-            return new(identity,end,result.WireBytes,result.Frames,estimate,meter.DbPeak,meter.WalPeak,writer.Batches){ReusableBytes=reusable,Changes=metrics.changes,UsedGrowthBytes=metrics.growth};
+            return new(identity,end,result.WireBytes,result.Frames,estimate,meter.DbPeak,meter.WalPeak,writer.Batches)
+                {ReusableBytes=reusable,Changes=metrics.changes,UsedGrowthBytes=metrics.growth,Overflow=overflow};
         }
         catch(Exception e)
         {
@@ -120,7 +126,10 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
                         UPDATE FeedGenerations SET state=$p2,owner=NULL,completed=$p3,diagnostic=$p4
                         WHERE g=$p0 AND owner=$p1 AND state='Building'
                         """,g,owner,reason=="Canceled"?"Canceled":"Failed",DateTimeOffset.UtcNow.ToString("O"),reason);
-                    return Equals(s.One("SELECT changes()"),1L);
+                    bool changed=Equals(s.One("SELECT changes()"),1L);
+                    if (changed && e is MappedValueOverflowException overflow && revision!=null)
+                        FeedCatalog.RecordValueOverflow(s,g,[FeedCatalog.DescribeValueOverflow(revision.Plan,overflow.Failure)]);
+                    return changed;
                 });
                 if (failed) catalog.ClearIndexRows(g,limitWrite:meter.LimitTransaction);
             }
@@ -179,7 +188,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
     {
         private readonly Session session;
         private readonly long generation;
-        private readonly SqliteCommand record,value,fts,trigram,member,findBody;
+        private readonly SqliteCommand record,value,fts,trigram,member,findBody,omission;
         private readonly long basis;
         private readonly Guid[] keys;
         private long reused,moved,detectionTicks,writeTicks;
@@ -226,6 +235,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
                 """,10);
             fts=Prepare("INSERT INTO ValueFTS(rowid,text) VALUES($p0,$p1)",2);
             trigram=Prepare("INSERT INTO ValueTrigram(rowid,text) VALUES($p0,$p1)",2);
+            omission=Prepare("INSERT INTO IndexOmittedValues VALUES($p0,$p1,$p2,$p3,$p4,$p5)",6);
         }
         internal async Task Consume(ChannelReader<IndexPacket> queue,CancellationToken ct)
         {
@@ -250,6 +260,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
             session.Tx=tx;
             long started=Stopwatch.GetTimestamp();
             member.Transaction=findBody.Transaction=record.Transaction=value.Transaction=fts.Transaction=trigram.Transaction=tx;
+            omission.Transaction=tx;
             try
             {
                 meter.LimitTransaction(session);
@@ -307,6 +318,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
                     throw new InvalidDataException("ProductParameterStorageBudget");
                 record.Parameters[6].Value=(object?)parameterJson??DBNull.Value;
                 record.ExecuteNonQuery();
+                foreach (var mapped in row.Fields) InsertOmissions(mapped);
                 foreach (var scalar in row.Values) AddValue(scalar.Path,null,false,scalar.Text);
                 if(collection!=null)
                 {
@@ -339,6 +351,22 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
             object?[] args=[ordinal,row.Path,row.Occurrence,origin,bodyOrdinal,detail,row.ContentHash,key,prior==0?null:prior];
             for(int i=0;i<args.Length;i++) member.Parameters[i+1].Value=args[i]??DBNull.Value;
             if(member.ExecuteNonQuery()!=1) throw new InvalidDataException("MissingIndexBody");
+        }
+
+        private void InsertOmissions(FieldValues field)
+        {
+            if (field.Parameters is { } parameters)
+                foreach (var parameter in parameters) InsertOmissions(parameter);
+            if (field.Omitted is not {Length:>0} omitted) return;
+            omission.Parameters[1].Value=ordinal;
+            omission.Parameters[2].Value=field.FieldId.ToString();
+            foreach (var item in omitted)
+            {
+                omission.Parameters[3].Value=item.Ordinal;
+                omission.Parameters[4].Value=(int)item.Stage;
+                omission.Parameters[5].Value=item.Length;
+                omission.ExecuteNonQuery();
+            }
         }
 
         internal RecordChanges Changes(Session s)
@@ -391,6 +419,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
             value.Dispose();
             fts.Dispose();
             trigram.Dispose();
+            omission.Dispose();
             session.Dispose();
         }
     }

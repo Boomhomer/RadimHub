@@ -114,6 +114,7 @@ public sealed partial class FeedCatalog
     internal StructureSnapshot RecordMappingStructure(Guid feed, FeedAcquisitionEntry receipt, MappingResult result) => Use(s =>
     {
         Policy.Check(receipt.Hash == result.Footer.Hash);
+        StoreValueLengths(s, receipt.Hash, result.ValueLengths);
         return PublicSnapshot(ObserveVerified(s, feed, receipt.Id, receipt.Hash, result.Structure, null));
     });
 
@@ -138,6 +139,7 @@ public sealed partial class FeedCatalog
         ValidatePlan(s, plan);
         if (keys.Length > 8 || keys.Distinct().Count() != keys.Length ||
             keys.Any(k => !plan.Fields.Any(f => f.FieldId == k && CanBeRecordKey(f)))) throw new InvalidDataException("MappingRecordKey");
+        MappingRules.ValidateOverflowKeys(plan, keys);
         var definitions = schema.Fields.ToDictionary(f => f.Id);
         foreach (var binding in plan.Fields)
         {
@@ -236,13 +238,17 @@ public sealed partial class FeedCatalog
         var structure = Snapshot(s, structureId);
         var paths = structure.Paths.ToDictionary(p => p.Path.Canonical, StringComparer.Ordinal);
         var dependencies = MappingRules.Dependencies(revision.Plan);
-        if (revision.Plan.Fields.Length == 0 || dependencies.Values.SelectMany(p => p).Any(p => !paths.ContainsKey(p)))
+        // Záznamová cesta a cesty povinných a klíčových vazeb musí ve snapshotu existovat; volitelné ne.
+        if (revision.Plan.Fields.Length == 0 || !paths.ContainsKey(revision.Plan.RecordPath) ||
+            revision.Plan.Fields.Any(f => MappingRules.RequiresObservedPaths(f, keys) &&
+                dependencies[f.FieldId].Any(p => !paths.ContainsKey(p))))
             throw new InvalidDataException("MappingPathsAbsent");
         var fieldPaths=MappingRules.FieldPaths(revision.Plan);
         var parameterPaths=MappingRules.ParameterPaths(revision.Plan);
         foreach (var binding in MappingRules.ValueBindings(revision.Plan))
         {
-            var observed = paths[parameterPaths.TryGetValue(binding.FieldId,out var parameterPath)?parameterPath:fieldPaths[binding.FieldId]];
+            if (!paths.TryGetValue(parameterPaths.TryGetValue(binding.FieldId,out var parameterPath)?parameterPath:fieldPaths[binding.FieldId],
+                out var observed)) continue;
             if (MappingRules.HasObservedCardinalityConflict(revision.Plan.RecordPath, binding, observed))
                 throw new InvalidDataException("MappingCardinalityConflict");
         }
@@ -274,7 +280,8 @@ public sealed partial class FeedCatalog
                 f.Type, f.Unit, f.Required, f.Multiple, f.Archived, f.Previous,f.PhysicalTarget)).ToArray();
         ValidatePortableProfile(r.Plan);
         bool modern=fields.Any(f=>f.PhysicalTarget!=null) || r.Plan.Fields.Any(f=>f.Normalization!=null);
-        int version=r.Plan.Fields.Any(ProductParameterLimits.IsCollection)?3:modern?2:1;
+        int version=MappingRules.ValueBindings(r.Plan).Any(f=>f.Overflow!=null)?4:
+            r.Plan.Fields.Any(ProductParameterLimits.IsCollection)?3:modern?2:1;
         return Pack(new MappingConfiguration(version, r.Plan, ReadMappingKeys(revision), fields));
     }
 
@@ -317,12 +324,14 @@ public sealed partial class FeedCatalog
         bool excludeConflictingFields = false) => Use(s =>
     {
         var config = Decode<MappingConfiguration>(json);
-        Policy.Check(config.Version is >=1 and <=3 &&
-            (config.Version==3 || !config.Plan.Fields.Any(ProductParameterLimits.IsCollection)) && (config.Version>=2 ||
+        Policy.Check(config.Version is >=1 and <=4 &&
+            (config.Version>=3 || !config.Plan.Fields.Any(ProductParameterLimits.IsCollection)) && (config.Version>=2 ||
             config.Fields.All(f=>f.PhysicalTarget==null) && config.Plan.Fields.All(f=>f.Normalization==null)) &&
             config.Fields.Length == config.Plan.Fields.Length &&
             config.Fields.Select(f => f.Id).ToHashSet().SetEquals(config.Plan.Fields.Select(f => f.FieldId)));
         _=MappingRules.FieldPaths(config.Plan);
+        Policy.Check(config.Version==4 || MappingRules.ValueBindings(config.Plan).All(f=>f.Overflow==null));
+        MappingRules.ValidateOverflowKeys(config.Plan, config.Keys);
         ValidatePortableProfile(config.Plan);
         var excluded = new HashSet<Guid>();
         bool presentationConflict = false;

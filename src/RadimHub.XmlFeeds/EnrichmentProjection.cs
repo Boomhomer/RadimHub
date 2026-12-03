@@ -10,6 +10,17 @@ internal sealed record EnrichmentTargetBatch(EnrichmentMatch[] Matches,bool Limi
 
 public sealed partial class IndexSearch
 {
+    internal bool EnrichmentIdentityHasOmissions(GenerationIdentity identity,string fields,CancellationToken token) => Read(null,token,(s,_)=>
+        s.One("""
+            SELECT 1 FROM FeedGenerations d JOIN GenerationValueOverflow summary ON summary.g=d.g
+            WHERE d.id=$p0 AND EXISTS (SELECT 1 FROM json_each(summary.details) item
+                WHERE json_extract(item.value,'$.FieldId') IN (SELECT value FROM json_each($p1)))
+              AND EXISTS(SELECT 1 FROM GenerationOrigins origin CROSS JOIN IndexOmittedValues o
+                CROSS JOIN Records r INDEXED BY MembersByBody ON r.bodyG=o.g AND r.bodyOrdinal=o.ordinal AND r.g=d.g
+                WHERE origin.g=d.g AND o.g=origin.origin AND o.stage IN (0,1)
+                  AND o.field IN (SELECT value FROM json_each($p1)))
+            """,identity.GenerationId.ToString(),fields)!=null);
+
     // Anchor on original-value postings and verify the remaining components on the
     // same body. The owning generation supplies the ordinal even for reused bodies.
     internal EnrichmentTargetBatch ReadEnrichmentTargets(GenerationIdentity identity,string path,Guid[] fields,
@@ -20,6 +31,10 @@ public sealed partial class IndexSearch
                 SELECT 1 FROM json_each($p2) f
                 CROSS JOIN IndexedValues x INDEXED BY ValueRecord ON x.g=r.bodyG AND x.ordinal=r.bodyOrdinal AND x.field=f.value
                 WHERE x.ordinal=r.bodyOrdinal AND x.interpreted=0 AND x.text<>json_extract(k.value,'$['||f.key||']')
+            ) OR EXISTS (
+                SELECT 1 FROM IndexOmittedValues omitted
+                WHERE omitted.g=r.bodyG AND omitted.ordinal=r.bodyOrdinal AND omitted.stage IN (0,1)
+                    AND omitted.field IN (SELECT value FROM json_each($p2))
             )
             FROM json_each($p3) k
             CROSS JOIN FeedGenerations d
@@ -60,7 +75,7 @@ public sealed partial class IndexSearch
     internal void ReadEnrichmentPayloads(GenerationIdentity identity,long[] ordinals,string fields,
         Action<ComparisonInput> accept,CancellationToken token)=>Read(null,token,(s,ct)=>ReadAnalyticalRows(s,"""
         WITH chosen AS MATERIALIZED (
-            SELECT r.ordinal,r.occurrence,r.bodyG,r.bodyOrdinal
+            SELECT r.ordinal,r.occurrence,r.bodyG,r.bodyOrdinal,d.revision
             FROM json_each($p1) ids CROSS JOIN FeedGenerations d
             CROSS JOIN Records r ON r.g=d.g AND r.ordinal=ids.value WHERE d.id=$p0
         )
@@ -69,7 +84,7 @@ public sealed partial class IndexSearch
     internal int ReadEnrichmentIdentityPage(GenerationIdentity identity,string path,string fields,long after,int size,
         Action<ComparisonInput> accept,CancellationToken token)=>Read(null,token,(s,ct)=>ReadAnalyticalRows(s,"""
         WITH chosen AS MATERIALIZED (
-            SELECT r.ordinal,r.occurrence,r.bodyG,r.bodyOrdinal
+            SELECT r.ordinal,r.occurrence,r.bodyG,r.bodyOrdinal,d.revision
             FROM FeedGenerations d JOIN StructurePaths p ON p.g=d.g AND p.canonical=$p1
             JOIN Records r ON r.g=d.g AND r.path=p.path
             WHERE d.id=$p0 AND r.ordinal>$p2 ORDER BY r.ordinal LIMIT $p3
@@ -143,7 +158,9 @@ internal sealed class EnrichmentLookup(AnalyticalPins pins,AnalyticalStore tempo
 
     private bool Exact(int at,GenerationIdentity identity,string path,string[] keys,string projection,CancellationToken ct)
     {
-        bool exhaustive=true;
+        bool omitted=pins.Search.EnrichmentIdentityHasOmissions(identity,identityFields,ct);
+        bool exhaustive=!omitted;
+        if(omitted) Limit??="OmittedIdentityEvidence";
         foreach(var batch in keys.Chunk(64))
         {
             ct.ThrowIfCancellationRequested();
@@ -154,7 +171,7 @@ internal sealed class EnrichmentLookup(AnalyticalPins pins,AnalyticalStore tempo
             if(result.Limited) Limit??="Candidates";
             if(!written) return false;
             if(result.Limited) {exhaustive=false;continue;}
-            Certify(at,batch,ct);
+            if(!omitted) Certify(at,batch,ct);
         }
         return exhaustive;
     }
@@ -173,13 +190,14 @@ internal sealed class EnrichmentLookup(AnalyticalPins pins,AnalyticalStore tempo
             {
                 after=row.Ordinal;
                 var values=request.Identity.Select(id=>row.Values.GetValueOrDefault(id)).ToArray();
-                if(values.Any(v=>v?.OriginalLimited==true)) uncertain=true;
+                bool limited=values.Any(v=>v is { } data && (data.OriginalLimited || data.HasOmissions(true)));
+                if(limited) uncertain=true;
                 var variants=values.Select(v=>v?.Original.Select(Normalize).Distinct(StringComparer.Ordinal).ToArray()??[]).ToArray();
                 foreach(var key in variants[0].SelectMany(first=>wanted[first]))
                     if(key.Parts.Select((part,i)=>variants[i].Contains(part,StringComparer.Ordinal)).All(x=>x))
                     {
                         if(matches.Count<Remaining()+1)
-                            matches.Add(new(key.Key,row.Ordinal,variants.Any(v=>v.Length>1) || values.Any(v=>v?.OriginalLimited==true)));
+                            matches.Add(new(key.Key,row.Ordinal,variants.Any(v=>v.Length>1) || limited));
                     }
             },ct);
             scanned+=found;
@@ -303,10 +321,13 @@ internal sealed class EnrichmentLookup(AnalyticalPins pins,AnalyticalStore tempo
         bool conditional=false;
         var price=schema[field].Category=="price"?ComparisonRules.PriceProof(request.Price??new(),payload.Values,sources[at].Fields,ref conditional):null;
         var origin=sources[at].Origin!;
+        var omissions=(data?.Omissions??[]).Concat(data?.Parameters?.SelectMany(p=>p.Omissions??[])??[]).ToArray();
         return new(id,new(origin.Identity,ordinal),origin.Definition.RecordPath!,occurrence,cell,
             data?.Parameters is { } parameters?ParameterText.Values(parameters,true):data?.Original.ToArray()??[],
             data?.Parameters is { } interpreted?ParameterText.Values(interpreted,false):data?.Interpreted.ToArray()??[],
-            (raw?data?.OriginalCoverage:data?.InterpretedCoverage)??QualityValueCoverage.Missing,data?.Units.ToArray()??[],price);
+            ((raw?data?.OriginalCoverage:data?.InterpretedCoverage)??QualityValueCoverage.Missing) |
+                (cell.Omissions is {Length:>0}?QualityValueCoverage.IndexOmission:QualityValueCoverage.Complete),data?.Units.ToArray()??[],price)
+            {Omissions=omissions.Length==0?null:omissions};
     }
 
     private static ComparisonPayload Payload(string data)=>new([],Decode<Dictionary<Guid,ComparisonValues>>(data));

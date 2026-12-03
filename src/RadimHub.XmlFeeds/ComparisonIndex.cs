@@ -84,7 +84,7 @@ public sealed partial class IndexSearch
     internal int ReadComparison(GenerationIdentity identity,string path,string fields,long after,int limit,
         Action<ComparisonInput> accept,CancellationToken token) => Read(null,token,(s,ct)=>ReadAnalyticalRows(s,"""
             WITH chosen AS MATERIALIZED (
-                SELECT r.ordinal,r.occurrence,r.bodyG,r.bodyOrdinal
+                SELECT r.ordinal,r.occurrence,r.bodyG,r.bodyOrdinal,d.revision
                 FROM FeedGenerations d JOIN StructurePaths p ON p.g=d.g AND p.canonical=$p1
                 JOIN Records r ON r.g=d.g AND r.path=p.path
                 WHERE d.id=$p0 AND r.ordinal>$p2 ORDER BY r.ordinal LIMIT $p3
@@ -94,6 +94,7 @@ public sealed partial class IndexSearch
     private static int ReadAnalyticalRows(Session s,string chosen,string fields,Action<ComparisonInput> accept,
         CancellationToken ct,params object?[] parameters)
     {
+        var omissions=ReadOmissions(s,chosen,fields,ct,parameters);
         using var cmd=s.Command(chosen+"\n"+$"""
             SELECT r.ordinal,r.occurrence,v.field,v.interpreted,
                 CASE WHEN length(CAST(v.text AS BLOB))<=4096 THEN v.text ELSE substr(v.text,1,256) END,
@@ -130,6 +131,19 @@ public sealed partial class IndexSearch
                         parameterValues.Parameters=collection.Values;
                     }
                     current.Values.Add(rows.GetGuid(9),parameterValues);
+                }
+                if(omissions.TryGetValue(ordinal,out var evidence))
+                {
+                    foreach(var omission in evidence)
+                    {
+                        if(!current.Values.TryGetValue(omission.Owner,out var entry)) current.Values.Add(omission.Owner,entry=new());
+                        if(omission.Field==omission.Owner) entry.Omissions=omission.Evidence;
+                        else if(entry.Parameters is { } parts)
+                        {
+                            int index=Array.FindIndex(parts,p=>p.Id==omission.Field);
+                            if(index>=0) parts[index]=parts[index] with {Omissions=omission.Evidence};
+                        }
+                    }
                 }
             }
             if(rows.IsDBNull(2)) continue;

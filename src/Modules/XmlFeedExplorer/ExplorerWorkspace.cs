@@ -29,6 +29,11 @@ internal sealed class ExplorerWorkspace : UserControl
     private readonly Label _status = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = Padding.Empty };
     private readonly FluentButton _retry = new() { Text = "Zkusit znovu", Primary = true, Anchor = AnchorStyles.Right, Margin = new(8, 0, 0, 0) };
     private readonly Label _settingsWarning = new() { AutoSize = true, Margin = new(22, 6, 22, 6), Visible = false };
+    private readonly TableLayoutPanel _contextBar = new() { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 2, Margin = Padding.Empty,
+        Padding = new(22, 4, 14, 4), Name = "WorkingFeedBar", Visible = false };
+    private readonly Label _contextText = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = Padding.Empty, Name = "WorkingFeedText", UseMnemonic = false };
+    private readonly FluentButton _contextClear = ExplorerUi.Button("Všechny feedy", "ClearWorkingFeed", 112);
+    private WorkingFeed? _workingFeed;
     private readonly System.Windows.Forms.Timer _poll = new() { Interval = 250 };
     private readonly System.Windows.Forms.Timer _saveDelay = new() { Interval = 350 };
     private bool _started, _stopping, _noticeError, _noticeRetry, _userSelected;
@@ -86,10 +91,20 @@ internal sealed class ExplorerWorkspace : UserControl
         {
             Navigate(ExplorerSection.Library);
             await _library.OpenIssue(feed, tab);
-        }, () => OpenStructure(null));
+        }, () => OpenStructure(null), ActOnAttention, () =>
+        {
+            Navigate(ExplorerSection.Library);
+            _library.ShowAttention();
+        });
         _library.RefreshRequested += (_, _) => RequestRefresh();
         _library.GroupChanged += (_, _) => SaveSettings();
         _library.FeedPreferenceChanged += (_, _) => SaveSettings();
+        // Pracovním feedem se stane jen feed, který uživatel vybral v Knihovně. Obnovení výběru programem se nepočítá.
+        _library.FeedChosen += (_, id) =>
+        {
+            if (_selected == ExplorerSection.Library && _workingFeed?.Id != id && _library.FeedName(id) is string name)
+                SetWorkingFeed(new(id, name));
+        };
         _library.UpdateScopeChanged += (_, _) => SaveSettings();
         _tasks.RefreshRequested += (_, _) => RequestRefresh();
         _sections = [_overview, _library, _viewer, _mapping,
@@ -123,20 +138,31 @@ internal sealed class ExplorerWorkspace : UserControl
         _notice.Controls.Add(_status, 0, 0);
         _notice.Controls.Add(_retry, 1, 0);
         _notice.SizeChanged += (_, _) => FitNotice();
+        _contextBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _contextBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _contextBar.Controls.Add(_contextText, 0, 0);
+        _contextBar.Controls.Add(_contextClear, 1, 0);
+        _contextClear.Anchor = AnchorStyles.Right;
+        _contextClear.Margin = new(8, 0, 0, 0);
+        _contextClear.Click += (_, _) => SetWorkingFeed(null);
+        _contextBar.SizeChanged += (_, _) => _contextText.MaximumSize =
+            new(Math.Max(1, _contextBar.Width - _contextBar.Padding.Horizontal - _contextClear.Width - _contextClear.Margin.Horizontal), 0);
         _retry.Click += (_, _) =>
         {
             if (_scheduler is null) StartInitialization();
             else StartRefresh();
         };
 
-        var work = new TableLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 1, RowCount = 3, TabIndex = 1 };
+        var work = new TableLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 1, RowCount = 4, TabIndex = 1 };
         work.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        work.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         work.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         work.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         work.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         work.Controls.Add(_notice, 0, 0);
         work.Controls.Add(_settingsWarning, 0, 1);
-        work.Controls.Add(_page, 0, 2);
+        work.Controls.Add(_contextBar, 0, 2);
+        work.Controls.Add(_page, 0, 3);
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, ModuleLayoutTokens.SidebarWidth));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -201,9 +227,89 @@ internal sealed class ExplorerWorkspace : UserControl
             _buttons[i].IsSelected = selected;
         }
         UpdatePolling();
+        ShowWorkingFeed();
         if (section == ExplorerSection.Mapping) _mapping.RefreshData();
         if (section == ExplorerSection.Search) _search.ActivateView();
         if (section == ExplorerSection.Analysis) _analysis.RefreshAvailability();
+    }
+
+    /// <summary>
+    /// Nastaví pracovní feed. Při změně uživatelem (<paramref name="apply"/>) předvyplní rozsah sekcí,
+    /// při obnovení nastavení jen připomene kontext a vlastní volby sekcí ponechá.
+    /// </summary>
+    private void SetWorkingFeed(WorkingFeed? feed, bool apply = true)
+    {
+        if (apply && _workingFeed == feed) return;
+        _workingFeed = feed;
+        _viewer.UseWorkingFeed(feed);
+        _mapping.UseWorkingFeed(feed, apply);
+        _search.UseWorkingFeed(feed, apply);
+        _analysis.UseWorkingFeed(feed, apply);
+        ShowWorkingFeed();
+        if (apply) SaveSettings();
+    }
+
+    /// <summary>
+    /// Udrží pracovní feed v souladu s katalogem: přejmenovaný feed ukáže nový název, odstraněný feed
+    /// pracovní kontext zruší a rozsahy sekcí vrátí na všechny feedy (jako „Všechny feedy“).
+    /// </summary>
+    private void ReconcileWorkingFeed(IReadOnlyDictionary<Guid, string> names)
+    {
+        if (_workingFeed is not { } working) return;
+        if (!names.TryGetValue(working.Id, out var name)) SetWorkingFeed(null);
+        else if (name != working.Name)
+        {
+            SetWorkingFeed(working with { Name = name }, apply: false);
+            SaveSettings();
+        }
+    }
+
+    private static IReadOnlyDictionary<Guid, string> Names(FeedLibrary library) =>
+        library.Feeds.ToDictionary(feed => feed.Id, feed => feed.Name);
+
+    /// <summary>Doporučený krok z fronty v Přehledu: otevře příslušné místo, nebo zařadí úlohu do stávající fronty.</summary>
+    private async Task ActOnAttention(FeedAttentionItem item)
+    {
+        if (_stopping || _lifetime.IsCancellationRequested) return;
+        _overview.ShowStatus(null);
+        if (item.Queues)
+        {
+            // Zařazení nemění pracovní feed: v Přehledu lze postupně spustit více aktualizací.
+            bool reindex = item.Step == AttentionStep.Reindex;
+            string message;
+            try
+            {
+                int count = await _operations.Queue(new(Feeds: [item.Feed]), reindex ? UpdateOperation.Reindex : UpdateOperation.IfChanged);
+                message = count == 0 ? $"{item.Name}: fronta požadavek nepřijala. Ověřte stav feedu a kapacitu v Úlohách."
+                    : $"{item.Name}: {(reindex ? "indexace" : "aktualizace")} je ve frontě. Průběh najdete v Úlohách.";
+            }
+            catch (Exception error)
+            {
+                if (_stopping || _lifetime.IsCancellationRequested) return;
+                message = $"{item.Name}: požadavek se nepodařilo zařadit. {error.Message}";
+            }
+            if (_stopping || _lifetime.IsCancellationRequested) return;
+            _overview.ShowStatus(message);
+            RequestRefresh();
+            return;
+        }
+        SetWorkingFeed(new(item.Feed, item.Name));
+        if (item.Step == AttentionStep.Structure) OpenStructure(item.Feed);
+        else if (item.Step == AttentionStep.Mapping) Navigate(ExplorerSection.Mapping);
+        else if (item.DetailTab is string tab)
+        {
+            Navigate(ExplorerSection.Library);
+            await _library.OpenIssue(item.Feed, tab);
+        }
+    }
+
+    private void ShowWorkingFeed()
+    {
+        _contextText.Text = _workingFeed is { } feed
+            ? $"Pracovní feed: {feed.Name}   ·   předvyplňuje rozsah sekcí, ten lze dál měnit"
+            : "";
+        _contextBar.Visible = _workingFeed is not null && _selected is ExplorerSection.Viewer or ExplorerSection.Mapping
+            or ExplorerSection.Search or ExplorerSection.Analysis;
     }
 
     private void StartInitialization()
@@ -250,6 +356,7 @@ internal sealed class ExplorerWorkspace : UserControl
             _scheduler.Progress += OnProgress;
             ShowNotice(null);
             UpdatePolling();
+            _ = VerifyWorkingFeedAsync();
         }
         catch (OperationCanceledException)
         {
@@ -260,6 +367,23 @@ internal sealed class ExplorerWorkspace : UserControl
         {
             if (!_stopping && !_lifetime.IsCancellationRequested)
                 ShowNotice(error.Message, error: true, retry: true);
+        }
+    }
+
+    /// <summary>Obnovený pracovní feed ověří proti katalogu i tehdy, když se začíná v sekci bez Knihovny.</summary>
+    private async Task VerifyWorkingFeedAsync()
+    {
+        try
+        {
+            await _settingsWork;
+            if (_workingFeed is null || _stopping || _lifetime.IsCancellationRequested) return;
+            var names = await _operations.Read(catalog => catalog.ReadFeedNames());
+            if (!_stopping && !_lifetime.IsCancellationRequested) ReconcileWorkingFeed(names);
+        }
+        catch (Exception error)
+        {
+            // Ověření je doplňkové; zopakuje se při dalším načtení Přehledu, Knihovny nebo Úloh.
+            System.Diagnostics.Debug.WriteLine(error);
         }
     }
 
@@ -319,17 +443,31 @@ internal sealed class ExplorerWorkspace : UserControl
             switch (section)
             {
                 case ExplorerSection.Overview:
-                    var (overview, overviewQueue) = await Task.Run(() => (scheduler.Catalog.ReadOverview(token), scheduler.Queue()), token);
-                    if (Current()) _overview.ShowSnapshot(overview, overviewQueue);
+                    // Fronta práce vychází ze stejného stavu jako Knihovna; nevzniká další úložiště ani plánovač.
+                    var (overview, overviewLibrary, overviewQueue) = await Task.Run(() => (scheduler.Catalog.ReadOverview(token),
+                        scheduler.Catalog.ReadLibrary(token, includeStructureAlerts: true), scheduler.Queue()), token);
+                    if (Current())
+                    {
+                        _overview.ShowSnapshot(overview, overviewQueue, overviewLibrary);
+                        ReconcileWorkingFeed(Names(overviewLibrary));
+                    }
                     break;
                 case ExplorerSection.Library:
                     var (library, libraryQueue) = await Task.Run(() => (scheduler.Catalog.ReadLibrary(token,includeStructureAlerts:true), scheduler.Queue()), token);
-                    if (Current()) _library.ShowSnapshot(library, libraryQueue);
+                    if (Current())
+                    {
+                        _library.ShowSnapshot(library, libraryQueue);
+                        ReconcileWorkingFeed(Names(library));
+                    }
                     break;
                 case ExplorerSection.Tasks:
                     var (names, jobs, recent) = await Task.Run(() => (scheduler.Catalog.ReadFeedNames(), scheduler.Queue(),
                         scheduler.Catalog.RecentUpdates()), token);
-                    if (Current()) _tasks.ShowSnapshot(names, jobs, recent, Volatile.Read(ref _progress));
+                    if (Current())
+                    {
+                        _tasks.ShowSnapshot(names, jobs, recent, Volatile.Read(ref _progress));
+                        ReconcileWorkingFeed(names);
+                    }
                     break;
                 case ExplorerSection.Analysis:
                     if(Current()) _analysis.RefreshHistory();
@@ -360,6 +498,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _viewer.SetPageSize(_workLayout.ViewerPageSize);
         _viewer.RefreshLayout();
         _library.RestoreUpdateScope(_settings.Layout?.UpdateScope);
+        if (_settings.Layout?.WorkingFeed is { Name.Length: > 0 and <= 512 } working) SetWorkingFeed(working, apply: false);
         if (!_userSelected)
         {
             _library.RestoreGroup(group);
@@ -383,6 +522,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _saveDelay.Stop();
         var layout = _workLayout.Snapshot() with
         { LibraryFeed = _library.PreferredFeed, UpdateScope = _library.UpdateScope, Analysis = _analysis.Comparison.Preferences,
+            WorkingFeed = _workingFeed,
             Analytics = _analysis.Preferences with {Exports=_operations.ExportProfiles.ToArray(),ImageProfiles=_operations.ImageProfiles.ToArray()} };
         _settingsWork = SaveSettingsAsync(_settingsWork, _selected, _library.PreferredGroup, _search.Preferences(), layout);
     }
@@ -423,6 +563,9 @@ internal sealed class ExplorerWorkspace : UserControl
         _notice.BackColor = _colors.Panel;
         _status.ForeColor = _noticeError ? _colors.Error : _colors.Muted;
         _settingsWarning.ForeColor = _colors.Muted;
+        _contextBar.BackColor = _colors.Panel;
+        _contextText.ForeColor = _colors.Text;
+        ExplorerUi.Theme(_contextClear, dark);
         _retry.Accent = dark ? _identity.Accent : _identity.LightInk;
         _retry.ForeColor = dark ? Color.Black : Color.White;
         _retry.Invalidate();

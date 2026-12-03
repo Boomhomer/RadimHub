@@ -17,7 +17,6 @@ internal sealed partial class SearchSection
         public HashSet<SearchRecord> Records {get;}=[];
         public Dictionary<GenerationIdentity,HashSet<Guid>> NumericFields {get;}=[];
         public int Hits {get;set;}
-        public int CountedPages {get;set;}
         public BulkRow[] Bulk {get;set;}=[];
         public string? Diagnostic {get;set;}
         public bool Newer {get;set;}
@@ -64,7 +63,7 @@ internal sealed partial class SearchSection
         var source=CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
         _workCancel=source;
         SetControls();
-        _status.Text="Prohledávám připnuté generace…";
+        _status.Text="Prohledávám indexy feedů…";
         var names=_library.Feeds.ToDictionary(f=>f.Id,f=>f.Name);
         var fields=_columns.ToDictionary();
         var fieldNames=_schema.Fields.ToDictionary(f=>f.Id,f=>f.Name);
@@ -86,7 +85,6 @@ internal sealed partial class SearchSection
                 if(owned.PinWork.IsCompleted || owned.Session.LeaseExpired)
                     throw new InvalidOperationException(SearchPresentation.Expired);
                 _run=owned; owned=null;
-                _page=0;
                 _status.Text="";
                 _inputCollapsed=request.Bulk;
                 UpdateSearchLayout();
@@ -100,10 +98,11 @@ internal sealed partial class SearchSection
                         "Canceled"=>"Hromadný dotaz byl zrušen. Dokončené položky zůstávají zobrazené.",
                         "Timeout"=>"Hromadný dotaz dosáhl časového limitu.",
                         "DatabaseError"=>"Hromadný dotaz byl přerušen chybou databáze.",
+                        FeedCatalog.ValuesOmitted=>"Hromadný dotaz zahrnuje pole s vynechanými hodnotami. Vstupy bez shody zůstávají neověřené.",
                         _=>"Vyberte vstup pro zobrazení jednotlivých shod."
                     };
                 }
-                else if(opened.First!=null) PresentPage(_run,opened.First,0);
+                else if(opened.First!=null) PresentPage(_run,opened.First,false);
             }
             catch(OperationCanceledException) { if(Current(revision)) _status.Text="Dotaz byl zrušen."; }
             catch(InvalidOperationException error) { if(Current(revision)) _status.Text=error.Message; }
@@ -131,7 +130,7 @@ internal sealed partial class SearchSection
         Dictionary<string,Guid> columns,Dictionary<Guid,string> labels,TimeSpan interval,
         Func<IndexSearch,TimeSpan,CancellationToken,bool> renew,IProgress<(SearchRun,PinNotice)> progress,CancellationToken token)
     {
-        var pinned=catalog.OpenSearch(request.Scope,request.Filter,request.Mode==MatchMode.Substring,Lease);
+        var pinned=catalog.OpenSearch(request.Scope,request.Filter,request.Mode==MatchMode.Substring,Lease,token);
         var run=new SearchRun(pinned,request);
         run.PinWork=KeepPins(run,interval,renew,progress);
         try
@@ -171,20 +170,25 @@ internal sealed partial class SearchSection
         var cursor=start.Fork();
         var hits=cursor.Next(cancellation);
         var keys=hits.Select(h=>new SearchRecord(h.Identity,h.Ordinal)).Distinct().ToArray();
-        var values=run.Session.Project(keys,run.Request.Fields,cancellation).Rows.ToLookup(v=>v.Record);
+        var page=run.Session.Project(keys,run.Request.Fields,cancellation);
+        var values=page.Rows.ToLookup(v=>v.Record);
+        var omissions=page.Omissions.Where(o=>o.Field==o.Owner).ToLookup(o=>o.Record);
         var machineKeys=columns.ToDictionary(k=>k.Value,k=>k.Key);
         return new(hits.Select(hit=>
         {
             var record=new SearchRecord(hit.Identity,hit.Ordinal);
             var projection=values[record];
-            var available=projection.ToDictionary(v=>machineKeys[v.Field!.Value],v=>v.Omitted?ViewerPresentation.TruncatedMark.Trim():v.Text??"—");
+            var available=projection.GroupBy(v=>machineKeys[v.Field!.Value]).ToDictionary(g=>g.Key,
+                g=>g.Select(v=>v.Omitted?ViewerPresentation.TruncatedMark.Trim():v.Text??"—").ToArray());
+            var omitted=omissions[record].ToDictionary(v=>machineKeys[v.Field],v=>v.Evidence);
             string matched=hit.Field is Guid field && labels.TryGetValue(field,out string? name)?name:
                 hit.PathOmitted?"[Cesta vynechána]":SearchPresentation.ExpandedPath(hit.Path);
-            var numbers=projection.Where(v=>v.Interpreted && !v.Omitted && IsNumber(v.Field))
+            var numbers=projection.Where(v=>v.Interpreted && !v.Omitted && IsNumber(v.Field) &&
+                available[machineKeys[v.Field!.Value]].Length==1 && !omitted.ContainsKey(machineKeys[v.Field.Value]))
                 .Select(v=>machineKeys[v.Field!.Value]).ToHashSet();
             return new ResultRow(Guid.NewGuid(),hit,names.GetValueOrDefault(hit.Identity.FeedId,ShortId(hit.Identity.FeedId)),
                 matched,available,numbers,projection.Where(v=>v.Omitted).Select(v=>machineKeys[v.Field!.Value]).ToHashSet(),
-                run.Request.Filter.Interpreted && !hit.ValueOmitted && IsNumber(hit.Field));
+                omitted,run.Request.Filter.Interpreted && !hit.ValueOmitted && IsNumber(hit.Field));
 
             bool IsNumber(Guid? id)
             {
@@ -200,53 +204,58 @@ internal sealed partial class SearchSection
         }).ToArray(),cursor);
     }
 
-    private void PresentPage(SearchRun run,SearchPage page,int index)
+    /// <summary>Zobrazí první stránku shod, nebo při posunu připojí další.</summary>
+    private void PresentPage(SearchRun run,SearchPage page,bool append)
     {
-        _page=index;
-        var pages=run.Pages!;
-        if(index==run.CountedPages)
-        {
-            run.CountedPages++;
-            run.Hits+=page.Rows.Length;
-            foreach(var row in page.Rows) run.Records.Add(row.Record);
-            if(page.Continuation.End==SearchEnd.More) pages.Add(page.Continuation);
-        }
+        run.Hits+=page.Rows.Length;
+        foreach(var row in page.Rows) run.Records.Add(row.Record);
+        if(page.Continuation.End==SearchEnd.More) run.Pages!.Add(page.Continuation);
         run.PageEnd=page.Continuation.End;
-        _rows=page.Rows;
-        _grid.SetRows(_rows);
-        _= _detail.Clear();
-        if(_rows.Length>0)
+        if(append)
         {
-            if(_grid.SelectionMode==DataGridViewSelectionMode.CellSelect) _grid.CurrentCell=_grid[0,0];
-            else _grid.SelectId(_rows[0].Id);
+            _rows=[.._rows,..page.Rows];
+            _grid.AppendRows(page.Rows);
         }
-        SelectResult();
+        else
+        {
+            _rows=page.Rows;
+            _grid.SetRows(_rows);
+            _= _detail.Clear();
+            if(_rows.Length>0)
+            {
+                if(_grid.SelectionMode==DataGridViewSelectionMode.CellSelect) _grid.CurrentCell=_grid[0,0];
+                else _grid.SelectId(_rows[0].Id);
+            }
+            SelectResult();
+        }
         string state=page.Continuation.End switch
         {
             SearchEnd.Maximum=>"· dosažen limit výsledků",
-            SearchEnd.More=>"· další výsledky",
+            SearchEnd.More=>"· další se načtou při posunu",
             _ when run.Session.Generations.Count==0=>"· Žádný použitelný index",
-            _=>run.Records.Count==0 ? (run.Session.MissingIndexes.Count==0?"· Bez shody":"· Bez shody v prohledané části") :
-                $"· {run.Records.Count:N0} záznamů v prohledané části"
+            _=>run.Records.Count==0 ? (run.Session.MissingIndexes.Count==0 && !run.Session.HasOmissions?"· Bez shody":"· Bez shody v prohledané části") :
+                $"· záznamy v prohledané části: {run.Records.Count:N0}"
         };
         _counts.Text=(run.Request.Bulk?$"{run.Bulk.Length:N0} vstupů · ":"")+
-            $"Strana {index+1:N0} · {run.Hits:N0} načtených shod hodnot {state} · {CoverageText(run)}";
+            $"Načtené shody hodnot: {run.Hits:N0} {state} · {CoverageText(run)}";
         _status.Text=run.Newer?"Některé feedy mají novější generaci. Nový dotaz ji použije.":"";
         SetControls();
     }
 
-    private static string CoverageText(SearchRun run)=>$"{run.Session.Generations.Count}/{run.Session.Coverage.Count} prohledáno · " +
-        (run.Session.MissingIndexes.Count==0?"úplné pokrytí":$"neúplné pokrytí {run.Session.MissingIndexes.Count} feedů");
+    private static string CoverageText(SearchRun run)=>$"prohledané feedy: {run.Session.Generations.Count} z {run.Session.Coverage.Count} · " +
+        (run.Session.MissingIndexes.Count==0?(run.Session.HasOmissions?"neúplné hodnoty":"úplné pokrytí"):
+            $"neúplné pokrytí, bez indexu: {run.Session.MissingIndexes.Count}"+(run.Session.HasOmissions?" · vynechané hodnoty":""));
 
-    private void ChangePage(int delta)
+    /// <summary>Při posunu na konec výsledků připojí další stránku shod.</summary>
+    private void LoadMore()
     {
-        if(_run is { Pages:{ } pages } run && _page+delta>=0 && _page+delta<pages.Count)
-            LoadPage(run,_page+delta);
+        if(_run is {Pages:{Count:>0}, PageEnd:SearchEnd.More} run && _work.IsCompleted && !_stopping)
+            LoadPage(run,true);
     }
 
-    private void LoadPage(SearchRun run,int index)
+    private void LoadPage(SearchRun run,bool append)
     {
-        var cursor=run.Pages![index];
+        var cursor=append?run.Pages![^1]:run.Pages![0];
         var names=_library.Feeds.ToDictionary(f=>f.Id,f=>f.Name);
         var columns=_columns.ToDictionary();
         var labels=_schema.Fields.ToDictionary(f=>f.Id,f=>f.Name);
@@ -254,7 +263,7 @@ internal sealed partial class SearchSection
         {
             var page=await Task.Run(()=>ReadPage(run,cursor,names,columns,labels,token),token);
             token.ThrowIfCancellationRequested();
-            if(ReferenceEquals(run,_run)) PresentPage(run,page,index);
+            if(ReferenceEquals(run,_run)) PresentPage(run,page,append);
         });
     }
 
@@ -276,8 +285,8 @@ internal sealed partial class SearchSection
             return;
         }
         run.Pages=[run.Session.Query(input,new(MatchMode.Exact,run.Request.Case,PageSize:40,Maximum:10000))];
-        run.Records.Clear(); run.Hits=0; run.CountedPages=0; _page=0;
-        LoadPage(run,0);
+        run.Records.Clear(); run.Hits=0;
+        LoadPage(run,false);
 
         async Task AfterPage(Task earlier)
         {
@@ -338,7 +347,7 @@ internal sealed partial class SearchSection
                 _status.Text="Některé feedy mají novější generaci. Spusťte nové hledání pro aktuální data.";
                 break;
             case PinNotice.RenewalInterrupted:
-                _status.Text="Obnova ochrany výsledků se přerušila. Probíhá nový pokus.";
+                _status.Text="Udržení výsledků se přerušilo. Zkouším to znovu.";
                 break;
         }
     }
@@ -362,7 +371,8 @@ internal sealed partial class SearchSection
         async Task Perform()
         {
             await Task.Yield();
-            try { await action(source.Token); }
+            bool done=false;
+            try { await action(source.Token); done=true; }
             catch(OperationCanceledException) { if(Current(revision)) _status.Text="Operace byla zrušena."; }
             catch(InvalidOperationException error) when(error.Message=="SearchExpiredRepeatSearch")
             {
@@ -373,6 +383,8 @@ internal sealed partial class SearchSection
             {
                 if(ReferenceEquals(_workCancel,source)) { _workCancel=null; if(!_stopping) SetControls(); }
                 source.Dispose();
+                // Po chybě nebo zrušení se další shody samy znovu nenačítají.
+                if(done && !_stopping && Current(revision)) GridPaging.Check(_grid);
             }
         }
     }

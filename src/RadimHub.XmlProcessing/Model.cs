@@ -49,7 +49,11 @@ public sealed record PathStatistics(NodePath Path, long Occurrences, long Parent
     long Minimum, long Maximum, long Empty, long WhitespaceOnly, long Nonempty, string EstimatedType,
     IReadOnlyList<string> Samples);
 public sealed record XmlAnalysis(string Sha256, long Bytes, long Nodes, IReadOnlyList<PathStatistics> Structure,
-    IReadOnlyList<NodePath> RecordCandidates, IReadOnlyList<PreviewNode> Page);
+    IReadOnlyList<NodePath> RecordCandidates, IReadOnlyList<PreviewNode> Page)
+{
+    /// <summary>Největší délky hodnot ve stejném pořadí jako <see cref="Structure"/>.</summary>
+    public IReadOnlyList<PathValueLength> ValueLengths { get; init; } = [];
+}
 
 /// <summary>Synchronous callbacks in document order; data spans expire on return. Events are provisional until EOF.</summary>
 public interface IXmlEventSink

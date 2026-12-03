@@ -5,7 +5,11 @@ namespace RadimHub.XmlFeeds;
 public sealed record LibraryFeed(Guid Id, string Name, bool Enabled, bool Fallback, Guid[] Groups, Source[] Sources,
     UpdatePolicy Policy, UpdateState? State, DateTimeOffset? LastChecked, DateTimeOffset? LastSuccessfulUpdate,
     Acquisition? Snapshot, string? SnapshotState, Guid? ActiveGeneration, long? ActiveRecords, bool IndexReady,
-    FeedStructureAlert? StructureAlert=null);
+    FeedStructureAlert? StructureAlert=null)
+{
+    public ValueOverflowDiagnostic? LatestOverflow {get;init;}
+    public ValueOverflowDiagnostic? ActiveOverflow {get;init;}
+}
 public sealed record FeedLibrary(FeedGroup[] Groups, LibraryFeed[] Feeds);
 public sealed record FeedAcquisitionEntry(Guid Id, string Hash, DateTimeOffset Acquired, long Bytes, string? Availability)
 {
@@ -65,12 +69,13 @@ public sealed partial class FeedCatalog
                             AND json_extract(m.definition,'$.Confirmed') IS NOT NULL),
                    (SELECT c.ended FROM UpdateAttempts c WHERE c.feed=f.id AND c.result IN ('Current','Unchanged')
                         AND json_extract(c.report,'$.Operation') <> $p0 ORDER BY c.started DESC LIMIT 1),
-                   f.fallback
+                   f.fallback, json_extract(a.report,'$.Overflow[0]'), json_extract(o.details,'$[0]')
             FROM Feeds f
             LEFT JOIN UpdatePolicies p ON p.feed=f.id
             LEFT JOIN UpdateAttempts a ON a.id=(
                 SELECT id FROM UpdateAttempts WHERE feed=f.id ORDER BY started DESC LIMIT 1)
             LEFT JOIN FeedGenerations g ON g.feed=f.id AND g.state='Active'
+            LEFT JOIN GenerationValueOverflow o ON o.g=g.g
             LEFT JOIN SnapshotFiles b ON b.hash=f.snapshot
             """, (int)UpdateOperation.Check);
         using var reader = query.ExecuteReader();
@@ -94,7 +99,11 @@ public sealed partial class FeedCatalog
                 memberships.GetValueOrDefault(id)?.ToArray() ?? [], sources.GetValueOrDefault(id)?.ToArray() ?? [],
                 policy, state, DateAt(13), DateAt(15) ?? DateAt(11), snapshot, String(reader[12]),
                 reader.IsDBNull(8) ? null : reader.GetGuid(8), reader.IsDBNull(10) ? null : reader.GetInt64(10), valid,
-                alerts?.GetValueOrDefault(id)));
+                alerts?.GetValueOrDefault(id))
+            {
+                LatestOverflow=String(reader[17]) is string latest?Decode<ValueOverflowDiagnostic>(latest):null,
+                ActiveOverflow=String(reader[18]) is string active?Decode<ValueOverflowDiagnostic>(active):null
+            });
             DateTimeOffset? DateAt(int index) => reader.IsDBNull(index) ? null : reader.GetDateTimeOffset(index);
         }
         return new FeedLibrary(groups, feeds.ToArray());

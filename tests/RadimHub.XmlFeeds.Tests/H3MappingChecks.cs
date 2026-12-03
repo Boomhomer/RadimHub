@@ -96,7 +96,7 @@ internal static class H3MappingChecks
 
         void SimulateVersion11() => old.Use(s=>
         {
-            s.Exec("DELETE FROM SemanticSchemaFields WHERE id=$p0; PRAGMA user_version=11;",warranty.Id.ToString());
+            s.Exec(MappingChecks.DropValueLengths+"DELETE FROM SemanticSchemaFields WHERE id=$p0; PRAGMA user_version=11;",warranty.Id.ToString());
             return true;
         });
     }

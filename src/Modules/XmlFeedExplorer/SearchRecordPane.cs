@@ -24,9 +24,9 @@ internal sealed class SearchRecordPane : UserControl
     private readonly ExplorerGrid<FieldRow> _fields;
     private readonly ExplorerGrid<ProductParameterValue> _parameters;
     private readonly TabPage _parameterPage;
-    private readonly FluentButton _more=MappingButton("Další hodnoty","SearchMoreValues",112);
-    private readonly FluentButton? _history;
-    private readonly Action<HistoryProductSeed>? _openHistory;
+    private readonly Control _cancelRead,_cancelImage;
+    private readonly ProductHistoryPane? _history;
+    private readonly TabPage? _historyPage;
     private Task _work=Task.CompletedTask,_imageWork=Task.CompletedTask;
     private CancellationTokenSource? _readCancel,_imageCancel;
     private long _version,_imageVersion;
@@ -41,7 +41,8 @@ internal sealed class SearchRecordPane : UserControl
     {
         public SearchRecord Record=>new(Hit.Identity,Hit.Ordinal);
     }
-    private sealed record FieldRow(Guid Id,string Group,string Name,SearchValue? Original,SearchValue? Interpreted,string Unit,string Status);
+    private sealed record FieldRow(Guid Id,string Group,string Name,SearchValue? Original,SearchValue? Interpreted,string Unit,string Status,
+        IndexedOmission? Omission=null);
     private sealed record Picture(string Original,string Display)
     {
         public override string ToString()=>Display;
@@ -53,7 +54,6 @@ internal sealed class SearchRecordPane : UserControl
         _operations=operations;
         _lifetime=lifetime;
         _openViewer=openViewer;
-        _openHistory=openHistory;
         _tabs=MappingTabs("SearchRecordTabs","Detail výsledku",compact:!expanded);
         Name="SearchRecordDetail";
         AccessibleName="Detail vybraného záznamu";
@@ -61,26 +61,21 @@ internal sealed class SearchRecordPane : UserControl
         _fields=new("SearchDetailValues","Hodnoty záznamu",r=>r.Id,
         [
             new("Skupina",expanded?138:72,r=>r.Group), new("Pole",expanded?155:83,r=>r.Name),
-            new(expanded?"Původní hodnota":"Původní",expanded?193:83,r=>FormatValue(r.Original)),
-            new(expanded?"Interpretovaná hodnota":"Interpretovaná",expanded?193:106,r=>FormatValue(r.Interpreted)),
+            new(expanded?"Původní hodnota":"Původní",expanded?193:83,r=>FormatValue(r.Original,r.Omission,true)),
+            new(expanded?"Interpretovaná hodnota":"Interpretovaná",expanded?193:106,r=>FormatValue(r.Interpreted,r.Omission,false)),
             new("Jednotka",expanded?102:91,r=>r.Unit), new("Stav",expanded?188:174,r=>r.Status)
         ]) {MultiSelect=false,SelectionMode=DataGridViewSelectionMode.CellSelect,ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable};
         _fields.ColumnHeadersDefaultCellStyle.WrapMode=DataGridViewTriState.False;
-        _fields.ContextMenuStrip=new();
-        _fields.ContextMenuStrip.Items.Add("Celá vybraná hodnota…",null,(_,_)=>ShowValue(false));
-        _fields.ContextMenuStrip.Items.Add("Kopírovat vybranou hodnotu",null,(_,_)=>ShowValue(true));
-        _fields.KeyDown+=(_,e)=>
-        {
-            if(e.Control && e.KeyCode==Keys.C) { e.SuppressKeyPress=true; ShowValue(true); }
-            if(e.KeyCode==Keys.Enter) { e.SuppressKeyPress=true; ShowValue(false); }
-        };
+        // Celou hodnotu otevře dvojklik nebo Enter, kopírování Ctrl+C; obojí je i v kontextové nabídce.
+        _fields.AddCommands(new GridCommand("Celá vybraná hodnota…","SearchFullValue",()=>ShowValue(false),()=>_fields.CurrentCell!=null));
+        _fields.AddCopy("SearchCopyValue",()=>ShowValue(true),"Kopírovat vybranou hodnotu");
         _fields.CellToolTipTextNeeded+=(_,e)=>
         {
             if(e.RowIndex>=0 && _fields.TryItemAt(e.RowIndex,out var field))
                 e.ToolTipText=e.ColumnIndex switch
                 {
-                    2=>ViewerPresentation.Short(FormatValue(field.Original),320),
-                    3=>ViewerPresentation.Short(FormatValue(field.Interpreted),320),
+                    2=>ViewerPresentation.Short(FormatValue(field.Original,field.Omission,true),320),
+                    3=>ViewerPresentation.Short(FormatValue(field.Interpreted,field.Omission,false),320),
                     _=>$"{field.Group} · {field.Name} · {field.Status}"
                 };
         };
@@ -90,19 +85,17 @@ internal sealed class SearchRecordPane : UserControl
                 _status.Text=_selection?.Origin?.Revision is {} revision
                     ?(field.Status.Length==0?"":field.Status+" · ")+$"Revize r{revision.Number}":field.Status;
         };
-        var data=ExplorerUi.Actions();
-        data.Controls.Add(_more);
-        _more.Click+=(_,_)=>NextValues();
-        Action(data,"Celá hodnota…","SearchFullValue",121,()=>ShowValue(false));
-        Action(data,"Kopírovat","SearchCopyValue",89,()=>ShowValue(true));
+        // Další hodnoty záznamu se dočtou při posunu na konec tabulky.
+        GridPaging.LoadOnScroll(_fields,NextValues);
+        _tabs.TabPages.Add(ExplorerUi.Tab(expanded?"Hodnoty":"Data",_fields));
         if(openHistory!=null)
         {
-            _history=MappingButton("Historie produktu…","SearchOpenHistory",140);
-            _history.Click+=(_,_)=>OpenHistory();
-            data.Controls.Add(_history);
+            // Produktová karta: historie se načte sama při otevření záložky, Analýza zůstává pro upřesnění.
+            _history=new(operations,lifetime,openHistory);
+            _historyPage=ExplorerUi.Tab("Historie",_history);
+            _tabs.TabPages.Add(_historyPage);
+            _tabs.SelectedIndexChanged+=(_,_)=>_history.Activate(_tabs.SelectedTab==_historyPage);
         }
-        _fields.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) ShowValue(false);};
-        _tabs.TabPages.Add(ExplorerUi.Tab(expanded?"Hodnoty":"Data",ExplorerUi.Rows((_fields,true),(data,false))));
         _tree.AfterSelect+=(_,e)=>{ if(e.Node!=null) _status.Text=NodeStatus(e.Node); };
         _tree.NodeMouseClick+=(_,e)=>{ if(e.Button==MouseButtons.Right) _tree.SelectedNode=e.Node; };
         _tree.ContextMenuStrip=new ContextMenuStrip();
@@ -133,7 +126,7 @@ internal sealed class SearchRecordPane : UserControl
         Action(pictures,"Kopírovat URL","SearchCopyImageUrl",114,CopyImageUrl);
         Action(pictures,"‹","SearchPreviousImage",30,()=>MoveImage(-1));
         Action(pictures,"›","SearchNextImage",30,()=>MoveImage(1));
-        Action(pictures,"Zrušit","SearchCancelImage",69,()=>_imageCancel?.Cancel());
+        _cancelImage=Action(pictures,"Zrušit","SearchCancelImage",69,()=>_imageCancel?.Cancel());
         var imageLayout=new ExplorerSplit("SearchImages",Orientation.Horizontal,70,68,29);
         imageLayout.SetLayout(null);
         imageLayout.Panel1.Controls.Add(_images); imageLayout.Panel2.Controls.Add(_picture);
@@ -143,7 +136,7 @@ internal sealed class SearchRecordPane : UserControl
         _tabs.TabPages.Add(ExplorerUi.Tab("Zdroj",_source));
         _parameters=new("SearchProductParameters","Pojmenované produktové parametry",p=>p.Id,
             [new("Parametr",155,p=>p.Name),new("Hodnota",145,ParameterResult),
-             new("Jednotka",90,p=>p.Unit),new("Původní hodnota",163,p=>ParameterValues(p.Original)),
+             new("Jednotka",90,p=>p.Unit),new("Původní hodnota",163,p=>ParameterValues(p.Original,IndexedValueEvidence.Select(p.Omissions,true))),
              new("Typ",105,p=>Type(p.Type)),new("Diagnostika",164,p=>string.Join(" · ",p.Issues.Select(Diagnostic)))]);
         _parameters.MultiSelect=false;
         _parameters.CellToolTipTextNeeded+=(_,e)=>
@@ -151,18 +144,17 @@ internal sealed class SearchRecordPane : UserControl
             if(_parameters.TryItemAt(e.RowIndex,out var item))
                 e.ToolTipText=CanonicalDisplay(item.Path);
         };
-        _parameters.CellDoubleClick+=(_,e)=>
-        {
-            if(_parameters.TryItemAt(e.RowIndex,out var item)) ShowParameter(item);
-        };
+        _parameters.AddCommands(new GridCommand("Detail parametru…","SearchParameterDetail",
+            ()=>{if(HistorySection.Current(_parameters) is {} item) ShowParameter(item);},()=>HistorySection.Current(_parameters)!=null));
         _parameterPage=ExplorerUi.Tab("Parametry",_parameters);
         var bottom=ExplorerUi.Actions();
-        Action(bottom,"Zrušit čtení","SearchCancelDetail",99,()=>_readCancel?.Cancel());
+        _cancelRead=Action(bottom,"Zrušit čtení","SearchCancelDetail",99,()=>_readCancel?.Cancel());
         bottom.Controls.Add(_status);
         Controls.Add(ExplorerUi.Rows((_heading,false),(_tabs,true),(bottom,false)));
         Resize+=(_,_)=>{ var width=new Size(Math.Max(200,Width-15),0); _status.MaximumSize=width; _heading.MaximumSize=width;
             _treeNote.MaximumSize=new(Math.Max(150,Width-30),0); };
         Blank();
+        ShowRunning();
     }
 
     public void UseTheme(bool dark)
@@ -175,6 +167,7 @@ internal sealed class SearchRecordPane : UserControl
         ExplorerUi.Theme(_parameterPage,dark);
         _tree.BackColor=palette.Panel; _tree.ForeColor=palette.Text;
         _picture.BackColor=palette.Panel;
+        _history?.UseTheme(dark);
     }
 
     public void ShowRecord(IndexSearch session,SearchHit hit,string name,SemanticSchema schema,FeedLibrary library)
@@ -193,7 +186,9 @@ internal sealed class SearchRecordPane : UserControl
             token.ThrowIfCancellationRequested();
             selected=selected with {Origin=result.Item3};
             _selection=selected;
-            if(_history!=null) _history.Enabled=HistoryKey(selected)!=null;
+            if(_history!=null && HistoryKey(selected) is Guid key)
+                _history.SetProduct(new(selected.Record.Identity.FeedId,key,ct=>selected.Session.ReadHistoryRecordKey(selected.Record,key,ct),selected.Library));
+            else _history?.SetProduct(null,"Záznam nemá namapovaný EAN / GTIN, historii produktu nelze načíst.");
             _detail=result.Item1;
             _values=result.Item2;
             var fragment=SearchPresentation.Fragment(_detail);
@@ -202,7 +197,7 @@ internal sealed class SearchRecordPane : UserControl
             _parameters.SetRows(result.Item4?.Values??[]);
             if(result.Item4!=null && !_tabs.TabPages.Contains(_parameterPage)) _tabs.TabPages.Add(_parameterPage);
             PresentSource(selected,result.Item1);
-            _status.Text=result.Item2.More?"Zobrazená stránka hodnot. Další lze načíst pod tabulkou.":"";
+            _status.Text=result.Item2.More?"Další hodnoty se načtou při posunu.":"";
         });
     }
 
@@ -223,7 +218,7 @@ internal sealed class SearchRecordPane : UserControl
     {
         _stopping=true;
         _zoom?.Close();
-        return Clear();
+        return Task.WhenAll(Clear(),_history?.StopAsync()??Task.CompletedTask);
     }
 
     private void Blank()
@@ -236,15 +231,14 @@ internal sealed class SearchRecordPane : UserControl
         _treeNote.Text="";
         _xmlNote.Text="Rekonstruovaný výřez indexu";
         _xml.Clear(); _source.Clear(); _tree.Nodes.Clear(); _images.Items.Clear();
-        _more.Enabled=false;
-        if(_history!=null) _history.Enabled=false;
+        _history?.SetProduct(null);
     }
 
-    private static string ParameterValues(string[] values) => values.Length==0?"— chybí":
-        string.Join(" · ",values.Select(v=>v.Length==0?"(prázdná)":v));
+    private static string ParameterValues(string[] values,IndexedOmission[]? omissions=null) =>
+        IndexedValuePresentation.Display(values,omissions);
 
-    private static string ParameterResult(ProductParameterValue item) => item.Interpreted.Length>0
-        ? ParameterValues(item.Interpreted) : item.Original.Length==0 ? "— chybí" :
+    private static string ParameterResult(ProductParameterValue item) => item.Interpreted.Length>0 || item.Omissions is {Length:>0}
+        ? ParameterValues(item.Interpreted,item.Omissions) : item.Original.Length==0 ? "— chybí" :
             item.Issues.Any(i=>i!="ParameterUnitUnverified") ? "— bez výsledku" : "— prázdná, vynechána";
 
     private void ShowParameter(ProductParameterValue item)
@@ -254,7 +248,7 @@ internal sealed class SearchRecordPane : UserControl
         text.ReadOnly=true;
         text.Dock=DockStyle.Fill;
         text.Text=CanonicalDisplay(item.Path)+Environment.NewLine+
-            "Původní hodnota · "+ParameterValues(item.Original)+Environment.NewLine+
+            "Původní hodnota · "+ParameterValues(item.Original,IndexedValueEvidence.Select(item.Omissions,true))+Environment.NewLine+
             "Výsledek · "+ParameterResult(item)+" "+item.Unit+Environment.NewLine+
             string.Join(Environment.NewLine,item.Issues.Select(Diagnostic)
                 .Concat(item.UnitValues?.Select(UnitPresentation.Explain)??[]));
@@ -274,22 +268,6 @@ internal sealed class SearchRecordPane : UserControl
         return field.Id;
     }
 
-    private void OpenHistory()
-    {
-        if(_openHistory==null || _selection is not {} selected || HistoryKey(selected) is not Guid id) return;
-        Run(async token=>
-        {
-            var value=await Task.Run(()=>selected.Session.ReadHistoryRecordKey(selected.Record,id,token),token);
-            token.ThrowIfCancellationRequested();
-            if(value==null) {_status.Text="Záznam nemá jednoznačný původní GTIN. V historii lze zadat klíč ručně.";return;}
-            BeginInvoke(()=>
-            {
-                if(!_stopping && _selection?.Record==selected.Record)
-                    _openHistory(new(selected.Record.Identity.FeedId,id,value));
-            });
-        });
-    }
-
     private void Run(Func<CancellationToken,Task> action)
     {
         if(_stopping || _lifetime.IsCancellationRequested) return;
@@ -298,10 +276,12 @@ internal sealed class SearchRecordPane : UserControl
         _readCancel?.Cancel();
         var stop=CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
         _readCancel=stop;
+        ShowRunning();
         _work=Work();
         async Task Work()
         {
-            try { await prior; stop.Token.ThrowIfCancellationRequested(); await action(stop.Token); }
+            bool done=false;
+            try { await prior; stop.Token.ThrowIfCancellationRequested(); await action(stop.Token); done=true; }
             catch(OperationCanceledException) { if(Current()) _status.Text="Čtení bylo zrušeno."; }
             catch(InvalidOperationException error) { if(Current()) _status.Text=error.Message=="SearchExpiredRepeatSearch"?SearchPresentation.Error(error):error.Message; }
             catch(Exception error) { if(Current()) _status.Text=SearchPresentation.Error(error); }
@@ -309,26 +289,32 @@ internal sealed class SearchRecordPane : UserControl
             {
                 if(ReferenceEquals(_readCancel,stop)) _readCancel=null;
                 stop.Dispose();
+                ShowRunning();
+                // Po chybě nebo zrušení se další hodnoty samy znovu nenačítají.
+                if(done && Current()) GridPaging.Check(_fields);
             }
             bool Current()=>!_stopping && !IsDisposed && _version==version;
         }
     }
 
+    /// <summary>Připojí další stránku hodnot; načtené hodnoty se zobrazí jako jeden celek.</summary>
     private void NextValues()
     {
-        if(_selection is not { } selected || _values is not {More:true} page || page.Rows.Count==0) return;
+        if(_readCancel!=null || _selection is not { } selected || _values is not {More:true} page || page.Rows.Count==0) return;
         long after=page.Rows[^1].Id;
+        long version=_version;
         Run(async token=>
         {
             var values=await Task.Run(()=>selected.Session.RecordValues(selected.Record,after,cancellation:token),token);
             token.ThrowIfCancellationRequested();
-            _values=values;
-            PresentValues(selected,values,first:false);
-            _status.Text=values.More?"Další stránka indexovaných hodnot je dostupná.":"Poslední stránka indexovaných hodnot.";
+            if(_version!=version || !ReferenceEquals(_values,page)) return;
+            _values=new SearchValuePage([..page.Rows,..values.Rows],values.More) {Omissions=page.Omissions};
+            PresentValues(selected,_values,keepView:true);
+            _status.Text=values.More?"Další hodnoty se načtou při posunu.":"Načteny všechny indexované hodnoty.";
         });
     }
 
-    private void PresentValues(BoundRecord selected,SearchValuePage page,bool first=true)
+    private void PresentValues(BoundRecord selected,SearchValuePage page,bool keepView=false)
     {
         var schema=selected.Schema.Fields.ToDictionary(f=>f.Id);
         var groups=selected.Schema.Groups.ToDictionary(g=>g.Id);
@@ -344,8 +330,7 @@ internal sealed class SearchRecordPane : UserControl
             string label=binding?.Name??field?.Name??SearchPresentation.ExpandedPath(fieldValues.First().Path);
             var originals=fieldValues.Where(v=>!v.Interpreted).ToArray();
             var interpreted=fieldValues.Where(v=>v.Interpreted).ToArray();
-            bool boundary=(!first && fieldValues.Key==page.Rows[0].Field) ||
-                (page.More && fieldValues.Key==page.Rows[^1].Field);
+            bool boundary=page.More && fieldValues.Key==page.Rows[^1].Field;
             if(binding?.Normalization!=null && !boundary && originals.Length==interpreted.Length && originals.Length>0 &&
                 originals.All(v=>v.Unit!=null) && interpreted.All(v=>v.Unit?.Conversion!=null))
             {
@@ -368,9 +353,16 @@ internal sealed class SearchRecordPane : UserControl
             foreach(var value in originals) Add(field,label,value,null,boundary?"Část původní množiny":"Původní množina");
             foreach(var value in interpreted) Add(field,label,null,value,boundary?"Část interpretované množiny":"Interpretovaná množina");
         }
-        if(first)
         {
             var present=page.Rows.Select(v=>v.Field).ToHashSet();
+            foreach(var omitted in page.Omissions.Where(o=>o.Field==o.Owner))
+            {
+                present.Add(omitted.Field);
+                var field=schema.GetValueOrDefault(omitted.Field);
+                foreach(var item in omitted.Evidence)
+                    Add(field,map.GetValueOrDefault(omitted.Field)?.Name??field?.Name??omitted.Field.ToString(),null,null,
+                        "Překročen limit vazby",item);
+            }
             foreach(var binding in map.Values.Where(b=>!present.Contains(b.FieldId)))
             {
                 var indexed=selected.Origin?.Definition.Fields;
@@ -379,14 +371,21 @@ internal sealed class SearchRecordPane : UserControl
                 Add(schema.GetValueOrDefault(binding.FieldId),binding.Name,null,null,status);
             }
         }
+        // Po dočtení zůstane zachované místo, kde uživatel v tabulce je.
+        int firstShown=_fields.FirstDisplayedScrollingRowIndex;
+        var cell=_fields.CurrentCell is {} active?(Row:active.RowIndex,Column:active.ColumnIndex):(Row:-1,Column:-1);
         _fields.SetRows(rows.OrderBy(r=>r.Group).ThenBy(r=>r.Order).Select(r=>r.Row).ToArray());
-        if(_fields.TryItemAt(0,out var top)) _fields.CurrentCell=_fields[top.Original==null && top.Interpreted!=null?3:2,0];
-        _more.Enabled=page.More;
+        if(keepView && cell.Row>=0 && _fields.RowCount>0)
+        {
+            _fields.CurrentCell=_fields[cell.Column,Math.Min(cell.Row,_fields.RowCount-1)];
+            if(firstShown>=0) _fields.FirstDisplayedScrollingRowIndex=Math.Min(firstShown,_fields.RowCount-1);
+        }
+        else if(_fields.TryItemAt(0,out var top)) _fields.CurrentCell=_fields[top.Original==null && top.Interpreted!=null?3:2,0];
         var photos=page.Rows.Where(v=>v.Interpreted && v.Field is Guid id && schema.TryGetValue(id,out var f) &&
                 f.Category=="image" && f.Key is "image" or "gallery" && v.Text!=null)
             .Select(v=>(Value:v.Text!,Field:schema[v.Field!.Value])).OrderBy(v=>v.Field.Key=="image"?0:1)
             .DistinctBy(v=>v.Value,StringComparer.Ordinal);
-        if(first) _images.Items.Clear();
+        if(!keepView) _images.Items.Clear();
         var known=_images.Items.OfType<Picture>().Select(p=>p.Original).ToHashSet(StringComparer.Ordinal);
         foreach(var item in photos)
         {
@@ -397,7 +396,7 @@ internal sealed class SearchRecordPane : UserControl
         }
         if(_images.Items.Count>0 && _images.SelectedIndex<0) _images.SelectedIndex=0;
 
-        void Add(SemanticField? field,string label,SearchValue? original,SearchValue? interpreted,string status)
+        void Add(SemanticField? field,string label,SearchValue? original,SearchValue? interpreted,string status,IndexedOmission? omission=null)
         {
             var group=field!=null?groups.GetValueOrDefault(field.Group):null;
             string name=label+(field?.Archived==true?" · archivováno":"");
@@ -416,15 +415,16 @@ internal sealed class SearchRecordPane : UserControl
                 ?"Historická pole":"Původní struktura");
             rows.Add((group?.Order??int.MaxValue,field?.Order??int.MaxValue,
                 new(Guid.NewGuid(),section,name,original,interpreted,proof!=null?UnitPresentation.Symbol(proof.TargetUnit):
-                    interpreted!=null && field?.Unit.Length>0?"Cíl pole · "+field.Unit:"",status)));
+                    interpreted!=null && field?.Unit.Length>0?"Cíl pole · "+field.Unit:"",status,omission)));
         }
     }
 
-    private static string FormatValue(SearchValue? value) => value switch
+    private static string FormatValue(SearchValue? value,IndexedOmission? omission=null,bool raw=false) => omission?.AppliesTo(raw)==true
+        ? IndexedValuePresentation.Omission(omission) : value switch
     {
         null => "",
         {Omitted:true} => "[Výřez vynechán]",
-        {Text:""} => "[Prázdná hodnota]",
+        {Text:""} => IndexedValuePresentation.Display([""]),
         _ => value.Text??""
     };
 
@@ -492,16 +492,23 @@ internal sealed class SearchRecordPane : UserControl
         var g=selected.Hit.Identity;
         var feed=selected.Library.Feeds.FirstOrDefault(f=>f.Id==g.FeedId);
         var groups=selected.Library.Groups.Where(gr=>feed?.Groups.Contains(gr.Id)==true).Select(gr=>gr.Name);
+        // Nahoře čitelný původ záznamu; identifikátory a hash jsou pod „Podrobnosti“ pro dohledání a podporu.
         _source.Text=string.Join(Environment.NewLine,
         [
-            $"Feed · {selected.Name}", $"Skupiny · {string.Join(", ",groups)}",
-            $"Akvizice · {g.AcquisitionId?.ToString()??"—"}", $"Získáno · {FeedText.Date(selected.Origin?.Acquired)}",
-            $"SHA-256 · {g.Hash}", $"Generace · {g.GenerationId}", $"Režim · {selected.Origin?.Definition.Mode}",
-            $"Mapování · {(selected.Origin?.Revision is { } r?$"r{r.Number} · {g.RevisionId}":"—")}",
-            $"Záznam · ordinal {detail.Ordinal} · výskyt {detail.Occurrence}", $"Cesta · {SearchPresentation.ExpandedPath(detail.Path)}",
-            $"Nalezené pole · {(selected.Hit.Field is Guid field ? selected.Origin?.Revision?.Plan.Fields.FirstOrDefault(f=>f.FieldId==field)?.Name??field.ToString() : "—")}",
+            $"Feed · {selected.Name}", $"Skupiny · {(groups.Any()?string.Join(", ",groups):"—")}",
+            $"Získáno · {FeedText.Date(selected.Origin?.Acquired)}",
+            $"Data · {(feed?.ActiveGeneration==g.GenerationId?"aktuální":"starší stažení")}",
+            $"Mapování · {(selected.Origin?.Revision is { } r?$"revize r{r.Number}":"bez mapování")}",
+            $"Záznam · výskyt {detail.Occurrence:N0}", $"Cesta · {SearchPresentation.ExpandedPath(detail.Path)}",
+            $"Nalezené pole · {(selected.Hit.Field is Guid field ? selected.Origin?.Revision?.Plan.Fields.FirstOrDefault(f=>f.FieldId==field)?.Name??"—" : "—")}",
             $"Nalezená cesta · {SearchPresentation.ExpandedPath(selected.Hit.Path)}",
-            $"Stav při načtení · {(feed?.ActiveGeneration==g.GenerationId?"Aktivní generace":"Historická generace")}"
+            "",
+            "Podrobnosti",
+            $"Režim indexu · {(selected.Origin?.Definition.Mode is { } mode?FeedText.Index(mode):"—")}",
+            $"Pořadí v indexu · {detail.Ordinal:N0}",
+            $"Akvizice · {g.AcquisitionId?.ToString()??"—"}", $"Generace · {g.GenerationId}",
+            $"Revize mapování · {g.RevisionId?.ToString()??"—"}", $"SHA-256 · {g.Hash}",
+            $"Nalezené pole (ID) · {(selected.Hit.Field is Guid id?id.ToString():"—")}"
         ]);
     }
 
@@ -554,7 +561,7 @@ internal sealed class SearchRecordPane : UserControl
             },token,SearchPresentation.Error);
             token.ThrowIfCancellationRequested();
             PresentXml(fragment,"Rekonstrukce z původního snapshotu");
-            _status.Text="Načten výskyt z připnuté generace.";
+            _status.Text="Výskyt je načtený ze stejného stažení feedu.";
         });
     }
 
@@ -601,6 +608,7 @@ internal sealed class SearchRecordPane : UserControl
         long version=_imageVersion;
         var stop=CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
         _imageCancel=stop;
+        ShowRunning();
         _status.Text="Načítám vybraný obrázek…";
         _imageWork=Load(previous);
         async Task Load(Task prior)
@@ -622,9 +630,18 @@ internal sealed class SearchRecordPane : UserControl
                 bitmap?.Dispose();
                 if(ReferenceEquals(_imageCancel,stop)) _imageCancel=null;
                 stop.Dispose();
+                ShowRunning();
             }
             bool Current()=>!_stopping && !IsDisposed && version==_imageVersion;
         }
+    }
+
+    /// <summary>Zrušení čtení a obrázku je vidět jen během běhu.</summary>
+    private void ShowRunning()
+    {
+        if(IsDisposed) return;
+        ExplorerUi.Running(_cancelRead,_readCancel!=null);
+        ExplorerUi.Running(_cancelImage,_imageCancel!=null);
     }
 
     private void ClearImage()

@@ -5,7 +5,11 @@ using RadimHub.XmlProcessing;
 namespace RadimHub.XmlFeeds;
 
 internal sealed record IndexPacket(int Size,IndexPath? Path=null,ExtractedRecord? Record=null,PathStatistics? Statistics=null);
-internal sealed record VerifiedIndex(IndexFooter Footer,long WireBytes,long Frames);
+internal sealed record VerifiedIndex(IndexFooter Footer,long WireBytes,long Frames)
+{
+    /// <summary>Největší délky hodnot cest snapshotu ověřené při příjmu.</summary>
+    public IReadOnlyList<PathValueLength> ValueLengths {get;init;}=[];
+}
 
 public sealed partial class WorkerClient
 {
@@ -88,11 +92,13 @@ public sealed partial class WorkerClient
             Check(identity.AsSpan().SequenceEqual(header.AsSpan(0,20)));
             var wire=new MappingWire(pipe,request.OutputBytes,request.Frames,MappingWire.Statistics);
             var paths=new List<NodePath>();
+            var statistics=new List<NodePath>();
             var ids=new Dictionary<string,int>(StringComparer.Ordinal);
             var totals=new Dictionary<int,long>();
+            var overflow=new OverflowTotals();
             var seen=new HashSet<int>();
             var selected=request.Paths.ToHashSet();
-            long records=0,values=0,nodes=0,progress=0,pathBytes=0,expectedRecords=0;
+            long records=0,values=0,omissions=0,nodes=0,progress=0,pathBytes=0,expectedRecords=0;
             var fields=request.Plan?.Fields.Where(f=>request.Fields==null || request.Fields.Contains(f.FieldId)).ToArray()??[];
             while(true)
             {
@@ -129,9 +135,11 @@ public sealed partial class WorkerClient
                         {
                             var f=row.Fields[i];
                             Check(f!=null && ValidMappedValue(fields[i],f) && f.Issues.Length==0);
+                            overflow.Add(f!);
+                            omissions+=IndexExtraction.CountOmittedValues(f!);
                             values=checked(values+IndexExtraction.CountIndexValues(f!));
                         }
-                        Check(values<=request.Values);
+                        Check(values<=request.Values-omissions);
                         packet=new(data.Length,Record:row);
                         break;
                     case MappingWire.Statistics:
@@ -147,6 +155,7 @@ public sealed partial class WorkerClient
                         Check(totals.GetValueOrDefault(id)==(recordPath?stats.Occurrences:0));
                         if (recordPath) expectedRecords+=stats.Occurrences;
                         nodes=checked(nodes+stats.Occurrences);
+                        statistics.Add(stats.Path);
                         packet=new(data.Length,Statistics:stats);
                         break;
                     case MappingWire.Progress:
@@ -155,6 +164,12 @@ public sealed partial class WorkerClient
                         live.ReportParsed(progress=next);
                         continue;
                     case MappingWire.Failure:
+                        if (data.Length>0 && data[0]=='{')
+                        {
+                            var failure=MappingWire.Decode<OverflowFailure>(data);
+                            Check(ValidOverflowFailure(request.Plan,failure,records+1));
+                            throw new MappedValueOverflowException(failure);
+                        }
                         if (data.Length>0 && data[0]=='[')
                         {
                             var issues=MappingWire.Decode<FieldIssue[]>(data);
@@ -172,9 +187,11 @@ public sealed partial class WorkerClient
                         Check(end.Hash==request.Hash && end.Bytes>=Math.Max(1,progress) && end.Bytes<=maximum &&
                             paths.Count>0 && end.Paths==paths.Count && seen.Count==paths.Count &&
                             end.Nodes==nodes && nodes<=100_000_000 && end.Records==records && records>0 &&
-                            expectedRecords==records && end.Values==values && end.WorkerPeakBytes>0 &&
+                            expectedRecords==records && end.Values==values && end.WorkerPeakBytes>0 && ValidOverflowTotals(overflow,end.Overflow) &&
                             await pipe.ReadAsync(identity.AsMemory(0,1),idle.Token).ConfigureAwait(false)==0);
-                        Result=new(end,wire.Transferred,wire.Frames);
+                        var lengths=end.ValueLengths?.Verify(statistics);
+                        Check(lengths!=null);
+                        Result=new(end with {ValueLengths=null},wire.Transferred,wire.Frames){ValueLengths=lengths!};
                         return new(end.Hash,end.Bytes,nodes,end.Paths);
                     default: throw new InvalidDataException("IndexProtocol");
                 }

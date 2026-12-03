@@ -14,7 +14,7 @@ public static class UpdateDiagnostics
         "CanceledOrDeadline" or "Interrupted" or "WriterBusy" or "AuditPending" or "CandidateMissing" or
         "TransferDiskBudget" or "IndexDiskBudget" or "DiskBudget" or "MaintenanceDiskBudget" or "AuditStorageFull" or
         "StorageFull" or "HttpUnavailable" or "IO" or "Inactive" or "NoSource" or "AutomaticDisabled" or
-        "MappedRecordLimit" or "MappedValueLimit" or "MappedFieldLimit" or "MappedAttributeLimit" or
+        "MappedRecordLimit" or "MappedValueLimit" or "MappedFieldLimit" or "MappedAttributeLimit" or FeedCatalog.ValuesOmitted or "MappingOverflowPolicy" or
         "SubtreeBudget" or "OutputBudget" or "InputBudget" or "IndexValueLimit" or "IndexRecordLimit" or
         "IndexCountLimit" or "InvalidRecordKey" or "ConfirmedMappingRequired" or "ProductParameterStorageBudget" or
         "SnapshotMismatch" or "SnapshotCorrupt" or "SnapshotOwnershipChanged" or "IndexIntegrity" or

@@ -156,9 +156,10 @@ public static partial class StartupHook
             await DriveModal(_screen, "MappingOpenEditor", "MappingEditor", async editor =>
             {
                 await Until(() => Grid(editor, "MappingTargets").RowCount == 40, "defaults before visiting schema management");
-                await Until(() => Find<Button>(editor, "MappingAnalyze").Enabled, "snapshot ready");
-                Click(editor, "MappingAnalyze");
-                await Until(() => Find<ComboBox>(editor, "MappingRecordCandidates").Items.Count > 0, "record candidates");
+                // Snapshot bez profilu se analyzuje sám, bez samostatného tlačítka.
+                await Until(() => Find<ComboBox>(editor, "MappingRecordCandidates").Items.Count > 0, "record candidates after automatic analysis");
+                Check(Find<ComboBox>(editor, "MappingSnapshot").Text.StartsWith("Nejnovější · ", StringComparison.Ordinal) &&
+                    !Find<Button>(editor, "MappingAnalyze").Visible, "latest snapshot analysed automatically");
                 Choose(Find<ComboBox>(editor, "MappingRecordCandidates"), "/catalog/product");
                 SelectTab(editor, "MappingSourceTabs", "Návrhy vazeb");
                 await Until(() => HasRow(Grid(editor, "MappingSuggestions"), 0, "EAN / GTIN"), "EAN alias in first editor");
@@ -235,6 +236,17 @@ public static partial class StartupHook
                 Click(editor,"MappingRunPreview");
                 await Until(()=>HasRow(Grid(editor,"MappingPreviewRows"),1,"Napětí") &&
                     HasRow(Grid(editor,"MappingPreviewRows"),1,"Kapacita"),"both parameters appear in the preview");
+                SelectTab(editor,"MappingSourceTabs","Návrhy vazeb");
+                var confident=Find<Button>(editor,"MappingAcceptConfident");
+                await Until(()=>confident.Enabled,"confident suggestions offered");
+                int offered=int.Parse(confident.Text[(confident.Text.IndexOf('(')+1)..confident.Text.IndexOf(')')]);
+                int Bound()=>targets.Rows.Cast<DataGridViewRow>().Count(r=>r.Cells[3].Value?.ToString() is { Length: > 0 } s && s!="—");
+                int boundBefore=Bound();
+                await Capture(editor,"11-jiste-navrhy");
+                Click(editor,"MappingAcceptConfident");
+                Check(offered>0 && Bound()==boundBefore+offered && !confident.Enabled && _scheduler.Catalog.Revisions(_feed).Count==0,
+                    "confident suggestions accepted at once into the unsaved draft");
+                SelectTab(editor,"MappingSourceTabs","Strom XML");
                 Choose(modes,"Struktura");
                 var discard = Answer("Zavřít editor", 6);
                 Click(editor, "MappingCloseEditor");
@@ -385,13 +397,13 @@ public static partial class StartupHook
                     await Capture(form, "06-puvodni-a-namapovane-hodnoty");
                     Click(form, "MappingPreviewDetailClose");
                 });
-                var approval = Answer("Potvrzení mapování", 6);
-                Click(editor, "MappingConfirm");
-                await approval;
+                Click(editor, "MappingUseWithoutIndex");
                 await Until(() => _scheduler.Catalog.Revisions(_feed).Any(r => r.Confirmed != null), "confirmed revision");
                 var signed = _scheduler.Catalog.Revisions(_feed).Single(r => r.Confirmed != null);
                 Check(_scheduler.Catalog.ReadMappingKeys(signed.RevisionId).Length == 2, "ordered composite key persists");
-                Check(_scheduler.Catalog.GetUpdatePolicy(_feed).Definition.Mode == IndexMode.Structural, "no implicit activation");
+                await Until(() => _scheduler.Catalog.GetUpdatePolicy(_feed).Definition is { Mode: IndexMode.Semantic } d &&
+                    d.RevisionId == signed.RevisionId, "saving without indexing selects the revision for the next update");
+                Check(_scheduler.Catalog.ActiveGeneration(_feed) == null, "saving without indexing builds no index");
                 Click(editor, "MappingCloseEditor");
             });
             await Until(() => HasRow(Grid(_screen, "MappingFeeds"), 2, "Potvrzeno"), "profiles after confirmation");
@@ -444,9 +456,12 @@ public static partial class StartupHook
             await Acquire();
             await DriveModal(_screen, "MappingOpenEditor", "MappingEditor", async editor =>
             {
-                await Ready(editor, expectProfile: false);
-                Click(editor, "MappingAnalyze");
                 await Ready(editor, expectProfile: true);
+                // Název je součást klíče, proto jeho chybějící cesta v novém snapshotu zůstává chybou.
+                Check(HasRow(Grid(editor, "MappingTargets"), 0, "Chybí ve snapshotu") &&
+                    Descendants(editor).OfType<Label>().Any(l => l.Text.Contains("povinné pole chybí ve snapshotu", StringComparison.Ordinal)),
+                    "key field absent from the snapshot stays blocking");
+                Check(!Find<Button>(editor, "MappingConfirm").Enabled, "indexing is not offered while a key field is missing");
                 SelectTab(editor, "MappingResults", "Strukturální změny");
                 Click(editor, "MappingCompareStructures");
                 var changes = Grid(editor, "MappingStructuralChanges");
@@ -609,6 +624,41 @@ public static partial class StartupHook
             string fileName = name + ".png";
             bitmap.Save(Path.Combine(directory, fileName), ImageFormat.Png);
             Images.Add(fileName);
+        }
+
+        /// <summary>Otevře kontextovou nabídku tabulky u aktuální buňky a uloží snímek okna i s nabídkou.</summary>
+        private async Task CaptureMenu(Form window, DataGridView grid, string name)
+        {
+            var menu = grid.ContextMenuStrip!;
+            var cell = grid.CurrentCell is { } current ? grid.GetCellDisplayRectangle(current.ColumnIndex, current.RowIndex, false) : Rectangle.Empty;
+            menu.Show(grid, new Point(cell.Left + 24, cell.Bottom - 4));
+            try
+            {
+                window.Refresh();
+                await Task.Delay(180);
+                string directory = Path.Combine(output, "screenshots");
+                Directory.CreateDirectory(directory);
+                using var bitmap = new Bitmap(window.ClientSize.Width, window.ClientSize.Height);
+                using (var graphics = Graphics.FromImage(bitmap))
+                {
+                    nint dc = graphics.GetHdc();
+                    try { Check(PrintWindow(window.Handle, dc, 3), "print window under menu " + name); }
+                    finally { graphics.ReleaseHdc(dc); }
+                }
+                using var popup = new Bitmap(menu.Width, menu.Height);
+                using (var graphics = Graphics.FromImage(popup))
+                {
+                    nint dc = graphics.GetHdc();
+                    try { Check(PrintWindow(menu.Handle, dc, 2), "print context menu " + name); }
+                    finally { graphics.ReleaseHdc(dc); }
+                }
+                using (var graphics = Graphics.FromImage(bitmap))
+                    graphics.DrawImage(popup, window.PointToClient(menu.Bounds.Location));
+                string fileName = name + ".png";
+                bitmap.Save(Path.Combine(directory, fileName), ImageFormat.Png);
+                Images.Add(fileName);
+            }
+            finally { menu.Close(); }
         }
     }
 }

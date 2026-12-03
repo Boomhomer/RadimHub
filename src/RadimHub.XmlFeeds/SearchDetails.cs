@@ -26,7 +26,10 @@ public sealed record SearchValue(SearchRecord Record, long Id, Guid? Field, bool
             _=>SearchNormalizationStatus.Unproven
         };
 }
-public sealed record SearchValuePage(IReadOnlyList<SearchValue> Rows, bool More);
+public sealed record SearchValuePage(IReadOnlyList<SearchValue> Rows, bool More)
+{
+    public IReadOnlyList<SearchFieldOmission> Omissions { get; init; }=[];
+}
 public sealed record SearchOrigin(GenerationIdentity Identity, IndexDefinition Definition, MappingRevision? Revision, DateTimeOffset? Acquired);
 public sealed record SearchFieldAvailability(Guid Id,string Name,string? Category,Interpretation Type,bool Indexed);
 
@@ -75,7 +78,7 @@ public sealed partial class IndexSearch
                 rows.IsDBNull(7)?null:rows.GetDateTimeOffset(7));
     });
 
-    /// <summary>A bounded projection for one visible page. Returns the first interpreted value per requested field.</summary>
+    /// <summary>A bounded projection for one visible page. Includes retained occurrences for incomplete fields.</summary>
     public SearchValuePage Project(IReadOnlyList<SearchRecord> records, IReadOnlyList<Guid> fields, CancellationToken cancellation=default)
     {
         if (records.Count>100 || fields.Count>16) throw new ArgumentOutOfRangeException(nameof(records));
@@ -83,27 +86,85 @@ public sealed partial class IndexSearch
         return ReadValues(records.Distinct().ToArray(),fields.ToArray(),0,1600,1<<20,cancellation);
     }
 
-    public SearchValuePage RecordValues(SearchRecord record,long after=0,int limit=128,CancellationToken cancellation=default)
+    /// <summary>The first page includes omission evidence unless the caller has loaded it in a batch.</summary>
+    public SearchValuePage RecordValues(SearchRecord record,long after=0,int limit=128,CancellationToken cancellation=default,
+        bool includeOmissions=true)
     {
         if (after<0 || limit is <1 or >256) throw new ArgumentOutOfRangeException(nameof(limit));
-        return ReadValues([record],null,after,limit,1<<20,cancellation);
+        return ReadValues([record],null,after,limit,1<<20,cancellation,includeOmissions && after==0);
     }
 
-    private SearchValuePage ReadValues(SearchRecord[] records,Guid[]? fields,long after,int limit,int bytes,CancellationToken cancellation)
+    public IReadOnlyList<SearchFieldOmission> ValueOmissions(IReadOnlyList<SearchRecord> records,CancellationToken cancellation=default) =>
+        ValueOmissions(records,false,cancellation);
+
+    internal IReadOnlyList<SearchFieldOmission> ValueOmissions(IReadOnlyList<SearchRecord> records,bool includeParameterPaths,
+        CancellationToken cancellation)
+    {
+        if(records.Count>100) throw new ArgumentOutOfRangeException(nameof(records));
+        var selected=records.Distinct().ToArray();
+        ValidateRecords(selected);
+        return Read(null,cancellation,(s,ct)=>ReadSearchOmissions(s,selected,FeedCatalog.Pack(selected),null,ct,includeParameterPaths));
+    }
+
+    private SearchFieldOmission[] ReadSearchOmissions(Session s,SearchRecord[] records,string requested,string? selected,CancellationToken ct,
+        bool includeParameterPaths=false)
+    {
+        var omissions=ReadOmissions(s,"""
+            WITH chosen AS MATERIALIZED (
+                SELECT CAST(q.key AS INTEGER) AS ordinal,r.bodyG,r.bodyOrdinal,d.revision
+                FROM json_each($p1) q JOIN FeedGenerations d ON d.id=json_extract(q.value,'$.Identity.GenerationId')
+                JOIN GenerationPins pin ON pin.g=d.g AND pin.session=$p0
+                JOIN Records r ON r.g=d.g AND r.ordinal=json_extract(q.value,'$.Ordinal')
+            )
+            """,selected,ct,session,requested).SelectMany(r=>r.Value.Select(field=>
+                new SearchFieldOmission(records[(int)r.Key],field.Field,field.Owner,field.Evidence))).ToArray();
+        if(!includeParameterPaths) return omissions;
+        var revisions=omissions.Where(o=>o.Field!=o.Owner).Select(o=>o.Record.Identity.RevisionId).OfType<Guid>().Distinct().ToArray();
+        if(revisions.Length==0) return omissions;
+
+        using var command=s.Command("SELECT id,definition FROM MappingRevisions WHERE id IN (SELECT value FROM json_each($p0))",
+            FeedCatalog.Pack(revisions));
+        using var rows=command.ExecuteReader();
+        var paths=new Dictionary<Guid,IReadOnlyDictionary<Guid,string>>();
+        while(rows.Read())
+        {
+            ct.ThrowIfCancellationRequested();
+            var revision=System.Text.Json.JsonSerializer.Deserialize<MappingRevision>(rows.GetString(1))!;
+            paths.Add(rows.GetGuid(0),MappingRules.ParameterPaths(revision.Plan));
+        }
+        return omissions.Select(o=>o.Field!=o.Owner && o.Record.Identity.RevisionId is Guid revision &&
+            paths.TryGetValue(revision,out var bindingPaths)?o with {ParameterPath=bindingPaths.GetValueOrDefault(o.Field)}:o).ToArray();
+    }
+
+    private void ValidateRecords(SearchRecord[] records)
     {
         var generations=Generations.ToHashSet();
-        if (records.Any(r=>!generations.Contains(r.Identity) || r.Ordinal<1)) throw new KeyNotFoundException("DetailMissingRepeatSearch");
+        if(records.Any(r=>!generations.Contains(r.Identity) || r.Ordinal<1)) throw new KeyNotFoundException("DetailMissingRepeatSearch");
+    }
+
+    private SearchValuePage ReadValues(SearchRecord[] records,Guid[]? fields,long after,int limit,int bytes,CancellationToken cancellation,
+        bool includeOmissions=true)
+    {
+        ValidateRecords(records);
         return Read(null,cancellation,(s,ct) =>
         {
-            // Projection seeks the first indexed value for each requested field in the selected body.
+            string requested=FeedCatalog.Pack(records);
+            string? selected=fields==null?null:FeedCatalog.Pack(fields);
+            var omissions=includeOmissions?ReadSearchOmissions(s,records,requested,selected,ct):[];
+            // Keep the first-value projection for complete fields and prioritize it within the page budget.
             string select=fields==null
                 ? "JOIN IndexedValues v ON v.g=r.bodyG AND v.ordinal=r.bodyOrdinal AND v.id>$p2 AND v.parameter=0"
                 : """
                   CROSS JOIN json_each($p3) field
-                  JOIN IndexedValues v ON v.id=(SELECT min(x.id) FROM IndexedValues x
+                  JOIN IndexedValues first ON first.id=(SELECT min(x.id) FROM IndexedValues x
                       WHERE x.g=r.bodyG AND x.ordinal=r.bodyOrdinal AND x.field=field.value AND x.interpreted=1 AND x.parameter=0)
+                  JOIN IndexedValues v INDEXED BY ValueRecord ON v.g=r.bodyG AND v.ordinal=r.bodyOrdinal
+                      AND v.field=first.field AND v.interpreted=1 AND v.parameter=0
+                      AND (v.id=first.id OR EXISTS(SELECT 1 FROM IndexOmittedValues o
+                          WHERE o.g=r.bodyG AND o.ordinal=r.bodyOrdinal AND o.field=first.field))
                   """;
             string units=fields==null?"v.unit,coalesce(length(CAST(v.unit AS BLOB)),0),0":"NULL,0,v.unit IS NOT NULL";
+            string order=fields==null?"q.key,v.id":"v.id<>first.id,q.key,v.id";
             using var c=s.Command($"""
                 SELECT q.key,v.id,v.field,v.interpreted,p.canonical,v.text,
                     length(CAST(p.canonical AS BLOB)),length(CAST(v.text AS BLOB)),{units}
@@ -111,15 +172,15 @@ public sealed partial class IndexSearch
                 JOIN GenerationPins pin ON pin.g=d.g AND pin.session=$p0
                 JOIN Records r ON r.g=d.g AND r.ordinal=json_extract(q.value,'$.Ordinal')
                 {select} JOIN StructurePaths p ON p.g=v.g AND p.path=v.path
-                ORDER BY q.key,v.id LIMIT $p4
-                """,session,FeedCatalog.Pack(records),after,FeedCatalog.Pack(fields),limit+1);
+                ORDER BY {order} LIMIT $p4
+                """,session,requested,after,selected,limit+1);
             using var rows=c.ExecuteReader();
             var result=new List<SearchValue>();
             while(rows.Read())
             {
                 ct.ThrowIfCancellationRequested();
                 int charge=160+(int)Math.Min(1<<20,2*(rows.GetInt64(6)+rows.GetInt64(7)+rows.GetInt64(9)));
-                if (result.Count==limit || (fields==null && charge>bytes && result.Count>0)) return new SearchValuePage(result,true);
+                if (result.Count==limit || (fields==null && charge>bytes && result.Count>0)) return new SearchValuePage(result,true) {Omissions=omissions};
                 bool omitted=charge>bytes || (fields!=null && rows.GetInt64(7)>8192);
                 bytes=Math.Max(0,bytes-(omitted?160:charge));
                 result.Add(new(records[rows.GetInt32(0)],rows.GetInt64(1),rows.IsDBNull(2)?null:rows.GetGuid(2),
@@ -129,7 +190,7 @@ public sealed partial class IndexSearch
                     UnitProvenanceOmitted=rows.GetBoolean(10)
                 });
             }
-            return new SearchValuePage(result,false);
+            return new SearchValuePage(result,false) {Omissions=omissions};
         });
     }
 }

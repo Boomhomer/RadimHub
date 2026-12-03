@@ -14,6 +14,9 @@ public sealed record ExportValue(string? Text,ExportCellType Type=ExportCellType
     string? Diagnostic=null,string? Provenance=null,string? OriginalDiagnostic=null)
 {
     public ExportParameter[]? Parameters { get; init; }
+    public RadimHub.XmlProcessing.IndexedOmission[]? Omissions { get; init; }
+    public RadimHub.XmlProcessing.IndexedOmission[]? OriginalOmissions { get; init; }
+    public bool Indexed { get; init; }
 }
 public sealed record ExportParameter(RadimHub.XmlProcessing.ProductParameterValue Value,SearchRecord? Record=null);
 public sealed record ExportRecord(string Id,IReadOnlyDictionary<string,ExportValue> Values,string? Diagnostic=null);
