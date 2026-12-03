@@ -13,7 +13,8 @@ internal sealed class SettingsProfiles : SettingsPage
     private readonly Label _state;
     private readonly List<Control> _mutations = [];
     private SettingsFamily? _family;
-    private ProfileStore<SettingsProfileData>.Draft? _draft;
+    private IProfileDraft? _draft;
+    private Control? _save;
     private bool _sync;
 
     internal SettingsProfiles(IReadOnlyList<ModuleInfo> modules, IReadOnlyList<SettingsFamily> families, SettingsWork work) : base("Profily")
@@ -32,13 +33,14 @@ internal sealed class SettingsProfiles : SettingsPage
         _editor.ScrollBars = ScrollBars.Vertical;
         _editor.Height = 66;
         _state = Note("Vyberte rodinu profilů.", "ProfileState");
-        Row(("ProfileCreate", "Vytvořit", () => Edit(store => store.Create(_name.Text, new(_editor.Text)).Id)),
+        Row(("ProfileCreate", "Vytvořit", () => Edit(library => library.Create(_name.Text, _editor.Text).Id)),
             ("ProfileRename", "Přejmenovat", () => WithSelected((store, id) => store.Rename(id, _name.Text).Id)),
             ("ProfileDuplicate", "Duplikovat", () => WithSelected((store, id) => store.Duplicate(id, _name.Text).Id)),
             ("ProfileDelete", "Odstranit", Delete));
         Row(("ProfileSave", "Uložit koncept", () => SaveDraft()), ("ProfileDefault", "Nastavit výchozí",
                 () => WithSelected((store, id) => { store.SetDefault(id); return id; })),
             ("ProfileActive", "Nastavit poslední aktivní", () => WithSelected((store, id) => { store.SetLastActive(id); return id; })));
+        _save = _mutations.Single(control => control.Name == "ProfileSave");
         _file = Field("ProfileFile", "Soubor profilu JSON");
         Row(("ProfileBrowse", "Vybrat soubor…", () => _file.Text = SettingsFiles.Choose(this, save: false) ?? _file.Text),
             ("ProfileExport", "Exportovat", () => Exchange(false)), ("ProfileImport", "Importovat", () => Exchange(true)));
@@ -65,12 +67,17 @@ internal sealed class SettingsProfiles : SettingsPage
         };
         _editor.TextChanged += (_, _) =>
         {
-            if (_sync || _draft is null) return;
-            _draft.Value = new(_editor.Text);
+            if (_sync || _draft is null || _family?.Library.CanEditContent != true) return;
+            _draft.Content = _editor.Text;
             Status();
         };
         _work.Changed += UpdateEnabled;
         if (supported.Length > 0) { module.SelectedIndex = 0; LoadFamilies(); }
+        // Modules change their profiles while the page is hidden; an unsaved central draft is kept as it is.
+        VisibleChanged += (_, _) =>
+        {
+            if (Visible && _family is not null && _draft?.IsDirty != true) Reload(_draft?.Id, preferred: _draft is null);
+        };
 
         void SelectPreviousModule()
         {
@@ -90,20 +97,29 @@ internal sealed class SettingsProfiles : SettingsPage
     private void LoadFamily()
     {
         _family = _choices.Family.SelectedItem as SettingsFamily;
+        _editor.ReadOnly = _family?.Library.CanEditContent == false;
+        UpdateEnabled();
         Reload(null, preferred: true);
     }
 
     private void Reload(Guid? id, bool preferred = false)
     {
-        var store = _family?.Store;
-        store?.Reload();
-        var selection = store?.Inspect();
+        var library = _family?.Library;
+        ProfileSelection? selection = null;
+        string? problem = null;
+        try
+        {
+            library?.Reload();
+            selection = library?.Inspect();
+        }
+        catch (Exception error) when (SettingsFiles.IsExpected(error)) { problem = "Knihovnu profilů nelze načíst. " + error.Message; }
         _choices.Profile.Items.Clear();
         if (selection is not null)
             _choices.Profile.Items.AddRange(selection.Profiles.Select(item => new ProfileChoice(item.Id, item.Name +
                 (selection.DefaultId == item.Id ? " · výchozí" : "") +
                 (selection.LastActiveId == item.Id ? " · poslední aktivní" : ""))).ToArray());
-        SelectProfile(id ?? (preferred ? selection?.PreferredId : null));
+        SelectProfile(selection is null ? null : id ?? (preferred ? selection.PreferredId : null));
+        if (problem is not null) _state.Text = problem;
     }
 
     private void SelectProfile(Guid? id)
@@ -111,19 +127,27 @@ internal sealed class SettingsProfiles : SettingsPage
         _sync = true;
         try
         {
-            var store = _family?.Store;
-            var info = store?.Inspect().Profiles.FirstOrDefault(item => item.Id == id);
-            _choices.Profile.SelectedItem = _choices.Profile.Items.Cast<ProfileChoice>().FirstOrDefault(item => item.Id == id);
-            _draft = info is null ? null : store!.BeginDraft(info.Id);
+            var library = _family?.Library;
+            ProfileInfo? info = null;
+            _draft = null;
+            try
+            {
+                info = id is null ? null : library?.Inspect().Profiles.FirstOrDefault(item => item.Id == id);
+                _draft = info is null ? null : library!.BeginDraft(info.Id);
+            }
+            catch (Exception error) when (SettingsFiles.IsExpected(error)) { info = null; }
+            _choices.Profile.SelectedItem = _choices.Profile.Items.Cast<ProfileChoice>().FirstOrDefault(item => item.Id == info?.Id);
             _name.Text = info?.Name ?? "";
-            _editor.Text = _draft?.Value.Text ?? "";
+            _editor.Text = _draft?.Content ?? "";
             Status();
         }
         finally { _sync = false; }
     }
 
     private void Status() => _state.Text = _draft?.IsDirty == true ? "Neuložené změny konceptu." :
-        _draft is null ? "Vyberte nebo vytvořte profil." : "Koncept odpovídá uloženému profilu.";
+        _draft is null ? "Vyberte nebo vytvořte profil." :
+        _family?.Library.CanEditContent == false ? "Obsah profilu upravíte v modulu. Zde profil spravujete." :
+        "Koncept odpovídá uloženému profilu.";
 
     internal bool ConfirmDraft()
     {
@@ -142,26 +166,26 @@ internal sealed class SettingsProfiles : SettingsPage
     private bool Discard()
     {
         _draft!.Discard();
-        _editor.Text = _draft.Value.Text;
+        _editor.Text = _draft.Content;
         Status();
         return true;
     }
 
     private bool SaveDraft()
     {
-        if (_draft is null || _work.Blocked || _work.Busy) return false;
+        if (_draft is null || _work.Blocked || _work.Busy || _family?.Library.CanEditContent != true) return false;
         try { _draft.Save(); Status(); return true; }
         catch (Exception error) when (SettingsFiles.IsExpected(error)) { _state.Text = "Koncept nelze uložit. Zkontrolujte aktuální stav profilu."; return false; }
     }
 
-    private void Edit(Func<ProfileStore<SettingsProfileData>, Guid?> edit)
+    private void Edit(Func<IProfileLibrary, Guid?> edit)
     {
         if (_family is null || _work.Blocked || _work.Busy || !ConfirmDraft()) return;
-        try { Reload(edit(_family.Store)); }
+        try { Reload(edit(_family.Library)); }
         catch (Exception error) when (SettingsFiles.IsExpected(error)) { _state.Text = "Změnu profilu nelze provést. Zkontrolujte název a stav knihovny."; }
     }
 
-    private void WithSelected(Func<ProfileStore<SettingsProfileData>, Guid, Guid?> edit)
+    private void WithSelected(Func<IProfileLibrary, Guid, Guid?> edit)
     {
         if (_draft is { } draft) Edit(store => edit(store, draft.Id));
     }
@@ -176,7 +200,7 @@ internal sealed class SettingsProfiles : SettingsPage
     private async void Exchange(bool import)
     {
         if (_family is null || _work.Blocked || _work.Busy || !ConfirmDraft()) return;
-        var store = _family.Store;
+        var store = _family.Library;
         string path = _file.Text;
         string copyName = _name.Text;
         Guid? id = _draft?.Id;
@@ -220,6 +244,7 @@ internal sealed class SettingsProfiles : SettingsPage
     private void UpdateEnabled()
     {
         foreach (var control in _mutations) control.Enabled = !_work.Busy && !_work.Blocked;
+        if (_save is not null) _save.Enabled &= _family?.Library.CanEditContent != false;
     }
 
     private sealed record FluentChoices(ComboBox Module, ComboBox Family, ComboBox Profile);

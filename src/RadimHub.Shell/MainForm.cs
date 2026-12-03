@@ -21,6 +21,7 @@ public sealed class MainForm : Form
     private Icon _applicationIcon = BrandingAssets.CreateIcon(32);
     private HubTheme _theme;
     private readonly SettingsAdapters? _settingsAdapters;
+    private readonly IReadOnlyList<SettingsFamily> _profileFamilies;
     private SettingsWorkspace? _settings;
     private Control? _previousFocus;
     private bool _closing;
@@ -32,8 +33,10 @@ public sealed class MainForm : Form
     public MainForm(ModuleHost host, TaskService tasks, ShellSettingsStore settingsStore)
         : this(host, tasks, settingsStore, null) { }
 
-    internal MainForm(ModuleHost host, TaskService tasks, ShellSettingsStore settingsStore, SettingsAdapters? settingsAdapters)
+    internal MainForm(ModuleHost host, TaskService tasks, ShellSettingsStore settingsStore, SettingsAdapters? settingsAdapters,
+        IReadOnlyList<SettingsFamily>? profileFamilies = null)
     {
+        _profileFamilies = profileFamilies ?? [];
         _host = host; _tasks = tasks; _settingsStore = settingsStore;
         _settingsAdapters = settingsAdapters;
         _home = new HubHome(host.Available, OpenModule);
@@ -145,7 +148,7 @@ public sealed class MainForm : Form
         _previousFocus = FocusedControl(this);
         if (_settings is null)
         {
-            _settings = new SettingsWorkspace(_host.Available, _tasks, _settingsAdapters, ChangeSettingsTheme, RefreshStatus)
+            _settings = new SettingsWorkspace(_host.Available, _tasks, _settingsAdapters, _profileFamilies, ChangeSettingsTheme, RefreshStatus)
                 { Dock = DockStyle.Fill };
             _workspace.Controls.Add(_settings);
         }

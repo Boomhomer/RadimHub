@@ -61,24 +61,19 @@ internal sealed class ConverterSettingsStore
     private string? _blocked = "Nastavení Image Converteru ještě nebylo načteno.";
     private bool _frozen;
 
-    /// <param name="enterWriter">Optional shared restore gate. It is made reentrant for this store and the profile library it
-    /// opens; a host passing a shared <paramref name="profiles"/> instance must give both the same
-    /// <see cref="ReentrantWriterGate"/>.</param>
-    /// <param name="profiles">The shared profile library; null opens the module's own instance.</param>
-    internal ConverterSettingsStore(string directory, Func<IDisposable>? enterWriter = null, ProfileStore<ConverterProfile>? profiles = null)
+    /// <param name="enterWriter">Optional shared restore gate. The store and its own profile library join one reentrant
+    /// lease of it.</param>
+    internal ConverterSettingsStore(string directory, Func<IDisposable>? enterWriter = null)
+        : this(new ImageConverterServices(directory, enterWriter)) { }
+
+    /// <summary>Store over the application's shared gate and profile library.</summary>
+    internal ConverterSettingsStore(ImageConverterServices services)
     {
-        _directory = Path.GetFullPath(directory);
+        _directory = services.DataDirectory;
         _file = new(Path.Combine(_directory, FileName));
-        _enterWriter = enterWriter is null ? null : new ReentrantWriterGate(enterWriter).Enter;
-        if (profiles is not null) Profiles = profiles;
-        else
-        {
-            try { Profiles = new(_directory, ConverterRules.Family, _enterWriter, RequireLocal); }
-            catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
-            {
-                ProfilesError = LibraryError(error);
-            }
-        }
+        _enterWriter = services.EnterWriter;
+        Profiles = services.Profiles;
+        ProfilesError = services.ProfilesError;
     }
 
     internal string FilePath => _file.FilePath;

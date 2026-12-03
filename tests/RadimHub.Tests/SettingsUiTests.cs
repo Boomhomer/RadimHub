@@ -350,7 +350,8 @@ internal static partial class ShellUiTests
             var other = BackupAdapter.Create<TestPayload>("Other", 1, _ => ValueTask.FromResult(new TestPayload([])));
             var backup = new BackupEngine(new([selected, other]));
             var planner = new RestorePlanner(backup, [Target]);
-            Adapters = new([new("Fake", "Pracovní profily", store)], backup, ["Fake", "Other"],
+            Adapters = new([new("Fake", "Pracovní profily", new ProfileLibrary<SettingsProfileData>(() => store, data => data.Text,
+                () => new(""), text => new(text)))], backup, ["Fake", "Other"],
                 new(backup, Path.Combine(root, "auto")), planner, new(new(Path.Combine(root, "private")), planner));
             var incompatible = new BackupEngine(new([selected,
                 BackupAdapter.Create<TestPayload>("Other", 2, _ => ValueTask.FromResult(new TestPayload([]))),

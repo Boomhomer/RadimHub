@@ -8,12 +8,12 @@ using RadimHub.Restore;
 namespace RadimHub.Shell.UI;
 
 internal sealed record SettingsProfileData(string Text);
-internal sealed record SettingsFamily(string ModuleId, string Name, ProfileStore<SettingsProfileData> Store)
+internal sealed record SettingsFamily(string ModuleId, string Name, IProfileLibrary Library)
 {
     public override string ToString() => Name;
 }
 
-// Supplied only by an isolated test host in SPB-06.
+// Backup and restore are supplied only by an isolated test host until SPB-07E.
 internal sealed record SettingsAdapters(IReadOnlyList<SettingsFamily> Families, BackupEngine Backup,
     IReadOnlyList<string> Components, AutomaticBackups Schedule, RestorePlanner Planner, RestoreCoordinator Restore);
 
@@ -30,8 +30,9 @@ internal sealed class SettingsWorkspace : UserControl
     private HubTheme _theme;
     private int _section;
 
+    /// <param name="families">Production profile families; a test host adds its own through <paramref name="adapters"/>.</param>
     internal SettingsWorkspace(IReadOnlyList<ModuleInfo> modules, TaskService tasks, SettingsAdapters? adapters,
-        Action<HubTheme> changeTheme, Action refreshTaskStatus)
+        IReadOnlyList<SettingsFamily> families, Action<HubTheme> changeTheme, Action refreshTaskStatus)
     {
         Name = "SettingsWorkspace";
         AutoScaleDimensions = new(96, 96);
@@ -82,7 +83,8 @@ internal sealed class SettingsWorkspace : UserControl
         foreach (var module in modules)
             moduleList.Note($"{module.Name}  ·  {module.Version}\r\n{module.Description}", "SettingsModule" + module.Id);
 
-        if (adapters is not null) _profiles = new(modules, adapters.Families, _work);
+        IReadOnlyList<SettingsFamily> allFamilies = [.. families, .. adapters?.Families ?? []];
+        if (allFamilies.Count > 0) _profiles = new(modules, allFamilies, _work);
         var storage = new SettingsPage(Sections[5]);
         storage.Note("Shell · místní nastavení");
         storage.Note(adapters is null ? "Přehled úložišť modulů zatím není integrovaný." :

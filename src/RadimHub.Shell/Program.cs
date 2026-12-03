@@ -1,4 +1,5 @@
 using Microsoft.VisualBasic.ApplicationServices;
+using RadimHub.Backup;
 using RadimHub.Core;
 using RadimHub.Integration;
 using RadimHub.Modules.Rozcestnik;
@@ -41,8 +42,10 @@ internal static class Program
         protected override void OnCreateMainForm()
         {
             var tasks = new TaskService();
-            var host = new ModuleHost([new RozcestnikModule(), new ImageConverterModule(), new XmlFeedExplorerModule(), new KalendarModule()], _paths, tasks);
-            MainForm = new MainForm(host, tasks, new ShellSettingsStore(_paths.ShellDirectory));
+            // One profile library shared by the module and the central profile management. The restore gate joins in SPB-07E.
+            var imageConverter = new ImageConverterServices(_paths.ModuleDirectory(BackupComponentIds.ImageConverter));
+            var host = new ModuleHost([new RozcestnikModule(), new ImageConverterModule(imageConverter), new XmlFeedExplorerModule(), new KalendarModule()], _paths, tasks);
+            MainForm = new MainForm(host, tasks, new ShellSettingsStore(_paths.ShellDirectory), null, HubComponents.Families(imageConverter));
         }
 
         protected override void OnStartupNextInstance(StartupNextInstanceEventArgs e)

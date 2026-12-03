@@ -65,9 +65,14 @@ internal sealed partial class ConverterWorkspace : UserControl
     internal string? PreviewPath => _previewPath;
 
     internal ConverterWorkspace(ModuleContext context, ImageBatchTaskService batches, Func<IDisposable>? enterWriter = null)
+        : this(context, batches, new ImageConverterServices(context.DataDirectory, enterWriter)) { }
+
+    internal ConverterWorkspace(ModuleContext context, ImageBatchTaskService batches, ImageConverterServices services)
     {
+        if (!string.Equals(Path.GetFullPath(context.DataDirectory), services.DataDirectory, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Sdílené služby Image Converteru patří k jiné datové složce.");
         // Reads workspace.json or migrates the unversioned image-converter-settings.json once (see ConverterSettingsStore).
-        _store = new(context.DataDirectory, enterWriter);
+        _store = new(services);
         var load = _store.Load();
         _settings.Restore(load.State.ToSettings());
         _previewSettings = load.State.Layout;
@@ -132,6 +137,8 @@ internal sealed partial class ConverterWorkspace : UserControl
         _tips.SetToolTip(_preview, "Náhled respektuje orientaci a sRGB. Zobrazuje zdroj, nikoli budoucí výsledek nastavení.");
         SetStatus(load.Message ?? _profileNote ?? "Přidejte obrázky nebo sem přetáhněte soubory a složky. Síťová podpora C4d zůstává uzavřená.");
         UpdateSummary(); UpdateActions();
+        // The central profile management may have renamed, removed or added profiles while the module was hidden.
+        VisibleChanged += (_, _) => { if (Visible && !_stopping && !_restoreFrozen && _settingsDialog is null) RefreshProfiles(); };
     }
     internal ConverterSettingsStore Store => _store;
     private static FlowLayoutPanel Flow() => new() { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new(0, 2, 0, 2), WrapContents = false };

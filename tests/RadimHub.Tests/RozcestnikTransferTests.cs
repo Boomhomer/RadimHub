@@ -395,7 +395,7 @@ internal static class RozcestnikTransferTests
         foreach (var mode in new[] { RestoreMode.Replace, RestoreMode.Merge })
         {
             var plan = planner.Preview(backup, HubComponents.Required, mode);
-            Check(plan.Preview.Count == 4 && plan.CanApply, "Preview must cover all four stores without conflicts");
+            Check(plan.Preview.Count == 6 && plan.CanApply, "Preview must cover all six stores without conflicts");
         }
         string empty = Path.Combine(fixture.Root, "empty-export.json");
         new BackupEngine(registry.Backups).ExportManualAsync(empty).GetAwaiter().GetResult();
@@ -463,9 +463,9 @@ internal static class RozcestnikTransferTests
         byte[] backup = fixture.ExportAll();
         var before = fixture.Snapshot();
         var plan = fixture.Lifecycle.Planner.Preview(backup, HubComponents.Required, RestoreMode.Replace);
-        Check(plan.CanApply && plan.Preview.Count == 4);
+        Check(plan.CanApply && plan.Preview.Count == 6);
         RestoreResult result;
-        // shell.settings is applied last; its held document lock fails publication after three real adapters applied.
+        // shell.settings is applied last; its held document lock fails publication after five real adapters applied.
         string settings = Path.Combine(fixture.Target.ShellDirectory, ShellSettingsStore.FileName);
         using (new FileStream(settings + ".write.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             result = fixture.Apply(plan);

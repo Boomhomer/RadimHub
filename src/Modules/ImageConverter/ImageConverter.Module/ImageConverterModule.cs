@@ -11,11 +11,15 @@ public sealed class ImageConverterModule : IModule
     private Task? _shutdown;
     private bool _restoreFrozen;
     private readonly Func<IDisposable>? _enterWriter;
+    private readonly ImageConverterServices? _services;
 
     public ImageConverterModule() { }
 
     /// <summary>Module whose settings and profile writes take the shared restore gate.</summary>
     public ImageConverterModule(Func<IDisposable> enterWriter) => _enterWriter = enterWriter;
+
+    /// <summary>Module over the application's shared gate and profile library, also used by central profile management.</summary>
+    public ImageConverterModule(ImageConverterServices services) => _services = services ?? throw new ArgumentNullException(nameof(services));
 
     public ImageBatchTaskService Batches => _batches ?? throw new InvalidOperationException("Modul není inicializován.");
     public ModuleInfo Info { get; } = new("ImageConverter", "Image Converter", "Příprava obrázků a nastavení dávkových úprav.", "▧",
@@ -26,7 +30,7 @@ public sealed class ImageConverterModule : IModule
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_screen is not null) return;
         _batches = new(context.Tasks, context.Lifetime);
-        _screen = new(context, _batches, _enterWriter);
+        _screen = new(context, _batches, _services ?? new ImageConverterServices(context.DataDirectory, _enterWriter));
         _screen.ApplyTheme(_theme);
         if (_restoreFrozen) _screen.TryFreezeForRestore(save: false);
     }

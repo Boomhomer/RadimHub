@@ -1,0 +1,93 @@
+using System.Globalization;
+using RadimHub.ImageProcessing;
+using RadimHub.Profiles;
+using RadimHub.Storage;
+
+namespace RadimHub.Modules.ImageConverter;
+
+/// <summary>
+/// One per application and data folder: the single writer gate and the single profile library shared by the module and the
+/// host's central profile management. The gate is reentrant, so the module's settings store and the library join one lease.
+/// The library opens on first use and only reads; when it cannot be opened, every use reports why.
+/// </summary>
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
+public sealed class ImageConverterServices
+{
+    private readonly Lazy<(ProfileStore<ConverterProfile>? Store, string? Error)> _profiles;
+    private readonly ReentrantWriterGate? _gate;
+
+    /// <param name="enterWriter">The shared restore gate, or null while the host has none.</param>
+    public ImageConverterServices(string dataDirectory, Func<IDisposable>? enterWriter = null)
+    {
+        DataDirectory = Path.GetFullPath(dataDirectory);
+        _gate = enterWriter is null ? null : new ReentrantWriterGate(enterWriter);
+        _profiles = new(Open);
+        Library = new ProfileLibrary<ConverterProfile>(
+            () => Profiles ?? throw new InvalidDataException(ProfilesError), Summary, () => ConverterRules.Factory);
+    }
+
+    public string DataDirectory { get; }
+
+    /// <summary>Central management view: profile operations without editing content, which belongs to the module.</summary>
+    public IProfileLibrary Library { get; }
+
+    internal Func<IDisposable>? EnterWriter => _gate is null ? null : _gate.Enter;
+    internal ProfileStore<ConverterProfile>? Profiles => _profiles.Value.Store;
+    internal string? ProfilesError => _profiles.Value.Error;
+
+    private (ProfileStore<ConverterProfile>?, string?) Open()
+    {
+        try { return (new(DataDirectory, ConverterRules.Family, EnterWriter, ConverterSettingsStore.RequireLocal), null); }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return (null, ConverterSettingsStore.LibraryError(error));
+        }
+    }
+
+    /// <summary>Read-only summary of a profile in the terms of the settings panel.</summary>
+    internal static string Summary(ConverterProfile profile)
+    {
+        var c = profile.Conversion;
+        var o = profile.Output;
+        var culture = CultureInfo.GetCultureInfo("cs-CZ");
+        string format = ImageFormats.Label(c.Format) + (c.Format switch
+        {
+            ImageFileFormat.Jpeg => $" · kvalita {c.Quality}" + (c.JpegProgressive ? " · progresivní" : ""),
+            ImageFileFormat.WebP => c.WebPLossless ? " · bezztrátový" : $" · kvalita {c.Quality}",
+            ImageFileFormat.Avif => $" · kvalita {c.Quality}",
+            ImageFileFormat.Png => $" · komprese {c.PngCompression}",
+            ImageFileFormat.Tiff => " · komprese " + c.TiffCompression switch
+            {
+                TiffCompression.None => "žádná", TiffCompression.Zip => "ZIP", _ => "LZW"
+            },
+            ImageFileFormat.Gif => $" · {c.GifColors} barev",
+            _ => ""
+        });
+        var r = c.Resize;
+        string size = r.Mode switch
+        {
+            ImageResizeMode.None => "původní rozměry",
+            ImageResizeMode.Width => $"šířka {r.Width} px",
+            ImageResizeMode.Height => $"výška {r.Height} px",
+            ImageResizeMode.Percentage => string.Format(culture, "{0:0.##} %", r.Percent),
+            ImageResizeMode.Pad => $"doplnit do {r.Width} × {r.Height} px",
+            ImageResizeMode.FillCrop => $"vyplnit a oříznout {r.Width} × {r.Height} px",
+            _ => $"vměstnat do {r.Width} × {r.Height} px"
+        };
+        string output = o.Mode switch
+        {
+            BatchOutputMode.BesideSource => "přímo vedle originálů",
+            BatchOutputMode.ConvertedBesideSource => $"do podsložky „{o.Subfolder}“ u originálů",
+            BatchOutputMode.PreserveDirectoryTree => (o.Directory ?? "složka nevybraná") + " se strukturou zdrojů",
+            _ => o.Directory ?? "složka nevybraná"
+        };
+        string collision = o.Collision switch
+        {
+            BatchCollisionPolicy.Skip => "přeskočit", BatchCollisionPolicy.Number => "číslovat", _ => "přepsat po potvrzení"
+        };
+        return format + "\r\n" +
+            "Rozměry: " + size + (c.Trim.Enabled ? " · ořez bílých okrajů" : "") +
+            " · metadata " + (c.Metadata == ImageMetadataMode.Preserve ? "zachovat" + (c.PreserveGps ? " i s GPS" : "") : "odstranit") + "\r\n" +
+            "Výstup: " + output + " · existující soubor: " + collision;
+    }
+}
