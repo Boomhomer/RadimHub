@@ -30,6 +30,7 @@ internal static partial class DataTests
         RegisterNameDays(run);
         RegisterBridges(run);
         RegisterWeekText(run);
+        RegisterDateWords(run);
     }
 
     private static (CalendarBook Book, CalendarStore Store, ManualTime Time) Open(TempFolder temp, ManualTime? time = null)

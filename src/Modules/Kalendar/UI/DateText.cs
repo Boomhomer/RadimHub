@@ -58,6 +58,43 @@ internal static partial class DateText
         return true;
     }
 
+    [GeneratedRegex(@"^\+ ?(\d{1,4})$")]
+    private static partial Regex Offset();
+
+    /// <summary>Názvy dnů a jejich zkratky bez diakritiky a malými písmeny.</summary>
+    private static readonly Dictionary<string, DayOfWeek> DayWords = new()
+    {
+        ["pondeli"] = DayOfWeek.Monday, ["po"] = DayOfWeek.Monday,
+        ["utery"] = DayOfWeek.Tuesday, ["ut"] = DayOfWeek.Tuesday,
+        ["streda"] = DayOfWeek.Wednesday, ["st"] = DayOfWeek.Wednesday,
+        ["ctvrtek"] = DayOfWeek.Thursday, ["ct"] = DayOfWeek.Thursday,
+        ["patek"] = DayOfWeek.Friday, ["pa"] = DayOfWeek.Friday,
+        ["sobota"] = DayOfWeek.Saturday, ["so"] = DayOfWeek.Saturday,
+        ["nedele"] = DayOfWeek.Sunday, ["ne"] = DayOfWeek.Sunday,
+    };
+
+    /// <summary>
+    /// Přečte datum zadané slovem vůči výchozímu bodu <paramref name="reference"/>: „dnes“ je výchozí
+    /// bod, „zítra“ +1, „pozítří“ +2, název dne nebo zkratka (po–ne) nejbližší takový den po výchozím
+    /// bodu (nikdy tentýž den) a „+N“ výchozí bod + N dní. Velikost písmen ani diakritika nerozhodují.
+    /// </summary>
+    public static bool TryParseWord(string? text, DateOnly reference, out DateOnly date)
+    {
+        date = default;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        string word = CalendarQueries.Fold(text);
+        int days;
+        if (word == "dnes") days = 0;
+        else if (word == "zitra") days = 1;
+        else if (word == "pozitri") days = 2;
+        else if (DayWords.TryGetValue(word, out DayOfWeek target)) days = ((int)target - (int)reference.DayOfWeek + 6) % 7 + 1;
+        else if (Offset().Match(word) is { Success: true } offset) days = int.Parse(offset.Groups[1].Value, CultureInfo.InvariantCulture);
+        else return false;
+        if (days > DateOnly.MaxValue.DayNumber - reference.DayNumber) return false;
+        date = reference.AddDays(days);
+        return true;
+    }
+
     private static bool Valid(int year, int month, int day, out DateOnly date)
     {
         date = default;

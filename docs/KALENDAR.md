@@ -72,8 +72,8 @@
 
 ## Návod
 
-- **Zápis:** klikněte do volného místa dne (nebo na den přejděte šipkami a stiskněte Enter), napište text a stiskněte Enter. Pole zůstane připravené pro další poznámku, Esc zápis zavře. Druh se předvyplní podle slov „volno“, „home office“, „HO“ a „lékař“, jinak ho vyberte v nabídce. Pro více dní vyplňte datum „do“, například `8. 12.`.
-- **Úprava a smazání:** klikněte na poznámku nebo na ní stiskněte Enter. Delete (nebo pravé tlačítko → Smazat) poznámku smaže. Deset sekund ji vrátí tlačítko Vrátit nebo Ctrl+Z.
+- **Zápis:** klikněte do volného místa dne (nebo na den přejděte šipkami a stiskněte Enter), napište text a stiskněte Enter. Pole zůstane připravené pro další poznámku, Esc zápis zavře. Druh se předvyplní podle slov „volno“, „home office“, „HO“ a „lékař“, jinak ho vyberte v nabídce. Pro více dní vyplňte datum „do“, například `8. 12.`, nebo slovem: `zítra`, `pozítří`, název dne (`pátek`, `pá`) či `+3` (počet dní od začátku poznámky). Slovo se po opuštění pole nahradí datem.
+- **Úprava a smazání:** klikněte na poznámku nebo na ní stiskněte Enter. Datum „od“ jde zadat i slovem (`zítra`, `po`, `+2`), počítá se od dne, na kterém poznámku upravujete. Delete (nebo pravé tlačítko → Smazat) poznámku smaže. Deset sekund ji vrátí tlačítko Vrátit nebo Ctrl+Z.
 - **Pohyb v čase:** šipky a tlačítko Dnes v záhlaví, Page Up / Page Down nebo Alt+šipky, malý měsíc v levém panelu. Přehled „Příštích 14 dní“ otevře týden s vybranou poznámkou.
 - **Hledání:** Ctrl+F nebo pole v záhlaví. Velikost písmen ani diakritika nerozhodují. Enter otevře první výsledek, Esc hledání zruší.
 - **Kopírování týdne:** tlačítko s ikonou kopírování v záhlaví nebo Ctrl+Shift+C vloží zobrazený týden do schránky jako prostý text: nadpis týdne a dny s poznámkou nebo svátkem. Rozepsaná poznámka se předtím uloží.

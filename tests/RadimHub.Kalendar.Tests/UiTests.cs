@@ -37,6 +37,7 @@ internal static partial class UiTests
         RegisterNameDays(run, screenshots);
         RegisterBridges(run, screenshots);
         RegisterCopyWeek(run, screenshots);
+        RegisterDateWords(run, screenshots);
         if (screenshots != null) run("UI: screenshots in both themes", () => Screenshots(screenshots));
     }
 

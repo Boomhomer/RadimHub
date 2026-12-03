@@ -94,6 +94,8 @@ internal sealed class KalendarWorkspace : UserControl
         _editor.Submit += (_, _) => TryCommit(continueNew: true);
         _editor.Cancel += (_, _) => CancelEdit();
         _editor.Leave += (_, _) => Post(() => { if (_editor.Active && !_editor.ContainsFocus) TryCommit(continueNew: false); });
+        _editor.FromField.Leave += (_, _) => ResolveDateWords();
+        _editor.ToField.Leave += (_, _) => ResolveDateWords();
 
         _menu.Items.Add(new ToolStripMenuItem("Upravit", null, (_, _) => { if (_menu.SourceControl is NoteLine l) OpenEdit(l.Note.Id, l.Day); }) { Name = "MenuEdit" });
         _menu.Items.Add(new ToolStripMenuItem("Smazat", null, (_, _) => { if (_menu.SourceControl is NoteLine l) Delete(l.Note.Id); }) { Name = "MenuDelete", ShortcutKeyDisplayString = "Delete" });
@@ -571,6 +573,7 @@ internal sealed class KalendarWorkspace : UserControl
     internal bool TryCommit(bool continueNew)
     {
         if (!_editor.Active) return true;
+        ResolveDateWords();
         string text = NoteRules.Clean(_editor.Draft);
         DateOnly host = _editor.HostDay;
         if (_editor.Mode == EditorMode.New)
@@ -600,9 +603,7 @@ internal sealed class KalendarWorkspace : UserControl
             FocusNote(id, host);
             return true;
         }
-        CalendarNote? original = _book.Document.Find(id);
-        DateOnly reference = original != null ? new DateOnly(original.From.Year, 1, 1) : host;
-        if (!DateText.TryParse(_editor.FromField.Text, reference, out DateOnly from))
+        if (!DateText.TryParse(_editor.FromField.Text, FromReference(), out DateOnly from))
         {
             _editor.FromField.InvalidInput = true;
             return Fail("Datum „od“ zadejte jako den a měsíc, například 5. 12. nebo 5. 12. 2026.", _editor.FromField);
@@ -615,6 +616,33 @@ internal sealed class KalendarWorkspace : UserControl
         Render();
         FocusNote(id, host);
         return true;
+    }
+
+    /// <summary>Rok pro „od“ bez roku: od začátku roku původního začátku poznámky.</summary>
+    private DateOnly FromReference() =>
+        _editor.NoteId is Guid id && _book.Document.Find(id) is { } original ? new DateOnly(original.From.Year, 1, 1) : _editor.HostDay;
+
+    /// <summary>
+    /// Nahradí slovo v polích „od“ a „do“ (zítra, pátek, +3 …) skutečným datem, aby bylo vidět, co se
+    /// uloží. Slovo v „od“ se počítá ode dne, do kterého se zapisuje, slovo v „do“ od začátku poznámky.
+    /// Neplatný text zůstává beze změny a ohlásí se až při uložení jako dosud.
+    /// </summary>
+    private void ResolveDateWords()
+    {
+        if (!_editor.Active) return;
+        DateOnly start = _editor.HostDay;
+        if (_editor.Mode == EditorMode.Edit)
+        {
+            if (DateText.TryParseWord(_editor.FromField.Text, _editor.HostDay, out DateOnly from)) ShowDate(_editor.FromField, from);
+            if (!DateText.TryParse(_editor.FromField.Text, FromReference(), out start)) return;
+        }
+        if (DateText.TryParseWord(_editor.ToField.Text, start, out DateOnly to)) ShowDate(_editor.ToField, to);
+    }
+
+    private static void ShowDate(FluentTextBox field, DateOnly date)
+    {
+        field.Text = DateText.Full(date);
+        field.SelectionStart = field.TextLength;
     }
 
     private bool ReadTo(DateOnly from, out DateOnly? to)
