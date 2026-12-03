@@ -1,6 +1,6 @@
 # Kalendář – změny
 
-## 0.1.0 – čeká na schválení vydání
+## 0.1.0 – 2026-12-03
 
 - První verze modulu: týdenní poznámky s rychlým zápisem (klik, text, Enter),
   druhy Volno, Home office, Lékař a Jiné s předvyplněním podle textu,
