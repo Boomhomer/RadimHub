@@ -3,6 +3,9 @@
     <Version>0.5.0</Version>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="RadimHub.Tests" />
+    <ProjectReference Include="../../RadimHub.Backup/RadimHub.Backup.csproj" />
+    <ProjectReference Include="../../RadimHub.Restore/RadimHub.Restore.csproj" />
     <ProjectReference Include="../../RadimHub.Contracts/RadimHub.Contracts.csproj" />
     <ProjectReference Include="../../RadimHub.XmlFeeds/RadimHub.XmlFeeds.csproj" />
     <ProjectReference Include="../../RadimHub.ImageDownloading/RadimHub.ImageDownloading.csproj" />

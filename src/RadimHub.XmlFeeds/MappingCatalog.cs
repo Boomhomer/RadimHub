@@ -7,6 +7,15 @@ public sealed record MappingBackup(SemanticCategory[] Categories,MappingRevision
 
 public sealed partial class FeedCatalog
 {
+    private static readonly string[] BuiltInCategories =
+        ["gtin|EAN / GTIN / Barcode|ean|barcode","mpn|Manufacturer Part Number|pn|partnumber","sku|SKU",
+         "name|Product Name|name|title","brand|Brand","description|Description","category|Category","price|Price",
+         "currency|Currency","vat|VAT","quantity|Stock Quantity|stock","availability|Availability",
+         "url|Product URL|link","image|Image URL|image_url","weight|Weight","width|Width","height|Height","depth|Depth",
+         "country|Country of Origin|country_of_origin","taric|TARIC"];
+
+    internal static IEnumerable<string> BuiltInCategoryKeys => BuiltInCategories.Select(value => value[..value.IndexOf('|')]);
+
     private static void MigrateMapping(Session s)
     {
         s.Exec("""
@@ -22,12 +31,7 @@ public sealed partial class FeedCatalog
             CREATE UNIQUE INDEX UnmappedComparison ON StructureComparisons(previous,current) WHERE revision IS NULL;
             PRAGMA user_version=3;
             """);
-        string[] defaults=["gtin|EAN / GTIN / Barcode|ean|barcode","mpn|Manufacturer Part Number|pn|partnumber","sku|SKU",
-            "name|Product Name|name|title","brand|Brand","description|Description","category|Category","price|Price",
-            "currency|Currency","vat|VAT","quantity|Stock Quantity|stock","availability|Availability",
-            "url|Product URL|link","image|Image URL|image_url","weight|Weight","width|Width","height|Height","depth|Depth",
-            "country|Country of Origin|country_of_origin","taric|TARIC"];
-        foreach (string item in defaults)
+        foreach (string item in BuiltInCategories)
         {
             var values=item.Split('|');
             Category(s,new(values[0],values[1],values[2..]),true);

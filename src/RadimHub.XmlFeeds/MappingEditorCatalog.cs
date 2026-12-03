@@ -288,7 +288,7 @@ public sealed partial class FeedCatalog
     private static bool ContainsEndpoint(string value) => value.Contains("://", StringComparison.Ordinal) ||
         value.Contains('\\') || value.Contains("mailto:", StringComparison.OrdinalIgnoreCase);
 
-    private static void ValidatePortableProfile(MappingPlan plan)
+    internal static void ValidatePortableProfile(MappingPlan plan)
     {
         static bool PortableNamespace(string value)
         {

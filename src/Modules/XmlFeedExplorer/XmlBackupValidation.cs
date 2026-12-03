@@ -1,0 +1,326 @@
+using System.Text.Json;
+using RadimHub.Restore;
+using RadimHub.XmlFeeds;
+using RadimHub.XmlProcessing;
+using static RadimHub.Modules.XmlFeedExplorer.XmlBackupContract;
+
+namespace RadimHub.Modules.XmlFeedExplorer;
+
+internal static class XmlBackupValidation
+{
+    internal static void Read(JsonElement json)
+    {
+        try
+        {
+            // Validate property names and excluded fields before deserialization can ignore them.
+            ReviewText(json);
+            Check(json.Deserialize<XmlBackupPayload>(Json) ?? throw new InvalidDataException("XmlBackupInvalidConfiguration"));
+        }
+        catch (InvalidDataException error) when (!error.Message.StartsWith("XmlBackup", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("XmlBackupInvalidConfiguration");
+        }
+        catch (Exception error) when (error is JsonException or FormatException or ArgumentException or
+            InvalidOperationException or NullReferenceException or KeyNotFoundException or XmlProcessingException or OverflowException)
+        {
+            throw new InvalidDataException("XmlBackupInvalidConfiguration");
+        }
+    }
+
+    internal static void Check(XmlBackupPayload payload)
+    {
+        CheckPart(payload.Catalog);
+        CheckPart(payload.Workspace);
+        var catalog = payload.Catalog.Data;
+        var feeds = Unique(catalog?.Feeds ?? [], f => f.Id);
+        var groups = Unique(catalog?.Groups ?? [], g => g.Id);
+        var fields = CheckCatalog(catalog, feeds, groups);
+        if (payload.Workspace.Data is { } workspace)
+            CheckWorkspace(workspace, feeds, groups, fields);
+    }
+
+    private static void CheckPart<T>(XmlBackupPart<T> part) => Require(part.State switch
+    {
+        XmlBackupState.absent => part.Data is null,
+        XmlBackupState.present => part.Data is not null,
+        _ => false
+    });
+
+    private static HashSet<Guid> Unique<T>(T[] items, Func<T, Guid> id)
+    {
+        var result = new HashSet<Guid>();
+        foreach (var item in items)
+        {
+            Guid value = id(item);
+            Require(value != Guid.Empty && result.Add(value));
+        }
+        return result;
+    }
+
+    private static bool Named(string? value, int limit) => !string.IsNullOrWhiteSpace(value) && value.Length <= limit;
+
+    private static bool MachineKey(string value) => value.Length is > 0 and <= 64 &&
+        value.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-');
+
+    private static HashSet<Guid> CheckCatalog(XmlBackupCatalog? catalog, HashSet<Guid> feeds, HashSet<Guid> groups)
+    {
+        if (catalog is null) return [];
+        // A present section must contain its collections, even when they are empty.
+        Require(catalog.Feeds is not null && catalog.Groups is not null);
+        var sourceIds = new HashSet<Guid>();
+        foreach (var group in catalog.Groups!)
+            Require(Named(group.Name, 256));
+        foreach (var feed in catalog.Feeds!)
+        {
+            Require(Named(feed.Name, 256) && feed.Description?.Length is not > 4096 &&
+                feed.UpdateIntervalMinutes is not <= 0 && feed.Groups.Length <= 1024 &&
+                feed.Groups.Distinct().Count() == feed.Groups.Length && groups.IsSupersetOf(feed.Groups) &&
+                feed.Sources is { Length: > 0 and <= 64 });
+            foreach (var source in feed.Sources!)
+            {
+                Require(source.Id != Guid.Empty && sourceIds.Add(source.Id) &&
+                    source.Pattern is { Length: > 0 and <= 255 } && source.Pattern.IndexOfAny(['/', '\\', ':']) < 0 &&
+                    source.Pattern != ".." && source.Entry?.Length is not > 1024);
+                if (source.Entry is { } entry)
+                    Require(!entry.StartsWith('/') && !entry.StartsWith('\\') && !entry.Contains(':') &&
+                        !entry.Split('/', '\\').Contains("..", StringComparer.Ordinal));
+                if (source.Kind == SourceKind.Http)
+                    Require(source.Location is null || (source.Location.Length <= 8192 &&
+                        source.Auth == Authentication.None && !source.PrivateQuery && PublicUrl(source.Location)));
+                else
+                {
+                    Require(source.Auth == Authentication.None && !source.PrivateQuery && source.Location?.Length is not > 8192);
+                    if (source.Location is { } location) _ = new WindowsAbsolutePath(location);
+                }
+            }
+        }
+
+        var schema = catalog.SemanticSchema;
+        var categories = FeedCatalog.BuiltInCategoryKeys.ToHashSet(StringComparer.Ordinal);
+        foreach (var category in schema.Categories)
+            Require(MachineKey(category.Key) && categories.Add(category.Key) && Named(category.Name, 256) &&
+                category.Aliases.Length <= 32 && category.Aliases.All(a => Named(a, 128)));
+        var schemaGroups = Unique(schema.Groups, g => g.Id);
+        var fields = Unique(schema.Fields, f => f.Id);
+        Require(schemaGroups.Count <= 256 && fields.Count <= 2048 &&
+            schema.Groups.All(g => Named(g.Name, 128) && g.Order >= 0));
+        var schemaFields = schema.Fields.ToDictionary(f => f.Id);
+        var activeKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var checkedAncestors = new HashSet<Guid>();
+        foreach (var field in schema.Fields)
+        {
+            Require(schemaGroups.Contains(field.Group) && categories.Contains(field.Category) && MachineKey(field.Key) &&
+                (field.Archived || activeKeys.Add(field.Key)) && Named(field.Name, 256) && field.Description.Length <= 2048 &&
+                field.Unit.Length <= 32 && field.Order >= 0 && field.Aliases.Length <= 32 &&
+                field.Aliases.All(a => Named(a, 128)));
+            if (field.Category is "gtin" or "mpn" or "sku" or "taric") Require(field.Type == Interpretation.Text);
+            if (field.PhysicalTarget is { } target)
+                Require(field.Type == Interpretation.Number && PhysicalUnits.IsValid(target) &&
+                    field.Unit == PhysicalUnits.Find(target.UnitId)!.Symbol);
+            var chain = new HashSet<Guid>();
+            var prior = field;
+            while (!checkedAncestors.Contains(prior.Id))
+            {
+                Require(chain.Add(prior.Id));
+                if (prior.Previous is not Guid previous) break;
+                prior = schemaFields[previous];
+                Require(prior.Archived);
+            }
+            checkedAncestors.UnionWith(chain);
+        }
+
+        _ = Unique(catalog.MappingProfiles, p => p.Id);
+        var revisions = new Dictionary<Guid, (Guid Feed, XmlBackupRevision Revision)>();
+        foreach (var profile in catalog.MappingProfiles)
+        {
+            Require(feeds.Contains(profile.Feed));
+            int previous = 0;
+            foreach (var revision in profile.Revisions)
+            {
+                Require(revision.Id != Guid.Empty && revisions.TryAdd(revision.Id, (profile.Feed, revision)) &&
+                    revision.Number > previous);
+                previous = revision.Number;
+                CheckMapping(revision, schemaFields, categories);
+                fields.UnionWith(revision.Plan.Fields.Select(f => f.FieldId));
+            }
+        }
+        _ = Unique(catalog.UpdatePolicies, p => p.Feed);
+        foreach (var entry in catalog.UpdatePolicies)
+        {
+            Require(feeds.Contains(entry.Feed));
+            CheckPolicy(entry, revisions);
+        }
+        return fields;
+    }
+
+    private static void CheckMapping(XmlBackupRevision revision, Dictionary<Guid, SemanticField> schema, HashSet<string> categories)
+    {
+        var plan = revision.Plan;
+        _ = MappingRules.FieldPaths(plan);
+        Require(MappingWire.Encode(plan).Length < MappingWire.RequestLimit - 512);
+        FeedCatalog.ValidatePortableProfile(plan);
+        CheckKeys(plan, revision.RecordKeys);
+        foreach (var binding in plan.Fields)
+        {
+            Require(binding.Category is null || categories.Contains(binding.Category));
+            var field = schema.GetValueOrDefault(binding.FieldId);
+            Require((binding.Parameters is null || field is { Key: "parameters" }) && (field is null || field.Accepts(binding)));
+        }
+    }
+
+    private static void CheckKeys(MappingPlan plan, Guid[]? keys)
+    {
+        if (keys is null) return;
+        Require(keys.Length <= 8 && keys.Distinct().Count() == keys.Length &&
+            keys.All(key => plan.Fields.Any(field => field.FieldId == key && field.Parameters is null &&
+                (field.Policy != Multiplicity.All || field.Maximum == 1))));
+        MappingRules.ValidateOverflowKeys(plan, keys);
+    }
+
+    private static void CheckPolicy(PolicyEntry entry, Dictionary<Guid, (Guid Feed, XmlBackupRevision Revision)> revisions)
+    {
+        var policy = entry.Policy;
+        var index = policy.Definition;
+        var budget = policy.Budgets ?? new();
+        var retention = policy.Retention ?? new();
+        budget.Validate();
+        Require(policy.IntervalMinutes is >= 1 and <= 525600 && policy.MinimumSeconds is >= 1 and <= 86400 &&
+            policy.Retries is >= 0 and <= 8 && policy.WorkspaceBytes is >= 65536 and <= (1L << 40) &&
+            retention.Generations is >= 1 and <= 1024 && retention.Days is >= 1 and <= 3650 &&
+            retention.CacheBytes is >= 65536 and <= (1L << 40));
+        MappingPlan? plan = null;
+        if (index.RevisionId is Guid id)
+        {
+            var target = revisions[id];
+            Require(target.Feed == entry.Feed);
+            plan = target.Revision.Plan;
+            CheckKeys(plan, index.KeyFields);
+            Require(index.KeyFields is null || (index.KeyFields.Length > 0 &&
+                index.KeyFields.All(key => index.Fields is null || index.Fields.Contains(key))));
+        }
+        new IndexRequest(new string('A', 64), index.Mode, index.RecordPath, index.Paths ?? [], plan,
+            budget.OutputBytes, budget.Frames, budget.Records, budget.Values, index.Fields)
+            { KeyFields = index.KeyFields }.Validate();
+    }
+
+    private static void CheckWorkspace(XmlBackupWorkspace value, HashSet<Guid> feeds, HashSet<Guid> groups, HashSet<Guid> fields)
+    {
+        Require(value.SchemaVersion == 2 || value.SchemaVersion == 1 && value.Layout is null &&
+            value.EnrichmentPresets is null && value.ExportProfiles is null && value.ImageProfiles is null);
+        Require(value.Group is null or "ungrouped" || Guid.TryParseExact(value.Group, "D", out Guid group) && groups.Contains(group));
+        void CheckScope(FeedScope? scope)
+        {
+            if (scope is not null) Require(feeds.IsSupersetOf(scope.Feeds ?? []) && groups.IsSupersetOf(scope.Groups ?? []));
+        }
+        void CheckFields(params Guid[] ids) => Require(fields.IsSupersetOf(ids));
+        void CheckFeed(Guid? id) => Require(id is null || feeds.Contains(id.Value));
+        void CheckPrice(ComparisonPriceContext? price)
+        {
+            if (price is null) return;
+            foreach (var id in new[] { price.Currency, price.TaxBasis, price.QuantityBasis })
+                if (id is Guid field) CheckFields(field);
+        }
+        void CheckHistoryValues(HistoryValueOptions? options)
+        {
+            if (options is null) return;
+            CheckFields(options.Fields);
+            CheckPrice(options.Price);
+        }
+        void CheckQuality(QualityPreferences? preferences)
+        {
+            if (preferences is null) return;
+            CheckScope(preferences.Scope);
+            CheckFields(preferences.Identity);
+            CheckPrice(preferences.Price);
+        }
+        if (value.Search is { } search)
+        {
+            CheckScope(new(search.Feeds, search.Groups, search.All));
+            if (search.Field is Guid field) CheckFields(field);
+            foreach (string column in search.Columns)
+                if (Guid.TryParseExact(column, "D", out Guid columnField)) CheckFields(columnField);
+        }
+        if (value.Layout is { } layout)
+        {
+            CheckFeed(layout.LibraryFeed);
+            CheckFeed(layout.WorkingFeed);
+            Require(layout.Panels?.Count is not > 24 && layout.Tables?.Count is not > 24 && layout.XmlTreeModes?.Count is not > 8 &&
+                (layout.Panels?.Values.All(panel => panel is not null && panel.FirstPercent is >= 0 and <= 100) ?? true) &&
+                (layout.Tables?.Values.All(columns => columns is { Length: <= 32 } && columns.All(c => Named(c.Key, 128))) ?? true) &&
+                layout.ViewerPageSize is 5 or 10 or 15 or 20 or 25 && layout.MappingLayoutRevision is 0 or 1);
+            if (layout.Analysis is { } comparison)
+            {
+                CheckScope(comparison.Scope);
+                CheckFeed(comparison.Reference);
+                CheckFields(comparison.Identity);
+                CheckFields(comparison.Fields);
+                CheckPrice(comparison.Price);
+            }
+            if (layout.Analytics is { } analytics)
+            {
+                CheckScope(analytics.Structure?.Scope);
+                CheckQuality(analytics.Quality);
+                CheckQuality(analytics.Duplicates);
+                foreach (var history in new[] { analytics.Assortment, analytics.ValuePair })
+                {
+                    if (history is null) continue;
+                    CheckFeed(history.Feed);
+                    CheckFields(history.Identity.Fields);
+                    CheckHistoryValues(history.Values);
+                }
+                if (analytics.Timeline is { } timeline)
+                {
+                    Require(feeds.IsSupersetOf(timeline.Feeds));
+                    CheckFields(timeline.Identity.Fields);
+                    CheckHistoryValues(timeline.Values);
+                }
+                if (analytics.Rules is { } rules)
+                {
+                    rules.Validate();
+                    Require(JsonSerializer.SerializeToUtf8Bytes(rules, Json).Length <= QualityConfiguration.DocumentLimit);
+                    foreach (var rule in rules.Rules)
+                    {
+                        CheckFields(rule.Fields);
+                        CheckPrice(rule.Price);
+                        CheckPrice(rule.OtherPrice);
+                    }
+                }
+            }
+        }
+        var presets = value.EnrichmentPresets ?? [];
+        var exports = value.ExportProfiles ?? [];
+        var images = value.ImageProfiles ?? [];
+        CheckLibrary(presets, p => p.Id, p => p.Name, 64);
+        CheckLibrary(exports, p => p.Id, p => p.Name, 64);
+        CheckLibrary(images, p => p.Id, p => p.Name, 32);
+        foreach (var preset in presets)
+        {
+            CheckScope(preset.Scope);
+            CheckFeed(preset.Reference);
+            CheckPrice(preset.Price);
+            Require(feeds.IsSupersetOf(preset.Priority));
+            foreach (var field in preset.Fields)
+            {
+                CheckFields(field.Field);
+                Require(feeds.IsSupersetOf(field.Priority ?? []));
+            }
+            foreach (var key in preset.Keys) CheckFields(key.Field);
+        }
+        foreach (var profile in exports)
+        {
+            ExportProfiles.Validate(profile, null);
+            foreach (var column in profile.Fields)
+                if (Guid.TryParseExact(column.Id, "D", out Guid field)) CheckFields(field);
+        }
+        foreach (var image in images)
+            Require(ProductImageProfile.Valid(new(image.Version, image.Id, image.Name, image.Settings)));
+    }
+
+    private static void CheckLibrary<T>(T[] items, Func<T, Guid> id, Func<T, string> name, int maximum)
+    {
+        Require(items.Length <= maximum && Unique(items, id).Count == items.Length && items.All(item => Named(name(item), 100)));
+        // Export names are scoped by source and format. The other profile kinds have one library.
+        if (typeof(T) != typeof(ExportProfile))
+            Require(items.Select(name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == items.Length);
+    }
+}

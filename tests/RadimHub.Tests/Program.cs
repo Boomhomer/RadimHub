@@ -207,6 +207,10 @@ internal static class Program
             ImageConverterTransferTests.Register(Run);
             ImageConverterCentralTests.Register(Run, index >= 0 ? args[index + 1] : null);
         }
+        else if (args.Contains("--settings-xml-export"))
+        {
+            XmlBackupExportTests.Register(Run);
+        }
         else if (args.Contains("--settings-integration"))
         {
             ApplicationConfiguration.Initialize();

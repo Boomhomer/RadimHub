@@ -1,0 +1,180 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using RadimHub.Backup;
+using RadimHub.Restore;
+using RadimHub.XmlFeeds;
+
+namespace RadimHub.Modules.XmlFeedExplorer;
+
+/// <summary>One local review of the exact portable snapshot. Display these values only to the reviewer.</summary>
+public sealed class XmlBackupReview
+{
+    internal XmlBackupReview(string fingerprint, IReadOnlyList<XmlBackupReviewText> text)
+    { Fingerprint = fingerprint; Text = text; }
+
+    public string Fingerprint { get; }
+    public IReadOnlyList<XmlBackupReviewText> Text { get; }
+}
+
+public sealed class XmlBackupReviewText
+{
+    internal XmlBackupReviewText(string field, string value) { Field = field; Value = value; }
+    public string Field { get; }
+    public string Value { get; }
+}
+
+/// <summary>Read-only portable export of the saved XML Feed Explorer configuration.</summary>
+public static class XmlFeedExplorerBackup
+{
+    private static readonly JsonSerializerOptions StoredJson = new()
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
+        MaxDepth = BackupLimits.JsonDepth
+    };
+
+    public static BackupAdapter Create(string directory, string? reviewedFingerprint = null) =>
+        BackupAdapter.Create<JsonObject>(BackupComponentIds.XmlFeedExplorer, 1, token =>
+        {
+            var snapshot = Prepare(directory, token);
+            if (snapshot.Review.Text.Count != 0 &&
+                !snapshot.Review.Fingerprint.Equals(reviewedFingerprint, StringComparison.Ordinal))
+                throw new InvalidDataException("XmlBackupReviewRequired");
+            return ValueTask.FromResult(JsonNode.Parse(snapshot.Bytes)!.AsObject());
+        }, payload => XmlBackupValidation.Read(JsonSerializer.SerializeToElement(payload)));
+
+    public static XmlBackupReview Review(string directory, CancellationToken token = default) => Prepare(directory, token).Review;
+
+    private static (byte[] Bytes, XmlBackupReview Review) Prepare(string directory, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        try
+        {
+            var payload = Capture(directory, token);
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(payload, XmlBackupContract.Json);
+            if (bytes.Length > BackupLimits.PayloadBytes) throw new InvalidDataException("XmlBackupPayloadBudget");
+            using var document = JsonDocument.Parse(bytes, new() { MaxDepth = BackupLimits.JsonDepth });
+            XmlBackupValidation.Check(payload);
+            var text = XmlBackupContract.ReviewText(document.RootElement);
+            token.ThrowIfCancellationRequested();
+            return (bytes, new(Convert.ToHexString(SHA256.HashData(bytes)), text.AsReadOnly()));
+        }
+        catch (InvalidDataException error) when (!error.Message.StartsWith("XmlBackup", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("XmlBackupInvalidConfiguration");
+        }
+        catch (Exception error) when (error is JsonException or FormatException or ArgumentException or
+            InvalidOperationException or NullReferenceException or KeyNotFoundException or OverflowException or
+            Microsoft.Data.Sqlite.SqliteException or RadimHub.XmlProcessing.XmlProcessingException)
+        {
+            // JSON paths, provider exceptions and domain error details may include local data.
+            throw new InvalidDataException("XmlBackupInvalidConfiguration");
+        }
+        catch (IOException error) when (!error.Message.StartsWith("XmlBackup", StringComparison.Ordinal))
+        {
+            throw new IOException("XmlBackupStorageUnavailable");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            throw new IOException("XmlBackupStorageUnavailable");
+        }
+    }
+
+    private static XmlBackupPayload Capture(string directory, CancellationToken token)
+    {
+        string workspacePath = Path.Combine(directory, "workspace.json");
+        string catalogPath = Path.Combine(directory, "library", "feed.db");
+        LocalStoragePath.Require(workspacePath);
+        LocalStoragePath.Require(catalogPath, "-wal", "-shm", "-journal");
+        using var workspaceFile = OpenExisting(workspacePath, FileShare.Read);
+        var workspace = workspaceFile is null ? null : ReadWorkspace(workspaceFile);
+        bool WorkspaceStillAbsent() => !Exists(workspacePath);
+
+        using var wal = OpenExisting(catalogPath + "-wal", FileShare.ReadWrite);
+        using var sharedMemory = OpenExisting(catalogPath + "-shm", FileShare.ReadWrite);
+        if ((wal is null) != (sharedMemory is null) || Exists(catalogPath + "-journal"))
+            throw new IOException("XmlBackupCatalogBusy");
+        bool immutable = wal is null;
+        using var catalogFile = OpenExisting(catalogPath, immutable ? FileShare.Read : FileShare.ReadWrite);
+        if (catalogFile is null && !immutable)
+            throw new InvalidDataException("XmlBackupCatalogIntegrity");
+        // A cold catalog can be read without opening WAL sidecars. The main-file handle
+        // excludes writers, and the second check excludes an outstanding WAL.
+        if (immutable && (Exists(catalogPath + "-wal") || Exists(catalogPath + "-shm") || Exists(catalogPath + "-journal")))
+            throw new IOException("XmlBackupCatalogBusy");
+        if (catalogFile is null && workspaceFile is null && (Exists(catalogPath) || !WorkspaceStillAbsent()))
+            throw new IOException("XmlBackupSnapshotChanged");
+        var catalog = catalogFile is null ? null : FeedCatalog.ReadBackupSnapshot(catalogPath, immutable,
+            workspaceFile is null ? WorkspaceStillAbsent : null, token);
+        return new(Part(catalog is null ? null : Project(catalog)), Part(workspace));
+    }
+
+    private static XmlBackupPart<T> Part<T>(T? value) where T : class =>
+        new(value is null ? XmlBackupState.absent : XmlBackupState.present, value);
+
+    private static FileStream? OpenExisting(string path, FileShare share)
+    {
+        try { return new FileStream(path, FileMode.Open, FileAccess.Read, share); }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+    }
+
+    private static bool Exists(string path)
+    {
+        try { _ = File.GetAttributes(path); return true; }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+    }
+
+    private static XmlBackupCatalog Project(CatalogConfigurationSnapshot catalog) => new(catalog.Groups,
+        catalog.Feeds.Select(feed => new XmlBackupFeed(feed.Id, feed.Name, feed.Description, feed.Enabled,
+            feed.Fallback, feed.UpdateIntervalMinutes, feed.Groups, feed.Sources.Select(Project).ToArray())).ToArray(),
+        new(catalog.Categories, catalog.Schema.Groups, catalog.Schema.Fields),
+        catalog.MappingProfiles.Select(profile => new XmlBackupProfile(profile.Id, profile.Feed,
+            profile.Revisions.Select(row => new XmlBackupRevision(row.Revision.RevisionId, row.Revision.Number,
+                row.Revision.Created, row.Revision.Plan, row.RecordKeys)).ToArray())).ToArray(),
+        catalog.UpdatePolicies);
+
+    private static XmlBackupSource Project(Source source)
+    {
+        string? address = source.Location;
+        if (source.Kind == SourceKind.Http && (source.SecretId is not null || source.PrivateQuery ||
+            source.Auth != Authentication.None || source.TrustNetwork || source.TrustedAddresses is { Length: > 0 } ||
+            !XmlBackupContract.PublicUrl(source.Location)))
+            address = null;
+        return new(source.Id, source.Kind, address, source.Archive, source.Entry, source.Pattern,
+            source.OldestFirst, source.Auth, source.PrivateQuery);
+    }
+
+    private static XmlBackupWorkspace ReadWorkspace(FileStream stream)
+    {
+        if (stream.Length is > 512 * 1024 or 0) throw new InvalidDataException("XmlBackupWorkspaceBudget");
+        using var document = JsonDocument.Parse(stream, new() { AllowDuplicateProperties = false, MaxDepth = BackupLimits.JsonDepth });
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var version) ||
+            !version.TryGetInt32(out int schema) || schema is not (1 or 2) ||
+            !root.TryGetProperty("section", out var section) || !Enum.TryParse(section.GetString(), out ExplorerSection current) ||
+            Enum.GetName(current) != section.GetString() ||
+            root.EnumerateObject().Any(p => p.Name is not ("schemaVersion" or "section" or "group" or "search" or "layout")))
+            throw new InvalidDataException("XmlBackupWorkspaceVersion");
+
+        T? Read<T>(string name) where T : class =>
+            root.TryGetProperty(name, out var value) ? value.Deserialize<T>(StoredJson) : null;
+        var layout = Read<WorkLayout>("layout");
+        if (schema == 1 && layout is not null) throw new InvalidDataException("XmlBackupWorkspaceVersion");
+        var analytics = layout?.Analytics;
+        return new(schema, current, Read<string>("group"), Read<SearchPreferences>("search"),
+            layout is null ? null : new(Sorted(layout.Panels), Sorted(layout.Tables), layout.ViewerPageSize, layout.LibraryFeed,
+                layout.Analysis, analytics is null ? null : new(analytics.Duplicates, analytics.Quality,
+                    analytics.Rules is null ? null : QualityConfiguration.Read(analytics.Rules),
+                    analytics.Structure, analytics.Assortment, analytics.ValuePair, analytics.Timeline),
+                layout.UpdateScope, Sorted(layout.XmlTreeModes), layout.MappingLayoutRevision, layout.MappingHideMapped, layout.WorkingFeed?.Id),
+            analytics?.Enrichment, analytics?.Exports, analytics?.ImageProfiles?.Select(p =>
+                new XmlBackupImageProfile(p.Version, p.Id, p.Name, p.Settings, p.Settings.Network?.AllowPublicHttp == true)).ToArray());
+    }
+
+    private static Dictionary<string, T>? Sorted<T>(Dictionary<string, T>? items) =>
+        items?.OrderBy(item => item.Key, StringComparer.Ordinal).ToDictionary();
+}
