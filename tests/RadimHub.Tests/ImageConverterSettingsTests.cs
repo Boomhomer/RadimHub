@@ -264,7 +264,7 @@ internal static class ImageConverterSettingsTests
         Check(load.Kind == ConverterLoadKind.Migrated && load.Message is { } message && message.Contains(root.Copies.Single()),
             "Invalid legacy was not reported with its copy: " + load.Message);
         Check(File.ReadAllText(root.Legacy) == invalid && File.ReadAllText(root.Copies[0]) == invalid, "Invalid legacy changed or copy differs");
-        Check(load.State == new ConverterState(ConverterRules.Factory, ConverterBatch.Default, new(false)), "Invalid legacy did not use defaults");
+        Check(load.State with { ProfileId = null } == new ConverterState(ConverterRules.Factory, ConverterBatch.Default, new(false)), "Invalid legacy did not use defaults");
         var profiles = Profiles(root.Path);
         Check(profiles.Inspect().Profiles is [var factory] && profiles.BeginDraft(factory.Id).Value == ConverterRules.Factory, "Factory profile missing");
 
@@ -275,8 +275,9 @@ internal static class ImageConverterSettingsTests
         File.WriteAllText(damaged.Library, "{ poškozeno");
         var store = new ConverterSettingsStore(damaged.Path);
         var migrated = store.Load();
-        Check(store.Profiles is null && migrated.Kind == ConverterLoadKind.Migrated && migrated.Message?.Contains("profil") == true,
-            "Unreadable library was not reported: " + migrated.Message);
+        // An unreadable library never lets the initialization complete without its profile (SPB-07C.3).
+        Check(store.Profiles is null && migrated.Kind == ConverterLoadKind.Blocked && migrated.Message?.Contains("profil") == true &&
+            !File.Exists(damaged.Workspace), "Unreadable library did not hold the migration back: " + migrated.Message);
         Check(File.ReadAllText(damaged.Library) == "{ poškozeno" && migrated.State.Draft == OldEffective(json), "Library changed or values lost");
     }
 
@@ -288,10 +289,12 @@ internal static class ImageConverterSettingsTests
         Check(load is { Kind: ConverterLoadKind.Fresh, Message: null } && load.State == ConverterState.Factory, "Fresh load differs");
         Check(root.Files.Length == 0, "Fresh load wrote files");
         var changed = load.State with { Draft = load.State.Draft with { Conversion = load.State.Draft.Conversion with { Quality = 55 } } };
-        Check(store.Save(changed, out _) && ConverterSettingsStore.Decode(File.ReadAllBytes(root.Workspace)) == changed, "First save failed");
+        Check(store.Save(changed, out var saved, out _) && ConverterSettingsStore.Decode(File.ReadAllBytes(root.Workspace)) == saved &&
+            saved == changed with { ProfileId = saved.ProfileId } && saved.ProfileId is not null, "First save failed");
         var profiles = Profiles(root.Path);
         Check(profiles.Inspect() is { Profiles: [var factory], DefaultId: var d, LastActiveId: var a } && d == factory.Id && a == factory.Id &&
-            factory.Name == ConverterRules.InitialProfileName && profiles.BeginDraft(factory.Id).Value == ConverterRules.Factory,
+            factory.Name == ConverterRules.InitialProfileName && profiles.BeginDraft(factory.Id).Value == ConverterRules.Factory &&
+            saved.ProfileId == factory.Id,
             "First save did not add the factory profile");
         Check(store.Save(changed with { Layout = new(false) }, out _) && Profiles(root.Path).Inspect().Profiles.Count == 1, "Second save added a profile");
         Check(!Directory.Exists(Path.Combine(root.Path, "migration")), "Fresh install made a migration copy");
@@ -343,7 +346,8 @@ internal static class ImageConverterSettingsTests
             first.Load(); second.Load();
             var mine = ConverterState.Factory with { Layout = new(false, 100) };
             Check(first.Save(mine, out _) && !second.Save(ConverterState.Factory with { Layout = new(true, 200) }, out _), "Both first writes succeeded");
-            Check(ConverterSettingsStore.Decode(File.ReadAllBytes(race.Workspace)) == mine, "First writer was overwritten");
+            Check(ConverterSettingsStore.Decode(File.ReadAllBytes(race.Workspace)) is { } stored && stored.Layout == mine.Layout &&
+                stored.Draft == mine.Draft, "First writer was overwritten");
         }
     }
 

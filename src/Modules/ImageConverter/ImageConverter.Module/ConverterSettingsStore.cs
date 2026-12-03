@@ -8,8 +8,12 @@ using RadimHub.Storage;
 
 namespace RadimHub.Modules.ImageConverter;
 
-/// <summary>The working draft, engine batch parameters and preview layout of one workspace.</summary>
-internal sealed record ConverterState(ConverterProfile Draft, ConverterBatch Batch, PreviewLayout Layout)
+/// <summary>
+/// The working draft, engine batch parameters and preview layout of one workspace. <paramref name="ProfileId"/> names the
+/// profile the draft belongs to. It is written atomically with the draft, so an interrupted profile switch can never attach
+/// the draft to another profile; the library's last active choice is only a preference.
+/// </summary>
+internal sealed record ConverterState(ConverterProfile Draft, ConverterBatch Batch, PreviewLayout Layout, Guid? ProfileId = null)
 {
     internal static ConverterState Factory { get; } = new(ConverterRules.Factory, ConverterBatch.Default, new());
     internal ImageBatchSettings ToSettings() => Draft.ToSettings(Batch);
@@ -28,7 +32,8 @@ internal sealed record ConverterLoad(ConverterState State, ConverterLoadKind Kin
 /// Initialization (migration or the first save of a new installation) writes the initial profile before
 /// <c>workspace.json</c>, all under one lease of the shared gate. The existence of <c>workspace.json</c> therefore marks a
 /// completed initialization: an interrupted one is repeated and reuses what it already wrote, a completed one never
-/// recreates a profile the user deleted later.
+/// recreates a profile the user deleted later. Initialization never completes without the profile library: when it cannot
+/// be opened or read, for whatever reason, the first save fails and the migration waits, nothing is marked complete.
 /// </para>
 /// </summary>
 internal sealed class ConverterSettingsStore
@@ -52,7 +57,6 @@ internal sealed class ConverterSettingsStore
     private readonly DocumentFile _file;
     private readonly Func<IDisposable>? _enterWriter;
     private readonly object _gate = new();
-    private readonly bool _profilesInaccessible;
     private DocumentRevision _revision;
     private string? _blocked = "Nastavení Image Converteru ještě nebylo načteno.";
 
@@ -69,15 +73,9 @@ internal sealed class ConverterSettingsStore
         else
         {
             try { Profiles = new(_directory, ConverterRules.Family, _enterWriter, RequireLocal); }
-            catch (InvalidDataException error)
+            catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
             {
-                ProfilesError = "Knihovna profilů Image Converteru není čitelná, profily nejsou dostupné. " + error.Message;
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                // Possibly transient: initialization must not complete without the initial profile.
-                _profilesInaccessible = true;
-                ProfilesError = "Knihovnu profilů Image Converteru nelze otevřít, profily nejsou dostupné. " + error.Message;
+                ProfilesError = LibraryError(error);
             }
         }
     }
@@ -88,6 +86,10 @@ internal sealed class ConverterSettingsStore
     internal string? ProfilesError { get; }
     /// <summary>Reason why writing is permanently blocked for this session, or null.</summary>
     internal string? BlockReason { get { lock (_gate) return _blocked; } }
+
+    internal static string LibraryError(Exception error) => (error is InvalidDataException
+        ? "Knihovna profilů Image Converteru není čitelná, profily nejsou dostupné. "
+        : "Knihovnu profilů Image Converteru nelze otevřít, profily nejsou dostupné. ") + error.Message;
 
     /// <summary>Live settings, profiles and migration copies stay on a fixed local volume without redirection.</summary>
     internal static void RequireLocal(string path) => LocalStoragePath.Require(path, ".write.lock");
@@ -131,8 +133,13 @@ internal sealed class ConverterSettingsStore
     /// Saves the draft. The first save of a new installation also creates the factory profile when the library is empty.
     /// Returns false with a reason; the stored documents stay unchanged.
     /// </summary>
-    internal bool Save(ConverterState state, out string? error)
+    internal bool Save(ConverterState state, out string? error) => Save(state, out _, out error);
+
+    /// <param name="saved">The stored state. The first save of a new installation attaches the draft to the initial profile
+    /// it creates.</param>
+    internal bool Save(ConverterState state, out ConverterState saved, out string? error)
     {
+        saved = state;
         try { Validate(state); }
         catch (InvalidDataException invalid) { error = invalid.Message; return false; }
         IDisposable? lease;
@@ -146,26 +153,30 @@ internal sealed class ConverterSettingsStore
         lock (_gate)
         {
             if (_blocked is not null) { error = _blocked; return false; }
-            if (!_revision.Exists && _profilesInaccessible)
+            if (!_revision.Exists)
             {
-                error = "Nastavení Image Converteru se neuložilo, protože nejde vytvořit jeho výchozí profil. " + ProfilesError;
-                return false;
-            }
-            if (!_revision.Exists && Profiles is { } profiles)
-            {
+                if (Profiles is not { } profiles)
+                {
+                    error = "Nastavení Image Converteru se neuložilo, protože nejde vytvořit jeho výchozí profil. " + ProfilesError;
+                    return false;
+                }
                 try
                 {
                     profiles.Reload();
-                    if (profiles.Inspect().Profiles.Count == 0) EnsureInitialProfile(profiles, ConverterRules.Factory);
+                    if (profiles.Inspect().Profiles.Count == 0)
+                    {
+                        Guid initial = EnsureInitialProfile(profiles, ConverterRules.Factory);
+                        if (state.ProfileId is null) saved = state with { ProfileId = initial };
+                    }
                 }
-                catch (InvalidDataException) { /* unreadable library: settings still save, profiles stay unavailable */ }
-                catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or InvalidOperationException)
+                catch (Exception failure) when (failure is InvalidDataException or IOException or UnauthorizedAccessException or
+                    InvalidOperationException or KeyNotFoundException)
                 {
                     error = "Výchozí profil Image Converteru se nepodařilo vytvořit, nastavení se neuložilo. " + failure.Message;
                     return false;
                 }
             }
-            return SaveCore(state, out error);
+            return SaveCore(saved, out error);
         }
     }
 
@@ -234,25 +245,19 @@ internal sealed class ConverterSettingsStore
             }
             note = valid ? null
                 : "Původní nastavení Image Converteru nebylo platné, použily se výchozí hodnoty. Přesná kopie původního souboru: " + copy + ".";
-            if (Profiles is { } profiles)
+            if (Profiles is not { } profiles)
+                return Block("Převod nastavení Image Converteru čeká na dostupnou knihovnu profilů. " + ProfilesError, state);
+            try
             {
-                try
-                {
-                    profiles.Reload();
-                    EnsureInitialProfile(profiles, state.Draft);
-                }
-                catch (InvalidDataException error)
-                {
-                    note = Join(note, "Počáteční profil nelze vytvořit, knihovna profilů není čitelná. " + error.Message);
-                }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
-                {
-                    return Block("Převod nastavení Image Converteru se nepodařilo dokončit. " + error.Message, state);
-                }
+                profiles.Reload();
+                state = state with { ProfileId = EnsureInitialProfile(profiles, state.Draft) };
             }
-            else if (_profilesInaccessible)
-                return Block("Převod nastavení Image Converteru se nepodařilo dokončit. " + ProfilesError, state);
-            else note = Join(note, ProfilesError);
+            catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or
+                InvalidOperationException or KeyNotFoundException)
+            {
+                return Block("Převod nastavení Image Converteru čeká na dostupnou knihovnu profilů. " +
+                    (error is InvalidDataException ? LibraryError(error) : error.Message), state);
+            }
 
             try
             {
@@ -367,10 +372,12 @@ internal sealed class ConverterSettingsStore
 
     // ---- document codec --------------------------------------------------------------------------------------------
 
-    private sealed record Document(string Format, int FormatVersion, ConverterProfile Draft, ConverterBatch Batch, PreviewLayout PreviewLayout);
+    // activeProfileId was added before the format was released; version 1 documents without it have no active profile.
+    private sealed record Document(string Format, int FormatVersion, ConverterProfile Draft, ConverterBatch Batch, PreviewLayout PreviewLayout,
+        Guid? ActiveProfileId = null);
 
     internal static byte[] Encode(ConverterState state) =>
-        JsonSerializer.SerializeToUtf8Bytes(new Document(Format, FormatVersion, state.Draft, state.Batch, state.Layout), Wire);
+        JsonSerializer.SerializeToUtf8Bytes(new Document(Format, FormatVersion, state.Draft, state.Batch, state.Layout, state.ProfileId), Wire);
 
     internal static ConverterState Decode(ReadOnlySpan<byte> bytes)
     {
@@ -386,7 +393,7 @@ internal sealed class ConverterSettingsStore
             if (number > FormatVersion)
                 throw new InvalidDataException("Soubor nastavení Image Converteru pochází z novější verze RadimHubu.");
             var document = root.Deserialize<Document>(Wire) ?? throw new InvalidDataException("Chybí nastavení.");
-            var state = new ConverterState(document.Draft, document.Batch, document.PreviewLayout);
+            var state = new ConverterState(document.Draft, document.Batch, document.PreviewLayout, document.ActiveProfileId);
             Validate(state);
             return state;
         }
@@ -401,5 +408,6 @@ internal sealed class ConverterSettingsStore
         ConverterRules.ValidateDraft(state.Draft);
         ConverterRules.ValidateBatch(state.Batch);
         ConverterRules.ValidateLayout(state.Layout);
+        if (state.ProfileId == Guid.Empty) throw new InvalidDataException("Nastavení odkazuje na neplatný profil.");
     }
 }

@@ -31,6 +31,7 @@ internal sealed partial class ConverterWorkspace
     private IReadOnlyList<ProfileInfo> _profileList = [];
     private string? _profileProblem;
     private bool _fillingProfiles;
+    private string? _profileNote;
 
     /// <summary>Answers the unsaved-changes question (current profile name, target name) without a dialog.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -46,7 +47,11 @@ internal sealed partial class ConverterWorkspace
     private ConverterProfile CurrentProfile => ConverterProfile.From(_settings.ForStorage(Settings));
     private bool ProfilesEditable => _settings.Enabled && _store.Profiles is not null;
 
-    private void InitializeProfiles()
+    /// <summary>
+    /// The active profile comes from the workspace document, written together with the draft. Only a missing or unreadable
+    /// document (new installation, interrupted initialization) falls back to the library's preferred profile.
+    /// </summary>
+    private void InitializeProfiles(ConverterLoad load)
     {
         Control[] controls = [_profileCaption, _profileChoice, _profileState, _profileActions];
         for (int i = 0; i < controls.Length; i++)
@@ -75,11 +80,30 @@ internal sealed partial class ConverterWorkspace
         };
         _settings.SettingsChanged += (_, _) => UpdateProfileControls();
         _tips.SetToolTip(_profileActions.ActionButton, "Uloží aktuální nastavení do vybraného profilu. Běžné změny se do profilu samy neukládají.");
-        RefreshProfiles(adoptPreferred: true);
+        bool stored = load.Kind is ConverterLoadKind.Current or ConverterLoadKind.Migrated;
+        RefreshProfiles(adoptPreferred: !stored, attach: stored ? load.State.ProfileId : null);
+        if (stored && load.State.ProfileId is not null && _draft is null && _profileProblem is null)
+            _profileNote = "Profil, ke kterému patřilo pracovní nastavení, už neexistuje. Nastavení zůstalo; můžete ho uložit jako nový profil.";
+        RememberActiveProfile();
     }
 
-    /// <summary>Reads the library again; keeps the active profile while it exists, adopts the preferred one on request.</summary>
-    private void RefreshProfiles(bool adoptPreferred = false)
+    /// <summary>Best effort: the library's last active choice follows the profile attached to the draft.</summary>
+    private void RememberActiveProfile()
+    {
+        if (_draft is not { } draft || _store.Profiles is not { } profiles) return;
+        try
+        {
+            if (profiles.Inspect().LastActiveId != draft.Id) profiles.SetLastActive(draft.Id);
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or
+            InvalidOperationException or KeyNotFoundException) { }
+    }
+
+    /// <summary>
+    /// Reads the library again; keeps the active profile while it exists. Without an active profile it attaches
+    /// <paramref name="attach"/> when that profile exists, or the preferred profile on request.
+    /// </summary>
+    private void RefreshProfiles(bool adoptPreferred = false, Guid? attach = null)
     {
         var profiles = _store.Profiles;
         _profileProblem = null;
@@ -100,6 +124,7 @@ internal sealed partial class ConverterWorkspace
                 _draft = null; _profileBaseline = null;
                 SetStatus("Aktivní profil byl mezitím odstraněn. Aktuální nastavení zůstalo; můžete ho uložit jako nový profil.");
             }
+            if (_draft is null && attach is Guid attached && _profileList.Any(p => p.Id == attached)) Adopt(profiles.BeginDraft(attached));
             if (_draft is null && adoptPreferred && selection.PreferredId is Guid preferred) Adopt(profiles.BeginDraft(preferred));
         }
         catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or InvalidOperationException or KeyNotFoundException)
@@ -131,7 +156,12 @@ internal sealed partial class ConverterWorkspace
                 return false;
             }
         }
-        if (!LoadProfile(profiles, id)) return false;
+        if (!LoadProfile(profiles, id, out bool persisted)) return false;
+        if (!persisted)
+        {
+            SetStatus($"Profil „{target}“ je načtený, ale pracovní nastavení se nepodařilo uložit. Po restartu platí předchozí profil.");
+            return true;
+        }
         try { profiles.SetLastActive(id); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or KeyNotFoundException)
         {
@@ -142,8 +172,10 @@ internal sealed partial class ConverterWorkspace
         return true;
     }
 
-    private bool LoadProfile(ProfileStore<ConverterProfile> profiles, Guid id)
+    /// <param name="persisted">The draft and its profile were written together; only then may the switch be remembered.</param>
+    private bool LoadProfile(ProfileStore<ConverterProfile> profiles, Guid id, out bool persisted)
     {
+        persisted = false;
         ProfileStore<ConverterProfile>.Draft draft;
         try
         {
@@ -159,7 +191,7 @@ internal sealed partial class ConverterWorkspace
         _settings.Restore(draft.Value.ToSettings(_batch));
         Adopt(draft);
         RefreshProfiles();
-        PersistDraft();
+        persisted = PersistDraft();
         UpdateSummary(); UpdateActions(); UpdateOutputLocation();
         return true;
     }
@@ -239,9 +271,22 @@ internal sealed partial class ConverterWorkspace
             UpdateProfileControls();
             return false;
         }
+        try { Adopt(profiles.BeginDraft(created.Id)); }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or
+            InvalidOperationException or KeyNotFoundException)
+        {
+            SetStatus($"Profil „{created.Name}“ je uložený, ale nelze ho načíst. " + error.Message);
+            RefreshProfiles();
+            return true;
+        }
+        RefreshProfiles();
+        if (!PersistDraft())
+        {
+            SetStatus($"Profil „{created.Name}“ je uložený, ale pracovní nastavení se nepodařilo uložit. Po restartu platí předchozí profil.");
+            return true;
+        }
         try
         {
-            Adopt(profiles.BeginDraft(created.Id));
             profiles.SetLastActive(created.Id);
             SetStatus($"Nastavení uloženo jako nový profil „{created.Name}“.");
         }
@@ -249,8 +294,6 @@ internal sealed partial class ConverterWorkspace
         {
             SetStatus($"Profil „{created.Name}“ je uložený, ale jeho výběr se nepodařilo zapamatovat. " + error.Message);
         }
-        RefreshProfiles();
-        PersistDraft();
         return true;
     }
 
@@ -259,7 +302,7 @@ internal sealed partial class ConverterWorkspace
     {
         if (!ProfilesEditable || _draft is not { } draft || !ProfileDirty) return false;
         string name = ActiveProfileName ?? "profil";
-        if (!LoadProfile(_store.Profiles!, draft.Id)) return false;
+        if (!LoadProfile(_store.Profiles!, draft.Id, out _)) return false;
         SetStatus($"Změny zahozeny, platí uložený profil „{name}“.");
         return true;
     }
@@ -273,11 +316,11 @@ internal sealed partial class ConverterWorkspace
         return name;
     }
 
-    /// <summary>Autosaves the working draft after a profile changed it; a failure only reports.</summary>
-    private void PersistDraft()
+    /// <summary>Autosaves the working draft with its profile after a profile changed it; a failure only reports.</summary>
+    private bool PersistDraft()
     {
-        try { SaveSettings(Settings); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { SetStatus(error.Message); }
+        try { return SaveSettings(Settings); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { SetStatus(error.Message); return false; }
     }
 
     private void UpdateProfileControls()

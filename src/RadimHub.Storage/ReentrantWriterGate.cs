@@ -5,6 +5,12 @@ namespace RadimHub.Storage;
 /// scope acquires the gate once; nested writers of the same thread join that lease instead of acquiring the gate again.
 /// Stores that write together (for example settings, their profile library and a migration spanning both) must share one
 /// instance. Another thread is refused while the gate is held, as the underlying gate would refuse it.
+/// <para>
+/// Ownership is bound to the acquiring thread. A lease must be released on that thread and must not be held across
+/// <c>await</c> or handed to other threads: a continuation can resume elsewhere, where its nested writers would be refused
+/// and its release would be rejected. Releasing from another thread throws <see cref="InvalidOperationException"/> and
+/// leaves the lease and the gate held, so the owner can still release it; nothing is released on the wrong thread.
+/// </para>
 /// </summary>
 public sealed class ReentrantWriterGate(Func<IDisposable> enter)
 {
@@ -24,7 +30,7 @@ public sealed class ReentrantWriterGate(Func<IDisposable> enter)
             if (_owner == Thread.CurrentThread)
             {
                 _depth++;
-                return new Lease(this);
+                return new Lease(this, Thread.CurrentThread);
             }
             if (_owner is not null) throw new IOException("Zápis právě probíhá v jiném vlákně.");
         }
@@ -40,14 +46,16 @@ public sealed class ReentrantWriterGate(Func<IDisposable> enter)
             _depth = 1;
             _lease = lease;
         }
-        return new Lease(this);
+        return new Lease(this, Thread.CurrentThread);
     }
 
-    private void Exit()
+    private void Exit(Thread owner)
     {
         IDisposable? release = null;
         lock (_lock)
         {
+            if (_owner != owner || owner != Thread.CurrentThread)
+                throw new InvalidOperationException("Zápůjčku brány zápisů lze uvolnit jen ve vlákně, které ji získalo. Nedržte ji přes await.");
             if (--_depth > 0) return;
             release = _lease;
             _lease = null;
@@ -56,12 +64,18 @@ public sealed class ReentrantWriterGate(Func<IDisposable> enter)
         release?.Dispose();
     }
 
-    private sealed class Lease(ReentrantWriterGate owner) : IDisposable
+    private sealed class Lease(ReentrantWriterGate gate, Thread owner) : IDisposable
     {
         private int _released;
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _released, 1) == 0) owner.Exit();
+            if (Interlocked.Exchange(ref _released, 1) != 0) return;
+            try { gate.Exit(owner); }
+            catch
+            {
+                Volatile.Write(ref _released, 0);
+                throw;
+            }
         }
     }
 }

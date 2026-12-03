@@ -564,6 +564,24 @@ Doplnění po review C1 (2. 12. 2026):
 - Nové konfigurační a profilové úložiště i migrační kopie používají společnou ochranu `LocalStoragePath`.
 - Rozsah C2: výběr profilu, indikace neuložených změn, Uložit, Uložit jako nový a Zahodit. Automatické ukládání pracovního konceptu zůstává oddělené od výslovného uložení profilu. Přepnutí s neuloženými změnami nabídne uložit, zahodit nebo zůstat. Běžící konverze drží neměnný snapshot. Cílené testy a vizuální kontrola v obou motivech.
 
+Doplnění po review C2 (3. 12. 2026). Inicializace pořadím zápisů je schválená bez složitějšího mechanismu. Před C3:
+
+- `ReentrantWriterGate` výslovně ošetří uvolnění zápůjčky z jiného vlákna a dokumentace uvede, že se zápůjčka nesmí držet přes `await`.
+- Nečitelná knihovna profilů má jednotné chování. Žádná větev nesmí dokončit inicializaci bez výchozího profilu.
+- Pracovní koncept a `LastActiveId` zůstanou konzistentní i při přerušeném přepnutí profilu. Po restartu se koncept nesmí přiřadit nesprávnému profilu.
+
+Rozsah C3:
+
+- produkční poskytovatel Image Converteru,
+- jedna sdílená instance knihovny profilů pro modulové i centrální rozhraní a společná reentrantní brána zápisů,
+- přenos pracovního nastavení, knihovny profilů a preferencí výběru v globální záloze,
+- selektivní nahrazení a sloučení s explicitním řešením konfliktů,
+- přemapování výstupních cest v nastavení i profilech,
+- zachování neuloženého konceptu a bezpečné zmrazení modulu při obnově,
+- ochrana před zastaralým zápisem po obnově.
+
+Migrační kopie, vstupní soubory, obrázky, náhledy, cache a historie dávky do přenosné zálohy nepatří. Známé selhání XML testu F1.1 se eviduje a vyřeší při práci na XML, C3 se kvůli němu nerozšiřuje. Po C3 se SPB-07C společně uzavře. Před SPB-07D je potřeba koordinovat druhou pracovní větev s úpravami XML Feed Exploreru.
+
 ### Implementace SPB-07C
 
 **C1 Datová vrstva a migrace.** `ConverterProfile` je payload verze 1 rodiny `imageconverter/conversion` i pracovního konceptu. Obsahuje výslovně vyjmenovaná pole konverze (formát, kvalita, komprese TIFF a PNG, bezztrátový WebP, progresivní JPEG, rychlost AVIF, barvy GIF, pozadí JPEG, rozměry, ořez, metadata a GPS) a výstupu (režim, složka, podsložka, zachování stromu, kolize). Volby se ukládají názvem. Parametry dávky enginu (`Workers`, `QueueCapacity`, `MaxSources`, `ValidateBeforeProcessing`) drží pracovní dokument beze změny, do profilu nepatří a modul je dál nepoužívá. `ConverterRules.Classified` vyjmenovává všechna pole `ImageBatchSettings`, `ImageConversionOptions`, `ImageResizeOptions` a `WhiteBorderTrimOptions`. Test selže u každého nového nezařazeného pole. [Profil a pravidla](../src/Modules/ImageConverter/ImageConverter.Module/ConverterProfile.cs)
@@ -654,6 +672,14 @@ Regrese: `RadimHub.Profiles.Tests` 13/13, `--image-redesign` 8/8, `--image-works
 
 Vizuální kontrola: snímky živého Shellu v tmavém i světlém motivu (profil bez změn a se změnami, malé okno, dialog přepnutí, dialog názvu s chybou i bez ní) v ignorovaném `artifacts/spb-07c/screenshots-c2/`. Kontrola odhalila šedý text povoleného tlačítka Uložit v tmavém motivu a zbytečnou prázdnou plochu dialogu přepnutí. Obojí je opravené a nasnímané znovu. Otevřená nabídka děleného tlačítka se nesnímala. Po testech nezůstaly dočasné kořeny.
 
+**C3.1 Opravy po review C2.**
+
+- *Zápůjčka brány a vlákna.* Zápůjčka `ReentrantWriterGate` je svázaná s vláknem, které ji získalo. Uvolnění z jiného vlákna vyhodí `InvalidOperationException` a zápůjčka i brána zůstanou držené, takže je vlastník může uvolnit. Dokumentace zakazuje držet zápůjčku přes `await` nebo ji předávat jinému vláknu.
+- *Nečitelná knihovna.* Všechny větve se chovají stejně. Když knihovnu nelze otevřít nebo přečíst (poškození, I/O, práva, ochrana cesty, při otevření i později), první uložení selže a migrace se zablokuje s důvodem. Hodnoty starého souboru jsou v modulu k dispozici, ale nic se neoznačí za dokončené. Po opravě knihovny proběhne inicializace normálně. Po dokončené inicializaci knihovna k ukládání konceptu potřeba není, profily jsou jen nedostupné.
+- *Koncept a profil.* `workspace.json` nese `activeProfileId` zapsané atomicky s konceptem. Pole přibylo do verze 1, protože formát ještě nebyl vydán. Přiřazení konceptu se po restartu bere jen z dokumentu, `LastActiveId` knihovny je preference, která se mu při otevření modulu přizpůsobí. Přepnutí profilu i uložení jako nový nejdřív zapíše koncept s novým profilem a teprve potom poslední aktivní profil. Když se koncept zapsat nepodaří, přepnutí se nezapamatuje a po restartu platí předchozí profil. Smazaný přiřazený profil nechá koncept bez profilu s hláškou. Jen chybějící nebo nečitelný dokument (nová instalace, přerušená inicializace) převezme preferovaný profil. První uložení nové instalace přiřadí koncept k profilu, který vytvořilo.
+
+Ověření C3.1: `--settings-imageconverter` 22/22. Tři nové testy pokrývají uvolnění z cizího vlákna, nečitelnou knihovnu ve všech větvích a přerušené přepnutí s restartem. Tři dřívější testy jsou upravené na nové chování (blokovaná migrace při nečitelné knihovně, přiřazení prvního uložení, odmítnuté první uložení v UI). Regrese `--image-redesign` 3/3 (číselné režimy, složka po restartu, stav dialogu) a `--preview-panel` 1/1 kvůli změněnému ukládání konceptu. Viditelné UI se nezměnilo, přibyly jen texty stavového řádku, proto bez vizuální kontroly.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -687,10 +713,11 @@ Vizuální kontrola: snímky živého Shellu v tmavém i světlém motivu (profi
 
 ## Stav předání
 
-- **Dokončeno:** SPB-01 až SPB-07B prošly příslušným review, SPB-07B uživatel uzavřel 2. 12. 2026. SPB-07C C1 (datová vrstva, typovaný profil a migrace Image Converteru) je implementovaný a ověřený. C2 (reentrantní brána, dokončení přerušené inicializace, ochrana cest a profily v modulu) je implementovaný a ověřený, čeká na společnou kontrolu s uživatelem.
-- **Rozpracováno a zbývá:** po review C2 blok C3: záloha a obnova Image Converteru, zmrazení modulu, registrace v `HubComponents`, sdílená instance služby profilů s jedinou `ReentrantWriterGate` pro modul i službu a centrální správa profilů v produkci. Poté SPB-07D (XML) a SPB-07E.
-- **Nově ověřeno v C2:** `--settings-imageconverter` 19/19, `RadimHub.Profiles.Tests` 13/13, `--image-redesign` 8/8, `--image-workspace` 6/6, `--image-batch-ui` 3/3, `--preview-panel` 1/1, UI `--module-design` 2/2, `--module-layout-f11` 3/4 se známým nesouvisejícím selháním XML zástupného textu, Release build celého řešení bez chyb a varování, vizuální kontrola v obou motivech.
-- **Známá omezení C2:** smazání samotného `workspace.json` se chová jako nová instalace a do prázdné knihovny znovu vytvoří tovární profil. Když knihovnu nejde při otevření modulu otevřít, první uložení a migrace zůstanou zablokované do dalšího otevření modulu. Nabídka děleného tlačítka nebyla snímána.
+- **Dokončeno:** SPB-01 až SPB-07B prošly příslušným review, SPB-07B uživatel uzavřel 2. 12. 2026. SPB-07C C1 (datová vrstva, typovaný profil a migrace Image Converteru) je implementovaný a ověřený. C2 (reentrantní brána, dokončení přerušené inicializace, ochrana cest a profily v modulu) prošel review 3. 12. 2026. C3.1 (opravy po review C2) je implementovaný a ověřený.
+- **Rozpracováno a zbývá:** C3.2 poskytovatel zálohy a obnovy Image Converteru se zmrazením modulu a ochranou před zastaralým zápisem. C3.3 registrace v `HubComponents`, sdílená instance knihovny profilů s jedinou `ReentrantWriterGate` a centrální správa profilů v produkci. Poté společné uzavření SPB-07C, koordinace druhé větve s XML Feed Explorerem, SPB-07D a SPB-07E.
+- **Nově ověřeno v C3.1:** `--settings-imageconverter` 22/22, `--image-redesign` 3/3, `--preview-panel` 1/1.
+- **Ověřeno v C2:** `--settings-imageconverter` 19/19, `RadimHub.Profiles.Tests` 13/13, `--image-redesign` 8/8, `--image-workspace` 6/6, `--image-batch-ui` 3/3, `--preview-panel` 1/1, UI `--module-design` 2/2, `--module-layout-f11` 3/4 se známým nesouvisejícím selháním XML zástupného textu, Release build celého řešení bez chyb a varování, vizuální kontrola v obou motivech.
+- **Známá omezení C2 a C3.1:** smazání samotného `workspace.json` se chová jako nová instalace a do prázdné knihovny znovu vytvoří tovární profil. Když knihovnu nejde otevřít nebo přečíst, první uložení a migrace zůstanou zablokované, dokud se knihovna neopraví a modul znovu neotevře. Nabídka děleného tlačítka nebyla snímána. Selhání XML testu F1.1 se eviduje pro práci na XML.
 - **Nově ověřeno v C1:** `--settings-imageconverter` 10/10, `RadimHub.Profiles.Tests` 13/13, `--image-redesign` 4/4, `--preview-panel` 1/1, `--image-batch-ui` 3/3, `--image-workspace` 4/4, Release build `RadimHub.Tests`, `RadimHub.Profiles.Tests` a `RadimHub.ImageBatch.Tests` bez chyb a varování.
 - **Ověřeno v B3.1:** `--settings-rozcestnik-b31` 5/5, `--settings-rozcestnik` 14/14, regrese úložiště a integrace Rozcestníku 29/29, karty a zobrazení 4/4, UI integrace 1/1, vizuální kontrola karet v obou motivech.
 - **Ověřeno v B3:** `--settings-rozcestnik` 14/14, regrese úložiště a integrace Rozcestníku 29/29, UI integrace Rozcestníku 1/1, Kalendář `--restore` 10/10, Release build dotčených projektů bez chyb a varování.

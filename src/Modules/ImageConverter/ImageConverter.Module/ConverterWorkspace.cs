@@ -111,7 +111,9 @@ internal sealed partial class ConverterWorkspace : UserControl
         };
         _settings.SettingsChanged += (_, _) => { UpdateSummary(); UpdateActions(); UpdateOutputLocation(); };
         InitializeBatchActions();
-        InitializeProfiles();
+        InitializeProfiles(load);
+        // The stored association counts as saved; a detached or newly attached profile is written by the next save.
+        _savedState = _savedState with { ProfileId = load.Kind is ConverterLoadKind.Current or ConverterLoadKind.Migrated ? load.State.ProfileId : null };
         _remove.Click += (_, _) => RemoveSelected(); _clear.Click += (_, _) => ClearImages();
         _addFiles.Click += (_, _) =>
         {
@@ -127,7 +129,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         EnableDrop(this); _timer.Tick += (_, _) => Poll(); _timer.Start();
         _recursive.ToolTipText = "Platí pro přidávané a přetažené složky.";
         _tips.SetToolTip(_preview, "Náhled respektuje orientaci a sRGB. Zobrazuje zdroj, nikoli budoucí výsledek nastavení.");
-        SetStatus(load.Message ?? "Přidejte obrázky nebo sem přetáhněte soubory a složky. Síťová podpora C4d zůstává uzavřená.");
+        SetStatus(load.Message ?? _profileNote ?? "Přidejte obrázky nebo sem přetáhněte soubory a složky. Síťová podpora C4d zůstává uzavřená.");
         UpdateSummary(); UpdateActions();
     }
     internal ConverterSettingsStore Store => _store;
@@ -374,19 +376,21 @@ internal sealed partial class ConverterWorkspace : UserControl
         ? ModuleIdentity.For("ImageConverter").AccentFor(_dark) : ControlTokens.For(_dark).Border;
 
     private ConverterState CurrentState(ImageBatchSettings settings) =>
-        new(ConverterProfile.From(_settings.ForStorage(settings)), _batch, _previewSettings);
+        new(ConverterProfile.From(_settings.ForStorage(settings)), _batch, _previewSettings, _draft?.Id);
 
     /// <summary>Autosaves the working draft (never a profile). A store blocked for this session only reports its reason.</summary>
-    private void SaveSettings(ImageBatchSettings settings)
+    /// <returns>True when the stored draft equals the current one.</returns>
+    private bool SaveSettings(ImageBatchSettings settings)
     {
         var state = CurrentState(settings);
-        if (state == _savedState || _validation.ValidateOptions(settings.Conversion) is not null) return;
-        if (_store.BlockReason is { } blocked) { SetStatus(blocked); return; }
-        bool first = !File.Exists(_store.FilePath);
-        if (!_store.Save(state, out string? error)) throw new IOException(error);
-        _savedState = state;
-        // The first save of a new installation may have created the initial profile.
-        if (first && _draft is null && _shutdown is null) RefreshProfiles(adoptPreferred: true);
+        if (state == _savedState) return true;
+        if (_validation.ValidateOptions(settings.Conversion) is not null) return false;
+        if (_store.BlockReason is { } blocked) { SetStatus(blocked); return false; }
+        if (!_store.Save(state, out var saved, out string? error)) throw new IOException(error);
+        _savedState = saved;
+        // The first save of a new installation attaches the draft to the initial profile it created.
+        if (_draft is null && saved.ProfileId is Guid initial && _shutdown is null) RefreshProfiles(attach: initial);
+        return true;
     }
 
     internal Task ShutdownAsync()

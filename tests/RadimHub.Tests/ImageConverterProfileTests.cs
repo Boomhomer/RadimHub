@@ -27,6 +27,9 @@ internal static class ImageConverterProfileTests
         run("SPB-07C.2 UI: external change, deleted active profile and unavailable library", Conflicts);
         run("SPB-07C.2 UI: fresh installation adopts the profile created by the first save", FreshUi);
         run("SPB-07C.2 UI: running batch locks profile controls and keeps its settings snapshot", RunningBatch);
+        run("SPB-07C.3 gate: a lease released on another thread is refused and stays with its owner", ForeignRelease);
+        run("SPB-07C.3 initialization: an unreadable library holds back the first save and the migration in every branch", UnreadableLibrary);
+        run("SPB-07C.3 UI: the draft keeps its profile through interrupted switches and restarts", InterruptedSwitch);
         if (screenshots is not null) run("SPB-07C.2 UI: profile controls and dialogs in both themes", () => Screenshots(screenshots));
     }
 
@@ -421,9 +424,10 @@ internal static class ImageConverterProfileTests
                 broken.ProfileStateText == "Profily nejsou dostupné." && !broken.SaveProfileAs() && !broken.SaveProfile(), "Unavailable library usable");
             Quality(broken).Value = 30;
             module.ShutdownAsync(CancellationToken.None).GetAwaiter().GetResult();
+            Check(Status(broken).Contains("profil"), "Refused first save not reported: " + Status(broken));
         }
-        Check(File.ReadAllText(root.Library) == "{ poškozeno" &&
-            ConverterSettingsStore.Decode(File.ReadAllBytes(root.Workspace)).Draft.Conversion.Quality == 30, "Library touched or draft lost");
+        // The first save of a new installation needs the initial profile, so nothing is marked complete.
+        Check(File.ReadAllText(root.Library) == "{ poškozeno" && !File.Exists(root.Workspace), "Library touched or initialization completed");
     }
 
     private static void FreshUi()
@@ -486,6 +490,135 @@ internal static class ImageConverterProfileTests
         Pump(() => !view.BatchRunning, 120); Pump(() => s.Tasks.IsQuiescent, 120);
         Check(Find<ComboBox>(view, "ProfileChoice").Enabled && view.SelectProfile(first) && view.Settings.Conversion.Format == ImageFileFormat.Jpeg,
             "Profiles not usable after the batch");
+    }
+
+    private static void ForeignRelease()
+    {
+        var gate = new StrictGate();
+        var reentrant = new ReentrantWriterGate(gate.Enter);
+        var lease = reentrant.Enter();
+        var nested = reentrant.Enter();
+        Exception? foreign = null;
+        var thread = new Thread(() => { try { nested.Dispose(); } catch (Exception error) { foreign = error; } });
+        thread.Start(); thread.Join();
+        Check(foreign is InvalidOperationException && reentrant.IsHeld && gate.Held == 1, "Foreign release changed the lease");
+        nested.Dispose();
+        Check(reentrant.IsHeld && gate.Held == 1, "Owner could not release the refused nested lease");
+        thread = new Thread(() => { try { lease.Dispose(); } catch (Exception error) { foreign = error; } });
+        foreign = null;
+        thread.Start(); thread.Join();
+        Check(foreign is InvalidOperationException && gate.Held == 1, "Foreign release freed the gate");
+        lease.Dispose();
+        Check(!reentrant.IsHeld && gate.Held == 0, "Owner release failed");
+    }
+
+    private static void UnreadableLibrary()
+    {
+        // Unreadable when the store opens: no first save, no migration.
+        using (var root = new Root())
+        {
+            System.IO.Directory.CreateDirectory(Path.GetDirectoryName(root.Library)!);
+            File.WriteAllText(root.Library, "{ poškozeno");
+            var store = new ConverterSettingsStore(root.Path);
+            Check(store.Load().Kind == ConverterLoadKind.Fresh && !store.Save(WithQuality(50), out string? error) &&
+                error!.Contains("profil") && !File.Exists(root.Workspace), "First save completed without the library");
+            File.WriteAllText(root.Legacy, Legacy);
+            Check(new ConverterSettingsStore(root.Path).Load().Kind == ConverterLoadKind.Blocked && !File.Exists(root.Workspace),
+                "Migration completed without the library");
+            File.Delete(root.Library);
+            var repaired = new ConverterSettingsStore(root.Path).Load();
+            Check(repaired.Kind == ConverterLoadKind.Migrated && Library(root.Path).Inspect().Profiles.Single().Id == repaired.State.ProfileId,
+                "Migration did not complete after the repair");
+        }
+
+        // Damaged after the store opened: the reload before the profile step refuses.
+        using (var root = new Root())
+        {
+            var store = new ConverterSettingsStore(root.Path);
+            store.Load();
+            System.IO.Directory.CreateDirectory(Path.GetDirectoryName(root.Library)!);
+            File.WriteAllText(root.Library, "{ poškozeno");
+            Check(!store.Save(WithQuality(51), out _) && !File.Exists(root.Workspace) && File.ReadAllText(root.Library) == "{ poškozeno",
+                "Damaged library let the first save complete");
+            File.WriteAllText(root.Legacy, Legacy);
+            File.Delete(root.Library);
+            var migrating = new ConverterSettingsStore(root.Path);
+            System.IO.Directory.CreateDirectory(Path.GetDirectoryName(root.Library)!);
+            File.WriteAllText(root.Library, "{ poškozeno");
+            Check(migrating.Load().Kind == ConverterLoadKind.Blocked && !File.Exists(root.Workspace), "Damaged library let the migration complete");
+        }
+
+        // After a completed initialization the library is no longer needed for saving the draft.
+        using (var root = new Root())
+        {
+            var store = new ConverterSettingsStore(root.Path);
+            store.Load();
+            Check(store.Save(WithQuality(52), out _));
+            File.WriteAllText(root.Library, "{ poškozeno");
+            var reopened = new ConverterSettingsStore(root.Path);
+            Check(reopened.Load().Kind == ConverterLoadKind.Current && reopened.Profiles is null && reopened.Save(WithQuality(53), out _),
+                "Initialized workspace could not save without the library");
+        }
+    }
+
+    private static void InterruptedSwitch()
+    {
+        using var root = new Root();
+        using var tasks = new TaskService();
+        File.WriteAllText(root.Legacy, Legacy);
+        Guid first, web;
+        using (var module = new ImageConverterModule())
+        {
+            module.Initialize(new(root.Path, tasks, CancellationToken.None));
+            var view = (ConverterWorkspace)module.Screen;
+            first = view.ActiveProfileId!.Value;
+            Quality(view).Value = 60;
+            view.ProfileNameForTest = (_, create) => create("Web") is null;
+            Check(view.SaveProfileAs());
+            web = view.ActiveProfileId!.Value;
+            Check(ConverterSettingsStore.Decode(File.ReadAllBytes(root.Workspace)).ProfileId == web, "Save as did not attach the draft");
+            Quality(view).Value = 61;
+            module.ShutdownAsync(CancellationToken.None).GetAwaiter().GetResult();
+        }
+
+        // Interrupted after the draft was written, before the library remembered the switch.
+        var library = Library(root.Path);
+        library.SetLastActive(first);
+        using (var module = new ImageConverterModule())
+        {
+            module.Initialize(new(root.Path, tasks, CancellationToken.None));
+            var view = (ConverterWorkspace)module.Screen;
+            Check(view.ActiveProfileId == web && view.ProfileDirty && Quality(view).Value == 61, "Draft was attached to the last active profile");
+            Check(Library(root.Path).Inspect().LastActiveId == web, "Last active choice did not follow the draft");
+
+            // The draft cannot be written: the switch is shown but not remembered.
+            var foreign = ConverterSettingsStore.Decode(File.ReadAllBytes(root.Workspace)) with { ProfileId = web };
+            File.WriteAllBytes(root.Workspace, ConverterSettingsStore.Encode(foreign with { Layout = new(false, 333) }));
+            view.ProfileSwitchForTest = (_, _) => ProfileSwitch.Discard;
+            Check(view.SelectProfile(first) && Status(view).Contains("Po restartu platí předchozí profil") &&
+                Library(root.Path).Inspect().LastActiveId == web, "Unwritten switch was remembered: " + Status(view));
+            module.ShutdownAsync(CancellationToken.None).GetAwaiter().GetResult();
+        }
+        using (var module = new ImageConverterModule())
+        {
+            module.Initialize(new(root.Path, tasks, CancellationToken.None));
+            var view = (ConverterWorkspace)module.Screen;
+            Check(view.ActiveProfileId == web && Quality(view).Value == 61, "Restart did not keep the stored association");
+
+            // A profile deleted while the module was closed leaves the draft without a profile.
+            module.ShutdownAsync(CancellationToken.None).GetAwaiter().GetResult();
+        }
+        library = Library(root.Path);
+        library.Remove(web);
+        using (var module = new ImageConverterModule())
+        {
+            module.Initialize(new(root.Path, tasks, CancellationToken.None));
+            var view = (ConverterWorkspace)module.Screen;
+            Check(view.ActiveProfileId is null && Quality(view).Value == 61 && Status(view).Contains("už neexistuje") &&
+                Library(root.Path).Inspect().LastActiveId != web, "Deleted profile handling differs: " + Status(view));
+            module.ShutdownAsync(CancellationToken.None).GetAwaiter().GetResult();
+        }
+        Check(ConverterSettingsStore.Decode(File.ReadAllBytes(root.Workspace)).ProfileId is null, "Dangling association kept");
     }
 
     private static void Screenshots(string directory)
