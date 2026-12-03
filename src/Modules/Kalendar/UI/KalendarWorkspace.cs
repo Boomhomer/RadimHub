@@ -624,19 +624,20 @@ internal sealed class KalendarWorkspace : UserControl
 
     /// <summary>
     /// Nahradí slovo v polích „od“ a „do“ (zítra, pátek, +3 …) skutečným datem, aby bylo vidět, co se
-    /// uloží. Slovo v „od“ se počítá ode dne, do kterého se zapisuje, slovo v „do“ od začátku poznámky.
-    /// Neplatný text zůstává beze změny a ohlásí se až při uložení jako dosud.
+    /// uloží. „dnes“, „zítra“ a „pozítří“ se počítají od skutečného dneška. Název dne a +N se v „od“
+    /// počítají ode dne, do kterého se zapisuje, v „do“ od začátku poznámky. Neplatný text zůstává
+    /// beze změny a ohlásí se až při uložení jako dosud.
     /// </summary>
     private void ResolveDateWords()
     {
         if (!_editor.Active) return;
-        DateOnly start = _editor.HostDay;
+        DateOnly today = CurrentDay(), start = _editor.HostDay;
         if (_editor.Mode == EditorMode.Edit)
         {
-            if (DateText.TryParseWord(_editor.FromField.Text, _editor.HostDay, out DateOnly from)) ShowDate(_editor.FromField, from);
+            if (DateText.TryParseWord(_editor.FromField.Text, _editor.HostDay, today, out DateOnly from)) ShowDate(_editor.FromField, from);
             if (!DateText.TryParse(_editor.FromField.Text, FromReference(), out start)) return;
         }
-        if (DateText.TryParseWord(_editor.ToField.Text, start, out DateOnly to)) ShowDate(_editor.ToField, to);
+        if (DateText.TryParseWord(_editor.ToField.Text, start, today, out DateOnly to)) ShowDate(_editor.ToField, to);
     }
 
     private static void ShowDate(FluentTextBox field, DateOnly date)
@@ -910,7 +911,7 @@ internal sealed class KalendarWorkspace : UserControl
         {
             try
             {
-                if (_offerCopy(text, error)) Clipboard.SetText(text);
+                if (_offerCopy(text, error)) SetClipboard(text);
             }
             catch (ExternalException) { }
             catch (ThreadStateException) { }

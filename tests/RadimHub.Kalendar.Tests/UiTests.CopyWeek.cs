@@ -8,12 +8,13 @@ using RadimHub.Modules.Kalendar.UI;
 /// <summary>Etapa K-A, blok 3: kopírování týdne tlačítkem a zkratkou Ctrl+Shift+C.</summary>
 internal static partial class UiTests
 {
-    private static void RegisterCopyWeek(Action<string, Action> run, string? screenshots)
+    private static void RegisterCopyWeek(Action<string, Action> run, string? screenshots, bool realClipboard)
     {
         run("UI K-A: copy button in the week header copies the shown week and confirms", CopyWeekButton);
         run("UI K-A: Ctrl+Shift+C saves the open entry first and copies it", CopyWeekShortcut);
         run("UI K-A: busy clipboard shows an error and copies nothing", CopyWeekBusyClipboard);
-        run("UI K-A: copy reaches the real Windows clipboard", CopyWeekRealClipboard);
+        // Skutečná schránka jen s přepínačem --clipboard: test přepíše uživatelovu schránku a obnoví jen text.
+        if (realClipboard) run("UI K-A: copy reaches the real Windows clipboard (--clipboard)", CopyWeekRealClipboard);
         run("UI K-A: header buttons and search fit the minimal window", CopyWeekHeaderFits);
         run("UI K-A: header keeps its height when the window shrinks", HeaderHeightAfterResize);
         if (screenshots != null)
@@ -102,6 +103,7 @@ internal static partial class UiTests
     private static void CopyWeekRealClipboard()
     {
         using var host = new Host();
+        host.W.SetClipboard = Clipboard.SetText;
         Seed(host, "Smyšlené volno", Wednesday, kind: NoteKind.Volno);
         string? previous = Retry(() => Clipboard.ContainsText() ? Clipboard.GetText() : null);
         try

@@ -33,7 +33,8 @@ internal static partial class DateText
 
     public static string WeekRange(IsoWeek week) => Range(week.Monday, week.Sunday);
 
-    [GeneratedRegex(@"^\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*(?:\.\s*(\d{4})?)?\s*$")]
+    // Jen číslice 0–9: \d by propustilo i jiné Unicode číslice, které int.Parse nepřečte.
+    [GeneratedRegex(@"^\s*([0-9]{1,2})\s*\.\s*([0-9]{1,2})\s*(?:\.\s*([0-9]{4})?)?\s*$")]
     private static partial Regex Pattern();
 
     /// <summary>
@@ -46,11 +47,11 @@ internal static partial class DateText
         if (string.IsNullOrWhiteSpace(text)) return false;
         Match match = Pattern().Match(text);
         if (!match.Success) return false;
-        int day = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
-        int month = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
+        int day = int.Parse(match.Groups[1].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
+        int month = int.Parse(match.Groups[2].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
         if (match.Groups[3].Success)
         {
-            int year = int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture);
+            int year = int.Parse(match.Groups[3].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
             return Valid(year, month, day, out date);
         }
         if (!Valid(reference.Year, month, day, out date) && !Valid(reference.Year + 1, month, day, out date)) return false;
@@ -58,7 +59,7 @@ internal static partial class DateText
         return true;
     }
 
-    [GeneratedRegex(@"^\+ ?(\d{1,4})$")]
+    [GeneratedRegex(@"^\+ ?([0-9]{1,4})$")]
     private static partial Regex Offset();
 
     /// <summary>Názvy dnů a jejich zkratky bez diakritiky a malými písmeny.</summary>
@@ -74,24 +75,27 @@ internal static partial class DateText
     };
 
     /// <summary>
-    /// Přečte datum zadané slovem vůči výchozímu bodu <paramref name="reference"/>: „dnes“ je výchozí
-    /// bod, „zítra“ +1, „pozítří“ +2, název dne nebo zkratka (po–ne) nejbližší takový den po výchozím
-    /// bodu (nikdy tentýž den) a „+N“ výchozí bod + N dní. Velikost písmen ani diakritika nerozhodují.
+    /// Přečte datum zadané slovem. „dnes“, „zítra“ a „pozítří“ mají přirozený význam vůči skutečnému
+    /// dnešku <paramref name="today"/>. Název dne nebo zkratka (po–ne) je nejbližší takový den po
+    /// výchozím bodu <paramref name="reference"/> (nikdy tentýž den) a „+N“ je výchozí bod + N dní.
+    /// Velikost písmen ani diakritika nerozhodují.
     /// </summary>
-    public static bool TryParseWord(string? text, DateOnly reference, out DateOnly date)
+    public static bool TryParseWord(string? text, DateOnly reference, DateOnly today, out DateOnly date)
     {
         date = default;
         if (string.IsNullOrWhiteSpace(text)) return false;
         string word = CalendarQueries.Fold(text);
+        DateOnly start = reference;
         int days;
-        if (word == "dnes") days = 0;
-        else if (word == "zitra") days = 1;
-        else if (word == "pozitri") days = 2;
+        if (word == "dnes") (start, days) = (today, 0);
+        else if (word == "zitra") (start, days) = (today, 1);
+        else if (word == "pozitri") (start, days) = (today, 2);
         else if (DayWords.TryGetValue(word, out DayOfWeek target)) days = ((int)target - (int)reference.DayOfWeek + 6) % 7 + 1;
-        else if (Offset().Match(word) is { Success: true } offset) days = int.Parse(offset.Groups[1].Value, CultureInfo.InvariantCulture);
+        else if (Offset().Match(word) is { Success: true } offset &&
+                 int.TryParse(offset.Groups[1].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out int count)) days = count;
         else return false;
-        if (days > DateOnly.MaxValue.DayNumber - reference.DayNumber) return false;
-        date = reference.AddDays(days);
+        if (days > DateOnly.MaxValue.DayNumber - start.DayNumber) return false;
+        date = start.AddDays(days);
         return true;
     }
 

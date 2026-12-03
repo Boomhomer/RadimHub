@@ -11,7 +11,7 @@ Tento dokument je produktový backlog a pořadí plánovaných etap, nikoli souh
 | Rozcestník | 1.13.0 |
 | Image Converter | 0.4.0 |
 | XML Feed Explorer | 0.4.0 |
-| Kalendář | 0.1.0 |
+| Kalendář | 0.1.0 (0.2.0 schválena na větvi `feature/kalendar-0.2`, čeká na společné vydání) |
 
 Autoritativní verze jsou v příslušných csproj, viz [MODULE_VERSIONING.md](MODULE_VERSIONING.md).
 Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessing, ImageDownloading a FileNaming. Rozšiřovat je podle potřeby; nevytvářet paralelní implementace. ImageDownloading a FileNaming mají zatím obrazově specifický rozsah. Revize vychází z vybraného kódu, changelogů a dokumentace, nikoli z nového běhu testů. Stav „částečně“ nebo „prověřit“ není potvrzením úplného splnění.
@@ -130,11 +130,11 @@ Nevytvářet druhého správce obrázků. G6.2 již poskytuje náhledy, omezenou
 ### Kalendář
 | ID | Požadavek a zbývající rozsah | Stav |
 | --- | --- | --- |
-| RH-054 | Jmeniny podle českého občanského kalendáře jako pevná data v kódu bez internetu; záhlaví dne, tooltip dne v malém měsíci, „Dnes má svátek“ v sidebaru; uvést zdroj seznamu, vyřešit dny bez jména a 29. 2.; hledání podle jména až v rámci RH-017 | Plán, K-A |
-| RH-055 | Zvýraznění mostů (jednodenní pracovní den mezi nepracovními dny) v týdnu i malém měsíci, nezávisle na barvě | Plán, K-A |
-| RH-056 | ISO čísla týdnů v malém měsíci, otevření týdne; ověřit minimální šířku okna a DPI | Plán, K-A |
-| RH-057 | Kopírování týdne jako prostý text do schránky (není export) | Plán, K-A |
-| RH-058 | Zadávání dat slovy („zítra“, „pátek“, „+3“) s jednoznačnými pravidly výchozího dne | Plán, K-A |
+| RH-054 | Jmeniny podle českého občanského kalendáře jako pevná data v kódu bez internetu; záhlaví dne, tooltip dne v malém měsíci, „Dnes má svátek“ v sidebaru; uvést zdroj seznamu, vyřešit dny bez jména a 29. 2.; hledání podle jména až v rámci RH-017 | Hotovo na větvi K-A (Kalendář 0.2.0), čeká na `main` |
+| RH-055 | Zvýraznění mostů (jednodenní pracovní den mezi nepracovními dny) v týdnu i malém měsíci, nezávisle na barvě | Hotovo na větvi K-A (Kalendář 0.2.0), čeká na `main` |
+| RH-056 | ISO čísla týdnů v malém měsíci, otevření týdne; ověřit minimální šířku okna a DPI | Hotovo na větvi K-A (Kalendář 0.2.0), čeká na `main` |
+| RH-057 | Kopírování týdne jako prostý text do schránky (není export) | Hotovo na větvi K-A (Kalendář 0.2.0), čeká na `main` |
+| RH-058 | Zadávání dat slovy („zítra“, „pátek“, „+3“) s jednoznačnými pravidly výchozího dne | Hotovo na větvi K-A (Kalendář 0.2.0), čeká na `main` |
 | RH-059 | Přesun a duplikace poznámky přes místní nabídku | Plán, K-B |
 | RH-060 | Vrácení poslední úpravy poznámky; zachovat ochranu pozdějších změn jako u vrácení smazání | Plán, K-B |
 | RH-062 | Přetažení poznámky myší a našeptávání textů | Odloženo (riziko pro rychlý zápis a přístupnost) |
@@ -178,7 +178,7 @@ Platí [AGENTS.md](../AGENTS.md); tato roadmapa jej nenahrazuje. Paralelní výv
 - XML H3: RC kvalifikace, čisté Windows, licence/distribuce; katalog v12 není zpětně kompatibilní, záloha před migrací.
 - ImageProcessing: produkční SMB není kvalifikováno (C4d); neobcházet ochrany, testovat na reálném cílovém prostředí. Distribuční/licenční podmínky nativních knihoven zůstávají relevantní.
 - Známé regrese: pixelový baseline artworku Image Converteru a kontrast karty Rozcestníku ve světlém hover stavu; stav ověřit při relevantní etapě.
-- Kalendář: reálné vyšší DPI 125–200 % (ověří uživatel); verze 0.1.0 vydána 3. 12. 2026.
+- Kalendář: reálné vyšší DPI 125–200 % (ověří uživatel); verze 0.1.0 vydána 3. 12. 2026, verze 0.2.0 (K-A) schválena 3. 12. 2026 a čeká na společné vydání s XML Feed Explorerem. UI testy závislé na fokusu okna jsou nestabilní při současné práci na počítači.
 - ImageDownloading a FileNaming: explicitní verze a changelog při prvním schváleném vydání.
 - Portable Windows x64, bez administrátorských práv; framework-dependent distribuce vyžaduje příslušný runtime. Zachovat licenční doprovod a izolovaný worker.
 
@@ -227,5 +227,7 @@ Windows a schválené vydání.
 Modul Kalendář 0.1.0 (týdenní poznámky místo papírového kalendáře) je hotový
 a se Shellem 0.4.0 začleněný do `main` (merge `ea5a121`, 2. 12. 2026).
 Vydání 0.1.0 bylo schváleno 3. 12. 2026. Zbývá ověření při škálování
-125–200 % ve skutečném okně. Vylepšení 0.2.0 řeší etapa K-A.
+125–200 % ve skutečném okně. Vylepšení 0.2.0 (etapa K-A, RH-054 až RH-058) jsou hotová
+a schválená na větvi `feature/kalendar-0.2`; sloučení do `main` a sestavení
+do `artifacts/current` čekají na koordinované vydání s XML Feed Explorerem.
 [Zadání a stav](KALENDAR.md) · [Etapa K-A](KALENDAR_KA.md)
