@@ -780,6 +780,9 @@ Tato část zachycuje první implementaci a její ověření. Aktuální definic
 
 ### Celkově
 
+- **Etapa je sloučená do `main` (3. 12. 2026, merge `f9c242e` se `--no-ff` nad `9cd670a`).**
+  Uživatel vyzkoušel sestavení z `artifacts/current` a potvrdil, že vše funguje. Zbývá ověření při
+  vyšším DPI a evidovaná selhání širší regrese (viz Sloučení do `main` na konci dokumentu).
 - Schváleny bloky 1–5B.
 - Schváleny 6A.1 a 6B. Blok 6C je implementovaný a cíleně ověřený. Opravy dvou blokujících připomínek
   ze závěrečného review jsou popsané níže.
@@ -940,3 +943,23 @@ přehledu verzí a roadmapě také prošla.
 Vyšší DPI zůstává neověřené. RadimHub se při ověřování sestavení nespouštěl a migrace
 uživatelova katalogu zatím neproběhla. `artifacts/current` je lokální výstup a na jiném
 počítači je potřeba nové sestavení.
+
+#### Sloučení do `main`
+
+- Uživatel vyzkoušel sestavení z `artifacts/current` (commit `039596d`; sloučený stav se od něj liší jen
+  dokumentací) a potvrdil, že vše funguje. Sloučení do `main` schválil 3. 12. 2026.
+- Před sloučením byl živý `origin/main` na `9cd670a` a větev ho obsahovala. Sloučení
+  `a1b1fd2` se `--no-ff` vytvořilo merge `f9c242e` („Merge approved XML Feed Explorer 0.5.0 workflow
+  refinement“), jehož strom je shodný s větví. Push do `main` proběhl.
+- Ověření na `main` (nově naměřené): sestavení celého `RadimHub.slnx` v Release bez chyb a varování,
+  `RadimHub.Tests --only "Versions|version"` 5/5. Další testy se neopakovaly, protože sloučení obsah
+  větve nemění.
+- `artifacts/current` se neměnil, odpovídá sloučenému stavu.
+- **Zbývá:**
+  - ověření při vyšším DPI 125–200 % (oba dostupné monitory mají 96 DPI);
+  - evidovaná selhání širší regrese, která nesouvisejí s etapou:
+    - obrazová kontrola artworku Image Converteru (Shell 60/61);
+    - starý test F2 čekající na zrušené modální okno „Politika feedu“;
+    - Image Batch 36/39 (symbolické odkazy bez oprávnění 1314, DragDrop mimo STA);
+    - Kalendář: UI testy závislé na fokusu a práh rychlosti při 5 000 poznámkách;
+  - plná kvalifikace Release Candidate podle etapy H.

@@ -1,6 +1,6 @@
 # RadimHub – roadmapa 2.0
 
-Revize 3. 12. 2026. Referenční commit `main` je `9cd670aa1a1b9a8c8acc9ffe457c14a1bac420cb`.
+Revize 3. 12. 2026. Referenční commit `main` je `f9c242e0df6c2c4e9ffd7e66833585c8b9a75dbf`.
 Tento dokument je produktový backlog a pořadí plánovaných etap, nikoli souhlas s implementací, vydáním nebo mergem. RH-ID jsou stabilní; dokončené či překrývající se požadavky se nemažou. Další volné ID: RH-063.
 
 ## Aktuální základ na pracovní větvi
@@ -179,7 +179,7 @@ Platí [AGENTS.md](../AGENTS.md); tato roadmapa jej nenahrazuje. Paralelní výv
 - XML H3: RC kvalifikace, čisté Windows, licence/distribuce; katalog v12 není zpětně kompatibilní, záloha před migrací.
 - ImageProcessing: produkční SMB není kvalifikováno (C4d); neobcházet ochrany, testovat na reálném cílovém prostředí. Distribuční/licenční podmínky nativních knihoven zůstávají relevantní.
 - Známé regrese: pixelový baseline artworku Image Converteru a kontrast karty Rozcestníku ve světlém hover stavu; stav ověřit při relevantní etapě.
-- Kalendář: reálné vyšší DPI 125–200 % (ověří uživatel); verze 0.1.0 vydána 3. 12. 2026, verze 0.2.0 (K-A) sloučena do `main` 3. 12. 2026, sestavení do `artifacts/current` proběhne společně s XML Feed Explorerem. UI testy závislé na fokusu okna jsou nestabilní při současné práci na počítači.
+- Kalendář: reálné vyšší DPI 125–200 % (ověří uživatel); verze 0.1.0 vydána 3. 12. 2026, verze 0.2.0 (K-A) sloučena do `main` 3. 12. 2026 a je ve společném sestavení s XML Feed Explorerem 0.5.0 v `artifacts/current`. UI testy závislé na fokusu okna jsou nestabilní při současné práci na počítači.
 - ImageDownloading a FileNaming: explicitní verze a changelog při prvním schváleném vydání.
 - Portable Windows x64, bez administrátorských práv; framework-dependent distribuce vyžaduje příslušný runtime. Zachovat licenční doprovod a izolovaný worker.
 
@@ -228,12 +228,14 @@ Windows a schválené vydání.
 Verze 0.5.0 zjednodušuje pracovní postupy a přidává měření délek hodnot a
 politiku při překročení limitu. Společné ověřovací sestavení má schválené verze
 XML Feed Explorer 0.5.0, XmlWorker 0.4.0 a Shell 0.4.0. Katalog se při prvním
-otevření migruje z v12 na v14. [Stav předání](XML_FEED_EXPLORER_WORKFLOW_REFINEMENT.md)
+otevření migruje z v12 na v14. Etapa je sloučená do `main` (merge `f9c242e`,
+3. 12. 2026). Uživatel sestavení vyzkoušel a potvrdil, že vše funguje. Zbývá
+ověření při vyšším DPI a evidovaná selhání širší regrese. [Stav předání](XML_FEED_EXPLORER_WORKFLOW_REFINEMENT.md)
 
 Modul Kalendář 0.1.0 (týdenní poznámky místo papírového kalendáře) je hotový
 a se Shellem 0.4.0 začleněný do `main` (merge `ea5a121`, 2. 12. 2026).
 Vydání 0.1.0 bylo schváleno 3. 12. 2026. Zbývá ověření při škálování
 125–200 % ve skutečném okně. Vylepšení 0.2.0 (etapa K-A, RH-054 až RH-058) jsou hotová
-a sloučená do `main` (3. 12. 2026); sestavení do `artifacts/current` proběhne
-společně s XML Feed Explorerem.
+a sloučená do `main` (3. 12. 2026). Jsou ve společném sestavení s XML Feed
+Explorerem 0.5.0 v `artifacts/current`.
 [Zadání a stav](KALENDAR.md) · [Etapa K-A](KALENDAR_KA.md)
