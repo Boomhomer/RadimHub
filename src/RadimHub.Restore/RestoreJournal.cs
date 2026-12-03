@@ -46,7 +46,7 @@ internal sealed record RestoreJournal(int Version, Guid OperationId, string Plan
         if (journal is not { Version: 1, Steps.Length: > 0 and <= MaxTargets } || journal.OperationId == Guid.Empty ||
             !Integrity.IsHash(journal.PlanHash) || !Enum.IsDefined(journal.State) ||
             journal.Steps.Any(step => step is null || string.IsNullOrWhiteSpace(step.TargetId) ||
-                string.IsNullOrWhiteSpace(step.StorageIdentity) || !Valid(step.Original) || !Valid(step.Target) ||
+                string.IsNullOrWhiteSpace(step.StorageIdentity) || !RestoreRevision.IsValid(step.Original) || !RestoreRevision.IsValid(step.Target) ||
                 (step.Original.Exists ? !Integrity.IsHash(step.CopyHash) : step.CopyHash is not null) || !Enum.IsDefined(step.State)) ||
             !journal.Steps.Select(step => step.TargetId).SequenceEqual(journal.Steps.Select(step => step.TargetId)
                 .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)))
@@ -87,9 +87,6 @@ internal sealed record RestoreJournal(int Version, Guid OperationId, string Plan
         file.Write(original.Revision, bytes);
         if (!ReadBytes(path).AsSpan().SequenceEqual(bytes)) throw new IOException("Zápis evidence obnovy se nepodařilo ověřit.");
     }
-
-    private static bool Valid(RestoreRevision? revision) =>
-        revision is { Exists: true, Stamp.Length: > 0 and <= 256 } || revision == RestoreRevision.Missing;
 
     private static bool ValidPrepared(JournalStep[] steps)
     {

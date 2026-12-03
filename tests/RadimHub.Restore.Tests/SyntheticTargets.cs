@@ -28,6 +28,7 @@ internal abstract class SyntheticTarget(string component, string id, string path
 
     public RestoreItem[] ReadItems() => Snapshot().Items;
     public RestoreRevision ReadRevision() => Snapshot().Revision;
+    internal (RestoreRevision Revision, RestoreItem[] Items) ReadSnapshot() => Snapshot();
     public abstract RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, Guid operationId);
     public abstract long Preflight(ReadOnlyMemory<byte> candidate);
     public abstract void CreateRecoveryCopy(string path);
@@ -111,6 +112,7 @@ internal sealed class FileTarget(string component, string id, string path) : Syn
 
 internal sealed class SqliteTarget(string component, string id, string path) : SyntheticTarget(component, id, path)
 {
+    public bool UseWal { get; init; } = true;
     public Action? BeforeCommit { get; set; }
     public Action? AfterCommit { get; set; }
 
@@ -118,7 +120,8 @@ internal sealed class SqliteTarget(string component, string id, string path) : S
     {
         using var db = Open(FilePath, SqliteOpenMode.ReadWriteCreate);
         using var command = db.CreateCommand();
-        command.CommandText = "PRAGMA journal_mode=WAL; CREATE TABLE state(id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL, operation TEXT NOT NULL); INSERT INTO state VALUES(1, $value, 'original');";
+        command.CommandText = (UseWal ? "PRAGMA journal_mode=WAL; " : "") +
+            "CREATE TABLE state(id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL, operation TEXT NOT NULL); INSERT INTO state VALUES(1, $value, 'original');";
         command.Parameters.AddWithValue("$value", Encode(items));
         command.ExecuteNonQuery();
     }

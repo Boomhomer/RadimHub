@@ -45,7 +45,8 @@ internal static class Program
             ("CopyIncoming preserves identical local references", CopyPreservesLocalReferences),
             ("CopyIncoming remaps new and explicitly replaced references", CopyRemapsImportedReferences),
             ("Path conflicts identify the changed item in both orders", PathCollisionOrder),
-            ("Resolving a path conflict preserves local paths", PathCollisionResolution)
+            ("Resolving a path conflict preserves local paths", PathCollisionResolution),
+            .. ComponentPlanningTests.Cases
         ];
         if (args.Length > 1)
         {
@@ -258,7 +259,8 @@ internal static class Program
                 if (point == RestorePoint.BeforeUndo) reversed.Add(index);
             };
             var result = fixture.Apply(fixture.Preview(RestoreMode.Replace, ["First", "Second", "Db"]));
-            Equal(RestoreOutcome.RolledBack, result.Outcome);
+            if (result.Outcome != RestoreOutcome.RolledBack)
+                throw new InvalidOperationException($"Expected rollback after step {failure}, got {result.Outcome}.", result.Failure);
             Check(result.Failure is IOException);
             Check(reversed.SequenceEqual(Enumerable.Range(0, failure + 1).Reverse()));
             Original(fixture);

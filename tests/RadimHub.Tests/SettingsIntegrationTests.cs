@@ -23,6 +23,7 @@ internal static class SettingsIntegrationTests
         run("SPB-07A: schedule persistence, validation and local consent", Schedule);
         run("SPB-07A: protected recovery points, staging and foreign evidence", Artifacts);
         run("SPB-07A: incomplete registration cannot enable production restore", Incomplete);
+        run("SPB-07D.3.1: optional component planner reaches the recovery lifecycle", ComponentPlanning);
 
         void RunAsync(string title, Func<Task> test) =>
             run(title, () => Task.Run(test).WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult());
@@ -56,6 +57,20 @@ internal static class SettingsIntegrationTests
         {
             data.AddRestore(fixture.Target);
             data.AddRestore(fixture.Target);
+        })]));
+    }
+
+    private static void ComponentPlanning()
+    {
+        using var fixture = new Fixture(componentPlanning: true);
+        var planner = fixture.ComponentPlanner!;
+        Check(fixture.Plan().CanApply && planner.Calls == 1 && !fixture.Lifecycle.CanRestore);
+        Throws<InvalidOperationException>(() => fixture.Registry.Get("Fake").AddRestorePlanner(planner));
+        Throws<ArgumentException>(() => new ComponentRegistry([new Provider("Other", data => data.AddRestorePlanner(planner))]));
+        Throws<ArgumentException>(() => new ComponentRegistry([new Provider("Fake", data =>
+        {
+            data.AddRestorePlanner(planner);
+            data.AddRestorePlanner(planner);
         })]));
     }
 
@@ -319,9 +334,26 @@ internal static class SettingsIntegrationTests
         public void Register(ComponentData registration) => register?.Invoke(registration);
     }
 
+    private sealed class TestComponentPlanner(TestTarget target) : IComponentRestorePlanner
+    {
+        public string ComponentId => target.ComponentId;
+        public int Calls { get; private set; }
+
+        public ComponentRestorePlan Plan(BackupComponent input, RestoreMode mode, IReadOnlyList<RestoreResolution> resolutions,
+            PathRemapper paths)
+        {
+            Calls++;
+            var projection = target.Plan(input, mode, resolutions, paths);
+            return new([new(target.TargetId, projection.Original, [.. projection.Candidate], [.. projection.Changes],
+                [.. projection.Conflicts])]);
+        }
+    }
+
     private sealed class Fixture : IDisposable
     {
-        public HubPaths Paths { get; } = new(Path.Combine(Path.GetTempPath(), "rh07a-" + Guid.NewGuid().ToString("N")));
+        public HubPaths Paths { get; } = new(Path.Combine(
+            Environment.GetEnvironmentVariable("RADIMHUB_SETTINGS_INTEGRATION_TEST_ROOT") ?? Path.GetTempPath(),
+            "rh07a-" + Guid.NewGuid().ToString("N")));
         public TaskService Tasks { get; } = new();
         public RestoreItem Before { get; } = new(Guid.NewGuid(), "fixture", "before", null, []);
         public string Root => RecoveryStartup.LocalRoot(Paths);
@@ -329,14 +361,16 @@ internal static class SettingsIntegrationTests
         public TestTarget Target { get; }
         public ComponentRegistry Registry { get; }
         public RecoveryLifecycle Lifecycle { get; }
+        public TestComponentPlanner? ComponentPlanner { get; }
         private readonly byte[] _input;
 
-        public Fixture()
+        public Fixture(bool componentPlanning = false)
         {
             Directory.CreateDirectory(Paths.Root);
             Gate = new(Root);
             Target = new(Path.Combine(Paths.Root, "model.json"));
             Target.Seed([Before]);
+            if (componentPlanning) ComponentPlanner = new(Target);
             Registry = new([new Provider("Fake", data =>
             {
                 data.AddSettings(new ComponentSettings<Options>(() => new(3), Validate));
@@ -344,6 +378,7 @@ internal static class SettingsIntegrationTests
                 data.AddBackup(BackupAdapter.Create("Fake", 1, _ =>
                     ValueTask.FromResult(new TestPayload([Before with { Value = "restored" }]))));
                 data.AddRestore(Target);
+                if (ComponentPlanner is not null) data.AddRestorePlanner(ComponentPlanner);
             })]);
             Lifecycle = new(Gate, Registry, ["Fake"], Tasks, true);
             string input = Path.Combine(Paths.Root, "input.json");

@@ -24,6 +24,7 @@ public sealed class ComponentData
     public string Id { get; }
     internal BackupAdapter? Backup { get; private set; }
     internal IReadOnlyList<IRestoreTarget> Targets => _targets;
+    internal IComponentRestorePlanner? RestorePlanner { get; private set; }
 
     public void AddSettings<T>(ComponentSettings<T> settings) where T : notnull
     {
@@ -55,6 +56,14 @@ public sealed class ComponentData
         _targets.Add(target);
     }
 
+    public void AddRestorePlanner(IComponentRestorePlanner planner)
+    {
+        RequireOpen();
+        if (!Owns(planner.ComponentId) || RestorePlanner is not null)
+            throw new ArgumentException("Duplicitní nebo cizí komponentový plánovač obnovy.");
+        RestorePlanner = planner;
+    }
+
     public ComponentSettings<T> Settings<T>() where T : notnull =>
         _settings as ComponentSettings<T> ?? throw new InvalidOperationException("Chybí registrace nastavení požadovaného typu.");
 
@@ -76,6 +85,7 @@ public sealed class ComponentRegistry
     private readonly Dictionary<string, ComponentData> _components = new(StringComparer.OrdinalIgnoreCase);
     public BackupRegistry Backups { get; }
     internal IReadOnlyList<IRestoreTarget> Targets { get; }
+    internal IReadOnlyList<IComponentRestorePlanner> RestorePlanners { get; }
 
     public ComponentRegistry(IEnumerable<IComponentDataProvider> providers)
     {
@@ -90,6 +100,7 @@ public sealed class ComponentRegistry
         }
         Backups = new(_components.Values.Select(component => component.Backup).OfType<BackupAdapter>());
         Targets = _components.Values.SelectMany(component => component.Targets).ToArray();
+        RestorePlanners = _components.Values.Select(component => component.RestorePlanner).OfType<IComponentRestorePlanner>().ToArray();
         if (Targets.Select(target => target.TargetId).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Targets.Count ||
             Targets.Select(target => target.StorageIdentity).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Targets.Count ||
             Targets.Any(target => string.IsNullOrWhiteSpace(target.TargetId) || string.IsNullOrWhiteSpace(target.StorageIdentity)))

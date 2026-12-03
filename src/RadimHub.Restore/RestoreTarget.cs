@@ -16,6 +16,8 @@ public sealed record RestoreResolution(ConflictKey Key, RestoreChoice Choice, st
 public sealed record RestoreRevision(bool Exists, string Stamp)
 {
     public static RestoreRevision Missing { get; } = new(false, "");
+    internal static bool IsValid(RestoreRevision? revision) =>
+        revision is { Exists: true, Stamp.Length: > 0 and <= 256 } || revision == Missing;
 }
 
 public sealed record TargetPreview(RestoreRevision Original, byte[] Candidate,

@@ -33,8 +33,15 @@ public sealed class RestorePlanner
 {
     private readonly BackupEngine _backups;
     private readonly Dictionary<string, IRestoreTarget> _targets = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IComponentRestorePlanner> _componentPlanners = new(StringComparer.OrdinalIgnoreCase);
 
     public RestorePlanner(BackupEngine backups, IEnumerable<IRestoreTarget> targets)
+        : this(backups, targets, [])
+    {
+    }
+
+    public RestorePlanner(BackupEngine backups, IEnumerable<IRestoreTarget> targets,
+        IEnumerable<IComponentRestorePlanner> componentPlanners)
     {
         _backups = backups;
         var identities = new HashSet<string>(StringComparer.Ordinal);
@@ -43,6 +50,11 @@ public sealed class RestorePlanner
                 string.IsNullOrWhiteSpace(target.StorageIdentity) || !identities.Add(target.StorageIdentity) ||
                 !_targets.TryAdd(target.TargetId, target))
                 throw new ArgumentException("Nejednoznačná registrace úložiště obnovy.", nameof(targets));
+
+        var targetComponents = _targets.Values.Select(target => target.ComponentId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var planner in componentPlanners)
+            if (!targetComponents.Contains(planner.ComponentId) || !_componentPlanners.TryAdd(planner.ComponentId, planner))
+                throw new ArgumentException("Duplicitní komponentový plánovač nebo komponenta bez cíle obnovy.", nameof(componentPlanners));
     }
 
     public RestorePlan Preview(ReadOnlyMemory<byte> bytes, IReadOnlyCollection<string> selection, RestoreMode mode,
@@ -71,10 +83,29 @@ public sealed class RestorePlanner
             choices.Any(choice => !targetIds.Contains(choice.Key.TargetId) || !Enum.IsDefined(choice.Choice) || !Enum.IsDefined(choice.Key.Kind)))
             throw new ArgumentException("Řešení konfliktu je neplatné, duplicitní nebo mimo rozsah výběru.", nameof(resolutions));
 
-        var remapper = new PathRemapper(paths ?? []);
-        var steps = targets.OrderBy(target => target.TargetId, StringComparer.Ordinal).Select(target =>
+        var orderedTargets = targets.OrderBy(target => target.TargetId, StringComparer.Ordinal).ToArray();
+        var groupedTargets = orderedTargets.GroupBy(target => target.ComponentId, StringComparer.OrdinalIgnoreCase)
+            .Where(group => _componentPlanners.ContainsKey(group.Key)).ToArray();
+        var pathRules = paths ?? [];
+        if (groupedTargets.Length > 0) pathRules = pathRules.OrderBy(rule => rule.From.Value, StringComparer.Ordinal);
+        var remapper = new PathRemapper(pathRules);
+        var projections = new Dictionary<string, TargetPreview>(StringComparer.Ordinal);
+        var componentBindings = new List<(string ComponentId, string? IdentityMapHash)>();
+        foreach (var group in groupedTargets)
+        {
+            var groupTargets = group.ToDictionary(target => target.TargetId, StringComparer.Ordinal);
+            var groupChoices = Array.AsReadOnly(choices.Where(choice => groupTargets.ContainsKey(choice.Key.TargetId)).ToArray());
+            var plan = PlanComponent(_componentPlanners[group.Key], components[group.Key], groupTargets, mode, groupChoices, remapper);
+            foreach (var projection in plan.Targets)
+                projections.Add(projection.TargetId, new(projection.Original, projection.Candidate.ToArray(),
+                    projection.Changes, projection.Conflicts));
+            componentBindings.Add((group.Key, plan.IdentityMap.IsDefaultOrEmpty ? null : Integrity.Hash(plan.IdentityMap.AsSpan())));
+        }
+
+        var steps = orderedTargets.Select(target =>
         {
             string component = target.ComponentId, id = target.TargetId, identity = target.StorageIdentity;
+            if (projections.TryGetValue(id, out var projection)) return new PlanStep(target, component, id, identity, projection);
             var projected = target.Plan(components[component], mode,
                 Array.AsReadOnly(choices.Where(choice => choice.Key.TargetId == id).ToArray()), remapper);
             return new PlanStep(target, component, id, identity, projected with
@@ -94,7 +125,39 @@ public sealed class RestorePlanner
                 step.Preview.Changes, step.Preview.Conflicts
             })
         };
-        return new(Integrity.Hash(JsonSerializer.SerializeToUtf8Bytes(binding)), backupHash, mode, steps);
+        byte[] confirmation = componentBindings.Count == 0 ? JsonSerializer.SerializeToUtf8Bytes(binding) :
+            JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                binding,
+                ComponentPlans = componentBindings.Select(component => new { component.ComponentId, component.IdentityMapHash })
+            });
+        return new(Integrity.Hash(confirmation), backupHash, mode, steps);
+    }
+
+    private static ComponentRestorePlan PlanComponent(IComponentRestorePlanner planner, BackupComponent input,
+        Dictionary<string, IRestoreTarget> targets, RestoreMode mode, IReadOnlyList<RestoreResolution> choices, PathRemapper paths)
+    {
+        var original = targets.ToDictionary(pair => pair.Key, pair => pair.Value.ReadRevision(), StringComparer.Ordinal);
+        var plan = planner.Plan(input, mode, choices, paths);
+        if (plan is null || plan.Targets.IsDefault || plan.Targets.Length != targets.Count)
+            throw new InvalidDataException("Komponentový plán musí zahrnovat všechny registrované cíle.");
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var projection in plan.Targets)
+        {
+            if (projection is null || string.IsNullOrEmpty(projection.TargetId) ||
+                !original.TryGetValue(projection.TargetId, out var revision) || !seen.Add(projection.TargetId) ||
+                !RestoreRevision.IsValid(projection.Original) ||
+                projection.Candidate.IsDefault || projection.Changes.IsDefault || projection.Conflicts.IsDefault ||
+                projection.Changes.Any(change => change is null || !Enum.IsDefined(change.Kind)) ||
+                projection.Conflicts.Any(conflict => conflict?.Key is null || conflict.Key.TargetId != projection.TargetId ||
+                    !Enum.IsDefined(conflict.Key.Kind)) ||
+                projection.Conflicts.Select(conflict => conflict.Key).Distinct().Count() != projection.Conflicts.Length)
+                throw new InvalidDataException("Komponentový plán obsahuje neplatnou nebo duplicitní cílovou projekci.");
+            if (projection.Original != revision || targets[projection.TargetId].ReadRevision() != revision)
+                throw new RestorePlanChangedException();
+        }
+        return plan;
     }
 
     internal IRestoreTarget Resolve(string id, string storageIdentity)

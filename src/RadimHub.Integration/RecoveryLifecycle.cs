@@ -55,7 +55,7 @@ public sealed class RecoveryLifecycle
         _tasks = tasks;
         _registered = registry.IsComplete(requiredIds);
         _applyEnabled = enableRestore && _registered;
-        Planner = new(new BackupEngine(registry.Backups), registry.Targets);
+        Planner = new(new BackupEngine(registry.Backups), registry.Targets, registry.RestorePlanners);
         _restore = new(gate, Planner);
     }
 
