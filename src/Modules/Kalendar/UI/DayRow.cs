@@ -113,6 +113,13 @@ internal sealed class DayRow : Control
     public DateOnly Day { get; private set; }
     public bool IsToday { get; private set; }
     public string? Holiday { get; private set; }
+    /// <summary>Jmeniny dne podle občanského kalendáře, nebo null u dne bez jména.</summary>
+    public string? NameDay { get; private set; }
+    /// <summary>Most: pracovní den mezi nepracovními dny (víkend nebo svátek).</summary>
+    public bool IsBridge { get; private set; }
+    /// <summary>Myš je nad záhlavím dne (název, datum a popisky); vlastník podle toho nastaví tooltip.</summary>
+    public bool HeaderHovered { get; private set; }
+    public event EventHandler? HeaderHoverChanged;
     public IReadOnlyList<NoteLine> Lines => _lines;
     public bool Weekend => CzechCalendar.IsWeekend(Day);
     public event EventHandler? AddRequested;
@@ -136,7 +143,8 @@ internal sealed class DayRow : Control
     public void Bind(DateOnly day, IEnumerable<CalendarNote> notes, bool today, NoteEditor? editor, Guid? editorNote)
     {
         SuspendLayout();
-        Day = day; IsToday = today; Holiday = CzechCalendar.HolidayName(day);
+        Day = day; IsToday = today; Holiday = CzechCalendar.HolidayName(day); NameDay = CzechNameDays.Text(day);
+        IsBridge = CzechCalendar.IsBridge(day);
         int count = 0;
         foreach (CalendarNote note in notes)
         {
@@ -205,7 +213,7 @@ internal sealed class DayRow : Control
     private void UpdateAccessibleName()
     {
         string count = _lines.Count switch { 0 => "bez poznámek", 1 => "1 poznámka", < 5 => $"{_lines.Count} poznámky", _ => $"{_lines.Count} poznámek" };
-        AccessibleName = $"{DateText.DayName(Day)} {DateText.LongDate(Day)}{(IsToday ? ", dnes" : "")}{(Holiday != null ? ", " + Holiday : "")}, {count}";
+        AccessibleName = $"{DateText.DayName(Day)} {DateText.LongDate(Day)}{(IsToday ? ", dnes" : "")}{DayInfo.Spoken(Day)}, {count}";
         AccessibleDescription = "Enter přidá poznámku, šipky přecházejí mezi dny a poznámkami.";
     }
 
@@ -215,13 +223,40 @@ internal sealed class DayRow : Control
         int notesWidth = Math.Max(LogicalToDeviceUnits(120), width - headerWidth - LogicalToDeviceUnits(18));
         int visible = _lines.Count(l => _editor == null || l.Note.Id != _editorNote);
         int content = Pad + visible * LineHeight + (_editor != null ? _editor.HeightFor(notesWidth) + LogicalToDeviceUnits(4) : 0) + AddHeight + Pad;
-        int header = Pad + _bold.Height + _font.Height + (Holiday != null ? HolidayHeight(width) : 0) + Pad;
+        int header = HeaderContentBottom(headerWidth) + Pad;
         int minimum = LogicalToDeviceUnits(Weekend ? 56 : 88);
         return Math.Max(minimum, Math.Max(content, header));
     }
 
-    private int HolidayHeight(int width) =>
-        TextRenderer.MeasureText(Holiday, _small, new Size(HeaderWidth - LogicalToDeviceUnits(22), int.MaxValue), TextFormatFlags.WordBreak).Height + LogicalToDeviceUnits(2);
+    /// <summary>Spodní okraj textu záhlaví dne (název, datum, svátek a jmeniny) při dané šířce záhlaví.</summary>
+    internal int HeaderContentBottom(int headerWidth)
+    {
+        int y = Pad + _bold.Height + _font.Height;
+        if (Holiday != null) y += SmallTextHeight(Holiday, headerWidth);
+        if (IsBridge) y += BadgeSize.Height + LogicalToDeviceUnits(4);
+        if (NameDay != null) y += SmallTextHeight(NameDay, headerWidth);
+        return y;
+    }
+
+    // Stejná šířka jako při kreslení: od levého okraje textu po pravý okraj záhlaví.
+    private int SmallTextWidth(int headerWidth) => headerWidth - LogicalToDeviceUnits(4) - LogicalToDeviceUnits(18);
+
+    private int SmallTextHeight(string text, int headerWidth) =>
+        TextRenderer.MeasureText(text, _small, new Size(SmallTextWidth(headerWidth), int.MaxValue), SmallFlags).Height + LogicalToDeviceUnits(2);
+
+    private const TextFormatFlags SmallFlags = TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
+
+    /// <summary>Text štítku mostu; tvar štítku (rámeček) ho odlišuje od jmen i bez barvy.</summary>
+    internal const string BridgeLabel = "most";
+
+    private Size BadgeSize
+    {
+        get
+        {
+            Size text = TextRenderer.MeasureText(BridgeLabel, _small, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            return new Size(text.Width + LogicalToDeviceUnits(12), text.Height + LogicalToDeviceUnits(2));
+        }
+    }
 
     protected override void OnLayout(LayoutEventArgs levent)
     {
@@ -266,13 +301,21 @@ internal sealed class DayRow : Control
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
+        SetHeaderHover(e.X < HeaderWidth);
         bool hover = e.X >= NotesLeft;
         if (hover != _hover) { _hover = hover; Invalidate(); }
         Cursor = hover ? Cursors.IBeam : Cursors.Default;
         base.OnMouseMove(e);
     }
 
-    protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hover = false; SetHeaderHover(false); Invalidate(); base.OnMouseLeave(e); }
+
+    private void SetHeaderHover(bool hovered)
+    {
+        if (HeaderHovered == hovered) return;
+        HeaderHovered = hovered;
+        HeaderHoverChanged?.Invoke(this, EventArgs.Empty);
+    }
     protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
     protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
 
@@ -311,11 +354,10 @@ internal sealed class DayRow : Control
         string date = DateText.Short(Day) + (IsToday ? "  · dnes" : "");
         TextRenderer.DrawText(g, date, _font, new Rectangle(x, y, headerRight - x, _font.Height), _tokens.Muted, flags);
         y += _font.Height;
-        if (Holiday != null)
-        {
-            TextRenderer.DrawText(g, Holiday, _small, new Rectangle(x, y + LogicalToDeviceUnits(2), headerRight - x, Height - y),
-                _tokens.Muted, TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
-        }
+        // Svátek má přednost a je výraznější (barva textu), jmeniny pod ním jsou tlumené.
+        if (Holiday != null) y = DrawSmall(g, Holiday, x, y, headerRight, _tokens.Text);
+        if (IsBridge) y = DrawBadge(g, x, y);
+        if (NameDay != null) DrawSmall(g, NameDay, x, y, headerRight, _tokens.Muted);
         Rectangle add = AddArea;
         if ((_hover || Focused) && _editor == null && add.Height >= LogicalToDeviceUnits(20))
         {
@@ -331,5 +373,27 @@ internal sealed class DayRow : Control
             int inset = LogicalToDeviceUnits(2);
             g.DrawRectangle(focus, inset, inset, Width - 2 * inset - 1, Height - 2 * inset - 1);
         }
+    }
+
+    /// <summary>Jemný štítek „most“: tlumený text v zaobleném rámečku pod datem.</summary>
+    private int DrawBadge(Graphics g, int x, int y)
+    {
+        Size size = BadgeSize;
+        var box = new Rectangle(x, y + LogicalToDeviceUnits(3), size.Width, size.Height);
+        var state = g.Save();
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using (var pen = new Pen(_tokens.Muted, LogicalToDeviceUnits(1)))
+            g.DrawRoundedRectangle(pen, box, new Size(size.Height, size.Height));
+        g.Restore(state);
+        TextRenderer.DrawText(g, BridgeLabel, _small, box, _tokens.Muted,
+            TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        return y + size.Height + LogicalToDeviceUnits(4);
+    }
+
+    private int DrawSmall(Graphics g, string text, int x, int y, int right, Color color)
+    {
+        int height = SmallTextHeight(text, HeaderWidth);
+        TextRenderer.DrawText(g, text, _small, new Rectangle(x, y + LogicalToDeviceUnits(2), right - x, height), color, SmallFlags);
+        return y + height;
     }
 }

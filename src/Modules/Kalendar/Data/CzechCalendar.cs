@@ -64,4 +64,15 @@ public static class CzechCalendar
     }
 
     public static bool IsWeekend(DateOnly day) => day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+
+    /// <summary>Pracovní den: pondělí až pátek, který není dnem pracovního klidu.</summary>
+    public static bool IsWorkingDay(DateOnly day) => !IsWeekend(day) && HolidayName(day) == null;
+
+    /// <summary>
+    /// Most: pracovní den, který má z obou stran nepracovní den (víkend nebo svátek).
+    /// Jen jednodenní mosty; svátky sousedního roku se počítají (například 2. 1. nebo 31. 12.).
+    /// </summary>
+    public static bool IsBridge(DateOnly day) =>
+        day > DateOnly.MinValue && day < DateOnly.MaxValue &&
+        IsWorkingDay(day) && !IsWorkingDay(day.AddDays(-1)) && !IsWorkingDay(day.AddDays(1));
 }

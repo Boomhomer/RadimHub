@@ -16,7 +16,7 @@ internal static partial class UiTests
     private static readonly DateTimeOffset Start = new(2026, 12, 2, 9, 0, 0, TimeSpan.Zero);
     private static readonly DateOnly Wednesday = new(2026, 12, 2);
 
-    public static void Register(Action<string, Action> run, string? screenshots)
+    public static void Register(Action<string, Action> run, string? screenshots, bool realClipboard = false)
     {
         run("UI: Enter saves and prepares the next entry, Esc discards it", EnterAndEscape);
         run("UI: moving between text, kind and date keeps the entry open", FieldsKeepEntry);
@@ -29,11 +29,16 @@ internal static partial class UiTests
         run("UI: keyboard moves between days and notes, Enter opens entry", Keyboard);
         run("UI: today highlight follows midnight", Midnight);
         run("UI: corrupt file shows error and keeps text open", CorruptFile);
-        run("UI: closing saves draft or offers copy without exception", Shutdown);
+        run("UI: closing saves draft or offers copy without exception", () => Shutdown(realClipboard: false));
+        if (realClipboard) run("UI: closing copies the draft to the real Windows clipboard (--clipboard)", () => Shutdown(realClipboard: true));
         run("UI: day grows with notes, weekend rows are lower, holiday shown", Layout);
         run("UI: marker and text contrast on rows, hover and selection", Contrast);
         RegisterOverview(run);
         RegisterFinal(run, screenshots);
+        RegisterNameDays(run, screenshots);
+        RegisterBridges(run, screenshots);
+        RegisterCopyWeek(run, screenshots, realClipboard);
+        RegisterDateWords(run, screenshots);
         if (screenshots != null) run("UI: screenshots in both themes", () => Screenshots(screenshots));
     }
 
@@ -47,6 +52,8 @@ internal static partial class UiTests
         public readonly KalendarModule Module;
         public readonly List<(string Text, string Error)> Offers = [];
         public bool CopyAnswer = true;
+        /// <summary>Texty, které by modul vložil do schránky; skutečnou schránku běžné testy nepoužívají.</summary>
+        public readonly List<string> Clipboarded = [];
 
         public Host(TempFolder? temp = null, DateTimeOffset? now = null, HubTheme theme = HubTheme.Dark, Size? size = null)
         {
@@ -63,6 +70,7 @@ internal static partial class UiTests
             Form.Controls.Add(Module.Screen);
             Form.Show();
             Form.Activate();
+            W.SetClipboard = Clipboarded.Add;
             Pump();
         }
 
@@ -438,7 +446,11 @@ internal static partial class UiTests
         Assert.True(host.W.MessageIsError, "Block reason must stay visible");
     }
 
-    private static void Shutdown()
+    /// <summary>
+    /// Zavření s rozepsaným textem. Bez <paramref name="realClipboard"/> se zápis do schránky jen
+    /// zachytí, aby běžné testy nezasahovaly do uživatelovy schránky.
+    /// </summary>
+    private static void Shutdown(bool realClipboard)
     {
         var temp = new TempFolder();
         using (var host = new Host(temp: new TempFolder()))
@@ -455,20 +467,24 @@ internal static partial class UiTests
         failing.Type("Rozepsaný text při chybě");
         File.SetAttributes(temp.File, FileAttributes.ReadOnly);
         string? clipboard = null;
-        IDataObject? saved = Clipboard.GetDataObject();
+        if (realClipboard) failing.W.SetClipboard = Clipboard.SetText;
+        IDataObject? saved = realClipboard ? Clipboard.GetDataObject() : null;
         try
         {
             Task stop = failing.Module.ShutdownAsync(CancellationToken.None);
             for (int i = 0; i < 100 && !stop.IsCompleted; i++) Pump(1);
             Assert.True(stop.IsCompletedSuccessfully, "Shutdown must complete without exception");
             Assert.True(failing.Offers.Single().Text == "Rozepsaný text při chybě" && failing.Offers[0].Error.Length > 0, "Copy offer");
-            clipboard = Clipboard.ContainsText() ? Clipboard.GetText() : null;
+            clipboard = realClipboard ? (Clipboard.ContainsText() ? Clipboard.GetText() : null) : failing.Clipboarded.SingleOrDefault();
         }
         finally
         {
             File.SetAttributes(temp.File, FileAttributes.Normal);
-            if (saved != null) Clipboard.SetDataObject(saved, copy: true); // test nesmí přepsat uživatelovu schránku
-            else Clipboard.Clear();
+            if (realClipboard)
+            {
+                if (saved != null) Clipboard.SetDataObject(saved, copy: true); // test nesmí přepsat uživatelovu schránku
+                else Clipboard.Clear();
+            }
         }
         Assert.Equal("Rozepsaný text při chybě", clipboard, "Clipboard");
         Assert.Equal(1, failing.Notes.Count);
@@ -557,15 +573,27 @@ internal static partial class UiTests
         OverviewScreenshots(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(directory))!, "block3"));
     }
 
+    [DllImport("user32.dll")] private static extern bool PrintWindow(nint hwnd, nint hdc, uint flags);
+
+    /// <summary>
+    /// Snímek vykreslí samo testovací okno (PrintWindow), ne obrazovku: do souboru se tak nikdy
+    /// nedostane jiné okno, které testované okno právě překrývá.
+    /// </summary>
     private static void Capture(Form form, string path)
     {
-        form.TopMost = true;
-        form.Activate();
+        const uint ClientOnly = 1, RenderFullContent = 2;
         Pump(10);
-        Rectangle bounds = form.RectangleToScreen(form.ClientRectangle);
-        using var bitmap = new Bitmap(bounds.Width, bounds.Height);
-        using (Graphics g = Graphics.FromImage(bitmap)) g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+        Size size = form.ClientSize;
+        if (size.Width <= 0 || size.Height <= 0) throw new InvalidOperationException("Window has no client area for a screenshot");
+        using var bitmap = new Bitmap(size.Width, size.Height);
+        using (Graphics g = Graphics.FromImage(bitmap))
+        {
+            nint hdc = g.GetHdc();
+            bool ok;
+            try { ok = PrintWindow(form.Handle, hdc, ClientOnly | RenderFullContent); }
+            finally { g.ReleaseHdc(hdc); }
+            if (!ok) throw new InvalidOperationException("PrintWindow failed");
+        }
         bitmap.Save(path, ImageFormat.Png);
-        form.TopMost = false;
     }
 }

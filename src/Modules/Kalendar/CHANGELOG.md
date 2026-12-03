@@ -1,6 +1,24 @@
 # Kalendář – změny
 
-## 0.1.0 – čeká na schválení vydání
+## 0.2.0 – 2026-12-03
+
+- Jmeniny podle českého občanského kalendáře jako pevný seznam v modulu:
+  pod datem dne, v tooltipu malého měsíce, pro čtečku a v řádku
+  „Dnes má svátek …“ v sidebaru (RH-054).
+- Mosty (jednodenní pracovní den mezi dny volna) se štítkem „most“ v týdnu
+  a značkou v malém měsíci, nezávisle na barvě (RH-055).
+- ISO čísla týdnů v malém měsíci; klik, Enter a šipky otevřou týden. Šipka
+  vlevo z pondělí nově vybere číslo týdne (RH-056).
+- Kopírování zobrazeného týdne jako prostého textu tlačítkem v záhlaví
+  nebo Ctrl+Shift+C; rozepsaná poznámka se předtím uloží (RH-057).
+- Data slovy v polích „od“ a „do“: dnes, zítra a pozítří vůči dnešku,
+  názvy dnů, zkratky po–ne a +N vůči začátku; slovo se nahradí datem (RH-058).
+- Opravy: záhlaví týdne po zmenšení okna zbytečně narostlo; datum zapsané
+  jinými než ASCII číslicemi způsobilo výjimku při ukládání.
+- Schéma `calendar.json` se nemění.
+  [Zadání a stav etapy](../../../docs/KALENDAR_KA.md)
+
+## 0.1.0 – 2026-12-03
 
 - První verze modulu: týdenní poznámky s rychlým zápisem (klik, text, Enter),
   druhy Volno, Home office, Lékař a Jiné s předvyplněním podle textu,
