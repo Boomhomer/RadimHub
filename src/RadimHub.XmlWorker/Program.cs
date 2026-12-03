@@ -87,6 +87,7 @@ static int Map(Stream input,Stream output,byte[] header,long maximum)
         output.Flush();
         return 0;
     }
+    catch (MappedValueOverflowException e) {wire.Write(MappingWire.Failure,e.Failure); return 78;}
     catch (XmlProcessingException e) {wire.Write(MappingWire.Failure,e.Code); return 78;}
     catch (InvalidDataException) {return 79;}
 }

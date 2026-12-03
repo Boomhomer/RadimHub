@@ -72,14 +72,56 @@ public sealed partial class WorkerClient
         if(value.FieldId!=field.FieldId || value.Original==null || value.Interpreted==null || value.Issues==null) return false;
         if(field.Parameters is { } parameters)
             return value.Original.Length==0 && value.Interpreted.Length==0 && value.Issues.Length==0 &&
-                value.UnitValues==null && value.Parameters is { } values && values.Length==parameters.Length &&
+                value.UnitValues==null && value.Omitted==null && value.Parameters is { } values && values.Length==parameters.Length &&
                 parameters.Select((p,i)=>values[i]!=null && ValidMappedValue(p.Binding,values[i])).All(valid=>valid);
         return value.Parameters==null && value.Original.Length<=field.CountLimit && value.Interpreted.Length<=field.CountLimit &&
             value.Issues.Length<=(field.Normalization==null?3:MaxUnitIssues) &&
             value.Issues.Distinct(StringComparer.Ordinal).Count()==value.Issues.Length &&
             value.Issues.All(code=>MappingIssue(field,code)) &&
-            value.Original.Concat(value.Interpreted).All(v=>v!=null && v.Length<=field.ValueLimit) && UnitEvidence(field,value);
+            value.Original.Concat(value.Interpreted).All(v=>v!=null && v.Length<=field.ValueLimit) &&
+            ValidOmissions(field,value) && UnitEvidence(field,value);
     }
+
+    private static bool ValidOmissions(MappingField field,FieldValues value)
+    {
+        if (value.Omitted is not { } omitted) return true;
+        if (field.Overflow!=OverflowPolicy.Omit || omitted.Length==0 || omitted.Length>field.CountLimit+1 || omitted.Any(o=>o==null)) return false;
+        int sourceCount=value.Original.Length+omitted.Count(o=>o.Stage!=OverflowStage.Join);
+        int previous=-1;
+        bool joined=false;
+        if (sourceCount>field.CountLimit || value.Interpreted.Length>value.Original.Length) return false;
+        foreach (var item in omitted)
+        {
+            if (!Enum.IsDefined(item.Stage) || item.Length<=field.ValueLimit || item.Length>2L<<30) return false;
+            if (item.Stage==OverflowStage.Join)
+            {
+                if (joined || field.Policy!=Multiplicity.Join || item.Ordinal!=0 || value.Interpreted.Length!=0 || value.Original.Length==0)
+                    return false;
+                joined=true;
+            }
+            else
+            {
+                if (joined || item.Ordinal<=previous || item.Ordinal>=sourceCount) return false;
+                if (item.Stage==OverflowStage.Interpreted && (field.Policy switch
+                    { Multiplicity.First=>item.Ordinal!=0, Multiplicity.Last=>item.Ordinal!=sourceCount-1,
+                        Multiplicity.ExactlyOne=>sourceCount!=1, _=>false })) return false;
+                previous=item.Ordinal;
+            }
+        }
+        return true;
+    }
+
+    private static bool ValidOverflowFailure(MappingPlan? plan,OverflowFailure failure,long expectedRecord)
+    {
+        var field=plan==null?null:MappingRules.ValueBindings(plan).FirstOrDefault(f=>f.FieldId==failure.FieldId);
+        return field!=null && field.Overflow!=OverflowPolicy.Omit && failure.Record==expectedRecord &&
+            failure.Ordinal>=0 && failure.Ordinal<field.CountLimit && failure.Length>field.ValueLimit && failure.Length<=2L<<30 &&
+            Enum.IsDefined(failure.Stage) && (!failure.Partial || failure.Stage==OverflowStage.Source) &&
+            (failure.Stage!=OverflowStage.Join || field.Policy==Multiplicity.Join && failure.Ordinal==0);
+    }
+
+    private static bool ValidOverflowTotals(OverflowTotals observed,OverflowSummary[]? reported) =>
+        observed.Summarize() is { } expected ? reported!=null && expected.SequenceEqual(reported) : reported==null;
 
     private static bool UnitEvidence(MappingField field,FieldValues value)
     {
@@ -140,6 +182,7 @@ public sealed partial class WorkerClient
             var keys=new HashSet<string>(StringComparer.Ordinal);
             var errors=new Dictionary<(Guid,string),long>();
             var parameterErrors=new Dictionary<(Guid,string),long>();
+            var overflow=new OverflowTotals();
             long emitted=0,progress=0,structureBytes=0,nodes=0;
             var fields=request.Plan?.Fields??[];
             while (true)
@@ -160,6 +203,7 @@ public sealed partial class WorkerClient
                             var f=fields[i];
                             var value=row.Fields[i];
                             Check(value!=null && ValidMappedValue(f,value));
+                            overflow.Add(value!);
                             foreach (var code in value!.Issues)
                             {
                                 Check(MappingIssue(f,code));
@@ -201,6 +245,14 @@ public sealed partial class WorkerClient
                         live.ReportParsed(next);
                         break;
                     case MappingWire.Failure:
+                        if (data.Length>0 && data[0]=='{')
+                        {
+                            var failure=MappingWire.Decode<OverflowFailure>(data);
+                            long expected=request.PreviewOccurrences is { } preview && emitted<preview.Length
+                                ? preview[emitted] : emitted+1;
+                            Check(ValidOverflowFailure(request.Plan,failure,expected));
+                            throw new MappedValueOverflowException(failure);
+                        }
                         var reason=MappingWire.Decode<string>(data);
                         throw new XmlProcessingException(reason is "SubtreeBudget" or "MappedRecordLimit" or "MappedValueLimit" or
                             "MappedFieldLimit" or "MappedAttributeLimit" or "SnapshotMismatch" or "XmlRejected" or "Depth" or
@@ -215,7 +267,7 @@ public sealed partial class WorkerClient
                             end.Counts.Records==records && end.Counts.Emitted==emitted &&
                             emitted==(request.PreviewOccurrences?.LongCount(n=>n<=records) ??
                                 (request.Mode==MappingMode.Preview?Math.Min(records,request.PreviewCount):records)) &&
-                            end.Counts.Issues.Length==errors.Count);
+                            end.Counts.Issues.Length==errors.Count && ValidOverflowTotals(overflow,end.Counts.Overflow));
                         foreach(var issue in end.Counts.Issues)
                             Check(errors.Remove((issue.FieldId,issue.Reason),out var count) && count==issue.Records);
                         if(end.Counts.ParameterIssues is {} nested)

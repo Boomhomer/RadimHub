@@ -685,6 +685,22 @@ Tato část zachycuje první implementaci a její ověření. Aktuální definic
   import staršího profilu a obou explicitních politik, odmítnutí Omit u klíče a povinného pole a
   odmítnutí neznámé politiky. Následuje zpracování překročení ve workeru a ukládání a zobrazení diagnostiky.
 
+#### 6B.2 – zpracování limitu a ověření dat workeru
+
+- Stop vrací strukturovanou diagnostiku prvního překročení. Obsahuje identitu pole, pořadí záznamu,
+  pořadí hodnoty, fázi a délku. U přerušeného čtení je délka dolní mez. Omit u proudového selektoru po
+  překročení uvolní prefix a jen dopočítá délku. Kontextové selektory dál ověřuje omezená páska událostí
+  pod stávajícím `SubtreeBudget`. Při extrakci z ní se nadlimitní hodnota mapování neskládá do řetězce.
+- Vynechání ve fázi transformace odstraní i její původní hodnotu. Pokud překročí limit až spojený
+  výsledek Join, jeho jednotlivé přípustné zdrojové hodnoty zůstávají. Prázdný řetězec se ukládá jako
+  hodnota, chybějící selektor nemá výskyt. First, Last a kardinalita používají zdrojová pořadí a počty.
+- Hostitel ověřuje politiku, pořadí, fázi, délku i souhrn přijatých vynechání. Evidence se započítává
+  do rozpočtu záznamu, IPC a kvóty indexování. Počet zdrojových výskytů zahrnuje i vynechané hodnoty.
+- V Release prošlo `v6b-worker` (včetně zdrojové hodnoty dlouhé 300 000 jednotek, transformací,
+  Join, atributu, kontextového XPath, předčasného Stop a `CountLimit`). Prošly cílené regrese `v6a`,
+  `h3-mapping`, `h2` a `f61`, které pokrývají změněnou extrakci, jednotky a protokol obou workerů.
+- Další část uloží ověřená vynechání a souhrny společně s generací a doplní diagnostiku aktualizací.
+
 ### Celkově
 
 - Schváleny bloky 1–5B.

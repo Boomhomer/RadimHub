@@ -1,4 +1,5 @@
 using System.Text;
+using System.Security.Cryptography;
 using RadimHub.XmlFeeds;
 using RadimHub.XmlProcessing;
 using static Checks;
@@ -48,5 +49,66 @@ internal static class OverflowChecks
         try { run(); }
         catch (XmlProcessingException error) when (error.Code == "MappingOverflowPolicy") { return; }
         throw new InvalidOperationException("Invalid overflow policy accepted");
+    }
+
+    internal static async Task Worker(WorkerClient worker)
+    {
+        var field = new MappingField(Guid.NewGuid(), "Text", "n", ValueLimit: 2) { Overflow = OverflowPolicy.Omit };
+        async Task<(FieldValues[] Values, MappingCounts Counts)> Map(string xml, params MappingField[] fields)
+        {
+            byte[] data = Encoding.UTF8.GetBytes(xml);
+            using var input = new MemoryStream(data);
+            await using var run = worker.Map(input, new(Convert.ToHexString(SHA256.HashData(data)), MappingMode.Extract, new(Record, new(), fields)));
+            var results = new List<FieldValues>();
+            await foreach (var row in run.Records.ReadAllAsync()) results.AddRange(row.Fields);
+            return (results.ToArray(), (await run.Completion).Footer.Counts);
+        }
+
+        string large = new('x', 300_000);
+        var simple = await Map($"<feed><r><n>😀</n><n>{large}</n><n/><n>ok</n></r><r/></feed>", field);
+        That(simple.Values[0].Original.SequenceEqual(["😀", "", "ok"]) && simple.Values[0].Interpreted.SequenceEqual(["😀", "", "ok"]) &&
+            simple.Values[0].Omitted!.SequenceEqual([new(1, OverflowStage.Source, large.Length)]) && simple.Values[1].Original.Length==0 &&
+            simple.Values[1].Omitted==null && simple.Counts.Overflow!.SequenceEqual([new(field.FieldId, 1, 1, large.Length)]),
+            "streamed omission counts full source length and preserves present, empty and missing values");
+        var first = (await Map("<feed><r><n>abc</n><n>ok</n></r></feed>", field with { Policy=Multiplicity.First })).Values.Single();
+        var last = (await Map("<feed><r><n>ok</n><n>abc</n></r></feed>", field with { Policy=Multiplicity.Last })).Values.Single();
+        var cardinality = (await Map("<feed><r><n>abc</n></r></feed>", field with { Policy=Multiplicity.ExactlyOne, Minimum=1 })).Values.Single();
+        That(new[] { first, last }.All(f=>f.Original.SequenceEqual(["ok"]) && f.Interpreted.Length==0) && cardinality.Issues.Length==0,
+            "First, Last and cardinality use source occurrences");
+        Console.WriteLine("PASS streamed UTF-16 omission and source cardinality");
+
+        var transformed = (await Map("<feed><r><n>a</n><n>b</n></r></feed>", field with
+            { Transforms=[new(TransformKind.Replace, "a", "😀a")] })).Values.Single();
+        var joined = (await Map("<feed><r><n>ab</n><n>bc</n></r></feed>", field with
+            { Policy=Multiplicity.Join, Separator="😀" })).Values.Single();
+        That(transformed.Original.SequenceEqual(["b"]) && transformed.Interpreted.SequenceEqual(["b"]) &&
+            transformed.Omitted!.SequenceEqual([new(0, OverflowStage.Interpreted, 3)]) &&
+            joined.Original.SequenceEqual(["ab", "bc"]) && joined.Interpreted.Length==0 &&
+            joined.Omitted!.SequenceEqual([new(0, OverflowStage.Join, 6)]), "transform and joined results are omitted whole");
+        var attribute = (await Map("<feed><r val='a😀' kind='keep'/></feed>", field with { Selector="@val" })).Values.Single();
+        var deep = (await Map("<feed><r><n><x>a😀</x></n></r></feed>", field with { Selector="n[last()]", Text=TextMode.StringValue })).Values.Single();
+        That(attribute.Omitted!.Single().Length==3 && deep.Omitted!.Single().Length==3, "attribute and XPath string values are measured in UTF-16");
+        Console.WriteLine("PASS transformed, joined, attribute and contextual values");
+
+        foreach (var policy in new OverflowPolicy?[] { null, OverflowPolicy.Stop })
+        {
+            try
+            {
+                await Map("<feed><r><n>abc" + large + "</n></r><later>", field with { Overflow=policy });
+                throw new InvalidOperationException("Stop allowed an oversized value");
+            }
+            catch (MappedValueOverflowException error)
+            {
+                That(error.Failure is { Record: 1, Ordinal: 0, Stage: OverflowStage.Source, Length: >2, Partial: true } &&
+                    error.Failure.FieldId==field.FieldId, "Stop aborts early with the affected field and measured lower bound");
+            }
+        }
+        try
+        {
+            await Map("<feed><r><n>abc</n><n>abc</n></r></feed>", field with { CountLimit=1, Maximum=1 });
+            throw new InvalidOperationException("Omit bypassed CountLimit");
+        }
+        catch (XmlProcessingException error) when (error.Code=="MappedFieldLimit") { }
+        Console.WriteLine("PASS early Stop and technical count limit");
     }
 }

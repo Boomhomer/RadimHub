@@ -30,6 +30,8 @@ public sealed record FieldValues(Guid FieldId,string[] Original,string[] Interpr
     public UnitProvenance[]? UnitValues {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public FieldValues[]? Parameters {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public OmittedValue[]? Omitted {get;init;}
 }
 public sealed record MappedRecord(long Occurrence,FieldValues[] Fields);
 public enum MappingMode { Structure, Preview, Extract }
@@ -44,6 +46,8 @@ public sealed record MappingCounts(long Records,long Emitted,FieldIssue[] Issues
 {
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public FieldIssue[]? ParameterIssues {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public OverflowSummary[]? Overflow {get;init;}
 }
 public sealed record RecordProposal(string Path,double Confidence,string Reason);
 
@@ -243,31 +247,6 @@ public static class MappingRules
         }
     }
 
-    internal static FieldValues InterpretUnits(Selector selector,List<string> raw,List<XObject>? nodes,XElement? record)
-    {
-        var f=selector.Field;
-        var issues=CheckCardinality(f,raw.Count);
-        var values=new List<string>();
-        var proofs=new List<UnitProvenance>();
-        foreach(int index in Selected(f.Policy,raw.Count))
-        {
-            if(selector.SkipEmpty && string.IsNullOrWhiteSpace(raw[index])) continue;
-            var result=selector.Units!.Interpret(raw[index],nodes?[index],record,index,values.Count);
-            proofs.Add(result.Proof);
-            if(result.Value is { } text) values.Add(text);
-            else if(result.Proof.Issue is string reason) issues.Add(reason);
-        }
-        return new(f.FieldId,raw.ToArray(),values.ToArray(),issues.Distinct(StringComparer.Ordinal).ToArray())
-            { UnitValues=proofs.ToArray() };
-    }
-
-    private static IEnumerable<int> Selected(Multiplicity policy,int count)=>policy switch
-    {
-        Multiplicity.First=>Enumerable.Range(0,Math.Min(1,count)),
-        Multiplicity.Last=>Enumerable.Range(Math.Max(0,count-1),Math.Min(1,count)),
-        Multiplicity.ExactlyOne when count!=1=>[],_=>Enumerable.Range(0,count)
-    };
-
     private static HashSet<string> CheckCardinality(MappingField f,int count)
     {
         var issues=new HashSet<string>(StringComparer.Ordinal);
@@ -276,49 +255,113 @@ public static class MappingRules
         return issues;
     }
 
-    internal static FieldValues Interpret(MappingField f,List<string> raw,bool skipEmpty=false)
+    internal static FieldValues Interpret(Selector selector,List<SourceValue> raw,List<XObject>? nodes,XElement? record,
+        long occurrence,Action<int> retain)
     {
+        var f=selector.Field;
         var issues=CheckCardinality(f,raw.Count);
-        var selected=Selected(f.Policy,raw.Count).Select(i=>raw[i]);
+        var originals=new List<string>(raw.Count);
         var values=new List<string>();
-        foreach (string original in selected)
+        List<UnitProvenance>? proofs=selector.Units!=null?[]:null;
+        List<OmittedValue>? omitted=null;
+        for (int i=0;i<raw.Count;i++)
         {
-            if(skipEmpty && string.IsNullOrWhiteSpace(original)) continue;
-            string v=original;
-            try
+            var input=raw[i];
+            if (input.Text is not string original)
             {
-                foreach (var t in f.Transforms??[])
-                {
-                    v=t.Kind switch {
-                        TransformKind.Trim or TransformKind.Upper or TransformKind.Lower or TransformKind.Replace or
-                            TransformKind.Prefix or TransformKind.Suffix=>TextTransform(v,t,f.ValueLimit),
-                        TransformKind.Number=>Number(v,t.Argument).ToString(CultureInfo.InvariantCulture),
-                        TransformKind.Boolean=>bool.Parse(v).ToString().ToLowerInvariant(),
-                        TransformKind.Unit when v.EndsWith(t.Argument,StringComparison.Ordinal)=>
-                            (Number(v[..^t.Argument.Length].Trim(),f.Culture)*t.Factor).ToString(CultureInfo.InvariantCulture)+t.Replacement,
-                        _=>throw new FormatException() };
-                    Require(v.Length<=f.ValueLimit,"MappedValueLimit");
-                }
-                if(skipEmpty && string.IsNullOrWhiteSpace(v)) continue;
-                v=f.Type switch {
-                    Interpretation.Number=>Number(v,f.Culture).ToString(CultureInfo.InvariantCulture),
-                    Interpretation.Boolean=>bool.Parse(v).ToString().ToLowerInvariant(), _=>v };
-                Require(v.Length<=f.ValueLimit,"MappedValueLimit");
-                values.Add(v);
+                AddOmission(i,OverflowStage.Source,input.Length);
+                continue;
             }
-            catch (Exception e) when(e is FormatException or OverflowException) {issues.Add("TransformFailed");}
+            bool selected=f.Policy switch
+            {
+                Multiplicity.First=>i==0, Multiplicity.Last=>i==raw.Count-1,
+                Multiplicity.ExactlyOne=>raw.Count==1, _=>true
+            };
+            if (selected && (!selector.SkipEmpty || !string.IsNullOrWhiteSpace(original)))
+            {
+                try
+                {
+                    string? interpreted;
+                    if (selector.Units!=null)
+                    {
+                        var result=selector.Units.Interpret(original,nodes?[i],record,originals.Count,values.Count);
+                        proofs!.Add(result.Proof);
+                        interpreted=result.Value;
+                        if(interpreted==null && result.Proof.Issue is string reason) issues.Add(reason);
+                    }
+                    else interpreted=TransformValue(f,original,selector.SkipEmpty);
+                    if (interpreted!=null)
+                    {
+                        retain(interpreted.Length);
+                        values.Add(interpreted);
+                    }
+                }
+                catch (ValueOverLimit limit)
+                {
+                    AddOmission(i,OverflowStage.Interpreted,limit.Length);
+                    continue;
+                }
+                catch (Exception e) when (selector.Units==null && e is FormatException or OverflowException)
+                { issues.Add("TransformFailed"); }
+            }
+            originals.Add(original);
         }
-        if (f.Policy==Multiplicity.Join && values.Count>0)
+        if (f.Policy==Multiplicity.Join && values.Count>0 && selector.Units==null)
         {
-            Require(values.Sum(v=>v.Length)+(values.Count-1)*f.Separator.Length<=f.ValueLimit,"MappedValueLimit");
-            values=[string.Join(f.Separator,values)];
+            int separators=(values.Count-1)*f.Separator.Length;
+            long length=values.Sum(v=>(long)v.Length)+separators;
+            if (length>f.ValueLimit)
+            {
+                AddOmission(0,OverflowStage.Join,length);
+                values.Clear();
+            }
+            else
+            {
+                retain(separators);
+                values=[string.Join(f.Separator,values)];
+            }
         }
-        return new(f.FieldId,raw.ToArray(),values.ToArray(),issues.ToArray());
+        return new(f.FieldId,originals.ToArray(),values.ToArray(),issues.ToArray())
+            {UnitValues=proofs?.ToArray(),Omitted=omitted?.ToArray()};
+
+        void AddOmission(int ordinal,OverflowStage stage,long length)
+        {
+            if (f.Overflow!=OverflowPolicy.Omit)
+                throw new MappedValueOverflowException(new(f.FieldId,occurrence,ordinal,stage,length));
+            retain(24);
+            (omitted??=[]).Add(new(ordinal,stage,length));
+        }
+    }
+
+    private static string? TransformValue(MappingField field,string text,bool skipEmpty)
+    {
+        foreach (var transform in field.Transforms??[])
+        {
+            text=transform.Kind switch
+            {
+                TransformKind.Trim or TransformKind.Upper or TransformKind.Lower or TransformKind.Replace or
+                    TransformKind.Prefix or TransformKind.Suffix=>TextTransform(text,transform,field.ValueLimit),
+                TransformKind.Number=>Number(text,transform.Argument).ToString(CultureInfo.InvariantCulture),
+                TransformKind.Boolean=>bool.Parse(text).ToString().ToLowerInvariant(),
+                TransformKind.Unit when text.EndsWith(transform.Argument,StringComparison.Ordinal)=>
+                    (Number(text[..^transform.Argument.Length].Trim(),field.Culture)*transform.Factor).ToString(CultureInfo.InvariantCulture)+transform.Replacement,
+                _=>throw new FormatException()
+            };
+            ValueOverLimit.Check(text.Length,field.ValueLimit);
+        }
+        if (skipEmpty && string.IsNullOrWhiteSpace(text)) return null;
+        text=field.Type switch
+        {
+            Interpretation.Number=>Number(text,field.Culture).ToString(CultureInfo.InvariantCulture),
+            Interpretation.Boolean=>bool.Parse(text).ToString().ToLowerInvariant(), _=>text
+        };
+        ValueOverLimit.Check(text.Length,field.ValueLimit);
+        return text;
     }
     internal static string TransformText(MappingField field,string text,Transform transform)
     {
         text=TextTransform(text,transform,field.ValueLimit);
-        Require(text.Length<=field.ValueLimit,"MappedValueLimit");
+        ValueOverLimit.Check(text.Length,field.ValueLimit);
         return text;
     }
 
@@ -332,7 +375,7 @@ public static class MappingRules
     private static string AddAffix(string text,Transform transform,int limit)
     {
         if (string.IsNullOrWhiteSpace(text)) return text;
-        Require(transform.Argument.Length<=limit-text.Length,"MappedValueLimit");
+        ValueOverLimit.Check((long)text.Length+transform.Argument.Length,limit);
         return transform.Kind==TransformKind.Prefix?transform.Argument+text:text+transform.Argument;
     }
     private static decimal Number(string v,string culture) => decimal.Parse(v,NumberStyles.Number,CultureInfo.GetCultureInfo(culture));
@@ -342,7 +385,7 @@ public static class MappingRules
         {
             int count=0,offset=0;
             while ((offset=v.IndexOf(t.Argument,offset,StringComparison.Ordinal))>=0) {count++; offset+=t.Argument.Length;}
-            Require(v.Length+(long)count*(t.Replacement.Length-t.Argument.Length)<=limit,"MappedValueLimit");
+            ValueOverLimit.Check(v.Length+(long)count*(t.Replacement.Length-t.Argument.Length),limit);
         }
         return v.Replace(t.Argument,t.Replacement,StringComparison.Ordinal);
     }
