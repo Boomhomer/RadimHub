@@ -41,14 +41,12 @@ public sealed class ModuleCard : HubButton
         using (var atmosphere = new SolidBrush(Color.FromArgb(Hovered ? 14 : 7, VisualProfile.Accent)))
             g.FillEllipse(atmosphere, w - 230, -88, 320, 280);
         float illustrationWidth = Math.Min(240, w - 92);
-        RectangleF artworkBounds = VisualProfile.Artwork == ModuleArtwork.Connections
-            ? new(w - illustrationWidth - 18, 38, illustrationWidth, 142)
-            : new(w - illustrationWidth - 18, 48, illustrationWidth, 126);
+        RectangleF artworkBounds = new(w - illustrationWidth - 18, 48, illustrationWidth, 126);
         ModuleIllustration.Draw(g, artworkBounds, VisualProfile, Palette, Hovered || focus);
         g.Restore(clip);
         using var iconTile = HubDrawing.Rounded(new(26, 28, 56, 56), 14);
         using var tile = new SolidBrush(Color.FromArgb(Hovered ? 40 : 24, VisualProfile.Accent)); g.FillPath(tile, iconTile);
-        if (VisualProfile.Artwork is ModuleArtwork.Connections or ModuleArtwork.XmlDocument or ModuleArtwork.DeskCalendar)
+        if (VisualProfile.Artwork is ModuleArtwork.Compass or ModuleArtwork.XmlDocument or ModuleArtwork.DeskCalendar)
             ModuleIllustration.DrawCompact(g, new(36, 38, 36, 36), VisualProfile, Palette);
         else HubDrawing.Icon(g, VisualProfile.Icon, new(39, 41, 30, 30), ink);
         using var small = HubDrawing.Font(12); using var title = HubDrawing.Font(23, FontStyle.Bold);

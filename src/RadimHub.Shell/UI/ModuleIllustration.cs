@@ -14,7 +14,7 @@ internal static class ModuleIllustration
 
     private static ModuleMotif Motif(ModuleArtwork artwork) => artwork switch
     {
-        ModuleArtwork.Connections => ModuleMotif.Connections,
+        ModuleArtwork.Compass => ModuleMotif.Compass,
         ModuleArtwork.ImageLayers => ModuleMotif.ImageLayers,
         ModuleArtwork.XmlDocument => ModuleMotif.XmlDocument,
         ModuleArtwork.DeskCalendar => ModuleMotif.DeskCalendar,

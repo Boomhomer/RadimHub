@@ -15,7 +15,7 @@ internal static class ArtworkRegressionTests
     private static readonly Assembly Module = typeof(RozcestnikModule).Assembly;
     private static readonly Assembly Shell = typeof(MainForm).Assembly;
     private static Type Type(Assembly assembly, string name) => assembly.GetType("RadimHub.VisualIdentity." + name, true)!;
-    private static object Geometry(Assembly assembly) => Type(assembly, "ConnectionGeometry").GetProperty("Default")!.GetValue(null)!;
+    private static object Geometry(Assembly assembly) => Type(assembly, "CompassGeometry").GetProperty("Default")!.GetValue(null)!;
     private static T Property<T>(object value, string name) => (T)value.GetType().GetProperty(name)!.GetValue(value)!;
     private static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
     public static void Register(Action<string, Action> run)
@@ -38,7 +38,7 @@ internal static class ArtworkRegressionTests
             Type(assembly, "ModuleArtworkDrawing").GetMethod("Draw")!.Invoke(null,
                 [graphics, bounds, Property<object>(style, "Motif"), ink, accent, renderMode, emphasized]);
         else
-            Type(assembly, "ConnectionArtwork").GetMethod("Draw")!.Invoke(null,
+            Type(assembly, "CompassArtwork").GetMethod("Draw")!.Invoke(null,
                 [graphics, bounds, geometry, renderMode, ink, accent, emphasized]);
         Check(graphics.Transform.IsIdentity, "Renderer leaked its transform");
         return bitmap;
@@ -53,28 +53,26 @@ internal static class ArtworkRegressionTests
         }
         finally { image.UnlockBits(data); }
     }
+    // A copy of the shared default with one model value changed, built through the
+    // record constructor so no mode keeps private coordinates the edit could miss.
     private static object Variant(string change)
     {
         object source = Geometry(Module);
-        List<object> nodes = Property<IEnumerable>(source, "Nodes").Cast<object>().ToList();
-        List<object> links = Property<IEnumerable>(source, "Links").Cast<object>().ToList();
-        Type nodeType = Type(Module, "ConnectionNode"), linkType = Type(Module, "ConnectionLink");
-        PointF point = Property<PointF>(nodes[0], "Position"); float size = Property<float>(nodes[0], "Size"), radius = Property<float>(nodes[0], "Radius");
-        float bend = Property<float>(source, "Bend");
+        Type type = source.GetType();
+        var constructor = type.GetConstructors().Single(c => c.GetParameters().Length > 1);
+        object?[] values = constructor.GetParameters()
+            .Select(p => type.GetProperty(p.Name!, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase)!.GetValue(source)).ToArray();
+        void Set(string name, object value) =>
+            values[Array.FindIndex(constructor.GetParameters(), p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))] = value;
         switch (change)
         {
-            case "position": point = new(point.X - 14, point.Y + 12); break;
-            case "node-count":
-                nodes.Add(Activator.CreateInstance(nodeType, [new PointF(112, 22), 18f, 4f, false])!);
-                links.Add(Activator.CreateInstance(linkType, [0, nodes.Count - 1, false])!); break;
-            case "curve": bend = .2f; break;
-            case "shape": size = 50; radius = 2; break;
+            case "position": Set("Center", new PointF(17, 22)); break;
+            case "radius": Set("Radius", 11f); break;
+            case "needle": Set("NeedleAngle", 130f); break;
+            case "notch": Set("NotchDepth", 4.5f); break;
+            case "pin": Set("Pin", new PointF(40, 9)); break;
         }
-        nodes[0] = Activator.CreateInstance(nodeType, [point, size, radius, true])!;
-        Array typedNodes = Array.CreateInstance(nodeType, nodes.Count), typedLinks = Array.CreateInstance(linkType, links.Count);
-        for (int i = 0; i < nodes.Count; i++) typedNodes.SetValue(nodes[i], i);
-        for (int i = 0; i < links.Count; i++) typedLinks.SetValue(links[i], i);
-        return Activator.CreateInstance(Type(Module, "ConnectionGeometry"), [Property<SizeF>(source, "Canvas"), typedNodes, typedLinks, bend])!;
+        return constructor.Invoke(values);
     }
     private static void SharedModel()
     {
@@ -84,7 +82,9 @@ internal static class ArtworkRegressionTests
         foreach (string mode in new[] { "Hero", "Background", "Compact" })
         {
             using Bitmap baseline = Render(Module, mode);
-            foreach (string change in new[] { "position", "node-count", "curve", "shape" })
+            // The route and pin belong to the larger illustration only.
+            foreach (string change in mode == "Compact" ? new[] { "position", "radius", "needle", "notch" }
+                         : new[] { "position", "radius", "needle", "notch", "pin" })
             {
                 using Bitmap edited = Render(Module, mode, geometry: Variant(change));
                 Check(Hash(edited) != Hash(baseline), $"Model {change} did not reach {mode}");

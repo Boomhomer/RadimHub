@@ -23,10 +23,10 @@ internal static class ModuleDesignTests
             ArtworkRegressionTests.Register(run);
             return;
         }
-        run("UI: sidebar uses accessible vector artwork, title, caption and original tray icon", Sidebar);
+        run("UI: sidebar uses accessible vector artwork, title, caption and the compass tray icon", Sidebar);
         run("UI: module identity follows themes without rebuilding workspace or changing data", State);
         run("UI: sidebar mark, labels and navigation fit minimum and wide windows", Layout);
-        run("UI: the network has a separate area above readable sidebar text", Illustration);
+        run("UI: the compass has a separate area above readable sidebar text", Illustration);
         if (screenshots is not null) run("UI: actual sidebar, workspace and home card captures", () => Screenshots(screenshots));
     }
     private static void Check(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
@@ -102,18 +102,25 @@ internal static class ModuleDesignTests
             Check(painted > 100 * scale * scale, "Compact mark disappeared at DPI scale " + scale);
             if (id == "Rozcestnik")
             {
-                // Five semantic features must remain distinguishable at the smallest
-                // supported size, not merely produce some non-background pixels.
-                Type geometryType = Consumers[1].GetType("RadimHub.VisualIdentity.ConnectionGeometry", true)!;
+                // The dial, the four cardinal notches and the needle must remain
+                // distinguishable at every size, not merely produce some pixels.
+                Type geometryType = Consumers[1].GetType("RadimHub.VisualIdentity.CompassGeometry", true)!;
                 object geometry = geometryType.GetProperty("Default")!.GetValue(null)!;
-                SizeF canvas = (SizeF)geometryType.GetProperty("Canvas")!.GetValue(geometry)!;
-                foreach (object node in (System.Collections.IEnumerable)geometryType.GetProperty("Nodes")!.GetValue(geometry)!)
+                T Value<T>(string name) => (T)geometryType.GetProperty(name)!.GetValue(geometry)!;
+                PointF At(float distance, float degrees)
                 {
-                    PointF point = (PointF)node.GetType().GetProperty("Position")!.GetValue(node)!;
-                    Check(shell.GetPixel((int)Math.Round((4 + 36 * point.X / canvas.Width) * scale),
-                        (int)Math.Round((4 + 36 * point.Y / canvas.Height) * scale)).ToArgb() == accent.ToArgb(),
-                        "A central/satellite node lost its readable fill at " + scale);
+                    PointF point = (PointF)geometryType.GetMethod("At")!.Invoke(geometry, [distance, degrees])!;
+                    return new((4 + 36 * point.X / 40) * scale, (4 + 36 * point.Y / 40) * scale);
                 }
+                Color Pixel(PointF point) => shell.GetPixel((int)Math.Floor(point.X), (int)Math.Floor(point.Y));
+                float radius = Value<float>("Radius"), angle = Value<float>("NeedleAngle");
+                float length = radius - Value<float>("NeedleInset");
+                Check(Pixel(At(length / 3, angle)).ToArgb() == accent.ToArgb(), "The needle lost its readable accent at " + scale);
+                Check(Pixel(At(length / 3, angle + 180)).ToArgb() != accent.ToArgb(), "Needle head and tail merged at " + scale);
+                foreach (float cardinal in new[] { 0f, 90f, 180f, 270f })
+                    Check(Pixel(At(radius + Value<float>("NotchDepth") * .5f, cardinal)).ToArgb() != background.ToArgb(),
+                        "A cardinal notch disappeared at " + scale);
+                Check(Pixel(At(radius, 225)).ToArgb() != background.ToArgb(), "The dial ring disappeared at " + scale);
             }
         }
     }
@@ -137,10 +144,10 @@ internal static class ModuleDesignTests
         Check(!mark.TabStop && mark.AccessibilityObject.Role == AccessibleRole.Graphic && mark.AccessibleName!.Contains("Rozcestník"), "Mark is not accessible");
         using Icon original = AppIcon.Create(); using Bitmap expected = original.ToBitmap();
         using Bitmap retained = Field<Icon>(session.View, "_applicationIcon").ToBitmap();
-        Check(Equal(expected, retained), "Original module/tray icon changed");
+        Check(Equal(expected, retained), "Module/tray icon differs from the shared compass icon");
         string version = ComponentVersion.Of(typeof(RozcestnikModule));
         using Bitmap legacyResource = AppIcon.CreateBitmap();
-        Check(legacyResource.Width > 0, "Other users lost the historical embedded resource");
+        Check(legacyResource.Width > 0, "Module icon bitmap is missing");
         foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
         {
             session.Shell.SetTheme(theme);

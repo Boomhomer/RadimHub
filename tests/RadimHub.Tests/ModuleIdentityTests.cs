@@ -32,7 +32,7 @@ internal static class ModuleIdentityTests
         // destroyed WinForms' thread parking window for unparented controls.
         using var window = new Form { ClientSize = new Size(450, 400) };
         window.Controls.Add(unknown); window.Show();
-        Check(links.VisualProfile.Artwork == ModuleArtwork.Connections && links.VisualProfile.Icon == HubIcon.Links, "Wrong link profile");
+        Check(links.VisualProfile.Artwork == ModuleArtwork.Compass && links.VisualProfile.Icon == HubIcon.Links, "Wrong link profile");
         Check(image.VisualProfile.Artwork == ModuleArtwork.ImageLayers && image.VisualProfile.Icon == HubIcon.Image, "Wrong image profile");
         Check(links.VisualProfile.Accent == Color.FromArgb(33, 183, 170), "Teal accent changed");
         Check(image.VisualProfile.Accent == Color.FromArgb(139, 140, 248), "Violet accent changed");

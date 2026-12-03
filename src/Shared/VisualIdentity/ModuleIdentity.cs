@@ -1,13 +1,13 @@
 namespace RadimHub.VisualIdentity;
 
-internal enum ModuleMotif { Connections, ImageLayers, Workspace, XmlDocument, DeskCalendar }
+internal enum ModuleMotif { Compass, ImageLayers, Workspace, XmlDocument, DeskCalendar }
 
 // One authoritative source, linked into presentation consumers. No Shell dependency,
 // runtime registry, module API or operational/data behavior belongs here.
 internal sealed record ModuleIdentity(ModuleMotif Motif, Color Accent, Color Highlight,
     Color LightAccent, Color LightInk)
 {
-    private static readonly ModuleIdentity Links = new(ModuleMotif.Connections,
+    private static readonly ModuleIdentity Links = new(ModuleMotif.Compass,
         Color.FromArgb(33, 183, 170), Color.FromArgb(112, 221, 208),
         Color.FromArgb(8, 127, 119), Color.FromArgb(8, 116, 108));
     private static readonly ModuleIdentity Images = new(ModuleMotif.ImageLayers,

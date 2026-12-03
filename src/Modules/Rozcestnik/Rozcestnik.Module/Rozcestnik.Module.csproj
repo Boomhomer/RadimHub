@@ -5,7 +5,5 @@
 <Compile Include="../../../Shared/VisualIdentity/*.cs" Link="Presentation/Shared/%(Filename)%(Extension)" />
 <ProjectReference Include="../../../RadimHub.Contracts/RadimHub.Contracts.csproj" />
 <InternalsVisibleTo Include="RadimHub.Tests" />
-<EmbeddedResource Include="Legacy/Resources/Rozcestnik.ico" LogicalName="Rozcestnik.Resources.Rozcestnik.ico" />
-<EmbeddedResource Include="Legacy/Resources/Rozcestnik.png" LogicalName="Rozcestnik.Resources.Rozcestnik.png" />
 <EmbeddedResource Include="Legacy/UPSTREAM_CHANGELOG.md" LogicalName="Rozcestnik.CHANGELOG.md" />
 </ItemGroup></Project>

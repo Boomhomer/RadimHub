@@ -56,8 +56,9 @@ nepřebarvují. Jejich použití popisuje [branding aplikace](RADIMHUB_BRANDING.
 
 **Modul** má vlastní akcent, grafický motiv a kompaktní značku. Používá je na
 domovské kartě i ve své pracovní ploše. Logo RH neslouží jako univerzální
-náhrada modulových značek. Systémové ikony mají vlastní rozsah: například
-původní tray ikona Rozcestníku se touto změnou sidebaru nenahrazuje.
+náhrada modulových značek. Systémové ikony modulu (například ikona Rozcestníku
+v liště a trayi) se kreslí ze stejného modelu jako jeho artwork, nikoli z ručně
+kreslené bitmapy.
 
 ## 2. Povinný vizuální profil
 
@@ -95,30 +96,33 @@ Není samostatně navrženou volnou variací ani prostým zmenšením celé ilus
 V malé velikosti se vynechávají dekorace a drobné vnitřní čáry. Spojnice musí
 být zřetelné, důležité uzly rozlišitelné a hlavní uzel dominantní.
 
-Rozcestník má jediný model `ConnectionGeometry.Default` v `ConnectionArtwork.cs`:
-plátno 224 × 144 jednotek, dominantní středový hub, čtyři symetrické okolní uzly,
-primární spojení a dvě účelné sekundární vazby. Model obsahuje polohy, velikosti,
-poloměry rohů, topologii i parametr zakřivení. Neobsahuje náhodné křížky, oběžné
-oblouky ani miniatury dalších ikon.
+Rozcestník má jediný model `CompassGeometry.Default` v `CompassArtwork.cs`
+(motiv „Kompas a cesta“): čtverec 40 jednotek se středem číselníku, jeho poloměrem,
+obrubou, vnitřním kruhem, čtyřmi značkami světových stran, jehlou mířící k cíli
+(úhel, délka, šířka), středovým čepem a polohou špendlíku cíle. Neobsahuje náhodné
+dekorace ani miniatury dalších ikon.
 
-`ConnectionArtwork.Draw` promítá tento model do všech tří režimů. Hero zachovává
-poměr stran a přidává detail středu i sekundární vazby. Background vměstná
-zeslabenou síť do pravé části panelu. Compact promítne stejné uzly
-do čtverce 40 jednotek, zachová primární vazby a vynechá dekorativní detaily.
-Velikosti a rohy uzlů se stále odvozují z modelu; neexistují další souřadnice
-nebo samostatné sady geometrie pro kartu, sidebar a malou značku.
+`CompassArtwork.Draw` promítá tento model do všech tří režimů. Hero a Background
+přidávají obrubu, vnitřní kruh, přerušovanou cestu od jehly ke špendlíku a jemnou
+linku podkladu. Compact kreslí jen číselník, značky a jehlu se zvýrazněným hrotem.
+`CompassArtwork.DrawIcon` z téhož modelu kreslí ikonu modulu pro lištu a tray:
+bílý kompas na zaobleném čtverci s přechodem akcentních barev. Ikona se skládá
+za běhu do souboru .ico se všemi velikostmi od 16 do 256 px. Neexistují další
+souřadnice ani samostatné sady geometrie pro kartu, sidebar, malou značku a ikonu.
+Průsvitné režimy kreslí obrysy bez vzájemného překrývání (značky mimo obvod,
+jeden obrys jehly, cesta oříznutá pod špendlíkem), aby se krytí nesčítalo.
 
-Při budoucí úpravě změnit uzly, jejich rozměry/rohy nebo zakřivení pouze
-v modelu; při přidání uzlu definovat jeho vazby v témže modelu. Vykreslení
-všech režimů změnu automaticky převezme. Nepřekreslovat motiv ručně do další
-třídy ani PNG. Regrese ověřují i změnu pozice, počtu uzlů, tvaru a spojnic
-na kopii modelu a její promítnutí do všech tří režimů.
+Při budoucí úpravě měnit polohu, poloměr, značky, jehlu nebo špendlík pouze
+v modelu. Vykreslení všech režimů i ikony změnu automaticky převezme.
+Nepřekreslovat motiv ručně do další třídy ani PNG. Regrese ověřují změnu středu,
+poloměru, jehly, značek a špendlíku na kopii modelu a její promítnutí do všech
+tří režimů.
 
 ## 4. Akcenty a současné příklady
 
 | Modul | Motiv | Tmavý akcent / světlá kresba | Světlý akcent / tmavší kresba |
 | --- | --- | --- | --- |
-| Rozcestník | Síť propojených pracovních uzlů | `#21B7AA` / `#70DDD0` | `#087F77` / `#08746C` |
+| Rozcestník | Kompas, jehla mířící k cíli a cesta ke špendlíku | `#21B7AA` / `#70DDD0` | `#087F77` / `#08746C` |
 | Image Converter | Fotografie, vrstvy a transformace | `#8B8CF8` / `#BEBEFF` | `#524BAE` |
 | XML Feed Explorer | Dokument, XML tag a lupa | `#F59E0B` / `#FCD34D` | `#B45309` / `#92400E` |
 | Kalendář | Stolní kalendář se spirálou | `#EE6AC8` / `#F9C6EA` | `#A81B86` / `#87156C` |
