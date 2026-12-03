@@ -375,7 +375,7 @@ internal static class ImageConverterSettingsTests
             store.BlockReason is null && !File.Exists(root.Workspace), "Busy gate must refuse only the current write");
         gate.Busy = false;
         Check(store.Save(ConverterState.Factory with { Layout = new(false) }, out _) && gate.Held == 0, "Write after release failed");
-        Check(gate.Entered >= 2, "Settings and the initial profile must both take the gate");
+        Check(gate.Entered == 1, "The initial profile and the settings must share one lease");
 
         // Profile writes take the gate; a busy gate leaves the library unchanged.
         var profiles = Profiles(root.Path, gate.Enter);
@@ -399,12 +399,12 @@ internal static class ImageConverterSettingsTests
         catch (IOException) { refused = true; }
         Check(refused && File.ReadAllText(root.Library) == current && profiles.Inspect().Profiles.Count == 1, "Busy gate changed the library");
 
-        // A migration waiting for the gate writes nothing but the copy and runs once the gate is free.
+        // A migration waiting for the gate writes nothing, not even the copy, and runs once the gate is free.
         using var waiting = new Root();
         string json = OldWriter(Rich());
         File.WriteAllText(waiting.Legacy, json);
         var blocked = new ConverterSettingsStore(waiting.Path, gate.Enter).Load();
-        Check(blocked.Kind == ConverterLoadKind.Blocked && !File.Exists(waiting.Workspace) && !File.Exists(waiting.Library) &&
+        Check(blocked.Kind == ConverterLoadKind.Blocked && !File.Exists(waiting.Workspace) && !File.Exists(waiting.Library) && waiting.Copies.Length == 0 &&
             File.ReadAllText(waiting.Legacy) == json, "Migration wrote while the gate was busy");
         Check(blocked.State.Draft == OldEffective(json), "Values were not available while migration waited");
         gate.Busy = false;

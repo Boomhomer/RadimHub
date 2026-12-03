@@ -22,6 +22,13 @@
           "RadimHub.Controls": "[0.1.0, )",
           "RadimHub.ImageProcessing": "[0.1.0, )",
           "RadimHub.Profiles": "[1.0.0, )",
+          "RadimHub.Restore": "[1.0.0, )",
+          "RadimHub.Storage": "[1.0.0, )"
+        }
+      },
+      "radimhub.backup": {
+        "type": "Project",
+        "dependencies": {
           "RadimHub.Storage": "[1.0.0, )"
         }
       },
@@ -47,6 +54,13 @@
       "radimhub.profiles": {
         "type": "Project",
         "dependencies": {
+          "RadimHub.Storage": "[1.0.0, )"
+        }
+      },
+      "radimhub.restore": {
+        "type": "Project",
+        "dependencies": {
+          "RadimHub.Backup": "[1.0.0, )",
           "RadimHub.Storage": "[1.0.0, )"
         }
       },

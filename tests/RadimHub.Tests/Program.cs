@@ -195,6 +195,8 @@ internal static class Program
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             ApplicationConfiguration.Initialize();
             ImageConverterSettingsTests.Register(Run);
+            int index = Array.IndexOf(args, "--screenshots");
+            ImageConverterProfileTests.Register(Run, index >= 0 ? args[index + 1] : null);
         }
         else if (args.Contains("--settings-integration"))
         {

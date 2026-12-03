@@ -252,8 +252,9 @@ internal sealed partial class ConverterWorkspace
             menu.Renderer = new ToolStripProfessionalRenderer(new ConverterMenuColors(surface, accent));
             foreach (ToolStripItem item in menu.Items) { item.BackColor = surface; item.ForeColor = colors.Text; }
         }
+        ThemeProfiles(accent, colors, surface);
     }
-    private void DisposeLayout() { _settingsDialog?.Close(); _settings.Dispose(); _addMenu.Dispose(); _moreMenu.Dispose(); }
+    private void DisposeLayout() { _settingsDialog?.Close(); _settings.Dispose(); _addMenu.Dispose(); _moreMenu.Dispose(); DisposeProfiles(); }
 }
 
 internal sealed class ConverterMenuColors(Color surface, Color accent) : ProfessionalColorTable

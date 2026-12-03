@@ -111,6 +111,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         };
         _settings.SettingsChanged += (_, _) => { UpdateSummary(); UpdateActions(); UpdateOutputLocation(); };
         InitializeBatchActions();
+        InitializeProfiles();
         _remove.Click += (_, _) => RemoveSelected(); _clear.Click += (_, _) => ClearImages();
         _addFiles.Click += (_, _) =>
         {
@@ -375,14 +376,17 @@ internal sealed partial class ConverterWorkspace : UserControl
     private ConverterState CurrentState(ImageBatchSettings settings) =>
         new(ConverterProfile.From(_settings.ForStorage(settings)), _batch, _previewSettings);
 
-    /// <summary>Autosaves the working draft. A store blocked for this session only reports its reason.</summary>
+    /// <summary>Autosaves the working draft (never a profile). A store blocked for this session only reports its reason.</summary>
     private void SaveSettings(ImageBatchSettings settings)
     {
         var state = CurrentState(settings);
         if (state == _savedState || _validation.ValidateOptions(settings.Conversion) is not null) return;
         if (_store.BlockReason is { } blocked) { SetStatus(blocked); return; }
+        bool first = !File.Exists(_store.FilePath);
         if (!_store.Save(state, out string? error)) throw new IOException(error);
         _savedState = state;
+        // The first save of a new installation may have created the initial profile.
+        if (first && _draft is null && _shutdown is null) RefreshProfiles(adoptPreferred: true);
     }
 
     internal Task ShutdownAsync()

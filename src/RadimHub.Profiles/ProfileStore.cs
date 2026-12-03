@@ -38,15 +38,20 @@ public sealed class ProfileStore<T> where T : notnull
     private readonly DocumentFile _file;
     private readonly ProfileFamily<T> _family;
     private readonly Func<IDisposable>? _enterWriter;
+    private readonly Action<string>? _requireLocation;
     private Library? _library;
     private DocumentRevision _revision;
 
     /// <param name="enterWriter">Optional shared restore gate. Acquired before the store lock for every write;
     /// a busy gate rejects only the current operation and leaves the library unchanged.</param>
-    public ProfileStore(string dataDirectory, ProfileFamily<T> family, Func<IDisposable>? enterWriter = null)
+    /// <param name="requireLocation">Optional host check of the library file path (for example a local-volume guard).
+    /// Runs before every read and every write and rejects the operation by throwing.</param>
+    public ProfileStore(string dataDirectory, ProfileFamily<T> family, Func<IDisposable>? enterWriter = null,
+        Action<string>? requireLocation = null)
     {
         _family = family;
         _enterWriter = enterWriter;
+        _requireLocation = requireLocation;
         _file = new(Path.Combine(dataDirectory, "profiles", "component-" + family.ComponentId, "kind-" + family.ProfileKind + ".json"));
         Reload();
     }
@@ -58,6 +63,7 @@ public sealed class ProfileStore<T> where T : notnull
         lock (_gate)
         {
             _library = null;
+            _requireLocation?.Invoke(_file.FilePath);
             var snapshot = _file.Read();
             _library = snapshot.Bytes is { } bytes
                 ? ReadLibrary(bytes)
@@ -183,6 +189,7 @@ public sealed class ProfileStore<T> where T : notnull
     private void Commit(Library candidate)
     {
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(candidate, Wire);
+        _requireLocation?.Invoke(_file.FilePath);
         try { _revision = _file.Write(_revision, bytes); }
         catch (DocumentChangedException) { _library = null; throw; }
         _library = candidate;

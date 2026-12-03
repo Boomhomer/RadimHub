@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using RadimHub.ImageProcessing;
 using RadimHub.Profiles;
+using RadimHub.Restore;
 using RadimHub.Storage;
 
 namespace RadimHub.Modules.ImageConverter;
@@ -23,6 +24,12 @@ internal sealed record ConverterLoad(ConverterState State, ConverterLoadKind Kin
 /// <c>image-converter-settings.json</c>. The legacy file is never written: it stays readable by older builds and an exact
 /// verified copy is kept in <c>migration\</c>. Writes check the loaded revision; an unreadable, newer or externally changed
 /// document blocks writing instead of being replaced.
+/// <para>
+/// Initialization (migration or the first save of a new installation) writes the initial profile before
+/// <c>workspace.json</c>, all under one lease of the shared gate. The existence of <c>workspace.json</c> therefore marks a
+/// completed initialization: an interrupted one is repeated and reuses what it already wrote, a completed one never
+/// recreates a profile the user deleted later.
+/// </para>
 /// </summary>
 internal sealed class ConverterSettingsStore
 {
@@ -45,24 +52,32 @@ internal sealed class ConverterSettingsStore
     private readonly DocumentFile _file;
     private readonly Func<IDisposable>? _enterWriter;
     private readonly object _gate = new();
+    private readonly bool _profilesInaccessible;
     private DocumentRevision _revision;
     private string? _blocked = "Nastavení Image Converteru ještě nebylo načteno.";
-    private bool _initialProfilePending;
 
+    /// <param name="enterWriter">Optional shared restore gate. It is made reentrant for this store and the profile library it
+    /// opens; a host passing a shared <paramref name="profiles"/> instance must give both the same
+    /// <see cref="ReentrantWriterGate"/>.</param>
     /// <param name="profiles">The shared profile library; null opens the module's own instance.</param>
-    /// <param name="enterWriter">Optional shared restore gate, acquired before the store lock for every write.</param>
     internal ConverterSettingsStore(string directory, Func<IDisposable>? enterWriter = null, ProfileStore<ConverterProfile>? profiles = null)
     {
         _directory = Path.GetFullPath(directory);
         _file = new(Path.Combine(_directory, FileName));
-        _enterWriter = enterWriter;
+        _enterWriter = enterWriter is null ? null : new ReentrantWriterGate(enterWriter).Enter;
         if (profiles is not null) Profiles = profiles;
         else
         {
-            try { Profiles = new(_directory, ConverterRules.Family, enterWriter); }
-            catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
+            try { Profiles = new(_directory, ConverterRules.Family, _enterWriter, RequireLocal); }
+            catch (InvalidDataException error)
             {
-                ProfilesError = "Knihovnu profilů Image Converteru nelze načíst, profily nejsou dostupné. " + error.Message;
+                ProfilesError = "Knihovna profilů Image Converteru není čitelná, profily nejsou dostupné. " + error.Message;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Possibly transient: initialization must not complete without the initial profile.
+                _profilesInaccessible = true;
+                ProfilesError = "Knihovnu profilů Image Converteru nelze otevřít, profily nejsou dostupné. " + error.Message;
             }
         }
     }
@@ -74,12 +89,19 @@ internal sealed class ConverterSettingsStore
     /// <summary>Reason why writing is permanently blocked for this session, or null.</summary>
     internal string? BlockReason { get { lock (_gate) return _blocked; } }
 
+    /// <summary>Live settings, profiles and migration copies stay on a fixed local volume without redirection.</summary>
+    internal static void RequireLocal(string path) => LocalStoragePath.Require(path, ".write.lock");
+
     internal ConverterLoad Load()
     {
         lock (_gate)
         {
             DocumentSnapshot snapshot;
-            try { snapshot = _file.Read(); }
+            try
+            {
+                RequireLocal(FilePath);
+                snapshot = _file.Read();
+            }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {
                 return Block("Nastavení Image Converteru nelze přečíst. " + error.Message);
@@ -99,14 +121,16 @@ internal sealed class ConverterSettingsStore
             if (!File.Exists(LegacyFilePath))
             {
                 _blocked = null;
-                _initialProfilePending = true;
                 return new(ConverterState.Factory, ConverterLoadKind.Fresh, null);
             }
             return Migrate();
         }
     }
 
-    /// <summary>Saves the draft. Returns false with a reason; the stored document stays unchanged.</summary>
+    /// <summary>
+    /// Saves the draft. The first save of a new installation also creates the factory profile when the library is empty.
+    /// Returns false with a reason; the stored documents stay unchanged.
+    /// </summary>
     internal bool Save(ConverterState state, out string? error)
     {
         try { Validate(state); }
@@ -118,34 +142,39 @@ internal sealed class ConverterSettingsStore
             error = "Nastavení Image Converteru je zablokované probíhající nebo dokončenou obnovou dat. Změna se neuložila.";
             return false;
         }
-        bool initial;
         using (lease)
         lock (_gate)
         {
-            if (!SaveCore(state, out error)) return false;
-            initial = _initialProfilePending;
-        }
-        // The first save of a new installation also creates the factory profile (outside the writer lease:
-        // the profile library takes its own).
-        if (initial && Profiles is { } profiles)
-        {
-            try
+            if (_blocked is not null) { error = _blocked; return false; }
+            if (!_revision.Exists && _profilesInaccessible)
             {
-                if (profiles.Inspect().Profiles.Count == 0) EnsureInitialProfile(profiles, ConverterRules.Factory);
-                lock (_gate) _initialProfilePending = false;
+                error = "Nastavení Image Converteru se neuložilo, protože nejde vytvořit jeho výchozí profil. " + ProfilesError;
+                return false;
             }
-            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or InvalidDataException or
-                InvalidOperationException) { /* retried on the next save */ }
+            if (!_revision.Exists && Profiles is { } profiles)
+            {
+                try
+                {
+                    profiles.Reload();
+                    if (profiles.Inspect().Profiles.Count == 0) EnsureInitialProfile(profiles, ConverterRules.Factory);
+                }
+                catch (InvalidDataException) { /* unreadable library: settings still save, profiles stay unavailable */ }
+                catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or InvalidOperationException)
+                {
+                    error = "Výchozí profil Image Converteru se nepodařilo vytvořit, nastavení se neuložilo. " + failure.Message;
+                    return false;
+                }
+            }
+            return SaveCore(state, out error);
         }
-        return true;
     }
 
     private bool SaveCore(ConverterState state, out string? error)
     {
         error = null;
-        if (_blocked is not null) { error = _blocked; return false; }
         try
         {
+            RequireLocal(FilePath);
             _revision = _file.Write(_revision, Encode(state));
             return true;
         }
@@ -176,44 +205,60 @@ internal sealed class ConverterSettingsStore
     private ConverterLoad Migrate()
     {
         byte[] legacy;
-        try { legacy = File.ReadAllBytes(LegacyFilePath); }
+        try
+        {
+            RequireLocal(LegacyFilePath);
+            legacy = File.ReadAllBytes(LegacyFilePath);
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             return Block("Původní nastavení Image Converteru nelze přečíst. " + error.Message);
         }
         var (state, valid) = ReadLegacy(legacy);
-        string copy;
-        try { copy = CopyLegacy(legacy); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        {
-            return Block("Bezpečnostní kopii původního nastavení Image Converteru se nepodařilo vytvořit. " + error.Message, state);
-        }
 
-        string? note = valid ? null
-            : "Původní nastavení Image Converteru nebylo platné, použily se výchozí hodnoty. Přesná kopie původního souboru: " + copy + ".";
-        if (Profiles is { } profiles)
-        {
-            try { EnsureInitialProfile(profiles, state.Draft); }
-            catch (InvalidDataException error)
-            {
-                note = Join(note, "Počáteční profil nelze vytvořit, knihovna profilů není čitelná. " + error.Message);
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
-            {
-                return Block("Převod nastavení Image Converteru se nepodařilo dokončit. " + error.Message, state);
-            }
-        }
-        else note = Join(note, ProfilesError);
-
+        // One lease for the copy, the initial profile and the new document; the profile library joins it.
         IDisposable? lease;
         try { lease = _enterWriter?.Invoke(); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             return Block("Převod nastavení Image Converteru čeká na dokončení obnovy dat. " + error.Message, state);
         }
+        string? note;
         using (lease)
         {
-            try { _revision = _file.Write(default, Encode(state)); }
+            string copy;
+            try { copy = CopyLegacy(legacy); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                return Block("Bezpečnostní kopii původního nastavení Image Converteru se nepodařilo vytvořit. " + error.Message, state);
+            }
+            note = valid ? null
+                : "Původní nastavení Image Converteru nebylo platné, použily se výchozí hodnoty. Přesná kopie původního souboru: " + copy + ".";
+            if (Profiles is { } profiles)
+            {
+                try
+                {
+                    profiles.Reload();
+                    EnsureInitialProfile(profiles, state.Draft);
+                }
+                catch (InvalidDataException error)
+                {
+                    note = Join(note, "Počáteční profil nelze vytvořit, knihovna profilů není čitelná. " + error.Message);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+                {
+                    return Block("Převod nastavení Image Converteru se nepodařilo dokončit. " + error.Message, state);
+                }
+            }
+            else if (_profilesInaccessible)
+                return Block("Převod nastavení Image Converteru se nepodařilo dokončit. " + ProfilesError, state);
+            else note = Join(note, ProfilesError);
+
+            try
+            {
+                RequireLocal(FilePath);
+                _revision = _file.Write(default, Encode(state));
+            }
             catch (DocumentChangedException)
             {
                 // Another writer created the document first: use it, never overwrite it.
@@ -289,6 +334,7 @@ internal sealed class ConverterSettingsStore
     {
         string name = "image-converter-settings." + Convert.ToHexStringLower(SHA256.HashData(bytes)) + ".pre-migration.json";
         var copy = new DocumentFile(Path.Combine(_directory, MigrationDirectoryName, name));
+        RequireLocal(copy.FilePath);
         if (copy.Read().Bytes is null)
         {
             try { copy.Write(default, bytes); }

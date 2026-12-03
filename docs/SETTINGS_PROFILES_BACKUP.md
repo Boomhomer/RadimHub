@@ -557,6 +557,13 @@ Schválený návrh (2. 12. 2026):
 - **Rozhodnutí uživatele.** (1) Profil obsahuje konverzi i výstup. (2) Centrální správa profilů Image Converteru se v produkci zapne už v SPB-07C, protože pracuje jen s místními daty. (3) Obnova se při běžící dávce nebo otevřeném rozšířeném nastavení odmítne s výzvou dokončit nebo zrušit práci. (4) Nová instalace bez starého souboru vytvoří profil „Výchozí“ s továrními hodnotami až při prvním uložení.
 - **Bloky.** C1 datová vrstva a migrace bez viditelné změny UI. C2 profily v modulu s vizuální kontrolou. C3 záloha, obnova, registrace v `HubComponents` a centrální správa profilů. Každý blok má vlastní cílené ověření, commit a push. Verze se nezvyšují a nedochází k merge do `main`.
 
+Doplnění po review C1 (2. 12. 2026):
+
+- Migrační kopie a všechny další migrační zápisy respektují společnou bránu obnovy bez vnořeného získávání stejného zámku.
+- Přerušení prvního uložení mezi vytvořením `workspace.json` a založením výchozího profilu se po restartu bezpečně dokončí. Profil, který uživatel později úmyslně smazal, se znovu nevytvoří.
+- Nové konfigurační a profilové úložiště i migrační kopie používají společnou ochranu `LocalStoragePath`.
+- Rozsah C2: výběr profilu, indikace neuložených změn, Uložit, Uložit jako nový a Zahodit. Automatické ukládání pracovního konceptu zůstává oddělené od výslovného uložení profilu. Přepnutí s neuloženými změnami nabídne uložit, zahodit nebo zůstat. Běžící konverze drží neměnný snapshot. Cílené testy a vizuální kontrola v obou motivech.
+
 ### Implementace SPB-07C
 
 **C1 Datová vrstva a migrace.** `ConverterProfile` je payload verze 1 rodiny `imageconverter/conversion` i pracovního konceptu. Obsahuje výslovně vyjmenovaná pole konverze (formát, kvalita, komprese TIFF a PNG, bezztrátový WebP, progresivní JPEG, rychlost AVIF, barvy GIF, pozadí JPEG, rozměry, ořez, metadata a GPS) a výstupu (režim, složka, podsložka, zachování stromu, kolize). Volby se ukládají názvem. Parametry dávky enginu (`Workers`, `QueueCapacity`, `MaxSources`, `ValidateBeforeProcessing`) drží pracovní dokument beze změny, do profilu nepatří a modul je dál nepoužívá. `ConverterRules.Classified` vyjmenovává všechna pole `ImageBatchSettings`, `ImageConversionOptions`, `ImageResizeOptions` a `WhiteBorderTrimOptions`. Test selže u každého nového nezařazeného pole. [Profil a pravidla](../src/Modules/ImageConverter/ImageConverter.Module/ConverterProfile.cs)
@@ -598,6 +605,55 @@ Předem vybrané regrese a důvody:
 
 Konverze, benchmarky, ostatní UI testy Image Converteru, Shell, Rozcestník a Kalendář se neopakovaly, protože jejich cesty se nezměnily. Vizuální kontrola se neprováděla, protože viditelné UI se nemění. Po testech nezůstaly dočasné kořeny.
 
+**C2 Koordinace zápisů a inicializace.** `ReentrantWriterGate` v `RadimHub.Storage` obaluje nereentrantní bránu obnovy. Nejvnější rozsah ve vlákně ji získá jednou, vnořené zápisy téhož vlákna se k zápůjčce připojí a jiné vlákno je odmítnuto. `ConverterSettingsStore` vytvoří jednu instanci a předá ji i své knihovně profilů. Migrace (ochrana starého souboru, kopie, profil, dokument) i první uložení (profil, dokument) proto běží pod jedinou zápůjčkou. Při obsazené bráně se nezapíše nic, ani kopie, což mění popis C1. Shell v C3 musí vytvořit jedinou `ReentrantWriterGate` nad `RecoveryLifecycle.EnterWriter` a předat ji modulu i sdílené službě profilů. [Brána](../src/RadimHub.Storage/ReentrantWriterGate.cs)
+
+Inicializace zapisuje počáteční profil před `workspace.json`, který se vytváří jen jako nový soubor. Existence dokumentu tedy znamená dokončenou inicializaci a nepotřebuje nové pole schématu:
+
+- Přerušená inicializace bez dokumentu se při dalším uložení nebo otevření zopakuje. Migrace znovu použije profil se shodným obsahem, první uložení nové instalace vytvoří tovární „Výchozí“ jen do prázdné knihovny. Duplicita nevznikne.
+- Po dokončené inicializaci se profil nikdy znovu nevytváří, takže úmyslně smazaný profil zůstane smazaný. Výjimkou je ruční smazání samotného `workspace.json`, které se chová jako nová instalace.
+- Selže-li zápis profilu nebo nelze knihovnu otevřít (I/O, práva, ochrana cesty), první uložení selže a migrace se zablokuje do dalšího otevření. Nic se neoznačí za dokončené. Poškozená, ale čitelná knihovna se nepřepíše a inicializace proběhne bez profilu s hláškou.
+- Uživatel, který si před prvním automatickým uložením uloží vlastní profil, další tovární profil nedostane.
+
+Ochrana `LocalStoragePath` (pevný místní svazek, bez přesměrování, včetně sidecaru `.write.lock`) se kontroluje před čtením i zápisem `workspace.json`, před čtením starého souboru, u cesty migrační kopie a přes nový volitelný parametr `requireLocation` v `ProfileStore` před každým čtením a zápisem knihovny. Modul proto nově odkazuje na `RadimHub.Restore`.
+
+**C2 Profily v modulu.** Nahoře v postranním panelu je „Pracovní profil“: rozbalovací výběr, stav a dělené tlačítko „Uložit do profilu“ s nabídkou „Uložit jako nový…“ a „Zahodit změny“. [UI profilů](../src/Modules/ImageConverter/ImageConverter.Module/ConverterWorkspace.Profiles.cs)
+
+- Aktivní profil je při otevření poslední aktivní, jinak výchozí. Stav ukazuje „Uloženo v profilu“, zvýrazněné „● Neuložené změny“, nebo výzvu bez aktivního profilu. Rozdíl se počítá proti uloženému profilu v normalizované podobě panelu a přetrvá i po restartu, protože koncept se ukládá zvlášť.
+- Automatické ukládání konceptu (OK v rozšířeném nastavení, ukončení, přepnutí profilu) profil nikdy nemění. Profil se mění jen tlačítkem Uložit, Uložit jako nový nebo potvrzeným uložením při přepnutí.
+- Uložit kontroluje revizi profilu. Když ho mezitím změnil nebo smazal jiný klient, uložení se odmítne s hláškou, nastavení zůstane a nová uložená podoba se stane základem. Druhé Uložit pak vědomě přepíše, Zahodit načte uloženou verzi. Smazaný aktivní profil přestane být aktivní a nastavení lze uložit jako nový.
+- Uložit jako nový nabídne název („<aktivní> (kopie)“ nebo „Nový profil“). Obsazený nebo neplatný název se ukáže přímo v dialogu, nový profil se stane aktivním a posledním aktivním. Bez aktivního profilu hlavní tlačítko rovnou nabízí Uložit jako nový.
+- Přepnutí bez změn proběhne hned. S neuloženými změnami se dialog zeptá: Uložit a přepnout (výchozí), Zahodit a přepnout, Zůstat (Esc). Nepovedené uložení přepnutí zruší. Přepnutí zapamatuje poslední aktivní profil.
+- Ovládací prvky profilu jsou součástí základního nastavení, proto je běžící dávka zablokuje spolu s ním. Volání profilových operací během dávky nic neudělá a požadavek dávky drží svůj snapshot.
+- Nečitelná knihovna nechá modul funkční. Profily jsou nedostupné s důvodem v popisku a souboru se nic nedotkne.
+
+Předem vybrané regrese C2 a důvody:
+
+- `RadimHub.Profiles.Tests` 13/13, kvůli parametru `requireLocation` v `ProfileStore`.
+- Release build celého řešení, kvůli nové `ReentrantWriterGate` ve sdíleném `RadimHub.Storage` (jen přidaný soubor) a nové referenci modulu.
+- `--image-redesign`: sdílený model a jeden ovládací prvek na hodnotu (nové prvky v základním panelu), fokus a klávesnice, stav dialogu, číselné režimy výstupu, složka po restartu, zámek nastavení během dávky s navigací a motivem, kontrast zakázaných popisků během dávky a geometrie obou motivů ve 100–200 % a malém okně.
+- `--image-workspace`: struktura, klávesnice, pořadí tabulátoru a minimální rozložení, oba motivy a měřítka, zámek nastavení během dávky, výstupy a snapshot, navigace Shellu a motivy.
+- `--image-batch-ui`: neměnný požadavek během dávky, minimální plocha a navigace s motivem během dávky.
+- `--preview-panel` 1/1, kvůli automatickému ukládání rozložení.
+- `--module-layout-f11` (obsah a geometrie postranního panelu) a UI část `--module-design` (rozložení postranního panelu a přepínání motivu), protože postranní panel Image Converteru má nové prvky.
+
+Neopakují se konverze, benchmarky, 5 000 souborů, velké náhledy a zdroje GDI, Shell, Rozcestník, Kalendář ani XML. Jejich cesty se nezměnily, `ProfileStore` a `RadimHub.Storage` jen přidávají volitelné API.
+
+Ověření C2 (3. 12. 2026): Release build celého řešení `RadimHub.slnx` proběhl bez chyb a varování. `packages.lock.json` testů ImageBatch se aktualizoval kvůli nové referenci na `RadimHub.Restore`. Sada `--settings-imageconverter` prošla 19/19: 10 testů C1 (dva upravené na jedinou zápůjčku a migraci bez kopie při obsazené bráně) a 9 nových testů C2:
+
+- reentrantní brána (vnoření, jiné vlákno, uvolnění, selhání získání),
+- migrace a první uložení pod jedinou zápůjčkou nereentrantní brány, obsazená brána bez jakéhokoli zápisu,
+- přerušené první uložení bez duplicity, smazaný profil se po nové instalaci ani migraci neobnoví, selhání profilu zastaví první uložení, vlastní profil bez dalšího továrního,
+- junction v datové složce, místo sidecaru, v `migration\` a v `profiles\`,
+- UI: značka změn, automatické uložení bez změny profilu, Uložit, Uložit jako nový se zrušením a obsazeným názvem, Zahodit,
+- přepnutí bez dotazu a se Zůstat, Zahodit, Uložit i nepovedeným uložením, výběr přes rozbalovací seznam,
+- cizí změna a smazání aktivního profilu, nečitelná knihovna,
+- nová instalace převezme profil z prvního uložení a neuložené změny přetrvají restart,
+- skutečná dávka zablokuje profily a drží snapshot.
+
+Regrese: `RadimHub.Profiles.Tests` 13/13, `--image-redesign` 8/8, `--image-workspace` 6/6, `--image-batch-ui` 3/3, `--preview-panel` 1/1, UI `--module-design` 2/2 a `--module-layout-f11` 3/4. Selhání „F1.1: shared brand, sidebar content and module switching“ je známé nesouvisející: kontroly postranního panelu Image Converteru v témže testu prošly a test padá až na očekávaném zástupném textu „Připravovaná funkce“ v sekci Prohlížeč XML. Kód XML Feed Exploreru ani test se od `8bc295b` nezměnily.
+
+Vizuální kontrola: snímky živého Shellu v tmavém i světlém motivu (profil bez změn a se změnami, malé okno, dialog přepnutí, dialog názvu s chybou i bez ní) v ignorovaném `artifacts/spb-07c/screenshots-c2/`. Kontrola odhalila šedý text povoleného tlačítka Uložit v tmavém motivu a zbytečnou prázdnou plochu dialogu přepnutí. Obojí je opravené a nasnímané znovu. Otevřená nabídka děleného tlačítka se nesnímala. Po testech nezůstaly dočasné kořeny.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -631,8 +687,10 @@ Konverze, benchmarky, ostatní UI testy Image Converteru, Shell, Rozcestník a K
 
 ## Stav předání
 
-- **Dokončeno:** SPB-01 až SPB-07B prošly příslušným review, SPB-07B uživatel uzavřel 2. 12. 2026. SPB-07C C1 (datová vrstva, typovaný profil a migrace Image Converteru) je implementovaný a ověřený.
-- **Rozpracováno a zbývá:** C2 profily v modulu (výběr, značka neuložených změn, uložení, uložení jako nový, zahození, dotaz při přepnutí, blokace během dávky) s vizuální kontrolou. C3 záloha a obnova Image Converteru, zmrazení modulu, registrace v `HubComponents`, sdílená instance služby profilů a centrální správa profilů v produkci. Poté SPB-07D (XML) a SPB-07E.
+- **Dokončeno:** SPB-01 až SPB-07B prošly příslušným review, SPB-07B uživatel uzavřel 2. 12. 2026. SPB-07C C1 (datová vrstva, typovaný profil a migrace Image Converteru) je implementovaný a ověřený. C2 (reentrantní brána, dokončení přerušené inicializace, ochrana cest a profily v modulu) je implementovaný a ověřený, čeká na společnou kontrolu s uživatelem.
+- **Rozpracováno a zbývá:** po review C2 blok C3: záloha a obnova Image Converteru, zmrazení modulu, registrace v `HubComponents`, sdílená instance služby profilů s jedinou `ReentrantWriterGate` pro modul i službu a centrální správa profilů v produkci. Poté SPB-07D (XML) a SPB-07E.
+- **Nově ověřeno v C2:** `--settings-imageconverter` 19/19, `RadimHub.Profiles.Tests` 13/13, `--image-redesign` 8/8, `--image-workspace` 6/6, `--image-batch-ui` 3/3, `--preview-panel` 1/1, UI `--module-design` 2/2, `--module-layout-f11` 3/4 se známým nesouvisejícím selháním XML zástupného textu, Release build celého řešení bez chyb a varování, vizuální kontrola v obou motivech.
+- **Známá omezení C2:** smazání samotného `workspace.json` se chová jako nová instalace a do prázdné knihovny znovu vytvoří tovární profil. Když knihovnu nejde při otevření modulu otevřít, první uložení a migrace zůstanou zablokované do dalšího otevření modulu. Nabídka děleného tlačítka nebyla snímána.
 - **Nově ověřeno v C1:** `--settings-imageconverter` 10/10, `RadimHub.Profiles.Tests` 13/13, `--image-redesign` 4/4, `--preview-panel` 1/1, `--image-batch-ui` 3/3, `--image-workspace` 4/4, Release build `RadimHub.Tests`, `RadimHub.Profiles.Tests` a `RadimHub.ImageBatch.Tests` bez chyb a varování.
 - **Ověřeno v B3.1:** `--settings-rozcestnik-b31` 5/5, `--settings-rozcestnik` 14/14, regrese úložiště a integrace Rozcestníku 29/29, karty a zobrazení 4/4, UI integrace 1/1, vizuální kontrola karet v obou motivech.
 - **Ověřeno v B3:** `--settings-rozcestnik` 14/14, regrese úložiště a integrace Rozcestníku 29/29, UI integrace Rozcestníku 1/1, Kalendář `--restore` 10/10, Release build dotčených projektů bez chyb a varování.
@@ -640,5 +698,5 @@ Konverze, benchmarky, ostatní UI testy Image Converteru, Shell, Rozcestník a K
 - **Známá omezení:** produkční Shell zatím nepoužívá `HubComponents`, nepředává bránu Kalendáři, Rozcestníku ani úložištím Shellu a nevolá zmrazení ani `Retire`. To vše zapojí SPB-07E spolu s konzistentním snapshotem obou dokumentů Shellu. Ochrana cest nepokrývá pevné odkazy dokumentu a nekooperující zápis mezi kontrolou a publikací, obojí patří do bezpečnostní kvalifikace SPB-08. Rozcestník nepřenáší neklasifikovaná rozšíření a citlivé cíle jinam než na tatáž místní data, neúplné odkazy se doplní ručně. Rozpoznání tokenu v úseku cesty je heuristika: krátké nebo čitelně vypadající tajné úseky projdou, delší čitelné úseky s číslicemi se naopak zbytečně zakryjí. Toto omezení posoudí bezpečnostní kvalifikace SPB-08. Průvodce obnovou nabízí zatím obecné volby konfliktů, doménově povolené volby Rozcestníku doplní SPB-07E. Kontroly kolizí Rozcestníku jsou kvadratické, limit payloadu je 10 000 odkazů a 1 000 skupin.
 - **Verze:** B1 až B3 rozšiřují Kalendář, Rozcestník, Core, Restore, Integration a Shell bez změny schémat a modulového API. Verze se podle zadání nezvyšují, vydání se posoudí s produkční integrací RH-050.
 - **Známá omezení C1:** migrace běží jen v modulu, takže dokud se Image Converter po aktualizaci neotevře, zůstává autoritativní starý soubor. Starší sestavení dál čtou a zapisují jen starý soubor, jejich pozdější změny se do nového dokumentu nepřenesou. Pokud byly profily vytvořené dřív než migrace (až po zapnutí centrální správy v C3), poslední aktivní profil se nepřepíše a koncept může být proti němu označen jako změněný.
-- **Verze:** C1 rozšiřuje Image Converter a `RadimHub.Profiles` bez změny modulového API. Verze se podle zadání nezvyšují.
-- **Předání:** pokračovat C2. `artifacts/current/` se neměnil, protože nepřibyla uživatelsky ověřitelná funkce. Na jiném počítači stačí pro opakování ověření sestavit `RadimHub.Tests` a `RadimHub.Profiles.Tests` v Release. Profiles testy vyžadují existující pracovní adresář, například `artifacts/spb-07c/profiles-work`.
+- **Verze:** C1 a C2 rozšiřují Image Converter, `RadimHub.Profiles` a `RadimHub.Storage` jen přidaným API bez změny modulového API. Verze se podle zadání nezvyšují.
+- **Předání:** společná kontrola C2, potom C3. `artifacts/current/` se neměnil, protože C3 teprve zapojí bránu a sdílenou službu a sestavení si uživatel nevyžádal. Na jiném počítači stačí pro opakování ověření sestavit řešení v Release. Profiles testy vyžadují existující pracovní adresář, například `artifacts/spb-07c/profiles-work`. Snímky C2 lze znovu vytvořit příkazem `RadimHub.Tests --settings-imageconverter --only "profile controls and dialogs" --screenshots <složka>`.
