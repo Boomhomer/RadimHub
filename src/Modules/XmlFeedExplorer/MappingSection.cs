@@ -59,7 +59,9 @@ internal sealed partial class MappingSection : ExplorerSectionView
     /// <summary>Pracovní feed se v seznamu profilů vybere při další obnově, pokud ho uživatel změnil.</summary>
     internal void UseWorkingFeed(WorkingFeed? feed, bool apply)
     {
+        bool rename = !apply && feed is not null && feed.Id == _workingFeed?.Id;
         _workingFeed = feed;
+        if (rename) return; // přejmenování nemění čekající předvýběr
         _selectWorking = apply && feed is not null;
         if (_selectWorking && _feedRows.Any(row => row.Id == feed!.Id)) { _feeds.SelectId(feed!.Id); _selectWorking = false; }
     }

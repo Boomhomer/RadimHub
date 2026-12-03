@@ -91,15 +91,19 @@ internal sealed class ExplorerWorkspace : UserControl
         {
             Navigate(ExplorerSection.Library);
             await _library.OpenIssue(feed, tab);
-        }, () => OpenStructure(null));
+        }, () => OpenStructure(null), ActOnAttention, () =>
+        {
+            Navigate(ExplorerSection.Library);
+            _library.ShowAttention();
+        });
         _library.RefreshRequested += (_, _) => RequestRefresh();
         _library.GroupChanged += (_, _) => SaveSettings();
-        _library.FeedPreferenceChanged += (_, _) =>
+        _library.FeedPreferenceChanged += (_, _) => SaveSettings();
+        // Pracovním feedem se stane jen feed, který uživatel vybral v Knihovně. Obnovení výběru programem se nepočítá.
+        _library.FeedChosen += (_, id) =>
         {
-            // Pracovním feedem se stane jen feed, který uživatel vybral v Knihovně.
-            if (_selected == ExplorerSection.Library && _library.PreferredFeed is Guid id && _library.FeedName(id) is string name)
+            if (_selected == ExplorerSection.Library && _workingFeed?.Id != id && _library.FeedName(id) is string name)
                 SetWorkingFeed(new(id, name));
-            SaveSettings();
         };
         _library.UpdateScopeChanged += (_, _) => SaveSettings();
         _tasks.RefreshRequested += (_, _) => RequestRefresh();
@@ -245,6 +249,60 @@ internal sealed class ExplorerWorkspace : UserControl
         if (apply) SaveSettings();
     }
 
+    /// <summary>
+    /// Udrží pracovní feed v souladu s katalogem: přejmenovaný feed ukáže nový název, odstraněný feed
+    /// pracovní kontext zruší a rozsahy sekcí vrátí na všechny feedy (jako „Všechny feedy“).
+    /// </summary>
+    private void ReconcileWorkingFeed(IReadOnlyDictionary<Guid, string> names)
+    {
+        if (_workingFeed is not { } working) return;
+        if (!names.TryGetValue(working.Id, out var name)) SetWorkingFeed(null);
+        else if (name != working.Name)
+        {
+            SetWorkingFeed(working with { Name = name }, apply: false);
+            SaveSettings();
+        }
+    }
+
+    private static IReadOnlyDictionary<Guid, string> Names(FeedLibrary library) =>
+        library.Feeds.ToDictionary(feed => feed.Id, feed => feed.Name);
+
+    /// <summary>Doporučený krok z fronty v Přehledu: otevře příslušné místo, nebo zařadí úlohu do stávající fronty.</summary>
+    private async Task ActOnAttention(FeedAttentionItem item)
+    {
+        if (_stopping || _lifetime.IsCancellationRequested) return;
+        _overview.ShowStatus(null);
+        if (item.Queues)
+        {
+            // Zařazení nemění pracovní feed: v Přehledu lze postupně spustit více aktualizací.
+            bool reindex = item.Step == AttentionStep.Reindex;
+            string message;
+            try
+            {
+                int count = await _operations.Queue(new(Feeds: [item.Feed]), reindex ? UpdateOperation.Reindex : UpdateOperation.IfChanged);
+                message = count == 0 ? $"{item.Name}: fronta požadavek nepřijala. Ověřte stav feedu a kapacitu v Úlohách."
+                    : $"{item.Name}: {(reindex ? "indexace" : "aktualizace")} je ve frontě. Průběh najdete v Úlohách.";
+            }
+            catch (Exception error)
+            {
+                if (_stopping || _lifetime.IsCancellationRequested) return;
+                message = $"{item.Name}: požadavek se nepodařilo zařadit. {error.Message}";
+            }
+            if (_stopping || _lifetime.IsCancellationRequested) return;
+            _overview.ShowStatus(message);
+            RequestRefresh();
+            return;
+        }
+        SetWorkingFeed(new(item.Feed, item.Name));
+        if (item.Step == AttentionStep.Structure) OpenStructure(item.Feed);
+        else if (item.Step == AttentionStep.Mapping) Navigate(ExplorerSection.Mapping);
+        else if (item.DetailTab is string tab)
+        {
+            Navigate(ExplorerSection.Library);
+            await _library.OpenIssue(item.Feed, tab);
+        }
+    }
+
     private void ShowWorkingFeed()
     {
         _contextText.Text = _workingFeed is { } feed
@@ -298,6 +356,7 @@ internal sealed class ExplorerWorkspace : UserControl
             _scheduler.Progress += OnProgress;
             ShowNotice(null);
             UpdatePolling();
+            _ = VerifyWorkingFeedAsync();
         }
         catch (OperationCanceledException)
         {
@@ -308,6 +367,23 @@ internal sealed class ExplorerWorkspace : UserControl
         {
             if (!_stopping && !_lifetime.IsCancellationRequested)
                 ShowNotice(error.Message, error: true, retry: true);
+        }
+    }
+
+    /// <summary>Obnovený pracovní feed ověří proti katalogu i tehdy, když se začíná v sekci bez Knihovny.</summary>
+    private async Task VerifyWorkingFeedAsync()
+    {
+        try
+        {
+            await _settingsWork;
+            if (_workingFeed is null || _stopping || _lifetime.IsCancellationRequested) return;
+            var names = await _operations.Read(catalog => catalog.ReadFeedNames());
+            if (!_stopping && !_lifetime.IsCancellationRequested) ReconcileWorkingFeed(names);
+        }
+        catch (Exception error)
+        {
+            // Ověření je doplňkové; zopakuje se při dalším načtení Přehledu, Knihovny nebo Úloh.
+            System.Diagnostics.Debug.WriteLine(error);
         }
     }
 
@@ -367,17 +443,31 @@ internal sealed class ExplorerWorkspace : UserControl
             switch (section)
             {
                 case ExplorerSection.Overview:
-                    var (overview, overviewQueue) = await Task.Run(() => (scheduler.Catalog.ReadOverview(token), scheduler.Queue()), token);
-                    if (Current()) _overview.ShowSnapshot(overview, overviewQueue);
+                    // Fronta práce vychází ze stejného stavu jako Knihovna; nevzniká další úložiště ani plánovač.
+                    var (overview, overviewLibrary, overviewQueue) = await Task.Run(() => (scheduler.Catalog.ReadOverview(token),
+                        scheduler.Catalog.ReadLibrary(token, includeStructureAlerts: true), scheduler.Queue()), token);
+                    if (Current())
+                    {
+                        _overview.ShowSnapshot(overview, overviewQueue, overviewLibrary);
+                        ReconcileWorkingFeed(Names(overviewLibrary));
+                    }
                     break;
                 case ExplorerSection.Library:
                     var (library, libraryQueue) = await Task.Run(() => (scheduler.Catalog.ReadLibrary(token,includeStructureAlerts:true), scheduler.Queue()), token);
-                    if (Current()) _library.ShowSnapshot(library, libraryQueue);
+                    if (Current())
+                    {
+                        _library.ShowSnapshot(library, libraryQueue);
+                        ReconcileWorkingFeed(Names(library));
+                    }
                     break;
                 case ExplorerSection.Tasks:
                     var (names, jobs, recent) = await Task.Run(() => (scheduler.Catalog.ReadFeedNames(), scheduler.Queue(),
                         scheduler.Catalog.RecentUpdates()), token);
-                    if (Current()) _tasks.ShowSnapshot(names, jobs, recent, Volatile.Read(ref _progress));
+                    if (Current())
+                    {
+                        _tasks.ShowSnapshot(names, jobs, recent, Volatile.Read(ref _progress));
+                        ReconcileWorkingFeed(names);
+                    }
                     break;
                 case ExplorerSection.Analysis:
                     if(Current()) _analysis.RefreshHistory();

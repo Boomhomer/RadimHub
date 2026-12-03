@@ -168,13 +168,21 @@ internal sealed class QualitySection : ExplorerSectionView
     private WorkingFeed? workingFeed;
     internal void UseWorkingFeed(WorkingFeed? feed,bool apply)
     {
+        var previous=workingFeed;
         workingFeed=feed;
-        if(!apply) return;
+        if(!apply)
+        {
+            // Přejmenovaný pracovní feed: souhrn bez výsledku ukáže nový název.
+            if(feed!=null && previous?.Id==feed.Id && session==null && operation==null && summary.Text==ScopeSummary(previous))
+                summary.Text=ScopeSummary(feed);
+            return;
+        }
         if(preferences!=null) {preferences=preferences with {Scope=ScopeOf(feed)};PreferencesChanged?.Invoke(this,EventArgs.Empty);}
-        if(session==null && operation==null) summary.Text=feed==null?Prompt:
-            $"Rozsah: {feed.Name}. "+(duplicates?"Identifikační klíč upravíte v Rozsahu a klíči.":"Pravidla upravíte v nastavení kontroly.");
+        if(session==null && operation==null) summary.Text=feed==null?Prompt:ScopeSummary(feed);
         else status.Text="Pracovní feed se změnil. Nový rozsah se použije při dalším spuštění.";
     }
+    private string ScopeSummary(WorkingFeed feed)=>
+        $"Rozsah: {feed.Name}. "+(duplicates?"Identifikační klíč upravíte v Rozsahu a klíči.":"Pravidla upravíte v nastavení kontroly.");
     private static FeedScope ScopeOf(WorkingFeed? feed)=>feed is {} chosen?new(Feeds:[chosen.Id]):new(All:true);
     private string Prompt=>duplicates?"Vyberte rozsah a identifikační klíč.":"Vyberte rozsah a pravidla kontroly.";
 

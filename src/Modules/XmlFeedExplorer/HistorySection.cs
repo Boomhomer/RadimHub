@@ -49,16 +49,24 @@ internal sealed partial class HistorySection : ExplorerSectionView
     /// </summary>
     internal void UseWorkingFeed(WorkingFeed? feed,bool apply)
     {
+        var previous=workingFeed;
         workingFeed=feed;
-        if(!apply || feed==null) return;
+        if(!apply)
+        {
+            // Přejmenovaný pracovní feed: výzva k výběru generací ukáže nový název.
+            if(feed!=null && previous?.Id==feed.Id && scope.Text==ScopePrompt(previous)) scope.Text=ScopePrompt(feed);
+            return;
+        }
+        if(feed==null) return;
         if(preferences!=null && preferences.Feed!=feed.Id) {preferences=preferences with {Feed=feed.Id};PreferencesChanged?.Invoke(this,EventArgs.Empty);}
         if(session==null && operation==null && selection?.Request.Feed!=feed.Id)
         {
             selection=null;
-            scope.Text=$"{feed.Name}   ·   generace a klíč vyberte v nastavení.";
+            scope.Text=ScopePrompt(feed);
             RefreshAvailability();
         }
     }
+    private static string ScopePrompt(WorkingFeed feed)=>$"{feed.Name}   ·   generace a klíč vyberte v nastavení.";
 
     internal HistorySection(ExplorerOperations operations,CancellationToken lifetime,Action<GenerationIdentity,string,long> viewer,bool values=false)
         :base(values?"Porovnání hodnot":"Historie sortimentu","",fill:true)

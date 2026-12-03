@@ -33,6 +33,19 @@ testování; ten sloužil jako vstup, závazné je toto zadání.
 5. **Feed jako pracovní kontext a Přehled jako fronta práce.**
    - Feed vybraný v Knihovně se přenáší jako předvyplněný rozsah do ostatních sekcí.
    - Přehled ukazuje feedy, které potřebují pozornost, s jedním tlačítkem dalšího kroku.
+   - Upřesnění po kontrole 5a (schváleno 3. 12. 2026):
+     - Pohlídat životní cyklus pracovního feedu: přejmenování, odstranění, automatické obnovení výběru
+       v Knihovně a opětovný výběr stejného feedu po zrušení kontextu.
+     - Doplnit ověření předvýběru v Mapování a Prohlížeči.
+     - Přehled má být skutečná pracovní fronta, ne další statistika. Ukáže hlavně feedy s neúspěšnou
+       aktualizací, bez indexu, vyžadující mapování, se strukturálními změnami ke kontrole, se
+       zastaralými daty a se zdroji vyžadujícími schválení.
+     - U každého feedu konkrétní důvod a jedno doporučené tlačítko dalšího kroku, které přenese přímo
+       na příslušné místo. Při více problémech má přednost ten, který blokuje další práci.
+     - Žádná další plánovací služba ani nové duplicitní úložiště stavů; využít stávající infrastrukturu.
+     - Známé selhání F2 zůstává evidované pro závěrečnou kontrolu. Cizí výstupy sestavení v `bin`
+       a `obj` zůstávají nedotčené.
+     - O politice délky hodnot (blok 6) se rozhodne společně po 5b.
 6. **Limity délky hodnot (XML-09).** Analýza struktury změří nejdelší hodnotu každé cesty, editor ji
    ukáže a navrhne limit. Politiku při překročení limitu (zastavit indexaci, nebo hodnotu vynechat
    s hlášením) rozhodne uživatel před implementací.
@@ -311,7 +324,7 @@ Blok je rozdělen na tři části s vlastním commitem:
   a Vyhledávání z průchodů.
 - Verze: při vydání vylepšení ovládání → součást `MINOR` vydání XML Feed Exploreru.
 
-### Blok 5 – feed jako pracovní kontext a Přehled jako fronta práce (rozpracováno)
+### Blok 5 – feed jako pracovní kontext a Přehled jako fronta práce (dokončeno)
 
 #### 5a – pracovní feed z Knihovny (dokončeno)
 
@@ -347,11 +360,86 @@ Blok je rozdělen na tři části s vlastním commitem:
 - Neověřeno UI průchodem: předvýběr snapshotu pracovního feedu v Prohlížeči a výběr řádku v Mapování.
 - Verze: při vydání nová funkce → součást `MINOR` vydání XML Feed Exploreru.
 
-#### 5b – Přehled jako fronta práce (zbývá)
+#### 5b – Přehled jako fronta práce a životní cyklus pracovního feedu (dokončeno)
+
+- **Fronta práce.** Přehled začíná seznamem „Vyžaduje pozornost (N)“. Každý feed má jeden řádek
+  s konkrétním důvodem a jedním tlačítkem dalšího kroku. Pod frontou zůstává „Stav katalogu“ (dlaždice
+  a souhrn strukturálních změn) a „Poslední výsledky aktualizací“. Zobrazí se nejvýš 10 feedů. Při větším
+  počtu odkaz „Zobrazit všechny v Knihovně (N)“ otevře Knihovnu s filtrem „Vyžaduje pozornost“.
+- **Pořadí: rozhoduje, co blokuje další práci.** U feedu s více problémy se ukáže jen první podle tohoto
+  pořadí:
+
+  | Pořadí | Důvod | Tlačítko | Kam vede |
+  |---|---|---|---|
+  | 1 | Zdroj čeká na schválení | Schválit zdroj | detail feedu, záložka Zdroje (vybraný zdroj, „Schválit přístup“) |
+  | 2 | Zdroj nelze použít (chybí zdroj nebo přístupové údaje) | Upravit zdroje | detail feedu, záložka Zdroje |
+  | 3 | Index podle mapování čeká na potvrzené mapování / indexace nemá vybrané cesty | Otevřít mapování / Nastavit indexaci | sekce Mapování s předvybraným feedem / detail, záložka Indexace |
+  | 4–5 | Poslední aktualizace selhala / zdroj byl nedostupný | Zobrazit chybu | detail feedu, záložka Aktualizace s diagnostikou |
+  | 6 | Výsledek aktualizace čeká na kontrolu před aktivací | Zkontrolovat | detail feedu, záložka Aktualizace s rozhodnutím o kandidátovi |
+  | 7 | Bez indexu (data nestažena / snapshot čeká / snapshot chybí) | Stáhnout a indexovat / Indexovat | zařadí „Aktualizovat při změně“ / „Přeindexovat snapshot“ |
+  | 8 | Kritické změny struktury ke kontrole | Zkontrolovat strukturu | Analýza → Strukturální změny jen pro tento feed |
+  | 9 | Nový snapshot čeká na indexaci (vyhledávání používá předchozí index) | Indexovat | zařadí „Přeindexovat snapshot“ |
+  | 10 | Změny struktury ke kontrole | Zkontrolovat strukturu | Analýza → Strukturální změny jen pro tento feed |
+  | 11 | Zastaralá data (index neodpovídá poslednímu snapshotu nebo nastavení) | Aktualizovat | zařadí „Aktualizovat při změně“ |
+
+  Kontrola kandidáta má přednost před kritickou změnou struktury, protože blokuje aktivaci dat.
+- **Stávající infrastruktura.** Fronta se počítá při běžném obnovení Přehledu ze stejného čtení katalogu
+  jako Knihovna (`ReadLibrary` se strukturálními upozorněními a fronta aktualizací). Úlohy se zařazují do
+  stávající fronty aktualizací. Nevzniká žádné nové úložiště stavů ani plánovač. Pravidlo je jedno
+  (`FeedAttention`) a používá ho i filtr „Vyžaduje pozornost“ v Knihovně, takže oba seznamy obsahují
+  stejné feedy. Filtr Knihovny nově zahrnuje i feed, který zatím nebyl stažen.
+- **Kroky a pracovní feed.** Krok, který vede na konkrétní místo (detail, Mapování, Strukturální změny),
+  nastaví feed jako pracovní. Krok, který jen zařadí úlohu, pracovní feed nemění, aby šlo v Přehledu
+  postupně spustit více aktualizací. Výsledek zařazení se ukáže pod frontou. Dokud úloha feedu čeká nebo
+  běží, tlačítko ukazuje „Ve frontě…“ / „Probíhá…“ a je neaktivní.
+- **Životní cyklus pracovního feedu.**
+  - Pracovní feed nastaví jen volba uživatele v tabulce Knihovny: změna výběru nebo klik na už vybraný
+    řádek. Obnovení výběru programem (po restartu, obnovení dat, filtru, otevření z Přehledu) ho nenastaví.
+  - Po „Všechny feedy“ lze stejný feed znovu zvolit kliknutím na jeho řádek.
+  - Přejmenování: lišta, uložené rozložení a souhrny Duplicit, Kvality a Historie bez výsledku ukážou
+    nový název. Rozsah sekcí se nemění.
+  - Odstranění: pracovní kontext zmizí a rozsahy se vrátí na všechny feedy (stejně jako „Všechny feedy“).
+  - Kontrola proběhne při každém načtení Přehledu, Knihovny a Úloh a jednou po otevření katalogu. Platí
+    to i tehdy, když se začíná v sekci bez Knihovny.
+- Změna je jen v modulu (a v testovacím háku). Jádro katalogu ani worker se nemění.
+- Testy (nově naměřené, Release, sestavení celého `RadimHub.slnx` bez varování):
+  - Nový UI průchod **UX-5B** (`RADIMHUB_UX5B`, smyšlené feedy v izolované složce). Ověřuje:
+    - pořadí fronty, důvody a tlačítka pro zdroj ke schválení, neschválené mapování, selhanou
+      aktualizaci, feed bez indexu a zastaralá data;
+    - přednost blokujícího problému u feedu s více problémy;
+    - přechody: detail na záložce Zdroje a Aktualizace, Mapování s předvybraným feedem a Strukturální
+      změny pro jeden feed po skutečné aktualizaci se změnou struktury;
+    - zařazení aktualizace do stávající fronty bez změny pracovního feedu;
+    - odkaz na Knihovnu se stejným počtem feedů (12);
+    - předvýběr snapshotu v Prohlížeči;
+    - životní cyklus pracovního feedu: přejmenování, obnovení výběru bez nastavení kontextu, opětovná
+      volba kliknutím a odstranění registrace přes detail feedu.
+
+    Výsledek: úspěšné.
+  - G3.1 nově ověřuje, že kontrola kandidáta má ve frontě přednost před kritickou změnou struktury
+    a že vede na rozhodnutí o kandidátovi. Úspěšné. První verze nové kontroly v testu chybně
+    očekávala opačné pořadí; opravil se test, ne kód.
+  - Regresní UI průchody nad Knihovnou, Přehledem a pracovním feedem: F6 včetně fáze po restartu, H1,
+    F2.1 a UX-005 – úspěšné. Duplicity, Kvalita, Historie a Mapování se změnily jen v cestě
+    přejmenování. Ostatní cesty zůstaly beze změny, proto se G2, G3 historie, F4 a H2.1/H3 znovu
+    nespouštěly (výsledky z 5a).
+  - Známé nesouvisející selhání F2 zůstává evidované pro závěrečnou kontrolu (viz 5a).
+- Vizuální kontrola:
+  - `block5b-work-queue.png` a `block5b-work-queue-dark.png` – fronta v obou motivech, řádek je
+    souvislý pruh včetně tlačítka;
+  - `block5b-mapping-step.png` – Mapování s předvybraným feedem a lištou;
+  - `block5b-structure-step.png` – Strukturální změny pro jeden feed;
+  - `block5b-review-first.png` – G3.1, kontrola kandidáta před strukturou.
+- Neověřeno UI průchodem: krok „Upravit zdroje“ (zdroj bez přístupových údajů) a „Nastavit indexaci“
+  (výběrový index bez cest) a přechodné texty tlačítka „Ve frontě…“ / „Probíhá…“. Jde o stejné přechody
+  jako ověřené kroky; samotný text pravidla je v `FeedAttention`.
+- Verze: při vydání nová funkce → součást `MINOR` vydání XML Feed Exploreru.
 
 ### Celkově
 
-- Dokončeno: bloky 1–4 a 5a.
-- Zbývá: 5b a blok 6 (u bloku 6 rozhodne uživatel politiku limitu před implementací).
+- Dokončeno: bloky 1–5.
+- Zbývá: blok 6 – politiku při překročení limitu délky hodnot rozhodne uživatel společně s Claudem po 5b.
+- Známé nesouvisející selhání F2 je evidované pro závěrečnou kontrolu.
 - `artifacts/current` obsahuje sestavení bloků 1–2 (2. 12. 2026). Na jiném počítači stačí běžný build.
-- Doporučený další krok: 5b – Přehled ukáže feedy vyžadující pozornost s jedním tlačítkem dalšího kroku.
+- Doporučený další krok: rozhodnout politiku limitu délky hodnot (zastavit indexaci, nebo hodnotu vynechat
+  s hlášením) a podle ní zahájit blok 6.

@@ -17,6 +17,11 @@ public static partial class StartupHook
             Application.Idle += BeginH1;
             return;
         }
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_UX5B")))
+        {
+            Application.Idle += BeginWorkQueue;
+            return;
+        }
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_UX005")))
         {
             Application.Idle += BeginUpdateSplit;
