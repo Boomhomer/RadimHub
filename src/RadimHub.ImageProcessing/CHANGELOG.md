@@ -1,5 +1,13 @@
 # RadimHub.ImageProcessing
 
+## 0.1.1 — oprava, 2026-12-03
+
+- Varování zjednodušeného XML parseru ImageMagicku (`xml-tree.c`) při čtení XMP
+  už neznamená poškozený vstup. Platné XMP s historií úprav z Photoshopu
+  (`stEvt:changed="/"`) dřív vedlo k odmítnutí jinak bezvadného PNG. Ostatní
+  varování nativního enginu zůstávají chybou. Zachovávané XMP se dál načítá
+  bezpečným parserem .NET a skutečně neplatné XML se odmítne.
+
 ## 0.1.0 — C4a–C4c, otevřená C4d, 2026-11-17
 
 - Oddělené schopnosti čtení/publikace, scoped identity, UNC normalizace a pevné

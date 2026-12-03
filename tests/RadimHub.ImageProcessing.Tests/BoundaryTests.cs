@@ -178,7 +178,7 @@ internal static class BoundaryTests
         if(associationWidth==2)output.WriteByte(0);output.WriteByte((byte)index);
         output.Write(b.AsSpan(associationEnd));return output.ToArray();
     }
-    private static MemoryStream InsertPng(byte[] source,string type,byte[] payload)
+    internal static MemoryStream InsertPng(byte[] source,string type,byte[] payload)
     {
         var output=new MemoryStream(); output.Write(source.AsSpan(0,33));
         Span<byte> number=stackalloc byte[4]; BinaryPrimitives.WriteInt32BigEndian(number,payload.Length); output.Write(number);

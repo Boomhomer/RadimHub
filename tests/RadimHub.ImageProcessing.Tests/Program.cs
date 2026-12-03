@@ -32,6 +32,7 @@ internal static class Program
                 await ImageDataTests.Run(suite);
                 await BoundaryTests.Run(suite);
                 await StreamAndFileTests.Run(suite);
+                await XmpWarningTests.Run(suite);
             }
         }
         catch (Exception e) { await suite.Run("runner setup", () => Task.FromException(e)); }
