@@ -81,7 +81,7 @@ public sealed partial class ImageProcessor
             stream.Position = 0;
             using var image = new MagickImage();
             int warnings = 0;
-            image.Warning += (_, _) => Interlocked.Increment(ref warnings);
+            image.Warning += (_, warning) => { if (NativeWarnings.Counts(warning)) Interlocked.Increment(ref warnings); };
             image.Progress += (_, progress) => progress.Cancel = token.IsCancellationRequested;
             var settings = new MagickReadSettings { Format = NativeFormat(header.Format) };
             if (header.Pages > 1) { settings.FrameIndex = (uint)index; settings.FrameCount = 1; }

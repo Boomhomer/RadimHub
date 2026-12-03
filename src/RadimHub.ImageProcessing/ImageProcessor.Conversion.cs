@@ -107,7 +107,7 @@ public sealed partial class ImageProcessor
             input.Position = 0;
             var image = new MagickImage();
             pages.Add(image);
-            image.Warning += (_, _) => Interlocked.Increment(ref nativeWarnings);
+            image.Warning += (_, warning) => { if (NativeWarnings.Counts(warning)) Interlocked.Increment(ref nativeWarnings); };
             image.Progress += onProgress;
             var settings = new MagickReadSettings { Format = NativeFormat(header.Format) };
             if (header.Pages > 1) { settings.FrameIndex = (uint)(page ?? index); settings.FrameCount = 1; }

@@ -9,7 +9,7 @@ Tento dokument je produktový backlog a pořadí plánovaných etap, nikoli souh
 | --- | --- |
 | Shell | 0.4.0 |
 | Rozcestník | 1.13.0 |
-| Image Converter | 0.4.0 |
+| Image Converter | 0.4.1 |
 | XML Feed Explorer | 0.4.0 |
 | Kalendář | 0.2.0 |
 
