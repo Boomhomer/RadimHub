@@ -342,14 +342,15 @@ internal sealed partial class ConverterWorkspace
             if (_profileChoice.SelectedIndex != selected) _profileChoice.SelectedIndex = selected;
         }
         finally { _fillingProfiles = false; }
+        bool editable = available && !_restoreFrozen;
         bool dirty = ProfileDirty;
-        _profileChoice.Enabled = available && _profileList.Count > 0;
+        _profileChoice.Enabled = editable && _profileList.Count > 0;
         _profileActions.ActionButton.Text = _draft is null ? "Uložit jako nový…" : "Uložit do profilu";
         _profileActions.ActionButton.AccessibleName = _draft is null ? "Uložit jako nový profil" : "Uložit do profilu";
-        _profileActions.ActionButton.Enabled = available && (_draft is null || dirty);
-        _profileActions.MenuButton.Enabled = available;
-        _saveProfileAs.Enabled = available;
-        _discardProfile.Enabled = available && dirty;
+        _profileActions.ActionButton.Enabled = editable && (_draft is null || dirty);
+        _profileActions.MenuButton.Enabled = editable;
+        _saveProfileAs.Enabled = editable;
+        _discardProfile.Enabled = editable && dirty;
         _profileState.Text = !available ? "Profily nejsou dostupné."
             : _draft is null ? _profileList.Count == 0 ? "Nastavení zatím není v profilu." : "Vyberte nebo uložte profil."
             : dirty ? "●  Neuložené změny" : "Uloženo v profilu";

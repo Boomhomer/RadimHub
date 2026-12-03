@@ -59,6 +59,7 @@ internal sealed class ConverterSettingsStore
     private readonly object _gate = new();
     private DocumentRevision _revision;
     private string? _blocked = "Nastavení Image Converteru ještě nebylo načteno.";
+    private bool _frozen;
 
     /// <param name="enterWriter">Optional shared restore gate. It is made reentrant for this store and the profile library it
     /// opens; a host passing a shared <paramref name="profiles"/> instance must give both the same
@@ -84,6 +85,9 @@ internal sealed class ConverterSettingsStore
     internal string LegacyFilePath => Path.Combine(_directory, LegacyFileName);
     internal ProfileStore<ConverterProfile>? Profiles { get; }
     internal string? ProfilesError { get; }
+    /// <summary>Set by the workspace while a data restore runs: every save is refused, nothing is written.</summary>
+    internal bool Frozen { get { lock (_gate) return _frozen; } set { lock (_gate) _frozen = value; } }
+
     /// <summary>Reason why writing is permanently blocked for this session, or null.</summary>
     internal string? BlockReason { get { lock (_gate) return _blocked; } }
 
@@ -140,6 +144,7 @@ internal sealed class ConverterSettingsStore
     internal bool Save(ConverterState state, out ConverterState saved, out string? error)
     {
         saved = state;
+        if (Frozen) { error = "Probíhá obnova dat. Nastavení Image Converteru se teď neuloží."; return false; }
         try { Validate(state); }
         catch (InvalidDataException invalid) { error = invalid.Message; return false; }
         IDisposable? lease;
@@ -153,6 +158,7 @@ internal sealed class ConverterSettingsStore
         lock (_gate)
         {
             if (_blocked is not null) { error = _blocked; return false; }
+            if (_frozen) { error = "Probíhá obnova dat. Nastavení Image Converteru se teď neuloží."; return false; }
             if (!_revision.Exists)
             {
                 if (Profiles is not { } profiles)

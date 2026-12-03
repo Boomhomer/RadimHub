@@ -9,6 +9,7 @@ public sealed class ImageConverterModule : IModule
     private bool _disposed;
     private ImageBatchTaskService? _batches;
     private Task? _shutdown;
+    private bool _restoreFrozen;
     private readonly Func<IDisposable>? _enterWriter;
 
     public ImageConverterModule() { }
@@ -27,6 +28,36 @@ public sealed class ImageConverterModule : IModule
         _batches = new(context.Tasks, context.Lifetime);
         _screen = new(context, _batches, _enterWriter);
         _screen.ApplyTheme(_theme);
+        if (_restoreFrozen) _screen.TryFreezeForRestore(save: false);
+    }
+
+    /// <summary>
+    /// Called on the UI thread before a data restore. Returns null when a batch, a CSV export or the advanced settings are
+    /// active, or when the working draft cannot be saved first; nothing changes then. Disposing the freeze after a restore
+    /// that was not carried out allows writing again. After a completed restore it is not released and the module closes
+    /// without saving.
+    /// </summary>
+    public IDisposable? TryFreezeForRestore()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_restoreFrozen) throw new InvalidOperationException("Image Converter je už zmrazený kvůli obnově.");
+        if (_screen is not null && !_screen.TryFreezeForRestore()) return null;
+        _restoreFrozen = true;
+        return new RestoreFreeze(this);
+    }
+
+    private sealed class RestoreFreeze(ImageConverterModule owner) : IDisposable
+    {
+        private int _released;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) != 0) return;
+            ConverterWorkspace? screen = owner._screen;
+            if (screen is null || screen.IsDisposed) { owner._restoreFrozen = false; return; }
+            void Release() { owner._restoreFrozen = false; if (!screen.IsDisposed) screen.UnfreezeAfterRestore(); }
+            if (screen.InvokeRequired) screen.BeginInvoke(Release);
+            else Release();
+        }
     }
     public void ApplyTheme(HubTheme theme) { _theme = theme; _screen?.ApplyTheme(theme); }
     public Task ShutdownAsync(CancellationToken cancellationToken)

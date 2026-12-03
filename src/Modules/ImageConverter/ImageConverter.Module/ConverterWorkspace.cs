@@ -52,6 +52,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     private bool _descending;
     private Task? _shutdown;
     private bool _dark = true;
+    private bool _restoreFrozen;
     private readonly string[] _columns = ["Název", "Cesta", "Formát", "Rozměry", "Velikost", "Stav", "Skutečný výstup"];
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Func<CancellationToken, Task>? PreviewGateForTest { get; set; }
@@ -332,13 +333,13 @@ internal sealed partial class ConverterWorkspace : UserControl
         _addFiles.Enabled = _addFolder.Enabled = _recursive.Enabled = CanEdit;
         _remove.Enabled = CanEdit && _selectedPaths.Count > 0;
         _clear.Enabled = CanEdit && _items.Count > 0;
-        _settings.Enabled = !_stopping && _batches.IsQuiescent && _batchWork is null;
+        _settings.Enabled = !_stopping && !_restoreFrozen && _batches.IsQuiescent && _batchWork is null;
         _settings.Basic.Enabled = _settings.Enabled;
         _cancelImport.Enabled = !_stopping && Importing;
         UpdateBatchActions();
         UpdatePresentation();
     }
-    private bool CanEdit => !_stopping && !Importing && _batches.IsQuiescent && _batchWork is null && _csvJob is null;
+    private bool CanEdit => !_stopping && !_restoreFrozen && !Importing && _batches.IsQuiescent && _batchWork is null && _csvJob is null;
     private void SetStatus(string text) { _status.Text = text; _status.AccessibleDescription = text; _lastStatus = text; _tips.SetToolTip(_status, text); }
     private static string Describe(ImageProcessingError error) => error.Message + (error.Detail is null ? "" : " " + error.Detail);
     private static string Details(ImageSourceItem item) => item.Image is { } image
@@ -396,11 +397,63 @@ internal sealed partial class ConverterWorkspace : UserControl
     internal Task ShutdownAsync()
     {
         if (_shutdown is not null) return _shutdown;
-        try { SaveSettings(Settings); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus(ex.Message); }
+        // A frozen workspace never writes: the restore may already have replaced its documents.
+        if (!_restoreFrozen)
+        {
+            try { SaveSettings(Settings); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus(ex.Message); }
+        }
         _stopping = true; _timer.Stop(); _pendingPreview = null; UpdateActions();
         return _shutdown = _jobs.ShutdownAsync();
     }
+    internal bool RestoreFrozen => _restoreFrozen;
+
+    /// <summary>
+    /// Freezes writing before a data restore. A running batch, CSV export or open advanced settings refuse the restore. The
+    /// working draft is saved first, so the restore plans with it and a kept local draft survives; when it cannot be saved
+    /// the restore is refused and the draft stays as it is. A store blocked for this session has nothing it could save.
+    /// </summary>
+    /// <param name="save">False for a workspace created while the module is already frozen: it has no draft of its own yet.</param>
+    internal bool TryFreezeForRestore(bool save = true)
+    {
+        if (_restoreFrozen) return true;
+        if (_stopping) return false;
+        if (_settingsDialog is not null)
+        {
+            SetStatus("Před obnovou dat zavřete rozšířená nastavení.");
+            return false;
+        }
+        if (_batchWork is not null || !_batches.IsQuiescent || _csvJob is not null)
+        {
+            SetStatus("Před obnovou dat počkejte na dokončení dávky nebo exportu CSV.");
+            return false;
+        }
+        if (save && _store.BlockReason is null)
+        {
+            string? problem = null;
+            try { if (!SaveSettings(Settings)) problem = "Nastavení konverze není platné."; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { problem = error.Message; }
+            if (problem is not null)
+            {
+                SetStatus("Pracovní nastavení se před obnovou dat nepodařilo uložit, obnova se nezahájí. " + problem);
+                return false;
+            }
+        }
+        _restoreFrozen = _store.Frozen = true;
+        UpdateActions(); UpdateProfileControls();
+        SetStatus("Probíhá obnova dat. Nastavení Image Converteru je dočasně jen pro čtení.");
+        return true;
+    }
+
+    /// <summary>After a restore that was not carried out; documents and revisions are unchanged.</summary>
+    internal void UnfreezeAfterRestore()
+    {
+        if (!_restoreFrozen || _stopping) return;
+        _restoreFrozen = _store.Frozen = false;
+        UpdateActions(); UpdateProfileControls();
+        SetStatus("Obnova dat neproběhla. Nastavení Image Converteru lze znovu upravovat.");
+    }
+
     internal void EnsureCanDispose()
     {
         if (!_jobs.IsQuiescent) throw new InvalidOperationException("Načítání nebo náhled ještě používá prostředky modulu.");

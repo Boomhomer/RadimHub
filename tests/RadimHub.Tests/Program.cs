@@ -197,6 +197,7 @@ internal static class Program
             ImageConverterSettingsTests.Register(Run);
             int index = Array.IndexOf(args, "--screenshots");
             ImageConverterProfileTests.Register(Run, index >= 0 ? args[index + 1] : null);
+            ImageConverterTransferTests.Register(Run);
         }
         else if (args.Contains("--settings-integration"))
         {

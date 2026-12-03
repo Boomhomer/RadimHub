@@ -13,6 +13,13 @@ public sealed record ProfileSelection(IReadOnlyList<ProfileInfo> Profiles, Guid?
 
 public enum ProfileImportMode { RejectConflicts, ReplaceById, Copy }
 
+/// <summary>One profile of a library document, as used by backup and restore of the whole library.</summary>
+public sealed record ProfileContent<T>(Guid Id, string Name, T Value) where T : notnull;
+
+/// <summary>The whole content of a library document: profiles in their stored order and the selection preferences.</summary>
+public sealed record ProfileLibraryContent<T>(IReadOnlyList<ProfileContent<T>> Profiles, Guid? DefaultId, Guid? LastActiveId)
+    where T : notnull;
+
 public enum ProfileConflict { Id, Name, DraftChanged }
 
 public sealed class ProfileConflictException(ProfileConflict conflict, string message) : InvalidOperationException(message)
@@ -52,11 +59,36 @@ public sealed class ProfileStore<T> where T : notnull
         _family = family;
         _enterWriter = enterWriter;
         _requireLocation = requireLocation;
-        _file = new(Path.Combine(dataDirectory, "profiles", "component-" + family.ComponentId, "kind-" + family.ProfileKind + ".json"));
+        _file = new(PathOf(dataDirectory, family));
         Reload();
     }
 
     public string FilePath => _file.FilePath;
+
+    /// <summary>Library document path of a family below <paramref name="dataDirectory"/>.</summary>
+    public static string PathOf(string dataDirectory, ProfileFamily<T> family) =>
+        Path.Combine(dataDirectory, "profiles", "component-" + family.ComponentId, "kind-" + family.ProfileKind + ".json");
+
+    /// <summary>Reads and fully validates a library document without opening a store.</summary>
+    public static ProfileLibraryContent<T> DecodeLibrary(ProfileFamily<T> family, ReadOnlyMemory<byte> json)
+    {
+        var library = ReadLibrary(family, json);
+        return new(library.Profiles.Select(entry => new ProfileContent<T>(entry.Id, entry.Name, family.Read(entry.Payload))).ToArray(),
+            library.DefaultId, library.LastActiveId);
+    }
+
+    /// <summary>Writes a library document with the same rules as the store: valid names and payloads, unique IDs and names,
+    /// selection preferences that name existing profiles. The result is the exact bytes a store would publish.</summary>
+    public static byte[] EncodeLibrary(ProfileFamily<T> family, ProfileLibraryContent<T> content)
+    {
+        ArgumentNullException.ThrowIfNull(content.Profiles);
+        var library = new Library(DocumentFormat, FormatVersion, family.ComponentId, family.ProfileKind,
+            content.Profiles.Select(profile => new Entry(profile.Id, NormalizeName(profile.Name), family.PayloadVersion,
+                family.Normalize(family.Encode(profile.Value)))).ToArray(), content.DefaultId, content.LastActiveId);
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(library, Wire);
+        ReadLibrary(family, bytes);
+        return bytes;
+    }
 
     public void Reload()
     {
@@ -66,7 +98,7 @@ public sealed class ProfileStore<T> where T : notnull
             _requireLocation?.Invoke(_file.FilePath);
             var snapshot = _file.Read();
             _library = snapshot.Bytes is { } bytes
-                ? ReadLibrary(bytes)
+                ? ReadLibrary(_family, bytes)
                 : new(DocumentFormat, FormatVersion, _family.ComponentId, _family.ProfileKind, [], null, null);
             _revision = snapshot.Revision;
         }
@@ -127,8 +159,8 @@ public sealed class ProfileStore<T> where T : notnull
     public ProfileInfo Import(ReadOnlyMemory<byte> json, ProfileImportMode mode = ProfileImportMode.RejectConflicts, string? name = null)
     {
         var source = Deserialize<Exchange>(json);
-        CheckHeader(source.Format, source.FormatVersion, source.ComponentId, source.ProfileKind, ExportFormat);
-        var candidate = Validate(source.Profile);
+        CheckHeader(_family, source.Format, source.FormatVersion, source.ComponentId, source.ProfileKind, ExportFormat);
+        var candidate = Validate(_family, source.Profile);
         return Change(library => mode switch
         {
             ProfileImportMode.RejectConflicts when library.Profiles.Any(p => p.Id == candidate.Id) =>
@@ -195,12 +227,12 @@ public sealed class ProfileStore<T> where T : notnull
         _library = candidate;
     }
 
-    private Library ReadLibrary(ReadOnlyMemory<byte> json)
+    private static Library ReadLibrary(ProfileFamily<T> family, ReadOnlyMemory<byte> json)
     {
         var library = Deserialize<Library>(json);
-        CheckHeader(library.Format, library.FormatVersion, library.ComponentId, library.ProfileKind, DocumentFormat);
+        CheckHeader(family, library.Format, library.FormatVersion, library.ComponentId, library.ProfileKind, DocumentFormat);
         if (library.Profiles is null) throw new InvalidDataException("Chybí seznam profilů.");
-        var profiles = library.Profiles.Select(Validate).ToArray();
+        var profiles = library.Profiles.Select(entry => Validate(family, entry)).ToArray();
         var ids = profiles.Select(p => p.Id).ToHashSet();
         if (ids.Count != profiles.Length ||
             profiles.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != profiles.Length ||
@@ -210,17 +242,17 @@ public sealed class ProfileStore<T> where T : notnull
         return library with { Profiles = profiles };
     }
 
-    private void CheckHeader(string format, int version, string component, string kind, string expectedFormat)
+    private static void CheckHeader(ProfileFamily<T> family, string format, int version, string component, string kind, string expectedFormat)
     {
-        if (format != expectedFormat || version != FormatVersion || component != _family.ComponentId || kind != _family.ProfileKind)
+        if (format != expectedFormat || version != FormatVersion || component != family.ComponentId || kind != family.ProfileKind)
             throw new InvalidDataException("Nepodporovaný formát nebo jiná rodina profilu.");
     }
 
-    private Entry Validate(Entry? entry)
+    private static Entry Validate(ProfileFamily<T> family, Entry? entry)
     {
-        if (entry is null || entry.Id == Guid.Empty || entry.PayloadVersion != _family.PayloadVersion)
+        if (entry is null || entry.Id == Guid.Empty || entry.PayloadVersion != family.PayloadVersion)
             throw new InvalidDataException("Neplatné ID nebo nepodporovaná verze obsahu profilu.");
-        return entry with { Name = NormalizeName(entry.Name), Payload = _family.Normalize(entry.Payload) };
+        return entry with { Name = NormalizeName(entry.Name), Payload = family.Normalize(entry.Payload) };
     }
 
     private static TWire Deserialize<TWire>(ReadOnlyMemory<byte> json) where TWire : class
