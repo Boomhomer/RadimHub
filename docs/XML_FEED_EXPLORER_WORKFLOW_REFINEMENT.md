@@ -922,4 +922,12 @@ a Kalendář 0.2.0.
   indexu při 96 DPI. Úplná regrese a vyšší DPI se v této opravě neopakovaly. Pro ověření na jiném
   počítači je nutné nové izolované sestavení.
 
-Schválení verzí zůstává otevřené. Sestavení do `artifacts/current` předchází samostatné potvrzení zálohy.
+#### Schválené verze a ověřovací sestavení
+
+Uživatel schválil XML Feed Explorer 0.5.0, XmlWorker 0.4.0 a Shell 0.4.0 na pracovní větvi.
+Při zahájení verzování byl živý `origin/main` stále na začleněném commitu `9cd670a`.
+Kontrola zdrojových verzí všech pěti komponent v `.csproj`, changelozích, přehledu verzí a roadmapě
+prošla bez sestavení. Kontrola verzí v publikovaných souborech a test verzí sestavení následují
+po potvrzení zálohy.
+Sestavení Release pro Windows x64 se připraví po samostatném potvrzení zálohy dat modulu
+a ukončení RadimHubu. Migrace katalogu v12 → v14 je jednosměrná. Vyšší DPI zůstává neověřené.

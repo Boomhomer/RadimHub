@@ -1,5 +1,12 @@
 # RadimHub.XmlWorker
 
+## 0.4.0 – 2026-12-03
+
+- Analýza a indexace sestavují přehled největších délek hodnot v jednotkách UTF-16.
+- Worker vrací strukturovanou diagnostiku prvního překročení limitu při Stop.
+  Při Omit dopočítá délku bez hromadění nadlimitního textu a předá evidenci vynechání.
+- Worker se dodává s odpovídajícím hostitelem a vlastním runtime v podsložce `XmlWorker`.
+
 ## 0.3.0 – 2026-12-02
 
 Přibalená verze mapovacího enginu podporuje předponu, příponu,
