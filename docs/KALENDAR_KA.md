@@ -2,19 +2,36 @@
 
 ## Stav předání
 
-**Rozpracováno. Blok 0 (dokumentace a vydání 0.1.0) je hotový, bloky 1–4 čekají.**
+**Rozpracováno. Bloky 0 (dokumentace a vydání 0.1.0) a 1 (jmeniny) jsou hotové, bloky 2–4 čekají.**
 
 - **Dokončené požadavky:**
   - Blok 0: `docs/KALENDAR.md` uvádí sloučení do `main` (merge `ea5a121`), aktuální doporučený krok, skutečné umístění snímků a jmeniny jako RH-054. Kalendář 0.1.0 je vydaný s datem 2026-12-03 (`CHANGELOG.md`, roadmapa, přehled verzování). `docs/ROADMAP.md` má sekci Kalendář (RH-054 až RH-060, RH-062), RH-061 v Shellu, etapu K za etapou 0, 62 požadavků, další volné ID RH-063 a revizi 3. 12. 2026 s referenčním stavem `main` `81b0746`.
+  - Blok 1 (RH-054): pevný seznam `Data/CzechNameDays.cs` (366 dnů, 368 jmen, viz [Rozhodnutí bloku 1](#rozhodnutí-bloku-1)). Záhlaví dne (`UI/DayRow.cs`) ukazuje pod datem svátek a pod ním jmeniny menším tlumeným písmem. Svátek je nově v barvě textu, a tedy výraznější. Tooltip dne v malém měsíci a texty pro čtečku jsou v `UI/DayInfo.cs`, malý měsíc hlásí den pod myší (`HoverDayChanged`). Řádek „Dnes má svátek …“ je v sidebaru nad malým měsícem (`WrapLabel` se zalomením do šířky sidebaru), mění se o půlnoci a v den bez jména se skryje. Přístupné názvy dne v týdnu a vybraného dne v malém měsíci obsahují svátek a „jmeniny …“.
 - **Rozpracované požadavky:** žádné.
-- **Zbývající požadavky:** bloky 1–4 a vydání (viz Zadání).
-- **Testy:** blok 0 mění jen dokumentaci, testy se nespouštěly.
-- **Známá omezení a neověřené oblasti:** ověření Kalendáře 0.1.0 při 125–200 % v reálném okně provede uživatel.
+- **Zbývající požadavky:** bloky 2–4 a vydání (viz Zadání).
+- **Testy (3. 12. 2026, nově naměřené):**
+  - Blok 0 mění jen dokumentaci, testy se nespouštěly.
+  - Blok 1, data (`RadimHub.Kalendar.Tests.exe`): 26 úspěšných, 0 neúspěšných, z toho 5 nových. Nové testy pokrývají všech 366 dnů v běžném i přestupném roce, 29. 2. jen v přestupném roce (Lumír a Bedřich se neposouvají), přesně 9 dnů bez jména, svátky se jmény (28. 9., 17. 11., 24. a 26. 12.), dny se dvěma jmény a jejich spojení, kontrolu 23 dnů napříč měsíci a čistotu jmen.
+  - Blok 1, UI (`--ui`): 26 úspěšných, 0 neúspěšných, z toho 4 nové. Ověřují záhlaví se svátkem i jmeninami (28. 9.), svátek bez jména (25. 12.), dlouhé texty v minimálním okně (5. 7., 10. 7., 27. 10.) bez ořezu, tooltip malého měsíce včetně zrušení po odchodu myši, přístupný název vybraného dne a řádek v sidebaru přes dvě půlnoci (24. → 25. → 26. 12.) i po změně týdne. Celá UI sada Kalendáře běžela, protože blok mění rozložení řádku dne, které používají všechny UI testy. Dva čisté běhy po sobě, třetí běh se snímky: 28 úspěšných.
+  - Při prvních dvou bězích selhaly střídavě různé testy s „No focused control“, které změna nezasahuje (zápis Enter/Esc, úprava, 5 000 poznámek). Testovací okno přišlo o fokus, protože se během běhu pracovalo v jiném okně. Následné dva běhy prošly bez chyby. Jediné opakované selhání bylo v novém testu tooltipu (syntetický pohyb myši ihned zrušil skutečný WM_MOUSELEAVE) a je opravené.
+- **Vizuální kontrola:** snímky při 96 DPI v obou motivech jsou zkontrolované. Jsou v `artifacts/kalendar-ka/ka-block1` (týden 27 se svátky 5. 7. a jmény, týden 40 se Dnem české státnosti a Václavem, minimální okno) a v `artifacts/kalendar-ka/block2` a `block3` (regrese dřívějších snímků s jmeninami). Svátek je výraznější než jmeniny, dlouhý název svátku se zalomí bez ořezu a nekoliduje se zvýrazněním dneška ani s editorem. Víkendové řádky s jmeninami jsou o řádek vyšší než dřív, ale pořád nižší než všední dny. V minimálním okně se sidebar posouvá stejně jako dřív. Vyšší DPI ověří uživatel v reálném okně.
+- **Známá omezení a neověřené oblasti:** ověření Kalendáře 0.1.0 při 125–200 % v reálném okně provede uživatel. Tooltip malého měsíce ověřuje UI test programově (text a jeho zrušení), samotné bublinové okno se na snímku nezachycuje.
 - **Pracovní kopie:** se souhlasem uživatele (3. 12. 2026) se pracuje v dočasném worktree `artifacts/worktrees/kalendar-0.2`, protože hlavní pracovní kopie obsahuje neuložené změny jiné etapy na větvi `feature/xml-feed-explorer-workflow-refinement`. Worktree se po etapě odstraní. Na jiném počítači stačí běžný checkout větve.
 - **Souhlas s commitem a pushem:** udělen 3. 12. 2026 pro průběžné commity a push na větvi `feature/kalendar-0.2`, nikoli pro `main`.
 - **Výchozí větev:** `feature/kalendar-0.2`, založená z `main` `81b0746` (Merge roadmap 2.0).
 - **Sestavení:** zatím žádné. Git obsah `artifacts/` nepřenáší, na jiném počítači je potřeba nové sestavení.
-- **Doporučený další krok:** blok 1 – jmeniny (RH-054).
+- **Doporučený další krok:** blok 2 – mosty a čísla týdnů (RH-055, RH-056).
+
+### Rozhodnutí bloku 1
+
+- **Zdroj a ověření seznamu (3. 12. 2026):** základem je text kalendáře pro rok 2000 ze stránky „Den v kalendáři“ na kalendar.beda.cz. Ta pro každý den ukazuje, jak se text tištěných kalendářů měnil v letech. Rok 2000 odpovídá klasickému občanskému kalendáři z 90. let, z něhož vychází většina dnešních vydavatelů (podle článku Wikipedie „Jmeniny v Česku“). Pozdější doplňky (například Alfréd 28. 10., Tobiáš 2. 11., Ambrož 7. 12.) se nepřebírají. Seznam je strojově porovnaný se dvěma dalšími zdroji:
+  - API nameday.abalin.net (země `cz`): jména se shodují ve 363 dnech. Liší se překlep „Magdeléna“ (22. 7.), chybějící Oliver (2. 10.) a Ambrož navíc (7. 12.). Názvy svátků, které API vkládá mezi jména, se neporovnávají.
+  - Wikipedie „Jmeniny v Česku“ (revize 26416410): ve 344 dnech obsahuje všechna jména seznamu. Ve zbylých se liší pravopisem (Stella, Marian, Vincent, Magdalena, Justina, Theodor, Cecilie, Emilie, Lydie) nebo pozdějšími či přidanými jmény. Pravopis seznamu potvrzují oba ostatní zdroje.
+- **Dny bez jména (9):** 1. 1., 6. 1. (Tři králové nejsou křestní jméno), 1. 5., 8. 5., 5. 7., 6. 7., 28. 10., 2. 11. (Památka zesnulých) a 25. 12. Kalendář v nich uvádí jen název svátku nebo památného dne, žádné jméno se nedoplňuje. **5. 7.** je den Cyrila a Metoděje, ale kalendář ho uvádí jen jako státní svátek, ne jako jmeniny. Oba primární zdroje se shodují, Wikipedie jména uvádí. Pokud chce uživatel na 5. 7. zobrazovat „Cyril a Metoděj“, jde o změnu jednoho řádku tabulky a testu.
+- **Svátky se jmény:** 28. 9. Václav, 17. 11. Mahulena, 24. 12. Adam a Eva, 26. 12. Štěpán. Popisky jako Hromnice (2. 2.) nebo Květnové povstání (5. 5.) nejsou jména a v seznamu nejsou.
+- **Více jmen (11 dnů):** 14. 3. Rút a Matylda, 16. 3. Elena a Herbert, 7. 4. Heřman a Hermína, 7. 6. Iveta a Slavoj, 29. 6. Petr a Pavel, 10. 7. Libuše a Amálie, 1. 9. Linda a Samuel, 2. 10. Olívie a Oliver, 9. 10. Štefan a Sára, 27. 10. Šarlota a Zoe, 24. 12. Adam a Eva. Zobrazují se spojené „a“.
+- **29. 2.:** Horymír, jen v přestupném roce. V ostatních letech se nezobrazuje a jména 28. 2. a 1. 3. se neposouvají.
+- **Zobrazení:** v záhlaví dne je pod datem nejdřív svátek (barva `Text`) a pod ním jmeniny (`Muted`, menší písmo). Úzké záhlaví (128–168 px) nedovolí oba texty vedle sebe na jednom řádku, proto jsou pod sebou. Tooltip dne v malém měsíci obsahuje datum, svátek, „Jmeniny: …“ a „Má poznámky“. Řádek „Dnes má svátek …“ je v sidebaru nad malým měsícem. Hledání podle jména není součástí etapy (RH-017).
 
 ## Zadání
 

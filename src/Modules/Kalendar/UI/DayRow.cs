@@ -113,6 +113,8 @@ internal sealed class DayRow : Control
     public DateOnly Day { get; private set; }
     public bool IsToday { get; private set; }
     public string? Holiday { get; private set; }
+    /// <summary>Jmeniny dne podle občanského kalendáře, nebo null u dne bez jména.</summary>
+    public string? NameDay { get; private set; }
     public IReadOnlyList<NoteLine> Lines => _lines;
     public bool Weekend => CzechCalendar.IsWeekend(Day);
     public event EventHandler? AddRequested;
@@ -136,7 +138,7 @@ internal sealed class DayRow : Control
     public void Bind(DateOnly day, IEnumerable<CalendarNote> notes, bool today, NoteEditor? editor, Guid? editorNote)
     {
         SuspendLayout();
-        Day = day; IsToday = today; Holiday = CzechCalendar.HolidayName(day);
+        Day = day; IsToday = today; Holiday = CzechCalendar.HolidayName(day); NameDay = CzechNameDays.Text(day);
         int count = 0;
         foreach (CalendarNote note in notes)
         {
@@ -205,7 +207,8 @@ internal sealed class DayRow : Control
     private void UpdateAccessibleName()
     {
         string count = _lines.Count switch { 0 => "bez poznámek", 1 => "1 poznámka", < 5 => $"{_lines.Count} poznámky", _ => $"{_lines.Count} poznámek" };
-        AccessibleName = $"{DateText.DayName(Day)} {DateText.LongDate(Day)}{(IsToday ? ", dnes" : "")}{(Holiday != null ? ", " + Holiday : "")}, {count}";
+        AccessibleName = $"{DateText.DayName(Day)} {DateText.LongDate(Day)}{(IsToday ? ", dnes" : "")}{(Holiday != null ? ", " + Holiday : "")}" +
+            $"{(NameDay != null ? ", jmeniny " + NameDay : "")}, {count}";
         AccessibleDescription = "Enter přidá poznámku, šipky přecházejí mezi dny a poznámkami.";
     }
 
@@ -215,13 +218,27 @@ internal sealed class DayRow : Control
         int notesWidth = Math.Max(LogicalToDeviceUnits(120), width - headerWidth - LogicalToDeviceUnits(18));
         int visible = _lines.Count(l => _editor == null || l.Note.Id != _editorNote);
         int content = Pad + visible * LineHeight + (_editor != null ? _editor.HeightFor(notesWidth) + LogicalToDeviceUnits(4) : 0) + AddHeight + Pad;
-        int header = Pad + _bold.Height + _font.Height + (Holiday != null ? HolidayHeight(width) : 0) + Pad;
+        int header = HeaderContentBottom(headerWidth) + Pad;
         int minimum = LogicalToDeviceUnits(Weekend ? 56 : 88);
         return Math.Max(minimum, Math.Max(content, header));
     }
 
-    private int HolidayHeight(int width) =>
-        TextRenderer.MeasureText(Holiday, _small, new Size(HeaderWidth - LogicalToDeviceUnits(22), int.MaxValue), TextFormatFlags.WordBreak).Height + LogicalToDeviceUnits(2);
+    /// <summary>Spodní okraj textu záhlaví dne (název, datum, svátek a jmeniny) při dané šířce záhlaví.</summary>
+    internal int HeaderContentBottom(int headerWidth)
+    {
+        int y = Pad + _bold.Height + _font.Height;
+        if (Holiday != null) y += SmallTextHeight(Holiday, headerWidth);
+        if (NameDay != null) y += SmallTextHeight(NameDay, headerWidth);
+        return y;
+    }
+
+    // Stejná šířka jako při kreslení: od levého okraje textu po pravý okraj záhlaví.
+    private int SmallTextWidth(int headerWidth) => headerWidth - LogicalToDeviceUnits(4) - LogicalToDeviceUnits(18);
+
+    private int SmallTextHeight(string text, int headerWidth) =>
+        TextRenderer.MeasureText(text, _small, new Size(SmallTextWidth(headerWidth), int.MaxValue), SmallFlags).Height + LogicalToDeviceUnits(2);
+
+    private const TextFormatFlags SmallFlags = TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
 
     protected override void OnLayout(LayoutEventArgs levent)
     {
@@ -311,11 +328,9 @@ internal sealed class DayRow : Control
         string date = DateText.Short(Day) + (IsToday ? "  · dnes" : "");
         TextRenderer.DrawText(g, date, _font, new Rectangle(x, y, headerRight - x, _font.Height), _tokens.Muted, flags);
         y += _font.Height;
-        if (Holiday != null)
-        {
-            TextRenderer.DrawText(g, Holiday, _small, new Rectangle(x, y + LogicalToDeviceUnits(2), headerRight - x, Height - y),
-                _tokens.Muted, TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
-        }
+        // Svátek má přednost a je výraznější (barva textu), jmeniny pod ním jsou tlumené.
+        if (Holiday != null) y = DrawSmall(g, Holiday, x, y, headerRight, _tokens.Text);
+        if (NameDay != null) DrawSmall(g, NameDay, x, y, headerRight, _tokens.Muted);
         Rectangle add = AddArea;
         if ((_hover || Focused) && _editor == null && add.Height >= LogicalToDeviceUnits(20))
         {
@@ -331,5 +346,12 @@ internal sealed class DayRow : Control
             int inset = LogicalToDeviceUnits(2);
             g.DrawRectangle(focus, inset, inset, Width - 2 * inset - 1, Height - 2 * inset - 1);
         }
+    }
+
+    private int DrawSmall(Graphics g, string text, int x, int y, int right, Color color)
+    {
+        int height = SmallTextHeight(text, HeaderWidth);
+        TextRenderer.DrawText(g, text, _small, new Rectangle(x, y + LogicalToDeviceUnits(2), right - x, height), color, SmallFlags);
+        return y + height;
     }
 }

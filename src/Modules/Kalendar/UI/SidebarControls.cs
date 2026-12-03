@@ -41,6 +41,10 @@ internal sealed class MiniMonth : Control
     public event EventHandler<DateOnly>? DayChosen;
     /// <summary>Měsíc se změnil a vlastník má dodat tečky pro nové období.</summary>
     public event EventHandler? MonthChanged;
+    /// <summary>Myš přešla na jiný den (null mimo dny); vlastník podle něj nastaví tooltip.</summary>
+    public event EventHandler<DateOnly?>? HoverDayChanged;
+    /// <summary>Den pod myší, nebo null.</summary>
+    public DateOnly? HoverDay => _hoverIndex >= 0 ? GridStart.AddDays(_hoverIndex) : null;
 
     public DateOnly GridStart => Month.AddDays(-(((int)Month.DayOfWeek + 6) % 7));
     public DateOnly GridEnd => GridStart.AddDays(41);
@@ -58,6 +62,8 @@ internal sealed class MiniMonth : Control
         SelectedDay = cursor;
         UpdateName();
         if (changed) MonthChanged?.Invoke(this, EventArgs.Empty);
+        // Pod myší je po změně měsíce jiný den: tooltip se musí obnovit.
+        if (changed && _hoverIndex >= 0) HoverDayChanged?.Invoke(this, HoverDay);
         Invalidate();
     }
 
@@ -79,7 +85,7 @@ internal sealed class MiniMonth : Control
     private void UpdateName()
     {
         AccessibleName = $"Měsíc {MonthName(Month).ToLower(DateText.Czech)}, vybraný den {DateText.LongDate(SelectedDay)}" +
-            (_marked.Contains(SelectedDay) ? ", má poznámky" : "");
+            DayInfo.Spoken(SelectedDay) + (_marked.Contains(SelectedDay) ? ", má poznámky" : "");
     }
 
     private Rectangle HeaderRect => new(0, 0, Width, LogicalToDeviceUnits(30));
@@ -102,12 +108,20 @@ internal sealed class MiniMonth : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         int index = IndexAt(e.Location);
-        if (index != _hoverIndex) { _hoverIndex = index; Invalidate(); }
+        if (index != _hoverIndex) SetHover(index);
         Cursor = index >= 0 || PreviousRect.Contains(e.Location) || NextRect.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
         base.OnMouseMove(e);
     }
 
-    protected override void OnMouseLeave(EventArgs e) { _hoverIndex = -1; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseLeave(EventArgs e) { SetHover(-1); base.OnMouseLeave(e); }
+
+    private void SetHover(int index)
+    {
+        if (index == _hoverIndex) return;
+        _hoverIndex = index;
+        Invalidate();
+        HoverDayChanged?.Invoke(this, HoverDay);
+    }
 
     protected override void OnMouseDown(MouseEventArgs e)
     {

@@ -27,6 +27,7 @@ internal static partial class DataTests
         run("Calendar: Easter and all 13 Czech public holidays", Holidays);
         run("Data: multi-day note spans week and year boundary once", MultiDay);
         RegisterQueries(run);
+        RegisterNameDays(run);
     }
 
     private static (CalendarBook Book, CalendarStore Store, ManualTime Time) Open(TempFolder temp, ManualTime? time = null)

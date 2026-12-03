@@ -40,6 +40,7 @@ internal sealed class KalendarWorkspace : UserControl
     private readonly System.Windows.Forms.Timer _undoTimer = new() { Interval = 250 };
     private readonly System.Windows.Forms.Timer _searchDelay = new() { Interval = 150 };
     private readonly MiniMonth _month = new();
+    private readonly WrapLabel _nameDay = new();
     private readonly Label _upcomingTitle = new();
     private readonly Label _upcomingEmpty = new();
     private readonly List<NoteItem> _upcoming = [];
@@ -116,7 +117,7 @@ internal sealed class KalendarWorkspace : UserControl
         layout.Controls.Add(_sidebar, 0, 0);
         layout.Controls.Add(work, 1, 0);
         Controls.Add(layout);
-        foreach (Control surface in new Control[] { layout, work, content, _header, _weekTitle, _weekRange, _notice, _message, _days, _sidebar, _sidebarBody, _upcomingTitle, _upcomingEmpty, _legend, _results, _resultsTitle })
+        foreach (Control surface in new Control[] { layout, work, content, _header, _weekTitle, _weekRange, _notice, _message, _days, _sidebar, _sidebarBody, _nameDay, _upcomingTitle, _upcomingEmpty, _legend, _results, _resultsTitle })
             surface.MouseDown += (_, _) => CommitOnOutsideClick();
 
         _clock.Tick += (_, _) => CheckClock();
@@ -298,6 +299,11 @@ internal sealed class KalendarWorkspace : UserControl
             if (ShowWeek(IsoWeek.Of(day), day)) _month.Focus();
         });
         _month.MonthChanged += (_, _) => RefreshMonthMarks();
+        _month.HoverDayChanged += (_, day) =>
+            _tips.SetToolTip(_month, day is { } d ? DayInfo.ToolTip(d, _month.Marked.Contains(d)) : null);
+        _nameDay.Name = "TodayNameDay";
+        _nameDay.Font = _font;
+        _nameDay.Margin = new(0, 0, 0, 10);
         _upcomingTitle.Name = "UpcomingTitle";
         _upcomingTitle.Text = "Příštích 14 dní";
         _upcomingTitle.Font = _bold;
@@ -309,6 +315,7 @@ internal sealed class KalendarWorkspace : UserControl
         _upcomingEmpty.Font = _small;
         _upcomingEmpty.AutoSize = true;
         _upcomingEmpty.Margin = new(0, 0, 0, 6);
+        _sidebarBody.Controls.Add(_nameDay);
         _sidebarBody.Controls.Add(_month);
         _sidebarBody.Controls.Add(_upcomingTitle);
         _sidebarBody.Controls.Add(_upcomingEmpty);
@@ -336,6 +343,9 @@ internal sealed class KalendarWorkspace : UserControl
     {
         _month.Today = Today;
         _month.ShownWeek = Week;
+        string? nameDay = DayInfo.TodayLine(Today);
+        _nameDay.Text = nameDay ?? "";
+        _nameDay.Visible = nameDay != null;
         if (ReferenceEquals(_upcomingDocument, _book.Document) && _upcomingToday == Today) return;
         _upcomingDocument = _book.Document;
         _upcomingToday = Today;
@@ -413,6 +423,8 @@ internal sealed class KalendarWorkspace : UserControl
     internal IReadOnlyList<NoteItem> Results => _resultItems;
     internal IReadOnlyList<NoteItem> Upcoming => _upcoming;
     internal MiniMonth MonthView => _month;
+    internal Label TodayNameDay => _nameDay;
+    internal ToolTip Tips => _tips;
     internal KindLegend Legend => _legend;
 
     /// <summary>Hledá okamžitě (bez prodlevy psaní). Prázdný dotaz vrátí zobrazení týdne.</summary>
@@ -781,6 +793,7 @@ internal sealed class KalendarWorkspace : UserControl
         _month.ApplyTheme(_tokens, _dark);
         _legend.ApplyTheme(_tokens, _dark, _small);
         _sidebarBody.BackColor = _tokens.Panel;
+        _nameDay.ForeColor = _tokens.Muted;
         _upcomingTitle.ForeColor = _tokens.Text;
         _upcomingEmpty.ForeColor = _tokens.Muted;
         foreach (NoteItem item in _upcoming) item.ApplyTheme(_tokens, _dark, _font, _small);
