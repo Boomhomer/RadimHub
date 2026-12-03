@@ -86,6 +86,12 @@ testování; ten sloužil jako vstup, závazné je toto zadání.
      vynechané hodnoty odděleně od prázdných a chybějících. Platí UTF-16 i technické rozpočty. Ověřit
      přenosné profily a kompatibilitu starších revizí. 6C pokryje zobrazení v analytických sekcích a exporty.
      6B lze ukládat po ověřených blocích. Pracuje se na této větvi bez změn verzí a `artifacts/current`.
+   - Po schválení 6B navazuje 6C. Společný stav hodnoty a evidence vynechání se použijí ve vyhledávání,
+     detailu produktu, historii, porovnání, kvalitě, duplicitách, párování, obohacování a exportech.
+     Vynechání vyjadřuje nesrovnatelnost nebo neúplnost. Platné výskyty zůstávají v původním pořadí,
+     u Join se odliší zdroj a výsledek. Stav a diagnostika se exportují odděleně od produktových hodnot.
+     Evidence se načítá hromadně a čtečky podporují starší generace. Následují cílené testy a vizuální
+     kontrola. Kompletní regrese patří do závěrečné kontroly. Bez změny verzí a `artifacts/current`.
 
 Odloženo: **XML-04** (vazby mimo hlavní záznam, např. kategorie v samostatné větvi spojené podle id).
 Jde o novou funkci jádra mapování, workeru i indexace; vrátíme se k ní u konkrétního feedu.
@@ -737,11 +743,29 @@ Tato část zachycuje první implementaci a její ověření. Aktuální definic
 - 6B je součástí plánovaného vydání modulu s 6C. Pro ověření na jiném počítači je nutné sestavit Shell
   s aktuálním workerem. Verze komponent a `artifacts/current` se zde nemění.
 
+### Blok 6C – evidence vynechání ve čtečkách, analýzách a exportech
+
+- Stav hodnoty rozlišuje chybějící, prázdnou, přítomnou, úplně vynechanou a neúplnou hodnotu.
+  Evidence se načítá v dávkách podle připnutého těla záznamu. Platí také pro přírůstkové generace
+  se sdílenými těly. Starší generace dál fungují bez doplnění evidence.
+- Vyhledávání a detail produktu zobrazují zachované výskyty v pořadí a údaj o vynechání. Bez shody
+  v dotčeném rozsahu hromadného hledání zůstává výsledek neověřený. Historie produktu, párování dvou
+  generací a porovnání feedů vyřazují neúplné operandy ze srovnání. Vynechaný výsledek Join ponechává
+  původní hodnoty dostupné pro porovnání zdroje. Kvalita a duplicity odlišují vynechání hodnoty
+  a identifikátoru. Obohacování zobrazuje důkaz vynechání, neúplného kandidáta nelze použít.
+- Export promítá zachovaná data a evidenci do samostatných buněk. Diagnostika uvádí fázi, počet a limit
+  i nejvyšší naměřenou délku v UTF-16. Přehledové exporty uvádějí souhrn, detailní exporty přesný stav
+  a hodnoty dostupné v dané fázi.
+- Test `v6c` prošel na syntetických feedech se sdílenými těly záznamů, chybějícími a prázdnými
+  hodnotami, neúplným vícehodnotovým polem a vynechaným Join. Pokryl čtení a vyhledávání, porovnání,
+  historii, kvalitu, duplicity, obohacování a skutečný CSV export. `v6b-index` prošel pro kompatibilitu
+  a čtení evidence z indexace.
+
 ### Celkově
 
 - Schváleny bloky 1–5B.
-- Schválena 6A.1. Implementace 6B prošla cíleným ověřením a je připravená ke kontrole před 6C.
+- Schváleny 6A.1 a 6B. Probíhá 6C.
 - Známé nesouvisející selhání F2 je evidované pro závěrečnou kontrolu. Přibylo selhání F6.1 (hledání
   po indexaci, pravděpodobně rozsah pracovního feedu z bloku 5), také pro závěrečnou kontrolu.
 - Katalog má po 6B schéma v14. Přenosné profily s explicitní politikou používají formát v4.
-- Další krok je review 6B a následně 6C.
+- 6C se dělí na společné čtení a sémantiku, promítnutí do rozhraní a exportů a cílené ověření.

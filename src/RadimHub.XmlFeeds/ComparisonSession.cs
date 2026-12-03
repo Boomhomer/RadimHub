@@ -108,7 +108,7 @@ public sealed partial class ComparisonSession : IAsyncDisposable
             CREATE TABLE results(k TEXT PRIMARY KEY, identity TEXT NOT NULL, name TEXT, titleFeed INTEGER, feeds INTEGER NOT NULL,
                 records INTEGER NOT NULL, diffs INTEGER NOT NULL, ambiguous INTEGER NOT NULL, incomplete INTEGER NOT NULL,
                 covered INTEGER NOT NULL, reference INTEGER, refonly INTEGER NOT NULL, price TEXT,
-                conditional INTEGER NOT NULL, verified INTEGER NOT NULL) WITHOUT ROWID;
+                conditional INTEGER NOT NULL, verified INTEGER NOT NULL, omitted INTEGER NOT NULL) WITHOUT ROWID;
             """);
         long total=0,bytes=0;
         string? inputLimit=null,resultLimit=null;
@@ -189,8 +189,8 @@ public sealed partial class ComparisonSession : IAsyncDisposable
                 var scored=Score(afterKey,keys[^1],finalize.Token);
                 temporary.Chunk(finalize.Token,()=>
                 {
-                    using var write=store.Command("INSERT INTO results VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8,$p9,$p10,$p11,$p12,$p13,$p14)",
-                        "","",null,null,0,0,0,false,false,false,null,false,null,false,0);
+                    using var write=store.Command("INSERT INTO results VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8,$p9,$p10,$p11,$p12,$p13,$p14,$p15)",
+                        "","",null,null,0,0,0,false,false,false,null,false,null,false,0,0);
                     write.Prepare();
                     foreach(var row in scored)
                     {
@@ -264,7 +264,8 @@ public sealed partial class ComparisonSession : IAsyncDisposable
                     reference<0?null:(int)Presence(sources[reference],counts[reference]),
                     reference>=0 && counts[reference]>0 && feeds==1 && sources.Where((_,i)=>i!=reference).All(s=>s.IdentityComplete),
                     price==null?null:$"{price.Low}–{price.High} {price.Basis}"+(price.Conditional?" *":""),
-                    compared.Any(x=>x.Conditional),compared.Count(x=>x.VerifiedOutsideTolerance)];
+                    compared.Any(x=>x.Conditional),compared.Count(x=>x.VerifiedOutsideTolerance),
+                    compared.SelectMany(x=>x.Cells).SelectMany(c=>c.Omissions??[]).Sum(o=>(long)o.Count)];
 
                 string? Title(int i)=>title is Guid id && sources[i].Fields.GetValueOrDefault(id)==ComparisonFieldCoverage.Indexed &&
                     payload[i]?.Values.GetValueOrDefault(id) is {InterpretedLimited:false,Interpreted:[var text]} && text.Length>0?text:null;
@@ -312,7 +313,7 @@ public sealed partial class ComparisonSession : IAsyncDisposable
             _=>throw new ArgumentOutOfRangeException(nameof(filter))
         };
         using var query=store.Command($"""
-            SELECT k,identity,name,titleFeed,feeds,records,diffs,ambiguous,incomplete,covered,reference,price,conditional,verified FROM results
+            SELECT k,identity,name,titleFeed,feeds,records,diffs,ambiguous,incomplete,covered,reference,price,conditional,verified,omitted FROM results
             WHERE k>$p0 AND {condition} AND ($p1='' OR instr(identity,$p1)>0) ORDER BY k LIMIT $p2
             """,after??"",(request.IgnoreCase?identity?.ToUpperInvariant():identity)??"",size+1);
         using var rows=query.ExecuteReader();
@@ -324,7 +325,7 @@ public sealed partial class ComparisonSession : IAsyncDisposable
                 rows.IsDBNull(3)?null:sources[rows.GetInt32(3)].Feed,rows.GetInt32(4),rows.GetInt64(5),rows.GetInt32(6),
                 rows.GetBoolean(7),rows.GetBoolean(8),rows.GetBoolean(9),
                 rows.IsDBNull(10)?null:(ComparisonPresence)rows.GetInt32(10),rows.IsDBNull(11)?null:rows.GetString(11),
-                rows.GetBoolean(12),rows.GetInt32(13)));
+                rows.GetBoolean(12),rows.GetInt32(13)) {OmittedValues=rows.GetInt64(14)});
         }
         return new(found,null);
     });

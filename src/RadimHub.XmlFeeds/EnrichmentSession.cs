@@ -153,15 +153,17 @@ public sealed class EnrichmentSession : IAsyncDisposable
                 AllowAssumedUnits:Preset.AllowAssumedUnits,AllowHistoricalUnits:Preset.AllowHistoricalUnits,Price:Preset.Price??new(
                     Currency:schema.Values.FirstOrDefault(f=>f.Key=="currency" && !f.Archived)?.Id));
             var compared=ComparisonRules.Compare(field,request,sources,counts,payloads);
+            var omissions=compared.Cells.SelectMany(c=>c.Omissions??[]).ToArray();
             bool conflict=ambiguity || compared.OutsideTolerance || compared.State is ComparisonValueState.Different or ComparisonValueState.Incomparable or ComparisonValueState.Ambiguous;
             bool parameters=compared.Parameters!=null;
-            if(parameters && counts.Count(n=>n>0)>1 && compared.State!=ComparisonValueState.Equal) conflict=true;
+            if(parameters && omissions.Length==0 && counts.Count(n=>n>0)>1 && compared.State!=ComparisonValueState.Equal) conflict=true;
             bool evidence=complete && !compared.ParametersLimited && !counts.Any(n=>n>1) && compared.Cells.All(c=>c.Diagnostic!="Limited" &&
-                c.State is not (ComparisonValueState.Unindexed or ComparisonValueState.Incomparable));
+                c.State is not (ComparisonValueState.Unindexed or ComparisonValueState.Incomparable or ComparisonValueState.Omitted));
+            evidence&=omissions.Length==0;
             if(parameters)
                 evidence&=!compared.Conditional && compared.Cells.All(c=>c.State!=ComparisonValueState.Unknown &&
                     (c.Parameters?.All(p=>p.Issues.Length==0)??true));
-            var candidates=Enumerable.Range(0,sources.Length).Where(i=>counts[i]==1 && payloads[i]!=null &&
+            var candidates=Enumerable.Range(0,sources.Length).Where(i=>counts[i]==1 && payloads[i]!=null && compared.Cells[i].Omissions==null &&
                 (Usable(compared.Cells[i]) || parameters && compared.Cells[i].Parameters is { } items &&
                     items.Any(p=>p.Original.Length>0))).Select(i=>lookup.Candidate(spec.Field,spec.Raw,i,group.MemberIds[i],group.Ordinals[i],
                     group.Occurrences[i],payloads[i]!,compared.Cells[i])).ToArray();
@@ -199,7 +201,8 @@ public sealed class EnrichmentSession : IAsyncDisposable
             if(spec.Deduplicate) values=values.Distinct(StringComparer.Ordinal).ToArray();
             return new EnrichmentCell(spec.Field,values,compared.State,conflict,selected?.Cell.Conditional??
                 (compared.Conditional || contributors?.Any(c=>c.Cell.Conditional)==true),
-                evidence,EnrichmentEdit.Automatic,selected,contributors!=null?"ExplicitUnion":strategy.ToString(),Contributors:contributors);
+                evidence,EnrichmentEdit.Automatic,selected,contributors!=null?"ExplicitUnion":strategy.ToString(),Contributors:contributors)
+                {Omissions=omissions.Length==0?null:omissions};
         }).ToArray();
         var proof=sources.Select((source,i)=>new EnrichmentSourceEvidence(source.Feed,
             source.Origin==null?EnrichmentIdentityEvidence.Unavailable:!source.Searched?EnrichmentIdentityEvidence.Uncovered:
@@ -277,8 +280,7 @@ public sealed class EnrichmentSession : IAsyncDisposable
                 if(id<1) throw new ArgumentOutOfRangeException(nameof(candidate));
                 var chosen=ReadCandidates(row.Key,field,id-1,1,cancellation).SingleOrDefault(c=>c.Cursor==id)??throw new KeyNotFoundException("EnrichmentCandidate");
                 bool manualParameter=chosen.Cell.Parameters is {Length:>0} && chosen.Cell.Values.Length>0;
-                if(!Usable(chosen.Cell) && !manualParameter && !(chosen.Cell.State==ComparisonValueState.Empty &&
-                    (chosen.Coverage&(QualityValueCoverage.Unknown|QualityValueCoverage.Truncated|QualityValueCoverage.Omitted))==0))
+                if(!chosen.CanSelect)
                     throw new InvalidOperationException("EnrichmentCandidateUnusable");
                 edit=original with {Values=chosen.Cell.Values,Selected=chosen,Contributors=null,
                     Conditional=chosen.Cell.Conditional || manualParameter && chosen.Cell.Parameters!.Any(p=>p.Issues.Length!=0),

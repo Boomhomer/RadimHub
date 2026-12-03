@@ -14,6 +14,8 @@ internal static class QualityRules
             string? reason=FieldReason(source.Fields.GetValueOrDefault(rule.Fields[i],QualityFieldCoverage.Unmapped));
             if(reason!=null) return Unavailable(reason);
             var read=row.Values.GetValueOrDefault(rule.Fields[i]);
+            if(read?.HasOmissions(rule.Raw)==true || read?.Parameters?.Any(p=>p.Omissions?.Any(o=>o.AppliesTo(rule.Raw))==true)==true)
+                return Unavailable("ValueOmitted");
             if(rule.Raw?read?.OriginalLimited==true:read?.InterpretedLimited==true) return Unavailable("Limited");
         }
         var data=row.Values.GetValueOrDefault(rule.Fields[0]);

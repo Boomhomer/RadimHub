@@ -66,7 +66,10 @@ public sealed partial class QualitySession : IAsyncDisposable
         }
     }
 
-    internal sealed record Evidence(string[] Values,QualityValueCoverage Coverage);
+    internal sealed record Evidence(string[] Values,QualityValueCoverage Coverage)
+    {
+        public RadimHub.XmlProcessing.IndexedOmission[]? Omissions { get; init; }
+    }
 
     private QualitySession(AnalyticalPins lease,AnalyticalStore temporary,Dictionary<Guid,SemanticField> schema,
         QualityRequest request,QualitySource[] sources)
@@ -241,7 +244,8 @@ public sealed partial class QualitySession : IAsyncDisposable
                             if(request.DuplicateAnalysis && key.Status!=null) unusable++;
                             next=next with {Records=next.Records+1,MissingKey=next.MissingKey+(key.Status=="MissingKey"?1:0),
                                 AmbiguousKey=next.AmbiguousKey+(key.Status=="AmbiguousKey"?1:0),
-                                LimitedKey=next.LimitedKey+(key.Status=="LimitedKey"?1:0),
+                                LimitedKey=next.LimitedKey+(key.Status is "LimitedKey" or "OmittedKey"?1:0),
+                                OmittedKey=next.OmittedKey+(key.Status=="OmittedKey"?1:0),
                                 RepeatedIdentifier=next.RepeatedIdentifier+(key.Repeated?1:0)};
 
                             bool Reserve()
@@ -375,6 +379,7 @@ public sealed partial class QualitySession : IAsyncDisposable
     {
         if(identity.Length==0) return (null,null,false);
         if(identity.Any(id=>source.Fields[id]!=QualityFieldCoverage.Indexed)) return (null,"UncoveredKey",false);
+        if(identity.Any(id=>row.Values.GetValueOrDefault(id)?.HasOmissions(true)==true)) return (null,"OmittedKey",false);
         if(identity.Any(id=>row.Values.GetValueOrDefault(id)?.OriginalLimited==true)) return (null,"LimitedKey",false);
         var (parts,ambiguous)=ComparisonRules.Key(row,identity,ignoreCase,trim);
         return (parts?.Select(p=>p.Value).ToArray(),ambiguous?"AmbiguousKey":parts==null?"MissingKey":null,
@@ -385,6 +390,9 @@ public sealed partial class QualitySession : IAsyncDisposable
     internal static Evidence Bounded(ComparisonValues?[] fields,bool raw,bool unknown=false,int limit=2048,int occurrences=24)
     {
         var coverage=unknown?QualityValueCoverage.Unknown:QualityValueCoverage.Complete;
+        var omissions=fields.OfType<ComparisonValues>().SelectMany(f=>
+            IndexedValueEvidence.Select(f.Omissions,raw).Concat(f.Parameters?.SelectMany(p=>IndexedValueEvidence.Select(p.Omissions,raw))??[])).ToArray();
+        if(omissions.Length>0) coverage|=QualityValueCoverage.IndexOmission;
         foreach(var field in fields.OfType<ComparisonValues>())
         {
             var flags=raw?field.OriginalCoverage:field.InterpretedCoverage;
@@ -406,7 +414,7 @@ public sealed partial class QualitySession : IAsyncDisposable
             limit-=Math.Min(limit,value.Length);
         }
         if(values.Count==0 && coverage==QualityValueCoverage.Complete) coverage=QualityValueCoverage.Missing;
-        return new(values.ToArray(),coverage);
+        return new(values.ToArray(),coverage) {Omissions=omissions.Length==0?null:omissions};
     }
     private static int Size(string? text)=>text==null?0:Encoding.UTF8.GetByteCount(text);
     private static void Insert(SqliteCommand command,params object?[] args)

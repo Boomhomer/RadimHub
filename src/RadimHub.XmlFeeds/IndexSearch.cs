@@ -50,10 +50,12 @@ public sealed partial class FeedCatalog
             var missing=new List<Guid>();
             var reports=new List<SearchCoverage>();
             var identities=new List<GenerationIdentity>();
+            var omitted=new List<(long Generation,Guid Field)>();
             long expires=DateTimeOffset.UtcNow.Add(lease).ToUnixTimeSeconds();
             using var query=s.Command("""
-                SELECT f.id,d.g,d.definition,d.revision,d.id,d.acquisition,d.hash FROM Feeds f
+                SELECT f.id,d.g,d.definition,d.revision,d.id,d.acquisition,d.hash,overflow.details FROM Feeds f
                 LEFT JOIN FeedGenerations d ON d.feed=f.id AND d.state='Active'
+                LEFT JOIN GenerationValueOverflow overflow ON overflow.g=d.g
                 WHERE $p0 OR f.id IN (SELECT value FROM json_each($p1)) OR f.id IN
                 (SELECT feed FROM FeedGroupMembers WHERE grp IN (SELECT value FROM json_each($p2))) ORDER BY f.id LIMIT $p3
                 """,scope.All,Pack(scope.Feeds??[]),Pack(scope.Groups??[]),maximumFeeds+1);
@@ -85,6 +87,12 @@ public sealed partial class FeedCatalog
                     reports.Add(new(feed,identity,reason));
                     if(coverage!=Coverage.Complete) missing.Add(feed);
                     if(coverage==Coverage.None) continue;
+                    if(plan!=null && !reader.IsDBNull(7))
+                    {
+                        var fields=Decode<ValueOverflowDiagnostic[]>(reader.GetString(7)).Select(value=>value.FieldId).ToHashSet();
+                        foreach(var field in SearchableFields(plan,filter))
+                            if(fields.Contains(field.FieldId)) omitted.Add((reader.GetInt64(1),field.FieldId));
+                    }
                 }
                 else reports.Add(new(feed,identity,SearchCoverageKind.Complete));
                 s.Exec("INSERT INTO GenerationPins VALUES($p0,$p1,$p2)",session,reader.GetInt64(1),expires);
@@ -95,7 +103,17 @@ public sealed partial class FeedCatalog
                 if (s.One("SELECT id FROM Feeds WHERE id=$p0",explicitFeed.ToString())==null) throw new KeyNotFoundException("FeedMissing");
             foreach(var group in scope.Groups?.Distinct()??Enumerable.Empty<Guid>())
                 if (s.One("SELECT id FROM FeedGroups WHERE id=$p0",group.ToString())==null) throw new KeyNotFoundException("GroupMissing");
-            return new IndexSearch(this,session,filter,requireTrigram,pinned,expires,missing.AsReadOnly(),identities.AsReadOnly(),navigation, reports.AsReadOnly());
+            // Generation summaries identify the fields. Raw search also checks the stage of actual member bodies.
+            bool hasOmissions=omitted.Count>0 && (filter.Interpreted || s.One("""
+                SELECT 1 FROM json_each($p0) selected
+                CROSS JOIN GenerationOrigins origin
+                CROSS JOIN IndexOmittedValues o
+                CROSS JOIN Records r INDEXED BY MembersByBody ON r.g=origin.g AND r.bodyG=o.g AND r.bodyOrdinal=o.ordinal
+                WHERE origin.g=json_extract(selected.value,'$.Generation') AND o.g=origin.origin
+                  AND o.field=json_extract(selected.value,'$.Field') AND o.stage!=$p1 LIMIT 1
+                """,Pack(omitted.Select(entry=>new {entry.Generation,entry.Field})),(int)OverflowStage.Join)!=null);
+            return new IndexSearch(this,session,filter,requireTrigram,pinned,expires,missing.AsReadOnly(),identities.AsReadOnly(),navigation,
+                reports.AsReadOnly(),hasOmissions);
         });
     }
 
@@ -113,16 +131,23 @@ public sealed partial class FeedCatalog
         if (filter.Fields is not {Length:>0} && filter.Paths is not {Length:>0} && filter.Categories is not {Length:>0})
             return definition.Fields==null || plan.Fields.All(f=>definition.Fields.Contains(f.FieldId)) ? Coverage.Complete : Coverage.Partial;
         var paths=MappingRules.FieldPaths(plan);
-        var matching=plan.Fields.Where(f=>
-            (filter.Fields is not {Length:>0} || filter.Fields.Contains(f.FieldId)) &&
-            (filter.Categories is not {Length:>0} || filter.Categories.Contains(f.Category)) &&
-            (filter.Paths is not {Length:>0} || filter.Paths.Contains(paths[f.FieldId]))).ToArray();
+        var matching=SearchableFields(plan,filter,paths).ToArray();
         if(!matching.Any(f=>definition.Fields==null || definition.Fields.Contains(f.FieldId))) return Coverage.None;
         bool complete=matching.All(f=>definition.Fields==null || definition.Fields.Contains(f.FieldId)) &&
             (filter.Fields??[]).All(id=>matching.Any(f=>f.FieldId==id)) &&
             (filter.Categories??[]).All(c=>matching.Any(f=>f.Category==c)) &&
             (filter.Paths??[]).All(p=>matching.Any(f=>paths[f.FieldId]==p));
         return complete?Coverage.Complete:Coverage.Partial;
+    }
+
+    private static IEnumerable<MappingField> SearchableFields(MappingPlan plan,ValueFilter filter,
+        IReadOnlyDictionary<Guid,string>? paths=null)
+    {
+        if(filter.Paths is {Length:>0}) paths??=MappingRules.FieldPaths(plan);
+        return plan.Fields.Where(f=>
+            (filter.Fields is not {Length:>0} || filter.Fields.Contains(f.FieldId)) &&
+            (filter.Categories is not {Length:>0} || filter.Categories.Contains(f.Category)) &&
+            (filter.Paths is not {Length:>0} || filter.Paths.Contains(paths![f.FieldId])));
     }
 
     private static bool SupportsPath(string canonical,IndexMode mode)
@@ -144,6 +169,8 @@ public sealed partial class IndexSearch : IDisposable
     private readonly FeedCatalog catalog;
     private readonly string session;
     private readonly ValueFilter filter;
+    internal bool SearchesInterpreted => filter.Interpreted;
+    public bool HasOmissions { get; }
     private readonly bool trigram;
     private readonly int count;
     private readonly object leaseGate=new();
@@ -152,9 +179,11 @@ public sealed partial class IndexSearch : IDisposable
     public IReadOnlyList<GenerationIdentity> Generations {get;}
     public IReadOnlyList<Guid> MissingIndexes {get;}
     public IReadOnlyList<SearchCoverage> Coverage {get;}
-    internal IndexSearch(FeedCatalog catalog,string session,ValueFilter filter,bool trigram,int count,long expires,IReadOnlyList<Guid> missing,IReadOnlyList<GenerationIdentity> identities,bool navigation,IReadOnlyList<SearchCoverage> coverage)
+    internal IndexSearch(FeedCatalog catalog,string session,ValueFilter filter,bool trigram,int count,long expires,IReadOnlyList<Guid> missing,
+        IReadOnlyList<GenerationIdentity> identities,bool navigation,IReadOnlyList<SearchCoverage> coverage,bool hasOmissions=false)
     {
         this.catalog=catalog; this.session=session; this.filter=filter; this.trigram=trigram;
+        HasOmissions=hasOmissions;
         this.count=count; this.expires=expires; MissingIndexes=missing; Generations=identities; this.navigation=navigation; Coverage=coverage;
     }
     private void CheckLease(Session s)
@@ -499,6 +528,7 @@ public sealed partial class IndexSearch : IDisposable
         if (inputs.Count>10000 || inputs.Any(t=>t==null || t.Length>2048) || inputs.Sum(t=>(long)t.Length)>4_000_000)
             throw new ArgumentOutOfRangeException(nameof(inputs));
         var items=new List<BulkMatch>(inputs.Count);
+        bool complete=MissingIndexes.Count==0 && !HasOmissions;
         try
         {
             Read(timeout,cancellation,(s,ct)=>{
@@ -518,13 +548,13 @@ public sealed partial class IndexSearch : IDisposable
                     {
                         ct.ThrowIfCancellationRequested();
                         int pos=offset+r.GetInt32(0);
-                        items.Add(new(pos,inputs[pos],r.GetInt64(1),r.GetInt32(2),r.GetInt64(3)>1,MissingIndexes.Count==0,
+                        items.Add(new(pos,inputs[pos],r.GetInt64(1),r.GetInt32(2),r.GetInt64(3)>1,complete,
                             r.GetInt64(4),r.GetBoolean(5)));
                     }
                 }
                 return true;
             });
-            return new(items,MissingIndexes,MissingIndexes.Count==0,MissingIndexes.Count==0?null:"MissingIndexes");
+            return new(items,MissingIndexes,complete,HasOmissions?FeedCatalog.ValuesOmitted:complete?null:"MissingIndexes");
         }
         catch(Exception ex) when(ex is OperationCanceledException or SqliteException or TimeoutException)
         {

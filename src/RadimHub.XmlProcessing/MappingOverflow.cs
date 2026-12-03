@@ -7,6 +7,12 @@ public enum OverflowStage { Source, Interpreted, Join }
 /// <summary>Ordinal is zero-based in the source field, or zero for a joined result.</summary>
 public sealed record OmittedValue(int Ordinal, OverflowStage Stage, long Length);
 
+/// <summary>Evidence grouped by overflow stage for an indexed field in one record.</summary>
+public sealed record IndexedOmission(OverflowStage Stage,int Count,long Maximum,int Limit)
+{
+    public bool AppliesTo(bool raw) => !raw || Stage!=OverflowStage.Join;
+}
+
 public sealed record OverflowSummary(Guid FieldId, long Count, long Records, long Maximum);
 
 public sealed record OverflowFailure(Guid FieldId, long Record, int Ordinal, OverflowStage Stage, long Length,
