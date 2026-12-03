@@ -801,3 +801,88 @@ Tato část zachycuje první implementaci a její ověření. Aktuální definic
   `FeedEditor.cs` shodný. Test stále vyžaduje staré modální okno, takže jde o dřívější selhání testu.
 - Samostatné review a běh regrese pokračují. Změny verzí a sestavení do `artifacts/current` čekají
   na rozhodnutí uživatele.
+
+#### Review proti `main`
+
+##### Blokující nálezy před vydáním
+
+Opravy čekají na schválení.
+
+1. **Vynechání dílčího parametru se ztrácí ve vyhledávání a v exportu shod.**
+   `FeedIndex` indexuje dílčí parametr pod identifikátorem rodičovského pole, ale vynechání ukládá
+   pod identifikátorem konkrétní vazby. `OpenSession` porovnává seznam dostupných polí pouze s přesnými
+   identifikátory vynechaných vazeb. `ExportSources.Search` obdobně porovnává identifikátor shody
+   s identifikátorem dílčí vazby. Syntetická reprodukce se dvěma výskyty téhož parametru potvrdila
+   jednu evidenci v detailu, stav `NotFound` v hromadném hledání vynechaného výskytu a nulovou
+   evidenci v exportu zachované shody. Do výběru rozsahu a shod je potřeba
+   zahrnout vztah rodiče a dílčí vazby s ohledem na hledanou fázi a cestu.
+2. **Ověření rozsahu původních hodnot opakovaně prochází evidenci pod zápisovým zámkem.**
+   `OpenSession` volá dotaz na `IndexOmittedValues` v transakci `FeedCatalog.Use`, která nejdřív
+   zapisuje připnutí generací. Prefix primárního klíče dohledá generaci těla, ale pole a fáze se
+   filtrují až nad nalezenými řádky. Pokud existuje jen vynechaný výsledek Join, hledání v původních
+   hodnotách musí pro každou takovou vazbu projít celou evidenci. V syntetickém SQLite vzorku
+   s 250 000 řádky jedné generace a 64 poli trval samotný dotaz 30,5 s CPU (37,1 s uplynulého času).
+   Celý průchod může blokovat další zápisy v katalogu. Zjištění dostupnosti má být omezené a zrušitelné
+   a má probíhat mimo zápisovou transakci pro připnutí.
+
+##### Ostatní zjištění
+
+- F2 a jeho zastaralé očekávání jsou doložené výše. Rozsah sestavení zahrnuje i Kalendář a sdílené
+  ovládací prvky, protože změna `FluentComboBox` může ovlivnit další moduly.
+- F3 v testu ruční volby cesty volá první položku stromové nabídky. Ta už v `main` rozbaluje uzel.
+  Akce „Použít jako cestu k záznamům“ je v jiné položce. F3.1 kontroluje rekonstruované XML ihned
+  po přepnutí záložky, ačkoli se stránka načítá asynchronně. Kód obou testů, stromu a vykreslení
+  XML je proti `main` shodný.
+- Výkonnostní scénář G2 končí ještě před měřením. Sestavuje pravidla `NonBlank` a `Format` s omezením
+  znaménka určeným pro numerická pravidla a katalog vrací `InvalidRuleParameters`. Testovací
+  konfigurace i kontrola parametrů pravidla jsou proti `main` shodné. Funkční G2 i G2.1 prošly.
+- Migrace 12 → 13 → 14 přidává tabulky a retenční triggery ve stávající transakci, zachovává revize
+  a stará těla záznamů. Zpětné otevření katalogu v14 vydáním pro v12 je nepodporované. Ověření probíhá
+  na syntetických katalozích. Soubory a nastavení ze skutečného profilu se k migraci nepoužily.
+- Audit vynechání v bezpečné kopii uvádí identifikátory a číselné údaje bez selektoru, URL a obsahu feedu.
+  Kontrola 119 textových souborů z diffu našla jediný vzor připomínající přihlašovací údaj. Patří do
+  negativního testu importu s výslovně syntetickým údajem na `example.org`. Všech 43 dosavadních
+  snímků etapy pochází z testovacích scénářů a žádný PNG nemá textová metadata. Pro provozní logy
+  a soubory exportu se při kontrole nepoužily provozní feedy.
+- Výchozí šířka sloupců v detailu kandidátů zkracuje stav a diagnostiku, i když má dialog volnou
+  šířku. Záznam zůstává dostupný a akce výběru vynechaného kandidáta je správně zakázaná. Jde o
+  čitelnost dialogu.
+
+#### Návrh verzí k odsouhlasení
+
+| Komponenta | Aktuální | Návrh | Důvod |
+| --- | --- | --- | --- |
+| XML Feed Explorer | 0.4.0 | **0.5.0** | Nové pracovní postupy, měření a politika vynechání včetně samostatného schématu katalogu v14. |
+| XmlWorker | 0.3.0 | **0.4.0** | Nové měření a diagnostika přes soukromý protokol. Worker se vydává ve dvojici s odpovídajícím hostitelem. |
+| Shell | 0.4.0 | **0.4.0** | Samotný Shell a jeho modulové API se proti aktuálnímu `main` nemění. Sestavení zahrne Kalendář 0.2.0. |
+
+#### Nově naměřená finální regrese
+
+- XML zpracování prošlo 11/11. XML Feeds prošel 40/40 funkčních scénářů. Sady zahrnují získávání
+  snapshotů a jejich retenci, zabezpečení zdrojů, obnovu po pádu, mapování a kompatibilitu revizí,
+  indexování a vyhledávání, analytiku, CSV a XLSX a scénáře `workflow-mapping`, `v6a`,
+  `v6b-policy`, `v6b-worker`, `v6b-index` a `v6c`. Migrace 12 → 14 prošla ve `v6a`.
+  `v6b-index` ověřil i přechod 13 → 14 se zachováním aktivní generace, vynechání a retenci.
+- Výkonnostní běhy G1, G3 a G4/G5 prošly. G1 porovnal 36 000 záznamů za 123 s a první stránku načetl
+  za 26 ms.
+  G3 porovnal historické generace za 4,64 s a časovou řadu načetl za 2,22 s. Časy pocházejí
+  ze strojového běhu se souběžnými regresními sadami. Diagnóza výkonnostního scénáře G2 je výše.
+  S izolovanou opravou výchozích parametrů syntetického scénáře prošlo měření G2 na 6 000 záznamech
+  za 5,05 s a první stránka se načetla za 77 ms. Zdrojový test ve větvi zůstává beze změny.
+  G4/G5 zpracoval 10 000 vstupů a ověřil i skutečné exporty CSV a XLSX.
+- Shell a sdílené funkce prošly 60/61. Jediné selhání je obrazová kontrola nezměněného motivu
+  Image Converteru. Kód této kontroly, motivu a jeho vykreslení není v diffu proti `main`.
+- Kalendářová data prošla 37/37. První běh UI prošel 38/40. Při cíleném opakování kontrola fokusu
+  výsledku hledání prošla. Test rychlosti pro 5 000 poznámek znovu překročil práh (medián/max. změny týdne 291/382 ms).
+  Žádná změna ve zdrojích Kalendáře proti aktuálnímu `main` není součástí XML etapy.
+- Image Processing prošel 169/169, Image Downloading 9/9. Image Batch prošel 36/39. Dvě selhání se
+  týkají symbolických odkazů, v prvním vrací Windows nedostatečná oprávnění (1314). Selhání C3
+  nastává při registraci DragDrop z vlákna mimo STA. Příslušný testovací a produkční kód je proti
+  `main` beze změny.
+- Průchod `RADIMHUB_V6C_FINAL` prošel při 96 DPI. Ověřil Duplicity, párování dvou generací,
+  časovou historii a kandidáty obohacování s vynecháním ve světlém i tmavém motivu. Historie ukazuje
+  nejistou hodnotu při nulovém počtu skutečných změn. Vynechaného kandidáta nelze použít. Snímky
+  `final-6c-*` jsou v adresáři evidence etapy. Oba monitory poskytují 96 DPI, vyšší DPI je neověřené.
+
+Starší výsledky etap slouží jako kontext. Předchozí benchmarky s velkými externími vzorky
+a distribuční kvalifikace se do nově naměřené regrese nezapočítávají.

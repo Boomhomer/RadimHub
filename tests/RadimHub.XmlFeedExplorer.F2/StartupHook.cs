@@ -28,7 +28,8 @@ public static partial class StartupHook
             return;
         }
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_V6B")) ||
-            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_V6C")))
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_V6C")) ||
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_V6C_FINAL")))
         {
             Application.Idle += BeginOverflow;
             return;

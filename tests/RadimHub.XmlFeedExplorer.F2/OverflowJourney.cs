@@ -10,14 +10,15 @@ public static partial class StartupHook
         if (Application.OpenForms.OfType<MainForm>().FirstOrDefault() is not { } app) return;
         Application.Idle -= BeginOverflow;
         Control.CheckForIllegalCrossThreadCalls = true;
-        string? consumers = Environment.GetEnvironmentVariable("RADIMHUB_V6C");
+        string? final = Environment.GetEnvironmentVariable("RADIMHUB_V6C_FINAL");
+        string? consumers = final ?? Environment.GetEnvironmentVariable("RADIMHUB_V6C");
         var output = Path.GetFullPath(consumers ?? Environment.GetEnvironmentVariable("RADIMHUB_V6B")!);
         Directory.CreateDirectory(output);
         try
         {
             var journey = new MappingJourney(app, output);
-            await journey.VerifyOverflow(app, consumers != null);
-            File.WriteAllLines(Path.Combine(output, "result.txt"), journey.Passed);
+            await journey.VerifyOverflow(app, consumers != null, final != null);
+            File.WriteAllLines(Path.Combine(output, "result.txt"), [..journey.Passed, $"DPI: {app.DeviceDpi}"]);
         }
         catch (Exception error)
         {
@@ -29,7 +30,7 @@ public static partial class StartupHook
 
     private sealed partial class MappingJourney
     {
-        internal async Task VerifyOverflow(MainForm app, bool consumers)
+        internal async Task VerifyOverflow(MainForm app, bool consumers, bool final)
         {
             await OpenShell();
             const string feedName = "Ateliér Orion · svítidla";
@@ -106,6 +107,7 @@ public static partial class StartupHook
             var preview = await mapper.PreviewEditorAsync(_feed, snapshot, profile.Id, saved.Plan, keys, [1]);
             var omit = catalog.ConfirmEditorDraft(saved.RevisionId, snapshot, profile.Id, preview.Proof);
             catalog.ConfigureSemanticIndex(omit.RevisionId);
+            Guid? baseline = final ? (await Run(UpdateOperation.Reindex)).ResultGeneration : null;
             string updatedPrefix = consumers ? prefix.Replace("Svítilna", "Svítilna s vynechaným názvem", StringComparison.Ordinal) : prefix;
             await File.WriteAllTextAsync(_fixture, updatedPrefix + new string('x', 30) + suffix);
             var result = await Run(UpdateOperation.IfChanged);
@@ -113,6 +115,8 @@ public static partial class StartupHook
             {
                 Check(result.State == UpdateState.Current && result.Overflow is {Length:2}, "generation has omitted product name and description");
                 await VerifyOmissionSearch(app);
+                if (final)
+                    await VerifyRemainingOmissions(app,feedName,id.FieldId,baseline!.Value,result.ResultGeneration!.Value);
                 return;
             }
             Check(result.State == UpdateState.Current && result.Overflow?.Single().Maximum == 30, "index activated with one omission");
