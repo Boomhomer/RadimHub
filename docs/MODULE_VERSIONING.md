@@ -10,10 +10,10 @@ UI konstant. Aktuální stav (`main` po začlenění Kalendáře):
 | Core, Contracts | 0.1.0 | — |
 | RadimHub.Controls (sdílené ovládací prvky) | 0.1.0 | — |
 | Rozcestník | 1.13.0 | `src/Modules/Rozcestnik/Rozcestnik.Module/CHANGELOG.md` |
-| Image Converter | 0.4.0 | `src/Modules/ImageConverter/ImageConverter.Module/CHANGELOG.md` |
+| Image Converter | 0.4.1 | `src/Modules/ImageConverter/ImageConverter.Module/CHANGELOG.md` |
 | XML Feed Explorer | 0.4.0 | `src/Modules/XmlFeedExplorer/CHANGELOG.md` |
 | Kalendář | 0.2.0 (sloučeno do `main` 3. 12. 2026, sestavení společně s XML Feed Explorerem) | `src/Modules/Kalendar/CHANGELOG.md` |
-| RadimHub.ImageProcessing | 0.1.0 | `src/RadimHub.ImageProcessing/CHANGELOG.md` |
+| RadimHub.ImageProcessing | 0.1.1 | `src/RadimHub.ImageProcessing/CHANGELOG.md` |
 | RadimHub.XmlProcessing, XmlFeeds, XmlWorker | 0.3.0 | vlastní `CHANGELOG.md` v projektu |
 
 Knihovny RadimHub.ImageDownloading a RadimHub.FileNaming (zavedené pro
