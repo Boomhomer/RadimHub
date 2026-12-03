@@ -17,6 +17,23 @@ public static partial class StartupHook
             Application.Idle += BeginH1;
             return;
         }
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_UX5B")))
+        {
+            Application.Idle += BeginWorkQueue;
+            return;
+        }
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_V6A")))
+        {
+            Application.Idle += BeginValueLengths;
+            return;
+        }
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_V6B")) ||
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_V6C")) ||
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_V6C_FINAL")))
+        {
+            Application.Idle += BeginOverflow;
+            return;
+        }
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_UX005")))
         {
             Application.Idle += BeginUpdateSplit;
@@ -624,12 +641,27 @@ public static partial class StartupHook
         .SelectMany(child => new[] { child }.Concat(Descendants(child)));
     private static T Find<T>(Control root, string name) where T : Control => Descendants(root).OfType<T>().Single(item => item.Name == name);
     private static DataGridView Grid(Control root, string name) => Find<DataGridView>(root, name);
+    // Akce řádků jsou v kontextových nabídkách tabulek: Click najde tlačítko, jinak položku nabídky se stejným Name.
     private static void Click(Control root, string name)
     {
-        var button = Descendants(root).OfType<Button>().Single(item => item.Name == name && item.Visible);
-        Check(button.CanSelect, "button available: " + name);
-        button.PerformClick();
+        if (Descendants(root).OfType<Button>().SingleOrDefault(item => item.Name == name && item.Visible) is { } button)
+        {
+            Check(button.CanSelect, "button available: " + name);
+            button.PerformClick();
+            return;
+        }
+        var command = Command(root, name);
+        Check(Ready(command), "command available: " + name);
+        command.Enabled = true;
+        command.PerformClick();
     }
+    private static ToolStripItem Command(Control root, string name) => new[] { root }.Concat(Descendants(root))
+        .Select(control => control.ContextMenuStrip).OfType<ContextMenuStrip>().Distinct()
+        .SelectMany(menu => menu.Items.Find(name, true)).Single();
+    private static bool Ready(ToolStripItem item) => item.Tag is Func<bool> ready ? ready() : item.Enabled;
+    /// <summary>Tlačítko je povolené, nebo příkaz v kontextové nabídce je právě dostupný.</summary>
+    private static bool Available(Control root, string name) =>
+        Descendants(root).OfType<Button>().SingleOrDefault(item => item.Name == name) is { } button ? button.Enabled : Ready(Command(root, name));
     private static void SelectTab(Control root, string tabs, string caption)
     {
         var control = Find<TabControl>(root, tabs);

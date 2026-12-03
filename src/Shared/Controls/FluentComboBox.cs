@@ -16,9 +16,33 @@ public sealed class FluentComboBox : ComboBox, IAccentControl
     }
     [DllImport("user32.dll")] private static extern bool GetComboBoxInfo(nint hwnd, ref PopupInfo info);
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
+    // Otevřený seznam posouvá SelectedIndex za kurzorem myši i šipkami.
+    // Značka výběru se drží položky vybrané po dokončení obsluhy otevření.
+    private bool _listOpen;
+    private int _committedIndex = -1;
+    private object? _committedItem;
+    /// <summary>Index potvrzené položky pro vykreslení značky výběru.</summary>
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public int CheckedIndex
+    {
+        get
+        {
+            if (!_listOpen) return SelectedIndex;
+            if (_committedItem is null) return -1;
+            if (_committedIndex >= 0 && _committedIndex < Items.Count &&
+                ReferenceEquals(Items[_committedIndex], _committedItem))
+                return _committedIndex;
+            return Items.IndexOf(_committedItem);
+        }
+    }
+    protected override void OnHandleDestroyed(EventArgs e) { _listOpen = false; base.OnHandleDestroyed(e); }
     protected override void OnDropDown(EventArgs e)
     {
+        _listOpen = true;
         base.OnDropDown(e);
+        _committedIndex = SelectedIndex;
+        _committedItem = SelectedItem;
         var info = new PopupInfo { Size = Marshal.SizeOf<PopupInfo>() };
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) && !SystemInformation.HighContrast &&
             GetComboBoxInfo(Handle, ref info) && info.List != 0)
@@ -29,7 +53,7 @@ public sealed class FluentComboBox : ComboBox, IAccentControl
         }
         Invalidate();
     }
-    protected override void OnDropDownClosed(EventArgs e) { base.OnDropDownClosed(e); Invalidate(); }
+    protected override void OnDropDownClosed(EventArgs e) { _listOpen = false; base.OnDropDownClosed(e); Invalidate(); }
     protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); Invalidate(); }
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Invalidate(); }
     public FluentComboBox() { DrawMode = DrawMode.OwnerDrawFixed; FlatStyle = FlatStyle.Flat; ItemHeight = Font.Height + LogicalToDeviceUnits(ControlTokens.Height - 20); }
@@ -74,7 +98,7 @@ public sealed class FluentComboBox : ComboBox, IAccentControl
             e.Graphics.FillRoundedRectangle(highlight, row, new Size(6, 6));
         }
         int gutter = LogicalToDeviceUnits(22);
-        if (e.Index >= 0 && e.Index == SelectedIndex)
+        if (e.Index >= 0 && e.Index == CheckedIndex)
         {
             int x = row.Left + LogicalToDeviceUnits(12), y = row.Top + row.Height / 2;
             using var marker = new Pen(Enabled ? Accent : textColor, LogicalToDeviceUnits(2));

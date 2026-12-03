@@ -93,7 +93,7 @@ internal static class ModuleLayoutTests
         Check(nav.Select(item => item.Text).SequenceEqual(["Přehled", "Knihovna", "Prohlížeč XML", "Mapování", "Vyhledávání", "Analýza", "Úlohy"]),
             "XML navigation order");
         nav[2].PerformClick();
-        Check(nav[2].IsSelected && Descendants(xml).Any(item => item.Visible && item.Text == "Připravovaná funkce"), "XML section selection");
+        Check(nav[2].IsSelected && Descendants(xml).Any(item => item.Visible && item.Name == "ViewerOpenFile"), "XML viewer section selection");
 
         var views = session.Views;
         var headers = views.Select(view => Descendants(view).OfType<ModuleBrandHeader>().Single()).ToArray();

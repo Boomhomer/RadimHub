@@ -80,10 +80,14 @@ static int Map(Stream input,Stream output,byte[] header,long maximum)
         foreach (var path in result.Structure) wire.Write(MappingWire.Path,path);
         using var self=System.Diagnostics.Process.GetCurrentProcess();
         wire.Write(MappingWire.End,new MappingFooter(result.Sha256,result.Bytes,result.Nodes,result.Structure.Count,
-            sink?.Counts??new(0,0,[]),self.PeakWorkingSet64,wire.WritingMs,sink?.SubtreeEvaluationMs??0));
+            sink?.Counts??new(0,0,[]),self.PeakWorkingSet64,wire.WritingMs,sink?.SubtreeEvaluationMs??0)
+        {
+            ValueLengths=request.Mode==MappingMode.Structure ? FooterValueLengths.Of(result) : null
+        });
         output.Flush();
         return 0;
     }
+    catch (MappedValueOverflowException e) {wire.Write(MappingWire.Failure,e.Failure); return 78;}
     catch (XmlProcessingException e) {wire.Write(MappingWire.Failure,e.Code); return 78;}
     catch (InvalidDataException) {return 79;}
 }

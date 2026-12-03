@@ -7,7 +7,7 @@ internal sealed class TasksSection : ExplorerSectionView
 {
     private sealed record Job(Guid Ticket, Guid Feed, UpdateOperation Operation, UpdateState State,
         DateTimeOffset Eligible, string Name, string Stage, long? Bytes, bool CancelRequested);
-    private sealed record Result(Guid Id, string Name, UpdateOperation Operation, UpdateState State, DateTimeOffset? Ended, string? Reason);
+    private sealed record Result(Guid Id, string Name, UpdateOperation Operation, UpdateState State, string Caption, DateTimeOffset? Ended, string? Reason);
     private readonly ExplorerOperations _operations;
     private readonly ExplorerGrid<Job> _pending;
     private readonly ExplorerGrid<Result> _recent;
@@ -34,7 +34,7 @@ internal sealed class TasksSection : ExplorerSectionView
         ExplorerUi.ColumnKeys(_pending,"status","feed","operation","stage","processed");
         _recent = new("RecentUpdateResults", "Dokončené aktualizace", row => row.Id,
         [
-            new("Výsledek", 125, row => FeedText.State(row.State)),
+            new("Výsledek", 190, row => row.Caption),
             new("Feed", 175, row => row.Name),
             new("Operace", 177, row => FeedText.Operation(row.Operation)),
             new("Dokončeno", 146, row => FeedText.Date(row.Ended), row => row.Ended),
@@ -71,7 +71,7 @@ internal sealed class TasksSection : ExplorerSectionView
             _cancelRequested.IntersectWith(tickets);
         }
         _recent.SetRows(recent.Select(item => new Result(item.Attempt.Id, item.FeedName, item.Attempt.Operation,
-            item.Attempt.State, item.Attempt.Ended, FeedText.Diagnostic(item.Attempt.Diagnostic))).ToArray());
+            item.Attempt.State, FeedText.AttemptState(item.Attempt), item.Attempt.Ended, FeedText.Diagnostic(item.Attempt.Diagnostic))).ToArray());
         _pending.SetRows(queue.OrderByDescending(item => item.State == UpdateState.Running).ThenBy(item => item.Eligible).Select(item =>
         {
             bool running = item.State == UpdateState.Running;

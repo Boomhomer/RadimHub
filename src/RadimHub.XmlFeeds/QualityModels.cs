@@ -16,7 +16,7 @@ public enum QualityFieldCoverage { Indexed, Unmapped, Unindexed, DifferentMeanin
 public enum DuplicateKind { WithinFeed, AcrossFeeds }
 public enum QualityDimension { Feed, Rule, Field, Severity, Coverage }
 [Flags]
-public enum QualityValueCoverage { Complete=0, Truncated=1, Omitted=2, Unknown=4, Missing=8, Empty=16 }
+public enum QualityValueCoverage { Complete=0, Truncated=1, Omitted=2, Unknown=4, Missing=8, Empty=16, IndexOmission=32 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record QualityRule(Guid Id,string Name,QualityKind Kind,Guid[] Fields,QualitySeverity Severity=QualitySeverity.Warning,
@@ -58,7 +58,10 @@ public sealed record QualityRequest(FeedScope Scope,Guid[] Identity,QualityRule[
     bool IgnoreCase=false,bool TrimIdentity=false,ComparisonPriceContext? Price=null);
 public sealed record QualitySource(Guid Feed,string Name,SearchOrigin? Origin,IReadOnlyDictionary<Guid,QualityFieldCoverage> Fields,
     bool Searchable,bool Older,bool Candidate,bool Review,long Records=0,bool Exhausted=false,long MissingKey=0,long AmbiguousKey=0,
-    long RepeatedIdentifier=0,long LimitedKey=0);
+    long RepeatedIdentifier=0,long LimitedKey=0)
+{
+    public long OmittedKey { get; init; }
+}
 public sealed record QualitySummary(int Feeds,int ReadFeeds,long Records,int Rules,long Evaluated,long Errors,long Warnings,
     long Information,long Conditional,long Unavailable,long AffectedRecords,long WithinGroups,long CrossGroups,string? InputLimit,string? ResultLimit,
     QualityFindingCounts? Availability=null,bool FindingsLowerBound=false);
@@ -72,12 +75,19 @@ public sealed record QualityAggregate(QualityDimension Dimension,string Key,Guid
 public sealed record QualityQuery(Guid? Feed=null,Guid? Rule=null,QualitySeverity? Severity=null,Guid? Field=null,
     QualityCertainty? Certainty=null,string? Identity=null);
 public sealed record QualityRecord(SearchRecord Record,string Path,long Occurrence,string? Identity,string[] OriginalIdentifiers,
-    QualityValueCoverage IdentifierCoverage=QualityValueCoverage.Complete);
+    QualityValueCoverage IdentifierCoverage=QualityValueCoverage.Complete)
+{
+    public RadimHub.XmlProcessing.IndexedOmission[]? IdentifierOmissions { get; init; }
+}
 public sealed record QualityRecordMember(long Cursor,string FeedName,QualityRecord Record);
 public sealed record QualityFinding(long Cursor,Guid Rule,string RuleName,QualitySeverity Severity,QualityCertainty Certainty,
     Guid Feed,Guid Field,QualityRecord? Record,string? Identity,string Code,string[] Original,string[] Interpreted,long? Group=null,
     string? Expected=null,string[]? Context=null,Guid[]? Fields=null,
-    QualityValueCoverage OriginalCoverage=QualityValueCoverage.Complete,QualityValueCoverage InterpretedCoverage=QualityValueCoverage.Complete);
+    QualityValueCoverage OriginalCoverage=QualityValueCoverage.Complete,QualityValueCoverage InterpretedCoverage=QualityValueCoverage.Complete)
+{
+    public RadimHub.XmlProcessing.IndexedOmission[]? OriginalOmissions { get; init; }
+    public RadimHub.XmlProcessing.IndexedOmission[]? InterpretedOmissions { get; init; }
+}
 public sealed record QualityGroup(long Cursor,Guid? Rule,DuplicateKind Kind,string Identity,Guid? Feed,long Records,int Feeds,bool Complete);
 public sealed record QualityPage<T>(IReadOnlyList<T> Rows,long? Next,long? Available=null);
 

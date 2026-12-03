@@ -39,12 +39,15 @@ internal static class ParameterComparisonRules
                 else
                 {
                     string[] text=request.Raw?parameter.Original:parameter.Interpreted;
-                    ComparisonValueState? state=parameter.Original.Length==0?ComparisonValueState.Missing:
+                    var omitted=IndexedValueEvidence.Select(parameter.Omissions,request.Raw);
+                    ComparisonValueState? state=omitted.Length>0?ComparisonValueState.Omitted:
+                        parameter.Original.Length==0?ComparisonValueState.Missing:
                         parameter.Original.All(string.IsNullOrWhiteSpace)?ComparisonValueState.Empty:
                         mismatch!=null || !request.Raw && parameter.Issues.Length>0?ComparisonValueState.Incomparable:null;
                     if(state is { } invalid)
                         excluded[i]=new(sources[i].Feed,invalid,text,parameter.Original,
-                            mismatch??string.Join(" · ",parameter.Issues),parameter.Unit);
+                            omitted.Length>0?"ValueOmitted":mismatch??string.Join(" · ",parameter.Issues),parameter.Unit)
+                            {Omissions=omitted.Length==0?null:omitted};
                     else
                         values[i]=new([],new()
                         {
@@ -72,12 +75,13 @@ internal static class ParameterComparisonRules
         var collections=sources.Select((source,i)=>
         {
             var items=data[i]?.Parameters;
+            var omitted=items?.SelectMany(p=>IndexedValueEvidence.Select(p.Omissions,request.Raw)).ToArray();
             var state=Coverage(i)??(items==null?ComparisonValueState.Missing:Summarize(comparisons.Select(p=>p.Cells[i].State)));
             return new ComparisonCell(source.Feed,state,ParameterText.Values(items,request.Raw),ParameterText.Values(items,true),
                 data[i]?.ParametersLimited==true?"Limited":legacy[i]?"LegacyParameterCollection":
                 comparisons.Select(p=>p.Cells[i].Diagnostic).FirstOrDefault(d=>!string.IsNullOrEmpty(d)),
                 Conditional:comparisons.Any(p=>p.Cells[i].Conditional))
-                { Parameters=items };
+                { Parameters=items,Omissions=omitted is {Length:>0}?omitted:null };
         }).ToArray();
         return new(field.Id,field.Name,Summarize(comparisons.Select(p=>p.State).Concat(collections.Select(c=>c.State))),
             collections,[],conditional,outside,verified) { Parameters=comparisons.ToArray(),ParametersLimited=limited };
@@ -101,7 +105,7 @@ internal static class ParameterComparisonRules
     private static ComparisonValueState Summarize(IEnumerable<ComparisonValueState> states)
     {
         var present=states.ToHashSet();
-        ComparisonValueState[] priority=[ComparisonValueState.Different,ComparisonValueState.Incomparable,
+        ComparisonValueState[] priority=[ComparisonValueState.Different,ComparisonValueState.Omitted,ComparisonValueState.Incomparable,
             ComparisonValueState.Ambiguous,ComparisonValueState.Unindexed,ComparisonValueState.Unknown,
             ComparisonValueState.Missing,ComparisonValueState.Empty,ComparisonValueState.Equal];
         return priority.FirstOrDefault(present.Contains,ComparisonValueState.Missing);

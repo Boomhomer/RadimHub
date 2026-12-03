@@ -55,6 +55,8 @@ internal sealed partial class MappingEditor
         ]);
         _suggestions.MultiSelect = false;
         var suggestionActions = ExplorerUi.Actions();
+        _acceptConfident.Click += (_, _) => AcceptConfident();
+        suggestionActions.Controls.Add(_acceptConfident);
         Action(suggestionActions, "Přijmout", "MappingAcceptSuggestion", 81, () => ApplySuggestion(false));
         Action(suggestionActions, "Upravit", "MappingEditSuggestion", 71, () => ApplySuggestion(true));
         Action(suggestionActions, "Skrýt návrh", "MappingRejectSuggestion", 93, () =>
@@ -68,34 +70,82 @@ internal sealed partial class MappingEditor
 
     private Control RecordView()
     {
-        var apply = MappingButton("Použít cestu", "MappingUseManual", 108);
-        apply.Click += (_, _) => UseManualPath();
-        var namespaces = MappingButton("Jmenné prostory", "MappingNamespaces", 124);
-        namespaces.Click += (_, _) => EditNamespaces();
-        _manualPath.Dock = DockStyle.Fill;
-        _manualPath.PlaceholderText = "Kanonická cesta nebo /prefix:kořen/prefix:záznam";
-        _manualPath.KeyDown += (_, e) =>
-        {
-            if (e.KeyCode != Keys.Enter) return;
-            e.SuppressKeyPress = true;
-            UseManualPath();
-        };
+        // Záznamová cesta má jedno místo: výběr s počtem záznamů. Ruční zadání a jmenné prostory
+        // jsou méně častá nastavení, proto jsou v nabídce „Další možnosti“.
         _recordOptions.SelectedIndexChanged += (_, _) =>
         {
-            if (!_fillingRecords && _recordOptions.SelectedItem is Option<RecordProposal> option) ChooseRecord(option.Value.Path);
+            if (!_fillingRecords && _recordOptions.SelectedItem is Option<string> option) ChooseRecord(option.Value);
         };
-        var record = new TableLayoutPanel { ColumnCount = 5, RowCount = 1, AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty };
+        var menu = new ContextMenuStrip { Name = "MappingRecordMenu" };
+        menu.Items.Add(new ToolStripMenuItem("Zadat cestu ručně…", null, (_, _) => EnterRecordPath()) { Name = "MappingEnterRecordPath" });
+        menu.Items.Add(new ToolStripMenuItem("Jmenné prostory…", null, (_, _) => EditNamespaces()) { Name = "MappingNamespaces" });
+        var defaults = new ToolStripMenuItem("Nastavit doporučené politiky", null, (_, _) => ApplyOverflowDefaults())
+            { Name = "MappingRecommendOverflow" };
+        menu.Items.Add(defaults);
+        menu.Opening += (_, _) => defaults.Enabled = HasImplicitOverflowDefaults();
+        ExplorerUi.ThemeMenu(menu, _dark);
+        _recordMore.ContextMenuStrip = menu;
+        _recordMore.Click += (_, _) => menu.Show(_recordMore, new Point(0, _recordMore.Height));
+        Disposed += (_, _) => menu.Dispose();
+        var record = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty };
+        record.ColumnStyles.Add(new(SizeType.Absolute, 88));
+        record.ColumnStyles.Add(new(SizeType.Percent, 100));
         record.ColumnStyles.Add(new(SizeType.AutoSize));
-        record.ColumnStyles.Add(new(SizeType.Percent, 42));
-        record.ColumnStyles.Add(new(SizeType.Percent, 58));
-        record.ColumnStyles.Add(new(SizeType.AutoSize));
-        record.ColumnStyles.Add(new(SizeType.AutoSize));
-        record.Controls.Add(ExplorerUi.Label("Záznamová cesta"), 0, 0);
+        record.Controls.Add(ExplorerUi.Label("Záznam"), 0, 0);
         record.Controls.Add(_recordOptions, 1, 0);
-        record.Controls.Add(_manualPath, 2, 0);
-        record.Controls.Add(apply, 3, 0);
-        record.Controls.Add(namespaces, 4, 0);
+        record.Controls.Add(_recordMore, 2, 0);
         return record;
+    }
+
+    private readonly FluentButton _recordMore = MappingButton("Další možnosti ▾", "MappingRecordMore", 128);
+
+    private void EnterRecordPath()
+    {
+        if (!CanEdit) return;
+        using var dialog = ExplorerUi.Dialog(this, "Záznamová cesta", new(620, 210));
+        dialog.Name = "MappingRecordPathDialog";
+        var box = ExplorerUi.TextBox("MappingRecordPath", _paths.ContainsKey(_recordPath) ? DisplayPath(_recordPath) : _recordPath, 16384);
+        box.PlaceholderText = "/katalog/produkt nebo kanonická cesta /Element:…";
+        box.AccessibleName = "Záznamová cesta";
+        box.Dock = DockStyle.Top;
+        var hint = ExplorerUi.Label("Cesta k elementu, který se opakuje pro každý produkt.");
+        hint.MaximumSize = new(570, 0);
+        var actions = ExplorerUi.Actions();
+        string? resolved = null;
+        var apply = MappingButton("Použít", "MappingUseManual", 90, primary: true);
+        apply.Click += (_, _) =>
+        {
+            resolved = ResolveRecordPath(box.Text.Trim(), out var problem);
+            if (resolved != null) dialog.DialogResult = DialogResult.OK;
+            else { box.InvalidInput = true; hint.Text = problem; }
+        };
+        Action(actions, "Zrušit", "MappingRecordPathCancel", 80, () => dialog.DialogResult = DialogResult.Cancel);
+        actions.Controls.Add(apply);
+        dialog.AcceptButton = apply;
+        dialog.Controls.Add(ExplorerUi.Rows((box, false), (hint, false), (new Panel(), true), (actions, false)));
+        ExplorerUi.Theme(dialog, _dark);
+        dialog.ActiveControl = box;
+        if (dialog.ShowDialog(this) == DialogResult.OK && resolved != null) ChooseRecord(resolved);
+    }
+
+    private string? ResolveRecordPath(string path, out string problem)
+    {
+        problem = "";
+        if (!path.StartsWith("/Element:", StringComparison.Ordinal))
+        {
+            var matching = _paths.Values.Where(p => p.Path.Kind == NodeKind.Element &&
+                DisplayPath(p.Path.Canonical) == path).Take(2).ToArray();
+            if (matching.Length != 1)
+            {
+                problem = "Zadejte jednoznačnou cestu podle struktury nebo kanonickou cestu /Element:…";
+                return null;
+            }
+            path = matching[0].Path.Canonical;
+        }
+        bool valid = _structure == null ? path.StartsWith("/Element:", StringComparison.Ordinal) :
+            _paths.TryGetValue(path, out var row) && row.Path.Kind == NodeKind.Element;
+        if (!valid) problem = "Záznamová cesta musí ukazovat na element vybraného snapshotu.";
+        return valid ? path : null;
     }
 
     private Control TargetView(Control viewport)
@@ -171,16 +221,8 @@ internal sealed partial class MappingEditor
     private void FillTreeAndCandidates()
     {
         _rejected.Clear();
-        _fillingRecords = true;
-        _recordOptions.Items.Clear();
-        if (_structure != null)
-        {
-            var options = MappingRules.Propose(_structure.Paths).Take(70).Select(r =>
-                new Option<RecordProposal>(r, $"{DisplayPath(r.Path)} · {_paths[r.Path].Occurrences:N0}× · {r.Confidence:P0}")).ToArray();
-            _recordOptions.Items.AddRange(options);
-            _recordOptions.SelectedIndex = Array.FindIndex(options, r => r.Value.Path == _recordPath);
-        }
-        _fillingRecords = false;
+        _recordProposals = _structure == null ? [] : MappingRules.Propose(_structure.Paths).Take(70).Select(r => r.Path).ToArray();
+        FillRecordOptions();
         _xmlTree.SetDocument(_structure == null ? new Dictionary<string, PathStatistics>() :
             _structure.Paths.ToDictionary(p => p.Path.Canonical, StringComparer.Ordinal),
             SelectedSnapshot is { } snapshot && _structure != null ?
@@ -215,6 +257,7 @@ internal sealed partial class MappingEditor
         _useTreeRecord.Enabled = CanEdit && source is { Path.Kind: NodeKind.Element } &&
             _paths.ContainsKey(source.Path.Canonical);
         _assignNode.Enabled = source != null && CanAssign(source);
+        UpdateConfidentAction();
         _assignNode.AccessibleDescription = _assignNode.Enabled ? "Přiřadí uzel vybranému poli nebo nabídne výběr cíle." :
             "Vyberte element nebo atribut uvnitř záznamové cesty.";
     }
@@ -288,34 +331,31 @@ internal sealed partial class MappingEditor
 
     private static string PrettyCanonical(string path)=>CanonicalDisplay(path);
 
+    private string[] _recordProposals = [];
+
+    /// <summary>Naplní výběr záznamové cesty; zvolená cesta mimo návrhy se v něm objeví také.</summary>
+    private void FillRecordOptions()
+    {
+        _fillingRecords = true;
+        _recordOptions.Items.Clear();
+        var paths = _recordProposals.ToList();
+        if (_recordPath.Length > 0 && !paths.Contains(_recordPath)) paths.Insert(0, _recordPath);
+        var options = paths.Select(path => new Option<string>(path, _paths.TryGetValue(path, out var row)
+            ? $"{DisplayPath(path)} · {row.Occurrences:N0} záznamů" : $"{DisplayPath(path)} · není ve snapshotu")).ToArray();
+        _recordOptions.Items.AddRange(options);
+        _recordOptions.SelectedIndex = Array.FindIndex(options, o => o.Value == _recordPath);
+        _fillingRecords = false;
+    }
+
     private void ShowRecord()
     {
-        _recordInfo.Text = _paths.TryGetValue(_recordPath, out var row)
-            ? $"{row.Occurrences:N0} záznamů"
-            : _recordPath.Length > 0 ? "Zvolená cesta v této struktuře není doložena." : "Zvolte element opakujícího se záznamu.";
+        _recordInfo.Text = _paths.ContainsKey(_recordPath) ? "" :
+            _recordPath.Length > 0 ? "Zvolená záznamová cesta v tomto snapshotu není." : "Zvolte element opakujícího se záznamu.";
+        _recordInfo.Visible = _recordInfo.Text.Length > 0;
         _recordInfo.Tag = _recordPath;
         _xmlTree.SetRecord(_paths.GetValueOrDefault(_recordPath));
         UpdateSourceActions();
-        if (!_manualPath.Focused && _paths.ContainsKey(_recordPath)) _manualPath.Text = DisplayPath(_recordPath);
-    }
-
-    private void UseManualPath()
-    {
-        if (!CanEdit) return;
-        string path = _manualPath.Text.Trim();
-        if (!path.StartsWith("/Element:", StringComparison.Ordinal))
-        {
-            var matching = _paths.Values.Where(p => p.Path.Kind == NodeKind.Element &&
-                DisplayPath(p.Path.Canonical) == path).Take(2).ToArray();
-            if (matching.Length != 1)
-            {
-                _manualPath.InvalidInput = true;
-                _status.Text = "Zadejte jednoznačnou cestu podle struktury nebo kanonickou cestu /Element:…";
-                return;
-            }
-            path = matching[0].Path.Canonical;
-        }
-        ChooseRecord(path);
+        if ((_recordOptions.SelectedItem as Option<string>)?.Value != _recordPath) FillRecordOptions();
     }
 
     private void ChooseRecord(string path)
@@ -323,11 +363,9 @@ internal sealed partial class MappingEditor
         if (!CanEdit) return;
         bool valid = _structure == null ? path.StartsWith("/Element:", StringComparison.Ordinal) :
             _paths.TryGetValue(path, out var row) && row.Path.Kind == NodeKind.Element;
-        _manualPath.InvalidInput = !valid;
         if (!valid) { _status.Text = "Záznamová cesta musí ukazovat na element vybraného snapshotu."; return; }
         if (_recordPath == path) return;
         _recordPath = path;
-        _manualPath.Text = path;
         ShowRecord();
         _rejected.Clear();
         ShowSuggestions();
@@ -493,6 +531,8 @@ internal sealed partial class MappingEditor
         {
             _suggestionStatus.Text = "Pro návrhy vazeb vyberte záznamovou cestu v analyzovaném snapshotu.";
             _suggestions.SetRows([]);
+            _shownSuggestions = [];
+            UpdateConfidentAction();
             return;
         }
         var fields = _schema.Fields.Where(f => !f.Archived && f.Key!="parameters" && !_bindings.ContainsKey(f.Id)).ToArray();
@@ -525,6 +565,53 @@ internal sealed partial class MappingEditor
             .SelectMany(g => g.OrderByDescending(s => s.Score).Take(5)).OrderByDescending(s => s.Score).Take(240).ToArray();
         _suggestionStatus.Text = suggestions.Length == 0 ? "Pro zbývající pole nejsou dostupné návrhy vazeb." : "";
         _suggestions.SetRows(suggestions);
+        _shownSuggestions = suggestions;
+        UpdateConfidentAction();
+    }
+
+    // Jistý návrh: vysoké skóre a žádná podobně silná alternativa pro stejné pole.
+    private const double ConfidentScore = .85, ConfidentMargin = .1;
+    private readonly FluentButton _acceptConfident = MappingButton("Přijmout jisté návrhy", "MappingAcceptConfident", 168);
+    private Suggestion[] _shownSuggestions = [];
+
+    private Suggestion[] ConfidentSuggestions() => _shownSuggestions.GroupBy(s => s.Field.Id)
+        .Select(g => g.OrderByDescending(s => s.Score).ToArray())
+        .Where(g => g[0].Score >= ConfidentScore && (g.Length == 1 || g[0].Score - g[1].Score >= ConfidentMargin))
+        .Select(g => g[0]).Take(Math.Max(0, MappingRules.MaxFields - _bindings.Count)).ToArray();
+
+    private void UpdateConfidentAction()
+    {
+        int count = ConfidentSuggestions().Length;
+        _acceptConfident.Text = count == 0 ? "Přijmout jisté návrhy" : $"Přijmout jisté návrhy ({count})";
+        _acceptConfident.AccessibleName = _acceptConfident.Text;
+        _acceptConfident.Enabled = CanEdit && count > 0;
+    }
+
+    /// <summary>Přijme najednou všechny jisté návrhy. Nejisté zůstanou v seznamu k ručnímu posouzení.</summary>
+    private void AcceptConfident()
+    {
+        if (!CanEdit) return;
+        var picks = ConfidentSuggestions();
+        if (picks.Length == 0) return;
+        var namespaces = new Dictionary<string, string>(_namespaces, StringComparer.Ordinal);
+        var accepted = new List<MappingField>();
+        try
+        {
+            foreach (var suggestion in picks)
+            {
+                var binding = DefaultBinding(suggestion.Field, RelativeSelector(suggestion.Source, namespaces));
+                _ = MappingRules.FieldPaths(new(_recordPath, namespaces, [binding]));
+                accepted.Add(binding);
+            }
+        }
+        catch (Exception error) when (InvalidSyntax(error)) { _status.Text = Error(error); return; }
+        foreach (var binding in accepted) _bindings[binding.FieldId] = binding;
+        _namespaces.Clear();
+        foreach (var (alias, uri) in namespaces) _namespaces.Add(alias, uri);
+        ShowRecord();
+        ShowSuggestions();
+        Changed();
+        _status.Text = $"Přijato {accepted.Count} návrhů: {string.Join(", ", picks.Select(p => p.Field.Name))}. Ověřte je náhledem.";
     }
 
     private static string SourceType(string? type) => type switch

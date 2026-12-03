@@ -232,7 +232,7 @@ internal sealed class UnitRule
                 throw new XmlProcessingException("UnitMissing");
             proof=proof with {SourceUnit=used,Origin=origin};
             string result=PhysicalUnits.Convert(number,Factors[used],target,config.RoundDigits,out bool rounded);
-            MappingRules.Require(result.Length<=field.ValueLimit,"MappedValueLimit");
+            ValueOverLimit.Check(result.Length,field.ValueLimit);
             return (result,proof with {ResultIndex=resultIndex,Rounded=rounded,Issue=problem,IssueAxis=problem==null?null:issueAxis});
         }
         catch(XmlProcessingException error) when(error.Code.StartsWith("Unit",StringComparison.Ordinal))
@@ -301,6 +301,7 @@ internal sealed class UnitRule
             if(operation.Kind is TransformKind.Upper or TransformKind.Lower && SplitSuffix(text.TrimStart()).Suffix is {} suffix)
                 text=MappingRules.TransformText(field,text[..^suffix.Length],operation)+suffix;
             else text=MappingRules.TransformText(field,text,operation);
+            ValueOverLimit.Check(text.Length,field.ValueLimit);
         }
 
         var (magnitude,after)=SplitSuffix(text.Trim());

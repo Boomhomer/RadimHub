@@ -12,7 +12,7 @@ internal static class AuditDialog
             ["Pokus"] = attempt.Id.ToString(),
             ["Požadavek"] = attempt.RequestId?.ToString(),
             ["Operace"] = FeedText.Operation(attempt.Operation),
-            ["Výsledek"] = FeedText.State(attempt.State),
+            ["Výsledek"] = FeedText.AttemptState(attempt),
             ["Diagnostika"] = FeedText.Diagnostic(attempt.Diagnostic),
             ["Diagnostický kód"] = UpdateDiagnostics.SafeCode(attempt.Diagnostic),
             ["Fáze chyby"] = FeedText.Phase(attempt.FailurePhase ?? UpdateDiagnostics.Phase(attempt.Diagnostic)),
@@ -33,6 +33,9 @@ internal static class AuditDialog
                 ? $"Beze změny {changes.Unchanged:N0}, změněno {changes.Modified:N0}, přidáno {changes.Added:N0}, odebráno {changes.Removed:N0}, přesunuto {changes.Moved:N0}"
                 : null,
             ["Problematická pole"] = attempt.Fields?.Length.ToString("N0"),
+            ["Překročení limitu (UTF-16)"] = attempt.Overflow is {Length:>0} overflow
+                ? string.Join(Environment.NewLine, overflow.Select(item => $"{item.FieldId} · {item.Count:N0} · limit {item.Limit:N0} · délka {(item.First?.Partial==true?"nejméně ":"")}{item.Maximum:N0}"))
+                : null,
             ["Úklid"] = FeedText.Diagnostic(attempt.Cleanup),
             ["Kód úklidu"] = UpdateDiagnostics.SafeCode(attempt.Cleanup)
         };

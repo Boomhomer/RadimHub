@@ -8,11 +8,12 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 internal static class MappingPresentation
 {
     public const string StalePreview = "Náhled neodpovídá uloženému konceptu, schématu nebo snapshotu. Ověřte aktuální konfiguraci znovu.";
-    public static void Action(FlowLayoutPanel panel, string label, string name, int width, Action action, bool primary = false)
+    public static FluentButton Action(FlowLayoutPanel panel, string label, string name, int width, Action action, bool primary = false)
     {
         var button = MappingButton(label, name, width, primary);
         button.Click += (_, _) => action();
         panel.Controls.Add(button);
+        return button;
     }
 
     public static FluentButton MappingButton(string label, string name, int width, bool primary = false)
@@ -115,7 +116,8 @@ internal static class MappingPresentation
         "ProductParameterStorageBudget" => "Produktové parametry záznamu přesáhly limit uloženého objemu.",
         "MappingRecordKey" => "Klíč může obsahovat nejvýše osm různých namapovaných polí s jedinou výslednou hodnotou.",
         "MappingRequired" => "Doplňte vazby všech aktivních povinných polí.",
-        "MappingPathsAbsent" => "Některá cesta nebo podmínka ve zvoleném snapshotu chybí.",
+        "MappingOverflowPolicy" => "Při překročení limitu klíčového nebo povinného pole musí indexace zastavit.",
+        "MappingPathsAbsent" => "Záznamová cesta nebo cesta povinného či klíčového pole ve zvoleném snapshotu chybí.",
         "MappingCardinalityConflict" => "Úplná struktura snapshotu dokládá konflikt násobnosti přímé vazby.",
         "MappingPrivateConfiguration" => "Konfigurace obsahuje soukromý jmenný prostor, síťovou adresu nebo souborovou cestu.",
         "MappingPreviewRequired" => "Před potvrzením spusťte úspěšný náhled.",

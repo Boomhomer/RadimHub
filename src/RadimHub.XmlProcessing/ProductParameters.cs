@@ -6,7 +6,11 @@ public sealed record ProductParameter(MappingField Binding, string Unit = "", bo
 /// <summary>Values of one named parameter in a specific record.</summary>
 public sealed record ProductParameterValue(Guid Id, string Name, string Path, Interpretation Type, string Unit,
     string[] Original, string[] Interpreted, string[] Issues, bool SkipEmpty, UnitProvenance[]? UnitValues,
-    string ComparisonKey, UnitTarget? PhysicalTarget);
+    string ComparisonKey, UnitTarget? PhysicalTarget)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IndexedOmission[]? Omissions { get; init; }
+}
 
 public static class ProductParameterLimits
 {

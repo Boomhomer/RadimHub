@@ -53,6 +53,19 @@ internal sealed partial class MappingSection : ExplorerSectionView
         Append(_status);
     }
 
+    private WorkingFeed? _workingFeed;
+    private bool _selectWorking;
+
+    /// <summary>Pracovní feed se v seznamu profilů vybere při další obnově, pokud ho uživatel změnil.</summary>
+    internal void UseWorkingFeed(WorkingFeed? feed, bool apply)
+    {
+        bool rename = !apply && feed is not null && feed.Id == _workingFeed?.Id;
+        _workingFeed = feed;
+        if (rename) return; // přejmenování nemění čekající předvýběr
+        _selectWorking = apply && feed is not null;
+        if (_selectWorking && _feedRows.Any(row => row.Id == feed!.Id)) { _feeds.SelectId(feed!.Id); _selectWorking = false; }
+    }
+
     internal void RefreshData()
     {
         if (!_stopping && _operations.Scheduler != null && _loading.IsCompleted) _loading = LoadSection();
@@ -66,6 +79,11 @@ internal sealed partial class MappingSection : ExplorerSectionView
             if (_stopping || IsDisposed) return;
             _feedRows = data.Item1;
             _feeds.SetRows(_feedRows);
+            if (_selectWorking && _workingFeed is { } working && _feedRows.Any(row => row.Id == working.Id))
+            {
+                _feeds.SelectId(working.Id);
+                _selectWorking = false;
+            }
             if (_feedRows.Length == 0 && _status.Text.Length == 0) _status.Text = "Mapování vyžaduje feed registrovaný v Knihovně.";
             _schema = data.Item2;
             ShowSchema();

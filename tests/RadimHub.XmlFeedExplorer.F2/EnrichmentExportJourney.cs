@@ -120,7 +120,7 @@ public static partial class StartupHook
                 Click(form,"HistoryAccept");
             });
             Click(_screen,"HistoryValueRun");var historyRows=Grid(_screen,"HistoryValueResults");
-            await Until(()=>historyRows.RowCount==1 && Find<Button>(_screen,"HistoryValueOpenMembers").Enabled,"G3 historical pair completed");
+            await Until(()=>historyRows.RowCount==1 && Available(_screen,"HistoryValueOpenMembers"),"G3 historical pair completed");
             historyRows.CurrentCell=historyRows[1,0];Click(_screen,"HistoryValueOpenMembers");var changes=Grid(_screen,"HistoryValueChanges");
             await Until(()=>HasRow(changes,0,"Název") && HasRow(changes,6,"Zdrojová hodnota"),"G3 observed empty to nonempty source cause");
             var stockRow=Select(changes,0,"Skladové množství");changes.ClearSelection();changes.CurrentCell=stockRow.Cells[2];stockRow.Cells[2].Selected=true;

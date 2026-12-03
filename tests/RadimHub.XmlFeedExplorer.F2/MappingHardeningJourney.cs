@@ -28,6 +28,10 @@ public static partial class StartupHook
             Click(_screen, "MappingRefresh");
             await Until(() => HasRow(Grid(_screen, "MappingFeeds"), 2, "Koncepty · 1"), "39-field draft loaded");
             SelectTab(_screen, "MappingTabs", "Sémantické schéma");
+            // Od H3 katalog zakládá výchozí skupiny, importovaná skupina proto nemusí být zobrazená jako první.
+            var schemaGroups = Grid(_screen, "MappingSchemaGroups");
+            await Until(() => HasRow(schemaGroups, 0, group.Name), "imported schema group listed");
+            Select(schemaGroups, 0, group.Name);
             var schema = Grid(_screen, "MappingSchemaFields");
             await Until(() => HasRow(schema, 0, archived.Name), "archived field displayed");
             Select(schema, 0, archived.Name);
@@ -60,9 +64,8 @@ public static partial class StartupHook
                 await Capture(editor, "01-nahled-39-vazeb");
                 var changed = plan with { Fields = [plan.Fields[0] with { Transforms = [new(TransformKind.Trim)] }, ..plan.Fields.Skip(1)] };
                 await Task.Run(() => catalog.SaveEditorDraft(_feed, draft.RevisionId, changed, keys));
-                var approval = Answer("Potvrzení mapování", 6);
+                Check(confirm.Text=="Uložit a indexovat", "verified draft offers one-step save and index");
                 Click(editor, "MappingConfirm");
-                await approval;
                 await Until(() => Descendants(editor).OfType<Label>().Any(l =>
                     l.Text.Contains("Náhled neodpovídá uloženému konceptu")), "backend rejects stale editor proof");
                 Check(catalog.LoadRevision(draft.RevisionId).Confirmed == null && confirm.Text=="Ověřit mapování" && rows.RowCount == 0,
@@ -73,12 +76,10 @@ public static partial class StartupHook
             {
                 await Ready(editor, expectProfile: true);
                 Click(editor, "MappingRunPreview");
-                await Until(() => Find<Button>(editor, "MappingConfirm").Text=="Potvrdit revizi", "new proof for current draft");
-                var approval = Answer("Potvrzení mapování", 6);
-                Click(editor, "MappingConfirm");
-                await approval;
+                await Until(() => Find<Button>(editor, "MappingConfirm").Text=="Uložit a indexovat", "new proof for current draft");
+                Click(editor, "MappingUseWithoutIndex");
                 await Until(() => catalog.LoadRevision(draft.RevisionId).Confirmed != null, "proof confirmed through UI");
-                Check(catalog.GetUpdatePolicy(_feed).Definition.Mode == IndexMode.Structural, "confirmation leaves index policy");
+                await Until(() => catalog.GetUpdatePolicy(_feed).Definition.Mode == IndexMode.Semantic, "saved revision selected for indexing");
                 Click(editor, "MappingCloseEditor");
             });
             Passed.Add("39/128 mapped fields with real preview, ordinal change clears proof, concurrent edit rejected, current proof confirms");

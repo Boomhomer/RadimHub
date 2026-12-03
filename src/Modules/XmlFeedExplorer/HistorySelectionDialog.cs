@@ -27,9 +27,12 @@ internal sealed class HistorySelectionDialog : Form
     private bool loading;
     private string? reason;
     internal HistoryRequest? Selection {get;private set;}
+    /// <summary>Čitelný popis vybrané dvojice podle času získání, např. pro řádek rozsahu.</summary>
+    internal string PairText=>Selection is {} chosen?$"{Acquired(chosen.Before)} → {Acquired(chosen.After)}":"";
+    private string Acquired(Guid id)=>generations.FirstOrDefault(g=>g.Id==id) is {} g?When(g.Acquired):HistorySection.Short(id);
 
     internal HistorySelectionDialog(ExplorerOperations operations,Control owner,FeedLibrary library,SemanticSchema schema,
-        HistoryPreferences? prefs,HistoryRequest? last,bool dark,CancellationToken token,bool values=false)
+        HistoryPreferences? prefs,HistoryRequest? last,bool dark,CancellationToken token,bool values=false,Guid? workingFeed=null)
     {
         this.operations=operations;
         closing=CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -38,7 +41,7 @@ internal sealed class HistorySelectionDialog : Form
         Font=owner.Font;
         AutoScaleDimensions=new(96,96);AutoScaleMode=AutoScaleMode.Dpi;
         ExplorerUi.FitDialog(this,owner,new(850,585));
-        feed=Options("HistoryFeed","Feed",library.Feeds,library.Feeds.FirstOrDefault(f=>f.Id==prefs?.Feed)??library.Feeds.First(),f=>f.Name);
+        feed=Options("HistoryFeed","Feed",library.Feeds,library.Feeds.FirstOrDefault(f=>f.Id==(prefs?.Feed??workingFeed))??library.Feeds.First(),f=>f.Name);
         before=ExplorerUi.Choice("HistoryBefore","Výchozí generace");
         after=ExplorerUi.Choice("HistoryAfter","Cílová generace");
         foreach(var box in new[]{feed,before,after}) {box.Dock=DockStyle.Fill;box.Margin=new(5,0,0,3);}
@@ -60,7 +63,7 @@ internal sealed class HistorySelectionDialog : Form
         inventory=new("HistoryGenerations","Indexové generace",g=>g.Id,
             [new("Akvizice",130,g=>When(g.Acquired),g=>g.Acquired),new("Indexace",130,g=>When(g.Index.Created),g=>g.Index.Created),
              new("Aktivace",130,g=>When(g.Index.Activated),g=>g.Index.Activated),new("Stav",136,g=>Kind(g.Kind)),
-             new("Režim",85,g=>g.Index.Definition.Mode.ToString()),
+             new("Režim",85,g=>FeedText.Index(g.Index.Definition.Mode)),
              new("Záznamy",78,g=>g.Index.Completed==null?"—":g.Index.Records.ToString("N0"),g=>g.Index.Records),
              new("Generace",91,g=>HistorySection.Short(g.Id)),
              new("Revize",91,g=>g.Index.Identity.RevisionId is Guid revision?HistorySection.Short(revision):"—"),
@@ -220,5 +223,5 @@ internal sealed class HistorySelectionDialog : Form
         HistoryGenerationKind.Active=>"Aktivní",HistoryGenerationKind.Historical=>"Dříve aktivovaná",HistoryGenerationKind.Candidate=>"Kandidát",
         HistoryGenerationKind.Review=>"Review",HistoryGenerationKind.Deleted=>"Odstraněná",_=>"Nedostupná"
     };
-    private static string Description(HistoryGeneration g)=>$"{When(g.Acquired)}  ·  {Kind(g.Kind)}  ·  {g.Index.Definition.Mode}  ·  {g.Index.Records:N0} záznamů  ·  {g.Id.ToString()[..8]}";
+    private static string Description(HistoryGeneration g)=>$"{When(g.Acquired)}  ·  {Kind(g.Kind)}  ·  {FeedText.Index(g.Index.Definition.Mode)}  ·  {g.Index.Records:N0} záznamů  ·  {g.Id.ToString()[..8]}";
 }

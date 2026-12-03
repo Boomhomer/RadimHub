@@ -12,9 +12,15 @@ public sealed class MappingSink : IXmlEventSink
     private sealed class Element(NodeAddress address)
     {
         internal readonly NodeAddress Address=address;
-        internal readonly Dictionary<XName,string> Attributes=[];
-        internal readonly List<(int Index,StringBuilder Text)> Captures=[];
+        internal readonly Dictionary<XName,SourceValue> Attributes=[];
+        internal readonly List<(int Index,ValueCapture Value)> Captures=[];
         internal bool Started;
+    }
+    private sealed class ValueCapture
+    {
+        internal StringBuilder? Text=new();
+        internal long Length;
+        internal SourceValue Finish() => new(Text?.ToString(),Length);
     }
     private sealed record Token(NodeKind Kind,XName? Name,string? Value,bool Close=false);
     private readonly List<Token> tape=[];
@@ -22,21 +28,23 @@ public sealed class MappingSink : IXmlEventSink
     private readonly MappingRequest request;
     private readonly Action<MappedRecord> emit;
     private readonly MappingRules.Selector[] selectors;
-    private readonly HashSet<XName> interesting=[];
+    private readonly Dictionary<XName,int> attributeLimits=[];
     private readonly XmlNamespaceManager namespaces=new(new NameTable());
     private readonly Dictionary<(Guid,string),long> issues=[];
     private readonly Dictionary<(Guid,string),long> parameterIssues=[];
     private readonly Dictionary<Guid,ProductParameter> parameters;
     private readonly bool fallback;
-    private readonly List<string>[] values;
+    private readonly List<SourceValue>[] values;
     private readonly List<XObject>?[] unitNodes;
     private readonly XPathExpression?[] expressions;
+    private readonly OverflowTotals overflow=new();
     private long records,emitted;
     private long subtreeTicks;
     public double SubtreeEvaluationMs=>subtreeTicks*1000d/Stopwatch.Frequency;
     private int budget,recordUnits;
     private NodeKind currentKind;
-    private StringBuilder? attribute;
+    private ValueCapture? attribute;
+    private int attributeLimit;
     private bool active;
 
     public MappingSink(MappingRequest request,Action<MappedRecord> emit)
@@ -47,14 +55,19 @@ public sealed class MappingSink : IXmlEventSink
         selectors=MappingRules.Compile(request.Plan!);
         parameters=request.Plan!.Fields.SelectMany(f=>f.Parameters??[]).ToDictionary(p=>p.Binding.FieldId);
         foreach (var (prefix,uri) in request.Plan!.Namespaces) namespaces.AddNamespace(prefix,uri);
-        foreach (var step in selectors.SelectMany(s=>s.Steps))
+        foreach (var selector in selectors)
         {
-            if (step.Filter!=null) interesting.Add(step.Filter);
-            if (step.Attribute) interesting.Add(step.Name);
+            foreach (var step in selector.Steps)
+            {
+                if (step.AttributeFilter && step.Filter is { } filter)
+                    attributeLimits[filter]=Math.Max(attributeLimits.GetValueOrDefault(filter),step.Literal?.Length??0);
+                if (step.Attribute)
+                    attributeLimits[step.Name]=Math.Max(attributeLimits.GetValueOrDefault(step.Name),selector.Field.ValueLimit);
+            }
         }
         expressions=selectors.Select(s=>s.Fallback?XPathExpression.Compile(s.Field.Selector,namespaces):null).ToArray();
         fallback=selectors.Any(s=>s.Fallback);
-        values=selectors.Select(_=>new List<string>()).ToArray();
+        values=selectors.Select(_=>new List<SourceValue>()).ToArray();
         unitNodes=selectors.Select(s=>s.Units!=null && s.Fallback?new List<XObject>():null).ToArray();
     }
 
@@ -92,7 +105,11 @@ public sealed class MappingSink : IXmlEventSink
         {
             var name=XName.Get(node.Path.LocalName,node.Path.NamespaceUri);
             if (fallback) Charge(96+2*(node.Path.LocalName.Length+node.Path.NamespaceUri.Length));
-            if (fallback || interesting.Contains(name)) attribute=new();
+            if (fallback || attributeLimits.ContainsKey(name))
+            {
+                attribute=new();
+                attributeLimit=fallback?65536:attributeLimits.GetValueOrDefault(name);
+            }
         }
         else if (currentKind!=NodeKind.Namespace) Start();
     }
@@ -115,7 +132,7 @@ public sealed class MappingSink : IXmlEventSink
                 var step=steps[j];
                 var element=stack[j+1];
                 if (element.Address.Path.LocalName!=step.Name.LocalName || element.Address.Path.NamespaceUri!=step.Name.NamespaceName ||
-                    (step.Filter!=null && (!element.Attributes.TryGetValue(step.Filter,out var value) || value!=step.Literal)))
+                    (step.Filter!=null && (!element.Attributes.TryGetValue(step.Filter,out var value) || value.Text!=step.Literal)))
                 {match=false;break;}
             }
             if (!match) continue;
@@ -123,7 +140,11 @@ public sealed class MappingSink : IXmlEventSink
             {
                 if (frame.Attributes.TryGetValue(steps[^1].Name,out var value)) Add(i,value);
             }
-            else frame.Captures.Add((i,new()));
+            else
+            {
+                MappingRules.Require(values[i].Count<selector.Field.CountLimit,"MappedFieldLimit");
+                frame.Captures.Add((i,new()));
+            }
         }
     }
 
@@ -132,9 +153,12 @@ public sealed class MappingSink : IXmlEventSink
         if (!active) return;
         if (currentKind==NodeKind.Attribute && attribute!=null)
         {
-            if (fallback) Charge(2*text.Length);
-            MappingRules.Require(text.Length<=65536-attribute.Length,"MappedAttributeLimit");
-            attribute.Append(text);
+            int length=ValueLength.OfChunk(text);
+            if (fallback) Charge(2*length);
+            attribute.Length+=length;
+            MappingRules.Require(attribute.Length<=65536,"MappedAttributeLimit");
+            if (attribute.Length>attributeLimit) attribute.Text=null;
+            else attribute.Text?.Append(text);
         }
         if (currentKind is not (NodeKind.Text or NodeKind.Whitespace or NodeKind.CData)) return;
         if (fallback)
@@ -143,21 +167,44 @@ public sealed class MappingSink : IXmlEventSink
             tape.Add(new(currentKind,null,text.ToString()));
         }
         for (int i=0;i<stack.Count;i++)
-            foreach (var (index,buffer) in stack[i].Captures)
+            foreach (var (index,capture) in stack[i].Captures)
             {
                 var field=selectors[index].Field;
                 if (i!=stack.Count-1 && field.Text!=TextMode.StringValue) continue;
-                MappingRules.Require(text.Length<=field.ValueLimit-buffer.Length,"MappedValueLimit");
-                Retain(text.Length);
-                buffer.Append(text);
+                Capture(index,capture,text);
             }
     }
 
-    private void Add(int index,string value,bool charged=false)
+    private void Capture(int index,ValueCapture capture,ReadOnlySpan<char> text)
+    {
+        int length=ValueLength.OfChunk(text);
+        capture.Length+=length;
+        if (capture.Text is not { } buffer) return;
+        if (capture.Length>selectors[index].Field.ValueLimit)
+        {
+            CheckSourceLimit(index,capture.Length,partial:true);
+            recordUnits-=buffer.Length;
+            capture.Text=null;
+            return;
+        }
+        Retain(length);
+        buffer.Append(text);
+    }
+
+    private void CheckSourceLimit(int index,long length,bool partial=false)
+    {
+        var field=selectors[index].Field;
+        if (length>field.ValueLimit && field.Overflow!=OverflowPolicy.Omit)
+            throw new MappedValueOverflowException(new(field.FieldId,records,values[index].Count,OverflowStage.Source,length,partial));
+    }
+
+    private void Add(int index,SourceValue value,bool charged=false)
     {
         var f=selectors[index].Field;
-        MappingRules.Require(value.Length<=f.ValueLimit && values[index].Count<f.CountLimit,"MappedFieldLimit");
-        Retain(16+(charged?0:value.Length));
+        MappingRules.Require(values[index].Count<f.CountLimit,"MappedFieldLimit");
+        CheckSourceLimit(index,value.Length);
+        if (value.Length>f.ValueLimit) value=value with {Text=null};
+        Retain(16+(charged?0:value.Text?.Length??0));
         values[index].Add(value);
     }
 
@@ -167,14 +214,14 @@ public sealed class MappingSink : IXmlEventSink
         if (node.Path.Kind==NodeKind.Attribute && attribute!=null)
         {
             var name=XName.Get(node.Path.LocalName,node.Path.NamespaceUri);
-            string value=attribute.ToString();
-            if (interesting.Contains(name)) stack[^1].Attributes.Add(name,value);
-            if (fallback) tape.Add(new(NodeKind.Attribute,name,value));
+            var value=attribute.Finish();
+            if (attributeLimits.ContainsKey(name)) stack[^1].Attributes.Add(name,value);
+            if (fallback) tape.Add(new(NodeKind.Attribute,name,value.Text));
             attribute=null;
         }
         if (node.Path.Kind!=NodeKind.Element) return;
         Start();
-        foreach (var (index,buffer) in stack[^1].Captures) Add(index,buffer.ToString(),true);
+        foreach (var (index,capture) in stack[^1].Captures) Add(index,capture.Finish(),true);
         stack.RemoveAt(stack.Count-1);
         if (fallback) {Charge(32); tape.Add(new(NodeKind.Element,null,null,true));}
         if (stack.Count!=0) return;
@@ -188,10 +235,8 @@ public sealed class MappingSink : IXmlEventSink
         var fields=new FieldValues[selectors.Length];
         for (int i=0;i<fields.Length;i++)
         {
-            fields[i]=selectors[i].Units!=null
-                ?MappingRules.InterpretUnits(selectors[i],values[i],unitNodes[i],record)
-                :MappingRules.Interpret(selectors[i].Field,values[i],selectors[i].SkipEmpty);
-            foreach (var v in fields[i].Interpreted) Retain(v.Length);
+            fields[i]=MappingRules.Interpret(selectors[i],values[i],unitNodes[i],record,node.Occurrence,Retain);
+            overflow.Add(fields[i]);
             if(fields[i].UnitValues is { } proofs)
                 foreach(var proof in proofs)
                     Retain(160+(proof.Component?.Length??0)+proof.Declared.Sum(s=>s.Length+8)+
@@ -248,10 +293,21 @@ public sealed class MappingSink : IXmlEventSink
             var nodes=nav.Select(expressions[i]!);
             while (nodes.MoveNext())
             {
-                string value=nodes.Current!.UnderlyingObject is XElement e && selectors[i].Field.Text==TextMode.Direct ?
-                    string.Concat(e.Nodes().OfType<XText>().Select(t=>t.Value)) : nodes.Current.Value;
-                Add(i,value);
-                if(unitNodes[i] is { } contexts) contexts.Add((XObject)nodes.Current.UnderlyingObject!);
+                MappingRules.Require(values[i].Count<selectors[i].Field.CountLimit,"MappedFieldLimit");
+                var match=(XObject)nodes.Current!.UnderlyingObject!;
+                if (match is XElement element)
+                {
+                    var capture=new ValueCapture();
+                    var parts=selectors[i].Field.Text==TextMode.Direct?element.Nodes():element.DescendantNodes();
+                    foreach (var part in parts.OfType<XText>()) Capture(i,capture,part.Value);
+                    Add(i,capture.Finish(),true);
+                }
+                else
+                {
+                    string value=((XAttribute)match).Value;
+                    Add(i,new(value,ValueLength.Of(value)));
+                }
+                unitNodes[i]?.Add(match);
             }
         }
         return root!;
@@ -259,6 +315,7 @@ public sealed class MappingSink : IXmlEventSink
 
     public MappingCounts Counts => new(records,emitted,issues.Select(p=>new FieldIssue(p.Key.Item1,p.Key.Item2,p.Value)).ToArray())
     {
-        ParameterIssues=parameterIssues.Count==0?null:parameterIssues.Select(p=>new FieldIssue(p.Key.Item1,p.Key.Item2,p.Value)).ToArray()
+        ParameterIssues=parameterIssues.Count==0?null:parameterIssues.Select(p=>new FieldIssue(p.Key.Item1,p.Key.Item2,p.Value)).ToArray(),
+        Overflow=overflow.Summarize()
     };
 }

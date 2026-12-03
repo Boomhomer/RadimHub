@@ -6,12 +6,16 @@ using RadimHub.Modules.Kalendar.Data;
 internal static partial class Program
 {
     private static int _passed, _failed;
+    private static string[] _only = [];
 
     [STAThread]
     private static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
         if (args is ["--storage-writer-child", var root]) return StorageTests.WriterChild(root);
+        // --only "část názvu|další": spustí jen testy, jejichž název obsahuje některou část.
+        int only = Array.IndexOf(args, "--only");
+        if (only >= 0) _only = args[only + 1].Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (args.Contains("--restore"))
         {
             // SPB-07B: záloha a obnova Kalendáře včetně zmrazení skutečného editoru.
@@ -26,7 +30,8 @@ internal static partial class Program
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             ApplicationConfiguration.Initialize();
             int index = Array.IndexOf(args, "--screenshots");
-            UiTests.Register(Run, index >= 0 ? args[index + 1] : null);
+            // Skutečnou schránku Windows testy použijí jen s výslovným přepínačem --clipboard.
+            UiTests.Register(Run, index >= 0 ? args[index + 1] : null, args.Contains("--clipboard"));
         }
         else DataTests.Register(Run);
         Console.WriteLine($"RESULT: {_passed} passed, {_failed} failed");
@@ -35,6 +40,7 @@ internal static partial class Program
 
     private static void Run(string name, Action action)
     {
+        if (_only.Length > 0 && !_only.Any(part => name.Contains(part, StringComparison.OrdinalIgnoreCase))) return;
         try { action(); _passed++; Console.WriteLine("PASS: " + name); }
         catch (Exception exception) { _failed++; Console.WriteLine("FAIL: " + name + "\n" + exception); }
     }

@@ -10,9 +10,13 @@ public enum IndexMode { Structural, Selective, Semantic, Full }
 public sealed record IndexRequest(string Hash, IndexMode Mode, string? RecordPath, string[] Paths,
     MappingPlan? Plan, long OutputBytes, long Frames, long Records, long Values, Guid[]? Fields=null)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid[]? KeyFields { get; init; }
+
     public void Validate()
     {
-        MappingRules.Validate(new(Hash, Plan == null ? MappingMode.Structure : MappingMode.Extract, Plan));
+        MappingRules.Validate(new MappingRequest(Hash, Plan == null ? MappingMode.Structure : MappingMode.Extract, Plan)
+            { KeyFields=KeyFields });
         MappingRules.Require(Enum.IsDefined(Mode) && (Mode == IndexMode.Semantic) == (Plan != null) &&
             (Plan == null || Plan.RecordPath == RecordPath) &&
             (Fields==null || Plan!=null && Fields.Length is >0 and <=MappingRules.MaxFields && Fields.Distinct().Count()==Fields.Length &&
@@ -42,7 +46,14 @@ public sealed class IndexMappingException(FieldIssue[] issues) : XmlProcessingEx
 }
 
 public sealed record IndexFooter(string Hash,long Bytes,long Nodes,int Paths,long Records,long Values,long WorkerPeakBytes,
-    double ExtractionMs,double WritingMs);
+    double ExtractionMs,double WritingMs)
+{
+    /// <summary>Největší délky hodnot ve stejném pořadí jako zprávy Statistics; host je ukládá ke snapshotu.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public FooterValueLengths? ValueLengths {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public OverflowSummary[]? Overflow {get;init;}
+}
 
 public sealed class IndexExtraction : IXmlEventSink
 {
@@ -98,11 +109,12 @@ public sealed class IndexExtraction : IXmlEventSink
     private readonly byte[]? parameterConfiguration;
     private readonly Stack<(NodeAddress Node, Record? Owner,bool Root)> elements=new();
     private readonly MappingSink? mapping;
+    private readonly OverflowTotals overflow=new();
     private readonly StringBuilder leaf=new();
     private FieldValues[] mapped=[];
     private bool indexLeaf,detailClipped;
     private int valuePath;
-    private long records,values;
+    private long records,values,omissions;
 
     public IndexExtraction(IndexRequest request,MappingWire wire)
     {
@@ -118,7 +130,8 @@ public sealed class IndexExtraction : IXmlEventSink
             }));
         this.wire=wire;
         selected=request.Paths.ToHashSet(StringComparer.Ordinal);
-        if (request.Plan != null) mapping=new(new(request.Hash,MappingMode.Extract,request.Plan),r=>mapped=r.Fields);
+        if (request.Plan != null) mapping=new(new MappingRequest(request.Hash,MappingMode.Extract,request.Plan)
+            { KeyFields=request.KeyFields },r=>mapped=r.Fields);
     }
 
     public void Begin(NodeAddress node)
@@ -209,7 +222,12 @@ public sealed class IndexExtraction : IXmlEventSink
             throw new IndexMappingException(mapped.SelectMany(f=>f.Issues.Select(reason=>new FieldIssue(f.FieldId,reason,1))).ToArray());
         if (enabledFields!=null) mapped=mapped.Where(f=>enabledFields.Contains(f.FieldId)).ToArray();
         long count=owner.Values.Count+mapped.Sum(CountIndexValues);
-        MappingRules.Require(records<request.Records && count<=request.Values-values,"IndexCountLimit");
+        foreach (var field in mapped)
+        {
+            overflow.Add(field);
+            omissions+=CountOmittedValues(field);
+        }
+        MappingRules.Require(records<request.Records && count<=request.Values-values-omissions,"IndexCountLimit");
         records++;
         values+=count;
         if(mapped.Length>0) owner.Digest.AppendData(MappingWire.Encode(mapped));
@@ -224,6 +242,9 @@ public sealed class IndexExtraction : IXmlEventSink
     public static long CountIndexValues(FieldValues field)=>field.Parameters is { } parameters
         ? parameters.Sum(p=>p.Original.Length==0?0L:2L+p.Original.Length+p.Interpreted.Length)
         : (long)field.Original.Length+field.Interpreted.Length;
+
+    public static int CountOmittedValues(FieldValues field)=>field.Parameters is { } parameters
+        ? parameters.Sum(CountOmittedValues) : field.Omitted?.Length??0;
 
     public static void Run(Stream input,Stream output,long maximum,IndexRequest request)
     {
@@ -241,9 +262,13 @@ public sealed class IndexExtraction : IXmlEventSink
             foreach (var path in result.Structure) wire.Write(MappingWire.Statistics,path);
             using var self=Process.GetCurrentProcess();
             wire.Write(MappingWire.End,new IndexFooter(result.Sha256,result.Bytes,result.Nodes,result.Structure.Count,
-                sink.records,sink.values,self.PeakWorkingSet64,watch.Elapsed.TotalMilliseconds,wire.WritingMs));
+                sink.records,sink.values,self.PeakWorkingSet64,watch.Elapsed.TotalMilliseconds,wire.WritingMs)
+            {
+                ValueLengths=FooterValueLengths.Of(result), Overflow=sink.overflow.Summarize()
+            });
         }
         catch(IndexMappingException e) {wire.Write(MappingWire.Failure,e.FieldIssues);throw;}
+        catch(MappedValueOverflowException e) {wire.Write(MappingWire.Failure,e.Failure);throw;}
         catch(XmlProcessingException e) {wire.Write(MappingWire.Failure,e.Code);throw;}
         finally {output.Flush();}
     }

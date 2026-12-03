@@ -27,22 +27,45 @@ public static class ExportSources
                     yield return new(row.Ordinal.ToString(),values,row.Limited?"IncompleteRecord":null);}await Task.Yield();}}
     }
 
-    public static ExportSource Search(IndexSearch session,string text,SearchOptions options)
+    public static ExportSource Search(IndexSearch session,string text,SearchOptions options,Guid[]? projectedFields=null)
     {
         return new("search","Shody vyhledávání",[new("value","Nalezená hodnota"),new("feed","Feed"),new("generation","Generace"),
             new("record","Záznam",ExportCellType.Number),new("path","XML cesta")],Read,
-            Diagnostic:"Dostupné shody v připnutých indexech; nejvýše "+options.Maximum+" shod. Nejde o úplný sortiment.");
+            Diagnostic:"Dostupné shody v připnutých indexech; nejvýše "+options.Maximum+" shod. Nejde o úplný sortiment."+
+                (session.HasOmissions?" MappedValuesOmitted.":""));
         async IAsyncEnumerable<ExportRecord> Read([EnumeratorCancellation]CancellationToken ct)
-        {var cursor=session.Query(text,options with {PageSize=64});do {foreach(var h in cursor.Next(ct))yield return new(h.ValueId.ToString(),
-                new Dictionary<string,ExportValue>{["value"]=new(h.Value),["feed"]=new(h.Identity.FeedId.ToString()),["generation"]=new(h.Identity.GenerationId.ToString()),
-                    ["record"]=new(h.Ordinal.ToString(),ExportCellType.Number),["path"]=new(h.Path)},h.ValueOmitted || h.PathOmitted?"IncompleteHit":null);
-                await Task.Yield();}while(!cursor.IsComplete);}
+        {
+            var cursor=session.Query(text,options with {PageSize=64});
+            do
+            {
+                var hits=cursor.Next(ct);
+                var omissions=session.ValueOmissions(hits.Select(h=>new SearchRecord(h.Identity,h.Ordinal)).Distinct().ToArray(),
+                    includeParameterPaths:true,ct).ToLookup(o=>o.Record);
+                foreach(var h in hits)
+                {
+                    var fields=omissions[new(h.Identity,h.Ordinal)];
+                    var matched=fields.Where(f=>f.Owner==h.Field && (f.Field==f.Owner || !h.PathOmitted && f.ParameterPath==h.Path))
+                        .SelectMany(f=>IndexedValueEvidence.Select(f.Evidence,!session.SearchesInterpreted)).ToArray();
+                    var diagnostics=fields.Where(f=>projectedFields?.Contains(f.Owner)==true).Select(f=>
+                        $"Field={f.Field}: {IndexedValueEvidence.Diagnostic(f.Evidence)}");
+                    yield return new(h.ValueId.ToString(),new Dictionary<string,ExportValue>
+                    {
+                        ["value"]=new(h.ValueOmitted?null:h.Value) {Omissions=matched},
+                        ["feed"]=new(h.Identity.FeedId.ToString()),["generation"]=new(h.Identity.GenerationId.ToString()),
+                        ["record"]=new(h.Ordinal.ToString(),ExportCellType.Number),["path"]=new(h.PathOmitted?null:h.Path)
+                    },string.Join("; ",diagnostics.Prepend(h.ValueOmitted || h.PathOmitted?"IncompleteHit":null).OfType<string>()));
+                }
+                await Task.Yield();
+            }while(!cursor.IsComplete);
+        }
     }
 
     public static ExportSource Duplicates(QualitySession session,DuplicateKind kind,Guid? feed=null,string? identity=null,Guid? rule=null)
     {
+        long omittedKeys=session.Sources.Where(s=>feed==null || s.Feed==feed).Sum(s=>s.OmittedKey);
+        string? scope=session.Summary.InputLimit!=null || session.Summary.ResultLimit!=null?"Neúplná analytická relace":null;
         return new("duplicates","Duplicity",[new("identity","Identita"),new("records","Záznamů",ExportCellType.Number),new("feeds","Feedů",ExportCellType.Number)],Read,
-            Diagnostic:session.Summary.InputLimit!=null || session.Summary.ResultLimit!=null?"Neúplná analytická relace":null);
+            Diagnostic:omittedKeys==0?scope:string.Join("; ",new[]{scope,$"OmittedIdentityKeys={omittedKeys}"}.OfType<string>()));
         async IAsyncEnumerable<ExportRecord> Read([EnumeratorCancellation]CancellationToken ct)
         {long after=0;while(true){var page=session.Groups(kind,feed,identity,after,64,ct,rule);foreach(var row in page.Rows)yield return new(row.Cursor.ToString(),
                 new Dictionary<string,ExportValue>{["identity"]=new(row.Identity),["records"]=new(row.Records.ToString(),ExportCellType.Number),
@@ -111,7 +134,8 @@ public static class ExportSources
                         {
                             Parameters=source?.Cell.Parameters?.Select(p=>new ExportParameter(p,source.Record)).ToArray() ??
                                 (cell.Contributors?.Any(c=>c.Cell.Parameters!=null)==true ? cell.Contributors.SelectMany(c=>
-                                    (c.Cell.Parameters??[]).Select(p=>new ExportParameter(p,c.Record))).ToArray() : null)
+                                    (c.Cell.Parameters??[]).Select(p=>new ExportParameter(p,c.Record))).ToArray() : null),
+                            Omissions=cell.Omissions,Indexed=cell.State is ComparisonValueState.Missing or ComparisonValueState.Empty
                         };
                         if(spec.InputMode==EnrichmentInputMode.Compare && cell.Input!=null)
                             values[cell.Field.ToString()]=values[cell.Field.ToString()] with {Diagnostic=diagnostic+"; Input="+cell.Input+
@@ -137,7 +161,8 @@ public static class ExportSources
                 foreach(var row in page.Rows)yield return new(row.Cursor,new Dictionary<string,ExportValue>
                 { ["identity"]=new(row.Identity),["name"]=new(row.Name),["feeds"]=new(row.Feeds.ToString(),ExportCellType.Number),
                     ["records"]=new(row.Records.ToString(),ExportCellType.Number),["differences"]=new(row.Differences.ToString(),ExportCellType.Number),["price"]=new(row.Price) },
-                    (row.Incomplete?"Incomplete; ":"")+(row.Conditional?"Conditional; ":"")+(row.Ambiguous?"Ambiguous":""));
+                    (row.Incomplete?"Incomplete; ":"")+(row.Conditional?"Conditional; ":"")+(row.Ambiguous?"Ambiguous; ":"")+
+                    (row.OmittedValues>0?FormattableString.Invariant($"ValueOmitted={row.OmittedValues}"):""));
                 after=page.Next;await Task.Yield();
             }while(after!=null);
         }
@@ -182,14 +207,17 @@ public static class ExportSources
 
     private static ExportValue HistorySide(HistoryValueSide side)=>new(null,Values:side.Interpreted,Original:side.Original,
         Diagnostic:HistorySideDiagnostic(side,false),Provenance:JsonSerializer.Serialize(side),OriginalDiagnostic:HistorySideDiagnostic(side,true))
-        { Parameters=side.Cell.Parameters?.Select(p=>new ExportParameter(p,side.Record)).ToArray() };
+        { Parameters=side.Cell.Parameters?.Select(p=>new ExportParameter(p,side.Record)).ToArray(),
+            Omissions=side.Omissions,OriginalOmissions=IndexedValueEvidence.Select(side.Omissions,true),
+            Indexed=side.Coverage==QualityFieldCoverage.Indexed && side.Record!=null &&
+                side.Cell.State is ComparisonValueState.Missing or ComparisonValueState.Empty };
 
     private static string HistorySideDiagnostic(HistoryValueSide side,bool raw)
     {
         var coverage=raw?side.OriginalCoverage:side.InterpretedCoverage;
         var values=raw?side.Original:side.Interpreted;
         if(side.Coverage!=QualityFieldCoverage.Indexed || side.Record==null) coverage|=QualityValueCoverage.Unknown;
-        else if((coverage&(QualityValueCoverage.Truncated|QualityValueCoverage.Omitted|QualityValueCoverage.Unknown))==0)
+        else if((coverage&(QualityValueCoverage.Truncated|QualityValueCoverage.Omitted|QualityValueCoverage.Unknown|QualityValueCoverage.IndexOmission))==0)
         {
             if(values.Length==0) coverage|=QualityValueCoverage.Missing;
             else if(values.Any(string.IsNullOrEmpty)) coverage|=QualityValueCoverage.Empty;
@@ -231,8 +259,9 @@ public static class ExportSources
         {
             long after=0;while(true){var page=session.Findings(query,after,64,ct);foreach(var row in page.Rows)
                 yield return new(row.Cursor.ToString(),new Dictionary<string,ExportValue>{["identity"]=new(row.Identity),["rule"]=new(row.RuleName),
-                    ["certainty"]=new(row.Certainty.ToString()),["original"]=new(null,Values:row.Original,Diagnostic:row.OriginalCoverage.ToString()),
-                    ["interpreted"]=new(null,Values:row.Interpreted,Diagnostic:row.InterpretedCoverage.ToString())},
+                    ["certainty"]=new(row.Certainty.ToString()),["original"]=new(null,Values:row.Original,Diagnostic:row.OriginalCoverage.ToString())
+                        {Omissions=row.OriginalOmissions},
+                    ["interpreted"]=new(null,Values:row.Interpreted,Diagnostic:row.InterpretedCoverage.ToString()) {Omissions=row.InterpretedOmissions}},
                     row.Certainty.ToString());if(page.Next==null)break;after=page.Next.Value;await Task.Yield();}
         }
     }

@@ -13,6 +13,14 @@ internal sealed partial class SearchSection
     private HashSet<string>? _preferredColumns;
     private Guid? _restoreField;
 
+    /// <summary>Změněný pracovní feed předvyplní rozsah hledání; „Všechny feedy“ vrátí celý katalog.</summary>
+    internal void UseWorkingFeed(WorkingFeed? feed, bool apply)
+    {
+        if (!apply) return;
+        _scope = feed is { } chosen ? new(Feeds: [chosen.Id]) : new(All: true);
+        InputsChanged(); UpdateScope();
+    }
+
     public SearchPreferences Preferences() => new(Value<MatchMode>(_mode),_scope.All,_scope.Feeds??[],_scope.Groups??[],
         SelectedTarget.Field??_restoreField,ColumnKeys(),_split.Preference.HideSecond,_split.SplitterDistance);
 
@@ -112,7 +120,7 @@ internal sealed partial class SearchSection
             var running=scheduler.Queue().Where(q=>q.State==UpdateState.Running).Select(q=>q.Feed).ToHashSet();
             if(pinned==null)
             {
-                using var probe=scheduler.Catalog.OpenSearch(scope,filter,trigram);
+                using var probe=scheduler.Catalog.OpenSearch(scope,filter,trigram,null,token);
                 return Present(probe.Coverage,library,running);
             }
             return Present(pinned,library,running);
@@ -331,7 +339,7 @@ internal sealed partial class SearchSection
         if(col<=ProductColumns.Length)
         {
             string key=ProductColumns[col-1].Key;
-            return new(row.Values.GetValueOrDefault(key,"—"),row.Numbers.Contains(key),row.Omitted.Contains(key));
+            return new(row.Display(key),row.Numbers.Contains(key),row.Omitted.Contains(key) || row.IndexOmissions.ContainsKey(key));
         }
         return col==_grid.Columns.Count-1
             ?new(row.Hit.ValueOmitted?ViewerPresentation.TruncatedMark.TrimEnd():row.Hit.Value,row.HitNumber,row.Hit.ValueOmitted)
@@ -344,7 +352,8 @@ internal sealed partial class SearchSection
         {
             _grid.TryItemAt(index,out var row);
             string key=new[]{"gtin","sku","mpn"}.FirstOrDefault(row.Values.ContainsKey)??"gtin";
-            return new SearchClipboardCell?[] { new SearchClipboardCell(row.Values.GetValueOrDefault(key,""),Limited:row.Omitted.Contains(key)) };
+            return new SearchClipboardCell?[] { new SearchClipboardCell(row.Values.GetValueOrDefault(key)?.FirstOrDefault()??"",
+                Limited:row.Omitted.Contains(key) || row.IndexOmissions.ContainsKey(key)) };
         }).ToArray());
     }
 

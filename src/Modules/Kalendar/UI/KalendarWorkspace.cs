@@ -30,6 +30,7 @@ internal sealed class KalendarWorkspace : UserControl
     private readonly FluentButton _previous = new();
     private readonly FluentButton _todayButton = new();
     private readonly FluentButton _next = new();
+    private readonly FluentButton _copyWeek = new();
     private readonly FluentTextBox _search = new();
     private readonly TableLayoutPanel _notice = new();
     private readonly Label _message = new();
@@ -40,6 +41,7 @@ internal sealed class KalendarWorkspace : UserControl
     private readonly System.Windows.Forms.Timer _undoTimer = new() { Interval = 250 };
     private readonly System.Windows.Forms.Timer _searchDelay = new() { Interval = 150 };
     private readonly MiniMonth _month = new();
+    private readonly WrapLabel _nameDay = new();
     private readonly Label _upcomingTitle = new();
     private readonly Label _upcomingEmpty = new();
     private readonly List<NoteItem> _upcoming = [];
@@ -81,6 +83,9 @@ internal sealed class KalendarWorkspace : UserControl
             row.NoteBound += (_, line) => UpdateTip(line);
             row.NoteRemoved += (_, line) => { _tips.SetToolTip(line, null); _lineTips.Remove(line); };
             row.KeyDown += (_, e) => OnItemKey(row, e);
+            // Tooltip mostu jen nad záhlavím dne, ne nad poznámkami.
+            row.HeaderHoverChanged += (_, _) =>
+                _tips.SetToolTip(row, row.HeaderHovered && row.IsBridge ? DayInfo.BridgeTip : null);
             _rows[i] = row;
             _days.Controls.Add(row);
         }
@@ -90,6 +95,8 @@ internal sealed class KalendarWorkspace : UserControl
         _editor.Submit += (_, _) => TryCommit(continueNew: true);
         _editor.Cancel += (_, _) => CancelEdit();
         _editor.Leave += (_, _) => Post(() => { if (_editor.Active && !_editor.ContainsFocus) TryCommit(continueNew: false); });
+        _editor.FromField.Leave += (_, _) => ResolveDateWords();
+        _editor.ToField.Leave += (_, _) => ResolveDateWords();
 
         _menu.Items.Add(new ToolStripMenuItem("Upravit", null, (_, _) => { if (_menu.SourceControl is NoteLine l) OpenEdit(l.Note.Id, l.Day); }) { Name = "MenuEdit" });
         _menu.Items.Add(new ToolStripMenuItem("Smazat", null, (_, _) => { if (_menu.SourceControl is NoteLine l) Delete(l.Note.Id); }) { Name = "MenuDelete", ShortcutKeyDisplayString = "Delete" });
@@ -100,6 +107,7 @@ internal sealed class KalendarWorkspace : UserControl
         work.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         work.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         work.Controls.Add(_header, 0, 0);
+        work.Layout += (_, _) => FitSearch();
         work.Controls.Add(_notice, 0, 1);
         var content = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, Name = "Content" };
         content.Controls.Add(_days);
@@ -117,7 +125,7 @@ internal sealed class KalendarWorkspace : UserControl
         layout.Controls.Add(_sidebar, 0, 0);
         layout.Controls.Add(work, 1, 0);
         Controls.Add(layout);
-        foreach (Control surface in new Control[] { layout, work, content, _header, _weekTitle, _weekRange, _notice, _message, _days, _sidebar, _sidebarBody, _upcomingTitle, _upcomingEmpty, _legend, _results, _resultsTitle })
+        foreach (Control surface in new Control[] { layout, work, content, _header, _weekTitle, _weekRange, _notice, _message, _days, _sidebar, _sidebarBody, _nameDay, _upcomingTitle, _upcomingEmpty, _legend, _results, _resultsTitle })
             surface.MouseDown += (_, _) => CommitOnOutsideClick();
 
         _clock.Tick += (_, _) => CheckClock();
@@ -151,6 +159,10 @@ internal sealed class KalendarWorkspace : UserControl
     internal Label WeekRange => _weekRange;
     internal DaysPanel DaysView => _days;
     internal ContextMenuStrip NoteMenu => _menu;
+    internal FluentButton CopyWeekButton => _copyWeek;
+    /// <summary>Zápis do schránky; testy ho mohou nahradit, aby nezávisely na sdílené schránce systému.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Action<string> SetClipboard { get; set; } = Clipboard.SetText;
 
     private DateOnly CurrentDay() => DateOnly.FromDateTime(_time.GetLocalNow().DateTime);
 
@@ -175,27 +187,32 @@ internal sealed class KalendarWorkspace : UserControl
         Setup(_previous, "PreviousWeek", "\uE76B", "Předchozí týden", 40);
         Setup(_todayButton, "TodayWeek", "Dnes", "Přejít na dnešní týden", 76);
         Setup(_next, "NextWeek", "\uE76C", "Další týden", 40);
-        _previous.Font = _next.Font = new Font("Segoe MDL2 Assets", 10f);
+        Setup(_copyWeek, "CopyWeek", "\uE8C8", "Kopírovat týden jako text", 40);
+        _copyWeek.TabIndex = 3;
+        _copyWeek.Click += (_, _) => CopyWeek();
+        _previous.Font = _next.Font = _copyWeek.Font = new Font("Segoe MDL2 Assets", 10f);
         _previous.Click += (_, _) => ShowWeek(Week.Previous);
         _next.Click += (_, _) => ShowWeek(Week.Next);
         _todayButton.Click += (_, _) => ShowToday();
         _tips.SetToolTip(_previous, "Předchozí týden (Page Up)");
         _tips.SetToolTip(_next, "Další týden (Page Down)");
         _tips.SetToolTip(_todayButton, "Dnešní týden (Ctrl+Home)");
+        _tips.SetToolTip(_copyWeek, "Kopírovat týden jako text (Ctrl+Shift+C)");
         _search.Name = "Search";
         _search.AccessibleName = "Hledat v poznámkách";
         _search.PlaceholderText = "Hledat v poznámkách";
         _search.Width = 240;
         _search.Margin = new(16, 0, 0, 0);
         _search.Anchor = AnchorStyles.Right;
-        _search.TabIndex = 3;
+        _search.TabIndex = 4;
         _header.Controls.Add(_weekTitle, 0, 0);
         _header.Controls.Add(_weekRange, 0, 1);
         _header.Controls.Add(_previous, 1, 0);
         _header.Controls.Add(_todayButton, 2, 0);
         _header.Controls.Add(_next, 3, 0);
+        _header.Controls.Add(_copyWeek, 4, 0);
         _header.Controls.Add(_search, 5, 0);
-        foreach (Control c in new Control[] { _previous, _todayButton, _next, _search }) _header.SetRowSpan(c, 2);
+        foreach (Control c in new Control[] { _previous, _todayButton, _next, _copyWeek, _search }) _header.SetRowSpan(c, 2);
         _header.SizeChanged += (_, _) => FitSearch();
     }
 
@@ -204,8 +221,11 @@ internal sealed class KalendarWorkspace : UserControl
     {
         int title = Math.Max(TextRenderer.MeasureText(_weekRange.Text, _subFont).Width, TextRenderer.MeasureText(_weekTitle.Text, _titleFont).Width)
             + LogicalToDeviceUnits(12);
-        int buttons = _previous.Width + _todayButton.Width + _next.Width + LogicalToDeviceUnits(3 * 6 + 16);
-        int free = _header.ClientSize.Width - _header.Padding.Horizontal - title - buttons;
+        int buttons = _previous.Width + _todayButton.Width + _next.Width + _copyWeek.Width + LogicalToDeviceUnits(4 * 6 + 16);
+        // Šířka záhlaví podle rodiče: při zmenšení okna se tak hledání zúží dřív, než rodič změří
+        // výšku záhlaví. Jinak by se název a rozsah týdne měřily zalomené a záhlaví by zůstalo vysoké.
+        int header = _header.Parent is { } parent ? parent.DisplayRectangle.Width - _header.Margin.Horizontal : _header.ClientSize.Width;
+        int free = header - _header.Padding.Horizontal - title - buttons;
         int width = Math.Clamp(free, LogicalToDeviceUnits(120), LogicalToDeviceUnits(240));
         if (_search.Width != width) _search.Width = width;
     }
@@ -299,6 +319,17 @@ internal sealed class KalendarWorkspace : UserControl
             if (ShowWeek(IsoWeek.Of(day), day)) _month.Focus();
         });
         _month.MonthChanged += (_, _) => RefreshMonthMarks();
+        _month.HoverChanged += (_, _) => _tips.SetToolTip(_month, _month.HoverToolTip);
+        // Číslo týdne: měsíc se řídí čtvrtkem (ISO 8601), aby krajní řádky nepřepnuly měsíc.
+        _month.WeekChosen += (_, week) => Post(() =>
+        {
+            if (!ShowWeek(week, week.Monday.AddDays(3))) return;
+            _month.SelectWeek(week);
+            _month.Focus();
+        });
+        _nameDay.Name = "TodayNameDay";
+        _nameDay.Font = _font;
+        _nameDay.Margin = new(0, 0, 0, 10);
         _upcomingTitle.Name = "UpcomingTitle";
         _upcomingTitle.Text = "Příštích 14 dní";
         _upcomingTitle.Font = _bold;
@@ -310,6 +341,7 @@ internal sealed class KalendarWorkspace : UserControl
         _upcomingEmpty.Font = _small;
         _upcomingEmpty.AutoSize = true;
         _upcomingEmpty.Margin = new(0, 0, 0, 6);
+        _sidebarBody.Controls.Add(_nameDay);
         _sidebarBody.Controls.Add(_month);
         _sidebarBody.Controls.Add(_upcomingTitle);
         _sidebarBody.Controls.Add(_upcomingEmpty);
@@ -337,6 +369,9 @@ internal sealed class KalendarWorkspace : UserControl
     {
         _month.Today = Today;
         _month.ShownWeek = Week;
+        string? nameDay = DayInfo.TodayLine(Today);
+        _nameDay.Text = nameDay ?? "";
+        _nameDay.Visible = nameDay != null;
         if (ReferenceEquals(_upcomingDocument, _book.Document) && _upcomingToday == Today) return;
         _upcomingDocument = _book.Document;
         _upcomingToday = Today;
@@ -414,6 +449,8 @@ internal sealed class KalendarWorkspace : UserControl
     internal IReadOnlyList<NoteItem> Results => _resultItems;
     internal IReadOnlyList<NoteItem> Upcoming => _upcoming;
     internal MiniMonth MonthView => _month;
+    internal Label TodayNameDay => _nameDay;
+    internal ToolTip Tips => _tips;
     internal KindLegend Legend => _legend;
 
     /// <summary>Hledá okamžitě (bez prodlevy psaní). Prázdný dotaz vrátí zobrazení týdne.</summary>
@@ -537,6 +574,7 @@ internal sealed class KalendarWorkspace : UserControl
     internal bool TryCommit(bool continueNew)
     {
         if (!_editor.Active) return true;
+        ResolveDateWords();
         string text = NoteRules.Clean(_editor.Draft);
         DateOnly host = _editor.HostDay;
         if (_editor.Mode == EditorMode.New)
@@ -566,9 +604,7 @@ internal sealed class KalendarWorkspace : UserControl
             FocusNote(id, host);
             return true;
         }
-        CalendarNote? original = _book.Document.Find(id);
-        DateOnly reference = original != null ? new DateOnly(original.From.Year, 1, 1) : host;
-        if (!DateText.TryParse(_editor.FromField.Text, reference, out DateOnly from))
+        if (!DateText.TryParse(_editor.FromField.Text, FromReference(), out DateOnly from))
         {
             _editor.FromField.InvalidInput = true;
             return Fail("Datum „od“ zadejte jako den a měsíc, například 5. 12. nebo 5. 12. 2026.", _editor.FromField);
@@ -581,6 +617,34 @@ internal sealed class KalendarWorkspace : UserControl
         Render();
         FocusNote(id, host);
         return true;
+    }
+
+    /// <summary>Rok pro „od“ bez roku: od začátku roku původního začátku poznámky.</summary>
+    private DateOnly FromReference() =>
+        _editor.NoteId is Guid id && _book.Document.Find(id) is { } original ? new DateOnly(original.From.Year, 1, 1) : _editor.HostDay;
+
+    /// <summary>
+    /// Nahradí slovo v polích „od“ a „do“ (zítra, pátek, +3 …) skutečným datem, aby bylo vidět, co se
+    /// uloží. „dnes“, „zítra“ a „pozítří“ se počítají od skutečného dneška. Název dne a +N se v „od“
+    /// počítají ode dne, do kterého se zapisuje, v „do“ od začátku poznámky. Neplatný text zůstává
+    /// beze změny a ohlásí se až při uložení jako dosud.
+    /// </summary>
+    private void ResolveDateWords()
+    {
+        if (!_editor.Active) return;
+        DateOnly today = CurrentDay(), start = _editor.HostDay;
+        if (_editor.Mode == EditorMode.Edit)
+        {
+            if (DateText.TryParseWord(_editor.FromField.Text, _editor.HostDay, today, out DateOnly from)) ShowDate(_editor.FromField, from);
+            if (!DateText.TryParse(_editor.FromField.Text, FromReference(), out start)) return;
+        }
+        if (DateText.TryParseWord(_editor.ToField.Text, start, today, out DateOnly to)) ShowDate(_editor.ToField, to);
+    }
+
+    private static void ShowDate(FluentTextBox field, DateOnly date)
+    {
+        field.Text = DateText.Full(date);
+        field.SelectionStart = field.TextLength;
     }
 
     private bool ReadTo(DateOnly from, out DateOnly? to)
@@ -638,6 +702,7 @@ internal sealed class KalendarWorkspace : UserControl
         }
         if (_editor.Active) CloseEditor();
         _book.Frozen = true;
+        _copyWeek.Enabled = false;
         foreach (DayRow row in _rows) row.AddEnabled = false;
         ShowMessage("Probíhá obnova dat. Kalendář je dočasně jen pro čtení.");
         return true;
@@ -646,8 +711,32 @@ internal sealed class KalendarWorkspace : UserControl
     internal void UnfreezeAfterRestore()
     {
         _book.Frozen = false;
+        _copyWeek.Enabled = true;
         foreach (DayRow row in _rows) row.AddEnabled = true;
         ShowMessage(null);
+    }
+
+    // ---- kopírování týdne -------------------------------------------------------------------
+
+    /// <summary>
+    /// Zkopíruje zobrazený týden jako prostý text. Rozepsaný text se nejdřív uloží, aby
+    /// schránka odpovídala uloženým poznámkám. Text poznámek se nikam nezapisuje ani neloguje.
+    /// </summary>
+    internal bool CopyWeek()
+    {
+        if (_book.Frozen) return false;
+        if (!TryCommit(continueNew: false)) return false;
+        try
+        {
+            SetClipboard(WeekText.Build(Week, _book.Document));
+        }
+        catch (ExternalException)
+        {
+            ShowMessage("Schránka je právě obsazená jinou aplikací. Zkuste kopírování znovu.", error: true);
+            return false;
+        }
+        ShowMessage("Týden zkopírován.");
+        return true;
     }
 
     // ---- mazání -------------------------------------------------------------------------
@@ -741,6 +830,7 @@ internal sealed class KalendarWorkspace : UserControl
             case Keys.Alt | Keys.Right: ShowWeek(Week.Next); return true;
             case (Keys.Control | Keys.Home) or (Keys.Alt | Keys.Home): ShowToday(); return true;
             case Keys.Control | Keys.F: _search.Focus(); _search.SelectAll(); return true;
+            case Keys.Control | Keys.Shift | Keys.C: CopyWeek(); return true;
             case Keys.Escape when _search.Focused && _search.TextLength > 0: _search.Text = ""; RunSearch(); return true;
             case Keys.Enter or Keys.Down when _search.Focused && _search.TextLength > 0:
                 if (_searchDelay.Enabled) RunSearch();
@@ -794,7 +884,7 @@ internal sealed class KalendarWorkspace : UserControl
         _notice.BackColor = _tokens.Panel;
         _message.ForeColor = _messageIsError ? _tokens.Error : _tokens.Muted;
         _days.BackColor = _tokens.Canvas;
-        foreach (FluentButton button in new[] { _previous, _todayButton, _next })
+        foreach (FluentButton button in new[] { _previous, _todayButton, _next, _copyWeek })
         {
             button.BackColor = _tokens.Panel; button.ForeColor = _tokens.Text; button.Accent = accent; button.Invalidate();
         }
@@ -809,6 +899,7 @@ internal sealed class KalendarWorkspace : UserControl
         _month.ApplyTheme(_tokens, _dark);
         _legend.ApplyTheme(_tokens, _dark, _small);
         _sidebarBody.BackColor = _tokens.Panel;
+        _nameDay.ForeColor = _tokens.Muted;
         _upcomingTitle.ForeColor = _tokens.Text;
         _upcomingEmpty.ForeColor = _tokens.Muted;
         foreach (NoteItem item in _upcoming) item.ApplyTheme(_tokens, _dark, _font, _small);
@@ -851,7 +942,7 @@ internal sealed class KalendarWorkspace : UserControl
         {
             try
             {
-                if (_offerCopy(text, error)) Clipboard.SetText(text);
+                if (_offerCopy(text, error)) SetClipboard(text);
             }
             catch (ExternalException) { }
             catch (ThreadStateException) { }

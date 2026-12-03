@@ -11,8 +11,8 @@ internal sealed partial class SearchSection
         var current=_rows;
         var bulk=run.Bulk;
         string[] scopes=run.Request.Bulk?
-            ["Aktuální stránka shod","Vybrané záznamy","Všechny dostupné výsledky hromadného hledání"]:
-            ["Aktuální stránka","Vybrané záznamy","Všechny dostupné shody dotazu"];
+            ["Načtené shody","Vybrané záznamy","Všechny dostupné výsledky hromadného hledání"]:
+            ["Načtené shody","Vybrané záznamy","Všechny dostupné shody dotazu"];
         int scope=ProductImageManager.Scope(this,_dark,scopes);if(scope<0)return;
         var definitions=_schema;var library=_library;
         string? note=run.Diagnostic;

@@ -1,17 +1,18 @@
-# RadimHub – roadmapa 1.9
+# RadimHub – roadmapa 2.0
 
-Revize 2. 12. 2026. Referenční stav main: `57ab4e345ae8b9287e4f7a349dcb416ecaab0a35`.
-Tento dokument je produktový backlog a pořadí plánovaných etap, nikoli souhlas s implementací, vydáním nebo mergem. RH-ID jsou stabilní; dokončené či překrývající se požadavky se nemažou. Další volné ID: RH-053.
+Revize 3. 12. 2026. Referenční commit `main` je `f9c242e0df6c2c4e9ffd7e66833585c8b9a75dbf`.
+Tento dokument je produktový backlog a pořadí plánovaných etap, nikoli souhlas s implementací, vydáním nebo mergem. RH-ID jsou stabilní; dokončené či překrývající se požadavky se nemažou. Další volné ID: RH-063.
 
-## Aktuální základ
+## Aktuální základ na pracovní větvi
 
 | Komponenta | Verze |
 | --- | --- |
 | Shell | 0.4.0 |
 | Rozcestník | 1.13.0 |
-| Image Converter | 0.4.0 |
-| XML Feed Explorer | 0.4.0 |
-| Kalendář | 0.1.0 |
+| Image Converter | 0.4.1 |
+| XML Feed Explorer | 0.5.0 |
+| XmlWorker | 0.4.0 |
+| Kalendář | 0.2.0 |
 
 Autoritativní verze jsou v příslušných csproj, viz [MODULE_VERSIONING.md](MODULE_VERSIONING.md).
 Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessing, ImageDownloading a FileNaming. Rozšiřovat je podle potřeby; nevytvářet paralelní implementace. ImageDownloading a FileNaming mají zatím obrazově specifický rozsah. Revize vychází z vybraného kódu, changelogů a dokumentace, nikoli z nového běhu testů. Stav „částečně“ nebo „prověřit“ není potvrzením úplného splnění.
@@ -21,7 +22,8 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 | Etapa | Bloky | Náplň |
 | --- | --- | --- |
 | 0 | Stabilizace | Praktické ověření main, XML RC, Kalendář a známé regrese |
-| 1 | R-A až R-D | Rozcestník: audit a data; oblíbené/historie/řazení; akce a hromadná správa; artwork a kvalifikace (3–4 bloky) |
+| K | K-A, K-B | Kalendář (malá etapa): jmeniny, mosty, čísla týdnů, kopírování týdne a data slovy (K-A, RH-054 až RH-058); přesun, duplikace a vrácení úpravy poznámky (K-B, RH-059, RH-060) |
+| 1 | R-A až R-D | Rozcestník: audit a data; oblíbené/historie/řazení; akce a hromadná správa; artwork, dedikované ikony formátů (RH-053) a kvalifikace (3–4 bloky) |
 | 2 | SPB-A až SPB-D | Settings, Profiles & Backup: audit/úložiště, profily, globální export/obnova, integrace (6–8 předávacích bloků) |
 | 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
 | 4 | IC-A až IC-F | Image Converter: audit, pipeline, geometrie, komprese/grafika, náhledy/profily/názvy, duplicity (8–12 bloků) |
@@ -33,7 +35,7 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 
 Počty a hranice bloků jsou orientační. Podrobné schválené zadání vzniká v dokumentu konkrétní etapy. Rozcestník lze realizovat před společnou správou nastavení pouze při zachování bezpečnosti a kompatibility jeho dat. Rozsáhlý redesign Shellu není nyní cílem.
 
-## Backlog (52 stabilních požadavků)
+## Backlog (62 stabilních požadavků)
 
 ### Rozcestník
 | ID | Požadavek a zbývající rozsah | Stav |
@@ -45,8 +47,21 @@ Počty a hranice bloků jsou orientační. Podrobné schválené zadání vznik�
 | RH-021 | Neblokující kontrola dostupnosti cest, cache, ruční obnova, rozlišení neznámého/nedostupného/neexistujícího | Rozšíření |
 | RH-022 | Multivýběr, přesun, oblíbené, odstranění s potvrzením; případně náhrada části cesty s náhledem | Plán |
 | RH-047 | Nový tyrkysový artwork (kompas, dodané SVG), Hero/Background/Compact, oba motivy, DPI | Plán; SVG nutno dodat |
+| RH-053 | Dedikované ikony nejpoužívanějších souborových formátů; automatický výběr podle přípony, ruční volba má přednost, sdílená komponenta FileTypeIcons | Schváleno, střední priorita, 3/10 |
 
 Zachovat výkon vlastního vykreslování 1.13.0, původní `links.json` schématu 4 a ochranu souběhu. Migraci a dopad na samostatný Rozcestník výslovně posoudit; nepřepisovat neznámá či poškozená data. Opravit známý kontrast karty, pokud souvisí s etapou. Dodržet [designový standard](MODULE_DESIGN_GUIDELINES.md).
+
+#### RH-053 – Dedikované ikony souborových formátů
+
+Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální rozlišení souborů bez závislosti na nainstalovaných aplikacích a bez čtení obsahu souboru.
+
+- Jednotný vektorový motiv dokumentu s rozlišitelným symbolem, zkratkou formátu a barvou; čitelnost i bez rozpoznání barvy.
+- Výběr podle přípony bez ohledu na velikost písmen. Složené přípony rozpoznávat před jednoduchými (např. TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST).
+- Přednost: ručně zvolená ikona uživatele → dedikovaná ikona formátu → obecná ikona souboru. Zachovat stávající zvláštní ikony složek a jiných typů položek i uživatelská nastavení.
+- Počáteční sada: XLSX, DOCX, PDF, PPTX, CSV, XML, JSON, TXT, ACCDB, SQL, ZIP, 7Z, RAR, EXE, LNK, JPG, PNG, PSD, PY, BAS, HTML, MD, BAT, PS1 a složené archivní přípony. RHA je rezerva pro budoucí RH-049, nikoli požadavek na implementaci tohoto formátu.
+- Jeden sdílený katalog a renderer FileTypeIcons využitelný později v Archive Toolu, PDF Converteru, Image Converteru a XML Feed Exploreru. Umístění určit podle existující architektury; nevytvářet duplicity ani zbytečné závislosti mezi moduly.
+- Podpora světlého a tmavého motivu, všech režimů zobrazení Rozcestníku a škálování DPI; cache s omezenou velikostí a správným uvolněním prostředků, bez síťových dotazů nebo diskového čtení při vykreslování.
+- Akceptace: testy rozpoznání běžných, složených, neznámých a různě zapsaných přípon, přednosti vlastní ikony a fallbacku. Vizuální ověření dotčených režimů, motivů a DPI podle designového standardu; cílené ověření výkonu vykreslování proti stávajícímu Rozcestníku. Zachovat kompatibilitu schématu 4 a existující uživatelské ikony.
 
 ### Shell a společné služby
 | ID | Požadavek a zbývající rozsah | Stav |
@@ -68,6 +83,7 @@ Zachovat výkon vlastního vykreslování 1.13.0, původní `links.json` schéma
 | RH-045 | Šablony názvů s proměnnými podle modulu; využít FileNaming | Částečně |
 | RH-050 | Settings, Profiles & Backup (viz samostatná sekce) | Vysoká priorita |
 | RH-052 | Střídavý vývoj Codex/Claude | Schváleno, pravidla existují |
+| RH-061 | Volitelné rozšíření kontraktu pro živý obsah karet modulů na domovské obrazovce (první konzument Kalendář, např. dnešní poznámky); stávající moduly se nemění; etapa 3, S-A | Plán |
 
 ### Image Converter
 | ID | Požadavek a zbývající rozsah | Stav |
@@ -112,6 +128,20 @@ První verze vychází z dosavadního Python workflow: dávka PDF, JPEG RGB 200 
 
 Nevytvářet druhého správce obrázků. G6.2 již poskytuje náhledy, omezenou cache, stahování, pojmenování, konverzi a obsahovou deduplikaci. Před další implementací porovnat s aktuálním kódem a uživatelským workflow. 
 
+### Kalendář
+| ID | Požadavek a zbývající rozsah | Stav |
+| --- | --- | --- |
+| RH-054 | Jmeniny podle českého občanského kalendáře jako pevná data v kódu bez internetu; záhlaví dne, tooltip dne v malém měsíci, „Dnes má svátek“ v sidebaru; uvést zdroj seznamu, vyřešit dny bez jména a 29. 2.; hledání podle jména až v rámci RH-017 | Hotovo, K-A (Kalendář 0.2.0) |
+| RH-055 | Zvýraznění mostů (jednodenní pracovní den mezi nepracovními dny) v týdnu i malém měsíci, nezávisle na barvě | Hotovo, K-A (Kalendář 0.2.0) |
+| RH-056 | ISO čísla týdnů v malém měsíci, otevření týdne; ověřit minimální šířku okna a DPI | Hotovo, K-A (Kalendář 0.2.0) |
+| RH-057 | Kopírování týdne jako prostý text do schránky (není export) | Hotovo, K-A (Kalendář 0.2.0) |
+| RH-058 | Zadávání dat slovy („zítra“, „pátek“, „+3“) s jednoznačnými pravidly výchozího dne | Hotovo, K-A (Kalendář 0.2.0) |
+| RH-059 | Přesun a duplikace poznámky přes místní nabídku | Plán, K-B |
+| RH-060 | Vrácení poslední úpravy poznámky; zachovat ochranu pozdějších změn jako u vrácení smazání | Plán, K-B |
+| RH-062 | Přetažení poznámky myší a našeptávání textů | Odloženo (riziko pro rychlý zápis a přístupnost) |
+
+Žádný z požadavků nemění schéma `calendar.json`, kontrakt modulů ani Shell kromě běžného sestavení a posouzení verze při vydání. Živý obsah karty Kalendáře na domovské obrazovce je RH-061 v Shellu. Podrobné zadání K-A a jeho stav je v [KALENDAR_KA.md](KALENDAR_KA.md).
+
 ### Archive Tool a budoucí integrace
 | ID | Požadavek | Stav |
 | --- | --- | --- |
@@ -149,7 +179,7 @@ Platí [AGENTS.md](../AGENTS.md); tato roadmapa jej nenahrazuje. Paralelní výv
 - XML H3: RC kvalifikace, čisté Windows, licence/distribuce; katalog v12 není zpětně kompatibilní, záloha před migrací.
 - ImageProcessing: produkční SMB není kvalifikováno (C4d); neobcházet ochrany, testovat na reálném cílovém prostředí. Distribuční/licenční podmínky nativních knihoven zůstávají relevantní.
 - Známé regrese: pixelový baseline artworku Image Converteru a kontrast karty Rozcestníku ve světlém hover stavu; stav ověřit při relevantní etapě.
-- Kalendář: reálné vyšší DPI 125–200 %, formální vydání podle schválení.
+- Kalendář: reálné vyšší DPI 125–200 % (ověří uživatel); verze 0.1.0 vydána 3. 12. 2026, verze 0.2.0 (K-A) sloučena do `main` 3. 12. 2026 a je ve společném sestavení s XML Feed Explorerem 0.5.0 v `artifacts/current`. UI testy závislé na fokusu okna jsou nestabilní při současné práci na počítači.
 - ImageDownloading a FileNaming: explicitní verze a changelog při prvním schváleném vydání.
 - Portable Windows x64, bez administrátorských práv; framework-dependent distribuce vyžaduje příslušný runtime. Zachovat licenční doprovod a izolovaný worker.
 
@@ -195,7 +225,17 @@ podle etapy H plánu: audit distribuce a licencí, kvalifikace na čistých
 Windows a schválené vydání.
 [Fázový plán](XML_FEED_EXPLORER_PLAN.md) · [Předání H3](XML_FEED_EXPLORER_PHASE_H3.md)
 
+Verze 0.5.0 zjednodušuje pracovní postupy a přidává měření délek hodnot a
+politiku při překročení limitu. Společné ověřovací sestavení má schválené verze
+XML Feed Explorer 0.5.0, XmlWorker 0.4.0 a Shell 0.4.0. Katalog se při prvním
+otevření migruje z v12 na v14. Etapa je sloučená do `main` (merge `f9c242e`,
+3. 12. 2026). Uživatel sestavení vyzkoušel a potvrdil, že vše funguje. Zbývá
+ověření při vyšším DPI a evidovaná selhání širší regrese. [Stav předání](XML_FEED_EXPLORER_WORKFLOW_REFINEMENT.md)
+
 Modul Kalendář 0.1.0 (týdenní poznámky místo papírového kalendáře) je hotový
-a se Shellem 0.4.0 začleněný do `main` (2. 12. 2026). Zbývá ověření při
-škálování 125–200 % ve skutečném okně a schválení vydání Kalendáře.
-[Zadání a stav](KALENDAR.md)
+a se Shellem 0.4.0 začleněný do `main` (merge `ea5a121`, 2. 12. 2026).
+Vydání 0.1.0 bylo schváleno 3. 12. 2026. Zbývá ověření při škálování
+125–200 % ve skutečném okně. Vylepšení 0.2.0 (etapa K-A, RH-054 až RH-058) jsou hotová
+a sloučená do `main` (3. 12. 2026). Jsou ve společném sestavení s XML Feed
+Explorerem 0.5.0 v `artifacts/current`.
+[Zadání a stav](KALENDAR.md) · [Etapa K-A](KALENDAR_KA.md)

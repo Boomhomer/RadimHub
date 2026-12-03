@@ -48,7 +48,7 @@ public sealed partial class QualitySession
                     (QualityCertainty)rows.GetInt32(2),sources[f].Feed,field,record,record.Identity,rows.GetString(3),
                     original.Values,interpreted.Values,rows.IsDBNull(7)?null:rows.GetInt64(7),Expected(rule),
                     rows.IsDBNull(6)?null:Strings(rows,6),rule?.Fields.ToArray()??request.Identity.ToArray(),
-                    original.Coverage,interpreted.Coverage));
+                    original.Coverage,interpreted.Coverage) {OriginalOmissions=original.Omissions,InterpretedOmissions=interpreted.Omissions});
             }
             return new QualityPage<QualityFinding>(items,null,available);
         });
@@ -115,7 +115,8 @@ public sealed partial class QualitySession
                 if(rows.GetInt32(7)!=0)
                 {
                     var original=ReadEvidence(rows,8);
-                    record=record with {Identity=Display(Strings(rows,6)),OriginalIdentifiers=original.Values,IdentifierCoverage=original.Coverage};
+                    record=record with {Identity=Display(Strings(rows,6)),OriginalIdentifiers=original.Values,IdentifierCoverage=original.Coverage,
+                        IdentifierOmissions=original.Omissions};
                 }
                 items.Add(new(rows.GetInt64(0),sources[rows.GetInt32(1)].Name,record));
             }
@@ -174,7 +175,7 @@ public sealed partial class QualitySession
         var origin=sources[row.GetInt32(at+1)].Origin!;
         var original=ReadEvidence(row,at+5);
         return new(new(origin.Identity,row.GetInt64(at+2)),origin.Definition.RecordPath!,row.GetInt64(at+3),
-            row.IsDBNull(at+4)?null:row.GetString(at+4),original.Values,original.Coverage);
+            row.IsDBNull(at+4)?null:row.GetString(at+4),original.Values,original.Coverage) {IdentifierOmissions=original.Omissions};
     }
 
     private static Evidence ReadEvidence(SqliteDataReader row,int at)=>

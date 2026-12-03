@@ -16,7 +16,7 @@ internal sealed partial class MappingEditor
             "Nahradit anonymní vazbu v tomto konceptu pojmenovanými parametry?", "Produktové parametry")) return;
         var namespaces=new Dictionary<string,string>(_namespaces,StringComparer.Ordinal);
         var items=target.Binding?.Parameters?.ToList()??[];
-        var owner=DefaultBinding(target.Field!,".");
+        var owner=DefaultBinding(target.Field!,".") with {Overflow=null};
         using var dialog=ExplorerUi.Dialog(this,"Produktové parametry",new(890,510));
         dialog.Name="MappingProductParameters";
         var grid=new ExplorerGrid<ProductParameter>("MappingParameterRows","Pojmenované parametry",p=>p.Binding.FieldId,
@@ -44,9 +44,10 @@ internal sealed partial class MappingEditor
             try
             {
                 var aliases=new Dictionary<string,string>(namespaces,StringComparer.Ordinal);
-                var draft=current??new(new(Guid.NewGuid(),ParameterName(node?.Path.LocalName),
+                var draft=current??new(new MappingField(Guid.NewGuid(),ParameterName(node?.Path.LocalName),
                     node==null?"":RelativeSelector(node,aliases),Maximum:ProductParameterLimits.ValuesPerParameter,
-                    CountLimit:ProductParameterLimits.ValuesPerParameter,ValueLimit:ProductParameterLimits.ValueCharacters));
+                    CountLimit:ProductParameterLimits.ValuesPerParameter,ValueLimit:ProductParameterLimits.ValueCharacters)
+                    {Overflow=OverflowPolicy.Omit});
                 var settings=new ParameterBindingSettings(draft);
                 var binding=ChooseBinding(draft.Binding,null,aliases,node,!editable,settings,dialog);
                 if(binding==null) return;

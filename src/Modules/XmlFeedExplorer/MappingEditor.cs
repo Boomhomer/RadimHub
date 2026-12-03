@@ -27,11 +27,9 @@ internal sealed partial class MappingEditor : Form
     private readonly Label _recordInfo = ExplorerUi.Label("");
     private readonly FluentComboBox _snapshots = ExplorerUi.Choice("MappingSnapshot", "Snapshot XML");
     private readonly FluentComboBox _recordOptions = ExplorerUi.Choice("MappingRecordCandidates", "Návrhy záznamové cesty");
-    private readonly FluentTextBox _manualPath = ExplorerUi.TextBox("MappingRecordPath", maxLength: 16384);
     private readonly FluentComboBox _targetGroup = ExplorerUi.Choice("MappingTargetGroup", "Skupina cílových polí");
-    private readonly FluentButton _previousSnapshots = MappingButton("Novější", "MappingNewerSnapshots", 74);
-    private readonly FluentButton _nextSnapshots = MappingButton("Starší", "MappingOlderSnapshots", 63);
-    private readonly FluentButton _analyze = MappingButton("Analyzovat", "MappingAnalyze", 91);
+    // Analýza běží po výběru snapshotu sama; tlačítko se ukáže, jen když ji uživatel zrušil nebo selhala.
+    private readonly FluentButton _analyze = MappingButton("Analyzovat znovu", "MappingAnalyze", 128);
     private readonly FluentButton _save = MappingButton("Uložit koncept", "MappingSaveDraft", 110);
     private readonly FluentButton _confirm = MappingButton("Ověřit mapování", "MappingConfirm", 135, primary: true);
     private readonly FluentButton _cancel = MappingButton("Zrušit práci", "MappingCancel", 97);
@@ -42,6 +40,8 @@ internal sealed partial class MappingEditor : Form
     private readonly ExplorerSplit _resultSplit = new(ExplorerWorkLayout.MappingResultsSplit, Orientation.Horizontal, 390, 240,
         ExplorerWorkLayout.MappingWorkAreaPercent);
     private StructureSnapshot? _structure;
+    /// <summary>Naměřené délky hodnot vybraného snapshotu, nebo null, pokud ještě nebyly změřeny.</summary>
+    private IReadOnlyDictionary<string, PathValueLength>? _lengths;
     private readonly Dictionary<string, PathStatistics> _paths = new(StringComparer.Ordinal);
     private readonly HashSet<Guid> _rejected = [];
     private Task _pending = Task.CompletedTask;
@@ -49,7 +49,6 @@ internal sealed partial class MappingEditor : Form
     private CancellationTokenSource? _work;
     private bool _allowClose, _stopping, _mutation, _fillingSnapshot, _dirty, _verified;
     private MappingPreviewProof? _previewProof;
-    private int _snapshotOffset;
     private const int SnapshotPage = 40;
 
     private sealed record Target(Guid Id, string Group, string Name, SemanticField? Field, MappingField? Binding, string Status);
@@ -104,7 +103,7 @@ internal sealed partial class MappingEditor : Form
         ], (t, theme) =>
         {
             var colors = ControlTokens.For(theme);
-            return t.Status is "Neplatný selektor" or "Chybí cesta" or "Povinné · chybí" or "Nesoulad definice" or "Konflikt počtu" ? colors.Error :
+            return t.Status is "Neplatný selektor" or MissingRequiredPath or "Povinné · chybí" or "Nesoulad definice" or "Konflikt počtu" ? colors.Error :
                 t.Status == "Kontrola typu" ? RadimHub.VisualIdentity.ModuleIdentity.For(XmlFeedExplorerModule.Id).AccentFor(theme) : null;
         });
         _targets.MultiSelect = false;
@@ -112,7 +111,8 @@ internal sealed partial class MappingEditor : Form
         _targets.CellToolTipTextNeeded += (_, e) =>
         {
             if (e.RowIndex >= 0 && _targets.TryItemAt(e.RowIndex, out var target))
-                e.ToolTipText = e.ColumnIndex == 3 ? target.Binding?.Selector ?? "" : $"{target.Name} · {target.Status}";
+                e.ToolTipText = e.ColumnIndex == 3 ? target.Binding?.Selector ?? "" :
+                    $"{target.Name} · {target.Status}" + (StatusHint(target.Status) is { } hint ? "\n" + hint : "");
         };
         _targets.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
         _xmlTree = new("Mapping", "MappingSourceTree", ViewerPresentation.ExpandedName,
@@ -137,19 +137,15 @@ internal sealed partial class MappingEditor : Form
         results.Controls.Add(_results);
         _resultSplit.Panel2.Controls.Add(results);
 
-        var snapshots = new TableLayoutPanel { ColumnCount = 5, RowCount = 1, AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty };
+        var snapshots = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty };
         snapshots.ColumnStyles.Add(new(SizeType.Absolute, 88));
         snapshots.ColumnStyles.Add(new(SizeType.Percent, 100));
         snapshots.ColumnStyles.Add(new(SizeType.AutoSize));
-        snapshots.ColumnStyles.Add(new(SizeType.AutoSize));
-        snapshots.ColumnStyles.Add(new(SizeType.AutoSize));
         snapshots.Controls.Add(ExplorerUi.Label("Snapshot"), 0, 0);
         snapshots.Controls.Add(_snapshots, 1, 0);
-        snapshots.Controls.Add(_previousSnapshots, 2, 0);
-        snapshots.Controls.Add(_nextSnapshots, 3, 0);
-        snapshots.Controls.Add(_analyze, 4, 0);
+        snapshots.Controls.Add(_analyze, 2, 0);
         var actions = ExplorerUi.Actions();
-        actions.Controls.AddRange([_close, _save, _confirm, _cancel]);
+        actions.Controls.AddRange([_close, _save, _saveOnly, _confirm, _cancel]);
         var updateSourceToggle = PaneToggle(split, 1, source, split.Panel2, "Zdroj", "MappingToggleSource");
         var updatePreviewToggle = PaneToggle(_resultSplit, 2, results, _resultSplit.Panel1, "Náhled", "MappingTogglePreview");
         _monitorHint.Name="MappingMonitorHint";
@@ -157,14 +153,10 @@ internal sealed partial class MappingEditor : Form
         if(monitor!=null)
             _monitorHint.Text=$"Strukturální změna · {StructurePresentation.Kind(monitor.Event.Kind)} · {StructurePresentation.Path(monitor.Event)}"+
                 (monitor.UseCurrent?" · Historický snapshot chybí, otevřen aktuální dostupný kontext.":"");
-        var summary = new TableLayoutPanel
-        {
-            AutoSize = true, Dock = DockStyle.Top, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty
-        };
-        summary.ColumnStyles.Add(new(SizeType.Percent, 40));
-        summary.ColumnStyles.Add(new(SizeType.Percent, 60));
-        summary.Controls.Add(_recordInfo, 0, 0);
-        summary.Controls.Add(_validation, 1, 0);
+        // Počet záznamů ukazuje přímo výběr záznamové cesty; vlevo zůstává jen upozornění na neplatnou cestu.
+        var summary = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, WrapContents = true, Margin = Padding.Empty };
+        _recordInfo.Margin = new(0, 4, 18, 5);
+        summary.Controls.AddRange([_recordInfo, _validation]);
         var header=ExplorerUi.Rows((_monitorHint,false), (snapshots,false), (RecordView(),false), (summary,false));
         header.AutoSize=true;
         var work=ExplorerUi.Rows((header,false), (_resultSplit,false));
@@ -173,7 +165,7 @@ internal sealed partial class MappingEditor : Form
         work.AutoSizeMode=AutoSizeMode.GrowAndShrink;
         work.RowStyles[1].SizeType=SizeType.Absolute;
         _workspace.Controls.Add(work);
-        Controls.Add(ExplorerUi.Rows((_workspace,true), (_status,false), (IndexOfferView(),false), (actions,false)));
+        Controls.Add(ExplorerUi.Rows((_workspace,true), (_status,false), (IndexView(),false), (actions,false)));
         void FitWork()
         {
             int minimum=LogicalToDeviceUnits(_resultSplit.Panel2Collapsed?420:701);
@@ -184,23 +176,17 @@ internal sealed partial class MappingEditor : Form
         header.SizeChanged += (_, _) => FitWork();
         _resultSplit.PreferenceChanged += (_, _) => FitWork();
         DpiChanged += (_, _) => BeginInvoke(FitWork);
-        _snapshots.SelectedIndexChanged += (_, _) => { if (!_fillingSnapshot) Start(SelectSnapshot); };
-        _previousSnapshots.Click += (_, _) => Start(t => LoadSnapshots(_snapshotOffset - SnapshotPage, t));
-        _nextSnapshots.Click += (_, _) => Start(t => LoadSnapshots(_snapshotOffset + SnapshotPage, t));
+        _snapshots.SelectedIndexChanged += (_, _) =>
+        {
+            if (_fillingSnapshot) return;
+            if (_snapshots.SelectedItem is SnapshotPageChoice page) Start(t => LoadSnapshots(page.Offset, t));
+            else Start(SelectSnapshot);
+        };
         _analyze.Click += (_, _) => Start(Analyze);
         _save.Click += (_, _) => Start(Save, mutation: true);
-        _confirm.Click += (_, _) =>
-        {
-            if (_previewProof!=null) Start(ConfirmRevision, mutation:true);
-            else
-            {
-                ShowPreview();
-                Start(Preview);
-            }
-        };
+        _confirm.Click += (_, _) => RunPrimary();
         _cancel.Click += (_, _) => { _work?.Cancel(); _xmlTree.Cancel(); };
         _close.Click += (_, _) => Close();
-        _manualPath.Text = _recordPath;
         ReloadTargetGroups();
         UpdateTargets();
         ExplorerUi.Theme(this, dark);
@@ -214,7 +200,7 @@ internal sealed partial class MappingEditor : Form
             Start(async token =>
             {
                 await LoadSnapshots(0,token);
-                await ShowIndexOffer(token);
+                await ShowIndexState(token);
             });
         };
         FormClosing += BeforeClose;
@@ -378,23 +364,25 @@ internal sealed partial class MappingEditor : Form
         var data = await _operations.Read(c => (c.ViewerSnapshots(_feed.Id, offset, SnapshotPage + 1),
             c.MappingStructures(_feed.Id, limit: 100),exact?c.AvailableMappingSnapshot(_feed.Id,_monitor!.Event.Acquisition!.Value):null));
         token.ThrowIfCancellationRequested();
-        _snapshotOffset = offset;
         _fillingSnapshot = true;
         var choices=data.Item1.Take(SnapshotPage).ToList();
         if(data.Item3 is {} requested && choices.All(x=>x.Id!=requested.Id)) choices.Insert(0,requested);
+        var newest = offset == 0 ? data.Item1.FirstOrDefault()?.Id : null;
         var items = choices.Select(e => new Option<FeedAcquisitionEntry>(e,
-            $"{FeedText.Date(e.Acquired)}   ·   {FeedText.Bytes(e.Bytes)}   ·   {e.Hash[..12]}")).ToArray();
+            (e.Id == newest ? "Nejnovější · " : "") + $"{FeedText.Date(e.Acquired)} · {FeedText.Bytes(e.Bytes)}")).ToArray();
         _snapshots.Items.Clear();
+        // Stránkování je součástí seznamu, takže řádek snapshotu nepotřebuje vlastní tlačítka.
+        int first = offset > 0 ? 1 : 0;
+        if (offset > 0) _snapshots.Items.Add(new SnapshotPageChoice(Math.Max(0, offset - SnapshotPage), "↑ Novější snapshoty…"));
         _snapshots.Items.AddRange(items);
+        if (data.Item1.Count > SnapshotPage) _snapshots.Items.Add(new SnapshotPageChoice(offset + SnapshotPage, "↓ Starší snapshoty…"));
         if (items.Length > 0)
         {
             int match = exact ? Array.FindIndex(items,e=>e.Value.Id==data.Item3?.Id) :
                 _readOnly && offset == 0 ? Array.FindIndex(items, e => e.Value.Hash == _revision?.Evidence?.Hash) : -1;
-            _snapshots.SelectedIndex = exact?match:Math.Max(0,match);
+            _snapshots.SelectedIndex = exact ? (match < 0 ? -1 : first + match) : first + Math.Max(0, match);
         }
         _fillingSnapshot = false;
-        _previousSnapshots.Enabled = offset > 0;
-        _nextSnapshots.Enabled = data.Item1.Count > SnapshotPage;
         SetHistory(data.Item2);
         await SelectSnapshot(token);
         if(exact && data.Item3==null)
@@ -414,35 +402,45 @@ internal sealed partial class MappingEditor : Form
     private async Task SelectSnapshot(CancellationToken token)
     {
         ResetPreview();
-        SetStructure(null);
+        SetStructure(null, null);
         var snapshot = SelectedSnapshot;
         UpdateControls();
         if (snapshot == null) { _status.Text = "Pořiďte nejdřív snapshot aktualizací feedu v Knihovně."; return; }
         _status.Text = "Načítám dostupnou strukturu…";
-        var structure = await _operations.Read(c => c.MappingStructure(_feed.Id, snapshot.Hash));
+        var (structure, lengths) = await _operations.Read(c => (c.MappingStructure(_feed.Id, snapshot.Hash),
+            c.ReadValueLengths(snapshot.Hash)));
         token.ThrowIfCancellationRequested();
-        SetStructure(structure);
-        _status.Text = structure == null ? "Vybraný snapshot zatím nemá strukturální profil. Spusťte analýzu." :
-            "Struktura vybraného snapshotu je dostupná.";
+        SetStructure(structure, lengths);
+        if (structure == null) await Analyze(token);
+        else _status.Text = "Struktura vybraného snapshotu je dostupná.";
+    }
+
+    /// <summary>Položka seznamu snapshotů, která načte další stránku.</summary>
+    private sealed record SnapshotPageChoice(int Offset, string Caption)
+    {
+        public override string ToString() => Caption;
     }
 
     private async Task Analyze(CancellationToken token)
     {
         if (SelectedSnapshot is not { } snapshot) return;
-        _status.Text = "Worker analyzuje strukturu vybraného snapshotu…";
+        _status.Text = "Analyzuji strukturu vybraného snapshotu…";
         var profile = await Run("analýza struktury pro mapování",
             (scheduler, ct) => scheduler.CreateMapping().ProfileSnapshotAsync(_feed.Id, snapshot.Id, ct), token);
         token.ThrowIfCancellationRequested();
-        SetStructure(profile);
+        var lengths = await _operations.Read(c => c.ReadValueLengths(snapshot.Hash));
+        token.ThrowIfCancellationRequested();
+        SetStructure(profile, lengths);
         var history = await _operations.Read(c => c.MappingStructures(_feed.Id, limit: 100));
         token.ThrowIfCancellationRequested();
         SetHistory(history);
         _status.Text = $"Analyzováno {profile.Paths.Length:N0} strukturálních cest.";
     }
 
-    private void SetStructure(StructureSnapshot? structure)
+    private void SetStructure(StructureSnapshot? structure, IReadOnlyDictionary<string, PathValueLength>? lengths)
     {
         _structure = structure;
+        _lengths = structure == null ? null : lengths;
         _paths.Clear();
         foreach (var path in structure?.Paths ?? [])
             if (path.Path.Kind is NodeKind.Element or NodeKind.Attribute) _paths.Add(path.Path.Canonical, path);
@@ -479,16 +477,16 @@ internal sealed partial class MappingEditor : Form
         if (!_stopping) _status.Text = $"Koncept r{saved.Number} je uložen.";
     }
 
-    private async Task ConfirmRevision(CancellationToken token)
+    /// <summary>
+    /// Uloží ověřený koncept jako potvrzenou revizi. Samostatný dotaz už není potřeba: ověření náhledu
+    /// je potvrzením a dosavadní aktivní index zůstává k dispozici, dokud ho nová indexace nenahradí.
+    /// </summary>
+    private async Task<bool> ConfirmRevision(CancellationToken token)
     {
         if (_structure is not { } profile || SelectedSnapshot is not { } snapshot ||
-            _previewProof is not { } proof || ValidationErrors().Count != 0) return;
-        var generation = _feed.ActiveGeneration is Guid id ? $"Aktivní generace {ShortId(id)} zůstane k dispozici." :
-            "Feed bude mít potvrzenou revizi k dispozici pro nastavení indexace.";
-        if (!Confirm(this, "Potvrdit revizi k analyzovanému snapshotu? Náhled ověřil vybrané záznamy.\n\n" +
-            generation + " Novou revizi pro příští indexaci lze vybrat v historii revizí.", "Potvrzení mapování")) return;
+            _previewProof is not { } proof || ValidationErrors().Count != 0) return false;
         if (_revision?.Confirmed != null || _revision == null || _dirty) await Save(token);
-        if (_stopping) return;
+        if (_stopping) return false;
         token.ThrowIfCancellationRequested();
         Guid revision = _revision!.RevisionId;
         try
@@ -501,20 +499,17 @@ internal sealed partial class MappingEditor : Form
             ResetPreview();
             throw;
         }
-        if (!_stopping)
-        {
-            _status.Text = $"Revize r{_revision.Number} byla potvrzena.";
-            await ShowIndexOffer(token);
-        }
+        if (!_stopping) _status.Text = $"Revize r{_revision.Number} byla potvrzena.";
+        return !_stopping;
     }
 
     private void UpdateControls()
     {
         bool canEdit = !_readOnly && !_mutation && !_stopping;
         _snapshots.Enabled = !_mutation;
-        _analyze.Enabled = !_mutation && SelectedSnapshot != null && _structure == null;
-        _manualPath.ReadOnly = !canEdit;
+        _analyze.Visible = _analyze.Enabled = _work == null && SelectedSnapshot != null && _structure == null;
         _recordOptions.Enabled = canEdit;
+        _recordMore.Enabled = canEdit;
         _targetGroup.Enabled = !_mutation;
         _targets.AllowDrop = canEdit;
         _dropHint.AllowDrop = canEdit;
@@ -522,14 +517,17 @@ internal sealed partial class MappingEditor : Form
         _firstRecord.Enabled = _recordCount.Enabled = !_mutation;
         _save.Enabled = canEdit && _dirty && _recordPath.Length > 0;
         var problems = ValidationErrors();
-        _confirm.Text = _previewProof==null?"Ověřit mapování":"Potvrdit revizi";
+        var step = NextStep;
+        _confirm.Text = _indexing ? "Indexuji…" : PrimaryText(step);
+        _confirm.AccessibleName = _confirm.Text;
         _confirm.Visible = !_readOnly;
-        _confirm.Enabled = canEdit && (_revision?.Confirmed == null || _dirty) && _preview.Enabled && problems.Count == 0;
-        if (_indexOffer!=null)
+        _confirm.Enabled = canEdit && step switch
         {
-            _indexOffer.Enabled=canEdit;
-            if (_dirty) _indexOffer.Visible=false;
-        }
+            MappingStep.Verify or MappingStep.SaveAndIndex => _preview.Enabled && problems.Count == 0,
+            MappingStep.Index => !_indexing && problems.Count == 0,
+            _ => false
+        };
+        UpdateIndexControls(canEdit);
         UpdateCancel();
         UpdateSourceActions();
         var label = _dirty ? "Neuložený koncept" : _revision is { Confirmed: not null } r ? $"Potvrzená r{r.Number}" :
@@ -559,7 +557,7 @@ internal sealed partial class MappingEditor : Form
     {
         _stopping = true;
         _work?.Cancel();
-        await Task.WhenAll(_pending, _xmlTree.StopAsync());
+        await Task.WhenAll(_pending, _xmlTree.StopAsync(), StopIndexWatch());
         _sampleDocument?.Dispose();
         await Task.Yield();
         if (IsDisposed) return;

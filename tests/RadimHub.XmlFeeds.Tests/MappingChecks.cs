@@ -11,8 +11,11 @@ internal static class MappingChecks
 {
     private static string Hash(byte[] data)=>Convert.ToHexString(SHA256.HashData(data));
     private static MappingField Field(string name,string selector)=>new(Guid.NewGuid(),name,selector);
-    internal const string DropMonitorTables="DROP TABLE StructureMonitorEvents; DROP INDEX MonitorGroupLookup;";
-    internal const string DropProductParameterColumns="ALTER TABLE IndexBodies DROP COLUMN parameters; ALTER TABLE IndexedValues DROP COLUMN parameter;";
+    internal const string DropMonitorTables=DropValueLengths+"DROP TABLE StructureMonitorEvents; DROP INDEX MonitorGroupLookup;";
+    /// <summary>Návrat pod verzi 13: měření délek hodnot a jejich trigger retence (IF EXISTS kvůli skládání řetězců).</summary>
+    internal const string DropIndexOverflow="DROP TABLE IF EXISTS GenerationValueOverflow; DROP TABLE IF EXISTS IndexOmittedValues;";
+    internal const string DropValueLengths=DropIndexOverflow+"DROP TRIGGER IF EXISTS StructureValueLengthsRetention; DROP TABLE IF EXISTS StructureValueLengths;";
+    internal const string DropProductParameterColumns=DropValueLengths+"ALTER TABLE IndexBodies DROP COLUMN parameters; ALTER TABLE IndexedValues DROP COLUMN parameter;";
     internal const string DropSemanticTables=DropMonitorTables+"DROP TABLE MappingRecordKeys; DROP TABLE SemanticSchemaFields; DROP TABLE SemanticSchemaGroups; DROP TABLE SemanticSchemaOptions;";
     internal const string DropIndexTables=DropSemanticTables+"DROP TABLE SnapshotFiles; DROP TABLE UpdateAttempts; DROP TABLE UpdatePolicies; DROP TABLE GenerationCosts; DROP TABLE UnusedBodies; DROP TABLE GenerationOrigins; DROP TABLE Records; DROP TABLE ValueTrigram; DROP TABLE ValueFTS; DROP TABLE IndexedValues; "+
         "DROP TABLE IndexBodies; DROP TABLE StructurePaths; DROP TABLE GenerationPins; DROP TABLE FeedGenerations;";
@@ -42,7 +45,11 @@ internal static class MappingChecks
         var wire=new MappingWire(output,request.OutputBudget);
         wire.Write(MappingWire.Path,new PathStatistics(new("/Element:0:1:r",NodeKind.Element,"","r"),1,1,1,1,1,1,0,0,"unknown",[]));
         if(mode=='T') return 0;
-        wire.Write(MappingWire.End,new MappingFooter(request.Hash,1,1,1,new(0,0,[]),1));
+        wire.Write(MappingWire.End,new MappingFooter(request.Hash,1,1,1,new(0,0,[]),1)
+        {
+            // L: analýza struktury bez naměřených délek hodnot musí host odmítnout.
+            ValueLengths=request.Mode==MappingMode.Structure && mode!='L' ? new(ValueLength.Algorithm,[0],[0]) : null
+        });
         if(mode=='X') output.WriteByte(0);
         return 0;
     }
@@ -89,7 +96,7 @@ internal static class MappingChecks
             else await Fails<InvalidDataException>(()=>wire.ReadAsync(default));
         }
         var fixture=new WorkerClient(Environment.ProcessPath!);
-        foreach(char mode in "CHTX")
+        foreach(char mode in "CHTXL")
         {
             byte[] input=[(byte)mode];
             using var stream=new MemoryStream(input);

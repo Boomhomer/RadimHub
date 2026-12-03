@@ -17,12 +17,11 @@ internal sealed partial class HistorySection : ExplorerSectionView
     private readonly ExplorerGrid<HistoryRow> results;
     private readonly ExplorerGrid<HistoryMember> members;
     private readonly ExplorerGrid<HistorySource> coverage;
-    private readonly FluentButton configure,start,cancel,apply,previous,next,open,unresolved,memberNext,record,release;
+    private readonly FluentButton configure,start,cancel,apply;
     private readonly FluentComboBox state;
     private readonly FluentTextBox identity;
     private readonly System.Windows.Forms.Timer leaseCheck=new(){Interval=1000};
     private readonly AssortmentBars chart=new();
-    private readonly List<string?> cursors=[null];
     private HistoryFilter filter=new();
     private HistorySelection? selection;
     private HistoryPreferences? preferences;
@@ -30,14 +29,12 @@ internal sealed partial class HistorySection : ExplorerSectionView
     private Form? dialog;
     private CancellationTokenSource? operation;
     private Task work=Task.CompletedTask;
-    private int page;
     private long? nextMember;
     private string? memberKey,memberLabel,resultNext;
     private bool dark,stopping;
     private readonly bool valueMode;
     private readonly ExplorerGrid<HistoryValueChange>? changes;
     private readonly FluentComboBox? valueFilter;
-    private readonly FluentButton? openChange;
 
     internal event EventHandler? PreferencesChanged;
     internal HistoryPreferences? Preferences=>preferences;
@@ -45,6 +42,31 @@ internal sealed partial class HistorySection : ExplorerSectionView
     {
         if(value is {Identity.Fields.Length:>=1 and <=4}) preferences??=value;
     }
+    private WorkingFeed? workingFeed;
+    /// <summary>
+    /// Změněný pracovní feed předvyplní feed v nastavení. Hotové výsledky zůstanou; nespuštěný výběr jiného
+    /// feedu se zruší, aby se omylem neporovnal jiný feed, než ukazuje lišta pracovního feedu.
+    /// </summary>
+    internal void UseWorkingFeed(WorkingFeed? feed,bool apply)
+    {
+        var previous=workingFeed;
+        workingFeed=feed;
+        if(!apply)
+        {
+            // Přejmenovaný pracovní feed: výzva k výběru generací ukáže nový název.
+            if(feed!=null && previous?.Id==feed.Id && scope.Text==ScopePrompt(previous)) scope.Text=ScopePrompt(feed);
+            return;
+        }
+        if(feed==null) return;
+        if(preferences!=null && preferences.Feed!=feed.Id) {preferences=preferences with {Feed=feed.Id};PreferencesChanged?.Invoke(this,EventArgs.Empty);}
+        if(session==null && operation==null && selection?.Request.Feed!=feed.Id)
+        {
+            selection=null;
+            scope.Text=ScopePrompt(feed);
+            RefreshAvailability();
+        }
+    }
+    private static string ScopePrompt(WorkingFeed feed)=>$"{feed.Name}   ·   generace a klíč vyberte v nastavení.";
 
     internal HistorySection(ExplorerOperations operations,CancellationToken lifetime,Action<GenerationIdentity,string,long> viewer,bool values=false)
         :base(values?"Porovnání hodnot":"Historie sortimentu","",fill:true)
@@ -60,11 +82,11 @@ internal sealed partial class HistorySection : ExplorerSectionView
             [new("Před",58,x=>N(x.Before),x=>x.Before),new("Po",58,x=>N(x.After),x=>x.After)];
         results=new(prefix+"Results",values?"Historické změny hodnot":"Historické změny sortimentu",x=>ResultId(x.Cursor),
             [new(values?"Sortiment":"Změna",139,x=>State(x.State)),new("Identita",165,x=>x.Identity),new("Název",205,x=>x.Name??"—"),
-             new("Zdroj názvu",109,x=>x.NameGeneration?.ToString()[..8]??"—"),..countColumns,new("Pokrytí",106,x=>x.Complete?"Úplné":"Omezené"),
+             new("Zdroj názvu",109,x=>x.NameGeneration?.ToString()[..8]??"—",Technical:true),..countColumns,new("Pokrytí",106,x=>x.Complete?"Úplné":"Omezené"),
              new("Shoda",146,x=>x.Conditional?"Podmíněná":Compatibility(session?.Summary.Compatibility??HistoryIdentityCompatibility.Unknown))]);
         members=new(prefix+"Members","Všechny odpovídající záznamy",x=>MemberId(x.Cursor),
             [new("Strana",100,x=>session?.Sources[0].Generation.Id==x.Record.Identity.GenerationId?"Výchozí":"Cílová"),
-             new("Generace",130,x=>x.Record.Identity.GenerationId.ToString()[..8]),
+             new("Generace",130,x=>x.Record.Identity.GenerationId.ToString()[..8],Technical:true),
              new("Záznam",78,x=>N(x.Record.Ordinal),x=>x.Record.Ordinal),new("Původní identifikátory",294,x=>string.Join(" · ",x.OriginalIdentifiers)),
              new("Klíč",158,x=>x.Repeated?"Opakovaná stejná hodnota":x.KeyStatus switch
              {
@@ -72,15 +94,16 @@ internal sealed partial class HistorySection : ExplorerSectionView
                  HistoryKeyStatus.Limited=>"Omezená hodnota",_=>"Nedostupný v indexu"
              })]);
         coverage=new(prefix+"Coverage","Pokrytí a původ identit",x=>x.Generation.Id,
-            [new("Generace",116,x=>x.Generation.Id.ToString()[..8]),new("Stav",132,x=>HistorySelectionDialog.Kind(x.Generation.Kind)),
+            [new("Akvizice",130,x=>HistorySelectionDialog.When(x.Generation.Acquired),x=>x.Generation.Acquired),new("Stav",132,x=>HistorySelectionDialog.Kind(x.Generation.Kind)),
              new("Čtení",106,x=>x.Exhausted?"Dokončeno":x.Searchable?"Částečné":"Bez záznamové cesty"),
              new("Záznamy",81,x=>N(x.Scanned),x=>x.Scanned),new("Chybí klíč",86,x=>N(x.Missing),x=>x.Missing),
              new("Více hodnot",95,x=>N(x.Ambiguous),x=>x.Ambiguous),new("Omezené",87,x=>N(x.Limited),x=>x.Limited),
              new("Opakování",86,x=>N(x.Repeated),x=>x.Repeated),new("Pole",445,x=>string.Join(" · ",x.Fields.Select(f=>
-                 (selection?.Schema.Fields.FirstOrDefault(s=>s.Id==f.Key)?.Name??f.Key.ToString())+" – "+FieldCoverage(f.Value))))]);
-        ExplorerUi.ColumnKeys(results,"status","identity","name","name-origin",values?"changes":"before",values?"uncertain":"after","coverage","identity-match");
-        ExplorerUi.ColumnKeys(members,"side","generation","ordinal","original","status");
-        ExplorerUi.ColumnKeys(coverage,"generation","state","scan","records","missing","ambiguous","limited","repeated","fields");
+                 (selection?.Schema.Fields.FirstOrDefault(s=>s.Id==f.Key)?.Name??f.Key.ToString())+" – "+FieldCoverage(f.Value)))),
+             new("Generace",116,x=>x.Generation.Id.ToString()[..8],Technical:true)]);
+        ExplorerUi.ColumnKeys(results,"status","identity","name","name-origin-id",values?"changes":"before",values?"uncertain":"after","coverage","identity-match");
+        ExplorerUi.ColumnKeys(members,"side","generation-id","ordinal","original","status");
+        ExplorerUi.ColumnKeys(coverage,"acquired","state","scan","records","missing","ambiguous","limited","repeated","fields","generation-id");
 
         var actions=ExplorerUi.Actions();
         configure=Add(actions,values?"Generace, identita a pole…":"Feed, generace a klíč…",prefix+"Scope",values?200:171,()=>Begin(Configure));
@@ -90,7 +113,6 @@ internal sealed partial class HistorySection : ExplorerSectionView
                 {["Celý dostupný výsledek"]=valueMode?ExportSources.HistoryValues(session,new()):ExportSources.History(session,new()),
                     ["Aktuální globální filtr"]=valueMode?ExportSources.HistoryValues(session,filter):ExportSources.History(session,filter)})));
         cancel=Add(actions,"Zrušit",prefix+"Cancel",74,()=>{status.Text="Ruším porovnání…";operation?.Cancel();});
-        release=Add(actions,"Ukončit relaci",prefix+"Release",118,()=>Begin(_=>ReleaseRun()));
         var filters=ExplorerUi.Actions();
         state=Options<HistoryComparisonState?>(prefix+"State","Typ změny",[null,..Enum.GetValues<HistoryComparisonState>().Select(s=>(HistoryComparisonState?)s)],
             null,v=>v==null?"Všechny identity":State(v.Value));
@@ -105,40 +127,36 @@ internal sealed partial class HistorySection : ExplorerSectionView
         }
         else filters.Controls.AddRange([state,identity]);
         apply=Add(filters,"Použít filtr",prefix+"Filter",94,()=>Begin(Apply));
-        var navigation=ExplorerUi.Actions();
-        previous=Add(navigation,"‹ Zpět",prefix+"Previous",71,()=>Begin(t=>Page(page-1,t)));
-        next=Add(navigation,"Další ›",prefix+"Next",71,()=>Begin(t=>Page(page+1,t)));
-        open=Add(navigation,values?"Porovnané hodnoty":"Doložené záznamy",prefix+"OpenMembers",142,()=>Begin(SelectRow));
-        unresolved=Add(navigation,"Bez použitelné identity",prefix+"Unresolved",169,()=>Begin(t=>ReadMembers(null,0,t)));
-        Add(navigation,"Kopírovat výběr",prefix+"Copy",132,()=>Copy(results,[4,5],status));
-        var memberActions=ExplorerUi.Actions();
-        record=Add(memberActions,"Otevřít záznam",prefix+"OpenRecord",137,()=>Begin(OpenRecord));
-        memberNext=Add(memberActions,"Další záznamy",prefix+"NextMember",123,()=>Begin(t=>ReadMembers(memberKey,nextMember??0,t)));
-        Add(memberActions,"Kopírovat výběr",prefix+"MemberCopy",132,()=>Copy(members,[2],status));
-        EnableClipboard(results,[4,5],status);EnableClipboard(members,[2],status);EnableClipboard(coverage,[3,4,5,6,7],status);
+        bool Active()=>!stopping && operation==null && operations.Scheduler!=null && session is {LeaseExpired:false};
+        // Detail identity je výchozí akce (dvojklik, Enter); ostatní akce nese kontextová nabídka.
+        GridCommand detail=new(values?"Porovnané hodnoty":"Doložené záznamy",prefix+"OpenMembers",()=>Begin(SelectRow),
+            ()=>Active() && Current(results)!=null);
+        results.AddCommands(values?[detail]:[detail,new("Záznamy bez použitelné identity",prefix+"Unresolved",
+            ()=>Begin(t=>ReadMembers(null,0,t)),()=>Active() && session?.Summary.Unusable>0)]);
+        // Další identity a záznamy se dočtou při posunu na konec tabulky.
+        GridPaging.LoadOnScroll(results,()=>{if(resultNext!=null && Active()) Begin(t=>Page(true,t));});
+        GridPaging.LoadOnScroll(members,()=>{if(nextMember is long cursor && Active()) Begin(t=>ReadMembers(memberKey,cursor,t));});
+        members.AddCommands(new GridCommand("Otevřít záznam",prefix+"OpenRecord",()=>Begin(OpenRecord),()=>Active() && Current(members)!=null));
+        EnableClipboard(results,[4,5],status,name:prefix+"Copy");EnableClipboard(members,[2],status,name:prefix+"MemberCopy");
+        EnableClipboard(coverage,[3,4,5,6,7],status);
         var pages=MappingTabs(prefix+"ResultTabs","Výsledky a pokrytí");
-        pages.TabPages.Add(ExplorerUi.Tab(values?"Porovnané identity":"Změny sortimentu",ExplorerUi.Rows((filters,false),(results,true),(navigation,false))));
+        pages.TabPages.Add(ExplorerUi.Tab(values?"Porovnané identity":"Změny sortimentu",ExplorerUi.Rows((filters,false),(results,true))));
         pages.TabPages.Add(ExplorerUi.Tab("Pokrytí",coverage));
         var split=new ExplorerSplit(prefix+"Split",Orientation.Horizontal,values?225:169,130,values?45:66);
         split.Panel1.Controls.Add(pages);
-        var memberBody=ExplorerUi.Rows((members,true),(memberActions,false));
+        Control memberBody=members;
         if(values)
         {
             changes=BuildChangesGrid();
-            var valueActions=ExplorerUi.Actions();
-            openChange=Add(valueActions,"Důkazy změny…","HistoryValueDetail",145,()=>Begin(OpenChange));
-            Add(valueActions,"Kopírovat hodnoty","HistoryValueCopyFields",153,()=>Copy(changes,[],status,ChangeCell));
-            EnableClipboard(changes,[],status,ChangeCell);
+            changes.AddCommands(new GridCommand("Důkazy změny…","HistoryValueDetail",()=>Begin(OpenChange),()=>Active() && Current(changes)!=null));
+            EnableClipboard(changes,[],status,ChangeCell,"HistoryValueCopyFields");
             var details=MappingTabs("HistoryValueDetailTabs","Hodnoty a doložené záznamy");
-            details.TabPages.Add(ExplorerUi.Tab("Hodnoty",ExplorerUi.Rows((changes,true),(valueActions,false))));
+            details.TabPages.Add(ExplorerUi.Tab("Hodnoty",changes));
             details.TabPages.Add(ExplorerUi.Tab("Záznamy",memberBody));
             split.Panel2.Controls.Add(ExplorerUi.Rows((memberInfo,false),(details,true)));
         }
         else split.Panel2.Controls.Add(ExplorerUi.Rows((memberInfo,false),(memberBody,true)));
-        if(values) unresolved.Visible=false;
         Append(actions);Append(scope);Append(summary);if(!values) Append(chart);Append(split,true);Append(status);
-        results.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) Begin(SelectRow);};
-        members.CellDoubleClick+=(_,e)=>{if(e.RowIndex>=0) Begin(OpenRecord);};
         results.SelectionUpdated+=(_,_)=>RefreshAvailability();
         members.SelectionUpdated+=(_,_)=>RefreshAvailability();
         results.CurrentCellChanged+=(_,_)=>RefreshAvailability();
@@ -161,12 +179,9 @@ internal sealed partial class HistorySection : ExplorerSectionView
     {
         bool idle=!stopping && operation==null && operations.Scheduler!=null;
         bool active=idle && session is {LeaseExpired:false};
-        configure.Enabled=idle;start.Enabled=idle && selection!=null;cancel.Enabled=operation!=null && dialog==null;
-        release.Enabled=idle && session!=null;
-        apply.Enabled=active;previous.Enabled=active && page>0;next.Enabled=active && resultNext!=null;
-        open.Enabled=active && Current(results)!=null;unresolved.Enabled=active && session?.Summary.Unusable>0;
-        record.Enabled=active && Current(members)!=null;memberNext.Enabled=active && nextMember!=null;
-        if(openChange!=null) openChange.Enabled=active && changes!=null && Current(changes)!=null;
+        configure.Enabled=idle;start.Enabled=idle && selection!=null;
+        ExplorerUi.Running(cancel,operation!=null,dialog==null);
+        apply.Enabled=active;
     }
 
     private void Begin(Func<CancellationToken,Task> action)
@@ -178,10 +193,17 @@ internal sealed partial class HistorySection : ExplorerSectionView
 
         async Task Perform()
         {
-            try {source.Token.ThrowIfCancellationRequested();await action(source.Token);}
+            bool done=false;
+            try {source.Token.ThrowIfCancellationRequested();await action(source.Token);done=true;}
             catch(Exception) when(source.IsCancellationRequested) {if(!stopping) status.Text="Operace byla zrušena.";}
             catch(Exception error) {if(!stopping) status.Text=Error(error);}
-            finally {operation=null;source.Dispose();if(!stopping) RefreshAvailability();}
+            finally
+            {
+                operation=null;source.Dispose();
+                if(!stopping) RefreshAvailability();
+                // Po chybě nebo zrušení se další stránka sama znovu nenačítá.
+                if(!stopping && done) {GridPaging.Check(results);GridPaging.Check(members);}
+            }
         }
     }
 
@@ -190,13 +212,13 @@ internal sealed partial class HistorySection : ExplorerSectionView
         var (library,schema)=await operations.Read(c=>(c.ReadLibrary(token),c.ReadSemanticSchema()));
         token.ThrowIfCancellationRequested();
         if(library.Feeds.Length==0) {status.Text="Knihovna neobsahuje žádný feed.";return;}
-        using var window=new HistorySelectionDialog(operations,this,library,schema,preferences,selection?.Request,dark,token,valueMode);
+        using var window=new HistorySelectionDialog(operations,this,library,schema,preferences,selection?.Request,dark,token,valueMode,workingFeed?.Id);
         if(Owned(window)!=DialogResult.OK || window.Selection is not {} selected) return;
         token.ThrowIfCancellationRequested();await ReleaseRun();
         selection=new(selected,library,schema);
         preferences=new(selected.Feed,selected.Identity,selected.IncludeCandidates,selected.Values);
         PreferencesChanged?.Invoke(this,EventArgs.Empty);
-        scope.Text=$"{library.Feeds.First(f=>f.Id==selected.Feed).Name}   ·   {Short(selected.Before)} → {Short(selected.After)}   ·   "+
+        scope.Text=$"{library.Feeds.First(f=>f.Id==selected.Feed).Name}   ·   {window.PairText}   ·   "+
             string.Join(" + ",selected.Identity.Fields.Select(id=>schema.Fields.First(f=>f.Id==id).Name))+
             (selected.Values is {} options?$"   ·   {options.Fields.Length} sledovaných polí":"");
         status.Text="Výběr připraven.";
@@ -218,7 +240,7 @@ internal sealed partial class HistorySection : ExplorerSectionView
             if(!stopping && !token.IsCancellationRequested)
                 status.Text=s switch
                 {
-                    ComparisonStage.Scope=>"Připínám obě generace…",
+                    ComparisonStage.Scope=>"Připravuji obě generace…",
                     ComparisonStage.Identities=>"Načítám indexované identifikátory…",
                     ComparisonStage.Values=>valueMode?"Porovnávám historické hodnoty…":"Porovnávám historické identity…",
                     ComparisonStage.Results=>"Připravuji výsledky…",_=>status.Text
@@ -251,21 +273,26 @@ internal sealed partial class HistorySection : ExplorerSectionView
     {
         int mode=valueFilter==null?0:Value<int>(valueFilter);
         filter=new(valueMode?null:(state.SelectedItem as Option<HistoryComparisonState?>)?.Value,identity.Text,mode==1,mode==2);
-        cursors.Clear();cursors.Add(null);
-        return Page(0,token);
+        resultNext=null;
+        return Page(false,token);
     }
 
-    private async Task Page(int number,CancellationToken token)
+    /// <summary>Načte první stránku výsledků, nebo při posunu připojí další.</summary>
+    private async Task Page(bool append,CancellationToken token)
     {
-        if(session is not {} run || number<0 || number>=cursors.Count) return;
-        var cursor=cursors[number];var query=filter;
+        if(session is not {} run || append && resultNext==null) return;
+        var cursor=append?resultNext:null;var query=filter;
+        if(append) status.Text="Načítám další identity…";
         var data=await Task.Run(()=>run.ReadPage(query,cursor,cancellation:token),token);
         token.ThrowIfCancellationRequested();
-        results.SetRows(data.Rows.ToArray());members.SetRows([]);changes?.SetRows([]);
-        memberKey=null;nextMember=null;memberInfo.Text="Vyberte identitu a otevřete její záznamy.";
-        page=number;resultNext=data.Next;
-        if(resultNext!=null && cursors.Count==number+1) cursors.Add(resultNext);
-        status.Text=$"Strana {page+1} · {N(data.Rows.Count)} identit"+
+        if(append) results.AppendRows(data.Rows.ToArray());
+        else
+        {
+            results.SetRows(data.Rows.ToArray());members.SetRows([]);changes?.SetRows([]);
+            memberKey=null;nextMember=null;memberInfo.Text="Vyberte identitu a otevřete její záznamy.";
+        }
+        resultNext=data.Next;
+        status.Text=$"Načtené identity: {N(results.LoadedCount)}"+(resultNext!=null?" · další se načtou při posunu":"")+
             (run.Summary.LowerBound?" · Neúplná evidence sortimentu":"")+
             (run.Summary.InputLimit is string input?" · Omezený vstup ("+Limit(input)+")":"")+
             (run.Summary.ResultLimit is string result?" · Omezený výsledek ("+Limit(result)+")":"");
@@ -289,7 +316,9 @@ internal sealed partial class HistorySection : ExplorerSectionView
         if(session is not {} run) return;
         var data=await Task.Run(()=>run.ReadMembers(key,cursor,cancellation:token),token);
         token.ThrowIfCancellationRequested();
-        members.SetRows(data.Rows.ToArray());
+        // Kurzor 0 je první stránka; další stránky se při posunu připojí.
+        if(cursor>0 && key==memberKey) members.AppendRows(data.Rows.ToArray());
+        else members.SetRows(data.Rows.ToArray());
         memberKey=key;nextMember=long.TryParse(data.Next,CultureInfo.InvariantCulture,out long following)?following:null;
         memberInfo.Text=key==null?"Záznamy bez použitelné identity":
             "Výchozí a cílová generace · "+memberLabel;
@@ -325,7 +354,7 @@ internal sealed partial class HistorySection : ExplorerSectionView
     private async Task ReleaseRun()
     {
         var old=session;session=null;results.SetRows([]);members.SetRows([]);coverage.SetRows([]);changes?.SetRows([]);
-        summary.Text=memberInfo.Text="";resultNext=memberKey=null;nextMember=null;page=0;
+        summary.Text=memberInfo.Text="";resultNext=memberKey=null;nextMember=null;
         chart.ShowSummary(null);
         if(old!=null) await old.DisposeAsync();
     }
@@ -377,13 +406,11 @@ internal sealed partial class HistorySection : ExplorerSectionView
     };
     private static string Limit(string value)=>value switch {"Records"=>"počet záznamů","Storage"=>"úložiště",_=>"čas"};
 
-    internal static void EnableClipboard(DataGridView grid,int[] numbers,Label status,Func<int,int,SearchClipboardCell>? cell=null)
+    internal static void EnableClipboard(DataGridView grid,int[] numbers,Label status,Func<int,int,SearchClipboardCell>? cell=null,string? name=null)
     {
         grid.SelectionMode=DataGridViewSelectionMode.CellSelect;
         grid.ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable;
-        grid.KeyDown+=(_,e)=>{if(e.Control && e.KeyCode==Keys.C){e.SuppressKeyPress=true;Copy(grid,numbers,status,cell);}};
-        grid.ContextMenuStrip=new ContextMenuStrip();
-        grid.ContextMenuStrip.Items.Add("Kopírovat výběr",null,(_,_)=>Copy(grid,numbers,status,cell));
+        GridMenu.Copy(grid,name??grid.Name+"Copy",()=>Copy(grid,numbers,status,cell));
         grid.CellToolTipTextNeeded+=(_,e)=>{if(e.RowIndex>=0 && e.ColumnIndex>=0) e.ToolTipText=grid[e.ColumnIndex,e.RowIndex].Value?.ToString();};
     }
 

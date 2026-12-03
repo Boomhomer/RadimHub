@@ -57,6 +57,13 @@ internal static class Program
             Run("Shared controls in both module themes", () => ModuleDesignTests.ControlSurfaces(args[1]));
             ImageRedesignTests.CheckControlLayout(Run);
         }
+        else if (args.Contains("--fluent-combo"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            FluentComboBoxTests.Register(Run, index >= 0 ? args[index + 1] : null);
+        }
         else if (args.Contains("--image-final-captures"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
@@ -238,6 +245,7 @@ internal static class Program
             ShellUiTests.Register(Run);
             RozcestnikThemeTests.Register(Run);
             RozcestnikCardTests.Register(Run);
+            FluentComboBoxTests.Register(Run);
             BrandingTests.Register(Run, ui: true);
             ModuleDesignTests.Register(Run, ui: true);
         }

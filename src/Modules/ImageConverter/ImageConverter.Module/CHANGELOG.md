@@ -1,5 +1,9 @@
 # Image Converter
 
+## 0.4.1
+
+- Obrázky s metadaty z Photoshopu, která obsahují historii úprav, se už neodmítají jako poškozené („Obrazový engine ohlásil poškozený nebo neplatný vstup“). Oprava je v `RadimHub.ImageProcessing` 0.1.1.
+
 ## 0.4.0
 
 - Při shodě s existujícím výstupem se konvertor ve výchozím nastavení zeptá na přepsání. Dialog ukazuje úplnou cestu a umožňuje přepsat, přeskočit nebo zrušit dávku. Rozhodnutí o přepisu nebo přeskočení lze použít pro další shody v téže dávce.

@@ -35,6 +35,7 @@ public sealed record GenerationReport(GenerationIdentity Identity,IndexFooter Ex
     public RecordChanges Changes {get;init;}=new();
     public long UsedGrowthBytes {get;init;}
     public long ReusableBytes {get;init;}
+    public ValueOverflowDiagnostic[]? Overflow {get;init;}
     public long EstimatedGrowthBytes=>Math.Max(0,EstimatedBytes-ReusableBytes);
 }
 
@@ -48,9 +49,10 @@ public sealed record GenerationStatus(long Sequence,GenerationIdentity Identity,
     long Paths,long Values,string? Diagnostic)
 {
     public bool HasVerifiedProfile=>State is "Ready" or "Active" or "Retired";
+    public bool HasWarnings=>HasVerifiedProfile && Diagnostic==FeedCatalog.ValuesOmitted;
     public IndexFailureKind? FailureKind=>State switch {
         "Canceled"=>IndexFailureKind.Canceled,
-        "Failed" when Diagnostic=="IncompatibleMapping"=>IndexFailureKind.IncompatibleMapping,
+        "Failed" when Diagnostic is "IncompatibleMapping" or "MappedValueLimit"=>IndexFailureKind.IncompatibleMapping,
         "Failed" when Diagnostic=="XmlRejected"=>IndexFailureKind.InvalidXml,
         "Failed"=>IndexFailureKind.Technical,_=>null};
 }
@@ -254,6 +256,7 @@ public sealed partial class FeedCatalog
             cancellation.ThrowIfCancellationRequested();
             limitWrite?.Invoke(s);
             s.Exec("DELETE FROM GenerationOrigins WHERE g=$p0",generation);
+            s.Exec("DELETE FROM GenerationValueOverflow WHERE g=$p0 AND EXISTS(SELECT 1 FROM FeedGenerations WHERE g=$p0 AND state='Deleting')",generation);
             s.Exec("DELETE FROM StructurePaths WHERE g=$p0 AND NOT EXISTS(SELECT 1 FROM IndexBodies WHERE g=$p0)",generation);
             s.Exec("UPDATE FeedGenerations SET state='Deleted' WHERE g=$p0 AND state='Deleting'",generation);
             return true;

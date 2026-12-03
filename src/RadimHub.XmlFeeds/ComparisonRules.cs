@@ -38,7 +38,7 @@ internal static class ComparisonRules
         foreach(Guid id in identity)
         {
             if(!record.Values.TryGetValue(id,out var values)) {missing=true;continue;}
-            if(values.OriginalLimited) {ambiguous=true;continue;}
+            if(values.OriginalLimited || values.HasOmissions(true)) {ambiguous=true;continue;}
             var variants=values.Original.Select(v=>trimIdentity?v.Trim():v)
                 .Select(v=>ignoreCase?v.ToUpperInvariant():v).Distinct(StringComparer.Ordinal).ToArray();
             if(variants.Length>1) {ambiguous=true;continue;}
@@ -68,13 +68,15 @@ internal static class ComparisonRules
             var data=payloads[i]?.Values.GetValueOrDefault(field.Id);
             var original=data?.Original.ToArray()??[];
             var text=(request.Raw?data?.Original:data?.Interpreted)?.ToArray()??[];
+            var omitted=IndexedValueEvidence.Select(data?.Omissions,request.Raw);
             ComparisonCell Cell(ComparisonValueState state,string? reason=null,string? unit=null,UnitOrigin[]? origins=null,bool conditional=false) =>
-                new(source.Feed,state,text,original,reason,unit,origins,conditional);
+                new(source.Feed,state,text,original,reason,unit,origins,conditional) {Omissions=omitted.Length==0?null:omitted};
             if(counts[i]>1) {cells[i]=Cell(ComparisonValueState.Ambiguous);continue;}
             if(!source.Fields.TryGetValue(field.Id,out var availability) || availability==ComparisonFieldCoverage.Missing)
             {cells[i]=Cell(ComparisonValueState.Unindexed);continue;}
             if(availability==ComparisonFieldCoverage.Incompatible)
             {cells[i]=Cell(ComparisonValueState.Incomparable,"Meaning");continue;}
+            if(omitted.Length>0) {cells[i]=Cell(ComparisonValueState.Omitted,"ValueOmitted");continue;}
             if(counts[i]==1 && !source.Exhausted) {cells[i]=Cell(ComparisonValueState.Unknown,"InputsPartial");continue;}
             if(counts[i]==0 && !source.IdentityComplete) {cells[i]=Cell(ComparisonValueState.Unknown);continue;}
             if(request.Raw?data?.OriginalLimited==true:data?.InterpretedLimited==true)
@@ -184,6 +186,7 @@ internal static class ComparisonRules
             }
         }
         var state=differentPriceBasis?ComparisonValueState.Incomparable:different?ComparisonValueState.Different:
+            cells.Any(c=>c.State==ComparisonValueState.Omitted)?ComparisonValueState.Omitted:
             cells.Any(c=>c.State==ComparisonValueState.Incomparable)?ComparisonValueState.Incomparable:
             cells.Any(c=>c.State==ComparisonValueState.Ambiguous)?ComparisonValueState.Ambiguous:
             cells.Any(c=>c.State==ComparisonValueState.Unknown)?ComparisonValueState.Unknown:
@@ -235,7 +238,7 @@ internal static class ComparisonRules
             if(coverage.GetValueOrDefault(id)==ComparisonFieldCoverage.Incompatible) return null;
             if(fields.TryGetValue(id,out var data))
             {
-                if(data.InterpretedLimited) return null;
+                if(data.InterpretedLimited || data.HasOmissions(false)) return null;
                 var values=data.Interpreted.Distinct(StringComparer.Ordinal).ToArray();
                 if(values.Length>1) return null;
                 if(values.Length==1 && !string.IsNullOrWhiteSpace(values[0])) return values[0];

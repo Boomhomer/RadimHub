@@ -5,18 +5,21 @@ namespace RadimHub.XmlFeeds;
 public sealed record HistoryValueOptions(Guid[] Fields,bool Raw=false,bool AsSet=false,decimal AbsoluteTolerance=0,decimal RelativeTolerance=0,
     bool AllowHistoricalUnits=false,bool AllowAssumedUnits=false,ComparisonPriceContext? Price=null);
 
-public enum HistoryValueState { Equal, Changed, NewlyAvailable, NoLongerAvailable, Missing, Empty, Unindexed, Incomplete, Ambiguous, Incomparable }
+public enum HistoryValueState { Equal, Changed, NewlyAvailable, NoLongerAvailable, Missing, Empty, Unindexed, Incomplete, Ambiguous, Incomparable, Omitted }
 public enum HistoryValueCause { None, Source, Interpretation, Both, Uncertain, Incomparable }
 public sealed record HistoryValueSide(HistoryGeneration Generation,SearchRecord? Record,string? Path,long? Occurrence,
     QualityFieldCoverage Coverage,string[] Original,string[] Interpreted,QualityValueCoverage OriginalCoverage,QualityValueCoverage InterpretedCoverage,
-    UnitProvenance?[] Units,bool UnitEvidenceUnavailable,string[]? PriceBasis,ComparisonCell Cell);
+    UnitProvenance?[] Units,bool UnitEvidenceUnavailable,string[]? PriceBasis,ComparisonCell Cell)
+{
+    public IndexedOmission[]? Omissions { get; init; }
+}
 public sealed record HistoryValueChange(Guid Field,string Name,HistoryValueState State,HistoryValueCause Cause,bool Conditional,
     bool? WithinTolerance,string? AbsoluteDifference,string? RelativePercent,int? Direction,HistoryValueSide Before,HistoryValueSide After)
 {
     public bool Changed=>State is HistoryValueState.NewlyAvailable or HistoryValueState.NoLongerAvailable ||
         State==HistoryValueState.Changed && WithinTolerance!=true;
     public bool Uncertain=>Conditional || Cause==HistoryValueCause.Uncertain ||
-        State is HistoryValueState.Unindexed or HistoryValueState.Ambiguous or HistoryValueState.Incomplete or HistoryValueState.Incomparable;
+        State is HistoryValueState.Unindexed or HistoryValueState.Ambiguous or HistoryValueState.Incomplete or HistoryValueState.Incomparable or HistoryValueState.Omitted;
 }
 
 internal static class HistoricalValues
@@ -95,6 +98,7 @@ internal static class HistoricalValues
     private static HistoryValueState State(ComparisonField field,bool identified,long[] counts)
     {
         if(counts.Any(n=>n>1)) return HistoryValueState.Ambiguous;
+        if(field.Cells.Any(c=>c.State==ComparisonValueState.Omitted)) return HistoryValueState.Omitted;
         if(field.State==ComparisonValueState.Incomparable) return HistoryValueState.Incomparable;
         if(field.Cells.Any(c=>c.State==ComparisonValueState.Unindexed)) return HistoryValueState.Unindexed;
         if(!identified || field.Cells.Any(c=>c.Diagnostic=="Limited")) return HistoryValueState.Incomplete;
@@ -116,12 +120,12 @@ internal static class HistoricalValues
     internal static HistoryValueCause Cause(SemanticField field,HistoryValueState state,bool sameSource,bool sameMap,
         HistoryValueSide first,HistoryValueSide second,bool sameSelector,bool asSet)
     {
-        if(state is HistoryValueState.Incomparable or HistoryValueState.Unindexed or HistoryValueState.Ambiguous)
+        if(state is HistoryValueState.Incomparable or HistoryValueState.Unindexed or HistoryValueState.Ambiguous or HistoryValueState.Omitted)
             return HistoryValueCause.Incomparable;
         if(state==HistoryValueState.Incomplete) return HistoryValueCause.Uncertain;
         if(state is not (HistoryValueState.Changed or HistoryValueState.NewlyAvailable or HistoryValueState.NoLongerAvailable))
             return HistoryValueCause.None;
-        const QualityValueCoverage incomplete=QualityValueCoverage.Truncated|QualityValueCoverage.Omitted|QualityValueCoverage.Unknown;
+        const QualityValueCoverage incomplete=QualityValueCoverage.Truncated|QualityValueCoverage.Omitted|QualityValueCoverage.Unknown|QualityValueCoverage.IndexOmission;
         bool complete=((first.OriginalCoverage|second.OriginalCoverage)&incomplete)==0;
         bool different=complete && !(asSet?first.Original.ToHashSet(StringComparer.Ordinal).SetEquals(second.Original):
             first.Original.SequenceEqual(second.Original,StringComparer.Ordinal));
@@ -162,9 +166,13 @@ internal static class HistoricalValues
         var interpreted=data?.Parameters is { } values?ParameterText.Values(values,false):data?.Interpreted.ToArray()??[];
         var originalCoverage=data?.ParametersLimited==true?QualityValueCoverage.Omitted:data?.OriginalCoverage??unknown;
         var interpretedCoverage=data?.ParametersLimited==true?QualityValueCoverage.Omitted:data?.InterpretedCoverage??unknown;
+        var omitted=(data?.Omissions??[]).Concat(data?.Parameters?.SelectMany(p=>p.Omissions??[])??[]).ToArray();
+        if(omitted.Length>0) interpretedCoverage|=QualityValueCoverage.IndexOmission;
+        if(omitted.Any(o=>o.AppliesTo(true))) originalCoverage|=QualityValueCoverage.IndexOmission;
         return new(source.Generation,member==null?null:new(source.Origin.Identity,member.Ordinal),source.Origin.Definition.RecordPath,member?.Occurrence,
             coverage,original,interpreted,originalCoverage,interpretedCoverage,
-            data?.Units.ToArray()??[],data?.UnitEvidenceUnavailable==true,price,cell with {Conditional=cell.Conditional || conditional});
+            data?.Units.ToArray()??[],data?.UnitEvidenceUnavailable==true,price,cell with {Conditional=cell.Conditional || conditional})
+            {Omissions=omitted.Length==0?null:omitted};
     }
 }
 

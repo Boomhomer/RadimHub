@@ -5,7 +5,13 @@ internal sealed record ColumnLayout(string Key, int Width, bool Visible);
 internal sealed record WorkLayout(Dictionary<string, SplitLayout>? Panels, Dictionary<string, ColumnLayout[]>? Tables,
     int ViewerPageSize = 25, Guid? LibraryFeed = null, RadimHub.XmlFeeds.ComparisonRequest? Analysis = null,
     AnalyticsPreferences? Analytics = null, LibraryUpdateScope? UpdateScope = null, Dictionary<string, bool>? XmlTreeModes = null,
-    int MappingLayoutRevision = 0, bool MappingHideMapped = false);
+    int MappingLayoutRevision = 0, bool MappingHideMapped = false, WorkingFeed? WorkingFeed = null);
+
+/// <summary>
+/// Pracovní feed vybraný v Knihovně. Předvyplní rozsah ostatních sekcí; jejich vlastní volby zůstávají,
+/// dokud uživatel pracovní feed nezmění.
+/// </summary>
+internal sealed record WorkingFeed(Guid Id, string Name);
 
 // Each splitter remembers a ratio. The current client area and DPI determine the usable distance.
 internal sealed class ExplorerSplit : SplitContainer

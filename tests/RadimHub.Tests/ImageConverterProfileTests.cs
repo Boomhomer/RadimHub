@@ -24,6 +24,7 @@ internal static class ImageConverterProfileTests
         run("SPB-07C.2 location: junctions refuse workspace, sidecar, migration copy and profile library", Location);
         run("SPB-07C.2 UI: indicator, autosave without profile change, Uložit, Uložit jako nový and Zahodit", Editing);
         run("SPB-07C.2 UI: switching with unsaved changes offers save, discard or stay", Switching);
+        run("SPB-07C integration: opening a reordered profile list marks the active profile", ReorderedProfiles);
         run("SPB-07C.2 UI: external change, deleted active profile and unavailable library", Conflicts);
         run("SPB-07C.2 UI: fresh installation adopts the profile created by the first save", FreshUi);
         run("SPB-07C.2 UI: running batch locks profile controls and keeps its settings snapshot", RunningBatch);
@@ -371,6 +372,29 @@ internal static class ImageConverterProfileTests
         Quality(view).Value = 45;
         Find<TextBox>(view, "OutputSubfolder").Text = "a/b";
         Check(!view.SelectProfile(web) && view.ActiveProfileId == first && Quality(view).Value == 45, "Invalid save still switched");
+    }
+
+    private static void ReorderedProfiles()
+    {
+        using var session = new ImageWorkspaceTests.Session(Legacy);
+        var view = session.View;
+        Guid active = view.ActiveProfileId!.Value;
+        var combo = Find<FluentComboBox>(view, "ProfileChoice");
+        Check(combo.SelectedIndex == 0 && combo.Text == "Výchozí");
+
+        var library = Library(DataDir(session));
+        library.Create("Alfa", ConverterRules.Factory);
+        library.Rename(active, "Záložní");
+
+        combo.Focus();
+        combo.DroppedDown = true;
+        Application.DoEvents();
+        Check(combo.DroppedDown && combo.SelectedIndex == 1 && combo.CheckedIndex == 1 &&
+            Equals(combo.Items[combo.CheckedIndex], "Záložní") && view.ActiveProfileId == active,
+            "The open list did not mark the active profile after reloading and reordering");
+        combo.DroppedDown = false;
+        Application.DoEvents();
+        Check(view.ActiveProfileId == active, "Opening the list changed the active profile");
     }
 
     private static void Conflicts()

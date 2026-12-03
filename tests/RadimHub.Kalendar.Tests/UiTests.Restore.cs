@@ -8,6 +8,7 @@ internal static partial class UiTests
     {
         run("UI restore: unsaved draft refuses the freeze and stays intact", DraftRefusesFreeze);
         run("UI restore: frozen calendar opens no editor and saves nothing until released", FrozenCalendar);
+        run("UI restore: week copy is blocked during the freeze and works again after release", CopyWeekWhileFrozen);
         run("UI restore: old editor cannot save original values after a committed restore", StaleEditorAfterRestore);
         if (screenshots != null) run("UI restore: screenshots in both themes", () => RestoreScreenshots(screenshots));
     }
@@ -73,6 +74,29 @@ internal static partial class UiTests
         host.Type("Po uvolnění");
         Key(Keys.Enter);
         Assert.True(host.Notes.Count == 2, "Save after release failed");
+    }
+
+    private static void CopyWeekWhileFrozen()
+    {
+        using var host = new Host();
+        Seed(host, "Zkušební poznámka", Wednesday);
+        byte[] before = File.ReadAllBytes(host.Temp.File);
+        host.W.SetClipboard = host.Clipboarded.Add;
+        using (var freeze = host.Module.TryFreezeForRestore())
+        {
+            Assert.True(freeze is not null && !host.W.CopyWeekButton.Enabled);
+            Assert.True(!host.W.CopyWeek());
+            host.W.CopyWeekButton.PerformClick();
+            Assert.True(Shortcut(host.W, Keys.Control | Keys.Shift | Keys.C));
+            Assert.Equal(0, host.Clipboarded.Count);
+            Assert.True(!host.Editor.Active);
+            Assert.SameBytes(before, host.Temp.File);
+        }
+
+        Assert.True(host.W.CopyWeekButton.Enabled);
+        Assert.True(Shortcut(host.W, Keys.Control | Keys.Shift | Keys.C));
+        Assert.True(host.Clipboarded.Single().Contains("Zkušební poznámka"));
+        Assert.SameBytes(before, host.Temp.File);
     }
 
     private static void StaleEditorAfterRestore()

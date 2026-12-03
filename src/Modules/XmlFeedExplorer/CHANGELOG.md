@@ -1,5 +1,18 @@
 # XML Feed Explorer – změny
 
+## 0.5.0 – 2026-12-03
+
+- Výběr pracovního feedu předvyplní rozsah v navazujících sekcích. Přehled
+  ukazuje stav feedu a navrhuje konkrétní další krok.
+- Mapovací editor pracuje s nejnovějším snapshotem a nabízí uložení s indexací.
+  Detail produktu zpřístupňuje historii hodnot a analytické tabulky používají
+  jednotné ovládání výběru, detailu a dočítání.
+- Editor měří délky zdrojových hodnot v UTF-16. Překročení limitu může ukončit
+  indexaci nebo vynechat hodnotu s diagnostikou. Hledání, analýzy a exporty
+  odlišují vynechání od prázdné nebo chybějící hodnoty.
+- Načtení staršího katalogu provede jednosměrnou migraci z v12 na v14.
+  [Stav předání](../../../docs/XML_FEED_EXPLORER_WORKFLOW_REFINEMENT.md)
+
 ## 0.4.0 – 2026-12-02
 
 - Mapovací editor má svislý scroll, automaticky rozbalí záznamovou
