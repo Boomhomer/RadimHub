@@ -12,7 +12,7 @@ UI konstant. Aktuální stav (`main` po začlenění Kalendáře):
 | Rozcestník | 1.13.0 | `src/Modules/Rozcestnik/Rozcestnik.Module/CHANGELOG.md` |
 | Image Converter | 0.4.0 | `src/Modules/ImageConverter/ImageConverter.Module/CHANGELOG.md` |
 | XML Feed Explorer | 0.4.0 | `src/Modules/XmlFeedExplorer/CHANGELOG.md` |
-| Kalendář | 0.2.0 (schváleno 3. 12. 2026 na větvi `feature/kalendar-0.2`, čeká na společné vydání; 0.1.0 vydáno 3. 12. 2026) | `src/Modules/Kalendar/CHANGELOG.md` |
+| Kalendář | 0.2.0 (sloučeno do `main` 3. 12. 2026, sestavení společně s XML Feed Explorerem) | `src/Modules/Kalendar/CHANGELOG.md` |
 | RadimHub.ImageProcessing | 0.1.0 | `src/RadimHub.ImageProcessing/CHANGELOG.md` |
 | RadimHub.XmlProcessing, XmlFeeds, XmlWorker | 0.3.0 | vlastní `CHANGELOG.md` v projektu |
 

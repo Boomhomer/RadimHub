@@ -2,7 +2,7 @@
 
 ## Stav předání
 
-**Bloky 0–4 jsou hotové a Kalendář 0.2.0 je schválený (3. 12. 2026). Izolované sestavení je připravené. Sloučení do `main` a sestavení do `artifacts/current` čekají na koordinované vydání s XML Feed Explorerem.**
+**Etapa je dokončená a Kalendář 0.2.0 je sloučený do `main` (3. 12. 2026, merge „Merge approved Kalendar 0.2.0 (K-A)“ se `--no-ff` nad `main` `81b0746`). Zbývá ověření vyššího DPI v reálném okně a společné sestavení do `artifacts/current` s XML Feed Explorerem.**
 
 - **Dokončené požadavky:**
   - Blok 0: `docs/KALENDAR.md` uvádí sloučení do `main` (merge `ea5a121`), aktuální doporučený krok, skutečné umístění snímků a jmeniny jako RH-054. Kalendář 0.1.0 je vydaný s datem 2026-12-03 (`CHANGELOG.md`, roadmapa, přehled verzování). `docs/ROADMAP.md` má sekci Kalendář (RH-054 až RH-060, RH-062), RH-061 v Shellu, etapu K za etapou 0, 62 požadavků, další volné ID RH-063 a revizi 3. 12. 2026 s referenčním stavem `main` `81b0746`.
@@ -13,7 +13,8 @@
   - Úpravy po schválení (3. 12. 2026, viz [Schválené změny zadání](#schválené-změny-zadání-3-12-2026)): „dnes“, „zítra“ a „pozítří“ se počítají od skutečného dneška z `TimeProvider` v obou polích, názvy dnů a +N od dosavadního výchozího bodu. +N i dosavadní číselný formát data přijímají jen číslice 0–9 a čtou se přes `TryParse`, resp. `NumberStyles.None`. Dřív `\d` propustilo i jiné Unicode číslice (například plnošířkové) a `int.Parse` pak vyhodilo výjimku při ukládání. Zápis do schránky při zavírání modulu jde přes stejné nahraditelné `SetClipboard` jako kopírování týdne. UI testy ve výchozím stavu schránku jen zachytí (`Host.Clipboarded`) a skutečnou schránku Windows použijí jen dva testy s přepínačem `--clipboard`. Testovací program má filtr `--only "část názvu|další"`.
   - Vydání: `<Version>` Kalendáře 0.2.0, záznam v `CHANGELOG.md`, `docs/MODULE_VERSIONING.md` a `docs/ROADMAP.md` (RH-054 až RH-058 hotové na větvi). Shell zůstává 0.4.0.
 - **Rozpracované požadavky:** žádné.
-- **Zbývající požadavky:** koordinované společné vydání s XML Feed Explorerem: sloučení do `main` a sestavení do `artifacts/current`, obojí jen po schválení. Potom odstranit worktree a výstupy etapy.
+- **Sloučení:** uživatel 3. 12. 2026 schválil sloučení `feature/kalendar-0.2` do `main`. Před sloučením bylo ověřeno, že se `origin/main` od založení větve nezměnil (`81b0746`). Hlavní pracovní kopie s rozpracovaným XML Feed Explorerem se neměnila.
+- **Zbývající požadavky:** ověření Kalendáře při 125–200 % v reálném okně (uživatel) a společné sestavení do `artifacts/current` s XML Feed Explorerem (po záloze jeho dat). Worktree `artifacts/worktrees/kalendar-0.2` a výstupy `artifacts/kalendar-ka` zůstávají do společné integrace, potom se odstraní.
 - **Testy (3. 12. 2026, nově naměřené):**
   - Blok 0 mění jen dokumentaci, testy se nespouštěly.
   - Blok 1, data (`RadimHub.Kalendar.Tests.exe`): 26 úspěšných, 0 neúspěšných, z toho 5 nových. Nové testy pokrývají všech 366 dnů v běžném i přestupném roce, 29. 2. jen v přestupném roce (Lumír a Bedřich se neposouvají), přesně 9 dnů bez jména, svátky se jmény (28. 9., 17. 11., 24. a 26. 12.), dny se dvěma jmény a jejich spojení, kontrolu 23 dnů napříč měsíci a čistotu jmen.
@@ -35,7 +36,7 @@
 - **Souhlas s commitem a pushem:** udělen 3. 12. 2026 pro průběžné commity a push na větvi `feature/kalendar-0.2`, nikoli pro `main`.
 - **Výchozí větev:** `feature/kalendar-0.2`, založená z `main` `81b0746` (Merge roadmap 2.0).
 - **Sestavení:** izolované sestavení Release win-x64 (framework-dependent, bez pdb, 224 souborů) je v `artifacts/kalendar-ka/release-0.2.0`: Kalendář 0.2.0, Shell 0.4.0 a XML Feed Explorer 0.4.0 ve stavu `main`. `artifacts/current` se nepřepisuje, obsahuje novější XML Feed Explorer z větve `feature/xml-feed-explorer-workflow-refinement`. Příkaz z kořene worktree: `dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false --artifacts-path ../../kalendar-ka/publish-build -p:RestoreLockedMode=true -p:DebugSymbols=false -p:DebugType=None -p:CopyOutputSymbolsToPublishDirectory=false -o ../../kalendar-ka/release-0.2.0`. Git obsah `artifacts/` nepřenáší, na jiném počítači je potřeba nové sestavení.
-- **Doporučený další krok:** po dokončení XML Feed Exploreru koordinované vydání. Sloučení obou větví do `main` a jedno sestavení do `artifacts/current` až po schválení a po záloze dat XML Feed Exploreru. Worktree `artifacts/worktrees/kalendar-0.2` a výstupy `artifacts/kalendar-ka` zůstávají do společné integrace.
+- **Doporučený další krok:** po dokončení a sloučení XML Feed Exploreru jedno společné sestavení do `artifacts/current` (po záloze dat XML Feed Exploreru), v něm ověření Kalendáře 0.2.0 při vyšším DPI, potom odstranění worktree a výstupů etapy.
 
 ### Rozhodnutí bloku 1
 
