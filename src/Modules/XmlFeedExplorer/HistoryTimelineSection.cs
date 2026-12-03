@@ -309,7 +309,7 @@ internal sealed class HistoryTimelineSection : ExplorerSectionView
     private string Display(HistoryTimelineValue? row)
     {
         if(row==null) return "—";
-        return request?.Values.Raw==true?Evidence(row.Value.Original,row.Value.OriginalCoverage):SideValues(row.Value);
+        return SideValues(row.Value,request?.Values.Raw==true);
     }
 
     private static string ObservationState(ObservationRow row)=>ObservationState(row.Point,row.Value);
@@ -320,6 +320,7 @@ internal sealed class HistoryTimelineSection : ExplorerSectionView
         var cell=value.Value.Cell;
         return (cell.State==ComparisonValueState.Equal?"Pozorováno":cell.State==ComparisonValueState.Missing?"Chybí":
             cell.State==ComparisonValueState.Empty?"Prázdná":cell.State==ComparisonValueState.Unindexed?"Neindexováno":
+            cell.State==ComparisonValueState.Omitted?"Vynecháno":
             cell.Diagnostic==null?"Neúplná":HistoryValuePresentation.Diagnostic(cell.Diagnostic))+
             (cell.Conditional || point.Conditional?" · podmíněně":"");
     }

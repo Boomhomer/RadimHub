@@ -41,7 +41,8 @@ internal sealed class SearchRecordPane : UserControl
     {
         public SearchRecord Record=>new(Hit.Identity,Hit.Ordinal);
     }
-    private sealed record FieldRow(Guid Id,string Group,string Name,SearchValue? Original,SearchValue? Interpreted,string Unit,string Status);
+    private sealed record FieldRow(Guid Id,string Group,string Name,SearchValue? Original,SearchValue? Interpreted,string Unit,string Status,
+        IndexedOmission? Omission=null);
     private sealed record Picture(string Original,string Display)
     {
         public override string ToString()=>Display;
@@ -60,8 +61,8 @@ internal sealed class SearchRecordPane : UserControl
         _fields=new("SearchDetailValues","Hodnoty záznamu",r=>r.Id,
         [
             new("Skupina",expanded?138:72,r=>r.Group), new("Pole",expanded?155:83,r=>r.Name),
-            new(expanded?"Původní hodnota":"Původní",expanded?193:83,r=>FormatValue(r.Original)),
-            new(expanded?"Interpretovaná hodnota":"Interpretovaná",expanded?193:106,r=>FormatValue(r.Interpreted)),
+            new(expanded?"Původní hodnota":"Původní",expanded?193:83,r=>FormatValue(r.Original,r.Omission,true)),
+            new(expanded?"Interpretovaná hodnota":"Interpretovaná",expanded?193:106,r=>FormatValue(r.Interpreted,r.Omission,false)),
             new("Jednotka",expanded?102:91,r=>r.Unit), new("Stav",expanded?188:174,r=>r.Status)
         ]) {MultiSelect=false,SelectionMode=DataGridViewSelectionMode.CellSelect,ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable};
         _fields.ColumnHeadersDefaultCellStyle.WrapMode=DataGridViewTriState.False;
@@ -73,8 +74,8 @@ internal sealed class SearchRecordPane : UserControl
             if(e.RowIndex>=0 && _fields.TryItemAt(e.RowIndex,out var field))
                 e.ToolTipText=e.ColumnIndex switch
                 {
-                    2=>ViewerPresentation.Short(FormatValue(field.Original),320),
-                    3=>ViewerPresentation.Short(FormatValue(field.Interpreted),320),
+                    2=>ViewerPresentation.Short(FormatValue(field.Original,field.Omission,true),320),
+                    3=>ViewerPresentation.Short(FormatValue(field.Interpreted,field.Omission,false),320),
                     _=>$"{field.Group} · {field.Name} · {field.Status}"
                 };
         };
@@ -135,7 +136,7 @@ internal sealed class SearchRecordPane : UserControl
         _tabs.TabPages.Add(ExplorerUi.Tab("Zdroj",_source));
         _parameters=new("SearchProductParameters","Pojmenované produktové parametry",p=>p.Id,
             [new("Parametr",155,p=>p.Name),new("Hodnota",145,ParameterResult),
-             new("Jednotka",90,p=>p.Unit),new("Původní hodnota",163,p=>ParameterValues(p.Original)),
+             new("Jednotka",90,p=>p.Unit),new("Původní hodnota",163,p=>ParameterValues(p.Original,IndexedValueEvidence.Select(p.Omissions,true))),
              new("Typ",105,p=>Type(p.Type)),new("Diagnostika",164,p=>string.Join(" · ",p.Issues.Select(Diagnostic)))]);
         _parameters.MultiSelect=false;
         _parameters.CellToolTipTextNeeded+=(_,e)=>
@@ -233,11 +234,11 @@ internal sealed class SearchRecordPane : UserControl
         _history?.SetProduct(null);
     }
 
-    private static string ParameterValues(string[] values) => values.Length==0?"— chybí":
-        string.Join(" · ",values.Select(v=>v.Length==0?"(prázdná)":v));
+    private static string ParameterValues(string[] values,IndexedOmission[]? omissions=null) =>
+        IndexedValuePresentation.Display(values,omissions);
 
-    private static string ParameterResult(ProductParameterValue item) => item.Interpreted.Length>0
-        ? ParameterValues(item.Interpreted) : item.Original.Length==0 ? "— chybí" :
+    private static string ParameterResult(ProductParameterValue item) => item.Interpreted.Length>0 || item.Omissions is {Length:>0}
+        ? ParameterValues(item.Interpreted,item.Omissions) : item.Original.Length==0 ? "— chybí" :
             item.Issues.Any(i=>i!="ParameterUnitUnverified") ? "— bez výsledku" : "— prázdná, vynechána";
 
     private void ShowParameter(ProductParameterValue item)
@@ -247,7 +248,7 @@ internal sealed class SearchRecordPane : UserControl
         text.ReadOnly=true;
         text.Dock=DockStyle.Fill;
         text.Text=CanonicalDisplay(item.Path)+Environment.NewLine+
-            "Původní hodnota · "+ParameterValues(item.Original)+Environment.NewLine+
+            "Původní hodnota · "+ParameterValues(item.Original,IndexedValueEvidence.Select(item.Omissions,true))+Environment.NewLine+
             "Výsledek · "+ParameterResult(item)+" "+item.Unit+Environment.NewLine+
             string.Join(Environment.NewLine,item.Issues.Select(Diagnostic)
                 .Concat(item.UnitValues?.Select(UnitPresentation.Explain)??[]));
@@ -307,7 +308,7 @@ internal sealed class SearchRecordPane : UserControl
             var values=await Task.Run(()=>selected.Session.RecordValues(selected.Record,after,cancellation:token),token);
             token.ThrowIfCancellationRequested();
             if(_version!=version || !ReferenceEquals(_values,page)) return;
-            _values=new SearchValuePage([..page.Rows,..values.Rows],values.More);
+            _values=new SearchValuePage([..page.Rows,..values.Rows],values.More) {Omissions=page.Omissions};
             PresentValues(selected,_values,keepView:true);
             _status.Text=values.More?"Další hodnoty se načtou při posunu.":"Načteny všechny indexované hodnoty.";
         });
@@ -354,6 +355,14 @@ internal sealed class SearchRecordPane : UserControl
         }
         {
             var present=page.Rows.Select(v=>v.Field).ToHashSet();
+            foreach(var omitted in page.Omissions.Where(o=>o.Field==o.Owner))
+            {
+                present.Add(omitted.Field);
+                var field=schema.GetValueOrDefault(omitted.Field);
+                foreach(var item in omitted.Evidence)
+                    Add(field,map.GetValueOrDefault(omitted.Field)?.Name??field?.Name??omitted.Field.ToString(),null,null,
+                        "Překročen limit vazby",item);
+            }
             foreach(var binding in map.Values.Where(b=>!present.Contains(b.FieldId)))
             {
                 var indexed=selected.Origin?.Definition.Fields;
@@ -387,7 +396,7 @@ internal sealed class SearchRecordPane : UserControl
         }
         if(_images.Items.Count>0 && _images.SelectedIndex<0) _images.SelectedIndex=0;
 
-        void Add(SemanticField? field,string label,SearchValue? original,SearchValue? interpreted,string status)
+        void Add(SemanticField? field,string label,SearchValue? original,SearchValue? interpreted,string status,IndexedOmission? omission=null)
         {
             var group=field!=null?groups.GetValueOrDefault(field.Group):null;
             string name=label+(field?.Archived==true?" · archivováno":"");
@@ -406,15 +415,16 @@ internal sealed class SearchRecordPane : UserControl
                 ?"Historická pole":"Původní struktura");
             rows.Add((group?.Order??int.MaxValue,field?.Order??int.MaxValue,
                 new(Guid.NewGuid(),section,name,original,interpreted,proof!=null?UnitPresentation.Symbol(proof.TargetUnit):
-                    interpreted!=null && field?.Unit.Length>0?"Cíl pole · "+field.Unit:"",status)));
+                    interpreted!=null && field?.Unit.Length>0?"Cíl pole · "+field.Unit:"",status,omission)));
         }
     }
 
-    private static string FormatValue(SearchValue? value) => value switch
+    private static string FormatValue(SearchValue? value,IndexedOmission? omission=null,bool raw=false) => omission?.AppliesTo(raw)==true
+        ? IndexedValuePresentation.Omission(omission) : value switch
     {
         null => "",
         {Omitted:true} => "[Výřez vynechán]",
-        {Text:""} => "[Prázdná hodnota]",
+        {Text:""} => IndexedValuePresentation.Display([""]),
         _ => value.Text??""
     };
 

@@ -63,7 +63,8 @@ internal static class HistoryValuePresentation
     {
         HistoryValueState.Equal=>"Beze změny",HistoryValueState.Changed=>"Změna",HistoryValueState.NewlyAvailable=>"Nově dostupná",
         HistoryValueState.NoLongerAvailable=>"Již nedostupná",HistoryValueState.Missing=>"Chybí",HistoryValueState.Empty=>"Prázdná",
-        HistoryValueState.Unindexed=>"Není indexována",HistoryValueState.Incomplete=>"Neúplná",HistoryValueState.Ambiguous=>"Nejednoznačná",_=>"Nesrovnatelná"
+        HistoryValueState.Unindexed=>"Není indexována",HistoryValueState.Incomplete=>"Neúplná",HistoryValueState.Ambiguous=>"Nejednoznačná",
+        HistoryValueState.Omitted=>"Vynechání · nesrovnatelná",_=>"Nesrovnatelná"
     };
     internal static string Cause(HistoryValueCause cause)=>cause switch
     {
@@ -71,13 +72,18 @@ internal static class HistoryValuePresentation
         HistoryValueCause.Both=>"Zdroj a mapování",HistoryValueCause.Uncertain=>"Příčina není doložena",
         HistoryValueCause.Incomparable=>"Hodnoty nejsou srovnatelné",_=>"—"
     };
-    internal static string Value(string[] values)=>values.Length==0?"—":string.Join(" · ",values.Select(x=>x.Length==0?"⟨prázdné⟩":x));
-    internal static string Evidence(string[] values,QualityValueCoverage coverage)=>
-        (coverage==QualityValueCoverage.Complete?"":coverage==QualityValueCoverage.Unknown?"⟨neověřeno⟩ ":"⟨neúplné⟩ ")+Value(values);
+    internal static string Value(string[] values)=>IndexedValuePresentation.Display(values);
+    internal static string Evidence(string[] values,QualityValueCoverage coverage,IndexedOmission[]? omissions=null)
+    {
+        coverage&=~QualityValueCoverage.IndexOmission;
+        return (coverage==QualityValueCoverage.Complete?"":coverage==QualityValueCoverage.Unknown?"⟨neověřeno⟩ ":"⟨neúplné⟩ ")+
+            IndexedValuePresentation.Display(values,omissions);
+    }
     internal static string Diagnostic(string? value)=>value switch
     {
         null=>"—","PriceBasis"=>"Nedoložená měna, daňový nebo množstevní základ","PriceMismatch"=>"Rozdílný cenový základ",
         "Meaning"=>"Historická definice má jiný význam","Limited" or "InputsPartial"=>"Omezené indexované údaje",
+        "ValueOmitted"=>"Vynecháno při překročení limitu",
         "ZeroReference"=>"Výchozí nula. Relativní změna není definovaná","InvalidNumber"=>"Neplatné nebo nepřesné číslo",
         "DifferenceOverflow"=>"Rozdíl přesahuje podporovanou přesnost","HistoricalUnit"=>"Nedoložená historická jednotka",
         "AssumedUnit"=>"Jednotka používá předpoklad","UnitTarget"=>"Neslučitelná jednotka",
@@ -93,7 +99,9 @@ internal static class HistoryValuePresentation
         if(limited) return new(text,Limited:true);
         return number is decimal n?new(n.ToString("0.############################",CultureInfo.InvariantCulture),Number:true):new(text);
     }
-    internal static string SideValues(HistoryValueSide side)=>Evidence(side.Interpreted,side.InterpretedCoverage);
+    internal static string SideValues(HistoryValueSide side,bool raw=false)=>raw
+        ? Evidence(side.Original,side.OriginalCoverage,IndexedValueEvidence.Select(side.Omissions,true))
+        : Evidence(side.Interpreted,side.InterpretedCoverage,side.Omissions);
 
     internal static string SideSummary(HistoryValueSide side)
     {
@@ -101,7 +109,7 @@ internal static class HistoryValuePresentation
         // Nahoře hodnota a její původ srozumitelně; identifikátory pro dohledání jsou pod „Podrobnosti“.
         return $"Získáno {HistorySelectionDialog.When(g.Acquired)} · indexace {HistorySelectionDialog.When(g.Index.Created)}"+
             $" · aktivace {HistorySelectionDialog.When(g.Index.Activated)}\r\n"+
-            $"Původní {Evidence(side.Original,side.OriginalCoverage)}\r\n"+
+            $"Původní {SideValues(side,true)}\r\n"+
             $"Interpretovaná {SideValues(side)}\r\nJednotka {side.Cell.Unit??"—"} · {Provenance(side.Units)}\r\n"+
             $"Cenový základ {(side.PriceBasis==null?"—":string.Join(" / ",side.PriceBasis))}\r\n"+
             $"Diagnostika {Diagnostic(side.Cell.Diagnostic)}"+

@@ -73,8 +73,9 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
              new("Záznamů",87,r=>Num(r.Records),r=>r.Records),new("Generace",138,r=>r.Source.Origin?.Identity.GenerationId.ToString()[..8]??"—",Technical:true),
              new("Pokrytí",207,r=>CoverageText(r.Source))]);
         _values=new("AnalysisValues","Srovnání hodnot podle feedu",r=>r.Id,
-            [new("Pole",143,r=>r.Field.Name),new("Feed",145,r=>NameOf(r.Cell.Feed)),new("Hodnota",127,r=>Join(r.Cell.Values)),
-             new("Základ",107,r=>Join(r.Cell.Baseline??[])),new("Původní",123,r=>Join(r.Cell.Original)),new("Jednotka",75,r=>r.Cell.Unit??"—"),
+            [new("Pole",143,r=>r.Field.Name),new("Feed",145,r=>NameOf(r.Cell.Feed)),new("Hodnota",127,r=>IndexedValuePresentation.Display(r.Cell.Values,r.Cell.Omissions)),
+             new("Základ",107,r=>Join(r.Cell.Baseline??[])),new("Původní",123,r=>IndexedValuePresentation.Display(r.Cell.Original,
+                 IndexedValueEvidence.Select(r.Cell.Omissions,true))),new("Jednotka",75,r=>r.Cell.Unit??"—"),
              new("Stav a původ",220,r=>CellStatus(r.Cell)),new("Absolutní rozdíl",111,r=>r.Cell.AbsoluteDifference??"—"),
              new("Relativní %",98,r=>r.Cell.RelativePercent??"—")]);
         _records=new("AnalysisRecords","Konkrétní záznamy v generacích",r=>MemberId(r.Cursor),
@@ -401,7 +402,8 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
         _values.TryItemAt(row,out var value);
         if((column==2?value.Cell.Values:column==3?value.Cell.Baseline:null) is [var single] && _request?.Raw!=true && _numeric.Contains(value.Field.Id) &&
             decimal.TryParse(single,NumberStyles.Number,CultureInfo.InvariantCulture,out _)) return new(single,Number:true);
-        return new(_values[column,row].Value?.ToString()??"",Limited:value.Cell.State==ComparisonValueState.Unknown && value.Cell.Diagnostic=="Limited");
+        return new(_values[column,row].Value?.ToString()??"",Limited:value.Cell.State==ComparisonValueState.Omitted ||
+            value.Cell.State==ComparisonValueState.Unknown && value.Cell.Diagnostic=="Limited");
     }
 
     private string NameOf(Guid? id)=>id is Guid key?_names.GetValueOrDefault(key,key.ToString()[..8]):"—";
@@ -468,7 +470,7 @@ internal sealed partial class AnalysisSection : ExplorerSectionView
     {
         ComparisonValueState.Equal=>"Shoda",ComparisonValueState.Different=>"Rozdíl",ComparisonValueState.Missing=>"Chybí",
         ComparisonValueState.Empty=>"Prázdná",ComparisonValueState.Unindexed=>"Neindexováno",ComparisonValueState.Ambiguous=>"Nejednoznačná",
-        ComparisonValueState.Incomparable=>"Nesrovnatelná",_=>"Neznámá"
+        ComparisonValueState.Incomparable=>"Nesrovnatelná",ComparisonValueState.Omitted=>"Vynechání · nesrovnatelná",_=>"Neznámá"
     };
 
     private static string StageText(ComparisonStage stage)=>stage switch

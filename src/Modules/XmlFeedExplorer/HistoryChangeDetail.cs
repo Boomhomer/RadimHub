@@ -19,8 +19,7 @@ internal sealed partial class HistorySection
         return grid;
     }
 
-    private string Display(HistoryValueSide side)=>selection?.Request.Values?.Raw==true?
-        Evidence(side.Original,side.OriginalCoverage):SideValues(side);
+    private string Display(HistoryValueSide side)=>SideValues(side,selection?.Request.Values?.Raw==true);
 
     private SearchClipboardCell ChangeCell(int row,int column)
     {

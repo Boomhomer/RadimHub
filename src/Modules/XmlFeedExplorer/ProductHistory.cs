@@ -131,6 +131,10 @@ internal sealed class ProductHistoryPane : UserControl
              new("Hodnota",120,r=>r.Value==null?"—":HistoryValuePresentation.SideValues(r.Value.Value)),
              new("Stav",150,r=>HistoryTimelineSection.ObservationState(r.Point,r.Value))]);
         ExplorerUi.ColumnKeys(_rows,"time","feed","field","value","state");
+        _rows.CellToolTipTextNeeded+=(_,e)=>
+        {
+            if(e.RowIndex>=0 && e.ColumnIndex==3) e.ToolTipText=_rows[3,e.RowIndex].Value?.ToString();
+        };
         HistorySection.EnableClipboard(_rows,[],_status);
         var split=new ExplorerSplit("SearchHistorySplit",Orientation.Horizontal,110,90,45);
         split.Panel1.Controls.Add(_chart);split.Panel2.Controls.Add(_rows);

@@ -98,6 +98,7 @@ internal sealed partial class SearchSection
                         "Canceled"=>"Hromadný dotaz byl zrušen. Dokončené položky zůstávají zobrazené.",
                         "Timeout"=>"Hromadný dotaz dosáhl časového limitu.",
                         "DatabaseError"=>"Hromadný dotaz byl přerušen chybou databáze.",
+                        FeedCatalog.ValuesOmitted=>"Hromadný dotaz zahrnuje pole s vynechanými hodnotami. Vstupy bez shody zůstávají neověřené.",
                         _=>"Vyberte vstup pro zobrazení jednotlivých shod."
                     };
                 }
@@ -169,20 +170,25 @@ internal sealed partial class SearchSection
         var cursor=start.Fork();
         var hits=cursor.Next(cancellation);
         var keys=hits.Select(h=>new SearchRecord(h.Identity,h.Ordinal)).Distinct().ToArray();
-        var values=run.Session.Project(keys,run.Request.Fields,cancellation).Rows.ToLookup(v=>v.Record);
+        var page=run.Session.Project(keys,run.Request.Fields,cancellation);
+        var values=page.Rows.ToLookup(v=>v.Record);
+        var omissions=page.Omissions.Where(o=>o.Field==o.Owner).ToLookup(o=>o.Record);
         var machineKeys=columns.ToDictionary(k=>k.Value,k=>k.Key);
         return new(hits.Select(hit=>
         {
             var record=new SearchRecord(hit.Identity,hit.Ordinal);
             var projection=values[record];
-            var available=projection.ToDictionary(v=>machineKeys[v.Field!.Value],v=>v.Omitted?ViewerPresentation.TruncatedMark.Trim():v.Text??"—");
+            var available=projection.GroupBy(v=>machineKeys[v.Field!.Value]).ToDictionary(g=>g.Key,
+                g=>g.Select(v=>v.Omitted?ViewerPresentation.TruncatedMark.Trim():v.Text??"—").ToArray());
+            var omitted=omissions[record].ToDictionary(v=>machineKeys[v.Field],v=>v.Evidence);
             string matched=hit.Field is Guid field && labels.TryGetValue(field,out string? name)?name:
                 hit.PathOmitted?"[Cesta vynechána]":SearchPresentation.ExpandedPath(hit.Path);
-            var numbers=projection.Where(v=>v.Interpreted && !v.Omitted && IsNumber(v.Field))
+            var numbers=projection.Where(v=>v.Interpreted && !v.Omitted && IsNumber(v.Field) &&
+                available[machineKeys[v.Field!.Value]].Length==1 && !omitted.ContainsKey(machineKeys[v.Field.Value]))
                 .Select(v=>machineKeys[v.Field!.Value]).ToHashSet();
             return new ResultRow(Guid.NewGuid(),hit,names.GetValueOrDefault(hit.Identity.FeedId,ShortId(hit.Identity.FeedId)),
                 matched,available,numbers,projection.Where(v=>v.Omitted).Select(v=>machineKeys[v.Field!.Value]).ToHashSet(),
-                run.Request.Filter.Interpreted && !hit.ValueOmitted && IsNumber(hit.Field));
+                omitted,run.Request.Filter.Interpreted && !hit.ValueOmitted && IsNumber(hit.Field));
 
             bool IsNumber(Guid? id)
             {
@@ -227,7 +233,7 @@ internal sealed partial class SearchSection
             SearchEnd.Maximum=>"· dosažen limit výsledků",
             SearchEnd.More=>"· další se načtou při posunu",
             _ when run.Session.Generations.Count==0=>"· Žádný použitelný index",
-            _=>run.Records.Count==0 ? (run.Session.MissingIndexes.Count==0?"· Bez shody":"· Bez shody v prohledané části") :
+            _=>run.Records.Count==0 ? (run.Session.MissingIndexes.Count==0 && !run.Session.HasOmissions?"· Bez shody":"· Bez shody v prohledané části") :
                 $"· záznamy v prohledané části: {run.Records.Count:N0}"
         };
         _counts.Text=(run.Request.Bulk?$"{run.Bulk.Length:N0} vstupů · ":"")+
@@ -237,7 +243,8 @@ internal sealed partial class SearchSection
     }
 
     private static string CoverageText(SearchRun run)=>$"prohledané feedy: {run.Session.Generations.Count} z {run.Session.Coverage.Count} · " +
-        (run.Session.MissingIndexes.Count==0?"úplné pokrytí":$"neúplné pokrytí, bez indexu: {run.Session.MissingIndexes.Count}");
+        (run.Session.MissingIndexes.Count==0?(run.Session.HasOmissions?"neúplné hodnoty":"úplné pokrytí"):
+            $"neúplné pokrytí, bez indexu: {run.Session.MissingIndexes.Count}"+(run.Session.HasOmissions?" · vynechané hodnoty":""));
 
     /// <summary>Při posunu na konec výsledků připojí další stránku shod.</summary>
     private void LoadMore()

@@ -760,12 +760,21 @@ Tato část zachycuje první implementaci a její ověření. Aktuální definic
   hodnotami, neúplným vícehodnotovým polem a vynechaným Join. Pokryl čtení a vyhledávání, porovnání,
   historii, kvalitu, duplicity, obohacování a skutečný CSV export. `v6b-index` prošel pro kompatibilitu
   a čtení evidence z indexace.
+- Prošly cílené sady F5, G1, G2, G3.2, G3.3, G4, G5, G5.1 a H2 včetně CSV a XLSX. Pokrývají čtečky
+  se staršími daty, sdílené analytické čtení a projekci exportu. Izolované sestavení Shellu a workeru
+  v konfiguraci Release pro Windows x64 prošlo.
+- Průchod `RADIMHUB_V6C` ověřil vyhledávání, detail a historii produktu ve světlém motivu a porovnání
+  a kvalitu dat v tmavém motivu. Snímky `block6c-*` při 96 DPI jsou v
+  `docs/evidence/xml-feed-explorer-workflow-refinement/`. Vizuální ověření ostatních analytických
+  obrazovek s konkrétním vynecháním a jiné DPI zůstávají na závěrečnou kontrolu.
+- Změna patří do připravovaného vydání modulu. Samostatné vydání 6C se neprovádí. Pro ověření na jiném
+  počítači je nutné sestavit Shell s aktuálním workerem. Verze komponent a `artifacts/current` se nemění.
 
 ### Celkově
 
 - Schváleny bloky 1–5B.
-- Schváleny 6A.1 a 6B. Probíhá 6C.
+- Schváleny 6A.1 a 6B. Blok 6C je implementovaný a cíleně ověřený, připravený ke společné závěrečné kontrole.
 - Známé nesouvisející selhání F2 je evidované pro závěrečnou kontrolu. Přibylo selhání F6.1 (hledání
   po indexaci, pravděpodobně rozsah pracovního feedu z bloku 5), také pro závěrečnou kontrolu.
 - Katalog má po 6B schéma v14. Přenosné profily s explicitní politikou používají formát v4.
-- 6C se dělí na společné čtení a sémantiku, promítnutí do rozhraní a exportů a cílené ověření.
+- Následuje společné review a kompletní regrese před schválením vydání.

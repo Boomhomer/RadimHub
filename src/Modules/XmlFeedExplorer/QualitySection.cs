@@ -1,6 +1,7 @@
 using System.Globalization;
 using RadimHub.Controls;
 using RadimHub.XmlFeeds;
+using RadimHub.XmlProcessing;
 using static RadimHub.Modules.XmlFeedExplorer.MappingPresentation;
 
 namespace RadimHub.Modules.XmlFeedExplorer;
@@ -204,11 +205,11 @@ internal sealed class QualitySection : ExplorerSectionView
             [new("Jistota",125,r=>Certainty(r.Certainty)),new("Závažnost",88,r=>Severity(r.Severity)),
              new("Identita",132,r=>r.Identity??"—"),new("Feed",127,r=>FeedName(r.Feed)),
              new("Pravidlo",177,r=>r.RuleName),new("Pole",132,r=>r.Fields is {Length:>0}?string.Join(" · ",r.Fields.Select(Field)):Field(r.Field)),new("Zjištění",238,r=>Code(r.Code)),
-             new("Původní",150,r=>Evidence(r.Original,r.OriginalCoverage)),
-             new("Interpretovaná",151,r=>Evidence(r.Interpreted,r.InterpretedCoverage))]);
+             new("Původní",150,r=>Evidence(r.Original,r.OriginalCoverage,omissions:r.OriginalOmissions)),
+             new("Interpretovaná",151,r=>Evidence(r.Interpreted,r.InterpretedCoverage,omissions:r.InterpretedOmissions))]);
         members=new(prefix+"Members","Konkrétní záznamy ve skupině",r=>Id(r.Cursor),
             [new("Feed",161,r=>r.FeedName),new("Identita",158,r=>r.Record.Identity??"—"),
-             new("Původní identifikátory",242,r=>Evidence(r.Record.OriginalIdentifiers,r.Record.IdentifierCoverage)),new("Výskyt",80,r=>N(r.Record.Occurrence),r=>r.Record.Occurrence),
+             new("Původní identifikátory",242,r=>Evidence(r.Record.OriginalIdentifiers,r.Record.IdentifierCoverage,omissions:r.Record.IdentifierOmissions)),new("Výskyt",80,r=>N(r.Record.Occurrence),r=>r.Record.Occurrence),
              new("Generace",97,r=>r.Record.Record.Identity.GenerationId.ToString()[..8],Technical:true)]);
         ExplorerColumn<QualitySource>[] identityCoverage=duplicates?
             [new("Chybí klíč",82,r=>N(r.MissingKey),r=>r.MissingKey),new("Více klíčů",82,r=>N(r.AmbiguousKey),r=>r.AmbiguousKey),
@@ -556,7 +557,7 @@ internal sealed class QualitySection : ExplorerSectionView
     {
         detail.Text=$"{item.RuleName} · {Certainty(item.Certainty)} · {Code(item.Code)}"+
             (item.Record is {} entry?$"   ·   Záznam {N(entry.Record.Ordinal)}":"")+
-            $"\nPůvodní {Evidence(item.Original,item.OriginalCoverage,150)}   ·   Interpretovaná {Evidence(item.Interpreted,item.InterpretedCoverage,150)}"+
+            $"\nPůvodní {Evidence(item.Original,item.OriginalCoverage,150,item.OriginalOmissions)}   ·   Interpretovaná {Evidence(item.Interpreted,item.InterpretedCoverage,150,item.InterpretedOmissions)}"+
             (item.Expected is {} expected?"   ·   Podmínka "+QualityDialogs.Expected(expected):"")+
             (item.Context is {Length:>0} context?"   ·   "+ViewerPresentation.Short(Join(context.Select(ContextText).ToArray()),180):"");
     }
@@ -568,14 +569,14 @@ internal sealed class QualitySection : ExplorerSectionView
         _=>Enum.TryParse<RadimHub.XmlProcessing.UnitOrigin>(value,out var origin)?UnitPresentation.Origin(origin):value
     };
 
-    internal static string Evidence(string[] values,QualityValueCoverage coverage,int visible=int.MaxValue)
+    internal static string Evidence(string[] values,QualityValueCoverage coverage,int visible=int.MaxValue,IndexedOmission[]? omissions=null)
     {
         var labels=new List<string>();
         if(coverage.HasFlag(QualityValueCoverage.Truncated)) labels.Add("zkráceno");
         if(coverage.HasFlag(QualityValueCoverage.Omitted)) labels.Add("část výskytů vynechána");
         if(coverage.HasFlag(QualityValueCoverage.Unknown)) labels.Add("úplnost neznámá");
         if(coverage.HasFlag(QualityValueCoverage.Missing)) labels.Add("chybí");
-        string value=Join(values);
+        string value=IndexedValuePresentation.Display(values,omissions);
         if(value.Length>visible) value=ViewerPresentation.Short(value,visible);
         return labels.Count==0?value:"⟨"+string.Join(", ",labels)+"⟩ "+value;
     }
@@ -619,7 +620,7 @@ internal sealed class QualitySection : ExplorerSectionView
                 if(grid==findings && column is 7 or 8 && findings.TryItemAt(row,out var item))
                     coverage=column==7?item.OriginalCoverage:item.InterpretedCoverage;
                 if(grid==members && column==2 && members.TryItemAt(row,out var member)) coverage=member.Record.IdentifierCoverage;
-                return new(text,Limited:(coverage&(QualityValueCoverage.Truncated|QualityValueCoverage.Omitted|QualityValueCoverage.Unknown))!=0);
+                return new(text,Limited:(coverage&(QualityValueCoverage.Truncated|QualityValueCoverage.Omitted|QualityValueCoverage.Unknown|QualityValueCoverage.IndexOmission))!=0);
             }
         }
         catch(InvalidDataException error) {status.Text=error.Message;}
@@ -675,6 +676,7 @@ internal sealed class QualitySection : ExplorerSectionView
     private static string Code(string value)=>value switch
     {
         "MissingKey"=>"Chybí identifikační hodnota","AmbiguousKey"=>"Více odlišných identifikátorů","LimitedKey"=>"Neúplná množina identifikátorů",
+        "OmittedKey"=>"Identifikátor vynechán při překročení limitu","ValueOmitted"=>"Hodnota vynechána při překročení limitu",
         "UncoveredKey"=>"Klíč nelze v indexu ověřit","RepeatedIdentifier"=>"Opakovaná stejná hodnota","DifferentIdentifiers"=>"Více různých hodnot",
         "MissingValue"=>"Hodnota chybí","EmptyValue"=>"Prázdná hodnota","WhitespaceValue"=>"Pouze mezery","EdgeSpace"=>"Okrajové mezery",
         "Limited"=>"Hodnota nebo množina je neúplná","InterpretationMissing"=>"Interpretovaná hodnota není dostupná",

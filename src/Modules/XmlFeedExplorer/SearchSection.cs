@@ -60,11 +60,13 @@ internal sealed partial class SearchSection : ExplorerSectionView
     {
         public override string ToString()=>Title;
     }
-    private sealed record ResultRow(Guid Id,SearchHit Hit,string Feed,string Matched,IReadOnlyDictionary<string,string> Values,
-        IReadOnlySet<string> Numbers,IReadOnlySet<string> Omitted,bool HitNumber)
+    private sealed record ResultRow(Guid Id,SearchHit Hit,string Feed,string Matched,IReadOnlyDictionary<string,string[]> Values,
+        IReadOnlySet<string> Numbers,IReadOnlySet<string> Omitted,IReadOnlyDictionary<string,IndexedOmission[]> IndexOmissions,bool HitNumber)
     {
         public SearchRecord Record=>new(Hit.Identity,Hit.Ordinal);
-        public bool Partial=>Hit.ValueOmitted || Hit.PathOmitted || Omitted.Count>0;
+        public bool Partial=>Hit.ValueOmitted || Hit.PathOmitted || Omitted.Count>0 || IndexOmissions.Count>0;
+        public string Display(string key)=>IndexedValuePresentation.Display(Values.GetValueOrDefault(key)??[],
+            IndexOmissions.GetValueOrDefault(key));
     }
     private sealed record BulkRow(Guid Id,int Line,string Original,string? Input,BulkMatch? Match,string? Interruption=null)
     {
@@ -105,16 +107,22 @@ internal sealed partial class SearchSection : ExplorerSectionView
                 scopes["Všechny vstupy hromadného hledání"]=ExportSources.Snapshot("bulk-search","Hromadné vyhledávání",columns,rows,run.Diagnostic);
             }
             else scopes["Všechny dostupné shody dotazu (limit 10 000)"]=ExportSources.Search(run.Session,run.Request.Input,
-                new(run.Request.Mode,run.Request.Case,Maximum:10000));
+                new(run.Request.Mode,run.Request.Case,Maximum:10000),run.Request.Fields);
             await ExportCenter.Show(this,_operations,ct,_dark,scopes);
         }));
         actions.Controls.AddRange([_go,_bulk,_normalize,_case,_interpreted]);
 
         List<ExplorerColumn<ResultRow>> columns=[new("Feed",167,r=>r.Feed)];
-        columns.AddRange(ProductColumns.Select(p=>new ExplorerColumn<ResultRow>(p.Title,p.Width,r=>r.Values.GetValueOrDefault(p.Key,"—"))));
+        columns.AddRange(ProductColumns.Select(p=>new ExplorerColumn<ResultRow>(p.Title,p.Width,r=>r.Display(p.Key))));
         columns.Add(new("Pole / cesta",130,r=>r.Matched));
         columns.Add(new("Shoda",143,r=>HitText(r.Hit)));
         _grid=new("SearchResults","Načtené výsledky vyhledávání",r=>r.Id,columns.ToArray());
+        _grid.CellToolTipTextNeeded+=(_,e)=>
+        {
+            if(e.ColumnIndex>0 && e.ColumnIndex<=ProductColumns.Length && _grid.TryItemAt(e.RowIndex,out var row) &&
+                row.IndexOmissions.ContainsKey(ProductColumns[e.ColumnIndex-1].Key))
+                e.ToolTipText=row.Display(ProductColumns[e.ColumnIndex-1].Key);
+        };
         ExplorerUi.ColumnKeys(_grid,["feed",..ProductColumns.Select(p=>p.Key),"matched-path","match"]);
         _grid.ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable;
         _grid.SelectionUpdated+=(_,_)=>SelectResult();

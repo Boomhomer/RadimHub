@@ -10,12 +10,13 @@ public static partial class StartupHook
         if (Application.OpenForms.OfType<MainForm>().FirstOrDefault() is not { } app) return;
         Application.Idle -= BeginOverflow;
         Control.CheckForIllegalCrossThreadCalls = true;
-        var output = Path.GetFullPath(Environment.GetEnvironmentVariable("RADIMHUB_V6B")!);
+        string? consumers = Environment.GetEnvironmentVariable("RADIMHUB_V6C");
+        var output = Path.GetFullPath(consumers ?? Environment.GetEnvironmentVariable("RADIMHUB_V6B")!);
         Directory.CreateDirectory(output);
         try
         {
             var journey = new MappingJourney(app, output);
-            await journey.VerifyOverflow(app);
+            await journey.VerifyOverflow(app, consumers != null);
             File.WriteAllLines(Path.Combine(output, "result.txt"), journey.Passed);
         }
         catch (Exception error)
@@ -28,7 +29,7 @@ public static partial class StartupHook
 
     private sealed partial class MappingJourney
     {
-        internal async Task VerifyOverflow(MainForm app)
+        internal async Task VerifyOverflow(MainForm app, bool consumers)
         {
             await OpenShell();
             const string feedName = "Ateliér Orion · svítidla";
@@ -47,7 +48,9 @@ public static partial class StartupHook
             var id = Bind("gtin", "EAN");
             Guid[] keys = [id.FieldId];
             var record = profile.Paths.Single(path => path.Path.Kind == NodeKind.Element && path.Path.LocalName == "r").Path.Canonical;
-            var draft = catalog.SaveEditorDraft(_feed, null, new(record, new(), [id, Bind("name", "Nazev")]), keys);
+            var displayName = Bind("name", "Nazev");
+            if (consumers) displayName = displayName with { ValueLimit = 16 };
+            var draft = catalog.SaveEditorDraft(_feed, null, new(record, new(), [id, displayName]), keys);
             Click(_screen, "MappingRefresh");
             await Until(() => HasRow(Grid(_screen, "MappingFeeds"), 2, "Koncepty · 1"), "mapping draft listed");
             Select(Grid(_screen, "MappingFeeds"), 0, feedName);
@@ -103,8 +106,15 @@ public static partial class StartupHook
             var preview = await mapper.PreviewEditorAsync(_feed, snapshot, profile.Id, saved.Plan, keys, [1]);
             var omit = catalog.ConfirmEditorDraft(saved.RevisionId, snapshot, profile.Id, preview.Proof);
             catalog.ConfigureSemanticIndex(omit.RevisionId);
-            await File.WriteAllTextAsync(_fixture, prefix + new string('x', 30) + suffix);
+            string updatedPrefix = consumers ? prefix.Replace("Svítilna", "Svítilna s vynechaným názvem", StringComparison.Ordinal) : prefix;
+            await File.WriteAllTextAsync(_fixture, updatedPrefix + new string('x', 30) + suffix);
             var result = await Run(UpdateOperation.IfChanged);
+            if (consumers)
+            {
+                Check(result.State == UpdateState.Current && result.Overflow is {Length:2}, "generation has omitted product name and description");
+                await VerifyOmissionSearch(app);
+                return;
+            }
             Check(result.State == UpdateState.Current && result.Overflow?.Single().Maximum == 30, "index activated with one omission");
             await ShowOverflow("Zobrazit upozornění", "vynecháno 1", "Dokončeno s upozorněním", "03-aktualizace-upozorneni");
             Passed.Add("Overview and Updates both show the omission alongside the completed generation");
@@ -147,6 +157,59 @@ public static partial class StartupHook
                     Click(dialog, "CloseFeedDetail");
                 });
             }
+        }
+
+        private async Task VerifyOmissionSearch(MainForm app)
+        {
+            Click(_screen, "NavigateSearch");
+            var choices = Find<ComboBox>(_screen, "SearchTarget");
+            await Until(() => choices.Items.Cast<object>().Any(item => item.ToString()=="EAN / GTIN"), "search has an indexed GTIN");
+            Choose(choices, "EAN / GTIN");
+            Find<TextBox>(_screen, "SearchText").Text="8591000000001";
+            Click(_screen, "SearchRun");
+            var results = Grid(_screen,"SearchResults");
+            await Until(() => results.RowCount==1 && ShowsOmission(results), "search result shows the omitted name");
+            await Capture(app, "01-vysledek");
+            await DriveModal(_screen,"SearchWindow","SearchRecordWindow",async dialog =>
+            {
+                var values=Grid(dialog,"SearchDetailValues");
+                await Until(()=>ShowsOmission(values),"record detail shows omitted values");
+                await Capture(dialog,"02-detail");
+                SelectTab(dialog,"SearchRecordTabs","Historie");
+                var history=Grid(dialog,"SearchHistoryValues");
+                await Until(()=>ShowsOmission(history),"product history shows the omitted name");
+                await Capture(dialog,"03-historie");
+                Click(dialog,"SearchCloseWindow");
+            });
+            Passed.Add("Search, product detail and product history show indexed omission evidence");
+
+            app.SetTheme(HubTheme.Dark);
+            Click(_screen,"NavigateAnalysis");
+            await DriveModal(_screen,"AnalysisConfigure","AnalysisSettings",dialog=>
+            {
+                Mark(dialog,"AnalysisFieldChoices","Název");
+                Click(dialog,"AnalysisUseSettings");
+                return Task.CompletedTask;
+            });
+            Click(_screen,"AnalysisRun");
+            var compared=Grid(_screen,"AnalysisResults");
+            await Until(()=>HasRow(compared,0,"8591000000001") && Find<Button>(_screen,"AnalysisRun").Enabled,"comparison published");
+            Select(compared,0,"8591000000001");
+            Click(_screen,"AnalysisOpen");
+            SelectTab(_screen,"AnalysisDetailTabs","Hodnoty");
+            await Until(()=>ShowsOmission(Grid(_screen,"AnalysisValues")),"comparison displays the omitted value");
+            await Capture(app,"04-porovnani-tmavy");
+
+            SelectTab(_screen,"AnalyticsWorkspaces","Kvalita dat");
+            Click(_screen,"QualityRun");
+            var findings=Grid(_screen,"QualityFindings");
+            await Until(()=>HasRow(findings,6,"Hodnota vynechána při překročení limitu"),"quality displays an unavailable value");
+            Select(findings,6,"Hodnota vynechána při překročení limitu");
+            await Capture(app,"05-kvalita-tmavy");
+            Passed.Add("Comparison and quality distinguish omitted values in the dark theme");
+
+            static bool ShowsOmission(DataGridView grid) => grid.Rows.Cast<DataGridViewRow>().Any(row=>
+                row.Cells.Cast<DataGridViewCell>().Any(cell=>cell.Value?.ToString()?.Contains("⟨vynecháno",StringComparison.Ordinal)==true));
         }
     }
 }

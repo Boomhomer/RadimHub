@@ -339,7 +339,7 @@ internal sealed partial class SearchSection
         if(col<=ProductColumns.Length)
         {
             string key=ProductColumns[col-1].Key;
-            return new(row.Values.GetValueOrDefault(key,"—"),row.Numbers.Contains(key),row.Omitted.Contains(key));
+            return new(row.Display(key),row.Numbers.Contains(key),row.Omitted.Contains(key) || row.IndexOmissions.ContainsKey(key));
         }
         return col==_grid.Columns.Count-1
             ?new(row.Hit.ValueOmitted?ViewerPresentation.TruncatedMark.TrimEnd():row.Hit.Value,row.HitNumber,row.Hit.ValueOmitted)
@@ -352,7 +352,8 @@ internal sealed partial class SearchSection
         {
             _grid.TryItemAt(index,out var row);
             string key=new[]{"gtin","sku","mpn"}.FirstOrDefault(row.Values.ContainsKey)??"gtin";
-            return new SearchClipboardCell?[] { new SearchClipboardCell(row.Values.GetValueOrDefault(key,""),Limited:row.Omitted.Contains(key)) };
+            return new SearchClipboardCell?[] { new SearchClipboardCell(row.Values.GetValueOrDefault(key)?.FirstOrDefault()??"",
+                Limited:row.Omitted.Contains(key) || row.IndexOmissions.ContainsKey(key)) };
         }).ToArray());
     }
 
