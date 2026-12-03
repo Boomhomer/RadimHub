@@ -83,7 +83,8 @@ public static partial class StartupHook
             var strategy=Find<ComboBox>(_screen,"EnrichmentStrategy");
             Choose(strategy,"ManualOnly");Click(_screen,"EnrichmentRun");
             var enrichment=Grid(_screen,"EnrichmentResults");
-            await Until(()=>enrichment.RowCount==2 && enrichment.Rows[0].Cells[8].Value?.ToString()==" ⚠","manual strategy retained conflict");
+            await Until(()=>enrichment.RowCount==2 && Equals(enrichment.Rows[0].Cells[8].Value,"— ⚠"),
+                "manual strategy marks the missing value and retains the conflict");
             await OpenManager(async manual=>
             {
                 var candidates=Grid(manual,"ProductImageEntries");await Until(()=>candidates.RowCount>=2,"documented candidates in manual strategy");

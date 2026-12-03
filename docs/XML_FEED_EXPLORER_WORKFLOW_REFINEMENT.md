@@ -781,11 +781,11 @@ Tato část zachycuje první implementaci a její ověření. Aktuální definic
 ### Celkově
 
 - Schváleny bloky 1–5B.
-- Schváleny 6A.1 a 6B. Blok 6C je implementovaný a cíleně ověřený, připravený ke společné závěrečné kontrole.
-- Známé nesouvisející selhání F2 je evidované pro závěrečnou kontrolu. Přibylo selhání F6.1 (hledání
-  po indexaci, pravděpodobně rozsah pracovního feedu z bloku 5), také pro závěrečnou kontrolu.
+- Schváleny 6A.1 a 6B. Blok 6C je implementovaný, cíleně ověřený a má dvě otevřené blokující připomínky
+  ze závěrečného review.
+- F6.1 byl opraven v testu a znovu prošel. Dřívější selhání F2 se potvrdilo nezávisle na změnách etapy.
 - Katalog má po 6B schéma v14. Přenosné profily s explicitní politikou používají formát v4.
-- Následuje společné review a kompletní regrese před schválením vydání.
+- Podrobnosti o integraci, zbývajících rozhodnutích a regresi jsou v závěrečné kontrole níže.
 
 ### Závěrečná kontrola – integrace a ověření dřívějších selhání
 
@@ -799,8 +799,7 @@ Tato část zachycuje první implementaci a její ověření. Aktuální definic
 - F2 znovu selhal na čekání na potvrzovací okno „Politika feedu“. `bf9b8f0` ještě před odbočením
   etapy přesunul validaci registrace do samotného dialogu. Na současném `main` i ve větvi je
   `FeedEditor.cs` shodný. Test stále vyžaduje staré modální okno, takže jde o dřívější selhání testu.
-- Samostatné review a běh regrese pokračují. Změny verzí a sestavení do `artifacts/current` čekají
-  na rozhodnutí uživatele.
+- Změny verzí a sestavení do `artifacts/current` čekají na rozhodnutí uživatele.
 
 #### Review proti `main`
 
@@ -841,9 +840,9 @@ Opravy čekají na schválení.
   na syntetických katalozích. Soubory a nastavení ze skutečného profilu se k migraci nepoužily.
 - Audit vynechání v bezpečné kopii uvádí identifikátory a číselné údaje bez selektoru, URL a obsahu feedu.
   Kontrola 119 textových souborů z diffu našla jediný vzor připomínající přihlašovací údaj. Patří do
-  negativního testu importu s výslovně syntetickým údajem na `example.org`. Všech 43 dosavadních
-  snímků etapy pochází z testovacích scénářů a žádný PNG nemá textová metadata. Pro provozní logy
-  a soubory exportu se při kontrole nepoužily provozní feedy.
+  negativního testu importu s výslovně syntetickým údajem na `example.org`. Všech 51 snímků etapy
+  pochází z testovacích scénářů a PNG nemají textová ani EXIF metadata. Záznamy a exporty z ověření
+  používají syntetické feedy.
 - Výchozí šířka sloupců v detailu kandidátů zkracuje stav a diagnostiku, i když má dialog volnou
   šířku. Záznam zůstává dostupný a akce výběru vynechaného kandidáta je správně zakázaná. Jde o
   čitelnost dialogu.
@@ -855,6 +854,9 @@ Opravy čekají na schválení.
 | XML Feed Explorer | 0.4.0 | **0.5.0** | Nové pracovní postupy, měření a politika vynechání včetně samostatného schématu katalogu v14. |
 | XmlWorker | 0.3.0 | **0.4.0** | Nové měření a diagnostika přes soukromý protokol. Worker se vydává ve dvojici s odpovídajícím hostitelem. |
 | Shell | 0.4.0 | **0.4.0** | Samotný Shell a jeho modulové API se proti aktuálnímu `main` nemění. Sestavení zahrne Kalendář 0.2.0. |
+
+`XmlProcessing`, `XmlFeeds` a `RadimHub.Controls` jsou součástí společného sestavení. Jejich samostatné
+vydání se v tomto schvalovacím kroku nepředpokládá.
 
 #### Nově naměřená finální regrese
 
@@ -869,7 +871,8 @@ Opravy čekají na schválení.
   ze strojového běhu se souběžnými regresními sadami. Diagnóza výkonnostního scénáře G2 je výše.
   S izolovanou opravou výchozích parametrů syntetického scénáře prošlo měření G2 na 6 000 záznamech
   za 5,05 s a první stránka se načetla za 77 ms. Zdrojový test ve větvi zůstává beze změny.
-  G4/G5 zpracoval 10 000 vstupů a ověřil i skutečné exporty CSV a XLSX.
+  G4/G5 zpracoval 10 000 vstupů a ověřil i skutečné exporty CSV a XLSX. Prošlo také měření
+  `updates-bench` s 1 000 záznamy a různými podíly změn.
 - Shell a sdílené funkce prošly 60/61. Jediné selhání je obrazová kontrola nezměněného motivu
   Image Converteru. Kód této kontroly, motivu a jeho vykreslení není v diffu proti `main`.
 - Kalendářová data prošla 37/37. První běh UI prošel 38/40. Při cíleném opakování kontrola fokusu
@@ -883,6 +886,16 @@ Opravy čekají na schválení.
   časovou historii a kandidáty obohacování s vynecháním ve světlém i tmavém motivu. Historie ukazuje
   nejistou hodnotu při nulovém počtu skutečných změn. Vynechaného kandidáta nelze použít. Snímky
   `final-6c-*` jsou v adresáři evidence etapy. Oba monitory poskytují 96 DPI, vyšší DPI je neověřené.
+- Prošly UI průchody F2.1, F4, F4.1, F5, F5.1, F6 včetně restartu, F6.1, F6.2, G1 po opakování,
+  G2, G3, G3.1, G4/G5, G4.1/G5.1, G6.2, H1, H2.1 s migrací rozvržení a restartem, H3 včetně
+  restartu, UX-005 včetně restartu, 5B,
+  V6A, V6B a V6C. První běh G1 dostal ze schránky prázdný XML stream. Při opakování prošel celý
+  scénář včetně kopírování identity a hodnot. G4.1/G5.1 a G6.2 původně očekávaly prázdný text
+  u nevybrané hodnoty. Po změně očekávání na schválenou pomlčku vedle značky konfliktu oba prošly.
 
 Starší výsledky etap slouží jako kontext. Předchozí benchmarky s velkými externími vzorky
 a distribuční kvalifikace se do nově naměřené regrese nezapočítávají.
+
+Závěrečná kontrola je zaznamenaná na pracovní větvi. Vydání čeká na schválení oprav obou blokujících
+nálezů a navržených verzí. Po opravách následuje ověření dotčených cest. Po schválení verzí je před
+sestavením do `artifacts/current` nutné samostatné potvrzení zálohy od uživatele.
