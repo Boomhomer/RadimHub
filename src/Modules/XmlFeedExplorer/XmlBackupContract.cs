@@ -32,7 +32,7 @@ internal static partial class XmlBackupContract
         [typeof(XmlBackupSource)] = new("Id Kind Location Archive Entry Pattern OldestFirst Auth PrivateQuery"),
         [typeof(XmlBackupSchema)] = new("Categories Groups Fields"),
         [typeof(XmlBackupProfile)] = new("Id Feed Revisions"),
-        [typeof(XmlBackupRevision)] = new("Id Number Created Plan RecordKeys"),
+        [typeof(XmlBackupRevision)] = new("Id Number Created Plan RecordKeys LocalFieldIds"),
         [typeof(FeedGroup)] = new("Id Name"),
         [typeof(SemanticCategory)] = new("Key Name Aliases"),
         [typeof(SemanticGroup)] = new("Id Name Order"),

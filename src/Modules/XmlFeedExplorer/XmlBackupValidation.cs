@@ -36,7 +36,7 @@ internal static class XmlBackupValidation
         var groups = Unique(catalog?.Groups ?? [], g => g.Id);
         var fields = CheckCatalog(catalog, feeds, groups);
         if (payload.Workspace.Data is { } workspace)
-            CheckWorkspace(workspace, feeds, groups, fields);
+            CheckWorkspace(workspace, feeds, groups, fields, catalog?.Feeds ?? []);
     }
 
     private static void CheckPart<T>(XmlBackupPart<T> part) => Require(part.State switch
@@ -62,9 +62,12 @@ internal static class XmlBackupValidation
     private static bool MachineKey(string value) => value.Length is > 0 and <= 64 &&
         value.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-');
 
-    private static HashSet<Guid> CheckCatalog(XmlBackupCatalog? catalog, HashSet<Guid> feeds, HashSet<Guid> groups)
+    private sealed record CatalogFields(HashSet<Guid> Semantic,
+        Dictionary<Guid, HashSet<(Guid Feed, Guid Profile)>> Local);
+
+    private static CatalogFields CheckCatalog(XmlBackupCatalog? catalog, HashSet<Guid> feeds, HashSet<Guid> groups)
     {
-        if (catalog is null) return [];
+        if (catalog is null) return new([], []);
         // A present section must contain its collections, even when they are empty.
         Require(catalog.Feeds is not null && catalog.Groups is not null);
         var sourceIds = new HashSet<Guid>();
@@ -131,6 +134,7 @@ internal static class XmlBackupValidation
 
         _ = Unique(catalog.MappingProfiles, p => p.Id);
         var revisions = new Dictionary<Guid, (Guid Feed, XmlBackupRevision Revision)>();
+        var localFields = new Dictionary<Guid, HashSet<(Guid Feed, Guid Profile)>>();
         foreach (var profile in catalog.MappingProfiles)
         {
             Require(feeds.Contains(profile.Feed));
@@ -140,8 +144,14 @@ internal static class XmlBackupValidation
                 Require(revision.Id != Guid.Empty && revisions.TryAdd(revision.Id, (profile.Feed, revision)) &&
                     revision.Number > previous);
                 previous = revision.Number;
-                CheckMapping(revision, schemaFields, categories);
-                fields.UnionWith(revision.Plan.Fields.Select(f => f.FieldId));
+                var local = Unique(revision.LocalFieldIds, id => id);
+                CheckMapping(revision, schemaFields, categories, local);
+                foreach (var id in local)
+                {
+                    if (!localFields.TryGetValue(id, out var owners))
+                        localFields.Add(id, owners = []);
+                    owners.Add((profile.Feed, profile.Id));
+                }
             }
         }
         _ = Unique(catalog.UpdatePolicies, p => p.Feed);
@@ -150,22 +160,31 @@ internal static class XmlBackupValidation
             Require(feeds.Contains(entry.Feed));
             CheckPolicy(entry, revisions);
         }
-        return fields;
+        return new(fields, localFields);
     }
 
-    private static void CheckMapping(XmlBackupRevision revision, Dictionary<Guid, SemanticField> schema, HashSet<string> categories)
+    private static void CheckMapping(XmlBackupRevision revision, Dictionary<Guid, SemanticField> schema,
+        HashSet<string> categories, HashSet<Guid> local)
     {
         var plan = revision.Plan;
         _ = MappingRules.FieldPaths(plan);
         Require(MappingWire.Encode(plan).Length < MappingWire.RequestLimit - 512);
         FeedCatalog.ValidatePortableProfile(plan);
         CheckKeys(plan, revision.RecordKeys);
+        int localBindings = 0;
         foreach (var binding in plan.Fields)
         {
             Require(binding.Category is null || categories.Contains(binding.Category));
-            var field = schema.GetValueOrDefault(binding.FieldId);
-            Require((binding.Parameters is null || field is { Key: "parameters" }) && (field is null || field.Accepts(binding)));
+            if (local.Contains(binding.FieldId))
+            {
+                Require(!schema.ContainsKey(binding.FieldId) && binding.Parameters is null);
+                localBindings++;
+            }
+            else
+                Require(schema.TryGetValue(binding.FieldId, out var field) && field.Accepts(binding) &&
+                    (binding.Parameters is null || field.Key == "parameters"));
         }
+        Require(localBindings == local.Count);
     }
 
     private static void CheckKeys(MappingPlan plan, Guid[]? keys)
@@ -203,7 +222,8 @@ internal static class XmlBackupValidation
             { KeyFields = index.KeyFields }.Validate();
     }
 
-    private static void CheckWorkspace(XmlBackupWorkspace value, HashSet<Guid> feeds, HashSet<Guid> groups, HashSet<Guid> fields)
+    private static void CheckWorkspace(XmlBackupWorkspace value, HashSet<Guid> feeds, HashSet<Guid> groups,
+        CatalogFields fields, XmlBackupFeed[] catalogFeeds)
     {
         Require(value.SchemaVersion == 2 || value.SchemaVersion == 1 && value.Layout is null &&
             value.EnrichmentPresets is null && value.ExportProfiles is null && value.ImageProfiles is null);
@@ -212,33 +232,34 @@ internal static class XmlBackupValidation
         {
             if (scope is not null) Require(feeds.IsSupersetOf(scope.Feeds ?? []) && groups.IsSupersetOf(scope.Groups ?? []));
         }
-        void CheckFields(params Guid[] ids) => Require(fields.IsSupersetOf(ids));
+        void CheckSemanticFields(params Guid[] ids) => Require(fields.Semantic.IsSupersetOf(ids));
         void CheckFeed(Guid? id) => Require(id is null || feeds.Contains(id.Value));
         void CheckPrice(ComparisonPriceContext? price)
         {
             if (price is null) return;
             foreach (var id in new[] { price.Currency, price.TaxBasis, price.QuantityBasis })
-                if (id is Guid field) CheckFields(field);
+                if (id is Guid field) CheckSemanticFields(field);
         }
         void CheckHistoryValues(HistoryValueOptions? options)
         {
             if (options is null) return;
-            CheckFields(options.Fields);
+            CheckSemanticFields(options.Fields);
             CheckPrice(options.Price);
         }
         void CheckQuality(QualityPreferences? preferences)
         {
             if (preferences is null) return;
             CheckScope(preferences.Scope);
-            CheckFields(preferences.Identity);
+            CheckSemanticFields(preferences.Identity);
             CheckPrice(preferences.Price);
         }
         if (value.Search is { } search)
         {
             CheckScope(new(search.Feeds, search.Groups, search.All));
-            if (search.Field is Guid field) CheckFields(field);
+            if (search.Field is Guid field && !fields.Semantic.Contains(field))
+                CheckLocalSearchField(search, field, fields, catalogFeeds);
             foreach (string column in search.Columns)
-                if (Guid.TryParseExact(column, "D", out Guid columnField)) CheckFields(columnField);
+                if (Guid.TryParseExact(column, "D", out Guid columnField)) CheckSemanticFields(columnField);
         }
         if (value.Layout is { } layout)
         {
@@ -252,8 +273,8 @@ internal static class XmlBackupValidation
             {
                 CheckScope(comparison.Scope);
                 CheckFeed(comparison.Reference);
-                CheckFields(comparison.Identity);
-                CheckFields(comparison.Fields);
+                CheckSemanticFields(comparison.Identity);
+                CheckSemanticFields(comparison.Fields);
                 CheckPrice(comparison.Price);
             }
             if (layout.Analytics is { } analytics)
@@ -265,13 +286,13 @@ internal static class XmlBackupValidation
                 {
                     if (history is null) continue;
                     CheckFeed(history.Feed);
-                    CheckFields(history.Identity.Fields);
+                    CheckSemanticFields(history.Identity.Fields);
                     CheckHistoryValues(history.Values);
                 }
                 if (analytics.Timeline is { } timeline)
                 {
                     Require(feeds.IsSupersetOf(timeline.Feeds));
-                    CheckFields(timeline.Identity.Fields);
+                    CheckSemanticFields(timeline.Identity.Fields);
                     CheckHistoryValues(timeline.Values);
                 }
                 if (analytics.Rules is { } rules)
@@ -280,7 +301,7 @@ internal static class XmlBackupValidation
                     Require(JsonSerializer.SerializeToUtf8Bytes(rules, Json).Length <= QualityConfiguration.DocumentLimit);
                     foreach (var rule in rules.Rules)
                     {
-                        CheckFields(rule.Fields);
+                        CheckSemanticFields(rule.Fields);
                         CheckPrice(rule.Price);
                         CheckPrice(rule.OtherPrice);
                     }
@@ -301,19 +322,39 @@ internal static class XmlBackupValidation
             Require(feeds.IsSupersetOf(preset.Priority));
             foreach (var field in preset.Fields)
             {
-                CheckFields(field.Field);
+                CheckSemanticFields(field.Field);
                 Require(feeds.IsSupersetOf(field.Priority ?? []));
             }
-            foreach (var key in preset.Keys) CheckFields(key.Field);
+            foreach (var key in preset.Keys) CheckSemanticFields(key.Field);
         }
         foreach (var profile in exports)
         {
             ExportProfiles.Validate(profile, null);
             foreach (var column in profile.Fields)
-                if (Guid.TryParseExact(column.Id, "D", out Guid field)) CheckFields(field);
+                if (Guid.TryParseExact(column.Id, "D", out Guid field))
+                    Require(profile.Source == "enrichment" && fields.Semantic.Contains(field));
         }
         foreach (var image in images)
             Require(ProductImageProfile.Valid(new(image.Version, image.Id, image.Name, image.Settings)));
+    }
+
+    private static void CheckLocalSearchField(SearchPreferences search, Guid field, CatalogFields fields,
+        XmlBackupFeed[] catalogFeeds)
+    {
+        if (!fields.Local.TryGetValue(field, out var owners))
+            throw new InvalidDataException("XmlBackupInvalidConfiguration");
+        // Search stores no profile or revision ID. Resolve a local ID only when there
+        // is exactly one owning profile in the saved scope across all portable revisions.
+        if (search.All)
+        {
+            Require(owners.Count == 1);
+            return;
+        }
+        var selectedGroups = search.Groups.ToHashSet();
+        var selectedFeeds = search.Feeds.ToHashSet();
+        if (selectedGroups.Count > 0)
+            selectedFeeds.UnionWith(catalogFeeds.Where(feed => feed.Groups.Any(selectedGroups.Contains)).Select(feed => feed.Id));
+        Require(owners.Count(owner => selectedFeeds.Contains(owner.Feed)) == 1);
     }
 
     private static void CheckLibrary<T>(T[] items, Func<T, Guid> id, Func<T, string> name, int maximum)

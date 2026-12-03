@@ -22,6 +22,9 @@ internal static class XmlBackupExportTests
         run("SPB-07D.2 refuses prohibited text and excludes sensitive values from failure messages", SensitiveText);
         run("SPB-07D.2 validates reference closure, policy keys and portable JSON shape", InvalidGraph);
         run("SPB-07D.2 catalog above 4 MiB remains complete at the current envelope budget", LargeCatalog);
+        run("SPB-07D.2.1 detects catalog creation after an absent open with saved workspace", CatalogAppearsWithWorkspace);
+        run("SPB-07D.2.1 resolves local bindings in the saved feed scope and policy revision", ScopedLocalBindings);
+        run("SPB-07D.2.1 distinguishes missing semantic definitions from explicit local bindings", MissingSemanticDefinition);
     }
 
     private sealed class Fixture : IDisposable
@@ -330,6 +333,115 @@ internal static class XmlBackupExportTests
         Invalid(node => node["catalog"]!["data"]!["mappingProfiles"]![0]!["revisions"]![0]!["recordKeys"] =
             new JsonArray(JsonValue.Create(field.FieldId)));
         Invalid(node => node["workspace"]!["data"] = null);
+    }
+
+    private static void CatalogAppearsWithWorkspace()
+    {
+        using var folder = new Fixture();
+        folder.SaveWorkspace();
+        bool created = false;
+        FileStream? Open(string path, FileShare share)
+        {
+            try { return File.Open(path, FileMode.Open, FileAccess.Read, share); }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                if (path == folder.Catalog)
+                {
+                    folder.CreateCatalog();
+                    created = true;
+                }
+                return null;
+            }
+        }
+        Assert(Failure(() => XmlFeedExplorerBackup.Capture(folder.Module, default, Open))
+            .Contains("XmlBackupSnapshotChanged", StringComparison.Ordinal));
+        Assert(created && File.Exists(folder.Catalog));
+        var retry = folder.Export(approved: false);
+        Assert(Catalog(retry).GetProperty("feeds").GetArrayLength() == 0 &&
+            Workspace(retry).GetProperty("schemaVersion").GetInt32() == 2);
+    }
+
+    private static void ScopedLocalBindings()
+    {
+        using var folder = new Fixture();
+        var catalog = folder.CreateCatalog();
+        var group = new FeedGroup(Guid.NewGuid(), "Zkušební skupina");
+        catalog.SaveGroup(group);
+        var first = NewFeed(group.Id);
+        var second = NewFeed();
+        catalog.SaveFeed(first);
+        catalog.SaveFeed(second);
+        var sharedId = new MappingField(Guid.NewGuid(), "Lokální klíč", "id", Policy: Multiplicity.First);
+        var firstOnly = new MappingField(Guid.NewGuid(), "Lokální popis", "description", Policy: Multiplicity.First);
+        var original = catalog.CreateDraft(first.Id, Plan(sharedId));
+        var later = catalog.Edit(original.RevisionId, Plan(firstOnly));
+        catalog.CreateDraft(second.Id, Plan(sharedId));
+        catalog.SaveUpdatePolicy(first.Id, new(new(IndexMode.Semantic, RevisionId: original.RevisionId,
+            Fields: [sharedId.FieldId], KeyFields: [sharedId.FieldId])));
+        folder.SaveWorkspace(search: new(MatchMode.Exact, false, [], [group.Id], sharedId.FieldId, [], false, 50));
+        var payload = folder.Export();
+        Assert(Workspace(payload).GetProperty("search").GetProperty("field").GetGuid() == sharedId.FieldId);
+
+        JsonNode Edit(Action<JsonNode> edit)
+        {
+            var node = JsonNode.Parse(payload.GetRawText())!;
+            edit(node);
+            return node;
+        }
+        static JsonNode Search(JsonNode node) => node["workspace"]!["data"]!["search"]!;
+        static JsonNode Policy(JsonNode node) => node["catalog"]!["data"]!["updatePolicies"]![0]!;
+        void Invalid(Action<JsonNode> edit) => Assert(Failure(() => XmlBackupValidation.Read(
+            JsonSerializer.SerializeToElement(Edit(edit)))).Contains("XmlBackupInvalidConfiguration", StringComparison.Ordinal));
+
+        Invalid(node => Search(node)["all"] = true);
+        Invalid(node =>
+        {
+            Search(node)["groups"] = new JsonArray();
+            Search(node)["feeds"] = new JsonArray(JsonValue.Create(second.Id));
+            Search(node)["field"] = JsonValue.Create(firstOnly.FieldId);
+        });
+        Invalid(node => Policy(node)["feed"] = JsonValue.Create(second.Id));
+        Invalid(node => Policy(node)["policy"]!["definition"]!["revisionId"] = JsonValue.Create(later.RevisionId));
+        XmlBackupValidation.Read(JsonSerializer.SerializeToElement(Edit(node =>
+        {
+            Search(node)["groups"] = new JsonArray();
+            Search(node)["feeds"] = new JsonArray(JsonValue.Create(second.Id));
+        })));
+    }
+
+    private static void MissingSemanticDefinition()
+    {
+        using var folder = new Fixture();
+        var catalog = folder.CreateCatalog();
+        var feed = NewFeed();
+        catalog.SaveFeed(feed);
+        var group = new SemanticGroup(Guid.NewGuid(), "Schéma", 0);
+        catalog.SaveSemanticGroup(group);
+        var semantic = new SemanticField(Guid.NewGuid(), group.Id, "name", "Název", "", "name",
+            Interpretation.Text, "", false, false, [], 0);
+        catalog.SaveSemanticField(semantic);
+        var local = new MappingField(Guid.NewGuid(), "Lokální", "value");
+        catalog.CreateDraft(feed.Id, Plan(
+            new(semantic.Id, "Název", "name", "name", Policy: Multiplicity.First), local));
+        var payload = folder.Export();
+        var catalogPart = Catalog(payload);
+        var ids = catalogPart.GetProperty("mappingProfiles")[0].GetProperty("revisions")[0].GetProperty("localFieldIds");
+        Assert(ids.GetArrayLength() == 1 && ids[0].GetGuid() == local.FieldId);
+
+        void Invalid(Action<JsonNode> edit)
+        {
+            var node = JsonNode.Parse(payload.GetRawText())!;
+            edit(node["catalog"]!["data"]!);
+            Assert(Failure(() => XmlBackupValidation.Read(JsonSerializer.SerializeToElement(node)))
+                .Contains("XmlBackupInvalidConfiguration", StringComparison.Ordinal));
+        }
+        Invalid(node => node["semanticSchema"]!["fields"] = new JsonArray());
+        Invalid(node => node["mappingProfiles"]![0]!["revisions"]![0]!["localFieldIds"] =
+            new JsonArray(JsonValue.Create(local.FieldId), JsonValue.Create(semantic.Id)));
+        Invalid(node => node["mappingProfiles"]![0]!["revisions"]![0]!["localFieldIds"] = new JsonArray());
+        folder.SaveWorkspace(layout: new(null, null, Analysis: new(new(Feeds: [feed.Id]), [local.FieldId], [semantic.Id])));
+        Assert(Failure(() => XmlFeedExplorerBackup.Review(folder.Module))
+            .Contains("XmlBackupInvalidConfiguration", StringComparison.Ordinal));
     }
 
     private static void LargeCatalog()

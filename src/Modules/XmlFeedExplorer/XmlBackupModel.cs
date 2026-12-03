@@ -16,7 +16,8 @@ internal sealed record XmlBackupSource(Guid Id, SourceKind Kind, string? Locatio
     string Pattern, bool OldestFirst, Authentication Auth, bool PrivateQuery);
 internal sealed record XmlBackupSchema(SemanticCategory[] Categories, SemanticGroup[] Groups, SemanticField[] Fields);
 internal sealed record XmlBackupProfile(Guid Id, Guid Feed, XmlBackupRevision[] Revisions);
-internal sealed record XmlBackupRevision(Guid Id, int Number, DateTimeOffset Created, MappingPlan Plan, Guid[]? RecordKeys);
+internal sealed record XmlBackupRevision(Guid Id, int Number, DateTimeOffset Created, MappingPlan Plan,
+    Guid[]? RecordKeys, Guid[] LocalFieldIds);
 
 internal sealed record XmlBackupWorkspace(int SchemaVersion, ExplorerSection Section, string? Group,
     SearchPreferences? Search, XmlBackupLayout? Layout, EnrichmentPreset[]? EnrichmentPresets,

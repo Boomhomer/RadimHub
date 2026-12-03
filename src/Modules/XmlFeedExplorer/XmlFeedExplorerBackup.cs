@@ -52,7 +52,7 @@ public static class XmlFeedExplorerBackup
         token.ThrowIfCancellationRequested();
         try
         {
-            var payload = Capture(directory, token);
+            var payload = Capture(directory, token, OpenExisting);
             byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(payload, XmlBackupContract.Json);
             if (bytes.Length > BackupLimits.PayloadBytes) throw new InvalidDataException("XmlBackupPayloadBudget");
             using var document = JsonDocument.Parse(bytes, new() { MaxDepth = BackupLimits.JsonDepth });
@@ -82,29 +82,30 @@ public static class XmlFeedExplorerBackup
         }
     }
 
-    private static XmlBackupPayload Capture(string directory, CancellationToken token)
+    internal static XmlBackupPayload Capture(string directory, CancellationToken token,
+        Func<string, FileShare, FileStream?> openExisting)
     {
         string workspacePath = Path.Combine(directory, "workspace.json");
         string catalogPath = Path.Combine(directory, "library", "feed.db");
         LocalStoragePath.Require(workspacePath);
         LocalStoragePath.Require(catalogPath, "-wal", "-shm", "-journal");
-        using var workspaceFile = OpenExisting(workspacePath, FileShare.Read);
+        using var workspaceFile = openExisting(workspacePath, FileShare.Read);
         var workspace = workspaceFile is null ? null : ReadWorkspace(workspaceFile);
         bool WorkspaceStillAbsent() => !Exists(workspacePath);
 
-        using var wal = OpenExisting(catalogPath + "-wal", FileShare.ReadWrite);
-        using var sharedMemory = OpenExisting(catalogPath + "-shm", FileShare.ReadWrite);
+        using var wal = openExisting(catalogPath + "-wal", FileShare.ReadWrite);
+        using var sharedMemory = openExisting(catalogPath + "-shm", FileShare.ReadWrite);
         if ((wal is null) != (sharedMemory is null) || Exists(catalogPath + "-journal"))
             throw new IOException("XmlBackupCatalogBusy");
         bool immutable = wal is null;
-        using var catalogFile = OpenExisting(catalogPath, immutable ? FileShare.Read : FileShare.ReadWrite);
+        using var catalogFile = openExisting(catalogPath, immutable ? FileShare.Read : FileShare.ReadWrite);
         if (catalogFile is null && !immutable)
             throw new InvalidDataException("XmlBackupCatalogIntegrity");
         // A cold catalog can be read without opening WAL sidecars. The main-file handle
         // excludes writers, and the second check excludes an outstanding WAL.
         if (immutable && (Exists(catalogPath + "-wal") || Exists(catalogPath + "-shm") || Exists(catalogPath + "-journal")))
             throw new IOException("XmlBackupCatalogBusy");
-        if (catalogFile is null && workspaceFile is null && (Exists(catalogPath) || !WorkspaceStillAbsent()))
+        if (catalogFile is null && (Exists(catalogPath) || workspaceFile is null && !WorkspaceStillAbsent()))
             throw new IOException("XmlBackupSnapshotChanged");
         var catalog = catalogFile is null ? null : FeedCatalog.ReadBackupSnapshot(catalogPath, immutable,
             workspaceFile is null ? WorkspaceStillAbsent : null, token);
@@ -128,14 +129,19 @@ public static class XmlFeedExplorerBackup
         catch (DirectoryNotFoundException) { return false; }
     }
 
-    private static XmlBackupCatalog Project(CatalogConfigurationSnapshot catalog) => new(catalog.Groups,
-        catalog.Feeds.Select(feed => new XmlBackupFeed(feed.Id, feed.Name, feed.Description, feed.Enabled,
-            feed.Fallback, feed.UpdateIntervalMinutes, feed.Groups, feed.Sources.Select(Project).ToArray())).ToArray(),
-        new(catalog.Categories, catalog.Schema.Groups, catalog.Schema.Fields),
-        catalog.MappingProfiles.Select(profile => new XmlBackupProfile(profile.Id, profile.Feed,
-            profile.Revisions.Select(row => new XmlBackupRevision(row.Revision.RevisionId, row.Revision.Number,
-                row.Revision.Created, row.Revision.Plan, row.RecordKeys)).ToArray())).ToArray(),
-        catalog.UpdatePolicies);
+    private static XmlBackupCatalog Project(CatalogConfigurationSnapshot catalog)
+    {
+        var semanticIds = catalog.Schema.Fields.Select(field => field.Id).ToHashSet();
+        return new(catalog.Groups,
+            catalog.Feeds.Select(feed => new XmlBackupFeed(feed.Id, feed.Name, feed.Description, feed.Enabled,
+                feed.Fallback, feed.UpdateIntervalMinutes, feed.Groups, feed.Sources.Select(Project).ToArray())).ToArray(),
+            new(catalog.Categories, catalog.Schema.Groups, catalog.Schema.Fields),
+            catalog.MappingProfiles.Select(profile => new XmlBackupProfile(profile.Id, profile.Feed,
+                profile.Revisions.Select(row => new XmlBackupRevision(row.Revision.RevisionId, row.Revision.Number,
+                    row.Revision.Created, row.Revision.Plan, row.RecordKeys, row.Revision.Plan.Fields
+                        .Select(field => field.FieldId).Where(id => !semanticIds.Contains(id)).ToArray())).ToArray())).ToArray(),
+            catalog.UpdatePolicies);
+    }
 
     private static XmlBackupSource Project(Source source)
     {
