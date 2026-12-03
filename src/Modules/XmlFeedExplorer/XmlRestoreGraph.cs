@@ -154,7 +154,7 @@ internal sealed class XmlRestoreGraph
                 // one ID; the key, category, type, unit, multiplicity and lineage define its meaning.
                 string meaning = Members(("key", field.Key), ("category", field.Category), ("type", field.Type),
                     ("unit", field.Unit), ("multiple", field.Multiple), ("previous", field.Previous), ("physicalTarget", field.PhysicalTarget));
-                XmlUniqueKey[] keys = field.Archived ? [] : [new("field.key", field.Key, XmlCollation.AsciiNoCase)];
+                XmlUniqueKey[] keys = field.Archived ? [] : [new("field.key", field.Key, XmlCollation.AsciiNoCase, Member: "key")];
                 Add(Node(identity, new(XmlItemKind.SchemaGroup, field.Group), field.Name, Canonical(field with { Id = Guid.Empty }),
                     meaning: meaning, keys: keys));
                 Edge(identity, XmlIdentity.Category(field.Category), XmlReferenceKind.Category);
@@ -196,7 +196,7 @@ internal sealed class XmlRestoreGraph
                     // The local mapping confirmation is not portable, so equal revisions prove only the projection.
                     Add(Node(revisionId, identity, $"r{revision.Number}", Canonical(revision with { Id = Guid.Empty }),
                         XmlEvidence.ProjectionOnly, keys: new XmlUniqueKey("revision.number", revision.Number.ToString(
-                            System.Globalization.CultureInfo.InvariantCulture), XmlCollation.Ordinal, PerParent: true)));
+                            System.Globalization.CultureInfo.InvariantCulture), XmlCollation.Ordinal, PerParent: true, Member: "number")));
                     var local = revision.LocalFieldIds.ToHashSet();
                     XmlIdentity Binding(Guid field) => local.Contains(field)
                         ? XmlIdentity.LocalBinding(profile.Id, field) : new(XmlItemKind.Field, field);
@@ -235,7 +235,7 @@ internal sealed class XmlRestoreGraph
             {
                 var identity = new XmlIdentity(XmlItemKind.EnrichmentPreset, preset.Id);
                 Add(Node(identity, null, preset.Name, Canonical(preset with { Id = Guid.Empty }),
-                    keys: new XmlUniqueKey("enrichment.name", preset.Name, XmlCollation.OrdinalIgnoreCase)));
+                    keys: new XmlUniqueKey("enrichment.name", preset.Name, XmlCollation.OrdinalIgnoreCase, Member: "name")));
                 new WorkspaceReferences(this, identity, Required: true).Preset(preset);
             }
             foreach (var profile in workspace.ExportProfiles ?? [])
@@ -243,14 +243,14 @@ internal sealed class XmlRestoreGraph
                 var identity = new XmlIdentity(XmlItemKind.ExportProfile, profile.Id);
                 // Export names are unique per source and format.
                 Add(Node(identity, null, profile.Name, Canonical(profile with { Id = Guid.Empty }),
-                    keys: new XmlUniqueKey($"export.name/{profile.Source}/{profile.Format}", profile.Name, XmlCollation.OrdinalIgnoreCase)));
+                    keys: new XmlUniqueKey($"export.name/{profile.Source}/{profile.Format}", profile.Name, XmlCollation.OrdinalIgnoreCase, Member: "name")));
                 foreach (var column in profile.Fields)
                     if (Guid.TryParseExact(column.Id, "D", out Guid field))
                         Edge(identity, new(XmlItemKind.Field, field), XmlReferenceKind.Preference);
             }
             foreach (var image in workspace.ImageProfiles ?? [])
                 Add(Node(new(XmlItemKind.ImageProfile, image.Id), null, image.Name, Canonical(image with { Id = Guid.Empty }),
-                    keys: new XmlUniqueKey("image.name", image.Name, XmlCollation.OrdinalIgnoreCase)));
+                    keys: new XmlUniqueKey("image.name", image.Name, XmlCollation.OrdinalIgnoreCase, Member: "name")));
         }
 
         private sealed record WorkspaceReferences(Builder Graph, XmlIdentity Owner, bool Required)

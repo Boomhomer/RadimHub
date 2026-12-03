@@ -32,6 +32,7 @@ internal sealed class XmlRestoreFixture
     internal List<XmlBackupProfile> Profiles { get; } = [];
     internal List<PolicyEntry> Policies { get; } = [];
     internal XmlBackupWorkspace? Workspace { get; set; }
+    internal bool CatalogAbsent { get; set; }
 
     /// <summary>One feed with a file source, one semantic field and one profile whose revision binds it and a local field.</summary>
     internal static XmlRestoreFixture Base()
@@ -46,7 +47,7 @@ internal sealed class XmlRestoreFixture
 
     internal XmlRestoreFixture Copy()
     {
-        var copy = new XmlRestoreFixture { Workspace = Workspace };
+        var copy = new XmlRestoreFixture { Workspace = Workspace, CatalogAbsent = CatalogAbsent };
         copy.Groups.AddRange(Groups);
         copy.Feeds.AddRange(Feeds);
         copy.Categories.AddRange(Categories);
@@ -59,7 +60,7 @@ internal sealed class XmlRestoreFixture
     }
 
     internal XmlBackupPayload Payload() => new(
-        new(XmlBackupState.present, new XmlBackupCatalog([.. Groups], [.. Feeds],
+        CatalogAbsent ? new(XmlBackupState.absent) : new(XmlBackupState.present, new XmlBackupCatalog([.. Groups], [.. Feeds],
             new([.. Categories], [.. SchemaGroups], [.. Fields]), [.. Profiles], [.. Policies])),
         Workspace is null ? new(XmlBackupState.absent) : new(XmlBackupState.present, Workspace));
 

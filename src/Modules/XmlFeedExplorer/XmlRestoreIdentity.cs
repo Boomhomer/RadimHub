@@ -89,9 +89,11 @@ internal enum XmlCollation
 /// <summary>
 /// One uniqueness constraint value. <see cref="Constraint"/> names the constraint; a per-parent
 /// constraint is scoped by the item's parent as it is after remapping. The value is compared by the
-/// collation of that constraint only, never by a global normalization.
+/// collation of that constraint only, never by a global normalization. <see cref="Member"/> names the
+/// content property holding the value, which a copy may change.
 /// </summary>
-internal sealed record XmlUniqueKey(string Constraint, string Value, XmlCollation Collation, bool PerParent = false)
+internal sealed record XmlUniqueKey(string Constraint, string Value, XmlCollation Collation, bool PerParent = false,
+    string? Member = null)
 {
     internal string Scope(XmlIdentity? parent) => PerParent ? $"{Constraint}/{parent}" : Constraint;
 

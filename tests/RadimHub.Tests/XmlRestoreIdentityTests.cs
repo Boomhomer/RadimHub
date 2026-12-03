@@ -21,6 +21,10 @@ internal static class XmlRestoreIdentityTests
         run("SPB-07D.3.2 kind clashes block, excluded preferences become optional references", KindClash);
         run("SPB-07D.3.2 replace keeps only incoming and explicitly kept items", Replace);
         run("SPB-07D.3.2 identity map encoding is canonical and decisions are unique", Encoding_);
+        run("SPB-07D.3.2.1 repeating an import after its copies were created changes nothing", RepeatedImport);
+        run("SPB-07D.3.2.1 replace keeps an absent part and empties a present empty part", AbsentAndEmpty);
+        run("SPB-07D.3.2.1 retargeted and remapped references stay valid in their context", ReferenceContext);
+        run("SPB-07D.3.2.1 a changed resolved lineage blocks takeover, so predecessors cannot form a cycle", PredecessorLineage);
     }
 
     private static void Assert(bool condition, string message = "XML restore identity assertion failed")
@@ -369,7 +373,7 @@ internal static class XmlRestoreIdentityTests
         string text = Encoding.UTF8.GetString(bytes.AsSpan());
         using var document = JsonDocument.Parse(text);
         var root = document.RootElement;
-        Assert(root.EnumerateObject().Select(p => p.Name).SequenceEqual(["entries", "retargets", "version"]) && root.GetProperty("version").GetInt32() == 1);
+        Assert(root.EnumerateObject().Select(p => p.Name).SequenceEqual(["entries", "resets", "retargets", "version"]) && root.GetProperty("version").GetInt32() == 1);
         var entries = root.GetProperty("entries").EnumerateArray().ToArray();
         Assert(entries.Length == analysis.Map.Entries.Length && entries.Any(e => e.TryGetProperty("name", out var n) && n.GetString() == "nazev_b"));
         Assert(entries.All(e => e.EnumerateObject().Select(p => p.Name).SequenceEqual(e.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal))));
@@ -379,5 +383,166 @@ internal static class XmlRestoreIdentityTests
         Assert(repeated.Map.Encode().SequenceEqual(bytes));
         Assert(Failure(() => Analyze(local, incoming, RestoreMode.Merge, Choose(key, RestoreChoice.RenameIncoming, "a"),
             Choose(key, RestoreChoice.KeepLocal))) == "XmlRestoreDuplicateResolution");
+    }
+
+    private static void RepeatedImport()
+    {
+        // A changed revision is copied once; the next import of the same file with the same decisions finds
+        // the copy and maps onto it instead of creating another one.
+        var incoming = Base();
+        incoming.Profiles[0] = new(Profile, Feed, [NewRevision(Revision, 1, Semantic(NameField, "Jiný název"), Local(LocalField))]);
+        var revision = Identity(XmlItemKind.Revision, Revision);
+        var copyRevision = Identity(XmlItemKind.Revision, Id(50));
+        RestoreResolution[] decisions =
+        [
+            Choose(Key(revision, RestoreConflictKind.Identity), RestoreChoice.CopyIncoming, id: Id(50)),
+            Choose(Key(XmlIdentity.Policy(Feed), RestoreConflictKind.Identity), RestoreChoice.KeepLocal)
+        ];
+        var first = Analyze(Base(), incoming, RestoreMode.Merge, decisions);
+        Clean(first);
+        Assert(first.Map.Find(revision)!.Disposition == XmlDisposition.Copy && first.Map.Find(revision)!.Number == 2);
+
+        var applied = Base();
+        applied.Profiles[0] = new(Profile, Feed, [.. applied.Profiles[0].Revisions,
+            NewRevision(Id(50), 2, Semantic(NameField, "Jiný název"), Local(LocalField))]);
+        var again = Analyze(applied, incoming, RestoreMode.Merge, decisions);
+        Clean(again);
+        var entry = again.Map.Find(revision)!;
+        Assert(entry.Disposition == XmlDisposition.SameProjection && entry.Result == copyRevision && entry.Number is null);
+        Assert(!again.Map.Entries.Any(item => item.Disposition is XmlDisposition.New or XmlDisposition.Copy or XmlDisposition.UseIncoming));
+        Assert(again.Result.Nodes[copyRevision].Name == "r2" && Analyze(applied, incoming, RestoreMode.Merge, decisions).Map.Encode().SequenceEqual(again.Map.Encode()));
+        // The same decision for a different copy target content is refused, not merged into it.
+        var different = Base();
+        different.Profiles[0] = new(Profile, Feed, [.. different.Profiles[0].Revisions, NewRevision(Id(50), 2, Semantic(NameField, "Jinak"))]);
+        Assert(Has(Analyze(different, incoming, RestoreMode.Merge, decisions), Key(revision, RestoreConflictKind.Identity)));
+
+        // A field copied under a new key: the key is compared as a unique value, not as content.
+        var field = Identity(XmlItemKind.Field, NameField);
+        var copyField = Identity(XmlItemKind.Field, Id(11));
+        var changed = Base();
+        changed.Fields[0] = changed.Fields[0] with { Unit = "ks" };
+        RestoreResolution[] fieldDecisions =
+        [
+            Choose(Key(field, RestoreConflictKind.Identity), RestoreChoice.CopyIncoming, id: Id(11)),
+            Choose(Key(copyField, RestoreConflictKind.Name, field), RestoreChoice.RenameIncoming, "nazev_kusy"),
+            Choose(Key(revision, RestoreConflictKind.Identity), RestoreChoice.KeepLocal)
+        ];
+        Clean(Analyze(Base(), changed, RestoreMode.Merge, fieldDecisions));
+        var withCopy = Base();
+        withCopy.Fields.Add(changed.Fields[0] with { Id = Id(11), Key = "nazev_kusy" });
+        var repeated = Analyze(withCopy, changed, RestoreMode.Merge, fieldDecisions);
+        Clean(repeated);
+        Assert(repeated.Map.Find(field)! == new XmlIdentityMapEntry(field, copyField, XmlDisposition.Same));
+        Assert(repeated.Result.Nodes[copyField].Keys.Single().Value == "nazev_kusy");
+    }
+
+    private static void AbsentAndEmpty()
+    {
+        var local = Base();
+        local.Groups.Add(new(Id(70), "Skupina"));
+        local.Workspace = NewWorkspace(Id(70).ToString("D"), "Žluté");
+
+        // An absent catalog keeps the local catalog even in a replace; the present workspace replaces the local one.
+        var workspaceOnly = new XmlRestoreFixture { CatalogAbsent = true, Workspace = NewWorkspace(null, "Modré") };
+        var kept = Analyze(local, workspaceOnly, RestoreMode.Replace);
+        Clean(kept);
+        Assert(kept.IsAbsent(XmlIdentity.CatalogTarget) && !kept.IsAbsent(XmlIdentity.WorkspaceTarget));
+        foreach (var identity in new[] { Identity(XmlItemKind.Feed, Feed), Identity(XmlItemKind.Revision, Revision), Identity(XmlItemKind.Group, Id(70)) })
+            Assert(kept.Result.Nodes.ContainsKey(identity), identity.ToString());
+        Assert(kept.Result.Nodes[Identity(XmlItemKind.ImageProfile, Id(900))].Name == "Modré" && kept.OptionalReferences.IsEmpty);
+
+        // A present empty catalog is content: the replace removes the local catalog. The absent workspace stays
+        // and its preference for the removed group is an explicit reset bound to the confirmation.
+        var empty = new XmlRestoreFixture();
+        empty.SchemaGroups.Clear();
+        var emptied = Analyze(local, empty, RestoreMode.Replace);
+        Clean(emptied);
+        Assert(emptied.IsAbsent(XmlIdentity.WorkspaceTarget) && !emptied.IsAbsent(XmlIdentity.CatalogTarget));
+        Assert(emptied.Result.Nodes.Values.All(node => node.BuiltIn || node.Identity.TargetId == XmlIdentity.WorkspaceTarget));
+        Assert(emptied.Result.Nodes.ContainsKey(Identity(XmlItemKind.ImageProfile, Id(900))));
+        var reset = new XmlRestoreEdge(XmlIdentity.Workspace, Identity(XmlItemKind.Group, Id(70)), XmlReferenceKind.Preference, false);
+        Assert(emptied.OptionalReferences.Single() == reset && emptied.Map.Resets.Single() == reset);
+        using var encoded = JsonDocument.Parse(emptied.Map.Encode().ToArray());
+        var item = encoded.RootElement.GetProperty("resets").EnumerateArray().Single();
+        Assert(item.GetProperty("kind").GetString() == "Preference" && item.GetProperty("to").GetProperty("id").GetString() == Id(70).ToString("D"));
+        // The same empty catalog in a merge removes nothing.
+        Assert(Analyze(local, empty).Result.Nodes.ContainsKey(Identity(XmlItemKind.Feed, Feed)));
+    }
+
+    private static void ReferenceContext()
+    {
+        // Locally, revision Revision belongs to the profile of the other feed; incoming, the policy of Feed uses it.
+        var local = Base();
+        local.Policies.Clear();
+        local.Feeds.Add(NewFeed(OtherFeed, OtherSource));
+        local.Profiles[0] = new(Profile, Feed, [NewRevision(Id(35), 1, Semantic(NameField), Local(LocalField))]);
+        local.Profiles.Add(new(Id(32), OtherFeed, [NewRevision(Revision, 1, Semantic(NameField))]));
+        var incoming = Base();
+        incoming.Feeds.Add(NewFeed(OtherFeed, OtherSource));
+        incoming.Policies[0] = new(Feed, new(new(RadimHub.XmlProcessing.IndexMode.Semantic, "/Element:0:4:root/Element:0:4:item", RevisionId: Revision, Fields: [NameField])));
+        var revision = Identity(XmlItemKind.Revision, Revision);
+        var policy = XmlIdentity.Policy(Feed);
+        var identityKey = Key(revision, RestoreConflictKind.Identity, Identity(XmlItemKind.Profile, Id(32)));
+        var referenceKey = Key(policy, RestoreConflictKind.Reference, revision);
+        var exclude = Choose(identityKey, RestoreChoice.KeepLocal);
+
+        Assert(Analyze(local, incoming, RestoreMode.Merge, exclude).Conflicts.Single().Key == referenceKey);
+        // The local revision with that ID belongs to another feed, so it is not a valid target.
+        Assert(Has(Analyze(local, incoming, RestoreMode.Merge, exclude, Choose(referenceKey, RestoreChoice.RetargetReference, id: Revision)), referenceKey));
+        var valid = Analyze(local, incoming, RestoreMode.Merge, exclude, Choose(referenceKey, RestoreChoice.RetargetReference, id: Id(35)));
+        Clean(valid);
+        Assert(valid.Map.Retargets.Single() == new XmlRetarget(policy, revision, Identity(XmlItemKind.Revision, Id(35))));
+
+        // A revision of the right feed that does not bind the policy field is valid only as a target, not in context.
+        local.Profiles[0] = new(Profile, Feed, [NewRevision(Id(35), 1, Local(LocalField))]);
+        var unbound = Analyze(local, incoming, RestoreMode.Merge, exclude, Choose(referenceKey, RestoreChoice.RetargetReference, id: Id(35)));
+        Assert(unbound.Conflicts.Single().Key == Key(policy, RestoreConflictKind.Reference, Identity(XmlItemKind.Field, NameField)));
+
+        // A copied source must be listed by its feed: keeping the local feed leaves the copy unlisted.
+        var sourceIncoming = Base();
+        sourceIncoming.Feeds[0] = sourceIncoming.Feeds[0] with { Sources = [sourceIncoming.Feeds[0].Sources[0] with { Pattern = "feed2.xml" }] };
+        var source = Identity(XmlItemKind.Source, Source);
+        var feed = Identity(XmlItemKind.Feed, Feed);
+        var copySource = Choose(Key(source, RestoreConflictKind.Identity), RestoreChoice.CopyIncoming, id: Id(60));
+        // The feed lists the copy only after its source is decided, which the repeated pass detects.
+        Assert(Has(Analyze(Base(), sourceIncoming, RestoreMode.Merge, copySource), Key(feed, RestoreConflictKind.Identity)));
+        var unlisted = Analyze(Base(), sourceIncoming, RestoreMode.Merge, copySource, Choose(Key(feed, RestoreConflictKind.Identity), RestoreChoice.KeepLocal));
+        Assert(unlisted.Conflicts.Single().Key == Key(Identity(XmlItemKind.Source, Id(60)), RestoreConflictKind.Reference, feed));
+        Clean(Analyze(Base(), sourceIncoming, RestoreMode.Merge, copySource, Choose(Key(feed, RestoreConflictKind.Identity), RestoreChoice.UseIncoming)));
+    }
+
+    private static void PredecessorLineage()
+    {
+        // Local lineage G -> F -> P, incoming lineage F -> P -> G with a changed P. Copying P, keeping G and
+        // taking over F would close the cycle F -> P' -> G -> F; F's resolved lineage changed, so it is refused.
+        Guid f = Id(80), p = Id(81), g = Id(82);
+        var local = Base();
+        local.Fields.Add(Field(p, "p") with { Archived = true });
+        local.Fields.Add(Field(f, "f") with { Archived = true, Previous = p });
+        local.Fields.Add(Field(g, "g") with { Previous = f });
+        var incoming = Base();
+        incoming.Fields.Add(Field(g, "g") with { Archived = true });
+        incoming.Fields.Add(Field(p, "p", unit: "x") with { Archived = true, Previous = g });
+        incoming.Fields.Add(Field(f, "f") with { Previous = p });
+        XmlIdentity F = Identity(XmlItemKind.Field, f), P = Identity(XmlItemKind.Field, p), G = Identity(XmlItemKind.Field, g);
+        var copyP = Choose(Key(P, RestoreConflictKind.Identity), RestoreChoice.CopyIncoming, id: Id(91));
+        var keepG = Choose(Key(G, RestoreConflictKind.Identity), RestoreChoice.KeepLocal);
+        var takeF = Choose(Key(F, RestoreConflictKind.Identity), RestoreChoice.UseIncoming);
+
+        // Without the copy, the lineage of F is unchanged and F may be taken over.
+        Clean(Analyze(local, incoming, RestoreMode.Merge, Choose(Key(P, RestoreConflictKind.Identity), RestoreChoice.KeepLocal), keepG, takeF));
+        var refused = Analyze(local, incoming, RestoreMode.Merge, copyP, keepG, takeF);
+        Assert(refused.Conflicts.Single().Key == Key(F, RestoreConflictKind.Identity));
+        Assert(Has(Analyze(local, incoming, RestoreMode.Replace, copyP, keepG), Key(F, RestoreConflictKind.Identity)));
+
+        var copied = Analyze(local, incoming, RestoreMode.Merge, copyP, keepG, Choose(Key(F, RestoreConflictKind.Identity), RestoreChoice.CopyIncoming, id: Id(90)));
+        Clean(copied);
+        var chain = new List<XmlIdentity> { Identity(XmlItemKind.Field, Id(90)) };
+        while (copied.Result.From(chain[^1]).FirstOrDefault(edge => edge.Kind == XmlReferenceKind.Predecessor) is { } edge)
+        {
+            Assert(!chain.Contains(edge.To) && chain.Count < 10, "Predecessor cycle in the result graph.");
+            chain.Add(edge.To);
+        }
+        Assert(chain.SequenceEqual([Identity(XmlItemKind.Field, Id(90)), Identity(XmlItemKind.Field, Id(91)), G, F, P]));
     }
 }

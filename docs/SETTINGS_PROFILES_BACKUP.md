@@ -924,7 +924,55 @@ Uživatel schválil D3.2 3. 12. 2026 po předání práce z Codexu na `5649d62`.
   - `KeepLocal` při střetu rodiče nebo druhu znamená vyřazení příchozí položky, nikoli její připojení k místní.
   - Nová hrana feed → zdroj.
   - Vlastní rozhodnutí u příchozích položek, které se přemapováním liší od místních.
-  - Kontrola cyklu předchůdců je jen obranná. Změna předchůdce mění význam pole a přesměrovat předchůdce nelze, takže cyklus v současném modelu nevznikne. Vlastní test proto nemá.
+  - Kontrola cyklu předchůdců je jen obranná. Změna předchůdce mění význam pole a přesměrovat předchůdce nelze, takže cyklus v současném modelu nevznikne. Vlastní test proto nemá. (Tento předpoklad neplatil. Opravu a test přinesla D3.2.1.)
+
+Uživatel 3. 12. 2026 schválil všechny čtyři body review a rozdělení kontraktů D3.3–D3.5.
+
+#### Schválený rozsah SPB-07D.3.2.1
+
+Před uzavřením D3.2 uživatel zadal krátkou kontrolu pěti bodů:
+
+1. idempotence opakovaného importu po již vytvořené kopii se stejným výsledným ID;
+2. rozlišení chybějící (`absent`) a přítomné prázdné části při nahrazení;
+3. kontextová platnost přesměrovaných referencí, hlavně příslušnost revize k feedu a profilu;
+4. výslovné uvedení resetovaných volitelných referencí v potvrzovaném náhledu;
+5. test cyklu předchůdců na kombinovaném grafu, případně doložení invariantu, který cyklus vylučuje.
+
+Body, které přirozeně patří do D3.3–D3.6, se zapíší do příslušného kontraktu a akceptačních kritérií. Stačí cílené testy. Uživatel souhlasí s commitem a pushem D3.2.1. Výstupy v `artifacts/spb-07d3/` zůstávají do uzavření D3. Po D3.2.1 se rozdělí implementace Merge a Replace. Bez nových větví a worktree, beze změny `main`, verzí a `artifacts/current/`.
+
+#### Implementace SPB-07D.3.2.1
+
+Kontrola našla skutečné mezery u bodů 1, 2, 3 a 5. Všechny jsou opravené v analyzátoru a pokryté testy. [Mapa a analýza](../src/Modules/XmlFeedExplorer/XmlIdentityMap.cs) · [Kontrakty](../src/Modules/XmlFeedExplorer/XmlRestoreContracts.cs) · [Testy](../tests/RadimHub.Tests/XmlRestoreIdentityTests.cs)
+
+- **Opakovaný import.**
+  - Dříve se opakovaný import se stejnou volbou `CopyIncoming` zablokoval, protože cílové ID už bylo obsazené kopií z prvního importu.
+  - Nově se volba přijme, pokud místní položka s tímto ID má stejného rodiče, obsah i reference jako příchozí položka. Obsah se porovnává bez hodnot unikátních klíčů, které kopie mohla změnit: klíče pole, čísla revize a názvu v knihovně. Proto `XmlUniqueKey` nese i název vlastnosti obsahu.
+  - Položka pak má stav `Same` nebo `SameProjection` s výsledkem na dřívější kopii. Nic se nepřidá a nové číslo revize se nepřidělí.
+  - Liší-li se místní položka, volba se odmítne a konflikt trvá.
+- **Chybějící a prázdná část.**
+  - Dříve nahrazení odstranilo místní obsah i u části `absent`.
+  - Nově se místní obsah chybějící části převezme beze změny i při nahrazení a analýza ji vykazuje v `AbsentTargets`.
+  - Přítomná prázdná část je obsah a nahrazení místní část vyprázdní. Odstranění s historií řeší D3.4.
+  - Ponechaný workspace se kontroluje proti výslednému katalogu, takže jeho volitelné odkazy na odstraněné položky se objeví jako resety.
+- **Kontext referencí.**
+  - Přesměrování revize politiky přijme jen revizi z profilu feedu politiky.
+  - Po přemapování a přesměrování se navíc kontroluje celý kontext. Revize politiky musí patřit k feedu politiky. Pole politiky a záznamové klíče importované revize musí být v revizi vázané. Importovaný zdroj musí být v seznamu zdrojů svého feedu.
+  - Rozhodování se opakuje, dokud se žádný výsledek nezmění, protože feed odkazuje na své zdroje, které se rozhodují až po něm. Pole se rozhodují až po svých předchůdcích. Výsledek položky z předchozího průchodu neovlivní její vlastní cíl. Nestabilní plán by skončil chybou `XmlRestoreUnstablePlan`, ale na žádném testovaném vstupu nenastal.
+- **Resety volitelných referencí.** Resety jsou součástí kanonické mapy identit (`resets`), takže je potvrzení váže stejně jako ostatní rozhodnutí. Kontrakt D3.5 ukládá vykázat každý reset jako samostatnou změnu. Kontrakt D3.6 ukládá potvrzovat jen plán, jehož změny všechny resety uvádějí.
+- **Cyklus předchůdců.**
+  - Předpoklad z D3.2 neplatil. Kopie předchůdce P, ponechání místního G a převzetí F vytvořily cyklus F → P' → G → F. Význam pole se totiž porovnával s původním, nepřemapovaným ID předchůdce.
+  - Nově se u pole porovnává i přemapovaná kategorie a linie. Předchůdce, ze kterého se stala kopie, znamená změnu významu.
+  - Z toho plyne invariant: položka pod místní identitou má vždy místního předchůdce, takže místní identity vedou jen na místní identity s acyklickými řetězci. Položky s novou identitou kopírují acyklické příchozí řetězce.
+  - Kontrola cyklu nyní prochází celý výsledný graf a test ověřuje odmítnutí převzetí i bezcyklický řetězec po kopii.
+
+**Odpovědnosti a akceptační kritéria pro další bloky:**
+
+| Blok | Odpovědnost z D3.2.1 | Akceptační kritérium |
+|---|---|---|
+| D3.3 Merge | Položka `Same` s výsledkem pod jinou identitou je dřívější kopie, nic se nepřidá. Feed převzatý přes `UseIncoming` může vynechat místní zdroje. Analýza je ve výsledku ponechá a D3.3 rozhodne, zda zůstanou v seznamu, nebo vznikne konflikt. | Druhý import stejného souboru se stejnými volbami nevytvoří žádnou změnu. Místní zdroj nezmizí bez výslovné volby. |
+| D3.4 Replace | Při `absent` katalogu vrátí místní katalog beze změny (`incoming` je null). Přítomný prázdný katalog odstraní vše neponechané, s ochranou historie přes `IXmlHistoryDependencies`. | Chybějící část nikdy nevyprázdní úložiště. Odstranění položky s historií je konflikt. |
+| D3.5 Workspace | Každý reset z `OptionalReferences` převede na neutrální hodnotu a vykáže jako změnu `Changed` s preferencí a původním cílem. Ruční rozsah se nikdy nezmění na `All`. Při `absent` workspace vrátí místní workspace jen s těmito resety. | Počet a obsah vykázaných resetů odpovídá `Map.Resets`. Žádný reset není tichý. |
+| D3.6 Plán | Potvrdí jen plán bez konfliktů analýzy i projekcí, jehož změny pokrývají všechny resety, a váže mapu identit včetně `resets`. | Změna resetů nebo rozhodnutí změní otisk potvrzení. Náhled resety vypisuje. |
 
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
@@ -960,7 +1008,14 @@ Uživatel schválil D3.2 3. 12. 2026 po předání práce z Codexu na `5649d62`.
 ## Stav předání
 
 - **Dokončeno:** SPB-01 až SPB-07B prošly příslušným review, SPB-07B uživatel uzavřel 2. 12. 2026. SPB-07C C1 (datová vrstva, typovaný profil a migrace Image Converteru) je implementovaný a ověřený. C2 (reentrantní brána, dokončení přerušené inicializace, ochrana cest a profily v modulu) prošel review 3. 12. 2026. C3.1 (opravy po review C2) je implementovaný a ověřený. C3.2 (záloha a obnova Image Converteru, zmrazení modulu, ochrana před zastaralým zápisem) a C3.3 (sdílené služby, registrace v `HubComponents`, centrální správa profilů v produkci) jsou implementované a ověřené. Tím jsou splněné všechny body zadání C3.
-- **Rozpracováno a zbývá:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. D3.1 je hotový. D3.2 (identity, referenční graf, mapa identit a kontrakty D3.3–D3.5) je implementovaný a čeká na společné review. Na něm se rozhodne o organizaci D3.3–D3.5. Zbývají D3.3–D3.6, D4, D5 a SPB-07E.
+- **Rozpracováno a zbývá:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. D3.1 je hotový. Review D3.2 (identity, referenční graf, mapa identit a kontrakty D3.3–D3.5) proběhlo a uživatel schválil všechna čtyři rozhodnutí. Doplňková D3.2.1 je implementovaná a čeká na uzavření D3.2. Potom se rozdělí implementace Merge (D3.3) a Replace (D3.4). Zbývají D3.3–D3.6, D4, D5 a SPB-07E.
+- **Ověření D3.2.1.** Release build celého řešení prošel bez chyb a varování. `RadimHub.Tests --settings-xml-restore` prošel 16/16: 12 testů D3.2 jako regrese a čtyři nové. Nové testy pokrývají:
+  - opakovaný import revize i pole s novým klíčem včetně odmítnutí odlišné dřívější kopie;
+  - `absent` a přítomnou prázdnou část při nahrazení a sloučení včetně resetu v kanonické mapě;
+  - kontext revize a polí politiky a seznam zdrojů feedu včetně opakovaného průchodu;
+  - cyklus předchůdců na kombinovaném grafu.
+
+  Změny se týkají jen kódu D3.2 bez produkčního použití, proto se jiné sady nespouštěly.
 - **Ověření D3.2.** Release build celého řešení v uzamčeném režimu prošel bez chyb a varování. Nová sada `RadimHub.Tests --settings-xml-restore` prošla 12/12. Pokrývá:
   - stabilitu a jmenný prostor odvozených ID;
   - pravidla porovnání podle omezení;
@@ -994,4 +1049,4 @@ Uživatel schválil D3.2 3. 12. 2026 po předání práce z Codexu na `5649d62`.
 - **Verze:** B1 až B3 rozšiřují Kalendář, Rozcestník, Core, Restore, Integration a Shell bez změny schémat a modulového API. Verze se podle zadání nezvyšují, vydání se posoudí s produkční integrací RH-050.
 - **Známá omezení C1:** migrace běží jen v modulu, takže dokud se Image Converter po aktualizaci neotevře, zůstává autoritativní starý soubor. Starší sestavení dál čtou a zapisují jen starý soubor, jejich pozdější změny se do nového dokumentu nepřenesou. Pokud byly profily vytvořené dřív než migrace (až po zapnutí centrální správy v C3), poslední aktivní profil se nepřepíše a koncept může být proti němu označen jako změněný.
 - **Verze:** C1 až C3 rozšiřují Image Converter, `RadimHub.Profiles`, `RadimHub.Storage` a Shell jen přidaným API bez změny modulového API a schémat. Verze se podle zadání nezvyšují, vydání se posoudí s produkční integrací RH-050.
-- **Předání:** společné review D3.2 před zahájením D3.3. K opakování ověření použít izolovaný Release build `RadimHub.Tests` a přepínač `--settings-xml-restore`. Pro D3.1 ani D3.2 se nové vydání nevytváří. Jde o interní plánovací kód bez aktivace obnovy, bez změny formátů a bez UI. `artifacts/current/` obsahuje dosavadní sestavení.
+- **Předání:** uzavření D3.2 po kontrole D3.2.1, potom rozdělení implementace D3.3 a D3.4. Výstupy testů v `artifacts/spb-07d3/` zůstávají do uzavření D3. K opakování ověření použít izolovaný Release build `RadimHub.Tests` a přepínač `--settings-xml-restore`. Pro D3.1 ani D3.2 se nové vydání nevytváří. Jde o interní plánovací kód bez aktivace obnovy, bez změny formátů a bez UI. `artifacts/current/` obsahuje dosavadní sestavení.
