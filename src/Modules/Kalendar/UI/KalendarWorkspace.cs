@@ -30,6 +30,7 @@ internal sealed class KalendarWorkspace : UserControl
     private readonly FluentButton _previous = new();
     private readonly FluentButton _todayButton = new();
     private readonly FluentButton _next = new();
+    private readonly FluentButton _copyWeek = new();
     private readonly FluentTextBox _search = new();
     private readonly TableLayoutPanel _notice = new();
     private readonly Label _message = new();
@@ -103,6 +104,7 @@ internal sealed class KalendarWorkspace : UserControl
         work.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         work.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         work.Controls.Add(_header, 0, 0);
+        work.Layout += (_, _) => FitSearch();
         work.Controls.Add(_notice, 0, 1);
         var content = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, Name = "Content" };
         content.Controls.Add(_days);
@@ -154,6 +156,10 @@ internal sealed class KalendarWorkspace : UserControl
     internal Label WeekRange => _weekRange;
     internal DaysPanel DaysView => _days;
     internal ContextMenuStrip NoteMenu => _menu;
+    internal FluentButton CopyWeekButton => _copyWeek;
+    /// <summary>Zápis do schránky; testy ho mohou nahradit, aby nezávisely na sdílené schránce systému.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Action<string> SetClipboard { get; set; } = Clipboard.SetText;
 
     private DateOnly CurrentDay() => DateOnly.FromDateTime(_time.GetLocalNow().DateTime);
 
@@ -178,27 +184,32 @@ internal sealed class KalendarWorkspace : UserControl
         Setup(_previous, "PreviousWeek", "\uE76B", "Předchozí týden", 40);
         Setup(_todayButton, "TodayWeek", "Dnes", "Přejít na dnešní týden", 76);
         Setup(_next, "NextWeek", "\uE76C", "Další týden", 40);
-        _previous.Font = _next.Font = new Font("Segoe MDL2 Assets", 10f);
+        Setup(_copyWeek, "CopyWeek", "\uE8C8", "Kopírovat týden jako text", 40);
+        _copyWeek.TabIndex = 3;
+        _copyWeek.Click += (_, _) => CopyWeek();
+        _previous.Font = _next.Font = _copyWeek.Font = new Font("Segoe MDL2 Assets", 10f);
         _previous.Click += (_, _) => ShowWeek(Week.Previous);
         _next.Click += (_, _) => ShowWeek(Week.Next);
         _todayButton.Click += (_, _) => ShowToday();
         _tips.SetToolTip(_previous, "Předchozí týden (Page Up)");
         _tips.SetToolTip(_next, "Další týden (Page Down)");
         _tips.SetToolTip(_todayButton, "Dnešní týden (Ctrl+Home)");
+        _tips.SetToolTip(_copyWeek, "Kopírovat týden jako text (Ctrl+Shift+C)");
         _search.Name = "Search";
         _search.AccessibleName = "Hledat v poznámkách";
         _search.PlaceholderText = "Hledat v poznámkách";
         _search.Width = 240;
         _search.Margin = new(16, 0, 0, 0);
         _search.Anchor = AnchorStyles.Right;
-        _search.TabIndex = 3;
+        _search.TabIndex = 4;
         _header.Controls.Add(_weekTitle, 0, 0);
         _header.Controls.Add(_weekRange, 0, 1);
         _header.Controls.Add(_previous, 1, 0);
         _header.Controls.Add(_todayButton, 2, 0);
         _header.Controls.Add(_next, 3, 0);
+        _header.Controls.Add(_copyWeek, 4, 0);
         _header.Controls.Add(_search, 5, 0);
-        foreach (Control c in new Control[] { _previous, _todayButton, _next, _search }) _header.SetRowSpan(c, 2);
+        foreach (Control c in new Control[] { _previous, _todayButton, _next, _copyWeek, _search }) _header.SetRowSpan(c, 2);
         _header.SizeChanged += (_, _) => FitSearch();
     }
 
@@ -207,8 +218,11 @@ internal sealed class KalendarWorkspace : UserControl
     {
         int title = Math.Max(TextRenderer.MeasureText(_weekRange.Text, _subFont).Width, TextRenderer.MeasureText(_weekTitle.Text, _titleFont).Width)
             + LogicalToDeviceUnits(12);
-        int buttons = _previous.Width + _todayButton.Width + _next.Width + LogicalToDeviceUnits(3 * 6 + 16);
-        int free = _header.ClientSize.Width - _header.Padding.Horizontal - title - buttons;
+        int buttons = _previous.Width + _todayButton.Width + _next.Width + _copyWeek.Width + LogicalToDeviceUnits(4 * 6 + 16);
+        // Šířka záhlaví podle rodiče: při zmenšení okna se tak hledání zúží dřív, než rodič změří
+        // výšku záhlaví. Jinak by se název a rozsah týdne měřily zalomené a záhlaví by zůstalo vysoké.
+        int header = _header.Parent is { } parent ? parent.DisplayRectangle.Width - _header.Margin.Horizontal : _header.ClientSize.Width;
+        int free = header - _header.Padding.Horizontal - title - buttons;
         int width = Math.Clamp(free, LogicalToDeviceUnits(120), LogicalToDeviceUnits(240));
         if (_search.Width != width) _search.Width = width;
     }
@@ -643,6 +657,28 @@ internal sealed class KalendarWorkspace : UserControl
         if (_editor.Active) Post(() => TryCommit(continueNew: false));
     }
 
+    // ---- kopírování týdne -------------------------------------------------------------------
+
+    /// <summary>
+    /// Zkopíruje zobrazený týden jako prostý text. Rozepsaný text se nejdřív uloží, aby
+    /// schránka odpovídala uloženým poznámkám. Text poznámek se nikam nezapisuje ani neloguje.
+    /// </summary>
+    internal bool CopyWeek()
+    {
+        if (!TryCommit(continueNew: false)) return false;
+        try
+        {
+            SetClipboard(WeekText.Build(Week, _book.Document));
+        }
+        catch (ExternalException)
+        {
+            ShowMessage("Schránka je právě obsazená jinou aplikací. Zkuste kopírování znovu.", error: true);
+            return false;
+        }
+        ShowMessage("Týden zkopírován.");
+        return true;
+    }
+
     // ---- mazání -------------------------------------------------------------------------
 
     internal bool Delete(Guid id)
@@ -734,6 +770,7 @@ internal sealed class KalendarWorkspace : UserControl
             case Keys.Alt | Keys.Right: ShowWeek(Week.Next); return true;
             case (Keys.Control | Keys.Home) or (Keys.Alt | Keys.Home): ShowToday(); return true;
             case Keys.Control | Keys.F: _search.Focus(); _search.SelectAll(); return true;
+            case Keys.Control | Keys.Shift | Keys.C: CopyWeek(); return true;
             case Keys.Escape when _search.Focused && _search.TextLength > 0: _search.Text = ""; RunSearch(); return true;
             case Keys.Enter or Keys.Down when _search.Focused && _search.TextLength > 0:
                 if (_searchDelay.Enabled) RunSearch();
@@ -787,7 +824,7 @@ internal sealed class KalendarWorkspace : UserControl
         _notice.BackColor = _tokens.Panel;
         _message.ForeColor = _messageIsError ? _tokens.Error : _tokens.Muted;
         _days.BackColor = _tokens.Canvas;
-        foreach (FluentButton button in new[] { _previous, _todayButton, _next })
+        foreach (FluentButton button in new[] { _previous, _todayButton, _next, _copyWeek })
         {
             button.BackColor = _tokens.Panel; button.ForeColor = _tokens.Text; button.Accent = accent; button.Invalidate();
         }

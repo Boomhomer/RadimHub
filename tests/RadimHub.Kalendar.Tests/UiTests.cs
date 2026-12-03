@@ -36,6 +36,7 @@ internal static partial class UiTests
         RegisterFinal(run, screenshots);
         RegisterNameDays(run, screenshots);
         RegisterBridges(run, screenshots);
+        RegisterCopyWeek(run, screenshots);
         if (screenshots != null) run("UI: screenshots in both themes", () => Screenshots(screenshots));
     }
 
@@ -559,15 +560,27 @@ internal static partial class UiTests
         OverviewScreenshots(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(directory))!, "block3"));
     }
 
+    [DllImport("user32.dll")] private static extern bool PrintWindow(nint hwnd, nint hdc, uint flags);
+
+    /// <summary>
+    /// Snímek vykreslí samo testovací okno (PrintWindow), ne obrazovku: do souboru se tak nikdy
+    /// nedostane jiné okno, které testované okno právě překrývá.
+    /// </summary>
     private static void Capture(Form form, string path)
     {
-        form.TopMost = true;
-        form.Activate();
+        const uint ClientOnly = 1, RenderFullContent = 2;
         Pump(10);
-        Rectangle bounds = form.RectangleToScreen(form.ClientRectangle);
-        using var bitmap = new Bitmap(bounds.Width, bounds.Height);
-        using (Graphics g = Graphics.FromImage(bitmap)) g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+        Size size = form.ClientSize;
+        if (size.Width <= 0 || size.Height <= 0) throw new InvalidOperationException("Window has no client area for a screenshot");
+        using var bitmap = new Bitmap(size.Width, size.Height);
+        using (Graphics g = Graphics.FromImage(bitmap))
+        {
+            nint hdc = g.GetHdc();
+            bool ok;
+            try { ok = PrintWindow(form.Handle, hdc, ClientOnly | RenderFullContent); }
+            finally { g.ReleaseHdc(hdc); }
+            if (!ok) throw new InvalidOperationException("PrintWindow failed");
+        }
         bitmap.Save(path, ImageFormat.Png);
-        form.TopMost = false;
     }
 }

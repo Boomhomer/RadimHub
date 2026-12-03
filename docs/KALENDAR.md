@@ -76,6 +76,7 @@
 - **Úprava a smazání:** klikněte na poznámku nebo na ní stiskněte Enter. Delete (nebo pravé tlačítko → Smazat) poznámku smaže. Deset sekund ji vrátí tlačítko Vrátit nebo Ctrl+Z.
 - **Pohyb v čase:** šipky a tlačítko Dnes v záhlaví, Page Up / Page Down nebo Alt+šipky, malý měsíc v levém panelu. Přehled „Příštích 14 dní“ otevře týden s vybranou poznámkou.
 - **Hledání:** Ctrl+F nebo pole v záhlaví. Velikost písmen ani diakritika nerozhodují. Enter otevře první výsledek, Esc hledání zruší.
+- **Kopírování týdne:** tlačítko s ikonou kopírování v záhlaví nebo Ctrl+Shift+C vloží zobrazený týden do schránky jako prostý text: nadpis týdne a dny s poznámkou nebo svátkem. Rozepsaná poznámka se předtím uloží.
 - **Kde jsou data:** všechny poznámky jsou v jediném souboru `%LOCALAPPDATA%\RadimHub\Modules\Kalendar\calendar.json`.
 - **Záloha:** ukončete RadimHub (i z oznamovací oblasti) a zkopírujte `calendar.json` na bezpečné místo.
 - **Obnova:** ukončete RadimHub, nahraďte `calendar.json` zálohou a aplikaci spusťte. Pokud modul hlásí poškozený nebo změněný soubor, nic nepřepisuje. Ukončete aplikaci, obnovte soubor ze zálohy a spusťte ji znovu. Soubor neupravujte ručně za běhu aplikace, modul by to vyhodnotil jako externí změnu a zablokoval zápis.
