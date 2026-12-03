@@ -884,6 +884,48 @@ D3.1 doplní čtecí plánování katalogu a workspace nad společným výchozí
 - Koordinátor dostane obvyklé samostatné kroky. Pořadí klíčů `xmlfeedexplorer.catalog` a `xmlfeedexplorer.workspace` určuje aplikaci a stávající rollback probíhá obráceně. Před publikací koordinátor kontroluje revize obou kroků, takže změna nezměněné závislosti vyžádá nový náhled. Komponenty bez vlastního plánovače používají dosavadní `IRestoreTarget.Plan`. Výběr složený jen ze samostatných cílů zachovává i strukturu potvrzovacího otisku.
 - Kontrakt je ověřený se syntetickým SQLite katalogem a JSON workspace. Konkrétní čtení a projekce obnovy XML Feed Exploreru navážou v D3.2–D3.6. Transakční aplikace a registrace XML adaptéru patří do D4 a D5, produkční aktivace do SPB-07E. [Plánovač](../src/RadimHub.Restore/RestorePlanner.cs) · [Komponentový plán](../src/RadimHub.Restore/ComponentRestorePlan.cs) · [Cílené testy](../tests/RadimHub.Restore.Tests/ComponentPlanningTests.cs)
 
+#### Schválený rozsah SPB-07D.3.2
+
+Uživatel schválil D3.2 3. 12. 2026 po předání práce z Codexu na `5649d62`.
+
+- **Identita kategorií.** Kategorie dostanou deterministické ID odvozené z typu a textového klíče, `ConflictKey` se nerozšiřuje. Algoritmus je stabilní a nezávisí na procesu, platformě ani pořadí položek. Používá jmenný prostor oddělený od běžných GUID. Skutečnou doménovou identitou zůstává původní textový klíč. Kolize odvozených ID se výslovně detekují. Velikost písmen se posuzuje podle skutečných pravidel každého typu, ne jednou globální normalizací.
+- **Graf a mapa identit.** Identita lokální vazby zahrnuje vlastníka. Přemapování příchozího grafu nesmí změnit reference ponechaných místních objektů. Shodná přenosná projekce neprokazuje shodnou úplnou místní konfiguraci (zakryté zdroje, místní potvrzení). Kolize po přemapování se validují znovu. Neměnnost autorských revizí má přednost před pohodlným řešením konfliktu.
+- **Vlastnictví souborů.** `XmlRestoreMerge.cs` patří D3.3, `XmlRestoreReplace.cs` D3.4, `XmlRestoreWorkspace.cs` D3.5 a sestavení komponentového plánu D3.6. D3.2 připraví samostatná rozhraní a testovací soubory, aby bloky mohly vznikat odděleně. Definuje jejich vstupy a výstupy, ne jejich doménové chování.
+- **Hranice.** Souhlas s implementací, commitem a pushem D3.2 do `feature/settings-profiles-backup`. Bez dalších větví a worktree, beze změny `main`, verzí komponent a `artifacts/current/`. D3 zůstává jen pro čtení, produkční obnova a automatické zálohy jsou neaktivní. D3.3 nezačne bez společného review D3.2, na kterém se rozhodne o organizaci D3.3–D3.5.
+
+#### Implementace SPB-07D.3.2
+
+- **Identity.** Položka má druh, uložené ID, případně vlastníka a textový klíč.
+  - Kategorie používají ID z SHA-256 nad pevným jmenným prostorem `radimhub.xmlfeedexplorer.restore-identity/v1`, názvem druhu, vlastníkem a klíčem v UTF-8. Výsledek je UUID verze 8 podle RFC 9562, uložená ID jsou verze 4. Rovnost porovnává klíč ordinálně jako SQLite BINARY u `SemanticCategories.key`.
+  - Lokální vazba a politika používají v `ConflictKey` ID odvozené z vlastníka, protože holé GUID lokálního pole není mezi profily jedinečné. Workspace je singleton s odvozeným ID.
+  - Test porovnává referenční hodnotu spočtenou nezávisle mimo C#. [Identity](../src/Modules/XmlFeedExplorer/XmlRestoreIdentity.cs)
+- **Jedinečnost.** Každé omezení nese vlastní pravidlo porovnání. Klíč aktivního pole se porovnává jako SQLite NOCASE, který skládá jen ASCII. Číslo revize se porovnává ordinálně v rámci profilu. Názvy obohacení, exportů (v rámci zdroje a formátu) a obrázkových profilů se porovnávají `OrdinalIgnoreCase` jako v knihovnách workspace. Názvy feedů a skupin jedinečné nejsou.
+- **Graf.** Lokální i příchozí strana vzniká stejným kódem z přenosného modelu.
+  - Uzel nese kanonický JSON obsahu bez potomků a referencí. U sémantického pole navíc zvlášť význam: klíč, kategorii, typ, jednotku, násobnost, předchůdce a fyzický cíl.
+  - Hrany pokrývají členství ve skupině, kategorii, předchůdce, vazby a klíče revize, revizi a pole politiky a preference workspace. Nově přibyla hrana na zdroje feedu, protože zdroj musí zůstat svému feedu.
+  - Revize a zdroje se zakrytým stavem nesou důkaz `ProjectionOnly`.
+  - Graf odmítne duplicitní identitu, dvě identity se stejným ID v jednom cíli i hranu bez vlastníka. [Graf](../src/Modules/XmlFeedExplorer/XmlRestoreGraph.cs)
+- **Mapa identit a analýza.** Analyzátor validuje oba payloady a sestaví grafy. V plánovacím pořadí pak každé příchozí identitě přiřadí stav `Same`, `SameProjection`, `New`, `UseIncoming`, `Copy`, `KeepLocal`, `Excluded` nebo `Unresolved`. [Mapa a analýza](../src/Modules/XmlFeedExplorer/XmlIdentityMap.cs)
+  - Přesun vlastněné položky k jinému vlastníkovi ani střet s jiným druhem se stejným ID nikdy neproběhne potichu. Řeší ho jen kopie s novým ID, nebo ponechání místní položky, které příchozí položku vyřadí (`Excluded`). Skupina schématu u pole je prezentace a porovnává se jako obsah.
+  - Revizi nelze převzít v žádném režimu. Sémantické pole lze převzít jen při stejném významu. Nahrazení přebírá ostatní změny implicitně, sloučení vyžaduje rozhodnutí.
+  - Kopie vyžaduje nové, nepoužité a neodvozené ID, kopie kategorie nový platný klíč. Lokální vazby a politika následují zkopírovaného vlastníka. Příchozí položky odkazující na zkopírovanou položku se přemapují, a tím se mohou od místní verze lišit, například politika zkopírované revize. Pak vyžadují vlastní rozhodnutí.
+  - Jedinečnost se po přemapování kontroluje na výsledku podle aktuálního rodiče a pravidla omezení. Nejdřív se uplatní rozhodnutí uživatele, pak se kontrola zopakuje, takže blokuje i kolize nového názvu. Kopie revize a potvrzená kolize čísla dostanou deterministicky další volné číslo v profilu.
+  - Povinné reference příchozích položek musí mít ve výsledku cíl. Přesměrovat lze jen na položku stejného druhu. U lokální vazby musí cíl patřit stejnému vlastníkovi. U pole musí mít cíl stejný význam, kromě klíče a předchůdce.
+  - Reference místních položek se nepřemapovávají. Při nahrazení se jen kontroluje, zda jejich cíle ve výsledku zůstaly. Nevyřešené volitelné preference workspace předá analýza projekci D3.5.
+  - Řetězce předchůdců se po spojení kontrolují na cyklus.
+  - Konflikty jsou seřazené a jedinečné. Mapa má kanonickou podobu UTF-8 JSON pro `ComponentRestorePlan.IdentityMap`.
+- **Kontrakty D3.3–D3.5.** Společným vstupem jsou `XmlRestoreInput` a `XmlRestoreAnalysis`. Každé rozhraní vrací kandidáta části, změny a vlastní konflikty. Sestavení bajtů, revizí a komponentového plánu patří D3.6. [Kontrakty](../src/Modules/XmlFeedExplorer/XmlRestoreContracts.cs)
+  - `IXmlCatalogMerge` patří D3.3.
+  - `IXmlCatalogReplace` patří D3.4 a čte závislosti historie přes `IXmlHistoryDependencies`.
+  - `IXmlWorkspaceProjection` patří D3.5 a dostává výsledný katalog a `PathRemapper`.
+  - Testy D3.3–D3.5 mají připravené prázdné soubory `XmlRestoreMergeTests`, `XmlRestoreReplaceTests` a `XmlRestoreWorkspaceTests`. Sdílejí fixtures `XmlRestoreFixture` a běží pod přepínačem `--settings-xml-restore`. [Testy D3.2](../tests/RadimHub.Tests/XmlRestoreIdentityTests.cs) · [Fixtures](../tests/RadimHub.Tests/XmlRestoreFixtures.cs)
+- **Hranice.** D3.2 nevytváří kandidáty, nečte databázi ani soubory, nic nezapisuje a není zapojený do produkce. `ConflictKey` zůstal beze změny.
+- **Body ke společnému review:**
+  - `KeepLocal` při střetu rodiče nebo druhu znamená vyřazení příchozí položky, nikoli její připojení k místní.
+  - Nová hrana feed → zdroj.
+  - Vlastní rozhodnutí u příchozích položek, které se přemapováním liší od místních.
+  - Kontrola cyklu předchůdců je jen obranná. Změna předchůdce mění význam pole a přesměrovat předchůdce nelze, takže cyklus v současném modelu nevznikne. Vlastní test proto nemá.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -918,7 +960,20 @@ D3.1 doplní čtecí plánování katalogu a workspace nad společným výchozí
 ## Stav předání
 
 - **Dokončeno:** SPB-01 až SPB-07B prošly příslušným review, SPB-07B uživatel uzavřel 2. 12. 2026. SPB-07C C1 (datová vrstva, typovaný profil a migrace Image Converteru) je implementovaný a ověřený. C2 (reentrantní brána, dokončení přerušené inicializace, ochrana cest a profily v modulu) prošel review 3. 12. 2026. C3.1 (opravy po review C2) je implementovaný a ověřený. C3.2 (záloha a obnova Image Converteru, zmrazení modulu, ochrana před zastaralým zápisem) a C3.3 (sdílené služby, registrace v `HubComponents`, centrální správa profilů v produkci) jsou implementované a ověřené. Tím jsou splněné všechny body zadání C3.
-- **Rozpracováno a zbývá:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. Společný komponentový plánovač D3.1 je připravený k review. Po něm naváže D3.2, zbývající části D3, D4, D5 a SPB-07E.
+- **Rozpracováno a zbývá:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. D3.1 je hotový. D3.2 (identity, referenční graf, mapa identit a kontrakty D3.3–D3.5) je implementovaný a čeká na společné review. Na něm se rozhodne o organizaci D3.3–D3.5. Zbývají D3.3–D3.6, D4, D5 a SPB-07E.
+- **Ověření D3.2.** Release build celého řešení v uzamčeném režimu prošel bez chyb a varování. Nová sada `RadimHub.Tests --settings-xml-restore` prošla 12/12. Pokrývá:
+  - stabilitu a jmenný prostor odvozených ID;
+  - pravidla porovnání podle omezení;
+  - kolize identit v grafu;
+  - vazby podle vlastníka;
+  - determinismus mapy;
+  - neměnnost revizí a význam polí;
+  - opakovanou kontrolu jedinečnosti;
+  - zákaz tichého přesunu;
+  - přesměrování a střet druhů;
+  - nahrazení a kanonické kódování.
+
+  D3.2 přidává jen nové soubory a jednu registraci testů, žádná existující cesta exportu, validace ani obnovy se nezměnila. Proto se neopakovaly regresní sady exportu, obnovy, UI ani benchmarky.
 - **Ověření D3.1.** Izolované Release buildy `RadimHub.Restore.Tests` a `RadimHub.Tests` včetně Shellu a modulů prošly bez chyb a varování. `RadimHub.Restore.Tests --only SharedPlan StaleComponent InvalidComponent ComponentRollback Preview Selective Stale WriteFailure Unselected` prošel 9/9 (čtyři nové scénáře a pět regresí). Pět vybraných scénářů `--settings-integration` prošlo 5/5 (nové předání plánovače z registru do lifecycle a čtyři regrese registrace a startu). Změna se týká plánování a volitelné registrace, proto se neopakovaly ostatní regresní sady, benchmarky ani vizuální testy.
 - **Známé omezení ověření D3.1.** Starší scénář `WriteFailure` při opakování občas skončil `Blocked`. Podrobná diagnostika doložila `UnauthorizedAccessException` z `File.Move` při nahrazení souboru žurnálu ve `DocumentFile.PublishBytes` během rollbacku. Tento scénář používá původní samostatné plánování, jeho revize prošly validací a cesta publikace žurnálu zůstala stejná. V běhu 9/9 prošel i `WriteFailure`. Příčina odepření přístupu na úrovni Windows zůstává neověřená.
 - **Ověření D2.1:** cílený Release build bez chyb a varování a osm vybraných testů exportu 8/8. Schvalování automatických záloh a výkonnostní kvalifikace kontrol SQLite jsou zaznamenané u D2.1.
@@ -939,4 +994,4 @@ D3.1 doplní čtecí plánování katalogu a workspace nad společným výchozí
 - **Verze:** B1 až B3 rozšiřují Kalendář, Rozcestník, Core, Restore, Integration a Shell bez změny schémat a modulového API. Verze se podle zadání nezvyšují, vydání se posoudí s produkční integrací RH-050.
 - **Známá omezení C1:** migrace běží jen v modulu, takže dokud se Image Converter po aktualizaci neotevře, zůstává autoritativní starý soubor. Starší sestavení dál čtou a zapisují jen starý soubor, jejich pozdější změny se do nového dokumentu nepřenesou. Pokud byly profily vytvořené dřív než migrace (až po zapnutí centrální správy v C3), poslední aktivní profil se nepřepíše a koncept může být proti němu označen jako změněný.
 - **Verze:** C1 až C3 rozšiřují Image Converter, `RadimHub.Profiles`, `RadimHub.Storage` a Shell jen přidaným API bez změny modulového API a schémat. Verze se podle zadání nezvyšují, vydání se posoudí s produkční integrací RH-050.
-- **Předání:** společné review D3.1 před zahájením D3.2. K opakování ověření použít izolovaný Release build uvedených testovacích projektů. Pro D3.1 se nové vydání nevytváří, jde o interní plánovací kontrakt bez aktivace obnovy a bez změny formátů. `artifacts/current/` obsahuje dosavadní sestavení.
+- **Předání:** společné review D3.2 před zahájením D3.3. K opakování ověření použít izolovaný Release build `RadimHub.Tests` a přepínač `--settings-xml-restore`. Pro D3.1 ani D3.2 se nové vydání nevytváří. Jde o interní plánovací kód bez aktivace obnovy, bez změny formátů a bez UI. `artifacts/current/` obsahuje dosavadní sestavení.

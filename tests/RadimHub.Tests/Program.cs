@@ -211,6 +211,13 @@ internal static class Program
         {
             XmlBackupExportTests.Register(Run);
         }
+        else if (args.Contains("--settings-xml-restore"))
+        {
+            XmlRestoreIdentityTests.Register(Run);
+            XmlRestoreMergeTests.Register(Run);
+            XmlRestoreReplaceTests.Register(Run);
+            XmlRestoreWorkspaceTests.Register(Run);
+        }
         else if (args.Contains("--settings-integration"))
         {
             ApplicationConfiguration.Initialize();
