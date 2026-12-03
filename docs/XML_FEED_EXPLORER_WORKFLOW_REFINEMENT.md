@@ -99,6 +99,14 @@ XML-08 je již hotové.
 
 ## Pravidla etapy
 
+- Závěrečná kontrola zahrnuje začlenění aktuálního `main` s Kalendářem 0.2.0 do pracovní větve,
+  sestavení celého řešení, samostatné review změn, ověření příčin F6.1 a F2 a kompletní dostupnou
+  regresi. Vizuální ověření doplní analytické obrazovky s vynecháním ve světlém i tmavém motivu
+  a vyšší DPI, pokud je prostředí umožní.
+- Blokující nálezy review se opravují po schválení. F6.1 se opraví, pokud jeho příčina souvisí
+  s touto větví. Verze komponent se navrhnou podle `MODULE_VERSIONING.md`. Po schválení verzí
+  následuje upozornění na zálohu dat modulu a samostatné potvrzení před sestavením do `artifacts/current`.
+
 - Práce po blocích v uvedeném pořadí, po ověření každého bloku commit a push do pracovní větve
   (souhlas uživatele platí jen pro tuto větev).
 - Merge do `main` až po review a výslovném souhlasu.
@@ -778,3 +786,18 @@ Tato část zachycuje první implementaci a její ověření. Aktuální definic
   po indexaci, pravděpodobně rozsah pracovního feedu z bloku 5), také pro závěrečnou kontrolu.
 - Katalog má po 6B schéma v14. Přenosné profily s explicitní politikou používají formát v4.
 - Následuje společné review a kompletní regrese před schválením vydání.
+
+### Závěrečná kontrola – integrace a ověření dřívějších selhání
+
+- `main` s Kalendářem 0.2.0 (`82724a7`) je ve větvi od slučovacího commitu `7a5b405`.
+  Soubory změněné v obou větvích se nepřekrývaly. Sestavení všech 21 projektů řešení v Release prošlo
+  bez chyb a varování. Shell s workerem se také publikoval pro Windows x64 do izolovaného kandidáta.
+- F6.1 na sloučené větvi znovu selhal v kroku očekávajícím tři shody od dvou dodavatelů. Výběr
+  druhého feedu v Knihovně při reindexaci předvyplní rozsah vyhledávání podle schváleného chování
+  bloku 5. Test teď nejdřív ověří pracovní feed a pak výslovně přepne na všechny feedy. Celý průchod
+  F6.1 po opravě prošel. Chování aplikace odpovídalo zadání a oprava se týká testu.
+- F2 znovu selhal na čekání na potvrzovací okno „Politika feedu“. `bf9b8f0` ještě před odbočením
+  etapy přesunul validaci registrace do samotného dialogu. Na současném `main` i ve větvi je
+  `FeedEditor.cs` shodný. Test stále vyžaduje staré modální okno, takže jde o dřívější selhání testu.
+- Samostatné review a běh regrese pokračují. Změny verzí a sestavení do `artifacts/current` čekají
+  na rozhodnutí uživatele.

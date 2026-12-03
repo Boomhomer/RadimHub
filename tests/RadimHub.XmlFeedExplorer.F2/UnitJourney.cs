@@ -283,6 +283,10 @@ public static partial class StartupHook
             }
             app.SetTheme(HubTheme.Dark);
             Click(_screen,"NavigateSearch");
+            Check(Find<Control>(_screen,"WorkingFeedBar").Visible &&
+                Find<Label>(_screen,"WorkingFeedText").Text.Contains(suppliers[^1].Item2,StringComparison.Ordinal),
+                "selecting the last supplier for reindex also sets the working feed");
+            Click(_screen,"ClearWorkingFeed");
             var target=Find<ComboBox>(_screen,"SearchTarget");
             await Until(()=>target.Items.Cast<object>().Any(o=>o.ToString()=="Hmotnost netto"),"search normalized field");
             Choose(target,"Hmotnost netto");
