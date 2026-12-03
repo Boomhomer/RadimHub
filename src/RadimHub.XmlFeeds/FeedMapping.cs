@@ -94,7 +94,7 @@ public sealed class FeedMapping(FeedCatalog catalog,WorkerClient worker,Acquisit
         keys = keys.ToArray();
         var positions = occurrences.ToArray();
         var context = catalog.PrepareEditorPreview(feed, snapshotId, structureId, plan, keys);
-        var rows = await PreviewHashAsync(context.Hash, plan, positions.Length, cancellation, positions).ConfigureAwait(false);
+        var rows = await PreviewHashAsync(context.Hash, plan, positions.Length, cancellation, positions, keys).ConfigureAwait(false);
         var actual = rows.Select(r => r.Record.Occurrence).ToArray();
         bool complete = positions.SequenceEqual(actual);
         var keyIssues = ValidatePreviewKeys(rows, keys);
@@ -121,11 +121,12 @@ public sealed class FeedMapping(FeedCatalog catalog,WorkerClient worker,Acquisit
     }
 
     private async Task<IReadOnlyList<RecordSample>> PreviewHashAsync(string hash,MappingPlan plan,int count,
-        CancellationToken cancellation,long[]? occurrences)
+        CancellationToken cancellation,long[]? occurrences,Guid[]? keys=null)
     {
         if (plan.Fields.Length==0) plan=plan with {Fields=[new(Guid.NewGuid(),"Text",".",Text:TextMode.StringValue)]};
         using var snapshot=await snapshots.OpenSnapshotAsync(hash,cancellation);
-        await using var run=worker.Map(snapshot,new(hash,MappingMode.Preview,plan,count,PreviewOccurrences:occurrences),limits,cancellation);
+        await using var run=worker.Map(snapshot,new MappingRequest(hash,MappingMode.Preview,plan,count,PreviewOccurrences:occurrences)
+            {KeyFields=keys is {Length:>0}?keys:null},limits,cancellation);
         var rows=new List<RecordSample>();
         await foreach(var row in run.Records.ReadAllAsync(cancellation)) rows.Add(new(hash,plan.RecordPath,row));
         await run.Completion;
@@ -142,7 +143,9 @@ public sealed class FeedMapping(FeedCatalog catalog,WorkerClient worker,Acquisit
         var issues=new List<CompatibilityIssue>();
         try
         {
-            await using var run=worker.Map(snapshot,new(hash,MappingMode.Extract,revision.Plan),limits,cancellation);
+            var keys=catalog.ReadMappingKeys(revision.RevisionId);
+            await using var run=worker.Map(snapshot,new MappingRequest(hash,MappingMode.Extract,revision.Plan)
+                {KeyFields=keys.Length>0?keys:null},limits,cancellation);
             await foreach(var _ in run.Records.ReadAllAsync(cancellation)) { }
             var result=await run.Completion;
             if(result.Footer.Counts.Records==0) issues.Add(new("RecordPathAbsent",Severity.Incompatible,null,0));

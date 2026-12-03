@@ -9,6 +9,7 @@ namespace RadimHub.XmlProcessing;
 public enum TextMode { Direct, StringValue }
 public enum Multiplicity { All, First, Last, Join, ExactlyOne }
 public enum Interpretation { Text, Number, Boolean }
+public enum OverflowPolicy { Stop, Omit }
 public enum TransformKind { Trim, Upper, Lower, Replace, Number, Boolean, Unit, Prefix, Suffix }
 public sealed record Transform(TransformKind Kind,string Argument="",string Replacement="",decimal Factor=1);
 public sealed record MappingField(Guid FieldId,string Name,string Selector,string? Category=null,bool Required=false,
@@ -19,6 +20,8 @@ public sealed record MappingField(Guid FieldId,string Name,string Selector,strin
 {
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public ProductParameter[]? Parameters { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public OverflowPolicy? Overflow { get; init; }
 }
 public sealed record MappingPlan(string RecordPath,Dictionary<string,string> Namespaces,MappingField[] Fields);
 public sealed record FieldValues(Guid FieldId,string[] Original,string[] Interpreted,string[] Issues)
@@ -31,7 +34,11 @@ public sealed record FieldValues(Guid FieldId,string[] Original,string[] Interpr
 public sealed record MappedRecord(long Occurrence,FieldValues[] Fields);
 public enum MappingMode { Structure, Preview, Extract }
 public sealed record MappingRequest(string Hash,MappingMode Mode,MappingPlan? Plan=null,int PreviewCount=5,bool Samples=false,
-    int SubtreeBudget=512*1024,int OutputBudget=128*1024*1024,long[]? PreviewOccurrences=null);
+    int SubtreeBudget=512*1024,int OutputBudget=128*1024*1024,long[]? PreviewOccurrences=null)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public Guid[]? KeyFields { get; init; }
+}
 public sealed record FieldIssue(Guid FieldId,string Reason,long Records);
 public sealed record MappingCounts(long Records,long Emitted,FieldIssue[] Issues)
 {
@@ -56,8 +63,13 @@ public static class MappingRules
         Require(r.Hash is {Length:64} && r.Hash.All(char.IsAsciiHexDigit) && r.Hash==r.Hash.ToUpperInvariant() &&
             Enum.IsDefined(r.Mode) && r.PreviewCount is >=1 and <=100 && r.SubtreeBudget is >=1024 and <=2*1024*1024 &&
             r.OutputBudget is >=1024 and <=256*1024*1024,"MappingRequest");
-        if (r.Mode==MappingMode.Structure) Require(r.Plan==null,"MappingRequest");
-        else Compile(r.Plan ?? throw new XmlProcessingException("MappingPlan"));
+        if (r.Mode==MappingMode.Structure) Require(r.Plan==null && r.KeyFields==null,"MappingRequest");
+        else
+        {
+            var plan=r.Plan ?? throw new XmlProcessingException("MappingPlan");
+            Compile(plan);
+            ValidateOverflowKeys(plan,r.KeyFields);
+        }
         if (r.PreviewOccurrences is {} positions)
             Require(r.Mode==MappingMode.Preview && positions.Length is >0 and <=100 && positions.Length<=r.PreviewCount &&
                 positions.All(n=>n>0) && positions.SequenceEqual(positions.Distinct().Order()),"PreviewOccurrences");
@@ -87,6 +99,13 @@ public static class MappingRules
 
     public static IEnumerable<MappingField> ValueBindings(MappingPlan plan) =>
         plan.Fields.SelectMany(f=>f.Parameters?.Select(p=>p.Binding) ?? [f]);
+
+    public static void ValidateOverflowKeys(MappingPlan plan,IReadOnlyCollection<Guid>? keys)
+    {
+        if (keys!=null)
+            Require(keys.Count<=8 && plan.Fields.All(f=>f.Overflow!=OverflowPolicy.Omit || !keys.Contains(f.FieldId)),
+                "MappingOverflowPolicy");
+    }
 
     public static bool HasObservedCardinalityConflict(string recordPath, MappingField binding, PathStatistics path) =>
         ParentPath(path.Path) == recordPath && !binding.Selector.Contains('[') &&
@@ -157,7 +176,11 @@ public static class MappingRules
         }
         Require(plan.Fields.All(f=>f!=null && f.FieldId!=Guid.Empty && f.Name is {Length:>0 and <=256}),"FieldLimits");
         foreach (var owner in plan.Fields)
-            if (owner.Parameters is { } parameters) ProductParameterLimits.Validate(owner,parameters);
+        {
+            if (owner.Parameters is not { } parameters) continue;
+            ProductParameterLimits.Validate(owner,parameters);
+            Require(owner.Overflow==null,"MappingOverflowPolicy");
+        }
         var inputs=plan.Fields.SelectMany(owner=>owner.Parameters?.Select(p=>(Field:p.Binding,Owner:owner.FieldId,p.SkipEmpty)) ??
             [(Field:owner,Owner:owner.FieldId,SkipEmpty:false)]).ToArray();
         var ids=plan.Fields.Select(f=>f.FieldId).Concat(inputs.Where(p=>p.Owner!=p.Field.FieldId).Select(p=>p.Field.FieldId)).ToArray();
@@ -174,6 +197,8 @@ public static class MappingRules
         return inputs.Select(input=>
         {
             var f=input.Field;
+            Require(f.Overflow==null || Enum.IsDefined(f.Overflow.Value) && (!f.Required || f.Overflow==OverflowPolicy.Stop),
+                "MappingOverflowPolicy");
             Require(f.FieldId!=Guid.Empty && f.Name is {Length:>0 and <=256} && f.Selector is {Length:>0 and <=512} &&
                 f.CountLimit is >=1 and <=1024 && f.ValueLimit is >=1 and <=MaximumValueCharacters && f.Minimum>=0 &&
                 f.Maximum>=f.Minimum && f.Maximum<=f.CountLimit && f.Separator.Length<=64 &&

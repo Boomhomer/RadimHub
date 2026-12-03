@@ -10,9 +10,13 @@ public enum IndexMode { Structural, Selective, Semantic, Full }
 public sealed record IndexRequest(string Hash, IndexMode Mode, string? RecordPath, string[] Paths,
     MappingPlan? Plan, long OutputBytes, long Frames, long Records, long Values, Guid[]? Fields=null)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid[]? KeyFields { get; init; }
+
     public void Validate()
     {
-        MappingRules.Validate(new(Hash, Plan == null ? MappingMode.Structure : MappingMode.Extract, Plan));
+        MappingRules.Validate(new MappingRequest(Hash, Plan == null ? MappingMode.Structure : MappingMode.Extract, Plan)
+            { KeyFields=KeyFields });
         MappingRules.Require(Enum.IsDefined(Mode) && (Mode == IndexMode.Semantic) == (Plan != null) &&
             (Plan == null || Plan.RecordPath == RecordPath) &&
             (Fields==null || Plan!=null && Fields.Length is >0 and <=MappingRules.MaxFields && Fields.Distinct().Count()==Fields.Length &&
@@ -123,7 +127,8 @@ public sealed class IndexExtraction : IXmlEventSink
             }));
         this.wire=wire;
         selected=request.Paths.ToHashSet(StringComparer.Ordinal);
-        if (request.Plan != null) mapping=new(new(request.Hash,MappingMode.Extract,request.Plan),r=>mapped=r.Fields);
+        if (request.Plan != null) mapping=new(new MappingRequest(request.Hash,MappingMode.Extract,request.Plan)
+            { KeyFields=request.KeyFields },r=>mapped=r.Fields);
     }
 
     public void Begin(NodeAddress node)

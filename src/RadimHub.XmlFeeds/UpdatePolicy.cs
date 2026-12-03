@@ -72,8 +72,8 @@ public sealed partial class FeedCatalog
         var revision=def.RevisionId is Guid id?Revision(s,id):null;
         Policy.Check(revision==null || revision.FeedId==feed);
         def=FeedIndex.Normalize(def,revision);
-        new IndexRequest(new string('A',64),def.Mode,def.RecordPath,def.Paths??[],revision?.Plan,budgets.OutputBytes,
-            budgets.Frames,budgets.Records,budgets.Values,def.Fields).Validate();
+        (new IndexRequest(new string('A',64),def.Mode,def.RecordPath,def.Paths??[],revision?.Plan,budgets.OutputBytes,
+            budgets.Frames,budgets.Records,budgets.Values,def.Fields) {KeyFields=def.KeyFields}).Validate();
         Policy.Check(def.KeyFields==null || def.KeyFields.Length is >0 and <=8 &&
             def.KeyFields.Distinct().Count()==def.KeyFields.Length && def.KeyFields.All(k=>
                 revision?.Plan.Fields.Any(f=>f.FieldId==k)==true && (def.Fields==null || def.Fields.Contains(k))));

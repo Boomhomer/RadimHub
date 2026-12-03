@@ -42,8 +42,9 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
             keys.Any(k=>revision==null || !revision.Plan.Fields.Any(f=>f.FieldId==k && f.Parameters==null) ||
                 definition.Fields!=null && !definition.Fields.Contains(k))))
             throw new ArgumentException("InvalidRecordKey");
+        if (revision!=null) MappingRules.ValidateOverflowKeys(revision.Plan,catalog.ReadMappingKeys(revision.RevisionId));
         var request=new IndexRequest(acquisition.Hash,definition.Mode,definition.RecordPath,definition.Paths??[],revision?.Plan,
-            budgets.OutputBytes,budgets.Frames,budgets.Records,budgets.Values,definition.Fields);
+            budgets.OutputBytes,budgets.Frames,budgets.Records,budgets.Values,definition.Fields) {KeyFields=definition.KeyFields};
         request.Validate();
         if (acquisition.Bytes>budgets.InputBytes) throw new InvalidDataException("InputBudget");
         using var snapshot=await new FeedAcquirer(catalog,worker).OpenSnapshotAsync(acquisition.Hash,ct).ConfigureAwait(false);

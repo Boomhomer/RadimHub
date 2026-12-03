@@ -80,6 +80,12 @@ testování; ten sloužil jako vstup, závazné je toto zadání.
      měření zavřením dialogu. Katalog zůstává ve verzi 13. Po cíleném ověření commit a push do
      pracovní větve, pak společná kontrola před 6b. Verze komponent a `artifacts/current` se
      v tomto bloku nemění. Sloučení `settings-profiles-backup` je odloženo.
+   - Po schválení 6A.1 navazuje 6B. Stop ukončí indexaci při prvním překročení limitu, uvede konkrétní
+     pole, selektor, limit a zjištěnou délku a zachová aktivní generaci. U streamované hodnoty jde o dolní
+     mez zjištěnou při přerušení. Omit počítá délku bez hromadění nadlimitního textu a eviduje celé
+     vynechané hodnoty odděleně od prázdných a chybějících. Platí UTF-16 i technické rozpočty. Ověřit
+     přenosné profily a kompatibilitu starších revizí. 6C pokryje zobrazení v analytických sekcích a exporty.
+     6B lze ukládat po ověřených blocích. Pracuje se na této větvi bez změn verzí a `artifacts/current`.
 
 Odloženo: **XML-04** (vazby mimo hlavní záznam, např. kategorie v samostatné větvi spojené podle id).
 Jde o novou funkci jádra mapování, workeru i indexace; vrátíme se k ní u konkrétního feedu.
@@ -524,8 +530,7 @@ Blok je rozdělen na tři části s vlastním commitem:
     hodnot (pořadí, fáze původní/interpretovaná, délka). Do počítadel patiček přidá souhrn po polích:
     počet překročení, počet záznamů a maximální délku.
   - Nepřekročitelný zbytek hodnoty jen počítá, neukládá, takže paměť zůstává omezená limitem.
-  - Při `Stop` (i `null`) dokončí průchod snapshotem bez zápisu výsledků, aby diagnostika měla úplné
-    počty a maximum, a teprve pak úlohu ukončí chybou `MappedValueLimit` se souhrnem.
+  - Při `Stop` (i `null`) ukončí průchod při prvním překročení s diagnostikou `MappedValueLimit`.
 - **Index:**
   - Nová tabulka vynechaných hodnot pro generaci (generace, záznam, pole, pořadí, fáze, délka)
     a souhrn generace po polích (pole, cesta/selektor, limit, politika, počet překročení,
@@ -556,8 +561,7 @@ Blok je rozdělen na tři části s vlastním commitem:
    klíče nebo povinného pole), nebo jen výchozí s možností změny.
 3. Stávající revize: `null` zůstává Zastavit i po úpravě v editoru. Doporučené politiky se nastaví jen
    u nových vazeb a u stávajících až výslovnou akcí „Nastavit doporučené politiky“ (doporučeno).
-4. Zastavení: dokončit průchod kvůli úplné diagnostice (doporučeno), nebo skončit u prvního
-   překročení (rychlejší, ale jen jeden výskyt).
+4. Zastavení: v zadání 6B schváleno ukončení při prvním překročení a diagnostika tohoto výskytu.
 5. Návrh limitu: maximum + 25 % rezervy, zaokrouhleno nahoru na 2 platné číslice (412 → 520,
    87 → 110, 13 200 → 17 000), nejméně 16, nejvýš 65 536.
 6. Strukturální a výběrový index (bez mapování) mají vlastní technický limit `IndexValueLimit`. Ten
@@ -567,7 +571,7 @@ Blok je rozdělen na tři části s vlastním commitem:
 
 - 6a – `ValueLength`, měření délek v analýze struktury a jejich uložení, zobrazení a návrh limitu
   v editoru. Bez změny chování indexace.
-- 6b – `Overflow` v revizi, worker (Omit/Stop s úplnou diagnostikou), index (vynechané hodnoty
+- 6b – `Overflow` v revizi, worker (Omit se souhrnem a Stop s okamžitým ukončením), index (vynechané hodnoty
   a souhrn), kontrola hostitele, diagnostika aktualizace a důvod ve frontě Přehledu. Ověření, že
   stávající revize fungují beze změny a předchozí aktivní generace zůstane.
 - 6c – zobrazení vynechaných hodnot ve všech čtenářích a exportu.
@@ -669,10 +673,22 @@ Tato část zachycuje první implementaci a její ověření. Aktuální definic
   se pro tuto pracovní etapu samostatně nevydávají. Pro lokální ověření se použil izolovaný Release
   build pro Windows x64 v `artifacts/xml-refine/6a1/`.
 
+#### 6B.1 – kontrakt revize a přenosný profil
+
+- Volitelné `Overflow` se serializuje jen při nastavení. `null` v revizi vyjadřuje původní Stop.
+  Engine odmítá Omit u povinných polí a u klíčů předaných v požadavku. Katalog kontroluje klíče
+  i při ukládání konceptu a importu, včetně konfigurací, jejichž část by byla při importu vyřazena.
+- Přenosný profil s explicitní politikou používá formát v4, aby starší čtečka politiku nepřehlédla.
+  Profily bez ní používají dosavadní formáty v1–v3. Databázové revize bez politiky mají stejné JSON
+  bajty jako dřív, takže se pro jejich otisky a důkazy nic nepřepočítává.
+- Ověřeno v Release (`RadimHub.XmlFeeds.Tests v6b-policy`): shoda starého JSON po bajtech, export a
+  import staršího profilu a obou explicitních politik, odmítnutí Omit u klíče a povinného pole a
+  odmítnutí neznámé politiky. Následuje zpracování překročení ve workeru a ukládání a zobrazení diagnostiky.
+
 ### Celkově
 
 - Schváleny bloky 1–5B.
-- Blok 6: návrh odsouhlasen 3. 12. 2026, po review 6a následuje společná kontrola 6A.1. Zbývá 6b
+- Blok 6: 6A.1 schválena. Navazuje 6B
   (politika Omit/Stop v jednotkách UTF-16, diagnostika, označení generace „dokončená s upozorněním“,
   odmítnutí Omit u klíčových a povinných polí v enginu i validátoru importu) a 6c (zobrazení
   vynechaných hodnot).
@@ -681,4 +697,4 @@ Tato část zachycuje první implementaci a její ověření. Aktuální definic
 - `artifacts/current` se v 6A.1 neaktualizuje. Pro místní spuštění 6A.1 na jiném počítači je nutné nové sestavení.
 - Katalog má po 6a verzi 13. Starší sestavení RadimHubu takový katalog odmítne otevřít, proto se po
   spuštění nové verze nevracejte ke staršímu sestavení bez zálohy dat.
-- Další krok je společná kontrola 6A.1 před 6b.
+- Další krok je implementace 6B.
