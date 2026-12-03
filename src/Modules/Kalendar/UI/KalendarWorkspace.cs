@@ -81,6 +81,9 @@ internal sealed class KalendarWorkspace : UserControl
             row.NoteBound += (_, line) => UpdateTip(line);
             row.NoteRemoved += (_, line) => { _tips.SetToolTip(line, null); _lineTips.Remove(line); };
             row.KeyDown += (_, e) => OnItemKey(row, e);
+            // Tooltip mostu jen nad záhlavím dne, ne nad poznámkami.
+            row.HeaderHoverChanged += (_, _) =>
+                _tips.SetToolTip(row, row.HeaderHovered && row.IsBridge ? DayInfo.BridgeTip : null);
             _rows[i] = row;
             _days.Controls.Add(row);
         }
@@ -299,8 +302,14 @@ internal sealed class KalendarWorkspace : UserControl
             if (ShowWeek(IsoWeek.Of(day), day)) _month.Focus();
         });
         _month.MonthChanged += (_, _) => RefreshMonthMarks();
-        _month.HoverDayChanged += (_, day) =>
-            _tips.SetToolTip(_month, day is { } d ? DayInfo.ToolTip(d, _month.Marked.Contains(d)) : null);
+        _month.HoverChanged += (_, _) => _tips.SetToolTip(_month, _month.HoverToolTip);
+        // Číslo týdne: měsíc se řídí čtvrtkem (ISO 8601), aby krajní řádky nepřepnuly měsíc.
+        _month.WeekChosen += (_, week) => Post(() =>
+        {
+            if (!ShowWeek(week, week.Monday.AddDays(3))) return;
+            _month.SelectWeek(week);
+            _month.Focus();
+        });
         _nameDay.Name = "TodayNameDay";
         _nameDay.Font = _font;
         _nameDay.Margin = new(0, 0, 0, 10);

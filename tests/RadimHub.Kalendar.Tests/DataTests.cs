@@ -28,6 +28,7 @@ internal static partial class DataTests
         run("Data: multi-day note spans week and year boundary once", MultiDay);
         RegisterQueries(run);
         RegisterNameDays(run);
+        RegisterBridges(run);
     }
 
     private static (CalendarBook Book, CalendarStore Store, ManualTime Time) Open(TempFolder temp, ManualTime? time = null)

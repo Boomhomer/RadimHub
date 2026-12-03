@@ -6,13 +6,15 @@ using RadimHub.Modules.Kalendar.Data;
 namespace RadimHub.Modules.Kalendar.UI;
 
 /// <summary>
-/// Malý měsíc v sidebaru: tečky u dnů s poznámkou, zvýrazněný zobrazený týden a dnešek.
-/// Klik nebo Enter na den vyvolá <see cref="DayChosen"/>. Šipky posouvají vybraný den,
-/// Page Up / Page Down měsíc.
+/// Malý měsíc v sidebaru: ISO čísla týdnů vlevo, tečky u dnů s poznámkou, značka mostu,
+/// zvýrazněný zobrazený týden a dnešek. Klik nebo Enter na den vyvolá <see cref="DayChosen"/>,
+/// na číslo týdne <see cref="WeekChosen"/>. Šipky posouvají vybraný den (šipka vlevo z pondělí
+/// přejde na číslo týdne, šipka vpravo zpět), Page Up / Page Down mění měsíc.
 /// </summary>
 internal sealed class MiniMonth : Control
 {
     private static readonly string[] WeekDays = ["Po", "Út", "St", "Čt", "Pá", "So", "Ne"];
+    private const int WeekHover = 100; // _hoverIndex 100–105 = číslo týdne v řádku 0–5
     private ControlTokens _tokens = ControlTokens.Dark;
     private bool _dark = true;
     private HashSet<DateOnly> _marked = [];
@@ -26,12 +28,15 @@ internal sealed class MiniMonth : Control
         TabStop = true;
         Name = "MiniMonth";
         AccessibleRole = AccessibleRole.Table;
-        AccessibleDescription = "Šipky vyberou den, Enter otevře jeho týden, Page Up a Page Down mění měsíc.";
+        AccessibleDescription = "Šipky vyberou den, šipka vlevo z pondělí vybere číslo týdne, Enter otevře týden, " +
+            "Page Up a Page Down mění měsíc.";
         Margin = new(0, 0, 0, 8);
     }
 
     public DateOnly Month { get; private set; }
     public DateOnly SelectedDay { get; private set; }
+    /// <summary>Výběr je na čísle týdne (řádek vybraného pondělí), ne na dni.</summary>
+    public bool WeekSelected { get; private set; }
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public DateOnly Today { get => _today; set { if (_today != value) { _today = value; Invalidate(); } } }
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -39,12 +44,21 @@ internal sealed class MiniMonth : Control
     private DateOnly _today;
     private IsoWeek _shownWeek;
     public event EventHandler<DateOnly>? DayChosen;
+    public event EventHandler<IsoWeek>? WeekChosen;
     /// <summary>Měsíc se změnil a vlastník má dodat tečky pro nové období.</summary>
     public event EventHandler? MonthChanged;
-    /// <summary>Myš přešla na jiný den (null mimo dny); vlastník podle něj nastaví tooltip.</summary>
-    public event EventHandler<DateOnly?>? HoverDayChanged;
+    /// <summary>Pod myší je jiný den nebo číslo týdne; vlastník nastaví tooltip podle <see cref="HoverToolTip"/>.</summary>
+    public event EventHandler? HoverChanged;
     /// <summary>Den pod myší, nebo null.</summary>
-    public DateOnly? HoverDay => _hoverIndex >= 0 ? GridStart.AddDays(_hoverIndex) : null;
+    public DateOnly? HoverDay => _hoverIndex is >= 0 and < 42 ? GridStart.AddDays(_hoverIndex) : null;
+    /// <summary>Týden, jehož číslo je pod myší, nebo null.</summary>
+    public IsoWeek? HoverWeek => _hoverIndex >= WeekHover ? IsoWeek.Of(GridStart.AddDays(7 * (_hoverIndex - WeekHover))) : null;
+
+    /// <summary>Tooltip pro místo pod myší: den (datum, svátek, most, jmeniny) nebo číslo týdne.</summary>
+    public string? HoverToolTip =>
+        HoverDay is { } day ? DayInfo.ToolTip(day, _marked.Contains(day))
+        : HoverWeek is { } week ? $"{DateText.WeekTitle(week)}: {DateText.WeekRange(week)}{Environment.NewLine}Klik otevře týden"
+        : null;
 
     public DateOnly GridStart => Month.AddDays(-(((int)Month.DayOfWeek + 6) % 7));
     public DateOnly GridEnd => GridStart.AddDays(41);
@@ -54,20 +68,32 @@ internal sealed class MiniMonth : Control
 
     public int PreferredHeight => LogicalToDeviceUnits(30 + 20 + 6 * 26 + 4);
 
-    public void ShowMonth(DateOnly anyDay, DateOnly cursor)
+    public void ShowMonth(DateOnly anyDay, DateOnly cursor) => ShowMonth(anyDay, cursor, week: false);
+
+    private void ShowMonth(DateOnly anyDay, DateOnly cursor, bool week)
     {
         DateOnly month = new(anyDay.Year, anyDay.Month, 1);
         bool changed = month != Month;
         Month = month;
         SelectedDay = cursor;
+        WeekSelected = week && cursor.DayOfWeek == DayOfWeek.Monday;
         UpdateName();
         if (changed) MonthChanged?.Invoke(this, EventArgs.Empty);
-        // Pod myší je po změně měsíce jiný den: tooltip se musí obnovit.
-        if (changed && _hoverIndex >= 0) HoverDayChanged?.Invoke(this, HoverDay);
+        // Pod myší je po změně měsíce jiné místo: tooltip se musí obnovit.
+        if (changed && _hoverIndex >= 0) HoverChanged?.Invoke(this, EventArgs.Empty);
         Invalidate();
     }
 
     public void SetMarked(HashSet<DateOnly> marked) { _marked = marked; UpdateName(); Invalidate(); }
+
+    /// <summary>Vybere číslo týdne (jeho pondělí) bez změny zobrazeného měsíce.</summary>
+    public void SelectWeek(IsoWeek week)
+    {
+        SelectedDay = week.Monday;
+        WeekSelected = true;
+        UpdateName();
+        Invalidate();
+    }
 
     public void ApplyTheme(ControlTokens tokens, bool dark)
     {
@@ -84,7 +110,14 @@ internal sealed class MiniMonth : Control
 
     private void UpdateName()
     {
-        AccessibleName = $"Měsíc {MonthName(Month).ToLower(DateText.Czech)}, vybraný den {DateText.LongDate(SelectedDay)}" +
+        string month = $"Měsíc {MonthName(Month).ToLower(DateText.Czech)}, ";
+        if (WeekSelected)
+        {
+            IsoWeek week = IsoWeek.Of(SelectedDay);
+            AccessibleName = month + $"vybraný týden {week.Week}, {DateText.WeekRange(week)}";
+            return;
+        }
+        AccessibleName = month + $"vybraný den {DateText.LongDate(SelectedDay)}" +
             DayInfo.Spoken(SelectedDay) + (_marked.Contains(SelectedDay) ? ", má poznámky" : "");
     }
 
@@ -93,15 +126,21 @@ internal sealed class MiniMonth : Control
     private Rectangle NextRect => new(Width - LogicalToDeviceUnits(28), LogicalToDeviceUnits(3), LogicalToDeviceUnits(24), LogicalToDeviceUnits(24));
     private int GridTop => LogicalToDeviceUnits(30 + 20);
     private int CellHeight => LogicalToDeviceUnits(26);
-    private float CellWidth => Width / 7f;
+    /// <summary>Úzký sloupec s čísly týdnů vlevo od dní.</summary>
+    internal int WeekColumnWidth => LogicalToDeviceUnits(22);
+    private float CellWidth => (Width - WeekColumnWidth) / 7f;
 
     public Rectangle CellBounds(int index) =>
-        Rectangle.Round(new RectangleF(index % 7 * CellWidth, GridTop + index / 7 * CellHeight, CellWidth, CellHeight));
+        Rectangle.Round(new RectangleF(WeekColumnWidth + index % 7 * CellWidth, GridTop + index / 7 * CellHeight, CellWidth, CellHeight));
+
+    public Rectangle WeekBounds(int row) => new(0, GridTop + row * CellHeight, WeekColumnWidth, CellHeight);
 
     private int IndexAt(Point p)
     {
-        if (p.Y < GridTop || p.Y >= GridTop + 6 * CellHeight) return -1;
-        int column = Math.Clamp((int)(p.X / CellWidth), 0, 6), row = (p.Y - GridTop) / CellHeight;
+        if (p.Y < GridTop || p.Y >= GridTop + 6 * CellHeight || p.X < 0) return -1;
+        int row = (p.Y - GridTop) / CellHeight;
+        if (p.X < WeekColumnWidth) return WeekHover + row;
+        int column = Math.Clamp((int)((p.X - WeekColumnWidth) / CellWidth), 0, 6);
         return row * 7 + column;
     }
 
@@ -120,7 +159,7 @@ internal sealed class MiniMonth : Control
         if (index == _hoverIndex) return;
         _hoverIndex = index;
         Invalidate();
-        HoverDayChanged?.Invoke(this, HoverDay);
+        HoverChanged?.Invoke(this, EventArgs.Empty);
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -131,8 +170,19 @@ internal sealed class MiniMonth : Control
         if (NextRect.Contains(e.Location)) { Shift(1); return; }
         int index = IndexAt(e.Location);
         if (index < 0) return;
+        if (index >= WeekHover)
+        {
+            DateOnly monday = GridStart.AddDays(7 * (index - WeekHover));
+            SelectedDay = monday;
+            WeekSelected = true;
+            UpdateName();
+            Invalidate();
+            WeekChosen?.Invoke(this, IsoWeek.Of(monday));
+            return;
+        }
         DateOnly day = GridStart.AddDays(index);
         SelectedDay = day;
+        WeekSelected = false;
         UpdateName();
         Invalidate();
         DayChosen?.Invoke(this, day);
@@ -148,7 +198,14 @@ internal sealed class MiniMonth : Control
     private void Step(int days)
     {
         DateOnly cursor = SelectedDay.AddDays(days);
-        ShowMonth(cursor, cursor);
+        ShowMonth(cursor, cursor, WeekSelected);
+    }
+
+    private void SelectWeekColumn(bool week)
+    {
+        WeekSelected = week;
+        UpdateName();
+        Invalidate();
     }
 
     protected override bool IsInputKey(Keys keyData) =>
@@ -164,10 +221,14 @@ internal sealed class MiniMonth : Control
     {
         switch (e.KeyCode)
         {
+            case Keys.Left when WeekSelected: e.Handled = true; break;
+            case Keys.Left when SelectedDay.DayOfWeek == DayOfWeek.Monday: SelectWeekColumn(true); e.Handled = true; break;
             case Keys.Left: Step(-1); e.Handled = true; break;
+            case Keys.Right when WeekSelected: SelectWeekColumn(false); e.Handled = true; break;
             case Keys.Right: Step(1); e.Handled = true; break;
             case Keys.Up: Step(-7); e.Handled = true; break;
             case Keys.Down: Step(7); e.Handled = true; break;
+            case Keys.Enter or Keys.Space when WeekSelected: WeekChosen?.Invoke(this, IsoWeek.Of(SelectedDay)); e.Handled = true; break;
             case Keys.Enter or Keys.Space: DayChosen?.Invoke(this, SelectedDay); e.Handled = true; break;
         }
         base.OnKeyDown(e);
@@ -175,6 +236,14 @@ internal sealed class MiniMonth : Control
 
     protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
     protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+
+    /// <summary>Značka mostu: malý trojúhelník v pravém horním rohu buňky (mimo kroužek dneška i tečku).</summary>
+    internal Point[] BridgeMark(Rectangle cell)
+    {
+        int size = LogicalToDeviceUnits(5);
+        int right = cell.Right - 1, top = cell.Y;
+        return [new(right - size, top), new(right, top), new(right, top + size)];
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -188,19 +257,38 @@ internal sealed class MiniMonth : Control
         Chevron(g, NextRect, left: false);
         for (int i = 0; i < 7; i++)
         {
-            var cell = new Rectangle((int)(i * CellWidth), LogicalToDeviceUnits(30), (int)CellWidth, LogicalToDeviceUnits(20));
+            Rectangle column = CellBounds(i);
+            var cell = new Rectangle(column.X, LogicalToDeviceUnits(30), column.Width, LogicalToDeviceUnits(20));
             TextRenderer.DrawText(g, WeekDays[i], _small, cell, _tokens.Muted, single | TextFormatFlags.HorizontalCenter);
         }
         DateOnly start = GridStart;
+        var radius = new Size(LogicalToDeviceUnits(8), LogicalToDeviceUnits(8));
         for (int row = 0; row < 6; row++)
         {
-            if (IsoWeek.Of(start.AddDays(row * 7)) == ShownWeek)
+            IsoWeek week = IsoWeek.Of(start.AddDays(row * 7));
+            bool shown = week == ShownWeek;
+            if (shown)
             {
                 Rectangle band = Rectangle.Union(CellBounds(row * 7), CellBounds(row * 7 + 6));
                 band.Inflate(-LogicalToDeviceUnits(1), -LogicalToDeviceUnits(2));
                 using var fill = new SolidBrush(KalendarPalette.Selected(_tokens, _dark));
-                g.FillRoundedRectangle(fill, band, new Size(LogicalToDeviceUnits(8), LogicalToDeviceUnits(8)));
+                g.FillRoundedRectangle(fill, band, radius);
             }
+            Rectangle weekCell = WeekBounds(row);
+            Rectangle weekBox = Rectangle.Inflate(weekCell, -LogicalToDeviceUnits(1), -LogicalToDeviceUnits(2));
+            if (_hoverIndex == WeekHover + row)
+            {
+                using var hover = new SolidBrush(KalendarPalette.Hover(_tokens));
+                g.FillRoundedRectangle(hover, weekBox, new Size(LogicalToDeviceUnits(6), LogicalToDeviceUnits(6)));
+            }
+            if (Focused && WeekSelected && IsoWeek.Of(SelectedDay) == week)
+            {
+                using var focus = new Pen(_tokens.Text, LogicalToDeviceUnits(1)) { DashStyle = DashStyle.Dot };
+                g.DrawRectangle(focus, weekBox);
+            }
+            // Číslo zobrazeného týdne je výraznější (barva textu), ostatní tlumená.
+            TextRenderer.DrawText(g, week.Week.ToString(DateText.Czech), _small, weekCell, shown ? _tokens.Text : _tokens.Muted,
+                single | TextFormatFlags.HorizontalCenter);
         }
         for (int i = 0; i < 42; i++)
         {
@@ -219,7 +307,7 @@ internal sealed class MiniMonth : Control
                 using var ring = new Pen(accent, LogicalToDeviceUnits(2));
                 g.DrawEllipse(ring, Rectangle.Inflate(circle, -1, -1));
             }
-            if (Focused && day == SelectedDay)
+            if (Focused && !WeekSelected && day == SelectedDay)
             {
                 using var focus = new Pen(_tokens.Text, LogicalToDeviceUnits(1)) { DashStyle = DashStyle.Dot };
                 g.DrawRectangle(focus, Rectangle.Inflate(cell, -LogicalToDeviceUnits(1), -LogicalToDeviceUnits(1)));
@@ -232,6 +320,11 @@ internal sealed class MiniMonth : Control
                 int dot = LogicalToDeviceUnits(4);
                 using var brush = new SolidBrush(accent);
                 g.FillEllipse(brush, cell.X + (cell.Width - dot) / 2, cell.Bottom - dot - LogicalToDeviceUnits(1), dot, dot);
+            }
+            if (CzechCalendar.IsBridge(day))
+            {
+                using var mark = new SolidBrush(_tokens.Muted);
+                g.FillPolygon(mark, BridgeMark(cell));
             }
         }
     }
