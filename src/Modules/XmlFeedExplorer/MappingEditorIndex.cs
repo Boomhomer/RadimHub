@@ -132,8 +132,10 @@ internal sealed partial class MappingEditor
             text=attempt switch
             {
                 null => "Indexace neproběhla.",
+                { State: UpdateState.Current, Overflow.Length: > 0 } => $"Indexace dokončena s upozorněním · revize r{revision.Number} je aktivní.",
                 { State: UpdateState.Current } => $"Indexace dokončena · revize r{revision.Number} je aktivní.",
                 { State: UpdateState.Unchanged } => "Indexace dokončena · index se nezměnil.",
+                { Overflow: [{ Policy: OverflowPolicy.Stop } failure, ..] } => $"Indexace zastavena · {FeedText.Overflow(failure)}",
                 _ => $"Indexace: {FeedText.State(attempt.State)}"+(FeedText.Diagnostic(attempt.Diagnostic) is { } why ? " · "+why : "")
             };
         }

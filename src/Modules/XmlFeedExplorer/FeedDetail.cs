@@ -6,7 +6,7 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 
 internal sealed record FeedDetails(FeedEditorData Editor, FeedUpdateStatus Status, IReadOnlyList<UpdateAttempt> Attempts,
     IReadOnlyList<GenerationStatus> Generations, IReadOnlyList<FeedAcquisitionEntry> Acquisitions, FeedStorage Storage,
-    GenerationStatus? Active);
+    GenerationStatus? Active, IReadOnlyList<ValueOverflowDiagnostic> ActiveWarnings);
 
 internal static class FeedDetail
 {
@@ -20,7 +20,8 @@ internal static class FeedDetail
         var history = catalog.GenerationHistory(id, limit: HistoryLimit);
         var active = status.ActiveGeneration is Guid generation ? catalog.ReadGeneration(id, generation) : null;
         return new(new(state, catalog.GetUpdatePolicy(id), catalog.LoadGroups(), catalog.Revisions(id)), status,
-            catalog.UpdateHistory(id, HistoryLimit), history, catalog.AcquisitionHistory(id, HistoryLimit), catalog.ReadStorage(id), active);
+            catalog.UpdateHistory(id, HistoryLimit), history, catalog.AcquisitionHistory(id, HistoryLimit), catalog.ReadStorage(id), active,
+            active is {HasWarnings:true}?catalog.ReadValueOverflow(active.Identity.GenerationId):[]);
     }
 
     public static void Show(Control owner, ExplorerOperations operations, FeedDetails initial, bool dark, string? initialTab = null)
@@ -157,6 +158,7 @@ internal static class FeedDetail
             var status = data.Status;
             var current = data.Active;
             string currentLabel = current is null ? "Bez aktivní generace" : current.Identity.GenerationId.ToString();
+            if (current?.HasWarnings == true) currentLabel += " · s upozorněním";
             AddValues(Fields(editor.General), ("Identita feedu", feed.Id.ToString()),
                 ("Stav", FeedText.State(status.LastAttempt is null && status.LastAcquisition is null ? null : status.State)),
                 ("Aktivní generace", currentLabel),
@@ -253,13 +255,30 @@ internal static class FeedDetail
             var review = data.Attempts.FirstOrDefault(attempt => attempt.State == UpdateState.Review && attempt.Revision == State().Revision &&
                 attempt.Acquisition == data.Status.LastAcquisition?.AcquisitionId && attempt.Previous == data.Status.ActiveGeneration);
             var fields=Fields(editor.Updates);
-            AddValues(fields,("Poslední výsledek",latest is null?FeedText.Never:FeedText.State(latest.State)));
+            int previousRows=fields.RowCount;
+            AddValues(fields,("Poslední výsledek",latest is null?FeedText.Never:FeedText.AttemptState(latest)));
             if (latest?.Id != review?.Id && FeedText.Diagnostic(latest?.Diagnostic) is string diagnosis)
                 ExplorerUi.Field(fields, "Diagnostika", ExplorerUi.Label(diagnosis));
+            if (latest?.Overflow is {Length:>0} overflow)
+                AddValues(fields,("Limity hodnot",string.Join(Environment.NewLine,overflow.Select(FeedText.Overflow))));
+            else if (data.ActiveWarnings.Count>0)
+                AddValues(fields,("Upozornění indexu",string.Join(Environment.NewLine,data.ActiveWarnings.Select(FeedText.Overflow))));
+            if (latest?.Overflow is {Length:>0} || data.ActiveWarnings.Count>0)
+            {
+                // Keep the outcome visible when the work queue opens this tab above the automation settings.
+                int statusRows=fields.RowCount-previousRows;
+                fields.SuspendLayout();
+                foreach (Control control in fields.Controls)
+                {
+                    int row=fields.GetRow(control);
+                    fields.SetRow(control,row<previousRows?row+statusRows:row-previousRows);
+                }
+                fields.ResumeLayout();
+            }
             if (review is null) return;
             var candidate = data.Generations.FirstOrDefault(generation => generation.Identity.GenerationId == review.Candidate);
             string GenerationInfo(GenerationStatus? generation) => generation is null ? FeedText.Unavailable
-                : $"{generation.Identity.GenerationId} · {FeedText.Generation(generation.State)} · {generation.Records:N0} záznamů";
+                : $"{generation.Identity.GenerationId} · {FeedText.GenerationState(generation)} · {generation.Records:N0} záznamů";
             ExplorerUi.Field(fields, "Review", ExplorerUi.Label(FeedText.Diagnostic(review.Diagnostic) ?? "Kandidát vyžaduje rozhodnutí."));
             ExplorerUi.Field(fields, "Platná generace", ExplorerUi.Label(GenerationInfo(data.Active)));
             ExplorerUi.Field(fields, "Kandidátní generace", ExplorerUi.Label(GenerationInfo(candidate)));
@@ -294,7 +313,7 @@ internal static class FeedDetail
             var show = new FluentTabControl { Dock = DockStyle.Fill, Name = "FeedHistoryTabs", AccessibleName = "Druhy historie" };
             var attempts = new ExplorerGrid<UpdateAttempt>("AttemptHistory", "Pokusy o aktualizaci", attempt => attempt.Id,
             [
-                new("Výsledek", 126, attempt => FeedText.State(attempt.State)),
+                new("Výsledek", 190, FeedText.AttemptState),
                 new("Operace", 185, attempt => FeedText.Operation(attempt.Operation)),
                 new("Zahájení", 145, attempt => FeedText.Date(attempt.Started), attempt => attempt.Started),
                 new("Dokončení", 145, attempt => FeedText.Date(attempt.Ended), attempt => attempt.Ended),
@@ -310,7 +329,7 @@ internal static class FeedDetail
             ]) { MultiSelect = false };
             var generations = new ExplorerGrid<GenerationStatus>("GenerationHistory", "Generace indexu", item => item.Identity.GenerationId,
             [
-                new("Stav", 113, item => FeedText.Generation(item.State)),
+                new("Stav", 180, FeedText.GenerationState),
                 new("Vytvořeno", 145, item => FeedText.Date(item.Created), item => item.Created),
                 new("Režim", 90, item => FeedText.Index(item.Definition.Mode)),
                 new("Záznamů", 92, item => item.Records.ToString("N0"), item => item.Records),
@@ -348,7 +367,7 @@ internal static class FeedDetail
                 {
                     ["Generace"] = item.Identity.GenerationId.ToString(), ["Akvizice"] = item.Identity.AcquisitionId?.ToString(),
                     ["Vytvořeno"] = FeedText.Date(item.Created), ["Aktivováno"] = FeedText.Date(item.Activated), ["Dokončeno"] = FeedText.Date(item.Completed),
-                    ["SHA-256"] = AuditDialog.Hash(item.Identity.Hash), ["Stav"] = FeedText.Generation(item.State), ["Záznamů"] = item.Records.ToString("N0"),
+                    ["SHA-256"] = AuditDialog.Hash(item.Identity.Hash), ["Stav"] = FeedText.GenerationState(item), ["Záznamů"] = item.Records.ToString("N0"),
                     ["Cest"] = item.Paths.ToString("N0"), ["Hodnot"] = item.Values.ToString("N0"), ["Diagnostika"] = FeedText.Diagnostic(item.Diagnostic)
                 }), removeGeneration)
             ]);

@@ -63,7 +63,8 @@ internal static class FeedAttention
                 ? Item(3, true, "Index podle mapování čeká na potvrzené mapování.", "Otevřít mapování", AttentionStep.Mapping)
                 : Item(3, true, "Indexace nemá vybrané cesty.", "Nastavit indexaci", AttentionStep.Indexing);
         if (feed.State == UpdateState.Failed)
-            return Item(4, true, "Poslední aktualizace selhala.", "Zobrazit chybu", AttentionStep.Failure);
+            return Item(4, true, feed.LatestOverflow is {Policy:OverflowPolicy.Stop} failure
+                ? FeedText.Overflow(failure) : "Poslední aktualizace selhala.", "Zobrazit chybu", AttentionStep.Failure);
         if (feed.State == UpdateState.Unavailable)
             return Item(5, true, "Zdroj byl při poslední aktualizaci nedostupný.", "Zobrazit chybu", AttentionStep.Failure);
         if (feed.State == UpdateState.Review)
@@ -84,6 +85,8 @@ internal static class FeedAttention
             return Item(10, false, $"Změny struktury ke kontrole: {structure.Unreviewed:N0}.", "Zkontrolovat strukturu", AttentionStep.Structure);
         if (feed.State == UpdateState.Stale)
             return Item(11, false, "Zastaralá data. Index neodpovídá poslednímu snapshotu nebo nastavení.", "Aktualizovat", AttentionStep.Update);
+        if (feed.ActiveOverflow is { } warning)
+            return Item(12, false, FeedText.Overflow(warning), "Zobrazit upozornění", AttentionStep.Failure);
         return null;
     }
 

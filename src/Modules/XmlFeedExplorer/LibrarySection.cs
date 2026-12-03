@@ -327,7 +327,7 @@ internal sealed class LibrarySection : ExplorerSectionView
             var source = feed.Sources.FirstOrDefault();
             string index = feed.ActiveGeneration is null ? "Bez aktivní generace"
                 : feed.State is UpdateState.Failed or UpdateState.Unavailable or UpdateState.Review or UpdateState.Stale or UpdateState.PendingIndex
-                    ? "Předchozí dostupný" : "Aktivní";
+                    ? "Předchozí dostupný" : feed.ActiveOverflow != null ? "Aktivní s upozorněním" : "Aktivní";
             return new Row(feed.Id, state, feed.Name, feed.Groups.Length == 0 ? "Bez skupiny" :
                 string.Join(", ", feed.Groups.Select(id => groupNames.GetValueOrDefault(id)).Where(name => name is not null).Order()),
                 source is null ? FeedText.Unavailable : FeedText.SourceType(source),

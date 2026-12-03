@@ -79,6 +79,10 @@ internal sealed partial class MappingEditor
         var menu = new ContextMenuStrip { Name = "MappingRecordMenu" };
         menu.Items.Add(new ToolStripMenuItem("Zadat cestu ručně…", null, (_, _) => EnterRecordPath()) { Name = "MappingEnterRecordPath" });
         menu.Items.Add(new ToolStripMenuItem("Jmenné prostory…", null, (_, _) => EditNamespaces()) { Name = "MappingNamespaces" });
+        var defaults = new ToolStripMenuItem("Nastavit doporučené politiky", null, (_, _) => ApplyOverflowDefaults())
+            { Name = "MappingRecommendOverflow" };
+        menu.Items.Add(defaults);
+        menu.Opening += (_, _) => defaults.Enabled = HasImplicitOverflowDefaults();
         ExplorerUi.ThemeMenu(menu, _dark);
         _recordMore.ContextMenuStrip = menu;
         _recordMore.Click += (_, _) => menu.Show(_recordMore, new Point(0, _recordMore.Height));

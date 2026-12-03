@@ -21,6 +21,10 @@ Naměřené maximum v editoru popisuje zdrojovou hodnotu před transformacemi.
 Limit platí také po transformacích a pro spojenou hodnotu. Dál platí
 limity celého záznamu, IPC, paměti a indexace.
 
+Volba **Při překročení limitu** určuje, zda se indexace zastaví nebo zda se hodnota vynechá celá
+a uvede v diagnostice aktualizace. Klíčová a povinná pole vždy zastaví indexaci. Nové běžné vazby
+nabízejí vynechání jako výchozí. Dříve uložené vazby bez volby dál používají zastavení.
+
 Na izolované kopii skutečného katalogu a ověřeného snapshotu byl původní
 kód reprodukován reindexací r1. Po změně limitu pouze u dlouhého popisu
 a potvrzení nové revize se ze stejné akvizice aktivovalo všech 1 332

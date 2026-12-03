@@ -9,6 +9,27 @@ internal static class FeedText
     public const string Never = "Dosud neprovedeno";
     public const string Unknown = "Neznámé";
     public const string Unavailable = "Nedostupné";
+    public const string CompletedWithWarnings = "Dokončeno s upozorněním";
+
+    public static string AttemptState(UpdateAttempt attempt) =>
+        attempt.Overflow is {Length:>0} && attempt.State is UpdateState.Current or UpdateState.Unchanged
+            ? CompletedWithWarnings : State(attempt.State);
+
+    public static string GenerationState(GenerationStatus generation) =>
+        Generation(generation.State) + (generation.HasWarnings ? " · s upozorněním" : "");
+
+    public static string Overflow(ValueOverflowDiagnostic item)
+    {
+        string field=$"{item.Field} · {item.Selector} · limit {item.Limit:N0} (UTF-16)";
+        if (item.First is not { } first)
+            return $"{field} · vynecháno {item.Count:N0} · záznamů {item.Records:N0} · maximum {item.Maximum:N0}";
+        string stage=first.Stage switch
+        {
+            OverflowStage.Source=>"zdrojová hodnota", OverflowStage.Join=>"spojená hodnota", _=>"hodnota po transformaci"
+        };
+        string length=first.Partial?$"nejméně {first.Length:N0}":$"{first.Length:N0}";
+        return $"{field} · záznam {first.Record:N0}, {stage} {first.Ordinal+1:N0} · délka {length}";
+    }
 
     public static string State(UpdateState? state) => state switch
     {
@@ -167,6 +188,8 @@ internal static class FeedText
         "Timeout" => "Zdroj nebo worker nedokončil práci v časovém limitu.",
         "XmlRejected" => "Worker odmítl XML.",
         "MappedValueLimit" => "Mapovaná hodnota překročila limit vazby. Upravte limit hodnoty v mapování a ověřte nový koncept.",
+        FeedCatalog.ValuesOmitted => "Při indexaci byly vynechány hodnoty překračující limit vazby.",
+        "MappingOverflowPolicy" => "Při překročení limitu klíčového nebo povinného pole musí indexace zastavit.",
         "MappedRecordLimit" or "MappedFieldLimit" or "MappedAttributeLimit" or "SubtreeBudget" =>
             "Mapování překročilo limit záznamu, pole, atributu nebo vyhodnocovaného výřezu.",
         "IndexValueLimit" or "IndexRecordLimit" or "IndexCountLimit" or "InputBudget" or "OutputBudget" =>

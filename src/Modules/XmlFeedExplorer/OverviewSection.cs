@@ -206,14 +206,16 @@ internal sealed class OverviewSection : ExplorerSectionView
                 feed.AutoSize = false;
                 feed.Dock = DockStyle.Fill;
                 _results.Controls.Add(feed, 0, row);
-                Control state = ResultCell(StateText(result.State));
-                if (result.FeedId != Guid.Empty && result.State is UpdateState.Failed or UpdateState.Unavailable or UpdateState.Review or UpdateState.PendingIndex or UpdateState.Stale)
+                string caption = result.HasWarnings ? FeedText.CompletedWithWarnings : StateText(result.State);
+                Control state = ResultCell(caption);
+                if (result.FeedId != Guid.Empty && (result.HasWarnings || result.State is UpdateState.Failed or UpdateState.Unavailable or
+                    UpdateState.Review or UpdateState.PendingIndex or UpdateState.Stale))
                 {
                     state.Dispose();
-                    var link = new LinkLabel { Name = $"OverviewIssue{row}", Text = StateText(result.State),
-                        AccessibleName = $"{StateText(result.State)} · {result.FeedName}", AutoSize = true, Padding = new(10, 7, 10, 7), Margin = Padding.Empty };
+                    var link = new LinkLabel { Name = $"OverviewIssue{row}", Text = caption,
+                        AccessibleName = $"{caption} · {result.FeedName}", AutoSize = true, Padding = new(10, 7, 10, 7), Margin = Padding.Empty };
                     link.LinkClicked += (_, _) => _openIssue(result.FeedId,
-                        result.State == UpdateState.Review ? "Aktualizace" : result.State == UpdateState.PendingIndex ? "Indexace" : "Historie");
+                        result.HasWarnings || result.State == UpdateState.Review ? "Aktualizace" : result.State == UpdateState.PendingIndex ? "Indexace" : "Historie");
                     state = link;
                 }
                 _results.Controls.Add(state, 1, row);
@@ -271,7 +273,7 @@ internal sealed class OverviewSection : ExplorerSectionView
             feed.BackColor = state.BackColor = date.BackColor = surface;
             feed.ForeColor = _colors.Text;
             date.ForeColor = _colors.Muted;
-            state.ForeColor = _recent[row].State switch
+            state.ForeColor = (_recent[row].HasWarnings ? UpdateState.Review : _recent[row].State) switch
             {
                 UpdateState.Current or UpdateState.Unchanged => Ink(0x86EFAC, 0x166534),
                 UpdateState.Failed or UpdateState.Unavailable => Ink(0xFCA5A5, 0xB42318),

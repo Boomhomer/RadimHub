@@ -717,16 +717,31 @@ Tato část zachycuje první implementaci a její ověření. Aktuální definic
 - Rozšířený `v6b-worker` navíc ověřil nadlimitní převod jednotek, pořadí uložených hodnot s proveniencí,
   rozpočet záznamu při větším počtu vynechání a zachování rozpočtu kontextového selektoru.
 
+#### 6B.4 – volba politiky a upozornění v modulu
+
+- Nová běžná vazba dostane Omit. Editor u povinných a klíčových polí vynutí Stop. Uložené implicitní
+  Stop zůstává při běžné editaci implicitní. Akce „Nastavit doporučené politiky“ mění pouze implicitní
+  politiky volitelných vazeb v konceptu. Pro změnu jedné vazby je k dispozici volba přímo v jejím dialogu.
+- Editor hlásí vynechání při náhledu i po indexaci. Přehled a Detail feedu zobrazují konkrétní pole, selektor,
+  limit a diagnostiku. Generaci a výsledky úloh s vynecháním označuje upozornění. Bezpečná kopie auditu
+  používá identifikátory a čísla bez textu selektoru.
+- Ověření v izolovaném sestavení Release pro Windows x64 zahrnulo průchod V6B (`RADIMHUB_V6B`), který
+  ověřuje novou i existující vazbu, povinná a klíčová pole, výslovné doporučení politik, Omit v Přehledu
+  a na Aktualizacích, Stop a zachování aktivní generace. Prošel také V6A kvůli změněnému dialogu vazby,
+  včetně zrušení probíhajícího měření. Snímky `block6b-*` ve světlém a tmavém motivu
+  při 96 DPI jsou v `docs/evidence/xml-feed-explorer-workflow-refinement/`.
+- Rozsah nového ověření pokryl změněné cesty mapování, protokolu, indexace, migrací a UI. Sady související
+  s jinými funkcemi, kompletní finální regrese a monitor s jiným DPI zůstávají mimo ověření 6B. Výsledek
+  ani snapshoty nepocházejí z provozních dat. Zobrazení jednotlivých vynechání v analytických sekcích
+  a exportech patří do 6C.
+- 6B je součástí plánovaného vydání modulu s 6C. Pro ověření na jiném počítači je nutné sestavit Shell
+  s aktuálním workerem. Verze komponent a `artifacts/current` se zde nemění.
+
 ### Celkově
 
 - Schváleny bloky 1–5B.
-- Blok 6: 6A.1 schválena. Navazuje 6B
-  (politika Omit/Stop v jednotkách UTF-16, diagnostika, označení generace „dokončená s upozorněním“,
-  odmítnutí Omit u klíčových a povinných polí v enginu i validátoru importu) a 6c (zobrazení
-  vynechaných hodnot).
+- Schválena 6A.1. Implementace 6B prošla cíleným ověřením a je připravená ke kontrole před 6C.
 - Známé nesouvisející selhání F2 je evidované pro závěrečnou kontrolu. Přibylo selhání F6.1 (hledání
   po indexaci, pravděpodobně rozsah pracovního feedu z bloku 5), také pro závěrečnou kontrolu.
-- `artifacts/current` se v 6A.1 neaktualizuje. Pro místní spuštění 6A.1 na jiném počítači je nutné nové sestavení.
-- Katalog má po 6a verzi 13. Starší sestavení RadimHubu takový katalog odmítne otevřít, proto se po
-  spuštění nové verze nevracejte ke staršímu sestavení bez zálohy dat.
-- Další krok je implementace 6B.
+- Katalog má po 6B schéma v14. Přenosné profily s explicitní politikou používají formát v4.
+- Další krok je review 6B a následně 6C.

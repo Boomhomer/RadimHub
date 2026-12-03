@@ -1,0 +1,152 @@
+using RadimHub.Contracts;
+using RadimHub.Shell;
+using RadimHub.XmlFeeds;
+using RadimHub.XmlProcessing;
+
+public static partial class StartupHook
+{
+    private static async void BeginOverflow(object? sender, EventArgs e)
+    {
+        if (Application.OpenForms.OfType<MainForm>().FirstOrDefault() is not { } app) return;
+        Application.Idle -= BeginOverflow;
+        Control.CheckForIllegalCrossThreadCalls = true;
+        var output = Path.GetFullPath(Environment.GetEnvironmentVariable("RADIMHUB_V6B")!);
+        Directory.CreateDirectory(output);
+        try
+        {
+            var journey = new MappingJourney(app, output);
+            await journey.VerifyOverflow(app);
+            File.WriteAllLines(Path.Combine(output, "result.txt"), journey.Passed);
+        }
+        catch (Exception error)
+        {
+            File.WriteAllText(Path.Combine(output, "failed.txt"), error.ToString());
+            Environment.ExitCode = 1;
+        }
+        finally { if (!app.IsDisposed) app.Close(); }
+    }
+
+    private sealed partial class MappingJourney
+    {
+        internal async Task VerifyOverflow(MainForm app)
+        {
+            await OpenShell();
+            const string feedName = "Ateliér Orion · svítidla";
+            const string prefix = "<feed><r><EAN>8591000000001</EAN><Nazev>Svítilna</Nazev><Popis>", suffix = "</Popis></r></feed>";
+            await File.WriteAllTextAsync(_fixture, prefix + "Krátký" + suffix);
+            var catalog = _scheduler.Catalog;
+            Task<UpdateAttempt> Run(UpdateOperation operation) => _scheduler.Enqueue(new([_feed]), operation).Single().Completion;
+            var initial = await Run(UpdateOperation.IfChanged);
+            Check(initial.State == UpdateState.Current, "structural generation");
+            Guid snapshot = initial.Acquisition!.Value;
+            var mapper = _scheduler.CreateMapping();
+            var profile = await mapper.ProfileSnapshotAsync(_feed, snapshot);
+            var schema = catalog.PrepareSemanticSchema().Fields.ToDictionary(field => field.Key);
+            MappingField Bind(string key, string selector) => new(schema[key].Id, schema[key].Name, selector, schema[key].Category,
+                schema[key].Required, Policy: Multiplicity.First, Type: schema[key].Type);
+            var id = Bind("gtin", "EAN");
+            Guid[] keys = [id.FieldId];
+            var record = profile.Paths.Single(path => path.Path.Kind == NodeKind.Element && path.Path.LocalName == "r").Path.Canonical;
+            var draft = catalog.SaveEditorDraft(_feed, null, new(record, new(), [id, Bind("name", "Nazev")]), keys);
+            Click(_screen, "MappingRefresh");
+            await Until(() => HasRow(Grid(_screen, "MappingFeeds"), 2, "Koncepty · 1"), "mapping draft listed");
+            Select(Grid(_screen, "MappingFeeds"), 0, feedName);
+            await DriveModal(_screen, "MappingOpenEditor", "MappingEditor", async editor =>
+            {
+                await Ready(editor, true);
+                var targets = Grid(editor, "MappingTargets");
+                Select(targets, 1, schema["gtin"].Name);
+                await DriveModal(editor, "MappingEditBinding", "MappingBindingDialog", binding =>
+                {
+                    var policy = Find<ComboBox>(binding, "BindingOverflow");
+                    Check(!policy.Enabled && policy.Text.Contains("dosavadní chování", StringComparison.Ordinal), "legacy key remains Stop and locked");
+                    Click(binding, "MappingBindingClose");
+                    return Task.CompletedTask;
+                });
+                Select(targets, 1, schema["description"].Name);
+                await DriveModal(editor, "MappingEditBinding", "MappingBindingDialog", async binding =>
+                {
+                    Find<TextBox>(binding, "BindingSelector").Text = "Popis";
+                    Find<NumericUpDown>(binding, "BindingValueLimit").Value = 16;
+                    var policy = Find<ComboBox>(binding, "BindingOverflow");
+                    Check(policy.Enabled && policy.Text == "Vynechat hodnotu a nahlásit", "new optional binding recommends Omit");
+                    await Capture(binding, "01-politika-nove-vazby");
+                    var required = Find<CheckBox>(binding, "BindingRequired");
+                    required.Checked = true;
+                    Check(!policy.Enabled && policy.Text == "Zastavit indexaci", "required binding forces Stop");
+                    await Capture(binding, "02-politika-povinne-vazby");
+                    required.Checked = false;
+                    Choose(policy, "Vynechat hodnotu a nahlásit");
+                    Click(binding, "MappingBindingApply");
+                });
+                Select(targets, 1, schema["name"].Name);
+                await DriveModal(editor, "MappingEditBinding", "MappingBindingDialog", binding =>
+                {
+                    Check(Find<ComboBox>(binding, "BindingOverflow").Text.Contains("dosavadní chování", StringComparison.Ordinal),
+                        "legacy optional binding preserves Stop before applying recommendations");
+                    Click(binding, "MappingBindingClose");
+                    return Task.CompletedTask;
+                });
+                Click(editor, "MappingRecordMore");
+                Click(editor, "MappingRecommendOverflow");
+                Click(editor, "MappingSaveDraft");
+                await Until(() => !Find<Button>(editor, "MappingSaveDraft").Enabled && !Find<Button>(editor, "MappingCancel").Enabled,
+                    "overflow policy saved in the draft");
+                Click(editor, "MappingCloseEditor");
+            });
+            var saved = catalog.LoadRevision(draft.RevisionId);
+            Check(saved.Plan.Fields.Single(field => field.FieldId == schema["description"].Id) is { Overflow: OverflowPolicy.Omit, ValueLimit: 16 } &&
+                  saved.Plan.Fields.Single(field => field.FieldId == schema["name"].Id).Overflow == OverflowPolicy.Omit &&
+                  saved.Plan.Fields.Single(field => field.FieldId == id.FieldId).Overflow == null, "draft carries explicit Omit and legacy Stop");
+            Passed.Add("New binding recommends Omit, required and key bindings force Stop, and explicit recommendations update only optional legacy bindings");
+
+            var preview = await mapper.PreviewEditorAsync(_feed, snapshot, profile.Id, saved.Plan, keys, [1]);
+            var omit = catalog.ConfirmEditorDraft(saved.RevisionId, snapshot, profile.Id, preview.Proof);
+            catalog.ConfigureSemanticIndex(omit.RevisionId);
+            await File.WriteAllTextAsync(_fixture, prefix + new string('x', 30) + suffix);
+            var result = await Run(UpdateOperation.IfChanged);
+            Check(result.State == UpdateState.Current && result.Overflow?.Single().Maximum == 30, "index activated with one omission");
+            await ShowOverflow("Zobrazit upozornění", "vynecháno 1", "Dokončeno s upozorněním", "03-aktualizace-upozorneni");
+            Passed.Add("Overview and Updates both show the omission alongside the completed generation");
+
+            var stopPlan = saved.Plan with
+            {
+                Fields = saved.Plan.Fields.Select(field => field.Overflow == OverflowPolicy.Omit ? field with { Overflow = OverflowPolicy.Stop } : field).ToArray()
+            };
+            var next = catalog.SaveEditorDraft(_feed, omit.RevisionId, stopPlan, keys);
+            var stopPreview = await mapper.PreviewEditorAsync(_feed, snapshot, profile.Id, stopPlan, keys, [1]);
+            catalog.ConfigureSemanticIndex(catalog.ConfirmEditorDraft(next.RevisionId, snapshot, profile.Id, stopPreview.Proof).RevisionId);
+            var failed = await Run(UpdateOperation.Reindex);
+            Check(failed.State == UpdateState.Failed && failed.ResultGeneration == result.ResultGeneration, "failed Stop preserves the active generation");
+            app.SetTheme(HubTheme.Dark);
+            await ShowOverflow("Zobrazit chybu", "nejméně 30", "Selhalo", "04-aktualizace-zastaveno-tmavy");
+            Passed.Add("Overview and Updates show the field, selector, UTF-16 limit and first overflow after Stop");
+
+            async Task ShowOverflow(string action, string reason, string status, string screenshot)
+            {
+                Click(_screen, "NavigateOverview");
+                int row = -1;
+                await Until(() => (row = Array.IndexOf(AttentionNames(), feedName)) >= 0 &&
+                    AttentionAction(row) == action && AttentionReason(row).Contains(reason, StringComparison.Ordinal), "overflow in overview");
+                Check(AttentionReason(row).Contains("Popis · limit 16 (UTF-16)", StringComparison.Ordinal), "overview shows selector and limit");
+                if (action == "Zobrazit upozornění")
+                {
+                    Check(Find<LinkLabel>(_screen, "OverviewIssue0").Text == status, "recent result is completed with warnings");
+                    await Capture(app, "05-prehled-upozorneni");
+                }
+                await DriveModal(_screen, $"OverviewAttentionAction{row}", "FeedDetails", async dialog =>
+                {
+                    var updates = Find<TabControl>(dialog, "FeedDetailTabs").SelectedTab!;
+                    Check(updates.Text == "Aktualizace", "overflow opens Updates tab");
+                    var labels = updates.Controls[0].Controls.OfType<Label>().ToArray();
+                    var message = labels.SingleOrDefault(label => label.Text.Contains(reason, StringComparison.Ordinal));
+                    Check(labels.Any(label => label.Text == status) && message != null &&
+                          updates.RectangleToScreen(updates.ClientRectangle).Contains(message.RectangleToScreen(message.ClientRectangle)),
+                        "Updates tab shows outcome and field diagnostic");
+                    await Capture(dialog, screenshot);
+                    Click(dialog, "CloseFeedDetail");
+                });
+            }
+        }
+    }
+}

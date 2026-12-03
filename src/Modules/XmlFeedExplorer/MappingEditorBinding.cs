@@ -9,7 +9,28 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 internal sealed partial class MappingEditor
 {
     private static MappingField DefaultBinding(SemanticField field, string selector) =>
-        new(field.Id, field.Name, selector, field.Category, field.Required, Policy: field.Multiple ? Multiplicity.All : Multiplicity.First, Type: field.Type);
+        new(field.Id, field.Name, selector, field.Category, field.Required, Policy: field.Multiple ? Multiplicity.All : Multiplicity.First, Type: field.Type)
+        { Overflow = field.Required ? OverflowPolicy.Stop : OverflowPolicy.Omit };
+
+    private bool CanRecommendOverflow(MappingField field) =>
+        field.Overflow == null && !field.Required && !_keys.Contains(field.FieldId);
+
+    private bool HasImplicitOverflowDefaults() => CanEdit && _bindings.Values.Any(field =>
+        field.Parameters is { } parameters ? parameters.Any(p => CanRecommendOverflow(p.Binding)) : CanRecommendOverflow(field));
+
+    private void ApplyOverflowDefaults()
+    {
+        if (!HasImplicitOverflowDefaults()) return;
+        foreach (var (id, field) in _bindings.ToArray())
+        {
+            if (field.Parameters is { } parameters)
+                _bindings[id] = field with { Parameters = parameters.Select(p => p with { Binding = Recommend(p.Binding) }).ToArray() };
+            else _bindings[id] = Recommend(field);
+        }
+        Changed();
+
+        MappingField Recommend(MappingField field) => CanRecommendOverflow(field) ? field with { Overflow = OverflowPolicy.Omit } : field;
+    }
 
     private string FieldName(Guid id) => _schema.Fields.FirstOrDefault(f => f.Id == id)?.Name ??
         _bindings.GetValueOrDefault(id)?.Name ?? _baseline?.Plan.Fields.FirstOrDefault(f => f.FieldId == id)?.Name ?? ShortId(id);
@@ -156,7 +177,7 @@ internal sealed partial class MappingEditor
         PathStatistics? observed, bool readOnly, ParameterBindingSettings? parameter=null, Control? parent=null)
     {
         parent ??= this;
-        using var dialog = ExplorerUi.Dialog(parent, "Mapovací vazba · " + (field?.Name ?? binding.Name), new(790, parameter == null ? 660 : 628));
+        using var dialog = ExplorerUi.Dialog(parent, "Mapovací vazba · " + (field?.Name ?? binding.Name), new(790, parameter == null ? 704 : 672));
         dialog.Name = "MappingBindingDialog";
         var selector = ExplorerUi.TextBox("BindingSelector", binding.Selector, 512);
         var type = Options("BindingType", "Výsledný typ", Enum.GetValues<Interpretation>(), binding.Type, Type);
@@ -313,6 +334,22 @@ internal sealed partial class MappingEditor
             ExplorerUi.Field(details, "Délka zdroje", lengthActions);
             dialog.Shown += (_, _) => ShowLength();
         }
+        var overflow = Options<OverflowPolicy?>("BindingOverflow", "Při překročení limitu",
+            [null, OverflowPolicy.Stop, OverflowPolicy.Omit], binding.Overflow, mode => mode switch
+            {
+                OverflowPolicy.Omit => "Vynechat hodnotu a nahlásit",
+                OverflowPolicy.Stop => "Zastavit indexaci",
+                _ => "Zastavit indexaci (dosavadní chování)"
+            });
+        void SetOverflowOptions()
+        {
+            bool mustStop = required.Checked || _keys.Contains(binding.FieldId);
+            if (mustStop && Value<OverflowPolicy?>(overflow) == OverflowPolicy.Omit) overflow.SelectedIndex = 1;
+            overflow.Enabled = !mustStop && !readOnly;
+        }
+        required.CheckedChanged += (_, _) => SetOverflowOptions();
+        SetOverflowOptions();
+        ExplorerUi.Field(details, "Při překročení limitu", overflow);
         ExplorerUi.Field(details, "Zpracování více hodnot", policy);
         ExplorerUi.Field(details, "Oddělovač při spojení", separator);
         var transforms = (binding.Transforms ?? []).ToList();
@@ -340,6 +377,7 @@ internal sealed partial class MappingEditor
                     Required = required.Checked, Minimum = (int)min.Value, Maximum = (int)max.Value,
                     Text = Value<TextMode>(extraction), Policy = Value<Multiplicity>(policy), Type = Value<Interpretation>(type),
                     ValueLimit = (int)(valueLimit?.Value ?? binding.ValueLimit),
+                    Overflow = Value<OverflowPolicy?>(overflow),
                     Culture = culture.Text.Trim(), Transforms = transforms.ToArray(), Separator = separator.Text,
                     Normalization = parameter==null?units?.Read():parameterNormalization
                 };
@@ -598,14 +636,17 @@ internal sealed partial class MappingEditor
             Action(edit, "Použít klíč", "MappingApplyKeys", 102, () => dialog.DialogResult = DialogResult.OK, primary: true);
         }
         Action(edit, "Zavřít", "MappingCloseKeys", 76, dialog.Close);
-        var message = ExplorerUi.Label("Klíč používá jednu původní XML hodnotu z každého pole. Náhled zkontroluje násobnost a duplicity v ukázce. " +
-            "Globální jedinečnost ukázka nepotvrzuje.");
+        var message = ExplorerUi.Label("Klíč používá jednu původní XML hodnotu z každého pole. Při překročení limitu klíčového pole se indexace zastaví. " +
+            "Náhled zkontroluje násobnost a duplicity v ukázce.");
         message.MaximumSize = new(590, 0);
         dialog.Controls.Add(ExplorerUi.Rows((message, false), (choice, false), (list, true), (edit, false)));
         ExplorerUi.Theme(dialog, _dark);
         if (dialog.ShowDialog(this) == DialogResult.OK)
         {
             _keys = chosen.ToArray();
+            foreach (Guid key in _keys)
+                if (_bindings.TryGetValue(key, out var binding) && binding.Overflow == OverflowPolicy.Omit)
+                    _bindings[key] = binding with { Overflow = OverflowPolicy.Stop };
             Changed();
         }
     }

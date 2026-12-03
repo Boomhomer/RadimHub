@@ -27,6 +27,11 @@ public static partial class StartupHook
             Application.Idle += BeginValueLengths;
             return;
         }
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_V6B")))
+        {
+            Application.Idle += BeginOverflow;
+            return;
+        }
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_UX005")))
         {
             Application.Idle += BeginUpdateSplit;
