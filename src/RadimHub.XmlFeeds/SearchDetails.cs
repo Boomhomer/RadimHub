@@ -94,16 +94,22 @@ public sealed partial class IndexSearch
         return ReadValues([record],null,after,limit,1<<20,cancellation,includeOmissions && after==0);
     }
 
-    public IReadOnlyList<SearchFieldOmission> ValueOmissions(IReadOnlyList<SearchRecord> records,CancellationToken cancellation=default)
+    public IReadOnlyList<SearchFieldOmission> ValueOmissions(IReadOnlyList<SearchRecord> records,CancellationToken cancellation=default) =>
+        ValueOmissions(records,false,cancellation);
+
+    internal IReadOnlyList<SearchFieldOmission> ValueOmissions(IReadOnlyList<SearchRecord> records,bool includeParameterPaths,
+        CancellationToken cancellation)
     {
         if(records.Count>100) throw new ArgumentOutOfRangeException(nameof(records));
         var selected=records.Distinct().ToArray();
         ValidateRecords(selected);
-        return Read(null,cancellation,(s,ct)=>ReadSearchOmissions(s,selected,FeedCatalog.Pack(selected),null,ct));
+        return Read(null,cancellation,(s,ct)=>ReadSearchOmissions(s,selected,FeedCatalog.Pack(selected),null,ct,includeParameterPaths));
     }
 
-    private SearchFieldOmission[] ReadSearchOmissions(Session s,SearchRecord[] records,string requested,string? selected,CancellationToken ct) =>
-        ReadOmissions(s,"""
+    private SearchFieldOmission[] ReadSearchOmissions(Session s,SearchRecord[] records,string requested,string? selected,CancellationToken ct,
+        bool includeParameterPaths=false)
+    {
+        var omissions=ReadOmissions(s,"""
             WITH chosen AS MATERIALIZED (
                 SELECT CAST(q.key AS INTEGER) AS ordinal,r.bodyG,r.bodyOrdinal,d.revision
                 FROM json_each($p1) q JOIN FeedGenerations d ON d.id=json_extract(q.value,'$.Identity.GenerationId')
@@ -112,6 +118,23 @@ public sealed partial class IndexSearch
             )
             """,selected,ct,session,requested).SelectMany(r=>r.Value.Select(field=>
                 new SearchFieldOmission(records[(int)r.Key],field.Field,field.Owner,field.Evidence))).ToArray();
+        if(!includeParameterPaths) return omissions;
+        var revisions=omissions.Where(o=>o.Field!=o.Owner).Select(o=>o.Record.Identity.RevisionId).OfType<Guid>().Distinct().ToArray();
+        if(revisions.Length==0) return omissions;
+
+        using var command=s.Command("SELECT id,definition FROM MappingRevisions WHERE id IN (SELECT value FROM json_each($p0))",
+            FeedCatalog.Pack(revisions));
+        using var rows=command.ExecuteReader();
+        var paths=new Dictionary<Guid,IReadOnlyDictionary<Guid,string>>();
+        while(rows.Read())
+        {
+            ct.ThrowIfCancellationRequested();
+            var revision=System.Text.Json.JsonSerializer.Deserialize<MappingRevision>(rows.GetString(1))!;
+            paths.Add(rows.GetGuid(0),MappingRules.ParameterPaths(revision.Plan));
+        }
+        return omissions.Select(o=>o.Field!=o.Owner && o.Record.Identity.RevisionId is Guid revision &&
+            paths.TryGetValue(revision,out var bindingPaths)?o with {ParameterPath=bindingPaths.GetValueOrDefault(o.Field)}:o).ToArray();
+    }
 
     private void ValidateRecords(SearchRecord[] records)
     {

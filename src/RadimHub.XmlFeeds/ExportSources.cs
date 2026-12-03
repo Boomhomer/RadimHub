@@ -39,11 +39,12 @@ public static class ExportSources
             do
             {
                 var hits=cursor.Next(ct);
-                var omissions=session.ValueOmissions(hits.Select(h=>new SearchRecord(h.Identity,h.Ordinal)).Distinct().ToArray(),ct).ToLookup(o=>o.Record);
+                var omissions=session.ValueOmissions(hits.Select(h=>new SearchRecord(h.Identity,h.Ordinal)).Distinct().ToArray(),
+                    includeParameterPaths:true,ct).ToLookup(o=>o.Record);
                 foreach(var h in hits)
                 {
                     var fields=omissions[new(h.Identity,h.Ordinal)];
-                    var matched=fields.Where(f=>f.Field==h.Field)
+                    var matched=fields.Where(f=>f.Owner==h.Field && (f.Field==f.Owner || !h.PathOmitted && f.ParameterPath==h.Path))
                         .SelectMany(f=>IndexedValueEvidence.Select(f.Evidence,!session.SearchesInterpreted)).ToArray();
                     var diagnostics=fields.Where(f=>projectedFields?.Contains(f.Owner)==true).Select(f=>
                         $"Field={f.Field}: {IndexedValueEvidence.Diagnostic(f.Evidence)}");

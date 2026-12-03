@@ -781,8 +781,8 @@ Tato část zachycuje první implementaci a její ověření. Aktuální definic
 ### Celkově
 
 - Schváleny bloky 1–5B.
-- Schváleny 6A.1 a 6B. Blok 6C je implementovaný, cíleně ověřený a má dvě otevřené blokující připomínky
-  ze závěrečného review.
+- Schváleny 6A.1 a 6B. Blok 6C je implementovaný a cíleně ověřený. Opravy dvou blokujících připomínek
+  ze závěrečného review jsou popsané níže.
 - F6.1 byl opraven v testu a znovu prošel. Dřívější selhání F2 se potvrdilo nezávisle na změnách etapy.
 - Katalog má po 6B schéma v14. Přenosné profily s explicitní politikou používají formát v4.
 - Podrobnosti o integraci, zbývajících rozhodnutích a regresi jsou v závěrečné kontrole níže.
@@ -805,7 +805,7 @@ Tato část zachycuje první implementaci a její ověření. Aktuální definic
 
 ##### Blokující nálezy před vydáním
 
-Opravy čekají na schválení.
+Nálezy v původním sestavení. Stav schválených oprav je uvedený níže.
 
 1. **Vynechání dílčího parametru se ztrácí ve vyhledávání a v exportu shod.**
    `FeedIndex` indexuje dílčí parametr pod identifikátorem rodičovského pole, ale vynechání ukládá
@@ -853,7 +853,7 @@ Opravy čekají na schválení.
 | --- | --- | --- | --- |
 | XML Feed Explorer | 0.4.0 | **0.5.0** | Nové pracovní postupy, měření a politika vynechání včetně samostatného schématu katalogu v14. |
 | XmlWorker | 0.3.0 | **0.4.0** | Nové měření a diagnostika přes soukromý protokol. Worker se vydává ve dvojici s odpovídajícím hostitelem. |
-| Shell | 0.4.0 | **0.4.0** | Samotný Shell a jeho modulové API se proti aktuálnímu `main` nemění. Sestavení zahrne Kalendář 0.2.0. |
+| Shell | 0.4.0 | **0.4.0** | Samotný Shell a jeho modulové API se proti aktuálnímu `main` nemění. Sestavení zahrne Kalendář 0.2.0 a Image Converter 0.4.1. |
 
 `XmlProcessing`, `XmlFeeds` a `RadimHub.Controls` jsou součástí společného sestavení. Jejich samostatné
 vydání se v tomto schvalovacím kroku nepředpokládá.
@@ -896,6 +896,30 @@ vydání se v tomto schvalovacím kroku nepředpokládá.
 Starší výsledky etap slouží jako kontext. Předchozí benchmarky s velkými externími vzorky
 a distribuční kvalifikace se do nově naměřené regrese nezapočítávají.
 
-Závěrečná kontrola je zaznamenaná na pracovní větvi. Vydání čeká na schválení oprav obou blokujících
-nálezů a navržených verzí. Po opravách následuje ověření dotčených cest. Po schválení verzí je před
-sestavením do `artifacts/current` nutné samostatné potvrzení zálohy od uživatele.
+#### Schválené opravy po závěrečné kontrole
+
+Uživatel schválil začlenění `main` na `9cd670a` s Image Converterem 0.4.1 a obě blokující opravy.
+`main` je ve větvi od `4642171`. Změněné soubory obou větví se nepřekrývaly a sloučení proběhlo bez
+konfliktu. Izolovaná publikace Release pro Windows x64 prošla. V sestavení je Image Converter 0.4.1
+a Kalendář 0.2.0.
+
+- Rozsah vyhledávání nyní zahrnuje dílčí vazby pod rodičovským polem a respektuje kategorii i kanonickou
+  cestu. Vynechaný výskyt změní hromadnou neshodu na neověřenou. Export přiřadí důkaz podle rodičovského
+  pole a cesty připnuté revize. Původní hodnota zůstává v datovém sloupci a evidence v diagnostice.
+  Vynechaný výsledek Join se vztahuje pouze k interpretované hodnotě.
+- Ověření původních hodnot prochází evidenci každé připnuté generace společně pro všechna relevantní
+  pole. Běží v časově omezené a zrušitelné čtecí transakci poté, co zápis připnutí skončí. Ověřuje
+  příslušnost těla k připnuté generaci. Schéma katalogu zůstává v14.
+- V testu `search-omissions-perf` mělo 64 vazeb v syntetickém katalogu 250 000 vynechaných výsledků
+  Join. Otevření vyhledávání původních hodnot včetně připnutí a kontroly trvalo 144, 196 a 221 ms
+  (94–141 ms CPU). Test ověřil i nalezení výjimky typu Source na konci evidence, vyloučení těla mimo
+  generaci a žádné zanechané připnutí po předem zrušeném požadavku. Původních 30,5 s CPU výše je měření samotného SQL
+  z předchozí syntetické reprodukce.
+- Prošly `search-omissions`, `index-search`, `f5`, `h2`, `g51`, `v6b-index` a `v6c`. Nový scénář
+  používá skutečný worker a zapsaný CSV soubor. Kontroluje hromadnou neshodu, filtry cesty a kategorie,
+  oddělené zachování sousední hodnoty i rozdíl mezi původní hodnotou a výsledkem Join.
+  Prošel také UI průchod F5 v izolovaném sestavení včetně zobrazení hromadného hledání a pokrytí
+  indexu při 96 DPI. Úplná regrese a vyšší DPI se v této opravě neopakovaly. Pro ověření na jiném
+  počítači je nutné nové izolované sestavení.
+
+Schválení verzí zůstává otevřené. Sestavení do `artifacts/current` předchází samostatné potvrzení zálohy.

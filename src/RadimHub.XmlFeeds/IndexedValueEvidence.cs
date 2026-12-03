@@ -18,7 +18,10 @@ public static class IndexedValueEvidence
             $"ValueOmitted:Stage={o.Stage},Count={o.Count},Length={o.Maximum},Limit={o.Limit},Unit=UTF-16")));
 }
 
-public sealed record SearchFieldOmission(SearchRecord Record,Guid Field,Guid Owner,IndexedOmission[] Evidence);
+public sealed record SearchFieldOmission(SearchRecord Record,Guid Field,Guid Owner,IndexedOmission[] Evidence)
+{
+    internal string? ParameterPath { get; init; }
+}
 
 public sealed partial class IndexSearch
 {

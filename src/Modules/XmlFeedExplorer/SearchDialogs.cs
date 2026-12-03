@@ -120,7 +120,7 @@ internal sealed partial class SearchSection
             var running=scheduler.Queue().Where(q=>q.State==UpdateState.Running).Select(q=>q.Feed).ToHashSet();
             if(pinned==null)
             {
-                using var probe=scheduler.Catalog.OpenSearch(scope,filter,trigram);
+                using var probe=scheduler.Catalog.OpenSearch(scope,filter,trigram,null,token);
                 return Present(probe.Coverage,library,running);
             }
             return Present(pinned,library,running);

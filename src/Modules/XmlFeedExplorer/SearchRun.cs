@@ -130,7 +130,7 @@ internal sealed partial class SearchSection
         Dictionary<string,Guid> columns,Dictionary<Guid,string> labels,TimeSpan interval,
         Func<IndexSearch,TimeSpan,CancellationToken,bool> renew,IProgress<(SearchRun,PinNotice)> progress,CancellationToken token)
     {
-        var pinned=catalog.OpenSearch(request.Scope,request.Filter,request.Mode==MatchMode.Substring,Lease);
+        var pinned=catalog.OpenSearch(request.Scope,request.Filter,request.Mode==MatchMode.Substring,Lease,token);
         var run=new SearchRun(pinned,request);
         run.PinWork=KeepPins(run,interval,renew,progress);
         try

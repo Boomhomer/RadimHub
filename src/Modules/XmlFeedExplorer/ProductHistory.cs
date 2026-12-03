@@ -42,7 +42,7 @@ internal static class ProductHistory
     {
         var found=new List<Guid>();
         var revisions=new Dictionary<Guid,Guid>();
-        using(var search=catalog.OpenSearch(new(All:true),new(Fields:[key]),lifetime:TimeSpan.FromMinutes(2)))
+        using(var search=catalog.OpenSearch(new(All:true),new(Fields:[key]),false,TimeSpan.FromMinutes(2),token))
         {
             foreach(var generation in search.Generations)
                 if(generation.RevisionId is Guid revision) revisions[generation.FeedId]=revision;
