@@ -196,7 +196,7 @@ internal static class XmlBackupValidation
         MappingRules.ValidateOverflowKeys(plan, keys);
     }
 
-    private static void CheckPolicy(PolicyEntry entry, Dictionary<Guid, (Guid Feed, XmlBackupRevision Revision)> revisions)
+    internal static void CheckPolicy(PolicyEntry entry, Dictionary<Guid, (Guid Feed, XmlBackupRevision Revision)> revisions)
     {
         var policy = entry.Policy;
         var index = policy.Definition;

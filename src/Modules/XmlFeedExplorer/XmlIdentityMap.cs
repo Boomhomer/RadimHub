@@ -62,7 +62,8 @@ internal sealed class XmlIdentityMap
         IEnumerable<XmlRestoreEdge>? resets = null)
     {
         Entries = [.. entries.OrderBy(entry => entry.Incoming, XmlRestoreGraph.Order)];
-        Retargets = [.. retargets.OrderBy(item => item.From, XmlRestoreGraph.Order).ThenBy(item => item.Original, XmlRestoreGraph.Order)];
+        // One reference may be held twice (a binding and a record key of the same field) and is retargeted once.
+        Retargets = [.. retargets.Distinct().OrderBy(item => item.From, XmlRestoreGraph.Order).ThenBy(item => item.Original, XmlRestoreGraph.Order)];
         Resets = [.. (resets ?? []).Distinct().OrderBy(edge => edge.From, XmlRestoreGraph.Order)
             .ThenBy(edge => edge.To, XmlRestoreGraph.Order).ThenBy(edge => edge.Kind)];
         _entries = Entries.ToDictionary(entry => entry.Incoming);
@@ -177,38 +178,59 @@ internal static class XmlRestoreAnalyzer
         var absent = new List<string>();
         if (input.Incoming.Catalog.State == XmlBackupState.absent) absent.Add(XmlIdentity.CatalogTarget);
         if (input.Incoming.Workspace.State == XmlBackupState.absent) absent.Add(XmlIdentity.WorkspaceTarget);
-        return new Analysis(local, incoming, input.Mode, decisions, [.. absent]).Run();
+        return new Analysis(local, incoming, input.Mode, decisions, [.. absent], input.Resolutions).Run();
     }
 
     private sealed class Analysis(XmlRestoreGraph local, XmlRestoreGraph incoming, RestoreMode mode,
-        Dictionary<ConflictKey, RestoreResolution> decisions, ImmutableArray<string> absent)
+        Dictionary<ConflictKey, RestoreResolution> decisions, ImmutableArray<string> absent, ImmutableArray<RestoreResolution> resolutions)
     {
         private Dictionary<XmlIdentity, XmlIdentityMapEntry> _entries = [];
         private readonly Dictionary<ConflictKey, RestoreConflict> _conflicts = [];
         private readonly List<XmlRetarget> _retargets = [];
         private readonly HashSet<(string Target, Guid Id)> _claimed = [];
+        // A copy may not take the GUID of any item, including the bare field GUID of a local binding.
         private readonly HashSet<(string Target, Guid Id)> _usedIds =
-            [.. local.Nodes.Keys.Concat(incoming.Nodes.Keys).Select(identity => (identity.TargetId, identity.ConflictId))];
+            [.. local.Nodes.Keys.Concat(incoming.Nodes.Keys).SelectMany(identity => identity.Kind == XmlItemKind.LocalBinding
+                ? new[] { (identity.TargetId, identity.ConflictId), (identity.TargetId, identity.Id) }
+                : [(identity.TargetId, identity.ConflictId)])];
         private readonly Dictionary<(string Target, Guid Id), XmlIdentity> _localIds =
             local.Nodes.Keys.ToDictionary(identity => (identity.TargetId, identity.ConflictId));
+        private readonly Dictionary<Guid, XmlIdentity> _localBindings = local.Nodes.Keys
+            .Where(identity => identity.Kind == XmlItemKind.LocalBinding).GroupBy(identity => identity.Id)
+            .ToDictionary(group => group.Key, group => group.Order(XmlRestoreGraph.Order).First());
         // The result: all local items (merge) or kept local items (replace), plus imported incoming items.
         private readonly Dictionary<XmlIdentity, XmlRestoreNode> _result = [];
         private readonly Dictionary<XmlIdentity, XmlIdentity> _importedFrom = [];
+        // New incoming items left out by a name decision: in the current pass and known to the decisions.
+        private readonly HashSet<XmlIdentity> _nameExcluded = [];
+        private readonly HashSet<XmlIdentity> _excludedByName = [];
         // Resolved references of every result item with the reference they were resolved from.
         private readonly Dictionary<XmlIdentity, List<(XmlRestoreEdge Edge, XmlIdentity Original)>> _references = [];
 
         internal XmlRestoreAnalysis Run()
         {
-            DecideIdentities();
-            BuildResult();
-            CheckNames();
+            // A name decision that keeps the local item excludes a new incoming item only after the identity
+            // decisions. They are repeated once they know it, so that references to it are compared as
+            // CheckReferences resolves them: retargeted where the user confirmed a retarget.
+            for (int pass = 0; ; pass++)
+            {
+                if (pass == MaximumPasses) throw new InvalidDataException("XmlRestoreUnstablePlan");
+                _nameExcluded.Clear();
+                _result.Clear();
+                _importedFrom.Clear();
+                DecideIdentities();
+                BuildResult();
+                CheckNames();
+                if (_nameExcluded.IsSubsetOf(_excludedByName)) break;
+                _excludedByName.UnionWith(_nameExcluded);
+            }
             var result = CheckReferences(out var resets);
             CheckContext();
             CheckPredecessors(result);
             var conflicts = _conflicts.Values
                 .OrderBy(c => c.Key.TargetId, StringComparer.Ordinal).ThenBy(c => c.Key.Kind)
                 .ThenBy(c => c.Key.ItemId).ThenBy(c => c.Key.RelatedId ?? Guid.Empty).ToImmutableArray();
-            return new(mode, local, incoming, new XmlIdentityMap(_entries.Values, _retargets, resets), result, conflicts, absent);
+            return new(mode, local, incoming, new XmlIdentityMap(_entries.Values, _retargets, resets), result, conflicts, absent, resolutions);
         }
 
         private XmlIdentity Resolve(XmlIdentity reference) => XmlIdentityMap.Resolve(_entries, reference);
@@ -224,11 +246,47 @@ internal static class XmlRestoreAnalyzer
         private RestoreResolution? Decision(XmlIdentity item, RestoreConflictKind kind, XmlIdentity? related) =>
             decisions.GetValueOrDefault(new ConflictKey(item.TargetId, item.ConflictId, kind, related?.ConflictId));
 
-        private HashSet<(XmlIdentity, XmlReferenceKind, bool)> LocalEdges(XmlRestoreNode node, params XmlReferenceKind[] kinds) =>
-            [.. local.From(node.Identity).Where(edge => kinds.Length == 0 || kinds.Contains(edge.Kind)).Select(edge => (edge.To, edge.Kind, edge.Required))];
+        private HashSet<(XmlIdentity, XmlReferenceKind, bool)> LocalEdges(XmlRestoreNode node, Func<XmlReferenceKind, bool> include) =>
+            [.. local.From(node.Identity).Where(edge => include(edge.Kind)).Select(edge => (edge.To, edge.Kind, edge.Required))];
 
-        private IEnumerable<(XmlIdentity, XmlReferenceKind, bool)> IncomingEdges(XmlRestoreNode node, params XmlReferenceKind[] kinds) =>
-            incoming.From(node.Identity).Where(edge => kinds.Length == 0 || kinds.Contains(edge.Kind)).Select(edge => (Resolve(edge.To), edge.Kind, edge.Required));
+        private IEnumerable<(XmlIdentity, XmlReferenceKind, bool)> IncomingEdges(XmlRestoreNode node, XmlIdentity item,
+            Func<XmlReferenceKind, bool> include) =>
+            incoming.From(node.Identity).Where(edge => include(edge.Kind)).Select(edge => (Ref(item, edge.To), edge.Kind, edge.Required));
+
+        private static bool Lineage(XmlReferenceKind kind) => kind is XmlReferenceKind.Category or XmlReferenceKind.Predecessor;
+
+        // An incoming reference as the result item will hold it: remapped by the map and, where the reference
+        // has no target of its own, redirected by a confirmed retarget to a local item, as CheckReferences
+        // applies it. A repeated import then compares an earlier retargeted import with the same decision.
+        private XmlIdentity Ref(XmlIdentity item, XmlIdentity reference)
+        {
+            var resolved = Resolve(reference);
+            bool exists = _entries.TryGetValue(reference, out var entry)
+                ? entry.Disposition is not (XmlDisposition.Excluded or XmlDisposition.Unresolved)
+                : local.Nodes.ContainsKey(resolved);
+            return !exists && Decision(item, RestoreConflictKind.Reference, reference) is { Choice: RestoreChoice.RetargetReference, Id: Guid id } &&
+                _localIds.TryGetValue((resolved.TargetId, id), out var target) && target.Kind == resolved.Kind ? target : resolved;
+        }
+
+        // Equal references after remapping: the ordered slots of the content and the set of edges. Without
+        // children, the sources listed by a feed are left out: an earlier copy of a feed is recognised before its
+        // sources are decided, and CheckContext then requires each imported source to be listed by its feed.
+        private bool SameReferences(XmlRestoreNode existing, XmlRestoreNode node, XmlIdentity item, bool children)
+        {
+            bool Slot(XmlIdentity slot) => children || slot.Kind != XmlItemKind.Source;
+            bool Kind(XmlReferenceKind kind) => children || kind != XmlReferenceKind.Contains;
+            return existing.Slots.Where(Slot).SequenceEqual(node.Slots.Where(Slot).Select(slot => Ref(item, slot))) &&
+                LocalEdges(existing, Kind).SetEquals(IncomingEdges(node, item, Kind));
+        }
+
+        // Semantic fields and local bindings share the GUIDs of mapping bindings; a revision tells them apart only
+        // by its local field IDs, so one GUID may not be both.
+        private XmlIdentity? BindingClash(XmlIdentity target) => target.Kind switch
+        {
+            XmlItemKind.Field => _localBindings.GetValueOrDefault(target.Id),
+            XmlItemKind.LocalBinding when local.Nodes.ContainsKey(new(XmlItemKind.Field, target.Id)) => new(XmlItemKind.Field, target.Id),
+            _ => null
+        };
 
         // Planning order: by kind, so owners precede what they own; semantic fields after their
         // predecessors. Each pass starts from the results of the previous one and the decisions repeat
@@ -267,6 +325,11 @@ internal static class XmlRestoreAnalyzer
                 Entry(new(node.Identity, node.Identity, XmlDisposition.Same));
                 return;
             }
+            if (_excludedByName.Contains(node.Identity))
+            {
+                Entry(new(node.Identity, node.Identity, XmlDisposition.Excluded));
+                return;
+            }
             // The item's own result from the previous pass must not decide its target again.
             _entries.Remove(node.Identity);
             var target = Resolve(node.Identity);
@@ -274,7 +337,7 @@ internal static class XmlRestoreAnalyzer
             if (!local.Nodes.TryGetValue(target, out var existing))
             {
                 // One GUID per target: an unrelated local item with the same conflict ID blocks the import.
-                if (_localIds.TryGetValue((target.TargetId, target.ConflictId), out var other))
+                if ((_localIds.GetValueOrDefault((target.TargetId, target.ConflictId)) ?? BindingClash(target)) is { } other)
                     Decide(node, target, null, other, allowIncoming: false, "Stejné ID používá jiný druh položky.");
                 else
                     Entry(new(node.Identity, target, XmlDisposition.New));
@@ -289,7 +352,7 @@ internal static class XmlRestoreAnalyzer
                     "Položka se stejným ID patří jinému nadřazenému objektu.");
                 return;
             }
-            if (existing.Content == node.Content && LocalEdges(existing).SetEquals(IncomingEdges(node)))
+            if (existing.Content == node.Content && SameReferences(existing, node, target, children: true))
             {
                 Entry(new(node.Identity, target, SameDisposition(existing, node)));
                 return;
@@ -301,8 +364,7 @@ internal static class XmlRestoreAnalyzer
             {
                 XmlItemKind.Revision or XmlItemKind.Profile or XmlItemKind.LocalBinding => false,
                 XmlItemKind.Field => existing.Meaning == node.Meaning &&
-                    LocalEdges(existing, XmlReferenceKind.Category, XmlReferenceKind.Predecessor)
-                        .SetEquals(IncomingEdges(node, XmlReferenceKind.Category, XmlReferenceKind.Predecessor)),
+                    LocalEdges(existing, Lineage).SetEquals(IncomingEdges(node, target, Lineage)),
                 _ => true
             };
             if (mode == RestoreMode.Replace && canTakeOver && Decision(target, RestoreConflictKind.Identity, null) is null)
@@ -367,15 +429,16 @@ internal static class XmlRestoreAnalyzer
             var claim = (copy.TargetId, copy.ConflictId);
             if (copy == target || !_claimed.Add(claim)) return null;
             if (local.Nodes.TryGetValue(copy, out var earlier))
-                return !incoming.Nodes.ContainsKey(copy) && Equivalent(node, earlier) ? (copy, earlier) : null;
+                return !incoming.Nodes.ContainsKey(copy) && Equivalent(node, earlier, copy) ? (copy, earlier) : null;
             return _usedIds.Contains(claim) ? null : (copy, null);
         }
 
         // Content is compared without the values of unique keys, which a copy may have changed (a new field
-        // key, the next free revision number, a new library name).
-        private bool Equivalent(XmlRestoreNode node, XmlRestoreNode earlier) =>
+        // key, the next free revision number, a new library name), and references after remapping. The sources
+        // of a copied feed are copies decided after the feed, so they are checked by CheckContext instead.
+        private bool Equivalent(XmlRestoreNode node, XmlRestoreNode earlier, XmlIdentity copy) =>
             earlier.Parent == (node.Parent is { } parent ? Resolve(parent) : null) &&
-            Neutral(earlier) == Neutral(node) && LocalEdges(earlier).SetEquals(IncomingEdges(node));
+            Neutral(earlier) == Neutral(node) && SameReferences(earlier, node, copy, children: false);
 
         private static string Neutral(XmlRestoreNode node)
         {
@@ -506,6 +569,7 @@ internal static class XmlRestoreAnalyzer
             {
                 Entry(entry with { Result = entry.Incoming, Disposition = XmlDisposition.Excluded, Name = null, Number = null });
                 _result.Remove(entry.Result);
+                _nameExcluded.Add(entry.Incoming);
             }
         }
 
@@ -558,6 +622,13 @@ internal static class XmlRestoreAnalyzer
                 }
             }
             resets = dangling;
+            // Slots of imported items hold their references as the result does: remapped and retargeted.
+            var retargets = _retargets.Distinct().ToDictionary(item => (item.From, item.Original), item => item.Target);
+            foreach (var (item, from) in _importedFrom)
+                _result[item] = _result[item] with
+                {
+                    Slots = [.. _result[item].Slots.Select(slot => retargets.GetValueOrDefault((from, slot)) ?? Resolve(slot))]
+                };
             return XmlRestoreGraph.Create(_result.Values, _references.Values.SelectMany(list => list.Select(item => item.Edge)).Distinct());
 
             void Missing(XmlIdentity item, XmlRestoreEdge edge, XmlIdentity original)
@@ -580,17 +651,26 @@ internal static class XmlRestoreAnalyzer
             if (target is null || (target.Kind == XmlItemKind.LocalBinding && target.Owner != mapped.Owner)) return null;
             if (target.Kind == XmlItemKind.Revision && FeedOf(target) != from.Parent) return null;
             if (target.Kind != XmlItemKind.Field) return target;
-            return incoming.Nodes.TryGetValue(original, out var source) && Compatible(source.Meaning, _result[target].Meaning) ? target : null;
+            return incoming.Nodes.TryGetValue(original, out var source) && Compatible(source.Meaning, _result[target].Meaning) &&
+                CategoryOf(incoming.From(original), Resolve) == ResultCategory(target) ? target : null;
 
             static bool Compatible(string a, string b)
             {
                 using var first = JsonDocument.Parse(a);
                 using var second = JsonDocument.Parse(b);
-                return new[] { "category", "type", "unit", "multiple", "physicalTarget" }.All(name => Value(first, name) == Value(second, name));
+                return new[] { "type", "unit", "multiple", "physicalTarget" }.All(name => Value(first, name) == Value(second, name));
             }
             static string Value(JsonDocument document, string name) =>
                 document.RootElement.TryGetProperty(name, out var value) ? value.GetRawText() : "";
         }
+
+        private static XmlIdentity? CategoryOf(IEnumerable<XmlRestoreEdge> edges, Func<XmlIdentity, XmlIdentity> resolve) =>
+            edges.Where(edge => edge.Kind == XmlReferenceKind.Category).Select(edge => resolve(edge.To)).FirstOrDefault();
+
+        // The category of a semantic field in the result: remapped for an imported field, its own for a local one.
+        private XmlIdentity? ResultCategory(XmlIdentity field) => Imported(field)
+            ? CategoryOf(incoming.From(_importedFrom[field]), Resolve)
+            : CategoryOf(local.From(field), identity => identity);
 
         private XmlIdentity? FeedOf(XmlIdentity revision) =>
             _result.TryGetValue(revision, out var node) && node.Parent is { } profile && _result.TryGetValue(profile, out var owner)

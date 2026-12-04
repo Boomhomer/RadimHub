@@ -59,6 +59,21 @@ internal sealed class XmlRestoreFixture
         return copy;
     }
 
+    /// <summary>A catalog, such as a merge candidate, as the local side of the next import.</summary>
+    internal static XmlRestoreFixture From(XmlBackupCatalog catalog)
+    {
+        var fixture = new XmlRestoreFixture();
+        fixture.Groups.AddRange(catalog.Groups);
+        fixture.Feeds.AddRange(catalog.Feeds);
+        fixture.Categories.AddRange(catalog.SemanticSchema.Categories);
+        fixture.SchemaGroups.Clear();
+        fixture.SchemaGroups.AddRange(catalog.SemanticSchema.Groups);
+        fixture.Fields.AddRange(catalog.SemanticSchema.Fields);
+        fixture.Profiles.AddRange(catalog.MappingProfiles);
+        fixture.Policies.AddRange(catalog.UpdatePolicies);
+        return fixture;
+    }
+
     internal XmlBackupPayload Payload() => new(
         CatalogAbsent ? new(XmlBackupState.absent) : new(XmlBackupState.present, new XmlBackupCatalog([.. Groups], [.. Feeds],
             new([.. Categories], [.. SchemaGroups], [.. Fields]), [.. Profiles], [.. Policies])),

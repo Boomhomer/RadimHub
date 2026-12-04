@@ -29,12 +29,29 @@ internal enum XmlEvidence { Complete, ProjectionOnly }
 
 /// <summary>
 /// One item of the restore graph. <see cref="Content"/> is the canonical JSON of its portable
-/// properties without child items and references, which are separate nodes and edges.
-/// <see cref="Meaning"/> is the subset whose change would alter the meaning of existing data
-/// (semantic fields); for other kinds it equals the content.
+/// properties without child items and references: child items are separate nodes, references are edges,
+/// and every reference held inside the content has an empty value there and its place in <see cref="Slots"/>.
+/// Equal content and equal remapped slots therefore mean equal items, even when the incoming references
+/// were remapped to copies. <see cref="Meaning"/> is the subset whose change would alter the meaning of
+/// existing data (semantic fields, whose category and predecessor are compared as remapped edges); for
+/// other kinds it equals the content.
 /// </summary>
 internal sealed record XmlRestoreNode(XmlIdentity Identity, XmlIdentity? Parent, string Name, string Content,
-    string Meaning, XmlEvidence Evidence, ImmutableArray<XmlUniqueKey> Keys, bool BuiltIn = false);
+    string Meaning, XmlEvidence Evidence, ImmutableArray<XmlUniqueKey> Keys, bool BuiltIn = false)
+{
+    /// <summary>
+    /// References held inside the content, in content order: the schema group, category and predecessor of a
+    /// field, the field and category of each binding and the record keys of a revision, the revision, fields and
+    /// key fields of a policy and the sources of a feed. Order is meaningful, so slots are compared as sequences.
+    /// </summary>
+    internal ImmutableArray<XmlIdentity> Slots { get; init; } = [];
+
+    /// <summary>Whether two graphs hold the same item: parent, name, content, slots and outgoing references.</summary>
+    internal static bool Same(XmlRestoreGraph first, XmlRestoreGraph second, XmlIdentity identity) =>
+        first.Nodes.TryGetValue(identity, out var a) && second.Nodes.TryGetValue(identity, out var b) &&
+        a.Parent == b.Parent && a.Name == b.Name && a.Content == b.Content && a.Meaning == b.Meaning &&
+        a.Evidence == b.Evidence && a.Slots.SequenceEqual(b.Slots) && first.From(identity).ToHashSet().SetEquals(second.From(identity));
+}
 
 /// <summary>
 /// The identity and reference graph of one XML payload. Local and incoming sides are built by the same
@@ -135,8 +152,9 @@ internal sealed class XmlRestoreGraph
         }
 
         private static XmlRestoreNode Node(XmlIdentity identity, XmlIdentity? parent, string name, string content,
-            XmlEvidence evidence = XmlEvidence.Complete, string? meaning = null, params XmlUniqueKey[] keys) =>
-            new(identity, parent, name, content, meaning ?? content, evidence, [.. keys]);
+            XmlEvidence evidence = XmlEvidence.Complete, string? meaning = null, IEnumerable<XmlIdentity>? slots = null,
+            params XmlUniqueKey[] keys) =>
+            new(identity, parent, name, content, meaning ?? content, evidence, [.. keys]) { Slots = [.. slots ?? []] };
 
         internal void Catalog(XmlBackupCatalog catalog)
         {
@@ -146,17 +164,21 @@ internal sealed class XmlRestoreGraph
                     Members(("name", category.Name), ("aliases", category.Aliases))));
             foreach (var group in schema.Groups)
                 Add(Node(new(XmlItemKind.SchemaGroup, group.Id), null, group.Name, Members(("name", group.Name), ("order", group.Order))));
-            var semantic = schema.Fields.Select(field => field.Id).ToHashSet();
             foreach (var field in schema.Fields)
             {
                 var identity = new XmlIdentity(XmlItemKind.Field, field.Id);
                 // Presentation (name, description, aliases, order, requirement, archival) may change under
-                // one ID; the key, category, type, unit, multiplicity and lineage define its meaning.
-                string meaning = Members(("key", field.Key), ("category", field.Category), ("type", field.Type),
-                    ("unit", field.Unit), ("multiple", field.Multiple), ("previous", field.Previous), ("physicalTarget", field.PhysicalTarget));
+                // one ID; the key, category, type, unit, multiplicity and lineage define its meaning. Category
+                // and lineage are references, compared after remapping.
+                string meaning = Members(("key", field.Key), ("type", field.Type), ("unit", field.Unit),
+                    ("multiple", field.Multiple), ("physicalTarget", field.PhysicalTarget));
                 XmlUniqueKey[] keys = field.Archived ? [] : [new("field.key", field.Key, XmlCollation.AsciiNoCase, Member: "key")];
-                Add(Node(identity, new(XmlItemKind.SchemaGroup, field.Group), field.Name, Canonical(field with { Id = Guid.Empty }),
-                    meaning: meaning, keys: keys));
+                XmlIdentity[] slots = field.Previous is Guid prior
+                    ? [new(XmlItemKind.SchemaGroup, field.Group), XmlIdentity.Category(field.Category), new(XmlItemKind.Field, prior)]
+                    : [new(XmlItemKind.SchemaGroup, field.Group), XmlIdentity.Category(field.Category)];
+                Add(Node(identity, new(XmlItemKind.SchemaGroup, field.Group), field.Name,
+                    Canonical(field with { Id = Guid.Empty, Group = Guid.Empty, Category = "", Previous = field.Previous is null ? null : Guid.Empty }),
+                    meaning: meaning, slots: slots, keys: keys));
                 Edge(identity, XmlIdentity.Category(field.Category), XmlReferenceKind.Category);
                 if (field.Previous is Guid previous) Edge(identity, new(XmlItemKind.Field, previous), XmlReferenceKind.Predecessor);
             }
@@ -168,8 +190,8 @@ internal sealed class XmlRestoreGraph
                 var identity = new XmlIdentity(XmlItemKind.Feed, feed.Id);
                 // Source order is meaningful and belongs to the feed; group membership is a reference.
                 Add(Node(identity, null, feed.Name, Members(("name", feed.Name), ("description", feed.Description),
-                    ("enabled", feed.Enabled), ("fallback", feed.Fallback), ("updateIntervalMinutes", feed.UpdateIntervalMinutes),
-                    ("sources", feed.Sources.Select(source => source.Id).ToArray()))));
+                    ("enabled", feed.Enabled), ("fallback", feed.Fallback), ("updateIntervalMinutes", feed.UpdateIntervalMinutes)),
+                    slots: feed.Sources.Select(source => new XmlIdentity(XmlItemKind.Source, source.Id))));
                 foreach (Guid group in feed.Groups) Edge(identity, new(XmlItemKind.Group, group), XmlReferenceKind.Membership);
                 foreach (var source in feed.Sources)
                 {
@@ -193,13 +215,32 @@ internal sealed class XmlRestoreGraph
                 {
                     var revisionId = new XmlIdentity(XmlItemKind.Revision, revision.Id);
                     revisionOwner.Add(revision.Id, (profile.Id, revision));
-                    // The local mapping confirmation is not portable, so equal revisions prove only the projection.
-                    Add(Node(revisionId, identity, $"r{revision.Number}", Canonical(revision with { Id = Guid.Empty }),
-                        XmlEvidence.ProjectionOnly, keys: new XmlUniqueKey("revision.number", revision.Number.ToString(
-                            System.Globalization.CultureInfo.InvariantCulture), XmlCollation.Ordinal, PerParent: true, Member: "number")));
                     var local = revision.LocalFieldIds.ToHashSet();
                     XmlIdentity Binding(Guid field) => local.Contains(field)
                         ? XmlIdentity.LocalBinding(profile.Id, field) : new(XmlItemKind.Field, field);
+                    // Bindings keep every setting (Overflow, transforms, units) in the content; the bound field, its
+                    // category and the record keys are slots. Local field IDs follow from the slot kinds.
+                    var slots = new List<XmlIdentity>();
+                    foreach (var binding in revision.Plan.Fields)
+                    {
+                        slots.Add(Binding(binding.FieldId));
+                        if (binding.Category is { } category) slots.Add(XmlIdentity.Category(category));
+                    }
+                    slots.AddRange((revision.RecordKeys ?? []).Select(Binding));
+                    var neutral = revision with
+                    {
+                        Id = Guid.Empty, LocalFieldIds = [],
+                        RecordKeys = revision.RecordKeys?.Select(_ => Guid.Empty).ToArray(),
+                        Plan = revision.Plan with
+                        {
+                            Fields = [.. revision.Plan.Fields.Select(binding => binding with
+                                { FieldId = Guid.Empty, Category = binding.Category is null ? null : "" })]
+                        }
+                    };
+                    // The local mapping confirmation is not portable, so equal revisions prove only the projection.
+                    Add(Node(revisionId, identity, $"r{revision.Number}", Canonical(neutral), XmlEvidence.ProjectionOnly, slots: slots,
+                        keys: new XmlUniqueKey("revision.number", revision.Number.ToString(
+                            System.Globalization.CultureInfo.InvariantCulture), XmlCollation.Ordinal, PerParent: true, Member: "number")));
                     foreach (var binding in revision.Plan.Fields)
                     {
                         Edge(revisionId, Binding(binding.FieldId), XmlReferenceKind.Binding);
@@ -212,15 +253,30 @@ internal sealed class XmlRestoreGraph
             foreach (var entry in catalog.UpdatePolicies)
             {
                 var identity = XmlIdentity.Policy(entry.Feed);
-                Add(Node(identity, new(XmlItemKind.Feed, entry.Feed), entry.Feed.ToString("D"), Canonical(entry.Policy)));
                 var index = entry.Policy.Definition;
+                var owned = index.RevisionId is Guid owning && revisionOwner.TryGetValue(owning, out var found) ? found : default;
+                var local = owned.Revision?.LocalFieldIds.ToHashSet() ?? [];
+                XmlIdentity Binding(Guid field) => local.Contains(field)
+                    ? XmlIdentity.LocalBinding(owned.Profile, field) : new(XmlItemKind.Field, field);
+                var slots = new List<XmlIdentity>();
+                if (index.RevisionId is Guid revision) slots.Add(new(XmlItemKind.Revision, revision));
+                slots.AddRange((index.Fields ?? []).Select(Binding));
+                slots.AddRange((index.KeyFields ?? []).Select(Binding));
+                var neutral = entry.Policy with
+                {
+                    Definition = index with
+                    {
+                        RevisionId = index.RevisionId is null ? null : Guid.Empty,
+                        Fields = index.Fields?.Select(_ => Guid.Empty).ToArray(),
+                        KeyFields = index.KeyFields?.Select(_ => Guid.Empty).ToArray()
+                    }
+                };
+                Add(Node(identity, new(XmlItemKind.Feed, entry.Feed), entry.Feed.ToString("D"), Canonical(neutral), slots: slots));
                 if (index.RevisionId is not Guid revisionId) continue;
                 Edge(identity, new(XmlItemKind.Revision, revisionId), XmlReferenceKind.PolicyRevision);
-                if (!revisionOwner.TryGetValue(revisionId, out var owner)) continue;
-                var local = owner.Revision.LocalFieldIds.ToHashSet();
+                if (owned.Revision is null) continue;
                 foreach (Guid field in (index.Fields ?? []).Concat(index.KeyFields ?? []))
-                    Edge(identity, local.Contains(field) ? XmlIdentity.LocalBinding(owner.Profile, field) : new(XmlItemKind.Field, field),
-                        XmlReferenceKind.PolicyField);
+                    Edge(identity, Binding(field), XmlReferenceKind.PolicyField);
             }
         }
 
