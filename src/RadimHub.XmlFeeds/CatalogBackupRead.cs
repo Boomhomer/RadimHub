@@ -6,7 +6,33 @@ namespace RadimHub.XmlFeeds;
 internal sealed record CatalogAuthorRevision(MappingRevision Revision, Guid[]? RecordKeys);
 internal sealed record CatalogAuthorProfile(Guid Id, Guid Feed, CatalogAuthorRevision[] Revisions);
 internal sealed record CatalogConfigurationSnapshot(FeedGroup[] Groups, Feed[] Feeds, SemanticCategory[] Categories,
-    SemanticSchema Schema, CatalogAuthorProfile[] MappingProfiles, PolicyEntry[] UpdatePolicies);
+    SemanticSchema Schema, CatalogAuthorProfile[] MappingProfiles, PolicyEntry[] UpdatePolicies)
+{
+    /// <summary>Local history read in the same transaction as the configuration, when the restore plan asks for it.</summary>
+    internal CatalogHistorySnapshot? History { get; init; }
+}
+
+/// <summary>Aggregated local history rows that refer to one catalog item.</summary>
+internal enum CatalogHistoryCount
+{
+    FeedGenerations, Acquisitions, Structures, MonitorEvents, Attempts, LastSuccess,
+    RevisionGenerations, RevisionObservations, RevisionComparisons, Validators
+}
+
+internal sealed record CatalogHistoryRow(CatalogHistoryCount Kind, Guid Item, long Count);
+
+/// <summary>A generation in state Building, Ready or Active and the other generations whose bodies it shares.</summary>
+internal sealed record CatalogCurrentGeneration(Guid Id, Guid Feed, string State, Guid? Revision, string Hash,
+    Guid? Acquisition, Guid[] Bodies);
+
+internal sealed record CatalogFeedSnapshot(Guid Feed, string Hash);
+
+/// <summary>
+/// Read-only view of the local history of catalog v14 for the restore plan: counts by key, current generations
+/// and the snapshots of last successes. Counts are aggregated over keys; no indexed value is read.
+/// </summary>
+internal sealed record CatalogHistorySnapshot(CatalogHistoryRow[] Counts, CatalogCurrentGeneration[] Current,
+    CatalogFeedSnapshot[] Snapshots);
 
 public sealed partial class FeedCatalog
 {
@@ -16,7 +42,7 @@ public sealed partial class FeedCatalog
     private const int BackupReadRows = 100_000;
 
     internal static CatalogConfigurationSnapshot ReadBackupSnapshot(string path, bool immutable,
-        Func<bool>? workspaceStillAbsent, CancellationToken token)
+        Func<bool>? workspaceStillAbsent, CancellationToken token, bool history = false)
     {
         string source = immutable ? new Uri(path).AbsoluteUri + "?immutable=1" : path;
         var connection = new SqliteConnectionStringBuilder
@@ -42,6 +68,7 @@ public sealed partial class FeedCatalog
                     throw new InvalidDataException("XmlBackupCatalogIntegrity");
                 CheckBackupReadBudget(session);
                 var snapshot = ReadBackupConfiguration(session, deadline.Token);
+                if (history) snapshot = snapshot with { History = ReadRestoreHistory(session, deadline.Token) };
                 transaction.Commit();
                 session.Tx = null;
                 if (version is not null && (!Equals(version, session.One("PRAGMA data_version")) ||
@@ -145,6 +172,43 @@ public sealed partial class FeedCatalog
         var policies = BackupRows(session, "SELECT feed,policy FROM UpdatePolicies ORDER BY feed", row =>
             new PolicyEntry(row.GetGuid(0), DecodeBackup<UpdatePolicy>(row.GetString(1))), token);
         return new(Groups(session), feeds, categories, new(1, groups, fields), profiles, policies);
+    }
+
+    // History that depends on catalog items, read in the configuration's transaction. Every table that refers to a
+    // feed, source or revision is counted by key: generations (FK without cascade), acquisitions, structures and
+    // monitor events, update attempts, the last success, observations and comparisons of revisions and source
+    // validators. WorkFiles name only a stage and a snapshot hash, so they depend on no catalog item.
+    private static CatalogHistorySnapshot ReadRestoreHistory(Session session, CancellationToken token)
+    {
+        var counts = new List<CatalogHistoryRow>();
+        void Count(CatalogHistoryCount kind, string query) => counts.AddRange(BackupRows(session, query,
+            row => new CatalogHistoryRow(kind, row.GetGuid(0), row.GetInt64(1)), token));
+        Count(CatalogHistoryCount.FeedGenerations, "SELECT feed,count(*) FROM FeedGenerations GROUP BY feed ORDER BY feed");
+        Count(CatalogHistoryCount.Acquisitions, "SELECT feed,count(*) FROM FeedAcquisitions GROUP BY feed ORDER BY feed");
+        Count(CatalogHistoryCount.Structures, "SELECT feed,count(*) FROM StructureHistory GROUP BY feed ORDER BY feed");
+        Count(CatalogHistoryCount.MonitorEvents, "SELECT feed,count(*) FROM StructureMonitorEvents GROUP BY feed ORDER BY feed");
+        Count(CatalogHistoryCount.Attempts, "SELECT feed,count(*) FROM UpdateAttempts GROUP BY feed ORDER BY feed");
+        Count(CatalogHistoryCount.LastSuccess, "SELECT id,1 FROM Feeds WHERE success IS NOT NULL OR snapshot IS NOT NULL ORDER BY id");
+        Count(CatalogHistoryCount.RevisionGenerations,
+            "SELECT revision,count(*) FROM FeedGenerations WHERE revision IS NOT NULL GROUP BY revision ORDER BY revision");
+        Count(CatalogHistoryCount.RevisionObservations, "SELECT revision,count(*) FROM ObservationRevisions GROUP BY revision ORDER BY revision");
+        Count(CatalogHistoryCount.RevisionComparisons,
+            "SELECT revision,count(*) FROM StructureComparisons WHERE revision IS NOT NULL GROUP BY revision ORDER BY revision");
+        Count(CatalogHistoryCount.Validators, "SELECT source,count(*) FROM Validators GROUP BY source ORDER BY source");
+
+        const string current = "state IN ('Building','Ready','Active')";
+        var bodies = BackupRows(session, $"""
+            SELECT o.g,f.id FROM GenerationOrigins o JOIN FeedGenerations f ON f.g=o.origin
+            WHERE o.origin<>o.g AND o.g IN (SELECT g FROM FeedGenerations WHERE {current}) ORDER BY o.g,f.id
+            """, row => (Generation: row.GetInt64(0), Body: row.GetGuid(1)), token).ToLookup(x => x.Generation, x => x.Body);
+        var generations = BackupRows(session, $"""
+            SELECT g,id,feed,state,revision,hash,acquisition FROM FeedGenerations WHERE {current} ORDER BY feed,id
+            """, row => new CatalogCurrentGeneration(row.GetGuid(1), row.GetGuid(2), row.GetString(3),
+                row.IsDBNull(4) ? null : row.GetGuid(4), row.GetString(5), row.IsDBNull(6) ? null : row.GetGuid(6),
+                bodies[row.GetInt64(0)].ToArray()), token);
+        var snapshots = BackupRows(session, "SELECT id,snapshot FROM Feeds WHERE snapshot IS NOT NULL ORDER BY id",
+            row => new CatalogFeedSnapshot(row.GetGuid(0), row.GetString(1)), token);
+        return new([.. counts], generations, snapshots);
     }
 
     private static T DecodeBackup<T>(string text)

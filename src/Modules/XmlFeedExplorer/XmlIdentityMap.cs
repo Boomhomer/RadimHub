@@ -339,6 +339,8 @@ internal static class XmlRestoreAnalyzer
                 // One GUID per target: an unrelated local item with the same conflict ID blocks the import.
                 if ((_localIds.GetValueOrDefault((target.TargetId, target.ConflictId)) ?? BindingClash(target)) is { } other)
                     Decide(node, target, null, other, allowIncoming: false, "Stejné ID používá jiný druh položky.");
+                else if (EarlierCopy(node, target) is { } copy)
+                    Entry(new(node.Identity, copy.Identity, SameDisposition(copy, node)));
                 else
                     Entry(new(node.Identity, target, XmlDisposition.New));
                 return;
@@ -414,6 +416,16 @@ internal static class XmlRestoreAnalyzer
         // same content, parent and references, and the copy is not repeated.
         private (XmlIdentity Identity, XmlRestoreNode? Earlier)? Copy(XmlRestoreNode node, XmlIdentity target, RestoreResolution decision)
         {
+            if (CopyIdentity(target, decision) is not { } copy) return null;
+            var claim = (copy.TargetId, copy.ConflictId);
+            if (!_claimed.Add(claim)) return null;
+            if (local.Nodes.TryGetValue(copy, out var earlier))
+                return !incoming.Nodes.ContainsKey(copy) && Equivalent(node, earlier, copy) ? (copy, earlier) : null;
+            return _usedIds.Contains(claim) ? null : (copy, null);
+        }
+
+        private static XmlIdentity? CopyIdentity(XmlIdentity target, RestoreResolution decision)
+        {
             if (XmlIdentityMap.OwnerKind(target.Kind) is not null) return null;
             XmlIdentity copy;
             if (target.Kind == XmlItemKind.Category)
@@ -426,11 +438,26 @@ internal static class XmlRestoreAnalyzer
                 if (decision.Id is not Guid id || id == Guid.Empty || XmlIdentityIds.IsDerived(id)) return null;
                 copy = target with { Id = id };
             }
-            var claim = (copy.TargetId, copy.ConflictId);
-            if (copy == target || !_claimed.Add(claim)) return null;
-            if (local.Nodes.TryGetValue(copy, out var earlier))
-                return !incoming.Nodes.ContainsKey(copy) && Equivalent(node, earlier, copy) ? (copy, earlier) : null;
-            return _usedIds.Contains(claim) ? null : (copy, null);
+            return copy == target ? null : copy;
+        }
+
+        // A confirmed copy stays the result of a repeated import once the local original is gone, for example
+        // removed by a replace or by the user: the earlier copy holds the incoming content, so the item is neither
+        // imported again under its original identity nor duplicated. Without an equivalent earlier copy the
+        // decision has no conflict left to resolve and the item is new.
+        private XmlRestoreNode? EarlierCopy(XmlRestoreNode node, XmlIdentity target)
+        {
+            foreach (var decision in decisions.Values
+                .Where(decision => decision.Choice == RestoreChoice.CopyIncoming && decision.Key.TargetId == target.TargetId &&
+                    decision.Key.ItemId == target.ConflictId && decision.Key.Kind == RestoreConflictKind.Identity)
+                .OrderBy(decision => decision.Key.RelatedId ?? Guid.Empty))
+            {
+                if (CopyIdentity(target, decision) is not { } copy || !local.Nodes.TryGetValue(copy, out var earlier) ||
+                    incoming.Nodes.ContainsKey(copy) || !Equivalent(node, earlier, copy) || !_claimed.Add((copy.TargetId, copy.ConflictId)))
+                    continue;
+                return earlier;
+            }
+            return null;
         }
 
         // Content is compared without the values of unique keys, which a copy may have changed (a new field

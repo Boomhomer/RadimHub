@@ -17,6 +17,7 @@ using UpdateTrigger = RadimHub.XmlFeeds.UpdateTrigger;
 internal static class XmlRestoreMergeTests
 {
     private static readonly Guid SourceB = Id(24), SourceC = Id(25);
+    private static readonly IXmlHistoryDependencies None = XmlHistoryDependencies.None;
 
     internal static void Register(Action<string, Action> run)
     {
@@ -54,7 +55,7 @@ internal static class XmlRestoreMergeTests
     {
         var analysis = Analyze(local, incoming, RestoreMode.Merge, decisions);
         Assert(analysis.ConflictsOf(XmlIdentity.CatalogTarget).IsEmpty, "Analysis conflicts: " + Describe(analysis.Conflicts));
-        var projection = new XmlRestoreMerge().Merge(analysis, local.Payload().Catalog.Data, incoming.Payload().Catalog.Data);
+        var projection = new XmlRestoreMerge().Merge(analysis, local.Payload().Catalog.Data, incoming.Payload().Catalog.Data, None);
         if (projection.Conflicts.IsEmpty && projection.Candidate is { } candidate)
             XmlBackupValidation.Check(new(new(XmlBackupState.present, candidate), new(XmlBackupState.absent)));
         return projection;
@@ -120,19 +121,19 @@ internal static class XmlRestoreMergeTests
         // An absent catalog leaves the local catalog as it is, and a missing one missing.
         var localCatalog = CatalogOf(local);
         var absent = new XmlRestoreFixture { CatalogAbsent = true };
-        var kept = new XmlRestoreMerge().Merge(Analyze(local, absent), localCatalog, null);
+        var kept = new XmlRestoreMerge().Merge(Analyze(local, absent), localCatalog, null, None);
         Assert(ReferenceEquals(kept.Candidate, localCatalog) && Unchanged(kept) && kept.Requirements.IsEmpty);
-        var none = new XmlRestoreMerge().Merge(Analyze(new XmlRestoreFixture { CatalogAbsent = true }, absent), null, null);
+        var none = new XmlRestoreMerge().Merge(Analyze(new XmlRestoreFixture { CatalogAbsent = true }, absent), null, null, None);
         Assert(none.Candidate is null && none.Changes.IsEmpty);
 
         // The merge refuses another mode, a blocked analysis and parts the analysis was not computed from.
-        Assert(Failure(() => new XmlRestoreMerge().Merge(Analyze(local, incoming, RestoreMode.Replace), localCatalog, CatalogOf(incoming)))
+        Assert(Failure(() => new XmlRestoreMerge().Merge(Analyze(local, incoming, RestoreMode.Replace), localCatalog, CatalogOf(incoming), None))
             == "XmlRestoreMergeMode");
         var renamed = Base();
         renamed.Feeds[0] = renamed.Feeds[0] with { Name = "Nový název" };
-        Assert(Failure(() => new XmlRestoreMerge().Merge(Analyze(local, renamed), localCatalog, CatalogOf(renamed))) == "XmlRestoreMergeBlocked");
-        Assert(Failure(() => new XmlRestoreMerge().Merge(Analyze(local, incoming), CatalogOf(renamed), CatalogOf(incoming))) == "XmlRestoreMergeMismatch");
-        Assert(Failure(() => new XmlRestoreMerge().Merge(Analyze(local, incoming), localCatalog, null)) == "XmlRestoreMergeMismatch");
+        Assert(Failure(() => new XmlRestoreMerge().Merge(Analyze(local, renamed), localCatalog, CatalogOf(renamed), None)) == "XmlRestoreMergeBlocked");
+        Assert(Failure(() => new XmlRestoreMerge().Merge(Analyze(local, incoming), CatalogOf(renamed), CatalogOf(incoming), None)) == "XmlRestoreMergeMismatch");
+        Assert(Failure(() => new XmlRestoreMerge().Merge(Analyze(local, incoming), localCatalog, null, None)) == "XmlRestoreMergeMismatch");
     }
 
     private static void SameAndNew()

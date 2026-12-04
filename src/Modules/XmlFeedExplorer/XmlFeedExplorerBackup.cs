@@ -83,7 +83,21 @@ public static class XmlFeedExplorerBackup
     }
 
     internal static XmlBackupPayload Capture(string directory, CancellationToken token,
-        Func<string, FileShare, FileStream?> openExisting)
+        Func<string, FileShare, FileStream?> openExisting) => Capture(directory, token, openExisting, history: false).Payload;
+
+    /// <summary>
+    /// The local side of a restore plan (D3.4): the portable payload and the history of the same catalog read, taken
+    /// by the export's read-only protocol. A missing catalog has no history. Wiring into the component plan is D3.6.
+    /// </summary>
+    internal static (XmlBackupPayload Payload, IXmlHistoryDependencies History) CaptureForRestore(string directory,
+        CancellationToken token, Func<string, FileShare, FileStream?> openExisting)
+    {
+        var (payload, catalog) = Capture(directory, token, openExisting, history: true);
+        return (payload, catalog is null ? XmlHistoryDependencies.None : XmlHistoryDependencies.From(catalog));
+    }
+
+    private static (XmlBackupPayload Payload, CatalogConfigurationSnapshot? Catalog) Capture(string directory, CancellationToken token,
+        Func<string, FileShare, FileStream?> openExisting, bool history)
     {
         string workspacePath = Path.Combine(directory, "workspace.json");
         string catalogPath = Path.Combine(directory, "library", "feed.db");
@@ -108,14 +122,14 @@ public static class XmlFeedExplorerBackup
         if (catalogFile is null && (Exists(catalogPath) || workspaceFile is null && !WorkspaceStillAbsent()))
             throw new IOException("XmlBackupSnapshotChanged");
         var catalog = catalogFile is null ? null : FeedCatalog.ReadBackupSnapshot(catalogPath, immutable,
-            workspaceFile is null ? WorkspaceStillAbsent : null, token);
-        return new(Part(catalog is null ? null : Project(catalog)), Part(workspace));
+            workspaceFile is null ? WorkspaceStillAbsent : null, token, history);
+        return (new(Part(catalog is null ? null : Project(catalog)), Part(workspace)), catalog);
     }
 
     private static XmlBackupPart<T> Part<T>(T? value) where T : class =>
         new(value is null ? XmlBackupState.absent : XmlBackupState.present, value);
 
-    private static FileStream? OpenExisting(string path, FileShare share)
+    internal static FileStream? OpenExisting(string path, FileShare share)
     {
         try { return new FileStream(path, FileMode.Open, FileAccess.Read, share); }
         catch (FileNotFoundException) { return null; }

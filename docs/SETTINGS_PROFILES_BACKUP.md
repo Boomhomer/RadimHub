@@ -1076,6 +1076,117 @@ Uživatel 4. 12. 2026 uzavřel D3.2 a D3.2.1 na `dd52533` a zadal D3.3: bezpečn
 | D3.6 Plán | Náhled vypíše výsledné pořadí zdrojů a místní podmínky. Rozhodnutí o ponechaných zdrojích se váže do potvrzení. | Změna rozhodnutí o pořadí změní otisk potvrzení. |
 | D4 Aplikace | Uplatní `Requirements`: zdroje bez tajných údajů a schválení, zneplatněný důkaz feedu, nepotvrzené revize, ověření místních potvrzení a pozastavené politiky. | Po sloučení se bez místního rozhodnutí nespustí aktualizace, indexace ani retence. |
 
+#### Schválený rozsah SPB-07D.3.4
+
+Uživatel 4. 12. 2026 uzavřel D3.3 na `7921432`. Opravy společné analýzy z D3.3 jsou součástí schváleného základu. D3.4 implementuje plánovací projekci nahrazení katalogu XML Feed Exploreru nad kontraktem `IXmlCatalogReplace`, společným analyzátorem a mapou identit. Rozsah tvoří `XmlRestoreReplace.cs` a `XmlRestoreReplaceTests.cs`.
+
+- **Nahrazení konfigurace.**
+  - Výsledný katalog odpovídá příchozí konfiguraci a potvrzeným rozhodnutím.
+  - Chybějící část zálohy zachová místní katalog beze změny. Přítomná prázdná část je požadavek na vyprázdnění.
+  - Zachovají se identity, rodičovské vazby, význam autorských revizí, pořadí zdrojů a úplnost přenosu.
+  - Ponechané místní objekty si zachovají vlastní reference. Neměnné revize se nikdy automaticky nepřepisují.
+- **Historické závislosti.**
+  - `IXmlHistoryDependencies` se rozpracuje nad konzistentním read-only snímkem skutečného katalogu v14.
+  - Prověří se generace a indexy, snapshoty a akvizice, historické mapovací revize, strukturální pozorování, provozní záznamy a žurnály, místní potvrzení a další důkazy.
+  - Odstranění identity s místní historií se zablokuje. Závislosti se neodstraňují jen proto, aby šla obnova provést.
+  - U odstranění objektů bez závislostí musí být rozsah odstranění výslovně uvedený v náhledu.
+- **Invalidace generací.** Plánovací reprezentace invalidace aktuálních generací při změně zdroje, mapování, záznamových klíčů nebo indexovací definice.
+  - Historická generace zůstane zachovaná.
+  - Invalidovaná generace se nepoužije jako aktuální index nové konfigurace a retence ji automaticky neodstraní.
+  - Ochrana zahrnuje sdílená indexová těla a potřebné snapshoty.
+  - Ochrana bude později viditelná a uživatelsky uvolnitelná.
+  - D3.4 jen plánuje. Skutečná invalidace a trvalé uložení ochrany patří do D4.
+- **Místní stav.**
+  - Použije se společný výstup `XmlCatalogProjection`, `SourceOrders` a `XmlLocalRequirement` z D3.3.
+  - Nové nebo změněné zdroje nemají přenesená místní oprávnění.
+  - Důkazy zůstávají jen při prokazatelné shodě.
+  - Nové revize nemají místní potvrzení.
+  - Politiky jsou pozastavené do místní aktivace.
+  - Obnova sama nespustí aktualizace, indexaci, fallback ani retenci.
+  - Rozšíření společného kontraktu o ochranu historických generací musí být použitelné i pro Merge.
+- **Ověření.**
+  - Cílené testy pokryjí:
+    - nahrazení existujícího katalogu;
+    - `absent` proti přítomné prázdné konfiguraci;
+    - odstranění položek bez historie a zablokování odstranění položek s historií;
+    - zachování historického významu sémantických polí a revizí;
+    - přemapování referencí;
+    - návrh invalidace generací a ochranu jejich závislostí;
+    - podmínky místní aktivace;
+    - idempotenci a determinismus;
+    - úplnou doménovou validaci výsledku.
+  - Ověří se i regrese společné sady D3.2–D3.3.
+- **Hranice.**
+  - D3.4 zůstává jen pro čtení: žádné migrace, zápisy do SQLite, fyzické mazání, aktualizace zdrojů ani změny skutečných generací.
+  - D3.5 a D3.6 se zatím nezahajují.
+  - Uživatel souhlasí se samostatným commitem SPB-07D.3.4 a jeho pushem do `feature/settings-profiles-backup`.
+  - `main`, verze komponent a `artifacts/current/` se nemění. Produkční obnova a automatické zálohy zůstávají neaktivní.
+
+#### Implementace SPB-07D.3.4
+
+[Nahrazení](../src/Modules/XmlFeedExplorer/XmlRestoreReplace.cs) · [Společná stavba kandidáta](../src/Modules/XmlFeedExplorer/XmlRestoreCatalog.cs) · [Historie a invalidace](../src/Modules/XmlFeedExplorer/XmlRestoreHistory.cs) · [Čtení historie v14](../src/RadimHub.XmlFeeds/CatalogBackupRead.cs) · [Kontrakty](../src/Modules/XmlFeedExplorer/XmlRestoreContracts.cs) · [Testy](../tests/RadimHub.Tests/XmlRestoreReplaceTests.cs)
+
+- **Nahrazení.** `XmlRestoreReplace` sestaví kandidáta z příchozí části, z místních položek, které výsledek ponechává, a z analýzy D3.2. Nic neotevírá ani nezapisuje.
+  - Vstupní podmínky odpovídají sloučení. Jiný vstup odmítne s kódy `XmlRestoreReplaceMode`, `XmlRestoreReplaceBlocked` a `XmlRestoreReplaceMismatch`.
+  - Výsledek má pořadí příchozího katalogu. Nové, kopírované a převzaté položky pocházejí z příchozí části a mají reference podle mapy identit. Nastavení vazeb zůstává autorské stejně jako v D3.3.
+  - Shodné položky, dřívější kopie a položky ponechané volbou `KeepLocal` jsou místní objekty s vlastními referencemi. Shoda jen v přenosné projekci ponechává místní stav.
+  - Autorskou revizi nelze převzít pod stejným ID. Sémantické pole lze převzít jen se stejným významem. Obojí zajišťuje analýza D3.2.
+  - Feed uvádí přesně ty zdroje, které jsou ve výsledku, v potvrzeném pořadí. `SourceOrders` ukazuje každé změněné pořadí, `Retained` je u nahrazení prázdný.
+  - Část `absent` vrátí místní katalog beze změny, i když má historii.
+  - Přítomná prázdná část odstraní všechny místní položky. Pokud místní katalog chybí, vznikne z prázdné části prázdný platný katalog.
+- **Odstranění a historie.**
+  - Každá odstraněná místní položka je změna `Removed` a záznam v `Removals` s místními daty, která na ní závisí. Náhled tak uvádí přesný rozsah odstranění.
+  - Odstranění blokuje historie: generace, akvizice, snapshot a poslední úspěch, strukturální pozorování, provozní záznamy a místní potvrzení.
+  - Blokované odstranění je konflikt `Reference` položky bez souvisejícího ID. Popis uvádí souhrnné počty podle druhu. Žádná volba odstranění nepovolí a závislosti se nemažou. Bezpečnou cestou je sloučení.
+  - Validátor zdroje a jeho místní oprávnění nejsou historie. Náhled je uvede v rozsahu odstranění a odstraní se spolu se zdrojem. Úklid obálek trezoru se podle D1 odkládá.
+  - Volba `CopyIncoming` u položky s historií zablokuje odstranění originálu. Pokud má originál zůstat, je správnou volbou `KeepLocal`.
+- **Čtení historie v14.**
+  - `FeedCatalog.ReadBackupSnapshot(..., history: true)` čte historii ve stejné odložené read-only transakci jako konfiguraci exportu. Platí stejné kontroly verze, integrity, FK a časového limitu.
+  - `XmlFeedExplorerBackup.CaptureForRestore` vrací přenosný payload a `XmlHistoryDependencies` z jednoho snímku. Chybějící katalog nemá historii. Zapojení do komponentového plánu patří D3.6.
+  - Počty se agregují nad klíči. Žádná indexovaná hodnota se nečte.
+  - Historie polí, lokálních vazeb a kategorií se odvozuje z generací revizí, které je vážou. Odpovídá to odkazům v `IndexedValues` a `IndexOmittedValues`.
+  - Skupiny feedů, skupiny schématu, profily a politiky vlastní historii nemají. Historie profilu je historie jeho revizí.
+
+  | Prověřená oblast | Tabulky a údaje v14 | Položka | Druh závislosti |
+  |---|---|---|---|
+  | Generace a indexy | `FeedGenerations` ve všech stavech (FK bez kaskády); přes revizi i `IndexedValues` a `IndexOmittedValues` | feed, revize, pole, lokální vazba, kategorie | `Generation` |
+  | Snapshoty a akvizice | `FeedAcquisitions`, `Feeds.snapshot` a `Feeds.success` | feed | `Acquisition`, `Snapshot` |
+  | Historické mapovací revize | `FeedGenerations.revision`, potvrzení a důkaz v `MappingRevisions` | revize | `Generation`, `Confirmation` |
+  | Strukturální pozorování | `StructureHistory`, `StructureMonitorEvents`; `ObservationRevisions`, `StructureComparisons` | feed; revize | `Observation` |
+  | Provozní záznamy a žurnály | `UpdateAttempts`. `WorkFiles` nese jen fázi a hash snapshotu, bez položky katalogu | feed | `Operation` |
+  | Místní důkazy zdroje | `Validators`, tajný odkaz, síťová důvěra, veřejné HTTP a přesměrování v konfiguraci zdroje | zdroj | `Validator`, `Permission` (neblokují) |
+- **Invalidace generací.** Sloučení i nahrazení plní `Protections` společným `XmlGenerationPlanner`.
+  - Aktuální generace je ve stavu `Building`, `Ready` nebo `Active`.
+  - Důvody invalidace:
+    - `Source`: zdroje feedu, jejich pořadí nebo fallback;
+    - `Mapping`: revize indexu nebo definice pole, které váže revize indexu či revize, se kterou generace vznikla;
+    - `RecordKeys`: klíče politiky nebo revize;
+    - `IndexDefinition`: režim, cesta, pole, trigram a rozpočty.
+  - Počítá se jen změna způsobená obnovou. Prezentace, interval, povolení, spouštěče, automatika ani retence generaci nezneplatní. Spadají pod `PolicyActivation`. Odstraněná explicitní politika se porovná s doménovou výchozí politikou `Structural`.
+  - Záznam ochrany nese generaci, její revizi, akvizici, generace se sdílenými těly z `GenerationOrigins` a potřebné snapshoty. Potřebný je vlastní snapshot generace a snapshot posledního úspěchu feedu, protože D4 tento úspěch přestane uznávat jako důkaz.
+  - D4 z generace udělá historickou generaci pod původními ID. Nepoužije ji jako aktuální index ani pro přírůstkové znovupoužití.
+  - Retence generaci, těla ani snapshoty neodstraní. Ochrana se uloží s operací, bude viditelná v modulu a uvolní ji jen uživatel.
+  - Odstraněný feed ochranu nedostane, protože odstranění jeho historie je blokované.
+- **Místní stav.** Platí pravidla D3.3 pro `Requirements`. Navíc odstraněná explicitní politika vyžaduje `PolicyActivation` a odstraněný zdroj mění akviziční konfiguraci feedu (`FeedEvidence`).
+- **Změny společné infrastruktury.**
+  1. **Kontrakty.**
+     - `XmlCatalogProjection` má `Removals` a `Protections`.
+     - `IXmlHistoryDependencies` místo `IsReferenced` vrací typované závislosti s počty, aktuální generace a snapshot posledního úspěchu.
+     - `IXmlCatalogMerge.Merge` přijímá historii, aby i sloučení plánovalo ochranu generací, jak požaduje zadání. Sloučení nic neodstraňuje.
+  2. **Společná stavba kandidáta.** Stavba kandidáta se přesunula ze `XmlRestoreMerge.cs` do společné `XmlCatalogRun` v `XmlRestoreCatalog.cs`.
+     - Chování sloučení se nemění. Devět testů D3.3 prošlo se stejnými tvrzeními, jen s novým parametrem.
+     - Text konfliktu limitu zdrojů zní „Výsledný feed…“.
+  3. **Dřívější kopie v analýze.** Potvrzená kopie zůstává výsledkem opakovaného importu i po odstranění místního originálu.
+     - Bez této úpravy by opakované nahrazení s volbou `CopyIncoming` importovalo položku pod původním ID a dřívější kopii odstranilo. Sloučení po ručním smazání originálu by vytvořilo duplicitu.
+     - Přijme se jen ekvivalentní dřívější kopie. Jinak je položka nová.
+  4. **Čtení pro obnovu.** `XmlFeedExplorerBackup.Capture` je rozdělený na export a čtení pro obnovu. Export se nemění.
+
+| Blok | Odpovědnost z D3.4 | Akceptační kritérium |
+|---|---|---|
+| D3.5 Workspace | Odkazy předvoleb na položky odstraněné nahrazením resetuje podle `OptionalReferences`. | Žádný reset není tichý. |
+| D3.6 Plán | Získá snímek přes `CaptureForRestore` a předá stejnou historii sloučení i nahrazení. Náhled zobrazí `Removals` a `Protections` a potvrzení je váže. | Změna rozsahu odstranění nebo ochrany změní otisk potvrzení. |
+| D4 Aplikace | Pod bránou znovu ověří závislosti a odstraní jen položky bez historie. Uplatní `Protections` jako trvalou, viditelnou a uživatelsky uvolnitelnou ochranu historických generací, jejich těl a snapshotů. | Po nahrazení zůstanou generace, těla a snapshoty zachované i po běhu retence, dokud je uživatel neuvolní. Invalidovaná generace se nepoužije jako aktuální index. |
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -1110,7 +1221,27 @@ Uživatel 4. 12. 2026 uzavřel D3.2 a D3.2.1 na `dd52533` a zadal D3.3: bezpečn
 ## Stav předání
 
 - **Dokončeno:** SPB-01 až SPB-07B prošly příslušným review, SPB-07B uživatel uzavřel 2. 12. 2026. SPB-07C C1 (datová vrstva, typovaný profil a migrace Image Converteru) je implementovaný a ověřený. C2 (reentrantní brána, dokončení přerušené inicializace, ochrana cest a profily v modulu) prošel review 3. 12. 2026. C3.1 (opravy po review C2) je implementovaný a ověřený. C3.2 (záloha a obnova Image Converteru, zmrazení modulu, ochrana před zastaralým zápisem) a C3.3 (sdílené služby, registrace v `HubComponents`, centrální správa profilů v produkci) jsou implementované a ověřené. Tím jsou splněné všechny body zadání C3.
-- **Rozpracováno a zbývá:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. D3.1 je hotový. Uživatel uzavřel D3.2 a D3.2.1 na `dd52533`. D3.3 (Merge katalogu) je implementovaná a ověřená a čeká na společné review. Teprve po něm začne D3.4 (Replace). Zbývají D3.4–D3.6, D4, D5 a SPB-07E.
+- **Rozpracováno a zbývá:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. D3.1 je hotový. Uživatel uzavřel D3.2 a D3.2.1 na `dd52533` a D3.3 na `7921432`. D3.4 (Replace katalogu a ochrana místní historie) je implementovaná a ověřená a čeká na společné review. D3.5 a D3.6 se zatím nezahajují. Zbývají D3.5, D3.6, D4, D5 a SPB-07E.
+- **Ověření D3.4.** Release build celého řešení v uzamčeném režimu prošel bez chyb a varování. Výsledky jsou nově naměřené.
+  - `RadimHub.Tests --settings-xml-restore` prošel 33/33. Z toho je osm nových testů D3.4. Zbylých 25 testů D3.2–D3.3 slouží jako regrese přesunu stavby kandidáta a úpravy analýzy.
+  - Nové testy pokrývají:
+    - nahrazení existujícího katalogu a ponechané místní objekty;
+    - `absent` proti přítomné prázdné části;
+    - rozsah odstranění a blokaci každého druhu historie;
+    - historický význam polí a revizí;
+    - přemapování, idempotenci a determinismus;
+    - invalidaci generací pro sloučení i nahrazení;
+    - podmínky místní aktivace;
+    - čtení historie ze skutečného read-only snímku v14 s generacemi, sdílenými těly, akvizicí, pozorováním, pokusem, validátorem a potvrzením. Test ověřuje, že se soubory modulu nezměnily.
+  - `RadimHub.Tests --settings-xml-export` prošel 12/12 jako regrese změněného čtení katalogu.
+  - Tři mechanismy byly dočasně vypnuté a testy je zachytily. Při vypnutí dřívější kopie v analýze selhal jeden test. Když historie neblokovala, selhalo pět testů. Když se ignorovala změna zdroje, selhaly tři. Soubory se poté bajtově obnovily.
+  - Neprovedené testy:
+    - sady UI, obnovy a benchmarky. Změny se týkají jen plánovacího kódu bez produkčního použití a read-only čtení, které pokrývá export;
+    - výkon čtení historie na velkém provozním katalogu. `ObservationRevisions` a `StructureComparisons` nemají index začínající revizí, takže agregace je čtou celé.
+- **Známá omezení D3.4.**
+  - Odstranění položky s historií nemá v nahrazení žádnou volbu. Jediná cesta je sloučení. Archivace nebo úmyslné odstranění historie je samostatné produktové rozhodnutí.
+  - Ochrana se plánuje jen pro aktuální generace. Generace ve stavu `Retired` podléhají běžné retenci, kterou obnova do místní aktivace politiky nespustí.
+  - `CaptureForRestore` zatím nemá produkční volající.
 - **Ověření D3.3.** Release build celého řešení v uzamčeném režimu prošel bez chyb a varování. `RadimHub.Tests --settings-xml-restore` prošel 25/25: devět nových testů D3.3 a 16 testů D3.2 a D3.2.1 jako regrese změn sdílené analýzy. Nové testy pokrývají:
   - sloučení do chybějícího a existujícího katalogu, z chybějící a prázdné části a odmítnutí nevhodného vstupu;
   - shodné a nové položky;
@@ -1165,4 +1296,4 @@ Uživatel 4. 12. 2026 uzavřel D3.2 a D3.2.1 na `dd52533` a zadal D3.3: bezpečn
 - **Verze:** B1 až B3 rozšiřují Kalendář, Rozcestník, Core, Restore, Integration a Shell bez změny schémat a modulového API. Verze se podle zadání nezvyšují, vydání se posoudí s produkční integrací RH-050.
 - **Známá omezení C1:** migrace běží jen v modulu, takže dokud se Image Converter po aktualizaci neotevře, zůstává autoritativní starý soubor. Starší sestavení dál čtou a zapisují jen starý soubor, jejich pozdější změny se do nového dokumentu nepřenesou. Pokud byly profily vytvořené dřív než migrace (až po zapnutí centrální správy v C3), poslední aktivní profil se nepřepíše a koncept může být proti němu označen jako změněný.
 - **Verze:** C1 až C3 rozšiřují Image Converter, `RadimHub.Profiles`, `RadimHub.Storage` a Shell jen přidaným API bez změny modulového API a schémat. Verze se podle zadání nezvyšují, vydání se posoudí s produkční integrací RH-050.
-- **Předání:** společné review D3.3. Teprve potom začne D3.4 (Replace) nad stejným tvarem projekce. Výstupy testů v `artifacts/spb-07d3/` zůstávají do uzavření D3. K opakování ověření použijte izolovaný Release build `RadimHub.Tests` s přepínačem `--settings-xml-restore`. Jiný počítač potřebuje nové sestavení, protože Git `artifacts/` nepřenáší. Pro D3.1–D3.3 se nové vydání nevytváří: jde o interní plánovací kód bez aktivace obnovy, bez změny formátů a bez UI. `artifacts/current/` obsahuje dosavadní sestavení.
+- **Předání:** společné review D3.4. D3.5 a D3.6 se zahájí až po něm. Výstupy testů v `artifacts/spb-07d3/` zůstávají do uzavření D3. K opakování ověření použijte izolovaný Release build `RadimHub.Tests` s přepínači `--settings-xml-restore` a `--settings-xml-export`. Jiný počítač potřebuje nové sestavení, protože Git `artifacts/` nepřenáší. Pro D3.1–D3.4 se nové vydání nevytváří. Jde o interní plánovací kód a read-only čtení bez aktivace obnovy, bez změny formátů a bez UI. `artifacts/current/` obsahuje dosavadní sestavení.

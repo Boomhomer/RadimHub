@@ -53,10 +53,15 @@ internal sealed record XmlRestoreAnalysis(RestoreMode Mode, XmlRestoreGraph Loca
 /// is only a preview and need not pass domain validation. <see cref="SourceOrders"/> lists the resulting source
 /// order of every feed whose order changes, for the preview. <see cref="Requirements"/> are the conditions the
 /// transactional application (D4) must keep: what the portable model cannot know is never assumed.
+/// <see cref="Removals"/> names every local item the candidate removes with the local data that depends on it,
+/// so the preview states the exact scope; a removal with history is also a conflict. <see cref="Protections"/>
+/// plans the invalidation of current generations whose configuration changes and the protection of what they
+/// need (D4 applies and stores it).
 /// </summary>
 internal sealed record XmlCatalogProjection(XmlBackupCatalog? Candidate, ImmutableArray<RestoreChange> Changes,
     ImmutableArray<RestoreConflict> Conflicts, ImmutableArray<XmlSourceOrder> SourceOrders,
-    ImmutableArray<XmlLocalRequirement> Requirements);
+    ImmutableArray<XmlLocalRequirement> Requirements, ImmutableArray<XmlRemoval> Removals,
+    ImmutableArray<XmlGenerationProtection> Protections);
 
 /// <inheritdoc cref="XmlCatalogProjection"/>
 internal sealed record XmlWorkspaceProjection(XmlBackupWorkspace Candidate, ImmutableArray<RestoreChange> Changes,
@@ -105,28 +110,113 @@ internal sealed record XmlLocalRequirement(XmlLocalRequirementKind Kind, XmlIden
 /// with <see cref="XmlDisposition.UseIncoming"/> lists the incoming sources in their confirmed order and keeps
 /// the local sources it omits after them; where that changes priority or fallback, each kept source needs a
 /// decision. An absent incoming catalog (<c>incoming</c> is null) returns the local catalog unchanged. Called
-/// only for an analysis without conflicts of the catalog target.
+/// only for an analysis without conflicts of the catalog target. <c>history</c> plans the protection of current
+/// generations whose configuration a taken-over item changes.
 /// </summary>
 internal interface IXmlCatalogMerge
 {
-    XmlCatalogProjection Merge(XmlRestoreAnalysis analysis, XmlBackupCatalog? local, XmlBackupCatalog? incoming);
+    XmlCatalogProjection Merge(XmlRestoreAnalysis analysis, XmlBackupCatalog? local, XmlBackupCatalog? incoming,
+        IXmlHistoryDependencies history);
+}
+
+/// <summary>Kind of local data that depends on one catalog item.</summary>
+internal enum XmlHistoryKind
+{
+    /// <summary>Index generations of the feed or built with the revision, in any state, with their bodies and values.</summary>
+    Generation,
+    /// <summary>Acquisitions of the feed (the publication record of each downloaded snapshot).</summary>
+    Acquisition,
+    /// <summary>The snapshot and last success of the feed.</summary>
+    Snapshot,
+    /// <summary>
+    /// Structural history: structures and monitor events of the feed; observations and structure comparisons
+    /// evaluated with the revision.
+    /// </summary>
+    Observation,
+    /// <summary>Update attempts and their reports (the operational record of the feed).</summary>
+    Operation,
+    /// <summary>The local confirmation of the revision with its evidence.</summary>
+    Confirmation,
+    /// <summary>The download validator of the source (local cache state, removed with the source).</summary>
+    Validator,
+    /// <summary>Local permissions of the source: secret reference, network trust, approvals (removed with the source).</summary>
+    Permission
 }
 
 /// <summary>
-/// Read-only view of local data that depends on catalog items (D3.4): history generations, indexes and
-/// evidence that a replace must not orphan. Implemented over the consistent catalog snapshot.
+/// Local data of one kind that depends on a catalog item. History (generations to confirmations) cannot be
+/// rebuilt from the configuration, so removing the item is blocked. Validators and permissions are local state
+/// of a source that goes with it; the preview lists them.
+/// </summary>
+internal sealed record XmlHistoryDependency(XmlHistoryKind Kind, long Count)
+{
+    internal bool Blocking => Kind < XmlHistoryKind.Validator;
+}
+
+/// <summary>One local item the candidate removes and the local data that depends on it.</summary>
+internal sealed record XmlRemoval(XmlIdentity Item, ImmutableArray<XmlHistoryDependency> Dependencies)
+{
+    internal bool Blocked => Dependencies.Any(dependency => dependency.Blocking);
+}
+
+/// <summary>States of a generation that is current: published, waiting for activation or being built.</summary>
+internal enum XmlGenerationState { Building, Ready, Active }
+
+/// <summary>
+/// A current generation of a feed: its revision, snapshot and acquisition, and the generations whose index
+/// bodies it shares (incremental reuse; the bodies stay stored in those generations).
+/// </summary>
+internal sealed record XmlCurrentGeneration(Guid Id, XmlGenerationState State, Guid? Revision, string Snapshot,
+    Guid? Acquisition, ImmutableArray<Guid> Bodies);
+
+/// <summary>What changes for a current generation, so that it no longer indexes the configuration.</summary>
+internal enum XmlInvalidationReason
+{
+    /// <summary>The sources of the feed, their order or fallback.</summary>
+    Source,
+    /// <summary>The mapping revision of the index or the definition of a semantic field it binds.</summary>
+    Mapping,
+    /// <summary>The effective record keys (the revision's keys or the key fields of the policy).</summary>
+    RecordKeys,
+    /// <summary>The index definition (mode, record path, paths, fields, trigram) or the index budgets.</summary>
+    IndexDefinition
+}
+
+/// <summary>
+/// Planned invalidation of one current generation and the protection of what it needs (D3.4, used by merge and
+/// replace). The application (D4) turns the generation into a historical one under its original IDs and evidence:
+/// it is never shown as the current index of the new configuration nor reused incrementally under it. It is
+/// not removed by retention, and neither are the generations holding the shared <see cref="Bodies"/> or the
+/// <see cref="Snapshots"/> it needs. The protection is stored with the operation, shown in the module and released
+/// only by the user. Restoring changes nothing in the generation itself.
+/// </summary>
+internal sealed record XmlGenerationProtection(XmlIdentity Feed, Guid Generation, XmlGenerationState State,
+    ImmutableArray<XmlInvalidationReason> Reasons, Guid? Revision, Guid? Acquisition, ImmutableArray<Guid> Bodies,
+    ImmutableArray<string> Snapshots);
+
+/// <summary>
+/// Read-only view of local data that depends on catalog items (D3.4): history, evidence and the current
+/// generations of each feed. Implemented over the consistent catalog snapshot the plan reads
+/// (<see cref="XmlHistoryDependencies"/>); a missing catalog has none.
 /// </summary>
 internal interface IXmlHistoryDependencies
 {
-    /// <summary>Whether local history or indexes still refer to the item (feed, source, revision or semantic field).</summary>
-    bool IsReferenced(XmlIdentity identity);
+    /// <summary>Local data that depends on the item, by kind in enum order; empty when none.</summary>
+    ImmutableArray<XmlHistoryDependency> Of(XmlIdentity identity);
+
+    /// <summary>Current generations of the feed in a stable order.</summary>
+    ImmutableArray<XmlCurrentGeneration> CurrentGenerations(Guid feed);
+
+    /// <summary>The snapshot of the feed's last success, if any.</summary>
+    string? Snapshot(Guid feed);
 }
 
 /// <summary>
 /// Replace of the catalog (D3.4, <c>XmlRestoreReplace.cs</c>). The result follows the incoming catalog and the
 /// items the user kept; removing an item with history dependencies is a conflict, never a silent deletion.
 /// An absent incoming catalog returns the local catalog unchanged (<c>incoming</c> is then null); a present
-/// empty catalog removes every local item not kept.
+/// empty catalog removes every local item not kept. Called only for an analysis without conflicts of the
+/// catalog target.
 /// </summary>
 internal interface IXmlCatalogReplace
 {
