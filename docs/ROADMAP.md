@@ -1,7 +1,7 @@
 # RadimHub – roadmapa 2.0
 
-Revize 3. 12. 2026. Referenční commit `main` je `f9c242e0df6c2c4e9ffd7e66833585c8b9a75dbf`.
-Tento dokument je produktový backlog a pořadí plánovaných etap, nikoli souhlas s implementací, vydáním nebo mergem. RH-ID jsou stabilní; dokončené či překrývající se požadavky se nemažou. Další volné ID: RH-063.
+Revize 4. 12. 2026. Referenční commit `main` je `f9c242e0df6c2c4e9ffd7e66833585c8b9a75dbf`.
+Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Další volné ID je RH-067.
 
 ## Aktuální základ na pracovní větvi
 
@@ -35,7 +35,7 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 
 Počty a hranice bloků jsou orientační. Podrobné schválené zadání vzniká v dokumentu konkrétní etapy. Rozcestník lze realizovat před společnou správou nastavení pouze při zachování bezpečnosti a kompatibility jeho dat. Rozsáhlý redesign Shellu není nyní cílem.
 
-## Backlog (62 stabilních požadavků)
+## Backlog (66 stabilních požadavků)
 
 ### Rozcestník
 | ID | Požadavek a zbývající rozsah | Stav |
@@ -174,6 +174,43 @@ Platí [AGENTS.md](../AGENTS.md); tato roadmapa jej nenahrazuje. Paralelní výv
 - Střídat implementaci podle dostupné kapacity; nezávislé review druhým agentem až po předání, nikoli souběžná práce.
 - Cílené testy dle dopadu, vizuální kontrola změn UI, plná regrese dle AGENTS.md. Build pro uživatele do artifacts/current. Merge do main a vydání vyžadují zvláštní schválení.
 
+### Další schválené návrhy
+
+| ID | Požadavek | Priorita, náročnost a závislosti |
+| --- | --- | --- |
+| RH-063 | AddressBook | Střední priorita, předběžně 6/10, integrace RH-050 |
+| RH-064 | Systémové zálohy RHA | Závisí na RH-049 a RH-050 |
+| RH-065 | Mastermind | Střední priorita, předběžně 8/10, integrace RH-050 |
+| RH-066 | RadimNexus | Po dokončení RH-050, předběžně 2–3/10 |
+
+#### RH-063 – AddressBook
+
+Samostatný modul kontaktů osob a organizací. Zahrnuje fotografie, kontaktní údaje, skupiny, štítky, oblíbené, vlastní pole, poznámky, historii a vztahy. Podporuje vyhledávání, filtrování a slučování duplicit. Narozeniny a výročí se propojí s Calendar.
+
+#### RH-064 – Systémové zálohy RHA
+
+Vlastní archivní kontejner pro celosystémové JSON zálohy s kompresí, kontrolou integrity a případným šifrováním. Zachová stávající JSON kontrakty, samostatný export do JSON, režimy Merge a Replace i transakční obnovu.
+
+#### RH-065 – Mastermind
+
+Samostatný editor myšlenkových map inspirovaný Xmind. Nabídne nekonečné plátno, uzly, vztahy, automatická rozložení, motivy, poznámky, přílohy a Undo/Redo. Knihovna map umožní vyhledávání a export do PNG, SVG, PDF, JSON a Markdown. Budoucí kompatibilitu s formátem Xmind a detailní architekturu posoudíme před zahájením implementace.
+
+#### RH-066 – RadimNexus
+
+| Dosavadní označení | Schválený zobrazovaný název |
+| --- | --- |
+| RadimHub | RadimNexus |
+| Rozcestník | Pathfinder |
+| Image Converter | Prism |
+| XML Feed Explorer | Synapse |
+| Calendar | Calendar |
+| PDF Converter | Scribe |
+| Archive Tool | Singularity |
+| Kontakty | AddressBook |
+| Myšlenkové mapy | Mastermind |
+
+Rebranding se týká zobrazovaných názvů. Technický název projektu, repozitář, solution, existující namespaces, interní identifikátory, datové adresáře a zálohovací kontrakty zachovají dosavadní identitu. Zálohování a obnova zůstávají systémovou infrastrukturou.
+
 ## Technický dluh a kvalifikace
 
 - XML H3: RC kvalifikace, čisté Windows, licence/distribuce; katalog v12 není zpětně kompatibilní, záloha před migrací.
@@ -185,7 +222,7 @@ Platí [AGENTS.md](../AGENTS.md); tato roadmapa jej nenahrazuje. Paralelní výv
 
 ## Orientační zbývající náročnost
 
-Rozcestník 4/10; cílený Shell 2,5/10; společné služby 3,5/10; Settings/Profiles/Backup 6–7/10; Image Converter 6,5/10; PDF první verze 4–5/10; Archive Lite 4/10; RHA 8–9/10. Nejde o časový odhad ani závazek. 
+Orientační náročnost v bodech z deseti. Rozcestník 4, cílený Shell 2,5, společné služby 3,5, Settings/Profiles/Backup 6–7, Image Converter 6,5, první verze PDF 4–5, Archive Lite 4, formát RHA 8–9, AddressBook 6, Mastermind 8 a rebranding RadimNexus 2–3.
 
 ## Historický vývojový plán
 
