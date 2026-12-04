@@ -18,7 +18,7 @@ public static class UpdateDiagnostics
         "SubtreeBudget" or "OutputBudget" or "InputBudget" or "IndexValueLimit" or "IndexRecordLimit" or
         "IndexCountLimit" or "InvalidRecordKey" or "ConfirmedMappingRequired" or "ProductParameterStorageBudget" or
         "SnapshotMismatch" or "SnapshotCorrupt" or "SnapshotOwnershipChanged" or "IndexIntegrity" or
-        "MissingIndexBody" or "Unexpected" or "UpdateFailed" => code,
+        "MissingIndexBody" or "Unexpected" or "UpdateFailed" or "RestoreSuspended" or "GenerationProtected" => code,
         _ when code is { Length: 7 } && code.StartsWith("HTTP", StringComparison.Ordinal) &&
             code[4] is >= '1' and <= '5' && char.IsAsciiDigit(code[5]) && char.IsAsciiDigit(code[6]) => code,
         _ when code is { Length: >= 7 and <= 9 } && code.StartsWith("Sqlite", StringComparison.Ordinal) &&

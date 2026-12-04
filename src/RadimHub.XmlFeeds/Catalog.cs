@@ -44,6 +44,8 @@ internal sealed class Session : IDisposable
     // in the same transaction as its data. A rollback discards both.
     private long startChanges, pinChanges, startSchema;
     internal Guid? Operation;
+    /// <summary>Schema of the catalog read at the start of the current transaction.</summary>
+    internal long Schema => Tx != null ? startSchema : throw new InvalidOperationException("CatalogTransactionMissing");
     internal SqliteTransaction Begin(bool write = true, Guid? operation = null)
     {
         if (Tx != null) throw new InvalidOperationException("CatalogTransactionActive");
@@ -324,6 +326,10 @@ public sealed partial class FeedCatalog
     });
     private static void RemoveRegistration(Session s, string id)
     {
+        // The local restore state of the feed, its sources and its mapping revisions keeps the registration (SPB-07D.4.4.1).
+        RequireActive(s,Guid.Parse(id));
+        if(s.One($"SELECT 1 FROM FeedGenerations f WHERE feed=$p0 AND NOT ({NotProtected(s,"f.g")}) LIMIT 1",id) is not null)
+            throw new InvalidOperationException("GenerationProtected");
         s.Exec("DELETE FROM FeedGenerations WHERE feed=$p0 AND state='Deleted'",id);
         s.Exec("DELETE FROM Feeds WHERE id=$p0",id);
     }
@@ -371,7 +377,11 @@ public sealed partial class FeedCatalog
         // Temporarily move old priorities outside the final range to permit swaps.
         s.Exec("UPDATE FeedSources SET priority=-1-priority WHERE feed=$p0",id);
         foreach (var removed in previous.Keys.Except(f.Sources.Select(src=>src.Id)))
+        {
+            // A source waiting for its local completion after a restore stays until the suspension is released.
+            if (HasSuspension(s,removed,RestoreSuspensionKind.SourceCompletion)) throw new InvalidOperationException("RestoreSuspended");
             s.Exec("DELETE FROM FeedSources WHERE id=$p0",removed.ToString());
+        }
         s.Exec("DELETE FROM FeedGroupMembers WHERE feed=$p0",id);
         foreach (var group in f.Groups) s.Exec("INSERT INTO FeedGroupMembers VALUES($p0,$p1)",id,group.ToString());
         for (int i = 0; i < f.Sources.Length; i++)
@@ -493,6 +503,7 @@ public sealed partial class FeedCatalog
 
     internal void Attempt(FeedState state, string outcome) => Use(s =>
     {
+        if(outcome=="Running") RequireActive(s,state.Definition.Id);
         s.Exec("UPDATE Feeds SET attempt=$p2,outcome=$p3 WHERE id=$p0 AND revision=$p1",state.Definition.Id.ToString(),
             state.Revision,DateTimeOffset.UtcNow.ToString("O"),outcome);
         return true;
@@ -500,6 +511,8 @@ public sealed partial class FeedCatalog
     internal Acquisition Success(FeedState state, Acquisition a, Validator? validator, string? publishedStage = null,string? identity=null) => Use(s =>
     {
         string id = state.Definition.Id.ToString();
+        // A suspension created while the acquisition ran refuses its publication (SPB-07D.4.4.1).
+        RequireActive(s,state.Definition.Id);
         a=a with {AcquisitionId=Guid.NewGuid()};
         s.Exec("INSERT INTO Snapshots VALUES($p0,$p1) ON CONFLICT(hash) DO NOTHING",a.Hash,a.Bytes);
         s.Exec("UPDATE Feeds SET snapshot=$p2,success=$p3,attempt=$p4,outcome='Success' WHERE id=$p0 AND revision=$p1",

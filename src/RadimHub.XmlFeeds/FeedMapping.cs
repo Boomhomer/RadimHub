@@ -40,20 +40,27 @@ public sealed class FeedMapping(FeedCatalog catalog,WorkerClient worker,Acquisit
         return catalog.Observe(feed,acquisition,await run.Completion,null);
     }
 
-    public async Task<StructureSnapshot> ProfileSnapshotAsync(Guid feed,Guid snapshotId,CancellationToken cancellation=default)
+    public Task<StructureSnapshot> ProfileSnapshotAsync(Guid feed,Guid snapshotId,CancellationToken cancellation=default)=>
+        ProfileSnapshot(feed,snapshotId,cancellation,forUpdate:false);
+
+    internal Task<StructureSnapshot> ProfileUpdateSnapshotAsync(Guid feed,Guid snapshotId,CancellationToken cancellation)=>
+        ProfileSnapshot(feed,snapshotId,cancellation,forUpdate:true);
+
+    private async Task<StructureSnapshot> ProfileSnapshot(Guid feed,Guid snapshotId,CancellationToken cancellation,bool forUpdate)
     {
+        if(forUpdate && catalog.IsFeedSuspended(feed)) throw new InvalidOperationException("RestoreSuspended");
         var receipt=catalog.MappingSnapshot(feed,snapshotId);
         var archived=catalog.MappingStructure(feed,receipt.Hash);
         if (archived!=null)
         {
             cancellation.ThrowIfCancellationRequested();
-            return catalog.ObserveCachedMappingStructure(feed,receipt,archived.Id);
+            return catalog.ObserveCachedMappingStructure(feed,receipt,archived.Id,forUpdate);
         }
         using var snapshot=await snapshots.OpenSnapshotAsync(receipt.Hash,cancellation);
         await using var run=worker.Map(snapshot,new(receipt.Hash,MappingMode.Structure),limits,cancellation);
         var result=await run.Completion;
         cancellation.ThrowIfCancellationRequested();
-        return catalog.RecordMappingStructure(feed,receipt,result);
+        return catalog.RecordMappingStructure(feed,receipt,result,forUpdate);
     }
 
     /// <summary>

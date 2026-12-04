@@ -1884,6 +1884,132 @@ D4.4 zasahuje do schématu v15 a do plánovače, akvizice, indexace, retence a m
 4. **Identita cest v D4.4.2 místo D4.5.** D4.5 tak zůstane jen workspace a ukládání přes `DocumentFile`.
 5. **Uvolnění pozastavení a ochrany.** Zatím jen interní API pro testy. Uživatelskou operaci doplní D5 nebo SPB-07E.
 
+#### Schválená rozhodnutí k D4.4 a zadání SPB-07D.4.4.1
+
+Uživatel schválil rozdělení D4.4 na bloky D4.4.1–D4.4.4 podle návrhu v `3b299f9` a potvrdil rozhodnutí 1–5 s těmito upřesněními:
+
+1. **`ExpectedRevision` zkušební transakcí.** Zkušební i skutečná transakce používají tentýž aplikační kód. Platí:
+   - aplikace je absolutně deterministická;
+   - mimo SQLite nemá nevratné vedlejší účinky;
+   - během zkoušky se nemění trezor, soubory, snapshoty, workery ani plánovač;
+   - rollback je úplný včetně značky;
+   - očekávaný otisk je vázaný na operaci a potvrzeného kandidáta;
+   - před skutečným COMMIT se otisk ověří;
+   - kapacitu a výkon dvojí aplikace ověří D4.7.
+2. **Tabulky pozastavení a ochrany patří do nevydaného v15.** Prázdné struktury nemění obsahový otisk proti ekvivalentnímu v14. Neúplné nebo neplatné schéma v15 se odmítne.
+3. **Význam všech požadavků je schválený.**
+   - `SourceCompletion` zastaví celý feed bez fallbacku.
+   - `FeedEvidence` a `EvidenceVerification` zachovají historické důkazy, ale nedovolí jejich použití jako aktuálně platného potvrzení.
+4. **Identita cest patří do D4.4.2.** D4.5 zůstává zaměřená na workspace.
+5. **Interní API pro uvolnění pozastavení a ochrany je schválené.** Produkční uživatelská operace přijde v D5 nebo SPB-07E. Ochrana se nikdy neuvolňuje automaticky.
+
+**Zadání D4.4.1 (GO):**
+
+- Rozsah: výhradně trvalý místní stav a jeho respektování podle návrhu.
+- Zvláštní pozornost:
+  - úplnost všech automatických i údržbových cest;
+  - kontroly nejen při zařazení, ale i před publikací výsledku;
+  - běžící úloha, která narazí na nově vzniklé pozastavení;
+  - sdílená těla generací a snapshoty;
+  - historický přístup ke zneplatněným generacím zůstává, ale nesmí se znovu aktivovat ani použít;
+  - více současných důvodů ochrany, kdy uvolnění jednoho neodstraní ostatní;
+  - zahrnutí nového místního stavu do revize a ochranných kopií;
+  - aktualizace auditu zapisujících transakcí.
+- Testy: cílené testy každé zábrany a trvalosti po restartu a relevantní regrese aktualizací, akvizice, indexace, historie, retence a exportu.
+- Skutečná aplikace obnovy se zatím neimplementuje.
+- Po dokončení: aktualizace dokumentace a Stavu předání, samostatný commit „SPB-07D.4.4.1“ a push do `feature/settings-profiles-backup` (schváleno). D4.4.2 začne po společném review. Main, verze komponent a `artifacts/current` se nemění.
+
+#### Stav SPB-07D.4.4.1 při přerušení 4. 12. 2026
+
+Práci přerušil uživatel kvůli předání druhému agentovi. Změny nejsou commitnuté. Release build celého řešení `RadimHub.slnx` v uzamčeném režimu prošel bez chyb a varování. **Nic z níže uvedeného zatím nebylo otestováno.**
+
+**Hotové v kódu (`src/RadimHub.XmlFeeds`):**
+
+- **`CatalogMarker.cs`:**
+  - tabulky `RestoreSuspensions(kind, item, operation)` a `GenerationProtections(generation → FeedGenerations(id), reason, operation)`, obě `WITHOUT ROWID` s primárním klíčem přes všechny sloupce, takže stejná položka může mít více druhů a operací;
+  - `CreateMarker` je vytváří při migraci i inicializaci v15;
+  - `ReadMarker` vyžaduje přesnou SQL definici všech tří tabulek a odmítne index nebo trigger nad nimi (`DamagedCatalog`);
+  - `ReadContent` doplní `Local`;
+  - `ContentHash` zahrne `Local` jen tehdy, když není prázdný, aby měl prázdný v15 stejný otisk jako v14.
+- **`CatalogBackupRead.cs`:** vlastnost `CatalogConfigurationSnapshot.Local`. `ReadBackupSnapshot` s historií ji naplní.
+- **`Catalog.cs`:** `Session.Schema` (schéma načtené na začátku transakce).
+- **Nový `CatalogRestoreState.cs`:**
+  - výčty `RestoreSuspensionKind` a `GenerationProtectionReason`, záznamy `RestoreSuspension`, `GenerationProtection` a `CatalogLocalState`;
+  - SQL `SuspendedFeedsSql`: feed je pozastavený, pokud se pozastavení týká jeho samotného, jeho zdroje nebo revize jeho mapovacího profilu (fail-closed);
+  - SQL `ProtectedGenerationsSql`: chráněné generace a jejich původy z `GenerationOrigins`, určené pro údržbu;
+  - pomocné funkce `NotProtected` a `NotSuspended`, které na v14 vracejí `"1"`;
+  - kontroly `IsSuspended`, `IsProtected` (jen přímá ochrana, pro aktivaci a reuse), `HasSuspension` a `RequireActive` (`RestoreSuspended`);
+  - `ReadLocalState` v pevném pořadí s limitem 100 000 řádků;
+  - zápis `WriteLocalState(s, operation, …)` v transakci identifikované operace. Ověřuje existenci položky; chránit lze jen generaci ve stavu Ready, Active nebo Retired. Používá ho `AddLocalState(operation, …)`;
+  - uvolnění `ReleaseSuspension` a `ReleaseProtection` smaže právě jeden řádek, jinak hlásí `RestoreStateMissing`.
+- **Zábrany:**
+  - `UpdateScheduler.Refresh`: pozastavený feed nedostane watcher, interval ani start při otevření;
+  - `UpdateRunner.Run`: odmítne každou operaci pozastaveného feedu (`RestoreSuspended`, pokus se zapíše jako Failed). Chráněná aktivní generace není `compatible` ani `same`, takže nevznikne Unchanged ani inkrementální stavba;
+  - `FeedAcquirer.Acquire`: kontrola po `Enabled` a před zápisem `Running`. `Reason` převede `RestoreSuspended`;
+  - `Catalog.Success` (publikace akvizice) a `UpdatePolicy.Finish` (publikace výsledku aktualizace, také přijetí review): `RequireActive` v transakci, která pokrývá běžící úlohu s nově vzniklým pozastavením;
+  - `IndexCatalog.Activate`: `RequireActive` a odmítnutí přímo chráněné generace (`GenerationProtected`);
+  - `FeedIndex.Build`:
+    - kontrola na začátku;
+    - chráněný základ reuse → `BaseChanged`;
+    - v transakci přechodu do Ready znovu `RequireActive` a kontrola, že základ mezitím nezískal ochranu;
+  - `RemoveRegistration` (`RemoveFeed` i `LibraryCatalog.RemoveRegistration`): `RequireActive`;
+  - `Save`: odebrání zdroje s pozastavením → `RestoreSuspended`. Úprava pozastaveného feedu zůstává povolená, protože jí se zdroj místně doplňuje;
+  - `DiscardEditorDraft`: revize s pozastavením → `RestoreSuspended`;
+  - `UpdateDiagnostics.SafeCode`: `RestoreSuspended` a `GenerationProtected`. UI zatím použije obecný text.
+
+**Zbývalo při předání:**
+
+1. **`IndexMaintenance.MaintainAsync`:**
+   - kandidáti retence vynechají `NotProtected(s,"r.g")` a pozastavený feed;
+   - konstantu `protectedHash` je potřeba převést na funkci podle schématu relace. Na v15 doplní hashe generací z `ProtectedGenerationsSql` a akvizic pozastavených feedů, a to i v transakci `UPDATE SnapshotFiles … 'Deleting'`;
+   - pozor: `UpdateScheduler.OpenAsync` volá `MaintainAsync` pro všechny feedy, takže pozastavený feed musí údržba přeskočit, ne vyhodit výjimku.
+2. **`DeleteGenerationUnderLock`:** dotaz vynechá `NotProtected(s,"f.g")` a `NotSuspended(s,"f.feed")` (`GenerationInUseOrMissing`, UI už hlásí „chráněná“).
+3. **`ClearIndexRows` a `RecoverIndexUnderLock`:** obranné odmítnutí chráněné generace v `ClearIndexRows`. Zotavení chráněnou generaci přeskočí, aby smyčka zotavení neuvízla.
+4. **Volitelně `EnqueueJobs`:** pro `Automatic` vyřadit pozastavené feedy. Běh je odmítne i bez toho.
+5. **`CheckBackupReadBudget`:** rozhodnout, zda zahrnout nové tabulky jen pro v15. `Policy.Check` vyžaduje existenci tabulky, takže nepodmíněné zahrnutí by rozbilo v14. `ReadLocalState` má zatím vlastní limit.
+6. **Ochranné kopie:** ověřit testem, že `CatalogCopy.Identify` a `Inspect` počítají otisk přes `ReadContent`, takže místní stav je součástí revize kopie.
+7. **Audit zapisujících transakcí (D4.2):** doplnit `AddLocalState`, `ReleaseSuspension` a `ReleaseProtection` a případně upravit počty v kontrole `d42`.
+8. **Testy:** nová kontrola `d441` v `tests/RadimHub.XmlFeeds.Tests` (např. `CatalogRestoreStateChecks.cs`, registrace v `Program.cs`):
+   - **schéma a otisk:** vznik tabulek při nové v15 i migraci a odmítnutí neúplného nebo pozměněného v15 (konstruktor, `Verify`, `ReadBackupSnapshot`). Shodný otisk v14/v15 při prázdném stavu a změna otisku při neprázdném;
+   - **značka, kopie a trvalost:** značka s operací, místní stav v kopiích a trvalost po znovuotevření;
+   - **zábrany:** každá zábrana z výčtu výše, včetně běžící aktualizace, která narazí na nové pozastavení přes callback průběhu;
+   - **údržba:** zachování chráněných generací, sdílených těl původů a snapshotů;
+   - **API:** více důvodů a operací, kdy uvolnění jednoho ponechá ostatní, a validace zápisu (neexistující položka nebo generace, v14);
+   - **mutace:** mutační kontroly zábran.
+9. **Regrese:**
+   - `d42`, `c1`, `updates`, `index`, `check` (známá selhání falešného workeru v prostředí), `d1` a historie;
+   - `RadimHub.Tests --settings-xml-restore` (test `MarkerRevision` ověřuje shodu otisku v14/v15) a `--settings-xml-export`.
+10. **Dokumentace a předání:** sekce „Ověření“ a „Známá omezení“ D4.4.1, potom commit „SPB-07D.4.4.1“ a push.
+
+**Návrhová rozhodnutí k ověření při review:**
+
+- **Fail-closed:** jakékoli pozastavení související s feedem zastaví veškerou automatickou i odvozenou práci feedu a publikaci jejích výsledků. Ruční aktualizace se také odmítne.
+- **Původy chráněné generace:** retence je nemaže, ale aktivaci ani reuse neblokují.
+- **Zápis outcome při odmítnutí:** když `Success` odmítne publikaci, akvizice zapíše do `Feeds.outcome` výsledek pokusu `RestoreSuspended`. Mění se jen záznam pokusu, nikoli důkaz.
+- **Validátory zdroje:** úprava konfigurace zdroje pozastaveného feedu je dál maže stávajícím způsobem. Pokud má `FeedEvidence` validátory chránit i před uživatelskou úpravou, je to otevřený bod.
+- **Známé omezení do D4.4.3:** aktivní zneplatněná generace zůstává čitelná pro historii a vyhledávání, dokud ji D4.4.3 nevyřadí.
+
+#### Dokončení SPB-07D.4.4.1
+
+- Plánovač vynechá pozastavené feedy při sestavení plánu i při zařazení automatické úlohy. Zápis stavu běžící akvizice, zahájení stavby a přechod generace do `Ready` ověřují pozastavení ve svých transakcích. Akvizice ověřuje pozastavení i před každým zdrojem ve fallbacku.
+- Aktualizace ověřuje, že její generace smí sloužit jako provozní důkaz. Kontrola je součástí transakcí, které zapisují odvozenou historii, výsledek nebo aktivaci po review. Pozastavená úloha může zapsat diagnostiku neúspěšného pokusu. Historický přístup k chráněným generacím zůstává dostupný.
+- Retence a ruční odstranění vynechají chráněné generace i generace, z nichž přebírají těla. Zotavení chráněný původ přeskočí i při rozpracovaném odstranění. `UnusedBodies` ponechá čekající položky chráněných původů k úklidu po uvolnění. Snapshoty chráněných generací, jejich původů a pozastavených akvizic se chrání i při sdílení s jiným feedem. Údržba kontroluje ochranu při výběru, zápisu `Deleting` a znovu pod zámkem zapisující transakce po ověření souboru.
+- Audit D4.2 zahrnuje zápisy do obou tabulek. `AddLocalState` používá identifikovanou transakci `Use(operation, ...)`, `ReleaseSuspension` a `ReleaseProtection` používají běžnou zapisující transakci `Use`. Společný commit zapíše značku. Místní stav má samostatný souhrnný limit 100 000 řádků při čtení i zápisu. Rozpočet přenosné konfigurace se počítá stejně ve v14 a v15.
+- Při ruční změně zdroje se zneplatní validátor svázaný s předchozí konfigurací. Pozastavení nadále brání akvizici a poslední katalogizovaná akvizice zůstává v historii. Při odebrání zdroje nebo konceptu rozhoduje kombinace druhu pozastavení a identity položky.
+
+##### Ověření
+
+- Nově naměřený uzamčený Release build celého `RadimHub.slnx` na Windows x64 prošel s 0 chybami a 0 varováními. Cílené sady ověřují změněné cesty katalogu, závislý XML modul a jeho adaptér zálohy.
+- `d441` 6/6. Pokrývá inicializaci a migraci v15, odmítnutí poškozeného schématu, otisk, ochrannou kopii, trvalost, uvolnění jednotlivých záznamů, všechny druhy pozastavení, souběh při publikaci a zachování generací, sdílených těl i snapshotů. Čtyři mutace samostatně odstranily zábranu publikace výsledku, přechodu do `Ready`, úklidu `UnusedBodies` nebo poslední kontroly před odstraněním snapshotu. Každou zachytila příslušná kontrola v `d441`.
+- `d42` 13/13, `c1` 5/5, `check` 8/8. Prošly také `updates`, `index`, `d1`, `f4`, `g32` a `g33`. Testy `index` a `check` běžely z testovacího sestavení s přibaleným .NET, aby jejich pomocné procesy našly runtime v izolovaném prostředí. První běh `check` dokončil všech osm kontrol a selhal při úklidu dočasného `memory.xml`. Opakovaný běh prošel i s úklidem.
+- `RadimHub.Tests --settings-xml-export` 12/12 a `--settings-xml-restore` 62/62. Regrese byly měřené v této etapě. Upřesnění typové kontroly při odebrání zdroje a konceptu je cíleně pokryté ve finální sadě `d441`.
+- Logy ověření jsou v `artifacts/spb-07d441/`. Přenos mezi počítači vyžaduje nové sestavení.
+
+##### Známá omezení
+
+- Zneplatněná aktivní generace zůstává čitelná ve vyhledávání a historii. Vyřazení aktivní generace ze současného stavu feedu provede až D4.4.3. Uvolnění ochrany nebo pozastavení přes uživatelské rozhraní patří do D5 nebo SPB-07E.
+- Testování pokrývá datové a provozní změny XML modulu. Kompletní regrese RadimHubu zůstává součástí kvalifikace vydání. D4.4.1 je interní krok nevydaného schématu v15, takže samostatné vydání XML modulu není potřeba.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -1918,8 +2044,9 @@ D4.4 zasahuje do schématu v15 a do plánovače, akvizice, indexace, retence a m
 ## Stav předání
 
 - **Dokončeno:** SPB-01 až SPB-07B prošly příslušným review, SPB-07B uživatel uzavřel 2. 12. 2026. SPB-07C C1 (datová vrstva, typovaný profil a migrace Image Converteru) je implementovaný a ověřený. C2 (reentrantní brána, dokončení přerušené inicializace, ochrana cest a profily v modulu) prošel review 3. 12. 2026. C3.1 (opravy po review C2) je implementovaný a ověřený. C3.2 (záloha a obnova Image Converteru, zmrazení modulu, ochrana před zastaralým zápisem) a C3.3 (sdílené služby, registrace v `HubComponents`, centrální správa profilů v produkci) jsou implementované a ověřené. Tím jsou splněné všechny body zadání C3.
-- **Rozpracováno a zbývá:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. D3.1 je hotový. Uživatel uzavřel D3.2 a D3.2.1 na `dd52533`, D3.3 na `7921432`, D3.4 na `56e1879` a D3.5 na `3b23721`. D3.6 i celou plánovací vrstvu D3 uzavřel 4. 12. 2026 na `43998a0` a D4.1 téhož dne na `11a0841` s potvrzením rozhodnutí 1–6. D4.2 téhož dne uzavřel na `a4572bd`, logy `artifacts/d42-*.log` zůstávají pro závěrečnou kvalifikaci. D4.3 (ochranné kopie katalogu a workspace, kapacitní preflight po svazcích, integrace s koordinátorem a životní cyklus kopií) uzavřel téhož dne na `731a514` s rozhodnutími v části „Schválená rozhodnutí po D4.3“. Zadání D4.4 je uložené v části „Schválený rozsah SPB-07D.4.4“. Implementace ještě nezačala, protože čeká na rozhodnutí o rozdělení D4.4.1–D4.4.4 a o pěti bodech návrhu. Zbývají D4.4–D4.7, D5 a SPB-07E.
-- **Doporučený další krok:** potvrdit rozdělení D4.4 a rozhodnutí 1–5 v části „Návrh rozdělení SPB-07D.4.4 k review“. Pak D4.4.1: trvalé tabulky pozastavení a ochrany v15 a zábrany ve všech automatických cestách.
+- **Předchozí uzavřené bloky:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. D3.1 je hotový. Uživatel uzavřel D3.2 a D3.2.1 na `dd52533`, D3.3 na `7921432`, D3.4 na `56e1879` a D3.5 na `3b23721`. D3.6 i celou plánovací vrstvu D3 uzavřel 4. 12. 2026 na `43998a0` a D4.1 téhož dne na `11a0841` s potvrzením rozhodnutí 1–6. D4.2 téhož dne uzavřel na `a4572bd`, logy `artifacts/d42-*.log` zůstávají pro závěrečnou kvalifikaci. D4.3 uzavřel na `731a514` s rozhodnutími v části „Schválená rozhodnutí po D4.3“. Uživatel schválil rozdělení D4.4.1–D4.4.4 (`3b299f9`), rozhodnutí 1–5 a zadání D4.4.1.
+- **D4.4.1 dokončený a ověřený k review.** Schéma v15, interní API, provozní a údržbové zábrany a audit jsou v commitu `SPB-07D.4.4.1` na `feature/settings-profiles-backup`. Ověření zahrnuje uzamčený Release build, `d441` 6/6, čtyři zachycené mutace a uvedené regrese. Rozsah a omezení jsou v části „Dokončení SPB-07D.4.4.1“. Na jiném počítači je potřeba nové sestavení.
+- **Zbývá:** po společném review D4.4.1 navázat D4.4.2. Zbývají D4.4.2–D4.4.4, D4.5–D4.7, D5 a SPB-07E.
 - **Ověření D4.3.** Release build celého řešení `RadimHub.slnx` v uzamčeném režimu prošel bez chyb a varování. Výsledky jsou nově naměřené.
   - `RadimHub.Tests --settings-xml-restore` prošel 62/62. Z toho je devět nových testů D4.3 nad skutečným katalogem v15, kterému `Local` doplní historii, síťovou důvěru zdroje a místní potvrzení revize, a nad skutečným workspace:
     - **živý WAL:** čtenář drží snímek, takže zápis aplikace zůstane jen ve WAL. Soubor DB bez WAL změnu neobsahuje. Kopie ji obsahuje a schéma i řádky všech tabulek včetně historie, důvěry a potvrzení se shodují s živým katalogem. Kopie má značku `(2, null)`, režim `delete` a žádný postranní soubor, ověří se i samotná v jiné složce a živé soubory se nezmění;

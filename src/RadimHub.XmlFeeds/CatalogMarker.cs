@@ -39,17 +39,44 @@ public sealed partial class FeedCatalog
     internal const string MarkerTable =
         "CREATE TABLE CatalogMarker(id INTEGER PRIMARY KEY CHECK(id=1),sequence INTEGER NOT NULL CHECK(sequence>=1)," +
         "operation TEXT CHECK(operation IS NULL OR length(operation)=32))";
+    /// <summary>
+    /// Persistent local restore state of v15 (SPB-07D.4.4.1): one row per suspension and operation. The item is a feed
+    /// (FeedEvidence, PolicyActivation), a source (SourceCompletion) or a mapping revision (RevisionConfirmation,
+    /// EvidenceVerification).
+    /// </summary>
+    internal const string SuspensionTable =
+        "CREATE TABLE RestoreSuspensions(kind TEXT NOT NULL CHECK(kind IN ('SourceCompletion','FeedEvidence'," +
+        "'RevisionConfirmation','EvidenceVerification','PolicyActivation')),item TEXT NOT NULL CHECK(length(item)=36)," +
+        "operation TEXT NOT NULL CHECK(length(operation)=32),PRIMARY KEY(kind,item,operation)) WITHOUT ROWID";
+    /// <summary>
+    /// Protection of an invalidated generation, one row per reason and operation. The foreign key without cascade keeps the
+    /// generation row; the guards of maintenance keep its records, shared bodies and snapshots.
+    /// </summary>
+    internal const string ProtectionTable =
+        "CREATE TABLE GenerationProtections(generation TEXT NOT NULL REFERENCES FeedGenerations(id)," +
+        "reason TEXT NOT NULL CHECK(reason IN ('Source','Mapping','RecordKeys','IndexDefinition'))," +
+        "operation TEXT NOT NULL CHECK(length(operation)=32),PRIMARY KEY(generation,reason,operation)) WITHOUT ROWID";
+    private static readonly (string Name, string Sql)[] MarkerSchemaTables =
+        [("CatalogMarker", MarkerTable), ("RestoreSuspensions", SuspensionTable), ("GenerationProtections", ProtectionTable)];
     private static readonly JsonSerializerOptions ContentJson = new() { MaxDepth = 256 };
 
+    /// <summary>Creates the v15 structures: the marker and the empty restore state, in the caller's transaction.</summary>
     private static void CreateMarker(Session s) =>
-        s.Exec(MarkerTable + "; INSERT INTO CatalogMarker VALUES(1,1,NULL); PRAGMA user_version=15;");
+        s.Exec(MarkerTable + ";" + SuspensionTable + ";" + ProtectionTable +
+            "; INSERT INTO CatalogMarker VALUES(1,1,NULL); PRAGMA user_version=15;");
 
     /// <summary>Reads and validates the marker of a v15 catalog in the current transaction.</summary>
     internal static CatalogMarker ReadMarker(Session s)
     {
         var sql = s.One("SELECT sql FROM sqlite_schema WHERE type='table' AND name='CatalogMarker'");
         if (sql is null) throw new InvalidDataException("UnknownCatalog");
-        if (!Equals(sql, MarkerTable) || !Equals(s.One("SELECT count(*) FROM CatalogMarker"), 1L))
+        // An incomplete or altered v15 (a missing or different restore state table, an extra index or trigger) is refused.
+        foreach (var (name, definition) in MarkerSchemaTables)
+            if (!Equals(s.One("SELECT sql FROM sqlite_schema WHERE type='table' AND name=$p0", name), definition))
+                throw new InvalidDataException("DamagedCatalog");
+        if (s.One("SELECT 1 FROM sqlite_schema WHERE tbl_name IN ('CatalogMarker','RestoreSuspensions','GenerationProtections') " +
+                "AND type IN ('index','trigger') AND sql IS NOT NULL") is not null ||
+            !Equals(s.One("SELECT count(*) FROM CatalogMarker"), 1L))
             throw new InvalidDataException("DamagedCatalog");
         using var command = s.Command("SELECT sequence,operation FROM CatalogMarker WHERE id=1");
         using var row = command.ExecuteReader();
@@ -131,11 +158,17 @@ public sealed partial class FeedCatalog
     internal static CatalogConfigurationSnapshot ReadContent(Session s, CancellationToken token)
     {
         CheckBackupReadBudget(s);
-        return ReadBackupConfiguration(s, token) with { History = ReadRestoreHistory(s, token) };
+        return ReadBackupConfiguration(s, token) with { History = ReadRestoreHistory(s, token), Local = ReadLocalState(s) };
     }
 
+    /// <summary>
+    /// Hash of the content projection. The local restore state (SPB-07D.4.4.1) is part of it only when it is not empty, so a
+    /// v15 without suspensions and protections hashes exactly like the equivalent v14.
+    /// </summary>
     internal static string ContentHash(CatalogConfigurationSnapshot snapshot) => Convert.ToHexString(SHA256.HashData(
-        JsonSerializer.SerializeToUtf8Bytes(new { Configuration = snapshot, snapshot.History }, ContentJson)));
+        snapshot.Local is { IsEmpty: false } local
+            ? JsonSerializer.SerializeToUtf8Bytes(new { Configuration = snapshot, snapshot.History, Local = local }, ContentJson)
+            : JsonSerializer.SerializeToUtf8Bytes(new { Configuration = snapshot, snapshot.History }, ContentJson)));
 
     /// <summary>
     /// Recovery copy of a restore (SPB-07D.4.3): the committed state of the existing catalog file, WAL included, into the new

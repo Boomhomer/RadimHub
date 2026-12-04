@@ -14,6 +14,11 @@ internal sealed record CatalogConfigurationSnapshot(FeedGroup[] Groups, Feed[] F
     internal long CatalogSchema { get; init; }
     /// <summary>Transactional marker of a v15 catalog, read in the same transaction. Not part of the content projection.</summary>
     internal CatalogMarker? Marker { get; init; }
+    /// <summary>
+    /// Local restore state of a v15 catalog (SPB-07D.4.4.1), read with the history. Never portable: not serialized with the
+    /// configuration; <see cref="FeedCatalog.ContentHash"/> adds it to the revision only when it is not empty.
+    /// </summary>
+    internal CatalogLocalState? Local { get; init; }
 }
 
 /// <summary>Aggregated local history rows that refer to one catalog item.</summary>
@@ -81,7 +86,7 @@ public sealed partial class FeedCatalog
                 throw new InvalidDataException("XmlBackupCatalogIntegrity");
             CheckBackupReadBudget(session);
             var snapshot = ReadBackupConfiguration(session, deadline.Token) with { CatalogSchema = (long)schema!, Marker = marker };
-            if (history) snapshot = snapshot with { History = ReadRestoreHistory(session, deadline.Token) };
+            if (history) snapshot = snapshot with { History = ReadRestoreHistory(session, deadline.Token), Local = ReadLocalState(session) };
             session.Commit();
             if (version is not null && (!Equals(version, session.One("PRAGMA data_version")) ||
                 workspaceStillAbsent!.Invoke() == false))

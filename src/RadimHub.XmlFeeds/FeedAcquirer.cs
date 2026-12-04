@@ -100,7 +100,10 @@ public sealed class FeedAcquirer
         await Recover(ct);
         var state = catalog.Load(feedId);
         if (!state.Definition.Enabled) throw new AcquisitionException("Inactive");
+        // A suspended feed is not touched at all; Success checks again before it publishes (SPB-07D.4.4.1).
+        if (catalog.IsFeedSuspended(feedId)) throw new AcquisitionException("RestoreSuspended");
         try {catalog.Attempt(state,"Running");}
+        catch(InvalidOperationException e) when(e.Message=="RestoreSuspended") {throw new AcquisitionException(e.Message);}
         catch(SqliteException e) when(e.SqliteErrorCode==13) {throw new AcquisitionException("AuditStorageFull");}
         string? fallback = null;
         try
@@ -108,6 +111,7 @@ public sealed class FeedAcquirer
             foreach (var source in state.Definition.Sources)
             {
                 ct.ThrowIfCancellationRequested();
+                if(catalog.IsFeedSuspended(feedId)) throw new AcquisitionException("RestoreSuspended");
                 onSource?.Invoke(source.Id);
                 if (source.ApprovalRequired)
                 {
@@ -142,6 +146,7 @@ public sealed class FeedAcquirer
     private static string Reason(Exception e) => e switch
     {
         AcquisitionException a => a.Message,
+        InvalidOperationException { Message: "RestoreSuspended" } => "RestoreSuspended",
         HttpRequestException h when h.StatusCode != null => "HTTP"+(int)h.StatusCode,
         HttpRequestException => "HttpUnavailable",
         FileNotFoundException or DirectoryNotFoundException => "SourceMissing",

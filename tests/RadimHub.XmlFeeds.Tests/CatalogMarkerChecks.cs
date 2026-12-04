@@ -441,6 +441,8 @@ internal static class CatalogMarkerChecks
             "pin writes: " + string.Join(" | ", pinWrites.Select(m => $"{m.File}:{m.Line} {m.Text}")));
         That(!Matches(@"PinExec\(").Any(m => !m.Text.Contains("GenerationPins", StringComparison.Ordinal) && m.File != "Catalog.cs"),
             "PinExec writes another table");
+        Only("restore state writes", @"(INSERT INTO|UPDATE|DELETE FROM) (RestoreSuspensions|GenerationProtections)\b",
+            ("CatalogRestoreState.cs", 4));
         Console.WriteLine($"  audited {files.Count} files, {pinWrites.Length} pin writes");
     }
 }

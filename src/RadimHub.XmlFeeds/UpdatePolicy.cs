@@ -86,7 +86,14 @@ public sealed partial class FeedCatalog
         INSERT INTO UpdateAttempts VALUES($p0,$p1,$p2,$p3,$p4,$p5) ON CONFLICT(id) DO UPDATE SET
         ended=excluded.ended,result=excluded.result,report=excluded.report
         """,a.Id.ToString(),a.Feed.ToString(),a.Started.ToString("O"),a.Ended?.ToString("O"),a.State.ToString(),Pack(a));
-    internal UpdateAttempt StoreAttempt(UpdateAttempt a)=>Use(s=>{SaveAttempt(s,a);return a;});
+    internal UpdateAttempt StoreAttempt(UpdateAttempt a)=>Use(s=>
+    {
+        // An incompatible mapping can publish a review without reaching Finish.
+        if(a.State==UpdateState.Review && IsSuspended(s,a.Feed))
+            a=a with {State=UpdateState.Failed,Diagnostic="RestoreSuspended"};
+        SaveAttempt(s,a);
+        return a;
+    });
     public IReadOnlyList<UpdateAttempt> UpdateHistory(Guid feed,int limit=50)
     {
         if(limit is <1 or >1000) throw new ArgumentOutOfRangeException(nameof(limit));
@@ -143,7 +150,7 @@ public sealed partial class FeedCatalog
         var a=Use(s=>ReadReview(s,attempt),false);
         if(a.Candidate is not Guid candidate || a.Difference!=Severity.Review || a.Compatible==false)
             throw new InvalidOperationException("IncompatibleCandidate");
-        var observed=ObserveGeneration(candidate);
+        var observed=ObserveUpdateGeneration(candidate);
         using var held=await new FeedAcquirer(this,worker).OpenSnapshotAsync(observed.Identity.Hash,cancellation);
         return Finish(a with {State=UpdateState.Current,Diagnostic="ReviewAccepted"},observed.Identity,cancellation,reviewed:true);
     }
@@ -161,6 +168,10 @@ public sealed partial class FeedCatalog
 
     internal UpdateAttempt Finish(UpdateAttempt a,GenerationIdentity? activate,CancellationToken ct,bool reviewed=false)=>Use(s=>{
         if (reviewed) _ = ReadReview(s, a.Id);
+        // The result of an update is never published for a suspended feed, even when it started before the suspension.
+        RequireActive(s,a.Feed);
+        var evidence=a.State==UpdateState.Unchanged?a.Previous:a.Candidate;
+        if(evidence is Guid generation && IsProtected(s,generation)) throw new InvalidOperationException("GenerationProtected");
         var state=Read(s,a.Feed);
         if(state.Revision!=a.Revision || state.LastSuccess?.AcquisitionId!=a.Acquisition ||
             !Equals(s.One("SELECT id FROM FeedGenerations WHERE feed=$p0 AND state='Active'",a.Feed.ToString()),a.Previous?.ToString()))

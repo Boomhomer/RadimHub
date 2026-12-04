@@ -126,7 +126,11 @@ public sealed partial class FeedCatalog
             row.IsDBNull(15) ? null : row.GetString(15));
 
     /// <summary>Publish a complete index profile to C1 history using the verified generation as the trust boundary.</summary>
-    public IndexObservation ObserveGeneration(Guid generation)=>Use(s=>
+    public IndexObservation ObserveGeneration(Guid generation)=>ObserveGeneration(generation,forUpdate:false);
+
+    internal IndexObservation ObserveUpdateGeneration(Guid generation)=>ObserveGeneration(generation,forUpdate:true);
+
+    private IndexObservation ObserveGeneration(Guid generation,bool forUpdate)=>Use(s=>
     {
         using var c=s.Command("""
             SELECT g,feed,acquisition,hash,revision,paths,algorithm FROM FeedGenerations
@@ -142,6 +146,11 @@ public sealed partial class FeedCatalog
         if(profileAlgorithm!=SchemaDiff.Algorithm) throw new InvalidDataException("ProfileAlgorithmMismatch");
         var count=r.GetInt32(5);
         r.Close();
+        if(forUpdate)
+        {
+            RequireActive(s,identity.FeedId);
+            if(IsProtected(s,generation)) throw new InvalidOperationException("GenerationProtected");
+        }
         if(count is <1 or >8192) throw new InvalidDataException("IndexIntegrity");
         var paths=s.Strings("SELECT stats FROM StructurePaths WHERE g=$p0 ORDER BY path LIMIT 8193",g)
             .Select(Decode<PathStatistics>).ToArray();
@@ -169,6 +178,9 @@ public sealed partial class FeedCatalog
     {
         if(!Equals(s.One("SELECT updateAttempt FROM FeedGenerations WHERE id=$p0",identity.GenerationId.ToString()) as string,attempt?.ToString()))
             throw new InvalidOperationException("UpdateAttemptRequired");
+        // SPB-07D.4.4.1: no activation for a suspended feed, and an invalidated (protected) generation never becomes current again.
+        RequireActive(s,identity.FeedId);
+        if(IsProtected(s,identity.GenerationId)) throw new InvalidOperationException("GenerationProtected");
         if(!reviewed && s.One("SELECT 1 FROM UpdateAttempts WHERE result='Review' AND json_extract(report,'$.Candidate')=$p0",identity.GenerationId.ToString())!=null)
             throw new InvalidOperationException("ReviewRequired");
         var current=Read(s,identity.FeedId).LastSuccess;
@@ -203,10 +215,16 @@ public sealed partial class FeedCatalog
     internal void ClearIndexRows(long generation,CancellationToken cancellation=default,Action<Session>? limitWrite=null,Action? onFirstBatchCommitted=null)
     {
         cancellation.ThrowIfCancellationRequested();
-        if (Use(s=>s.One("SELECT state FROM FeedGenerations WHERE g=$p0",generation),false) is not ("Failed" or "Canceled" or "Deleting"))
-            throw new InvalidOperationException("GenerationInUseOrMissing");
+        void RequireClearable(Session s)
+        {
+            if(s.One($"SELECT 1 FROM FeedGenerations f WHERE g=$p0 AND NOT ({NotProtected(s,"f.g")})",generation) is not null)
+                throw new InvalidOperationException("GenerationProtected");
+            if(s.One("SELECT state FROM FeedGenerations WHERE g=$p0",generation) is not ("Failed" or "Canceled" or "Deleting"))
+                throw new InvalidOperationException("GenerationInUseOrMissing");
+        }
         while(Use(s=>{
             cancellation.ThrowIfCancellationRequested();
+            RequireClearable(s);
             limitWrite?.Invoke(s);
             const string slice="SELECT ordinal FROM Records WHERE g=$p0 ORDER BY ordinal LIMIT 256";
             s.Exec($"""
@@ -236,7 +254,7 @@ public sealed partial class FeedCatalog
             cancellation.ThrowIfCancellationRequested();
             limitWrite?.Invoke(s);
             s.Exec("CREATE TEMP TABLE garbage(g,ordinal,PRIMARY KEY(g,ordinal)) WITHOUT ROWID");
-            s.Exec("INSERT INTO garbage SELECT g,ordinal FROM UnusedBodies LIMIT 64");
+            s.Exec($"INSERT INTO garbage SELECT b.g,b.ordinal FROM UnusedBodies b WHERE {NotProtected(s,"b.g")} LIMIT 64");
             if(Equals(s.One("SELECT changes()"),0L)) return false;
             s.Exec("DELETE FROM UnusedBodies WHERE (g,ordinal) IN garbage");
             s.Exec("DELETE FROM garbage WHERE EXISTS(SELECT 1 FROM Records r WHERE r.bodyG=garbage.g AND r.bodyOrdinal=garbage.ordinal)");
@@ -254,6 +272,7 @@ public sealed partial class FeedCatalog
         })) {}
         Use(s=>{
             cancellation.ThrowIfCancellationRequested();
+            RequireClearable(s);
             limitWrite?.Invoke(s);
             s.Exec("DELETE FROM GenerationOrigins WHERE g=$p0",generation);
             s.Exec("DELETE FROM GenerationValueOverflow WHERE g=$p0 AND EXISTS(SELECT 1 FROM FeedGenerations WHERE g=$p0 AND state='Deleting')",generation);
@@ -284,16 +303,22 @@ public sealed partial class FeedCatalog
         Use(s=>{
             limitWrite?.Invoke(s);
             s.PinExec("DELETE FROM GenerationPins WHERE expires<=unixepoch()");
-            s.Exec("""
-                UPDATE FeedGenerations SET state='Failed',owner=NULL,diagnostic='Interrupted',completed=$p0
-                WHERE state='Building' AND owner IS NOT NULL
+            s.Exec($"""
+                UPDATE FeedGenerations AS f SET state='Failed',owner=NULL,diagnostic='Interrupted',completed=$p0
+                WHERE state='Building' AND owner IS NOT NULL AND {NotProtected(s,"f.g")}
                 """,DateTimeOffset.UtcNow.ToString("O"));
             return true;
         });
-        while (Use(s=>s.One("""
-            SELECT g FROM FeedGenerations f WHERE state='Deleting' OR
-            (state IN ('Failed','Canceled') AND EXISTS(SELECT 1 FROM StructurePaths p WHERE p.g=f.g)) LIMIT 1
-            """),false) is long g) ClearIndexRows(g,cancellation,limitWrite);
+        while (Use(s=>s.One($"""
+            SELECT g FROM FeedGenerations f WHERE (state='Deleting' OR
+            (state IN ('Failed','Canceled') AND EXISTS(SELECT 1 FROM StructurePaths p WHERE p.g=f.g)))
+            AND {NotProtected(s,"f.g")} LIMIT 1
+            """),false) is long g)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            try {ClearIndexRows(g,cancellation,limitWrite);}
+            catch(InvalidOperationException e) when(e.Message=="GenerationProtected") {}
+        }
     }
     public void DeleteGeneration(Guid generation)
     {
@@ -308,8 +333,9 @@ public sealed partial class FeedCatalog
             cancellation.ThrowIfCancellationRequested();
             limitWrite?.Invoke(s);
             s.PinExec("DELETE FROM GenerationPins WHERE expires<=unixepoch()");
-            var key=s.One("""
+            var key=s.One($"""
                 SELECT g FROM FeedGenerations f WHERE id=$p0 AND state IN ('Retired','Ready','Failed','Canceled')
+                AND {NotProtected(s,"f.g")} AND {NotSuspended(s,"f.feed")}
                 AND NOT EXISTS(SELECT 1 FROM GenerationPins p WHERE p.g=f.g)
                 AND NOT EXISTS(SELECT 1 FROM UpdateAttempts a WHERE a.feed=f.feed AND (a.result='Running' OR (a.result='Review' AND json_extract(a.report,'$.Candidate')=f.id
                     AND EXISTS(SELECT 1 FROM Feeds q WHERE q.id=f.feed AND q.revision=json_extract(a.report,'$.Revision')

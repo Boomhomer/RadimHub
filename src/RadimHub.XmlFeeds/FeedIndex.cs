@@ -32,6 +32,8 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
         deadline.CancelAfter(budgets.Total);
         var ct=deadline.Token;
         ct.ThrowIfCancellationRequested();
+        // SPB-07D.4.4.1: a suspended feed gets no new generation; the Ready transition checks again.
+        if(catalog.IsFeedSuspended(feed)) throw new InvalidOperationException("RestoreSuspended");
         var acquisition=catalog.Load(feed).LastSuccess??throw new InvalidOperationException("NoSnapshot");
         var revision=definition.RevisionId is Guid id?catalog.LoadRevision(id):null;
         if ((definition.Mode==IndexMode.Semantic)!=(revision!=null) || revision!=null &&
@@ -51,7 +53,9 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
         using var lease=catalog.IndexWriterLock();
         var meter=new DiskMeter(catalog.Root,budgets);
         catalog.RecoverIndexUnderLock(ct,meter.LimitTransaction);
-        long basis=catalog.Use(s=>reuseGeneration==null?0L:s.One("""
+        // An invalidated (protected) generation is never a reuse basis.
+        long basis=catalog.Use(s=>reuseGeneration==null?0L:FeedCatalog.IsProtected(s,reuseGeneration.Value)?
+            throw new InvalidOperationException("BaseChanged"):s.One("""
             SELECT g FROM FeedGenerations WHERE feed=$p0 AND id=$p1 AND state='Active' AND algorithm=2 AND definition=$p2
             """,feed.ToString(),reuseGeneration.ToString(),FeedCatalog.Pack(definition)) as long? ?? throw new InvalidOperationException("BaseChanged"),false);
         long usedBefore=catalog.Use(UsedPagesBytes,false);
@@ -67,6 +71,9 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
         string owner=Guid.NewGuid().ToString();
         long g=catalog.Use(s=>{
             meter.LimitTransaction(s);
+            FeedCatalog.RequireActive(s,feed);
+            if(basis!=0 && FeedCatalog.IsProtected(s,reuseGeneration!.Value))
+                throw new InvalidOperationException("BaseChanged");
             s.Exec("""
                 INSERT INTO FeedGenerations(id,feed,acquisition,hash,revision,mode,algorithm,budgets,definition,trigram,state,owner,created,updateAttempt)
                 VALUES($p0,$p1,$p2,$p3,$p4,$p5,2,$p6,$p7,$p8,'Building',$p9,$p10,$p11)
@@ -85,6 +92,9 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
                 throw new InvalidDataException("SnapshotMismatch");
             var metrics=catalog.Use(s=>{
                 meter.LimitTransaction(s);
+                FeedCatalog.RequireActive(s,feed);
+                if(basis!=0 && FeedCatalog.IsProtected(s,reuseGeneration!.Value))
+                    throw new InvalidOperationException("BaseChanged");
                 s.Exec("INSERT INTO GenerationOrigins SELECT DISTINCT g,bodyG FROM Records WHERE g=$p0",g);
                 if (!Equals(s.One("SELECT count(*) FROM Records WHERE g=$p0",g),end.Records) ||
                     !writer.VerifyPostings(s,writer.WrittenValues) ||

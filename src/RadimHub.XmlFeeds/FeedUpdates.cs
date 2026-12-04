@@ -30,6 +30,8 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
             var token=timeout.Token;
             if(operation==UpdateOperation.Automatic && (!policy.Automatic || !state.Definition.Enabled))
                 throw new InvalidOperationException("AutomaticDisabled");
+            // Every operation of a suspended feed is refused; the publishing transactions check it again (SPB-07D.4.4.1).
+            if(catalog.IsFeedSuspended(feed)) throw new InvalidOperationException("RestoreSuspended");
             long ExternalBytes()=>new[]{"snapshots","staging"}.Sum(name=>new DirectoryInfo(Paths.DirectoryUnder(catalog.Root,name))
                 .EnumerateFiles("*",new EnumerationOptions{RecurseSubdirectories=true,AttributesToSkip=FileAttributes.ReparsePoint,IgnoreInaccessible=false}).Sum(f=>f.Length));
             long StagingBudget(Source source)
@@ -67,8 +69,10 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
             a=a with {Mapping=revision?.RevisionId};
             var definition=FeedIndex.Normalize(policy.Definition,revision);
             phase=UpdateFailurePhase.Index;
-            bool compatible=active is {} b && b.Valid && b.Algorithm is 1 or 2 &&
-                FeedCatalog.Pack(FeedIndex.Normalize(b.Definition,revision))==FeedCatalog.Pack(definition);
+            // A protected (invalidated) generation is never the current state of the new configuration nor a reuse basis.
+            bool usableActive=active is {} b && b.Valid && !catalog.IsGenerationProtected(b.Identity.GenerationId);
+            bool compatible=usableActive && active!.Value.Algorithm is 1 or 2 &&
+                FeedCatalog.Pack(FeedIndex.Normalize(active.Value.Definition,revision))==FeedCatalog.Pack(definition);
             bool same=compatible && active!.Value.Identity.Hash==receipt.Hash;
             if(operation==UpdateOperation.Check && !same)
                 return catalog.Finish(a with {State=UpdateState.PendingIndex},null,token);
@@ -77,7 +81,7 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
                 using(var verified=await acquirer.OpenSnapshotAsync(receipt.Hash,token))
                 {
                     phase=UpdateFailurePhase.Analysis;
-                    var profile=catalog.ObserveGeneration(active!.Value.Identity.GenerationId);
+                    var profile=catalog.ObserveUpdateGeneration(active!.Value.Identity.GenerationId);
                     var warnings=catalog.ReadValueOverflow(active.Value.Identity.GenerationId);
                     a=catalog.Finish(a with {State=UpdateState.Unchanged,Strategy=UpdateStrategy.Skip,Profile=profile.Profile.Id,
                         Compatible=profile.Compatibility?.Compatible,Overflow=warnings.Count==0?null:warnings.ToArray()},null,token);
@@ -105,7 +109,7 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
                     Stage("Analysis");
                     var profiled=await new FeedMapping(catalog,worker,new(){XmlBytes=budget.InputBytes,InputBytes=budget.InputBytes,
                         WorkerMiB=budget.WorkerMiB,WorkerTime=budget.Total,Total=budget.Total})
-                        .ProfileSnapshotAsync(feed,receipt.AcquisitionId.Value,token).ConfigureAwait(false);
+                        .ProfileUpdateSnapshotAsync(feed,receipt.AcquisitionId.Value,token).ConfigureAwait(false);
                     a=a with {Profile=profiled.Id};
                 }
                 catch(Exception profiling) {error.Data["StructureObservation"]=Reason(profiling);}
@@ -118,9 +122,9 @@ internal sealed class UpdateRunner(FeedCatalog catalog,WorkerClient worker)
             Stage("Analysis");
             phase=UpdateFailurePhase.Analysis;
             clock.Restart();
-            var observation=catalog.ObserveGeneration(built.Identity.GenerationId);
-            var comparison=initial is Guid before && active?.Valid==true?SchemaDiff.Compare(
-                catalog.ObserveGeneration(before).Profile,observation.Profile,revision):null;
+            var observation=catalog.ObserveUpdateGeneration(built.Identity.GenerationId);
+            var comparison=initial is Guid before && usableActive && !catalog.IsGenerationProtected(before)?SchemaDiff.Compare(
+                catalog.ObserveUpdateGeneration(before).Profile,observation.Profile,revision):null;
             var severity=comparison?.Changes.Select(x=>x.Severity).Concat(observation.Compatibility?.Issues.Select(i=>i.Severity)??[])
                 .DefaultIfEmpty(Severity.Information).Max()??observation.Compatibility?.Issues.Select(i=>i.Severity).DefaultIfEmpty().Max();
             a=a with {Profile=observation.Profile.Id,Difference=severity,Compatible=observation.Compatibility?.Compatible,

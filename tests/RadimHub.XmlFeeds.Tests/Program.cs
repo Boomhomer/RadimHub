@@ -122,6 +122,7 @@ var worker = new WorkerClient(Path.GetFullPath(args[1]));
 try
 {
     if(args[0]=="d42") await CatalogMarkerChecks.Run(dir,worker);
+    else if(args[0]=="d441") await CatalogRestoreStateChecks.Run(dir,worker);
     else if(args[0]=="workflow-mapping") await WorkflowMappingChecks.Run(dir,worker);
     else if(args[0]=="v6a") await ValueLengthChecks.Run(dir,worker);
     else if(args[0]=="v6b-policy") OverflowChecks.Policy(dir);

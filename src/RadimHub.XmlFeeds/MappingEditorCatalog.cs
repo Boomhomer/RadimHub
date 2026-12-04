@@ -87,8 +87,9 @@ public sealed partial class FeedCatalog
 
     public StructureSnapshot ReadMappingStructure(Guid id) => Use(s => PublicSnapshot(Snapshot(s, id)), false);
 
-    internal StructureSnapshot ObserveCachedMappingStructure(Guid feed,FeedAcquisitionEntry receipt,Guid profile)=>Use(s=>
+    internal StructureSnapshot ObserveCachedMappingStructure(Guid feed,FeedAcquisitionEntry receipt,Guid profile,bool forUpdate)=>Use(s=>
     {
+        if(forUpdate) RequireActive(s,feed);
         var stored=Snapshot(s,profile);
         Policy.Check(stored.FeedId==feed && stored.Hash==receipt.Hash && stored.Algorithm==SchemaDiff.Algorithm);
         ObserveAcquisition(s,receipt.Id,stored,null);
@@ -111,8 +112,9 @@ public sealed partial class FeedCatalog
         }, false);
     }
 
-    internal StructureSnapshot RecordMappingStructure(Guid feed, FeedAcquisitionEntry receipt, MappingResult result) => Use(s =>
+    internal StructureSnapshot RecordMappingStructure(Guid feed, FeedAcquisitionEntry receipt, MappingResult result, bool forUpdate) => Use(s =>
     {
+        if(forUpdate) RequireActive(s,feed);
         Policy.Check(receipt.Hash == result.Footer.Hash);
         StoreValueLengths(s, receipt.Hash, result.ValueLengths);
         return PublicSnapshot(ObserveVerified(s, feed, receipt.Id, receipt.Hash, result.Structure, null));
@@ -184,6 +186,10 @@ public sealed partial class FeedCatalog
     {
         var draft = Revision(s, revision);
         if (draft.Confirmed != null) throw new InvalidOperationException("MappingConfirmed");
+        // A revision waiting for its local confirmation or verification after a restore is kept (SPB-07D.4.4.1).
+        if (HasSuspension(s, revision, RestoreSuspensionKind.RevisionConfirmation) ||
+            HasSuspension(s, revision, RestoreSuspensionKind.EvidenceVerification))
+            throw new InvalidOperationException("RestoreSuspended");
         s.Exec("DELETE FROM MappingRevisions WHERE id=$p0", revision.ToString());
         s.Exec("DELETE FROM MappingProfiles WHERE id=$p0 AND NOT EXISTS(SELECT 1 FROM MappingRevisions WHERE profile=$p0)",
             draft.ProfileId.ToString());

@@ -109,6 +109,7 @@ public sealed class UpdateScheduler : IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(stop.IsCancellationRequested,this);
             var feeds=Catalog.Select(scope.Feeds,scope.Groups,scope.All);
+            if(operation==UpdateOperation.Automatic) feeds=feeds.Where(f=>!Catalog.IsFeedSuspended(f)).ToArray();
             int additions=feeds.Count(f=>Find(f,operation)==null);
             if(additions+queue.Count>QueueLimit) throw new InvalidOperationException("QueueFull");
             if(additions>0 && new DriveInfo(Path.GetPathRoot(Catalog.Root)!).AvailableFreeSpace<UpdateRunner.AuditReserveBytes)
@@ -268,7 +269,7 @@ public sealed class UpdateScheduler : IAsyncDisposable
                 lock(gate)
                 {
                     retry=!job.Cancel.IsCancellationRequested && !stop.IsCancellationRequested && job.Retries<policy.Retries &&
-                        queue.Count<QueueLimit && (job.Operation!=UpdateOperation.Automatic || policy.Automatic) &&
+                        queue.Count<QueueLimit && (job.Operation!=UpdateOperation.Automatic || policy.Automatic && !Catalog.IsFeedSuspended(job.Feed)) &&
                         (report.State==UpdateState.Unavailable || report.Diagnostic=="WriterBusy");
                     var earliest=DateTimeOffset.UtcNow.AddSeconds(policy.MinimumSeconds);
                     foreach(var pending in queue.Where(j=>j.Feed==job.Feed && j.Operation==UpdateOperation.Automatic))
@@ -329,7 +330,8 @@ public sealed class UpdateScheduler : IAsyncDisposable
         {
             if(stop.IsCancellationRequested) return;
             var policy=Catalog.GetUpdatePolicy(feed);
-            if(!policy.Automatic) continue;
+            // A restore suspension (SPB-07D.4.4.1) stops every automatic start: no watcher, interval or opening run.
+            if(!policy.Automatic || Catalog.IsFeedSuspended(feed)) continue;
             var state=Catalog.Load(feed);
             if(!state.Definition.Enabled) continue;
             foreach(var src in state.Definition.Sources.Where(s=>!s.ApprovalRequired && s.Kind!=SourceKind.Http && !Paths.Network(s.Location)))
