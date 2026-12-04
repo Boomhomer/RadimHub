@@ -1527,6 +1527,119 @@ Audit prošel aktuální kód (`43998a0`): volání `Use`, `OpenIndexSession`, `
 5. **Přechodné chyby při zotavení.** Doporučuji, aby zotavení ukládalo `Blocked` jen při prokázané neshodě. Přechodná nedostupnost ponechá `pending`, zápisy dál blokuje a nabídne opakování. Dnes každá výjimka během zotavení zapíše `Blocked` natrvalo.
 6. **Workspace přes `DocumentFile`.** Schválit změnu ukládání workspace v D4.5, která uzavře okno mezi kontrolou a publikací.
 
+#### Schválená rozhodnutí po D4.1
+
+Uživatel 4. 12. 2026 schválil a uzavřel D4.1 na `11a0841` a potvrdil rozhodnutí 1–6:
+
+1. Zůstává výhradní `restore.lock` s omezeným čekáním. Model se sdíleným a výhradním zámkem se nezavádí.
+2. Pořadí zámků je: přijetí zápisu → koordinační zámky modulu → globální brána → zámek dokumentu nebo SQLite transakce. Pod globální bránou se koordinační zámky získávají výhradně bez čekání.
+3. Piny generací nezvyšují transakční značku, ale globální brána je chrání dál. Primárním mechanismem je společný commit a audit všech zapisujících cest. Triggery se mohou doplnit po vyhodnocení jejich přínosu a režie.
+4. Katalog se migruje na v15 při otevření modulu s ověřenou ochrannou kopií. Nové verze komponent se vyřeší při vydání.
+5. Přechodná nedostupnost při zotavení nesmí automaticky vést k trvalému `Blocked`. Zůstane `pending`, další zápisy zůstanou blokované a bude možný bezpečný opakovaný pokus. Prokázaná neshoda nebo stav, jehož konzistenci nelze bezpečně ověřit, dál zabrání obnově i běžným zápisům. Podrobnosti implementuje D4.6.
+6. Workspace přejde na `DocumentFile` v D4.5.
+
+Diagnostické artefakty D3 a D4.1 zatím zůstávají. ESET se eviduje jako pravděpodobný, nikoli prokázaný původce vnějšího zásahu.
+
+#### Schválený rozsah SPB-07D.4.2
+
+Výchozí commit je `11a0841` na větvi `feature/settings-profiles-backup`. Cílem je bezpečný transakční základ pro skutečnou obnovu katalogu.
+
+- **Rozsah.**
+  - Schéma katalogu v15 s transakční značkou (`sequence`, `operation`).
+  - Společný commit pro všechny relevantní zapisující transakce. Značka se mění ve stejné transakci jako data, včetně přímých cest mimo `Catalog.Use`, zejména dávkových zápisů indexu. Piny generací značku nemění.
+  - Ověřovací otevření katalogu oddělené od zapisující inicializace.
+  - Revize katalogu se schématem, obsahovým otiskem a transakční značkou. Kontrakt pro výpočet `ExpectedRevision` budoucí aplikace obnovy.
+- **Migrace.**
+  - Migrace v14 → v15 probíhá pod schválenou bránou a po vytvoření ověřené konzistentní SQLite kopie.
+  - Hlídá se integrita, cizí klíče, kapacita, WAL a bezpečné chování při přerušení. Minimální mechanismus ochranné kopie je znovupoužitelný základ D4.3.
+  - Po neúspěšné migraci katalog nesmí zůstat částečně převedený.
+  - Starší sestavení katalog v15 odmítne bez zápisu. Read-only export a plánování rozlišují v14 a v15.
+- **Ověření.**
+  - Migrace existujícího katalogu s reálnými daty a inicializace nového katalogu.
+  - Ochranná kopie a její ověření. Odmítnutí migrace při nedostatečné kapacitě nebo neplatné kopii.
+  - Změna značky při relevantním zápisu, i při zápisu stejného logického obsahu. Neměnná značka při obnovování pinů.
+  - Atomická vazba značky a dat při rollbacku transakce. Zneplatnění náhledu po relevantním zápisu.
+  - Audit všech `BeginTransaction` a přímých zapisujících cest. Zachování exportu a plánovací vrstvy D3.
+  - Release build, cílené nové testy a relevantní regrese XML exportu, obnovy a katalogu.
+- **Hranice.**
+  - D4.2 neimplementuje skutečnou aplikaci obnovy ani produkční aktivaci. Předčasné zavedení v15 do běžného vydání není povolené.
+  - Po dokončení se aktualizuje dokumentace a stav předání. Následuje samostatný commit SPB-07D.4.2 a push do pracovní větve. D4.3 začne po společném review.
+  - `main`, verze komponent a `artifacts/current/` se nemění.
+
+#### Implementace SPB-07D.4.2
+
+Změny jsou v knihovně katalogu a v revizích modulu. Produkční volající zatím migraci nespouští. [Katalog](../src/RadimHub.XmlFeeds/Catalog.cs) · [Značka, migrace a kopie](../src/RadimHub.XmlFeeds/CatalogMarker.cs) · [Revize](../src/Modules/XmlFeedExplorer/XmlRestorePlan.cs) · [Testy D4.2](../tests/RadimHub.XmlFeeds.Tests/CatalogMarkerChecks.cs)
+
+1. **Schéma v15 a značka.**
+   - Tabulka `CatalogMarker` má jediný řádek `id=1` se sloupci `sequence ≥ 1` a `operation` (GUID ve formátu `N` nebo `NULL`). Její definice je pevná.
+   - Katalog v15 bez tabulky značky se odmítne jako `UnknownCatalog`. Jiná definice, jiný počet řádků nebo neplatná operace se odmítnou jako `DamagedCatalog`.
+   - Dosavadní testy, které nastaví `user_version=15` bez značky jako neznámou verzi (`Checks`, `HistoryHardening`, `InvalidStores`), proto platí beze změny.
+2. **Společný commit.**
+   - `Session.Begin` si zapamatuje schéma a `total_changes()` na začátku transakce.
+   - `Session.Commit` na v15 zvýší značku ve stejné transakci, pokud transakce změnila jiné řádky než piny nebo nese identifikovanou operaci. Prázdná operace bez změněného řádku se tak také projeví.
+   - Používají ho `Use`, nový `Use(operation)`, `BatchWriter.Write` (každá dávka indexu), `RenewCore`, zapisující inicializace, migrace i čtecí transakce.
+   - Všech osm zápisů `GenerationPins` (otevření, obnova a uvolnění lease, mazání prošlých pinů) jde přes `Session.PinExec` a do počtu změn se nezapočítává.
+   - Zápis stejného logického obsahu (upsert nebo `UPDATE` se stejnými hodnotami) značku mění. Čtení a zápis bez zasaženého řádku ji nemění.
+   - Když zvýšení značky selže (například chybí řádek), vrátí se celá transakce včetně dat.
+   - `Use(operation)` na v14 odmítne (`CatalogMarkerUnavailable`).
+3. **Ověřovací a zapisující otevření.**
+   - Konstruktor nejdřív v odložené transakci přečte identitu.
+   - Katalog v podporovaném aktuálním schématu (v14, nebo v15 s platnou značkou) se jen ověří v odložené transakci (`quick_check` a FK) a nic se nezapíše. `journal_mode=WAL` se nastaví jen tehdy, když chybí. Ověření tedy proběhne i vedle jiného otevřeného zapisovatele.
+   - Nový nebo starší katalog projde zapisující inicializací v `BEGIN IMMEDIATE` jako dosud.
+   - `FeedCatalog.Verify` nikdy nezapisuje a katalog, který vyžaduje inicializaci, odmítne (`CatalogMigrationRequired`). Používá ho opakované ověření v plánovači (`verifyAgain`).
+4. **Aktivace v15.**
+   - Migrace proběhne jen s interní volbou `CatalogUpgrade`, která nese vstup do brány zapisovatelů a adresář ochranných kopií.
+   - Bez ní zůstává produkční chování beze změny: nový katalog vzniká jako v14 a v14 se nemigruje.
+   - Produkční volající volbu nepředává, takže se v15 do běžného vydání nedostane.
+   - S volbou vzniká nový katalog rovnou jako v15 se značkou `(1, null)`, bez kopie a pod bránou.
+   - Testy `RadimHub.Tests` potřebují interní API, proto knihovna katalogu nově zpřístupňuje interní typy i tomuto testovacímu sestavení (`InternalsVisibleTo`).
+5. **Migrace v14 → v15.** Proběhne v jediné transakci v tomto pořadí:
+   1. Volající drží koordinační zámky modulu (v produkci `updates.lock`).
+   2. `EnterWriter` vstoupí do brány zapisovatelů.
+   3. `BEGIN IMMEDIATE`.
+   4. Znovu se ověří identita. Katalog, který mezitím převedl jiný proces na v15, se jen ověří.
+   5. Kontrola WAL (`WalUnavailable`), `quick_check` a FK zdroje.
+   6. Ochranná kopie.
+   7. Vytvoření značky a `user_version=15`.
+   8. Znovu `quick_check`, FK a značka `(1, null)`.
+   9. COMMIT.
+
+   Výsledky selhání:
+   - Selhání před COMMIT vrátí transakci, takže zůstane nedotčená v14, a kopii smaže.
+   - Selže-li samotný COMMIT, kopie zůstane, protože commit mohl dopadnout.
+   - Pád procesu před COMMIT zanechá v14 a ověřenou osiřelou kopii. Pád po COMMIT zanechá úplnou v15.
+6. **Ochranná kopie (`CatalogCopy`, znovupoužitelný základ D4.3).**
+   - Kopii čte druhé, jen pro čtení otevřené spojení přes `BackupDatabase`, zatímco migrace drží zápisový zámek. Ve WAL je kopie přesně ten potvrzený stav, který vidí transakce, a nikdo mezitím nezapíše.
+   - Před zápisem se ověří volné místo na svazku cíle: velikost DB + max(10 %, 16 MiB) (`CatalogCopy.Required`). Zdroj volného místa lze v testu podvrhnout.
+   - Soubor `feed.v14.{UTC}.{guid}.db` vzniká přes `CreateNew` se `synchronous=FULL` a přepne se na `journal_mode=DELETE`, aby nezávisel na `-wal`.
+   - Ověření kopie probíhá jen pro čtení: `application_id`, `user_version`, režim žurnálu, `page_count`, úplný `integrity_check`, FK a obsahový otisk shodný se zdrojem.
+   - Neplatná kopie se smaže a migrace selže s `CatalogCopyInvalid`.
+7. **Revize a obsahový otisk.**
+   - `FeedCatalog.ContentHash` je přesunutý z modulu se stejnou serializací, takže stamp v14 se nezměnil.
+   - `ReadBackupSnapshot` přijme v14 i v15 a značku v15 čte ve stejné transakci. Pole `CatalogSchema` a `Marker` nejsou součástí projekce.
+   - v15 bez značky odmítne jako `XmlBackupCatalogVersion`, poškozenou značku jako `XmlBackupCatalogIntegrity`.
+   - Stamp v14 je `xml-catalog-v14:{obsah}`, stamp v15 `xml-catalog-v15:{sequence}:{operation|-}:{obsah}` (nejvýše asi 135 znaků).
+   - Export ani plánování se mezi v14 a v15 neliší. Revize je ale odliší, takže náhled spočítaný nad v14 migrace zneplatní.
+8. **Kontrakt `ExpectedRevision`.**
+   - `XmlRestoreRevisions.ExpectedCatalog(original, target, operationId)`: aplikace v D4.4 ověří `Original` a zapíše celou cílovou projekci v jediné transakci `Use(operationId)`.
+   - Značka tak vzroste právě o jedna a ponese operaci. Obsahový otisk se počítá z projekce výsledných dat, nikoli ze značky.
+   - Pro původní katalog v14 kontrakt odmítne (`XmlRestoreCatalogMarkerRequired`), protože před aplikací musí proběhnout migrace.
+   - `XmlRestoreTarget.ExpectedRevision` dál odmítá až do D4.4.
+9. **Audit zapisujících cest.** Statický krok testu `d42` prochází zdroje knihovny katalogu a vyžaduje:
+   - `BeginTransaction` jen v `Session.Begin` a v `AnalyticalStore`. `AnalyticalStore` je soukromá pomocná DB ve `staging/analysis`, ne katalog.
+   - Přímé `Commit` a přiřazení `Tx` jen v `Session` a `AnalyticalStore`.
+   - Uzavřený výčet míst, kde vznikají relace a spojení (`new Session`, `OpenIndexSession`, `new SqliteConnection`).
+   - Všech osm zápisů pinů přes `PinExec`, a `PinExec` nezapisuje do jiné tabulky.
+
+   Prověřená místa vzniku spojení:
+   - `Use` a `Use(operation)` pro všechny doménové zápisy;
+   - `BatchWriter.Write`;
+   - `RenewCore`, který mění jen piny;
+   - čtecí transakce hledání, odložená a bez zápisu;
+   - spojení jen pro čtení v `ReadBackupSnapshot` a při ověření kopie;
+   - konstruktor;
+   - kontrolní bod WAL v údržbě, který nemění data.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -1561,7 +1674,47 @@ Audit prošel aktuální kód (`43998a0`): volání `Use`, `OpenIndexSession`, `
 ## Stav předání
 
 - **Dokončeno:** SPB-01 až SPB-07B prošly příslušným review, SPB-07B uživatel uzavřel 2. 12. 2026. SPB-07C C1 (datová vrstva, typovaný profil a migrace Image Converteru) je implementovaný a ověřený. C2 (reentrantní brána, dokončení přerušené inicializace, ochrana cest a profily v modulu) prošel review 3. 12. 2026. C3.1 (opravy po review C2) je implementovaný a ověřený. C3.2 (záloha a obnova Image Converteru, zmrazení modulu, ochrana před zastaralým zápisem) a C3.3 (sdílené služby, registrace v `HubComponents`, centrální správa profilů v produkci) jsou implementované a ověřené. Tím jsou splněné všechny body zadání C3.
-- **Rozpracováno a zbývá:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. D3.1 je hotový. Uživatel uzavřel D3.2 a D3.2.1 na `dd52533`, D3.3 na `7921432`, D3.4 na `56e1879` a D3.5 na `3b23721`. D3.6 i celou plánovací vrstvu D3 uzavřel 4. 12. 2026 na `43998a0`. D4.1 (diagnostika, audit zapisujících cest, kontrakt zamykání a příprava D4.2–D4.7) je implementovaná a ověřená a čeká na review. D4.2 začne po něm a po rozhodnutích v části „Rozhodnutí před D4.2“. Zbývají D4.2–D4.7, D5 a SPB-07E.
+- **Rozpracováno a zbývá:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. D3.1 je hotový. Uživatel uzavřel D3.2 a D3.2.1 na `dd52533`, D3.3 na `7921432`, D3.4 na `56e1879` a D3.5 na `3b23721`. D3.6 i celou plánovací vrstvu D3 uzavřel 4. 12. 2026 na `43998a0` a D4.1 téhož dne na `11a0841` s potvrzením rozhodnutí 1–6. D4.2 (schéma v15, transakční značka, společný commit, ověřovací otevření, migrace s ochrannou kopií, revize a kontrakt `ExpectedRevision`) je implementovaná a ověřená a čeká na společné review. D4.3 začne po něm. Zbývají D4.3–D4.7, D5 a SPB-07E.
+- **Doporučený další krok:** review D4.2. Pak D4.3: `Preflight` a kapacita všech svazků, `CreateRecoveryCopy` a `VerifyRecoveryCopy` nad `CatalogCopy`, soukromé úložiště kopií a jejich retence, včetně osiřelých kopií z přerušené migrace.
+- **Ověření D4.2.** Release build celého řešení `RadimHub.slnx` v uzamčeném režimu prošel bez chyb a varování. Výsledky jsou nově naměřené.
+  - Nová kontrola `RadimHub.XmlFeeds.Tests d42` prošla 13/13 kroků:
+    - nový katalog bez volby zůstává v14, s volbou vzniká v15 pod bránou;
+    - migrace katalogu v14 se skutečnými daty (skupina, dva feedy, akvizice, aktivní strukturální index): pořadí brána → kopie → migrace → COMMIT → uvolnění brány, zápis jiného spojení během kopie zablokovaný, beze změny obsahového otisku i exportu s historií; ochranná kopie ve stavu v14 v režimu `delete` se stejným počtem stránek, `integrity_check` a otiskem; opakované otevření nic nemigruje;
+    - značka: zápis stejného obsahu ji zvýší, čtení a zápis bez zasaženého řádku ne, identifikovaná operace se zapíše a další běžný zápis ji vynuluje;
+    - rollback zachová značku i data; chybějící řádek značky vrátí i data;
+    - dávky indexu zvyšují značku právě jednou za dávku. Rozdíl dvou sestavení s `BatchRecords` 1 a 2048 se shoduje s rozdílem počtu dávek;
+    - otevření, obnova (`Renew`, `TryRenew`) a uvolnění lease pinů značku nemění;
+    - odmítnutí kapacity přesně na hranici `Required − 1`, migrace s `Required` projde;
+    - odmítnutí neplatné kopie (změněný obsah, `user_version`, poškozená stránka) s nedotčenou v14 a smazanou kopií;
+    - odmítnutí katalogu mimo WAL a porušení FK bez zápisu;
+    - přerušení výjimkou po kopii a po migraci; skutečné zabití procesu před COMMIT (v14, ověřená osiřelá kopie) a po COMMIT (úplná v15);
+    - odmítnutí v15 bez značky, s poškozenou značkou a v16 konstruktorem, migrací, `Verify` i čtením exportu, se shodnými bajty DB a bez WAL;
+    - skutečné starší sestavení z `artifacts/current` (`RadimHub.XmlFeeds` 0.3.0.0, načtené v odděleném `AssemblyLoadContext`) otevře v14 a v15 odmítne `UnknownCatalog` bez zápisu;
+    - ověřovací otevření nezapisuje, proběhne vedle otevřené zápisové transakce jiného spojení a starší schéma odmítne;
+    - statický audit 69 zdrojových souborů a 8 zápisů pinů.
+  - Dvě mutace testy zachytily: počítání změn pinů do značky a vynechání porovnání obsahu kopie. Soubory se poté bajtově obnovily, což ověřily kontrolní součty.
+  - `RadimHub.Tests --settings-xml-restore` prošel 53/53. Z toho jsou dva nové testy D4.2: revize v15 (`xml-catalog-v15:1:-:` se stejným obsahovým otiskem jako v14), shodný export, payload i plán nad v15, zneplatnění potvrzení koordinátorem po zápisu stejného obsahu a kontrakt `ExpectedCatalog`. Zbylých 51 testů D3 je regrese plánovací vrstvy a revizí.
+  - `RadimHub.Tests --settings-xml-export` prošel 12/12 jako regrese změněného čtení katalogu.
+  - Regrese katalogu v `RadimHub.XmlFeeds.Tests`, které procházejí změněným otevřením, commitem, dávkami indexu a piny:
+    - `c1` 5/5 (včetně rollbacku DDL migrace a neznámé verze);
+    - `d1` 2/2;
+    - `updates` 4/4 (plánovač včetně ověření `verifyAgain`);
+    - `index` 6/6 věcných kroků (aktivace, piny starého čtenáře, migrace 4 → 5, pád po commitnuté dávce, skutečné `SQLITE_FULL`, zrušení během zápisu, preflight);
+    - `check` 7/7 kroků až po krok limitů workeru (včetně odmítnutí neznámého schématu).
+    - `c1`, `check` a `d42` se po poslední opravě chybové cesty inicializace spustily znovu. `d1` a `updates` proběhly těsně před ní; oprava mění jen větev výjimky během zapisující inicializace, kterou tyto sady nevyvolávají.
+  - **Známé nesouvisející selhání.** Kroky s podvrženým workerem (`check`: „Worker memory ceiling, watchdog…“, `index`: `Protocol`) končí `EndOfStreamException`. Testovací exe spuštěné jako worker hlásí „the default install location cannot be obtained“. `WorkerClient` worker spouští s vyčištěným prostředím a .NET je na tomto počítači nainstalovaný jen uživatelsky (`%LOCALAPPDATA%\Microsoft\dotnet`) bez registrace v registru, takže framework-dependent proces runtime nenajde. Stejně selhává z Git Bash i PowerShellu. `WorkerClient`, `IndexWorker` ani fixture se v D4.2 nezměnily. Index se proto spustil ještě jednou s dočasně vynechaným krokem `Protocol` a soubor se pak bajtově obnovil.
+  - Neprovedené testy:
+    - `RadimHub.Restore.Tests`, Kalendář, profily a zálohy, protože se `src/RadimHub.Restore` ani úložiště dokumentů nemění;
+    - ostatní sady `RadimHub.XmlFeeds.Tests` (mapování, historie, hledání, benchmarky) — jdou přes stejný `Use` a commit, které pokrývají spuštěné sady; benchmarky změna neovlivní nad rámec dvou čtení pragma na transakci;
+    - kompletní regresní sada, protože jde o dílčí blok bez vydání;
+    - vizuální kontrola, protože se UI nemění.
+- **Známá omezení D4.2.**
+  - Migrace se v produkci nespouští. Modul nepředává `CatalogUpgrade`, takže katalogy uživatelů zůstávají v14, dokud aktivaci neschválí další blok. Starší schémata se dál migrují na v14 beze změny a bez ochranné kopie.
+  - Kopie po zabitém procesu zůstává v adresáři kopií jako ověřený artefakt. Úklid a retenci řeší D4.3.
+  - Migrace kopíruje celou DB a kopii ověřuje úplným `integrity_check` a obsahovou projekcí. Čas a místo na velkém provozním katalogu nejsou změřené (D4.7). Projekce používá rozpočet exportu (100 000 řádků konfigurace, 64 MiB), takže katalog nad ním migraci odmítne (`XmlBackupCatalogBudget`).
+  - Značku hlídá společný commit a statický audit, ne triggery (rozhodnutí 3). Audit omezuje místa, kde vznikají spojení a transakce. Nový zápis mimo tato místa nebo zápis v autocommitu přes povolenou relaci by audit neodhalil sám; zachytí ho jen revize povoleného výčtu.
+  - Test skutečného staršího sestavení čte `artifacts/current/RadimHub.XmlFeeds.dll`. Na počítači bez tohoto sestavení se krok vypíše jako `SKIP`.
+  - Git nepřenáší `artifacts/`. Na jiném počítači je pro testy potřeba nové sestavení Release.
 - **Ověření D4.1.** Release build celého řešení `RadimHub.slnx` v uzamčeném režimu prošel bez chyb a varování. Výsledky jsou nově naměřené.
   - `RadimHub.Restore.Tests` prošla 27/27, včetně nového scénáře `TerminationReleasesViews`.
   - Data a úložiště Kalendáře prošly 44/44, z toho tři nové testy `DocumentFile`. Spuštěné byly opakovaně jako zátěž, vždy 44/44.

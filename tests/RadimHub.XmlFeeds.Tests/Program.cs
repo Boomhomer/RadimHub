@@ -57,6 +57,11 @@ if (args is ["d1-open",var measuredCatalog])
     IndexHardening.MeasureOpen(measuredCatalog,true);
     return 0;
 }
+if (args is ["catalog-upgrade-kill",var upgradeRoot,var upgradeRecovery,var upgradeStep])
+{
+    CatalogMarkerChecks.KillChild(upgradeRoot,upgradeRecovery,upgradeStep);
+    return 1;
+}
 if (args is ["index-pin",var pinCatalog,var pinFeed])
 {
     var library=new FeedCatalog(pinCatalog);
@@ -116,7 +121,8 @@ Directory.CreateDirectory(dir);
 var worker = new WorkerClient(Path.GetFullPath(args[1]));
 try
 {
-    if(args[0]=="workflow-mapping") await WorkflowMappingChecks.Run(dir,worker);
+    if(args[0]=="d42") await CatalogMarkerChecks.Run(dir,worker);
+    else if(args[0]=="workflow-mapping") await WorkflowMappingChecks.Run(dir,worker);
     else if(args[0]=="v6a") await ValueLengthChecks.Run(dir,worker);
     else if(args[0]=="v6b-policy") OverflowChecks.Policy(dir);
     else if(args[0]=="v6b-worker") await OverflowChecks.Worker(worker);

@@ -35,14 +35,40 @@ internal sealed record XmlRestoreSnapshot(XmlBackupPayload Payload, IXmlHistoryD
 /// version is part of the stamp. Time stamps of files and the unstable SQLite <c>data_version</c> are not.</item>
 /// <item>The workspace revision hashes the exact stored bytes.</item>
 /// </list>
-/// D4 adds the transactional marker of the catalog; until then the revision is this content projection.
+/// <para>Catalog stamps (SPB-07D.4.2): <c>xml-catalog-v14:{content}</c> for schema v14 and
+/// <c>xml-catalog-v15:{sequence}:{operation|-}:{content}</c> for schema v15, where <c>{content}</c> is
+/// <see cref="FeedCatalog.ContentHash"/> of the projection and the marker comes from the same transaction. A v14 catalog
+/// therefore never shares a stamp with a v15 one, and on v15 every committed relevant write changes the stamp even when
+/// the projection stays the same.</para>
 /// </summary>
 internal static class XmlRestoreRevisions
 {
-    private static readonly JsonSerializerOptions Json = new() { MaxDepth = 256 };
+    internal static string Catalog(CatalogConfigurationSnapshot catalog) => catalog.CatalogSchema switch
+    {
+        FeedCatalog.LegacySchema => "xml-catalog-v14:" + FeedCatalog.ContentHash(catalog),
+        FeedCatalog.MarkerSchema => Stamp(catalog.Marker ?? throw new InvalidDataException("XmlBackupCatalogIntegrity"),
+            FeedCatalog.ContentHash(catalog)),
+        _ => throw new InvalidDataException("XmlBackupCatalogVersion")
+    };
 
-    internal static string Catalog(CatalogConfigurationSnapshot catalog) => "xml-catalog-v14:" +
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { Configuration = catalog, catalog.History }, Json)));
+    /// <summary>
+    /// Contract of <see cref="IRestoreTarget.ExpectedRevision"/> for the catalog (applied in D4.4). The application verifies
+    /// <paramref name="original"/> and writes the whole target projection in one transaction identified by
+    /// <paramref name="operation"/> (<see cref="FeedCatalog.Use{T}(Guid, Func{Session, T})"/>), so its commit advances the
+    /// marker exactly once: the expected stamp has the next sequence, the operation and the content hash of the
+    /// <paramref name="target"/> projection computed from the resulting data, never from the marker alone. Only a v15
+    /// original has a marker; a v14 catalog must be migrated before an application.
+    /// </summary>
+    internal static string ExpectedCatalog(CatalogConfigurationSnapshot original, CatalogConfigurationSnapshot target, Guid operation)
+    {
+        if (original.CatalogSchema != FeedCatalog.MarkerSchema || original.Marker is not { } marker)
+            throw new InvalidOperationException("XmlRestoreCatalogMarkerRequired");
+        if (operation == Guid.Empty) throw new ArgumentException("XmlRestoreOperation", nameof(operation));
+        return Stamp(new(marker.Sequence + 1, operation), FeedCatalog.ContentHash(target));
+    }
+
+    private static string Stamp(CatalogMarker marker, string content) =>
+        $"xml-catalog-v15:{marker.Sequence}:{marker.Operation?.ToString("N") ?? "-"}:{content}";
 
     internal static string Workspace(byte[] bytes) => "xml-workspace:" + Convert.ToHexString(SHA256.HashData(bytes));
 }

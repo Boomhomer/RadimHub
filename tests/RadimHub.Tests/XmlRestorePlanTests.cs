@@ -34,6 +34,8 @@ internal static class XmlRestorePlanTests
         run("SPB-07D.3.6 a change of either store or of relevant local state invalidates the confirmation", Stale);
         run("SPB-07D.3.6 every safety condition is part of the bound candidate", Binding);
         run("SPB-07D.3.6 final validation proves the invariants, names exceeded limits and orders conflicts", Final);
+        run("SPB-07D.4.2 a v15 catalog keeps export and planning and its stamp names schema, marker and content", MarkerRevision);
+        run("SPB-07D.4.2 a write of identical content invalidates the preview and the expected revision follows the contract", MarkerContract);
     }
 
     private static void Assert(bool condition, string message = "XML restore plan assertion failed")
@@ -704,5 +706,104 @@ internal static class XmlRestorePlanTests
         var backward = Compose(withWorkspace, conflicting, RestoreMode.Merge, null, [.. Enumerable.Reverse(choices)]);
         Assert(forward.Conflicts.SequenceEqual(backward.Conflicts) && forward.Plan.IdentityMap.SequenceEqual(backward.Plan.IdentityMap) &&
             forward.Plan.Targets.Zip(backward.Plan.Targets).All(pair => pair.First.Candidate.SequenceEqual(pair.Second.Candidate)));
+    }
+    private static string Upgrade(Env env)
+    {
+        var gate = new RestoreGate(env.Gate);
+        var catalog = new FeedCatalog(env.Target, new CatalogUpgrade(gate.EnterWriter, Path.Combine(env.Root, "catalog-recovery")));
+        SqliteConnection.ClearAllPools();
+        return catalog.ProtectiveCopy ?? throw new InvalidOperationException("The migration kept no protective copy.");
+    }
+
+    private static CatalogConfigurationSnapshot Snapshot(string module) =>
+        FeedCatalog.ReadBackupSnapshot(CatalogFile(module), immutable: false, null, CancellationToken.None, history: true);
+
+    private static void MarkerRevision()
+    {
+        using var env = new Env();
+        Seed(env.Source);
+        var backup = env.Export();
+        env.Install();
+        string legacy = env.Targets[0].ReadRevision().Stamp;
+        var payload = XmlRestoreGraph.Canonical(XmlFeedExplorerBackup.Capture(env.Target, default, XmlFeedExplorerBackup.OpenExisting));
+        var composed = env.Compose(backup, RestoreMode.Merge);
+        string copy = Upgrade(env);
+
+        // The same content: v14 and v15 share the content hash and differ in the schema and the marker.
+        Assert(legacy.StartsWith("xml-catalog-v14:", StringComparison.Ordinal), legacy);
+        string stamp = env.Targets[0].ReadRevision().Stamp;
+        Assert(stamp == "xml-catalog-v15:1:-:" + legacy["xml-catalog-v14:".Length..] && stamp.Length <= 256, stamp);
+        var snapshot = Snapshot(env.Target);
+        Assert(snapshot.CatalogSchema == 15 && snapshot.Marker == new CatalogMarker(1, null));
+        var original = FeedCatalog.ReadBackupSnapshot(copy, immutable: false, null, CancellationToken.None, history: true);
+        Assert(original.CatalogSchema == 14 && original.Marker is null && XmlRestoreRevisions.Catalog(original) == legacy, "The copy is not the v14 original.");
+
+        // Export and planning read v15 with the same result as v14.
+        Assert(XmlRestoreGraph.Canonical(XmlFeedExplorerBackup.Capture(env.Target, default, XmlFeedExplorerBackup.OpenExisting)) == payload,
+            "The export of v15 differs.");
+        var exported = env.Export(env.Target);
+        Assert(env.Component(exported).Payload.GetRawText() == env.Component(env.Export(env.Source)).Payload.GetRawText(),
+            "The portable payload of v15 differs.");
+        var plan = env.Compose(backup, RestoreMode.Merge);
+        Assert(plan.Conflicts.IsEmpty && plan.Catalog!.Changes.SequenceEqual(composed.Catalog!.Changes) &&
+            plan.Plan.Targets[0].Candidate.SequenceEqual(composed.Plan.Targets[0].Candidate) &&
+            plan.Plan.Targets[0].Original.Stamp == stamp && composed.Plan.Targets[0].Original.Stamp == legacy, "Planning differs on v15.");
+        Assert(env.Preview(backup, RestoreMode.Merge).CanApply);
+    }
+
+    private static void MarkerContract()
+    {
+        using var env = new Env();
+        Seed(env.Source);
+        var backup = env.Export();
+        env.Install();
+        Assert(Failure(() => XmlRestoreRevisions.ExpectedCatalog(Snapshot(env.Target), Snapshot(env.Target), Guid.NewGuid()))
+            == "XmlRestoreCatalogMarkerRequired");
+        Upgrade(env);
+        var planner = env.Restore;
+        var coordinator = new RestoreCoordinator(new RestoreGate(env.Gate), planner);
+
+        // A write of identical logical content advances the marker: the content hash stays, the stamp and the preview do not.
+        var decisions = Resolve(env, backup, RestoreMode.Merge, conflict => new(conflict.Key, RestoreChoice.KeepLocal)).Decisions;
+        var plan = env.Preview(backup, RestoreMode.Merge, decisions, planner: planner);
+        Assert(plan.CanApply);
+        string before = env.Targets[0].ReadRevision().Stamp;
+        var catalog = new FeedCatalog(env.Target);
+        catalog.SaveGroup(catalog.LoadGroups().Single());
+        SqliteConnection.ClearAllPools();
+        string after = env.Targets[0].ReadRevision().Stamp;
+        Assert(before.StartsWith("xml-catalog-v15:1:-:", StringComparison.Ordinal) && after.StartsWith("xml-catalog-v15:2:-:", StringComparison.Ordinal) &&
+            before[^64..] == after[^64..], before + " " + after);
+        try
+        {
+            coordinator.Apply(plan, plan.ConfirmationHash);
+            throw new InvalidOperationException("A stale plan was applied after a write of identical content.");
+        }
+        catch (RestorePlanChangedException) { }
+        Assert(env.Preview(backup, RestoreMode.Merge, decisions, planner: planner).ConfirmationHash != plan.ConfirmationHash);
+
+        // ExpectedRevision: next sequence, the operation and the content hash of the resulting data.
+        var original = Snapshot(env.Target);
+        var operation = Guid.NewGuid();
+        catalog.Use(operation, s =>
+        {
+            s.Exec("UPDATE FeedGroups SET name=$p1 WHERE id=$p0", FeedGroupId.ToString(), "Obnovení");
+            return true;
+        });
+        SqliteConnection.ClearAllPools();
+        var result = Snapshot(env.Target);
+        string expected = XmlRestoreRevisions.ExpectedCatalog(original, result, operation);
+        Assert(expected == $"xml-catalog-v15:3:{operation:N}:{FeedCatalog.ContentHash(result)}" &&
+            env.Targets[0].ReadRevision() == new RestoreRevision(true, expected), expected);
+        Assert(XmlRestoreRevisions.ExpectedCatalog(original, original, operation) != expected &&
+            XmlRestoreRevisions.ExpectedCatalog(original, result, Guid.NewGuid()) != expected, "The stamp ignores content or operation.");
+
+        // An ordinary write afterwards clears the operation; an identified operation that changes no row still advances.
+        catalog.SaveGroup(catalog.LoadGroups().Single());
+        Assert(Snapshot(env.Target).Marker == new CatalogMarker(4, null));
+        var empty = Guid.NewGuid();
+        catalog.Use(empty, _ => true);
+        Assert(Snapshot(env.Target).Marker == new CatalogMarker(5, empty));
+        SqliteConnection.ClearAllPools();
     }
 }

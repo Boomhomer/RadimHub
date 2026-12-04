@@ -253,7 +253,7 @@ public sealed class UpdateScheduler : IAsyncDisposable
             bool retry=false;
             try
             {
-                if(verifyAgain) { _=new FeedCatalog(Catalog.Root);verifyAgain=false; }
+                if(verifyAgain) { FeedCatalog.Verify(Catalog.Root);verifyAgain=false; }
                 var report=await runner.Run(job.PendingAttempt,job.Ticket,job.Feed,job.Operation,p=>{
                     if(p.Stage=="SourceCheck" && claimed!=null)
                     {

@@ -256,8 +256,7 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
         }
         private void Write(List<IndexPacket> packets,CancellationToken ct)
         {
-            using var tx=session.Db.BeginTransaction();
-            session.Tx=tx;
+            var tx=session.Begin();
             long started=Stopwatch.GetTimestamp();
             member.Transaction=findBody.Transaction=record.Transaction=value.Transaction=fts.Transaction=trigram.Transaction=tx;
             omission.Transaction=tx;
@@ -278,11 +277,11 @@ public sealed class FeedIndex(FeedCatalog catalog,WorkerClient worker)
                     else Insert(packet.Record!);
                 }
                 meter.Check();
-                tx.Commit();
+                session.Commit();
                 Batches++;
                 meter.Check();
             }
-            finally {session.Tx=null;writeTicks+=Stopwatch.GetTimestamp()-started;}
+            finally {session.Abort();writeTicks+=Stopwatch.GetTimestamp()-started;}
         }
         private void Insert(ExtractedRecord row)
         {

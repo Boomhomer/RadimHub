@@ -50,7 +50,7 @@ public sealed partial class FeedCatalog
         var session=Guid.NewGuid().ToString();
         var (search,omitted)=Use(s=>{
             cancellation.ThrowIfCancellationRequested();
-            s.Exec("DELETE FROM GenerationPins WHERE expires<=unixepoch()");
+            s.PinExec("DELETE FROM GenerationPins WHERE expires<=unixepoch()");
             var missing=new List<Guid>();
             var reports=new List<SearchCoverage>();
             var identities=new List<GenerationIdentity>();
@@ -101,7 +101,7 @@ public sealed partial class FeedCatalog
                     }
                 }
                 else reports.Add(new(feed,identity,SearchCoverageKind.Complete));
-                s.Exec("INSERT INTO GenerationPins VALUES($p0,$p1,$p2)",session,reader.GetInt64(1),expires);
+                s.PinExec("INSERT INTO GenerationPins VALUES($p0,$p1,$p2)",session,reader.GetInt64(1),expires);
                 identities.Add(identity);
                 pinned++;
             }
@@ -245,15 +245,15 @@ public sealed partial class IndexSearch : IDisposable
             cancellation.ThrowIfCancellationRequested();
             if(LeaseExpired) throw new InvalidOperationException("SearchExpiredRepeatSearch");
             using var s=catalog.OpenIndexSession(timeout);
-            s.Tx=s.Db.BeginTransaction(deferred:false);
+            s.Begin();
             cancellation.ThrowIfCancellationRequested();
             CheckLease(s);
             if(LeaseExpired) throw new InvalidOperationException("SearchExpiredRepeatSearch");
             var expiry=DateTimeOffset.UtcNow.Add(lifetime).ToUnixTimeSeconds();
-            using var change=s.Command("UPDATE GenerationPins SET expires=$p1 WHERE session=$p0 AND expires>unixepoch()",session,expiry);
-            if(change.ExecuteNonQuery()!=count) throw new InvalidOperationException("SearchExpiredRepeatSearch");
+            if(s.PinExec("UPDATE GenerationPins SET expires=$p1 WHERE session=$p0 AND expires>unixepoch()",session,expiry)!=count)
+                throw new InvalidOperationException("SearchExpiredRepeatSearch");
             cancellation.ThrowIfCancellationRequested();
-            s.Tx.Commit();
+            s.Commit();
             Interlocked.Exchange(ref expires,expiry);
         }
     }
@@ -269,7 +269,7 @@ public sealed partial class IndexSearch : IDisposable
         {
             try
             {
-                catalog.Use(s=>{s.Exec("DELETE FROM GenerationPins WHERE session=$p0",session);return true;});
+                catalog.Use(s=>{s.PinExec("DELETE FROM GenerationPins WHERE session=$p0",session);return true;});
                 Interlocked.Exchange(ref expires,0);
                 return;
             }
@@ -294,7 +294,7 @@ public sealed partial class IndexSearch : IDisposable
         SQLitePCL.raw.sqlite3_progress_handler(s.Db.Handle,1000,_=>ct.IsCancellationRequested?1:0,null);
         try
         {
-            s.Tx=s.Db.BeginTransaction(deferred:true);
+            s.Begin(write:false);
             CheckLease(s);
             var result=action(s,ct);
             ct.ThrowIfCancellationRequested();

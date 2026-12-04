@@ -283,7 +283,7 @@ public sealed partial class FeedCatalog
     {
         Use(s=>{
             limitWrite?.Invoke(s);
-            s.Exec("DELETE FROM GenerationPins WHERE expires<=unixepoch()");
+            s.PinExec("DELETE FROM GenerationPins WHERE expires<=unixepoch()");
             s.Exec("""
                 UPDATE FeedGenerations SET state='Failed',owner=NULL,diagnostic='Interrupted',completed=$p0
                 WHERE state='Building' AND owner IS NOT NULL
@@ -307,7 +307,7 @@ public sealed partial class FeedCatalog
         var g=Use(s=>{
             cancellation.ThrowIfCancellationRequested();
             limitWrite?.Invoke(s);
-            s.Exec("DELETE FROM GenerationPins WHERE expires<=unixepoch()");
+            s.PinExec("DELETE FROM GenerationPins WHERE expires<=unixepoch()");
             var key=s.One("""
                 SELECT g FROM FeedGenerations f WHERE id=$p0 AND state IN ('Retired','Ready','Failed','Canceled')
                 AND NOT EXISTS(SELECT 1 FROM GenerationPins p WHERE p.g=f.g)

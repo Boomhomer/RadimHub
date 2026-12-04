@@ -10,6 +10,10 @@ internal sealed record CatalogConfigurationSnapshot(FeedGroup[] Groups, Feed[] F
 {
     /// <summary>Local history read in the same transaction as the configuration, when the restore plan asks for it.</summary>
     internal CatalogHistorySnapshot? History { get; init; }
+    /// <summary>Schema of the catalog read (14 or 15). Not part of the content projection.</summary>
+    internal long CatalogSchema { get; init; }
+    /// <summary>Transactional marker of a v15 catalog, read in the same transaction. Not part of the content projection.</summary>
+    internal CatalogMarker? Marker { get; init; }
 }
 
 /// <summary>Aggregated local history rows that refer to one catalog item.</summary>
@@ -58,24 +62,31 @@ public sealed partial class FeedCatalog
         {
             var version = workspaceStillAbsent is null ? null : session.One("PRAGMA data_version");
             if (workspaceStillAbsent?.Invoke() == false) throw new IOException("XmlBackupSnapshotChanged");
-            using (var transaction = session.Db.BeginTransaction(deferred: true))
+            session.Begin(write: false);
+            var schema = session.One("PRAGMA user_version");
+            if (!Equals(session.One("PRAGMA application_id"), (long)ApplicationId) ||
+                !Equals(schema, LegacySchema) && !Equals(schema, MarkerSchema))
+                throw new InvalidDataException("XmlBackupCatalogVersion");
+            CatalogMarker? marker = null;
+            if (Equals(schema, MarkerSchema))
             {
-                session.Tx = transaction;
-                if (!Equals(session.One("PRAGMA application_id"), (long)ApplicationId) ||
-                    !Equals(session.One("PRAGMA user_version"), 14L))
-                    throw new InvalidDataException("XmlBackupCatalogVersion");
-                if (!Equals(session.One("PRAGMA quick_check(1)"), "ok") || session.One("PRAGMA foreign_key_check") is not null)
-                    throw new InvalidDataException("XmlBackupCatalogIntegrity");
-                CheckBackupReadBudget(session);
-                var snapshot = ReadBackupConfiguration(session, deadline.Token);
-                if (history) snapshot = snapshot with { History = ReadRestoreHistory(session, deadline.Token) };
-                transaction.Commit();
-                session.Tx = null;
-                if (version is not null && (!Equals(version, session.One("PRAGMA data_version")) ||
-                    workspaceStillAbsent!.Invoke() == false))
-                    throw new IOException("XmlBackupSnapshotChanged");
-                return snapshot;
+                try { marker = ReadMarker(session); }
+                catch (InvalidDataException error)
+                {
+                    throw new InvalidDataException(error.Message == "UnknownCatalog"
+                        ? "XmlBackupCatalogVersion" : "XmlBackupCatalogIntegrity");
+                }
             }
+            if (!Equals(session.One("PRAGMA quick_check(1)"), "ok") || session.One("PRAGMA foreign_key_check") is not null)
+                throw new InvalidDataException("XmlBackupCatalogIntegrity");
+            CheckBackupReadBudget(session);
+            var snapshot = ReadBackupConfiguration(session, deadline.Token) with { CatalogSchema = (long)schema!, Marker = marker };
+            if (history) snapshot = snapshot with { History = ReadRestoreHistory(session, deadline.Token) };
+            session.Commit();
+            if (version is not null && (!Equals(version, session.One("PRAGMA data_version")) ||
+                workspaceStillAbsent!.Invoke() == false))
+                throw new IOException("XmlBackupSnapshotChanged");
+            return snapshot;
         }
         catch (Exception error) when (error is SqliteException or OperationCanceledException)
         {
@@ -85,7 +96,7 @@ public sealed partial class FeedCatalog
         }
         finally
         {
-            session.Tx = null;
+            session.Abort();
             SQLitePCL.raw.sqlite3_progress_handler(session.Db.Handle, 0, null, null);
         }
     }

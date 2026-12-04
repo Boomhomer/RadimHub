@@ -38,6 +38,55 @@ internal sealed class Session : IDisposable
         while (r.Read()) list.Add(r.GetString(0));
         return list;
     }
+
+    // Common commit (SPB-07D.4.2). Every transaction of the catalog starts with Begin and ends with Commit, so a
+    // transaction that changes rows other than generation pins advances the transactional marker of schema v15
+    // in the same transaction as its data. A rollback discards both.
+    private long startChanges, pinChanges, startSchema;
+    internal Guid? Operation;
+    internal SqliteTransaction Begin(bool write = true, Guid? operation = null)
+    {
+        if (Tx != null) throw new InvalidOperationException("CatalogTransactionActive");
+        Tx = Db.BeginTransaction(deferred: !write);
+        try
+        {
+            Operation = operation;
+            pinChanges = 0;
+            startSchema = (long)One("PRAGMA user_version")!;
+            startChanges = TotalChanges();
+            if (operation != null && startSchema < FeedCatalog.MarkerSchema)
+                throw new InvalidOperationException("CatalogMarkerUnavailable");
+            return Tx;
+        }
+        catch { Abort(); throw; }
+    }
+    /// <summary>Runs a statement that only writes GenerationPins. Its changes do not advance the marker.</summary>
+    internal int PinExec(string sql, params object?[] args)
+    {
+        using var c = Command(sql,args);
+        long before = TotalChanges();
+        int rows = c.ExecuteNonQuery();
+        pinChanges += TotalChanges() - before;
+        return rows;
+    }
+    internal void Commit()
+    {
+        var tx = Tx ?? throw new InvalidOperationException("CatalogTransactionMissing");
+        if (startSchema >= FeedCatalog.MarkerSchema && (Operation != null || TotalChanges() - startChanges - pinChanges > 0))
+            FeedCatalog.AdvanceMarker(this, Operation);
+        tx.Commit();
+        tx.Dispose();
+        Tx = null;
+        Operation = null;
+    }
+    /// <summary>Rolls back the open transaction, if any.</summary>
+    internal void Abort()
+    {
+        Tx?.Dispose();
+        Tx = null;
+        Operation = null;
+    }
+    private long TotalChanges() => (long)One("SELECT total_changes()")!;
     public void Dispose() { Tx?.Dispose(); Db.Dispose(); }
 }
 
@@ -52,7 +101,19 @@ public sealed partial class FeedCatalog
     private readonly string connection;
     private const int ApplicationId = 0x52484642;
     public CatalogOpenTimings OpenTimings {get;}
-    public FeedCatalog(string dataDirectory)
+    /// <summary>The verified protective copy written by the v14 to v15 migration during this open, if any.</summary>
+    internal string? ProtectiveCopy {get;}
+    internal string DatabasePath {get;}
+    public FeedCatalog(string dataDirectory) : this(dataDirectory,null) {}
+
+    /// <summary>
+    /// Opens the catalog. A catalog at a supported current schema (v14, or v15 with a valid marker) is only verified in a
+    /// deferred transaction and nothing is written. A new or older catalog is initialized in a writing transaction. Without
+    /// <paramref name="upgrade"/> the catalog stays at v14 (SPB-07D.4.2: v15 is not activated in a release); with it a v14
+    /// catalog migrates to v15 under the writer gate after a verified protective copy, and a new catalog starts at v15.
+    /// With <paramref name="verifyOnly"/> a catalog that needs any initialization is refused instead of written.
+    /// </summary>
+    internal FeedCatalog(string dataDirectory,CatalogUpgrade? upgrade,bool verifyOnly=false)
     {
         var watch=Stopwatch.StartNew();
         TimeSpan Lap() {var value=watch.Elapsed;watch.Restart();return value;}
@@ -62,15 +123,106 @@ public sealed partial class FeedCatalog
             throw new IOException("LocalFixedVolumeRequired");
         var path = Path.Combine(Paths.DirectoryUnder(Root,"library"),"feed.db");
         foreach (var suffix in new[] { "", "-wal", "-shm" }) Paths.CheckLinks(path + suffix);
+        DatabasePath = path;
         connection = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString();
         var paths=Lap();
         TimeSpan open=default;
         using var s = new Session(connection,()=>open=Lap());
         var settings=Lap();
-        s.Tx = s.Db.BeginTransaction();
+        TimeSpan schema=default,quick=default,foreignKeys=default;
+        bool initialized=false;
+        long version=Inspect(s);
+        if (version<LegacySchema)
+        {
+            // Writing initialization of a new or older catalog (unchanged up to v14): gate, then the SQLite transaction.
+            if (verifyOnly) throw new InvalidDataException("CatalogMigrationRequired");
+            using (upgrade?.EnterWriter())
+            {
+                s.Begin();
+                try
+                {
+                    version=Inspect(s,inTransaction:true);
+                    if (version<LegacySchema)
+                    {
+                        bool created=version==0;
+                        Initialize(s,version);
+                        if (created && upgrade!=null) CreateMarker(s);
+                    }
+                    schema=Lap();
+                    Check(s);
+                    quick=Lap();
+                    ForeignKeys(s);
+                    foreignKeys=Lap();
+                    s.Commit();
+                }
+                catch
+                {
+                    // Roll back before the gate is released.
+                    s.Abort();
+                    throw;
+                }
+            }
+            initialized=true;
+            version=Inspect(s);
+        }
+        if (upgrade!=null && version==LegacySchema)
+        {
+            if (verifyOnly) throw new InvalidDataException("CatalogMigrationRequired");
+            ProtectiveCopy=Upgrade(s,upgrade);
+            schema=Lap();
+        }
+        else if (!initialized)
+        {
+            // Verification-only open: a deferred transaction never takes the write lock and writes nothing.
+            s.Begin(write:false);
+            Inspect(s,inTransaction:true);
+            schema=Lap();
+            Check(s);
+            quick=Lap();
+            ForeignKeys(s);
+            foreignKeys=Lap();
+            s.Commit();
+        }
+        if (!Equals(s.One("PRAGMA journal_mode"),"wal"))
+        {
+            if (verifyOnly) throw new InvalidDataException("CatalogMigrationRequired");
+            if (!Equals(s.One("PRAGMA journal_mode=WAL"),"wal")) throw new IOException("WalUnavailable");
+        }
+        OpenTimings=new(paths,open,settings,schema,quick,foreignKeys,Lap());
+    }
+
+    /// <summary>Verifies an existing catalog at a supported current schema without any write.</summary>
+    internal static void Verify(string dataDirectory) => _ = new FeedCatalog(dataDirectory,null,verifyOnly:true);
+
+    private static void Check(Session s)
+    {
+        if (!Equals(s.One("PRAGMA quick_check"),"ok")) throw new InvalidDataException("DamagedCatalog");
+    }
+    private static void ForeignKeys(Session s)
+    {
+        if (s.One("PRAGMA foreign_key_check") != null) throw new InvalidDataException("DamagedCatalog");
+    }
+
+    /// <summary>
+    /// Reads the identity of the catalog: 0 for an empty database, otherwise its schema. Refuses a foreign database, an
+    /// unknown schema and a v15 catalog without a valid marker. Without <paramref name="inTransaction"/> it runs in its
+    /// own deferred transaction.
+    /// </summary>
+    private static long Inspect(Session s,bool inTransaction=false)
+    {
+        if (!inTransaction) s.Begin(write:false);
         long version = (long)s.One("PRAGMA user_version")!;
         long app = (long)s.One("PRAGMA application_id")!;
-        if (version == 0 && app == 0 && (long)s.One("SELECT count(*) FROM sqlite_master")! == 0)
+        if (version == 0 && app == 0 && (long)s.One("SELECT count(*) FROM sqlite_master")! == 0) version=0;
+        else if (version is <1 or >MarkerSchema || app != ApplicationId) throw new InvalidDataException("UnknownCatalog");
+        else if (version==MarkerSchema) ReadMarker(s);
+        if (!inTransaction) s.Commit();
+        return version;
+    }
+
+    private void Initialize(Session s,long version)
+    {
+        if (version == 0)
         {
             s.Exec("""
                 CREATE TABLE Snapshots(hash TEXT PRIMARY KEY,bytes INTEGER NOT NULL);
@@ -89,7 +241,6 @@ public sealed partial class FeedCatalog
                 """);
             version = 1;
         }
-        else if (version is <1 or >14 || app != ApplicationId) throw new InvalidDataException("UnknownCatalog");
         if (version == 1)
         {
             // v1 never recorded whether sensitive settings came from a local decision or an import.
@@ -130,17 +281,6 @@ public sealed partial class FeedCatalog
         }
         if (version==12) { MigrateValueLengths(s); version=13; }
         if (version==13) MigrateIndexOverflow(s);
-        var schema=Lap();
-        if (!Equals(s.One("PRAGMA quick_check"),"ok")) throw new InvalidDataException("DamagedCatalog");
-        var quick=Lap();
-        if (s.One("PRAGMA foreign_key_check") != null)
-            throw new InvalidDataException("DamagedCatalog");
-        var foreignKeys=Lap();
-        s.Tx.Commit();
-        s.Tx.Dispose();
-        s.Tx = null;
-        if (!Equals(s.One("PRAGMA journal_mode=WAL"),"wal")) throw new IOException("WalUnavailable");
-        OpenTimings=new(paths,open,settings,schema,quick,foreignKeys,Lap());
     }
 
     internal Session OpenIndexSession(int? timeout=null) => new(connection,timeout:timeout);
@@ -148,9 +288,23 @@ public sealed partial class FeedCatalog
     internal T Use<T>(Func<Session,T> action, bool write = true)
     {
         using var s = new Session(connection);
-        s.Tx = s.Db.BeginTransaction(deferred: !write);
+        s.Begin(write);
         T result = action(s);
-        s.Tx.Commit();
+        s.Commit();
+        return result;
+    }
+
+    /// <summary>
+    /// A writing transaction of one identified operation. On schema v15 its commit advances the marker and records the
+    /// operation even when no row changed; an older schema refuses it.
+    /// </summary>
+    internal T Use<T>(Guid operation, Func<Session,T> action)
+    {
+        if (operation==Guid.Empty) throw new ArgumentException("CatalogOperation",nameof(operation));
+        using var s = new Session(connection);
+        s.Begin(true,operation);
+        T result = action(s);
+        s.Commit();
         return result;
     }
     private static string? String(object? value) => value is string text ? text : null;

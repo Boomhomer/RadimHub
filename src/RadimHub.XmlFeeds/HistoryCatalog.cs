@@ -98,7 +98,7 @@ public sealed partial class FeedCatalog
         return Use(s=>
         {
             cancellation.ThrowIfCancellationRequested();
-            s.Exec("DELETE FROM GenerationPins WHERE expires<=unixepoch()");
+            s.PinExec("DELETE FROM GenerationPins WHERE expires<=unixepoch()");
             var generations=new List<HistoryGeneration>(selection.Count);
             foreach(var item in selection)
             {
@@ -110,7 +110,7 @@ public sealed partial class FeedCatalog
                 row.Close();
                 if(!source.Available || !source.Activated && !includeCandidates)
                     throw new InvalidOperationException("HistoryGenerationUnavailable");
-                s.Exec("INSERT INTO GenerationPins VALUES($p0,$p1,$p2)",session,source.Index.Sequence,expires);
+                s.PinExec("INSERT INTO GenerationPins VALUES($p0,$p1,$p2)",session,source.Index.Sequence,expires);
                 generations.Add(source);
             }
             var ids=generations.Select(g=>g.Index.Identity).ToArray();
