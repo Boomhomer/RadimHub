@@ -505,7 +505,13 @@ internal static partial class XmlRestorePlanTests
         Assert(emptyPlan.Steps.Select(step => step.Target.Preflight(step.Preview.Candidate)).SequenceEqual([0L, 0L]));
         Assert(((IRestoreCapacity)emptyPlan.Steps[0].Target).DataDemands(emptyPlan.Steps[0].Preview.Candidate).Single().Bytes >=
             XmlRestoreTarget.NewCatalogBytes + XmlRestoreTarget.CatalogDataReserve);
-        var emptyCoordinator = new RestoreCoordinator(new RestoreGate(empty.Gate), emptyPlanner);
+        var emptyCoordinator = new RestoreCoordinator(new RestoreGate(empty.Gate), emptyPlanner)
+        {
+            Checkpoint = (point, _) =>
+            {
+                if (point == RestorePoint.BeforePrepared) throw new NotSupportedException(Pending);
+            }
+        };
         Assert(Thrown(() => emptyCoordinator.Apply(emptyPlan, emptyPlan.ConfirmationHash)).Message == Pending);
         Assert(!Directory.Exists(empty.Hub) && Entries(empty).All(name => !name.StartsWith("staging-", StringComparison.Ordinal)),
             "A missing store was created.");

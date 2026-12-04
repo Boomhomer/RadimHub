@@ -2089,6 +2089,37 @@ D4.4.2 je schválený a uzavřený na `9fed597` ve větvi `feature/settings-prof
 - Pro D4.7 zůstává dříve zaznamenané přechodné odmítnutí přejmenování přípravného adresáře ve Windows a měření dvojí aplikace. Skutečná mapovaná jednotka a symbolické odkazy čekají na závěrečnou kvalifikaci. Logy D4.4.4 jsou v `artifacts/spb-07d444/`. Při předání na jiný počítač se sestavení obnoví.
 - Obnova workspace patří do D4.5, zotavení publikovaných katalogů a práce se stagingem do D4.6. Produkční obnova zůstává vypnutá. Jde o vývoj nevydaného schématu a interního adaptéru, XML modul ani knihovna XML katalogu samostatné vydání nepotřebují.
 
+#### Schválené zadání SPB-07D.4.5 (4. 12. 2026)
+
+- Navázat na `6cd864f` ve větvi `feature/settings-profiles-backup`. Uživatel schválil D4.4.3 a D4.4.4 a uzavřel D4.4.
+- Použít `DocumentFile`, `RestoreCoordinator` a ochranné kopie D4.3. Odvodit přesné bajty a očekávanou revizi z potvrzené projekce a originálu. Porovnat původní revizi před zápisem a závaznou revizi před atomickou publikací.
+- Pro Merge a Replace zachovat identity, pořadí, přemapování a potvrzené resety. Odvodit `WorkingFeed` z výsledného katalogu. Platná místní oprávnění zachovat pouze ve stejném kontextu. Importovaný veřejný HTTP zůstane nepotvrzený.
+- Zachovat absenci, prázdné hodnoty, při shodě přesné původní bajty a čtení dosavadních schémat. První publikace odmítne přepsat mezitím vzniklý soubor.
+- Aplikovat katalog před workspace a ověřit reference proti skutečně aplikovanému katalogu. Při selhání druhého cíle zachovat žurnál a kopie pro D4.6.
+- Ověřit uzamčený Release build, cílené scénáře včetně skutečných pádů procesu kolem publikace a nezbytné regrese. Schválený samostatný commit `SPB-07D.4.5` odeslat do pracovní větve. Produkční aktivace, main, verze a `artifacts/current/` jsou mimo zadání. D4.6 čeká na společné review.
+
+##### Implementace D4.5
+
+- `ExpectedRevision` odvodí bajty ze stejného převodu jako `Apply` a vrátí jejich SHA-256 ve stávající revizi workspace. Chybějící výsledek má revizi `Missing`. Při shodě uloženého významu a názvu pracovního feedu se použije revize originálu a soubor zůstane bajtově nedotčený. U pracovního feedu se uloží přesný název potvrzený ve výsledku katalogu.
+- Převod zapisuje schémata 1 i 2 ve formátu čteném editorem. Zachovává pořadí seznamů, identity, přemapování, neutrální resety i rozdíl mezi chybějící a prázdnou knihovnou. Pokud projekce obsahuje knihovnu bez rozložení, uložený formát ji vloží do výchozího rozložení a objektu analytiky. Limit 512 KiB se ověří nad skutečně zapisovanými bajty.
+- Schválení HTTP zůstane místnímu obrazovému profilu se stejnou identitou a stejným nastavením, pokud ho projekce neoznačila k novému schválení. Nové, kopírované a převzaté schválení se zapíše jako vypnuté. Lokální stav zdrojů katalogu se nadále řídí pravidly D4.4.
+- Koordinátor používá stávající pořadí katalog → workspace a ověřené kopie D4.3. Workspace se v přípravě odvozuje z projekce. Při aplikaci znovu ověří reference a název pracovního feedu proti skutečnému katalogu po jeho aplikaci. Revizi každého cíle lze přečíst samostatně pro žurnál a zotavení.
+- Běžný zápis `ExplorerSettings.Save` i obnova používají tentýž `DocumentFile` a jeho výhradní zámek `.write.lock`. Obnova ověří původní revizi a shodu výsledku se žurnálem. Po propláchnutí dočasného souboru kontroluje živý katalog a znovu porovná původní revizi před každým pokusem o atomický přesun. První publikace přesouvá soubor bez přepsání.
+
+##### Ověření D4.5
+
+- Uzamčený Release build celého `RadimHub.slnx` prošel na Windows x64 bez chyb a varování. Příkaz byl `dotnet build RadimHub.slnx -c Release -p:RestoreLockedMode=true --artifacts-path artifacts/spb-07d45/build`.
+- `RadimHub.Tests --settings-xml-workspace-apply` prošel 7/7. Pokryl společný Merge a Replace, pořadí uživatelských předvoleb, místní a importované HTTP, přemapování a resety, schémata 1 a 2, chybějící, prázdný a bajtově nezměněný workspace, determinismus, odlišnou revizi ze žurnálu a chybějící skutečnou referenci. Závod s úpravou i prvním vytvořením zachoval bajty druhého zapisovatele.
+- Při skutečném zabití procesu před publikací zůstal původní workspace a propláchnutý dočasný soubor odpovídal cílové revizi. Po zabití těsně po publikaci odpovídal její živý soubor. V obou případech žurnál evidoval aplikovaný katalog a záměr zápisu workspace. Při zachyceném selhání před přesunem zůstaly obě ověřitelné kopie. Blokovaný žurnál evidoval záměr vrátit katalog a workspace potvrzený v původním stavu.
+- Nově naměřené regrese pokryly osm scénářů plánování D3.6 a devět příprav a kopií D4.3 (17/17), validaci živého kontextu (7/7), XML export (12/12), vybrané scénáře koordinované aplikace a publikace katalogu (5/5 a 5/5) a sdílený koordinátor se souborovou publikací, souběhem a evidencí (6/6). Rozsah vychází ze změn čtení revizí, ověření obou cílů, formátu workspace a sdíleného zápisu.
+- Čistě katalogové regrese indexace, retence a migrace, úplnou regresní sadu, benchmarky a vizuální kontrolu jsme neopakovali. D4.5 nemění katalogové schéma, zapisující kód SQLite, indexaci či UI. Testy pádů ukončovaly proces na místním svazku. Výpadek napájení a úplný návrat publikovaných dat zůstávají mimo toto ověření.
+
+##### Omezení D4.5
+
+- Pokud druhý cíl selže po publikaci katalogu, koordinátor zahájí návrat. D4.5 ponechá již publikovaný katalog a zablokuje operaci s žurnálem `pending`, ukazatelem `active` a původními kopiemi. Po zabití procesu těsně před publikací může zůstat `workspace.json.<guid>.tmp`. Jeho obsah lze porovnat s připravenou revizí. Samotné jméno dočasného souboru neurčuje, které operaci patří. Obnova publikovaných dat a práce se zbytkovými soubory patří do D4.6.
+- Zámek serializuje spolupracující zapisovatele. Nekooperující zásah mezi poslední kontrolou revize existujícího souboru a přesunem zůstává mimo tento protokol. Produkční bránu, blokování zápisů po obnově a řízené ukončení starého editoru řeší D5 a SPB-07E.
+- XML Feed Explorer a `RadimHub.Storage` v této etapě nevydáváme. Ukládají do dosavadních schémat a produkční aktivace obnovy se posoudí se zapojením do RH-050.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -2126,9 +2157,9 @@ D4.4.2 je schválený a uzavřený na `9fed597` ve větvi `feature/settings-prof
 - **Předchozí uzavřené bloky:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. D3.1 je hotový. Uživatel uzavřel D3.2 a D3.2.1 na `dd52533`, D3.3 na `7921432`, D3.4 na `56e1879` a D3.5 na `3b23721`. D3.6 i celou plánovací vrstvu D3 uzavřel 4. 12. 2026 na `43998a0` a D4.1 téhož dne na `11a0841` s potvrzením rozhodnutí 1–6. D4.2 téhož dne uzavřel na `a4572bd`, logy `artifacts/d42-*.log` zůstávají pro závěrečnou kvalifikaci. D4.3 uzavřel na `731a514` s rozhodnutími v části „Schválená rozhodnutí po D4.3“. Uživatel schválil rozdělení D4.4.1–D4.4.4 (`3b299f9`), rozhodnutí 1–5 a zadání D4.4.1.
 - **D4.4.1 schválený a uzavřený uživatelem na `b20276d`.** Platí schválená invalidace validátoru při ruční změně zdroje a zachování historické akvizice. Ověření je v části „Dokončení SPB-07D.4.4.1“.
 - **D4.4.2 je schválený a uzavřený uživatelem na `9fed597`.** Výsledky a omezení jsou v části „Ověření a omezení D4.4.2“.
-- **D4.4.3 je dodaný k review.** Zkušební a skutečný zápis existujícího katalogu v15 sdílejí transakční postup. Před publikací se porovná očekávaná revize ze žurnálu a zachová se chráněná historie. Ověření včetně skutečných pádů procesu je v části „Ověření a omezení D4.4.3“. Na jiném počítači je nutné sestavení obnovit.
-- **D4.4.4 je dodaná k review.** Převod `PolicyActivation` i finální povinné schéma v15 jsou ověřené. Nový katalog se připraví ve stagingu a publikuje jen do chybějícího cíle. Výsledky včetně skutečných pádů procesu jsou v části „Ověření a omezení D4.4.4“.
-- **Zbývá:** po společném review D4.4.4 navázat D4.5. Následují D4.6–D4.7, D5 a SPB-07E.
+- **D4.4 je uzavřená.** Uživatel schválil D4.4.3 na `c35f602` a D4.4.4 na `6cd864f`. Ověření existujícího i prvního zápisu katalogu je v částech „Ověření a omezení D4.4.3“ a „Ověření a omezení D4.4.4“.
+- **D4.5 je připravená ke společnému review.** Katalog a workspace lze společně aplikovat přes koordinátor s potvrzenými revizemi. Doklady obou skutečných pádů procesu a evidence po selhání druhého cíle jsou v ověření D4.5. Logy jsou v `artifacts/spb-07d45/`. Na jiném počítači je pro opakování testů potřeba nové Release sestavení.
+- **Zbývá společné review D4.5.** Po schválení následuje D4.6 se zotavením publikovaných dat, pak D4.7, D5 a SPB-07E.
 - **Ověření D4.3.** Release build celého řešení `RadimHub.slnx` v uzamčeném režimu prošel bez chyb a varování. Výsledky jsou nově naměřené.
   - `RadimHub.Tests --settings-xml-restore` prošel 62/62. Z toho je devět nových testů D4.3 nad skutečným katalogem v15, kterému `Local` doplní historii, síťovou důvěru zdroje a místní potvrzení revize, a nad skutečným workspace:
     - **živý WAL:** čtenář drží snímek, takže zápis aplikace zůstane jen ve WAL. Soubor DB bez WAL změnu neobsahuje. Kopie ji obsahuje a schéma i řádky všech tabulek včetně historie, důvěry a potvrzení se shodují s živým katalogem. Kopie má značku `(2, null)`, režim `delete` a žádný postranní soubor, ověří se i samotná v jiné složce a živé soubory se nezmění;

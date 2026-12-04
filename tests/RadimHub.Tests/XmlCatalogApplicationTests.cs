@@ -15,7 +15,7 @@ internal static partial class XmlRestorePlanTests
         run("SPB-07D.4.4.3 Merge commits the confirmed identities, local context and protections", ApplyMerge);
         run("SPB-07D.4.4.3 Replace removes only confirmed definitions and refuses history removal", ApplyReplace);
         run("SPB-07D.4.4.3 trial is deterministic and original, candidate and bound expected result are checked", TrialRevision);
-        run("SPB-07D.4.4.3 coordination locks precede preparation and an unsupported workspace stops publication", ApplyBoundaries);
+        run("SPB-07D.4.4.3 coordination locks precede preparation of both stores", ApplyBoundaries);
         run("SPB-07D.4.4.3 a failure before COMMIT rolls back the catalog and its marker", FailedCommit);
         run("SPB-07D.4.4.3 a killed process before or after COMMIT leaves exactly the original or expected revision", ApplyCrash);
         run("SPB-07D.4.4 review policy activation suspends the owning feed by its stored ID", PolicySuspensionOwner);
@@ -26,6 +26,7 @@ internal static partial class XmlRestorePlanTests
     {
         using var env = new Env();
         var (_, seeded) = Local(env);
+        SaveWorkspace(env.Target, 2, FeedId, FieldId, seeded.Feed.Name);
         var catalog = new FeedCatalog(env.Target);
         Guid generation = catalog.ActiveGeneration(FeedId)!.Value;
         var priorOperation = Guid.NewGuid();
@@ -299,8 +300,9 @@ internal static partial class XmlRestorePlanTests
         using (CatalogTarget(env).AcquireCoordination(plan.Steps[0].Preview.Original))
             Assert(Thrown(() => coordinator.Apply(plan, plan.ConfirmationHash)) is IOException);
         Assert(Revisions(env).SequenceEqual(before) && Entries(env).All(name => !name.StartsWith("staging-", StringComparison.Ordinal)));
-        Assert(Thrown(() => coordinator.Apply(plan, plan.ConfirmationHash)) is NotSupportedException { Message: Pending });
-        Assert(Revisions(env).SequenceEqual(before));
+        var result = coordinator.Apply(plan, plan.ConfirmationHash);
+        Assert(result.Outcome == RestoreOutcome.Committed && env.Planner.Read().Payload.Workspace.Data is { SchemaVersion: 1 },
+            result.Failure?.ToString() ?? result.Outcome.ToString());
     }
 
     private static void FailedCommit()

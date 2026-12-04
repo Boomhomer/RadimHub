@@ -1,4 +1,5 @@
 using System.Text.Json;
+using RadimHub.Storage;
 
 namespace RadimHub.Modules.XmlFeedExplorer;
 
@@ -7,7 +8,7 @@ internal enum ExplorerSection { Overview, Library, Viewer, Mapping, Search, Anal
 internal sealed class ExplorerSettings(string directory)
 {
     private const int SchemaVersion = 2;
-    private readonly string _path = Path.Combine(directory, "workspace.json");
+    private readonly DocumentFile _file = new(Path.Combine(directory, "workspace.json"));
     private bool _canSave;
     private byte[]? _original;
     public SearchPreferences? Search { get; private set; }
@@ -17,8 +18,8 @@ internal sealed class ExplorerSettings(string directory)
     {
         try
         {
-            using var input = File.OpenRead(_path);
-            if (input.Length > 512 * 1024) return (ExplorerSection.Overview, null, "Nastavení pracovní plochy překročilo velikostní limit.");
+            using var input = File.OpenRead(_file.FilePath);
+            if (input.Length > XmlFeedExplorerBackup.WorkspaceLimit) return (ExplorerSection.Overview, null, "Nastavení pracovní plochy překročilo velikostní limit.");
             byte[] bytes = new byte[input.Length];
             input.ReadExactly(bytes);
             using var document = JsonDocument.Parse(bytes);
@@ -44,7 +45,7 @@ internal sealed class ExplorerSettings(string directory)
             }
             return (value, group is "ungrouped" || Guid.TryParseExact(group, "D", out _) ? group : null, null);
         }
-        catch (FileNotFoundException)
+        catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
         {
             _canSave = true;
             return (ExplorerSection.Overview, null, null);
@@ -59,33 +60,26 @@ internal sealed class ExplorerSettings(string directory)
     public string? Save(ExplorerSection section, string? group, SearchPreferences? search = null, WorkLayout? layout = null)
     {
         if (!_canSave) return null;
-        string temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = SchemaVersion, section = section.ToString(), group, search, layout });
-            if(bytes.Length>512*1024) return "Předvolby překročily limit 512 KiB nastavení pracovní plochy. Zmenšete počet nebo rozsah profilů; původní soubor zůstal zachovaný.";
+            byte[] bytes = Encode(SchemaVersion, section, group, search, layout);
+            if (bytes.Length > XmlFeedExplorerBackup.WorkspaceLimit) return "Předvolby překročily limit 512 KiB nastavení pracovní plochy. Zmenšete počet nebo rozsah profilů; původní soubor zůstal zachovaný.";
             if (_original is byte[] unchanged && unchanged.AsSpan().SequenceEqual(bytes)) return null;
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                stream.Write(bytes);
-                stream.Flush(flushToDisk: true);
-            }
-            if (_original is byte[] original && !original.AsSpan().SequenceEqual(File.ReadAllBytes(_path)))
-                return "Nastavení pracovní plochy se změnilo mimo modul.";
-            File.Move(temporary, _path, overwrite: _original is not null);
+            _file.Write(_original is null ? default : DocumentRevision.Of(_original), bytes);
             _original = bytes;
             return null;
+        }
+        catch (DocumentChangedException)
+        {
+            return "Nastavení pracovní plochy se změnilo mimo modul.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             System.Diagnostics.Debug.WriteLine(error);
             return "Nastavení pracovní plochy se nepodařilo uložit.";
         }
-        finally
-        {
-            try { File.Delete(temporary); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            { System.Diagnostics.Debug.WriteLine(error); }
-        }
     }
+
+    internal static byte[] Encode(int schemaVersion, ExplorerSection section, string? group, SearchPreferences? search, WorkLayout? layout) =>
+        JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion, section = section.ToString(), group, search, layout });
 }

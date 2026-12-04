@@ -96,7 +96,7 @@ public static class XmlFeedExplorerBackup
         var (payload, catalog, workspace) = Capture(directory, token, openExisting, history: true);
         return new(payload, catalog is null ? XmlHistoryDependencies.None : XmlHistoryDependencies.From(catalog),
             catalog is null ? RestoreRevision.Missing : new(true, XmlRestoreRevisions.Catalog(catalog)),
-            workspace is null ? RestoreRevision.Missing : new(true, XmlRestoreRevisions.Workspace(workspace)))
+            XmlRestoreRevisions.Workspace(workspace))
             { LocalState = catalog?.Local ?? CatalogLocalState.Empty, ProtectedOwners = catalog?.History?.ProtectedOwners ?? [] };
     }
 
@@ -106,12 +106,17 @@ public static class XmlFeedExplorerBackup
         string workspacePath = Path.Combine(directory, "workspace.json");
         string catalogPath = Path.Combine(directory, "library", "feed.db");
         LocalStoragePath.Require(workspacePath);
-        LocalStoragePath.Require(catalogPath, "-wal", "-shm", "-journal");
         using var workspaceFile = openExisting(workspacePath, FileShare.Read);
         byte[]? workspaceBytes = workspaceFile is null ? null : ReadBytes(workspaceFile);
-        var workspace = workspaceBytes is null ? null : ReadWorkspace(workspaceBytes);
-        bool WorkspaceStillAbsent() => !Exists(workspacePath);
+        var workspace = workspaceBytes is null ? null : ReadWorkspace(workspaceBytes, out _);
+        var catalog = ReadCatalog(catalogPath, token, openExisting, history, workspaceFile is null ? () => !Exists(workspacePath) : null);
+        return (new(Part(catalog is null ? null : Project(catalog)), Part(workspace)), catalog, workspaceBytes);
+    }
 
+    internal static CatalogConfigurationSnapshot? ReadCatalog(string catalogPath, CancellationToken token,
+        Func<string, FileShare, FileStream?> openExisting, bool history, Func<bool>? stillCurrent = null)
+    {
+        LocalStoragePath.Require(catalogPath, "-wal", "-shm", "-journal");
         using var wal = openExisting(catalogPath + "-wal", FileShare.ReadWrite);
         using var sharedMemory = openExisting(catalogPath + "-shm", FileShare.ReadWrite);
         if ((wal is null) != (sharedMemory is null) || Exists(catalogPath + "-journal"))
@@ -124,11 +129,9 @@ public static class XmlFeedExplorerBackup
         // excludes writers, and the second check excludes an outstanding WAL.
         if (immutable && (Exists(catalogPath + "-wal") || Exists(catalogPath + "-shm") || Exists(catalogPath + "-journal")))
             throw new IOException("XmlBackupCatalogBusy");
-        if (catalogFile is null && (Exists(catalogPath) || workspaceFile is null && !WorkspaceStillAbsent()))
+        if (catalogFile is null && (Exists(catalogPath) || stillCurrent?.Invoke() == false))
             throw new IOException("XmlBackupSnapshotChanged");
-        var catalog = catalogFile is null ? null : FeedCatalog.ReadBackupSnapshot(catalogPath, immutable,
-            workspaceFile is null ? WorkspaceStillAbsent : null, token, history);
-        return (new(Part(catalog is null ? null : Project(catalog)), Part(workspace)), catalog, workspaceBytes);
+        return catalogFile is null ? null : FeedCatalog.ReadBackupSnapshot(catalogPath, immutable, stillCurrent, token, history);
     }
 
     private static XmlBackupPart<T> Part<T>(T? value) where T : class =>
@@ -185,7 +188,7 @@ public static class XmlFeedExplorerBackup
 
     internal const int WorkspaceLimit = 512 * 1024;
 
-    private static XmlBackupWorkspace ReadWorkspace(byte[] bytes)
+    internal static XmlBackupWorkspace ReadWorkspace(byte[] bytes, out WorkingFeed? workingFeed)
     {
         using var document = JsonDocument.Parse(bytes, new() { AllowDuplicateProperties = false, MaxDepth = BackupLimits.JsonDepth });
         var root = document.RootElement;
@@ -200,6 +203,7 @@ public static class XmlFeedExplorerBackup
             root.TryGetProperty(name, out var value) ? value.Deserialize<T>(StoredJson) : null;
         var layout = Read<WorkLayout>("layout");
         if (schema == 1 && layout is not null) throw new InvalidDataException("XmlBackupWorkspaceVersion");
+        workingFeed = layout?.WorkingFeed;
         var analytics = layout?.Analytics;
         return new(schema, current, Read<string>("group"), Read<SearchPreferences>("search"),
             layout is null ? null : new(Sorted(layout.Panels), Sorted(layout.Tables), layout.ViewerPageSize, layout.LibraryFeed,

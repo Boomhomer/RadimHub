@@ -82,7 +82,8 @@ internal static class XmlRestoreRevisions
     private static string Stamp(CatalogMarker marker, string content) =>
         $"xml-catalog-v15:{marker.Sequence}:{marker.Operation?.ToString("N") ?? "-"}:{content}";
 
-    internal static string Workspace(byte[] bytes) => "xml-workspace:" + Convert.ToHexString(SHA256.HashData(bytes));
+    internal static RestoreRevision Workspace(byte[]? bytes) =>
+        bytes is null ? RestoreRevision.Missing : new(true, "xml-workspace:" + Convert.ToHexString(SHA256.HashData(bytes)));
 }
 
 /// <summary>
@@ -141,6 +142,9 @@ internal sealed class XmlRestorePlanner : IComponentRestorePlanner, IComponentRe
 
     /// <summary>The local snapshot with both revisions, read by the export's read-only protocol.</summary>
     internal XmlRestoreSnapshot Read(CancellationToken token = default) => XmlFeedExplorerBackup.CaptureForRestore(_directory, token, _open);
+
+    internal CatalogConfigurationSnapshot? ReadCatalog(CancellationToken token, bool history) =>
+        XmlFeedExplorerBackup.ReadCatalog(CatalogPath, token, _open, history);
 
     void IComponentRestoreValidator.Validate(ComponentRestoreValidation confirmation, CancellationToken token)
     {
@@ -569,7 +573,7 @@ internal static partial class XmlRestorePlanDocument
 /// the restore gate before any write: <see cref="Preflight"/> and <see cref="DataDemands"/> for the capacity of the recovery
 /// and data volumes, <see cref="CreateRecoveryCopy"/> and <see cref="VerifyRecoveryCopy"/>. None of them creates or changes
 /// the catalog or the workspace. Catalog application can publish a new file from module staging or update an existing v15
-/// catalog. Publication of a changed workspace and restoration from a recovery copy follow in D4.5–6.
+/// catalog. Workspace application publishes the confirmed settings through DocumentFile. Recovery of published data follows in D4.6.
 /// </summary>
 internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
 {
@@ -598,22 +602,32 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
     internal Func<string, long>? CopyFreeSpace { get; set; }
     internal Action<XmlCatalogCommitPoint>? CommitCheckpoint { get; set; }
     internal Action<XmlCatalogPublishPoint>? PublishCheckpoint { get; set; }
+    internal Action<XmlWorkspacePublishPoint>? WorkspaceCheckpoint { get; set; }
 
     public TargetPreview Plan(BackupComponent input, RestoreMode mode, IReadOnlyList<RestoreResolution> resolutions, PathRemapper paths) =>
         throw new InvalidOperationException("XmlRestoreComponentPlan");
 
     public RestoreRevision ReadRevision()
     {
-        var snapshot = _planner.Read();
-        return IsCatalog ? snapshot.Catalog : snapshot.Workspace;
+        RequireLocation();
+        if (!IsCatalog) return XmlRestoreRevisions.Workspace(ReadWorkspace());
+        var catalog = _planner.ReadCatalog(default, history: true);
+        return catalog is null ? RestoreRevision.Missing : new(true, XmlRestoreRevisions.Catalog(catalog));
     }
 
-    public RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, Guid operationId) => throw Pending();
+    public RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, Guid operationId)
+    {
+        if (IsCatalog) throw Pending();
+        RequireLocation();
+        var bytes = ReadWorkspace();
+        return XmlWorkspaceApplication.Run(_planner, bytes, candidate, XmlRestoreRevisions.Workspace(bytes), null, default, null);
+    }
 
     public RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, RestoreRevision original, Guid operationId, CancellationToken token)
     {
         RequireLocation();
-        return IsCatalog ? ApplyCatalog(candidate, original, null, operationId, token) : UnchangedWorkspace(candidate, original, token);
+        return IsCatalog ? ApplyCatalog(candidate, original, null, operationId, token) :
+            XmlWorkspaceApplication.Run(_planner, ReadWorkspace(), candidate, original, null, token, null);
     }
 
     public IDisposable? AcquireCoordination(RestoreRevision original)
@@ -743,7 +757,7 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
         else
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            stamp = XmlRestoreRevisions.Workspace(XmlFeedExplorerBackup.ReadBytes(file));
+            stamp = XmlRestoreRevisions.Workspace(XmlFeedExplorerBackup.ReadBytes(file)).Stamp;
         }
         if (stamp != original.Stamp) throw new InvalidDataException("XmlRecoveryCopyRevision");
     }
@@ -756,8 +770,8 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
         RequireLocation();
         if (IsCatalog)
             _ = ApplyCatalog(candidate, original, expected, operationId, token);
-        else if (UnchangedWorkspace(candidate, original, token) != expected)
-            throw new InvalidDataException("XmlRestoreExpectedRevisionMismatch");
+        else
+            _ = XmlWorkspaceApplication.Run(_planner, ReadWorkspace(), candidate, original, expected, token, WorkspaceCheckpoint);
     }
 
     private RestoreRevision ApplyCatalog(ReadOnlyMemory<byte> candidate, RestoreRevision original, RestoreRevision? expected,
@@ -766,15 +780,6 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
         : XmlCatalogPublication.Run(_planner.CatalogPath, _planner.CatalogRestoreStagingPath, candidate, operationId, expected, token,
             PublishCheckpoint);
 
-    private RestoreRevision UnchangedWorkspace(ReadOnlyMemory<byte> candidate, RestoreRevision original, CancellationToken token)
-    {
-        var confirmed = XmlRestorePlanDocument.ReadWorkspace(candidate);
-        var local = _planner.Read(token);
-        if (local.Workspace != original) throw new RestorePlanChangedException();
-        if (XmlRestoreGraph.Canonical(confirmed.Projection.Candidate) != XmlRestoreGraph.Canonical(local.Payload.Workspace.Data))
-            throw Pending();
-        return original;
-    }
     public void RestoreOriginal(string? copy, RestoreRevision expected, RestoreRevision original) => throw Pending();
 
     private void RequireLocation()

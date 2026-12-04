@@ -33,6 +33,11 @@ internal static class Program
             XmlRestorePlanTests.CatalogPublishChild(args[1], args[2]);
             return 2;
         }
+        if (args.Length == 3 && args[0] == "--xml-workspace-publish-kill")
+        {
+            XmlRestorePlanTests.WorkspacePublishChild(args[1], args[2]);
+            return 2;
+        }
         if (args.Length == 3 && args[0] == "--xml-recovery-copy-kill")
             return XmlRestorePlanTests.RecoveryCopyChild(args[1], args[2]);
         if (args.Length == 2 && args[0] == "--hold-rozcestnik-lease")
@@ -230,6 +235,10 @@ internal static class Program
         else if (args.Contains("--settings-xml-catalog-publish"))
         {
             XmlRestorePlanTests.RegisterCatalogPublication(Run);
+        }
+        else if (args.Contains("--settings-xml-workspace-apply"))
+        {
+            XmlRestorePlanTests.RegisterWorkspaceApplication(Run);
         }
         else if (args.Contains("--settings-xml-live-validation"))
         {

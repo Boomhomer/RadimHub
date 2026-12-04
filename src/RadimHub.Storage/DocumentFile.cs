@@ -9,7 +9,7 @@ public readonly record struct DocumentRevision
     private string? Hash { get; }
     public bool Exists => Hash is not null;
 
-    internal static DocumentRevision Of(ReadOnlySpan<byte> bytes) =>
+    public static DocumentRevision Of(ReadOnlySpan<byte> bytes) =>
         new(Convert.ToHexString(SHA256.HashData(bytes)));
 
     internal static DocumentRevision Of(Stream stream) =>
@@ -40,10 +40,15 @@ public sealed class DocumentFile(string path)
         catch (DirectoryNotFoundException) { return new(null, default); }
     }
 
-    public DocumentRevision Write(DocumentRevision expected, ReadOnlySpan<byte> candidate)
+    public DocumentRevision Write(DocumentRevision expected, ReadOnlySpan<byte> candidate) =>
+        Write(expected, candidate, null);
+
+    /// <summary>Runs a caller's final checks under the writer lock after flushing the staged bytes,
+    /// before the revision check and each attempt to publish them.</summary>
+    public DocumentRevision Write(DocumentRevision expected, ReadOnlySpan<byte> candidate, Action? checkBeforePublish)
     {
         using var lease = AcquireWriter();
-        return Publish(candidate, expected);
+        return Publish(candidate, expected, checkBeforePublish);
     }
 
     /// <summary>
@@ -74,12 +79,16 @@ public sealed class DocumentFile(string path)
         return new FileStream(FilePath + ".write.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
     }
 
-    private DocumentRevision Publish(ReadOnlySpan<byte> bytes, DocumentRevision expected)
+    private DocumentRevision Publish(ReadOnlySpan<byte> bytes, DocumentRevision expected, Action? checkBeforePublish = null)
     {
         var next = DocumentRevision.Of(bytes);
         try
         {
-            PublishBytes(FilePath, bytes, expected.Exists, () => EnsureRevision(expected, Read().Revision));
+            PublishBytes(FilePath, bytes, expected.Exists, () =>
+            {
+                checkBeforePublish?.Invoke();
+                EnsureRevision(expected, Read().Revision);
+            });
         }
         catch (IOException error) when (error is not DocumentChangedException && !expected.Exists && File.Exists(FilePath))
         {
