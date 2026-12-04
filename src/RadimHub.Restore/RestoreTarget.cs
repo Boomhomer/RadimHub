@@ -37,11 +37,19 @@ public interface IRestoreTarget
     RestoreRevision ReadRevision();
     RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, Guid operationId);
 
+    // Coordinator locks come before RestoreGate. A transactional participant receives the revisions
+    // already bound by the preview and then by the recovery journal.
+    IDisposable? AcquireCoordination(RestoreRevision original) => null;
+    RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, RestoreRevision original, Guid operationId, CancellationToken token) =>
+        ExpectedRevision(candidate, operationId);
+
     // Checks target permissions and target volume capacity without changing active data.
     // Returns a conservative byte estimate for temporary workspace and recovery copy.
     long Preflight(ReadOnlyMemory<byte> candidate);
     void CreateRecoveryCopy(string path);
     void VerifyRecoveryCopy(string path, RestoreRevision original);
     void Apply(ReadOnlyMemory<byte> candidate, RestoreRevision original, Guid operationId);
+    void Apply(ReadOnlyMemory<byte> candidate, RestoreRevision original, RestoreRevision expected, Guid operationId, CancellationToken token) =>
+        Apply(candidate, original, operationId);
     void RestoreOriginal(string? copy, RestoreRevision expected, RestoreRevision original);
 }

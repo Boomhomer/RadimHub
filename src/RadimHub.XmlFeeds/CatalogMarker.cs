@@ -56,13 +56,17 @@ public sealed partial class FeedCatalog
         "CREATE TABLE GenerationProtections(generation TEXT NOT NULL REFERENCES FeedGenerations(id)," +
         "reason TEXT NOT NULL CHECK(reason IN ('Source','Mapping','RecordKeys','IndexDefinition'))," +
         "operation TEXT NOT NULL CHECK(length(operation)=32),PRIMARY KEY(generation,reason,operation)) WITHOUT ROWID";
+    private const string ProtectedSnapshotTable =
+        "CREATE TABLE GenerationProtectedSnapshots(generation TEXT NOT NULL,reason TEXT NOT NULL,operation TEXT NOT NULL," +
+        "hash TEXT NOT NULL REFERENCES Snapshots(hash),PRIMARY KEY(generation,reason,operation,hash)," +
+        "FOREIGN KEY(generation,reason,operation) REFERENCES GenerationProtections(generation,reason,operation) ON DELETE CASCADE) WITHOUT ROWID";
     private static readonly (string Name, string Sql)[] MarkerSchemaTables =
         [("CatalogMarker", MarkerTable), ("RestoreSuspensions", SuspensionTable), ("GenerationProtections", ProtectionTable)];
     private static readonly JsonSerializerOptions ContentJson = new() { MaxDepth = 256 };
 
     /// <summary>Creates the v15 structures: the marker and the empty restore state, in the caller's transaction.</summary>
     private static void CreateMarker(Session s) =>
-        s.Exec(MarkerTable + ";" + SuspensionTable + ";" + ProtectionTable +
+        s.Exec(MarkerTable + ";" + SuspensionTable + ";" + ProtectionTable + ";" + ProtectedSnapshotTable +
             "; INSERT INTO CatalogMarker VALUES(1,1,NULL); PRAGMA user_version=15;");
 
     /// <summary>Reads and validates the marker of a v15 catalog in the current transaction.</summary>
@@ -74,7 +78,11 @@ public sealed partial class FeedCatalog
         foreach (var (name, definition) in MarkerSchemaTables)
             if (!Equals(s.One("SELECT sql FROM sqlite_schema WHERE type='table' AND name=$p0", name), definition))
                 throw new InvalidDataException("DamagedCatalog");
-        if (s.One("SELECT 1 FROM sqlite_schema WHERE tbl_name IN ('CatalogMarker','RestoreSuspensions','GenerationProtections') " +
+        // Earlier development catalogs at v15 gain the explicit snapshot references on first application.
+        if (s.One("SELECT sql FROM sqlite_schema WHERE name='GenerationProtectedSnapshots'") is { } snapshots &&
+            !Equals(snapshots, ProtectedSnapshotTable))
+            throw new InvalidDataException("DamagedCatalog");
+        if (s.One("SELECT 1 FROM sqlite_schema WHERE tbl_name IN ('CatalogMarker','RestoreSuspensions','GenerationProtections','GenerationProtectedSnapshots') " +
                 "AND type IN ('index','trigger') AND sql IS NOT NULL") is not null ||
             !Equals(s.One("SELECT count(*) FROM CatalogMarker"), 1L))
             throw new InvalidDataException("DamagedCatalog");

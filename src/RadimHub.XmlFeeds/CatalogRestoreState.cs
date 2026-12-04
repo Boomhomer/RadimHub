@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace RadimHub.XmlFeeds;
 
 /// <summary>
@@ -23,12 +25,15 @@ internal enum GenerationProtectionReason { Source, Mapping, RecordKeys, IndexDef
 
 internal sealed record RestoreSuspension(RestoreSuspensionKind Kind, Guid Item, Guid Operation);
 internal sealed record GenerationProtection(Guid Generation, GenerationProtectionReason Reason, Guid Operation);
+internal sealed record ProtectedSnapshot(GenerationProtection Protection, string Hash);
 
 /// <summary>The local restore state of a v15 catalog in a fixed order. Empty for v14.</summary>
 internal sealed record CatalogLocalState(RestoreSuspension[] Suspensions, GenerationProtection[] Protections)
 {
     internal static readonly CatalogLocalState Empty = new([], []);
     internal bool IsEmpty => Suspensions.Length == 0 && Protections.Length == 0;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProtectedSnapshot[]? Snapshots { get; init; }
 }
 
 public sealed partial class FeedCatalog
@@ -57,6 +62,8 @@ public sealed partial class FeedCatalog
         """;
 
     private static bool HasRestoreState(Session s) => s.Schema == MarkerSchema;
+    private static bool HasProtectedSnapshots(Session s) => HasRestoreState(s) &&
+        s.One("SELECT 1 FROM sqlite_schema WHERE name='GenerationProtectedSnapshots' AND type='table'") is not null;
 
     /// <summary>A SQL condition that excludes protected generations by the column holding <c>g</c>; true on v14.</summary>
     internal static string NotProtected(Session s, string column) =>
@@ -108,12 +115,23 @@ public sealed partial class FeedCatalog
             while (r.Read())
                 protections.Add(new(Guid.ParseExact(r.GetString(0), "D"), Enum.Parse<GenerationProtectionReason>(r.GetString(1)),
                     Guid.ParseExact(r.GetString(2), "N")));
-        return new([.. suspensions], [.. protections]);
+        var snapshots = new List<ProtectedSnapshot>();
+        if (HasProtectedSnapshots(s))
+        {
+            using var c = s.Command("SELECT generation,reason,operation,hash FROM GenerationProtectedSnapshots ORDER BY generation,reason,operation,hash");
+            using var r = c.ExecuteReader();
+            while (r.Read())
+                snapshots.Add(new(new(Guid.ParseExact(r.GetString(0), "D"), Enum.Parse<GenerationProtectionReason>(r.GetString(1)),
+                    Guid.ParseExact(r.GetString(2), "N")), r.GetString(3)));
+        }
+        return new([.. suspensions], [.. protections]) { Snapshots = snapshots.Count == 0 ? null : [.. snapshots] };
     }
 
     private static void CheckLocalStateBudget(Session s)
     {
-        if ((long)s.One("SELECT (SELECT count(*) FROM RestoreSuspensions)+(SELECT count(*) FROM GenerationProtections)")! > LocalStateRows)
+        const string rows = "SELECT (SELECT count(*) FROM RestoreSuspensions)+(SELECT count(*) FROM GenerationProtections)";
+        string snapshots = HasProtectedSnapshots(s) ? "+(SELECT count(*) FROM GenerationProtectedSnapshots)" : "";
+        if ((long)s.One(rows + snapshots)! > LocalStateRows)
             throw new InvalidDataException("CatalogLocalStateBudget");
     }
 
@@ -123,7 +141,7 @@ public sealed partial class FeedCatalog
     /// current or historical (Ready, Active or Retired). A row that already exists is refused.
     /// </summary>
     internal static void WriteLocalState(Session s, Guid operation, IEnumerable<RestoreSuspension> suspensions,
-        IEnumerable<GenerationProtection> protections)
+        IEnumerable<GenerationProtection> protections, IReadOnlyList<ProtectedSnapshot>? snapshots = null)
     {
         if (!HasRestoreState(s) || s.Operation != operation || operation == Guid.Empty)
             throw new InvalidOperationException("CatalogMarkerUnavailable");
@@ -148,6 +166,17 @@ public sealed partial class FeedCatalog
                 throw new InvalidOperationException("RestoreStateItem");
             s.Exec("INSERT INTO GenerationProtections VALUES($p0,$p1,$p2)", protection.Generation.ToString(),
                 protection.Reason.ToString(), operation.ToString("N"));
+        }
+        if (snapshots is { Count: > 0 })
+        {
+            if (!HasProtectedSnapshots(s)) s.Exec(ProtectedSnapshotTable);
+            foreach (var snapshot in snapshots)
+            {
+                var protection = snapshot.Protection;
+                if (protection.Operation != operation) throw new ArgumentException("RestoreState");
+                s.Exec("INSERT INTO GenerationProtectedSnapshots VALUES($p0,$p1,$p2,$p3)", protection.Generation.ToString(),
+                    protection.Reason.ToString(), operation.ToString("N"), snapshot.Hash);
+            }
         }
         CheckLocalStateBudget(s);
     }

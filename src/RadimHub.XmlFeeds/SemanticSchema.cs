@@ -105,6 +105,11 @@ public sealed partial class FeedCatalog
             throw new InvalidDataException("SemanticUnitTarget");
         if (s.One("SELECT 1 FROM SemanticCategories WHERE key=$p0", field.Category) == null)
             Category(s, new(field.Category, field.Category, []));
+        WriteFieldDefinition(s, field);
+    }
+
+    private static void WriteFieldDefinition(Session s, SemanticField field)
+    {
         s.Exec("""
             INSERT INTO SemanticSchemaFields VALUES($p0,$p1,$p2,$p3,$p4) ON CONFLICT(id) DO UPDATE SET
                 grp=excluded.grp,key=excluded.key,archived=excluded.archived,definition=excluded.definition

@@ -63,6 +63,13 @@ public sealed partial class FeedCatalog
     });
     private static void StorePolicy(Session s,Guid feed,UpdatePolicy p)
     {
+        var def=ValidatePolicy(s,feed,p);
+        s.Exec("INSERT OR REPLACE INTO UpdatePolicies VALUES($p0,$p1)",feed.ToString(),Pack(p with {Definition=def}));
+        s.Exec("UPDATE Feeds SET revision=revision+1 WHERE id=$p0",feed.ToString());
+    }
+
+    private static IndexDefinition ValidatePolicy(Session s,Guid feed,UpdatePolicy p)
+    {
         var def=p.Definition;
         var budgets=p.Budgets??new();
         budgets.Validate();
@@ -79,8 +86,7 @@ public sealed partial class FeedCatalog
         Policy.Check(def.KeyFields==null || def.KeyFields.Length is >0 and <=8 &&
             def.KeyFields.Distinct().Count()==def.KeyFields.Length && def.KeyFields.All(k=>
                 revision?.Plan.Fields.Any(f=>f.FieldId==k)==true && (def.Fields==null || def.Fields.Contains(k))));
-        s.Exec("INSERT OR REPLACE INTO UpdatePolicies VALUES($p0,$p1)",feed.ToString(),Pack(p with {Definition=def}));
-        s.Exec("UPDATE Feeds SET revision=revision+1 WHERE id=$p0",feed.ToString());
+        return def;
     }
     internal static void SaveAttempt(Session s,UpdateAttempt a)=>s.Exec("""
         INSERT INTO UpdateAttempts VALUES($p0,$p1,$p2,$p3,$p4,$p5) ON CONFLICT(id) DO UPDATE SET

@@ -23,6 +23,11 @@ internal static class Program
             _only = args[only + 1].Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             args = [.. args[..only], .. args[(only + 2)..]];
         }
+        if (args.Length == 3 && args[0] == "--xml-catalog-apply-kill")
+        {
+            XmlRestorePlanTests.CatalogApplyChild(args[1], args[2]);
+            return 2;
+        }
         if (args.Length == 3 && args[0] == "--xml-recovery-copy-kill")
             return XmlRestorePlanTests.RecoveryCopyChild(args[1], args[2]);
         if (args.Length == 2 && args[0] == "--hold-rozcestnik-lease")
@@ -212,6 +217,10 @@ internal static class Program
         else if (args.Contains("--settings-xml-export"))
         {
             XmlBackupExportTests.Register(Run);
+        }
+        else if (args.Contains("--settings-xml-catalog-apply"))
+        {
+            XmlRestorePlanTests.RegisterCatalogApplication(Run);
         }
         else if (args.Contains("--settings-xml-live-validation"))
         {

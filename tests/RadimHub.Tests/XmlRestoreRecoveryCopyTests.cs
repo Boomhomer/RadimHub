@@ -11,7 +11,7 @@ using FeedCatalog = RadimHub.XmlFeeds.FeedCatalog;
 
 /// <summary>
 /// SPB-07D.4.3: protective copies of the XML stores and the capacity preflight, over real v15 catalogs and workspace files in
-/// isolated folders. The coordinator runs until the application step, which stays inactive (XmlRestoreApplicationPending).
+/// isolated folders. Preparation tests stop the coordinator before publication.
 /// </summary>
 internal static partial class XmlRestorePlanTests
 {
@@ -366,6 +366,10 @@ internal static partial class XmlRestorePlanTests
         var planner = env.Restore;
         var gate = new RestoreGate(env.Gate);
         var coordinator = new RestoreCoordinator(gate, planner);
+        coordinator.Checkpoint = (point, _) =>
+        {
+            if (point == RestorePoint.BeforePrepared) throw new NotSupportedException(Pending);
+        };
         var plan = Confirmable(env, backup, planner);
         string[] files = env.Files(env.Target);
         var revisions = Revisions(env);
@@ -584,6 +588,10 @@ internal static partial class XmlRestorePlanTests
             var planner = env.Restore;
             var coordinator = new RestoreCoordinator(gate, planner);
             Assert(coordinator.Recover().Outcome == RestoreOutcome.Clean);
+            coordinator.Checkpoint = (point, _) =>
+            {
+                if (point == RestorePoint.BeforePrepared) throw new NotSupportedException(Pending);
+            };
             var plan = Confirmable(env, backup, planner);
             Assert(Thrown(() => coordinator.Apply(plan, plan.ConfirmationHash)).Message == Pending);
             Cold(env);

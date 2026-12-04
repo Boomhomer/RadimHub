@@ -71,15 +71,25 @@ internal sealed class Session : IDisposable
         pinChanges += TotalChanges() - before;
         return rows;
     }
-    internal void Commit()
+    internal void Commit() => Complete(static () => true, trial:false);
+
+    /// <summary>Exposes the final stamped state before publication, including to a trial that always rolls back.</summary>
+    internal T Complete<T>(Func<T> verify, bool trial)
     {
         var tx = Tx ?? throw new InvalidOperationException("CatalogTransactionMissing");
         if (startSchema >= FeedCatalog.MarkerSchema && (Operation != null || TotalChanges() - startChanges - pinChanges > 0))
             FeedCatalog.AdvanceMarker(this, Operation);
+        T result = verify();
+        if (trial)
+        {
+            Abort();
+            return result;
+        }
         tx.Commit();
         tx.Dispose();
         Tx = null;
         Operation = null;
+        return result;
     }
     /// <summary>Rolls back the open transaction, if any.</summary>
     internal void Abort()
@@ -334,7 +344,7 @@ public sealed partial class FeedCatalog
         s.Exec("DELETE FROM Feeds WHERE id=$p0",id);
     }
     private static bool NeedsApproval(Source src) => src.TrustNetwork || src.PublicHttp ||
-        src.RedirectOrigins is { Length: > 0 } || (src.Kind != SourceKind.Http &&
+        src.RedirectOrigins is { Length: > 0 } || (src.Kind != SourceKind.Http && src.Location.Length != 0 &&
         (Paths.LexicalPath(src.Location).StartsWith(@"\\") || src.Location.Contains('~')));
     private void Save(Session s, Feed f, bool importing = false, Guid? approved = null)
     {
@@ -358,7 +368,7 @@ public sealed partial class FeedCatalog
         }
         f = f with { Sources = f.Sources.Select(Prepare).ToArray() };
         if (!importing) Policy.Validate(f);
-        foreach (var source in f.Sources.Where(src => src.Kind != SourceKind.Http))
+        foreach (var source in f.Sources.Where(src => src.Kind != SourceKind.Http && src.Location.Length != 0))
         {
             string path = Path.TrimEndingDirectorySeparator(importing || source.ApprovalRequired ?
                 Paths.LexicalPath(source.Location) : Path.GetFullPath(source.Location));
@@ -403,6 +413,8 @@ public sealed partial class FeedCatalog
         if (state.Revision!=reviewedRevision) throw new InvalidOperationException("DefinitionChanged");
         if (!state.Definition.Sources.Any(src=>src.Id==source && src.ApprovalRequired))
             throw new InvalidOperationException("NoPendingApproval");
+        if (state.Definition.Sources.Single(src => src.Id == source).Location.Length == 0)
+            throw new InvalidOperationException("SourceApprovalRequired");
         Save(s,state.Definition with { Sources=state.Definition.Sources.Select(src=>src.Id==source ?
             src with { ApprovalRequired=false } : src).ToArray() },approved:source);
         return true;

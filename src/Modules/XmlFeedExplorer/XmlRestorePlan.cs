@@ -136,6 +136,7 @@ internal sealed class XmlRestorePlanner : IComponentRestorePlanner, IComponentRe
 
     internal string CatalogPath => Path.Combine(_directory, "library", "feed.db");
     internal string WorkspacePath => Path.Combine(_directory, "workspace.json");
+    internal string StagingPath => Path.Combine(_directory, "staging");
 
     /// <summary>The local snapshot with both revisions, read by the export's read-only protocol.</summary>
     internal XmlRestoreSnapshot Read(CancellationToken token = default) => XmlFeedExplorerBackup.CaptureForRestore(_directory, token, _open);
@@ -379,16 +380,35 @@ internal static class XmlRestoreFinal
         Require(catalog.Mode == mode && workspace.Mode == mode &&
             (before is null || result is not null) && (local.Payload.Workspace.Data is null || afterWorkspace.Candidate is not null));
         var graph = VerifyResult(local, projection, afterWorkspace);
-        var previous = XmlRestoreGraph.Build(local.Payload);
-        Require(graph.Nodes.Values.Where(node => node.Identity.Kind is XmlItemKind.Source or XmlItemKind.Profile)
-            .All(node => !previous.Nodes.TryGetValue(node.Identity, out var original) || node.Parent == original.Parent));
-        Require(mode != RestoreMode.Merge || projection.Removals.IsEmpty);
-        Require(projection.Requirements.SequenceEqual(XmlCatalogRun.Requirements(before, result, XmlCatalogRun.Kinds(before, result))));
-        Require(projection.Protections.All(protection => protection.State != XmlGenerationState.Building));
+        VerifyCatalogConditions(local, catalog, graph);
         Require(XmlRestoreWorkspace.WorkingFeed(afterWorkspace.Candidate, result) == workspace.WorkingFeed);
         Require(afterWorkspace.PublicHttpApprovals.All(item => (afterWorkspace.Candidate?.ImageProfiles ?? [])
             .Any(profile => profile.Id == item.Id && profile.RequiresPublicHttpApproval)));
         Require(afterWorkspace.Resets.All(reset => graph.Nodes.ContainsKey(reset.Item)));
+    }
+
+    internal static void VerifyCatalogWrite(XmlRestoreSnapshot local, XmlCatalogCandidate catalog)
+    {
+        var emptyWorkspace = new XmlWorkspaceProjection(null, [], [], [], []);
+        var graph = VerifyResult(local, catalog.Projection, emptyWorkspace);
+        VerifyCatalogConditions(local, catalog, graph);
+    }
+
+    private static void VerifyCatalogConditions(XmlRestoreSnapshot local, XmlCatalogCandidate catalog, XmlRestoreGraph graph)
+    {
+        var projection = catalog.Projection;
+        var result = projection.Candidate;
+        var before = local.Payload.Catalog.Data;
+        var previous = XmlRestoreGraph.Build(new(local.Payload.Catalog, new(XmlBackupState.absent)));
+        Require(graph.Nodes.Values.Where(node => node.Identity.Kind is XmlItemKind.Source or XmlItemKind.Profile)
+            .All(node => !previous.Nodes.TryGetValue(node.Identity, out var original) || node.Parent == original.Parent));
+        foreach (var node in graph.Nodes.Values.Where(node => node.Identity.Kind == XmlItemKind.Field))
+            if (previous.Nodes.TryGetValue(node.Identity, out var original))
+                Require(original.Meaning == node.Meaning &&
+                    previous.From(node.Identity).SequenceEqual(graph.From(node.Identity)));
+        Require(catalog.Mode != RestoreMode.Merge || projection.Removals.IsEmpty);
+        Require(projection.Requirements.SequenceEqual(XmlCatalogRun.Requirements(before, result, XmlCatalogRun.Kinds(before, result))));
+        Require(projection.Protections.All(protection => protection.State != XmlGenerationState.Building));
 
         foreach (var row in local.LocalState.Suspensions)
         {
@@ -414,7 +434,7 @@ internal static class XmlRestoreFinal
                 Require(prior.SequenceEqual(after));
             else
                 Require(order.Before.SequenceEqual(prior) && order.After.SequenceEqual(after) &&
-                    (mode == RestoreMode.Merge || order.Retained.IsEmpty) &&
+                    (catalog.Mode == RestoreMode.Merge || order.Retained.IsEmpty) &&
                     order.Retained.SequenceEqual(prior.Where(order.Retained.Contains)) &&
                     (!prior.SequenceEqual(after) || !order.Retained.IsEmpty));
         }
@@ -547,8 +567,8 @@ internal static partial class XmlRestorePlanDocument
 /// <see cref="ReadRevision"/> reads the same consistent snapshot. SPB-07D.4.3 adds the preparation the coordinator runs under
 /// the restore gate before any write: <see cref="Preflight"/> and <see cref="DataDemands"/> for the capacity of the recovery
 /// and data volumes, <see cref="CreateRecoveryCopy"/> and <see cref="VerifyRecoveryCopy"/>. None of them creates or changes
-/// the catalog or the workspace. The application, its expected revision and the rollback are D4.4 to D4.6: until then those
-/// members refuse, so a coordinator run stops after the verified copies, and the target is not registered in production.
+/// the catalog or the workspace. D4.4.3 implements transactional application of an existing catalog and permits unchanged
+/// workspace dependencies. Publication of a changed workspace and restoration from a recovery copy follow in D4.5–6.
 /// </summary>
 internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
 {
@@ -575,6 +595,7 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
     /// <summary>Test hooks: a stage of the copy and the free space seen by the copy itself.</summary>
     internal Action<CatalogCopyStage, string>? CopyStage { get; set; }
     internal Func<string, long>? CopyFreeSpace { get; set; }
+    internal Action<XmlCatalogCommitPoint>? CommitCheckpoint { get; set; }
 
     public TargetPreview Plan(BackupComponent input, RestoreMode mode, IReadOnlyList<RestoreResolution> resolutions, PathRemapper paths) =>
         throw new InvalidOperationException("XmlRestoreComponentPlan");
@@ -586,6 +607,57 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
     }
 
     public RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, Guid operationId) => throw Pending();
+
+    public RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, RestoreRevision original, Guid operationId, CancellationToken token)
+    {
+        RequireLocation();
+        return IsCatalog ? XmlCatalogApplication.Run(_planner.CatalogPath, candidate, original, operationId, null, token)
+            : UnchangedWorkspace(candidate, original, token);
+    }
+
+    public IDisposable? AcquireCoordination(RestoreRevision original)
+    {
+        if (!IsCatalog || !original.Exists) return null;
+        RequireLocation();
+        if (!File.Exists(_planner.CatalogPath)) throw new RestorePlanChangedException();
+        var locks = new CatalogCoordination();
+        try
+        {
+            foreach (string name in new[] { "updates.lock", "acquisition.lock", "index-writer.lock" })
+            {
+                string path = Path.Combine(_planner.StagingPath, name);
+                LocalStoragePath.Require(path);
+                Directory.CreateDirectory(_planner.StagingPath);
+                locks.Acquire(path);
+            }
+            return locks;
+        }
+        catch
+        {
+            locks.Dispose();
+            throw;
+        }
+    }
+
+    private sealed class CatalogCoordination : IDisposable
+    {
+        private readonly Stack<FileStream> _locks = new();
+
+        internal void Acquire(string path)
+        {
+            try { _locks.Push(new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)); }
+            catch (FileNotFoundException)
+            {
+                // A cold catalog can lack lock files. Own the exact new file and let Windows release it on close.
+                _locks.Push(new(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.DeleteOnClose));
+            }
+        }
+
+        public void Dispose()
+        {
+            while (_locks.TryPop(out var held)) held.Dispose();
+        }
+    }
 
     /// <summary>
     /// Checks the candidate, the location and the writability of the live store and returns the bytes of its recovery copy.
@@ -671,6 +743,26 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
     }
 
     public void Apply(ReadOnlyMemory<byte> candidate, RestoreRevision original, Guid operationId) => throw Pending();
+
+    public void Apply(ReadOnlyMemory<byte> candidate, RestoreRevision original, RestoreRevision expected, Guid operationId, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        RequireLocation();
+        if (IsCatalog)
+            _ = XmlCatalogApplication.Run(_planner.CatalogPath, candidate, original, operationId, expected, token, CommitCheckpoint);
+        else if (UnchangedWorkspace(candidate, original, token) != expected)
+            throw new InvalidDataException("XmlRestoreExpectedRevisionMismatch");
+    }
+
+    private RestoreRevision UnchangedWorkspace(ReadOnlyMemory<byte> candidate, RestoreRevision original, CancellationToken token)
+    {
+        var confirmed = XmlRestorePlanDocument.ReadWorkspace(candidate);
+        var local = _planner.Read(token);
+        if (local.Workspace != original) throw new RestorePlanChangedException();
+        if (XmlRestoreGraph.Canonical(confirmed.Projection.Candidate) != XmlRestoreGraph.Canonical(local.Payload.Workspace.Data))
+            throw Pending();
+        return original;
+    }
     public void RestoreOriginal(string? copy, RestoreRevision expected, RestoreRevision original) => throw Pending();
 
     private void RequireLocation()

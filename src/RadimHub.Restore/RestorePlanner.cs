@@ -38,6 +38,11 @@ public sealed class RestorePlan
 internal sealed record PlanStep(IRestoreTarget Target, string ComponentId, string TargetId, string StorageIdentity, TargetPreview Preview)
 {
     internal string CandidateHash { get; } = Integrity.Hash(Preview.Candidate);
+
+    internal void RequireCandidate()
+    {
+        if (Integrity.Hash(Preview.Candidate) != CandidateHash) throw new InvalidDataException("RestoreCandidateChanged");
+    }
 }
 
 public sealed class RestorePlanner
@@ -156,8 +161,7 @@ public sealed class RestorePlanner
         foreach (var group in plan.Steps.GroupBy(step => step.ComponentId, StringComparer.OrdinalIgnoreCase))
         {
             token.ThrowIfCancellationRequested();
-            if (group.Any(step => Integrity.Hash(step.Preview.Candidate) != step.CandidateHash))
-                throw new InvalidDataException("RestoreCandidateChanged");
+            foreach (var step in group) step.RequireCandidate();
             if (_componentPlanners.GetValueOrDefault(group.Key) is IComponentRestoreValidator validator)
                 validator.Validate(new(plan.Mode, [.. group.Select(step => new ComponentRestoreProjection(step.TargetId, step.Preview.Original,
                     [.. step.Preview.Candidate], [.. step.Preview.Changes], [.. step.Preview.Conflicts]))],

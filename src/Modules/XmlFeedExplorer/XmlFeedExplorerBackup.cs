@@ -148,7 +148,7 @@ public static class XmlFeedExplorerBackup
         catch (DirectoryNotFoundException) { return false; }
     }
 
-    private static XmlBackupCatalog Project(CatalogConfigurationSnapshot catalog)
+    internal static XmlBackupCatalog Project(CatalogConfigurationSnapshot catalog)
     {
         var semanticIds = catalog.Schema.Fields.Select(field => field.Id).ToHashSet();
         return new(catalog.Groups,
@@ -162,9 +162,9 @@ public static class XmlFeedExplorerBackup
             catalog.UpdatePolicies);
     }
 
-    private static XmlBackupSource Project(Source source)
+    internal static XmlBackupSource Project(Source source)
     {
-        string? address = source.Location;
+        string? address = source.Location.Length == 0 ? null : source.Location;
         if (source.Kind == SourceKind.Http && (source.SecretId is not null || source.PrivateQuery ||
             source.Auth != Authentication.None || source.TrustNetwork || source.TrustedAddresses is { Length: > 0 } ||
             !XmlBackupContract.PublicUrl(source.Location)))

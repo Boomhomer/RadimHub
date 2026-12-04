@@ -43,7 +43,8 @@ public sealed record AcquisitionLimits
 internal static class Policy
 {
     internal static readonly JsonSerializerOptions Json = new() { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
-    internal static void Check(bool ok) { if (!ok) throw new InvalidDataException("InvalidConfiguration"); }
+    internal static void Check([System.Diagnostics.CodeAnalysis.DoesNotReturnIf(false)] bool ok)
+    { if (!ok) throw new InvalidDataException("InvalidConfiguration"); }
     internal static void Validate(Feed f, bool offline = false)
     {
         Check(f.Id != Guid.Empty && !string.IsNullOrWhiteSpace(f.Name) && f.Name.Length <= 256 &&
@@ -54,15 +55,25 @@ internal static class Policy
         foreach (var s in f.Sources)
         {
             Check(s.Id != Guid.Empty && Enum.IsDefined(s.Kind) && Enum.IsDefined(s.Archive) && Enum.IsDefined(s.Auth) &&
-                !string.IsNullOrWhiteSpace(s.Location) && s.Location.Length <= 8192 && s.Entry?.Length is not > 1024 &&
+                s.Location is not null && s.Location.Length <= 8192 && s.Entry?.Length is not > 1024 &&
                 s.Pattern.Length is > 0 and <= 255 && s.Pattern.IndexOfAny(['/', '\\', ':']) < 0 && s.Pattern != "..");
+            // A redacted restore source has no address yet. It cannot be made usable by approving an empty address.
+            if (s.Location.Length == 0)
+            {
+                Check(s.ApprovalRequired && !s.TrustNetwork && !s.PublicHttp && s.SecretId is null &&
+                    s.TrustedAddresses is null && s.RedirectOrigins is null &&
+                    (s.Kind == SourceKind.Http || s.Auth == Authentication.None && !s.PrivateQuery));
+                continue;
+            }
+            Check(!string.IsNullOrWhiteSpace(s.Location));
             if (s.Kind == SourceKind.Http)
             {
                 Check(s.TrustedAddresses == null || (s.TrustNetwork && s.TrustedAddresses.Length <= 32 &&
                     s.TrustedAddresses.All(address => System.Net.IPAddress.TryParse(address,out _))));
                 var uri = new Uri(s.Location, UriKind.Absolute);
                 Check(uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0 &&
-                    (uri.Scheme == "https" || (uri.Scheme == "http" && s.PublicHttp && !s.PrivateQuery && s.Auth == Authentication.None && s.SecretId == null)));
+                    (uri.Scheme == "https" || (uri.Scheme == "http" && (s.PublicHttp || s.ApprovalRequired) &&
+                        !s.PrivateQuery && s.Auth == Authentication.None && s.SecretId == null)));
                 Check(s.RedirectOrigins is null || s.RedirectOrigins.Length <= 16);
                 foreach (string origin in s.RedirectOrigins ?? [])
                 {

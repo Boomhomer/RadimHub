@@ -432,7 +432,7 @@ internal static class CatalogMarkerChecks
         Only("SQLite commit", @"\b(tx|Tx|transaction)\.Commit\(\)", ("Catalog.cs", 1), ("AnalyticalStore.cs", 1));
         Only("transaction assignment", @"\bTx\s*=[^=]", ("Catalog.cs", 3), ("AnalyticalStore.cs", 2));
         Only("sessions", @"new Session\(|new\(new SqliteConnectionStringBuilder", ("Catalog.cs", 3), ("CatalogBackupRead.cs", 1),
-            ("CatalogCopy.cs", 2), ("AnalyticalStore.cs", 1));
+            ("CatalogCopy.cs", 2), ("AnalyticalStore.cs", 1), ("CatalogRestoreWrite.cs", 1));
         Only("index sessions", @"OpenIndexSession\(", ("Catalog.cs", 1), ("FeedIndex.cs", 1), ("IndexSearch.cs", 2), ("IndexMaintenance.cs", 1));
         // CatalogCopy: read-only sources and the new copy file; the catalog is never written through them.
         Only("raw connections", @"new SqliteConnection\(", ("CatalogCopy.cs", 1));
@@ -441,8 +441,8 @@ internal static class CatalogMarkerChecks
             "pin writes: " + string.Join(" | ", pinWrites.Select(m => $"{m.File}:{m.Line} {m.Text}")));
         That(!Matches(@"PinExec\(").Any(m => !m.Text.Contains("GenerationPins", StringComparison.Ordinal) && m.File != "Catalog.cs"),
             "PinExec writes another table");
-        Only("restore state writes", @"(INSERT INTO|UPDATE|DELETE FROM) (RestoreSuspensions|GenerationProtections)\b",
-            ("CatalogRestoreState.cs", 4));
+        Only("restore state writes", @"(INSERT INTO|UPDATE|DELETE FROM) (RestoreSuspensions|GenerationProtections|GenerationProtectedSnapshots)\b",
+            ("CatalogRestoreState.cs", 5));
         Console.WriteLine($"  audited {files.Count} files, {pinWrites.Length} pin writes");
     }
 }

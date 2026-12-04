@@ -22,6 +22,8 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
 
     public RestoreResult Apply(RestorePlan plan, string confirmedHash, CancellationToken token = default)
     {
+        RequireConfirmation(plan, confirmedHash, token);
+        using var coordination = AcquireCoordination(plan.Steps, token);
         using var lease = EnterValidated(plan, confirmedHash, token);
         var journal = Prepare(plan, token);
         try
@@ -37,7 +39,8 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
                 SetStep(journal, i, StepState.ApplyIntent);
                 At(RestorePoint.BeforeApply, i);
                 token.ThrowIfCancellationRequested();
-                step.Target.Apply(step.Preview.Candidate, journal.Steps[i].Original, journal.OperationId);
+                step.RequireCandidate();
+                step.Target.Apply(step.Preview.Candidate, journal.Steps[i].Original, journal.Steps[i].Target, journal.OperationId, token);
                 At(RestorePoint.AfterApply, i);
                 RequireRevision(step.Target, journal.Steps[i].Target);
                 SetStep(journal, i, StepState.Applied);
@@ -64,9 +67,7 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
 
     private IDisposable EnterValidated(RestorePlan plan, string confirmedHash, CancellationToken token)
     {
-        if (!plan.CanApply || !plan.ConfirmationHash.Equals(confirmedHash, StringComparison.Ordinal))
-            throw new InvalidOperationException("Obnova vyžaduje potvrzený plán bez otevřených konfliktů.");
-        token.ThrowIfCancellationRequested();
+        RequireConfirmation(plan, confirmedHash, token);
         var lease = gate.EnterWriter();
         try
         {
@@ -78,6 +79,42 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
         {
             lease.Dispose();
             throw;
+        }
+    }
+
+    private static void RequireConfirmation(RestorePlan plan, string confirmedHash, CancellationToken token)
+    {
+        if (!plan.CanApply || !plan.ConfirmationHash.Equals(confirmedHash, StringComparison.Ordinal))
+            throw new InvalidOperationException("Obnova vyžaduje potvrzený plán bez otevřených konfliktů.");
+        token.ThrowIfCancellationRequested();
+    }
+
+    private Coordination AcquireCoordination(PlanStep[] steps, CancellationToken token)
+    {
+        var coordination = new Coordination();
+        try
+        {
+            foreach (var step in steps)
+            {
+                token.ThrowIfCancellationRequested();
+                RequireTarget(step);
+                if (step.Target.AcquireCoordination(step.Preview.Original) is { } lease) coordination.Leases.Push(lease);
+            }
+            return coordination;
+        }
+        catch
+        {
+            coordination.Dispose();
+            throw;
+        }
+    }
+
+    private sealed class Coordination : IDisposable
+    {
+        internal Stack<IDisposable> Leases { get; } = new();
+        public void Dispose()
+        {
+            while (Leases.TryPop(out var lease)) lease.Dispose();
         }
     }
 
@@ -115,8 +152,9 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
                     target.VerifyRecoveryCopy(file, preview.Original);
                     digest = Integrity.HashFile(file);
                 }
+                planStep.RequireCandidate();
                 steps[i] = new(planStep.TargetId, planStep.StorageIdentity, preview.Original,
-                    target.ExpectedRevision(preview.Candidate, id), digest);
+                    target.ExpectedRevision(preview.Candidate, preview.Original, id, token), digest);
             }
             CheckOriginals(plan.Steps);
             var journal = new RestoreJournal(1, id, plan.ConfirmationHash, JournalState.Prepared, steps);
@@ -263,11 +301,16 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
     {
         foreach (var step in steps)
         {
-            var target = planner.Resolve(step.TargetId, step.StorageIdentity);
-            if (!ReferenceEquals(target, step.Target) || target.ComponentId != step.ComponentId || target.TargetId != step.TargetId)
-                throw new InvalidOperationException("Plán byl vytvořen pro jiný registr obnovy.");
-            RequireRevision(target, step.Preview.Original);
+            RequireTarget(step);
+            RequireRevision(step.Target, step.Preview.Original);
         }
+    }
+
+    private void RequireTarget(PlanStep step)
+    {
+        var target = planner.Resolve(step.TargetId, step.StorageIdentity);
+        if (!ReferenceEquals(target, step.Target) || target.ComponentId != step.ComponentId || target.TargetId != step.TargetId)
+            throw new InvalidOperationException("Plán byl vytvořen pro jiný registr obnovy.");
     }
 
     private void VerifyCopies(string directory, RestoreJournal journal)
