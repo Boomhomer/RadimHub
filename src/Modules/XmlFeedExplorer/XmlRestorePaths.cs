@@ -162,7 +162,7 @@ internal static class XmlRestorePaths
     }
 
     // Host names that name this computer without a lookup.
-    private static bool LocalHost(string host) =>
+    internal static bool LocalHost(string host) =>
         host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
         host.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase) ||
         host.Equals("0--1.ipv6-literal.net", StringComparison.OrdinalIgnoreCase) ||

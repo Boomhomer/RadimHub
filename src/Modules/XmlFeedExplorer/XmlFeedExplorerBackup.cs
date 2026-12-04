@@ -96,7 +96,8 @@ public static class XmlFeedExplorerBackup
         var (payload, catalog, workspace) = Capture(directory, token, openExisting, history: true);
         return new(payload, catalog is null ? XmlHistoryDependencies.None : XmlHistoryDependencies.From(catalog),
             catalog is null ? RestoreRevision.Missing : new(true, XmlRestoreRevisions.Catalog(catalog)),
-            workspace is null ? RestoreRevision.Missing : new(true, XmlRestoreRevisions.Workspace(workspace)));
+            workspace is null ? RestoreRevision.Missing : new(true, XmlRestoreRevisions.Workspace(workspace)))
+            { LocalState = catalog?.Local ?? CatalogLocalState.Empty, ProtectedOwners = catalog?.History?.ProtectedOwners ?? [] };
     }
 
     private static (XmlBackupPayload Payload, CatalogConfigurationSnapshot? Catalog, byte[]? Workspace) Capture(string directory,

@@ -144,6 +144,14 @@ internal static partial class XmlBackupContract
         return text;
     }
 
+    internal static XmlBackupPart<T> ReadPart<T>(JsonElement value)
+    {
+        Review(value, typeof(XmlBackupPart<T>), "xml", []);
+        var part = value.Deserialize<XmlBackupPart<T>>(Json);
+        Require(part is not null && (part.State == XmlBackupState.present) == (part.Data is not null));
+        return part!;
+    }
+
     private static void Review(JsonElement value, Type type, string field, List<XmlBackupReviewText> text,
         bool namespaceUri = false)
     {

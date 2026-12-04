@@ -213,6 +213,10 @@ internal static class Program
         {
             XmlBackupExportTests.Register(Run);
         }
+        else if (args.Contains("--settings-xml-live-validation"))
+        {
+            XmlRestorePlanTests.RegisterLiveValidation(Run);
+        }
         else if (args.Contains("--settings-xml-restore"))
         {
             XmlRestoreIdentityTests.Register(Run);

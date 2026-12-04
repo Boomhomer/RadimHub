@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text.Json;
 using RadimHub.Backup;
@@ -9,12 +10,16 @@ public sealed record ComponentPreview(string ComponentId, string TargetId, IRead
 
 public sealed class RestorePlan
 {
-    internal RestorePlan(string hash, string backupHash, RestoreMode mode, PlanStep[] steps)
+    internal RestorePlan(string hash, string backupHash, RestoreMode mode, PlanStep[] steps,
+        ImmutableDictionary<string, ImmutableArray<byte>> identityMaps, ImmutableArray<RestoreResolution> resolutions, PathRemapper paths)
     {
         ConfirmationHash = hash;
         BackupHash = backupHash;
         Mode = mode;
         Steps = steps;
+        IdentityMaps = identityMaps;
+        Resolutions = resolutions;
+        Paths = paths;
         Preview = Array.AsReadOnly(steps.Select(step => new ComponentPreview(step.ComponentId, step.TargetId,
             Array.AsReadOnly(step.Preview.Changes.ToArray()), Array.AsReadOnly(step.Preview.Conflicts.ToArray()))).ToArray());
     }
@@ -25,9 +30,15 @@ public sealed class RestorePlan
     public IReadOnlyList<ComponentPreview> Preview { get; }
     public bool CanApply => Preview.All(p => p.Conflicts.Count == 0);
     internal PlanStep[] Steps { get; }
+    internal ImmutableDictionary<string, ImmutableArray<byte>> IdentityMaps { get; }
+    internal ImmutableArray<RestoreResolution> Resolutions { get; }
+    internal PathRemapper Paths { get; }
 }
 
-internal sealed record PlanStep(IRestoreTarget Target, string ComponentId, string TargetId, string StorageIdentity, TargetPreview Preview);
+internal sealed record PlanStep(IRestoreTarget Target, string ComponentId, string TargetId, string StorageIdentity, TargetPreview Preview)
+{
+    internal string CandidateHash { get; } = Integrity.Hash(Preview.Candidate);
+}
 
 public sealed class RestorePlanner
 {
@@ -90,7 +101,7 @@ public sealed class RestorePlanner
         if (groupedTargets.Length > 0) pathRules = pathRules.OrderBy(rule => rule.From.Value, StringComparer.Ordinal);
         var remapper = new PathRemapper(pathRules);
         var projections = new Dictionary<string, TargetPreview>(StringComparer.Ordinal);
-        var componentBindings = new List<(string ComponentId, string? IdentityMapHash)>();
+        var componentBindings = new List<(string ComponentId, ImmutableArray<byte> IdentityMap)>();
         foreach (var group in groupedTargets)
         {
             var groupTargets = group.ToDictionary(target => target.TargetId, StringComparer.Ordinal);
@@ -99,7 +110,7 @@ public sealed class RestorePlanner
             foreach (var projection in plan.Targets)
                 projections.Add(projection.TargetId, new(projection.Original, projection.Candidate.ToArray(),
                     projection.Changes, projection.Conflicts));
-            componentBindings.Add((group.Key, plan.IdentityMap.IsDefaultOrEmpty ? null : Integrity.Hash(plan.IdentityMap.AsSpan())));
+            componentBindings.Add((group.Key, plan.IdentityMap));
         }
 
         var steps = orderedTargets.Select(target =>
@@ -121,7 +132,7 @@ public sealed class RestorePlanner
             Steps = steps.Select(step => new
             {
                 step.ComponentId, step.TargetId, step.StorageIdentity,
-                step.Preview.Original, CandidateHash = Integrity.Hash(step.Preview.Candidate),
+                step.Preview.Original, step.CandidateHash,
                 step.Preview.Changes, step.Preview.Conflicts
             })
         };
@@ -129,9 +140,29 @@ public sealed class RestorePlanner
             JsonSerializer.SerializeToUtf8Bytes(new
             {
                 binding,
-                ComponentPlans = componentBindings.Select(component => new { component.ComponentId, component.IdentityMapHash })
+                ComponentPlans = componentBindings.Select(component => new
+                {
+                    component.ComponentId,
+                    IdentityMapHash = component.IdentityMap.IsDefaultOrEmpty ? null : Integrity.Hash(component.IdentityMap.AsSpan())
+                })
             });
-        return new(Integrity.Hash(confirmation), backupHash, mode, steps);
+        return new(Integrity.Hash(confirmation), backupHash, mode, steps,
+            componentBindings.ToImmutableDictionary(item => item.ComponentId, item => item.IdentityMap, StringComparer.OrdinalIgnoreCase),
+            [.. choices], remapper);
+    }
+
+    internal void ValidateComponents(RestorePlan plan, CancellationToken token)
+    {
+        foreach (var group in plan.Steps.GroupBy(step => step.ComponentId, StringComparer.OrdinalIgnoreCase))
+        {
+            token.ThrowIfCancellationRequested();
+            if (group.Any(step => Integrity.Hash(step.Preview.Candidate) != step.CandidateHash))
+                throw new InvalidDataException("RestoreCandidateChanged");
+            if (_componentPlanners.GetValueOrDefault(group.Key) is IComponentRestoreValidator validator)
+                validator.Validate(new(plan.Mode, [.. group.Select(step => new ComponentRestoreProjection(step.TargetId, step.Preview.Original,
+                    [.. step.Preview.Candidate], [.. step.Preview.Changes], [.. step.Preview.Conflicts]))],
+                    plan.IdentityMaps[group.Key], plan.Resolutions, plan.Paths), token);
+        }
     }
 
     private static ComponentRestorePlan PlanComponent(IComponentRestorePlanner planner, BackupComponent input,

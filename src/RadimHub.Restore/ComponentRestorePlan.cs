@@ -27,3 +27,12 @@ public interface IComponentRestorePlanner
     ComponentRestorePlan Plan(BackupComponent input, RestoreMode mode, IReadOnlyList<RestoreResolution> resolutions,
         PathRemapper paths);
 }
+
+/// <summary>Validates the confirmed projections together against live stores, under the coordinator's restore gate.</summary>
+public interface IComponentRestoreValidator
+{
+    void Validate(ComponentRestoreValidation confirmation, CancellationToken token);
+}
+
+public sealed record ComponentRestoreValidation(RestoreMode Mode, ImmutableArray<ComponentRestoreProjection> Projections,
+    ImmutableArray<byte> IdentityMap, ImmutableArray<RestoreResolution> Resolutions, PathRemapper Paths);

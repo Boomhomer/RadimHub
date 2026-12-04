@@ -22,11 +22,7 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
 
     public RestoreResult Apply(RestorePlan plan, string confirmedHash, CancellationToken token = default)
     {
-        if (!plan.CanApply || !plan.ConfirmationHash.Equals(confirmedHash, StringComparison.Ordinal))
-            throw new InvalidOperationException("Obnova vyžaduje potvrzený plán bez otevřených konfliktů.");
-        token.ThrowIfCancellationRequested();
-        using var lease = gate.EnterWriter();
-        CheckOriginals(plan.Steps);
+        using var lease = EnterValidated(plan, confirmedHash, token);
         var journal = Prepare(plan, token);
         try
         {
@@ -57,6 +53,31 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
         catch (Exception failure) when (failure is not OutOfMemoryException)
         {
             return RecoverLocked(failure);
+        }
+    }
+
+    /// <summary>Checks the confirmed plan under the restore gate without preparing recovery copies or writing active stores.</summary>
+    public void Validate(RestorePlan plan, string confirmedHash, CancellationToken token = default)
+    {
+        using var lease = EnterValidated(plan, confirmedHash, token);
+    }
+
+    private IDisposable EnterValidated(RestorePlan plan, string confirmedHash, CancellationToken token)
+    {
+        if (!plan.CanApply || !plan.ConfirmationHash.Equals(confirmedHash, StringComparison.Ordinal))
+            throw new InvalidOperationException("Obnova vyžaduje potvrzený plán bez otevřených konfliktů.");
+        token.ThrowIfCancellationRequested();
+        var lease = gate.EnterWriter();
+        try
+        {
+            CheckOriginals(plan.Steps);
+            planner.ValidateComponents(plan, token);
+            return lease;
+        }
+        catch
+        {
+            lease.Dispose();
+            throw;
         }
     }
 

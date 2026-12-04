@@ -165,7 +165,7 @@ internal abstract class XmlCatalogRun
         var conflicts = _conflicts.Values.OrderBy(c => c.Key.Kind).ThenBy(c => c.Key.ItemId)
             .ThenBy(c => c.Key.RelatedId ?? Guid.Empty).ToImmutableArray();
         if (conflicts.IsEmpty) Verify(candidate, after);
-        return new(candidate, changes, conflicts, Orders(), Requirements(candidate, kinds), removals,
+        return new(candidate, changes, conflicts, Orders(), Requirements(Local, candidate, kinds), removals,
             XmlGenerationPlanner.Plan(Local, candidate, kinds, History));
     }
 
@@ -455,13 +455,15 @@ internal abstract class XmlCatalogRun
     // Local state stays only with local items the projection leaves unchanged. Everything new, copied or changed
     // waits for local completion, confirmation or activation, and so does the policy of every affected feed,
     // including a feed whose explicit policy is removed and falls back to the domain default.
-    private ImmutableArray<XmlLocalRequirement> Requirements(XmlBackupCatalog candidate, Dictionary<XmlIdentity, RestoreChangeKind> kinds)
+    internal static ImmutableArray<XmlLocalRequirement> Requirements(XmlBackupCatalog? local, XmlBackupCatalog? candidate,
+        Dictionary<XmlIdentity, RestoreChangeKind> kinds)
     {
+        if (candidate is null) return [];
         var requirements = new HashSet<XmlLocalRequirement>();
         bool Changed(XmlIdentity identity) => kinds.GetValueOrDefault(identity, RestoreChangeKind.Preserved) is
             RestoreChangeKind.Added or RestoreChangeKind.Changed;
         bool Touched(XmlIdentity identity) => kinds.GetValueOrDefault(identity, RestoreChangeKind.Preserved) != RestoreChangeKind.Preserved;
-        var localFeeds = Local?.Feeds.ToDictionary(feed => feed.Id) ?? [];
+        var localFeeds = local?.Feeds.ToDictionary(feed => feed.Id) ?? [];
         var pending = new HashSet<Guid>();
         foreach (var feed in candidate.Feeds)
         {

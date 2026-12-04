@@ -41,7 +41,11 @@ internal sealed record CatalogFeedSnapshot(Guid Feed, string Hash);
 /// and the snapshots of last successes. Counts are aggregated over keys; no indexed value is read.
 /// </summary>
 internal sealed record CatalogHistorySnapshot(CatalogHistoryRow[] Counts, CatalogCurrentGeneration[] Current,
-    CatalogFeedSnapshot[] Snapshots);
+    CatalogFeedSnapshot[] Snapshots)
+{
+    // The local-state rows themselves are hashed separately. These owners are read with their history for validation.
+    internal (Guid Feed, Guid? Revision)[] ProtectedOwners { get; init; } = [];
+}
 
 public sealed partial class FeedCatalog
 {
@@ -228,7 +232,10 @@ public sealed partial class FeedCatalog
                 bodies[row.GetInt64(0)].ToArray()), token);
         var snapshots = BackupRows(session, "SELECT id,snapshot FROM Feeds WHERE snapshot IS NOT NULL ORDER BY id",
             row => new CatalogFeedSnapshot(row.GetGuid(0), row.GetString(1)), token);
-        return new([.. counts], generations, snapshots);
+        var protectedOwners = session.Schema == MarkerSchema ? BackupRows(session, $"""
+            SELECT DISTINCT f.feed,f.revision FROM FeedGenerations f WHERE f.g IN ({ProtectedGenerationsSql})
+            """, row => (row.GetGuid(0), row.IsDBNull(1) ? (Guid?)null : row.GetGuid(1)), token) : [];
+        return new([.. counts], generations, snapshots) { ProtectedOwners = protectedOwners };
     }
 
     private static T DecodeBackup<T>(string text)
