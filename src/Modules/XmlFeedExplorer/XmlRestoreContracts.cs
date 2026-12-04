@@ -48,7 +48,7 @@ internal sealed record XmlRestoreAnalysis(RestoreMode Mode, XmlRestoreGraph Loca
 /// Output of one target projection: the candidate portable part, the changes against the local part
 /// and the conflicts the projection adds to those of the analysis. Assembling the candidate bytes,
 /// revisions and the component plan is D3.6; it confirms only a plan whose analysis and projections have
-/// no conflicts, and whose changes list every reset of <see cref="XmlRestoreAnalysis.OptionalReferences"/>.
+/// no conflicts, and whose workspace projection lists every reset of <see cref="XmlRestoreAnalysis.OptionalReferences"/>.
 /// A null catalog candidate means that no catalog exists and none is created. With conflicts, the candidate
 /// is only a preview and need not pass domain validation. <see cref="SourceOrders"/> lists the resulting source
 /// order of every feed whose order changes, for the preview. <see cref="Requirements"/> are the conditions the
@@ -63,9 +63,17 @@ internal sealed record XmlCatalogProjection(XmlBackupCatalog? Candidate, Immutab
     ImmutableArray<XmlLocalRequirement> Requirements, ImmutableArray<XmlRemoval> Removals,
     ImmutableArray<XmlGenerationProtection> Protections);
 
-/// <inheritdoc cref="XmlCatalogProjection"/>
-internal sealed record XmlWorkspaceProjection(XmlBackupWorkspace Candidate, ImmutableArray<RestoreChange> Changes,
-    ImmutableArray<RestoreConflict> Conflicts);
+/// <summary>
+/// Output of the workspace projection (D3.5): the candidate workspace, the changes against the local workspace and the
+/// conflicts the projection adds. A null candidate means that no workspace exists and none is created. With conflicts,
+/// the candidate is only a preview. <see cref="Resets"/> lists every optional reference the candidate resets to a neutral
+/// value, one entry per reference in walk order; the preview shows each and the confirmation binds them.
+/// <see cref="PublicHttpApprovals"/> are imported image profiles that ask for public HTTP: the candidate never carries the
+/// approval, which the user grants locally again.
+/// </summary>
+internal sealed record XmlWorkspaceProjection(XmlBackupWorkspace? Candidate, ImmutableArray<RestoreChange> Changes,
+    ImmutableArray<RestoreConflict> Conflicts, ImmutableArray<XmlPreferenceReset> Resets,
+    ImmutableArray<XmlIdentity> PublicHttpApprovals);
 
 /// <summary>
 /// Source order of one feed before and after the restore. <see cref="Retained"/> are local sources that the
@@ -225,16 +233,16 @@ internal interface IXmlCatalogReplace
 }
 
 /// <summary>
-/// Projection of the workspace (D3.5, <c>XmlRestoreWorkspace.cs</c>) against the result catalog of D3.3 or
-/// D3.4: remaps references by the identity map, keeps library names unique and remaps file paths with the
-/// confirmed <see cref="PathRemapper"/>. Every edge of <see cref="XmlRestoreAnalysis.OptionalReferences"/>
-/// becomes a neutral value and one <see cref="RestoreChange"/> of kind Changed for its item, naming the
-/// preference and the original target, so the confirmed preview lists each reset; a reset is never silent and
-/// a manual scope never becomes <c>All</c>. An absent incoming workspace returns the local workspace with
-/// only these resets.
+/// Projection of the workspace (D3.5, <c>XmlRestoreWorkspace.cs</c>) against the result catalog of D3.3 or D3.4. It remaps
+/// references of imported items by the identity map, keeps local items with their own references and library names
+/// unique, and gives every edge of <see cref="XmlRestoreAnalysis.OptionalReferences"/> its neutral value with one
+/// <see cref="XmlPreferenceReset"/> naming the preference and the target. A reset is never silent and a manual scope
+/// never becomes <c>All</c>. An absent incoming workspace returns the local workspace with only these resets; a missing
+/// one stays missing. The workspace holds no typed file path, so path remapping applies to the catalog sources before
+/// the analysis (<see cref="XmlRestorePaths"/>). Called only for an analysis without conflicts.
 /// </summary>
 internal interface IXmlWorkspaceProjection
 {
     XmlWorkspaceProjection Project(XmlRestoreAnalysis analysis, XmlBackupWorkspace? local, XmlBackupWorkspace? incoming,
-        XmlBackupCatalog? resultCatalog, PathRemapper paths);
+        XmlBackupCatalog? resultCatalog);
 }

@@ -42,7 +42,8 @@ internal sealed record XmlRestoreNode(XmlIdentity Identity, XmlIdentity? Parent,
     /// <summary>
     /// References held inside the content, in content order: the schema group, category and predecessor of a
     /// field, the field and category of each binding and the record keys of a revision, the revision, fields and
-    /// key fields of a policy and the sources of a feed. Order is meaningful, so slots are compared as sequences.
+    /// key fields of a policy, the sources of a feed and every reference of a workspace item (D3.5). Order is
+    /// meaningful, so slots are compared as sequences.
     /// </summary>
     internal ImmutableArray<XmlIdentity> Slots { get; init; } = [];
 
@@ -280,141 +281,49 @@ internal sealed class XmlRestoreGraph
             }
         }
 
+        // Workspace items hold their references as slots in content order and a neutral value in the content
+        // (SPB-07D.3.5), so they are compared after remapping like catalog items. Settings references are optional
+        // preferences except the fields of quality rules; every reference of a preset or export profile is required.
         internal void Workspace(XmlBackupWorkspace workspace, XmlBackupCatalog? catalog)
         {
             var settings = XmlIdentity.Workspace;
-            Add(Node(settings, null, "workspace", Canonical(workspace with { EnrichmentPresets = null, ExportProfiles = null, ImageProfiles = null })));
-            var references = new WorkspaceReferences(this, settings, Required: false);
-            references.Settings(workspace, catalog);
+            var slots = new List<XmlIdentity>();
+            var neutral = XmlWorkspaceSlots.Settings(workspace with { EnrichmentPresets = null, ExportProfiles = null, ImageProfiles = null },
+                Collect(settings, slots, slot => slot.Path == XmlWorkspaceSlots.SearchField
+                    ? XmlWorkspaceSlots.SearchTarget(workspace.Search!, slot.Id, catalog) : new(slot.Kind, slot.Id)));
+            // The schema version is the storage format, which the projection derives from the parts the result holds.
+            Add(Node(settings, null, "workspace", Canonical(neutral with { SchemaVersion = 0 }), slots: slots));
 
             foreach (var preset in workspace.EnrichmentPresets ?? [])
             {
                 var identity = new XmlIdentity(XmlItemKind.EnrichmentPreset, preset.Id);
-                Add(Node(identity, null, preset.Name, Canonical(preset with { Id = Guid.Empty }),
+                var presetSlots = new List<XmlIdentity>();
+                var content = XmlWorkspaceSlots.Enrichment(preset, Collect(identity, presetSlots, slot => new(slot.Kind, slot.Id)));
+                Add(Node(identity, null, preset.Name, Canonical(content with { Id = Guid.Empty }), slots: presetSlots,
                     keys: new XmlUniqueKey("enrichment.name", preset.Name, XmlCollation.OrdinalIgnoreCase, Member: "name")));
-                new WorkspaceReferences(this, identity, Required: true).Preset(preset);
             }
             foreach (var profile in workspace.ExportProfiles ?? [])
             {
                 var identity = new XmlIdentity(XmlItemKind.ExportProfile, profile.Id);
+                var profileSlots = new List<XmlIdentity>();
+                var content = XmlWorkspaceSlots.Export(profile, Collect(identity, profileSlots, slot => new(slot.Kind, slot.Id)));
                 // Export names are unique per source and format.
-                Add(Node(identity, null, profile.Name, Canonical(profile with { Id = Guid.Empty }),
+                Add(Node(identity, null, profile.Name, Canonical(content with { Id = Guid.Empty }), slots: profileSlots,
                     keys: new XmlUniqueKey($"export.name/{profile.Source}/{profile.Format}", profile.Name, XmlCollation.OrdinalIgnoreCase, Member: "name")));
-                foreach (var column in profile.Fields)
-                    if (Guid.TryParseExact(column.Id, "D", out Guid field))
-                        Edge(identity, new(XmlItemKind.Field, field), XmlReferenceKind.Preference);
             }
             foreach (var image in workspace.ImageProfiles ?? [])
                 Add(Node(new(XmlItemKind.ImageProfile, image.Id), null, image.Name, Canonical(image with { Id = Guid.Empty }),
                     keys: new XmlUniqueKey("image.name", image.Name, XmlCollation.OrdinalIgnoreCase, Member: "name")));
         }
 
-        private sealed record WorkspaceReferences(Builder Graph, XmlIdentity Owner, bool Required)
-        {
-            private void To(XmlIdentity target) => Graph.Edge(Owner, target, XmlReferenceKind.Preference, Required);
-            private void Feed(Guid? id) { if (id is Guid value) To(new(XmlItemKind.Feed, value)); }
-            private void Fields(IEnumerable<Guid>? ids) { foreach (Guid id in ids ?? []) To(new(XmlItemKind.Field, id)); }
-
-            private void Scope(FeedScope? scope)
+        // Records each reference as a slot and an edge of its owner and leaves an empty GUID in the content.
+        private XmlWorkspaceSlots.Rewrite Collect(XmlIdentity owner, List<XmlIdentity> slots, Func<XmlPreferenceSlot, XmlIdentity> target) =>
+            slot =>
             {
-                if (scope is null) return;
-                foreach (Guid feed in scope.Feeds ?? []) To(new(XmlItemKind.Feed, feed));
-                foreach (Guid group in scope.Groups ?? []) To(new(XmlItemKind.Group, group));
-            }
-
-            private void Price(ComparisonPriceContext? price)
-            {
-                if (price is not null) Fields(new[] { price.Currency, price.TaxBasis, price.QuantityBasis }.OfType<Guid>());
-            }
-
-            private void HistoryValues(HistoryValueOptions? options)
-            {
-                if (options is null) return;
-                Fields(options.Fields);
-                Price(options.Price);
-            }
-
-            private void Quality(QualityPreferences? preferences)
-            {
-                if (preferences is null) return;
-                Scope(preferences.Scope);
-                Fields(preferences.Identity);
-                Price(preferences.Price);
-            }
-
-            internal void Settings(XmlBackupWorkspace value, XmlBackupCatalog? catalog)
-            {
-                if (value.Group is { } group && Guid.TryParseExact(group, "D", out Guid groupId)) To(new(XmlItemKind.Group, groupId));
-                if (value.Search is { } search)
-                {
-                    Scope(new(search.Feeds, search.Groups, search.All));
-                    if (search.Field is Guid field) To(SearchField(search, field, catalog));
-                    foreach (string column in search.Columns)
-                        if (Guid.TryParseExact(column, "D", out Guid columnField)) To(new(XmlItemKind.Field, columnField));
-                }
-                if (value.Layout is not { } layout) return;
-                Feed(layout.LibraryFeed);
-                Feed(layout.WorkingFeed);
-                if (layout.Analysis is { } comparison)
-                {
-                    Scope(comparison.Scope);
-                    Feed(comparison.Reference);
-                    Fields(comparison.Identity);
-                    Fields(comparison.Fields);
-                    Price(comparison.Price);
-                }
-                if (layout.Analytics is not { } analytics) return;
-                Scope(analytics.Structure?.Scope);
-                Quality(analytics.Quality);
-                Quality(analytics.Duplicates);
-                foreach (var history in new[] { analytics.Assortment, analytics.ValuePair })
-                {
-                    if (history is null) continue;
-                    Feed(history.Feed);
-                    Fields(history.Identity.Fields);
-                    HistoryValues(history.Values);
-                }
-                if (analytics.Timeline is { } timeline)
-                {
-                    foreach (Guid feed in timeline.Feeds) To(new(XmlItemKind.Feed, feed));
-                    Fields(timeline.Identity.Fields);
-                    HistoryValues(timeline.Values);
-                }
-                foreach (var rule in analytics.Rules?.Rules ?? [])
-                {
-                    Fields(rule.Fields);
-                    Price(rule.Price);
-                    Price(rule.OtherPrice);
-                }
-            }
-
-            internal void Preset(EnrichmentPreset preset)
-            {
-                Scope(preset.Scope);
-                Feed(preset.Reference);
-                Price(preset.Price);
-                foreach (Guid feed in preset.Priority) To(new(XmlItemKind.Feed, feed));
-                foreach (var field in preset.Fields)
-                {
-                    Fields([field.Field]);
-                    foreach (Guid feed in field.Priority ?? []) To(new(XmlItemKind.Feed, feed));
-                }
-                foreach (var key in preset.Keys) Fields([key.Field]);
-            }
-
-            // Search stores no profile. A field outside the semantic schema is the local binding of the one
-            // profile that owns it in the saved scope, as resolved by export validation (SPB-07D.2.1).
-            private static XmlIdentity SearchField(SearchPreferences search, Guid field, XmlBackupCatalog? catalog)
-            {
-                if (catalog is null || catalog.SemanticSchema.Fields.Any(item => item.Id == field)) return new(XmlItemKind.Field, field);
-                var feeds = search.All ? catalog.Feeds.Select(feed => feed.Id).ToHashSet() : search.Feeds.ToHashSet();
-                var groups = search.Groups.ToHashSet();
-                feeds.UnionWith(catalog.Feeds.Where(feed => feed.Groups.Any(groups.Contains)).Select(feed => feed.Id));
-                var owners = catalog.MappingProfiles
-                    .Where(profile => feeds.Contains(profile.Feed) && profile.Revisions.Any(revision => revision.LocalFieldIds.Contains(field)))
-                    .Select(profile => profile.Id).Distinct().ToArray();
-                return owners.Length == 1 ? XmlIdentity.LocalBinding(owners[0], field) : new(XmlItemKind.Field, field);
-            }
-        }
+                var identity = target(slot);
+                slots.Add(identity);
+                Edge(owner, identity, XmlReferenceKind.Preference, slot.Required);
+                return Guid.Empty;
+            };
     }
 }

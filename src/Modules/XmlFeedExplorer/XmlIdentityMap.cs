@@ -354,7 +354,7 @@ internal static class XmlRestoreAnalyzer
                     "Položka se stejným ID patří jinému nadřazenému objektu.");
                 return;
             }
-            if (existing.Content == node.Content && SameReferences(existing, node, target, children: true))
+            if ((existing.Content == node.Content || EarlierRename(existing, node, target)) && SameReferences(existing, node, target, children: true))
             {
                 Entry(new(node.Identity, target, SameDisposition(existing, node)));
                 return;
@@ -411,9 +411,9 @@ internal static class XmlRestoreAnalyzer
         }
 
         // A copy needs a new identity chosen by the user. Categories are copied under a new text key;
-        // owner-scoped items follow their owner and cannot be copied alone. The identity must be unused,
-        // unless an earlier import with the same decision created it: then the local item must hold the
-        // same content, parent and references, and the copy is not repeated.
+        // owner-scoped items follow their owner and cannot be copied alone, and the workspace settings not at
+        // all. The identity must be unused, unless an earlier import with the same decision created it: then
+        // the local item must hold the same content, parent and references, and the copy is not repeated.
         private (XmlIdentity Identity, XmlRestoreNode? Earlier)? Copy(XmlRestoreNode node, XmlIdentity target, RestoreResolution decision)
         {
             if (CopyIdentity(target, decision) is not { } copy) return null;
@@ -426,7 +426,8 @@ internal static class XmlRestoreAnalyzer
 
         private static XmlIdentity? CopyIdentity(XmlIdentity target, RestoreResolution decision)
         {
-            if (XmlIdentityMap.OwnerKind(target.Kind) is not null) return null;
+            // The workspace settings are one item of their target: a copy would be a second workspace.
+            if (XmlIdentityMap.OwnerKind(target.Kind) is not null || target.Kind == XmlItemKind.Workspace) return null;
             XmlIdentity copy;
             if (target.Kind == XmlItemKind.Category)
             {
@@ -459,6 +460,16 @@ internal static class XmlRestoreAnalyzer
             }
             return null;
         }
+
+        // A confirmed rename stays the result of a repeated import: the local item under the same identity holds the
+        // incoming content under the confirmed name or key, or under the number the plan assigned to a revision, so
+        // the same decision changes nothing and raises no conflict.
+        private bool EarlierRename(XmlRestoreNode existing, XmlRestoreNode node, XmlIdentity target) =>
+            existing.Keys.Length > 0 && Neutral(existing) == Neutral(node) && decisions.Values.Any(decision =>
+                decision.Choice == RestoreChoice.RenameIncoming && decision.Key.TargetId == target.TargetId &&
+                decision.Key.ItemId == target.ConflictId && decision.Key.Kind == RestoreConflictKind.Name &&
+                existing.Keys.Any(key => key.Constraint == RevisionNumber ||
+                    decision.Name is { } name && (key with { Value = name }).Normalized == key.Normalized));
 
         // Content is compared without the values of unique keys, which a copy may have changed (a new field
         // key, the next free revision number, a new library name), and references after remapping. The sources
