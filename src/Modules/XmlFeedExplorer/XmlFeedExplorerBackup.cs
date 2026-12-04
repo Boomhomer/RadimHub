@@ -173,7 +173,7 @@ public static class XmlFeedExplorerBackup
     }
 
     // The open handle denies writers, so these bytes are the stored document the revision names.
-    private static byte[] ReadBytes(FileStream stream)
+    internal static byte[] ReadBytes(FileStream stream)
     {
         if (stream.Length is > WorkspaceLimit or 0) throw new InvalidDataException("XmlBackupWorkspaceBudget");
         var bytes = new byte[stream.Length];

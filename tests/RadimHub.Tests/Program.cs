@@ -23,6 +23,8 @@ internal static class Program
             _only = args[only + 1].Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             args = [.. args[..only], .. args[(only + 2)..]];
         }
+        if (args.Length == 3 && args[0] == "--xml-recovery-copy-kill")
+            return XmlRestorePlanTests.RecoveryCopyChild(args[1], args[2]);
         if (args.Length == 2 && args[0] == "--hold-rozcestnik-lease")
             return RozcestnikIntegrationTests.HoldLease(args[1]);
         if (args.Length == 2 && args[0] == "--cleanup-failure")

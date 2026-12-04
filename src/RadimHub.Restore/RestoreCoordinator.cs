@@ -17,6 +17,8 @@ internal enum RestorePoint { BeforeApply, AfterApply, AfterApplied, BeforeUndo, 
 public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
 {
     internal Action<RestorePoint, int>? Checkpoint { get; set; }
+    /// <summary>Volume of a path and its free bytes; replaceable in tests.</summary>
+    internal Func<string, RestoreVolume> Volumes { get; set; } = RestoreVolumes.Of;
 
     public RestoreResult Apply(RestorePlan plan, string confirmedHash, CancellationToken token = default)
     {
@@ -66,52 +68,91 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
 
     private RestoreJournal Prepare(RestorePlan plan, CancellationToken token)
     {
-        const long journalAllowance = 2L * 1024 * 1024;
         if (plan.Steps.Length > RestoreJournal.MaxTargets) throw new InvalidDataException("Příliš mnoho cílových úložišť.");
-        long required = journalAllowance;
-        foreach (var step in plan.Steps)
-        {
-            token.ThrowIfCancellationRequested();
-            long size = step.Target.Preflight(step.Preview.Candidate);
-            if (size < 0) throw new InvalidDataException("Neplatný odhad kapacity obnovy.");
-            required = checked(required + size);
-        }
-        if (new DriveInfo(Path.GetPathRoot(gate.Root)!).AvailableFreeSpace < required)
-            throw new IOException("Nedostatek místa pro bezpečnostní bod návratu.");
+        CheckCapacity(plan, token);
 
         Guid id = Guid.NewGuid();
         string staging = Path.Combine(gate.Root, $"staging-{id:N}");
         Directory.CreateDirectory(staging);
-        var steps = new JournalStep[plan.Steps.Length];
-        for (int i = 0; i < steps.Length; i++)
+        try
         {
-            token.ThrowIfCancellationRequested();
-            var planStep = plan.Steps[i];
-            var target = planStep.Target;
-            var preview = planStep.Preview;
-            RequireRevision(target, preview.Original);
-            string? digest = null;
-            if (preview.Original.Exists)
+            var steps = new JournalStep[plan.Steps.Length];
+            for (int i = 0; i < steps.Length; i++)
             {
-                string file = RestoreJournal.CopyPath(staging, i);
-                target.CreateRecoveryCopy(file);
-                if (!RestoreGate.Exists(file)) throw new IOException("Chybí vytvořená bezpečnostní kopie.");
-                using (var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)) stream.Flush(true);
-                target.VerifyRecoveryCopy(file, preview.Original);
-                digest = Integrity.HashFile(file);
+                token.ThrowIfCancellationRequested();
+                var planStep = plan.Steps[i];
+                var target = planStep.Target;
+                var preview = planStep.Preview;
+                RequireRevision(target, preview.Original);
+                string? digest = null;
+                if (preview.Original.Exists)
+                {
+                    string file = RestoreJournal.CopyPath(staging, i);
+                    target.CreateRecoveryCopy(file);
+                    if (!RestoreGate.Exists(file)) throw new IOException("Chybí vytvořená bezpečnostní kopie.");
+                    using (var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)) stream.Flush(true);
+                    target.VerifyRecoveryCopy(file, preview.Original);
+                    digest = Integrity.HashFile(file);
+                }
+                steps[i] = new(planStep.TargetId, planStep.StorageIdentity, preview.Original,
+                    target.ExpectedRevision(preview.Candidate, id), digest);
             }
-            steps[i] = new(planStep.TargetId, planStep.StorageIdentity, preview.Original,
-                target.ExpectedRevision(preview.Candidate, id), digest);
+            CheckOriginals(plan.Steps);
+            var journal = new RestoreJournal(1, id, plan.ConfirmationHash, JournalState.Prepared, steps);
+            VerifyCopies(staging, journal);
+            token.ThrowIfCancellationRequested();
+            At(RestorePoint.BeforePrepared, -1);
+            journal.Write(staging);
+            RestoreJournal.Read(staging);
+            TransientFileSystem.Run(() => Directory.Move(staging, gate.Pending));
+            return journal;
         }
-        CheckOriginals(plan.Steps);
-        var journal = new RestoreJournal(1, id, plan.ConfirmationHash, JournalState.Prepared, steps);
-        VerifyCopies(staging, journal);
-        token.ThrowIfCancellationRequested();
-        At(RestorePoint.BeforePrepared, -1);
-        journal.Write(staging);
-        RestoreJournal.Read(staging);
-        TransientFileSystem.Run(() => Directory.Move(staging, gate.Pending));
-        return journal;
+        catch
+        {
+            // The preparation of this process never became recovery evidence and no active data changed, so its own
+            // copies are removed. A staging folder left by a terminated process stays for review (RecoveryArtifacts).
+            try { if (RestoreGate.Exists(staging)) Directory.Delete(staging, recursive: true); }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Sums the demands per physical volume: the journal and every recovery copy (<see cref="IRestoreTarget.Preflight"/>) on the
+    /// volume of the recovery root, and the data demands of <see cref="IRestoreCapacity"/> targets on their volumes. Any
+    /// overflow or shortage stops the restore before the first copy.
+    /// </summary>
+    private void CheckCapacity(RestorePlan plan, CancellationToken token)
+    {
+        const long journalAllowance = 2L * 1024 * 1024;
+        var volumes = new Dictionary<string, (long Bytes, long Free, bool Recovery)>(StringComparer.Ordinal);
+        void Demand(string path, long bytes, bool recovery)
+        {
+            if (bytes < 0) throw new InvalidDataException("Neplatný odhad kapacity obnovy.");
+            var volume = Volumes(path);
+            volumes[volume.Key] = volumes.TryGetValue(volume.Key, out var sum)
+                ? (checked(sum.Bytes + bytes), sum.Free, sum.Recovery || recovery)
+                : (bytes, volume.Free, recovery);
+        }
+        try
+        {
+            Demand(gate.Root, journalAllowance, recovery: true);
+            foreach (var step in plan.Steps)
+            {
+                token.ThrowIfCancellationRequested();
+                Demand(gate.Root, step.Target.Preflight(step.Preview.Candidate), recovery: true);
+                if (step.Target is IRestoreCapacity capacity)
+                    foreach (var demand in capacity.DataDemands(step.Preview.Candidate)) Demand(demand.Path, demand.Bytes, recovery: false);
+            }
+        }
+        catch (OverflowException)
+        {
+            throw new IOException("Kapacitní požadavek obnovy překročil číselný rozsah.");
+        }
+        foreach (var volume in volumes.Values)
+            if (volume.Free < volume.Bytes)
+                throw new IOException(volume.Recovery ? "Nedostatek místa pro bezpečnostní bod návratu."
+                    : "Nedostatek místa na datovém svazku pro obnovu.");
     }
 
     private RestoreResult RecoverLocked(Exception? cause = null)

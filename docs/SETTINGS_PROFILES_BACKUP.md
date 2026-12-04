@@ -1640,6 +1640,145 @@ Změny jsou v knihovně katalogu a v revizích modulu. Produkční volající za
    - konstruktor;
    - kontrolní bod WAL v údržbě, který nemění data.
 
+#### Schválený rozsah SPB-07D.4.3
+
+Uživatel 4. 12. 2026 schválil a uzavřel D4.2 na `a4572bd`. Logy `artifacts/d42-*.log` zůstávají pro závěrečnou kvalifikaci migrace a testů pádu procesu. Výchozí commit D4.3 je `a4572bd` na větvi `feature/settings-profiles-backup`.
+
+- **Ochranná kopie katalogu.**
+  - Rozšíří se stávající `CatalogCopy`, druhý mechanismus záloh SQLite nevznikne.
+  - Kopie vzniká přes `BackupDatabase`, správně zahrne data z WAL a je samostatně použitelný soubor.
+  - Ověří se `application_id`, schéma, integrita a cizí klíče. Ověřuje se celá původní revize včetně transakční značky.
+  - Kopie má SHA-256 celého souboru a velikost. Před označením za připravenou se trvale zapíše na disk.
+  - Ověřenou kopii nelze nahradit, změnit ani zaměnit.
+  - Kopie obsahuje místní nepřenositelná data. Zůstává v chráněném místním úložišti a nesmí se zaměnit s přenosnou uživatelskou zálohou.
+- **Kopie workspace.**
+  - Přesná bajtová kopie `workspace.json` ověřená SHA-256 a původní revizí.
+  - Zachová se rozlišení existujícího a chybějícího workspace. Kvůli kopii chybějící workspace nevznikne.
+  - Kde je to možné, použije se infrastruktura `RadimHub.Storage` a `RadimHub.Restore`.
+- **Kapacitní preflight.**
+  - Počítá s místem pro úplnou kopii katalogu, WAL a dočasné soubory SQLite, kandidáta, kopii a publikaci workspace, žurnál obnovy a bezpečnostní rezervu.
+  - Každý místní svazek se posuzuje zvlášť, když se data a úložiště obnovy liší.
+  - Výpočty kapacity a transakční čítač jsou chráněné proti přetečení.
+  - Nedostatek místa zastaví obnovu před jakoukoli změnou aktivních dat.
+- **Integrace s koordinátorem.**
+  - `Preflight`, `CreateRecoveryCopy` a `VerifyRecoveryCopy` dodržují pořadí zámků z D4.1.
+  - Kopie jsou vázané na konkrétní operaci a původní revize. Změna místního stavu během přípravy obnovu zastaví.
+  - `Apply` a `RestoreOriginal` zůstávají neaktivní.
+- **Životní cyklus.**
+  - Rozlišují se migrační, aktivní, dokončené a ověřené, neúplné po pádu a poškozené nebo neověřitelné kopie. Připraví se jejich inventář a pravidla bezpečného úklidu.
+  - Aktivní, blokované ani neověřitelné kopie se nikdy nemažou automaticky.
+  - Limit retence se jen navrhne k review. Bez schválení se nic automaticky nemaže.
+- **Ověření.**
+  - Cílené testy:
+    - konzistentní kopie v15 s aktivním WAL;
+    - zachování místní historie, oprávnění a potvrzení;
+    - ověření původní značky;
+    - poškozená, zaměněná a po ověření změněná kopie;
+    - nedostatek místa na jednotlivých svazcích;
+    - selhání zápisu nebo flush;
+    - přerušení procesu během přípravy kopie;
+    - existující a chybějící workspace;
+    - změna původní revize během přípravy;
+    - zachování aktivních dat při každém selhání preflightu.
+  - Následuje Release build, nové cílené testy a relevantní regrese ochranných kopií, migrace a sdíleného `RestoreCoordinator`.
+- **Hranice.**
+  - Žádná skutečná obnova konfigurace, invalidace generací ani rollback aktivních dat.
+  - Problémy testovacího workeru s dostupností .NET se evidují pro kvalifikaci. Jeho produkční izolace se bez důvodu nemění.
+  - Po dokončení se aktualizuje dokumentace a stav předání. Následuje samostatný commit SPB-07D.4.3 a push do pracovní větve. D4.4 začne po společném review.
+  - `main`, verze komponent a `artifacts/current/` se nemění. Produkční obnova, automatické zálohy a aktivace migrace v15 zůstávají neaktivní.
+
+#### Implementace SPB-07D.4.3
+
+Změny jsou v knihovně katalogu, v cíli obnovy XML a ve sdíleném koordinátoru. Nic z toho není produkčně registrované. [Kopie katalogu](../src/RadimHub.XmlFeeds/CatalogCopy.cs) · [Cíl obnovy XML](../src/Modules/XmlFeedExplorer/XmlRestorePlan.cs) · [Kapacita a zápis kopií](../src/RadimHub.Restore/RestoreCapacity.cs) · [Koordinátor](../src/RadimHub.Restore/RestoreCoordinator.cs) · [Inventář](../src/RadimHub.Restore/RecoveryArtifacts.cs) · [Testy XML](../tests/RadimHub.Tests/XmlRestoreRecoveryCopyTests.cs)
+
+1. **Ochranná kopie katalogu (`CatalogCopy` v samostatném souboru).** Migrace D4.2 i cíl obnovy používají stejný `CatalogCopy.Write`. Kopie vzniká takto:
+   1. Složka kopie musí existovat. Ověří se, že cesta nevede přes odkaz a že jde o místní pevný svazek.
+   2. Zdroj se otevře podle stavu katalogu:
+      - **Živý katalog** (s `-wal` nebo `-shm`) se čte spojením jen pro čtení přes WAL. `BackupDatabase` drží po celou dobu kopírování jeden čtecí snímek, takže kopie obsahuje přesně potvrzený stav včetně rámců ve WAL.
+      - **Studený katalog** se otevře `immutable` a zároveň se drží handle se sdílením jen pro čtení, který zapisovatele vyloučí. Na konci `CheckCold` ověří, že nevznikl `-wal`, `-shm` ani `-journal`.
+      - Rollbackový žurnál zdroje znamená nedokončený cizí zápis a kopie se odmítne (`CatalogBusy`).
+   3. Kapacitní kontrola cílového svazku (`Required` = velikost DB + max(10 %, 16 MiB), s kontrolou přetečení).
+   4. Soubor se zarezervuje přes `CreateNew`. Existující soubor, tedy i už ověřenou kopii, nelze přepsat.
+   5. `BackupDatabase` se `synchronous=FULL`, přepnutí na `journal_mode=DELETE` a `Flush(true)`.
+
+   Při jakémkoli selhání se kopie i její `-journal` smažou.
+2. **Ověření kopie (`CatalogCopy.Inspect`) probíhá jen pro čtení.**
+   - Postranní soubor (`-journal`, `-wal`, `-shm`) se odmítne dřív, než ho SQLite vůbec přečte.
+   - Velikost a SHA-256 souboru se zjistí před ověřením i po něm. Změna během ověření skončí `CatalogCopyChanged`.
+   - Kopie se otevře s `immutable=1`, takže ověření do ní nikdy nezapíše.
+   - Ověří se `application_id`, režim `delete`, úplný `integrity_check`, `foreign_key_check`, schéma 14 nebo 15, značka v15, obsahová projekce a počet stránek.
+   - Každé selhání vede na `CatalogCopyInvalid`.
+3. **Migrační kopie a manifest.**
+   - Migrační kopie `feed.v{schéma}.{UTC}.{guid}.db` dostane po úspěšném `Inspect` manifest `{kopie}.manifest.json` (formát 1, účel `migration`, název, velikost, SHA-256, schéma, značka, obsah, stránky, čas). Manifest se zapisuje přes `CreateNew` a `WriteThrough`. Teprve manifest označuje kopii jako připravenou.
+   - `VerifyManifest` porovná název, velikost a otisk s manifestem a spustí `Inspect`.
+   - `Inventory` adresář jen čte a třídí položky na `Ready`, `Incomplete` (kopie bez manifestu), `Damaged` (neshoda nebo neověřitelnost) a `Unclassified` (cizí položka, složka nebo odkaz).
+4. **Cíl XML.**
+   - `XmlRestoreTarget` nově implementuje `Preflight`, `CreateRecoveryCopy`, `VerifyRecoveryCopy` a volitelné rozhraní `IRestoreCapacity`.
+   - **`Preflight`:**
+     - Přijme jen kandidáta vlastního cíle, tedy formát plánu, cíl `catalog` nebo `workspace` a `blocked=false`. Neplatný JSON skončí `InvalidDataException`.
+     - Ověří místní umístění (`LocalStoragePath`).
+     - Existující katalog musí být v15 se značkou (`XmlRestoreCatalogMarkerRequired`). Značka nesmí být na `long.MaxValue` (`CatalogMarkerExhausted`).
+     - Zapisovatelnost se ověří přechodnou sondou `DeleteOnClose` v existující složce a zápisovým handle na existující soubor. Nic se nevytvoří ani nezmění.
+     - Vrací velikost kopie: `Required(DB)`, respektive bajty workspace, pro chybějící úložiště 0.
+   - **`CreateRecoveryCopy`:**
+     - Katalog jde přes `CatalogCopy.Write`.
+     - Workspace se kopíruje jako přesné bajty přečtené přes `XmlFeedExplorerBackup.OpenExisting` s limitem 512 KiB. Zápis zajišťuje sdílený `RecoveryCopyFile.Write` (`CreateNew`, `WriteThrough`, `Flush(true)`), který nově používá i `DocumentRestoreTarget`.
+     - Chybějící workspace se nekopíruje a nevznikne (`XmlRestoreWorkspaceMissing`). Koordinátor u chybějícího originálu kopii vůbec nežádá.
+   - **`VerifyRecoveryCopy`:**
+     - Katalog porovná celý stamp kopie, tedy schéma, pořadové číslo a operaci značky a obsah, s původní revizí z náhledu. Workspace porovná revizi přesných bajtů.
+     - Neshoda skončí `XmlRecoveryCopyRevision`, kopie bez originálu `XmlRecoveryCopyWithoutOriginal`.
+   - `ExpectedRevision`, `Apply` a `RestoreOriginal` dál odmítají (`XmlRestoreApplicationPending`). Běh koordinátoru proto pro XML skončí po kopiích této výjimkou.
+5. **Kapacitní preflight koordinátoru.** `RestoreCoordinator.CheckCapacity` sčítá požadavky po fyzických svazcích dřív, než vznikne staging:
+   - **Úložiště obnovy:** 2 MiB na žurnál a pro každý krok `Preflight` (velikost kopie).
+   - **Datové svazky** přes `IRestoreCapacity.DataDemands`:
+     - katalog: 2 × (konfigurace + kandidát) na WAL starých a nových stránek včetně indexů, kandidát na dočasné soubory, 1 MiB na nový katalog a rezerva 16 MiB;
+     - workspace: stávající bajty + 2 × kandidát na dočasný a publikovaný soubor a rezerva 1 MiB.
+   - **Identifikace svazku:** `RestoreVolumes.Of` použije nejbližší existující předek cesty a GUID svazku, takže připojený adresář je samostatný svazek. Volné místo se zjišťuje s ohledem na kvóty.
+   - Požadavky na stejném svazku se sčítají, oddělené svazky se posuzují zvlášť.
+   - **Přetečení a neplatné odhady:** sčítání probíhá `checked` a přetečení skončí `IOException`. Záporný odhad skončí `InvalidDataException`.
+   - **Hlášení nedostatku místa:** úložiště obnovy hlásí „Nedostatek místa pro bezpečnostní bod návratu.“, datový svazek „Nedostatek místa na datovém svazku pro obnovu.“.
+   - Kopie katalogu kontroluje místo ještě jednou těsně před zápisem (`CatalogCopyCapacity`).
+   - Čítač značky chrání podmíněný `UPDATE … WHERE sequence < long.MaxValue`. Odmítnutý zápis skončí `CatalogMarkerExhausted` a vrátí se celá transakce. Stejně odmítá i `Preflight` a `ExpectedCatalog`.
+6. **Vazba na operaci a pořadí zámků.**
+   - **Pořadí zámků:** `Apply` drží výhradní bránu, ověří originály a teprve pak připravuje kopie. Kopie otevírají SQLite jen pro čtení a nezískávají bránu ani koordinační zámky modulu. Pořadí brána → úložiště z D4.1 tedy platí. Koordinační zámky XML a vypuštění práce zapojí D5.
+   - **Kroky přípravy:** každý krok ve `staging-{operace}` má tento průběh:
+     1. `RequireRevision`;
+     2. kopie `original-NNN.bin`;
+     3. flush;
+     4. `VerifyRecoveryCopy` proti `Preview.Original`;
+     5. SHA-256 kopie do žurnálu operace.
+   - **Kontroly po kopiích:** `CheckOriginals` zachytí změnu originálu po kopii. `VerifyCopies` před přesunem do `pending`, před aplikací a před rollbackem zachytí změnu kopie po ověření.
+   - **Selhání přípravy:** když příprava selže, vlastní staging procesu se smaže. Nevznikl z něj důkaz a aktivní data se nezměnila. Staging po ukončeném procesu zůstává k review.
+   - **Zjištění testů:** zápis do studeného katalogu během kopie se kvůli sdílenému handle otevře jen pro čtení a selže (`SQLITE_READONLY`). Přitom vytvoří postranní soubory WAL, takže kopie odmítne sama sebe (`CatalogBusy`). Smíšený stav nevznikne.
+7. **Oddělení od přenosných záloh.**
+   - Kopie obnovy leží v soukromém kořeni brány (`staging-*`, `pending`, `completed-*`) se zúženými ACL podle SPB-05. Mají názvy `original-NNN.bin`.
+   - Migrační kopie mají názvy `feed.v*.db` s manifestem účelu `migration`.
+   - Ani jedna kopie není obálkou `BackupEngine`, takže ji validace přenosné zálohy odmítne. Žádná se nezapisuje do cílů záloh.
+8. **Životní cyklus a úklid.** `RecoveryArtifacts.Inspect` a `CatalogCopy.Inventory` jen čtou. `RecoveryArtifacts.Cleanup` a `CatalogCopy.Cleanup` vracejí pravidlo úklidu, nic nemažou.
+
+| Stav | Rozpoznání | Pravidlo úklidu |
+|---|---|---|
+| Migrační připravená | `feed.v*.db` s manifestem, shoda velikosti a SHA-256 (`deep` i `Inspect`) | `Retention` |
+| Migrační neúplná po pádu | `feed.v*.db` bez manifestu | `Review` |
+| Migrační poškozená nebo neověřitelná | neshoda s manifestem, nečitelný manifest | `Never` |
+| Aktivní | `pending` nebo `active` | `Never` |
+| Blokovaná | `pending` se žurnálem ve stavu `Blocked` (nový druh `Blocked`) | `Never` |
+| Dokončená a ověřená | `completed-{id}` se žurnálem `Committed` nebo `RolledBack` a kopiemi shodnými s otiskem v žurnálu | `Retention` |
+| Neúplná po pádu | `staging-{id}` bez `pending` | `Review` |
+| Poškozená, neověřitelná nebo cizí | jakákoli jiná položka, `completed` s neshodou, staging vedle `pending` | `Never` |
+
+   **Návrh retence k review (neimplementováno):**
+   - Ponechat posledních 5 dokončených operací. Nikdy neodstranit tu nejnovější a odstraňovat jen staré položky `Retention`, a to až po schválení limitu.
+   - Z migračních kopií ponechat 2 nejnovější připravené. Kopii poslední migrace odstranit nejdřív po úspěšné kvalifikaci verze, která ji vytvořila.
+   - `Review` mazat jen výslovnou volbou uživatele, `Never` nikdy.
+   - Adresář migračních kopií navrhuji umístit pod soukromý kořen obnovy (`Recovery/catalog-migration`), aby zdědil zúžená ACL. Určí se při aktivaci migrace.
+9. **Testovací infrastruktura.**
+   - Knihovna `RadimHub.Restore` zpřístupňuje interní API i `RadimHub.Tests` (`InternalsVisibleTo`), aby šlo podvrhnout svazky koordinátoru.
+   - Povolený výčet statického auditu D4.2 se změnil:
+     - Relace: místo jedné relace v `CatalogMarker.cs` uvádí dvě v `CatalogCopy.cs`. Obě jsou jen pro čtení, jedna ověřuje kopii a druhá čte stav pro preflight.
+     - Přímé spojení: jediné přímé `SqliteConnection` se přesunulo z `CatalogMarker.cs` do `CatalogCopy.cs`. Otevírá zdroj jen pro čtení a nový soubor kopie, katalog jím nikdy nezapisuje.
+   - Kontrola D3.6 `Stale` nově očekává, že `Preflight` prázdného kandidáta odmítne formátem plánu místo `XmlRestoreApplicationPending`.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -1674,8 +1813,61 @@ Změny jsou v knihovně katalogu a v revizích modulu. Produkční volající za
 ## Stav předání
 
 - **Dokončeno:** SPB-01 až SPB-07B prošly příslušným review, SPB-07B uživatel uzavřel 2. 12. 2026. SPB-07C C1 (datová vrstva, typovaný profil a migrace Image Converteru) je implementovaný a ověřený. C2 (reentrantní brána, dokončení přerušené inicializace, ochrana cest a profily v modulu) prošel review 3. 12. 2026. C3.1 (opravy po review C2) je implementovaný a ověřený. C3.2 (záloha a obnova Image Converteru, zmrazení modulu, ochrana před zastaralým zápisem) a C3.3 (sdílené služby, registrace v `HubComponents`, centrální správa profilů v produkci) jsou implementované a ověřené. Tím jsou splněné všechny body zadání C3.
-- **Rozpracováno a zbývá:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. D3.1 je hotový. Uživatel uzavřel D3.2 a D3.2.1 na `dd52533`, D3.3 na `7921432`, D3.4 na `56e1879` a D3.5 na `3b23721`. D3.6 i celou plánovací vrstvu D3 uzavřel 4. 12. 2026 na `43998a0` a D4.1 téhož dne na `11a0841` s potvrzením rozhodnutí 1–6. D4.2 (schéma v15, transakční značka, společný commit, ověřovací otevření, migrace s ochrannou kopií, revize a kontrakt `ExpectedRevision`) je implementovaná a ověřená a čeká na společné review. D4.3 začne po něm. Zbývají D4.3–D4.7, D5 a SPB-07E.
-- **Doporučený další krok:** review D4.2. Pak D4.3: `Preflight` a kapacita všech svazků, `CreateRecoveryCopy` a `VerifyRecoveryCopy` nad `CatalogCopy`, soukromé úložiště kopií a jejich retence, včetně osiřelých kopií z přerušené migrace.
+- **Rozpracováno a zbývá:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. D3.1 je hotový. Uživatel uzavřel D3.2 a D3.2.1 na `dd52533`, D3.3 na `7921432`, D3.4 na `56e1879` a D3.5 na `3b23721`. D3.6 i celou plánovací vrstvu D3 uzavřel 4. 12. 2026 na `43998a0` a D4.1 téhož dne na `11a0841` s potvrzením rozhodnutí 1–6. D4.2 téhož dne uzavřel na `a4572bd`, logy `artifacts/d42-*.log` zůstávají pro závěrečnou kvalifikaci. D4.3 (ochranné kopie katalogu a workspace, kapacitní preflight po svazcích, integrace s koordinátorem a životní cyklus kopií) je implementovaná a ověřená a čeká na společné review. D4.4 začne po něm. Zbývají D4.4–D4.7, D5 a SPB-07E.
+- **Doporučený další krok:** review D4.3. Při něm rozhodnout:
+  - návrh retence (5 dokončených operací, 2 migrační kopie, `Review` jen ručně);
+  - umístění složky migračních kopií pod soukromým kořenem obnovy.
+
+  Pak D4.4: `ExpectedRevision` a `Apply` katalogu v jediné transakci `Use(operationId)` a ochrana generací.
+- **Ověření D4.3.** Release build celého řešení `RadimHub.slnx` v uzamčeném režimu prošel bez chyb a varování. Výsledky jsou nově naměřené.
+  - `RadimHub.Tests --settings-xml-restore` prošel 62/62. Z toho je devět nových testů D4.3 nad skutečným katalogem v15, kterému `Local` doplní historii, síťovou důvěru zdroje a místní potvrzení revize, a nad skutečným workspace:
+    - **živý WAL:** čtenář drží snímek, takže zápis aplikace zůstane jen ve WAL. Soubor DB bez WAL změnu neobsahuje. Kopie ji obsahuje a schéma i řádky všech tabulek včetně historie, důvěry a potvrzení se shodují s živým katalogem. Kopie má značku `(2, null)`, režim `delete` a žádný postranní soubor, ověří se i samotná v jiné složce a živé soubory se nezmění;
+    - **poškozená, zaměněná a změněná kopie:** zkrácená kopie, přepsané stránky, cizí soubor, cizí `application_id`, postranní `-wal`, `-journal` a `-shm`, migrační kopie v14, kopie pozdějšího stavu i kopie změněná platným zápisem po ověření se odmítnou. Druhá kopie do cesty existující kopie selže a ověřenou kopii nezmění;
+    - **inventář migračních kopií:** stavy `Ready`, `Incomplete`, `Damaged` a `Unclassified`, jejich pravidla úklidu, `VerifyManifest`, obsah manifestu a pravidla úklidu artefaktů obnovy. Inventář nic nemaže;
+    - **změna originálu během kopie:** zápis do živého katalogu během kopie zastaví přípravu (`XmlRecoveryCopyRevision`) bez stagingu a `pending`. Zápis do studeného katalogu je vyloučen a kopie buď odpovídá originálu, nebo se odmítne. Kopie workspace drží bajty přečtené před změnou;
+    - **kapacita po svazcích:** podvržené svazky koordinátoru s nedostatkem jen na úložišti obnovy, jen na datovém svazku a na společném svazku, kde se požadavky sčítají. Hranice `Required − 1` a přesná hodnota, kapacita uvnitř kopie a skutečné svazky;
+    - **selhání zápisu a flush:** selhání ve fázích `Claimed`, `Copied` a `Written` přes koordinátor i přímo kopii smaže a nezanechá staging. Nedostupná složka nic nevytvoří;
+    - **workspace:** existující se zkopíruje přesně po bajtech a změněný bajt se odmítne. U chybějícího se nic nevytvoří a kopie se odmítne. Chybějící úložiště modulu koordinátor nekopíruje a modul nevytvoří;
+    - **podmínky preflightu:** odmítne v14 (`XmlRestoreCatalogMarkerRequired`), kandidáta jiného cíle i cizí dokument a vyčerpanou značku. Odmítnutý zápis při vyčerpané značce se celý vrátí;
+    - **zabití skutečného procesu během přípravy kopie** ve fázi `Claimed` (prázdná, neověřitelná kopie) a `Copied` (zapsaná, ale nikde nezaevidovaná kopie): staging zůstane jako `Staging` s pravidlem `Review` a bez žurnálu, data se nezmění, zotavení skončí `Clean` a nová příprava staging nechá být.
+
+    Ve všech případech selhání se kontroluje, že nezůstal staging, `pending` ani `active` a že se aktivní data bajtově ani revizí nezměnila. Zbylých 53 testů D3 a D4.2 je regrese plánovací vrstvy, revizí a kontraktu značky.
+  - `RadimHub.Restore.Tests` prošla celá 28/28, protože se změnil sdílený koordinátor. Nový scénář `RecoveryCopies` pokrývá:
+    - součet po svazcích a oddělené svazky;
+    - přetečení součtu i požadavku kopie a záporný odhad;
+    - skutečné svazky;
+    - smazání vlastního stagingu po selhání kopie a ověření;
+    - změnu originálu po ověřené kopii (`RestorePlanChangedException`);
+    - změnu kopie po ověření: `Blocked`, `pending` s druhem `Blocked`, `active` s druhem `ActiveEvidence`, úklid `Never`, zablokovaní zapisovatelé, nezměněná data.
+  - Regrese:
+    - `RadimHub.Tests --settings-xml-export` 12/12 (změněné čtení rozpočtu konfigurace);
+    - `--settings-integration` 11/11 (inventář artefaktů);
+    - `RadimHub.XmlFeeds.Tests d42` 13/13 (migrace přes nový `CatalogCopy`, audit) a `c1` 5/5.
+  - Osm mechanismů bylo dočasně vypnuto a testy je zachytily:
+    - maximum místo součtu na svazku;
+    - nesmazaný staging;
+    - ignorované požadavky datového svazku;
+    - nekontrolované sčítání;
+    - vynechané porovnání stampu kopie;
+    - vynechaná kontrola vyčerpané značky;
+    - kopie ponechaná v režimu WAL;
+    - vynechaná kontrola postranních souborů.
+
+    Soubory se poté obnovily ze zálohy.
+  - Neprovedené testy:
+    - `d1`, `updates`, `index` a `check`. Změna značky se týká jen commitu v15, který pokrývají `d42` a `MarkerContract`, a změna kopie jen migrace, kterou pokrývá `d42`;
+    - Kalendář, profily, zálohy a přenosy dokumentových modulů. `DocumentRestoreTarget` jen vytáhl stejný zápis (`CreateNew`, `WriteThrough`, `Flush(true)`) do `RecoveryCopyFile` a sestavení všech konzumentů prošlo;
+    - kompletní regresní sada, benchmarky a vizuální kontrola, protože jde o dílčí blok bez UI.
+- **Známá omezení D4.3.**
+  - Pro XML koordinátor skončí na `ExpectedRevision` prvního kroku (katalog). Kopie workspace se proto v běhu koordinátoru zatím nevytváří a testuje se přímo na cíli. Kontrolu originálu po kopii (`CheckOriginals`) dokládá syntetický cíl v `RadimHub.Restore.Tests`.
+  - Kopie zabitá po `BackupDatabase` může být úplný a ověřitelný soubor. Nikde ale není zaevidovaná, zotavení ji nečte a staging je určený k review.
+  - Odhad růstu WAL a dočasných souborů je konzervativní vzorec bez měření. Kvalifikace na velkém katalogu patří do D4.7.
+  - Volné místo je okamžitý údaj. Kopie ho ověří znovu před zápisem a aplikace v D4.4 musí zvládnout `SQLITE_FULL` rollbackem.
+  - Zapisovatelé katalogu zatím nejsou produkčně za branou (D5 a SPB-07E). Souběžný zápis během kopie proto zachytí ověření revize, u studeného katalogu sdílený handle.
+  - Úklid ani retence nejsou implementované. Limity jsou jen návrh k review. Složka migračních kopií se určí při aktivaci migrace a `CatalogCopy` u ní ověřuje odkazy a místní pevný svazek, ne ACL.
+  - Staging vedle existujícího `pending` se konzervativně klasifikuje jako `Unclassified`.
+  - Pro kvalifikaci se eviduje dostupnost .NET pro testovací worker. Kroky s podvrženým workerem (`check`: „Worker memory ceiling…“, `index`: `Protocol`) končí `EndOfStreamException`, protože `WorkerClient` spouští worker s vyčištěným prostředím a .NET je na tomto počítači jen uživatelsky (`%LOCALAPPDATA%\Microsoft\dotnet`) bez registrace. Produkční izolace workeru se nemění.
+  - Git nepřenáší `artifacts/`. Na jiném počítači je pro testy potřeba nové sestavení Release.
 - **Ověření D4.2.** Release build celého řešení `RadimHub.slnx` v uzamčeném režimu prošel bez chyb a varování. Výsledky jsou nově naměřené.
   - Nová kontrola `RadimHub.XmlFeeds.Tests d42` prošla 13/13 kroků:
     - nový katalog bez volby zůstává v14, s volbou vzniká v15 pod bránou;
@@ -1849,4 +2041,5 @@ Změny jsou v knihovně katalogu a v revizích modulu. Produkční volající za
 - **Verze:** B1 až B3 rozšiřují Kalendář, Rozcestník, Core, Restore, Integration a Shell bez změny schémat a modulového API. Verze se podle zadání nezvyšují, vydání se posoudí s produkční integrací RH-050.
 - **Známá omezení C1:** migrace běží jen v modulu, takže dokud se Image Converter po aktualizaci neotevře, zůstává autoritativní starý soubor. Starší sestavení dál čtou a zapisují jen starý soubor, jejich pozdější změny se do nového dokumentu nepřenesou. Pokud byly profily vytvořené dřív než migrace (až po zapnutí centrální správy v C3), poslední aktivní profil se nepřepíše a koncept může být proti němu označen jako změněný.
 - **Verze:** C1 až C3 rozšiřují Image Converter, `RadimHub.Profiles`, `RadimHub.Storage` a Shell jen přidaným API bez změny modulového API a schémat. Verze se podle zadání nezvyšují, vydání se posoudí s produkční integrací RH-050.
+- **Předání D4.3:** společné review D4.3, D4.4 se zahájí až potom. Výstupy testů D4.3 jsou logy `artifacts/d43-*.log`. Pracovní adresáře testů se po bězích smazaly. D4.3 nemá vydání: kopie, kapacita a inventář jsou interní, nemění formáty ani API modulů a produkční obnova, automatické zálohy i migrace v15 zůstávají neaktivní. Verze se posoudí s produkční integrací RH-050.
 - **Předání:** společné review D4.1 a rozhodnutí 1–6 v části „Rozhodnutí před D4.2“. D4.2 se zahájí až potom. Výstupy D4.1 jsou v `artifacts/spb-07d4/`: diagnostický kód a patch v `diag/harness/` a pracovní adresáře testů. Testovací výstupy D3 v `artifacts/spb-07d3/` zůstávají jako referenční základ. D4.1 nemá vydání: oprava sdílené publikace a koordinátoru je interní, nemění formáty ani API modulů a produkční obnova zůstává neaktivní. Verze se posoudí s produkční integrací RH-050. Původní předání D3: K opakování ověření použijte Release build `RadimHub.Tests` s přepínači `--settings-xml-restore` a `--settings-xml-export` a `RadimHub.Restore.Tests` s pracovním adresářem v `artifacts/spb-07d3/restore-tests`. Jiný počítač potřebuje nové sestavení, protože Git `artifacts/` nepřenáší. Pro D3.1–D3.6 se nové vydání nevytváří. Jde o interní plánovací kód a read-only čtení bez aktivace obnovy, bez změny formátů a bez UI. `artifacts/current/` obsahuje dosavadní sestavení.

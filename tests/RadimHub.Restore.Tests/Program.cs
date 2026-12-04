@@ -49,6 +49,7 @@ internal static class Program
             ("CopyIncoming remaps new and explicitly replaced references", CopyRemapsImportedReferences),
             ("Path conflicts identify the changed item in both orders", PathCollisionOrder),
             ("Resolving a path conflict preserves local paths", PathCollisionResolution),
+            ("Per-volume capacity, staging cleanup and changed originals or copies (SPB-07D.4.3)", RecoveryCopies),
             .. ComponentPlanningTests.Cases
         ];
         if (args.Length > 1)
@@ -218,6 +219,97 @@ internal static class Program
         }
         string publicRoot = Sub(root, "inherited-acl");
         Throws<IOException>(() => _ = new RestoreGate(publicRoot));
+    }
+
+    private static async Task RecoveryCopies(string root)
+    {
+        // Capacity: demands summed per physical volume with checked arithmetic, all before the first copy.
+        var fixture = await SeedCrashFixture(Sub(root, "capacity"));
+        var plan = fixture.Preview(RestoreMode.Replace, ["First", "Second"]);
+        string gateRoot = Path.GetFullPath(fixture.Gate.Root);
+        string data = Path.Combine(root, "data-volume", "store.json");
+        long recovery = 2L * 1024 * 1024 + plan.Steps.Sum(step => step.Target.Preflight(step.Preview.Candidate));
+        fixture.First.Demands = [new(data, 1000)];
+        fixture.Second.Demands = [new(data, 500)];
+        fixture.First.CopyOverride = _ => throw new IOException("Kapacita prošla.");
+        Func<string, RestoreVolume> Split(long recoveryFree, long dataFree) => path =>
+            Path.GetFullPath(path).StartsWith(gateRoot, StringComparison.OrdinalIgnoreCase) ? new("R", recoveryFree) : new("D", dataFree);
+        Func<string, RestoreVolume> Shared(long free) => _ => new("S", free);
+        string Attempt(Func<string, RestoreVolume> volumes)
+        {
+            fixture.Coordinator.Volumes = volumes;
+            string message;
+            try
+            {
+                fixture.Apply(plan);
+                message = "applied";
+            }
+            catch (Exception error) { message = error.Message; }
+            Prepared(fixture, false);
+            Original(fixture);
+            return message;
+        }
+        const string Passed = "Kapacita prošla.", RecoveryShort = "Nedostatek místa pro bezpečnostní bod návratu.",
+            DataShort = "Nedostatek místa na datovém svazku pro obnovu.", Overflow = "Kapacitní požadavek obnovy překročil číselný rozsah.";
+        Equal(Passed, Attempt(Split(recovery, 1500)));
+        Equal(RecoveryShort, Attempt(Split(recovery - 1, long.MaxValue)));
+        Equal(DataShort, Attempt(Split(long.MaxValue, 1499)));
+        Equal(Passed, Attempt(Shared(recovery + 1500)));
+        Equal(RecoveryShort, Attempt(Shared(recovery + 1499)));
+        Equal(Passed, Attempt(RestoreVolumes.Of));
+        fixture.First.Demands = [new(data, long.MaxValue - 10)];
+        Equal(Overflow, Attempt(Split(long.MaxValue, long.MaxValue)));
+        fixture.First.Demands = [new(data, -1)];
+        Equal("Neplatný odhad kapacity obnovy.", Attempt(Split(long.MaxValue, long.MaxValue)));
+        fixture.First.Demands = null;
+        fixture.First.RequiredSpace = long.MaxValue;
+        Equal(Overflow, Attempt(Split(long.MaxValue, long.MaxValue)));
+        fixture.First.RequiredSpace = null;
+
+        // A failed copy or verification removes the staging of this process.
+        fixture.Coordinator.Volumes = RestoreVolumes.Of;
+        fixture.First.CopyOverride = path => File.WriteAllText(path, "corrupt");
+        ThrowsFile(() => fixture.Apply(plan));
+        Prepared(fixture, false);
+        Original(fixture);
+
+        // The original changes after its copy was verified: the final original check stops the preparation.
+        var changing = await SeedCrashFixture(Sub(root, "changed-original"));
+        var changingPlan = changing.Preview(RestoreMode.Replace, ["First", "Second"]);
+        changing.First.CopyOverride = path =>
+        {
+            File.Copy(changing.First.FilePath, path);
+            changing.First.Seed(Item(A, "foreign during preparation"));
+        };
+        Throws<RestorePlanChangedException>(() => changing.Apply(changingPlan));
+        Prepared(changing, false);
+        Equal("foreign during preparation", changing.First.ReadItems().Single().Name);
+        Equal("second original", changing.Second.ReadItems().Single().Name);
+
+        // The copy changes after its verification: the hash in the journal stops the operation, which stays blocked evidence.
+        var tampered = await SeedCrashFixture(Sub(root, "changed-copy"));
+        var tamperedPlan = tampered.Preview(RestoreMode.Replace, ["First"]);
+        tampered.Coordinator.Checkpoint = (point, _) =>
+        {
+            if (point == RestorePoint.BeforePrepared)
+                File.AppendAllText(RestoreJournal.CopyPath(Directory.GetDirectories(tampered.Gate.Root, "staging-*").Single(), 0), " ");
+        };
+        Equal(RestoreOutcome.Blocked, tampered.Apply(tamperedPlan).Outcome);
+        Original(tampered);
+        var artifacts = RecoveryArtifacts.Inspect(tampered.Gate).ToDictionary(item => item.Name, item => item.Kind);
+        Equal(RecoveryArtifactKind.Blocked, artifacts["pending"]);
+        Equal(RecoveryArtifactKind.ActiveEvidence, artifacts["active"]);
+        Check(artifacts.Values.All(kind => RecoveryArtifacts.Cleanup(kind) == RecoveryCleanup.Never));
+        Throws<IOException>(() => tampered.Gate.EnterWriter());
+        Equal(RestoreOutcome.Blocked, new Fixture(tampered.Root).Coordinator.Recover().Outcome);
+        Original(tampered);
+    }
+
+    // No staging folder of this process; pending and the active marker only when expected.
+    private static void Prepared(Fixture fixture, bool pending)
+    {
+        Check(!Directory.EnumerateDirectories(fixture.Gate.Root, "staging-*").Any());
+        Check(Directory.Exists(fixture.Gate.Pending) == pending && File.Exists(fixture.Gate.Active) == pending);
     }
 
     private static async Task Unselected(string root)

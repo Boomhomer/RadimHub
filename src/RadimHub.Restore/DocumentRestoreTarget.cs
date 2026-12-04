@@ -77,9 +77,7 @@ public abstract class DocumentRestoreTarget : IRestoreTarget
         RequireLocation();
         var current = _file.Read();
         if (current.Bytes is null) throw new IOException("Původní dokument mezitím zmizel.");
-        using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough);
-        output.Write(current.Bytes);
-        output.Flush(flushToDisk: true);
+        RecoveryCopyFile.Write(path, current.Bytes);
     }
 
     public void VerifyRecoveryCopy(string path, RestoreRevision original) =>

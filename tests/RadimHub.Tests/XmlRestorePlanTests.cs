@@ -17,7 +17,7 @@ using FeedCatalog = RadimHub.XmlFeeds.FeedCatalog;
 /// SPB-07D.3.6: the component plan of XML Feed Explorer from a portable backup envelope to a confirmed component plan, over
 /// real v14 catalogs and workspace 1/2 files in isolated folders. Planning only reads; nothing is applied.
 /// </summary>
-internal static class XmlRestorePlanTests
+internal static partial class XmlRestorePlanTests
 {
     private const string ComponentId = BackupComponentIds.XmlFeedExplorer;
     private const string RecordPath = "/Element:0:4:root/Element:0:4:item";
@@ -36,6 +36,7 @@ internal static class XmlRestorePlanTests
         run("SPB-07D.3.6 final validation proves the invariants, names exceeded limits and orders conflicts", Final);
         run("SPB-07D.4.2 a v15 catalog keeps export and planning and its stamp names schema, marker and content", MarkerRevision);
         run("SPB-07D.4.2 a write of identical content invalidates the preview and the expected revision follows the contract", MarkerContract);
+        RegisterRecoveryCopies(run);
     }
 
     private static void Assert(bool condition, string message = "XML restore plan assertion failed")
@@ -65,12 +66,17 @@ internal static class XmlRestorePlanTests
     /// <summary>An isolated RadimHub root with the local XML store, an exporting store and a backup file.</summary>
     private sealed class Env : IDisposable
     {
-        internal Env()
+        // A child process of D4.3 reuses the root its parent prepared.
+        internal Env(string? root = null)
         {
-            var parent = Path.GetFullPath("artifacts/spb-07d3/tests");
-            Directory.CreateDirectory(parent);
-            Root = Path.Combine(parent, Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Root);
+            if (root is null)
+            {
+                var parent = Path.GetFullPath("artifacts/spb-07d3/tests");
+                Directory.CreateDirectory(parent);
+                root = Path.Combine(parent, Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(root);
+            }
+            Root = root;
             (Planner, Targets) = XmlFeedExplorerRestore.Create(Target, ProtectedRoots);
         }
 
@@ -109,8 +115,15 @@ internal static class XmlRestorePlanTests
         [
             .. Directory.GetFiles(module, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
                 .Select(path => path.EndsWith("-shm", StringComparison.Ordinal) ? path
-                    : path + ":" + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))))
+                    : path + ":" + Hash(path))
         ];
+
+        // Shared like SQLite opens its files, so a live catalog with an open connection can be read.
+        private static string Hash(string path)
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return Convert.ToHexString(SHA256.HashData(file));
+        }
 
         // The exporting module becomes the local store: an equal configuration on another computer.
         internal void Install()
@@ -543,8 +556,8 @@ internal static class XmlRestorePlanTests
         Expect("history", () => AddHistory(env.Target, seeded));
         Expect("workspace removed", () => File.Delete(Path.Combine(env.Target, "workspace.json")));
         Expect("workspace created", () => SaveWorkspace(env.Target, 1, seeded.Feed.Id, seeded.Field.Id));
-        // The application itself is D4: the targets refuse every mutating step.
-        Assert(Failure(() => env.Targets[0].Preflight(ReadOnlyMemory<byte>.Empty)) == "XmlRestoreApplicationPending" &&
+        // The application itself is D4: the preflight refuses a foreign candidate (D4.3) and the application stays pending.
+        Assert(Failure(() => env.Targets[0].Preflight(ReadOnlyMemory<byte>.Empty)) == XmlRestorePlanDocument.Format &&
             Failure(() => env.Targets[1].Apply(ReadOnlyMemory<byte>.Empty, RestoreRevision.Missing, Guid.Empty)) == "XmlRestoreApplicationPending");
     }
 

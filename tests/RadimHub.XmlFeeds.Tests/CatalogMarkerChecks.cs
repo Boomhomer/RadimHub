@@ -54,7 +54,7 @@ internal static class CatalogMarkerChecks
     private static string Content(string path) =>
         FeedCatalog.ContentHash(FeedCatalog.ReadBackupSnapshot(path, false, null, CancellationToken.None, history: true));
     private static string[] Copies(string directory) =>
-        Directory.Exists(directory) ? [.. Directory.GetFiles(directory).Order(StringComparer.Ordinal)] : [];
+        Directory.Exists(directory) ? [.. Directory.GetFiles(directory, "*.db").Order(StringComparer.Ordinal)] : [];
     // Bytes of the closed database; a refused open must not change them nor leave a WAL behind.
     private static string Bytes(string root)
     {
@@ -141,8 +141,8 @@ internal static class CatalogMarkerChecks
             That((long)Scalar(copy, "PRAGMA user_version")! == 14 && Equals(Scalar(copy, "PRAGMA journal_mode"), "delete") &&
                 (long)Scalar(copy, "PRAGMA page_count")! == pages && Equals(Scalar(copy, "PRAGMA integrity_check"), "ok") &&
                 Content(copy) == content, "copy is not the verified v14 original");
-            CatalogCopy.Verify(copy, 14, pages, content);
-            That(Failure(() => CatalogCopy.Verify(copy, 14, pages, new string('0', 64))) == "CatalogCopyInvalid", "copy verification");
+            That(CatalogCopy.VerifyManifest(copy).Identity == new CatalogCopyIdentity(14, null, content, pages) &&
+                CatalogCopy.Inventory(recoveryMain, deep: true) is [{ State: CatalogCopyState.Ready }], "copy verification");
             var again = new FeedCatalog(main, new CatalogUpgrade(gate.Enter, recoveryMain));
             That(again.ProtectiveCopy == null && Copies(recoveryMain).Length == 1 && gate.Log.Count == 5 && Marker(main) == new CatalogMarker(1, null),
                 "a v15 open migrates again");
@@ -432,9 +432,10 @@ internal static class CatalogMarkerChecks
         Only("SQLite commit", @"\b(tx|Tx|transaction)\.Commit\(\)", ("Catalog.cs", 1), ("AnalyticalStore.cs", 1));
         Only("transaction assignment", @"\bTx\s*=[^=]", ("Catalog.cs", 3), ("AnalyticalStore.cs", 2));
         Only("sessions", @"new Session\(|new\(new SqliteConnectionStringBuilder", ("Catalog.cs", 3), ("CatalogBackupRead.cs", 1),
-            ("CatalogMarker.cs", 1), ("AnalyticalStore.cs", 1));
+            ("CatalogCopy.cs", 2), ("AnalyticalStore.cs", 1));
         Only("index sessions", @"OpenIndexSession\(", ("Catalog.cs", 1), ("FeedIndex.cs", 1), ("IndexSearch.cs", 2), ("IndexMaintenance.cs", 1));
-        Only("raw connections", @"new SqliteConnection\(", ("CatalogMarker.cs", 1));
+        // CatalogCopy: read-only sources and the new copy file; the catalog is never written through them.
+        Only("raw connections", @"new SqliteConnection\(", ("CatalogCopy.cs", 1));
         var pinWrites = Matches(@"(INSERT INTO|UPDATE|DELETE FROM) GenerationPins").ToArray();
         That(pinWrites.Length == 8 && pinWrites.All(m => m.Text.Contains("PinExec(", StringComparison.Ordinal)),
             "pin writes: " + string.Join(" | ", pinWrites.Select(m => $"{m.File}:{m.Line} {m.Text}")));

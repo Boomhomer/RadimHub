@@ -3,7 +3,20 @@ using System.Text.Json;
 
 namespace RadimHub.Restore;
 
-public enum RecoveryArtifactKind { ActiveEvidence, Completed, Staging, Unclassified }
+/// <summary>
+/// Kinds of recovery artifacts (SPB-07D.4.3). <see cref="ActiveEvidence"/>: <c>pending</c> or <c>active</c> of an unfinished
+/// operation. <see cref="Completed"/>: an archived committed or rolled back operation whose copies match its journal.
+/// <see cref="Staging"/>: a preparation left by a terminated process; it never became evidence and active data did not
+/// change. <see cref="Unclassified"/>: anything damaged, unverifiable or foreign. <see cref="Blocked"/>: <c>pending</c>
+/// whose journal records a blocked state that needs manual resolution.
+/// </summary>
+public enum RecoveryArtifactKind { ActiveEvidence, Completed, Staging, Unclassified, Blocked }
+
+/// <summary>
+/// What cleanup may do with an artifact. Nothing removes artifacts automatically (SPB-07D.4.3): <see cref="Retention"/>
+/// marks what an approved retention limit may remove, <see cref="Review"/> what only an explicit user decision may remove.
+/// </summary>
+public enum RecoveryCleanup { Never, Review, Retention }
 
 public sealed record RecoveryArtifact(string Name, RecoveryArtifactKind Kind);
 
@@ -11,6 +24,14 @@ public sealed record RecoveryArtifact(string Name, RecoveryArtifactKind Kind);
 [SupportedOSPlatform("windows")]
 public static class RecoveryArtifacts
 {
+    /// <summary>Cleanup rule of a kind. Active, blocked and unverifiable artifacts are never removed by cleanup.</summary>
+    public static RecoveryCleanup Cleanup(RecoveryArtifactKind kind) => kind switch
+    {
+        RecoveryArtifactKind.Completed => RecoveryCleanup.Retention,
+        RecoveryArtifactKind.Staging => RecoveryCleanup.Review,
+        _ => RecoveryCleanup.Never
+    };
+
     public static IReadOnlyList<RecoveryArtifact> Inspect(RestoreGate gate)
     {
         using var lease = gate.Acquire();
@@ -22,7 +43,9 @@ public static class RecoveryArtifacts
     private static RecoveryArtifactKind Classify(string path, bool pending)
     {
         string name = Path.GetFileName(path);
-        if (name.Equals("pending", StringComparison.OrdinalIgnoreCase) || name.Equals("active", StringComparison.OrdinalIgnoreCase))
+        if (name.Equals("pending", StringComparison.OrdinalIgnoreCase))
+            return IsBlocked(path) ? RecoveryArtifactKind.Blocked : RecoveryArtifactKind.ActiveEvidence;
+        if (name.Equals("active", StringComparison.OrdinalIgnoreCase))
             return RecoveryArtifactKind.ActiveEvidence;
         try
         {
@@ -54,6 +77,15 @@ public static class RecoveryArtifacts
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
         {
             return RecoveryArtifactKind.Unclassified;
+        }
+    }
+
+    private static bool IsBlocked(string path)
+    {
+        try { return RestoreGate.Exists(path) && Directory.Exists(path) && RestoreJournal.Read(path).State == JournalState.Blocked; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
+        {
+            return false;
         }
     }
 

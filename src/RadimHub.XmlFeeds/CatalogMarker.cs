@@ -33,6 +33,7 @@ internal sealed class CatalogUpgrade(Func<IDisposable> enterWriter, string recov
 
 public sealed partial class FeedCatalog
 {
+    internal const int CatalogApplicationId = ApplicationId;
     internal const long LegacySchema = 14;
     internal const long MarkerSchema = 15;
     internal const string MarkerTable =
@@ -66,9 +67,12 @@ public sealed partial class FeedCatalog
     /// <summary>Called only by <see cref="Session.Commit"/>, in the transaction of the data it marks.</summary>
     internal static void AdvanceMarker(Session s, Guid? operation)
     {
-        using var command = s.Command("UPDATE CatalogMarker SET sequence=sequence+1,operation=$p0 WHERE id=1",
-            operation?.ToString("N"));
-        if (command.ExecuteNonQuery() != 1) throw new InvalidDataException("DamagedCatalog");
+        // SQLite would turn an integer overflow into a REAL; the guarded update refuses the last value instead.
+        using var command = s.Command("UPDATE CatalogMarker SET sequence=sequence+1,operation=$p0 WHERE id=1 AND sequence<$p1",
+            operation?.ToString("N"), long.MaxValue);
+        if (command.ExecuteNonQuery() == 1) return;
+        throw new InvalidDataException(Equals(s.One("SELECT sequence FROM CatalogMarker WHERE id=1"), long.MaxValue)
+            ? "CatalogMarkerExhausted" : "DamagedCatalog");
     }
 
     /// <summary>
@@ -98,8 +102,8 @@ public sealed partial class FeedCatalog
             if (!Equals(s.One("PRAGMA journal_mode"), "wal")) throw new IOException("WalUnavailable");
             Check(s);
             ForeignKeys(s);
-            copy = CatalogCopy.Create(s, DatabasePath, upgrade.RecoveryDirectory, LegacySchema, upgrade.FreeSpace,
-                upgrade.CopyWritten);
+            copy = CatalogCopy.Create(s, DatabasePath, upgrade.RecoveryDirectory, upgrade.FreeSpace,
+                upgrade.CopyWritten is { } written ? (stage, path) => { if (stage == CatalogCopyStage.Written) written(path); } : null);
             upgrade.Step?.Invoke(CatalogUpgradeStep.Copied);
             CreateMarker(s);
             upgrade.Step?.Invoke(CatalogUpgradeStep.Migrated);
@@ -132,109 +136,13 @@ public sealed partial class FeedCatalog
 
     internal static string ContentHash(CatalogConfigurationSnapshot snapshot) => Convert.ToHexString(SHA256.HashData(
         JsonSerializer.SerializeToUtf8Bytes(new { Configuration = snapshot, snapshot.History }, ContentJson)));
-}
 
-internal sealed record CatalogCopyResult(string Path, long Pages, long Schema, string ContentHash);
-
-/// <summary>
-/// Protective copy of a catalog (SPB-07D.4.2, reused by the recovery copy of D4.3). The copy is a self-contained
-/// rollback-journal database of the committed state seen by the given write transaction. It is written to a new file and
-/// verified (integrity, foreign keys, identity, page count, content projection) before it is reported.
-/// </summary>
-internal static class CatalogCopy
-{
-    internal static long AvailableBytes(string directory) =>
-        new DriveInfo(System.IO.Path.GetPathRoot(directory)!).AvailableFreeSpace;
-
-    /// <summary>Bytes the copy needs: the database and a reserve for the journal and the file system.</summary>
-    internal static long Required(long databaseBytes) => databaseBytes + Math.Max(databaseBytes / 10, 16L << 20);
-
-    internal static CatalogCopyResult Create(Session source, string sourcePath, string directory, long schema,
-        Func<string, long> freeSpace, Action<string>? written = null)
-    {
-        if (source.Tx is null) throw new InvalidOperationException("CatalogTransactionMissing");
-        if (!Equals(source.One("PRAGMA user_version"), schema)) throw new InvalidDataException("UnknownCatalog");
-        long pages = (long)source.One("PRAGMA page_count")!;
-        long bytes = pages * (long)source.One("PRAGMA page_size")!;
-        string hash = FeedCatalog.ContentHash(FeedCatalog.ReadContent(source, CancellationToken.None));
-        Paths.CheckLinks(directory);
-        if (Paths.Network(directory)) throw new IOException("LocalFixedVolumeRequired");
-        Directory.CreateDirectory(directory);
-        if (freeSpace(directory) < Required(bytes)) throw new IOException("CatalogCopyCapacity");
-        string path = System.IO.Path.Combine(directory,
-            $"feed.v{schema}.{DateTime.UtcNow:yyyyMMddTHHmmssfffZ}.{Guid.NewGuid():N}.db");
-        Paths.CheckLinks(path);
-        using (new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
-        try
-        {
-            using (var reader = Open(sourcePath, SqliteOpenMode.ReadOnly))
-            using (var target = Open(path, SqliteOpenMode.ReadWrite))
-            {
-                Exec(target, "PRAGMA synchronous=FULL");
-                reader.BackupDatabase(target);
-                // The source header carries WAL mode; the copy must not depend on a -wal file.
-                if (!Equals(Scalar(target, "PRAGMA journal_mode=DELETE"), "delete")) throw new IOException("CatalogCopyJournal");
-            }
-            written?.Invoke(path);
-            Verify(path, schema, pages, hash);
-            return new(path, pages, schema, hash);
-        }
-        catch
-        {
-            Discard(path);
-            throw;
-        }
-    }
-
-    /// <summary>Verifies a copy read-only; throws <see cref="InvalidDataException"/> CatalogCopyInvalid on any mismatch.</summary>
-    internal static void Verify(string path, long schema, long pages, string hash)
-    {
-        bool valid;
-        try
-        {
-            using var copy = new Session(new SqliteConnectionStringBuilder
-            {
-                DataSource = path, Mode = SqliteOpenMode.ReadOnly, ForeignKeys = true, Pooling = false
-            }.ToString());
-            copy.Begin(write: false);
-            valid = Equals(copy.One("PRAGMA application_id"), 0x52484642L) && Equals(copy.One("PRAGMA user_version"), schema) &&
-                Equals(copy.One("PRAGMA journal_mode"), "delete") && Equals(copy.One("PRAGMA page_count"), pages) &&
-                copy.Strings("PRAGMA integrity_check") is ["ok"] && copy.One("PRAGMA foreign_key_check") is null &&
-                FeedCatalog.ContentHash(FeedCatalog.ReadContent(copy, CancellationToken.None)) == hash;
-            copy.Commit();
-        }
-        catch (Exception error) when (error is SqliteException or InvalidDataException or JsonException)
-        {
-            throw new InvalidDataException("CatalogCopyInvalid", error);
-        }
-        if (!valid) throw new InvalidDataException("CatalogCopyInvalid");
-    }
-
-    internal static void Discard(string path)
-    {
-        foreach (var file in new[] { path, path + "-journal" })
-        {
-            try { File.Delete(file); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-        }
-    }
-
-    private static SqliteConnection Open(string path, SqliteOpenMode mode)
-    {
-        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = path, Mode = mode, Pooling = false
-        }.ToString());
-        connection.Open();
-        return connection;
-    }
-
-    private static object? Scalar(SqliteConnection connection, string sql)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        return command.ExecuteScalar();
-    }
-
-    private static void Exec(SqliteConnection connection, string sql) => Scalar(connection, sql);
+    /// <summary>
+    /// Recovery copy of a restore (SPB-07D.4.3): the committed state of the existing catalog file, WAL included, into the new
+    /// file <paramref name="copyPath"/>. It never creates or writes the catalog; the caller verifies the copy against the
+    /// original revision (<see cref="CatalogCopy.Inspect"/>).
+    /// </summary>
+    internal static void CreateRecoveryCopy(string databasePath, string copyPath, Func<string, long>? freeSpace = null,
+        Action<CatalogCopyStage, string>? hook = null) =>
+        CatalogCopy.Write(databasePath, copyPath, freeSpace ?? CatalogCopy.AvailableBytes, hook);
 }

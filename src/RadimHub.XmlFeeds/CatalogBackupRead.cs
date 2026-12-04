@@ -101,7 +101,10 @@ public sealed partial class FeedCatalog
         }
     }
 
-    private static void CheckBackupReadBudget(Session session)
+    /// <summary>Bytes of the configuration tables (SPB-07D.4.3 preflight); throws over the read budget.</summary>
+    internal static long ConfigurationBytes(Session session) => CheckBackupReadBudget(session);
+
+    private static long CheckBackupReadBudget(Session session)
     {
         var tables = new (string Table, string[] Columns)[]
         {
@@ -121,6 +124,7 @@ public sealed partial class FeedCatalog
             bytes += (long)session.One($"SELECT coalesce(sum({lengths}),0) FROM {table}")!;
             if (rows > BackupReadRows || bytes > BackupReadBytes) throw new InvalidDataException("XmlBackupCatalogBudget");
         }
+        return bytes;
     }
 
     private static CatalogConfigurationSnapshot ReadBackupConfiguration(Session session, CancellationToken token)

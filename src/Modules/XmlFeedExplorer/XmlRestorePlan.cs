@@ -51,6 +51,14 @@ internal static class XmlRestoreRevisions
         _ => throw new InvalidDataException("XmlBackupCatalogVersion")
     };
 
+    /// <summary>The stamp of a verified catalog copy (SPB-07D.4.3); equal to <see cref="Catalog(CatalogConfigurationSnapshot)"/> of the same state.</summary>
+    internal static string Catalog(CatalogCopyIdentity copy) => copy.Schema switch
+    {
+        FeedCatalog.LegacySchema => "xml-catalog-v14:" + copy.Content,
+        FeedCatalog.MarkerSchema => Stamp(copy.Marker ?? throw new InvalidDataException("XmlBackupCatalogIntegrity"), copy.Content),
+        _ => throw new InvalidDataException("XmlBackupCatalogVersion")
+    };
+
     /// <summary>
     /// Contract of <see cref="IRestoreTarget.ExpectedRevision"/> for the catalog (applied in D4.4). The application verifies
     /// <paramref name="original"/> and writes the whole target projection in one transaction identified by
@@ -64,6 +72,7 @@ internal static class XmlRestoreRevisions
         if (original.CatalogSchema != FeedCatalog.MarkerSchema || original.Marker is not { } marker)
             throw new InvalidOperationException("XmlRestoreCatalogMarkerRequired");
         if (operation == Guid.Empty) throw new ArgumentException("XmlRestoreOperation", nameof(operation));
+        if (marker.Sequence == long.MaxValue) throw new InvalidOperationException("CatalogMarkerExhausted");
         return Stamp(new(marker.Sequence + 1, operation), FeedCatalog.ContentHash(target));
     }
 
@@ -452,11 +461,20 @@ internal static class XmlRestorePlanDocument
 
 /// <summary>
 /// One of the two locally registered XML stores for the restore coordinator. Planning belongs to the component planner and
-/// <see cref="ReadRevision"/> reads the same consistent snapshot. The transactional application, recovery copy and rollback
-/// are D4: until then every mutating member refuses, and the target is not registered in production (SPB-07E).
+/// <see cref="ReadRevision"/> reads the same consistent snapshot. SPB-07D.4.3 adds the preparation the coordinator runs under
+/// the restore gate before any write: <see cref="Preflight"/> and <see cref="DataDemands"/> for the capacity of the recovery
+/// and data volumes, <see cref="CreateRecoveryCopy"/> and <see cref="VerifyRecoveryCopy"/>. None of them creates or changes
+/// the catalog or the workspace. The application, its expected revision and the rollback are D4.4 to D4.6: until then those
+/// members refuse, so a coordinator run stops after the verified copies, and the target is not registered in production.
 /// </summary>
-internal sealed class XmlRestoreTarget : IRestoreTarget
+internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
 {
+    /// <summary>Reserve on the data volume of the catalog for SQLite (WAL index, checkpoint) beyond the estimate.</summary>
+    internal const long CatalogDataReserve = 16L << 20;
+    /// <summary>Initial size of a catalog the application would create, with its schema.</summary>
+    internal const long NewCatalogBytes = 1L << 20;
+    internal const long WorkspaceDataReserve = 1L << 20;
+
     private readonly XmlRestorePlanner _planner;
 
     internal XmlRestoreTarget(XmlRestorePlanner planner, string targetId)
@@ -469,6 +487,11 @@ internal sealed class XmlRestoreTarget : IRestoreTarget
     public string ComponentId => BackupComponentIds.XmlFeedExplorer;
     public string TargetId { get; }
     public string StorageIdentity { get; }
+    private bool IsCatalog => TargetId == XmlIdentity.CatalogTarget;
+
+    /// <summary>Test hooks: a stage of the copy and the free space seen by the copy itself.</summary>
+    internal Action<CatalogCopyStage, string>? CopyStage { get; set; }
+    internal Func<string, long>? CopyFreeSpace { get; set; }
 
     public TargetPreview Plan(BackupComponent input, RestoreMode mode, IReadOnlyList<RestoreResolution> resolutions, PathRemapper paths) =>
         throw new InvalidOperationException("XmlRestoreComponentPlan");
@@ -476,15 +499,129 @@ internal sealed class XmlRestoreTarget : IRestoreTarget
     public RestoreRevision ReadRevision()
     {
         var snapshot = _planner.Read();
-        return TargetId == XmlIdentity.CatalogTarget ? snapshot.Catalog : snapshot.Workspace;
+        return IsCatalog ? snapshot.Catalog : snapshot.Workspace;
     }
 
     public RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, Guid operationId) => throw Pending();
-    public long Preflight(ReadOnlyMemory<byte> candidate) => throw Pending();
-    public void CreateRecoveryCopy(string path) => throw Pending();
-    public void VerifyRecoveryCopy(string path, RestoreRevision original) => throw Pending();
+
+    /// <summary>
+    /// Checks the candidate, the location and the writability of the live store and returns the bytes of its recovery copy.
+    /// An existing catalog must be v15 with a marker that can still advance: the application binds its result to the marker.
+    /// </summary>
+    public long Preflight(ReadOnlyMemory<byte> candidate)
+    {
+        RequireCandidate(candidate.Span);
+        if (IsCatalog)
+        {
+            RequireLocation();
+            var state = CatalogCopy.ReadState(_planner.CatalogPath);
+            if (state is null)
+            {
+                Probe(Path.GetDirectoryName(_planner.CatalogPath)!, null);
+                return 0;
+            }
+            if (state.Schema != FeedCatalog.MarkerSchema || state.Marker is null)
+                throw new InvalidOperationException("XmlRestoreCatalogMarkerRequired");
+            if (state.Marker.Sequence == long.MaxValue) throw new InvalidOperationException("CatalogMarkerExhausted");
+            Probe(Path.GetDirectoryName(_planner.CatalogPath)!, _planner.CatalogPath);
+            return CatalogCopy.Required(state.DatabaseBytes);
+        }
+        RequireLocation();
+        var workspace = ReadWorkspace();
+        Probe(Path.GetDirectoryName(_planner.WorkspacePath)!, workspace is null ? null : _planner.WorkspacePath);
+        return workspace?.LongLength ?? 0;
+    }
+
+    /// <summary>
+    /// Demands on the data volume. Catalog: the WAL of the application holds every page of the old and the new configuration
+    /// once, doubled for B-tree and index pages, temporary files up to the candidate size, a new catalog's initial size and a
+    /// reserve. Workspace: the temporary file and the replaced document next to the current one, and a reserve.
+    /// </summary>
+    public IReadOnlyList<CapacityDemand> DataDemands(ReadOnlyMemory<byte> candidate)
+    {
+        long length = candidate.Length;
+        if (IsCatalog)
+        {
+            var state = CatalogCopy.ReadState(_planner.CatalogPath);
+            long configuration = state?.ConfigurationBytes ?? 0;
+            return [new(_planner.CatalogPath, checked(2 * (configuration + length) + length + (state is null ? NewCatalogBytes : 0) +
+                CatalogDataReserve))];
+        }
+        long existing = ReadWorkspace()?.LongLength ?? 0;
+        return [new(_planner.WorkspacePath, checked(existing + 2 * length + WorkspaceDataReserve))];
+    }
+
+    /// <summary>
+    /// Writes the recovery copy of the existing store into the new file <paramref name="path"/>: the committed catalog state
+    /// with its WAL through SQLite <c>BackupDatabase</c>, or the exact workspace bytes. A missing store is never created.
+    /// </summary>
+    public void CreateRecoveryCopy(string path)
+    {
+        RequireLocation();
+        if (IsCatalog)
+        {
+            FeedCatalog.CreateRecoveryCopy(_planner.CatalogPath, path, CopyFreeSpace, CopyStage);
+            return;
+        }
+        var bytes = ReadWorkspace() ?? throw new IOException("XmlRestoreWorkspaceMissing");
+        CopyStage?.Invoke(CatalogCopyStage.Claimed, path);
+        RecoveryCopyFile.Write(path, bytes);
+        CopyStage?.Invoke(CatalogCopyStage.Written, path);
+    }
+
+    /// <summary>
+    /// Verifies a copy read-only against the whole original revision: for the catalog the database checks of
+    /// <see cref="CatalogCopy.Inspect"/> and the stamp with schema, marker and content; for the workspace the exact bytes.
+    /// </summary>
+    public void VerifyRecoveryCopy(string path, RestoreRevision original)
+    {
+        if (!original.Exists) throw new InvalidDataException("XmlRecoveryCopyWithoutOriginal");
+        string stamp;
+        if (IsCatalog) stamp = XmlRestoreRevisions.Catalog(CatalogCopy.Inspect(path).Identity);
+        else
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            stamp = XmlRestoreRevisions.Workspace(XmlFeedExplorerBackup.ReadBytes(file));
+        }
+        if (stamp != original.Stamp) throw new InvalidDataException("XmlRecoveryCopyRevision");
+    }
+
     public void Apply(ReadOnlyMemory<byte> candidate, RestoreRevision original, Guid operationId) => throw Pending();
     public void RestoreOriginal(string? copy, RestoreRevision expected, RestoreRevision original) => throw Pending();
+
+    private void RequireCandidate(ReadOnlySpan<byte> candidate)
+    {
+        JsonObject document;
+        try { document = XmlRestorePlanDocument.Read(candidate); }
+        catch (JsonException error) { throw new InvalidDataException(XmlRestorePlanDocument.Format, error); }
+        string target = IsCatalog ? "catalog" : "workspace";
+        if (document["target"]?.GetValue<string>() != target || document["blocked"]?.GetValue<bool>() != false)
+            throw new InvalidDataException(XmlRestorePlanDocument.Format);
+    }
+
+    private void RequireLocation()
+    {
+        if (IsCatalog) LocalStoragePath.Require(_planner.CatalogPath, "-wal", "-shm", "-journal");
+        else LocalStoragePath.Require(_planner.WorkspacePath, ".write.lock");
+    }
+
+    private byte[]? ReadWorkspace()
+    {
+        using var file = XmlFeedExplorerBackup.OpenExisting(_planner.WorkspacePath, FileShare.Read);
+        return file is null ? null : XmlFeedExplorerBackup.ReadBytes(file);
+    }
+
+    /// <summary>Writability without changing data: a transient probe in an existing folder and a write handle on the file.</summary>
+    private static void Probe(string directory, string? file)
+    {
+        if (Directory.Exists(directory))
+        {
+            string probe = Path.Combine(directory, $".restore-probe-{Guid.NewGuid():N}");
+            using (new FileStream(probe, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.DeleteOnClose)) { }
+        }
+        if (file is not null)
+            using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite)) { }
+    }
 
     private static NotSupportedException Pending() => new("XmlRestoreApplicationPending");
 }

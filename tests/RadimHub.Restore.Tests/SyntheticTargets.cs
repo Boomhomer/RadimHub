@@ -49,9 +49,13 @@ internal abstract class SyntheticTarget(string component, string id, string path
     }
 }
 
-internal sealed class FileTarget(string component, string id, string path) : SyntheticTarget(component, id, path)
+internal sealed class FileTarget(string component, string id, string path) : SyntheticTarget(component, id, path), IRestoreCapacity
 {
     private readonly DocumentFile _file = new(path);
+    /// <summary>Data-volume demands reported through <see cref="IRestoreCapacity"/>; none by default.</summary>
+    public IReadOnlyList<CapacityDemand>? Demands { get; set; }
+
+    public IReadOnlyList<CapacityDemand> DataDemands(ReadOnlyMemory<byte> candidate) => Demands ?? [];
     public Action<string>? CopyOverride { get; set; }
     public Action? ApplyFailure { get; set; }
     public long? RequiredSpace { get; set; }
