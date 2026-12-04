@@ -1779,6 +1779,111 @@ Změny jsou v knihovně katalogu, v cíli obnovy XML a ve sdíleném koordináto
      - Přímé spojení: jediné přímé `SqliteConnection` se přesunulo z `CatalogMarker.cs` do `CatalogCopy.cs`. Otevírá zdroj jen pro čtení a nový soubor kopie, katalog jím nikdy nezapisuje.
    - Kontrola D3.6 `Stale` nově očekává, že `Preflight` prázdného kandidáta odmítne formátem plánu místo `XmlRestoreApplicationPending`.
 
+#### Schválená rozhodnutí po D4.3
+
+Uživatel 4. 12. 2026 schválil a uzavřel D4.3 na `731a514`:
+
+- Migrační kopie katalogu budou v `Recovery/catalog-migration/`.
+- Výchozí retence: 5 dokončených ověřených obnov a 2 ověřené migrační kopie.
+- Aktivní, blokované, připnuté a neověřitelné kopie se automaticky nemažou.
+- Retence se zatím neaktivuje.
+- `artifacts/d43-run1.log` a prázdný `artifacts/d43-restore/` se smazaly. Ostatní diagnostické logy zůstávají do kvalifikace.
+
+#### Schválený rozsah SPB-07D.4.4
+
+Výchozí commit je `731a514` na větvi `feature/settings-profiles-backup`. Etapa přechází od plánování a ochranných kopií ke skutečné aplikaci obnovy katalogu.
+
+1. **Validace potvrzeného kandidáta.**
+   - Navazuje na `XmlRestorePlanDocument` a plánovací infrastrukturu D3.
+   - Přísná kontrola formátu, verze, typu cíle, limitů, povinných členů a duplicitních i neznámých vlastností.
+   - Odmítnutí blokovaného nebo neúplného kandidáta.
+   - Opětovné ověření původní revize pod bránou.
+   - Ověření živého místního stavu a relevantních historických závislostí.
+   - Ověření skutečné identity cest včetně přesměrování, junctions a mapovaných jednotek. Nedostupný nebo neověřený zdroj zůstává pozastavený a automaticky se neaktivuje.
+2. **Transakční aplikace katalogu.**
+   - Katalogová část `XmlRestoreTarget.Apply` a `ExpectedRevision`.
+   - Jedna SQLite transakce pro celý potvrzený výsledek katalogu.
+   - Pořadí zámků podle D4.1.
+   - Přesně zachované identity, pořadí a reference kandidáta. Žádné nové doménové rozhodování mimo potvrzený plán.
+   - Transakční značka s ID operace ve stejné transakci.
+   - Ověření výsledné projekce a referenční integrity před COMMIT.
+   - `ExpectedRevision` vychází z očekávaného skutečného místního výsledku, ne jen z přenosné projekce nebo ze značky.
+   - Běžné zápisy používají schválený společný commit. Případní další účastníci globální brány zohlední celý audit D4.1.
+3. **Nepřenosná místní data.**
+   - Zůstávají jen oprávnění a evidence, jejichž platnost je prokazatelná v nezměněném místním kontextu.
+   - Nové, změněné a zkopírované zdroje nepřebírají cizí tajné údaje, nepotvrzená síťová oprávnění ani neplatné validátory. Čekají na místní doplnění a schválení.
+   - Autorské revize zůstávají neměnné. Historické významy sémantických polí se nepřepisují.
+4. **Trvalý stav pozastavení.**
+   - `Requirements` kandidáta se stanou skutečným místním stavem:
+     - pozastavené feedy a politiky;
+     - zdroje čekající na doplnění;
+     - revize čekající na potvrzení;
+     - evidence čekající na ověření.
+   - Pozastavení přežije restart.
+   - Žádná automatická akvizice, fallback, indexace, aktivace politiky ani retence ho nesmí obejít.
+5. **Ochrana historie a generací.**
+   - Aplikují se `Removals` a `Protections` kandidáta. Odstranění položek s chráněnými historickými závislostmi se odmítne.
+   - Dotčené generace se zneplatní pro nové použití, ale jejich historická data zůstanou. Chrání se sdílená těla generací i potřebné snapshoty.
+   - Ochrana se ukládá trvale a je součástí revize katalogu.
+   - Retenční a údržbové cesty ochranu respektují.
+   - Během obnovy neproběhne fyzické mazání snapshotů, čištění historie ani automatická indexace.
+   - Uvolnění ochrany bude později výslovná místní operace uživatele.
+6. **Původně chybějící katalog.**
+   - Nový katalog vznikne mimo aktivní cestu: úplné schéma v15 a aplikace kandidáta.
+   - Kontroluje se integrita, cizí klíče, revize a značka. Následuje trvalý flush a bezpečná publikace bez přepsání existujícího souboru.
+   - Souběžné vytvoření katalogu jiným procesem se odmítne.
+   - Původně chybějící katalog s kandidátem `absent` zůstane chybějící.
+7. **Ověření.**
+   - Cílené testy:
+     - Merge a Replace nad skutečným v15;
+     - vytvoření chybějícího katalogu;
+     - neměnnost autorských revizí;
+     - místní oprávnění jen v nezměněném kontextu;
+     - pozastavení importovaných zdrojů a politik;
+     - ochrana generací a snapshotů i při následné údržbě;
+     - změna místního stavu po potvrzení;
+     - neplatný a pozměněný kandidát;
+     - selhání před COMMIT;
+     - skutečný pád procesu před COMMIT a po něm;
+     - shoda `ExpectedRevision` se skutečnou revizí;
+     - odmítnutí souběžné publikace.
+   - Následuje Release build a relevantní regrese katalogu, indexace, retence, XML obnovy a exportu.
+8. **Hranice.**
+   - Workspace patří do D4.5. Rollback aktivních dat a úplné zotavení koordinátoru patří do D4.6.
+   - Produkční registrace ani aktivace migrace v15 se neprovádí. Nové persistentní struktury ochrany patří do dosud nevydaného schématu v15.
+   - Při nepřehledném rozsahu se rozdělení navrhne před rozsáhlou implementací.
+   - Po dokončení se aktualizuje dokumentace a stav předání. Následuje commit a push do pracovní větve. D4.5 začne po společném review.
+   - `main`, verze komponent a `artifacts/current/` se nemění.
+
+#### Návrh rozdělení SPB-07D.4.4 k review
+
+D4.4 zasahuje do schématu v15 a do plánovače, akvizice, indexace, retence a mazání snapshotů a generací. Patří do ní také nová kontrola identity cest přes handle (podle tabulky D4.1 původně D4.5), aplikace a vytvoření nového katalogu. V jednom review by to bylo nepřehledné. Navrhuji čtyři bloky, každý se samostatným commitem, pushem a review. Až do D4.4.3 nic nezapisuje obnovu.
+
+| Blok | Obsah | Akceptační kritéria |
+|---|---|---|
+| **D4.4.1** Trvalý místní stav v15 a jeho respektování | Nové tabulky nevydaného v15: pozastavení (druh, položka, operace) a ochrana generací (generace, operace, důvody). Vznikají při migraci i inicializaci v15 a patří do revize a obsahového otisku. Prázdné tabulky otisk nemění, takže v14 a v15 se stejným obsahem ho mají shodný. Zábrany v plánovači, automatických aktualizacích, akvizici a fallbacku, aktivaci a stavbě indexu a v retenci generací. Dále v mazání snapshotů a těl (`UnusedBodies`), feedu a generace. Interní API pro zápis stavu použije zatím jen test. Uvolnění zůstává pozdější místní operací. | Každý řádek pozastavení zastaví každou automatickou cestu a přežije znovuotevření. Údržba nesmaže chráněnou generaci, její sdílená těla ani snapshoty. Zneplatněná generace se nepoužije pro aktivaci ani reuse. Audit D4.2 a značka pokryjí nové zápisy. Regrese katalogu, indexace, retence a aktualizací. |
+| **D4.4.2** Přísná validace kandidáta a živého kontextu | Přísný čtenář dokumentu plánu: formát, verze, cíl, limity, povinné členy, duplicitní a neznámé vlastnosti, blokovaný nebo neúplný kandidát. Pod bránou opětovné ověření `Original`, `XmlBackupValidation` a `XmlRestoreFinal.Verify` nad živým snímkem včetně historických závislostí. Identita cest přes handle (`GetFinalPathNameByHandle`, sériové číslo svazku, ID souboru) proti chráněným kořenům. Rozpoznává junction, symbolický odkaz, mapovanou jednotku a UNC na tento počítač. Neověřitelný zdroj zůstane pozastavený. Jen čte. | Každý druh neplatného nebo pozměněného kandidáta se odmítne s přesným důvodem. Změna místního stavu po potvrzení se odmítne. Junction, mapovaná jednotka i UNC do chráněného úložiště se odmítnou. Nedostupná cesta skončí pozastavením, ne aktivací. |
+| **D4.4.3** Transakční aplikace do existujícího v15 | `Apply` zapíše v jediné transakci `Use(operationId)`: kandidáta s přesnými identitami, pořadím a referencemi, `SourceOrders`, `Removals` (s odmítnutím chráněných závislostí), `Protections` a `Requirements` jako stav D4.4.1, pravidla nepřenosných dat a značku. Před COMMIT ověří projekci, FK a otisk. `ExpectedRevision` provede tutéž aplikaci ve zkušební transakci pod bránou, spočte otisk a transakci vrátí (rozhodnutí 1). | Merge a Replace nad skutečným v15. Neměnnost revizí a historických významů polí. Oprávnění jen v nezměněném kontextu. Pozastavení importovaných zdrojů a politik. Ochrana i po následné údržbě. Selhání před COMMIT a skutečný pád procesu před a po COMMIT. `ExpectedRevision` se rovná skutečné revizi. |
+| **D4.4.4** Původně chybějící katalog a uzavření D4.4 | Nový katalog v15 ve staging složce modulu, aplikace kandidáta stejným kódem, integrita, FK, revize, značka, flush. Publikace bez přepsání (výhradní rezervace cílového názvu a přesun bez nahrazení). Souběžné vytvoření jiným procesem se odmítne. Kandidát `absent` nechá katalog chybět. Závěrečné regrese D4.4 a dokumentace. | Vytvoření chybějícího katalogu a pád před publikací a po ní. Odmítnutí souběžné publikace. `absent` nic nevytvoří. Regrese katalogu, indexace, retence, XML obnovy a exportu. |
+
+**Rozhodnutí k potvrzení:**
+
+1. **`ExpectedRevision` zkušební transakcí.**
+   - Koordinátor volá `ExpectedRevision` pod bránou po vytvoření kopie. Cíl provede stejnou aplikaci v `BEGIN IMMEDIATE`, přečte výslednou projekci a otisk a transakci vrátí.
+   - Výsledek je tak skutečný místní výsledek ze stejného kódu, nikoli druhý model. Aplikace proto musí být deterministická: žádný aktuální čas ani náhodné ID v hashované projekci, jen hodnoty z kandidáta, živého stavu a `operationId`.
+   - Cenou je dvojí zápis do WAL. Odhad kapacity D4.3 s ním už počítá (2 × konfigurace + kandidát).
+   - `Apply` pak před COMMIT ověří, že otisk odpovídá `ExpectedRevision`.
+2. **Nové struktury jako součást nevydaného v15.**
+   - Tabulky pozastavení a ochrany přibudou do definice v15 a migrace D4.2 je vytvoří ve stejné transakci jako značku.
+   - Pevná kontrola definice značky (`DamagedCatalog`) se rozšíří i na ně.
+3. **Význam požadavků.**
+   - `SourceCompletion` zastaví celý feed bez fallbacku na jiný zdroj (podle kontraktu D3) a nastaví `ApprovalRequired`.
+   - `PolicyActivation` pozastaví politiku: žádné sledování, interval, start, fallback, indexace ani retence.
+   - `RevisionConfirmation` použije stávající `Confirmed = null`.
+   - `FeedEvidence` a `EvidenceVerification` jsou řádky pozastavení. Evidence ani potvrzení se nemažou, ale do místního ověření se nepoužijí.
+4. **Identita cest v D4.4.2 místo D4.5.** D4.5 tak zůstane jen workspace a ukládání přes `DocumentFile`.
+5. **Uvolnění pozastavení a ochrany.** Zatím jen interní API pro testy. Uživatelskou operaci doplní D5 nebo SPB-07E.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -1813,12 +1918,8 @@ Změny jsou v knihovně katalogu, v cíli obnovy XML a ve sdíleném koordináto
 ## Stav předání
 
 - **Dokončeno:** SPB-01 až SPB-07B prošly příslušným review, SPB-07B uživatel uzavřel 2. 12. 2026. SPB-07C C1 (datová vrstva, typovaný profil a migrace Image Converteru) je implementovaný a ověřený. C2 (reentrantní brána, dokončení přerušené inicializace, ochrana cest a profily v modulu) prošel review 3. 12. 2026. C3.1 (opravy po review C2) je implementovaný a ověřený. C3.2 (záloha a obnova Image Converteru, zmrazení modulu, ochrana před zastaralým zápisem) a C3.3 (sdílené služby, registrace v `HubComponents`, centrální správa profilů v produkci) jsou implementované a ověřené. Tím jsou splněné všechny body zadání C3.
-- **Rozpracováno a zbývá:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. D3.1 je hotový. Uživatel uzavřel D3.2 a D3.2.1 na `dd52533`, D3.3 na `7921432`, D3.4 na `56e1879` a D3.5 na `3b23721`. D3.6 i celou plánovací vrstvu D3 uzavřel 4. 12. 2026 na `43998a0` a D4.1 téhož dne na `11a0841` s potvrzením rozhodnutí 1–6. D4.2 téhož dne uzavřel na `a4572bd`, logy `artifacts/d42-*.log` zůstávají pro závěrečnou kvalifikaci. D4.3 (ochranné kopie katalogu a workspace, kapacitní preflight po svazcích, integrace s koordinátorem a životní cyklus kopií) je implementovaná a ověřená a čeká na společné review. D4.4 začne po něm. Zbývají D4.4–D4.7, D5 a SPB-07E.
-- **Doporučený další krok:** review D4.3. Při něm rozhodnout:
-  - návrh retence (5 dokončených operací, 2 migrační kopie, `Review` jen ručně);
-  - umístění složky migračních kopií pod soukromým kořenem obnovy.
-
-  Pak D4.4: `ExpectedRevision` a `Apply` katalogu v jediné transakci `Use(operationId)` a ochrana generací.
+- **Rozpracováno a zbývá:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. D3.1 je hotový. Uživatel uzavřel D3.2 a D3.2.1 na `dd52533`, D3.3 na `7921432`, D3.4 na `56e1879` a D3.5 na `3b23721`. D3.6 i celou plánovací vrstvu D3 uzavřel 4. 12. 2026 na `43998a0` a D4.1 téhož dne na `11a0841` s potvrzením rozhodnutí 1–6. D4.2 téhož dne uzavřel na `a4572bd`, logy `artifacts/d42-*.log` zůstávají pro závěrečnou kvalifikaci. D4.3 (ochranné kopie katalogu a workspace, kapacitní preflight po svazcích, integrace s koordinátorem a životní cyklus kopií) uzavřel téhož dne na `731a514` s rozhodnutími v části „Schválená rozhodnutí po D4.3“. Zadání D4.4 je uložené v části „Schválený rozsah SPB-07D.4.4“. Implementace ještě nezačala, protože čeká na rozhodnutí o rozdělení D4.4.1–D4.4.4 a o pěti bodech návrhu. Zbývají D4.4–D4.7, D5 a SPB-07E.
+- **Doporučený další krok:** potvrdit rozdělení D4.4 a rozhodnutí 1–5 v části „Návrh rozdělení SPB-07D.4.4 k review“. Pak D4.4.1: trvalé tabulky pozastavení a ochrany v15 a zábrany ve všech automatických cestách.
 - **Ověření D4.3.** Release build celého řešení `RadimHub.slnx` v uzamčeném režimu prošel bez chyb a varování. Výsledky jsou nově naměřené.
   - `RadimHub.Tests --settings-xml-restore` prošel 62/62. Z toho je devět nových testů D4.3 nad skutečným katalogem v15, kterému `Local` doplní historii, síťovou důvěru zdroje a místní potvrzení revize, a nad skutečným workspace:
     - **živý WAL:** čtenář drží snímek, takže zápis aplikace zůstane jen ve WAL. Soubor DB bez WAL změnu neobsahuje. Kopie ji obsahuje a schéma i řádky všech tabulek včetně historie, důvěry a potvrzení se shodují s živým katalogem. Kopie má značku `(2, null)`, režim `delete` a žádný postranní soubor, ověří se i samotná v jiné složce a živé soubory se nezmění;
