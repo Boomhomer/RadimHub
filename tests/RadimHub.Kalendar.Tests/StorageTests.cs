@@ -10,6 +10,9 @@ internal static class StorageTests
         run("Storage: migration retains exact original bytes before publication", MigrationCopy);
         run("Storage: failed recovery copy and stale revision prevent migration", RefusedMigration);
         run("Storage: failed migration publication retains both original and recovery copy", FailedPublication);
+        run("Storage: a short foreign handle on the target delays publication", TransientHolder);
+        run("Storage: a lasting foreign handle fails publication after bounded retries", LastingHolder);
+        run("Storage: a foreign change while publication waits is detected", ChangeWhileWaiting);
     }
 
     public static int WriterChild(string root)
@@ -91,6 +94,66 @@ internal static class StorageTests
         Assert.SameBytes([1], temp.File);
         Assert.SameBytes([1], Directory.GetFiles(recovery).Single());
         Assert.True(!Directory.GetFiles(temp.Root, "*.tmp", SearchOption.AllDirectories).Any());
+    }
+
+    // A real-time scanner opens a freshly written file for a few milliseconds. Replacing a file with
+    // any open handle fails with ERROR_ACCESS_DENIED even when the handle shares delete access.
+    private static FileStream Scanner(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+    private static void TransientHolder()
+    {
+        using var temp = new TempFolder();
+        var file = new DocumentFile(temp.File);
+        var original = file.Write(file.Read().Revision, [1]);
+        var holder = Scanner(temp.File);
+        string probe = temp.File + ".probe";
+        System.IO.File.WriteAllBytes(probe, [9]);
+        try { System.IO.File.Move(probe, temp.File, overwrite: true); throw new InvalidOperationException("Replace over an open file unexpectedly succeeded."); }
+        catch (UnauthorizedAccessException) { System.IO.File.Delete(probe); }
+        var release = Task.Run(async () => { await Task.Delay(40); holder.Dispose(); });
+        var written = file.Write(original, [2]);
+        release.GetAwaiter().GetResult();
+        Assert.SameBytes([2], temp.File);
+        Assert.Equal(written, file.Read().Revision);
+        Assert.True(!Directory.GetFiles(temp.Root, "*.tmp").Any());
+    }
+
+    private static void LastingHolder()
+    {
+        using var temp = new TempFolder();
+        var file = new DocumentFile(temp.File);
+        var original = file.Write(file.Read().Revision, [1]);
+        var watch = Stopwatch.StartNew();
+        using (Scanner(temp.File))
+        {
+            try { file.Write(original, [2]); throw new InvalidOperationException("Publication over a held file succeeded."); }
+            catch (UnauthorizedAccessException) { }
+        }
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), "Retries are not bounded");
+        Assert.SameBytes([1], temp.File);
+        Assert.Equal(original, file.Read().Revision);
+        Assert.True(!Directory.GetFiles(temp.Root, "*.tmp").Any());
+    }
+
+    private static void ChangeWhileWaiting()
+    {
+        using var temp = new TempFolder();
+        var file = new DocumentFile(temp.File);
+        var original = file.Write(file.Read().Revision, [1]);
+        var holder = Scanner(temp.File);
+        var foreign = Task.Run(async () =>
+        {
+            await Task.Delay(25);
+            System.IO.File.WriteAllBytes(temp.File, [7]);
+            await Task.Delay(400);
+            holder.Dispose();
+        });
+        try { file.Write(original, [2]); throw new InvalidOperationException("A stale revision was published."); }
+        catch (DocumentChangedException) { }
+        finally { foreign.GetAwaiter().GetResult(); }
+        Assert.SameBytes([7], temp.File);
+        Assert.True(!Directory.GetFiles(temp.Root, "*.tmp").Any());
     }
 
     private static void ExpectIo(Action action)

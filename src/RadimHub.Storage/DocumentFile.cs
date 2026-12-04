@@ -105,8 +105,7 @@ public sealed class DocumentFile(string path)
                 file.Write(bytes);
                 file.Flush(flushToDisk: true);
             }
-            check?.Invoke();
-            File.Move(temporary, target, overwrite);
+            TransientFileSystem.Run(() => File.Move(temporary, target, overwrite), check);
             owned = false;
         }
         finally

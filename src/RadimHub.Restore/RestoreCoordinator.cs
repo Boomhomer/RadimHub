@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using RadimHub.Storage;
 
 namespace RadimHub.Restore;
 
@@ -109,7 +110,7 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
         At(RestorePoint.BeforePrepared, -1);
         journal.Write(staging);
         RestoreJournal.Read(staging);
-        Directory.Move(staging, gate.Pending);
+        TransientFileSystem.Run(() => Directory.Move(staging, gate.Pending));
         return journal;
     }
 
@@ -185,7 +186,7 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
 
     private RestoreResult Archive(RestoreJournal journal, Exception? cause = null)
     {
-        Directory.Move(gate.Pending, ArchivePath(journal.OperationId));
+        TransientFileSystem.Run(() => Directory.Move(gate.Pending, ArchivePath(journal.OperationId)));
         At(RestorePoint.AfterArchive, -1);
         if (RestoreGate.Exists(gate.Active)) File.Delete(gate.Active);
         return Terminal(journal, cause);

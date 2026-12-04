@@ -1,10 +1,12 @@
 using System.Diagnostics;
+using System.IO.MemoryMappedFiles;
 using System.Text;
 using RadimHub.Backup;
 using RadimHub.Restore;
 
 internal static class Program
 {
+    private const int MappedBytes = 32768;
     private static readonly Guid A = Guid.Parse("a0000000-0000-0000-0000-000000000001");
     private static readonly Guid B = Guid.Parse("b0000000-0000-0000-0000-000000000002");
     private static readonly Guid C = Guid.Parse("c0000000-0000-0000-0000-000000000003");
@@ -37,6 +39,7 @@ internal static class Program
             ("Cooperating writers and restore exclude each other", Gate),
             ("Process termination before and after file publication", FileCrash),
             ("Process termination before and after SQLite COMMIT", SqliteCrash),
+            ("Terminated child released its mapped views before recovery reads", TerminationReleasesViews),
             ("Repeated process termination during rollback", InterruptedRollback),
             ("Foreign data and missing or corrupt evidence block writers", UnsafeState),
             ("Repeated startup recovery leaves terminal state alone", Idempotent),
@@ -310,7 +313,7 @@ internal static class Program
             await KillAt(fixture.Root, scenario);
             Equal(scenario == "file-before" ? "first original" : "first new", fixture.First.ReadItems().Single().Name);
             Throws<IOException>(() => fixture.Gate.EnterWriter());
-            Equal(RestoreOutcome.RolledBack, new Fixture(fixture.Root).Coordinator.Recover().Outcome);
+            Outcome(RestoreOutcome.RolledBack, new Fixture(fixture.Root).Coordinator.Recover());
             Original(fixture);
         }
     }
@@ -330,9 +333,21 @@ internal static class Program
                 Equal(journal.Steps[^1].Target, fixture.Db.ReadRevision());
                 Equal("sqlite new", fixture.Db.ReadItems().Single().Name);
             }
-            Equal(RestoreOutcome.RolledBack, new Fixture(fixture.Root).Coordinator.Recover().Outcome);
+            Outcome(RestoreOutcome.RolledBack, new Fixture(fixture.Root).Coordinator.Recover());
             Equal(original, fixture.Db.ReadRevision());
             Original(fixture);
+        }
+    }
+
+    private static async Task TerminationReleasesViews(string root)
+    {
+        // A mapped view prevents truncation (ERROR_USER_MAPPED_FILE), as SQLite does on the first open after a crash.
+        for (int i = 0; i < 10; i++)
+        {
+            string directory = Sub(root, "view-" + i);
+            await KillAt(directory, "mapped-view");
+            using var file = new FileStream(Path.Combine(directory, "mapped.bin"), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+            file.SetLength(0);
         }
     }
 
@@ -344,9 +359,9 @@ internal static class Program
         Equal("sqlite new", fixture.Db.ReadItems().Single().Name);
         await KillAt(root, "recover-after-undo");
         Equal("sqlite original", fixture.Db.ReadItems().Single().Name);
-        Equal(RestoreOutcome.RolledBack, new Fixture(root).Coordinator.Recover().Outcome);
+        Outcome(RestoreOutcome.RolledBack, new Fixture(root).Coordinator.Recover());
         Original(fixture);
-        Equal(RestoreOutcome.Clean, new Fixture(root).Coordinator.Recover().Outcome);
+        Outcome(RestoreOutcome.Clean, new Fixture(root).Coordinator.Recover());
     }
 
     private static async Task UnsafeState(string root)
@@ -380,11 +395,11 @@ internal static class Program
             var fixture = await SeedCrashFixture(Sub(root, scenario));
             await KillAt(fixture.Root, scenario);
             var first = new Fixture(fixture.Root);
-            Equal(RestoreOutcome.Committed, first.Coordinator.Recover().Outcome);
+            Outcome(RestoreOutcome.Committed, first.Coordinator.Recover());
             Check(!File.Exists(fixture.Gate.Active));
             byte[] contents = File.ReadAllBytes(fixture.First.FilePath);
             var sqlite = fixture.Db.ReadRevision();
-            Equal(RestoreOutcome.Clean, new Fixture(fixture.Root).Coordinator.Recover().Outcome);
+            Outcome(RestoreOutcome.Clean, new Fixture(fixture.Root).Coordinator.Recover());
             SameBytes(contents, fixture.First.FilePath);
             Equal(sqlite, fixture.Db.ReadRevision());
         }
@@ -412,7 +427,7 @@ internal static class Program
             if (phase == "before-prepared") Throws<IOException>(() => fixture.Apply(plan));
             else Equal(RestoreOutcome.RolledBack, fixture.Apply(plan).Outcome);
             Original(fixture);
-            Equal(RestoreOutcome.Clean, new Fixture(fixture.Root).Coordinator.Recover().Outcome);
+            Outcome(RestoreOutcome.Clean, new Fixture(fixture.Root).Coordinator.Recover());
         }
     }
 
@@ -543,7 +558,9 @@ internal static class Program
             if (reply != "kill-here")
                 throw new InvalidOperationException("Child missed checkpoint. " + await child.StandardError.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(5)));
             child.Kill();
-            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            // HasExited and WaitForExitAsync trust the exit code that TerminateProcess sets first.
+            // Only the process handle is signalled after Windows released its handles and mapped views.
+            Check(child.WaitForExit(10_000));
             Check(child.ExitCode != 0);
         }
         finally
@@ -558,6 +575,21 @@ internal static class Program
 
     private static void RunChild(string root, string scenario)
     {
+        if (scenario == "mapped-view")
+        {
+            // Mirrors a SQLite writer that dies while its WAL index (-shm) is mapped.
+            var file = new FileStream(Path.Combine(root, "mapped.bin"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.ReadWrite);
+            file.SetLength(MappedBytes);
+            var map = MemoryMappedFile.CreateFromFile(file, null, MappedBytes, MemoryMappedFileAccess.ReadWrite, HandleInheritability.None, leaveOpen: true);
+            var view = map.CreateViewAccessor();
+            view.Write(0, 1L);
+            view.Flush();
+            Console.WriteLine("kill-here");
+            Console.Out.Flush();
+            Console.ReadLine();
+            GC.KeepAlive(view);
+            throw new InvalidOperationException("Parent must terminate the child at this checkpoint.");
+        }
         var fixture = new Fixture(root);
         void Ready()
         {
@@ -597,6 +629,12 @@ internal static class Program
     {
         if (!EqualityComparer<T>.Default.Equals(expected, actual))
             throw new InvalidOperationException($"Expected {expected}, got {actual}.");
+    }
+
+    private static void Outcome(RestoreOutcome expected, RestoreResult result)
+    {
+        if (result.Outcome != expected)
+            throw new InvalidOperationException($"Expected {expected}, got {result.Outcome}.", result.Failure);
     }
 
     private static void Throws<T>(Action action) where T : Exception
