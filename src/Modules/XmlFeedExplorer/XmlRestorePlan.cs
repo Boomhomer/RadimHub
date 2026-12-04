@@ -137,6 +137,7 @@ internal sealed class XmlRestorePlanner : IComponentRestorePlanner, IComponentRe
     internal string CatalogPath => Path.Combine(_directory, "library", "feed.db");
     internal string WorkspacePath => Path.Combine(_directory, "workspace.json");
     internal string StagingPath => Path.Combine(_directory, "staging");
+    internal string CatalogRestoreStagingPath => Path.Combine(StagingPath, "catalog-restore");
 
     /// <summary>The local snapshot with both revisions, read by the export's read-only protocol.</summary>
     internal XmlRestoreSnapshot Read(CancellationToken token = default) => XmlFeedExplorerBackup.CaptureForRestore(_directory, token, _open);
@@ -567,8 +568,8 @@ internal static partial class XmlRestorePlanDocument
 /// <see cref="ReadRevision"/> reads the same consistent snapshot. SPB-07D.4.3 adds the preparation the coordinator runs under
 /// the restore gate before any write: <see cref="Preflight"/> and <see cref="DataDemands"/> for the capacity of the recovery
 /// and data volumes, <see cref="CreateRecoveryCopy"/> and <see cref="VerifyRecoveryCopy"/>. None of them creates or changes
-/// the catalog or the workspace. D4.4.3 implements transactional application of an existing catalog and permits unchanged
-/// workspace dependencies. Publication of a changed workspace and restoration from a recovery copy follow in D4.5–6.
+/// the catalog or the workspace. Catalog application can publish a new file from module staging or update an existing v15
+/// catalog. Publication of a changed workspace and restoration from a recovery copy follow in D4.5–6.
 /// </summary>
 internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
 {
@@ -596,6 +597,7 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
     internal Action<CatalogCopyStage, string>? CopyStage { get; set; }
     internal Func<string, long>? CopyFreeSpace { get; set; }
     internal Action<XmlCatalogCommitPoint>? CommitCheckpoint { get; set; }
+    internal Action<XmlCatalogPublishPoint>? PublishCheckpoint { get; set; }
 
     public TargetPreview Plan(BackupComponent input, RestoreMode mode, IReadOnlyList<RestoreResolution> resolutions, PathRemapper paths) =>
         throw new InvalidOperationException("XmlRestoreComponentPlan");
@@ -611,8 +613,7 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
     public RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, RestoreRevision original, Guid operationId, CancellationToken token)
     {
         RequireLocation();
-        return IsCatalog ? XmlCatalogApplication.Run(_planner.CatalogPath, candidate, original, operationId, null, token)
-            : UnchangedWorkspace(candidate, original, token);
+        return IsCatalog ? ApplyCatalog(candidate, original, null, operationId, token) : UnchangedWorkspace(candidate, original, token);
     }
 
     public IDisposable? AcquireCoordination(RestoreRevision original)
@@ -665,15 +666,18 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
     /// </summary>
     public long Preflight(ReadOnlyMemory<byte> candidate)
     {
-        if (IsCatalog) _ = XmlRestorePlanDocument.ReadCatalog(candidate);
-        else _ = XmlRestorePlanDocument.ReadWorkspace(candidate);
         if (IsCatalog)
         {
+            var confirmed = XmlRestorePlanDocument.ReadCatalog(candidate);
             RequireLocation();
             var state = CatalogCopy.ReadState(_planner.CatalogPath);
             if (state is null)
             {
-                Probe(Path.GetDirectoryName(_planner.CatalogPath)!, null);
+                if (confirmed.Projection.Candidate is not null)
+                {
+                    LocalStoragePath.Require(_planner.CatalogRestoreStagingPath);
+                    Probe(Path.GetDirectoryName(_planner.CatalogPath)!, null);
+                }
                 return 0;
             }
             if (state.Schema != FeedCatalog.MarkerSchema || state.Marker is null)
@@ -682,6 +686,7 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
             Probe(Path.GetDirectoryName(_planner.CatalogPath)!, _planner.CatalogPath);
             return CatalogCopy.Required(state.DatabaseBytes);
         }
+        _ = XmlRestorePlanDocument.ReadWorkspace(candidate);
         RequireLocation();
         var workspace = ReadWorkspace();
         Probe(Path.GetDirectoryName(_planner.WorkspacePath)!, workspace is null ? null : _planner.WorkspacePath);
@@ -699,6 +704,7 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
         if (IsCatalog)
         {
             var state = CatalogCopy.ReadState(_planner.CatalogPath);
+            if (state is null && XmlRestorePlanDocument.ReadCatalog(candidate).Projection.Candidate is null) return [];
             long configuration = state?.ConfigurationBytes ?? 0;
             return [new(_planner.CatalogPath, checked(2 * (configuration + length) + length + (state is null ? NewCatalogBytes : 0) +
                 CatalogDataReserve))];
@@ -749,10 +755,16 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
         ArgumentNullException.ThrowIfNull(expected);
         RequireLocation();
         if (IsCatalog)
-            _ = XmlCatalogApplication.Run(_planner.CatalogPath, candidate, original, operationId, expected, token, CommitCheckpoint);
+            _ = ApplyCatalog(candidate, original, expected, operationId, token);
         else if (UnchangedWorkspace(candidate, original, token) != expected)
             throw new InvalidDataException("XmlRestoreExpectedRevisionMismatch");
     }
+
+    private RestoreRevision ApplyCatalog(ReadOnlyMemory<byte> candidate, RestoreRevision original, RestoreRevision? expected,
+        Guid operationId, CancellationToken token) => original.Exists
+        ? XmlCatalogApplication.Run(_planner.CatalogPath, candidate, original, operationId, expected, token, CommitCheckpoint)
+        : XmlCatalogPublication.Run(_planner.CatalogPath, _planner.CatalogRestoreStagingPath, candidate, operationId, expected, token,
+            PublishCheckpoint);
 
     private RestoreRevision UnchangedWorkspace(ReadOnlyMemory<byte> candidate, RestoreRevision original, CancellationToken token)
     {

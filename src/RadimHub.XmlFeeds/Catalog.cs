@@ -232,7 +232,7 @@ public sealed partial class FeedCatalog
         return version;
     }
 
-    private void Initialize(Session s,long version)
+    private static void Initialize(Session s,long version)
     {
         if (version == 0)
         {

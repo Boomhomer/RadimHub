@@ -11,14 +11,22 @@ internal static class XmlCatalogApplication
     internal static RestoreRevision Run(string database, ReadOnlyMemory<byte> bytes, RestoreRevision original, Guid operation,
         RestoreRevision? expected, CancellationToken token, Action<XmlCatalogCommitPoint>? checkpoint = null)
     {
-        if (!original.Exists || !File.Exists(database)) throw new NotSupportedException("XmlRestoreApplicationPending");
-        var candidate = XmlRestorePlanDocument.ReadCatalog(bytes);
+        if (!original.Exists || !File.Exists(database)) throw new RestorePlanChangedException();
+        return Write(database, XmlRestorePlanDocument.ReadCatalog(bytes), original, operation, expected, token, checkpoint);
+    }
+
+    internal static XmlRestoreSnapshot Missing { get; } = new(new(new(XmlBackupState.absent), new(XmlBackupState.absent)),
+        XmlHistoryDependencies.None, RestoreRevision.Missing, RestoreRevision.Missing);
+
+    internal static RestoreRevision Write(string? database, XmlCatalogCandidate candidate, RestoreRevision original, Guid operation,
+        RestoreRevision? expected, CancellationToken token, Action<XmlCatalogCommitPoint>? checkpoint = null)
+    {
         var portable = candidate.Projection.Candidate ?? throw new InvalidDataException("XmlRestorePlanInconsistent");
         var requirements = candidate.Projection.Requirements;
         var invalidSources = requirements.Where(row => row.Kind == XmlLocalRequirementKind.SourceCompletion)
             .Select(row => row.Item.Id).ToHashSet();
-        var suspensions = requirements.Select(row => new RestoreSuspension(
-            Enum.Parse<RestoreSuspensionKind>(row.Kind.ToString()), row.Item.Id, operation)).ToArray();
+        var suspensions = requirements.Select(row => new RestoreSuspension(Enum.Parse<RestoreSuspensionKind>(row.Kind.ToString()),
+            row.Kind == XmlLocalRequirementKind.PolicyActivation ? row.Item.Owner!.Value : row.Item.Id, operation)).ToArray();
         var protections = candidate.Projection.Protections.SelectMany(row => row.Reasons.Select(reason => (
             Row: new GenerationProtection(row.Generation, Enum.Parse<GenerationProtectionReason>(reason.ToString()), operation),
             row.Snapshots))).ToArray();
@@ -26,14 +34,14 @@ internal static class XmlCatalogApplication
             .Select(hash => new ProtectedSnapshot(protection.Row, hash))).ToArray();
         var retire = candidate.Projection.Protections.Select(row => row.Generation).ToHashSet();
 
-        return FeedCatalog.RestoreExisting(database, operation, trial: expected is null, session =>
+        return FeedCatalog.WriteRestore(database, operation, trial: expected is null, initialize: !original.Exists, session =>
         {
             token.ThrowIfCancellationRequested();
             var before = FeedCatalog.ReadRestoreContent(session, token);
-            if (new RestoreRevision(true, XmlRestoreRevisions.Catalog(before)) != original)
+            if (original.Exists && new RestoreRevision(true, XmlRestoreRevisions.Catalog(before)) != original)
                 throw new RestorePlanChangedException();
 
-            var local = new XmlRestoreSnapshot(new(new(XmlBackupState.present, XmlFeedExplorerBackup.Project(before)),
+            var local = !original.Exists ? Missing : new XmlRestoreSnapshot(new(new(XmlBackupState.present, XmlFeedExplorerBackup.Project(before)),
                 new(XmlBackupState.absent)), XmlHistoryDependencies.From(before), original, RestoreRevision.Missing)
             {
                 LocalState = before.Local ?? CatalogLocalState.Empty,

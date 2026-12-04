@@ -113,9 +113,10 @@ public sealed partial class FeedCatalog
                 (g.state IN ('Active','Ready','Building','Retired') OR EXISTS(SELECT 1 FROM GenerationPins p WHERE p.g=g.g AND expires>unixepoch())))
             """;
         if(!HasRestoreState(s)) return unreferenced;
-        string extra = HasProtectedSnapshots(s) ? " AND NOT EXISTS(SELECT 1 FROM GenerationProtectedSnapshots p WHERE p.hash=b.hash)" : "";
-        return unreferenced+extra+$"""
+        RequireSchemaTable(s, "GenerationProtectedSnapshots", ProtectedSnapshotTable);
+        return unreferenced+$"""
 
+            AND NOT EXISTS(SELECT 1 FROM GenerationProtectedSnapshots p WHERE p.hash=b.hash)
             AND NOT EXISTS(SELECT 1 FROM FeedGenerations f WHERE f.hash=b.hash AND f.g IN ({ProtectedGenerationsSql}))
             AND NOT EXISTS(SELECT 1 FROM FeedAcquisitions a WHERE a.hash=b.hash AND a.feed IN ({SuspendedFeedsSql}))
             """;

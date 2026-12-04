@@ -18,6 +18,8 @@ internal static partial class XmlRestorePlanTests
         run("SPB-07D.4.4.3 coordination locks precede preparation and an unsupported workspace stops publication", ApplyBoundaries);
         run("SPB-07D.4.4.3 a failure before COMMIT rolls back the catalog and its marker", FailedCommit);
         run("SPB-07D.4.4.3 a killed process before or after COMMIT leaves exactly the original or expected revision", ApplyCrash);
+        run("SPB-07D.4.4 review policy activation suspends the owning feed by its stored ID", PolicySuspensionOwner);
+        run("SPB-07D.4.4 review incomplete or altered v15 snapshot protection refuses to open", RequiredSnapshotProtection);
     }
 
     private static void ApplyMerge()
@@ -25,8 +27,6 @@ internal static partial class XmlRestorePlanTests
         using var env = new Env();
         var (_, seeded) = Local(env);
         var catalog = new FeedCatalog(env.Target);
-        // A catalog created by D4.4.2 has the two original restore-state tables.
-        using (var sql = Open(env.Target)) Sql(sql, "DROP TABLE GenerationProtectedSnapshots");
         Guid generation = catalog.ActiveGeneration(FeedId)!.Value;
         var priorOperation = Guid.NewGuid();
         catalog.AddLocalState(priorOperation, [new(RestoreSuspensionKind.PolicyActivation, FeedId, priorOperation)],
@@ -187,6 +187,66 @@ internal static partial class XmlRestorePlanTests
             catalog.ReadSemanticSchema().Fields.All(field => field.Id != Id(1223)));
     }
 
+    private static void PolicySuspensionOwner()
+    {
+        using var env = new Env();
+        Seed(env.Source);
+        env.Install();
+        _ = Upgrade(env);
+        var source = new FeedCatalog(env.Source);
+        source.SaveUpdatePolicy(FeedId, source.GetUpdatePolicy(FeedId) with { Triggers = UpdateTrigger.Open, Automatic = true });
+        var policy = XmlIdentity.Policy(FeedId);
+        var backup = env.Export();
+        var (_, choices) = Resolve(env, backup, RestoreMode.Merge, conflict => new(conflict.Key, RestoreChoice.UseIncoming));
+        var planner = env.Restore;
+        var plan = env.Preview(backup, RestoreMode.Merge, choices, planner: planner);
+        Assert(plan.CanApply && policy.ConflictId != FeedId && plan.Steps[0].Preview.Changes.Any(change =>
+            change.ItemId == policy.ConflictId && change.Kind == RestoreChangeKind.Changed));
+        Assert(XmlRestorePlanDocument.ReadCatalog(plan.Steps[0].Preview.Candidate).Projection.Requirements
+            .SequenceEqual([new(XmlLocalRequirementKind.PolicyActivation, policy)]));
+        var result = new RestoreCoordinator(new RestoreGate(env.Gate), planner).Apply(plan, plan.ConfirmationHash);
+        Assert(result.Outcome == RestoreOutcome.Committed, result.Failure?.ToString() ?? result.Outcome.ToString());
+        var reopened = new FeedCatalog(env.Target);
+        Assert(reopened.IsFeedSuspended(FeedId) && !reopened.IsFeedSuspended(policy.ConflictId) &&
+            reopened.ReadLocalState().Suspensions.SequenceEqual([new(RestoreSuspensionKind.PolicyActivation, FeedId, result.OperationId!.Value)]));
+    }
+
+    private static void RequiredSnapshotProtection()
+    {
+        using var env = new Env();
+        _ = Local(env);
+        var catalog = new FeedCatalog(env.Target);
+        Guid generation = catalog.ActiveGeneration(FeedId)!.Value;
+        Guid operation = Guid.NewGuid();
+        string generationHash = catalog.AcquisitionHistory(FeedId).Single().Hash;
+        string hash = AddLatestSnapshot(env, catalog, generationHash, FolderSource);
+        catalog.Use(operation, session =>
+        {
+            var protection = new GenerationProtection(generation, GenerationProtectionReason.Mapping, operation);
+            FeedCatalog.WriteLocalState(session, operation, [], [protection], [new(protection, hash)]);
+            return true;
+        });
+        Assert(catalog.ReadLocalState().Snapshots!.Single().Hash == hash);
+        using (var connection = Open(env.Target)) Sql(connection, "DROP TABLE GenerationProtectedSnapshots");
+        VerifyRefusal();
+        using (var connection = Open(env.Target)) Sql(connection,
+            "CREATE TABLE GenerationProtectedSnapshots(generation TEXT,reason TEXT,operation TEXT,hash TEXT)");
+        VerifyRefusal();
+
+        void VerifyRefusal()
+        {
+            var before = env.Files(env.Target);
+            Assert(Failure(() => _ = new FeedCatalog(env.Target)) == "DamagedCatalog" &&
+                Failure(() => _ = CatalogCopy.ReadState(CatalogFile(env.Target))) == "DamagedCatalog" &&
+                Failure(() => _ = CatalogTarget(env).ReadRevision()) == "XmlBackupCatalogIntegrity" &&
+                Failure(() => _ = catalog.ReadLocalState()) == "DamagedCatalog");
+            Assert(env.Files(env.Target).SequenceEqual(before));
+            var acquirer = new FeedAcquirer(catalog, new WorkerClient(Environment.ProcessPath!));
+            Assert(Failure(() => catalog.MaintainAsync(FeedId, new(Days: 0), acquirer, CancellationToken.None)
+                .GetAwaiter().GetResult()) == "DamagedCatalog" && File.Exists(Path.Combine(env.Target, "snapshots", hash + ".xml")));
+        }
+    }
+
     private static void TrialRevision()
     {
         using var env = new Env();
@@ -283,20 +343,23 @@ internal static partial class XmlRestorePlanTests
     }
 
     private static void KillAtCommit(string root, XmlCatalogCommitPoint point)
+        => KillCatalogProcess(root, point.ToString(), "--xml-catalog-apply-kill", "catalog-commit-checkpoint");
+
+    private static void KillCatalogProcess(string root, string point, string command, string signal)
     {
         var start = new ProcessStartInfo(Environment.ProcessPath!)
         { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
         if (string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "dotnet", StringComparison.OrdinalIgnoreCase))
             start.ArgumentList.Add(typeof(XmlRestorePlanTests).Assembly.Location);
-        start.ArgumentList.Add("--xml-catalog-apply-kill");
+        start.ArgumentList.Add(command);
         start.ArgumentList.Add(root);
-        start.ArgumentList.Add(point.ToString());
+        start.ArgumentList.Add(point);
         using var child = Process.Start(start)!;
         try
         {
             var errors = child.StandardError.ReadToEndAsync();
             var line = child.StandardOutput.ReadLineAsync();
-            Assert(line.Wait(120_000) && line.Result == "catalog-commit-checkpoint", "Child did not reach COMMIT: " +
+            Assert(line.Wait(120_000) && line.Result == signal, "Child did not reach " + point + ": " +
                 (child.HasExited ? errors.Result : line.IsCompleted ? line.Result : "timeout"));
             child.Kill();
             Assert(child.WaitForExit(30_000), "The child did not release its process handle.");

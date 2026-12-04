@@ -62,8 +62,6 @@ public sealed partial class FeedCatalog
         """;
 
     private static bool HasRestoreState(Session s) => s.Schema == MarkerSchema;
-    private static bool HasProtectedSnapshots(Session s) => HasRestoreState(s) &&
-        s.One("SELECT 1 FROM sqlite_schema WHERE name='GenerationProtectedSnapshots' AND type='table'") is not null;
 
     /// <summary>A SQL condition that excludes protected generations by the column holding <c>g</c>; true on v14.</summary>
     internal static string NotProtected(Session s, string column) =>
@@ -116,22 +114,20 @@ public sealed partial class FeedCatalog
                 protections.Add(new(Guid.ParseExact(r.GetString(0), "D"), Enum.Parse<GenerationProtectionReason>(r.GetString(1)),
                     Guid.ParseExact(r.GetString(2), "N")));
         var snapshots = new List<ProtectedSnapshot>();
-        if (HasProtectedSnapshots(s))
-        {
-            using var c = s.Command("SELECT generation,reason,operation,hash FROM GenerationProtectedSnapshots ORDER BY generation,reason,operation,hash");
-            using var r = c.ExecuteReader();
+        using (var c = s.Command("SELECT generation,reason,operation,hash FROM GenerationProtectedSnapshots ORDER BY generation,reason,operation,hash"))
+        using (var r = c.ExecuteReader())
             while (r.Read())
                 snapshots.Add(new(new(Guid.ParseExact(r.GetString(0), "D"), Enum.Parse<GenerationProtectionReason>(r.GetString(1)),
                     Guid.ParseExact(r.GetString(2), "N")), r.GetString(3)));
-        }
         return new([.. suspensions], [.. protections]) { Snapshots = snapshots.Count == 0 ? null : [.. snapshots] };
     }
 
     private static void CheckLocalStateBudget(Session s)
     {
-        const string rows = "SELECT (SELECT count(*) FROM RestoreSuspensions)+(SELECT count(*) FROM GenerationProtections)";
-        string snapshots = HasProtectedSnapshots(s) ? "+(SELECT count(*) FROM GenerationProtectedSnapshots)" : "";
-        if ((long)s.One(rows + snapshots)! > LocalStateRows)
+        RequireSchemaTable(s, "GenerationProtectedSnapshots", ProtectedSnapshotTable);
+        const string rows = "SELECT (SELECT count(*) FROM RestoreSuspensions)+(SELECT count(*) FROM GenerationProtections)" +
+            "+(SELECT count(*) FROM GenerationProtectedSnapshots)";
+        if ((long)s.One(rows)! > LocalStateRows)
             throw new InvalidDataException("CatalogLocalStateBudget");
     }
 
@@ -169,7 +165,6 @@ public sealed partial class FeedCatalog
         }
         if (snapshots is { Count: > 0 })
         {
-            if (!HasProtectedSnapshots(s)) s.Exec(ProtectedSnapshotTable);
             foreach (var snapshot in snapshots)
             {
                 var protection = snapshot.Protection;

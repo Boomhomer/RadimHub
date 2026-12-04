@@ -5,17 +5,29 @@ namespace RadimHub.XmlFeeds;
 /// <summary>Storage operations for the confirmed catalog restore. The module supplies the fully validated projection.</summary>
 public sealed partial class FeedCatalog
 {
-    internal static TResult RestoreExisting<TApplied, TResult>(string databasePath, Guid operation, bool trial,
+    internal static TResult WriteRestore<TApplied, TResult>(string? databasePath, Guid operation, bool trial, bool initialize,
         Func<Session, TApplied> apply, Func<Session, TApplied, TResult> verify, Action? committed = null)
     {
         if (operation == Guid.Empty) throw new ArgumentException("CatalogOperation", nameof(operation));
         var connectionString = new SqliteConnectionStringBuilder
         {
-            DataSource = databasePath, Mode = SqliteOpenMode.ReadWrite, ForeignKeys = true, Pooling = false
+            DataSource = databasePath ?? ":memory:", Mode = databasePath is null ? SqliteOpenMode.Memory : SqliteOpenMode.ReadWrite,
+            ForeignKeys = true, Pooling = false
         };
         using var session = new Session(connectionString.ToString(), timeout: 2);
+        if (initialize)
+        {
+            session.Begin();
+            if (Inspect(session, inTransaction: true) != 0) throw new InvalidDataException("CatalogRestoreStageNotEmpty");
+            Initialize(session, 0);
+            CreateMarker(session);
+            session.Commit();
+            if (databasePath is not null && !Equals(session.One("PRAGMA journal_mode=WAL"), "wal"))
+                throw new IOException("WalUnavailable");
+        }
         session.Begin(operation: operation);
-        if (Inspect(session, inTransaction: true) != MarkerSchema || !Equals(session.One("PRAGMA journal_mode"), "wal"))
+        if (Inspect(session, inTransaction: true) != MarkerSchema ||
+            (databasePath is not null && !Equals(session.One("PRAGMA journal_mode"), "wal")))
             throw new InvalidDataException("CatalogRestoreRequiresV15Wal");
         var applied = apply(session);
         var result = session.Complete(() =>
@@ -23,6 +35,8 @@ public sealed partial class FeedCatalog
             ForeignKeys(session);
             return verify(session, applied);
         }, trial);
+        if (initialize && databasePath is not null && !Equals(session.One("PRAGMA wal_checkpoint(TRUNCATE)"), 0L))
+            throw new IOException("CatalogRestoreStageCheckpoint");
         if (!trial) committed?.Invoke();
         return result;
     }

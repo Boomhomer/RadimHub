@@ -36,14 +36,16 @@ internal sealed class WorkJournal(FeedCatalog catalog,string staging,string snap
             throw new IOException("Cannot reconcile work file",new Win32Exception(Marshal.GetLastWin32Error()));
     }
     internal static void Delete(FileStream stream) => SetInfo(stream,4,[1]); // FileDispositionInfo
-    private static void Quarantine(FileStream stream,string destination)
+    internal static void MoveNew(FileStream stream,string destination)
     {
         byte[] name = Encoding.Unicode.GetBytes(destination);
         int lengthOffset = 2*IntPtr.Size; // FILE_RENAME_INFO: flags, aligned HANDLE, DWORD, WCHAR[]
         var info = new byte[lengthOffset + sizeof(int) + name.Length + sizeof(char)];
         BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(lengthOffset),(uint)name.Length);
         name.CopyTo(info,lengthOffset + sizeof(int));
-        SetInfo(stream,3,info); // FileRenameInfo, ReplaceIfExists=false
+        // FileRenameInfo preserves the verified file handle and fails if the name exists or is on another volume.
+        if (!SetFileInformationByHandle(stream.SafeFileHandle,3,info,(uint)info.Length))
+            throw new IOException("Cannot rename work file",Marshal.GetHRForLastWin32Error());
     }
 
     internal static string Identity(FileStream stream)
@@ -180,7 +182,7 @@ internal sealed class WorkJournal(FeedCatalog catalog,string staging,string snap
         }
         if (!intact)
         {
-            Quarantine(published,saved);
+            MoveNew(published,saved);
             Mark(stage,"Quarantined");
             return;
         }

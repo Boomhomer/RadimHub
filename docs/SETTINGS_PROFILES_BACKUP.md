@@ -2061,6 +2061,34 @@ D4.4.2 je schválený a uzavřený na `9fed597` ve větvi `feature/settings-prof
 - První souběžný běh zachytil přechodné odmítnutí přejmenování přípravného adresáře ve Windows před skutečnou aplikační transakcí. Samostatný opakovaný běh prošel včetně injektované chyby před COMMIT. Logy jsou v `artifacts/spb-07d443/`.
 - Náklady zkušebního zápisu a kvalifikace skutečné mapované jednotky a symbolických odkazů patří do závěrečného ověření. Blok je součástí nevydané obnovy XML modulu a koordinátoru. Samostatné vydání těchto komponent není potřeba.
 
+#### Schválené zadání SPB-07D.4.4.4 (4. 12. 2026)
+
+- Navázat na `c35f602` ve větvi `feature/settings-profiles-backup`. Před pokračováním ověřit převod `PolicyActivation` na vlastnící feed a sjednotit finální definici v15, aby chybějící tabulka ochranných vazeb nemohla být považována za prázdný stav.
+- Chybějící katalog ponechat chybějící pro kandidáta `absent`. Jinak použít společnou aplikaci potvrzeného kandidáta, úplné schéma v15 a deterministický otisk se značkou operace.
+- Nový katalog připravit ve stagingu na cílovém svazku. Ověřit integritu, FK, projekci a závazný otisk, propláchnout samostatný databázový soubor na disk a publikovat jej atomicky bez přepsání. Souběžně vytvořený katalog zachovat. Přerušený staging evidovat pro D4.6.
+- Ověřit kapacitu, odmítnutí kandidáta, selhání a souběh publikace i skutečný pád procesu před publikací a po ní. Provést uzamčený Release build a závěrečné regrese D4.4. Přechodné odmítnutí přejmenování adresáře ve Windows evidovat pro D4.7 a uložené logy zachovat.
+- Uživatel schválil commit a push do stávající větve. D4.5 čeká na společné review. Main, verze komponent a `artifacts/current` se nemění.
+
+##### Review D4.4.3 a finální schéma v15
+
+- `PolicyActivation` zapisuje do `RestoreSuspension.Item` vlastníka politiky `XmlIdentity.Owner`. U dnešního formátu se `Id` politiky rovná `Owner`, ale odvozené `ConflictId` má jinou hodnotu. Test ověřuje pozastavení pouze kvůli změně politiky a kontroluje uložené ID feedu po novém otevření.
+- Jediná definice v15 vyžaduje `CatalogMarker`, `RestoreSuspensions`, `GenerationProtections` a `GenerationProtectedSnapshots`. Používá ji nová inicializace, upgrade v14 a ověření existujícího v15. Chybějící nebo změněná tabulka ochranných vazeb zastaví otevření, čtení místního stavu i mazání snapshotů. Předchozí vývojový katalog v15 bez tabulky vyžaduje novou testovací instanci nebo obnovu z prokazatelně úplné kopie. Prázdná náhradní tabulka nemůže rekonstruovat ztracené vazby. Toto je finální definice před prvním vydáním v15.
+
+##### Implementace D4.4.4
+
+- `absent` při chybějícím originálu zachová absenci a nic nevytváří v modulu. Pro obsahový kandidát založí zkouška schéma v15 v paměti, provede stejný zapisující průchod jako skutečná aplikace a vrátí transakci. Očekávaná revize nese sekvenci 2 a ID operace. Koordinátor ji uloží před skutečným zápisem do žurnálu.
+- Skutečná aplikace zapíše `staging/catalog-restore/restore-catalog-<operationId>.db` pod datovým kořenem modulu. SQLite provede checkpoint, poslední připojení se uzavře, soubor se propláchne na disk a ověří se integrita, FK, samostatnost souboru a přesná revize ze žurnálu. Stav schématu a výsledná projekce se ověřují i uvnitř společného zápisového průchodu. [SQLite WAL](https://sqlite.org/wal.html)
+- Ověřený soubor se znovu ověří SHA-256 na handle, který ho přejmenuje do `library/feed.db`. Přejmenování s `ReplaceIfExists=false` rezervuje cílový název a publikuje soubor jedinou operací. Závod s cizím vytvořením cíle skončí bez přepsání. Před opakováním kvůli krátkému zámku se znovu kontroluje absence cíle i sidecarů. [Microsoft FILE_RENAME_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_rename_info)
+- Inventura stagingu přiřazuje běžné soubory a sidecary k ID operace z názvu. Jiné položky označí bez ID. Nález lze porovnat s žurnálem a ověřit jako samostatnou databázi, pokud zápis doběhl. Inventura nepřiděluje oprávnění k úklidu. Artefakty neúspěšné nebo přerušené aplikace zůstávají pro D4.6.
+
+##### Ověření a omezení D4.4.4
+
+- Uzamčený Release build celého řešení prošel s 0 chybami a 0 varováními. Sada `--settings-xml-catalog-apply` prošla 8/8 včetně obou kontrol z review. Sada `--settings-xml-catalog-publish` prošla 6/6. Zahrnuje absent, Merge a Replace, determinismus, neplatného kandidáta, odlišnou očekávanou revizi, simulovaný nedostatek místa, selhání publikace a závod o cílový název s cizím katalogem.
+- Skutečné zabití procesu těsně před přejmenováním ponechalo živý katalog chybějící a staging šel ověřit proti žurnálu. Po zabití těsně po přejmenování měl živý katalog přesnou připravenou revizi a fungoval jako samostatný soubor.
+- Závěrečné regrese prošly v plánování a přípravě XML obnovy (62/62), validaci živého kontextu (7/7), XML exportu (12/12), sdíleném koordinátoru obnovy (28/28) a integraci nastavení (11/11). Prošly katalogové sady `d42` (13/13), `d441` (6/6), `updates` (4/4) a `check` (8/8). Rozsah pokrývá otevření katalogu, migraci, aplikaci přes koordinátor a provozní čtení, indexaci a retenci. Dílčí test skutečného symbolického odkazu vyžaduje oprávnění Windows a byl přeskočen.
+- Pro D4.7 zůstává dříve zaznamenané přechodné odmítnutí přejmenování přípravného adresáře ve Windows a měření dvojí aplikace. Skutečná mapovaná jednotka a symbolické odkazy čekají na závěrečnou kvalifikaci. Logy D4.4.4 jsou v `artifacts/spb-07d444/`. Při předání na jiný počítač se sestavení obnoví.
+- Obnova workspace patří do D4.5, zotavení publikovaných katalogů a práce se stagingem do D4.6. Produkční obnova zůstává vypnutá. Jde o vývoj nevydaného schématu a interního adaptéru, XML modul ani knihovna XML katalogu samostatné vydání nepotřebují.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -2099,7 +2127,8 @@ D4.4.2 je schválený a uzavřený na `9fed597` ve větvi `feature/settings-prof
 - **D4.4.1 schválený a uzavřený uživatelem na `b20276d`.** Platí schválená invalidace validátoru při ruční změně zdroje a zachování historické akvizice. Ověření je v části „Dokončení SPB-07D.4.4.1“.
 - **D4.4.2 je schválený a uzavřený uživatelem na `9fed597`.** Výsledky a omezení jsou v části „Ověření a omezení D4.4.2“.
 - **D4.4.3 je dodaný k review.** Zkušební a skutečný zápis existujícího katalogu v15 sdílejí transakční postup. Před publikací se porovná očekávaná revize ze žurnálu a zachová se chráněná historie. Ověření včetně skutečných pádů procesu je v části „Ověření a omezení D4.4.3“. Na jiném počítači je nutné sestavení obnovit.
-- **Zbývá:** po společném review D4.4.3 navázat D4.4.4. Následují D4.5–D4.7, D5 a SPB-07E.
+- **D4.4.4 je dodaná k review.** Převod `PolicyActivation` i finální povinné schéma v15 jsou ověřené. Nový katalog se připraví ve stagingu a publikuje jen do chybějícího cíle. Výsledky včetně skutečných pádů procesu jsou v části „Ověření a omezení D4.4.4“.
+- **Zbývá:** po společném review D4.4.4 navázat D4.5. Následují D4.6–D4.7, D5 a SPB-07E.
 - **Ověření D4.3.** Release build celého řešení `RadimHub.slnx` v uzamčeném režimu prošel bez chyb a varování. Výsledky jsou nově naměřené.
   - `RadimHub.Tests --settings-xml-restore` prošel 62/62. Z toho je devět nových testů D4.3 nad skutečným katalogem v15, kterému `Local` doplní historii, síťovou důvěru zdroje a místní potvrzení revize, a nad skutečným workspace:
     - **živý WAL:** čtenář drží snímek, takže zápis aplikace zůstane jen ve WAL. Soubor DB bez WAL změnu neobsahuje. Kopie ji obsahuje a schéma i řádky všech tabulek včetně historie, důvěry a potvrzení se shodují s živým katalogem. Kopie má značku `(2, null)`, režim `delete` a žádný postranní soubor, ověří se i samotná v jiné složce a živé soubory se nezmění;

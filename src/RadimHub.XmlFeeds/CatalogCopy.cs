@@ -128,12 +128,17 @@ internal static class CatalogCopy
     /// marker of v15 and the content projection; the SHA-256 and size of the file are taken before and after.
     /// Throws <see cref="InvalidDataException"/> CatalogCopyInvalid on any mismatch.
     /// </summary>
-    internal static CatalogCopyResult Inspect(string path)
+    internal static CatalogCopyResult Inspect(string path) => InspectStandalone(path, wal: false);
+
+    /// <summary>Verifies a detached catalog ready for publication, including its persistent WAL-mode header.</summary>
+    internal static CatalogCopyResult InspectPublication(string path) => InspectStandalone(path, wal: true);
+
+    private static CatalogCopyResult InspectStandalone(string path, bool wal)
     {
         try
         {
             if (new[] { "-journal", "-wal", "-shm" }.Any(suffix => File.Exists(path + suffix))) throw new InvalidDataException("CatalogCopySidecar");
-            var (bytes, sha) = Fingerprint(path);
+            var (bytes, sha) = Fingerprint(path, wal);
             CatalogCopyIdentity identity;
             using (var copy = new Session(new SqliteConnectionStringBuilder
             {
@@ -148,7 +153,7 @@ internal static class CatalogCopy
                 identity = Identify(copy);
                 copy.Commit();
             }
-            if (Fingerprint(path) != (bytes, sha)) throw new InvalidDataException("CatalogCopyChanged");
+            if (Fingerprint(path, wal) != (bytes, sha)) throw new InvalidDataException("CatalogCopyChanged");
             return new(path, identity, bytes, sha);
         }
         catch (Exception error) when (error is SqliteException or InvalidDataException or JsonException or IOException or ArgumentException)
@@ -274,9 +279,15 @@ internal static class CatalogCopy
         return manifest is { Format: ManifestFormat } ? manifest : throw new InvalidDataException("CatalogCopyManifest");
     }
 
-    private static (long Bytes, string Sha256) Fingerprint(string path)
+    private static (long Bytes, string Sha256) Fingerprint(string path, bool requireWal = false)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (requireWal)
+        {
+            stream.Position = 18; // SQLite file format write and read versions.
+            if (stream.ReadByte() != 2 || stream.ReadByte() != 2) throw new InvalidDataException("CatalogRestoreStageNotWal");
+            stream.Position = 0;
+        }
         return (stream.Length, Convert.ToHexString(SHA256.HashData(stream)));
     }
 
