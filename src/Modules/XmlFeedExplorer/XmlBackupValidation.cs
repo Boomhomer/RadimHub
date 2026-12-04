@@ -8,13 +8,18 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 
 internal static class XmlBackupValidation
 {
-    internal static void Read(JsonElement json)
+    internal static void Read(JsonElement json) => Parse(json);
+
+    /// <summary>The validated portable payload of one backup component, as the restore plan reads it.</summary>
+    internal static XmlBackupPayload Parse(JsonElement json)
     {
         try
         {
             // Validate property names and excluded fields before deserialization can ignore them.
             ReviewText(json);
-            Check(json.Deserialize<XmlBackupPayload>(Json) ?? throw new InvalidDataException("XmlBackupInvalidConfiguration"));
+            var payload = json.Deserialize<XmlBackupPayload>(Json) ?? throw new InvalidDataException("XmlBackupInvalidConfiguration");
+            Check(payload);
+            return payload;
         }
         catch (InvalidDataException error) when (!error.Message.StartsWith("XmlBackup", StringComparison.Ordinal))
         {

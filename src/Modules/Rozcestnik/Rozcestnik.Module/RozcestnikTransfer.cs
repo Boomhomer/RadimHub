@@ -52,6 +52,9 @@ public static class RozcestnikTransfer
 
     public static IRestoreTarget Restore(string? dataFile = null) => new RozcestnikRestoreTarget(RozcestnikLocation.Of(dataFile));
 
+    /// <summary>The folder of the Rozcestník store, outside the RadimHub root, which no other component may read as data.</summary>
+    public static string StorageDirectory(string? dataFile = null) => Path.GetDirectoryName(RozcestnikLocation.Of(dataFile).FilePath)!;
+
     /// <summary>Read-only portable snapshot. A missing document is an empty Rozcestník, invalid data throws.</summary>
     public static RozcestnikPortable Read(string? dataFile = null) => ToPortable(ReadLocal(RozcestnikLocation.Of(dataFile).FilePath));
 

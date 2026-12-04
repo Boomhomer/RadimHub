@@ -23,6 +23,8 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 internal abstract class XmlCatalogRun
 {
     internal const int SourceLimit = 64;
+    internal const int FieldLimit = 2048;
+    internal const int SchemaGroupLimit = 256;
     protected const string Target = XmlIdentity.CatalogTarget;
 
     private readonly string _code;
@@ -119,6 +121,13 @@ internal abstract class XmlCatalogRun
         var built = Graph(catalog);
         return CatalogItems(graph).SequenceEqual(CatalogItems(built)) &&
             CatalogItems(built).All(identity => XmlRestoreNode.Same(graph, built, identity));
+    }
+
+    /// <summary>Change kind of every catalog item between two catalogs, as the projections compute it.</summary>
+    internal static Dictionary<XmlIdentity, RestoreChangeKind> Kinds(XmlBackupCatalog? before, XmlBackupCatalog? after)
+    {
+        Changes(Graph(before), Graph(after), out var kinds);
+        return kinds;
     }
 
     // Changes against the local catalog, one per item in planning order.
@@ -322,6 +331,13 @@ internal abstract class XmlCatalogRun
 
     protected void Conflict(ConflictKey key, string description) => _conflicts.TryAdd(key, new(key, description));
 
+    private void Limit(XmlItemKind kind, int count, int limit, string label)
+    {
+        if (count <= limit) return;
+        var key = new ConflictKey(Target, XmlIdentityIds.Derive(kind, null, "schema"), RestoreConflictKind.Reference);
+        Conflict(key, $"Výsledné sémantické schéma by mělo {count} {label}, limit je {limit}. Zvolte sloučení menšího rozsahu nebo ponechte místní položky.");
+    }
+
     private void Conflict(XmlIdentity item, XmlIdentity related, string description) =>
         Conflict(new ConflictKey(Target, item.ConflictId, RestoreConflictKind.Reference, related.ConflictId), description);
 
@@ -332,6 +348,9 @@ internal abstract class XmlCatalogRun
         foreach (var feed in candidate.Feeds.Where(feed => feed.Sources.Length > SourceLimit))
             Conflict(new ConflictKey(Target, feed.Id, RestoreConflictKind.Reference),
                 "Výsledný feed by měl víc zdrojů, než je povoleno.");
+        // Totals of the schema have no item to decide on; the conflict has no choice and names the limit.
+        Limit(XmlItemKind.Field, candidate.SemanticSchema.Fields.Length, FieldLimit, "sémantických polí");
+        Limit(XmlItemKind.SchemaGroup, candidate.SemanticSchema.Groups.Length, SchemaGroupLimit, "skupin sémantického schématu");
 
         var fields = candidate.SemanticSchema.Fields.ToDictionary(field => field.Id);
         foreach (var profile in candidate.MappingProfiles)

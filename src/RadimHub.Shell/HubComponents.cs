@@ -26,6 +26,14 @@ internal static class HubComponents
         new KalendarComponentProvider(paths.ModuleDirectory(BackupComponentIds.Kalendar))
     ];
 
+    /// <summary>
+    /// Every local store of RadimHub that restored configuration may not read as data (SPB-07D.3.6): the RadimHub root with the
+    /// Shell, every module and the recovery points, and the Rozcestník store, which keeps its original location outside the root.
+    /// The XML restore plan refuses typed source paths inside these roots and folder sources whose mask could reach them.
+    /// </summary>
+    public static string[] ProtectedRoots(HubPaths paths, string? rozcestnikFile = null) =>
+        [paths.Root, RozcestnikTransfer.StorageDirectory(rozcestnikFile)];
+
     /// <summary>Central profile management families of the production modules.</summary>
     public static SettingsFamily[] Families(ImageConverterServices imageConverter) =>
         [new(BackupComponentIds.ImageConverter, "Profily konverze", imageConverter.Library)];

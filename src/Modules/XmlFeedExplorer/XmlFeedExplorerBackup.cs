@@ -86,25 +86,29 @@ public static class XmlFeedExplorerBackup
         Func<string, FileShare, FileStream?> openExisting) => Capture(directory, token, openExisting, history: false).Payload;
 
     /// <summary>
-    /// The local side of a restore plan (D3.4): the portable payload and the history of the same catalog read, taken
-    /// by the export's read-only protocol. A missing catalog has no history. Wiring into the component plan is D3.6.
+    /// The local side of a restore plan (D3.4, D3.6): the portable payload, the history of the same catalog read and the
+    /// revisions of both stores, taken by the export's read-only protocol from one consistent snapshot. A missing store
+    /// has the revision <see cref="RestoreRevision.Missing"/>; a missing catalog has no history.
     /// </summary>
-    internal static (XmlBackupPayload Payload, IXmlHistoryDependencies History) CaptureForRestore(string directory,
-        CancellationToken token, Func<string, FileShare, FileStream?> openExisting)
+    internal static XmlRestoreSnapshot CaptureForRestore(string directory, CancellationToken token,
+        Func<string, FileShare, FileStream?> openExisting)
     {
-        var (payload, catalog) = Capture(directory, token, openExisting, history: true);
-        return (payload, catalog is null ? XmlHistoryDependencies.None : XmlHistoryDependencies.From(catalog));
+        var (payload, catalog, workspace) = Capture(directory, token, openExisting, history: true);
+        return new(payload, catalog is null ? XmlHistoryDependencies.None : XmlHistoryDependencies.From(catalog),
+            catalog is null ? RestoreRevision.Missing : new(true, XmlRestoreRevisions.Catalog(catalog)),
+            workspace is null ? RestoreRevision.Missing : new(true, XmlRestoreRevisions.Workspace(workspace)));
     }
 
-    private static (XmlBackupPayload Payload, CatalogConfigurationSnapshot? Catalog) Capture(string directory, CancellationToken token,
-        Func<string, FileShare, FileStream?> openExisting, bool history)
+    private static (XmlBackupPayload Payload, CatalogConfigurationSnapshot? Catalog, byte[]? Workspace) Capture(string directory,
+        CancellationToken token, Func<string, FileShare, FileStream?> openExisting, bool history)
     {
         string workspacePath = Path.Combine(directory, "workspace.json");
         string catalogPath = Path.Combine(directory, "library", "feed.db");
         LocalStoragePath.Require(workspacePath);
         LocalStoragePath.Require(catalogPath, "-wal", "-shm", "-journal");
         using var workspaceFile = openExisting(workspacePath, FileShare.Read);
-        var workspace = workspaceFile is null ? null : ReadWorkspace(workspaceFile);
+        byte[]? workspaceBytes = workspaceFile is null ? null : ReadBytes(workspaceFile);
+        var workspace = workspaceBytes is null ? null : ReadWorkspace(workspaceBytes);
         bool WorkspaceStillAbsent() => !Exists(workspacePath);
 
         using var wal = openExisting(catalogPath + "-wal", FileShare.ReadWrite);
@@ -123,7 +127,7 @@ public static class XmlFeedExplorerBackup
             throw new IOException("XmlBackupSnapshotChanged");
         var catalog = catalogFile is null ? null : FeedCatalog.ReadBackupSnapshot(catalogPath, immutable,
             workspaceFile is null ? WorkspaceStillAbsent : null, token, history);
-        return (new(Part(catalog is null ? null : Project(catalog)), Part(workspace)), catalog);
+        return (new(Part(catalog is null ? null : Project(catalog)), Part(workspace)), catalog, workspaceBytes);
     }
 
     private static XmlBackupPart<T> Part<T>(T? value) where T : class =>
@@ -168,10 +172,21 @@ public static class XmlFeedExplorerBackup
             source.OldestFirst, source.Auth, source.PrivateQuery);
     }
 
-    private static XmlBackupWorkspace ReadWorkspace(FileStream stream)
+    // The open handle denies writers, so these bytes are the stored document the revision names.
+    private static byte[] ReadBytes(FileStream stream)
     {
-        if (stream.Length is > 512 * 1024 or 0) throw new InvalidDataException("XmlBackupWorkspaceBudget");
-        using var document = JsonDocument.Parse(stream, new() { AllowDuplicateProperties = false, MaxDepth = BackupLimits.JsonDepth });
+        if (stream.Length is > WorkspaceLimit or 0) throw new InvalidDataException("XmlBackupWorkspaceBudget");
+        var bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        if (stream.ReadByte() != -1) throw new IOException("XmlBackupSnapshotChanged");
+        return bytes;
+    }
+
+    internal const int WorkspaceLimit = 512 * 1024;
+
+    private static XmlBackupWorkspace ReadWorkspace(byte[] bytes)
+    {
+        using var document = JsonDocument.Parse(bytes, new() { AllowDuplicateProperties = false, MaxDepth = BackupLimits.JsonDepth });
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var version) ||
             !version.TryGetInt32(out int schema) || schema is not (1 or 2) ||

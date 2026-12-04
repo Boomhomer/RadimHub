@@ -1293,6 +1293,114 @@ Uživatel 4. 12. 2026 uzavřel D3.4 na `56e1879` a schválil přesun společné 
 | D3.6 Plán | Před analýzou zavolá `XmlRestorePaths.Remap` s chráněnými kořeny z `HubPaths` a stejnými rozhodnutími. Projekci workspace předá kandidáta katalogu. Náhled ukáže změny cest, konflikty cest, resety a požadavky na schválení veřejného HTTP. Otisk je váže. | Změna pravidla cesty, resetu nebo schválení změní otisk potvrzení. |
 | D4 Aplikace | Zapíše workspace jen tam, kde kandidát existuje. Pracovní feed doplní názvem z výsledného katalogu. Importované obrazové profily uloží bez povoleného veřejného HTTP do místního schválení. | Chybějící workspace se nevytvoří a veřejné HTTP se bez místního potvrzení nepovolí. |
 
+#### Schválený rozsah SPB-07D.3.6
+
+Uživatel 4. 12. 2026 uzavřel D3.5 na `3b23721` a schválil přesun přemapování typovaných cest před analýzu katalogu. D3.6 propojí existující implementace do společného komponentového plánovače `IComponentRestorePlanner` z D3.1. Použije `CaptureForRestore`, `XmlRestorePaths`, `XmlRestoreAnalyzer`, `XmlRestoreMerge`, `XmlRestoreReplace`, `XmlRestoreWorkspace` a `XmlGenerationPlanner`. Paralelní implementace doménové logiky nevznikne.
+
+- **Konzistentní výchozí stav.**
+  - Katalog, historie a workspace pocházejí z jednoho konzistentního read-only snímku.
+  - Obě původní revize jsou svázané s plánem. Změna kteréhokoliv úložiště zneplatní potvrzení, i když jde o nezměněnou závislost.
+  - Revize zohledňují i místní stav, který ovlivňuje bezpečnost plánované obnovy.
+  - Chybějící úložiště se nevytváří a nic se nemigruje.
+- **Přemapování cest.** `XmlRestorePaths` dostane úplný seznam chráněných kořenů RadimHubu. Prověří se:
+  - cesty uvnitř chráněného úložiště;
+  - nadřazené adresáře, jejichž způsob prohledávání může zasáhnout chráněné úložiště;
+  - kolize cest nad skutečným výsledným katalogem, nejen nad příchozím payloadem;
+  - individuální přemapování a jeho přednost před obecnými pravidly;
+  - zachování nepřenosných místních oprávnění mimo kandidáta.
+
+  Kontrola zůstává lexikální a read-only. Soubory zdrojů se neotevírají a síť se nekontaktuje.
+- **Potvrzovaný plán.** Potvrzovací otisk zahrnuje:
+  - obě původní revize a oba výsledné kandidáty;
+  - režim obnovy a všechna rozhodnutí uživatele;
+  - kanonickou mapu identit;
+  - `SourceOrders`, `Requirements`, `Removals` a `Protections`;
+  - resety včetně dodatečných resetů z projekce workspace;
+  - `PublicHttpApprovals` a přemapování cest.
+
+  Žádná bezpečnostně významná část nesmí zůstat jen pomocnou informací náhledu.
+- **Finální validace.**
+  - Úplná validace výsledného katalogu a workspace jako jednoho celku a kontrola referenčního uzávěru.
+  - Ověření efektivních záznamových klíčů, indexovacích politik a `Overflow`.
+  - Kontrola neměnnosti autorských revizí a ochrany historie.
+  - Deterministické pořadí výsledků a konfliktů.
+  - Uživatelsky srozumitelné odmítnutí překročených limitů.
+  - Plán s nevyřešenými konflikty nelze potvrdit. Žádné tiché resety, odstranění ani aktivace.
+- **Integrační ověření.** Celý průchod od přenosné zálohovací obálky po potvrzený komponentový plán:
+  - Merge a Replace;
+  - existující a chybějící úložiště;
+  - reálný katalog v14 a workspace 1 a 2;
+  - opakovaný import a determinismus;
+  - přemapování celého referenčního grafu;
+  - konflikty a jejich řešení;
+  - historické závislosti a plán ochrany generací;
+  - změny každého úložiště po vytvoření plánu a změny relevantního místního stavu;
+  - vazba všech bezpečnostních podmínek na potvrzovací otisk.
+
+  Provede se Release build a relevantní regresní sady exportu, XML obnovy a společného `RestorePlanner`.
+- **Hranice.**
+  - D3.6 dokončuje výhradně plánovací vrstvu. Transakční zápisy, migrace katalogu, chráněné kopie, invalidace generací a rollback patří do D4.
+  - Produkční registrace a aktivace obnovy ani automatických záloh se neprovádí.
+  - Uživatel souhlasí se samostatným commitem SPB-07D.3.6 a jeho pushem do `feature/settings-profiles-backup`. D4 se zahájí po společném závěrečném review celé D3.
+  - `main`, verze komponent a `artifacts/current/` se nemění. Testovací výstupy zatím zůstávají.
+
+#### Implementace SPB-07D.3.6
+
+[Komponentový plán](../src/Modules/XmlFeedExplorer/XmlRestorePlan.cs) · [Přemapování a kontrola cest](../src/Modules/XmlFeedExplorer/XmlRestorePaths.cs) · [Čtení pro obnovu](../src/Modules/XmlFeedExplorer/XmlFeedExplorerBackup.cs) · [Chráněné kořeny](../src/RadimHub.Shell/HubComponents.cs) · [Testy](../tests/RadimHub.Tests/XmlRestorePlanTests.cs)
+
+- **Komponentový plánovač.** `XmlRestorePlanner` implementuje `IComponentRestorePlanner` a skládá existující bloky v tomto pořadí:
+  1. `CaptureForRestore` přečte místní payload, historii a obě revize z jednoho read-only snímku;
+  2. `XmlRestorePaths.Remap` přemapuje typované cesty příchozí části s chráněnými kořeny;
+  3. `XmlRestoreAnalyzer` rozhodne identity;
+  4. `XmlRestoreMerge` nebo `XmlRestoreReplace` sestaví katalog se stejnou historií a `XmlGenerationPlanner` naplánuje ochranu generací;
+  5. `XmlRestoreWorkspace` promítne workspace nad výsledným katalogem;
+  6. `XmlRestorePaths.Check` posoudí cesty výsledného katalogu a `XmlRestoreFinal` ověří výsledek jako celek.
+
+  Doménová logika zůstává v blocích D3.2–D3.5. Projekce se spustí jen tam, kde to dovolí předchozí rozhodnutí: katalog bez konfliktů analýzy katalogu, workspace bez konfliktů analýzy a katalogu. Jinak náhled ukáže konflikty a projekce se dopočítá po jejich vyřešení.
+- **Cíle.** `XmlRestoreTarget` pro `xmlfeedexplorer.catalog` a `xmlfeedexplorer.workspace` čte revizi stejným snímkem. Všechny zapisující kroky (`Preflight`, kopie, `Apply`, návrat) odmítají s `XmlRestoreApplicationPending`, protože patří do D4. `XmlFeedExplorerRestore.Create` sestaví plánovač a oba cíle, produkčně se neregistrují.
+- **Revize.**
+  - Revize katalogu je SHA-256 celé konfigurace přečtené ze SQLite včetně místního stavu, který přenosný payload vynechává. Patří sem úplná konfigurace zdrojů (tajný odkaz, síťová důvěra, schválení veřejného HTTP a přesměrování), místní potvrzení a důkaz revizí a historie, kterou plán posuzuje: počty podle položek, aktuální generace se sdílenými těly a snapshoty posledních úspěchů. Razítko nese verzi schématu (`xml-catalog-v14:`).
+  - Revize workspace je SHA-256 přesných uložených bajtů (`xml-workspace:`), přečtených přes handle, který brání zápisu.
+  - Chybějící úložiště má `RestoreRevision.Missing`. Nic se nezakládá ani nemigruje.
+  - `RestorePlanner` ověří revize obou cílů před výpočtem a po něm. Koordinátor je kontroluje znovu pod bránou, takže změna kteréhokoliv úložiště zneplatní potvrzení, i když jde o nezměněnou závislost.
+- **Chráněné kořeny.** `HubComponents.ProtectedRoots` vrací kořen RadimHubu (Shell, všechny moduly, body návratu) a úložiště Rozcestníku, které leží mimo kořen (`RozcestnikTransfer.StorageDirectory`). Plánovač k nim vždy přidá vlastní adresář modulu.
+- **Kontrola cest.** Je lexikální a read-only. `XmlRestorePaths.Protection` sdílí `Remap` i kontrola výsledku a odmítne:
+  - cestu uvnitř chráněného kořene;
+  - UNC cestu k tomuto počítači (smyčka nebo název počítače). Administrativní sdílení disku (`C$`) se posoudí jako odpovídající místní cesta, jiné sdílení lexikálně ověřit nejde, proto se odmítne;
+  - složku, jejíž maska by mohla zahrnout chráněný kořen. Zdroj složky čte jen soubory přímo ve složce (`TopDirectoryOnly`). Chráněné úložiště proto zasáhne jen bezprostředně nadřazená složka, jejíž maska odpovídá názvu kořene. Maska s `~` se kvůli krátkým názvům 8.3 bere jako shodná. Vzdálenější předci úložiště zasáhnout nemohou.
+
+  `XmlRestorePaths.Check` posuzuje skutečný výsledný katalog. Každý přidaný nebo změněný zdroj musí zůstat mimo chráněné kořeny a v žádném feedu nesmí dva zdroje číst stejný soubor, pokud je aspoň jeden z nich přidaný nebo změněný. Tak se zachytí i kolize nového příchozího zdroje s místním zdrojem, který sloučení ponechá, kterou `Remap` nevidí. Nezměněnou místní konfiguraci kontrola znovu neposuzuje. Individuální cesta (`RemapItemPath`) má přednost před pravidly a kontroluje se znovu. Kandidát nenese žádná místní oprávnění. Přemapovaný zdroj je změněný a čeká na `SourceCompletion`, oprávnění si ponechá jen nezměněný zdroj.
+- **Kandidát a potvrzení.** Kandidát každého cíle je kanonický UTF-8 JSON (`radimhub.xmlfeedexplorer.restore-plan`, verze 1) se seřazenými členy objektů, zachovaným pořadím polí a rozlišením chybějící části, `null` a prázdné kolekce.
+  - Kandidát katalogu nese výsledný přenosný katalog nebo `absent`, `sourceOrders`, `requirements`, `removals` se závislostmi, `protections` a změny cest `paths`.
+  - Kandidát workspace nese výsledný workspace nebo `absent`, pracovní feed pojmenovaný z výsledného katalogu, všechny `resets` včetně dodatečných resetů projekce a `publicHttpApprovals`.
+  - Oba nesou režim, příznak `blocked` a informaci, zda projekce proběhla.
+
+  Potvrzovací otisk `RestorePlanner` už váže hash kandidátů, obě původní revize, režim, všechna rozhodnutí, pravidla cest a hash kanonické mapy identit. Bezpečnostní podmínky jsou tedy svázané přes kandidáta a koordinátor je v D4 předá do `Apply` přesně v potvrzené podobě. Sdílený kontrakt obnovy se nemění. `XmlRestorePlanDocument.Read` čte kandidáta pro náhled a aplikaci.
+- **Finální validace.** `XmlRestoreFinal.Verify` běží nad plánem bez konfliktů. Porušení invariantu je vada (`XmlRestorePlanInconsistent` nebo `XmlRestorePlanInvalidCandidate`), nikdy tichá oprava ani potvrditelný plán. Ověřuje:
+  - že žádná položka mapy není nevyřešená;
+  - doménovou validaci katalogu a workspace jako jednoho payloadu (identity, unikátní klíče, efektivní záznamové klíče, politiky s jejich revizí a `Overflow`, odkazy workspace na výsledný katalog) a referenční uzávěr grafu;
+  - neměnnost autorských revizí (stejný profil a kanonický obsah);
+  - že každá odstraněná položka je v `Removals`, žádná nemá historii a `Protections` odpovídají přepočtu `XmlGenerationPlanner` nad finálním katalogem;
+  - že nic nedojde k tiché aktivaci. Přidaný nebo změněný zdroj má `SourceCompletion`, nová revize `RevisionConfirmation`, nová, změněná nebo odstraněná politika a nový feed `PolicyActivation`. Feed se zdrojem čekajícím na doplnění, s `FeedEvidence` nebo s politikou nepotvrzené revize zůstává pozastavený;
+  - že žádný reset není tichý. Každý reset mapy identit má záznam projekce a jeho položka je změněná;
+  - že každý importovaný obrazový profil, který žádá veřejné HTTP, je v `PublicHttpApprovals`.
+- **Limity a pořadí.**
+  - Překročení součtů sémantického schématu (2 048 polí, 256 skupin) je nově konflikt s počtem a limitem v textu místo chyby kandidáta.
+  - Výsledný katalog nad 32 MiB přenosné zálohy a workspace nad 512 KiB jsou konflikty se srozumitelnou hláškou. Velikost workspace se odhaduje z přenosné podoby, D4 ověří uloženou podobu.
+  - Konflikty všech bloků se sloučí po klíči a seřadí podle cíle, druhu, položky a související položky. Plán s konfliktem nelze potvrdit.
+- **Změny sdílené infrastruktury.**
+  - `CaptureForRestore` vrací `XmlRestoreSnapshot` s oběma revizemi. Workspace se čte do paměti přes stejný handle. Export se nemění.
+  - `XmlBackupValidation.Parse` vrací ověřený payload, `Read` ho používá beze změny chování.
+  - `XmlRestoreGraph.Node/Sorted` a `XmlIdentityMap.Identity` jsou sdílené kanonické pomocníky. Kódování mapy identit zůstává bajtově stejné.
+  - `XmlCatalogRun` má konflikt limitu schématu a `Kinds` pro přepočet ochrany.
+  - `XmlRestorePaths` má sdílenou `Protection` a kontrolu výsledku `Check`.
+  - Rozcestník má veřejné `StorageDirectory` a Shell `ProtectedRoots`. Jde jen o přidané API.
+
+| Blok | Odpovědnost z D3.6 | Akceptační kritérium |
+|---|---|---|
+| D4 Aplikace | `Apply` čte potvrzeného kandidáta (`XmlRestorePlanDocument`) a uplatní katalog, `Requirements`, `Removals`, `Protections`, resety a místní schválení HTTP. Pod bránou znovu ověří revize včetně místního stavu, oprávnění zdrojů a cesty proti skutečné identitě cíle. Revizi katalogu doplní o transakční značku. | Změna kterékoliv části kandidáta mění potvrzení. Aplikace nepřidá nic, co kandidát neuvádí, a nevynechá žádnou jeho podmínku. |
+| D5 Registrace | Zaregistruje plánovač a oba cíle s `HubComponents.ProtectedRoots`. Náhled zobrazí sekce kandidáta. | Náhled ukazuje pořadí zdrojů, podmínky, odstranění, ochranu, resety, schválení HTTP a změny cest. |
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -1327,7 +1435,30 @@ Uživatel 4. 12. 2026 uzavřel D3.4 na `56e1879` a schválil přesun společné 
 ## Stav předání
 
 - **Dokončeno:** SPB-01 až SPB-07B prošly příslušným review, SPB-07B uživatel uzavřel 2. 12. 2026. SPB-07C C1 (datová vrstva, typovaný profil a migrace Image Converteru) je implementovaný a ověřený. C2 (reentrantní brána, dokončení přerušené inicializace, ochrana cest a profily v modulu) prošel review 3. 12. 2026. C3.1 (opravy po review C2) je implementovaný a ověřený. C3.2 (záloha a obnova Image Converteru, zmrazení modulu, ochrana před zastaralým zápisem) a C3.3 (sdílené služby, registrace v `HubComponents`, centrální správa profilů v produkci) jsou implementované a ověřené. Tím jsou splněné všechny body zadání C3.
-- **Rozpracováno a zbývá:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. D3.1 je hotový. Uživatel uzavřel D3.2 a D3.2.1 na `dd52533`, D3.3 na `7921432` a D3.4 na `56e1879`. D3.5 (workspace, předvolby a přemapování cest) je implementovaná a ověřená a čeká na společné review. D3.6 se zatím nezahajuje. Zbývají D3.6, D4, D5 a SPB-07E.
+- **Rozpracováno a zbývá:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. D3.1 je hotový. Uživatel uzavřel D3.2 a D3.2.1 na `dd52533`, D3.3 na `7921432`, D3.4 na `56e1879` a D3.5 na `3b23721`. D3.6 (společný komponentový plán, finální validace a integrační ověření) je implementovaná a ověřená. Tím je dokončená celá plánovací vrstva D3, která čeká na společné závěrečné review. D4 se zahájí až po něm. Zbývají D4, D5 a SPB-07E.
+- **Ověření D3.6.** Release build celého řešení `RadimHub.slnx` v uzamčeném režimu prošel bez chyb a varování. Výsledky jsou nově naměřené.
+  - `RadimHub.Tests --settings-xml-restore` prošel 51/51. Z toho je osm nových testů D3.6. Zbylých 43 testů D3.2–D3.5 slouží jako regrese změn sdílené analýzy, cest a stavby katalogu.
+  - Nové testy vedou celý průchod od přenosné zálohovací obálky (`BackupEngine` a `XmlFeedExplorerBackup.Create`) přes `RestorePlanner` až po potvrzený komponentový plán. Používají skutečný katalog v14 vytvořený doménovým API a workspace 1 a 2 v izolovaných kořenech. Pokrývají:
+    - sloučení i nahrazení do chybějících úložišť bez jejich vytvoření a do existujících úložišť;
+    - opakovaný import nad naplánovaným výsledkem bez změny a determinismus kandidátů, mapy i otisku, i při jiném pořadí rozhodnutí;
+    - kopii celého referenčního grafu (zdroje, profil, revize, politika, předvolby workspace a pracovní feed) a vazbu rozhodnutí na otisk;
+    - pravidla cest, přednost individuální cesty, všechny chráněné kořeny, nadřazenou složku s maskou, smyčkové UNC, kolizi ve výsledném katalogu a zachování oprávnění mimo kandidáta;
+    - blokované odstranění s historií a ochranu aktivní generace při převzetí přeřazeného feedu;
+    - zneplatnění potvrzení koordinátorem po změně workspace, přejmenování feedu, změně síťové důvěry zdroje (přenosný payload zůstal stejný), místním potvrzení revize, nové historii a smazání či vytvoření workspace;
+    - vazbu každé bezpečnostní podmínky na kandidáta a finální invarianty, limity a pořadí konfliktů.
+  - Osm mechanismů bylo dočasně vypnuto a testy je zachytily: revize bez historie, kontrola cest výsledku, kontrola nadřazené složky, smyčkové UNC, změny cest v kandidátovi, pravidlo pozastavení feedu, limit schématu a revize workspace zaměněná za revizi katalogu. Soubory se poté bajtově obnovily, což ověřily kontrolní součty.
+  - `RadimHub.Tests --settings-xml-export` prošel 12/12 jako regrese změněného čtení workspace a parsování payloadu.
+  - Sdílená sada `RadimHub.Restore.Tests` prošla 25/26, včetně čtyř scénářů komponentového plánování z D3.1. Scénář `Process termination before and after SQLite COMMIT` (`SqliteCrash`) skončil `SQLite Error 10: disk I/O error` při čtení syntetického SQLite cíle a při samostatném opakování prošel 1/1. D3.6 nemění `src/RadimHub.Restore` ani `tests/RadimHub.Restore.Tests`, scénář tedy prochází výhradně nezměněným kódem. Eviduje se jako známé přerušované nesouvisející selhání a dál se nezkoumal.
+  - Neprovedené testy:
+    - sady Rozcestníku a Shellu. Přibyly jen dvě čtecí metody bez změny existujících cest a sestavení je pokrývá;
+    - sady UI, benchmarky a vizuální kontrola, protože se UI nemění;
+    - výkon na velkém provozním katalogu. Náhled čte katalog pětkrát (revize obou cílů před výpočtem a po něm a jednou plán) a agregace historie podle revize čtou `ObservationRevisions` a `StructureComparisons` celé.
+- **Známá omezení D3.6.**
+  - Revize katalogu je obsahová projekce bez transakční značky. Zápis, který nezmění čtený obsah ani historii, ji nezmění. Značku doplní D4.
+  - Kontrola cest je lexikální. Junction, mapovaná jednotka, plně kvalifikovaný název počítače nebo jiné sdílení vedoucí do chráněného úložiště se lexikálně nepoznají. Skutečnou identitu cíle ověří místní schválení a použití zdroje v D4 a D5.
+  - Workspace se při konfliktu katalogu nepromítá. Jeho konflikty a resety se ukážou až po vyřešení konfliktů katalogu.
+  - Limit 512 KiB se posuzuje na přenosné podobě workspace.
+  - Komponentový plánovač ani cíle nejsou produkčně registrované. Zapisující kroky cílů odmítají až do D4.
 - **Ověření D3.5.** Release build celého řešení v uzamčeném režimu prošel bez chyb a varování. Výsledky jsou nově naměřené.
   - `RadimHub.Tests --settings-xml-restore` prošel 43/43. Z toho je deset nových testů D3.5. Zbylých 33 testů D3.2–D3.4 slouží jako regrese změn sdíleného grafu a analýzy.
   - Nové testy pokrývají:
@@ -1424,4 +1555,4 @@ Uživatel 4. 12. 2026 uzavřel D3.4 na `56e1879` a schválil přesun společné 
 - **Verze:** B1 až B3 rozšiřují Kalendář, Rozcestník, Core, Restore, Integration a Shell bez změny schémat a modulového API. Verze se podle zadání nezvyšují, vydání se posoudí s produkční integrací RH-050.
 - **Známá omezení C1:** migrace běží jen v modulu, takže dokud se Image Converter po aktualizaci neotevře, zůstává autoritativní starý soubor. Starší sestavení dál čtou a zapisují jen starý soubor, jejich pozdější změny se do nového dokumentu nepřenesou. Pokud byly profily vytvořené dřív než migrace (až po zapnutí centrální správy v C3), poslední aktivní profil se nepřepíše a koncept může být proti němu označen jako změněný.
 - **Verze:** C1 až C3 rozšiřují Image Converter, `RadimHub.Profiles`, `RadimHub.Storage` a Shell jen přidaným API bez změny modulového API a schémat. Verze se podle zadání nezvyšují, vydání se posoudí s produkční integrací RH-050.
-- **Předání:** společné review D3.5. D3.6 se zahájí až po něm. Výstupy testů v `artifacts/spb-07d3/` zůstávají do uzavření D3. K opakování ověření použijte izolovaný Release build `RadimHub.Tests` s přepínači `--settings-xml-restore` a `--settings-xml-export`. Jiný počítač potřebuje nové sestavení, protože Git `artifacts/` nepřenáší. Pro D3.1–D3.5 se nové vydání nevytváří. Jde o interní plánovací kód a read-only čtení bez aktivace obnovy, bez změny formátů a bez UI. `artifacts/current/` obsahuje dosavadní sestavení.
+- **Předání:** společné závěrečné review celé D3. D4 se zahájí až po něm. Výstupy testů v `artifacts/spb-07d3/` zůstávají do uzavření D3. K opakování ověření použijte Release build `RadimHub.Tests` s přepínači `--settings-xml-restore` a `--settings-xml-export` a `RadimHub.Restore.Tests` s pracovním adresářem v `artifacts/spb-07d3/restore-tests`. Jiný počítač potřebuje nové sestavení, protože Git `artifacts/` nepřenáší. Pro D3.1–D3.6 se nové vydání nevytváří. Jde o interní plánovací kód a read-only čtení bez aktivace obnovy, bez změny formátů a bez UI. `artifacts/current/` obsahuje dosavadní sestavení.

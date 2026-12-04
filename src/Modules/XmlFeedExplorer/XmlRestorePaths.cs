@@ -71,8 +71,7 @@ internal static class XmlRestorePaths
                     changes.Add(new(item, location, mapped.Value, individual));
                     remapped.Add(source.Id);
                 }
-                if (protectedRoots.Any(root => Inside(mapped, root)))
-                    Conflict(conflicts, item, "Cesta zdroje vede do místního úložiště RadimHubu. Zadejte jinou cestu.");
+                if (Protection(mapped, source, protectedRoots) is { } reason) Conflict(conflicts, item, reason);
                 else if (mapped.Value.Length > LocationLimit)
                     Conflict(conflicts, item, "Přemapovaná cesta zdroje je příliš dlouhá.");
             }
@@ -96,6 +95,101 @@ internal static class XmlRestorePaths
             : incoming with { Catalog = new(XmlBackupState.present, catalog with { Feeds = feeds }) };
         return new(result, changes.ToImmutable(),
             [.. conflicts.Values.OrderBy(conflict => conflict.Key.ItemId)]);
+    }
+
+    /// <summary>
+    /// Path conflicts of the result catalog (D3.6): every file or folder source that the result adds or changes against
+    /// the local catalog, whatever the decision that put it there, must stay outside the protected stores, and no feed of
+    /// the result may read one file through two sources where one of them is added or changed. Local sources the result
+    /// keeps unchanged are the user's existing configuration and are not judged again. Lexical and read-only, like
+    /// <see cref="Remap"/>; the conflict keys are the same, so both checks name one conflict once.
+    /// </summary>
+    internal static ImmutableArray<RestoreConflict> Check(XmlBackupCatalog? result, XmlBackupCatalog? local,
+        IReadOnlyCollection<WindowsAbsolutePath> protectedRoots)
+    {
+        ArgumentNullException.ThrowIfNull(protectedRoots);
+        if (result is null) return [];
+        var before = (local?.Feeds ?? []).SelectMany(feed => feed.Sources).ToDictionary(source => source.Id, XmlRestoreGraph.Canonical);
+        bool Changed(XmlBackupSource source) =>
+            !before.TryGetValue(source.Id, out var canonical) || canonical != XmlRestoreGraph.Canonical(source);
+        var conflicts = new Dictionary<ConflictKey, RestoreConflict>();
+        foreach (var feed in result.Feeds)
+        {
+            var changed = feed.Sources.Where(Changed).Select(source => source.Id).ToHashSet();
+            foreach (var source in feed.Sources.Where(source => changed.Contains(source.Id)))
+                if (source.Kind != SourceKind.Http && source.Location is { } location &&
+                    Protection(Typed(location), source, protectedRoots) is { } reason)
+                    Conflict(conflicts, new(XmlItemKind.Source, source.Id), reason);
+            var seen = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+            foreach (var source in feed.Sources)
+            {
+                if (Acquisition(source) is not { } key || seen.TryAdd(key, source.Id)) continue;
+                var duplicate = changed.Contains(source.Id) ? source.Id : changed.Contains(seen[key]) ? seen[key] : (Guid?)null;
+                if (duplicate is Guid id)
+                    Conflict(conflicts, new(XmlItemKind.Source, id), "Výsledný feed by četl stejný soubor ze dvou zdrojů.");
+            }
+        }
+        return [.. conflicts.Values.OrderBy(conflict => conflict.Key.ItemId)];
+    }
+
+    /// <summary>
+    /// Why a file or folder source may not read <paramref name="path"/>, or null. Lexical only: nothing is resolved or opened.
+    /// <list type="bullet">
+    /// <item>The path is a protected store or lies inside one.</item>
+    /// <item>A UNC path to this computer (loopback or the computer name) names a local disk: an administrative drive share
+    /// (<c>C$</c>) is checked as that local path, any other share cannot be resolved lexically and is refused.</item>
+    /// <item>A folder source reads the files directly in its folder that match its mask, never subfolders
+    /// (<c>Sources.cs</c>, <see cref="SearchOption.TopDirectoryOnly"/>). A folder therefore reaches a protected store only
+    /// when the store is a direct entry of it whose name the mask matches; a mask with <c>~</c> may match a short 8.3
+    /// name and is treated as matching. Deeper ancestors cannot reach the store.</item>
+    /// </list>
+    /// The real identity of the target, junctions and mapped drives are checked again when the source is approved locally
+    /// and used (D4/D5).
+    /// </summary>
+    internal static string? Protection(WindowsAbsolutePath path, XmlBackupSource source,
+        IReadOnlyCollection<WindowsAbsolutePath> protectedRoots)
+    {
+        if (Loopback(path) is { } share)
+        {
+            if (share.Local is not { } local) return "Cesta zdroje vede přes sdílenou složku tohoto počítače. Zadejte místní cestu.";
+            path = local;
+        }
+        if (protectedRoots.Any(root => Inside(path, root)))
+            return "Cesta zdroje vede do místního úložiště RadimHubu. Zadejte jinou cestu.";
+        if (source.Kind == SourceKind.Folder && protectedRoots.Any(root => Scans(path, source.Pattern, root)))
+            return "Maska složky zdroje by mohla zahrnout místní úložiště RadimHubu. Zadejte jinou cestu.";
+        return null;
+    }
+
+    // Host names that name this computer without a lookup.
+    private static bool LocalHost(string host) =>
+        host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+        host.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase) ||
+        host.Equals("0--1.ipv6-literal.net", StringComparison.OrdinalIgnoreCase) ||
+        (System.Net.IPAddress.TryParse(host, out var address) && System.Net.IPAddress.IsLoopback(address));
+
+    // A UNC path to this computer: the local path of an administrative drive share, or null for any other share.
+    private static (WindowsAbsolutePath? Local, bool Loopback)? Loopback(WindowsAbsolutePath path)
+    {
+        if (!path.Value.StartsWith(@"\\", StringComparison.Ordinal)) return null;
+        string[] parts = path.Value[2..].Split(Separator);
+        if (!LocalHost(parts[0])) return null;
+        if (parts[1] is [var drive, '$'] && char.IsAsciiLetter(drive))
+            return (new WindowsAbsolutePath(drive + @":\" + string.Join(Separator, parts[2..])), true);
+        return (null, true);
+    }
+
+    private const char Separator = '\\';
+
+    private static bool Scans(WindowsAbsolutePath folder, string pattern, WindowsAbsolutePath root)
+    {
+        string entry = root.Value.TrimEnd(Separator);
+        int separator = entry.LastIndexOf(Separator);
+        if (separator < 0 || !folder.Value.TrimEnd(Separator).Equals(entry[..separator].TrimEnd(Separator), StringComparison.OrdinalIgnoreCase))
+            return false;
+        string name = entry[(separator + 1)..];
+        return name.Length > 0 && (pattern.Contains('~') ||
+            System.IO.Enumeration.FileSystemName.MatchesWin32Expression(pattern, name, ignoreCase: true));
     }
 
     // The backup validation accepts only typed absolute paths for file and folder sources.

@@ -111,6 +111,12 @@ internal sealed class XmlRestoreGraph
     internal static string Members(params (string Name, object? Value)[] members) =>
         Sort(new JsonObject(members.Select(member => KeyValuePair.Create(member.Name, Serialize(member.Value)))))!.ToJsonString();
 
+    /// <summary>Canonical JSON node of a portable value: object members sorted, array order kept.</summary>
+    internal static JsonNode? Node(object? value) => Sort(Serialize(value));
+
+    /// <summary>The same canonical form for a node composed by the caller.</summary>
+    internal static JsonNode? Sorted(JsonNode? node) => Sort(node);
+
     private static JsonNode? Serialize(object? value) =>
         value is null ? null : JsonSerializer.SerializeToNode(value, value.GetType(), XmlBackupContract.Json);
 

@@ -1,0 +1,478 @@
+using System.Collections.Immutable;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using RadimHub.Backup;
+using RadimHub.Restore;
+using RadimHub.XmlFeeds;
+
+namespace RadimHub.Modules.XmlFeedExplorer;
+
+/// <summary>
+/// The local side of a restore plan, read from one consistent read-only snapshot (<see cref="XmlFeedExplorerBackup.CaptureForRestore"/>):
+/// the portable payload, the history of the same catalog read and the revisions of both stores.
+/// </summary>
+internal sealed record XmlRestoreSnapshot(XmlBackupPayload Payload, IXmlHistoryDependencies History,
+    RestoreRevision Catalog, RestoreRevision Workspace)
+{
+    internal void Deconstruct(out XmlBackupPayload payload, out IXmlHistoryDependencies history)
+    {
+        payload = Payload;
+        history = History;
+    }
+}
+
+/// <summary>
+/// Revisions of the two XML stores (D3.6). A revision names everything the plan reads, so a change of any of it after the
+/// preview invalidates the confirmation, also for a store whose content the plan keeps.
+/// <list type="bullet">
+/// <item>The catalog revision hashes the whole configuration read from SQLite, with the local state the portable payload
+/// omits: the full source configuration (secret reference, network trust, public HTTP and redirect approvals, approval
+/// state), the local confirmation and evidence of every revision, and the history the plan judges (counts by item, the
+/// current generations with their shared bodies, the snapshots of last successes). A local change of a permission,
+/// a confirmation or a new generation changes the revision, though the portable payload stays the same. The schema
+/// version is part of the stamp. Time stamps of files and the unstable SQLite <c>data_version</c> are not.</item>
+/// <item>The workspace revision hashes the exact stored bytes.</item>
+/// </list>
+/// D4 adds the transactional marker of the catalog; until then the revision is this content projection.
+/// </summary>
+internal static class XmlRestoreRevisions
+{
+    private static readonly JsonSerializerOptions Json = new() { MaxDepth = 256 };
+
+    internal static string Catalog(CatalogConfigurationSnapshot catalog) => "xml-catalog-v14:" +
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { Configuration = catalog, catalog.History }, Json)));
+
+    internal static string Workspace(byte[] bytes) => "xml-workspace:" + Convert.ToHexString(SHA256.HashData(bytes));
+}
+
+/// <summary>
+/// One complete read-only plan of the XML component (D3.6): the parts of every block and the component plan that binds them.
+/// <see cref="Paths"/> is the remapping of typed source paths (D3.5), <see cref="Analysis"/> the shared identity analysis (D3.2),
+/// <see cref="Catalog"/> the merge (D3.3) or replace (D3.4) and <see cref="Workspace"/> the workspace projection (D3.5); a
+/// projection is null when the conflicts before it leave nothing to project. <see cref="Conflicts"/> are all conflicts in
+/// their deterministic order; any one blocks confirmation.
+/// </summary>
+internal sealed record XmlRestoreComposition(XmlPathProjection Paths, XmlRestoreAnalysis Analysis, XmlCatalogProjection? Catalog,
+    XmlWorkspaceProjection? Workspace, ImmutableArray<RestoreConflict> Conflicts, ComponentRestorePlan Plan)
+{
+    internal bool Blocked => !Conflicts.IsEmpty;
+}
+
+/// <summary>
+/// The component restore planner of XML Feed Explorer (SPB-07D.3.6). It plans the catalog and the workspace together from one
+/// consistent read-only snapshot and only reads: no store is created, migrated or written and no source is opened or contacted.
+/// <list type="number">
+/// <item><see cref="XmlFeedExplorerBackup.CaptureForRestore"/> reads the local payload, the history and both revisions.</item>
+/// <item><see cref="XmlRestorePaths.Remap"/> remaps the typed paths of the incoming payload with the protected roots of
+/// RadimHub, before the analysis, so items are compared after remapping.</item>
+/// <item><see cref="XmlRestoreAnalyzer"/> decides every identity; <see cref="XmlRestoreMerge"/> or
+/// <see cref="XmlRestoreReplace"/> builds the catalog with the same history; <see cref="XmlRestoreWorkspace"/> projects the
+/// workspace over that result catalog.</item>
+/// <item><see cref="XmlRestorePaths.Check"/> judges the paths of the real result catalog, then <see cref="XmlRestoreFinal"/>
+/// validates catalog and workspace as one whole.</item>
+/// <item><see cref="XmlRestorePlanDocument"/> encodes each target's candidate canonically with every safety condition, so the
+/// confirmation binds them through the candidate hash, and the coordinator hands exactly them to the application (D4).</item>
+/// </list>
+/// </summary>
+internal sealed class XmlRestorePlanner : IComponentRestorePlanner
+{
+    private readonly string _directory;
+    private readonly Func<string, FileShare, FileStream?> _open;
+
+    internal XmlRestorePlanner(string directory, IEnumerable<string> protectedRoots,
+        Func<string, FileShare, FileStream?>? openExisting = null)
+    {
+        ArgumentNullException.ThrowIfNull(protectedRoots);
+        _directory = Path.GetFullPath(directory);
+        _open = openExisting ?? XmlFeedExplorerBackup.OpenExisting;
+        // The module's own store is always protected, wherever it lies.
+        ProtectedRoots = [.. protectedRoots.Append(_directory).Select(root => new WindowsAbsolutePath(Path.GetFullPath(root)))
+            .DistinctBy(root => root.Value, StringComparer.OrdinalIgnoreCase).OrderBy(root => root.Value, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    public string ComponentId => BackupComponentIds.XmlFeedExplorer;
+
+    internal ImmutableArray<WindowsAbsolutePath> ProtectedRoots { get; }
+
+    internal string CatalogPath => Path.Combine(_directory, "library", "feed.db");
+    internal string WorkspacePath => Path.Combine(_directory, "workspace.json");
+
+    /// <summary>The local snapshot with both revisions, read by the export's read-only protocol.</summary>
+    internal XmlRestoreSnapshot Read() => XmlFeedExplorerBackup.CaptureForRestore(_directory, CancellationToken.None, _open);
+
+    public ComponentRestorePlan Plan(BackupComponent input, RestoreMode mode, IReadOnlyList<RestoreResolution> resolutions,
+        PathRemapper paths) => Compose(input, mode, resolutions, paths).Plan;
+
+    internal XmlRestoreComposition Compose(BackupComponent input, RestoreMode mode, IReadOnlyList<RestoreResolution> resolutions,
+        PathRemapper paths)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(resolutions);
+        ArgumentNullException.ThrowIfNull(paths);
+        if (!input.Id.Equals(ComponentId, StringComparison.OrdinalIgnoreCase) || input.PayloadVersion != 1 ||
+            input.Status != BackupComponentStatus.Supported || !Enum.IsDefined(mode))
+            throw new InvalidDataException("XmlRestorePlanInput");
+        var incoming = XmlBackupValidation.Parse(input.Payload);
+        return XmlRestoreComposer.Compose(Read(), incoming, mode, [.. resolutions], paths, ProtectedRoots);
+    }
+}
+
+/// <summary>Composes the blocks D3.2 to D3.5 into one plan; pure, so tests can drive it from synthetic snapshots.</summary>
+internal static class XmlRestoreComposer
+{
+    private const string CatalogTarget = XmlIdentity.CatalogTarget;
+    private const string WorkspaceTarget = XmlIdentity.WorkspaceTarget;
+
+    internal static XmlRestoreComposition Compose(XmlRestoreSnapshot local, XmlBackupPayload incoming, RestoreMode mode,
+        ImmutableArray<RestoreResolution> resolutions, PathRemapper paths, IReadOnlyCollection<WindowsAbsolutePath> protectedRoots)
+    {
+        var localCatalog = local.Payload.Catalog.Data;
+        var localWorkspace = local.Payload.Workspace.Data;
+        // Typed paths are remapped before the analysis; an individual path takes precedence over the rules.
+        var remapped = XmlRestorePaths.Remap(incoming, localCatalog, paths, protectedRoots, resolutions);
+        var analysis = XmlRestoreAnalyzer.Analyze(new(local.Payload, remapped.Incoming, mode, resolutions));
+
+        // A projection runs only where the decisions before it hold: the catalog needs an analysis without catalog
+        // conflicts, the workspace a whole analysis and a catalog result without conflicts.
+        XmlCatalogProjection? catalog = null;
+        XmlWorkspaceProjection? workspace = null;
+        if (analysis.ConflictsOf(CatalogTarget).IsEmpty)
+            catalog = mode == RestoreMode.Merge
+                ? new XmlRestoreMerge().Merge(analysis, localCatalog, remapped.Incoming.Catalog.Data, local.History)
+                : new XmlRestoreReplace().Replace(analysis, localCatalog, remapped.Incoming.Catalog.Data, local.History);
+        if (!analysis.Blocked && catalog is { Conflicts.IsEmpty: true })
+            workspace = new XmlRestoreWorkspace().Project(analysis, localWorkspace, remapped.Incoming.Workspace.Data, catalog.Candidate);
+
+        var conflicts = new List<RestoreConflict>();
+        conflicts.AddRange(remapped.Conflicts);
+        conflicts.AddRange(analysis.Conflicts);
+        if (catalog is not null)
+        {
+            conflicts.AddRange(catalog.Conflicts);
+            conflicts.AddRange(XmlRestorePaths.Check(catalog.Candidate, localCatalog, protectedRoots));
+            conflicts.AddRange(XmlRestoreFinal.Limits(catalog.Candidate));
+        }
+        if (workspace is not null)
+        {
+            conflicts.AddRange(workspace.Conflicts);
+            conflicts.AddRange(XmlRestoreFinal.Limits(workspace.Candidate));
+        }
+        // One conflict per key, the first description in block order; then one deterministic order for the preview.
+        var ordered = conflicts.DistinctBy(conflict => conflict.Key).OrderBy(conflict => conflict.Key.TargetId, StringComparer.Ordinal)
+            .ThenBy(conflict => conflict.Key.Kind).ThenBy(conflict => conflict.Key.ItemId).ThenBy(conflict => conflict.Key.RelatedId ?? Guid.Empty)
+            .ToImmutableArray();
+
+        if (ordered.IsEmpty)
+            XmlRestoreFinal.Verify(local, analysis, catalog ?? throw Inconsistent(), workspace ?? throw Inconsistent());
+
+        var catalogConflicts = ordered.Where(conflict => conflict.Key.TargetId == CatalogTarget).ToImmutableArray();
+        var workspaceConflicts = ordered.Where(conflict => conflict.Key.TargetId == WorkspaceTarget).ToImmutableArray();
+        if (catalogConflicts.Length + workspaceConflicts.Length != ordered.Length) throw Inconsistent();
+        bool blocked = !ordered.IsEmpty;
+        var plan = new ComponentRestorePlan(
+        [
+            new(CatalogTarget, local.Catalog, XmlRestorePlanDocument.Catalog(mode, blocked, catalog, remapped),
+                catalog?.Changes ?? [], catalogConflicts),
+            new(WorkspaceTarget, local.Workspace, XmlRestorePlanDocument.Workspace(mode, blocked, workspace, catalog?.Candidate),
+                workspace?.Changes ?? [], workspaceConflicts)
+        ], analysis.Map.Encode());
+        return new(remapped, analysis, catalog, workspace, ordered, plan);
+    }
+
+    private static InvalidOperationException Inconsistent() => new("XmlRestorePlanInconsistent");
+}
+
+/// <summary>
+/// Final validation of the whole result (D3.6). <see cref="Limits"/> turns exceeded totals into conflicts the user can read;
+/// <see cref="Verify"/> runs on a plan without conflicts and proves its invariants. A failed invariant is a defect: the plan
+/// fails with <c>XmlRestorePlan…</c>, never with a silent fix or a confirmable plan.
+/// </summary>
+internal static class XmlRestoreFinal
+{
+    private const string Code = "XmlRestorePlan";
+
+    /// <summary>
+    /// Totals of the result that no single decision can fix. The catalog stays within the payload budget of a portable
+    /// backup, so the result can be exported again; the workspace within the stored size of <c>workspace.json</c>
+    /// (the portable form estimates it, D4 checks the stored form again).
+    /// </summary>
+    internal static IEnumerable<RestoreConflict> Limits(XmlBackupCatalog? catalog)
+    {
+        if (catalog is null) yield break;
+        long bytes = JsonSerializer.SerializeToUtf8Bytes(catalog, XmlBackupContract.Json).LongLength;
+        if (bytes <= BackupLimits.PayloadBytes) yield break;
+        var key = new ConflictKey(XmlIdentity.CatalogTarget, XmlIdentityIds.Derive(XmlItemKind.Feed, null, "catalog-size"),
+            RestoreConflictKind.Reference);
+        yield return new(key, $"Výsledný katalog by měl {Mebibytes(bytes)} MiB a překročil by limit zálohy " +
+            $"{BackupLimits.PayloadBytes / (1024 * 1024)} MiB. Zvolte sloučení menšího rozsahu nebo nahrazení.");
+    }
+
+    internal static IEnumerable<RestoreConflict> Limits(XmlBackupWorkspace? workspace)
+    {
+        if (workspace is null) yield break;
+        long bytes = JsonSerializer.SerializeToUtf8Bytes(workspace, XmlBackupContract.Json).LongLength;
+        if (bytes <= XmlFeedExplorerBackup.WorkspaceLimit) yield break;
+        var key = new ConflictKey(XmlIdentity.WorkspaceTarget, XmlIdentityIds.Derive(XmlItemKind.Workspace, null, "workspace-size"),
+            RestoreConflictKind.Reference);
+        yield return new(key, $"Výsledné nastavení by mělo {bytes / 1024} KiB a překročilo by limit " +
+            $"{XmlFeedExplorerBackup.WorkspaceLimit / 1024} KiB. Ponechte místní předvolby nebo zvolte nahrazení.");
+    }
+
+    private static string Mebibytes(long bytes) =>
+        (bytes / (1024.0 * 1024.0)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
+
+    internal static void Verify(XmlRestoreSnapshot local, XmlRestoreAnalysis analysis, XmlCatalogProjection catalog,
+        XmlWorkspaceProjection workspace)
+    {
+        var before = local.Payload.Catalog.Data;
+        var result = catalog.Candidate;
+        // Nothing is unresolved in a confirmable plan.
+        Require(!analysis.Blocked && analysis.Map.Entries.All(entry => entry.Disposition != XmlDisposition.Unresolved));
+
+        // The whole result, catalog and workspace together: the domain validation of the portable model (identities, unique
+        // keys, effective record keys, index policies with their revision and Overflow on key fields, workspace references
+        // against the result catalog) and the reference closure of its graph.
+        var payload = new XmlBackupPayload(result is null ? new(XmlBackupState.absent) : new(XmlBackupState.present, result),
+            workspace.Candidate is null ? new(XmlBackupState.absent) : new(XmlBackupState.present, workspace.Candidate));
+        try { XmlBackupValidation.Check(payload); }
+        catch (Exception error) when (error is InvalidDataException or ArgumentException or InvalidOperationException or
+            KeyNotFoundException or FormatException or OverflowException or NullReferenceException or RadimHub.XmlProcessing.XmlProcessingException)
+        {
+            throw new InvalidDataException(Code + "InvalidCandidate");
+        }
+        var graph = XmlRestoreGraph.Build(payload);
+        Require(graph.Edges.All(edge => graph.Nodes.ContainsKey(edge.From) && graph.Nodes.ContainsKey(edge.To)));
+
+        // Author revisions never change under their ID: a local revision in the result is the same revision in the same profile.
+        var authored = (before?.MappingProfiles ?? []).SelectMany(profile => profile.Revisions.Select(revision => (profile.Id, revision)))
+            .ToDictionary(pair => pair.revision.Id, pair => (Profile: pair.Id, Canonical: XmlRestoreGraph.Canonical(pair.revision)));
+        foreach (var profile in result?.MappingProfiles ?? [])
+            foreach (var revision in profile.Revisions)
+                Require(!authored.TryGetValue(revision.Id, out var original) ||
+                    (original.Profile == profile.Id && original.Canonical == XmlRestoreGraph.Canonical(revision)));
+
+        // History: every removed item is listed with its local data and none of them has history; the protection of
+        // current generations is exactly what the shared planner derives from the final catalog.
+        var kinds = XmlCatalogRun.Kinds(before, result);
+        var removed = kinds.Where(pair => pair.Value == RestoreChangeKind.Removed).Select(pair => pair.Key).ToHashSet();
+        Require(removed.SetEquals(catalog.Removals.Select(removal => removal.Item)) && catalog.Removals.All(removal => !removal.Blocked));
+        Require(Same(XmlGenerationPlanner.Plan(before, result, kinds, local.History), catalog.Protections));
+
+        // No silent activation: what the restore adds or changes waits for local completion, confirmation or activation.
+        var requirements = catalog.Requirements.ToHashSet();
+        bool Requires(XmlLocalRequirementKind kind, XmlIdentity item) => requirements.Contains(new(kind, item));
+        foreach (var (item, kind) in kinds.Where(pair => pair.Value is RestoreChangeKind.Added or RestoreChangeKind.Changed))
+            Require(item.Kind switch
+            {
+                XmlItemKind.Source => Requires(XmlLocalRequirementKind.SourceCompletion, item),
+                XmlItemKind.Revision => kind != RestoreChangeKind.Added || Requires(XmlLocalRequirementKind.RevisionConfirmation, item),
+                XmlItemKind.Policy => Requires(XmlLocalRequirementKind.PolicyActivation, item),
+                XmlItemKind.Feed => kind != RestoreChangeKind.Added || Requires(XmlLocalRequirementKind.PolicyActivation, XmlIdentity.Policy(item.Id)),
+                _ => true
+            });
+        foreach (var item in removed.Where(item => item.Kind == XmlItemKind.Policy && result!.Feeds.Any(feed => feed.Id == item.Owner)))
+            Require(Requires(XmlLocalRequirementKind.PolicyActivation, item));
+        // A feed whose acquisition waits for local completion or evidence, and a policy of a revision that waits for
+        // confirmation, stay paused until the local activation.
+        var unconfirmed = catalog.Requirements.Where(requirement => requirement.Kind is XmlLocalRequirementKind.RevisionConfirmation or
+            XmlLocalRequirementKind.EvidenceVerification).Select(requirement => requirement.Item.Id).ToHashSet();
+        foreach (var feed in result?.Feeds ?? [])
+        {
+            bool pending = Requires(XmlLocalRequirementKind.FeedEvidence, new(XmlItemKind.Feed, feed.Id)) ||
+                feed.Sources.Any(source => Requires(XmlLocalRequirementKind.SourceCompletion, new(XmlItemKind.Source, source.Id))) ||
+                result!.UpdatePolicies.Any(entry => entry.Feed == feed.Id && entry.Policy.Definition.RevisionId is Guid revision &&
+                    unconfirmed.Contains(revision));
+            Require(!pending || Requires(XmlLocalRequirementKind.PolicyActivation, XmlIdentity.Policy(feed.Id)));
+        }
+
+        // No silent reset: every optional reference without a target in the result is reset by one listed reset of a
+        // changed item; the workspace may list more (a local search field made ambiguous by copies).
+        var resets = workspace.Resets.Select(reset => (reset.Item, reset.Target)).ToHashSet();
+        Require(analysis.Map.Resets.All(edge => resets.Contains((edge.From, edge.To))));
+        var changes = workspace.Changes.ToDictionary(change => change.ItemId, change => change.Kind);
+        Require(workspace.Resets.All(reset => changes.GetValueOrDefault(reset.Item.ConflictId, RestoreChangeKind.Preserved) != RestoreChangeKind.Preserved));
+
+        // Public HTTP of an imported image profile is never approved by the restore.
+        var approvals = workspace.PublicHttpApprovals.ToHashSet();
+        foreach (var profile in workspace.Candidate?.ImageProfiles ?? [])
+        {
+            var item = new XmlIdentity(XmlItemKind.ImageProfile, profile.Id);
+            Require(!profile.RequiresPublicHttpApproval ||
+                changes.GetValueOrDefault(item.ConflictId, RestoreChangeKind.Preserved) == RestoreChangeKind.Preserved || approvals.Contains(item));
+        }
+    }
+
+    private static bool Same(ImmutableArray<XmlGenerationProtection> expected, ImmutableArray<XmlGenerationProtection> actual) =>
+        XmlRestorePlanDocument.Protections(expected).ToJsonString() == XmlRestorePlanDocument.Protections(actual).ToJsonString();
+
+    private static void Require(bool condition)
+    {
+        if (!condition) throw new InvalidOperationException(Code + "Inconsistent");
+    }
+}
+
+/// <summary>
+/// Canonical candidate of each XML target (D3.6): canonical UTF-8 JSON with sorted object members, kept array order and the
+/// difference between a missing part, null and an empty collection. The candidate is what the plan confirms and what the
+/// coordinator hands to the application (D4), so every safety-relevant part of the plan lives in it and is bound by the
+/// candidate hash of the confirmation, never only in the preview.
+/// <list type="bullet">
+/// <item>Catalog: the resulting portable catalog (<c>present</c> or <c>absent</c>: no catalog exists and none is created),
+/// <c>sourceOrders</c>, <c>requirements</c>, <c>removals</c> with their local data, <c>protections</c> of current
+/// generations and the remapped <c>paths</c>.</item>
+/// <item>Workspace: the resulting portable workspace, the working feed named from the result catalog, every
+/// <c>reset</c> and the <c>publicHttpApprovals</c>.</item>
+/// </list>
+/// Local permissions, secret references, confirmations and evidence are not part of the portable model and therefore never
+/// part of a candidate; the application keeps them only for unchanged items. A plan with conflicts is <c>blocked</c> and
+/// its candidate only a preview.
+/// </summary>
+internal static class XmlRestorePlanDocument
+{
+    internal const string Format = "radimhub.xmlfeedexplorer.restore-plan";
+
+    internal static ImmutableArray<byte> Catalog(RestoreMode mode, bool blocked, XmlCatalogProjection? projection, XmlPathProjection paths)
+    {
+        var document = Header("catalog", mode, blocked, projection is not null);
+        if (projection is not null)
+        {
+            document["catalog"] = Part(projection.Candidate);
+            document["sourceOrders"] = Array(projection.SourceOrders, order => new JsonObject
+            {
+                ["after"] = Ids(order.After), ["before"] = Ids(order.Before), ["feed"] = Identity(order.Feed), ["retained"] = Ids(order.Retained)
+            });
+            document["requirements"] = Array(projection.Requirements, requirement => new JsonObject
+            {
+                ["item"] = Identity(requirement.Item), ["kind"] = requirement.Kind.ToString()
+            });
+            document["removals"] = Array(projection.Removals, removal => new JsonObject
+            {
+                ["blocked"] = removal.Blocked,
+                ["dependencies"] = Array(removal.Dependencies, dependency => new JsonObject
+                {
+                    ["count"] = dependency.Count, ["kind"] = dependency.Kind.ToString()
+                }),
+                ["item"] = Identity(removal.Item)
+            });
+            document["protections"] = Protections(projection.Protections);
+        }
+        document["paths"] = Array(paths.Changes, change => new JsonObject
+        {
+            ["after"] = change.After, ["before"] = change.Before, ["individual"] = change.Individual, ["source"] = Identity(change.Source)
+        });
+        return Encode(document);
+    }
+
+    internal static ImmutableArray<byte> Workspace(RestoreMode mode, bool blocked, XmlWorkspaceProjection? projection, XmlBackupCatalog? catalog)
+    {
+        var document = Header("workspace", mode, blocked, projection is not null);
+        if (projection is not null)
+        {
+            document["workspace"] = Part(projection.Candidate);
+            document["workingFeed"] = XmlRestoreWorkspace.WorkingFeed(projection.Candidate, catalog) is { } feed
+                ? new JsonObject { ["id"] = feed.Id.ToString("D"), ["name"] = feed.Name } : null;
+            document["resets"] = Array(projection.Resets, reset => new JsonObject
+            {
+                ["item"] = Identity(reset.Item), ["neutral"] = reset.Neutral.ToString(), ["preference"] = reset.Preference,
+                ["target"] = Identity(reset.Target)
+            });
+            document["publicHttpApprovals"] = Array(projection.PublicHttpApprovals, Identity);
+        }
+        return Encode(document);
+    }
+
+    internal static JsonArray Protections(ImmutableArray<XmlGenerationProtection> protections) => Array(protections, protection => new JsonObject
+    {
+        ["acquisition"] = protection.Acquisition?.ToString("D"),
+        ["bodies"] = Ids(protection.Bodies),
+        ["feed"] = Identity(protection.Feed),
+        ["generation"] = protection.Generation.ToString("D"),
+        ["reasons"] = new JsonArray([.. protection.Reasons.Select(reason => (JsonNode)JsonValue.Create(reason.ToString()))]),
+        ["revision"] = protection.Revision?.ToString("D"),
+        ["snapshots"] = new JsonArray([.. protection.Snapshots.Select(snapshot => (JsonNode)JsonValue.Create(snapshot))]),
+        ["state"] = protection.State.ToString()
+    });
+
+    /// <summary>Reads a candidate back for the preview and the application; the bytes are always the plan's own encoding.</summary>
+    internal static JsonObject Read(ReadOnlySpan<byte> candidate)
+    {
+        var node = JsonNode.Parse(candidate, documentOptions: new() { MaxDepth = BackupLimits.JsonDepth }) as JsonObject;
+        if (node is null || node["format"]?.GetValue<string>() != Format || node["version"]?.GetValue<int>() != 1)
+            throw new InvalidDataException(XmlRestorePlanDocument.Format);
+        return node;
+    }
+
+    private static JsonObject Header(string target, RestoreMode mode, bool blocked, bool projected) => new()
+    {
+        ["blocked"] = blocked, ["format"] = Format, ["mode"] = mode.ToString(), ["projected"] = projected, ["target"] = target,
+        ["version"] = 1
+    };
+
+    private static JsonObject Part<T>(T? value) where T : class => value is null
+        ? new JsonObject { ["state"] = nameof(XmlBackupState.absent) }
+        : new JsonObject { ["data"] = XmlRestoreGraph.Node(value), ["state"] = nameof(XmlBackupState.present) };
+
+    private static JsonObject Identity(XmlIdentity identity) => XmlIdentityMap.Identity(identity);
+
+    private static JsonArray Ids(IEnumerable<Guid> ids) => new([.. ids.Select(id => (JsonNode)JsonValue.Create(id.ToString("D")))]);
+
+    private static JsonArray Array<T>(IEnumerable<T> items, Func<T, JsonNode> encode) => new([.. items.Select(encode)]);
+
+    private static ImmutableArray<byte> Encode(JsonObject document) =>
+        [.. Encoding.UTF8.GetBytes(XmlRestoreGraph.Sorted(document)!.ToJsonString())];
+}
+
+/// <summary>
+/// One of the two locally registered XML stores for the restore coordinator. Planning belongs to the component planner and
+/// <see cref="ReadRevision"/> reads the same consistent snapshot. The transactional application, recovery copy and rollback
+/// are D4: until then every mutating member refuses, and the target is not registered in production (SPB-07E).
+/// </summary>
+internal sealed class XmlRestoreTarget : IRestoreTarget
+{
+    private readonly XmlRestorePlanner _planner;
+
+    internal XmlRestoreTarget(XmlRestorePlanner planner, string targetId)
+    {
+        _planner = planner;
+        TargetId = targetId;
+        StorageIdentity = targetId == XmlIdentity.CatalogTarget ? planner.CatalogPath : planner.WorkspacePath;
+    }
+
+    public string ComponentId => BackupComponentIds.XmlFeedExplorer;
+    public string TargetId { get; }
+    public string StorageIdentity { get; }
+
+    public TargetPreview Plan(BackupComponent input, RestoreMode mode, IReadOnlyList<RestoreResolution> resolutions, PathRemapper paths) =>
+        throw new InvalidOperationException("XmlRestoreComponentPlan");
+
+    public RestoreRevision ReadRevision()
+    {
+        var snapshot = _planner.Read();
+        return TargetId == XmlIdentity.CatalogTarget ? snapshot.Catalog : snapshot.Workspace;
+    }
+
+    public RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, Guid operationId) => throw Pending();
+    public long Preflight(ReadOnlyMemory<byte> candidate) => throw Pending();
+    public void CreateRecoveryCopy(string path) => throw Pending();
+    public void VerifyRecoveryCopy(string path, RestoreRevision original) => throw Pending();
+    public void Apply(ReadOnlyMemory<byte> candidate, RestoreRevision original, Guid operationId) => throw Pending();
+    public void RestoreOriginal(string? copy, RestoreRevision expected, RestoreRevision original) => throw Pending();
+
+    private static NotSupportedException Pending() => new("XmlRestoreApplicationPending");
+}
+
+/// <summary>
+/// The planning participants of XML Feed Explorer: the component planner and its two targets, catalog before workspace.
+/// Not registered in production; registration and activation belong to D5 and SPB-07E.
+/// </summary>
+internal static class XmlFeedExplorerRestore
+{
+    internal static (XmlRestorePlanner Planner, IRestoreTarget[] Targets) Create(string directory, IEnumerable<string> protectedRoots,
+        Func<string, FileShare, FileStream?>? openExisting = null)
+    {
+        var planner = new XmlRestorePlanner(directory, protectedRoots, openExisting);
+        return (planner, [new XmlRestoreTarget(planner, XmlIdentity.CatalogTarget), new XmlRestoreTarget(planner, XmlIdentity.WorkspaceTarget)]);
+    }
+}

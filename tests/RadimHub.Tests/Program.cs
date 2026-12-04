@@ -217,6 +217,7 @@ internal static class Program
             XmlRestoreMergeTests.Register(Run);
             XmlRestoreReplaceTests.Register(Run);
             XmlRestoreWorkspaceTests.Register(Run);
+            XmlRestorePlanTests.Register(Run);
         }
         else if (args.Contains("--settings-integration"))
         {

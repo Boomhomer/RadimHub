@@ -132,23 +132,18 @@ internal sealed class XmlIdentityMap
             ["version"] = 1
         };
         return [.. Encoding.UTF8.GetBytes(Sort(document)!.ToJsonString())];
-
-        static JsonObject Identity(XmlIdentity identity)
-        {
-            var result = new JsonObject { ["id"] = identity.Id.ToString("D"), ["kind"] = identity.Kind.ToString() };
-            if (identity.Key is { } key) result["key"] = key;
-            if (identity.Owner is Guid owner) result["owner"] = owner.ToString("D");
-            return result;
-        }
-
-        static JsonNode? Sort(JsonNode? node) => node switch
-        {
-            JsonObject obj => new JsonObject(obj.OrderBy(member => member.Key, StringComparer.Ordinal)
-                .Select(member => KeyValuePair.Create(member.Key, Sort(member.Value)))),
-            JsonArray array => new JsonArray([.. array.Select(Sort)]),
-            _ => node?.DeepClone()
-        };
     }
+
+    /// <summary>Canonical JSON of one identity, shared by the map and the plan document (D3.6).</summary>
+    internal static JsonObject Identity(XmlIdentity identity)
+    {
+        var result = new JsonObject { ["id"] = identity.Id.ToString("D"), ["kind"] = identity.Kind.ToString() };
+        if (identity.Key is { } key) result["key"] = key;
+        if (identity.Owner is Guid owner) result["owner"] = owner.ToString("D");
+        return result;
+    }
+
+    private static JsonNode? Sort(JsonNode? node) => XmlRestoreGraph.Sorted(node);
 }
 
 /// <summary>
