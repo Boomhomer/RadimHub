@@ -92,7 +92,7 @@ public abstract class DocumentRestoreTarget : IRestoreTarget
         _file.Write(current.Revision, candidate.Span);
     }
 
-    public void RestoreOriginal(string? copy, RestoreRevision expected, RestoreRevision original)
+    public void RestoreOriginal(VerifiedRecoveryCopy? copy, RestoreRevision expected, RestoreRevision original)
     {
         RequireLocation();
         var current = _file.Read();
@@ -103,7 +103,7 @@ public abstract class DocumentRestoreTarget : IRestoreTarget
             File.Delete(FilePath); // The document did not exist before; all writers hold the gate.
             return;
         }
-        byte[] bytes = File.ReadAllBytes(copy);
+        byte[] bytes = copy.ReadAllBytes();
         Require(Revision(bytes), original);
         _file.Write(current.Revision, bytes);
     }

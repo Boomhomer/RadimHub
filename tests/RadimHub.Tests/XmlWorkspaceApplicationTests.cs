@@ -209,7 +209,7 @@ internal static partial class XmlRestorePlanTests
         var result = new RestoreCoordinator(new RestoreGate(env.Gate), restore).Apply(plan, plan.ConfirmationHash);
         Assert(result.Outcome == RestoreOutcome.Blocked && result.Failure is AggregateException error &&
             error.InnerExceptions[0].Message == "fixture before workspace publication", result.Failure?.ToString() ?? result.Outcome.ToString());
-        var journal = CheckWorkspaceEvidence(env, JournalState.Blocked);
+        var journal = CheckWorkspaceEvidence(env, JournalState.RollingBack);
         Assert(WorkspaceTarget(env).ReadRevision() == journal.Steps[1].Original &&
             !Directory.EnumerateFiles(env.Target, "*.tmp").Any());
     }
@@ -265,7 +265,7 @@ internal static partial class XmlRestorePlanTests
         var directory = Path.Combine(env.Gate, "pending");
         var journal = RestoreJournal.Read(directory);
         Assert(journal.State == state && RestoreJournal.ReadMarker(Path.Combine(env.Gate, "active")) == journal.OperationId);
-        var phases = state == JournalState.Blocked
+        var phases = state == JournalState.RollingBack
             ? new[] { StepState.RollbackIntent, StepState.Reverted }
             : [StepState.Applied, StepState.ApplyIntent];
         Assert(journal.Steps.Select(step => step.State).SequenceEqual(phases) &&

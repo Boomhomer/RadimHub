@@ -20,6 +20,7 @@ internal static partial class XmlRestorePlanTests
         run("SPB-07D.4.4.3 a killed process before or after COMMIT leaves exactly the original or expected revision", ApplyCrash);
         run("SPB-07D.4.4 review policy activation suspends the owning feed by its stored ID", PolicySuspensionOwner);
         run("SPB-07D.4.4 review incomplete or altered v15 snapshot protection refuses to open", RequiredSnapshotProtection);
+        run("SPB-07D.4.6.1 startup recovery defers an occupied XML coordination lock", RecoverCatalogCoordination);
     }
 
     private static void ApplyMerge()
@@ -346,6 +347,34 @@ internal static partial class XmlRestorePlanTests
 
     private static void KillAtCommit(string root, XmlCatalogCommitPoint point)
         => KillCatalogProcess(root, point.ToString(), "--xml-catalog-apply-kill", "catalog-commit-checkpoint");
+
+    private static void RecoverCatalogCoordination()
+    {
+        using var env = new Env();
+        Seed(env.Source);
+        env.Install();
+        Upgrade(env);
+        new FeedCatalog(env.Source).SaveGroup(new(Id(1580), "Recovery lock fixture"));
+        File.WriteAllBytes(Path.Combine(env.Root, "application-input.json"), env.Export());
+        var original = Revisions(env);
+        KillAtCommit(env.Root, XmlCatalogCommitPoint.BeforeCommit);
+        var gate = new RestoreGate(env.Gate);
+        var coordinator = new RestoreCoordinator(gate, env.Restore);
+        var journal = RestoreJournal.Read(gate.Pending);
+        string path = Path.Combine(env.Planner.StagingPath, "updates.lock");
+        using (new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            var deferred = coordinator.Recover();
+            Assert(deferred.Outcome == RestoreOutcome.Deferred && deferred.OperationId == journal.OperationId,
+                deferred.Failure?.ToString() ?? deferred.Outcome.ToString());
+            Assert(RestoreJournal.Read(gate.Pending).State == JournalState.Prepared &&
+                RestoreJournal.ReadMarker(gate.Active) == journal.OperationId);
+            Assert(Thrown(() => gate.EnterWriter()) is IOException);
+        }
+        var recovered = coordinator.Recover();
+        Assert(recovered.Outcome == RestoreOutcome.RolledBack && Revisions(env).SequenceEqual(original),
+            recovered.Failure?.ToString() ?? recovered.Outcome.ToString());
+    }
 
     private static void KillCatalogProcess(string root, string point, string command, string signal)
     {

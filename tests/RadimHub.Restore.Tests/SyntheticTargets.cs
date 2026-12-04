@@ -15,6 +15,9 @@ internal abstract class SyntheticTarget(string component, string id, string path
     public string StorageIdentity => Integrity.Hash(System.Text.Encoding.UTF8.GetBytes(FilePath.ToUpperInvariant()));
 
     public int Reads { get; private set; }
+    public Func<IDisposable?>? CoordinateRecovery { get; set; }
+    public IDisposable? AcquireRecoveryCoordination(RestoreRevision original, RestoreRevision expected) => CoordinateRecovery?.Invoke();
+    public virtual bool IsTransientRecoveryError(Exception error) => false;
     protected abstract (RestoreRevision Revision, RestoreItem[] Items) Snapshot();
 
     public TargetPreview Plan(BackupComponent input, RestoreMode mode, IReadOnlyList<RestoreResolution> resolutions, PathRemapper paths)
@@ -34,7 +37,7 @@ internal abstract class SyntheticTarget(string component, string id, string path
     public abstract void CreateRecoveryCopy(string path);
     public abstract void VerifyRecoveryCopy(string path, RestoreRevision original);
     public abstract void Apply(ReadOnlyMemory<byte> candidate, RestoreRevision original, Guid operationId);
-    public abstract void RestoreOriginal(string? copy, RestoreRevision expected, RestoreRevision original);
+    public abstract void RestoreOriginal(VerifiedRecoveryCopy? copy, RestoreRevision expected, RestoreRevision original);
 
     protected static byte[] Encode(IReadOnlyList<RestoreItem> items) => JsonSerializer.SerializeToUtf8Bytes(items, PayloadJson);
     protected static RestoreItem[] Decode(byte[]? bytes) => bytes is null ? [] :
@@ -99,12 +102,12 @@ internal sealed class FileTarget(string component, string id, string path) : Syn
         _file.Write(snapshot.Revision, candidate.Span);
     }
 
-    public override void RestoreOriginal(string? copy, RestoreRevision expected, RestoreRevision original)
+    public override void RestoreOriginal(VerifiedRecoveryCopy? copy, RestoreRevision expected, RestoreRevision original)
     {
         var snapshot = _file.Read();
         Require(Revision(snapshot.Bytes), expected);
         if (copy is null) File.Delete(FilePath); // All synthetic writers hold the same gate.
-        else _file.Write(snapshot.Revision, File.ReadAllBytes(copy));
+        else _file.Write(snapshot.Revision, copy.ReadAllBytes());
     }
 
     private static RestoreRevision Revision(byte[]? bytes) => bytes is null ? RestoreRevision.Missing : new(true, Integrity.Hash(bytes));
@@ -119,6 +122,10 @@ internal sealed class SqliteTarget(string component, string id, string path) : S
     public bool UseWal { get; init; } = true;
     public Action? BeforeCommit { get; set; }
     public Action? AfterCommit { get; set; }
+    public Action? BeforeRead { get; set; }
+
+    public override bool IsTransientRecoveryError(Exception error) =>
+        error is SqliteException { SqliteExtendedErrorCode: 1546 };
 
     public void Seed(params RestoreItem[] items)
     {
@@ -132,6 +139,7 @@ internal sealed class SqliteTarget(string component, string id, string path) : S
 
     protected override (RestoreRevision, RestoreItem[]) Snapshot()
     {
+        BeforeRead?.Invoke();
         using var db = Open(FilePath, SqliteOpenMode.ReadOnly);
         var (bytes, operation) = Read(db);
         return (Revision(bytes, operation), Decode(bytes));
@@ -185,11 +193,11 @@ internal sealed class SqliteTarget(string component, string id, string path) : S
         AfterCommit?.Invoke();
     }
 
-    public override void RestoreOriginal(string? copy, RestoreRevision expected, RestoreRevision original)
+    public override void RestoreOriginal(VerifiedRecoveryCopy? copy, RestoreRevision expected, RestoreRevision original)
     {
         if (copy is null) throw new IOException("SQLite snapshot is missing.");
         Require(ReadRevision(), expected);
-        using var from = Open(copy, SqliteOpenMode.ReadOnly);
+        using var from = Open(new Uri(copy.Path).AbsoluteUri + "?immutable=1", SqliteOpenMode.ReadOnly);
         using var to = Open(FilePath, SqliteOpenMode.ReadWrite);
         from.BackupDatabase(to);
     }

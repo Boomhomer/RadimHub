@@ -51,8 +51,7 @@ public sealed class RestoreGate
 
     internal FileStream Acquire(bool waitForSharing = false)
     {
-        CheckAncestors(Root);
-        EnsurePrivateRoot(Root, create: false);
+        ValidateRoot();
         string path = Path.Combine(Root, "restore.lock");
         Exists(path);
         for (int attempt = 0; ; attempt++)
@@ -63,6 +62,12 @@ public sealed class RestoreGate
                 Thread.Sleep(50);
             }
         }
+    }
+
+    internal void ValidateRoot()
+    {
+        CheckAncestors(Root);
+        EnsurePrivateRoot(Root, create: false);
     }
 
     internal static bool Exists(string path)

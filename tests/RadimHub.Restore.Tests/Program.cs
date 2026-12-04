@@ -44,6 +44,9 @@ internal static class Program
             ("Foreign data and missing or corrupt evidence block writers", UnsafeState),
             ("Repeated startup recovery leaves terminal state alone", Idempotent),
             ("Unavailable copy and journal write failures", JournalFailure),
+            ("Recovery pins all verified copies and their paths through rollback", PinnedRecoveryCopies),
+            ("Startup recovery takes store locks first and rejects changed evidence", RecoveryLockOrder),
+            ("Sharing violations and SQLite truncation defer and revalidate recovery", DeferredRecovery),
             ("Cancellation before publication and after the first write", Cancellation),
             ("CopyIncoming preserves identical local references", CopyPreservesLocalReferences),
             ("CopyIncoming remaps new and explicitly replaced references", CopyRemapsImportedReferences),
@@ -520,6 +523,101 @@ internal static class Program
             else Equal(RestoreOutcome.RolledBack, fixture.Apply(plan).Outcome);
             Original(fixture);
             Outcome(RestoreOutcome.Clean, new Fixture(fixture.Root).Coordinator.Recover());
+        }
+    }
+
+    private static async Task PinnedRecoveryCopies(string root)
+    {
+        var fixture = await SeedCrashFixture(root);
+        await KillAt(root, "sqlite-after");
+        var journal = RestoreJournal.Read(fixture.Gate.Pending);
+        var ordinals = new List<int>();
+        fixture.Coordinator.Checkpoint = (point, ordinal) =>
+        {
+            if (point != RestorePoint.BeforeUndo) return;
+            ordinals.Add(ordinal);
+            for (int i = 0; i < journal.Steps.Length; i++)
+            {
+                string path = RestoreJournal.CopyPath(fixture.Gate.Pending, i);
+                Equal(journal.Steps[i].CopyHash!, Integrity.HashFile(path));
+                Throws<IOException>(() => File.Move(path, path + ".stolen"));
+                Throws<IOException>(() => new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite).Dispose());
+            }
+            Throws<IOException>(() => Directory.Move(fixture.Gate.Pending, fixture.Gate.Pending + ".stolen"));
+        };
+        Outcome(RestoreOutcome.RolledBack, fixture.Coordinator.Recover());
+        Check(ordinals.SequenceEqual([2, 1, 0]));
+        var archived = Path.Combine(fixture.Gate.Root, $"completed-{journal.OperationId:N}");
+        for (int i = 0; i < journal.Steps.Length; i++)
+            Equal(journal.Steps[i].CopyHash!, Integrity.HashFile(RestoreJournal.CopyPath(archived, i)));
+        Original(fixture);
+    }
+
+    private static async Task RecoveryLockOrder(string root)
+    {
+        foreach (bool newOperation in new[] { false, true })
+        {
+            var fixture = await SeedCrashFixture(Sub(root, newOperation.ToString()));
+            await KillAt(fixture.Root, "sqlite-after");
+            string path = Path.Combine(fixture.Root, "target.lock");
+            fixture.Db.CoordinateRecovery = () =>
+            {
+                // Successful probe proves Recover has yet to take the gate.
+                using var freeGate = fixture.Gate.Acquire();
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            };
+            Guid replacement = Guid.Empty;
+            fixture.Coordinator.Checkpoint = (point, _) =>
+            {
+                if (point != RestorePoint.BeforeRecoveryGate) return;
+                Throws<IOException>(() => new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose());
+                using var freeGate = fixture.Gate.Acquire();
+                var journal = RestoreJournal.Read(fixture.Gate.Pending);
+                replacement = newOperation ? Guid.NewGuid() : journal.OperationId;
+                (journal with { OperationId = replacement, State = JournalState.RollingBack }).Write(fixture.Gate.Pending);
+                RestoreJournal.WriteMarker(fixture.Gate.Active, replacement);
+            };
+            var mismatched = fixture.Coordinator.Recover();
+            Outcome(RestoreOutcome.Blocked, mismatched);
+            Check(mismatched.Failure is RestoreEvidenceMismatchException);
+            Equal(replacement, RestoreJournal.ReadMarker(fixture.Gate.Active));
+            Equal(JournalState.RollingBack, RestoreJournal.Read(fixture.Gate.Pending).State);
+            Equal("sqlite new", fixture.Db.ReadItems().Single().Name);
+            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+        }
+    }
+
+    private static async Task DeferredRecovery(string root)
+    {
+        var fixture = await SeedCrashFixture(Sub(root, "sharing"));
+        await KillAt(fixture.Root, "sqlite-after");
+        var journal = RestoreJournal.Read(fixture.Gate.Pending);
+        string copy = RestoreJournal.CopyPath(fixture.Gate.Pending, 0);
+        using (new FileStream(copy, FileMode.Open, FileAccess.Read, FileShare.None))
+            Deferred(fixture, journal);
+        Equal("sqlite new", fixture.Db.ReadItems().Single().Name);
+        File.AppendAllText(copy, "foreign bytes");
+        Outcome(RestoreOutcome.Blocked, fixture.Coordinator.Recover());
+        Equal(JournalState.Blocked, RestoreJournal.Read(fixture.Gate.Pending).State);
+        Equal("sqlite new", fixture.Db.ReadItems().Single().Name);
+
+        fixture = await SeedCrashFixture(Sub(root, "sqlite"));
+        await KillAt(fixture.Root, "sqlite-after");
+        journal = RestoreJournal.Read(fixture.Gate.Pending);
+        fixture.Db.BeforeRead = () => throw new Microsoft.Data.Sqlite.SqliteException("Injected truncation error", 10, 1546);
+        Deferred(fixture, journal);
+        fixture.Db.BeforeRead = null;
+        Outcome(RestoreOutcome.RolledBack, fixture.Coordinator.Recover());
+        Original(fixture);
+
+        static void Deferred(Fixture pending, RestoreJournal journal)
+        {
+            var result = pending.Coordinator.Recover();
+            Outcome(RestoreOutcome.Deferred, result);
+            Check(result.RequiresRecovery);
+            Equal(journal.OperationId, RestoreJournal.ReadMarker(pending.Gate.Active));
+            Equal(journal.State, RestoreJournal.Read(pending.Gate.Pending).State);
+            Throws<IOException>(() => pending.Gate.EnterWriter());
         }
     }
 

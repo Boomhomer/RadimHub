@@ -17,6 +17,7 @@ internal static class SettingsIntegrationTests
         run("SPB-07A: duplicate components, families and restore targets", Duplicates);
         run("SPB-07A: startup recovery before the first editor and job", Startup);
         run("SPB-07A: blocked startup rejects editors and writes", Blocked);
+        run("SPB-07D.4.6.1: startup defers a locked copy and allows recovery retry", DeferredStartup);
         RunAsync("SPB-07A: dirty draft veto and draining only affected tasks", DraftsAndTasks);
         RunAsync("SPB-07A: controlled restart suppresses stale close writes", Restart);
         RunAsync("SPB-07A: actual restore result and terminal task accounting", Presentation);
@@ -110,6 +111,31 @@ internal static class SettingsIntegrationTests
         Throws<IOException>(() => fixture.Lifecycle.EnterWriter());
         Throws<IOException>(() => fixture.Gate.EnterWriter());
         Check(fixture.Target.Items.Single().Value == "before");
+    }
+
+    private static void DeferredStartup()
+    {
+        using var fixture = new Fixture();
+        var plan = fixture.Plan();
+        var applied = new RestoreCoordinator(fixture.Gate, fixture.Lifecycle.Planner).Apply(plan, plan.ConfirmationHash);
+        Check(applied.Outcome == RestoreOutcome.Committed);
+        Guid operation = applied.OperationId!.Value;
+        Directory.Move(Path.Combine(fixture.Root, $"completed-{operation:N}"), fixture.Gate.Pending);
+        var journal = RestoreJournal.Read(fixture.Gate.Pending);
+        (journal with { State = JournalState.Prepared }).Write(fixture.Gate.Pending);
+        RestoreJournal.WriteMarker(fixture.Gate.Active, operation);
+        using (new FileStream(RestoreJournal.CopyPath(fixture.Gate.Pending, 0), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var first = RecoveryStartup.Start<object>(fixture.Lifecycle, () => throw new InvalidOperationException("Editor opened before recovery"));
+            Check(first.Result.Outcome == RestoreOutcome.Deferred && first.Host is null);
+            Check(!fixture.Lifecycle.CanRestore && RestoreJournal.Read(fixture.Gate.Pending).State == JournalState.Prepared);
+            Throws<IOException>(() => fixture.Lifecycle.EnterWriter());
+            Throws<IOException>(() => fixture.Gate.EnterWriter());
+        }
+        var second = RecoveryStartup.Start(fixture.Lifecycle, () => new object());
+        Check(second.Result.Outcome == RestoreOutcome.RolledBack && second.Host is not null);
+        Check(fixture.Target.Items.Single().Value == "before" && fixture.Lifecycle.CanRestore);
+        using var writer = fixture.Lifecycle.EnterWriter();
     }
 
     private static async Task DraftsAndTasks()
@@ -233,6 +259,7 @@ internal static class SettingsIntegrationTests
         {
             (new RestoreResult(RestoreOutcome.RolledBack, Failure: new IOException()), WorkState.Failed, "RolledBack"),
             (new RestoreResult(RestoreOutcome.Blocked), WorkState.Failed, "Blocked"),
+            (new RestoreResult(RestoreOutcome.Deferred), WorkState.Failed, "Zotavení je dočasně nedostupné"),
             (new RestoreResult(RestoreOutcome.RolledBack, Failure: new OperationCanceledException()), WorkState.Canceled, "RolledBack")
         })
         {

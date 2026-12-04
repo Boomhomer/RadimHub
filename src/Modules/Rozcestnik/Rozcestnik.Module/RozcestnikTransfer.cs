@@ -600,7 +600,7 @@ internal sealed class RozcestnikRestoreTarget(RozcestnikLocation location) : IRe
         _document.Apply(candidate, original, operationId);
     }
 
-    public void RestoreOriginal(string? copy, RestoreRevision expected, RestoreRevision original)
+    public void RestoreOriginal(VerifiedRecoveryCopy? copy, RestoreRevision expected, RestoreRevision original)
     {
         using var lease = RozcestnikLease.Acquire(location.MutexName);
         _document.RestoreOriginal(copy, expected, original);

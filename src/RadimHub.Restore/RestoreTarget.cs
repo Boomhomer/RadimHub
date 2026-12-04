@@ -40,6 +40,9 @@ public interface IRestoreTarget
     // Coordinator locks come before RestoreGate. A transactional participant receives the revisions
     // already bound by the preview and then by the recovery journal.
     IDisposable? AcquireCoordination(RestoreRevision original) => null;
+    IDisposable? AcquireRecoveryCoordination(RestoreRevision original, RestoreRevision expected) => AcquireCoordination(original);
+    /// <summary>Recognizes store-specific transient errors that are safe to retry after full recovery validation.</summary>
+    bool IsTransientRecoveryError(Exception error) => false;
     RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, RestoreRevision original, Guid operationId, CancellationToken token) =>
         ExpectedRevision(candidate, operationId);
 
@@ -51,5 +54,5 @@ public interface IRestoreTarget
     void Apply(ReadOnlyMemory<byte> candidate, RestoreRevision original, Guid operationId);
     void Apply(ReadOnlyMemory<byte> candidate, RestoreRevision original, RestoreRevision expected, Guid operationId, CancellationToken token) =>
         Apply(candidate, original, operationId);
-    void RestoreOriginal(string? copy, RestoreRevision expected, RestoreRevision original);
+    void RestoreOriginal(VerifiedRecoveryCopy? copy, RestoreRevision expected, RestoreRevision original);
 }

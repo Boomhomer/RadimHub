@@ -259,7 +259,7 @@ internal sealed class SettingsRestore : SettingsPage
                 return Task.FromResult(_adapters.Restore.Apply(plan, plan.ConfirmationHash, token));
             }, RestorePresentation.Outcome, result =>
             {
-                _work.Blocked = result.Outcome == RestoreOutcome.Blocked;
+                _work.Blocked = result.RequiresRecovery;
                 Report(RestorePresentation.Outcome(result).Detail);
             }, RestorePresentation.Canceled, RecoveryLifecycle.ControlOwnerId);
         }

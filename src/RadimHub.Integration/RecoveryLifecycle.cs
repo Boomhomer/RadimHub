@@ -15,7 +15,7 @@ public static class RecoveryStartup
     public static (RestoreResult Result, T? Host) Start<T>(RecoveryLifecycle recovery, Func<T> createHost) where T : class
     {
         var result = recovery.RecoverBeforeEditors();
-        return (result, result.Outcome == RestoreOutcome.Blocked ? null : createHost());
+        return (result, result.RequiresRecovery ? null : createHost());
     }
 }
 
@@ -81,8 +81,8 @@ public sealed class RecoveryLifecycle
             {
                 result = new(RestoreOutcome.Blocked, Failure: error);
             }
-            _blocked = result.Outcome == RestoreOutcome.Blocked;
-            _started = true;
+            _blocked = result.RequiresRecovery;
+            _started = result.Outcome != RestoreOutcome.Deferred;
             return result;
         }
     }
@@ -122,7 +122,7 @@ public sealed class RecoveryLifecycle
             var result = await Task.Run(() => _restore.Apply(plan, confirmedHash, token), token);
             lock (_state)
             {
-                _blocked = result.Outcome == RestoreOutcome.Blocked;
+                _blocked = result.RequiresRecovery;
                 _restartRequired = result.Outcome == RestoreOutcome.Committed;
                 if (_restartRequired || _blocked)
                 {
@@ -174,6 +174,7 @@ public static class RestorePresentation
             new(WorkState.Canceled, "RolledBack · obnova byla zrušena a původní data byla obnovena."),
         RestoreOutcome.RolledBack => new(WorkState.Failed, "RolledBack · původní data byla obnovena."),
         RestoreOutcome.Blocked => new(WorkState.Failed, "Blocked · další zápisy jsou zablokované. Evidence obnovy vyžaduje kontrolu."),
+        RestoreOutcome.Deferred => new(WorkState.Failed, "Zotavení je dočasně nedostupné. Další zápisy jsou zablokované. Zotavení lze opakovat při startu."),
         _ when result.Failure is OperationCanceledException => Canceled,
         _ when result.Failure is not null => new(WorkState.Failed, "Obnovu nebylo možné zahájit."),
         _ => new(WorkState.Completed, "Operace nevytvořila změny.")

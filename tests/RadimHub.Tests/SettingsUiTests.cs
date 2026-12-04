@@ -393,7 +393,7 @@ internal static partial class ShellUiTests
         public void VerifyRecoveryCopy(string copy, RestoreRevision original) => Check(Revision(File.ReadAllBytes(copy)) == original, "Copy mismatch");
         public void Apply(ReadOnlyMemory<byte> candidate, RestoreRevision original, Guid operationId)
         { Write(original, candidate.Span); AfterApply?.Invoke(); }
-        public void RestoreOriginal(string? copy, RestoreRevision expected, RestoreRevision original) => Write(expected, File.ReadAllBytes(copy!));
+        public void RestoreOriginal(VerifiedRecoveryCopy? copy, RestoreRevision expected, RestoreRevision original) => Write(expected, copy!.ReadAllBytes());
         private void Write(RestoreRevision expected, ReadOnlySpan<byte> bytes)
         {
             var snapshot = _file.Read();

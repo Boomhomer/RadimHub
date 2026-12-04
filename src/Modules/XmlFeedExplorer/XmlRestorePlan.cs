@@ -635,6 +635,27 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
         if (!IsCatalog || !original.Exists) return null;
         RequireLocation();
         if (!File.Exists(_planner.CatalogPath)) throw new RestorePlanChangedException();
+        return AcquireCatalogCoordination();
+    }
+
+    public IDisposable? AcquireRecoveryCoordination(RestoreRevision original, RestoreRevision expected)
+    {
+        if (!IsCatalog || !original.Exists && !expected.Exists) return null;
+        RequireLocation();
+        return AcquireCatalogCoordination();
+    }
+
+    public bool IsTransientRecoveryError(Exception error)
+    {
+        // InspectStandalone wraps SQLite failures and physical copy validation errors alike.
+        if (error is InvalidDataException { Message: "CatalogCopyInvalid", InnerException: { } inner })
+            error = inner;
+        return error is Microsoft.Data.Sqlite.SqliteException sqlite &&
+            (sqlite.SqliteErrorCode is 5 or 6 || sqlite.SqliteExtendedErrorCode == 1546);
+    }
+
+    private IDisposable AcquireCatalogCoordination()
+    {
         var locks = new CatalogCoordination();
         try
         {
@@ -780,7 +801,7 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
         : XmlCatalogPublication.Run(_planner.CatalogPath, _planner.CatalogRestoreStagingPath, candidate, operationId, expected, token,
             PublishCheckpoint);
 
-    public void RestoreOriginal(string? copy, RestoreRevision expected, RestoreRevision original) => throw Pending();
+    public void RestoreOriginal(VerifiedRecoveryCopy? copy, RestoreRevision expected, RestoreRevision original) => throw Pending();
 
     private void RequireLocation()
     {
