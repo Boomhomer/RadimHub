@@ -74,10 +74,16 @@ internal sealed class Session : IDisposable
     internal void Commit() => Complete(static () => true, trial:false);
 
     /// <summary>Exposes the final stamped state before publication, including to a trial that always rolls back.</summary>
-    internal T Complete<T>(Func<T> verify, bool trial)
+    internal T Complete<T>(Func<T> verify, bool trial, (long Sequence, string? Operation)? rollbackMarker = null)
     {
         var tx = Tx ?? throw new InvalidOperationException("CatalogTransactionMissing");
-        if (startSchema >= FeedCatalog.MarkerSchema && (Operation != null || TotalChanges() - startChanges - pinChanges > 0))
+        if (rollbackMarker is { } marker)
+        {
+            if (startSchema != FeedCatalog.MarkerSchema || Operation is not null || trial)
+                throw new InvalidOperationException("CatalogRollbackMarkerContext");
+            Exec("UPDATE CatalogMarker SET sequence=$p0,operation=$p1 WHERE id=1", marker.Sequence, marker.Operation);
+        }
+        else if (startSchema >= FeedCatalog.MarkerSchema && (Operation != null || TotalChanges() - startChanges - pinChanges > 0))
             FeedCatalog.AdvanceMarker(this, Operation);
         T result = verify();
         if (trial)

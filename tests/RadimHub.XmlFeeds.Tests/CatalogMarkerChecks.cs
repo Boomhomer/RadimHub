@@ -431,8 +431,10 @@ internal static class CatalogMarkerChecks
         Only("BeginTransaction", @"BeginTransaction\(", ("Catalog.cs", 1), ("AnalyticalStore.cs", 1));
         Only("SQLite commit", @"\b(tx|Tx|transaction)\.Commit\(\)", ("Catalog.cs", 1), ("AnalyticalStore.cs", 1));
         Only("transaction assignment", @"\bTx\s*=[^=]", ("Catalog.cs", 3), ("AnalyticalStore.cs", 2));
+        Only("rollback marker callers", @"rollbackMarker:", ("CatalogRestoreRollback.cs", 1));
+        Only("marker updates", @"UPDATE CatalogMarker SET sequence=", ("Catalog.cs", 1), ("CatalogMarker.cs", 1));
         Only("sessions", @"new Session\(|new\(new SqliteConnectionStringBuilder", ("Catalog.cs", 3), ("CatalogBackupRead.cs", 1),
-            ("CatalogCopy.cs", 2), ("AnalyticalStore.cs", 1), ("CatalogRestoreWrite.cs", 1));
+            ("CatalogCopy.cs", 2), ("AnalyticalStore.cs", 1), ("CatalogRestoreWrite.cs", 1), ("CatalogRestoreRollback.cs", 1));
         Only("index sessions", @"OpenIndexSession\(", ("Catalog.cs", 1), ("FeedIndex.cs", 1), ("IndexSearch.cs", 2), ("IndexMaintenance.cs", 1));
         // CatalogCopy: read-only sources and the new copy file; the catalog is never written through them.
         Only("raw connections", @"new SqliteConnection\(", ("CatalogCopy.cs", 1));

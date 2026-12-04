@@ -15,7 +15,7 @@ internal static partial class XmlRestorePlanTests
         run("SPB-07D.4.5 absent, empty and unchanged workspace preserve storage semantics and existing schemas", WorkspaceAbsence);
         run("SPB-07D.4.5 expected bytes are deterministic and the revision and real catalog are required", WorkspaceExpected);
         run("SPB-07D.4.5 workspace publication excludes cooperating writers and protects a concurrent edit or first creation", WorkspaceConcurrency);
-        run("SPB-07D.4.5 failure before workspace publication keeps both protective copies and the partial journal", WorkspaceFailure);
+        run("SPB-07D.4.5 failure before workspace publication rolls back the catalog and keeps both protective copies", WorkspaceFailure);
         run("SPB-07D.4.5 process termination before and after workspace publication leaves the revisions named by the journal", WorkspaceCrash);
     }
 
@@ -207,9 +207,13 @@ internal static partial class XmlRestorePlanTests
             if (point == XmlWorkspacePublishPoint.BeforePublish) throw new IOException("fixture before workspace publication");
         };
         var result = new RestoreCoordinator(new RestoreGate(env.Gate), restore).Apply(plan, plan.ConfirmationHash);
-        Assert(result.Outcome == RestoreOutcome.Blocked && result.Failure is AggregateException error &&
-            error.InnerExceptions[0].Message == "fixture before workspace publication", result.Failure?.ToString() ?? result.Outcome.ToString());
-        var journal = CheckWorkspaceEvidence(env, JournalState.RollingBack);
+        Assert(result.Outcome == RestoreOutcome.RolledBack && result.Failure?.Message == "fixture before workspace publication",
+            result.Failure?.ToString() ?? result.Outcome.ToString());
+        var archive = Path.Combine(env.Gate, $"completed-{result.OperationId:N}");
+        var journal = RestoreJournal.Read(archive);
+        Assert(journal.State == JournalState.RolledBack && CatalogTarget(env).ReadRevision() == journal.Steps[0].Original);
+        for (int i = 0; i < journal.Steps.Length; i++)
+            env.Targets[i].VerifyRecoveryCopy(RestoreJournal.CopyPath(archive, i), journal.Steps[i].Original);
         Assert(WorkspaceTarget(env).ReadRevision() == journal.Steps[1].Original &&
             !Directory.EnumerateFiles(env.Target, "*.tmp").Any());
     }
@@ -265,9 +269,7 @@ internal static partial class XmlRestorePlanTests
         var directory = Path.Combine(env.Gate, "pending");
         var journal = RestoreJournal.Read(directory);
         Assert(journal.State == state && RestoreJournal.ReadMarker(Path.Combine(env.Gate, "active")) == journal.OperationId);
-        var phases = state == JournalState.RollingBack
-            ? new[] { StepState.RollbackIntent, StepState.Reverted }
-            : [StepState.Applied, StepState.ApplyIntent];
+        StepState[] phases = [StepState.Applied, StepState.ApplyIntent];
         Assert(journal.Steps.Select(step => step.State).SequenceEqual(phases) &&
             CatalogTarget(env).ReadRevision() == journal.Steps[0].Target,
             $"Unexpected live catalog or journal phases: {string.Join(", ", journal.Steps.Select(step => step.State))}");

@@ -601,6 +601,8 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
     internal Action<CatalogCopyStage, string>? CopyStage { get; set; }
     internal Func<string, long>? CopyFreeSpace { get; set; }
     internal Action<XmlCatalogCommitPoint>? CommitCheckpoint { get; set; }
+    internal Action<XmlCatalogCommitPoint>? RollbackCheckpoint { get; set; }
+    internal Action<Session>? BeforeRollbackWrite { get; set; }
     internal Action<XmlCatalogPublishPoint>? PublishCheckpoint { get; set; }
     internal Action<XmlWorkspacePublishPoint>? WorkspaceCheckpoint { get; set; }
 
@@ -651,7 +653,7 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
         if (error is InvalidDataException { Message: "CatalogCopyInvalid", InnerException: { } inner })
             error = inner;
         return error is Microsoft.Data.Sqlite.SqliteException sqlite &&
-            (sqlite.SqliteErrorCode is 5 or 6 || sqlite.SqliteExtendedErrorCode == 1546);
+            (sqlite.SqliteErrorCode is 5 or 6 or 13 || sqlite.SqliteExtendedErrorCode == 1546);
     }
 
     private IDisposable AcquireCatalogCoordination()
@@ -801,7 +803,22 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
         : XmlCatalogPublication.Run(_planner.CatalogPath, _planner.CatalogRestoreStagingPath, candidate, operationId, expected, token,
             PublishCheckpoint);
 
-    public void RestoreOriginal(VerifiedRecoveryCopy? copy, RestoreRevision expected, RestoreRevision original) => throw Pending();
+    public void RestoreOriginal(VerifiedRecoveryCopy? copy, RestoreRevision expected, RestoreRevision original)
+    {
+        if (!IsCatalog || !original.Exists) throw Pending();
+        if (copy is null) throw new InvalidDataException("XmlRestoreCatalogCopyRequired");
+        RequireLocation();
+        FeedCatalog.RollbackRestore(_planner.CatalogPath, copy.Path,
+            live => RequireRollbackRevision(live, expected), restored => RequireRollbackRevision(restored, original), BeforeRollbackWrite,
+            () => RollbackCheckpoint?.Invoke(XmlCatalogCommitPoint.BeforeCommit),
+            () => RollbackCheckpoint?.Invoke(XmlCatalogCommitPoint.AfterCommit));
+    }
+
+    private static void RequireRollbackRevision(CatalogConfigurationSnapshot catalog, RestoreRevision revision)
+    {
+        if (new RestoreRevision(true, XmlRestoreRevisions.Catalog(catalog)) != revision)
+            throw new RestoreEvidenceMismatchException("Revize katalogu při návratu neodpovídá žurnálu.");
+    }
 
     private void RequireLocation()
     {
