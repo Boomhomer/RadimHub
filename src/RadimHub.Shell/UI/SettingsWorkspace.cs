@@ -16,7 +16,14 @@ internal sealed record SettingsFamily(string ModuleId, string Name, IProfileLibr
 // Backup and restore: the production composition of the Shell (SPB-07E.4) or an isolated test host with synthetic data.
 internal sealed record SettingsAdapters(IReadOnlyList<SettingsFamily> Families, BackupEngine Backup,
     IReadOnlyList<string> Components, AutomaticBackups Schedule, RestorePlanner Planner, SettingsRestoreRunner Restore,
-    bool Synthetic = true);
+    bool Synthetic = true)
+{
+    /// <summary>The local approval of the XML free text (SPB-07E.5); null in a synthetic host without XML.</summary>
+    internal SettingsXmlApproval? XmlApproval { get; init; }
+
+    /// <summary>The persisted plan and the background checks of the production Shell; null in a synthetic host.</summary>
+    internal ShellBackupScheduler? Scheduler { get; init; }
+}
 
 /// <summary>
 /// Raised when an editor cannot freeze without losing work. The message says that nothing changed and what to resolve;
@@ -233,6 +240,9 @@ internal class SettingsPage : UserControl
         else Rows.Controls.Add(control);
     }
 
+    internal int RowCount => Rows.Controls.Count;
+    internal Control[] RowsFrom(int first) => Rows.Controls.Cast<Control>().Skip(first).ToArray();
+
     internal Label Note(string text, string? name = null)
     {
         var label = new Label { Text = text, AutoSize = true, Name = name ?? "", Margin = new(3, 4, 3, 7) };
@@ -324,6 +334,8 @@ internal sealed class SettingsWork(TaskService tasks)
             {
                 completion.SetException(error);
                 if (error is RestoreEditorsRefusedException) return new(WorkState.Canceled, error.Message);
+                if (SettingsXmlApproval.IsRequired(error))
+                    return new(WorkState.Failed, "Záloha nevznikla: " + SettingsXmlApproval.Pending);
                 if (error is OperationCanceledException && canceled is not null) return canceled;
                 if (error is OperationCanceledException && token.IsCancellationRequested) throw new OperationCanceledException(token);
                 throw new IOException("Operace nastavení se nezdařila.");

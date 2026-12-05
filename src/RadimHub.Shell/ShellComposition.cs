@@ -25,7 +25,9 @@ internal sealed class ShellComposition
         Paths = paths;
         _rozcestnikFile = rozcestnikFile;
         Tasks = tasks;
-        Registry = new ComponentRegistry(HubComponents.Providers(paths, rozcestnikFile));
+        // The approval is read lazily at every XML capture; it writes through the lifecycle created below.
+        XmlApproval = new XmlBackupApprovalStore(paths, () => Lifecycle!.EnterWriter());
+        Registry = new ComponentRegistry(HubComponents.Providers(paths, rozcestnikFile, XmlApproval.Approved));
         Lifecycle = new RecoveryLifecycle(gate, Registry, HubComponents.Required, tasks, enableRestore: true);
         // Recovery runs before any editor, profile library or settings store of this session is created.
         Startup = RecoveryStartup.Start(Lifecycle, () => new object()).Result;
@@ -38,6 +40,9 @@ internal sealed class ShellComposition
     public RecoveryLifecycle Lifecycle { get; }
     public RestoreResult Startup { get; }
     public ImageConverterServices ImageConverter { get; }
+    public XmlBackupApprovalStore XmlApproval { get; }
+    public BackupScheduleStore ScheduleStore => _schedule ??= new(Paths, Lifecycle.EnterWriter);
+    private BackupScheduleStore? _schedule;
 
     /// <summary>The migration copies of the XML catalog live under the private recovery root and inherit its ACL.</summary>
     public string MigrationDirectory => Path.Combine(RecoveryStartup.LocalRoot(Paths), "catalog-migration");
@@ -65,6 +70,9 @@ internal sealed class ShellComposition
 
     /// <summary>The automatic copies of the scheduler live in their own directory of the RadimHub data root.</summary>
     public string AutomaticBackupDirectory => Path.Combine(Paths.Root, "Backups", "Automatic");
+
+    /// <summary>The automatic backups of the Shell created last by <see cref="CreateShell"/>.</summary>
+    public ShellBackupScheduler? Scheduler { get; private set; }
 
     /// <summary>Set when the Shell closed for the controlled restart after a committed restore.</summary>
     public bool RestartRequested { get; private set; }
@@ -106,14 +114,20 @@ internal sealed class ShellComposition
             settings.Retire();
             return form?.CloseWithoutSavingAsync() ?? Task.FromResult(false);
         });
-        var adapters = new SettingsAdapters([], Backup, HubComponents.Required, new AutomaticBackups(Backup, AutomaticBackupDirectory),
+        var automatic = new AutomaticBackups(Backup, AutomaticBackupDirectory);
+        var approval = SettingsXmlApproval.Production(Paths.ModuleDirectory(BackupComponentIds.XmlFeedExplorer), XmlApproval);
+        var scheduler = Scheduler = new ShellBackupScheduler(ScheduleStore, automatic, Registry.Backups, approval, Tasks,
+            () => Lifecycle.CanRestore);
+        var adapters = new SettingsAdapters([], Backup, HubComponents.Required, automatic,
             Lifecycle.Planner, new SettingsRestoreRunner(
                 (plan, token) => ApplyAsync(editors, plan, token),
                 _ => SaveDraftsAsync(image, xml),
                 RestartAsync,
-                settings.Retire), Synthetic: false);
+                settings.Retire), Synthetic: false) { XmlApproval = approval, Scheduler = scheduler };
         form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter));
         editors.Attach(form);
+        form.Shown += (_, _) => scheduler.Start();
+        form.FormClosed += (_, _) => scheduler.Dispose();
         return form;
     }
 

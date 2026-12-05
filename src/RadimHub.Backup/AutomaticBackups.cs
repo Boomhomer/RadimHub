@@ -67,6 +67,18 @@ public sealed class AutomaticBackups(BackupEngine engine, string localDirectory)
         }
     }
 
+    /// <summary>
+    /// Read-only: whether <see cref="RunIfDueAsync"/> would capture now. Takes no lock and writes nothing, so a periodic
+    /// check creates no task while nothing is due; <see cref="RunIfDueAsync"/> decides again under its lock.
+    /// </summary>
+    public bool IsDue(BackupSchedule schedule)
+    {
+        if (!schedule.Enabled) return false;
+        if (!File.Exists(Path.Combine(_directory, "automatic-state.json"))) return true;
+        var (_, _, state) = LoadManifest();
+        return state.LastSuccessUtc is not { } previous || engine.Time.GetUtcNow() - previous >= schedule.Cadence;
+    }
+
     public void SetPinned(Guid backupId, bool pinned)
     {
         using var lease = Acquire() ?? throw new IOException("Probíhá automatické zálohování.");

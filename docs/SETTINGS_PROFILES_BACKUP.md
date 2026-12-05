@@ -2902,6 +2902,43 @@ Uživatelka provedla statické review změn `aad8f69`..`1ff941b`.
   - `--settings-ui` 5/5.
 - **Známé předchozí selhání.** `--xml-feed-explorer-f1` 1/5: výběr sekce, indikátor načítání, časový limit a ořez navigace při 100 %. Na zdrojích `1ff941b` bez změn N1 selhávají stejné čtyři testy se stejnými hláškami. Selhání nesouvisí s N1 a dál se nezkoumalo.
 
+##### Implementace E5
+
+- **Místní schválení XML.** Nový `XmlBackupApprovalStore` ukládá otisk přesně zkontrolovaného obsahu do `Shell/xml-backup-approval.json`. Zapisuje přes sdílenou bránu a neplatný nebo chybějící dokument znamená, že nic není schválené.
+  - Export XML čte schválení při každém zachycení (`XmlFeedExplorerBackup.Create(directory, Func<string?>)`). Volný text se exportuje jen při shodě otisku.
+  - Schválení nepatří k žádné komponentě zálohy. Shell zálohuje a obnovuje jen nastavení a plán záloh.
+- **Ruční záloha.** Pokud je vybraný XML Feed Explorer, stránka zobrazí sekci „Schválení obsahu XML Feed Explorer“. Vysvětluje, proč je schválení potřeba (volný text v nešifrovaném souboru), že platí jen na tomto počítači, do zálohy se neukládá a každá změna konfigurace vyžaduje nové schválení.
+  - „Zkontrolovat obsah XML“ vypíše položky volného textu.
+  - „Schválit tento obsah“ uloží otisk zkontrolovaného snímku.
+  - Bez schválení záloha jako celek nevznikne a stránka i stavový řádek řeknou proč. XML se nikdy tiše nevynechá. Výběr bez XML schválení nepotřebuje.
+- **Automatické zálohy.** Produkční stránka načítá a ukládá místní plán (`BackupScheduleStore.SaveLocal`). Složku vybranou zde potvrzuje, složka z obnovené zálohy zůstává nepoužitá do uložení.
+  - `ShellBackupScheduler` kontroluje termín 10 s po zobrazení Shellu a pak každých 15 minut. Používá novou kontrolu `AutomaticBackups.IsDue`, která nic nezapisuje, takže úloha vznikne jen při splatné záloze.
+  - Během obnovy, po potvrzené obnově a při blokovaných zápisech se kontrola nespustí.
+  - Pokud XML čeká na schválení, záloha nevznikne. Stavový řádek to oznámí jednou neúspěšnou úlohou pro každý čekající obsah a stránka zobrazuje trvalé upozornění s odkazem na Ruční zálohu. Po schválení upozornění zmizí.
+
+[Plánovač a schválení](../src/RadimHub.Shell/ShellBackupScheduler.cs) · [Úložiště schválení](../src/RadimHub.Integration/XmlBackupApprovalStore.cs) · [Stránky záloh](../src/RadimHub.Shell/UI/SettingsBackups.cs)
+
+##### Ověření E5 (nově naměřené)
+
+- **Build.** Uzamčený Release build celého řešení prošel bez chyb a varování.
+- **`--settings-composition` 15/15**, z toho čtyři nové scénáře E5:
+  - ruční záloha všech pěti komponent: bez schválení odmítnutá s vysvětlením na stránce i ve stavovém řádku. Schválení je odmítnuté během výhradní fáze brány a pro neplatný otisk. Po kontrole a schválení vznikne záloha s pěti komponentami. Bez XML se sekce skryje a výběrová záloha schválení nepotřebuje;
+  - schválení není v záloze. Změna konfigurace vyžaduje nové schválení a kontrola ukáže změněný text. Potvrzená obnova celé zálohy přes produkční UI soubor schválení nezmění. Po restartu se obnovený, dříve schválený obsah exportuje bez nového schválení;
+  - plánovaná záloha: plán se uloží přes UI. Chybějící schválení nevytvoří zálohu, ohlásí se jednou (periodická kontrola ho neopakuje) a zobrazí upozornění. Po schválení vznikne záloha s pěti komponentami. Opakovaná kontrola před termínem nevytvoří úlohu ani soubor;
+  - kontrola na pozadí po startu vytvoří splatnou zálohu. Během obnovy se nespustí.
+- **`RadimHub.Backup.Tests` 12/12** včetně kontroly `IsDue`.
+- **Mutace.** Odebrání jen jedné ze dvou podmínek obnovy test nezachytí, protože ji kryje druhá podmínka před spuštěním úlohy. Těchto pět mutací test zachytil:
+  - poskytovatel ignoruje schválení;
+  - stránka nevysvětlí odmítnutí;
+  - periodická kontrola opakuje oznámení;
+  - kontrola běží během obnovy (obě podmínky);
+  - schválení obchází bránu.
+- **Regrese:** `--settings-xml-export` 12/12, `--settings-shell` 6/6, `--review-ui` 6/6. `--settings-ui` 5/5 se snímky, ve dvou ze tří samostatných běhů.
+- **Vizuální kontrola** v tmavém motivu při 100 %: čekající i schválený stav ruční zálohy a upozornění plánované zálohy. Oprava zdvojeného upozornění a zvýrazněný nadpis sekce. Snímky jsou v `artifacts/spb-07e/shots-e5/`. Oba motivy, DPI 125–200 % a minimální okno patří do E6.
+- **Známé nesouvisející přerušované selhání.** `--settings-ui`, test „restore compatibility…“ („Replace did not preview removal“). Pomocná metoda `Plan` čeká na text stavu, který je zobrazený už před novým náhledem, a může tak skončit dřív. `SettingsRestore` ani syntetický host obnovy E5 nemění. Dál se nezkoumalo.
+- **Nález pro E7.** Obnova XML nad katalogem v14 (modul se po aktualizaci ještě neotevřel a katalog nepřevedl) selže v preflightu (`XmlRestoreCatalogMarkerRequired`). Uživatel uvidí jen obecné „Obnovu nebylo možné zahájit“. Návrh: srozumitelná hláška s pokynem otevřít XML Feed Explorer, nebo převod před obnovou.
+- **Omezení.** Kontrola zobrazuje položky s technickými názvy polí, například `xml.catalog.data.feeds[0].name`. Hodnoty jsou čitelné, popisky polí zůstávají technické.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -2966,13 +3003,14 @@ Uživatelka provedla statické review změn `aad8f69`..`1ff941b`.
     - E3: produkční kompozice Shellu, startovní zotavení před editory, jedna brána pro všechny zapisovatele a aktivace migrace XML. Ověření je v části „Ověření E3“;
     - E4: produkční obnova přes `RecoveryLifecycle`, zmrazení modulů a ochrana konceptů, výsledky `RolledBack`, `Blocked`, `Deferred` a `Committed` a řízený restart. Ověření je v části „Ověření E4“.
     - N1 z doplňujícího review E2–E4: čekající změna workspace XML ani změna Image Converteru po náhledu se obnovou neztratí. Ověření je v části „Doplňující review E2–E4 a oprava N1“.
+    - E5: místní schválení volného textu XML v ruční záloze, uložení plánu, plánovač na pozadí a oznámení chybějícího schválení. Ověření je v části „Ověření E5“.
   - **Zbývá:**
-    - E5: místní schválení XML, uložení plánu, plánovač a oznámení;
-    - E6: rolování a DPI;
+    - E6: rolování a DPI, vizuální kontrola obou motivů včetně stránek E5;
     - E7: akceptace, skutečný restart produkčního EXE nad izolovanými daty, N2 (selhání spuštění nástupce po potvrzené obnově) a N3 (identita předchůdce s časem vytvoření procesu), build a předání.
-  - **Známé omezení do E5:** úplná ruční záloha s XML obsahujícím volný text selže, dokud chybí schválení.
+  - **Nález pro E7:** obnova XML nad nepřevedeným katalogem v14 končí obecnou hláškou (viz „Ověření E5“).
   - **Známá nesouvisející selhání:**
     - kontrast karty Rozcestníku v `--shell-ui` (viz „Ověření E4“);
+    - přerušované selhání `--settings-ui` „restore compatibility…“, závod pomocné metody testu (viz „Ověření E5“);
     - `--xml-feed-explorer-f1` 1/5, stejné i na `1ff941b` (viz oprava N1).
   - **Neověřeno:** start a restart produkčního EXE nad skutečnými daty (E7).
   - **Na jiném počítači** je potřeba nové sestavení.

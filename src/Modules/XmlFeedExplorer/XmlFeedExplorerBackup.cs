@@ -36,11 +36,18 @@ public static class XmlFeedExplorerBackup
     };
 
     public static BackupAdapter Create(string directory, string? reviewedFingerprint = null) =>
+        Create(directory, () => reviewedFingerprint);
+
+    /// <summary>
+    /// The export with a local approval that is read at every capture (SPB-07E.5), so an approval given or revoked later
+    /// applies to the next backup. Free text is exported only when the approved fingerprint matches the exact snapshot.
+    /// </summary>
+    public static BackupAdapter Create(string directory, Func<string?> reviewedFingerprint) =>
         BackupAdapter.Create<JsonObject>(BackupComponentIds.XmlFeedExplorer, 1, token =>
         {
             var snapshot = Prepare(directory, token);
             if (snapshot.Review.Text.Count != 0 &&
-                !snapshot.Review.Fingerprint.Equals(reviewedFingerprint, StringComparison.Ordinal))
+                !snapshot.Review.Fingerprint.Equals(reviewedFingerprint(), StringComparison.Ordinal))
                 throw new InvalidDataException("XmlBackupReviewRequired");
             return ValueTask.FromResult(JsonNode.Parse(snapshot.Bytes)!.AsObject());
         }, payload => XmlBackupValidation.Read(JsonSerializer.SerializeToElement(payload)));

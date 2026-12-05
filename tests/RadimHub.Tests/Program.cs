@@ -172,6 +172,7 @@ internal static class Program
                     XmlRestorePlanTests.RegisterComposition(Run);
                     int shots = Array.IndexOf(args, "--screenshots");
                     XmlRestorePlanTests.RegisterRestore(Run, Environment.ProcessPath!, shots >= 0 ? Path.GetFullPath(args[shots + 1]) : null);
+                    XmlRestorePlanTests.RegisterBackups(Run);
                 }
                 finally { context.ExitThread(); }
             }

@@ -1,0 +1,297 @@
+using System.Reflection;
+using Microsoft.Data.Sqlite;
+using RadimHub.Backup;
+using RadimHub.Contracts;
+using RadimHub.Core;
+using RadimHub.Integration;
+using RadimHub.Restore;
+using RadimHub.Shell;
+using RadimHub.Shell.UI;
+using RadimHub.XmlFeeds;
+using static XmlRestoreFixture;
+using FeedCatalog = RadimHub.XmlFeeds.FeedCatalog;
+
+/// <summary>
+/// SPB-07E.5: the local approval of the XML free text and the automatic backups of the production Shell over an isolated
+/// root. A backup with unapproved text is refused as a whole and says why; the approval binds the exact content, lives
+/// only on this computer and no backup or restore carries it. Runs on the UI thread.
+/// </summary>
+internal static partial class XmlRestorePlanTests
+{
+    internal static void RegisterBackups(Action<string, Action> run)
+    {
+        run("SPB-07E.5 a manual backup of all five components needs the local approval of the exact XML text", ManualApproval);
+        run("SPB-07E.5 the approval is not exported, survives a restore unchanged and a changed configuration needs a new one",
+            ApprovalIsLocal);
+        run("SPB-07E.5 a scheduled backup announces a missing approval once, creates nothing and runs after the approval",
+            ScheduledApproval);
+        run("SPB-07E.5 the background check creates a due backup after the start and never during a restore", BackgroundSchedule);
+    }
+
+    // A catalog with free text, as a user leaves it: a group and a feed with a local file source.
+    private static (FeedCatalog Catalog, Feed Feed) FreeText(Env env, HubPaths paths)
+    {
+        var catalog = new FeedCatalog(paths.ModuleDirectory(BackupComponentIds.XmlFeedExplorer));
+        string source = Path.Combine(env.Root, "approval.xml");
+        File.WriteAllText(source, "<feed/>");
+        catalog.SaveGroup(new(Id(1601), "Schvalovaná skupina"));
+        var feed = new Feed(Id(1602), "Schvalovaný feed", [new(Id(1603), SourceKind.File, source)], [Id(1601)]);
+        catalog.SaveFeed(feed);
+        SqliteConnection.ClearAllPools();
+        return (catalog, feed);
+    }
+
+    private static void ChangeFreeText((FeedCatalog Catalog, Feed Feed) seeded)
+    {
+        seeded.Catalog.SaveFeed(seeded.Feed with { Description = "Pozdější poznámka ke zdroji" });
+        SqliteConnection.ClearAllPools();
+    }
+
+    private static void ShowBackups(MainForm shell, int tab)
+    {
+        if (!Tree(shell).Any(control => control.Name == "SettingsWorkspace" && control.Visible))
+            typeof(MainForm).GetMethod("ShowSettings", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(shell, null);
+        Press(shell, "SettingsSection4");
+        Named<TabControl>(shell, "SettingsBackupTabs").SelectedIndex = tab;
+        Application.DoEvents();
+    }
+
+    private static string Text(Control shell, string name) => Named<Label>(shell, name).Text;
+
+    // Ruční záloha: write the backup and wait for the page to report the end.
+    private static string ManualBackup(MainForm shell, string destination)
+    {
+        Named<TextBox>(shell, "BackupLocal").Text = destination;
+        Application.DoEvents();
+        Press(shell, "BackupRun");
+        Pump(() => !Named<HubButton>(shell, "BackupCancel").Enabled && !Text(shell, "BackupStatus").EndsWith('…'),
+            "The manual backup did not finish: " + Text(shell, "BackupStatus"));
+        return Text(shell, "BackupStatus");
+    }
+
+    // Review the exact content and approve it, as the user does in the manual backup page.
+    private static void ReviewAndApprove(MainForm shell, string expectedText)
+    {
+        ShowBackups(shell, 0);
+        Press(shell, "XmlReview");
+        Pump(() => Named<HubButton>(shell, "XmlApprove").Enabled, "The review did not offer an approval: " + Text(shell, "XmlApprovalStatus"));
+        var review = Named<TextBox>(shell, "XmlReviewText");
+        Assert(review.Visible && review.Text.Contains(expectedText, StringComparison.Ordinal),
+            "The review does not show the text to approve: " + review.Text);
+        Press(shell, "XmlApprove");
+        Pump(() => Text(shell, "XmlApprovalStatus").StartsWith("Obsah byl schválen", StringComparison.Ordinal),
+            "The approval was not saved: " + Text(shell, "XmlApprovalStatus"));
+        Assert(!Named<HubButton>(shell, "XmlApprove").Enabled, "The same content can be approved twice.");
+    }
+
+    private static WorkInfo[] Finished(Composed c, string name) =>
+        c.Composition.Tasks.Snapshot.Where(task => task.Name == name && task.State != WorkState.Running).ToArray();
+
+    private static string ApprovalFile(HubPaths paths) => Path.Combine(paths.ShellDirectory, XmlBackupApprovalStore.FileName);
+
+    private static void ManualApproval()
+    {
+        using var env = new Env();
+        var paths = new HubPaths(env.Hub);
+        FreeText(env, paths);
+        using var c = new Composed(env);
+        string destination = Path.Combine(env.Root, "manual.json");
+        ShowBackups(c.Shell, 0);
+        Assert(Named<CheckBox>(c.Shell, "BackupComponentXmlFeedExplorer").Checked &&
+            Named<Label>(c.Shell, "XmlApprovalHeading").Visible && !Named<TextBox>(c.Shell, "XmlReviewText").Visible,
+            "The approval is not offered next to the selected XML component.");
+        Snap(c.Shell, "XmlApprovalStatus", "e5-manual-pending");
+
+        // Without an approval the whole backup is refused with the reason; nothing is silently left out.
+        string refused = ManualBackup(c.Shell, destination);
+        Assert(refused.StartsWith("Záloha nevznikla", StringComparison.Ordinal) && refused.Contains("schvalte", StringComparison.Ordinal) &&
+            !File.Exists(destination), "A backup with unapproved text was not refused clearly: " + refused);
+        Assert(Finished(c, "Ruční zálohování").Single() is { State: WorkState.Failed, Error: { } error } &&
+            error.StartsWith("Záloha nevznikla", StringComparison.Ordinal), "The status bar did not say why the backup failed.");
+
+        // The approval is refused while the shared gate is held exclusively and the stored approval stays missing.
+        using (new RestoreGate(RecoveryStartup.LocalRoot(c.Paths)) { ExclusiveWait = TimeSpan.FromSeconds(20) }.EnterExclusive())
+            Assert(Throws(() => c.Composition.XmlApproval.Approve(new string('A', 64))) is IOException && !File.Exists(ApprovalFile(c.Paths)),
+                "The approval was written during an exclusive phase.");
+        Assert(Throws(() => c.Composition.XmlApproval.Approve("not a fingerprint")) is ArgumentException, "An invalid fingerprint was approved.");
+
+        ReviewAndApprove(c.Shell, "Schvalovaný feed");
+        Snap(c.Shell, "XmlApprovalStatus", "e5-manual-approved");
+        Assert(File.Exists(ApprovalFile(c.Paths)), "The approval was not stored next to the Shell settings.");
+        string created = ManualBackup(c.Shell, destination);
+        Assert(created.StartsWith("Místní záloha byla ověřena", StringComparison.Ordinal), "The approved backup was not created: " + created);
+        var components = c.Composition.Registry.Backups;
+        var validated = new BackupEngine(components).Validate(File.ReadAllBytes(destination));
+        Assert(validated.Components.Select(item => item.Id).Order().SequenceEqual(HubComponents.Required.Order()),
+            "The backup does not hold all five components.");
+        Assert(File.ReadAllText(destination).Contains("Schvalovan", StringComparison.Ordinal), "The approved text is missing.");
+
+        // Without XML the section hides and a selective backup needs no approval.
+        Named<CheckBox>(c.Shell, "BackupComponentXmlFeedExplorer").Checked = false;
+        Application.DoEvents();
+        Assert(!Named<Label>(c.Shell, "XmlApprovalHeading").Visible && !Named<HubButton>(c.Shell, "XmlReview").Visible,
+            "The approval stays visible without XML.");
+        File.Delete(ApprovalFile(c.Paths));
+        string selective = Path.Combine(env.Root, "selective.json");
+        Assert(ManualBackup(c.Shell, selective).StartsWith("Místní záloha byla ověřena", StringComparison.Ordinal) &&
+            new BackupEngine(components).Validate(File.ReadAllBytes(selective)).Components.Count == 4,
+            "A selective backup without XML needed the approval.");
+    }
+
+    private static void ApprovalIsLocal()
+    {
+        using var env = new Env();
+        var paths = new HubPaths(env.Hub);
+        var catalog = FreeText(env, paths);
+        string backup;
+        byte[] approval;
+        using (var c = new Composed(env))
+        {
+            // The XML restore needs the migrated catalog (v15 with its marker), which the module creates when it opens.
+            c.Shell.OpenModule(BackupComponentIds.XmlFeedExplorer);
+            Pump(() => c.Composition.Tasks.IsQuiescent && Directory.Exists(c.Composition.MigrationDirectory) &&
+                Directory.GetFiles(c.Composition.MigrationDirectory, "*.db").Length == 1, "The production module did not migrate.");
+            ReviewAndApprove(c.Shell, "Schvalovaný feed");
+            approval = File.ReadAllBytes(ApprovalFile(c.Paths));
+            string fingerprint = c.Composition.XmlApproval.Approved()!;
+            backup = Path.Combine(env.Root, "full.json");
+            Assert(ManualBackup(c.Shell, backup).StartsWith("Místní záloha byla ověřena", StringComparison.Ordinal), "The backup was not created.");
+            string text = File.ReadAllText(backup);
+            Assert(!text.Contains(fingerprint, StringComparison.OrdinalIgnoreCase) &&
+                !text.Contains("xml-backup-approval", StringComparison.OrdinalIgnoreCase), "The local approval was exported.");
+
+            // Any change of the configuration needs a new approval; the old one does not cover the new content.
+            ChangeFreeText(catalog);
+            string changed = ManualBackup(c.Shell, Path.Combine(env.Root, "changed.json"));
+            Assert(changed.StartsWith("Záloha nevznikla", StringComparison.Ordinal), "A changed configuration used the old approval: " + changed);
+            Press(c.Shell, "XmlReview");
+            Pump(() => Named<HubButton>(c.Shell, "XmlApprove").Enabled, "The changed content was not offered for approval.");
+            Assert(Named<TextBox>(c.Shell, "XmlReviewText").Text.Contains("Pozdější poznámka", StringComparison.Ordinal),
+                "The review does not show the changed text.");
+
+            // A restore of the full backup commits and restarts; it neither carries nor writes the approval.
+            PreviewRestore(c.Shell, backup, RestoreMode.Replace);
+            ConfirmAndApply(c.Shell);
+            Pump(() => c.Shell.IsDisposed, () => "The Shell did not close for the restart: " + RestoreStatus(c.Shell) + " | " +
+                string.Join(" | ", c.Composition.Tasks.Snapshot.Select(task => $"{task.ModuleId}/{task.Name}/{task.State}/{task.Error}")));
+        }
+        Assert(File.ReadAllBytes(ApprovalFile(paths)).AsSpan().SequenceEqual(approval), "The restore changed the local approval.");
+        // The restored configuration is the approved content again, so the next start exports it without a new approval.
+        var next = ShellComposition.Start(paths, RozcestnikFile(env));
+        try
+        {
+            string again = Path.Combine(env.Root, "again.json");
+            Task.Run(() => new BackupEngine(next.Registry.Backups).ExportManualAsync(again)).GetAwaiter().GetResult();
+            Assert(File.Exists(again), "The restored, approved content was not exported.");
+        }
+        finally { next.Tasks.Dispose(); }
+    }
+
+    private static void ScheduledApproval()
+    {
+        using var env = new Env();
+        var paths = new HubPaths(env.Hub);
+        FreeText(env, paths);
+        using var c = new Composed(env);
+        string automatic = c.Composition.AutomaticBackupDirectory;
+        ShowBackups(c.Shell, 1);
+        Named<CheckBox>(c.Shell, "ScheduleEnabled").Checked = true;
+        Press(c.Shell, "ScheduleSave");
+        Assert(Text(c.Shell, "ScheduleStatus").StartsWith("Plán byl uložen", StringComparison.Ordinal) &&
+            c.Composition.ScheduleStore.Load().Preferences.Enabled, "The plan was not saved: " + Text(c.Shell, "ScheduleStatus"));
+
+        // Due, but the XML text is not approved: no backup, one clear failed task and a notice on the page.
+        Press(c.Shell, "ScheduleCheck");
+        Pump(() => Named<HubButton>(c.Shell, "ScheduleCheck").Enabled, "The check did not finish.");
+        Assert(Text(c.Shell, "ScheduleStatus").StartsWith("Automatická záloha nevznikla", StringComparison.Ordinal) &&
+            Text(c.Shell, "ScheduleApproval") == ShellBackupScheduler.NoticeText && Named<Label>(c.Shell, "ScheduleApproval").Visible,
+            "The missing approval was not announced on the page: " + Text(c.Shell, "ScheduleStatus"));
+        Snap(c.Shell, "ScheduleApproval", "e5-scheduled-pending");
+        Pump(() => Finished(c, ShellBackupScheduler.TaskName).Length == 1, "The status bar did not announce the missing approval.");
+        Assert(Finished(c, ShellBackupScheduler.TaskName).Single() is { State: WorkState.Failed, Error: ShellBackupScheduler.NoticeText } &&
+            (!Directory.Exists(automatic) || Directory.GetFiles(automatic, "radimhub-auto-*.json").Length == 0),
+            "A scheduled backup was created or the task does not say why.");
+
+        // A periodic check of the same content does not repeat the announcement.
+        var scheduler = c.Composition.Scheduler!;
+        var periodic = scheduler.CheckAsync(manual: false);
+        Pump(() => periodic.IsCompleted, "The periodic check did not finish.");
+        Assert(periodic.Result.Status == ScheduledCheckStatus.ApprovalRequired && Finished(c, ShellBackupScheduler.TaskName).Length == 1,
+            "The periodic check repeated the announcement.");
+
+        // After the approval the notice disappears and the due backup is created with all five components.
+        ReviewAndApprove(c.Shell, "Schvalovaný feed");
+        ShowBackups(c.Shell, 1);
+        Assert(!Named<Label>(c.Shell, "ScheduleApproval").Visible, "The notice stayed after the approval.");
+        Press(c.Shell, "ScheduleCheck");
+        Pump(() => Named<HubButton>(c.Shell, "ScheduleCheck").Enabled, "The check did not finish.");
+        Assert(Text(c.Shell, "ScheduleStatus") == "Automatická záloha byla ověřena.", "The due backup was not created: " + Text(c.Shell, "ScheduleStatus"));
+        string created = Directory.GetFiles(automatic, "radimhub-auto-*.json").Single();
+        Assert(new BackupEngine(c.Composition.Registry.Backups).Validate(File.ReadAllBytes(created)).Components.Count == 5,
+            "The automatic backup does not hold all five components.");
+        Assert(Finished(c, ShellBackupScheduler.TaskName).Count(task => task.State == WorkState.Completed) == 1,
+            "The created backup was not reported as a task.");
+        Snap(c.Shell, "ScheduleStatus", "e5-scheduled-created");
+
+        // Not due again: no task, no file.
+        Press(c.Shell, "ScheduleCheck");
+        Pump(() => Named<HubButton>(c.Shell, "ScheduleCheck").Enabled, "The check did not finish.");
+        Assert(Text(c.Shell, "ScheduleStatus") == "Termín automatické zálohy zatím nenastal." &&
+            Finished(c, ShellBackupScheduler.TaskName).Length == 2 && Directory.GetFiles(automatic, "radimhub-auto-*.json").Length == 1,
+            "A backup that was not due created a task or a file.");
+    }
+
+    private static void BackgroundSchedule()
+    {
+        using var env = new Env();
+        var paths = new HubPaths(env.Hub);
+        // A plan saved by a previous session; the catalog has no free text, so no approval is needed.
+        var seeding = ShellComposition.Start(paths, RozcestnikFile(env));
+        try { seeding.ScheduleStore.SaveLocal(seeding.ScheduleStore.Load(), new() { Enabled = true }); }
+        finally { seeding.Tasks.Dispose(); }
+        var first = ShellBackupScheduler.FirstCheck;
+        ShellBackupScheduler.FirstCheck = TimeSpan.FromMilliseconds(300);
+        try
+        {
+            using var c = new Composed(env);
+            string automatic = c.Composition.AutomaticBackupDirectory;
+            Pump(() => Finished(c, ShellBackupScheduler.TaskName).Any(task => task.State == WorkState.Completed),
+                "The background check did not create the due backup.");
+            Assert(Directory.GetFiles(automatic, "radimhub-auto-*.json").Length == 1, "The background backup is missing.");
+
+            // While the restore holds the lifecycle, no check starts and nothing is written.
+            var scheduler = c.Composition.Scheduler!;
+            File.Delete(Path.Combine(automatic, "automatic-state.json"));
+            typeof(RecoveryLifecycle).GetField("_operating", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(c.Composition.Lifecycle, true);
+            try
+            {
+                var check = scheduler.CheckAsync(manual: false);
+                Pump(() => check.IsCompleted, "The check did not finish.");
+                Assert(check.Result.Status == ScheduledCheckStatus.Unavailable && Directory.GetFiles(automatic, "radimhub-auto-*.json").Length == 1,
+                    "A backup started during a restore.");
+            }
+            finally
+            {
+                typeof(RecoveryLifecycle).GetField("_operating", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(c.Composition.Lifecycle, false);
+            }
+        }
+        finally { ShellBackupScheduler.FirstCheck = first; }
+    }
+
+    private static void Pump(Func<bool> condition, Func<string> diagnostic)
+    {
+        try { Pump(condition, "pending"); }
+        catch (TimeoutException) { throw new TimeoutException(diagnostic()); }
+    }
+
+    // A page of the production Shell for the visual check of its approval and schedule messages.
+    private static void Snap(MainForm shell, string label, string name)
+    {
+        if (_restoreShots is null) return;
+        Directory.CreateDirectory(_restoreShots);
+        var target = Named<Label>(shell, label);
+        for (Control? parent = target.Parent; parent is not null; parent = parent.Parent)
+            if (parent is ScrollableControl { AutoScroll: true } scroll) { scroll.ScrollControlIntoView(target); break; }
+        ShellUiTests.Capture(shell, Path.Combine(_restoreShots, name + ".png"));
+    }
+}

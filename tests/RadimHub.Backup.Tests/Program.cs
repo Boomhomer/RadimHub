@@ -215,12 +215,16 @@ internal static class Program
         string local = Path.Combine(root, "auto");
         var scheduler = new AutomaticBackups(engine, local);
         Equal(ScheduledBackupStatus.Disabled, (await scheduler.RunIfDueAsync(new())).Status);
+        // The read-only due check (SPB-07E.5) agrees with the run and creates nothing.
+        Check(!scheduler.IsDue(new()) && scheduler.IsDue(Enabled));
         Check(!Directory.Exists(local) && source.Reads == 0);
         Equal(TimeSpan.FromDays(1), Enabled.Cadence);
         Equal(ScheduledBackupStatus.Created, (await scheduler.RunIfDueAsync(Enabled)).Status);
         time.Now += TimeSpan.FromHours(23);
+        Check(!scheduler.IsDue(Enabled));
         Equal(ScheduledBackupStatus.NotDue, (await new AutomaticBackups(engine, local).RunIfDueAsync(Enabled)).Status);
         time.Now = Start.AddDays(7);
+        Check(scheduler.IsDue(Enabled) && source.Reads == 1);
         Equal(ScheduledBackupStatus.Created, (await new AutomaticBackups(engine, local).RunIfDueAsync(Enabled)).Status);
         Equal(ScheduledBackupStatus.NotDue, (await scheduler.RunIfDueAsync(Enabled)).Status);
         Equal(2, source.Reads);

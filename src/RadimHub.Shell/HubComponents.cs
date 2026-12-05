@@ -21,12 +21,14 @@ internal static class HubComponents
          BackupComponentIds.Kalendar];
 
     /// <param name="rozcestnikFile">Null uses the original location and mutex of Rozcestník; tests pass an isolated file.</param>
-    public static IComponentDataProvider[] Providers(HubPaths paths, string? rozcestnikFile = null) =>
+    /// <param name="xmlApproval">The local approval of the XML free text, read at every capture; null approves nothing.</param>
+    public static IComponentDataProvider[] Providers(HubPaths paths, string? rozcestnikFile = null, Func<string?>? xmlApproval = null) =>
     [
         new ShellComponentProvider(paths),
         new RozcestnikComponentProvider(rozcestnikFile),
         new ImageConverterComponentProvider(paths.ModuleDirectory(BackupComponentIds.ImageConverter)),
-        new XmlFeedExplorerComponentProvider(paths.ModuleDirectory(BackupComponentIds.XmlFeedExplorer), ProtectedRoots(paths, rozcestnikFile)),
+        new XmlFeedExplorerComponentProvider(paths.ModuleDirectory(BackupComponentIds.XmlFeedExplorer), ProtectedRoots(paths, rozcestnikFile),
+            xmlApproval ?? (() => null)),
         new KalendarComponentProvider(paths.ModuleDirectory(BackupComponentIds.Kalendar))
     ];
 
@@ -69,16 +71,17 @@ internal sealed class ImageConverterComponentProvider(string directory) : ICompo
 
 /// <summary>
 /// XML Feed Explorer (SPB-07D.5.4): the portable backup, the component planner and its catalog and workspace targets, with
-/// every local store of RadimHub protected from restored source paths. The backup carries no reviewed fingerprint: while
-/// the catalog holds free text, its export fails with <c>XmlBackupReviewRequired</c> until a local approval exists (SPB-07E).
+/// every local store of RadimHub protected from restored source paths. While the catalog holds free text, its export
+/// fails with <c>XmlBackupReviewRequired</c> unless the local approval names the exact snapshot (SPB-07E.5).
 /// </summary>
-internal sealed class XmlFeedExplorerComponentProvider(string directory, string[] protectedRoots) : IComponentDataProvider
+internal sealed class XmlFeedExplorerComponentProvider(string directory, string[] protectedRoots, Func<string?> approved)
+    : IComponentDataProvider
 {
     public string ComponentId => BackupComponentIds.XmlFeedExplorer;
 
     public void Register(ComponentData registration)
     {
-        registration.AddBackup(XmlFeedExplorerBackup.Create(directory));
+        registration.AddBackup(XmlFeedExplorerBackup.Create(directory, approved));
         var (planner, targets) = XmlFeedExplorerRestore.Component(directory, protectedRoots);
         registration.AddRestorePlanner(planner);
         foreach (var target in targets) registration.AddRestore(target);
