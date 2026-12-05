@@ -3109,13 +3109,19 @@ Nezávislé review proti `main` (`63c2e67..ca21875`) skončilo verdiktem GO s po
 
 ## Stav předání
 
-- **SPB-09 rozpracováno: A–D implementováno a cíleně ověřeno, E–G zbývá.**
-  - A: chyba evidence automatických záloh (`AutomaticBackups.IsUnreadableRecord`), konkrétní upozornění bez přepisu evidence a plánovač, který dokončí každou kontrolu.
-  - B: `RecoveryRootPermissionsException` a hlášení, které odliší zkopírovanou složku Recovery od nedokončené obnovy.
-  - C: přehled velikostí na stránce Úložiště, jen čtení metadat bez brány.
-  - D: licenční podklady SQLite, SQLitePCLRaw, Microsoft.Data.Sqlite a SharpZipLib v `src/RadimHub.XmlFeeds/ThirdPartyNotices`.
-  - Testy (nově): `Backup.Tests` 13/13, `--settings-composition` výběr SPB-09, E3 a E5 13/13, `--settings-published` 7/7 nad kandidátem `artifacts/spb-09/candidate`.
-  - Zbývá dokumentace E, doplňující review F a závěrečný přehled G.
+- **SPB-09 je dokončená a připravená ke společnému review a uživatelské akceptaci.** Vypořádání nálezů, doplňující review a důkazy jsou v kap. 13 [RH-050_QUALIFICATION.md](RH-050_QUALIFICATION.md).
+  - **Hotovo:**
+    - A (P2-1): chyba evidence automatických záloh (`AutomaticBackups.IsUnreadableRecord`), konkrétní upozornění bez přepisu evidence a plánovač, který dokončí každou kontrolu;
+    - B (P2-2): `RecoveryRootPermissionsException` a hlášení, které odliší zkopírovanou složku Recovery od nedokončené obnovy;
+    - C (P2-3): přehled velikostí na stránce Úložiště, jen čtení metadat bez brány;
+    - D (P2-4): licenční podklady SQLite, SQLitePCLRaw, Microsoft.Data.Sqlite a SharpZipLib v `src/RadimHub.XmlFeeds/ThirdPartyNotices`;
+    - E: [RECOVERY_OPERATIONS.md](RECOVERY_OPERATIONS.md) (Blocked, Deferred, kopie datové složky, nečitelná evidence, ruční úklid, migrace v15), závislosti v [ARCHITECTURE.md](ARCHITECTURE.md) a kvalifikační dokument;
+    - F: doplňující review obnovy XML bez nálezu P0–P2, tři pozorování P3 bez opravy.
+  - **Testy (nově naměřené):** Release build se zamčenými závislostmi bez chyb, `Backup.Tests` 13/13, `--settings-composition` výběr E3, E5 a SPB-09 13/13, `--settings-published` 7/7 nad kandidátem `artifacts/spb-09/candidate` a vizuální kontrola nových stavů. Úplná regrese a ostatní výsledky SPB-08 jsou převzaté, protože jejich kód se nezměnil.
+  - **Beze změny:** verze komponent, `CHANGELOG.md`, `main`, `artifacts/current` a `docs/roadmap-v3`.
+  - **Známá nesouvisející selhání:** stejná jako v SPB-08 (F2, F3, F31, ImageBatch C3, přerušovaně F6).
+  - **Na jiném počítači** je potřeba nové sestavení. Kandidát a důkazy jsou jen v `artifacts/spb-09/`.
+  - **Doporučený další krok:** společné review bloku SPB-09, uživatelská akceptace, schválení verzí a changelogů, finální sestavení a merge.
 
 - **SPB-08 je dokončená a připravená k nezávislému review proti `main`.** Podklad je v [RH-050_QUALIFICATION.md](RH-050_QUALIFICATION.md), shrnutí v části „Kontrola nezbytnosti a výsledky SPB-08“.
   - **Hotovo:**

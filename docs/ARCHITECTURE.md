@@ -6,19 +6,40 @@ a přes TaskService sleduje průběh, zrušení a dokončení. ImageProcessing v
 Magick.NET-Q8-x64 15.1.0 a načítá samostatnou nativní DLL. Konkrétní win-x64
 balení popisuje [E2](IMAGE_CONVERTER_PHASE_E2.md).
 
-Shell → Core a Contracts; Shell explicitně registruje projekty modulů.
-Core → Contracts. Moduly → Contracts; schválená úzká výjimka ve fázi B:
-Image Converter → také RadimHub.ImageProcessing. Moduly s adaptéry RH-050 (Kalendář, Rozcestník) smějí odkazovat
-na Storage, Backup a Restore, nikoli na Core či Integration. Moduly neznají Shell ani jiný modul.
-ImageProcessing je samostatná net10.0 knihovna bez WinForms a bez závislosti
-na Contracts/Core/Shellu/modulech. Podrobnosti: [obrazový engine](IMAGE_PROCESSING_ARCHITECTURE.md).
+## Projektové závislosti (stav po RH-050)
 
-XML Feed Explorer používá Contracts, Controls a XmlFeeds. XmlFeeds používá
-XmlProcessing a spouští izolovaný XmlWorker přes schválený WorkerClient.
-Shell zahrne do výstupu worker s vlastním běhovým prostředím win-x64 přes
-sestavovací referenci. Pro host i worker se použije tentýž projekt XmlProcessing.
-Modul inicializuje katalog a plánovač při prvním zobrazení přes TaskService a
-čeká na StopAsync ve svém ShutdownAsync.
+Tabulka odpovídá skutečným `ProjectReference` v `src/`.
+
+| Projekt | Odkazuje na |
+|---|---|
+| Shell | Contracts, Controls, Core, Profiles, Backup, Restore, Integration, ImageDownloading, moduly Rozcestník, Image Converter, XML Feed Explorer a Kalendář. XmlWorker jen jako sestavovací reference bez assembly. |
+| Integration | Core, Profiles, Restore |
+| Core | Contracts, Storage |
+| Restore | Storage, Backup |
+| Backup | Storage |
+| Profiles | Storage |
+| Storage, Contracts, Controls, FileNaming, ImageProcessing, XmlProcessing | žádné projekty RadimHubu |
+| Image Converter | Contracts, Controls, ImageProcessing, Storage, Profiles, Restore |
+| XML Feed Explorer | Contracts, Controls, XmlFeeds, ImageDownloading, Backup, Restore |
+| Kalendář | Contracts, Controls, Storage, Backup, Restore |
+| Rozcestník | Contracts, Controls, Storage, Backup, Restore |
+| XmlFeeds | XmlProcessing |
+| ImageDownloading | ImageProcessing, FileNaming |
+| XmlWorker | XmlProcessing |
+
+Pravidla hranic:
+
+- Moduly neodkazují na Shell, Core, Integration ani na jiný modul.
+- Sdílené knihovny RH-050 (Storage, Profiles, Backup, Restore) jsou bez WinForms a moduly je smějí používat přímo. Integration skládá životní cyklus obnovy a smí ji používat jen Shell.
+- Restore odkazuje na Backup kvůli formátu zálohy. Backup Restore nezná.
+- ImageProcessing je samostatná net10.0 knihovna bez WinForms a bez závislosti na Contracts, Core, Shellu a modulech. Podrobnosti: [obrazový engine](IMAGE_PROCESSING_ARCHITECTURE.md).
+- Image Converter volá Magick.NET-Q8-x64 15.1.0 přes ImageProcessing, XML Feed Explorer stahuje obrázky přes ImageDownloading.
+
+XML Feed Explorer používá XmlFeeds. XmlFeeds používá XmlProcessing a spouští izolovaný XmlWorker přes schválený
+WorkerClient. Shell zahrne do výstupu worker s vlastním běhovým prostředím win-x64 přes sestavovací referenci. Pro host
+i worker se použije tentýž projekt XmlProcessing. Modul inicializuje katalog a plánovač při prvním zobrazení přes
+TaskService a čeká na StopAsync ve svém ShutdownAsync. Zápisy všech modulů v produkčním Shellu procházejí sdílenou
+branou obnovy (`RecoveryLifecycle.EnterWriter`). Provozní postupy obnovy popisuje [RECOVERY_OPERATIONS.md](RECOVERY_OPERATIONS.md).
 
 Kalendář používá Contracts, Controls, zdrojově sdílené VisualIdentity a úzké knihovny
 bez WinForms Storage, Backup a Restore (bezpečné úložiště, záloha a obnova RH-050).
@@ -27,6 +48,8 @@ s bezpečným úložištěm a nezávisí na WinForms. UI (`UI/`) nad nimi drží
 editor zápisu. `ShutdownAsync` uloží rozepsaný text, nebo nabídne jeho kopii
 a skončí bez výjimky až po odpovědi uživatele. Podrobnosti: [Kalendář](KALENDAR.md).
 [Integrace F1](XML_FEED_EXPLORER_PHASE_F1.md)
+
+## Moduly a životní cyklus
 
 IModule poskytuje ModuleInfo (ID, název, popis, textová ikona, verze a API),
 UserControl Screen, Initialize(ModuleContext), ApplyTheme, ShutdownAsync a Dispose.

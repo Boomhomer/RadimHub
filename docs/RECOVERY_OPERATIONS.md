@@ -1,0 +1,90 @@
+# Provozní postupy obnovy a záloh RadimHubu
+
+Dokument je určený uživatelům a správcům RadimHubu. Popisuje bezpečné postupy pro stavy, které RadimHub nevyřeší sám. Platí od vydání RH-050 (Settings, Profiles & Backup).
+
+## Kde jsou data
+
+Výchozí datová složka je `%LOCALAPPDATA%\RadimHub`.
+
+| Složka nebo soubor | Obsah |
+|---|---|
+| `Shell`, `Modules\<modul>` | Nastavení a data modulů. Katalog XML je `Modules\XmlFeedExplorer\library\feed.db`. |
+| `Backups\Automatic` | Automatické zálohy `radimhub-auto-*.json` a jejich evidence `automatic-state.json`. |
+| `Recovery` | Soukromá složka obnovy: rozpracovaná obnova (`pending`, `active`), přípravy (`staging-*`), dokončené body návratu (`completed-*`) a ochranné kopie migrace katalogu (`catalog-migration`). |
+
+Složka `Recovery` smí mít oprávnění jen pro aktuálního uživatele a SYSTEM. RadimHub tato oprávnění sám nepřepisuje.
+
+Pro přenos dat mezi počítači nebo instalacemi používejte zálohu a obnovu RadimHubu: Nastavení › Zálohování › Ruční záloha a na cílové instalaci Nastavení › Zálohování › Obnova. Kopírování datové složky je jen záložní postup, viz níže.
+
+## Stav Deferred: zotavení je dočasně nedostupné
+
+**Hlášení:** „Zotavení přerušené obnovy je dočasně nedostupné, protože některé úložiště používá jiný program.“ RadimHub neotevře žádné editory a nic nezapíše.
+
+Postup:
+
+1. Zavřete všechna okna RadimHubu, i v jiných relacích Windows téhož uživatele.
+2. Zavřete programy, které mohou mít otevřené soubory z datové složky. Typicky jde o prohlížeče databází SQLite, synchronizační klienty, zálohovací nástroje nebo náhled v Průzkumníku.
+3. Spusťte RadimHub znovu. Zotavení proběhne automaticky.
+4. Pokud stav trvá i po restartu Windows, postupujte jako u stavu Blocked.
+
+## Stav Blocked: obnovu nelze bezpečně dokončit
+
+**Hlášení:** „Blocked · při startu se nepodařilo bezpečně dokončit přerušenou obnovu dat…“. Stejný stav nastane i za běhu, když selže návrat po neúspěšné obnově. RadimHub pak zablokuje všechny zápisy, neotevře editory a ponechá evidenci obnovy beze změny. Data se v tomto stavu nemění.
+
+Postup:
+
+1. Nic ve složce `Recovery` nemažte, nepřesouvejte ani nepřejmenovávejte. Totéž platí pro data modulů.
+2. Zavřete RadimHub a pořiďte kopii celé datové složky do jiného umístění. Kopie slouží k analýze a jako pojistka. Obsahuje soukromá data.
+3. Obraťte se na správce RadimHubu. Popis operace je v `Recovery\pending\journal.json`: identita operace, dotčená úložiště, cesty a revize, bez obsahu dat. Soubory `original-*.bin` vedle něj obsahují úplné kopie původních úložišť.
+4. Správce porovná živá úložiště s revizemi v žurnálu a s ochrannými kopiemi a rozhodne o ručním vyřešení. RadimHub zatím nemá nástroj pro odblokování. Stav Blocked záměrně neřeší přepsáním dat, která nelze prokazatelně přiřadit.
+
+## Zkopírovaná datová složka nebo obnova z externí zálohy
+
+**Hlášení:** „RadimHub se nespustil, protože složka obnovy Recovery nemá soukromá oprávnění…“. Typicky po zkopírování datové složky na nový počítač nebo po obnově z Historie souborů. Zkopírované soubory dědí oprávnění nadřazené složky. Nejde o nedokončenou obnovu a RadimHub data nezměnil.
+
+Hlášení samo rozliší dva případy:
+
+- **Složka neobsahuje žádnou nedokončenou obnovu.** Zavřete RadimHub a složku `Recovery` přejmenujte, například na `Recovery-kopie`. Po spuštění RadimHub vytvoří novou složku se správnými oprávněními. Přejmenovanou složku nemažte, dokud neověříte data. Může obsahovat dokončené body návratu a ochranné kopie katalogu se soukromými daty. Později ji můžete odstranit jako celek.
+- **Složka obsahuje evidenci nedokončené obnovy** (`pending`, `active` nebo `staging-*`). Složku neměňte. Kopie byla pořízena během obnovy. Spusťte RadimHub na původním počítači, nechte zotavení dokončit a data přeneste zálohou RadimHubu. Pokud původní instalace už neexistuje, postupujte jako u stavu Blocked.
+
+Pokud hlášení uvádí, že složku obnovy nelze bezpečně použít (například není na místním disku NTFS nebo je přesměrovaná), přesuňte datovou složku na místní pevný disk NTFS bez symbolických odkazů a junction.
+
+Katalog XML, který vytvořila obnova do instalace bez katalogu, má stejně jako složka `Recovery` oprávnění jen pro vlastníka a SYSTEM. Nástroje, které při kopírování zachovávají oprávnění (například `robocopy /SEC`), přenesou i tato oprávnění. Pod jiným uživatelským účtem pak katalog nepůjde otevřít. Přenos zálohou RadimHubu toto omezení nemá.
+
+## Nečitelná evidence automatických záloh
+
+**Hlášení:** „Automatické zálohy se nevytvářejí: evidenci automatických záloh (automatic-state.json ve složce Backups\Automatic) nelze přečíst…“. Zobrazuje se ve stavovém řádku a v Nastavení › Zálohování › Automatické zálohy. Evidence je prázdná, poškozená, nebo ji zapsala novější verze RadimHubu.
+
+RadimHub evidenci nepřepíše ani nesmaže a existující zálohy zůstanou. Postup:
+
+1. Soubor `automatic-state.json` přesuňte mimo složku `Backups\Automatic`.
+2. V Nastavení › Zálohování › Automatické zálohy použijte Zkontrolovat termín. RadimHub vytvoří novou zálohu a novou evidenci.
+3. Dřívější automatické zálohy zůstanou ve složce jako běžné soubory. Automatické mazání podle počtu uchovávaných záloh se na ně nevztahuje. Lze je použít k obnově a odstranit ručně.
+
+## Velikost a ruční úklid ochranných kopií
+
+Nastavení › Úložiště ukazuje velikost dokončených bodů návratu, ochranných kopií migrace katalogu a automatických záloh. Přehled jen čte velikosti souborů. Nezamyká úložiště, nepřerušuje probíhající obnovu a nenásleduje přesměrované cesty.
+
+RadimHub body návratu ani migrační kopie sám nemaže. Každá obnova ponechá ve složce `Recovery\completed-<id>` úplné kopie původních úložišť včetně katalogu XML. Ten může mít jednotky GB. Kopie obsahují i data, která jste mezitím smazali.
+
+Bezpečný ruční úklid:
+
+1. Zavřete RadimHub.
+2. Ve složce `Recovery` smažte jen celé starší složky `completed-*`. Tím zanikne jen možnost ručního návratu k jejich stavu.
+3. Ve složce `Recovery\catalog-migration` můžete smazat starší soubory `*.db`, pokud se ke starší verzi RadimHubu nebudete vracet. Viz další oddíl.
+4. Nikdy nemažte `pending`, `active`, složky `staging-*`, soubor `restore.lock` ani ostatní obsah složky `Recovery`. Přehled na stránce Úložiště je uvádí jako obsah, který nemazat. Nedokončená nebo nejednoznačná evidence není běžný soubor k odstranění.
+5. Počet automatických záloh omezuje nastavení Počet uchovávaných automatických záloh. Ruční a připnuté zálohy se nemažou.
+
+Automatická retence a správa ochranných kopií v aplikaci jsou evidované jako budoucí rozšíření.
+
+## Jednosměrná migrace katalogu XML v14 → v15
+
+RH-050 při prvním otevření XML Feed Exploreru převede katalog `feed.db` ze schématu 14 na schéma 15. Migrace probíhá pod branou zápisů a nemění obsah katalogu. Před ní RadimHub vytvoří a ověří ochrannou kopii stavu v14 v `Recovery\catalog-migration`.
+
+- Migrace je jednosměrná. Starší verze RadimHubu katalog v15 odmítnou otevřít.
+- Ochranná kopie zůstává pro ruční návrat ke stavu před migrací. Změny katalogu provedené po migraci v ní nejsou. Návrat ke starší verzi není podporovaný postup a provádí se jen s asistencí správce.
+- Obnova XML ze zálohy vyžaduje katalog v15. Katalog v14 obnova odmítne s návodem nejdříve otevřít XML Feed Explorer.
+
+Návrh textu do poznámek k vydání:
+
+> **XML Feed Explorer – jednosměrná migrace katalogu.** Při prvním otevření modulu se katalog převede na novou verzi schématu (v15). Před převodem RadimHub uloží ověřenou ochrannou kopii do `%LOCALAPPDATA%\RadimHub\Recovery\catalog-migration`. Starší verze RadimHubu převedený katalog neotevřou. Před aktualizací doporučujeme vytvořit ruční zálohu RadimHubu.

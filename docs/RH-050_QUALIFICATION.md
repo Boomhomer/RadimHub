@@ -1,4 +1,6 @@
-# RH-050 – závěrečná kvalifikace (SPB-08)
+# RH-050 – závěrečná kvalifikace (SPB-08, SPB-09)
+
+> **Aktualizace SPB-09.** Závěrečné review na `ca21875` skončilo verdiktem GO s podmínkami bez P0 a P1. Vypořádání nálezů, doplňující review a nové důkazy jsou v kap. 13. Kapitoly 7, 8, 9 a 11 odpovídají stavu po SPB-09. Ostatní kapitoly popisují měření SPB-08 a platí dál.
 
 Podklad pro nezávislé review větve `feature/settings-profiles-backup` proti `main` (`origin/main` = `63c2e67`). Shrnuje akceptační kritéria RH-050, důkazy, úplnou regresi, provozní kvalifikaci, nálezy, omezení, distribučního kandidáta, návrh verzí a doporučení.
 
@@ -175,7 +177,8 @@ Externí testy zapisovaly jen do vlastní podsložky `radimhub-spb08-<guid>` v `
 - **Požadavek na runtime.** `Microsoft.NETCore.App` a `Microsoft.WindowsDesktop.App` 10.0.0 nebo vyšší, x64. Stejný model jako dosavadní distribuce ([IMAGE_PROCESSING_DISTRIBUTION.md](IMAGE_PROCESSING_DISTRIBUTION.md)).
 - **Přenositelnost.** Kandidát běží ze složky bez instalace. Data leží v `%LOCALAPPDATA%\RadimHub` a v testech byla přesměrovaná na izolovaný kořen. Skutečné publikované EXE ověřil `--settings-published` 5/5 a průchody z kap. 3.4.
 - **Závislosti třetích stran.** Magick.NET 15.1.0 (úplné podklady v `ThirdPartyNotices/`), Microsoft.Data.Sqlite 10.0.15 (MIT), SQLitePCLRaw 2.1.13 (Apache-2.0) s nativním `e_sqlite3` (public domain), SharpZipLib 1.4.2 (MIT). Větev nepřidává žádný nový balíček.
-- **Nález L1 (existuje už v `main`).** `ThirdPartyNotices` pokrývá jen Magick.NET. Chybí upozornění pro Microsoft.Data.Sqlite, SQLitePCLRaw, SQLite a SharpZipLib. Doplnění je podmínkou distribuce mimo vývojový tým, ne merge.
+- **Nález L1 (P2-4) je vyřešený v SPB-09.** `ThirdPartyNotices` kromě Magick.NET obsahuje skutečné texty pro Microsoft.Data.Sqlite, SQLitePCLRaw, SQLite a SharpZipLib (kap. 13.4).
+- **Kandidát SPB-09.** Stejný příkaz bez symbolů (`-p:DebugSymbols=false -p:DebugType=None`) z kódu `cb5d9d0` do `artifacts/spb-09/candidate`. 235 souborů, 116 MiB. Proti kandidátu SPB-08 přibylo jen 6 licenčních souborů, zámkové soubory se nezměnily. SHA-256: `RadimHub.Shell.exe` `5df59a8c…72149`, `RadimHub.Shell.dll` `0646fc96…b33f`, `XmlWorker/RadimHub.XmlWorker.exe` `6c12332f…38f1`.
 - **Lokální testovací sestavení.** `artifacts/current/` zůstalo podle zadání beze změny.
 
 ## 8. Návrh verzí a changelogů (ke schválení)
@@ -184,14 +187,14 @@ Verze se nezměnily. Jde o návrh podle pravidel AGENTS.md a skutečného diffu 
 
 | Komponenta | Nyní | Návrh | Odůvodnění |
 |---|---|---|---|
-| Shell | 0.4.0 | **0.5.0** | Centrální Nastavení, zálohy, obnova, startovní zotavení a řízený restart |
+| Shell | 0.4.0 | **0.5.0** | Centrální Nastavení, zálohy, obnova, startovní zotavení a řízený restart. SPB-09: upozornění na nečitelnou evidenci automatických záloh, rozlišené hlášení oprávnění složky Recovery a přehled velikostí na stránce Úložiště |
 | RadimHub.Core | 0.1.0 | **0.2.0** | `ShellSettingsStore` nad Storage s bránou zapisovatelů, rozšíření `TaskService`. Nový volitelný parametr konstruktoru mění binární signaturu |
 | RadimHub.Controls | 0.1.0 | **0.1.1** | Oprava značky výběru `FluentComboBox` |
 | Rozcestník | 1.13.0 | **1.14.0** | Záloha, obnova, zakrytí citlivých cílů, neúplné odkazy, brána |
 | Image Converter | 0.4.1 | **0.5.0** | Pracovní profily, migrace nastavení, záloha a obnova |
 | Kalendář | 0.2.0 | **0.3.0** | Záloha, obnova a bezpečné úložiště |
 | XML Feed Explorer | 0.5.0 | **0.6.0** | Záloha a obnova konfigurace, místní schválení, fáze otevírání, zrušení |
-| RadimHub.XmlFeeds | 0.3.0 | **0.4.0**, ke zvážení 1.0.0 | Katalog v15 s jednosměrnou migrací. Starší vydání ho odmítne bez zápisu. Nekompatibilita dat by podle AGENTS.md mohla odůvodnit `MAJOR` |
+| RadimHub.XmlFeeds | 0.3.0 | **0.4.0**, ke zvážení 1.0.0 | Katalog v15 s jednosměrnou migrací. Starší vydání ho odmítne bez zápisu. Nekompatibilita dat by podle AGENTS.md mohla odůvodnit `MAJOR`. SPB-09 přidává licenční podklady SQLite a SharpZipLib |
 | Storage, Profiles, Backup, Restore, Integration | bez `<Version>` (1.0.0) | doplnit `<Version>` | Nové knihovny. Návrh je 1.0.0 beze změny zámkových souborů. Varianta 0.1.0 by sjednotila řadu s Core a vyžádala obnovu `packages.lock.json` |
 | Contracts, XmlProcessing, XmlWorker, ImageProcessing, FileNaming, ImageDownloading | — | beze změny | Bez změn proti `main` |
 
@@ -202,7 +205,8 @@ Verze se nezměnily. Jde o návrh podle pravidel AGENTS.md a skutečného diffu 
 - **Image Converter 0.5.0.** Pojmenované pracovní profily s výchozím a posledním profilem, centrální správou a explicitním uložením. Migrace dosavadního nastavení. Záloha a obnova.
 - **Kalendář 0.3.0.** Záloha a obnova poznámek se zachováním ID a pořadí. Ochrana před zastaralým zápisem.
 - **XML Feed Explorer 0.6.0.** Logická záloha a obnova konfigurace bez přenosu místních důkazů a oprávnění. Místní schválení volného textu. Fáze otevírání katalogu a bezpečné zrušení.
-- **RadimHub.XmlFeeds 0.4.0.** Katalog v15 se značkou revize, migrace s ověřenou ochrannou kopií, transakční obnova a rollback.
+- **RadimHub.XmlFeeds 0.4.0.** Katalog v15 se značkou revize, migrace s ověřenou ochrannou kopií, transakční obnova a rollback. Licenční upozornění SQLite, SQLitePCLRaw, Microsoft.Data.Sqlite a SharpZipLib.
+- **Poznámka k vydání o jednosměrné migraci v14 → v15.** Text je připravený v [RECOVERY_OPERATIONS.md](RECOVERY_OPERATIONS.md#jednosměrná-migrace-katalogu-xml-v14--v15). Uvádí jednosměrnost, odmítnutí katalogu staršími verzemi a umístění ochranné kopie v `Recovery\catalog-migration`.
 - **Core 0.2.0, Controls 0.1.1 a nové knihovny.** Nemají `CHANGELOG.md`. Návrh je založit ho při prvním schváleném vydání.
 
 ## 9. Zbývající omezení a technický dluh
@@ -211,10 +215,14 @@ Verze se nezměnily. Jde o návrh podle pravidel AGENTS.md a skutečného diffu 
 - **Nekooperující zápis.** Viz kap. 6.
 - **Více relací Windows.** Rozcestník a jediná instance chrání provoz ve stejné relaci. Souběh dvou relací nad týmiž daty zůstává mimo podporovaný provoz.
 - **Délka migrace velkého katalogu.** Na HDD až minuty pod globální bránou zapisovatelů. Zápis kopie nejde přerušit.
-- **Licenční upozornění L1.** Kap. 7.
+- **Licenční upozornění L1.** Vyřešeno v SPB-09 (kap. 13.4).
+- **Ochranné kopie bez retence.** Body návratu a migrační kopie RadimHub sám nemaže. Stránka Úložiště ukazuje jejich velikost a [RECOVERY_OPERATIONS.md](RECOVERY_OPERATIONS.md) popisuje ruční úklid. Správa a retence jsou budoucí rozšíření.
+- **Ruční řešení stavu Blocked.** RadimHub nemá nástroj pro odblokování. Postup se správcem je v [RECOVERY_OPERATIONS.md](RECOVERY_OPERATIONS.md).
 - **Testový dluh.**
   - ImageBatch C3 potřebuje vlákno STA v harnessu.
   - Průchody F2, F3 a F31 odpovídají UI před přepracováním v `main` (J4). F6 má přerušovaně časování kroku rozsahu (J3).
+  - Upravený krok rozložení F1 (č. 6) přijímá posun navigace do zobrazení. Kritérium je slabší než původní požadavek, aby se celá navigace vešla bez posunu. Že navigace XML při minimální velikosti okna vyžaduje posun, je UX rozhodnutí k vědomému přijetí při akceptaci.
+  - Podle zadání SPB-09 se tyto průchody ani harness nepřepracovávají.
   - Codexův souběžný spouštěč vytváří časové chyby. Regresní sady UI je třeba pouštět postupně.
 - **Převzatá omezení.** „Známá omezení“ C1–C3, D3.4–D3.6 a „Omezení po D4.7“ zůstávají v platnosti, pokud je pozdější etapy výslovně neuzavřely.
 
@@ -227,20 +235,21 @@ Verze se nezměnily. Jde o návrh podle pravidel AGENTS.md a skutečného diffu 
 
 ## 11. Doporučení
 
-**GO s podmínkami** pro nezávislé review proti `main` a následnou uživatelskou akceptaci.
+**GO pro uživatelskou akceptaci** po společném review bloku SPB-09.
 
 Odůvodnění:
 
 - Všechna akceptační kritéria RH-050 mají implementaci a čerstvý nebo doložitelně převzatý důkaz.
-- Úplná regrese neobsahuje žádné nevysvětlené selhání ani regresi větve. Všechna selhání mají doloženou příčinu (kap. 4) a produkční kód se nemusel měnit.
-- Skutečné publikované EXE prošlo produkčním startem, obnovou, restartem a 24 průchody XML.
+- Úplná regrese SPB-08 neobsahuje žádné nevysvětlené selhání ani regresi větve (kap. 4).
+- Závěrečné review nenašlo P0 ani P1. Všechny čtyři nálezy P2 jsou vypořádané opravou nebo dokumentací s cíleným testem. Doplňující review rizikových částí obnovy XML nenašlo nic nad P3 (kap. 13).
+- Skutečné publikované EXE prošlo produkčním startem, obnovou, restartem, nečitelnou evidencí a zkopírovanou složkou Recovery (`--settings-published` 7/7) a 24 průchody XML.
 
-Podmínky:
+Podmínky a rozhodnutí pro akceptaci:
 
-1. Před distribucí mimo vývojový tým doplnit licenční upozornění L1. Merge ani akceptaci neblokuje.
-2. Schválit návrh verzí a changelogů (kap. 8). Teprve potom zvýšit `<Version>` a doplnit `CHANGELOG.md`.
-3. Přijmout neověřená prostředí a omezení podporovaného provozu z kap. 5, 9 a 10. Hlavně nativní DPI a více monitorů, NAS, synchronizační klient, plný svazek a nekooperující zápis. Vyšší DPI je vhodné ověřit ručně na fyzickém monitoru před vydáním.
-4. Zastaralé průchody F2, F3 a F31 a harness ImageBatch C3 zařadit jako samostatný testový dluh.
+1. Schválit návrh verzí a changelogů (kap. 8) včetně poznámky o jednosměrné migraci v15. Teprve potom zvýšit `<Version>` a doplnit `CHANGELOG.md`.
+2. Přijmout neověřená prostředí a omezení podporovaného provozu z kap. 5, 9 a 10. Hlavně nativní DPI a více monitorů, NAS, synchronizační klient, plný svazek a nekooperující zápis. Vyšší DPI je vhodné ověřit ručně na fyzickém monitoru před vydáním.
+3. Přijmout jako vědomá rozhodnutí: uzavřený start při nesprávných oprávněních složky Recovery s ručním postupem, ochranné kopie bez automatické retence a ruční řešení stavu Blocked.
+4. Zastaralé průchody F2, F3 a F31, harness ImageBatch C3 a slabší krok rozložení F1 vést jako samostatný testový dluh.
 
 Na jiném počítači je potřeba nové sestavení, protože `artifacts/` se nepřenáší. Postup je v kap. 12.
 
@@ -251,3 +260,73 @@ Na jiném počítači je potřeba nové sestavení, protože `artifacts/` se nep
 - **Sady:** `python artifacts/spb-08/rerun.py <štítek> artifacts/spb-08/build/bin core:- core:--ui …`. Formát sad je v hlavičce skriptu, skripty jsou jen v `artifacts/` na tomto počítači. Bez skriptu stačí spustit testovací EXE z `build/bin/<projekt>/release/` s přepínačem sady z kořene repozitáře.
 - **Externí cíle:** `RadimHub.Backup.Tests.exe <pracovní složka> --external <cílová složka> --unavailable <neexistující cesta>`. Cíl může být UNC nebo mapovaná jednotka. Test zapisuje jen do vlastní podsložky a po sobě uklidí.
 - **Průchody XML:** hook se sestaví příkazem `dotnet build tests/RadimHub.XmlFeedExplorer.F2 -c Release -p:PublishedShell=<absolutní cesta ke kandidátovi>\ --artifacts-path artifacts/spb-08/hook-build`. Kandidát se pak spustí s `DOTNET_STARTUP_HOOKS` na sestavený hook, `RADIMHUB_ISOLATED_ROOT` na izolovanou složku a proměnnou průchodu (například `RADIMHUB_G1_EVIDENCE`). Hook bez izolovaného kořene odmítne start (exit 3).
+
+## 13. Vypořádání závěrečného review (SPB-09)
+
+Závěrečné review proti `main` na `ca21875` skončilo verdiktem GO s podmínkami. Nenašlo P0 ani P1, našlo čtyři nálezy P2 a pět drobností P3. SPB-09 je vypořádává minimálními opravami bez rozšíření RH-050 (commit `cb5d9d0`) a dokumentací. Zadání je v [SETTINGS_PROFILES_BACKUP.md](SETTINGS_PROFILES_BACKUP.md).
+
+### 13.1 Přehled vypořádání
+
+| Nález | Vypořádání | Důkaz |
+|---|---|---|
+| **P2-1** Poškozená, prázdná nebo novější evidence `automatic-state.json` vyvolá neošetřenou `JsonException`. Výjimka mimo vyjmenované typy nechá plánovač trvale ve stavu „kontrola probíhá“ | **Opraveno.** `AutomaticBackups` převádí chybu deserializace i validace na chybu evidence (`IsUnreadableRecord`). Plánovač dokončí každou kontrolu v `finally` a zachytí i neočekávané výjimky. Evidence se nepřepisuje ani nemaže, zálohy zůstávají. Stavový řádek a Nastavení › Zálohování ukážou konkrétní upozornění s postupem. Po přesunutí evidence další kontrola vytvoří zálohu | `Backup.Tests` 13/13 (prázdná, uříznutá, neznámé pole, schéma 2, ne-UTF-8, přesunutá evidence). `--settings-composition`: nečitelná evidence, neočekávané selhání úlohy. `--settings-published` „backup-record“ nad kandidátem |
+| **P2-2** Zkopírovaná datová složka zablokuje start bez rozlišení a návodu | **Opraveno hlášením a postupem.** Uzavřený start zůstává, oprávnění se automaticky nepřepisují a provoz s vypnutou obnovou nevzniká. `RestoreGate` hlásí `RecoveryRootPermissionsException`. Start jen čte obsah složky a rozliší tři případy: bez evidence obnovy s postupem přejmenování, s evidencí nedokončené obnovy se zákazem změn a nečitelný obsah | `--settings-composition` „copied recovery root“: zkopírovaná složka bez evidence, s evidencí a start po přejmenování. `--settings-published` „startup-acl“. Postup v [RECOVERY_OPERATIONS.md](RECOVERY_OPERATIONS.md) |
+| **P2-3** Body návratu a migrační kopie rostou bez retence a bez viditelnosti | **Opraveno přehledem a dokumentací.** Stránka Úložiště ukazuje počet a velikost dokončených bodů návratu, migračních kopií katalogu a automatických záloh. Ostatní obsah složky Recovery označuje jako obsah, který nemazat. Výpočet běží mimo vlákno UI, čte jen názvy a délky bez brány, zámku a otevírání souborů a přesměrované položky přeskakuje. `RecoveryArtifacts.Inspect` se nepoužil, protože bere výhradní bránu a hashuje kopie. Automatická retence se nezavádí | `--settings-composition` „Storage page“: velikosti, junction se nesleduje, beze změny souborů, měření během držené výhradní brány. Snímky v tmavém, světlém a minimálním okně. Ruční úklid v [RECOVERY_OPERATIONS.md](RECOVERY_OPERATIONS.md) |
+| **P2-4 (L1)** Chybějící licenční upozornění třetích stran | **Opraveno.** Skutečné texty v `src/RadimHub.XmlFeeds/ThirdPartyNotices` se kopírují do výstupu (kap. 13.4) | Přítomnost ověřená v publish výstupu kandidáta |
+| **P3-1** Blokovaný start bez návodu | **Zdokumentováno.** Postupy pro Blocked a Deferred v [RECOVERY_OPERATIONS.md](RECOVERY_OPERATIONS.md). Nástroj pro odblokování se nepřidává | — |
+| **P3-2** Zastaralý `ARCHITECTURE.md` | **Opraveno.** Tabulka projektových závislostí podle skutečných `ProjectReference` a pravidla hranic | Kontrola proti souborům `.csproj` |
+| **P3-3** Poznámka k vydání o migraci v15 | **Připraveno.** Text a umístění ochranné kopie v [RECOVERY_OPERATIONS.md](RECOVERY_OPERATIONS.md), odkaz v kap. 8 | — |
+| **P3-4** Chybějící `<Version>` a `CHANGELOG.md` | **Ponecháno na schválení vydání** podle AGENTS.md (kap. 8) | — |
+| **P3-5** Testový dluh | **Evidováno** v kap. 9 včetně slabšího kroku rozložení F1. Průchody a harness se podle zadání nepřepracovávají | — |
+
+### 13.2 Doplňující review obnovy XML
+
+Závěrečné review hodnotilo plánování a aplikaci obnovy XML (D3, D4) jen přes dřívější review. SPB-09 tyto části prošlo nově řádkovým čtením kódu: `XmlRestorePlanner` a `XmlRestoreTarget` (`XmlRestorePlan.cs`), `CatalogRestoreWrite` a `CatalogRestoreRollback` v `RadimHub.XmlFeeds`, workspace přes `DocumentFile`, `RestoreCoordinator` a zotavení. Testy se kvůli review neopakovaly, protože SPB-09 tento kód nemění.
+
+Potvrzené záruky:
+
+- Plán obnovy se sestavuje bez zápisu. Revize katalogu se kontroluje uvnitř zápisové transakce (`BeginTransaction(deferred: false)`, tedy `BEGIN IMMEDIATE`) a před commitem se ověří proti očekávané revizi. Zkušební běh končí rollbackem.
+- Návrat katalogu probíhá v jedné transakci nad ochrannou kopií připojenou jako `immutable=1`, s ochranou proti kaskádám `ChangeRows` a s obnovou posloupnosti značky revize. Nově publikovaný katalog se při návratu odpojí do `staging/catalog-detached`, nemaže se.
+- Workspace se zapisuje přes `DocumentFile` s kontrolou revize a identity souboru.
+- Koordinátor připraví kopii, ověří ji a očekávanou revizi a teprve potom zapíše stav Prepared. Značka se zapíše před první aplikací, takže přerušení procesu v kterémkoli kroku vede při startu na návrat, nebo na Blocked.
+- Pořadí zámků je jednotné: koordinační zámky XML (`updates.lock`, `acquisition.lock`, `index-writer.lock`) před výhradní branou, vše s omezeným čekáním.
+
+Nálezy P0–P2: žádné. Pozorování P3, bez opravy v RH-050:
+
+1. **ACL katalogu vytvořeného obnovou.** Do instalace bez katalogu se katalog publikuje přes soukromý soubor a má oprávnění jen pro vlastníka a SYSTEM. Je to záměrné a zdokumentované v [RECOVERY_OPERATIONS.md](RECOVERY_OPERATIONS.md) pro kopírování se zachováním oprávnění.
+2. **Přesunutý zdroj feedu.** Upsert `FeedSources` s podmínkou `WHERE FeedSources.feed = excluded.feed` u zdroje přiřazeného jinému feedu nic nezmění. Následné ověření rozdíl zachytí a obnovu bezpečně odmítne. Uživatel ale nedostane konkrétní důvod.
+3. **Čekání na zámek stahování.** `FeedAcquirer.Lock` se dotazuje na zámek a může přitom držet pronájem zapisovatele. Obnova se pak po omezeném čekání 30 s odmítne. K uváznutí nedojde.
+
+### 13.3 Testy SPB-09
+
+Rozsah odpovídá změnám: Backup, Restore (nová výjimka), Shell (plánovač, hlášení startu, stránka Úložiště) a licenční soubory XmlFeeds. Plánování a aplikace obnovy XML, moduly ani algoritmy kopií a migrace se nezměnily, proto se výsledky SPB-08 převzaly.
+
+| Běh | Výsledek | Obsah |
+|---|---|---|
+| Release build `RadimHub.slnx`, `-p:RestoreLockedMode=true` | Nově, 0 chyb | Všechny projekty a testy, zámkové soubory beze změny |
+| `RadimHub.Backup.Tests` | Nově, 13/13 | Nový test nečitelné evidence a dosavadní testy záloh |
+| `--settings-composition`, výběr E3, E5 a SPB-09 | Nově, 13/13 | 4 nové testy SPB-09 a regrese startovního zotavení (E3) a plánovače záloh (E5), které změna přímo zasahuje. Test velikostí poprvé selhal na úklidu vlastní junction v testu. Po opravě testu prošel samostatně i ve výběru SPB-09 |
+| `--settings-published` nad `artifacts/spb-09/candidate` | Nově, 7/7 | 5 scénářů E7 a nové „backup-record“ a „startup-acl“ nad skutečným EXE s izolovaným kořenem |
+| Vizuální kontrola | Nově | Upozornění na nečitelnou evidenci a přehled Úložiště v tmavém a světlém motivu a v minimální velikosti okna. Snímky jsou v `artifacts/spb-09/shots` |
+| Úplná regrese, průchody XML, F1, benchmarky, externí cíle | Převzato ze SPB-08 | Kód těchto cest se nezměnil. Změna Shellu se týká jen plánovače, hlášení startu a stránky Úložiště |
+
+Neprovedeno: úplná regresní sada RadimHubu. Před finálním vydáním ji AGENTS.md vyžaduje, pokud se po akceptaci změní kód nebo závislosti.
+
+### 13.4 Licenční podklady
+
+Verze odpovídají `packages.lock.json` a publikovaným DLL. Verzi SQLite vrátil `select sqlite_version()` nad `e_sqlite3.dll` z kandidáta.
+
+| Součást | Verze | Licence | Podklad v `ThirdPartyNotices` |
+|---|---|---|---|
+| Microsoft.Data.Sqlite (+ Core) | 10.0.15 | MIT | `Microsoft.Data.Sqlite-10.0.15-LICENSE.txt` (dotnet/efcore, tag v10.0.15) |
+| SQLitePCLRaw core, provider, bundle, lib.e_sqlite3 | 2.1.13 | Apache-2.0 | `SQLitePCLRaw-2.1.13-LICENSE.txt` a `-NOTICE.txt` (větev maint_21, shodné s tagem v2.1.12) |
+| SQLite (`e_sqlite3.dll`) | 3.53.3 | Public domain | `SQLite-3.53.3-PUBLIC-DOMAIN.txt` |
+| SharpZipLib | 1.4.2 | MIT | `SharpZipLib-1.4.2-LICENSE.txt` (tag v1.4.2) |
+
+Přehled a vazba na soubory ve výstupu jsou v `XmlFeeds-README.md`. Všech šest souborů je v `artifacts/spb-09/candidate/ThirdPartyNotices` vedle podkladů Magick.NET.
+
+### 13.5 Opakování SPB-09
+
+- **Build:** `dotnet build RadimHub.slnx -c Release -p:RestoreLockedMode=true -p:UseArtifactsOutput=true -p:ArtifactsPath=<repo>/artifacts/spb-09/build`.
+- **Kandidát:** `dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false --artifacts-path artifacts/spb-09/publish-build -p:RestoreLockedMode=true -p:DebugSymbols=false -p:DebugType=None -p:CopyOutputSymbolsToPublishDirectory=false -o artifacts/spb-09/candidate`.
+- **Testy:** `RadimHub.Backup.Tests.exe <pracovní složka>`, `RadimHub.Tests.exe --settings-composition --only "SPB-09"` a `RadimHub.Tests.exe --settings-published <kandidát>\RadimHub.Shell.exe <složka důkazů>`.
