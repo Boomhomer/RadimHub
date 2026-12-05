@@ -41,6 +41,10 @@
 
 ## Rozsah testování
 
+- Agent samostatně stanovuje nejmenší dostatečný rozsah ověření podle těchto pravidel a schválených akceptačních kritérií. Zadání etapy nemusí opakovat obecná pravidla testování ani předepisovat seznam testovacích sad.
+- Změna agenta, nový commit, review, verzování nebo merge samy o sobě nejsou důvodem k opakování testů. U čistě dokumentačních změn neprováděj build ani funkční testy. Při změně pouze verzí a distribučních metadat ověř sestavení, konzistenci vydání a základní spuštění, pokud je to relevantní; rozsáhlejší testy vyžadují konkrétní důvod.
+- Testy využívající společné UI, procesy nebo pracovní prostředí spouštěj postupně, pokud jejich souběh může ovlivnit výsledky.
+- Úspora času a výpočetních prostředků nesmí ohrozit bezpečnost, integritu dat ani splnění akceptačních kritérií.
 - Rozsah testování vždy odvoď od skutečného rozsahu změn, rizik a přímých i nepřímých dopadů na závislé komponenty.
 - Před testováním vyhodnoť dotčené funkce, komponenty a jejich závislosti. Spouštěj nové testy, testy změněných částí a pouze nezbytné regresní testy ovlivněných funkcí.
 - U kosmetických úprav UI a drobných oprav preferuj cílené testy. Zachovej povinnou vizuální kontrolu v rozsahu změny podle designového standardu modulů.
@@ -48,5 +52,5 @@
 - U sdíleného kódu nejprve podle diffu urči, které existující cesty se skutečně změnily. Pokud změna jen přidává, například novou hodnotu na konec výčtu, novou větev nebo nový soubor, a stávající cesty zůstávají beze změny, stačí sestavit všechny konzumenty a spustit cílené testy nové a sdílené logiky. UI a regresní testy modulů, jejichž cesty se nezměnily, nespouštěj.
 - Selhání testu v kódu, který změna prokazatelně nezasáhla, dolož rozborem diffu a zapiš jako známé nesouvisející selhání. Bez žádosti uživatele ho dál nezkoumej, například spouštěním starších verzí.
 - Neopakuj náročné benchmarky, distribuční testy ani dlouhodobé zátěžové testy, pokud změna nemůže ovlivnit jejich výsledky. Dřívější výsledky lze převzít pouze při doložené nezměněnosti relevantního kódu, závislostí a testovacích podmínek.
-- Kompletní regresní sadu spusť před finálním vydáním a při rozsáhlých architektonických změnách nebo významných integračních milnících, pokud jejich dopad nelze spolehlivě omezit cílenými testy.
+- Kompletní regresní sadu spusť pouze tehdy, když ji odůvodňuje skutečný rozsah změn nebo rizik a jejich dopad nelze spolehlivě pokrýt cílenými testy. Platí i pro finální vydání a významné integrační milníky. Již provedenou kvalifikaci neopakuj, pokud její důkazy zůstávají platné.
 - V závěrečném reportu uveď provedené testy, jejich výsledky, zdůvodnění zvoleného rozsahu, případné neprovedené relevantní testy a zbývající rizika. Jasně odliš nově naměřené výsledky od převzatých; neprovedené testy nevydávej za úspěšné.
