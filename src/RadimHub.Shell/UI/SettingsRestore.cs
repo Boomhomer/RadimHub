@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
 using RadimHub.Backup;
+using RadimHub.Contracts;
 using RadimHub.Controls;
 using RadimHub.Core;
 using RadimHub.Integration;
+using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Restore;
 
 namespace RadimHub.Shell.UI;
@@ -279,6 +281,9 @@ internal sealed class SettingsRestore : SettingsPage
         // One text for the wizard, the task and the diagnostics: the outcome and what follows from it in this session.
         WorkResult Present(RestoreResult result)
         {
+            if (result.Failure is XmlRestoreCatalogMigrationRequiredException)
+                return new(WorkState.Failed, "Obnovu XML Feed Exploreru nelze zahájit. Nejdříve otevřete XML Feed Explorer a počkejte, " +
+                    "až dokončí migraci katalogu. Potom se vraťte do Nastavení a vytvořte nový náhled obnovy.");
             var presented = RestorePresentation.Outcome(result);
             if (result.Outcome == RestoreOutcome.Committed && runner.RestartsAfterCommit)
                 return presented with { Detail = presented.Detail + " RadimHub se restartuje, aby moduly načetly obnovená data." };
@@ -299,7 +304,8 @@ internal sealed class SettingsRestore : SettingsPage
                 byte[] current = SettingsFiles.ReadBounded(path, BackupLimits.DocumentBytes);
                 if (Convert.ToHexString(SHA256.HashData(current)) != plan.BackupHash)
                     throw new RestorePlanChangedException();
-                return await runner.ApplyAsync(plan, token).ConfigureAwait(false);
+                try { return await runner.ApplyAsync(plan, token).ConfigureAwait(false); }
+                catch (XmlRestoreCatalogMigrationRequiredException error) { return new(RestoreOutcome.Clean, Failure: error); }
             }, Present, result =>
             {
                 // After a commit the restart follows; after a block or deferral this session writes nothing more.

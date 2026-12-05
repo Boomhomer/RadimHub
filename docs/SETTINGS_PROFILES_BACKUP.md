@@ -2972,6 +2972,53 @@ Uživatelka provedla statické review změn `aad8f69`..`1ff941b`.
 - E6 je blok oprav Shellu a vizuálního profilu Rozcestníku v rozpracované integraci. Posouzení společného vydání Shellu, knihovny záloh a dotčených modulů navazuje na akceptaci RH-050.
 - Pro společné review projít průvodce v minimálním okně a ověřit čitelnost spodních akcí, upozornění na neschválený obsah XML, nové názvy komponent a měření kontrastu karty. Po review navazuje E7 včetně výsledku selhání restartu, identity předchůdce a pokynu k migraci katalogu XML v14.
 
+##### Schválené zadání a kontrola nezbytnosti E7
+
+Uživatelka po review commitů `359c645` a `981b241` uzavřela připomínku E5 k souběhu a schválila E6. Schválila práci, commit a push E7 na pracovní větev. Následuje společné review celé SPB-07E před zahájením SPB-08.
+
+| Oblast | Stav na `981b241` a rozsah E7 |
+|---|---|
+| Produkční registr, profily a zapisovací brána | E2–E3 a C3.3 už zapojují všech pět komponent, sdílené profily Image Converteru a společný životní cyklus. E7 ověří jejich použití při skutečném startu a obnově. |
+| Ruční a plánované zálohy | E5 a její review ověřily výběr, schválení XML, plánování, evidenci, retenci a souběh s obnovou. E7 využije tyto výsledky a produkční stránky při akceptaci. |
+| Plán, potvrzení, výsledky a koncepty | E4, N1 a E6 ověřily stavy, ochranu konceptů, zákaz zápisů, provedení plánu a klávesnici. E7 doplní porovnání obnovy a živých dat po skutečném restartu a využije dřívější cílené regrese. |
+| N2 a N3 | Produkční požadavek na restart vzniká až po potvrzené obnově a ukončení editorů. Spuštění nemá obsluhu očekávaného selhání. Argument nástupce zatím obsahuje jen PID a při čekání se ověřuje název procesu. Doplní se hlášení a čas vytvoření. |
+| Katalog XML v14 | Kontrola před vytvořením bodu návratu obnovu odmítá. E7 předá uživateli pokyn otevřít XML Feed Explorer a dokončit existující migraci. |
+| Start a restart | Dřívější testy ověřily kompozici Shellu a čekání nástupce testovacími procesy. E7 ověří publikované produkční EXE nad izolovanými syntetickými daty včetně ověřitelného selhání spuštění nového procesu. |
+
+Výstupem je akceptační přehled celé SPB-07E, výsledky skutečného startu a restartu, cílené testy, snímky změněných hlášení, uzamčený Release build, stav předání a doporučení GO/NO-GO. Vyšší nativní DPI, přesun mezi monitory, síťová úložiště, další kvalifikační body a úplná regrese patří do SPB-08.
+
+##### Implementace E7
+
+- **N2.** Po potvrzené obnově se starý Shell zavře bez uložení a pokusí se spustit novou instanci. Při chybě spuštění zůstane obnovený stav uložený a modální hlášení vyzve k ručnímu otevření RadimHubu. Ukončený životní cyklus znovu neotevírá editory ani zapisovače.
+- **N3.** Nástupce obdrží PID a přesný čas vytvoření procesu z Windows. Čas ověří nad stejným procesním handlem, na kterém pak čeká před získáním jediné instance. Jiný čas znamená jiný proces i při shodě PID. Nedostupné ověření identity nebo vypršení limitu ukáže pokyn ke spuštění za chvíli.
+- **XML v14.** Cíl katalogu vrací při kapacitní kontrole před přípravou bodu návratu typovanou chybu. Průvodce i historie úloh oznámí, že je potřeba otevřít XML Feed Explorer, počkat na dokončení standardní migrace a vytvořit nový náhled. Jiná závada markeru dál používá obecné hlášení bezpečného odmítnutí.
+- **Izolace EXE.** Test používá existující mechanismus .NET startup hooků. Před produkčním startem předává v procesu typovanou hodnotu `HubPaths` a Shell pro izolovaný běh odvodí i soubor Rozcestníku z téhož kořene. Všechny scénáře spouštějí stejný distribuovaný Shell, načítají jeho skutečné registrované adaptéry a používají produkční běh `Program.Main`, jedinou instanci, startovní zotavení i spuštění nástupce. Při testu N2 Windows odmítne spustit dočasnou kopii apphostu s odepřeným oprávněním ke spuštění.
+
+##### Akceptační přehled SPB-07E
+
+| Kritérium | Důkaz |
+|---|---|
+| Produkční registr a životní cyklus všech pěti komponent | E3 ověřila přesný registr i bránu zapisovačů. E7 `replace` používá skutečný Shell a po restartu kontroluje motiv a plán Shellu, odkaz Rozcestníku, konfiguraci Image Converteru, skupinu XML a poznámku Kalendáře. |
+| Společná zapisovací brána a konzistentní snímek | E2 ověřila sdílené pronájmy, jejich vypuštění a výhradní vstup. Review E5 přidalo obě situace souběhu se selektivní obnovou a uživatelka výsledky přijala. |
+| Úplná a selektivní záloha | E5 doložila výchozí výběr pěti komponent, odmítnutí úplné zálohy bez souhlasu a selektivní zálohu bez XML. E7 `replace` vytváří přes produkční UI úplnou ruční zálohu, E7 `merge` selektivní ruční zálohu Kalendáře. |
+| Ruční a plánované zálohy, místní schválení XML | E5 pokrývá schválení, opětovné schválení po změně, trvalé upozornění a start plánovače. E7 `replace` ukládá plán a vytváří úplnou plánovanou zálohu. Ověřuje zachování minulého místního schválení a načtení obnovou nahrazeného plánu i po výměně procesu. |
+| Úplná obnova Replace a selektivní obnova Merge | E7 `replace` obnovuje celý výběr pěti komponent. E7 `merge` přidává poznámku z vybrané zálohy, zachovává místní poznámku a ověřuje nedotčené komponenty v novém procesu. |
+| Centrální a místní profily a ochrana konceptů | Převzaté C3.3 a E3 sdílejí typovanou knihovnu Image Converteru s Nastavením. E4 a N1 pokrývají rozepsanou poznámku, odloženou změnu XML a zastaralý plán po změně dotčeného modulu. E7 `merge` kontroluje uložení a zachování konceptu Image Converteru mimo výběr obnovy. |
+| Výsledky obnovy a zákaz zápisů | E4 pokrývá `Committed`, `RolledBack`, `Blocked` a `Deferred`, zákaz zápisů a znovuotevření po rollbacku. E7 doplňuje start přes skutečné EXE s platnou evidencí po nedokončené obnově a blokovaný start nad neúplnou evidencí. |
+| Skutečný start, restart a ochrana před zastaralým zápisem | E7 `startup-recovery` vrátí původní data před otevřením editorů. E7 `replace` a `merge` ověřují jiný PID, argument s identitou předchůdce, ukončení starého procesu i hodnoty načtené automatickým nástupcem. Cílený test N3 ověřuje čekání při přesné shodě a modeluje opětovné použití PID s jiným časem. |
+| Bezpečné selhání automatického restartu | E7 `restart-failure` potvrdí skutečnou obnovu, odepře spuštění nástupce, zkontroluje text hlášení a spustí původní distribuované EXE ručně nad tímtéž obnoveným stavem. |
+| Odmítnutí obnovy XML v14 a následný postup | E7 `replace` zkontroluje hlášení i historii úloh, schéma a obsah katalogu po odmítnutí a nepřítomnost žurnálu. Běžné otevření modulu převede katalog s ochrannou kopií a stejným logickým obsahem. Nový náhled pak umožní obnovu. |
+| Dostupnost UI, fokus a kontrast | Převzaté schválené měření E6 obsahuje 60 kombinací. E7 přidává živé snímky pokynu pro XML v14, dialogu selhání restartu a startovního zotavení. |
+
+##### Výsledky a doporučení E7
+
+- **Nově naměřeno na publikovaném Windows x64 EXE.** `--settings-published` prošel 5/5 nad pěti samostatnými syntetickými kořeny. Úplná obnova Replace a selektivní obnova Merge vedly ke dvěma skutečným automatickým restartům. Staré procesy zavřely Shell, nástupci načetli očekávaná data a následně se ukončili. Při vynuceném selhání vytvoření nástupce ukázal starý proces návod k ručnímu spuštění a ručně spuštěný Shell otevřel obnovenou poznámku. Zbylé dva scénáře ověřily návrat k původním datům před otevřením editorů a uzavřený start při neúplné evidenci.
+- **Nově naměřené cílené regrese.** `--settings-composition` 4/4 (čistý start, blokovaný start, Deferred a identita předchůdce), `--settings-ui` 3/3 (kompatibilita a potvrzení, výsledky a klávesnice) a `--settings-xml-restore` 3/3 (v14, v15 a kapacitní kontrola markeru). Matice výše označuje důkazy převzaté z E1–E6. Nákladné benchmarky, pádové matice a úplná regrese se neopakovaly.
+- **Build a podklady.** Uzamčený Release build celého řešení prošel s 0 chybami a 0 varováními. Kandidát Windows x64 je v `artifacts/spb-07e/e7/publish/RadimHub.Shell.exe`. Snímky jsou v `artifacts/spb-07e/e7/shots/`, logy v `artifacts/spb-07e/e7-*.log`. `e7-published.log` uvádí přesné kořeny jednotlivých scénářů. Podle scénáře v nich najdete potvrzení commitu obnovy, PID, argument nástupce nebo výsledná syntetická data.
+- **Opakování.** Z kořene repozitáře sestavit pomocí `dotnet build RadimHub.slnx -c Release -p:RestoreLockedMode=true --artifacts-path artifacts/spb-07e/e7` a publikovat `dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false --artifacts-path artifacts/spb-07e/e7 -p:RestoreLockedMode=true -o artifacts/spb-07e/e7/publish`. S volnou jedinou instancí Shellu spustit `artifacts/spb-07e/e7/bin/RadimHub.Tests/release/RadimHub.Tests.exe --settings-published artifacts/spb-07e/e7/publish/RadimHub.Shell.exe artifacts/spb-07e/e7/evidence`. Git přenáší kód a postup. Na jiném počítači je potřeba nové sestavení a měření.
+- **Omezení.** Start, zotavení i restart byly měřeny nad izolovanými syntetickými daty na jednom místním Windows x64. Vyšší nativní DPI, přechod mezi monitory, skutečná síťová a synchronizovaná úložiště, další hardwarové konfigurace a úplná regrese patří do SPB-08. Známá selhání `--xml-feed-explorer-f1` zůstávají evidována podle N1.
+- **Doporučení GO pro uzavření SPB-07E po společném review.** Produkční akceptační scénáře mají výsledek nebo převzatý důkaz ve výše uvedeném rozsahu. E7 opravuje integraci Shellu, XML Feed Exploreru a hostování izolovaného Rozcestníku v kandidátovi RH-050. Vydání komponent se posoudí po SPB-08 a finální akceptaci.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -3029,7 +3076,7 @@ Uživatelka provedla statické review změn `aad8f69`..`1ff941b`.
   - **Přenos:** logy, Release sestavení a starší vydání (`legacy-bin`) jsou v `artifacts/spb-07d47/`, včetně diagnostických skriptů měření v Pythonu. Fixture o velikosti 6,8 GB lze vygenerovat znovu, proto se po měření smazala. Opakování vyžaduje nové vytvoření fixture, které trvá asi 20 minut, a na jiném počítači nové sestavení. Starší vydání se vytvoří z `git archive 63c2e67`.
   - **Verze:** D4.7 nevydává žádnou komponentu. Oprava snímku je součástí nevydané obnovy XML v15 a produkční aktivace čeká na D5. Verze XML modulu a knihovny se posoudí s integrací RH-050.
   - **Doporučený další krok:** společné review D4, potom zadání D5.
-- **SPB-07E je rozpracovaná.** Zadání, kontrola nezbytnosti a návrh rozdělení E1–E7 jsou v části „Uzavření SPB-07D a schválené zadání SPB-07E“.
+- **SPB-07E je připravena ke společnému souhrnnému review.** Zadání, kontrola nezbytnosti a návrh rozdělení E1–E7 jsou v části „Uzavření SPB-07D a schválené zadání SPB-07E“.
   - **Hotovo:**
     - E1: záznam review D5, zadání, kontrola nezbytnosti a rozdělení. Uživatel přijal všechna tři doporučená rozhodnutí;
     - E2: sdílené pronájmy brány, výhradní vstup koordinátoru s omezeným čekáním a zápisy katalogu a workspace XML pod bránou. Ověření je v části „Ověření E2“;
@@ -3037,14 +3084,14 @@ Uživatelka provedla statické review změn `aad8f69`..`1ff941b`.
     - E4: produkční obnova přes `RecoveryLifecycle`, zmrazení modulů a ochrana konceptů, výsledky `RolledBack`, `Blocked`, `Deferred` a `Committed` a řízený restart. Ověření je v části „Ověření E4“.
     - N1 z doplňujícího review E2–E4: čekající změna workspace XML ani změna Image Converteru po náhledu se obnovou neztratí. Ověření je v části „Doplňující review E2–E4 a oprava N1“.
     - E5: místní schválení volného textu XML v ruční záloze, uložení plánu, plánovač na pozadí a oznámení chybějícího schválení. Ověření je v části „Ověření E5“.
-    - Review E5: ověřená koordinace ruční i plánované zálohy se selektivní obnovou. Výsledky jsou v části „Vypořádání souběhu E5“.
-    - E6: rolování, klávesnice, názvy komponent, závod testu náhledu a kontrast Rozcestníku jsou ověřené v popsaném rozsahu. Matice, snímky a kandidát jsou v části „Ověření a podklady pro review E6“. Blok čeká na společné review.
+    - Review E5: uživatelka uzavřela připomínku k souběhu na `359c645`. Výsledky jsou v části „Vypořádání souběhu E5“.
+    - E6: schválená na `981b241`. Matice, snímky a kandidát jsou v části „Ověření a podklady pro review E6“.
+    - E7: N2, N3, hlášení pro XML v14, produkční start a skutečné restarty jsou ověřeny na izolovaných syntetických datech. Přehled kritérií, testy, snímky a uzamčený kandidát jsou v částech „Akceptační přehled SPB-07E“ a „Výsledky a doporučení E7“.
   - **Zbývá:**
-    - po společném review E6 následuje E7: akceptace, skutečný restart produkčního EXE nad izolovanými daty, N2 (selhání spuštění nástupce po potvrzené obnově), N3 (identita předchůdce s časem vytvoření procesu), průvodní hláška k migraci katalogu XML v14, build a předání.
-  - **Nález pro E7:** obnova XML nad nepřevedeným katalogem v14 končí obecnou hláškou (viz „Ověření E5“).
+    - společné souhrnné review E7 a celé SPB-07E. Po schválení následuje SPB-08 a poté nezávislé review, uživatelská akceptace a schválení merge.
   - **Známá nesouvisející selhání:**
     - `--xml-feed-explorer-f1` 1/5, stejné i na `1ff941b` (viz oprava N1).
-  - **Neověřeno:** nativní DPI nad 96 a přechod mezi monitory. Start a restart produkčního EXE nad izolovanými daty se ověří v E7.
+  - **Neověřeno:** nativní DPI nad 96, přechod mezi monitory, skutečná síťová a synchronizovaná úložiště a ostatní prostředí určená pro SPB-08.
   - **Na jiném počítači** je potřeba nové sestavení.
 - **D5 je schválená a uzavřená na `aad8f69`, s ní celá SPB-07D.** Zadání, kontrola nezbytnosti a rozdělení D5.1–D5.5 jsou v části „Schválené zadání SPB-07D.5“.
   - **Hotovo:**

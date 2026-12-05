@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.ComponentModel;
 using RadimHub.Integration;
 
 namespace RadimHub.Shell;
@@ -93,18 +94,32 @@ internal sealed class ShellRestoreEditors : IRestoreEditors
 internal static class ShellRestart
 {
     internal const string Argument = "--after-restore";
+    internal const string StartFailureMessage =
+        "Data byla obnovena. RadimHub se nepodařilo automaticky spustit. Spusťte RadimHub ručně.";
 
-    internal static void StartSuccessor()
+    internal static bool TryStartSuccessor()
     {
-        var start = new ProcessStartInfo(Environment.ProcessPath ?? Application.ExecutablePath) { UseShellExecute = false };
-        start.ArgumentList.Add(Argument);
-        start.ArgumentList.Add(Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
-        Process.Start(start)?.Dispose();
+        try
+        {
+            using var current = Process.GetCurrentProcess();
+            var start = new ProcessStartInfo(Environment.ProcessPath ?? Application.ExecutablePath) { UseShellExecute = false };
+            start.ArgumentList.Add(Argument);
+            start.ArgumentList.Add(PredecessorIdentity(current));
+            using var successor = Process.Start(start);
+            return successor is not null;
+        }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
+    internal static string PredecessorIdentity(Process predecessor) =>
+        string.Create(CultureInfo.InvariantCulture, $"{predecessor.Id}:{predecessor.StartTime.ToFileTimeUtc()}");
+
     /// <summary>
-    /// Removes the restart argument pair and waits for the predecessor it names. False when the predecessor is still
-    /// running after the timeout. A process that has exited, or whose ID now belongs to another program, counts as ended.
+    /// Removes the restart argument pair and waits for the process with the recorded PID and creation time.
+    /// False if it is still running after the timeout or Windows cannot verify its identity.
     /// </summary>
     internal static bool WaitForPredecessor(ref string[] args, TimeSpan timeout)
     {
@@ -112,17 +127,25 @@ internal static class ShellRestart
         if (index < 0) return true;
         string? value = index + 1 < args.Length ? args[index + 1] : null;
         args = [.. args.Take(index), .. args.Skip(index + 2)];
-        if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int id) || id == Environment.ProcessId) return true;
+        var identity = value.AsSpan();
+        int separator = identity.IndexOf(':');
+        if (separator <= 0 ||
+            !int.TryParse(identity[..separator], NumberStyles.None, CultureInfo.InvariantCulture, out int id) ||
+            id <= 0 || id == Environment.ProcessId ||
+            !long.TryParse(identity[(separator + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out long creationTime) ||
+            creationTime <= 0) return true;
         try
         {
             using var predecessor = Process.GetProcessById(id);
-            using var current = Process.GetCurrentProcess();
-            if (!string.Equals(predecessor.ProcessName, current.ProcessName, StringComparison.OrdinalIgnoreCase)) return true;
-            return predecessor.WaitForExit(timeout);
+            // Hold one handle from identity verification through the wait, so a reused PID cannot change the target.
+            _ = predecessor.SafeHandle;
+            return predecessor.StartTime.ToFileTimeUtc() != creationTime || predecessor.WaitForExit(timeout);
         }
-        catch (Exception error) when (error is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException)
         {
             return true;
         }
+        catch (Win32Exception error) when (error.NativeErrorCode == 87) { return true; } // ERROR_INVALID_PARAMETER: PID gone.
+        catch (Win32Exception) { return false; }
     }
 }

@@ -158,6 +158,10 @@ internal static class Program
             Application.Idle += BeginLifecycle;
             Application.Run(context);
         }
+        else if (args is ["--settings-published", var shellExecutable, var evidenceRoot])
+        {
+            XmlRestorePlanTests.RegisterPublishedAcceptance(Run, shellExecutable, evidenceRoot);
+        }
         else if (args.Contains("--settings-composition"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

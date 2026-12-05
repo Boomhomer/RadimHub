@@ -37,7 +37,7 @@ internal static partial class XmlRestorePlanTests
         run("SPB-07E N1 a pending XML workspace change survives a restore that is not applied", XmlWorkspaceChangeSurvives);
         run("SPB-07E N1 an Image Converter change between preview and apply is saved or refuses the stale plan",
             ConverterChangeAfterPreview);
-        run("SPB-07E.4 the successor waits for its predecessor before it claims the single instance",
+        run("SPB-07E.7 the successor waits for its exact predecessor before it claims the single instance",
             () => SuccessorWaits(testExecutable));
     }
 
@@ -439,7 +439,8 @@ internal static partial class XmlRestorePlanTests
     {
         // A predecessor of the same program that ends after a while.
         using var predecessor = Process.Start(new ProcessStartInfo(testExecutable, "--sleep 1500") { UseShellExecute = false })!;
-        string[] args = ["--first", ShellRestart.Argument, predecessor.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), "--last"];
+        string identity = ShellRestart.PredecessorIdentity(predecessor);
+        string[] args = ["--first", ShellRestart.Argument, identity, "--last"];
         var time = Stopwatch.StartNew();
         Assert(ShellRestart.WaitForPredecessor(ref args, TimeSpan.FromSeconds(30)) && predecessor.HasExited,
             "The successor did not wait for its predecessor.");
@@ -449,19 +450,22 @@ internal static partial class XmlRestorePlanTests
         using var slow = Process.Start(new ProcessStartInfo(testExecutable, "--sleep 20000") { UseShellExecute = false })!;
         try
         {
-            args = [ShellRestart.Argument, slow.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+            args = [ShellRestart.Argument, ShellRestart.PredecessorIdentity(slow)];
             Assert(!ShellRestart.WaitForPredecessor(ref args, TimeSpan.FromMilliseconds(300)) && args.Length == 0,
                 "A predecessor that is still running was ignored.");
+            // Same executable and PID, but the argument identifies an earlier process.
+            args = [ShellRestart.Argument, FormattableString.Invariant($"{slow.Id}:{slow.StartTime.ToFileTimeUtc() - 1}")];
+            Assert(ShellRestart.WaitForPredecessor(ref args, TimeSpan.FromMilliseconds(300)) && !slow.HasExited,
+                "A reused PID of the same executable delayed the start.");
         }
         finally { slow.Kill(); slow.WaitForExit(); }
 
-        // An ID that belongs to another program, or no process at all, does not delay the start.
-        using var other = Process.GetProcessesByName("explorer").FirstOrDefault() ?? Process.GetCurrentProcess();
-        args = [ShellRestart.Argument, other.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)];
-        time.Restart();
-        Assert(ShellRestart.WaitForPredecessor(ref args, TimeSpan.FromSeconds(10)) && time.Elapsed < TimeSpan.FromSeconds(5),
-            "A foreign process delayed the start.");
-        args = [ShellRestart.Argument, "notanumber"];
-        Assert(ShellRestart.WaitForPredecessor(ref args, TimeSpan.FromSeconds(10)) && args.Length == 0, "A malformed ID delayed the start.");
+        args = [ShellRestart.Argument, identity];
+        Assert(ShellRestart.WaitForPredecessor(ref args, TimeSpan.Zero), "An exited predecessor blocked the start.");
+        using var current = Process.GetCurrentProcess();
+        args = [ShellRestart.Argument, ShellRestart.PredecessorIdentity(current)];
+        Assert(ShellRestart.WaitForPredecessor(ref args, TimeSpan.Zero), "The successor waited for itself.");
+        args = [ShellRestart.Argument, "12:notanumber"];
+        Assert(ShellRestart.WaitForPredecessor(ref args, TimeSpan.Zero) && args.Length == 0, "A malformed identity delayed the start.");
     }
 }

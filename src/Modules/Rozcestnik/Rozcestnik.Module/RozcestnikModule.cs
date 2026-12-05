@@ -22,6 +22,8 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource
         => _metadataProvider = metadataProvider;
     /// <summary>Production constructor with the shared restore gate taken before every data write.</summary>
     public RozcestnikModule(Func<IDisposable> enterWriter) : this((string?)null, enterWriter) { }
+    /// <summary>Provides the shared writer gate with a host-supplied data file.</summary>
+    public RozcestnikModule(Func<IDisposable> enterWriter, string dataFile) : this(dataFile, enterWriter) { }
     public event EventHandler? ActivationRequested;
     public ModuleInfo Info { get; } = new("Rozcestnik", "Rozcestník",
         "Odkazy, skupiny a pracovní místa. Integrovaná aplikace.", "↗",

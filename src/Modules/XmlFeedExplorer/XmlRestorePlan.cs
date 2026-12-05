@@ -731,6 +731,8 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
                 }
                 return 0;
             }
+            if (state.Schema == FeedCatalog.LegacySchema)
+                throw new XmlRestoreCatalogMigrationRequiredException();
             if (state.Schema != FeedCatalog.MarkerSchema || state.Marker is null)
                 throw new InvalidOperationException("XmlRestoreCatalogMarkerRequired");
             if (state.Marker.Sequence == long.MaxValue) throw new InvalidOperationException("CatalogMarkerExhausted");
