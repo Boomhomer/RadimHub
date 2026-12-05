@@ -2611,6 +2611,100 @@ Výsledky jsou nově naměřené na sestavení D5.4.
   - úplná regresní sada RadimHubu před sloučením.
 - **Verze.** D5 nevydává žádnou komponentu a čísla verzí se nemění. Změny XML modulu, knihovny `RadimHub.XmlFeeds`, `RadimHub.Restore`, `RadimHub.Integration` a Shellu patří do nevydané obnovy XML v15. Produkční aktivace čeká na SPB-07E. Vydání se posoudí podle skutečných změn v SPB-08 a s integrací RH-050.
 
+#### Uzavření SPB-07D a schválené zadání SPB-07E (5. 12. 2026)
+
+Uživatel prošel změny D5 až po `aad8f69`, D5 schválil a uzavřel celou SPB-07D.
+
+**Rozhodnutí z review D5:**
+
+- Výchozí výběr záloh dál obsahuje všech pět komponent.
+- Doplní se místní schválení volného textu XML navázané na existující otisk kontrolovaného obsahu (`XmlBackupReview.Fingerprint`). Automatické schválení ani tiché vynechání XML z úplné zálohy se nepřipouští.
+- Plánovaná záloha potřebu schválení srozumitelně oznámí.
+- Opraví se nedostupný spodek stránky Obnova při vysokém DPI a malém okně.
+- Příčina selhání `UnavailablePath` je objasněná.
+- Úplná regresní sada dál patří do SPB-08.
+
+**Zadání SPB-07E – produkční integrace:**
+
+1. **Kontrola nezbytnosti.** Adaptéry dat všech komponent existují a znovu se neimplementují. Etapa dodá chybějící produkční propojení v menších samostatně ověřitelných blocích.
+2. **Produkční Shell:**
+   - úplný registr všech pěti komponent;
+   - startovní zotavení před otevřením editorů a produkční `RecoveryLifecycle`;
+   - společná zapisovací brána pro všechny relevantní zapisovatele;
+   - produkční správa nastavení a typovaných profilů;
+   - ruční a plánované zálohy;
+   - skutečné plánování, náhled, potvrzení a provedení obnovy;
+   - zmrazení dotčených modulů, bezpečné vypuštění operací a ochrana neuložených konceptů;
+   - řízený restart po úspěšné obnově bez přepsání obnovených dat starými instancemi.
+
+   Pořadí po rollbacku: obnovit příjem úloh, uvolnit stav obnovy a inicializovat nové instance tak, aby nová instance nenarazila na aktivní blokaci zapisovatelů. Řídicí úloha obnovy nesmí při vypouštění ani ukončování čekat sama na sebe.
+3. **Aktivace Synapse (XML Feed Explorer)** mechanismy D5:
+   - asynchronní otevření;
+   - migrace v14 → v15 s ověřenou ochrannou kopií;
+   - pravdivé fáze;
+   - omezené čekání zapisovatelů během dlouhé migrace;
+   - zrušení v podporovaných fázích;
+   - zmrazení a vyřazení staré instance.
+
+   Bezpečnostní záruky zůstávají. Paralelní infrastruktura pro migraci ani životní cyklus nevznikne.
+4. **Uživatelské rozhraní:**
+   - oprava rolování stránky Obnova a dostupnost všech ovládacích prvků při 100, 125, 150 a 200 %;
+   - místní schválení obsahu XML v přirozeném workflow zálohování. Uživatel se dozví, proč je schválení potřeba, jakého obsahu se týká a kdy je nutné nové schválení.
+
+   Celkový redesign Shellu je samostatná etapa po RH-050.
+5. **Akceptační scénáře:**
+   - úplná záloha pěti komponent;
+   - selektivní zálohy a obnovy, Merge a Replace;
+   - skutečná obnova přes produkční UI;
+   - shoda centrálních profilů s profily v modulu;
+   - plánovaná záloha s platným i chybějícím schválením XML;
+   - neuložené koncepty dotčených i nedotčených modulů;
+   - výsledky `RolledBack`, `Committed`, `Deferred` a `Blocked`;
+   - startovní zotavení a zákaz zápisů při nevyřešeném stavu;
+   - řízený restart bez zastaralých zápisů;
+   - dostupnost UI při vysokém DPI.
+
+   Využije se existující testovací infrastruktura a dřívější výsledky, testy se volí podle dopadu změn.
+6. **Předání.** Technická dokumentace, cílené testy, vizuální ověření, uzamčený Release build, commit a push do `feature/settings-profiles-backup`. `main`, verze, `artifacts/current` a `docs/roadmap-v3` se nemění. SPB-08 začne po společném review SPB-07E. Integračním milníkem zůstává dokončení SPB-08, úplná nezávislá revize RH-050, uživatelská akceptace a schválený merge.
+
+##### Kontrola nezbytnosti SPB-07E
+
+Audit stavu na `aad8f69`.
+
+| Požadavek | Existuje | Mezera v produkci |
+|---|---|---|
+| Registr pěti komponent | `HubComponents.Providers` a `ComponentRegistry`, ověřené v testech. | `Program` registr nevytváří. Poskytovatel Image Converteru nesdílí instanci `ImageConverterServices` s modulem a centrální správou. |
+| Startovní zotavení | `RecoveryStartup.Start`, `RecoveryLifecycle.RecoverBeforeEditors`. | `Program` volá jen `CheckInactiveProduction`, který při jakékoli evidenci zastaví start. Zotavení produkčních cílů neproběhne. |
+| Společná brána | `RestoreGate`, volitelné `enterWriter` v `ShellSettingsStore`, `BackupScheduleStore`, `LinkStore`, `CalendarStore`, `ImageConverterServices` a migraci XML. | Produkce bránu nikomu nepředává. Běžné zápisy katalogu a workspace XML bránu nepoužívají. `EnterWriter` je výhradní a nečeká: dva souběžní zapisovatelé různých modulů se srazí a migrace drží bránu minuty. |
+| Nastavení a profily | `SettingsWorkspace`, `SettingsProfiles`, rodina profilů Image Converteru sdílená s modulem (C3.3). | Profily fungují. Bez `SettingsAdapters` jsou ale stránky záloh a obnovy v produkci nedostupné. |
+| Ruční a plánované zálohy | `BackupEngine`, `AutomaticBackups.RunIfDueAsync`, `BackupScheduleStore`, stránky záloh. | Stránka plánu neukládá konfiguraci do `BackupScheduleStore` a jen ručně „kontroluje termín“. Plánovač na pozadí neexistuje. |
+| Schválení XML | `XmlFeedExplorerBackup.Review` (přesné bajty a seznam textů), `Create(directory, reviewedFingerprint)`. | Místní záznam schválení, UI ani oznámení plánované zálohy neexistují. Kompozice předává `null`, takže každá záloha s volným textem XML selže. |
+| Plánování, náhled, potvrzení a provedení obnovy | `SettingsRestore`, `RestorePlanner`, sekce náhledu D5.4. | `SettingsRestore` volá přímo `RestoreCoordinator.Apply`. Obchází tak `RecoveryLifecycle.ApplyAsync`, tedy zmrazení, vypuštění, pozastavení úloh a stavy po výsledku. |
+| Zmrazení a koncepty | `TryFreezeForRestore` v Rozcestníku, Image Converteru, Kalendáři i XML a `ShellSettingsStore.Retire`. | Produkční `IRestoreEditors` neexistuje, zmrazení skládají jen testovací hosté. Uživatel nemá vedení k vyřešení konceptu. |
+| Řízený restart | `RecoveryLifecycle.CloseForRestartAsync`, zavření bez ukládání. | Shell neumí po `Committed` zavřít bez uložení a spustit novou instanci. Jedna instance aplikace (`IsSingleInstance`) by novou instanci předala staré. |
+| Aktivace XML | `XmlFeedExplorerModule(enterWriter, migrationDirectory)`, fáze, zrušení, zmrazení (D5). | `Program` vytváří modul bez brány a bez migrace, produkce zůstává na v14. |
+| Rolování stránky Obnova | — | Řádek `AutoSize` v `SettingsWorkspace` (nález D5.4). |
+
+##### Návrh rozdělení SPB-07E k odsouhlasení
+
+| Blok | Obsah | Cílené ověření |
+|---|---|---|
+| E1 | Záznam review D5, zadání, kontrola nezbytnosti a rozdělení. | Bez buildu. |
+| E2 | Sdílené zapisovací pronájmy brány: zapisovatelé v procesu se nesrážejí, obnova je výhradní, omezené čekání zapisovatelů na výhradní fázi. Zápisy katalogu a workspace XML pod bránou. | `RadimHub.Restore.Tests`, sady zapisovatelů všech komponent, `d42`, `--settings-xml-lifecycle`. |
+| E3 | Produkční kompozice a start: registr pěti komponent se sdílenými službami, startovní zotavení před editory, `RecoveryLifecycle`, předání brány všem zapisovatelům, aktivace migrace XML. Stav `Blocked` a `Deferred` při startu nepustí editory a srozumitelně ho oznámí. | Startovní scénáře v izolovaném kořeni, `--settings-integration`, `--settings-shell`. |
+| E4 | Produkční obnova: `IRestoreEditors` Shellu (zmrazení jen dotčených modulů, vedení k vyřešení konceptu), `SettingsRestore` přes `RecoveryLifecycle.ApplyAsync`, pořadí po rollbacku, stavy `Committed`, `Blocked` a `Deferred`, řízený restart s novou instancí až po skončení staré. | Skutečný Shell: `RolledBack`, `Committed`, `Blocked`, `Deferred`, koncepty, restart. |
+| E5 | Místní schválení XML a plánované zálohy: místní záznam schváleného otisku (neexportuje se), schválení v workflow ruční zálohy, uložení plánu do `BackupScheduleStore`, plánovač na pozadí respektující bránu a obnovu, oznámení chybějícího schválení. | Úplná a selektivní záloha, plán se schválením i bez něj, nové schválení po změně. |
+| E6 | Oprava rolování Nastavení a kontrola dostupnosti všech ovládacích prvků stránek záloh a obnovy při 100–200 %, v obou motivech a v minimálním okně. | `--settings-ui` s geometrií a snímky. |
+| E7 | Akceptační scénáře přes produkční UI, vizuální kontrola, uzamčený Release build, dokumentace a předání. | Akceptační sada podle bodu 5 a dotčené regrese. |
+
+**Návrhy k rozhodnutí:**
+
+1. **Sémantika brány (E2).** Doporučuji sdílené pronájmy zapisovatelů v procesu nad jedním držením `restore.lock` a výhradní vstup jen pro koordinátor obnovy. Migrace XML pak blokuje jen obnovu, ne ostatní moduly. Omezené čekání (řádově sekundy) platí pro zapisovatele během krátké výhradní fáze obnovy a pro obnovu čekající na doběhnutí zapisovatelů. Mezi procesy zůstává zámek výhradní, takže druhý proces se starším EXE selže uzavřeně.
+
+   Alternativa je zachovat výhradní bránu a přidat jen omezené čekání. Dlouhá migrace by pak ostatní zápisy dál odmítala.
+2. **Řízený restart (E4).** Doporučuji po `Committed` nabídnout „Restartovat RadimHub“: zavření bez ukládání a spuštění nové instance s parametrem, který počká na skončení staré a teprve pak převezme jedinou instanci. Alternativa je zavřít aplikaci a požádat uživatele o ruční spuštění.
+3. **Schválení XML (E5).** Otisk váže přesné bajty přenosné konfigurace, protože revize zahrnuje každý řetězec. Nové schválení proto vyžaduje každá změna zálohované konfigurace XML, ne změny historie, indexů ani stažených dat. Záznam schválení zůstává místní v adresáři Shellu, nezálohuje se a neobnovuje.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -2668,7 +2762,11 @@ Výsledky jsou nově naměřené na sestavení D5.4.
   - **Přenos:** logy, Release sestavení a starší vydání (`legacy-bin`) jsou v `artifacts/spb-07d47/`, včetně diagnostických skriptů měření v Pythonu. Fixture o velikosti 6,8 GB lze vygenerovat znovu, proto se po měření smazala. Opakování vyžaduje nové vytvoření fixture, které trvá asi 20 minut, a na jiném počítači nové sestavení. Starší vydání se vytvoří z `git archive 63c2e67`.
   - **Verze:** D4.7 nevydává žádnou komponentu. Oprava snímku je součástí nevydané obnovy XML v15 a produkční aktivace čeká na D5. Verze XML modulu a knihovny se posoudí s integrací RH-050.
   - **Doporučený další krok:** společné review D4, potom zadání D5.
-- **D5 je dokončená a čeká na společné review.** Zadání, kontrola nezbytnosti a rozdělení D5.1–D5.5 jsou v části „Schválené zadání SPB-07D.5“.
+- **SPB-07E je rozpracovaná.** Zadání, kontrola nezbytnosti a návrh rozdělení E1–E7 jsou v části „Uzavření SPB-07D a schválené zadání SPB-07E“.
+  - **Hotovo:** E1, tedy záznam review D5, zadání, kontrola nezbytnosti a návrh rozdělení.
+  - **Čeká na uživatele:** odsouhlasení rozdělení a tří návrhů k rozhodnutí (sémantika brány, řízený restart, rozsah schválení XML).
+  - **Zbývá:** E2–E7. Kód se v E1 nezměnil, build ani testy neproběhly.
+- **D5 je schválená a uzavřená na `aad8f69`, s ní celá SPB-07D.** Zadání, kontrola nezbytnosti a rozdělení D5.1–D5.5 jsou v části „Schválené zadání SPB-07D.5“.
   - **Hotovo:**
     - D5.1: záznam review D4, zadání a kontrola nezbytnosti. Cílené ověření knihovny obnovy po review: `RadimHub.Restore.Tests` 31/31;
     - D5.2: zmrazení, vypuštění, vyřazení a nové otevření modulu, čekání `RecoveryLifecycle` na vypuštění a oprava čtení snímku s otevřeným modulem. Ověření v části „Ověření D5.2“. Povinná vizuální kontrola uzavřeného stavu proběhla v D5.3;
