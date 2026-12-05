@@ -814,6 +814,20 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
             () => RollbackCheckpoint?.Invoke(XmlCatalogCommitPoint.AfterCommit));
     }
 
+    public void VerifyRestoredOriginal(VerifiedRecoveryCopy copy, RestoreRevision original)
+    {
+        if (!IsCatalog) return;
+        RequireLocation();
+        try
+        {
+            FeedCatalog.VerifyRestoredCatalog(_planner.CatalogPath, copy.Path, live => RequireRollbackRevision(live, original));
+        }
+        catch (InvalidDataException error) when (error.Message == "CatalogRollbackUnexpectedDelta")
+        {
+            throw new RestoreEvidenceMismatchException("Řádky obnoveného katalogu neodpovídají ochranné kopii.");
+        }
+    }
+
     private static void RequireRollbackRevision(CatalogConfigurationSnapshot catalog, RestoreRevision revision)
     {
         if (new RestoreRevision(true, XmlRestoreRevisions.Catalog(catalog)) != revision)

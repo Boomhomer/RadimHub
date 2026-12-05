@@ -55,4 +55,6 @@ public interface IRestoreTarget
     void Apply(ReadOnlyMemory<byte> candidate, RestoreRevision original, RestoreRevision expected, Guid operationId, CancellationToken token) =>
         Apply(candidate, original, operationId);
     void RestoreOriginal(VerifiedRecoveryCopy? copy, RestoreRevision expected, RestoreRevision original);
+    /// <summary>Read-only checks for stores whose revision does not cover every restored value.</summary>
+    void VerifyRestoredOriginal(VerifiedRecoveryCopy copy, RestoreRevision original) { }
 }

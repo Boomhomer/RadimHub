@@ -17,6 +17,8 @@ internal static partial class XmlRestorePlanTests
         run("SPB-07D.4.6.2 a locked copy defers recovery and a corrupted copy blocks it", RollbackCopies);
         run("SPB-07D.4.6.2 real SQLITE_FULL during rollback leaves the publication intact and can be retried", RollbackSpace);
         run("SPB-07D.4.6.2 killing the process before or after rollback COMMIT can be recovered", RollbackCrash);
+        run("SPB-07D.4.6.2 review refuses altered rows after rollback COMMIT despite the original revision", RestoredCatalogMismatch);
+        run("SPB-07D.4.6.2 review aborts a rollback that would write history through a trigger", RollbackTrigger);
     }
 
     private static void RollbackRows(RestoreMode mode)
@@ -176,6 +178,69 @@ internal static partial class XmlRestorePlanTests
                 result.Failure?.ToString() ?? result.Outcome.ToString());
             CheckRestoredCatalog(env, journal, original);
             Assert(coordinator.Recover().Outcome == RestoreOutcome.Clean);
+        }
+    }
+
+    private static void RestoredCatalogMismatch()
+    {
+        foreach (string change in new[]
+        {
+            "UPDATE Validators SET tag='foreign-after-commit'",
+            """UPDATE ObservationChanges SET definition='{"evidence":"foreign"}'"""
+        })
+        {
+            using var env = new Env();
+            var (plan, restore) = RollbackPlan(env, RestoreMode.Merge);
+            var journal = PauseCatalogRollback(env, plan, restore);
+            KillCatalogProcess(env.Root, XmlCatalogCommitPoint.AfterCommit.ToString(),
+                "--xml-catalog-rollback-kill", "catalog-rollback-checkpoint");
+            using (var sql = Open(env.Target)) Sql(sql, change);
+            Assert(CatalogTarget(env).ReadRevision() == journal.Steps[0].Original);
+            string foreign = Dump(CatalogFile(env.Target));
+            var result = new RestoreCoordinator(new RestoreGate(env.Gate), restore).Recover();
+            Assert(result.Outcome == RestoreOutcome.Blocked && result.Failure is RestoreEvidenceMismatchException,
+                result.Failure?.ToString() ?? result.Outcome.ToString());
+            Assert(Dump(CatalogFile(env.Target)) == foreign);
+            CheckRollbackEvidence(env, journal, JournalState.Blocked);
+        }
+    }
+
+    private static void RollbackTrigger()
+    {
+        using var env = new Env();
+        var (plan, restore) = RollbackPlan(env, RestoreMode.Merge);
+        var journal = PauseCatalogRollback(env, plan, restore);
+        using (var sql = Open(env.Target))
+            Sql(sql, """
+                CREATE TRIGGER fixture_history_side_effect AFTER UPDATE OF state ON FeedGenerations
+                BEGIN
+                    UPDATE ObservationChanges SET definition='{"evidence":"side effect"}';
+                END
+                """);
+        string applied = Dump(CatalogFile(env.Target));
+        int commits = 0;
+        CatalogTarget(env).RollbackCheckpoint = _ => commits++;
+        var result = new RestoreCoordinator(new RestoreGate(env.Gate), restore).Recover();
+        Assert(result.Outcome == RestoreOutcome.Blocked &&
+            result.Failure is InvalidDataException { Message: "CatalogRollbackUnexpectedSideEffect" },
+            result.Failure?.ToString() ?? result.Outcome.ToString());
+        Assert(commits == 0 && CatalogTarget(env).ReadRevision() == journal.Steps[0].Target);
+        Assert(Dump(CatalogFile(env.Target)) == applied);
+        CheckRollbackEvidence(env, journal, JournalState.RollingBack);
+    }
+
+    private static void CheckRollbackEvidence(Env env, RestoreJournal original, JournalState state)
+    {
+        string pending = Path.Combine(env.Gate, "pending");
+        var journal = RestoreJournal.Read(pending);
+        Assert(journal.State == state && journal.OperationId == original.OperationId &&
+            journal.PlanHash == original.PlanHash && journal.Steps.SequenceEqual(original.Steps));
+        Assert(RestoreJournal.ReadMarker(Path.Combine(env.Gate, "active")) == journal.OperationId);
+        for (int i = 0; i < journal.Steps.Length; i++)
+        {
+            string copy = RestoreJournal.CopyPath(pending, i);
+            Assert(journal.Steps[i].CopyHash is not null &&
+                Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(copy))) == journal.Steps[i].CopyHash);
         }
     }
 

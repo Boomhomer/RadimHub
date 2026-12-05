@@ -32,21 +32,9 @@ public sealed partial class FeedCatalog
         Action<CatalogConfigurationSnapshot> requireOriginal, Action<Session>? beforeWrite = null,
         Action? beforeCommit = null, Action? afterCommit = null)
     {
-        using var session = new Session(new SqliteConnectionStringBuilder
-        {
-            DataSource = new Uri(database).AbsoluteUri + "?mode=rw",
-            Mode = SqliteOpenMode.ReadWrite,
-            ForeignKeys = true,
-            Pooling = false
-        }.ToString(), timeout: 2);
-        session.Exec("ATTACH DATABASE $p0 AS original", new Uri(verifiedCopy).AbsoluteUri + "?mode=ro&immutable=1");
-        if (raw.sqlite3_db_readonly(session.Db.Handle, "original") != 1)
-            throw new InvalidDataException("CatalogRollbackCopyWritable");
+        using var session = OpenRollbackPair(database, verifiedCopy, write: true);
         session.Begin();
-        if (Inspect(session, inTransaction: true) != MarkerSchema || !Equals(session.One("PRAGMA main.journal_mode"), "wal") ||
-            !Equals(session.One("PRAGMA original.user_version"), MarkerSchema) ||
-            !Equals(session.One("PRAGMA original.application_id"), (long)ApplicationId))
-            throw new InvalidDataException("CatalogRollbackRequiresV15");
+        RequireRollbackPair(session);
 
         var current = ReadRestoreContent(session, CancellationToken.None);
         requireExpected(current);
@@ -84,9 +72,7 @@ public sealed partial class FeedCatalog
         session.Complete(() =>
         {
             ForeignKeys(session);
-            foreach (var table in RestoreTables) table.RequireExactRows(session);
-            RequireEqualColumns(session, "FeedGenerations", "g state");
-            RequireEqualColumns(session, "CatalogMarker", "id sequence operation");
+            RequireRestoredRows(session);
             requireOriginal(ReadRestoreContent(session, CancellationToken.None));
             beforeCommit?.Invoke();
             return true;
@@ -94,11 +80,71 @@ public sealed partial class FeedCatalog
         afterCommit?.Invoke();
     }
 
+    internal static void VerifyRestoredCatalog(string database, string verifiedCopy, Action<CatalogConfigurationSnapshot> requireOriginal)
+    {
+        using var session = OpenRollbackPair(database, verifiedCopy, write: false);
+        session.Begin(write: false);
+        RequireRollbackPair(session);
+        requireOriginal(ReadRestoreContent(session, CancellationToken.None));
+        RequireRestoredRows(session);
+        RequireEqualColumns(session, "FeedGenerations", GenerationMetadata);
+        foreach (var (table, columns) in new (string, string)[]
+        {
+            ("FeedAcquisitions", "id feed sequence hash acquired"),
+            ("UpdateAttempts", "id feed started ended result report"),
+            ("StructureHistory", "id feed hash algorithm definition"),
+            ("StructureComparisons", "previous current revision definition"),
+            ("StructureObservations", "acquisition algorithm structure observed"),
+            ("ObservationRevisions", "acquisition algorithm revision"),
+            ("ObservationChanges", "acquisition algorithm context definition"),
+            ("StructureMonitorEvents", "id feed acquisition predecessor sequence previous current algorithm observed reviewed " +
+                "kind importance impact beforePath afterPath uncertain cardinality")
+        })
+            RequireEqualColumns(session, table, columns);
+    }
+
+    private static Session OpenRollbackPair(string database, string verifiedCopy, bool write)
+    {
+        string uri = new Uri(database).AbsoluteUri;
+        var session = new Session(new SqliteConnectionStringBuilder
+        {
+            DataSource = uri + (write ? "?mode=rw" : "?mode=ro"),
+            Mode = write ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadOnly,
+            ForeignKeys = true,
+            Pooling = false
+        }.ToString(), timeout: 2);
+        try
+        {
+            session.Exec("ATTACH DATABASE $p0 AS original", new Uri(verifiedCopy).AbsoluteUri + "?mode=ro&immutable=1");
+            if (raw.sqlite3_db_readonly(session.Db.Handle, "original") != 1)
+                throw new InvalidDataException("CatalogRollbackCopyWritable");
+            return session;
+        }
+        catch { session.Dispose(); throw; }
+    }
+
+    private static void RequireRollbackPair(Session session)
+    {
+        if (Inspect(session, inTransaction: true) != MarkerSchema || !Equals(session.One("PRAGMA main.journal_mode"), "wal") ||
+            !Equals(session.One("PRAGMA original.user_version"), MarkerSchema) ||
+            !Equals(session.One("PRAGMA original.application_id"), (long)ApplicationId))
+            throw new InvalidDataException("CatalogRollbackRequiresV15");
+    }
+
+    private static void RequireRestoredRows(Session session)
+    {
+        foreach (var table in RestoreTables) table.RequireExactRows(session);
+        RequireEqualColumns(session, "FeedGenerations", "g state");
+        RequireEqualColumns(session, "CatalogMarker", "id sequence operation");
+    }
+
+    private const string GenerationMetadata = "g id feed acquisition hash revision mode algorithm budgets definition trigram " +
+        "owner created completed activated diagnostic records paths vals updateAttempt";
+
     private static void CheckRollbackDelta(Session session, Guid applied)
     {
         // The application changes only the state of protected Ready/Active generations, and only adds local restore state.
-        RequireEqualColumns(session, "FeedGenerations", "g id feed acquisition hash revision mode algorithm budgets definition trigram " +
-            "owner created completed activated diagnostic records paths vals updateAttempt");
+        RequireEqualColumns(session, "FeedGenerations", GenerationMetadata);
         RequireNoRows(session, """
             SELECT 1 FROM main.FeedGenerations live JOIN original.FeedGenerations old USING(g)
             WHERE live.state<>old.state AND

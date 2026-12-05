@@ -306,7 +306,14 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
             using (var copies = OpenCopies(gate.Pending, journal))
             {
                 // Verify all targets and hold all verified copies before the first rollback write.
-                foreach (var step in journal.Steps) RequiresUndo(step, Resolve(step));
+                var undoRequired = new bool[journal.Steps.Length];
+                for (int i = 0; i < journal.Steps.Length; i++)
+                {
+                    var step = journal.Steps[i];
+                    var target = Resolve(step);
+                    undoRequired[i] = RequiresUndo(step, target);
+                    if (!undoRequired[i]) VerifyRestoredOriginal(target, copies[i], step.Original);
+                }
                 journal = journal with { State = JournalState.RollingBack };
                 Save(journal);
                 for (int i = journal.Steps.Length - 1; i >= 0; i--)
@@ -325,6 +332,7 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
                         At(RestorePoint.AfterUndo, i);
                         RequireOriginal(step);
                     }
+                    else if (undoRequired[i]) VerifyRestoredOriginal(target, copies[i], step.Original);
                     if (step.State != StepState.Reverted) SetStep(journal, i, StepState.Reverted);
                 }
                 foreach (var step in journal.Steps) RequireOriginal(step);
@@ -445,6 +453,16 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
         if (live == step.Original) return false;
         if (live == step.Target && step.State is StepState.ApplyIntent or StepState.Applied or StepState.RollbackIntent) return true;
         throw new RestoreEvidenceMismatchException($"Živá revize nebo fáze úložiště {step.TargetId} neodpovídá žurnálu.");
+    }
+
+    private static void VerifyRestoredOriginal(IRestoreTarget target, VerifiedRecoveryCopy? copy, RestoreRevision original)
+    {
+        if (copy is null) return;
+        ReadTarget(target, () =>
+        {
+            target.VerifyRestoredOriginal(copy, original);
+            return true;
+        });
     }
 
     private void RequireOriginal(JournalStep step)
