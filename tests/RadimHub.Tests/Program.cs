@@ -17,6 +17,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // A short-lived process of this program, the predecessor of the SPB-07E.4 restart test.
+        if (args is ["--sleep", var milliseconds]) { Thread.Sleep(int.Parse(milliseconds, System.Globalization.CultureInfo.InvariantCulture)); return 0; }
         int only = Array.IndexOf(args, "--only");
         if (only >= 0)
         {
@@ -165,7 +167,12 @@ internal static class Program
             void BeginComposition(object? sender, EventArgs e)
             {
                 Application.Idle -= BeginComposition;
-                try { XmlRestorePlanTests.RegisterComposition(Run); }
+                try
+                {
+                    XmlRestorePlanTests.RegisterComposition(Run);
+                    int shots = Array.IndexOf(args, "--screenshots");
+                    XmlRestorePlanTests.RegisterRestore(Run, Environment.ProcessPath!, shots >= 0 ? Path.GetFullPath(args[shots + 1]) : null);
+                }
                 finally { context.ExitThread(); }
             }
             Application.Idle += BeginComposition;

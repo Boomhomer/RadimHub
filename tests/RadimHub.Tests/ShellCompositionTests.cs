@@ -37,13 +37,13 @@ internal static partial class XmlRestorePlanTests
             "The registry does not hold the five components.");
         Assert(Directory.Exists(recovery) && composition.MigrationDirectory.StartsWith(recovery + "\\", StringComparison.OrdinalIgnoreCase),
             "The migration copies are not under the private recovery root.");
-        Assert(Throws(() => composition.CreateHost()) is InvalidOperationException, "An isolated Rozcestník fell back to the original file.");
+        Assert(Throws(() => composition.CreateShell()) is InvalidOperationException, "An isolated Rozcestník fell back to the original file.");
 
-        var host = composition.CreateHost(new RozcestnikModule(RozcestnikFile(env), composition.Lifecycle.EnterWriter));
-        var settings = composition.CreateSettingsStore();
-        settings.Load();
-        var shell = new MainForm(host, composition.Tasks, settings, null, HubComponents.Families(composition.ImageConverter))
-            { StartPosition = FormStartPosition.Manual, Location = new(20, 20) };
+        var shell = composition.CreateShell(new RozcestnikModule(RozcestnikFile(env), composition.Lifecycle.EnterWriter));
+        shell.StartPosition = FormStartPosition.Manual;
+        shell.Location = new(20, 20);
+        var host = Member<ModuleHost>(shell, "_host");
+        var settings = Member<ShellSettingsStore>(shell, "_settingsStore");
         shell.Show();
         Application.DoEvents();
         try
@@ -91,8 +91,8 @@ internal static partial class XmlRestorePlanTests
                 "Unresolved evidence let the editors open: " + composition.Startup.Outcome);
             Assert(composition.StartupMessage?.Contains("neotevřel žádné editory", StringComparison.Ordinal) == true,
                 "The closed state is not explained: " + composition.StartupMessage);
-            Assert(Throws(() => composition.CreateHost(new RozcestnikModule(RozcestnikFile(env), composition.Lifecycle.EnterWriter)))
-                is InvalidOperationException, "A host was created over unresolved evidence.");
+            Assert(Throws(() => composition.CreateShell(new RozcestnikModule(RozcestnikFile(env), composition.Lifecycle.EnterWriter)))
+                is InvalidOperationException, "A Shell was created over unresolved evidence.");
             Assert(Throws(() => composition.Lifecycle.EnterWriter().Dispose()) is IOException, "The lifecycle let a writer in.");
             var settings = composition.CreateSettingsStore();
             settings.Load();

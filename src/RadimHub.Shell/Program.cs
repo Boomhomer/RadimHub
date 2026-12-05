@@ -9,7 +9,18 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
-        new ShellApplication().Run(Environment.GetCommandLineArgs()[1..]);
+        string[] args = Environment.GetCommandLineArgs()[1..];
+        // SPB-07E.4: a successor started after a committed restore claims the single instance only after its predecessor ended.
+        if (!ShellRestart.WaitForPredecessor(ref args, TimeSpan.FromSeconds(60)))
+        {
+            MessageBox.Show("Předchozí okno RadimHubu se po obnově dat stále ukončuje. Spusťte RadimHub znovu za chvíli.",
+                "Restart RadimHubu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        var application = new ShellApplication();
+        application.Run(args);
+        // The message loop has ended and the old Shell has closed without saving; only now may the successor start.
+        if (application.RestartRequested) ShellRestart.StartSuccessor();
     }
 
     private sealed class ShellApplication : WindowsFormsApplicationBase
@@ -21,6 +32,8 @@ internal static class Program
         {
             IsSingleInstance = true;
         }
+
+        public bool RestartRequested => _composition?.RestartRequested == true;
 
         protected override bool OnStartup(StartupEventArgs e)
         {
@@ -44,8 +57,7 @@ internal static class Program
         protected override void OnCreateMainForm()
         {
             var composition = _composition ?? throw new InvalidOperationException("Chybí produkční kompozice Shellu.");
-            var form = new MainForm(composition.CreateHost(), composition.Tasks, composition.CreateSettingsStore(), null,
-                HubComponents.Families(composition.ImageConverter));
+            var form = composition.CreateShell();
             if (composition.StartupMessage is { } message)
                 form.Shown += (_, _) => MessageBox.Show(form, message, "Zotavení RadimHubu", MessageBoxButtons.OK, MessageBoxIcon.Information);
             MainForm = form;

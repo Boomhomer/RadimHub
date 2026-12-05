@@ -152,13 +152,15 @@ public sealed class RecoveryLifecycle
         }
         finally
         {
-            // Task admission resumes before the editors are released, so a module that reopens its stores after a
-            // restore that was not applied can start its tasks again.
+            // After a restore that was not applied: task admission resumes first, then the restore state lets writers in
+            // again, and only then are the editors released. A module that reopens its stores, or a new instance that
+            // initializes, can start its tasks and write at once instead of meeting a writer block that is about to end.
+            // After a commit or a block, frozen is null and the writers stay blocked.
             try { pause?.Dispose(); }
             finally
             {
-                try { frozen?.Dispose(); }
-                finally { lock (_state) _operating = false; }
+                lock (_state) _operating = false;
+                frozen?.Dispose();
             }
         }
     }

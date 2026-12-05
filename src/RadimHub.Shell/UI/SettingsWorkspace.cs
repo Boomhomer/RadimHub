@@ -13,9 +13,42 @@ internal sealed record SettingsFamily(string ModuleId, string Name, IProfileLibr
     public override string ToString() => Name;
 }
 
-// Backup and restore are supplied only by an isolated test host until SPB-07E.
+// Backup and restore: the production composition of the Shell (SPB-07E.4) or an isolated test host with synthetic data.
 internal sealed record SettingsAdapters(IReadOnlyList<SettingsFamily> Families, BackupEngine Backup,
-    IReadOnlyList<string> Components, AutomaticBackups Schedule, RestorePlanner Planner, RestoreCoordinator Restore);
+    IReadOnlyList<string> Components, AutomaticBackups Schedule, RestorePlanner Planner, SettingsRestoreRunner Restore,
+    bool Synthetic = true);
+
+/// <summary>
+/// Raised when an editor cannot freeze without losing work. The message says that nothing changed and what to resolve;
+/// the restore task ends as canceled with the same text.
+/// </summary>
+internal sealed class RestoreEditorsRefusedException(string guidance)
+    : InvalidOperationException("Obnova se nezahájila, data zůstala beze změny. " + guidance);
+
+/// <summary>
+/// How the restore page carries out a confirmed plan. Production runs it through <c>RecoveryLifecycle.ApplyAsync</c> with
+/// the Shell's editors and restarts RadimHub after a commit; a test host may apply directly through a coordinator.
+/// </summary>
+internal sealed class SettingsRestoreRunner(Func<RestorePlan, CancellationToken, Task<RestoreResult>> apply,
+    Func<IReadOnlyCollection<string>, string?>? prepare = null, Func<Task<bool>>? restart = null, Action? blocked = null)
+{
+    internal static SettingsRestoreRunner Direct(RestoreCoordinator coordinator) =>
+        new((plan, token) => Task.FromResult(coordinator.Apply(plan, plan.ConfirmationHash, token)));
+
+    /// <summary>Resolves what the editors can resolve before planning, on the UI thread; returns guidance when it cannot.</summary>
+    internal string? Prepare(IReadOnlyCollection<string> components) => prepare?.Invoke(components);
+
+    /// <summary>Runs on the restore control task.</summary>
+    internal Task<RestoreResult> ApplyAsync(RestorePlan plan, CancellationToken token) => apply(plan, token);
+
+    internal bool RestartsAfterCommit => restart is not null;
+
+    /// <summary>Closes RadimHub without saving after a commit; true when the Shell is closing and its successor will start.</summary>
+    internal Task<bool> RestartAsync() => restart?.Invoke() ?? Task.FromResult(false);
+
+    /// <summary>A blocked or deferred restore keeps every writer closed for the rest of this session.</summary>
+    internal void Blocked() => blocked?.Invoke();
+}
 
 internal sealed class SettingsWorkspace : UserControl
 {
@@ -73,7 +106,7 @@ internal sealed class SettingsWorkspace : UserControl
         _work = new(tasks);
         var general = new SettingsPage(Sections[0]);
         general.Note("RadimHub otevírá přehled modulů. Nastavení můžete otevřít i během práce v modulu.");
-        if (adapters is not null) general.Note("Izolovaný testovací host používá syntetická data.");
+        if (adapters is { Synthetic: true }) general.Note("Izolovaný testovací host používá syntetická data.");
         var appearance = new SettingsPage(Sections[1]);
         appearance.Note("Barevný motiv");
         _themes.Items.AddRange(["Tmavý", "Světlý"]);
@@ -87,11 +120,19 @@ internal sealed class SettingsWorkspace : UserControl
         if (allFamilies.Count > 0) _profiles = new(modules, allFamilies, _work);
         var storage = new SettingsPage(Sections[5]);
         storage.Note("Shell · místní nastavení");
-        storage.Note(adapters is null ? "Přehled úložišť modulů zatím není integrovaný." :
-            "Modulová data, místní zálohy i interní bod návratu používají izolovaná testovací úložiště.");
+        storage.Note(adapters switch
+        {
+            null => "Přehled úložišť modulů zatím není integrovaný.",
+            { Synthetic: true } => "Modulová data, místní zálohy i interní bod návratu používají izolovaná testovací úložiště.",
+            _ => "Data modulů, automatické zálohy a interní body návratu jsou v místní datové složce RadimHubu."
+        });
         var diagnostics = new SettingsPage(Sections[6]);
-        _diagnostics = diagnostics.Note(adapters is null ? "Zálohování a zotavení zatím nejsou integrované." :
-            "Testovací zálohování a zotavení jsou připravené.", "SettingsDiagnostics");
+        _diagnostics = diagnostics.Note(adapters switch
+        {
+            null => "Zálohování a zotavení zatím nejsou integrované.",
+            { Synthetic: true } => "Testovací zálohování a zotavení jsou připravené.",
+            _ => "Zálohování a obnova dat jsou připravené."
+        }, "SettingsDiagnostics");
         if (adapters is not null)
         {
             _work.Changed += UpdateDiagnostics;
@@ -278,6 +319,7 @@ internal sealed class SettingsWork(TaskService tasks)
             catch (Exception error)
             {
                 completion.SetException(error);
+                if (error is RestoreEditorsRefusedException) return new(WorkState.Canceled, error.Message);
                 if (error is OperationCanceledException && canceled is not null) return canceled;
                 if (error is OperationCanceledException && token.IsCancellationRequested) throw new OperationCanceledException(token);
                 throw new IOException("Operace nastavení se nezdařila.");

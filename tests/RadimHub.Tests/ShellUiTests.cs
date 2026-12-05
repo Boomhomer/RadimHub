@@ -207,7 +207,7 @@ internal static partial class ShellUiTests
         }
         finally { Directory.Delete(root, true); }
     }
-    private static void Capture(Form form, string path)
+    internal static void Capture(Form form, string path)
     {
         Application.DoEvents(); form.Refresh();
         using var bitmap = new Bitmap(form.ClientSize.Width, form.ClientSize.Height);

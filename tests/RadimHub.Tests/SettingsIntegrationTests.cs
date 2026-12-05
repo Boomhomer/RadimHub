@@ -21,6 +21,7 @@ internal static class SettingsIntegrationTests
         RunAsync("SPB-07A: dirty draft veto and draining only affected tasks", DraftsAndTasks);
         RunAsync("SPB-07A: controlled restart suppresses stale close writes", Restart);
         RunAsync("SPB-07A: actual restore result and terminal task accounting", Presentation);
+        RunAsync("SPB-07E.4: a restore that was not applied releases editors after admission and writers resume", ReleaseOrder);
         run("SPB-07A: schedule persistence, validation and local consent", Schedule);
         run("SPB-07A: protected recovery points, staging and foreign evidence", Artifacts);
         run("SPB-07A: incomplete registration cannot enable production restore", Incomplete);
@@ -438,6 +439,7 @@ internal static class SettingsIntegrationTests
             Check(componentIds.SequenceEqual(["Fake"]));
             if (!AllowFreeze) return null;
             Frozen = true;
+            OnFreeze?.Invoke();
             return this;
         }
         public Task<bool> CloseWithoutSavingAsync()
@@ -446,7 +448,37 @@ internal static class SettingsIntegrationTests
             Close?.Invoke();
             return Task.FromResult(AcceptClose);
         }
-        public void Dispose() => Frozen = false;
+        public Action? OnFreeze { get; init; }
+        public Action? Released { get; init; }
+        public void Dispose()
+        {
+            Frozen = false;
+            Released?.Invoke();
+        }
+    }
+
+    // SPB-07E.4: a restore that was not applied releases the editors only after task admission resumed and the restore
+    // state lets writers in, so a reopening module or a new instance never meets a writer block that is about to end.
+    private static async Task ReleaseOrder()
+    {
+        using var fixture = new Fixture();
+        fixture.Start();
+        using var cancellation = new CancellationTokenSource();
+        bool wrote = false, admitted = false;
+        var editors = new Editors
+        {
+            AllowFreeze = true,
+            OnFreeze = cancellation.Cancel,
+            Released = () =>
+            {
+                using (fixture.Lifecycle.EnterWriter()) wrote = true;
+                fixture.Tasks.Start("Fake", "reopened", (_, _) => Task.CompletedTask);
+                admitted = true;
+            }
+        };
+        await ThrowsAsync<OperationCanceledException>(() => fixture.Apply(fixture.Plan(), editors, cancellation.Token));
+        Check(wrote && admitted && !editors.Frozen && fixture.Lifecycle.CanRestore);
+        Check(fixture.Target.Items.Single().Value == "before");
     }
 
     private sealed class LaunchModule(Action initialize) : IModule

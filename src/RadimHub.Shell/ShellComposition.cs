@@ -7,6 +7,7 @@ using RadimHub.Modules.Kalendar;
 using RadimHub.Modules.Rozcestnik;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Restore;
+using RadimHub.Shell.UI;
 
 namespace RadimHub.Shell;
 
@@ -59,20 +60,84 @@ internal sealed class ShellComposition
     /// <summary>Editors open only after a startup recovery that left no blocked or deferred state.</summary>
     public bool CanOpenEditors => !Startup.RequiresRecovery;
 
-    /// <summary>Every module writes its stores through the shared gate; XML Feed Explorer migrates v14 under it.</summary>
+    /// <summary>How long a restore waits for the frozen modules and their tasks to drain before it is refused.</summary>
+    public static TimeSpan DrainTimeout { get; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>The automatic copies of the scheduler live in their own directory of the RadimHub data root.</summary>
+    public string AutomaticBackupDirectory => Path.Combine(Paths.Root, "Backups", "Automatic");
+
+    /// <summary>Set when the Shell closed for the controlled restart after a committed restore.</summary>
+    public bool RestartRequested { get; private set; }
+
+    /// <summary>
+    /// The production Shell: every module writes its stores through the shared gate and XML Feed Explorer migrates v14
+    /// under it; the Settings pages back up and restore through the recovery lifecycle with the Shell's editors.
+    /// </summary>
     /// <param name="rozcestnik">Tests pass a Rozcestník over an isolated file; production uses the original location.</param>
-    public ModuleHost CreateHost(IModule? rozcestnik = null)
+    public MainForm CreateShell(RozcestnikModule? rozcestnik = null)
     {
         if (!CanOpenEditors) throw new InvalidOperationException("Zotavení nedovoluje otevřít editory.");
         if (rozcestnik is null && _rozcestnikFile is not null)
             throw new InvalidOperationException("Izolovaný Rozcestník vyžaduje modul nad stejným souborem.");
-        return new ModuleHost(
+        rozcestnik ??= new RozcestnikModule(Lifecycle.EnterWriter);
+        var image = new ImageConverterModule(ImageConverter);
+        var xml = new XmlFeedExplorerModule(Lifecycle.EnterWriter, MigrationDirectory);
+        var kalendar = new KalendarModule(Lifecycle.EnterWriter);
+        var host = new ModuleHost([rozcestnik, image, xml, kalendar], Paths, Tasks);
+        var settings = CreateSettingsStore();
+        MainForm? form = null;
+        var editors = new ShellRestoreEditors(
         [
-            rozcestnik ?? new RozcestnikModule(Lifecycle.EnterWriter),
-            new ImageConverterModule(ImageConverter),
-            new XmlFeedExplorerModule(Lifecycle.EnterWriter, MigrationDirectory),
-            new KalendarModule(Lifecycle.EnterWriter)
-        ], Paths, Tasks);
+            new(BackupComponentIds.Rozcestnik, false, "Rozcestník nelze zmrazit.", () => Hold(rozcestnik.TryFreezeForRestore())),
+            new(BackupComponentIds.ImageConverter, true,
+                "Image Converter zpracovává dávku nebo export, má otevřená rozšířená nastavení, nebo jeho pracovní nastavení " +
+                "nelze uložit. Dokončete nebo zrušte práci v modulu, připravte nový náhled a obnovu spusťte znovu.",
+                () => Hold(image.TryFreezeForRestore())),
+            new(BackupComponentIds.XmlFeedExplorer, false,
+                "XML Feed Explorer má otevřené okno, které může obsahovat neuloženou práci. Zavřete ho a obnovu spusťte znovu.",
+                () => xml.TryFreezeForRestore() is { } frozen ? (frozen, frozen.Drained) : null),
+            new(BackupComponentIds.Kalendar, true,
+                "Kalendář má rozepsanou poznámku. Dokončete ji nebo ji zrušte a obnovu spusťte znovu.",
+                () => Hold(kalendar.TryFreezeForRestore()))
+        ], () =>
+        {
+            // A committed restore: the old instance saves nothing more, the next start reads the restored data.
+            settings.Retire();
+            return form?.CloseWithoutSavingAsync() ?? Task.FromResult(false);
+        });
+        var adapters = new SettingsAdapters([], Backup, HubComponents.Required, new AutomaticBackups(Backup, AutomaticBackupDirectory),
+            Lifecycle.Planner, new SettingsRestoreRunner(
+                (plan, token) => ApplyAsync(editors, plan, token),
+                _ => image.SaveDraftForRestore() is { } problem
+                    ? "Pracovní nastavení Image Converteru nelze uložit: " + problem + " Opravte ho v modulu a náhled připravte znovu."
+                    : null,
+                RestartAsync,
+                settings.Retire), Synthetic: false);
+        form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter));
+        editors.Attach(form);
+        return form;
+    }
+
+    private BackupEngine Backup => _backup ??= new BackupEngine(Registry.Backups);
+    private BackupEngine? _backup;
+
+    private static (IDisposable, Task)? Hold(IDisposable? freeze) => freeze is null ? null : (freeze, Task.CompletedTask);
+
+    private async Task<RestoreResult> ApplyAsync(ShellRestoreEditors editors, RestorePlan plan, CancellationToken token)
+    {
+        try { return await Lifecycle.ApplyAsync(plan, plan.ConfirmationHash, editors, DrainTimeout, token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested && editors.Refusal is { } guidance)
+        {
+            throw new RestoreEditorsRefusedException(guidance);
+        }
+    }
+
+    private async Task<bool> RestartAsync()
+    {
+        RestartRequested = true;
+        bool closing = await Lifecycle.CloseForRestartAsync();
+        RestartRequested = closing;
+        return closing;
     }
 
     public ShellSettingsStore CreateSettingsStore() => new(Paths.ShellDirectory, Lifecycle.EnterWriter);

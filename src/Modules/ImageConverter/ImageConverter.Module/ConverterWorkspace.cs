@@ -435,21 +435,26 @@ internal sealed partial class ConverterWorkspace : UserControl
             SetStatus("Před obnovou dat počkejte na dokončení dávky nebo exportu CSV.");
             return false;
         }
-        if (save && _store.BlockReason is null)
+        if (save && SaveDraftForRestore() is { } problem)
         {
-            string? problem = null;
-            try { if (!SaveSettings(Settings)) problem = "Nastavení konverze není platné."; }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { problem = error.Message; }
-            if (problem is not null)
-            {
-                SetStatus("Pracovní nastavení se před obnovou dat nepodařilo uložit, obnova se nezahájí. " + problem);
-                return false;
-            }
+            SetStatus("Pracovní nastavení se před obnovou dat nepodařilo uložit, obnova se nezahájí. " + problem);
+            return false;
         }
         _restoreFrozen = _store.Frozen = true;
         UpdateActions(); UpdateProfileControls();
         SetStatus("Probíhá obnova dat. Nastavení Image Converteru je dočasně jen pro čtení.");
         return true;
+    }
+
+    /// <summary>
+    /// Saves the working draft before a restore is planned (SPB-07E.4), while writers are still allowed, so the plan sees
+    /// the saved state and the later freeze has nothing left to save. Returns the reason when the draft cannot be saved.
+    /// </summary>
+    internal string? SaveDraftForRestore()
+    {
+        if (_restoreFrozen || _stopping || _store.BlockReason is not null) return null;
+        try { return SaveSettings(Settings) ? null : "Nastavení konverze není platné."; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return error.Message; }
     }
 
     /// <summary>After a restore that was not carried out; documents and revisions are unchanged.</summary>

@@ -29,6 +29,7 @@ public sealed class MainForm : Form
     private bool _shutdownRequested;
     private bool _canClose;
     private bool _resourcesDisposed;
+    private TaskCompletionSource<bool>? _closeWithoutSaving;
     public string? ActiveModuleId => _host.ActiveId;
     public MainForm(ModuleHost host, TaskService tasks, ShellSettingsStore settingsStore)
         : this(host, tasks, settingsStore, null) { }
@@ -231,12 +232,26 @@ public sealed class MainForm : Form
             string.Join(Environment.NewLine + Environment.NewLine, jobs.Select(WorkSummary));
         _statusBar.SetStatus(_status.Text, jobs.Count(job => job.State == WorkState.Running), "", details, warning: true);
     }
+    /// <summary>
+    /// Closes the Shell for the controlled restart after a committed restore (SPB-07E.4): no draft prompt, and the stores
+    /// retired by the restore save nothing. True when the window has stopped every task and module and is closing; false
+    /// when the shutdown did not finish, and the window then stays in its failed-shutdown state.
+    /// </summary>
+    internal Task<bool> CloseWithoutSavingAsync()
+    {
+        if (_canClose) return Task.FromResult(true);
+        if (_closing || IsDisposed) return Task.FromResult(false);
+        var completion = _closeWithoutSaving = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Close();
+        return completion.Task;
+    }
+
     private async void ClosingAsync(object? sender, FormClosingEventArgs e)
     {
         if (_canClose) return;
         e.Cancel = true;
         if (_closing) { _closeRetryRequested = true; return; }
-        if (!_shutdownRequested && _settings?.Visible == true && !_settings.ConfirmDraft()) return;
+        if (_closeWithoutSaving is null && !_shutdownRequested && _settings?.Visible == true && !_settings.ConfirmDraft()) return;
         _closing = true; Enabled = false; _timer.Stop(); _status.Text = "Ukončuji úlohy a moduly…";
         _shutdownRequested = true;
         bool stopped = false;
@@ -250,6 +265,8 @@ public sealed class MainForm : Form
         {
             if (!stopped)
             {
+                _closeWithoutSaving?.TrySetResult(false);
+                _closeWithoutSaving = null;
                 ShowShutdownStatus();
                 Enabled = true; _workspace.Enabled = false; _homeButton.Enabled = false; _closing = false;
                 // Close can be vetoed while the tray initiated it from a hidden window.
@@ -271,6 +288,7 @@ public sealed class MainForm : Form
                 _host.Dispose(); _tasks.Dispose();
                 _canClose = true;
                 BeginInvoke((Action)Close); // Let the current canceled FormClosing finish first.
+                _closeWithoutSaving?.TrySetResult(true);
             }
         }
     }

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using RadimHub.Backup;
 using RadimHub.Controls;
+using RadimHub.Core;
 using RadimHub.Integration;
 using RadimHub.Restore;
 
@@ -172,6 +173,13 @@ internal sealed class SettingsRestore : SettingsPage
         var choices = _decisions.Values.ToArray();
         PathRule[] rules = _rules.ToArray();
         InvalidatePlan();
+        // Drafts that can be saved are saved now, while writing is allowed, so the plan sees them (SPB-07E.4).
+        if (_adapters.Restore.Prepare(selection) is { } guidance)
+        {
+            _status.Text = "Náhled nelze připravit. " + guidance;
+            RefreshControls();
+            return;
+        }
         _status.Text = "Připravuji náhled…";
         try
         {
@@ -255,24 +263,48 @@ internal sealed class SettingsRestore : SettingsPage
         string path = _file.Text;
         InvalidatePlan();
         _status.Text = "Probíhá obnova. Při zrušení vyčkám na bezpečné ukončení.";
+        var runner = _adapters.Restore;
+        // One text for the wizard, the task and the diagnostics: the outcome and what follows from it in this session.
+        WorkResult Present(RestoreResult result)
+        {
+            var presented = RestorePresentation.Outcome(result);
+            if (result.Outcome == RestoreOutcome.Committed && runner.RestartsAfterCommit)
+                return presented with { Detail = presented.Detail + " RadimHub se restartuje, aby moduly načetly obnovená data." };
+            if (!runner.RestartsAfterCommit) return presented;
+            return result.Outcome switch
+            {
+                RestoreOutcome.Blocked => presented with { Detail = presented.Detail + " Zavřete RadimHub a spusťte ho znovu, zotavení proběhne při startu." },
+                RestoreOutcome.Deferred => presented with { Detail = presented.Detail + " Zavřete RadimHub i ostatní programy, které mohou používat jeho data, a spusťte ho znovu." },
+                _ => presented
+            };
+        }
+        RestoreResult outcome;
         try
         {
-            await _work.Run("Obnovení zálohy", token =>
+            outcome = await _work.Run("Obnovení zálohy", async token =>
             {
                 token.ThrowIfCancellationRequested();
                 byte[] current = SettingsFiles.ReadBounded(path, BackupLimits.DocumentBytes);
                 if (Convert.ToHexString(SHA256.HashData(current)) != plan.BackupHash)
                     throw new RestorePlanChangedException();
-                return Task.FromResult(_adapters.Restore.Apply(plan, plan.ConfirmationHash, token));
-            }, RestorePresentation.Outcome, result =>
+                return await runner.ApplyAsync(plan, token).ConfigureAwait(false);
+            }, Present, result =>
             {
-                _work.Blocked = result.RequiresRecovery;
-                Report(RestorePresentation.Outcome(result).Detail);
+                // After a commit the restart follows; after a block or deferral this session writes nothing more.
+                _work.Blocked = result.RequiresRecovery || result.Outcome == RestoreOutcome.Committed && runner.RestartsAfterCommit;
+                if (result.RequiresRecovery) runner.Blocked();
+                Report(Present(result).Detail);
             }, RestorePresentation.Canceled, RecoveryLifecycle.ControlOwnerId);
         }
-        catch (RestorePlanChangedException) { _input = null; Report("Vstup nebo úložiště se změnilo. Ověřte soubor a vytvořte nový náhled."); }
-        catch (OperationCanceledException) { Report(RestorePresentation.Canceled.Detail); }
-        catch (Exception error) when (SettingsFiles.IsExpected(error)) { Report("Obnovu nebylo možné zahájit."); }
+        catch (RestorePlanChangedException) { _input = null; Report("Vstup nebo úložiště se změnilo. Ověřte soubor a vytvořte nový náhled."); return; }
+        catch (RestoreEditorsRefusedException refused) { Report(refused.Message); return; }
+        catch (OperationCanceledException) { Report(RestorePresentation.Canceled.Detail); return; }
+        catch (Exception error) when (SettingsFiles.IsExpected(error)) { Report("Obnovu nebylo možné zahájit."); return; }
+        // The control task has ended, so closing the Shell waits on nothing of its own. After a successful close the
+        // page is gone and touches nothing.
+        if (outcome.Outcome != RestoreOutcome.Committed || !runner.RestartsAfterCommit || await runner.RestartAsync()) return;
+        Report("Committed · obnova dokončena, ale RadimHub se nepodařilo bezpečně zavřít. Další zápisy zůstávají zablokované. " +
+            "Zavřete RadimHub a spusťte ho znovu.");
     }
 
     private void Report(string message)

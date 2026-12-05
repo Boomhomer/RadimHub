@@ -2809,6 +2809,61 @@ Výsledky jsou nově naměřené na sestavení E3.
 - **Rozsah.** E3 mění jen skládání Shellu a start. Knihovny, adaptéry a moduly zůstaly beze změny, další sady proto neběžely.
 - **Neprovedeno.** Spuštění produkčního EXE nad skutečnými daty uživatele: start by provedl zotavení a migraci ostrého katalogu. Start přes produkční UI ověří E7. E3 nemění vzhled, vizuální kontrola proto neproběhla.
 
+##### Implementace E4
+
+[Editory obnovy a restart](../src/RadimHub.Shell/ShellRestore.cs) · [Kompozice](../src/RadimHub.Shell/ShellComposition.cs) · [Průvodce obnovou](../src/RadimHub.Shell/UI/SettingsRestore.cs) · [Životní cyklus](../src/RadimHub.Integration/RecoveryLifecycle.cs) · [Testy](../tests/RadimHub.Tests/ShellRestoreTests.cs)
+
+- **Produkční obnova.** `ShellComposition.CreateShell` sestaví celý Shell: moduly, úložiště nastavení, editory obnovy a `SettingsAdapters` nad produkčním registrem. Stránky Zálohování jsou tím v produkci viditelné. Průvodce obnovou volá `RecoveryLifecycle.ApplyAsync` přes `SettingsRestoreRunner` v řídicí úloze `restore:control`, nikdy přímo `RestoreCoordinator`. Izolovaný testovací host používá `SettingsRestoreRunner.Direct`.
+- **Zmrazení a koncepty (`ShellRestoreEditors`).**
+  - Obnova zmrazí moduly, které mění: Rozcestník, Image Converter, XML Feed Explorer (zavření instance a vypuštění podle D5.2) a Kalendář.
+  - Image Converter a Kalendář se zmrazí i tehdy, když obnova jejich data nemění. Commit restartuje celý RadimHub a jejich neuložený koncept by zanikl.
+  - Modul, který se nemůže zmrazit bez ztráty práce, obnovu odmítne. Data zůstanou beze změny a průvodce, úloha i stavový řádek ukážou stejný text s návodem, co vyřešit (rozepsaná poznámka, dávka nebo export, otevřené okno XML). Už zmrazené moduly se uvolní.
+  - Pracovní nastavení Image Converteru se uloží při přípravě náhledu, dokud jsou zápisy povolené (`ImageConverterModule.SaveDraftForRestore`). Náhled tak počítá s uloženým stavem a pozdější zmrazení nemá co ukládat.
+  - Volání editorů běží na UI vlákně Shellu.
+- **Pořadí po neprovedené obnově.** `ApplyAsync` nejdřív obnoví příjem úloh, pak uvolní stav obnovy pro zapisovatele a teprve potom uvolní editory. Znovu otevřený modul nebo nová instance XML tak hned zapisuje a nenarazí na končící blokaci. Dříve se editory uvolnily před stavem obnovy.
+- **Výsledky obnovy:**
+  - `RolledBack`, zrušení a odmítnutí: Shell pokračuje a moduly jsou uvolněné;
+  - `Blocked` a `Deferred`: zápisy zůstanou zablokované, moduly zmrazené a úložiště nastavení vyřazené, takže zavření okna nic nezapíše ani nehlásí. Text vede k novému startu, kde proběhne startovní zotavení z E3;
+  - `Committed`: řízený restart.
+- **Řízený restart.**
+  - Po skončení řídicí úlohy volá průvodce `CloseForRestartAsync`, takže zavření nečeká samo na sebe.
+  - Editory vyřadí úložiště nastavení a `MainForm.CloseWithoutSavingAsync` zavře okno bez dotazu na koncept. Zastavené moduly nic neukládají a životní cyklus odmítá všechny zápisy.
+  - Teprve po skončení smyčky zpráv spustí `Program` nástupce s `--after-restore <PID>`. Nástupce před převzetím jediné instance čeká nejvýš 60 s na skončení předchůdce; cizí nebo neexistující PID start nezdrží. Nepodaří-li se okno zavřít, průvodce to oznámí a zápisy zůstanou zablokované.
+- **Automatické zálohy** mají v produkci zatím jen vyhrazený adresář `Backups/Automatic`. Uložení plánu, plánovač a schválení XML patří do E5. Úplná záloha s XML obsahujícím volný text bez schválení selže (`XmlBackupReviewRequired`).
+
+##### Ověření E4
+
+Výsledky jsou nově naměřené na sestavení E4.
+
+- **Build.** Uzamčený Release build celého řešení prošel bez chyb a varování.
+- **`--settings-composition` 9/9.** Tři scénáře E3 a šest nových scénářů přes skutečný Shell a Nastavení › Zálohování › Obnova v izolovaném kořeni:
+  - **commit a restart:** Shell a Kalendář se obnoví, Shell se zavře a nástupce je vyžádán. Starší motiv, pozdější poznámka ani pracovní nastavení nedotčeného Image Converteru se po obnově nezapíšou. Náhled předtím uložil pracovní nastavení Image Converteru. Úložiště nastavení je vyřazené a další start je `Clean`;
+  - **koncept nedotčeného modulu:** rozepsaná poznámka Kalendáře odmítne obnovu pouze Shellu, koncept i data zůstanou, úloha skončí jako zrušená se stejným textem a nic nezůstane zmrazené. Po zrušení konceptu proběhne nový pokus a commit;
+  - **zamčené úložiště:** obnova se odmítne už při validaci, beze změny;
+  - **`RolledBack`:** chyba po publikaci prvního úložiště (kontrolní bod koordinátoru) vrátí původní data. Kalendář i nastavení Shellu hned zapisují;
+  - **`Blocked` a `Deferred`:** chyba i při návratu. Další obnova, zápisy, Kalendář a nastavení Shellu jsou zablokované a zavření okna nic nezapíše. Další start dokončí zotavení (`RolledBack`, původní data) před editory;
+  - **nástupce:** čeká na skončení předchůdce, po limitu vrátí false a cizí nebo neplatné PID start nezdrží.
+- **`--settings-integration` 13/13.** Nový scénář ověřuje, že uvolněný editor po neprovedené obnově hned zapisuje a spouští úlohy.
+- **Mutační kontroly (všechny odhalené, zdroje obnovené):**
+  - původní pořadí uvolnění;
+  - Kalendář bez ochrany konceptu;
+  - restart bez vyřazení úložiště nastavení. Napoprvé se projevilo jen modálním hlášením při zavření, proto test nově ověřuje vyřazení přímo;
+  - náhled bez uložení konceptu Image Converteru.
+- **Regrese dotčených konzumentů:**
+  - `--settings-shell` 6/6;
+  - `--settings-rozcestnik` 14/14;
+  - `--settings-imageconverter` 34/34;
+  - `--settings-xml-lifecycle` 12/12;
+  - `RadimHub.Kalendar.Tests --restore` 11/11;
+  - `--settings-ui` 5/5 se snímky;
+  - `--review-ui` 6/6;
+  - `--shell-ui` 12/13.
+- **Opravené selhání.** `--settings-ui` napoprvé selhal, protože průvodce připojoval k výsledku návod a úloha ne. Teď sdílejí jeden text.
+- **Známé nesouvisející selhání.** `--shell-ui` „card text, CTA and primary buttons retain readable contrast“ (Rozcestník, světlý motiv, hover, poměr 4,50 na hranici 4,5). E4 nemění karty, paletu ani kreslení a test vykresluje karty ve vlastním okně bez `MainForm`. Dál se nezkoumalo.
+- **Vizuální kontrola.** Snímky zpráv průvodce v produkčním Shellu (odmítnutí, `RolledBack`, `Blocked`, `Deferred`) při 100 % v tmavém motivu: text se zalamuje a je čitelný, vstupy po zablokování jsou zašedlé a stavový řádek odpovídá průvodci. Snímky jsou v `artifacts/spb-07e/shots-e4/`. Kontrola 100–200 % v obou motivech a v minimálním okně patří k opravě rolování v E6.
+- **Neprovedeno.** Skutečný restart produkčního EXE: jeho start by pracoval se skutečnými daty uživatele. Ověřeno je čekání nástupce a zavření bez zápisu; spuštění procesu (`ShellRestart.StartSuccessor`) ověří E7.
+- **Pozorování pro E6 a E7.** Seznam komponent v průvodci obnovou ukazuje technická ID (`Kalendar`), ne české názvy.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -2870,9 +2925,15 @@ Výsledky jsou nově naměřené na sestavení E3.
   - **Hotovo:**
     - E1: záznam review D5, zadání, kontrola nezbytnosti a rozdělení. Uživatel přijal všechna tři doporučená rozhodnutí;
     - E2: sdílené pronájmy brány, výhradní vstup koordinátoru s omezeným čekáním a zápisy katalogu a workspace XML pod bránou. Ověření je v části „Ověření E2“;
-    - E3: produkční kompozice Shellu, startovní zotavení před editory, jedna brána pro všechny zapisovatele a aktivace migrace XML. Ověření je v části „Ověření E3“.
-  - **Zbývá:** E4–E7. Stránky záloh a obnovy jsou v produkci zatím skryté (`SettingsAdapters` je `null`), obnova přes UI a restart chybí (E4).
-  - **Neověřeno:** start produkčního EXE nad skutečnými daty (E7).
+    - E3: produkční kompozice Shellu, startovní zotavení před editory, jedna brána pro všechny zapisovatele a aktivace migrace XML. Ověření je v části „Ověření E3“;
+    - E4: produkční obnova přes `RecoveryLifecycle`, zmrazení modulů a ochrana konceptů, výsledky `RolledBack`, `Blocked`, `Deferred` a `Committed` a řízený restart. Ověření je v části „Ověření E4“.
+  - **Zbývá:**
+    - E5: místní schválení XML, uložení plánu, plánovač a oznámení;
+    - E6: rolování a DPI;
+    - E7: akceptace, build a předání.
+  - **Známé omezení do E5:** úplná ruční záloha s XML obsahujícím volný text selže, dokud chybí schválení.
+  - **Známé nesouvisející selhání:** kontrast karty Rozcestníku v `--shell-ui` (viz „Ověření E4“).
+  - **Neověřeno:** start a restart produkčního EXE nad skutečnými daty (E7).
   - **Na jiném počítači** je potřeba nové sestavení.
 - **D5 je schválená a uzavřená na `aad8f69`, s ní celá SPB-07D.** Zadání, kontrola nezbytnosti a rozdělení D5.1–D5.5 jsou v části „Schválené zadání SPB-07D.5“.
   - **Hotovo:**

@@ -50,6 +50,16 @@ public sealed class ImageConverterModule : IModule
         return new RestoreFreeze(this);
     }
 
+    /// <summary>
+    /// Called on the UI thread before a data restore is planned (SPB-07E.4): saves the working draft while writing is still
+    /// allowed. Returns null when there is nothing to save or it was saved, otherwise the reason; nothing changes then.
+    /// </summary>
+    public string? SaveDraftForRestore()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _screen?.SaveDraftForRestore();
+    }
+
     private sealed class RestoreFreeze(ImageConverterModule owner) : IDisposable
     {
         private int _released;
