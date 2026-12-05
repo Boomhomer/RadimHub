@@ -330,3 +330,76 @@ Přehled a vazba na soubory ve výstupu jsou v `XmlFeeds-README.md`. Všech šes
 - **Build:** `dotnet build RadimHub.slnx -c Release -p:RestoreLockedMode=true -p:UseArtifactsOutput=true -p:ArtifactsPath=<repo>/artifacts/spb-09/build`.
 - **Kandidát:** `dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false --artifacts-path artifacts/spb-09/publish-build -p:RestoreLockedMode=true -p:DebugSymbols=false -p:DebugType=None -p:CopyOutputSymbolsToPublishDirectory=false -o artifacts/spb-09/candidate`.
 - **Testy:** `RadimHub.Backup.Tests.exe <pracovní složka>`, `RadimHub.Tests.exe --settings-composition --only "SPB-09"` a `RadimHub.Tests.exe --settings-published <kandidát>\RadimHub.Shell.exe <složka důkazů>`.
+
+## 14. Finální vydání RH-050 (5. 12. 2026)
+
+Uživatel schválil SPB-09, přijal výsledky RH-050, známá omezení i technický dluh a schválil verze z kap. 8.
+
+### 14.1 Verze a changelogy
+
+- Shell 0.5.0, Rozcestník 1.14.0, Image Converter 0.5.0, XML Feed Explorer 0.6.0, Kalendář 0.3.0, Core 0.2.0, Controls 0.1.1, XmlFeeds 0.4.0. Storage, Profiles, Backup, Restore a Integration mají explicitní 1.0.0.
+- Contracts, XmlProcessing, XmlWorker, ImageProcessing, FileNaming a ImageDownloading se nemění.
+- Každá změněná komponenta má záznam se stejným číslem v `CHANGELOG.md`. Core, Controls a nové knihovny dostaly první `CHANGELOG.md`.
+- Shell a XML Feed Explorer výrazně uvádějí jednosměrnou migraci katalogu v14 → v15 a ochrannou kopii v `%LOCALAPPDATA%\RadimHub\Recovery\catalog-migration`.
+- Kontrola: hlavička posledního záznamu každého `CHANGELOG.md` odpovídá `<Version>` v `.csproj`.
+- Zámkové soubory se přidáním `<Version>` nezměnily.
+
+### 14.2 Finální kandidát
+
+- **Sestavení:** příkaz z kap. 13.5 s výstupem do `artifacts/rh-050/candidate`, z commitu `4f15eac`. Pozdější commity vydání mění jen testy a dokumentaci, produkční kód kandidáta je proto shodný s koncem větve.
+- **Obsah:** 235 souborů, 116 MiB. Seznam souborů je shodný s ověřeným kandidátem SPB-09. `RadimHub.Shell.runtimeconfig.json` vyžaduje `Microsoft.NETCore.App` a `Microsoft.WindowsDesktop.App` 10.0.0 nebo vyšší.
+- **SHA-256:**
+
+  | Soubor | Otisk |
+  |---|---|
+  | `RadimHub.Shell.exe` | `1c06ea0f…3f02` |
+  | `RadimHub.Shell.dll` | `78e3e0cd…d5df` |
+  | `XmlWorker/RadimHub.XmlWorker.exe` | `93673898…72ae` |
+
+- **Verze sestavení:** `ProductVersion` všech sestavení RadimHubu v kandidátovi odpovídá `<Version>` v `.csproj`. Jde o Shell (EXE i DLL), čtyři moduly, Core, Controls, Contracts, XmlFeeds, XmlProcessing, ImageProcessing, pět nových knihoven a XmlWorker. FileNaming a ImageDownloading bez vlastnosti `<Version>` mají 1.0.0.
+- **Licence:**
+  - Šest souborů `ThirdPartyNotices` k SQLite, SQLitePCLRaw, Microsoft.Data.Sqlite a SharpZipLib je bajtově shodných se zdrojem v `src/RadimHub.XmlFeeds/ThirdPartyNotices`.
+  - Podklady Magick.NET zůstávají.
+  - Verze balíčků v kandidátovi: Microsoft.Data.Sqlite 10.0.15, SQLitePCLRaw 2.1.13 (core, provider, batteries), SharpZipLib 1.4.2.
+  - `e_sqlite3.dll` je shodná s kandidátem SPB-09, ve kterém bylo SQLite 3.53.3 ověřené dotazem.
+- **`artifacts/current`** se nezměnil.
+
+### 14.3 Závěrečná regrese
+
+Rozsah schválil uživatel. Od kvalifikace SPB-08 (`ca21875`) se změnil kód jen v těchto místech:
+
+- Shell: plánovač záloh, hlášení startu a stránka Úložiště;
+- Backup: čtení evidence automatických záloh;
+- Restore: `RecoveryRootPermissionsException` jako podtřída `IOException`, kterou volající zpracují beze změny.
+
+Ostatní projekty mají oproti SPB-08 jen nové číslo verze, licenční soubory a changelog. Proto se znovu spustily knihovny a sady Shellu, kterých se změny týkají, a publikované EXE. Ostatní výsledky jsou převzaté z kap. 3 s doloženou nezměněností kódu (`git diff ca21875..HEAD`). UI sady běžely postupně, bez souběžné zátěže.
+
+| Sada | Výsledek (nově) |
+|---|---|
+| `Backup.Tests`, `Profiles.Tests`, `Restore.Tests` | 13/13, 13/13, 33/33 |
+| `--settings-shell`, `--settings-integration` | 6/6, 13/13 |
+| Kalendář data, `ImageProcessing.Tests`, `ImageDownloading.Tests` | 44/44, 175/175, 8/8 |
+| `ImageBatch.Tests` výchozí | 38/39, známá vada harnessu C3 (kap. 4, č. 9) |
+| ImageBatch `csv-safety`, `d2` | 12/12, 18/18. Zbývající sady ImageBatch se převzaly ze SPB-08, běh se zastavil po zúžení rozsahu |
+| `RadimHub.Tests` výchozí | 61/62, po opravě testu 62/62 |
+| `--ui` | 52/55, po opravě testu 55/55 |
+| `--branding` | 4/6, po opravě testu 6/6 |
+| `--shell-ui`, `--settings-ui`, `--settings-backup-ui` | 13/13, 5/5, 1/1 |
+| `--settings-composition` | 21/21 |
+| `--settings-published` nad finálním kandidátem | 7/7 |
+| Úložiště se snímky (vizuální kontrola nového textu) | 1/1. Tmavý a světlý motiv i minimální okno jsou čitelné, stránka se posouvá |
+
+Nálezy:
+
+| # | Selhání | Příčina | Rozhodnutí |
+|---|---|---|---|
+| R1 | Výchozí sada „Independent module versions“, `--ui` a `--branding` „Missing About information: Core 0.1.0“ | Test verzí záměrně připíná Shell 0.4.0 a Core 0.1.0. Test O aplikaci měl pevně zapsané Core a Contracts 0.1.0. Obojí je zastaralé schváleným vydáním | Test verzí připíná schválené 0.5.0 a 0.2.0. Test O aplikaci čte Core i Contracts přes `ComponentVersion` jako ostatní komponenty |
+| R2 | `--ui`: „Tile: body click must open once“ (Rozcestník) | Kód Rozcestníku ani jeho testu se od SPB-08 nezměnil. Samostatné opakování `--ui` prošlo 55/55 | Přerušované selhání testu, evidované jako testový dluh |
+
+Skutečný `%LOCALAPPDATA%\RadimHub` před regresí ani po ní neexistoval.
+
+### 14.4 Připravenost na merge
+
+- `origin/main` je `63c2e67`, je zároveň merge-base a předkem pracovní větve. Merge lze provést jako fast-forward bez konfliktů.
+- Pracovní strom je po commitu vydání čistý. `artifacts/` není verzovaný a `docs/roadmap-v3` se nezměnil.
+- Na jiném počítači je potřeba nové sestavení podle kap. 13.5.
