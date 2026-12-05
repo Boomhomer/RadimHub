@@ -86,8 +86,7 @@ public sealed partial class FeedCatalog
                         ? "XmlBackupCatalogVersion" : "XmlBackupCatalogIntegrity");
                 }
             }
-            if (!Equals(session.One("PRAGMA quick_check(1)"), "ok") || session.One("PRAGMA foreign_key_check") is not null)
-                throw new InvalidDataException("XmlBackupCatalogIntegrity");
+            CheckSnapshotTables(session, marker is not null, history);
             CheckBackupReadBudget(session);
             var snapshot = ReadBackupConfiguration(session, deadline.Token) with { CatalogSchema = (long)schema!, Marker = marker };
             if (history) snapshot = snapshot with { History = ReadRestoreHistory(session, deadline.Token), Local = ReadLocalState(session) };
@@ -101,6 +100,8 @@ public sealed partial class FeedCatalog
         {
             token.ThrowIfCancellationRequested();
             if (deadline.IsCancellationRequested) throw new IOException("XmlBackupReadDeadline");
+            // A malformed page met by a read outside the checked tables is the same refusal as a failed check.
+            if (error is SqliteException { SqliteErrorCode: 11 or 26 }) throw new InvalidDataException("XmlBackupCatalogIntegrity", error);
             throw;
         }
         finally
@@ -108,6 +109,52 @@ public sealed partial class FeedCatalog
             session.Abort();
             SQLitePCL.raw.sqlite3_progress_handler(session.Db.Handle, 0, null, null);
         }
+    }
+
+    // Tables the snapshot reads: the configuration, the history read with it, and the marker and local restore state of v15.
+    private static readonly string[] SnapshotConfigurationTables =
+    [
+        "FeedGroups", "Feeds", "FeedGroupMembers", "FeedSources", "SemanticCategories", "SemanticSchemaGroups",
+        "SemanticSchemaFields", "MappingProfiles", "MappingRevisions", "MappingRecordKeys", "UpdatePolicies"
+    ];
+    private static readonly string[] SnapshotHistoryTables =
+    [
+        "Validators", "FeedGenerations", "GenerationOrigins", "FeedAcquisitions", "StructureHistory", "StructureMonitorEvents",
+        "UpdateAttempts", "ObservationRevisions", "StructureComparisons"
+    ];
+    private static readonly string[] SnapshotLocalTables =
+        ["RestoreSuspensions", "GenerationProtections", "GenerationProtectedSnapshots"];
+
+    /// <summary>
+    /// Checks the tables this snapshot reads (SPB-07D.4.7). The configuration, the marker and the local restore state are
+    /// read and hashed row by row: their b-trees with indexes and their foreign keys are checked. The history is only
+    /// counted: its foreign keys are checked, so every counted row refers to an existing item. A check of the whole database
+    /// reads the index of every generation and does not fit the read deadline on a large catalog; a structural check of the
+    /// history alone took 20 s on a 2.4 GB catalog with a cold cache on a hard disk. Every open of the catalog, the
+    /// migration and the protective copies still check the whole database, and every restore write checks all foreign keys
+    /// before its COMMIT. SQLite also refuses any malformed page the counting reads.
+    /// </summary>
+    private static void CheckSnapshotTables(Session session, bool v15, bool history)
+    {
+        IEnumerable<string> exact = SnapshotConfigurationTables;
+        if (v15) exact = exact.Append("CatalogMarker");
+        if (history && v15) exact = exact.Concat(SnapshotLocalTables);
+        foreach (string table in exact)
+        {
+            RequireSnapshotTable(session, table);
+            if (!Equals(session.One($"PRAGMA quick_check(\"{table}\")"), "ok")) throw new InvalidDataException("XmlBackupCatalogIntegrity");
+        }
+        foreach (string table in history ? exact.Concat(SnapshotHistoryTables) : exact)
+        {
+            RequireSnapshotTable(session, table);
+            if (session.One($"PRAGMA foreign_key_check(\"{table}\")") is not null) throw new InvalidDataException("XmlBackupCatalogIntegrity");
+        }
+    }
+
+    private static void RequireSnapshotTable(Session session, string table)
+    {
+        if (!Equals(session.One("SELECT type FROM sqlite_schema WHERE name=$p0", table), "table"))
+            throw new InvalidDataException("XmlBackupCatalogIntegrity");
     }
 
     /// <summary>Bytes of the configuration tables (SPB-07D.4.3 preflight); throws over the read budget.</summary>

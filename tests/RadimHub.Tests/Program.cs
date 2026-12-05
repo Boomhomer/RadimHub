@@ -258,6 +258,10 @@ internal static class Program
         {
             XmlRestorePlanTests.RegisterWorkspaceApplication(Run);
         }
+        else if (args.Contains("--settings-xml-qualification"))
+        {
+            XmlRestorePlanTests.RegisterQualification(Run, args);
+        }
         else if (args.Contains("--settings-xml-live-validation"))
         {
             XmlRestorePlanTests.RegisterLiveValidation(Run);

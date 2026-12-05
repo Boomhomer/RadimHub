@@ -2207,6 +2207,152 @@ Uzamčený Release build celého řešení prošel bez chyb a varování. Prošl
 
 Prošlo všech 15 přímých regresí. Souborové návraty a odpojení katalogu 5/5, obnovení existujícího katalogu po pádu a kontrola jeho řádků 2/2, fáze žurnálu a zotavení ve sdíleném koordinátoru 8/8. Výkon a kompatibilita se starším vydáním zůstávají pro závěrečnou kvalifikaci.
 
+#### Schválené zadání SPB-07D.4.7 (5. 12. 2026)
+
+Uživatel uzavřel D4.6.3 na `7312da2` po vypořádání připomínky P2. D4.7 je poslední blok datové etapy D4 a první společná souhrnná kontrolní brána.
+
+- **Nezbytnost.** Nejdřív porovnat akceptační kritéria se skutečným kódem, testy a výsledky. Oddělit splněné požadavky od skutečných mezer. Využít dosavadní výsledky, neopakovat beze změny crash testy a benchmarky a nevytvářet paralelní infrastrukturu. Opravovat jen prokázané nálezy a regrese volit cíleně.
+- **A. Výkon.** Změřit přesné SQL porovnání na velkém katalogu, a to čas, paměť a dočasné soubory. Zaměřit se na konfiguraci, historii, validátory a metadata generací. Indexované produktové hodnoty plošně neporovnávat.
+- **B. Kapacita.** Prověřit požadavky migrace, ochranných kopií, aplikace a návratu, fyzické svazky a součet na stejném svazku. Ověřit shodu výpočtu volného místa mezi migrací a obnovou a bezpečné chování při nedostatku místa.
+- **C. Kompatibilita.** Ověřit skutečné starší vydání, bezpečné odmítnutí nepodporované verze a dříve přeskočený test. Zachovat data a záruky migrace.
+- **D. Koordinace.** Ověřit zámky a globální bránu, schválené pořadí zámků, zapisovací cesty včetně inicializace a první publikace a čtecí operace bez zápisu. Zachovat kopie, historii, žurnály a blokování při nesouladu.
+- **E. Omezení.** Rozlišit ověřené, otevřené omezení a práci pro SPB-08. Simulaci nevydávat za provozní test. Týká se to okna nekooperujícího zápisu workspace, nekvalifikovaných úložišť a rozdílu mezi simulovaným nedostatkem místa a skutečnou chybou SQLite.
+- **Výstup.** Přehled akceptačních kritérií D4.1–D4.7 se stavem a důkazy, nová měření, nálezy, opravy, rizika a doporučení GO/NO-GO pro D4. Aktualizovaná dokumentace, cílené testy a uzamčený Release build. Commit a push do `feature/settings-profiles-backup`. `main`, verze komponent, `artifacts/current` ani `docs/roadmap-v3` se nemění. D5 začne až po společném review D4.
+
+##### Kontrola nezbytnosti
+
+| Oblast | Doloženo dříve | Mezera před D4.7 | Postup v D4.7 |
+|---|---|---|---|
+| Výkon čtení a SQL porovnání | Funkční testy na malých katalozích. Reference D2 (5 957 288 bajtů, 510 revizí) jen pro export. | Žádné měření na velkém katalogu s historií a indexem. D2.1, D3.4, D3.6 a D4.3 to výslovně odkládají sem. | Nová kvalifikace `--settings-xml-qualification` nad syntetickým katalogem 2,4 GB. |
+| Kapacita | Součet po svazcích, hranice `Required − 1`, podvržené svazky, skutečné `SQLITE_FULL` (D4.2, D4.3, D4.6.2). | Vzorec růstu WAL a dočasných souborů bez měření. | Porovnání skutečných kopií a růstu s odhadem na velkém katalogu. |
+| Kompatibilita | `d42` krok se starším sestavením, na tomto počítači `SKIP`. | Starší vydání nebylo k dispozici. | Sestavení `origin/main` (`63c2e67`, XmlFeeds 0.3.0) do `artifacts/spb-07d47/legacy-bin` a test s daty staršího sestavení. |
+| Koordinace a čtení bez zápisu | Audit D4.1, testy D4.4.2, D4.4.3 a D4.6.1–D4.6.3. | Bez mezery v kódu. | Audit pořadí v koordinátoru a kontrola nezměněných souborů při všech čteních kvalifikace. |
+| Omezení | Popsaná v D4.1, D4.4.2, D4.5 a D4.6.3. | Chyběl souhrn a zařazení. | Souhrn v části „Omezení po D4.7“. |
+
+##### Kvalifikační měření
+
+- **Fixture.** `RadimHub.Tests --settings-xml-qualification` vytvoří doménovým API katalog v14 se 41 feedy a 521 autorskými revizemi s definicemi kolem 6 MB, tedy ve tvaru reference D2. Hromadným SQL doplní historii:
+  - 200 000 akvizic se stejným počtem pozorování struktury a pokusů o aktualizaci;
+  - 600 000 vazeb `ObservationRevisions`;
+  - 20 000 porovnání struktur podle revize a 20 000 monitorovacích událostí;
+  - 120 generací;
+  - aktivní index s 1 000 000 záznamů, těly po 1 000 bajtech a 2 000 000 indexovaných hodnot.
+
+  Výsledná DB má 2 424 549 376 bajtů. Příchozí záloha mění osm názvů, čtyři politiky, přidává čtyři feedy s 52 revizemi a novou skupinu.
+- **Měřené veličiny.** Každý krok vypisuje řádek `MEASURE` s časem, přírůstkem soukromé paměti procesu, maximem haldy SQLite a špičkou dočasných souborů SQLite. Dočasné soubory jsou přesměrované do soukromé složky. Studená měření před krokem vyprázdní mezipaměť souboru otevřením bez bufferování.
+- **Prostředí.** Windows 11 x64, 16 vláken, 16 GB RAM, SQLite 3.53.3, .NET 10.0.15. Data leží na HDD Seagate ST3000DM007 (SATA). Při studeném úplném průchodu b-stromy čte proces jen asi 8 MB/s. SSD ani síťové úložiště se neměřily.
+- **Spuštění.** Volby `--records`, `--acquisitions`, `--feeds`, `--keep` a `--reuse <běh>` pro opakování nad uloženou šablonou. Diagnostika má volby `--migration-probe` a `--migration-real`. Logy jsou v `artifacts/spb-07d47/` (`full-baseline.log` před opravou, `full-fixed2.log` po ní, `migration-real*.log`). Na jiném počítači je potřeba nové sestavení a fixture (asi 20 minut).
+
+| Krok na katalogu 2,4 GB | Před opravou | Po opravě | Paměť a dočasné soubory |
+|---|---|---|---|
+| `ReadRevision` (snímek s historií), teplá mezipaměť | 12,2–12,8 s | 1,3–2,2 s | do 32 MiB procesu, halda SQLite 4,2 MiB, dočasné 23,8 MiB |
+| `ReadRevision`, vyprázdněná mezipaměť | přes 15 s, `XmlBackupReadDeadline` | 7,6–9,3 s | stejné |
+| Export (snímek bez historie) | 11,6 s teplá | 0,09–0,14 s teplá, 1,4 s studená | do 19 MiB |
+| Sestavení plánu se studeným startem (12 rozhodnutí, opakovaná kola) | selhalo na limitu | 23,9 s | 299 MiB procesu, dočasné 23,8 MiB |
+| Náhled potvrzeného plánu | selhalo na limitu | 8,0 s | 29 MiB |
+| Potvrzená obnova přes koordinátor | nespustitelná | 201 s pod bránou: příprava 150 s, zkouška 38 s, katalog 8,7 s, workspace 0,2 s | 137 MiB, halda SQLite 4,2 MiB |
+| Vrácená obnova (selhání po obou cílech) | nespustitelná | 245,5 s: aplikace 184,7 s, otevření kopií 37 s, návrat workspace 0,1 s, katalogu 17,7 s | 82 MiB, dočasné 23,9 MiB |
+| Přesné SQL ověření návratu (`VerifyRestoredOriginal`) | nespustitelné | 4,6 s | halda SQLite 8,1 MiB, dočasné 23,8 MiB |
+| Komponenty: kopie, ověření kopie, zkušební aplikace | — | 49,4 s, 31,9 s, 7,5 s | do 115 MiB |
+| Ověřovací otevření katalogu (`quick_check` a FK celé DB, beze změny od v14) | 11–12 s teplá | 10,7–11,7 s teplá, 189 s studená | 2,4 MiB haldy |
+| `quick_check`, FK a `integrity_check` celé DB, teplá mezipaměť | 6,0 s, 4,7 s, 19,7 s | beze změny | — |
+| Migrace v14→v15 při otevření modulu | 544 s a 681 s hned po naplnění | 621 s a 655 s na usazeném souboru se studenou mezipamětí, 146 s s teplou | 23–64 MiB, dočasné 23,8 MiB |
+
+Rozpad migrace na usazeném souboru se studenou mezipamětí a bez vzorkovače trval 621 s. Kontroly zdroje, obsahová projekce a záloha do kopie trvaly 578 s, ověření kopie 32 s, značka a závěrečné kontroly 11 s. Sonda stejné sekvence s teplou mezipamětí trvala 146 s. Kontroly zdroje trvaly 10,6 s, `CatalogCopy.Create` 76 s a první `quick_check` po kopii 45 s, protože kopie vytlačila zdroj z mezipaměti. Čas tedy určují náhodná čtení celé DB z HDD, ne samotná migrace.
+
+##### Nálezy a opravy D4.7
+
+1. **N1 – opraveno: snímek katalogu nestihl 15s limit.**
+   - **Nález.** `ReadBackupSnapshot` spouštěl `quick_check` a `foreign_key_check` nad celou DB uvnitř 15s limitu čtení z D2. Na katalogu 2,4 GB trvala kontrola i s teplou mezipamětí přes 12 s, se studenou přes 15 s. Sestavení plánu i náhled selhaly s `XmlBackupReadDeadline`, takže obnovu velkého katalogu nešlo vůbec provést. Ve výchozím běhu proto selhaly oba scénáře obnovy. Stejné čtení používá i export zálohy.
+   - **Oprava.** `CheckSnapshotTables` kontroluje přesně tabulky, které snímek čte. Konfigurace, značka a místní stav obnovy se čtou a hashují po řádcích, proto dostanou `quick_check(tabulka)` s indexy a `foreign_key_check(tabulka)`. Historie se jen sčítá, proto dostane `foreign_key_check(tabulka)`. Každý započtený řádek tak odkazuje na existující položku.
+   - **Chování při poškození.** Poškozenou stránku, kterou narazí čtení, SQLite odmítne. `SQLITE_CORRUPT` a `SQLITE_NOTADB` se nově překládají na stejné `XmlBackupCatalogIntegrity` jako neúspěšná kontrola.
+   - **Úplné kontroly zůstávají** při každém otevření katalogu, v migraci a v ověření ochranných kopií (`integrity_check`). Zůstává i FK kontrola celé DB před COMMIT aplikace a návratu.
+   - **Varianty za studena** (Python nad stejnou DB s vyprázdněnou mezipamětí): kontrola struktury všech čtených tabulek 21,2–21,6 s, zvolená varianta 8,5–8,6 s, samotná čtení 3,9–4,8 s.
+   - **Test.** Nový krok „snapshot integrity scope“ poškozuje skutečné stránky DB. Poškozená tabulka historie, index konfigurace, místní stav a FK porušení historie se odmítnou. Bez historie se historie nečte. Poškozený index generace snímek nezastaví, ale otevření katalogu ho odmítne jako `DamagedCatalog`.
+2. **N2 – omezení k rozhodnutí před aktivací v D5: délka migrace na HDD.**
+   - **Měření.** Migrace katalogu 2,4 GB drží bránu zapisovatelů 10–11 minut se studenou mezipamětí na HDD a asi 2,5 minuty s teplou. Během té doby se modul neotevře.
+   - **Příčina.** Dva úplné průchody kontrol zdroje (schválený krok 8 v D4.2), kopie a její úplné ověření.
+   - **Doporučení.** Před produkční aktivací zúžit závěrečnou kontrolu po vytvoření značky na nové tabulky, protože celou DB ve stejné zapisovací transakci už ověřil krok 5. Doplnit zobrazení průběhu nebo provádět migraci mimo kritickou cestu otevření.
+   - **Stav.** Změna schváleného postupu D4.2 se v D4.7 neprovádí.
+3. **N3 – omezení existující už ve v14: ověřovací otevření celé DB.** Každé otevření katalogu dělá `quick_check` a FK celé DB. Na katalogu 2,4 GB to trvá 11 s s teplou mezipamětí a 189 s se studenou na HDD. D4 toto chování nezměnila. Patří do kvalifikace SPB-08 a návrhu produkčního otevírání v D5.
+4. **N4 – rozhodnutí o indexu podle revize: index se nepřidává.** Agregace historie podle revize trvají v teplém snímku 0,6–0,7 s. Transakční návrat katalogu včetně kaskád 52 přidaných revizí nad 600 000 vazbami trval 17,7 s a přesné ověření 4,6 s. Index by změnil definici v15, kterou `ReadMarker` hlídá bez dalších indexů, a zrychlil by jen menší část času.
+5. **N5 – kapacita odpovídá odhadům.**
+   - **Migrace.** Kopie má 2 424 549 376 bajtů při požadavku `CatalogCopy.Required` 2 667 004 313 bajtů.
+   - **Obnova.** Archiv kopií má 2 424 551 754 bajtů při požadavku obnovy 2 669 102 066 bajtů. Datový požadavek je 51 328 319 bajtů, přitom katalog po potvrzené obnově vzrostl o 659 456 bajtů.
+   - **Dočasné soubory.** Agregace a porovnání vytvoří do 24 MiB dočasných souborů SQLite v `TMP`, obvykle na systémovém svazku. Ten preflight nepočítá. Rezerva katalogu má 16 MiB na datovém svazku. Jde o nízké riziko, pevné místo pro `TMP` se nezavádí.
+   - **Shoda výpočtů.** Migrace i obnova používají stejné `CatalogCopy.Required` a volné místo podle svazku cesty. Rozdíl `DriveInfo` a `GetVolumePathName` je u odmítnutých reparse pointů bez dopadu.
+6. **N6 – dvojí aplikace.** Zkušební aplikace (`ExpectedRevision`) stojí 7,5 s, skutečný zápis katalogu 8,0–8,7 s. Celkovou dobu pod bránou určuje ochranná kopie, tedy záloha 2,4 GB (49 s) a její ověření (32 s). Rozhodnutí 1 z D4.4 zůstává v platnosti.
+
+##### Kompatibilita, koordinace a čtení bez zápisu
+
+- **Starší vydání.** `RadimHub.XmlFeeds.Tests d42` prošla 13/13 s `RADIMHUB_OLDER_BUILD` nastaveným na sestavení `origin/main` (`63c2e67`, `RadimHub.XmlFeeds` 0.3.0.0). Starší sestavení v odděleném `AssemblyLoadContext` založilo katalog v14 a zapsalo skupinu. Nové sestavení ho migrovalo přes ověřenou kopii se shodným obsahovým otiskem a skupinu přečetlo. Starší sestavení pak v15 odmítlo `UnknownCatalog` bez zápisu. Bez proměnné test dál čte `artifacts/current`.
+- **Pořadí zámků.**
+  - `RestoreCoordinator.Apply`: koordinační zámky cílů (`AcquireApplyCoordination`), globální brána (`EnterWriter`), úložiště.
+  - `Recover`: koordinační zámky, brána (`Acquire`), nové ověření evidence.
+  - `Validate`: jen brána a čtení.
+  - Migrace: brána, SQLite transakce. To odpovídá rozhodnutí 2 po D4.1. D4.7 tyto cesty nemění.
+- **Čtení bez zápisu.** Kvalifikace kontroluje, že ověřovací otevření, `Verify`, kontroly PRAGMA, `ReadContent`, teplé i studené `ReadRevision` a export nemění soubory modulu. Read-only charakter validace a ověřovacího otevření dál pokrývají `--settings-xml-live-validation` a `d42`.
+
+##### Omezení po D4.7
+
+| Bod | Stav |
+|---|---|
+| Snímek kontroluje strukturu jen čtené konfigurace a místního stavu | Ověřené rozhodnutí D4.7. Celou DB kontroluje otevření, migrace a kopie. |
+| Délka migrace a ověřovacího otevření velkého katalogu na HDD | Omezení. Rozhodnutí před aktivací v D5, kvalifikace SPB-08. |
+| Bránu drží obnova velkého katalogu 3–4 minuty, hlavně kvůli kopii | Omezení schváleného návrhu D4.3. Zapisovatelé ostatních modulů mezitím čekají. |
+| Nekooperující zápis do existujícího workspace mezi poslední kontrolou a přejmenováním | Omezení D4.5 a D4.6.3, beze změny. Patří do bezpečnostní kvalifikace SPB-08. |
+| Mapovaná síťová jednotka, NAS/SMB, synchronizované složky | Neověřeno na skutečném úložišti. Mapovaná jednotka jen syntetickým záznamem tabulky zařízení v D4.4.2. Patří do SPB-08. |
+| Symbolický odkaz | Ověřeno v D4.7. Skutečný souborový symbolický odkaz vznikl bez `SKIP` a identita přes handle ho vyřešila na tentýž soubor jako přímou cestu ve třech bězích `--settings-xml-live-validation`. |
+| Nedostatek místa | `SQLITE_FULL` při návratu katalogu je skutečné (`max_page_count`, D4.6.2). `ERROR_DISK_FULL` souborových návratů a žurnálu (D4.6.3) a SQLite 1546 (D4.6.1) jsou injektované. Skutečně plný svazek se neověřil. |
+| SSD, síťové úložiště, jiný hardware | Měřilo se jen na HDD tohoto počítače. |
+| Dvě dávná neobjasněná `Blocked` (D4.1), ESET jako neprokázaný původce, přechodné odmítnutí přejmenování staging→pending (D4.4.3, ohraničené opakování ~315 ms, selhání před publikací) | Beze změny, bez nového výskytu v D4.7. |
+
+##### Akceptační kritéria D4.1–D4.7
+
+| Blok | Kritérium | Stav | Důkaz |
+|---|---|---|---|
+| D4.1 | Diagnostika `WriteFailure` a `SqliteCrash`, audit zapisujících cest, kontrakt zamykání | Splněno, dvě dávná `Blocked` neobjasněná | „Implementace SPB-07D.4.1“, `11a0841` |
+| D4.2 | Starší sestavení v15 odmítne, audit zápisů, značka, pád během migrace | Splněno, v D4.7 nově se skutečným starším vydáním | `d42` 13/13, „Ověření D4.2“, D4.7 |
+| D4.3 | Nedostatek místa před první publikací, kopie s původní revizí, poškozená kopie blokuje | Splněno, odhad doložen na 2,4 GB; retence kopií jen návrh | „Ověření D4.3“, D4.7 N5 |
+| D4.4.1 | Pozastavení a ochrana generací přežijí restart a údržbu | Splněno | `d441`, „Dokončení SPB-07D.4.4.1“ |
+| D4.4.2 | Odmítnutí neplatného kandidáta, živého kontextu a přesměrovaných cest | Splněno, symbolický odkaz v D4.7 skutečně, mapovaná jednotka jen synteticky | `--settings-xml-live-validation`, „Ověření a omezení D4.4.2“ |
+| D4.4.3 | Transakční aplikace, `ExpectedRevision` = skutečná revize, pád před a po COMMIT | Splněno, náklady dvojí aplikace změřené | `--settings-xml-catalog-apply`, D4.7 N6 |
+| D4.4.4 | Chybějící katalog, `absent`, souběžná publikace, pád kolem publikace | Splněno | `--settings-xml-catalog-publish` |
+| D4.5 | Zastaralý zápis nic nepřepíše, oprávnění jen v nezměněném kontextu, 512 KiB | Splněno, okno nekooperujícího zápisu zůstává | `--settings-xml-workspace-apply`, „Ověření D4.5“ |
+| D4.6.1–D4.6.3 | Rollback, idempotentní zotavení, přechodná chyba nevede k `Blocked`, pády | Splněno, část nedostatku místa jen injektovaná | `--settings-xml-catalog-rollback`, `--settings-xml-file-rollback` |
+| D4.7 | Integrační průchod obálka → aplikace → rollback na velkém katalogu, rozpočty času a paměti, rozhodnutí o indexu, starší vydání | Splněno po opravě N1 | `--settings-xml-qualification` 6/6, tato část |
+
+##### Doporučení pro D4
+
+**GO** pro uzavření datové etapy D4 a zahájení D5 po společném review, za těchto podmínek:
+
+1. Oprava N1 se přijme jako součást D4.
+2. Rozhodnutí o N2 (zúžení závěrečné kontroly migrace a průběh migrace) padne před produkční aktivací migrace v D5.
+3. Omezení N3, kvalifikace skutečných úložišť a nekooperující zápis patří do SPB-08.
+
+Bez opravy N1 by platilo NO-GO, protože obnovu velkého katalogu nešlo provést.
+
+##### Ověření D4.7
+
+- **Build.** Uzamčený Release build celého řešení prošel s 0 chybami a 0 varováními. Příkaz byl `dotnet build RadimHub.slnx -c Release -p:RestoreLockedMode=true --artifacts-path artifacts/spb-07d47/build`. Starší vydání se sestavilo z `git archive 63c2e67` do `artifacts/spb-07d47/legacy-bin`.
+- **Nová kvalifikace.** `--settings-xml-qualification --reuse` prošla 6/6 po opravě. Výchozí běh před opravou skončil 3/5 se dvěma selháními `XmlBackupReadDeadline`.
+- **Starší vydání.** `RadimHub.XmlFeeds.Tests d42` se starším vydáním prošla 13/13, dvakrát.
+- **Regrese.** Byly cíleny na všechny konzumenty změněného snímku a na celou XML datovou vrstvu D4:
+  - `--settings-xml-export` 12/12;
+  - `--settings-xml-restore` 62/62;
+  - `--settings-xml-catalog-apply` 9/9;
+  - `--settings-xml-catalog-publish` 6/6;
+  - `--settings-xml-workspace-apply` 7/7;
+  - `--settings-xml-catalog-rollback` 8/8;
+  - `--settings-xml-file-rollback` 12/12;
+  - `d441` 6/6;
+  - `--settings-xml-live-validation` 6/7 v prvním běhu, potom 7/7 dvakrát celá sada a 1/1 dvakrát samostatný krok.
+- **Známé přerušované selhání.** Krok „a remote or unavailable path gains no approval“ jednou neprošel kontrolou přemapovaných cest kandidáta (`XmlRestoreLiveTests.cs:251`). Změna D4.7 se kroku dotýká jen ve čtení snímku zdrojového katalogu pro export. Nová kontrola čtení buď odmítne výjimkou, nebo vrátí stejná data. Odlišné cesty kandidáta proto způsobit nemůže. Příčina zůstává neznámá a eviduje se jako známé nesouvisející přerušované selhání k ověření v SPB-08.
+- **Neprovedené testy.**
+  - `RadimHub.Restore.Tests`, Kalendář, Rozcestník, Image Converter, Shell, UI a vizuální kontrola. Sdílený koordinátor, jeho kontrakt ani UI se nemění. Změna se týká jen čtecího snímku XML katalogu a testů.
+  - Katalogové sady `c1`, `d1`, `updates`, `index`, `check` a benchmarky XML indexu. Otevření katalogu, zápisy, indexace ani retence se nemění.
+  - Úplná regresní sada RadimHubu. Plán D4 ji uváděl „před dokončením D4“, ale podle pravidel rozsahu testování a zadání D4.7 se volily cílené regrese omezené na skutečně dotčené cesty. Úplná sada patří před sloučení a vydání (SPB-08), o případném dřívějším spuštění rozhodne společné review D4.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -2248,7 +2394,22 @@ Prošlo všech 15 přímých regresí. Souborové návraty a odpojení katalogu 
 - **D4.5 je schválená a uzavřená na `ea37aa7`.** Uživatel přijal výsledky cílených regresí. Doklady obou pádů procesu a evidence po selhání druhého cíle jsou v ověření D4.5.
 - **D4.6.1 je schválená a uzavřená na `1154b5f`.** Ověření ochranných kopií, zámků a stavu `Deferred` je v části „Ověření D4.6.1“. Logy a snímky jsou v `artifacts/spb-07d461/`.
 - **D4.6.2 je schválená a uzavřená na `f178710`.** Koordinátor ověřuje přesné hodnoty i při přeskočení již obnoveného katalogu. Zkouška triggeru potvrdila odmítnutí vedlejšího zápisu a zachování žurnálu i kopií. Uzamčený Release build, dva nové scénáře a osm přímých regresí prošly.
-- **D4.6.3 čeká na potvrzení vypořádání P2.** Review `e6b4b13` schválilo architekturu návratu, ochranu katalogu a práci se zámky. Oprava dokumentuje rozlišení nepublikovaného kroku a povinné ověření důkazu po `Reverted` v části „Připomínka P2 z review D4.6.3“. Produkční obnova XML čeká na další integraci. Interní oprava rozpracované obnovy se vydá společně s její integrací. Po společném review následuje D4.7. Měření výkonu rozsáhlého SQL porovnání a kompatibilita se starším vydáním patří do závěrečné kvalifikace.
+- **D4.6.3 je schválená a uzavřená na `7312da2`.** Uživatel potvrdil vypořádání připomínky P2.
+- **D4.7 je hotová a čeká na společné review celé D4.** Podrobnosti jsou v částech „Schválené zadání SPB-07D.4.7“ až „Ověření D4.7“.
+  - **Hotovo:**
+    - kvalifikace na syntetickém katalogu 2,4 GB;
+    - oprava N1 (rozsah kontrol snímku a překlad poškozené stránky na `XmlBackupCatalogIntegrity`) s testem na skutečně poškozených stránkách;
+    - ověření se skutečným starším vydáním `origin/main` a skutečným symbolickým odkazem;
+    - souhrn akceptačních kritérií D4.1–D4.7 a doporučení GO s podmínkami.
+  - **Testy:** uzamčený Release build celého řešení 0/0. Kvalifikace 6/6, `d42` 13/13 se starším vydáním, `d441` 6/6 a sedm XML sad obnovy a exportu bez selhání. `--settings-xml-live-validation` měla jedno přerušované, prokazatelně nesouvisející selhání a pak prošla 7/7 dvakrát.
+  - **Rozhodnutí pro review:**
+    - N2: délka migrace na HDD a zúžení závěrečné kontroly před aktivací v D5;
+    - zda spustit úplnou regresi RadimHubu už před D5, nebo až před sloučením;
+    - přijetí omezení po D4.7.
+  - **Neověřeno:** SSD a síťové úložiště, skutečně plný svazek, mapovaná síťová jednotka, NAS/SMB a nekooperující zápis do workspace (SPB-08).
+  - **Přenos:** logy, Release sestavení a starší vydání (`legacy-bin`) jsou v `artifacts/spb-07d47/`, včetně diagnostických skriptů měření v Pythonu. Fixture o velikosti 6,8 GB lze vygenerovat znovu, proto se po měření smazala. Opakování vyžaduje nové vytvoření fixture, které trvá asi 20 minut, a na jiném počítači nové sestavení. Starší vydání se vytvoří z `git archive 63c2e67`.
+  - **Verze:** D4.7 nevydává žádnou komponentu. Oprava snímku je součástí nevydané obnovy XML v15 a produkční aktivace čeká na D5. Verze XML modulu a knihovny se posoudí s integrací RH-050.
+  - **Doporučený další krok:** společné review D4, potom zadání D5.
 - **Ověření D4.3.** Release build celého řešení `RadimHub.slnx` v uzamčeném režimu prošel bez chyb a varování. Výsledky jsou nově naměřené.
   - `RadimHub.Tests --settings-xml-restore` prošel 62/62. Z toho je devět nových testů D4.3 nad skutečným katalogem v15, kterému `Local` doplní historii, síťovou důvěru zdroje a místní potvrzení revize, a nad skutečným workspace:
     - **živý WAL:** čtenář drží snímek, takže zápis aplikace zůstane jen ve WAL. Soubor DB bez WAL změnu neobsahuje. Kopie ji obsahuje a schéma i řádky všech tabulek včetně historie, důvěry a potvrzení se shodují s živým katalogem. Kopie má značku `(2, null)`, režim `delete` a žádný postranní soubor, ověří se i samotná v jiné složce a živé soubory se nezmění;

@@ -375,23 +375,35 @@ internal static class CatalogMarkerChecks
     }
 
     /// <summary>
-    /// The released build in artifacts/current (catalog v14) opens a v14 catalog and refuses v15 without writing. Its
-    /// RadimHub assemblies load in their own context; SQLite and the framework are shared.
+    /// The released build (catalog v14) opens a v14 catalog and refuses v15 without writing. The build comes from
+    /// RADIMHUB_OLDER_BUILD, for example the XmlFeeds output of origin/main, or from artifacts/current. Its RadimHub
+    /// assemblies load in their own context; SQLite and the framework are shared.
     /// </summary>
     private static void OlderBuild(string v15, string v14)
     {
-        string current = Path.GetFullPath("artifacts/current");
+        string current = Path.GetFullPath(Environment.GetEnvironmentVariable("RADIMHUB_OLDER_BUILD") is { Length: > 0 } configured
+            ? configured : "artifacts/current");
         if (!File.Exists(Path.Combine(current, "RadimHub.XmlFeeds.dll")))
         {
-            Console.WriteLine("SKIP older build: artifacts/current/RadimHub.XmlFeeds.dll is missing");
+            Console.WriteLine("SKIP older build: " + current + @"\RadimHub.XmlFeeds.dll is missing");
             return;
         }
         var context = new OlderContext(current);
         var type = context.LoadFromAssemblyPath(Path.Combine(current, "RadimHub.XmlFeeds.dll")).GetType("RadimHub.XmlFeeds.FeedCatalog", true)!;
         That(type.Assembly != typeof(FeedCatalog).Assembly, "older build shares the assembly");
-        Activator.CreateInstance(type, v14);
+        object older = Activator.CreateInstance(type, v14)!;
+        var save = type.GetMethod("SaveGroup")!;
+        var group = Guid.NewGuid();
+        save.Invoke(older, [Activator.CreateInstance(save.GetParameters()[0].ParameterType, group, "Older build")]);
         SqliteConnection.ClearAllPools();
         That(Version(v14) == 14 && Scalar(Db(v14), "SELECT 1 FROM sqlite_schema WHERE name='CatalogMarker'") == null, "older build wrote v15");
+        // The catalog the older build wrote migrates in this build through a verified copy, with unchanged content.
+        string content = Content(Db(v14)), recovery = v14 + "-recovery";
+        var migrated = new FeedCatalog(v14, new CatalogUpgrade(new Gate().Enter, recovery));
+        SqliteConnection.ClearAllPools();
+        That(Version(v14) == 15 && Marker(v14) == new CatalogMarker(1, null) && Content(Db(v14)) == content &&
+            Copies(recovery).Length == 1 && Content(Copies(recovery)[0]) == content && migrated.LoadGroups().Single().Id == group,
+            "older catalog migration");
         string state = Bytes(v15);
         try
         {
