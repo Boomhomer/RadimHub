@@ -248,7 +248,10 @@ internal static partial class XmlRestorePlanTests
         string remapped = Path.Combine(env.Root, "also-missing");
         var plan = env.Preview(env.Export(), RestoreMode.Merge, rules: [new(new(missing), new(remapped))], planner: planner);
         var catalog = XmlRestorePlanDocument.ReadCatalog(plan.Steps[0].Preview.Candidate);
-        Assert(catalog.Paths.Length == 2 && catalog.Paths.All(path => path.After.StartsWith(remapped, StringComparison.Ordinal)));
+        // A remapped path is canonical: the drive letter is upper case even when the working directory gave it in lower case.
+        string prefix = new WindowsAbsolutePath(remapped).Value + "\\";
+        Assert(catalog.Paths.Length == 2 && catalog.Paths.All(path => path.After.StartsWith(prefix, StringComparison.Ordinal)),
+            "Remapped paths: " + string.Join(" | ", catalog.Paths.Select(path => path.After)));
         var confirmed = new ComponentRestoreValidation(plan.Mode, [], plan.IdentityMaps[ComponentId], plan.Resolutions, plan.Paths);
         var changed = catalog.Paths[0] with { After = Path.Combine(remapped, "other.xml") };
         Assert(Failure(() => XmlRestorePlanDocument.VerifyPaths(catalog with { Paths = catalog.Paths.SetItem(0, changed) }, confirmed)) ==

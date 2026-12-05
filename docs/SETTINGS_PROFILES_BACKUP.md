@@ -2366,7 +2366,7 @@ Uživatel prošel commit `1197c88`, opravu `CatalogBackupRead.cs`, test rozsahu 
 - **Terminologie:** `quick_check` je strukturální kontrola b-stromů bez porovnání obsahu indexů s tabulkami. `integrity_check` je úplná kontrola včetně tohoto porovnání a omezení. Dokument je dál rozlišuje: otevření katalogu a zdroj migrace používají `quick_check` a FK, ochranné kopie `integrity_check` a FK.
 - **Úplná regresní sada** se přesouvá do SPB-08 před sloučením.
 - **Knihovna obnovy.** Po review proběhlo nové cílené ověření sdílené knihovny: `RadimHub.Restore.Tests` 31/31 nad sestavením `artifacts/spb-07d47/build`. Log je v `artifacts/spb-07d47/reg-restore-library.log`.
-- **Přerušované selhání** kroku „a remote or unavailable path gains no approval“ (`XmlRestoreLiveTests.cs:251`) se nepovažuje za vyřešené. Před produkční aktivací je nutné prověřit jeho příčinu a bezpečnostní dopad.
+- **Přerušované selhání** kroku „a remote or unavailable path gains no approval“ (`XmlRestoreLiveTests.cs:251`) se nepovažuje za vyřešené. Před produkční aktivací je nutné prověřit jeho příčinu a bezpečnostní dopad. Vyřešeno v D5.5: chyba testu bez bezpečnostního dopadu, viz „D5.5: rozbor přerušovaného selhání, build a předání“.
 
 #### Schválené zadání SPB-07D.5 (5. 12. 2026)
 
@@ -2583,6 +2583,34 @@ Výsledky jsou nově naměřené na sestavení D5.4.
 - **Dřívější nález mimo D5.4.** Při 125 % a 150 % v minimálním okně a při 200 % zůstane stránka Obnova vyšší než pracovní plocha Nastavení a její spodek nejde odrolovat. `SettingsWorkspace` vkládá stránky do `TableLayoutPanel` s jediným řádkem `AutoSize`. Po logickém `Scale` a zmenšení okna se panel stránky nezmenší, například při 150 % zůstane 925 px proti 683 px dostupným. D5.4 rozvržení Nastavení nemění, pole náhledu má pevnou výšku a mění se jen jeho text. Test proto tento stav ohlásí řádkem `KNOWN pre-existing` a pro tyto kombinace uloží i snímek samotného pole (`*-preview.png`). Při 200 % v běžném okně je příčinou i okno větší než obrazovka. Ověření na skutečném DPI a případná oprava patří před produkční aktivaci obnovy v SPB-07E.
 - **Neprovedeno.** Aplikace a rollback XML (`catalog-apply`, `catalog-rollback`, `workspace-apply`) jsem neopakoval. Bajty kandidáta se nezměnily, skladatel jen předává nové sekce.
 
+##### D5.5: rozbor přerušovaného selhání, build a předání
+
+- **Příčina selhání `UnavailablePath`** (`XmlRestoreLiveTests.cs:251`). Selhání je deterministické. Nastane vždy, když testovací proces běží z pracovního adresáře s malým písmenem jednotky, například `d:\Projects\RadimHub`, jak ho předávají PowerShell a VS Code. Na velké `D:` ho převádí jen část spouštěčů, například `cmd` a Git Bash, proto vypadalo jako přerušované.
+  - `Env` zakládá kořen testu přes `Path.GetFullPath` z pracovního adresáře, takže `remapped` začíná `d:\`.
+  - `WindowsAbsolutePath` kanonizuje písmeno jednotky na velké, takže přemapované cesty kandidáta začínají `D:\`.
+  - Test porovnával řadinálně nekanonický prefix s kanonickým výsledkem.
+- **Doklad.** Na stejném sestavení skončil test 6/7 s pracovním adresářem `d:\projects\radimhub` i jen `d:\Projects\RadimHub`. S `D:\Projects\RadimHub` prošel 7/7.
+- **Bezpečnostní dopad: žádný.** Produkční cesta porovnává jen kanonické hodnoty:
+  - `XmlRestorePaths.Remap` hledá prefix pravidla bez ohledu na velikost písmen nad kanonickými cestami;
+  - `VerifyPaths` počítá očekávanou cestu stejnou funkcí `PathRemapper.Remap` jako plán;
+  - shoda zdrojů pro duplicitní čtení používá kanonickou cestu a `OrdinalIgnoreCase`;
+  - ochrana chráněných kořenů porovnává identitu handle a cesty bez ohledu na velikost písmen.
+
+  Kandidát s velkým písmenem jednotky ukazuje na stejný svazek a stejný soubor. Žádné rozhodnutí o schválení ani ochraně na zápisu písmene nezávisí.
+- **Oprava testu.** Test porovnává s kanonickým prefixem `new WindowsAbsolutePath(remapped).Value + "\"` a při selhání vypíše skutečné cesty. Jiný test se stejným vzorem jsem nenašel. Po opravě sada `--settings-xml-live-validation` prošla 7/7 s malým i velkým písmenem jednotky (`d55-live-lower.log`, `d55-live-upper.log`).
+- **Uzamčený Release build celého řešení** `RadimHub.slnx` do `artifacts/spb-07d5/build` prošel bez chyb a varování (29 projektů, `d55-build.log`). Lock soubory se nezměnily.
+- **Závěrečné ověření na finálním sestavení:** `--settings-xml-lifecycle` 12/12, tedy D5.2 6/6, D5.3 4/4 a D5.4 2/2 (`d55-lifecycle.log`). Ostatní výsledky D5 jsou z ověření D5.2–D5.4 a jejich kód se od té doby nezměnil. D5.5 změnila jen jeden test.
+- **Záznamy pro SPB-08.** Neověřeno a nepovažuje se za podporované, dokud to kvalifikace neprokáže:
+  - skutečná síťová úložiště (mapovaná jednotka, NAS/SMB, synchronizované složky). Mapovaná jednotka je ověřená jen syntetickým záznamem tabulky zařízení;
+  - skutečně plný fyzický svazek během migrace, kopie obnovy a aplikace. Kapacita je ověřená jen podvrženými svazky a hranicemi odhadu;
+  - další hardware: SSD, jiné řadiče a pomalejší nebo rychlejší disky. Měření N2 a D4.7 je z jednoho místního HDD;
+  - N5: dočasné soubory SQLite na systémovém svazku (`TMP`) při kontrolách a migraci velkého katalogu a jejich bezpečné selhání při nedostatku místa;
+  - skutečný přechod DPI mezi monitory. Rozvržení se ověřuje logickým měřítkem;
+  - dlouhé držení brány zapisovatelů během migrace velkého katalogu (minuty na 2,4 GB). Ostatní zapisovatelé, kteří nečekají, mezitím selžou. Omezené čekání patří do SPB-07E;
+  - zbývající bezpečnostní omezení: nekooperující zápis do workspace mezi poslední kontrolou a přejmenováním (D4.5, D4.6.3) a nepřerušitelný zápis kopie;
+  - úplná regresní sada RadimHubu před sloučením.
+- **Verze.** D5 nevydává žádnou komponentu a čísla verzí se nemění. Změny XML modulu, knihovny `RadimHub.XmlFeeds`, `RadimHub.Restore`, `RadimHub.Integration` a Shellu patří do nevydané obnovy XML v15. Produkční aktivace čeká na SPB-07E. Vydání se posoudí podle skutečných změn v SPB-08 a s integrací RH-050.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -2640,13 +2668,23 @@ Výsledky jsou nově naměřené na sestavení D5.4.
   - **Přenos:** logy, Release sestavení a starší vydání (`legacy-bin`) jsou v `artifacts/spb-07d47/`, včetně diagnostických skriptů měření v Pythonu. Fixture o velikosti 6,8 GB lze vygenerovat znovu, proto se po měření smazala. Opakování vyžaduje nové vytvoření fixture, které trvá asi 20 minut, a na jiném počítači nové sestavení. Starší vydání se vytvoří z `git archive 63c2e67`.
   - **Verze:** D4.7 nevydává žádnou komponentu. Oprava snímku je součástí nevydané obnovy XML v15 a produkční aktivace čeká na D5. Verze XML modulu a knihovny se posoudí s integrací RH-050.
   - **Doporučený další krok:** společné review D4, potom zadání D5.
-- **D5 je rozpracovaná.** Zadání, kontrola nezbytnosti a rozdělení D5.1–D5.5 jsou v části „Schválené zadání SPB-07D.5“.
+- **D5 je dokončená a čeká na společné review.** Zadání, kontrola nezbytnosti a rozdělení D5.1–D5.5 jsou v části „Schválené zadání SPB-07D.5“.
   - **Hotovo:**
     - D5.1: záznam review D4, zadání a kontrola nezbytnosti. Cílené ověření knihovny obnovy po review: `RadimHub.Restore.Tests` 31/31;
     - D5.2: zmrazení, vypuštění, vyřazení a nové otevření modulu, čekání `RecoveryLifecycle` na vypuštění a oprava čtení snímku s otevřeným modulem. Ověření v části „Ověření D5.2“. Povinná vizuální kontrola uzavřeného stavu proběhla v D5.3;
     - D5.3: skutečné fáze otevírání a převodu, zrušení s přerušením čtecích kontrol, volitelná migrace pod bránou, zúžení závěrečné kontroly (N2) a oprava čitelnosti uzavřeného stavu. Ověření v části „Ověření D5.3“;
-    - D5.4: registrace XML v `HubComponents` a sekce náhledu kandidáta v kontraktu plánu, v XML i v Nastavení. Ověření v části „Ověření D5.4“.
-  - **Zbývá:** D5.5 (rozbor přerušovaného selhání přemapovaných cest, uzamčený build celého řešení, předání).
+    - D5.4: registrace XML v `HubComponents` a sekce náhledu kandidáta v kontraktu plánu, v XML i v Nastavení. Ověření v části „Ověření D5.4“;
+    - D5.5: příčina selhání `UnavailablePath` (pracovní adresář s malým písmenem jednotky, chyba testu bez bezpečnostního dopadu) a oprava testu, uzamčený Release build celého řešení 0/0, záznamy pro SPB-08 a prohlášení k verzím. Podrobnosti jsou v části „D5.5: rozbor přerušovaného selhání, build a předání“.
+  - **Testy D5 (nově naměřené):**
+    - `RadimHub.XmlFeeds.Tests d42` 16/16;
+    - `--settings-xml-lifecycle` 12/12;
+    - `RadimHub.Restore.Tests` 32/32;
+    - `--settings-ui` 5/5 se snímky;
+    - `--settings-xml-live-validation` 7/7 s oběma zápisy jednotky;
+    - regrese `--settings-xml-restore` 62/62, `--settings-rozcestnik` 14/14, `--settings-imageconverter` 34/34, `--settings-shell` 6/6, `--settings-integration` 12/12, `--settings-xml-export` 12/12, `catalog-apply` 9/9, `catalog-rollback` 8/8, `d441` 6/6 a `e1` 3/3.
+
+    Úplná regresní sada neproběhla, patří do SPB-08 před sloučením.
+  - **Zbývá v D5:** nic. Následuje společné review D5, SPB-07E začne až po něm.
   - **Rozhodnutí k review z D5.4:** export a plánované zálohy s XML ve výchozím výběru selžou uzavřeně, dokud místní schválení volného textu (SPB-07E) neexistuje.
   - **Dřívější nález z D5.4:** spodek stránky Obnova nejde při logickém 125–200 % v malém okně odrolovat (řádek `AutoSize` v `SettingsWorkspace`). Ověřit na skutečném DPI a opravit před aktivací obnovy v SPB-07E.
   - **Omezení D5.3 pro SPB-07E a SPB-08:**
@@ -2654,8 +2692,13 @@ Výsledky jsou nově naměřené na sestavení D5.4.
     - zápis kopie nejde přerušit;
     - skutečný přechod DPI monitoru se neověřoval;
     - produkční Shell migraci zatím nespouští.
-  - **Na jiném počítači** je potřeba nové sestavení, `artifacts/` se nepřenáší.
+  - **Na jiném počítači** je potřeba nové sestavení, `artifacts/` se nepřenáší. Release sestavení, logy a snímky D5 jsou v `artifacts/spb-07d5/`. Mezivýstupy `obj` a prázdné pracovní složky jsem smazal.
   - **Známé nesouvisející selhání:** 3 kroky zastaralé sady `--xml-feed-explorer-f1`, shodně na `1197c88`.
+  - **Verze:** D5 nevydává žádnou komponentu (zdůvodnění v části D5.5).
+  - **Doporučený další krok:** společné review D5, zejména:
+    - rozhodnutí o exportu bez místního schválení volného textu;
+    - dřívější nález s rolováním stránky Obnova při vysokém měřítku;
+    - omezení pro SPB-07E a SPB-08.
 - **Ověření D4.3.** Release build celého řešení `RadimHub.slnx` v uzamčeném režimu prošel bez chyb a varování. Výsledky jsou nově naměřené.
   - `RadimHub.Tests --settings-xml-restore` prošel 62/62. Z toho je devět nových testů D4.3 nad skutečným katalogem v15, kterému `Local` doplní historii, síťovou důvěru zdroje a místní potvrzení revize, a nad skutečným workspace:
     - **živý WAL:** čtenář drží snímek, takže zápis aplikace zůstane jen ve WAL. Soubor DB bez WAL změnu neobsahuje. Kopie ji obsahuje a schéma i řádky všech tabulek včetně historie, důvěry a potvrzení se shodují s živým katalogem. Kopie má značku `(2, null)`, režim `delete` a žádný postranní soubor, ověří se i samotná v jiné složce a živé soubory se nezmění;
