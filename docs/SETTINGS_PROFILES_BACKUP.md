@@ -2760,6 +2760,55 @@ Výsledky jsou nově naměřené na sestavení E2.
   Čtyři testy napoprvé selhaly, protože spoléhaly na dřívější výhradní `EnterWriter`: Rozcestník, validace, otevření XML a `d42`. Upravené testy prošly.
 - **Neprovedeno.** E2 nemění UI, vizuální kontrola proto neproběhla. Produkční Shell bránu zatím nepředává, zapojení patří do E3.
 
+##### Implementace E3
+
+[Kompozice Shellu](../src/RadimHub.Shell/ShellComposition.cs) · [Start](../src/RadimHub.Shell/Program.cs) · [Testy](../tests/RadimHub.Tests/ShellCompositionTests.cs)
+
+- **Produkční kompozice.** Novou třídu `ShellComposition` sestavuje Shell při startu v tomto pořadí:
+  1. vytvoří datový kořen RadimHubu a soukromý kořen obnovy `Recovery` (`RestoreGate` ověří vlastníka, chráněná oprávnění a místní svazek);
+  2. vytvoří `TaskService`, registr pěti komponent z `HubComponents.Providers` a `RecoveryLifecycle` s povolenou obnovou;
+  3. spustí startovní zotavení `RecoveryStartup.Start`;
+  4. teprve potom vzniknou sdílené služby Image Converteru, knihovna profilů, úložiště nastavení Shellu a moduly.
+- **Jedna brána pro všechny zapisovatele.** Rozcestník, Kalendář, XML Feed Explorer (katalog, workspace a migrace), sdílené služby Image Converteru (modul i centrální správa profilů) a úložiště nastavení Shellu dostávají `RecoveryLifecycle.EnterWriter` nad stejnou bránou. Využívají tedy sdílené pronájmy z E2 a v nevyřešeném stavu je odmítne už stav životního cyklu.
+- **Aktivace migrace XML.** Produkční modul XML dostává adresář migračních kopií `Recovery/catalog-migration`, který dědí soukromá oprávnění kořene obnovy. První otevření katalogu v14 v produkci spustí migraci D5.3 na v15 s ověřenou ochrannou kopií. Žádná paralelní infrastruktura nevznikla.
+- **Stavy při startu:**
+  - `Clean`: běžný start;
+  - `RolledBack` a `Committed`: editory se otevřou a po zobrazení okna Shell oznámí výsledek dokončeného zotavení;
+  - `Blocked` a `Deferred`: žádný editor ani úložiště nevznikne, Shell zobrazí vysvětlení a start ukončí. Evidence obnovy zůstane;
+  - nepoužitelný kořen obnovy (cizí oprávnění, přesměrování, nemístní svazek): hlášení `Blocked` a ukončení bez editorů.
+
+  Dříve `Program` volal jen `RecoveryStartup.CheckInactiveProduction`, který při jakékoli evidenci start zastavil, ale zotavení nespustil. Produkce tuto kontrolu už nepoužívá. Metoda zůstává pro `SettingsIntegrationTests`.
+- **Změna chování.** Shell nově při prvním startu vytvoří soukromý adresář `Recovery` v datovém kořeni RadimHubu.
+- **Mimo E3.** `SettingsAdapters` je v produkci dál `null`, stránky záloh a obnovy se proto zatím nezobrazují. Produkční `IRestoreEditors`, volání `ApplyAsync` a restart patří do E4, plánované zálohy a schválení XML do E5.
+
+##### Ověření E3
+
+Výsledky jsou nově naměřené na sestavení E3.
+
+- **Build.** Uzamčený Release build celého řešení do `artifacts/spb-07e/build` prošel bez chyb a varování.
+- **Nová sada `--settings-composition` 3/3** (izolovaný kořen, skutečný `MainForm` a produkční moduly):
+  - **čistý start:**
+    - výsledek `Clean`, editory povolené a obnova dostupná;
+    - registr má výchozí výběr všech pěti komponent;
+    - migrační kopie leží pod soukromým kořenem obnovy;
+    - izolovaný Rozcestník nepřepadne na původní soubor;
+    - host drží čtyři moduly;
+    - otevření XML převede katalog v14 na v15 se stejným obsahem a jednou ověřenou kopií;
+    - během výhradní fáze cizí instance brány se nastavení Shellu ani knihovna profilů Image Converteru nezapíšou, po jejím skončení se nastavení uloží;
+  - **nevyřešená evidence:**
+    - výsledek vyžaduje zotavení, editory i obnova jsou zakázané a hláška vysvětluje, že se editory neotevřely;
+    - host nevznikne;
+    - `EnterWriter`, nastavení Shellu ani knihovna profilů nic nezapíšou a evidence zůstane;
+  - **nepoužitelný kořen obnovy** (předem vytvořený adresář se zděděnými oprávněními): start skončí výjimkou dřív, než vznikne jakékoli úložiště.
+- **Mutační kontrola.** Úložiště nastavení bez brány způsobilo selhání dvou scénářů. Zdroj se poté obnovil a znovu sestavil.
+- **Regrese dotčených konzumentů:**
+  - `--settings-shell` 6/6;
+  - `--settings-integration` 12/12;
+  - `--settings-xml-lifecycle` 12/12;
+  - `--settings-imageconverter` 34/34.
+- **Rozsah.** E3 mění jen skládání Shellu a start. Knihovny, adaptéry a moduly zůstaly beze změny, další sady proto neběžely.
+- **Neprovedeno.** Spuštění produkčního EXE nad skutečnými daty uživatele: start by provedl zotavení a migraci ostrého katalogu. Start přes produkční UI ověří E7. E3 nemění vzhled, vizuální kontrola proto neproběhla.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -2820,8 +2869,10 @@ Výsledky jsou nově naměřené na sestavení E2.
 - **SPB-07E je rozpracovaná.** Zadání, kontrola nezbytnosti a návrh rozdělení E1–E7 jsou v části „Uzavření SPB-07D a schválené zadání SPB-07E“.
   - **Hotovo:**
     - E1: záznam review D5, zadání, kontrola nezbytnosti a rozdělení. Uživatel přijal všechna tři doporučená rozhodnutí;
-    - E2: sdílené pronájmy brány, výhradní vstup koordinátoru s omezeným čekáním a zápisy katalogu a workspace XML pod bránou. Ověření je v části „Ověření E2“.
-  - **Zbývá:** E3–E7. Produkční Shell bránu zatím nepředává (E3).
+    - E2: sdílené pronájmy brány, výhradní vstup koordinátoru s omezeným čekáním a zápisy katalogu a workspace XML pod bránou. Ověření je v části „Ověření E2“;
+    - E3: produkční kompozice Shellu, startovní zotavení před editory, jedna brána pro všechny zapisovatele a aktivace migrace XML. Ověření je v části „Ověření E3“.
+  - **Zbývá:** E4–E7. Stránky záloh a obnovy jsou v produkci zatím skryté (`SettingsAdapters` je `null`), obnova přes UI a restart chybí (E4).
+  - **Neověřeno:** start produkčního EXE nad skutečnými daty (E7).
   - **Na jiném počítači** je potřeba nové sestavení.
 - **D5 je schválená a uzavřená na `aad8f69`, s ní celá SPB-07D.** Zadání, kontrola nezbytnosti a rozdělení D5.1–D5.5 jsou v části „Schválené zadání SPB-07D.5“.
   - **Hotovo:**

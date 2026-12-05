@@ -1,11 +1,5 @@
 using Microsoft.VisualBasic.ApplicationServices;
-using RadimHub.Backup;
 using RadimHub.Core;
-using RadimHub.Integration;
-using RadimHub.Modules.Rozcestnik;
-using RadimHub.Modules.ImageConverter;
-using RadimHub.Modules.XmlFeedExplorer;
-using RadimHub.Modules.Kalendar;
 
 namespace RadimHub.Shell;
 
@@ -21,6 +15,7 @@ internal static class Program
     private sealed class ShellApplication : WindowsFormsApplicationBase
     {
         private readonly HubPaths _paths = new();
+        private ShellComposition? _composition;
 
         public ShellApplication()
         {
@@ -29,11 +24,18 @@ internal static class Program
 
         protected override bool OnStartup(StartupEventArgs e)
         {
-            try { RecoveryStartup.CheckInactiveProduction(_paths); }
+            // SPB-07E.3: the startup recovery runs before any editor, profile library or settings store exists.
+            try { _composition = ShellComposition.Start(_paths); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 MessageBox.Show("Blocked · místní stav obnovy nelze bezpečně otevřít. RadimHub neotevřel žádné editory.",
                     "Zotavení RadimHubu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+            if (!_composition.CanOpenEditors)
+            {
+                MessageBox.Show(_composition.StartupMessage, "Zotavení RadimHubu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                _composition.Tasks.Dispose();
                 return false;
             }
             return base.OnStartup(e);
@@ -41,11 +43,12 @@ internal static class Program
 
         protected override void OnCreateMainForm()
         {
-            var tasks = new TaskService();
-            // One profile library shared by the module and the central profile management. The restore gate joins in SPB-07E.
-            var imageConverter = new ImageConverterServices(_paths.ModuleDirectory(BackupComponentIds.ImageConverter));
-            var host = new ModuleHost([new RozcestnikModule(), new ImageConverterModule(imageConverter), new XmlFeedExplorerModule(), new KalendarModule()], _paths, tasks);
-            MainForm = new MainForm(host, tasks, new ShellSettingsStore(_paths.ShellDirectory), null, HubComponents.Families(imageConverter));
+            var composition = _composition ?? throw new InvalidOperationException("Chybí produkční kompozice Shellu.");
+            var form = new MainForm(composition.CreateHost(), composition.Tasks, composition.CreateSettingsStore(), null,
+                HubComponents.Families(composition.ImageConverter));
+            if (composition.StartupMessage is { } message)
+                form.Shown += (_, _) => MessageBox.Show(form, message, "Zotavení RadimHubu", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MainForm = form;
         }
 
         protected override void OnStartupNextInstance(StartupNextInstanceEventArgs e)

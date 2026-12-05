@@ -156,6 +156,21 @@ internal static class Program
             Application.Idle += BeginLifecycle;
             Application.Run(context);
         }
+        else if (args.Contains("--settings-composition"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Control.CheckForIllegalCrossThreadCalls = true;
+            using var context = new ApplicationContext();
+            void BeginComposition(object? sender, EventArgs e)
+            {
+                Application.Idle -= BeginComposition;
+                try { XmlRestorePlanTests.RegisterComposition(Run); }
+                finally { context.ExitThread(); }
+            }
+            Application.Idle += BeginComposition;
+            Application.Run(context);
+        }
         else if (args.Contains("--module-layout-f11") || args.Contains("--rozcestnik-group-spacing") || args.Contains("--xml-feed-explorer-f1"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
