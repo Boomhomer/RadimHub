@@ -1,5 +1,7 @@
 # RH-050 – závěrečná kvalifikace (SPB-08, SPB-09)
 
+> **RH-050 je uzavřená (5. 12. 2026).** Vydání je v `main` od fast-forward na `7662179` a finální kandidát je nasazený v `artifacts/current`, viz kap. 14.5.
+>
 > **Aktualizace SPB-09.** Závěrečné review na `ca21875` skončilo verdiktem GO s podmínkami bez P0 a P1. Vypořádání nálezů, doplňující review a nové důkazy jsou v kap. 13. Kapitoly 7, 8, 9 a 11 odpovídají stavu po SPB-09. Ostatní kapitoly popisují měření SPB-08 a platí dál.
 
 Podklad pro nezávislé review větve `feature/settings-profiles-backup` proti `main` (`origin/main` = `63c2e67`). Shrnuje akceptační kritéria RH-050, důkazy, úplnou regresi, provozní kvalifikaci, nálezy, omezení, distribučního kandidáta, návrh verzí a doporučení.
@@ -179,7 +181,7 @@ Externí testy zapisovaly jen do vlastní podsložky `radimhub-spb08-<guid>` v `
 - **Závislosti třetích stran.** Magick.NET 15.1.0 (úplné podklady v `ThirdPartyNotices/`), Microsoft.Data.Sqlite 10.0.15 (MIT), SQLitePCLRaw 2.1.13 (Apache-2.0) s nativním `e_sqlite3` (public domain), SharpZipLib 1.4.2 (MIT). Větev nepřidává žádný nový balíček.
 - **Nález L1 (P2-4) je vyřešený v SPB-09.** `ThirdPartyNotices` kromě Magick.NET obsahuje skutečné texty pro Microsoft.Data.Sqlite, SQLitePCLRaw, SQLite a SharpZipLib (kap. 13.4).
 - **Kandidát SPB-09.** Stejný příkaz bez symbolů (`-p:DebugSymbols=false -p:DebugType=None`) z kódu `cb5d9d0` do `artifacts/spb-09/candidate`. 235 souborů, 116 MiB. Proti kandidátu SPB-08 přibylo jen 6 licenčních souborů, zámkové soubory se nezměnily. SHA-256: `RadimHub.Shell.exe` `5df59a8c…72149`, `RadimHub.Shell.dll` `0646fc96…b33f`, `XmlWorker/RadimHub.XmlWorker.exe` `6c12332f…38f1`.
-- **Lokální testovací sestavení.** `artifacts/current/` zůstalo podle zadání beze změny.
+- **Lokální testovací sestavení.** V SPB-08 a SPB-09 zůstalo `artifacts/current/` beze změny. Finální kandidát vydání se do něj nasadil po merge (kap. 14.5).
 
 ## 8. Návrh verzí a changelogů (schváleno 5. 12. 2026)
 
@@ -362,7 +364,7 @@ Uživatel schválil SPB-09, přijal výsledky RH-050, známá omezení i technic
   - Podklady Magick.NET zůstávají.
   - Verze balíčků v kandidátovi: Microsoft.Data.Sqlite 10.0.15, SQLitePCLRaw 2.1.13 (core, provider, batteries), SharpZipLib 1.4.2.
   - `e_sqlite3.dll` je shodná s kandidátem SPB-09, ve kterém bylo SQLite 3.53.3 ověřené dotazem.
-- **`artifacts/current`** se nezměnil.
+- **`artifacts/current`** se během ověření nezměnil. Nasazení po merge popisuje kap. 14.5.
 
 ### 14.3 Závěrečná regrese
 
@@ -400,6 +402,14 @@ Skutečný `%LOCALAPPDATA%\RadimHub` před regresí ani po ní neexistoval.
 
 ### 14.4 Připravenost na merge
 
-- `origin/main` je `63c2e67`, je zároveň merge-base a předkem pracovní větve. Merge lze provést jako fast-forward bez konfliktů.
+- Před merge byl `origin/main` na `63c2e67`. Tento commit byl merge-base a předkem pracovní větve, takže merge šel provést jako fast-forward bez konfliktů.
 - Pracovní strom je po commitu vydání čistý. `artifacts/` není verzovaný a `docs/roadmap-v3` se nezměnil.
 - Na jiném počítači je potřeba nové sestavení podle kap. 13.5.
+
+### 14.5 Uzavření RH-050
+
+- **Merge.** Uživatel potvrdil závěrečný report. `origin/main` se 5. 12. 2026 posunul fast-forwardem z `63c2e67` na `7662179`, bez merge commitu a bez force push. `main` i `feature/settings-profiles-backup` pak ukazovaly na stejný commit.
+- **Lokální testovací sestavení.** Finální kandidát `artifacts/rh-050/candidate` (z `4f15eac`, produkční kód shodný s `7662179`) se zkopíroval do `artifacts/current/`. Kopie je úplná: 235 souborů, shoda ověřená porovnáním obsahu. `RadimHub.Shell.exe` má SHA-256 `1c06ea0f…3f02`. Na jiném počítači je potřeba nové sestavení podle kap. 13.5.
+- **Upozornění pro první spuštění nad skutečnými daty.** Při prvním otevření XML Feed Exploreru se katalog jednosměrně převede na v15. Ochranná kopie stavu v14 zůstane v `Recovery\catalog-migration`. Před prvním spuštěním je vhodné vytvořit zálohu dosavadní verzí.
+- **Dokumentační commit.** Záznam uzavření je jediný dokumentační commit přímo v `main`, se souhlasem uživatele. Produkční kód, verze a sestavení se nezměnily a další build ani testy neproběhly.
+- **Navazující práce.** Známá omezení a testový dluh (kap. 9, 13 a 14.3) zůstávají evidované pro budoucí vývoj. Následuje konsolidace Roadmapy 3.0, potom rebranding RadimNexus a modernizace Shellu. `docs/roadmap-v3` se v RH-050 neměnil.

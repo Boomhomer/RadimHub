@@ -3128,7 +3128,13 @@ Bez další implementační etapy. Známá omezení a testový dluh zůstávají
 
 ## Stav předání
 
-- **Vydání RH-050 je připravené k merge (5. 12. 2026).** Podrobnosti jsou v kap. 14 [RH-050_QUALIFICATION.md](RH-050_QUALIFICATION.md).
+- **RH-050 je dokončená a uzavřená (5. 12. 2026).** Uživatel potvrdil závěrečný report. `main` se fast-forwardem posunul z `63c2e67` na `7662179` a finální kandidát je nasazený v `artifacts/current/`. Podrobnosti jsou v kap. 14.5 [RH-050_QUALIFICATION.md](RH-050_QUALIFICATION.md).
+  - **Stav:** žádná rozpracovaná práce, žádná další implementační etapa RH-050.
+  - **`docs/roadmap-v3`** se nezměnil.
+  - **Na jiném počítači** je potřeba nové sestavení podle kap. 13.5 kvalifikace, protože `artifacts/` se nepřenáší.
+  - **Navazující práce:** konsolidace Roadmapy 3.0, potom rebranding RadimNexus a modernizace Shellu. Známá omezení a testový dluh zůstávají evidované pro budoucí vývoj.
+
+- **Vydání RH-050 (ověření před merge, 5. 12. 2026).** Podrobnosti jsou v kap. 14 [RH-050_QUALIFICATION.md](RH-050_QUALIFICATION.md).
   - **Hotovo:**
     - schválené verze a changelogy s výrazným upozorněním na migraci katalogu v14 → v15;
     - roadmapa a přehled verzí;
@@ -3137,9 +3143,9 @@ Bez další implementační etapy. Známá omezení a testový dluh zůstávají
   - **Testy (nově):** cílená závěrečná regrese ve schváleném rozsahu (kap. 14.3). Knihovny Backup 13/13, Profiles 13/13, Restore 33/33, ImageProcessing 175/175 a další, ImageBatch 38/39 (známá vada C3), Shell výchozí 62/62, `--ui` 55/55, `--branding` 6/6, `--shell-ui`, `--settings-ui`, `--settings-backup-ui`, `--settings-composition` 21/21 a `--settings-published` 7/7. Zastaralá očekávání verzí v testech jsou opravená.
   - **Převzato ze SPB-08** s doloženou nezměněností kódu: XML sady, průchody XML, UI modulů a zbytek ImageBatch.
   - **Známá selhání a testový dluh:** F2, F3 a F31 jsou zastaralé, ImageBatch C3 je vada harnessu. Přerušovaně selhávají F6 a kliknutí na kartu Rozcestníku v `--ui`.
-  - **Beze změny:** `main`, `artifacts/current` a `docs/roadmap-v3`.
+  - **Před merge beze změny:** `main`, `artifacts/current` a `docs/roadmap-v3`.
   - **Na jiném počítači** je potřeba nové sestavení. Kandidát a logy jsou jen v `artifacts/rh-050/`.
-  - **Doporučený další krok:** potvrdit závěrečný report a provést merge do `main` jako fast-forward. Potom konsolidace Roadmapy 3.0.
+  - **Výsledek:** závěrečný report byl potvrzen a merge proběhl jako fast-forward, viz první bod.
 
 - **SPB-09 je dokončená a připravená ke společnému review a uživatelské akceptaci.** Vypořádání nálezů, doplňující review a důkazy jsou v kap. 13 [RH-050_QUALIFICATION.md](RH-050_QUALIFICATION.md).
   - **Hotovo:**

@@ -2,8 +2,8 @@
 
 Autoritativní MAJOR.MINOR.PATCH je Version v jednotlivých csproj.
 Verze na kartách a v O aplikaci se čtou z assembly metadat, ne z duplicitních
-UI konstant. Tabulka uvádí verze vydání RH-050 schválené 5. 12. 2026 na pracovní
-větvi `feature/settings-profiles-backup`.
+UI konstant. Tabulka uvádí verze vydání RH-050 schválené 5. 12. 2026, které je
+v `main` od commitu `7662179`.
 
 | Komponenta | Verze | CHANGELOG |
 | --- | --- | --- |
