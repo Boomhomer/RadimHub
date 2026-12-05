@@ -1,7 +1,7 @@
 # RadimHub – roadmapa 2.0
 
 Revize 4. 12. 2026. Referenční commit `main` je `f9c242e0df6c2c4e9ffd7e66833585c8b9a75dbf`.
-Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Další volné ID je RH-067.
+Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Další volné ID je RH-068.
 
 ## Aktuální základ v `main`
 
@@ -37,7 +37,7 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 
 Počty a hranice bloků jsou orientační. Podrobné schválené zadání vzniká v dokumentu konkrétní etapy. Rozcestník lze realizovat před společnou správou nastavení pouze při zachování bezpečnosti a kompatibility jeho dat. Rozsáhlý redesign Shellu není nyní cílem.
 
-## Backlog (66 stabilních požadavků)
+## Backlog (67 stabilních požadavků)
 
 ### Rozcestník
 | ID | Požadavek a zbývající rozsah | Stav |
@@ -214,6 +214,18 @@ Samostatný editor myšlenkových map inspirovaný Xmind. Nabídne nekonečné p
 | Myšlenkové mapy | Mastermind |
 
 Rebranding se týká zobrazovaných názvů. Technický název projektu, repozitář, solution, existující namespaces, interní identifikátory, datové adresáře a zálohovací kontrakty zachovají dosavadní identitu. Zálohování a obnova zůstávají systémovou infrastrukturou.
+
+### Kandidáti na budoucí moduly
+
+#### RH-067 – Disk Explorer
+
+Kandidát na samostatný modul analýzy obsazení disků, inspirovaný WizTree a TreeSize. Priorita neurčena, předběžná náročnost 6/10; implementace ani zařazení do etapy nejsou schváleny.
+
+- Rychlé skenování lokálních disků a vybraných složek, včetně síťových cest a NAS; prověřit volitelné zrychlení NTFS a fallback bez administrátorských práv.
+- Strom složek podle velikosti, interaktivní Treemap, největší soubory a statistiky podle přípon.
+- Vyhledávání duplicit s ověřením obsahu, export XLSX/CSV a porovnávání historických snímků obsazení.
+- Neblokující skenování s průběhem a možností zrušení; bezpečné zacházení s odkazy, hardlinky, nepřístupnými cestami a částečnými výsledky. Výchozí režim pouze pro čtení, bez automatického mazání.
+- Před implementací posoudit výkon, oprávnění, přesnost velikostí a integraci s TaskService a RH-050; rozsah první verze upřesnit samostatně.
 
 ## Technický dluh a kvalifikace
 
