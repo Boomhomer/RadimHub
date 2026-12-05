@@ -21,7 +21,8 @@ public sealed record RestoreRevision(bool Exists, string Stamp)
 }
 
 public sealed record TargetPreview(RestoreRevision Original, byte[] Candidate,
-    IReadOnlyList<RestoreChange> Changes, IReadOnlyList<RestoreConflict> Conflicts);
+    IReadOnlyList<RestoreChange> Changes, IReadOnlyList<RestoreConflict> Conflicts,
+    IReadOnlyList<RestorePreviewSection>? Sections = null);
 
 /// <summary>
 /// Binds a restore participant to a locally registered store. Plan and ReadRevision are read-only.

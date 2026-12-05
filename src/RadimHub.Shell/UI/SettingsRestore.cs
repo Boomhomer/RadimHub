@@ -185,6 +185,13 @@ internal sealed class SettingsRestore : SettingsPage
             _preview.Text = string.Join(Environment.NewLine, _plan.Preview.SelectMany(section => section.Changes.Select(change =>
                 $"{section.ComponentId} · {ChangeName(change.Kind)} · {change.BeforeName ?? change.AfterName} · {change.ItemId:D}" +
                 (change.BeforeName != change.AfterName && change.BeforeName is not null && change.AfterName is not null ? $" → {change.AfterName}" : ""))));
+            // What a component's candidate does beyond its item changes (SPB-07D.5.4), one titled block per section.
+            var sections = _plan.Preview.Where(section => section.Sections is not null).SelectMany(section => section.Sections!
+                .Select(part => $"{section.ComponentId} · {part.Title}:" + Environment.NewLine +
+                    string.Join(Environment.NewLine, part.Lines.Select(line => "  • " + line)))).ToArray();
+            if (sections.Length > 0)
+                _preview.Text = string.Join(Environment.NewLine + Environment.NewLine,
+                    new[] { _preview.Text }.Where(text => text.Length > 0).Concat(sections));
             if (_preview.TextLength == 0) _preview.Text = "Výběr neobsahuje žádné položky.";
             _conflicts.Items.AddRange(_plan.Preview.SelectMany(item => item.Conflicts).Select(item => new ConflictOption(item)).ToArray());
             if (_conflicts.Items.Count > 0) _conflicts.SelectedIndex = 0;

@@ -2530,6 +2530,59 @@ Výsledky jsou nově naměřené na sestavení D5.3.
   - `--settings-xml-export` 12/12.
 - **Neprovedeno.** Knihovna `RadimHub.Restore`, `RecoveryLifecycle` ani Shell se v D5.3 nezměnily, jejich sady jsem neopakoval. Úplná regresní sada patří do SPB-08.
 
+##### Implementace D5.4
+
+[Sekce náhledu](../src/Modules/XmlFeedExplorer/XmlRestorePreview.cs) · [Skladatel XML](../src/Modules/XmlFeedExplorer/XmlRestorePlan.cs) · [Kontrakt plánu](../src/RadimHub.Restore/ComponentRestorePlan.cs) · [Plánovač](../src/RadimHub.Restore/RestorePlanner.cs) · [Kompozice Shellu](../src/RadimHub.Shell/HubComponents.cs) · [Obnova v Nastavení](../src/RadimHub.Shell/UI/SettingsRestore.cs) · [Testy](../tests/RadimHub.Tests/XmlModuleOpenTests.cs)
+
+- **Sekce náhledu.** Kontrakt `ComponentRestoreProjection` má volitelné `Sections`. Jde o pojmenované bloky `RestorePreviewSection(Title, Lines)` s tím, co kandidát dělá nad rámec změn položek. Sekce prochází přes `TargetPreview` do `ComponentPreview` a tento přenos je aditivní. Cíle bez sekcí a stávající konzumenti se nemění. Plánovač odmítne sekci bez titulku, s chybějícími nebo prázdnými řádky stejně jako jinou neplatnou projekci. Sekce jen popisují kandidáta, kterého váže potvrzení. Do potvrzovacího otisku nic nepřidávají a nemohou změnit aplikovaná data.
+- **Sekce XML.** `XmlRestorePreview` je čte z projekcí, které skladatel stejně předává do dokumentu kandidáta, v jejich deterministickém pořadí. Prázdné sekce vynechá.
+  - **Katalog:**
+    - „Pořadí zdrojů“ (před → po, místní zdroje zachované za příchozími);
+    - „Podmínky před použitím“ (doplnění zdroje, doklad akvizice, potvrzení revize, místní ověření, aktivace politiky);
+    - „Odstranění“ s počty závislé místní historie;
+    - „Ochrana historie“ (zneplatněná generace chráněná před retencí, uvolní ji jen uživatel);
+    - „Změny cest“ (pravidlem nebo jednotlivě).
+  - **Workspace:** „Resety předvoleb“ s neutrální hodnotou a „Schválení HTTP“ pro profily obrázků, které v tomto počítači potřebují nové schválení veřejného HTTP.
+  - **Názvy:** položky se pojmenují z výsledného, místního a příchozího grafu. Zdroje se pojmenují druhem a umístěním, mapování a politiky podle feedu a revize podle čísla a mapování.
+- **Nastavení.** `SettingsRestore` připojí za změny položek bloky „{komponenta} · {titulek}:“ s odrážkami. Pole náhledu, jeho výška a posuvník se nemění.
+- **Registrace.** `HubComponents.Required` nově obsahuje `XmlFeedExplorer` mezi Image Converterem a Kalendářem. `XmlFeedExplorerComponentProvider` zaregistruje:
+  - přenosnou zálohu modulu;
+  - plánovač komponenty;
+  - cíle katalogu a workspace v tomto pořadí;
+  - chráněné kořeny RadimHubu, tedy hub, Shell, moduly a soubor Rozcestníku, ze stejné funkce `HubComponents.ProtectedRoots`.
+
+  `XmlFeedExplorerRestore.Component` je veřejný vstup pro kompozici, interní `Create` zůstává pro testy. Produkční Shell kompozici zatím nepoužívá, aktivace patří do SPB-07E.
+- **Rozhodnutí k review.**
+  - **Export bez revize.** Kompozice registruje zálohu XML bez otisku revidovaného volného textu. Dokud katalog volný text obsahuje a uživatel ho v tomto počítači neschválil, export celé zálohy skončí `BackupExportException` s `XmlBackupReviewRequired`. Žádný soubor nevznikne a export tak selže uzavřeně.
+  - **Výchozí výběr a SPB-07E.** XML je ve výchozím výběru, takže totéž platí pro plánované zálohy. Místní schválení a jeho UI patří do SPB-07E a před produkční aktivací je nutné je dodat nebo rozhodnout jiný výchozí výběr.
+
+##### Ověření D5.4
+
+Výsledky jsou nově naměřené na sestavení D5.4.
+
+- **Build.** Release sestavení `RadimHub.Tests`, `RadimHub.Restore.Tests` a jejich závislostí do `artifacts/spb-07d5/build` v uzamčeném režimu prošlo bez chyb a varování.
+- **`--settings-xml-lifecycle --open-only` 6/6.** Kroky D5.3 4/4 jsou regrese, kroky D5.4 2/2 jsou nové:
+  - **sekce:** sloučení s převzatým feedem, novým zdrojem, aktivní generací a profilem obrázků ukáže pořadí zdrojů, podmínky, ochranu historie a schválení HTTP. Nahrazení ukáže odstranění, reset předvolby a změny cest přes plánovač koordinátoru. Pořadí sekcí je pevné, opakované složení dá stejné řádky a zablokovaný plán sekce nemá;
+  - **registrace:** kompozice Shellu obsahuje XML ve výchozím výběru, `RecoveryLifecycle` se s ní spustí čistě a dovolí obnovu. Plán XML obsahuje oba cíle v pořadí. Zdroj uvnitř RadimHubu se odmítne konfliktem cesty a plánovač drží všechny chráněné kořeny. Export místního katalogu s neschváleným volným textem selže uzavřeně bez výstupního souboru.
+- **`RadimHub.Restore.Tests` 32/32.** Sdílený kontrakt se změnil, proto běžela celá sada. Nový scénář `PreviewSections` ověřuje:
+  - sekce dojdou k náhledu svého cíle v pořadí;
+  - prázdný seznam se nepřenáší;
+  - potvrzovací otisk se sekcemi nemění;
+  - šest neplatných tvarů se odmítne.
+
+  Bez nové validace scénář selhal („Expected InvalidDataException.“). Zdroj se poté obnovil ze zálohy.
+- **`--settings-ui` 5/5** včetně obrazových důkazů. Náhled nahrazení v Nastavení ukazuje blok sekce testovacího cíle. Nový krok zachycuje náhled se sekcí ve 100, 125, 150 a 200 % logického měřítka, v obou motivech, v běžném i minimálním okně, s náhledem odrolovaným do výřezu stránky. Kontrola ověřuje, že pole náhledu leží celé ve výřezu stránky. Snímky jsou v `artifacts/spb-07d5/screenshots-d54/` a prohlédl jsem je. Text sekcí je v obou motivech čitelný a nic se neořezává. Barvy pole se nezměnily, takže kontrast zůstává stejný jako dřív.
+- **Regrese konzumentů `HubComponents`:**
+  - `--settings-rozcestnik` 14/14;
+  - `--settings-imageconverter` 34/34;
+  - `--settings-shell` 6/6;
+  - `--settings-integration` 12/12;
+  - `--settings-xml-restore` 62/62 (skladatel XML).
+
+  V Rozcestníku nejdřív selhaly dva kroky kompozice, protože počítaly se šesti cíli a plánovač skládaly bez plánovačů komponent. XML cíle samostatné plánování záměrně odmítají (`XmlRestoreComponentPlan`). Test nově skládá plánovač stejně jako `RecoveryLifecycle` a počítá s osmi cíli.
+- **Dřívější nález mimo D5.4.** Při 125 % a 150 % v minimálním okně a při 200 % zůstane stránka Obnova vyšší než pracovní plocha Nastavení a její spodek nejde odrolovat. `SettingsWorkspace` vkládá stránky do `TableLayoutPanel` s jediným řádkem `AutoSize`. Po logickém `Scale` a zmenšení okna se panel stránky nezmenší, například při 150 % zůstane 925 px proti 683 px dostupným. D5.4 rozvržení Nastavení nemění, pole náhledu má pevnou výšku a mění se jen jeho text. Test proto tento stav ohlásí řádkem `KNOWN pre-existing` a pro tyto kombinace uloží i snímek samotného pole (`*-preview.png`). Při 200 % v běžném okně je příčinou i okno větší než obrazovka. Ověření na skutečném DPI a případná oprava patří před produkční aktivaci obnovy v SPB-07E.
+- **Neprovedeno.** Aplikace a rollback XML (`catalog-apply`, `catalog-rollback`, `workspace-apply`) jsem neopakoval. Bajty kandidáta se nezměnily, skladatel jen předává nové sekce.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -2591,8 +2644,11 @@ Výsledky jsou nově naměřené na sestavení D5.3.
   - **Hotovo:**
     - D5.1: záznam review D4, zadání a kontrola nezbytnosti. Cílené ověření knihovny obnovy po review: `RadimHub.Restore.Tests` 31/31;
     - D5.2: zmrazení, vypuštění, vyřazení a nové otevření modulu, čekání `RecoveryLifecycle` na vypuštění a oprava čtení snímku s otevřeným modulem. Ověření v části „Ověření D5.2“. Povinná vizuální kontrola uzavřeného stavu proběhla v D5.3;
-    - D5.3: skutečné fáze otevírání a převodu, zrušení s přerušením čtecích kontrol, volitelná migrace pod bránou, zúžení závěrečné kontroly (N2) a oprava čitelnosti uzavřeného stavu. Ověření v části „Ověření D5.3“.
-  - **Zbývá:** D5.4 (registrace v `HubComponents` a náhled sekcí kandidáta) a D5.5 (rozbor přerušovaného selhání přemapovaných cest, uzamčený build celého řešení, předání).
+    - D5.3: skutečné fáze otevírání a převodu, zrušení s přerušením čtecích kontrol, volitelná migrace pod bránou, zúžení závěrečné kontroly (N2) a oprava čitelnosti uzavřeného stavu. Ověření v části „Ověření D5.3“;
+    - D5.4: registrace XML v `HubComponents` a sekce náhledu kandidáta v kontraktu plánu, v XML i v Nastavení. Ověření v části „Ověření D5.4“.
+  - **Zbývá:** D5.5 (rozbor přerušovaného selhání přemapovaných cest, uzamčený build celého řešení, předání).
+  - **Rozhodnutí k review z D5.4:** export a plánované zálohy s XML ve výchozím výběru selžou uzavřeně, dokud místní schválení volného textu (SPB-07E) neexistuje.
+  - **Dřívější nález z D5.4:** spodek stránky Obnova nejde při logickém 125–200 % v malém okně odrolovat (řádek `AutoSize` v `SettingsWorkspace`). Ověřit na skutečném DPI a opravit před aktivací obnovy v SPB-07E.
   - **Omezení D5.3 pro SPB-07E a SPB-08:**
     - migrace drží globální bránu zapisovatelů po celou dobu převodu, na 2,4 GB až minuty. Ostatní zapisovatelé, kteří nečekají, mezitím selžou. Omezené čekání patří do SPB-07E;
     - zápis kopie nejde přerušit;

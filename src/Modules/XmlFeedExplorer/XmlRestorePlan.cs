@@ -239,9 +239,9 @@ internal static class XmlRestoreComposer
         var plan = new ComponentRestorePlan(
         [
             new(CatalogTarget, local.Catalog, XmlRestorePlanDocument.Catalog(mode, blocked, catalog, remapped),
-                catalog?.Changes ?? [], catalogConflicts),
+                catalog?.Changes ?? [], catalogConflicts, XmlRestorePreview.Catalog(analysis, catalog, remapped, localCatalog)),
             new(WorkspaceTarget, local.Workspace, XmlRestorePlanDocument.Workspace(mode, blocked, workspace, catalog?.Candidate),
-                workspace?.Changes ?? [], workspaceConflicts)
+                workspace?.Changes ?? [], workspaceConflicts, XmlRestorePreview.Workspace(analysis, workspace))
         ], analysis.Map.Encode());
         return new(remapped, analysis, catalog, workspace, ordered, plan);
     }
@@ -897,10 +897,21 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
 
 /// <summary>
 /// The planning participants of XML Feed Explorer: the component planner and its two targets, catalog before workspace.
-/// Not registered in production; registration and activation belong to D5 and SPB-07E.
+/// Registered by the Shell's component composition (SPB-07D.5.4); production activation belongs to SPB-07E.
 /// </summary>
-internal static class XmlFeedExplorerRestore
+public static class XmlFeedExplorerRestore
 {
+    /// <summary>
+    /// The planner and the two targets over the module store <paramref name="directory"/>. <paramref name="protectedRoots"/>
+    /// are the local stores of RadimHub that a restored source path may not read.
+    /// </summary>
+    public static (IComponentRestorePlanner Planner, IReadOnlyList<IRestoreTarget> Targets) Component(string directory,
+        IEnumerable<string> protectedRoots)
+    {
+        var (planner, targets) = Create(directory, protectedRoots);
+        return (planner, targets);
+    }
+
     internal static (XmlRestorePlanner Planner, IRestoreTarget[] Targets) Create(string directory, IEnumerable<string> protectedRoots,
         Func<string, FileShare, FileStream?>? openExisting = null)
     {

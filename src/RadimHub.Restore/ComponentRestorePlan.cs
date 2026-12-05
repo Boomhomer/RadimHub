@@ -3,9 +3,16 @@ using RadimHub.Backup;
 
 namespace RadimHub.Restore;
 
-/// <summary>One coordinator target projected from a shared component snapshot.</summary>
+/// <summary>
+/// A titled part of a component's preview with what the candidate does beyond its item changes, one line per fact, in a
+/// deterministic order (SPB-07D.5.4). Sections only describe the candidate, which the confirmation binds.
+/// </summary>
+public sealed record RestorePreviewSection(string Title, IReadOnlyList<string> Lines);
+
+/// <summary>One coordinator target projected from a shared component snapshot; <see cref="Sections"/> is optional.</summary>
 public sealed record ComponentRestoreProjection(string TargetId, RestoreRevision Original,
-    ImmutableArray<byte> Candidate, ImmutableArray<RestoreChange> Changes, ImmutableArray<RestoreConflict> Conflicts);
+    ImmutableArray<byte> Candidate, ImmutableArray<RestoreChange> Changes, ImmutableArray<RestoreConflict> Conflicts,
+    ImmutableArray<RestorePreviewSection> Sections = default);
 
 /// <summary>
 /// Contains a projection for every registered target, including unchanged dependencies.

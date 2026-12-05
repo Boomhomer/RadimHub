@@ -6,7 +6,7 @@ using RadimHub.Backup;
 namespace RadimHub.Restore;
 
 public sealed record ComponentPreview(string ComponentId, string TargetId, IReadOnlyList<RestoreChange> Changes,
-    IReadOnlyList<RestoreConflict> Conflicts);
+    IReadOnlyList<RestoreConflict> Conflicts, IReadOnlyList<RestorePreviewSection>? Sections = null);
 
 public sealed class RestorePlan
 {
@@ -21,7 +21,8 @@ public sealed class RestorePlan
         Resolutions = resolutions;
         Paths = paths;
         Preview = Array.AsReadOnly(steps.Select(step => new ComponentPreview(step.ComponentId, step.TargetId,
-            Array.AsReadOnly(step.Preview.Changes.ToArray()), Array.AsReadOnly(step.Preview.Conflicts.ToArray()))).ToArray());
+            Array.AsReadOnly(step.Preview.Changes.ToArray()), Array.AsReadOnly(step.Preview.Conflicts.ToArray()),
+            step.Preview.Sections is { Count: > 0 } sections ? Array.AsReadOnly(sections.ToArray()) : null)).ToArray());
     }
 
     public string ConfirmationHash { get; }
@@ -114,7 +115,7 @@ public sealed class RestorePlanner
             var plan = PlanComponent(_componentPlanners[group.Key], components[group.Key], groupTargets, mode, groupChoices, remapper);
             foreach (var projection in plan.Targets)
                 projections.Add(projection.TargetId, new(projection.Original, projection.Candidate.ToArray(),
-                    projection.Changes, projection.Conflicts));
+                    projection.Changes, projection.Conflicts, projection.Sections.IsDefault ? null : projection.Sections));
             componentBindings.Add((group.Key, plan.IdentityMap));
         }
 
@@ -187,7 +188,9 @@ public sealed class RestorePlanner
                 projection.Changes.Any(change => change is null || !Enum.IsDefined(change.Kind)) ||
                 projection.Conflicts.Any(conflict => conflict?.Key is null || conflict.Key.TargetId != projection.TargetId ||
                     !Enum.IsDefined(conflict.Key.Kind)) ||
-                projection.Conflicts.Select(conflict => conflict.Key).Distinct().Count() != projection.Conflicts.Length)
+                projection.Conflicts.Select(conflict => conflict.Key).Distinct().Count() != projection.Conflicts.Length ||
+                (!projection.Sections.IsDefault && projection.Sections.Any(section => section is null ||
+                    string.IsNullOrWhiteSpace(section.Title) || section.Lines is null || section.Lines.Any(string.IsNullOrWhiteSpace))))
                 throw new InvalidDataException("Komponentový plán obsahuje neplatnou nebo duplicitní cílovou projekci.");
             if (projection.Original != revision || targets[projection.TargetId].ReadRevision() != revision)
                 throw new RestorePlanChangedException();

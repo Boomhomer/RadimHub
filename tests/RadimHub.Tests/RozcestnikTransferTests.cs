@@ -391,11 +391,11 @@ internal static class RozcestnikTransferTests
         fixture.SeedSource();
         byte[] backup = fixture.ExportAll();
         var registry = new ComponentRegistry(HubComponents.Providers(fixture.Target, fixture.TargetLinks));
-        var planner = new RestorePlanner(new BackupEngine(registry.Backups), Targets(registry));
+        var planner = new RestorePlanner(new BackupEngine(registry.Backups), Targets(registry), RestorePlanners(registry));
         foreach (var mode in new[] { RestoreMode.Replace, RestoreMode.Merge })
         {
             var plan = planner.Preview(backup, HubComponents.Required, mode);
-            Check(plan.Preview.Count == 6 && plan.CanApply, "Preview must cover all six stores without conflicts");
+            Check(plan.Preview.Count == StoreCount && plan.CanApply, "Preview must cover all eight stores without conflicts");
         }
         string empty = Path.Combine(fixture.Root, "empty-export.json");
         new BackupEngine(registry.Backups).ExportManualAsync(empty).GetAwaiter().GetResult();
@@ -463,9 +463,9 @@ internal static class RozcestnikTransferTests
         byte[] backup = fixture.ExportAll();
         var before = fixture.Snapshot();
         var plan = fixture.Lifecycle.Planner.Preview(backup, HubComponents.Required, RestoreMode.Replace);
-        Check(plan.CanApply && plan.Preview.Count == 6);
+        Check(plan.CanApply && plan.Preview.Count == StoreCount);
         RestoreResult result;
-        // shell.settings is applied last; its held document lock fails publication after five real adapters applied.
+        // shell.settings is applied last; its held document lock fails publication after the other real adapters applied.
         string settings = Path.Combine(fixture.Target.ShellDirectory, ShellSettingsStore.FileName);
         using (new FileStream(settings + ".write.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             result = fixture.Apply(plan);
@@ -479,6 +479,13 @@ internal static class RozcestnikTransferTests
     }
 
     // ----- Helpers -----
+
+    // Shell settings and schedule, Rozcestník, Image Converter, both XML Feed Explorer targets and Kalendář.
+    private const int StoreCount = 8;
+
+    private static IEnumerable<IComponentRestorePlanner> RestorePlanners(ComponentRegistry registry) =>
+        (IEnumerable<IComponentRestorePlanner>)typeof(ComponentRegistry).GetProperty("RestorePlanners",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(registry)!;
 
     private static IEnumerable<IRestoreTarget> Targets(ComponentRegistry registry) =>
         (IEnumerable<IRestoreTarget>)typeof(ComponentRegistry).GetProperty("Targets",

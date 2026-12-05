@@ -17,7 +17,8 @@ internal static class ComponentPlanningTests
         ("Component snapshot projects linked targets and binds all reviewed inputs", SharedPlan),
         ("Changing either component target invalidates confirmation, including an unchanged target", StaleComponent),
         ("Malformed or stale component projections are rejected", InvalidComponent),
-        ("Component targets apply catalog before workspace and roll back in reverse", ComponentRollback)
+        ("Component targets apply catalog before workspace and roll back in reverse", ComponentRollback),
+        ("Preview sections reach the preview of their target in order and malformed sections are rejected", PreviewSections)
     ];
 
     private static async Task SharedPlan(string root)
@@ -143,6 +144,41 @@ internal static class ComponentPlanningTests
         Check(order.SequenceEqual([(RestorePoint.BeforeApply, CatalogId), (RestorePoint.BeforeApply, WorkspaceId),
             (RestorePoint.BeforeUndo, WorkspaceId), (RestorePoint.BeforeUndo, CatalogId)]));
         Check(fixture.Catalog.ReadRevision() == catalogOriginal && fixture.Workspace.ReadRevision() == workspaceOriginal);
+    }
+
+    private static async Task PreviewSections(string root)
+    {
+        var fixture = new Fixture(root);
+        await fixture.Export();
+        var plain = fixture.Preview();
+        Check(plain.Preview.All(target => target.Sections is null));
+        RestorePreviewSection first = new("Podmínky", ["první", "druhá"]), second = new("Odstranění", ["položka"]);
+        fixture.Project = plan => plan with
+        {
+            Targets = [.. plan.Targets.Select(target => target.TargetId == CatalogId ? target with { Sections = [first, second] }
+                : target with { Sections = [] })]
+        };
+        var described = fixture.Preview();
+        var catalog = described.Preview.Single(target => target.TargetId == CatalogId);
+        Check(catalog.Sections is { Count: 2 } sections && sections[0] == first && sections[1] == second &&
+            sections[0].Lines.SequenceEqual(["první", "druhá"]));
+        Check(described.Preview.Single(target => target.TargetId == WorkspaceId).Sections is null);
+        // Sections describe the candidate the confirmation binds; they add nothing of their own to it.
+        Check(described.ConfirmationHash == plain.ConfirmationHash);
+
+        RestorePreviewSection[][] invalid =
+        [
+            [null!], [new("", ["řádek"])], [new(" ", ["řádek"])], [new("Titulek", null!)], [new("Titulek", ["řádek", ""])],
+            [new("Titulek", [" "])]
+        ];
+        foreach (var malformed in invalid)
+        {
+            fixture.Project = plan => plan with
+            {
+                Targets = [.. plan.Targets.Select(target => target.TargetId == WorkspaceId ? target with { Sections = [.. malformed] } : target)]
+            };
+            Throws<InvalidDataException>(() => fixture.Preview());
+        }
     }
 
     private sealed class Fixture : IComponentRestorePlanner

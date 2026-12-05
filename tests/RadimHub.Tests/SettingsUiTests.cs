@@ -148,6 +148,8 @@ internal static partial class ShellUiTests
         Click(form, "RestoreRule");
         Plan(form, "potvrďte plán");
         Check(Find<TextBox>(form, "RestoreChanges").Text.Contains("Odstranit"), "Replace did not preview removal");
+        Check(Find<TextBox>(form, "RestoreChanges").Text.Contains("Podmínky testu:" + Environment.NewLine + "  • položky mimo zálohu se odstraní"),
+            "The preview did not show the component's section: " + Find<TextBox>(form, "RestoreChanges").Text);
         Find<CheckBox>(form, "RestoreConfirmed").Checked = true;
         Click(form, "RestoreApply");
         try { Pump(() => Find<Label>(form, "RestoreStatus").Text.StartsWith("Committed", StringComparison.Ordinal)); }
@@ -267,6 +269,66 @@ internal static partial class ShellUiTests
                 Capture(form, Path.Combine(directory, $"{percent}-{theme}-{(minimum ? "minimum" : "standard")}-section{section}.png"));
                 form.Font = SystemFonts.MessageBoxFont!;
             });
+        SectionPreviewCaptures(directory);
+    }
+
+    // SPB-07D.5.4: a replace preview whose component adds a titled section, scrolled to the section, at every scale and theme.
+    private static void SectionPreviewCaptures(string directory)
+    {
+        foreach (var (percent, theme, minimum) in new[]
+        {
+            (100, HubTheme.Dark, false), (100, HubTheme.Light, true), (125, HubTheme.Light, false), (125, HubTheme.Dark, true),
+            (150, HubTheme.Dark, false), (150, HubTheme.Light, true), (200, HubTheme.Light, false), (200, HubTheme.Dark, true)
+        })
+            WithSettings(true, (form, fixture) =>
+            {
+                form.SetTheme(theme);
+                OpenBackup(form, 2);
+                LoadRestore(form, fixture.Input!);
+                Plan(form, "konflikty");
+                Find<ComboBox>(form, "RestoreChoice").SelectedIndex = 1;
+                Pump(() => Find<HubButton>(form, "RestoreResolve").Enabled && Find<HubButton>(form, "RestoreResolve").Visible);
+                Click(form, "RestoreResolve");
+                Find<ComboBox>(form, "RestoreMode").SelectedIndex = 1;
+                Plan(form, "potvrďte plán");
+                float scaling = percent / 100f * 96 / form.DeviceDpi;
+                using var font = new Font(form.Font.FontFamily, form.Font.Size * scaling);
+                form.Scale(new SizeF(scaling, scaling));
+                form.Font = font;
+                form.Size = minimum ? new Size((int)(840 * scaling), (int)(600 * scaling)) : new Size((int)(1120 * scaling), (int)(780 * scaling));
+                form.PerformLayout();
+                Application.DoEvents();
+                var preview = Find<TextBox>(form, "RestoreChanges");
+                Check(preview.Text.Contains("Podmínky testu:", StringComparison.Ordinal), "The section is missing: " + preview.Text);
+                Control? ancestor = preview.Parent;
+                while (ancestor is not null && !(ancestor is ScrollableControl { AutoScroll: true })) ancestor = ancestor.Parent;
+                var scroll = (ScrollableControl)(ancestor ?? throw new InvalidOperationException("The restore page does not scroll."));
+                scroll.ScrollControlIntoView(preview);
+                Application.DoEvents();
+                var visible = scroll.RectangleToScreen(scroll.ClientRectangle);
+                var box = preview.RectangleToScreen(preview.ClientRectangle);
+                Check(box.Width > 0 && visible.Contains(box), $"The preview is not fully visible at {percent} % {theme}: {box} outside {visible}");
+                // The page's own viewport must also fit the window. Known before D5.4: after a logical Scale and a smaller window,
+                // the AutoSize row of SettingsWorkspace keeps the page taller than the workspace, so its bottom cannot be reached.
+                var window = scroll.Parent!.RectangleToScreen(scroll.Parent.ClientRectangle);
+                for (Control? ancestor2 = scroll.Parent; ancestor2 is not null; ancestor2 = ancestor2.Parent)
+                    window.Intersect(ancestor2.RectangleToScreen(ancestor2.ClientRectangle));
+                bool pageFits = window.Contains(visible);
+                if (!pageFits)
+                    Console.WriteLine($"KNOWN pre-existing at {percent} % {theme} minimum={minimum}: the restore page {visible} exceeds the window area {window}.");
+                preview.SelectionStart = preview.TextLength;
+                preview.ScrollToCaret();
+                preview.Refresh();
+                string name = $"{percent}-{theme}-{(minimum ? "minimum" : "standard")}-restore-sections";
+                Capture(form, Path.Combine(directory, name + ".png"));
+                if (!pageFits)
+                {
+                    using var image = new Bitmap(preview.Width, preview.Height);
+                    preview.DrawToBitmap(image, new Rectangle(Point.Empty, preview.Size));
+                    image.Save(Path.Combine(directory, name + "-preview.png"), System.Drawing.Imaging.ImageFormat.Png);
+                }
+                form.Font = SystemFonts.MessageBoxFont!;
+            });
     }
 
     private static void ChoosePrompt(Form owner, DialogResult result, Action body)
@@ -384,7 +446,9 @@ internal static partial class ShellUiTests
         {
             byte[] original = _file.Read().Bytes!;
             var graph = RestoreGraph.Plan(TargetId, ItemsFrom(original), input.Payload.Deserialize<TestPayload>(Json)!.Items, mode, resolutions, paths);
-            return new(Revision(original), JsonSerializer.SerializeToUtf8Bytes(graph.Candidate, Json), graph.Changes, graph.Conflicts);
+            // A replace describes one fact beyond its item changes, as a component's preview section (SPB-07D.5.4).
+            return new(Revision(original), JsonSerializer.SerializeToUtf8Bytes(graph.Candidate, Json), graph.Changes, graph.Conflicts,
+                mode == RestoreMode.Replace ? [new RestorePreviewSection("Podmínky testu", ["položky mimo zálohu se odstraní"])] : null);
         }
         public RestoreRevision ReadRevision() => Revision(_file.Read().Bytes!);
         public RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, Guid operationId) => Revision(candidate.Span);

@@ -4,18 +4,21 @@ using RadimHub.Integration;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Modules.Rozcestnik;
+using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Shell.UI;
 
 namespace RadimHub.Shell;
 
 /// <summary>
-/// Composes the production data providers of Shell, Rozcestník, Image Converter and Kalendář from the adapters in their own
-/// assemblies. Construction reads nothing and creates no module UI. Production activation belongs to SPB-07E.
+/// Composes the production data providers of Shell, Rozcestník, Image Converter, XML Feed Explorer and Kalendář from the
+/// adapters in their own assemblies. Construction reads nothing and creates no module UI. Production activation belongs to
+/// SPB-07E.
 /// </summary>
 internal static class HubComponents
 {
     public static readonly string[] Required =
-        [BackupComponentIds.Shell, BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter, BackupComponentIds.Kalendar];
+        [BackupComponentIds.Shell, BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter, BackupComponentIds.XmlFeedExplorer,
+         BackupComponentIds.Kalendar];
 
     /// <param name="rozcestnikFile">Null uses the original location and mutex of Rozcestník; tests pass an isolated file.</param>
     public static IComponentDataProvider[] Providers(HubPaths paths, string? rozcestnikFile = null) =>
@@ -23,6 +26,7 @@ internal static class HubComponents
         new ShellComponentProvider(paths),
         new RozcestnikComponentProvider(rozcestnikFile),
         new ImageConverterComponentProvider(paths.ModuleDirectory(BackupComponentIds.ImageConverter)),
+        new XmlFeedExplorerComponentProvider(paths.ModuleDirectory(BackupComponentIds.XmlFeedExplorer), ProtectedRoots(paths, rozcestnikFile)),
         new KalendarComponentProvider(paths.ModuleDirectory(BackupComponentIds.Kalendar))
     ];
 
@@ -60,6 +64,24 @@ internal sealed class ImageConverterComponentProvider(string directory) : ICompo
     {
         registration.AddBackup(ImageConverterTransfer.Backup(directory));
         foreach (var target in ImageConverterTransfer.Restore(directory)) registration.AddRestore(target);
+    }
+}
+
+/// <summary>
+/// XML Feed Explorer (SPB-07D.5.4): the portable backup, the component planner and its catalog and workspace targets, with
+/// every local store of RadimHub protected from restored source paths. The backup carries no reviewed fingerprint: while
+/// the catalog holds free text, its export fails with <c>XmlBackupReviewRequired</c> until a local approval exists (SPB-07E).
+/// </summary>
+internal sealed class XmlFeedExplorerComponentProvider(string directory, string[] protectedRoots) : IComponentDataProvider
+{
+    public string ComponentId => BackupComponentIds.XmlFeedExplorer;
+
+    public void Register(ComponentData registration)
+    {
+        registration.AddBackup(XmlFeedExplorerBackup.Create(directory));
+        var (planner, targets) = XmlFeedExplorerRestore.Component(directory, protectedRoots);
+        registration.AddRestorePlanner(planner);
+        foreach (var target in targets) registration.AddRestore(target);
     }
 }
 
