@@ -7,12 +7,14 @@ Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implem
 
 | Komponenta | Verze |
 | --- | --- |
-| Shell | 0.4.0 |
-| Rozcestník | 1.13.0 |
-| Image Converter | 0.4.1 |
-| XML Feed Explorer | 0.5.0 |
+| Shell | 0.5.0 |
+| Rozcestník | 1.14.0 |
+| Image Converter | 0.5.0 |
+| XML Feed Explorer | 0.6.0 |
 | XmlWorker | 0.4.0 |
-| Kalendář | 0.2.0 |
+| Kalendář | 0.3.0 |
+
+Verze odpovídají vydání RH-050 schválenému 5. 12. 2026 na `feature/settings-profiles-backup`, před merge do `main`.
 
 Autoritativní verze jsou v příslušných csproj, viz [MODULE_VERSIONING.md](MODULE_VERSIONING.md).
 Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessing, ImageDownloading a FileNaming. Rozšiřovat je podle potřeby; nevytvářet paralelní implementace. ImageDownloading a FileNaming mají zatím obrazově specifický rozsah. Revize vychází z vybraného kódu, changelogů a dokumentace, nikoli z nového běhu testů. Stav „částečně“ nebo „prověřit“ není potvrzením úplného splnění.
@@ -24,7 +26,7 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 | 0 | Stabilizace | Praktické ověření main, XML RC, Kalendář a známé regrese |
 | K | K-A, K-B | Kalendář (malá etapa): jmeniny, mosty, čísla týdnů, kopírování týdne a data slovy (K-A, RH-054 až RH-058); přesun, duplikace a vrácení úpravy poznámky (K-B, RH-059, RH-060) |
 | 1 | R-A až R-D | Rozcestník: audit a data; oblíbené/historie/řazení; akce a hromadná správa; artwork, dedikované ikony formátů (RH-053) a kvalifikace (3–4 bloky) |
-| 2 | SPB-A až SPB-D | Settings, Profiles & Backup: audit/úložiště, profily, globální export/obnova, integrace (6–8 předávacích bloků) |
+| 2 | SPB-A až SPB-D | Settings, Profiles & Backup: audit/úložiště, profily, globální export/obnova, integrace (6–8 předávacích bloků). Hotovo jako RH-050, vydání připravené k merge |
 | 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
 | 4 | IC-A až IC-F | Image Converter: audit, pipeline, geometrie, komprese/grafika, náhledy/profily/názvy, duplicity (8–12 bloků) |
 | 5 | PDF-A až PDF-C | PDF prototyp, engine, UI a kvalifikace (5–7 bloků); prototyp lze zařadit dříve, nikoli současně druhým agentem |
@@ -69,7 +71,7 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 | RH-010 | Cílený audit architektury Shellu, bez přepisu pro přepis | Zúženo |
 | RH-011 | Centrální přehled úloh, průběh, rušení a detail; využít TaskService | Částečně |
 | RH-012 | Centrum oznámení | Plán |
-| RH-013 | Centrální zálohování | Součást RH-050 |
+| RH-013 | Centrální zálohování | Hotovo v RH-050 |
 | RH-014 | Bezpečné předávání dat mezi moduly bez přímé závislosti modulů | Plán |
 | RH-015 | Diagnostické centrum, bezpečná diagnostika bez tajných údajů | Rozšíření |
 | RH-016 | Aktualizace a rollback | Odloženo |
@@ -81,7 +83,7 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 | RH-042 | Dry run, náhled plánovaných změn bez zápisu | Plán |
 | RH-043 | Sdílené stahování; rozšířit existující ImageDownloading podle potřeby | Částečně |
 | RH-045 | Šablony názvů s proměnnými podle modulu; využít FileNaming | Částečně |
-| RH-050 | Settings, Profiles & Backup (viz samostatná sekce) | Vysoká priorita |
+| RH-050 | Settings, Profiles & Backup (viz samostatná sekce) | Hotovo, vydání připravené k merge (5. 12. 2026) |
 | RH-052 | Střídavý vývoj Codex/Claude | Schváleno, pravidla existují |
 | RH-061 | Volitelné rozšíření kontraktu pro živý obsah karet modulů na domovské obrazovce (první konzument Kalendář, např. dnešní poznámky); stávající moduly se nemění; etapa 3, S-A | Plán |
 
@@ -92,7 +94,7 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 | RH-004 | Volitelná posloupnost obrazových operací; změna pořadí, vypnutí, individuální parametry; validace a finální kódování poslední | Plán |
 | RH-005 | Nejdelší/nejkratší strana, šířka/výška, pevné rozměry, procenta, poměr stran a volba nezvětšovat | Částečně; nejdelší strana v XML UI přes Fit |
 | RH-006 | Samostatné záložky Rozměry, Ořez, Automatický ořez; využít existující ořez bílých a průhledných okrajů | Rozšíření |
-| RH-009 | Vlastní konverzní profily | Součást RH-050 |
+| RH-009 | Vlastní konverzní profily | Hotovo v RH-050 (pracovní profily Image Converteru 0.5.0) |
 | RH-023 | Interaktivní porovnání před/po | Rozšíření náhledu |
 | RH-024 | Cílová velikost souboru, definovat chování při nedosažitelném cíli | Plán |
 | RH-025 | Hromadné přejmenování, využít FileNaming | Plán |
@@ -162,6 +164,8 @@ Globální infrastruktura, ne funkce jediného modulu. RH-008, RH-009 a RH-013 s
 
 Obsah zálohy: Shell (motiv a preference), Rozcestník (odkazy/skupiny/oblíbené/nastavení), Image Converter (konverze/výstupy/profily/preference), XML Feed Explorer (feedy/skupiny/zdroje bez tajných údajů, sémantické schéma, potřebné revize mapování, politiky aktualizace/indexace/retence, jednotky/transformace, UI preference), Kalendář (poznámky včetně stabilních ID a případná nastavení; nenahraditelná uživatelská data). Zahrnout konfigurační data uložená v SQLite logickým exportem, nikoli kopírováním živé DB.
 Nezahrnovat indexy SQLite, XML snapshoty, stažené obrázky, dočasná data, cache, historii úloh, logy ani hesla/tokeny v otevřeném textu. Tajné údaje oddělit; při přenosu je znovu zadat nebo řešit zvlášť schváleným bezpečným mechanismem. Úplná záloha provozních dat je samostatný budoucí úkol.
+
+**Stav 5. 12. 2026.** RH-050 je dokončená v etapách SPB-01 až SPB-09 na `feature/settings-profiles-backup`. Uživatel přijal výsledky, známá omezení i zbývající technický dluh. Schválené vydání: Shell 0.5.0, Rozcestník 1.14.0, Image Converter 0.5.0, XML Feed Explorer 0.6.0, Kalendář 0.3.0, Core 0.2.0, Controls 0.1.1, XmlFeeds 0.4.0 a nové knihovny Storage, Profiles, Backup, Restore a Integration 1.0.0. Katalog XML se jednosměrně migruje z v14 na v15 s ochrannou kopií v `Recovery\catalog-migration`. Merge do `main` čeká na potvrzení. Evidovaná omezení a testový dluh (retence a správa ochranných kopií, nástroj pro stav Blocked, neověřená prostředí, zastaralé průchody XML F2, F3 a F31, harness ImageBatch C3) zůstávají pro budoucí vývoj. [Zadání a stav](SETTINGS_PROFILES_BACKUP.md) · [Kvalifikace](RH-050_QUALIFICATION.md) · [Provozní postupy](RECOVERY_OPERATIONS.md)
 
 ## RH-052 – Střídavý vývoj Codex a Claude
 

@@ -1,5 +1,11 @@
 # Image Converter
 
+## 0.5.0 – 2026-12-05
+
+- Pojmenované pracovní profily s výchozím a posledním použitým profilem, výběrem nad nastavením konverze, explicitním uložením a správou v Nastavení › Profily.
+- Dosavadní nastavení se jednorázově převede do prvního profilu. Původní soubor se nemění a jeho ověřená kopie zůstane ve složce `migration`.
+- Profily a nastavení jsou součástí globální zálohy a obnovy RadimHubu.
+
 ## 0.4.1
 
 - Obrázky s metadaty z Photoshopu, která obsahují historii úprav, se už neodmítají jako poškozené („Obrazový engine ohlásil poškozený nebo neplatný vstup“). Oprava je v `RadimHub.ImageProcessing` 0.1.1.

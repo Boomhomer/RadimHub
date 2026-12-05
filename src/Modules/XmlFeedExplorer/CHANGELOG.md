@@ -1,5 +1,14 @@
 # XML Feed Explorer – změny
 
+## 0.6.0 – 2026-12-05
+
+- **Důležité: jednosměrná migrace katalogu XML v14 → v15.** Při prvním otevření XML Feed Exploreru 0.6.0 se katalog `feed.db` převede na schéma v15. Před převodem RadimHub uloží ověřenou ochrannou kopii stavu v14 do `%LOCALAPPDATA%\RadimHub\Recovery\catalog-migration`. Starší verze RadimHubu převedený katalog neotevřou. Před aktualizací doporučujeme vytvořit ruční zálohu RadimHubu.
+  Migraci lze před jejím dokončením zrušit, katalog pak zůstane ve v14 beze změny. Migrace drží bránu zápisů RadimHubu a u velkého katalogu může trvat minuty.
+- Logická záloha a obnova konfigurace (feedy, skupiny, zdroje bez tajných údajů, mapování, politiky a nastavení) v globální záloze RadimHubu. Místní důkazy, potvrzení a oprávnění se nepřenášejí. Obnova vyžaduje katalog v15.
+- Otevírání katalogu ukazuje svou fázi a lze ho bezpečně zrušit.
+- Zápisy katalogu a nastavení chrání společná brána zápisů RadimHubu.
+  [Provozní postupy](../../../docs/RECOVERY_OPERATIONS.md)
+
 ## 0.5.0 – 2026-12-03
 
 - Výběr pracovního feedu předvyplní rozsah v navazujících sekcích. Přehled

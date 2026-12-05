@@ -65,11 +65,17 @@ RadimHub evidenci nepřepíše ani nesmaže a existující zálohy zůstanou. Po
 
 Nastavení › Úložiště ukazuje velikost dokončených bodů návratu, ochranných kopií migrace katalogu a automatických záloh. Přehled jen čte velikosti souborů. Nezamyká úložiště, nepřerušuje probíhající obnovu a nenásleduje přesměrované cesty.
 
+Velikosti jsou orientační:
+
+- Zahrnují jen soubory, které lze přečíst. Nepřístupné soubory a přesměrované cesty (symbolické odkazy, junction) se nezapočítají.
+- Během zálohy nebo obnovy se obsah mění. Pokud se složka změní přímo během měření, stránka nabídne měření zopakovat.
+- Velikost je součet délek souborů, ne místo obsazené na disku.
+
 RadimHub body návratu ani migrační kopie sám nemaže. Každá obnova ponechá ve složce `Recovery\completed-<id>` úplné kopie původních úložišť včetně katalogu XML. Ten může mít jednotky GB. Kopie obsahují i data, která jste mezitím smazali.
 
 Bezpečný ruční úklid:
 
-1. Zavřete RadimHub.
+1. Ukončete všechny spuštěné instance RadimHubu, i v jiných relacích Windows téhož počítače. Ve Správci úloh ověřte, že neběží žádný proces `RadimHub.Shell` ani `RadimHub.XmlWorker`. Mazání za běhu RadimHubu může zasáhnout právě vznikající bod návratu.
 2. Ve složce `Recovery` smažte jen celé starší složky `completed-*`. Tím zanikne jen možnost ručního návratu k jejich stavu.
 3. Ve složce `Recovery\catalog-migration` můžete smazat starší soubory `*.db`, pokud se ke starší verzi RadimHubu nebudete vracet. Viz další oddíl.
 4. Nikdy nemažte `pending`, `active`, složky `staging-*`, soubor `restore.lock` ani ostatní obsah složky `Recovery`. Přehled na stránce Úložiště je uvádí jako obsah, který nemazat. Nedokončená nebo nejednoznačná evidence není běžný soubor k odstranění.

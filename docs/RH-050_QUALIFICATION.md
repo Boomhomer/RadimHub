@@ -181,9 +181,9 @@ Externí testy zapisovaly jen do vlastní podsložky `radimhub-spb08-<guid>` v `
 - **Kandidát SPB-09.** Stejný příkaz bez symbolů (`-p:DebugSymbols=false -p:DebugType=None`) z kódu `cb5d9d0` do `artifacts/spb-09/candidate`. 235 souborů, 116 MiB. Proti kandidátu SPB-08 přibylo jen 6 licenčních souborů, zámkové soubory se nezměnily. SHA-256: `RadimHub.Shell.exe` `5df59a8c…72149`, `RadimHub.Shell.dll` `0646fc96…b33f`, `XmlWorker/RadimHub.XmlWorker.exe` `6c12332f…38f1`.
 - **Lokální testovací sestavení.** `artifacts/current/` zůstalo podle zadání beze změny.
 
-## 8. Návrh verzí a changelogů (ke schválení)
+## 8. Návrh verzí a changelogů (schváleno 5. 12. 2026)
 
-Verze se nezměnily. Jde o návrh podle pravidel AGENTS.md a skutečného diffu proti `origin/main` (129 souborů v `src`).
+Uživatel návrh schválil 5. 12. 2026. Storage, Profiles, Backup, Restore a Integration dostaly explicitní 1.0.0, XmlFeeds 0.4.0. Verze a záznamy `CHANGELOG.md` jsou zapsané ve vydání RH-050, nové knihovny, Core a Controls mají vlastní `CHANGELOG.md`. Původní návrh podle pravidel AGENTS.md a skutečného diffu proti `origin/main` (129 souborů v `src`):
 
 | Komponenta | Nyní | Návrh | Odůvodnění |
 |---|---|---|---|

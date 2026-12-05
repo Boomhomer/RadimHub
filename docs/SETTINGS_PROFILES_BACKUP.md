@@ -3086,6 +3086,25 @@ Nezávislé review proti `main` (`63c2e67..ca21875`) skončilo verdiktem GO s po
   - Commit a push do pracovní větve jsou schválené. `main`, verze komponent, `artifacts/current` a `docs/roadmap-v3` se nemění.
   - Následuje společné review bloku, uživatelská akceptace, schválení verzí, changelogy, finální sestavení a merge.
 
+**Uzavření SPB-09 (5. 12. 2026).** Společné review bloku SPB-09 (`cb5d9d0`, `fa15872`) je schválené. Uživatel přijímá výsledky RH-050, známá omezení i zbývající technický dluh a praktické testování provede samostatně.
+
+### Schválené zadání vydání RH-050 (5. 12. 2026)
+
+Bez další implementační etapy. Známá omezení a testový dluh zůstávají evidované pro budoucí vývoj.
+
+- **Schválené verze.** Shell 0.5.0, Rozcestník 1.14.0, Image Converter 0.5.0, XML Feed Explorer 0.6.0, Kalendář 0.3.0, RadimHub.Core 0.2.0, RadimHub.Controls 0.1.1, RadimHub.XmlFeeds 0.4.0. Storage, Profiles, Backup, Restore a Integration dostanou explicitní 1.0.0. Ostatní komponenty se nemění.
+- **Příprava vydání.**
+  - Verze a changelogy podle kvalifikačního dokumentu. Jednosměrná migrace katalogu XML v14 → v15 a umístění ochranné kopie musí být výrazně uvedené.
+  - Uzavřít SPB-09 a aktualizovat stav RH-050 v aktuální roadmapě.
+  - Upřesnit, že měření velikostí ochranných kopií je orientační a že ruční úklid vyžaduje ukončení všech instancí.
+  - Ověřit licenční podklady ve výsledném distribučním sestavení.
+- **Finální ověření.**
+  - Uzamčený Release build a finální kandidát Windows x64.
+  - Konzistence verzí, changelogů a distribučních souborů. Produkční start nad izolovanými daty.
+  - Závěrečná regrese kvůli změnám produkčního kódu v SPB-09. UI testy postupně, ne souběžně. Neopakovat nezměněné nákladné benchmarky ani už kvalifikovaná speciální prostředí.
+- **Příprava merge.** Ověřit aktuální `main`, pracovní větev, čistotu pracovního stromu a připravenost na merge. Commit a push vydání do `feature/settings-profiles-backup` jsou schválené. Merge proběhne až po potvrzení závěrečného reportu.
+- **Mimo rozsah.** `docs/roadmap-v3` se nemění. Po RH-050 následuje konsolidace Roadmapy 3.0, potom rebranding RadimNexus a modernizace Shellu.
+
 ### Rizika a otevřená rozhodnutí pro architektonické review
 
 | Bod | Návrh k potvrzení nebo ověření |
@@ -3108,6 +3127,8 @@ Nezávislé review proti `main` (`63c2e67..ca21875`) skončilo verdiktem GO s po
 - Testování používat s izolovanými syntetickými kořeny. Sdílenou změnu ověřit u přímých a skutečně ovlivněných konzumentů, celou sadu až podle integračního dopadu a před vydáním. Benchmarky obrazového enginu a XML indexu opakovat jen při prokazatelném dopadu. [Rozsah testování](../AGENTS.md)
 
 ## Stav předání
+
+- **Vydání RH-050 rozpracováno (5. 12. 2026).** Verze, changelogy, roadmapa, přehled verzí a upřesnění úklidu jsou zapsané. Uzamčený Release build prošel bez chyb a varování, zámkové soubory se nezměnily. Test stránky Úložiště 1/1 se snímky prošel vizuální kontrolou. Zbývá finální kandidát, kontrola distribučních souborů, závěrečná regrese a příprava merge.
 
 - **SPB-09 je dokončená a připravená ke společnému review a uživatelské akceptaci.** Vypořádání nálezů, doplňující review a důkazy jsou v kap. 13 [RH-050_QUALIFICATION.md](RH-050_QUALIFICATION.md).
   - **Hotovo:**

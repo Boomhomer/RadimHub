@@ -1,5 +1,17 @@
 # RadimHub Shell
 
+## 0.5.0 – 2026-12-05
+
+- **Důležité: jednosměrná migrace katalogu XML v14 → v15.** Při prvním otevření XML Feed Exploreru 0.6.0 se katalog `feed.db` převede na schéma v15. Před převodem RadimHub uloží ověřenou ochrannou kopii stavu v14 do `%LOCALAPPDATA%\RadimHub\Recovery\catalog-migration`. Starší verze RadimHubu převedený katalog neotevřou. Před aktualizací doporučujeme vytvořit ruční zálohu RadimHubu. Postup a návrat jsou popsané v [provozních postupech](../../docs/RECOVERY_OPERATIONS.md).
+- Centrální Nastavení se sekcemi Obecné, Vzhled, Moduly, Profily, Zálohování, Úložiště, Diagnostika a O aplikaci.
+- Globální záloha Shellu a všech čtyř modulů do jednoho verzovaného souboru: ruční i plánované automatické zálohy s nastavitelným počtem uchovávaných záloh a volitelnou ověřenou kopií do externí složky, mapované jednotky nebo síťové cesty. Volný text konfigurace XML vyžaduje místní schválení.
+- Selektivní obnova po komponentách v režimu Sloučit nebo Nahradit s náhledem změn, konflikty, bodem návratu a řízeným restartem.
+- Startovní zotavení přerušené obnovy proběhne před otevřením editorů. Nejasný stav zablokuje zápisy (Blocked), dočasně nedostupné úložiště zotavení odloží (Deferred).
+- Nečitelná evidence automatických záloh se nepřepisuje a Shell na ni konkrétně upozorní. Hlášení při nesprávných oprávněních složky Recovery odliší zkopírovanou datovou složku od nedokončené obnovy.
+- Stránka Úložiště ukazuje orientační velikost bodů návratu, migračních kopií katalogu a automatických záloh a postup bezpečného ručního úklidu.
+- Distribuce obsahuje licenční upozornění knihoven katalogu XML (Microsoft.Data.Sqlite, SQLitePCLRaw, SQLite, SharpZipLib).
+  [Zadání a stav](../../docs/SETTINGS_PROFILES_BACKUP.md) · [Kvalifikace RH-050](../../docs/RH-050_QUALIFICATION.md)
+
 ## 0.4.0
 
 - Domovská obrazovka nabízí nový modul Kalendář 0.1.0 (týdenní poznámky). Karta používá jeho motiv stolního kalendáře se spirálou a růžový akcent.

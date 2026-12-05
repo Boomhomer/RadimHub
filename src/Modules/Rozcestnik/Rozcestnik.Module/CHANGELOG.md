@@ -1,5 +1,11 @@
 # Rozcestník modul
 
+## 1.14.0 – Záloha a obnova (2026-12-05)
+
+- Odkazy, skupiny, oblíbené a nastavení jsou součástí globální zálohy a obnovy RadimHubu. Schéma 4 a kompatibilita se samostatným Rozcestníkem zůstávají.
+- Záloha nepřenáší citlivé části adres (přihlašovací údaje, tokeny, podpisy). Takový odkaz se po obnově označí jako neúplný, nespustí se a nabídne doplnění cíle.
+- Zápis dat chrání společná brána zápisů RadimHubu a zámek proti souběžnému samostatnému Rozcestníku.
+
 ## 1.13.0 – Rychlé vykreslování položek
 
 - Každou položku ve všech třech pohledech vykresluje jediný vlastní prvek místo 7–11 vnořených. Vzhled zůstává stejný v obou motivech i ve všech stavech.

@@ -2,21 +2,24 @@
 
 Autoritativní MAJOR.MINOR.PATCH je Version v jednotlivých csproj.
 Verze na kartách a v O aplikaci se čtou z assembly metadat, ne z duplicitních
-UI konstant. Tabulka uvádí schválené verze na pracovní větvi
-`feature/xml-feed-explorer-workflow-refinement`.
+UI konstant. Tabulka uvádí verze vydání RH-050 schválené 5. 12. 2026 na pracovní
+větvi `feature/settings-profiles-backup`.
 
 | Komponenta | Verze | CHANGELOG |
 | --- | --- | --- |
-| Shell | 0.4.0 | `src/RadimHub.Shell/CHANGELOG.md` |
-| Core, Contracts | 0.1.0 | — |
-| RadimHub.Controls (sdílené ovládací prvky) | 0.1.0 | — |
-| Rozcestník | 1.13.0 | `src/Modules/Rozcestnik/Rozcestnik.Module/CHANGELOG.md` |
-| Image Converter | 0.4.1 | `src/Modules/ImageConverter/ImageConverter.Module/CHANGELOG.md` |
-| XML Feed Explorer | 0.5.0 | `src/Modules/XmlFeedExplorer/CHANGELOG.md` |
-| Kalendář | 0.2.0 (sloučeno do `main` 3. 12. 2026, sestavení společně s XML Feed Explorerem) | `src/Modules/Kalendar/CHANGELOG.md` |
+| Shell | 0.5.0 | `src/RadimHub.Shell/CHANGELOG.md` |
+| RadimHub.Core | 0.2.0 | `src/RadimHub.Core/CHANGELOG.md` |
+| RadimHub.Contracts | 0.1.0 | — |
+| RadimHub.Controls (sdílené ovládací prvky) | 0.1.1 | `src/Shared/Controls/CHANGELOG.md` |
+| Rozcestník | 1.14.0 | `src/Modules/Rozcestnik/Rozcestnik.Module/CHANGELOG.md` |
+| Image Converter | 0.5.0 | `src/Modules/ImageConverter/ImageConverter.Module/CHANGELOG.md` |
+| XML Feed Explorer | 0.6.0 | `src/Modules/XmlFeedExplorer/CHANGELOG.md` |
+| Kalendář | 0.3.0 | `src/Modules/Kalendar/CHANGELOG.md` |
 | RadimHub.ImageProcessing | 0.1.1 | `src/RadimHub.ImageProcessing/CHANGELOG.md` |
 | RadimHub.XmlWorker | 0.4.0 | `src/RadimHub.XmlWorker/CHANGELOG.md` |
-| RadimHub.XmlProcessing, XmlFeeds | 0.3.0 | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.XmlProcessing | 0.3.0 | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.XmlFeeds | 0.4.0 | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.Storage, Profiles, Backup, Restore, Integration | 1.0.0 | vlastní `CHANGELOG.md` v projektu |
 
 Knihovny RadimHub.ImageDownloading a RadimHub.FileNaming (zavedené pro
 správce obrázků XML Feed Exploreru) zatím vlastnost `<Version>` ani
@@ -24,8 +27,9 @@ CHANGELOG nemají. Doplní se při jejich prvním schváleném vydání.
 
 Interní knihovny mají vlastní verze; jejich zavedení ani změna
 nepřečíslují automaticky moduly, které je používají, ani Shell.
-Modulové API zůstává 1. Katalog XML Feed Exploreru 0.5.0 má vlastní schéma v14,
-oddělené od čísla verze modulu. Migrace katalogu v12 → v14 je jednosměrná.
+Modulové API zůstává 1. Katalog XML Feed Exploreru 0.6.0 má vlastní schéma v15,
+oddělené od čísla verze modulu. Migrace katalogu v12 → v14 i v14 → v15 je jednosměrná.
+Ochranná kopie před migrací v15 je v `Recovery\catalog-migration`, viz [provozní postupy](RECOVERY_OPERATIONS.md).
 
 Posouzení vydání na konci každé etapy upravuje [AGENTS.md](../AGENTS.md).
 Změna modulu nezvyšuje automaticky verzi Shellu ani jiného modulu.

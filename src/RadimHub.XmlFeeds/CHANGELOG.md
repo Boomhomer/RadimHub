@@ -1,5 +1,14 @@
 # RadimHub.XmlFeeds
 
+## 0.4.0 – 2026-12-05
+
+Katalog v15 přidává značku revize pro bezpečnou obnovu. Migrace v14 → v15 je
+jednosměrná a předchází jí ověřená ochranná kopie, starší vydání katalog v15
+odmítnou bez zápisu. Přibyla transakční aplikace obnovy s kontrolou revize,
+návrat z ochranné kopie v jedné transakci a logické čtení konfigurace pro zálohu.
+Distribuce obsahuje licenční upozornění SQLite, SQLitePCLRaw,
+Microsoft.Data.Sqlite a SharpZipLib (`ThirdPartyNotices`).
+
 ## 0.3.0 – 2026-12-02
 
 Katalog v12 přidává výchozí pole záruky. Aktualizační pokusy ukládají

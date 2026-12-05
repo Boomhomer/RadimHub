@@ -1,5 +1,11 @@
 # Kalendář – změny
 
+## 0.3.0 – 2026-12-05
+
+- Poznámky jsou součástí globální zálohy a obnovy RadimHubu se zachováním ID a pořadí.
+- Ochrana před zastaralým zápisem: soubor změněný jiným programem nebo obnovou Kalendář nepřepíše. Zápis zablokuje a rozepsanou poznámku nabídne ke zkopírování.
+- Schéma `calendar.json` se nemění.
+
 ## 0.2.0 – 2026-12-03
 
 - Jmeniny podle českého občanského kalendáře jako pevný seznam v modulu:
