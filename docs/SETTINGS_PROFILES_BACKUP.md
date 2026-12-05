@@ -3029,6 +3029,32 @@ Výstupem je akceptační přehled celé SPB-07E, výsledky skutečného startu 
 | **SPB-07** po SPB-06 | Zapojit adaptéry Shellu a všech čtyř modulů, lokální přepínače, skutečné verze dokumentů, migrace a restart/reload. XML adaptér implementuje logický výřez a transakční validaci celé definice, zohlední místní stav. Doplnit integrační příklad registrace nové komponenty v testu. | Výchozí export obsahuje všech pět komponent a respektuje vynechání. Ověřený round-trip každé komponenty na čistém kořeni plus selektivní obnova v obou režimech. Původní Rozcestník čte a zapisuje výsledné schéma 4 a zámek odmítne kolidujícího držitele. Kalendář nestratí poznámku, ID ani pořadí při nahrazení. XML obnoví graf s politikami, mapováním a klíči, bez převzetí místních důkazů a oprávnění. Převzaté profily se upravují z místního i centrálního UI v jediném úložišti. Řízené zavření po obnově nesmí zapsat původní stav. |
 | **SPB-08** po SPB-07 | Kvalifikovat migrace, Windows x64, pád a obnovu, interoperabilitu, reálné NAS/SMB/synchronizační scénáře a přenos mezi oddělenými prostředími. Zaznamenat důkazy a omezení. Vyhodnotit vydání komponent podle skutečných změn. | Kvalifikační matice rozlišuje čerstvé výsledky a dřívější důkazy s doloženou použitelností. Prokazuje obnovu z pádu také po novém spuštění aplikace a chování při souběhu. Reálné ověření externích cílů uvádí konkrétní zkoušené konfigurace a neověřené případy. Známé příčiny selhání se evidují, související nevysvětlené selhání blokuje dokončení. Před finálním vydáním kompletní regrese. Lokální testovací Release sestavení při vyžádání patří do `artifacts/current/`. |
 
+### Schválené zadání SPB-08
+
+Uživatelka schválila E7 na `17cfc94`, uzavřela N2 a N3 i celou produkční integraci SPB-07E a schválila závěrečnou kvalifikaci RH-050. Kvalifikace zahrnuje úplnou funkční regresi všech modulů, společných knihoven, UI a životního cyklu, rozbor známé sady XML F1, provozní podmínky, souhrn bezpečnosti a integrity, distribuční kandidát Windows x64, návrh verzí a changelogů a doporučení pro finální akceptaci. Testy používají syntetická data. Nové měření i převzaté důkazy mají uvedený rozsah a omezení. Kvalifikační opravy vycházejí z prokázaných nálezů.
+
+Práce je rozdělena na kontrolu nezbytnosti a regresi, vypořádání nálezů, provozní kvalifikaci a distribuční kandidát s podkladem pro nezávislé review. Commit a push jsou schválené na `feature/settings-profiles-backup`. Nezávislé review proti `main`, uživatelská akceptace a schválení vydání a merge navazují po této etapě.
+
+#### Kontrola nezbytnosti a výsledky SPB-08
+
+Úplný podklad pro nezávislé review je v [RH-050_QUALIFICATION.md](RH-050_QUALIFICATION.md). Obsahuje akceptační matici, regresi, nálezy, provozní kvalifikaci, bezpečnost, kandidáta, návrh verzí a doporučení.
+
+- **Kontrola nezbytnosti.** Benchmarky, velký katalog 2,4 GB a pádové matice se neopakovaly. Algoritmy migrace, kopie a kontrol se od D5 nezměnily, výsledky D4.7 a D5.3 se proto převzaly. Úplná regrese a průchody XML v publikovaném EXE proběhly nově. Codex začal regresi souběžnými skupinami. Selhání z tohoto běhu se zopakovala postupně a samostatně.
+- **Regrese.** Bez regrese větve. Produkční kód se nemění. Zastaralé testy byly upraveny tak, aby každý krok dál ověřoval původní záměr:
+  - verze About čtená přes `ComponentVersion`;
+  - povrch artworku podle baseline;
+  - selektor profilu Image Converteru;
+  - F1 podle schválených sekcí, fází otevírání, schématu 2 a posuvné navigace;
+  - rezerva 1 TiB v `d1` závislá na prostředí;
+  - reflexe konstruktoru a vyřazený katalog v průchodech F6, G45, G1 a G2.
+- **Průchody XML.** Poprvé běží s izolovaným datovým kořenem, hook bez něj odmítne start. 24 z 27 prochází. F2, F3 a F31 ověřují UI, které `main` přepracoval před větví, a evidují se jako dluh.
+- **Provozní kvalifikace.**
+  - Nově ověřeno: UNC přes místní SMB, mapovaná jednotka, nedostupné sdílení a jednotka, odepřený zápis (ACL). Místní záloha vždy vznikla a cizí soubory zůstaly.
+  - Neověřeno: nativní DPI nad 96 a více monitorů, čisté Windows, NAS a vzdálené SMB, synchronizační klient, skutečně plný svazek.
+- **Distribuce.** Uzamčený kandidát Windows x64 framework-dependent je v `artifacts/spb-08/candidate`. Nález L1 (existuje už v `main`): chybí upozornění pro SQLite, SQLitePCLRaw, Microsoft.Data.Sqlite a SharpZipLib.
+- **Verze.** Beze změny, návrh je v kap. 8 podkladu.
+- **Doporučení.** GO s podmínkami.
+
 ### Rizika a otevřená rozhodnutí pro architektonické review
 
 | Bod | Návrh k potvrzení nebo ověření |
@@ -3051,6 +3077,22 @@ Výstupem je akceptační přehled celé SPB-07E, výsledky skutečného startu 
 - Testování používat s izolovanými syntetickými kořeny. Sdílenou změnu ověřit u přímých a skutečně ovlivněných konzumentů, celou sadu až podle integračního dopadu a před vydáním. Benchmarky obrazového enginu a XML indexu opakovat jen při prokazatelném dopadu. [Rozsah testování](../AGENTS.md)
 
 ## Stav předání
+
+- **SPB-08 je dokončená a připravená k nezávislému review proti `main`.** Podklad je v [RH-050_QUALIFICATION.md](RH-050_QUALIFICATION.md), shrnutí v části „Kontrola nezbytnosti a výsledky SPB-08“.
+  - **Hotovo:**
+    - úplná regrese knihoven, Shellu, modulů, UI a XML včetně publikovaného EXE;
+    - rozbor F1 a všech selhání s příčinou, dopadem a rozhodnutím;
+    - reálné externí cíle (UNC, mapovaná jednotka, nedostupnost, ACL);
+    - souhrn bezpečnosti, kandidát Windows x64, návrh verzí a changelogů a doporučení GO s podmínkami.
+  - **Testy (nově naměřené):** všechny sady v kap. 3 podkladu. Výchozí `RadimHub.Tests` 62/62, `--ui` 55/55, F1 5/5, průchody XML 24/27, ImageBatch 38/39 (C3 je vada harnessu). Převzaté jsou výsledky D4.7, D5.3, E5 a E6 s uvedeným důvodem.
+  - **Změny:** pouze testy, testovací hook (povinný izolovaný kořen) a dokumentace. Produkční kód, verze, `main`, `artifacts/current` ani `docs/roadmap-v3` se nemění.
+  - **Známá nesouvisející selhání:**
+    - průchody F2, F3 a F31 jsou zastaralé od změn UI v `main`;
+    - ImageBatch C3 (DragDrop na vlákně MTA v harnessu);
+    - F6 přerušovaně na časování textu rozsahu.
+  - **Neověřeno:** nativní DPI nad 96 a přesun mezi monitory, čisté Windows, NAS a vzdálené SMB, synchronizační klient, skutečně plný svazek. Nekooperující zápis zůstává zdokumentovaným omezením.
+  - **Na jiném počítači** je potřeba nové sestavení. Kandidát, Release build, logy a důkazy jsou jen v `artifacts/spb-08/`.
+  - **Doporučený další krok:** nezávislé review proti `main`, vypořádání nálezů, uživatelská akceptace, schválení verzí (L1 před distribucí) a merge.
 
 - **Dokončeno:** SPB-01 až SPB-07B prošly příslušným review, SPB-07B uživatel uzavřel 2. 12. 2026. SPB-07C C1 (datová vrstva, typovaný profil a migrace Image Converteru) je implementovaný a ověřený. C2 (reentrantní brána, dokončení přerušené inicializace, ochrana cest a profily v modulu) prošel review 3. 12. 2026. C3.1 (opravy po review C2) je implementovaný a ověřený. C3.2 (záloha a obnova Image Converteru, zmrazení modulu, ochrana před zastaralým zápisem) a C3.3 (sdílené služby, registrace v `HubComponents`, centrální správa profilů v produkci) jsou implementované a ověřené. Tím jsou splněné všechny body zadání C3.
 - **Předchozí uzavřené bloky:** uživatel schválil integraci `ce45086` a uzavřel SPB-07C. D1, D2 a D2.1 schválil a uzavřel na `2e2c13b`. D3.1 je hotový. Uživatel uzavřel D3.2 a D3.2.1 na `dd52533`, D3.3 na `7921432`, D3.4 na `56e1879` a D3.5 na `3b23721`. D3.6 i celou plánovací vrstvu D3 uzavřel 4. 12. 2026 na `43998a0` a D4.1 téhož dne na `11a0841` s potvrzením rozhodnutí 1–6. D4.2 téhož dne uzavřel na `a4572bd`, logy `artifacts/d42-*.log` zůstávají pro závěrečnou kvalifikaci. D4.3 uzavřel na `731a514` s rozhodnutími v části „Schválená rozhodnutí po D4.3“. Uživatel schválil rozdělení D4.4.1–D4.4.4 (`3b299f9`), rozhodnutí 1–5 a zadání D4.4.1.
