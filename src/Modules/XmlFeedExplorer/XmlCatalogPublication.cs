@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Microsoft.Data.Sqlite;
 using RadimHub.Restore;
 using RadimHub.Storage;
 using RadimHub.XmlFeeds;
@@ -32,8 +33,15 @@ internal static class XmlCatalogPublication
         CheckSidecars(path);
         using var guard = XmlFeedExplorerBackup.OpenExisting(path, FileShare.Read) ?? throw DetachmentMismatch();
         _ = new RestoreGate(directory);
-        if (RequireDetachable(path, expected).Identity.Marker!.Operation != operation)
+        try
+        {
+            if (RequireDetachable(path, expected).Identity.Marker!.Operation != operation)
+                throw DetachmentMismatch();
+        }
+        catch (InvalidDataException error) when (error.InnerException is InvalidDataException or SqliteException { SqliteErrorCode: 11 or 26 })
+        {
             throw DetachmentMismatch();
+        }
         CheckSidecars(path);
     }
 

@@ -16,6 +16,11 @@ internal static partial class XmlRestorePlanTests
         run("SPB-07D.4.6.3 real process termination between catalog and workspace can be recovered", FileRollbackBetween);
         run("SPB-07D.4.6.3 repeated process termination across rollback boundaries can be recovered", FileRollbackCrashes);
         run("SPB-07D.4.6.3 interrupted detachment requires the preserved catalog before recovery can finish", FileRollbackMissingEvidence);
+        run("SPB-07D.4.6.3 review resumes after Reverted with a valid detached catalog", () => FileRollbackRevertedEvidence("valid"));
+        run("SPB-07D.4.6.3 review blocks after Reverted with a missing detached catalog", () => FileRollbackRevertedEvidence("missing"));
+        run("SPB-07D.4.6.3 review blocks after Reverted with a damaged detached catalog", () => FileRollbackRevertedEvidence("damaged"));
+        run("SPB-07D.4.6.3 review resumes without an artifact for a catalog that was never published", FileRollbackNeverPublished);
+        run("SPB-07D.4.6.3 review blocks if observed publication disappears during recovery", FileRollbackDisappearedPublication);
     }
 
     private static void FileRollbackMatrix()
@@ -237,6 +242,98 @@ internal static partial class XmlRestorePlanTests
             RestoreJournal.Read(gate.Pending).State == JournalState.Blocked);
     }
 
+    private static void FileRollbackRevertedEvidence(string evidence)
+    {
+        using var env = new Env();
+        var planner = env.Restore;
+        var gate = new RestoreGate(env.Gate);
+        var journal = PauseFileRollback(env, FileRollbackSeed(env, catalog: false, workspace: false), planner);
+        KillFileRollbackChild(env, "before-rollback-terminal");
+        var interrupted = RestoreJournal.Read(gate.Pending);
+        string path = DetachedCatalog(env, journal.OperationId);
+        Assert(interrupted.State == JournalState.RollingBack && interrupted.Steps[0].State == StepState.Reverted &&
+            CatalogTarget(env).ReadRevision() == RestoreRevision.Missing && PublicationRevision(path) == journal.Steps[0].Target);
+
+        byte[] damagedBytes = "damaged catalog fixture"u8.ToArray();
+        if (evidence == "missing") File.Move(path, path + ".displaced");
+        if (evidence == "damaged") File.WriteAllBytes(path, damagedBytes);
+
+        bool wroteTarget = false;
+        var coordinator = new RestoreCoordinator(gate, planner)
+        {
+            Checkpoint = (point, _) => { if (point == RestorePoint.BeforeUndo) wroteTarget = true; }
+        };
+        var result = coordinator.Recover();
+        Assert(!wroteTarget);
+        if (evidence == "valid")
+        {
+            Assert(result.Outcome == RestoreOutcome.RolledBack, result.Failure?.ToString() ?? result.Outcome.ToString());
+            CheckFileRollback(env, journal.OperationId, null, null);
+            return;
+        }
+        Assert(result.Outcome == RestoreOutcome.Blocked && result.Failure is RestoreEvidenceMismatchException,
+            result.Failure?.ToString() ?? result.Outcome.ToString());
+        Assert(RestoreJournal.Read(gate.Pending).State == JournalState.Blocked &&
+            RestoreJournal.ReadMarker(gate.Active) == journal.OperationId &&
+            CatalogTarget(env).ReadRevision() == RestoreRevision.Missing &&
+            (evidence == "missing" ? !File.Exists(path) && File.Exists(path + ".displaced") :
+                File.ReadAllBytes(path).SequenceEqual(damagedBytes)));
+        Assert(Thrown(() => gate.EnterWriter()) is IOException);
+    }
+
+    private static void FileRollbackNeverPublished()
+    {
+        using var env = new Env();
+        File.WriteAllBytes(Path.Combine(env.Root, "file-rollback-input.json"), FileRollbackSeed(env, catalog: false, workspace: false));
+        KillFileRollbackChild(env, "before-catalog-apply");
+        var gate = new RestoreGate(env.Gate);
+        var applying = RestoreJournal.Read(gate.Pending);
+        Assert(applying.Steps[0].State == StepState.ApplyIntent && applying.Steps[0].CreatesTarget);
+
+        KillFileRollbackChild(env, "before-rollback-terminal");
+        var interrupted = RestoreJournal.Read(gate.Pending);
+        string path = DetachedCatalog(env, interrupted.OperationId);
+        Assert(interrupted.State == JournalState.RollingBack && interrupted.Steps[0].State == StepState.Unpublished &&
+            CatalogTarget(env).ReadRevision() == RestoreRevision.Missing && !File.Exists(path));
+        var coordinator = new RestoreCoordinator(gate, env.Restore);
+        var result = coordinator.Recover();
+        Assert(result.Outcome == RestoreOutcome.RolledBack && coordinator.Recover().Outcome == RestoreOutcome.Clean &&
+            !File.Exists(path), result.Failure?.ToString() ?? result.Outcome.ToString());
+        var archive = RestoreJournal.Read(Path.Combine(env.Gate, $"completed-{interrupted.OperationId:N}"));
+        Assert(archive.State == JournalState.RolledBack && archive.Steps[0].State == StepState.Unpublished);
+    }
+
+    private static void FileRollbackDisappearedPublication()
+    {
+        using var env = new Env();
+        var gate = new RestoreGate(env.Gate);
+        var planner = env.Restore;
+        var plan = env.Preview(FileRollbackSeed(env, catalog: false, workspace: false), RestoreMode.Replace, planner: planner);
+        string path = CatalogFile(env.Target);
+        bool applied = false;
+        var coordinator = new RestoreCoordinator(gate, planner)
+        {
+            Checkpoint = (point, ordinal) =>
+            {
+                if (point == RestorePoint.AfterApply && ordinal == 0)
+                {
+                    applied = true;
+                    throw new IOException("fixture stop after first publication");
+                }
+                if (point == RestorePoint.BeforeJournalWrite && ordinal == -1 && applied && File.Exists(path))
+                    File.Move(path, path + ".displaced");
+            }
+        };
+        var result = coordinator.Apply(plan, plan.ConfirmationHash);
+        Assert(result.Outcome == RestoreOutcome.Blocked && result.Failure is AggregateException error &&
+            error.InnerExceptions.Any(failure => failure is RestoreEvidenceMismatchException),
+            result.Failure?.ToString() ?? result.Outcome.ToString());
+        var journal = RestoreJournal.Read(gate.Pending);
+        Assert(journal.State == JournalState.Blocked && journal.Steps[0].State == StepState.ApplyIntent &&
+            PublicationRevision(path + ".displaced") == journal.Steps[0].Target &&
+            !File.Exists(DetachedCatalog(env, journal.OperationId)));
+    }
+
     private static void FileRollbackCrashes()
     {
         foreach (bool existing in new[] { false, true })
@@ -286,9 +383,10 @@ internal static partial class XmlRestorePlanTests
             Thread.Sleep(Timeout.Infinite);
         }
         RestoreResult result;
-        if (stage == "between")
+        if (stage is "between" or "before-catalog-apply")
         {
-            coordinator.Checkpoint = (point, ordinal) => { if (point == RestorePoint.BeforeApply && ordinal == 1) Ready(); };
+            int applyOrdinal = stage == "between" ? 1 : 0;
+            coordinator.Checkpoint = (point, ordinal) => { if (point == RestorePoint.BeforeApply && ordinal == applyOrdinal) Ready(); };
             var plan = env.Preview(File.ReadAllBytes(Path.Combine(root, "file-rollback-input.json")), RestoreMode.Replace, planner: planner);
             result = coordinator.Apply(plan, plan.ConfirmationHash);
         }
@@ -299,6 +397,14 @@ internal static partial class XmlRestorePlanTests
             CatalogTarget(env).FileRollbackCheckpoint = At;
             if (stage == "catalog-commit")
                 CatalogTarget(env).RollbackCheckpoint = point => { if (point == XmlCatalogCommitPoint.AfterCommit) Ready(); };
+            if (stage == "before-rollback-terminal")
+            {
+                int wholeJournalWrites = 0;
+                coordinator.Checkpoint = (point, ordinal) =>
+                {
+                    if (point == RestorePoint.BeforeJournalWrite && ordinal == -1 && ++wholeJournalWrites == 2) Ready();
+                };
+            }
             result = coordinator.Recover();
         }
         throw new InvalidOperationException("The child did not reach the checkpoint.", result.Failure);

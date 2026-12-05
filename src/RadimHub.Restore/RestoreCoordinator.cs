@@ -328,6 +328,7 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
                 {
                     var step = journal.Steps[i];
                     var target = Resolve(step);
+                    var completed = StepState.Reverted;
                     if (RequiresUndo(step, target))
                     {
                         SetStep(journal, i, StepState.RollbackIntent);
@@ -340,10 +341,22 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
                         At(RestorePoint.AfterUndo, i);
                         RequireOriginal(step);
                     }
-                    else if (undoRequired[i]) VerifyRestoredOriginal(target, copies[i], step, journal.OperationId);
-                    if (step.State != StepState.Reverted) SetStep(journal, i, StepState.Reverted);
+                    else if (undoRequired[i])
+                    {
+                        if (step.CreatesTarget && step.State == StepState.ApplyIntent)
+                            throw new RestoreEvidenceMismatchException($"Publikované úložiště {step.TargetId} zmizelo před návratem.");
+                        VerifyRestoredOriginal(target, copies[i], step, journal.OperationId);
+                    }
+                    else if (step.CreatesTarget && step.State is StepState.Waiting or StepState.ApplyIntent or StepState.Unpublished)
+                        completed = StepState.Unpublished;
+                    if (step.State != completed) SetStep(journal, i, completed);
                 }
-                foreach (var step in journal.Steps) RequireOriginal(step);
+                foreach (var step in journal.Steps)
+                {
+                    RequireOriginal(step);
+                    if (step.CreatesTarget && step.State == StepState.Reverted)
+                        VerifyRestoredOriginal(Resolve(step), null, step, journal.OperationId);
+                }
             }
             journal = journal with { State = JournalState.RolledBack };
             Save(journal);
@@ -469,7 +482,7 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
         ReadTarget(target, () =>
         {
             if (copy is not null) target.VerifyRestoredOriginal(copy, step.Original);
-            else if (!step.Original.Exists && step.Target.Exists && step.State == StepState.RollbackIntent)
+            else if (step.CreatesTarget && step.State is StepState.Applied or StepState.RollbackIntent or StepState.Reverted)
                 target.VerifyRestoredAbsence(step.Target, operationId);
             return true;
         });

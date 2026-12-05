@@ -7,10 +7,13 @@ using RadimHub.Storage;
 namespace RadimHub.Restore;
 
 internal enum JournalState { Prepared, RollingBack, Committed, RolledBack, Blocked }
-internal enum StepState { Waiting, ApplyIntent, Applied, RollbackIntent, Reverted }
+internal enum StepState { Waiting, ApplyIntent, Applied, RollbackIntent, Reverted, Unpublished }
 
 internal sealed record JournalStep(string TargetId, string StorageIdentity, RestoreRevision Original,
-    RestoreRevision Target, string? CopyHash, StepState State = StepState.Waiting);
+    RestoreRevision Target, string? CopyHash, StepState State = StepState.Waiting)
+{
+    internal bool CreatesTarget => !Original.Exists && Target.Exists;
+}
 
 [SupportedOSPlatform("windows")]
 internal sealed record RestoreJournal(int Version, Guid OperationId, string PlanHash, JournalState State, JournalStep[] Steps)
@@ -47,13 +50,14 @@ internal sealed record RestoreJournal(int Version, Guid OperationId, string Plan
             !Integrity.IsHash(journal.PlanHash) || !Enum.IsDefined(journal.State) ||
             journal.Steps.Any(step => step is null || string.IsNullOrWhiteSpace(step.TargetId) ||
                 string.IsNullOrWhiteSpace(step.StorageIdentity) || !RestoreRevision.IsValid(step.Original) || !RestoreRevision.IsValid(step.Target) ||
-                (step.Original.Exists ? !Integrity.IsHash(step.CopyHash) : step.CopyHash is not null) || !Enum.IsDefined(step.State)) ||
+                (step.Original.Exists ? !Integrity.IsHash(step.CopyHash) : step.CopyHash is not null) || !Enum.IsDefined(step.State) ||
+                step.State == StepState.Unpublished && !step.CreatesTarget) ||
             !journal.Steps.Select(step => step.TargetId).SequenceEqual(journal.Steps.Select(step => step.TargetId)
                 .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)))
             throw new InvalidDataException("Neplatný žurnál obnovy.");
         if (journal.State == JournalState.Prepared && !ValidPrepared(journal.Steps) ||
             journal.State == JournalState.Committed && journal.Steps.Any(step => step.State != StepState.Applied) ||
-            journal.State == JournalState.RolledBack && journal.Steps.Any(step => step.State != StepState.Reverted))
+            journal.State == JournalState.RolledBack && journal.Steps.Any(step => step.State is not (StepState.Reverted or StepState.Unpublished)))
             throw new InvalidDataException("Jednotlivé kroky neodpovídají stavu žurnálu.");
         return journal;
     }
