@@ -301,11 +301,24 @@ public sealed partial class FeedCatalog
         if (version==13) MigrateIndexOverflow(s);
     }
 
-    internal Session OpenIndexSession(int? timeout=null) => new(connection,timeout:timeout);
+    internal Session OpenIndexSession(int? timeout=null) => new(Live,timeout:timeout);
+
+    private volatile bool retired;
+
+    /// <summary>
+    /// Retires this instance after its owner has stopped every user of it (SPB-07D.5). Every later session, read or write,
+    /// is refused with <c>CatalogRetired</c>, so a late call of an old module instance cannot reach a restored catalog.
+    /// Sessions that are already open are not affected; the owner retires only after they have ended.
+    /// </summary>
+    internal void Retire() => retired = true;
+
+    internal bool IsRetired => retired;
+
+    private string Live => retired ? throw new InvalidOperationException("CatalogRetired") : connection;
 
     internal T Use<T>(Func<Session,T> action, bool write = true)
     {
-        using var s = new Session(connection);
+        using var s = new Session(Live);
         s.Begin(write);
         T result = action(s);
         s.Commit();
@@ -319,7 +332,7 @@ public sealed partial class FeedCatalog
     internal T Use<T>(Guid operation, Func<Session,T> action)
     {
         if (operation==Guid.Empty) throw new ArgumentException("CatalogOperation",nameof(operation));
-        using var s = new Session(connection);
+        using var s = new Session(Live);
         s.Begin(true,operation);
         T result = action(s);
         s.Commit();

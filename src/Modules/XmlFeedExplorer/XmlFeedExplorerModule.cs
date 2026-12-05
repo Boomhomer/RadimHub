@@ -2,10 +2,13 @@ using RadimHub.Contracts;
 
 namespace RadimHub.Modules.XmlFeedExplorer;
 
-public sealed class XmlFeedExplorerModule : IModule
+public sealed class XmlFeedExplorerModule : IModule, IModuleActivationSource
 {
     internal const string Id = "XmlFeedExplorer";
+    private ModuleContext? _context;
     private ExplorerWorkspace? _screen;
+    private XmlRestoreFreeze? _freeze;
+    private SynchronizationContext? _ui;
     private HubTheme _theme;
     private Task? _shutdown;
     private bool _disposed;
@@ -15,12 +18,63 @@ public sealed class XmlFeedExplorerModule : IModule
         ComponentVersion.Of(typeof(XmlFeedExplorerModule)), ModuleApi.Version);
     public UserControl Screen => _screen ?? throw new InvalidOperationException("Modul není inicializován.");
 
+    /// <summary>Asks the Shell to show the module again when a reopened instance replaced the screen it was showing.</summary>
+    public event EventHandler? ActivationRequested;
+
     public void Initialize(ModuleContext context)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_screen is not null) return;
+        _context = context;
         _screen = new ExplorerWorkspace(context);
         _screen.ApplyTheme(_theme);
+        // Opened while a restore holds the module: the instance never opens the catalog and stays closed.
+        if (_freeze is not null) _ = _screen.CloseForRestoreAsync();
+    }
+
+    /// <summary>
+    /// Freezes the module before a data restore (SPB-07D.5). Call on the UI thread. Returns null and changes nothing while a
+    /// modal window is open, because a dialog of the module may hold unsaved user work. Otherwise the current instance closes
+    /// at once and drains: a pending save completes, admission closes, every section, read, catalog open and the scheduler
+    /// with its watchers, pins and handles stop, and the instance retires its settings store and catalog.
+    /// <see cref="XmlRestoreFreeze.Drained"/> completes when that is done. Releasing the freeze after a restore that was not
+    /// applied or was rolled back opens a new instance; a freeze that is kept (after a committed, blocked or deferred
+    /// restore) keeps the module closed and its shutdown saves nothing.
+    /// </summary>
+    public XmlRestoreFreeze? TryFreezeForRestore()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_freeze is not null) throw new InvalidOperationException("XML Feed Explorer je už zmrazený kvůli obnově.");
+        if (_shutdown is not null) throw new InvalidOperationException("XML Feed Explorer se ukončuje.");
+        if (Application.OpenForms.Cast<Form>().Any(form => form.Modal && form.Visible)) return null;
+        _ui = SynchronizationContext.Current;
+        Task drained = _screen?.CloseForRestoreAsync() ?? Task.CompletedTask;
+        return _freeze = new XmlRestoreFreeze(this, drained);
+    }
+
+    private void Release(XmlRestoreFreeze freeze)
+    {
+        void Reopen() => _ = ReopenAsync(freeze);
+        if (_ui is { } ui && SynchronizationContext.Current != ui) ui.Post(_ => Reopen(), null);
+        else Reopen();
+    }
+
+    // Runs on the UI thread. The old instance must have released the stores before a new one opens them, so even a drain
+    // that failed or exceeded the restore's limit is awaited first.
+    private async Task ReopenAsync(XmlRestoreFreeze freeze)
+    {
+        if (_freeze != freeze) return;
+        try { await freeze.Drained; }
+        catch (Exception error) { System.Diagnostics.Debug.WriteLine(error); }
+        if (_freeze != freeze) return;
+        _freeze = null;
+        if (_disposed || _shutdown is not null || _context is null || _screen is not { } old) return;
+        bool shown = old.Visible && old.Parent is not null;
+        var screen = new ExplorerWorkspace(_context);
+        screen.ApplyTheme(_theme);
+        _screen = screen;
+        old.Dispose();
+        if (shown) ActivationRequested?.Invoke(this, EventArgs.Empty);
     }
 
     public void ApplyTheme(HubTheme theme)
@@ -32,6 +86,7 @@ public sealed class XmlFeedExplorerModule : IModule
 
     public Task ShutdownAsync(CancellationToken cancellationToken)
     {
+        // A closed instance has already stopped and retired its stores: its shutdown saves nothing.
         _shutdown ??= _screen?.StopAsync() ?? Task.CompletedTask;
         return _shutdown.WaitAsync(cancellationToken);
     }
@@ -43,5 +98,29 @@ public sealed class XmlFeedExplorerModule : IModule
             throw new InvalidOperationException("Nejdříve dokončete ShutdownAsync modulu.");
         _disposed = true;
         _screen?.Dispose();
+    }
+
+    /// <summary>
+    /// The restore freeze of XML Feed Explorer. <see cref="Drained"/> completes when the closed instance has released its
+    /// stores. Disposing releases the freeze: a new instance opens unless the module is shutting down. A freeze that is never
+    /// released keeps the module closed until the application ends.
+    /// </summary>
+    public sealed class XmlRestoreFreeze : IDisposable
+    {
+        private readonly XmlFeedExplorerModule _owner;
+        private int _released;
+
+        internal XmlRestoreFreeze(XmlFeedExplorerModule owner, Task drained)
+        {
+            _owner = owner;
+            Drained = drained;
+        }
+
+        public Task Drained { get; }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) == 0) _owner.Release(this);
+        }
     }
 }

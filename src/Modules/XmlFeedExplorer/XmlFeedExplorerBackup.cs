@@ -122,7 +122,17 @@ public static class XmlFeedExplorerBackup
         if ((wal is null) != (sharedMemory is null) || Exists(catalogPath + "-journal"))
             throw new IOException("XmlBackupCatalogBusy");
         bool immutable = wal is null;
-        using var catalogFile = openExisting(catalogPath, immutable ? FileShare.Read : FileShare.ReadWrite);
+        FileStream? held;
+        try { held = openExisting(catalogPath, immutable ? FileShare.Read : FileShare.ReadWrite); }
+        catch (IOException error) when (immutable && (error.HResult & 0xFFFF) == 32)
+        {
+            // A live writer holds the catalog between its transactions: the open module keeps a handle on it for its whole
+            // life (SPB-07D.5). The catalog is not cold, so read a WAL snapshot in a read transaction like the module's own
+            // readers. The read-only connection may create the WAL sidecars SQLite needs; it never writes the catalog.
+            immutable = false;
+            held = openExisting(catalogPath, FileShare.ReadWrite);
+        }
+        using var catalogFile = held;
         if (catalogFile is null && !immutable)
             throw new InvalidDataException("XmlBackupCatalogIntegrity");
         // A cold catalog can be read without opening WAL sidecars. The main-file handle

@@ -136,6 +136,21 @@ internal static class Program
             int index = Array.IndexOf(args, "--screenshots");
             ImageWorkspaceTests.Register(Run, index >= 0 ? args[index + 1] : null);
         }
+        else if (args.Contains("--settings-xml-lifecycle"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            Control.CheckForIllegalCrossThreadCalls = true;
+            using var context = new ApplicationContext();
+            void BeginLifecycle(object? sender, EventArgs e)
+            {
+                Application.Idle -= BeginLifecycle;
+                try { XmlRestorePlanTests.RegisterLifecycle(Run); }
+                finally { context.ExitThread(); }
+            }
+            Application.Idle += BeginLifecycle;
+            Application.Run(context);
+        }
         else if (args.Contains("--module-layout-f11") || args.Contains("--rozcestnik-group-spacing") || args.Contains("--xml-feed-explorer-f1"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

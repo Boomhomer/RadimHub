@@ -29,6 +29,13 @@ public interface IRestoreEditorFreeze : IDisposable
 {
     /// <summary>Close the host through its no-save shutdown path. Never start another process here.</summary>
     Task<bool> CloseWithoutSavingAsync();
+
+    /// <summary>
+    /// Completes when the frozen editors have finished or canceled the work they accepted before the freeze and released
+    /// their stores, coordination locks and connections (SPB-07D.5). A fault, or no completion within the drain timeout,
+    /// refuses the restore before any store changes. Editors without own background work complete at once.
+    /// </summary>
+    Task Drained => Task.CompletedTask;
 }
 
 public sealed class RecoveryLifecycle
@@ -117,7 +124,8 @@ public sealed class RecoveryLifecycle
             frozen = editors.TryFreeze(Array.AsReadOnly(ids));
             if (frozen is null) throw new OperationCanceledException("Otevřený koncept nebyl vyřešen.");
             pause = _tasks.PauseModules(ids);
-            await pause.Completion.WaitAsync(drainTimeout);
+            // Shell tasks and the editors' own work (a module scheduler, its watchers and sessions) drain under one limit.
+            await Task.WhenAll(pause.Completion, frozen.Drained).WaitAsync(drainTimeout);
             token.ThrowIfCancellationRequested();
             var result = await Task.Run(() => _restore.Apply(plan, confirmedHash, token), token);
             lock (_state)
@@ -136,11 +144,13 @@ public sealed class RecoveryLifecycle
         }
         finally
         {
-            try { frozen?.Dispose(); }
+            // Task admission resumes before the editors are released, so a module that reopens its stores after a
+            // restore that was not applied can start its tasks again.
+            try { pause?.Dispose(); }
             finally
             {
-                pause?.Dispose();
-                lock (_state) _operating = false;
+                try { frozen?.Dispose(); }
+                finally { lock (_state) _operating = false; }
             }
         }
     }

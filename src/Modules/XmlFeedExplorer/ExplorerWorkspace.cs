@@ -577,6 +577,25 @@ internal sealed class ExplorerWorkspace : UserControl
 
     public Task StopAsync() => _shutdown ??= StopCoreAsync();
 
+    internal const string ClosedForRestore = "XML Feed Explorer je uzavřený kvůli obnově dat a nic neukládá. " +
+        "Po vrácení obnovy se znovu otevře, po dokončené obnově až po restartu RadimHubu.";
+
+    /// <summary>
+    /// Closes this instance for a data restore (SPB-07D.5). The view shows the closed state at once. A pending save completes
+    /// as accepted work, then admission closes and every read, section, the catalog open and the scheduler with its watchers,
+    /// pins and handles stop exactly as at shutdown. Afterwards the settings store and the catalog instance retire, so this
+    /// instance never writes again. It stays closed; a released freeze replaces it with a new instance.
+    /// </summary>
+    internal Task CloseForRestoreAsync()
+    {
+        _page.Visible = false;
+        _contextBar.Visible = false;
+        _sidebar.Enabled = false;
+        ShowSettingsWarning(null);
+        ShowNotice(ClosedForRestore);
+        return StopAsync();
+    }
+
     private async Task StopCoreAsync()
     {
         if (_saveDelay.Enabled) FlushSettings();
@@ -595,7 +614,14 @@ internal sealed class ExplorerWorkspace : UserControl
             scheduler.Progress -= OnProgress;
             schedulerStop = Task.Run(scheduler.StopAsync);
         }
-        await Task.WhenAll(schedulerStop, cancellation, reads, viewer, mapping, search, analysis, _refresh, _settingsWork);
+        try { await Task.WhenAll(schedulerStop, cancellation, reads, viewer, mapping, search, analysis, _refresh, _settingsWork); }
+        finally
+        {
+            // Everything of this instance has ended. Nothing of it may write again: not a late callback, a timer or the
+            // shutdown after a restore (SPB-07D.5).
+            _settings.Retire();
+            _scheduler?.Catalog.Retire();
+        }
     }
 
     protected override void Dispose(bool disposing)

@@ -2421,6 +2421,37 @@ Audit stavu na `1197c88`. Produkční Shell dál nepoužívá `HubComponents`, `
 | D5.4 | Registrace v `HubComponents` a náhled sekcí kandidáta. |
 | D5.5 | Rozbor přerušovaného selhání přemapovaných cest. Závěrečné ověření, build a předání. |
 
+##### Implementace D5.2
+
+[Modul](../src/Modules/XmlFeedExplorer/XmlFeedExplorerModule.cs) · [Pracovní plocha](../src/Modules/XmlFeedExplorer/ExplorerWorkspace.cs) · [Nastavení](../src/Modules/XmlFeedExplorer/ExplorerSettings.cs) · [Katalog](../src/RadimHub.XmlFeeds/Catalog.cs) · [Životní cyklus obnovy](../src/RadimHub.Integration/RecoveryLifecycle.cs) · [Čtení snímku](../src/Modules/XmlFeedExplorer/XmlFeedExplorerBackup.cs) · [Testy](../tests/RadimHub.Tests/XmlModuleLifecycleTests.cs)
+
+- **Zmrazení.** `XmlFeedExplorerModule.TryFreezeForRestore` se volá na UI vlákně. Při otevřeném modálním okně vrátí `null` a nic nezmění, protože dialog modulu může držet neuloženou práci uživatele (mapovací editor, editory feedů a profilů). Modální dialog navíc blokuje hlavní okno, takže obnovu z Nastavení při něm spustit nejde. Jinak se aktuální instance hned uzavře a začne vypouštět.
+- **Uzavření a vypuštění.** `ExplorerWorkspace.CloseForRestoreAsync` skryje obsah a zobrazí stav „XML Feed Explorer je uzavřený kvůli obnově dat a nic neukládá…“. Pak použije stávající ukončení `StopAsync`:
+  - odložené uložení workspace se dokončí jako přijatá práce; koordinátor pak změněný originál odmítne;
+  - životnost se zruší, takže `ExplorerOperations` nepřijme novou operaci;
+  - doběhnou čtení, sekce (prohlížeč, mapování, vyhledávání s piny, analýzy) a rozběhnuté otevření katalogu;
+  - `UpdateScheduler.StopAsync` zruší frontu, zapíše zrušené pokusy a uvolní watchery, handle `feed.db` a `updates.lock`.
+- **Vyřazení.** Po skončení všech činností se úložiště nastavení (`ExplorerSettings.Retire`) i instance katalogu (`FeedCatalog.Retire`) vyřadí. Každá další relace staré instance, čtecí i zápisová, skončí `CatalogRetired` a uložení nastavení tiše nic neudělá. Platí to i pro běžné ukončení aplikace, kdy je vyřazení neškodné.
+- **Čekání koordinátoru.** `IRestoreEditorFreeze.Drained` (výchozí hodnota je dokončená úloha) vrací vypuštění editorů. `RecoveryLifecycle.ApplyAsync` čeká na úlohy `TaskService` i na `Drained` pod jedním limitem. Selhání nebo vypršení limitu obnovu nepoužije, ještě než koordinátor sáhne na úložiště. Pořadí uvolnění se změnilo: nejdřív se obnoví příjem úloh a teprve potom se uvolní editory. Nově otevřená instance tak může spustit svou úlohu otevření.
+- **Nové otevření.** Uvolnění zmrazení počká na dokončení vypuštění, i neúspěšného nebo opožděného, a vytvoří novou `ExplorerWorkspace`. Ta znovu ověří katalog, zotaví práci, otevře plánovač a načte workspace. Pokud stará instance byla právě zobrazená, modul přes `IModuleActivationSource` požádá Shell o nové zobrazení. Pokud Shell zobrazuje jinou obrazovku (typicky Nastavení), nová instance se otevře při příštím zobrazení modulu.
+- **Bez obnovení.** Po `Committed`, `Blocked` a `Deferred` drží `RecoveryLifecycle` zmrazení až do zavření bez ukládání. Modul zůstane uzavřený a jeho ukončení nic nezapíše. Uvolnění zmrazení až po zahájeném ukončení novou instanci nevytvoří.
+- **Oprava čtení snímku s otevřeným modulem.** Test odhalil, že náhled obnovy i export XML selhaly s chybou sdílení, kdykoli byl modul otevřený a zrovna neběželo žádné spojení SQLite. Plánovač drží handle `feed.db` s právem zápisu, takže studené čtení `immutable` nemohlo vyloučit zapisovatele. Dosavadní testy D2–D4 četly jen neotevřený modul. `ReadCatalog` nově při chybě sdílení 32 u studené cesty přečte snímek WAL v jedné čtecí transakci stejně jako čtenáři modulu. Read-only spojení přitom může založit chybějící `-wal` a `-shm`, které SQLite potřebuje. Katalog samotný nezapisuje, sidecary odstraní další zavření spojení modulu. Neotevřený modul se dál čte jako `immutable` bez nových souborů.
+
+##### Ověření D5.2
+
+- **Build.** Release sestavení dotčených projektů (`RadimHub.Tests`, `RadimHub.XmlFeeds.Tests` a jejich závislosti) do `artifacts/spb-07d5/build` v uzamčeném režimu prošlo bez chyb a varování. Uzamčený build celého řešení proběhne na konci D5.
+- **Nová sada `--settings-xml-lifecycle` 6/6.** Běží ve skutečném Shellu s modulem nad katalogem v15 s historií, oběma cíli XML a `RecoveryLifecycle`:
+  - **vypuštění:** po zmrazení je uložená čekající změna sekce, žádná úloha modulu neběží a watcher nevyvolává události. Změna sledovaného souboru nezaloží pokus. Pin vyhledávání (skutečný dotaz v sekci Vyhledávání) je uvolněný, koordinační zámky jdou získat bez čekání a každý soubor modulu jde otevřít výhradně. Stará instance odmítne novou operaci, katalog odpoví `CatalogRetired`, nastavení nic neuloží a ani ukončení modulu nezmění workspace;
+  - **modální okno:** zmrazení odmítne a katalog, značka ani workspace se nezmění;
+  - **`Committed`:** stará instance zůstane uzavřená a vyřazená, nevznikne nová úloha a úlohy modulu zůstanou pozastavené. Řízené zavření pro restart nezmění žádný soubor modulu. Nový proces obnovená data otevře;
+  - **`RolledBack`** (injektované selhání aplikace workspace): vznikne nová instance přes úlohu modulu, otevře katalog a ten má původní obsahový otisk i bajty workspace;
+  - **`Blocked`** (injektované selhání aplikace i návratu): modul zůstane uzavřený, nevznikne práce, další obnova není dostupná a `EnterWriter` odmítá;
+  - **pomalé vypuštění:** otevírání čekající na cizího zapisovatele nestihne limit 1 s, obnova skončí `TimeoutException` bez změny dat a evidence obnovy. Nová instance vznikne až po skončení starého otevírání.
+- **Mutační kontrola.** Bez vyřazení instance selhaly kroky vypuštění a `Committed` („The old catalog instance still writes.“, „The old instance did not stay closed.“). Oprava čtení snímku se ověřila prvním během: bez ní plán s otevřeným modulem skončil chybou sdílení.
+- **Regrese.** Dotčení konzumenti: `--settings-shell` 6/6, `--settings-integration` 12/12 (`RecoveryLifecycle`), `--settings-xml-export` 12/12 (čtení snímku), `RadimHub.XmlFeeds.Tests d42` 13/13 se starším vydáním (statický audit relací katalogu).
+- **Známé nesouvisející selhání.** `--xml-feed-explorer-f1` skončila 2/5. Stejné tři kroky se stejnými hláškami selhaly i na sestavení `1197c88` bez změn D5 (`reg-d52-f1-baseline-1197c88.log`). Sada očekává text „Připravovaná funkce“ u sekce Mapování, která už je implementovaná, a dřívější rozměry navigace. Kroky otevírání bez blokování Shellu a ukončení během retence prošly.
+- Logy jsou v `artifacts/spb-07d5/`.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -2479,8 +2510,11 @@ Audit stavu na `1197c88`. Produkční Shell dál nepoužívá `HubComponents`, `
   - **Verze:** D4.7 nevydává žádnou komponentu. Oprava snímku je součástí nevydané obnovy XML v15 a produkční aktivace čeká na D5. Verze XML modulu a knihovny se posoudí s integrací RH-050.
   - **Doporučený další krok:** společné review D4, potom zadání D5.
 - **D5 je rozpracovaná.** Zadání, kontrola nezbytnosti a rozdělení D5.1–D5.5 jsou v části „Schválené zadání SPB-07D.5“.
-  - **Hotovo:** D5.1 (záznam review D4, zadání a kontrola nezbytnosti). Cílené ověření knihovny obnovy po review: `RadimHub.Restore.Tests` 31/31.
-  - **Zbývá:** D5.2–D5.5.
+  - **Hotovo:**
+    - D5.1: záznam review D4, zadání a kontrola nezbytnosti. Cílené ověření knihovny obnovy po review: `RadimHub.Restore.Tests` 31/31;
+    - D5.2: zmrazení, vypuštění, vyřazení a nové otevření modulu, čekání `RecoveryLifecycle` na vypuštění a oprava čtení snímku s otevřeným modulem. Ověření v části „Ověření D5.2“.
+  - **Zbývá:** D5.3–D5.5.
+  - **Známé nesouvisející selhání:** 3 kroky zastaralé sady `--xml-feed-explorer-f1`, shodně na `1197c88`.
 - **Ověření D4.3.** Release build celého řešení `RadimHub.slnx` v uzamčeném režimu prošel bez chyb a varování. Výsledky jsou nově naměřené.
   - `RadimHub.Tests --settings-xml-restore` prošel 62/62. Z toho je devět nových testů D4.3 nad skutečným katalogem v15, kterému `Local` doplní historii, síťovou důvěru zdroje a místní potvrzení revize, a nad skutečným workspace:
     - **živý WAL:** čtenář drží snímek, takže zápis aplikace zůstane jen ve WAL. Soubor DB bez WAL změnu neobsahuje. Kopie ji obsahuje a schéma i řádky všech tabulek včetně historie, důvěry a potvrzení se shodují s živým katalogem. Kopie má značku `(2, null)`, režim `delete` a žádný postranní soubor, ověří se i samotná v jiné složce a živé soubory se nezmění;

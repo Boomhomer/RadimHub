@@ -9,7 +9,7 @@ internal sealed class ExplorerSettings(string directory)
 {
     private const int SchemaVersion = 2;
     private readonly DocumentFile _file = new(Path.Combine(directory, "workspace.json"));
-    private bool _canSave;
+    private bool _canSave, _retired;
     private byte[]? _original;
     public SearchPreferences? Search { get; private set; }
     public WorkLayout? Layout { get; private set; }
@@ -57,9 +57,15 @@ internal sealed class ExplorerSettings(string directory)
         }
     }
 
+    /// <summary>
+    /// Retires the store after the workspace has stopped (SPB-07D.5): every later save declines silently, so neither a late
+    /// timer nor the shutdown of an old instance can publish its values over a restored or newly loaded workspace.
+    /// </summary>
+    public void Retire() => Volatile.Write(ref _retired, true);
+
     public string? Save(ExplorerSection section, string? group, SearchPreferences? search = null, WorkLayout? layout = null)
     {
-        if (!_canSave) return null;
+        if (!_canSave || Volatile.Read(ref _retired)) return null;
         try
         {
             byte[] bytes = Encode(SchemaVersion, section, group, search, layout);
