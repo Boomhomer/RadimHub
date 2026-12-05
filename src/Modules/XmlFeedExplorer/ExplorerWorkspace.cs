@@ -50,6 +50,8 @@ internal sealed class ExplorerWorkspace : UserControl
     private int _dirty = 1;
     private long _refreshAfter;
     private long _viewRevision;
+    private bool _unsavedSettings;
+    private int _savesInFlight;
     private Task _initialization = Task.CompletedTask, _refresh = Task.CompletedTask, _settingsWork = Task.CompletedTask;
     private Task? _shutdown;
     private ControlTokens _colors = ControlTokens.Dark;
@@ -615,9 +617,33 @@ internal sealed class ExplorerWorkspace : UserControl
 
     private async Task SaveSettingsAsync(Task earlier, ExplorerSection section, string? group, SearchPreferences search, WorkLayout layout)
     {
-        await earlier;
-        string? warning = await Task.Run(() => _settings.Save(section, group, search, layout));
-        if (!_stopping && warning is not null) ShowSettingsWarning(warning);
+        _savesInFlight++;
+        try
+        {
+            await earlier;
+            var (warning, blocked) = await Task.Run(() => (_settings.Save(section, group, search, layout), _settings.LastSaveBlocked));
+            // A save the restore gate refused stays pending (SPB-07E): the next flush or the shutdown repeats it, and a
+            // restore freeze refuses until it is saved, so the change is never dropped silently.
+            _unsavedSettings = blocked;
+            if (!_stopping && warning is not null) ShowSettingsWarning(warning);
+        }
+        finally { _savesInFlight--; }
+    }
+
+    /// <summary>A change of the workspace settings that is waiting, being saved or was refused by the restore gate.</summary>
+    internal bool HasUnsavedSettings => _saveDelay.Enabled || _savesInFlight > 0 || _unsavedSettings;
+
+    /// <summary>
+    /// Saves a pending change of the workspace settings before a restore takes the writers (SPB-07E). Returns the reason when
+    /// it stays unsaved.
+    /// </summary>
+    internal async Task<string?> FlushForRestoreAsync()
+    {
+        if (_stopping) return null;
+        if (_saveDelay.Enabled || _unsavedSettings) FlushSettings();
+        try { await _settingsWork; }
+        catch (Exception error) { System.Diagnostics.Debug.WriteLine(error); }
+        return HasUnsavedSettings ? "Nastavení pracovní plochy XML Feed Explorer se zatím nepodařilo uložit." : null;
     }
 
     private void ShowSettingsWarning(string? message)
@@ -690,7 +716,7 @@ internal sealed class ExplorerWorkspace : UserControl
 
     private async Task StopCoreAsync()
     {
-        if (_saveDelay.Enabled) FlushSettings();
+        if (_saveDelay.Enabled || _unsavedSettings) FlushSettings();
         _stopping = true;
         _poll.Stop();
         _openClock.Stop();

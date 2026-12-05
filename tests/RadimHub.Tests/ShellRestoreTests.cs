@@ -3,10 +3,12 @@ using System.Reflection;
 using RadimHub.Backup;
 using RadimHub.Contracts;
 using RadimHub.Core;
+using RadimHub.Integration;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Modules.Rozcestnik;
+using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Restore;
 using RadimHub.Shell;
 using RadimHub.Shell.UI;
@@ -32,6 +34,9 @@ internal static partial class XmlRestorePlanTests
             () => UnresolvedRestore(new IOException("fixture undo failure"), RestoreOutcome.Blocked));
         run("SPB-07E.4 a deferred restore keeps every writer closed and the next start recovers before editors",
             () => UnresolvedRestore(new IOException("fixture sharing violation") { HResult = unchecked((int)0x80070020) }, RestoreOutcome.Deferred));
+        run("SPB-07E N1 a pending XML workspace change survives a restore that is not applied", XmlWorkspaceChangeSurvives);
+        run("SPB-07E N1 an Image Converter change between preview and apply is saved or refuses the stale plan",
+            ConverterChangeAfterPreview);
         run("SPB-07E.4 the successor waits for its predecessor before it claims the single instance",
             () => SuccessorWaits(testExecutable));
     }
@@ -55,6 +60,7 @@ internal static partial class XmlRestorePlanTests
             var modules = Member<Dictionary<string, IModule>>(Member<ModuleHost>(Shell, "_host"), "_modules");
             Kalendar = (KalendarModule)modules[BackupComponentIds.Kalendar];
             Image = (ImageConverterModule)modules[BackupComponentIds.ImageConverter];
+            Xml = (XmlFeedExplorerModule)modules[BackupComponentIds.XmlFeedExplorer];
         }
 
         internal HubPaths Paths { get; }
@@ -63,6 +69,17 @@ internal static partial class XmlRestorePlanTests
         internal MainForm Shell { get; }
         internal KalendarModule Kalendar { get; }
         internal ImageConverterModule Image { get; }
+        internal XmlFeedExplorerModule Xml { get; }
+
+        internal ConverterWorkspace Converter()
+        {
+            Shell.OpenModule(BackupComponentIds.ImageConverter);
+            var converter = Member<ConverterWorkspace>(Image, "_screen");
+            Pump(() => Named<TrackBar>(converter, "Quality").Enabled, "Image Converter did not open.");
+            return converter;
+        }
+
+        internal byte[]? ImageBytes() => File.Exists(ImageFile) ? File.ReadAllBytes(ImageFile) : null;
         internal string CalendarFile => Path.Combine(Paths.ModuleDirectory(BackupComponentIds.Kalendar), "calendar.json");
         internal string ImageFile => Path.Combine(Paths.ModuleDirectory(BackupComponentIds.ImageConverter), ConverterSettingsStore.FileName);
 
@@ -325,6 +342,88 @@ internal static partial class XmlRestorePlanTests
             using (next.Lifecycle.EnterWriter()) { }
         }
         finally { next.Tasks.Dispose(); }
+    }
+
+    private static void SetQuality(ConverterWorkspace converter, int value)
+    {
+        var quality = Named<TrackBar>(converter, "Quality");
+        quality.Value = quality.Value == value ? value + 1 : value;
+        Application.DoEvents();
+    }
+
+    private static void XmlWorkspaceChangeSurvives()
+    {
+        using var env = new Env();
+        using var c = new Composed(env);
+        c.Shell.OpenModule(BackupComponentIds.XmlFeedExplorer);
+        var workspace = Member<ExplorerWorkspace>(c.Xml, "_screen");
+        Pump(() => Member<bool>(workspace, "_started") && c.Composition.Tasks.IsQuiescent, "XML Feed Explorer did not open.");
+        string backup = c.Export(BackupComponentIds.Shell, BackupComponentIds.XmlFeedExplorer);
+        PreviewRestore(c.Shell, backup, RestoreMode.Replace);
+
+        // The user changed the workspace; its delayed save is still pending when the restore is applied.
+        typeof(ExplorerWorkspace).GetMethod("Navigate", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(workspace, [ExplorerSection.Search]);
+        Assert(workspace.HasUnsavedSettings, "The workspace change is not pending.");
+        // While the writers are closed, closing would drop the change: the freeze refuses while it is unsaved.
+        using (new RestoreGate(RecoveryStartup.LocalRoot(c.Paths)).EnterExclusive())
+            Assert(c.Xml.TryFreezeForRestore() is null, "XML Feed Explorer froze over an unsaved workspace change.");
+        // Should the plan still apply, a failure after the first publication rolls it back.
+        var coordinator = Member<RestoreCoordinator>(c.Composition.Lifecycle, "_restore");
+        coordinator.Checkpoint = (point, step) =>
+        {
+            if (point == RestorePoint.AfterApply && step == 0) throw new IOException("fixture after the first publication");
+        };
+        string status;
+        try { status = Finish(c.Shell); }
+        finally { coordinator.Checkpoint = null; }
+        Assert(!c.Shell.IsDisposed && c.Composition.Lifecycle.CanRestore, "The restore was applied or left the Shell blocked: " + status);
+        Snap(c.Shell, "production-restore-xml-pending");
+        Pump(() => !workspace.HasUnsavedSettings || workspace.IsDisposed, "The workspace change stayed unsaved: " + status);
+        string directory = c.Paths.ModuleDirectory(BackupComponentIds.XmlFeedExplorer);
+        Assert(new ExplorerSettings(directory).Load().Section == ExplorerSection.Search,
+            "The workspace change was dropped by the restore: " + status);
+        Console.WriteLine("  outcome: " + status);
+    }
+
+    private static void ConverterChangeAfterPreview()
+    {
+        // Image Converter is not restored: the change is saved before the writers close and survives the restart.
+        using (var env = new Env())
+        using (var c = new Composed(env))
+        {
+            Assert(c.Settings.Save(new ShellSettings { Theme = HubTheme.Light }, out _), "The Shell settings were not seeded.");
+            string backup = c.Export(BackupComponentIds.Shell);
+            Assert(c.Settings.Save(new ShellSettings { Theme = HubTheme.Dark }, out _), "The later theme was not written.");
+            var converter = c.Converter();
+            PreviewRestore(c.Shell, backup, RestoreMode.Replace);
+            byte[]? before = c.ImageBytes();
+            SetQuality(converter, 41);
+            ConfirmAndApply(c.Shell);
+            Pump(() => c.Shell.IsDisposed, "The restore did not commit and restart.");
+            Assert(c.StoredTheme() == HubTheme.Light, "The Shell was not restored.");
+            Assert(c.ImageBytes() is { } after && (before is null || !after.AsSpan().SequenceEqual(before)),
+                "The Image Converter change made after the preview was lost.");
+        }
+        // Image Converter is restored: saving the change makes the plan stale, so the restore refuses it and keeps the change.
+        using (var env = new Env())
+        using (var c = new Composed(env))
+        {
+            var converter = c.Converter();
+            SetQuality(converter, 30);
+            Assert(c.Image.SaveDraftForRestore() is null, "The first state was not saved.");
+            string backup = c.Export(BackupComponentIds.ImageConverter);
+            SetQuality(converter, 60);
+            Assert(c.Image.SaveDraftForRestore() is null, "The second state was not saved.");
+            PreviewRestore(c.Shell, backup, RestoreMode.Replace);
+            byte[] planned = c.ImageBytes()!;
+            SetQuality(converter, 75);
+            string status = Finish(c.Shell);
+            Assert(status.StartsWith("Vstup nebo úložiště se změnilo", StringComparison.Ordinal), "The stale plan was not refused: " + status);
+            Assert(!c.Shell.IsDisposed && c.Composition.Lifecycle.CanRestore && !c.ImageBytes()!.AsSpan().SequenceEqual(planned),
+                "The change made after the preview was not kept: " + status);
+            Assert(!Member<ConverterWorkspace>(c.Image, "_screen").RestoreFrozen, "Image Converter stayed frozen.");
+        }
     }
 
     // Applies the confirmed preview and waits until the restore page reports the end of the operation.

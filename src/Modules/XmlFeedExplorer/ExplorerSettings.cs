@@ -15,6 +15,9 @@ internal sealed class ExplorerSettings(string directory, Func<IDisposable>? ente
     public SearchPreferences? Search { get; private set; }
     public WorkLayout? Layout { get; private set; }
 
+    /// <summary>True when the last save was refused by the restore gate (SPB-07E): its values are still unsaved.</summary>
+    public bool LastSaveBlocked { get; private set; }
+
     public (ExplorerSection Section, string? Group, string? Warning) Load()
     {
         try
@@ -66,6 +69,7 @@ internal sealed class ExplorerSettings(string directory, Func<IDisposable>? ente
 
     public string? Save(ExplorerSection section, string? group, SearchPreferences? search = null, WorkLayout? layout = null)
     {
+        LastSaveBlocked = false;
         if (!_canSave || Volatile.Read(ref _retired)) return null;
         try
         {
@@ -77,6 +81,7 @@ internal sealed class ExplorerSettings(string directory, Func<IDisposable>? ente
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 System.Diagnostics.Debug.WriteLine(error);
+                LastSaveBlocked = true;
                 return "Nastavení pracovní plochy teď nelze uložit, zápisy RadimHubu jsou dočasně zablokované obnovou dat.";
             }
             using (lease)

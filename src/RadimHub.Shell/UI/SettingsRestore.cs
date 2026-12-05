@@ -174,7 +174,7 @@ internal sealed class SettingsRestore : SettingsPage
         PathRule[] rules = _rules.ToArray();
         InvalidatePlan();
         // Drafts that can be saved are saved now, while writing is allowed, so the plan sees them (SPB-07E.4).
-        if (_adapters.Restore.Prepare(selection) is { } guidance)
+        if (await _adapters.Restore.PrepareAsync(selection) is { } guidance)
         {
             _status.Text = "Náhled nelze připravit. " + guidance;
             RefreshControls();
@@ -264,6 +264,13 @@ internal sealed class SettingsRestore : SettingsPage
         InvalidatePlan();
         _status.Text = "Probíhá obnova. Při zrušení vyčkám na bezpečné ukončení.";
         var runner = _adapters.Restore;
+        // Drafts changed since the preview are saved now, before the restore closes the writers (SPB-07E). If that changes a
+        // store of the plan, the restore refuses the plan instead of dropping the change.
+        if (await runner.PrepareAsync(plan.Preview.Select(item => item.ComponentId).Distinct().ToArray()) is { } unsaved)
+        {
+            Report("Obnova se nezahájila, data zůstala beze změny. " + unsaved);
+            return;
+        }
         // One text for the wizard, the task and the diagnostics: the outcome and what follows from it in this session.
         WorkResult Present(RestoreResult result)
         {

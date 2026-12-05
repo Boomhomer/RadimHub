@@ -30,13 +30,17 @@ internal sealed class RestoreEditorsRefusedException(string guidance)
 /// the Shell's editors and restarts RadimHub after a commit; a test host may apply directly through a coordinator.
 /// </summary>
 internal sealed class SettingsRestoreRunner(Func<RestorePlan, CancellationToken, Task<RestoreResult>> apply,
-    Func<IReadOnlyCollection<string>, string?>? prepare = null, Func<Task<bool>>? restart = null, Action? blocked = null)
+    Func<IReadOnlyCollection<string>, Task<string?>>? prepare = null, Func<Task<bool>>? restart = null, Action? blocked = null)
 {
     internal static SettingsRestoreRunner Direct(RestoreCoordinator coordinator) =>
         new((plan, token) => Task.FromResult(coordinator.Apply(plan, plan.ConfirmationHash, token)));
 
-    /// <summary>Resolves what the editors can resolve before planning, on the UI thread; returns guidance when it cannot.</summary>
-    internal string? Prepare(IReadOnlyCollection<string> components) => prepare?.Invoke(components);
+    /// <summary>
+    /// Saves what the editors can save while writing is still allowed, on the UI thread, before planning and again before
+    /// applying; returns guidance when something stays unsaved. A store that changed since the preview refuses the plan.
+    /// </summary>
+    internal Task<string?> PrepareAsync(IReadOnlyCollection<string> components) =>
+        prepare?.Invoke(components) ?? Task.FromResult<string?>(null);
 
     /// <summary>Runs on the restore control task.</summary>
     internal Task<RestoreResult> ApplyAsync(RestorePlan plan, CancellationToken token) => apply(plan, token);

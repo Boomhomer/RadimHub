@@ -61,8 +61,9 @@ public sealed class XmlFeedExplorerModule : IModule, IModuleActivationSource
 
     /// <summary>
     /// Freezes the module before a data restore (SPB-07D.5). Call on the UI thread. Returns null and changes nothing while a
-    /// modal window is open, because a dialog of the module may hold unsaved user work. Otherwise the current instance closes
-    /// at once and drains: a pending save completes, admission closes, every section, read, catalog open and the scheduler
+    /// modal window is open, because a dialog of the module may hold unsaved user work, and while a change of the workspace
+    /// settings is not saved yet (SPB-07E), because the restore has already closed the writers and closing would drop it.
+    /// Otherwise the current instance closes at once and drains: a pending save completes, admission closes, every section, read, catalog open and the scheduler
     /// with its watchers, pins and handles stop, and the instance retires its settings store and catalog.
     /// <see cref="XmlRestoreFreeze.Drained"/> completes when that is done. Releasing the freeze after a restore that was not
     /// applied or was rolled back opens a new instance; a freeze that is kept (after a committed, blocked or deferred
@@ -74,9 +75,30 @@ public sealed class XmlFeedExplorerModule : IModule, IModuleActivationSource
         if (_freeze is not null) throw new InvalidOperationException("XML Feed Explorer je už zmrazený kvůli obnově.");
         if (_shutdown is not null) throw new InvalidOperationException("XML Feed Explorer se ukončuje.");
         if (Application.OpenForms.Cast<Form>().Any(form => form.Modal && form.Visible)) return null;
+        // A workspace change that is not saved yet completes in the drain while writing is allowed. When the restore has
+        // already closed the writers, closing would drop it (SPB-07E): the restore is refused instead.
+        if (_screen?.HasUnsavedSettings == true && !CanWrite()) return null;
         _ui = SynchronizationContext.Current;
         Task drained = _screen?.CloseForRestoreAsync() ?? Task.CompletedTask;
         return _freeze = new XmlRestoreFreeze(this, drained);
+    }
+
+    /// <summary>
+    /// Called on the UI thread before a restore is planned and again before it is applied (SPB-07E): saves a pending change
+    /// of the workspace settings while writing is still allowed. Returns the reason when it stays unsaved.
+    /// </summary>
+    public Task<string?> SaveDraftForRestoreAsync()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _freeze is null && _shutdown is null && _screen is { } screen ? screen.FlushForRestoreAsync() : Task.FromResult<string?>(null);
+    }
+
+    // Probes the writer gate of the module; a module without the gate saves ungated.
+    private bool CanWrite()
+    {
+        if (_upgrade is null) return true;
+        try { using (_upgrade().EnterWriter()) return true; }
+        catch (IOException) { return false; }
     }
 
     private void Release(XmlRestoreFreeze freeze)

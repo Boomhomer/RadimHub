@@ -94,7 +94,8 @@ internal sealed class ShellComposition
                 "nelze uložit. Dokončete nebo zrušte práci v modulu, připravte nový náhled a obnovu spusťte znovu.",
                 () => Hold(image.TryFreezeForRestore())),
             new(BackupComponentIds.XmlFeedExplorer, false,
-                "XML Feed Explorer má otevřené okno, které může obsahovat neuloženou práci. Zavřete ho a obnovu spusťte znovu.",
+                "XML Feed Explorer má otevřené okno, které může obsahovat neuloženou práci, nebo ještě ukládá nastavení pracovní " +
+                "plochy. Zavřete okno, chvíli počkejte a obnovu spusťte znovu.",
                 () => xml.TryFreezeForRestore() is { } frozen ? (frozen, frozen.Drained) : null),
             new(BackupComponentIds.Kalendar, true,
                 "Kalendář má rozepsanou poznámku. Dokončete ji nebo ji zrušte a obnovu spusťte znovu.",
@@ -108,14 +109,20 @@ internal sealed class ShellComposition
         var adapters = new SettingsAdapters([], Backup, HubComponents.Required, new AutomaticBackups(Backup, AutomaticBackupDirectory),
             Lifecycle.Planner, new SettingsRestoreRunner(
                 (plan, token) => ApplyAsync(editors, plan, token),
-                _ => image.SaveDraftForRestore() is { } problem
-                    ? "Pracovní nastavení Image Converteru nelze uložit: " + problem + " Opravte ho v modulu a náhled připravte znovu."
-                    : null,
+                _ => SaveDraftsAsync(image, xml),
                 RestartAsync,
                 settings.Retire), Synthetic: false);
         form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter));
         editors.Attach(form);
         return form;
+    }
+
+    // Before planning and again before applying: the drafts the modules can save are saved while writing is allowed.
+    private static async Task<string?> SaveDraftsAsync(ImageConverterModule image, XmlFeedExplorerModule xml)
+    {
+        if (image.SaveDraftForRestore() is { } problem)
+            return "Pracovní nastavení Image Converteru nelze uložit: " + problem + " Opravte ho v modulu a akci opakujte.";
+        return await xml.SaveDraftForRestoreAsync() is { } unsaved ? unsaved + " Chvíli počkejte a akci opakujte." : null;
     }
 
     private BackupEngine Backup => _backup ??= new BackupEngine(Registry.Backups);

@@ -2864,6 +2864,44 @@ Výsledky jsou nově naměřené na sestavení E4.
 - **Neprovedeno.** Skutečný restart produkčního EXE: jeho start by pracoval se skutečnými daty uživatele. Ověřeno je čekání nástupce a zavření bez zápisu; spuštění procesu (`ShellRestart.StartSuccessor`) ověří E7.
 - **Pozorování pro E6 a E7.** Seznam komponent v průvodci obnovou ukazuje technická ID (`Kalendar`), ne české názvy.
 
+##### Doplňující review E2–E4 a oprava N1
+
+Uživatelka provedla statické review změn `aad8f69`..`1ff941b`.
+
+- **Přijato:** architektura sdílených pronájmů, produkční kompozice, startovního zotavení a řízené obnovy.
+- **Body review:**
+  - N1 (P2) se řeší před pokračováním integrace;
+  - N2 (P2, selhání spuštění nástupce) a N3 (P3, identita předchůdce včetně času vytvoření procesu) se uzavřou v E7 při kvalifikaci skutečného restartu;
+  - pak pokračují E5–E7 podle plánu. Úplná regrese zůstává v SPB-08.
+
+**N1 – rozbor.**
+- **XML Feed Explorer.** `ApplyAsync` nastaví stav obnovy před zmrazením editorů. Zmrazení XML pak v `StopCoreAsync` spustí odložené uložení workspace. Brána ho odmítne a varování se při ukončování zahodí. Poslední změna nastavení pracovní plochy se tak potichu ztratila. Po odmítnutí, zrušení nebo rollbacku otevřela nová instance starší soubor. Mutace bez opravy to potvrdila (`RolledBack`, změna sekce ztracená).
+- **Image Converter.** Změna pracovního nastavení mezi náhledem a potvrzením se neztrácela. Zmrazení ji nemohlo uložit, a proto obnovu odmítlo s návodem. Obnova ale nemohla proběhnout, dokud uživatel nepřipravil nový náhled.
+
+**N1 – oprava.**
+- **XML Feed Explorer:**
+  - `ExplorerSettings` hlásí uložení odmítnuté bránou;
+  - workspace takovou změnu drží jako neuloženou. Další uložení nebo běžné ukončení ji zopakuje;
+  - nový `SaveDraftForRestoreAsync` uloží čekající změnu.
+- **Zmrazení XML** odmítne obnovu jen tehdy, když změna čeká, ukládá se nebo byla odmítnuta a brána zápisy nepustí. Při povolených zápisech (D5.2) se čekající uložení dokončí ve vypuštění jako dosud.
+- **Shell** volá uložení konceptů Image Converteru a XML před náhledem a znovu těsně před obnovou, dokud jsou zápisy povolené. Pokud tím změní úložiště zahrnuté v plánu, koordinátor zastaralý plán odmítne kontrolou revize („Vstup nebo úložiště se změnilo…“) a změna zůstane. Úložiště mimo plán obnova nemění a uložená změna přežije i restart.
+
+[Workspace XML](../src/Modules/XmlFeedExplorer/ExplorerWorkspace.cs) · [Modul XML](../src/Modules/XmlFeedExplorer/XmlFeedExplorerModule.cs) · [Kompozice](../src/RadimHub.Shell/ShellComposition.cs) · [Průvodce obnovou](../src/RadimHub.Shell/UI/SettingsRestore.cs)
+
+**Ověření N1 (nově naměřené):**
+- **Build.** Uzamčený Release build celého řešení prošel bez chyb a varování.
+- **`--settings-composition` 11/11.** Dva nové scénáře:
+  - **čekající změna workspace XML:** během uzavřené brány zmrazení odmítne. Obnova s jinak platným plánem neztratí změnu a znovu otevřená instance ji čte;
+  - **Image Converter:** změna po náhledu se při obnově jiné komponenty uloží a přežije restart. Při obnově Image Converteru vede k odmítnutí zastaralého plánu a změna zůstane.
+- **Mutace:**
+  - bez uložení před obnovou i bez ochrany zmrazení se změna XML ztratí (`RolledBack`), test selže;
+  - bez uložení před obnovou samotná ochrana zmrazení obnovu odmítne s návodem a změnu zachová.
+- **Regrese:**
+  - `--settings-xml-lifecycle` 12/12. D5.2 zachovává dokončení čekajícího uložení při povolených zápisech;
+  - `--settings-xml-workspace-apply` 7/7, `--settings-xml-file-rollback` 12/12, `--settings-xml-live-validation` 7/7;
+  - `--settings-ui` 5/5.
+- **Známé předchozí selhání.** `--xml-feed-explorer-f1` 1/5: výběr sekce, indikátor načítání, časový limit a ořez navigace při 100 %. Na zdrojích `1ff941b` bez změn N1 selhávají stejné čtyři testy se stejnými hláškami. Selhání nesouvisí s N1 a dál se nezkoumalo.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -2927,12 +2965,15 @@ Výsledky jsou nově naměřené na sestavení E4.
     - E2: sdílené pronájmy brány, výhradní vstup koordinátoru s omezeným čekáním a zápisy katalogu a workspace XML pod bránou. Ověření je v části „Ověření E2“;
     - E3: produkční kompozice Shellu, startovní zotavení před editory, jedna brána pro všechny zapisovatele a aktivace migrace XML. Ověření je v části „Ověření E3“;
     - E4: produkční obnova přes `RecoveryLifecycle`, zmrazení modulů a ochrana konceptů, výsledky `RolledBack`, `Blocked`, `Deferred` a `Committed` a řízený restart. Ověření je v části „Ověření E4“.
+    - N1 z doplňujícího review E2–E4: čekající změna workspace XML ani změna Image Converteru po náhledu se obnovou neztratí. Ověření je v části „Doplňující review E2–E4 a oprava N1“.
   - **Zbývá:**
     - E5: místní schválení XML, uložení plánu, plánovač a oznámení;
     - E6: rolování a DPI;
-    - E7: akceptace, build a předání.
+    - E7: akceptace, skutečný restart produkčního EXE nad izolovanými daty, N2 (selhání spuštění nástupce po potvrzené obnově) a N3 (identita předchůdce s časem vytvoření procesu), build a předání.
   - **Známé omezení do E5:** úplná ruční záloha s XML obsahujícím volný text selže, dokud chybí schválení.
-  - **Známé nesouvisející selhání:** kontrast karty Rozcestníku v `--shell-ui` (viz „Ověření E4“).
+  - **Známá nesouvisející selhání:**
+    - kontrast karty Rozcestníku v `--shell-ui` (viz „Ověření E4“);
+    - `--xml-feed-explorer-f1` 1/5, stejné i na `1ff941b` (viz oprava N1).
   - **Neověřeno:** start a restart produkčního EXE nad skutečnými daty (E7).
   - **Na jiném počítači** je potřeba nové sestavení.
 - **D5 je schválená a uzavřená na `aad8f69`, s ní celá SPB-07D.** Zadání, kontrola nezbytnosti a rozdělení D5.1–D5.5 jsou v části „Schválené zadání SPB-07D.5“.
