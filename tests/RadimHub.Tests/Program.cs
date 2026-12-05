@@ -145,7 +145,12 @@ internal static class Program
             void BeginLifecycle(object? sender, EventArgs e)
             {
                 Application.Idle -= BeginLifecycle;
-                try { XmlRestorePlanTests.RegisterLifecycle(Run); }
+                int shots = Array.IndexOf(args, "--screenshots");
+                try
+                {
+                    if (!args.Contains("--open-only")) XmlRestorePlanTests.RegisterLifecycle(Run);
+                    XmlRestorePlanTests.RegisterOpen(Run, shots >= 0 ? Path.GetFullPath(args[shots + 1]) : null);
+                }
                 finally { context.ExitThread(); }
             }
             Application.Idle += BeginLifecycle;

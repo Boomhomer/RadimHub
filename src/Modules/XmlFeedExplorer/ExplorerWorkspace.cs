@@ -25,9 +25,16 @@ internal sealed class ExplorerWorkspace : UserControl
     private readonly ModuleSidebar _sidebar;
     private readonly FluentButton _resetLayout = ExplorerUi.Button("Výchozí rozložení", "ResetExplorerLayout");
     private readonly Panel _page = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
-    private readonly TableLayoutPanel _notice = new() { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 2, Margin = Padding.Empty, Padding = new(22, 5, 14, 5) };
+    private readonly TableLayoutPanel _notice = new() { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 3, Margin = Padding.Empty, Padding = new(22, 5, 14, 5) };
     private readonly Label _status = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = Padding.Empty };
     private readonly FluentButton _retry = new() { Text = "Zkusit znovu", Primary = true, Anchor = AnchorStyles.Right, Margin = new(8, 0, 0, 0) };
+    private readonly FluentButton _cancelOpen = ExplorerUi.Button("Zrušit otevírání", "CancelCatalogOpen", 150);
+    private readonly System.Windows.Forms.Timer _openClock = new() { Interval = 1000 };
+    private readonly Func<CatalogUpgrade>? _upgrade;
+    private CancellationTokenSource? _opening;
+    private CancellationTokenRegistration _openJob;
+    private CatalogOpenProgress? _openPhase;
+    private long _openStarted;
     private readonly Label _settingsWarning = new() { AutoSize = true, Margin = new(22, 6, 22, 6), Visible = false };
     private readonly TableLayoutPanel _contextBar = new() { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 2, Margin = Padding.Empty,
         Padding = new(22, 4, 14, 4), Name = "WorkingFeedBar", Visible = false };
@@ -47,9 +54,13 @@ internal sealed class ExplorerWorkspace : UserControl
     private Task? _shutdown;
     private ControlTokens _colors = ControlTokens.Dark;
 
-    public ExplorerWorkspace(ModuleContext context)
+    public ExplorerWorkspace(ModuleContext context) : this(context, null) { }
+
+    /// <param name="upgrade">Migration of a v14 catalog to v15 when the catalog opens; null keeps v14.</param>
+    internal ExplorerWorkspace(ModuleContext context, Func<CatalogUpgrade>? upgrade)
     {
         _context = context;
+        _upgrade = upgrade;
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.Lifetime);
         _settings = new(context.DataDirectory);
         _workLayout = new(SaveSettings);
@@ -135,8 +146,20 @@ internal sealed class ExplorerWorkspace : UserControl
         _viewer.PageSizeChanged += (_, _) => _workLayout.SetViewerPageSize(_viewer.RowsPerPage);
         _notice.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         _notice.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _notice.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _notice.Controls.Add(_status, 0, 0);
-        _notice.Controls.Add(_retry, 1, 0);
+        _notice.Controls.Add(_cancelOpen, 1, 0);
+        _notice.Controls.Add(_retry, 2, 0);
+        _cancelOpen.Anchor = AnchorStyles.Right;
+        _cancelOpen.Margin = new(8, 0, 0, 0);
+        _cancelOpen.Visible = false;
+        _cancelOpen.Click += (_, _) =>
+        {
+            if (_opening is not { IsCancellationRequested: false } opening) return;
+            opening.Cancel();
+            ShowOpening();
+        };
+        _openClock.Tick += (_, _) => ShowOpening();
         _notice.SizeChanged += (_, _) => FitNotice();
         _contextBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         _contextBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -320,19 +343,32 @@ internal sealed class ExplorerWorkspace : UserControl
 
     private async Task InitializeAsync()
     {
-        ShowNotice("Otevírání katalogu XML feedů…");
+        // The steps of the open come from the catalog as they start (SPB-07D.5.3): no estimated percentage, only the step,
+        // its place in the migration and the elapsed time. Cancelling is honoured at the safe points of the open.
+        var opening = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _opening = opening;
+        _openPhase = null;
+        _openStarted = Environment.TickCount64;
+        var progress = new Progress<CatalogOpenProgress>(step =>
+        {
+            if (_opening != opening) return;
+            _openPhase = step;
+            ShowOpening();
+        });
+        ShowOpening();
+        _openClock.Start();
         var opened = new TaskCompletionSource<UpdateScheduler>(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
-            _context.Tasks.Start(XmlFeedExplorerModule.Id, "XML Feed Explorer · otevření katalogu", async (token, _) =>
+            Guid job = _context.Tasks.Start(XmlFeedExplorerModule.Id, "XML Feed Explorer · otevření katalogu", async (token, _) =>
             {
-                using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, _lifetime.Token);
+                using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, opening.Token);
                 try
                 {
                     string worker = Path.Combine(AppContext.BaseDirectory, "XmlWorker", "RadimHub.XmlWorker.exe");
                     if (!File.Exists(worker)) throw new FileNotFoundException("Chybí RadimHub.XmlWorker.exe.");
                     opened.SetResult(await UpdateScheduler.OpenAsync(_context.DataDirectory, new WorkerClient(worker),
-                        cancellation.Token).ConfigureAwait(false));
+                        _upgrade?.Invoke(), progress, cancellation.Token).ConfigureAwait(false));
                 }
                 catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
                 {
@@ -347,7 +383,10 @@ internal sealed class ExplorerWorkspace : UserControl
                     throw message;
                 }
             });
+            // A cancelled open (by the user, a restore or the shutdown) ends its task as cancelled, not as failed.
+            _openJob = opening.Token.Register(() => _context.Tasks.Cancel(job));
             _scheduler = await opened.Task;
+            EndOpening(opening);
             if (_stopping || _lifetime.IsCancellationRequested) return;
             _operations.Scheduler = _scheduler;
             _analysis.RefreshAvailability();
@@ -360,15 +399,59 @@ internal sealed class ExplorerWorkspace : UserControl
         }
         catch (OperationCanceledException)
         {
+            EndOpening(opening);
             if (!_stopping && !_lifetime.IsCancellationRequested)
                 ShowNotice("Otevírání katalogu bylo zrušeno.", error: true, retry: true);
         }
         catch (Exception error)
         {
+            EndOpening(opening);
             if (!_stopping && !_lifetime.IsCancellationRequested)
                 ShowNotice(error.Message, error: true, retry: true);
         }
     }
+
+    private void EndOpening(CancellationTokenSource opening)
+    {
+        if (_opening != opening) return;
+        _opening = null;
+        _openJob.Dispose();
+        _openJob = default;
+        _openClock.Stop();
+        _cancelOpen.Visible = false;
+        opening.Dispose();
+    }
+
+    private void ShowOpening()
+    {
+        if (_stopping || _opening is not { } opening) return;
+        string text = opening.IsCancellationRequested ? CancellingOpen : OpeningText(_openPhase);
+        var elapsed = TimeSpan.FromMilliseconds(Environment.TickCount64 - _openStarted);
+        if (elapsed >= TimeSpan.FromSeconds(2)) text += $" Uplynulo {(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}.";
+        ShowNotice(text, cancel: true);
+    }
+
+    internal const string CancellingOpen = "Otevírání katalogu se ruší. Rozpracovaný krok se nejdřív bezpečně dokončí nebo vrátí.";
+
+    /// <summary>The text of the current step of the open; the five steps of the migration are numbered.</summary>
+    internal static string OpeningText(CatalogOpenProgress? progress) => progress switch
+    {
+        null => "Otevírání katalogu XML feedů…",
+        { Phase: CatalogOpenPhase.Verifying } => "Ověřování katalogu XML feedů…",
+        { Phase: CatalogOpenPhase.Initializing } => "Příprava katalogu XML feedů…",
+        { Phase: CatalogOpenPhase.CheckingSource } => Migration(1, "kontrola původního katalogu"),
+        { Phase: CatalogOpenPhase.Copying } => Migration(2, "vytváření ochranné kopie"),
+        { Phase: CatalogOpenPhase.VerifyingCopy } => Migration(3, "ověřování ochranné kopie"),
+        { Phase: CatalogOpenPhase.Migrating } => Migration(4, "úprava katalogu"),
+        { Phase: CatalogOpenPhase.VerifyingMigration } => Migration(5, "závěrečná kontrola"),
+        { Phase: CatalogOpenPhase.Recovering } => "Dokončování přerušené práce v katalogu…",
+        { Phase: CatalogOpenPhase.Maintaining } p => $"Údržba historie feedů, feed {p.Done + 1} z {p.Total}…",
+        _ => "Otevírání katalogu XML feedů…"
+    };
+
+    private static string Migration(int step, string name) =>
+        $"Převod katalogu na novou verzi, krok {step} z 5: {name}. U velkého katalogu může převod trvat několik minut. " +
+        "Do jeho dokončení zůstává původní katalog beze změny.";
 
     /// <summary>Obnovený pracovní feed ověří proti katalogu i tehdy, když se začíná v sekci bez Knihovny.</summary>
     private async Task VerifyWorkingFeedAsync()
@@ -393,6 +476,9 @@ internal sealed class ExplorerWorkspace : UserControl
         { Message: "UnknownCatalog" or "DamagedCatalog" } => "Katalog je poškozený nebo používá nepodporovaný formát.",
         { Message: "LocalFixedVolumeRequired" } => "Katalog vyžaduje místní pevný disk.",
         UnauthorizedAccessException => "RadimHub nemá přístup k datům katalogu.",
+        { Message: "CatalogWriterGate" } => "Převod katalogu nemohl začít, protože probíhá jiný zápis dat nebo obnova. Zkuste to znovu později.",
+        { Message: "CatalogCopyCapacity" } => "Na disku není dost místa pro ochrannou kopii katalogu. Katalog zůstal beze změny.",
+        { Message: "CatalogCopyInvalid" or "CatalogCopyChanged" } => "Ochrannou kopii katalogu se nepodařilo ověřit. Katalog zůstal beze změny.",
         _ => "Katalog se nepodařilo otevřít. Ověřte dostupnost dat a případné použití katalogu jinou instancí."
     };
 
@@ -540,19 +626,22 @@ internal sealed class ExplorerWorkspace : UserControl
         _settingsWarning.Visible = message is not null;
     }
 
-    private void ShowNotice(string? message, bool error = false, bool retry = false)
+    private void ShowNotice(string? message, bool error = false, bool retry = false, bool cancel = false)
     {
         _noticeError = error;
         _noticeRetry = retry;
         _status.Text = message;
         _status.ForeColor = error ? _colors.Error : _colors.Muted;
         _retry.Visible = retry;
+        _cancelOpen.Visible = cancel;
+        _cancelOpen.Enabled = cancel && _opening is { IsCancellationRequested: false };
         _notice.Visible = message is not null;
         FitNotice();
     }
 
     private void FitNotice() => _status.MaximumSize = new(Math.Max(1, _notice.Width - _notice.Padding.Horizontal -
-        (_noticeRetry ? _retry.Width + _retry.Margin.Horizontal : 0)), 0);
+        (_noticeRetry ? _retry.Width + _retry.Margin.Horizontal : 0) -
+        (_cancelOpen.Visible ? _cancelOpen.Width + _cancelOpen.Margin.Horizontal : 0)), 0);
 
     public void ApplyTheme(HubTheme theme)
     {
@@ -566,6 +655,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _contextBar.BackColor = _colors.Panel;
         _contextText.ForeColor = _colors.Text;
         ExplorerUi.Theme(_contextClear, dark);
+        ExplorerUi.Theme(_cancelOpen, dark);
         _retry.Accent = dark ? _identity.Accent : _identity.LightInk;
         _retry.ForeColor = dark ? Color.Black : Color.White;
         _retry.Invalidate();
@@ -590,7 +680,9 @@ internal sealed class ExplorerWorkspace : UserControl
     {
         _page.Visible = false;
         _contextBar.Visible = false;
-        _sidebar.Enabled = false;
+        // Only the commands are disabled; the module title stays legible.
+        foreach (var button in _buttons) button.Enabled = false;
+        _resetLayout.Enabled = false;
         ShowSettingsWarning(null);
         ShowNotice(ClosedForRestore);
         return StopAsync();
@@ -601,6 +693,7 @@ internal sealed class ExplorerWorkspace : UserControl
         if (_saveDelay.Enabled) FlushSettings();
         _stopping = true;
         _poll.Stop();
+        _openClock.Stop();
         Task cancellation = _lifetime.CancelAsync();
         Task reads = _operations.DrainReadsAsync();
         Task viewer = _viewer.StopAsync();
@@ -630,6 +723,7 @@ internal sealed class ExplorerWorkspace : UserControl
         {
             _poll.Dispose();
             _saveDelay.Dispose();
+            _openClock.Dispose();
             _lifetime.Dispose();
         }
         base.Dispose(disposing);

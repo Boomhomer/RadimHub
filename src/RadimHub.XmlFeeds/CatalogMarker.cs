@@ -114,11 +114,14 @@ public sealed partial class FeedCatalog
 
     /// <summary>
     /// Migrates v14 to v15 under the writer gate: in one write transaction it verifies the source, writes and verifies a
-    /// protective copy of the committed v14 state, creates the marker and commits. Any failure before the commit rolls
-    /// the catalog back to the untouched v14 and removes the copy. Returns the path of the kept copy.
+    /// protective copy of the committed v14 state, creates the marker, verifies what the migration created and commits. Any
+    /// failure or cancellation before the commit rolls the catalog back to the untouched v14 and removes the copy.
+    /// Cancellation interrupts the read-only checks of the source and of the copy and is honoured between the steps; the
+    /// copy itself runs to its end. Returns the path of the kept copy.
     /// </summary>
-    private string? Upgrade(Session s, CatalogUpgrade upgrade)
+    private string? Upgrade(Session s, CatalogUpgrade upgrade, Action<CatalogOpenPhase>? phase, CancellationToken cancellation)
     {
+        phase?.Invoke(CatalogOpenPhase.CheckingSource);
         using var writer = upgrade.EnterWriter() ?? throw new InvalidOperationException("CatalogWriterGate");
         s.Begin();
         CatalogCopyResult? copy = null;
@@ -128,8 +131,13 @@ public sealed partial class FeedCatalog
             long version = Inspect(s, inTransaction: true);
             if (version == MarkerSchema)
             {
-                Check(s);
-                ForeignKeys(s);
+                // Migrated meanwhile by another open: only verified.
+                using (s.InterruptOn(cancellation))
+                {
+                    Check(s);
+                    ForeignKeys(s);
+                }
+                cancellation.ThrowIfCancellationRequested();
                 s.Commit();
                 return null;
             }
@@ -137,28 +145,67 @@ public sealed partial class FeedCatalog
             // The copy reads the committed state through a second connection while this transaction holds the write
             // lock; only WAL lets that reader proceed and guarantees nobody commits in between.
             if (!Equals(s.One("PRAGMA journal_mode"), "wal")) throw new IOException("WalUnavailable");
-            Check(s);
-            ForeignKeys(s);
-            copy = CatalogCopy.Create(s, DatabasePath, upgrade.RecoveryDirectory, upgrade.FreeSpace,
-                upgrade.CopyWritten is { } written ? (stage, path) => { if (stage == CatalogCopyStage.Written) written(path); } : null);
+            using (s.InterruptOn(cancellation))
+            {
+                // The full check of the source in this transaction; nothing can commit until this transaction ends.
+                Check(s);
+                ForeignKeys(s);
+                cancellation.ThrowIfCancellationRequested();
+                phase?.Invoke(CatalogOpenPhase.Copying);
+                copy = CatalogCopy.Create(s, DatabasePath, upgrade.RecoveryDirectory, upgrade.FreeSpace, (stage, path) =>
+                {
+                    if (stage != CatalogCopyStage.Written) return;
+                    upgrade.CopyWritten?.Invoke(path);
+                    cancellation.ThrowIfCancellationRequested();
+                    phase?.Invoke(CatalogOpenPhase.VerifyingCopy);
+                }, cancellation);
+            }
+            cancellation.ThrowIfCancellationRequested();
+            phase?.Invoke(CatalogOpenPhase.Migrating);
             upgrade.Step?.Invoke(CatalogUpgradeStep.Copied);
+            cancellation.ThrowIfCancellationRequested();
             CreateMarker(s);
             upgrade.Step?.Invoke(CatalogUpgradeStep.Migrated);
-            Check(s);
-            ForeignKeys(s);
-            if (ReadMarker(s) is not { Sequence: 1, Operation: null }) throw new InvalidDataException("DamagedCatalog");
+            phase?.Invoke(CatalogOpenPhase.VerifyingMigration);
+            using (s.InterruptOn(cancellation)) VerifyMigration(s);
+            // The last point where cancelling leaves v14.
+            cancellation.ThrowIfCancellationRequested();
             committing = true;
             s.Commit();
         }
-        catch
+        catch (Exception error)
         {
             s.Abort();
             // A failed COMMIT may still have reached the disk, so the copy is kept unless the commit was never attempted.
             if (copy != null && !committing) CatalogCopy.Discard(copy.Path);
+            // An interrupted check proves nothing about the catalog or the copy: it is reported as cancelled.
+            if (error is not OperationCanceledException && !committing && cancellation.IsCancellationRequested)
+                throw new OperationCanceledException("CatalogOpenCancelled", error, cancellation);
             throw;
         }
         upgrade.Step?.Invoke(CatalogUpgradeStep.Committed);
         return copy!.Path;
+    }
+
+    /// <summary>
+    /// Final check of the migration (SPB-07D.4.7 N2), in its transaction before the commit. The whole source passed
+    /// quick_check and foreign_key_check in this transaction, which holds the write lock, and the protective copy of that
+    /// state passed integrity_check. The migration changed only the schema table, the four new tables and the header, so
+    /// the check covers exactly those: the structure of the schema table and of each new table, their foreign keys, their
+    /// exact definitions without indexes or triggers, the single marker row and the schema version.
+    /// </summary>
+    internal static void VerifyMigration(Session s)
+    {
+        if (!Equals(s.One("PRAGMA quick_check(sqlite_schema)"), "ok")) throw new InvalidDataException("DamagedCatalog");
+        foreach (var (name, _) in MarkerSchemaTables)
+        {
+            if (!Equals(s.One($"PRAGMA quick_check({name})"), "ok") || s.One($"PRAGMA foreign_key_check({name})") != null)
+                throw new InvalidDataException("DamagedCatalog");
+        }
+        if (!Equals(s.One("PRAGMA user_version"), MarkerSchema) || ReadMarker(s) is not { Sequence: 1, Operation: null } ||
+            s.One("SELECT 1 FROM RestoreSuspensions UNION ALL SELECT 1 FROM GenerationProtections UNION ALL " +
+                "SELECT 1 FROM GenerationProtectedSnapshots LIMIT 1") is not null)
+            throw new InvalidDataException("DamagedCatalog");
     }
 
     /// <summary>

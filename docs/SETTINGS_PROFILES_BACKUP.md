@@ -2452,6 +2452,84 @@ Audit stavu na `1197c88`. Produkční Shell dál nepoužívá `HubComponents`, `
 - **Známé nesouvisející selhání.** `--xml-feed-explorer-f1` skončila 2/5. Stejné tři kroky se stejnými hláškami selhaly i na sestavení `1197c88` bez změn D5 (`reg-d52-f1-baseline-1197c88.log`). Sada očekává text „Připravovaná funkce“ u sekce Mapování, která už je implementovaná, a dřívější rozměry navigace. Kroky otevírání bez blokování Shellu a ukončení během retence prošly.
 - Logy jsou v `artifacts/spb-07d5/`.
 
+##### Implementace D5.3
+
+[Katalog](../src/RadimHub.XmlFeeds/Catalog.cs) · [Migrace](../src/RadimHub.XmlFeeds/CatalogMarker.cs) · [Kopie](../src/RadimHub.XmlFeeds/CatalogCopy.cs) · [Plánovač](../src/RadimHub.XmlFeeds/UpdateScheduler.cs) · [Pracovní plocha](../src/Modules/XmlFeedExplorer/ExplorerWorkspace.cs) · [Modul](../src/Modules/XmlFeedExplorer/XmlFeedExplorerModule.cs) · [Testy knihovny](../tests/RadimHub.XmlFeeds.Tests/CatalogMarkerChecks.cs) · [Testy modulu](../tests/RadimHub.Tests/XmlModuleOpenTests.cs)
+
+- **Skutečné fáze otevírání.** Katalog hlásí začátek každého kroku: ověření, příprava nového katalogu, pět kroků převodu v14→v15, dokončení přerušené práce a údržba historie po jednotlivých feedech. Modul ukazuje název kroku, u převodu jeho pořadí („krok 2 z 5: vytváření ochranné kopie“) a od 2 s uplynulý čas. Procenta ani odhad zbývající doby neukazuje, protože doba převodu závisí hlavně na náhodném čtení disku (D4.7: 146–681 s na 2,4 GB). Text převodu říká, že může trvat několik minut a že původní katalog zůstává do dokončení beze změny.
+- **Zrušení.** Tlačítko „Zrušit otevírání“ v oznámení. Ukončení aplikace a vypuštění před obnovou používají stejnou cestu.
+  - Čtecí kontroly se přeruší okamžitě přes `sqlite3_interrupt`. Jde o `quick_check` a `foreign_key_check` při ověřovacím otevření, kontrolu zdroje a ověření ochranné kopie. Přerušená kontrola se hlásí jako zrušení, nikdy jako poškozený katalog.
+  - Zápis kopie (`BackupDatabase`) a zápis značky se nepřerušují. Zrušení se projeví v nejbližším bezpečném bodě mezi kroky.
+  - Posledním bezpečným bodem je konec závěrečné kontroly. Zrušení před ním vrátí transakci a smaže kopii, katalog tedy zůstane bajtově beze změny ve v14. Po commitu se převod už nevrací. Zrušení v pozdějším kroku pak ponechá platný katalog v15.
+  - Zrušená úloha otevření skončí v `TaskService` stavem Zrušeno, ne chybou. Modul nabídne „Zkusit znovu“.
+- **Volitelná migrace pod bránou.** Nový konstruktor `XmlFeedExplorerModule(enterWriter, migrationDirectory)` při otevření převede katalog v14 na v15 pod bránou zapisovatelů. Ochranná kopie vznikne v předaném adresáři, v produkci to bude `Recovery/catalog-migration`. Odmítnutá brána se oznámí srozumitelně („Převod katalogu nemohl začít…“) a katalog zůstane ve v14. Hlášky mají i nedostatek místa a neověřitelná kopie. Produkční Shell dál používá bezparametrický konstruktor a katalog zůstává ve v14. Zapojení patří do SPB-07E spolu s předáním brány.
+- **Zúžení závěrečné kontroly (N2).**
+  - **Co zůstává beze změny:**
+    - úplná kontrola zdroje (`quick_check` a `foreign_key_check` celé DB) v zápisové transakci migrace;
+    - úplné ověření kopie (SHA-256 před a po, `integrity_check`, cizí klíče, identita a obsahová projekce).
+  - **Co se zúžilo:** závěrečná kontrola po vytvoření značky. Místo `quick_check` a `foreign_key_check` celé DB ověřuje jen to, co migrace změnila:
+    - strukturu `sqlite_schema` a čtyř nových tabulek (`quick_check(tabulka)`);
+    - jejich cizí klíče;
+    - přesné definice bez indexů a triggerů;
+    - jediný řádek značky `(1, null)`;
+    - prázdný stav obnovy;
+    - `user_version` 15.
+  - **Proč je to bezpečné:** transakce drží zámek zápisu od úplné kontroly zdroje až do commitu, takže mezi kontrolou zdroje a commitem nemůže nic jiného zapsat. Ostatní stránky DB se tedy od úplné kontroly nezměnily.
+  - **Co zúžení neodhalí:** chybu hardwaru na nezměněné stránce, která vznikne během těch několika minut. Takovou chybu najde nejbližší ověřovací otevření.
+- **Uzavřený stav (oprava D5.2 z vizuální kontroly).** Při uzavření kvůli obnově se nově vypnou jen navigační položky a tlačítko výchozího rozložení. Předtím se vypínal celý postranní panel a titulek modulu byl v tmavém motivu téměř nečitelný.
+
+##### Ověření D5.3
+
+Výsledky jsou nově naměřené na sestavení D5.3.
+
+- **Build.** Release sestavení `RadimHub.Tests`, `RadimHub.XmlFeeds.Tests` a jejich závislostí do `artifacts/spb-07d5/build` v uzamčeném režimu prošlo bez chyb a varování.
+- **Knihovna, `RadimHub.XmlFeeds.Tests d42` 16/16** se starším vydáním. Tři kroky jsou nové:
+  - **kroky a zrušení:** migrace hlásí pět kroků v pořadí. Zrušení v každém z nich skončí `OperationCanceledException` s v14, nezměněnými bajty i obsahem, uvolněnou branou a prázdným adresářem kopií. Nezrušená migrace má jednu kopii a v15. `UpdateScheduler.OpenAsync` hlásí ověření, dokončení práce a údržbu feedu 1 a 2 ze 2. Předem zrušené ověřovací otevření nic nezapíše;
+  - **přerušení:** běžící dotaz se přeruší do 10 s a relace zůstane použitelná. Ověřovací otevření katalogu se 240 MB přítěže trvá 541 ms. Zrušené ve třetině skončí zrušením nejpozději za 187 ms, bez hlášení poškození a beze změny bajtů. Migrace zrušená během kontroly zdroje nechá v14 bez kopie (5/5);
+  - **N2:** zúžená kontrola projde čerstvou migrací. Odmítne řádek stavu obnovy, ochranu bez generace, použitou značku, index na nové tabulce i poškozenou stránku nové tabulky.
+- **Mutační kontroly.**
+  - Bez `sqlite3_interrupt` selhal krok přerušení hláškou „endless read was not interrupted“.
+  - Bez přerušení jen v ověřovacím otevření trvalo zrušené ověření 577 ms z 592 ms („no verification was interrupted while its checks ran“).
+  - Zdrojový kód se po obou mutacích obnovil.
+- **Modul, `--settings-xml-lifecycle` 10/10.** Kroky D5.2 6/6 jsou regrese po změně uzavřeného stavu. Kroky D5.3 4/4 běží ve skutečném Shellu nad katalogem v14:
+  - **kroky a zrušení:** migrace běží mimo UI vlákno a drží bránu. UI odpoví do 1 s a navigace funguje. Oznámení ukazuje „krok 4 z 5: úprava katalogu“ a uplynulý čas. Po „Zrušit otevírání“ se ukáže rušení a tlačítko se vypne. Krok se dokončí a vrátí, katalog zůstane ve v14 se stejným obsahem a bez kopie. Úloha skončí stavem Zrušeno a „Zkusit znovu“ převede katalog na v15 s jednou kopií;
+  - **zmrazení během migrace:** vypuštění čeká na běžící krok, který nejde přerušit. Pak migraci zruší v bezpečném bodě (v14, bez kopie, volná brána). Nová instance po uvolnění zmrazení převede katalog na v15;
+  - **odmítnutá brána:** hláška „Převod katalogu nemohl začít…“, v14 beze změny. Po uvolnění brány převede „Zkusit znovu“ katalog na v15;
+  - **geometrie a kontrast:** 112 rozvržení oznámení:
+    - sedm stavů: ověření, krok převodu, údržba, rušení, zrušeno, odmítnutá brána a uzavření kvůli obnově;
+    - logické měřítko 100, 125, 150 a 200 %, oba motivy, běžné a minimální okno.
+
+    Text se nikde neořízne, tlačítka se vejdou a nepřekrývají text. Kontrast tlumeného, chybového i běžného textu na panelu oznámení je v obou motivech alespoň 4,5:1. Uzavřený stav po skutečném zmrazení má vypnuté příkazy a zapnutý postranní panel.
+- **Vizuální kontrola.**
+  - **Snímky:** v obou motivech v `artifacts/spb-07d5/screenshots/` (krok převodu, rušení, zrušeno, odmítnutá brána, údržba, minimální okno a uzavření kvůli obnově). Snímky jsem prohlédl.
+  - **Nalezené a opravené chyby:**
+    - zrušené otevření ukazovalo ve stavovém řádku Shellu „Chyba úlohy … The operation was canceled.“, teď ukazuje „Zrušeno“;
+    - v uzavřeném stavu z D5.2 byl titulek modulu v tmavém motivu téměř nečitelný.
+  - **Omezení:**
+    - měřítko je logické (škálované ovládací prvky a písma), skutečný přechod DPI monitoru se neověřoval;
+    - snímky `notice-*` ze zkoušky geometrie mají tlačítko zrušení vypnuté, protože stav se vkládá bez běžícího otevření. Zapnuté tlačítko je na snímku `open-migration-step`;
+    - bílý vodorovný posuvník tabulky „Nedávné výsledky“ v tmavém motivu je dřívější stav mimo D5.
+- **Měření N2 na katalogu 2,4 GB** (`--settings-xml-qualification --migration-n2`, místní HDD, logy `d53-n2-migration-*.log`). Dva čerstvě naplněné katalogy (2 424 336 384 a 2 424 520 704 bajtů):
+
+  | Měření | Běh 1 | Běh 2 |
+  |---|---|---|
+  | Celá migrace | 243 s | 107 s |
+  | Kontrola zdroje | 160 s | 16 s |
+  | Záloha do kopie | 43 s | 55 s |
+  | Ověření kopie | 39 s | 36 s |
+  | Zúžená závěrečná kontrola a commit | 0,3 s | 0,1 s |
+
+  Úplná závěrečná kontrola, kterou N2 odstranila, trvala v D4.7 ve stejném kroku 10,6 s, 46 s a 564 s. Ve druhém běhu se změřila znovu hned po migraci, s mezipamětí vytlačenou kopií: `quick_check` 741 s a `foreign_key_check` 4,6 s. Zúžená kontrola samotná trvala pod 1 ms. Kvalifikační katalog se po měření smazal.
+
+  První běh skončil chybou testu. Kontrola výsledku přes čtení celé historie překročila limit čtení zálohy (`XmlBackupReadDeadline`). Migrace sama prošla, test nově ověřuje `user_version`.
+- **Regrese dotčených konzumentů** (změna ověřovacího otevření, kopie a startu plánovače):
+  - `d441` 6/6;
+  - `e1` 3/3 (plánovač);
+  - `--settings-xml-catalog-apply` 9/9;
+  - `--settings-xml-catalog-rollback` 8/8 (kopie obnovy);
+  - `--settings-xml-export` 12/12.
+- **Neprovedeno.** Knihovna `RadimHub.Restore`, `RecoveryLifecycle` ani Shell se v D5.3 nezměnily, jejich sady jsem neopakoval. Úplná regresní sada patří do SPB-08.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -2512,8 +2590,15 @@ Audit stavu na `1197c88`. Produkční Shell dál nepoužívá `HubComponents`, `
 - **D5 je rozpracovaná.** Zadání, kontrola nezbytnosti a rozdělení D5.1–D5.5 jsou v části „Schválené zadání SPB-07D.5“.
   - **Hotovo:**
     - D5.1: záznam review D4, zadání a kontrola nezbytnosti. Cílené ověření knihovny obnovy po review: `RadimHub.Restore.Tests` 31/31;
-    - D5.2: zmrazení, vypuštění, vyřazení a nové otevření modulu, čekání `RecoveryLifecycle` na vypuštění a oprava čtení snímku s otevřeným modulem. Ověření v části „Ověření D5.2“.
-  - **Zbývá:** D5.3–D5.5.
+    - D5.2: zmrazení, vypuštění, vyřazení a nové otevření modulu, čekání `RecoveryLifecycle` na vypuštění a oprava čtení snímku s otevřeným modulem. Ověření v části „Ověření D5.2“. Povinná vizuální kontrola uzavřeného stavu proběhla v D5.3;
+    - D5.3: skutečné fáze otevírání a převodu, zrušení s přerušením čtecích kontrol, volitelná migrace pod bránou, zúžení závěrečné kontroly (N2) a oprava čitelnosti uzavřeného stavu. Ověření v části „Ověření D5.3“.
+  - **Zbývá:** D5.4 (registrace v `HubComponents` a náhled sekcí kandidáta) a D5.5 (rozbor přerušovaného selhání přemapovaných cest, uzamčený build celého řešení, předání).
+  - **Omezení D5.3 pro SPB-07E a SPB-08:**
+    - migrace drží globální bránu zapisovatelů po celou dobu převodu, na 2,4 GB až minuty. Ostatní zapisovatelé, kteří nečekají, mezitím selžou. Omezené čekání patří do SPB-07E;
+    - zápis kopie nejde přerušit;
+    - skutečný přechod DPI monitoru se neověřoval;
+    - produkční Shell migraci zatím nespouští.
+  - **Na jiném počítači** je potřeba nové sestavení, `artifacts/` se nepřenáší.
   - **Známé nesouvisející selhání:** 3 kroky zastaralé sady `--xml-feed-explorer-f1`, shodně na `1197c88`.
 - **Ověření D4.3.** Release build celého řešení `RadimHub.slnx` v uzamčeném režimu prošel bez chyb a varování. Výsledky jsou nově naměřené.
   - `RadimHub.Tests --settings-xml-restore` prošel 62/62. Z toho je devět nových testů D4.3 nad skutečným katalogem v15, kterému `Local` doplní historii, síťovou důvěru zdroje a místní potvrzení revize, a nad skutečným workspace:

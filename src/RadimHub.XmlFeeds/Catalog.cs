@@ -28,6 +28,13 @@ internal sealed class Session : IDisposable
         for (int i = 0; i < args.Length; i++) c.Parameters.AddWithValue("$p" + i, args[i] ?? DBNull.Value);
         return c;
     }
+    /// <summary>
+    /// Lets <paramref name="cancellation"/> interrupt the statement this session runs (sqlite3_interrupt) until the returned
+    /// registration is disposed, which must happen before the session closes. Only for read-only checks: an interrupted
+    /// statement fails and the caller's transaction is then rolled back by its owner.
+    /// </summary>
+    internal CancellationTokenRegistration InterruptOn(CancellationToken cancellation) =>
+        cancellation.Register(static connection => SQLitePCL.raw.sqlite3_interrupt(((SqliteConnection)connection!).Handle), Db);
     internal object? One(string sql, params object?[] args) { using var c = Command(sql,args); return c.ExecuteScalar(); }
     internal void Exec(string sql, params object?[] args) { using var c = Command(sql,args); c.ExecuteNonQuery(); }
     internal List<string> Strings(string sql, params object?[] args)
@@ -113,6 +120,15 @@ internal sealed record Validator(string Hash, string Endpoint, string? Tag, Date
 public sealed record CatalogOpenTimings(TimeSpan Paths,TimeSpan Open,TimeSpan ConnectionSettings,TimeSpan Schema,
     TimeSpan QuickCheck,TimeSpan ForeignKeyCheck,TimeSpan CommitAndWal);
 
+/// <summary>
+/// A step of opening the catalog, reported when it starts (SPB-07D.5.3). The five steps of the v14 to v15 migration go
+/// from <see cref="CheckingSource"/> to <see cref="VerifyingMigration"/>; before its commit the catalog is unchanged.
+/// </summary>
+internal enum CatalogOpenPhase { Verifying, Initializing, CheckingSource, Copying, VerifyingCopy, Migrating, VerifyingMigration, Recovering, Maintaining }
+
+/// <summary>The current step of opening; <see cref="Total"/> counts the feeds of <see cref="CatalogOpenPhase.Maintaining"/>.</summary>
+internal readonly record struct CatalogOpenProgress(CatalogOpenPhase Phase, int Done = 0, int Total = 0);
+
 public sealed partial class FeedCatalog
 {
     internal readonly string Root;
@@ -130,9 +146,14 @@ public sealed partial class FeedCatalog
     /// <paramref name="upgrade"/> the catalog stays at v14 (SPB-07D.4.2: v15 is not activated in a release); with it a v14
     /// catalog migrates to v15 under the writer gate after a verified protective copy, and a new catalog starts at v15.
     /// With <paramref name="verifyOnly"/> a catalog that needs any initialization is refused instead of written.
+    /// <paramref name="phase"/> learns each step as it starts. <paramref name="cancellation"/> interrupts the read-only
+    /// checks and is honoured between steps; once the migration commits, the open is no longer cancelled by it, and a
+    /// cancelled open leaves the catalog as it was.
     /// </summary>
-    internal FeedCatalog(string dataDirectory,CatalogUpgrade? upgrade,bool verifyOnly=false)
+    internal FeedCatalog(string dataDirectory,CatalogUpgrade? upgrade,bool verifyOnly=false,Action<CatalogOpenPhase>? phase=null,
+        CancellationToken cancellation=default)
     {
+        cancellation.ThrowIfCancellationRequested();
         var watch=Stopwatch.StartNew();
         TimeSpan Lap() {var value=watch.Elapsed;watch.Restart();return value;}
         if (!Path.IsPathFullyQualified(dataDirectory)) throw new ArgumentException("Absolute data root required");
@@ -154,6 +175,7 @@ public sealed partial class FeedCatalog
         {
             // Writing initialization of a new or older catalog (unchanged up to v14): gate, then the SQLite transaction.
             if (verifyOnly) throw new InvalidDataException("CatalogMigrationRequired");
+            phase?.Invoke(CatalogOpenPhase.Initializing);
             using (upgrade?.EnterWriter())
             {
                 s.Begin();
@@ -186,20 +208,40 @@ public sealed partial class FeedCatalog
         if (upgrade!=null && version==LegacySchema)
         {
             if (verifyOnly) throw new InvalidDataException("CatalogMigrationRequired");
-            ProtectiveCopy=Upgrade(s,upgrade);
+            ProtectiveCopy=Upgrade(s,upgrade,phase,cancellation);
             schema=Lap();
         }
         else if (!initialized)
         {
-            // Verification-only open: a deferred transaction never takes the write lock and writes nothing.
+            // Verification-only open: a deferred transaction never takes the write lock and writes nothing. Cancelling
+            // interrupts the checks, which only read.
+            phase?.Invoke(CatalogOpenPhase.Verifying);
             s.Begin(write:false);
-            Inspect(s,inTransaction:true);
-            schema=Lap();
-            Check(s);
-            quick=Lap();
-            ForeignKeys(s);
-            foreignKeys=Lap();
-            s.Commit();
+            try
+            {
+                Inspect(s,inTransaction:true);
+                schema=Lap();
+                using (s.InterruptOn(cancellation))
+                {
+                    Check(s);
+                    quick=Lap();
+                    ForeignKeys(s);
+                    foreignKeys=Lap();
+                }
+                cancellation.ThrowIfCancellationRequested();
+                s.Commit();
+            }
+            catch (Exception error) when (error is not OperationCanceledException && cancellation.IsCancellationRequested)
+            {
+                // An interrupted check proves nothing about the catalog: it is reported as cancelled, never as damaged.
+                s.Abort();
+                throw new OperationCanceledException("CatalogOpenCancelled",error,cancellation);
+            }
+            catch
+            {
+                s.Abort();
+                throw;
+            }
         }
         if (!Equals(s.One("PRAGMA journal_mode"),"wal"))
         {

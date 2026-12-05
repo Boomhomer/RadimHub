@@ -29,6 +29,16 @@ internal static class CatalogMarkerChecks
         }
     }
     private sealed class Lease(Action release) : IDisposable { public void Dispose() => release(); }
+    /// <summary>Reports synchronously on the reporting thread, in order.</summary>
+    private sealed class Steps(Action<CatalogOpenProgress> report) : IProgress<CatalogOpenProgress>
+    {
+        public void Report(CatalogOpenProgress value) { lock (this) report(value); }
+    }
+    private static bool Throws<T>(Action action) where T : Exception
+    {
+        try { action(); return false; }
+        catch (T) { return true; }
+    }
 
     private static string Db(string root) => Path.Combine(root, "library", "feed.db");
     private static SqliteConnection Raw(string path, bool foreignKeys = true, int timeout = 30)
@@ -348,6 +358,158 @@ internal static class CatalogMarkerChecks
             using (var raw = Raw(Db(root))) Scalar(raw, "PRAGMA user_version=13");
             That(Failure(() => FeedCatalog.Verify(root)) == "CatalogMigrationRequired", "older schema");
             using (var raw = Raw(Db(root))) Scalar(raw, "PRAGMA user_version=14");
+        });
+
+        await Step("SPB-07D.5.3 the migration reports its five steps and a cancellation at each step leaves v14 without a copy", async () =>
+        {
+            var legacy = new FeedCatalog(Path.Combine(dir, "phases"));
+            string root = legacy.Root, recovery = Path.Combine(dir, "recovery-phases");
+            await Populate(legacy, dir, worker);
+            string content = Content(Db(root)), state = Bytes(root);
+            CatalogOpenPhase[] steps = [CatalogOpenPhase.CheckingSource, CatalogOpenPhase.Copying, CatalogOpenPhase.VerifyingCopy,
+                CatalogOpenPhase.Migrating, CatalogOpenPhase.VerifyingMigration];
+            foreach (var stop in steps)
+            {
+                var gate = new Gate();
+                using var cancel = new CancellationTokenSource();
+                var seen = new List<CatalogOpenPhase>();
+                bool cancelled = false;
+                try
+                {
+                    _ = new FeedCatalog(root, new CatalogUpgrade(gate.Enter, recovery),
+                        phase: step => { seen.Add(step); if (step == stop) cancel.Cancel(); }, cancellation: cancel.Token);
+                }
+                catch (OperationCanceledException error) when (error.CancellationToken == cancel.Token) { cancelled = true; }
+                That(cancelled, "a cancelled migration completed at " + stop);
+                That(seen.SequenceEqual(steps.TakeWhile(step => step != stop).Append(stop)), "steps " + string.Join(",", seen));
+                That(Version(root) == 14 && Content(Db(root)) == content && gate.Held == 0 &&
+                    (!Directory.Exists(recovery) || Directory.GetFiles(recovery).Length == 0), "cancelled at " + stop);
+                That(Bytes(root) == state, "a cancelled migration changed the catalog at " + stop);
+            }
+            var all = new List<CatalogOpenPhase>();
+            var migrated = new FeedCatalog(root, new CatalogUpgrade(new Gate().Enter, recovery), phase: all.Add);
+            That(all.SequenceEqual(steps) && Version(root) == 15 && Content(Db(root)) == content && Copies(recovery).Length == 1,
+                "uncancelled migration " + string.Join(",", all));
+            _ = migrated;
+            SqliteConnection.ClearAllPools();
+            var opened = new List<CatalogOpenProgress>();
+            var scheduler = await UpdateScheduler.OpenAsync(root, worker, null, new Steps(opened.Add), CancellationToken.None);
+            await scheduler.StopAsync();
+            That(opened.SequenceEqual([new(CatalogOpenPhase.Verifying), new(CatalogOpenPhase.Recovering),
+                new(CatalogOpenPhase.Maintaining, 0, 2), new(CatalogOpenPhase.Maintaining, 1, 2)]), "open steps " + string.Join(",", opened));
+            using var before = new CancellationTokenSource();
+            before.Cancel();
+            string verified = Bytes(root);
+            That(Throws<OperationCanceledException>(() => _ = new FeedCatalog(root, null, cancellation: before.Token)) &&
+                Bytes(root) == verified, "a cancelled verification open");
+        });
+
+        await Step("SPB-07D.5.3 cancelling interrupts a running read-only check and reports it as cancelled, never as damage", () =>
+        {
+            using (var s = new Session(new SqliteConnectionStringBuilder { DataSource = ":memory:", Pooling = false }.ToString()))
+            {
+                using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+                var clock = Stopwatch.StartNew();
+                bool interrupted = false;
+                using (s.InterruptOn(cancel.Token))
+                {
+                    // Bounded (minutes without an interrupt), so a missing interrupt fails instead of hanging.
+                    try { s.One("WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<2000000000) SELECT count(*) FROM c"); }
+                    catch (SqliteException error) when (error.SqliteErrorCode == 9) { interrupted = true; }
+                }
+                That(interrupted && clock.Elapsed < TimeSpan.FromSeconds(10), "endless read was not interrupted");
+                That(Equals(s.One("SELECT 1"), 1L), "the session is unusable after the interrupt");
+            }
+            // A catalog whose checks take long enough to be cancelled while they run.
+            var legacy = new FeedCatalog(Path.Combine(dir, "interrupt"));
+            string root = legacy.Root, recovery = Path.Combine(dir, "recovery-interrupt");
+            SqliteConnection.ClearAllPools();
+            using (var raw = Raw(Db(root)))
+                Scalar(raw, "CREATE TABLE Ballast(b BLOB); WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<60000) " +
+                    "INSERT INTO Ballast SELECT randomblob(4000) FROM c");
+            string state = Bytes(root);
+            // The shorter of two uninterrupted verification opens.
+            var full = TimeSpan.MaxValue;
+            for (int run = 0; run < 2; run++)
+            {
+                var clock2 = Stopwatch.StartNew();
+                _ = new FeedCatalog(root);
+                full = clock2.Elapsed < full ? clock2.Elapsed : full;
+            }
+            SqliteConnection.ClearAllPools();
+            int verification = 0, migration = 0;
+            var fastest = TimeSpan.MaxValue;
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                var delay = TimeSpan.FromTicks(full.Ticks / 3);
+                using (var cancel = new CancellationTokenSource(delay))
+                {
+                    var clock3 = Stopwatch.StartNew();
+                    try { _ = new FeedCatalog(root, null, cancellation: cancel.Token); }
+                    catch (OperationCanceledException)
+                    {
+                        verification++;
+                        fastest = clock3.Elapsed < fastest ? clock3.Elapsed : fastest;
+                    }
+                }
+                using (var cancel = new CancellationTokenSource())
+                {
+                    try
+                    {
+                        _ = new FeedCatalog(root, new CatalogUpgrade(new Gate().Enter, recovery),
+                            phase: step => { if (step == CatalogOpenPhase.CheckingSource) cancel.CancelAfter(delay); }, cancellation: cancel.Token);
+                        throw new InvalidOperationException("The migration finished before its cancellation.");
+                    }
+                    catch (OperationCanceledException) { migration++; }
+                }
+                That(Version(root) == 14 && Bytes(root) == state && Copies(recovery).Length == 0, "a cancelled check changed the catalog");
+            }
+            Console.WriteLine(FormattableString.Invariant(
+                $"  full verification {full.TotalMilliseconds:0} ms; cancelled verifications {verification}/5 (fastest {fastest.TotalMilliseconds:0} ms), migrations {migration}/5"));
+            // Cancelled at a third of the checks: an interrupted check ends well before an uninterrupted one would.
+            That(verification > 0 && fastest < full * 0.6, "no verification was interrupted while its checks ran");
+        });
+
+        await Step("SPB-07D.5.3 N2: the final check of the migration covers the schema table, the new tables, their rows and the version", () =>
+        {
+            var legacy = new FeedCatalog(Path.Combine(dir, "narrowed"));
+            legacy.SaveGroup(new(Guid.NewGuid(), "Zúžená kontrola"));
+            string root = legacy.Root;
+            _ = new FeedCatalog(root, new CatalogUpgrade(new Gate().Enter, Path.Combine(dir, "recovery-narrowed")));
+            SqliteConnection.ClearAllPools();
+            string Verify()
+            {
+                SqliteConnection.ClearAllPools();
+                using var s = new Session(new SqliteConnectionStringBuilder { DataSource = Db(root), Pooling = false, ForeignKeys = true }.ToString());
+                s.Begin(write: false);
+                try { FeedCatalog.VerifyMigration(s); return "ok"; }
+                catch (InvalidDataException error) { return error.Message; }
+                catch (SqliteException error) { return "Sqlite" + error.SqliteErrorCode; }
+                finally { s.Abort(); }
+            }
+            That(Verify() == "ok", "a fresh migration fails its final check");
+            void Refused(string change, string undo, string what)
+            {
+                using (var raw = Raw(Db(root), foreignKeys: false)) Scalar(raw, change);
+                That(Verify() == "DamagedCatalog", what + " passed the final check");
+                using (var raw = Raw(Db(root), foreignKeys: false)) Scalar(raw, undo);
+                That(Verify() == "ok", what + " was not undone");
+            }
+            Refused($"INSERT INTO RestoreSuspensions VALUES('FeedEvidence','{Guid.NewGuid()}','{Guid.NewGuid():N}')",
+                "DELETE FROM RestoreSuspensions", "a restore state row");
+            Refused($"INSERT INTO GenerationProtections VALUES('{Guid.NewGuid()}','Source','{Guid.NewGuid():N}')",
+                "DELETE FROM GenerationProtections", "a protection without its generation");
+            Refused("UPDATE CatalogMarker SET sequence=2", "UPDATE CatalogMarker SET sequence=1", "a used marker");
+            Refused("CREATE INDEX Extra ON RestoreSuspensions(item)", "DROP INDEX Extra", "an index on a new table");
+            long page = (long)Scalar(Db(root), "PRAGMA page_size")!;
+            long tree = (long)Scalar(Db(root), "SELECT rootpage FROM sqlite_schema WHERE name='GenerationProtectedSnapshots'")!;
+            SqliteConnection.ClearAllPools();
+            using (var file = new FileStream(Db(root), FileMode.Open, FileAccess.Write))
+            {
+                file.Position = (tree - 1) * page;
+                file.Write(Enumerable.Repeat((byte)0x5A, (int)page).ToArray());
+            }
+            That(Verify() is "DamagedCatalog" or "Sqlite11", "a damaged page of a new table passed the final check");
         });
 
         await Step("Audit: every catalog transaction uses the common commit and every pin write is excluded", Audit);

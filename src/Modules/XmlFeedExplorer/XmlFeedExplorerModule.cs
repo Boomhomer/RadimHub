@@ -1,10 +1,12 @@
 using RadimHub.Contracts;
+using RadimHub.XmlFeeds;
 
 namespace RadimHub.Modules.XmlFeedExplorer;
 
 public sealed class XmlFeedExplorerModule : IModule, IModuleActivationSource
 {
     internal const string Id = "XmlFeedExplorer";
+    private readonly Func<CatalogUpgrade>? _upgrade;
     private ModuleContext? _context;
     private ExplorerWorkspace? _screen;
     private XmlRestoreFreeze? _freeze;
@@ -18,6 +20,31 @@ public sealed class XmlFeedExplorerModule : IModule, IModuleActivationSource
         ComponentVersion.Of(typeof(XmlFeedExplorerModule)), ModuleApi.Version);
     public UserControl Screen => _screen ?? throw new InvalidOperationException("Modul není inicializován.");
 
+    /// <summary>The module of the released Shell: the catalog stays at schema v14 and nothing migrates.</summary>
+    public XmlFeedExplorerModule() { }
+
+    /// <summary>
+    /// The module that migrates a v14 catalog to v15 when it opens (SPB-07D.5.3): under the host's writer gate
+    /// <paramref name="enterWriter"/>, after a verified protective copy in <paramref name="migrationDirectory"/>
+    /// (Recovery/catalog-migration of the host). The open shows the steps of the migration and can be cancelled before
+    /// its commit, which leaves v14 unchanged.
+    /// </summary>
+    public XmlFeedExplorerModule(Func<IDisposable> enterWriter, string migrationDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(enterWriter);
+        _ = new CatalogUpgrade(enterWriter, migrationDirectory);
+        // A refused gate (another writer, a restore) is reported as such; the catalog stays unchanged.
+        IDisposable Enter()
+        {
+            try { return enterWriter(); }
+            catch (IOException error) { throw new IOException("CatalogWriterGate", error); }
+        }
+        _upgrade = () => new CatalogUpgrade(Enter, migrationDirectory);
+    }
+
+    /// <summary>Tests: the migration with its hooks.</summary>
+    internal XmlFeedExplorerModule(Func<CatalogUpgrade> upgrade) => _upgrade = upgrade ?? throw new ArgumentNullException(nameof(upgrade));
+
     /// <summary>Asks the Shell to show the module again when a reopened instance replaced the screen it was showing.</summary>
     public event EventHandler? ActivationRequested;
 
@@ -26,7 +53,7 @@ public sealed class XmlFeedExplorerModule : IModule, IModuleActivationSource
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_screen is not null) return;
         _context = context;
-        _screen = new ExplorerWorkspace(context);
+        _screen = new ExplorerWorkspace(context, _upgrade);
         _screen.ApplyTheme(_theme);
         // Opened while a restore holds the module: the instance never opens the catalog and stays closed.
         if (_freeze is not null) _ = _screen.CloseForRestoreAsync();
@@ -70,7 +97,7 @@ public sealed class XmlFeedExplorerModule : IModule, IModuleActivationSource
         _freeze = null;
         if (_disposed || _shutdown is not null || _context is null || _screen is not { } old) return;
         bool shown = old.Visible && old.Parent is not null;
-        var screen = new ExplorerWorkspace(_context);
+        var screen = new ExplorerWorkspace(_context, _upgrade);
         screen.ApplyTheme(_theme);
         _screen = screen;
         old.Dispose();

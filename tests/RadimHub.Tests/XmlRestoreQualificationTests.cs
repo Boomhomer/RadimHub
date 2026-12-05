@@ -42,6 +42,12 @@ internal static partial class XmlRestorePlanTests
         int reuse = Array.IndexOf(args, "--reuse");
         int probe = Array.IndexOf(args, "--migration-probe");
         int real = Array.IndexOf(args, "--migration-real");
+        if (args.Contains("--migration-n2"))
+        {
+            run("SPB-07D.5.3 N2 migration of a large catalog with the narrowed final check",
+                () => MigrationNarrowed(records, acquisitions, feeds, blob));
+            return;
+        }
         if (real >= 0)
         {
             run("SPB-07D.4.7 real migration of a settled v14 catalog with a purged file cache",
@@ -193,6 +199,70 @@ internal static partial class XmlRestorePlanTests
         string copy = catalog.ProtectiveCopy ?? throw new InvalidOperationException("The migration kept no protective copy.");
         Console.WriteLine(FormattableString.Invariant(
             $"CAPACITY migration copyBytes={new FileInfo(copy).Length} required={CatalogCopy.Required(new FileInfo(database).Length)}"));
+    }
+
+    /// <summary>
+    /// SPB-07D.5.3 N2: the production migration of a freshly filled large v14 catalog with the time of each step, then for
+    /// reference the full quick_check and foreign_key_check the final step ran before N2, on the migrated catalog.
+    /// </summary>
+    private static void MigrationNarrowed(int records, int acquisitions, int feeds, int blob)
+    {
+        string runRoot = Path.GetFullPath(Path.Combine("artifacts/spb-07d5/qualification", Guid.NewGuid().ToString("N")));
+        Directory.CreateDirectory(runRoot);
+        string temp = Directory.CreateDirectory(Path.Combine(runRoot, "sqlite-temp")).FullName;
+        Environment.SetEnvironmentVariable("TMP", temp);
+        Environment.SetEnvironmentVariable("TEMP", temp);
+        ReportEnvironment();
+        try
+        {
+            var env = new Env(Directory.CreateDirectory(Path.Combine(runRoot, "build")).FullName);
+            Seed(env.Source);
+            var catalog = new FeedCatalog(env.Source);
+            var plan = QualificationPlan();
+            var owned = new List<(Guid Feed, Guid[] Revisions)>();
+            for (int n = 1; n <= feeds; n++) owned.Add(AddQualificationFeed(catalog, n, plan));
+            SqliteConnection.ClearAllPools();
+            env.Install();
+            var watch = Stopwatch.StartNew();
+            FillQualificationCatalog(CatalogFile(env.Target), owned, records, acquisitions, blob);
+            SqliteConnection.ClearAllPools();
+            Console.WriteLine(FormattableString.Invariant(
+                $"FIXTURE large v14 dbBytes={new FileInfo(CatalogFile(env.Target)).Length} ms={watch.ElapsedMilliseconds}"));
+            var gate = new RestoreGate(env.Gate);
+            var clock = Stopwatch.StartNew();
+            var steps = new List<string>();
+            void Lap(string step) => steps.Add(FormattableString.Invariant($"{step}@{clock.ElapsedMilliseconds}"));
+            var migrated = new FeedCatalog(env.Target, new CatalogUpgrade(() => { Lap("gate"); return gate.EnterWriter(); },
+                Path.Combine(env.Root, "catalog-recovery"))
+            {
+                CopyWritten = _ => Lap("copyWritten"),
+                Step = step => Lap(step.ToString())
+            }, phase: step => Lap("phase:" + step));
+            Lap("opened");
+            Console.WriteLine(FormattableString.Invariant($"MEASURE migration v14->v15 with the narrowed final check ms={clock.ElapsedMilliseconds}"));
+            Console.WriteLine("MIGRATION " + string.Join(" ", steps));
+            Assert(migrated.ProtectiveCopy is not null, "The migration kept no protective copy.");
+            SqliteConnection.ClearAllPools();
+            using var s = new Session(new SqliteConnectionStringBuilder
+                { DataSource = CatalogFile(env.Target), ForeignKeys = true, Pooling = false }.ToString());
+            s.Begin(write: false);
+            Assert(Equals(s.One("PRAGMA user_version"), 15L), "The migration did not reach v15.");
+            var reference = Stopwatch.StartNew();
+            Assert(Equals(s.One("PRAGMA quick_check"), "ok"), "quick_check");
+            long quick = reference.ElapsedMilliseconds;
+            Assert(s.One("PRAGMA foreign_key_check") is null, "foreign_key_check");
+            Console.WriteLine(FormattableString.Invariant(
+                $"REFERENCE full final check removed by N2 quick_check ms={quick} foreign_key_check ms={reference.ElapsedMilliseconds - quick}"));
+            var narrowed = Stopwatch.StartNew();
+            FeedCatalog.VerifyMigration(s);
+            Console.WriteLine(FormattableString.Invariant($"REFERENCE narrowed final check alone ms={narrowed.ElapsedMilliseconds}"));
+            s.Abort();
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(runRoot, recursive: true);
+        }
     }
 
     /// <summary>A kept run (<c>--keep</c>) with its migrated template and incoming backup; its scenarios are measured again.</summary>

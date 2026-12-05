@@ -337,8 +337,13 @@ internal static partial class XmlRestorePlanTests
         private readonly Func<IRestoreTarget, IRestoreTarget> _catalog, _workspace;
 
         internal LifecycleHost(Env env, Func<IRestoreTarget, IRestoreTarget>? catalog = null, Func<IRestoreTarget, IRestoreTarget>? workspace = null)
+            : this(env, null, catalog, workspace) { }
+
+        internal LifecycleHost(Env env, XmlFeedExplorerModule? module, Func<IRestoreTarget, IRestoreTarget>? catalog = null,
+            Func<IRestoreTarget, IRestoreTarget>? workspace = null)
         {
             Env = env;
+            Module = module ?? new();
             _catalog = catalog ?? (target => target);
             _workspace = workspace ?? (target => target);
             var paths = new HubPaths(env.Hub);
@@ -356,7 +361,7 @@ internal static partial class XmlRestorePlanTests
 
         internal Env Env { get; }
         internal TaskService Tasks { get; } = new();
-        internal XmlFeedExplorerModule Module { get; } = new();
+        internal XmlFeedExplorerModule Module { get; }
         internal MainForm Shell { get; }
         internal IRestoreEditors Editors { get; }
 

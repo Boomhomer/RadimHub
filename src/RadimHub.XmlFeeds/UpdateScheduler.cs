@@ -64,7 +64,17 @@ public sealed class UpdateScheduler : IAsyncDisposable
         consumer=Task.Run(Consume);
         clock=Task.Run(Schedule);
     }
-    public static Task<UpdateScheduler> OpenAsync(string root,WorkerClient worker,CancellationToken cancellation=default)=>Task.Run(async ()=>{
+    public static Task<UpdateScheduler> OpenAsync(string root,WorkerClient worker,CancellationToken cancellation=default)=>
+        OpenAsync(root,worker,null,null,cancellation);
+
+    /// <summary>
+    /// Opens the catalog and its scheduler off the calling thread. With <paramref name="upgrade"/> a v14 catalog migrates to
+    /// v15 first (SPB-07D.5.3). <paramref name="progress"/> learns each step as it starts. Cancellation is honoured between
+    /// the steps and interrupts the read-only checks; a cancelled open releases its locks and leaves the catalog as the last
+    /// completed step left it.
+    /// </summary>
+    internal static Task<UpdateScheduler> OpenAsync(string root,WorkerClient worker,CatalogUpgrade? upgrade,
+        IProgress<CatalogOpenProgress>? progress,CancellationToken cancellation)=>Task.Run(async ()=>{
         cancellation.ThrowIfCancellationRequested();
         if(!Path.IsPathFullyQualified(root) || Paths.Network(root) || new DriveInfo(Path.GetPathRoot(root)!).DriveType!=DriveType.Fixed)
             throw new IOException("LocalFixedVolumeRequired");
@@ -77,13 +87,21 @@ public sealed class UpdateScheduler : IAsyncDisposable
             path=Path.Combine(Paths.DirectoryUnder(root,"library"),"feed.db");
             Paths.CheckLinks(path);
             db=new(path,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.ReadWrite);
-            var catalog=new FeedCatalog(root);
+            var catalog=new FeedCatalog(root,upgrade,phase:progress is null ? null : step=>progress.Report(new(step)),
+                cancellation:cancellation);
+            cancellation.ThrowIfCancellationRequested();
+            progress?.Report(new(CatalogOpenPhase.Recovering));
             var acquirer=new FeedAcquirer(catalog,worker);
             await acquirer.RecoverAsync(cancellation);
             catalog.RecoverIndex(cancellation);
             catalog.RecoverUpdates();
-            foreach(var feed in catalog.Select(all:true))
-                await catalog.MaintainAsync(feed,catalog.GetUpdatePolicy(feed).Retention??new(),acquirer,cancellation);
+            var feeds=catalog.Select(all:true).ToArray();
+            for(int i=0;i<feeds.Length;i++)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                progress?.Report(new(CatalogOpenPhase.Maintaining,i,feeds.Length));
+                await catalog.MaintainAsync(feeds[i],catalog.GetUpdatePolicy(feeds[i]).Retention??new(),acquirer,cancellation);
+            }
             cancellation.ThrowIfCancellationRequested();
             return new UpdateScheduler(catalog,worker,lease,db);
         }

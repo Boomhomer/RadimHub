@@ -60,7 +60,7 @@ internal static class CatalogCopy
     /// <paramref name="directory"/>. The copy must have the identity of the source; then the manifest marks it ready.
     /// </summary>
     internal static CatalogCopyResult Create(Session source, string sourcePath, string directory, Func<string, long> freeSpace,
-        Action<CatalogCopyStage, string>? hook = null)
+        Action<CatalogCopyStage, string>? hook = null, CancellationToken cancellation = default)
     {
         var identity = Identify(source);
         Paths.CheckLinks(directory);
@@ -70,7 +70,7 @@ internal static class CatalogCopy
         Write(sourcePath, path, freeSpace, hook);
         try
         {
-            var result = Inspect(path);
+            var result = InspectStandalone(path, wal: false, cancellation: cancellation);
             if (result.Identity != identity) throw new InvalidDataException("CatalogCopyInvalid");
             WriteManifest(result, "migration", null);
             return result;
@@ -136,7 +136,9 @@ internal static class CatalogCopy
     internal static CatalogCopyResult InspectForDetachment(string path) =>
         InspectStandalone(path, wal: true, requireNoOperationalData: true);
 
-    private static CatalogCopyResult InspectStandalone(string path, bool wal, bool requireNoOperationalData = false)
+    // Cancellation interrupts the read-only checks; the caller reports the resulting failure as cancelled.
+    private static CatalogCopyResult InspectStandalone(string path, bool wal, bool requireNoOperationalData = false,
+        CancellationToken cancellation = default)
     {
         try
         {
@@ -147,6 +149,7 @@ internal static class CatalogCopy
             {
                 DataSource = new Uri(path).AbsoluteUri + "?immutable=1", Mode = SqliteOpenMode.ReadOnly, ForeignKeys = true, Pooling = false
             }.ToString()))
+            using (copy.InterruptOn(cancellation))
             {
                 copy.Begin(write: false);
                 if (!Equals(copy.One("PRAGMA application_id"), (long)FeedCatalog.CatalogApplicationId) ||
