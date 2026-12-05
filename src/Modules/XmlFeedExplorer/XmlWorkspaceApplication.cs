@@ -1,13 +1,68 @@
 using RadimHub.Restore;
 using RadimHub.Storage;
+using RadimHub.XmlFeeds;
 
 namespace RadimHub.Modules.XmlFeedExplorer;
 
 internal enum XmlWorkspacePublishPoint { BeforePublish, AfterPublish }
+internal enum XmlFileRollbackPoint { BeforeWorkspace, AfterWorkspace, BeforeCatalogOpen, BeforeCatalogMove, AfterCatalogMove }
 
 /// <summary>Converts a confirmed workspace projection to the module's on-disk format.</summary>
 internal static class XmlWorkspaceApplication
 {
+    internal static void Rollback(string path, VerifiedRecoveryCopy? copy, RestoreRevision expected,
+        RestoreRevision original, Action<XmlFileRollbackPoint>? checkpoint)
+    {
+        var document = new DocumentFile(path);
+        byte[] live;
+        string identity;
+        using (var current = XmlFeedExplorerBackup.OpenExisting(path, FileShare.Read) ?? throw WorkspaceMismatch())
+        {
+            live = XmlFeedExplorerBackup.ReadBytes(current);
+            RequireRevision(live, expected);
+            identity = WorkJournal.Identity(current);
+        }
+
+        void CheckBeforeMutation()
+        {
+            checkpoint?.Invoke(XmlFileRollbackPoint.BeforeWorkspace);
+            LocalStoragePath.Require(path, ".write.lock");
+        }
+
+        if (original.Exists)
+        {
+            var bytes = copy?.ReadAllBytes() ?? throw new InvalidDataException("XmlRestoreWorkspaceCopyRequired");
+            RequireRevision(bytes, original);
+            try
+            {
+                document.Write(DocumentRevision.Of(live), bytes, () =>
+                {
+                    CheckBeforeMutation();
+                    using var current = XmlFeedExplorerBackup.OpenExisting(path, FileShare.Read) ?? throw WorkspaceMismatch();
+                    if (WorkJournal.Identity(current) != identity) throw WorkspaceMismatch();
+                });
+            }
+            catch (DocumentChangedException) { throw WorkspaceMismatch(); }
+        }
+        else
+        {
+            using var writer = document.AcquireWriter();
+            CheckBeforeMutation();
+            using var file = WorkJournal.Open(path, mutable: true, exclusive: true) ?? throw WorkspaceMismatch();
+            if (WorkJournal.Identity(file) != identity) throw WorkspaceMismatch();
+            RequireRevision(XmlFeedExplorerBackup.ReadBytes(file), expected);
+            WorkJournal.Delete(file);
+        }
+        checkpoint?.Invoke(XmlFileRollbackPoint.AfterWorkspace);
+    }
+
+    private static void RequireRevision(byte[]? bytes, RestoreRevision revision)
+    {
+        if (XmlRestoreRevisions.Workspace(bytes) != revision) throw WorkspaceMismatch();
+    }
+
+    private static RestoreEvidenceMismatchException WorkspaceMismatch() => new("XmlRestoreWorkspaceRevisionMismatch");
+
     internal static RestoreRevision Run(XmlRestorePlanner planner, byte[]? originalBytes, ReadOnlyMemory<byte> candidate,
         RestoreRevision original, RestoreRevision? expected, CancellationToken token, Action<XmlWorkspacePublishPoint>? checkpoint)
     {

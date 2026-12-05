@@ -70,6 +70,26 @@ public sealed class RestoreGate
         EnsurePrivateRoot(Root, create: false);
     }
 
+    /// <summary>Creates a new owner/SYSTEM-only file whose protection survives a same-volume rename.</summary>
+    public static FileStream CreatePrivateFile(string path)
+    {
+        LocalStoragePath.Require(path);
+        using var user = WindowsIdentity.GetCurrent();
+        SecurityIdentifier owner = user.User ?? throw new IOException("Chybí identita vlastníka obnovy.");
+        var security = new FileSecurity();
+        SetPrivateSecurity(security, owner, new(WellKnownSidType.LocalSystemSid, null), InheritanceFlags.None);
+        return new FileInfo(path).Create(FileMode.CreateNew, FileSystemRights.Write, FileShare.None, 4096, FileOptions.None, security);
+    }
+
+    private static void SetPrivateSecurity(FileSystemSecurity security, SecurityIdentifier owner, SecurityIdentifier system, InheritanceFlags inherit)
+    {
+        security.SetOwner(owner);
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.AddAccessRule(new FileSystemAccessRule(owner, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+        if (!system.Equals(owner))
+            security.AddAccessRule(new FileSystemAccessRule(system, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+    }
+
     internal static bool Exists(string path)
     {
         try
@@ -100,11 +120,7 @@ public sealed class RestoreGate
         {
             if (!create) throw new DirectoryNotFoundException("Chybí úložiště obnovy.");
             var security = new DirectorySecurity();
-            security.SetOwner(owner);
-            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-            security.AddAccessRule(new FileSystemAccessRule(owner, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
-            if (!system.Equals(owner))
-                security.AddAccessRule(new FileSystemAccessRule(system, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+            SetPrivateSecurity(security, owner, system, inherit);
             directory.Create(security);
         }
 

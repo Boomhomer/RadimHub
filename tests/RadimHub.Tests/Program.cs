@@ -33,6 +33,11 @@ internal static class Program
             XmlRestorePlanTests.CatalogRollbackChild(args[1], args[2]);
             return 2;
         }
+        if (args.Length == 3 && args[0] == "--xml-file-rollback-kill")
+        {
+            XmlRestorePlanTests.FileRollbackChild(args[1], args[2]);
+            return 2;
+        }
         if (args.Length == 3 && args[0] == "--xml-catalog-publish-kill")
         {
             XmlRestorePlanTests.CatalogPublishChild(args[1], args[2]);
@@ -240,6 +245,10 @@ internal static class Program
         else if (args.Contains("--settings-xml-catalog-rollback"))
         {
             XmlRestorePlanTests.RegisterCatalogRollback(Run);
+        }
+        else if (args.Contains("--settings-xml-file-rollback"))
+        {
+            XmlRestorePlanTests.RegisterFileRollback(Run);
         }
         else if (args.Contains("--settings-xml-catalog-publish"))
         {

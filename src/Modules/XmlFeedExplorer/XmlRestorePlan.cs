@@ -139,6 +139,7 @@ internal sealed class XmlRestorePlanner : IComponentRestorePlanner, IComponentRe
     internal string WorkspacePath => Path.Combine(_directory, "workspace.json");
     internal string StagingPath => Path.Combine(_directory, "staging");
     internal string CatalogRestoreStagingPath => Path.Combine(StagingPath, "catalog-restore");
+    internal string DetachedCatalogPath => Path.Combine(StagingPath, "catalog-detached");
 
     /// <summary>The local snapshot with both revisions, read by the export's read-only protocol.</summary>
     internal XmlRestoreSnapshot Read(CancellationToken token = default) => XmlFeedExplorerBackup.CaptureForRestore(_directory, token, _open);
@@ -602,6 +603,7 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
     internal Func<string, long>? CopyFreeSpace { get; set; }
     internal Action<XmlCatalogCommitPoint>? CommitCheckpoint { get; set; }
     internal Action<XmlCatalogCommitPoint>? RollbackCheckpoint { get; set; }
+    internal Action<XmlFileRollbackPoint>? FileRollbackCheckpoint { get; set; }
     internal Action<Session>? BeforeRollbackWrite { get; set; }
     internal Action<XmlCatalogPublishPoint>? PublishCheckpoint { get; set; }
     internal Action<XmlWorkspacePublishPoint>? WorkspaceCheckpoint { get; set; }
@@ -640,6 +642,14 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
         return AcquireCatalogCoordination();
     }
 
+    public IDisposable? AcquireApplyCoordination(ReadOnlyMemory<byte> candidate, RestoreRevision original)
+    {
+        if (!IsCatalog || original.Exists) return AcquireCoordination(original);
+        if (XmlRestorePlanDocument.ReadCatalog(candidate).Projection.Candidate is null) return null;
+        RequireLocation();
+        return AcquireCatalogCoordination();
+    }
+
     public IDisposable? AcquireRecoveryCoordination(RestoreRevision original, RestoreRevision expected)
     {
         if (!IsCatalog || !original.Exists && !expected.Exists) return null;
@@ -652,6 +662,10 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
         // InspectStandalone wraps SQLite failures and physical copy validation errors alike.
         if (error is InvalidDataException { Message: "CatalogCopyInvalid", InnerException: { } inner })
             error = inner;
+        if (error is IOException { InnerException: System.ComponentModel.Win32Exception win32 })
+            return win32.NativeErrorCode is 32 or 33 or 39 or 112 or 1224;
+        if (error is IOException && (error.HResult & 0xFFFF) is 32 or 33 or 39 or 112 or 1224)
+            return true;
         return error is Microsoft.Data.Sqlite.SqliteException sqlite &&
             (sqlite.SqliteErrorCode is 5 or 6 or 13 || sqlite.SqliteExtendedErrorCode == 1546);
     }
@@ -805,9 +819,18 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
 
     public void RestoreOriginal(VerifiedRecoveryCopy? copy, RestoreRevision expected, RestoreRevision original)
     {
-        if (!IsCatalog || !original.Exists) throw Pending();
-        if (copy is null) throw new InvalidDataException("XmlRestoreCatalogCopyRequired");
         RequireLocation();
+        if (!IsCatalog)
+        {
+            XmlWorkspaceApplication.Rollback(_planner.WorkspacePath, copy, expected, original, FileRollbackCheckpoint);
+            return;
+        }
+        if (!original.Exists)
+        {
+            XmlCatalogPublication.Detach(_planner.CatalogPath, _planner.DetachedCatalogPath, expected, FileRollbackCheckpoint);
+            return;
+        }
+        if (copy is null) throw new InvalidDataException("XmlRestoreCatalogCopyRequired");
         FeedCatalog.RollbackRestore(_planner.CatalogPath, copy.Path,
             live => RequireRollbackRevision(live, expected), restored => RequireRollbackRevision(restored, original), BeforeRollbackWrite,
             () => RollbackCheckpoint?.Invoke(XmlCatalogCommitPoint.BeforeCommit),
@@ -826,6 +849,17 @@ internal sealed class XmlRestoreTarget : IRestoreTarget, IRestoreCapacity
         {
             throw new RestoreEvidenceMismatchException("Řádky obnoveného katalogu neodpovídají ochranné kopii.");
         }
+    }
+
+    public void VerifyRollbackTarget(RestoreRevision expected, RestoreRevision original, Guid operationId)
+    {
+        if (IsCatalog && !original.Exists)
+            XmlCatalogPublication.VerifyDetachment(_planner.CatalogPath, _planner.DetachedCatalogPath, operationId, expected);
+    }
+
+    public void VerifyRestoredAbsence(RestoreRevision expected, Guid operationId)
+    {
+        if (IsCatalog) XmlCatalogPublication.VerifyDetached(_planner.DetachedCatalogPath, operationId, expected);
     }
 
     private static void RequireRollbackRevision(CatalogConfigurationSnapshot catalog, RestoreRevision revision)

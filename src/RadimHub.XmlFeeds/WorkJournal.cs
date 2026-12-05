@@ -77,16 +77,25 @@ internal sealed class WorkJournal(FeedCatalog catalog,string staging,string snap
     private void Mark(string stage,string issue) => catalog.Use(s=>
     { s.Exec("UPDATE WorkFiles SET issue=$p1 WHERE stage=$p0",stage,issue); return true; });
 
-    internal static FileStream? Open(string path,bool mutable=false)
+    internal static FileStream? Open(string path,bool mutable=false,bool exclusive=false)
     {
         Paths.CheckLinks(path);
         if (mutable)
         {
-            var handle = CreateFileW(path,0x80010000,FileShare.Read,0,FileMode.Open,0x00200000,0);
-            if (!handle.IsInvalid) return new FileStream(handle,FileAccess.Read);
+            var handle = CreateFileW(path,0x80010000,exclusive?FileShare.None:FileShare.Read,0,FileMode.Open,0x00200000,0);
+            if (!handle.IsInvalid)
+            {
+                try
+                {
+                    if (exclusive && (File.GetAttributes(handle) & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0)
+                        throw new InvalidDataException("InvalidWorkFile");
+                    return new FileStream(handle,FileAccess.Read);
+                }
+                catch { handle.Dispose(); throw; }
+            }
             int error = Marshal.GetLastWin32Error();
             handle.Dispose();
-            if (error == 2) return null;
+            if (error is 2 or 3) return null;
             throw new IOException("Cannot open work file",new Win32Exception(error));
         }
         try { return new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete); }

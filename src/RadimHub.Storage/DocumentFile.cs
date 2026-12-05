@@ -72,7 +72,8 @@ public sealed class DocumentFile(string path)
         return (Publish(candidate, expected), recovery);
     }
 
-    private FileStream AcquireWriter()
+    /// <summary>Excludes cooperating writers for a handle-based operation on this document.</summary>
+    public FileStream AcquireWriter()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
         // Keep the sidecar after closing the handle. Deleting it would race the next opener.

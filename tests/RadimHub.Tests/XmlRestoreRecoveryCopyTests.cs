@@ -513,7 +513,8 @@ internal static partial class XmlRestorePlanTests
             }
         };
         Assert(Thrown(() => emptyCoordinator.Apply(emptyPlan, emptyPlan.ConfirmationHash)).Message == Pending);
-        Assert(!Directory.Exists(empty.Hub) && Entries(empty).All(name => !name.StartsWith("staging-", StringComparison.Ordinal)),
+        // A planned first publication acquires the module's locks before the global gate.
+        Assert(empty.Files(empty.Target).Length == 0 && Entries(empty).All(name => !name.StartsWith("staging-", StringComparison.Ordinal)),
             "A missing store was created.");
     }
 

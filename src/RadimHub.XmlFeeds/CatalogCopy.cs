@@ -133,7 +133,10 @@ internal static class CatalogCopy
     /// <summary>Verifies a detached catalog ready for publication, including its persistent WAL-mode header.</summary>
     internal static CatalogCopyResult InspectPublication(string path) => InspectStandalone(path, wal: true);
 
-    private static CatalogCopyResult InspectStandalone(string path, bool wal)
+    internal static CatalogCopyResult InspectForDetachment(string path) =>
+        InspectStandalone(path, wal: true, requireNoOperationalData: true);
+
+    private static CatalogCopyResult InspectStandalone(string path, bool wal, bool requireNoOperationalData = false)
     {
         try
         {
@@ -151,6 +154,7 @@ internal static class CatalogCopy
                     copy.One("PRAGMA foreign_key_check") is not null)
                     throw new InvalidDataException("CatalogCopyInvalid");
                 identity = Identify(copy);
+                if (requireNoOperationalData) RequireFreshPublication(copy);
                 copy.Commit();
             }
             if (Fingerprint(path, wal) != (bytes, sha)) throw new InvalidDataException("CatalogCopyChanged");
@@ -160,6 +164,31 @@ internal static class CatalogCopy
         {
             throw new InvalidDataException("CatalogCopyInvalid", error);
         }
+    }
+
+    private static void RequireFreshPublication(Session session)
+    {
+        var configuration = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "CatalogMarker", "Feeds", "FeedGroups", "FeedGroupMembers", "FeedSources", "SemanticCategories",
+            "SemanticSchemaGroups", "SemanticSchemaFields", "SemanticSchemaOptions", "MappingProfiles",
+            "MappingRevisions", "MappingRecordKeys", "UpdatePolicies", "RestoreSuspensions"
+        };
+        var tables = session.Strings("""
+            SELECT name FROM pragma_table_list WHERE schema='main' AND name NOT GLOB 'sqlite_*'
+              AND (type IN ('table','virtual') OR (type='shadow' AND name NOT GLOB 'ValueFTS_*' AND name NOT GLOB 'ValueTrigram_*'))
+            """);
+        // The FTS virtual tables are checked directly. Their empty shadow tables contain engine metadata.
+        foreach (string table in tables)
+        {
+            // Only confirmed configuration and suspensions can be populated by a first publication.
+            if (!configuration.Contains(table) &&
+                session.One("SELECT 1 FROM main.\"" + table.Replace("\"", "\"\"") + "\" LIMIT 1") is not null)
+                throw new InvalidDataException("CatalogDetachmentOperationalData");
+        }
+        if (session.One("SELECT 1 FROM Feeds WHERE revision<>1 OR success IS NOT NULL OR snapshot IS NOT NULL " +
+            "OR attempt IS NOT NULL OR outcome IS NOT NULL LIMIT 1") is not null)
+            throw new InvalidDataException("CatalogDetachmentOperationalData");
     }
 
     /// <summary>Verifies a ready migration copy against its manifest: file name, size and SHA-256, then <see cref="Inspect"/>.</summary>

@@ -15,6 +15,100 @@ internal static class XmlCatalogPublication
     private const string Prefix = "restore-catalog-";
     private const string Extension = ".db";
 
+    internal static string DetachedPath(string directory, Guid operation) =>
+        Path.Combine(directory, $"detached-{operation:N}.db");
+
+    internal static void VerifyDetachment(string database, string directory, Guid operation, RestoreRevision expected)
+    {
+        if (ReadDetachable(database, expected).Catalog.Identity.Marker!.Operation != operation)
+            throw DetachmentMismatch();
+        CheckDestination(DetachedPath(directory, operation));
+    }
+
+    internal static void VerifyDetached(string directory, Guid operation, RestoreRevision expected)
+    {
+        string path = DetachedPath(directory, operation);
+        LocalStoragePath.Require(path, Sidecars);
+        CheckSidecars(path);
+        using var guard = XmlFeedExplorerBackup.OpenExisting(path, FileShare.Read) ?? throw DetachmentMismatch();
+        _ = new RestoreGate(directory);
+        if (RequireDetachable(path, expected).Identity.Marker!.Operation != operation)
+            throw DetachmentMismatch();
+        CheckSidecars(path);
+    }
+
+    internal static void Detach(string database, string directory, RestoreRevision expected, Action<XmlFileRollbackPoint>? checkpoint)
+    {
+        var (identity, verified) = ReadDetachable(database, expected);
+        Guid operation = verified.Identity.Marker!.Operation!.Value;
+
+        // The module staging and library share a fixed local volume. The native rename also refuses cross-volume moves.
+        _ = new RestoreGate(directory);
+        string destination = DetachedPath(directory, operation);
+        checkpoint?.Invoke(XmlFileRollbackPoint.BeforeCatalogOpen);
+        using (var file = WorkJournal.Open(database, mutable: true, exclusive: true) ?? throw DetachmentMismatch())
+        {
+            if (WorkJournal.Identity(file) != identity || file.Length != verified.Bytes ||
+                Convert.ToHexString(SHA256.HashData(file)) != verified.Sha256)
+                throw DetachmentMismatch();
+            checkpoint?.Invoke(XmlFileRollbackPoint.BeforeCatalogMove);
+            try { TransientFileSystem.Run(() => WorkJournal.MoveNew(file, destination), CheckLocations); }
+            catch (IOException) when (Exists(destination)) { throw DetachmentMismatch(); }
+        }
+        checkpoint?.Invoke(XmlFileRollbackPoint.AfterCatalogMove);
+
+        void CheckLocations()
+        {
+            LocalStoragePath.Require(database, Sidecars);
+            CheckSidecars(database);
+            CheckDestination(destination);
+        }
+    }
+
+    private static (string FileIdentity, CatalogCopyResult Catalog) ReadDetachable(string database, RestoreRevision expected)
+    {
+        if (Sidecars.Any(suffix => Exists(database + suffix)))
+        {
+            // A live SQLite reader can still be releasing WAL handles. Distinguish sharing failure
+            // from orphaned sidecars, which are evidence and must stay in place.
+            using var closed = WorkJournal.Open(database, mutable: true, exclusive: true) ?? throw DetachmentMismatch();
+            CheckSidecars(database);
+        }
+        using var guard = XmlFeedExplorerBackup.OpenExisting(database, FileShare.Read) ?? throw DetachmentMismatch();
+        return (WorkJournal.Identity(guard), RequireDetachable(database, expected));
+    } // Close all verification and SQLite handles before opening the rename handle.
+
+    private static void CheckDestination(string path)
+    {
+        LocalStoragePath.Require(path, Sidecars);
+        if (Exists(path)) throw DetachmentMismatch();
+        CheckSidecars(path);
+    }
+
+    private static CatalogCopyResult RequireDetachable(string database, RestoreRevision expected)
+    {
+        try
+        {
+            var verified = CatalogCopy.InspectForDetachment(database);
+            if (new RestoreRevision(true, XmlRestoreRevisions.Catalog(verified.Identity)) != expected ||
+                verified.Identity.Marker is not { Sequence: 2, Operation: not null })
+                throw DetachmentMismatch();
+            return verified;
+        }
+        catch (InvalidDataException error) when (error.InnerException is InvalidDataException { Message: "CatalogDetachmentOperationalData" })
+        {
+            throw new RestoreEvidenceMismatchException("XmlRestoreCatalogOperationalData");
+        }
+    }
+
+    private static void CheckSidecars(string path)
+    {
+        if (Sidecars.Any(suffix => Exists(path + suffix)))
+            throw new RestoreEvidenceMismatchException("XmlRestoreCatalogDetachmentSidecar");
+    }
+
+    private static RestoreEvidenceMismatchException DetachmentMismatch() => new("XmlRestoreCatalogDetachmentMismatch");
+
     internal static RestoreRevision Run(string database, string staging, ReadOnlyMemory<byte> bytes, Guid operation,
         RestoreRevision? expected, CancellationToken token, Action<XmlCatalogPublishPoint>? checkpoint = null)
     {
@@ -38,7 +132,7 @@ internal static class XmlCatalogPublication
         RequireAbsent(stage);
         Directory.CreateDirectory(staging);
         RequireAbsent(stage);
-        using (new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
+        using (RestoreGate.CreatePrivateFile(stage)) { }
 
         // Keep interrupted preparations with the operation ID used by the coordinator's journal. D4.6 can correlate them.
         var result = XmlCatalogApplication.Write(stage, candidate, missing, operation, expected, token);

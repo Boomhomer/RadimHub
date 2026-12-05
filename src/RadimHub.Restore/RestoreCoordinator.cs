@@ -104,7 +104,9 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
             {
                 token.ThrowIfCancellationRequested();
                 RequireTarget(step);
-                if (step.Target.AcquireCoordination(step.Preview.Original) is { } lease) coordination.Leases.Push(lease);
+                step.RequireCandidate();
+                if (step.Target.AcquireApplyCoordination(step.Preview.Candidate, step.Preview.Original) is { } lease)
+                    coordination.Leases.Push(lease);
             }
             return coordination;
         }
@@ -312,7 +314,13 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
                     var step = journal.Steps[i];
                     var target = Resolve(step);
                     undoRequired[i] = RequiresUndo(step, target);
-                    if (!undoRequired[i]) VerifyRestoredOriginal(target, copies[i], step.Original);
+                    if (undoRequired[i])
+                        ReadTarget(target, () =>
+                        {
+                            target.VerifyRollbackTarget(step.Target, step.Original, journal.OperationId);
+                            return true;
+                        });
+                    else VerifyRestoredOriginal(target, copies[i], step, journal.OperationId);
                 }
                 journal = journal with { State = JournalState.RollingBack };
                 Save(journal);
@@ -332,7 +340,7 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
                         At(RestorePoint.AfterUndo, i);
                         RequireOriginal(step);
                     }
-                    else if (undoRequired[i]) VerifyRestoredOriginal(target, copies[i], step.Original);
+                    else if (undoRequired[i]) VerifyRestoredOriginal(target, copies[i], step, journal.OperationId);
                     if (step.State != StepState.Reverted) SetStep(journal, i, StepState.Reverted);
                 }
                 foreach (var step in journal.Steps) RequireOriginal(step);
@@ -364,7 +372,8 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
             journal?.OperationId, cause is null ? error : new AggregateException(cause, error));
 
     private static bool IsRecoveryTransient(Exception error) => error is TransientRecoveryException ||
-        error is IOException && error.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021) or unchecked((int)0x800704C8);
+        error is IOException && error.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021) or
+            unchecked((int)0x80070027) or unchecked((int)0x80070070) or unchecked((int)0x800704C8);
 
     private sealed class TransientRecoveryException(Exception cause) : IOException("Úložiště obnovy je dočasně nedostupné.", cause);
 
@@ -455,12 +464,13 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
         throw new RestoreEvidenceMismatchException($"Živá revize nebo fáze úložiště {step.TargetId} neodpovídá žurnálu.");
     }
 
-    private static void VerifyRestoredOriginal(IRestoreTarget target, VerifiedRecoveryCopy? copy, RestoreRevision original)
+    private static void VerifyRestoredOriginal(IRestoreTarget target, VerifiedRecoveryCopy? copy, JournalStep step, Guid operationId)
     {
-        if (copy is null) return;
         ReadTarget(target, () =>
         {
-            target.VerifyRestoredOriginal(copy, original);
+            if (copy is not null) target.VerifyRestoredOriginal(copy, step.Original);
+            else if (!step.Original.Exists && step.Target.Exists && step.State == StepState.RollbackIntent)
+                target.VerifyRestoredAbsence(step.Target, operationId);
             return true;
         });
     }
