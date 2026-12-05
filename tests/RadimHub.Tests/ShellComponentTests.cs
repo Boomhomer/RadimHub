@@ -123,13 +123,15 @@ internal static class ShellComponentTests
     private static void GateBlocksWriters()
     {
         using var fixture = new Fixture();
-        var settings = new ShellSettingsStore(fixture.Target.ShellDirectory, fixture.Gate.EnterWriter);
+        // Writers share the gate (SPB-07E.2); a held exclusive phase refuses them after a short wait.
+        var writers = new RestoreGate(RecoveryStartup.LocalRoot(fixture.Target)) { WriterWait = TimeSpan.FromMilliseconds(200) };
+        var settings = new ShellSettingsStore(fixture.Target.ShellDirectory, writers.EnterWriter);
         settings.Load();
-        var schedule = new BackupScheduleStore(fixture.Target, fixture.Gate.EnterWriter);
+        var schedule = new BackupScheduleStore(fixture.Target, writers.EnterWriter);
         Check(settings.Save(new ShellSettings(), out _), "Unblocked settings save failed");
         var snapshot = schedule.SaveLocal(schedule.Load(), new SchedulePreferences());
         byte[] before = File.ReadAllBytes(Settings(fixture.Target));
-        using (fixture.Gate.EnterWriter())
+        using (fixture.Gate.EnterExclusive())
         {
             Check(!settings.Save(SourceSettings, out string? error) && error!.Contains("obnovou", StringComparison.Ordinal),
                 "Settings save must fail while the gate is held");

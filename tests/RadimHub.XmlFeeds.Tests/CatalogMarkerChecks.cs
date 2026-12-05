@@ -110,10 +110,13 @@ internal static class CatalogMarkerChecks
             var created = new FeedCatalog(Path.Combine(dir, "new15"), new CatalogUpgrade(gate.Enter, recovery));
             That(Version(created.Root) == 15 && Marker(created.Root) == new CatalogMarker(1, null) && created.ProtectiveCopy == null &&
                 Copies(recovery).Length == 0 && gate.Log.SequenceEqual(["enter", "exit"]) && gate.Held == 0, "new v15");
+            // SPB-07E.2: a writing transaction of the live catalog enters the same gate; reading and reopening do not.
             created.SaveGroup(new(Guid.NewGuid(), "G"));
+            That(gate.Log.SequenceEqual(["enter", "exit", "enter", "exit"]) && gate.Held == 0, "a write enters the gate: " + string.Join(",", gate.Log));
+            _ = created.LoadGroups();
             string bytes = Bytes(created.Root);
             var reopened = new FeedCatalog(created.Root);
-            That(Marker(created.Root) == new CatalogMarker(2, null) && Bytes(created.Root) == bytes && gate.Log.Count == 2, "reopen is read-only");
+            That(Marker(created.Root) == new CatalogMarker(2, null) && Bytes(created.Root) == bytes && gate.Log.Count == 4, "reopen is read-only");
             That(Failure(() => legacy.Use(Guid.NewGuid(), _ => true)) == "CatalogMarkerUnavailable" && Version(legacy.Root) == 14, "operation on v14");
             _ = reopened;
         });

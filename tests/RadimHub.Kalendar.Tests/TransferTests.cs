@@ -200,12 +200,13 @@ internal static class TransferTests
     {
         using var temp = new TempFolder();
         string directory = Path.Combine(temp.Root, "calendar");
-        var gate = new RestoreGate(Path.Combine(temp.Root, "Recovery"));
+        // Writers share the gate (SPB-07E.2); a held exclusive phase refuses them after a short wait.
+        var gate = new RestoreGate(Path.Combine(temp.Root, "Recovery")) { WriterWait = TimeSpan.FromMilliseconds(200) };
         var store = new CalendarStore(directory, gate.EnterWriter);
         Assert.True(store.Load().CanSave);
         Assert.True(store.Save(CalendarDocument.Create([Note(1, "Před obnovou")], 2), out _), "Unblocked save failed");
         byte[] before = File.ReadAllBytes(CalendarTransfer.FilePath(directory));
-        using (gate.EnterWriter())
+        using (gate.EnterExclusive())
         {
             Assert.True(!store.Save(CalendarDocument.Empty, out string? error) && error!.Contains("obnovou", StringComparison.Ordinal),
                 "Save must fail while the gate is held");

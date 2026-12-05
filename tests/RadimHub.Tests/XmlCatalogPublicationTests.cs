@@ -69,7 +69,7 @@ internal static partial class XmlRestorePlanTests
         var missing = RestoreRevision.Missing;
         var operation = Guid.NewGuid();
         var gate = new RestoreGate(env.Gate);
-        using (gate.EnterWriter())
+        using (gate.EnterExclusive())
         {
             var expected = target.ExpectedRevision(step.Preview.Candidate, missing, operation, CancellationToken.None);
             Assert(expected.Exists && expected == target.ExpectedRevision(step.Preview.Candidate, missing, operation, CancellationToken.None) &&

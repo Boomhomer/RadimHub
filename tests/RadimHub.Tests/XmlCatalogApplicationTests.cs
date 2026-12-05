@@ -262,7 +262,7 @@ internal static partial class XmlRestorePlanTests
         var target = CatalogTarget(env);
         var gate = new RestoreGate(env.Gate);
         using var coordination = target.AcquireCoordination(step.Preview.Original);
-        using var writer = gate.EnterWriter();
+        using var writer = gate.EnterExclusive();
         var origin = step.Preview.Original;
         var operation = Guid.NewGuid();
         var before = Snapshot(env.Target);

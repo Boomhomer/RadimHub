@@ -71,13 +71,18 @@ internal static partial class XmlRestorePlanTests
         Seed(env.Source);
         var backup = env.Export();
         var planner = env.Restore;
-        var gate = new RestoreGate(env.Gate);
+        var gate = new RestoreGate(env.Gate) { ExclusiveWait = TimeSpan.FromMilliseconds(300) };
         var coordinator = new RestoreCoordinator(gate, planner);
         var plan = env.Preview(backup, RestoreMode.Merge, planner: planner);
-        using (gate.EnterWriter())
+        // A writer of another flow keeps the validation out; the validating flow itself holds no lease (SPB-07E.2).
+        using (var held = new ManualResetEventSlim())
+        using (var release = new ManualResetEventSlim())
         {
+            var writer = Task.Run(() => { using (gate.EnterWriter()) { held.Set(); release.Wait(); } });
+            held.Wait();
             try { coordinator.Validate(plan, plan.ConfirmationHash); throw new InvalidOperationException("The gate was not required"); }
             catch (IOException) { }
+            finally { release.Set(); writer.Wait(); }
         }
         var files = env.Files(env.Gate);
         coordinator.Validate(plan, plan.ConfirmationHash);

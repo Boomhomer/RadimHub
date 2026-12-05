@@ -97,12 +97,20 @@ public sealed class RecoveryLifecycle
     /// <summary>Acquire before taking any store lock. Every participating writer must hold this through publication.</summary>
     public IDisposable EnterWriter()
     {
+        RequireWritable();
+        // The gate may wait a bounded time for an exclusive phase; never under the state lock. A restore that starts
+        // meanwhile is seen by the second check, and its exclusive entry waits for this lease to be released.
+        var lease = _gate.EnterWriter();
+        try { RequireWritable(); }
+        catch { lease.Dispose(); throw; }
+        return lease;
+    }
+
+    private void RequireWritable()
+    {
         lock (_state)
-        {
             if (!_started || _blocked || _operating || _restartRequired)
                 throw new IOException("Zápisy jsou zablokované stavem obnovy.");
-            return _gate.EnterWriter();
-        }
     }
 
     public async Task<RestoreResult> ApplyAsync(RestorePlan plan, string confirmedHash, IRestoreEditors editors,

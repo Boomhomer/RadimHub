@@ -62,7 +62,7 @@ internal sealed class ExplorerWorkspace : UserControl
         _context = context;
         _upgrade = upgrade;
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.Lifetime);
-        _settings = new(context.DataDirectory);
+        _settings = new(context.DataDirectory, upgrade is null ? null : () => upgrade().EnterWriter());
         _workLayout = new(SaveSettings);
         _saveDelay.Tick += (_, _) => FlushSettings();
         AutoScaleDimensions = new(96, 96);

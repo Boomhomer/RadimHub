@@ -74,7 +74,7 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
     private IDisposable EnterValidated(RestorePlan plan, string confirmedHash, CancellationToken token)
     {
         RequireConfirmation(plan, confirmedHash, token);
-        var lease = gate.EnterWriter();
+        var lease = gate.EnterExclusive();
         try
         {
             CheckOriginals(plan.Steps);
@@ -145,7 +145,7 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
                 }
             }
             At(RestorePoint.BeforeRecoveryGate, -1);
-            using var lease = gate.Acquire(waitForSharing: true);
+            using var lease = gate.EnterExclusive(waitForSharing: true);
             var current = ReadEvidence();
             if (!observed.Matches(current))
                 throw new RestoreEvidenceMismatchException("Evidence zotavení se změnila při získávání zámků.");

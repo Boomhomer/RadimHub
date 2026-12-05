@@ -34,7 +34,7 @@ public static class RecoveryArtifacts
 
     public static IReadOnlyList<RecoveryArtifact> Inspect(RestoreGate gate)
     {
-        using var lease = gate.Acquire();
+        using var lease = gate.EnterExclusive();
         bool pending = RestoreGate.Exists(gate.Pending) || RestoreGate.Exists(gate.Active);
         return Directory.EnumerateFileSystemEntries(gate.Root).Select(path =>
             new RecoveryArtifact(Path.GetFileName(path), Classify(path, pending))).ToArray();

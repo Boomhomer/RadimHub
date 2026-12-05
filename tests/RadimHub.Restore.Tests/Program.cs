@@ -53,6 +53,7 @@ internal static class Program
             ("Path conflicts identify the changed item in both orders", PathCollisionOrder),
             ("Resolving a path conflict preserves local paths", PathCollisionResolution),
             ("Per-volume capacity, staging cleanup and changed originals or copies (SPB-07D.4.3)", RecoveryCopies),
+            ("Writers share the gate, exclusive entries wait a bounded time and a flow never waits for itself (SPB-07E.2)", SharedGate),
             .. ComponentPlanningTests.Cases
         ];
         if (args.Length > 1)
@@ -390,14 +391,94 @@ internal static class Program
         var fixture = new Fixture(root);
         await fixture.Backup(first: [Item(A, "new")]);
         var plan = fixture.Preview(RestoreMode.Replace, ["First"]);
-        var competing = new RestoreGate(fixture.Gate.Root);
-        using (competing.EnterWriter()) Throws<IOException>(() => fixture.Apply(plan));
+        var competing = new RestoreGate(fixture.Gate.Root) { WriterWait = TimeSpan.FromMilliseconds(200) };
+        // A writer of another flow keeps the restore out until the exclusive wait ends.
+        using (var held = new ManualResetEventSlim())
+        using (var release = new ManualResetEventSlim())
+        {
+            var writer = Task.Run(() => { using (competing.EnterWriter()) { held.Set(); release.Wait(); } });
+            held.Wait();
+            Throws<IOException>(() => fixture.Apply(plan));
+            release.Set();
+            await writer;
+        }
+        // The flow that holds a writer lease cannot start a restore: it would wait for itself (SPB-07E.2).
+        using (competing.EnterWriter()) Throws<InvalidOperationException>(() => fixture.Apply(plan));
         fixture.Coordinator.Checkpoint = (point, _) =>
         {
             if (point == RestorePoint.BeforeApply) Throws<IOException>(() => competing.EnterWriter());
         };
         Equal(RestoreOutcome.Committed, fixture.Apply(plan).Outcome);
         using var lease = competing.EnterWriter();
+    }
+
+    private static async Task SharedGate(string root)
+    {
+        string path = Path.Combine(root, "private");
+        TimeSpan brief = TimeSpan.FromMilliseconds(300), ample = TimeSpan.FromSeconds(10);
+        var gate = new RestoreGate(path) { WriterWait = brief, ExclusiveWait = brief };
+        var other = new RestoreGate(path) { WriterWait = brief, ExclusiveWait = brief };
+        string lockFile = Path.Combine(path, "restore.lock");
+
+        // Writers of different components share one hold, also through separate gate instances over the same root.
+        using (gate.EnterWriter())
+        using (other.EnterWriter())
+            ThrowsFile(() => new FileStream(lockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose());
+        // The last writer releases the lock, so another process could take it.
+        new FileStream(lockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose();
+
+        // A nested entry of the same flow never waits; the flow cannot enter exclusively and so never waits for itself.
+        using (gate.EnterWriter())
+        {
+            Throws<InvalidOperationException>(() => gate.EnterExclusive());
+            using (gate.EnterWriter()) { }
+        }
+
+        // An exclusive entry waits for a writer of another flow, refuses after its limit and enters once the writer leaves.
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var writer = Task.Run(() => { using (other.EnterWriter()) { held.Set(); release.Wait(); } });
+        held.Wait();
+        var watch = Stopwatch.StartNew();
+        Throws<IOException>(() => gate.EnterExclusive());
+        Check(watch.Elapsed >= TimeSpan.FromMilliseconds(250));
+        var order = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var exclusive = Task.Run(() =>
+        {
+            using (new RestoreGate(path) { ExclusiveWait = ample }.EnterExclusive()) { order.Enqueue("exclusive"); Thread.Sleep(150); }
+        });
+        Thread.Sleep(150);
+        // A new writer lets the waiting exclusive entry go first.
+        var late = Task.Run(() => { using (new RestoreGate(path) { WriterWait = ample }.EnterWriter()) order.Enqueue("writer"); });
+        Thread.Sleep(150);
+        Check(!exclusive.IsCompleted && !late.IsCompleted && order.IsEmpty);
+        release.Set();
+        await writer;
+        await exclusive;
+        await late;
+        Check(order.SequenceEqual(["exclusive", "writer"]));
+
+        // During an exclusive phase writers wait their limit and refuse; one that arrives in time enters after it.
+        using (gate.EnterExclusive())
+        {
+            watch.Restart();
+            Throws<IOException>(() => other.EnterWriter());
+            Check(watch.Elapsed >= TimeSpan.FromMilliseconds(250));
+        }
+        var phase = gate.EnterExclusive();
+        var waiting = Task.Run(() => { using (new RestoreGate(path) { WriterWait = ample }.EnterWriter()) { } });
+        Thread.Sleep(150);
+        Check(!waiting.IsCompleted);
+        phase.Dispose();
+        await waiting;
+
+        // A lock held by another process refuses writers and exclusive entries alike.
+        using (new FileStream(lockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            ThrowsFile(() => gate.EnterWriter());
+            ThrowsFile(() => new RestoreGate(path) { ExclusiveWait = brief }.EnterExclusive());
+        }
+        using (gate.EnterWriter()) { }
     }
 
     private static async Task FileCrash(string root)
@@ -563,7 +644,7 @@ internal static class Program
             fixture.Db.CoordinateRecovery = () =>
             {
                 // Successful probe proves Recover has yet to take the gate.
-                using var freeGate = fixture.Gate.Acquire();
+                using var freeGate = fixture.Gate.EnterExclusive();
                 return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             };
             Guid replacement = Guid.Empty;
@@ -571,7 +652,7 @@ internal static class Program
             {
                 if (point != RestorePoint.BeforeRecoveryGate) return;
                 Throws<IOException>(() => new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose());
-                using var freeGate = fixture.Gate.Acquire();
+                using var freeGate = fixture.Gate.EnterExclusive();
                 var journal = RestoreJournal.Read(fixture.Gate.Pending);
                 replacement = newOperation ? Guid.NewGuid() : journal.OperationId;
                 (journal with { OperationId = replacement, State = JournalState.RollingBack }).Write(fixture.Gate.Pending);
@@ -846,7 +927,7 @@ internal static class Program
         public Fixture(string root)
         {
             Root = root;
-            Gate = new(Path.Combine(root, "private"));
+            Gate = new(Path.Combine(root, "private")) { ExclusiveWait = TimeSpan.FromMilliseconds(500) };
             First = new("First", "a-file", Path.Combine(root, "first.json"));
             Second = new("Second", "b-file", Path.Combine(root, "second.json"));
             Db = new("Db", "c-db", Path.Combine(root, "catalog.db"));

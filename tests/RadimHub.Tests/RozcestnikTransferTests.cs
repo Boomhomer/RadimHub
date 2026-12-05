@@ -430,17 +430,19 @@ internal static class RozcestnikTransferTests
     {
         using var fixture = new Fixture();
         fixture.SeedTarget();
-        var links = new LinkStore(fixture.TargetLinks, enterWriter: fixture.Gate.EnterWriter);
+        // Writers share the gate (SPB-07E.2); a held exclusive phase refuses them after a short wait.
+        var writers = new RestoreGate(fixture.Gate.Root) { WriterWait = TimeSpan.FromMilliseconds(200) };
+        var links = new LinkStore(fixture.TargetLinks, enterWriter: writers.EnterWriter);
         AppData data = links.LoadOrCreate().Data!;
-        var calendar = new CalendarStore(CalendarDirectory(fixture.Target), fixture.Gate.EnterWriter);
+        var calendar = new CalendarStore(CalendarDirectory(fixture.Target), writers.EnterWriter);
         var document = calendar.Load().Document;
-        var settings = new ShellSettingsStore(fixture.Target.ShellDirectory, fixture.Gate.EnterWriter);
+        var settings = new ShellSettingsStore(fixture.Target.ShellDirectory, writers.EnterWriter);
         settings.Load();
-        var schedule = new BackupScheduleStore(fixture.Target, fixture.Gate.EnterWriter);
+        var schedule = new BackupScheduleStore(fixture.Target, writers.EnterWriter);
         var snapshot = schedule.Load();
         var before = fixture.Snapshot();
         data.Settings.SortMode = LinkSortMode.GroupAscending;
-        using (fixture.Gate.EnterWriter())
+        using (fixture.Gate.EnterExclusive())
         {
             Check(!links.TrySave(data, out string? error) && error!.Contains("obnovou"), "Rozcestník write must be refused");
             Check(!calendar.Save(document, out _), "Kalendář write must be refused");

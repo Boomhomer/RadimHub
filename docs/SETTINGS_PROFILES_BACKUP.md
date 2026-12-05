@@ -2705,6 +2705,61 @@ Audit stavu na `aad8f69`.
 2. **Řízený restart (E4).** Doporučuji po `Committed` nabídnout „Restartovat RadimHub“: zavření bez ukládání a spuštění nové instance s parametrem, který počká na skončení staré a teprve pak převezme jedinou instanci. Alternativa je zavřít aplikaci a požádat uživatele o ruční spuštění.
 3. **Schválení XML (E5).** Otisk váže přesné bajty přenosné konfigurace, protože revize zahrnuje každý řetězec. Nové schválení proto vyžaduje každá změna zálohované konfigurace XML, ne změny historie, indexů ani stažených dat. Záznam schválení zůstává místní v adresáři Shellu, nezálohuje se a neobnovuje.
 
+**Schválená rozhodnutí k rozdělení (5. 12. 2026):** uživatel přijal všechna tři doporučení:
+
+1. sdílené pronájmy zapisovatelů v procesu a výhradní vstup jen pro koordinátor, s omezeným čekáním;
+2. automatický řízený restart s novou instancí až po skončení staré;
+3. schválení XML vázané na otisk celé zálohované konfigurace a uložené jen místně.
+
+Práce pokračuje bloky E2–E7 podle návrhu.
+
+##### Implementace E2
+
+[Brána](../src/RadimHub.Restore/RestoreGate.cs) · [Koordinátor](../src/RadimHub.Restore/RestoreCoordinator.cs) · [Životní cyklus](../src/RadimHub.Integration/RecoveryLifecycle.cs) · [Relace katalogu](../src/RadimHub.XmlFeeds/Catalog.cs) · [Workspace XML](../src/Modules/XmlFeedExplorer/ExplorerSettings.cs) · [Testy](../tests/RadimHub.Restore.Tests/Program.cs)
+
+- **Sdílené pronájmy.** `RestoreGate.EnterWriter` je sdílený pronájem. Všechny instance brány nad stejným kořenem v jednom procesu sdílejí jedno držení `restore.lock` a počítadlo zapisovatelů. První zapisovatel zámek otevře a ověří evidenci obnovy, poslední ho zavře. Každý vstup dál odmítne existující `pending` nebo `active`. Zapisovatelé různých komponent ani dlouhá migrace XML se tak navzájem neodmítají. Mezi procesy zůstává zámek výhradní: proces se starším EXE nebo cizí handle zámku odmítne zapisovatele i obnovu.
+- **Výhradní vstup.** Interní `EnterExclusive` používají `RestoreCoordinator` (`Apply`, `Validate`, `Recover`) a inventura `RecoveryArtifacts`. Výhradní vstup čeká nejvýš `ExclusiveWait` (výchozí hodnota je 30 s), než doběhnou sdílení zapisovatelé, a pak obnovu odmítne bez změny dat. Čekající výhradní vstup má přednost před novými zapisovateli, takže ho souvislý proud zápisů nevyhladoví.
+- **Omezené čekání zapisovatelů.** Zapisovatel, který přijde během výhradní fáze, čeká nejvýš `WriterWait` (výchozí hodnota je 5 s). Pak skončí `IOException` „Zápisy jsou dočasně zablokované obnovou dat.“. Během produkční obnovy odmítá zápisy dotčených i nedotčených komponent už `RecoveryLifecycle`, takže čekání na úrovni brány se týká krátkých výhradních fází (validace, inventura, startovní zotavení).
+- **Řídicí tok nečeká sám na sebe.** Tok, který drží pronájem zapisovatele, vstoupí znovu bez čekání. Výhradní vstup ze stejného toku okamžitě odmítne (`RestoreGateSelfWait`). Příznak držení se přenáší přes `AsyncLocal`. Za vnořený vstup se počítá jen tehdy, když nějaký zapisovatel bránu skutečně drží, protože podřízená úloha může příznak zdědit po rodiči, který už pronájem uvolnil.
+- **`RecoveryLifecycle.EnterWriter`** kontroluje stav před vstupem do brány i po něm. Omezené čekání tak nikdy neběží pod zámkem stavu. Obnova, která mezitím začne, uvidí pronájem a její výhradní vstup na něj počká.
+- **Zápisy XML pod bránou.**
+  - **Katalog:** každá zápisová transakce živého katalogu (`Session.Begin(write: true)`, tedy úpravy, pokusy, piny, dávky indexu a údržba) vstoupí do brány před zámkem SQLite a opustí ji při commitu, rollbacku nebo zavření relace. Katalog k tomu použije stejný vstup jako migrace (`CatalogUpgrade.EnterWriter`), žádná paralelní infrastruktura nevzniká.
+  - **Workspace:** uložení `workspace.json` vstoupí do brány před zámkem dokumentu. Odmítnutí vrátí srozumitelnou hlášku a původní soubor zůstane.
+  - **Výjimky:** čtecí transakce, relace koordinátoru, kopie a čtení zálohy bránu neberou. Katalog bez `CatalogUpgrade` (testy, nástroje) zůstává bez brány.
+- **Testy přizpůsobené sémantice.** Testy, které obsazenou bránu simulovaly vlastním `EnterWriter`, drží nově výhradní vstup a jejich zapisovatelé mají krátké `WriterWait`. Kontroly „žádný zapisovatel bránu nedrží“ používají výhradní vstup s nulovým čekáním. Modelování koordinátoru také používá výhradní vstup. Interní členy brány nově vidí i `RadimHub.Kalendar.Tests`.
+
+##### Ověření E2
+
+Výsledky jsou nově naměřené na sestavení E2.
+
+- **Build.** Uzamčený Release build celého řešení do `artifacts/spb-07e/build` prošel bez chyb a varování.
+- **`RadimHub.Restore.Tests` 33/33.** Sdílený kontrakt brány se změnil, proto běžela celá sada. Nový scénář `SharedGate` ověřuje:
+  - dva zapisovatelé přes různé instance brány drží jeden zámek a poslední ho uvolní;
+  - vnořený vstup stejného toku nečeká a výhradní vstup z tohoto toku okamžitě odmítne;
+  - výhradní vstup čeká na zapisovatele jiného toku, po limitu odmítne a po jeho odchodu vstoupí;
+  - čekající výhradní vstup má přednost před novým zapisovatelem;
+  - zapisovatel během výhradní fáze čeká svůj limit a odmítne. Zapisovatel, který přijde včas, vstoupí po jejím skončení;
+  - cizí handle zámku, tedy simulace druhého procesu, odmítne zapisovatele i výhradní vstup.
+
+  Scénář `Gate` nově drží zapisovatele v jiném toku a zvlášť ověřuje, že tok s pronájmem nemůže spustit obnovu.
+- **Mutační kontroly.** Bez kontroly vlastního toku selhal `SharedGate` (obnova čekala na vlastní pronájem). Bez pronájmu v `Session.Begin` selhala `d42` („a write enters the gate: enter,exit“). Zdroje se poté obnovily ze zálohy.
+- **Konzumenti brány a relací katalogu:**
+  - `RadimHub.Kalendar.Tests --restore` 11/11;
+  - `RadimHub.XmlFeeds.Tests d42` 16/16. Krok nového katalogu nově ověřuje, že zápis živého katalogu vstoupí do brány a čtení ani nové otevření ne;
+  - `RadimHub.XmlFeeds.Tests e1` prošla (plánovač);
+  - `--settings-shell` 6/6;
+  - `--settings-integration` 12/12;
+  - `--settings-rozcestnik` 14/14;
+  - `--settings-imageconverter` 34/34;
+  - `--settings-xml-lifecycle` 12/12. Během migrace výhradní vstup s nulovým čekáním odmítne a zapisovatel jiné komponenty projde;
+  - `--settings-xml-catalog-apply` 9/9, `catalog-rollback` 8/8, `catalog-publish` 6/6, `file-rollback` 12/12, `workspace-apply` 7/7;
+  - `--settings-xml-live-validation` 7/7;
+  - `--settings-xml-restore` 62/62;
+  - `--settings-xml-export` 12/12.
+
+  Čtyři testy napoprvé selhaly, protože spoléhaly na dřívější výhradní `EnterWriter`: Rozcestník, validace, otevření XML a `d42`. Upravené testy prošly.
+- **Neprovedeno.** E2 nemění UI, vizuální kontrola proto neproběhla. Produkční Shell bránu zatím nepředává, zapojení patří do E3.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -2763,9 +2818,11 @@ Audit stavu na `aad8f69`.
   - **Verze:** D4.7 nevydává žádnou komponentu. Oprava snímku je součástí nevydané obnovy XML v15 a produkční aktivace čeká na D5. Verze XML modulu a knihovny se posoudí s integrací RH-050.
   - **Doporučený další krok:** společné review D4, potom zadání D5.
 - **SPB-07E je rozpracovaná.** Zadání, kontrola nezbytnosti a návrh rozdělení E1–E7 jsou v části „Uzavření SPB-07D a schválené zadání SPB-07E“.
-  - **Hotovo:** E1, tedy záznam review D5, zadání, kontrola nezbytnosti a návrh rozdělení.
-  - **Čeká na uživatele:** odsouhlasení rozdělení a tří návrhů k rozhodnutí (sémantika brány, řízený restart, rozsah schválení XML).
-  - **Zbývá:** E2–E7. Kód se v E1 nezměnil, build ani testy neproběhly.
+  - **Hotovo:**
+    - E1: záznam review D5, zadání, kontrola nezbytnosti a rozdělení. Uživatel přijal všechna tři doporučená rozhodnutí;
+    - E2: sdílené pronájmy brány, výhradní vstup koordinátoru s omezeným čekáním a zápisy katalogu a workspace XML pod bránou. Ověření je v části „Ověření E2“.
+  - **Zbývá:** E3–E7. Produkční Shell bránu zatím nepředává (E3).
+  - **Na jiném počítači** je potřeba nové sestavení.
 - **D5 je schválená a uzavřená na `aad8f69`, s ní celá SPB-07D.** Zadání, kontrola nezbytnosti a rozdělení D5.1–D5.5 jsou v části „Schválené zadání SPB-07D.5“.
   - **Hotovo:**
     - D5.1: záznam review D4, zadání a kontrola nezbytnosti. Cílené ověření knihovny obnovy po review: `RadimHub.Restore.Tests` 31/31;

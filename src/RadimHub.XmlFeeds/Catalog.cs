@@ -8,8 +8,13 @@ internal sealed class Session : IDisposable
 {
     internal readonly SqliteConnection Db;
     internal SqliteTransaction? Tx;
-    internal Session(string connection,Action? opened=null,int? timeout=null)
+    // SPB-07E.2: a session of a live module catalog enters the shared writer gate for each writing transaction, before
+    // the SQLite lock, and leaves it when the transaction ends. Restore, copy and backup sessions have no writer.
+    private readonly Func<IDisposable>? writer;
+    private IDisposable? lease;
+    internal Session(string connection,Action? opened=null,int? timeout=null,Func<IDisposable>? writer=null)
     {
+        this.writer = writer;
         Db = new(connection);
         if(timeout is int seconds) Db.DefaultTimeout=seconds;
         try
@@ -56,7 +61,9 @@ internal sealed class Session : IDisposable
     internal SqliteTransaction Begin(bool write = true, Guid? operation = null)
     {
         if (Tx != null) throw new InvalidOperationException("CatalogTransactionActive");
-        Tx = Db.BeginTransaction(deferred: !write);
+        if (write && writer != null) lease = writer() ?? throw new InvalidOperationException("CatalogWriterGate");
+        try { Tx = Db.BeginTransaction(deferred: !write); }
+        catch { Release(); throw; }
         try
         {
             Operation = operation;
@@ -102,6 +109,7 @@ internal sealed class Session : IDisposable
         tx.Dispose();
         Tx = null;
         Operation = null;
+        Release();
         return result;
     }
     /// <summary>Rolls back the open transaction, if any.</summary>
@@ -110,9 +118,24 @@ internal sealed class Session : IDisposable
         Tx?.Dispose();
         Tx = null;
         Operation = null;
+        Release();
+    }
+    private void Release()
+    {
+        var held = lease;
+        lease = null;
+        held?.Dispose();
     }
     private long TotalChanges() => (long)One("SELECT total_changes()")!;
-    public void Dispose() { Tx?.Dispose(); Db.Dispose(); }
+    public void Dispose()
+    {
+        try { Tx?.Dispose(); }
+        finally
+        {
+            try { Db.Dispose(); }
+            finally { Release(); }
+        }
+    }
 }
 
 internal sealed record Validator(string Hash, string Endpoint, string? Tag, DateTimeOffset? Modified);
@@ -133,6 +156,8 @@ public sealed partial class FeedCatalog
 {
     internal readonly string Root;
     private readonly string connection;
+    // The writer gate of the live module (SPB-07E.2), the same one the migration enters; null keeps the catalog ungated.
+    private readonly Func<IDisposable>? writer;
     private const int ApplicationId = 0x52484642;
     public CatalogOpenTimings OpenTimings {get;}
     /// <summary>The verified protective copy written by the v14 to v15 migration during this open, if any.</summary>
@@ -154,6 +179,7 @@ public sealed partial class FeedCatalog
         CancellationToken cancellation=default)
     {
         cancellation.ThrowIfCancellationRequested();
+        writer=upgrade?.EnterWriter;
         var watch=Stopwatch.StartNew();
         TimeSpan Lap() {var value=watch.Elapsed;watch.Restart();return value;}
         if (!Path.IsPathFullyQualified(dataDirectory)) throw new ArgumentException("Absolute data root required");
@@ -343,7 +369,7 @@ public sealed partial class FeedCatalog
         if (version==13) MigrateIndexOverflow(s);
     }
 
-    internal Session OpenIndexSession(int? timeout=null) => new(Live,timeout:timeout);
+    internal Session OpenIndexSession(int? timeout=null) => new(Live,timeout:timeout,writer:writer);
 
     private volatile bool retired;
 
@@ -360,7 +386,7 @@ public sealed partial class FeedCatalog
 
     internal T Use<T>(Func<Session,T> action, bool write = true)
     {
-        using var s = new Session(Live);
+        using var s = new Session(Live,writer:writer);
         s.Begin(write);
         T result = action(s);
         s.Commit();
@@ -374,7 +400,7 @@ public sealed partial class FeedCatalog
     internal T Use<T>(Guid operation, Func<Session,T> action)
     {
         if (operation==Guid.Empty) throw new ArgumentException("CatalogOperation",nameof(operation));
-        using var s = new Session(Live);
+        using var s = new Session(Live,writer:writer);
         s.Begin(true,operation);
         T result = action(s);
         s.Commit();

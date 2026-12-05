@@ -92,13 +92,13 @@ internal static class ImageConverterCentralTests
         try
         {
             string directory = new HubPaths(root).ModuleDirectory(BackupComponentIds.ImageConverter);
-            var gate = new RestoreGate(Path.Combine(root, "recovery"));
+            var gate = new RestoreGate(Path.Combine(root, "recovery")) { WriterWait = TimeSpan.FromMilliseconds(200) };
             var services = new ImageConverterServices(directory, gate.EnterWriter);
             var store = new ConverterSettingsStore(services);
             var profiles = store.Profiles ?? throw new InvalidOperationException("Library not opened: " + store.ProfilesError);
             Check(ReferenceEquals(profiles, services.Profiles), "Store opened its own library");
             Check(store.Load().Kind == ConverterLoadKind.Fresh);
-            using (gate.EnterWriter())
+            using (gate.EnterExclusive())
             {
                 Check(!store.Save(WithQuality(60), out string? error) && error!.Contains("obnov"), "Busy gate let the draft be saved: " + error);
                 Throws<IOException>(() => services.Library.Create("Tisk"));

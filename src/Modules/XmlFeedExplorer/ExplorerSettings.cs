@@ -5,7 +5,8 @@ namespace RadimHub.Modules.XmlFeedExplorer;
 
 internal enum ExplorerSection { Overview, Library, Viewer, Mapping, Search, Analysis, Tasks }
 
-internal sealed class ExplorerSettings(string directory)
+/// <param name="enterWriter">The writer gate of the live module (SPB-07E.2), entered before the document lock; null saves ungated.</param>
+internal sealed class ExplorerSettings(string directory, Func<IDisposable>? enterWriter = null)
 {
     private const int SchemaVersion = 2;
     private readonly DocumentFile _file = new(Path.Combine(directory, "workspace.json"));
@@ -71,7 +72,18 @@ internal sealed class ExplorerSettings(string directory)
             byte[] bytes = Encode(SchemaVersion, section, group, search, layout);
             if (bytes.Length > XmlFeedExplorerBackup.WorkspaceLimit) return "Předvolby překročily limit 512 KiB nastavení pracovní plochy. Zmenšete počet nebo rozsah profilů; původní soubor zůstal zachovaný.";
             if (_original is byte[] unchanged && unchanged.AsSpan().SequenceEqual(bytes)) return null;
-            _file.Write(_original is null ? default : DocumentRevision.Of(_original), bytes);
+            IDisposable? lease;
+            try { lease = enterWriter?.Invoke(); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Debug.WriteLine(error);
+                return "Nastavení pracovní plochy teď nelze uložit, zápisy RadimHubu jsou dočasně zablokované obnovou dat.";
+            }
+            using (lease)
+            {
+                if (Volatile.Read(ref _retired)) return null;
+                _file.Write(_original is null ? default : DocumentRevision.Of(_original), bytes);
+            }
             _original = bytes;
             return null;
         }
