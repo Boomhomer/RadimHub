@@ -2939,6 +2939,20 @@ Uživatelka provedla statické review změn `aad8f69`..`1ff941b`.
 - **Nález pro E7.** Obnova XML nad katalogem v14 (modul se po aktualizaci ještě neotevřel a katalog nepřevedl) selže v preflightu (`XmlRestoreCatalogMarkerRequired`). Uživatel uvidí jen obecné „Obnovu nebylo možné zahájit“. Návrh: srozumitelná hláška s pokynem otevřít XML Feed Explorer, nebo převod před obnovou.
 - **Omezení.** Kontrola zobrazuje položky s technickými názvy polí, například `xml.catalog.data.feeds[0].name`. Hodnoty jsou čitelné, popisky polí zůstávají technické.
 
+##### Schválené doplnění E5 a zadání E6
+
+- Prověřit probíhající automatickou i ruční zálohu při selektivní obnově mimo Shell. Záloha nesmí spojit data zachycená před obnovou a po ní. Případná oprava využije existující sdílený pronájem a výhradní přístup obnovy.
+- Opravit spodní část průvodce obnovou při zmenšení okna. Ověřit rolování, dostupnost všech ovládacích prvků a potvrzení, klávesnici, fokus a čitelnost stavů včetně stránek ruční a automatické zálohy.
+- Ověřit oba motivy v běžném i minimálním okně při 100, 125, 150 a 200 %, uložit snímky a uvést fyzické DPI a simulované měřítko zvlášť. Prověřit kontrast karty Rozcestníku před zaokrouhlením, používat uživatelské názvy komponent a odstranit závod při čekání na nový náhled v `--settings-ui`.
+- Připravit uzamčený Release build a společné review E6. Schválené commity a push patří do stávající větve. E7 následuje po review.
+
+##### Vypořádání souběhu E5
+
+- Plánovač eviduje úlohu pod Shellem, zatímco selektivní obnova pozastavuje úlohy dotčených komponent. Dříve se mezi čtení dvou komponent zálohy mohl dostat výhradní vstup obnovy. Na stránce ruční zálohy brání souběžnému spuštění příznak obsazenosti, ochrana samotného exportu je však potřebná i při volání po jiném vstupu do obnovy.
+- Produkční Shell předává motoru záloh existující pronájem `RecoveryLifecycle.EnterWriter`. Ruční i plánovaný export drží jeden sdílený pronájem od prvního čtení až po ověřenou místní publikaci. Plánovaná záloha v něm dokončí také evidenci a retenci. Externí kopie používá hotový ověřený soubor. Kontrola termínu a místní schválení nadále používají své stávající postupy.
+- Nové scénáře zastavily ruční a plánovaný export po čtení skutečného snímku XML před čtením Kalendáře. Potvrdily držený systémový zámek, čekání selektivní obnovy Kalendáře a stav zálohy i živých dat po potvrzené obnově. `--settings-composition --only "a running"` prošel 2/2, `RadimHub.Backup.Tests` 12/12. Uzamčený Release build řešení prošel bez chyb a varování.
+- Jde o zpřesnění koordinace v rozpracované integraci Shellu a knihovny záloh. Nové vydání se v tomto bloku nepřipravuje.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -3004,6 +3018,7 @@ Uživatelka provedla statické review změn `aad8f69`..`1ff941b`.
     - E4: produkční obnova přes `RecoveryLifecycle`, zmrazení modulů a ochrana konceptů, výsledky `RolledBack`, `Blocked`, `Deferred` a `Committed` a řízený restart. Ověření je v části „Ověření E4“.
     - N1 z doplňujícího review E2–E4: čekající změna workspace XML ani změna Image Converteru po náhledu se obnovou neztratí. Ověření je v části „Doplňující review E2–E4 a oprava N1“.
     - E5: místní schválení volného textu XML v ruční záloze, uložení plánu, plánovač na pozadí a oznámení chybějícího schválení. Ověření je v části „Ověření E5“.
+    - Review E5: ověřená koordinace ruční i plánované zálohy se selektivní obnovou. Výsledky jsou v části „Vypořádání souběhu E5“.
   - **Zbývá:**
     - E6: rolování a DPI, vizuální kontrola obou motivů včetně stránek E5;
     - E7: akceptace, skutečný restart produkčního EXE nad izolovanými daty, N2 (selhání spuštění nástupce po potvrzené obnově) a N3 (identita předchůdce s časem vytvoření procesu), build a předání.

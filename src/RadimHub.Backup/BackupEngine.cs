@@ -8,10 +8,15 @@ public sealed class BackupExportException(string componentId, Exception cause)
     public string ComponentId { get; } = componentId;
 }
 
-public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProvider = null)
+public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProvider, Func<IDisposable>? enterLocalBackup)
 {
+    public BackupEngine(BackupRegistry registry, TimeProvider? timeProvider = null) : this(registry, timeProvider, null) { }
+
     private readonly BackupFormat _format = new(registry);
     internal TimeProvider Time { get; } = timeProvider ?? TimeProvider.System;
+
+    // The host can keep a restore out from the first component read through local publication.
+    internal IDisposable? EnterLocalBackup() => enterLocalBackup?.Invoke();
 
     public BackupDocument Validate(ReadOnlyMemory<byte> bytes) => _format.Read(bytes);
     public BackupDocument ValidateFile(string path) => Validate(BackupFiles.Read(path));
@@ -20,6 +25,8 @@ public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProv
         CancellationToken cancellationToken = default)
     {
         path = Path.GetFullPath(path);
+        cancellationToken.ThrowIfCancellationRequested();
+        using var lease = EnterLocalBackup();
         var (bytes, document) = await CaptureAsync(Guid.NewGuid(), Time.GetUtcNow(), BackupKind.Manual, selection, cancellationToken)
             .ConfigureAwait(false);
         BackupFiles.PrepareLocalDirectory(Path.GetDirectoryName(path)!);

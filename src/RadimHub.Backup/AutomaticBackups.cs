@@ -39,12 +39,27 @@ public sealed class AutomaticBackups(BackupEngine engine, string localDirectory)
         cancellationToken.ThrowIfCancellationRequested();
         using var lease = Acquire();
         if (lease is null) return new(ScheduledBackupStatus.Busy);
+        var result = await RunLocalIfDueAsync(schedule, selection, cancellationToken).ConfigureAwait(false);
+        if (result.Local is not { } artifact || schedule.ExternalDirectory is null) return result;
+        try
+        {
+            return result with { ExternalPath = engine.PublishCopy(artifact, schedule.ExternalDirectory) };
+        }
+        catch (Exception error) when (BackupFiles.IsFileError(error) || error is InvalidDataException or ArgumentException or NotSupportedException)
+        {
+            return result with { ExternalError = error };
+        }
+    }
 
+    private async Task<ScheduledBackupResult> RunLocalIfDueAsync(BackupSchedule schedule, IReadOnlyCollection<string>? selection,
+        CancellationToken cancellationToken)
+    {
         var (file, revision, state) = LoadManifest();
         var now = engine.Time.GetUtcNow();
         if (state.LastSuccessUtc is { } previous && now - previous < schedule.Cadence)
             return new(ScheduledBackupStatus.NotDue);
 
+        using var backupLease = engine.EnterLocalBackup();
         var (bytes, document) = await engine.CaptureAsync(Guid.NewGuid(), now, BackupKind.Scheduled, selection, cancellationToken)
             .ConfigureAwait(false);
         string path = BackupPath(document.BackupId);
@@ -56,15 +71,7 @@ public sealed class AutomaticBackups(BackupEngine engine, string localDirectory)
         var retained = Retain(state.Backups, schedule.Retention);
         if (retained.Length != state.Backups.Length) SaveManifest(file, revision, state with { Backups = retained });
 
-        if (schedule.ExternalDirectory is null) return new(ScheduledBackupStatus.Created, artifact);
-        try
-        {
-            return new(ScheduledBackupStatus.Created, artifact, engine.PublishCopy(artifact, schedule.ExternalDirectory));
-        }
-        catch (Exception error) when (BackupFiles.IsFileError(error) || error is InvalidDataException or ArgumentException or NotSupportedException)
-        {
-            return new(ScheduledBackupStatus.Created, artifact, ExternalError: error);
-        }
+        return new(ScheduledBackupStatus.Created, artifact);
     }
 
     /// <summary>

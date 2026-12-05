@@ -4,6 +4,8 @@ using RadimHub.Backup;
 using RadimHub.Contracts;
 using RadimHub.Core;
 using RadimHub.Integration;
+using RadimHub.Modules.Kalendar.Data;
+using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Restore;
 using RadimHub.Shell;
 using RadimHub.Shell.UI;
@@ -26,6 +28,106 @@ internal static partial class XmlRestorePlanTests
         run("SPB-07E.5 a scheduled backup announces a missing approval once, creates nothing and runs after the approval",
             ScheduledApproval);
         run("SPB-07E.5 the background check creates a due backup after the start and never during a restore", BackgroundSchedule);
+        run("SPB-07E.5 a running scheduled backup finishes before a selective restore", () => BackupDuringRestore(scheduled: true));
+        run("SPB-07E.5 a running manual backup finishes before a selective restore", () => BackupDuringRestore(scheduled: false));
+    }
+
+    private static void BackupDuringRestore(bool scheduled)
+    {
+        using var env = new Env();
+        using var c = new Composed(env);
+        var book = c.Book();
+        const string restoredNote = "Poznámka v obnovované záloze";
+        const string currentNote = "Poznámka před obnovou";
+        Assert(book.Add(restoredNote, NoteDay, null, NoteKind.Jine).Success, "The restore note was not seeded.");
+        string input = c.Export(BackupComponentIds.Kalendar);
+        Assert(book.Add(currentNote, NoteDay, null, NoteKind.Jine).Success, "The current note was not seeded.");
+        var plan = c.Composition.Lifecycle.Planner.Preview(File.ReadAllBytes(input), [BackupComponentIds.Kalendar], RestoreMode.Replace);
+        Assert(plan.CanApply, "The selective restore is not applicable.");
+
+        FreeText(env, c.Paths);
+        string xml = c.Paths.ModuleDirectory(BackupComponentIds.XmlFeedExplorer);
+        string fingerprint = XmlFeedExplorerBackup.Review(xml).Fingerprint;
+        c.Composition.XmlApproval.Approve(fingerprint);
+        using var capturedXml = new ManualResetEventSlim();
+        using var resumeCapture = new ManualResetEventSlim();
+        // Pause the real XML export after it reads its snapshot and before the backup reaches Kalendář.
+        var registry = c.Composition.Registry.Backups;
+        var adapters = Member<Dictionary<string, BackupAdapter>>(registry, "_adapters");
+        adapters[BackupComponentIds.XmlFeedExplorer] = XmlFeedExplorerBackup.Create(xml, () =>
+        {
+            capturedXml.Set();
+            if (!resumeCapture.Wait(TimeSpan.FromSeconds(15))) throw new TimeoutException("The capture was not released.");
+            return fingerprint;
+        });
+
+        string manualPath = Path.Combine(env.Root, "manual-overlap.json");
+        string? CapturedFile() => scheduled
+            ? Directory.GetFiles(c.Composition.AutomaticBackupDirectory, "radimhub-auto-*.json").SingleOrDefault()
+            : File.Exists(manualPath) ? manualPath : null;
+        var runner = Member<SettingsAdapters>(c.Shell, "_settingsAdapters").Restore;
+        var probe = new RestoreGate(RecoveryStartup.LocalRoot(c.Paths)) { WriterWait = TimeSpan.Zero };
+        var coordinator = Member<RestoreCoordinator>(c.Composition.Lifecycle, "_restore");
+        bool publishedBeforeRestore = false;
+        coordinator.Checkpoint = (point, _) =>
+        {
+            if (point == RestorePoint.BeforePrepared) publishedBeforeRestore = CapturedFile() is not null;
+        };
+        Task<RestoreResult>? restore = null;
+        Task<ScheduledCheck>? check = null;
+        try
+        {
+            if (scheduled)
+            {
+                var store = c.Composition.ScheduleStore;
+                store.SaveLocal(store.Load(), new() { Enabled = true });
+                check = c.Composition.Scheduler!.CheckAsync(manual: false);
+            }
+            else
+            {
+                ShowBackups(c.Shell, 0);
+                Named<TextBox>(c.Shell, "BackupLocal").Text = manualPath;
+                Press(c.Shell, "BackupRun");
+            }
+            Pump(() => capturedXml.IsSet, "The backup did not reach the XML snapshot.");
+            string lockFile = Path.Combine(RecoveryStartup.LocalRoot(c.Paths), "restore.lock");
+            Assert(Throws(() => File.Open(lockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose()) is IOException sharing &&
+                (sharing.HResult & 0xFFFF) == 32,
+                "The running backup did not hold the shared gate.");
+            restore = runner.ApplyAsync(plan, CancellationToken.None);
+            Pump(() => Throws(() => probe.EnterWriter().Dispose()) is IOException || restore.IsCompleted,
+                "The selective restore did not reach the gate.");
+        }
+        finally
+        {
+            resumeCapture.Set();
+            if (restore is not null)
+            {
+                Pump(() => restore.IsCompleted, "The selective restore did not finish after the backup.");
+                if (restore.Status == TaskStatus.RanToCompletion && restore.Result.Outcome == RestoreOutcome.Committed)
+                {
+                    var restart = runner.RestartAsync();
+                    Pump(() => restart.IsCompleted, "The old Shell did not close.");
+                    Assert(restart.Result, "The old Shell refused the restart.");
+                }
+            }
+        }
+        Assert(restore!.Result.Outcome == RestoreOutcome.Committed && publishedBeforeRestore,
+            "The selective restore entered before the local backup was published.");
+        if (check is not null)
+        {
+            Pump(() => check.IsCompleted, "The scheduled check did not finish.");
+            Assert(check.Result.Status == ScheduledCheckStatus.Created, check.Result.Detail);
+        }
+        string backupPath = CapturedFile() ?? throw new InvalidOperationException("The backup was not published.");
+        var backup = new BackupEngine(registry).ValidateFile(backupPath);
+        var calendar = backup.Components.Single(component => component.Id == BackupComponentIds.Kalendar);
+        Assert(backup.Components.Count == 5 && calendar.Payload.GetProperty("notes").EnumerateArray()
+                .Any(note => note.GetProperty("text").GetString() == currentNote),
+            "The backup missed the pre-restore calendar.");
+        using var live = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(c.CalendarFile));
+        Assert(live.RootElement.GetProperty("notes").EnumerateArray().Single().GetProperty("text").GetString() == restoredNote,
+            "The selective restore left the later note in the calendar.");
     }
 
     // A catalog with free text, as a user leaves it: a group and a feed with a local file source.

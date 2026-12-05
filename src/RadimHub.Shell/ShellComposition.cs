@@ -139,7 +139,7 @@ internal sealed class ShellComposition
         return await xml.SaveDraftForRestoreAsync() is { } unsaved ? unsaved + " Chvíli počkejte a akci opakujte." : null;
     }
 
-    private BackupEngine Backup => _backup ??= new BackupEngine(Registry.Backups);
+    private BackupEngine Backup => _backup ??= new BackupEngine(Registry.Backups, timeProvider: null, Lifecycle.EnterWriter);
     private BackupEngine? _backup;
 
     private static (IDisposable, Task)? Hold(IDisposable? freeze) => freeze is null ? null : (freeze, Task.CompletedTask);
