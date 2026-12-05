@@ -9,7 +9,7 @@ internal sealed record ModuleIdentity(ModuleMotif Motif, Color Accent, Color Hig
 {
     private static readonly ModuleIdentity Links = new(ModuleMotif.Connections,
         Color.FromArgb(33, 183, 170), Color.FromArgb(112, 221, 208),
-        Color.FromArgb(8, 127, 119), Color.FromArgb(8, 116, 108));
+        Color.FromArgb(8, 127, 119), Color.FromArgb(8, 109, 101));
     private static readonly ModuleIdentity Images = new(ModuleMotif.ImageLayers,
         Color.FromArgb(139, 140, 248), Color.FromArgb(190, 190, 255),
         Color.FromArgb(82, 75, 174), Color.FromArgb(82, 75, 174));

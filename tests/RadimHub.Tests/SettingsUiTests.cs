@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Reflection;
 using System.Text.Json;
 using RadimHub.Backup;
 using RadimHub.Contracts;
@@ -17,7 +18,8 @@ internal static partial class ShellUiTests
         run("SPB-06: isolated manual and scheduled backup results", BackupsInSettings);
         run("SPB-06: restore compatibility, conflicts, remapping and confirmation", RestoreInSettings);
         run("SPB-06: task cancellation, rollback and blocked writing", () => RestoreOutcomes(screenshots));
-        if (screenshots is not null) run("SPB-06: settings visual evidence", () => SettingsCaptures(screenshots));
+        run("SPB-07E.6: keyboard reaches the restore conflict resolution and confirmation in a resized Shell",
+            () => RestoreKeyboard(screenshots));
     }
 
     private static void Settings() => WithSettings(false, (form, fixture) =>
@@ -97,6 +99,11 @@ internal static partial class ShellUiTests
         });
         ChoosePrompt(form, DialogResult.Yes, () => Click(form, "ProfileDelete"));
         Check(fixture.Store.Inspect().Profiles.Count == 2, "Delete failed");
+        form.Size = form.MinimumSize;
+        Application.DoEvents();
+        var import = Find<HubButton>(form, "ProfileImport");
+        Check(SettingsViewport(import).VerticalScroll.Visible, "The Profiles page did not expose vertical scroll at minimum size");
+        CheckPage(import);
     });
 
     private static void BackupsInSettings() => WithSettings(true, (form, fixture) =>
@@ -131,10 +138,14 @@ internal static partial class ShellUiTests
         Check(!Find<CheckBox>(form, "RestoreComponentFuture").Enabled && !Find<CheckBox>(form, "RestoreComponentOther").Enabled,
             "Incompatible components were selectable");
         var supported = Find<CheckBox>(form, "RestoreComponentFake");
+        Check(supported.Text == fixture.Module.Info.Name && supported.AccessibleName == supported.Text &&
+            Find<CheckBox>(form, "RestoreComponentFuture").Text == "Neznámá komponenta", "Restore exposed internal component IDs");
         supported.Checked = false;
         Check(!Find<HubButton>(form, "RestorePreview").Enabled, "Empty selection allows preview");
         supported.Checked = true;
         Plan(form, "konflikty");
+        Check(Find<ComboBox>(form, "RestoreConflict").Text.StartsWith(fixture.Module.Info.Name, StringComparison.Ordinal),
+            "The conflict does not name its module");
         Check(!Find<HubButton>(form, "RestoreApply").Enabled, "Conflicts allow applying");
         Find<ComboBox>(form, "RestoreChoice").SelectedIndex = 1;
         Pump(() => Find<HubButton>(form, "RestoreResolve").Enabled && Find<HubButton>(form, "RestoreResolve").Visible);
@@ -150,6 +161,8 @@ internal static partial class ShellUiTests
         Check(Find<TextBox>(form, "RestoreChanges").Text.Contains("Odstranit"), "Replace did not preview removal");
         Check(Find<TextBox>(form, "RestoreChanges").Text.Contains("Podmínky testu:" + Environment.NewLine + "  • položky mimo zálohu se odstraní"),
             "The preview did not show the component's section: " + Find<TextBox>(form, "RestoreChanges").Text);
+        Check(Find<TextBox>(form, "RestoreChanges").Text.StartsWith(fixture.Module.Info.Name, StringComparison.Ordinal),
+            "The changes do not name their module");
         Find<CheckBox>(form, "RestoreConfirmed").Checked = true;
         Click(form, "RestoreApply");
         try { Pump(() => Find<Label>(form, "RestoreStatus").Text.StartsWith("Committed", StringComparison.Ordinal)); }
@@ -221,114 +234,109 @@ internal static partial class ShellUiTests
             });
     }
 
-    private static void SettingsCaptures(string directory)
+    private static void RestoreKeyboard(string? screenshots) => WithSettings(true, (form, fixture) =>
     {
-        Directory.CreateDirectory(directory);
-        foreach (var (percent, theme, minimum, section) in new[]
+        OpenBackup(form, 1);
+        var tabs = Find<TabControl>(form, "SettingsBackupTabs");
+        Check(tabs.Focus(), "Backup tabs cannot receive focus");
+        SendMessage(tabs.Handle, 0x100, (nint)Keys.Right, 0);
+        SendMessage(tabs.Handle, 0x101, (nint)Keys.Right, 0);
+        Check(tabs.SelectedIndex == 2, "Right Arrow did not open Restore");
+        LoadRestore(form, fixture.Input!);
+        Plan(form, "konflikty");
+        form.Size = form.MinimumSize;
+        Application.DoEvents();
+
+        var resolve = Find<HubButton>(form, "RestoreResolve");
+        CheckPage(resolve);
+        var choice = Find<ComboBox>(form, "RestoreChoice");
+        choice.SelectedIndex = 1;
+        Check(choice.Focus(), "The conflict choice cannot receive focus");
+        FocusByTab(choice, resolve);
+        if (screenshots is not null)
         {
-            (100, HubTheme.Dark, false, 1), (100, HubTheme.Light, true, 2), (100, HubTheme.Light, false, 4),
-            (125, HubTheme.Dark, true, 3), (150, HubTheme.Light, false, 4),
-            (200, HubTheme.Dark, true, 4), (200, HubTheme.Light, false, 6)
-        })
-            WithSettings(section is 3 or 4, (form, fixture) =>
-            {
-                form.SetTheme(theme);
-                Click(form, "ShellSettings");
-                Click(form, "SettingsSection" + section);
-                if (section == 4 && theme == HubTheme.Light)
-                {
-                    OpenBackup(form, 2, reopen: false);
-                    LoadRestore(form, fixture.Input!);
-                    Plan(form, "konflikty");
-                }
-                else if (section == 4 && percent == 200)
-                {
-                    OpenBackup(form, 2, reopen: false);
-                    string invalid = Path.Combine(fixture.Root, "invalid.json");
-                    File.WriteAllText(invalid, "broken");
-                    Set(form, "RestoreFile", invalid);
-                    Click(form, "RestoreVerify");
-                    Pump(() => Find<Label>(form, "RestoreStatus").Text.Contains("neplatná"));
-                }
-                float scaling = percent / 100f * 96 / form.DeviceDpi;
-                using var font = new Font(form.Font.FontFamily, form.Font.Size * scaling);
-                form.Scale(new SizeF(scaling, scaling));
-                form.Font = font;
-                form.Size = minimum ? new Size((int)(840 * scaling), (int)(600 * scaling)) : new Size((int)(1120 * scaling), (int)(780 * scaling));
-                form.PerformLayout();
-                Application.DoEvents();
-                if (section == 4 && theme == HubTheme.Light)
-                {
-                    var button = Find<HubButton>(form, "RestoreResolve");
-                    if (button.Parent?.Parent?.Parent is ScrollableControl scroll) scroll.ScrollControlIntoView(button);
-                    var choice = Find<ComboBox>(form, "RestoreChoice");
-                    Check(choice.Visible && choice.Height > 0 && choice.Focus(), "Conflict resolution is not reachable");
-                    choice.Refresh();
-                    Find<ComboBox>(form, "RestoreConflict").Refresh();
-                }
-                Capture(form, Path.Combine(directory, $"{percent}-{theme}-{(minimum ? "minimum" : "standard")}-section{section}.png"));
-                form.Font = SystemFonts.MessageBoxFont!;
-            });
-        SectionPreviewCaptures(directory);
+            Directory.CreateDirectory(screenshots);
+            Capture(form, Path.Combine(screenshots, "restore-conflict-keyboard.png"));
+        }
+        DialogKey(resolve, Keys.Enter);
+        Pump(() => Find<CheckBox>(form, "RestoreConfirmed").Enabled);
+
+        var confirmation = Find<CheckBox>(form, "RestoreConfirmed");
+        var apply = Find<HubButton>(form, "RestoreApply");
+        var preview = Find<TextBox>(form, "RestoreChanges");
+        Check(preview.Focus(), "The preview cannot receive focus");
+        FocusByTab(preview, confirmation);
+        Key(confirmation, Keys.Space);
+        Check(confirmation.Checked && apply.Enabled, "Space did not confirm the restore plan");
+        FocusByTab(confirmation, apply);
+        DialogKey(apply, Keys.Enter);
+        Pump(() => Find<Label>(form, "RestoreStatus").Text.StartsWith("Committed", StringComparison.Ordinal));
+    });
+
+    internal static void CheckPage(Control child)
+    {
+        var viewport = SettingsViewport(child);
+        var controls = Descendants(viewport).Where(control => control.Visible &&
+            control is Label or ButtonBase or TextBoxBase or ComboBox or NumericUpDown).ToArray();
+        foreach (var control in controls)
+        {
+            viewport.ScrollControlIntoView(control);
+            Application.DoEvents();
+            CheckInViewport(control, viewport);
+            if (control is Label label)
+                Check(ModuleIdentityTests.Ratio(label.ForeColor, label.BackColor) >= 4.5, $"Low contrast in {label.Name}: {label.Text}");
+        }
+        viewport.ScrollControlIntoView(child);
     }
 
-    // SPB-07D.5.4: a replace preview whose component adds a titled section, scrolled to the section, at every scale and theme.
-    private static void SectionPreviewCaptures(string directory)
+    private static void CheckInViewport(Control control, ScrollableControl viewport)
     {
-        foreach (var (percent, theme, minimum) in new[]
+        var visible = viewport.RectangleToScreen(viewport.ClientRectangle);
+        for (Control? ancestor = viewport.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            visible.Intersect(ancestor.RectangleToScreen(ancestor.ClientRectangle));
+        var bounds = control.RectangleToScreen(control.ClientRectangle);
+        if (viewport.RectangleToScreen(viewport.ClientRectangle) == visible && bounds.Width > 0 && bounds.Height > 0 &&
+            visible.Contains(bounds)) return;
+        var layout = new List<string>();
+        for (Control? ancestor = control; ancestor is not null && ancestor != viewport; ancestor = ancestor.Parent)
         {
-            (100, HubTheme.Dark, false), (100, HubTheme.Light, true), (125, HubTheme.Light, false), (125, HubTheme.Dark, true),
-            (150, HubTheme.Dark, false), (150, HubTheme.Light, true), (200, HubTheme.Light, false), (200, HubTheme.Dark, true)
-        })
-            WithSettings(true, (form, fixture) =>
-            {
-                form.SetTheme(theme);
-                OpenBackup(form, 2);
-                LoadRestore(form, fixture.Input!);
-                Plan(form, "konflikty");
-                Find<ComboBox>(form, "RestoreChoice").SelectedIndex = 1;
-                Pump(() => Find<HubButton>(form, "RestoreResolve").Enabled && Find<HubButton>(form, "RestoreResolve").Visible);
-                Click(form, "RestoreResolve");
-                Find<ComboBox>(form, "RestoreMode").SelectedIndex = 1;
-                Plan(form, "potvrďte plán");
-                float scaling = percent / 100f * 96 / form.DeviceDpi;
-                using var font = new Font(form.Font.FontFamily, form.Font.Size * scaling);
-                form.Scale(new SizeF(scaling, scaling));
-                form.Font = font;
-                form.Size = minimum ? new Size((int)(840 * scaling), (int)(600 * scaling)) : new Size((int)(1120 * scaling), (int)(780 * scaling));
-                form.PerformLayout();
-                Application.DoEvents();
-                var preview = Find<TextBox>(form, "RestoreChanges");
-                Check(preview.Text.Contains("Podmínky testu:", StringComparison.Ordinal), "The section is missing: " + preview.Text);
-                Control? ancestor = preview.Parent;
-                while (ancestor is not null && !(ancestor is ScrollableControl { AutoScroll: true })) ancestor = ancestor.Parent;
-                var scroll = (ScrollableControl)(ancestor ?? throw new InvalidOperationException("The restore page does not scroll."));
-                scroll.ScrollControlIntoView(preview);
-                Application.DoEvents();
-                var visible = scroll.RectangleToScreen(scroll.ClientRectangle);
-                var box = preview.RectangleToScreen(preview.ClientRectangle);
-                Check(box.Width > 0 && visible.Contains(box), $"The preview is not fully visible at {percent} % {theme}: {box} outside {visible}");
-                // The page's own viewport must also fit the window. Known before D5.4: after a logical Scale and a smaller window,
-                // the AutoSize row of SettingsWorkspace keeps the page taller than the workspace, so its bottom cannot be reached.
-                var window = scroll.Parent!.RectangleToScreen(scroll.Parent.ClientRectangle);
-                for (Control? ancestor2 = scroll.Parent; ancestor2 is not null; ancestor2 = ancestor2.Parent)
-                    window.Intersect(ancestor2.RectangleToScreen(ancestor2.ClientRectangle));
-                bool pageFits = window.Contains(visible);
-                if (!pageFits)
-                    Console.WriteLine($"KNOWN pre-existing at {percent} % {theme} minimum={minimum}: the restore page {visible} exceeds the window area {window}.");
-                preview.SelectionStart = preview.TextLength;
-                preview.ScrollToCaret();
-                preview.Refresh();
-                string name = $"{percent}-{theme}-{(minimum ? "minimum" : "standard")}-restore-sections";
-                Capture(form, Path.Combine(directory, name + ".png"));
-                if (!pageFits)
-                {
-                    using var image = new Bitmap(preview.Width, preview.Height);
-                    preview.DrawToBitmap(image, new Rectangle(Point.Empty, preview.Size));
-                    image.Save(Path.Combine(directory, name + "-preview.png"), System.Drawing.Imaging.ImageFormat.Png);
-                }
-                form.Font = SystemFonts.MessageBoxFont!;
-            });
+            string columns = ancestor is TableLayoutPanel table ? $" columns [{string.Join(", ", table.GetColumnWidths())}]" : "";
+            layout.Add($"{ancestor.GetType().Name} {ancestor.Bounds} max {ancestor.MaximumSize}{columns}");
+        }
+        throw new InvalidOperationException($"{control.Name} ({control.Text}) is clipped: {bounds}, viewport {visible}, " +
+            $"scroll {viewport.AutoScrollPosition}, layout {string.Join(" / ", layout)}");
+    }
+
+    internal static ScrollableControl SettingsViewport(Control child)
+    {
+        for (Control? ancestor = child.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            if (ancestor is ScrollableControl { AutoScroll: true } viewport) return viewport;
+        throw new InvalidOperationException("The Settings page has no scrollable viewport.");
+    }
+
+    internal static void FocusByTab(Control from, Control target)
+    {
+        Control current = from;
+        for (int i = 0; i < 10 && !target.Focused; i++)
+        {
+            DialogKey(current, Keys.Tab);
+            current = Descendants(from.FindForm()!).FirstOrDefault(control => control.Focused) ?? current;
+        }
+        Check(target.Focused, $"Tab from {from.Name} did not reach {target.Name}, focus on {current.Name}");
+        CheckInViewport(target, SettingsViewport(target));
+    }
+
+    private static void Key(Control control, Keys key)
+    {
+        SendMessage(control.Handle, 0x100, (nint)key, 0);
+        SendMessage(control.Handle, 0x101, (nint)key, 0);
+        Application.DoEvents();
+    }
+
+    private static void DialogKey(Control control, Keys key)
+    {
+        typeof(Control).GetMethod("ProcessDialogKey", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(control, [key]);
+        Application.DoEvents();
     }
 
     private static void ChoosePrompt(Form owner, DialogResult result, Action body)
@@ -362,8 +370,16 @@ internal static partial class ShellUiTests
     }
     private static void Plan(Form form, string state)
     {
-        Click(form, "RestorePreview");
-        Pump(() => Find<Label>(form, "RestoreStatus").Text.Contains(state, StringComparison.OrdinalIgnoreCase));
+        var status = Find<Label>(form, "RestoreStatus");
+        bool completed = false;
+        void Changed(object? sender, EventArgs e) => completed = status.Text.Contains(state, StringComparison.OrdinalIgnoreCase);
+        status.TextChanged += Changed;
+        try
+        {
+            Click(form, "RestorePreview");
+            Pump(() => completed);
+        }
+        finally { status.TextChanged -= Changed; }
     }
     private static void Set(Control form, string name, string text) => Find<TextBox>(form, name).Text = text;
     private static void Has(Control form, string label, string text)

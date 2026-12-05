@@ -84,6 +84,7 @@ internal sealed class SettingsWorkspace : UserControl
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         layout.ColumnStyles.Add(new(SizeType.Absolute, 182));
         layout.ColumnStyles.Add(new(SizeType.Percent, 100));
+        layout.RowStyles.Add(new(SizeType.Percent, 100));
         var sidebar = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
         var menu = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new(12) };
         menu.ColumnStyles.Add(new(SizeType.Percent, 100));
@@ -154,7 +155,7 @@ internal sealed class SettingsWorkspace : UserControl
         _content = [general, appearance, moduleList,
             (SettingsPage?)_profiles ?? Unavailable(Sections[3], "Správa pracovních profilů modulů zatím není integrovaná."),
             adapters is null ? Unavailable(Sections[4], "Zálohování a obnovení dat modulů zatím nejsou integrované.")
-                : new SettingsBackups(adapters, _work),
+                : new SettingsBackups(adapters, _work, modules),
             storage, diagnostics, about];
         foreach (var page in _content)
         {

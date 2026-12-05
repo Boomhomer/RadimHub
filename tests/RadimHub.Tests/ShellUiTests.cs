@@ -22,7 +22,7 @@ internal static partial class ShellUiTests
         run("UI: full task errors remain available in status details", Errors);
         run("UI: Kalendar opens from its card, keeps state on Home and saves draft on close", KalendarInShell);
         run("UI: Kalendar save failure on close keeps Shell open until the copy offer is answered", KalendarCloseFailure);
-        ModuleIdentityTests.Register(run);
+        ModuleIdentityTests.Register(run, screenshots);
         if (screenshots is not null) run("UI: capture actual dark and light home windows", () => Screenshots(screenshots));
         if (screenshots is not null) run("UI: capture Home with the Kalendar card and Kalendar in Shell", () => KalendarScreenshots(screenshots));
     }

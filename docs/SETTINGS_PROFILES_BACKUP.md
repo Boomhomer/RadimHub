@@ -2953,6 +2953,25 @@ Uživatelka provedla statické review změn `aad8f69`..`1ff941b`.
 - Nové scénáře zastavily ruční a plánovaný export po čtení skutečného snímku XML před čtením Kalendáře. Potvrdily držený systémový zámek, čekání selektivní obnovy Kalendáře a stav zálohy i živých dat po potvrzené obnově. `--settings-composition --only "a running"` prošel 2/2, `RadimHub.Backup.Tests` 12/12. Uzamčený Release build řešení prošel bez chyb a varování.
 - Jde o zpřesnění koordinace v rozpracované integraci Shellu a knihovny záloh. Nové vydání se v tomto bloku nepřipravuje.
 
+##### Implementace E6
+
+- Obsah Nastavení a jeho navigace mají společný řádek omezený výškou pracovní plochy. Dlouhé stránky používají vlastní svislý posuv i po zmenšení okna. Odrolovat lze spodní akce obnovy, potvrzení plánu, řešení konfliktu a ovládání obou typů záloh.
+- Ruční záloha, výběr pro obnovu, náhledy a konflikty používají názvy z metadat nainstalovaných modulů. Nastavení Shellu se zobrazuje jako „Nastavení RadimHubu“. Výběr, plán a záložní formát dál používají stabilní ID.
+- Pomocná metoda `Plan` v `--settings-ui` čeká na novou změnu stavového textu vyvolanou právě spuštěným náhledem. Testy Nastavení běží ve standardní smyčce zpráv WinForms, aby se po modálních potvrzeních a změnách velikosti měřily aktuální rozměry nativních prvků.
+- Světlá kresba a text akce Rozcestníku používají `#086D65` ze sdíleného profilu. Před opravou byla naměřena hodnota 4,4979497113485465 : 1 při najetí a 4,2511894059922097 : 1 při stisku. Test porovnává poměr přímo s 4,5 : 1 a sleduje běžný stav, najetí a stisk.
+
+##### Ověření a podklady pro review E6
+
+- `--settings-backup-ui` kontroluje skutečné stránky Shellu nad syntetickými daty. Ověřuje celý výřez přes nadřazené panely, dosažitelnost viditelných ovládacích prvků a stavových textů, kontrast popisků a fokus na koncových akcích. Matice kombinuje tři stránky, dva motivy a dvě velikosti. Obsahuje 48 kombinací simulovaného měřítka a 12 nativních kombinací.
+- Nativní okno hlásilo **96 DPI** na jediném dostupném monitoru 2560 × 1440. Test simuloval 100, 125, 150 a 200 % změnou rozměrů a velikosti zděděného písma Nastavení. Windows i při simulaci hlásil 96 DPI, takže vlastní kreslení a nativní části Shellu stále vycházely ze skutečného DPI. Při simulovaných 200 % systém omezil běžné okno na 2360 × 1460 px. Nativní 120, 144 a 192 DPI a přesun mezi monitory zůstávají neověřené.
+- Důkazy jsou v `artifacts/spb-07e/e6/shots/`. Přehledy kombinací pro jednotlivé stránky jsou v `artifacts/spb-07e/e6/visual-review/`. Samostatné snímky dokládají také horní a spodní část stránky, rozřešení konfliktu klávesnicí, zablokovanou a vrácenou obnovu a vykreslení karty Rozcestníku.
+- Rozcestník po úpravě ve světlém motivu dosáhl 5,3016771792561999 : 1 v běžném stavu, 4,9487489008687513 : 1 při najetí a 4,6772574729345582 : 1 při stisku. Měření používá pixely vykresleného podkladu.
+- Nově naměřené výsledky E6 zahrnují `--settings-ui` 5/5, `--settings-backup-ui` 1/1 (60 kombinací), `--shell-ui` 15/15 se snímky, cílený `--settings-composition` 10/10, cílený `--module-design` 6/6 a `--review-ui` 6/6. Test Nastavení zahrnuje Tab, šipku, Space, Enter, řešení konfliktu, potvrzení plánu a posuv Profilů po zmenšení. Produkční scénáře zahrnují ruční a plánované zálohy, jejich souběh se selektivní obnovou a stavy `Committed`, `RolledBack`, `Blocked` a `Deferred`.
+- Uzamčený Release build celého řešení prošel s 0 chybami a 0 varováními. Místní kandidát `artifacts/spb-07e/e6/publish/RadimHub.Shell.exe` vznikl příkazem `dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false --artifacts-path artifacts/spb-07e/e6 -p:RestoreLockedMode=true -p:DebugSymbols=false -p:DebugType=None -p:CopyOutputSymbolsToPublishDirectory=false -o artifacts/spb-07e/e6/publish`. Balíček obsahuje také izolovaný worker pro Windows x64. Logy jsou v `artifacts/spb-07e/e6-*.log`. Na jiném počítači je pro nový build potřeba sestavení zopakovat.
+- Rozsah regresí vychází ze změny rozložení Nastavení, jeho vstupů do záloh a obnovy a ze sdíleného barevného profilu Rozcestníku. Úplná regrese a známé scénáře `--xml-feed-explorer-f1` patří do SPB-08. Test startu a restartu distribuovaného EXE s izolovanými daty patří do E7.
+- E6 je blok oprav Shellu a vizuálního profilu Rozcestníku v rozpracované integraci. Posouzení společného vydání Shellu, knihovny záloh a dotčených modulů navazuje na akceptaci RH-050.
+- Pro společné review projít průvodce v minimálním okně a ověřit čitelnost spodních akcí, upozornění na neschválený obsah XML, nové názvy komponent a měření kontrastu karty. Po review navazuje E7 včetně výsledku selhání restartu, identity předchůdce a pokynu k migraci katalogu XML v14.
+
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
 | **SPB-02** po review SPB-01 | Extrahovat úzkou technickou část bezpečného úložiště ze Shellu a Kalendáře. Doplnit očekávanou revizi, serializaci zápisů, ochranu prvního vytvoření, typované výsledky čtení, body napojení migrací a lokálních kopií. Rozcestník zachová vlastní protokol. | Schémata 1 a existující chování obou referenčních klientů jsou zachované. Neplatný, neznámý, zamčený či externě změněný soubor se nepřepíše. Dva současné kooperující zápisy z téže revize nemohou oba uspět. Závod při prvním vytvoření zachová cizí soubor. Při injekci chyby před publikací zůstane původní bajtový obsah. Migrační vstup bez ověřené kopie selže před zápisem. |
@@ -3019,15 +3038,13 @@ Uživatelka provedla statické review změn `aad8f69`..`1ff941b`.
     - N1 z doplňujícího review E2–E4: čekající změna workspace XML ani změna Image Converteru po náhledu se obnovou neztratí. Ověření je v části „Doplňující review E2–E4 a oprava N1“.
     - E5: místní schválení volného textu XML v ruční záloze, uložení plánu, plánovač na pozadí a oznámení chybějícího schválení. Ověření je v části „Ověření E5“.
     - Review E5: ověřená koordinace ruční i plánované zálohy se selektivní obnovou. Výsledky jsou v části „Vypořádání souběhu E5“.
+    - E6: rolování, klávesnice, názvy komponent, závod testu náhledu a kontrast Rozcestníku jsou ověřené v popsaném rozsahu. Matice, snímky a kandidát jsou v části „Ověření a podklady pro review E6“. Blok čeká na společné review.
   - **Zbývá:**
-    - E6: rolování a DPI, vizuální kontrola obou motivů včetně stránek E5;
-    - E7: akceptace, skutečný restart produkčního EXE nad izolovanými daty, N2 (selhání spuštění nástupce po potvrzené obnově) a N3 (identita předchůdce s časem vytvoření procesu), build a předání.
+    - po společném review E6 následuje E7: akceptace, skutečný restart produkčního EXE nad izolovanými daty, N2 (selhání spuštění nástupce po potvrzené obnově), N3 (identita předchůdce s časem vytvoření procesu), průvodní hláška k migraci katalogu XML v14, build a předání.
   - **Nález pro E7:** obnova XML nad nepřevedeným katalogem v14 končí obecnou hláškou (viz „Ověření E5“).
   - **Známá nesouvisející selhání:**
-    - kontrast karty Rozcestníku v `--shell-ui` (viz „Ověření E4“);
-    - přerušované selhání `--settings-ui` „restore compatibility…“, závod pomocné metody testu (viz „Ověření E5“);
     - `--xml-feed-explorer-f1` 1/5, stejné i na `1ff941b` (viz oprava N1).
-  - **Neověřeno:** start a restart produkčního EXE nad skutečnými daty (E7).
+  - **Neověřeno:** nativní DPI nad 96 a přechod mezi monitory. Start a restart produkčního EXE nad izolovanými daty se ověří v E7.
   - **Na jiném počítači** je potřeba nové sestavení.
 - **D5 je schválená a uzavřená na `aad8f69`, s ní celá SPB-07D.** Zadání, kontrola nezbytnosti a rozdělení D5.1–D5.5 jsou v části „Schválené zadání SPB-07D.5“.
   - **Hotovo:**
@@ -3047,7 +3064,7 @@ Uživatelka provedla statické review změn `aad8f69`..`1ff941b`.
     Úplná regresní sada neproběhla, patří do SPB-08 před sloučením.
   - **Zbývá v D5:** nic. Následuje společné review D5, SPB-07E začne až po něm.
   - **Rozhodnutí k review z D5.4:** export a plánované zálohy s XML ve výchozím výběru selžou uzavřeně, dokud místní schválení volného textu (SPB-07E) neexistuje.
-  - **Dřívější nález z D5.4:** spodek stránky Obnova nejde při logickém 125–200 % v malém okně odrolovat (řádek `AutoSize` v `SettingsWorkspace`). Ověřit na skutečném DPI a opravit před aktivací obnovy v SPB-07E.
+  - **Dřívější nález z D5.4:** spodek stránky Obnova nešel při logickém 125–200 % v malém okně odrolovat. Opravu a rozsah jejího ověření popisuje E6.
   - **Omezení D5.3 pro SPB-07E a SPB-08:**
     - migrace drží globální bránu zapisovatelů po celou dobu převodu, na 2,4 GB až minuty. Ostatní zapisovatelé, kteří nečekají, mezitím selžou. Omezené čekání patří do SPB-07E;
     - zápis kopie nejde přerušit;

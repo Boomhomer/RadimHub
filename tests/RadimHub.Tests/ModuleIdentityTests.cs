@@ -4,10 +4,10 @@ using RadimHub.Shell.UI;
 
 internal static class ModuleIdentityTests
 {
-    public static void Register(Action<string, Action> run)
+    public static void Register(Action<string, Action> run, string? screenshots)
     {
         run("UI: known module visual profiles and unknown fallback are independent", Profiles);
-        run("UI: card text, CTA and primary buttons retain readable contrast", Contrast);
+        run("UI: card text, CTA and primary buttons retain readable contrast", () => Contrast(screenshots));
         run("UI: each card highlights its artwork and exposes a keyboard focus ring", Interaction);
         run("UI: two module posters fill a centered row on a wide window", TwoCards);
     }
@@ -49,7 +49,7 @@ internal static class ModuleIdentityTests
         }
         window.Close();
     }
-    private static void Contrast()
+    private static void Contrast(string? screenshots)
     {
         using var window = new Form { ClientSize = new Size(450, 400) }; window.Show();
         // Collect every low-contrast case so one module's failure does not hide the others.
@@ -62,13 +62,26 @@ internal static class ModuleIdentityTests
             {
                 using var card = Card(id, theme);
                 window.Controls.Add(card);
-                foreach (bool hover in new[] { false, true })
+                foreach (string state in new[] { "normal", "hover", "pressed" })
                 {
-                    Mouse(card, hover ? "OnMouseEnter" : "OnMouseLeave");
+                    Mouse(card, state == "normal" ? "OnMouseLeave" : "OnMouseEnter");
+                    if (state == "pressed")
+                        typeof(HubButton).GetMethod("OnKeyDown", BindingFlags.Instance | BindingFlags.NonPublic)!
+                            .Invoke(card, [new KeyEventArgs(Keys.Space)]);
                     using Bitmap bitmap = Render(card);
-                    Color background = bitmap.GetPixel(12, 180);
-                    foreach (Color text in new[] { palette.Text, palette.Muted, card.VisualProfile.Ink(palette) })
-                        if (Ratio(text, background) < 4.5) failures.Add($"{id}, {theme}, hover={hover}, {Ratio(text, background):0.00}");
+                    if (screenshots is not null && id == "Rozcestnik")
+                    {
+                        Directory.CreateDirectory(screenshots);
+                        bitmap.Save(Path.Combine(screenshots, $"rozcestnik-card-{theme}-{state}.png"));
+                    }
+                    foreach (var (text, y) in new[] { (palette.Text, 180), (palette.Muted, 180), (card.VisualProfile.Ink(palette), card.Height - 36) })
+                    {
+                        Color background = bitmap.GetPixel(12, y);
+                        double ratio = Ratio(text, background);
+                        if (id == "Rozcestnik" && theme == HubTheme.Light && text == card.VisualProfile.Ink(palette))
+                            Console.WriteLine($"Rozcestník Light {state}: {ratio:G17}:1 ({text.ToArgb():X8} on {background.ToArgb():X8})");
+                        if (ratio < 4.5) failures.Add($"{id}, {theme}, {state}, {ratio:G17}");
+                    }
                 }
                 window.Controls.Remove(card);
             }
@@ -76,7 +89,7 @@ internal static class ModuleIdentityTests
         window.Close();
         Check(failures.Count == 0, "Low text/CTA contrast: " + string.Join("; ", failures.Distinct()));
     }
-    private static double Ratio(Color first, Color second)
+    internal static double Ratio(Color first, Color second)
     {
         double Light(Color color)
         {

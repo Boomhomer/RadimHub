@@ -322,12 +322,28 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             SettingsIntegrationTests.Register(Run);
         }
-        else if (args.Contains("--settings-ui"))
+        else if (args.Contains("--settings-ui") || args.Contains("--settings-backup-ui"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             ApplicationConfiguration.Initialize();
+            Control.CheckForIllegalCrossThreadCalls = true;
             int index = Array.IndexOf(args, "--screenshots");
-            ShellUiTests.RegisterSettings(Run, index >= 0 ? args[index + 1] : null);
+            using var context = new ApplicationContext();
+            void BeginSettingsUi(object? sender, EventArgs e)
+            {
+                Application.Idle -= BeginSettingsUi;
+                try
+                {
+                    string? screenshots = index >= 0 ? args[index + 1] : null;
+                    if (args.Contains("--settings-backup-ui"))
+                        Run("SPB-07E.6: production backup and restore pages fit both window sizes at native DPI and four logical scales",
+                            () => XmlRestorePlanTests.BackupPageLayout(screenshots));
+                    else ShellUiTests.RegisterSettings(Run, screenshots);
+                }
+                finally { context.ExitThread(); }
+            }
+            Application.Idle += BeginSettingsUi;
+            Application.Run(context);
         }
         else if (args.Contains("--shell-ui"))
         {

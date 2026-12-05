@@ -11,6 +11,7 @@ internal sealed class SettingsRestore : SettingsPage
 {
     private readonly SettingsAdapters _adapters;
     private readonly SettingsWork _work;
+    private readonly Func<string, string> _componentName;
     private readonly FluentTextBox _file, _from, _to, _decisionValue;
     private readonly FluentComboBox _mode, _conflicts, _choices;
     private readonly FlowLayoutPanel _components = new() { AutoSize = true, WrapContents = true, Margin = new(0, 0, 0, 8) };
@@ -26,10 +27,11 @@ internal sealed class SettingsRestore : SettingsPage
     private RestorePlan? _plan;
     private bool _sync;
 
-    internal SettingsRestore(SettingsAdapters adapters, SettingsWork work) : base("Obnovení dat")
+    internal SettingsRestore(SettingsAdapters adapters, SettingsWork work, Func<string, string> componentName) : base("Obnovení dat")
     {
         _adapters = adapters;
         _work = work;
+        _componentName = componentName;
         _file = Field("RestoreFile", "Záložní soubor JSON");
         _verify = Action("RestoreVerify", "Ověřit zálohu", Verify);
         var browse = Action("RestoreBrowse", "Vybrat soubor…", () => _file.Text = SettingsFiles.Choose(this, false) ?? _file.Text);
@@ -108,13 +110,15 @@ internal sealed class SettingsRestore : SettingsPage
             foreach (var component in result.document.Components)
             {
                 bool supported = component.Status == BackupComponentStatus.Supported;
+                string caption = _componentName(component.Id);
+                string text = component.Status switch
+                {
+                    BackupComponentStatus.UnknownComponent => "Neznámá komponenta",
+                    BackupComponentStatus.UnsupportedPayloadVersion => caption + " · nepodporované schéma",
+                    _ => caption
+                };
                 var check = new FluentCheckBox { Name = "RestoreComponent" + component.Id, Tag = component,
-                    Text = component.Id + (component.Status switch
-                    {
-                        BackupComponentStatus.UnknownComponent => " · neznámá komponenta",
-                        BackupComponentStatus.UnsupportedPayloadVersion => " · nepodporované schéma",
-                        _ => ""
-                    }), AutoSize = true, Enabled = supported, Checked = supported };
+                    Text = text, AccessibleName = text, AutoSize = true, Enabled = supported, Checked = supported };
                 check.CheckedChanged += (_, _) => { _decisions.Clear(); InvalidatePlan(); };
                 _components.Controls.Add(check);
                 PaintTree(check, ShellPalette.For(BackColor.GetBrightness() < .5f ? RadimHub.Contracts.HubTheme.Dark : RadimHub.Contracts.HubTheme.Light));
@@ -191,17 +195,18 @@ internal sealed class SettingsRestore : SettingsPage
                 return Task.FromResult(plan);
             });
             _preview.Text = string.Join(Environment.NewLine, _plan.Preview.SelectMany(section => section.Changes.Select(change =>
-                $"{section.ComponentId} · {ChangeName(change.Kind)} · {change.BeforeName ?? change.AfterName} · {change.ItemId:D}" +
+                $"{_componentName(section.ComponentId)} · {ChangeName(change.Kind)} · {change.BeforeName ?? change.AfterName} · {change.ItemId:D}" +
                 (change.BeforeName != change.AfterName && change.BeforeName is not null && change.AfterName is not null ? $" → {change.AfterName}" : ""))));
             // What a component's candidate does beyond its item changes (SPB-07D.5.4), one titled block per section.
             var sections = _plan.Preview.Where(section => section.Sections is not null).SelectMany(section => section.Sections!
-                .Select(part => $"{section.ComponentId} · {part.Title}:" + Environment.NewLine +
+                .Select(part => $"{_componentName(section.ComponentId)} · {part.Title}:" + Environment.NewLine +
                     string.Join(Environment.NewLine, part.Lines.Select(line => "  • " + line)))).ToArray();
             if (sections.Length > 0)
                 _preview.Text = string.Join(Environment.NewLine + Environment.NewLine,
                     new[] { _preview.Text }.Where(text => text.Length > 0).Concat(sections));
             if (_preview.TextLength == 0) _preview.Text = "Výběr neobsahuje žádné položky.";
-            _conflicts.Items.AddRange(_plan.Preview.SelectMany(item => item.Conflicts).Select(item => new ConflictOption(item)).ToArray());
+            _conflicts.Items.AddRange(_plan.Preview.SelectMany(section => section.Conflicts.Select(conflict =>
+                new ConflictOption(conflict, _componentName(section.ComponentId)))).ToArray());
             if (_conflicts.Items.Count > 0) _conflicts.SelectedIndex = 0;
             _status.Text = _plan.CanApply ? "Zkontrolujte náhled a potvrďte plán." : "Před obnovou vyřešte všechny konflikty.";
         }
@@ -345,8 +350,8 @@ internal sealed class SettingsRestore : SettingsPage
         _cancel.Visible = _work.Busy;
     }
 
-    private sealed record ConflictOption(RestoreConflict Conflict)
-    { public override string ToString() => $"{Conflict.Key.TargetId} · {Conflict.Description} · {Conflict.Key.ItemId:D}"; }
+    private sealed record ConflictOption(RestoreConflict Conflict, string ComponentName)
+    { public override string ToString() => $"{ComponentName} · {Conflict.Description} · {Conflict.Key.ItemId:D}"; }
     private sealed record ChoiceOption(string Text, RestoreChoice Choice)
     { public override string ToString() => Text; }
 }

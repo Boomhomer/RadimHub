@@ -1,4 +1,5 @@
 using RadimHub.Backup;
+using RadimHub.Contracts;
 using RadimHub.Controls;
 using RadimHub.Integration;
 using RadimHub.Modules.XmlFeedExplorer;
@@ -7,13 +8,17 @@ namespace RadimHub.Shell.UI;
 
 internal sealed class SettingsBackups : UserControl
 {
-    internal SettingsBackups(SettingsAdapters adapters, SettingsWork work)
+    internal SettingsBackups(SettingsAdapters adapters, SettingsWork work, IReadOnlyList<ModuleInfo> modules)
     {
         var tabs = new FluentTabControl { Name = "SettingsBackupTabs", Dock = DockStyle.Fill };
-        Add("Ruční záloha", new ManualBackupPage(adapters, work));
+        Add("Ruční záloha", new ManualBackupPage(adapters, work, ComponentName));
         Add("Automatické zálohy", new ScheduledBackupPage(adapters, work));
-        Add("Obnova", new SettingsRestore(adapters, work));
+        Add("Obnova", new SettingsRestore(adapters, work, ComponentName));
         Controls.Add(tabs);
+
+        string ComponentName(string id) => id.Equals(BackupComponentIds.Shell, StringComparison.OrdinalIgnoreCase)
+            ? "Nastavení RadimHubu"
+            : modules.FirstOrDefault(module => module.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.Name ?? "Komponenta";
 
         void Add(string title, SettingsPage page)
         {
@@ -26,14 +31,19 @@ internal sealed class SettingsBackups : UserControl
 
     private sealed class ManualBackupPage : SettingsPage
     {
-        internal ManualBackupPage(SettingsAdapters adapters, SettingsWork work) : base("Ruční záloha")
+        internal ManualBackupPage(SettingsAdapters adapters, SettingsWork work, Func<string, string> componentName) : base("Ruční záloha")
         {
             Note("Přenosný JSON je nešifrovaný a může obsahovat osobní údaje.");
             Note("Místní záloha vznikne jako první. Externí kopie je volitelná. Interní bod návratu spravuje obnova.");
-            var components = adapters.Components.Select(id => new FluentCheckBox
-            { Text = id, Checked = true, Name = "BackupComponent" + id, AccessibleName = id, AutoSize = true }).ToArray();
+            var components = adapters.Components.Select(id =>
+            {
+                string text = componentName(id);
+                return new FluentCheckBox
+                { Text = text, Checked = true, Name = "BackupComponent" + id, Tag = id, AccessibleName = text, AutoSize = true };
+            }).ToArray();
             Actions(components);
-            var xml = components.FirstOrDefault(item => item.Text.Equals(BackupComponentIds.XmlFeedExplorer, StringComparison.OrdinalIgnoreCase));
+            var xml = components.FirstOrDefault(item =>
+                BackupComponentIds.XmlFeedExplorer.Equals((string)item.Tag!, StringComparison.OrdinalIgnoreCase));
             var approval = adapters.XmlApproval is { } xmlApproval && xml is not null ? new XmlApprovalSection(this, xmlApproval, work) : null;
             var path = Field("BackupLocal", "Soubor místní zálohy");
             Button("BackupBrowse", "Vybrat místní soubor…", () => path.Text = SettingsFiles.Choose(this, save: true) ?? path.Text);
@@ -59,7 +69,7 @@ internal sealed class SettingsBackups : UserControl
             {
                 string destination = path.Text;
                 string mirror = external.Text.Trim();
-                string[] selection = components.Where(item => item.Checked).Select(item => item.Text).ToArray();
+                string[] selection = components.Where(item => item.Checked).Select(item => (string)item.Tag!).ToArray();
                 status.Text = "Zapisuji místní zálohu…";
                 try
                 {

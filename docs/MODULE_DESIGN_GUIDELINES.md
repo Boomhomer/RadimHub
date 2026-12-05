@@ -118,7 +118,7 @@ na kopii modelu a její promítnutí do všech tří režimů.
 
 | Modul | Motiv | Tmavý akcent / světlá kresba | Světlý akcent / tmavší kresba |
 | --- | --- | --- | --- |
-| Rozcestník | Síť propojených pracovních uzlů | `#21B7AA` / `#70DDD0` | `#087F77` / `#08746C` |
+| Rozcestník | Síť propojených pracovních uzlů | `#21B7AA` / `#70DDD0` | `#087F77` / `#086D65` |
 | Image Converter | Fotografie, vrstvy a transformace | `#8B8CF8` / `#BEBEFF` | `#524BAE` |
 | XML Feed Explorer | Dokument, XML tag a lupa | `#F59E0B` / `#FCD34D` | `#B45309` / `#92400E` |
 | Kalendář | Stolní kalendář se spirálou | `#EE6AC8` / `#F9C6EA` | `#A81B86` / `#87156C` |
