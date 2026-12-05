@@ -2347,11 +2347,79 @@ Bez opravy N1 by platilo NO-GO, protože obnovu velkého katalogu nešlo provés
   - `--settings-xml-file-rollback` 12/12;
   - `d441` 6/6;
   - `--settings-xml-live-validation` 6/7 v prvním běhu, potom 7/7 dvakrát celá sada a 1/1 dvakrát samostatný krok.
-- **Známé přerušované selhání.** Krok „a remote or unavailable path gains no approval“ jednou neprošel kontrolou přemapovaných cest kandidáta (`XmlRestoreLiveTests.cs:251`). Změna D4.7 se kroku dotýká jen ve čtení snímku zdrojového katalogu pro export. Nová kontrola čtení buď odmítne výjimkou, nebo vrátí stejná data. Odlišné cesty kandidáta proto způsobit nemůže. Příčina zůstává neznámá a eviduje se jako známé nesouvisející přerušované selhání k ověření v SPB-08.
+- **Známé přerušované selhání.** Krok „a remote or unavailable path gains no approval“ jednou neprošel kontrolou přemapovaných cest kandidáta (`XmlRestoreLiveTests.cs:251`). Změna D4.7 se kroku dotýká jen ve čtení snímku zdrojového katalogu pro export. Nová kontrola čtení buď odmítne výjimkou, nebo vrátí stejná data. Odlišné cesty kandidáta proto způsobit nemůže. Příčina zůstává neznámá a eviduje se jako známé nesouvisející přerušované selhání. Podle review D4 se příčina a bezpečnostní dopad prověří před produkční aktivací (D5.5).
 - **Neprovedené testy.**
   - `RadimHub.Restore.Tests`, Kalendář, Rozcestník, Image Converter, Shell, UI a vizuální kontrola. Sdílený koordinátor, jeho kontrakt ani UI se nemění. Změna se týká jen čtecího snímku XML katalogu a testů.
   - Katalogové sady `c1`, `d1`, `updates`, `index`, `check` a benchmarky XML indexu. Otevření katalogu, zápisy, indexace ani retence se nemění.
   - Úplná regresní sada RadimHubu. Plán D4 ji uváděl „před dokončením D4“, ale podle pravidel rozsahu testování a zadání D4.7 se volily cílené regrese omezené na skutečně dotčené cesty. Úplná sada patří před sloučení a vydání (SPB-08), o případném dřívějším spuštění rozhodne společné review D4.
+
+#### Uzavření D4 po review (5. 12. 2026)
+
+Uživatel prošel commit `1197c88`, opravu `CatalogBackupRead.cs`, test rozsahu kontrol integrity a kvalifikační dokumentaci. Datovou etapu D4 uzavřel s rozhodnutím **GO**.
+
+- **N1:** oprava rozsahu kontrol snímku je přijatá.
+- **N2:** před produkční aktivací migrace v D5 se prověří odstranění skutečně nadbytečných kontrol. Úplné ověření zdroje, ochranná kopie a bezpečnostní záruky migrace zůstávají.
+- **N3:** dlouhé ověřovací otevření katalogu nesmí blokovat UI. Výkon se dořeší při kvalifikaci.
+- **N4:** nový index podle revize se nepřidává.
+- **N5:** kapacitní odhady jsou přijaté. Eviduje se také potřeba dočasných souborů SQLite na systémovém svazku (`TMP`) a jejich bezpečné selhání při nedostatku místa. Kvalifikace patří do SPB-08.
+- **N6:** zůstává zkušební i skutečná aplikace katalogu.
+- **Terminologie:** `quick_check` je strukturální kontrola b-stromů bez porovnání obsahu indexů s tabulkami. `integrity_check` je úplná kontrola včetně tohoto porovnání a omezení. Dokument je dál rozlišuje: otevření katalogu a zdroj migrace používají `quick_check` a FK, ochranné kopie `integrity_check` a FK.
+- **Úplná regresní sada** se přesouvá do SPB-08 před sloučením.
+- **Knihovna obnovy.** Po review proběhlo nové cílené ověření sdílené knihovny: `RadimHub.Restore.Tests` 31/31 nad sestavením `artifacts/spb-07d47/build`. Log je v `artifacts/spb-07d47/reg-restore-library.log`.
+- **Přerušované selhání** kroku „a remote or unavailable path gains no approval“ (`XmlRestoreLiveTests.cs:251`) se nepovažuje za vyřešené. Před produkční aktivací je nutné prověřit jeho příčinu a bezpečnostní dopad.
+
+#### Schválené zadání SPB-07D.5 (5. 12. 2026)
+
+Výchozí commit je `1197c88` na větvi `feature/settings-profiles-backup`. D5 řeší životní cyklus XML modulu podle schválené specifikace (části „Zapisující cesta“, „Bloky a rozhodnutí k review“ a „Kontrakt zamykání“). Před implementací proběhne kontrola nezbytnosti práce. Využijí se existující `TaskService`, `RestoreCoordinator`, koordinační zámky a mechanismy pozastavení.
+
+Zaměření:
+
+1. uzavření příjmu nových operací před obnovou;
+2. bezpečné dokončení nebo zrušení probíhajících operací;
+3. zastavení plánovače a sledování zdrojů;
+4. uvolnění pinů, databázových spojení a pracovních souborů;
+5. ochrana proti opožděným zápisům a automatickému ukládání ze staré instance;
+6. bezpečná inicializace modulu po ověřeném rollbacku;
+7. zabránění obnovení staré instance po úspěšné obnově nebo při `Blocked` či `Deferred`;
+8. asynchronní otevírání velkých katalogů a informování uživatele o průběhu migrace;
+9. zachování bezpečnostních záruk při případné optimalizaci migrace.
+
+Pravidla a hranice:
+
+- U dlouhé migrace se zobrazují skutečné fáze, ne vymyšlený procentuální průběh. Bezpečnost se neoslabuje kvůli rychlosti.
+- Skutečná síťová úložiště, plný fyzický disk, další hardwarové konfigurace a zbývající bezpečnostní omezení se evidují pro SPB-08. Nekvalifikovaná prostředí se automaticky nepovažují za podporovaná.
+- Po dokončení D5 proběhnou cílené testy, dotčené regrese a uzamčený Release build. Následuje aktualizace dokumentace, commit a push do `feature/settings-profiles-backup`.
+- SPB-07E začne po společném review D5. `main`, verze komponent, `artifacts/current` a větev `docs/roadmap-v3` se nemění.
+- Hlavním integračním milníkem zůstává dokončení SPB-08, kompletní nezávislé review a schválený merge.
+
+##### Kontrola nezbytnosti D5
+
+Audit stavu na `1197c88`. Produkční Shell dál nepoužívá `HubComponents`, `RecoveryLifecycle` ani zmrazení modulů. Zapojení do produkce patří do SPB-07E.
+
+| Požadavek | Existující mechanismus | Mezera | Práce v D5 |
+|---|---|---|---|
+| 1. Uzavření příjmu | `ExplorerOperations` odmítne práci po zrušení životnosti. `TaskService.PauseModules` odmítne nové úlohy komponenty. | Modul nemá vstup pro obnovu. `ExplorerWorkspace.StopAsync` je jednosměrné ukončení aplikace. | `XmlFeedExplorerModule.TryFreezeForRestore` uzavře příjem stejnou cestou jako ukončení a zobrazí uzavřený stav modulu. |
+| 2. Dokončení a zrušení | `StopCoreAsync` čeká na čtení, sekce, otevírání, plánovač a ukládání. `UpdateScheduler.StopAsync` zruší frontu a zapíše zrušené pokusy. | `RecoveryLifecycle.ApplyAsync` čeká jen na úlohy `TaskService`. Konzument plánovače, časovač a watchery mezi ně nepatří. | Zmrazení vrací `Drained`. `RecoveryLifecycle` na něj čeká se stejným časovým limitem jako na úlohy. Selhání nebo vypršení limitu obnovu nepoužije. |
+| 3. Plánovač a watchery | `UpdateScheduler.Close` uvolní watchery, handle `feed.db` a `updates.lock`. Koordinátor bez čekání získá tři koordinační zámky XML. | Žádná. | Použít beze změny. Test dokládá vypuštění volnými koordinačními zámky. |
+| 4. Piny, spojení, soubory | Zastavení vyhledávání a analýz uvolní piny. Spojení SQLite nepoužívají pool. Pracovní soubory zotavuje příští otevření. | Chybí důkaz po vypuštění. | Test: žádný pin, výhradně otevíratelné soubory modulu, volné koordinační zámky. |
+| 5. Opožděné zápisy | `DocumentFile` s revizí odmítne zastaralý zápis workspace. | `StopCoreAsync` může workspace uložit po obnově. Stará instance katalogu zůstává použitelná. | Odložené uložení se při zmrazení dokončí před vypuštěním. Koordinátor pak změněný originál odmítne. Po vypuštění se úložiště nastavení i instance katalogu vyřadí. |
+| 6. Inicializace po rollbacku | Žádná, ukončení je jednosměrné. | Modul by zůstal zavřený až do restartu. | Uvolnění zmrazení vytvoří novou instanci pracovní plochy. Ta znovu ověří katalog, zotaví práci, otevře plánovač a načte workspace. `RecoveryLifecycle` nejdřív obnoví příjem úloh a až potom uvolní editory. |
+| 7. Bez obnovení po `Committed`, `Blocked`, `Deferred` | `RecoveryLifecycle` v těchto stavech zmrazení drží do zavření bez ukládání. | Modul nesmí znovu otevřít katalog ani uložit. | Držené zmrazení nechá modul uzavřený. Ukončení aplikace pak nic nezapíše. |
+| 8. Otevírání a průběh migrace | Otevření běží v úloze `TaskService` mimo UI vlákno, modul ukazuje „Otevírání katalogu…“. | Fáze nejsou vidět. Migrace v15 v modulu chybí (produkce zůstává na v14). Otevření nejde zrušit. | Fáze z otevření a migrace (skutečné kroky, bez procent). Volitelná migrace pod bránou s kopií v `Recovery/catalog-migration`. Zrušení na bezpečných hranicích. |
+| 9. Optimalizace migrace (N2) | Úplná kontrola zdroje a kopie. | Závěrečný `quick_check` a FK celé DB po vytvoření značky stojí na 2,4 GB asi 46 s. | Zúžit jen závěrečnou kontrolu na čtyři nové tabulky. Úplná kontrola zdroje a kopie zůstává. |
+| Registrace (specifikace D5) | Adaptér, plánovač a cíle existují (`XmlFeedExplorerRestore.Create`). | Nejsou v `HubComponents`. | Poskytovatel XML v `HubComponents` s `ProtectedRoots`. Náhled se sekcemi kandidáta. |
+
+**Mimo D5, k rozhodnutí v review: běžné zápisy katalogu pod globální bránou.** `RestoreGate.EnterWriter` nečeká. Dávky indexu, pokusy, piny a údržba by se náhodně srážely se zápisy ostatních modulů. Bezpečnost obnovy v D5 zajišťují uzavření příjmu, vypuštění, koordinační zámky a vyřazení staré instance, jak předepisuje bod 4 kontraktu zamykání. Navrhuji zapojit běžné zápisy katalogu a workspace do brány v SPB-07E, s omezeným čekáním a spolu s produkčním předáním brány ostatním modulům.
+
+##### Rozdělení D5
+
+| Blok | Obsah |
+|---|---|
+| D5.1 | Záznam review D4, zadání a kontroly nezbytnosti. |
+| D5.2 | Zmrazení, vypuštění, vyřazení a nové otevření modulu. Čekání `RecoveryLifecycle` na vypuštění. |
+| D5.3 | Fáze otevírání a migrace, zrušení, volitelná migrace pod bránou a zúžení závěrečné kontroly (N2). |
+| D5.4 | Registrace v `HubComponents` a náhled sekcí kandidáta. |
+| D5.5 | Rozbor přerušovaného selhání přemapovaných cest. Závěrečné ověření, build a předání. |
 
 | Blok a závislosti | Implementace | Akceptační kritéria |
 |---|---|---|
@@ -2395,7 +2463,7 @@ Bez opravy N1 by platilo NO-GO, protože obnovu velkého katalogu nešlo provés
 - **D4.6.1 je schválená a uzavřená na `1154b5f`.** Ověření ochranných kopií, zámků a stavu `Deferred` je v části „Ověření D4.6.1“. Logy a snímky jsou v `artifacts/spb-07d461/`.
 - **D4.6.2 je schválená a uzavřená na `f178710`.** Koordinátor ověřuje přesné hodnoty i při přeskočení již obnoveného katalogu. Zkouška triggeru potvrdila odmítnutí vedlejšího zápisu a zachování žurnálu i kopií. Uzamčený Release build, dva nové scénáře a osm přímých regresí prošly.
 - **D4.6.3 je schválená a uzavřená na `7312da2`.** Uživatel potvrdil vypořádání připomínky P2.
-- **D4.7 je hotová a čeká na společné review celé D4.** Podrobnosti jsou v částech „Schválené zadání SPB-07D.4.7“ až „Ověření D4.7“.
+- **D4 je schválená a uzavřená s rozhodnutím GO na `1197c88`.** Rozhodnutí z review jsou v části „Uzavření D4 po review“. Podrobnosti D4.7 jsou v částech „Schválené zadání SPB-07D.4.7“ až „Ověření D4.7“.
   - **Hotovo:**
     - kvalifikace na syntetickém katalogu 2,4 GB;
     - oprava N1 (rozsah kontrol snímku a překlad poškozené stránky na `XmlBackupCatalogIntegrity`) s testem na skutečně poškozených stránkách;
@@ -2410,6 +2478,9 @@ Bez opravy N1 by platilo NO-GO, protože obnovu velkého katalogu nešlo provés
   - **Přenos:** logy, Release sestavení a starší vydání (`legacy-bin`) jsou v `artifacts/spb-07d47/`, včetně diagnostických skriptů měření v Pythonu. Fixture o velikosti 6,8 GB lze vygenerovat znovu, proto se po měření smazala. Opakování vyžaduje nové vytvoření fixture, které trvá asi 20 minut, a na jiném počítači nové sestavení. Starší vydání se vytvoří z `git archive 63c2e67`.
   - **Verze:** D4.7 nevydává žádnou komponentu. Oprava snímku je součástí nevydané obnovy XML v15 a produkční aktivace čeká na D5. Verze XML modulu a knihovny se posoudí s integrací RH-050.
   - **Doporučený další krok:** společné review D4, potom zadání D5.
+- **D5 je rozpracovaná.** Zadání, kontrola nezbytnosti a rozdělení D5.1–D5.5 jsou v části „Schválené zadání SPB-07D.5“.
+  - **Hotovo:** D5.1 (záznam review D4, zadání a kontrola nezbytnosti). Cílené ověření knihovny obnovy po review: `RadimHub.Restore.Tests` 31/31.
+  - **Zbývá:** D5.2–D5.5.
 - **Ověření D4.3.** Release build celého řešení `RadimHub.slnx` v uzamčeném režimu prošel bez chyb a varování. Výsledky jsou nově naměřené.
   - `RadimHub.Tests --settings-xml-restore` prošel 62/62. Z toho je devět nových testů D4.3 nad skutečným katalogem v15, kterému `Local` doplní historii, síťovou důvěru zdroje a místní potvrzení revize, a nad skutečným workspace:
     - **živý WAL:** čtenář drží snímek, takže zápis aplikace zůstane jen ve WAL. Soubor DB bez WAL změnu neobsahuje. Kopie ji obsahuje a schéma i řádky všech tabulek včetně historie, důvěry a potvrzení se shodují s živým katalogem. Kopie má značku `(2, null)`, režim `delete` a žádný postranní soubor, ověří se i samotná v jiné složce a živé soubory se nezmění;
