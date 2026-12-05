@@ -206,8 +206,12 @@ internal sealed class SettingsBackups : UserControl
                     {
                         var result = await scheduler.CheckAsync(manual: true);
                         // The notice above already says why and where to approve; the status does not repeat it.
-                        status.Text = result.Status == ScheduledCheckStatus.ApprovalRequired
-                            ? "Automatická záloha nevznikla, protože obsah XML Feed Explorer čeká na schválení." : result.Detail;
+                        status.Text = result.Status switch
+                        {
+                            ScheduledCheckStatus.ApprovalRequired => "Automatická záloha nevznikla, protože obsah XML Feed Explorer čeká na schválení.",
+                            ScheduledCheckStatus.StateUnreadable => "Automatická záloha nevznikla, protože evidenci automatických záloh nelze přečíst.",
+                            _ => result.Detail
+                        };
                     }
                     finally { checking = false; }
                     work.Status = status.Text;

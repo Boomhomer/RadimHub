@@ -55,7 +55,8 @@ internal static class Program
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                MessageBox.Show("Blocked · místní stav obnovy nelze bezpečně otevřít. RadimHub neotevřel žádné editory.",
+                var paths = AppContext.GetData(IsolatedDataRoot) as HubPaths ?? new HubPaths();
+                MessageBox.Show(ShellComposition.UnusableRecoveryRootMessage(paths, error),
                     "Zotavení RadimHubu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }

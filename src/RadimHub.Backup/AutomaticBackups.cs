@@ -28,7 +28,22 @@ public sealed class AutomaticBackups(BackupEngine engine, string localDirectory)
         AllowDuplicateProperties = false
     };
 
+    private const string UnreadableMark = "RadimHub.AutomaticBackups.UnreadableRecord";
     private readonly string _directory = Path.GetFullPath(localDirectory);
+
+    /// <summary>
+    /// The local record of the automatic backups (automatic-state.json) cannot be read: it is empty, damaged or written by a
+    /// newer RadimHub. The error is an <see cref="InvalidDataException"/>. Nothing rewrites or removes the record
+    /// automatically and the existing backups stay untouched; moving the record aside starts a new one (SPB-09).
+    /// </summary>
+    public static bool IsUnreadableRecord(Exception error) => error is InvalidDataException { Data: var data } && data[UnreadableMark] is true;
+
+    private static InvalidDataException UnreadableRecord(Exception? cause = null)
+    {
+        var error = new InvalidDataException("Neplatná evidence automatických záloh.", cause);
+        error.Data[UnreadableMark] = true;
+        return error;
+    }
 
     public async Task<ScheduledBackupResult> RunIfDueAsync(BackupSchedule schedule, IReadOnlyCollection<string>? selection = null,
         CancellationToken cancellationToken = default)
@@ -115,13 +130,15 @@ public sealed class AutomaticBackups(BackupEngine engine, string localDirectory)
         RefuseReparsePoint(file.FilePath + ".write.lock");
         var snapshot = file.Read();
         if (snapshot.Bytes is not { } bytes) return (file, snapshot.Revision, new(1, null, []));
-        var state = JsonSerializer.Deserialize<Manifest>(bytes, ManifestJson);
+        Manifest? state;
+        try { state = JsonSerializer.Deserialize<Manifest>(bytes, ManifestJson); }
+        catch (JsonException error) { throw UnreadableRecord(error); }
         if (state is not { Version: 1, Backups: not null } ||
             (state.LastSuccessUtc is { Offset: var offset } && offset != TimeSpan.Zero) ||
             state.Backups.Any(item => item is null || item.Id == Guid.Empty || !BackupFiles.IsDigest(item.Sha256) ||
                 item.Size is < 1 or > BackupLimits.DocumentBytes) ||
             state.Backups.Select(item => item.Id).Distinct().Count() != state.Backups.Length)
-            throw new InvalidDataException("Neplatná evidence automatických záloh.");
+            throw UnreadableRecord();
         return (file, snapshot.Revision, state);
     }
 

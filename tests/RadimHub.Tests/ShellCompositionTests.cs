@@ -20,6 +20,8 @@ internal static partial class XmlRestorePlanTests
             CleanComposition);
         run("SPB-07E.3 unresolved recovery evidence keeps the editors closed and refuses every write", BlockedComposition);
         run("SPB-07E.3 an unusable recovery root stops the start before any store", UnusableRecoveryRoot);
+        run("SPB-09 a copied recovery root is told apart from an unfinished restore and the documented rename starts cleanly",
+            CopiedRecoveryRoot);
     }
 
     private static string RozcestnikFile(Env env) => Path.Combine(env.Root, "rozcestnik", "links.json");
@@ -115,5 +117,54 @@ internal static partial class XmlRestorePlanTests
             "An unusable recovery root was accepted.");
         Assert(!Directory.Exists(paths.ShellDirectory) && !Directory.Exists(Path.Combine(paths.Root, "Modules")) &&
             !File.Exists(RozcestnikFile(env)), "A store was created before the recovery root was verified.");
+    }
+
+    private static void CopiedRecoveryRoot()
+    {
+        using var env = new Env();
+        var paths = new HubPaths(env.Hub);
+        string recovery = RecoveryStartup.LocalRoot(paths);
+        // A copied data folder: the recovery root inherits the permissions of its new parent and holds a return point.
+        string returnPoint = Path.Combine(recovery, "completed-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(returnPoint);
+        File.WriteAllText(Path.Combine(returnPoint, "journal.json"), "{}");
+        var error = Throws(() => ShellComposition.Start(paths, RozcestnikFile(env)));
+        Assert(error is RecoveryRootPermissionsException, "The copied root was not refused for its permissions: " + error);
+        string message = ShellComposition.UnusableRecoveryRootMessage(paths, error!);
+        Assert(message.Contains("nemá soukromá oprávnění", StringComparison.Ordinal) &&
+            message.Contains("neobsahuje žádnou nedokončenou obnovu", StringComparison.Ordinal) &&
+            message.Contains("přejmenujte", StringComparison.Ordinal) && message.EndsWith(recovery, StringComparison.Ordinal) &&
+            !message.Contains("přerušenou obnovu", StringComparison.Ordinal), "The message does not explain the copied folder: " + message);
+        Assert(!new DirectoryInfo(recovery).GetAccessControl().AreAccessRulesProtected && Directory.Exists(returnPoint),
+            "The refusal changed the permissions or the content of the recovery root.");
+
+        // With recovery evidence the message forbids any change instead.
+        string pending = Path.Combine(recovery, "pending");
+        Directory.CreateDirectory(pending);
+        message = ShellComposition.UnusableRecoveryRootMessage(paths, error!);
+        Assert(message.Contains("obsahuje evidenci nedokončené obnovy", StringComparison.Ordinal) &&
+            message.Contains("neměňte", StringComparison.Ordinal) && !message.Contains("přejmenujte (", StringComparison.Ordinal),
+            "The message does not protect the recovery evidence: " + message);
+        Directory.Delete(pending);
+        string staging = Path.Combine(recovery, "staging-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(staging);
+        Assert(ShellComposition.UnusableRecoveryRootMessage(paths, error!).Contains("obsahuje evidenci", StringComparison.Ordinal),
+            "A staging folder was not treated as recovery evidence.");
+        Directory.Delete(staging);
+        Assert(!ShellComposition.UnusableRecoveryRootMessage(paths, new IOException("Obnova vyžaduje místní pevný svazek NTFS."))
+            .Contains("soukromá oprávnění", StringComparison.Ordinal), "Another refusal was reported as permissions.");
+
+        // The documented procedure: rename the folder; the next start creates a private root and keeps the renamed copy.
+        string renamed = recovery + "-kopie";
+        Directory.Move(recovery, renamed);
+        var composition = ShellComposition.Start(paths, RozcestnikFile(env));
+        try
+        {
+            Assert(composition.Startup.Outcome == RestoreOutcome.Clean && composition.CanOpenEditors &&
+                new DirectoryInfo(recovery).GetAccessControl().AreAccessRulesProtected &&
+                File.Exists(Path.Combine(renamed, Path.GetFileName(returnPoint), "journal.json")),
+                "The start after the rename is not clean or changed the renamed copy.");
+        }
+        finally { composition.Tasks.Dispose(); }
     }
 }

@@ -6,6 +6,13 @@ using System.Security.Principal;
 namespace RadimHub.Restore;
 
 /// <summary>
+/// The recovery root exists but its permissions are not private (owner and SYSTEM only), typically after the data folder
+/// was copied or restored from an outside backup. The gate never rewrites them (SPB-09).
+/// </summary>
+public sealed class RecoveryRootPermissionsException()
+    : IOException("Adresář bodu návratu nemá požadovaná soukromá oprávnění.");
+
+/// <summary>
 /// Host-supplied, non-synchronized local recovery directory. All participating writers
 /// must hold this gate for their whole operation. Recovery runs before opening live editors.
 /// </summary>
@@ -277,6 +284,6 @@ public sealed class RestoreGate
             rules.Any(rule => !owner.Equals(rule.IdentityReference) && !system.Equals(rule.IdentityReference)) ||
             !rules.Any(rule => owner.Equals(rule.IdentityReference) && (rule.FileSystemRights & FileSystemRights.FullControl) == FileSystemRights.FullControl &&
                 (rule.InheritanceFlags & inherit) == inherit && rule.PropagationFlags == PropagationFlags.None))
-            throw new IOException("Adresář bodu návratu nemá požadovaná soukromá oprávnění.");
+            throw new RecoveryRootPermissionsException();
     }
 }

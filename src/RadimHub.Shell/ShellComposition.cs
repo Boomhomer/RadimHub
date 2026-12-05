@@ -123,7 +123,11 @@ internal sealed class ShellComposition
                 (plan, token) => ApplyAsync(editors, plan, token),
                 _ => SaveDraftsAsync(image, xml),
                 RestartAsync,
-                settings.Retire), Synthetic: false) { XmlApproval = approval, Scheduler = scheduler };
+                settings.Retire), Synthetic: false)
+        {
+            XmlApproval = approval, Scheduler = scheduler,
+            StorageUsage = () => ShellStorageUsage.Measure(RecoveryStartup.LocalRoot(Paths), AutomaticBackupDirectory)
+        };
         form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter));
         editors.Attach(form);
         form.Shown += (_, _) => scheduler.Start();
@@ -162,6 +166,38 @@ internal sealed class ShellComposition
     }
 
     public ShellSettingsStore CreateSettingsStore() => new(Paths.ShellDirectory, Lifecycle.EnterWriter);
+
+    /// <summary>
+    /// The text shown when <see cref="Start"/> refused the recovery root (SPB-09). Permissions that are not private, as after
+    /// copying the data folder, are told apart from an unfinished restore by the names of its subfolders; nothing is changed.
+    /// </summary>
+    public static string UnusableRecoveryRootMessage(HubPaths paths, Exception error)
+    {
+        string root = RecoveryStartup.LocalRoot(paths);
+        if (error is not RecoveryRootPermissionsException)
+            return "Blocked · místní složku obnovy nelze bezpečně použít: " + error.Message + " Složka obnovy musí ležet na místním " +
+                "pevném disku NTFS bez přesměrování. RadimHub neotevřel žádné editory a data nezměnil.\n\nSložka: " + root;
+        const string Cause = "RadimHub se nespustil, protože složka obnovy Recovery nemá soukromá oprávnění (jen aktuální uživatel " +
+            "a SYSTEM). Obvykle se to stane po zkopírování datové složky RadimHubu nebo po její obnově z jiné zálohy. RadimHub " +
+            "neotevřel žádné editory, data nezměnil a oprávnění sám nepřepisuje.\n\n";
+        bool? evidence;
+        try
+        {
+            evidence = Directory.EnumerateDirectories(root).Select(Path.GetFileName).Any(name =>
+                name is "pending" or "active" || name!.StartsWith("staging-", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException) { evidence = null; }
+        return Cause + (evidence switch
+        {
+            false => "Složka neobsahuje žádnou nedokončenou obnovu. Zavřete RadimHub, složku Recovery přejmenujte (například na " +
+                "Recovery-kopie) a spusťte RadimHub znovu; vytvoří novou složku se správnými oprávněními. Přejmenovanou složku " +
+                "zatím nemažte, může obsahovat body návratu s místními daty.",
+            true => "Složka obsahuje evidenci nedokončené obnovy (pending, active nebo staging-…). Složku neměňte, nepřejmenovávejte " +
+                "ani nemažte. Pokud jde o kopii z jiného počítače, spusťte RadimHub na původním počítači, nechte obnovu dokončit a " +
+                "data přeneste zálohou RadimHubu.",
+            null => "Obsah složky nelze přečíst. Složku neměňte ani nemažte a data přeneste zálohou RadimHubu z původní instalace."
+        }) + "\n\nSložka: " + root;
+    }
 
     /// <summary>The text shown when the startup recovery keeps the editors closed or finished an interrupted restore.</summary>
     public string? StartupMessage => Startup.Outcome switch

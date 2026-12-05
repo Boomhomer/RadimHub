@@ -3055,6 +3055,37 @@ Práce je rozdělena na kontrolu nezbytnosti a regresi, vypořádání nálezů,
 - **Verze.** Beze změny, návrh je v kap. 8 podkladu.
 - **Doporučení.** GO s podmínkami.
 
+### Schválené zadání SPB-09: vypořádání závěrečného review RH-050 (5. 12. 2026)
+
+Nezávislé review proti `main` (`63c2e67..ca21875`) skončilo verdiktem GO s podmínkami bez nálezů P0 a P1. Před uživatelskou akceptací se zbývající nálezy vypořádají v jednom závěrečném bloku na `feature/settings-profiles-backup`. Rozsah oprav je minimální a RH-050 se nerozšiřuje o další funkce.
+
+- **A. P2-1 – evidence automatických záloh.**
+  - Chyby deserializace `automatic-state.json` (prázdná, neúplná, nekompatibilní evidence) se převádějí na chybu evidence.
+  - Plánovač dokončí úlohu a uvolní svůj stav při všech běžných chybách i zrušení.
+  - Poškozená evidence se automaticky nepřepisuje ani nemaže, existující zálohy zůstávají a uživatel dostane konkrétní upozornění.
+  - Cílené testy: prázdná evidence, neúplný JSON, neznámé pole nebo nepodporované schéma, neočekávané selhání úlohy, opakovaná kontrola po odstranění příčiny, produkční Shell nad izolovanými daty.
+- **B. P2-2 – ACL kořene Recovery.**
+  - Uzavřený start zůstává. Bez provozu s vypnutou obnovou a bez automatického přepisování ACL existující evidence.
+  - Hlášení odliší nepoužitelná oprávnění složky Recovery od nedokončené obnovy.
+  - Doplní se bezpečný postup pro kopírování datové složky a obnovu z externí zálohy. Preferovaným přenosem mezi instalacemi zůstává záloha a obnova RadimHubu.
+- **C. P2-3 – velikost ochranných kopií.**
+  - Bez automatické retence. Existující stránka Úložiště nebo Diagnostika ukáže jednoduchý přehled velikosti dokončených bodů návratu, migračních kopií katalogu a automatických záloh.
+  - Výpočet neblokuje UI, nenarušuje obnovu, nenásleduje přesměrované cesty a nic nemění.
+  - Doplní se dokumentace bezpečného ručního úklidu. Nedokončená, nejednoznačná nebo aktivní evidence se nikdy nepovažuje za běžné soubory k odstranění. Správa a retence jsou budoucí rozšíření.
+- **D. P2-4 – licenční podklady.** Skutečné licenční texty a upozornění pro Microsoft.Data.Sqlite, SQLitePCLRaw, SQLite / e_sqlite3 a SharpZipLib v distribučním kandidátovi, s ověřením verzí, licencí a přítomnosti v publish výstupu.
+- **E. Dokumentace.**
+  - Stručný bezpečný postup pro Blocked a Deferred.
+  - `ARCHITECTURE.md` podle skutečných projektových referencí.
+  - Kvalifikační dokument RH-050 a stav předání.
+  - Upozornění k jednosměrné migraci katalogu v14 → v15 a umístění ochranné kopie.
+  - Evidence zbývajícího testového dluhu bez přepracování starých průchodů XML a harnessu ImageBatch.
+- **F. Doplňující nezávislé review.** Plánování obnovy XML, transakční aplikace katalogu, rollback katalogu a workspace, ochrana při přerušení procesu, pořadí zámků a kontrola revizí. Zaměření na skutečné mezery v nezávislém posouzení, bez rozsáhlého review celého projektu a bez opakování nákladných testů.
+- **G. Dokončení.**
+  - Cílené testy změněných oblastí a uzamčený Release build. Schválené výsledky SPB-08 se bez konkrétního důvodu neopakují.
+  - Přehled vypořádání všech nálezů a finální doporučení pro uživatelskou akceptaci.
+  - Commit a push do pracovní větve jsou schválené. `main`, verze komponent, `artifacts/current` a `docs/roadmap-v3` se nemění.
+  - Následuje společné review bloku, uživatelská akceptace, schválení verzí, changelogy, finální sestavení a merge.
+
 ### Rizika a otevřená rozhodnutí pro architektonické review
 
 | Bod | Návrh k potvrzení nebo ověření |
@@ -3077,6 +3108,14 @@ Práce je rozdělena na kontrolu nezbytnosti a regresi, vypořádání nálezů,
 - Testování používat s izolovanými syntetickými kořeny. Sdílenou změnu ověřit u přímých a skutečně ovlivněných konzumentů, celou sadu až podle integračního dopadu a před vydáním. Benchmarky obrazového enginu a XML indexu opakovat jen při prokazatelném dopadu. [Rozsah testování](../AGENTS.md)
 
 ## Stav předání
+
+- **SPB-09 rozpracováno: A–D implementováno a cíleně ověřeno, E–G zbývá.**
+  - A: chyba evidence automatických záloh (`AutomaticBackups.IsUnreadableRecord`), konkrétní upozornění bez přepisu evidence a plánovač, který dokončí každou kontrolu.
+  - B: `RecoveryRootPermissionsException` a hlášení, které odliší zkopírovanou složku Recovery od nedokončené obnovy.
+  - C: přehled velikostí na stránce Úložiště, jen čtení metadat bez brány.
+  - D: licenční podklady SQLite, SQLitePCLRaw, Microsoft.Data.Sqlite a SharpZipLib v `src/RadimHub.XmlFeeds/ThirdPartyNotices`.
+  - Testy (nově): `Backup.Tests` 13/13, `--settings-composition` výběr SPB-09, E3 a E5 13/13, `--settings-published` 7/7 nad kandidátem `artifacts/spb-09/candidate`.
+  - Zbývá dokumentace E, doplňující review F a závěrečný přehled G.
 
 - **SPB-08 je dokončená a připravená k nezávislému review proti `main`.** Podklad je v [RH-050_QUALIFICATION.md](RH-050_QUALIFICATION.md), shrnutí v části „Kontrola nezbytnosti a výsledky SPB-08“.
   - **Hotovo:**

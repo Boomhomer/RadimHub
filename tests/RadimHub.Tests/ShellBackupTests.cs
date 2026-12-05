@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text;
 using Microsoft.Data.Sqlite;
 using RadimHub.Backup;
 using RadimHub.Contracts;
@@ -28,6 +29,11 @@ internal static partial class XmlRestorePlanTests
         run("SPB-07E.5 a scheduled backup announces a missing approval once, creates nothing and runs after the approval",
             ScheduledApproval);
         run("SPB-07E.5 the background check creates a due backup after the start and never during a restore", BackgroundSchedule);
+        run("SPB-09 an unreadable record of automatic backups is announced once, kept unchanged and recovers when moved aside",
+            UnreadableRecord);
+        run("SPB-09 an unexpected failure of the scheduled task finishes the check and the next check runs", UnexpectedTaskFailure);
+        run("SPB-09 the Storage page sizes return points, migration copies and automatic backups read-only, also during a restore",
+            StorageUsage);
         run("SPB-07E.5 a running scheduled backup finishes before a selective restore", () => BackupDuringRestore(scheduled: true));
         run("SPB-07E.5 a running manual backup finishes before a selective restore", () => BackupDuringRestore(scheduled: false));
     }
@@ -343,6 +349,158 @@ internal static partial class XmlRestorePlanTests
             "A backup that was not due created a task or a file.");
     }
 
+    private static void UnreadableRecord()
+    {
+        using var env = new Env();
+        using var c = new Composed(env);
+        string automatic = c.Composition.AutomaticBackupDirectory;
+        string record = Path.Combine(automatic, "automatic-state.json");
+        var scheduler = c.Composition.Scheduler!;
+        ShowBackups(c.Shell, 1);
+        Named<CheckBox>(c.Shell, "ScheduleEnabled").Checked = true;
+        Press(c.Shell, "ScheduleSave");
+        Press(c.Shell, "ScheduleCheck");
+        Pump(() => Named<HubButton>(c.Shell, "ScheduleCheck").Enabled, "The first check did not finish.");
+        Assert(Text(c.Shell, "ScheduleStatus") == "Automatická záloha byla ověřena.", "The first backup failed: " + Text(c.Shell, "ScheduleStatus"));
+        string backup = Directory.GetFiles(automatic, "radimhub-auto-*.json").Single();
+        byte[] backupBytes = File.ReadAllBytes(backup);
+        byte[] valid = File.ReadAllBytes(record);
+
+        // An empty record: the manual check says why, the page keeps the notice, one failed task, nothing rewritten.
+        File.WriteAllBytes(record, []);
+        Press(c.Shell, "ScheduleCheck");
+        Pump(() => Named<HubButton>(c.Shell, "ScheduleCheck").Enabled, "The check of the empty record did not finish.");
+        Assert(Text(c.Shell, "ScheduleStatus") == "Automatická záloha nevznikla, protože evidenci automatických záloh nelze přečíst." &&
+            Text(c.Shell, "ScheduleApproval") == ShellBackupScheduler.StateNoticeText && Named<Label>(c.Shell, "ScheduleApproval").Visible,
+            "The unreadable record was not announced on the page: " + Text(c.Shell, "ScheduleStatus"));
+        SnapVariants(c.Shell, "ScheduleApproval", "spb09-unreadable-record");
+        WorkInfo[] Unreadable() => Finished(c, ShellBackupScheduler.TaskName)
+            .Where(task => task is { State: WorkState.Failed, Error: ShellBackupScheduler.StateNoticeText }).ToArray();
+        Pump(() => Unreadable().Length == 1, "The status bar did not announce the unreadable record.");
+
+        // The periodic checks of a truncated record and of an unknown field report it without a new announcement.
+        byte[] unknownField = Encoding.UTF8.GetBytes("{\"futureField\":1," + Encoding.UTF8.GetString(valid)[1..]);
+        foreach (byte[] damaged in new[] { valid[..^5], unknownField })
+        {
+            File.WriteAllBytes(record, damaged);
+            var periodic = scheduler.CheckAsync(manual: false);
+            Pump(() => periodic.IsCompleted, "The periodic check did not finish.");
+            Assert(periodic.Result.Status == ScheduledCheckStatus.StateUnreadable && Unreadable().Length == 1 &&
+                File.ReadAllBytes(record).AsSpan().SequenceEqual(damaged),
+                "The periodic check repeated the announcement or changed the record: " + periodic.Result.Detail);
+        }
+        Assert(File.ReadAllBytes(backup).AsSpan().SequenceEqual(backupBytes) &&
+            Directory.GetFiles(automatic, "radimhub-auto-*.json").Length == 1, "An unreadable record changed the backups.");
+
+        // The documented fix: move the record aside and check again; the notice disappears and a new record starts.
+        File.Move(record, Path.Combine(env.Root, "automatic-state.moved.json"));
+        Press(c.Shell, "ScheduleCheck");
+        Pump(() => Named<HubButton>(c.Shell, "ScheduleCheck").Enabled, "The check after the fix did not finish.");
+        Assert(Text(c.Shell, "ScheduleStatus") == "Automatická záloha byla ověřena." && !Named<Label>(c.Shell, "ScheduleApproval").Visible &&
+            File.ReadAllBytes(backup).AsSpan().SequenceEqual(backupBytes) && Directory.GetFiles(automatic, "radimhub-auto-*.json").Length == 2,
+            "The check did not recover after the record was moved aside: " + Text(c.Shell, "ScheduleStatus"));
+    }
+
+    private static void UnexpectedTaskFailure()
+    {
+        using var env = new Env();
+        using var c = new Composed(env);
+        var scheduler = c.Composition.Scheduler!;
+        var store = c.Composition.ScheduleStore;
+        store.SaveLocal(store.Load(), new() { Enabled = true });
+        var field = typeof(ShellBackupScheduler).GetField("_backups", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var real = (AutomaticBackups)field.GetValue(scheduler)!;
+        // An error outside the expected file and data errors, thrown inside the tracked task.
+        var failing = new BackupEngine(c.Composition.Registry.Backups, null,
+            () => throw new InvalidOperationException("Syntetické neočekávané selhání."));
+        field.SetValue(scheduler, new AutomaticBackups(failing, c.Composition.AutomaticBackupDirectory));
+        try
+        {
+            var check = scheduler.CheckAsync(manual: true);
+            Pump(() => check.IsCompleted, "The check waited for a task that had already failed.");
+            Assert(check.Result is { Status: ScheduledCheckStatus.Failed, Detail: "Automatickou zálohu se nepodařilo vytvořit." },
+                "The unexpected failure was not reported: " + check.Result.Detail);
+            Pump(() => Finished(c, ShellBackupScheduler.TaskName).Any(task => task.State == WorkState.Failed),
+                "The failed task did not finish in the status bar.");
+        }
+        finally { field.SetValue(scheduler, real); }
+
+        // The scheduler is free again: the next check is not refused as running and creates the due backup.
+        var next = scheduler.CheckAsync(manual: true);
+        Pump(() => next.IsCompleted, "The next check did not finish.");
+        Assert(next.Result.Status == ScheduledCheckStatus.Created, "The scheduler stayed busy after the failure: " + next.Result.Detail);
+    }
+
+    private static void StorageUsage()
+    {
+        using var env = new Env();
+        using var c = new Composed(env);
+        string recovery = RecoveryStartup.LocalRoot(c.Paths);
+        string completed = Path.Combine(recovery, "completed-" + Guid.NewGuid().ToString("N"));
+        Write(Path.Combine(completed, "copy-0.bin"), 3072);
+        Write(Path.Combine(c.Composition.MigrationDirectory, "catalog-v14.db"), 5120);
+        Write(Path.Combine(recovery, "staging-" + Guid.NewGuid().ToString("N"), "copy-0.bin"), 1024);
+        Write(Path.Combine(c.Composition.AutomaticBackupDirectory, $"radimhub-auto-{Guid.NewGuid():N}.json"), 2048);
+        Write(Path.Combine(c.Composition.AutomaticBackupDirectory, "automatic-state.json"), 100);
+        // A junction inside a return point to a large folder elsewhere is neither followed nor counted.
+        string outside = Path.Combine(env.Root, "outside");
+        Write(Path.Combine(outside, "large.bin"), 4 << 20);
+        string junction = Path.Combine(completed, "redirected");
+        using (var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junction}\" \"{outside}\"")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!)
+        {
+            mklink.WaitForExit();
+            Assert(mklink.ExitCode == 0 && new DirectoryInfo(junction).Attributes.HasFlag(FileAttributes.ReparsePoint), "Could not create the junction.");
+        }
+        try { MeasureStorage(c, recovery, outside); }
+        finally { Directory.Delete(junction); }
+    }
+
+    private static void Write(string path, int bytes)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, new byte[bytes]);
+    }
+
+    private static void MeasureStorage(Composed c, string recovery, string outside)
+    {
+        // Folder times in a listing are updated lazily by NTFS, so the snapshot compares files and folder names.
+        string Snapshot() => string.Join("\n", new DirectoryInfo(recovery).EnumerateFileSystemInfos("*", new EnumerationOptions
+            { RecurseSubdirectories = true, AttributesToSkip = 0 }).OrderBy(entry => entry.FullName, StringComparer.Ordinal)
+            .Select(entry => entry is FileInfo file ? $"{file.FullName}|{file.LastWriteTimeUtc.Ticks}|{file.Length}" : entry.FullName));
+        string before = Snapshot();
+
+        // A restore holds restore.lock exclusively; the overview neither waits for it nor needs it.
+        using (File.Open(Path.Combine(recovery, "restore.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            if (!Tree(c.Shell).Any(control => control.Name == "SettingsWorkspace" && control.Visible))
+                typeof(MainForm).GetMethod("ShowSettings", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Shell, null);
+            Press(c.Shell, "SettingsSection5");
+            Pump(() => Text(c.Shell, "SettingsStorageUsage").StartsWith("Dokončené", StringComparison.Ordinal),
+                () => "The overview did not finish during a held gate: " + Text(c.Shell, "SettingsStorageUsage"));
+        }
+        string text = Text(c.Shell, "SettingsStorageUsage");
+        Assert(text.Contains("Dokončené body návratu (Recovery\\completed-…): 1 · 3,0 kB", StringComparison.Ordinal) &&
+            text.Contains("Migrační kopie katalogu XML (Recovery\\catalog-migration): 1 · 5,0 kB", StringComparison.Ordinal) &&
+            text.Contains("Automatické zálohy (Backups\\Automatic): 1 · 2,0 kB", StringComparison.Ordinal) &&
+            text.Contains("ostatní obsah složky Recovery, který nemažte: 1,0 kB", StringComparison.Ordinal) &&
+            text.EndsWith(recovery, StringComparison.Ordinal), "Wrong overview: " + text);
+        Assert(Text(c.Shell, "SettingsStorageCleanup").Contains("pending, active a staging-", StringComparison.Ordinal),
+            "The page does not say what must never be removed.");
+        Assert(Snapshot() == before && File.Exists(Path.Combine(outside, "large.bin")), "The overview changed the recovery folder: " +
+            string.Join(" ; ", Snapshot().Split('\n').Except(before.Split('\n'))));
+        SnapVariants(c.Shell, "SettingsStorageUsage", "spb09-storage-usage");
+
+        // A repeated measurement follows a change; the size format stays readable.
+        Write(Path.Combine(recovery, "completed-" + Guid.NewGuid().ToString("N"), "copy-0.bin"), 1536);
+        Press(c.Shell, "SettingsStorageMeasure");
+        Pump(() => Text(c.Shell, "SettingsStorageUsage").Contains("2 · 4,5 kB", StringComparison.Ordinal),
+            () => "The repeated measurement did not count the new return point: " + Text(c.Shell, "SettingsStorageUsage"));
+        Assert(ShellStorageUsage.Format(0) == "0 B" && ShellStorageUsage.Format(1023) == "1023 B" &&
+            ShellStorageUsage.Format(2_576_980_378) == "2,4 GB" && ShellStorageUsage.Format(150L << 20) == "150 MB",
+            "Wrong size format.");
+    }
+
     private static void BackgroundSchedule()
     {
         using var env = new Env();
@@ -384,6 +542,29 @@ internal static partial class XmlRestorePlanTests
     {
         try { Pump(condition, "pending"); }
         catch (TimeoutException) { throw new TimeoutException(diagnostic()); }
+    }
+
+    // SPB-09: the visual check of a new message in both themes and at the minimum window size.
+    private static void SnapVariants(MainForm shell, string label, string name)
+    {
+        var size = shell.Size;
+        Snap(shell, label, name);
+        try
+        {
+            shell.SetTheme(HubTheme.Light);
+            Application.DoEvents();
+            Snap(shell, label, name + "-light");
+            shell.Size = shell.MinimumSize;
+            shell.PerformLayout();
+            Application.DoEvents();
+            Snap(shell, label, name + "-light-min");
+        }
+        finally
+        {
+            shell.SetTheme(HubTheme.Dark);
+            shell.Size = size;
+            Application.DoEvents();
+        }
     }
 
     // A page of the production Shell for the visual check of its approval and schedule messages.

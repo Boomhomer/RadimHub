@@ -48,7 +48,7 @@ internal sealed class SettingsXmlApproval(Func<CancellationToken, XmlBackupRevie
     };
 }
 
-internal enum ScheduledCheckStatus { Unavailable, Disabled, NotDue, Busy, ApprovalRequired, Created, Failed }
+internal enum ScheduledCheckStatus { Unavailable, Disabled, NotDue, Busy, ApprovalRequired, Created, Failed, StateUnreadable }
 
 internal sealed record ScheduledCheck(ScheduledCheckStatus Status, string Detail);
 
@@ -56,7 +56,8 @@ internal sealed record ScheduledCheck(ScheduledCheckStatus Status, string Detail
 /// The automatic backups of the production Shell (SPB-07E.5). A WinForms timer checks the local plan shortly after the
 /// start and then periodically; a task appears in the status bar only when a backup is due. While a restore runs, after
 /// a committed restore or with writers blocked, no check starts. When the XML free text waits for approval, the backup is
-/// not created and the status bar says so once per pending content; the Settings page keeps the notice.
+/// not created and the status bar says so once per pending content; the Settings page keeps the notice. An unreadable record
+/// of the automatic backups stops them the same way until the file is fixed; nothing rewrites or removes it (SPB-09).
 /// </summary>
 internal sealed class ShellBackupScheduler : IDisposable
 {
@@ -69,7 +70,7 @@ internal sealed class ShellBackupScheduler : IDisposable
     private readonly Func<bool> _canRun;
     private readonly System.Windows.Forms.Timer _timer = new();
     private string? _announced;
-    private bool _checking, _disposed;
+    private bool _checking, _disposed, _stateAnnounced;
 
     internal ShellBackupScheduler(BackupScheduleStore store, AutomaticBackups backups, BackupRegistry registry,
         SettingsXmlApproval approval, TaskService tasks, Func<bool> canRun)
@@ -88,7 +89,7 @@ internal sealed class ShellBackupScheduler : IDisposable
         approval.Changed += () =>
         {
             _announced = null;
-            if (Notice is null) return;
+            if (Notice != NoticeText) return;
             Notice = null;
             Changed?.Invoke();
         };
@@ -99,7 +100,9 @@ internal sealed class ShellBackupScheduler : IDisposable
 
     internal BackupScheduleStore Store => _store;
 
-    /// <summary>The pending approval notice, or null. Raised through <see cref="Changed"/> on the UI thread.</summary>
+    /// <summary>
+    /// The pending approval notice or the unreadable record notice, or null. Raised through <see cref="Changed"/> on the UI thread.
+    /// </summary>
     internal string? Notice { get; private set; }
     internal ScheduledCheck? Last { get; private set; }
     internal event Action? Changed;
@@ -114,42 +117,51 @@ internal sealed class ShellBackupScheduler : IDisposable
 
     /// <summary>
     /// One check on the UI thread: load the plan, test the term without a lock, check the XML approval and run the backup
-    /// as a tracked task. A manual check announces a pending approval again; a periodic one only once per content.
+    /// as a tracked task. A manual check announces a pending approval or an unreadable record again; a periodic one only once.
+    /// Never throws: the timer and the Settings page call it from the UI thread, so an unexpected error becomes a failed check.
     /// </summary>
     internal async Task<ScheduledCheck> CheckAsync(bool manual)
     {
         if (_checking) return Report(ScheduledCheckStatus.Busy, "Kontrola automatické zálohy už probíhá.");
         if (_disposed || !_canRun()) return Report(ScheduledCheckStatus.Unavailable, "Automatické zálohování je během obnovy pozastavené.");
         _checking = true;
-        try
+        try { return await CheckCoreAsync(manual); }
+        catch (Exception error) when (error is not (OutOfMemoryException or StackOverflowException))
         {
-            BackupSchedule schedule;
-            IReadOnlyList<string> selection;
-            try { (schedule, selection) = _store.Load().Resolve(_registry); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
-            {
-                return Report(ScheduledCheckStatus.Failed, "Plán automatických záloh nelze načíst.");
-            }
-            if (!schedule.Enabled) return Report(ScheduledCheckStatus.Disabled, "Plán automatických záloh je vypnutý.", clear: true);
-            bool due;
-            try { due = await Task.Run(() => _backups.IsDue(schedule)); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { due = true; }
-            if (!due) return Report(ScheduledCheckStatus.NotDue, "Termín automatické zálohy zatím nenastal.");
-
-            if (selection.Contains(BackupComponentIds.XmlFeedExplorer, StringComparer.OrdinalIgnoreCase))
-            {
-                XmlBackupReview? reviewed = null;
-                // A review that cannot read the catalog now leaves the decision to the export, which reports its own error.
-                try { reviewed = await Task.Run(() => _approval.Review(CancellationToken.None)); }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { }
-                if (reviewed is not null && _approval.NeedsApproval(reviewed))
-                    return ApprovalRequired(manual || !reviewed.Fingerprint.Equals(_announced, StringComparison.Ordinal)
-                        ? reviewed.Fingerprint : null);
-            }
-            if (!_canRun()) return Report(ScheduledCheckStatus.Unavailable, "Automatické zálohování je během obnovy pozastavené.");
-            return await RunAsync(schedule, selection);
+            return Report(ScheduledCheckStatus.Failed, "Kontrolu automatické zálohy se nepodařilo dokončit.");
         }
         finally { _checking = false; }
+    }
+
+    private async Task<ScheduledCheck> CheckCoreAsync(bool manual)
+    {
+        BackupSchedule schedule;
+        IReadOnlyList<string> selection;
+        try { (schedule, selection) = _store.Load().Resolve(_registry); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return Report(ScheduledCheckStatus.Failed, "Plán automatických záloh nelze načíst.");
+        }
+        if (!schedule.Enabled) return Report(ScheduledCheckStatus.Disabled, "Plán automatických záloh je vypnutý.", clear: true);
+        bool due;
+        try { due = await Task.Run(() => _backups.IsDue(schedule)); }
+        catch (Exception error) when (AutomaticBackups.IsUnreadableRecord(error)) { return StateUnreadable(manual || !_stateAnnounced); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { due = true; }
+        StateReadable();
+        if (!due) return Report(ScheduledCheckStatus.NotDue, "Termín automatické zálohy zatím nenastal.");
+
+        if (selection.Contains(BackupComponentIds.XmlFeedExplorer, StringComparer.OrdinalIgnoreCase))
+        {
+            XmlBackupReview? reviewed = null;
+            // A review that cannot read the catalog now leaves the decision to the export, which reports its own error.
+            try { reviewed = await Task.Run(() => _approval.Review(CancellationToken.None)); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { }
+            if (reviewed is not null && _approval.NeedsApproval(reviewed))
+                return ApprovalRequired(manual || !reviewed.Fingerprint.Equals(_announced, StringComparison.Ordinal)
+                    ? reviewed.Fingerprint : null);
+        }
+        if (!_canRun()) return Report(ScheduledCheckStatus.Unavailable, "Automatické zálohování je během obnovy pozastavené.");
+        return await RunAsync(schedule, selection);
     }
 
     private async Task<ScheduledCheck> RunAsync(BackupSchedule schedule, IReadOnlyList<string> selection)
@@ -160,26 +172,25 @@ internal sealed class ShellBackupScheduler : IDisposable
         {
             job = _tasks.StartTracked(BackupComponentIds.Shell, TaskName, async (token, _) =>
             {
-                ScheduledCheck check;
+                // Every outcome completes the check, so the scheduler never waits for a task that already ended.
+                var check = new ScheduledCheck(ScheduledCheckStatus.Failed, "Automatickou zálohu se nepodařilo vytvořit.");
                 try { check = Present(await _backups.RunIfDueAsync(schedule, selection, token).ConfigureAwait(false)); }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
                     check = new(ScheduledCheckStatus.Failed, "Automatické zálohování bylo zrušeno.");
-                    completion.SetResult(check);
                     return new(WorkState.Canceled, check.Detail);
                 }
                 catch (Exception error) when (SettingsXmlApproval.IsRequired(error))
                 {
                     check = new(ScheduledCheckStatus.ApprovalRequired, NoticeText);
                 }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or
-                    ArgumentException or NotSupportedException or OperationCanceledException)
+                catch (Exception error) when (AutomaticBackups.IsUnreadableRecord(error))
                 {
-                    check = new(ScheduledCheckStatus.Failed, "Automatickou zálohu se nepodařilo vytvořit.");
+                    check = new(ScheduledCheckStatus.StateUnreadable, StateNoticeText);
                 }
-                completion.SetResult(check);
-                return new(check.Status is ScheduledCheckStatus.Failed or ScheduledCheckStatus.ApprovalRequired
-                    ? WorkState.Failed : WorkState.Completed, check.Detail);
+                catch (Exception error) when (error is not (OutOfMemoryException or StackOverflowException)) { }
+                finally { completion.TrySetResult(check); }
+                return new(check.Status is ScheduledCheckStatus.Created ? WorkState.Completed : WorkState.Failed, check.Detail);
             });
         }
         catch (InvalidOperationException)
@@ -194,6 +205,12 @@ internal sealed class ShellBackupScheduler : IDisposable
             // The export refused after the review passed: the content changed in between. Already announced by the task.
             _announced = null;
             Notice = NoticeText;
+        }
+        else if (result.Status == ScheduledCheckStatus.StateUnreadable)
+        {
+            // The record became unreadable after the term check; the failed task already announced it.
+            _stateAnnounced = true;
+            Notice = StateNoticeText;
         }
         else if (result.Status == ScheduledCheckStatus.Created) Notice = null;
         Last = result;
@@ -213,6 +230,36 @@ internal sealed class ShellBackupScheduler : IDisposable
     };
 
     internal const string NoticeText = "Automatická záloha neproběhla: " + SettingsXmlApproval.Pending + " " + SettingsXmlApproval.Where;
+
+    internal const string StateNoticeText = "Automatické zálohy se nevytvářejí: evidenci automatických záloh (automatic-state.json " +
+        "ve složce Backups\\Automatic) nelze přečíst. Je poškozená, nebo ji zapsala novější verze RadimHubu. Existující zálohy " +
+        "zůstaly beze změny a RadimHub evidenci sám nepřepíše ani nesmaže. Soubor přesuňte mimo tuto složku a použijte " +
+        "Zkontrolovat termín; dřívější automatické zálohy pak zůstanou jako běžné soubory mimo automatické mazání.";
+
+    private ScheduledCheck StateUnreadable(bool announce)
+    {
+        if (announce)
+        {
+            try
+            {
+                // One failed task in the status bar until the record is readable again, so a periodic check does not repeat it.
+                _tasks.StartTracked(BackupComponentIds.Shell, TaskName,
+                    (_, _) => Task.FromResult(new WorkResult(WorkState.Failed, StateNoticeText)));
+                _stateAnnounced = true;
+            }
+            catch (InvalidOperationException) { }
+        }
+        Notice = StateNoticeText;
+        Last = new ScheduledCheck(ScheduledCheckStatus.StateUnreadable, StateNoticeText);
+        Changed?.Invoke();
+        return Last;
+    }
+
+    private void StateReadable()
+    {
+        _stateAnnounced = false;
+        if (Notice == StateNoticeText) Notice = null;
+    }
 
     private ScheduledCheck ApprovalRequired(string? announce)
     {

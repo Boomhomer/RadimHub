@@ -37,6 +37,8 @@ internal static class Program
             ("Selected adapter failure publishes nothing", FailedCapture),
             ("Publication is verified, refuses collisions and handles write failure", LocalPublication),
             ("Disabled, daily cadence, missed schedule and concurrent runs", Scheduling),
+            ("SPB-09 an unreadable record of automatic backups is reported, never rewritten and recovers when moved aside",
+                UnreadableRecord),
             ("Retention protects manual, foreign, modified, replaced and pinned files", Retention),
             ("External publication failures preserve verified local backups", ExternalPublication)
         ];
@@ -251,6 +253,63 @@ internal static class Program
         finally { release.TrySetResult(); }
         Equal(ScheduledBackupStatus.Created, (await running).Status);
         Equal(3, Directory.EnumerateFiles(local, "radimhub-auto-*.json").Count());
+    }
+
+    private static async Task UnreadableRecord(string root)
+    {
+        var time = new ManualTime(Start);
+        var source = new Synthetic("Shell");
+        var engine = new BackupEngine(new([source.Adapter]), time);
+        string local = Path.Combine(root, "auto");
+        var scheduler = new AutomaticBackups(engine, local);
+        var first = await scheduler.RunIfDueAsync(Enabled);
+        Equal(ScheduledBackupStatus.Created, first.Status);
+        byte[] backup = File.ReadAllBytes(first.Local!.FilePath);
+        string record = Path.Combine(local, "automatic-state.json");
+        var valid = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllBytes(record))!.AsObject();
+        var unknown = valid.DeepClone().AsObject();
+        unknown["futureField"] = true;
+        var newer = valid.DeepClone().AsObject();
+        newer["version"] = 2;
+        (string Name, byte[] Bytes)[] damaged =
+        [
+            ("empty", []),
+            ("truncated", File.ReadAllBytes(record)[..^7]),
+            ("unknown field", Utf8(unknown.ToJsonString())),
+            ("unsupported version", Utf8(newer.ToJsonString())),
+            ("not UTF-8", [0xFF, 0xFE, 0x7B])
+        ];
+        time.Now += TimeSpan.FromDays(2);
+        foreach (var (name, bytes) in damaged)
+        {
+            File.WriteAllBytes(record, bytes);
+            void Unchanged()
+            {
+                if (!File.ReadAllBytes(record).AsSpan().SequenceEqual(bytes) ||
+                    !File.ReadAllBytes(first.Local!.FilePath).AsSpan().SequenceEqual(backup) ||
+                    Directory.EnumerateFiles(local, "radimhub-auto-*.json").Count() != 1)
+                    throw new InvalidOperationException("The unreadable record or a backup changed: " + name);
+            }
+            // Every reader reports the typed error, which stays an InvalidDataException for the existing callers.
+            var due = Throws<InvalidDataException>(() => scheduler.IsDue(Enabled));
+            Check(AutomaticBackups.IsUnreadableRecord(due) &&
+                (name is "unsupported version" || due.InnerException is System.Text.Json.JsonException));
+            Unchanged();
+            Check(AutomaticBackups.IsUnreadableRecord(await ThrowsAsync<InvalidDataException>(() => scheduler.RunIfDueAsync(Enabled))));
+            Unchanged();
+            Check(AutomaticBackups.IsUnreadableRecord(Throws<InvalidDataException>(() => scheduler.SetPinned(first.Local!.BackupId, true))));
+            Unchanged();
+            Check(!AutomaticBackups.IsUnreadableRecord(new InvalidDataException("Neplatná evidence automatických záloh.")));
+        }
+        Equal(1, source.Reads);
+
+        // The documented fix: the record is moved aside, the next check starts a new record and the old backup stays.
+        File.Move(record, Path.Combine(root, "automatic-state.moved.json"));
+        Check(scheduler.IsDue(Enabled));
+        Equal(ScheduledBackupStatus.Created, (await scheduler.RunIfDueAsync(Enabled)).Status);
+        Check(File.ReadAllBytes(first.Local!.FilePath).AsSpan().SequenceEqual(backup));
+        Equal(2, Directory.EnumerateFiles(local, "radimhub-auto-*.json").Count());
+        Check(!scheduler.IsDue(Enabled));
     }
 
     private static async Task Retention(string root)

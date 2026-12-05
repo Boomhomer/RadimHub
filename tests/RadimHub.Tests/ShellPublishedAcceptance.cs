@@ -37,6 +37,9 @@ internal static partial class XmlRestorePlanTests
     {
         foreach (string scenario in new[] { "replace", "merge", "restart-failure", "startup-recovery", "startup-blocked" })
             run("SPB-07E.7 published Shell: " + scenario, () => PublishedAcceptance(executable, evidence, scenario));
+        run("SPB-09 published Shell: unreadable record of automatic backups",
+            () => PublishedAcceptance(executable, evidence, "backup-record"));
+        run("SPB-09 published Shell: copied recovery root", () => PublishedAcceptance(executable, evidence, "startup-acl"));
     }
 
     private static void PublishedAcceptance(string executable, string evidence, string scenario)
@@ -54,7 +57,27 @@ internal static partial class XmlRestorePlanTests
         var live = PublishedPaths(root);
         string backup = Path.Combine(root, "restore.json");
         SeedPublished(live, E7Local);
-        if (scenario == "startup-blocked")
+        string record = Path.Combine(live.Root, "Backups", "Automatic", "automatic-state.json");
+        string? automaticBackup = null;
+        byte[] automaticBytes = [];
+        if (scenario == "backup-record")
+        {
+            // A plan and one verified automatic backup of a previous session, then an empty record.
+            new BackupScheduleStore(live).SaveLocal(new BackupScheduleStore(live).Load(), new() { Enabled = true });
+            var created = new AutomaticBackups(new BackupEngine(PublishedRegistry(live).Backups), Path.GetDirectoryName(record)!)
+                .RunIfDueAsync(new BackupSchedule { Enabled = true }).GetAwaiter().GetResult();
+            Assert(created.Status == ScheduledBackupStatus.Created, "Could not seed the automatic backup.");
+            automaticBackup = created.Local!.FilePath;
+            automaticBytes = File.ReadAllBytes(automaticBackup);
+            File.WriteAllBytes(record, []);
+            SqliteConnection.ClearAllPools();
+        }
+        else if (scenario == "startup-acl")
+        {
+            // A copied data folder: the recovery root inherits the permissions of its parent.
+            Directory.CreateDirectory(RecoveryStartup.LocalRoot(live));
+        }
+        else if (scenario == "startup-blocked")
         {
             var composition = ShellComposition.Start(live, PublishedLinks(live));
             composition.Tasks.Dispose();
@@ -89,9 +112,24 @@ internal static partial class XmlRestorePlanTests
             using var process = Process.Start(start) ?? throw new InvalidOperationException("The published Shell did not launch.");
             try
             {
+                if (scenario == "backup-record")
+                {
+                    // The background check of the real EXE meets the empty record: no crash, a notice, nothing rewritten.
+                    Assert(process.WaitForExit(TimeSpan.FromSeconds(90)) && process.ExitCode == 0 && !File.Exists(Path.Combine(root, "error.txt")) &&
+                        File.Exists(Path.Combine(root, "record-checked")), "The published Shell did not report the record: " + PublishedError(root));
+                    Assert(File.ReadAllBytes(record).Length == 0 && File.ReadAllBytes(automaticBackup!).AsSpan().SequenceEqual(automaticBytes) &&
+                        Directory.GetFiles(Path.GetDirectoryName(record)!, "radimhub-auto-*.json").Length == 1,
+                        "The published Shell rewrote the record or changed the backups.");
+                    return;
+                }
                 if (scenario.StartsWith("startup-", StringComparison.Ordinal))
                 {
-                    string message = scenario == "startup-blocked" ? "neotevřel žádné editory" : "původní data byla obnovena";
+                    string message = scenario switch
+                    {
+                        "startup-blocked" => "neotevřel žádné editory",
+                        "startup-acl" => "neobsahuje žádnou nedokončenou obnovu",
+                        _ => "původní data byla obnovena"
+                    };
                     ObservePublishedDialog(process, "Zotavení RadimHubu", message, Path.Combine(root, "startup.png"));
                     File.WriteAllText(Path.Combine(root, "continue"), "");
                     Assert(process.WaitForExit(TimeSpan.FromSeconds(25)) && process.ExitCode == 0 && !File.Exists(Path.Combine(root, "error.txt")),
@@ -101,6 +139,8 @@ internal static partial class XmlRestorePlanTests
                         "The wrong startup outcome opened editors.");
                     Assert(Directory.Exists(Path.Combine(RecoveryStartup.LocalRoot(live), "pending")) == (scenario == "startup-blocked"),
                         "Startup did not preserve or close recovery evidence as expected.");
+                    Assert(scenario != "startup-acl" || !new DirectoryInfo(RecoveryStartup.LocalRoot(live)).GetAccessControl().AreAccessRulesProtected,
+                        "The refused start rewrote the permissions of the copied recovery root.");
                     return;
                 }
 
@@ -249,6 +289,7 @@ internal static partial class XmlRestorePlanTests
         var live = PublishedPaths(root);
         Assert(Path.IsPathFullyQualified(root) && Directory.Exists(live.Root), "The isolated test root must already exist.");
         AppContext.SetData(RadimHub.Shell.Program.IsolatedDataRoot, live);
+        if (scenario == "backup-record") ShellBackupScheduler.FirstCheck = TimeSpan.FromMilliseconds(500);
         string[] args = Environment.GetCommandLineArgs()[1..];
         bool successor = args.Contains(ShellRestart.Argument, StringComparer.Ordinal);
         if (successor)
@@ -268,7 +309,21 @@ internal static partial class XmlRestorePlanTests
                 var store = Member<ShellSettingsStore>(shell, "_settingsStore");
                 Assert(Member<DocumentFile>(store, "_file").FilePath == Path.Combine(live.ShellDirectory, ShellSettingsStore.FileName),
                     "The production Shell did not open the isolated settings.");
-                if (scenario == "startup-blocked") throw new InvalidOperationException("Blocked startup opened a MainForm.");
+                if (scenario is "startup-blocked" or "startup-acl") throw new InvalidOperationException("Blocked startup opened a MainForm.");
+                if (scenario == "backup-record")
+                {
+                    var tasks = Member<TaskService>(shell, "_tasks");
+                    Pump(() => tasks.Snapshot.Any(task => task is
+                        { Name: ShellBackupScheduler.TaskName, State: WorkState.Failed, Error: ShellBackupScheduler.StateNoticeText }),
+                        "The background check did not announce the unreadable record.");
+                    ShowBackups(shell, 1);
+                    Assert(Named<Label>(shell, "ScheduleApproval") is { Visible: true, Text: ShellBackupScheduler.StateNoticeText },
+                        "The Settings page does not show the unreadable record.");
+                    ShellUiTests.Capture(shell, Path.Combine(root, "backup-record.png"));
+                    File.WriteAllText(Path.Combine(root, "record-checked"), "");
+                    shell.Close();
+                    return;
+                }
                 if (scenario == "startup-recovery")
                 {
                     File.WriteAllText(Path.Combine(root, "opened"), "");

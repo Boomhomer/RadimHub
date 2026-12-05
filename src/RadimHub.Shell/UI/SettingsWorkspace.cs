@@ -23,6 +23,9 @@ internal sealed record SettingsAdapters(IReadOnlyList<SettingsFamily> Families, 
 
     /// <summary>The persisted plan and the background checks of the production Shell; null in a synthetic host.</summary>
     internal ShellBackupScheduler? Scheduler { get; init; }
+
+    /// <summary>The read-only size overview of the Storage page (SPB-09); null in a synthetic host.</summary>
+    internal Func<StorageUsage>? StorageUsage { get; init; }
 }
 
 /// <summary>
@@ -71,6 +74,9 @@ internal sealed class SettingsWorkspace : UserControl
     private readonly SettingsProfiles? _profiles;
     private readonly SettingsWork _work;
     private readonly Label _diagnostics;
+    private readonly Label? _usage;
+    private readonly Func<StorageUsage>? _measureUsage;
+    private bool _measuring;
     private HubTheme _theme;
     private int _section;
 
@@ -138,6 +144,14 @@ internal sealed class SettingsWorkspace : UserControl
             { Synthetic: true } => "Modulová data, místní zálohy i interní bod návratu používají izolovaná testovací úložiště.",
             _ => "Data modulů, automatické zálohy a interní body návratu jsou v místní datové složce RadimHubu."
         });
+        if (adapters?.StorageUsage is { } measureUsage)
+        {
+            _measureUsage = measureUsage;
+            storage.Note("Velikost ochranných kopií a automatických záloh");
+            _usage = storage.Note("Velikost se zjistí po otevření této stránky.", "SettingsStorageUsage");
+            storage.Button("SettingsStorageMeasure", "Zjistit velikost znovu", () => _ = MeasureUsageAsync());
+            storage.Note(ShellStorageUsage.Cleanup, "SettingsStorageCleanup");
+        }
         var diagnostics = new SettingsPage(Sections[6]);
         _diagnostics = diagnostics.Note(adapters switch
         {
@@ -194,6 +208,23 @@ internal sealed class SettingsWorkspace : UserControl
         }
         if (index == 1) _themes.SelectedIndex = (int)_theme;
         if (index == 6 && _profiles is not null) UpdateDiagnostics();
+        if (index == 5) _ = MeasureUsageAsync();
+    }
+
+    /// <summary>Measures the sizes off the UI thread; a measurement already running is not started again.</summary>
+    internal async Task MeasureUsageAsync()
+    {
+        if (_measureUsage is not { } measure || _usage is not { } label || _measuring) return;
+        _measuring = true;
+        label.Text = "Zjišťuji velikost…";
+        string text;
+        try { text = ShellStorageUsage.Describe(await Task.Run(measure)); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            text = "Velikost se nyní nepodařilo zjistit, obsah složky se právě mění. Zkuste to znovu později.";
+        }
+        finally { _measuring = false; }
+        if (!label.IsDisposed) label.Text = text;
     }
 
     private void UpdateDiagnostics() => _diagnostics.Text = _work.Status;
