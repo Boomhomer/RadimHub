@@ -439,7 +439,8 @@ public static partial class StartupHook
                 void Verify(string source,bool shouldSave)
                 {
                     File.WriteAllText(filename,source);
-                    var settings=Activator.CreateInstance(type,path)!;
+                    // SPB-07E.2 added the optional writer gate to the constructor; reflection does not fill optional parameters.
+                    var settings=Activator.CreateInstance(type,[path,null])!;
                     _=type.GetMethod("Load")!.Invoke(settings,null);
                     _=type.GetMethod("Save")!.Invoke(settings,[Enum.Parse(section,"Library"),null,null,null]);
                     var actual=File.ReadAllText(filename);
@@ -457,7 +458,8 @@ public static partial class StartupHook
             Check(!bar.Visible,"working feed bar hidden in Library");
             Click(_screen,"NavigateSearch");
             await Until(()=>bar.Visible && Find<Label>(_screen,"WorkingFeedText").Text.Contains("Ateliér Orion",StringComparison.Ordinal),"working feed shown");
-            Check(Field<Label>(search,"_scopeText").Text.StartsWith("Ateliér Orion",StringComparison.Ordinal),"search scope prefilled with working feed");
+            Check(Field<Label>(search,"_scopeText").Text.StartsWith("Ateliér Orion",StringComparison.Ordinal),
+                "search scope prefilled with working feed: "+Field<Label>(search,"_scopeText").Text);
             await CapturePolish(app,"01b-pracovni-feed");
             Click(_screen,"NavigateAnalysis");
             SelectTab(_screen,"AnalyticsWorkspaces","Duplicity");

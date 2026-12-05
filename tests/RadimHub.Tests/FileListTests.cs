@@ -52,7 +52,7 @@ internal static class FileListTests
             dialog.Close();
         });
         ((Button)session.Shell.Controls.Find("ShellAbout", true).Single()).PerformClick();
-        foreach (var line in new[] { "RadimHub Shell  0.3.0", $"Rozcestník  {ComponentVersion.Of(typeof(RozcestnikModule))}", $"Image Converter  {ComponentVersion.Of(typeof(ImageConverterModule))}" })
+        foreach (var line in new[] { $"RadimHub Shell  {ComponentVersion.Of(typeof(RadimHub.Shell.MainForm))}", $"Rozcestník  {ComponentVersion.Of(typeof(RozcestnikModule))}", $"Image Converter  {ComponentVersion.Of(typeof(ImageConverterModule))}" })
             if (!versions.Contains(line)) throw new InvalidOperationException("Missing displayed version: " + line);
     }
 

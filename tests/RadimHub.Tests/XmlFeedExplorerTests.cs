@@ -41,7 +41,7 @@ internal static class XmlFeedExplorerTests
         session.Shell.ShowHome();
         cards[2].PerformClick();
         UserControl view = session.Xml.Screen;
-        Pump(() => TextVisible(view, "Katalog zatím neobsahuje žádné feedy."));
+        Pump(() => TextVisible(view, "Katalog zatím neobsahuje žádné feedy."), () => Shown(view, session.Tasks));
         Check(session.Tasks.Snapshot.Count(job => job.ModuleId == Id && job.State == WorkState.Completed) == 1, "Initialization task");
         Check(Directory.Exists(Path.Combine(session.ModuleRoot, "library")), "ModuleContext folder");
 
@@ -58,9 +58,13 @@ internal static class XmlFeedExplorerTests
                 "Library" => "Správa XML feedů, zdrojů a aktualizací.",
                 "Viewer" => "Struktura dokumentu, záznamy a XML zdroj.",
                 "Tasks" => "Fronta a výsledky aktualizací XML feedů.",
-                _ => "Připravovaná funkce"
+                // The former placeholders are implemented sections since F3–G4 (SPB-08 updated the expectations).
+                "Mapping" => "Vazby mezi XML feedy a společnými poli.",
+                "Search" => "Hledání záznamů v indexovaných feedech.",
+                "Analysis" => "Porovnání feedů podle zvolené produktové identity",
+                _ => throw new InvalidOperationException(section)
             };
-            Check(TextVisible(view, expected) && button.AccessibleDescription == "Aktivní sekce", $"Selection for {section}");
+            Check(TextVisible(view, expected) && button.AccessibleDescription == "Aktivní sekce", $"Selection for {section}: " + Shown(view, session.Tasks));
         }
 
         var tasksButton = Find<Button>(view, "NavigateTasks");
@@ -96,7 +100,14 @@ internal static class XmlFeedExplorerTests
         using var write = connection.BeginTransaction();
         session.Shell.OpenModule(Id);
         Pump(() => session.Tasks.Snapshot.Any(job => job.ModuleId == Id && job.State == WorkState.Running));
-        Check(TextVisible(session.Xml.Screen, "Otevírání katalogu XML feedů…"), "Loading indicator missing");
+        // Since SPB-07D.5.3 the notice names the current step of the open (here the recovery of the interrupted write may be
+        // reported) and offers to cancel it: the indicator is any of the opening texts together with the cancel button.
+        string[] opening = [ExplorerWorkspace.OpeningText(null), .. Enum.GetValues<CatalogOpenPhase>()
+            .Select(phase => ExplorerWorkspace.OpeningText(new CatalogOpenProgress(phase, 0, 1)))];
+        Check(Descendants(session.Xml.Screen).Any(control => control.Visible && control is Label &&
+                opening.Any(text => control.Text.StartsWith(text, StringComparison.Ordinal))) &&
+            Find<Button>(session.Xml.Screen, "CancelCatalogOpen").Visible,
+            "Loading indicator missing: " + Shown(session.Xml.Screen, session.Tasks));
         using var heartbeat = new System.Windows.Forms.Timer { Interval = 30 };
         bool ticked = false;
         heartbeat.Tick += (_, _) => ticked = true;
@@ -116,7 +127,8 @@ internal static class XmlFeedExplorerTests
         using var session = new Session(NewRoot());
         Directory.CreateDirectory(Path.Combine(session.ModuleRoot, "staging"));
         string settings = Path.Combine(session.ModuleRoot, "workspace.json");
-        const string future = """{"schemaVersion":2,"section":"Library"}""";
+        // Version 2 is the current settings schema since the XML Feed Explorer workspace settings (F6), so the future one is 3.
+        const string future = """{"schemaVersion":3,"section":"Library"}""";
         File.WriteAllText(settings, future);
         using (var lease = File.Open(Path.Combine(session.ModuleRoot, "staging", "updates.lock"), FileMode.OpenOrCreate,
                    FileAccess.ReadWrite, FileShare.None))
@@ -140,7 +152,7 @@ internal static class XmlFeedExplorerTests
         Check(Field<Task>(session.Xml.Screen, "_initialization").IsCompleted, "Failed initialization had not returned");
         Retry(session).PerformClick();
         Check(session.Tasks.Snapshot.Count(job => job.ModuleId == Id) == 3, "Second failure could not be retried");
-        Pump(() => TextVisible(session.Xml.Screen, "Katalog zatím neobsahuje žádné feedy."));
+        Pump(() => TextVisible(session.Xml.Screen, "Katalog zatím neobsahuje žádné feedy."), () => Shown(session.Xml.Screen, session.Tasks));
         Check(!Retry(session).Visible, "Retry button shown after success");
         Find<Button>(session.Xml.Screen, "NavigateMapping").PerformClick();
         session.Close();
@@ -237,6 +249,13 @@ internal static class XmlFeedExplorerTests
                 foreach (string section in Sections)
                 {
                     var button = Find<Button>(view, "Navigate" + section);
+                    // The section navigation scrolls since F11 (ModuleSidebarStack): every item must be reachable by scrolling
+                    // and then lie wholly inside both the scrolling sidebar and the module view.
+                    var scroller = Ancestors(button).OfType<ScrollableControl>().FirstOrDefault(control => control.AutoScroll);
+                    scroller?.ScrollControlIntoView(button);
+                    Application.DoEvents();
+                    Check(scroller is null || scroller.ClientRectangle.Contains(scroller.RectangleToClient(button.RectangleToScreen(button.ClientRectangle))),
+                        $"Navigation for {section} not reachable in the sidebar at {scale:P0}");
                     Check(button.Visible && view.ClientRectangle.Contains(view.RectangleToClient(button.RectangleToScreen(button.ClientRectangle))),
                         $"Clipped navigation for {section} at {scale:P0}");
                     Check(TextRenderer.MeasureText(button.Text, button.Font).Width < button.Width - 40 * scale,
@@ -246,6 +265,11 @@ internal static class XmlFeedExplorerTests
                     .All(label => label.Parent!.ClientSize.Width >= label.Right), $"Overview label clipped at {scale:P0}");
             }
         }
+    }
+
+    private static IEnumerable<Control> Ancestors(Control control)
+    {
+        for (var parent = control.Parent; parent is not null; parent = parent.Parent) yield return parent;
     }
 
     private static Button Retry(Session session) => Descendants(session.Xml.Screen).OfType<Button>().Single(button => button.Text == "Zkusit znovu");
@@ -265,6 +289,9 @@ internal static class XmlFeedExplorerTests
         (T)Descendants(parent).Single(control => control.Name == name);
     private static T Field<T>(object target, string field) =>
         (T)target.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(target)!;
+    private static string Shown(Control view, TaskService tasks) => "visible: " + string.Join(" | ", Descendants(view)
+        .Where(control => control.Visible && control is Label or ButtonBase && !string.IsNullOrWhiteSpace(control.Text)).Select(control => control.Text)) +
+        "; tasks: " + string.Join(" | ", tasks.Snapshot.Select(job => $"{job.ModuleId}/{job.Name}/{job.State}/{job.Error}"));
     private static bool TextVisible(Control parent, string text) => Descendants(parent).Any(control => control.Visible && control.Text == text);
     private static void Check(bool condition, string message)
     {

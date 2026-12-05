@@ -12,6 +12,19 @@ public static partial class StartupHook
 {
     public static void Initialize()
     {
+        // SPB-08: since RH-050 the Shell composes storage, startup recovery and migrations before a journey takes over.
+        // A journey therefore runs only against an isolated data root, never against the profile of the signed-in user.
+        if (Environment.GetEnvironmentVariables().Keys.Cast<string>().Any(name =>
+                name.StartsWith("RADIMHUB_", StringComparison.Ordinal) && name != "RADIMHUB_ISOLATED_ROOT"))
+        {
+            string? isolated = Environment.GetEnvironmentVariable("RADIMHUB_ISOLATED_ROOT");
+            if (string.IsNullOrWhiteSpace(isolated) || !Path.IsPathFullyQualified(isolated))
+            {
+                Console.Error.WriteLine("RADIMHUB_ISOLATED_ROOT must name an absolute isolated data root.");
+                Environment.Exit(3);
+            }
+            AppContext.SetData("RadimHub.IsolatedDataRoot", new HubPaths(isolated));
+        }
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RADIMHUB_H1")))
         {
             Application.Idle += BeginH1;

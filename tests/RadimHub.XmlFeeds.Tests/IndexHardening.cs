@@ -151,7 +151,12 @@ internal static class IndexHardening
         var small=await index.BuildAsync(feed.Id,def,cap);
         That(small.EstimatedGrowthBytes>cap.DatabaseBytes && small.PeakDatabaseBytes<=cap.DatabaseBytes,"estimate advisory");
         catalog.ActivateGeneration(small.Identity,null);
-        foreach(var budget in new[]{cap with {FreeReserve=1L<<40},cap with {DiskBytes=65536},cap with {DatabaseBytes=65536}})
+        // The largest valid reserve is 1 TiB. A volume with more free space cannot run short of it, so that variant is
+        // only meaningful below the limit (SPB-08: the repository volume of the qualification machine has more).
+        var budgets=new List<IndexBudgets>{cap with {DiskBytes=65536},cap with {DatabaseBytes=65536}};
+        if(new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dir))!).AvailableFreeSpace<(1L<<40)) budgets.Add(cap with {FreeReserve=1L<<40});
+        else Console.WriteLine("SKIP free-space reserve: the volume has more free space than the largest valid reserve (1 TiB)");
+        foreach(var budget in budgets)
             await Fails<InvalidDataException>(()=>index.BuildAsync(feed.Id,def,budget));
         using(var writer=new StreamWriter(file,false,new UTF8Encoding(false)))
         {

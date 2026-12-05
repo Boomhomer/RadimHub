@@ -172,8 +172,11 @@ public static partial class StartupHook
             await CapturePolish(app,"06-slozena-identita");
             Click(_screen,"AnalysisRun");
             await _module.ShutdownAsync(CancellationToken.None);
-            Check(catalog.ReadStorage(_feed).Pinned==0 && catalog.ReadStorage(_otherFeed).Pinned==0 &&
-                catalog.ReadStorage(third).Pinned==0,"shutdown drains comparison and releases pins");
+            // Since SPB-07D.5.2 the shutdown retires the module's catalog instance (CatalogRetired); the stored pins are read
+            // through a fresh instance over the same catalog.
+            var stored=new FeedCatalog(new RadimHub.Core.HubPaths(_root).ModuleDirectory("XmlFeedExplorer"));
+            Check(stored.ReadStorage(_feed).Pinned==0 && stored.ReadStorage(_otherFeed).Pinned==0 &&
+                stored.ReadStorage(third).Pinned==0,"shutdown drains comparison and releases pins");
             Passed.Add("Dark coverage, explicit cancellation, fresh composite key and module shutdown during a new operation");
 
             async Task<(GenerationIdentity Identity,IndexDefinition Definition)> Seed(Guid feed,string root,string item,string entries,bool legacy=false)

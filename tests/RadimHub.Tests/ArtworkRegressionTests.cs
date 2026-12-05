@@ -155,8 +155,9 @@ internal static class ArtworkRegressionTests
         foreach (bool emphasized in new[] { false, true })
         {
             using var bitmap = new Bitmap(256, 142); using Graphics g = Graphics.FromImage(bitmap);
-            ShellPalette palette = ShellPalette.For(dark ? HubTheme.Dark : HubTheme.Light);
-            g.Clear(palette.Surface); g.SmoothingMode = SmoothingMode.AntiAlias;
+            // The digests cover the artwork, not the Shell palette: keep the Surface colours of the baseline commit,
+            // which the style guide (a1a6020) later changed on purpose.
+            g.Clear(dark ? Color.FromArgb(0x20, 0x35, 0x49) : Color.White); g.SmoothingMode = SmoothingMode.AntiAlias;
             object profile = Type(Module, "ModuleIdentity").GetMethod("For")!.Invoke(null, [id])!;
             Type(Module, "ModuleArtworkDrawing").GetMethod("DrawIllustration")!.Invoke(null,
                 [g, new RectangleF(8, 8, 240, 126), Property<object>(profile, "Motif"), (Color)profile.GetType().GetMethod("Ink")!.Invoke(profile, [dark])!, emphasized]);

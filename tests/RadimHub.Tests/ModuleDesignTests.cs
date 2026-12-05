@@ -259,7 +259,8 @@ internal static class ModuleDesignTests
             Save(shell, "Rozcestnik");
             Detail(search, "Input");
             shell.OpenModule("ImageConverter");
-            var choice = Descendants(shell).OfType<RadimHub.Controls.FluentComboBox>().First(c => c.Visible);
+            // The output format selector: since SPB-07C.2 the profile selector comes first and stays disabled without a profile library.
+            var choice = Descendants(shell).OfType<RadimHub.Controls.FluentComboBox>().First(c => c.Visible && c.Name == "OutputFormat");
             choice.Focus();
             choice.DroppedDown = true;
             Application.DoEvents();

@@ -179,7 +179,8 @@ public static partial class StartupHook
         {
             string directory=Path.Combine(_root,"profile-budget");Directory.CreateDirectory(directory);
             var assembly=_screen.GetType().Assembly;var type=assembly.GetType("RadimHub.Modules.XmlFeedExplorer.ExplorerSettings")!;
-            var settings=Activator.CreateInstance(type,directory)!;type.GetMethod("Load")!.Invoke(settings,null);
+            // SPB-07E.2 added the optional writer gate to the constructor; reflection does not fill optional parameters.
+            var settings=Activator.CreateInstance(type,[directory,null])!;type.GetMethod("Load")!.Invoke(settings,null);
             var section=Enum.Parse(assembly.GetType("RadimHub.Modules.XmlFeedExplorer.ExplorerSection")!,"Analysis");
             var save=type.GetMethod("Save")!;save.Invoke(settings,[section,null,null,null]);
             string path=Path.Combine(directory,"workspace.json");byte[] original=File.ReadAllBytes(path);

@@ -140,7 +140,9 @@ internal static class ImageRedesignTests
         Check(!bar.WrapContents && bar.Controls.Cast<Control>().Count(c => c.Visible) == 3);
         Check(Find<Button>(s.View, "StartBatch").Text == "Spustit konverzi");
         var basic = Find<FlowLayoutPanel>(s.View, "BasicSettings");
-        Check(basic.Controls.Cast<Control>().Count(c => c is ComboBox or TrackBar) == 3);
+        // SPB-07C.2 put the working profile selector above the three basic value controls.
+        Check(basic.Controls.Cast<Control>().Where(c => c is ComboBox or TrackBar).Select(c => c.Name)
+            .SequenceEqual(["ProfileChoice", "OutputFormat", "Quality", "OutputLocation"]));
         var add = Menu(s, "AddImagesMenu"); Check(add.Visible);
         Check(Item(add, "AddFiles").Enabled && Item(add, "AddFolder").Enabled);
         Item(add, "RecursiveImport").PerformClick(); Check(Item(add, "RecursiveImport").Checked); add.Close();

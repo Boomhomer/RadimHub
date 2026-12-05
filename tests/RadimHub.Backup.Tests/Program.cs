@@ -16,6 +16,9 @@ internal static class Program
     private static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        // SPB-08 qualification: a real external target (UNC, mapped drive, synchronized folder) and a real unavailable one.
+        if (args is [var qualificationWork, "--external", var target, "--unavailable", var gone] && Directory.Exists(qualificationWork))
+            return await ExternalTargets(qualificationWork, target, gone);
         if (args is not [var workDirectory] || !Directory.Exists(workDirectory))
         {
             Console.Error.WriteLine("Provide an existing test work directory.");
@@ -321,6 +324,58 @@ internal static class Program
         Equal(sent.Local!.BackupId, engine.ValidateFile(sent.ExternalPath!).BackupId);
         File.AppendAllText(local, "\n");
         Throws<InvalidDataException>(() => engine.PublishCopy(result.Local, external));
+    }
+
+    /// <summary>
+    /// The local automatic backup against a real external target and a real unavailable one. Writes only into its own new
+    /// subfolder of the target and deletes exactly the files it created.
+    /// </summary>
+    private static async Task<int> ExternalTargets(string work, string target, string gone)
+    {
+        string root = Path.Combine(work, "external-" + Guid.NewGuid().ToString("N"));
+        string own = Path.Combine(target, "radimhub-spb08-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // A missing path, an unreachable share or an existing folder the user may not write to.
+            Check(!File.Exists(gone));
+            var time = new ManualTime(Start);
+            var engine = Engine(time);
+            var scheduler = new AutomaticBackups(engine, Path.Combine(root, "local"));
+
+            var offline = await scheduler.RunIfDueAsync(Enabled with { ExternalDirectory = gone });
+            Check(offline is { Status: ScheduledBackupStatus.Created, Local: not null, ExternalPath: null, ExternalError: not null });
+            Equal(offline.Local!.BackupId, engine.ValidateFile(offline.Local.FilePath).BackupId);
+            Console.WriteLine($"PASS: unavailable target {gone} keeps the verified local backup ({offline.ExternalError!.GetType().Name})");
+
+            Directory.CreateDirectory(own);
+            string neighbour = Path.Combine(own, "neighbour.txt");
+            File.WriteAllText(neighbour, "foreign file");
+            time.Now += TimeSpan.FromDays(1);
+            var sent = await scheduler.RunIfDueAsync(Enabled with { ExternalDirectory = own });
+            Check(sent is { Status: ScheduledBackupStatus.Created, Local: not null, ExternalPath: not null, ExternalError: null });
+            Check(File.ReadAllBytes(sent.Local!.FilePath).AsSpan().SequenceEqual(File.ReadAllBytes(sent.ExternalPath!)));
+            Equal(sent.Local.BackupId, engine.ValidateFile(sent.ExternalPath!).BackupId);
+            Throws<IOException>(() => engine.PublishCopy(sent.Local, own));
+            Check(!Directory.EnumerateFiles(own, "*.tmp").Any() && File.ReadAllText(neighbour) == "foreign file");
+            Console.WriteLine($"PASS: real target {target} receives a byte-identical verified copy, refuses a collision and keeps foreign files");
+            Console.WriteLine("RESULT: 2 passed, 0 failed");
+            return 0;
+        }
+        catch (Exception error)
+        {
+            Console.WriteLine($"FAIL: external targets\n{error}");
+            Console.WriteLine("RESULT: 0 passed, 1 failed");
+            return 1;
+        }
+        finally
+        {
+            if (Directory.Exists(own))
+            {
+                foreach (string file in Directory.EnumerateFiles(own)) File.Delete(file);
+                Directory.Delete(own);
+            }
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
     }
 
     private static BackupEngine Engine(TimeProvider? time = null) =>

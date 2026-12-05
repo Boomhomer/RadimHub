@@ -221,8 +221,11 @@ public static partial class StartupHook
                 Find<Label>(_screen,"QualityStatus").Text.Contains("zrušena",StringComparison.Ordinal),"quality cancellation drained");
             Click(_screen,"QualityRun");
             await _module.ShutdownAsync(CancellationToken.None);
-            Check(catalog.ReadStorage(_feed).Pinned==0 && catalog.ReadStorage(_otherFeed).Pinned==0 &&
-                catalog.ReadStorage(third).Pinned==0,"all analytical tabs release pins on shutdown");
+            // Since SPB-07D.5.2 the shutdown retires the module's catalog instance (CatalogRetired); the stored pins are read
+            // through a fresh instance over the same catalog.
+            var stored=new FeedCatalog(new RadimHub.Core.HubPaths(_root).ModuleDirectory("XmlFeedExplorer"));
+            Check(stored.ReadStorage(_feed).Pinned==0 && stored.ReadStorage(_otherFeed).Pinned==0 &&
+                stored.ReadStorage(third).Pinned==0,"all analytical tabs release pins on shutdown");
             string config=Directory.EnumerateFiles(_root,"workspace.json",SearchOption.AllDirectories).Single();
             using var json=JsonDocument.Parse(await File.ReadAllTextAsync(config));
             var prefs=json.RootElement.GetProperty("layout").GetProperty("Analytics");
