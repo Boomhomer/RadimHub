@@ -620,8 +620,9 @@ RN-02.1:
   P3-02 (nápověda Ctrl+W); regresní testy, dokumentace.
 - **Rozpracováno:** nic.
 - **Zbývá:** převzetí uživatelem; RN-03, RN-04 a RH-068 nejsou schválené k zahájení.
-- **Sestavení:** `artifacts/current` se publikuje z commitu oprav; výsledek doplní navazující commit dokumentace.
-  Na jiném počítači je nutné nové sestavení.
+- **Sestavení:** `artifacts/current` obsahuje Release win-x64 z commitu `4c3a584` (pracovní složka `artifacts/rn021`
+  po ověření smazána): 235 souborů bez symbolů, seznam shodný s RN-02.1, metadata `RadimNexus 0.5.0+4c3a584`,
+  `--settings-published` nad tímto sestavením 7/7. Na jiném počítači je nutné nové sestavení.
 - **Verze:** beze změny.
 - **Doporučený další krok:** ruční kontrola zavírání více záložek rychle po sobě a nabídky přetečení v úzkém okně,
   poté schválení RN-03.
