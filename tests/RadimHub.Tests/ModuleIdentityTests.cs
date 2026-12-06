@@ -9,7 +9,7 @@ internal static class ModuleIdentityTests
         run("UI: known module visual profiles and unknown fallback are independent", Profiles);
         run("UI: card text, CTA and primary buttons retain readable contrast", () => Contrast(screenshots));
         run("UI: each card highlights its artwork and exposes a keyboard focus ring", Interaction);
-        run("UI: two module posters fill a centered row on a wide window", TwoCards);
+        run("UI: two module cards keep the grid column width on a wide window and stack when narrow", TwoCards);
     }
     private static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
     private static ModuleInfo Module(string id) => new(id, id, "Krátký popis pracovního nástroje.", "ignored", "1.0.0", ModuleApi.Version);
@@ -130,15 +130,18 @@ internal static class ModuleIdentityTests
     }
     private static void TwoCards()
     {
+        // RN-03: compact cards keep the column metric of the grid; a short row does not stretch into posters.
         using var window = new Form { ClientSize = new Size(1480, 900) };
         using var home = new HubHome([Module("Rozcestnik"), Module("ImageConverter")], _ => { });
         home.ApplyPalette(ShellPalette.For(HubTheme.Dark)); window.Controls.Add(home); window.Show(); Application.DoEvents();
         ModuleCard left = home.Cards[0], right = home.Cards[1];
-        Check(left.Top == right.Top && left.Width == right.Width && left.Width > 500, "Two cards left an empty third column");
-        Check(Math.Abs(left.Left - (home.ClientSize.Width - right.Right)) <= 2, "Card row not centered");
-        window.ClientSize = new Size(520, 900); Application.DoEvents();
+        Control section = home.Controls.Find("ModulesSection", false).Single();
+        int gap = (int)Math.Round(HubHome.Gap * window.DeviceDpi / 96f);
+        Check(left.Top == right.Top && left.Width == right.Width && right.Left - left.Right == gap && left.Left == section.Left &&
+            home.Columns == HubHome.MaxColumns && left.Width < 320, $"Two cards left the grid: left={left.Bounds}, right={right.Bounds}");
+        window.ClientSize = new Size(360, 900); Application.DoEvents();
         Check(right.Top > left.Top && left.Left == right.Left && !home.HorizontalScroll.Visible,
-            $"Narrow posters did not stack: window={window.ClientSize}, home={home.ClientSize}, left={left.Bounds}, right={right.Bounds}, hscroll={home.HorizontalScroll.Visible}");
+            $"Narrow cards did not stack: window={window.ClientSize}, home={home.ClientSize}, left={left.Bounds}, right={right.Bounds}, hscroll={home.HorizontalScroll.Visible}");
         window.Close();
     }
 }

@@ -21,14 +21,15 @@ internal static class HubDrawing
     public static Font Font(float pixels, FontStyle style = FontStyle.Regular) =>
         new("Segoe UI", pixels, style, GraphicsUnit.Pixel);
     public static void Text(Graphics g, string text, Font font, Color color, RectangleF bounds,
-        bool wrap = false, StringAlignment alignment = StringAlignment.Near)
+        bool wrap = false, StringAlignment alignment = StringAlignment.Near, bool top = false)
     {
         using var brush = new SolidBrush(color);
         using var format = new StringFormat
         {
-            Alignment = alignment, LineAlignment = StringAlignment.Center,
+            Alignment = alignment, LineAlignment = top ? StringAlignment.Near : StringAlignment.Center,
             Trimming = StringTrimming.EllipsisCharacter,
-            FormatFlags = wrap ? 0 : StringFormatFlags.NoWrap
+            // A top-aligned wrapped block shows only whole lines; the last visible one ends with an ellipsis.
+            FormatFlags = wrap ? top ? StringFormatFlags.LineLimit : 0 : StringFormatFlags.NoWrap
         };
         g.DrawString(text, font, brush, bounds, format);
     }

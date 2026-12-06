@@ -5,12 +5,12 @@ Pracovní větev: `feature/shell-ui-ux`, základ `62691c8`.
 ## Návrh
 
 Shell používá kompaktní header (56 logických px), pracovní plochu bez globálního
-sidebaru a stavovou lištu (34 px). Domovská obrazovka má samostatnou typografickou
-hierarchii, celoplošně klikatelné karty a responzivní mřížku s 1–3 sloupci.
-Počet řádků není omezený. Dlouhé názvy a popisy zvětšují výšku celého řádku karet;
-na nízkém okně je obsah dostupný vertikálním scrollováním.
-Počet sloupců respektuje také počet modulů: dvě karty využijí celý centrovaný
-řádek, místo aby zůstal prázdný prostor pro třetí kartu.
+sidebaru a stavovou lištu (34 px). Domovská obrazovka (od RH-066 RN-03 „Command Center“)
+má úvod s velkými hodinami, oddělovač, celoplošně klikatelné kompaktní karty v mřížce
+se 4–1 sloupci a pod nimi kompaktní sekci připravovaných modulů. Počet řádků není
+omezený; výška řádku odpovídá nejvyšší kartě a na nízkém okně je obsah dostupný
+vertikálním scrollováním. Karty drží šířku sloupce mřížky i při menším počtu modulů.
+Podrobnosti v [RadimNexus](RADIMNEXUS.md).
 
 Tmavá paleta odpovídá zadání (#101D2B, #172A3B, #203549, #28566A,
 #21B7AA, #70DDD0, #F2F5F7, #ACBDCB, #304354). Světlý motiv používá světlé
@@ -36,7 +36,8 @@ stejná integrace přidává logo do dialogu O aplikaci a ikonu Windows do EXE.
   oddělené od textu a nezavádějí další ovládací prvky ani časovače. Hover zesílí
   vlastní akcent a kresbu, focus zvýrazní obrys barvou daného profilu. Karta
   s fokusem má obrys vždy viditelný, nezávisle na systémovém skrytí klávesových nápověd.
-- `HubHome`: rozložení karet, scrollování a úvodní texty.
+- `HubHome`: rozložení úvodu, hodin, karet a placeholderů, scrollování.
+- `HubClock`: hodiny domovské obrazovky s vlastním životním cyklem timeru (RN-03).
 - `HubHeader`: značka, návrat Domů, jméno a verze modulu, nastavení a informace.
 - `HubStatusBar`: aktuální stav, počet běžících úloh a poslední úloha. Kompletní
   chyby zůstávají v tooltipu, popisu přístupnosti a kopírovatelném dialogu

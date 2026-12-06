@@ -27,12 +27,14 @@ internal static partial class RadimNexusTests
             run("RN-01: planned placeholders are presentation only and yield to a registered module", PlannedCatalog);
             run("RN-01: horizontal logo keeps proportions at 100, 125, 150 and 200 % DPI", LogoScales);
             RegisterHost(run);
+            RegisterHomeLogic(run);
             return;
         }
         run("UI RN-01: header shows the theme variant of the horizontal logo without clipping", HeaderLogo);
         run("UI RN-01: placeholders are inactive, outside Tab order and keep both themes", Placeholders);
         run("UI RN-02: system actions share one metric and reflect task availability", HeaderActions);
         RegisterTabs(run, screenshots);
+        RegisterHome(run, screenshots);
     }
 
     private static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }

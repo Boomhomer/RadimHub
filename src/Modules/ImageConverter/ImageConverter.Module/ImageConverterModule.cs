@@ -22,7 +22,7 @@ public sealed class ImageConverterModule : IModule, IModuleWorkspaceClose
     public ImageConverterModule(ImageConverterServices services) => _services = services ?? throw new ArgumentNullException(nameof(services));
 
     public ImageBatchTaskService Batches => _batches ?? throw new InvalidOperationException("Modul není inicializován.");
-    public ModuleInfo Info { get; } = new("ImageConverter", "Prism", "Příprava obrázků a nastavení dávkových úprav.", "▧",
+    public ModuleInfo Info { get; } = new("ImageConverter", "Prism", "Konverze a úpravy obrázků.", "▧",
         ComponentVersion.Of(typeof(ImageConverterModule)), ModuleApi.Version);
     public UserControl Screen => _screen ?? throw new InvalidOperationException("Modul není inicializován.");
     public void Initialize(ModuleContext context)

@@ -26,7 +26,7 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource, IModule
     public RozcestnikModule(Func<IDisposable> enterWriter, string dataFile) : this(dataFile, enterWriter) { }
     public event EventHandler? ActivationRequested;
     public ModuleInfo Info { get; } = new("Rozcestnik", "Pathfinder",
-        "Odkazy, skupiny a pracovní místa. Integrovaná aplikace.", "↗",
+        "Pracovní odkazy a cesty.", "↗",
         ComponentVersion.Of(typeof(RozcestnikModule)), ModuleApi.Version);
     public RozcestnikModule(string? dataFile = null) : this(dataFile, (Func<IDisposable>?)null) { }
     internal RozcestnikModule(string? dataFile, Func<IDisposable>? enterWriter)

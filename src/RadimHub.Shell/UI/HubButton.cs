@@ -41,7 +41,10 @@ public class HubButton : FluentButton
     /// <summary>Hides the text of a chrome item when the header lacks room; the name stays in the accessible name and tooltip.</summary>
     [DefaultValue(false)]
     public bool Compact { get; set { if (field == value) return; field = value; Invalidate(); } }
-    protected float DpiScale => DeviceDpi / 96f;
+    protected float DpiScale => ScaleOverride ?? DeviceDpi / 96f;
+    /// <summary>Test hook: paints as at the given scale instead of the monitor DPI (RN-03 home scale tests).</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal float? ScaleOverride { get; set { field = value; Invalidate(); } }
     internal const int ChromeIcon = 18, ChromePadding = 10, ChromeGap = 8, ChromeText = 13;
     public HubButton()
     {

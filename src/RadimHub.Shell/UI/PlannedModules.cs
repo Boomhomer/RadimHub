@@ -31,19 +31,23 @@ internal static class PlannedModules
 }
 
 /// <summary>
-/// Inactive home card of a planned module. Not a button: it takes no focus, is outside the Tab order, raises no
-/// navigation and starts no work. It shares the card metrics of <see cref="ModuleCard"/> and the neutral fallback identity.
-/// The temporary glyph is not the module's final artwork.
+/// Inactive compact home tile of a planned module (RN-01, compacted in RN-03). Not a button: it takes no focus, is outside
+/// the Tab order, raises no navigation and starts no work. It shares the column width of <see cref="ModuleCard"/>, uses
+/// the neutral fallback identity and a dashed outline. The temporary glyph is not the module's final artwork.
 /// </summary>
 public sealed class PlannedModuleCard : Control
 {
     public const string Badge = "Připravujeme";
+    internal const float Pad = 12, Tile = 40, Gap = 12, NameSize = 15, BodySize = 12.5f;
     private ShellPalette _palette = ShellPalette.For(HubTheme.Dark);
     internal PlannedModule Module { get; }
     public ModuleVisualProfile VisualProfile { get; }
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public ShellPalette Palette { get => _palette; set { _palette = value; Invalidate(); } }
-    private float DpiScale => DeviceDpi / 96f;
+    private float DpiScale => ScaleOverride ?? DeviceDpi / 96f;
+    /// <summary>Test hook: paints as at the given scale instead of the monitor DPI.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal float? ScaleOverride { get; set { field = value; Invalidate(); } }
 
     internal PlannedModuleCard(PlannedModule module)
     {
@@ -56,55 +60,47 @@ public sealed class PlannedModuleCard : Control
         AccessibleRole = AccessibleRole.StaticText;
         AccessibleName = module.Name + ", " + Badge.ToLowerInvariant();
         AccessibleDescription = module.Description + " Modul se připravuje a zatím ho nelze otevřít.";
-        Size = new(420, 352);
+        Size = new(240, 72);
     }
 
-    internal int HeightForWidth(int width) => ModuleCard.MeasureHeight(Module.Name, Module.Description, width, DpiScale);
+    internal int HeightForWidth(int width)
+    {
+        float w = width / DpiScale, text = Math.Max(60, w - Pad * 2 - Tile - Gap);
+        using var bitmap = new Bitmap(1, 1); using Graphics g = Graphics.FromImage(bitmap);
+        using var title = HubDrawing.Font(NameSize, FontStyle.Bold); using var body = HubDrawing.Font(BodySize);
+        float lines = Math.Min(g.MeasureString(Module.Description, body, (int)text).Height, body.GetHeight(g) * 2 + 1);
+        float content = g.MeasureString(Module.Name, title, (int)text).Height + 1 + lines;
+        return (int)Math.Ceiling((Pad * 2 + Math.Max(Tile, content)) * DpiScale);
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
-        g.Clear(BackColor); g.SmoothingMode = SmoothingMode.AntiAlias;
+        bool contrast = SystemInformation.HighContrast;
+        Color surface = contrast ? SystemColors.Window : Palette.Surface;
+        g.Clear(contrast ? SystemColors.Window : BackColor); g.SmoothingMode = SmoothingMode.AntiAlias;
         g.ScaleTransform(DpiScale, DpiScale);
         float w = Width / DpiScale, h = Height / DpiScale;
-        Color ink = VisualProfile.Ink(Palette);
-        using var shape = HubDrawing.Rounded(new(1, 1, w - 2, h - 2), 14);
-        using var fill = new SolidBrush(Palette.Surface);
-        // A dashed outline marks "not yet available" without greying out the whole card.
-        using var border = new Pen(Palette.Border, 1) { DashPattern = [5, 3] };
+        Color ink = contrast ? SystemColors.WindowText : VisualProfile.Ink(Palette);
+        using var shape = HubDrawing.Rounded(new(1, 1, w - 2, h - 2), ModuleCard.Radius);
+        using var fill = new SolidBrush(surface);
+        // A dashed outline marks "not yet available" without greying out the whole tile.
+        using var border = new Pen(contrast ? SystemColors.GrayText : Palette.Border, 1) { DashPattern = [5, 3] };
         g.FillPath(fill, shape); g.DrawPath(border, shape);
-        var clip = g.Save();
-        g.SetClip(shape, CombineMode.Intersect);
-        using (var atmosphere = new SolidBrush(Color.FromArgb(5, VisualProfile.Accent)))
-            g.FillEllipse(atmosphere, w - 230, -88, 320, 280);
-        float illustrationWidth = Math.Min(240, w - 92);
-        var artwork = new RectangleF(w - illustrationWidth - 18, 48, illustrationWidth, 126);
-        float side = Math.Min(104, Math.Min(artwork.Width, artwork.Height));
-        var hero = new RectangleF(artwork.X + (artwork.Width - side) / 2, artwork.Y + (artwork.Height - side) / 2, side, side);
-        using (var plate = HubDrawing.Rounded(RectangleF.Inflate(hero, 6, 6), 22))
-        using (var plateFill = new SolidBrush(Color.FromArgb(12, VisualProfile.Accent)))
-            g.FillPath(plateFill, plate);
-        HubDrawing.Icon(g, Module.Glyph, hero, Color.FromArgb(Palette.IsDark ? 120 : 140, ink), 0.6f);
-        g.Restore(clip);
 
-        using var iconTile = HubDrawing.Rounded(new(26, 28, 56, 56), 14);
-        using var tile = new SolidBrush(Color.FromArgb(18, VisualProfile.Accent)); g.FillPath(tile, iconTile);
-        HubDrawing.Icon(g, Module.Glyph, new(39, 41, 30, 30), ink);
+        var tileBounds = new RectangleF(Pad, (h - Tile) / 2, Tile, Tile);
+        using (var tile = HubDrawing.Rounded(tileBounds, 8))
+        using (var tileFill = new SolidBrush(contrast ? SystemColors.Window : Color.FromArgb(Palette.IsDark ? 26 : 20, VisualProfile.Accent)))
+            g.FillPath(tileFill, tile);
+        HubDrawing.Icon(g, Module.Glyph, RectangleF.Inflate(tileBounds, -9, -9), ink, 1.5f);
 
-        using var small = HubDrawing.Font(12, FontStyle.Bold); using var title = HubDrawing.Font(23, FontStyle.Bold);
-        using var body = HubDrawing.Font(14); using var footer = HubDrawing.Font(13);
-        float badgeWidth = g.MeasureString(Badge, small).Width + 18;
-        var badge = new RectangleF(w - 24 - badgeWidth, 26, badgeWidth, 24);
-        using (var pill = HubDrawing.Rounded(badge, 12))
-        using (var pillFill = new SolidBrush(Color.FromArgb(Palette.IsDark ? 34 : 22, VisualProfile.Accent)))
-        using (var pillBorder = new Pen(Color.FromArgb(110, ink)))
-        { g.FillPath(pillFill, pill); g.DrawPath(pillBorder, pill); }
-        HubDrawing.Text(g, Badge, small, ink, badge, alignment: StringAlignment.Center);
-
-        float titleHeight = g.MeasureString(Module.Name, title, (int)(w - 48)).Height;
-        HubDrawing.Text(g, Module.Name, title, Palette.Text, new(24, 180, w - 48, titleHeight), wrap: true);
-        HubDrawing.Text(g, Module.Description, body, Palette.Muted, new(24, 190 + titleHeight, w - 48, h - titleHeight - 272), wrap: true);
-        using var separator = new Pen(Palette.Border); g.DrawLine(separator, 24, h - 64, w - 24, h - 64);
-        HubDrawing.Text(g, "Zatím nelze otevřít", footer, Palette.Muted, new(24, h - 53, w - 48, 36));
+        float x = Pad + Tile + Gap, width = w - x - Pad;
+        using var title = HubDrawing.Font(NameSize, FontStyle.Bold); using var body = HubDrawing.Font(BodySize);
+        float titleHeight = g.MeasureString(Module.Name, title, (int)width).Height;
+        float bodyHeight = Math.Min(g.MeasureString(Module.Description, body, (int)width).Height, body.GetHeight(g) * 2 + 1);
+        float y = (h - titleHeight - 1 - bodyHeight) / 2;
+        HubDrawing.Text(g, Module.Name, title, contrast ? SystemColors.WindowText : Palette.Text, new(x, y, width, titleHeight));
+        HubDrawing.Text(g, Module.Description, body, contrast ? SystemColors.WindowText : Palette.Muted,
+            new(x, y + titleHeight + 1, width, bodyHeight), wrap: true, top: true);
     }
 }

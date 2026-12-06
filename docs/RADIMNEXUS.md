@@ -15,7 +15,7 @@ architektura, funkčnost a kompatibilita uživatelských dat.
 | RN-01 | Rebranding, grafické podklady a placeholdery budoucích modulů | Implementováno (`b2b4b0c`) |
 | RN-02 | Modernizace headeru a navigace | Implementováno (`aac7ca4`, předání `33a73c9`) |
 | RN-02.1 | Dynamické záložky otevřených modulů | Implementováno 6. 12. 2026 |
-| RN-03 | Modernizace domovské obrazovky včetně velkých aktuálních hodin a data | Neschváleno k zahájení |
+| RN-03 | Modernizace domovské obrazovky včetně velkých aktuálních hodin a data (Command Center) | Implementováno 6. 12. 2026 |
 | RN-04 | Kvalifikace, dokumentace a finální sestavení | Neschváleno k zahájení |
 
 Po dokončení RN-01 se práce zastaví a předloží se výsledky. Další blok se nezahajuje automaticky.
@@ -170,6 +170,57 @@ navigačního systému.
 15. **Dokončení.** Tento dokument, roadmapa, dokumentace životního cyklu záložek a vazby na moduly a TaskService,
     důkazy, testy, omezení, `artifacts/current`, commit a push `feature/radimnexus` (schváleno). Verze beze změny, bez
     merge do `main`; po RN-02.1 zastavit a doporučit postup pro RN-03.
+
+### Zadání RN-03 – Command Center (schváleno 6. 12. 2026)
+
+Modernizace domovské obrazovky podle koncepční reference [shell-reference.svg](evidence/radimnexus/shell-reference.svg)
+(ne pixelová předloha). Navazuje na `df041ff`, využívá stávající komponenty a nezavádí paralelní infrastrukturu. Logo,
+artworky, header a záložky RN-02.1 zůstávají.
+
+1. **Struktura.** Úvod bez rámu („NÁSTROJE PRO KAŽDÝ DEN“, „Váš pracovní prostor“, „Všechny vaše nástroje na jednom
+   místě.“), vpravo velké hodiny s datem, jemný vodorovný oddělovač, sekce „Vaše aplikace“ a pod ní „Připravujeme“.
+   Moderní desktopová aplikace Windows: bez mobilního vzhledu, přehnaného zaoblení, neonů, dekorativních přechodů
+   a velkých prázdných ploch.
+2. **Hodiny.** 24h `HH:mm` bez sekund podle místního času systému, elegantní čitelná typografie bez posunů rozložení.
+   Pod nimi datum („Neděle, 6. prosince 2026“) a řádek ISO 8601 týdne a jmenin („49. týden · Svátek má Mikuláš“),
+   správně i na přelomu roku. Jmeniny ze stávajících dat a pravidel Calendaru (dny bez jména, přestupný rok), bez
+   duplicitního seznamu; pokud Shell nemůže bezpečně záviset na modulu, minimální sdílená komponenta podle
+   architektonických pravidel. Chování Calendaru beze změny, bez otevření či inicializace jeho kontextu, bez internetu.
+3. **Životní cyklus hodin.** Samostatný ovládací prvek, neblokující UI timer, aktualizace jen při viditelné domovské
+   obrazovce a neminimalizovaném okně, okamžité obnovení po návratu. Půlnoc, změna systémového času a časového pásma,
+   probuzení ze spánku. Bez zbytečného překreslování a bez úloh TaskService. Uvolnění timeru a odběrů systémových
+   událostí. Deterministicky testovatelné (stávající časová abstrakce, je-li vhodná).
+4. **Karty modulů.** Kompaktní rodina karet: stávající artwork, název, krátký popis, verze z autoritativního zdroje,
+   jemný indikátor otevření (šipka). Popisy: Pathfinder „Pracovní odkazy a cesty.“, Prism „Konverze a úpravy
+   obrázků.“, Synapse „XML feedy a produktová data.“, Calendar „Poznámky a plánování.“. Barevné identity beze změny,
+   žádné nové ani zjednodušené artworky, schémata z SVG se nekopírují. Celá karta otevírá modul stávající navigací;
+   klávesnice, fokus, hover, pressed a přístupnost zůstávají; budoucí moduly automaticky.
+5. **Záložky.** Karta otevře novou záložku nebo aktivuje existující, bez duplicit, se stávajícím životním cyklem;
+   Domů záložky nezavírá. Všechny funkce a ochrany RN-02.1 zůstávají (zavírání, přetažení, nabídka, overflow, zkratky,
+   neuložené změny, běžící práce, souběžné zavření, faulted stav, odmítnutí znovuotevření, pojistka obnovy). Bez přímé
+   inicializace modulů a bez druhého registru otevřených modulů.
+6. **Připravujeme.** Placeholdery RN-01 (Scribe, Singularity, AddressBook, Mastermind) v samostatné sekci, mohou být
+   kompaktnější. Nespustitelné, bez falešných interaktivních prvků, mimo pořadí fokusu, bez záložek. Automatické
+   nahrazení registrovaným modulem zůstává. Bez nových projektů, úložišť, profilů a kontraktů záloh; bez Disk Exploreru.
+7. **Rozložení.** Čtyři karty v řadě na široké ploše, při menší šířce méně sloupců. Úvod a hodiny se nesmí srazit;
+   při úzké ploše kompaktní nebo svislé uspořádání bez překryvu a ořezu. Jen svislé posouvání. Header a stavový řádek
+   beze změny funkce a polohy. Žádné pevné souřadnice z SVG; minimum 840×600, DPI, více modulů.
+8. **Motivy a prostředky.** Světlý, tmavý, vysoký kontrast, stávající systém motivů a VisualIdentity, změna motivu za
+   běhu, zachovaný poměr stran artworků, správa bitmap, písem a timerů, minimum překreslování a alokací, bez nových
+   externích závislostí. Logo se nepřekresluje, negeneruje ani nenahrazuje.
+9. **Hranice.** Mimo: přizpůsobení rozložení ani odkaz „Upravit rozložení“ bez funkce, RH-012, RH-017, RH-011, živý
+   obsah RH-061, funkční budoucí moduly, nové identity modulů, obnova záložek a další rozšíření záložek, RH-068,
+   nesouvisející refaktoring. Navigace a životní cyklus RN-02.1 beze změny, pokud to není nezbytné. Technická identita,
+   data, schémata, profily a kontrakty záloh a obnovy beze změny.
+10. **Testy a důkazy.** Rozsah podle AGENTS.md; akceptace podle zadání (hodiny, timer mimo Domů, otevření a aktivace
+    záložky z karty, bez úniků, autoritativní verze, neaktivní placeholdery, motivy, velikosti a DPI, klávesnice,
+    ochrany RN-02.1). Snímky: světlý a tmavý motiv, standardní a minimální velikost, relevantní DPI, bez otevřených
+    modulů, s několika otevřenými záložkami. Snímky zachycují výhradně aplikaci, nikoli okolní plochu nebo jiné
+    aplikace. Odchylky od reference se dokumentují; R2 podle AGENTS.md, nesouvisející dluh se neopravuje.
+11. **Dokončení.** Tento dokument, roadmapa a související dokumentace, důkazy v `docs/evidence/radimnexus/`, testy,
+    omezení a dluh, `artifacts/current`, commit a push `feature/radimnexus` (schváleno). Čísla verzí se nemění
+    (verzování včetně Contracts a Core v RN-04), bez merge do `main`. Po RN-03 zastavit, předložit výsledky
+    a doporučení pro RN-04; kvalifikace a vydání nepokračují automaticky.
 
 ## Rozhodnutí uživatele během RN-01
 
@@ -387,21 +438,118 @@ Karty a domovská obrazovka (RN-03), modulové API (`ModuleApi.Version` 1), úlo
 neukládá a po restartu se záložky neobnovují), `TaskService` (nové funkce nevznikly; čte se jen existující
 `WorkInfo.ModuleId`), čísla verzí.
 
+## Implementace RN-03
+
+### Rozložení domovské obrazovky
+
+- `HubHome` skládá úvod (stávající tři popisky, bez rámu) vlevo, hodiny `HubClock` vpravo, tenký oddělovač
+  `HomeDivider` v barvě `Border`, sekci „Vaše aplikace“ a pod ní „Připravujeme“. Obsah má nejvýše 1160 logických px
+  a je centrovaný; okraje 40 px (24 px na ploše užší než 680 px).
+- Mřížka: počet sloupců je `min(4, (šířka + 16) / (160 + 16))`, mezera 16 px. Čtyři sloupce se vejdou i do minimálního
+  okna 840 × 600 při 100 %; na užší ploše 3, 2 a 1 sloupec. Výška řádku odpovídá nejvyšší kartě. Šířka svislého
+  posuvníku je vždy rezervovaná, takže jeho zobrazení mřížku nepřeskládá; vodorovné posouvání nevzniká.
+- Úvod a hodiny jsou vedle sebe, pokud se vejde naměřená šířka úvodu, mezera 32 px a šířka hodin. Jinak jsou hodiny
+  pod úvodem a zarovnané vlevo (`ClockStacked`). V okně Shellu (od 840 px) jsou při 100–200 % vždy vedle sebe.
+- Všechny rozměry jsou logické px × měřítko podle `DeviceDpi`; souřadnice reference se nepoužívají. Testovací háček
+  `ScaleOverride` (stejný vzor jako u headeru) vykreslí domovskou obrazovku v zadaném měřítku.
+
+### Hodiny
+
+- `HubClock` (`src/RadimHub.Shell/UI/HubClock.cs`) je samostatný ovládací prvek bez fokusu (role `StaticText`,
+  přístupný název například „Aktuální čas 21:53, Neděle, 6. prosince 2026, 49. týden, Svátek má Mikuláš“).
+- Text skládá `ClockFace.For(místní čas)`: `HH:mm`; datum z kultury `cs-CZ` (den s velkým počátečním písmenem, měsíc
+  v genitivu stejně jako `DateText.LongDate` v Calendaru); týden `IsoWeek.Of` a jmeniny `CzechNameDays.Names`/`Join`.
+  Více jmen: „Svátek mají Adam a Eva“. Den bez jména zobrazí jen týden („52. týden“); státní svátky se nedoplňují.
+- **Jmeniny bez duplicity.** Shell na projekt Kalendáře odkazoval už dřív (registrace modulu, `HubComponents`
+  používá `RadimHub.Modules.Kalendar.Data`). `CzechNameDays` a `IsoWeek` jsou čisté statické typy bez I/O a bez
+  `ModuleContext`. Hodiny modul neotevírají ani neinicializují, proto nevznikla nová sdílená komponenta. Pravidla
+  Calendaru (prázdné dny, 29. 2. jen v přestupném roce) platí beze změny; v Calendaru se změnil jen text popisu modulu.
+- **Čas.** `TimeProvider` (stejná abstrakce jako Calendar a `BackupEngine`), v aplikaci `TimeProvider.System`.
+- **Timer.** `System.Windows.Forms.Timer` na UI vlákně se nastaví na nejbližší hranici minuty + 50 ms; tik obnoví text
+  a naplánuje další hranici (minuta, půlnoc, nový týden a jmeniny se mění společně). Běží jen při viditelném Domů
+  a neminimalizovaném okně. Skrytí domovské obrazovky při otevření modulu nebo Nastavení ho zastaví. WinForms
+  potomkům skrytí rodiče neoznamuje, proto ho zastavuje `HubHome.OnVisibleChanged`. Minimalizaci sleduje `Form.Resize`.
+  Každé spuštění nejdřív okamžitě obnoví text.
+- **Systémové události.** `SystemEvents.TimeChanged` (změna času i časového pásma; vyprázdní `TimeZoneInfo`
+  cache) a `PowerModeChanged` s `Resume` obnoví text a naplánování. Když hodiny neběží, obnoví je návrat na Domů.
+  Odběr trvá od vytvoření handle do jeho zrušení. Timer, odběry, vazba na formulář a písma se uvolní v `Dispose`.
+- **Výkon.** Překresluje se jen při změně textu a jen plocha hodin. Písma (Segoe UI Light 64 px, Segoe UI 15
+  a 13 px) vznikají jednou pro dané měřítko. Šířka hodin vychází z „00:00“ (tabulkové číslice) a dlouhých vzorových
+  řádků, takže se rozložení během dne neposouvá. Žádné úlohy `TaskService`.
+
+### Karty modulů
+
+- `ModuleCard` je kompaktní karta:
+  - nahoře rámeček artworku (výška 0,62 × vnitřní šířky, 86–150 px, jemný nádech akcentu modulu);
+  - název 17 px a popis 13 px (nejvýše dva řádky);
+  - dole verze `v{ModuleInfo.Version}` a šipka v barvě modulu;
+  - zaoblení 8 px, vnitřní okraj 12 px.
+- Artwork je stávající Hero ze sdíleného `ModuleArtworkDrawing` přes nový adaptér `ModuleIllustration.DrawFitted`.
+  Kresby ani sdílený renderer se nezměnily. Motivy s vlastním plátnem (Pathfinder, Synapse, Calendar) se škálují
+  rovnoměrně jako dosud. Obecná velká kresba (Prism, fallback) dostane rámeček 224 : 144, takže se už nedeformuje.
+- Stavy:
+  - hover: povrch, zesílená kresba a posun šipky;
+  - pressed;
+  - fokus: obrys 2 px v barvě modulu;
+  - vysoký kontrast: systémové barvy.
+
+  Karta zůstává `HubButton` (Enter, mezerník, Tab, UI Automation, přístupný název „Otevřít …“, popis s verzí).
+- Popisy mají jediný zdroj, `ModuleInfo.Description` v každém modulu: Pathfinder „Pracovní odkazy a cesty.“, Prism
+  „Konverze a úpravy obrázků.“, Synapse „XML feedy a produktová data.“ a Calendar „Poznámky a plánování.“. Stejné
+  texty zobrazuje i seznam modulů v Nastavení. Verze se čte z `ModuleInfo.Version` (`ComponentVersion` assembly
+  modulu). Budoucí modul dostane kartu automaticky.
+- Kliknutí volá stávající `MainForm.OpenModule`, tedy `ModuleHost.Open` a `HubHeader.ShowModule`. Vznikne nová
+  záložka, nebo se aktivuje existující. Navigace a životní cyklus RN-02.1 se nezměnily.
+
+### Připravujeme
+
+- `PlannedModuleCard` je kompaktní dlaždice ve stejných sloupcích (výška podle textu, asi 70 px):
+  - podložka s dočasným glyfem, název a popis;
+  - přerušovaný obrys.
+- Štítek „Připravujeme“ na dlaždici odpadl. Nese ho nadpis sekce a přístupný název.
+- Dlaždice dál nepřijímá fokus, je mimo pořadí Tab a nemá žádnou akci. Registrovaný modul se stejným ID ji nahradí
+  jako dosud.
+
+### Motivy a prostředky
+
+- Světlý a tmavý motiv: `ShellPalette` a akcenty `ModuleIdentity`. Změna za běhu jde přes `ApplyPalette`.
+- Vysoký kontrast: domovská obrazovka, karty, dlaždice a hodiny používají systémové barvy. `HubHome.OnSystemColorsChanged`
+  je přepne za běhu.
+- Logo, header a stavový řádek se nezměnily. Nové externí závislosti nejsou.
+
+### Odchylky od reference
+
+| Reference | RN-03 | Důvod |
+| --- | --- | --- |
+| Odkaz „Upravit rozložení“ | Není | Zadání: bez funkce se nepřidává (přizpůsobení rozložení je mimo rozsah) |
+| Pevné karty 171 × 198 px, vždy čtyři | Šířka podle sloupců (4 až 1), výška podle textu | Responzivní rozložení bez pevných souřadnic |
+| Popisy bez tečky | Popisy s tečkou | Texty ze zadání |
+| Placeholdery nejsou | Kompaktní sekce Připravujeme | Zadání RN-01 a RN-03 |
+| Titulek 27 px | Titulek 28 pt z RN-01 | Schválená typografie úvodu se nemění; hodiny 64 px s ní ladí |
+| Schematické kresby karet | Stávající Hero artworky | Zadání: artworky se nekopírují ani nezjednodušují |
+| Header a stavový řádek reference | Stav RN-02 a RN-02.1 | Mimo rozsah RN-03 |
+
+### Co se nemění
+
+Modulové API (`ModuleApi.Version` 1), `ModuleHost`, `TaskService`, navigace a záložky RN-02.1, úložiště, schémata,
+profily, zálohy a obnova, technická identita a čísla verzí.
+
 ## Verzování
 
 Číslo verze se v RN-01 nemění; podle AGENTS.md se zvyšuje až při schváleném vydání (RN-04). Návrh:
 
 | Komponenta | Dnes | Návrh při vydání | Důvod |
 | --- | --- | --- | --- |
-| Shell | 0.5.0 | 0.6.0 | Nová identita, logo a ikona, placeholdery a sekce domovské obrazovky (MINOR) |
-| Rozcestník → Pathfinder | 1.14.0 | 1.14.1 | Jen zobrazované texty (PATCH) |
-| Image Converter → Prism | 0.5.0 | 0.5.1 | Jen zobrazované texty (PATCH) |
-| XML Feed Explorer → Synapse | 0.6.0 | 0.6.1 | Jen zobrazované texty (PATCH) |
-| Kalendář → Calendar | 0.3.0 | 0.3.1 | Jen zobrazované texty (PATCH) |
+| Shell | 0.5.0 | 0.6.0 | Nová identita, logo a ikona, placeholdery, header a záložky, domovská obrazovka s hodinami (MINOR) |
+| Rozcestník → Pathfinder | 1.14.0 | 1.14.1 | Zobrazované texty a krátký popis karty (PATCH); RN-02.1 přidalo kontrakt zavření – posoudit v RN-04 |
+| Image Converter → Prism | 0.5.0 | 0.5.1 | Zobrazované texty a krátký popis karty (PATCH); RN-02.1 přidalo kontrakt zavření – posoudit v RN-04 |
+| XML Feed Explorer → Synapse | 0.6.0 | 0.6.1 | Zobrazované texty a krátký popis karty (PATCH); RN-02.1 přidalo kontrakt zavření – posoudit v RN-04 |
+| Kalendář → Calendar | 0.3.0 | 0.3.1 | Zobrazované texty a krátký popis karty (PATCH); RN-02.1 přidalo kontrakt zavření – posoudit v RN-04 |
 | RadimHub.Restore | 1.0.0 | 1.0.1 | Jedno hlášení brány obnovy (PATCH) |
 | Core, Contracts, Controls, ostatní knihovny | — | beze změny | Kód se nezměnil |
 
-Pokud RN-02 a RN-03 proběhnou před vydáním, Shell 0.6.0 je pokryje. Modulové API zůstává 1.
+Shell 0.6.0 pokrývá RN-01 až RN-03. Modulové API zůstává 1. Verze Contracts a Core (RN-02.1 přidalo kontrakt
+zavření a stav hostitele) a konečná čísla všech komponent se určí v RN-04.
 
 ## Testy RN-01
 
@@ -601,6 +749,45 @@ konzumentů a celá sada `--settings-composition`, která produkční obnovu skl
 a engine se nezměnily, ostatní sady se neopakovaly. Vizuální kontrola: hlášení v průvodci obnovou
 ([snímek](evidence/radimnexus/rn021-restore-faulted.png)) je celé čitelné; jiné UI se nemění.
 
+## Testy RN-03 (6. 12. 2026, nově naměřené)
+
+Debug build testovacího projektu: 0 chyb, 0 upozornění (TreatWarningsAsErrors). Data jsou dočasná a izolovaná.
+
+Nové testy (`tests/RadimHub.Tests/RadimNexusHomeTests.cs`):
+
+| Test | Ověřuje |
+| --- | --- |
+| `RN-03: clock text …` | Datum, `HH:mm`, ISO týden na přelomu let 2024/25 a 2026/27 (53. týden), více jmen, dny bez jména, 29. 2. 2028 a 28. 2. 2027; každý den prosince 2027 až ledna 2029 proti datům Calendaru |
+| `UI RN-03: clock wakes …` | Falešný `TimeProvider`: první hodnota a plánování na hranici minuty, skutečný tik WinForms timeru, žádné překreslení ve stejné minutě, půlnoc, změna času a pásma, probuzení po 30 h, zastavení na skrytém Domů a v minimalizovaném okně s okamžitým obnovením, uvolnění timeru a odběrů |
+| `UI RN-03: clock runs only …` | Skutečný Shell: hodiny běží na Domů, stojí za modulem, v Nastavení a při minimalizaci; 20 cyklů navigace bez růstu GDI/USER handle; žádné úlohy; po zavření okna jsou hodiny uvolněné a bez odběrů |
+| `UI RN-03: cards show …` | Nové popisy a verze z `ComponentVersion`, role tlačítka; karta vytvoří záložku, Domů záložky nezavře, Enter na kartě aktivuje existující záložku bez nového kontextu, znovuotevření po zavření, placeholdery bez záložky |
+| `UI RN-03: intro, clock and the card grid …` | Oba motivy, 100/125/150/200 % a šířky 1904/1264/824/520 px: bez vodorovného posuvu a ořezu, úvod a hodiny bez překryvu, svislé uspořádání jen pod šířkou okna Shellu, oddělovač mezi úvodem a kartami, 4 sloupce (2 při 520 px), placeholdery ve stejné mřížce, škálovaná písma a mezery, poslední dlaždice dosažitelná posunem |
+| `UI RN-03: capture …` | Snímky (jen okno aplikace) |
+
+Upravené testy: `ShellUiTests.Responsive` (čtyři sloupce, méně při 520 px, jeden při 360 px místo dřívějších 1–3) a
+`ModuleIdentityTests.TwoCards` (dvě karty drží šířku sloupce místo roztažených „plakátů“). Oba odpovídají novému
+schválenému rozložení.
+
+| Sada | Výsledek | Poznámka |
+| --- | --- | --- |
+| výchozí (bez přepínače) | 70/70 | včetně nového testu textu hodin |
+| `--radimnexus --screenshots` | 31/31 | RN-01, RN-02, RN-02.1 (záložky, zavírání, ochrany, zkratky, přetečení, D&D, úniky) a RN-03 |
+| `--ui` | 74/76 | `Responsive` – očekávaná změna pravidel, test upraven a cíleně znovu spuštěn (4/4 v `--shell-ui --only`); „Tile: body click must open once“ – známé nesouvisející selhání R2 |
+| `--module-layout-f11` | 4/4 | karty v sezení Shellu |
+| `--xml-feed-explorer-f1` | 5/5 | pořadí a verze karet, navigace |
+| `--settings-ui`, `--settings-backup-ui` | 5/5, 1/1 | `MainForm` s novou domovskou obrazovkou |
+
+**R2 „Tile: body click must open once“** (`RozcestnikCardTests.Clicks`): stejné selhání jako před RN-03 (sada `--ui`
+v RN-02.1). Test pracuje s dlaždicemi odkazů uvnitř Pathfinderu (`Legacy/ItemCard`). Diff RN-03 v Pathfinderu mění jen
+text `ModuleInfo.Description`, kód dlaždic ani Shell, přes který test neprochází, se nezměnil.
+
+**Zdůvodnění rozsahu.** Změněné cesty jsou domovská obrazovka, karty, placeholdery a nové hodiny v Shellu a texty
+popisů ve čtyřech modulech. `HubDrawing.Text` a `HubButton` dostaly jen volitelné parametry nebo háček s výchozí
+hodnotou, takže stávající volání se nemění. Proto proběhly sady, které skládají `MainForm` nebo kreslí karty.
+Neproběhly sady modulů (Calendar, Restore, XML, Prism, Pathfinder `--settings-*`), protože jejich kód se kromě textu
+popisu nezměnil a texty popisů žádný z těchto testů nečte. `RadimHub.Kalendar.Tests` neproběhl: `CzechNameDays`
+ani `IsoWeek` se nezměnily, Shell je jen čte. Ruční kontrola: všechny snímky RN-03 prohlédnuté, viz níže.
+
 ## Vizuální důkazy
 
 Skutečné snímky otevřené aplikace (PrintWindow), [přehled](evidence/radimnexus/README.md).
@@ -620,6 +807,13 @@ RN-02.1:
 ![Minimální šířka – tmavý motiv](evidence/radimnexus/rn021-compact-dark.png)
 ![Přetečení – světlý motiv](evidence/radimnexus/rn021-overflow-light.png)
 
+RN-03:
+
+![Command Center – tmavý motiv](evidence/radimnexus/rn03-home-dark.png)
+![Command Center se záložkami – světlý motiv](evidence/radimnexus/rn03-home-tabs-light.png)
+![Minimální velikost – tmavý motiv](evidence/radimnexus/rn03-home-minimum-dark.png)
+![150 % – tmavý motiv](evidence/radimnexus/rn03-home-150-dark.png)
+
 ## Známá omezení a technický dluh
 
 - Tmavé boční plochy symbolu mají na tmavém hlavním panelu Windows nízký kontrast. Jde o vlastnost dodaného návrhu,
@@ -628,7 +822,13 @@ RN-02.1:
 - Ikony již připnutých zástupců mohou do obnovy cache Průzkumníka ukazovat starou ikonu.
 - Fyzický přesun mezi monitory s různým DPI a skutečná čtečka obrazovky nebyly ověřeny.
 - Dočasné glyfy placeholderů nejsou finálním artworkem; finální motiv vznikne s každým modulem.
-- Popisy funkčních modulů na kartách se nezměnily; návrh nových popisů z reference patří do RN-03.
+- RN-03: změna systémového času, časového pásma a probuzení ze spánku jsou ověřené přes obslužnou cestu hodin
+  s falešným časem (`TimeProvider`). Skutečná změna nastavení Windows ani uspání počítače se v testech neprovádí.
+- RN-03: měřítka 125–200 % jsou ověřená testovacím měřítkem domovské obrazovky, ne přesunem mezi fyzickými monitory.
+  Vysoký kontrast je ověřený jen kódem (systémové barvy), snímek nevznikl.
+- RN-03: den bez jmenin zobrazí jen číslo týdne; název státního svátku se nedoplňuje (mimo zadání).
+- RN-03: písmo hodin a karet je v pixelech škálovaných podle DPI; nastavení velikosti textu Windows se na něj
+  nevztahuje (stejně jako u headeru RN-02).
 - RN-02: stavy hover, pressed a fokus jsou ověřené kódem a testy, ve snímcích je zachycen klidový a aktivní stav.
 - RN-02: písmo headeru je v pixelech škálovaných podle DPI jako u ostatních `HubButton`; nastavení velikosti textu
   Windows (Usnadnění) se na něj nevztahuje.
@@ -649,6 +849,26 @@ RN-02.1:
   ani kontextovou nabídku položky přetečení nemají.
 
 ## Stav předání
+
+### Stav k 6. 12. 2026 – RN-03 Command Center
+
+- **Hotovo:**
+  - domovská obrazovka s úvodem, velkými hodinami (datum, ISO týden, jmeniny z dat Calendaru), oddělovačem,
+    kompaktními kartami ve 4–1 sloupcích a kompaktní sekcí Připravujeme;
+  - nové popisy modulů v `ModuleInfo`; motivy, vysoký kontrast a měřítka;
+  - testy, snímky a dokumentace.
+- **Rozpracováno:** nic.
+- **Zbývá:** převzetí uživatelem. RN-04 (kvalifikace, verzování včetně Contracts a Core, finální sestavení) a RH-068
+  nejsou schválené k zahájení.
+- **Testy:** viz [Testy RN-03](#testy-rn-03-6-12-2026-nově-naměřené). Jediné selhání je známé nesouvisející R2
+  „Tile: body click must open once“.
+- **Neověřeno:** skutečná změna času a pásma ve Windows, uspání, fyzické monitory s různým DPI, vysoký kontrast
+  ve snímku, čtečka obrazovky.
+- **Sestavení:** `artifacts/current` se aktualizuje z commitu RN-03 (údaje doplní následující commit dokumentace).
+  Na jiném počítači je nutné nové sestavení.
+- **Verze:** beze změny (návrh v sekci Verzování, rozhodnutí v RN-04).
+- **Doporučený další krok:** ruční převzetí RN-03 (hodiny přes půlnoc nebo po probuzení, otevírání karet při
+  otevřených záložkách, zmenšení okna, oba motivy), potom schválení RN-04.
 
 ### Stav k 6. 12. 2026 – RN-02.1, pojistka obnovy
 

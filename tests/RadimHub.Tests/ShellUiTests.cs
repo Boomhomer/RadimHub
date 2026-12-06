@@ -82,14 +82,16 @@ internal static partial class ShellUiTests
         using var home = new HubHome(modules, _ => { }); home.ApplyPalette(ShellPalette.For(HubTheme.Dark));
         window.Controls.Add(home); window.Show();
         int wideColumns = 0;
-        foreach (int width in new[] { 1280, 800, 520 })
+        foreach (int width in new[] { 1280, 800, 520, 360 })
         {
             window.ClientSize = new Size(width, 800); home.AutoScrollPosition = Point.Empty;
             window.PerformLayout(); home.PerformLayout(); Application.DoEvents();
             ModuleCard[] cards = home.Cards.ToArray();
             int columns = cards.Count(card => card.Top == cards[0].Top);
             if (width == 1280) wideColumns = columns;
-            if (width == 520) Check(columns == 1 && wideColumns >= 2, "Cards did not reflow");
+            // RN-03: up to four columns, fewer on a narrower home and one on a very narrow one.
+            if (width == 520) Check(columns < wideColumns && wideColumns == HubHome.MaxColumns, "Cards did not reflow");
+            if (width == 360) Check(columns == 1, "Cards did not reach one column");
             Check(!home.HorizontalScroll.Visible, "Horizontal scrolling required");
             foreach (ModuleCard card in cards)
             {

@@ -1,5 +1,24 @@
 # RadimNexus – vizuální důkazy
 
+## RN-03 – Command Center
+
+Snímky vytváří test `--radimnexus --screenshots <složka>` (`UI RN-03: capture …`). Zachycují jen okno aplikace
+(PrintWindow) nebo její vlastní ovládací prvek, nikdy plochu Windows ani jiné aplikace. Data jsou izolovaná a dočasná.
+Okno Shellu ukazuje skutečný čas pořízení. Samostatné vykreslení domovské obrazovky (150 %, 200 %, úzká plocha) používá
+pevný čas 6. 12. 2026 21:53 a testovací měřítko.
+
+| Motiv | Domů 1280 × 860 | Minimální velikost 840 × 600 | Domů s několika záložkami | Karta s fokusem | 150 % | 200 % | Úzká plocha 520 px |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Tmavý | [Snímek](rn03-home-dark.png) | [Snímek](rn03-home-minimum-dark.png) | [Snímek](rn03-home-tabs-dark.png) | [Snímek](rn03-card-focus-dark.png) | [Snímek](rn03-home-150-dark.png) | [Snímek](rn03-home-200-dark.png) | [Snímek](rn03-home-narrow-dark.png) |
+| Světlý | [Snímek](rn03-home-light.png) | [Snímek](rn03-home-minimum-light.png) | [Snímek](rn03-home-tabs-light.png) | [Snímek](rn03-card-focus-light.png) | [Snímek](rn03-home-150-light.png) | [Snímek](rn03-home-200-light.png) | [Snímek](rn03-home-narrow-light.png) |
+
+„Úzká plocha“ je užší než okno Shellu dovoluje a ukazuje hodiny pod úvodem a dva sloupce karet. Snímky RN-02.1 níže
+jsou historické: stejný příkaz je nyní vytváří s domovskou obrazovkou RN-03.
+
+![Domů – tmavý motiv](rn03-home-dark.png)
+![Domů se záložkami – světlý motiv](rn03-home-tabs-light.png)
+![Minimální velikost – tmavý motiv](rn03-home-minimum-dark.png)
+
 ## RN-02.1 – dynamické záložky modulů
 
 Snímky vytváří test `--radimnexus --screenshots` (PrintWindow, 96 DPI, okno 1280 × 860, izolovaná dočasná data). Snímky

@@ -83,6 +83,13 @@ plochu `CommandArea` pro kontext a budoucí příkazovou paletu RH-017 a vpravo 
 a O aplikaci. Záložky pouze vyvolají `ModuleRequested`; otevření prochází stejnou cestou `MainForm.OpenModule` jako
 karty domovské obrazovky, včetně opuštění nastavení přes jeho kontrolu neuložených změn. Placeholdery budoucích modulů
 v navigaci nejsou. Přehled úloh otevírá stejný dialog jako tlačítko stavové lišty.
+
+Domovská obrazovka (`HubHome`, RN-03 Command Center) skládá úvod, hodiny `HubClock`, karty registrovaných modulů
+(`ModuleCard`, až čtyři sloupce) a placeholdery. Hodiny čtou čas přes `TimeProvider` a jmeniny a ISO týden z čistých
+statických typů `CzechNameDays` a `IsoWeek` v `RadimHub.Modules.Kalendar.Data`; Shell na projekt Kalendáře odkazoval už
+dřív, hodiny modul neotevírají ani neinicializují a nespouštějí úlohy. Jejich WinForms timer běží jen na viditelné
+domovské obrazovce v neminimalizovaném okně a odběr `SystemEvents` (změna času a pásma, probuzení) končí se zrušením
+handle. Popis i verze karty pocházejí výhradně z `ModuleInfo` modulu.
 UI je ovládáno pouze z UI vlákna. Pracovní úlohy nesmějí přímo měnit WinForms kontroly.
 
 Při ukončení Shell zastaví příjem nových úloh a čeká nejvýše dvě sekundy na jejich

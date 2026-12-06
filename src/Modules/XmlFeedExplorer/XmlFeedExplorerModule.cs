@@ -16,7 +16,7 @@ public sealed class XmlFeedExplorerModule : IModule, IModuleActivationSource, IM
     private bool _disposed;
 
     public ModuleInfo Info { get; } = new(Id, "Synapse",
-        "Prohlížení, vyhledávání, porovnávání a automatická aktualizace XML feedů.", "⌕",
+        "XML feedy a produktová data.", "⌕",
         ComponentVersion.Of(typeof(XmlFeedExplorerModule)), ModuleApi.Version);
     public UserControl Screen => _screen ?? throw new InvalidOperationException("Modul není inicializován.");
 

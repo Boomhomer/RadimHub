@@ -8,6 +8,23 @@ internal static class ModuleIllustration
         ModuleArtworkDrawing.Draw(graphics, bounds, Motif(profile.Artwork), profile.Ink(palette),
             palette.IsDark ? profile.Accent : profile.LightAccent, ArtworkMode.Hero, emphasized);
 
+    /// <summary>
+    /// Hero artwork that keeps its aspect ratio in any box (RN-03 compact cards). The vector motifs with their own
+    /// canvas already fit uniformly; the generic large drawings stretch to their box, so they get a 224 × 144 box.
+    /// </summary>
+    public static void DrawFitted(Graphics graphics, RectangleF bounds, ModuleVisualProfile profile, ShellPalette palette, bool emphasized)
+    {
+        if (profile.Artwork is not (ModuleArtwork.Connections or ModuleArtwork.XmlDocument or ModuleArtwork.DeskCalendar))
+            bounds = Fit(bounds, 224f / 144);
+        Draw(graphics, bounds, profile, palette, emphasized);
+    }
+
+    internal static RectangleF Fit(RectangleF bounds, float ratio)
+    {
+        float width = Math.Min(bounds.Width, bounds.Height * ratio), height = width / ratio;
+        return new(bounds.X + (bounds.Width - width) / 2, bounds.Y + (bounds.Height - height) / 2, width, height);
+    }
+
     public static void DrawCompact(Graphics graphics, RectangleF bounds, ModuleVisualProfile profile, ShellPalette palette) =>
         ModuleArtworkDrawing.DrawCompact(graphics, bounds, Motif(profile.Artwork), profile.Ink(palette),
             palette.IsDark ? profile.Accent : profile.LightAccent);

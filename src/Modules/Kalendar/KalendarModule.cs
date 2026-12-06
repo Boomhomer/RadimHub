@@ -29,7 +29,7 @@ public sealed class KalendarModule : IModule, IModuleWorkspaceClose
     }
 
     public ModuleInfo Info { get; } = new(Id, "Calendar",
-        "Týdenní kalendář s rychlým zápisem poznámek: volno, home office, lékař a další.", "▦",
+        "Poznámky a plánování.", "▦",
         ComponentVersion.Of(typeof(KalendarModule)), ModuleApi.Version);
 
     public UserControl Screen => _screen ?? throw new InvalidOperationException("Modul není inicializován.");
