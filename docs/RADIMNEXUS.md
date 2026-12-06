@@ -13,7 +13,8 @@ architektura, funkčnost a kompatibilita uživatelských dat.
 | Blok | Náplň | Stav |
 | --- | --- | --- |
 | RN-01 | Rebranding, grafické podklady a placeholdery budoucích modulů | Implementováno (`b2b4b0c`) |
-| RN-02 | Modernizace headeru a navigace | Implementováno, čeká na převzetí |
+| RN-02 | Modernizace headeru a navigace | Implementováno (`aac7ca4`, předání `33a73c9`) |
+| RN-02.1 | Dynamické záložky otevřených modulů | Implementováno 6. 12. 2026 |
 | RN-03 | Modernizace domovské obrazovky včetně velkých aktuálních hodin a data | Neschváleno k zahájení |
 | RN-04 | Kvalifikace, dokumentace a finální sestavení | Neschváleno k zahájení |
 
@@ -118,6 +119,58 @@ pixelové souřadnice. Symbol a wordmark v referenci nenahrazují schválené lo
    ověřovací sestavení v `artifacts/current`, commit a push `feature/radimnexus` (schváleno). Verze se nemění (vydání v
    RN-04). Bez merge do `main`. Po RN-02 zastavit a předložit doporučení pro RN-03.
 
+### Zadání RN-02.1 – dynamické záložky modulů (schváleno 6. 12. 2026)
+
+Na základě uživatelského ověření RN-02 se statické záložky všech modulů mění na dynamické záložky skutečně otevřených
+modulů podle vzoru prohlížečů. Navazuje na `33a73c9` ve stejné větvi, využívá stávající infrastrukturu bez druhého
+navigačního systému.
+
+1. **Koncepce.** Po spuštění je v navigaci jen Domů. Záložka modulu vzniká jeho otevřením (karta i každá další
+   existující cesta, jednotný mechanismus). Platí pro všechny registrované moduly, i budoucí; identitou je ID modulu.
+   Jedna záložka na modul, bez duplicit; nová záložka za poslední modulovou.
+2. **Domů.** Vždy první, nelze zavřít ani přesunout, bez křížku; návrat domů nezavírá moduly ani neruší práci.
+   Placeholdery budoucích modulů nelze otevřít jako záložku.
+3. **Přepínání.** Rychlé, bez opakované inicializace; zachovává formuláře, koncepty, výběr, filtry, vyhledávání, pozici,
+   probíhající operace a ochranu neuložených změn. Vždy právě jedna aktivní záložka; přepnutí není zavření.
+4. **Vzhled.** Stávající header RN-02; záložka má glyf, název a zavírací křížek (i u neaktivních), aktivní je podbarvená,
+   s výraznějším textem a akcentem modulu. Samostatné stavy záložky a křížku; klik na křížek modul neaktivuje.
+5. **Zavírání.** Každou záložku lze zavřít; zavření neaktivní nemění aktivní. Po zavření aktivní se aktivuje nejbližší
+   vlevo, jinak vpravo, jinak Domů. Zavření je skutečná operace životního cyklu otevřeného modulu, ne kosmetické skrytí;
+   rozlišuje se skrytí, zavření pracovního kontextu, uvolnění UI, životní cyklus registrovaného modulu a ukončení
+   aplikace. Sdílené služby se kvůli záložce nelikvidují. Opětovné otevření je bezpečné.
+6. **Neuložené změny a úlohy (kritické).** Využít existující mechanismy modulů (uložit, potvrdit, zahodit); žádný
+   univerzální dialog nabízející uložení tam, kde ho modul nepodporuje. Zrušené zavření ponechá záložku i kontext bez
+   ztráty dat. Zavření záložky automaticky neukončuje úlohy: může-li úloha bezpečně pokračovat, pokračuje a je vidět
+   v přehledu úloh, jinak se zavření zablokuje nebo se nabídne existující způsob dokončení či zrušení. Žádné skryté
+   rušení, ztráta výsledků ani přístup k uvolněným objektům.
+7. **Drag & Drop.** Přesun modulových záložek, Domů pevně první, jasná indikace cíle, bez zavření či reinicializace,
+   aktivní zůstává aktivní, odlišení kliknutí, přetažení a křížku, zrušení přetažení. Pořadí se mezi spuštěními neukládá.
+8. **Kontextová nabídka.** Zavřít záložku, Zavřít ostatní záložky, Zavřít všechny modulové záložky; nedostupné akce
+   zakázané, Domů nikdy nezavřít. Hromadné zavírání respektuje změny a úlohy, při zrušení se zastaví, zavřené se
+   neobnovují.
+9. **Klávesnice.** Ctrl+Tab a Ctrl+Shift+Tab cyklicky, Ctrl+W zavře aktivní modulovou záložku (na Domů nic neukončí),
+   Ctrl+1 až Ctrl+9 podle pořadí (Domů je první). Zachovat ovládání z RN-02, prověřit konflikty s moduly, dialogy
+   a editovatelnými prvky, bez slepého globálního zachytávání. Přístupnost záložek, křížků, nabídky a viditelný fokus.
+10. **Rozložení.** Velikosti okna a DPI; logo, systémové akce a prostor pro paletu zůstávají. Nejdřív zmenšit odstupy
+    a šířky v bezpečných mezích, aktivní zůstává rozpoznatelná, křížky použitelné; kompaktní overflow (nabídka dalších
+    záložek) místo druhého řádku; bez překryvu s obsahem; připraveno na více modulů.
+11. **Relace.** Otevřené záložky jsou jen stavem relace: po restartu Domů, bez obnovy a bez nového úložiště; zálohy
+    a obnova beze změny. Při ukončení aplikace zůstávají všechny ochrany.
+12. **Motivy, DPI, výkon.** Oba motivy, vysoký kontrast, DPI, změna motivu/velikosti/DPI za běhu, všechny stavy, správa
+    grafických prostředků, opakované otevírání/přepínání/přesouvání/zavírání bez úniků událostí, časovačů, prostředků
+    a instancí. Navigace nesmí zpomalovat.
+13. **Hranice.** Mimo: RN-03 (domovská obrazovka, hodiny), vzhled karet, více instancí modulu, obnova záložek po
+    restartu, připínání, oddělování do oken, rozdělené zobrazení, RH-017, RH-012, nové funkce TaskService nad nezbytný
+    bezpečný životní cyklus, funkční budoucí moduly, nesouvisející refaktoring. Technická identita, data, schémata,
+    profily a kontrakty záloh beze změny.
+14. **Akceptace a důkazy.** Kritéria podle zadání (dynamický vznik, bez duplicit, zachování práce, zavírání a výběr
+    souseda, Domů nezavíratelné, zrušené zavření bez ztráty, úlohy, opětovné otevření, D&D, nabídka a hromadné zavírání,
+    zkratky, motivy, DPI, standardní a minimální okno, bez úniků, placeholdery neaktivní). Snímky: jen Domů, jeden modul,
+    několik modulů, všechny moduly, kontextová nabídka, kompaktní rozložení, oba motivy.
+15. **Dokončení.** Tento dokument, roadmapa, dokumentace životního cyklu záložek a vazby na moduly a TaskService,
+    důkazy, testy, omezení, `artifacts/current`, commit a push `feature/radimnexus` (schváleno). Verze beze změny, bez
+    merge do `main`; po RN-02.1 zastavit a doporučit postup pro RN-03.
+
 ## Rozhodnutí uživatele během RN-01
 
 - Podklady byly předány jako přílohy zadání (tři PNG a SVG reference), ne jako soubor `RadimNexus_Assets_v1.zip`.
@@ -215,7 +268,7 @@ stejné 24jednotkové mřížce jako ostatní.
 
 ### Navigace
 
-- `HubHeader.SetModules` vytvoří jednu záložku pro každý modul v `ModuleHost.Available` v pořadí registrace. Kliknutí
+- (RN-02; v RN-02.1 nahrazeno dynamickými záložkami.) `HubHeader.SetModules` vytvoří jednu záložku pro každý modul v `ModuleHost.Available` v pořadí registrace. Kliknutí
   vyvolá `ModuleRequested`, které `MainForm` napojí na stávající `OpenModule`. Životní cyklus (`ModuleHost.Open`,
   instance a UserControl modulu zůstávají, Domů a přepnutí jen skryjí obrazovku) se nemění, rozpracovaná práce zůstává.
 - Z nastavení vede záložka přes `LeaveSettings`, tedy přes stávající kontrolu neuložených změn nastavení. Tlačítko
@@ -249,6 +302,88 @@ nastává jen u užšího headeru (ověřeno testem).
 | Tlačítko Domů bez navigace modulů | Domů + záložky čtyř funkčních modulů | Zadání RN-02 vyžaduje navigaci mezi moduly s indikací aktivního |
 | Titulková lišta s textem „RadimNexus“ | Systémová titulková lišta Windows | Vlastní titulková lišta by měnila chování okna; název je v titulku okna |
 | Hodiny, datum, karty | Beze změny | RN-03 |
+
+## Implementace RN-02.1
+
+### Záložky v headeru
+
+- `HubHeader.SetModules` (statické záložky RN-02) bylo odstraněno. Po startu header obsahuje jen Domů. `MainForm.OpenModule`
+  je jediná cesta otevření (karta, záložka, klávesová zkratka, aktivace Pathfinderu ze samostatného spouštěče, nastavení)
+  a volá `HubHeader.ShowModule(ModuleInfo)`: chybí-li záložka, vznikne za poslední záložkou modulu, jinak se jen vybere.
+  Identitou záložky je `ModuleInfo.Id`; záložka modulu existuje nejvýše jednou. Funguje to pro každý registrovaný modul
+  bez dalšího kódu.
+- `HubTab` (nový, odvozený od `HubButton` v režimu `Chrome`) má glyf modulu, název a vlastní tlačítko zavření 18 × 18 px
+  v rezervované ploše vpravo (`HubButton.TrailingWidth`, `PaintTrailing`). Křížek má i neaktivní záložka. Hover a stisk
+  křížku mají vlastní výplň a jsou oddělené od stavů záložky. Stisk na křížku záložku neaktivuje, nefokusuje a nespustí
+  přetažení. Aktivní záložka má výplň, tučný text a podtržení v barvě modulu jako v RN-02.
+- Domů je vždy první, nemá křížek, nelze ho zavřít ani přesunout a přechod na Domů žádný modul nezavírá.
+- Zavření: levý klik na křížek, prostřední tlačítko myši, Delete na fokusované záložce, Ctrl+W nebo kontextová nabídka.
+  Během zavírání je záložka zakázaná a druhý požadavek na stejný modul se odmítne.
+- Přetažení: pohyb za systémovou vzdálenost (`SystemInformation.DragSize`) od stisku přepne stisk na přesun a klik se
+  potlačí. Svislá čára v barvě akcentu ukazuje cílovou pozici. Domů se nepřesouvá a nic se nedá vložit před něj. Esc
+  nebo ztráta zachycení myši přesun zruší. Aktivní záložka zůstává aktivní. Pořadí platí jen v relaci.
+- Kontextová nabídka (pravé tlačítko, Shift+F10, klávesa nabídky): „Zavřít záložku“, „Zavřít ostatní záložky“, „Zavřít
+  všechny modulové záložky“. Nedostupné položky jsou zakázané, Domů se nikdy nezavírá. Hromadné zavření postupuje
+  zleva, zastaví se na prvním odmítnutí a už zavřené záložky se znovu neotevírají.
+- Klávesnice: Ctrl+Tab a Ctrl+Shift+Tab cyklicky přepínají Domů a záložky v zobrazeném pořadí. Má-li fokus prvek uvnitř
+  `TabControl` modulu, zkratku dostane ten ovládací prvek a Shell ji nezachytí. Ctrl+W zavře aktivní záložku modulu, na
+  Domů a v nastavení nedělá nic. Ctrl+1 až Ctrl+9 (i na numerické klávesnici) vybírá podle pořadí s Domů na pozici 1,
+  neexistující pozice se ignoruje. Zkratky RN-02 (šipky, Home, End, Enter, mezerník, Esc v nastavení) zůstávají.
+  Zkratky se zpracují v `MainForm.ProcessCmdKey` až po fokusovaném prvku. Moduly Ctrl+W, Ctrl+Tab ani Ctrl+číslo
+  nepoužívají (ověřeno vyhledáním v kódu modulů).
+- Přístupnost: záložka má přístupný název modulu, popis s verzí, stavem „aktivní“ a návodem (Delete nebo Ctrl+W,
+  Shift+F10, přetažení myší). Fokus je vidět stejně jako v RN-02. Tooltip křížku je „Zavřít {modul} (Ctrl+W)“.
+- Rozložení: akce vpravo a logo mají přednost. Záložky se nejdřív zúží na společnou šířku, nejvýše na krátký čitelný
+  začátek názvu (`ChromeMinimumWidth`). Teprve když ani to nestačí, nevejdou-li se ostatní, přesunou se do nabídky
+  přetečení (tlačítko se šipkou za poslední viditelnou záložkou). Aktivní záložka zůstává vždy viditelná. Druhý řádek
+  nevzniká. Kontext (verze, „Nastavení“) a `CommandArea` dostanou jen zbývající místo. Logo se skryje až tehdy, když by
+  se nevešlo ani Domů s aktivní záložkou a přetečením.
+
+### Životní cyklus záložky vůči modulu
+
+Otevřená záložka odpovídá otevřenému pracovnímu kontextu modulu v `ModuleHost`. Zavření záložky je skutečná operace
+životního cyklu, ne skrytí.
+
+| Vrstva | Kdy vzniká | Kdy končí |
+| --- | --- | --- |
+| Instance modulu (`IModule`) | Při startu aplikace (registrace) | Při ukončení aplikace (`ShutdownAsync` a `Dispose`) |
+| Pracovní kontext (obrazovka a její práce) | `ModuleHost.Open` → `Initialize` | Zavřením záložky (`ModuleHost.CloseAsync`) nebo při ukončení aplikace |
+| Záložka | S otevřením kontextu | S úspěšným zavřením kontextu |
+| Sdílené služby (`TaskService`, úložiště, tray a hotkey Pathfinderu) | Při startu | Při ukončení aplikace; zavření záložky je nikdy neuvolňuje |
+
+Nový volitelný kontrakt `IModuleWorkspaceClose` (Contracts, aditivní změna) má dvě fáze:
+
+1. `PrepareCloseAsync` vrací `null` (lze zavřít) nebo důvod odmítnutí. Modul v ní použije svůj existující mechanismus
+   neuložených změn. Odmítnutí nic nemění: záložka i data zůstávají.
+2. `CloseAsync` zastaví práci vázanou na obrazovku a uvolní obrazovku. Příští `Initialize` otevře nový kontext.
+
+Postup `ModuleHost.CloseAsync(id)`:
+
+1. Odmítne zavření, když se aplikace ukončuje nebo se modul už zavírá.
+2. Má-li modul v `TaskService` běžící úlohu (`WorkInfo.ModuleId`), zavření odmítne s výčtem úloh. Úlohy se kvůli
+   zavření záložky nikdy neruší. Shell nabídne přehled úloh, kde lze úlohu dokončit nebo zrušit existující cestou.
+3. Modul bez kontraktu si ponechá instanci i obrazovku, záložka se jen odebere (bezpečný výchozí stav pro budoucí moduly).
+4. Jinak zavolá `PrepareCloseAsync`. Po souhlasu znovu ověří běžící úlohy, Shell přepne na sousední záložku (vlevo,
+   jinak vpravo, jinak Domů) a teprve potom proběhne `CloseAsync` a odebrání záložky.
+5. Ukončení aplikace nejdřív počká na rozpracovaná zavření. `ShutdownAsync` dostanou všechny moduly, které byly
+   v relaci aspoň jednou otevřené, tedy i ty se zavřenou záložkou.
+
+| Modul | Příprava zavření (existující mechanismus) | Zavření |
+| --- | --- | --- |
+| Calendar | Uloží rozepsanou poznámku jako při přepnutí (`TryCommit`). Selže-li uložení, zavření odmítne s hlášením modulu a text zůstane v editoru | `StopAsync` obrazovky, uvolnění; nové otevření načte data znovu |
+| Prism | Odmítne během konverze, CSV úlohy nebo nedoběhlé dávky a při otevřených rozšířených nastaveních. Jinak uloží koncept nastavení jako při ukončení | `ShutdownAsync` obrazovky, uvolnění; seznam importovaných souborů se nezachovává stejně jako při ukončení aplikace |
+| Synapse | Odmítne při otevřeném modálním okně modulu. Jinak dokončí uložení nastavení (`FlushForRestoreAsync`) | `StopAsync` obrazovky (čtení, katalog, plánovač, sledování), uvolnění; nové otevření vytvoří novou instanci obrazovky |
+| Pathfinder | Úpravy běží v modálních dialozích, neuložená práce nevzniká | Obnoví výchozí pracovní kontext (skupina Vše, prázdné hledání, posun nahoru). Obrazovka zůstává, protože hostí tray ikonu, globální klávesovou zkratku, aktivaci ze samostatného spouštěče a zámek jedné instance; ty nesmí skončit se záložkou |
+
+Důsledek: automatická aktualizace feedů Synapse běží jen při otevřeném modulu (jako před RN-02.1 až po prvním
+otevření). Přepínání záložek a Domů zachovávají koncepty, filtry, výběr, posun, běžící operace i kontrolu neuložených
+změn nastavení, protože obrazovka modulu se jen skrývá.
+
+### Co se nemění
+
+Karty a domovská obrazovka (RN-03), modulové API (`ModuleApi.Version` 1), úložiště a zálohy (pořadí záložek se
+neukládá a po restartu se záložky neobnovují), `TaskService` (nové funkce nevznikly; čte se jen existující
+`WorkInfo.ModuleId`), čísla verzí.
 
 ## Verzování
 
@@ -335,6 +470,61 @@ XML lifecycle a kvalifikační sady (Synapse se nemění); `--settings-published
 (viz Stav předání). Fyzický přesun mezi monitory s různým DPI a čtečka obrazovky ověřeny nebyly; DPI ověřuje test
 přes měřítko rozložení `ScaleOverride`, vykreslení tlačítek při jiném DPI jen kódem (`DeviceDpi`).
 
+## Testy RN-02.1 (6. 12. 2026, nově naměřené)
+
+Rozsah: změna zasáhla Shell (header, záložky, zkratky, zavírání), `ModuleHost` (Core), aditivně Contracts a všechny čtyři
+moduly (implementace kontraktu zavření). Proto běžely nová sada, celé servisní a UI sady hlavního projektu, sady
+nastavení a obnovy, které skládají `MainForm` a moduly, testy Kalendáře a obnovy a životní cyklus Synapse. Výsledky
+RN-02 se nepřebíraly.
+
+| Sada | Výsledek | Poznámka |
+| --- | --- | --- |
+| `dotnet build RadimHub.slnx -c Release` | 0 varování, 0 chyb | |
+| `--radimnexus` | 20/20 | 6 servisních (4 RN-01, 2 hostitel RN-02.1) a 14 UI (3 RN-01/RN-02, 11 RN-02.1 včetně snímků) |
+| `--radimnexus --only "UI RN-02.1: capture"` opakovaně | 5/5 | Po opravě přípravku (viz níže); dříve selhávalo přibližně v každém druhém běhu |
+| `--ui` | 67/68 | Selhání R2 viz níže |
+| servisní sada (bez přepínače) | 68/68 | Včetně životního cyklu `ModuleHost` |
+| `--shell-ui` | 13/13 | |
+| `--settings-ui`, `--settings-backup-ui` | 5/5, 1/1 | |
+| `--settings-composition` | 21/21 | Skládání `MainForm`, zmrazení modulů při obnově |
+| `--settings-imageconverter` | 34/34 | Prism v centrální správě profilů |
+| `--settings-rozcestnik`, `--settings-shell` | 14/14, 6/6 | |
+| `--settings-xml-lifecycle`, `--settings-xml-restore` | 12/12, 62/62 | Změněný modul Synapse |
+| `RadimHub.Kalendar.Tests` | 44/44 | |
+| `RadimHub.Restore.Tests` | 33/33 | Pracovní složka v `artifacts/rn021` |
+
+Nové testy RN-02.1:
+
+- Hostitel: zavření uvolní kontext a nové otevření vytvoří nový. Odmítnutí modulu ani běžící úloha nic nezmění a modul
+  se při běžící úloze nežádá o přípravu. Modul bez kontraktu si ponechá obrazovku. Druhé souběžné zavření se odmítne.
+  Ukončení počká na rozpracované zavření a `ShutdownAsync` dostane i modul se zavřenou záložkou.
+- UI: start jen s Domů; jedna záložka na modul za poslední záložkou a bez duplicit; přepínání zachová koncept; zavření
+  vybere souseda vlevo, vpravo nebo Domů a zavření neaktivní záložky aktivní nemění; odmítnutí a běžící úloha
+  ponechají záložku i data a hromadné zavření se na nich zastaví; Calendar uloží rozepsanou poznámku a při selhání
+  uložení ji ponechá; křížek, prostřední tlačítko, klik a přetažení se rozliší a přetažení lze zrušit Esc; kontextová
+  nabídka a stav jejích položek; Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+W, Ctrl+1–9, šipky a Delete a přednost `TabControl`
+  modulu; zúžení a přetečení při 1264–824 px a při 100, 125, 150 a 200 %; opakované otevírání, přepínání, přesun
+  a zavírání bez úniku ovládacích prvků, GDI/USER handle a kontextů modulů.
+
+Odstraněné testy: statické záložky RN-02 (navigace, klávesnice, rozložení, měřítka, snímky RN-02) nahradily testy
+RN-02.1; test akcí RN-02 zůstal.
+
+Oprava přípravku testů: testy pumpují zprávy přes `DoEvents`, ne přes `Application.Run`. Každá vnější smyčka WinForms
+po skončení vrací vláknu prostý `SynchronizationContext`. Časovač Synapse pak zachytil kontext bez UI a jeho
+pokračování sahalo na ovládací prvky z vlákna fondu, takže hromadné zavření občas čekalo na obnovu přehledu, která
+nedoběhla. V aplikaci běží smyčka `Application.Run` po celou dobu a kontext WinForms zůstává. Přípravky záložek proto
+nastavují kontext WinForms pevně (`UiContext`) a kontrolují ho. Snímky nabídek se dříve braly z obrazovky a mohly
+zachytit cizí okna; nyní se skládají jen z vykreslení aplikace.
+
+Známé nesouvisející selhání: R2 `UI: item card clicks open, buttons copy and show the menu` („Tile: body click must open
+once“) jako v RN-01. Diff Pathfinderu jen přidává `ResetWorkingContext` a implementaci kontraktu zavření; `ItemCard`
+ani jeho test se nezměnily.
+
+Neprovedeno a zdůvodnění: ostatní testovací projekty (ImageProcessing, ImageBatch, XmlFeeds, XmlProcessing, Backup,
+Profiles, ImageDownloading) změna nezasáhla. Kvalifikační a „kill“ sady XML se netýkají životního cyklu obrazovky.
+Ruční ověření skutečnou myší, čtečkou obrazovky a na monitorech s různým DPI neproběhlo; DPI ověřuje test přes
+`ScaleOverride`.
+
 ## Vizuální důkazy
 
 Skutečné snímky otevřené aplikace (PrintWindow), [přehled](evidence/radimnexus/README.md).
@@ -346,6 +536,13 @@ RN-02:
 
 ![Domů – tmavý motiv](evidence/radimnexus/rn02-home-dark.png)
 ![Aktivní modul – světlý motiv](evidence/radimnexus/rn02-module-light.png)
+
+RN-02.1:
+
+![Všechny moduly – tmavý motiv](evidence/radimnexus/rn021-all-dark.png)
+![Kontextová nabídka – tmavý motiv](evidence/radimnexus/rn021-menu-dark.png)
+![Minimální šířka – tmavý motiv](evidence/radimnexus/rn021-compact-dark.png)
+![Přetečení – světlý motiv](evidence/radimnexus/rn021-overflow-light.png)
 
 ## Známá omezení a technický dluh
 
@@ -361,8 +558,32 @@ RN-02:
   Windows (Usnadnění) se na něj nevztahuje.
 - RN-02: `CommandArea` je jen vyhrazená plocha; její minimální šířku zatím nic nevynucuje, RH-017 ji při návrhu palety
   stanoví (rozložení už nyní nejdřív zhušťuje navigaci).
+- RN-02.1: zavření záložky Prismu nezachová seznam importovaných souborů (stejně jako ukončení aplikace). Nastavení
+  a koncept profilu se uloží.
+- RN-02.1: automatická aktualizace feedů Synapse běží jen při otevřeném modulu; po zavření záložky se zastaví do
+  dalšího otevření.
+- RN-02.1: Pathfinder po zavření záložky ponechává obrazovku kvůli tray ikoně, klávesové zkratce, aktivaci ze
+  spouštěče a zámku jedné instance; zavření obnoví jen výchozí pohled.
+- RN-02.1: zavření odmítnuté kvůli běžící úloze nabízí přehled úloh; úlohu je nutné dokončit nebo zrušit v modulu.
+  Automatické zavření po dokončení úlohy není.
+- RN-02.1: přetažení se ve snímcích zachycuje simulovanými zprávami myši; skutečnou myší ani dotykem ověřeno nebylo.
 
 ## Stav předání
+
+### Stav k 6. 12. 2026 – RN-02.1
+
+- **Hotovo:** zadání RN-02.1 v tomto dokumentu, dynamické záložky (`HubTab`, nový `HubHeader`), zavírání přes
+  `ModuleHost.CloseAsync` a kontrakt `IModuleWorkspaceClose` ve všech čtyřech modulech, kontextová nabídka, přetažení,
+  klávesové zkratky, zúžení a přetečení, testy, snímky, dokumentace (tento dokument, architektura, roadmapa, důkazy).
+- **Rozpracováno:** nic.
+- **Zbývá:** převzetí RN-02.1 uživatelem; RN-03 a RN-04 nejsou schválené k zahájení.
+- **Sestavení:** `artifacts/current` se publikuje z commitu RN-02.1 stejným postupem jako v RN-02 (pracovní složka
+  `artifacts/rn021`, po ověření smazána); výsledek doplňuje navazující commit dokumentace. Na jiném počítači je nutné
+  nové sestavení.
+- **Verze:** beze změny. Při vydání (RN-04) navíc zvážit Contracts a Core (nový kontrakt a `ModuleHost.CloseAsync`,
+  aditivní změny, MINOR) a moduly (implementace kontraktu zavření, MINOR nebo PATCH podle rozsahu).
+- **Doporučený další krok:** ruční kontrola `artifacts/current/RadimHub.Shell.exe` (otevírání a zavírání záložek,
+  rozepsaná poznámka v Calendaru, přetažení myší, Ctrl+Tab/Ctrl+W, zúžení okna), poté schválení RN-03.
 
 ### Stav k 6. 12. 2026 – RN-02
 

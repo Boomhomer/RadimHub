@@ -52,15 +52,21 @@ public class HubButton : FluentButton
         Size = new(112, 36);
     }
     private bool HasGlyph => Glyph is not null || Icon is not null;
+    /// <summary>Logical width reserved at the right edge of a chrome item, for example a close button.</summary>
+    internal virtual float TrailingWidth => 0;
+    /// <summary>Logical width with the text cut to a short, still readable start (RN-02.1 tab shrinking).</summary>
+    internal float ChromeMinimumWidth(float text = 34) => ChromePadding * 2 + (HasGlyph ? ChromeIcon + ChromeGap : 0) + text + TrailingWidth;
     /// <summary>Logical width of a chrome item with or without its text.</summary>
     internal float ChromeWidth(bool compact)
     {
-        if (compact || string.IsNullOrEmpty(Text)) return ChromePadding * 2 + ChromeIcon;
+        if (compact || string.IsNullOrEmpty(Text)) return ChromePadding * 2 + ChromeIcon + TrailingWidth;
         // Measured in the selected (bold) weight, so selecting an item never shifts the navigation or cuts its name.
         using var font = HubDrawing.Font(ChromeText, FontStyle.Bold);
         float text = Measure.MeasureString(Text.Replace("&", ""), font).Width;
-        return ChromePadding * 2 + (HasGlyph ? ChromeIcon + ChromeGap : 0) + text;
+        return ChromePadding * 2 + (HasGlyph ? ChromeIcon + ChromeGap : 0) + text + TrailingWidth;
     }
+    /// <summary>Paints the trailing area (logical units); nothing by default.</summary>
+    protected virtual void PaintTrailing(Graphics g, RectangleF area, Color ink, Color back) { }
     private static readonly Graphics Measure = Graphics.FromImage(new Bitmap(1, 1));
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -102,7 +108,8 @@ public class HubButton : FluentButton
         Color ink = !Enabled ? Blend(back, Palette.Muted, 55) : Selected || active ? strong : Blend(Palette.Muted, strong, 35);
         if (contrast && !Enabled) ink = SystemColors.GrayText;
         bool text = !Compact && !string.IsNullOrEmpty(Text);
-        float x = text ? ChromePadding : (w - ChromeIcon) / 2;
+        float trailing = TrailingWidth;
+        float x = text || trailing > 0 ? ChromePadding : (w - ChromeIcon) / 2;
         if (HasGlyph)
         {
             var box = new RectangleF(x, (h - ChromeIcon) / 2, ChromeIcon, ChromeIcon);
@@ -114,8 +121,9 @@ public class HubButton : FluentButton
         if (text)
         {
             using var font = HubDrawing.Font(ChromeText, Selected ? FontStyle.Bold : FontStyle.Regular);
-            HubDrawing.Text(g, Text.Replace("&", ""), font, ink, new(x - 1, 0, w - x - ChromePadding + 3, h));
+            HubDrawing.Text(g, Text.Replace("&", ""), font, ink, new(x - 1, 0, w - x - ChromePadding - trailing + 3, h));
         }
+        if (trailing > 0) PaintTrailing(g, new(w - trailing - ChromePadding / 2f, 0, trailing, h), ink, back);
         if (Badge is Color badge && Enabled)
         {
             using var ring = new SolidBrush(back); using var dot = new SolidBrush(contrast ? SystemColors.Highlight : badge);

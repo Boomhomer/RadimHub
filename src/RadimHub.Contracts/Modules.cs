@@ -25,6 +25,24 @@ public interface IModuleActivationSource
 {
     event EventHandler? ActivationRequested;
 }
+/// <summary>
+/// Optional (RH-066 RN-02.1): a module whose open working context can be closed from its Shell tab. The module object,
+/// its services, registrations and restore support stay alive; only the working context ends. Both members run on the UI
+/// thread, and the host never calls them while a task of the module is running.
+/// </summary>
+public interface IModuleWorkspaceClose
+{
+    /// <summary>
+    /// Prepares the close with the module's own safe mechanism, for example saving a draft or refusing while a dialog holds
+    /// work. Returns null when the workspace may close, otherwise the reason it stays open; a refusal changes nothing.
+    /// </summary>
+    Task<string?> PrepareCloseAsync();
+    /// <summary>
+    /// Closes the prepared working context: stops the work bound to the screen and releases the screen when the module can
+    /// create it again. The next <see cref="IModule.Initialize"/> opens a fresh context.
+    /// </summary>
+    Task CloseAsync();
+}
 public static class ModuleApi { public const int Version = 1; }
 public static class ComponentVersion
 {

@@ -1,5 +1,27 @@
 # RadimNexus – vizuální důkazy
 
+## RN-02.1 – dynamické záložky modulů
+
+Snímky vytváří test `--radimnexus --screenshots` (PrintWindow, 96 DPI, okno 1280 × 860, izolovaná dočasná data). Snímky
+nabídek se skládají z vykreslení headeru a vlastního vykreslení nabídky aplikací (`DrawToBitmap`); plocha Windows se
+nesnímá, takže se do důkazů nedostane nic mimo aplikaci.
+
+| Motiv | Jen Domů | Jeden modul | Několik modulů | Všechny moduly | Header všech | Kontextová nabídka | Přetažení | Minimální šířka | Přetečení (9 testovacích modulů) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Tmavý | [Snímek](rn021-home-dark.png) | [Snímek](rn021-one-dark.png) | [Snímek](rn021-several-dark.png) | [Snímek](rn021-all-dark.png) | [Snímek](rn021-header-all-dark.png) | [Snímek](rn021-menu-dark.png) | [Snímek](rn021-drag-dark.png) | [Snímek](rn021-compact-dark.png) | [Snímek](rn021-overflow-dark.png) |
+| Světlý | [Snímek](rn021-home-light.png) | [Snímek](rn021-one-light.png) | [Snímek](rn021-several-light.png) | [Snímek](rn021-all-light.png) | [Snímek](rn021-header-all-light.png) | [Snímek](rn021-menu-light.png) | [Snímek](rn021-drag-light.png) | [Snímek](rn021-compact-light.png) | [Snímek](rn021-overflow-light.png) |
+
+„Přetažení“ zachycuje přesun záložky Calendar s ukazatelem cílové pozice mezi Pathfinderem a Prismem. „Minimální šířka“
+je okno o šířce 840 px se všemi čtyřmi moduly (zúžené záložky). „Přetečení“ ukazuje devět testovacích modulů při
+minimální šířce: viditelné záložky, aktivní záložka a nabídka zbývajících.
+
+Snímky RN-02 níže jsou historické: test RN-02.1 je nahradil a stejný příkaz už vytváří jen soubory `rn021-*`.
+
+![Všechny moduly – tmavý motiv](rn021-header-all-dark.png)
+![Kontextová nabídka – tmavý motiv](rn021-menu-dark.png)
+![Přetažení – tmavý motiv](rn021-drag-dark.png)
+![Přetečení – světlý motiv](rn021-overflow-light.png)
+
 ## RN-02 – header a navigace
 
 Snímky vytváří test `--radimnexus --screenshots` (PrintWindow, 96 DPI, okno 1280 × 860, izolovaná dočasná data).

@@ -3,7 +3,7 @@ using System.Drawing.Drawing2D;
 namespace RadimHub.Shell.UI;
 
 // Document, Archive, Contacts and MindMap are temporary glyphs of the planned modules (RN-01), not final module artwork.
-public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details, Document, Archive, Contacts, MindMap, Home, Tasks }
+public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details, Document, Archive, Contacts, MindMap, Home, Tasks, More }
 
 internal static class HubDrawing
 {
@@ -99,6 +99,8 @@ internal static class HubDrawing
                 g.DrawLines(pen, [new PointF(3.5f, 11.5f), new PointF(12, 4), new PointF(20.5f, 11.5f)]);
                 g.DrawLines(pen, [new PointF(6, 9.5f), new PointF(6, 20), new PointF(18, 20), new PointF(18, 9.5f)]);
                 g.DrawLines(pen, [new PointF(10, 20), new PointF(10, 14.5f), new PointF(14, 14.5f), new PointF(14, 20)]); break;
+            case HubIcon.More:
+                g.DrawLines(pen, [new PointF(6, 9.5f), new PointF(12, 15.5f), new PointF(18, 9.5f)]); break;
             case HubIcon.Tasks:
                 g.DrawLines(pen, [new PointF(3.5f, 6.5f), new PointF(5.5f, 8.5f), new PointF(9, 5)]); g.DrawLine(pen, 12, 7, 20.5f, 7);
                 g.DrawLines(pen, [new PointF(3.5f, 13.5f), new PointF(5.5f, 15.5f), new PointF(9, 12)]); g.DrawLine(pen, 12, 14, 20.5f, 14);

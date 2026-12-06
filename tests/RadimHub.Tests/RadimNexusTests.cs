@@ -16,7 +16,7 @@ using RadimHub.Shell.UI;
 /// RH-066 / RN-01: RadimNexus display identity, derived branding assets and inactive placeholders of planned modules.
 /// Every test uses temporary data; no user file is read or written.
 /// </summary>
-internal static class RadimNexusTests
+internal static partial class RadimNexusTests
 {
     public static void Register(Action<string, Action> run, bool ui, string? screenshots = null)
     {
@@ -26,16 +26,13 @@ internal static class RadimNexusTests
             run("RN-01: display names change, technical identity and data locations stay", Identity);
             run("RN-01: planned placeholders are presentation only and yield to a registered module", PlannedCatalog);
             run("RN-01: horizontal logo keeps proportions at 100, 125, 150 and 200 % DPI", LogoScales);
+            RegisterHost(run);
             return;
         }
         run("UI RN-01: header shows the theme variant of the horizontal logo without clipping", HeaderLogo);
         run("UI RN-01: placeholders are inactive, outside Tab order and keep both themes", Placeholders);
-        run("UI RN-02: header tabs switch modules, mark the active one and keep drafts", HeaderNavigation);
-        run("UI RN-02: arrow keys, Tab order and Enter work in the header", HeaderKeyboard);
         run("UI RN-02: system actions share one metric and reflect task availability", HeaderActions);
-        run("UI RN-02: header fits without overlap from wide to minimum window width in both themes", HeaderLayout);
-        run("UI RN-02: header layout holds at 100, 125, 150 and 200 % scale at the minimum width", HeaderScales);
-        if (screenshots is not null) run("UI RN-02: capture header, home, active module and About in both themes", () => Screenshots(screenshots));
+        RegisterTabs(run, screenshots);
     }
 
     private static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
@@ -223,10 +220,40 @@ internal static class RadimNexusTests
     private static IEnumerable<Control> Descendants(Control root) => root.Controls.Cast<Control>()
         .SelectMany(child => new[] { child }.Concat(Descendants(child)));
 
+    /// <summary>
+    /// The tests pump with DoEvents instead of Application.Run. Each outermost WinForms loop, DoEvents included, installs a
+    /// WinForms context and restores the thread's plain one when it ends, so a module timer could capture no UI context and
+    /// its continuation would touch controls from the thread pool. The application runs inside Application.Run, whose loop
+    /// keeps the WinForms context for its whole lifetime; <see cref="UiContext"/> gives a fixture the same condition.
+    /// </summary>
+    internal sealed class UiContext : IDisposable
+    {
+        private readonly SynchronizationContext? _previous = SynchronizationContext.Current;
+        private readonly bool _autoInstall = WindowsFormsSynchronizationContext.AutoInstall;
+        public UiContext()
+        {
+            WindowsFormsSynchronizationContext.AutoInstall = false;
+            SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+        }
+        public void Dispose()
+        {
+            SynchronizationContext.SetSynchronizationContext(_previous);
+            WindowsFormsSynchronizationContext.AutoInstall = _autoInstall;
+        }
+    }
+
+    /// <summary>DoEvents that fails fast when a fixture lost its WinForms context (<see cref="UiContext"/>).</summary>
+    internal static void UiEvents()
+    {
+        Check(SynchronizationContext.Current is WindowsFormsSynchronizationContext || WindowsFormsSynchronizationContext.AutoInstall,
+            "The UI fixture lost its WinForms synchronization context");
+        Application.DoEvents();
+    }
+
     private static void Pump(Func<bool> condition)
     {
         var watch = Stopwatch.StartNew();
-        while (!condition()) { Check(watch.Elapsed < TimeSpan.FromSeconds(12), "RN-01 UI timeout"); Application.DoEvents(); Thread.Sleep(3); }
+        while (!condition()) { Check(watch.Elapsed < TimeSpan.FromSeconds(12), "RN-01 UI timeout"); UiEvents(); Thread.Sleep(3); }
         Application.DoEvents();
     }
 
@@ -251,7 +278,7 @@ internal static class RadimNexusTests
 
     private static Bitmap Capture(Form form)
     {
-        Application.DoEvents(); form.Refresh();
+        UiEvents(); form.Refresh();
         var bitmap = new Bitmap(form.ClientSize.Width, form.ClientSize.Height);
         using Graphics graphics = Graphics.FromImage(bitmap);
         nint context = graphics.GetHdc();
@@ -385,86 +412,6 @@ internal static class RadimNexusTests
     private static IEnumerable<Control> Visible(Control root) =>
         root.Controls.Cast<Control>().Where(control => control.Visible);
 
-    private static void HeaderNavigation() => WithShell((form, _) =>
-    {
-        HubHeader header = Descendants(form).OfType<HubHeader>().Single();
-        Check(header.ModuleButtons.Select(button => button.Text).SequenceEqual(["Pathfinder", "Prism", "Synapse", "Calendar"]),
-            "Header tabs must follow the registered modules only");
-        Check(header.ModuleButtons.All(button => button.Name.StartsWith("Nav", StringComparison.Ordinal) && button.TabStop),
-            "Module tabs are not named, focusable buttons");
-        Check(!Descendants(header).Any(control => PlannedModules.All.Any(planned => control.Text == planned.Name)),
-            "A planned module became a navigation item");
-        Check(header.HomeButton.Selected && header.ModuleButtons.All(button => !button.Selected), "Home is not the active item at start");
-
-        HubButton links = header.ModuleButtons[0], image = header.ModuleButtons[1];
-        links.PerformClick();
-        Check(form.ActiveModuleId == "Rozcestnik" && links.Selected && !header.HomeButton.Selected, "Tab did not open Pathfinder");
-        Check(header.ModuleButtons.Count(button => button.Selected) == 1 && links.AccessibleDescription!.EndsWith("aktivní"),
-            "The active module is ambiguous");
-        Check(Visible(header).OfType<Label>().Any(label => label.Text.StartsWith('v')), "Module version is not shown");
-        UserControl screen = Descendants(form).OfType<global::Rozcestnik.Form1>().Single();
-        var search = (TextBox)screen.GetType().GetField("_searchBox", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(screen)!;
-        search.Text = "Rozpracovaný dotaz RN-02";
-
-        image.PerformClick();
-        Check(form.ActiveModuleId == "ImageConverter" && image.Selected && !links.Selected && !screen.Visible, "Tab did not switch to Prism");
-        links.PerformClick();
-        Check(ReferenceEquals(screen, Descendants(form).OfType<global::Rozcestnik.Form1>().Single()) && !screen.IsDisposed &&
-            search.Text == "Rozpracovaný dotaz RN-02", "Switching tabs lost the module or its draft");
-
-        // Settings keep the existing Back behavior; a tab leaves the settings through the same guard.
-        ((Button)form.Controls.Find("ShellSettings", true).Single()).PerformClick();
-        Check(header.SettingsButton.Selected && header.HomeButton.Text == "Zpět" && header.ModuleButtons.All(button => !button.Selected),
-            "Settings state is not shown in the header");
-        image.PerformClick();
-        Check(form.ActiveModuleId == "ImageConverter" && image.Selected && !header.SettingsButton.Selected && header.HomeButton.Text == "Domů",
-            "A tab did not leave the settings");
-        ((Button)form.Controls.Find("ShellSettings", true).Single()).PerformClick();
-        header.HomeButton.PerformClick();
-        Check(form.ActiveModuleId == "ImageConverter" && image.Selected, "Back from settings lost the active module");
-        header.HomeButton.PerformClick();
-        Check(form.ActiveModuleId is null && header.HomeButton.Selected && header.AccessibleName == "RadimNexus", "Home tab did not return home");
-    });
-
-    private static void HeaderKeyboard() => WithShell((form, _) =>
-    {
-        HubHeader header = Descendants(form).OfType<HubHeader>().Single();
-        var dialogKey = typeof(Control).GetMethod("ProcessDialogKey", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-        IReadOnlyList<HubButton> navigation = header.NavigationButtons;
-        form.Activate();
-        header.HomeButton.Focus();
-        static Control Leaf(ContainerControl container)
-        {
-            Control active = container.ActiveControl!;
-            while (active is ContainerControl { ActiveControl: { } inner }) active = inner;
-            return active;
-        }
-        dialogKey.Invoke(header.HomeButton, [Keys.Right]);
-        Check(Leaf(form) == navigation[1], "Right arrow did not move to the first module tab");
-        dialogKey.Invoke(navigation[1], [Keys.End]);
-        Check(Leaf(form) == navigation[^1], "End did not reach the last tab");
-        dialogKey.Invoke(navigation[^1], [Keys.Right]);
-        Check(Leaf(form) == header.HomeButton, "Right arrow does not wrap to Home");
-        dialogKey.Invoke(header.HomeButton, [Keys.Left]);
-        Check(Leaf(form) == navigation[^1], "Left arrow does not wrap to the last tab");
-        dialogKey.Invoke(navigation[^1], [Keys.Enter]);
-        Check(form.ActiveModuleId == "Kalendar", "Enter did not open the focused tab");
-        form.ShowHome();
-
-        // Tab order: Home, module tabs, enabled actions (Tasks is disabled without work), then the home cards.
-        header.HomeButton.Select();
-        var order = new List<Control>();
-        for (int step = 0; step < navigation.Count + 2; step++)
-        {
-            form.SelectNextControl(Leaf(form), true, true, true, true);
-            order.Add(Leaf(form));
-        }
-        Check(order.Take(navigation.Count - 1).SequenceEqual(navigation.Skip(1)), "Tab order does not follow the navigation");
-        Check(order[navigation.Count - 1] == header.SettingsButton && order[navigation.Count] == header.AboutButton,
-            "Tab order does not reach the actions in visual order");
-        Check(order[^1] is ModuleCard, "Tab does not continue from the header to the home cards");
-    });
-
     private static void HeaderActions() => WithShell((form, tasks) =>
     {
         HubHeader header = Descendants(form).OfType<HubHeader>().Single();
@@ -475,7 +422,7 @@ internal static class RadimNexusTests
         Check(actions.Zip(actions.Skip(1)).Select(pair => pair.Second.Left - pair.First.Right).Distinct().Count() == 1, "Uneven action spacing");
         Check(actions.All(action => !string.IsNullOrEmpty(action.AccessibleName) && action.AccessibilityObject.Role == AccessibleRole.PushButton),
             "Action without accessible name");
-        Check(header.HomeButton.Height == actions[0].Height && header.ModuleButtons.All(button => button.Height == actions[0].Height),
+        Check(header.HomeButton.Height == actions[0].Height,
             "Navigation and actions do not share the header item height");
         Check(!header.TasksButton.Enabled, "Task overview is offered without any task");
 
@@ -500,159 +447,6 @@ internal static class RadimNexusTests
         Pump(() => header.TasksButton.Badge is null);
         Check(Descendants(form).OfType<HubButton>().Single(button => button.Name == "StatusDetails").Enabled,
             "The status bar lost its own access to the overview");
-    });
-
-    private static void HeaderLayout() => WithShell((form, _) =>
-    {
-        HubHeader header = Descendants(form).OfType<HubHeader>().Single();
-        foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
-        {
-            form.SetTheme(theme);
-            ShellPalette palette = ShellPalette.For(theme);
-            Check(Contrast(palette.Text, palette.Chrome) >= 4.5, "Selected tab text contrast");
-            Color idle = Color.FromArgb((palette.Muted.R * 65 + palette.Text.R * 35) / 100, (palette.Muted.G * 65 + palette.Text.G * 35) / 100,
-                (palette.Muted.B * 65 + palette.Text.B * 35) / 100);
-            Check(Contrast(idle, palette.Chrome) >= 4.5, "Inactive tab text contrast");
-            Check(Contrast(palette.AccentLight, palette.Chrome) >= 3, "Home indicator contrast");
-            foreach (HubButton tab in header.ModuleButtons)
-                Check(tab.Indicator is Color ink && Contrast(ink, palette.Chrome) >= 3, "Module indicator contrast: " + tab.Text);
-            foreach (string? module in new[] { null, "Rozcestnik", "ImageConverter" })
-            {
-                if (module is null) form.ShowHome(); else form.OpenModule(module);
-                foreach (int width in new[] { 1600, 1280, 1024, 900, form.MinimumSize.Width })
-                {
-                    form.Width = width; form.PerformLayout(); Application.DoEvents();
-                    Control[] parts = [.. Visible(header)];
-                    foreach (Control part in parts)
-                    {
-                        Check(header.ClientRectangle.Contains(part.Bounds), $"{part.Name} clipped at {width}");
-                        Check(parts.Where(other => other != part).All(other => !other.Bounds.IntersectsWith(part.Bounds)),
-                            $"{part.Name} overlaps at {width}");
-                    }
-                    foreach (HubButton tab in header.NavigationButtons)
-                        Check(tab.Visible && tab.Width >= tab.Height, $"{tab.Text} is unreachable at {width}");
-                    Rectangle logo = header.LogoBounds;
-                    Check(logo.IsEmpty || logo.Right < header.HomeButton.Left, $"Logo overlaps navigation at {width}");
-                    Check(header.CommandArea.IsEmpty || parts.All(part => !part.Bounds.IntersectsWith(header.CommandArea)),
-                        $"Reserved command area is occupied at {width}");
-                    HubButton? selected = header.NavigationButtons.SingleOrDefault(tab => tab.Selected);
-                    Check(selected is not null && !selected.Compact, $"Active item lost its name at {width}");
-                    if (width >= 1280) Check(!logo.IsEmpty && header.NavigationButtons.All(tab => !tab.Compact) && !header.CommandArea.IsEmpty,
-                        $"Wide header was compacted at {width}");
-                }
-                form.Width = 1280;
-            }
-        }
-    });
-
-    private static void HeaderScales()
-    {
-        ModuleInfo[] modules =
-        [
-            new("Rozcestnik", "Pathfinder", "", "", "1.14.0", 1), new("ImageConverter", "Prism", "", "", "0.5.0", 1),
-            new("XmlFeedExplorer", "Synapse", "", "", "0.6.0", 1), new("Kalendar", "Calendar", "", "", "0.3.0", 1)
-        ];
-        using var window = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Location = new(40, 40) };
-        using var header = new HubHeader { Dock = DockStyle.None };
-        header.SetModules(modules);
-        window.Controls.Add(header);
-        window.Show();
-        foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
-        {
-            header.ApplyPalette(ShellPalette.For(theme));
-            // The minimum Shell window is 840 logical pixels wide, about 824 of them client area. The narrower widths
-            // exercise the compact fallback (inactive tabs without text, then no logo).
-            foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
-            foreach (int logicalWidth in new[] { 824, 600, 440 })
-            {
-                window.ClientSize = new((int)(logicalWidth * scale), (int)(HubHeader.BarHeight * scale));
-                header.Bounds = window.ClientRectangle;
-                header.ScaleOverride = scale;
-                foreach (ModuleInfo? active in new[] { null, modules[0], modules[3] })
-                {
-                    header.ShowModule(active);
-                    Application.DoEvents();
-                    Control[] parts = [.. Visible(header)];
-                    foreach (Control part in parts)
-                    {
-                        Check(header.ClientRectangle.Contains(part.Bounds), $"{part.Name} clipped at {scale:P0}");
-                        Check(parts.Where(other => other != part).All(other => !other.Bounds.IntersectsWith(part.Bounds)),
-                            $"{part.Name} overlaps at {scale:P0}");
-                    }
-                    Check(header.NavigationButtons.All(tab => tab.Visible && tab.Width >= tab.Height), $"Tab unreachable at {scale:P0}");
-                    if (logicalWidth == 824) Check(header.NavigationButtons.All(tab => !tab.Compact) && !header.LogoBounds.IsEmpty,
-                        $"Minimum window width already compacts at {scale:P0}");
-                    if (logicalWidth == 440) Check(header.NavigationButtons.Count(tab => tab.Compact) >= 3 && header.LogoBounds.IsEmpty,
-                        $"Narrow header did not compact at {scale:P0}");
-                    Check(header.NavigationButtons.Single(tab => tab.Selected) is { Compact: false }, $"Active item lost its name at {scale:P0}");
-                    Check(header.ActionButtons.All(action => Math.Abs(action.Height - HubHeader.ItemHeight * scale) <= 1),
-                        $"Actions not scaled at {scale:P0}");
-                    Rectangle logo = header.LogoBounds;
-                    Check(logo.IsEmpty || (logo.Right < header.HomeButton.Left && Math.Abs(logo.Height - HubHeader.LogoHeight * scale) <= 1),
-                        $"Logo misplaced at {scale:P0}");
-                }
-                header.ShowSettings();
-                Check(Visible(header).OfType<Label>().All(label => label.Right <= header.TasksButton.Left), $"Settings title overlaps actions at {scale:P0}");
-            }
-        }
-        window.Close();
-    }
-
-    private static void Screenshots(string directory) => WithShell((form, _) =>
-    {
-        Directory.CreateDirectory(directory);
-        HubHeader header = Descendants(form).OfType<HubHeader>().Single();
-        HubHome home = Descendants(form).OfType<HubHome>().Single();
-        form.Size = new Size(1280, 860);
-        var settle = Stopwatch.StartNew();
-        Pump(() => settle.ElapsedMilliseconds > 400);
-        foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
-        {
-            string suffix = theme.ToString().ToLowerInvariant();
-            form.SetTheme(theme); form.ShowHome(); home.AutoScrollPosition = Point.Empty;
-            using (Bitmap top = Capture(form)) top.Save(Path.Combine(directory, "rn02-home-" + suffix + ".png"), ImageFormat.Png);
-            using (Bitmap bar = Capture(header)) bar.Save(Path.Combine(directory, "rn02-header-home-" + suffix + ".png"), ImageFormat.Png);
-            form.OpenModule("Rozcestnik");
-            using (Bitmap module = Capture(form)) module.Save(Path.Combine(directory, "rn02-module-" + suffix + ".png"), ImageFormat.Png);
-            using (Bitmap bar = Capture(header)) bar.Save(Path.Combine(directory, "rn02-header-module-" + suffix + ".png"), ImageFormat.Png);
-            ((Button)form.Controls.Find("ShellSettings", true).Single()).PerformClick();
-            using (Bitmap bar = Capture(header)) bar.Save(Path.Combine(directory, "rn02-header-settings-" + suffix + ".png"), ImageFormat.Png);
-            header.HomeButton.PerformClick();
-            form.Width = form.MinimumSize.Width; form.PerformLayout();
-            using (Bitmap bar = Capture(header)) bar.Save(Path.Combine(directory, "rn02-header-narrow-" + suffix + ".png"), ImageFormat.Png);
-            form.Width = 1280; form.ShowHome();
-            // Compact fallback, narrower than the Shell allows: a separate header instance of the same component.
-            using (var narrow = new HubHeader { Dock = DockStyle.None, Size = new(560, HubHeader.BarHeight) })
-            {
-                narrow.SetModules(header.ModuleButtons.Select(tab => tab.Text)
-                    .Zip(["Rozcestnik", "ImageConverter", "XmlFeedExplorer", "Kalendar"], (name, id) => new ModuleInfo(id, name, "", "", "1.0.0", 1)));
-                narrow.ApplyPalette(ShellPalette.For(theme));
-                form.Controls.Add(narrow); narrow.BringToFront();
-                narrow.ShowModule(new ModuleInfo("ImageConverter", "Prism", "", "", "0.5.0", 1));
-                using (Bitmap bar = Capture(narrow)) bar.Save(Path.Combine(directory, "rn02-header-compact-" + suffix + ".png"), ImageFormat.Png);
-                form.Controls.Remove(narrow);
-            }
-            Exception? failure = null;
-            using var timer = new System.Windows.Forms.Timer { Interval = 30 };
-            timer.Tick += (_, _) =>
-            {
-                Form? dialog = Application.OpenForms.Cast<Form>().FirstOrDefault(window => window.Name == "AboutRadimHub");
-                if (dialog is null || !dialog.Visible || !dialog.IsHandleCreated) return;
-                timer.Stop();
-                try
-                {
-                    Check(dialog.Text == "O aplikaci RadimNexus", "About title");
-                    using Bitmap about = Capture(dialog);
-                    about.Save(Path.Combine(directory, "rn02-about-" + suffix + ".png"), ImageFormat.Png);
-                }
-                catch (Exception exception) { failure = exception; }
-                finally { dialog.Close(); }
-            };
-            timer.Start();
-            ((Button)form.Controls.Find("ShellAbout", true).Single()).PerformClick();
-            timer.Stop();
-            if (failure is not null) throw failure;
-        }
     });
 
     private static nint MakeLParam(int x, int y) => (y << 16) | (x & 0xFFFF);

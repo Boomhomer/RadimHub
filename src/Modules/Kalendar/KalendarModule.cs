@@ -3,7 +3,7 @@ using RadimHub.Modules.Kalendar.UI;
 
 namespace RadimHub.Modules.Kalendar;
 
-public sealed class KalendarModule : IModule
+public sealed class KalendarModule : IModule, IModuleWorkspaceClose
 {
     internal const string Id = "Kalendar";
     private readonly TimeProvider _time;
@@ -71,6 +71,18 @@ public sealed class KalendarModule : IModule
             if (screen.InvokeRequired) screen.BeginInvoke(Release);
             else Release();
         }
+    }
+
+    /// <summary>Tab close (RN-02.1): a typed note is committed like on Enter; a failed save keeps the tab open.</summary>
+    public Task<string?> PrepareCloseAsync() => Task.FromResult(_screen?.PrepareClose());
+
+    /// <summary>Tab close (RN-02.1): stops the workspace timers and releases the screen; the next open creates a new one.</summary>
+    public async Task CloseAsync()
+    {
+        if (_screen is not { } screen) return;
+        await screen.StopAsync();
+        _screen = null;
+        screen.Dispose();
     }
 
     public void ApplyTheme(HubTheme theme)

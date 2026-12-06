@@ -693,6 +693,13 @@ internal sealed class KalendarWorkspace : UserControl
     /// Zmrazí zápis před obnovou dat. Neprázdný rozepsaný text obnovu odmítne a zůstane
     /// v editoru beze změny; uživatel ho musí nejdřív dokončit nebo zrušit.
     /// </summary>
+    /// <summary>
+    /// Prepares closing the module tab (RH-066 RN-02.1) with the editor's own commit: a typed note is saved exactly as on
+    /// Enter. When it cannot be saved the reason is returned and the editor keeps the text unchanged.
+    /// </summary>
+    internal string? PrepareClose() =>
+        TryCommit(continueNew: false) ? null : NoticeText ?? "Rozepsanou poznámku se nepodařilo uložit.";
+
     internal bool TryFreezeForRestore()
     {
         if (_editor.Active && NoteRules.Clean(_editor.Draft).Length > 0)

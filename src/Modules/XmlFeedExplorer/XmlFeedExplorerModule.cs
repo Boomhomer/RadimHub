@@ -3,7 +3,7 @@ using RadimHub.XmlFeeds;
 
 namespace RadimHub.Modules.XmlFeedExplorer;
 
-public sealed class XmlFeedExplorerModule : IModule, IModuleActivationSource
+public sealed class XmlFeedExplorerModule : IModule, IModuleActivationSource, IModuleWorkspaceClose
 {
     internal const string Id = "XmlFeedExplorer";
     private readonly Func<CatalogUpgrade>? _upgrade;
@@ -124,6 +124,32 @@ public sealed class XmlFeedExplorerModule : IModule, IModuleActivationSource
         _screen = screen;
         old.Dispose();
         if (shown) ActivationRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Tab close (RN-02.1), with the rules of a restore freeze: an open modal window of the module may hold unsaved work and
+    /// keeps the tab open; a pending change of the workspace settings is saved first, and when it stays unsaved the tab stays
+    /// open. Running reads, searches and updates are TaskService work, which the host checks before this call.
+    /// </summary>
+    public async Task<string?> PrepareCloseAsync()
+    {
+        if (_screen is not { } screen || _shutdown is not null || _freeze is not null) return null;
+        if (Application.OpenForms.Cast<Form>().Any(form => form.Modal && form.Visible))
+            return "Modul Synapse má otevřené okno, které může obsahovat neuloženou práci. Nejdříve ho zavřete.";
+        return await screen.FlushForRestoreAsync();
+    }
+
+    /// <summary>
+    /// Tab close (RN-02.1): the instance drains exactly as at shutdown (scheduler, watchers, reads and sections stop, the
+    /// stores of this instance retire) and its screen is released. The next open creates a new instance, as after a restore.
+    /// Automatic feed updates therefore run while the module is open.
+    /// </summary>
+    public async Task CloseAsync()
+    {
+        if (_screen is not { } screen) return;
+        await screen.StopAsync();
+        _screen = null;
+        screen.Dispose();
     }
 
     public void ApplyTheme(HubTheme theme)

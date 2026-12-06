@@ -2,7 +2,7 @@ using RadimHub.Contracts;
 
 namespace RadimHub.Modules.ImageConverter;
 
-public sealed class ImageConverterModule : IModule
+public sealed class ImageConverterModule : IModule, IModuleWorkspaceClose
 {
     private ConverterWorkspace? _screen;
     private HubTheme _theme;
@@ -29,7 +29,8 @@ public sealed class ImageConverterModule : IModule
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_screen is not null) return;
-        _batches = new(context.Tasks, context.Lifetime);
+        // The batch service belongs to the module and survives a closed tab; only the workspace is created again.
+        _batches ??= new(context.Tasks, context.Lifetime);
         _screen = new(context, _batches, _services ?? new ImageConverterServices(context.DataDirectory, _enterWriter));
         _screen.ApplyTheme(_theme);
         if (_restoreFrozen) _screen.TryFreezeForRestore(save: false);
@@ -73,6 +74,18 @@ public sealed class ImageConverterModule : IModule
             else Release();
         }
     }
+    /// <summary>Tab close (RN-02.1): the workspace saves its draft or refuses; see <see cref="ConverterWorkspace.PrepareClose"/>.</summary>
+    public Task<string?> PrepareCloseAsync() => Task.FromResult(_screen?.PrepareClose());
+
+    /// <summary>Tab close (RN-02.1): drains the workspace jobs and releases the screen; batches and profiles stay.</summary>
+    public async Task CloseAsync()
+    {
+        if (_screen is not { } screen) return;
+        await screen.ShutdownAsync();
+        _screen = null;
+        screen.Dispose();
+    }
+
     public void ApplyTheme(HubTheme theme) { _theme = theme; _screen?.ApplyTheme(theme); }
     public Task ShutdownAsync(CancellationToken cancellationToken)
     {

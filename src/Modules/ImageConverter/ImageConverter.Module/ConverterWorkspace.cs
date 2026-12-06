@@ -401,6 +401,25 @@ internal sealed partial class ConverterWorkspace : UserControl
         return true;
     }
 
+    /// <summary>
+    /// Prepares closing the module tab (RH-066 RN-02.1) with the same rules as a restore freeze, without freezing: open
+    /// advanced settings, a running batch or CSV export keep the tab open, and the working draft is saved first. A draft
+    /// that cannot be saved (for example invalid settings) keeps the tab open with the reason; nothing is discarded.
+    /// </summary>
+    internal string? PrepareClose()
+    {
+        if (_stopping) return "Prism se právě ukončuje.";
+        if (_settingsDialog is not null) return "Nejdříve zavřete rozšířená nastavení Prismu.";
+        if (_batchWork is not null || !_batches.IsQuiescent || _csvJob is not null)
+            return "Prism zpracovává dávku nebo export CSV. Zavřete ho po jejich dokončení, nebo je nejdřív zrušte v modulu.";
+        if (SaveDraftForRestore() is { } problem)
+        {
+            SetStatus("Pracovní nastavení se nepodařilo uložit, Prism zůstává otevřený. " + problem);
+            return "Pracovní nastavení Prismu se nepodařilo uložit, záložka zůstává otevřená. " + problem;
+        }
+        return null;
+    }
+
     internal Task ShutdownAsync()
     {
         if (_shutdown is not null) return _shutdown;

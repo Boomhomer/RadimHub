@@ -296,6 +296,21 @@ public partial class Form1 : UserControl
         FocusSearch(selectAll: true);
     }
 
+    /// <summary>
+    /// Ends the working context when the Shell tab closes (RH-066 RN-02.1): search, selected group, keyboard selection and
+    /// scroll return to the start. Data is never affected; edits run in modal dialogs, so nothing can be pending.
+    /// </summary>
+    internal void ResetWorkingContext()
+    {
+        _selectedGroupId = LinkGroups.AllId;
+        RebuildGroupButtons();
+        _searchBox.Text = "";
+        HideKeyboardSelection();
+        UpdateViewButtons();
+        DisplayItems(reuseItemControls: true);
+        _tilesPanel.AutoScrollPosition = Point.Empty;
+    }
+
     internal void RequestActivation()
     {
         if (IsDisposed || !IsHandleCreated)

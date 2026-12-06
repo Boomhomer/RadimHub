@@ -41,8 +41,10 @@ public sealed class MainForm : Form
         _host = host; _tasks = tasks; _settingsStore = settingsStore;
         _settingsAdapters = settingsAdapters;
         _home = new HubHome(host.Available, OpenModule, PlannedModules.Except(host.Available));
-        _header.SetModules(host.Available);
         _header.ModuleRequested += OpenModule;
+        _header.CloseRequested += id => _ = CloseModulesAsync([id]);
+        _header.CloseOthersRequested += id => _ = CloseModulesAsync(_header.TabOrder.Where(other => other != id).ToArray());
+        _header.CloseAllRequested += () => _ = CloseModulesAsync(_header.TabOrder);
         _homeButton = _header.HomeButton; _status = _statusBar.StateLabel;
         _host.ActivationRequested += OpenModule;
         SettingsLoad loaded = settingsStore.Load();
@@ -94,7 +96,7 @@ public sealed class MainForm : Form
     }
     public void OpenModule(string id)
     {
-        if (_closing || _shutdownRequested) return;
+        if (_closing || _shutdownRequested || _host.IsClosing(id)) return;
         if (_settings?.Visible == true && !LeaveSettings()) return;
         try
         {
@@ -190,9 +192,110 @@ public sealed class MainForm : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        if (keyData != Keys.Escape || _settings?.Visible != true) return base.ProcessCmdKey(ref msg, keyData);
-        LeaveSettings();
+        if (keyData == Keys.Escape && _settings?.Visible == true) { LeaveSettings(); return true; }
+        if (TabShortcut(keyData)) return true;
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    /// <summary>
+    /// Tab shortcuts (RN-02.1). They reach the window only after the focused control and its parents declined the key, so a
+    /// module's own handling wins; modal dialogs are separate windows and never see them. A tabbed panel of a module keeps
+    /// Ctrl+Tab while it holds the focus, as everywhere in Windows. Unused combinations pass on unchanged.
+    /// </summary>
+    private bool TabShortcut(Keys keyData)
+    {
+        if (_closing || _shutdownRequested || !Enabled) return false;
+        Keys key = keyData & Keys.KeyCode, modifiers = keyData & Keys.Modifiers;
+        if (key == Keys.Tab && modifiers is Keys.Control or (Keys.Control | Keys.Shift))
+        {
+            for (Control? control = FocusedControl(this); control is not null && control != this; control = control.Parent)
+                if (control is TabControl) return false;
+            CycleTabs(modifiers.HasFlag(Keys.Shift) ? -1 : 1);
+            return true;
+        }
+        if (modifiers != Keys.Control) return false;
+        if (key == Keys.W)
+        {
+            // Closes the active module tab only; on Home and in the settings nothing closes, least of all the application.
+            if (_settings?.Visible == true || _host.ActiveId is not { } active) return false;
+            _ = CloseModulesAsync([active]);
+            return true;
+        }
+        int number = key is >= Keys.D1 and <= Keys.D9 ? key - Keys.D0 : key is >= Keys.NumPad1 and <= Keys.NumPad9 ? key - Keys.NumPad0 : 0;
+        if (number == 0) return false;
+        string?[] items = [null, .. _header.TabOrder];
+        if (number > items.Length) return false;
+        ActivateTab(items[number - 1]);
         return true;
+    }
+
+    private void CycleTabs(int step)
+    {
+        string?[] items = [null, .. _header.TabOrder];
+        int current = Array.IndexOf(items, _host.ActiveId);
+        ActivateTab(items[(Math.Max(0, current) + step + items.Length) % items.Length]);
+    }
+
+    private void ActivateTab(string? id)
+    {
+        if (id is null) ShowHome(); else OpenModule(id);
+    }
+
+    /// <summary>
+    /// Closes module tabs in the given order and stops at the first one that stays open (RN-02.1); tabs closed before stay
+    /// closed. Returns true when every tab closed.
+    /// </summary>
+    internal async Task<bool> CloseModulesAsync(IReadOnlyList<string> ids)
+    {
+        foreach (string id in ids.ToArray())
+            if (!await CloseModuleAsync(id)) return false;
+        return true;
+    }
+
+    private async Task<bool> CloseModuleAsync(string id)
+    {
+        if (_closing || _shutdownRequested || _header.Tab(id) is null || _host.IsClosing(id)) return false;
+        _header.SetClosing(id, true);
+        ModuleCloseResult result;
+        try { result = await _host.CloseAsync(id, () => LeaveClosingTab(id)); }
+        catch (Exception exception)
+        {
+            if (IsDisposed) return false;
+            _header.SetClosing(id, false);
+            MessageBox.Show(this, "Modul se nepodařilo zavřít: " + exception.Message, "Modul nelze zavřít",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return false;
+        }
+        if (IsDisposed) return result.Closed;
+        if (!result.Closed)
+        {
+            _header.SetClosing(id, false);
+            string name = _host.Available.Single(module => module.Id == id).Name;
+            if (result.RunningWork.Count > 0)
+            {
+                if (MessageBox.Show(this, result.Reason + "\n\nZobrazit přehled úloh?", name + " – záložka zůstává otevřená",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes) _statusBar.ShowDetails();
+            }
+            else if (!_shutdownRequested)
+                MessageBox.Show(this, result.Reason, name + " – záložka zůstává otevřená", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return false;
+        }
+        _header.RemoveTab(id);
+        return true;
+    }
+
+    /// <summary>
+    /// Runs when the module agreed to close, before its context is released: the closing screen must not stay on view. The
+    /// nearest tab on the left becomes active, else the one on the right, else Home. An inactive tab changes nothing.
+    /// </summary>
+    private void LeaveClosingTab(string id)
+    {
+        if (_settings?.Visible == true || _host.ActiveId != id) return;
+        IReadOnlyList<string> order = _header.TabOrder;
+        int index = order.ToList().IndexOf(id);
+        string? next = index > 0 ? order[index - 1] : order.Count > 1 ? order[1] : null;
+        ActivateTab(next);
+        if (_host.ActiveId == id) ShowHome();
     }
 
     private ShellSettings CaptureSettings()
@@ -269,7 +372,7 @@ public sealed class MainForm : Form
                 _closeWithoutSaving = null;
                 ShowShutdownStatus();
                 Enabled = true; _workspace.Enabled = false; _homeButton.Enabled = false; _closing = false;
-                foreach (HubButton tab in _header.ModuleButtons) tab.Enabled = false;
+                foreach (HubTab tab in _header.Tabs) tab.Enabled = false;
                 // Close can be vetoed while the tray initiated it from a hidden window.
                 Show();
                 if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;

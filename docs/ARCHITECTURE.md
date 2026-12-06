@@ -65,10 +65,18 @@ UserControl Screen, Initialize(ModuleContext), ApplyTheme, ShutdownAsync a Dispo
 ModuleContext nabízí oddělenou datovou cestu, ITaskService a token životnosti.
 API je nyní 1; nekompatibilní registraci host odmítá. Nejde o dynamické pluginy.
 
-ModuleHost inicializuje modul při prvním otevření a uchovává stejnou instanci i UserControl.
+ModuleHost inicializuje modul při prvním otevření a uchovává stejnou instanci modulu po celou dobu běhu aplikace.
 Domů pouze skryje modul; přepínání neruší úlohy. Téma dostanou i později otevřené moduly.
 
-Header Shellu (`HubHeader`, RN-02) má vlevo logo, Domů a jednu záložku pro každý registrovaný modul, uprostřed volnou
+Záložky otevřených modulů (RN-02.1): záložka vzniká s otevřením modulu a odpovídá otevřenému pracovnímu kontextu
+v `ModuleHost` (`IsOpen`). Zavření záložky volá `ModuleHost.CloseAsync`. Ten zavření odmítne, když modul
+v `TaskService` provádí úlohu (úlohy se nikdy neruší), a u modulu s volitelným kontraktem `IModuleWorkspaceClose`
+nejdřív zavolá `PrepareCloseAsync` (vlastní ochrana neuložené práce, odmítnutí nic nemění). Potom zavolá `CloseAsync`,
+který ukončí práci obrazovky a uvolní ji; další `Initialize` otevře nový kontext. Modul bez kontraktu si obrazovku
+ponechá. Instance modulu a sdílené služby se zavřením záložky nekončí. Při ukončení aplikace host nejdřív počká na
+rozpracovaná zavření a `ShutdownAsync` dostane každý modul otevřený aspoň jednou. Pořadí záložek se neukládá.
+
+Header Shellu (`HubHeader`, RN-02, záložky RN-02.1) má vlevo logo, Domů a záložky otevřených modulů, uprostřed volnou
 plochu `CommandArea` pro kontext a budoucí příkazovou paletu RH-017 a vpravo systémové akce Přehled úloh, Nastavení
 a O aplikaci. Záložky pouze vyvolají `ModuleRequested`; otevření prochází stejnou cestou `MainForm.OpenModule` jako
 karty domovské obrazovky, včetně opuštění nastavení přes jeho kontrolu neuložených změn. Placeholdery budoucích modulů

@@ -3,7 +3,7 @@ using global::Rozcestnik;
 
 namespace RadimHub.Modules.Rozcestnik;
 
-public sealed class RozcestnikModule : IModule, IModuleActivationSource
+public sealed class RozcestnikModule : IModule, IModuleActivationSource, IModuleWorkspaceClose
 {
     private Form1? _screen;
     private Mutex? _instance;
@@ -95,6 +95,20 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource
         _theme = theme;
         _screen?.ApplyTheme(theme);
     }
+    /// <summary>Tab close (RN-02.1): edits run in modal dialogs, so no unsaved work can exist.</summary>
+    public Task<string?> PrepareCloseAsync() => Task.FromResult<string?>(null);
+
+    /// <summary>
+    /// Tab close (RN-02.1): ends the working context but keeps the screen. It hosts the session services of Pathfinder (tray
+    /// icon, global hotkey, activation by the standalone launcher and the single-instance lock), which must not end with a
+    /// tab. Reopening shows the start view of the same instance.
+    /// </summary>
+    public Task CloseAsync()
+    {
+        _screen?.ResetWorkingContext();
+        return Task.CompletedTask;
+    }
+
     public Task ShutdownAsync(CancellationToken cancellationToken) =>
         _shutdown ??= _screen?.StopMetadataAsync() ?? Task.CompletedTask;
     public void Dispose()
