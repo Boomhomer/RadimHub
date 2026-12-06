@@ -1,5 +1,10 @@
 # Image Converter
 
+## 0.6.0 – 2026-12-06
+
+- Modul se zobrazuje jako Prism s popisem „Konverze a úpravy obrázků.“ (RH-066 RadimNexus); ID a data se nemění.
+- Zavření záložky v RadimNexusu uloží pracovní nastavení, nebo zavření odmítne při otevřených rozšířených nastaveních, běžící dávce nebo exportu CSV a při neuložitelném nastavení. Dávková služba a profily zůstávají, pracovní plocha se uvolní.
+
 ## 0.5.0 – 2026-12-05
 
 - Pojmenované pracovní profily s výchozím a posledním použitým profilem, výběrem nad nastavením konverze, explicitním uložením a správou v Nastavení › Profily.

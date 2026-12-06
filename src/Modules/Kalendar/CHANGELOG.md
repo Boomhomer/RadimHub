@@ -1,5 +1,11 @@
 # Kalendář – změny
 
+## 0.4.0 – 2026-12-06
+
+- Modul se zobrazuje jako Calendar s popisem „Poznámky a plánování.“ (RH-066 RadimNexus); ID, data a schéma `calendar.json` se nemění.
+- Zavření záložky v RadimNexusu uloží rozepsanou poznámku jako Enter, nebo zavření odmítne s důvodem; uvolní pracovní plochu a další otevření vytvoří novou.
+- 17. listopadu zobrazuje úplný název „Den boje za svobodu a demokracii a Mezinárodní den studentstva“.
+
 ## 0.3.0 – 2026-12-05
 
 - Poznámky jsou součástí globální zálohy a obnovy RadimHubu se zachováním ID a pořadí.

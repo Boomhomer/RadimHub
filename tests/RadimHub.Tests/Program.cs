@@ -525,9 +525,9 @@ internal static class Program
     {
         using var a = NewRozcestnik(); using var b = new ImageConverterModule();
         Check(a.Info.Version == ComponentVersion.Of(typeof(RozcestnikModule)) && b.Info.Version == ComponentVersion.Of(typeof(ImageConverterModule)));
-        Check(ComponentVersion.Of(typeof(MainForm)) == "0.5.0");
-        Check(ComponentVersion.Of(typeof(ModuleHost)) == "0.2.0");
-        Check(ComponentVersion.Of(typeof(IModule)) == "0.1.0");
+        Check(ComponentVersion.Of(typeof(MainForm)) == "0.6.0");
+        Check(ComponentVersion.Of(typeof(ModuleHost)) == "0.3.0");
+        Check(ComponentVersion.Of(typeof(IModule)) == "0.2.0");
         Check(a.Info.ApiVersion == ModuleApi.Version && b.Info.ApiVersion == ModuleApi.Version);
         using var temp = new Temp(); using var tasks = new TaskService();
         using var incompatible = new FakeModule(99);

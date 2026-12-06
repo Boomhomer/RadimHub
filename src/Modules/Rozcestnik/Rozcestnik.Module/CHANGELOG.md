@@ -1,5 +1,10 @@
 # Rozcestník modul
 
+## 1.15.0 – RadimNexus (2026-12-06)
+
+- Modul se zobrazuje jako Pathfinder s popisem „Pracovní odkazy a cesty.“ (RH-066); ID, schéma 4 `links.json` a kompatibilita se samostatným Rozcestníkem se nemění.
+- Zavření záložky v RadimNexusu vrátí výchozí pohled (vyhledávání, skupina, výběr, posun); obrazovka zůstává kvůli tray ikoně, klávesové zkratce, aktivaci ze spouštěče a zámku jedné instance.
+
 ## 1.14.0 – Záloha a obnova (2026-12-05)
 
 - Odkazy, skupiny, oblíbené a nastavení jsou součástí globální zálohy a obnovy RadimHubu. Schéma 4 a kompatibilita se samostatným Rozcestníkem zůstávají.

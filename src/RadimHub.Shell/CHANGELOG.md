@@ -1,5 +1,15 @@
 # RadimHub Shell
 
+## 0.6.0 – 2026-12-06
+
+- **RadimNexus (RH-066).** Zobrazovaný název aplikace je RadimNexus s novým logem, ikonou a dialogem O aplikaci; moduly se zobrazují jako Pathfinder, Prism, Synapse a Calendar. Spustitelný soubor `RadimHub.Shell.exe`, datová složka `%LOCALAPPDATA%\RadimHub`, ID modulů a assembly se nemění.
+- Nový header s návratem Domů, dynamickými záložkami otevřených modulů (jedna záložka na modul, přetažení, kontextová nabídka, přetečení, klávesové zkratky) a bezpečným zavíráním: rozpracovaná práce se uloží nebo zavření odmítne, běžící úlohy záložku drží otevřenou. Modul, jehož uvolnění selže, je do restartu nedostupný a obnova dat se do restartu odmítne.
+- Domovská obrazovka Command Center se čtyřmi rozloženími (Classic Grid, Dashboard Workspace, Application Dock, Editorial Workspace) volitelnými v Nastavení › Vzhled › Domovská obrazovka. Volba se projeví bez restartu a zachová záložky.
+- Velké hodiny vpravo dole s českým datem, ISO týdnem, jmeninami a státními svátky. Adaptivní rozložení využívá plochu okna od minima po ultrawide a 4K.
+- Přehled se skutečnými daty: stav aplikace a úlohy, poznámky Calendaru na 14 dní (jen čtení) a stav automatických záloh. Čte se mimo UI vlákno jen na viditelném Domů; souhrn Synapse a oblíbené odkazy Pathfinderu v přehledu zatím nejsou.
+- `settings.json` zůstává ve schématu 1 s volitelným `homeLayout`; zapisuje se jen pro jiné než výchozí rozložení. Starší verze soubor s jiným rozložením odmítnou (zápis zablokují, data nemění); před návratem ke starší verzi přepněte na Classic Grid.
+  [Zadání a stav](../../docs/RADIMNEXUS.md)
+
 ## 0.5.0 – 2026-12-05
 
 - **Důležité: jednosměrná migrace katalogu XML v14 → v15.** Při prvním otevření XML Feed Exploreru 0.6.0 se katalog `feed.db` převede na schéma v15. Před převodem RadimHub uloží ověřenou ochrannou kopii stavu v14 do `%LOCALAPPDATA%\RadimHub\Recovery\catalog-migration`. Starší verze RadimHubu převedený katalog neotevřou. Před aktualizací doporučujeme vytvořit ruční zálohu RadimHubu. Postup a návrat jsou popsané v [provozních postupech](../../docs/RECOVERY_OPERATIONS.md).

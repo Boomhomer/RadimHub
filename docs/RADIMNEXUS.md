@@ -920,20 +920,29 @@ pro Editorial). Na velké ploše (`e > 0`) rostou položky i přehled se stupně
 
 ## Verzování
 
-Číslo verze se v RN-01 nemění; podle AGENTS.md se zvyšuje až při schváleném vydání (RN-04). Návrh:
+Číslo verze se v RN-01 až RN-03.1 neměnilo; podle AGENTS.md se zvyšuje až při schváleném vydání. RN-04 (Release
+Qualification) verze stanovilo podle skutečného rozdílu proti `main` (`66cf0b1`, vydání RH-050). Návrh z RN-01 počítal
+u modulů s PATCH a odložil posouzení kontraktu zavírání záložek; všechny čtyři moduly ho implementují jako nové chování,
+proto MINOR.
 
-| Komponenta | Dnes | Návrh při vydání | Důvod |
+| Komponenta | Původní verze | Nová verze | Důvod |
 | --- | --- | --- | --- |
-| Shell | 0.5.0 | 0.6.0 | Nová identita, logo a ikona, placeholdery, header a záložky, domovská obrazovka s hodinami (MINOR) |
-| Rozcestník → Pathfinder | 1.14.0 | 1.14.1 | Zobrazované texty a krátký popis karty (PATCH); RN-02.1 přidalo kontrakt zavření – posoudit v RN-04 |
-| Image Converter → Prism | 0.5.0 | 0.5.1 | Zobrazované texty a krátký popis karty (PATCH); RN-02.1 přidalo kontrakt zavření – posoudit v RN-04 |
-| XML Feed Explorer → Synapse | 0.6.0 | 0.6.1 | Zobrazované texty a krátký popis karty (PATCH); RN-02.1 přidalo kontrakt zavření – posoudit v RN-04 |
-| Kalendář → Calendar | 0.3.0 | 0.3.1 | Zobrazované texty a krátký popis karty (PATCH); RN-02.1 přidalo kontrakt zavření – posoudit v RN-04 |
-| RadimHub.Restore | 1.0.0 | 1.0.1 | Jedno hlášení brány obnovy (PATCH) |
-| Core, Contracts, Controls, ostatní knihovny | — | beze změny | Kód se nezměnil |
+| Shell | 0.5.0 | 0.6.0 | Nová identita RadimNexus, header a dynamické záložky, Command Center se čtyřmi režimy, hodiny, přehled a volba rozložení; data a technická identita kompatibilní (MINOR) |
+| RadimHub.Core | 0.2.0 | 0.3.0 | Nové veřejné API `ModuleHost` pro zavírání záložek (`CloseAsync`, `ModuleCloseResult`, `IsOpen`, `IsClosing`, `IsFaulted`, `FaultedModules`) a `ShellSettings.HomeLayout` / `HomeLayouts`; aditivní (MINOR) |
+| RadimHub.Contracts | 0.1.0 | 0.2.0 | Nové volitelné rozhraní `IModuleWorkspaceClose`; `ModuleApi.Version` zůstává 1, moduly bez rozhraní fungují (MINOR) |
+| RadimHub.Integration | 1.0.0 | 1.1.0 | Payload Shellu v1 rozšířený o volitelné `HomeLayout` ve skupině Vzhled; dosavadní zálohy platí (MINOR) |
+| RadimHub.Backup | 1.0.0 | 1.1.0 | Nové veřejné read-only API `AutomaticBackups.LastSuccess` (MINOR) |
+| RadimHub.Restore | 1.0.0 | 1.0.1 | Jediné hlášení brány obnovy uvádí RadimNexus (PATCH) |
+| Rozcestník → Pathfinder | 1.14.0 | 1.15.0 | Zobrazovaný název a popis, zavírání záložky s návratem výchozího pohledu (MINOR); schéma 4 beze změny |
+| Image Converter → Prism | 0.5.0 | 0.6.0 | Zobrazovaný název a popis, zavírání záložky s uložením konceptu nebo odmítnutím (MINOR) |
+| XML Feed Explorer → Synapse | 0.6.0 | 0.7.0 | Zobrazovaný název a popis, zavírání záložky s ukončením instance (MINOR); katalog v15 beze změny |
+| Kalendář → Calendar | 0.3.0 | 0.4.0 | Zobrazovaný název a popis, zavírání záložky s uložením rozepsané poznámky (MINOR), úplný název svátku 17. 11. |
+| Controls, Storage, Profiles, ImageProcessing, XmlFeeds, XmlProcessing, XmlWorker | beze změny | beze změny | Kód se proti `main` nezměnil |
 
-Shell 0.6.0 pokrývá RN-01 až RN-03. Modulové API zůstává 1. Verze Contracts a Core (RN-02.1 přidalo kontrakt
-zavření a stav hostitele) a konečná čísla všech komponent se určí v RN-04.
+Verze se mění jen ve vlastnosti `<Version>` projektů; AssemblyVersion, FileVersion a InformationalVersion (s commitem)
+odvozuje SDK, karty modulů a O aplikaci je čtou přes `ComponentVersion`. Každá vydávaná komponenta má záznam
+v CHANGELOG (Contracts dostal CHANGELOG poprvé). Test `Versions` připíná Shell 0.6.0, Core 0.3.0 a Contracts 0.2.0.
+Verze jsou připravené ve větvi `feature/radimnexus`; vydané budou až schváleným merge do `main`.
 
 ## Testy RN-01
 

@@ -1,5 +1,10 @@
 # XML Feed Explorer – změny
 
+## 0.7.0 – 2026-12-06
+
+- Modul se zobrazuje jako Synapse (RH-066 RadimNexus); ID, katalog v15 a data se nemění.
+- Zavření záložky v RadimNexusu nejdřív uloží čekající změnu nastavení pracovní plochy; otevřené modální okno modulu, neuložitelná změna nebo běžící úloha zavření odmítnou. Pracovní plocha se ukončí jako při ukončení aplikace a další otevření vytvoří novou, takže automatická aktualizace feedů běží jen při otevřeném modulu.
+
 ## 0.6.0 – 2026-12-05
 
 - **Důležité: jednosměrná migrace katalogu XML v14 → v15.** Při prvním otevření XML Feed Exploreru 0.6.0 se katalog `feed.db` převede na schéma v15. Před převodem RadimHub uloží ověřenou ochrannou kopii stavu v14 do `%LOCALAPPDATA%\RadimHub\Recovery\catalog-migration`. Starší verze RadimHubu převedený katalog neotevřou. Před aktualizací doporučujeme vytvořit ruční zálohu RadimHubu.

@@ -3,23 +3,27 @@
 Autoritativní MAJOR.MINOR.PATCH je Version v jednotlivých csproj.
 Verze na kartách a v O aplikaci se čtou z assembly metadat, ne z duplicitních
 UI konstant. Tabulka uvádí verze vydání RH-050 schválené 5. 12. 2026, které je
-v `main` od commitu `7662179`.
+v `main` od commitu `7662179`. Sloupec RH-066 uvádí verze připravené ve větvi `feature/radimnexus` v RN-04 (zdůvodnění v
+[RadimNexus](RADIMNEXUS.md#verzování)); vydané budou až schváleným merge do `main`. Zobrazované názvy modulů
+jsou od RH-066 Pathfinder, Prism, Synapse a Calendar; ID, assembly a datové složky se nemění.
 
-| Komponenta | Verze | CHANGELOG |
-| --- | --- | --- |
-| Shell | 0.5.0 | `src/RadimHub.Shell/CHANGELOG.md` |
-| RadimHub.Core | 0.2.0 | `src/RadimHub.Core/CHANGELOG.md` |
-| RadimHub.Contracts | 0.1.0 | — |
-| RadimHub.Controls (sdílené ovládací prvky) | 0.1.1 | `src/Shared/Controls/CHANGELOG.md` |
-| Rozcestník | 1.14.0 | `src/Modules/Rozcestnik/Rozcestnik.Module/CHANGELOG.md` |
-| Image Converter | 0.5.0 | `src/Modules/ImageConverter/ImageConverter.Module/CHANGELOG.md` |
-| XML Feed Explorer | 0.6.0 | `src/Modules/XmlFeedExplorer/CHANGELOG.md` |
-| Kalendář | 0.3.0 | `src/Modules/Kalendar/CHANGELOG.md` |
-| RadimHub.ImageProcessing | 0.1.1 | `src/RadimHub.ImageProcessing/CHANGELOG.md` |
-| RadimHub.XmlWorker | 0.4.0 | `src/RadimHub.XmlWorker/CHANGELOG.md` |
-| RadimHub.XmlProcessing | 0.3.0 | vlastní `CHANGELOG.md` v projektu |
-| RadimHub.XmlFeeds | 0.4.0 | vlastní `CHANGELOG.md` v projektu |
-| RadimHub.Storage, Profiles, Backup, Restore, Integration | 1.0.0 | vlastní `CHANGELOG.md` v projektu |
+| Komponenta | Vydání RH-050 (`main`) | RH-066 RadimNexus (připraveno v RN-04) | CHANGELOG |
+| --- | --- | --- | --- |
+| Shell | 0.5.0 | 0.6.0 | `src/RadimHub.Shell/CHANGELOG.md` |
+| RadimHub.Core | 0.2.0 | 0.3.0 | `src/RadimHub.Core/CHANGELOG.md` |
+| RadimHub.Contracts | 0.1.0 | 0.2.0 | `src/RadimHub.Contracts/CHANGELOG.md` (od RH-066) |
+| RadimHub.Controls (sdílené ovládací prvky) | 0.1.1 | 0.1.1 | `src/Shared/Controls/CHANGELOG.md` |
+| Rozcestník (Pathfinder) | 1.14.0 | 1.15.0 | `src/Modules/Rozcestnik/Rozcestnik.Module/CHANGELOG.md` |
+| Image Converter (Prism) | 0.5.0 | 0.6.0 | `src/Modules/ImageConverter/ImageConverter.Module/CHANGELOG.md` |
+| XML Feed Explorer (Synapse) | 0.6.0 | 0.7.0 | `src/Modules/XmlFeedExplorer/CHANGELOG.md` |
+| Kalendář (Calendar) | 0.3.0 | 0.4.0 | `src/Modules/Kalendar/CHANGELOG.md` |
+| RadimHub.ImageProcessing | 0.1.1 | 0.1.1 | `src/RadimHub.ImageProcessing/CHANGELOG.md` |
+| RadimHub.XmlWorker | 0.4.0 | 0.4.0 | `src/RadimHub.XmlWorker/CHANGELOG.md` |
+| RadimHub.XmlProcessing | 0.3.0 | 0.3.0 | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.XmlFeeds | 0.4.0 | 0.4.0 | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.Storage, Profiles | 1.0.0 | 1.0.0 | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.Backup, Integration | 1.0.0 | 1.1.0 | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.Restore | 1.0.0 | 1.0.1 | vlastní `CHANGELOG.md` v projektu |
 
 Knihovny RadimHub.ImageDownloading a RadimHub.FileNaming (zavedené pro
 správce obrázků XML Feed Exploreru) zatím vlastnost `<Version>` ani

@@ -1,5 +1,11 @@
 # RadimHub.Core
 
+## 0.3.0 – 2026-12-06
+
+- `ModuleHost` zavírá pracovní kontext modulu ze záložky (`CloseAsync`, `ModuleCloseResult`): odmítnutí při běžící úloze nebo podle modulu, stav otevření (`IsOpen`, `IsClosing`) a modul s neúspěšným uvolněním (`IsFaulted`, `FaultedModules`), který do restartu nelze otevřít. Ukončení aplikace počká na probíhající zavírání.
+- `ShellSettings.HomeLayout` a `HomeLayouts`: volitelné stabilní ID rozložení domovské obrazovky ve schématu 1. Výchozí rozložení se nezapisuje, neznámé platné ID se zachová, neplatné se odmítne jako ostatní neplatné hodnoty.
+- Chybová hlášení nastavení Shellu uvádějí RadimNexus.
+
 ## 0.2.0 – 2026-12-05
 
 - `ShellSettingsStore` ukládá nastavení Shellu přes bezpečné úložiště Storage, s kontrolou revize a volitelně přes sdílenou bránu zápisů. Přidává čtení, validaci a serializaci nastavení pro zálohu a vyřazení úložiště po obnově.
