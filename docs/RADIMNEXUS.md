@@ -656,8 +656,9 @@ RN-02.1:
   hlášení s požadavkem na restart, cílený test, dokumentace. Tím je RN-02.1 uzavřené z pohledu vývoje.
 - **Rozpracováno:** nic.
 - **Zbývá:** převzetí uživatelem; RN-03, RN-04 a RH-068 nejsou schválené k zahájení.
-- **Sestavení:** `artifacts/current` se publikuje z commitu pojistky; výsledek doplní navazující commit dokumentace.
-  Na jiném počítači je nutné nové sestavení.
+- **Sestavení:** `artifacts/current` obsahuje Release win-x64 z commitu `01a678b` (pracovní složka `artifacts/rn021`
+  po ověření smazána): 235 souborů bez symbolů, seznam shodný s RN-02.1, metadata `RadimNexus 0.5.0+01a678b`,
+  `--settings-published` nad tímto sestavením 7/7. Na jiném počítači je nutné nové sestavení.
 - **Verze:** beze změny.
 - **Doporučený další krok:** schválení RN-03.
 
