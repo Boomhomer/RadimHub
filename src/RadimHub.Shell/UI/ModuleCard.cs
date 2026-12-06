@@ -50,9 +50,7 @@ public sealed class ModuleCard : HubButton
         g.Restore(clip);
         using var iconTile = HubDrawing.Rounded(new(26, 28, 56, 56), 14);
         using var tile = new SolidBrush(Color.FromArgb(Hovered ? 40 : 24, VisualProfile.Accent)); g.FillPath(tile, iconTile);
-        if (VisualProfile.Artwork is ModuleArtwork.Connections or ModuleArtwork.XmlDocument or ModuleArtwork.DeskCalendar)
-            ModuleIllustration.DrawCompact(g, new(36, 38, 36, 36), VisualProfile, Palette);
-        else HubDrawing.Icon(g, VisualProfile.Icon, new(39, 41, 30, 30), ink);
+        ModuleIllustration.DrawGlyph(g, new(36, 38, 36, 36), VisualProfile, Palette);
         using var small = HubDrawing.Font(12); using var title = HubDrawing.Font(23, FontStyle.Bold);
         using var body = HubDrawing.Font(14); using var action = HubDrawing.Font(13, FontStyle.Bold);
         HubDrawing.Text(g, "v" + Module.Version, small, Palette.Muted, new(w - 112, 24, 88, 24), alignment: StringAlignment.Far);

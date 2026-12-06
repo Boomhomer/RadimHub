@@ -12,6 +12,18 @@ internal static class ModuleIllustration
         ModuleArtworkDrawing.DrawCompact(graphics, bounds, Motif(profile.Artwork), profile.Ink(palette),
             palette.IsDark ? profile.Accent : profile.LightAccent);
 
+    /// <summary>The module's small identity glyph, shared by the home card tile and the header navigation.</summary>
+    public static void DrawGlyph(Graphics graphics, RectangleF bounds, ModuleVisualProfile profile, ShellPalette palette)
+    {
+        if (profile.Artwork is ModuleArtwork.Connections or ModuleArtwork.XmlDocument or ModuleArtwork.DeskCalendar)
+            DrawCompact(graphics, bounds, profile, palette);
+        else
+        {
+            float inset = bounds.Width / 12;
+            HubDrawing.Icon(graphics, profile.Icon, RectangleF.Inflate(bounds, -inset, -inset), profile.Ink(palette));
+        }
+    }
+
     private static ModuleMotif Motif(ModuleArtwork artwork) => artwork switch
     {
         ModuleArtwork.Connections => ModuleMotif.Connections,

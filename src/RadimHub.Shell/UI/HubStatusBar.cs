@@ -8,7 +8,7 @@ public sealed class HubStatusBar : UserControl
     public Label StateLabel { get; } = new() { Text = "Připraveno", AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label _task = new() { AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label _count = new() { AutoEllipsis = true, TextAlign = ContentAlignment.MiddleRight };
-    private readonly HubIconButton _detailsButton = new(HubIcon.Details, "Úplné podrobnosti stavu a úloh") { Name = "StatusDetails" };
+    private readonly HubIconButton _detailsButton = new(HubIcon.Details, "Úplné podrobnosti stavu a úloh") { Name = "StatusDetails", Chrome = true };
     private readonly ToolTip _tips = new() { AutoPopDelay = 30000 };
     private ShellPalette _palette = ShellPalette.For(HubTheme.Dark);
     private string _details = "";
@@ -44,10 +44,10 @@ public sealed class HubStatusBar : UserControl
         float s = DeviceDpi / 96f;
         int Px(int n) => (int)Math.Round(n * s);
         _detailsButton.SetBounds(Width - Px(46), (Height - Px(28)) / 2, Px(28), Px(28));
-        _count.SetBounds(Width - Px(192), 0, Px(130), Height);
+        _count.SetBounds(Width - Px(192), 1, Px(130), Height - 1);
         bool expanded = string.IsNullOrEmpty(_task.Text);
-        StateLabel.SetBounds(Px(38), 0, Math.Max(0, expanded ? _count.Left - Px(58) : Px(118)), Height);
-        _task.SetBounds(StateLabel.Right + Px(20), 0, Math.Max(0, _count.Left - StateLabel.Right - Px(40)), Height);
+        StateLabel.SetBounds(Px(38), 1, Math.Max(0, expanded ? _count.Left - Px(58) : Px(118)), Height - 1);
+        _task.SetBounds(StateLabel.Right + Px(20), 1, Math.Max(0, _count.Left - StateLabel.Right - Px(40)), Height - 1);
     }
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -58,7 +58,8 @@ public sealed class HubStatusBar : UserControl
         using var dot = new SolidBrush(_warning ? _palette.Error : _palette.Accent);
         e.Graphics.FillEllipse(dot, 24 * s, (Height - 6 * s) / 2, 6 * s, 6 * s);
     }
-    private void ShowDetails()
+    /// <summary>Opens the full task and status overview; shared by the status bar and the header (RN-02).</summary>
+    internal void ShowDetails()
     {
         using var dialog = new Form { Text = "Stav a úlohy RadimNexusu", StartPosition = FormStartPosition.CenterParent,
             Size = new Size(680, 420), MinimumSize = new Size(400, 260), BackColor = _palette.Canvas,

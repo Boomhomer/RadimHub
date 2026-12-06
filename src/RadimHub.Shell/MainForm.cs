@@ -41,6 +41,8 @@ public sealed class MainForm : Form
         _host = host; _tasks = tasks; _settingsStore = settingsStore;
         _settingsAdapters = settingsAdapters;
         _home = new HubHome(host.Available, OpenModule, PlannedModules.Except(host.Available));
+        _header.SetModules(host.Available);
+        _header.ModuleRequested += OpenModule;
         _homeButton = _header.HomeButton; _status = _statusBar.StateLabel;
         _host.ActivationRequested += OpenModule;
         SettingsLoad loaded = settingsStore.Load();
@@ -54,11 +56,12 @@ public sealed class MainForm : Form
         Bounds = requested;
         if (loaded.Settings.Maximized) WindowState = FormWindowState.Maximized;
         _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
+        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, HubHeader.BarHeight));
         _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         _homeButton.Click += (_, _) => { if (_settings?.Visible == true) LeaveSettings(); else ShowHome(); };
         _header.SettingsButton.Click += (_, _) => ShowSettings();
+        _header.TasksButton.Click += (_, _) => _statusBar.ShowDetails();
         _header.AboutButton.Click += (_, _) =>
         {
             using var dialog = new AboutDialog(_host.Available, _theme);
@@ -124,7 +127,7 @@ public sealed class MainForm : Form
     }
     private void UpdateChromeScale()
     {
-        _root.RowStyles[0].Height = 56 * DeviceDpi / 96f;
+        _root.RowStyles[0].Height = HubHeader.BarHeight * DeviceDpi / 96f;
         _root.RowStyles[2].Height = 34 * DeviceDpi / 96f;
     }
     protected override void OnDpiChanged(DpiChangedEventArgs e)
@@ -158,8 +161,6 @@ public sealed class MainForm : Form
         _settings.BringToFront();
         foreach (Control control in _workspace.Controls)
             if (control != _settings) control.Visible = false;
-        _homeButton.Text = "Zpět";
-        _homeButton.AccessibleName = "Zpět z nastavení";
         _header.ShowSettings();
         _settings.FocusNavigation();
     }
@@ -176,8 +177,6 @@ public sealed class MainForm : Form
         if (_settings?.Visible != true) return true;
         if (!_settings.CanLeave()) return false;
         _settings.Hide();
-        _homeButton.Text = "Domů";
-        _homeButton.AccessibleName = "Domů – výběr modulů";
         if (_host.ActiveId is { } id) OpenModule(id);
         else ShowHome();
         if (_previousFocus is { CanFocus: true }) _previousFocus.Focus();
@@ -216,6 +215,7 @@ public sealed class MainForm : Form
         _statusBar.SetStatus(running.Length > 0 ? "Pracuji" : jobs.Any(job => job.State == WorkState.Failed) ? "Chyba úlohy" : "Připraveno", running.Length,
             last is null ? "Vše je připraveno k práci" : WorkSummary(last),
             details, jobs.Any(job => job.State == WorkState.Failed));
+        _header.SetTasks(running.Length, jobs.Any(job => job.State == WorkState.Failed), details.Length > 0);
     }
     private string WorkSummary(WorkInfo job) => job.Name + ": " + (_tasks.GetDetail(job.Id) ?? job.Error ?? job.State switch
     {
@@ -269,6 +269,7 @@ public sealed class MainForm : Form
                 _closeWithoutSaving = null;
                 ShowShutdownStatus();
                 Enabled = true; _workspace.Enabled = false; _homeButton.Enabled = false; _closing = false;
+                foreach (HubButton tab in _header.ModuleButtons) tab.Enabled = false;
                 // Close can be vetoed while the tray initiated it from a hidden window.
                 Show();
                 if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;

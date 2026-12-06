@@ -67,6 +67,12 @@ API je nyní 1; nekompatibilní registraci host odmítá. Nejde o dynamické plu
 
 ModuleHost inicializuje modul při prvním otevření a uchovává stejnou instanci i UserControl.
 Domů pouze skryje modul; přepínání neruší úlohy. Téma dostanou i později otevřené moduly.
+
+Header Shellu (`HubHeader`, RN-02) má vlevo logo, Domů a jednu záložku pro každý registrovaný modul, uprostřed volnou
+plochu `CommandArea` pro kontext a budoucí příkazovou paletu RH-017 a vpravo systémové akce Přehled úloh, Nastavení
+a O aplikaci. Záložky pouze vyvolají `ModuleRequested`; otevření prochází stejnou cestou `MainForm.OpenModule` jako
+karty domovské obrazovky, včetně opuštění nastavení přes jeho kontrolu neuložených změn. Placeholdery budoucích modulů
+v navigaci nejsou. Přehled úloh otevírá stejný dialog jako tlačítko stavové lišty.
 UI je ovládáno pouze z UI vlákna. Pracovní úlohy nesmějí přímo měnit WinForms kontroly.
 
 Při ukončení Shell zastaví příjem nových úloh a čeká nejvýše dvě sekundy na jejich

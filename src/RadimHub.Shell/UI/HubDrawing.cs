@@ -3,7 +3,7 @@ using System.Drawing.Drawing2D;
 namespace RadimHub.Shell.UI;
 
 // Document, Archive, Contacts and MindMap are temporary glyphs of the planned modules (RN-01), not final module artwork.
-public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details, Document, Archive, Contacts, MindMap }
+public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details, Document, Archive, Contacts, MindMap, Home, Tasks }
 
 internal static class HubDrawing
 {
@@ -95,6 +95,14 @@ internal static class HubDrawing
                 foreach (float y in new[] { 3.5f, 10.5f, 17.5f })
                     using (var node = Rounded(new(15, y, 6, 3), 1.5f)) g.DrawPath(pen, node);
                 break;
+            case HubIcon.Home:
+                g.DrawLines(pen, [new PointF(3.5f, 11.5f), new PointF(12, 4), new PointF(20.5f, 11.5f)]);
+                g.DrawLines(pen, [new PointF(6, 9.5f), new PointF(6, 20), new PointF(18, 20), new PointF(18, 9.5f)]);
+                g.DrawLines(pen, [new PointF(10, 20), new PointF(10, 14.5f), new PointF(14, 14.5f), new PointF(14, 20)]); break;
+            case HubIcon.Tasks:
+                g.DrawLines(pen, [new PointF(3.5f, 6.5f), new PointF(5.5f, 8.5f), new PointF(9, 5)]); g.DrawLine(pen, 12, 7, 20.5f, 7);
+                g.DrawLines(pen, [new PointF(3.5f, 13.5f), new PointF(5.5f, 15.5f), new PointF(9, 12)]); g.DrawLine(pen, 12, 14, 20.5f, 14);
+                g.DrawEllipse(pen, 4, 18.5f, 3, 3); g.DrawLine(pen, 12, 20, 18, 20); break;
         }
         g.Restore(state);
     }

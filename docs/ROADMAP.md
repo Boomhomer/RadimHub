@@ -27,7 +27,7 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 | K | K-A, K-B | Kalendář (malá etapa): jmeniny, mosty, čísla týdnů, kopírování týdne a data slovy (K-A, RH-054 až RH-058); přesun, duplikace a vrácení úpravy poznámky (K-B, RH-059, RH-060) |
 | 1 | R-A až R-D | Rozcestník: audit a data; oblíbené/historie/řazení; akce a hromadná správa; artwork, dedikované ikony formátů (RH-053) a kvalifikace (3–4 bloky) |
 | 2 | SPB-A až SPB-D | Settings, Profiles & Backup: audit/úložiště, profily, globální export/obnova, integrace (6–8 předávacích bloků). Hotovo jako RH-050, v `main` od 5. 12. 2026 |
-| 2a | RN-01 až RN-04 | RadimNexus (RH-066): rebranding a placeholdery; header a navigace; domovská obrazovka; kvalifikace a sestavení. Probíhá na `feature/radimnexus`, RN-01 hotovo |
+| 2a | RN-01 až RN-04 | RadimNexus (RH-066): rebranding a placeholdery; header a navigace; domovská obrazovka; kvalifikace a sestavení. Probíhá na `feature/radimnexus`, RN-01 a RN-02 hotovo |
 | 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
 | 4 | IC-A až IC-F | Image Converter: audit, pipeline, geometrie, komprese/grafika, náhledy/profily/názvy, duplicity (8–12 bloků) |
 | 5 | PDF-A až PDF-C | PDF prototyp, engine, UI a kvalifikace (5–7 bloků); prototyp lze zařadit dříve, nikoli současně druhým agentem |
@@ -186,7 +186,7 @@ Platí [AGENTS.md](../AGENTS.md); tato roadmapa jej nenahrazuje. Paralelní výv
 | RH-063 | AddressBook | Střední priorita, předběžně 6/10, integrace RH-050 |
 | RH-064 | Systémové zálohy RHA | Závisí na RH-049 a RH-050 |
 | RH-065 | Mastermind | Střední priorita, předběžně 8/10, integrace RH-050 |
-| RH-066 | RadimNexus | Probíhá na `feature/radimnexus`; RN-01 implementováno 6. 12. 2026, RN-02 až RN-04 čekají na schválení |
+| RH-066 | RadimNexus | Probíhá na `feature/radimnexus`; RN-01 a RN-02 implementovány 6. 12. 2026, RN-03 a RN-04 čekají na schválení |
 
 #### RH-063 – AddressBook
 
@@ -219,6 +219,8 @@ Rebranding se týká zobrazovaných názvů. Technický název projektu, repozit
 Etapa je schválená 6. 12. 2026 v blocích RN-01 (rebranding, grafické podklady a placeholdery), RN-02 (header a navigace), RN-03 (domovská obrazovka včetně velkých hodin a data) a RN-04 (kvalifikace, dokumentace a finální sestavení). Každý další blok vyžaduje samostatné schválení.
 
 **Stav 6. 12. 2026:** RN-01 je implementované na `feature/radimnexus`: nové logo pro oba motivy a ikona z dodaných podkladů, zobrazované názvy v Shellu a modulech a neaktivní placeholdery Scribe, Singularity, AddressBook a Mastermind na domovské obrazovce. ID, datové cesty, schémata a kontrakty záloh se nezměnily. Verze se zvýší až při vydání (návrh Shell 0.6.0, moduly PATCH). Centrum oznámení (RH-012), příkazová paleta (RH-017), přehled úloh (RH-011) a živý obsah karet (RH-061) zůstávají samostatnými požadavky. [Zadání a stav](RADIMNEXUS.md)
+
+**Stav RN-02 (6. 12. 2026):** header Shellu má logo, Domů a záložky funkčních modulů s jednoznačně označeným aktivním modulem, volnou plochu pro budoucí paletu RH-017 a jednotnou skupinu akcí Přehled úloh, Nastavení a O aplikaci. Přepínání využívá stávající životní cyklus modulů a ochranu neuložených změn nastavení; při malé šířce se navigace zhušťuje. Domovská obrazovka, hodiny a datum zůstávají pro RN-03.
 
 ### Kandidáti na budoucí moduly
 
