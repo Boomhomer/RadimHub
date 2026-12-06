@@ -1,33 +1,67 @@
 # RadimNexus – vizuální důkazy
 
-## RN-03.1 – adaptivní domovská obrazovka
+## RN-03.1 – Adaptive Workspace & Dashboard
 
-Snímky vytváří test `--radimnexus --screenshots <složka>` (`UI RN-03.1: capture …`). Zachycují výhradně aplikaci:
-okno Shellu (PrintWindow) nebo vlastní ovládací prvky vykreslené přes `DrawToBitmap`, nikdy plochu ani jiná okna.
-Fyzické a logické rozměry každého snímku uvádí [rn031-sizes.txt](rn031-sizes.txt).
+Snímky vytváří test `--radimnexus --screenshots <složka>` (`UI RN-03.1: capture the four layouts …`). Zachycují
+výhradně aplikaci: skutečné okno Shellu (PrintWindow klientské oblasti) nebo plochu Domů vykreslenou vlastními
+ovládacími prvky přes `DrawToBitmap`, nikdy plochu Windows ani jiná okna. Fyzické a logické rozměry každého snímku
+uvádí [rn031-sizes.txt](rn031-sizes.txt).
 
-| Fyzická velikost | Způsob | Tmavý | Světlý |
+**Syntetická testová data:** poznámky Calendaru a stav automatických záloh ve snímcích pocházejí z testovacích zdrojů
+(`HomeSources.Synthetic`); přehled to sám uvádí řádkem „Izolovaný testovací host · syntetická data“. Moduly, verze,
+stav aplikace a úlohy jsou skutečné hodnoty testovacího Shellu.
+
+Skutečné okno (obrazovka testovacího počítače 2560 × 1440 při 100 %):
+
+| Režim | Velikost | Tmavý | Světlý |
 | --- | --- | --- | --- |
-| 840 × 600 (minimum), 100 % | skutečné okno | [Snímek](rn031-window-840x600-dark.png) | [Snímek](rn031-window-840x600-light.png) |
-| 1280 × 720, 100 % | skutečné okno | [Snímek](rn031-window-1280x720-dark.png) | [Snímek](rn031-window-1280x720-light.png) |
-| 1920 × 1080, 100 % | skutečné okno | [Snímek](rn031-window-1920x1080-dark.png) | [Snímek](rn031-window-1920x1080-light.png) |
-| 2560 × 1440, 100 % | skutečné okno | [Snímek](rn031-window-2560x1440-dark.png) | [Snímek](rn031-window-2560x1440-light.png) |
-| maximalizované okno 2560 × 1440 se záložkami | skutečné okno | [Snímek](rn031-maximized-tabs-dark.png) | [Snímek](rn031-maximized-tabs-light.png) |
-| 3440 × 1440, 100 % | složené ovládací prvky | [Snímek](rn031-window-3440x1440-dark.png) | [Snímek](rn031-window-3440x1440-light.png) |
-| 3840 × 2160, 100 % | složené ovládací prvky | [Snímek](rn031-window-3840x2160-dark.png) | [Snímek](rn031-window-3840x2160-light.png) |
-| 1920 × 1080, 125 % | jen Domů, `ScaleOverride` | [Snímek](rn031-home-1920x1080-125-dark.png) | [Snímek](rn031-home-1920x1080-125-light.png) |
-| 2560 × 1440, 125 % a 150 % | jen Domů | [125 %](rn031-home-2560x1440-125-dark.png), [150 %](rn031-home-2560x1440-150-dark.png) | [125 %](rn031-home-2560x1440-125-light.png), [150 %](rn031-home-2560x1440-150-light.png) |
-| 3440 × 1440, 125 % | jen Domů | [Snímek](rn031-home-3440x1440-125-dark.png) | [Snímek](rn031-home-3440x1440-125-light.png) |
-| 3840 × 2160, 150 % a 200 % | jen Domů | [150 %](rn031-home-3840x2160-150-dark.png), [200 %](rn031-home-3840x2160-200-dark.png) | [150 %](rn031-home-3840x2160-150-light.png), [200 %](rn031-home-3840x2160-200-light.png) |
-| Calendar, týden se 17. 11. 2026 | skutečné okno | [Snímek](rn031-calendar-17-11-dark.png) | [Snímek](rn031-calendar-17-11-light.png) |
+| Classic Grid | 840 × 600 (minimum) | [Snímek](rn031-classic-grid-840x600-dark.png) | [Snímek](rn031-classic-grid-840x600-light.png) |
+| Classic Grid | 1280 × 720 | [Snímek](rn031-classic-grid-1280x720-dark.png) | [Snímek](rn031-classic-grid-1280x720-light.png) |
+| Classic Grid | 1920 × 1080 | [Snímek](rn031-classic-grid-1920x1080-dark.png) | [Snímek](rn031-classic-grid-1920x1080-light.png) |
+| Classic Grid | 2560 × 1440 | [Snímek](rn031-classic-grid-2560x1440-dark.png) | [Snímek](rn031-classic-grid-2560x1440-light.png) |
+| Classic Grid | 1920 × 1080 se třemi záložkami | [Snímek](rn031-classic-grid-tabs-dark.png) | [Snímek](rn031-classic-grid-tabs-light.png) |
+| Dashboard Workspace | 840 × 600 (minimum) | [Snímek](rn031-dashboard-workspace-840x600-dark.png) | [Snímek](rn031-dashboard-workspace-840x600-light.png) |
+| Dashboard Workspace | 1280 × 720 | [Snímek](rn031-dashboard-workspace-1280x720-dark.png) | [Snímek](rn031-dashboard-workspace-1280x720-light.png) |
+| Dashboard Workspace | 1920 × 1080 | [Snímek](rn031-dashboard-workspace-1920x1080-dark.png) | [Snímek](rn031-dashboard-workspace-1920x1080-light.png) |
+| Dashboard Workspace | 2560 × 1440 | [Snímek](rn031-dashboard-workspace-2560x1440-dark.png) | [Snímek](rn031-dashboard-workspace-2560x1440-light.png) |
+| Dashboard Workspace | 1920 × 1080 se třemi záložkami | [Snímek](rn031-dashboard-workspace-tabs-dark.png) | [Snímek](rn031-dashboard-workspace-tabs-light.png) |
+| Application Dock | 840 × 600 (minimum) | [Snímek](rn031-application-dock-840x600-dark.png) | [Snímek](rn031-application-dock-840x600-light.png) |
+| Application Dock | 1280 × 720 | [Snímek](rn031-application-dock-1280x720-dark.png) | [Snímek](rn031-application-dock-1280x720-light.png) |
+| Application Dock | 1920 × 1080 | [Snímek](rn031-application-dock-1920x1080-dark.png) | [Snímek](rn031-application-dock-1920x1080-light.png) |
+| Application Dock | 2560 × 1440 | [Snímek](rn031-application-dock-2560x1440-dark.png) | [Snímek](rn031-application-dock-2560x1440-light.png) |
+| Application Dock | 1920 × 1080 se třemi záložkami | [Snímek](rn031-application-dock-tabs-dark.png) | [Snímek](rn031-application-dock-tabs-light.png) |
+| Editorial Workspace | 840 × 600 (minimum) | [Snímek](rn031-editorial-workspace-840x600-dark.png) | [Snímek](rn031-editorial-workspace-840x600-light.png) |
+| Editorial Workspace | 1280 × 720 | [Snímek](rn031-editorial-workspace-1280x720-dark.png) | [Snímek](rn031-editorial-workspace-1280x720-light.png) |
+| Editorial Workspace | 1920 × 1080 | [Snímek](rn031-editorial-workspace-1920x1080-dark.png) | [Snímek](rn031-editorial-workspace-1920x1080-light.png) |
+| Editorial Workspace | 2560 × 1440 | [Snímek](rn031-editorial-workspace-2560x1440-dark.png) | [Snímek](rn031-editorial-workspace-2560x1440-light.png) |
+| Editorial Workspace | 1920 × 1080 se třemi záložkami | [Snímek](rn031-editorial-workspace-tabs-dark.png) | [Snímek](rn031-editorial-workspace-tabs-light.png) |
+| Nastavení › Vzhled › Domovská obrazovka | 1280 × 860 | [Snímek](rn031-settings-home-layout-dark.png) | [Snímek](rn031-settings-home-layout-light.png) |
 
-Obrazovka testovacího počítače má 2560 × 1440. Windows nedovolí větší okno, proto větší velikosti skládají skutečné
-`HubHeader`, `HubHome` a `HubStatusBar`. Snímky RN-03 níže jsou historické (pevná šířka 1160 px).
+Plocha Domů maximalizovaného okna, vykreslená ovládacími prvky (okno této velikosti nelze na testovací obrazovce
+otevřít; header a stavovou lištu pokrývají testy RN-02 a RN-02.1):
 
-![Maximalizované okno se záložkami – světlý motiv](rn031-maximized-tabs-light.png)
-![1920 × 1080 – tmavý motiv](rn031-window-1920x1080-dark.png)
-![3440 × 1440 – tmavý motiv](rn031-window-3440x1440-dark.png)
-![Minimum 840 × 600 – světlý motiv](rn031-window-840x600-light.png)
+| Režim | 3440 × 1440, 100 % | 3840 × 2160, 100 % | 2560 × 1440, 150 % | 3840 × 2160, 200 % |
+| --- | --- | --- | --- | --- |
+| Classic Grid | [tmavý](rn031-classic-grid-home-3440x1440-dark.png) · [světlý](rn031-classic-grid-home-3440x1440-light.png) | [tmavý](rn031-classic-grid-home-3840x2160-dark.png) · [světlý](rn031-classic-grid-home-3840x2160-light.png) | [tmavý](rn031-classic-grid-home-2560x1440-150-dark.png) · [světlý](rn031-classic-grid-home-2560x1440-150-light.png) | [tmavý](rn031-classic-grid-home-3840x2160-200-dark.png) · [světlý](rn031-classic-grid-home-3840x2160-200-light.png) |
+| Dashboard Workspace | [tmavý](rn031-dashboard-workspace-home-3440x1440-dark.png) · [světlý](rn031-dashboard-workspace-home-3440x1440-light.png) | [tmavý](rn031-dashboard-workspace-home-3840x2160-dark.png) · [světlý](rn031-dashboard-workspace-home-3840x2160-light.png) | [tmavý](rn031-dashboard-workspace-home-2560x1440-150-dark.png) · [světlý](rn031-dashboard-workspace-home-2560x1440-150-light.png) | [tmavý](rn031-dashboard-workspace-home-3840x2160-200-dark.png) · [světlý](rn031-dashboard-workspace-home-3840x2160-200-light.png) |
+| Application Dock | [tmavý](rn031-application-dock-home-3440x1440-dark.png) · [světlý](rn031-application-dock-home-3440x1440-light.png) | [tmavý](rn031-application-dock-home-3840x2160-dark.png) · [světlý](rn031-application-dock-home-3840x2160-light.png) | [tmavý](rn031-application-dock-home-2560x1440-150-dark.png) · [světlý](rn031-application-dock-home-2560x1440-150-light.png) | [tmavý](rn031-application-dock-home-3840x2160-200-dark.png) · [světlý](rn031-application-dock-home-3840x2160-200-light.png) |
+| Editorial Workspace | [tmavý](rn031-editorial-workspace-home-3440x1440-dark.png) · [světlý](rn031-editorial-workspace-home-3440x1440-light.png) | [tmavý](rn031-editorial-workspace-home-3840x2160-dark.png) · [světlý](rn031-editorial-workspace-home-3840x2160-light.png) | [tmavý](rn031-editorial-workspace-home-2560x1440-150-dark.png) · [světlý](rn031-editorial-workspace-home-2560x1440-150-light.png) | [tmavý](rn031-editorial-workspace-home-3840x2160-200-dark.png) · [světlý](rn031-editorial-workspace-home-3840x2160-200-light.png) |
+
+Hodiny s nejdelším názvem svátku (17. 11. 2026, plocha Domů okna 1920 × 1080, tmavý motiv):
+[Classic Grid](rn031-classic-grid-home-holiday-17-11-dark.png) ·
+[Dashboard Workspace](rn031-dashboard-workspace-home-holiday-17-11-dark.png) ·
+[Application Dock](rn031-application-dock-home-holiday-17-11-dark.png) ·
+[Editorial Workspace](rn031-editorial-workspace-home-holiday-17-11-dark.png).
+Calendar v týdnu 47 z adaptivního základu: [tmavý](rn031-calendar-17-11-dark.png) · [světlý](rn031-calendar-17-11-light.png).
+
+![Classic Grid 1920 × 1080 – tmavý motiv](rn031-classic-grid-1920x1080-dark.png)
+![Dashboard Workspace 1920 × 1080 – tmavý motiv](rn031-dashboard-workspace-1920x1080-dark.png)
+![Application Dock 1920 × 1080 – světlý motiv](rn031-application-dock-1920x1080-light.png)
+![Editorial Workspace 1920 × 1080 – světlý motiv](rn031-editorial-workspace-1920x1080-light.png)
+![Nastavení › Domovská obrazovka – tmavý motiv](rn031-settings-home-layout-dark.png)
+![Hodiny se svátkem 17. 11. – Editorial Workspace](rn031-editorial-workspace-home-holiday-17-11-dark.png)
+
+Snímky prvního zadání RN-03.1 (hodiny vedle úvodu) byly nahrazeny; jejich stav popisuje historie Gitu (`be4eb6c`).
 
 ## RN-03 – Command Center
 

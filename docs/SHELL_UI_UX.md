@@ -12,6 +12,11 @@ ze skutečné logické plochy (okraje 4 % šířky, stupeň velikosti podle ší
 karta s minimem a maximem, šířka obsahu nejvýše 2 × výška a 3000 px), takže okno
 využívá plochu bez roztažení na ultrawide. Počet řádků není omezený; výška řádku
 odpovídá nejvyšší kartě a na nízkém okně je obsah dostupný vertikálním scrollováním.
+Rozšířené RN-03.1 přidává volbu rozložení v Nastavení (Vzhled › Domovská obrazovka):
+Classic Grid (výchozí mřížka), Dashboard Workspace (aplikační panel vlevo a přehled),
+Application Dock (dominantní přehled a pás aplikací dole) a Editorial Workspace
+(typografický seznam a přehled ve dvou sloupcích). Hodiny jsou ve všech režimech
+vpravo dole; přepnutí se projeví bez restartu a zachová záložky i práci.
 Podrobnosti v [RadimNexus](RADIMNEXUS.md).
 
 Tmavá paleta odpovídá zadání (#101D2B, #172A3B, #203549, #28566A,

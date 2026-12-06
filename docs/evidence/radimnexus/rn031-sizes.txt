@@ -1,26 +1,79 @@
-rn031-window-840x600-dark.png: window 840×600, home 807×475 px at 96 DPI, HomeLayout { Tier = 0, Extra = 0, Side = 32,28, Left = 32,28, Width = 742,44, Columns = 4, CardWidth = 173, Gap = 16, CardTier = 0 }
-rn031-window-1280x720-dark.png: window 1280×720, home 1247×595 px at 96 DPI, HomeLayout { Tier = 0,1, Extra = 0, Side = 49,879997, Left = 49,880005, Width = 1147,24, Columns = 4, CardWidth = 274, Gap = 16,8, CardTier = 0,1 }
-rn031-window-1920x1080-dark.png: window 1920×1080, home 1904×955 px at 96 DPI, HomeLayout { Tier = 1, Extra = 0, Side = 76,159996, Left = 76,159996, Width = 1734,68, Columns = 4, CardWidth = 415, Gap = 24, CardTier = 1 }
-rn031-window-2560x1440-dark.png: window 2560×1440, home 2544×1315 px at 96 DPI, HomeLayout { Tier = 1, Extra = 0,5, Side = 101,759995, Left = 101,76001, Width = 2323,48, Columns = 4, CardWidth = 562, Gap = 24, CardTier = 1,2 }
-rn031-maximized-tabs-dark.png: window 2576×1408, home 2560×1283 px, HomeLayout { Tier = 1, Extra = 0,45, Side = 102,399994, Left = 102,400024, Width = 2338,2, Columns = 4, CardWidth = 566, Gap = 24, CardTier = 1,18 }
-rn031-window-840x600-light.png: window 840×600, home 807×475 px at 96 DPI, HomeLayout { Tier = 0, Extra = 0, Side = 32,28, Left = 32,28, Width = 742,44, Columns = 4, CardWidth = 173, Gap = 16, CardTier = 0 }
-rn031-window-1280x720-light.png: window 1280×720, home 1247×595 px at 96 DPI, HomeLayout { Tier = 0,1, Extra = 0, Side = 49,879997, Left = 49,880005, Width = 1147,24, Columns = 4, CardWidth = 274, Gap = 16,8, CardTier = 0,1 }
-rn031-window-1920x1080-light.png: window 1920×1080, home 1904×955 px at 96 DPI, HomeLayout { Tier = 1, Extra = 0, Side = 76,159996, Left = 76,159996, Width = 1734,68, Columns = 4, CardWidth = 415, Gap = 24, CardTier = 1 }
-rn031-window-2560x1440-light.png: window 2560×1440, home 2544×1315 px at 96 DPI, HomeLayout { Tier = 1, Extra = 0,5, Side = 101,759995, Left = 101,76001, Width = 2323,48, Columns = 4, CardWidth = 562, Gap = 24, CardTier = 1,2 }
-rn031-maximized-tabs-light.png: window 2576×1408, home 2560×1283 px, HomeLayout { Tier = 1, Extra = 0,45, Side = 102,399994, Left = 102,400024, Width = 2338,2, Columns = 4, CardWidth = 566, Gap = 24, CardTier = 1,18 }
-rn031-window-3440x1440-dark.png: composed window 3440×1361 px (maximized 3440×1440), home 3440×1275 px = 3440×1275 logical at 100 %, HomeLayout { Tier = 1, Extra = 0,45, Side = 112, Left = 455,5, Width = 2512, Columns = 4, CardWidth = 610, Gap = 24, CardTier = 1,18 }
-rn031-window-3440x1440-light.png: composed window 3440×1361 px (maximized 3440×1440), home 3440×1275 px = 3440×1275 logical at 100 %, HomeLayout { Tier = 1, Extra = 0,45, Side = 112, Left = 455,5, Width = 2512, Columns = 4, CardWidth = 610, Gap = 24, CardTier = 1,18 }
-rn031-window-3840x2160-dark.png: composed window 3840×2081 px (maximized 3840×2160), home 3840×1995 px = 3840×1995 logical at 100 %, HomeLayout { Tier = 1, Extra = 1, Side = 112, Left = 435,5, Width = 2952, Columns = 4, CardWidth = 720, Gap = 24, CardTier = 1,4 }
-rn031-window-3840x2160-light.png: composed window 3840×2081 px (maximized 3840×2160), home 3840×1995 px = 3840×1995 logical at 100 %, HomeLayout { Tier = 1, Extra = 1, Side = 112, Left = 435,5, Width = 2952, Columns = 4, CardWidth = 720, Gap = 24, CardTier = 1,4 }
-rn031-home-1920x1080-125-dark.png: composed home 1920×981 px (maximized 1920×1080), home 1903×981 px = 1522×785 logical at 125 %, HomeLayout { Tier = 0,65, Extra = 0, Side = 60,896, Left = 60,896, Width = 1400,608, Columns = 4, CardWidth = 334, Gap = 21,2, CardTier = 0,65 }
-rn031-home-1920x1080-125-light.png: composed home 1920×981 px (maximized 1920×1080), home 1903×981 px = 1522×785 logical at 125 %, HomeLayout { Tier = 0,65, Extra = 0, Side = 60,896, Left = 60,896, Width = 1400,608, Columns = 4, CardWidth = 334, Gap = 21,2, CardTier = 0,65 }
-rn031-home-2560x1440-125-dark.png: composed home 2560×1341 px (maximized 2560×1440), home 2560×1341 px = 2048×1073 logical at 125 %, HomeLayout { Tier = 1, Extra = 0,1, Side = 81,92, Left = 81,92, Width = 1870,56, Columns = 4, CardWidth = 449, Gap = 24, CardTier = 1,04 }
-rn031-home-2560x1440-125-light.png: composed home 2560×1341 px (maximized 2560×1440), home 2560×1341 px = 2048×1073 logical at 125 %, HomeLayout { Tier = 1, Extra = 0,1, Side = 81,92, Left = 81,92, Width = 1870,56, Columns = 4, CardWidth = 449, Gap = 24, CardTier = 1,04 }
-rn031-home-2560x1440-150-dark.png: composed home 2560×1322 px (maximized 2560×1440), home 2560×1322 px = 1707×881 logical at 150 %, HomeLayout { Tier = 0,9, Extra = 0, Side = 68,26666, Left = 68,26666, Width = 1558,7999, Columns = 4, CardWidth = 372, Gap = 23,2, CardTier = 0,9 }
-rn031-home-2560x1440-150-light.png: composed home 2560×1322 px (maximized 2560×1440), home 2560×1322 px = 1707×881 logical at 150 %, HomeLayout { Tier = 0,9, Extra = 0, Side = 68,26666, Left = 68,26666, Width = 1558,7999, Columns = 4, CardWidth = 372, Gap = 23,2, CardTier = 0,9 }
-rn031-home-3440x1440-125-dark.png: composed home 3440×1341 px (maximized 3440×1440), home 3440×1341 px = 2752×1073 logical at 125 %, HomeLayout { Tier = 1, Extra = 0,1, Side = 110,079994, Left = 296,3999, Width = 2145,6, Columns = 4, CardWidth = 518, Gap = 24, CardTier = 1,04 }
-rn031-home-3440x1440-125-light.png: composed home 3440×1341 px (maximized 3440×1440), home 3440×1341 px = 2752×1073 logical at 125 %, HomeLayout { Tier = 1, Extra = 0,1, Side = 110,079994, Left = 296,3999, Width = 2145,6, Columns = 4, CardWidth = 518, Gap = 24, CardTier = 1,04 }
-rn031-home-3840x2160-150-dark.png: composed home 3840×2042 px (maximized 3840×2160), home 3840×2042 px = 2560×1361 logical at 150 %, HomeLayout { Tier = 1, Extra = 0,6, Side = 102,399994, Left = 102,400024, Width = 2343,8667, Columns = 4, CardWidth = 567, Gap = 24, CardTier = 1,24 }
-rn031-home-3840x2160-150-light.png: composed home 3840×2042 px (maximized 3840×2160), home 3840×2042 px = 2560×1361 logical at 150 %, HomeLayout { Tier = 1, Extra = 0,6, Side = 102,399994, Left = 102,400024, Width = 2343,8667, Columns = 4, CardWidth = 567, Gap = 24, CardTier = 1,24 }
-rn031-home-3840x2160-200-dark.png: composed home 3840×2002 px (maximized 3840×2160), home 3840×2002 px = 1920×1001 logical at 200 %, HomeLayout { Tier = 1, Extra = 0, Side = 76,799995, Left = 76,799995, Width = 1757,9, Columns = 4, CardWidth = 421, Gap = 24, CardTier = 1 }
-rn031-home-3840x2160-200-light.png: composed home 3840×2002 px (maximized 3840×2160), home 3840×2002 px = 1920×1001 logical at 200 %, HomeLayout { Tier = 1, Extra = 0, Side = 76,799995, Left = 76,799995, Width = 1757,9, Columns = 4, CardWidth = 421, Gap = 24, CardTier = 1 }
+Synthetic test data: Calendar notes and the backup state are synthetic (HomeSources.Synthetic).
+rn031-classic-grid-840x600-dark.png: real window 840×600 px, home 807×475 px at 96 DPI
+rn031-classic-grid-1280x720-dark.png: real window 1280×720 px, home 1247×595 px at 96 DPI
+rn031-classic-grid-1920x1080-dark.png: real window 1920×1080 px, home 1904×955 px at 96 DPI
+rn031-classic-grid-2560x1440-dark.png: real window 2560×1440 px, home 2544×1315 px at 96 DPI
+rn031-classic-grid-tabs-dark.png: real window 1920×1080 px with three open tabs
+rn031-dashboard-workspace-840x600-dark.png: real window 840×600 px, home 807×475 px at 96 DPI
+rn031-dashboard-workspace-1280x720-dark.png: real window 1280×720 px, home 1247×595 px at 96 DPI
+rn031-dashboard-workspace-1920x1080-dark.png: real window 1920×1080 px, home 1904×955 px at 96 DPI
+rn031-dashboard-workspace-2560x1440-dark.png: real window 2560×1440 px, home 2544×1315 px at 96 DPI
+rn031-dashboard-workspace-tabs-dark.png: real window 1920×1080 px with three open tabs
+rn031-application-dock-840x600-dark.png: real window 840×600 px, home 807×475 px at 96 DPI
+rn031-application-dock-1280x720-dark.png: real window 1280×720 px, home 1247×595 px at 96 DPI
+rn031-application-dock-1920x1080-dark.png: real window 1920×1080 px, home 1904×955 px at 96 DPI
+rn031-application-dock-2560x1440-dark.png: real window 2560×1440 px, home 2544×1315 px at 96 DPI
+rn031-application-dock-tabs-dark.png: real window 1920×1080 px with three open tabs
+rn031-editorial-workspace-840x600-dark.png: real window 840×600 px, home 807×475 px at 96 DPI
+rn031-editorial-workspace-1280x720-dark.png: real window 1280×720 px, home 1247×595 px at 96 DPI
+rn031-editorial-workspace-1920x1080-dark.png: real window 1920×1080 px, home 1887×955 px at 96 DPI
+rn031-editorial-workspace-2560x1440-dark.png: real window 2560×1440 px, home 2544×1315 px at 96 DPI
+rn031-editorial-workspace-tabs-dark.png: real window 1920×1080 px with three open tabs
+rn031-settings-home-layout-dark.png: real window 1280×860 px, Settings → Vzhled → Domovská obrazovka
+rn031-classic-grid-840x600-light.png: real window 840×600 px, home 807×475 px at 96 DPI
+rn031-classic-grid-1280x720-light.png: real window 1280×720 px, home 1247×595 px at 96 DPI
+rn031-classic-grid-1920x1080-light.png: real window 1920×1080 px, home 1904×955 px at 96 DPI
+rn031-classic-grid-2560x1440-light.png: real window 2560×1440 px, home 2544×1315 px at 96 DPI
+rn031-classic-grid-tabs-light.png: real window 1920×1080 px with three open tabs
+rn031-dashboard-workspace-840x600-light.png: real window 840×600 px, home 807×475 px at 96 DPI
+rn031-dashboard-workspace-1280x720-light.png: real window 1280×720 px, home 1247×595 px at 96 DPI
+rn031-dashboard-workspace-1920x1080-light.png: real window 1920×1080 px, home 1904×955 px at 96 DPI
+rn031-dashboard-workspace-2560x1440-light.png: real window 2560×1440 px, home 2544×1315 px at 96 DPI
+rn031-dashboard-workspace-tabs-light.png: real window 1920×1080 px with three open tabs
+rn031-application-dock-840x600-light.png: real window 840×600 px, home 807×475 px at 96 DPI
+rn031-application-dock-1280x720-light.png: real window 1280×720 px, home 1247×595 px at 96 DPI
+rn031-application-dock-1920x1080-light.png: real window 1920×1080 px, home 1904×955 px at 96 DPI
+rn031-application-dock-2560x1440-light.png: real window 2560×1440 px, home 2544×1315 px at 96 DPI
+rn031-application-dock-tabs-light.png: real window 1920×1080 px with three open tabs
+rn031-editorial-workspace-840x600-light.png: real window 840×600 px, home 807×475 px at 96 DPI
+rn031-editorial-workspace-1280x720-light.png: real window 1280×720 px, home 1247×595 px at 96 DPI
+rn031-editorial-workspace-1920x1080-light.png: real window 1920×1080 px, home 1887×955 px at 96 DPI
+rn031-editorial-workspace-2560x1440-light.png: real window 2560×1440 px, home 2544×1315 px at 96 DPI
+rn031-editorial-workspace-tabs-light.png: real window 1920×1080 px with three open tabs
+rn031-settings-home-layout-light.png: real window 1280×860 px, Settings → Vzhled → Domovská obrazovka
+rn031-classic-grid-home-3440x1440-dark.png: composed home area 3440×1275 px of a maximized 3440×1440 window = 3440×1275 logical at 100 %
+rn031-classic-grid-home-3840x2160-dark.png: composed home area 3840×1995 px of a maximized 3840×2160 window = 3840×1995 logical at 100 %
+rn031-classic-grid-home-2560x1440-150-dark.png: composed home area 2560×1192 px of a maximized 2560×1440 window = 1695×795 logical at 150 %
+rn031-classic-grid-home-3840x2160-200-dark.png: composed home area 3840×1830 px of a maximized 3840×2160 window = 1920×915 logical at 200 %
+rn031-dashboard-workspace-home-3440x1440-dark.png: composed home area 3440×1275 px of a maximized 3440×1440 window = 3440×1275 logical at 100 %
+rn031-dashboard-workspace-home-3840x2160-dark.png: composed home area 3840×1995 px of a maximized 3840×2160 window = 3840×1995 logical at 100 %
+rn031-dashboard-workspace-home-2560x1440-150-dark.png: composed home area 2560×1192 px of a maximized 2560×1440 window = 1695×795 logical at 150 %
+rn031-dashboard-workspace-home-3840x2160-200-dark.png: composed home area 3840×1830 px of a maximized 3840×2160 window = 1920×915 logical at 200 %
+rn031-application-dock-home-3440x1440-dark.png: composed home area 3440×1275 px of a maximized 3440×1440 window = 3440×1275 logical at 100 %
+rn031-application-dock-home-3840x2160-dark.png: composed home area 3840×1995 px of a maximized 3840×2160 window = 3840×1995 logical at 100 %
+rn031-application-dock-home-2560x1440-150-dark.png: composed home area 2560×1192 px of a maximized 2560×1440 window = 1707×795 logical at 150 %
+rn031-application-dock-home-3840x2160-200-dark.png: composed home area 3840×1830 px of a maximized 3840×2160 window = 1920×915 logical at 200 %
+rn031-editorial-workspace-home-3440x1440-dark.png: composed home area 3440×1275 px of a maximized 3440×1440 window = 3440×1275 logical at 100 %
+rn031-editorial-workspace-home-3840x2160-dark.png: composed home area 3840×1995 px of a maximized 3840×2160 window = 3840×1995 logical at 100 %
+rn031-editorial-workspace-home-2560x1440-150-dark.png: composed home area 2560×1192 px of a maximized 2560×1440 window = 1695×795 logical at 150 %
+rn031-editorial-workspace-home-3840x2160-200-dark.png: composed home area 3840×1830 px of a maximized 3840×2160 window = 1912×915 logical at 200 %
+rn031-classic-grid-home-3440x1440-light.png: composed home area 3440×1275 px of a maximized 3440×1440 window = 3440×1275 logical at 100 %
+rn031-classic-grid-home-3840x2160-light.png: composed home area 3840×1995 px of a maximized 3840×2160 window = 3840×1995 logical at 100 %
+rn031-classic-grid-home-2560x1440-150-light.png: composed home area 2560×1192 px of a maximized 2560×1440 window = 1695×795 logical at 150 %
+rn031-classic-grid-home-3840x2160-200-light.png: composed home area 3840×1830 px of a maximized 3840×2160 window = 1920×915 logical at 200 %
+rn031-dashboard-workspace-home-3440x1440-light.png: composed home area 3440×1275 px of a maximized 3440×1440 window = 3440×1275 logical at 100 %
+rn031-dashboard-workspace-home-3840x2160-light.png: composed home area 3840×1995 px of a maximized 3840×2160 window = 3840×1995 logical at 100 %
+rn031-dashboard-workspace-home-2560x1440-150-light.png: composed home area 2560×1192 px of a maximized 2560×1440 window = 1695×795 logical at 150 %
+rn031-dashboard-workspace-home-3840x2160-200-light.png: composed home area 3840×1830 px of a maximized 3840×2160 window = 1920×915 logical at 200 %
+rn031-application-dock-home-3440x1440-light.png: composed home area 3440×1275 px of a maximized 3440×1440 window = 3440×1275 logical at 100 %
+rn031-application-dock-home-3840x2160-light.png: composed home area 3840×1995 px of a maximized 3840×2160 window = 3840×1995 logical at 100 %
+rn031-application-dock-home-2560x1440-150-light.png: composed home area 2560×1192 px of a maximized 2560×1440 window = 1707×795 logical at 150 %
+rn031-application-dock-home-3840x2160-200-light.png: composed home area 3840×1830 px of a maximized 3840×2160 window = 1920×915 logical at 200 %
+rn031-editorial-workspace-home-3440x1440-light.png: composed home area 3440×1275 px of a maximized 3440×1440 window = 3440×1275 logical at 100 %
+rn031-editorial-workspace-home-3840x2160-light.png: composed home area 3840×1995 px of a maximized 3840×2160 window = 3840×1995 logical at 100 %
+rn031-editorial-workspace-home-2560x1440-150-light.png: composed home area 2560×1192 px of a maximized 2560×1440 window = 1695×795 logical at 150 %
+rn031-editorial-workspace-home-3840x2160-200-light.png: composed home area 3840×1830 px of a maximized 3840×2160 window = 1912×915 logical at 200 %
+rn031-classic-grid-home-holiday-17-11-dark.png: composed home area 1920×915 px of a maximized 1920×1080 window = 1903×915 logical at 100 %
+rn031-dashboard-workspace-home-holiday-17-11-dark.png: composed home area 1920×915 px of a maximized 1920×1080 window = 1920×915 logical at 100 %
+rn031-application-dock-home-holiday-17-11-dark.png: composed home area 1920×915 px of a maximized 1920×1080 window = 1920×915 logical at 100 %
+rn031-editorial-workspace-home-holiday-17-11-dark.png: composed home area 1920×915 px of a maximized 1920×1080 window = 1903×915 logical at 100 %

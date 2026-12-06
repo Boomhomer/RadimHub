@@ -16,7 +16,7 @@ architektura, funkčnost a kompatibilita uživatelských dat.
 | RN-02 | Modernizace headeru a navigace | Implementováno (`aac7ca4`, předání `33a73c9`) |
 | RN-02.1 | Dynamické záložky otevřených modulů | Implementováno 6. 12. 2026 |
 | RN-03 | Modernizace domovské obrazovky včetně velkých aktuálních hodin a data (Command Center) | Implementováno 6. 12. 2026 |
-| RN-03.1 | Adaptivní domovská obrazovka (využití plochy, adaptivní hodiny a karty) | Implementováno 6. 12. 2026, čeká na vizuální převzetí |
+| RN-03.1 | Adaptive Workspace & Dashboard: čtyři režimy Domů, dashboard, hodiny vpravo dole, volba v Nastavení (rozšířené zadání; základ adaptivního rozložení `be4eb6c`) | Implementováno 6. 12. 2026, čeká na vizuální převzetí |
 | RN-04 | Kvalifikace, dokumentace a finální sestavení | Neschváleno k zahájení |
 
 Po dokončení RN-01 se práce zastaví a předloží se výsledky. Další blok se nezahajuje automaticky.
@@ -223,40 +223,132 @@ artworky, header a záložky RN-02.1 zůstávají.
     (verzování včetně Contracts a Core v RN-04), bez merge do `main`. Po RN-03 zastavit, předložit výsledky
     a doporučení pro RN-04; kvalifikace a vydání nepokračují automaticky.
 
-### Zadání RN-03.1 – adaptivní domovská obrazovka (schváleno 6. 12. 2026)
+### Zadání RN-03.1 – Adaptive Workspace & Dashboard (schváleno 6. 12. 2026)
 
-Navazuje na `27fb9aa`. Uživatelské ověření ukázalo, že při maximalizovaném okně zůstává obsah v úzkém středovém
-sloupci a velká část plochy je nevyužitá. Cílem je skutečně adaptivní desktopové rozložení se zachovanou identitou.
+Nahrazuje předchozí zadání RN-03.1 „Adaptive Home Layout“. Jeho implementace (`be4eb6c`: adaptivní pravidla
+`LayoutFor`, oprava P3-01, plný název 17. 11.) je kompatibilní a slouží jako základ (RN-03.1A/B). Cílem je moderní,
+elegantní a adaptivní desktopové pracovní prostředí, které kombinuje přístup k modulům s užitečnými informacemi
+dashboardu: pohodlí uživatele, efektivní využití plochy, uživatelská volba rozložení, konzistentní identita, sdílená
+architektura, nízká spotřeba prostředků, zachovaná bezpečnost a stabilita.
 
-1. **Prostor.** Zrušit pevné omezení `MaxWidth = 1160` a nahradit ho rozložením podle skutečné plochy okna: boční
-   okraje orientačně 3–5 % šířky s minimem a maximem, využití maximalizovaného okna, ohled na poměr stran a DPI.
-   Prvky se nezvětšují mechanicky jedním koeficientem, hierarchie zůstává. Na ultrawide se obsah nadměrně neroztahuje.
-2. **Úvod a hodiny.** Úvod vlevo, hodiny vpravo; větší nadpis na větší ploše; hodiny adaptivně asi 64–100 logických px
-   (před DPI), přiměřeně větší datum a kalendářní řádek. Formát `HH:mm`, časová logika a životní cyklus timeru beze
-   změny; kompaktní nebo svislé rozložení při nedostatku místa. Ověřit nález review RN-03 P3-01 (delší datum nebo
-   jmeniny po půlnoci mohou vyžadovat přepočet rozložení hodin). Bez ořezu a překryvu; běžná změna minuty nesmí
-   přepočítávat celé rozložení.
-3. **Karty.** Adaptivní velikost karet a artworků v přiměřeném rozsahu se zachovaným poměrem stran; přizpůsobit názvy,
-   popisy, verze a šipky. Pro čtyři moduly preferovat jeden řádek; počet sloupců podle šířky, počtu modulů a mezí
-   rozměrů karet; připravit na více modulů; menší okna kompaktně se zalamováním; žádné přerostlé dlaždice. Artworky,
-   barvy, texty a funkce beze změny, nové artworky nevznikají.
-4. **Připravujeme.** Scribe, Singularity, AddressBook a Mastermind zůstávají, rozložení navazuje na karty; méně
-   výrazné, kompaktní, neinteraktivní; automatické nahrazení registrovaným modulem zůstává.
-5. **Kalendářní údaje.** V `CzechCalendar` název 17. listopadu „Den boje za svobodu a demokracii a Mezinárodní den
-   studentstva“; aktualizovat testy a ověřit zobrazení delšího názvu v Calendaru. Výpočet svátků a jmeniny beze změny.
-6. **Zachování.** Vše z RN-01 až RN-03 (logo, identita, dynamické záložky, ochrana neuložené práce a úloh, bezpečné
-   zavírání, faulted moduly, pojistky obnovy, sdílení kalendářních dat, offline, motivy, vysoký kontrast, klávesnice).
-   Architektura navigace, životního cyklu modulů a úložišť beze změny.
-7. **Hranice.** Žádné nové funkce Command Centeru (rychlé akce, oblíbené, naposledy použité, události, stav feedů,
-   přehledy úloh, přizpůsobení rozložení, paleta, oznámení). Bez RH-068 a bez řešení R2 v Pathfinderu (RN-04).
-8. **Testy a důkazy.** Rozsah podle AGENTS.md: zmenšování a zvětšování, maximalizace, široké a ultrawide plochy,
-   minimum, velikost karet a artworků, čitelnost, bez vodorovného a s funkčním svislým posuvníkem, více modulů,
-   půlnoc, navigace a záložky, oba motivy a DPI, úplný název 17. 11. Snímky nejméně 840 × 600, 1280 × 720,
-   1920 × 1080, 2560 × 1440, 3440 × 1440 a 3840 × 2160 s rozlišením fyzické a logické plochy, oba motivy,
-   relevantní měřítka, jen aplikace. Hlavním kritériem je skutečné vizuální využití plochy.
-9. **Dokončení.** Tento dokument a roadmapa, pravidla adaptivního rozložení, důkazy s prefixem `rn031-`, výsledky
-   testů a omezení, `artifacts/current`, commit a push (schváleno). Verze beze změny, bez merge do `main`; po RN-03.1
-   zastavit a předložit k vizuálnímu převzetí, RN-04 nezahajovat.
+1. **Čtyři volitelné režimy Domů.** Classic Grid (výchozí), Dashboard Workspace, Application Dock, Editorial Workspace.
+   Všechny používají stejnou autoritativní vrstvu dat (moduly, názvy, popisy, verze, artworky, placeholdery, hodiny
+   a kalendářní data, data dashboardu, navigační akce, motivy, přístupnost, bezpečnostní mechanismy) a existující
+   navigaci. Liší se prezentací a uspořádáním, ne vlastní logikou. Žádné čtyři časovače hodin ani čtyři mechanismy
+   načítání stejných dat; žádná druhá infrastruktura nastavení, navigace nebo životního cyklu modulů.
+2. **Vizuální směr.** Profesionální desktopové prostředí pro Windows: čisté linie, moderní typografie, decentní akcenty,
+   negativní prostor, přirozená hierarchie, jemné oddělovače, konzistentní odstupy, dostatečná informační hustota. Bez
+   mobilního vzhledu, nadbytku rámečků, přehnaného zaoblení, obřích dlaždic, neonu, zbytečných gradientů a umělého
+   zaplňování. Režimy musí být skutečně vizuálně odlišné. Logo a artworky modulů zůstávají.
+3. **Hodiny v pravém dolním rohu** ve všech režimech: `HH:mm`, české datum s dnem, ISO týden, jmeniny a název státního
+   nebo jiného svátku (oba údaje současně, dlouhý název smí mít vlastní řádek). Orientačně čas 80–110, datum 18–24,
+   doplňky 14–18 logických px; lehký řez pro čas. Zarovnání doprava, konzistentní odstupy od okraje a stavové lišty,
+   bez překryvu obsahu a stavové lišty, bez dekorativní karty; součást adaptivního rozložení, ne překryvný panel. Při
+   nedostatku místa smí hodiny následovat za obsahem. Zachovat `HubClock` a `TimeProvider`, běh jen na viditelném Domů
+   v neminimalizovaném okně, žádné duplicitní časovače při přepnutí režimu, obnovení po návratu na Domů, změna času,
+   pásma, půlnoc a probuzení; běžná minuta nepřepočítá rozložení, změna data, jmenin nebo svátku podle potřeby ano
+   (P3-01).
+4. **Classic Grid.** Výchozí pro nové i stávající uživatele: úvod nahoře, adaptivní mřížka funkčních modulů (artwork,
+   název, popis, verze, barevná identita, indikace otevření), méně výrazná sekce Připravujeme, hodiny vpravo dole. Bez
+   `MaxWidth = 1160`; adaptivní šířka, výška, artworky, typografie, mezery a sloupce; čtyři moduly v jedné řadě, pokud to
+   jde; zalamování pro více modulů; žádné přerostlé dlaždice. Nemusí zobrazovat panely dashboardu.
+5. **Dashboard Workspace.** Vlevo svislý aplikační panel (vodorovné položky s ikonou nebo zmenšeným artworkem, názvem,
+   popisem, akcentem a indikací otevření; Připravujeme pod nimi); je součástí Domů, ne trvalou navigací v modulech.
+   Vpravo dominantní dashboard s otevřenými sekcemi, jemnými oddělovači a kompaktními řádky (stav aplikace, úlohy,
+   kalendář, stav XML feedů, zálohování, další schválené informace); hodiny vpravo dole. Při malé šířce kompaktní
+   uspořádání.
+6. **Application Dock.** Dominantní dashboard s větší typografií a otevřeným prostorem (ne mřížka karet) a kompaktní
+   vodorovný pás aplikací vlevo nebo uprostřed dole (ikona nebo zmenšený artwork, název, akcent, tooltip s popisem
+   a verzí). Placeholdery oddělené a neinteraktivní. Dock zvládá více modulů, klávesnici, otevře všechny moduly,
+   přizpůsobí se oknu, názvy zůstávají čitelné; místo pro hodiny vpravo dole, jinak víceřádkové rozložení bez
+   překryvu. Žádná kopie macOS docku se zvětšováním.
+7. **Editorial Workspace.** Maximálně minimalistický, typografický: výrazný nadpis, otevřený prostor, minimum karet,
+   tenké oddělovače, jemné akcenty. Aplikace jako elegantní seznam (název, popis, decentní glyf nebo akcent, verze,
+   šipka); identita existujícími prostředky, bez nových ikon. Přehled v otevřených typografických sekcích. Dva sloupce
+   (aplikace vlevo, přehled vpravo), hodiny vpravo dole. Nejméně závislý na kartách a dlaždicích.
+8. **Sdílená infrastruktura dashboardu** se skutečnými daty z existujících služeb; režimy sdílejí data. Stav aplikace
+   (stav Shellu, počet modulů, otevřené moduly, úlohy, chyby úloh) bez druhé evidence `TaskService`. Úlohy (počet,
+   probíhající úloha, průběh, poslední stav nebo chyba) s přechodem do existujícího přehledu úloh. Calendar (dnešní
+   a nejbližší poznámky, omezený počet) přes existující bezpečné čtení bez otevření kontextu modulu a bez záložky.
+   Synapse (počet feedů, poslední stav aktualizací, chyby) jen přes existující bezpečné rozhraní, bez otevření
+   katalogu, velkých feedů, síťových požadavků a aktualizací. Pathfinder (oblíbené odkazy) jen pokud lze číst bez
+   inicializace kontextu; `links.json` beze změny, bez RH-068. Zálohování (stav automatického zálohování, poslední
+   ověřená záloha, chyba) bez druhého plánovače a bez spouštění záloh. Žádná fiktivní data; rozlišit prázdný stav,
+   načítání, nedostupný zdroj, chybu a neaktuální data. Co nejde bezpečně získat, se vynechá a zdokumentuje s návrhem
+   budoucí integrace. Zásadní změny enginů nejsou součástí RN-03.1.
+9. **Výkon.** Události a snapshoty místo agresivního pollingu, žádná inicializace nespuštěných modulů, čtení mimo UI
+   vlákno, aktualizace jen zobrazených údajů, zastavení při skrytí Domů a omezení při minimalizaci, žádné duplicitní
+   odběry při změně režimu, uvolňování prostředků, respektování bran zápisu, zámků a životního cyklu služeb; bezpečné
+   chování při záloze, obnově, ukončení a nedostupnosti dat; pravidla RH-050 a RN-02.1 beze změny.
+10. **Nastavení.** Volba v existujícím Nastavení Shellu (Vzhled › Domovská obrazovka): čtyři režimy s názvem, českým
+    popisem, malým náhledem a jednoznačnou indikací výběru; náhledy skutečně ukazují rozdíly, bez živých instancí Domů.
+    Bez restartu, podle existujícího mechanismu aplikování; zachovat pravidla ukládání a konceptů; přepnutí nezavře
+    záložky, neukončí úlohy a neztratí práci modulů.
+11. **Persistence.** Součást nastavení Shellu se stabilním technickým ID (`classic-grid`, `dashboard-workspace`,
+    `application-dock`, `editorial-workspace`), výchozí Classic Grid, kompatibilita se staršími soubory, bezpečný
+    výchozí režim u chybějícího nebo neznámého ID, zachování ostatních nastavení, zálohování a obnova podle RH-050,
+    ochrana při selhání uložení. Bez samostatného souboru a bez nekompatibilní migrace; změnu schématu nebo kontraktu
+    nejprve posoudit a zdůvodnit.
+12. **Adaptivita** všech režimů: šířka, výška, DPI, poměr stran, počet modulů, délka českých textů, hodiny, sekce
+    dashboardu; okraje 3–5 % šířky s mezemi; žádné mechanické zvětšování; ultrawide bez roztažení; zalamování,
+    kompaktní varianty, přeskládání sloupců a svislé posouvání; bez vodorovného posouvání; header a stavová lišta beze
+    změny.
+13. **Kalendářní údaje.** Název 17. 11. v `CzechCalendar` (hotovo v `be4eb6c`), ověřit i v domovských hodinách. Bez
+    změny výpočtu svátků a jmenin a bez duplicitních dat.
+14. **Budoucí moduly.** Scribe, Singularity, AddressBook a Mastermind v každém režimu: neinteraktivní, odlišené, mimo
+    Tab, bez záložky, automatické nahrazení registrovaným modulem. Disk Explorer nepřidávat.
+15. **Záložky RN-02.1** beze změny: jednotné otevírání (nová záložka nebo aktivace existující, bez duplicit, návrat na
+    Domů zachová moduly), zavírání, D&D, kontextové nabídky, přetečení, zkratky, ochrany práce a úloh, souběžné
+    zavírání, faulted stav, zákaz znovuotevření a pojistka obnovy.
+16. **Motivy a přístupnost** ve všech režimech: světlý, tmavý, vysoký kontrast, změna za běhu, DPI, klávesnice, viditelný
+    fokus, přístupné názvy, stavy hover, pressed a disabled; uvolňování bitmap, písem, časovačů a událostí; přepínání
+    bez úniků a hromadění skrytých prvků.
+17. **Hranice.** Bez D&D widgetů, změny velikosti widgetů, vlastních widgetů, editoru dashboardu, RH-017, RH-012,
+    RH-011, připomínek, nových modulů, RH-068, obnovy záložek po restartu, nesouvisejícího refaktoringu a R2.
+18. **Organizace.** Interní bloky RN-03.1A Foundation, B Classic Grid, C Dashboard Data, D Dashboard Workspace,
+    E Application Dock, F Editorial Workspace, G Settings Integration, H Integration & Qualification; bez samostatného
+    schvalování bloků, pokud nenastane zásadní konflikt, riziko pro data nebo potřeba rozšíření rozsahu. Logicky
+    oddělené commity.
+19. **Testy** podle AGENTS.md: všechny režimy a jejich odlišnost, přepínání bez restartu, uložení a načtení, starší
+    nastavení, neznámý režim, záloha a obnova volby, záložky, rozpracovaná práce, faulted moduly, skutečná data
+    dashboardu, prázdné a nedostupné stavy, běžící úlohy, žádná nechtěná inicializace modulů, změna data, jmenin
+    a svátku, umístění hodin, půlnoc, časovač, motivy, DPI, klávesnice, více modulů, opakované přepínání, úniky.
+20. **Vizuální akceptace.** Skutečné snímky všech režimů ve světlém i tmavém motivu; 840 × 600, 1280 × 720,
+    1920 × 1080, 2560 × 1440, 3440 × 1440, 3840 × 2160 s rozlišením fyzické a logické plochy, kombinace podle rizika.
+    Nejméně: každý režim v běžném, minimálním a velkém maximalizovaném okně, ultrawide, 150 % a 200 %, Nastavení
+    s výběrem, Domů se záložkami, hodiny s dlouhým svátkem. Jen aplikace; testovací data smí být syntetická
+    a označená, produkce nesmí obsahovat fiktivní údaje. Hlavní kritérium je elegantní, praktické a prostorově
+    efektivní prostředí.
+21. **Dokončení.** RADIMNEXUS, ROADMAP, ARCHITECTURE, SHELL_UI_UX a dokumentace nastavení, záloh a obnovy podle dopadu;
+    režimy, architektura dashboardu, zdroje dat, pravidla aktualizace a životního cyklu, dostupné a nedostupné
+    integrace; důkazy `rn031-`; testy, omezení a dluh; `artifacts/current`; commit a push do `feature/radimnexus`
+    (schváleno). Verze beze změny, bez merge do `main`; po celém RN-03.1 zastavit, předložit výsledky a vyžádat
+    vizuální převzetí; RN-04 nezahajovat.
+
+#### Interní plán RN-03.1 a závislosti
+
+| Blok | Obsah | Závisí na |
+| --- | --- | --- |
+| A Foundation | Model režimů a ID (`HomeLayoutKind`), pole `homeLayout` v nastavení a záloze Shellu, hodiny vpravo dole se svátkem, sdílené adaptivní míry | — |
+| B Classic Grid | Mřížka z `be4eb6c` s hodinami vpravo dole a Připravujeme vedle nich | A |
+| C Dashboard Data | `HomeDashboardData`: stav a úlohy ze snímku `MainForm.RefreshStatus`, Calendar přes `CalendarTransfer.Read`, zálohy přes `BackupScheduleStore` a evidenci automatických záloh; stavy dat | A |
+| D, E, F | Tři další režimy nad stejnými prvky (jedna sada položek modulů s různou prezentací, jeden dashboard, jedny hodiny) | A, C |
+| G Settings | Vzhled › Domovská obrazovka s náhledy, použití bez restartu, uložení a obnova | A |
+| H Qualification | Testy, snímky, dokumentace, sestavení | vše |
+
+#### Rozhodnutí o kompatibilitě nastavení (posouzení podle bodu 11)
+
+- `settings.json` zůstává ve schématu 1. Přibývá volitelný klíč `homeLayout` (stabilní ID). Zapisuje se jen pro jiný
+  než výchozí režim, takže soubor uživatele s Classic Grid je bajtově stejný jako dosud a přečte ho i starší sestavení.
+  Chybějící klíč znamená Classic Grid. Neznámé, ale formálně platné ID (například z novější verze) se při čtení
+  zachová a zobrazí se Classic Grid; uložení ho nezahodí, dokud uživatel režim nezmění. Formálně neplatná hodnota se
+  odmítne stejně jako jiné neplatné hodnoty schématu 1.
+- Payload zálohy Shellu zůstává ve verzi 1 s volitelným polem `homeLayout` (zapisuje se jen pro jiný než výchozí
+  režim). Zvýšení verze payloadu by podle `BackupFormat` znemožnilo obnovu nastavení Shellu ze všech dosavadních
+  záloh, proto se nepoužije. Obnova přenáší režim ve skupině Vzhled spolu s motivem.
+- Důsledek pro návrat ke staršímu sestavení: starší verze nezná `homeLayout`. Soubor nebo zálohu s jiným než
+  výchozím režimem odmítne jako nepodporovanou (zápis nastavení zablokuje s upozorněním, data nemění). Uživatel
+  s výchozím režimem dopad nemá.
 
 ## Rozhodnutí uživatele během RN-01
 
@@ -570,7 +662,9 @@ neukládá a po restartu se záložky neobnovují), `TaskService` (nové funkce 
 Modulové API (`ModuleApi.Version` 1), `ModuleHost`, `TaskService`, navigace a záložky RN-02.1, úložiště, schémata,
 profily, zálohy a obnova, technická identita a čísla verzí.
 
-## Implementace RN-03.1
+## Implementace RN-03.1 – adaptivní základ (`be4eb6c`)
+
+První zadání RN-03.1. Hodiny vedle úvodu (64–100 px) a Připravujeme pod mřížkou nahradilo rozšířené zadání níže.
 
 ### Pravidla adaptivního rozložení
 
@@ -662,6 +756,105 @@ se nezměnily. Hlavička dne v Calendaru název zalomí na tři řádky a jmenin
 
 Navigace, záložky, ochrany zavírání, evidence selhaných modulů a pojistky obnovy, životní cyklus modulů, úložiště,
 sdílená data kalendáře, offline provoz, motivy a vysoký kontrast, klávesové ovládání a čísla verzí.
+
+## Implementace RN-03.1 – Adaptive Workspace & Dashboard
+
+Staví na adaptivním základu výše (`LayoutFor`, stupeň `t`, velká plocha `e`, okraje a strop pro ultrawide). Hodiny
+a sekce Připravujeme v Classic Grid se oproti základu přesunuly (viz Hodiny).
+
+### Architektura
+
+- **Jedna sada prvků.** `HubHome` vlastní úvod (eyebrow, titulek, podtitulek), jedny hodiny `HubClock`, jednu
+  `ModuleCard` na modul, jednu `PlannedModuleCard` na placeholder, jeden `HomeDashboard` nad jedním
+  `HomeDashboardData` a jeden `ToolTip`. Vlastnost `HubHome.Mode` (`HomeLayoutKind`) mění jen prezentaci prvků
+  (`CardPresentation` Card, Row, Dock, Line; `OverviewPresentation` Panel, Hero, Editorial), texty úvodu a jejich
+  umístění. Přepnutí nic nevytváří, neodebírá, nepřihlašuje ani neuvolňuje. Test ověřuje stejné instance prvků po
+  100 přepnutích a GDI/USER bez nárůstu.
+- **Katalog režimů.** `HomeLayouts` (Core) drží stabilní ID, `Resolve` (neznámé nebo chybějící ID → Classic Grid)
+  a `Stored` (výchozí režim se nezapisuje). `HomeLayoutCatalog` (Shell) k nim přidává název a český popis; z něj čte
+  Shell i Nastavení.
+- **Navigace a životní cyklus beze změny.** Položky ve všech režimech volají stejné `MainForm.OpenModule` jako dříve
+  (nová záložka nebo aktivace existující). Placeholdery nejsou nikde interaktivní ani v pořadí Tab.
+
+### Režimy
+
+| Režim | Úvod | Aplikace | Přehled | Malá plocha |
+| --- | --- | --- | --- | --- |
+| Classic Grid (výchozí) | „Váš pracovní prostor“ | adaptivní mřížka karet z RN-03.1 základu | žádný, nic nečte (bod 4) | Připravujeme přes celou šířku, hodiny pod nimi |
+| Dashboard Workspace | „Pracovní přehled“ | svislý panel vlevo s vlastní plochou (`Chrome`) a svislou linkou: řádky se zmenšenou kresbou, názvem, popisem a šipkou, pod nimi Připravujeme s čárkovaným rámečkem glyfu; šířka `0,26 × š` v mezích 300 až `360 + 60t + 160e` px | otevřené sekce ve dvou sloupcích s jemnými linkami, šířka nejvýše `1800 + 900e` px | pod 1000 logických px řádky ve 2/1 sloupcích nad přehledem |
+| Application Dock | „Přehled dne“ | vodorovný pás vlevo dole: dlaždice s glyfem a názvem, aktivní linka u otevřeného modulu, tooltip s popisem a verzí; Připravujeme oddělené mezerou a čárkovaným obrysem | dominantní, až čtyři sloupce se svislými linkami, větší lehké písmo | dock se zalomí do více řad; pod 320 px zbývajícího místa hodiny pod dockem |
+| Editorial Workspace | „Váš pracovní prostor“ v lehkém řezu `36 + 20t + 6e` pt | typografický seznam vlevo (42 % rámce): glyf, název, popis, verze, šipka, tenké linky; Připravujeme stejně tlumeně | vpravo od úrovně seznamu, od 860 px ve dvou sloupcích | pod 1000 px jeden sloupec |
+
+Dock, Editorial a přehled používají rámec z `LayoutFor` (strop `min(3000, max(1200, 2 × výška))` pro Dock, 2600 px
+pro Editorial). Na velké ploše (`e > 0`) rostou položky i přehled se stupněm `t + 0,4e` jako karty Classic Grid.
+
+### Hodiny
+
+- Ve všech režimech vpravo dole: pravý okraj obsahu, spodní okraj `24 + 12t` px nad stavovou lištou. Když je obsah nad
+  hodinami delší než okno, hodiny následují za ním (svislý posun), nikdy přes něj. Bez dekorativní karty.
+- Velikosti `80 + 30t` (čas, lehký řez), `18 + 6t` (datum) a `14 + 4t` (týden a jmeniny) logických px, tedy 80–110,
+  18–24 a 14–18 px. Zmenšení pod 80 px ze základu (64 px) zrušeno.
+- Když se hodiny pod obsahem nevejdou do výšky okna (např. dvouřádkový svátek na 1920 × 1080), stupeň hodin se
+  snižuje po 0,25 až k 80 / 18 / 14 px; teprve potom hodiny následují za obsahem.
+- Název svátku (`CzechCalendar.HolidayName`) má vlastní řádek pod jmeninami, zalamuje se a je v přístupném názvu.
+  Šířku hodin neurčuje (dlouhý název 17. 11. se zalomí), výšku ano.
+- P3-01: `ContentSizeChanged` vyvolá přeskládání jen při změně šířky nebo výšky řádků, běžná minuta nikdy. Nová
+  událost `DayChanged` obnoví přehled pro nový den. Časovač, plánování na minutu a systémové události se nezměnily.
+
+### Přehled – zdroje dat a pravidla aktualizace
+
+| Sekce | Zdroj | Aktualizace |
+| --- | --- | --- |
+| Stav aplikace | snímek, který `MainForm.RefreshStatus` už skládá pro stavovou lištu: stav, počet modulů, otevřené záložky (`HubHeader.TabOrder`), moduly s chybou uvolnění (`ModuleHost.FaultedModules`) | stávající časovač stavové lišty (150 ms); `HomeDashboardData.SetShell` propustí jen skutečnou změnu |
+| Úlohy | `TaskService.Snapshot` ze stejného snímku: počet běžících, první úloha a průběh, poslední chyba; odkaz „Přehled úloh“ otevře stávající dialog stavové lišty | dtto, bez druhého časovače a dotazu |
+| Calendar | `CalendarTransfer.Read` nad složkou Calendaru (stejné čisté čtení jako záloha: kontrola místního úložiště, žádná složka ani zámek se nevytváří), `CalendarQueries.Upcoming` na 14 dní, nejvýše 5 poznámek a počet dalších; odkaz „Otevřít Calendar“ běžnou navigací | při zobrazení a při novém dni |
+| Zálohování | `BackupScheduleStore.Load()` (zapnutí, interval), nové `AutomaticBackups.LastSuccess()` (čte `automatic-state.json`, nic nevytváří), upozornění `ShellBackupScheduler.Notice` | při zobrazení a při události `ShellBackupScheduler.Changed` |
+
+- Čte se jen při viditelném Domů v režimu s přehledem a neminimalizovaném okně: přechod z Classic Grid, návrat
+  z modulu nebo Nastavení, obnovení okna, nový den, změna stavu plánovače. Přepnutí mezi dvěma režimy s přehledem
+  nečte. Classic Grid, skrytý Domů a minimalizované okno nečtou nic, ani při události plánovače.
+- Čtení běží mimo UI vlákno (`Task.Run`); probíhající čtení se nezdvojí, nejvýš na něj naváže jedno další. Po zavření
+  okna se pozdní výsledky zahodí. Zobrazení přehledu nespouští zálohu, síťový požadavek ani inicializaci modulu.
+- Stavy: načítání, připraveno, prázdné (nic v příštích 14 dnech), nedostupné (zdroj v hostiteli není, např. izolovaný
+  test), chyba (s českým vysvětlením; novější schéma Calendaru zvlášť) a neaktuální (čtení selhalo po úspěšném,
+  zůstanou poslední data s upozorněním). Syntetické zdroje testů jsou v sekci Stav aplikace viditelně označené.
+
+### Integrace, které nejsou bezpečně dostupné
+
+- **Synapse (počet feedů, poslední aktualizace, chyby):** údaje drží katalog SQLite modulu, ke kterému přistupuje jen
+  modul přes svůj worker, migraci a zámky. Čtecí rozhraní bez otevření katalogu neexistuje, proto sekce není.
+  Návrh: modul při každé změně zapíše malý souhrn (počet feedů, čas a výsledek poslední aktualizace) do vlastního
+  souboru nebo zveřejní kontrakt souhrnu, který Shell čte bez inicializace; samostatné zadání.
+- **Pathfinder (oblíbené odkazy):** `links.json` pojem oblíbených nemá a jeho schéma se měnit nesmí; sekce není.
+  Návrh: po migraci RH-068 doplnit do schématu příznak oblíbenosti a čtecí API.
+
+### Nastavení a persistence
+
+- Vzhled › Domovská obrazovka (`HomeLayoutPicker`): čtyři volby s náhledem kresleným kódem v barvách motivu (schéma,
+  ne živá instance Domů), názvem, popisem a indikátorem (kruh s tečkou a akcentní rámeček). Volby tvoří skupinu
+  přepínačů: Tab jen na vybranou volbu, šipky, Home, End, mezerník a myš; role RadioButton se stavem Checked.
+- Výběr nic nemění. „Použít rozložení“ zavolá `MainForm.ChangeSettingsLayout`: nastaví `HubHome.Mode` a uloží
+  nastavení Shellu stejně jako motiv. Záložky, moduly, koncepty a úlohy zůstávají. Řádek „Používáte: …“ ukazuje
+  použitý režim.
+- `settings.json` a payload zálohy Shellu viz Rozhodnutí o kompatibilitě. `MainForm` drží uložené ID, takže neznámé
+  ID novější verze přežije uložení jiných hodnot. Ve sloučení obnovy patří režim do skupiny Vzhled (rozdílný režim je
+  konflikt Vzhledu, převzetí převezme motiv i režim).
+
+### Přístupnost, motivy a prostředky
+
+- Pořadí Tab: moduly, potom odkazy přehledu; hodiny, placeholdery a popisky mimo. Fokus je viditelný ve všech
+  prezentacích, přehled má přístupný popis všech sekcí.
+- Světlý, tmavý a vysoký kontrast (systémové barvy) ve všech prezentacích; změna motivu nemění režim.
+- Písma popisků se vyměňují jen při změně velikosti nebo rodiny a staré se uvolní. Přehled nemá časovač ani odběr
+  kromě události svých dat; odběr plánovače se odpojí při ukončení.
+
+### Odchylky a omezení
+
+- Classic Grid nezobrazuje přehled (zadání to dovoluje), aby zůstal čistým spouštěčem a nic nečetl.
+- Popisek „Připravujeme“ v docku je jen nad první řadou; zalomené placeholdery pozná uživatel podle čárkovaného obrysu.
+- Snímky větší než obrazovka (3440 × 1440, 3840 × 2160) a měřítka 150 a 200 % kreslí jen plochu Domů přes
+  `DrawToBitmap` (header a stavová lišta se tak dřív kreslily prázdné). Rozměry plochy uvádí `rn031-sizes.txt`.
+- Na 4K při 100 % zůstává písmo malé vůči ploše, stejně jako v základu; běžné 4K měřítko 150–200 % je ověřené.
 
 ## Verzování
 
@@ -917,7 +1110,7 @@ Neproběhly sady modulů (Calendar, Restore, XML, Prism, Pathfinder `--settings-
 popisu nezměnil a texty popisů žádný z těchto testů nečte. `RadimHub.Kalendar.Tests` neproběhl: `CzechNameDays`
 ani `IsoWeek` se nezměnily, Shell je jen čte. Ruční kontrola: všechny snímky RN-03 prohlédnuté, viz níže.
 
-## Testy RN-03.1 (6. 12. 2026, nově naměřené)
+## Testy RN-03.1 – adaptivní základ (6. 12. 2026, nově naměřené)
 
 Debug build testovacích projektů: 0 chyb, 0 upozornění. Release build solution viz Stav předání.
 
@@ -951,6 +1144,53 @@ Pathfinderu ani `ItemCard` netýká; podle zadání se neřeší (RN-04).
 a měření `HubClock` v Shellu a jeden text v `CzechCalendar`. Proto proběhly všechny sady, které skládají `MainForm` nebo
 kreslí domovskou obrazovku, a testy Kalendáře. Sady XML, Prism, Restore a nastavení modulů změna nezasáhla.
 
+## Testy RN-03.1 – Adaptive Workspace & Dashboard (6. 12. 2026, nově naměřené)
+
+Release build solution (`dotnet build RadimHub.slnx -c Release`): 0 chyb, 0 upozornění.
+
+Nové testy (`tests/RadimHub.Tests/RadimNexusLayoutsTests.cs`, `ShellComponentTests.HomeLayout`, `RadimHub.Backup.Tests`):
+
+| Test | Ověřuje |
+| --- | --- |
+| `RN-03.1: layout catalog – …` | Čtyři stabilní ID, názvy a české popisy; chybějící, prázdné a neznámé ID → Classic Grid |
+| `RN-03.1: homeLayout in settings.json – …` | Výchozí režim se nezapisuje, ostatní i neznámé ID se zachovají, poškozená hodnota se odmítne, starý soubor bez pole se načte |
+| `RN-03.1: clock shows the holiday …` | Řádek svátku 17. 11. a dalších svátků, dny bez svátku, přístupný název |
+| `UI RN-03.1: four layouts at 100–200 % and all sizes – …` | Všechny režimy, 4 moduly v obou motivech a 9 modulů v tmavém, měřítka 100, 125, 150 a 200 %, plochy Domů 824 × 506 (minimální okno) až 3424 × 1271 a úzká 520 × 640: bez překryvu, ořezu a vodorovného posuvu, hodiny vpravo dole a dosažitelné, panel jen od 1000 px, stupeň hodin v mezích |
+| `UI RN-03.1: switching layouts reuses the same controls …` | 100 přepnutí: stejné instance prvků, hodiny dál běží s jedním odběrem, GDI/USER bez nárůstu, Classic Grid nečte, každý odchod z něj čte jednou; po zavření se hodiny zastaví a písma uvolní |
+| `UI RN-03.1: overview states – …` | Načítání, připraveno, prázdné, nedostupné, chyba, neaktuální; čte jen při zobrazení (Classic Grid, skrytý Domů a minimalizované okno nečtou), přepnutí mezi přehledy nečte, souběžná čtení se nezdvojí, pozdní výsledek po zavření se zahodí |
+| `UI RN-03.1: overview takes the Shell status snapshot …` | Stav aplikace a úlohy ze snímku stavové lišty, odkaz Přehled úloh a Otevřít Calendar, žádná inicializace modulu |
+| `UI RN-03.1: Settings choice – …` | Čtyři volby bez překryvu jako skupina přepínačů (jediná zarážka Tab, šipky s přetočením, End, stav Checked), výběr nic nepoužije, „Použít rozložení“ bez restartu, záložky a kontext modulů zachované, uložení, změna motivu režim nemění, výchozí režim se nezapisuje, načtení po restartu Shellu |
+| `UI RN-03.1: clock holds 80–110 / 18–24 / 14–18 px …` | Dlouhý název svátku 17. 11. ve všech režimech na minimálním okně a 1920 × 1080: vlastní řádek, vyšší hodiny, přístupný název; největší velikosti 110 / 24 / 18 px |
+| `UI RN-03.1: capture …` | Snímky `rn031-*` a `rn031-sizes.txt` |
+| `RN-03.1 Shell: the home layout travels in payload v1 …` | Režim v zálohovacím payloadu v1, obnova nahrazením, konflikt Vzhledu při sloučení, ponechání místního režimu, výchozí režim se neexportuje, staré payloady platné |
+| `RadimHub.Backup.Tests` `Scheduling` (rozšířený) | `AutomaticBackups.LastSuccess` je bez zálohy `null`, nic nevytváří a po zálohách vrátí čas poslední úspěšné |
+
+Upravené testy: `RadimNexusAdaptiveTests` (hodiny 80–110 px místo 64–100, kontrola stupně hodin, snímky přesunuty do nového
+testu), `RadimNexusHomeTests` a `RadimNexusTests` (hodiny vpravo dole za kartami, Připravujeme od okraje mřížky).
+
+| Sada | Výsledek | Poznámka |
+| --- | --- | --- |
+| `--radimnexus --screenshots` | 45/45 | RN-01 až RN-03.1 včetně 10 nových testů a snímků, sestavení s posledními úpravami |
+| `--radimnexus` | 42/42 | předchozí sestavení stejného dne (bez posledního doladění hodin a textu Nastavení) |
+| výchozí (bez přepínače) | 74/74 | předchozí sestavení; poslední úpravy se jeho cest netýkají (jen `HubHome` a text Nastavení) |
+| `--ui` | 84/85 | Jediné selhání R2 „Tile: body click must open once“ (`RozcestnikCardTests.Clicks`, Pathfinder); předchozí sestavení stejného dne 85/85 |
+| `--shell-ui` | 13/13 | |
+| `--settings-ui`, `--settings-backup-ui` | 5/5, 1/1 | `--settings-backup-ui` v prvním běhu 0/1 (Tab fokus na stránce Zálohování při 200 %), protože souběžně běžely neokenní sady a sebraly fokus; samostatné opakování 1/1. Stránku Zálohování diff nemění |
+| `--settings-composition` | 22/22 | |
+| `--module-layout-f11`, `--xml-feed-explorer-f1` | 4/4, 5/5 | moduly v sezení Shellu |
+| `--settings-shell` | 7/7 | |
+| `RadimHub.Backup.Tests` | 13/13 | |
+
+**Zdůvodnění rozsahu.** Změněné cesty: rozložení a prezentace `HubHome`, `ModuleCard`, `PlannedModuleCard`,
+`HubClock`, nový přehled a volba v Nastavení, skládání `MainForm` a `ShellComposition`, pole `homeLayout`
+v `ShellSettingsStore`, payload Shellu v `ShellComponent` a nové čtení `AutomaticBackups.LastSuccess`. Proto proběhly
+všechny sady, které skládají `MainForm`, kreslí Domů nebo Nastavení, testy nastavení a zálohy Shellu a testy záloh.
+Calendar se nezměnil (přehled jen volá existující `CalendarTransfer.Read` a `CalendarQueries`), jeho sada se proto
+neopakovala. Sady XML, Prism, Restore modulů a Pathfinderu změna nezasáhla. R2 v Pathfinderu se podle zadání neřeší.
+
+**R2** v Pathfinderu (`RozcestnikCardTests.Clicks`) občas selže i bez změn (viz RN-01 až RN-03.1 základ); diff se
+Pathfinderu ani `ItemCard` netýká, podle zadání se neřeší.
+
 ## Vizuální důkazy
 
 Skutečné snímky otevřené aplikace (PrintWindow), [přehled](evidence/radimnexus/README.md).
@@ -977,12 +1217,16 @@ RN-03:
 ![Minimální velikost – tmavý motiv](evidence/radimnexus/rn03-home-minimum-dark.png)
 ![150 % – tmavý motiv](evidence/radimnexus/rn03-home-150-dark.png)
 
-RN-03.1 (snímky RN-03 výše jsou historické, s pevnou šířkou 1160 px):
+RN-03.1 – Adaptive Workspace & Dashboard (snímky RN-03 výše jsou historické; úplný seznam včetně 3440 × 1440,
+3840 × 2160, 150 % a 200 % v [přehledu](evidence/radimnexus/README.md#rn-031--adaptive-workspace--dashboard)):
 
-![Maximalizované okno se záložkami – světlý motiv](evidence/radimnexus/rn031-maximized-tabs-light.png)
-![1920 × 1080 – světlý motiv](evidence/radimnexus/rn031-window-1920x1080-light.png)
-![3440 × 1440 – tmavý motiv](evidence/radimnexus/rn031-window-3440x1440-dark.png)
-![Minimum 840 × 600 – tmavý motiv](evidence/radimnexus/rn031-window-840x600-dark.png)
+![Classic Grid 1920 × 1080 – tmavý motiv](evidence/radimnexus/rn031-classic-grid-1920x1080-dark.png)
+![Dashboard Workspace 1920 × 1080 – tmavý motiv](evidence/radimnexus/rn031-dashboard-workspace-1920x1080-dark.png)
+![Application Dock 1920 × 1080 – světlý motiv](evidence/radimnexus/rn031-application-dock-1920x1080-light.png)
+![Editorial Workspace 1920 × 1080 – světlý motiv](evidence/radimnexus/rn031-editorial-workspace-1920x1080-light.png)
+![Dashboard Workspace se záložkami – světlý motiv](evidence/radimnexus/rn031-dashboard-workspace-tabs-light.png)
+![Nastavení › Domovská obrazovka – tmavý motiv](evidence/radimnexus/rn031-settings-home-layout-dark.png)
+![Hodiny se svátkem 17. 11. – Dashboard Workspace](evidence/radimnexus/rn031-dashboard-workspace-home-holiday-17-11-dark.png)
 ![Calendar 17. 11. – světlý motiv](evidence/radimnexus/rn031-calendar-17-11-light.png)
 
 ## Známá omezení a technický dluh
@@ -1007,6 +1251,15 @@ RN-03.1 (snímky RN-03 výše jsou historické, s pevnou šířkou 1160 px):
   nad rozumnou velikost; pro více modulů je výška k dispozici.
 - RN-03.1: maximalizované okno 2560 × 1440 se čtyřmi moduly ponechává pod sekcí Připravujeme asi pětinu výšky volnou,
   aby karty nebyly přerostlé.
+- RN-03.1 (rozšířené): Synapse a Pathfinder nemají bezpečné čtecí rozhraní, přehled jejich sekce nemá (viz Integrace,
+  které nejsou bezpečně dostupné).
+- RN-03.1 (rozšířené): snímky větší než obrazovka a měřítka 150 a 200 % zachycují jen plochu Domů; header a stavová
+  lišta jsou ověřené skutečným oknem do 2560 × 1440. Vysoký kontrast je ověřený kódem, snímek nevznikl.
+- RN-03.1 (rozšířené): při nedostatku výšky (dlouhý svátek, nízké okno) se hodiny zmenší až na 80 px; na minimálním
+  okně následují za obsahem a jsou dostupné svislým posunem.
+- RN-03.1 (rozšířené): Classic Grid přehled nezobrazuje; v docku je popisek „Připravujeme“ jen nad první řadou.
+- RN-03.1 (rozšířené): data Calendaru a záloh ve snímcích jsou syntetická a viditelně označená; přehled se skutečnými
+  daty uživatele ověří až ruční převzetí.
 - RN-02: stavy hover, pressed a fokus jsou ověřené kódem a testy, ve snímcích je zachycen klidový a aktivní stav.
 - RN-02: písmo headeru je v pixelech škálovaných podle DPI jako u ostatních `HubButton`; nastavení velikosti textu
   Windows (Usnadnění) se na něj nevztahuje.
@@ -1028,7 +1281,32 @@ RN-03.1 (snímky RN-03 výše jsou historické, s pevnou šířkou 1160 px):
 
 ## Stav předání
 
-### Stav k 6. 12. 2026 – RN-03.1 adaptivní domovská obrazovka
+### Stav k 6. 12. 2026 – RN-03.1 Adaptive Workspace & Dashboard
+
+- **Hotovo:**
+  - čtyři režimy Domů (Classic Grid výchozí, Dashboard Workspace, Application Dock, Editorial Workspace) nad jednou
+    sadou prvků a stávající navigací, přepnutí bez restartu se zachováním záložek;
+  - hodiny vpravo dole ve všech režimech (80–110 / 18–24 / 14–18 px), řádek státního svátku, přizpůsobení výšce;
+  - přehled se skutečnými daty (stav aplikace a úlohy ze snímku stavové lišty, Calendar jen čtením, stav automatických
+    záloh), stavy načítání, prázdné, nedostupné, chyba a neaktuální, čtení mimo UI vlákno jen při zobrazení;
+  - volba v Nastavení › Vzhled › Domovská obrazovka, uložení v `settings.json` (`homeLayout`) a v záloze Shellu v1;
+  - testy, snímky `rn031-*` a dokumentace (RADIMNEXUS, ROADMAP, ARCHITECTURE, SHELL_UI_UX, SETTINGS_PROFILES_BACKUP).
+- **Nezahrnuto podle zadání a dostupnosti:** souhrn Synapse a oblíbené odkazy Pathfinderu (bez bezpečného čtecího
+  rozhraní, návrhy v sekci Integrace), RH-068, R2 v Pathfinderu, editor dashboardu.
+- **Rozpracováno:** nic.
+- **Zbývá:** vizuální převzetí uživatelem. RN-04 a RH-068 nejsou schválené k zahájení.
+- **Testy:** viz [Testy RN-03.1 – Adaptive Workspace & Dashboard](#testy-rn-031--adaptive-workspace--dashboard-6-12-2026-nově-naměřené).
+- **Neověřeno:** skutečné monitory 3440 × 1440 a 3840 × 2160 (jen plocha Domů přes `DrawToBitmap`), fyzické monitory
+  s různým DPI, vysoký kontrast ve snímku, čtečka obrazovky, skutečná data Calendaru a záloh ve snímcích (syntetické).
+- **Sestavení:** `artifacts/current` obsahuje Release win-x64 z commitu `fbe739d` (pracovní složka `artifacts/rn031`
+  po ověření smazána): 235 souborů bez symbolů, seznam shodný s předchozím sestavením, metadata
+  `RadimNexus 0.5.0+fbe739d`, `--settings-published` nad tímto sestavením 7/7. Release build solution 0 chyb,
+  0 upozornění. Na jiném počítači je nutné nové sestavení.
+- **Verze:** beze změny (zadání verze zatím neměnit).
+- **Doporučený další krok:** ruční převzetí všech čtyř režimů v obou motivech (přepnutí v Nastavení s otevřenými
+  záložkami, maximalizace a zmenšení okna, Calendar s poznámkami, zapnuté automatické zálohy), potom schválení RN-04.
+
+### Stav k 6. 12. 2026 – RN-03.1 adaptivní základ
 
 - **Hotovo:**
   - adaptivní rozložení z logické plochy (okraje, stupeň, velká plocha, karty s minimem a maximem, strop šířky pro
@@ -1038,7 +1316,7 @@ RN-03.1 (snímky RN-03 výše jsou historické, s pevnou šířkou 1160 px):
   - testy, snímky `rn031-*` a dokumentace.
 - **Rozpracováno:** nic.
 - **Zbývá:** vizuální převzetí uživatelem. RN-04 a RH-068 nejsou schválené k zahájení.
-- **Testy:** viz [Testy RN-03.1](#testy-rn-031-6-12-2026-nově-naměřené); všechny sady prošly, jednorázové časové
+- **Testy:** viz [Testy RN-03.1 – adaptivní základ](#testy-rn-031--adaptivní-základ-6-12-2026-nově-naměřené); všechny sady prošly, jednorázové časové
   selhání testu úložiště Kalendáře je popsané tamtéž.
 - **Neověřeno:** skutečné monitory 3440 × 1440 a 3840 × 2160, fyzické monitory s různým DPI, vysoký kontrast ve
   snímku, čtečka obrazovky.

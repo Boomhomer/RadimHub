@@ -187,7 +187,7 @@ Platí [AGENTS.md](../AGENTS.md); tato roadmapa jej nenahrazuje. Paralelní výv
 | RH-063 | AddressBook | Střední priorita, předběžně 6/10, integrace RH-050 |
 | RH-064 | Systémové zálohy RHA | Závisí na RH-049 a RH-050 |
 | RH-065 | Mastermind | Střední priorita, předběžně 8/10, integrace RH-050 |
-| RH-066 | RadimNexus | Probíhá na `feature/radimnexus`; RN-01, RN-02, RN-02.1, RN-03 a RN-03.1 implementovány 6. 12. 2026, RN-04 čeká na schválení |
+| RH-066 | RadimNexus | Probíhá na `feature/radimnexus`; RN-01, RN-02, RN-02.1, RN-03 a RN-03.1 (včetně Adaptive Workspace & Dashboard) implementovány 6. 12. 2026, RN-04 čeká na schválení |
 
 #### RH-063 – AddressBook
 
@@ -227,7 +227,7 @@ Etapa je schválená 6. 12. 2026 v blocích RN-01 (rebranding, grafické podklad
 
 **Stav RN-03 (6. 12. 2026):** domovská obrazovka Command Center má úvod, velké hodiny s českým datem, ISO týdnem a jmeninami z dat Calendaru, oddělovač, kompaktní karty modulů v až čtyřech sloupcích (stávající artworky, nové krátké popisy, verze z modulů, šipka) a pod nimi kompaktní sekci Připravujeme. Hodiny běží jen na viditelném Domů a reagují na půlnoc, změnu času či pásma a probuzení. Karta otevírá nebo aktivuje záložku stávající navigací RN-02.1. Přizpůsobení rozložení, RH-012, RH-017, RH-011 a živý obsah RH-061 zůstávají mimo.
 
-**Stav RN-03.1 (6. 12. 2026):** domovská obrazovka se přizpůsobuje skutečné ploše okna místo pevné šířky 1160 px. Okraje, velikost písma, hodiny (64–100 px), karty a artworky rostou podle logické šířky i výšky s vlastními limity, takže hierarchie zůstává a ultrawide se neroztahuje. Současné čtyři moduly jsou od 840 × 600 po 4K v jedné řadě; na úzké ploše se karty zalamují. Opraveno P3-01 (přeskládání hodin jen při změně šířky data nebo jmenin o půlnoci). Státní svátek 17. 11. má plný název. Čeká na vizuální převzetí uživatelem.
+**Stav RN-03.1 (6. 12. 2026):** domovská obrazovka se přizpůsobuje skutečné ploše okna (okraje, písmo, karty a artworky podle logické šířky i výšky, ultrawide bez roztažení, P3-01 opraveno, plný název 17. 11.). Rozšířené zadání Adaptive Workspace & Dashboard přidalo čtyři režimy Domů volitelné v Nastavení (Classic Grid výchozí, Dashboard Workspace, Application Dock, Editorial Workspace) nad jednou sadou prvků, hodiny 80–110 px se svátkem vpravo dole a přehled se skutečnými daty (stav aplikace a úlohy ze snímku Shellu, nejbližší poznámky Calendaru bez otevření modulu, stav automatických záloh). Synapse a oblíbené odkazy Pathfinderu nemají bezpečné čtecí rozhraní a jsou vynechané. Volba je v nastavení i záloze Shellu (homeLayout). Čeká na vizuální převzetí uživatelem.
 
 ### Kandidáti na budoucí moduly
 

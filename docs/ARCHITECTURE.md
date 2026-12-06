@@ -86,7 +86,13 @@ v navigaci nejsou. Přehled úloh otevírá stejný dialog jako tlačítko stavo
 
 Domovská obrazovka (`HubHome`, RN-03 Command Center) skládá úvod, hodiny `HubClock`, karty registrovaných modulů
 (`ModuleCard`) a placeholdery. Sloupce, velikosti písma, hodin a karet určuje čistá funkce `HubHome.LayoutFor`
-z logické plochy (RN-03.1). Hodiny čtou čas přes `TimeProvider` a jmeniny a ISO týden z čistých
+z logické plochy (RN-03.1). Od rozšíření RN-03.1 má Domů čtyři režimy (`HomeLayoutKind`: Classic Grid, Dashboard
+Workspace, Application Dock, Editorial Workspace) nad jednou sadou prvků; režim mění jen jejich prezentaci a umístění,
+nic nevytváří ani neuvolňuje. Volba je klíč `homeLayout` v nastavení Shellu. Přehled `HomeDashboard` čte jedna vrstva
+`HomeDashboardData`: stav a úlohy ze snímku, který `MainForm` už skládá pro stavovou lištu, poznámky čistým čtením
+`CalendarTransfer.Read` bez inicializace Calendaru a stav automatických záloh z `BackupScheduleStore`,
+`AutomaticBackups.LastSuccess` a události plánovače. Čte se mimo UI vlákno, jen na viditelném Domů a podle událostí,
+bez vlastního časovače. Hodiny čtou čas přes `TimeProvider` a jmeniny a ISO týden z čistých
 statických typů `CzechNameDays` a `IsoWeek` v `RadimHub.Modules.Kalendar.Data`; Shell na projekt Kalendáře odkazoval už
 dřív, hodiny modul neotevírají ani neinicializují a nespouštějí úlohy. Jejich WinForms timer běží jen na viditelné
 domovské obrazovce v neminimalizovaném okně a odběr `SystemEvents` (změna času a pásma, probuzení) končí se zrušením
