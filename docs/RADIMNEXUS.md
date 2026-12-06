@@ -371,7 +371,8 @@ RN-02:
 - **Rozpracováno:** nic.
 - **Zbývá:** převzetí RN-02 uživatelem; RN-03 a RN-04 nejsou schválené k zahájení.
 - **Sestavení:** `artifacts/current` obsahuje Release win-x64 z commitu RN-02 této větve, postup stejný jako u RN-01
-  (pracovní složka `artifacts/rn02`, po ověření smazána). Na jiném počítači je nutné nové sestavení.
+  (pracovní složka `artifacts/rn02`, po ověření smazána): 235 souborů bez symbolů, seznam shodný s RN-01, metadata
+  `RadimNexus 0.5.0+aac7ca4`, `--settings-published` nad tímto sestavením 7/7. Na jiném počítači je nutné nové sestavení.
 - **Verze:** beze změny; vydání řeší RN-04. Návrh z RN-01 (Shell 0.6.0) pokrývá i RN-02.
 - **Doporučený další krok:** ruční kontrola `artifacts/current/RadimHub.Shell.exe` (přepínání záložkami, klávesnice,
   zmenšení okna, vyšší DPI), poté schválení RN-03.
