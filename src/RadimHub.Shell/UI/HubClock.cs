@@ -42,7 +42,13 @@ internal readonly record struct ClockFace(string Time, string Date, string Detai
 /// </summary>
 public sealed class HubClock : Control
 {
-    internal const float TimeSize = 64, DateSize = 15, DetailSize = 13;
+    /// <summary>Logical pixel sizes at the most compact layout; the home enlarges them up to 100, 20 and 16 (RN-03.1).</summary>
+    internal const float MinTimeSize = 64, MinDateSize = 15, MinDetailSize = 13;
+    internal float TimeSize { get; private set; } = MinTimeSize;
+    internal float DateSize { get; private set; } = MinDateSize;
+    internal float DetailSize { get; private set; } = MinDetailSize;
+    /// <summary>Raised when a new day changes the width the date or detail line needs (RN-03 review P3-01).</summary>
+    internal event EventHandler? ContentWidthChanged;
     private const int LineGap = 2;
     private readonly TimeProvider _time;
     private readonly System.Windows.Forms.Timer _timer = new();
@@ -101,7 +107,7 @@ public sealed class HubClock : Control
     {
         get
         {
-            var key = (DpiScale, Face.Date, Face.Detail);
+            var key = (DpiScale, TimeSize, Face.Date, Face.Detail);
             if (_width is { } cached && cached.Key == key) return cached.Width;
             // Segoe UI digits are tabular: "00:00" is as wide as any other time.
             int width = new[]
@@ -113,7 +119,16 @@ public sealed class HubClock : Control
             return width;
         }
     }
-    private ((float, string, string) Key, int Width)? _width;
+    private ((float, float, string, string) Key, int Width)? _width;
+
+    /// <summary>Sets the logical type sizes (the home's adaptive tier); a change releases the fonts and repaints.</summary>
+    internal void SetSizes(float time, float date, float detail)
+    {
+        if (time == TimeSize && date == DateSize && detail == DetailSize) return;
+        TimeSize = time; DateSize = date; DetailSize = detail;
+        ReleaseFonts();
+        Invalidate();
+    }
     private static int Measure(string text, Font font) => TextRenderer.MeasureText(text, font, Size.Empty, Flags).Width;
 
     private const TextFormatFlags Flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
@@ -125,9 +140,13 @@ public sealed class HubClock : Control
         ClockFace face = ClockFace.For(now.DateTime);
         if (face != Face)
         {
+            // Only a new day can change the date or detail line; an ordinary minute measures and lays out nothing.
+            bool lines = face.Date != Face.Date || face.Detail != Face.Detail;
+            int before = lines ? ContentWidth : 0;
             Face = face; Changes++;
             UpdateAccessibility();
             Invalidate();
+            if (lines && ContentWidth != before) ContentWidthChanged?.Invoke(this, EventArgs.Empty);
         }
         if (schedule && ShouldRun) Schedule(now);
     }
@@ -271,6 +290,7 @@ public sealed class HubClock : Control
 
     private void ReleaseFonts()
     {
+        _width = null;
         for (int i = 0; i < _fonts.Length; i++) { _fonts[i]?.Dispose(); _fonts[i] = null; }
     }
 

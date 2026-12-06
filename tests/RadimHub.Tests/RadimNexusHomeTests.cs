@@ -273,7 +273,7 @@ internal static partial class RadimNexusTests
                     int columns = home.Cards.Count(card => card.Top == home.Cards[0].Top);
                     Check(columns == (width == 520 ? 2 : 4) && home.Columns == columns, $"{columns} columns at {state}");
                     Check(home.PlannedCards.All(card => card.Width == home.Cards[0].Width), "Placeholders left the grid at " + state);
-                    Check(Math.Abs(section.Font.Size - 11 * 96 / 72f * scale) < .2f && Math.Abs(home.Cards[0].Width - (home.Cards[1].Left - home.Cards[0].Left - HubHome.Gap * scale)) <= 1,
+                    Check(Math.Abs(section.Font.Size - 11 * 96 / 72f * scale) < .2f && Math.Abs(home.Cards[0].Width - (home.Cards[1].Left - home.Cards[0].Left - home.Adaptive.Gap * scale)) <= 1,
                         "Fonts or gaps not scaled at " + state);
                     home.ScrollControlIntoView(home.PlannedCards[^1]); UiEvents();
                     Check(home.ClientRectangle.Contains(home.PlannedCards[^1].Bounds), "Last placeholder not reachable at " + state);

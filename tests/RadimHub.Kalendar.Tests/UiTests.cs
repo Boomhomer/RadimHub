@@ -507,7 +507,11 @@ internal static partial class UiTests
         host.W.ShowWeek(IsoWeek.Of(new DateOnly(2026, 11, 17)));
         Pump();
         DayRow holiday = host.Row(new DateOnly(2026, 11, 17));
-        Assert.True(holiday.Holiday == "Den boje za svobodu a demokracii" && holiday.AccessibleName!.Contains("Den boje"), "Holiday");
+        Assert.True(holiday.Holiday == "Den boje za svobodu a demokracii a Mezinárodní den studentstva" && holiday.AccessibleName!.Contains("Den boje"), "Holiday");
+        // The full name of 17. 11. wraps in the day header; the row grows so the name day below stays visible.
+        DayRow ordinary = host.Row(new DateOnly(2026, 11, 18));
+        Assert.True(holiday.Height >= holiday.HeaderContentBottom(holiday.HeaderWidth) &&
+            holiday.HeaderContentBottom(holiday.HeaderWidth) > ordinary.HeaderContentBottom(ordinary.HeaderWidth), "Long holiday name clipped");
 
         host.Form.ClientSize = new Size(800 - 16, 560 - 39); // minimální okno Shellu bez rámečku
         host.W.ShowWeek(IsoWeek.Of(Wednesday));

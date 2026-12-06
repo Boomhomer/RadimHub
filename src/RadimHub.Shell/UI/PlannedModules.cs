@@ -38,7 +38,14 @@ internal static class PlannedModules
 public sealed class PlannedModuleCard : Control
 {
     public const string Badge = "Připravujeme";
-    internal const float Pad = 12, Tile = 40, Gap = 12, NameSize = 15, BodySize = 12.5f;
+    /// <summary>Adaptive tier of the home; the tile grows less than the module cards so it stays secondary.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal float Tier { get; set { if (field == value) return; field = value; Invalidate(); } }
+    private float Pad => 12 + 3 * Tier;
+    private float Tile => 40 + 6 * Tier;
+    private float Gap => 12 + 2 * Tier;
+    private float NameSize => 15 + 2.5f * Tier;
+    private float BodySize => 12.5f + 2 * Tier;
     private ShellPalette _palette = ShellPalette.For(HubTheme.Dark);
     internal PlannedModule Module { get; }
     public ModuleVisualProfile VisualProfile { get; }
@@ -92,7 +99,7 @@ public sealed class PlannedModuleCard : Control
         using (var tile = HubDrawing.Rounded(tileBounds, 8))
         using (var tileFill = new SolidBrush(contrast ? SystemColors.Window : Color.FromArgb(Palette.IsDark ? 26 : 20, VisualProfile.Accent)))
             g.FillPath(tileFill, tile);
-        HubDrawing.Icon(g, Module.Glyph, RectangleF.Inflate(tileBounds, -9, -9), ink, 1.5f);
+        HubDrawing.Icon(g, Module.Glyph, RectangleF.Inflate(tileBounds, -Tile * .225f, -Tile * .225f), ink, 1.5f);
 
         float x = Pad + Tile + Gap, width = w - x - Pad;
         using var title = HubDrawing.Font(NameSize, FontStyle.Bold); using var body = HubDrawing.Font(BodySize);

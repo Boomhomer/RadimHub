@@ -136,9 +136,11 @@ internal static class ModuleIdentityTests
         home.ApplyPalette(ShellPalette.For(HubTheme.Dark)); window.Controls.Add(home); window.Show(); Application.DoEvents();
         ModuleCard left = home.Cards[0], right = home.Cards[1];
         Control section = home.Controls.Find("ModulesSection", false).Single();
-        int gap = (int)Math.Round(HubHome.Gap * window.DeviceDpi / 96f);
+        int gap = (int)Math.Round(home.Adaptive.Gap * window.DeviceDpi / 96f);
+        // RN-03.1: two modules take one row of two cards; a card stops at its maximum width instead of filling the row.
         Check(left.Top == right.Top && left.Width == right.Width && right.Left - left.Right == gap && left.Left == section.Left &&
-            home.Columns == HubHome.MaxColumns && left.Width < 320, $"Two cards left the grid: left={left.Bounds}, right={right.Bounds}");
+            home.Columns == 2 && left.Width <= (int)Math.Round(home.Adaptive.CardWidth * window.DeviceDpi / 96f) &&
+            left.Width < window.ClientSize.Width / 2.5, $"Two cards left the grid: left={left.Bounds}, right={right.Bounds}");
         window.ClientSize = new Size(360, 900); Application.DoEvents();
         Check(right.Top > left.Top && left.Left == right.Left && !home.HorizontalScroll.Visible,
             $"Narrow cards did not stack: window={window.ClientSize}, home={home.ClientSize}, left={left.Bounds}, right={right.Bounds}, hscroll={home.HorizontalScroll.Visible}");

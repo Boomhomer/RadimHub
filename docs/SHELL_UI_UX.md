@@ -6,10 +6,12 @@ Pracovní větev: `feature/shell-ui-ux`, základ `62691c8`.
 
 Shell používá kompaktní header (56 logických px), pracovní plochu bez globálního
 sidebaru a stavovou lištu (34 px). Domovská obrazovka (od RH-066 RN-03 „Command Center“)
-má úvod s velkými hodinami, oddělovač, celoplošně klikatelné kompaktní karty v mřížce
-se 4–1 sloupci a pod nimi kompaktní sekci připravovaných modulů. Počet řádků není
-omezený; výška řádku odpovídá nejvyšší kartě a na nízkém okně je obsah dostupný
-vertikálním scrollováním. Karty drží šířku sloupce mřížky i při menším počtu modulů.
+má úvod s velkými hodinami, oddělovač, celoplošně klikatelné karty v adaptivní mřížce
+a pod nimi kompaktní sekci připravovaných modulů. Od RN-03.1 se rozložení odvozuje
+ze skutečné logické plochy (okraje 4 % šířky, stupeň velikosti podle šířky i výšky,
+karta s minimem a maximem, šířka obsahu nejvýše 2 × výška a 3000 px), takže okno
+využívá plochu bez roztažení na ultrawide. Počet řádků není omezený; výška řádku
+odpovídá nejvyšší kartě a na nízkém okně je obsah dostupný vertikálním scrollováním.
 Podrobnosti v [RadimNexus](RADIMNEXUS.md).
 
 Tmavá paleta odpovídá zadání (#101D2B, #172A3B, #203549, #28566A,

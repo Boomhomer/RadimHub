@@ -53,7 +53,7 @@ internal static partial class DataTests
         Assert.True(!text.Contains("Adam") && !text.Contains("Štěpán"), "Name days must not be copied");
 
         // Týden 47 s mostem 16. 11. a svátkem 17. 11.: most ani jmeniny se nevkládají.
-        Assert.Equal(Lines("Týden 47 (16. 11. – 22. 11. 2026)", "Út 17. 11. (Den boje za svobodu a demokracii)"),
+        Assert.Equal(Lines("Týden 47 (16. 11. – 22. 11. 2026)", "Út 17. 11. (Den boje za svobodu a demokracii a Mezinárodní den studentstva)"),
             WeekText.Build(new IsoWeek(2026, 47), book.Document));
         // Týden bez poznámek a svátků: jen nadpis.
         Assert.Equal("Týden 50 (7. 12. – 13. 12. 2026)", WeekText.Build(new IsoWeek(2026, 50), book.Document));

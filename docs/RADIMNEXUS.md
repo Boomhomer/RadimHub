@@ -16,6 +16,7 @@ architektura, funkčnost a kompatibilita uživatelských dat.
 | RN-02 | Modernizace headeru a navigace | Implementováno (`aac7ca4`, předání `33a73c9`) |
 | RN-02.1 | Dynamické záložky otevřených modulů | Implementováno 6. 12. 2026 |
 | RN-03 | Modernizace domovské obrazovky včetně velkých aktuálních hodin a data (Command Center) | Implementováno 6. 12. 2026 |
+| RN-03.1 | Adaptivní domovská obrazovka (využití plochy, adaptivní hodiny a karty) | Implementováno 6. 12. 2026, čeká na vizuální převzetí |
 | RN-04 | Kvalifikace, dokumentace a finální sestavení | Neschváleno k zahájení |
 
 Po dokončení RN-01 se práce zastaví a předloží se výsledky. Další blok se nezahajuje automaticky.
@@ -221,6 +222,41 @@ artworky, header a záložky RN-02.1 zůstávají.
     omezení a dluh, `artifacts/current`, commit a push `feature/radimnexus` (schváleno). Čísla verzí se nemění
     (verzování včetně Contracts a Core v RN-04), bez merge do `main`. Po RN-03 zastavit, předložit výsledky
     a doporučení pro RN-04; kvalifikace a vydání nepokračují automaticky.
+
+### Zadání RN-03.1 – adaptivní domovská obrazovka (schváleno 6. 12. 2026)
+
+Navazuje na `27fb9aa`. Uživatelské ověření ukázalo, že při maximalizovaném okně zůstává obsah v úzkém středovém
+sloupci a velká část plochy je nevyužitá. Cílem je skutečně adaptivní desktopové rozložení se zachovanou identitou.
+
+1. **Prostor.** Zrušit pevné omezení `MaxWidth = 1160` a nahradit ho rozložením podle skutečné plochy okna: boční
+   okraje orientačně 3–5 % šířky s minimem a maximem, využití maximalizovaného okna, ohled na poměr stran a DPI.
+   Prvky se nezvětšují mechanicky jedním koeficientem, hierarchie zůstává. Na ultrawide se obsah nadměrně neroztahuje.
+2. **Úvod a hodiny.** Úvod vlevo, hodiny vpravo; větší nadpis na větší ploše; hodiny adaptivně asi 64–100 logických px
+   (před DPI), přiměřeně větší datum a kalendářní řádek. Formát `HH:mm`, časová logika a životní cyklus timeru beze
+   změny; kompaktní nebo svislé rozložení při nedostatku místa. Ověřit nález review RN-03 P3-01 (delší datum nebo
+   jmeniny po půlnoci mohou vyžadovat přepočet rozložení hodin). Bez ořezu a překryvu; běžná změna minuty nesmí
+   přepočítávat celé rozložení.
+3. **Karty.** Adaptivní velikost karet a artworků v přiměřeném rozsahu se zachovaným poměrem stran; přizpůsobit názvy,
+   popisy, verze a šipky. Pro čtyři moduly preferovat jeden řádek; počet sloupců podle šířky, počtu modulů a mezí
+   rozměrů karet; připravit na více modulů; menší okna kompaktně se zalamováním; žádné přerostlé dlaždice. Artworky,
+   barvy, texty a funkce beze změny, nové artworky nevznikají.
+4. **Připravujeme.** Scribe, Singularity, AddressBook a Mastermind zůstávají, rozložení navazuje na karty; méně
+   výrazné, kompaktní, neinteraktivní; automatické nahrazení registrovaným modulem zůstává.
+5. **Kalendářní údaje.** V `CzechCalendar` název 17. listopadu „Den boje za svobodu a demokracii a Mezinárodní den
+   studentstva“; aktualizovat testy a ověřit zobrazení delšího názvu v Calendaru. Výpočet svátků a jmeniny beze změny.
+6. **Zachování.** Vše z RN-01 až RN-03 (logo, identita, dynamické záložky, ochrana neuložené práce a úloh, bezpečné
+   zavírání, faulted moduly, pojistky obnovy, sdílení kalendářních dat, offline, motivy, vysoký kontrast, klávesnice).
+   Architektura navigace, životního cyklu modulů a úložišť beze změny.
+7. **Hranice.** Žádné nové funkce Command Centeru (rychlé akce, oblíbené, naposledy použité, události, stav feedů,
+   přehledy úloh, přizpůsobení rozložení, paleta, oznámení). Bez RH-068 a bez řešení R2 v Pathfinderu (RN-04).
+8. **Testy a důkazy.** Rozsah podle AGENTS.md: zmenšování a zvětšování, maximalizace, široké a ultrawide plochy,
+   minimum, velikost karet a artworků, čitelnost, bez vodorovného a s funkčním svislým posuvníkem, více modulů,
+   půlnoc, navigace a záložky, oba motivy a DPI, úplný název 17. 11. Snímky nejméně 840 × 600, 1280 × 720,
+   1920 × 1080, 2560 × 1440, 3440 × 1440 a 3840 × 2160 s rozlišením fyzické a logické plochy, oba motivy,
+   relevantní měřítka, jen aplikace. Hlavním kritériem je skutečné vizuální využití plochy.
+9. **Dokončení.** Tento dokument a roadmapa, pravidla adaptivního rozložení, důkazy s prefixem `rn031-`, výsledky
+   testů a omezení, `artifacts/current`, commit a push (schváleno). Verze beze změny, bez merge do `main`; po RN-03.1
+   zastavit a předložit k vizuálnímu převzetí, RN-04 nezahajovat.
 
 ## Rozhodnutí uživatele během RN-01
 
@@ -534,6 +570,99 @@ neukládá a po restartu se záložky neobnovují), `TaskService` (nové funkce 
 Modulové API (`ModuleApi.Version` 1), `ModuleHost`, `TaskService`, navigace a záložky RN-02.1, úložiště, schémata,
 profily, zálohy a obnova, technická identita a čísla verzí.
 
+## Implementace RN-03.1
+
+### Pravidla adaptivního rozložení
+
+Pevné `MaxWidth = 1160` zmizelo. Rozložení počítá čistá funkce `HubHome.LayoutFor(šířka, výška, posuvník, počet)`
+z logické plochy domovské obrazovky (fyzické px / měřítko DPI). Výsledek je `HomeLayout`, test ho čte přes `HubHome.Adaptive`.
+
+| Veličina | Pravidlo |
+| --- | --- |
+| Stupeň `t` (0–1) | `min((š − 1000) / 800, (v − 560) / 320)`, oříznuto na 0–1, krok 0,05. Rozhoduje šířka i výška, takže nízké široké okno nezvětší písmo nad svou výšku. |
+| Velká plocha `e` (0–1) | `min((š − 1900) / 1000, (v − 1000) / 600)`. Uplatní se jen na ploše nad cca 1900 × 1000 logických px (maximalizované okno 2560 × 1440 při 100 %, 4K). |
+| Boční okraj | 4 % šířky, 24–112 px. |
+| Šířka obsahu | Šířka bez okrajů a posuvníku, nejvýše `min(3000, max(1200, 2 × výška))`. Ultrawide (3440 × 1440) se tedy neroztáhne do šířky a blok je vystředěný. |
+| Karta | Preferovaná šířka `170 + 230t + 200e`, minimum `160 + 100t`, maximum `360 + 160t + 200e` px. Počet sloupců je zaokrouhlený podíl obsahu a preferované šířky, nejvýše počet modulů a 8; při šířce pod minimem se sloupec ubere. |
+| Blok | Dokud karta nedosáhne maxima, má blok celou šířku obsahu (karty plochu vyplní). Po dosažení maxima se blok zúží na mřížku (nejméně 960 px) a vystředí. |
+| Mezera mřížky | `16 + 8t` px. |
+
+Hierarchie se neškáluje jedním koeficientem:
+
+| Prvek | Velikost |
+| --- | --- |
+| Titulek | `28 + 14t + 4e` pt |
+| Podtitulek | `11 + 2,5t` |
+| Eyebrow | `9 + 1,5t` |
+| Nadpisy sekcí | `11 + 2t` |
+| Hodiny | `64 + 36t` px (64–100) |
+| Datum | `15 + 5t` |
+| Řádek týdne a jmenin | `13 + 3t` |
+| Karta | metriky `CardMetrics.For(t + 0,4e)`: okraj `12 + 4·`, název `17 + 5·`, popis `13 + 3·`, verze `12 + 2·`, šipka `18 + 4·`, výška kresby `0,62 × vnitřní šířka`, 86 až `150 + 130·` px |
+| Dlaždice Připravujeme | podložka `40 + 6t`, název `15 + 2,5t`, popis `12,5 + 2t` |
+
+Text, okraje a kresba tedy rostou pomaleji než karta.
+
+Výsledné rozložení (ověřené testy a snímky):
+
+| Logická plocha Domů | `t` / `e` | Sloupce × karta | Poznámka |
+| --- | --- | --- | --- |
+| 807 × 475 (okno 840 × 600, 100 %) | 0 / 0 | 4 × 173 px | kompaktní, jako RN-03 |
+| 1247 × 595 (1280 × 720) | 0,1 / 0 | 4 × 274 px | |
+| 1904 × 955 (1920 × 1080) | 1 / 0 | 4 × 415 px | |
+| 1522 × 785 (1920 × 1080 při 125 %) | 0,65 / 0 | 4 × 334 px | |
+| 2560 × 1283 (maximalizované 2560 × 1440) | 1 / 0,45 | 4 × 566 px | blok 2338 px přes celou šířku |
+| 1707 × 881 (2560 × 1440 při 150 %) | 0,9 / 0 | 4 × 372 px | |
+| 3440 × 1275 (3440 × 1440) | 1 / 0,45 | 4 × 610 px | blok 2512 px vystředěný, okraje 455 px |
+| 2560 × 1361 (3840 × 2160 při 150 %) | 1 / 0,6 | 4 × 567 px | |
+| 1920 × 1001 (3840 × 2160 při 200 %) | 1 / 0 | 4 × 421 px | |
+| 3840 × 1995 (3840 × 2160 při 100 %) | 1 / 1 | 4 × 720 px | blok 2952 px |
+| 520 × 640 | 0 / 0 | 2 sloupce | zalamování; 360 px = 1 sloupec |
+
+Při 9 modulech zůstává karta v rozmezí minima a maxima a moduly se zalamují do dalších řádků (ověřeno testem).
+Svislý posuvník se rezervuje jen tehdy, když není vidět, takže se jeho šířka neodečítá dvakrát; vodorovný posuv nevzniká.
+
+### Úvod a hodiny
+
+- Úvod vlevo, hodiny vpravo; titulek roste se stupněm i s velkou plochou. Pokud se úvod, mezera 32 px a hodiny nevejdou
+  vedle sebe, hodiny přejdou pod úvod (`ClockStacked`, jako v RN-03).
+- `HubClock.SetSizes(čas, datum, detail)` nastaví velikosti z rozložení; formát `HH:mm`, timer, plánování na hranici
+  minuty, systémové události a životní cyklus se nezměnily.
+- **P3-01 z review RN-03 potvrzeno a opraveno.** Šířka hodin se dřív počítala z dlouhých vzorových řádků. Nyní se měří
+  skutečné řádky data a jmenin a výsledek je v mezipaměti podle klíče (měřítko, velikost, datum, detail). Běžná minuta
+  mění jen čas, který má pevnou šířku („00:00“, tabulkové číslice). Nic se proto neměří a domovská obrazovka se
+  nepřeskládává. Při změně dne se řádky porovnají. Jen když se šířka změní, `ContentWidthChanged` vyvolá jedno
+  přeskládání `HubHome`. Test prošel každý den roku 2028: přeskládání bylo potřeba ve 34 změnách dne a v žádné
+  běžné minutě.
+
+### Karty modulů a Připravujeme
+
+- Karty i artworky mají stejné prvky, barvy, texty a funkce jako v RN-03; nových kreseb není. Kresba drží poměr
+  1 : 0,62 až do maxima výšky. Obsah kreslí stávající `ModuleIllustration.DrawFitted` se zachovaným poměrem.
+- Současné čtyři moduly jsou od okna 840 × 600 až po 4K v jedné řadě. Při úzké ploše se zalamují do 3, 2 a 1 sloupce.
+- Dlaždice Připravujeme sdílí sloupce s kartami, zůstávají méně výrazné, kompaktní a neinteraktivní. Registrovaný
+  modul je dál automaticky nahradí.
+
+### Calendar – 17. listopadu
+
+`CzechCalendar` nese název „Den boje za svobodu a demokracii a Mezinárodní den studentstva“. Výpočet svátků a jmeniny
+se nezměnily. Hlavička dne v Calendaru název zalomí na tři řádky a jmeniny pod ním zůstanou celé (test výšky hlavičky,
+[snímek](evidence/radimnexus/rn031-calendar-17-11-dark.png)).
+
+### Odchylky a omezení snímků
+
+- Obrazovka testovacího počítače má 2560 × 1440 při 100 %. Windows ani WinForms nedovolí okno větší než
+  cca 2580 × 1460, proto snímky 3440 × 1440 a 3840 × 2160 skládají skutečné ovládací prvky (`HubHeader`, `HubHome`,
+  `HubStatusBar`) do plochy dané velikosti a vykreslují je přes `DrawToBitmap`. Pracovní plocha ani jiná okna v nich
+  nejsou. Menší velikosti (840 × 600 až 2560 × 1440) jsou skutečné okno Shellu.
+- Snímky při 125, 150 a 200 % vykreslují jen domovskou obrazovku přes `ScaleOverride` (header při různém DPI pokrývají
+  testy RN-02). Logické a fyzické rozměry uvádí `rn031-sizes.txt`.
+
+### Co se nemění
+
+Navigace, záložky, ochrany zavírání, evidence selhaných modulů a pojistky obnovy, životní cyklus modulů, úložiště,
+sdílená data kalendáře, offline provoz, motivy a vysoký kontrast, klávesové ovládání a čísla verzí.
+
 ## Verzování
 
 Číslo verze se v RN-01 nemění; podle AGENTS.md se zvyšuje až při schváleném vydání (RN-04). Návrh:
@@ -788,6 +917,40 @@ Neproběhly sady modulů (Calendar, Restore, XML, Prism, Pathfinder `--settings-
 popisu nezměnil a texty popisů žádný z těchto testů nečte. `RadimHub.Kalendar.Tests` neproběhl: `CzechNameDays`
 ani `IsoWeek` se nezměnily, Shell je jen čte. Ruční kontrola: všechny snímky RN-03 prohlédnuté, viz níže.
 
+## Testy RN-03.1 (6. 12. 2026, nově naměřené)
+
+Debug build testovacích projektů: 0 chyb, 0 upozornění. Release build solution viz Stav předání.
+
+Nové testy (`tests/RadimHub.Tests/RadimNexusAdaptiveTests.cs`):
+
+| Test | Ověřuje |
+| --- | --- |
+| `RN-03.1: adaptive rules – …` | Čistá pravidla `LayoutFor`: okraje 24–112 px, stupeň podle šířky i výšky, jedna řada pro 4 moduly od 840 px, maximalizované 2560 × 1440 využije šířku, maximum karty s jedním modulem, ultrawide bez roztažení (`šířka ≤ 2 × výška`, vystředění), 4K s velkou plochou, 9 modulů v řádcích, 520 px = 2 sloupce, 360 px = 1 sloupec |
+| `UI RN-03.1: home grows with the area …` | 4 a 9 modulů, oba motivy, měřítka 100–200 % a logické plochy 824 × 506 až 3424 × 1271 (větší než obrazovka se přeskočí) a 520 × 640: bez překryvu a ořezu, bez vodorovného posuvu, hodiny `64 + 36t`, poměr kresby, výška karet, vyplnění mřížky, poslední dlaždice dosažitelná svislým posunem |
+| `UI RN-03.1: a new day re-lays out the clock …` | Každý den roku 2028 s falešným časem: běžná minuta nikdy nepřeskládá Domů; půlnoc přeskládá jen při změně šířky (34 dnů) |
+| `UI RN-03.1: maximized Shell keeps tabs …` | Skutečný maximalizovaný Shell: stupeň > 0, jedna řada, záložky a otevření karet beze změny; minimální okno = stupeň 0 a 4 sloupce |
+| `UI RN-03.1: capture …` | Snímky a `rn031-sizes.txt` |
+
+Upravené testy: `ShellUiTests.Responsive`, `ModuleIdentityTests.TwoCards` a mezery v `RadimNexusHomeTests` čtou mezeru
+a šířku karty z `HubHome.Adaptive` místo zrušených konstant; Calendar `DataTests.WeekText` a `UiTests` očekávají plný
+název 17. 11. a UI test ověřuje, že hlavička dne s dlouhým názvem je vyšší než u běžného dne a nic se neořízne.
+
+| Sada | Výsledek | Poznámka |
+| --- | --- | --- |
+| `--radimnexus --screenshots` | 36/36 | RN-01 až RN-03.1 včetně záložek, ochran zavírání, pojistek a hodin |
+| výchozí (bez přepínače) | 71/71 | |
+| `--ui` | 79/79 | Celá UI sada; R2 „Tile: body click must open once“ tentokrát prošlo (dřívější běh téhož dne 74/76 před úpravou `Responsive`, R2 viz níže) |
+| `--module-layout-f11`, `--xml-feed-explorer-f1` | 4/4, 5/5 | Karty v sezení Shellu (běh před posledním doladěním pravidel velké plochy, které tyto plochy nemění) |
+| `--settings-ui`, `--settings-backup-ui` | 5/5, 1/1 | `MainForm` s adaptivní domovskou obrazovkou (dtto) |
+| `RadimHub.Kalendar.Tests` | 44/44 | V prvním běhu 43/44: `Storage: a foreign change while publication waits is detected` (časově závislý test publikace; diff Kalendáře mění jen text svátku). Dva další běhy 44/44 |
+
+**R2** v Pathfinderu (`RozcestnikCardTests.Clicks`) občas selže i bez změn (viz RN-01 až RN-03), diff RN-03.1 se
+Pathfinderu ani `ItemCard` netýká; podle zadání se neřeší (RN-04).
+
+**Zdůvodnění rozsahu.** Změněné cesty jsou rozložení `HubHome`, metriky `ModuleCard` a `PlannedModuleCard`, velikosti
+a měření `HubClock` v Shellu a jeden text v `CzechCalendar`. Proto proběhly všechny sady, které skládají `MainForm` nebo
+kreslí domovskou obrazovku, a testy Kalendáře. Sady XML, Prism, Restore a nastavení modulů změna nezasáhla.
+
 ## Vizuální důkazy
 
 Skutečné snímky otevřené aplikace (PrintWindow), [přehled](evidence/radimnexus/README.md).
@@ -814,6 +977,14 @@ RN-03:
 ![Minimální velikost – tmavý motiv](evidence/radimnexus/rn03-home-minimum-dark.png)
 ![150 % – tmavý motiv](evidence/radimnexus/rn03-home-150-dark.png)
 
+RN-03.1 (snímky RN-03 výše jsou historické, s pevnou šířkou 1160 px):
+
+![Maximalizované okno se záložkami – světlý motiv](evidence/radimnexus/rn031-maximized-tabs-light.png)
+![1920 × 1080 – světlý motiv](evidence/radimnexus/rn031-window-1920x1080-light.png)
+![3440 × 1440 – tmavý motiv](evidence/radimnexus/rn031-window-3440x1440-dark.png)
+![Minimum 840 × 600 – tmavý motiv](evidence/radimnexus/rn031-window-840x600-dark.png)
+![Calendar 17. 11. – světlý motiv](evidence/radimnexus/rn031-calendar-17-11-light.png)
+
 ## Známá omezení a technický dluh
 
 - Tmavé boční plochy symbolu mají na tmavém hlavním panelu Windows nízký kontrast. Jde o vlastnost dodaného návrhu,
@@ -829,6 +1000,13 @@ RN-03:
 - RN-03: den bez jmenin zobrazí jen číslo týdne; název státního svátku se nedoplňuje (mimo zadání).
 - RN-03: písmo hodin a karet je v pixelech škálovaných podle DPI; nastavení velikosti textu Windows se na něj
   nevztahuje (stejně jako u headeru RN-02).
+- RN-03.1: obrazovka testovacího počítače má 2560 × 1440. Velikosti 3440 × 1440 a 3840 × 2160 jsou ověřené složenými
+  ovládacími prvky aplikace, ne skutečným oknem na takovém monitoru. Měřítka nad 100 % jsou ověřená přes `ScaleOverride`.
+- RN-03.1: na 4K při 100 % (logicky 3840 × 1995) karty dosáhnou maxima 720 px a obsah zabere asi horní polovinu
+  výšky. Při běžném 4K měřítku 150–200 % je plocha využitá jako u 2560 × 1440. Další zvětšování by zvětšilo karty
+  nad rozumnou velikost; pro více modulů je výška k dispozici.
+- RN-03.1: maximalizované okno 2560 × 1440 se čtyřmi moduly ponechává pod sekcí Připravujeme asi pětinu výšky volnou,
+  aby karty nebyly přerostlé.
 - RN-02: stavy hover, pressed a fokus jsou ověřené kódem a testy, ve snímcích je zachycen klidový a aktivní stav.
 - RN-02: písmo headeru je v pixelech škálovaných podle DPI jako u ostatních `HubButton`; nastavení velikosti textu
   Windows (Usnadnění) se na něj nevztahuje.
@@ -849,6 +1027,25 @@ RN-03:
   ani kontextovou nabídku položky přetečení nemají.
 
 ## Stav předání
+
+### Stav k 6. 12. 2026 – RN-03.1 adaptivní domovská obrazovka
+
+- **Hotovo:**
+  - adaptivní rozložení z logické plochy (okraje, stupeň, velká plocha, karty s minimem a maximem, strop šířky pro
+    ultrawide), adaptivní hodiny 64–100 px a typografie úvodu, karty a dlaždice Připravujeme;
+  - oprava P3-01 (přeskládání jen při změně šířky řádků o půlnoci);
+  - plný název 17. 11. v Calendaru;
+  - testy, snímky `rn031-*` a dokumentace.
+- **Rozpracováno:** nic.
+- **Zbývá:** vizuální převzetí uživatelem. RN-04 a RH-068 nejsou schválené k zahájení.
+- **Testy:** viz [Testy RN-03.1](#testy-rn-031-6-12-2026-nově-naměřené); všechny sady prošly, jednorázové časové
+  selhání testu úložiště Kalendáře je popsané tamtéž.
+- **Neověřeno:** skutečné monitory 3440 × 1440 a 3840 × 2160, fyzické monitory s různým DPI, vysoký kontrast ve
+  snímku, čtečka obrazovky.
+- **Sestavení:** doplní se po publikaci do `artifacts/current`. Na jiném počítači je nutné nové sestavení.
+- **Verze:** beze změny.
+- **Doporučený další krok:** ruční převzetí (maximalizace a zmenšování okna, ultrawide nebo 4K monitor, oba motivy,
+  Calendar týden 47 roku 2026), potom schválení RN-04.
 
 ### Stav k 6. 12. 2026 – RN-03 Command Center
 

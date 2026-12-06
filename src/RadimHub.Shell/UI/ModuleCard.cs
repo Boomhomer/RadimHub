@@ -10,8 +10,11 @@ namespace RadimHub.Shell.UI;
 /// </summary>
 public sealed class ModuleCard : HubButton
 {
-    internal const float Pad = 12, Radius = 8, ArtRatio = .62f, ArtMin = 86, ArtMax = 150, NameSize = 17, BodySize = 13,
-        FooterSize = 12, Footer = 20, TextGap = 12;
+    internal const float Radius = 8, ArtRatio = .62f, ArtMin = 86;
+    /// <summary>Adaptive tier of the home (0 compact … 1 large, above 1 only on very large logical areas).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal float Tier { get; set { if (field == value) return; field = value; Invalidate(); } }
+    internal CardMetrics Metrics => CardMetrics.For(Tier);
     public ModuleInfo Module { get; }
     public ModuleVisualProfile VisualProfile { get; }
     public ModuleCard(ModuleInfo module)
@@ -22,17 +25,14 @@ public sealed class ModuleCard : HubButton
         AccessibleDescription = module.Description + " Verze " + module.Version;
         Size = new(240, 280);
     }
-    internal int HeightForWidth(int width) => MeasureHeight(Module.Name, Module.Description, width, DpiScale);
+    internal int HeightForWidth(int width) => MeasureHeight(Module.Name, Module.Description, width, DpiScale, Metrics);
 
-    /// <summary>Logical height of the artwork area for a logical card width.</summary>
-    internal static float ArtHeight(float width) => Math.Clamp((width - Pad * 2) * ArtRatio, ArtMin, ArtMax);
-
-    internal static int MeasureHeight(string name, string description, int width, float scale)
+    internal static int MeasureHeight(string name, string description, int width, float scale, CardMetrics m)
     {
-        float w = width / scale, text = Math.Max(60, w - Pad * 2 - 4);
-        using var title = HubDrawing.Font(NameSize, FontStyle.Bold); using var body = HubDrawing.Font(BodySize);
+        float w = width / scale, text = Math.Max(60, w - m.Pad * 2 - 4);
+        using var title = HubDrawing.Font(m.Name, FontStyle.Bold); using var body = HubDrawing.Font(m.Body);
         float titleHeight = Measure(name, title, text, 1), bodyHeight = Measure(description, body, text, 2);
-        return (int)Math.Ceiling((Pad + ArtHeight(w) + TextGap + titleHeight + 3 + bodyHeight + TextGap + Footer + Pad) * scale);
+        return (int)Math.Ceiling((m.Pad + m.ArtHeight(w) + m.TextGap + titleHeight + 3 + bodyHeight + m.TextGap + m.Footer + m.Pad) * scale);
     }
 
     /// <summary>Measured height of at most <paramref name="lines"/> wrapped lines.</summary>
@@ -50,6 +50,8 @@ public sealed class ModuleCard : HubButton
         g.Clear(contrast ? SystemColors.Window : BackColor); g.SmoothingMode = SmoothingMode.AntiAlias;
         g.ScaleTransform(DpiScale, DpiScale);
         float w = Width / DpiScale, h = Height / DpiScale;
+        CardMetrics m = Metrics;
+        float Pad = m.Pad, TextGap = m.TextGap, Footer = m.Footer;
         bool focus = Focused, active = Hovered || focus;
         Color ink = contrast ? SystemColors.WindowText : VisualProfile.Ink(Palette);
         Color text = contrast ? SystemColors.WindowText : Palette.Text, muted = contrast ? SystemColors.WindowText : Palette.Muted;
@@ -58,7 +60,7 @@ public sealed class ModuleCard : HubButton
             g.FillPath(fill, shape);
 
         // Framed artwork area with a faint tint of the module accent; the artwork keeps its aspect ratio.
-        var art = new RectangleF(Pad, Pad, w - Pad * 2, ArtHeight(w));
+        var art = new RectangleF(Pad, Pad, w - Pad * 2, m.ArtHeight(w));
         using (var frame = HubDrawing.Rounded(art, Radius - 2))
         {
             if (!contrast)
@@ -73,16 +75,16 @@ public sealed class ModuleCard : HubButton
         }
 
         float x = Pad + 2, width = w - Pad * 2 - 4, y = art.Bottom + TextGap;
-        using var title = HubDrawing.Font(NameSize, FontStyle.Bold); using var body = HubDrawing.Font(BodySize);
-        using var small = HubDrawing.Font(FooterSize);
+        using var title = HubDrawing.Font(m.Name, FontStyle.Bold); using var body = HubDrawing.Font(m.Body);
+        using var small = HubDrawing.Font(m.FooterText);
         float titleHeight = Measure(Module.Name, title, width, 1);
         HubDrawing.Text(g, Module.Name, title, text, new(x, y, width, titleHeight));
         y += titleHeight + 3;
         float footerTop = h - Pad - Footer;
         HubDrawing.Text(g, Module.Description, body, muted, new(x, y, width, Math.Max(0, Math.Min(Measure(Module.Description, body, width, 2), footerTop - TextGap - y))),
             wrap: true, top: true);
-        HubDrawing.Text(g, "v" + Module.Version, small, muted, new(x, footerTop, width - 30, Footer));
-        HubDrawing.Icon(g, HubIcon.Arrow, new(w - Pad - 20 + (active ? 2 : 0), footerTop + 1, 18, 18), ink, 1.6f);
+        HubDrawing.Text(g, "v" + Module.Version, small, muted, new(x, footerTop, width - m.Arrow - 12, Footer));
+        HubDrawing.Icon(g, HubIcon.Arrow, new(w - Pad - m.Arrow - 2 + (active ? 2 : 0), footerTop + (Footer - m.Arrow) / 2, m.Arrow, m.Arrow), ink, 1.6f);
 
         Color edge = contrast ? focus || Hovered ? SystemColors.Highlight : SystemColors.WindowText
             : focus ? ink : Hovered ? Blend(Palette.Border, ink, 35) : Palette.Border;
@@ -94,4 +96,17 @@ public sealed class ModuleCard : HubButton
         (a.R * (100 - percent) + b.R * percent) / 100,
         (a.G * (100 - percent) + b.G * percent) / 100,
         (a.B * (100 - percent) + b.B * percent) / 100);
+}
+
+/// <summary>
+/// Logical metrics of a module card for an adaptive tier (RN-03.1). Text, spacing and the artwork grow less than the
+/// card itself, so the hierarchy stays the same on a small and a large home.
+/// </summary>
+internal readonly record struct CardMetrics(float Pad, float Name, float Body, float FooterText, float Footer, float Arrow,
+    float TextGap, float ArtMax)
+{
+    public static CardMetrics For(float tier) => new(12 + 4 * tier, 17 + 5 * tier, 13 + 3 * tier, 12 + 2 * tier,
+        20 + 4 * tier, 18 + 4 * tier, 12 + 4 * tier, 150 + 130 * tier);
+    /// <summary>Height of the artwork frame for a logical card width; its width/height ratio stays 1 : 0.62 until the cap.</summary>
+    public float ArtHeight(float width) => Math.Clamp((width - Pad * 2) * ModuleCard.ArtRatio, ModuleCard.ArtMin, ArtMax);
 }

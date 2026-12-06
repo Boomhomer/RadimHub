@@ -50,7 +50,7 @@ public static class CzechCalendar
             (new(year, 7, 6), "Den upálení mistra Jana Husa"),
             (new(year, 9, 28), "Den české státnosti"),
             (new(year, 10, 28), "Den vzniku samostatného československého státu"),
-            (new(year, 11, 17), "Den boje za svobodu a demokracii"),
+            (new(year, 11, 17), "Den boje za svobodu a demokracii a Mezinárodní den studentstva"),
             (new(year, 12, 24), "Štědrý den"),
             (new(year, 12, 25), "1. svátek vánoční"),
             (new(year, 12, 26), "2. svátek vánoční"),

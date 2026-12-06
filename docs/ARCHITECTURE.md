@@ -85,7 +85,8 @@ karty domovské obrazovky, včetně opuštění nastavení přes jeho kontrolu n
 v navigaci nejsou. Přehled úloh otevírá stejný dialog jako tlačítko stavové lišty.
 
 Domovská obrazovka (`HubHome`, RN-03 Command Center) skládá úvod, hodiny `HubClock`, karty registrovaných modulů
-(`ModuleCard`, až čtyři sloupce) a placeholdery. Hodiny čtou čas přes `TimeProvider` a jmeniny a ISO týden z čistých
+(`ModuleCard`) a placeholdery. Sloupce, velikosti písma, hodin a karet určuje čistá funkce `HubHome.LayoutFor`
+z logické plochy (RN-03.1). Hodiny čtou čas přes `TimeProvider` a jmeniny a ISO týden z čistých
 statických typů `CzechNameDays` a `IsoWeek` v `RadimHub.Modules.Kalendar.Data`; Shell na projekt Kalendáře odkazoval už
 dřív, hodiny modul neotevírají ani neinicializují a nespouštějí úlohy. Jejich WinForms timer běží jen na viditelné
 domovské obrazovce v neminimalizovaném okně a odběr `SystemEvents` (změna času a pásma, probuzení) končí se zrušením

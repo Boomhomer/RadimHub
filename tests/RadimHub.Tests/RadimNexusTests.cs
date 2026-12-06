@@ -28,6 +28,7 @@ internal static partial class RadimNexusTests
             run("RN-01: horizontal logo keeps proportions at 100, 125, 150 and 200 % DPI", LogoScales);
             RegisterHost(run);
             RegisterHomeLogic(run);
+            RegisterAdaptiveLogic(run);
             return;
         }
         run("UI RN-01: header shows the theme variant of the horizontal logo without clipping", HeaderLogo);
@@ -35,6 +36,7 @@ internal static partial class RadimNexusTests
         run("UI RN-02: system actions share one metric and reflect task availability", HeaderActions);
         RegisterTabs(run, screenshots);
         RegisterHome(run, screenshots);
+        RegisterAdaptive(run, screenshots);
     }
 
     private static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }

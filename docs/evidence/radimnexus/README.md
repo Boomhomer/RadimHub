@@ -1,5 +1,34 @@
 # RadimNexus – vizuální důkazy
 
+## RN-03.1 – adaptivní domovská obrazovka
+
+Snímky vytváří test `--radimnexus --screenshots <složka>` (`UI RN-03.1: capture …`). Zachycují výhradně aplikaci:
+okno Shellu (PrintWindow) nebo vlastní ovládací prvky vykreslené přes `DrawToBitmap`, nikdy plochu ani jiná okna.
+Fyzické a logické rozměry každého snímku uvádí [rn031-sizes.txt](rn031-sizes.txt).
+
+| Fyzická velikost | Způsob | Tmavý | Světlý |
+| --- | --- | --- | --- |
+| 840 × 600 (minimum), 100 % | skutečné okno | [Snímek](rn031-window-840x600-dark.png) | [Snímek](rn031-window-840x600-light.png) |
+| 1280 × 720, 100 % | skutečné okno | [Snímek](rn031-window-1280x720-dark.png) | [Snímek](rn031-window-1280x720-light.png) |
+| 1920 × 1080, 100 % | skutečné okno | [Snímek](rn031-window-1920x1080-dark.png) | [Snímek](rn031-window-1920x1080-light.png) |
+| 2560 × 1440, 100 % | skutečné okno | [Snímek](rn031-window-2560x1440-dark.png) | [Snímek](rn031-window-2560x1440-light.png) |
+| maximalizované okno 2560 × 1440 se záložkami | skutečné okno | [Snímek](rn031-maximized-tabs-dark.png) | [Snímek](rn031-maximized-tabs-light.png) |
+| 3440 × 1440, 100 % | složené ovládací prvky | [Snímek](rn031-window-3440x1440-dark.png) | [Snímek](rn031-window-3440x1440-light.png) |
+| 3840 × 2160, 100 % | složené ovládací prvky | [Snímek](rn031-window-3840x2160-dark.png) | [Snímek](rn031-window-3840x2160-light.png) |
+| 1920 × 1080, 125 % | jen Domů, `ScaleOverride` | [Snímek](rn031-home-1920x1080-125-dark.png) | [Snímek](rn031-home-1920x1080-125-light.png) |
+| 2560 × 1440, 125 % a 150 % | jen Domů | [125 %](rn031-home-2560x1440-125-dark.png), [150 %](rn031-home-2560x1440-150-dark.png) | [125 %](rn031-home-2560x1440-125-light.png), [150 %](rn031-home-2560x1440-150-light.png) |
+| 3440 × 1440, 125 % | jen Domů | [Snímek](rn031-home-3440x1440-125-dark.png) | [Snímek](rn031-home-3440x1440-125-light.png) |
+| 3840 × 2160, 150 % a 200 % | jen Domů | [150 %](rn031-home-3840x2160-150-dark.png), [200 %](rn031-home-3840x2160-200-dark.png) | [150 %](rn031-home-3840x2160-150-light.png), [200 %](rn031-home-3840x2160-200-light.png) |
+| Calendar, týden se 17. 11. 2026 | skutečné okno | [Snímek](rn031-calendar-17-11-dark.png) | [Snímek](rn031-calendar-17-11-light.png) |
+
+Obrazovka testovacího počítače má 2560 × 1440. Windows nedovolí větší okno, proto větší velikosti skládají skutečné
+`HubHeader`, `HubHome` a `HubStatusBar`. Snímky RN-03 níže jsou historické (pevná šířka 1160 px).
+
+![Maximalizované okno se záložkami – světlý motiv](rn031-maximized-tabs-light.png)
+![1920 × 1080 – tmavý motiv](rn031-window-1920x1080-dark.png)
+![3440 × 1440 – tmavý motiv](rn031-window-3440x1440-dark.png)
+![Minimum 840 × 600 – světlý motiv](rn031-window-840x600-light.png)
+
 ## RN-03 – Command Center
 
 Snímky vytváří test `--radimnexus --screenshots <složka>` (`UI RN-03: capture …`). Zachycují jen okno aplikace
