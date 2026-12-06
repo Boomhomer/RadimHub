@@ -401,7 +401,11 @@ internal static partial class RadimNexusTests
         public void Dispose() => _screen?.Dispose();
     }
 
-    /// <summary>Answers the native message box with the given title using the button command ID (1 OK, 6 Yes, 7 No).</summary>
+    /// <summary>
+    /// Answers the native message box with the given title using the button command ID (1 OK, 6 Yes, 7 No). A box with
+    /// only OK gives that button the ID 2 (IDCANCEL) and still returns OK, so OK falls back to it. A box without the
+    /// requested button is closed and reported as not seen instead of blocking the run.
+    /// </summary>
     private static bool Answer(string titleStart, int button, Action body)
     {
         bool seen = false;
@@ -417,8 +421,12 @@ internal static partial class RadimNexusTests
                 found = window; return false;
             }, 0);
             if (found == 0) return;
+            int command = button;
+            nint target = GetDlgItem(found, command);
+            if (target == 0 && button == 1) target = GetDlgItem(found, command = 2);
+            if (target == 0) { PostMessage(found, 0x10, 0, 0); return; }
             seen = true;
-            PostMessage(found, 0x111, button, 0);
+            PostMessage(found, 0x111, command, target);
         };
         timer.Start();
         try { body(); }
@@ -431,6 +439,7 @@ internal static partial class RadimNexusTests
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(nint window, System.Text.StringBuilder text, int length);
     [DllImport("user32.dll")] private static extern bool PostMessage(nint window, uint message, nint wParam, nint lParam);
+    [DllImport("user32.dll")] private static extern nint GetDlgItem(nint dialog, int id);
     [DllImport("user32.dll")] private static extern uint GetGuiResources(nint process, uint flags);
 
     private static void Press(Control control, Point point, uint down, uint up, nint keys)
