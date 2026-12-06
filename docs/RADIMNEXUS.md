@@ -577,13 +577,14 @@ RN-02.1:
   klávesové zkratky, zúžení a přetečení, testy, snímky, dokumentace (tento dokument, architektura, roadmapa, důkazy).
 - **Rozpracováno:** nic.
 - **Zbývá:** převzetí RN-02.1 uživatelem; RN-03 a RN-04 nejsou schválené k zahájení.
-- **Sestavení:** `artifacts/current` obsahuje Release win-x64 z commitu `e576458` (postup jako v RN-02, pracovní složka
-  `artifacts/rn021` po ověření smazána): 235 souborů bez symbolů, seznam shodný s RN-02, metadata
-  `RadimNexus 0.5.0+e576458`. `--settings-published` nad tímto sestavením: 5/7. Dva scénáře SPB-09 („unreadable record
-  of automatic backups“, „copied recovery root“) se nespustily, protože uživatel měl současně otevřený
-  `artifacts/current/RadimHub.Shell.exe` (spuštěný z Průzkumníka) a ten držel zámek jedné instance („A Shell already
-  owns the single-instance lock“). Instance se kvůli testu neukončovala. Po zavření aplikace je potřeba tyto dva
-  scénáře spustit znovu; do té doby nejsou nad tímto sestavením ověřené. Na jiném počítači je nutné nové sestavení.
+- **Sestavení:** `artifacts/current` obsahuje Release win-x64 z commitu `27a8082`, jehož kód je shodný s `e576458`
+  (mezi nimi jen dokumentace). Postup jako v RN-02, pracovní složka `artifacts/rn021` po ověření smazána: 235 souborů
+  bez symbolů, seznam shodný s RN-02, metadata `RadimNexus 0.5.0+27a8082`. `--settings-published` nad tímto sestavením:
+  7/7. Předchozí běh nad sestavením z `e576458` měl 5/7, protože uživatel měl současně otevřenou aplikaci, která držela
+  zámek jedné instance; po jejím zavření prošly všechny scénáře. Na jiném počítači je nutné nové sestavení.
+- **Zjištění při ručním testu:** Pathfinder se na počítači uživatele neotevře, protože jeho `links.json` má schéma 3.
+  Jde o záměrné odmítnutí starších schémat z integrace, ne o důsledek RN-02.1; řešení navrhuje
+  [RH-068](RH-068_PATHFINDER_SCHEMA_MIGRATION.md).
 - **Verze:** beze změny. Při vydání (RN-04) navíc zvážit Contracts a Core (nový kontrakt a `ModuleHost.CloseAsync`,
   aditivní změny, MINOR) a moduly (implementace kontraktu zavření, MINOR nebo PATCH podle rozsahu).
 - **Doporučený další krok:** ruční kontrola `artifacts/current/RadimHub.Shell.exe` (otevírání a zavírání záložek,
