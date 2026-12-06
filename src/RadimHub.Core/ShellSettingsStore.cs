@@ -111,7 +111,7 @@ public sealed class ShellSettingsStore
     {
         error = null;
         if (_retired) return false;
-        if (!_allowed) { error = "Zápis nastavení je zablokován. Opravte soubor a restartujte RadimHub."; return false; }
+        if (!_allowed) { error = "Zápis nastavení je zablokován. Opravte soubor a restartujte RadimNexus."; return false; }
         try
         {
             _revision = _file.Write(_revision, Serialize(settings));
@@ -120,7 +120,7 @@ public sealed class ShellSettingsStore
         catch (DocumentChangedException)
         {
             _allowed = false;
-            error = "Nastavení byla změněna jiným procesem. Restartujte RadimHub.";
+            error = "Nastavení byla změněna jiným procesem. Restartujte RadimNexus.";
             return false;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or System.Security.SecurityException)
