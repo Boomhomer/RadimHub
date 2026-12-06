@@ -16,8 +16,13 @@ public sealed record ShellPortableWindow(int X, int Y, int Width, int Height, bo
 public sealed record ShellPortableSchedule(bool Enabled, int IntervalDays, int Retention, string? ExternalDirectory,
     string[]? Components);
 
-/// <summary>Shell payload version 1, built from an explicit allowlist of functional groups.</summary>
-public sealed record ShellPortable(string Theme, ShellPortableWindow Window, ShellPortableSchedule Backups);
+/// <summary>
+/// Shell payload version 1, built from an explicit allowlist of functional groups. <see cref="HomeLayout"/> (RN-03.1) is
+/// optional and written only for a layout other than Classic Grid, so backups of the default stay readable by older builds
+/// and every earlier backup restores here (a new payload version would make them unsupported).
+/// </summary>
+public sealed record ShellPortable(string Theme, ShellPortableWindow Window, ShellPortableSchedule Backups,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? HomeLayout = null);
 
 /// <summary>Registers the Shell settings, backup and restore participants without constructing any UI.</summary>
 [SupportedOSPlatform("windows")]
@@ -78,7 +83,7 @@ public static class ShellTransfer
         return new(ThemeName(settings.Theme),
             new(settings.X, settings.Y, settings.Width, settings.Height, settings.Maximized),
             new(schedule.Enabled, schedule.IntervalDays, schedule.Retention, schedule.ExternalDirectory,
-                schedule.Components?.ToArray()));
+                schedule.Components?.ToArray()), HomeLayouts.Stored(settings.HomeLayout));
     }
 
     public static ShellSettings ToSettings(ShellPortable portable)
@@ -93,7 +98,8 @@ public static class ShellTransfer
                 _ => throw new InvalidDataException("Záloha Shellu obsahuje neznámý motiv.")
             },
             X = portable.Window.X, Y = portable.Window.Y,
-            Width = portable.Window.Width, Height = portable.Window.Height, Maximized = portable.Window.Maximized
+            Width = portable.Window.Width, Height = portable.Window.Height, Maximized = portable.Window.Maximized,
+            HomeLayout = HomeLayouts.Stored(portable.HomeLayout)
         };
         ShellSettingsStore.Validate(settings);
         return settings;
@@ -150,7 +156,10 @@ public static class ShellTransfer
         new(group, before is null ? RestoreChangeKind.Added : before == after ? RestoreChangeKind.Preserved : RestoreChangeKind.Changed,
             before, after);
 
-    internal static string Describe(HubTheme theme) => "Vzhled · " + (theme == HubTheme.Light ? "světlý motiv" : "tmavý motiv");
+    /// <summary>Appearance group: the theme and, for another layout than the default, the home layout ID (RN-03.1).</summary>
+    internal static string Describe(HubTheme theme, string? layout = null) =>
+        "Vzhled · " + (theme == HubTheme.Light ? "světlý motiv" : "tmavý motiv") +
+        (HomeLayouts.Stored(layout) is { } stored ? " · domovská obrazovka " + stored : "");
 
     internal static string Describe(ShellSettings window) => string.Create(CultureInfo.InvariantCulture,
         $"Okno · {window.Width}×{window.Height} na {window.X}, {window.Y}{(window.Maximized ? ", maximalizované" : "")}");
@@ -184,8 +193,9 @@ internal sealed class ShellSettingsTarget(HubPaths paths)
         ShellSettings result = current;
 
         bool? theme = ShellTransfer.Decide(TargetId, ShellTransfer.Appearance, mode, local is not null,
-            current.Theme == incoming.Theme, resolutions, conflicts, "Motiv se liší od místního nastavení.");
-        if (theme == true) result = result with { Theme = incoming.Theme };
+            current.Theme == incoming.Theme && HomeLayouts.Stored(current.HomeLayout) == HomeLayouts.Stored(incoming.HomeLayout),
+            resolutions, conflicts, "Motiv nebo rozložení domovské obrazovky se liší od místního nastavení.");
+        if (theme == true) result = result with { Theme = incoming.Theme, HomeLayout = HomeLayouts.Stored(incoming.HomeLayout) };
         bool? window = ShellTransfer.Decide(TargetId, ShellTransfer.Window, mode, local is not null,
             ShellTransfer.Describe(current) == ShellTransfer.Describe(incoming), resolutions, conflicts,
             "Geometrie okna se liší od místního nastavení.");
@@ -194,7 +204,8 @@ internal sealed class ShellSettingsTarget(HubPaths paths)
 
         RestoreChange[] changes =
         [
-            ShellTransfer.Change(ShellTransfer.Appearance, local is null ? null : ShellTransfer.Describe(local.Theme), ShellTransfer.Describe(result.Theme)),
+            ShellTransfer.Change(ShellTransfer.Appearance, local is null ? null : ShellTransfer.Describe(local.Theme, local.HomeLayout),
+                ShellTransfer.Describe(result.Theme, result.HomeLayout)),
             ShellTransfer.Change(ShellTransfer.Window, local is null ? null : ShellTransfer.Describe(local), ShellTransfer.Describe(result))
         ];
         return new(revision, ShellSettingsStore.Serialize(result), changes, conflicts);

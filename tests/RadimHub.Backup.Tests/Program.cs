@@ -223,8 +223,11 @@ internal static class Program
         // The read-only due check (SPB-07E.5) agrees with the run and creates nothing.
         Check(!scheduler.IsDue(new()) && scheduler.IsDue(Enabled));
         Check(!Directory.Exists(local) && source.Reads == 0);
+        // RN-03.1: the read-only last success is null before the first copy and reads nothing, creates nothing.
+        Check(scheduler.LastSuccess() is null && !Directory.Exists(local));
         Equal(TimeSpan.FromDays(1), Enabled.Cadence);
         Equal(ScheduledBackupStatus.Created, (await scheduler.RunIfDueAsync(Enabled)).Status);
+        Equal(Start, scheduler.LastSuccess());
         time.Now += TimeSpan.FromHours(23);
         Check(!scheduler.IsDue(Enabled));
         Equal(ScheduledBackupStatus.NotDue, (await new AutomaticBackups(engine, local).RunIfDueAsync(Enabled)).Status);
@@ -233,6 +236,7 @@ internal static class Program
         Equal(ScheduledBackupStatus.Created, (await new AutomaticBackups(engine, local).RunIfDueAsync(Enabled)).Status);
         Equal(ScheduledBackupStatus.NotDue, (await scheduler.RunIfDueAsync(Enabled)).Status);
         Equal(2, source.Reads);
+        Equal(Start.AddDays(7), new AutomaticBackups(engine, local).LastSuccess());
 
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

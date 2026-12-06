@@ -13,6 +13,31 @@ public sealed record ShellSettings
     public int Width { get; init; } = 1180;
     public int Height { get; init; } = 780;
     public bool Maximized { get; init; }
+    /// <summary>
+    /// Stable ID of the home screen layout (RH-066 RN-03.1); null is the default Classic Grid. Written only for another
+    /// layout, so the settings of a user with the default stay byte-for-byte as before and older builds read them.
+    /// A well-formed unknown ID (from a newer build) is kept as is; the Shell shows the default for it.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? HomeLayout { get; init; }
+}
+
+/// <summary>Stable technical IDs of the home screen layouts (RN-03.1); independent of the shown names.</summary>
+public static class HomeLayouts
+{
+    public const string ClassicGrid = "classic-grid", DashboardWorkspace = "dashboard-workspace",
+        ApplicationDock = "application-dock", EditorialWorkspace = "editorial-workspace";
+    public static IReadOnlyList<string> All { get; } = [ClassicGrid, DashboardWorkspace, ApplicationDock, EditorialWorkspace];
+
+    /// <summary>Lowercase ASCII letters, digits and hyphens, starting with a letter, at most 64 characters.</summary>
+    public static bool IsWellFormed(string id) => id.Length is >= 1 and <= 64 && char.IsAsciiLetterLower(id[0]) &&
+        id.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
+
+    /// <summary>The layout to show: a known ID, otherwise (missing or unknown) Classic Grid.</summary>
+    public static string Resolve(string? id) => id is not null && All.Contains(id) ? id : ClassicGrid;
+
+    /// <summary>The stored form: null for Classic Grid, otherwise the ID itself.</summary>
+    public static string? Stored(string? id) => id is null or ClassicGrid ? null : id;
 }
 public sealed record SettingsLoad(ShellSettings Settings, string? Warning, bool CanSave);
 public sealed class ShellSettingsStore
@@ -101,7 +126,10 @@ public sealed class ShellSettingsStore
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or System.Security.SecurityException)
         { error = exception.Message; return false; }
     }
-    /// <summary>Striktně přečte schéma 1. Neznámé, duplicitní nebo neplatné hodnoty vyvolají výjimku.</summary>
+    /// <summary>
+    /// Striktně přečte schéma 1. Neznámé, duplicitní nebo neplatné hodnoty vyvolají výjimku. Volitelný klíč
+    /// <c>homeLayout</c> (RN-03.1) se smí vynechat; jeho hodnota musí být formálně platné ID režimu.
+    /// </summary>
     public static ShellSettings Parse(ReadOnlyMemory<byte> bytes)
     {
         ReadOnlyMemory<byte> json = bytes;
@@ -112,7 +140,7 @@ public sealed class ShellSettingsStore
             !document.RootElement.TryGetProperty("schemaVersion", out JsonElement version) ||
             version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out int schema) || schema != 1)
             throw new InvalidDataException("Nepodporované nebo neplatné schéma nastavení.");
-        string[] known = ["schemaVersion", "theme", "x", "y", "width", "height", "maximized"];
+        string[] known = ["schemaVersion", "theme", "x", "y", "width", "height", "maximized", "homeLayout"];
         foreach (JsonProperty property in document.RootElement.EnumerateObject())
             if (!names.Add(property.Name) || !known.Contains(property.Name))
                 throw new InvalidDataException("Nejednoznačná nebo nepodporovaná nastavení.");
@@ -131,7 +159,8 @@ public sealed class ShellSettingsStore
     public static void Validate(ShellSettings settings)
     {
         if (settings.SchemaVersion != 1 || !Enum.IsDefined(settings.Theme) ||
-            settings.Width is < 800 or > 16000 || settings.Height is < 560 or > 16000)
+            settings.Width is < 800 or > 16000 || settings.Height is < 560 or > 16000 ||
+            settings.HomeLayout is { } layout && !HomeLayouts.IsWellFormed(layout))
             throw new InvalidDataException("Neplatné hodnoty nastavení Shellu.");
     }
 }

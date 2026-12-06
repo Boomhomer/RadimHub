@@ -101,6 +101,18 @@ public sealed class AutomaticBackups(BackupEngine engine, string localDirectory)
         return state.LastSuccessUtc is not { } previous || engine.Time.GetUtcNow() - previous >= schedule.Cadence;
     }
 
+    /// <summary>
+    /// Read-only (RN-03.1 home overview): when the last automatic backup was created and verified, or null when none
+    /// exists yet. Takes no lock and writes nothing, like <see cref="IsDue"/>; an unreadable record throws the same
+    /// <see cref="InvalidDataException"/> (<see cref="IsUnreadableRecord"/>).
+    /// </summary>
+    public DateTimeOffset? LastSuccess()
+    {
+        if (!File.Exists(Path.Combine(_directory, "automatic-state.json"))) return null;
+        var (_, _, state) = LoadManifest();
+        return state.LastSuccessUtc;
+    }
+
     public void SetPinned(Guid backupId, bool pinned)
     {
         using var lease = Acquire() ?? throw new IOException("Probíhá automatické zálohování.");

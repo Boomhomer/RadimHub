@@ -17,6 +17,7 @@ internal static class ShellComponentTests
         run("SPB-07B Shell: shared gate refuses settings and schedule writes without permanent block", GateBlocksWriters);
         RunAsync("SPB-07B Shell 5: restore controller does not wait for itself", SelfWait);
         run("SPB-07B paths: redirected, offline, UNC and SUBST stores are refused without change", PathGuard);
+        run("RN-03.1 Shell: the home layout travels in payload v1, restores, merges with the theme and old payloads stay valid", HomeLayout);
 
         void RunAsync(string title, Func<Task> test) =>
             run(title, () => Task.Run(test).WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult());
@@ -247,6 +248,49 @@ internal static class ShellComponentTests
 
         Check(File.ReadAllBytes(settings).AsSpan().SequenceEqual(before), "Guarded store changed");
         Check(fixture.Preview(backup, RestoreMode.Replace).CanApply, "Regular local store must stay usable");
+    }
+
+    private static void HomeLayout()
+    {
+        // Replace: a non-default layout is exported and restored byte for byte.
+        using (var fixture = new Fixture())
+        {
+            var source = SourceSettings with { HomeLayout = HomeLayouts.EditorialWorkspace };
+            WriteSettings(fixture.Source, source);
+            WriteSettings(fixture.Target, new ShellSettings());
+            byte[] backup = fixture.Export(fixture.Source);
+            Check(System.Text.Encoding.UTF8.GetString(backup).Contains("\"editorial-workspace\"", StringComparison.Ordinal),
+                "Layout missing in the payload");
+            Check(ShellTransfer.Capture(fixture.Source).HomeLayout == HomeLayouts.EditorialWorkspace, "Capture lost the layout");
+            var plan = fixture.Preview(backup, RestoreMode.Replace);
+            Check(plan.CanApply && fixture.Apply(plan).Outcome == RestoreOutcome.Committed, "Replace with a layout did not commit");
+            Check(new ShellSettingsStore(fixture.Target.ShellDirectory).Load().Settings == source, "Restored layout differs");
+        }
+        // Classic Grid is the default and is not written: such a backup is the same as one of an older build.
+        using (var fixture = new Fixture())
+        {
+            WriteSettings(fixture.Source, SourceSettings with { HomeLayout = HomeLayouts.ClassicGrid });
+            byte[] backup = fixture.Export(fixture.Source);
+            Check(!System.Text.Encoding.UTF8.GetString(backup).Contains("homeLayout", StringComparison.OrdinalIgnoreCase),
+                "Default layout must not be exported");
+            Check(ShellTransfer.ToSettings(ShellTransfer.Capture(fixture.Source)).HomeLayout is null, "Default layout must stay implicit");
+            // Merge: the layout belongs to the appearance group; a different layout is a conflict, taking it takes both.
+            WriteSettings(fixture.Target, SourceSettings with { HomeLayout = HomeLayouts.ApplicationDock });
+            var open = fixture.Preview(backup, RestoreMode.Merge);
+            var conflicts = open.Preview.SelectMany(item => item.Conflicts).Select(item => item.Key.ItemId).ToArray();
+            Check(!open.CanApply && conflicts.SequenceEqual([ShellTransfer.Appearance]), "A different layout must be an appearance conflict");
+            var keep = fixture.Preview(backup, RestoreMode.Merge,
+                new RestoreResolution(new(ShellTransfer.SettingsTargetId, ShellTransfer.Appearance, RestoreConflictKind.Identity), RestoreChoice.KeepLocal));
+            Check(keep.CanApply && fixture.Apply(keep).Outcome == RestoreOutcome.Committed, "Merge keeping the local layout failed");
+            Check(new ShellSettingsStore(fixture.Target.ShellDirectory).Load().Settings.HomeLayout == HomeLayouts.ApplicationDock,
+                "Keeping the local appearance lost the layout");
+        }
+        // An unknown well-formed ID of a newer build is carried, not rewritten; a malformed one is refused.
+        var future = new ShellSettings { HomeLayout = "focus-mode" };
+        Check(ShellSettingsStore.Parse(ShellSettingsStore.Serialize(future)) == future, "Unknown layout ID was not kept");
+        Check(HomeLayouts.Resolve("focus-mode") == HomeLayouts.ClassicGrid, "Unknown layout must show Classic Grid");
+        foreach (string bad in new[] { "", "Classic-Grid", "1grid", "grid_layout", new string('a', 65) })
+            Throws<InvalidDataException>(() => ShellSettingsStore.Validate(new ShellSettings { HomeLayout = bad }));
     }
 
     private static RestorePlan PreviewAt(Fixture fixture, HubPaths paths, byte[] backup)
