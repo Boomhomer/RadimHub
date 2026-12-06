@@ -15,6 +15,8 @@ nesnímá, takže se do důkazů nedostane nic mimo aplikaci.
 je okno o šířce 840 px se všemi čtyřmi moduly (zúžené záložky). „Přetečení“ ukazuje devět testovacích modulů při
 minimální šířce: viditelné záložky, aktivní záložka a nabídka zbývajících.
 
+[Odmítnutá obnova](rn021-restore-faulted.png) při modulu po selhání uvolnění (tmavý motiv) vytváří `--settings-composition --only "RN-02.1" --screenshots <složka>`.
+
 Snímky RN-02 níže jsou historické: test RN-02.1 je nahradil a stejný příkaz už vytváří jen soubory `rn021-*`.
 
 ![Všechny moduly – tmavý motiv](rn021-header-all-dark.png)

@@ -113,7 +113,8 @@ internal sealed class ShellComposition
             // A committed restore: the old instance saves nothing more, the next start reads the restored data.
             settings.Retire();
             return form?.CloseWithoutSavingAsync() ?? Task.FromResult(false);
-        });
+        }, () => FaultedRestoreGuidance(host));
+        RestoreEditors = editors;
         var automatic = new AutomaticBackups(Backup, AutomaticBackupDirectory);
         var approval = SettingsXmlApproval.Production(Paths.ModuleDirectory(BackupComponentIds.XmlFeedExplorer), XmlApproval);
         var scheduler = Scheduler = new ShellBackupScheduler(ScheduleStore, automatic, Registry.Backups, approval, Tasks,
@@ -121,7 +122,8 @@ internal sealed class ShellComposition
         var adapters = new SettingsAdapters([], Backup, HubComponents.Required, automatic,
             Lifecycle.Planner, new SettingsRestoreRunner(
                 (plan, token) => ApplyAsync(editors, plan, token),
-                _ => SaveDraftsAsync(image, xml),
+                // A faulted module refuses already here, before any draft is saved (RN-02.1); the freeze refuses again.
+                _ => FaultedRestoreGuidance(host) is { } faulted ? Task.FromResult<string?>(faulted) : SaveDraftsAsync(image, xml),
                 RestartAsync,
                 settings.Retire), Synthetic: false)
         {
@@ -147,6 +149,22 @@ internal sealed class ShellComposition
     private BackupEngine? _backup;
 
     private static (IDisposable, Task)? Hold(IDisposable? freeze) => freeze is null ? null : (freeze, Task.CompletedTask);
+
+    /// <summary>The editors of the last composed Shell; tests check their guard directly.</summary>
+    internal ShellRestoreEditors? RestoreEditors { get; private set; }
+
+    /// <summary>
+    /// RN-02.1: a module whose working context failed to release during a tab close may be partly stopped. Freezing it for a
+    /// restore and restarting into restored data cannot be trusted, so no restore runs until RadimNexus restarts.
+    /// </summary>
+    internal static string? FaultedRestoreGuidance(ModuleHost host) => host.FaultedModules switch
+    {
+        [] => null,
+        [string name] => $"Modul {name} se při zavření záložky nepodařilo bezpečně ukončit. Restartujte RadimNexus a obnovu " +
+            "spusťte znovu.",
+        var names => $"Moduly {string.Join(", ", names)} se při zavření záložky nepodařilo bezpečně ukončit. Restartujte " +
+            "RadimNexus a obnovu spusťte znovu."
+    };
 
     private async Task<RestoreResult> ApplyAsync(ShellRestoreEditors editors, RestorePlan plan, CancellationToken token)
     {

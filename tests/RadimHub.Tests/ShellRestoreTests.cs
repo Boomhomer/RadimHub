@@ -30,6 +30,8 @@ internal static partial class XmlRestorePlanTests
         run("SPB-07E.4 an unsaved draft of an unaffected module refuses the restore, keeps the draft and allows a retry",
             DraftRefusesRestore);
         run("SPB-07E.4 a rolled back restore releases every module, which writes again at once", RolledBackRestore);
+        run("RN-02.1 a module whose release failed refuses every restore before anything freezes and asks for a restart",
+            FaultedModuleRefusesRestore);
         run("SPB-07E.4 a blocked restore keeps every writer closed and the next start recovers before editors",
             () => UnresolvedRestore(new IOException("fixture undo failure"), RestoreOutcome.Blocked));
         run("SPB-07E.4 a deferred restore keeps every writer closed and the next start recovers before editors",
@@ -247,6 +249,56 @@ internal static partial class XmlRestorePlanTests
         Pump(() => c.Shell.IsDisposed, "The retried restore did not commit and restart.");
         Assert(c.StoredTheme() == HubTheme.Light && File.ReadAllText(c.CalendarFile).Contains("Uložená poznámka", StringComparison.Ordinal),
             "The retried restore did not restore the Shell or touched Kalendář.");
+    }
+
+    private static void FaultedModuleRefusesRestore()
+    {
+        using var env = new Env();
+        using var c = new Composed(env);
+        Assert(c.Settings.Save(new ShellSettings { Theme = HubTheme.Light }, out _), "The Shell settings were not seeded.");
+        string backup = c.Export(BackupComponentIds.Shell);
+        Assert(c.Settings.Save(new ShellSettings { Theme = HubTheme.Dark }, out _), "The later theme was not written.");
+
+        // A plan prepared while every module was healthy.
+        PreviewRestore(c.Shell, backup, RestoreMode.Replace);
+        var page = Tree(c.Shell).OfType<SettingsRestore>().Single();
+        RestorePlan plan = Member<RestorePlan>(page, "_plan");
+
+        // Calendar's release failed during a tab close (the state ModuleHost records for the session; how it arises is
+        // covered by the RN-02.1 tab tests).
+        var host = Member<ModuleHost>(c.Shell, "_host");
+        Member<HashSet<string>>(host, "_faulted").Add(BackupComponentIds.Kalendar);
+        Assert(host.FaultedModules.SequenceEqual(["Calendar"]), "The faulted module was not recorded.");
+
+        // The wizard refuses before it saves any draft, and says to restart.
+        ConfirmAndApply(c.Shell);
+        Pump(() => RestoreStatus(c.Shell).Contains("Obnova se nezahájila", StringComparison.Ordinal), "The faulted module did not refuse the restore.");
+        Assert(RestoreStatus(c.Shell).Contains("Modul Calendar se při zavření záložky nepodařilo bezpečně ukončit", StringComparison.Ordinal) &&
+            RestoreStatus(c.Shell).Contains("Restartujte RadimNexus", StringComparison.Ordinal), "The refusal does not ask for a restart: " + RestoreStatus(c.Shell));
+        Snap(c.Shell, "rn021-restore-faulted");
+
+        // The authoritative gate: the recovery lifecycle itself refuses a confirmed plan, whatever the page does.
+        bool refused = false;
+        try
+        {
+            c.Composition.Lifecycle.ApplyAsync(plan, plan.ConfirmationHash, c.Composition.RestoreEditors!, TimeSpan.FromSeconds(5))
+                .GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException) { refused = true; }
+        Assert(refused && c.Composition.RestoreEditors!.Refusal!.Contains("Restartujte RadimNexus", StringComparison.Ordinal),
+            "The recovery lifecycle applied a restore with a faulted module.");
+        Assert(c.StoredTheme() == HubTheme.Dark && !c.Shell.IsDisposed && !c.Composition.RestartRequested && c.Composition.Lifecycle.CanRestore,
+            "The refused restore changed data or the Shell state.");
+        // Nothing stays frozen: writers enter at once, and the modules were never asked to freeze.
+        using (c.Composition.Lifecycle.EnterWriter()) { }
+        Assert(!Member<bool>(c.Kalendar, "_restoreFrozen") && !Member<bool>(c.Image, "_restoreFrozen"), "A module was frozen despite the refusal.");
+
+        // The guard comes before every part: a refused freeze never calls one.
+        int asked = 0;
+        var editors = new ShellRestoreEditors([new("Part", true, "Koncept", () => { asked++; return (new MemoryStream(), Task.CompletedTask); })],
+            () => Task.FromResult(false), () => "Restartujte RadimNexus.");
+        Assert(editors.TryFreeze(["Part"]) is null && editors.Refusal == "Restartujte RadimNexus." && asked == 0,
+            "The guard let a module freeze before refusing.");
     }
 
     private static void RolledBackRestore()

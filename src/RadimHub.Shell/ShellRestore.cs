@@ -18,12 +18,18 @@ internal sealed class ShellRestoreEditors : IRestoreEditors
 
     private readonly IReadOnlyList<Part> _parts;
     private readonly Func<Task<bool>> _closeWithoutSaving;
+    private readonly Func<string?>? _blocked;
     private Control? _ui;
 
-    internal ShellRestoreEditors(IReadOnlyList<Part> parts, Func<Task<bool>> closeWithoutSaving)
+    /// <param name="blocked">
+    /// Guidance when no restore may run in this session at all (RN-02.1: a module whose release failed). It is asked before
+    /// any module freezes, so a refusal touches no module and the lifecycle ends the restore with nothing changed.
+    /// </param>
+    internal ShellRestoreEditors(IReadOnlyList<Part> parts, Func<Task<bool>> closeWithoutSaving, Func<string?>? blocked = null)
     {
         _parts = parts;
         _closeWithoutSaving = closeWithoutSaving;
+        _blocked = blocked;
     }
 
     /// <summary>Why the last freeze was refused, as guidance for the user; null after a freeze that succeeded.</summary>
@@ -36,6 +42,11 @@ internal sealed class ShellRestoreEditors : IRestoreEditors
     private Freeze? FreezeCore(IReadOnlyCollection<string> componentIds)
     {
         Refusal = null;
+        if (_blocked?.Invoke() is { } blocked)
+        {
+            Refusal = blocked;
+            return null;
+        }
         var held = new List<(IDisposable Release, Task Drained)>();
         foreach (var part in _parts.Where(part => part.GuardsDrafts || componentIds.Contains(part.ComponentId, StringComparer.OrdinalIgnoreCase)))
         {

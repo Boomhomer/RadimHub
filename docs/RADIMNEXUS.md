@@ -565,6 +565,42 @@ se `--ui`, sady nastavení a obnovy, testy Kalendáře a obnovy ani sady Synapse
 z RN-02.1 výše platí pro nezměněný kód. Vizuální kontrola: vykreslené UI je beze změny (shodné snímky); nové texty
 jsou v systémovém tooltipu a dialogu a ověřují je testy, snímky z nich nevznikly.
 
+## RN-02.1 – pojistka obnovy po selhání uvolnění (6. 12. 2026)
+
+Řeší riziko evidované u oprav po review: obnova dat zmrazuje moduly přímo a o modulu, jehož uvolnění při zavření
+záložky selhalo, nevěděla. Takový modul může být částečně zastavený a jeho zmrazení ani restart do obnovených dat nejsou
+důvěryhodné.
+
+- `ModuleHost.FaultedModules` vrací názvy modulů z existující evidence `_faulted` (stav platí do restartu).
+- Autoritativní brána je `ShellRestoreEditors.TryFreeze`, kterou `RecoveryLifecycle.ApplyAsync` volá před pozastavením
+  úloh, zámky a jakýmkoli zápisem. Je-li některý modul ve stavu po selhání, brána obnovu odmítne dřív, než se zmrazí
+  jakýkoli modul. Lifecycle ji ukončí stávající cestou RH-050 „Obnova se nezahájila, data zůstala beze změny“, zámky se
+  nezískají a zapisovače i úlohy zůstanou volné. Ochrana tedy platí pro každé volání obnovy, nejen pro tlačítko.
+- Stejnou podmínku kontroluje příprava obnovy (`SettingsRestoreRunner.PrepareAsync`) před náhledem i před provedením,
+  takže se k poškozenému modulu neuloží žádný koncept a uživatel se dozví důvod hned.
+- Hlášení: „Modul Calendar se při zavření záložky nepodařilo bezpečně ukončit. Restartujte RadimNexus a obnovu spusťte
+  znovu.“ Po restartu stav zmizí a obnova funguje beze změny.
+- Pravidla RH-050 se nemění: pořadí zmrazení, zámků, bodu návratu a restartu po commitu je stejné; nová podmínka jen
+  přidává důvod odmítnutí před první z nich. Automatické zotavení poškozeného kontextu se neimplementuje.
+
+Testy (nově naměřené):
+
+| Sada | Výsledek | Poznámka |
+| --- | --- | --- |
+| `dotnet build RadimHub.slnx -c Release` | 0 varování, 0 chyb | |
+| `--settings-composition` | 22/22 | Produkční skládání Shellu a obnovy přes změněnou kompozici; obsahuje nový test |
+
+Nový test `RN-02.1 a module whose release failed refuses every restore…` nad izolovaným produkčním Shellem: náhled
+připravený za zdravého stavu, potom modul ve stavu po selhání. Průvodce obnovu odmítne s požadavkem na restart; přímé
+volání `RecoveryLifecycle.ApplyAsync` s potvrzeným plánem obnovu také odmítne; data, stav Shellu a dostupnost obnovy se
+nezmění; žádný modul se nezmrazí a zapisovač vstoupí hned; brána se ptá dřív, než se zmrazí jakákoli část.
+
+Rozsah testů podle AGENTS.md: změna jen přidává větev před existující cesty (`ShellRestoreEditors`, příprava v
+`ShellComposition`) a vlastnost `ModuleHost`; bez poškozeného modulu se cesty nemění. Proto proběhl build všech
+konzumentů a celá sada `--settings-composition`, která produkční obnovu skládá. Záložky, moduly, `RadimHub.Restore`
+a engine se nezměnily, ostatní sady se neopakovaly. Vizuální kontrola: hlášení v průvodci obnovou
+([snímek](evidence/radimnexus/rn021-restore-faulted.png)) je celé čitelné; jiné UI se nemění.
+
 ## Vizuální důkazy
 
 Skutečné snímky otevřené aplikace (PrintWindow), [přehled](evidence/radimnexus/README.md).
@@ -607,12 +643,23 @@ RN-02.1:
 - RN-02.1: zavření odmítnuté kvůli běžící úloze nabízí přehled úloh; úlohu je nutné dokončit nebo zrušit v modulu.
   Automatické zavření po dokončení úlohy není.
 - RN-02.1: přetažení se ve snímcích zachycuje simulovanými zprávami myši; skutečnou myší ani dotykem ověřeno nebylo.
-- RN-02.1: modul, jehož uvolnění při zavření záložky selhalo, lze znovu otevřít až po restartu. Obnova dat zmrazuje
-  moduly přímo a o tomto stavu neví; po takovém selhání se před obnovou doporučuje restart RadimNexusu.
+- RN-02.1: modul, jehož uvolnění při zavření záložky selhalo, lze znovu otevřít až po restartu. Do restartu se také
+  odmítá každá obnova dat; automatické zotavení není.
 - RN-02.1: zavření skryté záložky z nabídky přetečení je jen prostředním tlačítkem a klávesou Delete; vlastní křížek
   ani kontextovou nabídku položky přetečení nemají.
 
 ## Stav předání
+
+### Stav k 6. 12. 2026 – RN-02.1, pojistka obnovy
+
+- **Hotovo:** blokace obnovy dat při modulu ve stavu po selhání uvolnění (příprava i autoritativní brána zmrazení),
+  hlášení s požadavkem na restart, cílený test, dokumentace. Tím je RN-02.1 uzavřené z pohledu vývoje.
+- **Rozpracováno:** nic.
+- **Zbývá:** převzetí uživatelem; RN-03, RN-04 a RH-068 nejsou schválené k zahájení.
+- **Sestavení:** `artifacts/current` se publikuje z commitu pojistky; výsledek doplní navazující commit dokumentace.
+  Na jiném počítači je nutné nové sestavení.
+- **Verze:** beze změny.
+- **Doporučený další krok:** schválení RN-03.
 
 ### Stav k 6. 12. 2026 – RN-02.1, opravy po review
 

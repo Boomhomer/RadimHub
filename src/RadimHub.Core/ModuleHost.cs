@@ -82,6 +82,9 @@ public sealed class ModuleHost : IDisposable
     public bool IsOpen(string id) => _open.Contains(id);
     /// <summary>True when the module's release failed during a tab close; it cannot open again until a restart.</summary>
     public bool IsFaulted(string id) => _faulted.Contains(id);
+    /// <summary>Display names of the modules whose release failed during a tab close in this session; empty when none.</summary>
+    public IReadOnlyList<string> FaultedModules => [.. _modules.Values.Where(module => _faulted.Contains(module.Info.Id))
+        .Select(module => module.Info.Name)];
 
     /// <summary>
     /// Closes the working context of an open module (RN-02.1). Refuses, changing nothing, while a task of the module runs
