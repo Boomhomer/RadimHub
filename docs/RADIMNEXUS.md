@@ -864,8 +864,9 @@ RN-03:
   „Tile: body click must open once“.
 - **Neověřeno:** skutečná změna času a pásma ve Windows, uspání, fyzické monitory s různým DPI, vysoký kontrast
   ve snímku, čtečka obrazovky.
-- **Sestavení:** `artifacts/current` se aktualizuje z commitu RN-03 (údaje doplní následující commit dokumentace).
-  Na jiném počítači je nutné nové sestavení.
+- **Sestavení:** `artifacts/current` obsahuje Release win-x64 z commitu `bba929b` (pracovní složka `artifacts/rn03`
+  po ověření smazána): 235 souborů bez symbolů, seznam shodný s RN-02.1, metadata `RadimNexus 0.5.0+bba929b`,
+  `--settings-published` nad tímto sestavením 7/7. Na jiném počítači je nutné nové sestavení.
 - **Verze:** beze změny (návrh v sekci Verzování, rozhodnutí v RN-04).
 - **Doporučený další krok:** ruční převzetí RN-03 (hodiny přes půlnoc nebo po probuzení, otevírání karet při
   otevřených záložkách, zmenšení okna, oba motivy), potom schválení RN-04.
