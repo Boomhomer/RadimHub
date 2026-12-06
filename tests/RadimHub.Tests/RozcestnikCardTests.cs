@@ -31,14 +31,17 @@ internal static class RozcestnikCardTests
         public Host(ItemCardLayout layout, ItemIconType icon = ItemIconType.Folder)
         {
             Item = LinkItem.Create("Smyšlená položka", @"C:\Smyšlená\cesta\k\velmi\dlouhé\složce\pro\test", "a", icon, "blue");
-            // Nejvyšší okno: WinForms vyvolá Click jen tehdy, když je karta pod bodem kliknutí.
-            Window = new Form { ClientSize = new Size(900, 300), ShowInTaskbar = false, TopMost = true, StartPosition = FormStartPosition.Manual, Location = new Point(40, 40) };
+            // Nejvyšší okno: WinForms vyvolá Click jen tehdy, když je karta pod bodem kliknutí (WindowFromPoint).
+            Window = new Form { ClientSize = new Size(900, 300), ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(40, 40) };
             Card = new ItemCard(layout, Item, "Práce", Item.Path, ToolTip) { Width = 600, Location = new Point(10, 10) };
             Card.OpenRequested += (_, _) => Opened++;
             Card.CopyRequested += (_, _) => Copied++;
             Card.MenuRequested += (_, _) => Menus++;
             Window.Controls.Add(Card);
             Window.Show();
+            // R2 (RN-04): TopMost nastavené před zobrazením Windows u okna procesu na pozadí nemusí použít (bez WS_EX_TOPMOST
+            // leželo okno pod maximalizovaným oknem jiné aplikace a Click se nevyvolal). Po zobrazení ho nastaví SetWindowPos.
+            Window.TopMost = true;
             Application.DoEvents();
         }
 
@@ -89,8 +92,12 @@ internal static class RozcestnikCardTests
             Check(card.HitTest(menu) == ItemCardPart.Menu, $"{layout}: menu hit test");
             Check(card.HitTest(body) is ItemCardPart.Body or ItemCardPart.Path or ItemCardPart.Name, $"{layout}: body hit test");
 
+            // Předpoklad testu, ne jeho výsledek: v bodě kliknutí musí být na obrazovce karta, jinak WinForms Click nevyvolá.
+            string before = UnderPoint(card, body);
+            Check(before == "the card", $"{layout}: test environment – the click point is covered by {before}");
             LeftClick(card, body);
-            Check(host.Opened == 1 && host.Copied == 0 && host.Menus == 0, $"{layout}: body click must open once");
+            Check(host.Opened == 1 && host.Copied == 0 && host.Menus == 0,
+                $"{layout}: body click must open once (opened {host.Opened}; at the point after: {UnderPoint(card, body)})");
 
             LeftClick(card, Center(copy));
             Check(host.Opened == 1 && host.Copied == 1, $"{layout}: copy button must copy and not open");
@@ -214,6 +221,29 @@ internal static class RozcestnikCardTests
     }
 
     private delegate bool EnumWindowsProc(IntPtr handle, IntPtr parameter);
+
+    /// <summary>R2 diagnostics: which window the screen has at the click point (WinForms raises Click only for the card).</summary>
+    private static string UnderPoint(Control control, Point point)
+    {
+        IntPtr hit = WindowFromPoint(control.PointToScreen(point));
+        if (hit == control.Handle) return "the card";
+        var name = new System.Text.StringBuilder(256);
+        _ = GetClassName(hit, name, name.Capacity);
+        _ = GetWindowThreadProcessId(hit, out uint process);
+        string owner;
+        try { owner = System.Diagnostics.Process.GetProcessById((int)process).ProcessName; }
+        catch (ArgumentException) { owner = "?"; }
+        return $"0x{hit:X} {name} of {owner} ({process})";
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr WindowFromPoint(Point point);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder name, int capacity);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
