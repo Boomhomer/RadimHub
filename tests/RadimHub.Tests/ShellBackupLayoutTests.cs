@@ -26,7 +26,7 @@ internal static partial class XmlRestorePlanTests
             Pump(() => Named<HubButton>(form, "XmlApprove").Enabled, "The XML review did not finish.");
             Assert(ManualBackup(form, Path.Combine(env.Root, "manual.json")).StartsWith("Záloha nevznikla:", StringComparison.Ordinal),
                 "The manual backup did not explain its refusal.");
-            Assert(new[] { "Nastavení RadimHubu", "Rozcestník", "Image Converter", "XML Feed Explorer", "Kalendář" }.SequenceEqual(
+            Assert(new[] { "Nastavení RadimNexusu", "Pathfinder", "Prism", "Synapse", "Calendar" }.SequenceEqual(
                 HubComponents.Required.Select(id => Named<CheckBox>(form, "BackupComponent" + id).Text)),
                 "The backup component names do not match the visible module names.");
 
@@ -39,8 +39,8 @@ internal static partial class XmlRestorePlanTests
 
             PreviewRestore(form, input, RestoreMode.Replace);
             var calendar = Named<CheckBox>(form, "RestoreComponentKalendar");
-            Assert(calendar.Text == "Kalendář" && calendar.AccessibleName == calendar.Text &&
-                Named<TextBox>(form, "RestoreChanges").Text.Contains("Kalendář · Odstranit", StringComparison.Ordinal),
+            Assert(calendar.Text == "Calendar" && calendar.AccessibleName == calendar.Text &&
+                Named<TextBox>(form, "RestoreChanges").Text.Contains("Calendar · Odstranit", StringComparison.Ordinal),
                 "The restore does not use the friendly name of the Calendar.");
             var confirmed = Named<CheckBox>(form, "RestoreConfirmed");
             confirmed.Checked = true;

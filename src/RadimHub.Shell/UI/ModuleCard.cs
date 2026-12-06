@@ -15,14 +15,16 @@ public sealed class ModuleCard : HubButton
         AccessibleDescription = module.Description + " Verze " + module.Version;
         Size = new(420, 352);
     }
-    internal int HeightForWidth(int width)
+    internal int HeightForWidth(int width) => MeasureHeight(Module.Name, Module.Description, width, DpiScale);
+    // Shared by functional and planned cards so a mixed home grid keeps one card metric.
+    internal static int MeasureHeight(string name, string description, int width, float scale)
     {
         using var bitmap = new Bitmap(1, 1); using Graphics g = Graphics.FromImage(bitmap);
         using var title = HubDrawing.Font(23, FontStyle.Bold); using var body = HubDrawing.Font(14);
-        float available = Math.Max(100, width / DpiScale - 48);
-        float titleHeight = g.MeasureString(Module.Name, title, (int)available).Height;
-        float bodyHeight = g.MeasureString(Module.Description, body, (int)available).Height;
-        return (int)Math.Ceiling((280 + titleHeight + Math.Max(40, bodyHeight)) * DpiScale);
+        float available = Math.Max(100, width / scale - 48);
+        float titleHeight = g.MeasureString(name, title, (int)available).Height;
+        float bodyHeight = g.MeasureString(description, body, (int)available).Height;
+        return (int)Math.Ceiling((280 + titleHeight + Math.Max(40, bodyHeight)) * scale);
     }
     protected override void OnPaint(PaintEventArgs e)
     {

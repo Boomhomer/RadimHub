@@ -123,7 +123,7 @@ internal static class ConverterRules
     {
         ValidateDraft(profile);
         if (!ImageBatchSettings.ValidSubfolder(profile.Output.Subfolder))
-            throw new InvalidDataException("Profil Image Converteru má neplatný název podsložky.");
+            throw new InvalidDataException("Profil Prismu má neplatný název podsložky.");
     }
 
     /// <summary>A draft may hold a subfolder name the user is still typing; everything else must be usable.</summary>
@@ -157,20 +157,20 @@ internal static class ConverterRules
 
     private static void Require([DoesNotReturnIf(false)] bool condition, string message)
     {
-        if (!condition) throw new InvalidDataException("Nastavení Image Converteru: " + message);
+        if (!condition) throw new InvalidDataException("Nastavení Prismu: " + message);
     }
 
     internal static void ValidateBatch(ConverterBatch? batch)
     {
         if (batch is not { Workers: > 0 and <= 1024, QueueCapacity: > 0 and <= 1_000_000, MaxSources: > 0 and <= 10_000_000 })
-            throw new InvalidDataException("Nastavení Image Converteru: neplatné parametry dávky.");
+            throw new InvalidDataException("Nastavení Prismu: neplatné parametry dávky.");
     }
 
     internal static void ValidateLayout(PreviewLayout? layout)
     {
         static bool Size(double? value) => value is null || (double.IsFinite(value.Value) && value > 0 && value <= 1_000_000);
         if (layout is null || !Size(layout.Width) || !Size(layout.Height))
-            throw new InvalidDataException("Nastavení Image Converteru: neplatné rozložení náhledu.");
+            throw new InvalidDataException("Nastavení Prismu: neplatné rozložení náhledu.");
     }
 
     /// <summary>

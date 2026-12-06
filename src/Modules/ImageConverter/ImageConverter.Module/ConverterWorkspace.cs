@@ -70,7 +70,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     internal ConverterWorkspace(ModuleContext context, ImageBatchTaskService batches, ImageConverterServices services)
     {
         if (!string.Equals(Path.GetFullPath(context.DataDirectory), services.DataDirectory, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Sdílené služby Image Converteru patří k jiné datové složce.");
+            throw new InvalidOperationException("Sdílené služby Prismu patří k jiné datové složce.");
         // Reads workspace.json or migrates the unversioned image-converter-settings.json once (see ConverterSettingsStore).
         _store = new(services);
         var load = _store.Load();
@@ -82,7 +82,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         _jobs = new(context.Tasks, context.Lifetime);
         Name = "ImageConverterWorkspace"; Dock = DockStyle.Fill; AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96, 96); Font = _bodyFont;
-        AccessibleName = "Pracovní plocha Image Converteru"; AllowDrop = true;
+        AccessibleName = "Pracovní plocha Prismu"; AllowDrop = true;
         InitializeLayout();
         _list.Columns.AddRange([new() { Text = "Název", Width = 200 }, new() { Text = "Cesta", Width = 240 },
             new() { Text = "Formát", Width = 70 }, new() { Text = "Rozměry", Width = 100 },
@@ -442,7 +442,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         }
         _restoreFrozen = _store.Frozen = true;
         UpdateActions(); UpdateProfileControls();
-        SetStatus("Probíhá obnova dat. Nastavení Image Converteru je dočasně jen pro čtení.");
+        SetStatus("Probíhá obnova dat. Nastavení Prismu je dočasně jen pro čtení.");
         return true;
     }
 
@@ -463,7 +463,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         if (!_restoreFrozen || _stopping) return;
         _restoreFrozen = _store.Frozen = false;
         UpdateActions(); UpdateProfileControls();
-        SetStatus("Obnova dat neproběhla. Nastavení Image Converteru lze znovu upravovat.");
+        SetStatus("Obnova dat neproběhla. Nastavení Prismu lze znovu upravovat.");
     }
 
     internal void EnsureCanDispose()

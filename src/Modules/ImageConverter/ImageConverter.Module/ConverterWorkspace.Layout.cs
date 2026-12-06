@@ -20,7 +20,7 @@ internal sealed partial class ConverterWorkspace
     private readonly Label _outputLocation = new ConverterLabel { Name = "OutputLocationSummary", Height = 64, Margin = new(0, 6, 0, 8),
         AutoEllipsis = true, UseMnemonic = false, AccessibleName = "Umístění výsledků" };
     private readonly Label _phase = new() { Name = "ConversionPhase", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, AccessibleName = "Fáze práce" };
-    private readonly ConverterProgress _progress = new() { Name = "InlineBatchProgress", Dock = DockStyle.Fill, Margin = Padding.Empty, AccessibleName = "Průběh práce Image Converteru" };
+    private readonly ConverterProgress _progress = new() { Name = "InlineBatchProgress", Dock = DockStyle.Fill, Margin = Padding.Empty, AccessibleName = "Průběh práce Prismu" };
     private readonly ContextMenuStrip _addMenu = new() { Name = "AddImagesOptions", ShowImageMargin = false };
     private readonly ContextMenuStrip _moreMenu = new() { Name = "MoreImageActions", ShowImageMargin = false };
     private Control? _returnFocus;
@@ -36,7 +36,7 @@ internal sealed partial class ConverterWorkspace
     {
         _layout.ColumnStyles.Add(new(SizeType.Absolute, ModuleLayoutTokens.SidebarWidth));
         _layout.ColumnStyles.Add(new(SizeType.Percent, 100));
-        var sidebar = new ModuleSidebar(new ModuleBrandHeader("ImageConverter", "Image Converter", "Připravte. Nastavte. Proměňte."),
+        var sidebar = new ModuleSidebar(new ModuleBrandHeader("ImageConverter", "Prism", "Připravte. Nastavte. Proměňte."),
             _settings.Basic, _advanced) { Name = "ConverterSidebar" };
         _layout.Controls.Add(sidebar, 0, 0); _layout.Controls.Add(_surface, 1, 0); Controls.Add(_layout);
         _surface.Controls.Add(_work);

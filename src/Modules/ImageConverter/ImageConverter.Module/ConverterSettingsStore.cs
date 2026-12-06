@@ -58,7 +58,7 @@ internal sealed class ConverterSettingsStore
     private readonly Func<IDisposable>? _enterWriter;
     private readonly object _gate = new();
     private DocumentRevision _revision;
-    private string? _blocked = "Nastavení Image Converteru ještě nebylo načteno.";
+    private string? _blocked = "Nastavení Prismu ještě nebylo načteno.";
     private bool _frozen;
 
     /// <param name="enterWriter">Optional shared restore gate. The store and its own profile library join one reentrant
@@ -87,8 +87,8 @@ internal sealed class ConverterSettingsStore
     internal string? BlockReason { get { lock (_gate) return _blocked; } }
 
     internal static string LibraryError(Exception error) => (error is InvalidDataException
-        ? "Knihovna profilů Image Converteru není čitelná, profily nejsou dostupné. "
-        : "Knihovnu profilů Image Converteru nelze otevřít, profily nejsou dostupné. ") + error.Message;
+        ? "Knihovna profilů Prismu není čitelná, profily nejsou dostupné. "
+        : "Knihovnu profilů Prismu nelze otevřít, profily nejsou dostupné. ") + error.Message;
 
     /// <summary>Live settings, profiles and migration copies stay on a fixed local volume without redirection.</summary>
     internal static void RequireLocal(string path) => LocalStoragePath.Require(path, ".write.lock");
@@ -105,7 +105,7 @@ internal sealed class ConverterSettingsStore
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {
-                return Block("Nastavení Image Converteru nelze přečíst. " + error.Message);
+                return Block("Nastavení Prismu nelze přečíst. " + error.Message);
             }
             if (snapshot.Bytes is { } bytes)
             {
@@ -139,26 +139,26 @@ internal sealed class ConverterSettingsStore
     internal bool Save(ConverterState state, out ConverterState saved, out string? error)
     {
         saved = state;
-        if (Frozen) { error = "Probíhá obnova dat. Nastavení Image Converteru se teď neuloží."; return false; }
+        if (Frozen) { error = "Probíhá obnova dat. Nastavení Prismu se teď neuloží."; return false; }
         try { Validate(state); }
         catch (InvalidDataException invalid) { error = invalid.Message; return false; }
         IDisposable? lease;
         try { lease = _enterWriter?.Invoke(); }
         catch (Exception gate) when (gate is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            error = "Nastavení Image Converteru je zablokované probíhající nebo dokončenou obnovou dat. Změna se neuložila.";
+            error = "Nastavení Prismu je zablokované probíhající nebo dokončenou obnovou dat. Změna se neuložila.";
             return false;
         }
         using (lease)
         lock (_gate)
         {
             if (_blocked is not null) { error = _blocked; return false; }
-            if (_frozen) { error = "Probíhá obnova dat. Nastavení Image Converteru se teď neuloží."; return false; }
+            if (_frozen) { error = "Probíhá obnova dat. Nastavení Prismu se teď neuloží."; return false; }
             if (!_revision.Exists)
             {
                 if (Profiles is not { } profiles)
                 {
-                    error = "Nastavení Image Converteru se neuložilo, protože nejde vytvořit jeho výchozí profil. " + ProfilesError;
+                    error = "Nastavení Prismu se neuložilo, protože nejde vytvořit jeho výchozí profil. " + ProfilesError;
                     return false;
                 }
                 try
@@ -173,7 +173,7 @@ internal sealed class ConverterSettingsStore
                 catch (Exception failure) when (failure is InvalidDataException or IOException or UnauthorizedAccessException or
                     InvalidOperationException or KeyNotFoundException)
                 {
-                    error = "Výchozí profil Image Converteru se nepodařilo vytvořit, nastavení se neuložilo. " + failure.Message;
+                    error = "Výchozí profil Prismu se nepodařilo vytvořit, nastavení se neuložilo. " + failure.Message;
                     return false;
                 }
             }
@@ -193,15 +193,15 @@ internal sealed class ConverterSettingsStore
         catch (DocumentChangedException changed)
         {
             _blocked = (changed.Deleted
-                ? "Soubor nastavení Image Converteru mezitím zmizel."
-                : "Soubor nastavení Image Converteru změnil jiný program.") +
-                " Zápis je zablokovaný, aby se jeho změny nepřepsaly. Otevřete RadimHub znovu.";
+                ? "Soubor nastavení Prismu mezitím zmizel."
+                : "Soubor nastavení Prismu změnil jiný program.") +
+                " Zápis je zablokovaný, aby se jeho změny nepřepsaly. Otevřete RadimNexus znovu.";
             error = _blocked;
             return false;
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            error = "Nastavení Image Converteru se nepodařilo uložit. " + failure.Message;
+            error = "Nastavení Prismu se nepodařilo uložit. " + failure.Message;
             return false;
         }
     }
@@ -224,7 +224,7 @@ internal sealed class ConverterSettingsStore
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            return Block("Původní nastavení Image Converteru nelze přečíst. " + error.Message);
+            return Block("Původní nastavení Prismu nelze přečíst. " + error.Message);
         }
         var (state, valid) = ReadLegacy(legacy);
 
@@ -233,7 +233,7 @@ internal sealed class ConverterSettingsStore
         try { lease = _enterWriter?.Invoke(); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            return Block("Převod nastavení Image Converteru čeká na dokončení obnovy dat. " + error.Message, state);
+            return Block("Převod nastavení Prismu čeká na dokončení obnovy dat. " + error.Message, state);
         }
         string? note;
         using (lease)
@@ -242,12 +242,12 @@ internal sealed class ConverterSettingsStore
             try { copy = CopyLegacy(legacy); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {
-                return Block("Bezpečnostní kopii původního nastavení Image Converteru se nepodařilo vytvořit. " + error.Message, state);
+                return Block("Bezpečnostní kopii původního nastavení Prismu se nepodařilo vytvořit. " + error.Message, state);
             }
             note = valid ? null
-                : "Původní nastavení Image Converteru nebylo platné, použily se výchozí hodnoty. Přesná kopie původního souboru: " + copy + ".";
+                : "Původní nastavení Prismu nebylo platné, použily se výchozí hodnoty. Přesná kopie původního souboru: " + copy + ".";
             if (Profiles is not { } profiles)
-                return Block("Převod nastavení Image Converteru čeká na dostupnou knihovnu profilů. " + ProfilesError, state);
+                return Block("Převod nastavení Prismu čeká na dostupnou knihovnu profilů. " + ProfilesError, state);
             try
             {
                 profiles.Reload();
@@ -256,7 +256,7 @@ internal sealed class ConverterSettingsStore
             catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or
                 InvalidOperationException or KeyNotFoundException)
             {
-                return Block("Převod nastavení Image Converteru čeká na dostupnou knihovnu profilů. " +
+                return Block("Převod nastavení Prismu čeká na dostupnou knihovnu profilů. " +
                     (error is InvalidDataException ? LibraryError(error) : error.Message), state);
             }
 
@@ -273,7 +273,7 @@ internal sealed class ConverterSettingsStore
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {
-                return Block("Převedené nastavení Image Converteru se nepodařilo uložit. " + error.Message, state);
+                return Block("Převedené nastavení Prismu se nepodařilo uložit. " + error.Message, state);
             }
         }
         _blocked = null;
@@ -390,9 +390,9 @@ internal sealed class ConverterSettingsStore
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("format", out var format) ||
                 format.ValueKind != JsonValueKind.String || format.GetString() != Format ||
                 !root.TryGetProperty("formatVersion", out var version) || !version.TryGetInt32(out int number) || number < 1)
-                throw new InvalidDataException("Soubor nastavení Image Converteru je poškozený nebo neznámý.");
+                throw new InvalidDataException("Soubor nastavení Prismu je poškozený nebo neznámý.");
             if (number > FormatVersion)
-                throw new InvalidDataException("Soubor nastavení Image Converteru pochází z novější verze RadimHubu.");
+                throw new InvalidDataException("Soubor nastavení Prismu pochází z novější verze RadimNexusu.");
             var document = root.Deserialize<Document>(Wire) ?? throw new InvalidDataException("Chybí nastavení.");
             var state = new ConverterState(document.Draft, document.Batch, document.PreviewLayout, document.ActiveProfileId);
             Validate(state);
@@ -400,7 +400,7 @@ internal sealed class ConverterSettingsStore
         }
         catch (JsonException error)
         {
-            throw new InvalidDataException("Soubor nastavení Image Converteru je poškozený nebo neznámý.", error);
+            throw new InvalidDataException("Soubor nastavení Prismu je poškozený nebo neznámý.", error);
         }
     }
 

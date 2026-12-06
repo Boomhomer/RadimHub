@@ -227,7 +227,7 @@ internal static partial class XmlRestorePlanTests
         Assert(workspace.Editor.Active, "The draft was not opened.");
         ConfirmAndApply(c.Shell);
         Pump(() => RestoreStatus(c.Shell).Contains("Obnova se nezahájila", StringComparison.Ordinal), "The draft did not refuse the restore.");
-        Assert(RestoreStatus(c.Shell).Contains("Kalendář má rozepsanou poznámku", StringComparison.Ordinal),
+        Assert(RestoreStatus(c.Shell).Contains("Calendar má rozepsanou poznámku", StringComparison.Ordinal),
             "The refusal does not say what to resolve: " + RestoreStatus(c.Shell));
         Assert(!c.Shell.IsDisposed && !c.Composition.RestartRequested && c.Composition.Lifecycle.CanRestore,
             "The refused restore changed the Shell state.");

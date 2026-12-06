@@ -102,7 +102,7 @@ public static class ImageConverterTransfer
     internal static ImageConverterContent Normalize(ImageConverterPortable portable)
     {
         if (portable.Workspace is not { } workspace || portable.Profiles is null || portable.Profiles.Any(profile => profile is null))
-            throw new InvalidDataException("Záloha Image Converteru nemá úplné pracovní nastavení a seznam profilů.");
+            throw new InvalidDataException("Záloha Prismu nemá úplné pracovní nastavení a seznam profilů.");
         ConverterRules.ValidateDraft(workspace.Draft);
         ConverterRules.ValidateLayout(workspace.PreviewLayout);
         var library = ProfileStore<ConverterProfile>.DecodeLibrary(ConverterRules.Family,
@@ -120,9 +120,9 @@ public static class ImageConverterTransfer
         try
         {
             portable = input.Payload.Deserialize<ImageConverterPortable>(PayloadJson)
-                ?? throw new InvalidDataException("Záloha Image Converteru neobsahuje data.");
+                ?? throw new InvalidDataException("Záloha Prismu neobsahuje data.");
         }
-        catch (JsonException error) { throw new InvalidDataException("Záloha Image Converteru je poškozená.", error); }
+        catch (JsonException error) { throw new InvalidDataException("Záloha Prismu je poškozená.", error); }
         var content = Normalize(portable);
         return content with
         {
@@ -363,7 +363,7 @@ internal sealed class ImageConverterWorkspaceTarget(string directory)
         try { (local, exists) = ImageConverterTransfer.Interpret(directory, bytes); }
         catch (InvalidDataException error)
         {
-            throw new InvalidDataException("Místní nastavení Image Converteru nelze bezpečně přečíst. Obnova ho nepřepíše.", error);
+            throw new InvalidDataException("Místní nastavení Prismu nelze bezpečně přečíst. Obnova ho nepřepíše.", error);
         }
         ProfileLibraryContent<ConverterProfile>? library;
         try { library = ImageConverterTransfer.ReadLibrary(directory) ?? ImageConverterTransfer.Empty; }
@@ -390,7 +390,7 @@ internal sealed class ImageConverterProfilesTarget(string directory)
         try { local = bytes is null ? ImageConverterTransfer.Empty : ProfileStore<ConverterProfile>.DecodeLibrary(ConverterRules.Family, bytes); }
         catch (InvalidDataException error)
         {
-            throw new InvalidDataException("Místní knihovnu profilů Image Converteru nelze bezpečně přečíst. Obnova ji nepřepíše.", error);
+            throw new InvalidDataException("Místní knihovnu profilů Prismu nelze bezpečně přečíst. Obnova ji nepřepíše.", error);
         }
         var plan = ImageConverterRestorePlanner.PlanLibrary(TargetId, local, ImageConverterTransfer.Incoming(input, paths).Library, mode,
             resolutions);

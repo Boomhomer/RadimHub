@@ -191,7 +191,7 @@ internal sealed class LinkStore
         }
     }
 
-    private const string FrozenMessage = "Změny Rozcestníku jsou zablokované probíhající nebo dokončenou obnovou dat. Změna nebyla uložena.";
+    private const string FrozenMessage = "Změny Pathfinderu jsou zablokované probíhající nebo dokončenou obnovou dat. Změna nebyla uložena.";
 
     private bool WriteData(AppData data, bool createNew, out string? errorMessage)
     {
@@ -258,7 +258,7 @@ internal sealed class LinkStore
             JsonElement root = document.RootElement;
             (int version, bool legacy) = ReadSchema(root);
             if (legacy || version != AppData.CurrentSchemaVersion)
-                throw new InvalidDataException("Datový soubor Rozcestníku nepoužívá aktuální schéma 4.");
+                throw new InvalidDataException("Datový soubor Pathfinderu nepoužívá aktuální schéma 4.");
             ValidateStructure(root);
             AppData data = root.Deserialize<AppData>(JsonOptions) ?? throw new JsonException("Datový soubor neobsahuje data.");
             ValidateModel(data);
@@ -271,7 +271,7 @@ internal sealed class LinkStore
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException or ArgumentException)
         {
-            throw new InvalidDataException("Datový soubor Rozcestníku je poškozený nebo neplatný.", exception);
+            throw new InvalidDataException("Datový soubor Pathfinderu je poškozený nebo neplatný.", exception);
         }
     }
 

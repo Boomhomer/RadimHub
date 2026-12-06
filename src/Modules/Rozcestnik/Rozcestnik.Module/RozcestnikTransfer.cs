@@ -76,7 +76,7 @@ public static class RozcestnikTransfer
         try { return LinkStore.ParseCurrent(bytes); }
         catch (InvalidDataException error)
         {
-            throw new InvalidDataException("Místní data Rozcestníku nelze bezpečně přečíst. Zůstávají beze změny.", error);
+            throw new InvalidDataException("Místní data Pathfinderu nelze bezpečně přečíst. Zůstávají beze změny.", error);
         }
     }
 
@@ -109,31 +109,31 @@ public static class RozcestnikTransfer
             if (portable.Groups is null || portable.Links is null || portable.Groups.Length > MaxGroups ||
                 portable.Links.Length > MaxLinks || portable.Groups.Any(group => group is null) ||
                 portable.Links.Any(link => link is null))
-                throw new InvalidDataException("Záloha Rozcestníku má neplatný seznam skupin nebo položek.");
+                throw new InvalidDataException("Záloha Pathfinderu má neplatný seznam skupin nebo položek.");
             if (portable.Groups.Length == 0 && portable.Links.Length > 0)
-                throw new InvalidDataException("Položky zálohy Rozcestníku nemají skupinu.");
+                throw new InvalidDataException("Položky zálohy Pathfinderu nemají skupinu.");
             var groupIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var groupNames = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
             var groups = portable.Groups.Select(group =>
             {
                 string id = Id(group.Id), name = Text(group.Name, MaxName);
                 if (id.Equals(LinkGroups.AllId, StringComparison.OrdinalIgnoreCase) || !groupIds.Add(id) || !groupNames.Add(name))
-                    throw new InvalidDataException("Záloha Rozcestníku obsahuje duplicitní nebo rezervovanou skupinu.");
+                    throw new InvalidDataException("Záloha Pathfinderu obsahuje duplicitní nebo rezervovanou skupinu.");
                 return new GroupData(id, name, Parse<GroupIconType>(group.Icon), View(group.View));
             }).ToArray();
             RequireUniqueLinkIds(portable.Links.Select(link => link.Id));
             var links = portable.Links.Select(link =>
             {
                 string group = Id(link.GroupId);
-                if (!groupIds.Contains(group)) throw new InvalidDataException("Položka zálohy Rozcestníku odkazuje na neznámou skupinu.");
+                if (!groupIds.Contains(group)) throw new InvalidDataException("Položka zálohy Pathfinderu odkazuje na neznámou skupinu.");
                 if (link.Color is null || !ItemColorPalette.IsValidId(link.Color))
-                    throw new InvalidDataException("Záloha Rozcestníku obsahuje neznámou barvu.");
+                    throw new InvalidDataException("Záloha Pathfinderu obsahuje neznámou barvu.");
                 // The export policy applies to import as well: a plain target must pass it unchanged and the flag
                 // must match the redaction mark. Anything else is a foreign or modified backup and is refused.
                 string target = Text(link.Target, MaxTarget);
                 if (Redact(target, out bool marked) != target || marked != link.TargetRedacted)
-                    throw new InvalidDataException($"Záloha Rozcestníku obsahuje u položky „{link.Name}“ nezakrytý citlivý " +
-                        "nebo nekonzistentně označený cíl. Komponentu Rozcestník nelze z této zálohy obnovit.");
+                    throw new InvalidDataException($"Záloha Pathfinderu obsahuje u položky „{link.Name}“ nezakrytý citlivý " +
+                        "nebo nekonzistentně označený cíl. Komponentu Pathfinder nelze z této zálohy obnovit.");
                 return new LinkData(Id(link.Id), Text(link.Name, MaxName), target,
                     groups.First(item => item.Id.Equals(group, StringComparison.OrdinalIgnoreCase)).Id,
                     Parse<ItemIconType>(link.Icon), ItemColorPalette.Get(link.Color).Id, link.TargetRedacted);
@@ -142,7 +142,7 @@ public static class RozcestnikTransfer
         }
         catch (ArgumentException error)
         {
-            throw new InvalidDataException("Záloha Rozcestníku obsahuje neplatnou hodnotu.", error);
+            throw new InvalidDataException("Záloha Pathfinderu obsahuje neplatnou hodnotu.", error);
         }
     }
 
@@ -230,31 +230,31 @@ public static class RozcestnikTransfer
 
     private static T Parse<T>(string? text) where T : struct, Enum =>
         Enum.GetValues<T>().Cast<T?>().FirstOrDefault(value => Name(value!.Value) == text) ??
-            throw new InvalidDataException("Záloha Rozcestníku obsahuje neznámou hodnotu výčtu.");
+            throw new InvalidDataException("Záloha Pathfinderu obsahuje neznámou hodnotu výčtu.");
 
     internal static RozcestnikPortableView View(ViewPreferences view) => new(Name(view.ViewMode), view.TileColumnCount,
         view.ListColumnCount, view.CondensedColumnCount);
 
     private static ViewData View(RozcestnikPortableView? view)
     {
-        if (view is null) throw new InvalidDataException("Záloha Rozcestníku nemá nastavení zobrazení.");
+        if (view is null) throw new InvalidDataException("Záloha Pathfinderu nemá nastavení zobrazení.");
         int[] columns = [view.TileColumns, view.ListColumns, view.CondensedColumns];
         if (columns.Any(count => count is < ViewPreferences.MinimumColumnCount or > ViewPreferences.MaximumColumnCount))
-            throw new InvalidDataException("Záloha Rozcestníku má počet sloupců mimo povolený rozsah.");
+            throw new InvalidDataException("Záloha Pathfinderu má počet sloupců mimo povolený rozsah.");
         return new(Parse<ItemViewMode>(view.Mode), view.TileColumns, view.ListColumns, view.CondensedColumns);
     }
 
     private static string Id(string? id)
     {
         if (string.IsNullOrWhiteSpace(id) || id.Trim() != id || id.Length > MaxId || id.Any(char.IsControl))
-            throw new InvalidDataException("Záloha Rozcestníku obsahuje neplatné ID.");
+            throw new InvalidDataException("Záloha Pathfinderu obsahuje neplatné ID.");
         return id;
     }
 
     private static string Text(string? text, int limit)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Trim() != text || text.Length > limit || text.Any(char.IsControl))
-            throw new InvalidDataException("Záloha Rozcestníku obsahuje prázdný, příliš dlouhý nebo neplatný text.");
+            throw new InvalidDataException("Záloha Pathfinderu obsahuje prázdný, příliš dlouhý nebo neplatný text.");
         return text;
     }
 
@@ -263,7 +263,7 @@ public static class RozcestnikTransfer
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string? id in ids)
             if (string.IsNullOrWhiteSpace(id) || !seen.Add(id))
-                throw new InvalidDataException("Data Rozcestníku obsahují prázdné nebo duplicitní ID položky. Přenos podle ID by nebyl jednoznačný.");
+                throw new InvalidDataException("Data Pathfinderu obsahují prázdné nebo duplicitní ID položky. Přenos podle ID by nebyl jednoznačný.");
     }
 
     private static Guid Key(string kind, string id) =>
@@ -614,7 +614,7 @@ internal sealed class RozcestnikRestoreTarget(RozcestnikLocation location) : IRe
             var (revision, bytes) = ReadCurrent();
             AppData? local = bytes is null ? null : RozcestnikTransfer.ParseLocal(bytes);
             var portable = input.Payload.Deserialize<RozcestnikPortable>(RozcestnikTransfer.PayloadJson)
-                ?? throw new InvalidDataException("Záloha Rozcestníku neobsahuje data.");
+                ?? throw new InvalidDataException("Záloha Pathfinderu neobsahuje data.");
             var plan = RozcestnikRestorePlanner.Plan(TargetId, local, portable, mode, resolutions, paths);
             return new(revision, LinkStore.Serialize(plan.Candidate), plan.Changes, plan.Conflicts);
         }

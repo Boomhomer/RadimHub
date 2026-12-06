@@ -8,10 +8,15 @@ public sealed class HubHome : Panel
     private readonly Label _title = new() { Text = "Váš pracovní prostor", AutoSize = false };
     private readonly Label _subtitle = new() { Text = "Všechny vaše nástroje na jednom místě.", AutoSize = false };
     private readonly Label _section = new() { Text = "Vaše aplikace", AutoSize = false };
+    private readonly Label _plannedSection = new() { Name = "PlannedSection", Text = "Připravujeme", AutoSize = false };
     private readonly List<ModuleCard> _cards = [];
+    private readonly List<PlannedModuleCard> _planned = [];
     private bool _arranging;
     public IReadOnlyList<ModuleCard> Cards => _cards;
-    public HubHome(IEnumerable<ModuleInfo> modules, Action<string> open)
+    /// <summary>Inactive placeholders of approved future modules; never part of navigation or the Tab order.</summary>
+    public IReadOnlyList<PlannedModuleCard> PlannedCards => _planned;
+    public HubHome(IEnumerable<ModuleInfo> modules, Action<string> open) : this(modules, open, []) { }
+    internal HubHome(IEnumerable<ModuleInfo> modules, Action<string> open, IEnumerable<PlannedModule> planned)
     {
         AutoScroll = true; Dock = DockStyle.Fill; DoubleBuffered = true; TabStop = false;
         Controls.AddRange([_eyebrow, _title, _subtitle, _section]);
@@ -20,14 +25,22 @@ public sealed class HubHome : Panel
             var card = new ModuleCard(module) { TabIndex = _cards.Count };
             card.Click += (_, _) => open(module.Id); _cards.Add(card); Controls.Add(card);
         }
+        foreach (PlannedModule module in planned)
+        {
+            var card = new PlannedModuleCard(module);
+            _planned.Add(card); Controls.Add(card);
+        }
+        _plannedSection.Visible = _planned.Count > 0;
+        Controls.Add(_plannedSection);
     }
     public void ApplyPalette(ShellPalette palette)
     {
         BackColor = palette.Canvas;
         _eyebrow.ForeColor = palette.AccentLight; _title.ForeColor = palette.Text;
-        _subtitle.ForeColor = palette.Muted; _section.ForeColor = palette.Text;
+        _subtitle.ForeColor = palette.Muted; _section.ForeColor = _plannedSection.ForeColor = palette.Text;
         foreach (Label label in Controls.OfType<Label>()) label.BackColor = BackColor;
         foreach (ModuleCard card in _cards) { card.BackColor = BackColor; card.Palette = palette; }
+        foreach (PlannedModuleCard card in _planned) { card.BackColor = BackColor; card.Palette = palette; }
     }
     protected override void OnLayout(LayoutEventArgs levent)
     {
@@ -61,7 +74,7 @@ public sealed class HubHome : Panel
         _subtitle.SetBounds(x, y + Px(100), width, Px(30));
         _section.SetBounds(x, y + Px(156), width, Px(28));
         SetFont(_eyebrow, 9, FontStyle.Bold); SetFont(_title, 28, FontStyle.Bold);
-        SetFont(_subtitle, 11, FontStyle.Regular); SetFont(_section, 11, FontStyle.Bold);
+        SetFont(_subtitle, 11, FontStyle.Regular); SetFont(_section, 11, FontStyle.Bold); SetFont(_plannedSection, 11, FontStyle.Bold);
         int columns = Math.Min(Math.Max(1, _cards.Count), Math.Clamp((width + gap) / (Px(320) + gap), 1, 3));
         int cardWidth = (width - (columns - 1) * gap) / columns;
         int cardY = y + Px(198);
@@ -71,6 +84,20 @@ public sealed class HubHome : Panel
             for (int column = 0; column < columns && start + column < _cards.Count; column++)
                 _cards[start + column].SetBounds(x + column * (cardWidth + gap), cardY, cardWidth, height);
             cardY += height + gap;
+        }
+        if (_planned.Count > 0)
+        {
+            // Same grid metrics as the functional cards, below their own section heading.
+            cardY += Px(16);
+            _plannedSection.SetBounds(x, cardY, width, Px(28));
+            cardY += Px(42);
+            for (int start = 0; start < _planned.Count; start += columns)
+            {
+                int height = _planned.Skip(start).Take(columns).Max(card => card.HeightForWidth(cardWidth));
+                for (int column = 0; column < columns && start + column < _planned.Count; column++)
+                    _planned[start + column].SetBounds(x + column * (cardWidth + gap), cardY, cardWidth, height);
+                cardY += height + gap;
+            }
         }
         AutoScrollMinSize = new(0, cardY - AutoScrollPosition.Y + Px(24));
     }

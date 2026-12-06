@@ -8,7 +8,7 @@ internal static class AppInstance
         @"Local\Rozcestnik-6D49E4A8-90C8-45B4-A94C-1B5DCBD77184";
     public const string ActivationEventName =
         @"Local\Rozcestnik.Activate-6D49E4A8-90C8-45B4-A94C-1B5DCBD77184";
-    public const string WindowTitle = "Rozcestník";
+    public const string WindowTitle = "Pathfinder";
 
     public static void ActivateRunningInstance(
         EventWaitHandle activationEvent)

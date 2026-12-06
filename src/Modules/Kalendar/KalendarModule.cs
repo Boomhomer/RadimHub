@@ -28,7 +28,7 @@ public sealed class KalendarModule : IModule
         _enterWriter = enterWriter;
     }
 
-    public ModuleInfo Info { get; } = new(Id, "Kalendář",
+    public ModuleInfo Info { get; } = new(Id, "Calendar",
         "Týdenní kalendář s rychlým zápisem poznámek: volno, home office, lékař a další.", "▦",
         ComponentVersion.Of(typeof(KalendarModule)), ModuleApi.Version);
 
@@ -53,7 +53,7 @@ public sealed class KalendarModule : IModule
     public IDisposable? TryFreezeForRestore()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_restoreFrozen) throw new InvalidOperationException("Kalendář je už zmrazený kvůli obnově.");
+        if (_restoreFrozen) throw new InvalidOperationException("Calendar je už zmrazený kvůli obnově.");
         if (_screen is not null && !_screen.TryFreezeForRestore()) return null;
         _restoreFrozen = true;
         return new RestoreFreeze(this);

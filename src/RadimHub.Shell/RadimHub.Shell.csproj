@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><OutputType>WinExe</OutputType><Version>0.5.0</Version></PropertyGroup>
-<PropertyGroup><ApplicationIcon>../../assets/branding/radimhub.ico</ApplicationIcon></PropertyGroup>
+<PropertyGroup><ApplicationIcon>../../assets/branding/radimnexus.ico</ApplicationIcon></PropertyGroup>
+<!-- Display identity only (Explorer details, taskbar grouping). Assembly, EXE and data names stay RadimHub. -->
+<PropertyGroup><Product>RadimNexus</Product><AssemblyTitle>RadimNexus</AssemblyTitle></PropertyGroup>
 <PropertyGroup>
   <XmlWorkerProject>../RadimHub.XmlWorker/RadimHub.XmlWorker.csproj</XmlWorkerProject>
   <XmlWorkerIndependentProperties>RuntimeIdentifier;SelfContained;PublishSelfContained;PublishSingleFile</XmlWorkerIndependentProperties>
@@ -8,9 +10,9 @@
 <ItemGroup>
 <ProjectReference Include="../Shared/Controls/RadimHub.Controls.csproj" />
 <Compile Include="../Shared/VisualIdentity/*.cs" Link="UI/Shared/%(Filename)%(Extension)" />
-<EmbeddedResource Include="../../assets/branding/radimhub.ico" LogicalName="RadimHub.Branding.ApplicationIcon" />
-<EmbeddedResource Include="../../assets/branding/radimhub-icon.png" LogicalName="RadimHub.Branding.Symbol" />
-<EmbeddedResource Include="../../assets/branding/radimhub-logo-horizontal.png" LogicalName="RadimHub.Branding.Logo" />
+<EmbeddedResource Include="../../assets/branding/radimnexus.ico" LogicalName="RadimHub.Branding.ApplicationIcon" />
+<EmbeddedResource Include="../../assets/branding/radimnexus-logo-dark.png" LogicalName="RadimHub.Branding.LogoDark" />
+<EmbeddedResource Include="../../assets/branding/radimnexus-logo-light.png" LogicalName="RadimHub.Branding.LogoLight" />
 <ProjectReference Include="../RadimHub.Core/RadimHub.Core.csproj" />
 <ProjectReference Include="../RadimHub.Profiles/RadimHub.Profiles.csproj" />
 <ProjectReference Include="../RadimHub.Backup/RadimHub.Backup.csproj" />

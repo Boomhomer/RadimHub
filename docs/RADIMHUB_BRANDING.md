@@ -1,5 +1,11 @@
 # Oficiální logo a ikona RadimHubu
 
+> **Historický dokument.** Od RH-066 (RN-01, 6. 12. 2026) se aplikace zobrazuje jako **RadimNexus** s novým logem
+> a ikonou. Aktuální podklady a jejich odvození popisuje [seznam podkladů](../assets/branding/README.md), zadání
+> a rozhodnutí [RadimNexus](RADIMNEXUS.md). Níže popsaný mechanismus (vložené prostředky, `ApplicationIcon`, ICO
+> generátor, obnova ikony při změně DPI, testy nativních prostředků EXE) zůstává; mění se soubory, světlá plocha
+> za logem v O aplikaci a symbol v headeru, který nahradilo horizontální logo.
+
 Pracovní větev: `feature/radimhub-branding`, základ `8cc2d8319a975f852b803470b9f7b18790b4533c`.
 
 ## Integrace

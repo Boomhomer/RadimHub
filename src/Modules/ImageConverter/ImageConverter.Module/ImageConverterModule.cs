@@ -22,7 +22,7 @@ public sealed class ImageConverterModule : IModule
     public ImageConverterModule(ImageConverterServices services) => _services = services ?? throw new ArgumentNullException(nameof(services));
 
     public ImageBatchTaskService Batches => _batches ?? throw new InvalidOperationException("Modul není inicializován.");
-    public ModuleInfo Info { get; } = new("ImageConverter", "Image Converter", "Příprava obrázků a nastavení dávkových úprav.", "▧",
+    public ModuleInfo Info { get; } = new("ImageConverter", "Prism", "Příprava obrázků a nastavení dávkových úprav.", "▧",
         ComponentVersion.Of(typeof(ImageConverterModule)), ModuleApi.Version);
     public UserControl Screen => _screen ?? throw new InvalidOperationException("Modul není inicializován.");
     public void Initialize(ModuleContext context)
@@ -44,7 +44,7 @@ public sealed class ImageConverterModule : IModule
     public IDisposable? TryFreezeForRestore()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_restoreFrozen) throw new InvalidOperationException("Image Converter je už zmrazený kvůli obnově.");
+        if (_restoreFrozen) throw new InvalidOperationException("Prism je už zmrazený kvůli obnově.");
         if (_screen is not null && !_screen.TryFreezeForRestore()) return null;
         _restoreFrozen = true;
         return new RestoreFreeze(this);

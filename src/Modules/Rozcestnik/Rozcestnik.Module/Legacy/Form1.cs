@@ -180,7 +180,7 @@ public partial class Form1 : UserControl
         UiTheme.StyleContextMenu(_trayMenu, this);
 
         ToolStripItem openItem = _trayMenu.Items.Add(
-            "Otevřít Rozcestník",
+            "Otevřít Pathfinder",
             null,
             (_, _) => ShowLauncher());
         openItem.Padding = new Padding(7, 5, 9, 5);
@@ -193,7 +193,7 @@ public partial class Form1 : UserControl
             (_, _) => ExitApplication());
         exitItem.Padding = new Padding(7, 5, 9, 5);
 
-        _trayIcon.Text = "Rozcestník";
+        _trayIcon.Text = "Pathfinder";
         _trayIcon.Icon = _applicationIcon;
         _trayIcon.ContextMenuStrip = _trayMenu;
         _trayIcon.Visible = true;
@@ -395,7 +395,7 @@ public partial class Form1 : UserControl
 
         ModuleNavigationItem settingsButton = CreateSidebarButton("Nastavení", UiIcon.Settings);
         settingsButton.Click += (_, _) => OpenSettings();
-        var brand = new ModuleBrandHeader("Rozcestnik", "Rozcestník", "Vše důležité po ruce");
+        var brand = new ModuleBrandHeader("Rozcestnik", "Pathfinder", "Vše důležité po ruce");
         return UiTheme.Bind(this, new ModuleSidebar(brand, body, settingsButton), (c, p) => c.ApplyTheme(p.IsDark));
     }
 
@@ -1873,7 +1873,7 @@ public partial class Form1 : UserControl
         {
             MessageBox.Show(
                 this,
-                "Všechny přetažené položky už v Rozcestníku jsou.",
+                "Všechny přetažené položky už v Pathfinderu jsou.",
                 "Žádné nové položky",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
@@ -2147,7 +2147,7 @@ public partial class Form1 : UserControl
             warnings.Add(
                 "Globální klávesovou zkratku Ctrl+Alt+Mezerník " +
                 "se nepodařilo zaregistrovat. Pravděpodobně ji " +
-                "používá jiná aplikace. Rozcestník lze nadále " +
+                "používá jiná aplikace. Pathfinder lze nadále " +
                 "otevírat z oznamovací oblasti.");
         }
 

@@ -226,6 +226,14 @@ internal static class Program
             BrandingTests.Register(Run, ui: false);
             BrandingTests.Register(Run, ui: true, index >= 0 ? args[index + 1] : null);
         }
+        else if (args.Contains("--radimnexus"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            RadimNexusTests.Register(Run, ui: false);
+            RadimNexusTests.Register(Run, ui: true, index >= 0 ? args[index + 1] : null);
+        }
         else if (args.Contains("--rozcestnik-dialogs"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
@@ -377,6 +385,7 @@ internal static class Program
             RozcestnikCardTests.Register(Run);
             FluentComboBoxTests.Register(Run);
             BrandingTests.Register(Run, ui: true);
+            RadimNexusTests.Register(Run, ui: true);
             ModuleDesignTests.Register(Run, ui: true);
         }
         else
@@ -399,6 +408,7 @@ internal static class Program
             FolderMetadataRegressionTests.Register(Run);
             GroupPreferencesRegressionTests.Register(Run);
             BrandingTests.Register(Run, ui: false);
+            RadimNexusTests.Register(Run, ui: false);
             ModuleDesignTests.Register(Run, ui: false);
         }
         foreach (string root in ModuleTestRoots) Directory.Delete(root, true);

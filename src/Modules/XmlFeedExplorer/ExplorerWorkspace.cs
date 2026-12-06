@@ -124,7 +124,7 @@ internal sealed class ExplorerWorkspace : UserControl
             _search, _analysis, _tasks];
         string[] glyphs = ["\uE80F", "\uE8B7", "\uE943", "\uE81E", "\uE721", "\uE9D2", "\uE9F5"];
         _buttons = new ModuleNavigationItem[_sections.Length];
-        var navigation = new ModuleSidebarStack { AccessibleName = "Sekce XML Feed Exploreru" };
+        var navigation = new ModuleSidebarStack { AccessibleName = "Sekce modulu Synapse" };
         _resetLayout.Click += (_, _) =>
         {
             _workLayout.Reset();
@@ -133,7 +133,7 @@ internal sealed class ExplorerWorkspace : UserControl
             _search.ResetLayout();
             ShowSettingsWarning(null);
         };
-        _sidebar = new ModuleSidebar(new ModuleBrandHeader(XmlFeedExplorerModule.Id, "XML Feed Explorer", null, wrapTitle: true), navigation, _resetLayout);
+        _sidebar = new ModuleSidebar(new ModuleBrandHeader(XmlFeedExplorerModule.Id, "Synapse", null, wrapTitle: true), navigation, _resetLayout);
         for (int i = 0; i < _sections.Length; i++)
         {
             ExplorerSection section = (ExplorerSection)i;
@@ -362,7 +362,7 @@ internal sealed class ExplorerWorkspace : UserControl
         var opened = new TaskCompletionSource<UpdateScheduler>(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
-            Guid job = _context.Tasks.Start(XmlFeedExplorerModule.Id, "XML Feed Explorer · otevření katalogu", async (token, _) =>
+            Guid job = _context.Tasks.Start(XmlFeedExplorerModule.Id, "Synapse · otevření katalogu", async (token, _) =>
             {
                 using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, opening.Token);
                 try
@@ -474,10 +474,10 @@ internal sealed class ExplorerWorkspace : UserControl
 
     private static string InitializationError(Exception error) => error switch
     {
-        FileNotFoundException => "Chybí XML worker. Otevřete úplné sestavení RadimHubu.",
+        FileNotFoundException => "Chybí XML worker. Otevřete úplné sestavení RadimNexusu.",
         { Message: "UnknownCatalog" or "DamagedCatalog" } => "Katalog je poškozený nebo používá nepodporovaný formát.",
         { Message: "LocalFixedVolumeRequired" } => "Katalog vyžaduje místní pevný disk.",
-        UnauthorizedAccessException => "RadimHub nemá přístup k datům katalogu.",
+        UnauthorizedAccessException => "RadimNexus nemá přístup k datům katalogu.",
         { Message: "CatalogWriterGate" } => "Převod katalogu nemohl začít, protože probíhá jiný zápis dat nebo obnova. Zkuste to znovu později.",
         { Message: "CatalogCopyCapacity" } => "Na disku není dost místa pro ochrannou kopii katalogu. Katalog zůstal beze změny.",
         { Message: "CatalogCopyInvalid" or "CatalogCopyChanged" } => "Ochrannou kopii katalogu se nepodařilo ověřit. Katalog zůstal beze změny.",
@@ -643,7 +643,7 @@ internal sealed class ExplorerWorkspace : UserControl
         if (_saveDelay.Enabled || _unsavedSettings) FlushSettings();
         try { await _settingsWork; }
         catch (Exception error) { System.Diagnostics.Debug.WriteLine(error); }
-        return HasUnsavedSettings ? "Nastavení pracovní plochy XML Feed Explorer se zatím nepodařilo uložit." : null;
+        return HasUnsavedSettings ? "Nastavení pracovní plochy modulu Synapse se zatím nepodařilo uložit." : null;
     }
 
     private void ShowSettingsWarning(string? message)
@@ -693,8 +693,8 @@ internal sealed class ExplorerWorkspace : UserControl
 
     public Task StopAsync() => _shutdown ??= StopCoreAsync();
 
-    internal const string ClosedForRestore = "XML Feed Explorer je uzavřený kvůli obnově dat a nic neukládá. " +
-        "Po vrácení obnovy se znovu otevře, po dokončené obnově až po restartu RadimHubu.";
+    internal const string ClosedForRestore = "Modul Synapse je uzavřený kvůli obnově dat a nic neukládá. " +
+        "Po vrácení obnovy se znovu otevře, po dokončené obnově až po restartu RadimNexusu.";
 
     /// <summary>
     /// Closes this instance for a data restore (SPB-07D.5). The view shows the closed state at once. A pending save completes

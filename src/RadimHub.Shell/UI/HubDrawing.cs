@@ -2,7 +2,8 @@ using System.Drawing.Drawing2D;
 
 namespace RadimHub.Shell.UI;
 
-public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details }
+// Document, Archive, Contacts and MindMap are temporary glyphs of the planned modules (RN-01), not final module artwork.
+public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details, Document, Archive, Contacts, MindMap }
 
 internal static class HubDrawing
 {
@@ -32,12 +33,12 @@ internal static class HubDrawing
         g.DrawString(text, font, brush, bounds, format);
     }
     // All icons share a 24-unit grid, round strokes and no font/glyph dependency.
-    public static void Icon(Graphics g, HubIcon icon, RectangleF bounds, Color color)
+    public static void Icon(Graphics g, HubIcon icon, RectangleF bounds, Color color, float stroke = 1.7f)
     {
         var state = g.Save();
         g.TranslateTransform(bounds.X, bounds.Y);
         g.ScaleTransform(bounds.Width / 24, bounds.Height / 24);
-        using var pen = new Pen(color, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        using var pen = new Pen(color, stroke) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
         using var brush = new SolidBrush(color);
         switch (icon)
         {
@@ -73,6 +74,27 @@ internal static class HubDrawing
                 g.DrawLine(pen, 12, 11, 12, 17); break;
             case HubIcon.Details:
                 g.DrawLine(pen, 5, 6, 19, 6); g.DrawLine(pen, 5, 12, 19, 12); g.DrawLine(pen, 5, 18, 14, 18); break;
+            case HubIcon.Document:
+                g.DrawPolygon(pen, [new(6, 3), new(14, 3), new(19, 8), new(19, 21), new(6, 21)]);
+                g.DrawLines(pen, [new(14, 3), new(14, 8), new(19, 8)]);
+                g.DrawLine(pen, 9, 13, 16, 13); g.DrawLine(pen, 9, 17, 14, 17); break;
+            case HubIcon.Archive:
+                using (var lid = Rounded(new(3, 4, 18, 5), 1.5f)) g.DrawPath(pen, lid);
+                using (var box = Rounded(new(4.5f, 9, 15, 11), 2)) g.DrawPath(pen, box);
+                g.DrawLine(pen, 10, 13, 14, 13); break;
+            case HubIcon.Contacts:
+                using (var card = Rounded(new(3, 5, 18, 14), 2.5f)) g.DrawPath(pen, card);
+                g.DrawEllipse(pen, 6.8f, 8, 4.4f, 4.4f);
+                g.DrawBezier(pen, 5.5f, 16.5f, 6.5f, 13.8f, 11.5f, 13.8f, 12.5f, 16.5f);
+                g.DrawLine(pen, 14.5f, 10, 18, 10); g.DrawLine(pen, 14.5f, 14, 17, 14); break;
+            case HubIcon.MindMap:
+                g.DrawEllipse(pen, 2.5f, 9.5f, 7, 5);
+                g.DrawBezier(pen, 9.5f, 12, 12.5f, 12, 12, 5, 15, 5);
+                g.DrawLine(pen, 9.5f, 12, 15, 12);
+                g.DrawBezier(pen, 9.5f, 12, 12.5f, 12, 12, 19, 15, 19);
+                foreach (float y in new[] { 3.5f, 10.5f, 17.5f })
+                    using (var node = Rounded(new(15, y, 6, 3), 1.5f)) g.DrawPath(pen, node);
+                break;
         }
         g.Restore(state);
     }

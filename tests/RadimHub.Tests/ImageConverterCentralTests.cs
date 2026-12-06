@@ -207,7 +207,7 @@ internal static class ImageConverterCentralTests
         Guid initial = view.ActiveProfileId ?? throw new InvalidOperationException("First save attached no profile");
 
         c.Settings();
-        Check(Find<ComboBox>(Page(c), "ProfileModule").Text == "Image Converter" && Find<ComboBox>(Page(c), "ProfileFamily").Text == "Profily konverze",
+        Check(Find<ComboBox>(Page(c), "ProfileModule").Text == "Prism" && Find<ComboBox>(Page(c), "ProfileFamily").Text == "Profily konverze",
             "Image Converter family is not offered");
         var editor = Find<TextBox>(Page(c), "ProfileDraft");
         Check(Find<ComboBox>(Page(c), "ProfileSelection").Text.StartsWith("Výchozí · výchozí · poslední aktivní", StringComparison.Ordinal) &&

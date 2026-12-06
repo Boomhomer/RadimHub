@@ -13,7 +13,7 @@ namespace RadimHub.Shell;
 /// </summary>
 internal sealed class SettingsXmlApproval(Func<CancellationToken, XmlBackupReview> review, Func<string?> approved, Action<string> approve)
 {
-    internal const string Pending = "XML Feed Explorer obsahuje volný text, který zatím nebyl schválen pro zálohu, nebo se od " +
+    internal const string Pending = "Modul Synapse obsahuje volný text, který zatím nebyl schválen pro zálohu, nebo se od " +
         "schválení změnil.";
     internal const string Where = "Obsah zkontrolujete a schválíte v Nastavení › Zálohování › Ruční záloha.";
 
@@ -232,8 +232,8 @@ internal sealed class ShellBackupScheduler : IDisposable
     internal const string NoticeText = "Automatická záloha neproběhla: " + SettingsXmlApproval.Pending + " " + SettingsXmlApproval.Where;
 
     internal const string StateNoticeText = "Automatické zálohy se nevytvářejí: evidenci automatických záloh (automatic-state.json " +
-        "ve složce Backups\\Automatic) nelze přečíst. Je poškozená, nebo ji zapsala novější verze RadimHubu. Existující zálohy " +
-        "zůstaly beze změny a RadimHub evidenci sám nepřepíše ani nesmaže. Soubor přesuňte mimo tuto složku a použijte " +
+        "ve složce Backups\\Automatic) nelze přečíst. Je poškozená, nebo ji zapsala novější verze RadimNexusu. Existující zálohy " +
+        "zůstaly beze změny a RadimNexus evidenci sám nepřepíše ani nesmaže. Soubor přesuňte mimo tuto složku a použijte " +
         "Zkontrolovat termín; dřívější automatické zálohy pak zůstanou jako běžné soubory mimo automatické mazání.";
 
     private ScheduledCheck StateUnreadable(bool announce)

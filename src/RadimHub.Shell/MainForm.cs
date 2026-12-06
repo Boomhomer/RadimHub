@@ -40,12 +40,12 @@ public sealed class MainForm : Form
         _profileFamilies = profileFamilies ?? [];
         _host = host; _tasks = tasks; _settingsStore = settingsStore;
         _settingsAdapters = settingsAdapters;
-        _home = new HubHome(host.Available, OpenModule);
+        _home = new HubHome(host.Available, OpenModule, PlannedModules.Except(host.Available));
         _homeButton = _header.HomeButton; _status = _statusBar.StateLabel;
         _host.ActivationRequested += OpenModule;
         SettingsLoad loaded = settingsStore.Load();
         _theme = loaded.Settings.Theme;
-        Text = "RadimHub"; Icon = _applicationIcon; MinimumSize = new Size(840,600);
+        Text = BrandingAssets.ProductName; Icon = _applicationIcon; MinimumSize = new Size(840,600);
         Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.Manual;
         Rectangle requested = new(loaded.Settings.X, loaded.Settings.Y, loaded.Settings.Width, loaded.Settings.Height);

@@ -18,7 +18,7 @@ public sealed class CalendarStore
     private readonly Func<IDisposable>? _enterWriter;
     private readonly object _gate = new();
     private DocumentRevision _revision;
-    private string? _blocked = "Kalendář ještě nebyl načten.";
+    private string? _blocked = "Calendar ještě nebyl načten.";
 
     /// <param name="enterWriter">Volitelná společná brána obnovy. Získává se před zámkem úložiště,
     /// nečeká a obsazená brána odmítne jen aktuální zápis bez trvalého zablokování.</param>
@@ -65,7 +65,7 @@ public sealed class CalendarStore
 
     private CalendarLoad Block(string message)
     {
-        _blocked = message + " Opravte nebo obnovte soubor " + FilePath + " a otevřete RadimHub znovu.";
+        _blocked = message + " Opravte nebo obnovte soubor " + FilePath + " a otevřete RadimNexus znovu.";
         return new(CalendarDocument.Empty, _blocked, false);
     }
 
@@ -95,14 +95,14 @@ public sealed class CalendarStore
         catch (DocumentChangedException exception)
         {
             _blocked = exception.Deleted
-                ? "Soubor kalendáře mezitím zmizel. Zápis je zablokovaný. Otevřete RadimHub znovu."
-                : "Soubor kalendáře změnil jiný program. Zápis je zablokovaný, aby se jeho změny nepřepsaly. Otevřete RadimHub znovu.";
+                ? "Soubor kalendáře mezitím zmizel. Zápis je zablokovaný. Otevřete RadimNexus znovu."
+                : "Soubor kalendáře změnil jiný program. Zápis je zablokovaný, aby se jeho změny nepřepsaly. Otevřete RadimNexus znovu.";
             error = _blocked;
             return false;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            error = "Kalendář se nepodařilo uložit. " + exception.Message;
+            error = "Calendar se nepodařilo uložit. " + exception.Message;
             return false;
         }
     }

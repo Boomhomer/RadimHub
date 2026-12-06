@@ -30,7 +30,7 @@ internal sealed class ExplorerOperations(ModuleContext context, CancellationToke
         var scheduler = Scheduler ?? throw new InvalidOperationException("CatalogNotReady");
         var result = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Guid id = context.Tasks.Start(XmlFeedExplorerModule.Id, "XML Feed Explorer · " + name, async (token, progress) =>
+        Guid id = context.Tasks.Start(XmlFeedExplorerModule.Id, "Synapse · " + name, async (token, progress) =>
         {
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime, request);
             try
@@ -112,7 +112,7 @@ internal sealed class ExplorerOperations(ModuleContext context, CancellationToke
         var accepted = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var finished = new TaskCompletionSource<UpdateAttempt[]>(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Guid workId = context.Tasks.Start(XmlFeedExplorerModule.Id, "XML Feed Explorer · " + FeedText.Operation(operation), async (token, _) =>
+        Guid workId = context.Tasks.Start(XmlFeedExplorerModule.Id, "Synapse · " + FeedText.Operation(operation), async (token, _) =>
         {
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime);
             try

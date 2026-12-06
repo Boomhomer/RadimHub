@@ -60,7 +60,7 @@ public sealed class HubStatusBar : UserControl
     }
     private void ShowDetails()
     {
-        using var dialog = new Form { Text = "Stav a úlohy RadimHubu", StartPosition = FormStartPosition.CenterParent,
+        using var dialog = new Form { Text = "Stav a úlohy RadimNexusu", StartPosition = FormStartPosition.CenterParent,
             Size = new Size(680, 420), MinimumSize = new Size(400, 260), BackColor = _palette.Canvas,
             Font = Font, AutoScaleMode = AutoScaleMode.Dpi, MinimizeBox = false };
         var text = new FluentTextBox { Name = "StatusDetailsText", Dock = DockStyle.Fill, Multiline = true,

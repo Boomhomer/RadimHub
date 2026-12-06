@@ -95,7 +95,7 @@ internal static class ShellRestart
 {
     internal const string Argument = "--after-restore";
     internal const string StartFailureMessage =
-        "Data byla obnovena. RadimHub se nepodařilo automaticky spustit. Spusťte RadimHub ručně.";
+        "Data byla obnovena. RadimNexus se nepodařilo automaticky spustit. Spusťte RadimNexus ručně.";
 
     internal static bool TryStartSuccessor()
     {

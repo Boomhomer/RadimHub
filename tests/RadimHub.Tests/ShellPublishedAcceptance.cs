@@ -130,7 +130,7 @@ internal static partial class XmlRestorePlanTests
                         "startup-acl" => "neobsahuje žádnou nedokončenou obnovu",
                         _ => "původní data byla obnovena"
                     };
-                    ObservePublishedDialog(process, "Zotavení RadimHubu", message, Path.Combine(root, "startup.png"));
+                    ObservePublishedDialog(process, "Zotavení RadimNexusu", message, Path.Combine(root, "startup.png"));
                     File.WriteAllText(Path.Combine(root, "continue"), "");
                     Assert(process.WaitForExit(TimeSpan.FromSeconds(25)) && process.ExitCode == 0 && !File.Exists(Path.Combine(root, "error.txt")),
                         "The startup scenario did not finish: " + PublishedError(root));
@@ -147,7 +147,7 @@ internal static partial class XmlRestorePlanTests
                 string predecessor = ShellRestart.PredecessorIdentity(process);
                 if (scenario == "restart-failure")
                 {
-                    string dialog = ObservePublishedDialog(process, "Restart RadimHubu", ShellRestart.StartFailureMessage,
+                    string dialog = ObservePublishedDialog(process, "Restart RadimNexusu", ShellRestart.StartFailureMessage,
                         Path.Combine(root, "restart-failure.png"));
                     File.WriteAllText(Path.Combine(root, "restart-failure.txt"), dialog);
                     Assert(process.WaitForExit(TimeSpan.FromSeconds(20)) && process.ExitCode == 1, "The failed restart did not exit cleanly.");
@@ -384,7 +384,7 @@ internal static partial class XmlRestorePlanTests
             Assert(before.CatalogSchema == 14, "The unpublished legacy catalog fixture is missing.");
             PreviewRestore(shell, backup, mode);
             string status = Finish(shell);
-            Assert(status.Contains("Nejdříve otevřete XML Feed Explorer", StringComparison.Ordinal) &&
+            Assert(status.Contains("Nejdříve otevřete modul Synapse", StringComparison.Ordinal) &&
                 Snapshot(xml).CatalogSchema == 14 && FeedCatalog.ContentHash(Snapshot(xml)) == FeedCatalog.ContentHash(before) &&
                 !Directory.Exists(Path.Combine(RecoveryStartup.LocalRoot(live), "pending")),
                 "Restore did not refuse the unchanged legacy catalog with guidance: " + status);

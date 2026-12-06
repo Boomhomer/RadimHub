@@ -25,7 +25,7 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource
     /// <summary>Provides the shared writer gate with a host-supplied data file.</summary>
     public RozcestnikModule(Func<IDisposable> enterWriter, string dataFile) : this(dataFile, enterWriter) { }
     public event EventHandler? ActivationRequested;
-    public ModuleInfo Info { get; } = new("Rozcestnik", "Rozcestník",
+    public ModuleInfo Info { get; } = new("Rozcestnik", "Pathfinder",
         "Odkazy, skupiny a pracovní místa. Integrovaná aplikace.", "↗",
         ComponentVersion.Of(typeof(RozcestnikModule)), ModuleApi.Version);
     public RozcestnikModule(string? dataFile = null) : this(dataFile, (Func<IDisposable>?)null) { }
@@ -45,7 +45,7 @@ public sealed class RozcestnikModule : IModule, IModuleActivationSource
         if (!created)
         {
             candidate.Dispose();
-            throw new IOException("Rozcestník již používá jiná instance. Ukončete samostatný Rozcestník nebo druhý RadimHub a zkuste modul otevřít znovu.");
+            throw new IOException("Pathfinder již používá jiná instance. Ukončete samostatný Pathfinder nebo druhý RadimNexus a zkuste modul otevřít znovu.");
         }
         _instance = candidate;
         RozcestnikLease.Open(_mutexName);

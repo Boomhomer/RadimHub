@@ -123,7 +123,7 @@ internal sealed class SettingsWorkspace : UserControl
 
         _work = new(tasks);
         var general = new SettingsPage(Sections[0]);
-        general.Note("RadimHub otevírá přehled modulů. Nastavení můžete otevřít i během práce v modulu.");
+        general.Note("RadimNexus otevírá přehled modulů. Nastavení můžete otevřít i během práce v modulu.");
         if (adapters is { Synthetic: true }) general.Note("Izolovaný testovací host používá syntetická data.");
         var appearance = new SettingsPage(Sections[1]);
         appearance.Note("Barevný motiv");
@@ -142,7 +142,7 @@ internal sealed class SettingsWorkspace : UserControl
         {
             null => "Přehled úložišť modulů zatím není integrovaný.",
             { Synthetic: true } => "Modulová data, místní zálohy i interní bod návratu používají izolovaná testovací úložiště.",
-            _ => "Data modulů, automatické zálohy a interní body návratu jsou v místní datové složce RadimHubu."
+            _ => "Data modulů, automatické zálohy a interní body návratu jsou v místní datové složce RadimNexusu."
         });
         if (adapters?.StorageUsage is { } measureUsage)
         {

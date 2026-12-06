@@ -82,7 +82,7 @@ internal sealed class ExplorerSettings(string directory, Func<IDisposable>? ente
             {
                 System.Diagnostics.Debug.WriteLine(error);
                 LastSaveBlocked = true;
-                return "Nastavení pracovní plochy teď nelze uložit, zápisy RadimHubu jsou dočasně zablokované obnovou dat.";
+                return "Nastavení pracovní plochy teď nelze uložit, zápisy RadimNexusu jsou dočasně zablokované obnovou dat.";
             }
             using (lease)
             {

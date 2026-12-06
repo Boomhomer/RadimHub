@@ -16,7 +16,7 @@ internal static class BrandingTests
     {
         if (!ui)
         {
-            run("Branding: exact official PNG resources and seven transparent ICO frames", Resources);
+            run("Branding: exact RadimNexus PNG resources and seven transparent ICO frames", Resources);
             run("Branding: built Shell EXE contains all seven exact native icon resources", Executable);
             return;
         }
@@ -53,14 +53,17 @@ internal static class BrandingTests
     }
     private static void Resources()
     {
+        // Production derivatives of the unchanged originals (RN-01); RadimNexusTests verify the derivation itself.
         foreach (var (name, size, hash) in new[]
         {
-            ("Symbol", new Size(1254, 1254), "1148EB9675A171059DDBB32EFAB7B3E10AD7E3EE13E4CEDB770FCDDEAF717E04"),
-            ("Logo", new Size(2172, 724), "4231987E13E54F4BC065F8C42BCDDC6A118D3211D9E33D8840F7A8FB587A3D4E")
+            ("LogoDark", new Size(1987, 412), "C7DA91FF4099128EA01A1E52CCC57E8690012ACF45EAC57E6C253BC2297B53AD"),
+            ("LogoLight", new Size(1987, 412), "B3A3F1D71E16E9B5418B77E76497CC4A15A20DBA8255387D19D51B2A259B66D0")
         })
         {
             byte[] bytes = Resource(name);
             Check(Convert.ToHexString(SHA256.HashData(bytes)) == hash, "Official PNG was changed: " + name);
+            Check(Convert.ToHexString(SHA256.HashData(Resource("ApplicationIcon"))) == "EE2C9E4FDF987954C2AAA3B81C802CD45662CA43E4AC47C4A50AC50A5F399233",
+                "Official ICO was changed");
             using var stream = new MemoryStream(bytes); using var bitmap = new Bitmap(stream);
             Check(bitmap.Size == size && Image.IsAlphaPixelFormat(bitmap.PixelFormat), "PNG size/alpha lost");
             Check(bitmap.GetPixel(0, 0).A == 0, "PNG background is no longer transparent");
@@ -69,8 +72,10 @@ internal static class BrandingTests
         {
             using var stream = new MemoryStream(bytes); using var bitmap = new Bitmap(stream);
             Check(bitmap.Size == new Size(size, size), "ICO payload dimensions differ");
-            Check(bitmap.GetPixel(0, 0).A <= 1 && bitmap.GetPixel(size / 2, size / 2).A >= 250,
-                $"ICO alpha lost at {size}px: corner={bitmap.GetPixel(0, 0).A}, center={bitmap.GetPixel(size / 2, size / 2).A}");
+            // The RadimNexus symbol has a diagonal gap through its center, so the opaque body is measured as an area.
+            int opaque = Enumerable.Range(0, size * size).Count(i => bitmap.GetPixel(i % size, i / size).A >= 250);
+            Check(bitmap.GetPixel(0, 0).A <= 1 && opaque >= size * size / 5,
+                $"ICO alpha lost at {size}px: corner={bitmap.GetPixel(0, 0).A}, opaque={opaque}/{size * size}");
             nint handle = CreateIconFromResourceEx(bytes, checked((uint)bytes.Length), true, 0x00030000, size, size, 0);
             Check(handle != 0, "Windows cannot decode ICO frame " + size);
             try
@@ -164,13 +169,13 @@ internal static class BrandingTests
         // Isolated module instances disable system integration. Exercise the same
         // original icon in a real tray without registering the user's global hotkey.
         tray.Icon = (Icon)screen.GetType().GetField("_applicationIcon", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(screen)!;
-        tray.Text = "Rozcestník"; tray.Visible = true;
+        tray.Text = "Pathfinder"; tray.Visible = true;
         using Icon original = global::Rozcestnik.AppIcon.Create(); using Bitmap expected = original.ToBitmap();
         foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
         {
             form.ShowHome(); form.SetTheme(theme); form.OpenModule("Rozcestnik");
             CheckNativeIcon(form);
-            Check(tray.Visible && tray.Text == "Rozcestník" && tray.Icon is not null, "Module tray identity lost");
+            Check(tray.Visible && tray.Text == "Pathfinder" && tray.Icon is not null, "Module tray identity lost");
             using Bitmap actual = tray.Icon!.ToBitmap();
             Check(actual.Size == expected.Size, "Module tray icon size changed");
             for (int y = 0; y < actual.Height; y++)
@@ -203,15 +208,20 @@ internal static class BrandingTests
                 {
                     Check(dialog.BackColor.ToArgb() == ShellPalette.For(theme).Canvas.ToArgb(), "About theme stale");
                     TextBox details = Find<TextBox>(dialog, "AboutVersions");
-                    foreach (string text in new[] { $"RadimHub Shell  {ComponentVersion.Of(typeof(MainForm))}", $"Core  {ComponentVersion.Of(typeof(ModuleHost))}", $"Contracts  {ComponentVersion.Of(typeof(IModule))}", $"Rozcestník  {ComponentVersion.Of(typeof(RozcestnikModule))}", $"Image Converter  {ComponentVersion.Of(typeof(ImageConverterModule))}", "Společné API: 1" })
+                    foreach (string text in new[] { $"RadimNexus Shell  {ComponentVersion.Of(typeof(MainForm))}", $"Core  {ComponentVersion.Of(typeof(ModuleHost))}", $"Contracts  {ComponentVersion.Of(typeof(IModule))}", $"Pathfinder  {ComponentVersion.Of(typeof(RozcestnikModule))}", $"Prism  {ComponentVersion.Of(typeof(ImageConverterModule))}", "Společné API: 1" })
                         Check(details.Text.Contains(text), "Missing About information: " + text);
                     Control plate = Find<Control>(dialog, "AboutBrandLogo");
-                    Check(plate.AccessibilityObject.Role == AccessibleRole.Graphic && plate.AccessibleName == "Oficiální logo RadimHub", "Logo accessibility missing");
+                    Check(plate.AccessibilityObject.Role == AccessibleRole.Graphic && plate.AccessibleName == "Oficiální logo RadimNexus", "Logo accessibility missing");
                     using Bitmap snapshot = Capture(dialog);
                     var logoBounds = new Rectangle(dialog.PointToClient(plate.PointToScreen(Point.Empty)), plate.ClientSize);
                     using Bitmap logo = snapshot.Clone(logoBounds, PixelFormat.Format32bppArgb);
-                    Check(logo.GetPixel(logo.Width / 2, 5).ToArgb() == Color.White.ToArgb(), "Dark wordmark needs a light plate: " + theme + " " + logo.GetPixel(logo.Width / 2, 5));
-                    Check(Enumerable.Range(logo.Width / 3, logo.Width / 3).Any(x => logo.GetPixel(x, logo.Height / 2).GetBrightness() < .3), "Horizontal logo is absent");
+                    ShellPalette palette = ShellPalette.For(theme);
+                    Check(logo.GetPixel(logo.Width / 2, 5).ToArgb() == palette.Surface.ToArgb(), "Logo plate must follow the theme surface: " + theme + " " + logo.GetPixel(logo.Width / 2, 5));
+                    // Wordmark "Radim": white on the dark surface, navy on the light one; "Nexus" stays blue in both.
+                    Color[] row = Enumerable.Range(0, logo.Width).Select(x => logo.GetPixel(x, logo.Height / 2)).ToArray();
+                    Check(row.Any(pixel => theme == HubTheme.Dark ? pixel.R > 220 && pixel.G > 220 && pixel.B > 220 : pixel.R < 40 && pixel.G < 50 && pixel.B < 70),
+                        "Theme variant of the horizontal logo is absent: " + theme);
+                    Check(row.Any(pixel => pixel.B > 200 && pixel.R < 60), "Blue part of the horizontal logo is absent");
                     HubButton close = Find<HubButton>(dialog, "CloseAbout");
                     Check(close.Visible && close.CanSelect && dialog.ClientRectangle.Contains(dialog.RectangleToClient(close.RectangleToScreen(close.ClientRectangle))), "About close button clipped/inaccessible");
                     Check(details.ReadOnly && details.CanSelect && details.AccessibleName is not null, "Version text inaccessible");

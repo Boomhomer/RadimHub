@@ -6,6 +6,15 @@ a přes TaskService sleduje průběh, zrušení a dokončení. ImageProcessing v
 Magick.NET-Q8-x64 15.1.0 a načítá samostatnou nativní DLL. Konkrétní win-x64
 balení popisuje [E2](IMAGE_CONVERTER_PHASE_E2.md).
 
+## Zobrazovaná identita (RH-066)
+
+Uživatel vidí aplikaci jako **RadimNexus** a moduly jako Pathfinder (`Rozcestnik`), Prism (`ImageConverter`),
+Synapse (`XmlFeedExplorer`) a Calendar (`Kalendar`). Zobrazovaný název modulu je výhradně `ModuleInfo.Name`;
+název aplikace v Shellu je `BrandingAssets.ProductName`. Projekty, assemblies, namespaces, ID modulů a komponent
+záloh, datové adresáře a EXE si ponechávají technický název RadimHub. Budoucí schválené moduly (Scribe, Singularity,
+AddressBook, Mastermind) jsou jen prezentační placeholdery `PlannedModules` v Shellu, mimo `ModuleHost` a registr
+komponent. Podrobnosti v [RadimNexus](RADIMNEXUS.md).
+
 ## Projektové závislosti (stav po RH-050)
 
 Tabulka odpovídá skutečným `ProjectReference` v `src/`.

@@ -157,7 +157,7 @@ internal sealed class ChangelogDialog : Form
         var subtitle = UiTheme.Bind(this, new Label
         {
             AutoSize = true,
-            Text = "Přehled významných změn aplikace Rozcestník",
+            Text = "Přehled významných změn aplikace Pathfinder",
             ForeColor = MutedTextColor,
             Font = UiTheme.CreateFont(9.3F),
             Location = new Point(2, 43)

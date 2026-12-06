@@ -282,16 +282,16 @@ internal sealed class SettingsRestore : SettingsPage
         WorkResult Present(RestoreResult result)
         {
             if (result.Failure is XmlRestoreCatalogMigrationRequiredException)
-                return new(WorkState.Failed, "Obnovu XML Feed Exploreru nelze zahájit. Nejdříve otevřete XML Feed Explorer a počkejte, " +
+                return new(WorkState.Failed, "Obnovu modulu Synapse nelze zahájit. Nejdříve otevřete modul Synapse a počkejte, " +
                     "až dokončí migraci katalogu. Potom se vraťte do Nastavení a vytvořte nový náhled obnovy.");
             var presented = RestorePresentation.Outcome(result);
             if (result.Outcome == RestoreOutcome.Committed && runner.RestartsAfterCommit)
-                return presented with { Detail = presented.Detail + " RadimHub se restartuje, aby moduly načetly obnovená data." };
+                return presented with { Detail = presented.Detail + " RadimNexus se restartuje, aby moduly načetly obnovená data." };
             if (!runner.RestartsAfterCommit) return presented;
             return result.Outcome switch
             {
-                RestoreOutcome.Blocked => presented with { Detail = presented.Detail + " Zavřete RadimHub a spusťte ho znovu, zotavení proběhne při startu." },
-                RestoreOutcome.Deferred => presented with { Detail = presented.Detail + " Zavřete RadimHub i ostatní programy, které mohou používat jeho data, a spusťte ho znovu." },
+                RestoreOutcome.Blocked => presented with { Detail = presented.Detail + " Zavřete RadimNexus a spusťte ho znovu, zotavení proběhne při startu." },
+                RestoreOutcome.Deferred => presented with { Detail = presented.Detail + " Zavřete RadimNexus i ostatní programy, které mohou používat jeho data, a spusťte ho znovu." },
                 _ => presented
             };
         }
@@ -321,8 +321,8 @@ internal sealed class SettingsRestore : SettingsPage
         // The control task has ended, so closing the Shell waits on nothing of its own. After a successful close the
         // page is gone and touches nothing.
         if (outcome.Outcome != RestoreOutcome.Committed || !runner.RestartsAfterCommit || await runner.RestartAsync()) return;
-        Report("Committed · obnova dokončena, ale RadimHub se nepodařilo bezpečně zavřít. Další zápisy zůstávají zablokované. " +
-            "Zavřete RadimHub a spusťte ho znovu.");
+        Report("Committed · obnova dokončena, ale RadimNexus se nepodařilo bezpečně zavřít. Další zápisy zůstávají zablokované. " +
+            "Zavřete RadimNexus a spusťte ho znovu.");
     }
 
     private void Report(string message)

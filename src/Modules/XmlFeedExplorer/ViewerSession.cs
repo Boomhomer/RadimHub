@@ -273,7 +273,7 @@ internal sealed partial class ViewerSection
         _ when error is FileNotFoundException or DirectoryNotFoundException => "Zdrojový soubor už není dostupný.",
         _ when error is TimeoutException => "Připojení nebo analýza překročily časový limit.",
         _ when error is HttpRequestException => "Ke zdroji URL se nepodařilo bezpečně připojit.",
-        _ when error is UnauthorizedAccessException => "RadimHub nemá přístup ke zdroji.",
+        _ when error is UnauthorizedAccessException => "RadimNexus nemá přístup ke zdroji.",
         _ => "Dokument se nepodařilo otevřít nebo ověřit v izolovaném workeru."
     };
 

@@ -17,8 +17,8 @@ internal static class Program
         // SPB-07E.4: a successor started after a committed restore claims the single instance only after its predecessor ended.
         if (!ShellRestart.WaitForPredecessor(ref args, TimeSpan.FromSeconds(60)))
         {
-            MessageBox.Show("RadimHub neověřil ukončení předchozího procesu po obnově. Spusťte RadimHub znovu za chvíli.",
-                "Restart RadimHubu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show("RadimNexus neověřil ukončení předchozího procesu po obnově. Spusťte RadimNexus znovu za chvíli.",
+                "Restart RadimNexusu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
         var application = new ShellApplication();
@@ -26,7 +26,7 @@ internal static class Program
         // The message loop has ended and the old Shell has closed without saving; only now may the successor start.
         if (application.RestartRequested && !ShellRestart.TryStartSuccessor())
         {
-            MessageBox.Show(ShellRestart.StartFailureMessage, "Restart RadimHubu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(ShellRestart.StartFailureMessage, "Restart RadimNexusu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             Environment.ExitCode = 1;
         }
     }
@@ -57,12 +57,12 @@ internal static class Program
             {
                 var paths = AppContext.GetData(IsolatedDataRoot) as HubPaths ?? new HubPaths();
                 MessageBox.Show(ShellComposition.UnusableRecoveryRootMessage(paths, error),
-                    "Zotavení RadimHubu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "Zotavení RadimNexusu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
             if (!_composition.CanOpenEditors)
             {
-                MessageBox.Show(_composition.StartupMessage, "Zotavení RadimHubu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(_composition.StartupMessage, "Zotavení RadimNexusu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 _composition.Tasks.Dispose();
                 return false;
             }
@@ -76,7 +76,7 @@ internal static class Program
                 ? new RozcestnikModule(composition.Lifecycle.EnterWriter, file)
                 : null);
             if (composition.StartupMessage is { } message)
-                form.Shown += (_, _) => MessageBox.Show(form, message, "Zotavení RadimHubu", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                form.Shown += (_, _) => MessageBox.Show(form, message, "Zotavení RadimNexusu", MessageBoxButtons.OK, MessageBoxIcon.Information);
             MainForm = form;
         }
 

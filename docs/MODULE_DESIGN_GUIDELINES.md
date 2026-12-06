@@ -50,9 +50,16 @@ a ořez při různých DPI a šířkách. Přilož snímky podle části 9.
 
 ## 1. Dvě úrovně identity
 
-**RadimHub** používá oficiální značku RH pro Shell, jeho hlavičku, EXE, hlavní
-panel Windows a dialog O aplikaci. Oficiální podklady se nepřekreslují ani
-nepřebarvují. Jejich použití popisuje [branding aplikace](RADIMHUB_BRANDING.md).
+**RadimNexus** (technicky RadimHub) používá oficiální logo a ikonu pro Shell, jeho
+hlavičku, EXE, hlavní panel Windows a dialog O aplikaci. Oficiální podklady se
+nepřekreslují ani nepřebarvují; jedinou výjimkou je uživatelem schválená světlá
+varianta loga. Podklady a jejich odvození popisuje [seznam podkladů](../assets/branding/README.md).
+
+Schválený budoucí modul bez implementace se na domovské obrazovce zobrazuje jako
+neaktivní placeholder z katalogu `PlannedModules` v Shellu (název, popis, štítek
+„Připravujeme“, neutrální fallback identita, dočasný glyf). Nemá profil ve
+`ModuleIdentity` ani vlastní motiv; ty vzniknou až se skutečným modulem, viz
+[RadimNexus](RADIMNEXUS.md).
 
 **Modul** má vlastní akcent, grafický motiv a kompaktní značku. Používá je na
 domovské kartě i ve své pracovní ploše. Logo RH neslouží jako univerzální

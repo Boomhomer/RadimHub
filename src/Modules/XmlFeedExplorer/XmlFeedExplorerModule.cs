@@ -15,7 +15,7 @@ public sealed class XmlFeedExplorerModule : IModule, IModuleActivationSource
     private Task? _shutdown;
     private bool _disposed;
 
-    public ModuleInfo Info { get; } = new(Id, "XML Feed Explorer",
+    public ModuleInfo Info { get; } = new(Id, "Synapse",
         "Prohlížení, vyhledávání, porovnávání a automatická aktualizace XML feedů.", "⌕",
         ComponentVersion.Of(typeof(XmlFeedExplorerModule)), ModuleApi.Version);
     public UserControl Screen => _screen ?? throw new InvalidOperationException("Modul není inicializován.");
@@ -72,8 +72,8 @@ public sealed class XmlFeedExplorerModule : IModule, IModuleActivationSource
     public XmlRestoreFreeze? TryFreezeForRestore()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_freeze is not null) throw new InvalidOperationException("XML Feed Explorer je už zmrazený kvůli obnově.");
-        if (_shutdown is not null) throw new InvalidOperationException("XML Feed Explorer se ukončuje.");
+        if (_freeze is not null) throw new InvalidOperationException("Modul Synapse je už zmrazený kvůli obnově.");
+        if (_shutdown is not null) throw new InvalidOperationException("Modul Synapse se ukončuje.");
         if (Application.OpenForms.Cast<Form>().Any(form => form.Modal && form.Visible)) return null;
         // A workspace change that is not saved yet completes in the drain while writing is allowed. When the restore has
         // already closed the writers, closing would drop it (SPB-07E): the restore is refused instead.

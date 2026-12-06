@@ -117,7 +117,7 @@ public sealed class RestoreGate
                     int remaining = (int)Math.Max(0, deadline - Environment.TickCount64);
                     if (remaining == 0 || !Monitor.Wait(hold, remaining))
                         if (hold.Exclusive || hold.Writers > 0)
-                            throw new IOException("Obnova nemohla začít, protože jiný zápis RadimHubu stále probíhá.");
+                            throw new IOException("Obnova nemohla začít, protože jiný zápis RadimNexusu stále probíhá.");
                 }
                 hold.Handle = Acquire(waitForSharing);
                 hold.Exclusive = true;

@@ -1,24 +1,52 @@
-# Oficiální identita RadimHubu
+# Oficiální identita RadimNexus
 
-- `radimhub-icon.png`: samostatná čtvercová ikona, 1254 × 1254 px, RGBA. Používá se v hlavičce a jako zdroj Windows ikony.
-- `radimhub-logo-horizontal.png`: horizontální logo s názvem, 2172 × 724 px, RGBA. Používá se v dialogu O aplikaci.
-- `radimhub.ico`: 32bitové průhledné PNG snímky 16, 24, 32, 48, 64, 128 a 256 px v jednom ICO souboru.
+Zobrazovaná identita aplikace je od RH-066 (RN-01) **RadimNexus**. Technické názvy projektu, assemblies, EXE a datových
+adresářů zůstávají `RadimHub`. Zadání a rozhodnutí popisuje [dokument etapy](../../docs/RADIMNEXUS.md).
 
-Oba PNG soubory jsou přesné kopie oficiálních podkladů dodaných pro tuto integraci, bez změny barev, proporcí nebo průhlednosti. SHA-256:
+## Originály (`source/`)
 
-```text
-1148eb9675a171059ddbb32efab7b3e10ad7e3ee13e4cedb770fcddeaf717e04  radimhub-icon.png
-4231987e13e54f4bc065f8c42bcddc6a118d3211d9e33d8840f7a8fb587a3d4e  radimhub-logo-horizontal.png
-```
+Přesné, nezměněné kopie podkladů dodaných uživatelem 6. 12. 2026. Neupravují se; každá produkční odvozenina vzniká z nich.
 
-ICO lze znovu vytvořit z kořene repozitáře bez dalších balíčků:
+| Soubor | Dodáno jako | Obsah | SHA-256 |
+| --- | --- | --- | --- |
+| `radimnexus-logo-horizontal-on-dark.png` | `1.png` | Horizontální logo na neprůhledném tmavém podkladu, 2172 × 724 px, RGBA (podklad ≈ `#010518`) | `713de850863b29c40abc352d45d08e044ea6b851ff9a2c0ddb95e010ae807704` |
+| `radimnexus-symbol.png` | `2.png` | Samostatný symbol, 1536 × 1024 px, RGBA, průhledné pozadí, tvar 865 × 749 px | `eccb2655165fdb048fefdc04f7b3dac922b23e479b01aef4bc27c0338fc86ea8` |
+| `radimnexus-logo-horizontal-transparent.png` | `3.png` | Horizontální logo, průhledné pozadí, bílé „Radim“, modré „Nexus“, 2172 × 724 px, RGBA | `91ff353acb22747f6d31c85c4f4778994a97df1a759c5deab3661f7b52f2d21a` |
+
+Referenční návrh budoucí podoby Shellu (SVG) je dokumentace, ne produkční prostředek:
+[docs/evidence/radimnexus/shell-reference.svg](../../docs/evidence/radimnexus/shell-reference.svg).
+
+## Produkční prostředky
+
+| Soubor | Použití | Odvození | SHA-256 |
+| --- | --- | --- | --- |
+| `radimnexus-logo-dark.png` | Header a O aplikaci, tmavý motiv | Výřez průhledného loga na viditelný obsah (alfa ≥ 16) s okrajem 2 % výšky, 1987 × 412 px | `c7da91ff4099128ea01a1e52ccc57e8690012acf45eac57e6c253bc2297b53ad` |
+| `radimnexus-logo-light.png` | Header a O aplikaci, světlý motiv | Stejný výřez; neutrální světlé pixely písma „Radim“ přebarvené na `#0B1626`, alfa beze změny | `b3a3f1d71e16e9b5418b77e76497cc4a15a20dba8255387d19d51b2a259b66d0` |
+| `radimnexus-icon.png` | Zdroj ICO | Čtverec 941 × 941 px vystředěný na tvar symbolu, odstraněna jen průhledná plocha | `accfa51e2700fd13f0e9b686e9b4520276da819027ae5d2801793b3b6ea99fa1` |
+| `radimnexus.ico` | EXE, okno, hlavní panel, Alt+Tab, Průzkumník | 16, 24, 32, 48, 64, 128 a 256 px, 32bitové PNG snímky, bikubické zmenšení celého čtverce | `ee2c9e4fdf987954c2aaa3b81c802cd45662ca43e4ac47c4a50ac50a5f399233` |
+
+Světlá varianta loga je schválené odvození (uživatel, RN-01): dodané průhledné logo má bílé písmo a na světlém povrchu
+by nebylo čitelné. Geometrie, alfa kanál, symbol i modré „Nexus“ jsou bitově shodné s tmavou variantou. Nic se
+nepřekresluje, nedeformuje ani neořezává; výřezy odstraňují pouze průhledné okraje.
+
+Všechny produkční soubory lze znovu vytvořit z kořene repozitáře bez dalších balíčků:
 
 ```cmd
-dotnet run --project tools/RadimHub.BrandingAssets --configuration Release -- assets/branding/radimhub-icon.png assets/branding/radimhub.ico docs/screenshots/branding-icon-sizes.png
+dotnet run --project tools/RadimHub.BrandingAssets --configuration Release -- radimnexus assets/branding docs/evidence/radimnexus/rn01-icon-sizes.png
 ```
 
-Generátor převádí celý čtverec kvalitním bikubickým zmenšením, zachovává alfa kanál a nic neořezává. Náhled ukazuje malé velikosti na světlém i tmavém pozadí a jejich zvětšení; velikosti nad 64 px jsou v horní řadě omezené na 64 px. Identita zůstává shodná i v 16 a 24 px, bez přidané alternativní kresby.
+Výsledek je deterministický pro stejnou verzi .NET/GDI+. Kontrolu odvození (přesný výřez, rozsah přebarvení, shoda
+vložených prostředků) provádí `RadimNexusTests` v `tests/RadimHub.Tests`.
 
-`ApplicationIcon` projektu Shell vkládá ICO také do nativních prostředků výsledného EXE. ICO a oba PNG jsou navíc vložené prostředky assembly. Obrázky jsou vykreslovány se zachováním poměru stran. Protože dodané horizontální logo obsahuje tmavý text, dialog jej v obou motivech zobrazuje na světlé podkladové ploše bez přebarvování loga.
+## Použití v aplikaci
 
-Shell nemá vlastní tray ikonu. Tray integrovaného Rozcestníku i jeho ostatní ikony zůstávají beze změny.
+`RadimHub.Shell.csproj` vkládá ICO jako `ApplicationIcon` do nativních prostředků EXE a ICO i obě varianty loga jako
+vložené prostředky assembly (`RadimHub.Branding.ApplicationIcon`, `.LogoDark`, `.LogoLight`). Aplikace při spuštění
+nepotřebuje složku `assets`. Logo se vykresluje se zachováním poměru stran; malé povrchy používají kopii předškálovanou
+na aktuální DPI.
+
+Shell nemá vlastní tray ikonu. Tray Pathfinderu (dříve Rozcestník) má text „Pathfinder“ a zachovává svou původní ikonu.
+Moduly mají vlastní artwork podle [designového standardu](../../docs/MODULE_DESIGN_GUIDELINES.md).
+
+Předchozí podklady RadimHubu (`radimhub-icon.png`, `radimhub-logo-horizontal.png`, `radimhub.ico`) jsou dostupné
+v historii Gitu do commitu `66cf0b1`.

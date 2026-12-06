@@ -33,12 +33,12 @@ public sealed class CalendarDocument
         {
             string? problem = NoteRules.Problem(note);
             if (problem != null) throw new InvalidDataException(problem);
-            if (!ids.Add(note.Id)) throw new InvalidDataException("Kalendář obsahuje duplicitní ID poznámky.");
-            if (note.Sequence == previous) throw new InvalidDataException("Kalendář obsahuje duplicitní pořadí poznámky.");
+            if (!ids.Add(note.Id)) throw new InvalidDataException("Calendar obsahuje duplicitní ID poznámky.");
+            if (note.Sequence == previous) throw new InvalidDataException("Calendar obsahuje duplicitní pořadí poznámky.");
             previous = note.Sequence;
         }
         if (nextSequence < 1 || nextSequence <= previous)
-            throw new InvalidDataException("Kalendář má neplatné další pořadí.");
+            throw new InvalidDataException("Calendar má neplatné další pořadí.");
         return new(sorted, nextSequence);
     }
 

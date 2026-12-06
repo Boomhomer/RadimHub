@@ -86,7 +86,7 @@ internal sealed class ShellComposition
     {
         if (!CanOpenEditors) throw new InvalidOperationException("Zotavení nedovoluje otevřít editory.");
         if (rozcestnik is null && _rozcestnikFile is not null)
-            throw new InvalidOperationException("Izolovaný Rozcestník vyžaduje modul nad stejným souborem.");
+            throw new InvalidOperationException("Izolovaný Pathfinder vyžaduje modul nad stejným souborem.");
         rozcestnik ??= new RozcestnikModule(Lifecycle.EnterWriter);
         var image = new ImageConverterModule(ImageConverter);
         var xml = new XmlFeedExplorerModule(Lifecycle.EnterWriter, MigrationDirectory);
@@ -96,17 +96,17 @@ internal sealed class ShellComposition
         MainForm? form = null;
         var editors = new ShellRestoreEditors(
         [
-            new(BackupComponentIds.Rozcestnik, false, "Rozcestník nelze zmrazit.", () => Hold(rozcestnik.TryFreezeForRestore())),
+            new(BackupComponentIds.Rozcestnik, false, "Pathfinder nelze zmrazit.", () => Hold(rozcestnik.TryFreezeForRestore())),
             new(BackupComponentIds.ImageConverter, true,
-                "Image Converter zpracovává dávku nebo export, má otevřená rozšířená nastavení, nebo jeho pracovní nastavení " +
+                "Prism zpracovává dávku nebo export, má otevřená rozšířená nastavení, nebo jeho pracovní nastavení " +
                 "nelze uložit. Dokončete nebo zrušte práci v modulu, připravte nový náhled a obnovu spusťte znovu.",
                 () => Hold(image.TryFreezeForRestore())),
             new(BackupComponentIds.XmlFeedExplorer, false,
-                "XML Feed Explorer má otevřené okno, které může obsahovat neuloženou práci, nebo ještě ukládá nastavení pracovní " +
+                "Modul Synapse má otevřené okno, které může obsahovat neuloženou práci, nebo ještě ukládá nastavení pracovní " +
                 "plochy. Zavřete okno, chvíli počkejte a obnovu spusťte znovu.",
                 () => xml.TryFreezeForRestore() is { } frozen ? (frozen, frozen.Drained) : null),
             new(BackupComponentIds.Kalendar, true,
-                "Kalendář má rozepsanou poznámku. Dokončete ji nebo ji zrušte a obnovu spusťte znovu.",
+                "Calendar má rozepsanou poznámku. Dokončete ji nebo ji zrušte a obnovu spusťte znovu.",
                 () => Hold(kalendar.TryFreezeForRestore()))
         ], () =>
         {
@@ -139,7 +139,7 @@ internal sealed class ShellComposition
     private static async Task<string?> SaveDraftsAsync(ImageConverterModule image, XmlFeedExplorerModule xml)
     {
         if (image.SaveDraftForRestore() is { } problem)
-            return "Pracovní nastavení Image Converteru nelze uložit: " + problem + " Opravte ho v modulu a akci opakujte.";
+            return "Pracovní nastavení Prismu nelze uložit: " + problem + " Opravte ho v modulu a akci opakujte.";
         return await xml.SaveDraftForRestoreAsync() is { } unsaved ? unsaved + " Chvíli počkejte a akci opakujte." : null;
     }
 
@@ -176,9 +176,9 @@ internal sealed class ShellComposition
         string root = RecoveryStartup.LocalRoot(paths);
         if (error is not RecoveryRootPermissionsException)
             return "Blocked · místní složku obnovy nelze bezpečně použít: " + error.Message + " Složka obnovy musí ležet na místním " +
-                "pevném disku NTFS bez přesměrování. RadimHub neotevřel žádné editory a data nezměnil.\n\nSložka: " + root;
-        const string Cause = "RadimHub se nespustil, protože složka obnovy Recovery nemá soukromá oprávnění (jen aktuální uživatel " +
-            "a SYSTEM). Obvykle se to stane po zkopírování datové složky RadimHubu nebo po její obnově z jiné zálohy. RadimHub " +
+                "pevném disku NTFS bez přesměrování. RadimNexus neotevřel žádné editory a data nezměnil.\n\nSložka: " + root;
+        const string Cause = "RadimNexus se nespustil, protože složka obnovy Recovery nemá soukromá oprávnění (jen aktuální uživatel " +
+            "a SYSTEM). Obvykle se to stane po zkopírování datové složky RadimNexusu nebo po její obnově z jiné zálohy. RadimNexus " +
             "neotevřel žádné editory, data nezměnil a oprávnění sám nepřepisuje.\n\n";
         bool? evidence;
         try
@@ -189,23 +189,23 @@ internal sealed class ShellComposition
         catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException) { evidence = null; }
         return Cause + (evidence switch
         {
-            false => "Složka neobsahuje žádnou nedokončenou obnovu. Zavřete RadimHub, složku Recovery přejmenujte (například na " +
-                "Recovery-kopie) a spusťte RadimHub znovu; vytvoří novou složku se správnými oprávněními. Přejmenovanou složku " +
+            false => "Složka neobsahuje žádnou nedokončenou obnovu. Zavřete RadimNexus, složku Recovery přejmenujte (například na " +
+                "Recovery-kopie) a spusťte RadimNexus znovu; vytvoří novou složku se správnými oprávněními. Přejmenovanou složku " +
                 "zatím nemažte, může obsahovat body návratu s místními daty.",
             true => "Složka obsahuje evidenci nedokončené obnovy (pending, active nebo staging-…). Složku neměňte, nepřejmenovávejte " +
-                "ani nemažte. Pokud jde o kopii z jiného počítače, spusťte RadimHub na původním počítači, nechte obnovu dokončit a " +
-                "data přeneste zálohou RadimHubu.",
-            null => "Obsah složky nelze přečíst. Složku neměňte ani nemažte a data přeneste zálohou RadimHubu z původní instalace."
+                "ani nemažte. Pokud jde o kopii z jiného počítače, spusťte RadimNexus na původním počítači, nechte obnovu dokončit a " +
+                "data přeneste zálohou RadimNexusu.",
+            null => "Obsah složky nelze přečíst. Složku neměňte ani nemažte a data přeneste zálohou RadimNexusu z původní instalace."
         }) + "\n\nSložka: " + root;
     }
 
     /// <summary>The text shown when the startup recovery keeps the editors closed or finished an interrupted restore.</summary>
     public string? StartupMessage => Startup.Outcome switch
     {
-        RestoreOutcome.Blocked => "Blocked · při startu se nepodařilo bezpečně dokončit přerušenou obnovu dat. RadimHub neotevřel žádné editory " +
+        RestoreOutcome.Blocked => "Blocked · při startu se nepodařilo bezpečně dokončit přerušenou obnovu dat. RadimNexus neotevřel žádné editory " +
             "a další zápisy jsou zablokované. Evidence obnovy zůstala zachována v místní složce Recovery.",
         RestoreOutcome.Deferred => "Zotavení přerušené obnovy je dočasně nedostupné, protože některé úložiště používá jiný program. " +
-            "RadimHub neotevřel žádné editory. Zavřete ostatní programy a spusťte RadimHub znovu.",
+            "RadimNexus neotevřel žádné editory. Zavřete ostatní programy a spusťte RadimNexus znovu.",
         RestoreOutcome.RolledBack => "Při startu bylo dokončeno zotavení přerušené obnovy: původní data byla obnovena.",
         RestoreOutcome.Committed => "Při startu bylo dokončeno zotavení přerušené obnovy: obnovená data jsou platná.",
         _ => null

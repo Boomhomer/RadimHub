@@ -155,9 +155,9 @@ internal static class XmlRestorePaths
             path = local;
         }
         if (protectedRoots.Any(root => Inside(path, root)))
-            return "Cesta zdroje vede do místního úložiště RadimHubu. Zadejte jinou cestu.";
+            return "Cesta zdroje vede do místního úložiště RadimNexusu. Zadejte jinou cestu.";
         if (source.Kind == SourceKind.Folder && protectedRoots.Any(root => Scans(path, source.Pattern, root)))
-            return "Maska složky zdroje by mohla zahrnout místní úložiště RadimHubu. Zadejte jinou cestu.";
+            return "Maska složky zdroje by mohla zahrnout místní úložiště RadimNexusu. Zadejte jinou cestu.";
         return null;
     }
 

@@ -132,9 +132,9 @@ internal static class ModuleDesignTests
         Control mark = session.Mark; Control header = mark.Parent!;
         Check(!Descendants(header).OfType<PictureBox>().Any(), "Historical sidebar bitmap is still shown");
         Check(typeof(Form1).GetField("_applicationLogo", BindingFlags.Instance | BindingFlags.NonPublic) is null, "Sidebar still loads an unused historical bitmap");
-        Check(Descendants(header).OfType<Label>().Any(label => label.Text == "Rozcestník") &&
+        Check(Descendants(header).OfType<Label>().Any(label => label.Text == "Pathfinder") &&
             Descendants(header).OfType<Label>().Any(label => label.Text == "Vše důležité po ruce"), "Brand text changed");
-        Check(!mark.TabStop && mark.AccessibilityObject.Role == AccessibleRole.Graphic && mark.AccessibleName!.Contains("Rozcestník"), "Mark is not accessible");
+        Check(!mark.TabStop && mark.AccessibilityObject.Role == AccessibleRole.Graphic && mark.AccessibleName!.Contains("Pathfinder"), "Mark is not accessible");
         using Icon original = AppIcon.Create(); using Bitmap expected = original.ToBitmap();
         using Bitmap retained = Field<Icon>(session.View, "_applicationIcon").ToBitmap();
         Check(Equal(expected, retained), "Original module/tray icon changed");
@@ -151,7 +151,7 @@ internal static class ModuleDesignTests
             card.PerformClick();
             HubHeader headerBar = Descendants(session.Shell).OfType<HubHeader>().Single();
             Check(headerBar.Controls.OfType<Label>().Any(label => label.Visible && label.Text == $"v{version}") &&
-                headerBar.AccessibleName == $"Rozcestník, verze {version}", "Workspace header version is stale");
+                headerBar.AccessibleName == $"Pathfinder, verze {version}", "Workspace header version is stale");
             Check(ReferenceEquals(mark, session.Mark), "Version display/navigation recreated the artwork");
             Check(mark.BackColor == ControlTokens.For(theme == HubTheme.Dark).Panel,
                 "Artwork does not follow the sidebar surface");

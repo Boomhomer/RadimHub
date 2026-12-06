@@ -50,14 +50,14 @@ internal static class RozcestnikLease
         {
             if (Sessions.TryGetValue(mutexName, out var session))
                 return session.Frozen ? Nothing.Instance :
-                    throw new IOException("Rozcestník je otevřený a nebyl pro obnovu zmrazen. Obnova ho nezmění.");
+                    throw new IOException("Pathfinder je otevřený a nebyl pro obnovu zmrazen. Obnova ho nezmění.");
             var mutex = new Mutex(false, mutexName);
             try
             {
                 bool owned;
                 try { owned = mutex.WaitOne(0); }
                 catch (AbandonedMutexException) { owned = true; } // The previous holder ended; ownership passed here.
-                if (!owned) throw new IOException("Datový soubor Rozcestníku používá jiný proces. Obnova ho nezmění.");
+                if (!owned) throw new IOException("Datový soubor Pathfinderu používá jiný proces. Obnova ho nezmění.");
                 return new Owned(mutex);
             }
             catch

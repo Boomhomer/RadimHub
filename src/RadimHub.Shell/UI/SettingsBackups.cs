@@ -17,7 +17,7 @@ internal sealed class SettingsBackups : UserControl
         Controls.Add(tabs);
 
         string ComponentName(string id) => id.Equals(BackupComponentIds.Shell, StringComparison.OrdinalIgnoreCase)
-            ? "Nastavení RadimHubu"
+            ? "Nastavení RadimNexusu"
             : modules.FirstOrDefault(module => module.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.Name ?? "Komponenta";
 
         void Add(string title, SettingsPage page)
@@ -88,7 +88,7 @@ internal sealed class SettingsBackups : UserControl
                 {
                     // No silent omission: the whole backup is refused and the reason is said where it can be resolved.
                     status.Text = "Záloha nevznikla: " + SettingsXmlApproval.Pending +
-                        " Zkontrolujte a schvalte obsah výše, nebo XML Feed Explorer ze zálohy vyřaďte.";
+                        " Zkontrolujte a schvalte obsah výše, nebo modul Synapse ze zálohy vyřaďte.";
                     approval?.Refresh(true);
                 }
                 catch (Exception error) when (SettingsFiles.IsExpected(error)) { status.Text = "Místní zálohu se nepodařilo ověřit."; }
@@ -137,9 +137,9 @@ internal sealed class SettingsBackups : UserControl
                 synthetic.Dispose();
                 Rows.Controls.Remove(status);
                 retention.Maximum = 100;
-                Note("Automatická záloha obsahuje všechny komponenty RadimHubu a vzniká v místní datové složce. RadimHub termín " +
+                Note("Automatická záloha obsahuje všechny komponenty RadimNexusu a vzniká v místní datové složce. RadimNexus termín " +
                     "kontroluje krátce po spuštění a potom každých 15 minut, dokud běží.");
-                Note("Pokud XML Feed Explorer obsahuje volný text, který není schválený, automatická záloha nevznikne a RadimHub to " +
+                Note("Pokud modul Synapse obsahuje volný text, který není schválený, automatická záloha nevznikne a RadimNexus to " +
                     "oznámí ve stavovém řádku i zde. " + SettingsXmlApproval.Where);
                 var notice = Note(scheduler.Notice ?? "", "ScheduleApproval");
                 notice.Visible = scheduler.Notice is not null;
@@ -208,7 +208,7 @@ internal sealed class SettingsBackups : UserControl
                         // The notice above already says why and where to approve; the status does not repeat it.
                         status.Text = result.Status switch
                         {
-                            ScheduledCheckStatus.ApprovalRequired => "Automatická záloha nevznikla, protože obsah XML Feed Explorer čeká na schválení.",
+                            ScheduledCheckStatus.ApprovalRequired => "Automatická záloha nevznikla, protože obsah modulu Synapse čeká na schválení.",
                             ScheduledCheckStatus.StateUnreadable => "Automatická záloha nevznikla, protože evidenci automatických záloh nelze přečíst.",
                             _ => result.Detail
                         };
@@ -265,17 +265,17 @@ internal sealed class SettingsBackups : UserControl
             _approval = approval;
             _work = work;
             int first = page.RowCount;
-            var heading = page.Note("Schválení obsahu XML Feed Explorer", "XmlApprovalHeading");
+            var heading = page.Note("Schválení obsahu modulu Synapse", "XmlApprovalHeading");
             heading.Font = new Font("Segoe UI", 11, FontStyle.Bold);
             heading.Margin = new(3, 10, 3, 4);
             heading.Disposed += (_, _) => heading.Font.Dispose();
-            page.Note("Konfigurace XML Feed Explorer může obsahovat volný text, například názvy a popisy feedů, cesty a adresy " +
-                "zdrojů nebo názvy polí. Záloha je nešifrovaný soubor, proto RadimHub tento text zálohuje až po vašem schválení.");
+            page.Note("Konfigurace modulu Synapse může obsahovat volný text, například názvy a popisy feedů, cesty a adresy " +
+                "zdrojů nebo názvy polí. Záloha je nešifrovaný soubor, proto RadimNexus tento text zálohuje až po vašem schválení.");
             page.Note("Schválení platí jen pro přesně zkontrolovaný obsah a jen na tomto počítači; do zálohy se neukládá. Každá " +
-                "změna konfigurace XML Feed Explorer vyžaduje nové schválení. Bez něj ruční ani automatická záloha s XML Feed " +
-                "Explorer nevznikne.");
+                "změna konfigurace modulu Synapse vyžaduje nové schválení. Bez něj ruční ani automatická záloha s modulem " +
+                "Synapse nevznikne.");
             _status = page.Note("Obsah zatím nebyl zkontrolován.", "XmlApprovalStatus");
-            _text = new TextBox { Name = "XmlReviewText", AccessibleName = "Volný text zálohy XML Feed Explorer", Multiline = true,
+            _text = new TextBox { Name = "XmlReviewText", AccessibleName = "Volný text zálohy modulu Synapse", Multiline = true,
                 ReadOnly = true, ScrollBars = ScrollBars.Vertical, WordWrap = true, Height = 150, Visible = false };
             page.Add(_text);
             _review = SettingsPage.Action("XmlReview", "Zkontrolovat obsah XML", Review);
@@ -294,7 +294,7 @@ internal sealed class SettingsBackups : UserControl
 
         private async void Review()
         {
-            _status.Text = "Kontroluji obsah XML Feed Explorer…";
+            _status.Text = "Kontroluji obsah modulu Synapse…";
             try
             {
                 _reviewed = await _work.Run("Kontrola obsahu zálohy XML", token => Task.Run(() => _approval.Review(token), token));
@@ -307,7 +307,7 @@ internal sealed class SettingsBackups : UserControl
             catch (Exception error) when (SettingsFiles.IsExpected(error))
             {
                 _reviewed = null;
-                _status.Text = "Obsah XML Feed Explorer teď nelze přečíst. Zkuste kontrolu za chvíli znovu.";
+                _status.Text = "Obsah modulu Synapse teď nelze přečíst. Zkuste kontrolu za chvíli znovu.";
             }
             _work.Status = _status.Text;
             _work.Notify();
@@ -321,7 +321,7 @@ internal sealed class SettingsBackups : UserControl
             try
             {
                 await _approval.ApproveAsync(reviewed);
-                _status.Text = "Obsah byl schválen pro zálohu. Po další změně konfigurace XML Feed Explorer bude potřeba nové schválení.";
+                _status.Text = "Obsah byl schválen pro zálohu. Po další změně konfigurace modulu Synapse bude potřeba nové schválení.";
             }
             catch (Exception error) when (SettingsFiles.IsExpected(error)) { _status.Text = "Schválení se nepodařilo uložit."; }
             finally { _approving = false; }

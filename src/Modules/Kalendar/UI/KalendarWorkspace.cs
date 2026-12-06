@@ -70,7 +70,7 @@ internal sealed class KalendarWorkspace : UserControl
         SuspendLayout();
 
         BuildSidebar();
-        _sidebar = new ModuleSidebar(new ModuleBrandHeader(KalendarModule.Id, "Kalendář", "Týdenní poznámky"), _sidebarBody, _legend);
+        _sidebar = new ModuleSidebar(new ModuleBrandHeader(KalendarModule.Id, "Calendar", "Týdenní poznámky"), _sidebarBody, _legend);
 
         BuildHeader();
         BuildNotice();
@@ -704,7 +704,7 @@ internal sealed class KalendarWorkspace : UserControl
         _book.Frozen = true;
         _copyWeek.Enabled = false;
         foreach (DayRow row in _rows) row.AddEnabled = false;
-        ShowMessage("Probíhá obnova dat. Kalendář je dočasně jen pro čtení.");
+        ShowMessage("Probíhá obnova dat. Calendar je dočasně jen pro čtení.");
         return true;
     }
 
@@ -935,7 +935,7 @@ internal sealed class KalendarWorkspace : UserControl
         _stopping = true;
         if (!hasDraft || TryCommit(continueNew: false)) { _editor.End(); return Task.CompletedTask; }
         string text = NoteRules.Clean(_editor.Draft);
-        string error = NoticeText ?? "Kalendář se nepodařilo uložit.";
+        string error = NoticeText ?? "Calendar se nepodařilo uložit.";
         if (!IsHandleCreated) return Task.CompletedTask;
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         BeginInvoke(() =>
@@ -953,7 +953,7 @@ internal sealed class KalendarWorkspace : UserControl
 
     private bool OfferCopy(string text, string error) =>
         MessageBox.Show(FindForm(), "Rozepsanou poznámku se nepodařilo uložit.\n\n" + error +
-            "\n\nZkopírovat její text do schránky?", "Kalendář", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
+            "\n\nZkopírovat její text do schránky?", "Calendar", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
 
     private void Post(Action action)
     {

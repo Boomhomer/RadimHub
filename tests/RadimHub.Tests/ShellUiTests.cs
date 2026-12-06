@@ -130,7 +130,7 @@ internal static partial class ShellUiTests
         Check(Find<HubButton>(form, "ShellAbout").Focused, "Tab order did not reach About");
         dialogKey.Invoke(Find<HubButton>(form, "ShellAbout"), [Keys.Tab]);
         ModuleCard card = Find<ModuleCard>(form, "CardRozcestnik");
-        Check(card.Focused && card.AccessibilityObject.Name == "Otevřít Rozcestník", "Tab did not reach named module card");
+        Check(card.Focused && card.AccessibilityObject.Name == "Otevřít Pathfinder", "Tab did not reach named module card");
         SendMessage(card.Handle, 0x100, (nint)Keys.Space, 0); SendMessage(card.Handle, 0x101, (nint)Keys.Space, 0);
         Check(form.ActiveModuleId == "Rozcestnik", "Space did not activate module card");
         HubButton home = Find<HubButton>(form, "HomeButton"); home.Focus();
@@ -152,7 +152,7 @@ internal static partial class ShellUiTests
         bool inspected = false;
         form.BeginInvoke((Action)(() =>
         {
-            Form dialog = Application.OpenForms.Cast<Form>().Single(window => window.Text == "Stav a úlohy RadimHubu");
+            Form dialog = Application.OpenForms.Cast<Form>().Single(window => window.Text == "Stav a úlohy RadimNexusu");
             try { inspected = Find<TextBox>(dialog, "StatusDetailsText").Text.Contains(failure); }
             finally { dialog.Close(); }
         }));

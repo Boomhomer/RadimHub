@@ -70,7 +70,7 @@ internal sealed class FeedPolicyEditor
         ExplorerUi.Field(fields, "Minimální prodleva (s)", _delay);
         ExplorerUi.Field(fields, "Opakování při selhání", _retries);
         ExplorerUi.Field(fields, "Strategie", _preferFull);
-        var note = ExplorerUi.Label("Automatika běží po otevření XML Feed Exploreru po dobu spuštění RadimHubu. Ruční operace jsou dostupné v Knihovně.");
+        var note = ExplorerUi.Label("Automatika běží po otevření modulu Synapse po dobu spuštění RadimNexusu. Ruční operace jsou dostupné v Knihovně.");
         note.MaximumSize = new(430, 0);
         ExplorerUi.Field(fields, "", note);
         return ExplorerUi.Tab("Aktualizace", fields, scroll: true);

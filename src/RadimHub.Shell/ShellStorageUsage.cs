@@ -24,8 +24,8 @@ internal static class ShellStorageUsage
     };
 
     internal const string Cleanup = "Velikosti jsou orientační: zahrnují jen soubory, které lze přečíst, nezahrnují přesměrované " +
-        "cesty a během zálohy nebo obnovy se mohou měnit. Body návratu ani migrační kopie RadimHub sám nemaže. Místo uvolníte " +
-        "ručně: ukončete všechny spuštěné instance RadimHubu, i v jiných relacích Windows, a ve složce Recovery smažte jen celé " +
+        "cesty a během zálohy nebo obnovy se mohou měnit. Body návratu ani migrační kopie RadimNexus sám nemaže. Místo uvolníte " +
+        "ručně: ukončete všechny spuštěné instance RadimNexusu, i v jiných relacích Windows, a ve složce Recovery smažte jen celé " +
         "starší složky completed-… nebo starší soubory ve složce catalog-migration. Složky " +
         "pending, active a staging-… ani ostatní obsah složky Recovery nikdy nemažte. Počet automatických záloh omezuje " +
         "nastavení Počet uchovávaných automatických záloh.";
