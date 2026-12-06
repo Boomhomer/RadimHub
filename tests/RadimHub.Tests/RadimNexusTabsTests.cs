@@ -20,6 +20,7 @@ internal static partial class RadimNexusTests
     {
         run("RN-02.1: host closes a working context, refuses while work runs or the module refuses, and reopens", HostClose);
         run("RN-02.1: a module without the close contract keeps its instance; shutdown waits for a close", HostCloseFallback);
+        run("RN-02.1: a failed preparation keeps the context; a failed release closes it for the session and shutdown cleans up", HostCloseFault);
     }
 
     private static void RegisterTabs(Action<string, Action> run, string? screenshots)
@@ -34,6 +35,10 @@ internal static partial class RadimNexusTests
         run("UI RN-02.1: tabs shrink, then overflow into a menu; active tab and close buttons stay usable", TabsLayout);
         run("UI RN-02.1: tab layout holds at 100, 125, 150 and 200 % scale", TabsScales);
         run("UI RN-02.1: repeated open, switch, move and close leaks no controls, handles or module contexts", TabsRepeat);
+        run("UI RN-02.1: overlapping closes skip closing neighbours, join a running close and finish a bulk close", TabsConcurrentClose);
+        run("UI RN-02.1: a failed release removes the tab, reports it and refuses reopening", TabsCloseFault);
+        run("UI RN-02.1: Ctrl+W is offered only for the active tab's close button", TabsCloseHints);
+        run("UI RN-02.1: overflow menu closes a hidden tab by middle click or Delete without activating it", TabsOverflowClose);
         if (screenshots is not null) run("UI RN-02.1: capture tabs, menu, drag and compact layout in both themes", () => TabsScreenshots(screenshots));
     }
 
@@ -105,6 +110,155 @@ internal static partial class RadimNexusTests
             "Shutdown and close overlapped");
         host.Dispose();
     }
+
+    // ---- review follow-up (P2-01, P2-02, P3-01, P3-02) ----------------------------------------
+
+    private static void HostCloseFault()
+    {
+        using var temp = new TestDirectory();
+        using var tasks = new TaskService();
+        var bad = new FakeModule("Vadny", "Vadný");
+        var host = new ModuleHost([bad], new(temp.Root), tasks);
+        UserControl screen = host.Open("Vadny");
+
+        // A failing preparation changes nothing: the context stays open and usable.
+        bad.PrepareFails = new TimeoutException("Příprava selhala");
+        bool prepareThrew = false;
+        try { host.CloseAsync("Vadny").GetAwaiter().GetResult(); }
+        catch (TimeoutException) { prepareThrew = true; }
+        Check(prepareThrew && host.IsOpen("Vadny") && !host.IsClosing("Vadny") && !host.IsFaulted("Vadny") &&
+            ReferenceEquals(host.Open("Vadny"), screen) && !screen.IsDisposed, "A failed preparation changed the working context");
+
+        // A failing release after the module agreed: the context is gone and the module stays closed until a restart.
+        bad.PrepareFails = null;
+        bad.CloseFails = new IOException("Úklid selhal");
+        bool prepared = false;
+        ModuleCloseResult result = host.CloseAsync("Vadny", () => prepared = true).GetAwaiter().GetResult();
+        Check(result.Closed && result.Faulted && result.Reason!.Contains("Úklid selhal") && prepared && !host.IsOpen("Vadny") &&
+            host.IsFaulted("Vadny") && !host.IsClosing("Vadny") && host.ActiveId is null, "A failed release left the context available");
+        bool reopenRefused = false;
+        try { host.Open("Vadny"); }
+        catch (InvalidOperationException error) when (error.Message.Contains("restartu")) { reopenRefused = true; }
+        Check(reopenRefused && !host.IsOpen("Vadny") && bad.Initialized == 1, "A module with a failed release opened again");
+
+        // The shutdown still runs the module's cleanup and the host can be disposed.
+        Check(tasks.StopAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult() &&
+            host.ShutdownAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult() && bad.ShutdownCalls == 1,
+            "The shutdown skipped the module whose release failed");
+        host.Dispose();
+    }
+
+    private static void TabsConcurrentClose() => WithFakes(3, (t, fakes) =>
+    {
+        foreach (FakeModule fake in fakes) t.Form.OpenModule(fake.Info.Id);
+        Check(t.Form.ActiveModuleId == "Test3", "Setup: Test3 must be active");
+
+        // Test2 (inactive) is closing and waits in its preparation.
+        fakes[1].PrepareDelay = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<bool> slow = t.Form.CloseModulesAsync(["Test2"]);
+        UiEvents();
+        Check(!slow.IsCompleted && t.Tab("Test2").Closing && !t.Tab("Test2").Enabled && t.Host.IsClosing("Test2"),
+            "The controlled close did not wait");
+
+        // The active Test3 closes meanwhile: its left neighbour is closing, so the next free tab on the left wins.
+        Check(t.Close("Test3"), "Active tab did not close during another close");
+        Check(t.Form.ActiveModuleId == "Test1" && t.Order.SequenceEqual(["Test1", "Test2"]) && fakes[1].Closed == 0 &&
+            t.Tab("Test2").Closing, "The neighbour choice picked a closing tab or disturbed its close");
+
+        // Ctrl+Tab and Ctrl+Shift+Tab pass over the closing tab.
+        Check(t.Key(Keys.Control | Keys.Tab) && t.Form.ActiveModuleId is null, "Ctrl+Tab stopped at a closing tab");
+        Check(t.Key(Keys.Control | Keys.Shift | Keys.Tab) && t.Form.ActiveModuleId == "Test1", "Ctrl+Shift+Tab stopped at a closing tab");
+
+        // A second request for the same module joins the running close.
+        Task<bool> again = t.Form.CloseModulesAsync(["Test2"]);
+        Check(!again.IsCompleted, "A second request did not join the running close");
+        fakes[1].PrepareDelay!.SetResult(); fakes[1].PrepareDelay = null;
+        Pump(() => slow.IsCompleted && again.IsCompleted);
+        Check(slow.Result && again.Result && fakes[1].Prepared == 1 && fakes[1].Closed == 1 && t.Order.SequenceEqual(["Test1"]) &&
+            t.Form.ActiveModuleId == "Test1", "The joined close ran twice or changed the active tab");
+
+        // A bulk close waits for a tab that is already closing and continues behind it.
+        t.Form.OpenModule("Test2"); t.Form.OpenModule("Test3");
+        fakes[1].PrepareDelay = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        int preparedBefore = fakes[1].Prepared;
+        Task<bool> single = t.Form.CloseModulesAsync(["Test2"]);
+        UiEvents();
+        Task<bool> bulk = t.Form.CloseModulesAsync([.. t.Order]);
+        Pump(() => t.Header.Tab("Test1") is null);
+        Check(!bulk.IsCompleted && t.Header.Tab("Test3") is not null, "The bulk close stopped at or skipped the closing tab");
+        fakes[1].PrepareDelay!.SetResult(); fakes[1].PrepareDelay = null;
+        Pump(() => bulk.IsCompleted && single.IsCompleted);
+        Check(bulk.Result && single.Result && t.Header.Tabs.Count == 0 && fakes[1].Prepared == preparedBefore + 1 &&
+            t.Form.ActiveModuleId is null && t.Header.HomeButton.Selected, "The bulk close did not finish consistently");
+    });
+
+    private static void TabsCloseFault() => WithFakes(2, (t, fakes) =>
+    {
+        t.Form.OpenModule("Test1"); t.Form.OpenModule("Test2");
+        fakes[1].CloseFails = new IOException("Simulované selhání úklidu");
+        bool result = true;
+        Check(Answer("Testovací modul 2 – zavření", 1, () => result = t.Close("Test2")), "The failed release was not reported");
+        Check(!result && t.Header.Tab("Test2") is null && t.Form.ActiveModuleId == "Test1" && t.Host.IsFaulted("Test2") &&
+            !t.Host.IsOpen("Test2"), "A tab of a partly released module stayed available");
+
+        // Reopening is refused with an explanation and creates no tab.
+        Check(Answer("Modul nelze otevřít", 1, () => t.Form.OpenModule("Test2")), "Reopening was not refused");
+        Check(t.Header.Tab("Test2") is null && t.Form.ActiveModuleId == "Test1", "A refused reopen changed the tabs");
+
+        // The other modules keep working.
+        Check(t.Close("Test1") && t.Header.Tabs.Count == 0 && t.Form.ActiveModuleId is null, "The other tab did not close normally");
+    });
+
+    private static void TabsCloseHints() => WithFakes(2, (t, fakes) =>
+    {
+        t.Form.OpenModule("Test1"); t.Form.OpenModule("Test2");
+        var tips = (ToolTip)typeof(HubHeader).GetField("_tips",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(t.Header)!;
+        string CloseTip(HubTab tab)
+        {
+            Point close = Center(tab.CloseBounds);
+            SendMessage(tab.Handle, 0x200, 0, MakeLParam(close.X, close.Y)); UiEvents();
+            string tip = tips.GetToolTip(tab) ?? "";
+            SendMessage(tab.Handle, 0x200, 0, MakeLParam(6, 6)); UiEvents();
+            return tip;
+        }
+        Check(CloseTip(t.Tab("Test1")) == "Zavřít Testovací modul 1", "The inactive close button offers Ctrl+W");
+        Check(CloseTip(t.Tab("Test2")) == "Zavřít Testovací modul 2 (Ctrl+W)", "The active close button lost Ctrl+W");
+        Check(!t.Tab("Test1").AccessibleDescription!.Contains("Ctrl+W") && t.Tab("Test2").AccessibleDescription!.Contains("Ctrl+W"),
+            "The accessible description offers Ctrl+W on an inactive tab");
+        t.Tab("Test1").PerformClick();
+        Check(CloseTip(t.Tab("Test1")).EndsWith("(Ctrl+W)") && !CloseTip(t.Tab("Test2")).Contains("Ctrl+W"),
+            "The hint did not follow the active tab");
+    });
+
+    private static void TabsOverflowClose() => WithFakes(9, (t, fakes) =>
+    {
+        foreach (FakeModule fake in fakes) t.Form.OpenModule(fake.Info.Id);
+        t.Form.Width = t.Form.MinimumSize.Width; t.Form.PerformLayout(); UiEvents();
+        string active = t.Form.ActiveModuleId!;
+        Check(t.Header.OverflowTabs.Count >= 2, "Setup: at least two tabs must overflow");
+        ContextMenuStrip overflow = t.Header.OverflowMenu;
+
+        // Middle click on a hidden tab closes it without activating it.
+        t.Header.OverflowButton.PerformClick(); UiEvents();
+        string first = t.Header.OverflowTabs[0].ModuleId;
+        Point point = Center(overflow.Items["Overflow" + first]!.Bounds);
+        SendMessage(overflow.Handle, 0x207, 0x10, MakeLParam(point.X, point.Y));
+        SendMessage(overflow.Handle, 0x208, 0, MakeLParam(point.X, point.Y));
+        Pump(() => t.Header.Tab(first) is null);
+        Check(t.Form.ActiveModuleId == active && fakes.Single(fake => fake.Info.Id == first).Closed == 1 && !overflow.Visible,
+            "Middle click in the overflow menu activated the tab or kept the menu open");
+
+        // Delete closes the highlighted hidden tab.
+        t.Header.OverflowButton.PerformClick(); UiEvents();
+        string second = t.Header.OverflowTabs[0].ModuleId;
+        overflow.Items["Overflow" + second]!.Select();
+        SendMessage(overflow.Handle, 0x100, (nint)Keys.Delete, 0);
+        Pump(() => t.Header.Tab(second) is null);
+        Check(t.Form.ActiveModuleId == active && fakes.Single(fake => fake.Info.Id == second).Closed == 1,
+            "Delete in the overflow menu did not close the hidden tab alone");
+        CheckHeader(t.Header, "after closing hidden tabs");
+    });
 
     // ---- fixtures ---------------------------------------------------------------------------
 
@@ -202,6 +356,9 @@ internal static partial class RadimNexusTests
         public string? Refuse { get; set; }
         public int Initialized, Prepared, Closed;
         public TaskCompletionSource? CloseDelay { get; init; }
+        public TaskCompletionSource? PrepareDelay { get; set; }
+        public Exception? PrepareFails { get; set; }
+        public Exception? CloseFails { get; set; }
         public bool? ShutdownWithScreen { get; private set; }
         public void Initialize(ModuleContext context)
         {
@@ -211,10 +368,18 @@ internal static partial class RadimNexusTests
             Draft = new TextBox { Name = "Draft", Location = new(40, 40), Width = 300 };
             _screen.Controls.Add(Draft);
         }
-        public Task<string?> PrepareCloseAsync() { Prepared++; return Task.FromResult(Refuse); }
+        public async Task<string?> PrepareCloseAsync()
+        {
+            Prepared++;
+            if (PrepareFails is { } failure) throw failure;
+            if (PrepareDelay is { } delay) await delay.Task;
+            return Refuse;
+        }
         public async Task CloseAsync()
         {
             if (CloseDelay is { } delay) await delay.Task;
+            // A partly released context: the module began stopping and failed before it let its screen go.
+            if (CloseFails is { } failure) throw failure;
             Closed++;
             UserControl? screen = _screen; _screen = null; screen?.Dispose();
         }

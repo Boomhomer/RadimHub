@@ -73,7 +73,9 @@ v `ModuleHost` (`IsOpen`). Zavření záložky volá `ModuleHost.CloseAsync`. Te
 v `TaskService` provádí úlohu (úlohy se nikdy neruší), a u modulu s volitelným kontraktem `IModuleWorkspaceClose`
 nejdřív zavolá `PrepareCloseAsync` (vlastní ochrana neuložené práce, odmítnutí nic nemění). Potom zavolá `CloseAsync`,
 který ukončí práci obrazovky a uvolní ji; další `Initialize` otevře nový kontext. Modul bez kontraktu si obrazovku
-ponechá. Instance modulu a sdílené služby se zavřením záložky nekončí. Při ukončení aplikace host nejdřív počká na
+ponechá. Selže-li `PrepareCloseAsync`, kontext zůstává; selže-li `CloseAsync`, host kontext označí jako nedostupný
+(`IsFaulted`), záložka zmizí a `Open` modul do restartu odmítne. Souběžné požadavky na zavření téhož modulu Shell
+spojí do jednoho. Instance modulu a sdílené služby se zavřením záložky nekončí. Při ukončení aplikace host nejdřív počká na
 rozpracovaná zavření a `ShutdownAsync` dostane každý modul otevřený aspoň jednou. Pořadí záložek se neukládá.
 
 Header Shellu (`HubHeader`, RN-02, záložky RN-02.1) má vlevo logo, Domů a záložky otevřených modulů, uprostřed volnou

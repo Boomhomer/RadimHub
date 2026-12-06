@@ -34,7 +34,7 @@ public sealed class HubHeader : UserControl
     private readonly ToolStripMenuItem _closeItem = new("Zavřít záložku") { Name = "TabMenuClose" };
     private readonly ToolStripMenuItem _closeOthersItem = new("Zavřít ostatní záložky") { Name = "TabMenuCloseOthers" };
     private readonly ToolStripMenuItem _closeAllItem = new("Zavřít všechny modulové záložky") { Name = "TabMenuCloseAll" };
-    private readonly ContextMenuStrip _overflowMenu = new() { Name = "TabOverflowMenu", ShowImageMargin = false };
+    private readonly ContextMenuStrip _overflowMenu = new() { Name = "TabOverflowMenu", ShowImageMargin = false, ShowItemToolTips = true };
     private readonly ToolTip _tips = new();
     private readonly Font _contextFont = new("Segoe UI", 10f, FontStyle.Bold);
     private readonly LogoCache _logo = new();
@@ -77,6 +77,14 @@ public sealed class HubHeader : UserControl
         _closeOthersItem.Click += (_, _) => { if (_menuTarget is { } tab) CloseOthersRequested?.Invoke(tab.ModuleId); };
         _closeAllItem.Click += (_, _) => CloseAllRequested?.Invoke();
         OverflowButton.Click += (_, _) => ShowOverflow();
+        _overflowMenu.KeyDown += (_, e) =>
+        {
+            // Delete closes the highlighted hidden tab without activating it (RN-02.1 review P3-01).
+            if (e.KeyCode != Keys.Delete || e.Modifiers != Keys.None) return;
+            if (_overflowMenu.Items.OfType<ToolStripMenuItem>().FirstOrDefault(item => item.Selected)?.Tag is not string id) return;
+            e.Handled = true;
+            CloseFromOverflow(id);
+        };
         UpdateTabOrder();
     }
     /// <summary>The module tabs in their order, including those in the overflow menu.</summary>
@@ -174,7 +182,7 @@ public sealed class HubHeader : UserControl
         {
             if (tab.CloseHovered == closeTip) return;
             closeTip = tab.CloseHovered;
-            _tips.SetToolTip(tab, closeTip ? $"Zavřít {module.Name} (Ctrl+W)" : TabTip(module));
+            _tips.SetToolTip(tab, closeTip ? CloseTip(module) : TabTip(module));
         };
         _tips.SetToolTip(tab, TabTip(module));
         _tabs.Add(tab);
@@ -184,12 +192,16 @@ public sealed class HubHeader : UserControl
 
     private static string TabTip(ModuleInfo module) => $"{module.Name} – verze {module.Version}";
 
+    /// <summary>Ctrl+W closes only the active module tab outside the settings; other close buttons do not offer it.</summary>
+    private string CloseTip(ModuleInfo module) =>
+        module.Id == _active && !_inSettings ? $"Zavřít {module.Name} (Ctrl+W)" : $"Zavřít {module.Name}";
+
     private void Select(HubTab tab, bool active)
     {
         tab.Selected = active;
         ModuleInfo info = _info[tab.ModuleId];
         tab.AccessibleDescription = $"Modul, verze {info.Version}{(active ? ", aktivní" : "")}. " +
-            "Zavřít: Delete nebo Ctrl+W, nabídka: Shift+F10, přesun: přetažení myší.";
+            $"Zavřít: Delete{(active ? " nebo Ctrl+W" : "")}, nabídka: Shift+F10, přesun: přetažení myší.";
     }
 
     private void UpdateTabOrder()
@@ -206,11 +218,24 @@ public sealed class HubHeader : UserControl
         foreach (HubTab tab in OverflowTabs)
         {
             string id = tab.ModuleId;
-            var item = new ToolStripMenuItem(tab.Text) { Name = "Overflow" + id, Checked = id == _active };
+            var item = new ToolStripMenuItem(tab.Text)
+            {
+                Name = "Overflow" + id, Tag = id, Checked = id == _active,
+                ToolTipText = "Otevřít; zavřít bez otevření: prostřední tlačítko myši nebo Delete",
+                AccessibleDescription = "Zavřít bez otevření: Delete nebo prostřední tlačítko myši"
+            };
             item.Click += (_, _) => ModuleRequested?.Invoke(id);
+            item.MouseUp += (_, e) => { if (e.Button == MouseButtons.Middle) CloseFromOverflow(id); };
             _overflowMenu.Items.Add(item);
         }
         _overflowMenu.Show(OverflowButton, new Point(0, OverflowButton.Height));
+    }
+
+    /// <summary>Closes a tab hidden in the overflow menu; the active module stays active.</summary>
+    private void CloseFromOverflow(string id)
+    {
+        _overflowMenu.Close(ToolStripDropDownCloseReason.ItemClicked);
+        if (Tab(id) is { Closing: false }) CloseRequested?.Invoke(id);
     }
 
     /// <summary>Reflects the real availability of the task overview and marks running or failed work.</summary>

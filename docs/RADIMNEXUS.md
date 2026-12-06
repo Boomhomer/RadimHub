@@ -365,7 +365,9 @@ Postup `ModuleHost.CloseAsync(id)`:
 3. Modul bez kontraktu si ponechá instanci i obrazovku, záložka se jen odebere (bezpečný výchozí stav pro budoucí moduly).
 4. Jinak zavolá `PrepareCloseAsync`. Po souhlasu znovu ověří běžící úlohy, Shell přepne na sousední záložku (vlevo,
    jinak vpravo, jinak Domů) a teprve potom proběhne `CloseAsync` a odebrání záložky.
-5. Ukončení aplikace nejdřív počká na rozpracovaná zavření. `ShutdownAsync` dostanou všechny moduly, které byly
+5. Selže-li příprava, nic se nemění. Selže-li uvolnění po souhlasu modulu, záložka zmizí, modul se do restartu
+   neotevře a jeho úklid dokončí ukončení aplikace (opravy po review, P2-02).
+6. Ukončení aplikace nejdřív počká na rozpracovaná zavření. `ShutdownAsync` dostanou všechny moduly, které byly
    v relaci aspoň jednou otevřené, tedy i ty se zavřenou záložkou.
 
 | Modul | Příprava zavření (existující mechanismus) | Zavření |
@@ -525,6 +527,44 @@ Profiles, ImageDownloading) změna nezasáhla. Kvalifikační a „kill“ sady 
 Ruční ověření skutečnou myší, čtečkou obrazovky a na monitorech s různým DPI neproběhlo; DPI ověřuje test přes
 `ScaleOverride`.
 
+## RN-02.1 – opravy po review (6. 12. 2026)
+
+Nálezy nezávislého statického review byly ověřeny proti kódu `2bd4084`. Všechny čtyři se potvrdily.
+
+| Nález | Ověření v kódu | Oprava |
+| --- | --- | --- |
+| P2-01 Souběžné zavírání | `LeaveClosingTab` vybíral souseda bez ohledu na to, zda se sám zavírá. `OpenModule` takovou záložku tiše odmítl a zobrazilo se Domů, ačkoli existovala volná záložka. Hromadné zavření vracelo `false` u záložky, která se už zavírala jinou cestou, a zastavilo se, takže další záložky zůstaly otevřené. Ctrl+Tab se zastavil na zavírané záložce. | `MainForm` eviduje rozpracovaná zavření (`_tabCloses`): další požadavek na stejný modul počká na běžící zavření a převezme jeho výsledek; neexistující záložka se počítá jako zavřená. Výběr souseda bere nejbližší nezavíranou záložku vlevo, jinak vpravo, jinak Domů. Ctrl+Tab a Ctrl+Shift+Tab zavírané záložky přeskakují. |
+| P2-02 Selhání uvolnění | Výjimka z `IModuleWorkspaceClose.CloseAsync` prošla z `ModuleHost.CloseAsync` ven, modul zůstal v `_open` a Shell záložku znovu povolil. Klik na ni vrátil obrazovku, kterou modul už částečně zastavil nebo uvolnil. | Hostitel rozlišuje dvě fáze. Selhání přípravy nic nemění, kontext zůstává otevřený a použitelný (Shell ohlásí chybu, záložka zůstane). Selhání uvolnění po souhlasu modulu vrátí `ModuleCloseResult.Faulted`: kontext se označí jako nedostupný, záložka zmizí, uživatel dostane vysvětlení a `ModuleHost.Open` modul až do restartu odmítne. Modul zůstává inicializovaný, takže ukončení aplikace zavolá jeho `ShutdownAsync`. Když ani ten úklid nedokončí, platí stávající ochrana: aplikace se neukončí potichu a ponechá prostředky. Hromadné zavření se na selhání zastaví. |
+| P3-01 Přetečení | Položka nabídky přetečení uměla záložku jen aktivovat. | Řešení je malé, proto implementováno: prostřední tlačítko myši nebo Delete na zvýrazněné položce zavře skrytou záložku bez aktivace; aktivní modul se nemění. Položky mají tooltip a přístupný popis s návodem. |
+| P3-02 Tooltip | Tooltip křížku i přístupný popis uváděly Ctrl+W u každé záložky, zkratka ale zavírá jen aktivní záložku mimo nastavení. | Ctrl+W se v tooltipu křížku a v přístupném popisu uvádí jen u aktivní záložky mimo nastavení. |
+
+Implementace modulů po selhání uvolnění: Calendar, Prism a Synapse si při selhání `StopAsync`/`ShutdownAsync` obrazovky
+ponechají odkaz na obrazovku a jejich `ShutdownAsync` dostane tentýž neúspěšný úklid. Hostitel to zapíše jako chybu
+ukončení a aplikace zůstane otevřená s vysvětlením (stávající chování SPB). Selže-li až `Dispose` obrazovky, modul už
+odkaz nemá a ukončení proběhne. Pathfinder obrazovku nikdy neuvolňuje; po selhání `ResetWorkingContext` zůstanou jeho
+služby relace (tray, klávesová zkratka, zámek) beze změny a modul je do restartu nedostupný.
+
+Testy oprav (nově naměřené 6. 12. 2026):
+
+| Sada | Výsledek | Poznámka |
+| --- | --- | --- |
+| `dotnet build RadimHub.slnx -c Release` | 0 varování, 0 chyb | |
+| `--radimnexus` | 24/24 | 7 servisních a 17 UI; nové testy níže |
+| `--radimnexus --only "UI RN-02.1: capture" --screenshots` | 1/1 | Všech 18 snímků pixelově shodných s uloženými důkazy |
+| servisní sada (bez přepínače) | 69/69 | Změněný `ModuleHost.Open` a `CloseAsync`; obsahuje nový test hostitele |
+
+Nové testy: řízené selhání přípravy a uvolnění na úrovni hostitele (kontext, odmítnutí opětovného otevření, úklid při
+ukončení); řízené asynchronní zavírání v UI (aktivní záložka se zavírá, zatímco se zavírá její levý soused; Ctrl+Tab
+přes zavíranou záložku; druhý požadavek se připojí k běžícímu zavření; hromadné zavření počká na zavírané záložce
+a pokračuje); selhání uvolnění v UI (hlášení, zmizení záložky, odmítnuté opětovné otevření); nápověda Ctrl+W jen
+u aktivní záložky; zavření skryté záložky z nabídky přetečení prostředním tlačítkem a klávesou Delete.
+
+Rozsah testů podle AGENTS.md: změněné cesty jsou zavírání záložek v `MainForm`, `ModuleHost.Open`/`CloseAsync` a texty
+a nabídka přetečení v `HubHeader`. Implementace modulů, `TaskService`, obnova, zálohy a nastavení se nezměnily, proto
+se `--ui`, sady nastavení a obnovy, testy Kalendáře a obnovy ani sady Synapse znovu nespouštěly; jejich výsledky
+z RN-02.1 výše platí pro nezměněný kód. Vizuální kontrola: vykreslené UI je beze změny (shodné snímky); nové texty
+jsou v systémovém tooltipu a dialogu a ověřují je testy, snímky z nich nevznikly.
+
 ## Vizuální důkazy
 
 Skutečné snímky otevřené aplikace (PrintWindow), [přehled](evidence/radimnexus/README.md).
@@ -567,8 +607,24 @@ RN-02.1:
 - RN-02.1: zavření odmítnuté kvůli běžící úloze nabízí přehled úloh; úlohu je nutné dokončit nebo zrušit v modulu.
   Automatické zavření po dokončení úlohy není.
 - RN-02.1: přetažení se ve snímcích zachycuje simulovanými zprávami myši; skutečnou myší ani dotykem ověřeno nebylo.
+- RN-02.1: modul, jehož uvolnění při zavření záložky selhalo, lze znovu otevřít až po restartu. Obnova dat zmrazuje
+  moduly přímo a o tomto stavu neví; po takovém selhání se před obnovou doporučuje restart RadimNexusu.
+- RN-02.1: zavření skryté záložky z nabídky přetečení je jen prostředním tlačítkem a klávesou Delete; vlastní křížek
+  ani kontextovou nabídku položky přetečení nemají.
 
 ## Stav předání
+
+### Stav k 6. 12. 2026 – RN-02.1, opravy po review
+
+- **Hotovo:** P2-01 (souběžné zavírání), P2-02 (selhání uvolnění kontextu), P3-01 (zavření z nabídky přetečení),
+  P3-02 (nápověda Ctrl+W); regresní testy, dokumentace.
+- **Rozpracováno:** nic.
+- **Zbývá:** převzetí uživatelem; RN-03, RN-04 a RH-068 nejsou schválené k zahájení.
+- **Sestavení:** `artifacts/current` se publikuje z commitu oprav; výsledek doplní navazující commit dokumentace.
+  Na jiném počítači je nutné nové sestavení.
+- **Verze:** beze změny.
+- **Doporučený další krok:** ruční kontrola zavírání více záložek rychle po sobě a nabídky přetečení v úzkém okně,
+  poté schválení RN-03.
 
 ### Stav k 6. 12. 2026 – RN-02.1
 

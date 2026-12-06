@@ -26,6 +26,8 @@ public sealed class MainForm : Form
     private Control? _previousFocus;
     private bool _closing;
     private bool _closeRetryRequested;
+    // Tab closes in progress (RN-02.1): a second request for the same module joins the running close.
+    private readonly Dictionary<string, Task<bool>> _tabCloses = new(StringComparer.Ordinal);
     private bool _shutdownRequested;
     private bool _canClose;
     private bool _resourcesDisposed;
@@ -232,9 +234,16 @@ public sealed class MainForm : Form
     private void CycleTabs(int step)
     {
         string?[] items = [null, .. _header.TabOrder];
-        int current = Array.IndexOf(items, _host.ActiveId);
-        ActivateTab(items[(Math.Max(0, current) + step + items.Length) % items.Length]);
+        int current = Math.Max(0, Array.IndexOf(items, _host.ActiveId));
+        // A tab that is closing cannot be activated; the cycle passes over it. Home is always available.
+        for (int offset = 1; offset <= items.Length; offset++)
+        {
+            string? candidate = items[(current + step * offset % items.Length + items.Length) % items.Length];
+            if (candidate is null || !IsTabClosing(candidate)) { ActivateTab(candidate); return; }
+        }
     }
+
+    private bool IsTabClosing(string id) => _header.Tab(id)?.Closing == true || _host.IsClosing(id);
 
     private void ActivateTab(string? id)
     {
@@ -252,9 +261,31 @@ public sealed class MainForm : Form
         return true;
     }
 
-    private async Task<bool> CloseModuleAsync(string id)
+    /// <summary>
+    /// Closes one module tab. Requests may overlap (a bulk close, the close button of another tab, Ctrl+W): a request for a
+    /// module whose close already runs waits for that close and returns its outcome, so a bulk close neither stops early
+    /// nor closes a module twice. A tab that no longer exists counts as closed.
+    /// </summary>
+    private Task<bool> CloseModuleAsync(string id)
     {
-        if (_closing || _shutdownRequested || _header.Tab(id) is null || _host.IsClosing(id)) return false;
+        if (_tabCloses.TryGetValue(id, out Task<bool>? running)) return running;
+        if (_closing || _shutdownRequested) return Task.FromResult(false);
+        if (_header.Tab(id) is null) return Task.FromResult(true);
+        Task<bool> close = TrackCloseAsync(id);
+        // Registered right after the synchronous start; the entry goes when the close ends (TrackCloseAsync).
+        if (!close.IsCompleted) _tabCloses[id] = close;
+        return close;
+    }
+
+    private async Task<bool> TrackCloseAsync(string id)
+    {
+        try { return await CloseTabAsync(id); }
+        finally { _tabCloses.Remove(id); }
+    }
+
+    private async Task<bool> CloseTabAsync(string id)
+    {
+        if (_host.IsClosing(id)) return false;
         _header.SetClosing(id, true);
         ModuleCloseResult result;
         try { result = await _host.CloseAsync(id, () => LeaveClosingTab(id)); }
@@ -267,6 +298,15 @@ public sealed class MainForm : Form
             return false;
         }
         if (IsDisposed) return result.Closed;
+        if (result.Faulted)
+        {
+            // The release failed after the module agreed: its context is gone, so is its tab. The module stays closed.
+            _header.RemoveTab(id);
+            string module = _host.Available.Single(item => item.Id == id).Name;
+            if (!_shutdownRequested)
+                MessageBox.Show(this, result.Reason, module + " – zavření se nepodařilo dokončit", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return false;
+        }
         if (!result.Closed)
         {
             _header.SetClosing(id, false);
@@ -286,14 +326,17 @@ public sealed class MainForm : Form
 
     /// <summary>
     /// Runs when the module agreed to close, before its context is released: the closing screen must not stay on view. The
-    /// nearest tab on the left becomes active, else the one on the right, else Home. An inactive tab changes nothing.
+    /// nearest tab on the left that is not closing too becomes active, else such a tab on the right, else Home. An inactive
+    /// tab changes nothing.
     /// </summary>
     private void LeaveClosingTab(string id)
     {
         if (_settings?.Visible == true || _host.ActiveId != id) return;
-        IReadOnlyList<string> order = _header.TabOrder;
-        int index = order.ToList().IndexOf(id);
-        string? next = index > 0 ? order[index - 1] : order.Count > 1 ? order[1] : null;
+        // Tabs closing at the same time are skipped: they cannot be activated and are about to go.
+        List<string> order = [.. _header.TabOrder];
+        int index = order.IndexOf(id);
+        string? next = order.Take(Math.Max(0, index)).LastOrDefault(other => !IsTabClosing(other))
+            ?? order.Skip(index + 1).FirstOrDefault(other => !IsTabClosing(other));
         ActivateTab(next);
         if (_host.ActiveId == id) ShowHome();
     }

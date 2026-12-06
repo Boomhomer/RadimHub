@@ -3,9 +3,17 @@ using RadimHub.Contracts;
 namespace RadimHub.Core;
 
 /// <summary>Outcome of closing a module tab: closed, or refused with the reason and the running work that kept it open.</summary>
-public sealed record ModuleCloseResult(bool Closed, string? Reason, IReadOnlyList<WorkInfo> RunningWork)
+/// <summary>
+/// Outcome of a tab close. <see cref="Closed"/> means the working context is no longer available, so the tab goes away.
+/// <see cref="Faulted"/> marks a close whose release failed after the module had agreed: the context is gone but its cleanup
+/// did not finish, the module stays unavailable until the application restarts and <see cref="Reason"/> explains it.
+/// </summary>
+public sealed record ModuleCloseResult(bool Closed, string? Reason, IReadOnlyList<WorkInfo> RunningWork, bool Faulted = false)
 {
     public static ModuleCloseResult Done { get; } = new(true, null, []);
+    public static ModuleCloseResult Failed(string module, Exception error) => new(true,
+        $"Modul {module} se nepodařilo bezpečně zavřít: {error.Message} Jeho záložka se zavřela a do restartu RadimNexusu " +
+        "ho nelze znovu otevřít. Uložená data zůstávají beze změny; úklid modulu dokončí ukončení aplikace.", [], Faulted: true);
     public static ModuleCloseResult Refused(string reason) => new(false, reason, []);
     public static ModuleCloseResult Busy(string module, WorkInfo[] work) => new(false,
         $"Modul {module} má rozpracované úlohy ({string.Join(", ", work.Select(item => item.Name))}). " +
@@ -20,6 +28,8 @@ public sealed class ModuleHost : IDisposable
     // Modules with an open working context (RN-02.1): opened and not closed from their tab since.
     private readonly HashSet<string> _open = [];
     private readonly Dictionary<string, Task> _closing = new(StringComparer.Ordinal);
+    // Modules whose release failed after they agreed to close: never opened again in this session, still shut down.
+    private readonly HashSet<string> _faulted = [];
     private readonly HubPaths _paths;
     private readonly ITaskService _tasks;
     private readonly CancellationTokenSource _lifetime = new();
@@ -48,6 +58,9 @@ public sealed class ModuleHost : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_stopping) throw new InvalidOperationException("Aplikace se ukončuje.");
         IModule module = _modules[id];
+        if (_faulted.Contains(id))
+            throw new InvalidOperationException($"Modul {module.Info.Name} se při zavření záložky nepodařilo bezpečně ukončit. " +
+                "Znovu ho lze otevřít po restartu RadimNexusu.");
         if (_open.Add(id))
         {
             bool first = _initialized.Add(id);
@@ -67,6 +80,8 @@ public sealed class ModuleHost : IDisposable
     public bool IsClosing(string id) => _closing.ContainsKey(id);
     /// <summary>True when the module has an open working context (it was opened and not closed since).</summary>
     public bool IsOpen(string id) => _open.Contains(id);
+    /// <summary>True when the module's release failed during a tab close; it cannot open again until a restart.</summary>
+    public bool IsFaulted(string id) => _faulted.Contains(id);
 
     /// <summary>
     /// Closes the working context of an open module (RN-02.1). Refuses, changing nothing, while a task of the module runs
@@ -98,7 +113,17 @@ public sealed class ModuleHost : IDisposable
             // Work started while the module prepared (it may have saved) keeps the context open as well.
             if (Running(id) is { Length: > 0 } late) return ModuleCloseResult.Busy(module.Info.Name, late);
             prepared?.Invoke();
-            await workspace.CloseAsync();
+            try { await workspace.CloseAsync(); }
+            catch (Exception error)
+            {
+                // The module agreed and began releasing its context: it may be partly stopped, so it must not be shown
+                // again. It stays initialized, so the application shutdown still runs its cleanup and decides whether
+                // the application can end safely.
+                _open.Remove(id);
+                _faulted.Add(id);
+                if (ActiveId == id) ActiveId = null;
+                return ModuleCloseResult.Failed(module.Info.Name, error);
+            }
             _open.Remove(id);
             if (ActiveId == id) ActiveId = null;
             return ModuleCloseResult.Done;
