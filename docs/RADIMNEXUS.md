@@ -1042,7 +1042,10 @@ RN-03.1 (snímky RN-03 výše jsou historické, s pevnou šířkou 1160 px):
   selhání testu úložiště Kalendáře je popsané tamtéž.
 - **Neověřeno:** skutečné monitory 3440 × 1440 a 3840 × 2160, fyzické monitory s různým DPI, vysoký kontrast ve
   snímku, čtečka obrazovky.
-- **Sestavení:** doplní se po publikaci do `artifacts/current`. Na jiném počítači je nutné nové sestavení.
+- **Sestavení:** `artifacts/current` obsahuje Release win-x64 z commitu `be4eb6c` (pracovní složka `artifacts/rn031`
+  po ověření smazána): 235 souborů bez symbolů, seznam shodný s RN-03, metadata `RadimNexus 0.5.0+be4eb6c`,
+  `--settings-published` nad tímto sestavením 7/7. Release build solution 0 chyb, 0 upozornění. Na jiném počítači je
+  nutné nové sestavení.
 - **Verze:** beze změny.
 - **Doporučený další krok:** ruční převzetí (maximalizace a zmenšování okna, ultrawide nebo 4K monitor, oba motivy,
   Calendar týden 47 roku 2026), potom schválení RN-04.
