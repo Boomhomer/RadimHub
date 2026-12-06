@@ -17,7 +17,7 @@ architektura, funkčnost a kompatibilita uživatelských dat.
 | RN-02.1 | Dynamické záložky otevřených modulů | Implementováno 6. 12. 2026 |
 | RN-03 | Modernizace domovské obrazovky včetně velkých aktuálních hodin a data (Command Center) | Implementováno 6. 12. 2026 |
 | RN-03.1 | Adaptive Workspace & Dashboard: čtyři režimy Domů, dashboard, hodiny vpravo dole, volba v Nastavení (rozšířené zadání; základ adaptivního rozložení `be4eb6c`) | Implementováno 6. 12. 2026, čeká na vizuální převzetí |
-| RN-04 | Kvalifikace, dokumentace a finální sestavení | Neschváleno k zahájení |
+| RN-04 | Release Qualification: nálezy review, R2, verzování, dokumentace, regrese a finální sestavení | Probíhá (schváleno 6. 12. 2026) |
 
 Po dokončení RN-01 se práce zastaví a předloží se výsledky. Další blok se nezahajuje automaticky.
 
@@ -349,6 +349,68 @@ architektura, nízká spotřeba prostředků, zachovaná bezpečnost a stabilita
 - Důsledek pro návrat ke staršímu sestavení: starší verze nezná `homeLayout`. Soubor nebo zálohu s jiným než
   výchozím režimem odmítne jako nepodporovanou (zápis nastavení zablokuje s upozorněním, data nemění). Uživatel
   s výchozím režimem dopad nemá.
+
+### Zadání RN-04 – Release Qualification (schváleno 6. 12. 2026)
+
+Závěrečná kvalifikační etapa RH-066 nad předávacím commitem `e9c3c1c`: odstranit zbývající nálezy nezávislého review,
+vyřešit známé regresní problémy, stanovit verze komponent a připravit stabilní vydání. Nejde o funkční ani vizuální
+rozšiřování. Praktické a vizuální testování provádí uživatel samostatně a připomínky dává průběžně.
+
+1. **Příprava.** AGENTS.md, aktuální dokumentace, stav větve, origin a rozdíl proti `main`, změny od `e9c3c1c`,
+   pracovní strom, interní plán kvalifikace podle skutečného rozsahu.
+2. **Nálezy review RN-03.1** (nejdřív ověřit proti kódu, neopravovat duplicitně):
+   - P2-01: smyčky opakovaného čtení přehledu nekontrolují `Active`. Neaktivní přehled nezahájí další čtení, běžící
+     smí doběhnout, nic se nepublikuje po zastavení, po návratu Domů obnova dat, rychlé skrytí a zobrazení neztratí
+     požadavek, žádná paralelní čtení, ochrana prostředků a shutdown zachované; deterministické testy s řízeným
+     dokončováním čtení.
+   - P3-01: počet dnešních poznámek z celého výsledku před omezením na pět, včetně vícedenních; omezený seznam
+     a informace o dalších zůstávají; české skloňování; scénáře 0, 1, několik a více než 5.
+   - P3-02: neaktuální snímek po změně dne nesmí zavádějícím „Dnes“ a „Zítra“; absolutní data nebo bezpečný
+     přepočet, informace o neaktuálnosti zůstává, po úspěšném načtení standardní prezentace; deterministický test
+     přechodu přes půlnoc se selháním a obnovou zdroje.
+   - C1: ověřit a zdokumentovat kompatibilitu `homeLayout` v nastavení a payloadu zálohy při aktualizaci a downgradu
+     (chybějící, známé, neznámé, neplatné ID), neoslabovat striktní validaci, nevynucovat změnu schématu bez důvodu.
+3. **Další rizika dashboardu:** životní cyklus čtení, invalidace rozložení, změna velikosti a délky textu, očekávané
+   chyby zdrojů, pozdní výsledky, konzistence při zálohování a obnově, uvolnění časovačů, odběrů a grafiky, jediný
+   autoritativní model, uložení a obnova layoutu. Opravit potvrzené regrese RN-01 až RN-03.1 bez preventivního
+   refaktoringu.
+4. **R2** (`RozcestnikCardTests.Clicks`, „Tile: body click must open once“): diagnostikovat a opravit v odpovídající
+   vrstvě s regresním pokrytím. Zakázáno odstranit test, bez důvodu oslabit aserce, maskovat opakováním nebo náhodným
+   čekáním. Nelze-li opravit, zdokumentovat diagnostiku, důkazy a riziko; přijetí omezení náleží uživateli.
+5. **Kontrola celého RH-066:** branding, navigace a záložky, čtyři režimy Domů, bezpečnost dat (Settings, Profiles
+   & Backup, writer gates, Blocked, restore, rollback, koncepty, faulted moduly, shutdown, kompatibilita dat). Název
+   svátku 17. 11. ověřit v Calendaru i hodinách; seznam jmenin ani pohyblivé svátky neměnit bez potvrzeného důvodu.
+6. **Verzování** podle pravidel a rozdílu proti poslednímu vydání v `main` (předběžně Shell 0.5.0 → 0.6.0). Posoudit
+   každou dotčenou komponentu (Shell, Core, Contracts, Integration, Backup, Restore, Pathfinder, Prism, Synapse,
+   Calendar), nezvyšovat mechanicky, konzistence projektových souborů, metadat, UI, dokumentace, CHANGELOG
+   a publikovaného sestavení; tabulka původních a nových verzí s odůvodněním.
+7. **Dokumentace** (ROADMAP, RADIMNEXUS, ARCHITECTURE, SHELL_UI_UX, Settings/Profiles/Backup, moduly, CHANGELOG):
+   rebranding, záložky, režimy Domů, volba layoutu, dashboard a jeho zdroje, hodiny, bezpečnost, kompatibilita
+   a omezení downgradu, výsledky kvalifikace, omezení, odložené funkce. Výslovně zachovat, že souhrn Synapse
+   a oblíbené odkazy Pathfinderu nejsou v dashboardu. RH-066 označit jako implementačně dokončené a připravené
+   k vydání jen při splnění podmínek; ne jako vydané nebo mergnuté.
+8. **Kompletní regresní kvalifikace** nad finálním stavem všemi relevantními sadami (Shell, Core, Contracts
+   a životní cyklus modulů, RadimNexus, záložky, UI, nastavení, profily, zálohy, obnova, integrace modulů, Pathfinder,
+   Prism, Synapse, Calendar, publikované sestavení); UI testy s fokusem a vstupem izolovaně; nepřebírat výsledky
+   změněného kódu; nespustitelné sady uvést s důvodem a rizikem.
+9. **Vizuální a platformní kvalifikace** v rozsahu prostředí (motivy, čtyři layouty, volba v Nastavení, minimum
+   a maximum, široké a ultrawide, DPI, klávesnice, fokus, přístupnost, vysoký kontrast, dlouhé kalendářní texty,
+   záložky). Platné důkazy RN-01 až RN-03.1 znovu využít, nové snímky hlavně pro změněné oblasti s prefixem `rn04-`;
+   odlišit fyzické ověření od simulovaného DPI a izolovaného renderu.
+10. **Čisté Release sestavení** celé solution, kontrola závislostí, verzí, prostředků a metadat, publikace win-x64
+    do `artifacts/current` a ověření publikovaného sestavení. Zamčený soubor neuvolňovat násilným ukončením aplikace.
+    `RadimHub.Shell.exe`, assembly, namespace, ID modulů a datové adresáře beze změny.
+11. **Závěrečné self-review** celého rozdílu proti `main` (regrese, rozsah, data, asynchronní operace, životní cyklus
+    modulů a UI, kompatibilita, úniky, verze, dokumentace, nechtěné a citlivé soubory).
+12. **Hranice:** bez RH-068, Disk Exploreru, nových modulů, widgetů, příkazové palety, centra oznámení a úloh, nových
+    integrací Synapse a Pathfinderu, obnovy záložek, dalšího rebrandingu a nesouvisejícího refaktoringu.
+13. **Git:** `feature/radimnexus`, oddělené commity (opravy review, R2, další regrese, verzování a CHANGELOG,
+    dokumentace a kvalifikace). Commit a push schváleny. Bez merge do `main`, force push, přepisu historie, release
+    tagu a GitHub Release.
+14. **Akceptace:** P2-01, P3-01, P3-02 odstraněny nebo vyvráceny; C1 ověřeno a zdokumentováno; R2 opraven nebo
+    doložen; žádné nevyřešené kritické regrese; konzistentní a odůvodněné verze; regrese nad finálním stavem; úspěšný
+    Release build a ověřené publikované sestavení; dokumentace odpovídá; větev pushnutá; `main` beze změny. Blokující
+    problémy předat jako blokující. Po dokončení práci zastavit, bez merge a publikace vydání.
 
 ## Rozhodnutí uživatele během RN-01
 
@@ -1280,6 +1342,13 @@ RN-03.1 – Adaptive Workspace & Dashboard (snímky RN-03 výše jsou historick�
   ani kontextovou nabídku položky přetečení nemají.
 
 ## Stav předání
+
+### Stav k 6. 12. 2026 – RN-04 Release Qualification (průběžně)
+
+- **Hotovo:** nálezy review P2-01, P3-01 a P3-02 opravené v `HomeDashboard.cs` s deterministickými testy
+  (`RadimNexusReleaseTests`), navíc oprava popisku „do Zítra“ u probíhající vícedenní poznámky.
+- **Rozpracováno:** R2, C1, verzování, dokumentace, kompletní regrese a finální sestavení.
+- **Sestavení:** `artifacts/current` je stále z `fbe739d` (RN-03.1); nové sestavení vznikne po dokončení RN-04.
 
 ### Stav k 6. 12. 2026 – RN-03.1 Adaptive Workspace & Dashboard
 

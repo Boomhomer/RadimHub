@@ -120,7 +120,8 @@ internal static partial class RadimNexusTests
     {
         // Classic Grid and a hidden home read nothing, so their sources stay in the loading state.
         UiEvents();
-        if (home.Data.Active) Pump(() => home.Data.Calendar.State != DataState.Loading && home.Data.Backups.State != DataState.Loading);
+        // Busy is set synchronously when a read starts, so a read started from a ready state is awaited too (RN-04).
+        if (home.Data.Active) Pump(() => home.Data.Calendar.State != DataState.Loading && home.Data.Backups.State != DataState.Loading && !home.Data.Busy);
         home.PerformLayout(); UiEvents();
     }
 

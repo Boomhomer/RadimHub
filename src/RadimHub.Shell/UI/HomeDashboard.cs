@@ -20,7 +20,12 @@ internal sealed record ShellOverview(string State, bool Warning, int Modules, in
 
 internal sealed record CalendarEntry(DateOnly From, DateOnly To, string Text, NoteKind Kind);
 
-internal sealed record CalendarOverview(DataState State, DateOnly Today, IReadOnlyList<CalendarEntry> Entries, int More, string? Message);
+/// <summary>
+/// Upcoming notes as read on <see cref="Today"/>. <see cref="TodayCount"/> counts every note on that day, multi-day notes
+/// included, before the list is limited to <see cref="HomeDashboardData.MaxEntries"/> entries (RN-04 P3-01).
+/// </summary>
+internal sealed record CalendarOverview(DataState State, DateOnly Today, IReadOnlyList<CalendarEntry> Entries, int More, string? Message,
+    int TodayCount = 0);
 
 /// <summary>What the backup source reads: the local plan and the last verified automatic backup.</summary>
 internal sealed record BackupReading(bool Enabled, int IntervalDays, DateTimeOffset? LastVerified);
@@ -49,7 +54,9 @@ internal sealed class HomeSources(Func<CalendarDocument>? calendar, Func<BackupR
 /// The one data layer of the home overview (RN-03.1), shared by every home layout. It refreshes only on events: the home
 /// becoming visible, a new day of the home clock, a change reported by the backup scheduler and the Shell's own status
 /// snapshot. Reads run off the UI thread; a read that fails after a successful one keeps the last data marked as stale.
-/// After <see cref="Stop"/> late results are dropped and no event is raised.
+/// After <see cref="Stop"/> late results are dropped and no event is raised. A read that is running when the home deactivates
+/// may finish and publish, but no further read starts until the home is active again; activation always refreshes, so a
+/// request made meanwhile is not lost (RN-04 P2-01).
 /// </summary>
 internal sealed class HomeDashboardData
 {
@@ -72,6 +79,8 @@ internal sealed class HomeDashboardData
     public bool Synthetic => _sources?.Synthetic == true;
     /// <summary>Number of completed source reads; a test checks that nothing reads while Home is hidden.</summary>
     internal int Reads { get; private set; }
+    /// <summary>True while a read of either source is in progress (tests: nothing follows a deactivated read).</summary>
+    internal bool Busy => _calendarBusy || _backupsBusy;
     public event Action? Changed;
 
     public HomeSources? Sources
@@ -135,7 +144,8 @@ internal sealed class HomeDashboardData
                     CalendarDocument document = await Task.Run(read);
                     IReadOnlyList<CalendarNote> notes = CalendarQueries.Upcoming(document, today);
                     CalendarEntry[] entries = notes.Take(MaxEntries).Select(note => new CalendarEntry(note.From, note.To, note.Text, note.Kind)).ToArray();
-                    next = new(entries.Length == 0 ? DataState.Empty : DataState.Ready, today, entries, notes.Count - entries.Length, null);
+                    int onToday = notes.Count(note => note.From <= today && note.To >= today);
+                    next = new(entries.Length == 0 ? DataState.Empty : DataState.Ready, today, entries, notes.Count - entries.Length, null, onToday);
                 }
                 catch (Exception error) when (IsReadError(error))
                 {
@@ -151,7 +161,8 @@ internal sealed class HomeDashboardData
                 Calendar = next;
                 Raise();
             }
-            while (_calendarAgain && !_stopped);
+            // A request made meanwhile is served only while the home is shown; activation refreshes again (P2-01).
+            while (_calendarAgain && !_stopped && Active);
         }
         finally { _calendarBusy = false; }
     }
@@ -180,7 +191,7 @@ internal sealed class HomeDashboardData
                 Backups = next;
                 Raise();
             }
-            while (_backupsAgain && !_stopped);
+            while (_backupsAgain && !_stopped && Active);
         }
         finally { _backupsBusy = false; }
     }
@@ -497,21 +508,16 @@ public sealed class HomeDashboard : Control
     {
         CalendarOverview calendar = _data.Calendar;
         var lines = new List<Line>();
-        string headline = calendar.State switch
-        {
-            DataState.Loading => "Načítám poznámky…",
-            DataState.Unavailable => "Poznámky nejsou k dispozici",
-            DataState.Error => "Poznámky nelze přečíst",
-            DataState.Empty => "Žádné poznámky na 14 dní",
-            _ => calendar.Entries.Any(entry => entry.From <= calendar.Today && entry.To >= calendar.Today)
-                ? "Dnes " + Count(calendar.Entries.Count(entry => entry.From <= calendar.Today && entry.To >= calendar.Today), "poznámka", "poznámky", "poznámek")
-                : "Nejbližší poznámky"
-        };
+        string headline = CalendarHeadline(calendar);
+        // Stale data were read on another day, possibly before midnight: absolute dates only, never Dnes or Zítra (P3-02).
+        DateOnly? relativeTo = calendar.State == DataState.Stale ? null : calendar.Today;
         foreach (CalendarEntry entry in calendar.Entries)
-            lines.Add(new($"{NoteRules.Label(entry.Kind)} · {entry.Text}", Tone.Normal, When(entry, calendar.Today)));
+            lines.Add(new($"{NoteRules.Label(entry.Kind)} · {entry.Text}", Tone.Normal, When(entry, relativeTo)));
         if (calendar.More > 0) lines.Add(new($"a {Count(calendar.More, "další poznámka", "další poznámky", "dalších poznámek")} v Calendaru", Tone.Muted));
         if (calendar.State == DataState.Unavailable) lines.Add(new("Calendar není v této instalaci k dispozici.", Tone.Muted));
         if (calendar.State == DataState.Empty) lines.Add(new("Nic naplánovaného na nejbližších 14 dní.", Tone.Muted));
+        if (calendar.State == DataState.Stale && calendar.Entries.Count == 0)
+            lines.Add(new("Při posledním načtení nebylo na 14 dní nic naplánováno.", Tone.Muted));
         if (calendar.Message is { } message) lines.Add(new(message, calendar.State == DataState.Stale ? Tone.Warning : Tone.Error));
         if (calendar.State == DataState.Stale) lines.Add(new("Zobrazené poznámky nemusí být aktuální.", Tone.Warning));
         return new("calendar", "Calendar · 14 dní", headline, calendar.State == DataState.Error ? Tone.Error : Tone.Normal, lines, null,
@@ -545,15 +551,31 @@ public sealed class HomeDashboard : Control
         return new("backups", "Zálohování", headline, backups.State == DataState.Error ? Tone.Error : Tone.Normal, lines, null, null);
     }
 
-    private static string When(CalendarEntry entry, DateOnly today)
+    /// <summary>
+    /// Headline of the Calendar section. The count of today's notes comes from all notes read (P3-01), not from the limited
+    /// list. Stale data name the day they were read on instead of claiming today (P3-02).
+    /// </summary>
+    internal static string CalendarHeadline(CalendarOverview calendar) => calendar.State switch
     {
-        if (entry.From < today) return "do " + Day(entry.To, today);
+        DataState.Loading => "Načítám poznámky…",
+        DataState.Unavailable => "Poznámky nejsou k dispozici",
+        DataState.Error => "Poznámky nelze přečíst",
+        DataState.Empty => "Žádné poznámky na 14 dní",
+        DataState.Stale => "Poznámky načtené " + calendar.Today.ToString("d. M.", Czech),
+        _ => calendar.TodayCount > 0 ? "Dnes " + Count(calendar.TodayCount, "poznámka", "poznámky", "poznámek") : "Nejbližší poznámky"
+    };
+
+    /// <summary>Date label of an entry: relative to <paramref name="today"/>, or absolute when it is null (stale data).</summary>
+    internal static string When(CalendarEntry entry, DateOnly? today)
+    {
+        // A note that already runs ends on a date, like the Calendar's own "do 8. 12." (never "do Dnes" or "do Zítra").
+        if (today is { } day && entry.From < day) return "do " + entry.To.ToString("d. M.", Czech);
         string from = Day(entry.From, today);
         return entry.To == entry.From ? from : from + " – " + entry.To.ToString("d. M.", Czech);
     }
 
-    private static string Day(DateOnly day, DateOnly today) =>
-        day == today ? "Dnes" : day == today.AddDays(1) ? "Zítra" :
+    private static string Day(DateOnly day, DateOnly? today) =>
+        day == today ? "Dnes" : day == today?.AddDays(1) ? "Zítra" :
         Czech.DateTimeFormat.GetAbbreviatedDayName(day.DayOfWeek) + " " + day.ToString("d. M.", Czech);
 
     internal static string Count(int count, string one, string few, string many) =>
