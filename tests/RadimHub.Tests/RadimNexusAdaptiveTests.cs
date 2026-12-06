@@ -21,9 +21,10 @@ internal static partial class RadimNexusTests
     private static void RegisterAdaptive(Action<string, Action> run, string? screenshots)
     {
         run("UI RN-03.1: home grows with the area at 100–200 % without overlap, clipping or horizontal scrolling", AdaptiveHome);
-        run("UI RN-03.1: a new day re-lays out the clock only when its lines need another width; a minute never does", AdaptiveClockDays);
+        run("UI RN-03.1: a new day re-lays out the clock only when its lines need another size; a minute never does", AdaptiveClockDays);
         run("UI RN-03.1: maximized Shell keeps tabs and navigation and fills the area", AdaptiveShell);
-        if (screenshots is not null) run("UI RN-03.1: capture the adaptive home at the brief's sizes and scales", () => AdaptiveScreenshots(screenshots));
+        // The screenshots of the four layouts replace the single-layout set (RadimNexusLayoutsTests).
+        _ = screenshots;
     }
 
     private static void AdaptiveRules()
@@ -108,7 +109,7 @@ internal static partial class RadimNexusTests
                         Control[] intro = [.. home.Controls.OfType<Label>().Where(label => label.Name is not "ModulesSection" and not "PlannedSection")];
                         Check(intro.All(label => !label.Bounds.IntersectsWith(home.Clock.Bounds)), "Intro and clock overlap at " + state);
                         Check(home.Clock.Width >= home.Clock.ContentWidth && home.Clock.Height >= home.Clock.ContentHeight, "Clock clipped at " + state);
-                        Check(home.Clock.TimeSize is >= 64 and <= 100 && home.Clock.TimeSize == 64 + 36 * layout.Tier, "Clock size at " + state);
+                        CheckClockTier(home, state);
                         Check(intro.All(label => TextRenderer.MeasureText(label.Text, label.Font).Width - 12 <= label.Width), "Intro text clipped at " + state);
                         Control[] cards = [.. home.Cards, .. home.PlannedCards];
                         foreach (Control card in cards)
@@ -159,13 +160,14 @@ internal static partial class RadimNexusTests
                 int before = home.Arrangements;
                 time.Local(day.Year, day.Month, day.Day, 12, 1); clock.UpdateFace(schedule: false);
                 Check(home.Arrangements == before, "A minute re-laid out the home on " + day);
-                int width = clock.ContentWidth;
+                var size = new Size(clock.ContentWidth, clock.ContentHeight);
                 time.Local(day.Year, day.Month, day.Day, 23, 59); clock.UpdateFace(schedule: false);
                 before = home.Arrangements;
                 DateOnly next = day.AddDays(1);
                 time.Local(next.Year, next.Month, next.Day, 0, 0); clock.UpdateFace(schedule: false);
-                bool changed = clock.ContentWidth != width;
-                Check((home.Arrangements > before) == changed, $"Midnight to {next}: width {width}→{clock.ContentWidth}, layouts {before}→{home.Arrangements}");
+                // RN-03.1: the holiday line can change the height without changing the width.
+                bool changed = new Size(clock.ContentWidth, clock.ContentHeight) != size;
+                Check((home.Arrangements > before) == changed, $"Midnight to {next}: size {size}→{clock.ContentWidth}×{clock.ContentHeight}, layouts {before}→{home.Arrangements}");
                 if (changed) relayouts++;
                 Check(clock.Width >= clock.ContentWidth && !clock.Bounds.IntersectsWith(home.Controls.Find("ModulesSection", false)[0].Bounds),
                     "Clock clipped after midnight to " + next);
@@ -195,100 +197,4 @@ internal static partial class RadimNexusTests
     });
 
     [DllImport("user32.dll")] private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
-
-    private static void AdaptiveScreenshots(string directory)
-    {
-        Directory.CreateDirectory(directory);
-        // Real Shell windows up to the screen size; larger ones are composed below (the system limits a window to the screen).
-        Rectangle screen = Screen.PrimaryScreen!.Bounds;
-        var sizes = new[] { (840, 600), (1280, 720), (1920, 1080), (2560, 1440), (3440, 1440), (3840, 2160) }
-            .Where(size => size.Item1 <= screen.Width && size.Item2 <= screen.Height).ToArray();
-        var report = new List<string>();
-        WithTabs(t =>
-        {
-            var settle = Stopwatch.StartNew();
-            Pump(() => settle.ElapsedMilliseconds > 400);
-            foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
-            {
-                string suffix = theme.ToString().ToLowerInvariant();
-                t.Form.SetTheme(theme);
-                foreach (var (width, height) in sizes)
-                {
-                    // WinForms limits Size to the screen; the window itself may be larger, so it is sized by the system call.
-                    t.Form.WindowState = FormWindowState.Normal;
-                    SetWindowPos(t.Form.Handle, 0, 0, 0, width, height, 0x0004 | 0x0010);
-                    t.Form.PerformLayout(); t.Home.AutoScrollPosition = Point.Empty; UiEvents();
-                    string name = $"rn031-window-{width}x{height}-{suffix}.png";
-                    using Bitmap bitmap = Capture(t.Form);
-                    bitmap.Save(Path.Combine(directory, name), ImageFormat.Png);
-                    report.Add($"{name}: window {t.Form.Width}×{t.Form.Height}, home {t.Home.ClientSize.Width}×{t.Home.ClientSize.Height} px at {t.Form.DeviceDpi} DPI, {t.Home.Adaptive}");
-                }
-                t.Form.WindowState = FormWindowState.Maximized; UiEvents();
-                t.Card("Rozcestnik"); t.Card("ImageConverter"); t.Card("Kalendar"); t.Form.ShowHome(); t.Home.AutoScrollPosition = Point.Empty;
-                using (Bitmap bitmap = Capture(t.Form)) bitmap.Save(Path.Combine(directory, $"rn031-maximized-tabs-{suffix}.png"), ImageFormat.Png);
-                report.Add($"rn031-maximized-tabs-{suffix}.png: window {t.Form.Width}×{t.Form.Height}, home {t.Home.ClientSize.Width}×{t.Home.ClientSize.Height} px, {t.Home.Adaptive}");
-
-                // The full 17 November name in Calendar's week view.
-                UserControl screen = t.Modules.Single(module => module.Info.Id == "Kalendar").Screen;
-                t.Tab("Kalendar").PerformClick(); UiEvents();
-                var workspace = (KalendarWorkspace)screen;
-                workspace.ShowWeek(IsoWeek.Of(new DateOnly(2026, 11, 17))); UiEvents();
-                using (Bitmap bitmap = Capture(t.Form)) bitmap.Save(Path.Combine(directory, $"rn031-calendar-17-11-{suffix}.png"), ImageFormat.Png);
-                Check(t.Close([.. t.Order]), "Screenshot tabs did not close");
-                t.Form.WindowState = FormWindowState.Normal; t.Form.Size = new Size(1280, 860);
-            }
-        });
-
-        // Larger windows and higher scales: the application's own header, home and status bar laid out on a stage of the
-        // physical window size and drawn by the controls themselves (DrawToBitmap). The desktop is never captured. At a
-        // scale above 100 % only the home is drawn: the header and status bar have no scale hook and keep their own tests.
-        using var context = new UiContext();
-        var time = new FakeTime(DateTimeOffset.UnixEpoch, TimeSpan.FromHours(1));
-        time.Local(2026, 12, 6, 21, 53);
-        foreach (var (physicalWidth, physicalHeight, scale) in new[]
-        {
-            (3440, 1440, 1f), (3840, 2160, 1f), (1920, 1080, 1.25f), (2560, 1440, 1.25f), (2560, 1440, 1.5f),
-            (3440, 1440, 1.25f), (3840, 2160, 1.5f), (3840, 2160, 2f)
-        })
-        foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
-        {
-            string suffix = theme.ToString().ToLowerInvariant();
-            ShellPalette palette = ShellPalette.For(theme);
-            using var window = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Location = new(0, 0), Size = new(400, 300) };
-            // A maximized window: screen minus the taskbar (48 logical px) and the caption (31 logical px).
-            int width = physicalWidth, height = physicalHeight - (int)Math.Round((48 + 31) * scale);
-            using var stage = new Panel { Bounds = new(0, 0, width, height) };
-            var (unused, home) = AdaptiveHome(time);
-            unused.Controls.Remove(home); unused.Dispose();
-            home.ApplyPalette(palette);
-            HubHeader? header = null; HubStatusBar? status = null;
-            if (scale == 1)
-            {
-                header = new HubHeader { Bounds = new(0, 0, width, HubHeader.BarHeight) };
-                status = new HubStatusBar { Bounds = new(0, height - 34, width, 34) };
-                header.ApplyPalette(palette); status.ApplyPalette(palette);
-                status.SetStatus("Připraveno", 0, "Vše je připraveno k práci", "");
-                stage.Controls.Add(header); stage.Controls.Add(status);
-            }
-            home.Dock = DockStyle.None;
-            home.Bounds = scale == 1 ? new(0, HubHeader.BarHeight, width, height - HubHeader.BarHeight - 34) : new(0, 0, width, height);
-            stage.BackColor = palette.Canvas;
-            stage.Controls.Add(home);
-            window.Controls.Add(stage);
-            window.Show();
-            home.ScaleOverride = scale == 1 ? null : scale; home.PerformLayout(); UiEvents();
-            Check(stage.Width == width && home.Width == (scale == 1 ? width : width), "Stage was resized");
-            string kind = scale == 1 ? "window" : "home";
-            string name = scale == 1 ? $"rn031-window-{physicalWidth}x{physicalHeight}-{suffix}.png" : $"rn031-home-{physicalWidth}x{physicalHeight}-{scale * 100:0}-{suffix}.png";
-            using var bitmap = new Bitmap(width, height);
-            stage.DrawToBitmap(bitmap, new Rectangle(0, 0, width, height));
-            bitmap.Save(Path.Combine(directory, name), ImageFormat.Png);
-            report.Add($"{name}: composed {kind} {width}×{height} px (maximized {physicalWidth}×{physicalHeight}), home {home.ClientSize.Width}×{home.ClientSize.Height} px = " +
-                $"{home.ClientSize.Width / scale:0}×{home.ClientSize.Height / scale:0} logical at {scale:P0}, {home.Adaptive}");
-            window.Close();
-            home.Dispose(); header?.Dispose(); status?.Dispose();
-        }
-        File.WriteAllLines(Path.Combine(directory, "rn031-sizes.txt"), report);
-        foreach (string line in report) Console.WriteLine(line);
-    }
 }

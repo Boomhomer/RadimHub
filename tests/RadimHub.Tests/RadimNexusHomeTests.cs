@@ -263,8 +263,11 @@ internal static partial class RadimNexusTests
                     Check(intro.All(label => !label.Bounds.IntersectsWith(home.Clock.Bounds)), "Intro and clock overlap at " + state);
                     Check(home.Clock.Width >= home.Clock.ContentWidth && home.Clock.Height >= home.Clock.ContentHeight, "Clock text clipped at " + state);
                     Check(home.ClockStacked == (width == 520), $"Clock stacking {home.ClockStacked} at {state}");
-                    Check(divider.Top > Math.Max(home.Clock.Bottom, intro.Max(label => label.Bottom)) && section.Top > divider.Bottom,
+                    Check(divider.Top > intro.Max(label => label.Bottom) && section.Top > divider.Bottom,
                         "Divider not between the intro and the cards at " + state);
+                    // RN-03.1: the clock closes the home in the bottom right corner, after the module grid.
+                    Check(home.Clock.Top > home.Cards.Max(card => card.Bottom) && home.Clock.Right >= home.Cards.Max(card => card.Right) - 1,
+                        "Clock not in the bottom right corner at " + state);
                     Control[] cards = [.. home.Cards, .. home.PlannedCards];
                     Check(home.Cards.All(card => card.Top > section.Bottom) &&
                         home.PlannedCards.All(card => card.Top > home.Cards.Max(item => item.Bottom)), "Section order at " + state);
@@ -272,7 +275,9 @@ internal static partial class RadimNexusTests
                         Check(cards.Where(other => other != card).All(other => !other.Bounds.IntersectsWith(card.Bounds)), "Cards overlap at " + state);
                     int columns = home.Cards.Count(card => card.Top == home.Cards[0].Top);
                     Check(columns == (width == 520 ? 2 : 4) && home.Columns == columns, $"{columns} columns at {state}");
-                    Check(home.PlannedCards.All(card => card.Width == home.Cards[0].Width), "Placeholders left the grid at " + state);
+                    // Beside the clock the placeholders form their own row from the grid's left edge; stacked they join the grid.
+                    Check(home.PlannedCards[0].Left == home.Cards[0].Left &&
+                        (!home.ClockStacked || home.PlannedCards.All(card => card.Width == home.Cards[0].Width)), "Placeholders left the grid at " + state);
                     Check(Math.Abs(section.Font.Size - 11 * 96 / 72f * scale) < .2f && Math.Abs(home.Cards[0].Width - (home.Cards[1].Left - home.Cards[0].Left - home.Adaptive.Gap * scale)) <= 1,
                         "Fonts or gaps not scaled at " + state);
                     home.ScrollControlIntoView(home.PlannedCards[^1]); UiEvents();

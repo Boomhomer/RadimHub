@@ -4,6 +4,7 @@ using RadimHub.Core;
 using RadimHub.Integration;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Modules.Kalendar;
+using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Modules.Rozcestnik;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Restore;
@@ -130,7 +131,18 @@ internal sealed class ShellComposition
             XmlApproval = approval, Scheduler = scheduler,
             StorageUsage = () => ShellStorageUsage.Measure(RecoveryStartup.LocalRoot(Paths), AutomaticBackupDirectory)
         };
-        form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter));
+        // The home overview (RN-03.1) reads only: the Calendar file without opening the module, the schedule preferences,
+        // the time of the last verified automatic copy and the scheduler's notice. Nothing here creates, writes or backs up.
+        var homeSources = new HomeSources(
+            () => CalendarTransfer.Read(Paths.ModuleDirectory(BackupComponentIds.Kalendar)),
+            () =>
+            {
+                SchedulePreferences preferences = ScheduleStore.Load().Preferences;
+                return new BackupReading(preferences.Enabled, preferences.IntervalDays, automatic.LastSuccess());
+            },
+            () => scheduler.Notice);
+        scheduler.Changed += homeSources.NotifyBackups;
+        form = new MainForm(host, Tasks, settings, adapters, HubComponents.Families(ImageConverter), homeSources);
         editors.Attach(form);
         form.Shown += (_, _) => scheduler.Start();
         form.FormClosed += (_, _) => scheduler.Dispose();

@@ -29,6 +29,7 @@ internal static partial class RadimNexusTests
             RegisterHost(run);
             RegisterHomeLogic(run);
             RegisterAdaptiveLogic(run);
+            RegisterLayoutsLogic(run);
             return;
         }
         run("UI RN-01: header shows the theme variant of the horizontal logo without clipping", HeaderLogo);
@@ -37,6 +38,7 @@ internal static partial class RadimNexusTests
         RegisterTabs(run, screenshots);
         RegisterHome(run, screenshots);
         RegisterAdaptive(run, screenshots);
+        RegisterLayouts(run, screenshots);
     }
 
     private static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
@@ -343,7 +345,8 @@ internal static partial class RadimNexusTests
         Control[] all = [.. home.Cards, .. home.PlannedCards];
         foreach (Control card in all)
             Check(all.Where(other => other != card).All(other => !card.Bounds.IntersectsWith(other.Bounds)), "Cards overlap");
-        Check(home.PlannedCards.All(card => card.Width == home.Cards[0].Width), "Placeholders do not share the card metric");
+        Check(home.PlannedCards.All(card => card.Width == home.PlannedCards[0].Width) &&
+            home.PlannedCards[0].Left == home.Cards[0].Left, "Placeholders do not share one metric from the grid's edge");
 
         // A mouse click and a programmatic click change nothing: no navigation, no task, no error dialog.
         foreach (PlannedModuleCard card in home.PlannedCards)

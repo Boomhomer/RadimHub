@@ -71,6 +71,9 @@ internal sealed class SettingsWorkspace : UserControl
     private readonly HubButton[] _navigation;
     private readonly Control[] _content;
     private readonly FluentComboBox _themes = SettingsPage.Choice("SettingsTheme", "Barevný motiv");
+    private readonly HomeLayoutPicker _layouts = new();
+    private readonly Label _layoutState;
+    private readonly HubButton _applyLayout;
     private readonly SettingsProfiles? _profiles;
     private readonly SettingsWork _work;
     private readonly Label _diagnostics;
@@ -130,6 +133,14 @@ internal sealed class SettingsWorkspace : UserControl
         _themes.Items.AddRange(["Tmavý", "Světlý"]);
         appearance.Add(_themes);
         appearance.Button("SettingsApplyTheme", "Použít motiv", () => changeTheme((HubTheme)_themes.SelectedIndex));
+        // RN-03.1: the home layout; applied without a restart, open tabs and running work stay as they are.
+        var layoutHeading = appearance.Note("Domovská obrazovka", "SettingsHomeLayoutHeading");
+        layoutHeading.Margin = new(3, 18, 3, 4);
+        appearance.Note("Vyberte rozložení domovské obrazovky. Použité rozložení se projeví ihned; otevřené záložky a rozpracovaná práce zůstanou zachovány.");
+        appearance.Add(_layouts);
+        _layoutState = appearance.Note("", "SettingsHomeLayoutState");
+        _applyLayout = appearance.Button("SettingsApplyHomeLayout", "Použít rozložení", ApplyLayout);
+        _layouts.SelectionChanged += (_, _) => UpdateLayoutState();
         var moduleList = new SettingsPage(Sections[2]);
         foreach (var module in modules)
             moduleList.Note($"{module.Name}  ·  {module.Version}\r\n{module.Description}", "SettingsModule" + module.Id);
@@ -187,6 +198,31 @@ internal sealed class SettingsWorkspace : UserControl
         return page;
     }
 
+    /// <summary>The home layout shown now; null in hosts without a home (the choice then cannot be applied).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<HomeLayoutKind>? CurrentLayout { get; init; }
+    /// <summary>Applies and saves a home layout through the main window, like the theme.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Action<HomeLayoutKind>? ChangeLayout { get; init; }
+    internal HomeLayoutPicker LayoutPicker => _layouts;
+
+    private void ApplyLayout()
+    {
+        if (ChangeLayout is null) return;
+        ChangeLayout(_layouts.Selected);
+        UpdateLayoutState();
+    }
+
+    private void UpdateLayoutState()
+    {
+        HomeLayoutKind? current = CurrentLayout?.Invoke();
+        _applyLayout.Enabled = ChangeLayout is not null && current != _layouts.Selected;
+        _layoutState.Text = current is HomeLayoutKind kind
+            ? "Používáte: " + HomeLayoutCatalog.Of(kind).Name +
+              (kind == _layouts.Selected ? "." : ". Vybrané rozložení použijete tlačítkem níže.")
+            : "Rozložení domovské obrazovky v tomto hostiteli nelze změnit.";
+    }
+
     internal void FocusNavigation() => _navigation[_section].Focus();
     internal bool ConfirmDraft() => _profiles?.ConfirmDraft() ?? true;
     internal bool CanLeave() => !_work.Busy && ConfirmDraft();
@@ -206,7 +242,12 @@ internal sealed class SettingsWorkspace : UserControl
             _navigation[i].Primary = i == index;
             _navigation[i].Invalidate();
         }
-        if (index == 1) _themes.SelectedIndex = (int)_theme;
+        if (index == 1)
+        {
+            _themes.SelectedIndex = (int)_theme;
+            _layouts.Selected = CurrentLayout?.Invoke() ?? HomeLayoutKind.ClassicGrid;
+            UpdateLayoutState();
+        }
         if (index == 6 && _profiles is not null) UpdateDiagnostics();
         if (index == 5) _ = MeasureUsageAsync();
     }
@@ -234,6 +275,7 @@ internal sealed class SettingsWorkspace : UserControl
         _theme = theme;
         if (_section == 1) _themes.SelectedIndex = (int)theme;
         SettingsPage.PaintTree(this, ShellPalette.For(theme));
+        _layouts.Palette = ShellPalette.For(theme);
     }
 }
 

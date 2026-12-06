@@ -20,6 +20,8 @@ public sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 150 };
     private Icon _applicationIcon = BrandingAssets.CreateIcon(32);
     private HubTheme _theme;
+    // The stored home layout ID (RN-03.1); an unknown well-formed ID of a newer build is kept until the user picks another.
+    private string? _homeLayoutId;
     private readonly SettingsAdapters? _settingsAdapters;
     private readonly IReadOnlyList<SettingsFamily> _profileFamilies;
     private SettingsWorkspace? _settings;
@@ -37,7 +39,7 @@ public sealed class MainForm : Form
         : this(host, tasks, settingsStore, null) { }
 
     internal MainForm(ModuleHost host, TaskService tasks, ShellSettingsStore settingsStore, SettingsAdapters? settingsAdapters,
-        IReadOnlyList<SettingsFamily>? profileFamilies = null)
+        IReadOnlyList<SettingsFamily>? profileFamilies = null, HomeSources? homeSources = null)
     {
         _profileFamilies = profileFamilies ?? [];
         _host = host; _tasks = tasks; _settingsStore = settingsStore;
@@ -51,6 +53,10 @@ public sealed class MainForm : Form
         _host.ActivationRequested += OpenModule;
         SettingsLoad loaded = settingsStore.Load();
         _theme = loaded.Settings.Theme;
+        _homeLayoutId = HomeLayouts.Stored(loaded.Settings.HomeLayout);
+        _home.Mode = HomeLayoutCatalog.FromId(_homeLayoutId);
+        _home.ShowTasks = () => _statusBar.ShowDetails();
+        _home.SetSources(homeSources);
         Text = BrandingAssets.ProductName; Icon = _applicationIcon; MinimumSize = new Size(840,600);
         Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.Manual;
@@ -157,7 +163,7 @@ public sealed class MainForm : Form
         if (_settings is null)
         {
             _settings = new SettingsWorkspace(_host.Available, _tasks, _settingsAdapters, _profileFamilies, ChangeSettingsTheme, RefreshStatus)
-                { Dock = DockStyle.Fill };
+                { Dock = DockStyle.Fill, CurrentLayout = () => _home.Mode, ChangeLayout = ChangeSettingsLayout };
             _workspace.Controls.Add(_settings);
         }
         _settings.ApplyTheme(_theme);
@@ -172,6 +178,23 @@ public sealed class MainForm : Form
     private void ChangeSettingsTheme(HubTheme theme)
     {
         SetTheme(theme);
+        SaveShellSettings();
+    }
+
+    /// <summary>
+    /// Applies a home layout chosen in Settings (RN-03.1) without a restart: the home rearranges its existing controls, open
+    /// tabs, modules and tasks are untouched. The choice is saved like the theme.
+    /// </summary>
+    internal void ChangeSettingsLayout(HomeLayoutKind layout)
+    {
+        if (_shutdownRequested) return;
+        _homeLayoutId = HomeLayouts.Stored(HomeLayoutCatalog.Of(layout).Id);
+        _home.Mode = layout;
+        SaveShellSettings();
+    }
+
+    private void SaveShellSettings()
+    {
         if (!_settingsStore.Save(CaptureSettings(), out string? error) && error is not null)
             MessageBox.Show(this, error, "Nastavení nebylo uloženo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
@@ -345,7 +368,7 @@ public sealed class MainForm : Form
     {
         Rectangle bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
         return new() { Theme = _theme, X = bounds.X, Y = bounds.Y, Width = bounds.Width, Height = bounds.Height,
-            Maximized = WindowState == FormWindowState.Maximized };
+            Maximized = WindowState == FormWindowState.Maximized, HomeLayout = _homeLayoutId };
     }
     private void RefreshStatus()
     {
@@ -358,10 +381,18 @@ public sealed class MainForm : Form
         WorkInfo[] running = jobs.Where(job => job.State == WorkState.Running).ToArray();
         WorkInfo? last = jobs.LastOrDefault();
         string details = string.Join(Environment.NewLine + Environment.NewLine, jobs.Select(WorkSummary));
-        _statusBar.SetStatus(running.Length > 0 ? "Pracuji" : jobs.Any(job => job.State == WorkState.Failed) ? "Chyba úlohy" : "Připraveno", running.Length,
+        bool failed = jobs.Any(job => job.State == WorkState.Failed);
+        string state = running.Length > 0 ? "Pracuji" : failed ? "Chyba úlohy" : "Připraveno";
+        _statusBar.SetStatus(state, running.Length,
             last is null ? "Vše je připraveno k práci" : WorkSummary(last),
-            details, jobs.Any(job => job.State == WorkState.Failed));
-        _header.SetTasks(running.Length, jobs.Any(job => job.State == WorkState.Failed), details.Length > 0);
+            details, failed);
+        _header.SetTasks(running.Length, failed, details.Length > 0);
+        // The home overview reuses this snapshot (RN-03.1): no second timer, no second task query.
+        WorkInfo? lastFailed = jobs.LastOrDefault(job => job.State == WorkState.Failed);
+        WorkInfo? first = running.FirstOrDefault();
+        _home.SetOverview(new ShellOverview(state, failed, _host.Available.Count, _header.TabOrder.Count, _host.FaultedModules,
+            running.Length, first?.Name, first?.Progress is double progress ? (int)Math.Round(progress * 100) : null,
+            lastFailed is null ? null : WorkSummary(lastFailed), details.Length > 0));
     }
     private string WorkSummary(WorkInfo job) => job.Name + ": " + (_tasks.GetDetail(job.Id) ?? job.Error ?? job.State switch
     {
@@ -432,6 +463,7 @@ public sealed class MainForm : Form
                 // A store retired after a committed restore declines silently: no stale write, no prompt.
                 if (!_settingsStore.Save(CaptureSettings(), out string? error) && error is not null)
                     MessageBox.Show(this, error, "Nastavení nebylo uloženo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                _home.Data.Stop();
                 _host.Dispose(); _tasks.Dispose();
                 _canClose = true;
                 BeginInvoke((Action)Close); // Let the current canceled FormClosing finish first.
