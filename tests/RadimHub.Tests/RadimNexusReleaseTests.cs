@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Drawing.Imaging;
 using RadimHub.Contracts;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Shell.UI;
@@ -13,12 +15,13 @@ internal static partial class RadimNexusTests
         run("RN-04 P3-01/P3-02: Calendar headline counts all of today's notes; stale data use absolute dates", ReleaseCalendarTexts);
     }
 
-    private static void RegisterRelease(Action<string, Action> run)
+    private static void RegisterRelease(Action<string, Action> run, string? screenshots)
     {
         run("UI RN-04 P2-01: a deactivated overview starts no further read, keeps no duplicate and resumes on return", ReleaseDeactivation);
         run("UI RN-04 P2-01: closing the home during a read drops the late result", ReleaseShutdown);
         run("UI RN-04 P3-01: today's count covers every note of the day, multi-day included, beyond the five shown", ReleaseTodayCount);
         run("UI RN-04 P3-02: a failed read after midnight keeps stale notes without Dnes or Zítra; recovery restores them", ReleaseMidnight);
+        if (screenshots is not null) run("UI RN-04: capture the corrected overview and the released versions", () => ReleaseScreenshots(screenshots));
     }
 
     /// <summary>A source whose every read waits for <see cref="Release"/>; counts calls and the most parallel reads.</summary>
@@ -256,5 +259,68 @@ internal static partial class RadimNexusTests
                 !recovered.Contains("Porada", StringComparison.Ordinal) && !recovered.Contains("nemusí být aktuální", StringComparison.Ordinal),
                 "Recovered presentation: " + recovered);
         }
+    }
+
+    /// <summary>
+    /// Real Shell windows (PrintWindow of the client area) with the real modules, so the cards show the released versions.
+    /// Calendar notes and the backup state are synthetic and the overview says so.
+    /// </summary>
+    private static void ReleaseScreenshots(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        var report = new List<string> { "Synthetic test data: Calendar notes and the backup state are synthetic (HomeSources.Synthetic)." };
+        WithLayoutShell((t, _) =>
+        {
+            var settle = Stopwatch.StartNew();
+            Pump(() => settle.ElapsedMilliseconds > 400);
+            DateOnly today = DateOnly.FromDateTime(DateTime.Now);
+            int sequence = 0;
+            CalendarNote Note(string text, int from, int to, NoteKind kind) =>
+                new(Guid.NewGuid(), ++sequence, text, today.AddDays(from), today.AddDays(to), kind);
+            CalendarNote[] notes =
+            [
+                Note("Porada týmu", 0, 0, NoteKind.Jine), Note("Kontrola faktur", 0, 0, NoteKind.Jine),
+                Note("Školení bezpečnosti práce", 0, 0, NoteKind.Jine), Note("Telefonát s dodavatelem", 0, 0, NoteKind.Jine),
+                Note("Revize smlouvy", 0, 0, NoteKind.HomeOffice), Note("Příprava prezentace", 0, 0, NoteKind.HomeOffice),
+                Note("Služební cesta Brno", -1, 1, NoteKind.Jine), Note("Kontrola v 9:30", 1, 1, NoteKind.Lekar),
+                Note("Servis auta", 4, 4, NoteKind.Jine)
+            ];
+            CalendarDocument document = CalendarDocument.Create(notes, sequence + 1);
+            bool fail = false;
+            t.Home.SetSources(new HomeSources(() => fail ? throw new IOException("locked") : document,
+                () => new BackupReading(true, 1, DateTimeOffset.Now.AddHours(-5))) { Synthetic = true });
+            foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
+            {
+                string suffix = theme.ToString().ToLowerInvariant();
+                t.Form.SetTheme(theme);
+                t.Form.WindowState = FormWindowState.Normal;
+                SetWindowPos(t.Form.Handle, 0, 0, 0, 1920, 1080, 0x0004 | 0x0010);
+                void Save(string name, string what)
+                {
+                    t.Form.PerformLayout(); t.Home.AutoScrollPosition = Point.Empty; Settle(t.Home);
+                    using (Bitmap bitmap = Capture(t.Form)) bitmap.Save(Path.Combine(directory, name), ImageFormat.Png);
+                    report.Add($"{name}: real window {t.Form.Width}×{t.Form.Height} px at {t.Form.DeviceDpi} DPI, {what}");
+                }
+
+                // Classic Grid: the cards show the versions of this release.
+                t.Form.ChangeSettingsLayout(HomeLayoutKind.ClassicGrid);
+                Save($"rn04-classic-grid-versions-{suffix}.png", "Classic Grid with the released module versions");
+
+                // P3-01: seven notes today (one multi-day), five shown, the headline counts all of them.
+                fail = false;
+                t.Form.ChangeSettingsLayout(HomeLayoutKind.DashboardWorkspace);
+                t.Home.Visible = false; UiEvents(); t.Home.Visible = true;
+                Save($"rn04-dashboard-today-count-{suffix}.png", "Dashboard Workspace, seven notes today, five shown");
+                Check(t.Home.Data.Calendar.State == DataState.Ready && t.Home.Data.Calendar.TodayCount == 7, "Today count screenshot");
+
+                // P3-02: a failed read after a successful one keeps the notes as stale with absolute dates.
+                fail = true;
+                t.Home.Visible = false; UiEvents(); t.Home.Visible = true;
+                Save($"rn04-dashboard-stale-{suffix}.png", "Dashboard Workspace, stale notes after a failed read");
+                Check(t.Home.Data.Calendar.State == DataState.Stale, "Stale screenshot");
+                fail = false;
+            }
+        });
+        File.WriteAllLines(Path.Combine(directory, "rn04-sizes.txt"), report);
     }
 }

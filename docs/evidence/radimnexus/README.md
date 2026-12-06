@@ -1,5 +1,22 @@
 # RadimNexus – vizuální důkazy
 
+## RN-04 – Release Qualification
+
+Skutečná okna 1920 × 1080 px při 96 DPI zachycená přes `PrintWindow` testem `UI RN-04: capture the corrected
+overview and the released versions` (`--radimnexus --screenshots`). Poznámky Calendaru a stav záloh jsou syntetické
+a přehled je viditelně označuje („Izolovaný testovací host · syntetická data“). Hodiny ukazují skutečný čas pořízení.
+Rozměry a popis jsou v [rn04-sizes.txt](rn04-sizes.txt).
+
+| Snímek | Tmavý | Světlý | Ověřuje |
+| --- | --- | --- | --- |
+| Classic Grid s verzemi vydání | [Snímek](rn04-classic-grid-versions-dark.png) | [Snímek](rn04-classic-grid-versions-light.png) | Verze na kartách z `ModuleInfo.Version`: Pathfinder 1.15.0, Prism 0.6.0, Synapse 0.7.0, Calendar 0.4.0 |
+| Přehled – počet dnešních poznámek (P3-01) | [Snímek](rn04-dashboard-today-count-dark.png) | [Snímek](rn04-dashboard-today-count-light.png) | Nadpis „Dnes 7 poznámek“ z celého výsledku včetně vícedenní poznámky, pět zobrazených a „a 4 další“ |
+| Přehled – neaktuální data (P3-02) | [Snímek](rn04-dashboard-stale-dark.png) | [Snímek](rn04-dashboard-stale-light.png) | Po selhání čtení absolutní data místo „Dnes“, nadpis „Poznámky načtené …“ a upozornění na neaktuálnost |
+
+![Přehled – počet dnešních poznámek, tmavý motiv](rn04-dashboard-today-count-dark.png)
+![Přehled – neaktuální data, světlý motiv](rn04-dashboard-stale-light.png)
+![Classic Grid s verzemi vydání, světlý motiv](rn04-classic-grid-versions-light.png)
+
 ## RN-03.1 – Adaptive Workspace & Dashboard
 
 Snímky vytváří test `--radimnexus --screenshots <složka>` (`UI RN-03.1: capture the four layouts …`). Zachycují

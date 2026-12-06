@@ -1,0 +1,7 @@
+Synthetic test data: Calendar notes and the backup state are synthetic (HomeSources.Synthetic).
+rn04-classic-grid-versions-dark.png: real window 1920×1080 px at 96 DPI, Classic Grid with the released module versions
+rn04-dashboard-today-count-dark.png: real window 1920×1080 px at 96 DPI, Dashboard Workspace, seven notes today, five shown
+rn04-dashboard-stale-dark.png: real window 1920×1080 px at 96 DPI, Dashboard Workspace, stale notes after a failed read
+rn04-classic-grid-versions-light.png: real window 1920×1080 px at 96 DPI, Classic Grid with the released module versions
+rn04-dashboard-today-count-light.png: real window 1920×1080 px at 96 DPI, Dashboard Workspace, seven notes today, five shown
+rn04-dashboard-stale-light.png: real window 1920×1080 px at 96 DPI, Dashboard Workspace, stale notes after a failed read

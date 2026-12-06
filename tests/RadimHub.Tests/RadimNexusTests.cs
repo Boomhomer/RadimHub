@@ -40,7 +40,7 @@ internal static partial class RadimNexusTests
         RegisterHome(run, screenshots);
         RegisterAdaptive(run, screenshots);
         RegisterLayouts(run, screenshots);
-        RegisterRelease(run);
+        RegisterRelease(run, screenshots);
     }
 
     private static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
