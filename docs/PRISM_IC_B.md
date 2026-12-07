@@ -147,7 +147,7 @@ Výsledky měření jsou v kapitole 6.
 | B1 | F-01 až F-06 včetně měření F-05 | Dokončeno |
 | B2 | Orchestrace nezávislá na UI, programové spuštění | Dokončeno |
 | B3 | Model operací ve sdíleném enginu, editor, profily v2, migrace, zálohy | Dokončeno |
-| B4 | Závěrečné ověření, dokumentace, sestavení `artifacts/current` | Plán |
+| B4 | Závěrečné ověření, dokumentace, sestavení `artifacts/current` | Dokončeno |
 
 ## 4. Konfigurovatelná pipeline
 
@@ -256,7 +256,7 @@ verze vyjádřit neumí.
 
 ## 6. Stav předání
 
-**Aktualizováno: B3 (7. 12. 2026).**
+**Aktualizováno: B4 – IC-B dokončena a předána k nezávislému review (7. 12. 2026).**
 
 ### 6.1 Dokončeno
 
@@ -283,11 +283,13 @@ verze vyjádřit neumí.
 - B3: řaditelná pipeline ve sdíleném enginu (kap. 4.2), profil Prismu v2 (4.3), editor „Úpravy obrazu“ (4.4,
   vizuálně zkontrolován v Light i Dark), jednosměrná migrace `workspace.json` a knihovny profilů s ochrannou kopií,
   zálohy a přenos profilů s obnovou / importem v1 (kap. 5). Synapse beze změny.
+- B4: dokumentace mimo dokument etapy (ROADMAP – IC-B a RH-004 implementováno, čeká na review; uživatelská příručka
+  Prismu; architektura ImageProcessing; doplnění IC-B v SETTINGS_PROFILES_BACKUP), regrese konzumentů sdílených
+  komponent (6.3c), vyhodnocení verzí (6.6), sestavení `artifacts/current` (6.7).
 
 ### 6.2 Rozpracováno a zbývá
 
-- Rozpracováno: nic. Zbývá B4 (závěrečné ověření, dokumentace mimo dokument etapy, vyhodnocení verzí, sestavení
-  `artifacts/current`).
+- Rozpracováno: nic. Zbývá nezávislé review IC-B; merge do `main` ani vydání verzí nejsou schválené.
 - Formát profilů ani `workspace.json` se v B1 a B2 nemění; v B3 jednosměrně na v2 (kap. 5).
 
 ### 6.3 Testy B1 (nově naměřené 7. 12. 2026)
@@ -346,6 +348,23 @@ verze vyjádřit neumí.
   nespouštěla – opomenutí ověření B1. Test upraven na schválené chování (náhled je interní práce plochy, mimo
   historii TaskService; stav se po dokončení ustálí); poté 18/18.
 
+### 6.3c Testy B4 – konzumenti sdílených komponent (nově naměřené 7. 12. 2026)
+
+Rozsah: `BackupFormat` nově rozhoduje přes `adapter.Supports(verze)` a `ProfileStore` má novou větev převodu – obě jsou
+stávající cesty všech adaptérů a rodin. U ostatních komponent je nejnižší verze rovna aktuální, takže se chování
+nemá změnit; ověřeno testy záloh, obnovy a profilů skutečných konzumentů:
+
+- `RadimHub.Tests`: `--settings-shell` 7/7, `--settings-rozcestnik` 14/14, `--settings-rozcestnik-b31` 5/5,
+  `--settings-xml-export` 12/12, `--settings-xml-restore` 62/62, `--settings-xml-workspace-apply` 7/7,
+  `--settings-composition` 22/22, `--settings-ui` 5/5, `--settings-backup-ui` 1/1.
+- `RadimHub.Kalendar.Tests`: první běh 43/44 – „Storage: a foreign change while publication waits is detected“; dvě
+  opakování 44/44. Test ověřuje `RadimHub.Storage` a úložiště Kalendáře, které IC-B nemění (nejsou v diffu
+  `4220b6c..HEAD`); jde o jednorázové časové selhání, zapsáno v 6.5.
+- Neprovedeno: `--settings-xml-qualification` – benchmark velkého XML katalogu; byl omylem zařazen do běhu a ukončen
+  limitem 25 minut bez výsledku. Podle pravidel se neopakuje: cesty katalogu XML se nezměnily a adaptér XML má
+  nejnižší verzi payloadu rovnou aktuální. Kompletní regresní sada RadimHubu se nespouštěla (dílčí etapa, ne vydání);
+  dotčené oblasti pokrývají 6.3–6.3c.
+
 ### 6.4 Měření importu F-05
 
 Stejný program ([zdroj](evidence/prism-ic-b/f05-import-bench-Program.cs)) střídavě nad enginem HEAD 4220b6c a nad B1
@@ -373,9 +392,34 @@ neoslabují) a inspekce nových souborů. Další zrychlení (F-09/K-09) zůstá
 - Tamtéž `C3 module navigation preserves batch…` selhává při vytváření obrazovky Prismu („Registrace DragDrop se
   nezdařila“ – OLE vyžaduje STA, test běží v MTA). Selhání nastává v konstruktoru pracovní plochy (`AllowDrop`),
   kterého se B1 netýká; dávková logika testu se nespustí.
+- `RadimHub.Kalendar.Tests` „Storage: a foreign change while publication waits is detected“ – jednorázové selhání
+  v B4, dvě opakování prošla; kód Storage ani Kalendáře se v IC-B nemění.
+- `RadimHub.ImageDownloading.Tests --checks-only` vyžaduje prázdný pracovní adresář; nad výstupy předchozího běhu
+  selže G6.2 („IdenticalExistingContent“).
 
-### 6.6 Sestavení a další krok
+### 6.6 Vyhodnocení verzí
 
-- `artifacts/current` zatím odpovídá stavu před IC-B; nové sestavení se dělá v B4. Projekt lze sestavit. Pro navázání na jiném počítači
-  stačí build ze zdrojů.
-- Doporučený další krok: B4.
+IC-B je podle zadání dílčí etapa, ne schválené vydání, proto se žádná `<Version>` ani `CHANGELOG.md` nemění
+(AGENTS.md: verze se zvyšuje jen při schváleném vydání). Dotčené komponenty a doporučení pro budoucí vydání:
+
+| Komponenta | Nyní | Změna v IC-B | Doporučení při vydání |
+| --- | --- | --- | --- |
+| Prism (ImageConverter.Module) | 0.6.0 | Kolizní dialog, orchestrace, editor pipeline, data v2 (starší sestavení je nepřečte) | MINOR → 0.7.0 |
+| RadimHub.ImageProcessing | 0.1.1 | Plánování výstupů, `Ask`, rezervace, `ImageEditPipeline`, CSV sloupec „Úpravy“ | MINOR → 0.2.0 |
+| RadimHub.Profiles | 1.0.0 | Převod starších payloadů rodiny (přidaný kontrakt, stávající volání beze změny) | MINOR → 1.1.0 |
+| RadimHub.Backup | 1.1.0 | Obnova starších podporovaných verzí payloadu, formát zálohy beze změny | MINOR → 1.2.0 |
+| Shell, Synapse (ImageDownloading), ostatní moduly | – | Bez změny zdrojů | Beze změny |
+
+### 6.7 Sestavení a další krok
+
+- `artifacts/current`: Release win-x64, framework-dependent, ze zdrojů commitu `ce17136` (B3; po něm se měnila jen
+  dokumentace). Příkaz: `dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false
+  --artifacts-path artifacts/icb/build -p:RestoreLockedMode=true -p:DebugSymbols=false -p:DebugType=None
+  -p:CopyOutputSymbolsToPublishDirectory=false -o artifacts/icb/publish`, poté zkopírováno do `artifacts/current`.
+  Build bez chyb a varování, lock soubory beze změny; 235 souborů, stejná sada jako předchozí sestavení; SHA-256 všech
+  souborů v `artifacts/current` shodné s výstupem publikace; `ProductVersion` sestavení nese `+ce171364…`
+  (Shell 0.6.0, Prism 0.6.0, ImageProcessing 0.1.1, Profiles 1.0.0, Backup 1.1.0).
+- Sestavení se po publikaci nespouštělo: první start převede data Prismu uživatele na v2 (kap. 5, kopie v
+  `migration\`). Ruční ověření v aplikaci zůstává na uživateli / review.
+- Na jiném počítači je potřeba nové sestavení (Git `artifacts/` nepřenáší).
+- Doporučený další krok: nezávislé review IC-B; poté rozhodnutí o merge do `main` a o vydání verzí (6.6).

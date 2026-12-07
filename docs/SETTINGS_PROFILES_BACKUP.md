@@ -558,6 +558,11 @@ Schválený návrh (2. 12. 2026):
 - **Rozhodnutí uživatele.** (1) Profil obsahuje konverzi i výstup. (2) Centrální správa profilů Image Converteru se v produkci zapne už v SPB-07C, protože pracuje jen s místními daty. (3) Obnova se při běžící dávce nebo otevřeném rozšířeném nastavení odmítne s výzvou dokončit nebo zrušit práci. (4) Nová instalace bez starého souboru vytvoří profil „Výchozí“ s továrními hodnotami až při prvním uložení.
 - **Bloky.** C1 datová vrstva a migrace bez viditelné změny UI. C2 profily v modulu s vizuální kontrolou. C3 záloha, obnova, registrace v `HubComponents` a centrální správa profilů. Každý blok má vlastní cílené ověření, commit a push. Verze se nezvyšují a nedochází k merge do `main`.
 
+Doplnění IC-B (7. 12. 2026): payload profilu Prismu a `workspace.json` přešly jednosměrně na verzi 2 (řaditelné
+úpravy). `ProfileFamily` nese nejnižší podporovanou verzi a převod, `ProfileStore` převede starší knihovnu přes
+`WriteMigration` s kopií v `migration\`; adaptér zálohy Prismu obnoví i payload 1. Návrat ke staršímu sestavení
+není bezeztrátový, viz [PRISM_IC_B.md](PRISM_IC_B.md), kap. 5.
+
 Doplnění po review C1 (2. 12. 2026):
 
 - Migrační kopie a všechny další migrační zápisy respektují společnou bránu obnovy bez vnořeného získávání stejného zámku.

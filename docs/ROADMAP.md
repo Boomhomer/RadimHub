@@ -100,7 +100,7 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 | ID | Požadavek a zbývající rozsah | Stav |
 | --- | --- | --- |
 | RH-003 | Audit a reorganizace všech rozšířených nastavení | Audit hotov v IC-A; reorganizace IC-C |
-| RH-004 | Volitelná posloupnost obrazových operací; změna pořadí, vypnutí, individuální parametry; validace a finální kódování poslední | Rozpracováno v IC-B (B3): pevná kostra a řaditelné editační operace (Q3), profily v2 (Q4) |
+| RH-004 | Volitelná posloupnost obrazových operací; změna pořadí, vypnutí, individuální parametry; validace a finální kódování poslední | Implementováno v IC-B (B3, 7. 12. 2026), čeká na review: pevná kostra a řaditelné editační operace (Q3), profily v2 s jednosměrnou migrací (Q4) |
 | RH-005 | Nejdelší/nejkratší strana, šířka/výška, pevné rozměry, procenta, poměr stran a volba nezvětšovat | Částečně; nejdelší strana v XML UI přes Fit; IC-C |
 | RH-006 | Samostatné záložky Rozměry, Ořez, Automatický ořez; využít existující ořez bílých a průhledných okrajů | Rozšíření; IC-C |
 | RH-009 | Vlastní konverzní profily | Hotovo v RH-050 (pracovní profily Image Converteru 0.5.0) |
@@ -124,7 +124,7 @@ Pipeline nesmí obejít bezpečné dekódování, limity, ochranu originálů a 
 | Etapa | Obsah | Stav |
 | --- | --- | --- |
 | IC-A – Audit | Audit architektury a funkcí ([PRISM_AUDIT.md](PRISM_AUDIT.md)) | Hotovo 7. 12. 2026 |
-| IC-B – Stabilizace a pipeline | B1 stabilizace a výkon (F-01 až F-06); B2 orchestrace nezávislá na UI; B3 konfigurovatelná pipeline (RH-004) a profily v2 ([PRISM_IC_B.md](PRISM_IC_B.md)) | Rozpracováno |
+| IC-B – Stabilizace a pipeline | B1 stabilizace a výkon (F-01 až F-06); B2 orchestrace nezávislá na UI; B3 konfigurovatelná pipeline (RH-004) a profily v2 ([PRISM_IC_B.md](PRISM_IC_B.md)) | Implementováno 7. 12. 2026, čeká na nezávislé review |
 | IC-C – Geometrie a nastavení | RH-003, RH-005, RH-006, RH-028, RH-051 (filtry převzorkování ve společném enginu a v Prismu); oprava F-10; reorganizace rozšířených nastavení | Plán |
 | IC-D – Grafické operace a komprese | RH-026 s interní knihovnou grafických podkladů; RH-024 s nižší prioritou | Plán |
 | IC-E – Náhledy, názvy a správa souborů | RH-023, RH-025, RH-045, relevantní část RH-042, RH-070 a RH-073 až RH-076 (K-03 až K-07), aktualizace uživatelského návodu | Plán |

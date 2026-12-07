@@ -65,7 +65,12 @@ Options jsou neměnné records s validací celku: čtyři formáty; formátově
 specifické quality/compression/lossless; resize mode, width/height/percent,
 AllowUpscale (default false), Fill/Crop anchor (center), padding/background;
 WhiteBorderTrim (default off, threshold, safety padding); metadata policy;
-target sRGB. Žádné WinForms Color/Bitmap — barva jako vlastní RGBA value type.
+target sRGB. Od IC-B (B3) lze místo pevných voleb rozměrů a ořezu předat
+`ImageEditPipeline` – uspořádaný seznam typovaných kroků (`WhiteBorderTrimOperation`,
+`ResizeOperation`, stabilní ID, zapnutí, nejvýše 16), validovaný před konverzí,
+s kontrolou limitů po každém kroku; pevné volby pak musí být vypnuté. Příprava
+(dekódování, orientace, sRGB) a závěr (metadata, kódování, validace) zůstávají
+pevné. Viz [PRISM_IC_B.md](PRISM_IC_B.md), kap. 4. Žádné WinForms Color/Bitmap — barva jako vlastní RGBA value type.
 JPEG quality 1–100, PNG compression 0–9, WebP lossy/lossless; AVIF pouze lossy
 v nabídce první verze. Hodnoty quality se mezi formáty nesrovnávají.
 
