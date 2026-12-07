@@ -234,6 +234,9 @@ public static partial class StartupHook
             var fresh=(IModule)Activator.CreateInstance(_module.GetType())!;
             _module.Dispose();
             initialized.Remove("XmlFeedExplorer");
+            // RN-02.1: the host keeps open working contexts apart from initialized modules; a context still marked open
+            // is not initialized again, so the emulated restart clears it like a closed tab does.
+            Field<HashSet<string>>(host,"_open").Remove("XmlFeedExplorer");
             modules["XmlFeedExplorer"]=fresh;
             app.SetTheme(HubTheme.Dark);
             app.OpenModule("XmlFeedExplorer");
