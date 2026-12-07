@@ -107,6 +107,7 @@ obrazovky vyžadují ruční ověření; automatické testy tyto kombinace nesim
 
 ## Verze
 
-Schválená verze Shellu: **0.2.0**. Jde o výraznou změnu prostředí se zachovaným
-API a datovým formátem. Verze a CHANGELOG Shellu jsou finalizované po code review.
-Core a Contracts zůstávají 0.1.0, Rozcestník má verzi 1.11.0 a Image Converter 0.1.0.
+Redesign prostředí (`feature/shell-ui-ux`) vyšel jako Shell **0.2.0**; Core a Contracts tehdy zůstaly 0.1.0,
+Rozcestník měl 1.11.0 a Image Converter 0.1.0. RH-066 RadimNexus připravuje Shell **0.6.0** (identita RadimNexus,
+záložky, Command Center se čtyřmi režimy); aktuální verze všech komponent uvádí
+[nezávislé verzování](MODULE_VERSIONING.md) a jejich zdůvodnění [RadimNexus](RADIMNEXUS.md#verzování).

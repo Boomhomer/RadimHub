@@ -27,7 +27,7 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 | K | K-A, K-B | Kalendář (malá etapa): jmeniny, mosty, čísla týdnů, kopírování týdne a data slovy (K-A, RH-054 až RH-058); přesun, duplikace a vrácení úpravy poznámky (K-B, RH-059, RH-060) |
 | 1 | R-A až R-D | Rozcestník: audit a data; oblíbené/historie/řazení; akce a hromadná správa; artwork, dedikované ikony formátů (RH-053) a kvalifikace (3–4 bloky) |
 | 2 | SPB-A až SPB-D | Settings, Profiles & Backup: audit/úložiště, profily, globální export/obnova, integrace (6–8 předávacích bloků). Hotovo jako RH-050, v `main` od 5. 12. 2026 |
-| 2a | RN-01 až RN-04 | RadimNexus (RH-066): rebranding a placeholdery; header a navigace; domovská obrazovka; kvalifikace a sestavení. Probíhá na `feature/radimnexus`, RN-01, RN-02, RN-02.1, RN-03 a RN-03.1 hotovo |
+| 2a | RN-01 až RN-04 | RadimNexus (RH-066): rebranding a placeholdery; header a navigace; domovská obrazovka; kvalifikace a sestavení. Implementačně dokončené na `feature/radimnexus` (RN-01 až RN-04), připravené k vydání, čeká na nezávislé review a schválení |
 | 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
 | 4 | IC-A až IC-F | Image Converter: audit, pipeline, geometrie, komprese/grafika, náhledy/profily/názvy, duplicity (8–12 bloků) |
 | 5 | PDF-A až PDF-C | PDF prototyp, engine, UI a kvalifikace (5–7 bloků); prototyp lze zařadit dříve, nikoli současně druhým agentem |
@@ -187,7 +187,7 @@ Platí [AGENTS.md](../AGENTS.md); tato roadmapa jej nenahrazuje. Paralelní výv
 | RH-063 | AddressBook | Střední priorita, předběžně 6/10, integrace RH-050 |
 | RH-064 | Systémové zálohy RHA | Závisí na RH-049 a RH-050 |
 | RH-065 | Mastermind | Střední priorita, předběžně 8/10, integrace RH-050 |
-| RH-066 | RadimNexus | Probíhá na `feature/radimnexus`; RN-01, RN-02, RN-02.1, RN-03 a RN-03.1 (včetně Adaptive Workspace & Dashboard) implementovány 6. 12. 2026, RN-04 čeká na schválení |
+| RH-066 | RadimNexus | Implementačně dokončené a připravené k vydání na `feature/radimnexus` (RN-01 až RN-04, 6.–7. 12. 2026); čeká na nezávislé review a schválení, do `main` nesloučené |
 
 #### RH-063 – AddressBook
 
@@ -228,6 +228,8 @@ Etapa je schválená 6. 12. 2026 v blocích RN-01 (rebranding, grafické podklad
 **Stav RN-03 (6. 12. 2026):** domovská obrazovka Command Center má úvod, velké hodiny s českým datem, ISO týdnem a jmeninami z dat Calendaru, oddělovač, kompaktní karty modulů v až čtyřech sloupcích (stávající artworky, nové krátké popisy, verze z modulů, šipka) a pod nimi kompaktní sekci Připravujeme. Hodiny běží jen na viditelném Domů a reagují na půlnoc, změnu času či pásma a probuzení. Karta otevírá nebo aktivuje záložku stávající navigací RN-02.1. Přizpůsobení rozložení, RH-012, RH-017, RH-011 a živý obsah RH-061 zůstávají mimo.
 
 **Stav RN-03.1 (6. 12. 2026):** domovská obrazovka se přizpůsobuje skutečné ploše okna (okraje, písmo, karty a artworky podle logické šířky i výšky, ultrawide bez roztažení, P3-01 opraveno, plný název 17. 11.). Rozšířené zadání Adaptive Workspace & Dashboard přidalo čtyři režimy Domů volitelné v Nastavení (Classic Grid výchozí, Dashboard Workspace, Application Dock, Editorial Workspace) nad jednou sadou prvků, hodiny 80–110 px se svátkem vpravo dole a přehled se skutečnými daty (stav aplikace a úlohy ze snímku Shellu, nejbližší poznámky Calendaru bez otevření modulu, stav automatických záloh). Synapse a oblíbené odkazy Pathfinderu nemají bezpečné čtecí rozhraní a jsou vynechané. Volba je v nastavení i záloze Shellu (homeLayout). Čeká na vizuální převzetí uživatelem.
+
+**Stav RN-04 (7. 12. 2026):** Release Qualification opravila nálezy review přehledu (čtení po deaktivaci, počet dnešních poznámek, relativní data neaktuálních poznámek), zdokumentovala kompatibilitu `homeLayout` při návratu ke starší verzi a odstranila nestabilitu testu Pathfinderu (R2) v testové infrastruktuře. Verze: Shell 0.6.0, Core 0.3.0, Contracts 0.2.0, Integration 1.1.0, Backup 1.1.0, Restore 1.0.1, Pathfinder 1.15.0, Prism 0.6.0, Synapse 0.7.0, Calendar 0.4.0. Kompletní regrese prošla až na známá nesouvisející selhání, finální sestavení je v `artifacts/current`. RH-066 je implementačně dokončené a připravené k vydání; čeká na nezávislé review a schválení, merge do `main` a vydání neproběhly. Souhrn Synapse a oblíbené odkazy Pathfinderu v přehledu nejsou. [Kvalifikace](RADIMNEXUS.md#rn-04--release-qualification)
 
 ### Kandidáti na budoucí moduly
 

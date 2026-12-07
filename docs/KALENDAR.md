@@ -1,5 +1,7 @@
 # Modul Kalendář
 
+> **RH-066 RadimNexus:** v aplikaci se modul zobrazuje jako **Calendar** (verze 0.4.0, viz [CHANGELOG](../src/Modules/Kalendar/CHANGELOG.md)). ID `Kalendar`, datová složka, formát dat a zálohovací kontrakt se nemění. Domovská obrazovka čte nejbližší poznámky jen přes `CalendarTransfer.Read` a `CalendarQueries` bez otevření modulu ([přehled](RADIMNEXUS.md#přehled--zdroje-dat-a-pravidla-aktualizace)). Text níže je původní zadání a historie modulu.
+
 ## Stav předání
 
 **Etapa je dokončená a sloučená do `main` (merge `ea5a121`, 2. 12. 2026). Bloky 1–3 a zapojení do Shellu jsou otestované, závěrečné ověření proběhlo s výjimkou vyššího DPI v reálném okně. Uživatel 3. 12. 2026 schválil vydání Kalendáře 0.1.0. Navazující vylepšení řeší etapa [K-A](KALENDAR_KA.md).**

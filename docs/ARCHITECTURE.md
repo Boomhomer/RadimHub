@@ -92,7 +92,9 @@ nic nevytváří ani neuvolňuje. Volba je klíč `homeLayout` v nastavení Shel
 `HomeDashboardData`: stav a úlohy ze snímku, který `MainForm` už skládá pro stavovou lištu, poznámky čistým čtením
 `CalendarTransfer.Read` bez inicializace Calendaru a stav automatických záloh z `BackupScheduleStore`,
 `AutomaticBackups.LastSuccess` a události plánovače. Čte se mimo UI vlákno, jen na viditelném Domů a podle událostí,
-bez vlastního časovače. Hodiny čtou čas přes `TimeProvider` a jmeniny a ISO týden z čistých
+bez vlastního časovače. Navazující čtení se po deaktivaci Domů nespustí (RN-04 P2-01), běžící doběhne, po `Stop`
+se výsledek zahodí; neaktuální data přehled ukazuje s absolutními daty. Souhrn Synapse a oblíbené odkazy Pathfinderu
+přehled nečte, protože k nim není bezpečné rozhraní bez inicializace modulu. Hodiny čtou čas přes `TimeProvider` a jmeniny a ISO týden z čistých
 statických typů `CzechNameDays` a `IsoWeek` v `RadimHub.Modules.Kalendar.Data`; Shell na projekt Kalendáře odkazoval už
 dřív, hodiny modul neotevírají ani neinicializují a nespouštějí úlohy. Jejich WinForms timer běží jen na viditelné
 domovské obrazovce v neminimalizovaném okně a odběr `SystemEvents` (změna času a pásma, probuzení) končí se zrušením

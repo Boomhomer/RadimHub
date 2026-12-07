@@ -17,7 +17,7 @@ architektura, funkčnost a kompatibilita uživatelských dat.
 | RN-02.1 | Dynamické záložky otevřených modulů | Implementováno 6. 12. 2026 |
 | RN-03 | Modernizace domovské obrazovky včetně velkých aktuálních hodin a data (Command Center) | Implementováno 6. 12. 2026 |
 | RN-03.1 | Adaptive Workspace & Dashboard: čtyři režimy Domů, dashboard, hodiny vpravo dole, volba v Nastavení (rozšířené zadání; základ adaptivního rozložení `be4eb6c`) | Implementováno 6. 12. 2026, čeká na vizuální převzetí |
-| RN-04 | Release Qualification: nálezy review, R2, verzování, dokumentace, regrese a finální sestavení | Probíhá (schváleno 6. 12. 2026) |
+| RN-04 | Release Qualification: nálezy review, R2, verzování, dokumentace, regrese a finální sestavení | Implementováno 7. 12. 2026, čeká na nezávislé review a schválení vydání |
 
 Po dokončení RN-01 se práce zastaví a předloží se výsledky. Další blok se nezahajuje automaticky.
 
@@ -918,6 +918,112 @@ pro Editorial). Na velké ploše (`e > 0`) rostou položky i přehled se stupně
   `DrawToBitmap` (header a stavová lišta se tak dřív kreslily prázdné). Rozměry plochy uvádí `rn031-sizes.txt`.
 - Na 4K při 100 % zůstává písmo malé vůči ploše, stejně jako v základu; běžné 4K měřítko 150–200 % je ověřené.
 
+## RN-04 – Release Qualification
+
+Kvalifikace nad předávacím commitem `e9c3c1c`. Od něj do začátku RN-04 nevznikly žádné další změny (větev, origin
+i pracovní strom souhlasily); `origin/main` (`66cf0b1`) je předkem větve a zůstává beze změny.
+
+### Nálezy nezávislého review RN-03.1
+
+| Nález | Ověření proti kódu | Řešení | Soubory | Regresní testy |
+| --- | --- | --- | --- | --- |
+| P2-01 – čtení po deaktivaci | Potvrzeno: smyčky `RefreshCalendarAsync` a `RefreshBackupsAsync` kontrolovaly jen `_stopped` | Navazující čtení jen při `Active`. Běžící čtení smí doběhnout a publikovat; požadavek z doby skrytí obslouží obnova, kterou provádí každá aktivace (`HubHome.UpdateActivity`), a za běžícím čtením se nikdy nespustí paralelní. Po `Stop` se nic nepublikuje ani nevyvolá | `HomeDashboard.cs` | `UI RN-04 P2-01: a deactivated overview …` (řízené dokončování čtení: deaktivace s čekajícím požadavkem, návrat Domů, rychlé skrytí a zobrazení, nejvýš jedno čtení najednou, `Stop` během čtení), `UI RN-04 P2-01: closing the home …` (zavření okna během čtení). Test s původní podmínkou smyčky selže (ověřeno) |
+| P3-01 – počet dnešních poznámek | Potvrzeno: nadpis počítal jen z pěti zobrazených | `CalendarOverview.TodayCount` z celého výsledku `CalendarQueries.Upcoming` včetně vícedenních poznámek, před omezením; seznam pět položek a řádek „a N dalších“ zůstávají; skloňování 1 / 2–4 / 5+ | `HomeDashboard.cs` | `RN-04 P3-01/P3-02: Calendar headline …` (0, 1, 3, 5, 7), `UI RN-04 P3-01: today's count …` (0, 1 vícedenní, 3, 7 se dvěma dalšími a skončenou poznámkou) |
+| P3-02 – relativní data neaktuálních dat | Potvrzeno: „Dnes“ a „Zítra“ se odvozovaly od `Today` zachovaného snímku | Neaktuální snímek používá jen absolutní data (`ne 6. 12.`, `so 5. 12. – 8. 12.`) a nadpis „Poznámky načtené 6. 12.“; upozornění na neaktuálnost zůstává; úspěšné čtení vrátí relativní popisky | `HomeDashboard.cs` | `UI RN-04 P3-02: a failed read after midnight …` (FakeTime 23:59 → 0:00, selhání zdroje, obnova) |
+| C1 – kompatibilita při downgradu | Potvrzeno chování starších verzí, viz níže | Bez změny schématu a bez oslabení validace; zdokumentované omezení a bezpečný postup | dokumentace | stávající `RN-03.1: homeLayout in settings.json …`, `RN-03.1 Shell: the home layout travels in payload v1 …` |
+
+Při kontrole přehledu se navíc našla drobná chyba z RN-03.1: probíhající vícedenní poznámka měla popisek „do Zítra“
+nebo „do Dnes“. Nově končí datem jako v Calendaru („do 8. 12.“). Test `Settle` čeká i na čtení spuštěné ze stavu
+připraveno (`HomeDashboardData.Busy`), aby testy přehledu nezávisely na časování.
+
+### C1 – kompatibilita nastavení a záloh
+
+- **Aktualizace (starší data v nové verzi):** `settings.json` bez `homeLayout` i payload Shellu bez pole se čtou beze
+  změny jako Classic Grid. Známé ID se použije. Neznámé formálně platné ID (z novější verze) se zachová a zobrazí se
+  Classic Grid; uložení jiných hodnot ho nezahodí. Formálně neplatné ID se odmítne stejně jako jiné neplatné hodnoty
+  schématu 1 (zápis se zablokuje, data se nemění). Pokrývají to testy `LayoutSettingsFile` a `ShellComponentTests.HomeLayout`.
+- **Downgrade (nová data ve starší verzi):** Shell 0.5.0 a starší čtou `settings.json` s pevným seznamem klíčů
+  a payload Shellu s `UnmappedMemberHandling.Disallow` (ověřeno v kódu `main`). Soubor s `homeLayout` proto starší
+  verze načte jako neplatný: použije výchozí hodnoty, zobrazí upozornění a zablokuje zápis, takže soubor nepřepíše.
+  Obnovu nastavení Shellu ze zálohy s tímto polem odmítne už při přípravě. Ostatní data to neovlivní.
+- **Kdo je dotčen:** jen uživatel, který zvolil jiné rozložení než Classic Grid. Výchozí rozložení se nezapisuje, takže
+  soubor i záloha jsou bajtově ve formátu starší verze.
+- **Bezpečný postup před návratem ke starší verzi:** v Nastavení › Vzhled › Domovská obrazovka použít Classic Grid
+  (klíč zmizí), teprve potom spustit starší verzi; zálohu určenou pro starší verzi vytvořit až po přepnutí.
+- Změna schématu ani migrace nejsou potřeba; oslabení striktní validace by snížilo ochranu proti poškozeným datům.
+
+### Další rizika dashboardu
+
+| Oblast | Posouzení |
+| --- | --- |
+| Životní cyklus čtení | Čtení se spouští jen z `Refresh` (aktivní Domů) a z události plánovače (jen při `Active`); příznaky běhu se nastavují synchronně na UI vlákně, pokračování běží na něm. Opraveno P2-01 |
+| Invalidace a přepočet rozložení | `OnDataChanged` porovná výšku pro aktuální šířku; změna výšky vyvolá `HeightChanged` a přeskládání Domů, jinak jen překreslení a umístění odkazů. Ověřeno testy RN-03.1 (geometrie, dlouhý svátek) a RN-04 (sedm poznámek) |
+| Velikost a délka textu | Řádky se zalamují podle šířky sloupce, hodiny se zmenší jen do 80 px; testy geometrie bez překryvu a ořezu |
+| Očekávané chyby zdrojů | `IOException`, `UnauthorizedAccessException`, `InvalidDataException`, `JsonException`, `NotSupportedException`, `ArgumentException`, `SecurityException`, `UnknownSchemaException` → chyba nebo neaktuální data; jiné výjimky se neskrývají |
+| Pozdní výsledky | Po `Stop` (zavření Domů, ukončení) se zahodí; test zavření okna během čtení |
+| Zálohování a obnova | Čtení jsou bez zámku a nic nezapisují. Čtení během zápisu evidence záloh nebo obnovy může selhat; výsledkem je chyba nebo neaktuální data, ne zápis. Obnova probíhá v Nastavení, po návratu Domů se data načtou znovu |
+| Uvolnění prostředků | Přehled nemá časovač; odběr plánovače se odpojí v `Stop`, odběr dat v `Dispose`; písma se uvolňují. Test 100 přepnutí bez nárůstu GDI/USER |
+| Jediný model | Všechny režimy čtou jeden `HomeDashboardData`; přepnutí mezi režimy s přehledem nečte znovu |
+| Uložení a obnova layoutu | `MainForm.CaptureSettings` vždy přenese uložené ID; test restartu Shellu a zálohy Shellu |
+
+### R2 – nestabilní test Pathfinderu
+
+- **Příčina (testová infrastruktura, ne produkční kód):** WinForms vyvolá `Click` jen tehdy, když `WindowFromPoint`
+  v bodě uvolnění vrátí ovládací prvek. Testovací okno se vytvářelo s `TopMost = true` ještě před zobrazením. Na tomto
+  počítači (Windows 11, build 26300, testový proces na pozadí) zobrazené okno příznak `WS_EX_TOPMOST` nemělo (ověřeno
+  `GetWindowLong`), takže v bodě kliknutí leželo okno jiné aplikace. Při kontrole to bylo maximalizované okno Edge
+  (`Chrome_RenderWidgetHostHWND`). Kliknutí na tělo dlaždice proto nic neotevřelo, kdežto Kopírovat a Nabídka
+  (zpracované v `OnMouseUp`) fungovaly. Proto selhávala vždy první aserce („Tile: body click must open once“)
+  a selhání záviselo na tom, co bylo zrovna na obrazovce.
+- **Důkazy:** izolovaná reprodukce 40 z 40 běhů selhala s diagnostikou okna v bodě kliknutí; samostatný pokus mimo
+  testy potvrdil, že `SetWindowPos(HWND_TOPMOST)` po zobrazení příznak nastaví a bod pak patří testovacímu oknu.
+- **Oprava:** `TopMost` se nastaví až po zobrazení (WinForms tím volá `SetWindowPos`). Před kliknutím na tělo test
+  ověří předpoklad, že v bodě kliknutí je karta, a jinak selže se jménem třídy a procesu zakrývajícího okna místo
+  zavádějící aserce. Aserce, opakování ani čekání se neměnily. `ItemCard` se nemění.
+- **Ověření:** po opravě 40 z 40 izolovaných běhů prošlo za stejného zakrývajícího okna; výsledky celé sady `--ui`
+  v Testech RN-04.
+- **Zbývající riziko:** okno ve vyšší vrstvě Windows (například systémová oznámení nebo jiné okno TopMost v daném
+  bodě) může bod stále zakrýt; test pak selže s explicitní hláškou o prostředí. Stejný vzor (`TopMost` před zobrazením)
+  má `FluentComboBoxTests`; ten na `WindowFromPoint` nezávisí a ve sadě `--fluent-combo` prošel 2/2.
+
+### Dialogy, které musel odkliknout uživatel
+
+- **Projev:** během regrese RN-04 zůstal v sadě `--radimnexus` otevřený dialog „Testovací modul 2 – zavření se
+  nepodařilo dokončit“ (test `UI RN-02.1: a failed release removes the tab …`) a uživatel ho musel zavřít ručně.
+  Test přesto prošel, protože dialog našel; sada ale čekala 1 407 s a výsledek závisel na zásahu uživatele.
+- **Příčina (testová infrastruktura):** pomocník `Answer` v `RadimNexusTabsTests` posílal `WM_COMMAND` s ID
+  požadovaného tlačítka. MessageBox, který má jen OK, dává tomuto tlačítku na tomto systému ID 2 (`IDCANCEL`)
+  a po stisku vrací OK. Zpráva s ID 1 nepatřila žádnému prvku a dialog ji ignoroval. Ověřeno sondou: OK → ID 2,
+  OK/Zrušit → 1/2, Ano/Ne → 6/7. Dialogy s volbou proto fungovaly a selhávaly jen informační dialogy.
+- **Oprava:** pomocník najde skutečné tlačítko (`GetDlgItem`), pro OK bez Zrušit použije ID 2 (stejně jako už
+  `UpstreamUiRegressionTests` a průchody F2). Dialog bez očekávaného tlačítka zavře a test selže, místo aby čekal.
+  Aserce se neměnily, produkční kód se nemění.
+- **Ověření:** tři testy s dialogy RN-02.1 samostatně za 2,7 s bez zásahu; celé sady v Testech RN-04.
+
+### Průchody Synapse v publikovaném kandidátovi
+
+Průchody `tests/RadimHub.XmlFeedExplorer.F2` běží uvnitř publikovaného `RadimHub.Shell.exe` přes startup hook
+s izolovaným datovým kořenem (`RADIMHUB_ISOLATED_ROOT`); skutečná data uživatele se nepoužijí. Spouštěč vychází
+z `artifacts/spb-08/journeys.py`, ale při překročení limitu ukončí jen vlastní podproces (původní `taskkill /IM`
+by ukončil i spuštěnou aplikaci uživatele). Důkazy jsou v `artifacts/rn04/journeys/` (mimo Git).
+
+| Průchod | Výsledek | Rozbor |
+| --- | --- | --- |
+| F21, F4 + H2, F41, H21, H21L, H3, F5, F51, F61, F62, G1, G2, G3, G45, G4151, G62, H1, UX005, UX5B, V6A, V6B, V6C, V6C_FINAL | Prošlo | 22 průchodů napoprvé |
+| G31 | Prošlo po opravě průchodu | Emulace restartu modulu mazala jen `_initialized`; od RN-02.1 hostitel eviduje otevřené kontexty v `_open` a modul s otevřeným kontextem znovu neinicializuje. Otevření proto selhalo a dialog „Modul nelze otevřít“ držel průchod až do limitu 1 200 s. Průchod nyní maže i `_open` jako zavřená záložka (`5f7a458`). Produkční zavření záložky `_open` čistí (`ModuleHost.CloseAsync`) |
+| F2, F3, F31 | Selhává, zastaralé (RH-050 J4) | F3 a F31 končí stejně jako v SPB-08 („manual singleton selection“, „XML follows selected row“). F2 čeká na dialog „Politika feedu“, který `main` odstranil; dnes ho drží validační dialog „Semantic vyžaduje potvrzenou revizi mapování“. Sestavení SPB-08 (`main`) se zasekne na stejném dialogu. F31 jednou selhal na `CLIPBRD_E_CANT_OPEN` (schránku držel jiný proces); dvě opakování skončila na kroku J4 |
+| F6 | Selhává, nesouvisí s RH-066 | Otevření Prismu odmítne „Sdílené služby Prismu patří k jiné datové složce“: průchod podstrčí `ModuleHost` jinou datovou složku až po složení Shellu, služby Prismu zůstanou navázané na původní. Sestavení SPB-08 (`main`) nyní selže stejně („… Image Converteru …“). Složení služeb Prismu (`ShellComposition`) a jejich kontrola datové složky (`ConverterWorkspace`) jsou proti `main` beze změny; první otevření modulu v `ModuleHost.Open` se chová stejně. Podle AGENTS.md se dál nezkoumá |
+
+### Kontrola celého rozsahu RH-066
+
+| Oblast | Ověření |
+| --- | --- |
+| Branding | Zobrazované označení RadimNexus, logo obou motivů, ikona EXE, O aplikaci, názvy modulů, technická identita: `--radimnexus` (RN-01), `--branding`. Při kontrole textů se našla a opravila dvě hlášení nastavení Shellu se starým názvem (`ShellSettingsStore`). `RadimHub.XmlWorker.exe`, assembly, namespace, ID modulů a datová složka zůstávají |
+| Navigace a záložky | Domů, jedna záložka na modul, aktivace, zavírání a výběr sousední, přetažení, nabídky, přetečení, zkratky, ochrana konceptů a úloh, souběžné zavírání: `--radimnexus` (RN-02, RN-02.1) |
+| Domovská obrazovka | Čtyři režimy, okamžité použití, persistence a restart, zachování záložek, adaptivita, hodiny, česká data, neinteraktivní placeholdery, skutečná data přehledu: `--radimnexus` (RN-03, RN-03.1, RN-04), `--shell-ui`, `--settings-ui` |
+| Bezpečnost dat | Writer gates, Blocked, restore lifecycle, rollback, koncepty, faulted moduly a odmítnutí obnovy, shutdown, kompatibilita dat: `--settings-*`, `RadimHub.Restore.Tests`, `RadimHub.Backup.Tests`, `--settings-published` |
+| Kalendářní údaje | Úplný název 17. 11. „Den boje za svobodu a demokracii a Mezinárodní den studentstva“ v `CzechCalendar`; pokrytí: Calendar `DataTests`, `UiTests` (hlavička dne), `RN-03.1: clock shows the holiday …`, `UI RN-03.1: clock holds … long holiday name`. Jmeniny ani pohyblivé svátky se neměnily |
+
 ## Verzování
 
 Číslo verze se v RN-01 až RN-03.1 neměnilo; podle AGENTS.md se zvyšuje až při schváleném vydání. RN-04 (Release
@@ -1262,6 +1368,78 @@ neopakovala. Sady XML, Prism, Restore modulů a Pathfinderu změna nezasáhla. R
 **R2** v Pathfinderu (`RozcestnikCardTests.Clicks`) občas selže i bez změn (viz RN-01 až RN-03.1 základ); diff se
 Pathfinderu ani `ItemCard` netýká, podle zadání se neřeší.
 
+## Testy RN-04 – kompletní regrese (6.–7. 12. 2026, nově naměřené)
+
+Všechny výsledky jsou nově naměřené na finálním produkčním kódu (`f310bf0`, beze změny až do `cb18a3e`; další
+commity mění jen testy a dokumentaci). Release build solution: 0 chyb, 0 upozornění. Sady běžely postupně, bez
+souběžné zátěže; UI sady s fokusem a vstupem každá ve vlastním procesu. Ze starších etap se nepřebírá nic kromě
+výslovně uvedeného.
+
+**Cílené testy během RN-04**
+
+| Test | Výsledek |
+| --- | --- |
+| `RN-04 P3-01/P3-02: Calendar headline …` a čtyři UI testy RN-04 (P2-01 ×2, P3-01, P3-02) | 5/5; s vrácenou podmínkou smyčky P2-01 test selže (ověřená citlivost) |
+| R2 `RozcestnikCardTests` (`--ui --only "item card"`) | 40 z 40 izolovaných běhů 2/2 po opravě (před opravou 40 z 40 selhalo) |
+| Testy s dialogy RN-02.1 (`--radimnexus --only …`) | 3/3 za 2,7 s bez zásahu uživatele (před opravou čekaly na ruční zavření) |
+| `Versions` (výchozí sada) | Shell 0.6.0, Core 0.3.0, Contracts 0.2.0 |
+
+**`RadimHub.Tests`**
+
+| Sada | Výsledek | Sada | Výsledek |
+| --- | --- | --- | --- |
+| výchozí | 75/75 | `--radimnexus` | 47/47 |
+| `--radimnexus --screenshots` | 51/51 | `--ui` | 89/89 (včetně R2) |
+| `--shell-ui` | 13/13 | `--review-ui` | 6/6 |
+| `--branding` | 6/6 | `--module-design` | 9/9 |
+| `--image-redesign` | 18/18 | `--rozcestnik-theme` | 10/10 |
+| `--fluent-controls <dir>` | 3/3 | `--fluent-combo` | 2/2 |
+| `--fluent-tabs <dir>` | 1/1 | `--xml-feed-explorer-f1` | 5/5 |
+| `--settings-ui` | 5/5 | `--settings-backup-ui` | 1/1 |
+| `--settings-rozcestnik` | 14/14 | `--settings-rozcestnik-b31` | 5/5 |
+| `--rozcestnik-group-spacing` | 1/1 | `--module-layout-f11` | 4/4 |
+| `--preview-panel` | 1/1 | `--image-batch-layout` | 1/1 |
+| `--image-batch-ui` | 23/23 | `--image-batch-retry` | 5/5 |
+| `--image-workspace` | 28/28 | `--settings-imageconverter` | 34/34 |
+| `--settings-shell` | 7/7 | `--settings-integration` | 13/13 |
+| `--settings-composition` | 22/22 | `--settings-xml-lifecycle` | 12/12 |
+| `--settings-xml-export` | 12/12 | `--settings-xml-restore` | 62/62 |
+| `--settings-xml-catalog-apply` | 9/9 | `--settings-xml-catalog-rollback` | 8/8 |
+| `--settings-xml-file-rollback` | 12/12 | `--settings-xml-catalog-publish` | 6/6 |
+| `--settings-xml-workspace-apply` | 7/7 | `--settings-xml-live-validation` | 7/7 |
+| `--converter-workspace-release <dir>` | 1/1 | `--file-list <dir>` | 1/1 |
+
+**Ostatní testovací projekty**
+
+| Sada | Výsledek |
+| --- | --- |
+| `RadimHub.Backup.Tests`, `RadimHub.Profiles.Tests`, `RadimHub.Restore.Tests` | 13/13, 13/13, 33/33 |
+| `RadimHub.Kalendar.Tests` data, `--restore`, `--ui` | 44/44, 11/11, 40/40 |
+| `RadimHub.ImageProcessing.Tests` | 40/40 |
+| `RadimHub.ImageDownloading.Tests` | 8 kroků PASS, bez selhání |
+| `RadimHub.XmlProcessing.Tests` | 10 kroků PASS, bez selhání |
+| `RadimHub.ImageBatch.Tests` výchozí | 38/39 – jediné selhání C3 „Registrace DragDrop se nezdařila“ je známá vada harnessu (RH-050, nález 9: asynchronní `Main` bez `[STAThread]`, selhává i na `main`); ImageBatch diff nemění |
+| ImageBatch `--csv-safety`, `--d2`, `--d2d`, `--e1`, `--c4` | 12/12, 18/18, 8/8, 1/1, 21/21 |
+| `RadimHub.XmlFeeds.Tests` – 43 funkčních režimů (`check`, `b1`, `c1`, `d1`, `d42`, `d441`, `index`, `index-search`, `updates`, `update-recovery`, `e1`, `mapping`, `f4`, `f41`, `f5`, `f61`, `f62`, `g1`, `g11`, `g2`, `g21`, `g3-hardening`, `g31`, `g31h`, `g32`, `g33`, `g4`, `g41`, `g5`, `g51`, `g5-faults`, `h1-sources`, `h1-dimensions`, `h2`, `h3-index`, `h3-mapping`, `search-omissions`, `v6a`, `v6b-policy`, `v6b-worker`, `v6b-index`, `v6c`, `workflow-mapping`) | Všechny prošly. `d42` s `RADIMHUB_OLDER_BUILD` na sestavení katalogu v14 (`artifacts/spb-07d47/legacy-bin`) 16/16; bez této proměnné bere jako „starší sestavení“ `artifacts/current`, které už v15 zná, a krok OlderBuild proto selže. `d1` vypisuje SKIP rezervy 1 TiB (disk má víc volného místa), stejně jako v RH-050 |
+| `--settings-published` nad `artifacts/current` | 7/7 (replace, merge, restart-failure, startup-recovery, startup-blocked, nečitelný záznam automatických záloh, zkopírovaný kořen obnovy) |
+| UI průchody Synapse (`RadimHub.XmlFeedExplorer.F2`) v publikovaném kandidátovi | 23 z 27 prochází (G31 po opravě průchodu). F2, F3, F31 a F6 selhávají stejně i nad sestavením `main` (SPB-08), viz [Průchody Synapse v publikovaném kandidátovi](#průchody-synapse-v-publikovaném-kandidátovi) |
+
+**Neprovedené sady a důvod.** Benchmarky a měření (`rozcestnik-perf`, `--settings-xml-qualification`, XmlFeeds `bench`,
+`*-perf`, `*-bench`) se neopakovaly: algoritmy migrace, indexace, kopie a vyhledávání se od RH-050 nezměnily
+(XmlFeeds, XmlProcessing, XmlWorker a Storage jsou proti `main` beze změny), RH-066 mění jen UI Shellu, texty modulů
+a verze. Dětské režimy (`*-child`, `--hold-rozcestnik-lease`, `--cleanup-failure`) spouštějí rodičovské sady.
+`csv-excel-probe` vyžaduje Microsoft Excel a `image-final-captures` jen pořizuje snímky. Riziko: žádné nové, výkon
+dotčených částí se nemění.
+
+**Zdůvodnění rozsahu.** RH-066 mění Shell, Core, Contracts, Integration, Backup, Restore a zobrazované názvy všech
+modulů. Zadání RN-04 požaduje kompletní regresi před vydáním, proto proběhly všechny funkční a UI sady všech
+testovacích projektů včetně publikovaného sestavení.
+
+**Průběh a opravy spouštění.** První běh měl chybu ve spouštěči (jednoprvkové pole argumentů se nepředalo a funkce
+`Dir` kolidovala s aliasem PowerShellu), jeho výsledky se proto zahodily. Druhý běh ukázal dialog, který zavřel
+uživatel (viz [Dialogy, které musel odkliknout uživatel](#dialogy-které-musel-odkliknout-uživatel)); byl zastaven,
+pomocník opraven a celý běh zopakován. Výsledky výše pocházejí výhradně z běhů po opravě, bez zásahu uživatele.
+
 ## Vizuální důkazy
 
 Skutečné snímky otevřené aplikace (PrintWindow), [přehled](evidence/radimnexus/README.md).
@@ -1300,6 +1478,17 @@ RN-03.1 – Adaptive Workspace & Dashboard (snímky RN-03 výše jsou historick�
 ![Hodiny se svátkem 17. 11. – Dashboard Workspace](evidence/radimnexus/rn031-dashboard-workspace-home-holiday-17-11-dark.png)
 ![Calendar 17. 11. – světlý motiv](evidence/radimnexus/rn031-calendar-17-11-light.png)
 
+RN-04 – opravený přehled a verze vydání (skutečná okna 1920 × 1080, syntetická označená data;
+[přehled](evidence/radimnexus/README.md#rn-04--release-qualification)):
+
+![Přehled – počet dnešních poznámek, tmavý motiv](evidence/radimnexus/rn04-dashboard-today-count-dark.png)
+![Přehled – neaktuální data, světlý motiv](evidence/radimnexus/rn04-dashboard-stale-light.png)
+![Classic Grid s verzemi vydání, světlý motiv](evidence/radimnexus/rn04-classic-grid-versions-light.png)
+
+Fyzicky ověřeno: okna 1920 × 1080 a 2560 × 1440 při 96 DPI na testovacím monitoru 2560 × 1440. Simulovaně
+(`ScaleOverride`, složené ovládací prvky): měřítka 125–200 %, 3440 × 1440 a 3840 × 2160 (snímky RN-03.1).
+Neověřeno: fyzické monitory s vyšším DPI, přesun mezi monitory, vysoký kontrast, čtečka obrazovky.
+
 ## Známá omezení a technický dluh
 
 - Tmavé boční plochy symbolu mají na tmavém hlavním panelu Windows nízký kontrast. Jde o vlastnost dodaného návrhu,
@@ -1331,6 +1520,17 @@ RN-03.1 – Adaptive Workspace & Dashboard (snímky RN-03 výše jsou historick�
 - RN-03.1 (rozšířené): Classic Grid přehled nezobrazuje; v docku je popisek „Připravujeme“ jen nad první řadou.
 - RN-03.1 (rozšířené): data Calendaru a záloh ve snímcích jsou syntetická a viditelně označená; přehled se skutečnými
   daty uživatele ověří až ruční převzetí.
+- RN-04: starší sestavení (`main`, Shell 0.5.0) neznají pole `homeLayout`. Pokud ho `settings.json` obsahuje, načte
+  starší Shell výchozí nastavení, zobrazí varování a zápis nastavení zablokuje; obnovu zálohy Shellu s tímto polem
+  odmítne už při přípravě. Data se nepoškodí, ale před návratem ke starší verzi je třeba přepnout Domů na Classic
+  Grid (viz [C1](#c1--kompatibilita-nastavení-a-záloh)).
+- RN-04: přehled nezobrazuje souhrn Synapse ani oblíbené odkazy Pathfinderu; oba moduly nemají bezpečné čtecí
+  rozhraní a jejich integrace není součástí RH-066.
+- RN-04: test kliknutí na dlaždici Pathfinderu (R2) může stále selhat, pokud bod kliknutí zakryje okno ve vyšší vrstvě
+  Windows (systémové oznámení, jiné okno TopMost). Selhání pak jmenuje zakrývající okno a netýká se produkčního kódu.
+- RN-04: fyzický přesun mezi monitory s různým DPI, vysoký kontrast, skutečná čtečka obrazovky a dotykové ovládání
+  ověřené nejsou; měřítka a velikosti nad rozlišení testovacího monitoru jsou simulované (`ScaleOverride`, složené
+  ovládací prvky).
 - RN-02: stavy hover, pressed a fokus jsou ověřené kódem a testy, ve snímcích je zachycen klidový a aktivní stav.
 - RN-02: písmo headeru je v pixelech škálovaných podle DPI jako u ostatních `HubButton`; nastavení velikosti textu
   Windows (Usnadnění) se na něj nevztahuje.
@@ -1352,12 +1552,31 @@ RN-03.1 – Adaptive Workspace & Dashboard (snímky RN-03 výše jsou historick�
 
 ## Stav předání
 
-### Stav k 6. 12. 2026 – RN-04 Release Qualification (průběžně)
+### Stav k 7. 12. 2026 – RN-04 Release Qualification
 
-- **Hotovo:** nálezy review P2-01, P3-01 a P3-02 opravené v `HomeDashboard.cs` s deterministickými testy
-  (`RadimNexusReleaseTests`), navíc oprava popisku „do Zítra“ u probíhající vícedenní poznámky.
-- **Rozpracováno:** R2, C1, verzování, dokumentace, kompletní regrese a finální sestavení.
-- **Sestavení:** `artifacts/current` je stále z `fbe739d` (RN-03.1); nové sestavení vznikne po dokončení RN-04.
+- **Výsledek:** RH-066 je implementačně dokončené a připravené k vydání. Čeká na nezávislé review a schválení
+  vydání. Není vydané ani sloučené do `main`; finální tag a GitHub Release nevznikly.
+- **Hotovo:** nálezy review P2-01, P3-01, P3-02 opravené s deterministickými testy; C1 rozebrané a zdokumentované
+  bez změny schématu; další rizika dashboardu prověřená; R2 opravené v testové infrastruktuře (`ItemCard` beze
+  změny); kontrola celého rozsahu RH-066 včetně dvou hlášení se starým názvem; verze a CHANGELOG (Shell 0.6.0 a dalších
+  devět komponent, viz Verzování); dokumentace; kompletní regrese; snímky `rn04-*`; finální sestavení.
+- **Opravy testů při regresi:** pomocník `Answer` pro MessageBox jen s OK (`3e006f8`), průchod G31 po RN-02.1
+  (`5f7a458`). Produkční kód se po `f310bf0` neměnil.
+- **Testy:** viz [Testy RN-04](#testy-rn-04--kompletní-regrese-67-12-2026-nově-naměřené). Známá nesouvisející
+  selhání: ImageBatch C3 (RH-050 nález 9), průchody F2, F3, F31 (J4) a F6 (stejně na `main`).
+- **Sestavení:** `artifacts/current` je Release win-x64 framework-dependent z `cb18a3e` (produkční kód totožný
+  s `f310bf0`; další commity mění jen testy a dokumentaci). `RadimHub.Shell.exe` 0.6.0+cb18a3e, 235 souborů,
+  113 MiB, bez symbolů, stejný seznam souborů jako předchozí sestavení. SHA-256: `RadimHub.Shell.exe`
+  `ac74bba1…ec7a2e`, `RadimHub.Shell.dll` `67199ffc…0e76ad`, `XmlWorker/RadimHub.XmlWorker.exe` `3e3105d8…dcf922`.
+  `--settings-published` 7/7. Git `artifacts/` nepřenáší; na jiném počítači je potřeba nové sestavení stejným
+  příkazem: `dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false -p:RestoreLockedMode=true
+  -p:DebugSymbols=false -p:DebugType=None -p:CopyOutputSymbolsToPublishDirectory=false -o artifacts/current`.
+- **Neověřeno:** fyzické monitory s vyšším DPI a přesun mezi nimi, vysoký kontrast, čtečka obrazovky, dotyk; skutečná
+  data uživatele v přehledu (snímky mají syntetická data); návrat ke starší verzi s nastaveným jiným režimem Domů než
+  Classic Grid je bezpečný, ale vyžaduje ruční krok (C1).
+- **Doporučený další krok:** nezávislé review větve `feature/radimnexus` proti `main` a ruční převzetí sestavení
+  `artifacts/current/RadimHub.Shell.exe`; po schválení merge do `main`, tag a vydání podle rozhodnutí uživatele.
+  RH-068 a další požadavky se nezahajují.
 
 ### Stav k 6. 12. 2026 – RN-03.1 Adaptive Workspace & Dashboard
 
