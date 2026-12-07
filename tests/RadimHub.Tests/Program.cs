@@ -108,6 +108,12 @@ internal static class Program
             int index = Array.IndexOf(args, "--screenshots");
             ImageRedesignTests.Register(Run, index >= 0 ? args[index + 1] : null);
         }
+        else if (args.Contains("--prism-conversion"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            PrismConversionTests.Register(Run);
+        }
         else if (args.Contains("--image-batch-retry"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

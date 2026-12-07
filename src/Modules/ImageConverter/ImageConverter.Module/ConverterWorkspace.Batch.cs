@@ -69,10 +69,7 @@ internal sealed partial class ConverterWorkspace
         if (sources.IsEmpty) { SetStatus(retry ? "Vyberte chybné položky k opakování. Neurčitou publikaci je nutné nejprve ručně ověřit." : "Seznam neobsahuje platné připravené obrázky."); return; }
         if (_items.Any(s => _outcomes.TryGetValue(s.Path, out var row) && row.Result.Error?.Code == ImageErrorCode.PublicationUncertain))
         { SetStatus("Dávka obsahuje neurčitou publikaci. Nejprve ručně ověřte soubory; tato položka se automaticky ani tlačítkem retry neopakuje."); return; }
-        // Profile v1 stores the interactive choice "ask before overwriting" as Overwrite. A profile never authorizes an
-        // unattended overwrite (IC-B Q1, F-03), so the manual batch asks through the conflict dialog instead.
         var settings = Settings with { ValidateBeforeProcessing = true };
-        if (settings.CollisionPolicy == BatchCollisionPolicy.Overwrite) settings = settings with { CollisionPolicy = BatchCollisionPolicy.Ask };
         if (_validation.ValidateOptions(settings.Conversion) is { } invalid) { SetStatus(Describe(invalid)); return; }
         if (settings.UsesOutputDirectory && !ValidOutputDirectory(settings.OutputDirectory))
         { SetStatus("Nejprve vyberte výstupní složku s úplnou cestou."); return; }
@@ -89,9 +86,16 @@ internal sealed partial class ConverterWorkspace
                     rootMap = null;
                 }
             }
-            var request = new ImageBatchRequest(sources.Select(i => new ImageBatchInput(i.Path) { ImportRoot = i.Root }), settings, _items.Select(i => i.Path)) { RootMap = rootMap };
+            // IC-B B2: the manual batch is an interactive conversion of the shared orchestration. Profile v1 stores "ask before
+            // replacing" as Overwrite; the service turns it into Ask, so a profile never authorizes an unattended replacement.
+            var conversion = new PrismConversionRequest(sources.Select(i => new ImageBatchInput(i.Path) { ImportRoot = i.Root }).ToImmutableArray(), settings)
+            {
+                Interaction = PrismConversionInteraction.Interactive, ProtectedSources = _items.Select(i => i.Path).ToImmutableArray(), RootMap = rootMap
+            };
             Control owner = (Control?)FindForm() ?? this;
-            _batchWork = _batches.Start(request, new ConflictResolver(this, owner));
+            var session = _conversions.Start(conversion, new ConflictResolver(this, owner));
+            var request = session.BatchRequest;
+            _batchWork = new(session.Id, session.Completion);
             LastBatchRequest = request; _runningSources = sources; _runningPaths = sources.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
             _runningSettings = request.Settings; _cancelRequested = false; _lastProgress = null;
             _retryRootMaps = retry ? sources.ToDictionary(s => s.Path, s => _outcomes[s.Path].RootMap, StringComparer.Ordinal) : new(StringComparer.Ordinal);

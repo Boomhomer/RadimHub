@@ -112,10 +112,23 @@ Výsledky měření jsou v kapitole 6.
 
 ### 2.3 Orchestrace (B2)
 
-UI-nezávislá vrstva v sestavení Prismu: převod profilu na `ImageBatchSettings`, sestavení požadavku, kolizní režim
-(interaktivní s řešitelem / neinteraktivní s výchozím přečíslováním a přepisem jen po explicitní autorizaci), spuštění
-přes `ImageBatchTaskService`, rušení, opakování chyb a evidence výsledků. Služba patří k `ImageConverterServices`
-(úroveň Shellu), takže ji lze použít bez otevřené záložky. Žádná závislost enginu na Prism UI.
+`PrismConversionService` v sestavení Prismu je jedno společné rozhraní pro ruční konverzi, budoucí automatizaci
+(RH-041 sledované složky, RH-071 tray) i integraci jiných modulů (InfoCenter, RH-039 jako konzument výsledků):
+
+- `PrismConversionRequest` – vstupy, `ImageBatchSettings` (např. ze `SettingsFromProfile(id)`), režim
+  `Interactive` / `Unattended`, `AuthorizeOverwrite`, další chráněné originály, mapa kořenů a popisek. Žádný stav UI.
+- `EffectivePolicy` – interaktivně: uložené „dotázat se“ (`Overwrite` v profilu) → `Ask`; neinteraktivně: `Skip`
+  zůstává, `Overwrite` jen s `AuthorizeOverwrite`, jinak vždy `Number`. Profil sám nikdy neautorizuje neinteraktivní
+  přepis.
+- `Start(request, resolver)` – spouští dávku jako jednu operaci TaskService přes `ImageBatchTaskService`;
+  `PrismConversionSession` nese ID, přesný požadavek enginu, průběh, rušení a výsledek. Interaktivní konverze bez
+  řešitele je odmítnuta.
+- `RetryRequest(session, result, paths)` – opakování vybraných chyb se stejným nastavením a režimem; všechny vstupy
+  původní dávky zůstávají chráněné, mapa kořenů se přebírá. Neurčitá publikace se neopakuje.
+- Modul vystavuje službu jako `ImageConverterModule.Conversions`; přežije zavření záložky stejně jako dávky. Pracovní
+  plocha Prismu spouští ruční dávku přes tuto službu a dodává jen řešitele kolizí (dialog). Engine nemá závislost na UI.
+  Dávku spuštěnou službou bez obrazovky otevřená plocha zaznamená (zamkne úpravy) přes `ActivityChanged`.
+- Neobsahuje sledované složky, tray ani trvalou historii; výsledky drží `ImageBatchResult` dané relace.
 
 ### 2.4 Pipeline (B3)
 
@@ -127,7 +140,7 @@ Viz kapitola 4 (doplňuje se s blokem B3).
 | --- | --- | --- |
 | B0 | Dokument etapy, roadmapa, rozhodnutí v auditu, úklid Q9 | Dokončeno |
 | B1 | F-01 až F-06 včetně měření F-05 | Dokončeno |
-| B2 | Orchestrace nezávislá na UI, programové spuštění | Plán |
+| B2 | Orchestrace nezávislá na UI, programové spuštění | Dokončeno |
 | B3 | Model operací ve sdíleném enginu, editor, profily v2, migrace, zálohy | Plán |
 | B4 | Závěrečné ověření, dokumentace, sestavení `artifacts/current` | Plán |
 
@@ -141,7 +154,7 @@ Doplní se v bloku B3.
 
 ## 6. Stav předání
 
-**Aktualizováno: B1 (7. 12. 2026).**
+**Aktualizováno: B2 (7. 12. 2026).**
 
 ### 6.1 Dokončeno
 
@@ -162,10 +175,13 @@ Doplní se v bloku B3.
   událost služby (oprava regrese zachycené testem D1, viz 2.2 a 6.3).
 - B1 F-05: měření a optimalizace (kap. 2.2a), výsledky v 6.4.
 - B1 F-06: náhledy mimo historii TaskService jako interní sledovaná práce pracovní plochy.
+- B2: `PrismConversionService` (kap. 2.3) – programové spuštění konverze z profilu bez obrazovky Prismu,
+  neinteraktivní režim s přečíslováním / přeskočením a přepisem jen po explicitní autorizaci, interaktivní režim
+  s řešitelem, opakování chyb. Ruční dávka Prismu běží přes tuto službu.
 
 ### 6.2 Rozpracováno a zbývá
 
-- Rozpracováno: nic. Zbývá B2, B3, B4.
+- Rozpracováno: nic. Zbývá B3, B4.
 - Formát profilů ani `workspace.json` se v B1 nemění (žádná migrace).
 
 ### 6.3 Testy B1 (nově naměřené 7. 12. 2026)
@@ -183,6 +199,17 @@ Doplní se v bloku B3.
   plochu) odhalil regresi F-04: plocha cizí dávku nezaznamenala, protože časovač neběžel. Opraveno událostí
   `ActivityChanged` (kap. 2.2). Po opravě nově: `--image-workspace` 28/28, `--image-batch-ui` 25/25 (bez snímků),
   `ImageBatch --icb` 11/11, ImageDownloading `--checks-only` 6/6.
+
+### 6.3a Testy B2 (nově naměřené 7. 12. 2026)
+
+- `RadimHub.Tests --prism-conversion` (nová sada: neinteraktivní konverze z profilu bez obrazovky a bez otevřeného
+  okna, přečíslování / přeskočení, přepis jen s autorizací a nikdy originálu, interaktivní režim s řešitelem,
+  opakování chyb): **4/4 PASS** (první běh 3/4 – test porovnával cestu se znakem „/“ s cestou z enginu; opraveno
+  normalizací cesty v testu).
+- Regrese ruční dávky, která nově běží přes službu: `--image-batch-ui` 25/25, `--image-workspace` 28/28,
+  `--image-batch-retry` 5/5. První běh `--image-batch-retry` 4/5: test „D2d UI same-name roots and selected retry
+  Skip“ přepisoval vybraný soubor ve chvíli, kdy ho náhled krátce četl (sdílení jen pro čtení) – souběh v testu,
+  ne v produktu (v B1 test prošel). Test nyní kopii při obsazeném souboru opakuje jako uživatel; poté 5/5.
 
 ### 6.4 Měření importu F-05
 
@@ -216,4 +243,4 @@ neoslabují) a inspekce nových souborů. Další zrychlení (F-09/K-09) zůstá
 
 - `artifacts/current` zatím odpovídá stavu před IC-B; nové sestavení se dělá v B4. Pro navázání na jiném počítači
   stačí build ze zdrojů.
-- Doporučený další krok: B2.
+- Doporučený další krok: B3.

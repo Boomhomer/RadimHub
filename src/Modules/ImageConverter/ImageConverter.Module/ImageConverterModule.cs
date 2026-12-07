@@ -8,6 +8,7 @@ public sealed class ImageConverterModule : IModule, IModuleWorkspaceClose
     private HubTheme _theme;
     private bool _disposed;
     private ImageBatchTaskService? _batches;
+    private PrismConversionService? _conversions;
     private Task? _shutdown;
     private bool _restoreFrozen;
     private readonly Func<IDisposable>? _enterWriter;
@@ -22,6 +23,8 @@ public sealed class ImageConverterModule : IModule, IModuleWorkspaceClose
     public ImageConverterModule(ImageConverterServices services) => _services = services ?? throw new ArgumentNullException(nameof(services));
 
     public ImageBatchTaskService Batches => _batches ?? throw new InvalidOperationException("Modul není inicializován.");
+    /// <summary>UI-independent conversions over the module's batch service (IC-B B2); usable while the tab is closed.</summary>
+    public PrismConversionService Conversions => _conversions ?? throw new InvalidOperationException("Modul není inicializován.");
     public ModuleInfo Info { get; } = new("ImageConverter", "Prism", "Konverze a úpravy obrázků.", "▧",
         ComponentVersion.Of(typeof(ImageConverterModule)), ModuleApi.Version);
     public UserControl Screen => _screen ?? throw new InvalidOperationException("Modul není inicializován.");
@@ -31,7 +34,9 @@ public sealed class ImageConverterModule : IModule, IModuleWorkspaceClose
         if (_screen is not null) return;
         // The batch service belongs to the module and survives a closed tab; only the workspace is created again.
         _batches ??= new(context.Tasks, context.Lifetime);
-        _screen = new(context, _batches, _services ?? new ImageConverterServices(context.DataDirectory, _enterWriter));
+        var services = _services ?? new ImageConverterServices(context.DataDirectory, _enterWriter);
+        _conversions ??= new(_batches, services);
+        _screen = new(context, _batches, services);
         _screen.ApplyTheme(_theme);
         if (_restoreFrozen) _screen.TryFreezeForRestore(save: false);
     }

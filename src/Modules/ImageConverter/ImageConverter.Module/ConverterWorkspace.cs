@@ -10,6 +10,7 @@ internal sealed partial class ConverterWorkspace : UserControl
 {
     private readonly WorkspaceJobs _jobs;
     private readonly ImageBatchTaskService _batches;
+    private readonly PrismConversionService _conversions;
     private readonly ImageSourceCatalog _catalog = new();
     private readonly List<ImageSourceItem> _items = [];
     private List<ImageSourceItem> _visible = [];
@@ -81,6 +82,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         _savedState = CurrentState(Settings);
         _batches = batches;
         _batches.ActivityChanged += BatchActivity;
+        _conversions = new(batches, services);
         _jobs = new(context.Tasks, context.Lifetime);
         Name = "ImageConverterWorkspace"; Dock = DockStyle.Fill; AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96, 96); Font = _bodyFont;

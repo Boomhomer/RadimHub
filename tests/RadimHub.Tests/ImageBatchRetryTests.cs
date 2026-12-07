@@ -19,6 +19,15 @@ internal static class ImageBatchRetryTests
     private static T Find<T>(Control root, string name) where T : Control => root.Controls.Find(name, true).OfType<T>().Single();
     private static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
     private static void Finish(Session s) { Pump(() => !s.View.BatchRunning, 60); Pump(() => s.Tasks.IsQuiescent); }
+    /// <summary>The selected file may be open for a moment by its preview (read without write sharing); a user repeats the copy.</summary>
+    private static void CopyWhenFree(string source, string target)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try { File.Copy(source, target, true); return; }
+            catch (IOException) when (attempt < 50) { Application.DoEvents(); Thread.Sleep(100); }
+        }
+    }
     private static void Retry(BatchCollisionPolicy policy, bool removeFirst, bool commonFailure)
     {
         using var s = new Session(); string a = Path.Combine(s.Root, "first", "photos", "same.png"), b = Path.Combine(s.Root, "second", "photos", "same.png");
@@ -40,7 +49,7 @@ internal static class ImageBatchRetryTests
             Check(s.View.Outcomes[b].Result.State == BatchItemState.Failed && ReferenceEquals(map, s.View.Outcomes[b].RootMap));
             Find<CheckBox>(s.View, "PreserveTree").Checked = true;
         }
-        File.Copy(s.B, b, true); string repairedB = Hash(b); s.View.StartBatch(retry: true); Finish(s);
+        CopyWhenFree(s.B, b); string repairedB = Hash(b); s.View.StartBatch(retry: true); Finish(s);
         var request = s.View.LastBatchRequest!; var result = s.View.Outcomes[b].Result;
         Check(request.Inputs.Single().Path == b && ReferenceEquals(request.RootMap, map) && ReferenceEquals(s.View.Outcomes[b].RootMap, map));
         Check(result.State == BatchItemState.Completed && result.RequestedOutputPath == expectedB && result.Image!.OutputPath == expectedB);
