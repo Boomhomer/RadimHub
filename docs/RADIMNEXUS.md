@@ -1,7 +1,7 @@
 # RH-066 – RadimNexus
 
 Pracovní větev `feature/radimnexus`, založená z `origin/main` `66cf0b1` (RH-050 uzavřená, RH-067 evidována jako kandidát).
-Commit a push této větve jsou pro etapu schválené. Merge do `main` schválený není.
+Commit a push této větve jsou pro etapu schválené. Merge do `main` schválil uživatel 7. 12. 2026 po RN-05.
 
 ## Schválené zadání (6. 12. 2026)
 
@@ -1097,12 +1097,15 @@ nadále při všech čtyřech DPI.
 
 ### Vizuální kontrola
 
-Snímky v `artifacts/rn05/after/` (mimo Git), stav před změnou v `artifacts/rn05/before/`:
+Snímky byly pořízené do `artifacts/rn05/` (mimo Git) a po kontrole na žádost uživatele smazané spolu s návrhy
+v `artifacts/pathfinder-logo/`. Znovu je vytvoří `RadimHub.Tests --module-design --screenshots <složka>`,
+`--converter-workspace-release <složka>` a `RadimHub.Kalendar.Tests --ui --screenshots <složka>`, náhled rámců ICO
+třetí argument nástroje `pathfinder`. Kontrolované snímky:
 - Pathfinder: `artwork-workspace-dark|light.png`, `module-cards-*.png`, `artwork-hero-*.png`, `artwork-background-*.png`;
 - Calendar: `kalendar/block3/overview-*.png`, `narrow-*.png`;
 - Prism: `prism/Dark|Light.png`;
 - Synapse: `backdrop-synapse-dark|light.png`;
-- náhledy kresby a rámců ICO: `artifacts/pathfinder-logo/app-artwork.png`, `icon-frames.png`.
+- náhledy kresby a rámců ICO (`app-artwork.png`, `icon-frames.png`).
 
 Ověřeno: motiv je v obou motivech v pravém dolním rohu, ořízne se okrajem a nezasahuje do karet, řádků, textů ani
 „Přehled změn“. V úzkém okně Calendaru (784 × 521) se nezobrazí. Ikona je čitelná od 16 px. Měřítka 100–200 %
@@ -1136,7 +1139,8 @@ proto MINOR.
 | Image Converter → Prism | 0.5.0 | 0.6.0 | Zobrazovaný název a popis, zavírání záložky s uložením konceptu nebo odmítnutím (MINOR) |
 | XML Feed Explorer → Synapse | 0.6.0 | 0.7.0 | Zobrazovaný název a popis, zavírání záložky s ukončením instance (MINOR); katalog v15 beze změny |
 | Kalendář → Calendar | 0.3.0 | 0.4.0 | Zobrazovaný název a popis, zavírání záložky s uložením rozepsané poznámky (MINOR), úplný název svátku 17. 11. |
-| Controls, Storage, Profiles, ImageProcessing, XmlFeeds, XmlProcessing, XmlWorker | beze změny | beze změny | Kód se proti `main` nezměnil |
+| RadimHub.Controls | 0.1.1 | 0.2.0 | Nová veřejná komponenta `WorkspaceBackdrop` (RN-05, schváleno uživatelem 7. 12. 2026) (MINOR) |
+| Storage, Profiles, ImageProcessing, XmlFeeds, XmlProcessing, XmlWorker | beze změny | beze změny | Kód se proti `main` nezměnil |
 
 Verze se mění jen ve vlastnosti `<Version>` projektů; AssemblyVersion, FileVersion a InformationalVersion (s commitem)
 odvozuje SDK, karty modulů a O aplikaci je čtou přes `ComponentVersion`. Každá vydávaná komponenta má záznam
@@ -1652,13 +1656,15 @@ Neověřeno: fyzické monitory s vyšším DPI, přesun mezi monitory, vysoký k
 - **Testy:** viz [Testy RN-05](#testy-rn-05-7-12-2026-nově-naměřené), 124/124 v devíti cílených sadách.
 - **Verze:** RN-05 je součástí nevydaného RadimNexus. Záznamy jsou doplněné do stávajících nevydaných verzí
   (Pathfinder 1.15.0, Prism 0.6.0, Synapse 0.7.0, Calendar 0.4.0, Shell 0.6.0). `RadimHub.Controls` získal veřejnou
-  komponentu; na `main` má 0.1.0, větev 0.1.1. Návrh: 0.2.0 se záznamem v CHANGELOG. Čeká na schválení uživatele,
-  zatím se nemění.
+  komponentu `WorkspaceBackdrop`; uživatel schválil verzi 0.2.0 (0.1.1 → 0.2.0, záznam v CHANGELOG).
 - **Sestavení:** `artifacts/current` je Release win-x64 framework-dependent z pracovního stavu RN-05 (235 souborů),
   publikované stejným příkazem jako u RN-04. Na jiném počítači je potřeba nové sestavení.
 - **Neověřeno:** fyzický monitor s vyšším DPI, vysoký kontrast, čtečka obrazovky.
-- **Doporučený další krok:** ruční převzetí `artifacts/current/RadimHub.Shell.exe`, rozhodnutí o verzi Controls,
-  pak review a merge RadimNexus do `main`.
+- **Main:** uživatel 7. 12. 2026 schválil commit a push do `main`; RadimNexus včetně RN-05 je sloučený do `main`.
+  Tag a GitHub Release nevznikly.
+- **Úklid:** návrhy `artifacts/pathfinder-logo/`, snímky `artifacts/rn05/` a dočasný náhledový program smazány
+  se souhlasem uživatele.
+- **Doporučený další krok:** ruční převzetí `artifacts/current/RadimHub.Shell.exe`; o tagu a vydání rozhodne uživatel.
 
 ### Stav k 7. 12. 2026 – RN-04 Release Qualification
 
