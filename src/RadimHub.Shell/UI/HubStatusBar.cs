@@ -8,6 +8,8 @@ public sealed class HubStatusBar : UserControl
     public Label StateLabel { get; } = new() { Text = "Připraveno", AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label _task = new() { AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label _count = new() { AutoEllipsis = true, TextAlign = ContentAlignment.MiddleRight };
+    // RN-06: name and version of the active module; empty on Home and in Settings.
+    private readonly Label _module = new() { Name = "StatusModule", AutoEllipsis = true, TextAlign = ContentAlignment.MiddleRight, UseMnemonic = false };
     private readonly HubIconButton _detailsButton = new(HubIcon.Details, "Úplné podrobnosti stavu a úloh") { Name = "StatusDetails", Chrome = true };
     private readonly ToolTip _tips = new() { AutoPopDelay = 30000 };
     private ShellPalette _palette = ShellPalette.For(HubTheme.Dark);
@@ -16,7 +18,7 @@ public sealed class HubStatusBar : UserControl
     public HubStatusBar()
     {
         Dock = DockStyle.Fill; DoubleBuffered = true; TabStop = false;
-        Controls.AddRange([StateLabel, _task, _count, _detailsButton]);
+        Controls.AddRange([StateLabel, _task, _module, _count, _detailsButton]);
         _detailsButton.Click += (_, _) => ShowDetails();
         _tips.SetToolTip(_detailsButton, "Zobrazit úplné znění stavu a chyb");
     }
@@ -31,6 +33,17 @@ public sealed class HubStatusBar : UserControl
         StateLabel.ForeColor = warning ? _palette.Error : _palette.Text;
         PerformLayout(); Invalidate();
     }
+    /// <summary>Shows the active module's name and version, or nothing when no module is active.</summary>
+    public void SetModule(ModuleInfo? module)
+    {
+        string text = module is null ? "" : $"{module.Name} · v{module.Version}";
+        if (_module.Text == text) return;
+        _module.Text = text;
+        _module.AccessibleName = module is null ? "" : $"Aktivní modul {module.Name}, verze {module.Version}";
+        _tips.SetToolTip(_module, module is null ? "" : $"{module.Name} – verze {module.Version}");
+        PerformLayout(); Invalidate();
+    }
+    internal string ModuleText => _module.Text;
     public void ApplyPalette(ShellPalette palette)
     {
         _palette = palette; BackColor = palette.Chrome;
@@ -45,9 +58,15 @@ public sealed class HubStatusBar : UserControl
         int Px(int n) => (int)Math.Round(n * s);
         _detailsButton.SetBounds(Width - Px(46), (Height - Px(28)) / 2, Px(28), Px(28));
         _count.SetBounds(Width - Px(192), 1, Px(130), Height - 1);
+        // The module takes its text width (at most 260 px) left of the task count; the task text gives way first.
+        int module = _module.Text.Length == 0 ? 0 : Math.Min(Px(260), TextRenderer.MeasureText(_module.Text, _module.Font).Width + Px(8));
+        module = Math.Min(module, Math.Max(0, _count.Left - Px(38) - Px(140)));
+        _module.Visible = module > 0;
+        _module.SetBounds(_count.Left - Px(16) - module, 1, module, Height - 1);
+        int right = module > 0 ? _module.Left - Px(4) : _count.Left;
         bool expanded = string.IsNullOrEmpty(_task.Text);
-        StateLabel.SetBounds(Px(38), 1, Math.Max(0, expanded ? _count.Left - Px(58) : Px(118)), Height - 1);
-        _task.SetBounds(StateLabel.Right + Px(20), 1, Math.Max(0, _count.Left - StateLabel.Right - Px(40)), Height - 1);
+        StateLabel.SetBounds(Px(38), 1, Math.Max(0, expanded ? right - Px(58) : Px(118)), Height - 1);
+        _task.SetBounds(StateLabel.Right + Px(20), 1, Math.Max(0, right - StateLabel.Right - Px(40)), Height - 1);
     }
     protected override void OnPaint(PaintEventArgs e)
     {

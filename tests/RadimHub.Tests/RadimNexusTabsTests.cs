@@ -39,6 +39,7 @@ internal static partial class RadimNexusTests
         run("UI RN-02.1: a failed release removes the tab, reports it and refuses reopening", TabsCloseFault);
         run("UI RN-02.1: Ctrl+W is offered only for the active tab's close button", TabsCloseHints);
         run("UI RN-02.1: overflow menu closes a hidden tab by middle click or Delete without activating it", TabsOverflowClose);
+        run("UI RN-06: the active module's name and version are in the status bar, not in the header", TabsStatusVersion);
         if (screenshots is not null) run("UI RN-02.1: capture tabs, menu, drag and compact layout in both themes", () => TabsScreenshots(screenshots));
     }
 
@@ -258,6 +259,36 @@ internal static partial class RadimNexusTests
         Check(t.Form.ActiveModuleId == active && fakes.Single(fake => fake.Info.Id == second).Closed == 1,
             "Delete in the overflow menu did not close the hidden tab alone");
         CheckHeader(t.Header, "after closing hidden tabs");
+    });
+
+    private static void TabsStatusVersion() => WithTabs(t =>
+    {
+        HubStatusBar status = Descendants(t.Form).OfType<HubStatusBar>().Single();
+        string Expected(string id) { ModuleInfo info = t.Host.Available.Single(m => m.Id == id); return $"{info.Name} · v{info.Version}"; }
+        void Header(string when) => Check(!Descendants(t.Header).Any(c => c.Visible && c is Label label && label.Text.Contains('v') &&
+            t.Host.Available.Any(m => label.Text.Contains(m.Version))) && Descendants(t.Header).All(c => c.Name != "HeaderVersion"),
+            "The header shows a module version " + when);
+        Check(status.ModuleText == "", "Home shows a module version at start");
+        Header("on Home");
+        t.Card("Rozcestnik");
+        Check(status.ModuleText == Expected("Rozcestnik"), "Status bar lacks Pathfinder: " + status.ModuleText);
+        Header("with Pathfinder");
+        t.Card("Kalendar");
+        Check(status.ModuleText == Expected("Kalendar"), "Status bar lacks Calendar");
+        t.Tab("Rozcestnik").PerformClick(); UiEvents();
+        Check(status.ModuleText == Expected("Rozcestnik"), "Switching tabs did not update the status bar");
+        Check(t.Key(Keys.Control | Keys.Tab) && status.ModuleText == Expected("Kalendar"), "Ctrl+Tab did not update the status bar");
+        t.Header.HomeButton.PerformClick(); UiEvents();
+        Check(status.ModuleText == "", "Home shows the version of a module");
+        t.Tab("Kalendar").PerformClick(); UiEvents();
+        t.Header.SettingsButton.PerformClick(); UiEvents();
+        Check(status.ModuleText == "", "Settings show the version of a module");
+        Check(t.Key(Keys.Escape) && status.ModuleText == Expected("Kalendar"), "Leaving Settings did not restore the module");
+        Check(t.Close("Kalendar") && t.Form.ActiveModuleId == "Rozcestnik" && status.ModuleText == Expected("Rozcestnik"),
+            "Closing the active tab did not show the next module");
+        Check(t.Close("Rozcestnik") && status.ModuleText == "", "Closing the last tab left a module version");
+        // The RadimNexus version itself stays in About.
+        Check(AboutDialog.VersionDetails([.. t.Host.Available]).Contains(BrandingAssets.ProductName), "About lost the application version");
     });
 
     // ---- fixtures ---------------------------------------------------------------------------

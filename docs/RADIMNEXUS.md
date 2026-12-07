@@ -18,7 +18,8 @@ architektura, funkčnost a kompatibilita uživatelských dat.
 | RN-03 | Modernizace domovské obrazovky včetně velkých aktuálních hodin a data (Command Center) | Implementováno 6. 12. 2026 |
 | RN-03.1 | Adaptive Workspace & Dashboard: čtyři režimy Domů, dashboard, hodiny vpravo dole, volba v Nastavení (rozšířené zadání; základ adaptivního rozložení `be4eb6c`) | Implementováno 6. 12. 2026, čeká na vizuální převzetí |
 | RN-04 | Release Qualification: nálezy review, R2, verzování, dokumentace, regrese a finální sestavení | Implementováno 7. 12. 2026, čeká na nezávislé review a schválení vydání |
-| RN-05 | Kompas Pathfinderu a jednotné pozadí pracovních ploch modulů | Hotovo 7. 12. 2026, čeká na review |
+| RN-05 | Kompas Pathfinderu a jednotné pozadí pracovních ploch modulů | Hotovo 7. 12. 2026, v `main` (`0ee7cda`) |
+| RN-06 | Final Closure: verze aktivního modulu ve stavové liště, závěrečné review, roadmapa ADX, kvalifikace a merge | Hotovo 7. 12. 2026, RH-066 uzavřeno |
 
 Po dokončení RN-01 se práce zastaví a předloží se výsledky. Další blok se nezahajuje automaticky.
 
@@ -1120,6 +1121,85 @@ pokrývá automatické vykreslení kresby (`ArtworkRegression` Modes, `Dpi`).
 - Název UI testu „the network has a separate area…“ v `ModuleDesignTests` zůstal z původní sítě; testuje oddělení
   kresby od textu a platí i pro kompas.
 
+## RN-06 – Final Closure (7. 12. 2026)
+
+### Schválené zadání
+
+Uživatel 7. 12. 2026 zadal uzavření RH-066 a aktualizaci plánu dalšího vývoje:
+
+- **Poslední funkční úprava:** odstranit samostatnou verzi aktivního modulu z horní lišty vedle záložek a zobrazit
+  ji ve stavové liště. Název a verze odpovídají aktivnímu modulu a mění se s přepnutím záložek; na Domů se verze
+  modulu nezobrazuje; verze RadimNexusu zůstává dostupná; dynamické záložky beze změny; do horní navigace nic
+  nepřibývá; vzhled stavové lišty zůstává konzistentní.
+- **Závěrečné review celého rozsahu RH-066:** životní cyklus modulů a záložek, bezpečné zavírání, rozpracovaná práce,
+  nastavení, profily, zálohování a obnova, Domů a čtyři layouty, dashboard a jeho poskytovatelé, hodiny a kalendářové
+  údaje, grafické prostředky, DPI, resize a motivy, regrese modulů, konzistence rebrandingu, kompatibilita dat,
+  ukončení aplikace a chybové stavy. Opravit relevantní problémy, neprovádět nesouvisející refaktoring, odlišit
+  dřívější chyby od regresí RH-066; zásadní problémy zdokumentovat a nemergovat.
+- **Roadmapa:** nová kapitola RH-072 Adaptive Desktop Experience (ADX) s etapami ADX-00 až ADX-09, pod ní RH-061
+  Live Module Cards a RH-069 InfoCenter; samostatná kapitola RH-071 System Tray Integration; rozšíření RH-041
+  o automatickou konverzi ve sledovaných složkách Prismu; provázání RH-011, RH-012, RH-014, RH-015, RH-017, RH-039,
+  RH-040, RH-067, RH-068; kandidáti (Keyboard Shortcuts Manager, Multi-Monitor Workspace) a zamítnuté návrhy;
+  podrobná specifikace [ADAPTIVE_DESKTOP_EXPERIENCE.md](ADAPTIVE_DESKTOP_EXPERIENCE.md). ADX, InfoCenter, Theme
+  Studio, System Tray Integration ani sledované složky se neimplementují.
+- **Kvalifikace, commit, push a merge `feature/radimnexus` do `main`** jsou schválené (fast-forward preferován), finální
+  publikace z `main` do `artifacts/current`; bez force push, bez tagu a GitHub Release, pracovní větev se nemaže.
+
+### Implementace
+
+- `HubHeader`: štítek `HeaderVersion` odstraněn; v horní liště zůstává jen titulek Nastavení. Přístupný název
+  headeru dál uvádí aktivní modul a jeho verzi (bez vizuálního prvku).
+- `HubStatusBar.SetModule(ModuleInfo?)`: štítek `StatusModule` „Název · vX.Y.Z“ vpravo před počtem běžících úloh,
+  šířka podle textu (nejvýše 260 px při 96 DPI), při nedostatku místa ustupuje nejdřív text úlohy. Barvy přebírá
+  z palety stavové lišty jako ostatní štítky.
+- `MainForm`: `ShowHome` a vstup do Nastavení údaj vyprázdní, `OpenModule` ho nastaví. Přepnutí záložkou, klávesovou
+  zkratkou, kartou, návratem z Nastavení i aktivace sousední záložky po zavření vedou přes tyto cesty.
+
+### Závěrečné review RH-066
+
+Prošlo kód s nejvyšším rizikem a navázalo na review a regresi RN-04, která pokryla celý rozsah:
+
+| Oblast | Zjištění |
+| --- | --- |
+| Hodiny (`HubClock`) | Časovač běží jen na viditelném Domů v neminimalizovaném okně; `SystemEvents` se odhlašují při zničení handle i `Dispose`; fonty se uvolňují. Bez nálezu |
+| Dashboard (`HomeDashboardData`) | Čtení mimo UI vlákno, po `Stop` a deaktivaci se výsledky nezveřejní ani nespustí další čtení (P2-01 z RN-04); `BackupsChanged` přichází z plánovače na UI vlákně. Bez nálezu |
+| Domovská obrazovka a karty | Vlastněné fonty štítků se při změně měřítka i `Dispose` uvolňují; měřicí `Graphics` jsou statické na dobu procesu (záměrně). Bez nálezu |
+| Záložky, zavírání a ukončení | Kód beze změny od RN-04 kromě přepínání údaje ve stavové liště; testy záložek RN-02.1, RN-04 a nový RN-06 prošly (jedno časově nestabilní selhání RN-02.1 viz Testy) |
+| `WorkspaceBackdrop` (RN-05) | Odhlášení událostí v `Dispose`, přepočet při změně DPI a motivu, vysoký kontrast a posuvník kresbu vypnou. Bez nálezu |
+| Rebranding | Uživatelské texty Shellu uvádějí RadimNexus; „RadimHub“ zůstává jen v technických identifikátorech (resource, datový kořen), jak RH-066 stanoví |
+| Kompatibilita dat | Schémata, datové cesty a kontrakty záloh se v RN-05 a RN-06 nezměnily; `homeLayout` dle RN-04 (C1) |
+
+Nebyl nalezen blokující ani relevantní neblokující problém, opravy nebyly potřeba. Pozorování bez opravy: neočekávaná
+výjimka čtení mimo vyjmenované typy by nechala sekci přehledu ve stavu Načítám (nikdy nepozorováno; čtení zachytávají
+I/O, oprávnění, formát i schéma).
+
+### Testy RN-06 (7. 12. 2026, nově naměřené)
+
+| Sada | Výsledek | Poznámka |
+| --- | --- | --- |
+| `--radimnexus` | 46/48 | včetně nového `UI RN-06: the active module's name and version are in the status bar, not in the header` |
+| `--shell-ui` | 13/13 | |
+| `--settings-ui` | 5/5 | |
+| Release build `RadimHub.slnx` | bez chyb | `-p:RestoreLockedMode=true` |
+
+Známá nesouvisející selhání:
+
+- `UI RN-02.1: … drag can be cancelled` („Click after a cancelled drag did not activate“) selhalo jen v plné sadě;
+  samostatně dvakrát prošlo. Jde o časově citlivý test simulace myši, RN-06 kód tažení záložek nemění.
+- `UI RN-03.1: home grows with the area …` („Grid leaves the area unused at Dark 4 100 % 2544×1271“) selhává stabilně
+  kvůli prostředí: test předpokládá obrazovku 2560 × 1440, tento počítač má dva monitory 1920 × 1080 a Windows omezí
+  výšku okna na `MaxWindowTrackSize` 1100 px. Test pracuje jen s `HubHome`, který RN-05 ani RN-06 nezměnily
+  (diff `365d7c4..HEAD` se ho nedotýká). Na obrazovce 2560 × 1440 prošel v RN-03.1 a RN-04.
+
+Rozsah: změněné jsou header, stavová lišta a navigace `MainForm`; proto celá sada RadimNexus (záložky, Domů, layouty,
+dashboard, zavírání), Shell UI a Nastavení. Moduly, data, úložiště a zálohy se nezměnily, jejich sady se neopakovaly;
+platí výsledky RN-04 a RN-05.
+
+### Vizuální kontrola
+
+`rn021-*` snímky sady záložek v obou motivech (`artifacts/rn06/shots`, mimo Git): stavová lišta ukazuje vpravo
+„Prism · v0.6.0“ před počtem úloh, horní lišta verzi nemá, kompaktní šířka záložek je beze změny.
+
 ## Verzování
 
 Číslo verze se v RN-01 až RN-03.1 neměnilo; podle AGENTS.md se zvyšuje až při schváleném vydání. RN-04 (Release
@@ -1648,6 +1728,22 @@ Neověřeno: fyzické monitory s vyšším DPI, přesun mezi monitory, vysoký k
   ani kontextovou nabídku položky přetečení nemají.
 
 ## Stav předání
+
+### Stav k 7. 12. 2026 – RN-06 Final Closure
+
+- **Hotovo:** verze aktivního modulu přesunutá z horní lišty do stavové lišty (`HubStatusBar.SetModule`, test
+  `UI RN-06`), závěrečné review RH-066 bez blokujícího nálezu, roadmapa (RH-072 ADX s etapami ADX-00 až ADX-09,
+  RH-071 System Tray Integration, rozšíření RH-041, RH-069 InfoCenter, kandidáti a zamítnuté návrhy) a specifikace
+  [ADAPTIVE_DESKTOP_EXPERIENCE.md](ADAPTIVE_DESKTOP_EXPERIENCE.md). RH-066 je uzavřené.
+- **Neimplementováno (záměrně):** ADX, InfoCenter, Theme Studio, System Tray Integration ani automatická konverze
+  ve sledovaných složkách Prismu; jsou jen v plánu.
+- **Testy:** viz [Testy RN-06](#testy-rn-06-7-12-2026-nově-naměřené). Dvě známá nesouvisející selhání (RN-02.1
+  časově nestabilní, RN-03.1 závislé na rozlišení obrazovky testovacího počítače).
+- **Verze:** RN-06 je součástí nevydané Shell 0.6.0 (záznam v CHANGELOG); nová verze nevzniká, roadmapa verzi nemění.
+- **Sestavení a main:** merge `feature/radimnexus` do `main` fast-forwardem a publikace `artifacts/current` z `main`
+  jsou schválené; Git `artifacts/` nepřenáší, na jiném počítači je potřeba nové sestavení. Tag a GitHub Release nevznikly.
+- **Neověřeno:** fyzický monitor s vyšším DPI, vysoký kontrast, čtečka obrazovky; test RN-03.1 na obrazovce 2560 × 1440.
+- **Doporučený další krok:** ruční převzetí sestavení; další práce podle roadmapy (ADX-00 až po schválení zadání).
 
 ### Stav k 7. 12. 2026 – RN-05 Kompas Pathfinderu a pozadí pracovních ploch
 

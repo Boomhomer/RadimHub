@@ -28,7 +28,6 @@ public sealed class HubHeader : UserControl
     private readonly List<HubTab> _tabs = [];
     private readonly Dictionary<string, ModuleInfo> _info = new(StringComparer.Ordinal);
     private readonly Label _context = new() { Name = "HeaderContext", AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, TabStop = false };
-    private readonly Label _version = new() { Name = "HeaderVersion", AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, TabStop = false };
     private readonly Panel _dropMarker = new() { Name = "TabDropMarker", Visible = false, TabStop = false };
     private readonly ContextMenuStrip _tabMenu = new() { Name = "TabMenu", ShowImageMargin = false };
     private readonly ToolStripMenuItem _closeItem = new("Zavřít záložku") { Name = "TabMenuClose" };
@@ -53,9 +52,9 @@ public sealed class HubHeader : UserControl
     public HubHeader()
     {
         Dock = DockStyle.Fill; DoubleBuffered = true; TabStop = false;
-        Controls.AddRange([HomeButton, OverflowButton, _context, _version, TasksButton, SettingsButton, AboutButton, _dropMarker]);
+        Controls.AddRange([HomeButton, OverflowButton, _context, TasksButton, SettingsButton, AboutButton, _dropMarker]);
         _context.Font = _contextFont;
-        _context.Visible = _version.Visible = false;
+        _context.Visible = false;
         AccessibleName = BrandingAssets.ProductName;
         HomeButton.Selected = true; HomeButton.AccessibleDescription = "Aktivní, vždy první záložka";
         _tips.SetToolTip(HomeButton, "Domů – výběr modulů (Ctrl+1)");
@@ -113,8 +112,6 @@ public sealed class HubHeader : UserControl
         HomeButton.AccessibleDescription = module is null ? "Aktivní, vždy první záložka" : "Vždy první záložka";
         foreach (HubTab tab in _tabs) Select(tab, tab.ModuleId == module?.Id);
         SettingsButton.Selected = false;
-        _version.Text = module is null ? "" : "v" + module.Version;
-        _tips.SetToolTip(_version, module is null ? "" : $"{module.Name} – verze {module.Version}");
         AccessibleName = module is null ? BrandingAssets.ProductName : module.Name + ", verze " + module.Version;
         PerformLayout(); Invalidate();
     }
@@ -255,7 +252,7 @@ public sealed class HubHeader : UserControl
         foreach (HubButton button in Controls.OfType<HubButton>()) { button.BackColor = BackColor; button.Palette = palette; }
         foreach (HubTab tab in _tabs) tab.Indicator = ModuleVisualProfile.For(tab.ModuleId).Ink(palette);
         HomeButton.Indicator = palette.AccentLight;
-        _context.ForeColor = palette.Text; _version.ForeColor = palette.Muted;
+        _context.ForeColor = palette.Text;
         foreach (Label label in Controls.OfType<Label>()) label.BackColor = BackColor;
         _dropMarker.BackColor = palette.AccentLight;
         HubMenuRenderer.Apply(_tabMenu, palette);
@@ -350,12 +347,10 @@ public sealed class HubHeader : UserControl
         }
         int navigationRight = x - gap;
 
-        // Context text (settings title or module version) follows the navigation while it fits.
-        Label context = _inSettings ? _context : _version;
-        Label other = _inSettings ? _version : _context;
-        other.Visible = false;
+        // The settings title follows the navigation while it fits. The active module's version is in the status bar (RN-06).
+        Label context = _context;
         int textLeft = navigationRight + Px(14);
-        int textWidth = context.Text.Length == 0 ? 0 : TextRenderer.MeasureText(context.Text, context.Font).Width + Px(4);
+        int textWidth = !_inSettings || context.Text.Length == 0 ? 0 : TextRenderer.MeasureText(context.Text, context.Font).Width + Px(4);
         int space = actionsLeft - Px(16) - textLeft;
         bool show = textWidth > 0 && space >= Math.Min(textWidth, Px(48));
         if (show) context.SetBounds(textLeft, 0, Math.Min(textWidth, space), Height - 1); // keep the bottom border visible

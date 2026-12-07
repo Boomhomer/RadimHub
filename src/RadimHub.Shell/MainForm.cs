@@ -99,7 +99,7 @@ public sealed class MainForm : Form
         if (_closing || _shutdownRequested) return;
         if (_settings?.Visible == true && !LeaveSettings()) return;
         foreach (Control control in _workspace.Controls) control.Visible = false;
-        _home.Visible = true; _home.BringToFront(); _host.Home(); _header.ShowModule(null);
+        _home.Visible = true; _home.BringToFront(); _host.Home(); _header.ShowModule(null); _statusBar.SetModule(null);
         MinimumSize = new Size(840, 600);
     }
     public void OpenModule(string id)
@@ -117,6 +117,7 @@ public sealed class MainForm : Form
                 Math.Max(600, screen.MinimumSize.Height + Height - _workspace.ClientSize.Height));
             ModuleInfo info = _host.Available.Single(module => module.Id == id);
             _header.ShowModule(info);
+            _statusBar.SetModule(info);
         }
         catch (Exception exception)
         { MessageBox.Show(this, exception.Message, "Modul nelze otevřít", MessageBoxButtons.OK, MessageBoxIcon.Error); }
@@ -172,6 +173,7 @@ public sealed class MainForm : Form
         foreach (Control control in _workspace.Controls)
             if (control != _settings) control.Visible = false;
         _header.ShowSettings();
+        _statusBar.SetModule(null);
         _settings.FocusNavigation();
     }
 
