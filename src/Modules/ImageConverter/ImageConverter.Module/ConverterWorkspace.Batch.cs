@@ -69,7 +69,10 @@ internal sealed partial class ConverterWorkspace
         if (sources.IsEmpty) { SetStatus(retry ? "Vyberte chybné položky k opakování. Neurčitou publikaci je nutné nejprve ručně ověřit." : "Seznam neobsahuje platné připravené obrázky."); return; }
         if (_items.Any(s => _outcomes.TryGetValue(s.Path, out var row) && row.Result.Error?.Code == ImageErrorCode.PublicationUncertain))
         { SetStatus("Dávka obsahuje neurčitou publikaci. Nejprve ručně ověřte soubory; tato položka se automaticky ani tlačítkem retry neopakuje."); return; }
+        // Profile v1 stores the interactive choice "ask before overwriting" as Overwrite. A profile never authorizes an
+        // unattended overwrite (IC-B Q1, F-03), so the manual batch asks through the conflict dialog instead.
         var settings = Settings with { ValidateBeforeProcessing = true };
+        if (settings.CollisionPolicy == BatchCollisionPolicy.Overwrite) settings = settings with { CollisionPolicy = BatchCollisionPolicy.Ask };
         if (_validation.ValidateOptions(settings.Conversion) is { } invalid) { SetStatus(Describe(invalid)); return; }
         if (settings.UsesOutputDirectory && !ValidOutputDirectory(settings.OutputDirectory))
         { SetStatus("Nejprve vyberte výstupní složku s úplnou cestou."); return; }
@@ -87,10 +90,8 @@ internal sealed partial class ConverterWorkspace
                 }
             }
             var request = new ImageBatchRequest(sources.Select(i => new ImageBatchInput(i.Path) { ImportRoot = i.Root }), settings, _items.Select(i => i.Path)) { RootMap = rootMap };
-            bool? applyToRemaining = null;
             Control owner = (Control?)FindForm() ?? this;
-            _batchWork = _batches.Start(request, (path, token) =>
-                owner.InvokeAsync(() => applyToRemaining ?? ConfirmOverwrite(owner, path, token, ref applyToRemaining), token));
+            _batchWork = _batches.Start(request, new ConflictResolver(this, owner));
             LastBatchRequest = request; _runningSources = sources; _runningPaths = sources.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
             _runningSettings = request.Settings; _cancelRequested = false; _lastProgress = null;
             _retryRootMaps = retry ? sources.ToDictionary(s => s.Path, s => _outcomes[s.Path].RootMap, StringComparer.Ordinal) : new(StringComparer.Ordinal);
@@ -102,68 +103,6 @@ internal sealed partial class ConverterWorkspace
         { SetStatus("Dávku nelze spustit: " + e.Message); }
     }
 
-    private bool ConfirmOverwrite(Control owner, string path, CancellationToken token, ref bool? applyToRemaining)
-    {
-        token.ThrowIfCancellationRequested();
-        var colors = ThemeColors.For(_dark ? HubTheme.Dark : HubTheme.Light);
-        using var dialog = new Form
-        {
-            Name = "ConfirmOutputOverwrite", Text = "Výstupní soubor už existuje",
-            ShowInTaskbar = false, StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false,
-            FormBorderStyle = FormBorderStyle.FixedDialog, AutoScaleDimensions = new(96, 96), AutoScaleMode = AutoScaleMode.Dpi,
-            ClientSize = new(540, 208), Padding = new(16), Font = Font, BackColor = BackColor, ForeColor = colors.Text
-        };
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
-        layout.RowStyles.Add(new(SizeType.AutoSize));
-        layout.RowStyles.Add(new(SizeType.Percent, 100));
-        layout.RowStyles.Add(new(SizeType.AutoSize));
-        layout.RowStyles.Add(new(SizeType.AutoSize));
-        var question = new Label { Text = "Chcete přepsat tento soubor?", AutoSize = true, Margin = new(0, 0, 0, 8) };
-        var target = new FluentTextBox
-        {
-            Name = "OverwriteTarget", AccessibleName = "Cesta k existujícímu souboru", Text = path, Dock = DockStyle.Fill,
-            Margin = new(0, 0, 0, 8), ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical,
-            BackColor = ControlTokens.For(_dark).Panel, ForeColor = colors.Text
-        };
-        var remaining = new FluentCheckBox
-        {
-            Name = "ApplyOverwriteToRemaining", Text = "Použít pro další shody v této dávce", AutoSize = true,
-            Margin = new(0, 0, 0, 8)
-        };
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
-        var replace = MakeButton("ReplaceOutput", "Přepsat");
-        replace.DialogResult = DialogResult.Yes;
-        var skip = MakeButton("SkipOutput", "Přeskočit", primary: true);
-        skip.DialogResult = DialogResult.No;
-        skip.ForeColor = SystemInformation.HighContrast ? SystemColors.ControlText : _dark ? Color.Black : Color.White;
-        var cancel = MakeButton("CancelOverwriteBatch", "Zrušit dávku");
-        cancel.Click += (_, _) => { CancelBatch(); dialog.DialogResult = DialogResult.Cancel; };
-        buttons.Controls.AddRange([replace, skip, cancel]);
-        layout.Controls.Add(question, 0, 0);
-        layout.Controls.Add(target, 0, 1);
-        layout.Controls.Add(remaining, 0, 2);
-        layout.Controls.Add(buttons, 0, 3);
-        dialog.Controls.Add(layout);
-        dialog.AcceptButton = skip;
-        dialog.CancelButton = skip;
-        dialog.ActiveControl = skip;
-        var accent = ModuleIdentity.For("ImageConverter").AccentFor(_dark);
-        foreach (IAccentControl control in new IAccentControl[] { remaining, target, replace, skip, cancel })
-            control.Accent = accent;
-
-        var ui = SynchronizationContext.Current!;
-        using var registration = token.Register(() => ui.Post(_ =>
-        {
-            if (!dialog.IsDisposed) dialog.DialogResult = DialogResult.Cancel;
-        }, null));
-        token.ThrowIfCancellationRequested();
-        var answer = dialog.ShowDialog(owner);
-        token.ThrowIfCancellationRequested();
-        bool confirmed = answer == DialogResult.Yes;
-        if (remaining.Checked && answer is DialogResult.Yes or DialogResult.No)
-            applyToRemaining = confirmed;
-        return confirmed;
-    }
     internal static bool CanRetry(ImageBatchItemResult result) => result.State == BatchItemState.Failed && result.Error?.Code != ImageErrorCode.PublicationUncertain;
     internal void CancelBatch()
     {
@@ -234,6 +173,7 @@ internal sealed partial class ConverterWorkspace
             _progressForm = new(CancelBatch); ThemeBatchDialogs(_dark ? HubTheme.Dark : HubTheme.Light);
         }
         _progressForm.UpdateProgress(_lastProgress ?? new(0, 0, 0, 0) { Checking = true }, _batchStatus.Text, _batchWork is not null, _cancelRequested);
+        Kick();
         if (!_progressForm.Visible) _progressForm.Show(FindForm());
         _progressForm.Activate();
     }
@@ -338,6 +278,7 @@ internal sealed partial class ConverterWorkspace
                 else { var start = new ProcessStartInfo("explorer.exe") { UseShellExecute = false }; start.ArgumentList.Add(directory); using var process = Process.Start(start); }
                 return Task.FromResult(true);
             });
+            Kick();
         }
         catch (InvalidOperationException e) { SetStatus(e.Message); }
     }

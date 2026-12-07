@@ -542,7 +542,12 @@ Uživatel schválil všechna rozhodnutí Q1–Q10 se zpřesněním; závazné zn
 
 | Nález | Stav |
 | --- | --- |
-| F-01 až F-06 | Řeší IC-B B1, viz [stav předání](PRISM_IC_B.md#6-stav-předání) |
+| F-01 | Vyřešeno v IC-B B1 – reprodukováno na původním kódu, deterministické plánování a rezervace výstupů ([důkaz](evidence/prism-ic-b/f01-repro.log)) |
+| F-02 | Vyřešeno v IC-B B1 – rozhodnutí mimo publikační bránu, nové ověření identity cíle |
+| F-03 | Vyřešeno v IC-B B1 – `Ask` vs. autorizovaný `Overwrite`; `Ask` bez řešitele je odmítnut; doplní B2 (neinteraktivní režim) |
+| F-04 | Vyřešeno v IC-B B1 – časovač jen při práci, pozastaven ve skryté záložce a minimalizaci |
+| F-05 | Zlepšeno v IC-B B1 podle měření, viz [PRISM_IC_B.md](PRISM_IC_B.md#6-stav-předání) |
+| F-06 | Vyřešeno v IC-B B1 – náhledy jako interní sledovaná práce mimo historii TaskService |
 | A-xx orchestrace v UI | Řeší IC-B B2 |
 | RH-004 / pipeline | Řeší IC-B B3 |
 | F-10 | IC-C |

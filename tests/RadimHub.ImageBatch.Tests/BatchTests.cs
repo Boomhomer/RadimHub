@@ -57,7 +57,7 @@ internal static class BatchTests
             var r = await new ImageBatchEngine().RunAsync(t.Request([new(a), new(b)], Settings(t) with { OutputMode = BatchOutputMode.ConvertedBesideSource }));
             Good(r, 2); Check(File.Exists(t.PathOf("a/Converted/x.png")) && File.Exists(t.PathOf("b/Converted/x.png"))); t.CleanTemps();
         });
-        foreach (BatchCollisionPolicy policy in Enum.GetValues<BatchCollisionPolicy>())
+        foreach (BatchCollisionPolicy policy in Enum.GetValues<BatchCollisionPolicy>().Where(p => p != BatchCollisionPolicy.Ask))
         await test("C1 whole-batch source protection " + policy, async () =>
         {
             using var t = new TestDirectory(); string first = t.Image("input/x.png"), later = t.Image("out/x.png", "red");
@@ -138,7 +138,7 @@ internal static class BatchTests
             Good(await engine.RunAsync(t.Request([new(a), new(b)])), 2); Check(checkedLocks == 2);
             using var released = new FileStream(b, FileMode.Open, FileAccess.Write, FileShare.None); t.CleanTemps();
         });
-        foreach (BatchCollisionPolicy policy in Enum.GetValues<BatchCollisionPolicy>())
+        foreach (BatchCollisionPolicy policy in Enum.GetValues<BatchCollisionPolicy>().Where(p => p != BatchCollisionPolicy.Ask))
         await test("C2 12 concurrent batches targeting one name " + policy, async () =>
         {
             using var t = new TestDirectory(); string source = t.Image("src/x.png");

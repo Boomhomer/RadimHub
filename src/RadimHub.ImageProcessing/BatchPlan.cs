@@ -5,6 +5,10 @@ namespace RadimHub.ImageProcessing;
 
 internal sealed record PlannedSource(int Index, string Path, string OutputPath, FileStream Stream)
 {
+    /// <summary>The name derived from the source; <see cref="OutputPath"/> becomes the planned name after output planning.</summary>
+    internal string Requested { get; } = OutputPath;
+    internal string OutputPath { get; set; } = OutputPath;
+    internal OutputDecision Decision { get; init; } = new();
     internal int? InspectedPageCount { get; set; }
     internal string Root { get; init; } = System.IO.Path.GetDirectoryName(Path)!;
 }
@@ -23,6 +27,10 @@ internal sealed class BatchPlan : IDisposable
     private int _entries;
     internal int Duplicates;
     internal ImageBatchRootMap? RootMap;
+    /// <summary>Owner of this batch's output reservations; released with the plan.</summary>
+    internal readonly object Owner = new();
+    /// <summary>Final planned output names of all inputs, filled by output planning.</summary>
+    internal readonly HashSet<string> Planned = new(StringComparer.OrdinalIgnoreCase);
     private static bool Candidate(string path) => ImageFormats.IsImagePath(path);
 
     internal static BatchPlan Create(ImageBatchRequest request, CancellationToken token, RemoteLabScope? lab = null)
@@ -67,7 +75,8 @@ internal sealed class BatchPlan : IDisposable
                     token.ThrowIfCancellationRequested();
                     Validation.Require(++plan._aliases <= settings.MaxSources * 8L, ImageErrorCode.ResourceLimit, "Překročen limit aliasů dávky.");
                     string parent = Path.GetDirectoryName(file)!;
-                    var pinnedParent = plan.Directories.Pin(parent);
+                    // A single file input was pinned through its parent a moment ago in this iteration (IC-B F-05).
+                    var pinnedParent = !folder && string.Equals(parent, root, StringComparison.Ordinal) ? pinned : plan.Directories.Pin(parent);
                     // Keep the symlink node itself as well as the resolved stream alive.
                     var node = WindowsFileSafety.Open(file, WindowsFileSafety.Read, 1, 3, WindowsFileSafety.Reparse);
                     plan._sourceNodes.Add(node);
@@ -147,6 +156,7 @@ internal sealed class BatchPlan : IDisposable
     }
     public void Dispose()
     {
+        OutputReservations.Release(Owner);
         foreach (var source in Sources) source.Stream.Dispose();
         foreach (var stream in _protectedStreams) stream.Dispose();
         foreach (var node in _sourceNodes) node.Dispose();

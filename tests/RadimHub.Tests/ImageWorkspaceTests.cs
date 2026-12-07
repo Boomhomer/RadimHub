@@ -210,11 +210,14 @@ internal static class ImageWorkspaceTests
     }
     private static void Preview()
     {
-        using var s = new Session(); Load(s, new ImageBatchInput(s.Images)); Select(s, 0); Pump(() => s.View.PreviewImage is not null);
+        using var s = new Session(); Load(s, new ImageBatchInput(s.Images)); int history = s.Tasks.Snapshot.Count;
+        Select(s, 0); Pump(() => s.View.PreviewImage is not null);
         Check(s.View.PreviewImage!.Width <= 640 && s.View.PreviewImage.Height <= 420);
         Check(Math.Abs(s.View.PreviewImage.Width / (double)s.View.PreviewImage.Height - 1.6) < .01);
-        Check(s.Tasks.Snapshot.Any(t => t.Name.StartsWith("Náhled")));
-        Pump(() => s.Tasks.IsQuiescent); using var unlocked = new FileStream(s.A, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        // IC-B F-06: automatic previews are internal work of the workspace and never enter the TaskService history.
+        for (int round = 0; round < 6; round++) { Select(s, round % 2); Pump(() => s.View.PreviewImage is not null && s.View.RunningInternalJobsForTest == 0); }
+        Check(s.Tasks.Snapshot.Count == history && !s.Tasks.Snapshot.Any(t => t.Name.StartsWith("Náhled")), "Preview entered the task history");
+        Pump(() => s.Tasks.IsQuiescent && s.View.IsQuiescent); using var unlocked = new FileStream(s.A, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
     }
     private static void StalePreview()
     {
@@ -224,7 +227,7 @@ internal static class ImageWorkspaceTests
         s.View.PreviewGateForTest = _ => { entered.TrySetResult(); return release.Task; };
         Select(s, 0); Pump(() => entered.Task.IsCompleted); s.View.PreviewGateForTest = null;
         Select(s, 1); Check(s.View.PreviewImage is null); string latest = s.View.VisibleItems[1].Path;
-        Check(s.Tasks.Snapshot.Count(t => t.Name.StartsWith("Náhled") && t.State == WorkState.Running) == 1);
+        Check(s.View.RunningInternalJobsForTest == 1);
         release.SetResult(); Pump(() => s.View.PreviewImage is not null);
         Check(s.View.PreviewPath == latest, "Old preview overwrote latest selection");
         Check(s.View.PreviewImage!.GetPixel(10, 10).B > s.View.PreviewImage.GetPixel(10, 10).R, "Wrong preview pixels");

@@ -53,8 +53,16 @@ rozsah se zastavit. Žádný merge do `main`, žádný force push. Po dokončen�
 - `BatchCollisionPolicy` dostává na konec novou hodnotu **`Ask`** – interaktivní dotaz. `Overwrite` nově znamená
   výhradně **explicitně autorizovaný neinteraktivní přepis**. `Ask` bez řešitele konfliktů engine odmítne
   (`InvalidOptions`), takže chybějící callback nikdy nevede k přepisu.
-- Prism v1 ukládá „Dotázat se na přepis“ jako `Overwrite`. Převod profilu na nastavení enginu ho mapuje na `Ask`;
-  uložený formát v1 se v B1 nemění.
+- Prism v1 ukládá „Dotázat se na přepis“ jako `Overwrite`. Ruční dávka Prismu ho při spuštění mapuje na `Ask`;
+  uložený formát v1 se v B1 nemění. Profil tak nikdy neautorizuje neinteraktivní přepis.
+- Volby podle druhu kolize: existující soubor – přepsat / přeskočit / přečíslovat; shoda názvu v dávce, cíl rovný
+  vstupu nebo chráněnému originálu, adresář či odkaz, rezervace jiné operace – jen přečíslovat / přeskočit.
+  Originál se nikdy nepřepisuje; přeskočený originál nese kód `SourceDestinationConflict`.
+- Schválený přepis je vázán na fyzickou identitu souboru zobrazeného v dotazu. Změní-li se soubor před koncem plánování
+  nebo před publikací, položka se přeskočí („Cílový soubor se po zobrazení dotazu změnil“).
+- Neinteraktivní pravidla politik: `Number` čísluje vše; `Skip` přeskakuje (cíl = originál → chyba
+  `SourceDestinationConflict`); `Overwrite` přepisuje existující soubory, shody uvnitř dávky čísluje, adresáře a odkazy
+  přeskakuje a originály odmítá.
 - **Plánování výstupů** proběhne po sestavení zdrojů a před zpracováním, deterministicky podle pořadí dávky:
   kolize mezi vstupy dávky, kolize s existujícím souborem, kolize s originálem (cesta nebo fyzická identita zdroje či
   chráněného originálu) a kolize s rezervací jiné běžící operace. Každá položka dostane plánovaný cíl a rozhodnutí.
@@ -67,15 +75,40 @@ rozsah se zastavit. Žádný merge do `main`, žádný force push. Po dokončen�
   kolize vzniklá až během zpracování se řeší po uvolnění publikační brány a cíl se po rozhodnutí znovu ověří
   (identita souboru). Brána chrání jen ověření a atomickou publikaci.
 - Kompatibilní přetížení s `confirmOverwrite` zůstává (adaptér na řešitele); vnitřní API pro ImageDownloading se
-  chová stejně jako dosud.
+  chová stejně jako dosud. Synapse a CSV export používají beze změny dřívější `PublishAsync`.
+- Prism: jeden dialog `ResolveOutputConflicts` se seznamem všech kolizí (rozhodnutí, cíl, důvod, položka), detailem
+  vybrané kolize a tlačítky Přepsat / Číslovat / Přeskočit pro vybrané položky (na začátku je vybráno vše, Ctrl+A).
+  Bezpečné předvolby: existující soubor přeskočit, ostatní přečíslovat. Zavření dialogu zruší dávku dříve, než se
+  cokoli převede. Pozdní kolize (soubor vznikl během konverze) se ptá zvlášť a nabízí „stejně rozhodnout o dalších“.
 
 ### 2.2 Interní úlohy a překreslování (F-04, F-06)
 
 - Časovač pracovní plochy běží jen při aktivní práci (import, náhled, dávka, export, otevírání) nebo čekající změně
   výběru; v nečinnosti, ve skryté záložce a v minimalizovaném okně stojí a po návratu se stav obnoví. Běžící dávka se
   skrytím nepozastavuje.
-- Automatické náhledy neběží přes centrální TaskService, ale přes interní sledovanou práci pracovní plochy se stejným
-  rušením, čekáním při ukončení a sdílenou admission enginu. Import a konverzní dávky zůstávají v TaskService.
+- Za práci se počítá i dávka spuštěná mimo obrazovku (přímo přes `ImageBatchTaskService`, později automatizací).
+  Služba při spuštění a dokončení dávky vyvolá interní událost `ActivityChanged`; pracovní plocha na ni přes
+  `BeginInvoke` aktualizuje zámky ovládacích prvků a případně spustí časovač. Bez toho by plocha cizí dávku nezaznamenala
+  (zachyceno regresním testem D1 při ověřování B1).
+- Automatické náhledy neběží přes centrální TaskService, ale přes interní sledovanou práci pracovní plochy
+  (`WorkspaceJobs.StartInternal`) se stejným rušením, čekáním při ukončení a vlastnictvím výsledků. Import, export CSV,
+  otevření složky a konverzní dávky zůstávají v TaskService. Žádný paralelní obecný TaskService nevzniká.
+
+### 2.2a Výkon importu (F-05)
+
+Prism při každém importu znovu skenuje celý seznam (existující položky + nové vstupy), aby deduplikace zůstala fyzická.
+Měření ukázalo, že většinu času nezabírá inspekce, ale plánování zdrojů: každé připnutí adresáře znovu otevíralo cestu
+a dvakrát volalo `Describe` (i nad již připnutým handlem) a u jednotlivého souboru se tatáž rodičovská složka připínala
+dvakrát po sobě. Úpravy bez oslabení kontrol:
+
+- `DirectoryPins` si pamatuje identitu připnutého handle (identita otevřeného handle se nemění); opakované připnutí
+  dál otevírá a plně popisuje cestu a porovnává ji s touto identitou.
+- U samostatného souboru se rodičovská složka připnutá v téže iteraci jako kořen znovu nepřipíná.
+- `ImageSourceCatalog.ScanAsync(..., known)` převezme inspekci položky, jejíž otevřený stream má stejnou fyzickou
+  identitu, délku a čas posledního zápisu (razítko vzniká jen v knihovně; cizí nebo chybné položky se inspektují znovu).
+  Zdroje se dál otevírají, identifikují, deduplikují a kvalifikují; dávka před konverzí vše ověřuje znovu.
+
+Výsledky měření jsou v kapitole 6.
 
 ### 2.3 Orchestrace (B2)
 
@@ -93,7 +126,7 @@ Viz kapitola 4 (doplňuje se s blokem B3).
 | Blok | Obsah | Stav |
 | --- | --- | --- |
 | B0 | Dokument etapy, roadmapa, rozhodnutí v auditu, úklid Q9 | Dokončeno |
-| B1 | F-01 až F-06 včetně měření F-05 | Plán |
+| B1 | F-01 až F-06 včetně měření F-05 | Dokončeno |
 | B2 | Orchestrace nezávislá na UI, programové spuštění | Plán |
 | B3 | Model operací ve sdíleném enginu, editor, profily v2, migrace, zálohy | Plán |
 | B4 | Závěrečné ověření, dokumentace, sestavení `artifacts/current` | Plán |
@@ -108,12 +141,79 @@ Doplní se v bloku B3.
 
 ## 6. Stav předání
 
-**Aktualizováno: B0 (7. 12. 2026).**
+**Aktualizováno: B1 (7. 12. 2026).**
 
-- Dokončeno: dokument etapy, aktualizace roadmapy (pořadí Prism → Scribe, IC-A dokončen, etapy IC-B až IC-F,
-  nová RH-ID pro K-03 až K-07), rozhodnutí Q1–Q10 v auditu, odstranění `artifacts/ica-audit/` podle Q9.
-- Rozpracováno: nic.
-- Zbývá: B1, B2, B3, B4.
-- Testy: B0 mění jen dokumentaci, testy nebyly potřeba.
-- Sestavení: beze změny kódu; `artifacts/current` zatím odpovídá stavu před IC-B.
-- Doporučený další krok: B1.
+### 6.1 Dokončeno
+
+- B0: dokument etapy, roadmapa, rozhodnutí Q1–Q10 v auditu, úklid `artifacts/ica-audit/` (Q9).
+- B1 F-01: reprodukováno na původním kódu (HEAD 4220b6c, 20 kol; Overwrite hlásil dva dokončené výstupy s jedním
+  souborem, Number/Skip závisely na pořadí pracovníků) – [důkaz](evidence/prism-ic-b/f01-repro.log). Nové
+  deterministické plánování (`OutputPlanning.cs`) ve dvou průchodech, procesní rezervace názvů, ochrana originálů podle
+  cesty i fyzické identity, vazba schváleného přepisu na identitu souboru. Po opravě 20/20 shodných výsledků.
+- B1 F-02: dotaz na kolizi se nikdy nepokládá pod publikační bránou; po rozhodnutí se cíl znovu ověří. Prověřeni
+  konzumenti `BatchPublication`: ImageDownloading (Synapse) a CSV export používají beze změny původní `PublishAsync`
+  s adaptérem; chování se nemění.
+- B1 F-03: `Ask` vs. autorizovaný `Overwrite`; `Ask` bez řešitele → `InvalidOptions` dříve, než se cokoli zapíše
+  (engine i `ImageBatchTaskService`). Ruční dávka Prismu mapuje uložené „dotázat se“ na `Ask`. Neinteraktivní režim
+  s výchozím přečíslováním dokončí B2.
+- B1 Q1 UI: hromadný dialog kolizí `ResolveOutputConflicts` (vizuálně zkontrolován v Light i Dark, viz 6.3).
+- B1 F-04: časovač pracovní plochy jen při práci; zastaví se v nečinnosti, ve skryté záložce a při minimalizaci
+  (okamžitě), po návratu se obnoví; dávka mezitím doběhne. Dávky spuštěné mimo obrazovku plocha zaznamená přes
+  událost služby (oprava regrese zachycené testem D1, viz 2.2 a 6.3).
+- B1 F-05: měření a optimalizace (kap. 2.2a), výsledky v 6.4.
+- B1 F-06: náhledy mimo historii TaskService jako interní sledovaná práce pracovní plochy.
+
+### 6.2 Rozpracováno a zbývá
+
+- Rozpracováno: nic. Zbývá B2, B3, B4.
+- Formát profilů ani `workspace.json` se v B1 nemění (žádná migrace).
+
+### 6.3 Testy B1 (nově naměřené 7. 12. 2026)
+
+- `RadimHub.ImageBatch.Tests --icb` (nová sada F-01/F-02/F-03/F-05): **11/11 PASS**.
+- `RadimHub.ImageBatch.Tests` výchozí sada: 36/39 (3 známá nesouvisející selhání, viz 6.5); `--c4` 21/21; `--d2d` 8/8;
+  `--d2` 18/18; `--csv-safety` 12/12; `--e1` 1/1.
+- `RadimHub.ImageProcessing.Tests`: 175/175. `RadimHub.ImageDownloading.Tests --checks-only` (Synapse, konzument
+  `BatchPublication` a `DirectoryPins`): 6/6 sad PASS.
+- `RadimHub.Tests --image-batch-ui` (včetně nových testů dialogu, duplicitních výstupů a F-04) se snímky: 26/26;
+  `--image-batch-retry` 5/5. Snímky `conflicts-*.png`, `overwrite-*.png` (Light/Dark) – vizuální kontrola: čitelný
+  text, všechny sloupce viditelné bez vodorovného posuvníku, zakázaná volba Přepsat u kolizí, kde přepis nelze
+  nabídnout, primární akce zvýrazněna akcentem.
+- `RadimHub.Tests --image-workspace`: první běh 27/28 – test D1 (dávka spuštěná přímo přes službu musí zamknout
+  plochu) odhalil regresi F-04: plocha cizí dávku nezaznamenala, protože časovač neběžel. Opraveno událostí
+  `ActivityChanged` (kap. 2.2). Po opravě nově: `--image-workspace` 28/28, `--image-batch-ui` 25/25 (bez snímků),
+  `ImageBatch --icb` 11/11, ImageDownloading `--checks-only` 6/6.
+
+### 6.4 Měření importu F-05
+
+Stejný program ([zdroj](evidence/prism-ic-b/f05-import-bench-Program.cs)) střídavě nad enginem HEAD 4220b6c a nad B1
+(pořadí před, po, před, po), bez jiné zátěže; 5000 JPEG 320×240 na místním NTFS, 8 logických procesorů, medián 3 kol
+v každém běhu:
+
+| Scénář | Před IC-B (běh 1 / 2) | Po B1 (běh 1 / 2) |
+| --- | --- | --- |
+| První import složky s 5000 soubory | 12,3 s / 10,6 s | 9,7 s / 13,8 s |
+| Import 1 dalšího souboru do seznamu 5000 položek | 14,7 s / 13,3 s | 5,9 s / 7,5 s |
+
+Vyhodnocení: opakovaný import (typické přidání dalších souborů) je zhruba 2× rychlejší, protože se nezměněné soubory
+znovu nedekódují a připnuté adresáře se znovu nepopisují. U prvního importu je rozdíl v rozptylu měření (jednotlivá
+kola 9,6–21,7 s, pravděpodobně vliv souborové cache a antiviru) a zlepšení nelze tvrdit. Dřívější orientační měření
+téže sady testem `--icb-import-bench` běželo souběžně s UI testy, proto ho jako výchozí stav nepoužívám.
+
+Zbývající čas tvoří otevření, identifikace a kvalifikace každého zdroje (bezpečnostní kontroly, které se podle Q7
+neoslabují) a inspekce nových souborů. Další zrychlení (F-09/K-09) zůstává v backlogu.
+
+### 6.5 Známá selhání nesouvisející se změnou
+
+- `RadimHub.ImageBatch.Tests` výchozí sada: `C1 real symlink and junction aliases…` a `C1 source symlink node…`
+  selhávají při `CreateSymbolicLinkW` s Win32 1314 (chybí oprávnění k vytváření symlinků) – stejné jako v
+  [evidenci D3b](evidence/image-converter-d3b/README.md); test končí dřív, než se volá engine.
+- Tamtéž `C3 module navigation preserves batch…` selhává při vytváření obrazovky Prismu („Registrace DragDrop se
+  nezdařila“ – OLE vyžaduje STA, test běží v MTA). Selhání nastává v konstruktoru pracovní plochy (`AllowDrop`),
+  kterého se B1 netýká; dávková logika testu se nespustí.
+
+### 6.6 Sestavení a další krok
+
+- `artifacts/current` zatím odpovídá stavu před IC-B; nové sestavení se dělá v B4. Pro navázání na jiném počítači
+  stačí build ze zdrojů.
+- Doporučený další krok: B2.

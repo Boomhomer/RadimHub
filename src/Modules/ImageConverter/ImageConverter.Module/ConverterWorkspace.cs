@@ -60,6 +60,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     internal IReadOnlyList<ImageSourceItem> VisibleItems => _visible;
     internal ImageBatchSettings Settings => _settings.Committed;
     internal bool IsQuiescent => _jobs.IsQuiescent;
+    internal int RunningInternalJobsForTest => _jobs.RunningInternal;
     internal bool Importing => _import is not null;
     internal Bitmap? PreviewImage => _preview.Image;
     internal string? PreviewPath => _previewPath;
@@ -79,6 +80,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         _batch = load.State.Batch;
         _savedState = CurrentState(Settings);
         _batches = batches;
+        _batches.ActivityChanged += BatchActivity;
         _jobs = new(context.Tasks, context.Lifetime);
         Name = "ImageConverterWorkspace"; Dock = DockStyle.Fill; AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96, 96); Font = _bodyFont;
@@ -103,7 +105,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         _list.RetrieveVirtualItem += (_, e) => e.Item = Row(e.ItemIndex);
         _list.IsProblem = index => index >= 0 && index < _visible.Count && HasError(_visible[index]);
         _list.ColumnClick += (_, e) => SortBy(e.Column);
-        _list.SelectedIndexChanged += (_, _) => { if (!_refreshing) _selectionDirty = true; };
+        _list.SelectedIndexChanged += (_, _) => { if (!_refreshing) { _selectionDirty = true; Kick(); } };
         _list.KeyDown += (_, e) =>
         {
             if (e.Control && e.KeyCode == Keys.A)
@@ -111,7 +113,7 @@ internal sealed partial class ConverterWorkspace : UserControl
                 _refreshing = true; _list.BeginUpdate();
                 try { for (int i = 0; i < _visible.Count; i++) _list.SelectedIndices.Add(i); }
                 finally { _list.EndUpdate(); _refreshing = false; }
-                _selectionDirty = true; e.Handled = e.SuppressKeyPress = true;
+                _selectionDirty = true; Kick(); e.Handled = e.SuppressKeyPress = true;
             }
             else if (e.KeyCode == Keys.Delete) { RemoveSelected(); e.Handled = e.SuppressKeyPress = true; }
         };
@@ -132,7 +134,10 @@ internal sealed partial class ConverterWorkspace : UserControl
             if (dialog.ShowDialog(FindForm()) == DialogResult.OK) Import([new(dialog.SelectedPath, _recursive.Checked)]);
         };
         _cancelImport.Click += (_, _) => { _discardImport = true; _jobs.Cancel(_import); SetStatus("Ruší se načítání; čekám na skutečné dokončení práce…"); UpdateActions(); };
-        EnableDrop(this); _timer.Tick += (_, _) => Poll(); _timer.Start();
+        EnableDrop(this); _timer.Tick += (_, _) => Poll();
+        // IC-B F-04: the poll timer runs only while there is work to observe and the workspace can be seen.
+        VisibleChanged += (_, _) => WatchHostForm();
+        ParentChanged += (_, _) => WatchHostForm();
         _recursive.ToolTipText = "Platí pro přidávané a přetažené složky.";
         _tips.SetToolTip(_preview, "Náhled respektuje orientaci a sRGB. Zobrazuje zdroj, nikoli budoucí výsledek nastavení.");
         SetStatus(load.Message ?? _profileNote ?? "Přidejte obrázky nebo sem přetáhněte soubory a složky. Síťová podpora C4d zůstává uzavřená.");
@@ -170,16 +175,54 @@ internal sealed partial class ConverterWorkspace : UserControl
             var catalog = _catalog;
             _discardImport = false;
             var destinations = Settings;
-            _import = _jobs.Start("Načtení a inspekce obrázků", (ct, progress) => catalog.ScanAsync(snapshot, progress, ct, destinations),
+            // Unchanged files keep their inspection; every file is still opened, identified and deduplicated (IC-B F-05).
+            var known = _items.ToArray();
+            _import = _jobs.Start("Načtení a inspekce obrázků", (ct, progress) => catalog.ScanAsync(snapshot, progress, ct, destinations, known),
                 failure: result => result.Error?.Message);
             SetStatus("Načítám a kontroluji obrázky… Původní seznam zůstane při zrušení zachován.");
         }
         catch (InvalidOperationException e) { SetStatus(e.Message); }
         UpdateActions();
     }
+    /// <summary>Work whose completion or progress the poll timer observes (IC-B F-04).</summary>
+    private bool HasPollWork => _batchWork is not null || !_batches.IsQuiescent || _import is not null || _previewJob is not null || _pendingPreview is not null ||
+        _selectionDirty || _csvJob is not null || _openJob is not null;
+    /// <summary>A hidden tab or a minimized window is not repainted; an open progress window still is.</summary>
+    private bool CanPoll => !_stopping && (Visible && _hostForm?.WindowState != FormWindowState.Minimized || _progressForm is { IsDisposed: false, Visible: true });
+    internal bool PollTimerRunningForTest => _timer.Enabled;
+    private Form? _hostForm;
+    private void WatchHostForm()
+    {
+        var form = FindForm();
+        if (!ReferenceEquals(form, _hostForm))
+        {
+            if (_hostForm is not null) _hostForm.Resize -= HostResized;
+            _hostForm = form;
+            if (form is not null) form.Resize += HostResized;
+        }
+        Kick();
+    }
+    private void HostResized(object? sender, EventArgs e) => Kick();
+    /// <summary>A batch started or finished anywhere, possibly without this screen: update the locks and observe it.</summary>
+    private void BatchActivity()
+    {
+        try { if (IsHandleCreated && !IsDisposed) BeginInvoke(() => { if (!_stopping && !IsDisposed) { UpdateActions(); Kick(); } }); }
+        catch (Exception error) when (error is InvalidOperationException or ObjectDisposedException) { }
+    }
+    /// <summary>Starts the poll timer when work is pending; background work itself never depends on the timer.</summary>
+    private void Kick()
+    {
+        bool run = HasPollWork && CanPoll;
+        if (run != _timer.Enabled) _timer.Enabled = run;
+    }
     private void Poll()
     {
         if (_stopping) return;
+        try { PollWork(); }
+        finally { if (_stopping || !HasPollWork || !CanPoll) _timer.Stop(); }
+    }
+    private void PollWork()
+    {
         PollBatch();
         UpdateActions();
         if (_selectionDirty) { _selectionDirty = false; SaveSelection(); SelectPreview(); UpdateSummary(); UpdateActions(); }
@@ -221,7 +264,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         {
             _pendingPreview = null; _jobGeneration = _generation;
             var gate = PreviewGateForTest; var catalog = _catalog;
-            try { _previewJob = _jobs.Start("Náhled · " + Path.GetFileName(path), (ct, _) => LoadPreview(catalog, path, gate, ct), content => content.Dispose(), content => content.Error?.Message); }
+            try { _previewJob = _jobs.StartInternal(ct => LoadPreview(catalog, path, gate, ct), content => content.Dispose()); }
             catch (InvalidOperationException e) { _preview.Message = e.Message; _preview.Invalidate(); }
         }
     }
@@ -266,7 +309,7 @@ internal sealed partial class ConverterWorkspace : UserControl
             else { _preview.Message = "Načítám náhled…"; _pendingPreview = path; }
         }
         _preview.AccessibleDescription = item is null ? _preview.Message : item.Path + ". " + Details(item); _preview.Invalidate();
-        UpdateSelectedDetails(item);
+        UpdateSelectedDetails(item); Kick();
     }
     internal void SortBy(int column)
     {
@@ -337,6 +380,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     }
     private void UpdateActions()
     {
+        Kick();
         _addFiles.Enabled = _addFolder.Enabled = _recursive.Enabled = CanEdit;
         _remove.Enabled = CanEdit && _selectedPaths.Count > 0;
         _clear.Enabled = CanEdit && _items.Count > 0;
@@ -493,7 +537,10 @@ internal sealed partial class ConverterWorkspace : UserControl
     {
         if (disposing && !IsDisposed)
         {
-            EnsureCanDispose(); _stopping = true; DisposeBatchDialogs(); DisposeLayout(); _timer.Dispose(); _jobs.Dispose(); _tips.Dispose();
+            EnsureCanDispose(); _stopping = true;
+            if (_hostForm is not null) { _hostForm.Resize -= HostResized; _hostForm = null; }
+            _batches.ActivityChanged -= BatchActivity;
+            DisposeBatchDialogs(); DisposeLayout(); _timer.Dispose(); _jobs.Dispose(); _tips.Dispose();
         }
         base.Dispose(disposing);
         if (disposing) { _titleFont.Dispose(); _bodyFont.Dispose(); }

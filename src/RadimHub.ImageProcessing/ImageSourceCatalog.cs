@@ -3,7 +3,12 @@ using System.Collections.Immutable;
 namespace RadimHub.ImageProcessing;
 
 public sealed record ImageSourceItem(string Path, string Root, long Bytes,
-    ImageInformation? Image, ImageProcessingError? Error);
+    ImageInformation? Image, ImageProcessingError? Error)
+{
+    /// <summary>Physical file, length and last write of the inspected stream; lets a rescan reuse an unchanged inspection.</summary>
+    internal ImageSourceStamp? Stamp { get; init; }
+}
+internal readonly record struct ImageSourceStamp(WindowsFileSafety.Identity File, long Length, DateTime LastWriteUtc);
 public sealed record ImageSourceCatalogResult(ImmutableArray<ImageSourceItem> Items, int Duplicates,
     ImageProcessingError? Error = null);
 public sealed record ImagePreviewResult(byte[]? Png, ImageProcessingError? Error);
@@ -13,11 +18,17 @@ public sealed record ImagePreviewResult(byte[]? Png, ImageProcessingError? Error
 /// Catalog metadata is a snapshot, never authorization for a later conversion.</summary>
 public sealed class ImageSourceCatalog
 {
+    /// <param name="known">Items of an earlier scan. An item whose open stream still has the same physical identity, length
+    /// and last write time keeps its inspection (IC-B F-05); everything else is inspected again. Sources are always opened,
+    /// identified, deduplicated and qualified anew, and a batch rechecks every input before conversion.</param>
     public async Task<ImageSourceCatalogResult> ScanAsync(IEnumerable<ImageBatchInput> inputs,
-        IProgress<double>? progress = null, CancellationToken cancellationToken = default, ImageBatchSettings? destinations = null)
+        IProgress<double>? progress = null, CancellationToken cancellationToken = default, ImageBatchSettings? destinations = null,
+        IEnumerable<ImageSourceItem>? known = null)
     {
         // Capture caller enumeration before moving to a worker; no filesystem work here.
         var snapshot = inputs.Take(20_001).ToImmutableArray();
+        var earlier = new Dictionary<string, ImageSourceItem>(StringComparer.Ordinal);
+        foreach (var item in known ?? []) if (item.Stamp is not null && item.Error is null && item.Image is not null) earlier.TryAdd(item.Path, item);
         return await Task.Run<ImageSourceCatalogResult>(async () =>
         {
             try
@@ -38,8 +49,15 @@ public sealed class ImageSourceCatalog
                 foreach (var source in plan.Sources)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var inspected = await processor.InspectAsync(source.Stream, cancellationToken).ConfigureAwait(false);
-                    items.Add(new(source.Path, source.Root, source.Stream.Length, inspected.Image, inspected.Error));
+                    var handle = source.Stream.SafeFileHandle;
+                    var stamp = new ImageSourceStamp(WindowsFileSafety.Id(handle), source.Stream.Length, File.GetLastWriteTimeUtc(handle));
+                    if (earlier.TryGetValue(source.Path, out var same) && same.Stamp == stamp)
+                        items.Add(new(source.Path, source.Root, stamp.Length, same.Image, null) { Stamp = stamp });
+                    else
+                    {
+                        var inspected = await processor.InspectAsync(source.Stream, cancellationToken).ConfigureAwait(false);
+                        items.Add(new(source.Path, source.Root, stamp.Length, inspected.Image, inspected.Error) { Stamp = stamp });
+                    }
                     progress?.Report(items.Count / (double)Math.Max(1, plan.Sources.Count));
                 }
                 return new(items.ToImmutable(), plan.Duplicates);

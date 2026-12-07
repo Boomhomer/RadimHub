@@ -184,6 +184,9 @@ internal static class WindowsFileSafety
 internal sealed class DirectoryPins : IDisposable
 {
     private readonly Dictionary<string, SafeFileHandle> _pins = new(StringComparer.OrdinalIgnoreCase);
+    // IC-B F-05: the identity of an open handle never changes, so it is read once per pinned directory. A repeated pin
+    // still opens and fully describes the path again and compares it with this identity.
+    private readonly Dictionary<string, StorageIdentity> _identities = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();
     private readonly RemoteLabScope? _lab;
     private readonly bool _rejectReparse;
@@ -225,11 +228,11 @@ internal sealed class DirectoryPins : IDisposable
                 if (facts.Normalized && !string.Equals(full.TrimEnd('\\'), canonical.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) Pin(canonical, use: use);
                 if (_pins.TryGetValue(full + "|resolved", out var existing))
                 {
-                    var previous = WindowsFileSafety.Describe(existing, directory: true);
-                    Validation.Require(previous.Identity(existing) == facts.Identity(resolved), ImageErrorCode.UnsupportedFeature,
+                    Validation.Require(_identities[full + "|resolved"] == facts.Identity(resolved), ImageErrorCode.UnsupportedFeature,
                         "Stejně porovnávané adresářové cesty označují různé objekty; plán nebyl deduplikován podle textu.");
                     return new(existing, canonical, facts);
                 }
+                _identities.Add(full + "|resolved", facts.Identity(resolved));
                 _pins.Add(full + "|resolved", resolved); resolved = null!;
                 return new(_pins[full + "|resolved"], canonical, facts);
             }
@@ -254,5 +257,5 @@ internal sealed class DirectoryPins : IDisposable
         }
         catch { handle.Dispose(); throw; }
     }
-    public void Dispose() { foreach (var handle in _pins.Values.Reverse()) handle.Dispose(); _pins.Clear(); }
+    public void Dispose() { foreach (var handle in _pins.Values.Reverse()) handle.Dispose(); _pins.Clear(); _identities.Clear(); }
 }

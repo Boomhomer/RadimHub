@@ -8,7 +8,7 @@ internal static class ImageBatchRetryTests
     private static readonly List<object> Evidence = [];
     internal static void Register(Action<string, Action> run)
     {
-        foreach (var policy in Enum.GetValues<BatchCollisionPolicy>())
+        foreach (var policy in Enum.GetValues<BatchCollisionPolicy>().Where(p => p != BatchCollisionPolicy.Ask))
             run("D2d UI same-name roots and selected retry " + policy, () => Retry(policy, removeFirst: false, commonFailure: false));
         run("D2d UI original namespace survives removing first prepared row", () => Retry(BatchCollisionPolicy.Overwrite, true, false));
         run("D2d UI original namespace survives failed retry in common-directory mode", () => Retry(BatchCollisionPolicy.Overwrite, false, true));

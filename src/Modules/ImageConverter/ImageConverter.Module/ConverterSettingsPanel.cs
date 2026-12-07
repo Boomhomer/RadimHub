@@ -181,7 +181,7 @@ internal sealed class ConverterSettingsPanel : Panel
             CollisionPolicy = (BatchCollisionPolicy)_collision.SelectedIndex,
         };
         _warning.Text = Settings.CollisionPolicy == BatchCollisionPolicy.Overwrite
-            ? "Existující výstup se nahradí až po potvrzení. Nahrazení vyžaduje místní NTFS s podporou TxF."
+            ? "Kolize se zobrazí najednou před konverzí; existující výstup se nahradí jen po potvrzení. Nahrazení vyžaduje místní NTFS s podporou TxF."
             : "";
         _warning.Visible = Settings.CollisionPolicy == BatchCollisionPolicy.Overwrite;
         _dimensions.Text = _source is null ? "Rozměry se určí pro každý obrázek zvlášť."

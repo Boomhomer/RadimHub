@@ -1,0 +1,25 @@
+IC-B F-01 reproduction (7. 12. 2026): two inputs a/same.png and b/same.png, one output folder, PNG, Workers = 2, 20 rounds.
+Program: f01-repro-Program.cs, built once against src/RadimHub.ImageProcessing of HEAD 4220b6c (before IC-B, exported
+with git archive) and once against the IC-B B1 working tree. Same machine, same scenario.
+
+--- Before IC-B (HEAD 4220b6c) ---
+== Overwrite
+15x #1 Completed same.png | #2 Completed same.png | same.png from second input | files 1
+ 5x #1 Completed same.png | #2 Completed same.png | same.png from first input | files 1
+== Number
+16x #1 Completed same.png | #2 Completed same (1).png | same.png from first input | files 2
+ 4x #1 Completed same (1).png | #2 Completed same.png | same.png from second input | files 2
+== Skip
+15x #1 Completed same.png | #2 Skipped - | same.png from first input | files 1
+ 5x #1 Skipped - | #2 Completed same.png | same.png from second input | files 1
+
+Overwrite: both items report a completed same.png, only one file exists and its content depends on worker order.
+Number and Skip: the assignment of names and of the skipped item depends on worker order.
+
+--- After IC-B B1 ---
+== Overwrite
+20x #1 Completed same.png | #2 Completed same (1).png | same.png from first input | files 2
+== Number
+20x #1 Completed same.png | #2 Completed same (1).png | same.png from first input | files 2
+== Skip
+20x #1 Completed same.png | #2 Skipped - | same.png from first input | files 1

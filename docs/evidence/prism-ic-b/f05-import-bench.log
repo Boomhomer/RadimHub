@@ -1,0 +1,9 @@
+IC-B F-05 import measurement (7. 12. 2026), f05-import-bench-Program.cs, public API only.
+Engine "baseline" = src/RadimHub.ImageProcessing of HEAD 4220b6c (git archive); "current" = IC-B B1 working tree
+(the rescan passes the listed items as known). Runs executed sequentially in this order, nothing else running.
+5000 JPEG 320x240, local NTFS, 8 logical processors; median of 3 rounds (all rounds listed, first / rescan).
+
+baseline:      firstImportMs=12287 importOneMoreMs=14715 rounds=11465,12287,21749 / 14218,14715,18761
+current:       firstImportMs=9677  importOneMoreMs=5912  rounds=9586,9677,12786 / 5386,5912,6928
+baseline again: firstImportMs=10645 importOneMoreMs=13312 rounds=10227,10645,12916 / 12343,13312,13482
+current again: firstImportMs=13762 importOneMoreMs=7528  rounds=11359,13762,16005 / 5279,7528,10272

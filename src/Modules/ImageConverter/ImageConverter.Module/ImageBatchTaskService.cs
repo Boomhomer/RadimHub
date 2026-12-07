@@ -1,4 +1,4 @@
-using RadimHub.Contracts;
+﻿using RadimHub.Contracts;
 using RadimHub.ImageProcessing;
 
 namespace RadimHub.Modules.ImageConverter;
@@ -26,12 +26,23 @@ public sealed class ImageBatchTaskService : IDisposable
     public ImageBatchTaskService(ITaskService tasks, CancellationToken lifetime, ImageBatchEngine? engine = null)
     { _tasks = tasks; _lifetime = lifetime; _engine = engine ?? new(); }
     public bool IsQuiescent { get { lock (_gate) return _entries.All(e => e.Finished.Task.IsCompleted); } }
+    /// <summary>
+    /// Raised on any thread after a batch started or finished (IC-B F-04): observers that poll only while work is pending
+    /// learn about batches started elsewhere, for example by automation. Never raised under the service lock.
+    /// </summary>
+    internal event Action? ActivityChanged;
+    private void RaiseActivity() { try { ActivityChanged?.Invoke(); } catch (Exception) { } }
 
     public ImageBatchWork Start(ImageBatchRequest request) => Start(request, null);
 
-    internal ImageBatchWork Start(ImageBatchRequest request, Func<string, CancellationToken, Task<bool>>? confirmOverwrite)
+    /// <summary>
+    /// Starts a batch with interactive collision decisions. <see cref="BatchCollisionPolicy.Ask"/> requires
+    /// <paramref name="resolver"/>; the engine never calls it while a publication lock is held.
+    /// </summary>
+    internal ImageBatchWork Start(ImageBatchRequest request, IBatchConflictResolver? resolver)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ImageBatchWork work;
         lock (_gate)
         {
             if (_stopping || _lifetime.IsCancellationRequested) throw new InvalidOperationException("Modul se ukončuje.");
@@ -45,17 +56,18 @@ public sealed class ImageBatchTaskService : IDisposable
                 try
                 {
                     using (_lifetime.UnsafeRegister(_ => _tasks.Cancel(entry.Id), null))
-                        result = await _engine.RunAsync(request, new Reporter(value =>
+                        result = await _engine.RunAsync(request, resolver, new Reporter(value =>
                         {
                             lock (_gate) entry.Progress = value;
                             progress.Report(value.Total == 0 ? 0 : value.Finished / (double)value.Total);
-                        }), token, confirmOverwrite).ConfigureAwait(false);
+                        }), token).ConfigureAwait(false);
                 }
                 catch (Exception e) { failure = e; throw; }
                 finally
                 {
                     // No native work, stream or registration remains when these signal.
                     entry.Finished.TrySetResult();
+                    RaiseActivity();
                     if (failure is not null) entry.Result.TrySetResult(new([], 0, token.IsCancellationRequested, 0, 0,
                         new(ImageErrorCode.Io, "Dávka selhala; práce a cleanup skončily.", failure.Message)));
                     else entry.Result.TrySetResult(result!);
@@ -65,8 +77,10 @@ public sealed class ImageBatchTaskService : IDisposable
             });
             _entries.Add(entry);
             entry.Assigned.SetResult();
-            return new(entry.Id, entry.Result.Task);
+            work = new(entry.Id, entry.Result.Task);
         }
+        RaiseActivity();
+        return work;
     }
     public bool Cancel(Guid id)
     { lock (_gate) return _entries.Any(e => e.Id == id && !e.Finished.Task.IsCompleted) && _tasks.Cancel(id); }

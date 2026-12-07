@@ -25,7 +25,8 @@ internal static class ImageBatchUiTests
         run("D2a file replacing output directory is safely refused", OutputFile);
         run("D2a immutable request and locked composition during native work", Snapshot);
         run("D2b real Skip Number and confirmed overwrite preserve source bytes", Collisions);
-        run("Overwrite prompt can skip or replace remaining conflicts and cancel a batch", () => ConfirmedCollisions(screenshots));
+        run("IC-B one conflict dialog can skip or replace all conflicts and cancel a batch", () => ConfirmedCollisions(screenshots));
+        run("IC-B same output name of two inputs is decided before conversion", () => DuplicateOutputs(screenshots));
         run("D2b output equal to original is never overwritten", SourceConflict);
         run("D2b hiding progress does not cancel native work or tracking", Progress);
         run("D2b explicit cancel waits for real workers and cleanup", Cancel);
@@ -39,6 +40,7 @@ internal static class ImageBatchUiTests
         run("D2c list and preview splitter preserves user ratio during navigation and themes", Splitter);
         run("D2c minimum workspace keeps the list inside its bounds", MinimumLayout);
         run("D2c navigation and theme changes preserve active native batch", Navigation);
+        run("IC-B F-04 poll timer stops when idle, hidden or minimized and resumes", PollTimer);
         run("D2c real application close cancels and releases sources only after completion", Close);
         if (screenshots is not null) run("D2c actual result and progress captures in both themes", () => Screenshots(screenshots));
         Directory.CreateDirectory("TestResults/image-batch-ui");
@@ -118,7 +120,7 @@ internal static class ImageBatchUiTests
             using var s = new Session(); Load(s, new ImageBatchInput(s.A)); Output(s);
             string output = Path.Combine(s.Root, "output"); Directory.CreateDirectory(output); string target = Path.Combine(output, "atelier-01.jpg"); File.WriteAllText(target, "old target");
             Find<ComboBox>(s.View, "CollisionPolicy").SelectedIndex = policy;
-            RunCollisionBatch(s, policy == 2 ? "ReplaceOutput" : null, false);
+            RunCollisionBatch(s, policy == 2 ? "OverwriteSelected" : null);
             var r = s.View.Outcomes[s.A].Result;
             Check(policy == 0 ? r.State == BatchItemState.Skipped : r.State == BatchItemState.Completed);
             if (policy != 2) Check(File.ReadAllText(target) == "old target");
@@ -135,36 +137,42 @@ internal static class ImageBatchUiTests
         string[] targets = s.View.Items.Select(i => Path.Combine(output, Path.GetFileNameWithoutExtension(i.Path) + ".jpg")).ToArray();
         foreach (string target in targets) File.WriteAllText(target, "old target");
         s.Shell.SetTheme(HubTheme.Light);
-        Check(RunCollisionBatch(s, "SkipOutput", true, screenshots, "overwrite-light") == 1);
+        Check(RunCollisionBatch(s, "SkipSelected", screenshots, "overwrite-light", targets.Length) == 1);
         Check(s.View.Outcomes.Values.All(row => row.Result.State == BatchItemState.Skipped));
         Check(targets.All(target => File.ReadAllText(target) == "old target"));
         s.Shell.SetTheme(HubTheme.Dark);
-        Check(RunCollisionBatch(s, "CancelOverwriteBatch", false, screenshots, "overwrite-dark") == 1);
+        Check(RunCollisionBatch(s, "CancelConflictBatch", screenshots, "overwrite-dark", targets.Length) == 1);
         Check(s.View.LastBatchResult!.Canceled && targets.All(target => File.ReadAllText(target) == "old target"));
-        Check(RunCollisionBatch(s, "ReplaceOutput", true) == 1);
+        Check(RunCollisionBatch(s, "OverwriteSelected", conflicts: targets.Length) == 1);
         Check(s.View.Outcomes.Values.All(row => row.Result.State == BatchItemState.Completed));
         Check(targets.All(target => new FileInfo(target).Length > "old target".Length));
         s.SameSources();
     }
-    private static int RunCollisionBatch(Session s, string? answer, bool remaining, string? screenshots = null, string? name = null)
+    private static int RunCollisionBatch(Session s, string? answer, string? screenshots = null, string? name = null, int conflicts = -1, Action<Form>? inspect = null)
     {
         using var timer = new System.Windows.Forms.Timer { Interval = 25 };
         int prompts = 0;
         timer.Tick += (_, _) =>
         {
-            if (Application.OpenForms["ConfirmOutputOverwrite"] is not { Visible: true } dialog) return;
+            if (Application.OpenForms["ResolveOutputConflicts"] is not { Visible: true } dialog) return;
             timer.Stop();
             prompts++;
-            Check(Path.IsPathFullyQualified(Find<TextBox>(dialog, "OverwriteTarget").Text));
-            Check(dialog.AcceptButton == Find<Button>(dialog, "SkipOutput"));
+            var list = Find<ListView>(dialog, "OutputConflicts");
+            // One dialog for all conflicts of the batch; everything starts selected for a single bulk decision.
+            Check(list.VirtualListSize > 0 && list.SelectedIndices.Count == list.VirtualListSize);
+            if (conflicts >= 0) Check(list.VirtualListSize == conflicts, "Conflicts: " + list.VirtualListSize);
+            string detail = Find<TextBox>(dialog, "ConflictDetail").Text;
+            Check(detail.Contains("Cíl: ") && Path.IsPathFullyQualified(detail[(detail.IndexOf("Cíl: ", StringComparison.Ordinal) + 5)..].Split(Environment.NewLine)[0]));
+            Check(dialog.AcceptButton == Find<Button>(dialog, "ContinueBatch") && dialog.CancelButton == Find<Button>(dialog, "CancelConflictBatch"));
+            inspect?.Invoke(dialog);
             if (screenshots is not null)
             {
                 Directory.CreateDirectory(screenshots);
                 using var image = Capture(dialog);
                 image.Save(Path.Combine(screenshots, name + ".png"), ImageFormat.Png);
             }
-            Find<CheckBox>(dialog, "ApplyOverwriteToRemaining").Checked = remaining;
-            Find<Button>(dialog, answer ?? "CancelOverwriteBatch").PerformClick();
+            if (answer is null or "CancelConflictBatch") Find<Button>(dialog, "CancelConflictBatch").PerformClick();
+            else { Find<Button>(dialog, answer).PerformClick(); Find<Button>(dialog, "ContinueBatch").PerformClick(); }
             timer.Start();
         };
         timer.Start();
@@ -172,11 +180,31 @@ internal static class ImageBatchUiTests
         if (answer is null) Check(prompts == 0);
         return prompts;
     }
+    private static void DuplicateOutputs(string? screenshots)
+    {
+        // IC-B F-01: two inputs with the same output name are found before conversion; the default keeps both results.
+        using var s = new Session("""{"OutputMode":1,"CollisionPolicy":0}""");
+        string second = Path.Combine(s.Root, "second"); Directory.CreateDirectory(second);
+        string copy = Path.Combine(second, Path.GetFileName(s.A)); File.Copy(s.A, copy);
+        Load(s, new ImageBatchInput(s.A)); Load(s, new ImageBatchInput(copy)); Output(s);
+        s.Shell.SetTheme(HubTheme.Light);
+        Check(RunCollisionBatch(s, "NumberSelected", screenshots, "conflicts-light", conflicts: 1) == 1);
+        var outputs = new[] { s.View.Outcomes[s.A].Result, s.View.Outcomes[copy].Result };
+        Check(outputs.All(r => r.State == BatchItemState.Completed) && outputs[1].Image!.OutputPath!.EndsWith(" (1).jpg", StringComparison.Ordinal));
+        s.Shell.SetTheme(HubTheme.Dark);
+        foreach (var r in outputs) File.Delete(r.Image!.OutputPath!);
+        Check(RunCollisionBatch(s, "SkipSelected", screenshots, "conflicts-dark", conflicts: 1) == 1);
+        Check(s.View.Outcomes[s.A].Result.State == BatchItemState.Completed && s.View.Outcomes[copy].Result.State == BatchItemState.Skipped &&
+            s.View.Outcomes[copy].Result.Error!.Message.Contains("položka č. 1"));
+        s.SameSources();
+    }
     private static void SourceConflict()
     {
         using var s = new Session(); Load(s, new ImageBatchInput(s.Images)); Output(s, s.Images);
         Find<ComboBox>(s.View, "OutputFormat").SelectedIndex = 1; Find<ComboBox>(s.View, "CollisionPolicy").SelectedIndex = 2;
-        s.View.StartBatch(); Finish(s); Check(s.View.Outcomes.Values.All(r => r.Result.Error?.Code == ImageErrorCode.SourceDestinationConflict)); s.SameSources();
+        // IC-B: the conflict dialog offers only numbering or skipping for an original; replacing it is never offered.
+        Check(RunCollisionBatch(s, "SkipSelected", conflicts: 2, inspect: dialog => Check(!Find<Button>(dialog, "OverwriteSelected").Enabled)) == 1);
+        Check(s.View.Outcomes.Values.All(r => r.Result.State != BatchItemState.Completed && r.Result.Error?.Code == ImageErrorCode.SourceDestinationConflict)); s.SameSources();
     }
     private static void Progress()
     {
@@ -275,6 +303,26 @@ internal static class ImageBatchUiTests
         s.Shell.ShowHome(); s.Shell.OpenModule("Rozcestnik"); s.Shell.SetTheme(HubTheme.Light); s.Shell.OpenModule("ImageConverter");
         Check(ReferenceEquals(screen, s.View) && ReferenceEquals(request, s.View.LastBatchRequest)); Finish(s);
         Check(s.View.LastBatchResult!.Items.All(i => i.State == BatchItemState.Completed));
+    }
+    private static void PollTimer()
+    {
+        // IC-B F-04: no periodic repaint while idle, in a hidden tab or a minimized window; the batch itself never pauses.
+        using var s = new Session(); Many(s, 240);
+        Find<ComboBox>(s.View, "CollisionPolicy").SelectedIndex = 1; // the second batch numbers instead of asking
+        Pump(() => !s.View.PollTimerRunningForTest, 30);
+        Active(s); Check(s.View.PollTimerRunningForTest, "Timer does not observe an active batch");
+        s.Shell.ShowHome(); Application.DoEvents(); Check(!s.View.PollTimerRunningForTest, "Timer runs in a hidden tab");
+        Pump(() => s.View.CurrentProgress is { Total: > 0 } p && p.Finished == p.Total, 120);
+        Check(s.View.BatchRunning && !s.View.PollTimerRunningForTest);
+        // The finished batch is picked up only by the resumed timer.
+        s.Shell.OpenModule("ImageConverter"); Finish(s); Check(s.View.LastBatchResult!.Items.All(i => i.State == BatchItemState.Completed));
+        Pump(() => !s.View.PollTimerRunningForTest, 30);
+        Active(s); s.Shell.WindowState = FormWindowState.Minimized; Application.DoEvents();
+        Check(!s.View.PollTimerRunningForTest, "Timer runs in a minimized window");
+        Pump(() => s.View.CurrentProgress is { Total: > 0 } p && p.Finished == p.Total, 120);
+        Check(s.View.BatchRunning);
+        s.Shell.WindowState = FormWindowState.Normal; Finish(s); Pump(() => !s.View.PollTimerRunningForTest, 30);
+        Evidence.Add(new { test = "icb-f04-poll-timer", hiddenPaused = true, minimizedPaused = true, idleStopped = true });
     }
     internal static void MinimumLayout()
     {

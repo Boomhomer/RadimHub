@@ -56,7 +56,7 @@ internal static class C4Tests
             var r = await new ImageBatchEngine().RunAsync(t.Request([new(Path.GetDirectoryName(a)!), new(Path.GetDirectoryName(b)!)], Settings(t)));
             Check(r.Error?.Code == ImageErrorCode.UnsupportedFeature && !Directory.Exists(t.PathOf("out")) && Hash(a) == beforeA && Hash(b) == beforeB);
         });
-        foreach (var policy in Enum.GetValues<BatchCollisionPolicy>())
+        foreach (var policy in Enum.GetValues<BatchCollisionPolicy>().Where(p => p != BatchCollisionPolicy.Ask))
         await test("C4c no TxF for new target: " + policy, async () =>
         {
             using var t = new TestDirectory(); string source = t.Image("src.png"); string before = Hash(source); int transactions = 0;
@@ -99,7 +99,7 @@ internal static class C4Tests
             Check(r.Items.Single().State == BatchItemState.Skipped && transactions == 0 && Hash(source) == before && Hash(t.PathOf("out/src.png")) == before); t.CleanTemps();
             Evidence.Add(new { test = "late-source-alias-new-overwrite", transactions, before, after = Hash(source), outputAlias = Hash(t.PathOf("out/src.png")) });
         });
-        foreach (var policy in Enum.GetValues<BatchCollisionPolicy>())
+        foreach (var policy in Enum.GetValues<BatchCollisionPolicy>().Where(p => p != BatchCollisionPolicy.Ask))
         await test("C4b injected lost reply after real local rename: no deletion or retry " + policy, async () =>
         {
             using var t = new TestDirectory(); string source = t.Image("src.png"); string before = Hash(source); int attempts = 0;

@@ -6,7 +6,7 @@ internal static class D2dTests
 {
     internal static async Task Run(Func<string, Func<Task>, Task> test)
     {
-        foreach (var policy in Enum.GetValues<BatchCollisionPolicy>())
+        foreach (var policy in Enum.GetValues<BatchCollisionPolicy>().Where(p => p != BatchCollisionPolicy.Ask))
             await test("D2d same-name roots: selected retry preserves destination and existing hashes " + policy, () => Retry(policy));
         await test("D2d retry remains stable after the first root leaves the selected/protected subset", RemovedRoot);
         await test("D2d root identity replacement is refused before any publication", ReplacedRoot);

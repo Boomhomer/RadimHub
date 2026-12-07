@@ -3,7 +3,54 @@ using System.Collections.Immutable;
 namespace RadimHub.ImageProcessing;
 
 public enum BatchOutputMode { CommonDirectory, ConvertedBesideSource, PreserveDirectoryTree, BesideSource }
-public enum BatchCollisionPolicy { Skip, Number, Overwrite }
+/// <summary>
+/// What happens when a planned output name is taken. <see cref="Overwrite"/> is an explicitly authorized, non-interactive
+/// replacement of an existing file (never a source, never another result of the same batch). <see cref="Ask"/> lets an
+/// <see cref="IBatchConflictResolver"/> decide; without a resolver the batch is refused, so a missing callback can never
+/// lead to a replacement. Values keep their numbers; Ask was appended in IC-B.
+/// </summary>
+public enum BatchCollisionPolicy { Skip, Number, Overwrite, Ask }
+
+/// <summary>Why a planned output needs a decision.</summary>
+public enum BatchConflictKind
+{
+    /// <summary>A file already exists under the output name.</summary>
+    ExistingTarget,
+    /// <summary>An earlier input of the same batch has the same output name.</summary>
+    BatchDuplicate,
+    /// <summary>The output name is a source of the batch or a protected original (by path or physical identity).</summary>
+    SourceTarget,
+    /// <summary>The output name is a directory or a reparse point; it is never replaced.</summary>
+    SpecialTarget,
+    /// <summary>Another running operation has reserved the output name.</summary>
+    ReservedByOtherOperation,
+}
+
+public enum BatchConflictChoice
+{
+    Overwrite,
+    /// <summary>Do not publish this input. For a batch duplicate it keeps the earlier input as the single shared output.</summary>
+    Skip,
+    Number,
+}
+
+/// <summary>One decision request. <see cref="OtherIndex"/> names the earlier input of a batch duplicate.</summary>
+public sealed record BatchConflict(int Index, string SourcePath, string TargetPath, BatchConflictKind Kind,
+    ImmutableArray<BatchConflictChoice> Allowed, int? OtherIndex = null)
+{
+    /// <summary>True when the conflict appeared only during publication, after the batch was planned.</summary>
+    public bool Late { get; init; }
+}
+
+/// <summary>
+/// Interactive decisions, separated from the engine. The engine calls it outside every publication lock: once with all
+/// conflicts found while planning (before any conversion) and again for a single conflict that appears later. The answer
+/// must hold one allowed choice per conflict, in order. Cancellation cancels the batch.
+/// </summary>
+public interface IBatchConflictResolver
+{
+    Task<IReadOnlyList<BatchConflictChoice>> ResolveAsync(IReadOnlyList<BatchConflict> conflicts, CancellationToken cancellationToken);
+}
 public enum BatchItemState { Completed, Skipped, Failed, Canceled }
 
 public sealed record ImageBatchInput(string Path, bool Recursive = false)
@@ -44,6 +91,9 @@ public sealed record ImageBatchRequest
     public ImmutableArray<string> ProtectedSources { get; }
     public ImageBatchSettings Settings { get; }
     public ImageBatchRootMap? RootMap { get; init; }
+    internal ImageBatchRequest WithPolicy(BatchCollisionPolicy policy) => new(this, Settings with { CollisionPolicy = policy });
+    private ImageBatchRequest(ImageBatchRequest other, ImageBatchSettings settings)
+    { Inputs = other.Inputs; ProtectedSources = other.ProtectedSources; Settings = settings; RootMap = other.RootMap; }
     public ImageBatchRequest(IEnumerable<ImageBatchInput> inputs, ImageBatchSettings settings) : this(inputs, settings, null) { }
     public ImageBatchRequest(IEnumerable<ImageBatchInput> inputs, ImageBatchSettings settings, IEnumerable<string>? protectedSources)
     {
