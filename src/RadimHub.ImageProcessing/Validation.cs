@@ -27,6 +27,15 @@ internal static class Validation
         Require(width <= limits.MaxDimension && height <= limits.MaxDimension && width <= limits.MaxPixels / height,
             ImageErrorCode.ResourceLimit, "Rozměry obrázku překračují povolený limit.");
     }
+    /// <summary>A pipeline replaces the fixed trim and resize of the options; both at once would be ambiguous.</summary>
+    internal static void Pipeline(ImageConversionOptions options, ImageEditPipeline? pipeline, ImageProcessingLimits limits)
+    {
+        Require(pipeline is not null, ImageErrorCode.InvalidOptions, "Chybí pipeline úprav.");
+        Require(options.Resize.Mode == ImageResizeMode.None && !options.WhiteBorderTrim.Enabled, ImageErrorCode.InvalidOptions,
+            "Při použití pipeline se rozměry a ořez nastavují jen v jejích krocích.");
+        pipeline!.Validate(limits);
+    }
+
     internal static void Options(ImageConversionOptions? options, ImageProcessingLimits limits)
     {
         Require(options is not null, ImageErrorCode.InvalidOptions, "Chybí nastavení konverze.");

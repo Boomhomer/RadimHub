@@ -190,7 +190,7 @@ internal sealed partial class ConverterWorkspace
     private void UpdateBatchActions()
     {
         _startBatch.Enabled = CanEdit && (!Settings.UsesOutputDirectory || ValidOutputDirectory(Settings.OutputDirectory))
-            && _validation.ValidateOptions(Settings.Conversion) is null && _items.Any(i => i.Error is null && i.Image is not null);
+            && Validate(Settings) is null && _items.Any(i => i.Error is null && i.Image is not null);
         _cancelBatch.Enabled = !_stopping && _batchWork is not null && !_cancelRequested && !_batchWork.Completion.IsCompleted;
         _showProgress.Enabled = !_stopping && (_batchWork is not null || LastBatchResult is not null);
         _retry.Enabled = CanEdit && _items.Any(i => i.Error is null && _selectedPaths.Contains(i.Path) && _outcomes.TryGetValue(i.Path, out var row) && CanRetry(row.Result));

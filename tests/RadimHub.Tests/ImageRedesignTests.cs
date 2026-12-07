@@ -123,9 +123,9 @@ internal static class ImageRedesignTests
         s.View.PreviewGateForTest = async ct => { entered.TrySetResult(); await release.Task.WaitAsync(ct); };
         try
         {
-            Select(s, 0); Pump(() => entered.Task.IsCompleted && StatusBar(s).StateLabel.Text == "Pracuji");
-            Check(!s.View.BatchRunning && s.Tasks.Snapshot.Any(j => j.Name.StartsWith("Náhled") && j.State == WorkState.Running));
-            Check(StatusBar(s).Controls.OfType<Label>().Any(l => l.Text.Contains("Probíhá")));
+            // IC-B F-06: a preview is internal tracked work of the workspace, not a TaskService job in the Shell history.
+            Select(s, 0); Pump(() => entered.Task.IsCompleted);
+            Check(!s.View.BatchRunning && !s.View.IsQuiescent && !s.Tasks.Snapshot.Any(j => j.Name.StartsWith("Náhled")));
             Evidence.Add(new { test = "completed batch with new preview", batchRunning = s.View.BatchRunning, jobs = s.Tasks.Snapshot });
         }
         finally { release.TrySetResult(); s.View.PreviewGateForTest = null; }
@@ -235,7 +235,7 @@ internal static class ImageRedesignTests
             {
                 var tabs = All(dialog).OfType<RadimHub.Controls.FluentTabControl>().Single();
                 Check(tabs.TabPages.Cast<TabPage>().Select(p => p.Text).SequenceEqual(
-                    new[] { "Formát a kvalita", "Rozměry a ořez", "Metadata", "Výstup" }));
+                    new[] { "Formát a kvalita", "Úpravy obrazu", "Metadata", "Výstup" }));
                 tabs.SelectedIndex = 0;
                 tabs.Focus();
                 int changes = 0;

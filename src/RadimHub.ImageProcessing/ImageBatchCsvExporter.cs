@@ -98,13 +98,18 @@ public sealed class ImageBatchCsvExporter
     private static string N(object? value) => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
     private static readonly string[] Headers = ["Název", "Zdrojová cesta", "Kořen importu", "Formát při importu", "Šířka při importu", "Výška při importu", "Bajty při importu",
         "Výstupní formát", "Výstupní šířka", "Výstupní výška", "Výstupní bajty", "Požadovaný cíl", "Skutečný výstup", "Stav", "Kód chyby", "Chyba", "Detail", "Doba ms", "Varování",
-        "Kvalita", "Komprese PNG", "WebP bezztrátově", "Resize", "Cílová šířka", "Cílová výška", "Procenta", "Zvětšování", "Bílý ořez", "Práh bílé", "Padding", "Metadata", "GPS", "Struktura", "Kolize"];
+        "Kvalita", "Komprese PNG", "WebP bezztrátově", "Resize", "Cílová šířka", "Cílová výška", "Procenta", "Zvětšování", "Bílý ořez", "Práh bílé", "Padding", "Metadata", "GPS", "Struktura", "Kolize", "Úpravy"];
     private static IEnumerable<string?> Values(ImageBatchCsvRow row)
     {
         var s = row.Source; var r = row.Result; var o = row.Settings.Conversion; var i = r.Image;
+        // With an editing pipeline (IC-B B3) the fixed resize and trim columns do not apply; the steps are in "Úpravy".
+        var p = row.Settings.Pipeline; bool fixedEdit = p is null;
         return [Path.GetFileName(s.Path), s.Path, s.Root, s.Image?.Format.ToString(), N(s.Image?.OrientedWidth), N(s.Image?.OrientedHeight), N(s.Bytes),
             o.Format.ToString(), N(i?.Width), N(i?.Height), N(i?.BytesWritten), r.RequestedOutputPath, i?.OutputPath, r.State.ToString(), r.Error?.Code.ToString(), r.Error?.Message, r.Error?.Detail,
-            N(i?.Elapsed.TotalMilliseconds), i is null ? "" : string.Join("\n", i.Warnings), N(o.Quality), N(o.PngCompression), N(o.WebPLossless), o.Resize.Mode.ToString(), N(o.Resize.Width), N(o.Resize.Height), N(o.Resize.Percent),
-            N(o.Resize.AllowUpscale), N(o.WhiteBorderTrim.Enabled), N(o.WhiteBorderTrim.Threshold), N(o.WhiteBorderTrim.Padding), o.Metadata.ToString(), N(o.PreserveGps), row.Settings.OutputMode.ToString(), row.Settings.CollisionPolicy.ToString()];
+            N(i?.Elapsed.TotalMilliseconds), i is null ? "" : string.Join("\n", i.Warnings), N(o.Quality), N(o.PngCompression), N(o.WebPLossless),
+            fixedEdit ? o.Resize.Mode.ToString() : "", fixedEdit ? N(o.Resize.Width) : "", fixedEdit ? N(o.Resize.Height) : "", fixedEdit ? N(o.Resize.Percent) : "",
+            fixedEdit ? N(o.Resize.AllowUpscale) : "", fixedEdit ? N(o.WhiteBorderTrim.Enabled) : "", fixedEdit ? N(o.WhiteBorderTrim.Threshold) : "",
+            fixedEdit ? N(o.WhiteBorderTrim.Padding) : "", o.Metadata.ToString(), N(o.PreserveGps), row.Settings.OutputMode.ToString(), row.Settings.CollisionPolicy.ToString(),
+            p?.Describe() ?? ""];
     }
 }

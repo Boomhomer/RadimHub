@@ -12,20 +12,36 @@ public sealed partial class ImageProcessor
     public Task<ImageConversionResult> ConvertAsync(Stream input, Stream output, ImageConversionOptions options,
         CancellationToken cancellationToken = default) => ConvertPageAsync(input, output, options, null, cancellationToken);
 
-    internal async Task<ImageConversionResult> ConvertPageAsync(Stream input, Stream output, ImageConversionOptions options, int? page, CancellationToken cancellationToken)
+    /// <summary>
+    /// Converts with an explicit editing pipeline (IC-B B3) instead of the fixed trim → resize order. The options then
+    /// carry only the fixed parts (format, encoding, metadata); their resize must be None and their trim disabled.
+    /// </summary>
+    public Task<ImageConversionResult> ConvertAsync(Stream input, Stream output, ImageConversionOptions options, ImageEditPipeline pipeline,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(pipeline);
+        return ConvertPageAsync(input, output, options, pipeline, null, cancellationToken);
+    }
+
+    internal Task<ImageConversionResult> ConvertPageAsync(Stream input, Stream output, ImageConversionOptions options, int? page, CancellationToken cancellationToken)
+        => ConvertPageAsync(input, output, options, null, page, cancellationToken);
+
+    internal async Task<ImageConversionResult> ConvertPageAsync(Stream input, Stream output, ImageConversionOptions options, ImageEditPipeline? pipeline,
+        int? page, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         bool admitted = false; var watch = Stopwatch.StartNew();
         try
         {
             Validation.Options(options, _limits);
+            if (pipeline is not null) Validation.Pipeline(options, pipeline, _limits);
             Validation.Require(input is not null && output is not null && !ReferenceEquals(input, output) && output.CanWrite,
                 ImageErrorCode.InvalidStream, "Vstup a výstup musí být různé platné streamy; výstup musí umožnit zápis.");
             EngineRuntime.EnsureInitialized();
             await EngineRuntime.Admission.WaitAsync(cancellationToken).ConfigureAwait(false); admitted = true;
             using var lease = await InputLease.OpenAsync(input, _limits, cancellationToken).ConfigureAwait(false);
             using var encoded = new TemporaryFile();
-            ConvertedImage converted = await Task.Run(() => ConvertCore(lease.Stream, encoded.Stream, options, page, cancellationToken),
+            ConvertedImage converted = await Task.Run(() => ConvertCore(lease.Stream, encoded.Stream, options, pipeline, page, cancellationToken),
                 CancellationToken.None).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             encoded.Stream.Position = 0;
@@ -84,7 +100,7 @@ public sealed partial class ImageProcessor
         }
     }
 
-    private ConvertedImage ConvertCore(Stream input, Stream output, ImageConversionOptions options, int? page, CancellationToken token)
+    private ConvertedImage ConvertCore(Stream input, Stream output, ImageConversionOptions options, ImageEditPipeline? pipeline, int? page, CancellationToken token)
     {
         ContainerInfo header = Preflight.Inspect(input, _limits, token);
         Validation.Require(header.Pages == 1 || page.HasValue || options.Format == ImageFileFormat.Tiff,
@@ -121,8 +137,13 @@ public sealed partial class ImageProcessor
             Validation.Require(image.Depth <= 8, ImageErrorCode.UnsupportedBitDepth, "Dekódovaná data mají vyšší bitovou hloubku.");
             image.AutoOrient(); image.ResetPage(); token.ThrowIfCancellationRequested();
             ImageTransforms.NormalizeColors(image, _limits); token.ThrowIfCancellationRequested();
-            ImageTransforms.Trim(image, options.WhiteBorderTrim, token);
-            ImageTransforms.Resize(image, options.Resize, _limits, token);
+            // Fixed preparation above; the orderable editing part; the fixed final part below.
+            if (pipeline is null)
+            {
+                ImageTransforms.Trim(image, options.WhiteBorderTrim, token);
+                ImageTransforms.Resize(image, options.Resize, _limits, token);
+            }
+            else pipeline.Apply(image, _limits, token);
             Validation.Require(nativeWarnings == 0, ImageErrorCode.InvalidImage, "Obrazová transformace skončila s upozorněním na chybu.");
             ImageTransforms.Metadata(image, options, warnings);
             totalPixels += (long)image.Width * image.Height;

@@ -232,7 +232,7 @@ public sealed class ImageBatchEngine
             ImageConversionResult converted;
             if (TestHooks?.Convert is { } convert)
                 converted = await convert(item.Stream, temporary.Stream, settings.Conversion, token).ConfigureAwait(false);
-            else converted = await _processor.ConvertPageAsync(item.Stream, temporary.Stream, settings.Conversion, page, token).ConfigureAwait(false);
+            else converted = await _processor.ConvertPageAsync(item.Stream, temporary.Stream, settings.Conversion, settings.Pipeline, page, token).ConfigureAwait(false);
             if (!converted.Succeeded) return new(item.Index, item.Path, item.Requested, BatchItemState.Failed, null, converted.Error);
             TestHooks?.BeforeFlush?.Invoke(temporary.Stream);
             await temporary.Stream.FlushAsync(token).ConfigureAwait(false);

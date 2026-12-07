@@ -307,7 +307,7 @@ internal static class ImageConverterSettingsTests
         string[] documents =
         [
             "{ poškozeno",
-            text.Replace("\"formatVersion\": 1", "\"formatVersion\": 2"),
+            text.Replace("\"formatVersion\": 2", "\"formatVersion\": 3"),
             text.Replace("\"format\": \"radimhub-imageconverter-workspace\"", "\"format\": \"jiny\""),
             text.Replace("\"batch\":", "\"neznamy\": 1, \"batch\":"),
             text.Replace("\"quality\": 90", "\"quality\": 0"),
@@ -323,7 +323,7 @@ internal static class ImageConverterSettingsTests
             Check(load.Kind == ConverterLoadKind.Blocked && load.Message is not null && store.BlockReason is not null, "Damaged document accepted: " + document);
             Check(!store.Save(ConverterState.Factory, out string? error) && error == store.BlockReason, "Blocked store saved");
             Check(File.ReadAllText(root.Workspace) == document && root.Copies.Length == 0, "Blocked document changed or migrated");
-            if (document.Contains("\"formatVersion\": 2")) Check(load.Message!.Contains("novější"), "Newer version not explained");
+            if (document.Contains("\"formatVersion\": 3")) Check(load.Message!.Contains("novější"), "Newer version not explained");
         }
 
         foreach (bool delete in new[] { false, true })

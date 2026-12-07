@@ -33,7 +33,8 @@ internal static class Program
             ("Concurrent instances reject stale writes without losing updates", Concurrent),
             ("Stale drafts cannot overwrite reloaded data", StaleDraft),
             ("Write failure preserves original data and dirty draft", WriteFailure),
-            ("Image Converter option types work with module-owned validation", ImageConverterOptions)
+            ("Image Converter option types work with module-owned validation", ImageConverterOptions),
+            ("IC-B older payload versions upgrade once with a verified copy; newer and conflicting writes are refused", Upgrade)
         ];
         int failures = 0;
         foreach (var test in tests)
@@ -299,6 +300,73 @@ internal static class Program
         Check(!Directory.EnumerateFiles(Path.GetDirectoryName(store.FilePath)!, "*.tmp").Any());
         draft.Save();
         Equal(49, Open(root).BeginDraft(id).Value.Quality);
+    }
+
+    /// <summary>Version 2 of the model family renames quality to a percentage label; version 1 is read through the upgrade.</summary>
+    private static ProfileFamily<ModelSettings> UpgradingFamily() => new("Model", "export", 2, settings =>
+        {
+            if (settings.Quality is < 1 or > 100 || settings.Labels is null) throw new InvalidDataException("Invalid model options.");
+        }, 1, (version, payload) =>
+        {
+            Equal(1, version);
+            var node = JsonNode.Parse(payload.GetRawText())!.AsObject();
+            node["labels"] = new JsonArray([.. node["labels"]!.AsArray().Select(label => (JsonNode?)("v1:" + label!.GetValue<string>())).ToArray()]);
+            return System.Text.Json.JsonSerializer.SerializeToElement(node);
+        });
+
+    private static void Upgrade(string root)
+    {
+        Throws<ArgumentOutOfRangeException>(() => new ProfileFamily<ModelSettings>("Model", "export", 1, _ => { }, 2, (_, p) => p));
+        Throws<ArgumentNullException>(() => new ProfileFamily<ModelSettings>("Model", "export", 2, _ => { }, 1, null));
+        var store = Open(root);
+        Guid id = store.Create("One", Model(30)).Id;
+        store.SetDefault(id);
+        byte[] original = File.ReadAllBytes(store.FilePath);
+
+        // Reading upgrades in memory only; nothing is written until a write or CompleteUpgrade.
+        var upgraded = new ProfileStore<ModelSettings>(root, UpgradingFamily());
+        Check(upgraded.UpgradePending && upgraded.Inspect().Profiles.Single().PayloadVersion == 2);
+        Equal("v1:some label", upgraded.BeginDraft(id).Value.Labels.Single());
+        Check(original.AsSpan().SequenceEqual(File.ReadAllBytes(store.FilePath)) && !Directory.Exists(upgraded.MigrationDirectory));
+
+        // A concurrent change is refused before any copy is made; the other writer's data stays.
+        store.Rename(id, "Renamed elsewhere");
+        byte[] concurrent = File.ReadAllBytes(store.FilePath);
+        Throws<DocumentChangedException>(upgraded.CompleteUpgrade);
+        Check(concurrent.AsSpan().SequenceEqual(File.ReadAllBytes(store.FilePath)) && !Directory.Exists(upgraded.MigrationDirectory));
+
+        // An interrupted upgrade (copy kept, original still there) is simply repeated.
+        upgraded.Reload();
+        Directory.CreateDirectory(upgraded.MigrationDirectory);
+        File.WriteAllBytes(Path.Combine(upgraded.MigrationDirectory, "kind-export.json.interrupted.pre-migration"), concurrent);
+        upgraded.CompleteUpgrade();
+        Check(!upgraded.UpgradePending && upgraded.UpgradeCopy is { } copy && File.Exists(copy));
+        Check(concurrent.AsSpan().SequenceEqual(File.ReadAllBytes(upgraded.UpgradeCopy!)));
+        string written = File.ReadAllText(store.FilePath);
+        Check(written.Contains("\"payloadVersion\": 2") && written.Contains("v1:some label") && !written.Contains("\"payloadVersion\": 1"));
+        var reopened = new ProfileStore<ModelSettings>(root, UpgradingFamily());
+        Check(!reopened.UpgradePending && reopened.Inspect().DefaultId == id && reopened.Inspect().Profiles.Single().Name == "Renamed elsewhere");
+        reopened.CompleteUpgrade();
+        Equal(2, Directory.GetFiles(upgraded.MigrationDirectory).Length);
+
+        // The previous family (an older build) refuses the upgraded library and leaves it unchanged.
+        var older = Throws<InvalidDataException>(() => Open(root));
+        Check(older.Message.Contains("novější"));
+        Equal(written, File.ReadAllText(store.FilePath));
+
+        // Import of a version 1 export file is upgraded as well; an export is always the current version.
+        var source = Path.Combine(root, "source"); Directory.CreateDirectory(source);
+        var v1 = new ProfileStore<ModelSettings>(source, Family);
+        byte[] exported = v1.Export(v1.Create("Exported", Model(40)).Id);
+        var imported = reopened.Import(exported);
+        Equal(2, imported.PayloadVersion);
+        Equal("v1:some label", reopened.BeginDraft(imported.Id).Value.Labels.Single());
+        Check(Encoding.UTF8.GetString(reopened.Export(imported.Id)).Contains("\"payloadVersion\": 2"));
+        Throws<InvalidDataException>(() => v1.Import(reopened.Export(imported.Id)));
+
+        // A version below the minimum is refused, never guessed.
+        File.WriteAllText(v1.FilePath, File.ReadAllText(v1.FilePath).Replace("\"payloadVersion\": 1", "\"payloadVersion\": 0"));
+        Throws<InvalidDataException>(() => new ProfileStore<ModelSettings>(source, UpgradingFamily()));
     }
 
     private static void ImageConverterOptions(string root)

@@ -25,6 +25,21 @@ public sealed partial class ImageProcessor
         catch (ProcessingFailure) { return null; }
     }
 
+    /// <summary>Predicted oriented output size through an editing pipeline; null for invalid steps or an enabled trim.</summary>
+    public (int Width, int Height)? PredictSize(ImageInformation source, ImageConversionOptions options, ImageEditPipeline pipeline)
+    {
+        if (ValidateOptions(options, pipeline) is not null) return null;
+        try { return pipeline.PredictSize(source.OrientedWidth, source.OrientedHeight, _limits); }
+        catch (ProcessingFailure) { return null; }
+    }
+
+    /// <summary>Validation of fixed options together with an editing pipeline.</summary>
+    public ImageProcessingError? ValidateOptions(ImageConversionOptions options, ImageEditPipeline pipeline)
+    {
+        try { Validation.Options(options, _limits); Validation.Pipeline(options, pipeline, _limits); return null; }
+        catch (ProcessingFailure e) { return e.Error; }
+    }
+
     /// <summary>Pure validation shared with hosts preparing an options snapshot.</summary>
     public ImageProcessingError? ValidateOptions(ImageConversionOptions options)
     {

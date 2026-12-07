@@ -205,6 +205,9 @@ internal sealed partial class ConverterWorkspace : UserControl
         Kick();
     }
     private void HostResized(object? sender, EventArgs e) => Kick();
+    /// <summary>Engine validation of the fixed options and, for another than the default order, of the editing steps.</summary>
+    private ImageProcessingError? Validate(ImageBatchSettings settings) => settings.Pipeline is null
+        ? _validation.ValidateOptions(settings.Conversion) : _validation.ValidateOptions(settings.Conversion, settings.Pipeline);
     /// <summary>A batch started or finished anywhere, possibly without this screen: update the locks and observe it.</summary>
     private void BatchActivity()
     {
@@ -377,7 +380,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     {
         int errors = _items.Count(HasError);
         _summary.Text = $"{_items.Count:N0} obrázků  ·  {_selectedPaths.Count:N0} vybráno  ·  {errors:N0} chyb  →  {Settings.Conversion.Format.ToString().ToUpperInvariant()}";
-        if (_validation.ValidateOptions(Settings.Conversion) is { } error) _summary.Text += " · Nastavení: " + error.Message;
+        if (Validate(Settings) is { } error) _summary.Text += " · Nastavení: " + error.Message;
         _summary.AccessibleName = _summary.Text; _tips.SetToolTip(_summary, _summary.Text);
     }
     private void UpdateActions()
@@ -409,7 +412,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         {
             if (control is ModuleBrandHeader) return;
             bool inSidebar = control is ModuleSidebar or ModuleSidebarStack || control.Parent is ModuleSidebarStack;
-            control.BackColor = inSidebar || control is TextBoxBase or ComboBox or NumericUpDown or ListView or Button or ConverterPreview
+            control.BackColor = inSidebar || control is TextBoxBase or ComboBox or NumericUpDown or ListView or ListBox or Button or ConverterPreview
                 ? surface : background;
             control.ForeColor = control.Enabled ? tokens.Text : tokens.Muted;
             if (control is IAccentControl themed) themed.Accent = accent;
@@ -438,7 +441,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     {
         var state = CurrentState(settings);
         if (state == _savedState) return true;
-        if (_validation.ValidateOptions(settings.Conversion) is not null) return false;
+        if (Validate(settings) is not null) return false;
         if (_store.BlockReason is { } blocked) { SetStatus(blocked); return false; }
         if (!_store.Save(state, out var saved, out string? error)) throw new IOException(error);
         _savedState = saved;

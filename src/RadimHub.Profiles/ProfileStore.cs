@@ -48,6 +48,8 @@ public sealed class ProfileStore<T> where T : notnull
     private readonly Action<string>? _requireLocation;
     private Library? _library;
     private DocumentRevision _revision;
+    // The library on disk holds older payload versions; the next write migrates it after keeping a verified copy.
+    private bool _upgradePending;
 
     /// <param name="enterWriter">Optional shared restore gate. Acquired before the store lock for every write;
     /// a busy gate rejects only the current operation and leaves the library unchanged.</param>
@@ -72,7 +74,7 @@ public sealed class ProfileStore<T> where T : notnull
     /// <summary>Reads and fully validates a library document without opening a store.</summary>
     public static ProfileLibraryContent<T> DecodeLibrary(ProfileFamily<T> family, ReadOnlyMemory<byte> json)
     {
-        var library = ReadLibrary(family, json);
+        var library = ReadLibrary(family, json, out _);
         return new(library.Profiles.Select(entry => new ProfileContent<T>(entry.Id, entry.Name, family.Read(entry.Payload))).ToArray(),
             library.DefaultId, library.LastActiveId);
     }
@@ -86,7 +88,7 @@ public sealed class ProfileStore<T> where T : notnull
             content.Profiles.Select(profile => new Entry(profile.Id, NormalizeName(profile.Name), family.PayloadVersion,
                 family.Normalize(family.Encode(profile.Value)))).ToArray(), content.DefaultId, content.LastActiveId);
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(library, Wire);
-        ReadLibrary(family, bytes);
+        ReadLibrary(family, bytes, out _);
         return bytes;
     }
 
@@ -97,10 +99,34 @@ public sealed class ProfileStore<T> where T : notnull
             _library = null;
             _requireLocation?.Invoke(_file.FilePath);
             var snapshot = _file.Read();
+            bool upgraded = false;
             _library = snapshot.Bytes is { } bytes
-                ? ReadLibrary(_family, bytes)
+                ? ReadLibrary(_family, bytes, out upgraded)
                 : new(DocumentFormat, FormatVersion, _family.ComponentId, _family.ProfileKind, [], null, null);
             _revision = snapshot.Revision;
+            _upgradePending = upgraded;
+        }
+    }
+
+    /// <summary>The stored library holds profiles of an older payload version, read here as current ones.</summary>
+    public bool UpgradePending { get { lock (_gate) return _upgradePending; } }
+
+    /// <summary>Exact copy of the original library kept by the last upgrade of this session, or null.</summary>
+    public string? UpgradeCopy { get; private set; }
+
+    /// <summary>Folder of the verified copies an upgrade keeps next to the library document.</summary>
+    public string MigrationDirectory => Path.Combine(Path.GetDirectoryName(_file.FilePath)!, "migration");
+
+    /// <summary>
+    /// Writes an upgraded library now instead of at the next change: one atomic write of the current version after a
+    /// verified copy of the original document. Does nothing when nothing is pending. A failure leaves the document as it was.
+    /// </summary>
+    public void CompleteUpgrade()
+    {
+        using (EnterWriter())
+        lock (_gate)
+        {
+            if (_upgradePending) Commit(Current);
         }
     }
 
@@ -222,16 +248,37 @@ public sealed class ProfileStore<T> where T : notnull
     {
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(candidate, Wire);
         _requireLocation?.Invoke(_file.FilePath);
-        try { _revision = _file.Write(_revision, bytes); }
+        if (!_upgradePending)
+        {
+            try { _revision = _file.Write(_revision, bytes); }
+            catch (DocumentChangedException) { _library = null; throw; }
+            _library = candidate;
+            return;
+        }
+        // One-way upgrade: a verified copy of the exact original first, then one atomic write checked against the
+        // revision that was read. An interruption before the write leaves the original; a concurrent change is refused.
+        _requireLocation?.Invoke(Path.Combine(MigrationDirectory, Path.GetFileName(_file.FilePath)));
+        string copy;
+        try { (_revision, copy) = _file.WriteMigration(_revision, bytes, MigrationDirectory); }
         catch (DocumentChangedException) { _library = null; throw; }
+        var written = _file.Read();
+        if (written.Bytes is not { } check || !check.AsSpan().SequenceEqual(bytes) || written.Revision != _revision)
+        {
+            _library = null;
+            throw new IOException("Převedenou knihovnu profilů se nepodařilo ověřit. Původní obsah je v " + copy + ".");
+        }
+        ReadLibrary(_family, check, out _);
         _library = candidate;
+        _upgradePending = false;
+        UpgradeCopy = copy;
     }
 
-    private static Library ReadLibrary(ProfileFamily<T> family, ReadOnlyMemory<byte> json)
+    private static Library ReadLibrary(ProfileFamily<T> family, ReadOnlyMemory<byte> json, out bool upgraded)
     {
         var library = Deserialize<Library>(json);
         CheckHeader(family, library.Format, library.FormatVersion, library.ComponentId, library.ProfileKind, DocumentFormat);
         if (library.Profiles is null) throw new InvalidDataException("Chybí seznam profilů.");
+        upgraded = library.Profiles.Any(entry => entry is not null && entry.PayloadVersion != family.PayloadVersion);
         var profiles = library.Profiles.Select(entry => Validate(family, entry)).ToArray();
         var ids = profiles.Select(p => p.Id).ToHashSet();
         if (ids.Count != profiles.Length ||
@@ -250,9 +297,11 @@ public sealed class ProfileStore<T> where T : notnull
 
     private static Entry Validate(ProfileFamily<T> family, Entry? entry)
     {
-        if (entry is null || entry.Id == Guid.Empty || entry.PayloadVersion != family.PayloadVersion)
+        if (entry is null || entry.Id == Guid.Empty || entry.PayloadVersion < 1)
             throw new InvalidDataException("Neplatné ID nebo nepodporovaná verze obsahu profilu.");
-        return entry with { Name = NormalizeName(entry.Name), Payload = family.Normalize(entry.Payload) };
+        // Older supported versions are upgraded here; the store always holds and writes the current version.
+        var payload = family.Upgrade(entry.PayloadVersion, entry.Payload);
+        return entry with { Name = NormalizeName(entry.Name), PayloadVersion = family.PayloadVersion, Payload = family.Normalize(payload) };
     }
 
     private static TWire Deserialize<TWire>(ReadOnlyMemory<byte> json) where TWire : class

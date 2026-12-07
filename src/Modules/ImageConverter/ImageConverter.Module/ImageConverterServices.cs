@@ -63,17 +63,13 @@ public sealed class ImageConverterServices
             ImageFileFormat.Gif => $" · {c.GifColors} barev",
             _ => ""
         });
-        var r = c.Resize;
-        string size = r.Mode switch
-        {
-            ImageResizeMode.None => "původní rozměry",
-            ImageResizeMode.Width => $"šířka {r.Width} px",
-            ImageResizeMode.Height => $"výška {r.Height} px",
-            ImageResizeMode.Percentage => string.Format(culture, "{0:0.##} %", r.Percent),
-            ImageResizeMode.Pad => $"doplnit do {r.Width} × {r.Height} px",
-            ImageResizeMode.FillCrop => $"vyplnit a oříznout {r.Width} × {r.Height} px",
-            _ => $"vměstnat do {r.Width} × {r.Height} px"
-        };
+        var pipeline = profile.Pipeline();
+        // The default sequence keeps the summary of earlier versions; another sequence lists its steps in order.
+        string edits = ConverterRules.IsDefaultOrder(pipeline)
+            ? "Rozměry: " + Size(((ResizeOperation)pipeline.Operations[1]).Resize, culture) +
+                (pipeline.Operations[0].Enabled ? " · ořez bílých okrajů" : "")
+            : "Úpravy: " + (pipeline.Operations.IsEmpty ? "žádné" : string.Join(" → ", pipeline.Operations.Select(operation =>
+                Step(operation, culture) + (operation.Enabled ? "" : " (vypnuto)"))));
         string output = o.Mode switch
         {
             BatchOutputMode.BesideSource => "přímo vedle originálů",
@@ -85,9 +81,27 @@ public sealed class ImageConverterServices
         {
             BatchCollisionPolicy.Skip => "přeskočit", BatchCollisionPolicy.Number => "číslovat", _ => "přepsat po potvrzení"
         };
-        return format + "\r\n" +
-            "Rozměry: " + size + (c.Trim.Enabled ? " · ořez bílých okrajů" : "") +
+        return format + "\r\n" + edits +
             " · metadata " + (c.Metadata == ImageMetadataMode.Preserve ? "zachovat" + (c.PreserveGps ? " i s GPS" : "") : "odstranit") + "\r\n" +
             "Výstup: " + output + " · existující soubor: " + collision;
     }
+
+    /// <summary>One editing step in the terms of the settings panel.</summary>
+    internal static string Step(ImageEditOperation operation, CultureInfo culture) => operation switch
+    {
+        WhiteBorderTrimOperation trim => $"ořez bílých okrajů (práh {trim.Threshold}, okraj {trim.Padding} px)",
+        ResizeOperation resize => Size(resize.Resize, culture),
+        _ => "neznámá úprava"
+    };
+
+    internal static string Size(ImageResizeOptions r, CultureInfo culture) => r.Mode switch
+    {
+        ImageResizeMode.None => "původní rozměry",
+        ImageResizeMode.Width => $"šířka {r.Width} px",
+        ImageResizeMode.Height => $"výška {r.Height} px",
+        ImageResizeMode.Percentage => string.Format(culture, "{0:0.##} %", r.Percent),
+        ImageResizeMode.Pad => $"doplnit do {r.Width} × {r.Height} px",
+        ImageResizeMode.FillCrop => $"vyplnit a oříznout {r.Width} × {r.Height} px",
+        _ => $"vměstnat do {r.Width} × {r.Height} px"
+    };
 }

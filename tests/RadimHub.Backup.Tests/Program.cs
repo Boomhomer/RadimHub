@@ -32,6 +32,7 @@ internal static class Program
             ("Round-trip preserves all five portable payloads", RoundTrip),
             ("SHA-256 covers exact UTF-8 bytes of the body", Integrity),
             ("Strict schema and explicit compatibility status", Compatibility),
+            ("IC-B an adapter reads older payload versions through its upgrade; newer ones stay unsupported", OlderPayload),
             ("Document, payload, component count and JSON depth limits", Limits),
             ("Typed adapter omits synthetic secrets from exported JSON", Secrets),
             ("Selected adapter failure publishes nothing", FailedCapture),
@@ -120,6 +121,27 @@ internal static class Program
         engine.Validate(Wrap(body.Replace("[1,2]", "[1, 2]", StringComparison.Ordinal)));
         byte[] withBom = [0xEF, 0xBB, 0xBF, ..file, 0x0A];
         engine.Validate(withBom);
+        return Task.CompletedTask;
+    }
+
+    private static Task OlderPayload(string root)
+    {
+        var adapter = BackupAdapter.Create<Portable>("Shell", 2, _ => ValueTask.FromResult(new Portable("Shell", [1])),
+            portable => { if (portable.Values.Length == 0) throw new InvalidDataException("Empty values."); }, 1,
+            (version, payload) => System.Text.Json.JsonSerializer.SerializeToElement(
+                new { label = payload.GetProperty("name").GetString(), values = new[] { version } }));
+        Check(adapter.PayloadVersion == 2 && adapter.MinimumPayloadVersion == 1);
+        Check(BackupAdapter.Create<Portable>("Shell", 1, _ => ValueTask.FromResult(new Portable("Shell", [1]))).MinimumPayloadVersion == 1);
+        var engine = new BackupEngine(new BackupRegistry([adapter]), null, null);
+        BackupComponent Read(string component) => engine.Validate(Wrap(Body(component))).Components.Single();
+        var older = Read("""{"id":"Shell","payloadVersion":1,"payload":{"name":"Shell"}}""");
+        // The component keeps its stored version and payload; its restore applies the same upgrade.
+        Check(older.Status == BackupComponentStatus.Supported && older.PayloadVersion == 1 && older.Payload.GetProperty("name").GetString() == "Shell");
+        Check(Read("""{"id":"Shell","payloadVersion":2,"payload":{"label":"Shell","values":[1]}}""").Status == BackupComponentStatus.Supported);
+        Check(Read("""{"id":"Shell","payloadVersion":3,"payload":{"anything":true}}""").Status == BackupComponentStatus.UnsupportedPayloadVersion);
+        // An older payload that cannot be upgraded or validated refuses the backup.
+        Throws<InvalidDataException>(() => engine.Validate(Wrap(Body("""{"id":"Shell","payloadVersion":1,"payload":{"other":1}}"""))));
+        Throws<ArgumentOutOfRangeException>(() => BackupAdapter.Create<Portable>("Shell", 1, _ => ValueTask.FromResult(new Portable("Shell", [1])), null, 2, (_, p) => p));
         return Task.CompletedTask;
     }
 

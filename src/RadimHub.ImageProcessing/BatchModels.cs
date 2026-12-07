@@ -64,6 +64,11 @@ public sealed record ImageBatchInput(string Path, bool Recursive = false)
 public sealed record ImageBatchSettings
 {
     public ImageConversionOptions Conversion { get; init; } = new();
+    /// <summary>
+    /// Optional orderable editing steps (IC-B B3). When set, they replace the fixed trim → resize of
+    /// <see cref="Conversion"/>, whose resize must then be None and trim disabled. Null keeps the previous behavior.
+    /// </summary>
+    public ImageEditPipeline? Pipeline { get; init; }
     public BatchOutputMode OutputMode { get; init; } = BatchOutputMode.CommonDirectory;
     public string? OutputDirectory { get; init; }
     public string SubfolderName { get; init; } = "Converted";

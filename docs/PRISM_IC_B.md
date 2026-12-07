@@ -132,7 +132,12 @@ Výsledky měření jsou v kapitole 6.
 
 ### 2.4 Pipeline (B3)
 
-Viz kapitola 4 (doplňuje se s blokem B3).
+- Model operací patří do sdíleného `RadimHub.ImageProcessing` (`ImageEditPipeline`), ne do Prismu: engine zná jen
+  typované operace a jejich pořadí, Prism ukládá jejich popis v profilu. Synapse (ImageDownloading) pipeline nepoužívá
+  a jeho volání enginu se nemění.
+- Výchozí pořadí (ořez → změna rozměrů) se do enginu nepředává jako pipeline, ale jako dosavadní pevné volby
+  `ImageConversionOptions`. Tím zůstává bitově shodný výsledek pro všechny profily převedené z v1 bez úprav.
+- Podrobnosti v kapitolách 4 a 5.
 
 ## 3. Implementační plán a bloky
 
@@ -141,20 +146,117 @@ Viz kapitola 4 (doplňuje se s blokem B3).
 | B0 | Dokument etapy, roadmapa, rozhodnutí v auditu, úklid Q9 | Dokončeno |
 | B1 | F-01 až F-06 včetně měření F-05 | Dokončeno |
 | B2 | Orchestrace nezávislá na UI, programové spuštění | Dokončeno |
-| B3 | Model operací ve sdíleném enginu, editor, profily v2, migrace, zálohy | Plán |
+| B3 | Model operací ve sdíleném enginu, editor, profily v2, migrace, zálohy | Dokončeno |
 | B4 | Závěrečné ověření, dokumentace, sestavení `artifacts/current` | Plán |
 
 ## 4. Konfigurovatelná pipeline
 
-Doplní se v bloku B3.
+### 4.1 Struktura
+
+| Část | Obsah | Uživatel mění |
+| --- | --- | --- |
+| Pevná příprava | Validace a dekódování vstupu, kontrola limitů, otočení podle EXIF, převod do sRGB | Ne |
+| Řaditelné úpravy | Ořez bílých okrajů, změna rozměrů – v libovolném pořadí, opakovaně, každá instance s vlastními parametry a zapnutím | Ano |
+| Pevný závěr | Metadata, kódování do výstupního formátu, validace výstupu, bezpečná publikace | Ne |
+
+Podle zadání obsahuje řaditelná část jen operace, které Prism už měl. Další operace (filtry převzorkování,
+podklady, cílová velikost) patří do IC-C a IC-D.
+
+### 4.2 Engine (`RadimHub.ImageProcessing`)
+
+- `ImageEditPipeline` – neměnný seznam `ImageEditOperation` (`WhiteBorderTrimOperation`, `ResizeOperation`), každá se
+  stabilním `Id` a příznakem `Enabled`. Nejvýše `MaxOperations` = 16 kroků.
+- `Problems(limits)` vrací srozumitelné chyby posloupnosti (prázdné ID, duplicitní ID, neplatné parametry kroku,
+  překročení limitů rozměrů, příliš mnoho kroků) s číslem kroku; `Validation.Pipeline` je volá před konverzí.
+  Pokud je zadána pipeline, pevné volby změny rozměrů a ořezu musí být vypnuté (jinak `InvalidOptions`), aby se
+  úprava nemohla provést dvakrát.
+- Rozměry se kontrolují po každém kroku proti `ImageProcessingLimits`; vypnutý krok se přeskočí. `PredictSize`
+  počítá předpověď rozměrů přes celou posloupnost (náhled a souhrn v Prismu).
+- `ImageBatchSettings.Pipeline` (nové volitelné init-only pole, výchozí `null`) přenáší pipeline dávkou; `BatchPlan`
+  ji validuje, `ImageBatchEngine` ji předá konverzi každé stránky. Bez pipeline se cesta enginu nemění.
+- CSV export dávky má na konci nový 35. sloupec **„Úpravy“** s popisem kroků (např. `1. Resize Pad 400×400, barva
+  #FFFFFFFF; 2. Bílý ořez (práh 240, padding 0)`); u pipeline zůstávají sloupce pevného ořezu a změny rozměrů prázdné.
+  Starší dokumenty (D2D, E1A) uvádějí 34 sloupců – platí pro stav před IC-B.
+
+### 4.3 Profil Prismu v2
+
+- `ConverterProfile` = `Conversion` (bez pevných voleb ořezu a rozměrů) + `Operations` (seznam `ConverterOperation`:
+  `Id`, `Type` = `whiteBorderTrim` | `resize`, `Enabled`, parametry) + `Output`.
+- `ToSettings()`: je-li posloupnost přesně výchozí (jeden ořez s ID `DefaultTrimId`, pak jedna změna rozměrů s ID
+  `DefaultResizeId`), předá se jako dosavadní pevné volby a `Pipeline = null`. Jiná posloupnost se předá jako
+  `ImageBatchSettings.Pipeline`.
+- Validace odmítne neznámý typ, chybějící nebo nadbytečné parametry, duplicitní ID, více než 16 kroků a neplatné
+  hodnoty; chyba nese text „Profil Prismu …“ a profil se nepoužije.
+
+### 4.4 Editor
+
+Záložka nastavení „Úpravy obrazu“ (dříve „Rozměry a ořez“):
+
+- Nahoře pevná fáze „Pevná příprava“, dole „Pevný závěr“ – čárkovaný rámeček a tlumený text, nejsou fokusovatelné.
+- Seznam „Pořadí úprav“ – číslované kroky, vypnutý krok tlumeně s příznakem „vypnuto“. Přetažení myší (čára
+  ukazuje místo vložení), Alt/Ctrl+↑/↓ přesune vybraný krok, Delete odebere, mezerník zapne / vypne.
+- Tlačítka Nahoru, Dolů, Odebrat, + Rozměry, + Ořez (opakování operací), Výchozí pořadí.
+- Pod seznamem parametry vybraného kroku (stávající ovládací prvky změny rozměrů a ořezu). Chyby posloupnosti se
+  zobrazí pod tlačítky a znemožní uložení; při 16 krocích jsou tlačítka přidání zakázaná.
+- Zrušení dialogu vrací i pořadí kroků. Souhrn profilu u výchozího pořadí ukazuje „Rozměry: …“, jinak „Úpravy: a → b“.
 
 ## 5. Migrace profilů a kompatibilita
 
-Doplní se v bloku B3.
+### 5.1 Co se převádí
+
+| Data | v1 → v2 | Kdy |
+| --- | --- | --- |
+| Knihovna profilů Prismu (`profiles\component-…\kind-….json`, payload profilu 1 → 2) | Pevné volby ořezu a rozměrů → dva kroky ve výchozím pořadí s pevnými ID | První zápis knihovny nebo start Prismu |
+| `workspace.json` Prismu (formatVersion 1 → 2, včetně rozpracovaného konceptu) | Stejně | Start Prismu (načtení nastavení) |
+| Záloha (adaptér Prismu, payload 1 → 2) | Při obnově staré zálohy | Obnova |
+| Přenos profilu (export / import, payload 1 → 2) | Při importu | Import |
+
+Převod je striktní: v1 profil musí mít přesně očekávaná pole, jinak se odmítne a nic se nezapíše.
+Výsledek převodu je s v1 funkčně a bitově shodný (ověřeno 192 kombinacemi voleb, viz 6.3b).
+
+### 5.2 Postup a odolnost
+
+- Převod `workspace.json` probíhá pod zámkem zapisovatele (stejný jako běžné zápisy a obnova záloh) přes existující
+  `DocumentFile.WriteMigration`: nejdřív ověřená přesná kopie originálu `migration\<soubor>.<guid>.pre-migration`
+  vedle převáděného souboru, pak atomický zápis podmíněný revizí, kterou převod četl, a nakonec zpětné přečtení
+  a porovnání s očekávaným obsahem.
+- Knihovna profilů: `ProfileStore` načte starší payload, převede ho v paměti (`UpgradePending`) a při prvním zápisu
+  nebo při `CompleteUpgrade()` (volá Prism při startu) zapíše stejným postupem včetně kopie a kontroly.
+- Souběh: změní-li soubor jiný zapisovatel mezi čtením a zápisem, převod se nezapíše a načte se znovu
+  (`DocumentChangedException`) – nic se nepřepíše.
+- Přerušení: do atomického přejmenování zůstává platný originál; po něm platí nová verze. Kopie vzniká před zápisem.
+  Neúplný převod se při dalším startu zopakuje.
+- Selhání (kopie, zápis, kontrola, chybějící oprávnění, nelokální umístění): originál zůstane beze změny, Prism
+  v dané relaci zablokuje zápis nastavení se zprávou „… nepodařilo převést …“ a převod zopakuje při dalším startu.
+  Nepovedený převod knihovny nastavení Prismu neblokuje: knihovna zůstane na disku ve v1, profily se používají
+  převedené v paměti a převod se zopakuje při dalším zápisu knihovny nebo při dalším startu (Prism o tom zobrazí
+  upozornění).
+- Nastavení Synapse se nemigruje a jeho chování se nemění.
+
+### 5.3 Zálohy
+
+- Formát zálohy (`BackupFormat`) se nemění. Adaptér Prismu deklaruje payload 2 a nejnižší podporovaný 1
+  (`MinimumPayloadVersion`); `BackupFormat` označí položku starší podporované verze jako obnovitelnou a adaptér ji
+  při obnově převede. Zálohy pořízené před IC-B se tak dají obnovit.
+- Chybný starší payload se při ověření zálohy hlásí jako poškozená položka (`InvalidDataException`), nikoli pádem.
+
+### 5.4 Návrat ke staršímu sestavení
+
+Bezeztrátový návrat se neslibuje. Starší sestavení Prismu soubory v2 nepřečte: `workspace.json` v2 vyhodnotí jako
+„novější verzi“ a zápis zablokuje, knihovnu profilů s payloadem 2 odmítne a zálohu s payloadem Prismu 2 neobnoví.
+Postup při nutném návratu:
+
+1. Ukončit RadimHub.
+2. Z `migration\` obnovit soubory `*.pre-migration` na původní místo (`workspace.json` Prismu a knihovnu
+   profilů), tj. bez přípony `.<guid>.pre-migration`.
+3. Spustit starší sestavení.
+
+Změny provedené po převodu (nové profily, jiné pořadí úprav) se tím ztratí; pořadí úprav odlišné od výchozího starší
+verze vyjádřit neumí.
 
 ## 6. Stav předání
 
-**Aktualizováno: B2 (7. 12. 2026).**
+**Aktualizováno: B3 (7. 12. 2026).**
 
 ### 6.1 Dokončeno
 
@@ -178,11 +280,15 @@ Doplní se v bloku B3.
 - B2: `PrismConversionService` (kap. 2.3) – programové spuštění konverze z profilu bez obrazovky Prismu,
   neinteraktivní režim s přečíslováním / přeskočením a přepisem jen po explicitní autorizaci, interaktivní režim
   s řešitelem, opakování chyb. Ruční dávka Prismu běží přes tuto službu.
+- B3: řaditelná pipeline ve sdíleném enginu (kap. 4.2), profil Prismu v2 (4.3), editor „Úpravy obrazu“ (4.4,
+  vizuálně zkontrolován v Light i Dark), jednosměrná migrace `workspace.json` a knihovny profilů s ochrannou kopií,
+  zálohy a přenos profilů s obnovou / importem v1 (kap. 5). Synapse beze změny.
 
 ### 6.2 Rozpracováno a zbývá
 
-- Rozpracováno: nic. Zbývá B3, B4.
-- Formát profilů ani `workspace.json` se v B1 nemění (žádná migrace).
+- Rozpracováno: nic. Zbývá B4 (závěrečné ověření, dokumentace mimo dokument etapy, vyhodnocení verzí, sestavení
+  `artifacts/current`).
+- Formát profilů ani `workspace.json` se v B1 a B2 nemění; v B3 jednosměrně na v2 (kap. 5).
 
 ### 6.3 Testy B1 (nově naměřené 7. 12. 2026)
 
@@ -210,6 +316,35 @@ Doplní se v bloku B3.
   `--image-batch-retry` 5/5. První běh `--image-batch-retry` 4/5: test „D2d UI same-name roots and selected retry
   Skip“ přepisoval vybraný soubor ve chvíli, kdy ho náhled krátce četl (sdílení jen pro čtení) – souběh v testu,
   ne v produktu (v B1 test prošel). Test nyní kopii při obsazeném souboru opakuje jako uživatel; poté 5/5.
+
+### 6.3b Testy B3 (nově naměřené 7. 12. 2026)
+
+- `RadimHub.ImageBatch.Tests --icb-pipeline` (nová sada): **3/3 PASS** – výchozí pořadí přes pipeline je bitově
+  shodné s pevnými volbami ve 192 kombinacích (zdroj PNG a JPEG s EXIF orientací, výstup PNG/JPEG/BMP/TIFF, ořez
+  zapnutý i vypnutý, šest nastavení rozměrů); pořadí, opakování a vypnuté kroky se použijí podle nastavení; neplatné
+  posloupnosti, limity a nejednoznačné volby (pipeline spolu s pevnými volbami) se odmítnou.
+- `RadimHub.Tests --prism-pipeline` (nová sada) se snímky: **8/8 PASS** – model a sbalení výchozího pořadí, odmítnutí
+  neplatných kroků, převod v1 → v2 (jednou, s přesnou kopií, stejná nastavení enginu, novější verze odmítnuta),
+  selhání převodu (originál zachován, zápis blokován, dokončení při dalším startu), záloha v2 a obnova zálohy v1,
+  editor (tlačítka, Alt+↓, mezerník, Delete, Drag & Drop, opakování, limit 16, validace, zrušení, výchozí pořadí),
+  dávka s vlastním pořadím přes `PrismConversionService` bez obrazovky. Vizuální kontrola `pipeline-light.png`
+  a `pipeline-dark.png`: pevné fáze odlišené rámečkem a tlumeným textem, vypnuté kroky tlumené, vybraný krok
+  s akcentem, čitelné v obou motivech. Kontrola odhalila nalepený popisek rozměrů na rámeček „Pevný závěr“;
+  doplněn rozestup a znovu ověřeno.
+- `RadimHub.Profiles.Tests` 14/14 (nový test převodu starších payloadů), `RadimHub.Backup.Tests` 14/14 (nový test
+  obnovy starší verze payloadu), `RadimHub.Restore.Tests` 33/33.
+- `RadimHub.Tests`: `--settings-imageconverter` 34/34 (test „novější verze“ upraven na formatVersion 3, protože 2 je
+  nově aktuální), `--settings-integration` 13/13, `--image-workspace` 28/28, `--image-batch-ui` 25/25,
+  `--image-batch-retry` 5/5, `--prism-conversion` 4/4, `--image-redesign` 18/18 (viz níže).
+- `RadimHub.ImageBatch.Tests`: `--icb` 11/11, výchozí 36/39 (stejná 3 známá selhání, 6.5), `--c4` 21/21, `--d2d` 8/8,
+  `--d2` 18/18 (35 sloupců CSV), `--csv-safety` 12/12, `--e1` 1/1. `RadimHub.ImageProcessing.Tests` 175/175.
+- `RadimHub.ImageDownloading.Tests --checks-only` (Synapse): 8/8 sad PASS na prázdném pracovním adresáři.
+  První běh selhal v G6.2 („IdenticalExistingContent“), protože pracovní adresář obsahoval výstupy běhu z B1; opakování
+  nad stejným neprázdným adresářem selhání reprodukuje, nad prázdným prochází – předpoklad testu, ne změna Synapse.
+- `--image-redesign` D3b selhával deterministicky (17/18): test očekával náhled jako úlohu „Náhled …“ v TaskService
+  a stav Shellu „Pracuji“, což schválená oprava F-06 z B1 záměrně odstranila. Sada `--image-redesign` se v B1
+  nespouštěla – opomenutí ověření B1. Test upraven na schválené chování (náhled je interní práce plochy, mimo
+  historii TaskService; stav se po dokončení ustálí); poté 18/18.
 
 ### 6.4 Měření importu F-05
 
@@ -241,6 +376,6 @@ neoslabují) a inspekce nových souborů. Další zrychlení (F-09/K-09) zůstá
 
 ### 6.6 Sestavení a další krok
 
-- `artifacts/current` zatím odpovídá stavu před IC-B; nové sestavení se dělá v B4. Pro navázání na jiném počítači
+- `artifacts/current` zatím odpovídá stavu před IC-B; nové sestavení se dělá v B4. Projekt lze sestavit. Pro navázání na jiném počítači
   stačí build ze zdrojů.
-- Doporučený další krok: B3.
+- Doporučený další krok: B4.

@@ -21,19 +21,25 @@ public sealed class BackupAdapter
         RespectRequiredConstructorParameters = true
     };
 
-    private BackupAdapter(string id, int payloadVersion, Func<CancellationToken, ValueTask<JsonElement>> capture,
-        Action<JsonElement> validate)
+    private BackupAdapter(string id, int payloadVersion, int minimumPayloadVersion,
+        Func<CancellationToken, ValueTask<JsonElement>> capture, Action<int, JsonElement> validate)
     {
         Id = id;
         PayloadVersion = payloadVersion;
+        MinimumPayloadVersion = minimumPayloadVersion;
         Capture = capture;
         Validate = validate;
     }
 
     public string Id { get; }
+    /// <summary>Version of the payloads this adapter writes.</summary>
     public int PayloadVersion { get; }
+    /// <summary>Oldest payload version the adapter still reads (restore of older backups); equal to <see cref="PayloadVersion"/> by default.</summary>
+    public int MinimumPayloadVersion { get; }
     internal Func<CancellationToken, ValueTask<JsonElement>> Capture { get; }
-    internal Action<JsonElement> Validate { get; }
+    /// <summary>Validates a stored payload of the given supported version.</summary>
+    internal Action<int, JsonElement> Validate { get; }
+    internal bool Supports(int payloadVersion) => payloadVersion >= MinimumPayloadVersion && payloadVersion <= PayloadVersion;
 
     /// <summary>
     /// The adapter owns the allowlist. Project the live snapshot into a dedicated portable DTO
@@ -45,11 +51,39 @@ public sealed class BackupAdapter
         if (!IsComponentId(id)) throw new ArgumentException("Neplatné ID komponenty.", nameof(id));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(payloadVersion);
         ArgumentNullException.ThrowIfNull(readPortable);
-        return new(id, payloadVersion,
+        return new(id, payloadVersion, payloadVersion,
             async token => JsonSerializer.SerializeToElement(await readPortable(token).ConfigureAwait(false), PayloadJson),
-            payload =>
+            (_, payload) =>
             {
                 var value = payload.Deserialize<T>(PayloadJson) ?? throw new InvalidDataException("Chybí obsah komponenty.");
+                validatePortable?.Invoke(value);
+            });
+    }
+
+    /// <summary>
+    /// An adapter that also restores payloads of older versions from <paramref name="minimumPayloadVersion"/> on:
+    /// <paramref name="upgrade"/> converts such a payload with its stored version to the current one before validation.
+    /// The component's restore reads the version from the backup and must apply the same upgrade.
+    /// </summary>
+    public static BackupAdapter Create<T>(string id, int payloadVersion,
+        Func<CancellationToken, ValueTask<T>> readPortable, Action<T>? validatePortable,
+        int minimumPayloadVersion, Func<int, JsonElement, JsonElement> upgrade) where T : class
+    {
+        if (!IsComponentId(id)) throw new ArgumentException("Neplatné ID komponenty.", nameof(id));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(payloadVersion);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(minimumPayloadVersion);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(minimumPayloadVersion, payloadVersion);
+        ArgumentNullException.ThrowIfNull(readPortable);
+        ArgumentNullException.ThrowIfNull(upgrade);
+        return new(id, payloadVersion, minimumPayloadVersion,
+            async token => JsonSerializer.SerializeToElement(await readPortable(token).ConfigureAwait(false), PayloadJson),
+            (version, payload) =>
+            {
+                JsonElement current;
+                try { current = version == payloadVersion ? payload : upgrade(version, payload); }
+                catch (Exception error) when (error is KeyNotFoundException or InvalidOperationException or FormatException)
+                { throw new InvalidDataException("Starší obsah komponenty nelze převést.", error); }
+                var value = current.Deserialize<T>(PayloadJson) ?? throw new InvalidDataException("Chybí obsah komponenty.");
                 validatePortable?.Invoke(value);
             });
     }

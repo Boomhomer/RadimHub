@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using RadimHub.Backup;
 using RadimHub.ImageProcessing;
@@ -8,9 +9,10 @@ using RadimHub.Storage;
 
 namespace RadimHub.Modules.ImageConverter;
 
-// Payload version 1 of the Image Converter backup component: the working draft with its profile association and
-// the preview layout, the profile library and its selection preferences. Engine batch parameters, migration copies,
-// input files, images, previews, caches and batch history stay local.
+// Payload version 2 of the Image Converter backup component (IC-B B3: profiles with orderable operations): the working
+// draft with its profile association and the preview layout, the profile library and its selection preferences. Engine
+// batch parameters, migration copies, input files, images, previews, caches and batch history stay local. Backups with
+// payload version 1 are still restored: their draft and profiles are upgraded like stored profiles.
 
 internal sealed record ImageConverterPortableWorkspace(ConverterProfile Draft, PreviewLayout PreviewLayout, Guid? ProfileId);
 
@@ -33,7 +35,8 @@ public static class ImageConverterTransfer
 {
     public const string WorkspaceTargetId = "imageconverter.workspace";
     public const string ProfilesTargetId = "imageconverter.profiles";
-    public const int PayloadVersion = 1;
+    public const int PayloadVersion = 2;
+    public const int MinimumPayloadVersion = 1;
 
     /// <summary>Stable change and conflict groups of the workspace document.</summary>
     internal static readonly Guid DraftGroup = new("7b0f3c1e-5a52-4f4e-9a57-2f6d6a1c3e01");
@@ -49,7 +52,35 @@ public static class ImageConverterTransfer
     };
 
     public static BackupAdapter Backup(string directory) => BackupAdapter.Create(BackupComponentIds.ImageConverter, PayloadVersion,
-        _ => ValueTask.FromResult(Capture(directory)), portable => Normalize(portable));
+        _ => ValueTask.FromResult(Capture(directory)), portable => Normalize(portable), MinimumPayloadVersion, UpgradePayload);
+
+    /// <summary>A backup payload of an older version as a current one: every contained profile is upgraded.</summary>
+    internal static JsonElement UpgradePayload(int version, JsonElement payload)
+    {
+        if (version == PayloadVersion) return payload;
+        if (version != 1) throw new InvalidDataException("Nepodporovaná verze zálohy Prismu.");
+        try
+        {
+            if (JsonNode.Parse(payload.GetRawText()) is not JsonObject root || root["workspace"] is not JsonObject workspace ||
+                root["profiles"] is not JsonArray profiles)
+                throw new InvalidDataException("Záloha Prismu nemá úplné pracovní nastavení a seznam profilů.");
+            workspace["draft"] = Upgrade(workspace["draft"]);
+            foreach (var profile in profiles)
+            {
+                if (profile is not JsonObject entry) throw new InvalidDataException("Záloha Prismu obsahuje neplatný profil.");
+                entry["settings"] = Upgrade(entry["settings"]);
+            }
+            return JsonSerializer.SerializeToElement(root);
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException)
+        {
+            throw new InvalidDataException("Zálohu Prismu verze 1 nelze převést.", error);
+        }
+
+        static JsonNode Upgrade(JsonNode? profile) => profile is JsonObject
+            ? JsonNode.Parse(ConverterRules.UpgradeProfile(1, JsonSerializer.SerializeToElement(profile)).GetRawText())!
+            : throw new InvalidDataException("Záloha Prismu obsahuje neúplné nastavení.");
+    }
 
     /// <summary>The workspace document and the profile library; both always take part in a restore of the component.</summary>
     public static IRestoreTarget[] Restore(string directory) =>
@@ -119,7 +150,7 @@ public static class ImageConverterTransfer
         ImageConverterPortable portable;
         try
         {
-            portable = input.Payload.Deserialize<ImageConverterPortable>(PayloadJson)
+            portable = UpgradePayload(input.PayloadVersion, input.Payload).Deserialize<ImageConverterPortable>(PayloadJson)
                 ?? throw new InvalidDataException("Záloha Prismu neobsahuje data.");
         }
         catch (JsonException error) { throw new InvalidDataException("Záloha Prismu je poškozená.", error); }
@@ -155,7 +186,10 @@ public static class ImageConverterTransfer
             BatchOutputMode.ConvertedBesideSource => "podsložka " + o.Subfolder,
             _ => o.Directory ?? "složka nevybraná"
         };
-        return $"{c.Format.ToString().ToUpperInvariant()} · kvalita {c.Quality} · výstup {output}";
+        var pipeline = profile.Pipeline();
+        // The default sequence keeps the description of earlier versions; another order of editing steps is listed.
+        string edits = ConverterRules.IsDefaultOrder(pipeline) ? "" : pipeline.Operations.IsEmpty ? " · bez úprav" : " · úpravy " + pipeline.Describe();
+        return $"{c.Format.ToString().ToUpperInvariant()} · kvalita {c.Quality} · výstup {output}{edits}";
     }
 
     internal static string? CleanName(string? name)

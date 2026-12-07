@@ -97,11 +97,11 @@ internal sealed class BackupFormat(BackupRegistry registry)
                 CheckPayload(entry.Payload);
                 var adapter = registry.Find(entry.Id);
                 var status = adapter is null ? BackupComponentStatus.UnknownComponent
-                    : adapter.PayloadVersion == entry.PayloadVersion ? BackupComponentStatus.Supported
+                    : adapter.Supports(entry.PayloadVersion) ? BackupComponentStatus.Supported
                     : BackupComponentStatus.UnsupportedPayloadVersion;
                 if (status == BackupComponentStatus.Supported)
                 {
-                    try { adapter!.Validate(entry.Payload); }
+                    try { adapter!.Validate(entry.PayloadVersion, entry.Payload); }
                     catch (Exception error) when (error is JsonException or InvalidDataException)
                     { throw new InvalidDataException($"Neplatný obsah komponenty {entry.Id}.", error); }
                 }

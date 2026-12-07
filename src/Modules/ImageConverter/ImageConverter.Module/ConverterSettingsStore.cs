@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using RadimHub.ImageProcessing;
 using RadimHub.Profiles;
@@ -42,7 +43,8 @@ internal sealed class ConverterSettingsStore
     internal const string LegacyFileName = "image-converter-settings.json";
     internal const string MigrationDirectoryName = "migration";
     private const string Format = "radimhub-imageconverter-workspace";
-    private const int FormatVersion = 1;
+    /// <summary>2 since IC-B B3 (draft with orderable operations). Version 1 is upgraded once at load, see <see cref="Upgrade"/>.</summary>
+    private const int FormatVersion = 2;
 
     internal static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.General)
     {
@@ -109,14 +111,14 @@ internal sealed class ConverterSettingsStore
             }
             if (snapshot.Bytes is { } bytes)
             {
-                try
-                {
-                    var state = Decode(bytes);
-                    _revision = snapshot.Revision;
-                    _blocked = null;
-                    return new(state, ConverterLoadKind.Current, null);
-                }
+                ConverterState state;
+                int version;
+                try { state = Decode(bytes, out version); }
                 catch (InvalidDataException error) { return Block(error.Message); }
+                _revision = snapshot.Revision;
+                if (version < FormatVersion) return Upgrade(state);
+                _blocked = null;
+                return new(state, ConverterLoadKind.Current, UpgradeProfiles());
             }
             _revision = snapshot.Revision;
             if (!File.Exists(LegacyFilePath))
@@ -280,6 +282,68 @@ internal sealed class ConverterSettingsStore
         return new(state, ConverterLoadKind.Migrated, note);
     }
 
+    // ---- upgrade to version 2 (IC-B B3) ------------------------------------------------------------------------------
+
+    /// <summary>
+    /// One-way upgrade of <c>workspace.json</c> version 1 and of the profile library to the current versions: a verified
+    /// exact copy of each original in <c>migration\</c>, then one atomic write checked against the revision that was read,
+    /// then a read-back check. Any failure leaves the original and blocks writing for this session, so nothing is lost; the
+    /// upgrade is repeated at the next start. Older builds cannot read the upgraded files (see docs/PRISM_IC_B.md, kap. 5).
+    /// </summary>
+    private ConverterLoad Upgrade(ConverterState state)
+    {
+        IDisposable? lease;
+        try { lease = _enterWriter?.Invoke(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return Block("Převod nastavení Prismu na novou verzi čeká na dokončení obnovy dat. " + error.Message, state);
+        }
+        using (lease)
+        {
+            try
+            {
+                RequireLocal(Path.Combine(_directory, MigrationDirectoryName, FileName));
+                byte[] candidate = Encode(state);
+                (_revision, _) = _file.WriteMigration(_revision, candidate, Path.Combine(_directory, MigrationDirectoryName));
+                var written = _file.Read();
+                if (written.Bytes is not { } check || !check.AsSpan().SequenceEqual(candidate) || written.Revision != _revision ||
+                    Decode(check) != state)
+                    throw new IOException("Převedený soubor nastavení neodpovídá zapsaným datům.");
+            }
+            catch (DocumentChangedException)
+            {
+                // Another writer changed the document first: read it again instead of overwriting it.
+                return Load();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or
+                InvalidDataException)
+            {
+                return Block("Nastavení Prismu se nepodařilo převést na novou verzi; původní soubor zůstal beze změny. " + error.Message, state);
+            }
+            _blocked = null;
+            return new(state, ConverterLoadKind.Current, Join(
+                "Nastavení Prismu bylo převedeno na novou verzi s řaditelnými úpravami. Kopie původního souboru je ve složce " +
+                Path.Combine(_directory, MigrationDirectoryName) + ".", UpgradeProfiles()));
+        }
+    }
+
+    /// <summary>Upgrades a profile library of an older version now; returns a note when that is not possible yet.</summary>
+    private string? UpgradeProfiles()
+    {
+        if (Profiles is not { UpgradePending: true } profiles) return null;
+        try
+        {
+            profiles.CompleteUpgrade();
+            return null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or
+            InvalidDataException or System.Security.SecurityException)
+        {
+            // The library stays readable in its upgraded form; its next write repeats the upgrade with a new copy.
+            return "Knihovnu profilů Prismu se zatím nepodařilo převést na novou verzi; původní soubor zůstal beze změny. " + error.Message;
+        }
+    }
+
     private static string? Join(string? first, string? second) =>
         first is null ? second : second is null ? first : first + " " + second;
 
@@ -373,14 +437,17 @@ internal sealed class ConverterSettingsStore
 
     // ---- document codec --------------------------------------------------------------------------------------------
 
-    // activeProfileId was added before the format was released; version 1 documents without it have no active profile.
+    // activeProfileId was added before version 1 was released; version 1 documents without it have no active profile.
     private sealed record Document(string Format, int FormatVersion, ConverterProfile Draft, ConverterBatch Batch, PreviewLayout PreviewLayout,
         Guid? ActiveProfileId = null);
 
     internal static byte[] Encode(ConverterState state) =>
         JsonSerializer.SerializeToUtf8Bytes(new Document(Format, FormatVersion, state.Draft, state.Batch, state.Layout, state.ProfileId), Wire);
 
-    internal static ConverterState Decode(ReadOnlySpan<byte> bytes)
+    internal static ConverterState Decode(ReadOnlySpan<byte> bytes) => Decode(bytes, out _);
+
+    /// <param name="version">Format version of the document; version 1 drafts are upgraded to the current profile.</param>
+    internal static ConverterState Decode(ReadOnlySpan<byte> bytes, out int version)
     {
         if (bytes.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) bytes = bytes[3..];
         try
@@ -389,11 +456,21 @@ internal sealed class ConverterSettingsStore
             var root = parsed.RootElement;
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("format", out var format) ||
                 format.ValueKind != JsonValueKind.String || format.GetString() != Format ||
-                !root.TryGetProperty("formatVersion", out var version) || !version.TryGetInt32(out int number) || number < 1)
+                !root.TryGetProperty("formatVersion", out var stored) || !stored.TryGetInt32(out int number) || number < 1)
                 throw new InvalidDataException("Soubor nastavení Prismu je poškozený nebo neznámý.");
             if (number > FormatVersion)
                 throw new InvalidDataException("Soubor nastavení Prismu pochází z novější verze RadimNexusu.");
-            var document = root.Deserialize<Document>(Wire) ?? throw new InvalidDataException("Chybí nastavení.");
+            version = number;
+            var current = root;
+            if (number < FormatVersion)
+            {
+                if (JsonNode.Parse(root.GetRawText()) is not JsonObject upgraded || upgraded["draft"] is not JsonObject draft)
+                    throw new InvalidDataException("Soubor nastavení Prismu je poškozený nebo neznámý.");
+                upgraded["draft"] = JsonNode.Parse(ConverterRules.UpgradeProfile(number, JsonSerializer.SerializeToElement(draft)).GetRawText());
+                upgraded["formatVersion"] = FormatVersion;
+                current = JsonSerializer.SerializeToElement(upgraded);
+            }
+            var document = current.Deserialize<Document>(Wire) ?? throw new InvalidDataException("Chybí nastavení.");
             var state = new ConverterState(document.Draft, document.Batch, document.PreviewLayout, document.ActiveProfileId);
             Validate(state);
             return state;

@@ -175,7 +175,7 @@ internal sealed partial class ConverterWorkspace
         _settings.BringToFront();
         void ValidateDraft(object? sender, EventArgs e)
         {
-            var error = _validation.ValidateOptions(_settings.Settings.Conversion);
+            var error = Validate(_settings.Settings);
             validation.Text = !ImageBatchSettings.ValidSubfolder(_settings.Settings.SubfolderName)
                 ? "Zadejte platný název jedné podsložky bez cesty." : error?.Message ?? "";
             validation.Visible = validation.Text.Length > 0;
