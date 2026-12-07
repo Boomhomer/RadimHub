@@ -1,20 +1,20 @@
 # RadimHub – roadmapa 2.0
 
-Revize 4. 12. 2026. Referenční commit `main` je `f9c242e0df6c2c4e9ffd7e66833585c8b9a75dbf`.
-Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Další volné ID je RH-069.
+Revize 7. 12. 2026 (uzavření RH-066, zařazení ADX, System Tray Integration a rozšíření RH-041). Referenční stav `main` je sloučení RH-066 ze 7. 12. 2026.
+Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Přidělená ID končí RH-072; RH-070 zůstává volné a je dalším volným ID, pak RH-073.
 
 ## Aktuální základ v `main`
 
 | Komponenta | Verze |
 | --- | --- |
-| Shell | 0.5.0 |
-| Rozcestník | 1.14.0 |
-| Image Converter | 0.5.0 |
-| XML Feed Explorer | 0.6.0 |
+| Shell (RadimNexus) | 0.6.0 |
+| Rozcestník (Pathfinder) | 1.15.0 |
+| Image Converter (Prism) | 0.6.0 |
+| XML Feed Explorer (Synapse) | 0.7.0 |
 | XmlWorker | 0.4.0 |
-| Kalendář | 0.3.0 |
+| Kalendář (Calendar) | 0.4.0 |
 
-Verze odpovídají vydání RH-050, které je od 5. 12. 2026 v `main` (fast-forward na `7662179`).
+Verze odpovídají dokončení RH-066 RadimNexus, které je od 7. 12. 2026 v `main` (fast-forward). Dále Core 0.3.0, Contracts 0.2.0, Controls 0.2.0, Integration 1.1.0, Backup 1.1.0 a Restore 1.0.1. Předchozí vydání RH-050 je v `main` od 5. 12. 2026 (`7662179`).
 
 Autoritativní verze jsou v příslušných csproj, viz [MODULE_VERSIONING.md](MODULE_VERSIONING.md).
 Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessing, ImageDownloading a FileNaming. Rozšiřovat je podle potřeby; nevytvářet paralelní implementace. ImageDownloading a FileNaming mají zatím obrazově specifický rozsah. Revize vychází z vybraného kódu, changelogů a dokumentace, nikoli z nového běhu testů. Stav „částečně“ nebo „prověřit“ není potvrzením úplného splnění.
@@ -27,18 +27,20 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 | K | K-A, K-B | Kalendář (malá etapa): jmeniny, mosty, čísla týdnů, kopírování týdne a data slovy (K-A, RH-054 až RH-058); přesun, duplikace a vrácení úpravy poznámky (K-B, RH-059, RH-060) |
 | 1 | R-A až R-D | Rozcestník: audit a data; oblíbené/historie/řazení; akce a hromadná správa; artwork, dedikované ikony formátů (RH-053) a kvalifikace (3–4 bloky) |
 | 2 | SPB-A až SPB-D | Settings, Profiles & Backup: audit/úložiště, profily, globální export/obnova, integrace (6–8 předávacích bloků). Hotovo jako RH-050, v `main` od 5. 12. 2026 |
-| 2a | RN-01 až RN-04 | RadimNexus (RH-066): rebranding a placeholdery; header a navigace; domovská obrazovka; kvalifikace a sestavení. Implementačně dokončené na `feature/radimnexus` (RN-01 až RN-04), připravené k vydání, čeká na nezávislé review a schválení |
+| 2a | RN-01 až RN-06 | RadimNexus (RH-066): rebranding a placeholdery; header a navigace; domovská obrazovka; kvalifikace; kompas Pathfinderu a pozadí pracovních ploch; verze modulu ve stavové liště a závěrečné review. Hotovo, uzavřeno a sloučeno do `main` 7. 12. 2026 |
+| 2b | ADX-00 až ADX-09 | RadimNexus Adaptive Desktop Experience (RH-072, zahrnuje RH-061 a RH-069): audit, designový základ, domovská obrazovka, adaptivní karty, hustota, InfoCenter, ambient a pohyb, Theme Studio, experimentální materiály, kvalifikace. Vysoká priorita, navazuje na RH-066; plán, nezahájeno |
+| 2c | ST-A až ST-C | System Tray Integration (RH-071): nastavení a společná tray ikona, provoz na pozadí, bezpečné ukončení a kvalifikace (orientačně 3 bloky). Vysoká priorita; plán, nezahájeno. Pořadí vůči ADX určí uživatel, výchozí návrh po ADX-00 |
 | 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
 | 4 | IC-A až IC-F | Image Converter: audit, pipeline, geometrie, komprese/grafika, náhledy/profily/názvy, duplicity (8–12 bloků) |
 | 5 | PDF-A až PDF-C | PDF prototyp, engine, UI a kvalifikace (5–7 bloků); prototyp lze zařadit dříve, nikoli současně druhým agentem |
 | 6 | XML-A až XML-C | Ověření zbývajících potřeb XML Feed Exploreru podle praktického používání |
 | 7 | AT-A až AT-C | Archive Tool Lite: prototyp/licence, engine, UI a kvalifikace (3–4 bloky) |
-| 8 | W-A až W-C | Propojení modulů, historie/workflow, sledované složky a dry run (4–6 bloků) |
+| 8 | W-A až W-C | Propojení modulů, historie/workflow, sledované složky včetně automatické konverze Prismu (RH-041) a dry run (4–6 bloků); navazuje na RH-071, RH-011 a RH-012 |
 | 9 | Odloženo | RHA, Helios, updater, pokročilé PDF/OCR |
 
-Počty a hranice bloků jsou orientační. Podrobné schválené zadání vzniká v dokumentu konkrétní etapy. Rozcestník lze realizovat před společnou správou nastavení pouze při zachování bezpečnosti a kompatibility jeho dat. Rozsáhlý redesign Shellu není nyní cílem.
+Počty a hranice bloků jsou orientační. Podrobné schválené zadání vzniká v dokumentu konkrétní etapy. Rozcestník lze realizovat před společnou správou nastavení pouze při zachování bezpečnosti a kompatibility jeho dat. Modernizace vzhledu Shellu pokračuje výhradně v rámci ADX (RH-072) nad současným WinForms; přechod na jiný UI framework není cílem.
 
-## Backlog (67 stabilních požadavků)
+## Backlog (70 stabilních požadavků)
 
 ### Rozcestník
 | ID | Požadavek a zbývající rozsah | Stav |
@@ -49,7 +51,7 @@ Počty a hranice bloků jsou orientační. Podrobné schválené zadání vznik�
 | RH-020 | Naposledy otevřené položky bez duplicit, vymazání historie; návrh limitu 20 | Plán |
 | RH-021 | Neblokující kontrola dostupnosti cest, cache, ruční obnova, rozlišení neznámého/nedostupného/neexistujícího | Rozšíření |
 | RH-022 | Multivýběr, přesun, oblíbené, odstranění s potvrzením; případně náhrada části cesty s náhledem | Plán |
-| RH-047 | Nový tyrkysový artwork (kompas, dodané SVG), Hero/Background/Compact, oba motivy, DPI | Plán; SVG nutno dodat |
+| RH-047 | Nový tyrkysový artwork (kompas), Hero/Background/Compact, oba motivy, DPI | Hotovo v RH-066 RN-05 (7. 12. 2026): kompas s cestami plošného spoje ze sdíleného modelu, ikona okna a tray generovaná z něj; místo dodaného SVG schválený návrh B |
 | RH-053 | Dedikované ikony nejpoužívanějších souborových formátů; automatický výběr podle přípony, ruční volba má přednost, sdílená komponenta FileTypeIcons | Schváleno, střední priorita, 3/10 |
 | RH-068 | Převod datového souboru `links.json` ze schématu 3 na schéma 4 se souhlasem uživatele a přesnou zálohou; ostatní starší schémata zůstávají odmítnutá ([návrh zadání](RH-068_PATHFINDER_SCHEMA_MIGRATION.md)) | Návrh, čeká na schválení |
 
@@ -71,23 +73,26 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 | ID | Požadavek a zbývající rozsah | Stav |
 | --- | --- | --- |
 | RH-010 | Cílený audit architektury Shellu, bez přepisu pro přepis | Zúženo |
-| RH-011 | Centrální přehled úloh, průběh, rušení a detail; využít TaskService | Částečně |
-| RH-012 | Centrum oznámení | Plán |
+| RH-011 | Centrální přehled úloh, průběh, rušení a detail; využít TaskService. Zdroj úloh pro InfoCenter (RH-069), tray (RH-071) a sledované složky (RH-041) | Částečně |
+| RH-012 | Centrum oznámení; eviduje události a upozornění (InfoCenter ukazuje jen aktuální stav). Cíl oznámení z RH-071 a RH-041 | Plán |
 | RH-013 | Centrální zálohování | Hotovo v RH-050 |
 | RH-014 | Bezpečné předávání dat mezi moduly bez přímé závislosti modulů | Plán |
-| RH-015 | Diagnostické centrum, bezpečná diagnostika bez tajných údajů | Rozšíření |
+| RH-015 | Diagnostické centrum, bezpečná diagnostika bez tajných údajů; zdroj provozních problémů pro InfoCenter (RH-069) | Rozšíření |
 | RH-016 | Aktualizace a rollback | Odloženo |
-| RH-017 | Globální vyhledávání a příkazová paleta | Plán |
+| RH-017 | Globální vyhledávání a příkazová paleta; v headeru RadimNexusu je pro ni vyhrazená plocha (RH-066) | Plán |
 | RH-018 | Průběžný technický dohled, audit před rizikovými změnami | Průběžné pravidlo |
-| RH-039 | Trvalá historie zpracování; odlišit od omezené historie TaskService | Prověřit |
+| RH-039 | Trvalá historie zpracování; odlišit od omezené historie TaskService. Zapisuje i výsledky sledovaných složek (RH-041) | Prověřit |
 | RH-040 | Automatizované pracovní postupy | Plán |
-| RH-041 | Sledované složky za běhu aplikace | Plán |
+| RH-041 | Sledované složky za běhu aplikace; první využití automatická konverze nových souborů v Prismu podle přiřazeného profilu (viz samostatná sekce) | Plán, rozšířeno 7. 12. 2026 |
 | RH-042 | Dry run, náhled plánovaných změn bez zápisu | Plán |
 | RH-043 | Sdílené stahování; rozšířit existující ImageDownloading podle potřeby | Částečně |
 | RH-045 | Šablony názvů s proměnnými podle modulu; využít FileNaming | Částečně |
 | RH-050 | Settings, Profiles & Backup (viz samostatná sekce) | Hotovo, uzavřeno a sloučeno do `main` (`7662179`, 5. 12. 2026) |
 | RH-052 | Střídavý vývoj Codex/Claude | Schváleno, pravidla existují |
-| RH-061 | Volitelné rozšíření kontraktu pro živý obsah karet modulů na domovské obrazovce (první konzument Kalendář, např. dnešní poznámky); stávající moduly se nemění; etapa 3, S-A | Plán |
+| RH-061 | Live Module Cards: stručný živý obsah karet modulů (1–2 řádky ze skutečných dat, volitelné, bez inicializace modulu, pokud existuje bezpečné čtecí rozhraní). Od 7. 12. 2026 součást ADX (RH-072, etapa ADX-05) se společnými datovými poskytovateli s InfoCenter (RH-069); původní rozsah (volitelné rozšíření kontraktu, první konzument Calendar, stávající moduly se nemění) zachován | Plán, přesunuto pod ADX |
+| RH-069 | InfoCenter: dokovatelný informační panel aktuálního stavu aplikace, modulů a automatizovaných procesů (viz sekce RH-072) | Plán, součást ADX (ADX-05) |
+| RH-071 | System Tray Integration: provoz celého RadimNexusu v systémové oblasti Windows (viz samostatná sekce) | Plán, vysoká priorita |
+| RH-072 | RadimNexus Adaptive Desktop Experience (ADX): zastřešující kapitola modernizace vzhledu a ergonomie, rozšíření původní myšlenky Advanced Appearance (viz samostatná sekce) | Plán, vysoká priorita |
 
 ### Image Converter
 | ID | Požadavek a zbývající rozsah | Stav |
@@ -187,7 +192,7 @@ Platí [AGENTS.md](../AGENTS.md); tato roadmapa jej nenahrazuje. Paralelní výv
 | RH-063 | AddressBook | Střední priorita, předběžně 6/10, integrace RH-050 |
 | RH-064 | Systémové zálohy RHA | Závisí na RH-049 a RH-050 |
 | RH-065 | Mastermind | Střední priorita, předběžně 8/10, integrace RH-050 |
-| RH-066 | RadimNexus | Implementačně dokončené a připravené k vydání na `feature/radimnexus` (RN-01 až RN-04, 6.–7. 12. 2026); čeká na nezávislé review a schválení, do `main` nesloučené |
+| RH-066 | RadimNexus | Hotovo, uzavřeno a sloučeno do `main` 7. 12. 2026 (RN-01 až RN-06); navazuje RH-072 ADX |
 
 #### RH-063 – AddressBook
 
@@ -231,6 +236,73 @@ Etapa je schválená 6. 12. 2026 v blocích RN-01 (rebranding, grafické podklad
 
 **Stav RN-04 (7. 12. 2026):** Release Qualification opravila nálezy review přehledu (čtení po deaktivaci, počet dnešních poznámek, relativní data neaktuálních poznámek), zdokumentovala kompatibilitu `homeLayout` při návratu ke starší verzi a odstranila nestabilitu testu Pathfinderu (R2) v testové infrastruktuře. Verze: Shell 0.6.0, Core 0.3.0, Contracts 0.2.0, Integration 1.1.0, Backup 1.1.0, Restore 1.0.1, Pathfinder 1.15.0, Prism 0.6.0, Synapse 0.7.0, Calendar 0.4.0. Kompletní regrese prošla až na známá nesouvisející selhání, finální sestavení je v `artifacts/current`. RH-066 je implementačně dokončené a připravené k vydání; čeká na nezávislé review a schválení, merge do `main` a vydání neproběhly. Souhrn Synapse a oblíbené odkazy Pathfinderu v přehledu nejsou. [Kvalifikace](RADIMNEXUS.md#rn-04--release-qualification)
 
+**Stav RN-05 (7. 12. 2026):** Pathfinder má nový motiv kompasu s cestami plošného spoje (RH-047) z jednoho modelu pro kartu, sidebar, záložku a pozadí; ikona okna a tray se z něj generuje. Pozadí pracovní plochy (tlumený motiv modulu ve volném rohu, nikdy pod textem) je povinným standardem všech modulů přes sdílenou komponentu `WorkspaceBackdrop` (Controls 0.2.0).
+
+**Stav RN-06 – uzavření (7. 12. 2026):** verze aktivního modulu se přesunula z horní lišty do stavové lišty (název a verze aktivního modulu, na Domů a v Nastavení prázdné; verze RadimNexusu v O aplikaci). Závěrečné review celého rozsahu nenašlo blokující problém, kvalifikace prošla a RH-066 je **dokončené, uzavřené a sloučené do `main`** (fast-forward, 7. 12. 2026). Tag a GitHub Release nevznikly. Další modernizace vzhledu (odstranění úvodního headeru Domů, velikost karet, InfoCenter, Theme Studio) patří do RH-072 ADX. [Zadání, review a stav](RADIMNEXUS.md)
+
+## RH-072 – RadimNexus Adaptive Desktop Experience (ADX)
+
+Samostatná rozsáhlá vývojová kapitola s vysokou prioritou navazující na RH-066. Rozšiřuje původní myšlenku Advanced Appearance na zastřešující program a zahrnuje **RH-061 Live Module Cards** a **RH-069 InfoCenter**; tyto požadavky si ponechávají svá ID a historii. Podrobná specifikace je v [ADAPTIVE_DESKTOP_EXPERIENCE.md](ADAPTIVE_DESKTOP_EXPERIENCE.md); tato sekce je závazným přehledem rozsahu, etap, priorit a závislostí. **Stav: plán, nezahájeno; žádná část není implementovaná.**
+
+**Účel.** RadimNexus má působit jako moderní profesionální desktopové pracovní prostředí: funkčnost před dekorací, efektivní využití velkých monitorů, přizpůsobitelnost, konzistentní vizuální identita, přiměřená informační hustota a nízké nároky. Zachovává současnou architekturu a WinForms, použitelnost při různých velikostech okna a DPI. Nejde o mobilní launcher, marketingové bloky ani fiktivní provozní data.
+
+**Rozsah.**
+- *Domovská obrazovka:* odstranit prezentační header („Nástroje pro každý den“, „Váš pracovní prostor“, „Všechny vaše nástroje na jednom místě“) bez náhrady; zachovat hlavní navigační lištu a všechny čtyři layouty (Classic Grid, Dashboard Workspace, Application Dock, Editorial Workspace) revidované podle nového designového systému; oddělit layout od stylu a velikosti karet; prostor určuje počet sloupců, ne neomezený růst karet.
+- *Adaptive Module Cards:* velikosti Kompaktní, Standardní, Velké, Adaptivní a Vlastní (logické jednotky, DPI; karty nerostou nad nastavenou velikost mimo režim Adaptivní; společná preference); styly Classic, Watermark, Compact, Minimal, Icon a List nad společným vykreslováním a metadaty; artwork jako samostatná plocha, průsvitné pozadí, doprovodná ilustrace, ikona nebo skrytý, opacity 0–100 % (Watermark výchozí cca 15 %), bez deformace a ztráty čitelnosti; kompaktní zobrazení nebo skrytí sekce Připravujeme bez nových nefunkčních projektů.
+- *RH-061 Live Module Cards:* karta zůstává hlavně prostředkem otevření modulu; doplňkový obsah stručný, volitelný, 1–2 řádky, ze skutečných dat, bez inicializace modulu, pokud existuje bezpečné rozhraní. Sdílí datové poskytovatele s InfoCenter.
+- *RH-069 InfoCenter:* dokovatelný panel vlevo nebo vpravo, šířka tažením, sbalení do lišty, skrytí, zapamatování stavu, volitelně i v modulech, přechod do modulu; sekce Shell, Calendar, Synapse, Prism, Pathfinder, TaskService, Backup, Diagnostics a budoucí moduly podle dostupných rozhraní; zapnutí, pořadí a sbalení sekcí. Navazuje na infrastrukturu dashboardu RN-03.1 jedním systémem poskytovatelů pro InfoCenter, karty i přehledy layoutů; samo zobrazení nespouští aktualizace feedů, zálohy, síťové kontroly ani jiné náročné operace. InfoCenter = aktuální stav, RH-012 = události, RH-011/TaskService = operace; nevytvářet duplicity. Bez obecných widgetů a volného editoru dashboardu.
+- *Layered UI a design tokens:* vrstvy L0 Base, L1 Surface, L2 Panel, L3 Overlay odlišené odstínem, kontrastem a jemnou hloubkou; centralizované barvy, povrchy, akcenty, typografie, rozestupy, zaoblení, ohraničení, stíny, průhlednost a parametry animací.
+- *Ambient Design:* jednobarevné pozadí, jemný gradient, ambientní osvětlení, tónování akcentem, průsvitné prvky; nastavitelná intenzita a vypnutí; bez neonů a rušivých textur; bez nepřetržitého překreslování.
+- *Adaptive Density:* Kompaktní, Standardní, Komfortní, Vlastní (odsazení, mezery, výšky řádků a prvků, vybrané texty, hustota karet); nezávislá na velikosti karet, nenahrazuje DPI ani přístupnost Windows; nejprve Shell, pak moduly přes společné komponenty.
+- *Hodiny a datum:* zachovat velké hodiny vpravo dole nezávisle na InfoCenter; nastavení velikosti, formátu, sekund, velikosti data, čísla týdne, jmenin a svátků nad stávající kalendářovou infrastrukturou.
+- *Micro-interactions:* jemné reakce (hover karty, intenzita artworku, vysunutí InfoCenter, stisk, přechody stavů, indikace operací, záložky); nesmí zdržet akci, respektují omezení animací systému, lze je vypnout, žádné nepřetržité dekorativní animace.
+- *Theme Studio:* správa motivu, akcentu, odstínů povrchů, zaoblení, ohraničení, ambientu, hustoty, typografie, karet, průhlednosti artworků, hodin a animací; profily vzhledu nad RadimHub.Profiles (vestavěné chráněné, vlastní, duplikace, výchozí, import/export, obnova výchozích); živý náhled s bezpečným zahozením změn.
+- *Experimentální materiály Windows:* omezený prototyp Mica, Mica Alt, Acrylic a nativních efektů; vyhodnotit WinForms, verze Windows, výkon, motivy, monitory a DPI, vzdálenou plochu, přístupnost; vždy fallback na neprůhledné povrchy; nepodmiňuje ostatní etapy.
+- *Nastavení:* Nastavení › Vzhled › Obecné, Motivy a profily vzhledu, Domovská obrazovka, Modulové karty, Pozadí a vizuální efekty, Hustota rozhraní, Hodiny a datum, InfoCenter, Animace, Experimentální funkce; výchozí stav plně použitelný.
+- *Ukládání a kompatibilita:* Settings, Storage, Profiles, Backup a Restore (typované a validované nastavení, bezpečné výchozí hodnoty, zachování preferencí, vzhled a profily v zálohách, dokumentace návratu ke starší verzi); žádné izolované úložiště vzhledu.
+- *Výkon a přístupnost:* DPI, vysoká rozlišení, světlý, tmavý a vysoký kontrast, klávesnice a focus, omezení animací, cache grafiky, minimum překreslování, pozastavení při skrytí, uvolňování prostředků.
+
+| Etapa | Náplň | Priorita | Závislosti | Stav |
+| --- | --- | --- | --- | --- |
+| ADX-00 | Architecture & Audit: audit Shellu, vykreslování a společných komponent, nastavení a profilů, datových poskytovatelů; architektura, rizika a závislosti | Kritická | RH-066 v `main` | Plán |
+| ADX-01 | Design Foundation: design tokens, Layered UI, společné základy a povrchy, světlý a tmavý motiv, společné komponenty | Vysoká | ADX-00 | Plán |
+| ADX-02 | Home Refinement: odstranění prezentačního headeru, ergonomie Domů, zachování čtyř layoutů, využití plochy | Vysoká | ADX-01 | Plán |
+| ADX-03 | Adaptive Module Cards: velikosti, styly, společné vykreslování, Watermark, opacity, kompaktní režimy, viditelnost Připravujeme | Vysoká | ADX-01, ADX-02 | Plán |
+| ADX-04 | Adaptive Density: globální hustota, rozestupy, typografie, rozměry prvků, integrace do designového systému | Vysoká | ADX-01 | Plán |
+| ADX-05 | InfoCenter (RH-069): dokovatelný panel, šířka a poloha, společné datové zdroje, přizpůsobení sekcí, RH-061 živé informace v kartách | Vysoká | ADX-01, ADX-03; RH-011, RH-015; dashboard RN-03.1 | Plán |
+| ADX-06 | Ambient & Motion: atmosférická pozadí, gradienty, intenzita efektů, mikrointerakce, volitelné animace, výkon a přístupnost | Střední | ADX-01 | Plán |
+| ADX-07 | Theme Studio: správa vzhledu, profily vzhledu, živé náhledy, import a export, zálohování, nastavení hodin a data | Střední | ADX-01 až ADX-06; RH-050 (Profiles, Backup) | Plán |
+| ADX-08 | Native Materials: prototyp Mica, Mica Alt, Acrylic, kompatibilita a výkon, bezpečný fallback | Experimentální | ADX-01; neblokuje vydání ostatních etap | Plán, volitelné |
+| ADX-09 | Qualification: regrese, výkon, kompatibilita, přístupnost, dokumentace, příprava vydání | Kritická | ADX-00 až ADX-07 (ADX-08 jen pokud bude zařazeno) | Plán |
+
+Etapy se realizují postupně, každá se samostatným schválením, ověřením a stavem předání; rozsah testů určuje implementující agent podle AGENTS.md. **Kritéria dokončení ADX:** Domů bez prezentačního headeru; karty nerostou nekontrolovaně; uživatel nastaví velikost, styl a průhlednost artworku; čtyři layouty zachované; InfoCenter ukazuje skutečné informace bez zbytečné inicializace modulů; konzistentní vizuální systém Shellu; trvalé, zálohovatelné a přenositelné nastavení a profily vzhledu; efekty neomezují výkon ani přístupnost; funkce, moduly, data a záložky zachované; experimentální funkce s fallbackem; dokumentace připravená k samostatnému schválení vydání.
+
+## RH-071 – System Tray Integration
+
+Samostatná funkční kapitola s vysokou prioritou: provoz celého RadimNexusu v systémové oblasti Windows, nikoli jen jednoho modulu. **Stav: plán, nezahájeno.**
+
+- *Nastavení:* volitelná minimalizace do tray, skrytí do tray při zavření okna, spuštění skryté v tray, systémová oznámení a spuštění po přihlášení do Windows (výchozí vypnuto). Vše explicitně nastavitelné; standardní minimalizace a ukončení zůstávají.
+- *Společná tray ikona:* jedna ikona RadimNexusu; prověřit sjednocení dnešní tray integrace Pathfinderu se Shellem při zachování jeho relevantních funkcí (klávesová zkratka, aktivace). Nabídka Otevřít RadimNexus, Přehled úloh, Nastavení, Ukončit RadimNexus; dvojklik obnoví okno.
+- *Provoz na pozadí:* skrytí nezavírá záložky, zachová rozpracovanou práci; podporované operace, automatické zálohy, budoucí sledované složky Prismu (RH-041) a plánované aktualizace Synapse v rozsahu jeho životního cyklu pokračují; vizuální aktualizace skrytého UI se pozastaví a po obnovení se informace obnoví. Skrytí není ukončení procesu.
+- *Bezpečné ukončení:* stávající kontrola běžících operací, ochrana rozpracované práce, uložení nastavení, zastavení služeb, uvolnění prostředků a odstranění tray ikony.
+- *Závislosti:* RH-011 (Přehled úloh), RH-012 (oznámení), RH-050 (nastavení, záloha), životní cyklus modulů RH-066; pozastavení vizuálních aktualizací sdílí pravidla s ADX. Nahrazuje zamítnutý koncept Workspace Sessions.
+
+## RH-041 – Sledované složky (rozšíření 7. 12. 2026)
+
+Původní požadavek „Sledované složky za běhu aplikace“ se rozšiřuje o první konkrétní využití v Prismu: automatické zpracování nových souborů bez ručního importu do otevřeného modulu. **Stav: plán, neimplementováno.**
+
+1. Uživatel definuje sledovanou vstupní složku, přiřadí jí existující konverzní profil Prismu a výstupní složku.
+2. RadimNexus zjistí nový podporovaný soubor, ověří dokončení zápisu nebo kopírování a zařadí ho ke zpracování.
+3. Konverze proběhne podle profilu; výsledek se zapíše do historie (RH-039), chyby do odpovídajícího informačního systému (RH-012, InfoCenter RH-069).
+
+Požadavky: více sledovaných složek, samostatné profily a výstupy, zapnutí a vypnutí pravidel, ochrana proti duplicitnímu zpracování, soubory s probíhajícím zápisem, nedostupné cesty, ochrana proti smyčce vstup–výstup, zpracování přes TaskService (RH-011), přehled výsledků a chyb, bezpečné ukončení, provoz bez otevřené záložky Prismu. Prověřit životní cyklus automatizační služby nezávislý na vizuální instanci modulu. Navazuje na RH-071, RH-011, RH-012, RH-039, RH-040 a InfoCenter; zařazeno do etapy 8 (W).
+
+## Kandidáti a zamítnuté návrhy (7. 12. 2026)
+
+**Kandidáti k budoucí diskusi** (rozsah nedohodnut, bez závazných etap a bez odvozené funkcionality): Keyboard Shortcuts Manager; Multi-Monitor Workspace.
+
+**Zamítnuto, mimo aktivní plán:** Quick Actions bez jednoznačného praktického využití; obecný systém uživatelských widgetů; Personal Dashboard s libovolnými widgety (nahrazen InfoCenter RH-069); oblíbené a naposledy používané moduly; ukládání a obnova celých pracovních relací (Workspace Sessions, nahrazeno RH-071); marketingové hero sekce; mobilní launcherový design; fiktivní provozní statistiky; povinné dekorativní animace.
+
 ### Kandidáti na budoucí moduly
 
 #### RH-067 – Disk Explorer
@@ -254,7 +326,7 @@ Kandidát na samostatný modul analýzy obsazení disků, inspirovaný WizTree a
 
 ## Orientační zbývající náročnost
 
-Orientační náročnost v bodech z deseti. Rozcestník 4, cílený Shell 2,5, společné služby 3,5, Settings/Profiles/Backup 6–7, Image Converter 6,5, první verze PDF 4–5, Archive Lite 4, formát RHA 8–9, AddressBook 6, Mastermind 8 a rebranding RadimNexus 2–3.
+Orientační náročnost v bodech z deseti. Rozcestník 4, cílený Shell 2,5, společné služby 3,5, Settings/Profiles/Backup 6–7, Image Converter 6,5, první verze PDF 4–5, Archive Lite 4, formát RHA 8–9, AddressBook 6, Mastermind 8 a rebranding RadimNexus 2–3 (hotovo). ADX (RH-072) a System Tray Integration (RH-071) odhadne audit ADX-00, resp. první blok RH-071.
 
 ## Historický vývojový plán
 
