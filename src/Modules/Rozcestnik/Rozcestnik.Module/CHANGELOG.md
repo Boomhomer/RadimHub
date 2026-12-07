@@ -4,6 +4,8 @@
 
 - Modul se zobrazuje jako Pathfinder s popisem „Pracovní odkazy a cesty.“ (RH-066); ID, schéma 4 `links.json` a kompatibilita se samostatným Rozcestníkem se nemění.
 - Zavření záložky v RadimNexusu vrátí výchozí pohled (vyhledávání, skupina, výběr, posun); obrazovka zůstává kvůli tray ikoně, klávesové zkratce, aktivaci ze spouštěče a zámku jedné instance.
+- Nový motiv kompasu s cestami plošného spoje v kartě, postranním panelu, záložce i ikoně okna a tray (RN-05). Ikona se generuje ze stejného modelu jako kresba v aplikaci.
+- Pod kartami se ve volném místě zobrazuje tlumený motiv pracovní plochy. V úzkém okně, při posuvníku a ve vysokém kontrastu se nezobrazuje.
 
 ## 1.14.0 – Záloha a obnova (2026-12-05)
 

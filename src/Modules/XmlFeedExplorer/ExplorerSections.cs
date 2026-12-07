@@ -9,6 +9,8 @@ internal abstract class ExplorerSectionView : UserControl
     private readonly Label _title;
     private readonly Label _description;
     protected TableLayoutPanel Content { get; } = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Margin = Padding.Empty };
+    // RN-05: sections that do not stretch their content show the shared workspace motif below it.
+    private readonly WorkspaceBackdrop? _backdrop;
 
     protected ExplorerSectionView(string title, string description, bool fill = false)
     {
@@ -27,6 +29,7 @@ internal abstract class ExplorerSectionView : UserControl
         Append(_title);
         Append(_description);
         Controls.Add(Content);
+        if (!fill) _backdrop = new WorkspaceBackdrop(this, XmlFeedExplorerModule.Id);
     }
 
     protected void Append(Control control, bool fill = false)
@@ -48,11 +51,12 @@ internal abstract class ExplorerSectionView : UserControl
         BackColor = colors.Canvas;
         ForeColor = colors.Text;
         _description.ForeColor = colors.Muted;
+        _backdrop?.ApplyTheme(dark);
     }
 
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (disposing) { _titleFont.Dispose(); _headingFont.Dispose(); }
+        if (disposing) { _titleFont.Dispose(); _headingFont.Dispose(); _backdrop?.Dispose(); }
     }
 }

@@ -487,6 +487,10 @@ public partial class Form1 : UserControl
         _tilesPanel.Padding = new Padding(0, 14, 12, 10);
         _tilesPanel.Margin = Padding.Empty;
         UiTheme.Bind(this, _tilesPanel, "BackColor", (c, p) => c.BackColor = p.Canvas);
+        // RN-05: the shared workspace motif in the empty corner below the cards.
+        var backdrop = new WorkspaceBackdrop(_tilesPanel, "Rozcestnik");
+        UiTheme.Bind(this, _tilesPanel, "Backdrop", (_, p) => backdrop.ApplyTheme(p.IsDark));
+        _tilesPanel.Disposed += (_, _) => backdrop.Dispose();
         _tilesPanel.Resize += (_, _) =>
         {
             ResizeItems();

@@ -8,6 +8,7 @@
 - Velké hodiny vpravo dole s českým datem, ISO týdnem, jmeninami a státními svátky. Adaptivní rozložení využívá plochu okna od minima po ultrawide a 4K.
 - Přehled se skutečnými daty: stav aplikace a úlohy, poznámky Calendaru na 14 dní (jen čtení) a stav automatických záloh. Čte se mimo UI vlákno jen na viditelném Domů; souhrn Synapse a oblíbené odkazy Pathfinderu v přehledu zatím nejsou.
 - `settings.json` zůstává ve schématu 1 s volitelným `homeLayout`; zapisuje se jen pro jiné než výchozí rozložení. Starší verze soubor s jiným rozložením odmítnou (zápis zablokují, data nemění); před návratem ke starší verzi přepněte na Classic Grid.
+- Pathfinder má na domovské kartě a v záložce nový motiv kompasu (RN-05).
   [Zadání a stav](../../docs/RADIMNEXUS.md)
 
 ## 0.5.0 – 2026-12-05

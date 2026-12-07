@@ -11,8 +11,8 @@ internal static class ModuleArtworkDrawing
 
     public static void Draw(Graphics g, RectangleF bounds, ModuleMotif motif, Color ink, Color accent, ArtworkMode mode, bool emphasized = false)
     {
-        if (motif == ModuleMotif.Connections)
-            ConnectionArtwork.Draw(g, bounds, ConnectionGeometry.Default, mode, ink, accent, emphasized);
+        if (motif == ModuleMotif.Compass)
+            CompassArtwork.Draw(g, bounds, CompassGeometry.Default, mode, ink, accent, emphasized);
         else if (motif == ModuleMotif.XmlDocument)
             XmlDocumentArtwork.Draw(g, bounds, mode, ink, accent, emphasized);
         else if (motif == ModuleMotif.DeskCalendar)
@@ -101,9 +101,9 @@ internal static class ModuleArtworkDrawing
     // uniformly and stays inside its bounds at every supported DPI.
     public static void DrawCompact(Graphics g, RectangleF bounds, ModuleMotif motif, Color ink, Color accent)
     {
-        if (motif == ModuleMotif.Connections)
+        if (motif == ModuleMotif.Compass)
         {
-            ConnectionArtwork.Draw(g, bounds, ConnectionGeometry.Default, ArtworkMode.Compact, ink, accent);
+            CompassArtwork.Draw(g, bounds, CompassGeometry.Default, ArtworkMode.Compact, ink, accent);
             return;
         }
         if (motif == ModuleMotif.XmlDocument)

@@ -15,7 +15,7 @@ internal static class ArtworkRegressionTests
     private static readonly Assembly Module = typeof(RozcestnikModule).Assembly;
     private static readonly Assembly Shell = typeof(MainForm).Assembly;
     private static Type Type(Assembly assembly, string name) => assembly.GetType("RadimHub.VisualIdentity." + name, true)!;
-    private static object Geometry(Assembly assembly) => Type(assembly, "ConnectionGeometry").GetProperty("Default")!.GetValue(null)!;
+    private static object Geometry(Assembly assembly) => Type(assembly, "CompassGeometry").GetProperty("Default")!.GetValue(null)!;
     private static T Property<T>(object value, string name) => (T)value.GetType().GetProperty(name)!.GetValue(value)!;
     private static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
     public static void Register(Action<string, Action> run)
@@ -23,6 +23,7 @@ internal static class ArtworkRegressionTests
         run("Artwork: one shared geometry and model edits affect all three modes", SharedModel);
         run("Artwork: Hero, Background and Compact preserve clipping and four DPI scales", Modes);
         run("Artwork: ImageConverter and fallback retain approved pixel baselines", UnchangedMotifs);
+        run("Artwork: every Pathfinder ICO frame is the compass tile of the shared model", PathfinderIcon);
     }
     private static Bitmap Render(Assembly assembly, string mode, float scale = 1, object? geometry = null, string id = "Rozcestnik", bool dark = true, bool emphasized = false)
     {
@@ -38,7 +39,7 @@ internal static class ArtworkRegressionTests
             Type(assembly, "ModuleArtworkDrawing").GetMethod("Draw")!.Invoke(null,
                 [graphics, bounds, Property<object>(style, "Motif"), ink, accent, renderMode, emphasized]);
         else
-            Type(assembly, "ConnectionArtwork").GetMethod("Draw")!.Invoke(null,
+            Type(assembly, "CompassArtwork").GetMethod("Draw")!.Invoke(null,
                 [graphics, bounds, geometry, renderMode, ink, accent, emphasized]);
         Check(graphics.Transform.IsIdentity, "Renderer leaked its transform");
         return bitmap;
@@ -53,28 +54,33 @@ internal static class ArtworkRegressionTests
         }
         finally { image.UnlockBits(data); }
     }
+    // Rebuilds the positional record with one changed member, as an author editing the model would.
+    private static object With(object record, string name, object value)
+    {
+        ConstructorInfo constructor = record.GetType().GetConstructors().Single(c => c.GetParameters().Length > 1);
+        return constructor.Invoke([.. constructor.GetParameters().Select(p =>
+            p.Name == name ? value : record.GetType().GetProperty(p.Name!)!.GetValue(record))]);
+    }
     private static object Variant(string change)
     {
         object source = Geometry(Module);
-        List<object> nodes = Property<IEnumerable>(source, "Nodes").Cast<object>().ToList();
-        List<object> links = Property<IEnumerable>(source, "Links").Cast<object>().ToList();
-        Type nodeType = Type(Module, "ConnectionNode"), linkType = Type(Module, "ConnectionLink");
-        PointF point = Property<PointF>(nodes[0], "Position"); float size = Property<float>(nodes[0], "Size"), radius = Property<float>(nodes[0], "Radius");
-        float bend = Property<float>(source, "Bend");
         switch (change)
         {
-            case "position": point = new(point.X - 14, point.Y + 12); break;
-            case "node-count":
-                nodes.Add(Activator.CreateInstance(nodeType, [new PointF(112, 22), 18f, 4f, false])!);
-                links.Add(Activator.CreateInstance(linkType, [0, nodes.Count - 1, false])!); break;
-            case "curve": bend = .2f; break;
-            case "shape": size = 50; radius = 2; break;
+            case "center": return With(source, "Center", new PointF(Property<PointF>(source, "Center").X - 8, Property<PointF>(source, "Center").Y + 6));
+            case "radius": return With(source, "Radius", Property<float>(source, "Radius") - 7);
+            case "needle": return With(source, "NeedleAngle", Property<float>(source, "NeedleAngle") + 30);
+            default:
+                // The course: the primary trace takes another route to its pad.
+                Type traceType = Type(Module, "CompassTrace");
+                List<object> traces = Property<IEnumerable>(source, "Traces").Cast<object>().ToList();
+                int primary = traces.FindIndex(trace => Property<bool>(trace, "Primary"));
+                PointF[] points = [.. Property<IEnumerable<PointF>>(traces[primary], "Points")];
+                points[^2] = new(points[^2].X - 10, points[^2].Y); points[^1] = new(points[^1].X - 10, points[^1].Y + 4);
+                traces[primary] = With(traces[primary], "Points", Array.AsReadOnly(points));
+                Array typed = Array.CreateInstance(traceType, traces.Count);
+                for (int i = 0; i < traces.Count; i++) typed.SetValue(traces[i], i);
+                return With(source, "Traces", typed);
         }
-        nodes[0] = Activator.CreateInstance(nodeType, [point, size, radius, true])!;
-        Array typedNodes = Array.CreateInstance(nodeType, nodes.Count), typedLinks = Array.CreateInstance(linkType, links.Count);
-        for (int i = 0; i < nodes.Count; i++) typedNodes.SetValue(nodes[i], i);
-        for (int i = 0; i < links.Count; i++) typedLinks.SetValue(links[i], i);
-        return Activator.CreateInstance(Type(Module, "ConnectionGeometry"), [Property<SizeF>(source, "Canvas"), typedNodes, typedLinks, bend])!;
     }
     private static void SharedModel()
     {
@@ -84,7 +90,7 @@ internal static class ArtworkRegressionTests
         foreach (string mode in new[] { "Hero", "Background", "Compact" })
         {
             using Bitmap baseline = Render(Module, mode);
-            foreach (string change in new[] { "position", "node-count", "curve", "shape" })
+            foreach (string change in new[] { "center", "radius", "needle", "trace" })
             {
                 using Bitmap edited = Render(Module, mode, geometry: Variant(change));
                 Check(Hash(edited) != Hash(baseline), $"Model {change} did not reach {mode}");
@@ -103,18 +109,21 @@ internal static class ArtworkRegressionTests
                 using Bitmap module = Render(Module, mode, scale, dark: dark);
                 using Bitmap shell = Render(Shell, mode, scale, dark: dark);
                 Check(Hash(module) == Hash(shell), "Mode differs between consumers: " + mode);
-                int painted = 0, maxAlpha = 0;
+                int painted = 0; var alphas = new List<int>();
                 for (int y = 0; y < module.Height; y++) for (int x = 0; x < module.Width; x++)
                 {
-                    int a = module.GetPixel(x, y).A; maxAlpha = Math.Max(maxAlpha, a);
-                    if (a != 0) painted++;
+                    int a = module.GetPixel(x, y).A;
+                    if (a != 0) { painted++; alphas.Add(a); }
                     if (x < 8 * scale || y < 8 * scale || x >= module.Width - 8 * scale || y >= module.Height - 8 * scale)
                         Check(a == 0, "Artwork escaped its clip: " + mode);
                 }
                 Check(painted > (mode == "Compact" ? 180 : 1800) * scale * scale, "Artwork disappeared: " + mode);
-                alpha.Add(mode, maxAlpha);
+                // The dominant line intensity of the mode: a maximum would only measure where several translucent
+                // layers stack (the hub of the compass), which saturates in Hero as well.
+                alphas.Sort(); alpha.Add(mode, alphas[alphas.Count * 9 / 10]);
             }
-            Check(alpha["Background"] < alpha["Hero"] && alpha["Hero"] < alpha["Compact"], "Render modes lost their opacity hierarchy");
+            Check(alpha["Background"] < alpha["Hero"] && alpha["Hero"] < alpha["Compact"],
+                $"Render modes lost their opacity hierarchy: {string.Join(", ", alpha.Select(pair => pair.Key + " " + pair.Value))}");
         }
         // Narrow background with a separate caller clip: oversized decoration must
         // respect both the panel's clip and its own requested drawing frame.
@@ -162,6 +171,45 @@ internal static class ArtworkRegressionTests
             Type(Module, "ModuleArtworkDrawing").GetMethod("DrawIllustration")!.Invoke(null,
                 [g, new RectangleF(8, 8, 240, 126), Property<object>(profile, "Motif"), (Color)profile.GetType().GetMethod("Ink")!.Invoke(profile, [dark])!, emphasized]);
             Check(Hash(bitmap) == expected[index++], "Unrelated artwork changed: " + id);
+        }
+    }
+    private static void PathfinderIcon()
+    {
+        // The ICO is generated by tools/RadimHub.BrandingAssets from CompassArtwork.DrawTile. A model change without
+        // regenerating the icon fails here, so the tray, the window and the application artwork cannot diverge.
+        using Stream stream = Module.GetManifestResourceStream("Rozcestnik.Resources.Rozcestnik.ico")!;
+        using var reader = new BinaryReader(stream);
+        Check(reader.ReadUInt16() == 0 && reader.ReadUInt16() == 1, "Pathfinder icon is not an ICO");
+        int count = reader.ReadUInt16();
+        var frames = new List<(int Size, int Length, int Offset)>();
+        for (int i = 0; i < count; i++)
+        {
+            int size = reader.ReadByte(); reader.ReadBytes(7);
+            frames.Add((size == 0 ? 256 : size, reader.ReadInt32(), reader.ReadInt32()));
+        }
+        Check(new[] { 16, 20, 24, 32, 48, 256 }.All(size => frames.Any(frame => frame.Size == size)), "Pathfinder icon lacks a standard frame");
+        object style = Type(Module, "ModuleIdentity").GetMethod("For")!.Invoke(null, ["Rozcestnik"])!;
+        Color ink = (Color)style.GetType().GetMethod("Ink")!.Invoke(style, [true])!;
+        Color accent = (Color)style.GetType().GetMethod("AccentFor")!.Invoke(style, [true])!;
+        foreach ((int size, int length, int offset) in frames)
+        {
+            stream.Position = offset;
+            using var frame = new Bitmap(new MemoryStream(reader.ReadBytes(length)));
+            using var expected = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(expected))
+            {
+                g.Clear(Color.Transparent); g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                Type(Module, "CompassArtwork").GetMethod("DrawTile")!.Invoke(null, [g, new RectangleF(0, 0, size, size), ink, accent]);
+            }
+            Check(frame.Size == expected.Size, "Pathfinder icon frame has a wrong size: " + size);
+            // A small tolerance absorbs anti-aliasing differences of GDI+ builds; a changed model differs far more.
+            int differing = 0;
+            for (int y = 0; y < size; y++) for (int x = 0; x < size; x++)
+            {
+                Color a = frame.GetPixel(x, y), b = expected.GetPixel(x, y);
+                if (Math.Abs(a.A - b.A) + Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) > 12) differing++;
+            }
+            Check(differing <= size * size / 200, $"Pathfinder icon frame {size} px is not generated from the shared model ({differing} px)");
         }
     }
 }

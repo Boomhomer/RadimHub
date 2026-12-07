@@ -1,15 +1,26 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
+using RadimHub.VisualIdentity;
 
-// Two reproducible uses, no runtime dependency of the application:
+// Three reproducible uses, no runtime dependency of the application:
 //   RadimHub.BrandingAssets <square.png> <output.ico> [preview.png]
 //   RadimHub.BrandingAssets radimnexus <assets/branding> [icon-preview.png]
+//   RadimHub.BrandingAssets pathfinder <output.ico> <output.png> [icon-preview.png]
 // The second derives every production asset of RadimNexus from the unchanged originals in <assets/branding>/source.
+// The third draws each frame of the Pathfinder icon from the shared compass model (RN-05), so small frames use the
+// compact rule of the model instead of a downscaled large image.
 if (args.Length >= 2 && args[0] == "radimnexus")
 {
     if (args.Length > 3) return Usage();
     RadimNexus.Derive(args[1], args.Length == 3 ? args[2] : null);
+    return 0;
+}
+if (args.Length >= 3 && args[0] == "pathfinder")
+{
+    if (args.Length > 4) return Usage();
+    IconFile.Write(PathfinderIcon.Frame, PathfinderIcon.Sizes, args[1], args.Length == 4 ? args[3] : null);
+    using (Bitmap image = PathfinderIcon.Frame(PathfinderIcon.ImageSize)) image.Save(args[2], ImageFormat.Png);
     return 0;
 }
 if (args.Length is < 2 or > 3) return Usage();
@@ -20,7 +31,26 @@ static int Usage()
 {
     Console.Error.WriteLine("Usage: RadimHub.BrandingAssets <square.png> <output.ico> [preview.png]");
     Console.Error.WriteLine("       RadimHub.BrandingAssets radimnexus <assets/branding> [icon-preview.png]");
+    Console.Error.WriteLine("       RadimHub.BrandingAssets pathfinder <output.ico> <output.png> [icon-preview.png]");
     return 1;
+}
+
+internal static class PathfinderIcon
+{
+    public static readonly int[] Sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
+    public const int ImageSize = 512;
+
+    /// <summary>One frame: the compact compass on its tile in the dark-surface colours of Pathfinder.</summary>
+    public static Bitmap Frame(int size)
+    {
+        ModuleIdentity identity = ModuleIdentity.For("Rozcestnik");
+        var frame = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+        using Graphics g = Graphics.FromImage(frame);
+        g.Clear(Color.Transparent);
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        CompassArtwork.DrawTile(g, new RectangleF(0, 0, size, size), identity.Ink(true), identity.AccentFor(true));
+        return frame;
+    }
 }
 
 internal static class RadimNexus
@@ -120,41 +150,50 @@ internal static class IconFile
     public static void Write(Bitmap source, string output, string? preview)
     {
         if (source.Width != source.Height) throw new InvalidDataException("The icon source must be square; cropping is not allowed.");
-        var frames = new List<byte[]>();
-        foreach (int size in Sizes)
+        Write(size =>
         {
-            using var frame = new Bitmap(size, size, PixelFormat.Format32bppArgb);
-            using (Graphics g = Graphics.FromImage(frame))
-            using (var edges = new ImageAttributes())
-            {
-                g.Clear(Color.Transparent); g.CompositingMode = CompositingMode.SourceCopy;
-                g.CompositingQuality = CompositingQuality.HighQuality;
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                edges.SetWrapMode(WrapMode.TileFlipXY);
-                g.DrawImage(source, new Rectangle(0, 0, size, size), 0, 0, source.Width, source.Height, GraphicsUnit.Pixel, edges);
-            }
+            var frame = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using Graphics g = Graphics.FromImage(frame);
+            using var edges = new ImageAttributes();
+            g.Clear(Color.Transparent); g.CompositingMode = CompositingMode.SourceCopy;
+            g.CompositingQuality = CompositingQuality.HighQuality;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            edges.SetWrapMode(WrapMode.TileFlipXY);
+            g.DrawImage(source, new Rectangle(0, 0, size, size), 0, 0, source.Width, source.Height, GraphicsUnit.Pixel, edges);
+            return frame;
+        }, Sizes, output, preview);
+        Console.WriteLine($"Source {source.Width} x {source.Height} retained in full.");
+    }
+
+    /// <summary>Writes an ICO whose frames are produced per size by <paramref name="render"/>.</summary>
+    public static void Write(Func<int, Bitmap> render, int[] sizes, string output, string? preview)
+    {
+        var frames = new List<byte[]>();
+        foreach (int size in sizes)
+        {
+            using Bitmap frame = render(size);
             using var buffer = new MemoryStream(); frame.Save(buffer, ImageFormat.Png); frames.Add(buffer.ToArray());
         }
         using (var file = File.Create(output))
         using (var writer = new BinaryWriter(file))
         {
-            writer.Write((ushort)0); writer.Write((ushort)1); writer.Write((ushort)Sizes.Length);
-            int offset = 6 + Sizes.Length * 16;
-            for (int i = 0; i < Sizes.Length; i++)
+            writer.Write((ushort)0); writer.Write((ushort)1); writer.Write((ushort)sizes.Length);
+            int offset = 6 + sizes.Length * 16;
+            for (int i = 0; i < sizes.Length; i++)
             {
-                byte dimension = Sizes[i] == 256 ? (byte)0 : (byte)Sizes[i];
+                byte dimension = sizes[i] == 256 ? (byte)0 : (byte)sizes[i];
                 writer.Write(dimension); writer.Write(dimension); writer.Write((byte)0); writer.Write((byte)0);
                 writer.Write((ushort)1); writer.Write((ushort)32); writer.Write(frames[i].Length); writer.Write(offset);
                 offset += frames[i].Length;
             }
             foreach (byte[] frame in frames) writer.Write(frame);
         }
-        if (preview is not null) Preview(frames, preview);
-        Console.WriteLine($"ICO: {string.Join(", ", Sizes)} px, RGBA/PNG frames; source {source.Width} x {source.Height} retained in full.");
+        if (preview is not null) Preview(frames, sizes, preview);
+        Console.WriteLine($"ICO: {string.Join(", ", sizes)} px, RGBA/PNG frames.");
     }
 
     // A contact sheet shows each exact ICO frame at native size and nearest-neighbor zoom.
-    private static void Preview(List<byte[]> frames, string path)
+    private static void Preview(List<byte[]> frames, int[] Sizes, string path)
     {
         using var preview = new Bitmap(Sizes.Length * 172, 260, PixelFormat.Format32bppArgb);
         using Graphics g = Graphics.FromImage(preview);

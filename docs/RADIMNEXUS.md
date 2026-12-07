@@ -18,6 +18,7 @@ architektura, funkčnost a kompatibilita uživatelských dat.
 | RN-03 | Modernizace domovské obrazovky včetně velkých aktuálních hodin a data (Command Center) | Implementováno 6. 12. 2026 |
 | RN-03.1 | Adaptive Workspace & Dashboard: čtyři režimy Domů, dashboard, hodiny vpravo dole, volba v Nastavení (rozšířené zadání; základ adaptivního rozložení `be4eb6c`) | Implementováno 6. 12. 2026, čeká na vizuální převzetí |
 | RN-04 | Release Qualification: nálezy review, R2, verzování, dokumentace, regrese a finální sestavení | Implementováno 7. 12. 2026, čeká na nezávislé review a schválení vydání |
+| RN-05 | Kompas Pathfinderu a jednotné pozadí pracovních ploch modulů | Hotovo 7. 12. 2026, čeká na review |
 
 Po dokončení RN-01 se práce zastaví a předloží se výsledky. Další blok se nezahajuje automaticky.
 
@@ -1024,6 +1025,98 @@ by ukončil i spuštěnou aplikaci uživatele). Důkazy jsou v `artifacts/rn04/j
 | Bezpečnost dat | Writer gates, Blocked, restore lifecycle, rollback, koncepty, faulted moduly a odmítnutí obnovy, shutdown, kompatibilita dat: `--settings-*`, `RadimHub.Restore.Tests`, `RadimHub.Backup.Tests`, `--settings-published` |
 | Kalendářní údaje | Úplný název 17. 11. „Den boje za svobodu a demokracii a Mezinárodní den studentstva“ v `CzechCalendar`; pokrytí: Calendar `DataTests`, `UiTests` (hlavička dne), `RN-03.1: clock shows the holiday …`, `UI RN-03.1: clock holds … long holiday name`. Jmeniny ani pohyblivé svátky se neměnily |
 
+## RN-05 – Kompas Pathfinderu a pozadí pracovních ploch
+
+### Schválené zadání (7. 12. 2026)
+
+Uživatel vybral návrh B a jeho dopracování z náhledů v `artifacts/pathfinder-logo/` (`preview-pcb.png`,
+`preview-b3.png`) a schválil zapracování do této větve. Sloučení do `main` proběhne později společně se zbytkem
+RadimNexus.
+
+- **Kompas Pathfinderu.** Motiv sítě uzlů nahradí kompas v jazyce ostatních modulů:
+  - obrysová kresba v akcentu Pathfinderu s průsvitnou výplní a posunutou tlumenou kopií ciferníku;
+  - rysky světových stran a jehla k severovýchodu s vyplněnou severní polovinou;
+  - středový uzel převzatý z dosavadního motivu;
+  - spoje tištěných obvodů s ploškami. Hlavní spoj pokračuje ze směru jehly ven z ciferníku jako „nalezená cesta“.
+- **Jeden model.** Karta Domů, hlavička postranního panelu, pozadí a kompaktní značka vznikají z jednoho modelu podle
+  designového standardu. Kompaktní značka zachová ciferník, jehlu a hlavní spoj; pro 16–20 px má silnější tahy
+  a vynechá středový uzel.
+- **Tray ikona a ikona okna Pathfinderu.** Kompaktní značka na tmavém zaobleném podkladu. ICO a PNG se odvozují
+  ze sdíleného modelu deterministickým nástrojem, nekreslí se ručně.
+- **Pozadí pracovní plochy jako standard všech modulů.** Pozadí (režim Background) se stane povinnou součástí
+  vizuálního profilu. Pracovní plochy Pathfinderu, Prism, Synapse a Calendaru ho budou kreslit jednou sdílenou
+  komponentou:
+  - pravý dolní roh, částečně oříznutý, nízká jednotná sytost a akcent modulu podle motivu;
+  - jen v prázdných místech, nikdy pod textem;
+  - vypnuté v úzkém okně a ve vysokém kontrastu;
+  - kresba uložená v mezipaměti podle velikosti, motivu a DPI.
+- **Ověření.** Cílené testy modelu a režimů, povinná vizuální kontrola dotčených obrazovek v obou motivech, malém okně
+  a DPI 100–200 %, aktualizace standardu, CHANGELOG dotčených komponent a sestavení `artifacts/current`.
+- **Upřesnění uživatele (7. 12. 2026):** pozadí má vypadat jako ve schváleném náhledu – velký tlumený motiv
+  modulu v pracovní ploše vpravo dole (režim Background, ne Hero).
+
+### Implementace
+
+- **Model kompasu:** `src/Shared/VisualIdentity/CompassArtwork.cs` (`CompassGeometry.Default`, `CompassArtwork.Draw`,
+  `DrawTile`) nahradil `ConnectionArtwork.cs`. Motiv `ModuleMotif.Connections` se jmenuje `Compass`, také v adaptéru
+  Shellu (`ModuleArtwork.Compass`). Kresba: ciferník s výplní a tlumeným duchem (jen Hero), rysky, jehla 45° se
+  severní polovinou v akcentu, neprůhledný hub, tři spoje s otevřenými ploškami. Hlavní spoj pokračuje ve směru jehly.
+  Compact je výřez `CompactFrame` téhož plátna; pod 22 px zařízení má silnější tahy a nemá hub.
+- **Ikona:** `tools/RadimHub.BrandingAssets pathfinder <ico> <png> [náhled]` vykreslí každý rámec ICO
+  (16, 20, 24, 32, 40, 48, 64, 128, 256 px) a PNG 512 px přímo z `DrawTile`. Nástroj kompiluje sdílené zdroje
+  `VisualIdentity`. Cesta RadimNexus nástroje se nezměnila. `Rozcestnik.ico` a `.png` jsou přegenerované.
+- **Pozadí pracovních ploch:** nová veřejná komponenta `WorkspaceBackdrop` v `RadimHub.Controls`. Pravidla
+  (umístění, obsazená místa, vypnutí, mezipaměť) popisuje [designový standard](MODULE_DESIGN_GUIDELINES.md), část 6.
+  Napojení:
+  - Pathfinder: panel karet (`Form1`);
+  - Prism: `ConverterFileList` v dokreslení pod řádky, s celým překreslením po vodorovném posunu;
+  - Synapse: `ExplorerSectionView` pro sekce bez roztaženého obsahu (Přehled);
+  - Calendar: `DaysPanel` a `DayRow` (obsazené jsou záhlaví dne, poznámky, editor a místo nápovědy pro přidání).
+
+### Testy RN-05 (7. 12. 2026, nově naměřené)
+
+Release build solution se zamčenými závislostmi: 0 chyb, 0 upozornění.
+
+| Sada | Výsledek | Poznámka |
+| --- | --- | --- |
+| `RadimHub.Tests --module-design` | 15/15 | Nové: změny modelu kompasu ve všech režimech, rámce ICO = `DrawTile`, čitelnost jehly, ciferníku a spoje při 100–200 %, 5 testů `WorkspaceBackdrop` |
+| `--branding` | 6/6 | Tray a ikona okna Pathfinderu = vložené ICO |
+| `--shell-ui` | 13/13 | Včetně `ModuleIdentityTests` (karta, záložka) |
+| `--rozcestnik-theme` | 10/10 | Přepnutí motivu Pathfinderu |
+| `--rozcestnik-perf` | 6/6 | Vykreslení karet s pozadím panelu |
+| `--xml-feed-explorer-f1` | 5/5 | Sekce Synapse |
+| `--file-list`, `--image-workspace` | 1/1, 28/28 | Seznam a pracovní plocha Prism |
+| `RadimHub.Kalendar.Tests --ui` | 40/40 | Řádky dnů, editor, přehled, artwork |
+
+Rozsah: změna se týká sdílené kresby, nové komponenty a malování ploch čtyř modulů. Data, úložiště, zálohy
+a Shell mimo kresbu se nemění, proto neproběhly datové, obnovovací ani distribuční sady.
+
+Úprava testu: hierarchie krytí režimů se měří 90. percentilem alfy místo maxima. Maximum měří jen místo, kde se
+překrývá několik průsvitných vrstev (hub kompasu), a v Hero se saturuje. Hierarchie Background < Hero < Compact platí
+nadále při všech čtyřech DPI.
+
+### Vizuální kontrola
+
+Snímky v `artifacts/rn05/after/` (mimo Git), stav před změnou v `artifacts/rn05/before/`:
+- Pathfinder: `artwork-workspace-dark|light.png`, `module-cards-*.png`, `artwork-hero-*.png`, `artwork-background-*.png`;
+- Calendar: `kalendar/block3/overview-*.png`, `narrow-*.png`;
+- Prism: `prism/Dark|Light.png`;
+- Synapse: `backdrop-synapse-dark|light.png`;
+- náhledy kresby a rámců ICO: `artifacts/pathfinder-logo/app-artwork.png`, `icon-frames.png`.
+
+Ověřeno: motiv je v obou motivech v pravém dolním rohu, ořízne se okrajem a nezasahuje do karet, řádků, textů ani
+„Přehled změn“. V úzkém okně Calendaru (784 × 521) se nezobrazí. Ikona je čitelná od 16 px. Měřítka 100–200 %
+pokrývá automatické vykreslení kresby (`ArtworkRegression` Modes, `Dpi`).
+
+### Známá omezení RN-05
+
+- Pozadí se zobrazí jen tam, kde je volné místo: v plné pracovní ploše (mnoho karet, plný týden, dlouhý seznam,
+  Synapse sekce s roztaženým obsahem) se záměrně nezobrazí.
+- Umístění při skutečném DPI monitoru nad 100 %, přesun mezi monitory a vysoký kontrast nebyly ručně ověřeny.
+  Velikost se násobí `DeviceDpi / 96` a ve vysokém kontrastu se kresba nevykreslí; obojí plyne z kódu, ne z měření.
+- Název UI testu „the network has a separate area…“ v `ModuleDesignTests` zůstal z původní sítě; testuje oddělení
+  kresby od textu a platí i pro kompas.
+
 ## Verzování
 
 Číslo verze se v RN-01 až RN-03.1 neměnilo; podle AGENTS.md se zvyšuje až při schváleném vydání. RN-04 (Release
@@ -1551,6 +1644,21 @@ Neověřeno: fyzické monitory s vyšším DPI, přesun mezi monitory, vysoký k
   ani kontextovou nabídku položky přetečení nemají.
 
 ## Stav předání
+
+### Stav k 7. 12. 2026 – RN-05 Kompas Pathfinderu a pozadí pracovních ploch
+
+- **Hotovo:** kompas Pathfinderu ze sdíleného modelu (karta, sidebar, záložka, pozadí), ICO a PNG generované
+  nástrojem, sdílená komponenta `WorkspaceBackdrop` ve čtyřech modulech, testy, standard, CHANGELOG.
+- **Testy:** viz [Testy RN-05](#testy-rn-05-7-12-2026-nově-naměřené), 124/124 v devíti cílených sadách.
+- **Verze:** RN-05 je součástí nevydaného RadimNexus. Záznamy jsou doplněné do stávajících nevydaných verzí
+  (Pathfinder 1.15.0, Prism 0.6.0, Synapse 0.7.0, Calendar 0.4.0, Shell 0.6.0). `RadimHub.Controls` získal veřejnou
+  komponentu; na `main` má 0.1.0, větev 0.1.1. Návrh: 0.2.0 se záznamem v CHANGELOG. Čeká na schválení uživatele,
+  zatím se nemění.
+- **Sestavení:** `artifacts/current` je Release win-x64 framework-dependent z pracovního stavu RN-05 (235 souborů),
+  publikované stejným příkazem jako u RN-04. Na jiném počítači je potřeba nové sestavení.
+- **Neověřeno:** fyzický monitor s vyšším DPI, vysoký kontrast, čtečka obrazovky.
+- **Doporučený další krok:** ruční převzetí `artifacts/current/RadimHub.Shell.exe`, rozhodnutí o verzi Controls,
+  pak review a merge RadimNexus do `main`.
 
 ### Stav k 7. 12. 2026 – RN-04 Release Qualification
 

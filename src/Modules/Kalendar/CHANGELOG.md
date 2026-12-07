@@ -4,6 +4,7 @@
 
 - Modul se zobrazuje jako Calendar s popisem „Poznámky a plánování.“ (RH-066 RadimNexus); ID, data a schéma `calendar.json` se nemění.
 - Zavření záložky v RadimNexusu uloží rozepsanou poznámku jako Enter, nebo zavření odmítne s důvodem; uvolní pracovní plochu a další otevření vytvoří novou.
+- Ve volném místě pod poznámkami týdne (obvykle víkend) se zobrazuje tlumený motiv pracovní plochy (RN-05); záhlaví dnů, poznámky ani nápovědu pro přidání nepřekrývá.
 - 17. listopadu zobrazuje úplný název „Den boje za svobodu a demokracii a Mezinárodní den studentstva“.
 
 ## 0.3.0 – 2026-12-05

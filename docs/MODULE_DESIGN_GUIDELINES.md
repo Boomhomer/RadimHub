@@ -40,8 +40,8 @@ vlastního tematického motivu. Vychází ze sdíleného rendereru a komponent S
 Lehký styl Fluent / Microsoft 365 využívá vzdušnou geometrii, jemné konzistentní
 linky, průsvitné vrstvy a střídmý akcent sladěný s aktuálním tématem Shellu.
 Domovská karta i hlavička sidebaru vykreslují Hero ve vyhrazené ploše.
-Compact redukuje motiv na symbol pro malé povrchy. Background slouží jako
-dekorativní režim tam, kde ho pracovní plocha potřebuje.
+Compact redukuje motiv na symbol pro malé povrchy. Background je od RN-05 povinný
+tlumený motiv ve volném pravém dolním rohu pracovní plochy každého modulu.
 
 Před dokončením každého modulu musí review potvrdit shodu s tímto standardem.
 Porovnej všechny tři reprezentace s existujícími moduly v Dark i Light,
@@ -63,8 +63,9 @@ neaktivní placeholder z katalogu `PlannedModules` v Shellu (název, popis, št�
 
 **Modul** má vlastní akcent, grafický motiv a kompaktní značku. Používá je na
 domovské kartě i ve své pracovní ploše. Logo RH neslouží jako univerzální
-náhrada modulových značek. Systémové ikony mají vlastní rozsah: například
-původní tray ikona Rozcestníku se touto změnou sidebaru nenahrazuje.
+náhrada modulových značek. Systémové ikony mají vlastní rozsah. Ikona okna a tray
+Pathfinderu (Rozcestníku) je od RN-05 kompas na tmavé dlaždici, odvozený nástrojem
+`tools/RadimHub.BrandingAssets` ze stejného modelu jako kresba v aplikaci.
 
 ## 2. Povinný vizuální profil
 
@@ -73,7 +74,7 @@ původní tray ikona Rozcestníku se touto změnou sidebaru nenahrazuje.
 | Akcent | Hlavní rozpoznávací barva a vhodná varianta pro světlý povrch |
 | Velká ilustrace | Motiv domovské karty vyjadřující účel modulu |
 | Sidebar | Vlastní oblast pro Hero nad názvem modulu |
-| Background | Volitelná méně výrazná kresba téhož motivu |
+| Background | Povinná tlumená kresba téhož motivu v prázdném rohu pracovní plochy (`WorkspaceBackdrop`) |
 | Kompaktní značka | Zjednodušená verze téhož motivu pro malé rozměry |
 | Tmavá varianta | Čitelné obrysy, výplně a akcenty na tmavém povrchu |
 | Světlá varianta | Tmavší kresba s dostatečným kontrastem na světlém povrchu |
@@ -91,41 +92,40 @@ a komponentu `ModuleCard`.
 dekorace, průsvitné vrstvy nebo detaily uzlů. Musí zůstat oddělená od textů,
 čísel verze a akcí karty. Nepřidává ovládací prvky ani vlastní časovače.
 
-**Background** je jemná dekorativní kresba ve vhodné části pracovní plochy.
-Používá stejný motiv, jinou velikost a nižší opacitu.
-Může použít vyplnění plochy s částečným ořezem; vždy musí respektovat clip
-panelu. Texty chrání umístění kresby a prolnutí do podkladu. Nenahrazuje se
-samostatnou druhou ikonou ani bitmapovým pozadím.
+**Background** je jemná dekorativní kresba v pracovní ploše. Používá stejný motiv,
+jinou velikost a nižší opacitu (72 z 255). Nenahrazuje se samostatnou druhou ikonou
+ani bitmapovým pozadím. Od RN-05 ji každý modul zobrazuje jedinou sdílenou komponentou
+`WorkspaceBackdrop` z `RadimHub.Controls` (viz část 6).
 
 **Compact** zachovává základní geometrii a charakter stejné ilustrace.
 Není samostatně navrženou volnou variací ani prostým zmenšením celé ilustrace.
 V malé velikosti se vynechávají dekorace a drobné vnitřní čáry. Spojnice musí
 být zřetelné, důležité uzly rozlišitelné a hlavní uzel dominantní.
 
-Rozcestník má jediný model `ConnectionGeometry.Default` v `ConnectionArtwork.cs`:
-plátno 224 × 144 jednotek, dominantní středový hub, čtyři symetrické okolní uzly,
-primární spojení a dvě účelné sekundární vazby. Model obsahuje polohy, velikosti,
-poloměry rohů, topologii i parametr zakřivení. Neobsahuje náhodné křížky, oběžné
-oblouky ani miniatury dalších ikon.
+Pathfinder (ID `Rozcestnik`) má od RN-05 jediný model `CompassGeometry.Default`
+v `CompassArtwork.cs`: plátno 224 × 144 jednotek, ciferník se středem a poloměrem,
+tlumený „duch“ ciferníku, čtyři rysky, jehlu (délka, šířka, úhel, severní polovina
+vyplněná akcentem), středový hub a cesty plošného spoje s ploškami. Hlavní cesta
+(`Primary`) pokračuje z ciferníku ve směru jehly – nalezená cesta. `CompactFrame`
+je čtvercový výřez téhož plátna.
 
-`ConnectionArtwork.Draw` promítá tento model do všech tří režimů. Hero zachovává
-poměr stran a přidává detail středu i sekundární vazby. Background vměstná
-zeslabenou síť do pravé části panelu. Compact promítne stejné uzly
-do čtverce 40 jednotek, zachová primární vazby a vynechá dekorativní detaily.
-Velikosti a rohy uzlů se stále odvozují z modelu; neexistují další souřadnice
-nebo samostatné sady geometrie pro kartu, sidebar a malou značku.
+`CompassArtwork.Draw` promítá model do všech tří režimů. Hero kreslí vše včetně
+ducha a cest označených `HeroOnly`. Background vynechá ducha i tyto cesty.
+Compact promítne `CompactFrame` do čtverce 40 jednotek a ponechá ciferník, jehlu
+a hlavní cestu. Pod 22 px zařízení použije silnější čáry a vynechá hub.
+`CompassArtwork.DrawTile` kreslí Compact na tmavé dlaždici. Nástroj
+`tools/RadimHub.BrandingAssets pathfinder` z něj vykresluje každý rámec ICO zvlášť.
 
-Při budoucí úpravě změnit uzly, jejich rozměry/rohy nebo zakřivení pouze
-v modelu; při přidání uzlu definovat jeho vazby v témže modelu. Vykreslení
-všech režimů změnu automaticky převezme. Nepřekreslovat motiv ručně do další
-třídy ani PNG. Regrese ověřují i změnu pozice, počtu uzlů, tvaru a spojnic
-na kopii modelu a její promítnutí do všech tří režimů.
+Při budoucí úpravě měnit střed, poloměr, jehlu nebo cesty pouze v modelu a ICO
+znovu vygenerovat nástrojem. Nepřekreslovat motiv ručně do další třídy ani PNG.
+Regrese ověřují změnu středu, poloměru, úhlu jehly a hlavní cesty na kopii modelu,
+její promítnutí do všech tří režimů a shodu každého rámce ICO s modelem.
 
 ## 4. Akcenty a současné příklady
 
 | Modul | Motiv | Tmavý akcent / světlá kresba | Světlý akcent / tmavší kresba |
 | --- | --- | --- | --- |
-| Rozcestník | Síť propojených pracovních uzlů | `#21B7AA` / `#70DDD0` | `#087F77` / `#086D65` |
+| Rozcestník (Pathfinder) | Kompas a nalezená cesta po plošném spoji | `#21B7AA` / `#70DDD0` | `#087F77` / `#086D65` |
 | Image Converter | Fotografie, vrstvy a transformace | `#8B8CF8` / `#BEBEFF` | `#524BAE` |
 | XML Feed Explorer | Dokument, XML tag a lupa | `#F59E0B` / `#FCD34D` | `#B45309` / `#92400E` |
 | Kalendář | Stolní kalendář se spirálou | `#EE6AC8` / `#F9C6EA` | `#A81B86` / `#87156C` |
@@ -179,6 +179,37 @@ Rozcestníku zpřístupňují celé názvy i v tooltipu.
 Obsah sidebaru určuje modul. Rozcestník kombinuje skupiny, jejich správu a
 Nastavení. Image Converter používá místo navigace nastavení výstupu a akci
 Rozšířená nastavení. XML Feed Explorer vkládá sedm přepínatelných sekcí.
+
+### Motiv pracovní plochy (`WorkspaceBackdrop`)
+
+Každý modul zobrazuje Background svého motivu jednou sdílenou komponentou
+`WorkspaceBackdrop(surface, moduleId, occupied?, paintSurface, horizontalScrollRepaints)`.
+Komponenta řídí umístění i vykreslení; modul jí určí plochu a případně obsazená místa.
+
+- Kresba je ukotvená vpravo dole a o 10 % přesahuje okraj plochy, který ji ořízne.
+  Šířka je 42 % plochy, nejvýše 560 px a nejméně 200 px při 96 DPI.
+- Kreslí se jen do volného místa. Viditelná část se nesmí dotknout žádné obsazené
+  oblasti zvětšené o 12 px. Jinak se kresba postupně zmenšuje a pod minimem skryje.
+  Obsazené jsou všechny viditelné potomky plochy, pokud modul nedodá vlastní oblasti
+  (texty, řádky). Kresba tedy nikdy neleží pod textem.
+- Vypíná se v úzké ploše (pod 560 × 300 px při 96 DPI), v ploše s posuvníkem
+  a v režimu vysokého kontrastu. Svislý posuv se nepovoluje nikdy, vodorovný jen
+  u plochy, která se po něm celá překreslí (`horizontalScrollRepaints`).
+- Vykreslená bitmapa je v mezipaměti podle velikosti v pixelech zařízení (tedy i DPI)
+  a motivu. Při kreslení se pouze kopíruje.
+- Potomci plochy, kteří kreslí vlastní pozadí, volají `Paint(graphics, this)` hned po
+  vymazání pozadí, aby kresba pokračovala přes ně. Nativní seznam ji kreslí ve svém
+  dokreslení pod řádky.
+
+| Modul | Plocha | Obsazené |
+| --- | --- | --- |
+| Pathfinder | panel karet | karty a řádky |
+| Prism | seznam obrázků (prázdné místo pod řádky) | záhlaví a řádky |
+| Synapse | sekce bez roztaženého obsahu (Přehled) | obsah sekce |
+| Calendar | seznam dnů; řádky dnů kreslí svůj výřez | záhlaví dnů, poznámky, editor, nápověda přidání |
+
+Nový modul použije tutéž komponentu na hlavní ploše a skutečným screenshotem doloží
+umístění v obou motivech, v malém okně i při plném obsahu.
 
 ## 7. Kontrast, DPI, malé velikosti a přístupnost
 

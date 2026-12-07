@@ -2,4 +2,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The Pathfinder icon is derived from the same shared model the application draws (RN-05). -->
+    <Compile Include="../../src/Shared/VisualIdentity/*.cs" Link="VisualIdentity/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

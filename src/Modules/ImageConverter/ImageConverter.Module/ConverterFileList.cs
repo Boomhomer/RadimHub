@@ -12,6 +12,8 @@ internal sealed class ConverterFileList : ListView
     private ControlTokens palette = ControlTokens.Dark;
     private Color accent;
     private bool dark;
+    // RN-05: the shared workspace motif in the empty area below the last row.
+    private readonly WorkspaceBackdrop backdrop;
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Func<int, bool>? IsProblem { get; set; }
 
@@ -21,6 +23,16 @@ internal sealed class ConverterFileList : ListView
         GridLines = false;
         DoubleBuffered = true;
         SmallImageList = rowMetrics;
+        backdrop = new WorkspaceBackdrop(this, "ImageConverter", () => [new Rectangle(0, 0, ClientSize.Width, RowsBottom())], paintSurface: false, horizontalScrollRepaints: true);
+    }
+
+    internal WorkspaceBackdrop Backdrop => backdrop;
+
+    private int RowsBottom()
+    {
+        if (!IsHandleCreated) return ClientSize.Height;
+        int count = VirtualListSize, top = header.Height;
+        return count == 0 ? top : Math.Clamp(GetItemRect(count - 1).Bottom, top, Math.Max(ClientSize.Height, top));
     }
 
     internal void ApplyPalette(ControlTokens tokens, Color moduleAccent, bool darkMode)
@@ -28,6 +40,7 @@ internal sealed class ConverterFileList : ListView
         palette = tokens;
         accent = moduleAccent;
         dark = darkMode;
+        backdrop.ApplyTheme(darkMode);
         if (IsHandleCreated) ThemeScrollbars();
         Invalidate(true);
     }
@@ -122,6 +135,8 @@ internal sealed class ConverterFileList : ListView
     protected override void WndProc(ref Message m)
     {
         base.WndProc(ref m);
+        // WM_HSCROLL, WM_MOUSEHWHEEL: the list shifts its pixels; the fixed motif below the rows needs a full repaint.
+        if ((m.Msg == 0x0114 || m.Msg == 0x020E) && backdrop.IsShown) Invalidate();
         // Explorer draws column guides in unused space even with LVS_EX_GRIDLINES off.
         // Use the list's paint DC so cleanup shares its clipping and double buffer.
         if (m.Msg != 0x204E || m.LParam == 0 || SystemInformation.HighContrast) return; // reflected WM_NOTIFY
@@ -133,10 +148,14 @@ internal sealed class ConverterFileList : ListView
         using var graphics = Graphics.FromHdc(draw.DeviceContext);
         using var surface = new SolidBrush(palette.Panel);
         var area = ClientRectangle;
-        int count = VirtualListSize;
-        int bottom = count == 0 ? header.Height : Math.Clamp(GetItemRect(count - 1).Bottom, header.Height, Math.Max(area.Height, header.Height));
+        int bottom = RowsBottom();
         if (bottom < area.Height)
+        {
             graphics.FillRectangle(surface, 0, bottom, area.Width, area.Height - bottom);
+            graphics.SetClip(new Rectangle(0, bottom, area.Width, area.Height - bottom));
+            backdrop.Paint(graphics, this);
+            graphics.ResetClip();
+        }
         int end = Columns.Cast<ColumnHeader>().Sum(column => column.Width);
         if (end < area.Width && bottom > header.Height)
             graphics.FillRectangle(surface, end, header.Height, area.Width - end, bottom - header.Height);
@@ -215,6 +234,7 @@ internal sealed class ConverterFileList : ListView
     protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
     protected override void Dispose(bool disposing)
     {
+        if (disposing) backdrop.Dispose();
         base.Dispose(disposing);
         if (disposing) { rowMetrics.Dispose(); headerFont?.Dispose(); }
     }

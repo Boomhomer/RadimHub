@@ -121,6 +121,24 @@ internal sealed class DayRow : Control
     public bool HeaderHovered { get; private set; }
     public event EventHandler? HeaderHoverChanged;
     public IReadOnlyList<NoteLine> Lines => _lines;
+    /// <summary>RN-05: společný motiv pracovní plochy; den ho kreslí pod svým obsahem jen ve volném místě.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public WorkspaceBackdrop? Backdrop { get; set; }
+
+    /// <summary>Místa s textem v souřadnicích řádku: záhlaví dne, poznámky, editor a nápověda pro přidání.</summary>
+    public IEnumerable<Rectangle> OccupiedAreas
+    {
+        get
+        {
+            yield return new Rectangle(0, 0, HeaderWidth, Height);
+            foreach (NoteLine line in _lines) if (line.Visible) yield return line.Bounds;
+            if (_editor != null) yield return _editor.Bounds;
+            // Nápověda se ukáže až při najetí myší, proto je místo pro ni obsazené stále.
+            Rectangle add = AddArea;
+            int hint = TextRenderer.MeasureText("+ Přidat poznámku", _font).Width + LogicalToDeviceUnits(10);
+            yield return new Rectangle(add.Left, add.Top, hint, Math.Min(LineHeight, Math.Max(0, add.Height)));
+        }
+    }
     public bool Weekend => CzechCalendar.IsWeekend(Day);
     public event EventHandler? AddRequested;
     private bool _addEnabled = true;
@@ -347,6 +365,7 @@ internal sealed class DayRow : Control
         Graphics g = e.Graphics;
         BackColor = Weekend ? _tokens.Canvas : _tokens.Panel;
         g.Clear(BackColor);
+        Backdrop?.Paint(g, this);
         int x = LogicalToDeviceUnits(18), y = Pad;
         Color accent = KalendarPalette.Accent(_dark);
         if (IsToday)

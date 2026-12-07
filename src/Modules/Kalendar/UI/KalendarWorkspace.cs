@@ -23,6 +23,7 @@ internal sealed class KalendarWorkspace : UserControl
     private readonly DayRow[] _rows = new DayRow[7];
     private readonly NoteEditor _editor = new();
     private readonly DaysPanel _days = new();
+    private readonly WorkspaceBackdrop _backdrop;
     private readonly ModuleSidebar _sidebar;
     private readonly TableLayoutPanel _header = new();
     private readonly Label _weekTitle = new();
@@ -90,6 +91,10 @@ internal sealed class KalendarWorkspace : UserControl
             _days.Controls.Add(row);
         }
         _days.Rows = _rows;
+        // RN-05: společný motiv pracovní plochy ve volném místě pod posledními poznámkami týdne.
+        _backdrop = new WorkspaceBackdrop(_days, KalendarModule.Id, () => _rows.SelectMany(row =>
+            row.OccupiedAreas.Select(area => new Rectangle(area.X + row.Left, area.Y + row.Top, area.Width, area.Height))));
+        foreach (DayRow row in _rows) row.Backdrop = _backdrop;
         _days.Name = "Days";
         _days.AccessibleName = "Dny týdne";
         _editor.Submit += (_, _) => TryCommit(continueNew: true);
@@ -891,6 +896,7 @@ internal sealed class KalendarWorkspace : UserControl
         _notice.BackColor = _tokens.Panel;
         _message.ForeColor = _messageIsError ? _tokens.Error : _tokens.Muted;
         _days.BackColor = _tokens.Canvas;
+        _backdrop.ApplyTheme(_dark);
         foreach (FluentButton button in new[] { _previous, _todayButton, _next, _copyWeek })
         {
             button.BackColor = _tokens.Panel; button.ForeColor = _tokens.Text; button.Accent = accent; button.Invalidate();
@@ -973,6 +979,7 @@ internal sealed class KalendarWorkspace : UserControl
         if (disposing)
         {
             _clock.Dispose(); _undoTimer.Dispose(); _searchDelay.Dispose(); _tips.Dispose(); _menu.Dispose();
+            _backdrop.Dispose();
             if (_editor.Parent == null) _editor.Dispose();
         }
         base.Dispose(disposing);

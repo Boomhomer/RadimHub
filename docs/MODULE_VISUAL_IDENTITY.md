@@ -30,6 +30,11 @@ nezávislou kresbu. Nejde o další výměnu ikon ani novou navigační akci.
 
 ## Jediný zdroj a režimy
 
+> **Nahrazeno v RN-05 (7. 12. 2026):** síť uzlů `ConnectionGeometry` nahradil kompas
+> `CompassGeometry` v `CompassArtwork.cs` a Background se zobrazuje v pracovní ploše
+> přes `WorkspaceBackdrop`. Platný popis je v [designovém standardu](MODULE_DESIGN_GUIDELINES.md)
+> a v [RadimNexus](RADIMNEXUS.md), sekce RN-05. Níže je záznam původní etapy.
+
 `src/Shared/VisualIdentity/ConnectionArtwork.cs` obsahuje model
 `ConnectionGeometry.Default`: plátno, uzly, jejich rozměry a rohy, vazby
 a parametr zakřivení. Všechny varianty procházejí stejný model a kreslicí kód:

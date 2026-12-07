@@ -45,7 +45,10 @@ vložené prostředky assembly (`RadimHub.Branding.ApplicationIcon`, `.LogoDark`
 nepotřebuje složku `assets`. Logo se vykresluje se zachováním poměru stran; malé povrchy používají kopii předškálovanou
 na aktuální DPI.
 
-Shell nemá vlastní tray ikonu. Tray Pathfinderu (dříve Rozcestník) má text „Pathfinder“ a zachovává svou původní ikonu.
+Shell nemá vlastní tray ikonu. Tray Pathfinderu (dříve Rozcestník) má text „Pathfinder“. Jeho ikona (okno i tray) je od RN-05 kompas na tmavé
+dlaždici: `src/Modules/Rozcestnik/Rozcestnik.Module/Legacy/Resources/Rozcestnik.ico` a `.png` se generují příkazem
+`dotnet run --project tools/RadimHub.BrandingAssets -c Release -- pathfinder <ico> <png> [náhled.png]` ze sdíleného
+modelu `CompassGeometry`; ručně se nekreslí.
 Moduly mají vlastní artwork podle [designového standardu](../../docs/MODULE_DESIGN_GUIDELINES.md).
 
 Předchozí podklady RadimHubu (`radimhub-icon.png`, `radimhub-logo-horizontal.png`, `radimhub.ico`) jsou dostupné

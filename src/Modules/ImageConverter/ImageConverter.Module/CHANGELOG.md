@@ -3,6 +3,7 @@
 ## 0.6.0 – 2026-12-06
 
 - Modul se zobrazuje jako Prism s popisem „Konverze a úpravy obrázků.“ (RH-066 RadimNexus); ID a data se nemění.
+- V prázdném místě pod řádky seznamu obrázků se zobrazuje tlumený motiv pracovní plochy (RN-05); pod řádky ani textem nikdy neleží.
 - Zavření záložky v RadimNexusu uloží pracovní nastavení, nebo zavření odmítne při otevřených rozšířených nastaveních, běžící dávce nebo exportu CSV a při neuložitelném nastavení. Dávková služba a profily zůstávají, pracovní plocha se uvolní.
 
 ## 0.5.0 – 2026-12-05

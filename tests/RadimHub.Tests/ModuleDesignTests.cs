@@ -27,6 +27,7 @@ internal static class ModuleDesignTests
         run("UI: module identity follows themes without rebuilding workspace or changing data", State);
         run("UI: sidebar mark, labels and navigation fit minimum and wide windows", Layout);
         run("UI: the network has a separate area above readable sidebar text", Illustration);
+        WorkspaceBackdropTests.Register(run, screenshots);
         if (screenshots is not null) run("UI: actual sidebar, workspace and home card captures", () => Screenshots(screenshots));
     }
     private static void Check(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
@@ -102,18 +103,35 @@ internal static class ModuleDesignTests
             Check(painted > 100 * scale * scale, "Compact mark disappeared at DPI scale " + scale);
             if (id == "Rozcestnik")
             {
-                // Five semantic features must remain distinguishable at the smallest
-                // supported size, not merely produce some non-background pixels.
-                Type geometryType = Consumers[1].GetType("RadimHub.VisualIdentity.ConnectionGeometry", true)!;
+                // The compass features must remain distinguishable at the smallest supported
+                // size, not merely produce some non-background pixels (RN-05).
+                Type geometryType = Consumers[1].GetType("RadimHub.VisualIdentity.CompassGeometry", true)!;
                 object geometry = geometryType.GetProperty("Default")!.GetValue(null)!;
-                SizeF canvas = (SizeF)geometryType.GetProperty("Canvas")!.GetValue(geometry)!;
-                foreach (object node in (System.Collections.IEnumerable)geometryType.GetProperty("Nodes")!.GetValue(geometry)!)
+                T Value<T>(string name) => (T)geometryType.GetProperty(name)!.GetValue(geometry)!;
+                RectangleF frame = Value<RectangleF>("CompactFrame");
+                PointF OnDial(float degrees, float radius) => (PointF)geometryType.GetMethod("OnDial")!.Invoke(geometry, [degrees, radius])!;
+                Point Device(PointF point) => new((int)((4 + 36 * (point.X - frame.X) / frame.Width) * scale),
+                    (int)((4 + 36 * (point.Y - frame.Y) / frame.Height) * scale));
+                bool Near(PointF point, Func<Color, bool> match)
                 {
-                    PointF point = (PointF)node.GetType().GetProperty("Position")!.GetValue(node)!;
-                    Check(shell.GetPixel((int)Math.Round((4 + 36 * point.X / canvas.Width) * scale),
-                        (int)Math.Round((4 + 36 * point.Y / canvas.Height) * scale)).ToArgb() == accent.ToArgb(),
-                        "A central/satellite node lost its readable fill at " + scale);
+                    Point center = Device(point);
+                    for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++)
+                        if (match(shell.GetPixel(center.X + dx, center.Y + dy))) return true;
+                    return false;
                 }
+                bool Close(Color pixel, Color target) => Math.Abs(pixel.R - target.R) + Math.Abs(pixel.G - target.G) + Math.Abs(pixel.B - target.B) <= 60;
+                float radius = Value<float>("Radius"), angle = Value<float>("NeedleAngle"), needle = Value<float>("Needle");
+                Check(Near(OnDial(angle, needle * .5f), pixel => pixel.ToArgb() == accent.ToArgb()), "The north half of the needle lost its fill at " + scale);
+                foreach (float rim in new[] { 135f, 225f, 315f })
+                {
+                    Check(Near(OnDial(rim, radius), pixel => Close(pixel, ink)), "The dial rim is not readable at " + scale);
+                    // 225 degrees is the tail of the needle; across the needle the dial must stay open.
+                    if (rim != 225) Check(!Near(OnDial(rim, radius * .55f), pixel => Close(pixel, ink)), "The dial merged with the needle at " + scale);
+                }
+                object course = ((System.Collections.IEnumerable)Value<object>("Traces")).Cast<object>()
+                    .Single(trace => (bool)trace.GetType().GetProperty("Primary")!.GetValue(trace)!);
+                var points = (IReadOnlyList<PointF>)course.GetType().GetProperty("Points")!.GetValue(course)!;
+                Check(Near(new PointF((points[0].X + points[1].X) / 2, points[0].Y), pixel => Close(pixel, ink)), "The course lost its trace at " + scale);
             }
         }
     }

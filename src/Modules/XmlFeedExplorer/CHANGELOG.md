@@ -3,6 +3,7 @@
 ## 0.7.0 – 2026-12-06
 
 - Modul se zobrazuje jako Synapse (RH-066 RadimNexus); ID, katalog v15 a data se nemění.
+- Přehled a další sekce bez roztaženého obsahu zobrazují pod obsahem tlumený motiv pracovní plochy (RN-05).
 - Zavření záložky v RadimNexusu nejdřív uloží čekající změnu nastavení pracovní plochy; otevřené modální okno modulu, neuložitelná změna nebo běžící úloha zavření odmítnou. Pracovní plocha se ukončí jako při ukončení aplikace a další otevření vytvoří novou, takže automatická aktualizace feedů běží jen při otevřeném modulu.
 
 ## 0.6.0 – 2026-12-05
