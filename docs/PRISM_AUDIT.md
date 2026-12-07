@@ -521,6 +521,33 @@ Nejsou zařazeni do etap; vyžadují rozhodnutí uživatele.
 | Q9 | Smazat pomocné snímky `artifacts/ica-audit/` po převzetí auditu? | Ano, jsou regenerovatelné |
 | Q10 | Zařadit některé kandidáty K-01 až K-10? | Nejdřív K-04 a K-05 (malé, užitečné) |
 
+### 12.1 Rozhodnutí uživatele (7. 12. 2026)
+
+Uživatel schválil všechna rozhodnutí Q1–Q10 se zpřesněním; závazné znění je v [PRISM_IC_B.md](PRISM_IC_B.md#11-schválená-rozhodnutí-q1q10).
+
+| # | Rozhodnutí |
+| --- | --- |
+| Q1 | Interaktivně výchozí Dotázat se (přeskočit, přečíslovat, přepsat; kolize uvnitř dávky před zpracováním; hromadné rozhodnutí). Automatizace výchozí Přečíslovat, volitelně Přeskočit, přepis jen po explicitním povolení. Převod profilu přepis neautorizuje. Originály chráněny vždy. |
+| Q2 | Dokončit Prism (IC-B až IC-F) před ADX a System Tray, potom Scribe. IC-C ani IC-E nejsou blokovány ADX-01. |
+| Q3 | Pevná kostra s volně řaditelnými editačními operacemi (Drag & Drop, opakování, parametry instance). |
+| Q4 | Jednosměrná migrace profilů na v2 s ochrannou kopií, ověřením, importem v1 a obnovou starších záloh. |
+| Q5 | RH-051 v IC-C ve společném enginu a v Prismu; Synapse funkčně beze změny. |
+| Q6 | Interní knihovna grafických podkladů Prismu (IC-D) místo pouhé cesty k souboru. |
+| Q7 | F-05 v IC-B podle měření; F-09/K-09 v backlogu. |
+| Q8 | RH-024 v IC-D s nižší prioritou; nejlepší výsledek s varováním nebo nepublikovat podle profilu. |
+| Q9 | Snímky `artifacts/ica-audit/` odstranit. |
+| Q10 | K-03 až K-07 do IC-E (RH-070, RH-073 až RH-076); K-01, K-02, K-08 až K-10 v backlogu. |
+
+### 12.2 Stav nálezů během IC-B
+
+| Nález | Stav |
+| --- | --- |
+| F-01 až F-06 | Řeší IC-B B1, viz [stav předání](PRISM_IC_B.md#6-stav-předání) |
+| A-xx orchestrace v UI | Řeší IC-B B2 |
+| RH-004 / pipeline | Řeší IC-B B3 |
+| F-10 | IC-C |
+| F-09 / K-09 | Backlog |
+
 ---
 
 ## 13. Doporučený další postup

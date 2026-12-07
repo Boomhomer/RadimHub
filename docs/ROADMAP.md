@@ -1,7 +1,7 @@
 # RadimHub – roadmapa 2.0
 
-Revize 7. 12. 2026 (uzavření RH-066, zařazení ADX, System Tray Integration a rozšíření RH-041). Referenční stav `main` je sloučení RH-066 ze 7. 12. 2026.
-Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Přidělená ID končí RH-072; RH-070 zůstává volné a je dalším volným ID, pak RH-073.
+Revize 7. 12. 2026 (uzavření RH-066, zařazení ADX, System Tray Integration a rozšíření RH-041; dokončený audit Prismu IC-A, rozhodnutí Q1–Q10 a zahájení IC-B). Referenční stav `main` je sloučení RH-066 ze 7. 12. 2026.
+Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Přidělená ID končí RH-076 (RH-070 a RH-073 až RH-076 přiděleny 7. 12. 2026 schváleným kandidátům auditu Prismu K-03 až K-07); dalším volným ID je RH-077.
 
 ## Aktuální základ v `main`
 
@@ -28,19 +28,21 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 | 1 | R-A až R-D | Rozcestník: audit a data; oblíbené/historie/řazení; akce a hromadná správa; artwork, dedikované ikony formátů (RH-053) a kvalifikace (3–4 bloky) |
 | 2 | SPB-A až SPB-D | Settings, Profiles & Backup: audit/úložiště, profily, globální export/obnova, integrace (6–8 předávacích bloků). Hotovo jako RH-050, v `main` od 5. 12. 2026 |
 | 2a | RN-01 až RN-06 | RadimNexus (RH-066): rebranding a placeholdery; header a navigace; domovská obrazovka; kvalifikace; kompas Pathfinderu a pozadí pracovních ploch; verze modulu ve stavové liště a závěrečné review. Hotovo, uzavřeno a sloučeno do `main` 7. 12. 2026 |
-| 2b | ADX-00 až ADX-09 | RadimNexus Adaptive Desktop Experience (RH-072, zahrnuje RH-061 a RH-069): audit, designový základ, domovská obrazovka, adaptivní karty, hustota, InfoCenter, ambient a pohyb, Theme Studio, experimentální materiály, kvalifikace. Vysoká priorita, navazuje na RH-066; plán, nezahájeno |
-| 2c | ST-A až ST-C | System Tray Integration (RH-071): nastavení a společná tray ikona, provoz na pozadí, bezpečné ukončení a kvalifikace (orientačně 3 bloky). Vysoká priorita; plán, nezahájeno. Pořadí vůči ADX určí uživatel, výchozí návrh po ADX-00 |
+| 2b | ADX-00 až ADX-09 | RadimNexus Adaptive Desktop Experience (RH-072, zahrnuje RH-061 a RH-069): audit, designový základ, domovská obrazovka, adaptivní karty, hustota, InfoCenter, ambient a pohyb, Theme Studio, experimentální materiály, kvalifikace. Vysoká priorita, navazuje na RH-066; schválená budoucí kapitola, nezahájeno. Podle rozhodnutí Q2 (7. 12. 2026) až po dokončení Prismu a Scribe |
+| 2c | ST-A až ST-C | System Tray Integration (RH-071): nastavení a společná tray ikona, provoz na pozadí, bezpečné ukončení a kvalifikace (orientačně 3 bloky). Vysoká priorita; schválená budoucí kapitola, nezahájeno. Podle rozhodnutí Q2 až po dokončení Prismu a Scribe; pořadí vůči ADX určí uživatel |
 | 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
-| 4 | IC-A až IC-F | Image Converter: audit, pipeline, geometrie, komprese/grafika, náhledy/profily/názvy, duplicity (8–12 bloků) |
+| 4 | IC-A až IC-F | Prism (Image Converter): IC-A audit (hotovo 7. 12. 2026), IC-B stabilizace a pipeline, IC-C geometrie a nastavení, IC-D grafické operace a komprese, IC-E náhledy, názvy a správa souborů, IC-F duplicity a kvalifikace (orientačně 12–15 bloků). **Aktuální kapitola**, viz sekce Image Converter |
 | 5 | PDF-A až PDF-C | PDF prototyp, engine, UI a kvalifikace (5–7 bloků); prototyp lze zařadit dříve, nikoli současně druhým agentem |
 | 6 | XML-A až XML-C | Ověření zbývajících potřeb XML Feed Exploreru podle praktického používání |
 | 7 | AT-A až AT-C | Archive Tool Lite: prototyp/licence, engine, UI a kvalifikace (3–4 bloky) |
 | 8 | W-A až W-C | Propojení modulů, historie/workflow, sledované složky včetně automatické konverze Prismu (RH-041) a dry run (4–6 bloků); navazuje na RH-071, RH-011 a RH-012 |
 | 9 | Odloženo | RHA, Helios, updater, pokročilé PDF/OCR |
 
+**Aktuální pořadí vývoje (rozhodnutí Q2, 7. 12. 2026):** 1. dokončení Prismu (IC-B až IC-F); 2. Scribe (PDF Converter, etapa 5); 3. další schválené kapitoly podle následného rozhodnutí uživatele. ADX (RH-072) a System Tray Integration (RH-071) zůstávají schválenými budoucími kapitolami s vysokou prioritou; RH-041 zůstává budoucí etapou automatizace (etapa 8). Číslování etap v tabulce je evidenční, nikoli pořadí realizace.
+
 Počty a hranice bloků jsou orientační. Podrobné schválené zadání vzniká v dokumentu konkrétní etapy. Rozcestník lze realizovat před společnou správou nastavení pouze při zachování bezpečnosti a kompatibility jeho dat. Modernizace vzhledu Shellu pokračuje výhradně v rámci ADX (RH-072) nad současným WinForms; přechod na jiný UI framework není cílem.
 
-## Backlog (70 stabilních požadavků)
+## Backlog (75 stabilních požadavků)
 
 ### Rozcestník
 | ID | Požadavek a zbývající rozsah | Stav |
@@ -97,20 +99,38 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 ### Image Converter
 | ID | Požadavek a zbývající rozsah | Stav |
 | --- | --- | --- |
-| RH-003 | Audit a reorganizace všech rozšířených nastavení | Plán |
-| RH-004 | Volitelná posloupnost obrazových operací; změna pořadí, vypnutí, individuální parametry; validace a finální kódování poslední | Plán |
-| RH-005 | Nejdelší/nejkratší strana, šířka/výška, pevné rozměry, procenta, poměr stran a volba nezvětšovat | Částečně; nejdelší strana v XML UI přes Fit |
-| RH-006 | Samostatné záložky Rozměry, Ořez, Automatický ořez; využít existující ořez bílých a průhledných okrajů | Rozšíření |
+| RH-003 | Audit a reorganizace všech rozšířených nastavení | Audit hotov v IC-A; reorganizace IC-C |
+| RH-004 | Volitelná posloupnost obrazových operací; změna pořadí, vypnutí, individuální parametry; validace a finální kódování poslední | Rozpracováno v IC-B (B3): pevná kostra a řaditelné editační operace (Q3), profily v2 (Q4) |
+| RH-005 | Nejdelší/nejkratší strana, šířka/výška, pevné rozměry, procenta, poměr stran a volba nezvětšovat | Částečně; nejdelší strana v XML UI přes Fit; IC-C |
+| RH-006 | Samostatné záložky Rozměry, Ořez, Automatický ořez; využít existující ořez bílých a průhledných okrajů | Rozšíření; IC-C |
 | RH-009 | Vlastní konverzní profily | Hotovo v RH-050 (pracovní profily Image Converteru 0.5.0) |
-| RH-023 | Interaktivní porovnání před/po | Rozšíření náhledu |
-| RH-024 | Cílová velikost souboru, definovat chování při nedosažitelném cíli | Plán |
-| RH-025 | Hromadné přejmenování, využít FileNaming | Plán |
-| RH-026 | Vodoznaky, loga, grafické štítky (např. Black Friday) | Plán |
-| RH-027 | Duplicity: fyzická identita, SHA-256, shoda dekódovaných pixelů, experimentální perceptuální podobnost; testovací sada, potvrzení, bez automatického mazání | Částečný základ |
-| RH-028 | Plátno, okraje, výplň, pozadí a kotvy | Rozšíření existující geometrie |
-| RH-051 | Lanczos (výchozí), Mitchell, Bicubic, Bilinear, Nearest Neighbor v ImageProcessing; nezávisle na kvalitě komprese; Image Converter i XML Feed Explorer; vlastní profily | Plán, nízká priorita, 2/10 |
+| RH-023 | Interaktivní porovnání před/po | Rozšíření náhledu; IC-E |
+| RH-024 | Cílová velikost souboru: volitelný režim, maximální velikost, minimální kvalita jen u kodeků, které ji podporují, volitelné dodatečné zmenšení (výchozí vypnuto), při nedosažení nejlepší výsledek s varováním nebo nepublikovat, omezený počet pokusů, uložení do profilu (Q8) | Schváleno, IC-D, nižší priorita |
+| RH-025 | Hromadné přejmenování, využít FileNaming | Plán; IC-E |
+| RH-026 | Vodoznaky, loga, grafické štítky (např. Black Friday); interní knihovna grafických podkladů Prismu se spravovanými kopiemi, stabilními ID, náhledy, kategoriemi, sdílením profily, kontrolou referencí, zálohou a exportem profilu s podklady (Q6) | Schváleno, IC-D |
+| RH-027 | Duplicity: fyzická identita, SHA-256, shoda dekódovaných pixelů, experimentální perceptuální podobnost; testovací sada, potvrzení, bez automatického mazání | Částečný základ; IC-F |
+| RH-028 | Plátno, okraje, výplň, pozadí a kotvy | Rozšíření existující geometrie; IC-C |
+| RH-051 | Lanczos (výchozí), Mitchell, Bicubic, Bilinear, Nearest Neighbor v ImageProcessing; nezávisle na kvalitě komprese; vlastní profily. Podle Q5 ve společném enginu a v Prismu, samostatný algoritmus pro každou operaci změny rozměrů, Synapse funkčně beze změny | Schváleno, IC-C, 2/10 |
+| RH-070 | Import obrázků z URL do Prismu přes existující ImageDownloading, bez paralelního stahovacího enginu, se zachováním limitů stahování a dekódování (audit K-03) | Schváleno, IC-E |
+| RH-073 | Vestavěné konverzní předvolby z ImageConversionPresets (Produktové fotografie, Energetické štítky), jasně odlišené od uživatelských profilů (audit K-04) | Schváleno, IC-E |
+| RH-074 | Zachování seznamu souborů a výsledků po zavření záložky a po restartu; návrh trvalého ukládání a životního cyklu, přesunuté nebo odstraněné zdroje, bez automatického opakování dokončených konverzí; provázání s RH-039 (audit K-05) | Schváleno, IC-E |
+| RH-075 | Vyhledávání v seznamu souborů, filtrování podle výsledku, návrat filtru „jen chyby“, použitelnost při velkém počtu položek (audit K-06) | Schváleno, IC-E |
+| RH-076 | Otevření originálního souboru a zobrazení v Průzkumníku s označením souboru přes vhodnou společnou infrastrukturu s Pathfinderem (audit K-07, souvisí s RH-001) | Schváleno, IC-E |
 
-Pipeline nesmí obejít bezpečné dekódování, limity, ochranu originálů a publikaci. Zachovat výchozí chování a zpětnou kompatibilitu. IC-A audit, IC-B pipeline, IC-C geometrie a RH-051, IC-D velikost/grafika, IC-E náhledy/profily/názvy, IC-F experimentální duplicity.
+Pipeline nesmí obejít bezpečné dekódování, limity, ochranu originálů a publikaci. Zachovat výchozí chování a zpětnou kompatibilitu.
+
+#### Etapy Prismu (aktualizováno 7. 12. 2026 po auditu IC-A a rozhodnutích Q1–Q10)
+
+| Etapa | Obsah | Stav |
+| --- | --- | --- |
+| IC-A – Audit | Audit architektury a funkcí ([PRISM_AUDIT.md](PRISM_AUDIT.md)) | Hotovo 7. 12. 2026 |
+| IC-B – Stabilizace a pipeline | B1 stabilizace a výkon (F-01 až F-06); B2 orchestrace nezávislá na UI; B3 konfigurovatelná pipeline (RH-004) a profily v2 ([PRISM_IC_B.md](PRISM_IC_B.md)) | Rozpracováno |
+| IC-C – Geometrie a nastavení | RH-003, RH-005, RH-006, RH-028, RH-051 (filtry převzorkování ve společném enginu a v Prismu); oprava F-10; reorganizace rozšířených nastavení | Plán |
+| IC-D – Grafické operace a komprese | RH-026 s interní knihovnou grafických podkladů; RH-024 s nižší prioritou | Plán |
+| IC-E – Náhledy, názvy a správa souborů | RH-023, RH-025, RH-045, relevantní část RH-042, RH-070 a RH-073 až RH-076 (K-03 až K-07), aktualizace uživatelského návodu | Plán |
+| IC-F – Duplicity a kvalifikace | RH-027 včetně experimentální perceptuální podobnosti, závěrečná kvalifikace Prismu, výkon, dokumentace a příprava vydání | Plán |
+
+Orientačně 12–15 předávacích bloků. IC-C ani IC-E nejsou blokovány etapou ADX-01. Kandidáti auditu K-01 (HEIC/HEIF), K-02 (ICO), K-08 (otočení, převrácení, doostření), K-09 (tolerantní čtení JPEG) a K-10 (nastavitelný paralelismus) zůstávají v backlogu bez implementace; K-ID jsou odkazy na audit.
 
 ### PDF Converter
 | ID | Požadavek | Stav |
@@ -295,7 +315,7 @@ Původní požadavek „Sledované složky za běhu aplikace“ se rozšiřuje o
 2. RadimNexus zjistí nový podporovaný soubor, ověří dokončení zápisu nebo kopírování a zařadí ho ke zpracování.
 3. Konverze proběhne podle profilu; výsledek se zapíše do historie (RH-039), chyby do odpovídajícího informačního systému (RH-012, InfoCenter RH-069).
 
-Požadavky: více sledovaných složek, samostatné profily a výstupy, zapnutí a vypnutí pravidel, ochrana proti duplicitnímu zpracování, soubory s probíhajícím zápisem, nedostupné cesty, ochrana proti smyčce vstup–výstup, zpracování přes TaskService (RH-011), přehled výsledků a chyb, bezpečné ukončení, provoz bez otevřené záložky Prismu. Prověřit životní cyklus automatizační služby nezávislý na vizuální instanci modulu. Navazuje na RH-071, RH-011, RH-012, RH-039, RH-040 a InfoCenter; zařazeno do etapy 8 (W).
+Požadavky: více sledovaných složek, samostatné profily a výstupy, zapnutí a vypnutí pravidel, ochrana proti duplicitnímu zpracování, soubory s probíhajícím zápisem, nedostupné cesty, ochrana proti smyčce vstup–výstup, zpracování přes TaskService (RH-011), přehled výsledků a chyb, bezpečné ukončení, provoz bez otevřené záložky Prismu. Prověřit životní cyklus automatizační služby nezávislý na vizuální instanci modulu. Navazuje na RH-071, RH-011, RH-012, RH-039, RH-040 a InfoCenter; zařazeno do etapy 8 (W). Konverzi bez otevřené záložky připravuje orchestrace Prismu z IC-B (B2); kolizní politika automatizace podle Q1: výchozí přečíslování, volitelně přeskočení, přepis jen po explicitním povolení, žádné dialogy.
 
 ## Kandidáti a zamítnuté návrhy (7. 12. 2026)
 
