@@ -29,6 +29,33 @@ Vizuální organizace myšlenek, plánování projektů, zachycení souvislostí
 
 Kombinovat struktury v rámci jedné mapy, ideálně na úrovni větve/podstromu. Nastavení směru, horizontálních a vertikálních rozestupů, zarovnání a pořadí větví. Automatické rozložení zohledňuje skutečné rozměry textu, obrázků a sbalených uzlů; předchází překryvům v rámci podporované struktury. Ruční pozice či připnutí nesmí být bez upozornění přepsány automatickým layoutem. Explicitní akce pro opětovné automatické rozložení. Přepnutí struktury zachová obsah a vztahy; změna geometrie je vratná. Detaily algoritmů a rozsah kombinování ověřit prototypem, ne slibovat univerzální bezkolizní graf.
 
+### 3.1 Diagramové rodiny a rozsah (schváleno 8. 12. 2026)
+
+Mastermind není omezen na klasickou myšlenkovou mapu. Zachovat šest základních struktur z tabulky výše jako jádro: myšlenková mapa (Mind Map), logický strom (Logic Tree), organizační diagram (Org Chart), časová osa (Timeline), rybí kost (Ishikawa) a volná struktura (Freeform / Concept Flow). Volná struktura umožní vizuálně vyjádřit tok a vztahy; neznamená již plnohodnotný procesní editor se specializovanou sémantikou.
+
+Další diagramové rodiny jsou schválené směry budoucího rozšíření, nikoli povinný rozsah první verze:
+
+| Rodina | Zamýšlený účel |
+|---|---|
+| Tree Table / Outline Hybrid | Hierarchický přehled ve stromové a tabulkové podobě |
+| Brace Map / Hierarchy Blocks | Rozklad celku na části, závorky a hierarchické bloky |
+| Process Diagram | Kroky, rozhodnutí a návaznosti procesu |
+| Network Diagram | Síť vztahů bez povinného stromu |
+| Cause-Effect Map | Obecnější mapa příčin a následků; odlišit od základní rybí kosti |
+| Dependency Map | Závislosti mezi prvky |
+| Journey Map | Posloupnost etap, aktivit a zkušeností |
+| Simple Kanban-like Board | Vizuální členění do sloupců; nikoli samostatný plánovač úkolů |
+| Radial Diagram | Radiální uspořádání; odlišit od radiální varianty základní mind mapy |
+| Comparison Diagram | Vizuální porovnání témat a jejich vlastností |
+
+Před implementací posoudit překryvy a možnost realizovat některé varianty jako šablony nebo presety stávajících struktur místo nového typu dat. Rozšíření schvalovat jednotlivě podle přínosu, náročnosti a výsledků prototypu. Model a layout navrhnout rozšiřitelně, nikoli budovat spekulativní framework pro všechny uvedené rodiny. Nepřidávat bez samostatného schválení BPMN/UML validaci, simulaci procesů, CRM, plánovač ani univerzální CAD.
+
+### 3.2 Změna a kombinování struktur
+
+Uživatel může změnit strukturu celé mapy nebo vybrané větve, pokud danou kombinaci podporuje model a layout. Příkaz má být dostupný z kontextového inspektoru a rychlých nástrojů. Struktura je oddělená od vizuálního motivu: změna struktury nemá sama resetovat grafické vlastnosti.
+
+Zachovat identitu uzlů, obsah, poznámky, přílohy, hierarchii, platné vztahy a explicitní formátování. Před změnou zobrazit srozumitelný náhled nového rozložení, je-li prakticky proveditelný. Při nepodporované kombinaci vysvětlit důvod; žádné tiché odstranění vazeb nebo transformace s významovou ztrátou. Ruční pozice a připnutí nesmějí být bez upozornění přepsány. Změnu struktury provést jako jednu vratnou operaci. Přesná matice kompatibility, převodů, pravidel napojení a algoritmů zůstává k ověření v MM-A/MM-C.
+
 ## 4. Grafické vlastnosti — podrobný rozsah
 
 | Oblast | Požadované možnosti |
@@ -53,6 +80,54 @@ Vzhled lze měnit pro celou mapu, konkrétní hierarchickou úroveň, větev, je
 ### 4.2 Motivy, palety a šablony
 
 Tovární motivy, automatické obarvování hlavních větví a odvozené styly podtémat; vlastní palety, knihovna stylů, ukládání a opětovné použití motivů. Tovární motivy neměnit přímo, vlastní odvodit kopií. Motiv nese vzhled; šablona nese i výchozí strukturu a obsah. Nová mapa ze šablony získá vlastní identitu. Téma musí být přenosné i mimo původní knihovnu. Při chybějícím fontu čitelný fallback a upozornění; nešířit fontové soubory bez licence. Vzhled v editoru a exportu musí vycházet ze stejné geometrie a stylového modelu.
+
+### 4.3 Bohatá knihovna motivů a stylů (schváleno 8. 12. 2026)
+
+Mastermind má poskytovat rozsáhlou výběrovou knihovnu hotových grafických stylů; profesionálně vypadající mapa nesmí vyžadovat ruční nastavení každého uzlu. Vizuální stylování je hlavní produktový pilíř, nikoli kosmetická funkce na konci vývoje.
+
+Rozlišit čtyři typy znovupoužitelných prostředků:
+
+| Typ | Obsah |
+|---|---|
+| Motiv mapy | Ucelený vzhled: paleta, typografie, tvary, větve, spojnice, vztahy, ohraničení, souhrny a pozadí. |
+| Paleta | Znovupoužitelná barevná sada včetně pravidel automatického obarvování větví a podtémat. |
+| Stylový preset | Vybrané grafické vlastnosti konkrétního typu prvku nebo skupiny prvků, nezávislé na jejich obsahu. |
+| Šablona mapy | Výchozí struktura a obsah, případně motiv a použité styly; vytvoří nový samostatný dokument. |
+
+Výchozí knihovna má nabídnout pestré, skutečně odlišné vizuální rodiny. Referenční návrhy (pracovní názvy a počet konkrétních motivů upřesnit při vizuálním návrhu):
+
+| Rodina | Vizuální charakter |
+|---|---|
+| Clean Business | Střídmé profesionální barvy, čitelná hierarchie |
+| Modern Minimal | Jednoduché tvary, jemné spojnice a dostatek prostoru |
+| Soft Pastel | Jemné barevné větve a měkké tvary |
+| Dark Professional | Tmavá mapa, kontrastní typografie a akcenty |
+| Technical Blueprint | Technický vzhled, přesné čáry a strukturovaná geometrie |
+| Creative Sketch | Kreativní kreslený charakter podle schopností rendereru |
+| Academic / Study | Přehledná tematická hierarchie pro studium |
+| Presentation Bold | Výrazný kontrast a velké vizuální akcenty; nikoli prezentační režim |
+| Elegant Editorial | Důraz na typografii, klidné barvy a kompozici |
+| Colorful Brainstorm | Výrazné barevné rozlišení hlavních větví |
+
+Každý motiv může definovat tvary uzlů, výplně, barvy větví, typografii, průběh a tloušťku spojnic, zaoblení, obrysy, stíny, styl vztahů, souhrnů a pozadí v rozsahu podporovaném grafickým modelem. Motiv mapy je nezávislý na světlém/tmavém motivu samotné aplikace. Vzhled musí zůstat čitelný a konzistentní při exportu. Nepřidávat dekorativní efekty bez funkční podpory rendereru.
+
+### 4.4 Styly prvků, palety a rozsah aplikace
+
+Knihovna nabízí styly uzlů, větví, spojnic a vztahů, ohraničení, souhrnů a stylové kombinace vhodné pro diagramové rodiny. Zahrnout také stylování poznámek či calloutů v rozsahu jejich skutečně podporované vizuální reprezentace; samostatný nový typ calloutu není tímto automaticky schválen k implementaci.
+
+Příklady presetů: Executive Heading, Risk Node, Decision Node, Warning Node, Milestone, Idea Bubble. Jde o grafické presety, nikoli automaticky o speciální datové typy, výpočty nebo procesní sémantiku.
+
+Uživatel může aplikovat motiv na mapu, styl úrovně, větve, jednotlivého uzlu či více vybraných prvků a samostatně stylovat vztahy a další podporované prvky. Aplikace presetu nesmí nechtěně měnit text, obsah, identitu, vazby ani nepříslušné vlastnosti. Dodržovat dědění podle § 4.1 a umožnit návrat k děděným hodnotám. Případné přepsání explicitních lokálních vlastností musí být zřejmé. Aplikaci stylu na skupinu provést jako jednu operaci Undo/Redo.
+
+### 4.5 Vlastní motivy a správa knihovny
+
+Podporovat tvorbu a ukládání vlastních motivů, palet a stylových presetů z existujícího vzhledu či prostřednictvím editoru vlastností. Tovární prostředky jsou neměnné; uživatel vytváří vlastní odvozenou kopii. Umožnit pojmenování, opětovné použití, přehledné procházení a označení oblíbených. Knihovna má obsahovat vizuální náhledy stylů; konkrétní galerie, kategorie a hledání upřesnit při návrhu UI.
+
+Podporovat import a export vlastních stylů a motivů ve verzovaném bezpečně čitelném formátu. Přenositelná mapa musí obsahovat své potřebné stylové definice a nesmí být závislá na existenci původní knihovny. Při importu ošetřit konflikty identit a názvů, chybějící prostředky, kompatibilitu a licence fontů. Změna či odstranění knihovního stylu nesmí bez upozornění poškodit existující mapu; konkrétní pravidla živých referencí versus vložených definic stanovit při návrhu. Vlastní styly, motivy a palety zahrnout do společného zálohování RH-050. Cloudové sdílení a tržiště stylů nejsou součástí tohoto rozhodnutí.
+
+### 4.6 Integrace do editoru
+
+Kontextový inspektor a rychlé příkazy z § 5.1–5.2 zpřístupní podle výběru motiv, typ struktury, styl větve, uzlu, spojnice a textu, pozadí a knihovnu uložených stylů. Změna motivu, rychlá aplikace presetu a změna struktury mapy či větve mají být přirozené součásti pracovního postupu. Nezahlcovat hlavní lištu všemi parametry; detailní úpravy patří do inspektoru. České uživatelské názvy a vizuální ukázky upřesnit při návrhu.
 
 ## 5. Editor a pracovní postup
 
@@ -189,3 +264,5 @@ Schváleno: inspirace Xmind, bohaté grafické úpravy včetně fontů, různé 
 Doplněno 8. 12. 2026: schváleno rozložení editoru inspirované Xmind, dominantní plátno, nastavitelné sbalitelné boční panely, kontextový inspektor, dolní záložky listů a ovládání plátna, plovoucí kontextové akce a soustředěný režim (§ 5.1–5.2). Bez změny priority, RH-ID a bez souhlasu se zahájením implementace.
 
 Doplněno 8. 12. 2026: schváleny principy klávesového a myšího ovládání, inteligentního přesunu větví, kontextových příkazů, přenosu uzlů a podstromů mezi listy a dokumenty, štětce formátu a skupinového Undo/Redo (§ 5.3–5.8). Konkrétní zkratky jsou výchozí mapování k ověření proti Shellu. Bez souhlasu se zahájením implementace.
+
+Doplněno 8. 12. 2026: schválena bohatá knihovna továrních i vlastních motivů, palet a grafických presetů, oblíbené, přenos stylů a integrace s kontextovým inspektorem (§ 4.3–4.6). Potvrzeno šest základních struktur, rozšířené diagramové rodiny vedeny jako budoucí návrhy a pravidla bezpečné změny struktury (§ 3.1–3.2). Konkrétní katalog motivů, rozšířené diagramy, technické parametry a formáty vyžadují další návrh; bez nového RH-ID a bez souhlasu se zahájením implementace.
