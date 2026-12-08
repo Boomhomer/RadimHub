@@ -38,6 +38,25 @@ System Tray, Scribe, další moduly ani neschválené kandidáty K-01, K-02, K-0
 | Q9 | Odstranit regenerovatelné snímky `artifacts/ica-audit/` po ověření; jiné artefakty ani `artifacts/current` nedotýkat. |
 | Q10 | Do IC-E: K-03 import z URL (ImageDownloading), K-04 vestavěné předvolby (ImageConversionPresets), K-05 zachování seznamu a výsledků (RH-039), K-06 vyhledávání a filtrování, K-07 otevření originálu a umístění. V backlogu bez implementace: K-01, K-02, K-08, K-09, K-10. |
 
+### 1.1a Zadání IC-B5 – nálezy nezávislého review (8. 12. 2026)
+
+Review výchozího commitu `3447a7a`:
+
+- **P2-01 – rezervace výstupů souběžných operací:** prověřit výjimky pro autorizovaný `Overwrite` v `OutputPlanning`,
+  `ImageBatchEngine` a `BatchPublication`; autorizovaný přepis nesmí obejít aktivní rezervaci jiné probíhající operace.
+  Ověřit deterministickým regresním testem souběžných dávek a při potvrzení opravit. Zachovat deterministické plánování,
+  ochranu originálů, atomickou publikaci, explicitní autorizaci přepisu, neinteraktivní zpracování, kompatibilitu
+  konzumentů ImageProcessing a rozhodování mimo globální publikační bránu.
+- **P3-01 – kontrola po migraci:** prověřit selhání před ochrannou kopií, před atomickým zápisem, po úspěšném atomickém
+  zápisu, při zpětném ověření a při souběžné změně; ověřit bezpečnost kopie a zotavení. Neobnovovat automaticky původní
+  data způsobem, který by mohl přepsat mezitím provedené cizí změny.
+- **Roadmapa:** pořadí dalších kapitol 1. Prism (IC-B až IC-F), 2. ADX, 3. System Tray Integration, 4. Scribe; ostatní
+  schválené požadavky zachovat.
+- **Úklid:** odstranit `tests/RadimHub.Tests/artifacts/` a `tests/RadimHub.ImageDownloading.Tests/--checks-only/`;
+  `artifacts/icb/` zachovat do uzavření IC-B.
+- Rozsah testů podle AGENTS.md, aktualizovat tento dokument; při změně zdrojů aktualizovat `artifacts/current`.
+  Commit a push na `feature/prism-modernization` schváleny. Bez merge do `main`, bez změny verzí, bez zahájení IC-C.
+
 ### 1.2 Organizace
 
 Schváleno: aktualizace roadmapy a rozhodnutí, implementace B1 až B3, průběžné commity a push na
@@ -61,14 +80,17 @@ rozsah se zastavit. Žádný merge do `main`, žádný force push. Po dokončen�
 - Schválený přepis je vázán na fyzickou identitu souboru zobrazeného v dotazu. Změní-li se soubor před koncem plánování
   nebo před publikací, položka se přeskočí („Cílový soubor se po zobrazení dotazu změnil“).
 - Neinteraktivní pravidla politik: `Number` čísluje vše; `Skip` přeskakuje (cíl = originál → chyba
-  `SourceDestinationConflict`); `Overwrite` přepisuje existující soubory, shody uvnitř dávky čísluje, adresáře a odkazy
-  přeskakuje a originály odmítá.
+  `SourceDestinationConflict`); `Overwrite` přepisuje existující soubory, shody uvnitř dávky a jména rezervovaná jinou
+  běžící operací čísluje, adresáře a odkazy přeskakuje a originály odmítá.
 - **Plánování výstupů** proběhne po sestavení zdrojů a před zpracováním, deterministicky podle pořadí dávky:
   kolize mezi vstupy dávky, kolize s existujícím souborem, kolize s originálem (cesta nebo fyzická identita zdroje či
   chráněného originálu) a kolize s rezervací jiné běžící operace. Každá položka dostane plánovaný cíl a rozhodnutí.
 - **Rezervace:** plánované cíle si dávka rezervuje v procesní evidenci; jiná souběžná dávka je vidí jako obsazené.
   Rezervace se uvolní po skončení dávky. Rezervace nenahrazuje kontrolu na disku: publikace dál používá rename bez
-  nahrazení a TxF s kontrolou identity.
+  nahrazení a TxF s kontrolou identity. Rezervaci jiné běžící operace nepřevezme ani autorizovaný přepis (IC-B5 P2-01):
+  při plánování má rezervace přednost před existujícím souborem (s výjimkou originálu, který se vždy odmítne), nabízí se
+  jen přečíslování nebo přeskočení a publikace rezervované jméno nikdy nenahradí. Po skončení cizí operace je jméno
+  běžným existujícím souborem a autorizovaný přepis ho nahradit smí.
 - **Kolize uvnitř dávky** nikdy nevedou k přepsání výsledku jiného vstupu. Přečíslování přiřadí čísla podle pořadí dávky;
   „jediný společný výstup“ (ponechat první) označí další vstupy jako přeskočené s odkazem na vítěznou položku.
 - **Rozhodnutí uživatele mimo bránu:** dotazy se pokládají hromadně před zpracováním (s volbou pro všechny shody);
@@ -148,6 +170,7 @@ Výsledky měření jsou v kapitole 6.
 | B2 | Orchestrace nezávislá na UI, programové spuštění | Dokončeno |
 | B3 | Model operací ve sdíleném enginu, editor, profily v2, migrace, zálohy | Dokončeno |
 | B4 | Závěrečné ověření, dokumentace, sestavení `artifacts/current` | Dokončeno |
+| B5 | Nálezy review P2-01 a P3-01, pořadí kapitol v roadmapě, úklid | Dokončeno |
 
 ## 4. Konfigurovatelná pipeline
 
@@ -226,11 +249,20 @@ Výsledek převodu je s v1 funkčně a bitově shodný (ověřeno 192 kombinacem
   (`DocumentChangedException`) – nic se nepřepíše.
 - Přerušení: do atomického přejmenování zůstává platný originál; po něm platí nová verze. Kopie vzniká před zápisem.
   Neúplný převod se při dalším startu zopakuje.
-- Selhání (kopie, zápis, kontrola, chybějící oprávnění, nelokální umístění): originál zůstane beze změny, Prism
-  v dané relaci zablokuje zápis nastavení se zprávou „… nepodařilo převést …“ a převod zopakuje při dalším startu.
-  Nepovedený převod knihovny nastavení Prismu neblokuje: knihovna zůstane na disku ve v1, profily se používají
-  převedené v paměti a převod se zopakuje při dalším zápisu knihovny nebo při dalším startu (Prism o tom zobrazí
-  upozornění).
+- Fáze selhání (zpřesněno v IC-B5 P3-01, ověřeno testy `--prism-pipeline`):
+
+| Fáze | Stav na disku | `workspace.json` (Prism) | Knihovna profilů (`ProfileStore`) |
+| --- | --- | --- | --- |
+| Před ochrannou kopií (nelokální umístění, složku `migration\` nelze vytvořit, kopii nelze zapsat nebo ověřit) | Originál beze změny; případná neověřená kopie se nepoužije | Zápis v relaci blokován („… původní soubor zůstal beze změny“), převod se zopakuje při dalším startu | Výjimka; knihovna se dál čte převedená v paměti, převod se zopakuje při dalším zápisu nebo startu; Prism zobrazí upozornění a nastavení neblokuje |
+| Před atomickým zápisem (kopie ověřena, nahrazení selže) | Originál beze změny, ověřená kopie v `migration\` | Totéž | Totéž |
+| Souběžná změna před zápisem (jiná revize, než převod četl) | Cizí dokument beze změny, kopie nevzniká | Dokument se načte znovu (bez přepsání) | `DocumentChangedException`, knihovnu je nutné znovu načíst; převod proběhne až nad novým obsahem |
+| Výjimka po provedeném atomickém zápisu (zápis proběhl, volání selhalo) | Nová verze, ověřená kopie | Zápis v relaci blokován se zprávou, že nastavení bylo převedeno a nic se neobnovuje | `ProfileUpgradeVerificationException`, knihovnu je nutné znovu načíst |
+| Zpětné ověření po zápisu selže (soubor nejde přečíst, obsah neodpovídá) | Nová verze, ověřená kopie | Zápis v relaci blokován („bylo převedeno, ale kontrolu … se nepodařilo dokončit; kopie … ; nic se automaticky neobnovuje“); další start nový soubor načte bez dalšího převodu, poškozený soubor zablokuje běžná kontrola poškození | `ProfileUpgradeVerificationException` s cestou ke kopii; knihovna se musí znovu načíst (`Reload`), poté platí v2 |
+| Souběžná změna po zápisu (revize se liší od zapsané) | Cizí dokument, kopie originálu | Dokument se načte znovu a ponechá (žádné přepsání převodem ani originálem) | `DocumentChangedException`, knihovnu je nutné znovu načíst; je-li cizí obsah starší verze, převede se znovu s novou kopií |
+
+  Původní data se nikdy neobnovují automaticky, protože by to mohlo přepsat změnu jiného zapisovatele mezi zápisem
+  a kontrolou. Ochranná kopie vzniká pod zámkem zapisovatele, s unikátním jménem, bez přepsání existujícího souboru
+  a s ověřeným otiskem; nic ji automaticky nemaže. Ruční návrat popisuje 5.4.
 - Nastavení Synapse se nemigruje a jeho chování se nemění.
 
 ### 5.3 Zálohy
@@ -256,7 +288,7 @@ verze vyjádřit neumí.
 
 ## 6. Stav předání
 
-**Aktualizováno: B4 – IC-B dokončena a předána k nezávislému review (7. 12. 2026).**
+**Aktualizováno: B5 – nálezy review P2-01 a P3-01 opraveny, předáno k dalšímu review (8. 12. 2026).**
 
 ### 6.1 Dokončeno
 
@@ -286,10 +318,14 @@ verze vyjádřit neumí.
 - B4: dokumentace mimo dokument etapy (ROADMAP – IC-B a RH-004 implementováno, čeká na review; uživatelská příručka
   Prismu; architektura ImageProcessing; doplnění IC-B v SETTINGS_PROFILES_BACKUP), regrese konzumentů sdílených
   komponent (6.3c), vyhodnocení verzí (6.6), sestavení `artifacts/current` (6.7).
+- B5: nálezy review – P2-01 (autorizovaný přepis nepřevezme rezervaci jiné operace) potvrzen reprodukcí a opraven,
+  P3-01 (chování po atomickém zápisu migrace) zpřesněno v kódu i dokumentaci (5.2); pořadí kapitol v roadmapě
+  Prism → ADX → System Tray → Scribe; úklid dvou schválených složek s výstupy testů (6.3d).
 
 ### 6.2 Rozpracováno a zbývá
 
-- Rozpracováno: nic. Zbývá nezávislé review IC-B; merge do `main` ani vydání verzí nejsou schválené.
+- Rozpracováno: nic. Zbývá review oprav B5 a uzavření IC-B; merge do `main` ani vydání verzí nejsou schválené.
+  `artifacts/icb/` (logy, měření, záložní kopie rozpracované práce) se podle zadání B5 zachovává do uzavření IC-B.
 - Formát profilů ani `workspace.json` se v B1 a B2 nemění; v B3 jednosměrně na v2 (kap. 5).
 
 ### 6.3 Testy B1 (nově naměřené 7. 12. 2026)
@@ -347,6 +383,52 @@ verze vyjádřit neumí.
   a stav Shellu „Pracuji“, což schválená oprava F-06 z B1 záměrně odstranila. Sada `--image-redesign` se v B1
   nespouštěla – opomenutí ověření B1. Test upraven na schválené chování (náhled je interní práce plochy, mimo
   historii TaskService; stav se po dokončení ustálí); poté 18/18.
+
+### 6.3d B5 – nálezy review (nově naměřené 8. 12. 2026)
+
+**P2-01 potvrzeno a opraveno.** Autorizovaný přepis rezervaci jiné běžící operace obcházel třemi cestami: plánování
+zjišťovalo rezervaci jen u jména, které na disku neexistovalo (existující rezervovaný soubor prošel jako
+`ExistingTarget` a schválený i neinteraktivní přepis ho převzal; neúspěšné `TryReserve` se u `Overwrite` ignorovalo);
+neinteraktivní `Overwrite` řešil kolizi s rezervací přepisem; publikace v enginu u `Overwrite` kontrolu rezervací
+vypínala. Reprodukce na kódu `3447a7a`: nové testy `--icb` 13/17 – oba scénáře souběžných dávek (cílový soubor
+existuje / neexistuje) a rezervovaný existující soubor u `Overwrite` i `Ask` se schváleným přepisem
+(log `artifacts/icb/p201-before.log`, jen lokálně, Git ho nepřenáší). Oprava v `OutputPlanning.cs`
+(`Occupied`: originál → rezervace jiné operace → disk; `Default(Overwrite, ReservedByOtherOperation)` = přečíslovat;
+při neúspěšné rezervaci se přečísluje i autorizovaný přepis a zruší se schválená identita) a v `ImageBatchEngine.cs`
+(publikace bez výjimky pro `Overwrite`). `BatchPublication.cs` se nemění; jeho cesta pro Synapse (`PublishAsync` se
+seznamem rezervací) výjimku neměla. Interaktivní dialog nově dostane rezervovanou kolizi s volbami Přečíslovat /
+Přeskočit (Prism ji už uměl zobrazit, předvolba přečíslovat).
+
+- `RadimHub.ImageBatch.Tests --icb` 17/17 (6 nových testů P2-01: dvě souběžné dávky s rezervací držanou zastavenou
+  publikací, cíl existuje i neexistuje; rezervace cizího vlastníka pro `Overwrite`, `Ask`, `Skip`, `Number`).
+- Výchozí sada ImageBatch 36/39 třikrát po sobě (stejná 3 známá selhání, 6.5). Test „C2 12 concurrent batches
+  targeting one name Overwrite“ po opravě nejprve selhal: očekával jediný soubor, tj. právě chování z nálezu. Upraven:
+  počet souborů závisí na časování (1–12), každý ohlášený výstup existuje a soubory na disku jsou přesně ohlášené názvy.
+- `--c4` 21/21, `--d2` 18/18, `--d2d` 8/8, `--icb-pipeline` 3/3, `RadimHub.ImageProcessing.Tests` 175/175,
+  `RadimHub.ImageDownloading.Tests --checks-only` (Synapse) 8/8 na prázdném adresáři, `RadimHub.Tests`
+  `--prism-conversion` 4/4, `--image-batch-ui` 25/25 (kolizní dialog), `--image-batch-retry` 5/5,
+  `--image-workspace` 28/28.
+
+**P3-01 – zpřesnění chování po atomickém zápisu.** Kopie a atomický zápis (`WriteMigration`) byly bezpečné. Nedostatky
+byly až po zápisu: Prism při selhání zpětného ověření `workspace.json` hlásil „původní soubor zůstal beze změny“,
+přestože na disku už byla v2, a cizí změnu po zápisu vyhodnotil jako selhání místo opětovného načtení;
+`ProfileStore` při výjimce čtení nebo validace po zápisu ponechal starý stav v paměti s `UpgradePending`, takže další
+zápis by vytvořil „pre-migration“ kopii už převedeného souboru, a Prism hlásil „beze změny“. Úpravy: fáze se rozlišují
+(tabulka v 5.2), zprávy odpovídají stavu na disku a uvádějí kopii, cizí změna se znovu načte, nic se automaticky
+neobnovuje. `RadimHub.Profiles` má novou veřejnou výjimku `ProfileUpgradeVerificationException` (odvozenou od
+`IOException`, stávající volající ji zachytí beze změny) a interní testovací háček `UpgradeStepForTest`
+(`InternalsVisibleTo RadimHub.Tests`); Prism má stejný háček.
+
+- `RadimHub.Tests --prism-pipeline` 9/9 (2 nové testy P3-01: `workspace.json` – selhání před atomickým zápisem se
+  zotavením dalším startem, selhání zpětného ověření bez obnovy a s dalším startem bez nového převodu, cizí změna před
+  zápisem a po něm se načte a ponechá; knihovna – selhání ověření po zápisu s kopií a `Reload`, cizí změna před
+  zápisem a po něm se zotavením). Selhání před ochrannou kopií pokrývá stávající test „failed upgrade“.
+- `RadimHub.Profiles.Tests` 14/14, `--settings-imageconverter` 34/34, `--settings-integration` 13/13, sestavení
+  Shellu se všemi konzumenty `RadimHub.Profiles` bez chyb a varování. Rozsah: neupgradovací cesta `ProfileStore.Commit`
+  se nezměnila a ostatní rodiny profilů převod nemají, proto se UI a regresní sady jiných modulů neopakovaly.
+- Neověřeno testem: větev „výjimka po provedeném atomickém zápisu“ (zápis proběhl, volání přesto selhalo) – nelze ji
+  deterministicky vyvolat bez zásahu do `RadimHub.Storage`; jde o obrannou větev se stejným chováním jako selhání
+  zpětného ověření.
 
 ### 6.3c Testy B4 – konzumenti sdílených komponent (nově naměřené 7. 12. 2026)
 
@@ -409,6 +491,9 @@ IC-B je podle zadání dílčí etapa, ne schválené vydání, proto se žádn�
 | RadimHub.Profiles | 1.0.0 | Převod starších payloadů rodiny (přidaný kontrakt, stávající volání beze změny) | MINOR → 1.1.0 |
 | RadimHub.Backup | 1.1.0 | Obnova starších podporovaných verzí payloadu, formát zálohy beze změny | MINOR → 1.2.0 |
 | Shell, Synapse (ImageDownloading), ostatní moduly | – | Bez změny zdrojů | Beze změny |
+
+B5 verze nemění (zadání). Doplňuje do ImageProcessing pravidlo rezervací u přepisu a do Profiles veřejnou výjimku
+`ProfileUpgradeVerificationException`; doporučení MINOR pro obě komponenty platí beze změny.
 
 ### 6.7 Sestavení a další krok
 

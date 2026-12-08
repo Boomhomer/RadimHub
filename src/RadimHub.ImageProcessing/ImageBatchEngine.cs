@@ -242,9 +242,10 @@ public sealed class ImageBatchEngine
             string own = item.OutputPath;
             string output = await BatchPublication.PublishCoreAsync(temporary, plan, item.OutputPath, decision.Policy,
                 page is null ? decision.ApprovedIdentity : null,
-                // Names planned for other inputs are never taken; an authorized overwrite may replace another operation's name.
+                // Names planned for other inputs and names reserved by other operations are never taken, not even by an
+                // authorized overwrite (IC-B5 P2-01).
                 path => !string.Equals(path, own, StringComparison.OrdinalIgnoreCase) && plan.Planned.Contains(path) ||
-                    decision.Policy != BatchCollisionPolicy.Overwrite && OutputReservations.ReservedByOther(path, plan.Owner),
+                    OutputReservations.ReservedByOther(path, plan.Owner),
                 resolver is null || settings.CollisionPolicy != BatchCollisionPolicy.Ask ? null : async (conflict, ct) => (await ResolveOne(resolver, conflict with { Index = item.Index, SourcePath = item.Path }, ct).ConfigureAwait(false)),
                 item.Index, item.Path, token, TestHooks).ConfigureAwait(false);
             return new(item.Index, item.Path, item.Requested, BatchItemState.Completed, converted.Image! with { OutputPath = output }, null);

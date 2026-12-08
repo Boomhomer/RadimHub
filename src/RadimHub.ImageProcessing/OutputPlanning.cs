@@ -73,7 +73,7 @@ internal static class OutputPlanner
                 continue;
             }
             first.Add(source.OutputPath, source.Index);
-            if (Probe(plan, source.OutputPath) is { } found) conflicts.Add(new(source, found.Kind, found.Identity, null));
+            if (Occupied(plan, source.OutputPath) is { } found) conflicts.Add(new(source, found.Kind, found.Identity, null));
         }
         return conflicts;
     }
@@ -100,8 +100,7 @@ internal static class OutputPlanner
             string target = source.OutputPath;
             BatchConflictKind? kind = null; StorageIdentity? existing = null; int? other = null;
             if (owners.TryGetValue(target, out int earlier)) { kind = BatchConflictKind.BatchDuplicate; other = earlier; }
-            else if (Probe(plan, target) is { } found) { kind = found.Kind; existing = found.Identity; }
-            else if (OutputReservations.ReservedByOther(target, plan.Owner)) kind = BatchConflictKind.ReservedByOtherOperation;
+            else if (Occupied(plan, target) is { } found) { kind = found.Kind; existing = found.Identity; }
 
             if (kind == BatchConflictKind.ExistingTarget && choices.TryGetValue(source.Index, out var approved) &&
                 approved.Choice == BatchConflictChoice.Overwrite && approved.Identity != existing)
@@ -142,9 +141,11 @@ internal static class OutputPlanner
             source.OutputPath = target;
             planned.Add(target);
             owners.TryAdd(target, source.Index);
-            // An authorized overwrite of another operation's reserved name does not take its reservation over.
-            if (!OutputReservations.TryReserve(target, plan.Owner) && decision.Policy != BatchCollisionPolicy.Overwrite)
+            // A name another operation reserved meanwhile is never taken, not even by an authorized overwrite (IC-B5 P2-01):
+            // the input is numbered and an approval given for the requested name does not apply to the new one.
+            if (!OutputReservations.TryReserve(target, plan.Owner))
             {
+                if (decision.Policy == BatchCollisionPolicy.Overwrite) { decision.Policy = BatchCollisionPolicy.Number; decision.ApprovedIdentity = null; }
                 planned.Remove(target);
                 target = NextFree(plan, target, planned);
                 source.OutputPath = target; planned.Add(target); owners.TryAdd(target, source.Index);
@@ -163,7 +164,7 @@ internal static class OutputPlanner
         BatchCollisionPolicy.Skip => kind == BatchConflictKind.SourceTarget ? BatchConflictChoice.Overwrite : BatchConflictChoice.Skip,
         BatchCollisionPolicy.Overwrite => kind switch
         {
-            BatchConflictKind.BatchDuplicate => BatchConflictChoice.Number,
+            BatchConflictKind.BatchDuplicate or BatchConflictKind.ReservedByOtherOperation => BatchConflictChoice.Number,
             BatchConflictKind.SpecialTarget => BatchConflictChoice.Skip,
             _ => BatchConflictChoice.Overwrite // A source target settles as a refused conflict, as before IC-B.
         },
@@ -182,6 +183,18 @@ internal static class OutputPlanner
         }));
 
     internal readonly record struct Found(BatchConflictKind Kind, StorageIdentity? Identity);
+
+    /// <summary>
+    /// What occupies a planned name: a source or protected original first (it is refused, never numbered silently), then a
+    /// reservation of another running operation, which wins over a file on disk so that no overwrite can take it, then the
+    /// file system entry.
+    /// </summary>
+    private static Found? Occupied(BatchPlan plan, string path)
+    {
+        var found = Probe(plan, path);
+        if (found?.Kind == BatchConflictKind.SourceTarget) return found;
+        return OutputReservations.ReservedByOther(path, plan.Owner) ? new(BatchConflictKind.ReservedByOtherOperation, null) : found;
+    }
 
     /// <summary>What occupies a name on disk or in the batch's source set. Directories are not created.</summary>
     internal static Found? Probe(BatchPlan plan, string path)

@@ -29,6 +29,8 @@ internal static class PrismPipelineTests
         run("IC-B B3 profile v2: unknown, incomplete, duplicate and too many steps are refused", InvalidModel);
         run("IC-B B3 upgrade: workspace and library v1 become v2 once, with exact copies and the same engine settings", Upgrade);
         run("IC-B B3 upgrade: a failed upgrade keeps the originals and blocks writing until it succeeds", FailedUpgrade);
+        run("IC-B5 P3-01 workspace upgrade: failures before, at and after the atomic write and concurrent changes", WorkspaceUpgradePhases);
+        run("IC-B5 P3-01 library upgrade: failures after the atomic write and concurrent changes", LibraryUpgradePhases);
         run("IC-B B3 backup: payload v2 with steps, version 1 backups still restore", Backup);
         run("IC-B B3 editor: buttons, keys, drag and drop, repetition, limits, reset and cancel", Editor);
         run("IC-B B3 batch: a profile with a custom order converts with that order without the Prism screen", Batch);
@@ -254,6 +256,111 @@ internal static class PrismPipelineTests
         var third = new ConverterSettingsStore(root.Path).Load();
         Check(third.Kind == ConverterLoadKind.Current && File.ReadAllText(root.Library).Contains("\"payloadVersion\": 2") &&
             Root.In(root.LibraryCopies).Single() is { } copy && File.ReadAllBytes(copy).AsSpan().SequenceEqual(library));
+    }
+
+    /// <summary>IC-B5 P3-01: what each phase of the workspace upgrade leaves behind, and that it can be recovered.</summary>
+    private static void WorkspaceUpgradePhases()
+    {
+        // Before the atomic write: the copy is made, but the original cannot be replaced (opened without delete sharing).
+        using (var root = new Root())
+        {
+            var (workspace, _, state, _) = WriteV1(root);
+            File.Delete(root.Library);
+            var store = new ConverterSettingsStore(root.Path);
+            FileStream? hold = null;
+            store.UpgradeStepForTest = step => { if (step == "before-write") hold = new FileStream(root.Workspace, FileMode.Open, FileAccess.Read, FileShare.Read); };
+            ConverterLoad load;
+            try { load = store.Load(); } finally { hold?.Dispose(); }
+            Check(load.Kind == ConverterLoadKind.Blocked && store.BlockReason!.Contains("původní soubor zůstal beze změny"), load.Message ?? "");
+            Check(File.ReadAllBytes(root.Workspace).AsSpan().SequenceEqual(workspace) && !store.Save(state, out _), "Original changed before the write");
+            Check(Root.In(root.WorkspaceCopies).Single() is { } copy && File.ReadAllBytes(copy).AsSpan().SequenceEqual(workspace));
+            // Recovery: the next start upgrades with a new copy.
+            var next = new ConverterSettingsStore(root.Path).Load();
+            Check(next.Kind == ConverterLoadKind.Current && next.State == state && File.ReadAllText(root.Workspace).Contains("\"formatVersion\": 2") &&
+                Root.In(root.WorkspaceCopies).Length == 2, next.Message ?? "");
+            Evidence.Add(new { test = "icb5-p301-before-write", blocked = load.Message });
+        }
+        // After the atomic write the check cannot read the file: the upgraded file stays, nothing is restored, writing is
+        // blocked for the session and the next start uses the upgraded file without upgrading again.
+        using (var root = new Root())
+        {
+            var (workspace, _, state, _) = WriteV1(root);
+            File.Delete(root.Library);
+            var store = new ConverterSettingsStore(root.Path);
+            FileStream? hold = null;
+            store.UpgradeStepForTest = step => { if (step == "after-write") hold = new FileStream(root.Workspace, FileMode.Open, FileAccess.Read, FileShare.None); };
+            ConverterLoad load;
+            try { load = store.Load(); } finally { hold?.Dispose(); }
+            Check(load.Kind == ConverterLoadKind.Blocked && store.BlockReason!.Contains("bylo převedeno") &&
+                store.BlockReason.Contains("nic se automaticky neobnovuje") && !store.BlockReason.Contains("beze změny"), load.Message ?? "");
+            Check(load.State == state && !store.Save(state, out _), "Blocked session wrote");
+            byte[] upgraded = File.ReadAllBytes(root.Workspace);
+            Check(Encoding.UTF8.GetString(upgraded).Contains("\"formatVersion\": 2"), "The upgraded file was rolled back");
+            Check(Root.In(root.WorkspaceCopies).Single() is { } copy && File.ReadAllBytes(copy).AsSpan().SequenceEqual(workspace) &&
+                store.BlockReason!.Contains(copy), "Copy missing or not named");
+            var next = new ConverterSettingsStore(root.Path).Load();
+            Check(next.Kind == ConverterLoadKind.Current && next.Message is null && next.State == state && Root.In(root.WorkspaceCopies).Length == 1 &&
+                File.ReadAllBytes(root.Workspace).AsSpan().SequenceEqual(upgraded), next.Message ?? "");
+            Evidence.Add(new { test = "icb5-p301-after-write-check", blocked = load.Message });
+        }
+        // Another writer before the write: nothing is copied or written, its document is read.
+        // Another writer right after the write: its document is read and kept, never replaced by the upgrade or the original.
+        foreach (string step in new[] { "before-write", "after-write" })
+        using (var root = new Root())
+        {
+            var (workspace, _, state, _) = WriteV1(root);
+            File.Delete(root.Library);
+            var foreignState = state with { ProfileId = null };
+            byte[] foreign = ConverterSettingsStore.Encode(foreignState);
+            var store = new ConverterSettingsStore(root.Path);
+            store.UpgradeStepForTest = current => { if (current == step) File.WriteAllBytes(root.Workspace, foreign); };
+            var load = store.Load();
+            Check(load.Kind == ConverterLoadKind.Current && load.State == foreignState && store.BlockReason is null, step + ": " + load.Message);
+            Check(File.ReadAllBytes(root.Workspace).AsSpan().SequenceEqual(foreign), step + ": the other writer's document was replaced");
+            Check(step == "before-write" ? Root.In(root.WorkspaceCopies).Length == 0
+                : Root.In(root.WorkspaceCopies).Single() is { } copy && File.ReadAllBytes(copy).AsSpan().SequenceEqual(workspace), step + ": copies");
+            Check(store.Save(foreignState with { ProfileId = state.ProfileId }, out _), step + ": the session cannot write after reading the change");
+            Evidence.Add(new { test = "icb5-p301-concurrent-" + step, kept = true });
+        }
+    }
+
+    /// <summary>IC-B5 P3-01: the library upgrade after the atomic write and with concurrent writers.</summary>
+    private static void LibraryUpgradePhases()
+    {
+        // The check after the atomic write fails: the upgraded library stays, the store must be reloaded, nothing is restored.
+        using (var root = new Root())
+        {
+            var (_, library, state, profile) = WriteV1(root);
+            var store = new ProfileStore<ConverterProfile>(root.Path, ConverterRules.Family);
+            FileStream? hold = null;
+            store.UpgradeStepForTest = step => { if (step == "after-write") hold = new FileStream(root.Library, FileMode.Open, FileAccess.Read, FileShare.None); };
+            ProfileUpgradeVerificationException error;
+            try { error = Throws<ProfileUpgradeVerificationException>(store.CompleteUpgrade); } finally { hold?.Dispose(); }
+            Check(error.Message.Contains("nic se automaticky neobnovuje") && File.ReadAllBytes(error.RecoveryFile).AsSpan().SequenceEqual(library), error.Message);
+            Check(File.ReadAllText(root.Library).Contains("\"payloadVersion\": 2"), "The upgraded library was rolled back");
+            Throws<InvalidOperationException>(() => store.Inspect());
+            store.Reload();
+            Check(!store.UpgradePending && store.BeginDraft(profile).Value == state.Draft && Root.In(root.LibraryCopies).Length == 1);
+            Evidence.Add(new { test = "icb5-p301-library-after-write-check", error.Message });
+        }
+        foreach (string step in new[] { "before-write", "after-write" })
+        using (var root = new Root())
+        {
+            var (_, library, _, _) = WriteV1(root);
+            byte[] foreign = [.. library, (byte)'\n'];
+            var store = new ProfileStore<ConverterProfile>(root.Path, ConverterRules.Family);
+            store.UpgradeStepForTest = current => { if (current == step) File.WriteAllBytes(root.Library, foreign); };
+            Throws<RadimHub.Storage.DocumentChangedException>(store.CompleteUpgrade);
+            Check(File.ReadAllBytes(root.Library).AsSpan().SequenceEqual(foreign), step + ": the other writer's library was replaced");
+            Check(step == "before-write" ? Root.In(root.LibraryCopies).Length == 0
+                : Root.In(root.LibraryCopies).Single() is { } copy && File.ReadAllBytes(copy).AsSpan().SequenceEqual(library), step + ": copies");
+            Throws<InvalidOperationException>(() => store.Inspect());
+            store.Reload();
+            Check(store.UpgradePending, step + ": the reloaded library is still to be upgraded");
+            store.UpgradeStepForTest = null;
+            store.CompleteUpgrade();
+            Check(!store.UpgradePending && File.ReadAllText(root.Library).Contains("\"payloadVersion\": 2"), step + ": recovery");
+        }
     }
 
     private static byte[] Document(string component)

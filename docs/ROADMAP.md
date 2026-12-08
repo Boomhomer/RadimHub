@@ -1,6 +1,6 @@
 # RadimHub – roadmapa 2.0
 
-Revize 7. 12. 2026 (uzavření RH-066, zařazení ADX, System Tray Integration a rozšíření RH-041; dokončený audit Prismu IC-A, rozhodnutí Q1–Q10 a zahájení IC-B). Referenční stav `main` je sloučení RH-066 ze 7. 12. 2026.
+Revize 8. 12. 2026 (review IC-B: pořadí kapitol Prism → ADX → System Tray → Scribe). Předchozí revize 7. 12. 2026 (uzavření RH-066, zařazení ADX, System Tray Integration a rozšíření RH-041; dokončený audit Prismu IC-A, rozhodnutí Q1–Q10 a zahájení IC-B). Referenční stav `main` je sloučení RH-066 ze 7. 12. 2026.
 Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Přidělená ID končí RH-076 (RH-070 a RH-073 až RH-076 přiděleny 7. 12. 2026 schváleným kandidátům auditu Prismu K-03 až K-07); dalším volným ID je RH-077.
 
 ## Aktuální základ v `main`
@@ -28,8 +28,8 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 | 1 | R-A až R-D | Rozcestník: audit a data; oblíbené/historie/řazení; akce a hromadná správa; artwork, dedikované ikony formátů (RH-053) a kvalifikace (3–4 bloky) |
 | 2 | SPB-A až SPB-D | Settings, Profiles & Backup: audit/úložiště, profily, globální export/obnova, integrace (6–8 předávacích bloků). Hotovo jako RH-050, v `main` od 5. 12. 2026 |
 | 2a | RN-01 až RN-06 | RadimNexus (RH-066): rebranding a placeholdery; header a navigace; domovská obrazovka; kvalifikace; kompas Pathfinderu a pozadí pracovních ploch; verze modulu ve stavové liště a závěrečné review. Hotovo, uzavřeno a sloučeno do `main` 7. 12. 2026 |
-| 2b | ADX-00 až ADX-09 | RadimNexus Adaptive Desktop Experience (RH-072, zahrnuje RH-061 a RH-069): audit, designový základ, domovská obrazovka, adaptivní karty, hustota, InfoCenter, ambient a pohyb, Theme Studio, experimentální materiály, kvalifikace. Vysoká priorita, navazuje na RH-066; schválená budoucí kapitola, nezahájeno. Podle rozhodnutí Q2 (7. 12. 2026) až po dokončení Prismu a Scribe |
-| 2c | ST-A až ST-C | System Tray Integration (RH-071): nastavení a společná tray ikona, provoz na pozadí, bezpečné ukončení a kvalifikace (orientačně 3 bloky). Vysoká priorita; schválená budoucí kapitola, nezahájeno. Podle rozhodnutí Q2 až po dokončení Prismu a Scribe; pořadí vůči ADX určí uživatel |
+| 2b | ADX-00 až ADX-09 | RadimNexus Adaptive Desktop Experience (RH-072, zahrnuje RH-061 a RH-069): audit, designový základ, domovská obrazovka, adaptivní karty, hustota, InfoCenter, ambient a pohyb, Theme Studio, experimentální materiály, kvalifikace. Vysoká priorita, navazuje na RH-066; schválená budoucí kapitola, nezahájeno. Podle aktualizovaného pořadí (8. 12. 2026) hned po dokončení Prismu, před System Tray a Scribe |
+| 2c | ST-A až ST-C | System Tray Integration (RH-071): nastavení a společná tray ikona, provoz na pozadí, bezpečné ukončení a kvalifikace (orientačně 3 bloky). Vysoká priorita; schválená budoucí kapitola, nezahájeno. Podle aktualizovaného pořadí (8. 12. 2026) po dokončení Prismu a ADX, před Scribe |
 | 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
 | 4 | IC-A až IC-F | Prism (Image Converter): IC-A audit (hotovo 7. 12. 2026), IC-B stabilizace a pipeline, IC-C geometrie a nastavení, IC-D grafické operace a komprese, IC-E náhledy, názvy a správa souborů, IC-F duplicity a kvalifikace (orientačně 12–15 bloků). **Aktuální kapitola**, viz sekce Image Converter |
 | 5 | PDF-A až PDF-C | PDF prototyp, engine, UI a kvalifikace (5–7 bloků); prototyp lze zařadit dříve, nikoli současně druhým agentem |
@@ -38,7 +38,7 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 | 8 | W-A až W-C | Propojení modulů, historie/workflow, sledované složky včetně automatické konverze Prismu (RH-041) a dry run (4–6 bloků); navazuje na RH-071, RH-011 a RH-012 |
 | 9 | Odloženo | RHA, Helios, updater, pokročilé PDF/OCR |
 
-**Aktuální pořadí vývoje (rozhodnutí Q2, 7. 12. 2026):** 1. dokončení Prismu (IC-B až IC-F); 2. Scribe (PDF Converter, etapa 5); 3. další schválené kapitoly podle následného rozhodnutí uživatele. ADX (RH-072) a System Tray Integration (RH-071) zůstávají schválenými budoucími kapitolami s vysokou prioritou; RH-041 zůstává budoucí etapou automatizace (etapa 8). Číslování etap v tabulce je evidenční, nikoli pořadí realizace.
+**Aktuální pořadí vývoje (aktualizováno 8. 12. 2026 při review IC-B, upřesňuje rozhodnutí Q2):** 1. dokončení Prismu (IC-B až IC-F); 2. Adaptive Desktop Experience (ADX, RH-072); 3. System Tray Integration (RH-071); 4. Scribe (PDF Converter, etapa 5); poté další schválené kapitoly podle následného rozhodnutí uživatele. RH-041 zůstává budoucí etapou automatizace (etapa 8). Číslování etap v tabulce je evidenční, nikoli pořadí realizace.
 
 Počty a hranice bloků jsou orientační. Podrobné schválené zadání vzniká v dokumentu konkrétní etapy. Rozcestník lze realizovat před společnou správou nastavení pouze při zachování bezpečnosti a kompatibility jeho dat. Modernizace vzhledu Shellu pokračuje výhradně v rámci ADX (RH-072) nad současným WinForms; přechod na jiný UI framework není cílem.
 

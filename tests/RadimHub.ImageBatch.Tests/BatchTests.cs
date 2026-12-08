@@ -149,7 +149,17 @@ internal static class BatchTests
             int skipped = results.Sum(r => r.Items.Count(i => i.State == BatchItemState.Skipped));
             Check(results.All(r => r.Error is null));
             Check(policy == BatchCollisionPolicy.Skip ? completed == 1 && skipped == 11 : completed == 12, System.Text.Json.JsonSerializer.Serialize(results));
-            var outputs = Directory.GetFiles(t.PathOf("out"), "*.png"); Check(outputs.Length == (policy == BatchCollisionPolicy.Number ? 12 : 1));
+            var outputs = Directory.GetFiles(t.PathOf("out"), "*.png");
+            if (policy == BatchCollisionPolicy.Overwrite)
+            {
+                // IC-B5 P2-01: an authorized overwrite never takes a name reserved by another running batch; such a batch
+                // numbers its output instead. How many batches overlap depends on timing, so the count of files is 1..12,
+                // but every reported output exists and the files on disk are exactly the reported names.
+                var reported = results.SelectMany(r => r.Items).Select(i => i.Image!.OutputPath!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                Check(outputs.Length is >= 1 and <= 12 && reported.SetEquals(outputs.Select(Path.GetFullPath)),
+                    System.Text.Json.JsonSerializer.Serialize(new { outputs, reported }));
+            }
+            else Check(outputs.Length == (policy == BatchCollisionPolicy.Number ? 12 : 1));
             foreach (string path in outputs) { using var image = new MagickImage(path); Check(image.Width == 32 && image.Height == 24); }
             Check(Hash(source) == before); t.CleanTemps();
             Evidence.Add(new { test = "concurrent-collisions", policy = policy.ToString(), batches = 12, completed, skipped, outputs = outputs.Length, sourceBefore = before, sourceAfter = Hash(source) });

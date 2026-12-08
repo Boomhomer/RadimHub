@@ -203,5 +203,61 @@ internal static class IcbTests
                 System.Text.Json.JsonSerializer.Serialize(new { r, second }));
             Check(OutputReservations.CountForTest == 0); t.CleanTemps();
         });
+
+        // IC-B5 P2-01: an authorized overwrite never takes a name reserved by another running operation.
+        foreach (bool existing in new[] { true, false })
+        await test("IC-B5 P2-01 authorized overwrite respects a running batch's reservation, target " + (existing ? "exists" : "absent"), async () =>
+        {
+            using var t = new TestDirectory(); string a = t.Image("a/x.png"), b = t.Image("b/x.png");
+            Directory.CreateDirectory(t.PathOf("out"));
+            if (existing) File.WriteAllText(t.PathOf("out/x.png"), "old");
+            var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var slow = new ImageBatchEngine { TestHooks = new() { BeforePublish = _ => { entered.TrySetResult(); gate.Task.Wait(); } } };
+            var first = Task.Run(() => slow.RunAsync(t.Request([new(a)], Settings(t, BatchCollisionPolicy.Overwrite))));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            string? secondHash = null;
+            var second = await new ImageBatchEngine { TestHooks = new() { BeforePublish = _ => { } } }
+                .RunAsync(t.Request([new(b)], Settings(t, BatchCollisionPolicy.Overwrite))).WaitAsync(TimeSpan.FromSeconds(30));
+            if (second.Items.Single().Image?.OutputPath is { } secondPath) secondHash = Hash(secondPath);
+            bool untouched = existing ? File.ReadAllText(t.PathOf("out/x.png")) == "old" : !File.Exists(t.PathOf("out/x.png"));
+            gate.SetResult();
+            var r = await first.WaitAsync(TimeSpan.FromSeconds(30));
+            var report = System.Text.Json.JsonSerializer.Serialize(new { r, second });
+            Check(untouched, "Reserved name was taken by the other operation: " + report);
+            Check(r.Items.Single().State == BatchItemState.Completed && r.Items.Single().Image!.OutputPath == Full(t, "out/x.png"), report);
+            Check(second.Items.Single().State == BatchItemState.Completed && second.Items.Single().Image!.OutputPath == Full(t, "out/x (1).png") &&
+                Hash(t.PathOf("out/x (1).png")) == secondHash, report);
+            Check(Directory.GetFiles(t.PathOf("out")).Length == 2 && OutputReservations.CountForTest == 0, report); t.CleanTemps();
+        });
+
+        foreach (var policy in new[] { BatchCollisionPolicy.Overwrite, BatchCollisionPolicy.Ask, BatchCollisionPolicy.Skip, BatchCollisionPolicy.Number })
+        await test("IC-B5 P2-01 a reserved existing name is never replaced: " + policy, async () =>
+        {
+            using var t = new TestDirectory(); string a = t.Image("a/x.png");
+            Directory.CreateDirectory(t.PathOf("out"));
+            File.WriteAllText(t.PathOf("out/x.png"), "old");
+            var foreign = new object();
+            Check(OutputReservations.TryReserve(Full(t, "out/x.png"), foreign));
+            try
+            {
+                var resolver = new Resolver((conflicts, _) => Task.FromResult<IReadOnlyList<BatchConflictChoice>>(
+                    conflicts.Select(c => c.Allowed.Contains(BatchConflictChoice.Overwrite) ? BatchConflictChoice.Overwrite : BatchConflictChoice.Number).ToArray()));
+                var r = await new ImageBatchEngine().RunAsync(t.Request([new(a)], Settings(t, policy)), policy == BatchCollisionPolicy.Ask ? resolver : null)
+                    .WaitAsync(TimeSpan.FromSeconds(30));
+                var report = System.Text.Json.JsonSerializer.Serialize(new { r, calls = resolver.Calls });
+                Check(File.ReadAllText(t.PathOf("out/x.png")) == "old", "Reserved file replaced: " + report);
+                var item = r.Items.Single();
+                if (policy == BatchCollisionPolicy.Skip)
+                    Check(item.State == BatchItemState.Skipped && item.Error?.Code == ImageErrorCode.Collision, report);
+                else
+                    Check(item.State == BatchItemState.Completed && item.Image!.OutputPath == Full(t, "out/x (1).png"), report);
+                if (policy == BatchCollisionPolicy.Ask)
+                    Check(resolver.Calls.Single().Single() is { Kind: BatchConflictKind.ReservedByOtherOperation } c &&
+                        !c.Allowed.Contains(BatchConflictChoice.Overwrite), "Reserved name offered for replacement: " + report);
+            }
+            finally { OutputReservations.Release(foreign); }
+            Check(OutputReservations.CountForTest == 0); t.CleanTemps();
+        });
     }
 }

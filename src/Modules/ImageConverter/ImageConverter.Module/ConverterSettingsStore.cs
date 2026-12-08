@@ -287,8 +287,11 @@ internal sealed class ConverterSettingsStore
     /// <summary>
     /// One-way upgrade of <c>workspace.json</c> version 1 and of the profile library to the current versions: a verified
     /// exact copy of each original in <c>migration\</c>, then one atomic write checked against the revision that was read,
-    /// then a read-back check. Any failure leaves the original and blocks writing for this session, so nothing is lost; the
-    /// upgrade is repeated at the next start. Older builds cannot read the upgraded files (see docs/PRISM_IC_B.md, kap. 5).
+    /// then a read-back check. A failure up to the atomic write leaves the original, blocks writing for this session and
+    /// the upgrade is repeated at the next start. A failed check after the write blocks writing too, but nothing is
+    /// restored automatically (that could replace another writer's change); the copy stays for a manual return. A change
+    /// by another writer, before or after the write, is read again instead of being overwritten. Older builds cannot read
+    /// the upgraded files (see docs/PRISM_IC_B.md, kap. 5).
     /// </summary>
     private ConverterLoad Upgrade(ConverterState state)
     {
@@ -300,15 +303,14 @@ internal sealed class ConverterSettingsStore
         }
         using (lease)
         {
+            string migration = Path.Combine(_directory, MigrationDirectoryName);
+            byte[] candidate = Encode(state);
+            string copy;
             try
             {
-                RequireLocal(Path.Combine(_directory, MigrationDirectoryName, FileName));
-                byte[] candidate = Encode(state);
-                (_revision, _) = _file.WriteMigration(_revision, candidate, Path.Combine(_directory, MigrationDirectoryName));
-                var written = _file.Read();
-                if (written.Bytes is not { } check || !check.AsSpan().SequenceEqual(candidate) || written.Revision != _revision ||
-                    Decode(check) != state)
-                    throw new IOException("Převedený soubor nastavení neodpovídá zapsaným datům.");
+                RequireLocal(Path.Combine(migration, FileName));
+                UpgradeStepForTest?.Invoke("before-write");
+                (_revision, copy) = _file.WriteMigration(_revision, candidate, migration);
             }
             catch (DocumentChangedException)
             {
@@ -318,13 +320,41 @@ internal sealed class ConverterSettingsStore
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or
                 InvalidDataException)
             {
+                if (Holds(candidate))
+                    return Block("Nastavení Prismu bylo převedeno na novou verzi, ale zápis nebyl potvrzen. Kopie původního souboru je ve " +
+                        "složce " + migration + "; nic se automaticky neobnovuje. " + error.Message, state);
                 return Block("Nastavení Prismu se nepodařilo převést na novou verzi; původní soubor zůstal beze změny. " + error.Message, state);
+            }
+            // After the atomic write the upgraded document is on disk.
+            try
+            {
+                UpgradeStepForTest?.Invoke("after-write");
+                var written = _file.Read();
+                // A different revision is another writer's change after ours: read it, never write over it.
+                if (written.Revision != _revision) return Load();
+                if (written.Bytes is not { } check || !check.AsSpan().SequenceEqual(candidate) || Decode(check) != state)
+                    throw new IOException("Převedený soubor nastavení neodpovídá zapsaným datům.");
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or
+                InvalidDataException)
+            {
+                return Block("Nastavení Prismu bylo převedeno na novou verzi, ale kontrolu zapsaného souboru se nepodařilo dokončit. " +
+                    "Kopie původního souboru je " + copy + "; nic se automaticky neobnovuje. " + error.Message, state);
             }
             _blocked = null;
             return new(state, ConverterLoadKind.Current, Join(
                 "Nastavení Prismu bylo převedeno na novou verzi s řaditelnými úpravami. Kopie původního souboru je ve složce " +
                 Path.Combine(_directory, MigrationDirectoryName) + ".", UpgradeProfiles()));
         }
+    }
+
+    /// <summary>Test hook of the upgrade write: "before-write" and "after-write" (after the atomic write).</summary>
+    internal Action<string>? UpgradeStepForTest { get; set; }
+
+    private bool Holds(byte[] candidate)
+    {
+        try { return _file.Read().Revision == DocumentRevision.Of(candidate); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>Upgrades a profile library of an older version now; returns a note when that is not possible yet.</summary>
@@ -335,6 +365,15 @@ internal sealed class ConverterSettingsStore
         {
             profiles.CompleteUpgrade();
             return null;
+        }
+        catch (ProfileUpgradeVerificationException error)
+        {
+            // Written, but not confirmed: the library must be read again; nothing is restored automatically.
+            return error.Message;
+        }
+        catch (DocumentChangedException)
+        {
+            return "Knihovnu profilů Prismu mezitím změnil jiný zápis; nebyla přepsána a převede se při dalším zápisu nebo startu.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or
             InvalidDataException or System.Security.SecurityException)

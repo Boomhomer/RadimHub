@@ -111,6 +111,9 @@ public sealed class ProfileStore<T> where T : notnull
     /// <summary>The stored library holds profiles of an older payload version, read here as current ones.</summary>
     public bool UpgradePending { get { lock (_gate) return _upgradePending; } }
 
+    /// <summary>Test hook of the upgrade write: "before-write" and "after-write" (after the atomic write).</summary>
+    internal Action<string>? UpgradeStepForTest { get; set; }
+
     /// <summary>Exact copy of the original library kept by the last upgrade of this session, or null.</summary>
     public string? UpgradeCopy { get; private set; }
 
@@ -256,21 +259,48 @@ public sealed class ProfileStore<T> where T : notnull
             return;
         }
         // One-way upgrade: a verified copy of the exact original first, then one atomic write checked against the
-        // revision that was read. An interruption before the write leaves the original; a concurrent change is refused.
+        // revision that was read. A failure up to the write leaves the original; a concurrent change is refused.
         _requireLocation?.Invoke(Path.Combine(MigrationDirectory, Path.GetFileName(_file.FilePath)));
         string copy;
+        UpgradeStepForTest?.Invoke("before-write");
         try { (_revision, copy) = _file.WriteMigration(_revision, bytes, MigrationDirectory); }
         catch (DocumentChangedException) { _library = null; throw; }
-        var written = _file.Read();
-        if (written.Bytes is not { } check || !check.AsSpan().SequenceEqual(bytes) || written.Revision != _revision)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException &&
+            Holds(bytes))
+        {
+            // The atomic write took place although the call failed afterwards: the document is upgraded, nothing is restored.
+            _library = null;
+            throw new ProfileUpgradeVerificationException("Knihovna profilů byla převedena, ale zápis nebyl potvrzen. Kopie původního " +
+                "souboru je ve složce " + MigrationDirectory + "; nic se automaticky neobnovuje. " + error.Message, MigrationDirectory, error);
+        }
+        UpgradeStepForTest?.Invoke("after-write");
+        // After the atomic write: the upgraded document is on disk. A failed check forces a reload; it never writes the
+        // original back, because that could replace a change another writer made meanwhile.
+        try
+        {
+            var written = _file.Read();
+            if (written.Revision != _revision) throw new DocumentChangedException(deleted: !written.Revision.Exists);
+            if (written.Bytes is not { } check || !check.AsSpan().SequenceEqual(bytes))
+                throw new IOException("Zapsaná knihovna profilů neodpovídá převedeným datům.");
+            ReadLibrary(_family, check, out _);
+        }
+        catch (DocumentChangedException) { _library = null; throw; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or
+            InvalidDataException or JsonException)
         {
             _library = null;
-            throw new IOException("Převedenou knihovnu profilů se nepodařilo ověřit. Původní obsah je v " + copy + ".");
+            throw new ProfileUpgradeVerificationException("Knihovna profilů byla převedena, ale kontrolu zapsaného souboru se nepodařilo " +
+                "dokončit. Kopie původního souboru je " + copy + "; nic se automaticky neobnovuje. " + error.Message, copy, error);
         }
-        ReadLibrary(_family, check, out _);
         _library = candidate;
         _upgradePending = false;
         UpgradeCopy = copy;
+    }
+
+    private bool Holds(byte[] bytes)
+    {
+        try { return _file.Read().Revision == DocumentRevision.Of(bytes); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private static Library ReadLibrary(ProfileFamily<T> family, ReadOnlyMemory<byte> json, out bool upgraded)
@@ -372,4 +402,15 @@ public sealed class ProfileStore<T> where T : notnull
 
         public void Discard() => Value = _owner._family.Read(_baseline);
     }
+}
+
+/// <summary>
+/// The upgraded library was published atomically, but confirming it afterwards failed. The original is kept in
+/// <see cref="RecoveryFile"/> (a file, or the migration directory when the copy's name is unknown); nothing is restored
+/// automatically. The store must be reloaded before further use.
+/// </summary>
+public sealed class ProfileUpgradeVerificationException(string message, string recoveryFile, Exception? inner = null)
+    : IOException(message, inner)
+{
+    public string RecoveryFile { get; } = recoveryFile;
 }

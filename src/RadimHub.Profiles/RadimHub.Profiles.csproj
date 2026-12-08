@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../RadimHub.Storage/RadimHub.Storage.csproj" />
+    <InternalsVisibleTo Include="RadimHub.Tests" />
   </ItemGroup>
 </Project>
