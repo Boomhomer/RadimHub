@@ -330,7 +330,12 @@ Cover, Stretch, AspectRatio); čisté posuny plátna a ořezy převzorkování n
 
 ### 5.5 Sestavení a další krok
 
-- `artifacts/current`: Release win-x64, framework-dependent, ze zdrojů commitu `17bb3f8` (C4; po něm se měnila jen
+- **Aktuálně (IC-C5):** `artifacts/current` je Release win-x64 ze zdrojů commitu `6903367` (IC-C5; po něm se měnila jen
+  dokumentace), stejným příkazem jako níže. Build bez chyb, lock soubory beze změny; 235 souborů, stejná sada jako
+  předchozí sestavení; SHA-256 všech souborů shodné s výstupem publikace; `ProductVersion` `0.6.0+6903367…` (Shell,
+  Prism), ImageProcessing `0.1.1+6903367…` – verze beze změny. Před kopírováním uživatel ukončil běžící instanci.
+  Výstupy `artifacts/icc/build` a `publish` (kopie publikace) a pomocné sestavení testů byly poté smazány (kap. 5.7).
+- *Sestavení C4:* Release win-x64, framework-dependent, ze zdrojů commitu `17bb3f8` (C4; po něm se měnila jen
   dokumentace). Příkaz: `dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false
   --artifacts-path artifacts/icc/build -p:RestoreLockedMode=true -p:DebugSymbols=false -p:DebugType=None
   -p:CopyOutputSymbolsToPublishDirectory=false -o artifacts/icc/publish`, poté zkopírováno do `artifacts/current`.
@@ -341,12 +346,12 @@ Cover, Stretch, AspectRatio); čisté posuny plátna a ořezy převzorkování n
   dat; IC-C navíc formát dat nemigruje). Aplikace se během kvalifikace spouštěla jen v testech s izolovanými
   dočasnými daty. Ruční ověření v aplikaci zůstává na uživateli / review.
 - Na jiném počítači je potřeba nové sestavení (Git `artifacts/` nepřenáší).
-- Lokální pomocné výstupy v `artifacts/icc` (`build`, `publish`, `probe`, `reference`, `oldbuild`, `icb-build`,
-  `dl-root*`, `shots-c3`, logy) nejsou potřeba k navázání; jsou regenerovatelné nebo jde o doklady testů.
+- Lokální pomocné výstupy v `artifacts/icc` (`probe`, `reference`, `oldbuild`, `icb-build`, `dl-root*`, `shots-c3`,
+  `review-c5`, logy) nejsou potřeba k navázání; jde o doklady testů a podklady review, zachovat do uzavření IC-C.
 - Neprovedeno: kompletní regresní sada RadimHubu (nejde o vydání; rozsah testů odvozen z diffu, kap. 5.3–5.4),
   fyzický přechod mezi monitory s různým DPI (ověřeno jen logickým měřítkem 100–200 %).
-- **Doporučený další krok:** review IC-C; poté rozhodnutí uživatele o vydání verzí (5.6) a merge do `main`.
-  IC-D nezahajovat bez dalšího schválení.
+- **Doporučený další krok:** posouzení výsledků review IC-C5 (kap. 5.7) a uzavření IC-C; poté rozhodnutí uživatele
+  o vydání verzí (5.6) a merge do `main`. IC-D nezahajovat bez dalšího schválení.
 
 ### 5.6 Vyhodnocení verzí (bez změny podle zadání)
 
