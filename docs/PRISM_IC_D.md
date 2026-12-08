@@ -392,9 +392,18 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
   obnova, Zrušit), `ConverterWorkspace` (napojení knihovny, registrace konceptu včetně otevřeného panelu, validace
   cílové velikosti, asynchronní načtení podkladů před dávkou, stav a detail výsledku). Popis v kap. 3.7.
 
+- **D6 (kvalifikace a dokumentace):** regresní sady dotčených konzumentů (kap. 5.3), ROADMAP (RH-024 a RH-026
+  implementovány, čekají na review), PRISM_AUDIT (doplnění po IC-D), IMAGE_PROCESSING_ARCHITECTURE (podklad,
+  `OverlayOperation`, cílová velikost), IMAGE_CONVERTER_USER_GUIDE (krok Vložit grafiku, knihovna grafiky, omezení
+  velikosti souboru, sloupce CSV), SETTINGS_PROFILES_BACKUP (krok `overlay`, `targetSize`, balíček profilu, záloha
+  payload 3, cíl obnovy `imageconverter.assets`). Release win-x64 publikován do `artifacts/icd/publish` (kap. 5.3).
+
 ### 5.2 Rozpracováno a zbývá
 
-- D6 podle kap. 4 (kvalifikace, dokumentace modulů, Release win-x64 do `artifacts/current`, report).
+- Kopie publikace do `artifacts/current`: při publikaci běžela z `artifacts/current` instance `RadimHub.Shell.exe`
+  uživatele, proto se soubory nepřepisovaly. Po ukončení aplikace zkopírovat obsah `artifacts/icd/publish` do
+  `artifacts/current` a ověřit SHA-256.
+- Nezávislé review IC-D. Implementace požadavků IC-D je dokončena; IC-E se nezahajuje bez dalšího schválení.
 
 ### 5.3 Testy
 
@@ -484,7 +493,24 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
     vždy přes `BeginInvoke`.
   - Regrese podle diffu (sdílený panel nastavení, stav položek, spuštění dávky): `--prism-icc --ui` 14/14,
     `--prism-pipeline` 9/9, `--prism-conversion` 4/4, `--settings-imageconverter` 34/34, `--image-batch-ui` 25/25,
-    `--image-batch-retry` 5/5.
+    `--image-batch-retry` 5/5. Výchozí sada `tests/RadimHub.Tests` na kódu D5: 76/76.
+- D6, kvalifikace, nově naměřeno 8. 12. 2026 (Debug, logy `artifacts/icd/d6-*.log`):
+  - `tests/RadimHub.ImageProcessing.Tests` (výchozí sada enginu, všichni konzumenti `ImageProcessor`): 175/175.
+  - `tests/RadimHub.ImageBatch.Tests --icb`: 17/17.
+  - `tests/RadimHub.ImageDownloading.Tests --checks-only` (konzument enginu, konverze stahovaných obrázků): 8/8 sad.
+  - `tests/RadimHub.ImageBatch.Tests` výchozí sada: 36 úspěšných, 3 neúspěšné – vše známé a nesouvisející:
+    dva testy symbolických odkazů (Win32 1314, chybí oprávnění vytvářet symlinky; zdokumentováno už v IMAGE_CONVERTER
+    fázích E1/E1A/E2) a „C3 module navigation“ („Registrace DragDrop se nezdařila“ – `AllowDrop` pracovní plochy na
+    testovacím vlákně MTA; cesta registrace drag & drop se v IC-D nezměnila).
+  - Neprovedeno: kompletní regresní sada celého RadimHubu (IC-D nemění Shell, kontrakty modulů ani ostatní moduly;
+    jejich sestavení proběhlo v rámci publikace), dlouhodobé zátěžové a distribuční testy (nedotčené).
+- Release win-x64 (D6): framework-dependent, ze zdrojů commitu `65f774f` (D5; po něm se měnila jen dokumentace).
+  Příkaz: `dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false
+  --artifacts-path artifacts/icd/build -p:RestoreLockedMode=true -p:DebugSymbols=false -p:DebugType=None
+  -p:CopyOutputSymbolsToPublishDirectory=false -o artifacts/icd/publish`. Bez chyb a varování, lock soubory beze
+  změny; 235 souborů, stejná sada jako dosavadní `artifacts/current`; `ProductVersion` `0.6.0+65f774f…` (Shell,
+  Prism), ImageProcessing `0.1.1+65f774f…` – verze beze změny podle zadání. Sestavení se nespouštělo na skutečných
+  uživatelských datech. Na jiném počítači je pro ruční test potřeba nové sestavení stejným příkazem.
 
 ### 5.4 Známá omezení
 
@@ -498,7 +524,6 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
 
 ### 5.5 Doporučený další krok
 
-- D6 – kvalifikace (regresní sady dotčených konzumentů), dokumentace (PRISM_AUDIT, ROADMAP RH-024/RH-026,
-  IMAGE_PROCESSING_ARCHITECTURE, IMAGE_CONVERTER_USER_GUIDE, SETTINGS_PROFILES_BACKUP), Release win-x64 do
-  `artifacts/current` ověřený proti finálnímu zdroji, úklid `artifacts/icd`, výstupní report.
-  Na jiném počítači není pro navázání potřeba žádný artefakt; testy se sestaví ze zdrojů.
+- Po ukončení běžící aplikace zkopírovat `artifacts/icd/publish` do `artifacts/current` (kap. 5.2), poté nezávislé
+  review IC-D. Úklid `artifacts/icd` (build, publish, logy, snímky) jen podle pokynu uživatele.
+  Na jiném počítači není pro navázání potřeba žádný artefakt; testy i sestavení se vytvoří ze zdrojů.

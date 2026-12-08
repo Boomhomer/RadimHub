@@ -571,6 +571,17 @@ s `UnmappedMemberHandling.Disallow` a řetězcovými výčty, proto profil s nov
 skutečným sestavením IC-B, 12/12 variant); pracovní nastavení a záloha nesou tentýž tvar profilu. Adaptér zálohy a obnovy se neměnil.
 Viz [PRISM_IC_C.md](PRISM_IC_C.md), kap. 3.4.
 
+Doplnění IC-D (8. 12. 2026): payload profilu Prismu a `workspace.json` zůstávají ve verzi 2; nový typ kroku `overlay`
+(odkaz `assetId` na podklad knihovny) a volitelný člen konverze `targetSize` se zapisují jen při použití, profily bez
+nich jsou bajtově beze změny a starší sestavení je odmítne. Binární podklady leží mimo profily ve spravované knihovně
+`assets\library.json` + `assets\blobs\<sha256>.bin` (striktní manifest `radimnexus-prism-assets` v1). Export profilu
+s grafikou je balíček `radimnexus-prism-profile-package` v1 (profil + použité podklady s ověřením SHA-256); profil
+bez grafiky se exportuje jako dřív. Záloha Prismu má **payload 3** s celou knihovnou; payload 2 se čte jako „bez
+podkladů“ (a nesmí `assets` obsahovat), payload 1 jako dosud. Obnova má třetí cíl `imageconverter.assets` (revize
+= otisk manifestu, data před manifestem, návrat manifestu z ověřené kopie); sloučení je deterministické (stejný
+obsah = stejný podklad, kolize ID s jiným obsahem = odvozené ID, kolize názvu = číslo) a přemapuje odkazy profilů
+i konceptu. Viz [PRISM_IC_D.md](PRISM_IC_D.md), kap. 3.3–3.5.
+
 Doplnění po review C1 (2. 12. 2026):
 
 - Migrační kopie a všechny další migrační zápisy respektují společnou bránu obnovy bez vnořeného získávání stejného zámku.

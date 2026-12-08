@@ -150,13 +150,29 @@ skutečným skončením kódu a uvolněním vlastněných prostředků.
    změny a přidá varování. Skrytá barva zcela průhledných pixelů se v automatickém ořezu nikdy neporovnává:
    vůči průhledné referenci rozhoduje jen alfa (≤ tolerance), zcela průhledný pixel nikdy neodpovídá viditelné
    referenci (IC-C5, P3-02). Ořez na poměr stran bez cílového rozměru je čistý výřez v měřítku 1 (ověřeno v IC-C5).
+   *Doplnění IC-D:* typ kroku `Overlay` (`OverlayOperation`, připojen na konec výčtu) vkládá rastrový podklad
+   `ImageAsset`. Podklad vzniká jen přes `ImageAsset.LoadAsync` stejným preflightem, dekódováním, kontrolou varování,
+   orientací a převodem do sRGB jako konverze (limity ≤ 4 MiB, ≤ 4096 px, ≤ 16 Mpx, volající je smí jen zpřísnit);
+   drží SHA-256 zakódovaných dat a neměnné pixely RGBA, každé použití si vytvoří vlastní nativní kopii (bez sdíleného
+   stavu mezi pracovníky). Pipeline nese podklady (`WithAssets`, `RequiredAssets`); zapnutý krok bez podkladu je
+   `InvalidOptions` před konverzí i před dávkou, rovnost pipeline podklady ignoruje. Velikost grafiky (původní, px,
+   % obrázku podle reference, % podkladu) vždy zachová poměr stran podkladu, kotva 9 hodnot, odsazení px nebo %
+   (příslušné nebo kratší strany) míří od okraje dovnitř, krytí násobí alfu, skládání operátorem *Over*. Přesah je
+   ve výchozím stavu chyba, oříznutí jen výslovně; grafika zcela mimo obraz při oříznutí přidá varování. Plátno
+   se nemění, `PredictSize` krok propouští.
 7. JPEG kompozice do zvoleného pozadí; WebP/PNG/AVIF zachování alfa. Upravit
    metadata: default odstranit EXIF/IPTC/XMP/GPS a obnovit potřebné barevné
    informace (Strip by jinak odstranil také ICC). V režimu Preserve odstranit
    nebo normalizovat orientaci a neplatné rozměrové tagy; politiku GPS v tomto
    režimu výslovně popsat uživateli. Výchozí režim GPS nezachovává.
 8. Encode, zkontrolovat token i po nativní operaci a po zápisu, publikovat
-   výhradně úspěšný kompletní soubor. PNG může standardní ICC sRGB nahradit
+   výhradně úspěšný kompletní soubor. *Doplnění IC-D (RH-024):* volitelná cílová velikost (`ImageTargetSize`,
+   `ImageBatchSettings.TargetSize`, přetížení `ConvertAsync`) jen pro JPEG, ztrátový WebP a AVIF. Úpravy proběhnou
+   jednou; každý pokus kóduje vlastní klon hotového obrazu do paměti: počáteční kvalita, minimální kvalita, pak
+   půlení intervalu s nejvyšší vyhovující kvalitou (každý pokus se hodnotí sám, monotónnost se nepředpokládá);
+   volitelné zmenšení odhadem z naměřené velikosti (poměr zachován, nikdy nezvětšuje, minimum měřítka); nejvýše
+   30 pokusů, deterministicky. Nesplnění: nejmenší výsledek s varováním, nebo `TargetSizeNotMet` bez zápisu.
+   Diagnostika `ConvertedImage.TargetSize`; CSV dávky má pět sloupců na konci. Vícestránkový výstup ji nepodporuje. PNG může standardní ICC sRGB nahradit
    platným sRGB chunkem; to není ztráta barevné informace. Pokud je požadován
    přesný ICC payload, A ověřila png:preserve-iCCP pro čtení i zápis.
 

@@ -595,3 +595,14 @@ Audit zůstává záznamem stavu ze 7. 12. 2026; změny po IC-C shrnuje tato tab
 | F-10 | Opraveno pro kroky pipeline (`PadAnchor`, test 9 kotev); pevné volby zůstaly beze změny |
 | U-04 | Opraveno: progresivní JPEG, pozadí JPEG, rychlost AVIF, počet barev GIF jen pro relevantní formát; výplň libovolnou barvou s krytím |
 | U-05 | Opraveno: modální dialog nahrazen nemodálním panelem |
+
+## Doplnění po IC-D (8. 12. 2026)
+
+Stav po implementaci IC-D před nezávislým review (podrobnosti [PRISM_IC_D.md](PRISM_IC_D.md)). Na větvi
+`feature/prism-modernization`, bez merge do `main` a bez vydání verzí.
+
+| ID | Stav po IC-D |
+| --- | --- |
+| RH-026 | Implementováno pro rastrovou grafiku: interní knihovna podkladů Prismu (spravované kopie adresované SHA-256, stabilní ID, kategorie, náhled, deduplikace, limity, kontrola použití před odstraněním), krok pipeline „Vložit grafiku“ (velikost se zachovaným poměrem, 9 kotev, odsazení px/%, krytí, filtr, přesah odmítnout/oříznout), balíček profilu s podklady, záloha Prismu v3 s knihovnou a třetí cíl obnovy. Text, fonty, rotace a režimy prolnutí mimo rozsah |
+| RH-024 | Implementováno: cílová velikost v pevném závěru (JPEG, ztrátový WebP, AVIF), hledání nejvyšší vyhovující kvality s omezeným počtem pokusů, volitelné zmenšení, politika uložit nejmenší s varováním / neukládat, diagnostika ve výsledku a v CSV, profil a UI |
+
