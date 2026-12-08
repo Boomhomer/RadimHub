@@ -37,7 +37,7 @@ Při finální integraci zachovat změny obou větví: výsledky IC-E/IC-F a jej
 | Mastermind | Produktové plánování RH-065 | Střední, 8/10 |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
 | Archive Tool Lite | Plán RH-048 | 4/10 |
-| Disk Explorer | Kandidát RH-067, bez souhlasu s realizací | 6/10, priorita neurčena |
+| Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
 
 ## Pořadí realizace a předávací bloky
 
@@ -338,6 +338,16 @@ Samostatný editor myšlenkových map inspirovaný Xmind. Střední priorita, or
 
 Tato aktualizace je pouze dokumentační. Nemění prioritu, RH-ID ani aktuální pořadí realizace ostatních kapitol.
 
+#### RH-067 – Disk Explorer
+
+Připravovaný samostatný modul analýzy obsazení disků, inspirovaný WizTree a TreeSize. Dne 8. 12. 2026 přesunut mezi připravované moduly na základě rozhodnutí uživatele. Priorita neurčena, předběžná náročnost 6/10; konkrétní etapa a zahájení implementace vyžadují samostatné schválení.
+
+- Rychlé skenování lokálních disků a vybraných složek, včetně síťových cest a NAS; prověřit volitelné zrychlení NTFS a fallback bez administrátorských práv.
+- Strom složek podle velikosti, interaktivní Treemap, největší soubory a statistiky podle přípon.
+- Vyhledávání duplicit s ověřením obsahu, export XLSX/CSV a porovnávání historických snímků obsazení.
+- Neblokující skenování s průběhem a možností zrušení; bezpečné zacházení s odkazy, hardlinky, nepřístupnými cestami a částečnými výsledky. Výchozí režim pouze pro čtení, bez automatického mazání.
+- Před implementací posoudit výkon, oprávnění, přesnost velikostí a integraci s TaskService a RH-050; rozsah první verze upřesnit samostatně.
+
 #### RH-066 – RadimNexus
 
 | Dosavadní označení | Schválený zobrazovaný název |
@@ -436,18 +446,6 @@ Mastermind: XLSX/CSV výměna dat je Nice to Have; rozšířené diagramové rod
 **Kandidáti k budoucí diskusi** (rozsah nedohodnut, bez závazných etap a bez odvozené funkcionality): Keyboard Shortcuts Manager; Multi-Monitor Workspace.
 
 **Zamítnuto, mimo aktivní plán:** Quick Actions bez jednoznačného praktického využití; obecný systém uživatelských widgetů; Personal Dashboard s libovolnými widgety (nahrazen InfoCenter RH-069); oblíbené a naposledy používané moduly; ukládání a obnova celých pracovních relací (Workspace Sessions, nahrazeno RH-071); marketingové hero sekce; mobilní launcherový design; fiktivní provozní statistiky; povinné dekorativní animace.
-
-### Kandidáti na budoucí moduly
-
-#### RH-067 – Disk Explorer
-
-Kandidát na samostatný modul analýzy obsazení disků, inspirovaný WizTree a TreeSize. Priorita neurčena, předběžná náročnost 6/10; implementace ani zařazení do etapy nejsou schváleny.
-
-- Rychlé skenování lokálních disků a vybraných složek, včetně síťových cest a NAS; prověřit volitelné zrychlení NTFS a fallback bez administrátorských práv.
-- Strom složek podle velikosti, interaktivní Treemap, největší soubory a statistiky podle přípon.
-- Vyhledávání duplicit s ověřením obsahu, export XLSX/CSV a porovnávání historických snímků obsazení.
-- Neblokující skenování s průběhem a možností zrušení; bezpečné zacházení s odkazy, hardlinky, nepřístupnými cestami a částečnými výsledky. Výchozí režim pouze pro čtení, bez automatického mazání.
-- Před implementací posoudit výkon, oprávnění, přesnost velikostí a integraci s TaskService a RH-050; rozsah první verze upřesnit samostatně.
 
 ## Technický dluh a kvalifikace
 
