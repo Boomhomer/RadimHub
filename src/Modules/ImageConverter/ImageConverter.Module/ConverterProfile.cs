@@ -129,6 +129,34 @@ internal sealed record ConverterBorder(
 }
 
 /// <summary>
+/// Parameters of an inserted graphic (IC-D, RH-026). The asset is referenced only by its library ID, never by a path.
+/// Every field is always written; the step type is new, so no older profile changes, and an older build refuses it.
+/// </summary>
+internal sealed record ConverterOverlay(
+    Guid AssetId,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<OverlaySizeMode>))] OverlaySizeMode SizeMode,
+    int? Width, int? Height, double Percent,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<OverlayReference>))] OverlayReference Reference,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<OverlayDimension>))] OverlayDimension Measured,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<CropAnchor>))] CropAnchor Anchor,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<GeometryUnit>))] GeometryUnit OffsetUnit,
+    double OffsetX, double OffsetY,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<OverlayOffsetReference>))] OverlayOffsetReference OffsetReference,
+    int Opacity,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<ResampleFilter>))] ResampleFilter Filter,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<OverlayOverflow>))] OverlayOverflow Overflow)
+{
+    internal static ConverterOverlay Of(OverlayOperation o) => new(o.AssetId, o.SizeMode, o.Width, o.Height, o.Percent, o.Reference,
+        o.Measured, o.Anchor, o.OffsetUnit, o.OffsetX, o.OffsetY, o.OffsetReference, o.Opacity, o.Filter, o.Overflow);
+    internal OverlayOperation ToOperation(Guid id, bool enabled) => new(id, AssetId, enabled)
+    {
+        SizeMode = SizeMode, Width = Width, Height = Height, Percent = Percent, Reference = Reference, Measured = Measured,
+        Anchor = Anchor, OffsetUnit = OffsetUnit, OffsetX = OffsetX, OffsetY = OffsetY, OffsetReference = OffsetReference,
+        Opacity = Opacity, Filter = Filter, Overflow = Overflow
+    };
+}
+
+/// <summary>
 /// One step of the orderable editing part. <see cref="Type"/> is stored as text; an unknown type is refused, never guessed.
 /// Exactly the parameters of the type are present. The parameters of the IC-C types are written only for their step, so
 /// steps of IC-B keep their bytes and an older build refuses an IC-C step (unknown member) instead of ignoring it.
@@ -137,7 +165,8 @@ internal sealed record ConverterOperation(Guid Id, string Type, bool Enabled, Co
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConverterCrop? Crop = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConverterAutoCrop? AutoCrop = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConverterCanvas? Canvas = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConverterBorder? Border = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConverterBorder? Border = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConverterOverlay? Overlay = null)
 {
     internal const string TrimType = "whiteBorderTrim";
     internal const string ResizeType = "resize";
@@ -145,6 +174,7 @@ internal sealed record ConverterOperation(Guid Id, string Type, bool Enabled, Co
     internal const string AutoCropType = "autoCrop";
     internal const string CanvasType = "canvas";
     internal const string BorderType = "border";
+    internal const string OverlayType = "overlay";
 
     internal static ConverterOperation Of(ImageEditOperation operation) => operation switch
     {
@@ -154,11 +184,12 @@ internal sealed record ConverterOperation(Guid Id, string Type, bool Enabled, Co
         AutoCropOperation auto => new(auto.Id, AutoCropType, auto.Enabled, null, null, AutoCrop: ConverterAutoCrop.Of(auto)),
         CanvasOperation canvas => new(canvas.Id, CanvasType, canvas.Enabled, null, null, Canvas: ConverterCanvas.Of(canvas)),
         BorderOperation border => new(border.Id, BorderType, border.Enabled, null, null, Border: ConverterBorder.Of(border)),
+        OverlayOperation overlay => new(overlay.Id, OverlayType, overlay.Enabled, null, null, Overlay: ConverterOverlay.Of(overlay)),
         _ => throw new InvalidDataException("Nastavení Prismu: neznámá operace.")
     };
 
     /// <summary>True when exactly the complete parameters of <see cref="Type"/> are present.</summary>
-    internal bool Complete => new object?[] { Resize, Trim, Crop, AutoCrop, Canvas, Border }.Count(p => p is not null) == 1 && Type switch
+    internal bool Complete => new object?[] { Resize, Trim, Crop, AutoCrop, Canvas, Border, Overlay }.Count(p => p is not null) == 1 && Type switch
     {
         TrimType => Trim is not null,
         ResizeType => Resize is { PaddingColor: not null },
@@ -166,6 +197,7 @@ internal sealed record ConverterOperation(Guid Id, string Type, bool Enabled, Co
         AutoCropType => AutoCrop is { Color: not null },
         CanvasType => Canvas is { Fill: not null },
         BorderType => Border is { Edges: not null, Fill: not null },
+        OverlayType => Overlay is not null,
         _ => false
     };
 
@@ -179,6 +211,7 @@ internal sealed record ConverterOperation(Guid Id, string Type, bool Enabled, Co
             CropType => Crop!.ToOperation(Id, Enabled),
             AutoCropType => AutoCrop!.ToOperation(Id, Enabled),
             CanvasType => Canvas!.ToOperation(Id, Enabled),
+            OverlayType => Overlay!.ToOperation(Id, Enabled),
             _ => Border!.ToOperation(Id, Enabled),
         };
     }
@@ -223,6 +256,10 @@ internal sealed record ConverterProfile(ConverterConversion Conversion, Immutabl
     }
 
     internal ImageEditPipeline Pipeline() => new(Operations.Select(operation => operation.ToOperation()));
+
+    /// <summary>Library IDs of the graphics of every step, enabled or not, without repetition.</summary>
+    internal IEnumerable<Guid> AssetIds() => Operations.IsDefault ? []
+        : Operations.Where(operation => operation?.Overlay is not null).Select(operation => operation.Overlay!.AssetId).Distinct();
 
     internal ImageBatchSettings ToSettings(ConverterBatch batch)
     {

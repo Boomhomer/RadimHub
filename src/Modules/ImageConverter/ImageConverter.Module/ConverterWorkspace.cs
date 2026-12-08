@@ -11,6 +11,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     private readonly WorkspaceJobs _jobs;
     private readonly ImageBatchTaskService _batches;
     private readonly PrismConversionService _conversions;
+    private readonly IDisposable _draftAssets;
     private readonly ImageSourceCatalog _catalog = new();
     private readonly List<ImageSourceItem> _items = [];
     private List<ImageSourceItem> _visible = [];
@@ -83,6 +84,8 @@ internal sealed partial class ConverterWorkspace : UserControl
         _batches = batches;
         _batches.ActivityChanged += BatchActivity;
         _conversions = new(batches, services);
+        // IC-D: graphics of the live draft, including unsaved changes, block removing their assets from the library.
+        _draftAssets = services.AssetUsage.RegisterDraft(() => Settings.Pipeline?.Operations.OfType<OverlayOperation>().Select(o => o.AssetId) ?? []);
         _jobs = new(context.Tasks, context.Lifetime);
         Name = "ImageConverterWorkspace"; Dock = DockStyle.Fill; AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96, 96); Font = _bodyFont;
@@ -544,6 +547,7 @@ internal sealed partial class ConverterWorkspace : UserControl
             EnsureCanDispose(); _stopping = true;
             if (_hostForm is not null) { _hostForm.Resize -= HostResized; _hostForm = null; }
             _batches.ActivityChanged -= BatchActivity;
+            _draftAssets.Dispose();
             DisposeBatchDialogs(); DisposeLayout(); _timer.Dispose(); _jobs.Dispose(); _tips.Dispose();
         }
         base.Dispose(disposing);

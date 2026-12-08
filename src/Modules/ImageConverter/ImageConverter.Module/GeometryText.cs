@@ -76,8 +76,32 @@ internal static class GeometryText
             _ => $"plátno {N(c.Width)} × {N(c.Height)} px"
         } + $", {Anchor(c.Anchor)}, výplň {Color(c.Fill)}" + (c.Shrink == CanvasShrink.Crop ? ", menší plátno ořízne" : ""),
         BorderOperation b => $"okraje {N(b.Edges.Left)} / {N(b.Edges.Top)} / {N(b.Edges.Right)} / {N(b.Edges.Bottom)} {Unit(b.Unit)}, výplň {Color(b.Fill)}",
+        OverlayOperation o => Overlay(o, null),
         _ => null
     };
+
+    /// <summary>An inserted graphic; <paramref name="name"/> is the library name, or null when it is not known here.</summary>
+    internal static string Overlay(OverlayOperation o, string? name)
+    {
+        string size = o.SizeMode switch
+        {
+            OverlaySizeMode.Pixels => o.Width is not null && o.Height is not null ? $"do {o.Width} × {o.Height} px"
+                : o.Width is not null ? $"šířka {o.Width} px" : $"výška {o.Height} px",
+            OverlaySizeMode.PercentOfImage => (o.Measured == OverlayDimension.Width ? "šířka " : "výška ") + N(o.Percent) + " % " + o.Reference switch
+            {
+                OverlayReference.ImageHeight => "výšky obrázku",
+                OverlayReference.ShorterSide => "kratší strany",
+                OverlayReference.LongerSide => "delší strany",
+                _ => "šířky obrázku"
+            },
+            OverlaySizeMode.PercentOfAsset => N(o.Percent) + " % původní velikosti",
+            _ => "původní velikost"
+        };
+        string offset = o.OffsetX == 0 && o.OffsetY == 0 ? "" : $", odsazení {N(o.OffsetX)} / {N(o.OffsetY)} " +
+            (o.OffsetUnit == GeometryUnit.Pixels ? "px" : o.OffsetReference == OverlayOffsetReference.ShorterSide ? "% kratší strany" : "%");
+        return $"grafika {(name is null ? "" : "„" + name + "“ ")}{size}, {Anchor(o.Anchor)}{offset}" +
+            (o.Opacity == 100 ? "" : $", krytí {o.Opacity} %") + (o.Overflow == OverlayOverflow.Clip ? ", přesah oříznout" : "");
+    }
 
     private static string N(double value) => Number(value, CultureInfo.GetCultureInfo("cs-CZ"));
     private static string Signed(double value) => (value > 0 ? "+" : "") + N(value);

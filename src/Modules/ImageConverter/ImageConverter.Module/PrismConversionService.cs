@@ -63,7 +63,10 @@ public sealed class PrismConversionService
 
     internal ImageBatchTaskService Batches { get; }
 
-    /// <summary>Engine settings of a saved profile with the default batch limits. Throws when the profile is unavailable.</summary>
+    /// <summary>
+    /// Engine settings of a saved profile with the default batch limits. Throws when the profile is unavailable. Graphic
+    /// assets are not resolved yet; <see cref="StartAsync"/> or <see cref="ResolveAssetsAsync"/> does it.
+    /// </summary>
     public ImageBatchSettings SettingsFromProfile(Guid profileId)
     {
         var store = _services?.Profiles ?? throw new InvalidOperationException(_services?.ProfilesError ?? "Knihovna profilů Prismu není k dispozici.");
@@ -102,16 +105,59 @@ public sealed class PrismConversionService
     }
 
     /// <summary>
-    /// Starts a conversion. Interactive conversions need <paramref name="resolver"/>; unattended ones never use it.
+    /// Settings whose graphic steps carry their decoded assets (IC-D): every enabled step's asset is read from the library,
+    /// checked against its SHA-256 and decoded once. The result is a snapshot: later changes of the library or the profile
+    /// do not affect it. Settings without graphics are returned unchanged.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">An asset is missing, damaged, undecodable or the library is unavailable.</exception>
+    public async Task<ImageBatchSettings> ResolveAssetsAsync(ImageBatchSettings settings, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (settings.Pipeline is not { } pipeline) return settings;
+        var missing = pipeline.RequiredAssets().Where(id => !pipeline.Assets.ContainsKey(id)).ToArray();
+        if (missing.Length == 0) return settings;
+        var library = _services?.Assets ?? throw new InvalidOperationException("Knihovna grafických podkladů Prismu není k dispozici.");
+        var resolved = new Dictionary<Guid, ImageAsset>(pipeline.Assets);
+        foreach (var id in missing)
+        {
+            try { resolved[id] = await library.LoadAsync(id, cancellationToken).ConfigureAwait(false); }
+            catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
+            { throw new InvalidOperationException("Grafický podklad kroku Vložit grafiku není k dispozici: " + error.Message, error); }
+        }
+        return settings with { Pipeline = pipeline.WithAssets(resolved) };
+    }
+
+    /// <summary>Resolves the graphic assets of the request (see <see cref="ResolveAssetsAsync"/>) and starts it.</summary>
+    public async Task<PrismConversionSession> StartAsync(PrismConversionRequest request, IBatchConflictResolver? resolver = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var settings = await ResolveAssetsAsync(request.Settings, cancellationToken).ConfigureAwait(false);
+        return Start(request with { Settings = settings }, resolver);
+    }
+
+    /// <summary>
+    /// Starts a conversion. Interactive conversions need <paramref name="resolver"/>; unattended ones never use it. Graphic
+    /// steps must already carry their assets (<see cref="StartAsync"/>); the assets used are registered until the end.
     /// </summary>
     public PrismConversionSession Start(PrismConversionRequest request, IBatchConflictResolver? resolver = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Interaction == PrismConversionInteraction.Interactive && resolver is null)
             throw new ArgumentException("Interaktivní konverze vyžaduje řešitele kolizí.", nameof(resolver));
+        var assets = request.Settings.Pipeline?.RequiredAssets() ?? [];
+        if (assets.Any(id => !request.Settings.Pipeline!.Assets.ContainsKey(id)))
+            throw new InvalidOperationException("Grafické podklady konverze nejsou načtené; spusťte ji přes StartAsync.");
         var batch = CreateBatchRequest(request);
-        var work = Batches.Start(batch, request.Interaction == PrismConversionInteraction.Interactive ? resolver : null);
-        return new(this, request, batch, work);
+        var registration = assets.Count == 0 ? null : _services?.AssetUsage.RegisterConversion(assets);
+        try
+        {
+            var work = Batches.Start(batch, request.Interaction == PrismConversionInteraction.Interactive ? resolver : null);
+            if (registration is not null) work.Completion.ContinueWith(_ => registration.Dispose(), CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            return new(this, request, batch, work);
+        }
+        catch { registration?.Dispose(); throw; }
     }
 
     /// <summary>Items that may be retried: failed, but never an uncertain publication that needs a manual check.</summary>

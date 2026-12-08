@@ -319,11 +319,23 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
   odsazení a přesahu (`ImageEditOperations.cs`), typ `Overlay` připojen na konec výčtu, validace v `Problems()`,
   kompozice `ImageTransforms.Overlay`, odhad rozměrů, popis pro reporty, `ImageEditPipeline.WithAssets` /
   `Assets` / `RequiredAssets`, kontrola podkladů před konverzí i před dávkou.
+- **D2 (knihovna, profil, snapshot):** `PrismAssetLibrary` (`src/Modules/ImageConverter/ImageConverter.Module/PrismAssetLibrary.cs`)
+  – manifest `assets\library.json` (striktní, `radimnexus-prism-assets` v1) a obsahově adresovaná data
+  `assetslobs\<sha256>.bin`; import souborů i obsahu (validace enginem, deduplikace SHA-256, jedinečné názvy
+  s číslem, limity 200 podkladů / 16 MiB), přejmenování, kategorie (předdefinované i vlastní), ověřené čtení
+  a dekódování, odstranění s kontrolou použití (všechny profily, `workspace.json`, živé koncepty otevřených Prismů,
+  probíhající konverze; neověřitelné místo také blokuje), zámek `library.lock` a sdílená brána zápisu, úklid
+  osiřelých dat při dalším zápisu. `PrismAssetUsage` (registr konceptů a konverzí) v `ImageConverterServices`.
+  Krok profilu `overlay` (`ConverterOverlay`, payload v2), souhrn profilu (`GeometryText.Overlay`).
+  `PrismConversionService.ResolveAssetsAsync` / `StartAsync` (snapshot dekódovaných podkladů), `Start` odmítne
+  nevyřešené podklady a registruje použité podklady do konce dávky; workspace registruje svůj živý koncept.
 
 ### 5.2 Rozpracováno a zbývá
 
-- D2–D6 podle kap. 4. Prism zatím krok Vložit grafiku nevytváří ani neukládá (`ConverterOperation.Of`
-  a `ImageConverterServices.Step` ho doplní v D2).
+- D3–D6 podle kap. 4.
+- Ruční spuštění dávky v UI (`ConverterWorkspace.StartBatch`) zatím volá synchronní `Start`; profil s grafikou by byl
+  odmítnut srozumitelnou chybou. Přepnutí na `StartAsync` patří do D5 spolu s editorem kroku (UI zatím krok
+  Vložit grafiku vytvořit neumí).
 
 ### 5.3 Testy
 
@@ -342,6 +354,19 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
   - Regrese pipeline podle diffu (změny jen přidávají větve; stávající cesty se nemění): `--icc` 19/19,
     `--icb-pipeline` 3/3. Sestavení celého řešení (`RadimHub.slnx`) bez chyb a varování.
   - Neprovedeno: kompletní regresní sada (není důvod – sdílené cesty se nezměnily), UI testy (UI beze změny).
+- D2, nově naměřeno 8. 12. 2026 (Debug, `tests/RadimHub.Tests`):
+  - `--prism-icd` (nová sada): 9/9 – import (metadata, skutečný formát místo přípony, deduplikace, číslované názvy,
+    originál beze změny a neuzamčený, žádná uživatelská cesta v manifestu), odmítnutí (SVG/text, šířka 4097 px,
+    > 4 MiB, neplatný název, chybějící soubor, animovaný GIF, limit 200 podkladů), přejmenování a kategorie, striktní
+    manifest (novější verze, neznámý člen, duplicitní název, otisk velkými písmeny, cesta jako původní název),
+    integrita (poškozená, zkrácená a chybějící data, neznámé ID, konverze se nespustí), přerušený import a úklid
+    osiřelých dat, blokace odstranění (profil i s vypnutým krokem, workspace, živý koncept, probíhající konverze
+    i skutečná běžící dávka, nečitelná knihovna profilů), brána obnovy, profil s krokem (round trip, uložená podoba
+    bez cesty, profil bez grafiky bez členu `overlay`, neplatné hodnoty i ve vypnutém kroku, neznámý typ kroku
+    odmítnut, souhrn), konverze z profilu Black Friday na 3 orientacích se snapshotem nezávislým na přejmenování,
+    odstranění kroku i podkladu, retry se snapshotem, neznámý podklad odmítnut.
+  - Regrese podle diffu (profilový model, start konverze, konstruktor workspace): `--prism-conversion` 4/4,
+    `--prism-pipeline` 9/9, `--prism-icc` 8/8, `--settings-imageconverter` 34/34. Sestavení celého řešení bez chyb.
 
 ### 5.4 Známá omezení
 
@@ -350,5 +375,5 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
 
 ### 5.5 Doporučený další krok
 
-- D2 – knihovna podkladů, krok `overlay` v profilu Prismu, snapshot a registr běžících dávek. Na jiném počítači není
-  pro navázání potřeba žádný artefakt; testy se sestaví ze zdrojů.
+- D3 – export a import profilu s podklady (balíček), záloha v3 s knihovnou a cíl obnovy `imageconverter.assets`.
+  Na jiném počítači není pro navázání potřeba žádný artefakt; testy se sestaví ze zdrojů.

@@ -24,6 +24,7 @@ public sealed class ImageConverterServices
         _profiles = new(Open);
         Library = new ProfileLibrary<ConverterProfile>(
             () => Profiles ?? throw new InvalidDataException(ProfilesError), Summary, () => ConverterRules.Factory);
+        Assets = new PrismAssetLibrary(DataDirectory, EnterWriter, this);
     }
 
     public string DataDirectory { get; }
@@ -32,6 +33,12 @@ public sealed class ImageConverterServices
     public IProfileLibrary Library { get; }
 
     internal Func<IDisposable>? EnterWriter => _gate is null ? null : _gate.Enter;
+
+    /// <summary>The library of graphic assets (IC-D), shared by every workspace and conversion of this data folder.</summary>
+    internal PrismAssetLibrary Assets { get; }
+
+    /// <summary>Uses of assets by open drafts and running conversions, checked before an asset is removed.</summary>
+    internal PrismAssetUsage AssetUsage { get; } = new();
     internal ProfileStore<ConverterProfile>? Profiles => _profiles.Value.Store;
     internal string? ProfilesError => _profiles.Value.Error;
 

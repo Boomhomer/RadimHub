@@ -114,6 +114,12 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             PrismConversionTests.Register(Run);
         }
+        else if (args.Contains("--prism-icd"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            IcdPrismTests.Register(Run);
+        }
         else if (args.Contains("--prism-icc"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
