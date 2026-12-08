@@ -1,0 +1,326 @@
+# IC-D – Prism Graphic Assets, Overlays & Target File Size
+
+**Stav: D0 – analýza a příprava.** Pracovní větev `feature/prism-modernization`, bez merge do `main` a bez změny verzí.
+
+Etapa modernizace Prismu (Image Converter) navazující na uzavřené etapy IC-B ([PRISM_IC_B.md](PRISM_IC_B.md)) a IC-C
+([PRISM_IC_C.md](PRISM_IC_C.md)). Referenční uzavírací commit IC-C je `a78500a`, poslední změna produkčního kódu IC-C
+`6903367`. Audit: [PRISM_AUDIT.md](PRISM_AUDIT.md), roadmapa: [ROADMAP.md](ROADMAP.md).
+
+## 1. Schválené zadání (8. 12. 2026)
+
+Rozsah: **RH-026** (vodoznaky, loga, grafické štítky) s **interní knihovnou grafických podkladů** a její integrací
+s profily, zálohou a obnovou, univerzální operace **Vložit grafiku**; **RH-024** (komprese na cílovou velikost) s nižší
+prioritou. Závazná rozhodnutí Q1–Q10 z [PRISM_IC_B.md](PRISM_IC_B.md#11-schválená-rozhodnutí-q1q10), zejména **Q6**
+(interní knihovna místo cesty k souboru) a **Q8** (nejlepší výsledek s varováním, nebo nepublikovat podle profilu).
+
+### 1.1 Principy
+
+- Využít ImageProcessing, ImageEditPipeline, PrismConversionService, Profiles, Backup, Restore, Storage, TaskService a
+  společné UI komponenty. Žádný paralelní systém profilů, záloh, publikace ani správy úloh.
+- Zachovat ochranu originálů, atomickou publikaci, rezervace výstupů, kolizní politiky, neinteraktivní zpracování,
+  neměnný snapshot dávky, validaci vstupů, bezpečnostní limity a kompatibilitu Synapse. Engine nezávisí na UI Prismu;
+  správa knihovny nezávisí na otevřené obrazovce Prismu.
+
+### 1.2 Knihovna grafických podkladů (D1)
+
+- Jedna společná knihovna pro loga, vodoznaky, štítky, piktogramy a další překryvy; kategorie je jen organizační údaj.
+- Import jednoho i více souborů; formáty podle skutečných bezpečných dekodérů ImageProcessing, primárně PNG s alfou;
+  žádný nový dekodér; SVG a animace nejsou povinné. Kontrola skutečného formátu (ne přípony), rozměrů, velikosti,
+  limitů a bezpečné dekódování.
+- Uložení do spravovaného úložiště RadimNexusu podle pravidel Storage (bezpečné cesty, atomické zápisy); profil ani
+  operace nezávisí na externí cestě; originál uživatele se nemění, nepřesouvá ani nemaže; jedna kopie dat pro všechny
+  profily a kroky.
+- Metadata: interní ID (ne z názvu souboru), uživatelský název, kategorie, původní název, skutečný formát, rozměry,
+  velikost, průhlednost, datum importu, otisk obsahu. Předdefinované kategorie (Logo, Vodoznak, Štítek, Ostatní),
+  vlastní kategorie, pokud nejsou nepřiměřeně složité. Přejmenování nepoškodí odkazy.
+- Identický obsah (SHA-256) rozpoznat, nabídnout opětovné použití, nevytvářet redundantní kopii. Perceptuální
+  podobnost patří do IC-F.
+- Správa: procházení, import, náhled (šachovnice pro průhlednost; ne výsledkový náhled IC-E), přejmenování, kategorie,
+  hledání, filtr, technické informace, odstranění nepoužívaného, informace o použití.
+- Před odstraněním kontrola referencí (uložené profily, výchozí profil, pracovní konfigurace, rozpracované změny,
+  opakované kroky, probíhající dávky); používaný podklad zablokovat s důvodem; žádné tiše nefunkční profily ani
+  automatické vyřazení kroků.
+- Neměnnost obrazového obsahu pod ID (mění se jen metadata); jiná grafika = nový import.
+- Integrita: poškozené, chybějící a nečitelné podklady rozpoznat; aktivní krok s nedostupným podkladem = srozumitelná
+  chyba, žádná neúplná konverze ani výsledek bez grafiky vydaný za úspěch; kontrola před dávkou i během ní.
+
+### 1.3 Profily, záloha a přenos (D2)
+
+- Krok odkazuje na podklad stabilním interním ID, nikdy absolutní cestou; jeden podklad ve více profilech, krocích a
+  dávkách; každý krok má vlastní parametry.
+- Export profilu přenositelný na jiný počítač: nastavení, potřebná data a metadata, kontrola integrity, jednoznačné
+  propojení; každý podklad jednou; ne celá knihovna; posoudit rozšíření formátu a limity; staré exporty zůstávají
+  importovatelné.
+- Import: validace profilu i podkladů a otisků, opětovné využití identického obsahu, přemapování referencí; kolize ID
+  s jiným obsahem nikdy nepřepíše existující podklad (nová identita + přemapování); konflikt názvu bez změny odkazů;
+  konzistence i při přerušení; žádný aktivní profil s neimportovanými podklady.
+- Knihovna součástí globální zálohy (metadata, data, otisky, identita, reference); respektovat výběr komponent;
+  obnova nesmí vytvořit nefunkční reference; žádný paralelní mechanismus.
+- Obnova ve schválených režimech: čistý počítač, nahrazení, sloučení, shodné ID+obsah, shodný obsah/jiné ID, stejné
+  ID/jiný obsah, konflikt názvu, přemapování referencí, chybějící a poškozený podklad, přerušení; nepoškodit místní
+  profily mimo obnovu; zachovat plánování, validaci, konflikty, ochranné kopie, bezpečný zápis a zamykání.
+- Kompatibilita: starší zálohy obnovitelné; profily bez grafiky beze změny chování; migrace jen z technického důvodu;
+  starší sestavení neznámou grafickou operaci nesmí tiše ignorovat.
+
+### 1.4 Operace Vložit grafiku (D3)
+
+- Jeden univerzální krok pipeline pro všechny kategorie (ID instance, parametry, opakování, pořadí, zapnutí, validace,
+  profil). Výběr podkladu z knihovny (název, náhled, kategorie, rozměry, přechod do správy); žádný přímý odkaz na
+  externí soubor.
+- Umístění: společný model 9 kotev a ovládací prvek 3 × 3 z IC-C; souřadnice vůči aktuálnímu vstupu operace.
+- Velikost: původní; pevná šířka/výška v px; relativní (% šířky, výšky, kratší, delší strany obrázku); % původních
+  rozměrů podkladu. Jednoznačně určit, který rozměr grafiky se počítá; zachování poměru výchozí, žádná implicitní
+  deformace; různá rozlišení a orientace v jedné dávce.
+- Odsazení vodorovné a svislé v px a %; reference % = příslušný rozměr nebo kratší strana (stejné odsazení bez ohledu
+  na orientaci); u středu posun od středu; konzistentní dokumentovaný směr.
+- Krytí 0–100 % (výchozí 100) násobí alfu podkladu; průhledné části zůstanou průhledné; korektní alfa kompozice
+  (neprůhledný/poloprůhledný podklad, PNG s alfou, průhledný obrázek, nulové krytí, více operací).
+- Převzorkování existujícím modelem filtrů (výchozí Lanczos); bez zbytečného převzorkování.
+- Grafika mimo obrázek: výchozí odmítnutí, volitelně výslovné oříznutí; žádná neohlášená změna velikosti, kotvy ani
+  plátna.
+- Referenční scénář Black Friday (vlevo dole, šířka 30 % kratší strany, odsazení 3 % kratší strany, poměr zachován,
+  krytí 100 %, uložení do profilu) na čtverci, výšce, šířce a různých rozlišeních; bez zakódované funkce.
+- Více grafických operací; pořadí = pořadí kompozice; vložení kdekoli v pipeline.
+- Engine dostane obrazová data jednoznačným bezpečným kontraktem, bez závislosti na knihovně, UI a cestách Prismu;
+  PrismConversionService vyřeší reference před zpracováním; stabilní snapshot parametrů, identity a obsahu; žádné
+  opakované dekódování stejného podkladu pro každý obrázek; paralelismus, vlastnictví objektů, thread safety,
+  paměť, uvolňování a rušení; žádný sdílený mutovatelný obrazový objekt.
+- Mimo IC-D: text, fonty, šablony s proměnnými, AI pozadí, vektorový editor, editor kompozic, animace, rotace,
+  režimy prolnutí, efekty a stíny (budoucí návrhy).
+
+### 1.5 Komprese na cílovou velikost (D4, RH-024)
+
+- Maximální velikost (ne povinnost ji vyplnit), jednotky kB a MB s definovaným převodem, model v bajtech; běžná
+  kvalita zůstává; část pevného závěru pipeline, ne řaditelný krok.
+- Parametry: limit, minimální kvalita, volitelně maximální/počáteční kvalita, záložní zmenšení (výchozí vypnuto),
+  chování při nesplnění; vše v profilu.
+- Jen kodeky, kde to dává smysl (kandidáti JPEG, ztrátový WebP, AVIF); u bezztrátových nevytvářet falešný dojem;
+  bez přechodu na ztrátový režim a bez změny formátu; dokumentovat podporu.
+- Algoritmus: skutečná velikost zakódovaných dat, minimální kvalita, preference vyšší vyhovující kvality, pevný počet
+  pokusů, determinismus, rušení, limity; nepředpokládat monotónnost ani optimalitu binárního hledání.
+- Obrazové operace jen jednou; pokusy vždy z neznehodnoceného stavu, žádná řetězená rekomprese.
+- Záložní zmenšení: výchozí vypnuto, poměr zachován, nikdy nezvětšuje, limity, omezené pokusy, minimální rozměr
+  nebo měřítko; nad hotovým výsledkem včetně grafiky; skutečné rozměry evidovat.
+- Nesplnitelný limit: A) uložit nejlepší s varováním (výchozí), B) neuložit a položku označit za neúspěšnou; u A
+  nevydávat za splněné; u B nic nepublikovat; definovat výběr nejlepšího výsledku.
+- Diagnostika ve výsledkovém modelu dávky (limit, velikost, kvalita, rozměry, pokusy, zmenšení, splnění, varování);
+  CSV rozšířit, je-li třeba, a změnu dokumentovat; žádná samostatná historie.
+- Publikovat jen finální výsledek; ochrana originálů, rezervace, kolize, atomická publikace, validace, úklid
+  dočasných souborů, neurčitá publikace; žádný částečný soubor při chybě či zrušení.
+
+### 1.6 Uživatelské rozhraní, Synapse, kvalifikace a organizace
+
+- Správa knihovny jako samostatná pracovní část nebo panel uvnitř Prismu (přehled s náhledy, hledání, kategorie,
+  import, informace, bezpečné odstranění, použití; použitelná i pro větší počet podkladů).
+- Editor kroku „+ Vložit grafiku“ v editoru pipeline IC-C (podklad, náhled, režim a hodnota velikosti, reference,
+  kotva 3 × 3, odsazení, jednotky, krytí, doplňující volby); zachovat Použít a Zrušit.
+- RH-024 v sekci Formát; jasně oddělit běžnou kvalitu a maximální velikost; jen relevantní parametry; validace při
+  nepodporovaném formátu, nikdy tiché ignorování.
+- Stávající desktopový design RadimNexusu, společné prvky, tokeny, světlý i tmavý motiv; bez nového design systému a
+  bez redesignu (ADX následuje po Prismu). Náhled jen samotného podkladu a souhrn parametrů; výsledkový náhled je IC-E.
+- Synapse: implementace ve společném ImageProcessing, zpřístupnění jen v Prismu; Synapse nemění rozhraní, profily ani
+  výchozí chování a nepřebírá nové volby.
+- Kvalifikace podle kap. 10 zadání (knihovna, profily a zálohy, grafické operace s pixelovými testy, cílová
+  komprese, výkon, regrese); rozsah podle AGENTS.md; kompletní kvalifikace Prismu až v IC-F.
+- Dokumentace: tento dokument, PRISM_AUDIT, ROADMAP, IMAGE_PROCESSING_ARCHITECTURE, IMAGE_CONVERTER_USER_GUIDE,
+  SETTINGS_PROFILES_BACKUP; přesný stav RH-026 a RH-024.
+- Schváleno: celá etapa, dokumentace, průběžné commity a push na `feature/prism-modernization`, aktualizace
+  `artifacts/current` po dokončení. Stav předání po každém bloku. Zastavit při zásadním architektonickém konfliktu,
+  riziku pro data nebo překročení rozsahu. Neměnit verze, bez merge do `main`, bez force push. Ověřování jen na
+  izolovaných datech. Mimo rozsah: IC-E, IC-F, RH-041, ADX, InfoCenter, System Tray, Scribe, nové moduly; K-03 až K-07
+  v IC-E; žádné placeholdery. Po dokončení výstupní report (kap. 14 zadání) a zastavení kvůli review.
+
+## 2. Výchozí analýza (D0)
+
+### 2.1 Engine a pipeline
+
+- `ImageEditPipeline` (IC-B/IC-C) má uzavřenou hierarchii `ImageEditOperation` s typy `WhiteBorderTrim, Resize, Crop,
+  AutoCrop, Canvas, Border` (výčet se rozšiřuje jen na konci), validaci i vypnutých kroků (`Problems`), predikci
+  rozměrů a `Apply` nad jedním `MagickImage`. Limit 16 kroků.
+- `ImageProcessor.ConvertCore`: preflight kontejneru → čtení s kontrolou varování → `AutoOrient` → `NormalizeColors`
+  (sRGB) → pipeline → metadata → `ConfigureEncoding` → jeden zápis do `LimitedOutput` (max. 128 MiB). Kvalita je
+  jediné číslo v `ImageConversionOptions`; žádná iterace kódování.
+- Dekódování vstupu je čisté a znovupoužitelné (preflight, policy jen rastrových formátů JPEG, PNG, WebP, AVIF, TIFF,
+  BMP, GIF; animace a > 8 bitů odmítnuty). Pro podklady proto **není potřeba nový dekodér**.
+- `ImageBatchSettings` je neměnný snapshot dávky; `ImageConversionOptions`, `ImageResizeOptions` a
+  `WhiteBorderTrimOptions` podle IC-C (kap. 3.1) **nedostávají nové vlastnosti** (kontrakt záloh Synapse a jeho allowlist).
+- Výsledek položky: `ConvertedImage(Format, Width, Height, BytesWritten, Elapsed, Warnings)`; CSV export
+  (`ImageBatchCsvExporter`) má pevný seznam sloupců.
+
+### 2.2 Prism, profily, záloha a obnova
+
+- Profil Prismu: rodina `ImageConverter/conversion`, payload v2 (`ConverterProfile`: `ConverterConversion`,
+  `ConverterOperation[]`, `ConverterOutput`), striktní JSON (`UnmappedMemberHandling.Disallow`). IC-C rozšířil v2
+  kompatibilně: nová pole se zapisují jen při použití, starší sestavení je odmítne.
+- Knihovna profilů: `ProfileStore<T>` nad `DocumentFile` (otisk bajtů, zámek zapisovatele, temp + flush + move),
+  sdílená brána zápisu `ImageConverterServices` (reentrantní, napojená na `RestoreGate`). Export jednoho profilu =
+  obálka `radimhub-profile` v1 s jedním záznamem (striktní, bez možnosti přidat pole).
+- Globální záloha: jeden JSON `radimhub-backup` v1 s SHA-256 těla; komponenta Prismu `ImageConverter` payload v2
+  (pracovní koncept + rozložení + knihovna profilů), čte i v1. Limity: dokument 64 MiB, payload komponenty 32 MiB.
+- Obnova: koordinátor s žurnálem; každý cíl (`IRestoreTarget`) plánuje kandidáta jako bajty, ověřuje revizi při
+  aplikaci, vytváří ověřenou kopii originálu a umí návrat. Prism má dva cíle (`imageconverter.workspace`,
+  `imageconverter.profiles`) nad `DocumentRestoreTarget`. Žurnál drží jen revize (otisky), ne kandidáty.
+- `PrismConversionService` (IC-B B2) převádí profil na `ImageBatchSettings` a spouští dávku přes
+  `ImageBatchTaskService` bez UI. Dávka používá snapshot nastavení (`Committed`).
+
+### 2.3 Závěry pro návrh
+
+1. Binární podklady se nesmějí ukládat do JSON profilu ani do dokumentu knihovny profilů; patří do samostatného
+   spravovaného úložiště s vlastním manifestem.
+2. Záloha i export musejí nést data podkladů; stávající formát záloh je JSON s limitem 32 MiB na komponentu, proto je
+   nutný **limit velikosti knihovny** (kap. 3.2).
+3. Restore cíle jsou dokumentové; knihovna potřebuje vlastní cíl, jehož revize je otisk manifestu a jehož kandidát
+   nese manifest a chybějící data. Obsahově adresovaná neměnná data (název souboru = SHA-256) dělají zápis dat
+   idempotentním a návrat stačí provést nad manifestem.
+4. Cílová komprese patří do pevného závěru `ConvertCore` (po metadatech a nastavení kódování), ne mezi řaditelné kroky.
+
+## 3. Architektonická rozhodnutí
+
+### 3.1 Engine – podklad a operace Vložit grafiku
+
+- **`ImageAsset`** (ImageProcessing, veřejný, neměnný): vzniká jen přes `ImageAsset.Load(bytes, limits)`, který použije
+  stejný preflight, dekódování, kontrolu varování, orientaci a převod do sRGB jako konverze. Drží otisk SHA-256
+  zakódovaných bajtů, skutečný formát, rozměry, příznak skutečné průhlednosti a dekódované pixely sRGB RGBA 8 bit
+  v neměnném poli. Každá položka dávky si z nich vytvoří vlastní `MagickImage` (kopie pixelů) – žádný sdílený
+  mutovatelný nativní objekt mezi pracovníky, žádné opakované dekódování souboru.
+- **`OverlayOperation`** (typ `Overlay`, připojen na konec výčtu): `AssetId`, režim velikosti, hodnoty, reference,
+  kotva (`CropAnchor`, 9 hodnot), odsazení X/Y s jednotkou a referencí, krytí, filtr (`ResampleFilter`, výchozí
+  Lanczos), chování přesahu (`Reject` výchozí / `Clip`).
+- Pipeline nese vyřešené podklady (`ImageEditPipeline.WithAssets`); rovnost pipeline dál porovnává jen kroky.
+  Zapnutý krok bez podkladu je chyba konfigurace (`InvalidOptions`), konverze se nespustí.
+- Pevné volby (`ImageConversionOptions`, Synapse) operaci neznají; vzniká jen v pipeline.
+
+**Velikost grafiky** (zaokrouhlení vždy `AwayFromZero`, minimum 1 px, poměr stran podkladu vždy zachován):
+
+| Režim | Parametry | Výpočet |
+| --- | --- | --- |
+| Původní | – | rozměry podkladu |
+| Pixely | šířka a/nebo výška | jen šířka → výška z poměru; jen výška → šířka z poměru; obě → největší velikost uvnitř boxu |
+| Procenta obrázku | `Percent`, reference (šířka / výška / kratší / delší strana obrázku), měřený rozměr grafiky (šířka nebo výška) | měřený rozměr = `Percent` % reference, druhý z poměru |
+| Procenta podkladu | `Percent` | obě strany = `Percent` % původních |
+
+Deformace grafiky neexistuje. Filtr se uplatní jen při skutečné změně velikosti.
+
+**Odsazení:** hodnota v px, nebo v % – vodorovná z šířky (svislá z výšky) obrázku, nebo obě z kratší strany.
+Kladné odsazení u kotvy vlevo/nahoře posouvá dovnitř doprava/dolů, u kotvy vpravo/dole dovnitř doleva/nahoru,
+u středu (osa) doprava/dolů od vypočteného středu. Záporné hodnoty posouvají opačně. Střed = `(W − w) / 2` celočíselně
+(stejně jako `ImageGeometry.Offset`).
+
+**Přesah:** výchozí odmítnutí, pokud by jakákoli část grafiky ležela mimo obraz (chyba položky s vysvětlením);
+`Clip` výslovně ořízne přesahující část. Obraz ani plátno se nikdy nemění.
+
+**Kompozice:** grafika s alfou vynásobenou krytím (`opacity / 100`) se skládá operátorem *Over* (standardní alfa
+kompozice). Průhledná místa grafiky zůstávají průhledná; nulové krytí nic nezmění; obrázek s vlastní průhledností
+dostane výslednou alfu podle *Over*.
+
+### 3.2 Knihovna podkladů
+
+- Umístění: `<data Prismu>\assets\library.json` (manifest, `DocumentFile`) a `<data Prismu>\assets\blobs\<sha256>.bin`
+  (neměnná data, název = otisk obsahu). Cesty se odvozují jen z otisku; původní cesta uživatele se nikde neukládá.
+- Manifest (striktní JSON, formát `radimnexus-prism-assets` v1): ID (GUID), název (unikátní bez ohledu na velikost
+  písmen), kategorie, původní název souboru (jen název, bez cesty), formát, šířka, výška, velikost v bajtech,
+  průhlednost, čas importu (UTC), SHA-256.
+- Import: přečíst soubor (jen čtení, sdílený zámek), limit velikosti, `ImageAsset.Load` (skutečný formát, rozměry,
+  dekódování), otisk. Shodný otisk → existující podklad (bez kopie). Jinak zápis dat (temp + flush + move bez přepsání,
+  ověření otisku) a poté atomický zápis manifestu. Vše pod sdílenou bránou zápisu Prismu (blokovaná obnovou) a zámkem
+  manifestu.
+- Limity: soubor podkladu ≤ 4 MiB, rozměry ≤ 4096 × 4096 px a ≤ 16 Mpx, knihovna ≤ 200 podkladů a ≤ 16 MiB dat. Limit
+  knihovny zajišťuje, že celá knihovna v Base64 (≈ 21,4 MiB) i s profily projde limitem payloadu zálohy (32 MiB).
+- Kategorie: předdefinované Logo, Vodoznak, Štítek, Ostatní a vlastní text (1–40 znaků).
+- Odstranění: kontrola referencí v knihovně profilů (všechny profily, tedy i výchozí a naposledy použitý), v uloženém
+  pracovním nastavení, v živém konceptu otevřeného Prismu (poskytovatel registrovaný modulem) a v probíhajících dávkách
+  (registr `PrismConversionService`). Používaný podklad se neodstraní; uživatel vidí, kde je použit.
+- Integrita: data se při každém použití ověří proti otisku a dekódují; chybějící nebo poškozený podklad je hlášen
+  u podkladu i u kroku a blokuje spuštění dávky. Osiřelá data (např. po pádu mezi zápisem dat a manifestu) se smažou
+  při příštím zápisu do knihovny pod zámkem.
+
+### 3.3 Profil, snapshot dávky a kontrola referencí
+
+- Nový typ kroku profilu `overlay` s parametry `ConverterOverlay` (včetně `assetId`). Payload zůstává **v2**
+  (kompatibilní rozšíření jako v IC-C); profily bez grafiky jsou bajtově beze změny; starší sestavení neznámý typ ani
+  pole nepřečte a profil odmítne (žádné tiché vynechání kroku).
+- `PrismConversionService` před startem vyřeší všechny zapnuté grafické kroky: načte data z knihovny, ověří otisk a
+  dekóduje je jednou (`ImageAsset`). Dávka dostane pipeline s vyřešenými podklady – snapshot nezávislý na pozdějších
+  změnách knihovny i profilu. Chybějící/poškozený podklad = odmítnutí startu s důvodem. ID podkladů probíhající dávky
+  jsou registrována do jejího dokončení.
+
+### 3.4 Export a import profilu s podklady
+
+- Profil bez grafiky se exportuje beze změny ve formátu `radimhub-profile` v1 (bajtově jako dosud).
+- Profil s grafikou se exportuje jako **balíček** `radimnexus-prism-profile-package` v1: JSON s původním exportem
+  profilu a seznamem použitých podkladů (metadata + data v Base64 + SHA-256), každý podklad jednou. Velikost je
+  omezena limity knihovny.
+- Import čte oba formáty. U balíčku ověří otisky a podklady stejně jako import do knihovny, pak je sloučí: shodný
+  obsah → místní podklad (přemapování ID), nové ID → nový podklad, stejné ID s jiným obsahem → nové ID a přemapování,
+  obsazený název → jednoznačný název s pořadovým číslem. Nejdřív se zapíše knihovna podkladů, profil až po jejím
+  úspěchu; když import profilu selže, nově přidané a nepoužité podklady se odeberou. Profil tedy nikdy neodkazuje na
+  neimportovaný podklad. Totéž platí pro centrální správu profilů (dekorátor `IProfileLibrary` Prismu).
+
+### 3.5 Záloha a obnova
+
+- Payload komponenty `ImageConverter` **v3** přidá `assets` (celá knihovna: metadata + data v Base64 + otisk). v1 a v2
+  se dál obnovují (bez podkladů; knihovna zůstane beze změny). Starší sestavení payload v3 nepřečte a obnovu Prismu
+  z něj odmítne už při přípravě (stejný mechanismus jako u v2).
+- Třetí cíl obnovy `imageconverter.assets`: revize = otisk manifestu; kandidát = manifest + data podkladů, které
+  lokálně chybějí; aplikace nejdřív zapíše chybějící data (idempotentně podle otisku) a poté manifest; návrat
+  obnoví manifest z ověřené kopie (přidaná data zůstanou jako osiřelá a uklidí se).
+- Sloučení (deterministicky, stejný výpočet sdílí cíle podkladů, profilů i pracovního nastavení): stejné ID a obsah →
+  beze změny; stejný obsah pod jiným ID → místní podklad a přemapování odkazů; stejné ID s jiným obsahem → nové
+  deterministické ID a přemapování; konflikt názvu → jednoznačný název; místní podklady se nikdy nemažou.
+- Nahrazení: knihovna = podklady zálohy (spolu s profily a konceptem zálohy). Záloha bez podkladů (v1/v2) knihovnu
+  nemění.
+- Validace kandidáta profilů odmítne odkaz na podklad, který výsledná knihovna neobsahuje (žádné nefunkční reference).
+
+### 3.6 Komprese na cílovou velikost
+
+- **`ImageTargetSize`** (ImageProcessing): `MaxBytes`, `MinQuality`, `MaxQuality`, `AllowDownscale` (výchozí ne),
+  `MinScalePercent`, `Policy` (`SaveBestWithWarning` výchozí / `Fail`). Patří do `ImageBatchSettings.TargetSize` a do
+  přetížení `ConvertAsync`; `ImageConversionOptions` se nemění (Synapse).
+- Podpora: JPEG, WebP ztrátový, AVIF. PNG, TIFF, BMP, GIF a bezztrátový WebP → validační chyba (nikdy tiché ignorování).
+- Algoritmus a limity pokusů popíše blok D4 po měření; preferuje nejvyšší kvalitu, která se vejde, pokusy vždy
+  z téhož nezakódovaného obrazu, zmenšení jen nad hotovým výsledkem.
+- Výsledek položky dostane diagnostiku cílové komprese; CSV nové sloupce na konci.
+
+### 3.7 Uživatelské rozhraní
+
+- Správa knihovny jako nemodální panel uvnitř Prismu ve stejném stylu jako panel rozšířených nastavení IC-C.
+- Krok „+ Vložit grafiku“ s editorem vybrané instance; volič kotvy 3 × 3 z IC-C.
+- Cílová komprese v sekci Formát panelu rozšířených nastavení.
+- Upřesnění se zapíší do bloku D5.
+
+## 4. Implementační plán a bloky
+
+Pořadí upraveno podle technických závislostí: engine podkladu a operace předchází knihovně (knihovna používá
+`ImageAsset.Load` pro validaci importu) a profil s krokem předchází přenosu.
+
+| Blok | Obsah | Ověření |
+| --- | --- | --- |
+| D0 | Analýza, rozhodnutí, tento dokument | revize dokumentu |
+| D1 | Engine: `ImageAsset`, `OverlayOperation` (velikost, odsazení, kotvy, krytí, přesah, filtr), pipeline s podklady | pixelové testy, Black Friday, paralelismus, limity, rušení |
+| D2 | Knihovna podkladů (úložiště, import, deduplikace, metadata, integrita, odstranění s kontrolou referencí); krok `overlay` v profilu; snapshot a registr v `PrismConversionService` | cílené testy knihovny, profilu a dávky bez UI |
+| D3 | Export/import profilu s podklady; záloha v3 a cíl obnovy podkladů; kompatibilita | testy profilů, záloh a obnovy včetně konfliktů a přerušení |
+| D4 | Cílová komprese v enginu, profilu a výsledcích dávky, CSV | testy hranic, politik, zmenšení, rušení, publikace |
+| D5 | UI: správa knihovny, editor kroku, nastavení komprese | UI testy, vizuální kontrola Light/Dark, malé okno |
+| D6 | Kvalifikace, dokumentace, Release win-x64 do `artifacts/current`, report | regresní sady dotčených konzumentů |
+
+## 5. Stav předání
+
+### 5.1 Dokončeno
+
+- **D0:** studium dokumentace a kódu, analýza (kap. 2), architektonická rozhodnutí (kap. 3), plán (kap. 4).
+
+### 5.2 Rozpracováno a zbývá
+
+- D1–D6 podle kap. 4.
+
+### 5.3 Testy
+
+- D0 nemění kód; testy nespuštěny.
+
+### 5.4 Známá omezení
+
+- Zatím žádná implementace.
+
+### 5.5 Doporučený další krok
+
+- D1 – engine podkladu a operace Vložit grafiku.
