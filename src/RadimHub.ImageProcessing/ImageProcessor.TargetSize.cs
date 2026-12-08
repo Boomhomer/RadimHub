@@ -5,9 +5,10 @@ namespace RadimHub.ImageProcessing;
 
 public sealed partial class ImageProcessor
 {
-    private sealed record TargetAttempt(byte[] Bytes, int Quality, int Width, int Height, double Scale)
+    /// <summary>One encoding. <see cref="Bytes"/> is null when it exceeded the output limit of the engine and was discarded.</summary>
+    private sealed record TargetAttempt(byte[]? Bytes, long Size, int Quality, int Width, int Height, double Scale)
     {
-        internal long Size => Bytes.LongLength;
+        internal bool OverLimit => Bytes is null;
     }
 
     /// <summary>Test hook: called with the quality and scale of every encoding attempt.</summary>
@@ -44,15 +45,21 @@ public sealed partial class ImageProcessor
             }
             ImageTransforms.ConfigureEncoding(copy, options with { Quality = quality });
             using var buffer = new MemoryStream();
+            bool overLimit = false;
             using (var limitedBuffer = new LimitedOutput(buffer, _limits.MaxOutputBytes, token))
             {
+                // Only the size limit of this attempt is a result (too large); a codec, I/O or other failure and a
+                // cancellation still end the conversion. The global limit is never exceeded: the buffer refuses the bytes.
                 try { copy.Write(limitedBuffer, NativeFormat(options.Format)); }
+                catch (Exception) when (limitedBuffer.Failure is { Code: ImageErrorCode.ResourceLimit } && !token.IsCancellationRequested)
+                { overLimit = true; }
                 catch (MagickException) when (limitedBuffer.Failure is not null)
                 { throw new ProcessingFailure(limitedBuffer.Failure.Code, limitedBuffer.Failure.Message, limitedBuffer.Failure.Detail); }
-                if (limitedBuffer.Failure is { } failed) throw new ProcessingFailure(failed.Code, failed.Message, failed.Detail);
+                if (!overLimit && limitedBuffer.Failure is { } failed) throw new ProcessingFailure(failed.Code, failed.Message, failed.Detail);
             }
             token.ThrowIfCancellationRequested();
-            var result = new TargetAttempt(buffer.ToArray(), quality, w, h, scale);
+            if (overLimit) return new TargetAttempt(null, _limits.MaxOutputBytes + 1, quality, w, h, scale);
+            var result = new TargetAttempt(buffer.ToArray(), buffer.Length, quality, w, h, scale);
             // The smallest result so far; on equal size the earlier (higher quality or larger scale) one stays.
             if (smallest is null || result.Size < smallest.Size) smallest = result;
             return result;
@@ -60,17 +67,27 @@ public sealed partial class ImageProcessor
 
         bool Fits(TargetAttempt? attempt) => attempt is not null && attempt.Size <= target.MaxBytes;
 
-        // The highest fitting quality at one scale: start quality, then the minimum, then halving the interval between them.
-        // Every result is compared on its own; nothing assumes that the size falls monotonically with the quality.
+        // A high fitting quality at one scale: start quality, then the minimum, then halving the interval between them.
+        // Every saved result is a measured encoding that fits; the halving itself assumes that the size grows with the
+        // quality, so with a non-monotonic encoder it may stop below the highest fitting quality (see ImageTargetSize).
         (TargetAttempt? Best, TargetAttempt? AtMinimum) Search(double scale)
         {
             int high = target.StartQuality(options), low = target.MinQuality;
             var first = Attempt(high, scale);
             if (first is null || Fits(first) || high == low) return (Fits(first) ? first : null, first);
             var minimum = Attempt(low, scale);
-            if (!Fits(minimum)) return (null, minimum);
-            var best = minimum!;
-            int lo = low + 1, hi = high - 1;
+            if (minimum is null) return (null, null);
+            TargetAttempt? best = Fits(minimum) ? minimum : null;
+            // The minimum is only slightly too large: a non-monotonic encoder can make a quality just above it smaller.
+            if (best is null && !minimum.OverLimit && minimum.Size <= target.MaxBytes * (1 + ImageTargetSize.SupplementBand))
+                foreach (int quality in ImageTargetSize.Supplement(low, high))
+                {
+                    var attempt = Attempt(quality, scale);
+                    if (attempt is null) break;
+                    if (Fits(attempt)) { best = attempt; break; }
+                }
+            if (best is null) return (null, minimum);
+            int lo = best.Quality + 1, hi = high - 1;
             while (lo <= hi)
             {
                 int mid = lo + (hi - lo + 1) / 2;
@@ -83,6 +100,7 @@ public sealed partial class ImageProcessor
         }
 
         var (chosen, reference) = Search(1);
+        // Without a measured size the downscale estimate has nothing to start from.
         if (chosen is null && target.AllowDownscale && reference is not null)
         {
             double scale = 1, minimum = target.MinScalePercent / 100.0;
@@ -100,7 +118,9 @@ public sealed partial class ImageProcessor
         }
 
         bool met = chosen is not null;
-        var saved = chosen ?? smallest ?? throw new ProcessingFailure(ImageErrorCode.InvalidOptions, "Cílovou kompresi nelze provést.");
+        // Every attempt exceeded the output limit of the engine: there is nothing that could be saved under either policy.
+        var saved = chosen ?? smallest ?? throw new ProcessingFailure(ImageErrorCode.ResourceLimit,
+            $"Cílovou velikost nelze dosáhnout: každý z {attempts} pokusů překročil velikostní limit výstupu {_limits.MaxOutputBytes.ToString("N0", CultureInfo.GetCultureInfo("cs-CZ"))} B. Soubor nebyl uložen.");
         var report = new ImageTargetSizeReport(target.MaxBytes, saved.Size, saved.Quality, saved.Width, saved.Height, attempts, saved.Scale, met);
         var culture = CultureInfo.GetCultureInfo("cs-CZ");
         string Size(long bytes) => bytes.ToString("N0", culture) + " B";
@@ -113,7 +133,7 @@ public sealed partial class ImageProcessor
         }
         if (saved.Scale < 1)
             warnings.Add($"Kvůli cílové velikosti byl obrázek zmenšen z {width} × {height} px na {saved.Width} × {saved.Height} px.");
-        output.Write(saved.Bytes);
+        output.Write(saved.Bytes!);
         return report;
     }
 }

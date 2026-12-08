@@ -15,8 +15,13 @@ public enum TargetSizePolicy
 /// quality changes the size: JPEG, lossy WebP and AVIF. The format and the lossless mode are never changed.
 /// <para>
 /// The search first encodes at the start quality (<see cref="MaxQuality"/>, or the quality of the conversion). When that is
-/// too large it checks <see cref="MinQuality"/> and then halves the interval between them, keeping the highest quality that
-/// fits; it records every attempt, so it does not rely on the size falling monotonically with quality. With
+/// too large it checks <see cref="MinQuality"/> and then halves the interval between them. Every saved result is a real
+/// measured encoding that fits, but the halving assumes that the size grows with the quality: where an encoder is not
+/// monotonic, a fitting quality between two tried ones can be missed, so the result is a high fitting quality, not always
+/// the highest. Measured (IC-D7): JPEG of photos is monotonic; lossy WebP and AVIF show inversions of at most about 3 %.
+/// When even the minimum quality is too large by at most <see cref="SupplementBand"/>, a few qualities just above it are
+/// tried as well (<see cref="Supplement"/>), because a non-monotonic encoder can make one of them smaller. An attempt
+/// larger than the output limit of the engine only counts as too large; it never ends the search. With
 /// <see cref="AllowDownscale"/> and nothing fitting at full size, the finished image is reduced in steps estimated from the
 /// measured sizes (aspect ratio kept, never enlarged, never below <see cref="MinScalePercent"/>) and searched again. The
 /// number of attempts is bounded by <see cref="MaxAttempts"/>; the same input and settings always give the same result.
@@ -50,6 +55,16 @@ public sealed record ImageTargetSize
     };
 
     internal int StartQuality(ImageConversionOptions options) => MaxQuality ?? options.Quality;
+
+    /// <summary>
+    /// How much larger than the limit the minimum quality may be for the supplementary qualities to be tried. Above the
+    /// largest measured inversion of the supported encoders (about 3 %), so a fitting higher quality is not expected beyond it.
+    /// </summary>
+    internal const double SupplementBand = 0.05;
+
+    /// <summary>The supplementary qualities after a too large minimum, in the order tried: just above it and a quarter of the interval.</summary>
+    internal static IEnumerable<int> Supplement(int min, int start) =>
+        new[] { min + 1, min + 2, min + (start - min) / 4 }.Where(q => q > min && q < start).Distinct();
 
     internal void Validate(ImageConversionOptions options, ImageProcessingLimits limits)
     {

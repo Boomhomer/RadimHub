@@ -21,7 +21,9 @@ internal static class Program
         if (args.Contains("--icb-import-bench")) await ImportBenchmark.Run(Test);
         else if (args.Contains("--icb-pipeline")) await IcbPipelineTests.Run(Test);
         else if (args.Contains("--icc")) { await IccGeometryTests.Run(Test); await IccOperationTests.Run(Test); await IccReviewTests.Run(Test); }
-        else if (args.Contains("--icd")) { await IcdOverlayTests.Run(Test); await IcdTargetSizeTests.Run(Test); }
+        else if (args.Contains("--icd-target-measure")) await IcdTargetMeasure.Run(Test);
+        else if (args.Contains("--icd7")) await IcdReviewTests.Run(Test);
+        else if (args.Contains("--icd")) { await IcdOverlayTests.Run(Test); await IcdTargetSizeTests.Run(Test); await IcdReviewTests.Run(Test); }
         else if (args.Contains("--icb")) await IcbTests.Run(Test);
         else if (args.Contains("--csv-safety")) await CsvSafetyTests.Run(Test);
         else if (args.Contains("--e1")) await E1Tests.Run(Test);
@@ -77,7 +79,7 @@ internal static class Program
         });
         await BatchTests.Run(Test);
         }
-        string resultsDirectory = args.Contains("--icd") ? "TestResults/image-batch-icd" : args.Contains("--icc") ? "TestResults/image-batch-icc" : args.Contains("--icb-import-bench") ? "TestResults/image-batch-icb-import" : args.Contains("--icb-pipeline") ? "TestResults/image-batch-icb-pipeline" : args.Contains("--icb") ? "TestResults/image-batch-icb" : args.Contains("--csv-safety") ? "TestResults/image-converter-e1a" : args.Contains("--e1") || args.Contains("--e1-symlinks") ? "TestResults/image-converter-e1" : args.Contains("--d2d") ? "TestResults/image-batch-d2d" : args.Contains("--d2") ? "TestResults/image-batch-d2" : args.Contains("--c4") ? "TestResults/image-batch-c4" : "TestResults/image-batch";
+        string resultsDirectory = args.Contains("--icd-target-measure") ? "TestResults/image-batch-icd-measure" : args.Contains("--icd7") ? "TestResults/image-batch-icd7" : args.Contains("--icd") ? "TestResults/image-batch-icd" : args.Contains("--icc") ? "TestResults/image-batch-icc" : args.Contains("--icb-import-bench") ? "TestResults/image-batch-icb-import" : args.Contains("--icb-pipeline") ? "TestResults/image-batch-icb-pipeline" : args.Contains("--icb") ? "TestResults/image-batch-icb" : args.Contains("--csv-safety") ? "TestResults/image-converter-e1a" : args.Contains("--e1") || args.Contains("--e1-symlinks") ? "TestResults/image-converter-e1" : args.Contains("--d2d") ? "TestResults/image-batch-d2d" : args.Contains("--d2") ? "TestResults/image-batch-d2" : args.Contains("--c4") ? "TestResults/image-batch-c4" : "TestResults/image-batch";
         Directory.CreateDirectory(resultsDirectory);
         string report = Path.GetFullPath(resultsDirectory + "/" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".json");
         await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new { atUtc = DateTime.UtcNow, runtime = Environment.Version.ToString(),
