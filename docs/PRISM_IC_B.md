@@ -497,14 +497,15 @@ B5 verze nemění (zadání). Doplňuje do ImageProcessing pravidlo rezervací u
 
 ### 6.7 Sestavení a další krok
 
-- `artifacts/current`: Release win-x64, framework-dependent, ze zdrojů commitu `ce17136` (B3; po něm se měnila jen
+- `artifacts/current`: Release win-x64, framework-dependent, ze zdrojů commitu `2862e7d` (B5; po něm se měnila jen
   dokumentace). Příkaz: `dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false
   --artifacts-path artifacts/icb/build -p:RestoreLockedMode=true -p:DebugSymbols=false -p:DebugType=None
   -p:CopyOutputSymbolsToPublishDirectory=false -o artifacts/icb/publish`, poté zkopírováno do `artifacts/current`.
   Build bez chyb a varování, lock soubory beze změny; 235 souborů, stejná sada jako předchozí sestavení; SHA-256 všech
-  souborů v `artifacts/current` shodné s výstupem publikace; `ProductVersion` sestavení nese `+ce171364…`
-  (Shell 0.6.0, Prism 0.6.0, ImageProcessing 0.1.1, Profiles 1.0.0, Backup 1.1.0).
+  souborů v `artifacts/current` shodné s výstupem publikace; `ProductVersion` nese `+2862e7d2…` (Shell 0.6.0,
+  Prism 0.6.0, ImageProcessing 0.1.1, Profiles 1.0.0, Backup 1.1.0 – verze beze změny podle zadání).
 - Sestavení se po publikaci nespouštělo: první start převede data Prismu uživatele na v2 (kap. 5, kopie v
   `migration\`). Ruční ověření v aplikaci zůstává na uživateli / review.
 - Na jiném počítači je potřeba nové sestavení (Git `artifacts/` nepřenáší).
-- Doporučený další krok: nezávislé review IC-B; poté rozhodnutí o merge do `main` a o vydání verzí (6.6).
+- Doporučený další krok: review oprav B5 a uzavření IC-B; poté rozhodnutí o merge do `main` a o vydání verzí (6.6).
+  IC-C se nezahajuje.
