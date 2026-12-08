@@ -58,6 +58,36 @@ Tovární motivy, automatické obarvování hlavních větví a odvozené styly 
 
 Nekonečné plátno (logický souřadnicový prostor), plynulý posun, zoom k bodu kurzoru, přizpůsobení celé mapy nebo výběru, minimapa. Sbalitelné panely knihovny a vlastností; maximum prostoru pro mapu. Kontextové akce a stručný toolbar podle stávajících design guidelines. Text editovat přímo na uzlu. Klávesové zkratky pro vytvoření podtématu/sourozence, navigaci, editaci, výběr, odstranění a Undo/Redo (konkrétní mapování navrhnout). Drag/drop uzlu nebo celé větve, jasný náhled cíle, zákaz přesunu do vlastního podstromu; multi-select, sbalení/rozbalení větví. Undo/Redo pro změny obsahu, struktury, stylu a geometrie; hromadná akce jako jedna historie. Textová osnova je alternativní pohled na stejný model, nikoli druhý dokument. Vyhledávání textu a poznámek, navigace k výsledku. Autosave s bezpečným publikováním a viditelným stavem; ztrátě rozpracovaných změn zabránit při zavření, obnově či chybě ukládání.
 
+### 5.1 Rozložení editoru (schváleno 8. 12. 2026)
+
+Ergonomie Xmind je hlavní inspirací také pro layout editoru, nikoli pouze pro struktury map. Mastermind má působit jako profesionální desktopový grafický editor s vlastní vizuální identitou RadimNexusu, ne jako formulář s náhledem. Dominantní pracovní plochou je nekonečné plátno.
+
+| Oblast | Schválený účel |
+|---|---|
+| Horní lišta | Nová mapa, otevření, uložení, Undo/Redo, tvorba témat a podtémat, vztahy, souhrny a formátování; kompaktní příkazy a seskupení podle workflow. |
+| Střed | Nekonečné plátno s přímou editací uzlů, výběrem a manipulací. |
+| Levý panel | Volitelná knihovna map a textová osnova; osnova pracuje nad týmž modelem jako plátno. |
+| Pravý panel | Kontextový inspektor vlastností vybraného prvku; podrobnosti níže. |
+| Dolní záložky | Jednotlivé pojmenované listy aktuálního dokumentu, nikoli další záložky modulů Shellu. |
+| Dolní ovládání plátna | Zoom, minimapa, přizpůsobení celé mapy nebo výběru. |
+| Plovoucí kontextová lišta | Rychlé akce přímo u vybraného uzlu. |
+
+Oba boční panely jsou sbalitelné a šířkově nastavitelné. Soustředěný režim skryje nepotřebné ovládací prvky a maximalizuje plátno; nejde o prezentační režim ani nový Shell. Zachovat společné ovládací prvky, motivy a design guidelines RadimNexusu. Konkrétní ikony, rozměry, zkratky a chování v úzkém okně budou upřesněny při návrhu a vizuální kvalifikaci.
+
+### 5.2 Kontextový inspektor vlastností
+
+Obsah pravého panelu se přizpůsobuje výběru, bez nutnosti přecházet do samostatného dialogu pro každou vlastnost.
+
+| Výběr | Vlastnosti |
+|---|---|
+| Plátno / mapa | Motiv, struktura mapy, pozadí, rozestupy. |
+| Uzel | Tvar, typografie, výplň, ohraničení a rozměry. |
+| Větev / podstrom | Struktura, směr větvení, dědění stylu. |
+| Spojnice / vztah | Průběh, barva, tloušťka, kotvy, šipky. |
+| Více uzlů | Hromadné formátování, smíšené hodnoty a změna pouze vybrané vlastnosti podle § 4.1. |
+
+Přesné uspořádání skupin a dostupnost jednotlivých akcí se odvodí od schváleného modelu a grafických vlastností v § 2–4. Schválení layoutu není schválením konkrétního rendereru ani zahájením implementace.
+
 ## 6. Knihovna, přenos a export
 
 Knihovna lokálních map, skupiny, oblíbené, vyhledávání, šablony. Samostatný editovatelný soubor je schválený požadavek: musí zachovat úplný obsah, hierarchie, pozice, styly, motivy, poznámky, listy, obrázky i přílohy. Nesmí vyžadovat původní knihovnu nebo absolutní cestu k vloženému obrázku. Přípona a kontejner nejsou rozhodnuté; zvolit verzovaný a dokumentovaný formát, bezpečné čtení a migraci. RHA není předpokladem.
@@ -95,4 +125,6 @@ Pořadí a hranice bloků jsou návrh; základ bezpečného ukládání, identit
 
 ## 9. Stav rozhodnutí
 
-Schváleno: inspirace Xmind, bohaté grafické úpravy včetně fontů, různé hierarchie a způsoby napojování, vlastní samostatné editovatelné soubory/export, odložení kompatibility .xmind. Předchozí produktový návrh obsahuje více listů, motivy, šablony, vztahy, souhrny, ohraničení, knihovnu, grafické exporty a další prvky popsané výše; konkrétní parametry, OPML, import Markdownu, renderer, souborová přípona a rozdělení bloků jsou k potvrzení při návrhu. Bez nového RH-ID. Detailní specifikace má být v Gitu později jako docs/MASTERMIND_RH065.md; současný soubor je pracovní kopie mimo Git.
+Schváleno: inspirace Xmind, bohaté grafické úpravy včetně fontů, různé hierarchie a způsoby napojování, vlastní samostatné editovatelné soubory/export, odložení kompatibility .xmind. Předchozí produktový návrh obsahuje více listů, motivy, šablony, vztahy, souhrny, ohraničení, knihovnu, grafické exporty a další prvky popsané výše; konkrétní parametry, OPML, import Markdownu, renderer, souborová přípona a rozdělení bloků jsou k potvrzení při návrhu. Bez nového RH-ID. Detailní specifikace je uložena v Gitu jako docs/MASTERMIND_RH065.md.
+
+Doplněno 8. 12. 2026: schváleno rozložení editoru inspirované Xmind, dominantní plátno, nastavitelné sbalitelné boční panely, kontextový inspektor, dolní záložky listů a ovládání plátna, plovoucí kontextové akce a soustředěný režim (§ 5.1–5.2). Bez změny priority, RH-ID a bez souhlasu se zahájením implementace.
