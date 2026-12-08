@@ -1,7 +1,7 @@
 # RadimHub – roadmapa 2.0
 
 Revize 7. 12. 2026 (uzavření RH-066, zařazení ADX, System Tray Integration a rozšíření RH-041). Referenční stav `main` je sloučení RH-066 ze 7. 12. 2026.
-Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Přidělená ID končí RH-072; RH-070 zůstává volné a je dalším volným ID, pak RH-073.
+Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Přidělená ID končí RH-077; RH-070 a RH-073 až RH-076 jsou přidělena kandidátům Prismu na pracovní větvi feature/prism-modernization a nejsou volná. Další volné ID je RH-078.
 
 ## Aktuální základ v `main`
 
@@ -148,8 +148,9 @@ Nevytvářet druhého správce obrázků. G6.2 již poskytuje náhledy, omezenou
 | RH-059 | Přesun a duplikace poznámky přes místní nabídku | Plán, K-B |
 | RH-060 | Vrácení poslední úpravy poznámky; zachovat ochranu pozdějších změn jako u vrácení smazání | Plán, K-B |
 | RH-062 | Přetažení poznámky myší a našeptávání textů | Odloženo (riziko pro rychlý zápis a přístupnost) |
+| RH-077 | Calendar: Split Week/Day Workspace — týdenní přehled vlevo, detail dne s hodinovou osou vpravo, časované události a délka trvání; viz samostatná sekce | Návrh, priorita a etapa neurčeny |
 
-Žádný z požadavků nemění schéma `calendar.json`, kontrakt modulů ani Shell kromě běžného sestavení a posouzení verze při vydání. Živý obsah karty Kalendáře na domovské obrazovce je RH-061 v Shellu. Podrobné zadání K-A a jeho stav je v [KALENDAR_KA.md](KALENDAR_KA.md).
+Uvedené požadavky RH-054 až RH-062 nemění schéma `calendar.json`, kontrakt modulů ani Shell kromě běžného sestavení a posouzení verze při vydání. Živý obsah karty Kalendáře na domovské obrazovce je RH-061 v Shellu. Podrobné zadání K-A a jeho stav je v [KALENDAR_KA.md](KALENDAR_KA.md).
 
 ### Archive Tool a budoucí integrace
 | ID | Požadavek | Stav |
@@ -160,6 +161,47 @@ Nevytvářet druhého správce obrázků. G6.2 již poskytuje náhledy, omezenou
 
 RH-048: vytváření a rozbalování otevřených formátů ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, GZIP; RAR pouze čtení/rozbalování. Seznam je cílový, nikoli ověřená schopnost jedné knihovny. AT-A ověří engine, licence a portable distribuci; AT-B komprese, rozbalování, integrita a bezpečnost; AT-C UI, prohlížení obsahu, dávky, úroveň komprese, drag/drop, samostatné profily a kvalifikace. Chránit před únikem cest, odkazy, dekompresními bombami, kolizemi a nedostatkem místa. Šifrování, editace a vícedílné archivy nejsou podmínkou Lite.
 RH-049: vlastní verzovaný kontejner s existujícími algoritmy (Zstandard/LZMA2), adaptivní kompresí, prověřeným šifrováním, obnovou poškozených dat a samostatnou čtečkou. Neznámý formát není šifrování. Bez závazku realizace.
+
+## RH-077 – Calendar: Split Week/Day Workspace
+
+**Návrh 8. 12. 2026.** Rozšíření existujícího Calendaru (technické ID Kalendar), nikoli nový modul. Priorita a pořadí realizace zatím neurčeny; bez schválení implementace. Motivace: na široké pracovní ploše současného týdenního seznamu zůstává významná část nevyužita. Uživatel chce vedle jednotlivých dní týdne zobrazit hodinový rozpis vybraného dne a zadávat délku události. Zachovat rychlost zápisu běžných poznámek a charakter osobního kalendáře.
+
+### Rozdělená pracovní plocha
+
+- Vlevo týdenní seznam pondělí–neděle, vpravo detail vybraného dne. Výchozí návrh poměru šířek 35:65, nastavitelný oddělovač, přiměřené minimální šířky a zapamatování preference. Na úzkém okně adaptivní přepnutí nebo sbalení panelu; konkrétní chování ověřit v kontextu ADX.
+- Levý panel zachová datum, den, jmeniny, svátky, mosty, zvýraznění dneška a přehled poznámek/událostí. Časované položky mohou mít stručný čas a barevnou značku druhu. U mnoha položek kompaktní souhrn, nikoli neomezené roztahování týdne.
+- Kliknutí či klávesový výběr dne okamžitě aktualizuje pravý panel bez otevření dialogu. Dnešek a vybraný den vizuálně odlišit. Zachovat navigaci týdnem, Dnes, malý měsíc, hledání, kopírování týdne a existující rychlý zápis. Při navigaci z výsledku hledání otevřít správný den a zaměřit položku.
+- Pravý panel: záhlaví vybraného dne, oddělená oblast celodenních/časově neurčených poznámek a svislá časová osa 00:00–24:00. Viditelný rozsah lze posouvat; výchozí pozice kolem běžných denních hodin, u dneška možnost posunu k aktuálnímu času. Neomezovat zadání pouze na pracovní dobu.
+- Časové bloky umístit podle začátku a délky, nikoli podle pořadí zápisu. Hodinové značky, jemné dělení (např. 15/30 minut), čitelný název, čas od–do, druh/barva, detail delšího textu. Krátké události zobrazit čitelně i při malé výšce bloku, bez klamného prodloužení skutečného intervalu. Překrývající se události zobrazit vedle sebe nebo jinak jednoznačně; překryv je informativní, nikoli automatická chyba. U dneška čára aktuálního času; aktualizace pouze při viditelném relevantním pohledu.
+- Zachovat světlý/tmavý motiv, společné ovládací prvky, ovládání klávesnicí, DPI a střídmou desktopovou estetiku. Artwork nesmí překrývat pracovní obsah.
+
+### Zadávání a úprava událostí
+
+- Zachovat existující rychlou poznámku bez povinného zadávání času. Uživatel zvolí časovanou událost nebo celodenní/časově neurčený zápis; původní poznámky nesmějí získat vymyšlené časy.
+- Pro časovanou událost název/text, datum, začátek a konec nebo začátek a délka. Například 09:00 + 90 min = 10:30. Změna konce přepočte délku; změna délky přepočte konec. Jednoznačně řešit změnu začátku (návrh: zachovat délku). Povolit minutovou přesnost, rychlé volby délky např. 15/30/60/90 min jako ergonomický návrh.
+- Volitelný detail/poznámka a existující druhy zápisů včetně automatického rozpoznávání, pokud nezasahuje do explicitní volby uživatele. Vytvoření z volného místa časové osy (např. dvojklik) s předvyplněným dnem a časem; také běžné tlačítko/příkaz. Editace a odstranění z obou panelů nad stejným záznamem. Zachovat dosavadní ochranu rozepsaného textu a vrácení smazání.
+- Validovat neprázdný text dle existujících pravidel, platný čas, kladnou délku a konec po začátku. Události přes půlnoc a více dní vyžadují výslovný návrh; pro první rozsah je lze odmítnout s jasným vysvětlením, nikoli tiše zkrátit. Stávající vícedenní poznámky musí zůstat plně podporovány. Upřesnit lokální čas, letní/zimní čas, hranici 24:00 a chování při změně časového pásma.
+
+### Data, kompatibilita a společné služby
+
+- Před implementací audit aktuálního CalendarNote, CalendarDocument, CalendarStore, CalendarBook, CalendarQueries, CalendarTransfer a editoru; nevycházet pouze z historického popisu schématu. Jeden autoritativní model, nikoli nezávislé evidence týdne a časové osy. Rozšíření o volitelné časové údaje nebo jiný kompatibilní model navrhnout podle výsledku auditu. Konec a délka nesmějí vytvářet dvě nezávislé rozporné hodnoty.
+- Zachovat ID, pořadí, texty, druhy a rozsahy dat existujících poznámek. Pokud bude nutná migrace calendar.json, verzovat schéma, vytvořit ochrannou kopii, validovat před publikací a zdokumentovat návrat ke starší verzi; neumožnit tiché odstranění časových údajů starším sestavením. Zachovat ochranu před externí změnou a atomický zápis.
+- RH-050: časové údaje i nastavení rozložení správně zahrnout do příslušných zálohovacích kontraktů, podporovat existující zálohy, Merge/Replace a řešení konfliktů bez ztráty dat. CalendarQueries a CalendarTransfer přizpůsobit tak, aby dosavadní konzumenti (Domů, budoucí živé karty a InfoCenter) fungovali bez inicializace UI a bez duplicit.
+- Hledání, přehled nejbližších položek a kopírování týdne zachovají dosavadní funkci; časované záznamy doplní časy, podle potřeby řazení chronologicky. RH-059/060 zohlednit při návrhu přesunu, duplikace a vrácení úpravy, nikoli automaticky označit za dokončené.
+
+### Předběžné bloky a ověření
+
+| Blok (pracovní označení) | Rozsah |
+| --- | --- |
+| CAL-S0 | Audit modelu, kompatibility, editoru a layoutu; rozhodnutí o migraci a časové sémantice |
+| CAL-S1 | Časované události, validace, výpočet délky, bezpečné ukládání a zálohovací kompatibilita |
+| CAL-S2 | Rozdělený týden/den, výběr, časová osa, překryvy a aktuální čas |
+| CAL-S3 | Integrace rychlého zápisu, editace, hledání, navigace, přehledů a kopírování |
+| CAL-S4 | Kvalifikace, výkon, DPI, oba motivy, dokumentace a vydání po schválení |
+
+Ověřit zejména načtení původních dat, vícedenní poznámky, souběžné události, krátké intervaly, přelomy týdne/roku, změnu dne a času, přepočty délky, hranice dne, editaci a zrušení, bezpečné uložení a obnovu, externí změnu, velký počet poznámek a použitelnost v minimálním i širokém okně. Rozsah testů podle AGENTS.md. Změřit dopad proti dosavadním výkonovým scénářům Calendaru; konkrétní limity a odhad náročnosti stanoví audit.
+
+**Mimo povinný rozsah první realizace:** opakované události, přetahování a změna délky časových bloků myší (navazuje na odložené RH-062), vícedenní časované události, externí synchronizace, pozvánky, upozornění a plnohodnotný projektový plánovač. Případná rozšíření schválit samostatně. Tento návrh nemění aktuální pořadí Prism → ADX → System Tray → Scribe.
 
 ## RH-050 – Settings, Profiles & Backup
 
