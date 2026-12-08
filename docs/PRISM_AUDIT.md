@@ -606,3 +606,10 @@ Stav po implementaci IC-D před nezávislým review (podrobnosti [PRISM_IC_D.md]
 | RH-026 | Implementováno pro rastrovou grafiku: interní knihovna podkladů Prismu (spravované kopie adresované SHA-256, stabilní ID, kategorie, náhled, deduplikace, limity, kontrola použití před odstraněním), krok pipeline „Vložit grafiku“ (velikost se zachovaným poměrem, 9 kotev, odsazení px/%, krytí, filtr, přesah odmítnout/oříznout), balíček profilu s podklady, záloha Prismu v3 s knihovnou a třetí cíl obnovy. Text, fonty, rotace a režimy prolnutí mimo rozsah |
 | RH-024 | Implementováno: cílová velikost v pevném závěru (JPEG, ztrátový WebP, AVIF), hledání nejvyšší vyhovující kvality s omezeným počtem pokusů, volitelné zmenšení, politika uložit nejmenší s varováním / neukládat, diagnostika ve výsledku a v CSV, profil a UI |
 
+Nezávislé review IC-D (opravy IC-D7, 8. 12. 2026, [PRISM_IC_D.md](PRISM_IC_D.md) kap. 6): potvrzeno a opraveno –
+integrita kopií podkladů při obnově, opakovaném importu a importu balíčku (oprava ze zdravé kopie bez změny identity,
+změna mezi náhledem a provedením), souhrnný limit dekódovaných podkladů 32 Mpx na konverzi, pokus cílové komprese nad
+limitem výstupu, doplňkové kvality při nemonotónním kodeku (měřeno), náhledy všech formátů knihovny přes engine,
+import obyčejného profilu s chybějícími podklady. Vyvráceno: export profilu a záloha poškozenou kopii nepřenesou
+(odmítnou ji). Zbývá: cílová komprese u WebP/AVIF nemusí najít nejvyšší vyhovující kvalitu (zdokumentováno).
+

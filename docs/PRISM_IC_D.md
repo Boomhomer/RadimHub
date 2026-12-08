@@ -1,6 +1,6 @@
 # IC-D – Prism Graphic Assets, Overlays & Target File Size
 
-**Stav: D0–D6 implementováno, nezávislé review provedeno, opravy nálezů review v IC-D7 (kap. 6).** Pracovní větev `feature/prism-modernization`, bez merge do `main` a bez změny verzí.
+**Stav: D0–D6 implementováno, nezávislé review provedeno, nálezy review opraveny v IC-D7 (kap. 6); čeká na uzavření.** Pracovní větev `feature/prism-modernization`, bez merge do `main` a bez změny verzí.
 
 Etapa modernizace Prismu (Image Converter) navazující na uzavřené etapy IC-B ([PRISM_IC_B.md](PRISM_IC_B.md)) a IC-C
 ([PRISM_IC_C.md](PRISM_IC_C.md)). Referenční uzavírací commit IC-C je `a78500a`, poslední změna produkčního kódu IC-C
@@ -273,6 +273,12 @@ dostane výslednou alfu podle *Over*.
 - Integrita: data se při každém použití ověří proti otisku a dekódují; chybějící nebo poškozený podklad je hlášen
   u podkladu i u kroku a blokuje spuštění dávky. Osiřelá data (např. po pádu mezi zápisem dat a manifestu) se smažou
   při příštím zápisu do knihovny pod zámkem.
+- Identita a fyzická kopie (IC-D7, review P2-01): identitou obsahu je otisk v manifestu; zda je kopie
+  `blobs\<sha256>.bin` dostupná a neporušená (existuje, není odkaz, má evidovanou velikost a otisk), ověřuje zvlášť
+  `PrismAssetLibrary.IsIntact`. `WriteBlob` neporušenou kopii ponechá, chybějící, poškozenou nebo nečitelnou nahradí
+  atomicky ověřeným obsahem téhož otisku (identita se nemění); nelze-li soubor nahradit, selže s vysvětlením.
+  Opakovaný import stejného obsahu i import balíčku profilu tak poškozenou kopii opraví bez změny ID a manifestu.
+- Souhrn dekódovaných podkladů jedné konverze ≤ 32 Mpx (IC-D7, review P2-02, kap. 6.2).
 
 ### 3.3 Profil, snapshot dávky a kontrola referencí
 
@@ -301,15 +307,20 @@ dostane výslednou alfu podle *Over*.
 - Payload komponenty `ImageConverter` **v3** přidá `assets` (celá knihovna: metadata + data v Base64 + otisk). v1 a v2
   se dál obnovují (bez podkladů; knihovna zůstane beze změny). Starší sestavení payload v3 nepřečte a obnovu Prismu
   z něj odmítne už při přípravě (stejný mechanismus jako u v2).
-- Třetí cíl obnovy `imageconverter.assets`: revize = otisk manifestu; kandidát = manifest + data podkladů, které
-  lokálně chybějí; aplikace nejdřív zapíše chybějící data (idempotentně podle otisku) a poté manifest; návrat
-  obnoví manifest z ověřené kopie (přidaná data zůstanou jako osiřelá a uklidí se).
+- Třetí cíl obnovy `imageconverter.assets`: revize = otisk manifestu; kandidát = manifest + data všech podkladů, které
+  výsledná knihovna přebírá ze zálohy (IC-D7: i těch, které místní manifest už eviduje); aplikace nejdřív zapíše data
+  (neporušená místní kopie zůstane, chybějící nebo poškozená se nahradí – i když se poškodila až po náhledu), ověří
+  každou takovou kopii a teprve pak zapíše manifest; jinak obnova selže a vrátí se. Náhled u podkladu s poškozenou
+  kopií uvádí, že data budou obnovena ze zálohy. Návrat obnoví manifest z ověřené kopie (přidaná data zůstanou jako
+  osiřelá a uklidí se; opravená kopie zůstává opravená).
 - Sloučení (deterministicky, stejný výpočet sdílí cíle podkladů, profilů i pracovního nastavení): stejné ID a obsah →
   beze změny; stejný obsah pod jiným ID → místní podklad a přemapování odkazů; stejné ID s jiným obsahem → nové
   deterministické ID a přemapování; konflikt názvu → jednoznačný název; místní podklady se nikdy nemažou.
 - Nahrazení: knihovna = podklady zálohy (spolu s profily a konceptem zálohy). Záloha bez podkladů (v1/v2) knihovnu
   nemění.
 - Validace kandidáta profilů odmítne odkaz na podklad, který výsledná knihovna neobsahuje (žádné nefunkční reference).
+- Import obyčejného exportu profilu (bez přenášených podkladů) s krokem `overlay` odmítne odkaz na podklad, který
+  místní knihovna nemá, s vysvětlením (IC-D7); s podklady v knihovně se profil importuje.
 
 ### 3.6 Komprese na cílovou velikost
 
@@ -323,8 +334,13 @@ dostane výslednou alfu podle *Over*.
   kóduje vlastní klon hotového nezakódovaného obrazu do paměti (bez zápisu na disk, s limitem výstupu a rušením).
   1. Počáteční kvalita; vejde-li se, konec (výsledek je bajtově shodný s běžnou konverzí).
   2. Jinak minimální kvalita; nevejde-li se ani ta, plné rozlišení nevyhovuje.
-  3. Jinak půlení intervalu mezi nimi; drží se nejvyšší vyhovující kvalita, každý pokus se hodnotí sám za sebe
-     (monotónnost se nepředpokládá, nejlepší vyhovující se jen vybírá z vyzkoušených).
+  3. Jinak půlení intervalu mezi nimi. Uložený výsledek je vždy skutečně naměřené vyhovující kódování, ale půlení
+     předpokládá, že velikost s kvalitou roste: u nemonotónního kodeku může minout vyhovující kvalitu mezi dvěma
+     vyzkoušenými, výsledkem je tedy vysoká, ne vždy nejvyšší vyhovující kvalita (IC-D7, měření v kap. 6.2).
+     Je-li minimální kvalita větší než limit nejvýše o 5 %, zkusí se ještě kvality minimum + 1, + 2 a čtvrtina
+     intervalu; vyhovující se stane dolní mezí půlení.
+  - Pokus větší než limit výstupu enginu se zahodí a počítá jako „příliš velký“, hledání pokračuje (IC-D7, P3-02);
+    chyba kodeku, I/O a zrušení konverzi dál ukončí. Překročí-li limit všechny pokusy, neuloží se nic (`ResourceLimit`).
   4. Záložní zmenšení (jen při povolení): měřítko se odhadne z naměřené velikosti při minimální kvalitě
      (`měřítko · √(limit / velikost) · 0,95`), vždy nejméně o 10 % menší, nikdy pod `MinScalePercent`; poměr stran
      zachován (Lanczos), nikdy se nezvětšuje; v každém měřítku znovu kroky 1–3.
@@ -346,8 +362,8 @@ dostane výslednou alfu podle *Over*.
 - Správa knihovny je záložka **Grafika** nemodálního panelu rozšířených nastavení (D5 upřesnění: stejný panel, styl
   i chování v malém okně jako IC-C; samostatný druhý panel by se s ním přetahoval o plochu). Změny knihovny se ukládají
   hned a nejsou součástí pracovního konceptu – Zrušit je nevrací (uvedeno přímo v panelu). Seznam podkladů (vlastní
-  vykreslení s akcentem modulu), náhled na šachovnici (průhlednost viditelná v obou motivech; WebP/AVIF, které GDI+
-  neumí, ukáže text), detail (formát, rozměry, velikost, průhlednost, původní název, čas importu), import více
+  vykreslení s akcentem modulu), náhled na šachovnici (průhlednost viditelná v obou motivech; IC-D7: všechny formáty
+  knihovny převede engine mimo vlákno UI na omezené PNG nejvýše 480 × 300 px, GDI+ vidí jen to), detail (formát, rozměry, velikost, průhlednost, původní název, čas importu), import více
   souborů najednou s výsledkem po souborech, název a kategorie (textové pole s nabídkou předdefinovaných kategorií;
   rozbalovací pole s editací nesledovalo motiv), „Kde se používá“ a odstranění s potvrzením a kontrolou použití
   (včetně neuloženého konceptu otevřeného panelu).
@@ -435,7 +451,7 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
 
 ### 5.2 Rozpracováno a zbývá
 
-- Nezávislé review IC-D. Implementace požadavků IC-D je dokončena; IC-E se nezahajuje bez dalšího schválení.
+- Uzavření IC-D po posouzení oprav IC-D7 (kap. 6). IC-E se nezahajuje bez dalšího schválení.
 
 ### 5.3 Testy
 
@@ -553,10 +569,102 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
 - Cílová velikost: každý pokus drží zakódovaná data v paměti (nejvýše vybraný a nejmenší výsledek současně) a kóduje
   celý obraz; u velkých obrázků a AVIF může hledání trvat řádově desítky pokusů × čas jednoho kódování. Vícestránkový
   výstup ji nepodporuje.
-- Náhled podkladu v záložce Grafika používá GDI+; WebP a AVIF ukáže jen textem (konverze je zpracuje enginem).
+- Cílová velikost u nemonotónního kodeku (WebP, AVIF; inverze naměřeny do ≈ 3 %) nemusí najít nejvyšší vyhovující
+  kvalitu (naměřeno nejvýše o 6 bodů níže u WebP grafiky); doplňkové kvality se zkoušejí jen při minimu nejvýše o 5 %
+  nad limitem (kap. 6.2).
+- Souhrn dekódovaných podkladů jedné konverze je omezen na 32 Mpx; souběžné dávky mají každá vlastní snapshot
+  (bez sdílené cache), takže paměť roste s počtem současně běžících dávek s grafikou (nejvýše ≈ 122 MiB každá).
+- Poškozenou kopii podkladu, který záloha nenese, obnova nemůže opravit; zůstane hlášena u podkladu a blokuje konverzi.
 - Editor kroku nemá živý náhled umístění grafiky; výsledek ukáže konverze (náhled úprav není součástí IC-D).
 
 ### 5.5 Doporučený další krok
 
-- Nezávislé review IC-D. Úklid `artifacts/icd` (build, publish, logy, snímky) jen podle pokynu uživatele.
-  Na jiném počítači není pro navázání potřeba žádný artefakt; testy i sestavení se vytvoří ze zdrojů.
+- Posouzení oprav IC-D7 a uzavření IC-D. Úklid dalších výstupů (`artifacts/icd7/build`, `publish`) jen podle pokynu
+  uživatele. Na jiném počítači není pro navázání potřeba žádný artefakt; testy i sestavení se vytvoří ze zdrojů.
+
+## 6. Nezávislé review a opravy IC-D7 (8. 12. 2026)
+
+Review přijalo architekturu knihovny, operace Vložit grafiku a cílové komprese. IC-D7 prověřilo nálezy na referenčním
+commitu `0726bf3` (zadání kap. 1.1). Commity: `e86786f` (P2-01, P2-02, obyčejný import profilu), `3895579` (P3-01,
+P3-02), `2fe6667` (P3-03) a dokumentační commit s tímto stavem předání.
+
+### 6.1 Výsledky nálezů
+
+| Nález | Výsledek prověření | Oprava |
+| --- | --- | --- |
+| P2-01 obnova (Merge, Replace) | **Potvrzeno.** `PrismAssetMerge.Plan` rozhodoval o zápisu jen podle otisku v manifestu; chybějící, zkrácená, nahrazená, delší nebo prázdná kopie zůstala po obnově poškozená (tiše nefunkční obnova). | Kandidát nese všechna data, která výsledek přebírá ze zálohy; `WriteBlob` poškozenou kopii nahradí ověřeným obsahem bez změny identity; náhled opravu uvádí; manifest se zapíše až po ověření kopií. |
+| P2-01 změna mezi náhledem a provedením | **Potvrzeno.** `Apply` zapisoval jen data určená náhledem. | Kopie poškozená po náhledu se opraví z dat kandidáta; nelze-li ji nahradit (soubor drží jiný program), obnova selže a vrátí se beze změny dokumentů. |
+| P2-01 opakovaný import, import balíčku | **Potvrzeno.** Shodný otisk vrátil existující podklad bez kontroly kopie. | Opravu provede import téhož obsahu (ověřeného dekódováním) bez změny ID a manifestu; nenahraditelná kopie → import selže s vysvětlením. |
+| P2-01 export profilu, globální záloha | **Vyvráceno.** `ReadContent` ověřuje velikost a otisk; poškozenou kopii export i záloha odmítnou se srozumitelnou chybou (nyní pokryto testem). | – |
+| P2-02 souhrnná paměť podkladů | **Potvrzeno.** Až 16 kroků × 64 MiB ≈ 1 GiB dekódovaných dat na snapshot bez souhrnného limitu; snapshot po skončení dávky dál držely `LastBatchRequest` i každý řádek výsledků. | Limit 32 Mpx na snapshot (kap. 6.2), kontrola podle rozměrů v knihovně před dekódováním a znovu v enginu; uvolnění snapshotu po dávce. |
+| P3-01 nemonotónnost | **Potvrzeno částečně** měřením (kap. 6.2): JPEG fotografie monotónní; WebP a AVIF inverze do ≈ 3 %; jen u AVIF grafiky hledání vrátilo „nesplněno“, ač vyhovující kvalita existovala. Zavádějící tvrzení o nezávislosti na monotónnosti bylo v kódu i dokumentaci. | Omezené doplňkové kvality jen při minimu nejvýše o 5 % nad limitem; tvrzení opravena; zbylá neoptimalita zdokumentována. |
+| P3-02 pokus nad limitem výstupu | **Potvrzeno.** Pokus nad `MaxOutputBytes` vyhodil `ResourceLimit` a ukončil celé hledání. | Pokus nad limitem se zahodí a počítá jako příliš velký; ostatní chyby a zrušení konverzi dál ukončí; žádný pokus nad limitem se neuloží. |
+| P3-03 náhledy WebP a AVIF | **Potvrzeno.** Náhled používal GDI+ (WebP, AVIF jen text) a dekódoval podklad v plné velikosti na vlákně UI. | Náhled všech formátů přes engine (omezené PNG mimo vlákno UI); bez nového dekodéru a bez výsledkového náhledu IC-E. |
+| Záloha payload v3 | **Bez nálezu.** Kompatibilita v1/v2 a odmítnutí neplatných referencí pokrývají testy D3; limity záloh platí obecně (payload komponenty 32 MiB, dokument 64 MiB): knihovna 15,9 MB dala zálohu 22,8 MB a obnovila se celá. Tiše nefunkční obnova byla možná jen kvůli P2-01 (opraveno). | – |
+| Obyčejný profil s grafikou bez podkladů | **Potvrzeno.** Import obyčejného exportu (bez podkladů) uložil profil s odkazem na neexistující podklad. | Import odmítne s vysvětlením (importovat balíček profilu nebo nejdřív přidat podklady); s podklady v knihovně projde. |
+
+### 6.2 Rozhodnutí
+
+- **Limit dekódovaných podkladů:** `ImageEditPipeline.MaxAssetPixels` = 32 000 000 px, tj. limit pixelů jednoho obrázku
+  enginu (`ImageProcessingLimits.MaxPixels`), ≈ 122 MiB dat RGBA na snapshot. Vejde se jeden podklad největší velikosti
+  (4096 × 4096 px) a další do ≈ 15 Mpx. Počítají se různé instance (`ReferenceEqualityComparer`); podklad použitý více
+  kroky se dekóduje i počítá jednou. Kontrola: `PrismConversionService.ResolveAssetsAsync` z rozměrů v manifestu ještě
+  před čtením a dekódováním; `ImageEditPipeline.WithAssets` (programové použití bez UI, `ArgumentException`)
+  a `ValidateAssets` před konverzí (`ResourceLimit`). Dekódování dál prochází `EngineRuntime.Admission` (nejvýše dvě
+  nativní operace současně). Žádná globální cache: snapshot žije s dávkou; workspace ho po dokončení uvolní (výsledky,
+  CSV a retry drží jen kroky; retry načte podklady znovu); souběžné dávky mají každá vlastní omezený snapshot. Zrušení
+  a chyba během načítání nevrátí žádný snapshot.
+- **Měření cílové komprese** (`--icd-target-measure`, ImageBatch.Tests, log `artifacts/icd7/p3-01-measure*.log`):
+  velikost při kvalitě 1–100 pro fotografii 640 × 480 a 1024 × 768, grafiku 640 × 480 a šum 320 × 240; přehrání
+  hledání nad každou naměřenou velikostí a o bajt menší (minimum 20, 40, 60; start 90, u AVIF 80):
+
+  | Formát | Inverze (nejvýše) | „Nesplněno“, ač kvalita existuje | Po doplnění | Nižší než nejvyšší vyhovující |
+  | --- | --- | --- | --- | --- |
+  | JPEG | fotografie 0; grafika 3 (0,49 %) | 0 | 0 | 0 |
+  | WebP | fotografie 2–3 (0,35 %); grafika 28 (1,47 %) | 0 | 0 | až 20 prahů, nejvýše o 6 bodů |
+  | AVIF | fotografie 0; grafika 34 (2,83 %); šum 6 (0,53 %) | 2 na každé minimum (grafika) | 0 (zachráněny oba) | až 8 prahů, nejvýše o 4 body |
+
+  Doplnění (minimum + 1, + 2, + čtvrtina intervalu, jen při minimu nejvýše o 5 % nad limitem) prokazatelně zachránilo
+  oba případy a ostatní hledání nezměnilo (počet pokusů beze změny, v zachráněných nejvýše o 2 vyšší). Neoptimalitu
+  půlení u WebP (vyhovující, ale nižší kvalita) zadání nevyžaduje řešit; je zdokumentována.
+
+### 6.3 Testy (nově naměřeno 8. 12. 2026, Debug, logy `artifacts/icd7`)
+
+- Nové regresní testy reprodukující potvrzené chyby (na původním kódu by selhaly):
+  - `tests/RadimHub.Tests` `--prism-icd`: obnova opraví 5 druhů poškozené kopie v režimech Merge i Replace (identita,
+    manifest, reference, náhled), oprava pod místním ID při jiném ID ve záloze, beze změn při neporušené knihovně;
+    poškození po náhledu (Merge, Replace); nenahraditelná kopie → `RolledBack` beze změny dokumentů a srozumitelná chyba,
+    po uvolnění obnova projde; opakovaný import a import balíčku opraví kopii, export a záloha poškozenou kopii odmítnou;
+    obyčejný profil s chybějícím podkladem odmítnut, s podkladem importován; limit 32 Mpx (33,2 Mpx odmítnuto i se
+    smazanými kopiemi, tj. před čtením), sdílený podklad jednou, programové `WithAssets`, zrušení, uvolnění snapshotu;
+    knihovna 15,9 MB → záloha 22,8 MB a úplná obnova. UI: náhledy PNG, WebP, AVIF, TIFF, GIF, JPEG, BMP (průhlednost,
+    nezvětšení, velký podklad zmenšen na 480 × 240, poškozený podklad, rychlé přepínání, zavření během načítání);
+    dávka z UI uvolní snapshot.
+  - `tests/RadimHub.ImageBatch.Tests` `--icd`/`--icd7`: pokus nad limitem výstupu (cíl splněn, obě politiky, všechny
+    pokusy nad limitem, zmenšení), doplňkové kvality na skutečné inverzi WebP (deterministicky, daleko nad limitem jen
+    2 pokusy).
+- Výsledky: ImageBatch `--icd` 23/23 (21 IC-D + 2 nové); RadimHub.Tests `--prism-icd --ui` 28/28 (23 bez UI včetně
+  6 nových, 5 UI včetně nového); běh se snímky (před přidáním testu plné knihovny, který je jen testovací) 28/28.
+- Regrese podle diffu: engine (`WithAssets`, `ValidateAssets`, cílová komprese) – RadimHub.ImageProcessing.Tests
+  175/175, ImageDownloading `--checks-only` 8/8 sad, ImageBatch `--icb` 17/17 a `--icc` 19/19; modul (knihovna, obnova
+  komponenty, workspace dávky, konverzní služba, panel knihovny) – `--settings-imageconverter` 34/34,
+  `--prism-conversion` 4/4, `--prism-pipeline` 9/9, `--image-batch-ui` 25/25, `--image-batch-retry` 5/5,
+  `--prism-icc --ui` 14/14.
+- Vizuální kontrola (16 snímků `artifacts/icd7/shots`, prohlédnuto): knihovna s náhledem PNG, WebP a AVIF
+  s průhledností na šachovnici v Light i Dark, ostatní obrazovky IC-D beze změny. Nalezeno a opraveno testem snímků:
+  náhled spuštěný na stránce bez okna zůstal ve stavu „Načítám náhled…“ – načtení se nyní spustí při vytvoření okna.
+- Neprovedeno: kompletní regresní sada RadimHubu a výchozí sada ImageBatch (změny enginu se mimo grafické kroky
+  a cílovou kompresi omezují na kontrolu, která pro pipeline bez podkladů sčítá nulu; dotčené cesty pokrývají sady výše);
+  testy po jednotlivých commitech A–C (ověřen finální stav, commity se liší jen rozdělením souborů).
+
+### 6.4 Sestavení a úklid
+
+- Release win-x64, framework-dependent, ze zdrojů commitu `2fe6667` (poslední změna kódu IC-D7). Příkaz jako v kap. 5.3
+  s `--artifacts-path artifacts/icd7/build -o artifacts/icd7/publish`. Bez chyb a varování, lock soubory beze změny;
+  235 souborů zkopírováno do `artifacts/current`, SHA-256 všech souborů shodné s publikací; `ProductVersion`
+  `0.6.0+2fe6667…` (Shell, Prism), ImageProcessing `0.1.1+2fe6667…` – verze beze změny. Sestavení se nespouštělo na
+  skutečných uživatelských datech. Na jiném počítači je pro ruční test potřeba nové sestavení.
+- Úklid podle schválení: smazány `tests/RadimHub.ImageDownloading.Tests/--checks-only/` (ověřeno: nesledovaný výstup
+  testového běhu ImageDownloading z IC-D D6, 318 kB, bez odkazů), `artifacts/icd/build` a `artifacts/icd/publish`
+  (výstupy publikace `65f774f`, regenerovatelné). Zachovány logy a snímky `artifacts/icd` a `artifacts/icd7`.
+  Neschválené, nabídnuto: `artifacts/icd7/build` a `artifacts/icd7/publish` (kopie je v `artifacts/current`).

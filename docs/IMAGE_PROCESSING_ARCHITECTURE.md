@@ -159,7 +159,10 @@ skutečným skončením kódu a uvolněním vlastněných prostředků.
    % obrázku podle reference, % podkladu) vždy zachová poměr stran podkladu, kotva 9 hodnot, odsazení px nebo %
    (příslušné nebo kratší strany) míří od okraje dovnitř, krytí násobí alfu, skládání operátorem *Over*. Přesah je
    ve výchozím stavu chyba, oříznutí jen výslovně; grafika zcela mimo obraz při oříznutí přidá varování. Plátno
-   se nemění, `PredictSize` krok propouští.
+   se nemění, `PredictSize` krok propouští. *IC-D7:* dekódované podklady jedné pipeline mají souhrnný limit
+   `ImageEditPipeline.MaxAssetPixels` = 32 Mpx (limit pixelů jednoho obrázku, ≈ 122 MiB RGBA; stejná instance ve více
+   krocích se počítá jednou), kontrolovaný ve `WithAssets` a `ValidateAssets`; volající, který zná rozměry (Prism),
+   ho ověří ještě před dekódováním. Engine podklady necachuje; snapshot žije s požadavkem.
 7. JPEG kompozice do zvoleného pozadí; WebP/PNG/AVIF zachování alfa. Upravit
    metadata: default odstranit EXIF/IPTC/XMP/GPS a obnovit potřebné barevné
    informace (Strip by jinak odstranil také ICC). V režimu Preserve odstranit
@@ -169,7 +172,10 @@ skutečným skončením kódu a uvolněním vlastněných prostředků.
    výhradně úspěšný kompletní soubor. *Doplnění IC-D (RH-024):* volitelná cílová velikost (`ImageTargetSize`,
    `ImageBatchSettings.TargetSize`, přetížení `ConvertAsync`) jen pro JPEG, ztrátový WebP a AVIF. Úpravy proběhnou
    jednou; každý pokus kóduje vlastní klon hotového obrazu do paměti: počáteční kvalita, minimální kvalita, pak
-   půlení intervalu s nejvyšší vyhovující kvalitou (každý pokus se hodnotí sám, monotónnost se nepředpokládá);
+   půlení intervalu (uložený výsledek je vždy naměřené vyhovující kódování; půlení předpokládá růst velikosti
+   s kvalitou, u nemonotónního WebP/AVIF tedy nemusí najít nejvyšší vyhovující kvalitu; při minimu nejvýše o 5 % nad
+   limitem zkusí ještě tři vyšší kvality – IC-D7); pokus nad limitem výstupu enginu se počítá jako příliš velký
+   a hledání pokračuje;
    volitelné zmenšení odhadem z naměřené velikosti (poměr zachován, nikdy nezvětšuje, minimum měřítka); nejvýše
    30 pokusů, deterministicky. Nesplnění: nejmenší výsledek s varováním, nebo `TargetSizeNotMet` bez zápisu.
    Diagnostika `ConvertedImage.TargetSize`; CSV dávky má pět sloupců na konci. Vícestránkový výstup ji nepodporuje. PNG může standardní ICC sRGB nahradit

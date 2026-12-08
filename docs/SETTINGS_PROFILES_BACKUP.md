@@ -580,7 +580,11 @@ bez grafiky se exportuje jako dřív. Záloha Prismu má **payload 3** s celou k
 podkladů“ (a nesmí `assets` obsahovat), payload 1 jako dosud. Obnova má třetí cíl `imageconverter.assets` (revize
 = otisk manifestu, data před manifestem, návrat manifestu z ověřené kopie); sloučení je deterministické (stejný
 obsah = stejný podklad, kolize ID s jiným obsahem = odvozené ID, kolize názvu = číslo) a přemapuje odkazy profilů
-i konceptu. Viz [PRISM_IC_D.md](PRISM_IC_D.md), kap. 3.3–3.5.
+i konceptu. Viz [PRISM_IC_D.md](PRISM_IC_D.md), kap. 3.3–3.5. IC-D7: identitou podkladu je otisk v manifestu,
+fyzická kopie se ověřuje zvlášť; kandidát obnovy nese data všech podkladů, které výsledek přebírá ze zálohy, takže
+chybějící nebo poškozenou místní kopii (i poškozenou až po náhledu) obnova nahradí bez změny identity a náhled to
+uvádí; nelze-li kopii nahradit, obnova se vrátí. Import obyčejného exportu profilu s odkazem na chybějící podklad je
+odmítnut (kap. 6).
 
 Doplnění po review C1 (2. 12. 2026):
 
