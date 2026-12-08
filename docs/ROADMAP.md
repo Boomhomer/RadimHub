@@ -99,18 +99,18 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 ### Image Converter
 | ID | Požadavek a zbývající rozsah | Stav |
 | --- | --- | --- |
-| RH-003 | Audit a reorganizace všech rozšířených nastavení | Audit hotov v IC-A; reorganizace IC-C |
+| RH-003 | Audit a reorganizace všech rozšířených nastavení | Audit hotov v IC-A; reorganizace hotova v IC-C (nemodální panel, editor vybraného kroku) |
 | RH-004 | Volitelná posloupnost obrazových operací; změna pořadí, vypnutí, individuální parametry; validace a finální kódování poslední | Hotovo v IC-B (B3, uzavřeno 8. 12. 2026, mimo `main`): pevná kostra a řaditelné editační operace (Q3), profily v2 s jednosměrnou migrací (Q4) |
-| RH-005 | Nejdelší/nejkratší strana, šířka/výška, pevné rozměry, procenta, poměr stran a volba nezvětšovat | Částečně; nejdelší strana v XML UI přes Fit; IC-C |
-| RH-006 | Samostatné záložky Rozměry, Ořez, Automatický ořez; využít existující ořez bílých a průhledných okrajů | Rozšíření; IC-C |
+| RH-005 | Nejdelší/nejkratší strana, šířka/výška, pevné rozměry, procenta, poměr stran a volba nezvětšovat | Hotovo v IC-C (Prism); nejdelší strana v XML UI přes Fit |
+| RH-006 | Samostatné záložky Rozměry, Ořez, Automatický ořez; využít existující ořez bílých a průhledných okrajů | Hotovo v IC-C jako kroky pipeline s vlastním editorem; grafický editor ořezu navržen pro IC-E |
 | RH-009 | Vlastní konverzní profily | Hotovo v RH-050 (pracovní profily Image Converteru 0.5.0) |
 | RH-023 | Interaktivní porovnání před/po | Rozšíření náhledu; IC-E |
 | RH-024 | Cílová velikost souboru: volitelný režim, maximální velikost, minimální kvalita jen u kodeků, které ji podporují, volitelné dodatečné zmenšení (výchozí vypnuto), při nedosažení nejlepší výsledek s varováním nebo nepublikovat, omezený počet pokusů, uložení do profilu (Q8) | Schváleno, IC-D, nižší priorita |
 | RH-025 | Hromadné přejmenování, využít FileNaming | Plán; IC-E |
 | RH-026 | Vodoznaky, loga, grafické štítky (např. Black Friday); interní knihovna grafických podkladů Prismu se spravovanými kopiemi, stabilními ID, náhledy, kategoriemi, sdílením profily, kontrolou referencí, zálohou a exportem profilu s podklady (Q6) | Schváleno, IC-D |
 | RH-027 | Duplicity: fyzická identita, SHA-256, shoda dekódovaných pixelů, experimentální perceptuální podobnost; testovací sada, potvrzení, bez automatického mazání | Částečný základ; IC-F |
-| RH-028 | Plátno, okraje, výplň, pozadí a kotvy | Rozšíření existující geometrie; IC-C |
-| RH-051 | Lanczos (výchozí), Mitchell, Bicubic, Bilinear, Nearest Neighbor v ImageProcessing; nezávisle na kvalitě komprese; vlastní profily. Podle Q5 ve společném enginu a v Prismu, samostatný algoritmus pro každou operaci změny rozměrů, Synapse funkčně beze změny | Schváleno, IC-C, 2/10 |
+| RH-028 | Plátno, okraje, výplň, pozadí a kotvy | Hotovo v IC-C (včetně opravy F-10) |
+| RH-051 | Lanczos (výchozí), Mitchell, Bicubic, Bilinear, Nearest Neighbor v ImageProcessing; nezávisle na kvalitě komprese; vlastní profily. Podle Q5 ve společném enginu a v Prismu, samostatný algoritmus pro každou operaci změny rozměrů, Synapse funkčně beze změny | Hotovo v IC-C, 2/10 |
 | RH-070 | Import obrázků z URL do Prismu přes existující ImageDownloading, bez paralelního stahovacího enginu, se zachováním limitů stahování a dekódování (audit K-03) | Schváleno, IC-E |
 | RH-073 | Vestavěné konverzní předvolby z ImageConversionPresets (Produktové fotografie, Energetické štítky), jasně odlišené od uživatelských profilů (audit K-04) | Schváleno, IC-E |
 | RH-074 | Zachování seznamu souborů a výsledků po zavření záložky a po restartu; návrh trvalého ukládání a životního cyklu, přesunuté nebo odstraněné zdroje, bez automatického opakování dokončených konverzí; provázání s RH-039 (audit K-05) | Schváleno, IC-E |
@@ -125,10 +125,16 @@ Pipeline nesmí obejít bezpečné dekódování, limity, ochranu originálů a 
 | --- | --- | --- |
 | IC-A – Audit | Audit architektury a funkcí ([PRISM_AUDIT.md](PRISM_AUDIT.md)) | Hotovo 7. 12. 2026 |
 | IC-B – Stabilizace a pipeline | B1 stabilizace a výkon (F-01 až F-06); B2 orchestrace nezávislá na UI; B3 konfigurovatelná pipeline (RH-004) a profily v2 ([PRISM_IC_B.md](PRISM_IC_B.md)) | Uzavřeno 8. 12. 2026 po nezávislém review (včetně oprav B5); na větvi `feature/prism-modernization`, bez merge do `main` a bez vydání verzí |
-| IC-C – Geometrie a nastavení | RH-003, RH-005, RH-006, RH-028, RH-051 (filtry převzorkování ve společném enginu a v Prismu); oprava F-10; reorganizace rozšířených nastavení | Plán |
+| IC-C – Geometrie a nastavení | RH-003, RH-005, RH-006, RH-028, RH-051 (filtry převzorkování ve společném enginu a v Prismu); oprava F-10; reorganizace rozšířených nastavení ([PRISM_IC_C.md](PRISM_IC_C.md)) | Dokončeno 8. 12. 2026, čeká na review; na větvi `feature/prism-modernization`, bez merge do `main` a bez vydání verzí |
 | IC-D – Grafické operace a komprese | RH-026 s interní knihovnou grafických podkladů; RH-024 s nižší prioritou | Plán |
-| IC-E – Náhledy, názvy a správa souborů | RH-023, RH-025, RH-045, relevantní část RH-042, RH-070 a RH-073 až RH-076 (K-03 až K-07), aktualizace uživatelského návodu | Plán |
+| IC-E – Náhledy, názvy a správa souborů | RH-023, RH-025, RH-045, relevantní část RH-042, RH-070 a RH-073 až RH-076 (K-03 až K-07), aktualizace uživatelského návodu; návrh: grafický editor ořezu nad náhledem (viz níže) | Plán |
 | IC-F – Duplicity a kvalifikace | RH-027 včetně experimentální perceptuální podobnosti, závěrečná kvalifikace Prismu, výkon, dokumentace a příprava vydání | Plán |
+
+**Návrh pro IC-E – grafický editor ořezu (jen návrh, neschváleno).** Obdélník výřezu tažený myší nad náhledem
+vybraného obrázku, úchyty rohů a hran, volitelné zamknutí poměru stran z předvoleb kroku a ovládání šipkami. Editor
+nezavádí nový model: zapisuje hodnoty existujícího kroku `crop` (obdélník v px nebo %), takže profil, validace,
+predikce rozměru i dávka zůstávají beze změny. Protože se hodnoty vztahují ke konkrétnímu obrázku, editor má
+upozornit, že u dávky různých rozměrů je vhodnější zadání v procentech nebo poměrem.
 
 Orientačně 12–15 předávacích bloků. IC-C ani IC-E nejsou blokovány etapou ADX-01. Kandidáti auditu K-01 (HEIC/HEIF), K-02 (ICO), K-08 (otočení, převrácení, doostření), K-09 (tolerantní čtení JPEG) a K-10 (nastavitelný paralelismus) zůstávají v backlogu bez implementace; K-ID jsou odkazy na audit.
 

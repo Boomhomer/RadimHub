@@ -1,6 +1,6 @@
 # IC-C – Prism Geometry & Advanced Settings
 
-**Stav: rozpracováno (C0–C3 hotovo, C4 zbývá).** Pracovní větev `feature/prism-modernization`, bez merge do `main` a bez změny verzí.
+**Stav: C0–C4 hotovo, čeká na review.** Pracovní větev `feature/prism-modernization`, bez merge do `main` a bez změny verzí.
 
 Etapa modernizace Prismu (Image Converter) navazující na uzavřenou etapu IC-B ([PRISM_IC_B.md](PRISM_IC_B.md)).
 Referenční uzavírací commit IC-B je `afa40f8`, poslední změna produkčního kódu IC-B `2862e7d`. Audit:
@@ -251,8 +251,10 @@ Cover, Stretch, AspectRatio); čisté posuny plátna a ořezy převzorkování n
   viditelnosti ho obnoví (test kontroluje, že každé pole má nad sebou svůj popisek); (2) řádek rozvržení workspace
   má pevně 100 %, aby panel při velkém měřítku nepřesáhl okno; (3) titulek panelu má vlastní písmo – dřívější
   verze uvolňovala zděděné písmo a další otevření modulu hlásilo „Parameter is not valid“.
-- **C4 zbývá:** kvalifikace, dokumentace (PRISM_AUDIT, ROADMAP, IMAGE_PROCESSING_ARCHITECTURE,
-  IMAGE_CONVERTER_USER_GUIDE, dokumentace profilů a záloh), vyhodnocení verzí, sestavení do `artifacts/current`.
+- **C4 – hotovo:** dokumentace (PRISM_AUDIT – doplnění po IC-C; ROADMAP – stavy RH, etapa IC-C, návrh grafického
+  editoru ořezu pro IC-E; IMAGE_PROCESSING_ARCHITECTURE – kroky a geometrie; IMAGE_CONVERTER_USER_GUIDE – panel,
+  kroky, výplň, kompatibilita profilů; SETTINGS_PROFILES_BACKUP – rozšíření v2 bez migrace), vyhodnocení verzí
+  (kap. 5.6), sestavení do `artifacts/current` (kap. 5.5).
 
 ### 5.3 Testy C1+C2 (nově naměřené 8. 12. 2026)
 
@@ -302,6 +304,14 @@ Cover, Stretch, AspectRatio); čisté posuny plátna a ořezy převzorkování n
   každý nový krok, nejmenší okno; Light i Dark. Rozložení, popisky, kontrast a dosažitelnost Použít/Zrušit v pořádku.
 - **Známé nesouvisející selhání:** `--module-design` „UI: sidebar … Workspace header version is stale“ – test
   kontroluje hlavičku Pathfinderu (Rozcestník) a shell; diff C3 mění jen modul ImageConverter a jeho testy.
+
+### 5.6 Vyhodnocení verzí (bez změny podle zadání)
+
+- **RadimHub.ImageProcessing** (0.1.1): nové veřejné typy a operace, rozšířené výčty a filtry → doporučení **MINOR**.
+- **ImageConverter / Prism** (0.6.0): nové editory, nemodální panel, U-04, kompatibilně rozšířený profil →
+  doporučení **MINOR** (spolu s nevydaným IC-B).
+- **Shell, Profiles, Backup, Synapse (ImageDownloading, XmlFeedExplorer):** kód beze změny → vydání nevyžadují.
+- Verze ani CHANGELOG se neměnily; vydání a merge do `main` jsou rozhodnutím uživatele.
 
 ### 5.5 Sestavení a další krok
 

@@ -563,6 +563,14 @@ Doplnění IC-B (7. 12. 2026): payload profilu Prismu a `workspace.json` přešl
 `WriteMigration` s kopií v `migration\`; adaptér zálohy Prismu obnoví i payload 1. Návrat ke staršímu sestavení
 není bezeztrátový, viz [PRISM_IC_B.md](PRISM_IC_B.md), kap. 5.
 
+Doplnění IC-C (8. 12. 2026): payload profilu Prismu i `workspace.json` zůstávají ve verzi 2 bez migrace. Krok
+`resize` dostal volitelná pole `filter`, `padAnchor`, `ratio` a `fit` a režimy/kotvy rozšířené na konci výčtů; nové
+typy kroků jsou `crop`, `autoCrop`, `canvas` a `border` s parametry jen u svého kroku. Pole se zapisují jen při
+nevýchozí hodnotě, takže profil a záloha bez funkcí IC-C jsou bajtově shodné s IC-B. Starší sestavení (IC-B) čte
+s `UnmappedMemberHandling.Disallow` a řetězcovými výčty, proto profil s novými hodnotami odmítne celý (ověřeno
+skutečným sestavením IC-B, 12/12 variant); pracovní nastavení a záloha nesou tentýž tvar profilu. Adaptér zálohy a obnovy se neměnil.
+Viz [PRISM_IC_C.md](PRISM_IC_C.md), kap. 3.4.
+
 Doplnění po review C1 (2. 12. 2026):
 
 - Migrační kopie a všechny další migrační zápisy respektují společnou bránu obnovy bez vnořeného získávání stejného zámku.

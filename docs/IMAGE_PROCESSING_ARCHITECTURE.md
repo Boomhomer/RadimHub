@@ -138,6 +138,16 @@ skutečným skončením kódu a uvolněním vlastněných prostředků.
    bezpečný padding, pak jeden ze sedmi resize režimů. Zachovat poměr stran,
    výchozí fit bez upscalingu/ořezu; konfliktní požadavky odmítnout. Při změně
    velikosti otestovat správné zacházení s alfou, aby nevznikaly tmavé halo hrany.
+   *Doplnění IC-C:* v řaditelné pipeline (`ImageEditPipeline`, nejvýše 16 kroků) jsou typy kroků
+   `WhiteBorderTrim`, `Resize`, `Crop`, `AutoCrop`, `Canvas`, `Border`. Krok změny rozměrů má navíc režimy
+   `Cover`, `Stretch`, `AspectRatio`, filtr převzorkování (`ResampleFilter`, výchozí Lanczos) a kotvu
+   doplnění `PadAnchor`; kotvy jsou jeden model o 9 hodnotách (`CropAnchor`, rozšířený jen na konci). Pevné
+   volby (`ImageConversionOptions`, Synapse) nové hodnoty odmítají a dávají bitově shodné výsledky jako dřív.
+   Geometrie sdílí `ImageGeometry` (posun z kotvy, poměr stran, kontrola limitů před alokací); plátno a okraje
+   skládají obsah operátorem `Copy` (průhlednost obsahu zůstane), Doplnit zachovává historické skládání přes
+   výplň. Validace kontroluje i vypnuté kroky. `PredictSize` je přesná pro všechny kroky kromě ořezu bílých
+   okrajů a automatického ořezu (výsledek „neznámý“). Automatický ořez bez nalezeného obsahu nechá obraz beze
+   změny a přidá varování.
 7. JPEG kompozice do zvoleného pozadí; WebP/PNG/AVIF zachování alfa. Upravit
    metadata: default odstranit EXIF/IPTC/XMP/GPS a obnovit potřebné barevné
    informace (Strip by jinak odstranil také ICC). V režimu Preserve odstranit

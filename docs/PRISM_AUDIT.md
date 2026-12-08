@@ -577,3 +577,21 @@ Uživatel schválil všechna rozhodnutí Q1–Q10 se zpřesněním; závazné zn
 - **Nespuštěno (záměrně):** sady ImageProcessing, ImageBatch, ImageDownloading a kompletní regrese – audit nemění kód;
   počty testů jsou spočítány ze zdrojů, nikoli z běhu. Reprodukce F-01, měření F-05/F-07/F-08, snímky při vyšším DPI,
   v malém okně a na 4K a kontrola baseline artworku (D-09) nebyly provedeny.
+
+---
+
+## Doplnění po IC-C (8. 12. 2026)
+
+Audit zůstává záznamem stavu ze 7. 12. 2026; změny po IC-C shrnuje tato tabulka (podrobnosti
+[PRISM_IC_C.md](PRISM_IC_C.md)). Na větvi `feature/prism-modernization`, bez merge do `main` a bez vydání verzí.
+
+| ID | Stav po IC-C |
+| --- | --- |
+| RH-003 | Nemodální panel ve workspace s konceptem, Použít/Zrušit a stavem vůči profilu; editory podle vybrané instance kroku; sekce Formát / Úpravy obrazu / Metadata / Výstup |
+| RH-005 | Doplněno: nejkratší strana (Pokrýt rámeček), přesně W × H s deformací jen výslovně, cílový poměr stran se strategiemi zachovat / oříznout / doplnit / deformovat |
+| RH-006 | Doplněno: ruční ořez (okraje, obdélník, poměr; px a %) a automatický ořez (barva rohu, zadaná barva, průhlednost; tolerance, odsazení); legacy bílý ořez beze změny. Místo samostatných záložek editor vybraného kroku |
+| RH-028 | Doplněno: plátno (přesně, relativně, %, poměr; menší plátno ořízne jen výslovně), okraje px/%, 9 kotev s voličem 3 × 3, výplň s alfou, pozadí JPEG |
+| RH-051 | Hotovo: Lanczos (výchozí, bitově beze změny), Mitchell, bikubický, bilineární, nejbližší soused – parametr kroku; Synapse beze změny |
+| F-10 | Opraveno pro kroky pipeline (`PadAnchor`, test 9 kotev); pevné volby zůstaly beze změny |
+| U-04 | Opraveno: progresivní JPEG, pozadí JPEG, rychlost AVIF, počet barev GIF jen pro relevantní formát; výplň libovolnou barvou s krytím |
+| U-05 | Opraveno: modální dialog nahrazen nemodálním panelem |
