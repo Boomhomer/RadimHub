@@ -92,7 +92,8 @@ internal sealed partial class ConverterSettingsPanel : Panel
         Group("Úpravy obrazu");
         Add(_preparation);
         Field("Pořadí úprav (provádí se shora dolů)", _stepList);
-        _stepButtons.Controls.AddRange([_moveUp, _moveDown, _removeStep, _resetSteps, _addResize, _addCrop, _addAutoCrop, _addTrim, _addCanvas, _addBorder]);
+        _stepButtons.Controls.AddRange([_moveUp, _moveDown, _removeStep, _resetSteps, _addResize, _addCrop, _addAutoCrop, _addTrim, _addCanvas, _addBorder,
+            _addOverlay, _openLibrary]);
         Add(_stepButtons); Add(_stepProblems);
         Add(_resizeEnabled);
         Field("Režim", _resize); Field("Šířka (px)", _width); Field("Výška (px)", _height); Field("Velikost (%)", _percent);
@@ -102,15 +103,17 @@ internal sealed partial class ConverterSettingsPanel : Panel
         Field("Algoritmus převzorkování", _filter); Add(_filterHelp);
         Add(_trim); Field("Práh bílé (1–255)", _threshold); Field("Okraj po ořezu (px)", _padding);
         AddGeometryFields();
+        AddOverlayFields();
         Add(_dimensions);
         Add(_finish); _finish.Margin = new(0, 14, 0, 8);
         Group("Metadata"); Field("EXIF / ICC / GPS", _metadata); Add(_gps);
         Add(new ConverterLabel { AutoSize = true, MaximumSize = new(234, 0), Text = "Orientace se použije před změnou rozměrů. Výstup vždy používá sRGB a jeho ICC profil. Zachování metadat ponechá podporované EXIF. Bez souhlasu s GPS se odstraní i XMP a IPTC." });
         Group("Výstup"); Add(_tree); Field("Název podsložky u originálů", _subfolder);
         Field("Při shodě názvů", _collision); Add(_warning);
+        AddLibraryPage();
         Control[] resizeControls = [_resize, _width, _height, _percent, _upscale, _resizeEnabled, .. ResizeExtras];
         Control[] trimControls = [_trim, _threshold, _padding];
-        Control[] geometryControls = GeometryEditors;
+        Control[] geometryControls = [.. GeometryEditors, .. OverlayEditors];
         foreach (Control control in Editors.Concat(Basic.Controls.Cast<Control>()).Except(Presets))
         {
             Action changed = resizeControls.Contains(control) ? EditResize : trimControls.Contains(control) ? EditTrim
@@ -225,6 +228,7 @@ internal sealed partial class ConverterSettingsPanel : Panel
         ShowField(_anchor, resizeStep && (mode is ImageResizeMode.FillCrop or ImageResizeMode.Pad || aspect && fit is AspectFit.Crop or AspectFit.Pad));
         _captions[_anchor].Text = mode == ImageResizeMode.Pad || aspect && fit == AspectFit.Pad ? "Umístění obrázku na plátně" : "Umístění výřezu";
         ShowGeometry(ShowField, resizeStep, mode);
+        ShowOverlay(ShowField);
         ShowField(_trim, trimStep);
         ShowField(_threshold, trimStep && _trim.Checked); ShowField(_padding, trimStep && _trim.Checked);
         var pipeline = new ImageEditPipeline(_steps);
@@ -232,30 +236,34 @@ internal sealed partial class ConverterSettingsPanel : Panel
         _moveUp.Enabled = _selectedStep > 0;
         _moveDown.Enabled = _selectedStep >= 0 && _selectedStep < _steps.Count - 1;
         _removeStep.Enabled = SelectedStep is not null;
-        foreach (var add in new[] { _addResize, _addTrim, _addCrop, _addAutoCrop, _addCanvas, _addBorder }) add.Enabled = _steps.Count < ImageEditPipeline.MaxOperations;
+        foreach (var add in new[] { _addResize, _addTrim, _addCrop, _addAutoCrop, _addCanvas, _addBorder, _addOverlay }) add.Enabled = _steps.Count < ImageEditPipeline.MaxOperations;
         _resetSteps.Enabled = !fixedOrder;
         ShowField(_gps, metadata); ShowField(_directory, directory);
         _tree.Enabled = directory;
         ShowField(_subfolder, _location.SelectedIndex == 1);
         _subfolder.InvalidInput = !ImageBatchSettings.ValidSubfolder(_subfolder.Text);
         _captions[_quality].Text = $"Kvalita · {_quality.Value}";
+        var conversion = _carried with
+        {
+            TiffCompression = format == ImageFileFormat.Tiff ? (TiffCompression)_tiffCompression.SelectedIndex : TiffCompression.Lzw,
+            Format = format, Quality = (int)_quality.Value, PngCompression = (int)_compression.Value,
+            WebPLossless = format == ImageFileFormat.WebP && _lossless.Checked,
+            JpegProgressive = format == ImageFileFormat.Jpeg && _progressive.Checked,
+            AvifSpeed = (int)_avifSpeed.Value, GifColors = (int)_gifColors.Value, JpegBackground = _jpegBackground.Color,
+            // The default sequence goes to the engine as the fixed options exactly as before IC-B; any other as a pipeline.
+            Resize = fixedOrder ? ((ResizeOperation)_steps[1]).Resize : new(),
+            WhiteBorderTrim = fixedOrder && _steps[0] is WhiteBorderTrimOperation trim
+                ? new() { Enabled = trim.Enabled, Threshold = trim.Threshold, Padding = trim.Padding } : new(),
+            Metadata = (ImageMetadataMode)_metadata.SelectedIndex, PreserveGps = metadata && _gps.Checked,
+        };
+        var target = ReadTarget(conversion);
+        ShowTarget(ShowField, conversion, target);
         KeepOrder();
         Settings = new()
         {
-            Conversion = _carried with
-            {
-                TiffCompression = format == ImageFileFormat.Tiff ? (TiffCompression)_tiffCompression.SelectedIndex : TiffCompression.Lzw,
-                Format = format, Quality = (int)_quality.Value, PngCompression = (int)_compression.Value,
-                WebPLossless = format == ImageFileFormat.WebP && _lossless.Checked,
-                JpegProgressive = format == ImageFileFormat.Jpeg && _progressive.Checked,
-                AvifSpeed = (int)_avifSpeed.Value, GifColors = (int)_gifColors.Value, JpegBackground = _jpegBackground.Color,
-                // The default sequence goes to the engine as the fixed options exactly as before IC-B; any other as a pipeline.
-                Resize = fixedOrder ? ((ResizeOperation)_steps[1]).Resize : new(),
-                WhiteBorderTrim = fixedOrder && _steps[0] is WhiteBorderTrimOperation trim
-                    ? new() { Enabled = trim.Enabled, Threshold = trim.Threshold, Padding = trim.Padding } : new(),
-                Metadata = (ImageMetadataMode)_metadata.SelectedIndex, PreserveGps = metadata && _gps.Checked,
-            },
+            Conversion = conversion,
             Pipeline = fixedOrder ? null : pipeline,
+            TargetSize = target,
             SubfolderName = _subfolder.Text,
             RememberTree = _tree.Checked,
             OutputMode = _location.SelectedIndex switch
@@ -304,23 +312,29 @@ internal sealed partial class ConverterSettingsPanel : Panel
         _subfolder.Text = ImageBatchSettings.ValidSubfolder(saved.SubfolderName) ? saved.SubfolderName : "Converted";
         _directory.Text = saved.OutputDirectory ?? "";
         _collision.SelectedIndex = (int)saved.CollisionPolicy;
+        LoadTarget(saved.TargetSize);
         _ready = true;
         UpdateSettings();
     }
 
     internal void BeginEdit(ImageInformation? source)
     {
+        // The library may have changed meanwhile (a profile package import, another window); it is not part of the draft.
+        if (_assets is not null) { AssetsChanged(); _library.Reload(); }
         _before = Settings;
         _source = source;
         UpdateSettings();
         // IC-C C3: the panel is non-modal, so the basic settings edit the same draft; Cancel restores them first.
         int format = _format.SelectedIndex, location = _location.SelectedIndex, quality = _quality.Value; string directory = _directory.Text;
         _restore.Add(() => { _format.SelectedIndex = format; _location.SelectedIndex = location; _quality.Value = quality; _directory.Text = directory; });
+        int targetPlaces = _targetValue.DecimalPlaces;
+        _restore.Add(() => _targetValue.DecimalPlaces = targetPlaces);
         foreach (Control control in Editors)
         {
             switch (control)
             {
-                case ComboBox combo:
+                // The asset choice lists the library, which a draft does not own; the restored steps select its entry again.
+                case ComboBox combo when combo != _overlayAsset:
                     int index = combo.SelectedIndex; _restore.Add(() => combo.SelectedIndex = index); break;
                 case TextBox text:
                     string original = text.Text; _restore.Add(() => text.Text = original); break;
@@ -362,8 +376,9 @@ internal sealed partial class ConverterSettingsPanel : Panel
         Margin = new(0, 0, 6, 6), Padding = new(6, 2, 6, 2)
     };
 
-    private static string StepText(ImageEditOperation step) => step switch
+    private string StepText(ImageEditOperation step) => step switch
     {
+        OverlayOperation overlay => OverlayText(overlay),
         WhiteBorderTrimOperation trim => $"Bílý ořez · práh {trim.Threshold}, okraj {trim.Padding} px",
         ResizeOperation resize => "Rozměry · " + GeometryText.Resize(resize, Czech),
         _ => GeometryText.Step(step, Czech) is { } text ? char.ToUpper(text[0], Czech) + text[1..] : "Neznámá úprava"

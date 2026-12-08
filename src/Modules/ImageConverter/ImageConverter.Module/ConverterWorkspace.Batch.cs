@@ -70,9 +70,47 @@ internal sealed partial class ConverterWorkspace
         if (_items.Any(s => _outcomes.TryGetValue(s.Path, out var row) && row.Result.Error?.Code == ImageErrorCode.PublicationUncertain))
         { SetStatus("Dávka obsahuje neurčitou publikaci. Nejprve ručně ověřte soubory; tato položka se automaticky ani tlačítkem retry neopakuje."); return; }
         var settings = Settings with { ValidateBeforeProcessing = true };
-        if (_validation.ValidateOptions(settings.Conversion) is { } invalid) { SetStatus(Describe(invalid)); return; }
+        if (Validate(settings) is { } invalid) { SetStatus(Describe(invalid)); return; }
         if (settings.UsesOutputDirectory && !ValidOutputDirectory(settings.OutputDirectory))
         { SetStatus("Nejprve vyberte výstupní složku s úplnou cestou."); return; }
+        // IC-D: graphic steps need their decoded assets; they are read and checked once before the batch starts (a snapshot
+        // that later library changes do not affect). Settings without graphics start synchronously exactly as before.
+        if (settings.Pipeline is { } pipeline && pipeline.RequiredAssets().Any(id => !pipeline.Assets.ContainsKey(id)))
+        {
+            _ = StartWithAssetsAsync(settings, sources, retry);
+            return;
+        }
+        StartResolved(settings, sources, retry);
+    }
+
+    private bool _resolvingAssets;
+    internal bool ResolvingAssets => _resolvingAssets;
+
+    private async Task StartWithAssetsAsync(ImageBatchSettings settings, ImmutableArray<ImageSourceItem> sources, bool retry)
+    {
+        _resolvingAssets = true; UpdateActions();
+        SetStatus("Načítám a ověřuji grafiku z knihovny…");
+        ImageBatchSettings? resolved = null;
+        string? failure = null;
+        // Nothing may escape this detached task; every failure is reported and the batch is not started.
+        try { resolved = await _conversions.ResolveAssetsAsync(settings).ConfigureAwait(false); }
+        catch (Exception error) when (error is not OutOfMemoryException) { failure = error.Message; }
+        void Finish()
+        {
+            _resolvingAssets = false;
+            if (IsDisposed) return;
+            UpdateActions();
+            if (failure is not null) SetStatus("Dávku nelze spustit: " + failure);
+            else if (_stopping || !CanEdit) SetStatus("Dávka nebyla spuštěna: Prism mezitím začal jinou práci.");
+            else StartResolved(resolved!, sources, retry);
+        }
+        // The continuation runs on the user interface thread whatever context the awaited work completed on.
+        try { if (IsHandleCreated && !IsDisposed) BeginInvoke(Finish); else _resolvingAssets = false; }
+        catch (Exception error) when (error is InvalidOperationException or ObjectDisposedException) { _resolvingAssets = false; }
+    }
+
+    private void StartResolved(ImageBatchSettings settings, ImmutableArray<ImageSourceItem> sources, bool retry)
+    {
         try
         {
             ImageBatchRootMap? rootMap = null;
@@ -204,7 +242,8 @@ internal sealed partial class ConverterWorkspace
     {
         if (_outcomes.TryGetValue(item.Path, out var row)) return row.Result.State switch
         {
-            BatchItemState.Completed => "Dokončeno", BatchItemState.Skipped => "Přeskočeno · " + row.Result.Error?.Message,
+            BatchItemState.Completed => row.Result.Image?.TargetSize is { Met: false } ? "Dokončeno · cílová velikost nesplněna" : "Dokončeno",
+            BatchItemState.Skipped => "Přeskočeno · " + row.Result.Error?.Message,
             BatchItemState.Canceled => "Zrušeno", _ => "Chyba · " + row.Result.Error?.Message,
         };
         return item.Error?.Message ?? (_batchWork is not null && _runningPaths.Contains(item.Path) ? "V dávce · výsledky po dokončení" : "Připraveno");
@@ -216,8 +255,19 @@ internal sealed partial class ConverterWorkspace
             "\r\nSkutečný výstup: " + (row.Result.PageOutputs.Length > 0 ? string.Join("\r\n", row.Result.PageOutputs) : row.Result.Image?.OutputPath ?? "nepublikován / nepotvrzen") +
             (row.Result.SkippedPages == 0 ? "" : $"\r\nPřeskočené stránky: {row.Result.SkippedPages}") +
             (row.Result.Error is null ? "" : "\r\n" + row.Result.Error.Code + "\r\n" + Describe(row.Result.Error)) +
-            (row.Result.Image is null ? "" : $"\r\nVýsledek: {row.Result.Image.Width:N0} × {row.Result.Image.Height:N0} px · {row.Result.Image.BytesWritten:N0} B · {row.Result.Image.Elapsed.TotalMilliseconds:N0} ms\r\n" + string.Join("\r\n", row.Result.Image.Warnings));
+            (row.Result.Image is null ? "" : $"\r\nVýsledek: {row.Result.Image.Width:N0} × {row.Result.Image.Height:N0} px · {row.Result.Image.BytesWritten:N0} B · {row.Result.Image.Elapsed.TotalMilliseconds:N0} ms\r\n" +
+                TargetText(row.Result.Image.TargetSize) + string.Join("\r\n", row.Result.Image.Warnings));
         return text;
+    }
+
+    /// <summary>The compression to a target size of a result (IC-D) as one line, or nothing without it.</summary>
+    internal static string TargetText(ImageTargetSizeReport? report)
+    {
+        if (report is null) return "";
+        var culture = System.Globalization.CultureInfo.GetCultureInfo("cs-CZ");
+        return $"Cílová velikost nejvýše {ImageConverterServices.SizeText(report.MaxBytes, culture)}: " +
+            (report.Met ? "splněna" : "nesplněna") + $" · {report.Bytes.ToString("N0", culture)} B · kvalita {report.Quality}" +
+            (report.Downscaled ? $" · zmenšeno na {report.Width} × {report.Height} px" : "") + $" · pokusů {report.Attempts}\r\n";
     }
     private void UpdateSelectedDetails(ImageSourceItem? item)
     {

@@ -77,6 +77,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         // Reads workspace.json or migrates the unversioned image-converter-settings.json once (see ConverterSettingsStore).
         _store = new(services);
         var load = _store.Load();
+        _settings.UseAssets(services.Assets);
         _settings.Restore(load.State.ToSettings());
         _previewSettings = load.State.Layout;
         _batch = load.State.Batch;
@@ -85,7 +86,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         _batches.ActivityChanged += BatchActivity;
         _conversions = new(batches, services);
         // IC-D: graphics of the live draft, including unsaved changes, block removing their assets from the library.
-        _draftAssets = services.AssetUsage.RegisterDraft(() => Settings.Pipeline?.Operations.OfType<OverlayOperation>().Select(o => o.AssetId) ?? []);
+        _draftAssets = services.AssetUsage.RegisterDraft(() => Overlays(Settings).Concat(_advancedOpen ? Overlays(_settings.Settings) : []));
         _jobs = new(context.Tasks, context.Lifetime);
         Name = "ImageConverterWorkspace"; Dock = DockStyle.Fill; AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96, 96); Font = _bodyFont;
@@ -208,9 +209,15 @@ internal sealed partial class ConverterWorkspace : UserControl
         Kick();
     }
     private void HostResized(object? sender, EventArgs e) => Kick();
-    /// <summary>Engine validation of the fixed options and, for another than the default order, of the editing steps.</summary>
-    private ImageProcessingError? Validate(ImageBatchSettings settings) => settings.Pipeline is null
-        ? _validation.ValidateOptions(settings.Conversion) : _validation.ValidateOptions(settings.Conversion, settings.Pipeline);
+    /// <summary>
+    /// Engine validation of the fixed options, for another than the default order of the editing steps, and of the target
+    /// size (IC-D).
+    /// </summary>
+    private ImageProcessingError? Validate(ImageBatchSettings settings) => (settings.Pipeline is null
+        ? _validation.ValidateOptions(settings.Conversion) : _validation.ValidateOptions(settings.Conversion, settings.Pipeline))
+        ?? (settings.TargetSize is { } target ? _validation.ValidateTargetSize(settings.Conversion, target) : null);
+    private static IEnumerable<Guid> Overlays(ImageBatchSettings settings) =>
+        settings.Pipeline?.Operations.OfType<OverlayOperation>().Select(o => o.AssetId) ?? [];
     /// <summary>A batch started or finished anywhere, possibly without this screen: update the locks and observe it.</summary>
     private void BatchActivity()
     {
@@ -398,7 +405,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         UpdateBatchActions();
         UpdatePresentation();
     }
-    private bool CanEdit => !_stopping && !_restoreFrozen && !Importing && _batches.IsQuiescent && _batchWork is null && _csvJob is null;
+    private bool CanEdit => !_stopping && !_resolvingAssets && !_restoreFrozen && !Importing && _batches.IsQuiescent && _batchWork is null && _csvJob is null;
     private void SetStatus(string text) { _status.Text = text; _status.AccessibleDescription = text; _lastStatus = text; _tips.SetToolTip(_status, text); }
     private static string Describe(ImageProcessingError error) => error.Message + (error.Detail is null ? "" : " " + error.Detail);
     private static string Details(ImageSourceItem item) => item.Image is { } image

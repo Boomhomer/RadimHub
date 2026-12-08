@@ -308,10 +308,28 @@ dostane výslednou alfu podle *Over*.
 
 ### 3.7 Uživatelské rozhraní
 
-- Správa knihovny jako nemodální panel uvnitř Prismu ve stejném stylu jako panel rozšířených nastavení IC-C.
-- Krok „+ Vložit grafiku“ s editorem vybrané instance; volič kotvy 3 × 3 z IC-C.
-- Cílová komprese v sekci Formát panelu rozšířených nastavení.
-- Upřesnění se zapíší do bloku D5.
+- Správa knihovny je záložka **Grafika** nemodálního panelu rozšířených nastavení (D5 upřesnění: stejný panel, styl
+  i chování v malém okně jako IC-C; samostatný druhý panel by se s ním přetahoval o plochu). Změny knihovny se ukládají
+  hned a nejsou součástí pracovního konceptu – Zrušit je nevrací (uvedeno přímo v panelu). Seznam podkladů (vlastní
+  vykreslení s akcentem modulu), náhled na šachovnici (průhlednost viditelná v obou motivech; WebP/AVIF, které GDI+
+  neumí, ukáže text), detail (formát, rozměry, velikost, průhlednost, původní název, čas importu), import více
+  souborů najednou s výsledkem po souborech, název a kategorie (textové pole s nabídkou předdefinovaných kategorií;
+  rozbalovací pole s editací nesledovalo motiv), „Kde se používá“ a odstranění s potvrzením a kontrolou použití
+  (včetně neuloženého konceptu otevřeného panelu).
+- Krok „+ Vložit grafiku“ a tlačítko „Knihovna grafiky…“ v Úpravách obrazu. Prázdná knihovna krok nepřidá, otevře
+  záložku Grafika s vysvětlením. Nový krok: 20 % kratší strany, vpravo dole, odsazení 3 % kratší strany. Editor vybrané
+  instance: podklad, režim velikosti a jen jeho pole, volič kotvy 3 × 3 z IC-C, jednotky a reference odsazení, krytí,
+  filtr (jen při změně velikosti), oříznutí přesahu, zapnutí kroku. Podklad, který v knihovně není, zůstane odkazem
+  a editor i seznam kroků to uvádějí. Výběr podkladu se při Zrušit neobnovuje podle indexu (seznam patří knihovně),
+  ale z obnovených kroků.
+- Cílová komprese v záložce Formát a kvalita, jen pro JPEG, ztrátový WebP a AVIF: zapnutí, velikost s jednotkou kB/MB
+  (převod zachová velikost, zobrazení s nejmenším počtem desetinných míst, které hodnotu nemění), nejnižší kvalita,
+  volitelná nejvyšší kvalita (jinak posuvník), záložní zmenšení s nejmenším měřítkem a chování při nesplnění. Problém
+  (např. minimum nad počáteční kvalitou) se vysvětlí u polí a zablokuje Použít (validace workspace zahrnuje cílovou
+  velikost). Stav položky „Dokončeno · cílová velikost nesplněna“ a řádek diagnostiky v detailu výsledku.
+- Ruční spuštění dávky s grafikou nejdřív asynchronně načte a ověří podklady (`ResolveAssetsAsync`, snapshot), během
+  toho je úprava zamčená; dokončení běží vždy na vlákně UI a každou chybu ohlásí ve stavu. Bez grafiky se dávka
+  spouští synchronně beze změny.
 
 ## 4. Implementační plán a bloky
 
@@ -369,13 +387,14 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
   Prism: `ConverterTargetSize` v profilu a pracovním nastavení, přenos do `ImageBatchSettings`, validace, `Effective`,
   souhrn profilu („soubor nejvýše 250 kB (kvalita 40–90, zmenšení až na 50 %, jinak chyba)“) a popis profilu v záloze.
 
+- **D5 (UI):** `PrismAssetPanel.cs` (záložka Grafika), `ConverterSettingsPanel.Overlay.cs` (editor kroku a napojení
+  knihovny), `ConverterSettingsPanel.Target.cs` (cílová velikost), úpravy `ConverterSettingsPanel` (pole, stav,
+  obnova, Zrušit), `ConverterWorkspace` (napojení knihovny, registrace konceptu včetně otevřeného panelu, validace
+  cílové velikosti, asynchronní načtení podkladů před dávkou, stav a detail výsledku). Popis v kap. 3.7.
+
 ### 5.2 Rozpracováno a zbývá
 
-- D5–D6 podle kap. 4.
-- Cílová komprese zatím nemá ovládání v UI (D5); souhrn profilu ji už zobrazuje.
-- Ruční spuštění dávky v UI (`ConverterWorkspace.StartBatch`) zatím volá synchronní `Start`; profil s grafikou by byl
-  odmítnut srozumitelnou chybou. Přepnutí na `StartAsync` patří do D5 spolu s editorem kroku (UI zatím krok
-  Vložit grafiku vytvořit neumí).
+- D6 podle kap. 4 (kvalifikace, dokumentace modulů, Release win-x64 do `artifacts/current`, report).
 
 ### 5.3 Testy
 
@@ -444,6 +463,29 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
     bez chyb. Stávající cesta konverze bez cílové velikosti se nezměnila (nová větev před zápisem), proto
     neprobíhaly regresní sady enginu mimo IC-D a CSV.
 
+- D5, nově naměřeno 8. 12. 2026 (Debug, `tests/RadimHub.Tests`):
+  - `--prism-icd --ui` 21/21 (17 × D2–D4 + 4 × D5): cílová velikost (zobrazení jen pro ztrátové formáty včetně
+    bezztrátového WebP, pole podle voleb, kB/MB a převod jednotky, vysvětlení problému, návrat hodnot po přepnutí
+    formátu, obnova přesné hodnoty 1 234 B / 300 kB / 1,25 MB, shoda panelu s `ConverterRules.Effective`, Zrušit
+    i po změně jednotky), knihovna (prázdná knihovna, import se souhrnem přidáno / stejný obsah / odmítnuto, originál
+    beze změny, detail, přejmenování a kategorie, odmítnutý duplicitní název, použití, odstranění s odmítnutým
+    a potvrzeným dotazem), editor kroku (výchozí hodnoty, pole podle režimu, px i % odsazení, krytí, přesah, text
+    seznamu, procenta obrázku a podkladu, původní velikost, dvě nezávislé instance, vypnutí, přejmenování v knihovně
+    přepíše text kroku, chybějící podklad, Zrušit odebere přidaný krok), workspace (neuložený koncept blokuje
+    odstranění, Použít, dávka JPEG s grafikou a cílem 100 kB z UI: snapshot podkladu v požadavku, grafika v pixelech
+    výstupu, cíl splněn, řádek v detailu, zdroje beze změny).
+  - Vizuální kontrola (`--screenshots`, 12 snímků v `artifacts/icd/shots`, prohlédnuto): záložka Grafika, editor
+    kroku (horní část i posunutá pole), cílová velikost, vše v Light a Dark, a nejmenší okno (panel přes celou plochu,
+    patička a záložky dostupné). Nalezeno a opraveno: přetékající pruh záložek (záložka přejmenována na „Grafika“),
+    rozbalovací pole kategorie s editací nesledovalo tmavý motiv (nahrazeno textovým polem s nabídkou), systémově modrý
+    výběr seznamu podkladů (vlastní vykreslení s akcentem). Kontrola pořadí popisků a polí (`Fields`) prošla.
+  - Opravená chyba nalezená testem: Zrušit konceptu obnovoval výběr podkladu podle indexu i po změně seznamu
+    (výjimka `ArgumentOutOfRange`); pokračování asynchronního načtení podkladů běželo v testu mimo vlákno UI – nyní
+    vždy přes `BeginInvoke`.
+  - Regrese podle diffu (sdílený panel nastavení, stav položek, spuštění dávky): `--prism-icc --ui` 14/14,
+    `--prism-pipeline` 9/9, `--prism-conversion` 4/4, `--settings-imageconverter` 34/34, `--image-batch-ui` 25/25,
+    `--image-batch-retry` 5/5.
+
 ### 5.4 Známá omezení
 
 - Velikost grafiky v režimu Pixely je omezena limitem rozměrů enginu; výsledná grafika nad limit je chyba položky.
@@ -451,9 +493,12 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
 - Cílová velikost: každý pokus drží zakódovaná data v paměti (nejvýše vybraný a nejmenší výsledek současně) a kóduje
   celý obraz; u velkých obrázků a AVIF může hledání trvat řádově desítky pokusů × čas jednoho kódování. Vícestránkový
   výstup ji nepodporuje.
+- Náhled podkladu v záložce Grafika používá GDI+; WebP a AVIF ukáže jen textem (konverze je zpracuje enginem).
+- Editor kroku nemá živý náhled umístění grafiky; výsledek ukáže konverze (náhled úprav není součástí IC-D).
 
 ### 5.5 Doporučený další krok
 
-- D5 – UI: správa knihovny podkladů, editor kroku „+ Vložit grafiku“, nastavení cílové komprese v sekci Formát,
-  přepnutí ručního spuštění dávky na `StartAsync`, vizuální kontrola Light/Dark a malé okno.
+- D6 – kvalifikace (regresní sady dotčených konzumentů), dokumentace (PRISM_AUDIT, ROADMAP RH-024/RH-026,
+  IMAGE_PROCESSING_ARCHITECTURE, IMAGE_CONVERTER_USER_GUIDE, SETTINGS_PROFILES_BACKUP), Release win-x64 do
+  `artifacts/current` ověřený proti finálnímu zdroji, úklid `artifacts/icd`, výstupní report.
   Na jiném počítači není pro navázání potřeba žádný artefakt; testy se sestaví ze zdrojů.

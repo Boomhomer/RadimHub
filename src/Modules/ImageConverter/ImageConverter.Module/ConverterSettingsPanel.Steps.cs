@@ -85,6 +85,7 @@ internal sealed partial class ConverterSettingsPanel
         Field("Pozadí JPEG (pod průhlednými místy)", _jpegBackground);
         Field("Rychlost AVIF (0 = nejmenší soubor, 9 = nejrychlejší)", _avifSpeed);
         Field("Počet barev GIF (2–256)", _gifColors);
+        AddTargetFields();
     }
 
     /// <summary>Adds the editors of the IC-C steps to the editing page, below the resize and trim editors.</summary>
@@ -136,6 +137,8 @@ internal sealed partial class ConverterSettingsPanel
         _addAutoCrop.Click += (_, _) => AddStep(new AutoCropOperation(Guid.NewGuid()));
         _addCanvas.Click += (_, _) => AddStep(new CanvasOperation(Guid.NewGuid()) { Mode = CanvasMode.AspectRatio, Ratio = new(1, 1), Fill = RgbaColor.White });
         _addBorder.Click += (_, _) => AddStep(new BorderOperation(Guid.NewGuid()) { Edges = new(10, 10, 10, 10) });
+        WireTarget();
+        WireOverlay();
     }
 
     private static string FilterHelp(ResampleFilter filter) => filter switch
@@ -157,7 +160,7 @@ internal sealed partial class ConverterSettingsPanel
 
         var step = SelectedStep;
         bool crop = step is CropOperation, auto = step is AutoCropOperation, canvas = step is CanvasOperation, border = step is BorderOperation;
-        show(_stepEnabled, crop || auto || canvas || border);
+        show(_stepEnabled, crop || auto || canvas || border || step is OverlayOperation);
         var cropMode = (CropMode)Math.Max(0, _cropMode.SelectedIndex);
         bool ratioCrop = crop && cropMode == CropMode.AspectRatio;
         show(_cropMode, crop); show(_cropUnit, crop && !ratioCrop);
@@ -225,6 +228,9 @@ internal sealed partial class ConverterSettingsPanel
                 Ratio(c.Ratio, _canvasRatioWidth, _canvasRatioHeight);
                 _canvasAnchor.Value = c.Anchor; _canvasFill.Color = c.Fill; _canvasShrink.Checked = c.Shrink == CanvasShrink.Crop;
                 break;
+            case OverlayOperation o:
+                LoadOverlay(o);
+                break;
             case BorderOperation b:
                 _stepEnabled.Checked = b.Enabled;
                 _borderUnit.SelectedIndex = (int)b.Unit;
@@ -284,6 +290,7 @@ internal sealed partial class ConverterSettingsPanel
                     Fill = _borderFill.Color
                 };
             }
+            case OverlayOperation o: return ReadOverlay(o);
             default: return step;
         }
     }
@@ -291,7 +298,7 @@ internal sealed partial class ConverterSettingsPanel
     private void EditGeometry()
     {
         if (!_ready) return;
-        if (SelectedStep is CropOperation or AutoCropOperation or CanvasOperation or BorderOperation)
+        if (SelectedStep is CropOperation or AutoCropOperation or CanvasOperation or BorderOperation or OverlayOperation)
         {
             _steps[_selectedStep] = ReadGeometry(_steps[_selectedStep]);
             RefreshSteps();

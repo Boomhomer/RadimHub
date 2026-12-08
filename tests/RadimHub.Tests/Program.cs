@@ -119,6 +119,8 @@ internal static class Program
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             ApplicationConfiguration.Initialize();
             IcdPrismTests.Register(Run);
+            int icdShots = Array.IndexOf(args, "--screenshots");
+            if (args.Contains("--ui")) IcdPanelTests.Register(Run, icdShots >= 0 ? args[icdShots + 1] : null);
         }
         else if (args.Contains("--prism-icc"))
         {
