@@ -16,6 +16,64 @@ Vizuální organizace myšlenek, plánování projektů, zachycení souvislostí
 - Text, poznámky, ikony, značky priorit, štítky, zaškrtávací úkoly, obrázky, odkazy a přílohy. Zaškrtávací úkol není samostatný plánovač úkolů. Přílohy nikdy automaticky nespouštět.
 - Ohraničení (Boundary) vizuálně seskupuje související uzly; souhrn (Summary) shrnuje více větví. Při přesunu a změně velikosti se geometrie přepočítá. Při smazání odkazovaného uzlu bezpečně aktualizovat reference, nikoli ponechat neplatné vazby.
 
+### 2.1 Obsahové možnosti uzlu (schváleno 8. 12. 2026)
+
+Uzel je volitelně informační karta, ale jednoduché téma musí zůstat vizuálně jednoduché. Jednotlivé doplňkové prvky nejsou povinné.
+
+| Prvek | Požadované možnosti |
+|---|---|
+| Hlavní text | Víceřádkový text a formátování podle § 4 |
+| Podtitulek | Samostatná doplňující informace |
+| Poznámky | Delší formátovaný text, dostupný v kontextovém panelu |
+| Ikony | Jedna nebo více grafických značek |
+| Obrázky | Vložené přímo do uzlu, s přenositelnými obrazovými daty |
+| Přílohy | Dokumenty, PDF a jiné soubory; nikdy automaticky nespouštět |
+| Odkazy | Weby, soubory, uzly, listy a další mapy |
+| Štítky | Vlastní názvy a barvy |
+| Priorita | Vizuální označení důležitosti |
+| Checkbox | Splněno / nesplněno |
+| Stav | Vlastní stavové označení |
+| Průběh | Hodnota 0–100 %, volitelné grafické vyjádření |
+
+Checkbox, stav a průběh jsou informační vlastnosti, nikoli samostatný plánovač úkolů; automatický výpočet průběhu, termínové hlídání či synchronizace nejsou schváleny. Přesná granularita formátování textu a poznámek zůstává k návrhu. Vložený obsah respektuje bezpečnostní a velikostní limity podle § 7.
+
+### 2.2 Knihovna ikon a grafických značek
+
+Rozsáhlá vestavěná knihovna vizuálně konzistentních vektorových ikon, nezávislá na systémových emoji. Tematické kategorie zahrnují priority, průběh a stav, plánování, myšlenky, technologie a organizaci. Nabídnout přehledné procházení, vyhledávání, oblíbené a import vlastních grafických značek.
+
+Konkrétní sadu, počet ikon, licence a podporované importní formáty ověřit při návrhu. Ikony musí být čitelné v editoru i při exportu; vložené vlastní značky musí být přenosné bez původní knihovny. Bezpečně validovat vlastní zdroje, nepovolit spustitelný obsah nebo automatické načítání vzdálených prostředků. Vlastní knihovna a oblíbené patří do odpovídajícího rozsahu RH-050; regenerovatelné náhledy nikoli.
+
+### 2.3 Vztahy a doplňkové objekty
+
+| Objekt | Význam |
+|---|---|
+| Vztah (Relationship) | Samostatné propojení uzlů mimo hierarchii, s volitelným popiskem a grafickým stylem |
+| Ohraničení (Boundary) | Vizuální seskupení souvisejících uzlů |
+| Souhrn (Summary) | Shrnutí skupiny témat nebo větví |
+| Callout | Grafická textová poznámka ukotvená ke konkrétnímu tématu |
+
+Všechny objekty podporují vlastní grafické formátování v rozsahu § 4 a reagují na přesun nebo změnu rozměrů souvisejících uzlů. Callout je tímto výslovně schválen jako samostatný vizuální objekt; nejde o další hierarchické podtéma. Reference musí být stabilní a validní; při odstranění cíle či změně členství bezpečně aktualizovat související objekty. Změny mají být vratné v rámci Undo/Redo. Přesná pravidla členství, ukotvení, vrstvení a geometrie při sbalení větví upřesnit v MM-A/MM-E.
+
+### 2.4 Propojování uzlů, listů a dokumentů
+
+Uzel může odkazovat na jiný uzel stejného listu, jiný list nebo jiný dokument Mastermindu, případně přímo na jeho téma. Aktivace odkazu naviguje k dostupnému cíli, při nutnosti otevře příslušný dokument nebo aktivuje existující relaci. Interní odkazy používají stabilní identifikátory dokumentu, listu a uzlu, aby přejmenování nezpůsobilo jejich ztrátu.
+
+Odkaz mezi dokumenty odlišit od geometrické vztahové hrany na plátně. Samostatná přenositelná mapa nesmí vyžadovat dostupnost externího cíle pro vlastní otevření a editaci. Nedostupný nebo odstraněný cíl označit srozumitelně a umožnit opravu; neodkazovat tiše na nesouvisející objekt. Pravidla vyhledání přesunutých dokumentů, přemapování ID při kopírování/importu a řešení externích odkazů zůstávají k technickému návrhu. Neprovádět automatické síťové vyhledávání ani otevírání externích souborů bez uživatelské akce.
+
+### 2.5 Režimy zobrazení obsahu
+
+| Režim | Zobrazení |
+|---|---|
+| Kompaktní | Hlavní text a malé indikátory dalšího obsahu |
+| Standardní | Text, ikony, štítky a vybrané vlastnosti |
+| Rozšířený | Informační karta včetně obrázků a dalších vybraných údajů |
+
+Podrobné poznámky a přílohy jsou dostupné v pravém kontextovém panelu. Změna režimu neztrácí data; ovlivňuje pouze vizuální reprezentaci a odpovídající geometrii. Zajistit soulad hit-testu, layoutu a grafického exportu s aktuálně použitou reprezentací. Přesný rozsah nastavení režimu (mapa, větev, uzel) a viditelnost jednotlivých vlastností upřesnit při návrhu.
+
+### 2.6 Vlastní datová pole — backlog
+
+Budoucí kandidát, nikoli schválený rozsah první verze: uživatelsky definované vlastnosti uzlů, například cena, termín, odpovědná osoba, obtížnost, odhad pracnosti a identifikátor požadavku. Případné typy hodnot, schémata, validace, vyhledávání a využití v různých diagramech vyžadují samostatný návrh a schválení. Nezavádět předčasně databázový systém, výpočetní pole ani projektový manažer.
+
 ## 3. Rozložení a směry větvení
 
 | Struktura | Chování |
@@ -113,7 +171,7 @@ Každý motiv může definovat tvary uzlů, výplně, barvy větví, typografii,
 
 ### 4.4 Styly prvků, palety a rozsah aplikace
 
-Knihovna nabízí styly uzlů, větví, spojnic a vztahů, ohraničení, souhrnů a stylové kombinace vhodné pro diagramové rodiny. Zahrnout také stylování poznámek či calloutů v rozsahu jejich skutečně podporované vizuální reprezentace; samostatný nový typ calloutu není tímto automaticky schválen k implementaci.
+Knihovna nabízí styly uzlů, větví, spojnic a vztahů, ohraničení, souhrnů a stylové kombinace vhodné pro diagramové rodiny. Zahrnout také stylování poznámek či calloutů v rozsahu jejich skutečně podporované vizuální reprezentace; samostatný typ calloutu byl následně schválen v § 2.3.
 
 Příklady presetů: Executive Heading, Risk Node, Decision Node, Warning Node, Milestone, Idea Bubble. Jde o grafické presety, nikoli automaticky o speciální datové typy, výpočty nebo procesní sémantiku.
 
@@ -319,7 +377,7 @@ Datový model oddělený od UI, layout a rendering nad stejným modelem; společ
 | MM-B | Editor, výběr, drag/drop, zoom/pan, inline text, Undo/Redo, bezpečné autosave | 8/10 |
 | MM-C | Hierarchie, různé struktury, kombinované layouty, ruční pozice a napojení | 8/10 |
 | MM-D | Styly, fonty, dědění, motivy, spojnice, hromadné formátování | 7/10 |
-| MM-E | Vztahy, ohraničení, souhrny, volné uzly, ikony, poznámky, obrázky a přílohy | 7/10 |
+| MM-E | Vztahy, ohraničení, souhrny, callouty, volné uzly, obsahové vlastnosti, knihovna ikon, poznámky, obrázky, přílohy, odkazy a režimy zobrazení | 7/10 |
 | MM-F | Knihovna, listy, vyhledávání, šablony a osnova | 5/10 |
 | MM-G | Úplný souborový round-trip, grafické a textové exporty, RH-050, kvalifikace | 6/10 |
 
@@ -336,3 +394,5 @@ Doplněno 8. 12. 2026: schváleny principy klávesového a myšího ovládání,
 Doplněno 8. 12. 2026: schválena bohatá knihovna továrních i vlastních motivů, palet a grafických presetů, oblíbené, přenos stylů a integrace s kontextovým inspektorem (§ 4.3–4.6). Potvrzeno šest základních struktur, rozšířené diagramové rodiny vedeny jako budoucí návrhy a pravidla bezpečné změny struktury (§ 3.1–3.2). Konkrétní katalog motivů, rozšířené diagramy, technické parametry a formáty vyžadují další návrh; bez nového RH-ID a bez souhlasu se zahájením implementace.
 
 Doplněno 8. 12. 2026: schválena knihovna map se skupinami a podskupinami, štítky, miniaturami a seznamovým/dlaždicovým pohledem; tematická galerie továrních šablon a výběrové vlastní šablony; více otevřených dokumentů uvnitř Mastermindu; archivace, obnovitelný koš a bezpečné zacházení s externími soubory (§ 6.1–6.5). Katalog šablon, retence a podrobnosti ukládání zůstávají k návrhu. Bez nového RH-ID a bez souhlasu se zahájením implementace.
+
+Doplněno 8. 12. 2026: schváleny rozšířené obsahové vlastnosti uzlů, vektorová knihovna ikon s vlastními značkami, callouty, odkazy mezi uzly/listy/dokumenty a tři režimy zobrazení (§ 2.1–2.5). Vlastní datová pole pouze jako backlog (§ 2.6). Upřesněn předběžný rozsah MM-E; přesné rozdělení mezi bloky a odhady zůstávají k revizi. Bez nového RH-ID a bez souhlasu se zahájením implementace.
