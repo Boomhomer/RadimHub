@@ -1,6 +1,6 @@
 # IC-C – Prism Geometry & Advanced Settings
 
-**Stav: C0–C4 hotovo, review IC-C5 zapracováno (kap. 1.4, 5.7), čeká na uzavření IC-C.** Pracovní větev `feature/prism-modernization`, bez merge do `main` a bez změny verzí.
+**Stav: uzavřeno 8. 12. 2026 po nezávislém review (kap. 5.8).** Pracovní větev `feature/prism-modernization`, bez merge do `main` a bez změny verzí.
 
 Etapa modernizace Prismu (Image Converter) navazující na uzavřenou etapu IC-B ([PRISM_IC_B.md](PRISM_IC_B.md)).
 Referenční uzavírací commit IC-B je `afa40f8`, poslední změna produkčního kódu IC-B `2862e7d`. Audit:
@@ -346,12 +346,13 @@ Cover, Stretch, AspectRatio); čisté posuny plátna a ořezy převzorkování n
   dat; IC-C navíc formát dat nemigruje). Aplikace se během kvalifikace spouštěla jen v testech s izolovanými
   dočasnými daty. Ruční ověření v aplikaci zůstává na uživateli / review.
 - Na jiném počítači je potřeba nové sestavení (Git `artifacts/` nepřenáší).
-- Lokální pomocné výstupy v `artifacts/icc` (`probe`, `reference`, `oldbuild`, `icb-build`, `dl-root*`, `shots-c3`,
-  `review-c5`, logy) nejsou potřeba k navázání; jde o doklady testů a podklady review, zachovat do uzavření IC-C.
+- Lokální pomocné výstupy v `artifacts/icc` (zdroje a projekty `probe`, `reference`, `oldbuild`, data `reference/data`,
+  `icb-build`, `dl-root*`, `shots-c3`, `review-c5`, logy) nejsou potřeba k navázání; jde o doklady testů a kvalifikace.
+  Sestavení `bin/obj` referenčních programů byla při uzavření smazána (kap. 5.8).
 - Neprovedeno: kompletní regresní sada RadimHubu (nejde o vydání; rozsah testů odvozen z diffu, kap. 5.3–5.4),
   fyzický přechod mezi monitory s různým DPI (ověřeno jen logickým měřítkem 100–200 %).
-- **Doporučený další krok:** posouzení výsledků review IC-C5 (kap. 5.7) a uzavření IC-C; poté rozhodnutí uživatele
-  o vydání verzí (5.6) a merge do `main`. IC-D nezahajovat bez dalšího schválení.
+- **Doporučený další krok:** IC-C je uzavřeno (kap. 5.8). Zbývá rozhodnutí uživatele o vydání verzí (5.6) a merge
+  do `main`; IC-D nezahajovat bez dalšího schválení.
 
 ### 5.6 Vyhodnocení verzí (bez změny podle zadání)
 
@@ -417,3 +418,14 @@ konzumentů, bez regresních sad.
 `shots-c3`, `review-c5` (snímky, logy, zpráva před opravou), regresní logy a `regress.sh`, referenční programy
 `probe`, `reference`, `oldbuild` se zdroji i sestavením, `icb-build` (sestavení IC-B pro bitovou shodu a odmítnutí
 profilů) a `dl-root*` (data běhů testů Synapse).
+
+### 5.8 Uzavření (8. 12. 2026)
+
+- Uživatel schválil uzavření IC-C po nezávislém review IC-C5. Poslední změna produkčního kódu je `6903367`;
+  `artifacts/current` odpovídá tomuto commitu (kap. 5.5) a při uzavření se neměnil.
+- Úklid: smazány regenerovatelné `bin/obj` referenčních programů `probe`, `reference` a `oldbuild` (lze je znovu
+  sestavit z jejich `.csproj`; `reference` proti `icb-build`). Zachovány zdrojové a projektové soubory, `reference/data`
+  (vstupy a výsledky bitové shody), `icb-build`, `dl-root*`, logy, snímky `shots-c3` a `review-c5`.
+- Bez změn produkčního kódu a verzí, bez merge do `main`, IC-D nezahájeno. Vydání verzí (kap. 5.6) a merge do `main`
+  zůstávají rozhodnutím uživatele. Evidovaný technický dluh: test hlavičky Pathfinderu (ROADMAP, sekce RH-072).
+- Na jiném počítači je pro ruční ověření potřeba nové sestavení (Git `artifacts/` nepřenáší).
