@@ -49,7 +49,7 @@ internal static class CsvSafetyTests
             Check(!Directory.Exists(t.PathOf("not-created"))); t.CleanTemps();
             Evidence.Add(new { test = "complete immutable snapshot", error = result.Error, noOutputDirectory = true });
         });
-        await test("E1a CSV preserves 35 fields BOM quoting diacritics CRLF and safe Unicode verbatim", async () =>
+        await test("E1a CSV preserves 40 fields BOM quoting diacritics CRLF and safe Unicode verbatim", async () =>
         {
             using var t = new TestDirectory(); var row = Row(t);
             // Superscript minus normalizes to U+2212, not the ASCII formula '-'.
@@ -61,10 +61,11 @@ internal static class CsvSafetyTests
             byte[] bytes = File.ReadAllBytes(output); Check(bytes.AsSpan(0, 3).SequenceEqual(new byte[] { 239, 187, 191 }));
             using var parser = new Microsoft.VisualBasic.FileIO.TextFieldParser(output, Encoding.UTF8) { HasFieldsEnclosedInQuotes = true, TrimWhiteSpace = false };
             parser.SetDelimiters(";"); var header = parser.ReadFields()!; var values = parser.ReadFields()!;
-            Check(header.Length == 35 && values.Length == 35 && header[0] == "Název" && header[33] == "Kolize" && header[34] == "Úpravy" && values[34] == "");
+            Check(header.Length == 40 && values.Length == 40 && header[0] == "Název" && header[33] == "Kolize" && header[34] == "Úpravy" && values[34] == "" &&
+                header[39] == "Měřítko komprese" && values[35..].All(v => v == ""));
             Check(values[15] == message && values[16] == detail && values[18] == warning && parser.EndOfData);
             string text = Encoding.UTF8.GetString(bytes); Check(text.EndsWith("\r\n", StringComparison.Ordinal) && text.Contains("\"\"text\"\"", StringComparison.Ordinal));
-            t.CleanTemps(); Evidence.Add(new { test = "safe values unchanged", columns = 35, csvSha256 = Hash(output), message, detail, warning });
+            t.CleanTemps(); Evidence.Add(new { test = "safe values unchanged", columns = 40, csvSha256 = Hash(output), message, detail, warning });
         });
         await test("E1a CSV rejection preserves existing CSV sources image results and aliases", async () =>
         {

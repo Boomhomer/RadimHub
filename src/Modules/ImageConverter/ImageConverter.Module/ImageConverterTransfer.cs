@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -238,7 +239,8 @@ public static class ImageConverterTransfer
         var pipeline = profile.Pipeline();
         // The default sequence keeps the description of earlier versions; another order of editing steps is listed.
         string edits = ConverterRules.IsDefaultOrder(pipeline) ? "" : pipeline.Operations.IsEmpty ? " · bez úprav" : " · úpravy " + pipeline.Describe();
-        return $"{c.Format.ToString().ToUpperInvariant()} · kvalita {c.Quality} · výstup {output}{edits}";
+        string target = c.TargetSize is { } t ? " · nejvýše " + ImageConverterServices.SizeText(t.MaxBytes, CultureInfo.GetCultureInfo("cs-CZ")) : "";
+        return $"{c.Format.ToString().ToUpperInvariant()} · kvalita {c.Quality}{target} · výstup {output}{edits}";
     }
 
     internal static string? CleanName(string? name)

@@ -224,7 +224,25 @@ internal sealed record ConverterConversion(
     int PngCompression, bool WebPLossless, bool JpegProgressive, int AvifSpeed, int GifColors,
     ConverterColor JpegBackground,
     [property: JsonConverter(typeof(JsonStringEnumConverter<ImageMetadataMode>))] ImageMetadataMode Metadata,
-    bool PreserveGps);
+    bool PreserveGps,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConverterTargetSize? TargetSize = null);
+
+/// <summary>
+/// Compression to a maximum file size (IC-D, RH-024). Absent unless set, so a profile without it stays byte for byte as
+/// before and an older build refuses one that uses it (unknown member) instead of ignoring it. Every field is written.
+/// </summary>
+internal sealed record ConverterTargetSize(long MaxBytes, int MinQuality, int? MaxQuality, bool AllowDownscale, int MinScalePercent,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<TargetSizePolicy>))] TargetSizePolicy Policy)
+{
+    internal static ConverterTargetSize Of(ImageTargetSize target) =>
+        new(target.MaxBytes, target.MinQuality, target.MaxQuality, target.AllowDownscale, target.MinScalePercent, target.Policy);
+
+    internal ImageTargetSize ToTarget() => new()
+    {
+        MaxBytes = MaxBytes, MinQuality = MinQuality, MaxQuality = MaxQuality, AllowDownscale = AllowDownscale,
+        MinScalePercent = MinScalePercent, Policy = Policy
+    };
+}
 
 internal sealed record ConverterOutput(
     [property: JsonConverter(typeof(JsonStringEnumConverter<BatchOutputMode>))] BatchOutputMode Mode,
@@ -250,7 +268,8 @@ internal sealed record ConverterProfile(ConverterConversion Conversion, Immutabl
             : ConverterRules.DefaultSequence(c.WhiteBorderTrim, c.Resize).Operations.Select(ConverterOperation.Of).ToImmutableArray();
         return new(
             new(c.Format, c.Quality, c.TiffCompression, c.PngCompression, c.WebPLossless, c.JpegProgressive, c.AvifSpeed,
-                c.GifColors, ConverterColor.Of(c.JpegBackground), c.Metadata, c.PreserveGps),
+                c.GifColors, ConverterColor.Of(c.JpegBackground), c.Metadata, c.PreserveGps,
+                settings.TargetSize is { } target ? ConverterTargetSize.Of(target) : null),
             operations,
             new(settings.OutputMode, settings.OutputDirectory, settings.SubfolderName, settings.RememberTree, settings.CollisionPolicy));
     }
@@ -279,6 +298,7 @@ internal sealed record ConverterProfile(ConverterConversion Conversion, Immutabl
                 Metadata = c.Metadata, PreserveGps = c.PreserveGps
             },
             Pipeline = fixedOrder ? null : pipeline,
+            TargetSize = c.TargetSize?.ToTarget(),
             OutputMode = Output.Mode, OutputDirectory = Output.Directory, SubfolderName = Output.Subfolder,
             RememberTree = Output.RememberTree, CollisionPolicy = Output.Collision,
             Workers = batch.Workers, QueueCapacity = batch.QueueCapacity, MaxSources = batch.MaxSources,
@@ -378,11 +398,12 @@ internal static class ConverterRules
     internal static readonly IReadOnlyDictionary<Type, string[]> Classified = new Dictionary<Type, string[]>
     {
         [typeof(ImageBatchSettings)] = ["Conversion", "Pipeline", "OutputMode", "OutputDirectory", "SubfolderName", "RememberTree",
-            "CollisionPolicy", "Workers", "QueueCapacity", "MaxSources", "ValidateBeforeProcessing", "UsesOutputDirectory"],
+            "CollisionPolicy", "Workers", "QueueCapacity", "MaxSources", "ValidateBeforeProcessing", "UsesOutputDirectory", "TargetSize"],
         [typeof(ImageConversionOptions)] = ["Format", "Quality", "TiffCompression", "PngCompression", "WebPLossless",
             "JpegProgressive", "AvifSpeed", "GifColors", "JpegBackground", "Resize", "WhiteBorderTrim", "Metadata", "PreserveGps"],
         [typeof(ImageResizeOptions)] = ["Mode", "Width", "Height", "Percent", "AllowUpscale", "Anchor", "PaddingColor"],
         [typeof(WhiteBorderTrimOptions)] = ["Enabled", "Threshold", "Padding"],
+        [typeof(ImageTargetSize)] = ["MaxBytes", "MinQuality", "MaxQuality", "AllowDownscale", "MinScalePercent", "Policy"],
     };
 
     private static readonly ImageProcessor Processor = new();
@@ -435,6 +456,8 @@ internal static class ConverterRules
         var settings = profile.ToSettings(ConverterBatch.Default);
         Require((settings.Pipeline is null ? Processor.ValidateOptions(settings.Conversion)
             : Processor.ValidateOptions(settings.Conversion, settings.Pipeline)) is null, "parametry konverze nejsou platné.");
+        Require(settings.TargetSize is null || Processor.ValidateTargetSize(settings.Conversion, settings.TargetSize) is null,
+            "cílová velikost souboru není pro zvolený formát platná.");
     }
 
     /// <summary>Modes with a width or height field (a box, or one side); a ratio without size has neither.</summary>
@@ -486,6 +509,15 @@ internal static class ConverterRules
     internal static ConverterProfile Effective(ImageBatchSettings saved)
     {
         var conversion = saved.Conversion;
+        var normalized = conversion with
+        {
+            TiffCompression = conversion.Format == ImageFileFormat.Tiff ? conversion.TiffCompression : TiffCompression.Lzw,
+            WebPLossless = conversion.Format == ImageFileFormat.WebP && conversion.WebPLossless,
+            JpegProgressive = conversion.Format == ImageFileFormat.Jpeg && conversion.JpegProgressive,
+            Resize = NormalizeResize(conversion.Resize),
+            WhiteBorderTrim = conversion.WhiteBorderTrim with { },
+            PreserveGps = conversion.Metadata == ImageMetadataMode.Preserve && conversion.PreserveGps
+        };
         bool tree = saved.OutputMode == BatchOutputMode.PreserveDirectoryTree || saved.RememberTree;
         var location = saved.OutputMode switch
         {
@@ -494,15 +526,9 @@ internal static class ConverterRules
         };
         return From(new ImageBatchSettings
         {
-            Conversion = conversion with
-            {
-                TiffCompression = conversion.Format == ImageFileFormat.Tiff ? conversion.TiffCompression : TiffCompression.Lzw,
-                WebPLossless = conversion.Format == ImageFileFormat.WebP && conversion.WebPLossless,
-                JpegProgressive = conversion.Format == ImageFileFormat.Jpeg && conversion.JpegProgressive,
-                Resize = NormalizeResize(conversion.Resize),
-                WhiteBorderTrim = conversion.WhiteBorderTrim with { },
-                PreserveGps = conversion.Metadata == ImageMetadataMode.Preserve && conversion.PreserveGps
-            },
+            Conversion = normalized,
+            // The panel keeps a target size only for a format that can use it.
+            TargetSize = saved.TargetSize is not null && ImageTargetSize.Supports(normalized) ? saved.TargetSize : null,
             Pipeline = saved.Pipeline is null ? null : new(saved.Pipeline.Operations.Select(operation =>
                 operation is ResizeOperation resize ? resize with { Resize = NormalizeResize(resize.Resize) } : operation)),
             OutputMode = location,

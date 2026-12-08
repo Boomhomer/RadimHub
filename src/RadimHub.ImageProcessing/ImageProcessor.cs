@@ -40,6 +40,13 @@ public sealed partial class ImageProcessor
         catch (ProcessingFailure e) { return e.Error; }
     }
 
+    /// <summary>Validation of a compression to a target size (IC-D) for the given conversion options.</summary>
+    public ImageProcessingError? ValidateTargetSize(ImageConversionOptions options, ImageTargetSize target)
+    {
+        try { target.Validate(options, _limits); return null; }
+        catch (ProcessingFailure e) { return e.Error; }
+    }
+
     /// <summary>Pure validation shared with hosts preparing an options snapshot.</summary>
     public ImageProcessingError? ValidateOptions(ImageConversionOptions options)
     {

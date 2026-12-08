@@ -15,6 +15,8 @@ public enum ImageErrorCode
     UnsupportedBitDepth, UnsupportedColorSpace, UnsupportedFeature, ResourceLimit,
     MissingColorProfile, Io, Collision, SourceDestinationConflict, UnsupportedPlatform,
     PublicationUncertain,
+    /// <summary>No encoding attempt reached the target size and the policy refuses saving a larger result (IC-D).</summary>
+    TargetSizeNotMet,
 }
 
 public readonly record struct RgbaColor(byte R, byte G, byte B, byte A = 255)
@@ -81,7 +83,11 @@ public sealed record ImageInformation(ImageFileFormat Format, int Width, int Hei
     public int FrameCount { get; init; } = 1;
 }
 public sealed record ConvertedImage(ImageFileFormat Format, int Width, int Height, long BytesWritten,
-    TimeSpan Elapsed, ImmutableArray<string> Warnings, string? OutputPath = null);
+    TimeSpan Elapsed, ImmutableArray<string> Warnings, string? OutputPath = null)
+{
+    /// <summary>Diagnostics of the compression to a target size, or null when none was requested (IC-D).</summary>
+    public ImageTargetSizeReport? TargetSize { get; init; }
+}
 public sealed record ImageInspectionResult(ImageInformation? Image, ImageProcessingError? Error)
 {
     public bool Succeeded => Image is not null && Error is null;

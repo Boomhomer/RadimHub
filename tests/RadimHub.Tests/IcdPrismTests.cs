@@ -28,6 +28,7 @@ internal static class IcdPrismTests
         run("IC-D D2 restore gate refuses library writes", Gate);
         run("IC-D D2 profile step overlay: round trip, strict values, summary, profiles without graphics unchanged", Profile);
         run("IC-D D2 conversion from a profile: Black Friday, snapshot independent of later library changes, retry", Conversion);
+        run("IC-D D4 profile target size: round trip, absent when unset, strict values, lossy formats only, summary", TargetSize);
         IcdTransferTests.Register(run);
         Directory.CreateDirectory("TestResults/prism-icd");
         File.WriteAllText("TestResults/prism-icd/evidence.json", JsonSerializer.Serialize(Evidence, new JsonSerializerOptions { WriteIndented = true }));
@@ -350,6 +351,58 @@ internal static class IcdPrismTests
         try { f.Services.Profiles.Import(Encoding.UTF8.GetBytes(unknown), RadimHub.Profiles.ProfileImportMode.Copy); }
         catch (InvalidDataException) { rejected = true; }
         Check(rejected, "unknown step type imported");
+    }
+
+    private static void TargetSize()
+    {
+        using var f = new Fixture();
+        var target = new ConverterTargetSize(250_000, 40, null, true, 50, TargetSizePolicy.Fail);
+        var jpeg = ConverterRules.Factory with { Conversion = ConverterRules.Factory.Conversion with { Format = ImageFileFormat.Jpeg, Quality = 90 } };
+        var value = jpeg with { Conversion = jpeg.Conversion with { TargetSize = target } };
+        ConverterRules.ValidateProfile(value);
+        var info = f.Services.Profiles!.Create("Do 250 kB", value);
+        Check(f.Services.Profiles.BeginDraft(info.Id).Value == value, "round trip");
+        string exported = Encoding.UTF8.GetString(f.Services.Profiles.Export(info.Id));
+        Check(exported.Contains("\"targetSize\": {") && exported.Contains("\"maxBytes\": 250000") && exported.Contains("\"policy\": \"Fail\"") &&
+            exported.Contains("\"maxQuality\": null"), "stored form: " + exported);
+        // Absent unless set: a profile without it keeps its exact form.
+        Check(!JsonSerializer.Serialize(jpeg, ConverterSettingsStore.Wire).Contains("targetSize", StringComparison.OrdinalIgnoreCase), "member written when unset");
+        // The engine settings carry it; the model round trip keeps it.
+        var settings = value.ToSettings(ConverterBatch.Default);
+        Check(settings.TargetSize == new ImageTargetSize { MaxBytes = 250_000, MinQuality = 40, AllowDownscale = true, MinScalePercent = 50, Policy = TargetSizePolicy.Fail },
+            "engine settings: " + settings.TargetSize);
+        Check(ConverterProfile.From(settings) == value && jpeg.ToSettings(ConverterBatch.Default).TargetSize is null, "model round trip");
+        // Strict values; a lossless or unsupported format refuses it.
+        foreach (var bad in new[]
+        {
+            value with { Conversion = value.Conversion with { Format = ImageFileFormat.Png } },
+            value with { Conversion = value.Conversion with { Format = ImageFileFormat.WebP, WebPLossless = true } },
+            value with { Conversion = value.Conversion with { TargetSize = target with { MaxBytes = 10 } } },
+            value with { Conversion = value.Conversion with { TargetSize = target with { MinQuality = 0 } } },
+            value with { Conversion = value.Conversion with { TargetSize = target with { MinQuality = 95 } } },
+            value with { Conversion = value.Conversion with { TargetSize = target with { MinScalePercent = 0 } } },
+            value with { Conversion = value.Conversion with { TargetSize = target with { Policy = (TargetSizePolicy)9 } } },
+        })
+        {
+            bool refused = false;
+            try { ConverterRules.ValidateProfile(bad); } catch (InvalidDataException) { refused = true; }
+            Check(refused, "invalid target accepted: " + bad.Conversion);
+        }
+        string unknownPolicy = exported.Replace("\"policy\": \"Fail\"", "\"policy\": \"Shrink\"");
+        bool rejected = false;
+        try { f.Services.Profiles.Import(Encoding.UTF8.GetBytes(unknownPolicy), RadimHub.Profiles.ProfileImportMode.Copy); }
+        catch (InvalidDataException) { rejected = true; }
+        Check(rejected, "unknown policy imported");
+        // The panel keeps it only for a format that can use it.
+        Check(ConverterRules.Effective(settings).Conversion.TargetSize == target, "effective lost the target");
+        Check(ConverterRules.Effective(settings with { Conversion = settings.Conversion with { Format = ImageFileFormat.Png } }).Conversion.TargetSize is null,
+            "effective kept a target for PNG");
+        var culture = System.Globalization.CultureInfo.GetCultureInfo("cs-CZ");
+        string summary = ImageConverterServices.Summary(value);
+        Check(summary.Contains("kvalita 90 · soubor nejvýše 250 kB (kvalita 40–90, zmenšení až na 50 %, jinak chyba)"), summary);
+        Check(ImageConverterServices.SizeText(1_500_000, culture) == "1,5 MB" && ImageConverterServices.SizeText(2_000_000, culture) == "2 MB" &&
+            ImageConverterServices.SizeText(1234, culture).EndsWith(" B", StringComparison.Ordinal), "size text");
+        Evidence.Add(new { test = "icd-d4-profile", summary });
     }
 
     private static void Conversion()

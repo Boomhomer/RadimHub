@@ -52,6 +52,18 @@ public sealed class ImageConverterServices
         }
     }
 
+    /// <summary>A size in the decimal units of the user interface: 1 kB = 1 000 B, 1 MB = 1 000 000 B.</summary>
+    internal static string SizeText(long bytes, CultureInfo culture) =>
+        bytes >= 1_000_000 && bytes % 10_000 == 0 ? (bytes / 1_000_000m).ToString("0.##", culture) + " MB"
+        : bytes >= 1000 && bytes % 1000 == 0 ? (bytes / 1000).ToString("N0", culture) + " kB"
+        : bytes.ToString("N0", culture) + " B";
+
+    /// <summary>The compression to a target size, e.g. "soubor nejvýše 250 kB (kvalita 40–90, zmenšení až na 50 %, jinak chyba)".</summary>
+    internal static string TargetSizeText(ConverterTargetSize target, int quality, CultureInfo culture) =>
+        $"soubor nejvýše {SizeText(target.MaxBytes, culture)} (kvalita {target.MinQuality}–{target.MaxQuality ?? quality}" +
+        (target.AllowDownscale ? $", zmenšení až na {target.MinScalePercent} %" : "") +
+        (target.Policy == TargetSizePolicy.Fail ? ", jinak chyba)" : ", jinak nejmenší výsledek)");
+
     /// <summary>Read-only summary of a profile in the terms of the settings panel.</summary>
     internal static string Summary(ConverterProfile profile)
     {
@@ -70,7 +82,7 @@ public sealed class ImageConverterServices
             },
             ImageFileFormat.Gif => $" · {c.GifColors} barev",
             _ => ""
-        });
+        }) + (c.TargetSize is { } target ? " · " + TargetSizeText(target, c.Quality, culture) : "");
         var pipeline = profile.Pipeline();
         // The default sequence keeps the summary of earlier versions; another sequence lists its steps in order.
         string edits = ConverterRules.IsDefaultOrder(pipeline)

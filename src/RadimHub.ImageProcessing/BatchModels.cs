@@ -69,6 +69,8 @@ public sealed record ImageBatchSettings
     /// <see cref="Conversion"/>, whose resize must then be None and trim disabled. Null keeps the previous behavior.
     /// </summary>
     public ImageEditPipeline? Pipeline { get; init; }
+    /// <summary>Optional compression to a maximum file size in the fixed final phase (IC-D, RH-024); null keeps the quality.</summary>
+    public ImageTargetSize? TargetSize { get; init; }
     public BatchOutputMode OutputMode { get; init; } = BatchOutputMode.CommonDirectory;
     public string? OutputDirectory { get; init; }
     public string SubfolderName { get; init; } = "Converted";

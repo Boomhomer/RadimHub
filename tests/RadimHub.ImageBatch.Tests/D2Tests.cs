@@ -115,7 +115,7 @@ internal static class D2Tests
             byte[] bytes = File.ReadAllBytes(path); Check(bytes.AsSpan(0, 3).SequenceEqual(new byte[] { 239, 187, 191 }));
             using var parser = new Microsoft.VisualBasic.FileIO.TextFieldParser(path, System.Text.Encoding.UTF8) { HasFieldsEnclosedInQuotes = true, TrimWhiteSpace = false };
             parser.SetDelimiters(";"); var header = parser.ReadFields()!; var fields = parser.ReadFields()!;
-            Check(header.Length == 35 && fields.Length == header.Length && fields[0] == "Český; obrázek.png" && fields[15] == error.Message && fields[16] == error.Detail && fields[12] == "");
+            Check(header.Length == 40 && /* 35 + 5 target-size columns of IC-D */  fields.Length == header.Length && fields[0] == "Český; obrázek.png" && fields[15] == error.Message && fields[16] == error.Detail && fields[12] == "");
             Check(parser.EndOfData); t.CleanTemps();
         });
         await test("D2b CSV preserves existing reports, declared originals and hardlink aliases", async () =>

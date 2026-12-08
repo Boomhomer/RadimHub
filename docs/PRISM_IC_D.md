@@ -282,9 +282,29 @@ dostane výslednou alfu podle *Over*.
   `MinScalePercent`, `Policy` (`SaveBestWithWarning` výchozí / `Fail`). Patří do `ImageBatchSettings.TargetSize` a do
   přetížení `ConvertAsync`; `ImageConversionOptions` se nemění (Synapse).
 - Podpora: JPEG, WebP ztrátový, AVIF. PNG, TIFF, BMP, GIF a bezztrátový WebP → validační chyba (nikdy tiché ignorování).
-- Algoritmus a limity pokusů popíše blok D4 po měření; preferuje nejvyšší kvalitu, která se vejde, pokusy vždy
-  z téhož nezakódovaného obrazu, zmenšení jen nad hotovým výsledkem.
-- Výsledek položky dostane diagnostiku cílové komprese; CSV nové sloupce na konci.
+- Jednotky UI jsou desítkové: 1 kB = 1 000 B, 1 MB = 1 000 000 B; model drží bajty. Limit 1 000 B až limit výstupu
+  enginu (128 MiB); kvalita 1–100, počáteční kvalita (`MaxQuality`, jinak kvalita konverze) ≥ minimální; měřítko 1–100 %.
+- Algoritmus (D4, `ImageProcessor.EncodeToTarget`): úpravy, metadata a nastavení kódování proběhnou jednou; každý pokus
+  kóduje vlastní klon hotového nezakódovaného obrazu do paměti (bez zápisu na disk, s limitem výstupu a rušením).
+  1. Počáteční kvalita; vejde-li se, konec (výsledek je bajtově shodný s běžnou konverzí).
+  2. Jinak minimální kvalita; nevejde-li se ani ta, plné rozlišení nevyhovuje.
+  3. Jinak půlení intervalu mezi nimi; drží se nejvyšší vyhovující kvalita, každý pokus se hodnotí sám za sebe
+     (monotónnost se nepředpokládá, nejlepší vyhovující se jen vybírá z vyzkoušených).
+  4. Záložní zmenšení (jen při povolení): měřítko se odhadne z naměřené velikosti při minimální kvalitě
+     (`měřítko · √(limit / velikost) · 0,95`), vždy nejméně o 10 % menší, nikdy pod `MinScalePercent`; poměr stran
+     zachován (Lanczos), nikdy se nezvětšuje; v každém měřítku znovu kroky 1–3.
+  5. Nejvýše 30 pokusů na obrázek. Stejný vstup a nastavení dávají stejné bajty.
+- Nesplnění: nejlepší výsledek = nejmenší zakódovaná data ze všech pokusů (při shodě dřívější, tj. vyšší kvalita nebo
+  větší měřítko). `SaveBestWithWarning` ho uloží s varováním a `Met = false`; `Fail` vrátí chybu `TargetSizeNotMet`
+  a nic se nezapíše ani nepublikuje. Zmenšení je vždy uvedeno ve varování se skutečnými rozměry.
+- Výsledek položky: `ConvertedImage.TargetSize` (`ImageTargetSizeReport`: limit, velikost, kvalita, rozměry, pokusy,
+  měřítko, splněno). Publikuje se jen vybraný výsledek stejnou cestou jako běžný výstup (dočasný soubor, rezervace,
+  kolize, atomická publikace). Vícestránkový výstup (TIFF) cílovou kompresi nepodporuje.
+- CSV: pět nových sloupců na konci (`Cílová velikost B`, `Cíl splněn`, `Kvalita výsledku`, `Pokusy komprese`,
+  `Měřítko komprese`); pozice dosavadních 35 sloupců se nemění.
+- Profil: `ConverterConversion.TargetSize` (`ConverterTargetSize`, všechna pole vždy zapsána), zapisuje se jen při
+  nastavení – profily bez něj jsou bajtově beze změny, starší sestavení profil s ním odmítne (neznámý člen). Validace
+  profilu odmítne cíl u nepodporovaného formátu; `ConverterRules.Effective` ho u takového formátu zahodí.
 
 ### 3.7 Uživatelské rozhraní
 
@@ -321,7 +341,7 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
   `Assets` / `RequiredAssets`, kontrola podkladů před konverzí i před dávkou.
 - **D2 (knihovna, profil, snapshot):** `PrismAssetLibrary` (`src/Modules/ImageConverter/ImageConverter.Module/PrismAssetLibrary.cs`)
   – manifest `assets\library.json` (striktní, `radimnexus-prism-assets` v1) a obsahově adresovaná data
-  `assetslobs\<sha256>.bin`; import souborů i obsahu (validace enginem, deduplikace SHA-256, jedinečné názvy
+  `assets\blobs\<sha256>.bin`; import souborů i obsahu (validace enginem, deduplikace SHA-256, jedinečné názvy
   s číslem, limity 200 podkladů / 16 MiB), přejmenování, kategorie (předdefinované i vlastní), ověřené čtení
   a dekódování, odstranění s kontrolou použití (všechny profily, `workspace.json`, živé koncepty otevřených Prismů,
   probíhající konverze; neověřitelné místo také blokuje), zámek `library.lock` a sdílená brána zápisu, úklid
@@ -341,9 +361,18 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
   manifestem pod zámkem knihovny, návrat manifestu z ověřené kopie). Data ze zálohy se ověřují otiskem; dekódují se
   při použití (`LoadAsync`), data z balíčku profilu se dekódují už při importu.
 
+- **D4 (cílová velikost, RH-024):** `ImageTargetSize`, `TargetSizePolicy`, `ImageTargetSizeReport`
+  (`src/RadimHub.ImageProcessing/ImageTargetSize.cs`), hledání `ImageProcessor.EncodeToTarget`
+  (`ImageProcessor.TargetSize.cs`) v pevném závěru `ConvertCore`, přetížení `ConvertAsync(..., targetSize, ...)`,
+  `ImageBatchSettings.TargetSize` (validace v plánu dávky), `ImageErrorCode.TargetSizeNotMet` (připojen na konec),
+  `ConvertedImage.TargetSize`, veřejná validace `ImageProcessor.ValidateTargetSize`, pět sloupců CSV na konci.
+  Prism: `ConverterTargetSize` v profilu a pracovním nastavení, přenos do `ImageBatchSettings`, validace, `Effective`,
+  souhrn profilu („soubor nejvýše 250 kB (kvalita 40–90, zmenšení až na 50 %, jinak chyba)“) a popis profilu v záloze.
+
 ### 5.2 Rozpracováno a zbývá
 
-- D4–D6 podle kap. 4.
+- D5–D6 podle kap. 4.
+- Cílová komprese zatím nemá ovládání v UI (D5); souhrn profilu ji už zobrazuje.
 - Ruční spuštění dávky v UI (`ConverterWorkspace.StartBatch`) zatím volá synchronní `Start`; profil s grafikou by byl
   odmítnut srozumitelnou chybou. Přepnutí na `StartAsync` patří do D5 spolu s editorem kroku (UI zatím krok
   Vložit grafiku vytvořit neumí).
@@ -395,12 +424,36 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
   - Regrese: `--settings-imageconverter` 34/34, `--prism-pipeline` 9/9, `--prism-icc` 8/8,
     `--settings-composition` 22/22 (kompozice Shellu, celková záloha a obnova).
 
+- D4, nově naměřeno 8. 12. 2026 (Debug):
+  - `tests/RadimHub.ImageBatch.Tests --icd` 21/21 (13 × D1 + 8 × D4): validace (PNG, TIFF, BMP, bezztrátový WebP
+    odmítnuty; hranice velikosti, kvality, měřítka, politiky; přesná minimální hranice přijata), splněný cíl při
+    počáteční kvalitě je bajtově shodný s běžnou konverzí a limit je včetně, binární hledání (4 limity: zvolená kvalita
+    ≥ požadované, o jedna vyšší kvalita byla vyzkoušena a nevešla se, uložené bajty = kódování při hlášené kvalitě,
+    nejvýše 9 pokusů bez opakování, determinismus), nesplnitelný cíl (uložení nejmenšího s varováním / politika Fail
+    bez zápisu), záložní zmenšení (bez povolení se nezmenšuje, poměr stran, minimální měřítko, nejvýše 30 pokusů,
+    měřítko neroste), ztrátový WebP a AVIF, pipeline s úpravou: výsledek bajtově shodný s upraveným obrazem
+    zakódovaným při zvolené kvalitě (úpravy proběhnou jednou), zrušení před a během hledání, dávka (splněná
+    a nesplněná položka, politika Fail nepublikuje položku a ostatní ano, publikovaná velikost = hlášená, sloupce CSV).
+  - Upraveny testy počtu sloupců CSV (35 → 40, legitimní důsledek nových sloupců): `D2Tests` (`--d2` 18/18),
+    `CsvSafetyTests` (`--csv-safety` 12/12).
+  - `tests/RadimHub.Tests --prism-icd` 17/17 (nový test profilu s cílovou velikostí: round trip, uložená podoba,
+    absence členu bez nastavení, přenos do nastavení dávky, 7 neplatných kombinací, neznámá politika při importu,
+    `Effective`, souhrn, jednotky). Regrese: `--settings-imageconverter` 34/34 (klasifikace polí enginu,
+    `Effective`), `--prism-pipeline` 9/9 (CSV z Prismu).
+  - Sestaveny všechny konzumenty enginu (Prism, ImageDownloading, ImageProcessing.Tests, Profiles.Tests, ShellProbe)
+    bez chyb. Stávající cesta konverze bez cílové velikosti se nezměnila (nová větev před zápisem), proto
+    neprobíhaly regresní sady enginu mimo IC-D a CSV.
+
 ### 5.4 Známá omezení
 
 - Velikost grafiky v režimu Pixely je omezena limitem rozměrů enginu; výsledná grafika nad limit je chyba položky.
 - Grafika zcela mimo obrázek při volbě oříznutí nic nevykreslí; konverze uspěje s upozorněním.
+- Cílová velikost: každý pokus drží zakódovaná data v paměti (nejvýše vybraný a nejmenší výsledek současně) a kóduje
+  celý obraz; u velkých obrázků a AVIF může hledání trvat řádově desítky pokusů × čas jednoho kódování. Vícestránkový
+  výstup ji nepodporuje.
 
 ### 5.5 Doporučený další krok
 
-- D4 – komprese na cílovou velikost (engine, profil, výsledky dávky, CSV).
+- D5 – UI: správa knihovny podkladů, editor kroku „+ Vložit grafiku“, nastavení cílové komprese v sekci Formát,
+  přepnutí ručního spuštění dávky na `StartAsync`, vizuální kontrola Light/Dark a malé okno.
   Na jiném počítači není pro navázání potřeba žádný artefakt; testy se sestaví ze zdrojů.

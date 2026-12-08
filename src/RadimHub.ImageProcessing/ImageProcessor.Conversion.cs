@@ -23,11 +23,19 @@ public sealed partial class ImageProcessor
         return ConvertPageAsync(input, output, options, pipeline, null, cancellationToken);
     }
 
+    /// <summary>
+    /// Converts with an optional editing pipeline and an optional compression to a target size (IC-D, RH-024). The target
+    /// size is part of the fixed final phase: the edits run once and every encoding attempt starts from the finished image.
+    /// </summary>
+    public Task<ImageConversionResult> ConvertAsync(Stream input, Stream output, ImageConversionOptions options, ImageEditPipeline? pipeline,
+        ImageTargetSize? targetSize, CancellationToken cancellationToken = default) =>
+        ConvertPageAsync(input, output, options, pipeline, null, cancellationToken, targetSize);
+
     internal Task<ImageConversionResult> ConvertPageAsync(Stream input, Stream output, ImageConversionOptions options, int? page, CancellationToken cancellationToken)
         => ConvertPageAsync(input, output, options, null, page, cancellationToken);
 
     internal async Task<ImageConversionResult> ConvertPageAsync(Stream input, Stream output, ImageConversionOptions options, ImageEditPipeline? pipeline,
-        int? page, CancellationToken cancellationToken)
+        int? page, CancellationToken cancellationToken, ImageTargetSize? targetSize = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         bool admitted = false; var watch = Stopwatch.StartNew();
@@ -35,13 +43,14 @@ public sealed partial class ImageProcessor
         {
             Validation.Options(options, _limits);
             if (pipeline is not null) Validation.Pipeline(options, pipeline, _limits, conversion: true);
+            targetSize?.Validate(options, _limits);
             Validation.Require(input is not null && output is not null && !ReferenceEquals(input, output) && output.CanWrite,
                 ImageErrorCode.InvalidStream, "Vstup a výstup musí být různé platné streamy; výstup musí umožnit zápis.");
             EngineRuntime.EnsureInitialized();
             await EngineRuntime.Admission.WaitAsync(cancellationToken).ConfigureAwait(false); admitted = true;
             using var lease = await InputLease.OpenAsync(input, _limits, cancellationToken).ConfigureAwait(false);
             using var encoded = new TemporaryFile();
-            ConvertedImage converted = await Task.Run(() => ConvertCore(lease.Stream, encoded.Stream, options, pipeline, page, cancellationToken),
+            ConvertedImage converted = await Task.Run(() => ConvertCore(lease.Stream, encoded.Stream, options, pipeline, page, cancellationToken, targetSize),
                 CancellationToken.None).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             encoded.Stream.Position = 0;
@@ -100,7 +109,8 @@ public sealed partial class ImageProcessor
         }
     }
 
-    private ConvertedImage ConvertCore(Stream input, Stream output, ImageConversionOptions options, ImageEditPipeline? pipeline, int? page, CancellationToken token)
+    private ConvertedImage ConvertCore(Stream input, Stream output, ImageConversionOptions options, ImageEditPipeline? pipeline, int? page, CancellationToken token,
+        ImageTargetSize? targetSize = null)
     {
         ContainerInfo header = Preflight.Inspect(input, _limits, token);
         Validation.Require(header.Pages == 1 || page.HasValue || options.Format == ImageFileFormat.Tiff,
@@ -153,6 +163,14 @@ public sealed partial class ImageProcessor
             image.Progress += onProgress;
         }
         encoding = true;
+        if (targetSize is not null)
+        {
+            Validation.Require(pages.Count == 1, ImageErrorCode.UnsupportedFeature, "Cílová velikost platí jen pro jednostránkový výstup.");
+            var report = EncodeToTarget(pages[0], options, targetSize, limited, warnings, () => Interlocked.Increment(ref nativeWarnings), onProgress, token);
+            if (limited.Failure is { } overflow) throw new ProcessingFailure(overflow.Code, overflow.Message, overflow.Detail);
+            Validation.Require(nativeWarnings == 0, ImageErrorCode.InvalidImage, "Obrazový engine ohlásil chybu při zápisu.");
+            return new(options.Format, report.Width, report.Height, output.Length, TimeSpan.Zero, warnings.ToImmutableArray()) { TargetSize = report };
+        }
         try
         {
             if (pages.Count == 1) pages[0].Write(limited, NativeFormat(options.Format));
