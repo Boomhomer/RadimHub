@@ -12,7 +12,6 @@ internal sealed partial class ConverterWorkspace
     private readonly TableLayoutPanel _layout = new() { Name = "ConverterLayout", Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
     private readonly Panel _surface = new() { Name = "ConverterSurface", Dock = DockStyle.Fill, Margin = Padding.Empty };
     private readonly TableLayoutPanel _work = new() { Name = "ConverterWork", Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 7, Padding = new(16, 12, 16, 12), Margin = Padding.Empty };
-    private Form? _settingsDialog;
     private readonly Button _advanced = MakeButton("AdvancedSettings", "⚙  Rozšířená nastavení");
     private readonly Button _add = MakeButton("AddImagesMenu", "Přidat ▾");
     private readonly Button _more = MakeButton("MoreActions", "Další ⋯");
@@ -36,11 +35,13 @@ internal sealed partial class ConverterWorkspace
     {
         _layout.ColumnStyles.Add(new(SizeType.Absolute, ModuleLayoutTokens.SidebarWidth));
         _layout.ColumnStyles.Add(new(SizeType.Percent, 100));
+        // IC-C C3: the single row always fills the workspace, so the docked settings panel never grows past the window.
+        _layout.RowStyles.Add(new(SizeType.Percent, 100));
         var sidebar = new ModuleSidebar(new ModuleBrandHeader("ImageConverter", "Prism", "Připravte. Nastavte. Proměňte."),
             _settings.Basic, _advanced) { Name = "ConverterSidebar" };
         _layout.Controls.Add(sidebar, 0, 0); _layout.Controls.Add(_surface, 1, 0); Controls.Add(_layout);
         _surface.Controls.Add(_work);
-        _settings.Visible = false; _surface.Controls.Add(_settings);
+        _settings.Visible = false; WireAdvanced(); // the advanced settings panel holds the settings from the start
         _work.ColumnStyles.Add(new(SizeType.Percent, 100));
         foreach (int height in new[] { 34, 46 }) _work.RowStyles.Add(new(SizeType.Absolute, height));
         _work.RowStyles.Add(new(SizeType.Percent, 100));
@@ -157,52 +158,135 @@ internal sealed partial class ConverterWorkspace
         finally { _arranging = false; }
     }
 
+    // IC-C C3 (RH-003): the advanced settings are a non-modal panel docked in the workspace instead of a modal window.
+    // The panel edits a working draft; the list, import and batch stay usable and a batch always starts from the applied
+    // settings (Committed), never from the draft. The basic settings edit the same draft (the format decides which format
+    // parameters the panel shows); switching or saving profiles waits until the draft is applied or cancelled.
+    private readonly Panel _advancedHost = new() { Name = "AdvancedSettingsPanel", Dock = DockStyle.Right, Visible = false,
+        Padding = new(1, 0, 0, 0), AccessibleName = "Rozšířená nastavení", AccessibleRole = AccessibleRole.Pane };
+    private readonly Label _advancedTitle = new() { Name = "AdvancedSettingsTitle", Text = "Rozšířená nastavení", Dock = DockStyle.Top,
+        Height = 34, TextAlign = ContentAlignment.MiddleLeft, Padding = new(12, 0, 0, 0), UseMnemonic = false };
+    private readonly ConverterLabel _advancedState = new() { Name = "AdvancedSettingsState", Dock = DockStyle.Top, Height = 40,
+        Padding = new(12, 0, 12, 4), UseMnemonic = false, AccessibleName = "Stav pracovního nastavení" };
+    private readonly ConverterLabel _advancedValidation = new() { Name = "AdvancedSettingsValidation", Dock = DockStyle.Bottom, Height = 34,
+        Padding = new(12, 2, 12, 2), AccessibleName = "Kontrola nastavení", Visible = false };
+    private readonly FlowLayoutPanel _advancedFooter = new() { Name = "AdvancedSettingsFooter", Dock = DockStyle.Bottom, Height = 46,
+        FlowDirection = FlowDirection.RightToLeft, Padding = new(8, 6, 8, 0) };
+    private readonly FluentButton _applySettings = MakeButton("ApplySettings", "Použít", primary: true);
+    private readonly FluentButton _cancelSettings = MakeButton("CloseAdvancedSettings", "Zrušit");
+    private Font? _advancedTitleFont;
+    private bool _advancedOpen;
+    private bool _advancedWired;
+    /// <summary>True while the advanced settings panel edits a working draft.</summary>
+    internal bool AdvancedOpen => _advancedOpen;
+    internal string AdvancedStateText => _advancedState.Text;
+
+    private void WireAdvanced()
+    {
+        if (_advancedWired) return;
+        _advancedWired = true;
+        _advancedTitle.Font = _advancedTitleFont = new Font(_bodyFont.FontFamily, 11, FontStyle.Bold);
+        _advancedFooter.Controls.AddRange([_cancelSettings, _applySettings]);
+        _applySettings.AccessibleDescription = "Použije pracovní nastavení pro další dávky a uloží ho jako pracovní koncept Prismu.";
+        _cancelSettings.AccessibleDescription = "Zahodí změny pracovního nastavení a vrátí použité nastavení (Esc).";
+        _tips.SetToolTip(_applySettings, "Použít pracovní nastavení (Ctrl+Enter)");
+        _tips.SetToolTip(_cancelSettings, "Zahodit změny (Esc)");
+        _applySettings.Click += (_, _) => CloseAdvanced(true);
+        _cancelSettings.Click += (_, _) => CloseAdvanced(false);
+        _settings.DraftChanged += (_, _) => UpdateAdvancedState();
+        _settings.SettingsChanged += (_, _) => UpdateAdvancedState();
+        _surface.Resize += (_, _) => ArrangeAdvanced();
+        // Composed once: moving the settings between parents on every opening scrambles the order of the page fields.
+        _settings.Dock = DockStyle.Fill;
+        _advancedHost.Controls.AddRange([_settings, _advancedValidation, _advancedFooter, _advancedState, _advancedTitle]);
+        _surface.Controls.Add(_advancedHost);
+    }
+
     internal void OpenAdvanced()
     {
-        if (!CanEdit || _settingsDialog is not null) return;
+        if (!CanEdit || _advancedOpen) return;
+        WireAdvanced();
         _returnFocus = FindFocused(this);
-        var dialog = new Form { Name = "AdvancedSettingsDialog", Text = "Rozšířená nastavení", ShowInTaskbar = false,
-            StartPosition = FormStartPosition.CenterParent, AutoScaleDimensions = new(96, 96), AutoScaleMode = AutoScaleMode.Dpi, MinimumSize = new(540, 440), ClientSize = new(620, 560) };
-        _settingsDialog = dialog;
-        var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 54, FlowDirection = FlowDirection.RightToLeft, Padding = new(8) };
-        var ok = MakeButton("ApplySettings", "OK");
-        var cancel = MakeButton("CloseAdvancedSettings", "Zrušit");
-        footer.Controls.AddRange([cancel, ok]);
-        _settings.Visible = true; dialog.Controls.Add(_settings); dialog.Controls.Add(footer);
-        var validation = new ConverterLabel { Dock = DockStyle.Bottom, Height = 34, Padding = new(12, 2, 12, 2), AccessibleName = "Kontrola nastavení" };
-        dialog.Controls.Add(validation);
-        validation.BringToFront();
-        _settings.BringToFront();
-        void ValidateDraft(object? sender, EventArgs e)
+        _advancedOpen = true;
+        _settings.Visible = true;
+        _settings.BeginEdit(_visible.FirstOrDefault(item => _selectedPaths.Contains(item.Path))?.Image);
+        _advancedHost.Visible = true; _advancedHost.BringToFront();
+        ArrangeAdvanced();
+        ApplyTheme(_dark ? HubTheme.Dark : HubTheme.Light);
+        UpdateAdvancedState();
+        UpdateActions(); UpdateProfileControls();
+        _settings.SelectNextControl(_settings, true, true, true, true);
+    }
+
+    /// <summary>Applies (saves the draft as the working settings) or cancels the open draft and closes the panel.</summary>
+    internal bool CloseAdvanced(bool apply)
+    {
+        if (!_advancedOpen) return true;
+        if (apply)
         {
-            var error = Validate(_settings.Settings);
-            validation.Text = !ImageBatchSettings.ValidSubfolder(_settings.Settings.SubfolderName)
-                ? "Zadejte platný název jedné podsložky bez cesty." : error?.Message ?? "";
-            validation.Visible = validation.Text.Length > 0;
-            ok.Enabled = validation.Text.Length == 0;
-        }
-        _settings.DraftChanged += ValidateDraft;
-        dialog.AcceptButton = ok; dialog.CancelButton = cancel;
-        bool accepted = false;
-        ok.Click += (_, _) =>
-        {
+            if (!_applySettings.Enabled) return false;
             try { SaveSettings(_settings.Settings); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            { MessageBox.Show(dialog, ex.Message, "Nastavení se nepodařilo uložit"); return; }
-            accepted = true; dialog.Close();
-        };
-        cancel.Click += (_, _) => dialog.Close();
-        _settings.BeginEdit(_visible.FirstOrDefault(item => _selectedPaths.Contains(item.Path))?.Image);
+            {
+                _advancedValidation.Text = "Nastavení se nepodařilo uložit: " + ex.Message; _advancedValidation.Visible = true;
+                return false;
+            }
+        }
+        _advancedOpen = false;
+        _advancedHost.Visible = false;
+        _settings.Visible = false;
+        _settings.EndEdit(apply);
+        ArrangeAdvanced();
         ApplyTheme(_dark ? HubTheme.Dark : HubTheme.Light);
-        dialog.FormClosed += (_, _) =>
+        UpdateActions(); UpdateProfileControls();
+        SetStatus(apply ? "Rozšířená nastavení byla použita." : "Změny rozšířených nastavení byly zrušeny.");
+        if (_returnFocus?.CanSelect == true && !_returnFocus.IsDisposed) _returnFocus.Focus(); else _advanced.Focus();
+        return true;
+    }
+
+    private void UpdateAdvancedState()
+    {
+        if (!_advancedOpen) return;
+        var error = Validate(_settings.Settings);
+        string problem = !ImageBatchSettings.ValidSubfolder(_settings.Settings.SubfolderName)
+            ? "Zadejte platný název jedné podsložky bez cesty." : error?.Message ?? "";
+        bool busy = !CanEdit;
+        _advancedValidation.Text = problem.Length > 0 ? problem : busy ? "Během práce Prismu nelze nastavení použít; po dokončení klikněte na Použít." : "";
+        _advancedValidation.Visible = _advancedValidation.Text.Length > 0;
+        _applySettings.Enabled = problem.Length == 0 && !busy;
+        bool changed = ConverterProfile.From(_settings.ForStorage(_settings.Settings)) != ConverterProfile.From(_settings.ForStorage(Settings));
+        string draft = changed ? "●  Pracovní nastavení má nepoužité změny. Dávky dál používají použité nastavení."
+            : "Pracovní nastavení odpovídá použitému.";
+        string profile = ActiveProfileName is not { } name ? "Použité nastavení není uloženo v profilu."
+            : ProfileDirty ? $"Použité nastavení se liší od profilu „{name}“." : $"Použité nastavení odpovídá profilu „{name}“.";
+        _advancedState.Text = draft + "\n" + profile;
+        _advancedState.AccessibleDescription = _advancedState.Text;
+        _advancedState.Font = changed ? _profileDirtyFont : _bodyFont;
+    }
+
+    /// <summary>Docks the panel at the right of the workspace; a narrow workspace gives the whole surface to the panel.</summary>
+    private void ArrangeAdvanced()
+    {
+        if (!_advancedWired) return;
+        float scale = LayoutScale;
+        int width = _surface.ClientSize.Width;
+        bool narrow = width < 760 * scale;
+        _work.Visible = !_advancedOpen || !narrow;
+        if (!_advancedOpen) return;
+        _advancedHost.Dock = narrow ? DockStyle.Fill : DockStyle.Right;
+        if (!narrow) _advancedHost.Width = (int)Math.Clamp(width * .48, 420 * scale, 560 * scale);
+        _advancedTitle.Height = (int)(34 * scale); _advancedState.Height = (int)(40 * scale);
+        _advancedFooter.Height = (int)(46 * scale); _advancedValidation.Height = (int)(34 * scale);
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (_advancedOpen && _advancedHost.ContainsFocus)
         {
-            _settings.DraftChanged -= ValidateDraft;
-            _settings.Visible = false; _surface.Controls.Add(_settings);
-            _settings.EndEdit(accepted);
-            _settingsDialog = null;
-        };
-        using (dialog) dialog.ShowDialog(FindForm());
-        if (_returnFocus?.CanSelect == true) _returnFocus.Focus();
+            if (keyData == Keys.Escape && CloseAdvanced(false)) return true;
+            if (keyData == (Keys.Control | Keys.Enter)) { CloseAdvanced(true); return true; }
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
     }
     private static Control? FindFocused(Control root) => root.Focused ? root : root.Controls.Cast<Control>().Select(FindFocused).FirstOrDefault(c => c is not null);
     private void UpdateOutputLocation()
@@ -220,7 +304,8 @@ internal sealed partial class ConverterWorkspace
     }
     private void UpdatePresentation()
     {
-        _advanced.Enabled = CanEdit; _add.Enabled = CanEdit; _more.Enabled = !_stopping; _changeOutput.Enabled = CanEdit;
+        _advanced.Enabled = CanEdit && !_advancedOpen; _add.Enabled = CanEdit;
+        UpdateAdvancedState(); _more.Enabled = !_stopping; _changeOutput.Enabled = CanEdit;
         _cancelImport.Visible = Importing; _cancelBatch.Visible = BatchRunning;
         _cancelImport.Enabled &= !_discardImport;
         string phase = Importing ? (_discardImport ? "Ruší se načítání · čekám na dokončení práce" : "Načítání obrázků a inspekce")
@@ -254,7 +339,7 @@ internal sealed partial class ConverterWorkspace
         }
         ThemeProfiles(accent, colors, surface);
     }
-    private void DisposeLayout() { _settingsDialog?.Close(); _settings.Dispose(); _addMenu.Dispose(); _moreMenu.Dispose(); DisposeProfiles(); }
+    private void DisposeLayout() { if (_advancedOpen) { _advancedOpen = false; _settings.EndEdit(false); } _advancedTitleFont?.Dispose(); _settings.Dispose(); _addMenu.Dispose(); _moreMenu.Dispose(); DisposeProfiles(); }
 }
 
 internal sealed class ConverterMenuColors(Color surface, Color accent) : ProfessionalColorTable

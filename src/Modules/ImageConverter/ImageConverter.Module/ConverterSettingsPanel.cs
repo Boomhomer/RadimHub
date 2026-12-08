@@ -3,7 +3,7 @@ using RadimHub.ImageProcessing;
 
 namespace RadimHub.Modules.ImageConverter;
 
-internal sealed class ConverterSettingsPanel : Panel
+internal sealed partial class ConverterSettingsPanel : Panel
 {
     private readonly ComboBox _format = Choice("OutputFormat", Enum.GetValues<ImageFileFormat>().Select(ImageFormats.Label).ToArray());
     private readonly TrackBar _quality = new FluentSlider() { Name = "Quality", Minimum = 1, Maximum = 100, Value = 90, SmallChange = 1, LargeChange = 1, TickStyle = TickStyle.None, Height = 32, AutoSize = false };
@@ -29,7 +29,7 @@ internal sealed class ConverterSettingsPanel : Panel
     internal ModuleSidebarStack Basic { get; } = new() { Name = "BasicSettings" };
     internal event EventHandler? SettingsChanged;
     internal event EventHandler? DraftChanged;
-    private readonly Label _dimensions = new ConverterLabel { AutoSize = true, MaximumSize = new(380, 0) };
+    private readonly Label _dimensions = new ConverterLabel { Name = "PredictedSize", AutoSize = true, MaximumSize = new(380, 0) };
     private readonly ImageProcessor _processor = new();
     private ImageInformation? _source;
     private bool _ready;
@@ -37,9 +37,9 @@ internal sealed class ConverterSettingsPanel : Panel
     private readonly ComboBox _location = Choice("OutputLocation", "Do vybrané složky", "Do podsložky u originálů", "Přímo vedle originálů");
     private readonly FluentTextBox _subfolder = new() { Name = "OutputSubfolder", Text = "Converted" };
     private readonly CheckBox _tree = Check("PreserveTree", "Zachovat strukturu zdrojových složek");
-    private readonly ComboBox _fill = Choice("PaddingColor", "Bílá", "Černá", "Průhledná");
+    private readonly FillColorPicker _fill = new("PaddingColor", "Výplň");
     private readonly Label _formatHint = new ConverterLabel { Text = "Kvalitu tohoto formátu upravíte posuvníkem v hlavním okně.", AutoSize = true, MaximumSize = new(360, 0) };
-    private readonly ComboBox _anchor = Choice("CropAnchor", "Střed", "Vlevo nahoře", "Vpravo dole");
+    private readonly AnchorPicker _anchor = new("CropAnchor");
     private readonly FluentTabControl _tabs = new() { Dock = DockStyle.Fill, AccessibleName = "Kategorie nastavení" };
     // IC-B B3: the orderable editing steps between the fixed preparation and the fixed finish. The resize and trim
     // controls edit the selected step of their type; a change of a hidden control edits the first step of its type.
@@ -80,30 +80,41 @@ internal sealed class ConverterSettingsPanel : Panel
     {
         Name = "ConverterSettings"; Dock = DockStyle.Fill; AutoScroll = true;
         Controls.Add(_tabs);
+        _tabs.SelectedIndexChanged += (_, _) => KeepOrder();
+        VisibleChanged += (_, _) => KeepOrder();
         Field("Výstupní formát", _format, Basic); Field("Kvalita (1–100)", _quality, Basic);
         Field("Ukládání výsledků", _location, Basic); Field("Výstupní složka", _directory, Basic);
         Group("Formát a kvalita");
         Add(_formatHint);
         _tiffCompression.SelectedIndex = (int)TiffCompression.Lzw;
         Field("Komprese TIFF", _tiffCompression); Field("Komprese PNG (0–9)", _compression); Add(_lossless);
+        AddFormatFields();
         Group("Úpravy obrazu");
         Add(_preparation);
         Field("Pořadí úprav (provádí se shora dolů)", _stepList);
-        _stepButtons.Controls.AddRange([_moveUp, _moveDown, _removeStep, _addResize, _addTrim, _resetSteps]);
+        _stepButtons.Controls.AddRange([_moveUp, _moveDown, _removeStep, _resetSteps, _addResize, _addCrop, _addAutoCrop, _addTrim, _addCanvas, _addBorder]);
         Add(_stepButtons); Add(_stepProblems);
         Add(_resizeEnabled);
         Field("Režim", _resize); Field("Šířka (px)", _width); Field("Výška (px)", _height); Field("Velikost (%)", _percent);
-        Field("Výplň", _fill); Field("Umístění ořezu", _anchor); Add(_upscale); Add(_trim); Field("Práh bílé (1–255)", _threshold); Field("Okraj po ořezu (px)", _padding); Add(_dimensions);
+        Field("Poměr stran – předvolba", _ratioPreset); Field("Poměr – šířka", _ratioWidth); Field("Poměr – výška", _ratioHeight);
+        Field("Jak dosáhnout poměru", _aspectFit); Field("Cílový rozměr", _aspectTarget);
+        Field("Výplň", _fill); Field("Umístění", _anchor); Add(_upscale);
+        Field("Algoritmus převzorkování", _filter); Add(_filterHelp);
+        Add(_trim); Field("Práh bílé (1–255)", _threshold); Field("Okraj po ořezu (px)", _padding);
+        AddGeometryFields();
+        Add(_dimensions);
         Add(_finish); _finish.Margin = new(0, 14, 0, 8);
         Group("Metadata"); Field("EXIF / ICC / GPS", _metadata); Add(_gps);
         Add(new ConverterLabel { AutoSize = true, MaximumSize = new(234, 0), Text = "Orientace se použije před změnou rozměrů. Výstup vždy používá sRGB a jeho ICC profil. Zachování metadat ponechá podporované EXIF. Bez souhlasu s GPS se odstraní i XMP a IPTC." });
         Group("Výstup"); Add(_tree); Field("Název podsložky u originálů", _subfolder);
         Field("Při shodě názvů", _collision); Add(_warning);
-        Control[] resizeControls = [_resize, _width, _height, _percent, _fill, _anchor, _upscale, _resizeEnabled];
+        Control[] resizeControls = [_resize, _width, _height, _percent, _upscale, _resizeEnabled, .. ResizeExtras];
         Control[] trimControls = [_trim, _threshold, _padding];
-        foreach (Control control in Editors.Concat(Basic.Controls.Cast<Control>()))
+        Control[] geometryControls = GeometryEditors;
+        foreach (Control control in Editors.Concat(Basic.Controls.Cast<Control>()).Except(Presets))
         {
-            Action changed = resizeControls.Contains(control) ? EditResize : trimControls.Contains(control) ? EditTrim : UpdateSettings;
+            Action changed = resizeControls.Contains(control) ? EditResize : trimControls.Contains(control) ? EditTrim
+                : geometryControls.Contains(control) ? EditGeometry : UpdateSettings;
             if (control is ComboBox combo) combo.SelectedIndexChanged += (_, _) => changed();
             if (control is NumericUpDown number) number.ValueChanged += (_, _) => changed();
             if (control is CheckBox check) check.CheckedChanged += (_, _) => changed();
@@ -121,6 +132,7 @@ internal sealed class ConverterSettingsPanel : Panel
         _addResize.Click += (_, _) => AddStep(new ResizeOperation(Guid.NewGuid(), new() { Mode = ImageResizeMode.Fit, Width = 1000, Height = 1000 }));
         _addTrim.Click += (_, _) => AddStep(new WhiteBorderTrimOperation(Guid.NewGuid()));
         _resetSteps.Click += (_, _) => ResetSteps();
+        WireGeometry();
         SetSteps(ConverterRules.DefaultSequence(new(), new()).Operations);
         _directory.TextChanged += (_, _) => UpdateSettings();
         _quality.ValueChanged += (_, _) => UpdateSettings();
@@ -154,6 +166,23 @@ internal sealed class ConverterSettingsPanel : Panel
     {
         if (control is not Label) { control.Width = 320; control.Margin = new(0, 0, 0, 8); }
         _page.Controls.Add(control);
+        _order.Add(control);
+    }
+    // IC-C C3: the intended order of the page fields. A combo box first shown after its page already has a window gets its
+    // window created late and WinForms then moves it in the collection to match the native z-order, which scrambles the
+    // flow of captions and fields. The order is restored after every visibility change.
+    private readonly List<Control> _order = [];
+    private void KeepOrder()
+    {
+        foreach (var page in _order.Select(c => c.Parent).OfType<FlowLayoutPanel>().Distinct())
+        {
+            var wanted = _order.Where(c => c.Parent == page).ToList();
+            if (page.Controls.Cast<Control>().SequenceEqual(wanted)) continue;
+            page.SuspendLayout();
+            for (int i = 0; i < wanted.Count; i++)
+                if (page.Controls.GetChildIndex(wanted[i]) != i) page.Controls.SetChildIndex(wanted[i], i);
+            page.ResumeLayout();
+        }
     }
     private static ComboBox Choice(string name, params string[] entries)
     {
@@ -182,13 +211,20 @@ internal sealed class ConverterSettingsPanel : Panel
         _formatHint.Text = ImageFormats.UsesQuality(format) ? "Kvalitu tohoto formátu upravíte posuvníkem v hlavním okně." : "Tento formát nemá další parametry.";
         ShowField(_compression, format == ImageFileFormat.Png);
         ShowField(_lossless, format == ImageFileFormat.WebP);
+        ShowField(_progressive, format == ImageFileFormat.Jpeg); ShowField(_jpegBackground, format == ImageFileFormat.Jpeg);
+        ShowField(_avifSpeed, format == ImageFileFormat.Avif); ShowField(_gifColors, format == ImageFileFormat.Gif);
         // Only the parameters of the selected step are shown; the step list shows all steps.
         bool resizeStep = SelectedStep is ResizeOperation, trimStep = SelectedStep is WhiteBorderTrimOperation;
+        bool aspect = mode == ImageResizeMode.AspectRatio;
+        var fit = (AspectFit)Math.Max(0, _aspectFit.SelectedIndex);
+        width |= aspect && _aspectTarget.SelectedIndex == 1; height |= aspect && _aspectTarget.SelectedIndex == 2;
         ShowField(_resizeEnabled, resizeStep); ShowField(_resize, resizeStep);
         ShowField(_width, resizeStep && width); ShowField(_height, resizeStep && height);
         ShowField(_percent, resizeStep && percent); ShowField(_upscale, resizeStep && upscale);
-        ShowField(_fill, resizeStep && mode == ImageResizeMode.Pad);
-        ShowField(_anchor, resizeStep && mode == ImageResizeMode.FillCrop);
+        ShowField(_fill, resizeStep && (mode == ImageResizeMode.Pad || aspect && fit == AspectFit.Pad));
+        ShowField(_anchor, resizeStep && (mode is ImageResizeMode.FillCrop or ImageResizeMode.Pad || aspect && fit is AspectFit.Crop or AspectFit.Pad));
+        _captions[_anchor].Text = mode == ImageResizeMode.Pad || aspect && fit == AspectFit.Pad ? "Umístění obrázku na plátně" : "Umístění výřezu";
+        ShowGeometry(ShowField, resizeStep, mode);
         ShowField(_trim, trimStep);
         ShowField(_threshold, trimStep && _trim.Checked); ShowField(_padding, trimStep && _trim.Checked);
         var pipeline = new ImageEditPipeline(_steps);
@@ -196,13 +232,14 @@ internal sealed class ConverterSettingsPanel : Panel
         _moveUp.Enabled = _selectedStep > 0;
         _moveDown.Enabled = _selectedStep >= 0 && _selectedStep < _steps.Count - 1;
         _removeStep.Enabled = SelectedStep is not null;
-        _addResize.Enabled = _addTrim.Enabled = _steps.Count < ImageEditPipeline.MaxOperations;
+        foreach (var add in new[] { _addResize, _addTrim, _addCrop, _addAutoCrop, _addCanvas, _addBorder }) add.Enabled = _steps.Count < ImageEditPipeline.MaxOperations;
         _resetSteps.Enabled = !fixedOrder;
         ShowField(_gps, metadata); ShowField(_directory, directory);
         _tree.Enabled = directory;
         ShowField(_subfolder, _location.SelectedIndex == 1);
         _subfolder.InvalidInput = !ImageBatchSettings.ValidSubfolder(_subfolder.Text);
         _captions[_quality].Text = $"Kvalita · {_quality.Value}";
+        KeepOrder();
         Settings = new()
         {
             Conversion = _carried with
@@ -210,7 +247,8 @@ internal sealed class ConverterSettingsPanel : Panel
                 TiffCompression = format == ImageFileFormat.Tiff ? (TiffCompression)_tiffCompression.SelectedIndex : TiffCompression.Lzw,
                 Format = format, Quality = (int)_quality.Value, PngCompression = (int)_compression.Value,
                 WebPLossless = format == ImageFileFormat.WebP && _lossless.Checked,
-                JpegProgressive = format == ImageFileFormat.Jpeg && _carried.JpegProgressive,
+                JpegProgressive = format == ImageFileFormat.Jpeg && _progressive.Checked,
+                AvifSpeed = (int)_avifSpeed.Value, GifColors = (int)_gifColors.Value, JpegBackground = _jpegBackground.Color,
                 // The default sequence goes to the engine as the fixed options exactly as before IC-B; any other as a pipeline.
                 Resize = fixedOrder ? ((ResizeOperation)_steps[1]).Resize : new(),
                 WhiteBorderTrim = fixedOrder && _steps[0] is WhiteBorderTrimOperation trim
@@ -238,6 +276,7 @@ internal sealed class ConverterSettingsPanel : Panel
         _stepProblems.Visible = problem is not null;
         _dimensions.Text = _source is null ? "Rozměry se určí pro každý obrázek zvlášť."
             : _steps.Any(step => step is WhiteBorderTrimOperation { Enabled: true }) ? "Výsledné rozměry se určí po ořezu bílých okrajů."
+            : _steps.Any(step => step is AutoCropOperation { Enabled: true }) ? "Předpokládaný rozměr je neznámý: určí ho až automatický ořez podle obsahu."
             : (Settings.Pipeline is null ? _processor.PredictSize(_source, Settings.Conversion)
                 : _processor.PredictSize(_source, Settings.Conversion, Settings.Pipeline)) is { } size ? $"Vybraný obrázek → {size.Width} × {size.Height} px"
             : "Vybraný obrázek nelze převést se zadanými rozměry.";
@@ -254,6 +293,8 @@ internal sealed class ConverterSettingsPanel : Panel
         _tiffCompression.SelectedIndex = (int)conversion.TiffCompression;
         _quality.Value = conversion.Quality; _compression.Value = conversion.PngCompression;
         _lossless.Checked = conversion.WebPLossless;
+        _progressive.Checked = conversion.JpegProgressive; _jpegBackground.Color = conversion.JpegBackground;
+        _avifSpeed.Value = Math.Clamp(conversion.AvifSpeed, 0, 9); _gifColors.Value = Math.Clamp(conversion.GifColors, 2, 256);
         // Steps keep what the controls can show, exactly as ConverterRules.Effective describes.
         SetSteps((saved.Pipeline?.Operations ?? ConverterRules.DefaultSequence(conversion.WhiteBorderTrim, conversion.Resize).Operations)
             .Select(step => step is ResizeOperation resize ? resize with { Resize = ConverterRules.NormalizeResize(resize.Resize) } : step));
@@ -272,6 +313,9 @@ internal sealed class ConverterSettingsPanel : Panel
         _before = Settings;
         _source = source;
         UpdateSettings();
+        // IC-C C3: the panel is non-modal, so the basic settings edit the same draft; Cancel restores them first.
+        int format = _format.SelectedIndex, location = _location.SelectedIndex, quality = _quality.Value; string directory = _directory.Text;
+        _restore.Add(() => { _format.SelectedIndex = format; _location.SelectedIndex = location; _quality.Value = quality; _directory.Text = directory; });
         foreach (Control control in Editors)
         {
             switch (control)
@@ -284,6 +328,10 @@ internal sealed class ConverterSettingsPanel : Panel
                     bool value = check.Checked; _restore.Add(() => check.Checked = value); break;
                 case NumericUpDown number:
                     decimal amount = number.Value; _restore.Add(() => number.Value = amount); break;
+                case FillColorPicker picker:
+                    var color = picker.Color; _restore.Add(() => picker.Color = color); break;
+                case AnchorPicker anchor:
+                    var place = anchor.Value; _restore.Add(() => anchor.Value = place); break;
             }
         }
         // Last: the steps, which also bring the step controls back in line with them.
@@ -372,8 +420,7 @@ internal sealed class ConverterSettingsPanel : Panel
                 _width.Value = resize.Width ?? 1000; _height.Value = resize.Height ?? 1000;
                 _percent.Value = (decimal)(resize.Percent ?? 100);
                 _upscale.Checked = resize.AllowUpscale;
-                _fill.SelectedIndex = resize.PaddingColor == RgbaColor.Transparent ? 2 : resize.PaddingColor == RgbaColor.White ? 0 : 1;
-                _anchor.SelectedIndex = (int)resize.Anchor < _anchor.Items.Count ? (int)resize.Anchor : 0;
+                LoadResizeExtras(step);
             }
             int trimIndex = Target<WhiteBorderTrimOperation>();
             if (trimIndex >= 0 && _steps[trimIndex] is WhiteBorderTrimOperation trim)
@@ -381,23 +428,9 @@ internal sealed class ConverterSettingsPanel : Panel
                 _trim.Checked = trim.Enabled;
                 _threshold.Value = trim.Threshold; _padding.Value = trim.Padding;
             }
+            LoadGeometry(SelectedStep);
         }
         finally { _ready = ready; }
-    }
-
-    /// <summary>The resize of the controls, with only the fields of its mode (as before IC-B).</summary>
-    private ImageResizeOptions ResizeFromControls()
-    {
-        var mode = (ImageResizeMode)_resize.SelectedIndex;
-        bool width = ConverterRules.UsesWidth(mode), height = ConverterRules.UsesHeight(mode);
-        return new()
-        {
-            PaddingColor = _fill.SelectedIndex switch { 1 => new(0, 0, 0), 2 => RgbaColor.Transparent, _ => RgbaColor.White },
-            Anchor = (CropAnchor)_anchor.SelectedIndex,
-            Mode = mode, Width = width ? (int)_width.Value : null,
-            Height = height ? (int)_height.Value : null, Percent = mode == ImageResizeMode.Percentage ? (double)_percent.Value : null,
-            AllowUpscale = mode != ImageResizeMode.None && _upscale.Checked,
-        };
     }
 
     private void EditResize()
@@ -406,7 +439,7 @@ internal sealed class ConverterSettingsPanel : Panel
         int index = Target<ResizeOperation>();
         if (index >= 0 && _steps[index] is ResizeOperation step)
         {
-            _steps[index] = step with { Resize = ResizeFromControls(), Enabled = _resizeEnabled.Checked };
+            _steps[index] = ReadResize(step);
             RefreshSteps();
         }
         UpdateSettings();
@@ -479,6 +512,8 @@ internal sealed class ConverterSettingsPanel : Panel
         _steps.AddRange(ConverterRules.DefaultSequence(
             trim is null ? new() : new() { Enabled = trim.Enabled, Threshold = trim.Threshold, Padding = trim.Padding },
             resize?.Resize ?? new()).Operations);
+        // The resize keeps its IC-C parameters (filter, placement, ratio).
+        if (resize is not null) _steps[1] = resize with { Id = ConverterRules.DefaultResizeId, Enabled = true };
         StepsChanged(1);
     }
 

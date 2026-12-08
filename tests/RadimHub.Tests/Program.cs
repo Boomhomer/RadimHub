@@ -119,6 +119,8 @@ internal static class Program
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             ApplicationConfiguration.Initialize();
             IccPrismTests.Register(Run);
+            int iccShots = Array.IndexOf(args, "--screenshots");
+            if (args.Contains("--ui")) IccPanelTests.Register(Run, iccShots >= 0 ? args[iccShots + 1] : null);
         }
         else if (args.Contains("--prism-pipeline"))
         {

@@ -145,7 +145,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         SetStatus(load.Message ?? _profileNote ?? "Přidejte obrázky nebo sem přetáhněte soubory a složky. Síťová podpora C4d zůstává uzavřená.");
         UpdateSummary(); UpdateActions();
         // The central profile management may have renamed, removed or added profiles while the module was hidden.
-        VisibleChanged += (_, _) => { if (Visible && !_stopping && !_restoreFrozen && _settingsDialog is null) RefreshProfiles(); };
+        VisibleChanged += (_, _) => { if (Visible && !_stopping && !_restoreFrozen && !_advancedOpen) RefreshProfiles(); };
     }
     internal ConverterSettingsStore Store => _store;
     private static FlowLayoutPanel Flow() => new() { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new(0, 2, 0, 2), WrapContents = false };
@@ -421,7 +421,6 @@ internal sealed partial class ConverterWorkspace : UserControl
             foreach (Control child in control.Controls) Paint(child);
             control.Invalidate();
         }
-        if (_settingsDialog is not null) Paint(_settingsDialog);
         Paint(this);
         _list.ApplyPalette(tokens, accent, dark);
         UpdateListBorder();
@@ -458,7 +457,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     internal string? PrepareClose()
     {
         if (_stopping) return "Prism se právě ukončuje.";
-        if (_settingsDialog is not null) return "Nejdříve zavřete rozšířená nastavení Prismu.";
+        if (_advancedOpen) return "Nejdříve zavřete rozšířená nastavení Prismu.";
         if (_batchWork is not null || !_batches.IsQuiescent || _csvJob is not null)
             return "Prism zpracovává dávku nebo export CSV. Zavřete ho po jejich dokončení, nebo je nejdřív zrušte v modulu.";
         if (SaveDraftForRestore() is { } problem)
@@ -493,7 +492,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     {
         if (_restoreFrozen) return true;
         if (_stopping) return false;
-        if (_settingsDialog is not null)
+        if (_advancedOpen)
         {
             SetStatus("Před obnovou dat zavřete rozšířená nastavení.");
             return false;

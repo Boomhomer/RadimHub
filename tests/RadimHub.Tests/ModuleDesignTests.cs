@@ -343,20 +343,21 @@ internal static class ModuleDesignTests
             typeof(Control).GetMethod("OnMouseEnter", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(advanced, [EventArgs.Empty]);
             Save(shell, "ImageConverter");
             Detail(advanced,"Button-hover");
-            shell.BeginInvoke(() =>
+            advanced.PerformClick();
             {
-                var dialog = shell.OwnedForms.Single(f => f.Name == "AdvancedSettingsDialog");
+                // IC-C C3: the advanced settings are a non-modal panel docked in the workspace.
+                var panel = Descendants(shell).OfType<Panel>().Single(p => p.Name == "AdvancedSettingsPanel");
                 try
                 {
-                    var tabs = Descendants(dialog).OfType<TabControl>().Single();
+                    var tabs = Descendants(panel).OfType<TabControl>().Single();
                     tabs.SelectedIndex = tabs.TabCount - 1;
-                    var tree = Descendants(dialog).OfType<RadimHub.Controls.FluentCheckBox>().Single(c => c.Name == "PreserveTree");
+                    var tree = Descendants(panel).OfType<RadimHub.Controls.FluentCheckBox>().Single(c => c.Name == "PreserveTree");
                     Check(!tree.Enabled && tree.Visible, "Output tab lost its contextual disabled checkbox");
-                    Save(dialog, "Output");
+                    shell.Refresh(); Application.DoEvents();
+                    Detail(panel, "Output");
                 }
-                finally { dialog.Close(); }
-            });
-            advanced.PerformClick();
+                finally { Descendants(panel).OfType<Button>().Single(b => b.Name == "CloseAdvancedSettings").PerformClick(); }
+            }
             using var specimen = new Form { ClientSize = new(484, 138), Text = "RadimHub",
                 ShowInTaskbar = false, BackColor = slider.BackColor, ForeColor = choice.ForeColor, Font = choice.Font };
             var primary = new RadimHub.Controls.FluentButton { Text = "Použít", Primary = true,

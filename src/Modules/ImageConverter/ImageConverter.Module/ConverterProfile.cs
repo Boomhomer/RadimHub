@@ -406,18 +406,19 @@ internal static class ConverterRules
     internal static bool UsesHeight(ImageResizeMode mode) => mode is ImageResizeMode.Fit or ImageResizeMode.Pad or ImageResizeMode.FillCrop or
         ImageResizeMode.Height or ImageResizeMode.Cover or ImageResizeMode.Stretch;
 
-    /// <summary>A resize as the settings panel keeps it: only the fields of its mode, a supported padding color.</summary>
+    /// <summary>
+    /// A resize as the settings panel keeps it: only the fields of its mode (a ratio step keeps at most one target side).
+    /// Since IC-C the panel shows any fill colour, so the colour is kept as stored.
+    /// </summary>
     internal static ImageResizeOptions NormalizeResize(ImageResizeOptions resize)
     {
         var mode = resize.Mode;
+        bool aspect = mode == ImageResizeMode.AspectRatio;
         bool width = UsesWidth(mode), height = UsesHeight(mode);
-        var padding = resize.PaddingColor == RgbaColor.Transparent ? RgbaColor.Transparent
-            : resize.PaddingColor == RgbaColor.White ? RgbaColor.White : new RgbaColor(0, 0, 0);
         return resize with
         {
-            PaddingColor = padding,
-            Width = width ? resize.Width ?? 1000 : null,
-            Height = height ? resize.Height ?? 1000 : null,
+            Width = aspect ? resize.Width : width ? resize.Width ?? 1000 : null,
+            Height = aspect ? resize.Width is null ? resize.Height : null : height ? resize.Height ?? 1000 : null,
             Percent = mode == ImageResizeMode.Percentage ? (double)(decimal)(resize.Percent ?? 100) : null,
             AllowUpscale = mode != ImageResizeMode.None && resize.AllowUpscale
         };

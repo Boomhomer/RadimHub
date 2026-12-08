@@ -559,35 +559,34 @@ internal static class PrismPipelineTests
         foreach (var theme in new[] { HubTheme.Light, HubTheme.Dark })
         {
             s.Shell.SetTheme(theme);
-            Exception? failure = null;
-            s.View.BeginInvoke(() =>
-            {
-                var dialog = s.Shell.OwnedForms.Single(f => f.Name == "AdvancedSettingsDialog");
-                try
-                {
-                    var tabs = dialog.Controls.Find("ConverterSettings", true).Single().Controls.OfType<RadimHub.Controls.FluentTabControl>().Single();
-                    tabs.SelectedIndex = 1;
-                    Application.DoEvents();
-                    Find<Button>(dialog, "AddResizeStep").PerformClick();
-                    Find<Button>(dialog, "MoveStepUp").PerformClick();
-                    Find<Button>(dialog, "MoveStepUp").PerformClick();
-                    var list = Find<ListBox>(dialog, "PipelineSteps");
-                    typeof(ListBox).GetMethod("OnKeyDown", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(list, [new KeyEventArgs(Keys.Space)]);
-                    list.SelectedIndex = 1;
-                    dialog.Refresh(); Application.DoEvents();
-                    using var bitmap = new Bitmap(dialog.ClientSize.Width, dialog.ClientSize.Height);
-                    using (var graphics = Graphics.FromImage(bitmap))
-                    {
-                        nint dc = graphics.GetHdc();
-                        try { Check(PrintWindow(dialog.Handle, dc, 1)); } finally { graphics.ReleaseHdc(dc); }
-                    }
-                    bitmap.Save(Path.Combine(directory, "pipeline-" + theme.ToString().ToLowerInvariant() + ".png"), ImageFormat.Png);
-                }
-                catch (Exception error) { failure = error; }
-                finally { if (dialog.Visible) Find<Button>(dialog, "CloseAdvancedSettings").PerformClick(); }
-            });
+            // IC-C C3: the advanced settings are a non-modal panel docked in the workspace.
             Find<Button>(s.View, "AdvancedSettings").PerformClick();
-            if (failure is not null) throw failure;
+            var dialog = Find<Panel>(s.View, "AdvancedSettingsPanel");
+            try
+            {
+                var tabs = dialog.Controls.Find("ConverterSettings", true).Single().Controls.OfType<RadimHub.Controls.FluentTabControl>().Single();
+                tabs.SelectedIndex = 1;
+                Application.DoEvents();
+                Find<Button>(dialog, "AddResizeStep").PerformClick();
+                Find<Button>(dialog, "MoveStepUp").PerformClick();
+                Find<Button>(dialog, "MoveStepUp").PerformClick();
+                var list = Find<ListBox>(dialog, "PipelineSteps");
+                typeof(ListBox).GetMethod("OnKeyDown", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(list, [new KeyEventArgs(Keys.Space)]);
+                list.SelectedIndex = 1;
+                s.Shell.Refresh(); Application.DoEvents();
+                using var bitmap = new Bitmap(s.Shell.ClientSize.Width, s.Shell.ClientSize.Height);
+                using (var graphics = Graphics.FromImage(bitmap))
+                {
+                    nint dc = graphics.GetHdc();
+                    try { Check(PrintWindow(s.Shell.Handle, dc, 1)); } finally { graphics.ReleaseHdc(dc); }
+                }
+                string name = theme.ToString().ToLowerInvariant();
+                bitmap.Save(Path.Combine(directory, "workspace-" + name + ".png"), ImageFormat.Png);
+                var bounds = Rectangle.Intersect(s.Shell.RectangleToClient(dialog.RectangleToScreen(dialog.ClientRectangle)), new(Point.Empty, bitmap.Size));
+                using var panel = bitmap.Clone(bounds, PixelFormat.Format32bppArgb);
+                panel.Save(Path.Combine(directory, "pipeline-" + name + ".png"), ImageFormat.Png);
+            }
+            finally { if (s.View.AdvancedOpen) Find<Button>(dialog, "CloseAdvancedSettings").PerformClick(); }
         }
     }
 }

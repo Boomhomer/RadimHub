@@ -1,0 +1,338 @@
+using RadimHub.Controls;
+using RadimHub.ImageProcessing;
+
+namespace RadimHub.Modules.ImageConverter;
+
+// IC-C: editors of the geometry steps. Each editor shows the parameters of the selected step only; two steps of the same
+// type are two independent editors because the controls always load the selected instance.
+internal sealed partial class ConverterSettingsPanel
+{
+    private static readonly (string Text, decimal Width, decimal Height)[] RatioPresets =
+        [("Vlastní", 0, 0), ("1 : 1", 1, 1), ("4 : 3", 4, 3), ("3 : 2", 3, 2), ("16 : 9", 16, 9), ("5 : 4", 5, 4), ("2 : 3", 2, 3), ("3 : 4", 3, 4), ("9 : 16", 9, 16)];
+
+    // ---- resize additions (RH-005, RH-051) ----
+    private readonly ComboBox _filter = Choice("ResampleFilter", "Lanczos (výchozí)", "Mitchell", "Bikubický (Catmull-Rom)", "Bilineární", "Nejbližší soused");
+    private readonly Label _filterHelp = new ConverterLabel { Name = "ResampleFilterHelp", AutoSize = true, MaximumSize = new(320, 0) };
+    private readonly ComboBox _ratioPreset = Choice("RatioPreset", RatioPresets.Select(p => p.Text).ToArray());
+    private readonly NumericUpDown _ratioWidth = Decimal("RatioWidth", 0.01m, 10_000, 16);
+    private readonly NumericUpDown _ratioHeight = Decimal("RatioHeight", 0.01m, 10_000, 9);
+    private readonly ComboBox _aspectFit = Choice("AspectFit", "Zachovat celý obsah", "Oříznout", "Doplnit plátno", "Deformovat");
+    private readonly ComboBox _aspectTarget = Choice("AspectTarget", "Bez cílového rozměru", "Cílová šířka", "Cílová výška");
+
+    // ---- manual crop (RH-006) ----
+    private readonly ComboBox _cropMode = Choice("CropMode", "Okraje", "Obdélník", "Poměr stran");
+    private readonly ComboBox _cropUnit = Choice("CropUnit", "Pixely (px)", "Procenta (%)");
+    private readonly NumericUpDown _cropA = Decimal("CropA", 0, 16_384, 0);
+    private readonly NumericUpDown _cropB = Decimal("CropB", 0, 16_384, 0);
+    private readonly NumericUpDown _cropC = Decimal("CropC", 0, 16_384, 0);
+    private readonly NumericUpDown _cropD = Decimal("CropD", 0, 16_384, 0);
+    private readonly ComboBox _cropRatioPreset = Choice("CropRatioPreset", RatioPresets.Select(p => p.Text).ToArray());
+    private readonly NumericUpDown _cropRatioWidth = Decimal("CropRatioWidth", 0.01m, 10_000, 1);
+    private readonly NumericUpDown _cropRatioHeight = Decimal("CropRatioHeight", 0.01m, 10_000, 1);
+    private readonly AnchorPicker _cropAnchor = new("CropRatioAnchor");
+
+    // ---- automatic crop (RH-006) ----
+    private readonly ComboBox _autoMode = Choice("AutoCropMode", "Jednobarevné okraje (barva rohu)", "Okraje zadané barvy", "Průhledné okraje");
+    private readonly FillColorPicker _autoColor = new("AutoCropColor", "Barva okraje", opaque: false);
+    private readonly NumericUpDown _autoTolerance = Number("AutoCropTolerance", 0, 255, 8);
+    private readonly NumericUpDown _autoPadding = Number("AutoCropPadding", 0, 16_384, 0);
+
+    // ---- canvas (RH-028) ----
+    private readonly ComboBox _canvasMode = Choice("CanvasMode", "Přesná velikost", "Přidat nebo ubrat", "Procenta", "Poměr stran");
+    private readonly NumericUpDown _canvasWidth = Decimal("CanvasWidth", -16_384, 16_384, 1000);
+    private readonly NumericUpDown _canvasHeight = Decimal("CanvasHeight", -16_384, 16_384, 1000);
+    private readonly ComboBox _canvasRatioPreset = Choice("CanvasRatioPreset", RatioPresets.Select(p => p.Text).ToArray());
+    private readonly NumericUpDown _canvasRatioWidth = Decimal("CanvasRatioWidth", 0.01m, 10_000, 1);
+    private readonly NumericUpDown _canvasRatioHeight = Decimal("CanvasRatioHeight", 0.01m, 10_000, 1);
+    private readonly AnchorPicker _canvasAnchor = new("CanvasAnchor");
+    private readonly FillColorPicker _canvasFill = new("CanvasFill", "Výplň plátna");
+    private readonly CheckBox _canvasShrink = Check("CanvasShrink", "Menší plátno obrázek ořízne (jinak se konverze odmítne)");
+
+    // ---- border (RH-028) ----
+    private readonly ComboBox _borderUnit = Choice("BorderUnit", "Pixely (px)", "Procenta (%)");
+    private readonly NumericUpDown _borderLeft = Decimal("BorderLeft", 0, 16_384, 10);
+    private readonly NumericUpDown _borderTop = Decimal("BorderTop", 0, 16_384, 10);
+    private readonly NumericUpDown _borderRight = Decimal("BorderRight", 0, 16_384, 10);
+    private readonly NumericUpDown _borderBottom = Decimal("BorderBottom", 0, 16_384, 10);
+    private readonly FillColorPicker _borderFill = new("BorderFill", "Výplň okrajů");
+
+    private readonly CheckBox _stepEnabled = Check("StepEnabled", "Použít tento krok");
+
+    // ---- format parameters without a control before IC-C (U-04) ----
+    private readonly CheckBox _progressive = Check("JpegProgressive", "Progresivní JPEG");
+    private readonly FillColorPicker _jpegBackground = new("JpegBackground", "Pozadí JPEG pod průhlednými místy", opaque: true);
+    private readonly NumericUpDown _avifSpeed = Number("AvifSpeed", 0, 9, 8);
+    private readonly NumericUpDown _gifColors = Number("GifColors", 2, 256, 256);
+
+    private readonly Button _addCrop = StepButton("AddCropStep", "+ Ruční ořez", "Přidat ruční ořez za vybraný krok");
+    private readonly Button _addAutoCrop = StepButton("AddAutoCropStep", "+ Automatický ořez", "Přidat automatický ořez okrajů za vybraný krok");
+    private readonly Button _addCanvas = StepButton("AddCanvasStep", "+ Plátno", "Přidat změnu plátna za vybraný krok");
+    private readonly Button _addBorder = StepButton("AddBorderStep", "+ Okraje", "Přidat okraje za vybraný krok");
+
+    private static NumericUpDown Decimal(string name, decimal min, decimal max, decimal value) => new()
+    { Name = name, Minimum = min, Maximum = max, Value = value, DecimalPlaces = 2, BorderStyle = BorderStyle.FixedSingle, ThousandsSeparator = true };
+
+    private Control[] ResizeExtras => [_filter, _ratioWidth, _ratioHeight, _aspectFit, _aspectTarget];
+    private Control[] GeometryEditors => [_cropMode, _cropUnit, _cropA, _cropB, _cropC, _cropD, _cropRatioWidth, _cropRatioHeight,
+        _autoMode, _autoTolerance, _autoPadding, _canvasMode, _canvasWidth, _canvasHeight, _canvasRatioWidth, _canvasRatioHeight,
+        _canvasShrink, _borderUnit, _borderLeft, _borderTop, _borderRight, _borderBottom, _stepEnabled];
+    private Control[] Presets => [_ratioPreset, _cropRatioPreset, _canvasRatioPreset];
+
+    /// <summary>Adds the format parameters of U-04 to the format page.</summary>
+    private void AddFormatFields()
+    {
+        Add(_progressive);
+        Field("Pozadí JPEG (pod průhlednými místy)", _jpegBackground);
+        Field("Rychlost AVIF (0 = nejmenší soubor, 9 = nejrychlejší)", _avifSpeed);
+        Field("Počet barev GIF (2–256)", _gifColors);
+    }
+
+    /// <summary>Adds the editors of the IC-C steps to the editing page, below the resize and trim editors.</summary>
+    private void AddGeometryFields()
+    {
+        Add(_stepEnabled);
+        Field("Způsob ořezu", _cropMode); Field("Jednotky", _cropUnit);
+        Field("Vlevo", _cropA); Field("Nahoře", _cropB); Field("Vpravo", _cropC); Field("Dole", _cropD);
+        Field("Poměr stran – předvolba", _cropRatioPreset); Field("Poměr – šířka", _cropRatioWidth); Field("Poměr – výška", _cropRatioHeight);
+        Field("Umístění výřezu", _cropAnchor);
+        Field("Co je okraj", _autoMode); Field("Barva okraje", _autoColor);
+        Field("Tolerance barvy (0–255)", _autoTolerance); Field("Ponechat okraj (px)", _autoPadding);
+        Field("Velikost plátna", _canvasMode); Field("Šířka plátna", _canvasWidth); Field("Výška plátna", _canvasHeight);
+        Field("Poměr stran plátna – předvolba", _canvasRatioPreset); Field("Poměr – šířka", _canvasRatioWidth); Field("Poměr – výška", _canvasRatioHeight);
+        Field("Umístění obrázku na plátně", _canvasAnchor); Field("Výplň plátna", _canvasFill); Add(_canvasShrink);
+        Field("Jednotky okrajů", _borderUnit);
+        Field("Okraj vlevo", _borderLeft); Field("Okraj nahoře", _borderTop); Field("Okraj vpravo", _borderRight); Field("Okraj dole", _borderBottom);
+        Field("Výplň okrajů", _borderFill);
+    }
+
+    private void WireGeometry()
+    {
+        void Preset(ComboBox preset, NumericUpDown width, NumericUpDown height)
+        {
+            preset.SelectedIndexChanged += (_, _) =>
+            {
+                if (preset.SelectedIndex <= 0) return;
+                var (_, w, h) = RatioPresets[preset.SelectedIndex];
+                bool ready = _ready; _ready = false;
+                try { width.Value = w; } finally { _ready = ready; }
+                height.Value = h; // one edit, raised by the second value
+            };
+            void Match(object? sender, EventArgs e)
+            {
+                int index = Array.FindIndex(RatioPresets, p => p.Width == width.Value && p.Height == height.Value);
+                if (preset.SelectedIndex != Math.Max(0, index)) preset.SelectedIndex = Math.Max(0, index);
+            }
+            width.ValueChanged += Match; height.ValueChanged += Match;
+        }
+        Preset(_ratioPreset, _ratioWidth, _ratioHeight);
+        Preset(_cropRatioPreset, _cropRatioWidth, _cropRatioHeight);
+        Preset(_canvasRatioPreset, _canvasRatioWidth, _canvasRatioHeight);
+        _anchor.ValueChanged += (_, _) => EditResize();
+        _fill.ColorChanged += (_, _) => EditResize();
+        foreach (var picker in new[] { _cropAnchor, _canvasAnchor }) picker.ValueChanged += (_, _) => EditGeometry();
+        foreach (var picker in new[] { _autoColor, _canvasFill, _borderFill }) picker.ColorChanged += (_, _) => EditGeometry();
+        _jpegBackground.ColorChanged += (_, _) => UpdateSettings();
+        _addCrop.Click += (_, _) => AddStep(new CropOperation(Guid.NewGuid()));
+        _addAutoCrop.Click += (_, _) => AddStep(new AutoCropOperation(Guid.NewGuid()));
+        _addCanvas.Click += (_, _) => AddStep(new CanvasOperation(Guid.NewGuid()) { Mode = CanvasMode.AspectRatio, Ratio = new(1, 1), Fill = RgbaColor.White });
+        _addBorder.Click += (_, _) => AddStep(new BorderOperation(Guid.NewGuid()) { Edges = new(10, 10, 10, 10) });
+    }
+
+    private static string FilterHelp(ResampleFilter filter) => filter switch
+    {
+        ResampleFilter.Mitchell => "Měkčí přechody s méně artefakty; vhodný pro zvětšování fotografií.",
+        ResampleFilter.Bicubic => "Kompromis mezi ostrostí a hladkostí; univerzální volba.",
+        ResampleFilter.Bilinear => "Rychlý a hladký, ale méně ostrý; vhodný pro náhledy.",
+        ResampleFilter.NearestNeighbor => "Bez vyhlazení – zachová ostré pixely; pro pixel art a zvětšení celým násobkem.",
+        _ => "Ostrý a věrný výsledek; nejlepší pro fotografie a zmenšování. Výchozí volba."
+    };
+
+    /// <summary>Visibility and captions of the resize additions and of the IC-C step editors.</summary>
+    private void ShowGeometry(Action<Control, bool> show, bool resizeStep, ImageResizeMode mode)
+    {
+        bool aspect = resizeStep && mode == ImageResizeMode.AspectRatio;
+        show(_filter, resizeStep && mode != ImageResizeMode.None); _filterHelp.Visible = resizeStep && mode != ImageResizeMode.None;
+        _filterHelp.Text = FilterHelp((ResampleFilter)Math.Max(0, _filter.SelectedIndex));
+        foreach (var control in new Control[] { _ratioPreset, _ratioWidth, _ratioHeight, _aspectFit, _aspectTarget }) show(control, aspect);
+
+        var step = SelectedStep;
+        bool crop = step is CropOperation, auto = step is AutoCropOperation, canvas = step is CanvasOperation, border = step is BorderOperation;
+        show(_stepEnabled, crop || auto || canvas || border);
+        var cropMode = (CropMode)Math.Max(0, _cropMode.SelectedIndex);
+        bool ratioCrop = crop && cropMode == CropMode.AspectRatio;
+        show(_cropMode, crop); show(_cropUnit, crop && !ratioCrop);
+        foreach (var control in new[] { _cropA, _cropB, _cropC, _cropD }) show(control, crop && !ratioCrop);
+        foreach (var control in new Control[] { _cropRatioPreset, _cropRatioWidth, _cropRatioHeight, _cropAnchor }) show(control, ratioCrop);
+        string unit = _cropUnit.SelectedIndex == 1 ? " (%)" : " (px)";
+        string[] names = cropMode == CropMode.Rectangle ? ["X – od levého okraje", "Y – od horního okraje", "Šířka výřezu", "Výška výřezu"] : ["Vlevo", "Nahoře", "Vpravo", "Dole"];
+        foreach (var (control, name) in new[] { _cropA, _cropB, _cropC, _cropD }.Zip(names)) _captions[control].Text = "Ořez – " + name + unit;
+        foreach (var control in new[] { _cropA, _cropB, _cropC, _cropD }) control.DecimalPlaces = _cropUnit.SelectedIndex == 1 ? 2 : 0;
+
+        var autoMode = (AutoCropMode)Math.Max(0, _autoMode.SelectedIndex);
+        show(_autoMode, auto); show(_autoColor, auto && autoMode == AutoCropMode.ReferenceColor);
+        show(_autoTolerance, auto); show(_autoPadding, auto);
+        _captions[_autoTolerance].Text = autoMode == AutoCropMode.Transparent ? "Největší krytí okraje (0–255)" : "Tolerance barvy (0–255)";
+
+        var canvasMode = (CanvasMode)Math.Max(0, _canvasMode.SelectedIndex);
+        bool ratioCanvas = canvas && canvasMode == CanvasMode.AspectRatio;
+        show(_canvasMode, canvas); show(_canvasWidth, canvas && !ratioCanvas); show(_canvasHeight, canvas && !ratioCanvas);
+        foreach (var control in new Control[] { _canvasRatioPreset, _canvasRatioWidth, _canvasRatioHeight }) show(control, ratioCanvas);
+        show(_canvasAnchor, canvas); show(_canvasFill, canvas); show(_canvasShrink, canvas && !ratioCanvas);
+        string canvasUnit = canvasMode switch { CanvasMode.Percent => " (%)", CanvasMode.Relative => " (± px)", _ => " (px)" };
+        _captions[_canvasWidth].Text = "Šířka plátna" + canvasUnit; _captions[_canvasHeight].Text = "Výška plátna" + canvasUnit;
+        foreach (var control in new[] { _canvasWidth, _canvasHeight }) control.DecimalPlaces = canvasMode == CanvasMode.Percent ? 2 : 0;
+
+        show(_borderUnit, border); show(_borderFill, border);
+        string borderUnit = _borderUnit.SelectedIndex == 1 ? " (%)" : " (px)";
+        foreach (var (control, name) in new[] { _borderLeft, _borderTop, _borderRight, _borderBottom }.Zip(new[] { "vlevo", "nahoře", "vpravo", "dole" }))
+        {
+            show(control, border); _captions[control].Text = "Okraj " + name + borderUnit;
+            control.DecimalPlaces = _borderUnit.SelectedIndex == 1 ? 2 : 0;
+        }
+    }
+
+    private static AspectRatio Ratio(NumericUpDown width, NumericUpDown height) => new((double)width.Value, (double)height.Value);
+    private static void Ratio(AspectRatio? ratio, NumericUpDown width, NumericUpDown height)
+    {
+        if (ratio is not { } r) return;
+        width.Value = Math.Clamp((decimal)r.Width, width.Minimum, width.Maximum);
+        height.Value = Math.Clamp((decimal)r.Height, height.Minimum, height.Maximum);
+    }
+    private static void Set(NumericUpDown control, double value) => control.Value = Math.Clamp((decimal)value, control.Minimum, control.Maximum);
+    private static double Value(NumericUpDown control, bool whole) => whole ? (double)Math.Round(control.Value) : (double)control.Value;
+
+    /// <summary>Shows the selected IC-C step in its editor without writing anything back.</summary>
+    private void LoadGeometry(ImageEditOperation? step)
+    {
+        switch (step)
+        {
+            case CropOperation c:
+                _stepEnabled.Checked = c.Enabled;
+                _cropMode.SelectedIndex = (int)c.Mode; _cropUnit.SelectedIndex = (int)c.Unit;
+                double[] values = c.Mode == CropMode.Rectangle ? [c.X, c.Y, c.Width, c.Height] : [c.Margins.Left, c.Margins.Top, c.Margins.Right, c.Margins.Bottom];
+                foreach (var (control, value) in new[] { _cropA, _cropB, _cropC, _cropD }.Zip(values)) Set(control, value);
+                Ratio(c.Ratio, _cropRatioWidth, _cropRatioHeight); _cropAnchor.Value = c.Anchor;
+                break;
+            case AutoCropOperation a:
+                _stepEnabled.Checked = a.Enabled;
+                _autoMode.SelectedIndex = (int)a.Mode; _autoColor.Color = a.Mode == AutoCropMode.ReferenceColor ? a.Color : RgbaColor.White;
+                _autoTolerance.Value = a.Tolerance; _autoPadding.Value = a.Padding;
+                break;
+            case CanvasOperation c:
+                _stepEnabled.Checked = c.Enabled;
+                _canvasMode.SelectedIndex = (int)c.Mode;
+                if (c.Mode != CanvasMode.AspectRatio) { Set(_canvasWidth, c.Width); Set(_canvasHeight, c.Height); }
+                Ratio(c.Ratio, _canvasRatioWidth, _canvasRatioHeight);
+                _canvasAnchor.Value = c.Anchor; _canvasFill.Color = c.Fill; _canvasShrink.Checked = c.Shrink == CanvasShrink.Crop;
+                break;
+            case BorderOperation b:
+                _stepEnabled.Checked = b.Enabled;
+                _borderUnit.SelectedIndex = (int)b.Unit;
+                Set(_borderLeft, b.Edges.Left); Set(_borderTop, b.Edges.Top); Set(_borderRight, b.Edges.Right); Set(_borderBottom, b.Edges.Bottom);
+                _borderFill.Color = b.Fill;
+                break;
+        }
+    }
+
+    /// <summary>The selected IC-C step with the values of its editor: only the fields of the chosen mode are set.</summary>
+    private ImageEditOperation ReadGeometry(ImageEditOperation step)
+    {
+        switch (step)
+        {
+            case CropOperation c:
+            {
+                var mode = (CropMode)_cropMode.SelectedIndex;
+                bool percent = _cropUnit.SelectedIndex == 1;
+                double A = Value(_cropA, !percent), B = Value(_cropB, !percent), C = Value(_cropC, !percent), D = Value(_cropD, !percent);
+                return new CropOperation(c.Id, _stepEnabled.Checked)
+                {
+                    Mode = mode, Unit = mode == CropMode.AspectRatio ? GeometryUnit.Pixels : percent ? GeometryUnit.Percent : GeometryUnit.Pixels,
+                    Margins = mode == CropMode.Margins ? new(A, B, C, D) : default,
+                    X = mode == CropMode.Rectangle ? A : 0, Y = mode == CropMode.Rectangle ? B : 0,
+                    Width = mode == CropMode.Rectangle ? C : 0, Height = mode == CropMode.Rectangle ? D : 0,
+                    Ratio = mode == CropMode.AspectRatio ? Ratio(_cropRatioWidth, _cropRatioHeight) : null,
+                    Anchor = mode == CropMode.AspectRatio ? _cropAnchor.Value : CropAnchor.Center,
+                };
+            }
+            case AutoCropOperation a:
+            {
+                var mode = (AutoCropMode)_autoMode.SelectedIndex;
+                return new AutoCropOperation(a.Id, _stepEnabled.Checked)
+                {
+                    Mode = mode, Color = mode == AutoCropMode.ReferenceColor ? _autoColor.Color : RgbaColor.Transparent,
+                    Tolerance = (byte)_autoTolerance.Value, Padding = (int)_autoPadding.Value
+                };
+            }
+            case CanvasOperation c:
+            {
+                var mode = (CanvasMode)_canvasMode.SelectedIndex;
+                bool ratio = mode == CanvasMode.AspectRatio;
+                return new CanvasOperation(c.Id, _stepEnabled.Checked)
+                {
+                    Mode = mode, Width = ratio ? 0 : Value(_canvasWidth, mode != CanvasMode.Percent), Height = ratio ? 0 : Value(_canvasHeight, mode != CanvasMode.Percent),
+                    Ratio = ratio ? Ratio(_canvasRatioWidth, _canvasRatioHeight) : null, Anchor = _canvasAnchor.Value, Fill = _canvasFill.Color,
+                    Shrink = !ratio && _canvasShrink.Checked ? CanvasShrink.Crop : CanvasShrink.Reject
+                };
+            }
+            case BorderOperation b:
+            {
+                bool percent = _borderUnit.SelectedIndex == 1;
+                return new BorderOperation(b.Id, _stepEnabled.Checked)
+                {
+                    Unit = percent ? GeometryUnit.Percent : GeometryUnit.Pixels,
+                    Edges = new(Value(_borderLeft, !percent), Value(_borderTop, !percent), Value(_borderRight, !percent), Value(_borderBottom, !percent)),
+                    Fill = _borderFill.Color
+                };
+            }
+            default: return step;
+        }
+    }
+
+    private void EditGeometry()
+    {
+        if (!_ready) return;
+        if (SelectedStep is CropOperation or AutoCropOperation or CanvasOperation or BorderOperation)
+        {
+            _steps[_selectedStep] = ReadGeometry(_steps[_selectedStep]);
+            RefreshSteps();
+        }
+        UpdateSettings();
+    }
+
+    /// <summary>The resize step with the values of the controls; hidden values of other modes are kept as stored.</summary>
+    private ResizeOperation ReadResize(ResizeOperation step)
+    {
+        var mode = (ImageResizeMode)_resize.SelectedIndex;
+        bool aspect = mode == ImageResizeMode.AspectRatio;
+        int target = aspect ? _aspectTarget.SelectedIndex : 0;
+        bool width = ConverterRules.UsesWidth(mode) || target == 1, height = ConverterRules.UsesHeight(mode) || target == 2;
+        var resize = new ImageResizeOptions
+        {
+            Mode = mode, Width = width ? (int)_width.Value : null, Height = height ? (int)_height.Value : null,
+            Percent = mode == ImageResizeMode.Percentage ? (double)_percent.Value : null,
+            AllowUpscale = mode != ImageResizeMode.None && _upscale.Checked,
+            // Pad never used this field; it keeps what it stored and is placed by PadAnchor.
+            Anchor = mode is ImageResizeMode.FillCrop or ImageResizeMode.AspectRatio ? _anchor.Value : step.Resize.Anchor,
+            PaddingColor = _fill.Color,
+        };
+        return step with
+        {
+            Resize = resize, Enabled = _resizeEnabled.Checked,
+            Filter = (ResampleFilter)Math.Max(0, _filter.SelectedIndex),
+            PadAnchor = mode == ImageResizeMode.Pad ? _anchor.Value : CropAnchor.Center,
+            Ratio = aspect ? Ratio(_ratioWidth, _ratioHeight) : null,
+            Fit = aspect ? (AspectFit)_aspectFit.SelectedIndex : AspectFit.Crop,
+        };
+    }
+
+    private void LoadResizeExtras(ResizeOperation step)
+    {
+        var r = step.Resize;
+        _anchor.Value = r.Mode == ImageResizeMode.Pad ? step.PadAnchor : r.Anchor;
+        _fill.Color = r.PaddingColor;
+        _filter.SelectedIndex = (int)step.Filter;
+        Ratio(step.Ratio, _ratioWidth, _ratioHeight);
+        _aspectFit.SelectedIndex = (int)step.Fit;
+        _aspectTarget.SelectedIndex = r.Mode != ImageResizeMode.AspectRatio ? _aspectTarget.SelectedIndex : r.Width is not null ? 1 : r.Height is not null ? 2 : 0;
+    }
+}

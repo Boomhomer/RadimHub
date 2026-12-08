@@ -327,7 +327,8 @@ internal static class ImageConverterTransferTests
     // ----- module freeze -----
 
     private static void SetDialog(ConverterWorkspace view, Form? dialog) =>
-        typeof(ConverterWorkspace).GetField("_settingsDialog", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(view, dialog);
+        // IC-C C3: the advanced settings are a docked panel; an open panel is the flag the freeze checks.
+        typeof(ConverterWorkspace).GetField("_advancedOpen", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(view, dialog is not null);
 
     private static TrackBar Quality(ConverterWorkspace view) => Find<TrackBar>(view, "Quality");
     private static string Status(ConverterWorkspace view) => Find<Label>(view, "WorkspaceStatus").Text;

@@ -169,24 +169,27 @@ internal static class ImageRedesignTests
         using var s = new Session(); Many(s, 80); Select(s, 60); Pump(() => s.View.PreviewImage is not null);
         s.List.TopItem = s.List.Items[50]; int top = s.List.TopItem!.Index; nint handle = s.List.Handle;
         var preview = s.View.PreviewImage; var settings = s.View.Settings; var selected = s.View.SelectedPaths.ToArray();
-        Edit(s, dialog => Check(dialog.Modal && dialog.Owner == s.Shell), false);
+        Edit(s, panel => Check(panel.FindForm() == s.Shell && s.Shell.OwnedForms.Length == 0 && s.List.Visible), false);
         Check(settings == s.View.Settings && ReferenceEquals(preview, s.View.PreviewImage));
         Check(s.List.Handle == handle && s.List.TopItem!.Index == top && selected.SequenceEqual(s.View.SelectedPaths));
         s.SameSources();
     }
 
-    private static void Edit(Session s, Action<Form> action, bool accept)
+    // IC-C C3: the advanced settings are a non-modal panel docked in the workspace; the action edits the open draft.
+    private static void Edit(Session s, Action<Control> action, bool accept)
     {
-        Exception? failure = null;
-        s.View.BeginInvoke(() =>
-        {
-            var dialog = s.Shell.OwnedForms.Single(f => f.Name == "AdvancedSettingsDialog");
-            try { action(dialog); }
-            catch (Exception error) { failure = error; }
-            finally { if (dialog.Visible) Find<Button>(dialog, failure is null && accept ? "ApplySettings" : "CloseAdvancedSettings").PerformClick(); }
-        });
         Find<Button>(s.View, "AdvancedSettings").PerformClick();
+        var panel = Find<Panel>(s.View, "AdvancedSettingsPanel");
+        Check(s.View.AdvancedOpen && panel.Visible && !Find<Button>(s.View, "AdvancedSettings").Enabled,
+            $"Panel not open: open={s.View.AdvancedOpen} visible={panel.Visible} button={Find<Button>(s.View, "AdvancedSettings").Enabled} shell={s.Shell.Size}");
+        Exception? failure = null;
+        try { action(panel); }
+        catch (Exception error) { failure = error; }
+        var close = Find<Button>(panel, failure is null && accept ? "ApplySettings" : "CloseAdvancedSettings");
+        string where = $"{close.Name} visible={close.Visible} enabled={close.Enabled} canSelect={close.CanSelect} bounds={close.Bounds} footer={close.Parent!.Bounds} panel={panel.Bounds}";
+        if (s.View.AdvancedOpen) close.PerformClick();
         if (failure is not null) throw failure;
+        Check(!s.View.AdvancedOpen && !panel.Visible, "Panel did not close: " + where);
     }
 
     private static void Settings()
@@ -253,7 +256,8 @@ internal static class ImageRedesignTests
                     Check(changes == 4);
                 }
                 finally { tabs.SelectedIndexChanged -= Changed; }
-                dialog.Size = dialog.MinimumSize;
+                // IC-C C3: the panel lives in the workspace; the smallest window gives it the whole work surface.
+                var form = dialog.FindForm()!; var windowSize = form.Size; form.Size = form.MinimumSize;
                 Application.DoEvents();
                 var last = tabs.GetTabRect(3);
                 Check(tabs.ClientRectangle.Contains(last) && last.Height >= tabs.LogicalToDeviceUnits(34)
@@ -262,17 +266,17 @@ internal static class ImageRedesignTests
                 tabs.Focus();
                 var hot = tabs.GetTabRect(1);
                 SendMessage(tabs.Handle, 0x200, 0, (hot.Top + hot.Height / 2) << 16 | (hot.Left + hot.Width / 2));
-                using var bitmap = ModuleDesignTests.Capture(dialog, pump: false);
+                using var bitmap = ModuleDesignTests.Capture(form, pump: false);
                 bitmap.Save(Path.Combine(directory, theme + ".png"), ImageFormat.Png);
                 var selected = tabs.GetTabRect(2);
                 Color Interior(Rectangle rect)
                 {
-                    var p = dialog.PointToClient(tabs.PointToScreen(new(rect.Left + 12, rect.Top + 6)));
+                    var p = form.PointToClient(tabs.PointToScreen(new(rect.Left + 12, rect.Top + 6)));
                     return bitmap.GetPixel(p.X, p.Y);
                 }
                 Check(tabs.Focused && Interior(selected) != Interior(hot) && Interior(hot) != Interior(last),
                     "Focused selection, hover and idle tab must be distinguishable");
-                var point = dialog.PointToClient(tabs.PointToScreen(new(tabs.Width - 8, hot.Top + 5)));
+                var point = form.PointToClient(tabs.PointToScreen(new(tabs.Width - 8, hot.Top + 5)));
                 var tokens = RadimHub.Controls.ControlTokens.For(theme == HubTheme.Dark);
                 Check(bitmap.GetPixel(point.X, point.Y).ToArgb() == tokens.Panel.ToArgb(), "Native header background is visible");
                 tabs.TabPages[1].Enabled = false;
@@ -294,10 +298,11 @@ internal static class ImageRedesignTests
                             && bounds.Bottom <= tabs.DisplayRectangle.Top, $"Scaled tab clipped: {bounds}");
                     }
                 }
-                finally { tabs.Font = originalFont; }
+                finally { tabs.Font = originalFont; dialog.Scale(new SizeF(1 / 1.5f, 1 / 1.5f)); }
                 tabs.SelectedIndex = 1;
                 Find<ComboBox>(dialog, "ResizeMode").SelectedIndex = (int)ImageResizeMode.Width;
                 Find<NumericUpDown>(dialog, "TargetWidth").Value = 420;
+                form.Size = windowSize; Application.DoEvents();
             }, accept);
             Check(s.View.Settings.Conversion.Resize.Width == (accept ? 420 : null), "OK/Cancel changed draft behavior");
         }
@@ -308,14 +313,16 @@ internal static class ImageRedesignTests
         s.List.Focus();
         Edit(s, dialog =>
         {
+            static Control? Focused(Control c) => c.Focused ? c : c.Controls.Cast<Control>().Select(Focused).FirstOrDefault(x => x is not null);
+            Check(dialog.ContainsFocus, "Opening the panel did not move the focus into it");
             for (int i = 0; i < 12; i++)
             {
-                dialog.SelectNextControl(dialog.ActiveControl, true, true, true, true);
+                dialog.SelectNextControl(Focused(dialog), true, true, true, true);
                 Check(dialog.ContainsFocus);
             }
-            Check(dialog.AcceptButton is Button && dialog.CancelButton is Button);
-            var key = typeof(Form).GetMethod("ProcessDialogKey", BindingFlags.NonPublic | BindingFlags.Instance)!;
-            Check((bool)key.Invoke(dialog, [Keys.Escape])!);
+            // Esc cancels the draft from anywhere in the panel (the workspace handles the command key).
+            var key = typeof(Control).GetMethod("ProcessCmdKey", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            Check((bool)key.Invoke(s.View, [new Message(), Keys.Escape])! && !s.View.AdvancedOpen);
         }, false);
         Check(s.List.Focused);
     }
@@ -508,7 +515,7 @@ internal static class ImageRedesignTests
         Pump(() => s.View.CurrentProgress is { Active: > 0 }, 40); var request = s.View.LastBatchRequest;
         s.View.OpenAdvanced(); Check(!Find<ConverterSettingsPanel>(s.View, "ConverterSettings").Enabled);
         s.Shell.ShowHome(); s.Shell.SetTheme(HubTheme.Light); s.Shell.OpenModule("Rozcestnik"); s.Shell.OpenModule("ImageConverter");
-        Check(ReferenceEquals(request, s.View.LastBatchRequest) && s.Shell.OwnedForms.All(form => form.Name != "AdvancedSettingsDialog"));
+        Check(ReferenceEquals(request, s.View.LastBatchRequest) && !s.View.AdvancedOpen);
         Finish(s); Check(s.View.LastBatchResult!.Items.All(i => i.State == BatchItemState.Completed)); s.SameSources();
     }
     private static void LongText()
@@ -549,10 +556,13 @@ internal static class ImageRedesignTests
             Check(Find<ConverterProgress>(s.View, "InlineBatchProgress").Height >= 4 * scale, "Progress bar collapsed into margins");
             Edit(s, dialog =>
             {
-                dialog.Scale(new SizeF(scale, scale));
-                fonts.Apply(dialog, scale);
+                fonts.Apply(dialog, scale); Application.DoEvents();
                 var tabs = All(dialog).OfType<TabControl>().Single();
-                Check(tabs.TabCount == 4 && dialog.ClientRectangle.Contains(Find<Button>(dialog, "ApplySettings").Parent!.Bounds));
+                var footer = Find<Button>(dialog, "ApplySettings").Parent!;
+                Check(tabs.TabCount == 4 && dialog.ClientRectangle.Contains(footer.Bounds) && tabs.Height >= 120 * scale,
+                    "Advanced settings panel does not fit at " + size + " " + scale);
+                var inView = s.View.RectangleToClient(dialog.RectangleToScreen(dialog.ClientRectangle));
+                Check(s.View.ClientRectangle.Contains(inView), $"Panel outside the workspace: {inView} / {s.View.ClientRectangle}");
             }, false);
             Evidence.Add(new { test = "logical-scale geometry", scale, theme = theme.ToString(), window = s.Shell.Size, workspace = s.View.Size, list = s.List.Bounds,
                 physicalDeviceDpi = s.View.DeviceDpi, physicalMonitorTransition = false });
@@ -599,7 +609,7 @@ internal static class ImageRedesignTests
                 for (int index = 0; index < tabs.TabCount; index++)
                 {
                     tabs.SelectedIndex = index;
-                    Save(s, directory, $"advanced-{index + 1}-{theme.ToString().ToLowerInvariant()}", dialog);
+                    Save(s, directory, $"advanced-{index + 1}-{theme.ToString().ToLowerInvariant()}");
                 }
             }, false);
         }

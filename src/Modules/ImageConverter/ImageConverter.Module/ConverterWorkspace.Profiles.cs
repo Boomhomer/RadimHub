@@ -342,7 +342,7 @@ internal sealed partial class ConverterWorkspace
             if (_profileChoice.SelectedIndex != selected) _profileChoice.SelectedIndex = selected;
         }
         finally { _fillingProfiles = false; }
-        bool editable = available && !_restoreFrozen;
+        bool editable = available && !_restoreFrozen && !_advancedOpen; // IC-C C3: not next to an open draft
         bool dirty = ProfileDirty;
         _profileChoice.Enabled = editable && _profileList.Count > 0;
         _profileActions.ActionButton.Text = _draft is null ? "Uložit jako nový…" : "Uložit do profilu";

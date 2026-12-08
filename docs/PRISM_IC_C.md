@@ -1,6 +1,6 @@
 # IC-C – Prism Geometry & Advanced Settings
 
-**Stav: rozpracováno (C0–C2 hotovo, C3 rozpracováno).** Pracovní větev `feature/prism-modernization`, bez merge do `main` a bez změny verzí.
+**Stav: rozpracováno (C0–C3 hotovo, C4 zbývá).** Pracovní větev `feature/prism-modernization`, bez merge do `main` a bez změny verzí.
 
 Etapa modernizace Prismu (Image Converter) navazující na uzavřenou etapu IC-B ([PRISM_IC_B.md](PRISM_IC_B.md)).
 Referenční uzavírací commit IC-B je `afa40f8`, poslední změna produkčního kódu IC-B `2862e7d`. Audit:
@@ -204,6 +204,13 @@ Cover, Stretch, AspectRatio); čisté posuny plátna a ořezy převzorkování n
 - Sekce: Úpravy obrazu (seznam kroků + editor vybrané instance podle typu) / Formát (kodek, kvalita, pozadí JPEG,
   progresivní JPEG, rychlost AVIF, barvy GIF – jen pro relevantní formát) / Metadata / Výstup.
 - Volič kotvy 3 × 3 a výběr barvy s alfou jako znovupoužitelné ovládací prvky modulu v existujícím designu.
+- **Upřesnění v C3:** panel je složený jednou a ukotvený vpravo v pracovní ploše (v úzkém okně zabere celou plochu,
+  seznam se vrátí po zavření). Seznam, načítání i spuštění dávky zůstávají dostupné; dávka bere vždy *použité*
+  nastavení (`Committed`), nikdy rozpracovaný koncept. Základní nastavení v postranním panelu (formát, kvalita,
+  umístění výsledků) upravují tentýž koncept – formát určuje, které parametry U-04 panel ukáže – a Zrušit je vrátí
+  také. Přepínání a ukládání profilů čeká na Použít nebo Zrušit. Během dávky je obsah panelu jen pro čtení a Použít
+  je zakázané s vysvětlením. Esc = Zrušit, Ctrl+Enter = Použít (fokus v panelu). Zavření záložky a obnova dat jsou
+  při otevřeném panelu odmítnuty stejně jako dříve u dialogu.
 
 ## 4. Implementační plán a bloky
 
@@ -233,8 +240,19 @@ Cover, Stretch, AspectRatio); čisté posuny plátna a ořezy převzorkování n
 
 ### 5.2 Rozpracováno a zbývá
 
-- C3 (UI: editory kroků, volič kotvy 3 × 3, barva s alfou, U-04, nemodální panel), C4 (kvalifikace, dokumentace,
-  sestavení). Rozpracované soubory C3 nejsou v commitu C1+C2.
+- **C3 – hotovo:** editory kroků Ořez (okraje / obdélník / poměr, px a %), Automatický ořez, Plátno, Okraje a
+  doplňky změny rozměrů (předvolby poměru, strategie, cílová strana, filtr s nápovědou, kotva Doplnit); přepínač
+  „Použít tento krok“; volič kotvy 3 × 3 (šipky, myš, přístupný název) a výběr výplně (bílá / černá / průhledná /
+  vlastní barva s krytím; pozadí JPEG bez průhlednosti); U-04: progresivní JPEG, pozadí JPEG, rychlost AVIF, počet
+  barev GIF jen pro svůj formát; předpokládaný rozměr, u automatického ořezu „neznámý“; nemodální panel (kap. 3.5).
+  Tlačítko nového ručního ořezu je „+ Ruční ořez“, aby se nepletlo s „+ Ořez“ (bílé okraje, IC-B).
+- Opravy nalezené v C3: (1) skryté rozbalovací seznamy, jejichž okno vznikne až po zobrazení stránky, WinForms
+  přesune v kolekci ovládacích prvků – popisky a pole se rozházely; panel si drží zamýšlené pořadí a po každé změně
+  viditelnosti ho obnoví (test kontroluje, že každé pole má nad sebou svůj popisek); (2) řádek rozvržení workspace
+  má pevně 100 %, aby panel při velkém měřítku nepřesáhl okno; (3) titulek panelu má vlastní písmo – dřívější
+  verze uvolňovala zděděné písmo a další otevření modulu hlásilo „Parameter is not valid“.
+- **C4 zbývá:** kvalifikace, dokumentace (PRISM_AUDIT, ROADMAP, IMAGE_PROCESSING_ARCHITECTURE,
+  IMAGE_CONVERTER_USER_GUIDE, dokumentace profilů a záloh), vyhodnocení verzí, sestavení do `artifacts/current`.
 
 ### 5.3 Testy C1+C2 (nově naměřené 8. 12. 2026)
 
@@ -267,4 +285,24 @@ Cover, Stretch, AspectRatio); čisté posuny plátna a ořezy převzorkování n
 
 ### 5.4 Sestavení a další krok
 
-- `artifacts/current` stále obsahuje sestavení IC-B (`2862e7d`); nové sestavení až v C4. Další krok: C3.
+### 5.4 Testy C3 (nově naměřené 8. 12. 2026)
+
+- **Nové:** `RadimHub.Tests --prism-icc --ui` 15/15 (8 modelových z C2 + 7 UI: editory čtyř nových kroků po
+  instancích, vypnutý neplatný krok hlášen, limit 16; změna rozměrů – všechny režimy v nabídce, filtr a nápověda,
+  Lanczos ve výchozím pořadí zůstává pevnými volbami, kotva Doplnit, poměr stran; volič kotvy – klávesy, hranice,
+  myš, přístupnost; výplň s krytím; JPEG bez alfy; U-04 viditelnost pro 7 formátů a obnova; předpokládaný rozměr
+  / neznámý; nemodální panel – koncept vs. použité, dávka se snapshotem, Esc, Ctrl+Enter, neplatný koncept,
+  odmítnutí zavření a obnovy; snímky ve světlém a tmavém motivu včetně nejmenšího okna).
+- **Upravené na panel místo dialogu a znovu spuštěné:** `--image-redesign` 19/19 (včetně měřítek 100–200 % a
+  malých oken), `--prism-pipeline` 10/10, `--fluent-tabs` 1/1, `--settings-imageconverter` 34/34 (zmrazení při
+  otevřeném panelu), `--module-design` – viz níže.
+- **Regrese:** `--image-workspace` 28/28, `--image-batch-ui` 25/25, `--image-batch-retry` 5/5, `--prism-conversion` 4/4,
+  `--module-design` 15/16 (jediné selhání viz níže; snímek záložky Výstup v panelu prošel).
+- **Vizuální kontrola:** snímky `artifacts/icc/shots-c3` (lokální, Git je nepřenáší) – formát JPEG, poměr stran,
+  každý nový krok, nejmenší okno; Light i Dark. Rozložení, popisky, kontrast a dosažitelnost Použít/Zrušit v pořádku.
+- **Známé nesouvisející selhání:** `--module-design` „UI: sidebar … Workspace header version is stale“ – test
+  kontroluje hlavičku Pathfinderu (Rozcestník) a shell; diff C3 mění jen modul ImageConverter a jeho testy.
+
+### 5.5 Sestavení a další krok
+
+- `artifacts/current` stále obsahuje sestavení IC-B (`2862e7d`); nové sestavení až v C4. Další krok: C4.
