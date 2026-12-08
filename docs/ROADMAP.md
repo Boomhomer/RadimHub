@@ -148,7 +148,7 @@ Nevytvářet druhého správce obrázků. G6.2 již poskytuje náhledy, omezenou
 | RH-059 | Přesun a duplikace poznámky přes místní nabídku | Plán, K-B |
 | RH-060 | Vrácení poslední úpravy poznámky; zachovat ochranu pozdějších změn jako u vrácení smazání | Plán, K-B |
 | RH-062 | Přetažení poznámky myší a našeptávání textů | Odloženo (riziko pro rychlý zápis a přístupnost) |
-| RH-077 | Calendar: Split Week/Day Workspace — týdenní přehled vlevo, detail dne s hodinovou osou vpravo, časované události a délka trvání; viz samostatná sekce | Návrh, priorita a etapa neurčeny |
+| RH-077 | Calendar: Split Week/Day Workspace — týdenní přehled vlevo, detail dne s hodinovou osou vpravo, časované události a délka trvání; viz samostatná sekce | Návrh, náročnost 6/10, priorita a etapa neurčeny |
 
 Uvedené požadavky RH-054 až RH-062 nemění schéma `calendar.json`, kontrakt modulů ani Shell kromě běžného sestavení a posouzení verze při vydání. Živý obsah karty Kalendáře na domovské obrazovce je RH-061 v Shellu. Podrobné zadání K-A a jeho stav je v [KALENDAR_KA.md](KALENDAR_KA.md).
 
@@ -164,7 +164,7 @@ RH-049: vlastní verzovaný kontejner s existujícími algoritmy (Zstandard/LZMA
 
 ## RH-077 – Calendar: Split Week/Day Workspace
 
-**Návrh 8. 12. 2026.** Rozšíření existujícího Calendaru (technické ID Kalendar), nikoli nový modul. Priorita a pořadí realizace zatím neurčeny; bez schválení implementace. Motivace: na široké pracovní ploše současného týdenního seznamu zůstává významná část nevyužita. Uživatel chce vedle jednotlivých dní týdne zobrazit hodinový rozpis vybraného dne a zadávat délku události. Zachovat rychlost zápisu běžných poznámek a charakter osobního kalendáře.
+**Návrh 8. 12. 2026.** Rozšíření existujícího Calendaru (technické ID Kalendar), nikoli nový modul. Předběžná náročnost 6/10. Priorita a pořadí realizace zatím neurčeny; bez schválení implementace. Motivace: na široké pracovní ploše současného týdenního seznamu zůstává významná část nevyužita. Uživatel chce vedle jednotlivých dní týdne zobrazit hodinový rozpis vybraného dne a zadávat délku události. Zachovat rychlost zápisu běžných poznámek a charakter osobního kalendáře.
 
 ### Rozdělená pracovní plocha
 
@@ -189,6 +189,24 @@ RH-049: vlastní verzovaný kontejner s existujícími algoritmy (Zstandard/LZMA
 - RH-050: časové údaje i nastavení rozložení správně zahrnout do příslušných zálohovacích kontraktů, podporovat existující zálohy, Merge/Replace a řešení konfliktů bez ztráty dat. CalendarQueries a CalendarTransfer přizpůsobit tak, aby dosavadní konzumenti (Domů, budoucí živé karty a InfoCenter) fungovali bez inicializace UI a bez duplicit.
 - Hledání, přehled nejbližších položek a kopírování týdne zachovají dosavadní funkci; časované záznamy doplní časy, podle potřeby řazení chronologicky. RH-059/060 zohlednit při návrhu přesunu, duplikace a vrácení úpravy, nikoli automaticky označit za dokončené.
 
+### Orientační náročnost
+
+**Celkem 6/10 — středně náročné rozšíření.** Předběžný produktový odhad schválený k evidenci 8. 12. 2026; upřesní jej audit CAL-S0.
+
+| Oblast | Náročnost (z 10) |
+| --- | ---: |
+| Rozdělení pracovní plochy | 3 |
+| Časový datový model | 6 |
+| Editor událostí a výpočet délky | 4 |
+| Interaktivní hodinová osa | 7 |
+| Zobrazení překrývajících se událostí | 7 |
+| Navigace a vyhledávání | 4 |
+| Případná migrace existujících dat | 6 |
+| Integrace záloh RH-050 | 5 |
+| Testování a kvalifikace | 6 |
+
+Výhodou je existující ukládání, editor poznámek, kategorizace, navigace, hledání a zálohování. Hlavní rizika představují časová geometrie, překryvy a kompatibilita dat. Případné pozdější rozšíření o opakování, drag/drop, připomínky a externí synchronizaci by mohlo zvýšit celkovou náročnost přibližně na 8/10; tyto funkce nejsou součástí nynějšího povinného rozsahu. Odhady nejsou časovým plánem ani schválením implementace.
+
 ### Předběžné bloky a ověření
 
 | Blok (pracovní označení) | Rozsah |
@@ -199,7 +217,7 @@ RH-049: vlastní verzovaný kontejner s existujícími algoritmy (Zstandard/LZMA
 | CAL-S3 | Integrace rychlého zápisu, editace, hledání, navigace, přehledů a kopírování |
 | CAL-S4 | Kvalifikace, výkon, DPI, oba motivy, dokumentace a vydání po schválení |
 
-Ověřit zejména načtení původních dat, vícedenní poznámky, souběžné události, krátké intervaly, přelomy týdne/roku, změnu dne a času, přepočty délky, hranice dne, editaci a zrušení, bezpečné uložení a obnovu, externí změnu, velký počet poznámek a použitelnost v minimálním i širokém okně. Rozsah testů podle AGENTS.md. Změřit dopad proti dosavadním výkonovým scénářům Calendaru; konkrétní limity a odhad náročnosti stanoví audit.
+Ověřit zejména načtení původních dat, vícedenní poznámky, souběžné události, krátké intervaly, přelomy týdne/roku, změnu dne a času, přepočty délky, hranice dne, editaci a zrušení, bezpečné uložení a obnovu, externí změnu, velký počet poznámek a použitelnost v minimálním i širokém okně. Rozsah testů podle AGENTS.md. Změřit dopad proti dosavadním výkonovým scénářům Calendaru; konkrétní limity a zpřesnění předběžného odhadu náročnosti stanoví audit.
 
 **Mimo povinný rozsah první realizace:** opakované události, přetahování a změna délky časových bloků myší (navazuje na odložené RH-062), vícedenní časované události, externí synchronizace, pozvánky, upozornění a plnohodnotný projektový plánovač. Případná rozšíření schválit samostatně. Tento návrh nemění aktuální pořadí Prism → ADX → System Tray → Scribe.
 
