@@ -272,3 +272,150 @@ internal readonly struct TransparentBorder(byte tolerance) : IBorderTest
 {
     public bool IsBorder(byte r, byte g, byte b, byte a) => a <= tolerance;
 }
+
+/// <summary>How the size of an inserted graphic is given. The ratio of the asset is always kept; it is never distorted.</summary>
+public enum OverlaySizeMode
+{
+    /// <summary>The size of the asset.</summary>
+    Original,
+    /// <summary>A width and/or height in pixels; with both, the largest size of the asset ratio inside that box.</summary>
+    Pixels,
+    /// <summary>The measured dimension of the graphic is a percentage of a dimension of the image.</summary>
+    PercentOfImage,
+    /// <summary>Both dimensions are a percentage of the asset.</summary>
+    PercentOfAsset,
+}
+
+/// <summary>Dimension of the image a percentage refers to.</summary>
+public enum OverlayReference { ImageWidth, ImageHeight, ShorterSide, LongerSide }
+
+/// <summary>Which dimension of the graphic a percentage of the image determines; the other follows from the ratio.</summary>
+public enum OverlayDimension { Width, Height }
+
+/// <summary>Reference of percentage offsets: the matching dimension (horizontal of the width) or the shorter side for both.</summary>
+public enum OverlayOffsetReference { MatchingSide, ShorterSide }
+
+/// <summary>What a graphic reaching outside the image does.</summary>
+public enum OverlayOverflow
+{
+    /// <summary>The item fails with an explanation; nothing is moved, scaled or cut silently.</summary>
+    Reject,
+    /// <summary>The part outside the image is cut off.</summary>
+    Clip,
+}
+
+/// <summary>
+/// Inserts a graphic asset (logo, watermark, label) over the image (IC-D, RH-026). Coordinates refer to the current input
+/// of the step. The graphic is placed by the anchor and shifted by the offsets: a positive offset moves it inwards from the
+/// anchored edge (from the left or top edge to the right or down, from the right or bottom edge to the left or up) and on a
+/// centred axis to the right or down from the centre. Its alpha is multiplied by the opacity and it is composed over the
+/// image; the canvas never changes. The asset itself is resolved by <see cref="AssetId"/> from
+/// <see cref="ImageEditPipeline.WithAssets"/>.
+/// </summary>
+public sealed record OverlayOperation : ImageEditOperation
+{
+    public const double MaxPercent = 1000;
+
+    public OverlayOperation(Guid id, Guid assetId, bool enabled = true) : base(id, enabled) => AssetId = assetId;
+    /// <summary>Identity of the asset in the caller's library.</summary>
+    public Guid AssetId { get; init; }
+    public OverlaySizeMode SizeMode { get; init; }
+    /// <summary>Used by <see cref="OverlaySizeMode.Pixels"/>: at least one of them; null otherwise.</summary>
+    public int? Width { get; init; }
+    public int? Height { get; init; }
+    /// <summary>Used by the percentage modes: greater than 0 and at most <see cref="MaxPercent"/>; zero otherwise.</summary>
+    public double Percent { get; init; }
+    /// <summary>Used by <see cref="OverlaySizeMode.PercentOfImage"/>; the image width otherwise.</summary>
+    public OverlayReference Reference { get; init; }
+    /// <summary>Used by <see cref="OverlaySizeMode.PercentOfImage"/>; the width otherwise.</summary>
+    public OverlayDimension Measured { get; init; }
+    public CropAnchor Anchor { get; init; }
+    public GeometryUnit OffsetUnit { get; init; }
+    /// <summary>Horizontal and vertical offsets; whole pixels, or percent between −100 and 100.</summary>
+    public double OffsetX { get; init; }
+    public double OffsetY { get; init; }
+    /// <summary>Used by percentage offsets; the matching side otherwise.</summary>
+    public OverlayOffsetReference OffsetReference { get; init; }
+    /// <summary>0–100; multiplies the alpha of the asset.</summary>
+    public int Opacity { get; init; } = 100;
+    /// <summary>Resampling filter, used only when the size of the graphic differs from the asset.</summary>
+    public ResampleFilter Filter { get; init; }
+    public OverlayOverflow Overflow { get; init; }
+    public override ImageEditOperationType Type => ImageEditOperationType.Overlay;
+
+    internal void Validate(ImageProcessingLimits limits)
+    {
+        Validation.Require(AssetId != Guid.Empty, ImageErrorCode.InvalidOptions, "není vybrán grafický podklad.");
+        Validation.Require(Enum.IsDefined(SizeMode) && Enum.IsDefined(Reference) && Enum.IsDefined(Measured) && Enum.IsDefined(Anchor) &&
+            Enum.IsDefined(OffsetUnit) && Enum.IsDefined(OffsetReference) && Enum.IsDefined(Filter) && Enum.IsDefined(Overflow),
+            ImageErrorCode.InvalidOptions, "neznámý režim, reference, kotva, filtr nebo chování grafiky.");
+        bool percent = SizeMode is OverlaySizeMode.PercentOfImage or OverlaySizeMode.PercentOfAsset;
+        Validation.Require(SizeMode == OverlaySizeMode.Pixels || Width is null && Height is null, ImageErrorCode.InvalidOptions,
+            "rozměry v px patří jen k režimu Pixely.");
+        Validation.Require(percent || Percent == 0, ImageErrorCode.InvalidOptions, "procenta patří jen k procentním režimům velikosti.");
+        Validation.Require(SizeMode == OverlaySizeMode.PercentOfImage || Reference == OverlayReference.ImageWidth && Measured == OverlayDimension.Width,
+            ImageErrorCode.InvalidOptions, "reference obrázku patří jen k režimu Procenta obrázku.");
+        if (SizeMode == OverlaySizeMode.Pixels)
+            Validation.Require((Width is not null || Height is not null) && Width is null or (> 0 and <= 16_384) && Height is null or (> 0 and <= 16_384)
+                && (Width ?? 1) <= limits.MaxDimension && (Height ?? 1) <= limits.MaxDimension,
+                ImageErrorCode.InvalidOptions, $"velikost grafiky v px potřebuje šířku nebo výšku 1–{limits.MaxDimension} px.");
+        if (percent)
+            Validation.Require(double.IsFinite(Percent) && Percent is > 0 and <= MaxPercent, ImageErrorCode.InvalidOptions,
+                "velikost grafiky v % musí být větší než 0 a nejvýše 1 000 %.");
+        bool pixels = OffsetUnit == GeometryUnit.Pixels;
+        Validation.Require(new[] { OffsetX, OffsetY }.All(v => double.IsFinite(v) && (pixels ? Math.Abs(v) <= 16_384 && v == Math.Floor(v) : Math.Abs(v) <= 100)),
+            ImageErrorCode.InvalidOptions, pixels ? "odsazení v px musí být celé číslo v rozsahu ±16 384." : "odsazení v % musí být v rozsahu ±100.");
+        Validation.Require(!pixels || OffsetReference == OverlayOffsetReference.MatchingSide, ImageErrorCode.InvalidOptions,
+            "reference odsazení patří jen k odsazení v %.");
+        Validation.Require(Opacity is >= 0 and <= 100, ImageErrorCode.InvalidOptions, "krytí musí být 0–100 %.");
+    }
+
+    /// <summary>Size of the graphic for an image of <paramref name="width"/> × <paramref name="height"/>, aspect ratio of the asset kept.</summary>
+    internal (int Width, int Height) Size(int width, int height, int assetWidth, int assetHeight, ImageProcessingLimits limits)
+    {
+        double ratio = assetWidth / (double)assetHeight;
+        long w, h;
+        switch (SizeMode)
+        {
+            case OverlaySizeMode.Original: w = assetWidth; h = assetHeight; break;
+            case OverlaySizeMode.Pixels:
+                if (Width is int bw && Height is int bh)
+                {
+                    // The largest size of the asset ratio inside the box, like ImageGeometry.InnerBox.
+                    if (bw / (double)bh > ratio) { h = bh; w = Math.Min(bw, ImageGeometry.Round(bh * ratio)); }
+                    else { w = bw; h = Math.Min(bh, ImageGeometry.Round(bw / ratio)); }
+                }
+                else if (Width is int onlyWidth) { w = onlyWidth; h = ImageGeometry.Round(onlyWidth / ratio); }
+                else { h = Height!.Value; w = ImageGeometry.Round(h * ratio); }
+                break;
+            case OverlaySizeMode.PercentOfImage:
+                int reference = Reference switch
+                {
+                    OverlayReference.ImageHeight => height,
+                    OverlayReference.ShorterSide => Math.Min(width, height),
+                    OverlayReference.LongerSide => Math.Max(width, height),
+                    _ => width,
+                };
+                long measured = ImageGeometry.Round(reference * Percent / 100);
+                if (Measured == OverlayDimension.Width) { w = measured; h = ImageGeometry.Round(measured / ratio); }
+                else { h = measured; w = ImageGeometry.Round(measured * ratio); }
+                break;
+            default: w = ImageGeometry.Round(assetWidth * Percent / 100); h = ImageGeometry.Round(assetHeight * Percent / 100); break;
+        }
+        Validation.Require(w <= limits.MaxDimension && h <= limits.MaxDimension && w <= limits.MaxPixels / h, ImageErrorCode.ResourceLimit,
+            $"Vkládaná grafika {w} × {h} px překračuje limit rozměrů.");
+        return ((int)w, (int)h);
+    }
+
+    /// <summary>Top left corner of a graphic of <paramref name="w"/> × <paramref name="h"/> in the image; may lie outside.</summary>
+    internal (int X, int Y) Position(int width, int height, int w, int h)
+    {
+        int Offset(double value, int side) => OffsetUnit == GeometryUnit.Pixels ? (int)value
+            : (int)Math.Round(value * (OffsetReference == OverlayOffsetReference.ShorterSide ? Math.Min(width, height) : side) / 100, MidpointRounding.AwayFromZero);
+        var (x, y) = ImageGeometry.Offset(Anchor, width - w, height - h);
+        int dx = Offset(OffsetX, width), dy = Offset(OffsetY, height);
+        x += Anchor is CropAnchor.TopRight or CropAnchor.Right or CropAnchor.BottomRight ? -dx : dx;
+        y += Anchor is CropAnchor.BottomLeft or CropAnchor.Bottom or CropAnchor.BottomRight ? -dy : dy;
+        return (x, y);
+    }
+}

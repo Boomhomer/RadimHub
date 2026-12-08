@@ -34,7 +34,7 @@ public sealed partial class ImageProcessor
         try
         {
             Validation.Options(options, _limits);
-            if (pipeline is not null) Validation.Pipeline(options, pipeline, _limits);
+            if (pipeline is not null) Validation.Pipeline(options, pipeline, _limits, conversion: true);
             Validation.Require(input is not null && output is not null && !ReferenceEquals(input, output) && output.CanWrite,
                 ImageErrorCode.InvalidStream, "Vstup a výstup musí být různé platné streamy; výstup musí umožnit zápis.");
             EngineRuntime.EnsureInitialized();

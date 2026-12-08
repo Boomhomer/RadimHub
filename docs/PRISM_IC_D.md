@@ -178,7 +178,7 @@ prioritou. Závazná rozhodnutí Q1–Q10 z [PRISM_IC_B.md](PRISM_IC_B.md#11-sch
 
 ### 3.1 Engine – podklad a operace Vložit grafiku
 
-- **`ImageAsset`** (ImageProcessing, veřejný, neměnný): vzniká jen přes `ImageAsset.Load(bytes, limits)`, který použije
+- **`ImageAsset`** (ImageProcessing, veřejný, neměnný): vzniká jen přes `ImageAsset.LoadAsync(bytes, limits)` (výsledek `ImageAssetResult` s chybou enginu), který použije
   stejný preflight, dekódování, kontrolu varování, orientaci a převod do sRGB jako konverze. Drží otisk SHA-256
   zakódovaných bajtů, skutečný formát, rozměry, příznak skutečné průhlednosti a dekódované pixely sRGB RGBA 8 bit
   v neměnném poli. Každá položka dávky si z nich vytvoří vlastní `MagickImage` (kopie pixelů) – žádný sdílený
@@ -188,6 +188,11 @@ prioritou. Závazná rozhodnutí Q1–Q10 z [PRISM_IC_B.md](PRISM_IC_B.md#11-sch
   Lanczos), chování přesahu (`Reject` výchozí / `Clip`).
 - Pipeline nese vyřešené podklady (`ImageEditPipeline.WithAssets`); rovnost pipeline dál porovnává jen kroky.
   Zapnutý krok bez podkladu je chyba konfigurace (`InvalidOptions`), konverze se nespustí.
+  Kontrolu podkladů dělá jen validace před konverzí a před dávkou (`Validation.Pipeline(..., conversion: true)`);
+  `Problems()`, `ValidateOptions` a `PredictSize` podklady nepotřebují, aby editor profilu a odhad rozměrů fungovaly
+  i bez vyřešené knihovny. Odhad rozměrů krok Vložit grafiku propouští beze změny (plátno se nemění).
+- Limity podkladu (`ImageAssetLimits`, volající je smí jen zpřísnit): soubor ≤ 4 MiB, strana ≤ 4096 px, ≤ 16 Mpx;
+  vícestránkový soubor a animace se odmítají.
 - Pevné volby (`ImageConversionOptions`, Synapse) operaci neznají; vzniká jen v pipeline.
 
 **Velikost grafiky** (zaokrouhlení vždy `AwayFromZero`, minimum 1 px, poměr stran podkladu vždy zachován):
@@ -308,19 +313,42 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
 ### 5.1 Dokončeno
 
 - **D0:** studium dokumentace a kódu, analýza (kap. 2), architektonická rozhodnutí (kap. 3), plán (kap. 4).
+- **D1 (engine):** `ImageAsset` (`src/RadimHub.ImageProcessing/ImageAsset.cs`) – načtení stejným preflightem,
+  dekodéry, kontrolou varování, orientací a převodem do sRGB jako konverze, SHA-256, formát, rozměry, průhlednost,
+  neměnné pixely RGBA, vlastní nativní kopie pro každé použití. `OverlayOperation` a výčty velikosti, reference,
+  odsazení a přesahu (`ImageEditOperations.cs`), typ `Overlay` připojen na konec výčtu, validace v `Problems()`,
+  kompozice `ImageTransforms.Overlay`, odhad rozměrů, popis pro reporty, `ImageEditPipeline.WithAssets` /
+  `Assets` / `RequiredAssets`, kontrola podkladů před konverzí i před dávkou.
 
 ### 5.2 Rozpracováno a zbývá
 
-- D1–D6 podle kap. 4.
+- D2–D6 podle kap. 4. Prism zatím krok Vložit grafiku nevytváří ani neukládá (`ConverterOperation.Of`
+  a `ImageConverterServices.Step` ho doplní v D2).
 
 ### 5.3 Testy
 
 - D0 nemění kód; testy nespuštěny.
+- D1, nově naměřeno 8. 12. 2026 (Debug, `tests/RadimHub.ImageBatch.Tests`):
+  - `--icd` (nová sada IC-D): 13/13 – načtení podkladu (PNG s alfou, JPEG, WebP, EXIF orientace, vlastní kopie
+    bufferu), odmítnutí (prázdný, text, zkrácený, příliš velký, limity bajtů a pixelů, animovaný GIF, vícestránkový
+    TIFF, rozšíření limitů, zrušení), tabulka režimů velikosti a kontrola nedeformace (> 200 případů), 9 kotev
+    s odsazením v px a % (příslušná i kratší strana, zaokrouhlení, záporné hodnoty), pixelově přesné umístění
+    obdélníku, přesná kopie pixelů v původní velikosti a vliv filtru, Black Friday na 7 rozměrech (čtverec, výška,
+    šířka, liché a malé rozměry), krytí 0/50/100 a alfa kompozice (poloprůhledný podklad, průhledné části,
+    průhledný a neprůhledný obrázek), přesah (odmítnutí, oříznutí, zcela mimo s upozorněním), více grafik a pořadí kompozice,
+    krok za okraji, vypnutý krok bez podkladu, chybějící podklad, rovnost, popis, odhad, neplatné hodnoty (17 případů),
+    24 paralelních konverzí a dávka se 4 pracovníky shodné se sekvenčním výsledkem, dávka bez podkladu odmítnuta
+    před zpracováním, zrušení.
+  - Regrese pipeline podle diffu (změny jen přidávají větve; stávající cesty se nemění): `--icc` 19/19,
+    `--icb-pipeline` 3/3. Sestavení celého řešení (`RadimHub.slnx`) bez chyb a varování.
+  - Neprovedeno: kompletní regresní sada (není důvod – sdílené cesty se nezměnily), UI testy (UI beze změny).
 
 ### 5.4 Známá omezení
 
-- Zatím žádná implementace.
+- Velikost grafiky v režimu Pixely je omezena limitem rozměrů enginu; výsledná grafika nad limit je chyba položky.
+- Grafika zcela mimo obrázek při volbě oříznutí nic nevykreslí; konverze uspěje s upozorněním.
 
 ### 5.5 Doporučený další krok
 
-- D1 – engine podkladu a operace Vložit grafiku.
+- D2 – knihovna podkladů, krok `overlay` v profilu Prismu, snapshot a registr běžících dávek. Na jiném počítači není
+  pro navázání potřeba žádný artefakt; testy se sestaví ze zdrojů.

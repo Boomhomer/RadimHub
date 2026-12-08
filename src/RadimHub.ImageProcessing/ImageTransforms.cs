@@ -10,6 +10,40 @@ internal static class ImageTransforms
 {
     internal static MagickColor Color(RgbaColor color) => new(color.R, color.G, color.B, color.A);
 
+    /// <summary>
+    /// Composes a graphic asset over the image (IC-D): own native copy of the asset, resampled only when its size changes,
+    /// alpha multiplied by the opacity, <see cref="CompositeOperator.Over"/> at the computed position. The canvas never
+    /// changes; a graphic reaching outside the image fails unless clipping was chosen explicitly.
+    /// </summary>
+    /// <returns>False when a clipped graphic lies entirely outside the image, so nothing of it is visible.</returns>
+    internal static bool Overlay(MagickImage image, OverlayOperation step, ImageAsset asset, ImageProcessingLimits limits, CancellationToken token)
+    {
+        int width = (int)image.Width, height = (int)image.Height;
+        var (w, h) = step.Size(width, height, asset.Width, asset.Height, limits);
+        var (x, y) = step.Position(width, height, w, h);
+        Validation.Require(step.Overflow == OverlayOverflow.Clip || x >= 0 && y >= 0 && (long)x + w <= width && (long)y + h <= height,
+            ImageErrorCode.InvalidOptions,
+            $"Vkládaná grafika {w} × {h} px na pozici {x}, {y} přesahuje obrázek {width} × {height} px; zmenšete ji, upravte odsazení nebo zvolte oříznutí přesahu.");
+        if (x >= width || y >= height || (long)x + w <= 0 || (long)y + h <= 0) return false;
+        if (step.Opacity == 0) return true;
+        token.ThrowIfCancellationRequested();
+        using var graphic = asset.CreateImage();
+        if (w != asset.Width || h != asset.Height)
+        {
+            graphic.FilterType = ImageGeometry.Filter(step.Filter);
+            graphic.Resize(new MagickGeometry((uint)w, (uint)h) { IgnoreAspectRatio = true });
+            token.ThrowIfCancellationRequested();
+        }
+        if (step.Opacity < 100)
+        {
+            if (!graphic.HasAlpha) graphic.Alpha(AlphaAction.Opaque);
+            graphic.Evaluate(Channels.Alpha, EvaluateOperator.Multiply, step.Opacity / 100.0);
+        }
+        image.Composite(graphic, x, y, CompositeOperator.Over);
+        token.ThrowIfCancellationRequested();
+        return true;
+    }
+
     internal static void NormalizeColors(MagickImage image, ImageProcessingLimits limits)
     {
         var profile = image.GetColorProfile();

@@ -28,12 +28,14 @@ internal static class Validation
             ImageErrorCode.ResourceLimit, "Rozměry obrázku překračují povolený limit.");
     }
     /// <summary>A pipeline replaces the fixed trim and resize of the options; both at once would be ambiguous.</summary>
-    internal static void Pipeline(ImageConversionOptions options, ImageEditPipeline? pipeline, ImageProcessingLimits limits)
+    /// <param name="conversion">True before a conversion: the assets of enabled overlay steps must be resolved.</param>
+    internal static void Pipeline(ImageConversionOptions options, ImageEditPipeline? pipeline, ImageProcessingLimits limits, bool conversion = false)
     {
         Require(pipeline is not null, ImageErrorCode.InvalidOptions, "Chybí pipeline úprav.");
         Require(options.Resize.Mode == ImageResizeMode.None && !options.WhiteBorderTrim.Enabled, ImageErrorCode.InvalidOptions,
             "Při použití pipeline se rozměry a ořez nastavují jen v jejích krocích.");
         pipeline!.Validate(limits);
+        if (conversion) pipeline.ValidateAssets();
     }
 
     internal static void Options(ImageConversionOptions? options, ImageProcessingLimits limits)
