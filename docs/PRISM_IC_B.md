@@ -1,5 +1,8 @@
 # IC-B – Prism Stabilization & Configurable Pipeline
 
+**Stav: uzavřeno 8. 12. 2026** po nezávislém review (opravy B5 – P2-01 a P3-01 – přijaty). Bez merge do `main`
+a bez vydání verzí; viz kapitola 7.
+
 Etapa modernizace Prismu (Image Converter) navazující na dokončený audit IC-A ([PRISM_AUDIT.md](PRISM_AUDIT.md)).
 Pracovní větev `feature/prism-modernization`. Výchozí stav: `main` po RH-066 (Shell 0.6.0, Prism 0.6.0,
 ImageProcessing 0.1.1, Profiles 1.0.0, Backup 1.1.0).
@@ -170,7 +173,8 @@ Výsledky měření jsou v kapitole 6.
 | B2 | Orchestrace nezávislá na UI, programové spuštění | Dokončeno |
 | B3 | Model operací ve sdíleném enginu, editor, profily v2, migrace, zálohy | Dokončeno |
 | B4 | Závěrečné ověření, dokumentace, sestavení `artifacts/current` | Dokončeno |
-| B5 | Nálezy review P2-01 a P3-01, pořadí kapitol v roadmapě, úklid | Dokončeno |
+| B5 | Nálezy review P2-01 a P3-01, pořadí kapitol v roadmapě, úklid | Dokončeno, přijato v review |
+| Uzavření | Dokumentace uzavření, úklid `artifacts/icb/` (kap. 7) | Dokončeno 8. 12. 2026 |
 
 ## 4. Konfigurovatelná pipeline
 
@@ -288,7 +292,7 @@ verze vyjádřit neumí.
 
 ## 6. Stav předání
 
-**Aktualizováno: B5 – nálezy review P2-01 a P3-01 opraveny, předáno k dalšímu review (8. 12. 2026).**
+**Aktualizováno: uzavření IC-B (8. 12. 2026).** Shrnutí uzavření, známá omezení a neověřené scénáře jsou v kapitole 7.
 
 ### 6.1 Dokončeno
 
@@ -324,8 +328,8 @@ verze vyjádřit neumí.
 
 ### 6.2 Rozpracováno a zbývá
 
-- Rozpracováno: nic. Zbývá review oprav B5 a uzavření IC-B; merge do `main` ani vydání verzí nejsou schválené.
-  `artifacts/icb/` (logy, měření, záložní kopie rozpracované práce) se podle zadání B5 zachovává do uzavření IC-B.
+- Rozpracováno: nic. IC-B je uzavřena. Merge do `main` ani vydání verzí nejsou schválené; IC-C se nezahajuje.
+- Úklid `artifacts/icb/` po uzavření: viz 7.3.
 - Formát profilů ani `workspace.json` se v B1 a B2 nemění; v B3 jednosměrně na v2 (kap. 5).
 
 ### 6.3 Testy B1 (nově naměřené 7. 12. 2026)
@@ -507,5 +511,59 @@ B5 verze nemění (zadání). Doplňuje do ImageProcessing pravidlo rezervací u
 - Sestavení se po publikaci nespouštělo: první start převede data Prismu uživatele na v2 (kap. 5, kopie v
   `migration\`). Ruční ověření v aplikaci zůstává na uživateli / review.
 - Na jiném počítači je potřeba nové sestavení (Git `artifacts/` nepřenáší).
-- Doporučený další krok: review oprav B5 a uzavření IC-B; poté rozhodnutí o merge do `main` a o vydání verzí (6.6).
-  IC-C se nezahajuje.
+- Pomocné adresáře `artifacts/icb/build` a `artifacts/icb/publish` z uvedeného příkazu byly při uzavření odstraněny
+  (regenerovatelné); `artifacts/current` zůstává.
+- Doporučený další krok: rozhodnutí uživatele o merge do `main` a o vydání verzí (6.6); zahájení IC-C jen po
+  samostatném schválení.
+
+## 7. Uzavření etapy (8. 12. 2026)
+
+### 7.1 Výsledek
+
+Nezávislé review přijalo IC-B včetně oprav B5 (P2-01 rezervace výstupů, P3-01 kontrola po migraci). Etapa splnila
+zadání B1–B3 (kap. 1) a nálezy review (1.1a). Zdrojový stav etapy: commit `2862e7d` (poslední změna kódu),
+dokumentace do uzavření. Sestavení `artifacts/current` odpovídá `2862e7d` (6.7). Verze komponent se nemění (6.6),
+do `main` se neslučuje.
+
+### 7.2 Známá omezení a neověřené scénáře
+
+Omezení (záměrná nebo vědomě ponechaná):
+
+- Převod dat Prismu na v2 je jednosměrný; bezeztrátový návrat ke staršímu sestavení se neslibuje (5.4). Ochranné kopie
+  v `migration\` se automaticky nemažou a neobnovují.
+- Po selhání kontroly po atomickém zápisu se nic automaticky neobnovuje; zápis je v relaci blokován a zotavení probíhá
+  dalším startem nebo ručně z kopie (5.2).
+- Rezervace výstupů (`OutputReservations`) platí v rámci jednoho procesu. Proti jinému procesu chrání jen kontroly na
+  disku (rename bez nahrazení, identita souboru); autorizovaný přepis tak může nahradit soubor, který publikovala jiná
+  instance aplikace.
+- Při souběžných autorizovaných přepisech téhož jména závisí počet výsledných souborů na časování (1.–n.; 6.3d).
+- Interaktivní dotaz nově nabízí i kolizi s rezervací jiné operace (jen Přečíslovat / Přeskočit).
+- CSV export dávky má 35 sloupců; starší dokumenty D2D a E1A uvádějí 34 (4.2).
+- Drag & Drop v editoru úprav vyžaduje STA vlákno (v aplikaci vždy splněno); bez něj zůstávají tlačítka a klávesy.
+- F-05: zrychlení prvního importu se měřením neprokázalo (rozptyl), prokázané je zrychlení opakovaného importu (6.4).
+  Další zrychlení (F-09/K-09) je v backlogu.
+
+Neověřené scénáře:
+
+- Větev „výjimka po provedeném atomickém zápisu migrace“ (zápis proběhl, volání selhalo) – bez deterministického
+  vyvolání, obranná větev (6.3d).
+- Sestavení `artifacts/current` agent po publikaci nespouštěl; převod skutečných dat uživatele a ruční průchod
+  aplikací nejsou agentem ověřeny (6.7).
+- Kompletní regresní sada RadimHubu se nespouštěla (dílčí etapa, ne vydání); neprovedena kvalifikace
+  `--settings-xml-qualification` (6.3c). Před vydáním je potřeba kompletní regrese.
+- Ověření probíhalo na jednom počítači s místním NTFS; jiné svazky a DPI mimo vizuální kontrolu nejsou ověřeny.
+
+Známá nesouvisející selhání testů: 6.5 (C1 symlinky bez oprávnění 1314, C3 DragDrop v MTA, jednorázové časové selhání
+testu úložiště Kalendáře, předpoklad prázdného adresáře u testů Synapse).
+
+### 7.3 Úklid `artifacts/icb/` (lokální, Git ho nepřenáší)
+
+Odstraněno jako regenerovatelné: build a publikace (`build/`, `publish/` – kopie ověřeného `artifacts/current`),
+sestavení měřicích programů (`bench-baseline/`, `bench-current/`, `repro-build-baseline/`, `repro-build-current/`),
+snímek zdrojů `baseline/` (shodný s commitem `4220b6c`, obnovitelný z Gitu) a prázdný pracovní `work/`. Před smazáním
+ověřeno, že v adresáři nejsou reparse body ani soubory sledované Gitem.
+
+Zachováno (577 kB): logy regresí a reprodukcí (`regress-*.log`, `dl-b3*.log`, `p201-before.log`), snímky vizuální
+kontroly (`screens/`), měřicí a reprodukční programy včetně projektových souborů, které nejsou v Gitu (`bench/`,
+`repro/`; zdrojové `Program.cs` jsou i v [evidence](evidence/prism-ic-b/)), a záložní kopie rozpracované práce
+(`b2-stash/`, `b3-wip/`; obsahují i mezilehlé verze, které v Gitu nejsou).
