@@ -514,3 +514,33 @@ Doplněno 8. 12. 2026: výslovně schválena přípona .mmind, standardní ZIP k
 Doplněno 8. 12. 2026: XLSX a CSV import/export jsou Nice to Have, nikoli imperativ či podmínka vydání (§ 6.10).
 
 Doplněno 8. 12. 2026: schváleny architektonické principy, logické vrstvy, oddělení obsahu a geometrie, jednotný příkazový systém, zásady výkonu, rozšiřitelnosti a testovatelnosti (§ 7.1–7.7). Renderer a další konkrétní technologie nejsou vybrány; plánována nezávislá konzultace s Claude. Bez souhlasu se zahájením implementace.
+
+## 10. Otevřené body před uzavřením produktové specifikace 1.0
+
+Zaznamenáno 8. 12. 2026 se souhlasem uživatele. Jde o zpřesnění již navrženého rozsahu a evidenci rozhodnutí, nikoli o schválení nových funkcí nebo zahájení implementace.
+
+| Oblast | Důležitost | Další krok |
+|---|---|---|
+| Vyhledávání napříč mapami a navigace | Střední | Dopracovat rozsah hledání v dokumentu, listech a knihovně, přechod k výsledku a chování nedostupných externích map. |
+| Tisk a grafický export | Střední | Zpřesnit rozsah, náhled, okraje, měřítko, rozlišení a stránkování podle podporovaných formátů. |
+| RH-050 zálohování a obnova | Vysoká | Vymezit zahrnutá data, externí odkazy, archiv, koš, přílohy, kolize a existující velikostní limity. |
+| Bezpečnost a zotavení | Vysoká | Zpřesnit validaci .mmind, konflikt zápisu, obnovu po pádu a ochranu původních dat. |
+| Výkon a akceptace | Vysoká | Stanovit reprezentativní scénáře a měřitelné cíle podle prototypu; bez nepodložených číselných závazků. |
+| Nezávislé review Claude | Vysoká | Posoudit architekturu a rizika; závěry projednat s uživatelem před změnou schválených rozhodnutí. |
+| Revize MM-A až MM-G | Vysoká | Po review upřesnit závislosti, rozsah, předávací body a odhady podle aktualizované specifikace. |
+
+Nejbližší produktové téma je vyhledávání a navigace. Následně vyhodnotit nezávislé review a uzavřít finální implementační plán. Konkrétní technické detaily mohou zůstat rozhodovacími body MM-A, pokud jsou jejich cíle a způsob ověření dostatečně jasné.
+
+### 10.1 Rozhodnutí ponechaná technickému auditu a prototypu MM-A
+
+- Výběr rendereru; SkiaSharp zůstává kandidátem.
+- Výběr knihovny ikon, její licence a podporované formáty.
+- Algoritmy automatického a kombinovaného rozložení.
+- Přesné JSON schéma a bezpečnostní kontrakty .mmind.
+- Konkrétní katalog továrních motivů a šablon, s návazností na pozdější bloky.
+- Technické, paměťové a výkonnostní limity.
+
+### 10.2 Hranice uzavření
+
+Nerozšiřovat bez dalšího schválení funkční rozsah. Zachovat Nice to Have pro XLSX/CSV, kandidátní status rozšířených diagramů a vlastních datových polí, odklad .xmind a dosavadní produktová rozhodnutí. Specifikaci označit jako produktovou verzi 1.0 až po společném vyhodnocení zbývajících bodů a nezávislého review. Produktová verze dokumentu není verzí aplikace ani souhlasem se zahájením implementace.
+
