@@ -28,6 +28,7 @@ internal static class IcdPrismTests
         run("IC-D D2 restore gate refuses library writes", Gate);
         run("IC-D D2 profile step overlay: round trip, strict values, summary, profiles without graphics unchanged", Profile);
         run("IC-D D2 conversion from a profile: Black Friday, snapshot independent of later library changes, retry", Conversion);
+        IcdTransferTests.Register(run);
         Directory.CreateDirectory("TestResults/prism-icd");
         File.WriteAllText("TestResults/prism-icd/evidence.json", JsonSerializer.Serialize(Evidence, new JsonSerializerOptions { WriteIndented = true }));
     }

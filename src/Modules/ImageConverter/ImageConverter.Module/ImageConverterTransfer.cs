@@ -9,21 +9,22 @@ using RadimHub.Storage;
 
 namespace RadimHub.Modules.ImageConverter;
 
-// Payload version 2 of the Image Converter backup component (IC-B B3: profiles with orderable operations): the working
-// draft with its profile association and the preview layout, the profile library and its selection preferences. Engine
-// batch parameters, migration copies, input files, images, previews, caches and batch history stay local. Backups with
-// payload version 1 are still restored: their draft and profiles are upgraded like stored profiles.
+// Payload version 3 of the Image Converter backup component (IC-D: library of graphic assets): the working draft with its
+// profile association and the preview layout, the profile library and its selection preferences, and the asset library
+// with its content. Engine batch parameters, migration copies, input files, images, previews, caches and batch history stay
+// local. Backups with payload version 1 and 2 are still restored: they carry no assets and leave the asset library as it
+// is; version 1 drafts and profiles are upgraded like stored profiles. An older build refuses version 3 as a whole.
 
 internal sealed record ImageConverterPortableWorkspace(ConverterProfile Draft, PreviewLayout PreviewLayout, Guid? ProfileId);
 
 internal sealed record ImageConverterPortableProfile(Guid Id, string Name, ConverterProfile Settings);
 
 internal sealed record ImageConverterPortable(ImageConverterPortableWorkspace Workspace, ImageConverterPortableProfile[] Profiles,
-    Guid? DefaultProfileId, Guid? LastActiveProfileId);
+    Guid? DefaultProfileId, Guid? LastActiveProfileId, PrismPortableAsset[]? Assets = null);
 
 /// <summary>Validated and normalized content of a backup: profile names normalized as the library stores them.</summary>
 internal sealed record ImageConverterContent(ConverterProfile Draft, PreviewLayout Layout, Guid? ProfileId,
-    ProfileLibraryContent<ConverterProfile> Library);
+    ProfileLibraryContent<ConverterProfile> Library, IReadOnlyList<PrismPortableAsset>? Assets = null);
 
 /// <summary>
 /// Backup and restore of Image Converter without opening its UI. Reading never creates a folder or file. A missing
@@ -35,7 +36,8 @@ public static class ImageConverterTransfer
 {
     public const string WorkspaceTargetId = "imageconverter.workspace";
     public const string ProfilesTargetId = "imageconverter.profiles";
-    public const int PayloadVersion = 2;
+    public const string AssetsTargetId = "imageconverter.assets";
+    public const int PayloadVersion = 3;
     public const int MinimumPayloadVersion = 1;
 
     /// <summary>Stable change and conflict groups of the workspace document.</summary>
@@ -58,6 +60,11 @@ public static class ImageConverterTransfer
     internal static JsonElement UpgradePayload(int version, JsonElement payload)
     {
         if (version == PayloadVersion) return payload;
+        // Version 2 differs only by the missing asset library, which version 3 reads as absent. A version 2 payload that
+        // claims assets is not one an earlier build wrote, so it is refused.
+        if (version == 2)
+            return payload.ValueKind == JsonValueKind.Object && !payload.TryGetProperty("assets", out _) ? payload
+                : throw new InvalidDataException("Záloha Prismu verze 2 nemůže obsahovat grafické podklady.");
         if (version != 1) throw new InvalidDataException("Nepodporovaná verze zálohy Prismu.");
         try
         {
@@ -82,9 +89,9 @@ public static class ImageConverterTransfer
             : throw new InvalidDataException("Záloha Prismu obsahuje neúplné nastavení.");
     }
 
-    /// <summary>The workspace document and the profile library; both always take part in a restore of the component.</summary>
+    /// <summary>The workspace document, the profile library and the asset library; all take part in a restore of the component.</summary>
     public static IRestoreTarget[] Restore(string directory) =>
-        [new ImageConverterWorkspaceTarget(directory), new ImageConverterProfilesTarget(directory)];
+        [new ImageConverterWorkspaceTarget(directory), new ImageConverterProfilesTarget(directory), new ImageConverterAssetsTarget(directory)];
 
     internal static string WorkspacePath(string directory) => Path.Combine(Path.GetFullPath(directory), ConverterSettingsStore.FileName);
 
@@ -96,9 +103,20 @@ public static class ImageConverterTransfer
         var (state, _) = ReadWorkspace(directory);
         var library = ReadLibrary(directory) ?? Empty;
         Guid? active = state.ProfileId is Guid id && library.Profiles.Any(profile => profile.Id == id) ? id : null;
+        var assets = new PrismAssetLibrary(directory);
+        // Every asset with its checked content; a missing or damaged one fails the backup instead of being left out.
+        var portable = ReadAssets(directory).Assets.Select(asset => PrismPortableAsset.Of(asset, assets.ReadContent(asset))).ToArray();
         return new(new(state.Draft, state.Layout, active),
             library.Profiles.Select(profile => new ImageConverterPortableProfile(profile.Id, profile.Name, profile.Value)).ToArray(),
-            library.DefaultId, library.LastActiveId);
+            library.DefaultId, library.LastActiveId, portable);
+    }
+
+    /// <summary>The stored asset library, or an empty one when it does not exist yet. Reading never creates anything.</summary>
+    internal static PrismAssetManifest ReadAssets(string directory)
+    {
+        var library = new PrismAssetLibrary(directory);
+        ConverterSettingsStore.RequireLocal(library.ManifestPath);
+        return new DocumentFile(library.ManifestPath).Read().Bytes is { } bytes ? PrismAssetLibrary.Decode(bytes) : PrismAssetManifest.Empty;
     }
 
     /// <summary>Workspace as the module would start with it. <c>Exists</c> is false only for a new installation.</summary>
@@ -142,7 +160,38 @@ public static class ImageConverterTransfer
                 portable.DefaultProfileId, portable.LastActiveProfileId)));
         if (workspace.ProfileId is Guid id && library.Profiles.All(profile => profile.Id != id))
             throw new InvalidDataException("Pracovní nastavení v záloze odkazuje na profil, který záloha neobsahuje.");
-        return new(workspace.Draft, workspace.PreviewLayout, workspace.ProfileId, library);
+        if (portable.Assets is not null) PrismPortableAsset.Validate(portable.Assets);
+        return new(workspace.Draft, workspace.PreviewLayout, workspace.ProfileId, library, portable.Assets);
+    }
+
+    /// <summary>
+    /// The incoming content with its graphic steps pointing at the assets of the resulting library, and that library: the one
+    /// merge shared by the targets of assets, profiles and workspace (see <see cref="PrismAssetMerge"/>).
+    /// </summary>
+    internal static (ImageConverterContent Content, PrismAssetMergeResult Assets) Prepare(BackupComponent input, PathRemapper paths,
+        string directory, RestoreMode mode)
+    {
+        var content = Incoming(input, paths);
+        PrismAssetManifest local;
+        try { local = ReadAssets(directory); }
+        catch (InvalidDataException error)
+        {
+            throw new InvalidDataException("Místní knihovnu grafických podkladů Prismu nelze bezpečně přečíst. Obnova ji nepřepíše.", error);
+        }
+        var merge = PrismAssetMerge.Plan(local, content.Assets, mode);
+        content = content with
+        {
+            Draft = PrismAssetMerge.Remap(content.Draft, merge.Remap),
+            Library = content.Library with
+            {
+                Profiles = content.Library.Profiles.Select(profile => profile with { Value = PrismAssetMerge.Remap(profile.Value, merge.Remap) }).ToArray()
+            }
+        };
+        // A restore never creates a reference to an asset the resulting library lacks.
+        PrismAssetMerge.RequireAssets("Pracovní nastavení Prismu v záloze", content.Draft, merge.Manifest);
+        foreach (var profile in content.Library.Profiles)
+            PrismAssetMerge.RequireAssets($"Profil „{profile.Name}“ v záloze", profile.Value, merge.Manifest);
+        return (content, merge);
     }
 
     internal static ImageConverterContent Incoming(BackupComponent input, PathRemapper paths)
@@ -403,7 +452,7 @@ internal sealed class ImageConverterWorkspaceTarget(string directory)
         try { library = ImageConverterTransfer.ReadLibrary(directory) ?? ImageConverterTransfer.Empty; }
         catch (InvalidDataException) { library = null; } // The library target refuses the restore with its own message.
         var plan = ImageConverterRestorePlanner.PlanWorkspace(TargetId, local, exists, library,
-            ImageConverterTransfer.Incoming(input, paths), mode, resolutions);
+            ImageConverterTransfer.Prepare(input, paths, directory, mode).Content, mode, resolutions);
         return new(revision, ConverterSettingsStore.Encode(plan.Candidate), plan.Changes, plan.Conflicts);
     }
 
@@ -426,8 +475,8 @@ internal sealed class ImageConverterProfilesTarget(string directory)
         {
             throw new InvalidDataException("Místní knihovnu profilů Prismu nelze bezpečně přečíst. Obnova ji nepřepíše.", error);
         }
-        var plan = ImageConverterRestorePlanner.PlanLibrary(TargetId, local, ImageConverterTransfer.Incoming(input, paths).Library, mode,
-            resolutions);
+        var plan = ImageConverterRestorePlanner.PlanLibrary(TargetId, local, ImageConverterTransfer.Prepare(input, paths, directory, mode).Content.Library,
+            mode, resolutions);
         return new(revision, ProfileStore<ConverterProfile>.EncodeLibrary(ConverterRules.Family, plan.Candidate), plan.Changes,
             plan.Conflicts);
     }

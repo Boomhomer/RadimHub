@@ -140,7 +140,9 @@ internal static class ImageConverterCentralTests
             var targets = ((IEnumerable<IRestoreTarget>)typeof(ComponentRegistry).GetProperty("Targets",
                 BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(registry)!).Where(target => target.ComponentId == BackupComponentIds.ImageConverter)
                 .Select(target => target.TargetId).Order(StringComparer.Ordinal).ToArray();
-            Check(targets.SequenceEqual([ImageConverterTransfer.ProfilesTargetId, ImageConverterTransfer.WorkspaceTargetId]), "Restore targets missing");
+            // IC-D adds the asset library as the third target of the component.
+            Check(targets.SequenceEqual([ImageConverterTransfer.AssetsTargetId, ImageConverterTransfer.ProfilesTargetId, ImageConverterTransfer.WorkspaceTargetId]),
+                "Restore targets missing");
             string output = Path.Combine(root, "export.json");
             new BackupEngine(registry.Backups).ExportManualAsync(output).GetAwaiter().GetResult();
             Check(!Directory.Exists(paths.Root), "Registration or export created module data");

@@ -292,12 +292,13 @@ internal static class IccPrismTests
             Check(store.Save(state, out string? error), error ?? "");
             string payload = JsonSerializer.Serialize(ImageConverterTransfer.Capture(root), ImageConverterTransfer.PayloadJson);
             var engine = new BackupEngine(new BackupRegistry([ImageConverterTransfer.Backup(root)]), null, null);
-            var component = engine.Validate(Document($$"""{"id":"ImageConverter","payloadVersion":2,"payload":{{payload}}}""")).Components.Single();
+            // IC-D: the current capture is payload version 3.
+            var component = engine.Validate(Document($$"""{"id":"ImageConverter","payloadVersion":3,"payload":{{payload}}}""")).Components.Single();
             Check(component.Status == BackupComponentStatus.Supported, component.Status.ToString());
             var incoming = ImageConverterTransfer.Incoming(component, new PathRemapper([]));
             Check(incoming.Draft == profile && incoming.Library.Profiles.Single(p => p.Id == created.Id).Value == profile, "Backup changed IC-C steps");
             // A backup whose IC-C step was damaged is refused, not partly restored.
-            Throws<InvalidDataException>(() => engine.Validate(Document($$"""{"id":"ImageConverter","payloadVersion":2,"payload":{{payload.Replace("\"autoCrop\":{", "\"autoCrop\":{\"blur\":1,")}}}""")));
+            Throws<InvalidDataException>(() => engine.Validate(Document($$"""{"id":"ImageConverter","payloadVersion":3,"payload":{{payload.Replace("\"autoCrop\":{", "\"autoCrop\":{\"blur\":1,")}}}""")));
             Evidence.Add(new { test = "icc-backup", payload = payload.Length });
         }
         finally { Directory.Delete(root, true); }

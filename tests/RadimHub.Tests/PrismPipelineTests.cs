@@ -377,10 +377,15 @@ internal static class PrismPipelineTests
         // Capture reads the version 1 files without writing them; their profiles come out as version 2.
         Check(File.ReadAllText(root.Workspace).Contains("\"formatVersion\": 1") && Root.In(root.WorkspaceCopies).Length == 0, "Capture wrote files");
         Check(portableV1["workspace"]!["draft"]!["operations"] is JsonArray, "Capture is not version 2");
+        // IC-D: the current payload (version 3) adds the asset library; version 2 is the same without it.
+        Check(portableV1["assets"] is JsonArray { Count: 0 }, "Capture has no asset library");
         string current = portableV1.ToJsonString();
+        var v2 = portableV1.DeepClone().AsObject();
+        v2.Remove("assets");
+        string version2 = v2.ToJsonString();
 
         // A version 1 backup: the same content in the old shape.
-        var old = portableV1.DeepClone().AsObject();
+        var old = v2.DeepClone().AsObject();
         old["workspace"]!["draft"] = ToV1(state.Draft);
         foreach (var entry in old["profiles"]!.AsArray())
             entry!["settings"] = ToV1(JsonSerializer.Deserialize<ConverterProfile>(entry["settings"]!.ToJsonString(), ImageConverterTransfer.PayloadJson)!);
@@ -390,11 +395,17 @@ internal static class PrismPipelineTests
         var incoming = ImageConverterTransfer.Incoming(component, new PathRemapper([]));
         Check(incoming.Draft == state.Draft && incoming.ProfileId == profile && incoming.Library.Profiles.Single(p => p.Id == profile).Value == state.Draft,
             "Version 1 backup content changed");
-        var currentComponent = engine.Validate(Document($$"""{"id":"ImageConverter","payloadVersion":2,"payload":{{current}}}""")).Components.Single();
-        var currentIncoming = ImageConverterTransfer.Incoming(currentComponent, new PathRemapper([]));
-        Check(currentIncoming.Draft == incoming.Draft && currentIncoming.Library.Profiles.Select(p => p.Value).SequenceEqual(incoming.Library.Profiles.Select(p => p.Value)));
-        Check(engine.Validate(Document($$"""{"id":"ImageConverter","payloadVersion":3,"payload":{{current}}}""")).Components.Single().Status ==
+        foreach (var (version, payload) in new[] { (2, version2), (3, current) })
+        {
+            var currentComponent = engine.Validate(Document($$"""{"id":"ImageConverter","payloadVersion":{{version}},"payload":{{payload}}}""")).Components.Single();
+            var currentIncoming = ImageConverterTransfer.Incoming(currentComponent, new PathRemapper([]));
+            Check(currentIncoming.Draft == incoming.Draft && currentIncoming.Library.Profiles.Select(p => p.Value).SequenceEqual(incoming.Library.Profiles.Select(p => p.Value)));
+            Check(version == 2 ? currentIncoming.Assets is null : currentIncoming.Assets is { Count: 0 }, "assets of version " + version);
+        }
+        Check(engine.Validate(Document($$"""{"id":"ImageConverter","payloadVersion":4,"payload":{{current}}}""")).Components.Single().Status ==
             BackupComponentStatus.UnsupportedPayloadVersion);
+        // A version 2 payload never carried assets.
+        Throws<InvalidDataException>(() => engine.Validate(Document($$"""{"id":"ImageConverter","payloadVersion":2,"payload":{{current}}}""")));
         // A version 1 payload claiming steps (or a damaged one) is refused.
         Throws<InvalidDataException>(() => engine.Validate(Document($$"""{"id":"ImageConverter","payloadVersion":1,"payload":{{current}}}""")));
 
@@ -402,7 +413,7 @@ internal static class PrismPipelineTests
         var custom = ConverterProfile.From(Reordered);
         new ProfileStore<ConverterProfile>(root.Path, ConverterRules.Family).Create("Vlastní pořadí", custom);
         string withCustom = JsonSerializer.Serialize(ImageConverterTransfer.Capture(root.Path), ImageConverterTransfer.PayloadJson);
-        var restored = ImageConverterTransfer.Incoming(engine.Validate(Document($$"""{"id":"ImageConverter","payloadVersion":2,"payload":{{withCustom}}}""")).Components.Single(),
+        var restored = ImageConverterTransfer.Incoming(engine.Validate(Document($$"""{"id":"ImageConverter","payloadVersion":3,"payload":{{withCustom}}}""")).Components.Single(),
             new PathRemapper([]));
         Check(restored.Library.Profiles.Single(p => p.Name == "Vlastní pořadí").Value == custom);
         Check(ImageConverterTransfer.Describe(custom).Contains("· úpravy 1. Resize Pad 400×400"), ImageConverterTransfer.Describe(custom));

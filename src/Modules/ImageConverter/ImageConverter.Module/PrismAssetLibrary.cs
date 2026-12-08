@@ -159,8 +159,9 @@ internal sealed class PrismAssetLibrary
     /// decoded by the engine (real format, size, limits) and stored with a new ID.
     /// </summary>
     /// <param name="name">Wanted name, or null for the original name without extension; a taken name gets a number.</param>
+    /// <param name="id">Wanted identity (for example from a profile package); a taken one gives a new ID.</param>
     internal async Task<PrismAssetImport> ImportAsync(ReadOnlyMemory<byte> content, string originalName, string? name, string category,
-        string? source = null, CancellationToken cancellationToken = default)
+        string? source = null, CancellationToken cancellationToken = default, Guid? id = null)
     {
         source ??= originalName;
         string original;
@@ -185,7 +186,8 @@ internal sealed class PrismAssetLibrary
                 if (manifest.Assets.Sum(a => a.Bytes) + asset.EncodedBytes > MaxTotalBytes)
                     throw new InvalidOperationException($"Data knihovny mohou mít celkem nejvýše {MaxTotalBytes / 1024 / 1024} MiB.");
                 string wanted = name ?? NormalizeName(DefaultName(original));
-                var record = new PrismAsset(Guid.NewGuid(), UniqueName(manifest, wanted, null), category, original, asset.Format,
+                Guid identity = id is Guid requested && requested != Guid.Empty && manifest.Assets.All(a => a.Id != requested) ? requested : Guid.NewGuid();
+                var record = new PrismAsset(identity, UniqueName(manifest, wanted, null), category, original, asset.Format,
                     asset.Width, asset.Height, asset.EncodedBytes, asset.HasTransparency, DateTime.UtcNow, asset.Sha256);
                 return (manifest with { Assets = manifest.Assets.Add(record) }, new PrismAssetImport(source, record, false, null), content.ToArray());
             });

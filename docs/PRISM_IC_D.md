@@ -329,10 +329,21 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
   Krok profilu `overlay` (`ConverterOverlay`, payload v2), souhrn profilu (`GeometryText.Overlay`).
   `PrismConversionService.ResolveAssetsAsync` / `StartAsync` (snapshot dekódovaných podkladů), `Start` odmítne
   nevyřešené podklady a registruje použité podklady do konce dávky; workspace registruje svůj živý koncept.
+- **D3 (přenos):** `PrismAssetTransfer.cs` – `PrismPortableAsset` (metadata + data Base64, kontrola velikosti
+  a SHA-256), `PrismAssetMerge` (jeden deterministický výpočet sloučení pro cíle podkladů, profilů i pracovního
+  nastavení; odvozené ID `DerivedId` pro stejné ID s jiným obsahem; přemapování odkazů; kontrola, že žádný profil
+  ani koncept ze zálohy neodkazuje na podklad mimo výslednou knihovnu), balíček profilu
+  `radimnexus-prism-profile-package` v1 (`PrismProfilePackage`, dekorátor centrální správy `PrismProfileLibrary`;
+  profil bez grafiky se exportuje beze změny; import nejdřív podklady se zachováním volného ID, pak profil, při
+  selhání odebrání přidaných podkladů), záloha Prismu **payload v3** s celou knihovnou (v2 se čte jako „bez
+  podkladů“ a nesmí `assets` obsahovat; v1 jako dosud), třetí cíl obnovy `imageconverter.assets`
+  (`ImageConverterAssetsTarget`: revize = otisk manifestu, kandidát = manifest + chybějící data, zápis dat před
+  manifestem pod zámkem knihovny, návrat manifestu z ověřené kopie). Data ze zálohy se ověřují otiskem; dekódují se
+  při použití (`LoadAsync`), data z balíčku profilu se dekódují už při importu.
 
 ### 5.2 Rozpracováno a zbývá
 
-- D3–D6 podle kap. 4.
+- D4–D6 podle kap. 4.
 - Ruční spuštění dávky v UI (`ConverterWorkspace.StartBatch`) zatím volá synchronní `Start`; profil s grafikou by byl
   odmítnut srozumitelnou chybou. Přepnutí na `StartAsync` patří do D5 spolu s editorem kroku (UI zatím krok
   Vložit grafiku vytvořit neumí).
@@ -367,6 +378,22 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
     odstranění kroku i podkladu, retry se snapshotem, neznámý podklad odmítnut.
   - Regrese podle diffu (profilový model, start konverze, konstruktor workspace): `--prism-conversion` 4/4,
     `--prism-pipeline` 9/9, `--prism-icc` 8/8, `--settings-imageconverter` 34/34. Sestavení celého řešení bez chyb.
+- D3, nově naměřeno 8. 12. 2026 (Debug, `tests/RadimHub.Tests`):
+  - `--prism-icd` nyní 16/16 (9 × D2 + 7 × D3): balíček profilu (každý podklad jednou, export bez grafiky bajtově
+    beze změny, import na čistý počítač se zachováním ID, starý export, export s chybějícím podkladem odmítnut),
+    konflikty importu (shodný obsah znovu použit, kolize ID s jiným obsahem → nové ID, obsazený název → číslo,
+    pozměněná data, novější verze, chybějící podklad v balíčku – vše bez změny dat; selhání importu profilu odebere
+    přidané podklady), záloha v3 a nahrazení na čistý počítač (manifest i data bajtově shodná, odkazy platné,
+    podklady se vyřeší pro konverzi, opakovaná obnova nic nemění), sloučení (stejné ID+obsah, stejný obsah/jiné ID,
+    stejné ID/jiný obsah s odvozeným ID, konflikt názvu, přemapování v profilu i konceptu, místní data beze změny,
+    deterministický náhled), nahrazení odebere místní podklady (data uklidí další zápis), zálohy v2 knihovnu nemění
+    v obou režimech, odmítnutí (data neodpovídají otisku, odkaz na chybějící podklad, nečitelná místní knihovna),
+    přerušení po zápisu každého ze tří cílů → úplný návrat, změna knihovny po náhledu obnovu zastaví.
+  - Upraveny testy citlivé na verzi payloadu a výčet cílů (legitimní důsledek v3): `PrismPipelineTests.Backup`
+    (v2 bez `assets`, v3 s nimi, v4 nepodporovaná, v2 s `assets` odmítnuta), `IccPrismTests.Backup` (aktuální
+    zachycení je v3), `ImageConverterCentralTests.Registration` (tři cíle obnovy).
+  - Regrese: `--settings-imageconverter` 34/34, `--prism-pipeline` 9/9, `--prism-icc` 8/8,
+    `--settings-composition` 22/22 (kompozice Shellu, celková záloha a obnova).
 
 ### 5.4 Známá omezení
 
@@ -375,5 +402,5 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
 
 ### 5.5 Doporučený další krok
 
-- D3 – export a import profilu s podklady (balíček), záloha v3 s knihovnou a cíl obnovy `imageconverter.assets`.
+- D4 – komprese na cílovou velikost (engine, profil, výsledky dávky, CSV).
   Na jiném počítači není pro navázání potřeba žádný artefakt; testy se sestaví ze zdrojů.

@@ -22,8 +22,9 @@ public sealed class ImageConverterServices
         DataDirectory = Path.GetFullPath(dataDirectory);
         _gate = enterWriter is null ? null : new ReentrantWriterGate(enterWriter);
         _profiles = new(Open);
-        Library = new ProfileLibrary<ConverterProfile>(
-            () => Profiles ?? throw new InvalidDataException(ProfilesError), Summary, () => ConverterRules.Factory);
+        // IC-D: export and import of central management carry the graphic assets of a profile.
+        Library = new PrismProfileLibrary(new ProfileLibrary<ConverterProfile>(
+            () => Profiles ?? throw new InvalidDataException(ProfilesError), Summary, () => ConverterRules.Factory), this);
         Assets = new PrismAssetLibrary(DataDirectory, EnterWriter, this);
     }
 
