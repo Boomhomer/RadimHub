@@ -340,13 +340,24 @@ Tato aktualizace je pouze dokumentační. Nemění prioritu, RH-ID ani aktuáln�
 
 #### RH-067 – Disk Explorer
 
-Připravovaný samostatný modul analýzy obsazení disků, inspirovaný WizTree a TreeSize. Dne 8. 12. 2026 přesunut mezi připravované moduly na základě rozhodnutí uživatele. Priorita neurčena, předběžná náročnost 6/10; konkrétní etapa a zahájení implementace vyžadují samostatné schválení.
+Připravovaný samostatný modul analýzy obsazení disků, s hlavní funkční inspirací WizTree; TreeSize jako doplňková reference. Dne 8. 12. 2026 přesunut mezi připravované moduly na základě rozhodnutí uživatele. Priorita neurčena, předběžná náročnost 6/10; konkrétní etapa a zahájení implementace vyžadují samostatné schválení.
 
 - Rychlé skenování lokálních disků a vybraných složek, včetně síťových cest a NAS; prověřit volitelné zrychlení NTFS a fallback bez administrátorských práv.
 - Strom složek podle velikosti, interaktivní Treemap, největší soubory a statistiky podle přípon.
 - Vyhledávání duplicit s ověřením obsahu, export XLSX/CSV a porovnávání historických snímků obsazení.
 - Neblokující skenování s průběhem a možností zrušení; bezpečné zacházení s odkazy, hardlinky, nepřístupnými cestami a částečnými výsledky. Výchozí režim pouze pro čtení, bez automatického mazání.
 - Před implementací posoudit výkon, oprávnění, přesnost velikostí a integraci s TaskService a RH-050; rozsah první verze upřesnit samostatně.
+
+**Směr produktového a vizuálního návrhu (schváleno 8. 12. 2026):** funkční a výkonnostní inspirace WizTree, ale moderní rozhraní ve stylu webové aplikace, vizuálně sladěné s RadimNexusem. Jde o inspiraci ergonomií a vzhledem, nikoli požadavek na webový server, prohlížeč, WebView nebo změnu UI frameworku. Zachovat lokální desktopový, offline a portable provoz; konkrétní technologii a optimální způsob vykreslování ověřit při auditu.
+
+Náměty k návrhu rozhraní (konkrétní layout zatím není schválen):
+- Kompaktní výběr disku nebo složky, stav skenování a přehled využitého/volného místa; přehledné metriky založené výhradně na skutečných datech.
+- Propojené zobrazení stromu složek, seznamu souborů a interaktivní Treemap s navigací do detailu, synchronizovaným výběrem a cestou k aktuální složce. Velikost plochy Treemap odvozená od zvolené metriky velikosti, nikoli dekorativní.
+- Přehled přípon, největších souborů a vyhledávání s filtry, řazením a čitelnými sloupci; rozlišit logickou velikost souboru a skutečně alokované místo tam, kde to lze spolehlivě zjistit.
+- Moderní analytická pracovní plocha s čistou typografií, kompaktními panely a vizuální hierarchií, nastavitelnými poměry panelů, světlým/tmavým motivem, DPI a návazností na ADX. Vyhnout se mobilnímu launcherovému vzhledu a nadbytečným dekoracím.
+- Rychlost a odezva jsou prioritou; WizTree je referencí pro cílovou ergonomii a výkon, nikoli závazkem dosáhnout shodné rychlosti bez měření a bez potřebných oprávnění. Posoudit NTFS/MFT, běžnou enumeraci a síťové cesty odděleně.
+
+Dosavadní funkční rozsah, náročnost 6/10, neurčená priorita a podmínka samostatného schválení implementace zůstávají beze změny.
 
 #### RH-066 – RadimNexus
 
