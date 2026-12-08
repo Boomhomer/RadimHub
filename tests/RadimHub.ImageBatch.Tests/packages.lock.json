@@ -18,11 +18,11 @@
       "imageconverter.module": {
         "type": "Project",
         "dependencies": {
-          "RadimHub.Contracts": "[0.1.0, )",
-          "RadimHub.Controls": "[0.1.0, )",
-          "RadimHub.ImageProcessing": "[0.1.0, )",
+          "RadimHub.Contracts": "[0.2.0, )",
+          "RadimHub.Controls": "[0.2.0, )",
+          "RadimHub.ImageProcessing": "[0.1.1, )",
           "RadimHub.Profiles": "[1.0.0, )",
-          "RadimHub.Restore": "[1.0.0, )",
+          "RadimHub.Restore": "[1.0.1, )",
           "RadimHub.Storage": "[1.0.0, )"
         }
       },
@@ -41,14 +41,18 @@
       "radimhub.core": {
         "type": "Project",
         "dependencies": {
-          "RadimHub.Contracts": "[0.1.0, )",
+          "RadimHub.Contracts": "[0.2.0, )",
           "RadimHub.Storage": "[1.0.0, )"
         }
+      },
+      "radimhub.filenaming": {
+        "type": "Project"
       },
       "radimhub.imageprocessing": {
         "type": "Project",
         "dependencies": {
-          "Magick.NET-Q8-x64": "[15.1.0, 15.1.0]"
+          "Magick.NET-Q8-x64": "[15.1.0, 15.1.0]",
+          "RadimHub.FileNaming": "[1.0.0, )"
         }
       },
       "radimhub.profiles": {
@@ -60,7 +64,7 @@
       "radimhub.restore": {
         "type": "Project",
         "dependencies": {
-          "RadimHub.Backup": "[1.0.0, )",
+          "RadimHub.Backup": "[1.1.0, )",
           "RadimHub.Storage": "[1.0.0, )"
         }
       },

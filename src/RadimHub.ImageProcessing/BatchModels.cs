@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using RadimHub.FileNaming;
 
 namespace RadimHub.ImageProcessing;
 
@@ -58,6 +59,45 @@ public sealed record ImageBatchInput(string Path, bool Recursive = false)
     /// <summary>Materialized file only; never re-enumerate this path as a folder.
     /// Anchors its relative output path without adding other files from the root.</summary>
     public string? ImportRoot { get; init; }
+    /// <summary>
+    /// IC-E3: the position of this file in the prepared list (from 0) for the sequence number of a name template. A retry
+    /// passes the position of the first run, so the number stays. Null: the position in this batch. Files only.
+    /// </summary>
+    public int? Ordinal { get; init; }
+}
+
+/// <summary>
+/// IC-E3 (RH-045): output names from a <see cref="FileNameTemplate"/>; the extension always follows the output format and
+/// the collision policy still decides about taken names (its numbering is separate from {Counter}). {Width} and {Height}
+/// are allowed only when the size of the result is known before the conversion: without white border trim and automatic
+/// crop and with a target size that never downscales. Otherwise the template is refused before the batch (no late names).
+/// </summary>
+public sealed record ImageOutputNaming
+{
+    public string Template { get; init; } = FileNameTemplate.Default;
+    public int CounterStart { get; init; } = 1;
+    public int CounterDigits { get; init; } = 3;
+    /// <summary>The date of {Date}, fixed for a batch and its retry; null is the local date when the batch is planned.</summary>
+    public DateOnly? Date { get; init; }
+
+    /// <summary>The reason these names cannot be used with <paramref name="settings"/>, or null.</summary>
+    public string? Problem(ImageBatchSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (!FileNameTemplate.TryParse(Template, out var template, out var problem)) return problem;
+        if (CounterStart is < 0 or > 1_000_000) return "Počáteční pořadové číslo musí být 0–1 000 000.";
+        if (CounterDigits is < 1 or > FileNameTemplate.MaxDigits) return $"Počet číslic pořadového čísla musí být 1–{FileNameTemplate.MaxDigits}.";
+        if (template!.UsesDimensions)
+        {
+            bool content = settings.Pipeline is { } pipeline
+                ? pipeline.Operations.Any(o => o.Enabled && o is WhiteBorderTrimOperation or AutoCropOperation)
+                : settings.Conversion.WhiteBorderTrim.Enabled;
+            if (content) return "{Width} a {Height} nelze použít: ořez okrajů podle obsahu určí rozměry až při konverzi.";
+            if (settings.TargetSize is { AllowDownscale: true })
+                return "{Width} a {Height} nelze použít: cílová velikost se zmenšováním určí rozměry až při konverzi.";
+        }
+        return null;
+    }
 }
 
 /// <summary>Immutable settings. No streams, native objects or caller-owned collections.</summary>
@@ -71,6 +111,8 @@ public sealed record ImageBatchSettings
     public ImageEditPipeline? Pipeline { get; init; }
     /// <summary>Optional compression to a maximum file size in the fixed final phase (IC-D, RH-024); null keeps the quality.</summary>
     public ImageTargetSize? TargetSize { get; init; }
+    /// <summary>Optional output names from a template (IC-E3, RH-045); null keeps the name of the source.</summary>
+    public ImageOutputNaming? Naming { get; init; }
     public BatchOutputMode OutputMode { get; init; } = BatchOutputMode.CommonDirectory;
     public string? OutputDirectory { get; init; }
     public string SubfolderName { get; init; } = "Converted";

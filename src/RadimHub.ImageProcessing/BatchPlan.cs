@@ -1,12 +1,15 @@
 using System.Collections.Immutable;
 using Microsoft.Win32.SafeHandles;
+using RadimHub.FileNaming;
 
 namespace RadimHub.ImageProcessing;
 
 internal sealed record PlannedSource(int Index, string Path, string OutputPath, FileStream Stream)
 {
     /// <summary>The name derived from the source; <see cref="OutputPath"/> becomes the planned name after output planning.</summary>
-    internal string Requested { get; } = OutputPath;
+    internal string Requested { get; set; } = OutputPath;
+    /// <summary>The position for the sequence number of a name template (IC-E3).</summary>
+    internal int Ordinal { get; init; }
     internal string OutputPath { get; set; } = OutputPath;
     internal OutputDecision Decision { get; init; } = new();
     internal int? InspectedPageCount { get; set; }
@@ -31,6 +34,10 @@ internal sealed class BatchPlan : IDisposable
     internal readonly object Owner = new();
     /// <summary>Final planned output names of all inputs, filled by output planning.</summary>
     internal readonly HashSet<string> Planned = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The name template of the batch (IC-E3) and its fixed date; null keeps the names of the sources.</summary>
+    internal FileNameTemplate? Template;
+    internal ImageOutputNaming? Naming;
+    internal DateOnly NamingDate;
     private static bool Candidate(string path) => ImageFormats.IsImagePath(path);
 
     internal static BatchPlan Create(ImageBatchRequest request, CancellationToken token, RemoteLabScope? lab = null)
@@ -46,7 +53,14 @@ internal sealed class BatchPlan : IDisposable
             ImageErrorCode.InvalidOptions, "Neplatná konfigurace dávky.");
         Validation.Require(ImageBatchSettings.ValidSubfolder(settings.SubfolderName), ImageErrorCode.InvalidOptions, "Zadejte platný název jedné podsložky.");
         string? output = settings.UsesOutputDirectory ? WindowsFileSafety.ResolveMappedPath(settings.OutputDirectory!) : null;
+        if (settings.Naming is { } naming && naming.Problem(settings) is { } namingProblem)
+            Validation.Require(false, ImageErrorCode.InvalidOptions, "Šablona názvu: " + namingProblem);
         var plan = new BatchPlan(lab);
+        if (settings.Naming is { } names)
+        {
+            plan.Naming = names; plan.Template = FileNameTemplate.Parse(names.Template);
+            plan.NamingDate = names.Date ?? DateOnly.FromDateTime(DateTime.Now);
+        }
         try
         {
             var roots = new BatchRootLabels(request.RootMap);
@@ -59,6 +73,8 @@ internal sealed class BatchPlan : IDisposable
                 Validation.Require(!protectionOnly || !folder, ImageErrorCode.InvalidOptions, "Chráněný originál musí být soubor, nikoli složka.");
                 Validation.Require(input.ImportRoot is null || !folder && !input.Recursive, ImageErrorCode.InvalidOptions,
                     "Připravená položka musí být soubor; složka ani rekurze nesmí změnit složení dávky.");
+                Validation.Require(input.Ordinal is null || !folder && input.Ordinal is >= 0 and <= FileNameTemplate.MaxCounter, ImageErrorCode.InvalidOptions,
+                    "Pořadí položky je jen pro soubor a musí být nezáporné.");
                 string root = input.ImportRoot is null ? folder ? path : Path.GetDirectoryName(path)! : WindowsFileSafety.ResolveMappedPath(input.ImportRoot);
                 if (input.ImportRoot is not null)
                 {
@@ -111,8 +127,11 @@ internal sealed class BatchPlan : IDisposable
                             _ => output!
                         };
                         string extension = ImageFormats.Extension(settings.Conversion.Format);
-                        string target = SafeFiles.FullPath(Path.Combine(directory, Path.GetFileNameWithoutExtension(file) + extension));
-                        plan.Sources.Add(new(plan.Sources.Count, file, target, stream) { Root = root }); retained = true;
+                        int ordinal = input.Ordinal ?? plan.Sources.Count;
+                        // A template with dimensions is completed after the sources are inspected (NameByDimensions).
+                        string stem = plan.Template is { UsesDimensions: false } ? plan.Name(file, ordinal, settings, null) : Path.GetFileNameWithoutExtension(file);
+                        string target = SafeFiles.FullPath(Path.Combine(directory, stem + extension));
+                        plan.Sources.Add(new(plan.Sources.Count, file, target, stream) { Root = root, Ordinal = ordinal }); retained = true;
                     }
                     finally { if (!retained) stream.Dispose(); }
                 }
@@ -122,6 +141,39 @@ internal sealed class BatchPlan : IDisposable
         }
         catch { plan.Dispose(); throw; }
     }
+    /// <summary>The output name of a file by the template, without an extension; a refused name fails the whole plan.</summary>
+    internal string Name(string file, int ordinal, ImageBatchSettings settings, (int Width, int Height)? size)
+    {
+        try
+        {
+            return Template!.Expand(new()
+            {
+                Name = Path.GetFileNameWithoutExtension(file), Extension = Path.GetExtension(file).TrimStart('.'),
+                Format = ImageFormats.Extension(settings.Conversion.Format).TrimStart('.'),
+                Counter = (long)Naming!.CounterStart + ordinal is var counter and <= FileNameTemplate.MaxCounter ? (int)counter : null,
+                Date = NamingDate, Width = size?.Width, Height = size?.Height,
+            }, Naming.CounterDigits);
+        }
+        catch (FileNameTemplateException e) { Validation.Require(false, ImageErrorCode.InvalidOptions, $"Šablona názvu pro {Path.GetFileName(file)}: {e.Message}"); throw; }
+    }
+
+    /// <summary>
+    /// IC-E3: names of a template with {Width}/{Height} from the predicted size of each inspected source. A source that could
+    /// not be inspected keeps its own name; it fails before its conversion anyway.
+    /// </summary>
+    internal void NameByDimensions(IReadOnlyDictionary<int, ImageInformation> inspected, ImageProcessor processor, ImageBatchSettings settings)
+    {
+        if (Template is not { UsesDimensions: true }) return;
+        foreach (var source in Sources)
+        {
+            if (!inspected.TryGetValue(source.Index, out var info)) continue;
+            var size = settings.Pipeline is null ? processor.PredictSize(info, settings.Conversion) : processor.PredictSize(info, settings.Conversion, settings.Pipeline);
+            if (size is null) continue;
+            string target = Path.Combine(Path.GetDirectoryName(source.OutputPath)!, Name(source.Path, source.Ordinal, settings, size) + Path.GetExtension(source.OutputPath));
+            source.OutputPath = source.Requested = SafeFiles.FullPath(target);
+        }
+    }
+
     private static bool IsSubfolder(string path, ImageBatchSettings settings) =>
         string.Equals(Path.GetFileName(path), settings.SubfolderName, StringComparison.OrdinalIgnoreCase);
 

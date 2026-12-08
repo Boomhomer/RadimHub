@@ -247,7 +247,22 @@ internal sealed record ConverterTargetSize(long MaxBytes, int MinQuality, int? M
 internal sealed record ConverterOutput(
     [property: JsonConverter(typeof(JsonStringEnumConverter<BatchOutputMode>))] BatchOutputMode Mode,
     string? Directory, string Subfolder, bool RememberTree,
-    [property: JsonConverter(typeof(JsonStringEnumConverter<BatchCollisionPolicy>))] BatchCollisionPolicy Collision);
+    [property: JsonConverter(typeof(JsonStringEnumConverter<BatchCollisionPolicy>))] BatchCollisionPolicy Collision,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConverterNaming? Naming = null);
+
+/// <summary>
+/// Output names from a template (IC-E3, RH-045). Absent for the default name of the source, so a profile without a
+/// template stays byte for byte as before and an older build refuses one that uses it (unknown member) instead of ignoring
+/// it. The date of {Date} is not stored: each batch takes its own (its retry keeps it).
+/// </summary>
+internal sealed record ConverterNaming(string Template, int CounterStart, int CounterDigits)
+{
+    internal static ConverterNaming? Of(ImageOutputNaming? naming) =>
+        naming is null || RadimHub.FileNaming.FileNameTemplate.TryParse(naming.Template, out var template, out _) && template!.IsDefault
+            ? null : new(naming.Template, naming.CounterStart, naming.CounterDigits);
+
+    internal ImageOutputNaming ToNaming() => new() { Template = Template, CounterStart = CounterStart, CounterDigits = CounterDigits };
+}
 
 /// <summary>
 /// A conversion and output setup: the content of a saved profile and of the working draft. Value equality compares the
@@ -271,7 +286,8 @@ internal sealed record ConverterProfile(ConverterConversion Conversion, Immutabl
                 c.GifColors, ConverterColor.Of(c.JpegBackground), c.Metadata, c.PreserveGps,
                 settings.TargetSize is { } target ? ConverterTargetSize.Of(target) : null),
             operations,
-            new(settings.OutputMode, settings.OutputDirectory, settings.SubfolderName, settings.RememberTree, settings.CollisionPolicy));
+            new(settings.OutputMode, settings.OutputDirectory, settings.SubfolderName, settings.RememberTree, settings.CollisionPolicy,
+                ConverterNaming.Of(settings.Naming)));
     }
 
     internal ImageEditPipeline Pipeline() => new(Operations.Select(operation => operation.ToOperation()));
@@ -299,6 +315,7 @@ internal sealed record ConverterProfile(ConverterConversion Conversion, Immutabl
             },
             Pipeline = fixedOrder ? null : pipeline,
             TargetSize = c.TargetSize?.ToTarget(),
+            Naming = Output.Naming?.ToNaming(),
             OutputMode = Output.Mode, OutputDirectory = Output.Directory, SubfolderName = Output.Subfolder,
             RememberTree = Output.RememberTree, CollisionPolicy = Output.Collision,
             Workers = batch.Workers, QueueCapacity = batch.QueueCapacity, MaxSources = batch.MaxSources,
@@ -398,12 +415,14 @@ internal static class ConverterRules
     internal static readonly IReadOnlyDictionary<Type, string[]> Classified = new Dictionary<Type, string[]>
     {
         [typeof(ImageBatchSettings)] = ["Conversion", "Pipeline", "OutputMode", "OutputDirectory", "SubfolderName", "RememberTree",
-            "CollisionPolicy", "Workers", "QueueCapacity", "MaxSources", "ValidateBeforeProcessing", "UsesOutputDirectory", "TargetSize"],
+            "CollisionPolicy", "Workers", "QueueCapacity", "MaxSources", "ValidateBeforeProcessing", "UsesOutputDirectory", "TargetSize", "Naming"],
         [typeof(ImageConversionOptions)] = ["Format", "Quality", "TiffCompression", "PngCompression", "WebPLossless",
             "JpegProgressive", "AvifSpeed", "GifColors", "JpegBackground", "Resize", "WhiteBorderTrim", "Metadata", "PreserveGps"],
         [typeof(ImageResizeOptions)] = ["Mode", "Width", "Height", "Percent", "AllowUpscale", "Anchor", "PaddingColor"],
         [typeof(WhiteBorderTrimOptions)] = ["Enabled", "Threshold", "Padding"],
         [typeof(ImageTargetSize)] = ["MaxBytes", "MinQuality", "MaxQuality", "AllowDownscale", "MinScalePercent", "Policy"],
+        // Date is derived: each batch fixes its own.
+        [typeof(ImageOutputNaming)] = ["Template", "CounterStart", "CounterDigits", "Date"],
     };
 
     private static readonly ImageProcessor Processor = new();
@@ -458,6 +477,12 @@ internal static class ConverterRules
             : Processor.ValidateOptions(settings.Conversion, settings.Pipeline)) is null, "parametry konverze nejsou platné.");
         Require(settings.TargetSize is null || Processor.ValidateTargetSize(settings.Conversion, settings.TargetSize) is null,
             "cílová velikost souboru není pro zvolený formát platná.");
+        if (o.Naming is { } naming)
+        {
+            Require(naming.Template is { Length: > 0 and <= RadimHub.FileNaming.FileNameTemplate.MaxLength }, "šablona názvu chybí nebo je příliš dlouhá.");
+            string? problem = naming.ToNaming().Problem(settings);
+            Require(problem is null, "šablona názvu není platná – " + problem);
+        }
     }
 
     /// <summary>Modes with a width or height field (a box, or one side); a ratio without size has neither.</summary>
@@ -535,7 +560,8 @@ internal static class ConverterRules
             OutputDirectory = string.IsNullOrWhiteSpace(saved.OutputDirectory) ? null : saved.OutputDirectory,
             SubfolderName = ImageBatchSettings.ValidSubfolder(saved.SubfolderName) ? saved.SubfolderName : "Converted",
             RememberTree = tree,
-            CollisionPolicy = saved.CollisionPolicy
+            CollisionPolicy = saved.CollisionPolicy,
+            Naming = saved.Naming
         });
     }
 

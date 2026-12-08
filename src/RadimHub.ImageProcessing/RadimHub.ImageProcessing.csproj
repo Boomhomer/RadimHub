@@ -13,6 +13,8 @@
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="ThirdPartyNotices/*.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="ThirdPartyNotices/*.md;ThirdPartyNotices/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- IC-E3: output name templates (FileNameTemplate) belong to the shared FileNaming. -->
+    <ProjectReference Include="../RadimHub.FileNaming/RadimHub.FileNaming.csproj" />
     <InternalsVisibleTo Include="RadimHub.ImageProcessing.Tests" />
     <InternalsVisibleTo Include="RadimHub.ImageBatch.Tests" />
     <InternalsVisibleTo Include="RadimHub.ImageDownloading" />

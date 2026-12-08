@@ -15,10 +15,14 @@
         "resolved": "15.1.0",
         "contentHash": "WIaemRN4tJvw5BNUfsO8/V3LojV5FOCojQ/sQ4ruXme1o2frRYfcvHPhKV5E6TbYoEdVEvtGX+8Wbut0F2lJHg=="
       },
+      "radimhub.filenaming": {
+        "type": "Project"
+      },
       "radimhub.imageprocessing": {
         "type": "Project",
         "dependencies": {
-          "Magick.NET-Q8-x64": "[15.1.0, 15.1.0]"
+          "Magick.NET-Q8-x64": "[15.1.0, 15.1.0]",
+          "RadimHub.FileNaming": "[1.0.0, )"
         }
       }
     },

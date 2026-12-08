@@ -57,7 +57,10 @@ public sealed class ImageBatchEngine
         {
             var settings = request.Settings;
             var inspections = new Dictionary<int, ImageProcessingError>();
-            if (settings.ValidateBeforeProcessing)
+            var inspected = new Dictionary<int, ImageInformation>();
+            // IC-E3: a name template with {Width}/{Height} needs the inspected sources before the names are planned.
+            bool dimensionNames = plan.Template is { UsesDimensions: true };
+            if (settings.ValidateBeforeProcessing || dimensionNames)
             {
                 try
                 {
@@ -69,9 +72,11 @@ public sealed class ImageBatchEngine
                         progress?.Report(new(plan.Sources.Count, 0, 0, 0) { Checking = true });
                         var inspection = await _processor.InspectAsync(source.Stream, cancellationToken).ConfigureAwait(false);
                         source.InspectedPageCount = inspection.Image?.FrameCount;
+                        if (inspection.Image is { } information) inspected.Add(source.Index, information);
                         if (inspection.Error is { } inspectionError) inspections.Add(source.Index, inspectionError);
                         source.Stream.Position = 0;
                     }
+                    plan.NameByDimensions(inspected, _processor, settings);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 { return new(plan.Sources.Select(s => new ImageBatchItemResult(s.Index, s.Path, s.Requested, BatchItemState.Canceled, null, null)).ToImmutableArray(), plan.Duplicates, true, 0, 0) { RootMap = plan.RootMap }; }

@@ -7,6 +7,8 @@ namespace RadimHub.ImageProcessing;
 public sealed record ImageBatchCsvRow(ImageSourceItem Source, ImageBatchItemResult Result, ImageBatchSettings Settings)
 {
     public ImageBatchRootMap? RootMap { get; init; }
+    /// <summary>The position of the source in its batch for {Counter} (IC-E3); a retry keeps it, so a name never shifts.</summary>
+    public int? Ordinal { get; init; }
 }
 public sealed record ImageBatchCsvResult(string? OutputPath, ImageProcessingError? Error)
 {

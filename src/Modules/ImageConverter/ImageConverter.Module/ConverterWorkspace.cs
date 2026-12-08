@@ -211,12 +211,13 @@ internal sealed partial class ConverterWorkspace : UserControl
     }
     private void HostResized(object? sender, EventArgs e) => Kick();
     /// <summary>
-    /// Engine validation of the fixed options, for another than the default order of the editing steps, and of the target
-    /// size (IC-D).
+    /// Engine validation of the fixed options, for another than the default order of the editing steps, of the target
+    /// size (IC-D) and of the name template (IC-E3).
     /// </summary>
     private ImageProcessingError? Validate(ImageBatchSettings settings) => (settings.Pipeline is null
         ? _validation.ValidateOptions(settings.Conversion) : _validation.ValidateOptions(settings.Conversion, settings.Pipeline))
-        ?? (settings.TargetSize is { } target ? _validation.ValidateTargetSize(settings.Conversion, target) : null);
+        ?? (settings.TargetSize is { } target ? _validation.ValidateTargetSize(settings.Conversion, target) : null)
+        ?? (settings.Naming?.Problem(settings) is { } naming ? new(ImageErrorCode.InvalidOptions, "Šablona názvu: " + naming) : null);
     private static IEnumerable<Guid> Overlays(ImageBatchSettings settings) =>
         settings.Pipeline?.Operations.OfType<OverlayOperation>().Select(o => o.AssetId) ?? [];
     /// <summary>A batch started or finished anywhere, possibly without this screen: update the locks and observe it.</summary>

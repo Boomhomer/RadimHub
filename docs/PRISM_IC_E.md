@@ -289,12 +289,38 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
   plánování a rezervace před konverzí beze změny).
 - Šablona tvoří jen název souboru bez cesty; přípona vždy podle výstupního formátu; výsledek prochází validací
   komponenty názvu (neplatné znaky, rezervovaná jména, tečky a mezery, délka).
+- Upřesnění při implementaci (E3):
+  - `ImageBatchSettings.Naming` (`ImageOutputNaming`: šablona, počátek, počet číslic, datum) je volitelné; `null`
+    zachovává dosavadní názvy beze změny cest enginu. `ImageBatchInput.Ordinal` nese pořadí položky.
+  - `{Width}`/`{Height}` se odmítnou při zapnutém ořezu bílých okrajů nebo automatickém ořezu a u cílové velikosti se
+    zmenšováním; jinak se rozměry předpovídají z inspekce zdroje (inspekce se pro takovou šablonu spustí vždy).
+  - Pořadové číslo v Prismu odpovídá pořadí v seznamu tak, jak je zobrazen (aktuální řazení), ne pořadí importu ani
+    dokončení. Datum `{Date}` se určí při spuštění dávky. Retry přenáší pořadí i datum z původní dávky
+    (`ImageBatchCsvRow.Ordinal`, datum v uloženém snímku nastavení); chyby z dávek s různým datem se při šabloně
+    s `{Date}` neopakují společně.
+  - Číslování kolizí (` (1)`) zůstává samostatné a řídí ho volba „Při shodě názvů“; šablona bez `{Name}` a `{Counter}`
+    v panelu upozorní, že všechny výstupy dostanou stejný název.
+  - Profil: volitelné `Output.Naming` (`ConverterNaming`) se ukládá jen pro jinou než výchozí šablonu, takže profil bez
+    šablony je beze změny a starší sestavení profil se šablonou odmítne (neznámý člen), místo aby ji tiše ignorovalo.
+    Datum se do profilu neukládá.
 
 ### 3.3 Samostatné přejmenování (E3)
 
 - Plán a provedení v modulu Prism nad šablonou FileNaming; nikdy nepřepisuje (přesun bez nahrazení), kontrola identity
   a změn zdroje proti plánu, řetězce v topologickém pořadí, cykly přes jednoznačně pojmenovaný dočasný název ve stejné
   složce se zotavením; výsledky po položkách se skutečnou cestou. Operace je označena jako neatomická.
+- Upřesnění při implementaci (E3):
+  - Pravidlo `FileRenameRule` (FileNaming): šablona → nahrazení → předpona a přípona názvu → velikost písmen (cs-CZ) →
+    validace komponenty; přípona souboru zůstává. `{Width}`, `{Height}` a `{Format}` se odmítnou (obsah se nemění).
+  - Plán (`PrismRenamer.Plan`) blokuje: stejný nový název pro více souborů (žádné automatické číslování), existující cíl,
+    který neodchází, chybějící soubor, symbolický odkaz a jiný bod znovuzpracování, neplatné pravidlo. Změna jen
+    velikosti písmen je povolená.
+  - Provedení (`PrismRenamer.Execute`) ověří délku a časy souboru proti plánu, přesouvá bez nahrazení, cykly řeší
+    dočasným názvem `~prism-rename-…` ve stejné složce; při selhání vrací původní název, a když to nejde, hlásí dočasný
+    název. Zrušení dokončí rozpracovaný cyklus a další soubory přeskočí.
+  - Dialog „Přejmenovat soubory…“ (nabídka Další) přepočítá plán z disku před provedením a zastaralý plán odmítne,
+    teprve potom žádá potvrzení. Po provedení je pravidlo zamčené; seznam, výběr a výsledky dávky sledují skutečné nové
+    cesty. Pořadová čísla podle zobrazeného pořadí seznamu.
 
 ### 3.4 Pracovní seznam (E6)
 
@@ -339,10 +365,19 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
     poměr stran), `ConverterWorkspace.Crop.cs` (lišta: poměr, vlastní poměr, px/%, Celý obrázek, Vrátit, Hotovo),
     panel: tlačítko „Upravit výřez v náhledu“, upozornění na absolutní pixely, `DraftCrop`/`SetDraftCrop`.
   - `PrismCompareView` zarovnává počátek obrazu na celý pixel zařízení (shoda vykreslení a souřadnic).
+- E3 (RH-045 šablony názvů, RH-025 hromadné přejmenování, kap. 3.2 a 3.3):
+  - FileNaming: `FileNameTemplate` (syntaxe, proměnné, validace, expanze) a `FileRenameRule`; `ImageNamePlanner`
+    beze změny (Synapse).
+  - Engine: `ImageOutputNaming`, `ImageBatchInput.Ordinal`, názvy v `BatchPlan` (včetně předpovědi rozměrů),
+    `ImageBatchCsvRow.Ordinal`.
+  - Prism: pole šablony na záložce Výstup (vložení proměnné, počátek a počet číslic jen s `{Counter}`, příklad,
+    důvod odmítnutí, upozornění na stejné názvy), profil `Output.Naming`, validace pracovního nastavení, pořadí a datum
+    dávky a retry, dialog přejmenování (`PrismRenamer`, `PrismRenameDialog`, `ConverterWorkspace.Rename.cs`).
 
 ### 5.2 Rozpracováno a zbývá
 
-- E3 až E8.
+- E4 až E8.
+- RH-045 a RH-025 jsou implementované a ověřené testy; uzavření požadavků v auditu proběhne v E8.
 
 ### 5.3 Testy (E1, nově naměřeno)
 
@@ -381,6 +416,32 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
 - Při ladění se podruhé omylem spustila výchozí sada `RadimHub.ImageBatch.Tests` po neúspěšném buildu (36/39, stejná
   3 známá selhání C3); spouštění testů je od té doby podmíněné úspěšným buildem.
 
+### 5.3b Testy (E3, nově naměřeno)
+
+- `RadimHub.ImageBatch.Tests --ice-naming` 5/5: syntaxe a validace šablon (neznámá proměnná, cesta, neplatné znaky,
+  rezervovaná jména, prázdný název, délka, Unicode), pravidlo přejmenování, názvy dávky podle pořadí a stabilní
+  pořadí při retry, kolize šablonou, rozměry (předpověď i odmítnutí u ořezu podle obsahu a cílové velikosti se
+  zmenšením).
+- `RadimHub.Tests --prism-ice` 14/14 (E1 5 + E2 5 + E3 4 bez snímků; se snímky 7 testů E3): plán přejmenování
+  (předpona, pořadí, velikost písmen, duplicitní názvy, existující cíl, chybějící soubor, 6 odmítnutých pravidel, plán
+  nic nezapíše), řetězec, výměna A↔B, cyklus tří souborů, změna jen velikosti písmen bez zbylých dočasných názvů,
+  změna souboru po plánu, cíl vzniklý po plánu (nepřepsán), zamčený soubor ve výměně (návrat původních názvů),
+  zamčený odkládaný soubor, zrušení; profil (výchozí šablona se neukládá, kulatá cesta, validace, zrcadlo panelu a
+  `Effective`); dávka v Prismu (názvy podle zobrazeného řazení, datum dávky, retry zachová číslo); dialog (rozsah
+  výběr/vše, živý plán, zastaralý plán odmítnut, odmítnuté potvrzení, výsledky, zamčené pravidlo, seznam a výběr
+  sledují nové cesty).
+- Regrese (panel nastavení, profil, spuštění dávky a retry, engine plánování): `--settings-imageconverter` 34/34
+  (včetně kontroly klasifikace všech vlastností nastavení), `--image-batch-retry` 5/5, `--image-batch-ui` 25/25,
+  `--prism-icc --ui` 14/14, `--prism-icd --ui` 28/28, `--image-workspace` 28/28, `--prism-conversion` 4/4,
+  výchozí sada `RadimHub.ImageBatch.Tests` 36/39: 3 známá nesouvisející selhání prostředí (C1 symbolické odkazy bez
+  oprávnění, chyba 1314, a C3 registrace DragDrop v testovacím vlákně); kód těchto testů ani dotčené cesty E3 nemění.
+- Sestavení celého řešení (všichni konzumenti FileNaming a ImageProcessing včetně ImageDownloading a Synapse) bez chyb a
+  upozornění. Testy ImageDownloading se nespouštěly: `ImageNamePlanner` ani jiný existující kód FileNaming se nezměnil,
+  přibyly jen nové soubory.
+- Vizuální kontrola `artifacts/ice/shots/e3`: šablona na záložce Výstup (Light, Dark, nejmenší okno), dialog
+  přejmenování (Light, Dark, nejmenší velikost). Opraveno při kontrole: barvy rozbalovacích seznamů dialogu v tmavém
+  motivu a šířky sloupců (všechny sloupce viditelné i v nejmenším dialogu).
+
 ### 5.4 Známá omezení
 
 - Obrázky nad 4 Mpx se pro zobrazení zmenšují; 1:1 u nich není pixelově přesné (náhled to uvádí).
@@ -389,8 +450,13 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
 - Editor ořezu: pod měřítkem 1:1 pokrývá bod obrazovky více pixelů obrazu, přesné pixely se zadají zoomem,
   klávesnicí nebo numericky. Poměrový ořez (kotva) se graficky needituje, jen zobrazí. Individuální ořez po
   položkách není v rozsahu.
+- Šablony: `{Width}`/`{Height}` nejsou dostupné s ořezem podle obsahu a cílovou velikostí se zmenšováním (odmítnuto
+  předem, bez pozdního dokončení názvu).
+- Přejmenování: identita souboru se ověřuje délkou a časy (ne obsahem); v plánu se dlouhý důvod zkracuje (celý je
+  v popisku řádku). Návrat přejmenování (Undo) není v rozsahu. Symbolické odkazy se nepřejmenovávají.
 
 ### 5.5 Doporučený další krok
 
-- E3 – šablony názvů ve FileNaming, napojení na plánování dávky a profil; samostatné přejmenování.
+- E4 – dry run konverze nad existujícím plánováním a dry run přejmenování (plán dialogu E3 už je dry run
+  přejmenování; doplnit náhled plánu konverze).
 - Na jiném počítači stačí běžné sestavení; `artifacts/` Git nepřenáší.

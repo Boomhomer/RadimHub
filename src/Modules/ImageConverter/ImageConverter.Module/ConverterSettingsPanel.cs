@@ -110,11 +110,12 @@ internal sealed partial class ConverterSettingsPanel : Panel
         Add(new ConverterLabel { AutoSize = true, MaximumSize = new(234, 0), Text = "Orientace se použije před změnou rozměrů. Výstup vždy používá sRGB a jeho ICC profil. Zachování metadat ponechá podporované EXIF. Bez souhlasu s GPS se odstraní i XMP a IPTC." });
         Group("Výstup"); Add(_tree); Field("Název podsložky u originálů", _subfolder);
         Field("Při shodě názvů", _collision); Add(_warning);
+        AddNamingFields();
         AddLibraryPage();
         Control[] resizeControls = [_resize, _width, _height, _percent, _upscale, _resizeEnabled, .. ResizeExtras];
         Control[] trimControls = [_trim, _threshold, _padding];
         Control[] geometryControls = [.. GeometryEditors, .. OverlayEditors];
-        foreach (Control control in Editors.Concat(Basic.Controls.Cast<Control>()).Except(Presets))
+        foreach (Control control in Editors.Concat(Basic.Controls.Cast<Control>()).Except([.. Presets, _nameVariable]))
         {
             Action changed = resizeControls.Contains(control) ? EditResize : trimControls.Contains(control) ? EditTrim
                 : geometryControls.Contains(control) ? EditGeometry : UpdateSettings;
@@ -136,6 +137,7 @@ internal sealed partial class ConverterSettingsPanel : Panel
         _addTrim.Click += (_, _) => AddStep(new WhiteBorderTrimOperation(Guid.NewGuid()));
         _resetSteps.Click += (_, _) => ResetSteps();
         WireGeometry();
+        WireNaming();
         SetSteps(ConverterRules.DefaultSequence(new(), new()).Operations);
         _directory.TextChanged += (_, _) => UpdateSettings();
         _quality.ValueChanged += (_, _) => UpdateSettings();
@@ -274,7 +276,9 @@ internal sealed partial class ConverterSettingsPanel : Panel
             },
             OutputDirectory = directory && !string.IsNullOrWhiteSpace(_directory.Text) ? _directory.Text : null,
             CollisionPolicy = (BatchCollisionPolicy)_collision.SelectedIndex,
+            Naming = ReadNaming(),
         };
+        ShowNaming(ShowField, Settings); KeepOrder();
         _warning.Text = Settings.CollisionPolicy == BatchCollisionPolicy.Overwrite
             ? "Kolize se zobrazí najednou před konverzí; existující výstup se nahradí jen po potvrzení. Nahrazení vyžaduje místní NTFS s podporou TxF."
             : "";
@@ -313,6 +317,7 @@ internal sealed partial class ConverterSettingsPanel : Panel
         _directory.Text = saved.OutputDirectory ?? "";
         _collision.SelectedIndex = (int)saved.CollisionPolicy;
         LoadTarget(saved.TargetSize);
+        LoadNaming(saved.Naming);
         _ready = true;
         UpdateSettings();
     }

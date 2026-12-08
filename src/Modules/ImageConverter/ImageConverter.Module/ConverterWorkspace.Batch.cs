@@ -23,6 +23,7 @@ internal sealed partial class ConverterWorkspace
     private ImmutableArray<ImageSourceItem> _runningSources = [];
     private HashSet<string> _runningPaths = new(StringComparer.Ordinal);
     private ImageBatchSettings? _runningSettings;
+    private Dictionary<string, int> _runningOrdinals = new(StringComparer.Ordinal);
     private Dictionary<string, ImageBatchRootMap?> _retryRootMaps = new(StringComparer.Ordinal);
     private WorkspaceJobs.Job<ImageBatchCsvResult>? _csvJob;
     private WorkspaceJobs.Job<bool>? _openJob;
@@ -49,6 +50,7 @@ internal sealed partial class ConverterWorkspace
         _cancelBatch.Click += (_, _) => CancelBatch();
         _showProgress.Click += (_, _) => ShowBatchProgress();
         _retry.Click += (_, _) => StartBatch(retry: true);
+        _rename.Click += (_, _) => OpenRename();
         _exportCsv.Click += (_, _) =>
         {
             using var dialog = new SaveFileDialog { Title = "Export výsledků CSV – nový soubor", Filter = "CSV UTF-8|*.csv", DefaultExt = "csv", AddExtension = true, OverwritePrompt = false };
@@ -129,9 +131,21 @@ internal sealed partial class ConverterWorkspace
                     rootMap = null;
                 }
             }
+            // IC-E3: a template names the outputs by the position in the batch and by its date. A retry keeps both from the
+            // original batch, so a retried file gets the name it would have got the first time.
+            // The number follows the list as the user sees it (its current sorting), not the order of import or completion.
+            var shown = DisplayOrder(sources.Select(s => s.Path));
+            var ordinals = sources.Select(s => retry ? _outcomes[s.Path].Ordinal ?? shown[s.Path] : shown[s.Path]).ToImmutableArray();
+            if (settings.Naming is { } naming)
+            {
+                var dates = retry ? sources.Select(s => _outcomes[s.Path].Settings.Naming?.Date).Distinct().ToArray() : [];
+                if (dates.Length > 1 && FileNaming.FileNameTemplate.Parse(naming.Template).UsesDate)
+                { SetStatus("Vybrané chyby pocházejí z dávek s různým datem pro {Date}. Opakujte chyby každé dávky zvlášť."); return; }
+                settings = settings with { Naming = naming with { Date = dates.FirstOrDefault() ?? DateOnly.FromDateTime(DateTime.Now) } };
+            }
             // IC-B B2: the manual batch is an interactive conversion of the shared orchestration. Profile v1 stores "ask before
             // replacing" as Overwrite; the service turns it into Ask, so a profile never authorizes an unattended replacement.
-            var conversion = new PrismConversionRequest(sources.Select(i => new ImageBatchInput(i.Path) { ImportRoot = i.Root }).ToImmutableArray(), settings)
+            var conversion = new PrismConversionRequest(sources.Select((i, index) => new ImageBatchInput(i.Path) { ImportRoot = i.Root, Ordinal = ordinals[index] }).ToImmutableArray(), settings)
             {
                 Interaction = PrismConversionInteraction.Interactive, ProtectedSources = _items.Select(i => i.Path).ToImmutableArray(), RootMap = rootMap
             };
@@ -142,12 +156,23 @@ internal sealed partial class ConverterWorkspace
             LastBatchRequest = request; _runningSources = sources; _runningPaths = sources.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
             _runningSettings = request.Settings; _cancelRequested = false; _lastProgress = null;
             _retryRootMaps = retry ? sources.ToDictionary(s => s.Path, s => _outcomes[s.Path].RootMap, StringComparer.Ordinal) : new(StringComparer.Ordinal);
+            _runningOrdinals = sources.Select((s, index) => (s.Path, ordinals[index])).ToDictionary(p => p.Path, p => p.Item2, StringComparer.Ordinal);
             foreach (var source in sources) _outcomes.Remove(source.Path);
             SetStatus("Kontroluji aktuální zdroje a cílové úložiště. Složení dávky a nastavení jsou zamčené.");
             Rebuild(); UpdateActions();
         }
         catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException or InvalidOperationException)
         { SetStatus("Dávku nelze spustit: " + e.Message); }
+    }
+
+    /// <summary>The position of each of <paramref name="paths"/> among them in the displayed order of the list (from 0).</summary>
+    private Dictionary<string, int> DisplayOrder(IEnumerable<string> paths)
+    {
+        var wanted = paths.ToHashSet(StringComparer.Ordinal);
+        var order = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var item in _visible) if (wanted.Contains(item.Path)) order.TryAdd(item.Path, order.Count);
+        foreach (string path in wanted) order.TryAdd(path, order.Count);
+        return order;
     }
 
     internal static bool CanRetry(ImageBatchItemResult result) => result.State == BatchItemState.Failed && result.Error?.Code != ImageErrorCode.PublicationUncertain;
@@ -176,7 +201,7 @@ internal sealed partial class ConverterWorkspace
                     LastBatchRequest = new(finished.Inputs, WithoutAssets(finished.Settings), finished.ProtectedSources) { RootMap = finished.RootMap };
                 ApplyResults(result, _runningSources, WithoutAssets(_runningSettings!));
                 var finalRows = _runningSources.Select(s => _outcomes[s.Path].Result).ToArray();
-                _batchWork = null; _runningSources = []; _runningPaths.Clear(); _runningSettings = null; _retryRootMaps.Clear();
+                _batchWork = null; _runningSources = []; _runningPaths.Clear(); _runningSettings = null; _retryRootMaps.Clear(); _runningOrdinals.Clear();
                 var final = new ImageBatchProgress(finalRows.Length, finalRows.Length, 0, 0)
                 {
                     Completed = finalRows.Count(i => i.State == BatchItemState.Completed), Skipped = finalRows.Count(i => i.State == BatchItemState.Skipped),
@@ -211,7 +236,10 @@ internal sealed partial class ConverterWorkspace
                 item = new(0, source.Path, "", result.Error is not null ? BatchItemState.Failed : result.Canceled ? BatchItemState.Canceled : BatchItemState.Skipped,
                     null, result.Error ?? (result.Canceled ? null : new(ImageErrorCode.Collision, "Soubor byl při novém plánování sloučen s fyzickým aliasem.")));
             _outcomes[source.Path] = new(source, item, settings)
-            { RootMap = _retryRootMaps.GetValueOrDefault(source.Path) ?? result.RootMap ?? LastBatchRequest?.RootMap };
+            {
+                RootMap = _retryRootMaps.GetValueOrDefault(source.Path) ?? result.RootMap ?? LastBatchRequest?.RootMap,
+                Ordinal = _runningOrdinals.TryGetValue(source.Path, out int ordinal) ? ordinal : null
+            };
         }
     }
     private static string ProgressText(ImageBatchProgress p, bool cancel) =>
@@ -240,6 +268,7 @@ internal sealed partial class ConverterWorkspace
             && Validate(Settings) is null && _items.Any(i => i.Error is null && i.Image is not null);
         _cancelBatch.Enabled = !_stopping && _batchWork is not null && !_cancelRequested && !_batchWork.Completion.IsCompleted;
         _showProgress.Enabled = !_stopping && (_batchWork is not null || LastBatchResult is not null);
+        _rename.Enabled = CanRename;
         _retry.Enabled = CanEdit && _items.Any(i => i.Error is null && _selectedPaths.Contains(i.Path) && _outcomes.TryGetValue(i.Path, out var row) && CanRetry(row.Result));
         _exportCsv.Enabled = !_stopping && _batchWork is null && _batches.IsQuiescent && _csvJob is null && _outcomes.Count > 0;
         _openOutput.Enabled = !_stopping && _openJob is null && SelectedOutputDirectory() is not null;
