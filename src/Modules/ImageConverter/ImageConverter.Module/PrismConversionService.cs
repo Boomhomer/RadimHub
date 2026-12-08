@@ -140,6 +140,24 @@ public sealed class PrismConversionService
         return settings with { Pipeline = pipeline.WithAssets(resolved) };
     }
 
+    /// <summary>
+    /// IC-E4 (RH-042): the plan of the conversion without converting, writing or reserving anything: the engine request of
+    /// <see cref="CreateBatchRequest"/> (the same collision policy) with the graphic assets resolved as for the conversion.
+    /// A missing or damaged asset and refused settings are returned as <see cref="ImageBatchPreview.Error"/>. The preview
+    /// authorizes nothing; the conversion plans again.
+    /// </summary>
+    public async Task<ImageBatchPreview> PreviewAsync(PrismConversionRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ImageBatchSettings settings;
+        try { settings = await ResolveAssetsAsync(request.Settings, cancellationToken).ConfigureAwait(false); }
+        catch (InvalidOperationException error)
+        {
+            return new([], 0, new(ImageErrorCode.InvalidOptions, "Grafický podklad: " + error.Message)) { Policy = EffectivePolicy(request) };
+        }
+        return await Batches.Engine.PreviewAsync(CreateBatchRequest(request with { Settings = settings }), cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Resolves the graphic assets of the request (see <see cref="ResolveAssetsAsync"/>) and starts it.</summary>
     public async Task<PrismConversionSession> StartAsync(PrismConversionRequest request, IBatchConflictResolver? resolver = null,
         CancellationToken cancellationToken = default)

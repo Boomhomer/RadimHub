@@ -261,7 +261,9 @@ internal sealed class PrismRenameDialog : Form
         int state = _list.LogicalToDeviceUnits(96), available = Math.Max(0, _list.ClientSize.Width - state - 1);
         int name = Math.Clamp((int)(available * 0.28), _list.LogicalToDeviceUnits(80), _list.LogicalToDeviceUnits(170));
         _list.Columns[0].Width = name; _list.Columns[1].Width = name; _list.Columns[2].Width = state;
-        _list.Columns[3].Width = Math.Max(_list.LogicalToDeviceUnits(80), available - 2 * name);
+        // Sent again even when unchanged: the list updates a stale horizontal scroll range only on a width message.
+        int last = Math.Max(_list.LogicalToDeviceUnits(80), available - 2 * name);
+        _list.Columns[3].Width = last + 1; _list.Columns[3].Width = last;
     }
 
     private void Field(string caption, Control control)

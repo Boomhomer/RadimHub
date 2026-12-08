@@ -322,6 +322,22 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
     teprve potom žádá potvrzení. Po provedení je pravidlo zamčené; seznam, výběr a výsledky dávky sledují skutečné nové
     cesty. Pořadová čísla podle zobrazeného pořadí seznamu.
 
+### 3.3a Náhled plánu dávky (E4)
+
+- Engine: `ImageBatchEngine.PreviewAsync` projde stejné plánování jako dávka (`BatchPlan.Create` s validací nastavení,
+  kontrola výstupních složek bez vytváření, inspekce všech zdrojů, názvy podle šablony, `OutputPlanner`) a vrátí
+  `ImageBatchPreview` s položkami `ImageBatchPreviewItem` (plánovaná cesta, výsledek `BatchPreviewOutcome`, kolize,
+  předpokládané rozměry, počet stránek, problém). Žádný druhý plánovač: `OutputPlanner.Assign` má režim bez rezervací
+  (`reserve: false`), který rozhoduje stejně, ale nic nerezervuje; výchozí cesta dávky je beze změny.
+- U politiky Dotázat se náhled hlásí kolize jako dotazy (rozhodne uživatel při spuštění). Rozměry po ořezu podle obsahu
+  jsou neznámé s vysvětlením, u cílové velikosti se zmenšením je uvedeno, že se mohou zmenšit.
+- Prism: `PrismConversionService.PreviewAsync` použije stejný engine, stejné mapování politiky a stejné načtení
+  grafických podkladů jako konverze (chybějící podklad je chyba plánu). Pracovní plocha skládá požadavek společnou
+  metodou s dávkou (`PrepareBatch`, `ComposeBatch`: zdroje, validace, pořadí, datum šablony) a spouští kontrolu jako
+  sledovanou úlohu. Dialog umí spustit dávku; dávka plánuje znovu a plán ze změněného nastavení nebo seznamu nespustí.
+- Náhled přejmenování (RH-042 pro přejmenování) je plán dialogu E3, přepočítávaný při změně pravidla a ověřovaný před
+  provedením.
+
 ### 3.4 Pracovní seznam (E6)
 
 - Samostatný dokument `worklist.json` v datové složce Prismu (Storage `DocumentFile`, verze formátu, revize, blokace
@@ -374,10 +390,14 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
     důvod odmítnutí, upozornění na stejné názvy), profil `Output.Naming`, validace pracovního nastavení, pořadí a datum
     dávky a retry, dialog přejmenování (`PrismRenamer`, `PrismRenameDialog`, `ConverterWorkspace.Rename.cs`).
 
+- E4 (RH-042 náhled plánovaných změn, kap. 3.3a): `ImageBatchPreview.cs`, `ImageBatchEngine.PreviewAsync`, režim
+  bez rezervací v `OutputPlanning.cs`; Prism `PrismConversionService.PreviewAsync`, `ConverterWorkspace.Plan.cs`
+  (nabídka Další → Zkontrolovat plán dávky…), `PrismPlanDialog`; společná příprava dávky `PrepareBatch`/`ComposeBatch`.
+
 ### 5.2 Rozpracováno a zbývá
 
-- E4 až E8.
-- RH-045 a RH-025 jsou implementované a ověřené testy; uzavření požadavků v auditu proběhne v E8.
+- E5 až E8.
+- RH-045, RH-025 a RH-042 jsou implementované a ověřené testy; uzavření požadavků v auditu proběhne v E8.
 
 ### 5.3 Testy (E1, nově naměřeno)
 
@@ -442,6 +462,25 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
   přejmenování (Light, Dark, nejmenší velikost). Opraveno při kontrole: barvy rozbalovacích seznamů dialogu v tmavém
   motivu a šířky sloupců (všechny sloupce viditelné i v nejmenším dialogu).
 
+### 5.3c Testy (E4, nově naměřeno)
+
+- `RadimHub.ImageBatch.Tests --ice-dryrun` 2/2: náhled se shoduje s následnou dávkou (plánované cesty, číslování
+  duplicit v dávce i existujícího souboru, předpokládané rozměry = skutečné), nic nezapíše ani nerezervuje
+  (strom složek beze změny, 0 rezervací); politiky přeskočit, přepsat, dotázat se, výstup = zdroj; neznámé rozměry po
+  ořezu podle obsahu, poznámka u cílové velikosti se zmenšením; neplatné nastavení a chybějící zdroj jako chyba plánu;
+  šablona s rozměry; zrušení.
+- `RadimHub.Tests --prism-ice` 16/16 (E4 2 bez snímků, se snímky 3): dialog plánu (řádky, výsledky, rozměry, souhrn,
+  nic nezapsáno), dávka spuštěná z dialogu vytvoří přesně plánované soubory, soubor poškozený po importu selže už
+  v plánu; politika Dotázat se, zrušení dialogu nic nespustí, plán ze změněného nastavení dávku nespustí, neplatná
+  šablona se odmítne před prací, chybějící grafický podklad.
+- Regrese (plánovač dávky, refaktor spuštění dávky, dotazování úloh): výchozí sada `RadimHub.ImageBatch.Tests` 36/39 se
+  stejnými 3 známými selháními prostředí jako v E3, `--ice-naming` 5/5, `--image-batch-retry` 5/5,
+  `--image-batch-ui` 25/25, `--prism-icd --ui` 28/28, `--image-workspace` 28/28, `--prism-conversion` 4/4; celé
+  řešení bez chyb a upozornění.
+- Vizuální kontrola `artifacts/ice/shots/e4` (Light, Dark, nejmenší dialog). Opraveno při kontrole: automatická šířka
+  sloupce rozložení vytlačila tlačítka z nejmenšího dialogu, nezalamované popisky, zastaralý vodorovný posuvník
+  seznamu (stejná pojistka doplněna do dialogu přejmenování), plánovaný výstup zobrazuje název (celá cesta v popisku).
+
 ### 5.4 Známá omezení
 
 - Obrázky nad 4 Mpx se pro zobrazení zmenšují; 1:1 u nich není pixelově přesné (náhled to uvádí).
@@ -454,9 +493,11 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
   předem, bez pozdního dokončení názvu).
 - Přejmenování: identita souboru se ověřuje délkou a časy (ne obsahem); v plánu se dlouhý důvod zkracuje (celý je
   v popisku řádku). Návrat přejmenování (Undo) není v rozsahu. Symbolické odkazy se nepřejmenovávají.
+- Náhled plánu: velikost výsledného souboru a rozměry po ořezu podle obsahu určí až konverze; u vícestránkových zdrojů
+  uvádí počet stránek, názvy jednotlivých stránek neplánuje. Náhled přečte a dekóduje hlavičky všech zdrojů (u velkých
+  dávek trvá úměrně inspekci před dávkou).
 
 ### 5.5 Doporučený další krok
 
-- E4 – dry run konverze nad existujícím plánováním a dry run přejmenování (plán dialogu E3 už je dry run
-  přejmenování; doplnit náhled plánu konverze).
+- E5 – import z URL přes ImageDownloading a vestavěné předvolby (RH-070, RH-073).
 - Na jiném počítači stačí běžné sestavení; `artifacts/` Git nepřenáší.

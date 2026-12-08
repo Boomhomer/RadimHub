@@ -21,6 +21,8 @@ public sealed class ImageBatchTaskService : IDisposable
     private readonly ITaskService _tasks;
     private readonly CancellationToken _lifetime;
     private readonly ImageBatchEngine _engine;
+    /// <summary>The engine of the batches, also for their previews (IC-E4).</summary>
+    internal ImageBatchEngine Engine => _engine;
     private readonly List<Entry> _entries = [];
     private bool _stopping;
     public ImageBatchTaskService(ITaskService tasks, CancellationToken lifetime, ImageBatchEngine? engine = null)

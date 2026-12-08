@@ -193,7 +193,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     }
     /// <summary>Work whose completion or progress the poll timer observes (IC-B F-04).</summary>
     private bool HasPollWork => _batchWork is not null || !_batches.IsQuiescent || _import is not null || _previewJob is not null || _pendingPreview is not null || _resultJob is not null || _resultDue is not null ||
-        _selectionDirty || _csvJob is not null || _openJob is not null;
+        _selectionDirty || _csvJob is not null || _openJob is not null || _planJob is not null;
     /// <summary>A hidden tab or a minimized window is not repainted; an open progress window still is.</summary>
     private bool CanPoll => !_stopping && (Visible && _hostForm?.WindowState != FormWindowState.Minimized || _progressForm is { IsDisposed: false, Visible: true });
     internal bool PollTimerRunningForTest => _timer.Enabled;
@@ -241,6 +241,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     private void PollWork()
     {
         PollBatch();
+        PollPlan();
         UpdateActions();
         if (_selectionDirty) { _selectionDirty = false; SaveSelection(); SelectPreview(); UpdateSummary(); UpdateActions(); }
         if (_import is { Finished.IsCompleted: true } import)

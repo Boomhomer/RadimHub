@@ -33,6 +33,89 @@ public sealed class ImageBatchEngine
         IProgress<ImageBatchProgress>? progress = null, CancellationToken cancellationToken = default)
         => RunCoreAsync(request, progress, cancellationToken, resolver);
 
+    /// <summary>
+    /// IC-E4 (RH-042): the plan of a batch for the current disk without converting anything. The same planning as
+    /// <see cref="RunAsync(ImageBatchRequest, IProgress{ImageBatchProgress}?, CancellationToken)"/> (sources, validation,
+    /// inspection, names, collisions and their resolution by the policy) runs without creating a file or folder and without
+    /// reserving a name. For <see cref="BatchCollisionPolicy.Ask"/> the conflicts are reported as questions. The preview
+    /// authorizes nothing; the batch plans again. Cancellation throws <see cref="OperationCanceledException"/>.
+    /// </summary>
+    public async Task<ImageBatchPreview> PreviewAsync(ImageBatchRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var settings = request.Settings;
+        var policy = settings.CollisionPolicy;
+        cancellationToken.ThrowIfCancellationRequested();
+        BatchPlan plan;
+        try { plan = await Task.Run(() => BatchPlan.Create(request, cancellationToken, TestHooks?.RemoteLabScope), CancellationToken.None).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception e) when (ImageProcessor.Handleable(e)) { return new([], 0, ImageProcessor.Map(e)) { Policy = policy }; }
+        using (plan)
+        {
+            try
+            {
+                await Task.Run(() => plan.CheckOutputDirectories(cancellationToken), CancellationToken.None).ConfigureAwait(false);
+                var inspected = new Dictionary<int, ImageInformation>();
+                var invalid = new Dictionary<int, ImageProcessingError>();
+                foreach (var source in plan.Sources)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var inspection = await _processor.InspectAsync(source.Stream, cancellationToken).ConfigureAwait(false);
+                    source.InspectedPageCount = inspection.Image?.FrameCount;
+                    if (inspection.Image is { } information) inspected.Add(source.Index, information);
+                    if (inspection.Error is { } error) invalid.Add(source.Index, error);
+                    source.Stream.Position = 0;
+                }
+                plan.NameByDimensions(inspected, _processor, settings);
+                var asked = new Dictionary<int, BatchConflictKind>();
+                if (policy == BatchCollisionPolicy.Ask)
+                    foreach (var candidate in await Task.Run(() => OutputPlanner.FindConflicts(plan, cancellationToken), CancellationToken.None).ConfigureAwait(false))
+                        if (!invalid.ContainsKey(candidate.Source.Index)) asked.TryAdd(candidate.Source.Index, candidate.Kind);
+                var observed = new Dictionary<int, BatchConflictKind>();
+                await Task.Run(() => OutputPlanner.Assign(plan, policy, new Dictionary<int, (BatchConflictChoice, StorageIdentity?)>(), cancellationToken,
+                    reserve: false, observed), CancellationToken.None).ConfigureAwait(false);
+                var items = plan.Sources.Select(source => PreviewItem(source, settings, inspected.GetValueOrDefault(source.Index),
+                    invalid.GetValueOrDefault(source.Index), asked, observed)).ToImmutableArray();
+                return new(items, plan.Duplicates) { Policy = policy };
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception e) when (ImageProcessor.Handleable(e))
+            { return new([], plan.Duplicates, ImageProcessor.Map(e)) { Policy = policy }; }
+        }
+    }
+
+    private ImageBatchPreviewItem PreviewItem(PlannedSource source, ImageBatchSettings settings, ImageInformation? information,
+        ImageProcessingError? invalid, IReadOnlyDictionary<int, BatchConflictKind> asked, IReadOnlyDictionary<int, BatchConflictKind> observed)
+    {
+        var item = new ImageBatchPreviewItem(source.Index, source.Path, source.Requested, BatchPreviewOutcome.Convert)
+        {
+            Format = settings.Conversion.Format, Source = information, Pages = source.InspectedPageCount is > 1 ? source.InspectedPageCount : null,
+            Conflict = asked.TryGetValue(source.Index, out var question) ? question : observed.TryGetValue(source.Index, out var kind) ? kind : null
+        };
+        if (invalid is not null) return item with { Outcome = BatchPreviewOutcome.Fail, Problem = invalid };
+        if (source.Decision.Settled is { } settled)
+            return item with { Outcome = settled.State == BatchItemState.Failed ? BatchPreviewOutcome.Fail : BatchPreviewOutcome.Skip, Problem = settled.Error };
+        if (information is not null)
+        {
+            bool content = settings.Pipeline is { } pipeline
+                ? pipeline.Operations.Any(o => o.Enabled && o is WhiteBorderTrimOperation or AutoCropOperation)
+                : settings.Conversion.WhiteBorderTrim.Enabled;
+            if (content) item = item with { SizeNote = "Rozměry určí až ořez podle obsahu při konverzi." };
+            else if ((settings.Pipeline is null ? _processor.PredictSize(information, settings.Conversion)
+                : _processor.PredictSize(information, settings.Conversion, settings.Pipeline)) is { } size)
+                item = item with
+                {
+                    PredictedWidth = size.Width, PredictedHeight = size.Height,
+                    SizeNote = settings.TargetSize is { AllowDownscale: true } ? "Rozměry se mohou zmenšit kvůli cílové velikosti souboru." : null
+                };
+            else return item with { Outcome = BatchPreviewOutcome.Fail, Problem = new(ImageErrorCode.InvalidOptions, "Obrázek nelze převést se zadanými rozměry.") };
+        }
+        if (asked.ContainsKey(source.Index)) return item with { Outcome = BatchPreviewOutcome.Ask, PlannedOutputPath = source.Requested };
+        var outcome = source.Decision.Policy == BatchCollisionPolicy.Overwrite && item.Conflict == BatchConflictKind.ExistingTarget ? BatchPreviewOutcome.Overwrite
+            : !string.Equals(source.OutputPath, source.Requested, StringComparison.OrdinalIgnoreCase) ? BatchPreviewOutcome.Number : BatchPreviewOutcome.Convert;
+        return item with { Outcome = outcome, PlannedOutputPath = source.OutputPath };
+    }
+
     private async Task<ImageBatchResult> RunCoreAsync(ImageBatchRequest request, IProgress<ImageBatchProgress>? progress,
         CancellationToken cancellationToken, IBatchConflictResolver? resolver)
     {

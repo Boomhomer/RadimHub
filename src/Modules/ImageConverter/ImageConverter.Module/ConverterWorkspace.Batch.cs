@@ -51,6 +51,7 @@ internal sealed partial class ConverterWorkspace
         _showProgress.Click += (_, _) => ShowBatchProgress();
         _retry.Click += (_, _) => StartBatch(retry: true);
         _rename.Click += (_, _) => OpenRename();
+        _checkPlan.Click += (_, _) => CheckPlan();
         _exportCsv.Click += (_, _) =>
         {
             using var dialog = new SaveFileDialog { Title = "Export výsledků CSV – nový soubor", Filter = "CSV UTF-8|*.csv", DefaultExt = "csv", AddExtension = true, OverwritePrompt = false };
@@ -65,16 +66,8 @@ internal sealed partial class ConverterWorkspace
     internal void StartBatch(bool retry = false)
     {
         if (!CanEdit) return;
-        SaveSelection();
-        var sources = _items.Where(i => i.Error is null && i.Image is not null && (!retry ||
-            _selectedPaths.Contains(i.Path) && _outcomes.TryGetValue(i.Path, out var outcome) && CanRetry(outcome.Result))).ToImmutableArray();
-        if (sources.IsEmpty) { SetStatus(retry ? "Vyberte chybné položky k opakování. Neurčitou publikaci je nutné nejprve ručně ověřit." : "Seznam neobsahuje platné připravené obrázky."); return; }
-        if (_items.Any(s => _outcomes.TryGetValue(s.Path, out var row) && row.Result.Error?.Code == ImageErrorCode.PublicationUncertain))
-        { SetStatus("Dávka obsahuje neurčitou publikaci. Nejprve ručně ověřte soubory; tato položka se automaticky ani tlačítkem retry neopakuje."); return; }
-        var settings = Settings with { ValidateBeforeProcessing = true };
-        if (Validate(settings) is { } invalid) { SetStatus(Describe(invalid)); return; }
-        if (settings.UsesOutputDirectory && !ValidOutputDirectory(settings.OutputDirectory))
-        { SetStatus("Nejprve vyberte výstupní složku s úplnou cestou."); return; }
+        if (PrepareBatch(retry) is not { } prepared) return;
+        var (settings, sources) = prepared;
         // IC-D: graphic steps need their decoded assets; they are read and checked once before the batch starts (a snapshot
         // that later library changes do not affect). Settings without graphics start synchronously exactly as before.
         if (settings.Pipeline is { } pipeline && pipeline.RequiredAssets().Any(id => !pipeline.Assets.ContainsKey(id)))
@@ -83,6 +76,22 @@ internal sealed partial class ConverterWorkspace
             return;
         }
         StartResolved(settings, sources, retry);
+    }
+
+    /// <summary>The settings and sources of a batch (or of its preview, IC-E4); null with the reason in the status.</summary>
+    private (ImageBatchSettings Settings, ImmutableArray<ImageSourceItem> Sources)? PrepareBatch(bool retry)
+    {
+        SaveSelection();
+        var sources = _items.Where(i => i.Error is null && i.Image is not null && (!retry ||
+            _selectedPaths.Contains(i.Path) && _outcomes.TryGetValue(i.Path, out var outcome) && CanRetry(outcome.Result))).ToImmutableArray();
+        if (sources.IsEmpty) { SetStatus(retry ? "Vyberte chybné položky k opakování. Neurčitou publikaci je nutné nejprve ručně ověřit." : "Seznam neobsahuje platné připravené obrázky."); return null; }
+        if (_items.Any(s => _outcomes.TryGetValue(s.Path, out var row) && row.Result.Error?.Code == ImageErrorCode.PublicationUncertain))
+        { SetStatus("Dávka obsahuje neurčitou publikaci. Nejprve ručně ověřte soubory; tato položka se automaticky ani tlačítkem retry neopakuje."); return null; }
+        var settings = Settings with { ValidateBeforeProcessing = true };
+        if (Validate(settings) is { } invalid) { SetStatus(Describe(invalid)); return null; }
+        if (settings.UsesOutputDirectory && !ValidOutputDirectory(settings.OutputDirectory))
+        { SetStatus("Nejprve vyberte výstupní složku s úplnou cestou."); return null; }
+        return (settings, sources);
     }
 
     /// <summary>The settings without the decoded assets of their graphic steps; the steps themselves stay.</summary>
@@ -120,35 +129,8 @@ internal sealed partial class ConverterWorkspace
     {
         try
         {
-            ImageBatchRootMap? rootMap = null;
-            if (retry)
-            {
-                rootMap = _outcomes[sources[0].Path].RootMap;
-                if (rootMap is null || sources.Any(s => !ReferenceEquals(rootMap, _outcomes[s.Path].RootMap)))
-                {
-                    if (settings.OutputMode == BatchOutputMode.PreserveDirectoryTree)
-                    { SetStatus("Pro retry chybí společná původní mapa importních kořenů. Vyberte chyby jedné dávky nebo spusťte novou úplnou dávku."); return; }
-                    rootMap = null;
-                }
-            }
-            // IC-E3: a template names the outputs by the position in the batch and by its date. A retry keeps both from the
-            // original batch, so a retried file gets the name it would have got the first time.
-            // The number follows the list as the user sees it (its current sorting), not the order of import or completion.
-            var shown = DisplayOrder(sources.Select(s => s.Path));
-            var ordinals = sources.Select(s => retry ? _outcomes[s.Path].Ordinal ?? shown[s.Path] : shown[s.Path]).ToImmutableArray();
-            if (settings.Naming is { } naming)
-            {
-                var dates = retry ? sources.Select(s => _outcomes[s.Path].Settings.Naming?.Date).Distinct().ToArray() : [];
-                if (dates.Length > 1 && FileNaming.FileNameTemplate.Parse(naming.Template).UsesDate)
-                { SetStatus("Vybrané chyby pocházejí z dávek s různým datem pro {Date}. Opakujte chyby každé dávky zvlášť."); return; }
-                settings = settings with { Naming = naming with { Date = dates.FirstOrDefault() ?? DateOnly.FromDateTime(DateTime.Now) } };
-            }
-            // IC-B B2: the manual batch is an interactive conversion of the shared orchestration. Profile v1 stores "ask before
-            // replacing" as Overwrite; the service turns it into Ask, so a profile never authorizes an unattended replacement.
-            var conversion = new PrismConversionRequest(sources.Select((i, index) => new ImageBatchInput(i.Path) { ImportRoot = i.Root, Ordinal = ordinals[index] }).ToImmutableArray(), settings)
-            {
-                Interaction = PrismConversionInteraction.Interactive, ProtectedSources = _items.Select(i => i.Path).ToImmutableArray(), RootMap = rootMap
-            };
+            if (ComposeBatch(settings, sources, retry) is not { } composed) return;
+            var (conversion, ordinals) = composed;
             Control owner = (Control?)FindForm() ?? this;
             var session = _conversions.Start(conversion, new ConflictResolver(this, owner));
             var request = session.BatchRequest;
@@ -163,6 +145,44 @@ internal sealed partial class ConverterWorkspace
         }
         catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException or InvalidOperationException)
         { SetStatus("Dávku nelze spustit: " + e.Message); }
+    }
+
+    /// <summary>
+    /// The interactive conversion request of a batch, the same for its preview (IC-E4): the root map of a retry, the
+    /// sequence numbers and the date of a name template. Null with the reason in the status.
+    /// </summary>
+    private (PrismConversionRequest Request, ImmutableArray<int> Ordinals)? ComposeBatch(ImageBatchSettings settings, ImmutableArray<ImageSourceItem> sources, bool retry)
+    {
+        ImageBatchRootMap? rootMap = null;
+        if (retry)
+        {
+            rootMap = _outcomes[sources[0].Path].RootMap;
+            if (rootMap is null || sources.Any(s => !ReferenceEquals(rootMap, _outcomes[s.Path].RootMap)))
+            {
+                if (settings.OutputMode == BatchOutputMode.PreserveDirectoryTree)
+                { SetStatus("Pro retry chybí společná původní mapa importních kořenů. Vyberte chyby jedné dávky nebo spusťte novou úplnou dávku."); return null; }
+                rootMap = null;
+            }
+        }
+        // IC-E3: a template names the outputs by the position in the batch and by its date. A retry keeps both from the
+        // original batch, so a retried file gets the name it would have got the first time.
+        // The number follows the list as the user sees it (its current sorting), not the order of import or completion.
+        var shown = DisplayOrder(sources.Select(s => s.Path));
+        var ordinals = sources.Select(s => retry ? _outcomes[s.Path].Ordinal ?? shown[s.Path] : shown[s.Path]).ToImmutableArray();
+        if (settings.Naming is { } naming)
+        {
+            var dates = retry ? sources.Select(s => _outcomes[s.Path].Settings.Naming?.Date).Distinct().ToArray() : [];
+            if (dates.Length > 1 && FileNaming.FileNameTemplate.Parse(naming.Template).UsesDate)
+            { SetStatus("Vybrané chyby pocházejí z dávek s různým datem pro {Date}. Opakujte chyby každé dávky zvlášť."); return null; }
+            settings = settings with { Naming = naming with { Date = dates.FirstOrDefault() ?? DateOnly.FromDateTime(DateTime.Now) } };
+        }
+        // IC-B B2: the manual batch is an interactive conversion of the shared orchestration. Profile v1 stores "ask before
+        // replacing" as Overwrite; the service turns it into Ask, so a profile never authorizes an unattended replacement.
+        var request = new PrismConversionRequest(sources.Select((i, index) => new ImageBatchInput(i.Path) { ImportRoot = i.Root, Ordinal = ordinals[index] }).ToImmutableArray(), settings)
+        {
+            Interaction = PrismConversionInteraction.Interactive, ProtectedSources = _items.Select(i => i.Path).ToImmutableArray(), RootMap = rootMap
+        };
+        return (request, ordinals);
     }
 
     /// <summary>The position of each of <paramref name="paths"/> among them in the displayed order of the list (from 0).</summary>
@@ -269,6 +289,7 @@ internal sealed partial class ConverterWorkspace
         _cancelBatch.Enabled = !_stopping && _batchWork is not null && !_cancelRequested && !_batchWork.Completion.IsCompleted;
         _showProgress.Enabled = !_stopping && (_batchWork is not null || LastBatchResult is not null);
         _rename.Enabled = CanRename;
+        _checkPlan.Enabled = CanEdit && _planJob is null && _items.Any(i => i.Error is null && i.Image is not null);
         _retry.Enabled = CanEdit && _items.Any(i => i.Error is null && _selectedPaths.Contains(i.Path) && _outcomes.TryGetValue(i.Path, out var row) && CanRetry(row.Result));
         _exportCsv.Enabled = !_stopping && _batchWork is null && _batches.IsQuiescent && _csvJob is null && _outcomes.Count > 0;
         _openOutput.Enabled = !_stopping && _openJob is null && SelectedOutputDirectory() is not null;

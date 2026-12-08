@@ -88,8 +88,10 @@ internal static class OutputPlanner
     /// earlier input) is numbered for Ask, so a decision can never be widened silently.
     /// </summary>
     internal static void Assign(BatchPlan plan, BatchCollisionPolicy policy, IReadOnlyDictionary<int, (BatchConflictChoice Choice, StorageIdentity? Identity)> choices,
-        CancellationToken token)
+        CancellationToken token, bool reserve = true, IDictionary<int, BatchConflictKind>? observed = null)
     {
+        // IC-E4: a preview (reserve: false) takes the same decisions without reserving any name, so it promises nothing to
+        // the batch and blocks no other operation; the observed conflicts are reported by input index.
         var planned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var owners = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var source in plan.Sources)
@@ -101,6 +103,7 @@ internal static class OutputPlanner
             BatchConflictKind? kind = null; StorageIdentity? existing = null; int? other = null;
             if (owners.TryGetValue(target, out int earlier)) { kind = BatchConflictKind.BatchDuplicate; other = earlier; }
             else if (Occupied(plan, target) is { } found) { kind = found.Kind; existing = found.Identity; }
+            if (kind is { } seen) observed?.TryAdd(source.Index, seen);
 
             if (kind == BatchConflictKind.ExistingTarget && choices.TryGetValue(source.Index, out var approved) &&
                 approved.Choice == BatchConflictChoice.Overwrite && approved.Identity != existing)
@@ -121,7 +124,7 @@ internal static class OutputPlanner
                 case null:
                     break;
                 case BatchConflictChoice.Number:
-                    target = NextFree(plan, target, planned);
+                    target = NextFree(plan, target, planned, reserve);
                     decision.Policy = BatchCollisionPolicy.Number;
                     break;
                 case BatchConflictChoice.Skip:
@@ -143,7 +146,7 @@ internal static class OutputPlanner
             owners.TryAdd(target, source.Index);
             // A name another operation reserved meanwhile is never taken, not even by an authorized overwrite (IC-B5 P2-01):
             // the input is numbered and an approval given for the requested name does not apply to the new one.
-            if (!OutputReservations.TryReserve(target, plan.Owner))
+            if (reserve && !OutputReservations.TryReserve(target, plan.Owner))
             {
                 if (decision.Policy == BatchCollisionPolicy.Overwrite) { decision.Policy = BatchCollisionPolicy.Number; decision.ApprovedIdentity = null; }
                 planned.Remove(target);
@@ -219,7 +222,7 @@ internal static class OutputPlanner
     }
 
     /// <summary>Next "name (n).ext" that is free on disk, in the batch and in other operations' reservations.</summary>
-    internal static string NextFree(BatchPlan plan, string requested, IReadOnlySet<string> planned)
+    internal static string NextFree(BatchPlan plan, string requested, IReadOnlySet<string> planned, bool reserve = true)
     {
         string directory = Path.GetDirectoryName(requested)!;
         string stem = Path.GetFileNameWithoutExtension(requested), extension = Path.GetExtension(requested);
@@ -227,7 +230,7 @@ internal static class OutputPlanner
         {
             string candidate = Path.Combine(directory, stem + " (" + number + ")" + extension);
             if (planned.Contains(candidate) || OutputReservations.ReservedByOther(candidate, plan.Owner) || Probe(plan, candidate) is not null) continue;
-            if (OutputReservations.TryReserve(candidate, plan.Owner)) return candidate;
+            if (!reserve || OutputReservations.TryReserve(candidate, plan.Owner)) return candidate;
         }
         throw new ProcessingFailure(ImageErrorCode.ResourceLimit, "Vyčerpáno bezpečné číslování názvů.");
     }
