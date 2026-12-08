@@ -1,6 +1,6 @@
 # IC-D – Prism Graphic Assets, Overlays & Target File Size
 
-**Stav: D0–D6 implementováno, nezávislé review provedeno, nálezy review opraveny v IC-D7 (kap. 6); čeká na uzavření.** Pracovní větev `feature/prism-modernization`, bez merge do `main` a bez změny verzí.
+**Stav: uzavřeno 8. 12. 2026** po nezávislém review a opravách IC-D7 (kap. 6, 7; referenční commit `3315ceb`). Pracovní větev `feature/prism-modernization`, bez merge do `main` a bez změny verzí.
 
 Etapa modernizace Prismu (Image Converter) navazující na uzavřené etapy IC-B ([PRISM_IC_B.md](PRISM_IC_B.md)) a IC-C
 ([PRISM_IC_C.md](PRISM_IC_C.md)). Referenční uzavírací commit IC-C je `a78500a`, poslední změna produkčního kódu IC-C
@@ -451,7 +451,7 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
 
 ### 5.2 Rozpracováno a zbývá
 
-- Uzavření IC-D po posouzení oprav IC-D7 (kap. 6). IC-E se nezahajuje bez dalšího schválení.
+- Nic; IC-D je uzavřena (kap. 7). Známá omezení zůstávají v kap. 5.4. IC-E se nezahajuje bez dalšího schválení.
 
 ### 5.3 Testy
 
@@ -579,8 +579,8 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
 
 ### 5.5 Doporučený další krok
 
-- Posouzení oprav IC-D7 a uzavření IC-D. Úklid dalších výstupů (`artifacts/icd7/build`, `publish`) jen podle pokynu
-  uživatele. Na jiném počítači není pro navázání potřeba žádný artefakt; testy i sestavení se vytvoří ze zdrojů.
+- IC-D je uzavřena. Další etapu (IC-E) zahájit jen po schválení. Na jiném počítači není pro navázání potřeba žádný
+  artefakt; testy i sestavení se vytvoří ze zdrojů.
 
 ## 6. Nezávislé review a opravy IC-D7 (8. 12. 2026)
 
@@ -667,4 +667,23 @@ P3-02), `2fe6667` (P3-03) a dokumentační commit s tímto stavem předání.
 - Úklid podle schválení: smazány `tests/RadimHub.ImageDownloading.Tests/--checks-only/` (ověřeno: nesledovaný výstup
   testového běhu ImageDownloading z IC-D D6, 318 kB, bez odkazů), `artifacts/icd/build` a `artifacts/icd/publish`
   (výstupy publikace `65f774f`, regenerovatelné). Zachovány logy a snímky `artifacts/icd` a `artifacts/icd7`.
-  Neschválené, nabídnuto: `artifacts/icd7/build` a `artifacts/icd7/publish` (kopie je v `artifacts/current`).
+  Při uzavření (kap. 7) smazány i `artifacts/icd7/build` a `artifacts/icd7/publish`.
+
+## 7. Uzavření IC-D (8. 12. 2026)
+
+- Nezávislé review IC-D7 dokončeno (referenční commit `3315ceb`); uzavření etapy schváleno. **RH-024** a **RH-026** jsou
+  dokončené na pracovní větvi `feature/prism-modernization` (bez merge do `main`, bez vydání a bez změny verzí).
+- Známá omezení zůstávají evidována v kap. 5.4 a 6.2: cílová komprese u nemonotónního WebP/AVIF nemusí najít nejvyšší
+  vyhovující kvalitu; souhrn dekódovaných podkladů 32 Mpx na konverzi; každá souběžná dávka s grafikou má vlastní
+  snapshot (bez sdílené cache); poškozenou kopii podkladu, který záloha nenese, obnova neopraví; editor kroku bez živého
+  náhledu umístění (náhled úprav patří do IC-E); text, fonty, rotace a režimy prolnutí mimo rozsah.
+- **Pro IC-F** evidováno (ROADMAP, řádek IC-F): kontrola souhrnných paměťových nároků souběžných dávek s grafikou
+  a životního cyklu snapshotů podkladů v programovém `PrismConversionSession` (snapshot drží požadavek relace po dobu
+  jejího života u volajícího; workspace ho po dávce uvolňuje, programové použití zatím ne).
+- **Pro RH-041** (sledované složky) zapsány poznatky do sekce RH-041 v ROADMAP: řešení podkladů před každou konverzí
+  s kontrolou integrity a limitu, omezení souhrnné paměti souběžných pravidel, uvolnění snapshotu po dávce a viditelné
+  chyby (chybějící podklad, nesplněná cílová velikost).
+- Úklid při uzavření: po ověření regenerovatelnosti (publikace shodná s `artifacts/current`, `build` jen bin/obj
+  commitu `2fe6667`, bez odkazů) smazány `artifacts/icd7/build` a `artifacts/icd7/publish`. Zachovány logy, snímky,
+  výsledky měření a důkazy v `artifacts/icd` a `artifacts/icd7`; `artifacts/current` beze změny.
+- Uzavření mění jen dokumentaci; produkční kód, verze ani sestavení se nemění, testy se proto nespouštěly.
