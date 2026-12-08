@@ -239,6 +239,74 @@ Knihovna lokálních map, skupiny, oblíbené, vyhledávání, šablony. Samosta
 
 Grafický export celé mapy, aktuálního listu nebo vybrané větve; rozsah přes více listů upřesnit podle formátu. Náhled výsledku, ochrana před přepsáním, žádné oříznutí popisků/šipek/stínů, limity rozlišení a paměti. U ztrátového formátu upozornit na nepřenosné vlastnosti. Import a export souboru nejsou náhradou globální zálohy. RH-050 zahrne knihovnu, mapy, přenosné přílohy, vlastní styly, šablony a nastavení; ne cache renderu, dočasná data či logy. Merge/Replace a kolize ID řešit společnou infrastrukturou; nepřepsat neuložený koncept. Předem ověřit velikostní limity existujícího JSON zálohování pro přílohy a velké knihovny; případné rozšíření zvlášť schválit, nic tiše nevynechat.
 
+### 6.1 Knihovna map (schváleno 8. 12. 2026)
+
+Knihovna je centrum dokumentů Mastermindu, nikoli pouze seznam naposledy otevřených souborů. Nabídne přehled, všechny mapy, naposledy otevřené, oblíbené, archiv a přístup ke galerii šablon. Uživatel může organizovat mapy do vlastních skupin a podskupin, přidávat štítky, vyhledávat a řadit dokumenty. Podporovat seznamové a dlaždicové zobrazení s grafickými miniaturami skutečných map. Miniatury jsou regenerovatelná cache, nikoli zdroj dokumentu; jejich tvorba nesmí blokovat procházení velké knihovny.
+
+Knihovna musí umožnit založení nové mapy, otevření existující mapy a práci se samostatnými soubory mimo spravované úložiště, například na NASu nebo přenosném disku. Rozlišit interně spravovaný dokument a odkaz na externí dokument. Nedostupný externí soubor zobrazit s odpovídajícím stavem, ne automaticky odstranit. Konkrétní model skupin, štítků, vyhledávaných metadat a indexace upřesnit v MM-F.
+
+Knihovna map, galerie šablon a knihovna grafických stylů jsou tři propojené, ale samostatné části modulu. Nepřidávat cloudové úložiště ani synchronizaci bez samostatného schválení.
+
+### 6.2 Galerie továrních šablon
+
+Vedle prázdné mapy nabídnout bohatou galerii předpřipravených map, uspořádanou podle účelu. Šablona může obsahovat výchozí strukturu, témata, listy, motiv a grafické presety. Kategorie a referenční příklady:
+
+| Kategorie | Příklady |
+|---|---|
+| Brainstorming | Sběr nápadů, kreativní mapa, šest klobouků |
+| Projektové řízení | Roadmapa, milníky, rozklad projektu, rizika |
+| Analýza | SWOT, PESTLE, Ishikawa, analýza příčin, 5 Why |
+| Rozhodování | Pro a proti, rozhodovací strom, porovnání variant |
+| Studium | Osnova učiva, poznámky, příprava na zkoušku |
+| Organizace | Organizační schéma, hierarchie, odpovědnosti |
+| Vývoj softwaru | Architektura aplikace, moduly, backlog, datové toky |
+| Osobní plánování | Cíle, cestování, návyky, životní plány |
+| Podnikání | Business Model Canvas, marketing, strategie |
+| Výzkum | Hypotézy, rešerše, souvislosti, klasifikace |
+
+Konkrétní katalog a počet šablon upřesnit při návrhu. Šablony využívají skutečně podporované struktury z § 3; varianty závislé na rozšířených diagramech přidat až po jejich schválení a implementaci. Šablony nejsou samostatné procesní, projektové či analytické aplikace. Galerie má poskytovat náhled a přehledné členění; tovární šablony neměnit přímo.
+
+### 6.3 Vlastní šablony
+
+Umožnit uložit existující mapu jako vlastní šablonu s výběrem zachovávaných součástí:
+
+- struktura a hierarchie,
+- textový obsah,
+- motiv a grafické styly,
+- poznámky,
+- obrázky a přílohy,
+- jednotlivé listy dokumentu.
+
+Při vynechání obsahu zachovat editovatelnou strukturu s vhodnými výchozími popisky. Při výběrovém uložení zajistit platné reference; neodkazovat na vynechaný list, přílohu či uzel bez odpovídajícího řešení. Nová mapa ze šablony získá vlastní identitu a nezávislá data, včetně potřebných prostředků. Úprava nové mapy nesmí změnit zdrojovou šablonu. Vlastní šablony patří do RH-050; pravidla přenositelnosti odpovídají § 6.
+
+### 6.4 Více otevřených dokumentů
+
+Mastermind podporuje více současně otevřených map uvnitř jedné záložky modulu. Zachovat tři odlišné úrovně navigace:
+
+| Úroveň | Obsah |
+|---|---|
+| Shell RadimNexusu | Záložky modulů, jeden Mastermind |
+| Mastermind | Přístup ke knihovně a záložky otevřených dokumentů |
+| Dokument | Dolní záložky jednotlivých listů podle § 5.1 |
+
+Přepínání dokumentů zachovává jejich rozpracované změny a oddělené relace Undo/Redo. Při opětovném otevření již otevřeného dokumentu preferovat aktivaci existující relace před nezávislým druhým zapisovatelem. Zohlednit totožnost souboru, externí změny a bezpečné ukládání. Zavření dokumentu, modulu či aplikace nesmí tiše zahodit neuložené změny; při chybě autosave nabídnout bezpečný postup. Konkrétní klávesové zkratky, limity otevřených dokumentů a uvolňování renderovacích prostředků upřesnit při návrhu. Toto rozhodnutí nezavádí globální obnovu relace Shellu ani automatické znovuotevření všech dokumentů po restartu.
+
+### 6.5 Správa dokumentů
+
+| Funkce | Požadované chování |
+|---|---|
+| Autosave | Bezpečné průběžné ukládání a viditelný stav podle § 5 |
+| Duplikování | Nezávislá kopie dokumentu s vlastní identitou a platnými referencemi |
+| Přejmenování | Zachování identity mapy a aktualizace příslušných metadat |
+| Přesouvání | Organizace dokumentů mezi skupinami knihovny |
+| Archivace | Skrytí neaktivních map z běžného pohledu bez smazání; možnost návratu |
+| Koš | Obnovitelné odstranění interně spravovaných map |
+| Import | Přidání existujícího dokumentu; rozlišit spravovanou kopii a externí odkaz |
+| Export | Samostatný přenositelný soubor podle § 6 |
+| Zálohování | Integrace RH-050 včetně knihovny, map, šablon a potřebných prostředků |
+
+Odebrání odkazu na externí dokument z knihovny nesmí smazat skutečný soubor. Interní koš musí zachovat data potřebná k obnově; nevratné odstranění musí být výslovná a informovaná akce. Archivace není záloha. Pravidla retence koše, obnovy při kolizi, zahrnutí archivovaných a odstraněných map do záloh a úklidu nepoužívaných prostředků rozhodnout při návrhu MM-F/MM-G. Nepřidávat automatické nevratné mazání bez schválené politiky. Při správě dokumentu respektovat otevřenou relaci, neuložené změny, externí změny a integritu příloh.
+
 ## 7. Technický návrh a podmínky kvalifikace
 
 Datový model oddělený od UI, layout a rendering nad stejným modelem; společná geometrie pro hit-test, výběr a export. SkiaSharp je pouze kandidát. Před volbou ověřit existující sdílené knihovny, českou typografii, měření textu, DPI, podporu SVG/PDF, licence, portable Windows x64 a výkon velkých map. Žádné nové obecné vrstvy bez skutečného konzumenta. Přirozená rozšiřitelnost pro další tvary a struktury, ne prázdné placeholdery. Oddělit uložená data od odvozené geometrie/cache. Bezpečné parsování verzovaných souborů, limity počtu uzlů, hloubky, rozměrů obrázků a příloh, validace referencí, ochrana cest při práci s kontejnerem, žádné automatické načítání vzdálených odkazů. Stabilní ID a migrace, zachování originálu při neúspěšné migraci. Použít společné TaskService pro skutečně dlouhé operace, RH-050 pro ukládání a obnovu. Žádné přímé závislosti na UI ostatních modulů. Integrace s Pathfinderem/Calendarem pouze při konkrétní později schválené potřebě.
@@ -266,3 +334,5 @@ Doplněno 8. 12. 2026: schváleno rozložení editoru inspirované Xmind, domina
 Doplněno 8. 12. 2026: schváleny principy klávesového a myšího ovládání, inteligentního přesunu větví, kontextových příkazů, přenosu uzlů a podstromů mezi listy a dokumenty, štětce formátu a skupinového Undo/Redo (§ 5.3–5.8). Konkrétní zkratky jsou výchozí mapování k ověření proti Shellu. Bez souhlasu se zahájením implementace.
 
 Doplněno 8. 12. 2026: schválena bohatá knihovna továrních i vlastních motivů, palet a grafických presetů, oblíbené, přenos stylů a integrace s kontextovým inspektorem (§ 4.3–4.6). Potvrzeno šest základních struktur, rozšířené diagramové rodiny vedeny jako budoucí návrhy a pravidla bezpečné změny struktury (§ 3.1–3.2). Konkrétní katalog motivů, rozšířené diagramy, technické parametry a formáty vyžadují další návrh; bez nového RH-ID a bez souhlasu se zahájením implementace.
+
+Doplněno 8. 12. 2026: schválena knihovna map se skupinami a podskupinami, štítky, miniaturami a seznamovým/dlaždicovým pohledem; tematická galerie továrních šablon a výběrové vlastní šablony; více otevřených dokumentů uvnitř Mastermindu; archivace, obnovitelný koš a bezpečné zacházení s externími soubory (§ 6.1–6.5). Katalog šablon, retence a podrobnosti ukládání zůstávají k návrhu. Bez nového RH-ID a bez souhlasu se zahájením implementace.
