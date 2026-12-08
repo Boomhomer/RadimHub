@@ -315,4 +315,20 @@ Cover, Stretch, AspectRatio); čisté posuny plátna a ořezy převzorkování n
 
 ### 5.5 Sestavení a další krok
 
-- `artifacts/current` stále obsahuje sestavení IC-B (`2862e7d`); nové sestavení až v C4. Další krok: C4.
+- `artifacts/current`: Release win-x64, framework-dependent, ze zdrojů commitu `17bb3f8` (C4; po něm se měnila jen
+  dokumentace). Příkaz: `dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false
+  --artifacts-path artifacts/icc/build -p:RestoreLockedMode=true -p:DebugSymbols=false -p:DebugType=None
+  -p:CopyOutputSymbolsToPublishDirectory=false -o artifacts/icc/publish`, poté zkopírováno do `artifacts/current`.
+  Build bez chyb a varování, lock soubory beze změny; 235 souborů, stejná sada jako sestavení IC-B; SHA-256 všech
+  souborů v `artifacts/current` shodné s výstupem publikace; `ProductVersion` nese `+17bb3f8…` (Shell 0.6.0, Prism
+  0.6.0, ImageProcessing 0.1.1 – verze beze změny podle zadání).
+- Sestavení se po publikaci nespouštělo na skutečných uživatelských datech (zadání: žádná automatická migrace ostrých
+  dat; IC-C navíc formát dat nemigruje). Aplikace se během kvalifikace spouštěla jen v testech s izolovanými
+  dočasnými daty. Ruční ověření v aplikaci zůstává na uživateli / review.
+- Na jiném počítači je potřeba nové sestavení (Git `artifacts/` nepřenáší).
+- Lokální pomocné výstupy v `artifacts/icc` (`build`, `publish`, `probe`, `reference`, `oldbuild`, `icb-build`,
+  `dl-root*`, `shots-c3`, logy) nejsou potřeba k navázání; jsou regenerovatelné nebo jde o doklady testů.
+- Neprovedeno: kompletní regresní sada RadimHubu (nejde o vydání; rozsah testů odvozen z diffu, kap. 5.3–5.4),
+  fyzický přechod mezi monitory s různým DPI (ověřeno jen logickým měřítkem 100–200 %).
+- **Doporučený další krok:** review IC-C; poté rozhodnutí uživatele o vydání verzí (5.6) a merge do `main`.
+  IC-D nezahajovat bez dalšího schválení.
