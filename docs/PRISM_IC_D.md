@@ -400,9 +400,6 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
 
 ### 5.2 Rozpracováno a zbývá
 
-- Kopie publikace do `artifacts/current`: při publikaci běžela z `artifacts/current` instance `RadimHub.Shell.exe`
-  uživatele, proto se soubory nepřepisovaly. Po ukončení aplikace zkopírovat obsah `artifacts/icd/publish` do
-  `artifacts/current` a ověřit SHA-256.
 - Nezávislé review IC-D. Implementace požadavků IC-D je dokončena; IC-E se nezahajuje bez dalšího schválení.
 
 ### 5.3 Testy
@@ -511,6 +508,8 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
   změny; 235 souborů, stejná sada jako dosavadní `artifacts/current`; `ProductVersion` `0.6.0+65f774f…` (Shell,
   Prism), ImageProcessing `0.1.1+65f774f…` – verze beze změny podle zadání. Sestavení se nespouštělo na skutečných
   uživatelských datech. Na jiném počítači je pro ruční test potřeba nové sestavení stejným příkazem.
+  Po ukončení běžící instance uživatelem zkopírováno do `artifacts/current` (zrcadlení); 235 souborů, SHA-256 všech
+  souborů shodné s `artifacts/icd/publish`, `RadimHub.Shell.exe` `ProductVersion` `0.6.0+65f774f…`.
 
 ### 5.4 Známá omezení
 
@@ -524,6 +523,5 @@ Pořadí upraveno podle technických závislostí: engine podkladu a operace př
 
 ### 5.5 Doporučený další krok
 
-- Po ukončení běžící aplikace zkopírovat `artifacts/icd/publish` do `artifacts/current` (kap. 5.2), poté nezávislé
-  review IC-D. Úklid `artifacts/icd` (build, publish, logy, snímky) jen podle pokynu uživatele.
+- Nezávislé review IC-D. Úklid `artifacts/icd` (build, publish, logy, snímky) jen podle pokynu uživatele.
   Na jiném počítači není pro navázání potřeba žádný artefakt; testy i sestavení se vytvoří ze zdrojů.
