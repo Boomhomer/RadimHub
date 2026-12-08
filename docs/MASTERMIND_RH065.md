@@ -88,6 +88,65 @@ Obsah pravého panelu se přizpůsobuje výběru, bez nutnosti přecházet do sa
 
 Přesné uspořádání skupin a dostupnost jednotlivých akcí se odvodí od schváleného modelu a grafických vlastností v § 2–4. Schválení layoutu není schválením konkrétního rendereru ani zahájením implementace.
 
+### 5.3 Klávesové ovládání (schváleno 8. 12. 2026)
+
+Cílem je umožnit tvorbu celé hierarchie mapy převážně klávesnicí. Myš slouží zejména k vizuálním úpravám, přesouvání a formátování. Následující mapování je schválený výchozí návrh; před implementací ověřit konflikty s globálními příkazy Shellu a přístupností.
+
+| Zkratka | Akce na plátně |
+|---|---|
+| Enter | Vytvořit sourozenecký uzel |
+| Tab | Vytvořit podtéma |
+| Shift+Tab | Přesunout uzel o úroveň výše |
+| F2 | Upravit text uzlu |
+| Delete | Odstranit vybrané prvky |
+| Ctrl+D | Duplikovat uzel nebo větev |
+| Ctrl+C / Ctrl+X / Ctrl+V | Kopírovat / vyjmout / vložit |
+| Ctrl+Z / Ctrl+Y | Zpět / znovu |
+| Ctrl+A | Vybrat všechny uzly aktuálního listu |
+| Ctrl+F | Vyhledávání |
+| Ctrl+S | Uložit dokument |
+| Ctrl+N | Nový dokument |
+| Ctrl+O | Otevřít dokument |
+| Esc | Zrušit aktuální akci |
+| Šipky | Navigace mezi uzly |
+
+Při inline editaci textu a ve vstupních polích má přednost běžné textové ovládání; příkazy plátna nesmějí nechtěně měnit strukturu mapy. Tab a Shift+Tab mimo plátno zachovají standardní navigaci mezi ovládacími prvky. Přesné chování příkazů u kořene, vícečetného výběru a nepřípustných přesunů upřesnit při návrhu; nesmí vzniknout neplatná hierarchie.
+
+### 5.4 Ovládání myší
+
+| Akce | Chování na plátně |
+|---|---|
+| Kliknutí | Výběr uzlu |
+| Dvojklik | Inline editace textu |
+| Pravé tlačítko | Kontextová nabídka |
+| Ctrl+kliknutí | Vícenásobný výběr |
+| Tažení po prázdném plátně | Obdélníkový výběr |
+| Střední tlačítko + tažení | Posun plátna |
+| Mezerník + tažení | Posun plátna |
+| Ctrl+kolečko | Zoom k pozici kurzoru |
+| Kolečko | Posun plátna |
+| Drag/drop uzlu | Přesun uzlu nebo větve |
+
+### 5.5 Inteligentní přesouvání větví
+
+Při tažení rozlišit přesun pod jiného rodiče, změnu pořadí sourozenců, přesun celého podstromu, oddělení jako volný uzel a připojení volného uzlu k hierarchii. Záměr musí být čitelný z náhledu cílové pozice a budoucího napojení. Změnu modelu provést až při potvrzeném dropu; zrušení nebo neplatný cíl nezmění dokument.
+
+Zachovat podstrom, obsah, styly a platné vztahy; zakázat přesun do vlastního podstromu a respektovat připnuté či ručně umístěné uzly. Celý přesun je jedna vratná operace. Přesnou detekci cílových oblastí a případných nejednoznačných gest ověřit prototypem.
+
+### 5.6 Kontextové příkazy
+
+Kontextová nabídka uzlu zpřístupní podle platnosti výběru zejména: přidat podtéma, přidat sourozence, upravit text, duplikovat větev, vytvořit vztah, vytvořit ohraničení, změnit strukturu, formátovat, přidat přílohu, sbalit či rozbalit větev a odstranit. Zobrazit odpovídající klávesové zkratky. Kontextové nabídky a plovoucí lišta využívají stejné příkazy jako hlavní lišta, nikoli odlišnou implementaci akcí.
+
+### 5.7 Kopírování a přenos
+
+Podporovat kopírování, vyjmutí, vložení a duplikování jednotlivých uzlů i kompletních podstromů, včetně formátování, poznámek, obrázků a příloh, také mezi listy a dokumenty. Kopie získávají vlastní stabilní identity; pravidla přemapování vztahů a referencí, zejména hran mimo kopírovaný podstrom, upřesnit před implementací. Přenos nesmí vytvořit neplatné reference ani závislost na původní knihovně.
+
+Samostatná funkce kopírování pouze formátování (princip štětce formátu z Office) přenáší styl bez obsahu, identity a vztahů. Respektovat dědění podle § 4.1.
+
+### 5.8 Undo/Redo a automatické ukládání
+
+Každá smysluplná uživatelská operace tvoří jeden krok historie, včetně přesunu podstromu, vložení více uzlů a hromadné změny vlastnosti. Například změnu barvy padesáti vybraných uzlů lze vrátit jediným Ctrl+Z. Historie pokrývá obsah, strukturu, styl a geometrii. Automatické ukládání nesmí mazat historii otevřené relace dokumentu. Trvalá historie napříč restartem není tímto rozhodnutím schválena; paměťové limity a životní cyklus historie upřesnit při návrhu.
+
 ## 6. Knihovna, přenos a export
 
 Knihovna lokálních map, skupiny, oblíbené, vyhledávání, šablony. Samostatný editovatelný soubor je schválený požadavek: musí zachovat úplný obsah, hierarchie, pozice, styly, motivy, poznámky, listy, obrázky i přílohy. Nesmí vyžadovat původní knihovnu nebo absolutní cestu k vloženému obrázku. Přípona a kontejner nejsou rozhodnuté; zvolit verzovaný a dokumentovaný formát, bezpečné čtení a migraci. RHA není předpokladem.
@@ -128,3 +187,5 @@ Pořadí a hranice bloků jsou návrh; základ bezpečného ukládání, identit
 Schváleno: inspirace Xmind, bohaté grafické úpravy včetně fontů, různé hierarchie a způsoby napojování, vlastní samostatné editovatelné soubory/export, odložení kompatibility .xmind. Předchozí produktový návrh obsahuje více listů, motivy, šablony, vztahy, souhrny, ohraničení, knihovnu, grafické exporty a další prvky popsané výše; konkrétní parametry, OPML, import Markdownu, renderer, souborová přípona a rozdělení bloků jsou k potvrzení při návrhu. Bez nového RH-ID. Detailní specifikace je uložena v Gitu jako docs/MASTERMIND_RH065.md.
 
 Doplněno 8. 12. 2026: schváleno rozložení editoru inspirované Xmind, dominantní plátno, nastavitelné sbalitelné boční panely, kontextový inspektor, dolní záložky listů a ovládání plátna, plovoucí kontextové akce a soustředěný režim (§ 5.1–5.2). Bez změny priority, RH-ID a bez souhlasu se zahájením implementace.
+
+Doplněno 8. 12. 2026: schváleny principy klávesového a myšího ovládání, inteligentního přesunu větví, kontextových příkazů, přenosu uzlů a podstromů mezi listy a dokumenty, štětce formátu a skupinového Undo/Redo (§ 5.3–5.8). Konkrétní zkratky jsou výchozí mapování k ověření proti Shellu. Bez souhlasu se zahájením implementace.
