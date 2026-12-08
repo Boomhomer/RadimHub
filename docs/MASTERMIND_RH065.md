@@ -282,11 +282,11 @@ Každá smysluplná uživatelská operace tvoří jeden krok historie, včetně 
 
 ## 6. Knihovna, přenos a export
 
-Knihovna lokálních map, skupiny, oblíbené, vyhledávání, šablony. Samostatný editovatelný soubor je schválený požadavek: musí zachovat úplný obsah, hierarchie, pozice, styly, motivy, poznámky, listy, obrázky i přílohy. Nesmí vyžadovat původní knihovnu nebo absolutní cestu k vloženému obrázku. Přípona a kontejner nejsou rozhodnuté; zvolit verzovaný a dokumentovaný formát, bezpečné čtení a migraci. RHA není předpokladem.
+Knihovna lokálních map, skupiny, oblíbené, vyhledávání, šablony. Samostatný editovatelný soubor je schválený požadavek: musí zachovat úplný obsah, hierarchie, pozice, styly, motivy, poznámky, listy, obrázky i přílohy. Nesmí vyžadovat původní knihovnu nebo absolutní cestu k vloženému obrázku. Schválena přípona .mmind a verzovaný ZIP kontejner s JSON a binárními prostředky; podrobnosti v § 6.6–6.9. RHA není předpokladem.
 
 | Formát | Směr | Rozsah |
 |---|---|---|
-| Vlastní Mastermind | import/export, otevřít/uložit | Plná věrnost a další editace |
+| Mastermind (.mmind) | import/export, otevřít/uložit | Plná věrnost a další editace |
 | JSON | import/export | Strukturovaná reprezentace; vymezit vztah k vlastnímu formátu a přenos příloh, neduplikovat mechanismus |
 | Markdown | export, import navržen | Textová osnova; ztrátový přenos vzhledu a vztahů |
 | OPML | import/export navržen | Hierarchický přenos; nepředstírat plnou věrnost |
@@ -365,6 +365,67 @@ Přepínání dokumentů zachovává jejich rozpracované změny a oddělené re
 
 Odebrání odkazu na externí dokument z knihovny nesmí smazat skutečný soubor. Interní koš musí zachovat data potřebná k obnově; nevratné odstranění musí být výslovná a informovaná akce. Archivace není záloha. Pravidla retence koše, obnovy při kolizi, zahrnutí archivovaných a odstraněných map do záloh a úklidu nepoužívaných prostředků rozhodnout při návrhu MM-F/MM-G. Nepřidávat automatické nevratné mazání bez schválené politiky. Při správě dokumentu respektovat otevřenou relaci, neuložené změny, externí změny a integritu příloh.
 
+### 6.6 Vlastní souborový formát .mmind (schváleno 8. 12. 2026)
+
+Nativní dokument Mastermindu používá příponu `.mmind`. Je to jediný samostatný, editovatelný a přenositelný soubor založený na standardním ZIP kontejneru, s dokumentovanými JSON daty v UTF-8 a samostatnými binárními prostředky. Nevyžaduje původní knihovnu, proprietární databázi ani externí službu. Zachovává všechny listy, hierarchii, vztahy, obsah, ruční pozice, styly, motivy, obrázky, vlastní ikony a vložené přílohy. Záměrné externí odkazy zůstávají odkazy; jejich dostupnost není podmínkou otevření dokumentu.
+
+Schválená koncepce logického členění (konkrétní názvy, schéma a kontrakty upřesnit v MM-A):
+
+```text
+Roadmapa.mmind
+  manifest.json
+  document.json
+  sheets/
+    sheet-001.json
+    sheet-002.json
+  styles/
+    theme.json
+    palette.json
+    custom-styles.json
+  assets/
+    images/
+    icons/
+    attachments/
+  preview/
+    thumbnail.png
+```
+
+| Oblast | Požadavek |
+|---|---|
+| Manifest | Identita dokumentu, verze formátu a metadata potřebná pro bezpečné rozpoznání a validaci |
+| Dokument | Vlastnosti dokumentu a seznam listů |
+| Listy | Samostatná strukturovaná data jednotlivých map |
+| Styly | Přenositelné definice motivů, palet a použitých vlastních stylů |
+| Prostředky | Binární obrazová data, vlastní ikony a přílohy; interní reference, nikoli povinné absolutní cesty |
+| Náhled | Volitelná regenerovatelná miniatura; nesmí být zdrojem editovatelných dat |
+| Identita | Stabilní UUID dokumentu, listů, uzlů a dalších identifikovaných objektů |
+| Verzování | Verze souborového formátu nezávislá na verzi aplikace |
+| Integrita | Validace dat, prostředků a referencí |
+| Deduplikace | Identický obsah příloh uložit v rámci kontejneru pouze jednou; zachovat logická metadata jednotlivých referencí |
+| Dokumentace | Otevřeně dokumentovaný formát a pravidla kompatibility |
+
+Nepředepisovat nyní konkrétní JSON schéma, algoritmus identifikace obsahu, kompresní nastavení či číselné limity. Rozhodnout je na základě prototypu a bezpečnostní kvalifikace v MM-A. Formát .mmind není kompatibilní s .xmind; dřívější odklad zůstává v platnosti.
+
+### 6.7 Bezpečné ukládání a zotavení
+
+Použít zápis do dočasného souboru, validaci výsledku a bezpečnou atomickou publikaci tam, kde ji cílový souborový systém podporuje. Při neúspěšném zápisu zachovat původní dokument. Autosave a zotavení po pádu nesmějí tiše přepsat novější či externě změněnou verzi. Ošetřit souběžné zapisovatele a detekovat změnu dokumentu mimo aktuální relaci; konflikt řešit informovaným uživatelským rozhodnutím. Zohlednit síťová a přenosná úložiště, kde nelze automaticky předpokládat stejné záruky jako na lokálním disku.
+
+Validovat ZIP kontejner, verzi formátu, strukturu JSON, identitu, reference, velikost a obsah prostředků. Chránit čtení před průchodem mimo povolené cesty, duplicitními či konfliktními položkami, nepřiměřenou dekompresí a vyčerpáním prostředků. Přílohy nikdy automaticky nespouštět. Nepodporovanou nebo poškozenou verzi odmítnout s diagnostikou bez změny originálu. Bezpečné migrace starších verzí provádět s ochranou původních dat. Přesný protokol ukládání, zotavení, detekce konfliktu a kvalifikace úložišť stanovit v MM-A/MM-B/MM-G.
+
+### 6.8 Integrace s Windows
+
+- Vlastní ikona dokumentu .mmind.
+- Otevření souboru dvojklikem v Průzkumníku po volitelném nastavení asociace.
+- Předání požadavku na otevření dokumentu již spuštěnému RadimNexusu a aktivace Mastermindu, případně existující relace dokumentu.
+- Volitelná registrace asociace v uživatelském kontextu bez administrátorských práv, pokud to Windows umožní; respektovat volbu výchozí aplikace uživatele.
+- Portable režim musí plně fungovat bez registrace asociace; zachovat běžné otevření souboru z aplikace.
+
+Před skutečnou registrací prověřit možné kolize přípony .mmind, současnou architekturu Shellu a bezpečné předávání argumentů mezi procesy. Neprovádět nevyžádané změny systémových asociací. Přesný mechanismus předání dokumentu a chování při souběhu instancí upřesnit před implementací; nejde o schválení globálního redesignu Shellu.
+
+### 6.9 Další přenosné kontejnery
+
+Obdobný kontejnerový princip lze později využít pro samostatné šablony a balíčky motivů, palet a stylů. Konkrétní přípony, schémata a případné sdílení infrastruktury zůstávají k rozhodnutí. Nevytvářet nové obecné vrstvy bez skutečného konzumenta.
+
 ## 7. Technický návrh a podmínky kvalifikace
 
 Datový model oddělený od UI, layout a rendering nad stejným modelem; společná geometrie pro hit-test, výběr a export. SkiaSharp je pouze kandidát. Před volbou ověřit existující sdílené knihovny, českou typografii, měření textu, DPI, podporu SVG/PDF, licence, portable Windows x64 a výkon velkých map. Žádné nové obecné vrstvy bez skutečného konzumenta. Přirozená rozšiřitelnost pro další tvary a struktury, ne prázdné placeholdery. Oddělit uložená data od odvozené geometrie/cache. Bezpečné parsování verzovaných souborů, limity počtu uzlů, hloubky, rozměrů obrázků a příloh, validace referencí, ochrana cest při práci s kontejnerem, žádné automatické načítání vzdálených odkazů. Stabilní ID a migrace, zachování originálu při neúspěšné migraci. Použít společné TaskService pro skutečně dlouhé operace, RH-050 pro ukládání a obnovu. Žádné přímé závislosti na UI ostatních modulů. Integrace s Pathfinderem/Calendarem pouze při konkrétní později schválené potřebě.
@@ -385,7 +446,7 @@ Pořadí a hranice bloků jsou návrh; základ bezpečného ukládání, identit
 
 ## 9. Stav rozhodnutí
 
-Schváleno: inspirace Xmind, bohaté grafické úpravy včetně fontů, různé hierarchie a způsoby napojování, vlastní samostatné editovatelné soubory/export, odložení kompatibility .xmind. Předchozí produktový návrh obsahuje více listů, motivy, šablony, vztahy, souhrny, ohraničení, knihovnu, grafické exporty a další prvky popsané výše; konkrétní parametry, OPML, import Markdownu, renderer, souborová přípona a rozdělení bloků jsou k potvrzení při návrhu. Bez nového RH-ID. Detailní specifikace je uložena v Gitu jako docs/MASTERMIND_RH065.md.
+Schváleno: inspirace Xmind, bohaté grafické úpravy včetně fontů, různé hierarchie a způsoby napojování, vlastní samostatné editovatelné soubory/export, odložení kompatibility .xmind. Předchozí produktový návrh obsahuje více listů, motivy, šablony, vztahy, souhrny, ohraničení, knihovnu, grafické exporty a další prvky popsané výše; konkrétní parametry, OPML, import Markdownu, renderer a rozdělení bloků jsou k potvrzení při návrhu; souborová přípona a kontejner jsou schváleny v § 6.6. Bez nového RH-ID. Detailní specifikace je uložena v Gitu jako docs/MASTERMIND_RH065.md.
 
 Doplněno 8. 12. 2026: schváleno rozložení editoru inspirované Xmind, dominantní plátno, nastavitelné sbalitelné boční panely, kontextový inspektor, dolní záložky listů a ovládání plátna, plovoucí kontextové akce a soustředěný režim (§ 5.1–5.2). Bez změny priority, RH-ID a bez souhlasu se zahájením implementace.
 
@@ -396,3 +457,5 @@ Doplněno 8. 12. 2026: schválena bohatá knihovna továrních i vlastních moti
 Doplněno 8. 12. 2026: schválena knihovna map se skupinami a podskupinami, štítky, miniaturami a seznamovým/dlaždicovým pohledem; tematická galerie továrních šablon a výběrové vlastní šablony; více otevřených dokumentů uvnitř Mastermindu; archivace, obnovitelný koš a bezpečné zacházení s externími soubory (§ 6.1–6.5). Katalog šablon, retence a podrobnosti ukládání zůstávají k návrhu. Bez nového RH-ID a bez souhlasu se zahájením implementace.
 
 Doplněno 8. 12. 2026: schváleny rozšířené obsahové vlastnosti uzlů, vektorová knihovna ikon s vlastními značkami, callouty, odkazy mezi uzly/listy/dokumenty a tři režimy zobrazení (§ 2.1–2.5). Vlastní datová pole pouze jako backlog (§ 2.6). Upřesněn předběžný rozsah MM-E; přesné rozdělení mezi bloky a odhady zůstávají k revizi. Bez nového RH-ID a bez souhlasu se zahájením implementace.
+
+Doplněno 8. 12. 2026: výslovně schválena přípona .mmind, standardní ZIP kontejner s UTF-8 JSON a binárními prostředky, stabilní UUID, nezávislé verzování, integrita a deduplikace příloh, bezpečné ukládání a zotavení, volitelná integrace s Windows a zachování portable provozu (§ 6.6–6.9). Přesné schéma, bezpečnostní limity, kolize přípony a mechanismus asociace zůstávají k ověření; bez souhlasu se zahájením implementace.
