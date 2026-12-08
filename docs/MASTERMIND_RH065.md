@@ -438,6 +438,49 @@ Ostatní dříve zaznamenané požadavky a kandidáti importu/exportu zůstávaj
 
 Datový model oddělený od UI, layout a rendering nad stejným modelem; společná geometrie pro hit-test, výběr a export. SkiaSharp je pouze kandidát. Před volbou ověřit existující sdílené knihovny, českou typografii, měření textu, DPI, podporu SVG/PDF, licence, portable Windows x64 a výkon velkých map. Žádné nové obecné vrstvy bez skutečného konzumenta. Přirozená rozšiřitelnost pro další tvary a struktury, ne prázdné placeholdery. Oddělit uložená data od odvozené geometrie/cache. Bezpečné parsování verzovaných souborů, limity počtu uzlů, hloubky, rozměrů obrázků a příloh, validace referencí, ochrana cest při práci s kontejnerem, žádné automatické načítání vzdálených odkazů. Stabilní ID a migrace, zachování originálu při neúspěšné migraci. Použít společné TaskService pro skutečně dlouhé operace, RH-050 pro ukládání a obnovu. Žádné přímé závislosti na UI ostatních modulů. Integrace s Pathfinderem/Calendarem pouze při konkrétní později schválené potřebě.
 
+### 7.1 Logické členění architektury (schváleno 8. 12. 2026)
+
+| Oblast | Odpovědnost |
+|---|---|
+| Mastermind UI | Editor, interakce, plátno, inspektor a knihovna |
+| Mastermind Core | Dokumentový model, validace, příkazy a historie změn |
+| Layout Engine | Automatické a kombinované rozložení diagramů |
+| Rendering Engine | Vykreslování, měření textu, geometrie a hit-test |
+| Document Storage | .mmind, bezpečné ukládání a zotavení |
+| Style Engine | Motivy, palety, presety a vyhodnocení dědění |
+| Asset Management | Obrázky, ikony, přílohy a jejich reference |
+| Import & Export | Převody podporovaných formátů podle § 6 |
+
+Jde o logické hranice odpovědností, nikoli povinnost vytvořit samostatný C# projekt pro každou oblast. Jádro nezávisí na grafickém UI; použít existující společnou infrastrukturu Storage, Settings, Backup/Restore, TaskService a integrační kontrakty Shellu. Konkrétní závislosti a členění sestavení rozhodnout v MM-A podle auditu repozitáře. Nevytvářet cyklické závislosti ani přímou závislost na UI jiného modulu.
+
+### 7.2 Dokumentový model a jednotná geometrie
+
+Oddělit sémantický obsah dokumentu od jeho vizuální reprezentace. Dokument nese identitu, metadata, listy a prostředky; list nese uzly, hierarchii, vztahy, strukturu a plátno; uzel nese stabilní ID, obsahové vlastnosti a explicitní grafické nastavení. Vztahy, souhrny, ohraničení a callouty mají vlastní identitu a validované reference. Motivy, pravidla layoutu a ruční pozice jsou součástí uloženého modelu, zatímco vypočtená geometrie a cache jsou odvozené.
+
+Editor, výběr, hit-test a grafický export používají společný geometrický a stylový model. Přepnutí podporované struktury neztrácí sémantická data. Přesné datové kontrakty, životní cyklus objektů, reprezentaci hierarchie a pravidla identit upřesnit v MM-A; respektovat § 2–6.
+
+### 7.3 Výběr rendereru — otevřené technické rozhodnutí
+
+SkiaSharp je preferovaný kandidát k praktickému ověření, nikoli schválená technologická závislost. Porovnat podle relevance GDI+, SkiaSharp, Direct2D a možnost integrace WPF do stávajícího WinForms Shellu. V MM-A předložit audit a praktický prototyp, zejména kvalitu české typografie, měření a vykreslování textu, zoom/pan, DPI, geometrii exportu, výkon, paměť, licence, nativní závislosti a portable Windows x64. Výběr zdůvodnit výsledky, nikoli předpokládanou převahou technologie. Změnu UI frameworku celého Shellu toto rozhodnutí neschvaluje.
+
+### 7.4 Výkon a velké mapy
+
+Požadovaným výsledkem je plynulá práce i s rozsáhlými mapami. Posoudit a podle měření použít vykreslování viditelné oblasti, prostorový index pro hit-test, lokální invalidaci a dílčí přepočty layoutu, omezenou cache měření textu a geometrie a asynchronní náročné výpočty. Zastaralý výsledek výpočtu nesmí přepsat novější stav dokumentu. Respektovat omezenou paměť a uvolňovat nepoužívané renderovací prostředky. Číselné cíle a konkrétní optimalizace stanovit na základě reprezentativního prototypu; nevyžadovat spekulativní implementaci každé techniky.
+
+### 7.5 Jednotný příkazový systém
+
+Změny dokumentu procházejí jednotným validovaným příkazovým mechanismem nezávislým na konkrétním UI gestu. Příklady odpovědností příkazů: AddNode, MoveBranch, DeleteNode, ChangeNodeText, ApplyStyle, ChangeLayout, AddRelationship, AttachFile. Názvy jsou ilustrační, nikoli závazné API. Stejnou akci vyvolá toolbar, kontextová nabídka i klávesová zkratka. Podporovat skupinové vratné operace, integritu referencí a Undo/Redo dle § 5.8. Způsob reprezentace historie, transakcí změn a paměťové limity rozhodnout v MM-A/MM-B.
+
+### 7.6 Rozšiřitelnost a testovatelnost
+
+Základních šest diagramových struktur využívá společný kontrakt rozložení, s explicitními schopnostmi a omezeními jednotlivých algoritmů. Nové struktury, tvary, spojnice a exportní formáty mají být doplnitelné bez přepisování celého editoru. Nejde o požadavek na pluginový systém třetích stran ani o předčasnou implementaci budoucích diagramových rodin.
+
+Zachovat offline provoz, portable distribuci bez administrátorských práv, bezpečné ukládání a obnovu, nezávislé verzování .mmind, sdílenou infrastrukturu a možnost testovat model, příkazy, layout a souborové kontrakty bez grafického UI.
+
+### 7.7 Stav technického návrhu
+
+Architektonické principy jsou schváleny; konkrétní technologie, schémata, algoritmy a členění projektů zůstávají otevřené. Uživatel plánuje nezávislou konzultaci s Claude a následné společné vyhodnocení jeho návrhu. Případné změny principů nebo rozsahu zaznamenat po samostatném odsouhlasení. Nezahajovat MM-A ani produkční implementaci pouze na základě tohoto dokumentačního rozhodnutí.
+
 ## 8. Předběžné bloky realizace a akceptace
 
 | Blok | Obsah | Odhad |
@@ -469,3 +512,5 @@ Doplněno 8. 12. 2026: schváleny rozšířené obsahové vlastnosti uzlů, vekt
 Doplněno 8. 12. 2026: výslovně schválena přípona .mmind, standardní ZIP kontejner s UTF-8 JSON a binárními prostředky, stabilní UUID, nezávislé verzování, integrita a deduplikace příloh, bezpečné ukládání a zotavení, volitelná integrace s Windows a zachování portable provozu (§ 6.6–6.9). Přesné schéma, bezpečnostní limity, kolize přípony a mechanismus asociace zůstávají k ověření; bez souhlasu se zahájením implementace.
 
 Doplněno 8. 12. 2026: XLSX a CSV import/export jsou Nice to Have, nikoli imperativ či podmínka vydání (§ 6.10).
+
+Doplněno 8. 12. 2026: schváleny architektonické principy, logické vrstvy, oddělení obsahu a geometrie, jednotný příkazový systém, zásady výkonu, rozšiřitelnosti a testovatelnosti (§ 7.1–7.7). Renderer a další konkrétní technologie nejsou vybrány; plánována nezávislá konzultace s Claude. Bez souhlasu se zahájením implementace.
