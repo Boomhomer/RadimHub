@@ -59,9 +59,9 @@ internal static class GeometryText
     /// <summary>The text of an IC-C step (crop, automatic crop, canvas, border); null for other steps.</summary>
     internal static string? Step(ImageEditOperation step, CultureInfo culture) => step switch
     {
-        CropOperation { Mode: CropMode.Margins } c => $"ořez okrajů {N(c.Margins.Left)} / {N(c.Margins.Top)} / {N(c.Margins.Right)} / {N(c.Margins.Bottom)} {Unit(c.Unit)}",
-        CropOperation { Mode: CropMode.Rectangle } c => $"výřez od {N(c.X)}, {N(c.Y)} velikosti {N(c.Width)} × {N(c.Height)} {Unit(c.Unit)}",
-        CropOperation c => $"ořez na poměr {Ratio(c.Ratio, culture)}, {Anchor(c.Anchor)}",
+        CropOperation { Mode: CropMode.Margins } c => $"ruční ořez okrajů {N(c.Margins.Left)} / {N(c.Margins.Top)} / {N(c.Margins.Right)} / {N(c.Margins.Bottom)} {Unit(c.Unit)}",
+        CropOperation { Mode: CropMode.Rectangle } c => $"ruční ořez obdélníkem od {N(c.X)}, {N(c.Y)} velikosti {N(c.Width)} × {N(c.Height)} {Unit(c.Unit)}",
+        CropOperation c => $"ruční ořez na poměr {Ratio(c.Ratio, culture)}, {Anchor(c.Anchor)}",
         AutoCropOperation a => a.Mode switch
         {
             AutoCropMode.Transparent => "automatický ořez průhledných okrajů",

@@ -147,7 +147,9 @@ skutečným skončením kódu a uvolněním vlastněných prostředků.
    skládají obsah operátorem `Copy` (průhlednost obsahu zůstane), Doplnit zachovává historické skládání přes
    výplň. Validace kontroluje i vypnuté kroky. `PredictSize` je přesná pro všechny kroky kromě ořezu bílých
    okrajů a automatického ořezu (výsledek „neznámý“). Automatický ořez bez nalezeného obsahu nechá obraz beze
-   změny a přidá varování.
+   změny a přidá varování. Skrytá barva zcela průhledných pixelů se v automatickém ořezu nikdy neporovnává:
+   vůči průhledné referenci rozhoduje jen alfa (≤ tolerance), zcela průhledný pixel nikdy neodpovídá viditelné
+   referenci (IC-C5, P3-02). Ořez na poměr stran bez cílového rozměru je čistý výřez v měřítku 1 (ověřeno v IC-C5).
 7. JPEG kompozice do zvoleného pozadí; WebP/PNG/AVIF zachování alfa. Upravit
    metadata: default odstranit EXIF/IPTC/XMP/GPS a obnovit potřebné barevné
    informace (Strip by jinak odstranil také ICC). V režimu Preserve odstranit

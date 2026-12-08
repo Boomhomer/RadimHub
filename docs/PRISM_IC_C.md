@@ -1,6 +1,6 @@
 # IC-C – Prism Geometry & Advanced Settings
 
-**Stav: C0–C4 hotovo, čeká na review.** Pracovní větev `feature/prism-modernization`, bez merge do `main` a bez změny verzí.
+**Stav: C0–C4 hotovo, review IC-C5 zapracováno (kap. 1.4, 5.7), čeká na uzavření IC-C.** Pracovní větev `feature/prism-modernization`, bez merge do `main` a bez změny verzí.
 
 Etapa modernizace Prismu (Image Converter) navazující na uzavřenou etapu IC-B ([PRISM_IC_B.md](PRISM_IC_B.md)).
 Referenční uzavírací commit IC-B je `afa40f8`, poslední změna produkčního kódu IC-B `2862e7d`. Audit:
@@ -65,6 +65,26 @@ Rozsah: **RH-003, RH-005, RH-006, RH-028, RH-051** a oprava **F-10**.
 - Mimo rozsah: IC-D/E/F, RH-041, ADX, InfoCenter, System Tray, Scribe, K-01, K-02, K-08, K-09, K-10 (K-03 až K-07
   zůstávají v IC-E). Žádné placeholdery.
 - Po dokončení výstupní report (kap. 16 zadání) a zastavení kvůli review.
+
+### 1.4 Zadání review IC-C5 (8. 12. 2026, referenční commit `616b7cd`)
+
+- **P3-01:** prověřit, zda ořez na poměr stran bez cílového rozlišení (`ResolveAspect` → FillCrop) nepřevzorkovává
+  nebo nezvětšuje obsah kvůli zaokrouhlení (liché rozměry, malé obrázky, nestandardní poměry). Při potvrzení použít
+  sdílenou geometrii přímého ořezu se správnou kotvou, původními pixely a přesnou predikcí; FillCrop s explicitními
+  rozměry beze změny; regresní ověření.
+- **P3-02:** prověřit `ColorBorder.IsBorder` – zcela průhledné pixely proti neprůhledné referenci s vysokou tolerancí –
+  proti dokumentované sémantice; při rozporu upravit nebo přesně zdokumentovat. Zachovat legacy bílý ořez, samostatný
+  průhledný ořez, práci s alfou a rovnost dvou plně průhledných pixelů bez ohledu na skryté RGB; regresní ověření.
+- **UI – přijatá rozhodnutí:** levý panel a rozšířená nastavení upravují společný pracovní koncept; Zrušit vrací všechny
+  nepoužité změny; dávka používá poslední použité nastavení; přepínání a ukládání profilů vyžaduje nejprve Použít nebo
+  Zrušit. Tlačítko „+ Ořez“ přejmenovat na „+ Bílý ořez“ a jednoznačně rozlišit bílý, ruční a automatický ořez. Žádný
+  další rozsáhlý redesign.
+- **Dokumentace:** opravit duplicitní kapitolu 5.4 a pořadí 5.5/5.6; zaznamenat výsledky review; selhání testu hlavičky
+  Pathfinderu evidovat jako technický dluh k prověření v ADX. Pathfinder ani Shell neměnit.
+- **Úklid:** `artifacts/icc/` zachovat do uzavření IC-C; smazat jen jednoznačně regenerovatelné nadbytečné buildy a kopie
+  publikací; zachovat snímky, regresní logy, referenční programy a jejich zdroje, důkazy bitové kompatibility a podklady
+  pro review; `artifacts/current` měnit jen novým sestavením při změně produkčního kódu.
+- Commit a push na `feature/prism-modernization` schváleny; bez merge do `main`, bez změny verzí, bez zahájení IC-D.
 
 ## 2. Výchozí analýza (C0)
 
@@ -175,8 +195,10 @@ Cover, Stretch, AspectRatio); čisté posuny plátna a ořezy převzorkování n
 - Procenta: vodorovné hodnoty se vztahují k šířce vstupu operace, svislé k výšce; `px = round(hodnota · rozměr / 100)`
   (`AwayFromZero`). Souřadnice obdélníku mají počátek vlevo nahoře.
 - Ruční ořez mimo obraz nebo s nulovým výsledkem **selže chybou**; výřez se nikdy tiše neposouvá ani nezmenšuje.
-- Automatický ořez: pixel je pozadí, pokud se každý kanál RGBA liší od reference nejvýše o toleranci (režim Průhledné:
-  alfa ≤ tolerance). Průhledný pixel tedy není „bílý“. Pokud je celý obraz pozadí, obraz zůstane beze změny a výsledek
+- Automatický ořez: viditelný pixel je pozadí, pokud se každý kanál RGBA liší od viditelné reference nejvýše
+  o toleranci (režim Průhledné: alfa ≤ tolerance). Skryté RGB zcela průhledných pixelů se nikdy neporovnává: vůči
+  průhledné referenci (i průhlednému rohu) rozhoduje jen alfa ≤ tolerance, zcela průhledný pixel nikdy neodpovídá
+  viditelné referenci při žádné toleranci (upřesněno v IC-C5, P3-02). Průhledný pixel tedy není „bílý“. Pokud je celý obraz pozadí, obraz zůstane beze změny a výsledek
   nese varování. Legacy `WhiteBorderTrimOperation` zůstává samostatně a beze změny chování; skenování hranic je sdílené.
 - Plátno a okraje sdílejí jednu funkci (`ImageGeometry.Extend`: `Extent` s posunem z kotvy); výsledný rozměr se ověří
   proti limitům před alokací. Plátno a okraje obsah nemění: skládají se operátorem `Copy`, takže průhledná místa obsahu
@@ -221,6 +243,7 @@ Cover, Stretch, AspectRatio); čisté posuny plátna a ořezy převzorkování n
 | C2 | Engine: Crop, AutoCrop, Canvas, Border; predikce; profil, záloha a obnova; odmítnutí starším sestavením | cílené testy enginu, profilů, záloh, dávky |
 | C3 | UI: nemodální panel, editory podle instance, volič kotvy, barva, U-04 | UI testy, vizuální kontrola Light/Dark, DPI, malé okno |
 | C4 | Kvalifikace, dokumentace, Release win-x64 do `artifacts/current`, report | regresní sady dotčených konzumentů |
+| C5 | Review IC-C5: P3-01, P3-02, názvy ořezů, oprava číslování kapitol, technický dluh, úklid | cílené testy nálezů, UI testy Prismu, vizuální kontrola |
 
 ## 5. Stav předání
 
@@ -245,7 +268,8 @@ Cover, Stretch, AspectRatio); čisté posuny plátna a ořezy převzorkování n
   „Použít tento krok“; volič kotvy 3 × 3 (šipky, myš, přístupný název) a výběr výplně (bílá / černá / průhledná /
   vlastní barva s krytím; pozadí JPEG bez průhlednosti); U-04: progresivní JPEG, pozadí JPEG, rychlost AVIF, počet
   barev GIF jen pro svůj formát; předpokládaný rozměr, u automatického ořezu „neznámý“; nemodální panel (kap. 3.5).
-  Tlačítko nového ručního ořezu je „+ Ruční ořez“, aby se nepletlo s „+ Ořez“ (bílé okraje, IC-B).
+  Tlačítko nového ručního ořezu je „+ Ruční ořez“; v IC-C5 přejmenováno původní „+ Ořez“ na „+ Bílý ořez“ a seznam
+  kroků označuje kroky „Bílý ořez“, „Ruční ořez …“ a „Automatický ořez …“.
 - Opravy nalezené v C3: (1) skryté rozbalovací seznamy, jejichž okno vznikne až po zobrazení stránky, WinForms
   přesune v kolekci ovládacích prvků – popisky a pole se rozházely; panel si drží zamýšlené pořadí a po každé změně
   viditelnosti ho obnoví (test kontroluje, že každé pole má nad sebou svůj popisek); (2) řádek rozvržení workspace
@@ -285,8 +309,6 @@ Cover, Stretch, AspectRatio); čisté posuny plátna a ořezy převzorkování n
 - Během C1 test SPB-07C.1 odhalil, že původní návrh (přepsat skrytou kotvu Pad na střed) ztrácí uloženou hodnotu;
   nahrazeno vlastností `PadAnchor` (kap. 3.2), test beze změny prošel.
 
-### 5.4 Sestavení a další krok
-
 ### 5.4 Testy C3 (nově naměřené 8. 12. 2026)
 
 - **Nové:** `RadimHub.Tests --prism-icc --ui` 15/15 (8 modelových z C2 + 7 UI: editory čtyř nových kroků po
@@ -303,15 +325,8 @@ Cover, Stretch, AspectRatio); čisté posuny plátna a ořezy převzorkování n
 - **Vizuální kontrola:** snímky `artifacts/icc/shots-c3` (lokální, Git je nepřenáší) – formát JPEG, poměr stran,
   každý nový krok, nejmenší okno; Light i Dark. Rozložení, popisky, kontrast a dosažitelnost Použít/Zrušit v pořádku.
 - **Známé nesouvisející selhání:** `--module-design` „UI: sidebar … Workspace header version is stale“ – test
-  kontroluje hlavičku Pathfinderu (Rozcestník) a shell; diff C3 mění jen modul ImageConverter a jeho testy.
-
-### 5.6 Vyhodnocení verzí (bez změny podle zadání)
-
-- **RadimHub.ImageProcessing** (0.1.1): nové veřejné typy a operace, rozšířené výčty a filtry → doporučení **MINOR**.
-- **ImageConverter / Prism** (0.6.0): nové editory, nemodální panel, U-04, kompatibilně rozšířený profil →
-  doporučení **MINOR** (spolu s nevydaným IC-B).
-- **Shell, Profiles, Backup, Synapse (ImageDownloading, XmlFeedExplorer):** kód beze změny → vydání nevyžadují.
-- Verze ani CHANGELOG se neměnily; vydání a merge do `main` jsou rozhodnutím uživatele.
+  kontroluje hlavičku Pathfinderu (Rozcestník) a shell; diff C3 mění jen modul ImageConverter a jeho testy. V IC-C5
+  evidováno jako technický dluh k prověření v ADX ([ROADMAP.md](ROADMAP.md), sekce RH-072).
 
 ### 5.5 Sestavení a další krok
 
@@ -332,3 +347,68 @@ Cover, Stretch, AspectRatio); čisté posuny plátna a ořezy převzorkování n
   fyzický přechod mezi monitory s různým DPI (ověřeno jen logickým měřítkem 100–200 %).
 - **Doporučený další krok:** review IC-C; poté rozhodnutí uživatele o vydání verzí (5.6) a merge do `main`.
   IC-D nezahajovat bez dalšího schválení.
+
+### 5.6 Vyhodnocení verzí (bez změny podle zadání)
+
+- **RadimHub.ImageProcessing** (0.1.1): nové veřejné typy a operace, rozšířené výčty a filtry → doporučení **MINOR**.
+- **ImageConverter / Prism** (0.6.0): nové editory, nemodální panel, U-04, kompatibilně rozšířený profil →
+  doporučení **MINOR** (spolu s nevydaným IC-B).
+- **Shell, Profiles, Backup, Synapse (ImageDownloading, XmlFeedExplorer):** kód beze změny → vydání nevyžadují.
+- Verze ani CHANGELOG se neměnily; vydání a merge do `main` jsou rozhodnutím uživatele.
+
+### 5.7 Review IC-C5 (8. 12. 2026, referenční commit `616b7cd`)
+
+**P3-01 – ořez na poměr stran bez cílového rozměru: nepotvrzeno, produkční kód beze změny.**
+`ResolveAspect` dává pro strategii Ořez vnitřní box `InnerBox(w, h, q)`, který je vždy nejvýše vstup a v jedné ose se
+mu rovná (`Math.Min` s rozměrem vstupu; v druhé větvi je `round(h · q) ≤ w`, protože `w > h · q` a `w` je celé číslo).
+FillCrop pak počítá faktor `max(W / w, H / h)`, kde jeden podíl je přesně 1 a druhý ≤ 1, takže faktor je přesně 1;
+racionální strop v `ScaledSize` vrátí přesně `w × h`, `Resize` převzorkování přeskočí (`w == width && h == height`)
+a následuje jen `Crop` s posunem ze sdílené funkce kotvy – tedy čistý výřez původních pixelů. Ověřeno testy
+(nově naměřeno, před i po změnách IC-C5 stejně):
+- sweep všech rozměrů 1–80 × 1–80 px × 14 poměrů (předvolby, 1 : 100, 100 : 1, 2,5 : 1, 1,618 : 1, 7 : 5, 1 : 3,3) =
+  **89 600 případů**: vyřešený box = vnitřní box, škálovaný rozměr = vstup, predikce = výsledek; 0 odchylek;
+- pixelově **574 převodů** (1 × 1, 2 × 1, 1 × 2, 3 × 2, 7 × 3, 5 × 9, 101 × 67, 67 × 101, 333 × 1, 1 × 257; u 7 × 3,
+  5 × 9 a 101 × 67 všech 9 kotev) se šumovým obrazem: výsledek krok změny rozměrů = přímý výřez zdroje = krok ručního
+  ořezu na poměr (`Compare` = 0) a rozměr = vnitřní box.
+Sdílená geometrie přímého ořezu se tedy fakticky už používá (FillCrop v měřítku 1 = `Crop` s kotvou); přepis cesty by
+jen zvýšil riziko u historického FillCrop. FillCrop s explicitními rozměry beze změny. Regresní testy zůstávají v sadě.
+
+**P3-02 – barevný a průhledný automatický ořez: potvrzeno a opraveno.** Původní `ColorBorder` porovnával zcela
+průhledný pixel s viditelnou referencí po kanálech včetně skrytého RGB. Při referenci s alfou 128 a toleranci 130 tak
+o ořezu průhledného okraje rozhodovala skrytá barva (skrytá bílá → ořez na 4 × 2, skrytá černá → beze změny); při
+neprůhledné bílé a toleranci 255 se průhledný pixel počítal jako bílý; průhledná reference s tolerancí porovnávala
+skryté RGB téměř průhledných pixelů. Test před opravou: 4 z 18 případů tabulky a koncový test selhaly
+(`artifacts/icc/review-c5/icc-before-fix.json`). **Nová sémantika:** průhledná reference (i průhledný roh v režimu
+jednobarevných okrajů) porovnává jen alfu ≤ tolerance (jako režim Průhledné okraje); zcela průhledný pixel nikdy
+neodpovídá viditelné referenci; dva viditelné pixely se porovnávají po kanálech RGBA jako dosud. Nezměněno: legacy
+bílý ořez (`WhiteBorder`), režim Průhledné okraje (`TransparentBorder`), neprůhledná porovnání a rovnost dvou zcela
+průhledných pixelů bez ohledu na skryté RGB. Profil ani jeho význam polí se nemění (mění se jen výsledek dosud
+nekonzistentních případů s průhledností).
+
+**UI:** „+ Ořez“ → „+ Bílý ořez“; seznam kroků: „Bílý ořez · práh …“, „Ruční ořez okrajů / obdélníkem / na poměr …“,
+„Automatický ořez …“ (souhrny a CSV popisy beze změny). Přijatá rozhodnutí o konceptu, Zrušit, dávce a profilech
+odpovídají chování z C3 (kap. 3.5); kód se kvůli nim neměnil.
+
+**Dokumentace:** odstraněna prázdná duplicitní kapitola 5.4, kapitoly 5.5 (sestavení) a 5.6 (verze) v pořadí čísel;
+IMAGE_CONVERTER_USER_GUIDE (tlačítko, bílý ořez, průhlednost), IMAGE_PROCESSING_ARCHITECTURE (sémantika, P3-01),
+ROADMAP (stav IC-C, technický dluh testu hlavičky Pathfinderu v sekci ADX). Pathfinder ani Shell beze změny.
+
+**Testy IC-C5 (nově naměřené 8. 12. 2026).** Rozsah podle diffu: produkční změna je jen `ColorBorder` (cesta
+`AutoCrop` v režimech Referenční barva a Jednobarevné okraje, kterou používají jen kroky pipeline Prismu) a texty
+v modulu Prism. Pevné volby, Synapse, legacy bílý ořez, změna rozměrů a profily mají nezměněné cesty → jen sestavení
+konzumentů, bez regresních sad.
+- Sestavení `RadimHub.ImageProcessing.Tests`, `RadimHub.ImageBatch.Tests`, `RadimHub.ImageDownloading.Tests` (Synapse)
+  a `RadimHub.Tests`: 0 chyb, 0 varování, lock soubory beze změny.
+- `RadimHub.ImageBatch.Tests --icc` **19/19** (15 dosavadních + 4 nové `IccReviewTests`).
+- `RadimHub.Tests --prism-icc --ui` **15/15** (rozšířen o názvy tří ořezů v tlačítkách a v seznamu kroků),
+  `--prism-pipeline` se snímky **10/10**, `--image-redesign` se snímky **19/19** (měřítka a malá okna).
+- **Vizuální kontrola:** `artifacts/icc/review-c5/shots`, `shots-pipeline`, `shots-redesign` – Light i Dark, nejmenší
+  okno: tlačítka kroků se zalamují bez oříznutí, „+ Bílý ořez“ čitelné, popisky seznamu odlišené.
+- Neprovedeno (cesty nezměněny): `RadimHub.ImageProcessing.Tests`, výchozí sady ImageBatch, Synapse, bitová shoda
+  1224 kombinací (porovnává pevné volby, bílý ořez a změnu rozměrů – `ColorBorder` na nich neleží), profily a zálohy,
+  `--module-design`. Převzaté výsledky z kap. 5.3–5.4 platí pro nezměněný kód.
+
+**Úklid:** smazány jen jednoznačně regenerovatelné nadbytečné buildy a kopie publikace (kap. 5.5). Ponechány
+`shots-c3`, `review-c5` (snímky, logy, zpráva před opravou), regresní logy a `regress.sh`, referenční programy
+`probe`, `reference`, `oldbuild` se zdroji i sestavením, `icb-build` (sestavení IC-B pro bitovou shodu a odmítnutí
+profilů) a `dl-root*` (data běhů testů Synapse).

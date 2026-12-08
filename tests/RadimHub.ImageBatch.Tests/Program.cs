@@ -20,7 +20,7 @@ internal static class Program
         }
         if (args.Contains("--icb-import-bench")) await ImportBenchmark.Run(Test);
         else if (args.Contains("--icb-pipeline")) await IcbPipelineTests.Run(Test);
-        else if (args.Contains("--icc")) { await IccGeometryTests.Run(Test); await IccOperationTests.Run(Test); }
+        else if (args.Contains("--icc")) { await IccGeometryTests.Run(Test); await IccOperationTests.Run(Test); await IccReviewTests.Run(Test); }
         else if (args.Contains("--icb")) await IcbTests.Run(Test);
         else if (args.Contains("--csv-safety")) await CsvSafetyTests.Run(Test);
         else if (args.Contains("--e1")) await E1Tests.Run(Test);

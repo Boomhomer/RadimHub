@@ -57,6 +57,11 @@ internal static class IccPanelTests
         Check(Shown(panel, "CropMode") && Shown(panel, "CropA") && !Shown(panel, "ResizeMode") && !Shown(panel, "TrimWhite") && !Shown(panel, "CropRatioAnchor"));
         Find<NumericUpDown>(panel, "CropA").Value = 12; Find<NumericUpDown>(panel, "CropD").Value = 4;
         Check(panel.Steps[2] is CropOperation { Mode: CropMode.Margins, Margins: { Left: 12, Top: 0, Right: 0, Bottom: 4 } }, "Crop margins not written");
+        // IC-C5: white, manual and automatic crop are named distinctly in the buttons and in the step list.
+        Check(Find<Button>(panel, "AddTrimStep").Text == "+ Bílý ořez" && Find<Button>(panel, "AddCropStep").Text == "+ Ruční ořez" &&
+            Find<Button>(panel, "AddAutoCropStep").Text == "+ Automatický ořez", "Crop buttons are not named distinctly");
+        Check(list.Items[0]!.ToString()!.StartsWith("Bílý ořez · práh") && list.Items[2]!.ToString()!.StartsWith("Ruční ořez okrajů 12 / 0 / 0 / 4 px"),
+            $"Step list: {list.Items[0]} | {list.Items[2]}");
         Check(panel.Settings.Pipeline is { } pipeline && pipeline.Operations.Length == 3, "Steps are not sent as a pipeline");
         Find<ComboBox>(panel, "CropMode").SelectedIndex = (int)CropMode.Rectangle;
         Find<ComboBox>(panel, "CropUnit").SelectedIndex = 1;
@@ -85,6 +90,7 @@ internal static class IccPanelTests
         // Automatic crop: the colour only for the reference colour mode; the tolerance caption follows the mode.
         Click(panel, "AddAutoCropStep");
         Check(panel.Steps[panel.SelectedStepIndex] is AutoCropOperation && Shown(panel, "AutoCropMode") && !Shown(panel, "AutoCropColorPicker"));
+        Check(list.Items[panel.SelectedStepIndex]!.ToString()!.StartsWith("Automatický ořez"), "Automatic crop list text: " + list.Items[panel.SelectedStepIndex]);
         Find<ComboBox>(panel, "AutoCropMode").SelectedIndex = (int)AutoCropMode.ReferenceColor;
         Check(Shown(panel, "AutoCropColorPicker"));
         Find<ComboBox>(panel, "AutoCropColor").SelectedIndex = 1; // black

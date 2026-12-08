@@ -113,9 +113,11 @@ public enum AutoCropMode
 }
 
 /// <summary>
-/// Automatic crop of uniform borders (RH-006). A pixel is border when every RGBA channel differs from the reference by at
-/// most the tolerance; two fully transparent pixels are equal whatever their hidden colour. A transparent pixel therefore
-/// never counts as white. When everything is border the image stays unchanged with a warning.
+/// Automatic crop of uniform borders (RH-006). A visible pixel is border when every RGBA channel differs from a visible
+/// reference by at most the tolerance. The hidden RGB of fully transparent pixels never matters: against a transparent
+/// reference only alpha is compared (alpha up to the tolerance), and a fully transparent pixel never matches a visible
+/// reference, whatever the tolerance – a transparent pixel never counts as white. When everything is border the image
+/// stays unchanged with a warning.
 /// </summary>
 public sealed record AutoCropOperation : ImageEditOperation
 {
@@ -249,12 +251,21 @@ internal readonly struct WhiteBorder(byte threshold) : IBorderTest
     public bool IsBorder(byte r, byte g, byte b, byte a) => a == 0 || a == byte.MaxValue && r >= threshold && g >= threshold && b >= threshold;
 }
 
-/// <summary>Within the tolerance of a reference colour in every RGBA channel; fully transparent pixels are equal.</summary>
+/// <summary>
+/// Border of a reference colour. The RGB of a fully transparent pixel is hidden and never compared:
+/// a fully transparent reference matches pixels whose alpha is at most the tolerance (like <see cref="TransparentBorder"/>),
+/// a fully transparent pixel never matches a visible reference whatever the tolerance, and two visible colours match when
+/// every RGBA channel differs by at most the tolerance.
+/// </summary>
 internal readonly struct ColorBorder(RgbaColor reference, byte tolerance) : IBorderTest
 {
-    public bool IsBorder(byte r, byte g, byte b, byte a) => reference.A == 0 && a == 0 ||
-        Math.Abs(r - reference.R) <= tolerance && Math.Abs(g - reference.G) <= tolerance &&
-        Math.Abs(b - reference.B) <= tolerance && Math.Abs(a - reference.A) <= tolerance;
+    public bool IsBorder(byte r, byte g, byte b, byte a)
+    {
+        if (reference.A == 0) return a <= tolerance;
+        if (a == 0) return false;
+        return Math.Abs(r - reference.R) <= tolerance && Math.Abs(g - reference.G) <= tolerance &&
+            Math.Abs(b - reference.B) <= tolerance && Math.Abs(a - reference.A) <= tolerance;
+    }
 }
 
 internal readonly struct TransparentBorder(byte tolerance) : IBorderTest

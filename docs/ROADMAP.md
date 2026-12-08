@@ -125,7 +125,7 @@ Pipeline nesmí obejít bezpečné dekódování, limity, ochranu originálů a 
 | --- | --- | --- |
 | IC-A – Audit | Audit architektury a funkcí ([PRISM_AUDIT.md](PRISM_AUDIT.md)) | Hotovo 7. 12. 2026 |
 | IC-B – Stabilizace a pipeline | B1 stabilizace a výkon (F-01 až F-06); B2 orchestrace nezávislá na UI; B3 konfigurovatelná pipeline (RH-004) a profily v2 ([PRISM_IC_B.md](PRISM_IC_B.md)) | Uzavřeno 8. 12. 2026 po nezávislém review (včetně oprav B5); na větvi `feature/prism-modernization`, bez merge do `main` a bez vydání verzí |
-| IC-C – Geometrie a nastavení | RH-003, RH-005, RH-006, RH-028, RH-051 (filtry převzorkování ve společném enginu a v Prismu); oprava F-10; reorganizace rozšířených nastavení ([PRISM_IC_C.md](PRISM_IC_C.md)) | Dokončeno 8. 12. 2026, čeká na review; na větvi `feature/prism-modernization`, bez merge do `main` a bez vydání verzí |
+| IC-C – Geometrie a nastavení | RH-003, RH-005, RH-006, RH-028, RH-051 (filtry převzorkování ve společném enginu a v Prismu); oprava F-10; reorganizace rozšířených nastavení ([PRISM_IC_C.md](PRISM_IC_C.md)) | Dokončeno 8. 12. 2026, review IC-C5 zapracováno (P3-01 nepotvrzen, P3-02 opraven); na větvi `feature/prism-modernization`, bez merge do `main` a bez vydání verzí |
 | IC-D – Grafické operace a komprese | RH-026 s interní knihovnou grafických podkladů; RH-024 s nižší prioritou | Plán |
 | IC-E – Náhledy, názvy a správa souborů | RH-023, RH-025, RH-045, relevantní část RH-042, RH-070 a RH-073 až RH-076 (K-03 až K-07), aktualizace uživatelského návodu; návrh: grafický editor ořezu nad náhledem (viz níže) | Plán |
 | IC-F – Duplicity a kvalifikace | RH-027 včetně experimentální perceptuální podobnosti, závěrečná kvalifikace Prismu, výkon, dokumentace a příprava vydání | Plán |
@@ -302,6 +302,8 @@ Samostatná rozsáhlá vývojová kapitola s vysokou prioritou navazující na R
 | ADX-09 | Qualification: regrese, výkon, kompatibilita, přístupnost, dokumentace, příprava vydání | Kritická | ADX-00 až ADX-07 (ADX-08 jen pokud bude zařazeno) | Plán |
 
 Etapy se realizují postupně, každá se samostatným schválením, ověřením a stavem předání; rozsah testů určuje implementující agent podle AGENTS.md. **Kritéria dokončení ADX:** Domů bez prezentačního headeru; karty nerostou nekontrolovaně; uživatel nastaví velikost, styl a průhlednost artworku; čtyři layouty zachované; InfoCenter ukazuje skutečné informace bez zbytečné inicializace modulů; konzistentní vizuální systém Shellu; trvalé, zálohovatelné a přenositelné nastavení a profily vzhledu; efekty neomezují výkon ani přístupnost; funkce, moduly, data a záložky zachované; experimentální funkce s fallbackem; dokumentace připravená k samostatnému schválení vydání.
+
+**Technický dluh k prověření v ADX (evidováno při review IC-C5, 8. 12. 2026):** UI test `RadimHub.Tests --module-design` hlásí „UI: sidebar … Workspace header version is stale“. Test kontroluje hlavičku pracovní plochy Rozcestníku (Pathfinder) a Shellu; selhání se objevilo při kvalifikaci IC-C C3, jejíž diff mění jen modul Prism a jeho testy. Příčina (zastaralé očekávání testu, nebo skutečná chyba zobrazení verze) není prověřena. Pathfinder ani Shell se v Prismu neměnily; prověřit v ADX-00 při auditu Shellu a hlaviček.
 
 ## RH-071 – System Tray Integration
 

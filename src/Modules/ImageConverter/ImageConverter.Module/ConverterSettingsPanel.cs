@@ -52,7 +52,7 @@ internal sealed partial class ConverterSettingsPanel : Panel
     private readonly Button _moveDown = StepButton("MoveStepDown", "Dolů", "Posunout vybraný krok dolů (Alt+šipka dolů)");
     private readonly Button _removeStep = StepButton("RemoveStep", "Odebrat", "Odebrat vybraný krok (Delete)");
     private readonly Button _addResize = StepButton("AddResizeStep", "+ Rozměry", "Přidat změnu rozměrů za vybraný krok");
-    private readonly Button _addTrim = StepButton("AddTrimStep", "+ Ořez", "Přidat ořez bílých okrajů za vybraný krok");
+    private readonly Button _addTrim = StepButton("AddTrimStep", "+ Bílý ořez", "Přidat ořez bílých okrajů za vybraný krok");
     private readonly Button _resetSteps = StepButton("ResetPipeline", "Výchozí pořadí", "Obnovit výchozí pořadí: ořez bílých okrajů, potom změna rozměrů");
     private readonly FlowLayoutPanel _stepButtons = new() { Name = "PipelineButtons", AutoSize = true, WrapContents = true, MaximumSize = new(320, 0) };
     private readonly Label _stepProblems = new ConverterLabel { Name = "PipelineProblems", AutoSize = true, MaximumSize = new(320, 0), Visible = false };
@@ -364,7 +364,7 @@ internal sealed partial class ConverterSettingsPanel : Panel
 
     private static string StepText(ImageEditOperation step) => step switch
     {
-        WhiteBorderTrimOperation trim => $"Ořez bílých okrajů · práh {trim.Threshold}, okraj {trim.Padding} px",
+        WhiteBorderTrimOperation trim => $"Bílý ořez · práh {trim.Threshold}, okraj {trim.Padding} px",
         ResizeOperation resize => "Rozměry · " + GeometryText.Resize(resize, Czech),
         _ => GeometryText.Step(step, Czech) is { } text ? char.ToUpper(text[0], Czech) + text[1..] : "Neznámá úprava"
     };
