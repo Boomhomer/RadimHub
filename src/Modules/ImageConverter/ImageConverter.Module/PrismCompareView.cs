@@ -205,7 +205,11 @@ internal sealed class PrismCompareView : Control
         float fit = PaneView.FitScale(pane, width, height);
         float scale = _actual ? 1 : fit * (_relative ?? 1);
         var center = _relative is null && !_actual ? new PointF(width / 2f, height / 2f) : new PointF(_focus.X * width, _focus.Y * height);
-        return new(pane, width, height, Math.Min(scale, MaxScale), center);
+        scale = Math.Min(scale, MaxScale);
+        // The image starts on a whole device pixel: drawing (rounded rectangle) and the coordinates of an overlay agree.
+        var origin = new PaneView(pane, width, height, scale, center).ToScreen(new(0, 0));
+        center = new(center.X + (origin.X - MathF.Round(origin.X)) / scale, center.Y + (origin.Y - MathF.Round(origin.Y)) / scale);
+        return new(pane, width, height, scale, center);
     }
 
     private RectangleF DividerBounds(PaneView view)

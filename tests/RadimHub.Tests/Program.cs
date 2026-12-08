@@ -120,6 +120,7 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             int iceShots = Array.IndexOf(args, "--screenshots");
             IcePreviewUiTests.Register(Run, iceShots >= 0 ? args[iceShots + 1] : null);
+            IceCropUiTests.Register(Run, iceShots >= 0 ? args[iceShots + 1] : null);
         }
         else if (args.Contains("--prism-icd"))
         {

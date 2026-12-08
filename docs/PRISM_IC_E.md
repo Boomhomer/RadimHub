@@ -257,6 +257,27 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
 - Zdroj výsledku: použité nastavení (dávky), rozpracované nastavení otevřeného panelu (bez použití) nebo publikovaný
   soubor poslední konverze. Text pod náhledem odlišuje přesné, odhadované a jen předpokládané hodnoty.
 
+### 3.1a Grafický editor ořezu (E2)
+
+- Integrovaný do výsledkového náhledu (žádný samostatný dialog): tlačítko „Upravit výřez v náhledu“ u vybraného
+  ručního ořezu (okraje nebo obdélník) přepne náhled na **vstup kroku** (`ImagePreviewKind.StepInput`, předchozí
+  zapnuté kroky skutečným enginem, následující kroky ne) a nad něj položí `PrismCropOverlay`.
+- Editor mění stejný `CropOperation` konceptu podle stabilního ID (`ConverterSettingsPanel.SetDraftCrop`) jako
+  numerický editor; obě strany se navzájem sledují. Použít/Zrušit panelu rozhodují i o ořezu, Zrušit ho vrací.
+- Geometrie patří enginu: `CropGeometry.Area` (oblast, kterou konverze skutečně vyřízne, s validací a zaokrouhlením
+  IC-C) a `CropGeometry.FromArea` (hodnoty téhož režimu a jednotky, které vyříznou přesně danou oblast; procenta
+  s nejmenším počtem desetinných míst 2–6, který pixely reprodukuje). Do 10 000 px stačí vždy 2 desetinná místa;
+  numerický editor zobrazuje 2 místa, přesnější hodnotu ale zachová, dokud se pole nepřepíše ručně.
+- Souřadnice editoru jsou vždy skutečné pixely vstupu kroku nezávisle na zoomu, posunu, DPI, letterboxingu a
+  zmenšeném zobrazení; obraz začíná na celém pixelu zařízení, takže vykreslení a souřadnice se shodují.
+- Poměr stran: volný, zamknout současný, předvolby a vlastní; Shift při tažení zamkne současný tvar. Poměrový ořez
+  (kotva) nemá volnou oblast – editor ho jen zobrazí.
+- Klíč náhledu vstupu kroku obsahuje jen kroky před ním, takže úprava ořezu vstup znovu nepočítá.
+- Absolutní pixely: panel i informace pod náhledem upozorňují, že platí pro všechny obrázky stejně, a nabízejí
+  procenta; u menšího obrázku editor oblast nevymýšlí a ukáže důvod (výřez přesahuje). Parametry po položkách nevznikají.
+- Prostor: editor rozbalí náhled na celou výšku pracovní plochy; na úzké ploše (panel by ji celou zakryl) se panel
+  během úpravy dočasně skryje a „Hotovo“ (nebo Esc v náhledu) ho vrátí; koncept zůstává otevřený.
+
 ### 3.2 Šablony názvů (E3)
 
 - FileNaming dostane obecný `FileNameTemplate` (parsování, validace, expanze) se stejnou syntaxí složených závorek
@@ -312,10 +333,16 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
   - Rozložení: otevřený panel rozšířených nastavení stojí vedle pracovní plochy (dříve ji překrýval) a úzké rozložení
     dává náhledu nejméně 150 px výšky.
   - Odstraněn nepoužívaný ovládací prvek `ConverterPreview` (`ConverterArtwork.cs`), nahrazený `PrismCompareView`.
+- E2 (grafický editor ručního ořezu, kap. 3.1a):
+  - Engine: `CropGeometry` (`Area`, `FromArea`) a `ImageCropArea`.
+  - Prism: `PrismCropOverlay` (nový výřez, posun, 8 úchytů, ztmavení ořezané části, třetiny, rozměry, klávesnice,
+    poměr stran), `ConverterWorkspace.Crop.cs` (lišta: poměr, vlastní poměr, px/%, Celý obrázek, Vrátit, Hotovo),
+    panel: tlačítko „Upravit výřez v náhledu“, upozornění na absolutní pixely, `DraftCrop`/`SetDraftCrop`.
+  - `PrismCompareView` zarovnává počátek obrazu na celý pixel zařízení (shoda vykreslení a souřadnic).
 
 ### 5.2 Rozpracováno a zbývá
 
-- E2 až E8.
+- E3 až E8.
 
 ### 5.3 Testy (E1, nově naměřeno)
 
@@ -336,13 +363,34 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
 - Při ladění se jednou omylem spustila výchozí sada `RadimHub.Tests` (`--no-build` po neúspěšném buildu): 36
   úspěšných, 3 známá nesouvisející selhání C3; vytvořila ignorovaný report `TestResults` v kořeni repozitáře.
 
+### 5.3a Testy (E2, nově naměřeno)
+
+- `RadimHub.ImageBatch.Tests --ice-crop` 3/3: 2 520 oblastí (rozměry 1 × 1 až 16 384 × 16 384, liché a velmi malé)
+  v okrajích i obdélníku, v px i % se zpět vyříznou přesně (nejvýše 3 desetinná místa, do 10 000 px nejvýše 2);
+  poměrový ořez, oblasti mimo vstup a neplatné kroky; skutečná konverze s uloženým ořezem vyřízne pixelově shodnou
+  oblast vstupu kroku (po zmenšení na 61 %, lichý rozměr).
+- `RadimHub.Tests --prism-ice` 10/10 (E1 5 + E2 5): vstup kroku, nový výřez, posun, roh, hrana za okraj, předvolba
+  a zámek poměru, převod jednotek, numerický editor oběma směry, Vrátit, Hotovo; zoom 4× a klávesnice; menší obrázek
+  s absolutními pixely; Zrušit a Použít (výsledek má rozměr výřezu); zmenšené zobrazení 1000 × 500 přes bitmapu
+  100 × 50, vstup 3 × 5, limit zoomu, zámek poměru na rohu a hraně, jen pro čtení; dva kroky ořezu podle ID,
+  přesná procenta po úpravě jiného pole, poměrový ořez, odebrání kroku; snímky Light/Dark, panel a nejmenší okno.
+- Regrese (změna panelu, rozložení a transformace náhledu): `--prism-icc --ui` 14/14 (se snímky 15/15),
+  `--prism-icd --ui` 28/28, `--image-redesign` 18/18, `--image-workspace` 28/28, `--preview-panel` 1/1.
+- Vizuální kontrola `artifacts/ice/shots/e2` a `e2-icc`: editor v Light/Dark, panel s tlačítkem a upozorněním,
+  nejmenší okno (panel během úpravy skrytý, editor použitelný); poměrový ořez bez tlačítka.
+- Při ladění se podruhé omylem spustila výchozí sada `RadimHub.ImageBatch.Tests` po neúspěšném buildu (36/39, stejná
+  3 známá selhání C3); spouštění testů je od té doby podmíněné úspěšným buildem.
+
 ### 5.4 Známá omezení
 
 - Obrázky nad 4 Mpx se pro zobrazení zmenšují; 1:1 u nich není pixelově přesné (náhled to uvádí).
 - Vícestránkové zdroje: náhled ukazuje první stránku.
 - Náhled 24 Mpx trvá jednotky sekund (běží na pozadí, UI zůstává plynulé).
+- Editor ořezu: pod měřítkem 1:1 pokrývá bod obrazovky více pixelů obrazu, přesné pixely se zadají zoomem,
+  klávesnicí nebo numericky. Poměrový ořez (kotva) se graficky needituje, jen zobrazí. Individuální ořez po
+  položkách není v rozsahu.
 
 ### 5.5 Doporučený další krok
 
-- E2 – grafický editor ručního ořezu nad vstupem kroku (`ImagePreviewKind.StepInput`, `ICompareOverlay`).
+- E3 – šablony názvů ve FileNaming, napojení na plánování dávky a profil; samostatné přejmenování.
 - Na jiném počítači stačí běžné sestavení; `artifacts/` Git nepřenáší.

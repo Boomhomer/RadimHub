@@ -277,8 +277,11 @@ internal sealed partial class ConverterWorkspace
         float scale = LayoutScale;
         int width = _surface.ClientSize.Width;
         bool narrow = width < 760 * scale;
-        _work.Visible = !_advancedOpen || !narrow;
+        // IC-E2: the graphic crop editor needs the preview; a narrow surface hides the panel while it runs (Done returns it).
+        bool cropOnly = narrow && _advancedOpen && _cropStep is not null;
+        _work.Visible = !_advancedOpen || !narrow || cropOnly;
         if (!_advancedOpen) return;
+        _advancedHost.Visible = !cropOnly;
         _advancedHost.Dock = narrow ? DockStyle.Fill : DockStyle.Right;
         if (!narrow) _advancedHost.Width = (int)Math.Clamp(width * .48, 420 * scale, 560 * scale);
         _advancedTitle.Height = (int)(34 * scale); _advancedState.Height = (int)(40 * scale);
@@ -287,6 +290,8 @@ internal sealed partial class ConverterWorkspace
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        // IC-E2: Escape in the crop editor ends the graphic editing; the draft keeps its values.
+        if (keyData == Keys.Escape && _cropStep is not null && _preview.Focused) { EndCropEdit(); return true; }
         if (_advancedOpen && _advancedHost.ContainsFocus)
         {
             if (keyData == Keys.Escape && CloseAdvanced(false)) return true;

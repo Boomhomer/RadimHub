@@ -46,7 +46,8 @@ internal sealed partial class ConverterWorkspace
     internal string PreviewInfoText => _details.Text;
     internal string? ResultPathForTest => _resultShown?.Path;
 
-    private sealed record ResultKey(string Path, PreviewResultSource Source, ImageBatchSettings? Settings, bool Exact, string? Output);
+    // Step: the input of this crop step is rendered instead of the result (IC-E2); its settings hold only the steps before it.
+    private sealed record ResultKey(string Path, PreviewResultSource Source, ImageBatchSettings? Settings, bool Exact, string? Output, Guid Step = default);
 
     private sealed class ResultContent(ResultKey key, CompareLayer? layer, ImageRenderedPreview? preview, string? problem) : IDisposable
     {
@@ -89,7 +90,8 @@ internal sealed partial class ConverterWorkspace
         _expandPreview.Click += (_, _) => ExpandPreview(!_previewExpanded);
         _preview.ViewChanged += (_, _) => UpdateZoomText();
         _settings.SettingsChanged += (_, _) => SettingsAffectPreview();
-        _settings.DraftChanged += (_, _) => SettingsAffectPreview();
+        _settings.DraftChanged += (_, _) => { SettingsAffectPreview(); SyncCropFromDraft(); };
+        InitializeCrop();
         UpdatePreviewBar();
     }
 
@@ -111,6 +113,7 @@ internal sealed partial class ConverterWorkspace
     /// <summary>Opening the panel shows the draft, closing it the applied settings (the draft no longer exists).</summary>
     private void SyncResultSource()
     {
+        if (!_advancedOpen) EndCropEdit();
         int wanted = _advancedOpen ? (int)PreviewResultSource.Draft : _resultSource.SelectedIndex == (int)PreviewResultSource.Draft ? 0 : _resultSource.SelectedIndex;
         if (_resultSource.SelectedIndex != wanted)
         {
@@ -144,6 +147,8 @@ internal sealed partial class ConverterWorkspace
 
     private ResultKey? CurrentResultKey(ImageSourceItem item)
     {
+        if (_cropStep is { } step)
+            return CropInputSettings(step) is { } input ? new(item.Path, PreviewResultSource.Draft, input, false, null, step) : null;
         var source = WantedSource(item);
         return source switch
         {
@@ -178,7 +183,7 @@ internal sealed partial class ConverterWorkspace
     {
         _resultShown = content.Key; _resultShownSource = content.Key.Source;
         _resultInfo = content.Preview; _resultProblem = content.Problem;
-        _preview.ResultLabel = content.Key.Source switch
+        _preview.ResultLabel = content.Key.Step != default ? "Vstup kroku ořezu" : content.Key.Source switch
         {
             PreviewResultSource.Published => "Publikovaný soubor",
             PreviewResultSource.Draft => "Výsledek · rozpracované",
@@ -186,13 +191,14 @@ internal sealed partial class ConverterWorkspace
         } + (content.Preview is { Estimated: true } ? " · odhad" : "");
         _preview.ResultMessage = content.Problem;
         _preview.SetResult(content.TakeLayer());
+        if (content.Key.Step != default) CropInputShown(content.Preview);
     }
 
     private void StartResult()
     {
         var item = PreviewItem;
         if (item is null || item.Error is not null || !ResultNeeded) { ClearResult(item is null ? null : "Náhled výsledku není pro tuto položku dostupný."); return; }
-        var key = CurrentResultKey(item)!;
+        if (CurrentResultKey(item) is not { } key) { ClearResult("Upravovaný krok ořezu v nastavení úprav neexistuje."); return; }
         if (key == _resultShown && _resultJob is null) { UpdatePreviewInfo(); return; }
         if (key == _resultRunning) return;
         _resultGeneration++;
@@ -204,9 +210,9 @@ internal sealed partial class ConverterWorkspace
             _resultShown = key;
             return;
         }
-        _preview.ResultLabel = (key.Source == PreviewResultSource.Draft ? "Výsledek · rozpracované" : key.Source == PreviewResultSource.Published ? "Publikovaný soubor" : "Výsledek")
-            + " · přepočítává se…";
-        _preview.ResultMessage = "Vytvářím náhled výsledku skutečnou konverzí…";
+        _preview.ResultLabel = (key.Step != default ? "Vstup kroku ořezu" : key.Source == PreviewResultSource.Draft ? "Výsledek · rozpracované"
+            : key.Source == PreviewResultSource.Published ? "Publikovaný soubor" : "Výsledek") + " · přepočítává se…";
+        _preview.ResultMessage = key.Step != default ? "Vytvářím vstup kroku ořezu předchozími kroky…" : "Vytvářím náhled výsledku skutečnou konverzí…";
         _preview.Invalidate();
         _resultJobGeneration = _resultGeneration; _resultRunning = key;
         var renderer = _renderer; var conversions = _conversions; var gate = ResultGateForTest;
@@ -227,6 +233,7 @@ internal sealed partial class ConverterWorkspace
     {
         _resultInfo = null; _resultProblem = problem; _resultShown = null;
         _preview.ResultMessage = problem; _preview.SetResult(null);
+        if (_cropStep is not null) _preview.Overlay = null;
         UpdatePreviewInfo(); UpdatePreviewBar();
     }
 
@@ -242,7 +249,14 @@ internal sealed partial class ConverterWorkspace
             // Graphic steps read their assets from the library as a batch does: integrity, the decoded budget, a snapshot.
             try { resolved = await conversions.ResolveAssetsAsync(key.Settings!, token).ConfigureAwait(false); }
             catch (InvalidOperationException missing) { return new(key, null, null, "Chybí grafický podklad – " + missing.Message); }
-            preview = await renderer.RenderAsync(key.Path, new(ImagePreviewKind.Result)
+            if (key.Step != default)
+            {
+                // The renderer cuts the pipeline before the step; the step itself never decides its own input.
+                var before = resolved.Pipeline ?? new ImageEditPipeline([]);
+                var pipeline = new ImageEditPipeline([.. before.Operations, new CropOperation(key.Step)]).WithAssets(before.Assets);
+                preview = await renderer.RenderAsync(key.Path, new(ImagePreviewKind.StepInput) { Pipeline = pipeline, StepId = key.Step }, token).ConfigureAwait(false);
+            }
+            else preview = await renderer.RenderAsync(key.Path, new(ImagePreviewKind.Result)
             {
                 Conversion = resolved.Conversion, Pipeline = resolved.Pipeline, TargetSize = resolved.TargetSize, ExactTargetSize = key.Exact
             }, token).ConfigureAwait(false);
@@ -291,9 +305,11 @@ internal sealed partial class ConverterWorkspace
     private void UpdatePreviewBar()
     {
         var item = PreviewItem;
-        bool result = _preview.Mode != CompareMode.Original;
-        _resultSource.Visible = result;
-        _exactResult.Visible = result && _resultInfo is { Estimated: true };
+        bool result = _preview.Mode != CompareMode.Original, cropping = _cropStep is not null;
+        _cropBar.Visible = cropping;
+        _viewMode.Visible = !cropping; _viewMode.Enabled = !_stopping;
+        _resultSource.Visible = result && !cropping;
+        _exactResult.Visible = result && !cropping && _resultInfo is { Estimated: true };
         _exactResult.Enabled = !_stopping && _resultJob is null;
         UpdateZoomText();
     }
@@ -310,7 +326,14 @@ internal sealed partial class ConverterWorkspace
                 (image.FrameCount > 1 ? $" · {image.FrameCount} stránek (náhled první)" : "")
             : "Originál · " + (item.Error is { } error ? Describe(error) : "údaje nejsou dostupné");
         lines.Add(original);
-        if (_preview.Mode != CompareMode.Original)
+        if (_cropStep is not null)
+        {
+            bool current = _resultShown is { } shown && shown == CurrentResultKey(item) && _resultJob is null;
+            if (_resultProblem is { } problem && current) lines.Add("Vstup kroku ořezu · " + problem);
+            else if (!current) lines.Add("Vstup kroku ořezu · počítá se");
+            CropInfo(lines);
+        }
+        else if (_preview.Mode != CompareMode.Original)
         {
             var source = WantedSource(item);
             string what = source switch

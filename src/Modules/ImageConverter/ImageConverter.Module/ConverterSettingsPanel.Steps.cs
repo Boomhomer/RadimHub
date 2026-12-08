@@ -30,6 +30,9 @@ internal sealed partial class ConverterSettingsPanel
     private readonly NumericUpDown _cropRatioWidth = Decimal("CropRatioWidth", 0.01m, 10_000, 1);
     private readonly NumericUpDown _cropRatioHeight = Decimal("CropRatioHeight", 0.01m, 10_000, 1);
     private readonly AnchorPicker _cropAnchor = new("CropRatioAnchor");
+    // IC-E2: the graphic editor of the same step in the preview, and what absolute values mean for a whole batch.
+    private readonly Button _editCrop = StepButton("EditCropInPreview", "Upravit výřez v náhledu", "Upravit výřez myší v náhledu nad vstupem tohoto kroku");
+    private readonly Label _cropHint = new ConverterLabel { Name = "CropUnitHint", AutoSize = true, MaximumSize = new(320, 0) };
 
     // ---- automatic crop (RH-006) ----
     private readonly ComboBox _autoMode = Choice("AutoCropMode", "Jednobarevné okraje (barva rohu)", "Okraje zadané barvy", "Průhledné okraje");
@@ -93,6 +96,7 @@ internal sealed partial class ConverterSettingsPanel
     {
         Add(_stepEnabled);
         Field("Způsob ořezu", _cropMode); Field("Jednotky", _cropUnit);
+        Add(_editCrop); Add(_cropHint);
         Field("Vlevo", _cropA); Field("Nahoře", _cropB); Field("Vpravo", _cropC); Field("Dole", _cropD);
         Field("Poměr stran – předvolba", _cropRatioPreset); Field("Poměr – šířka", _cropRatioWidth); Field("Poměr – výška", _cropRatioHeight);
         Field("Umístění výřezu", _cropAnchor);
@@ -134,6 +138,7 @@ internal sealed partial class ConverterSettingsPanel
         foreach (var picker in new[] { _autoColor, _canvasFill, _borderFill }) picker.ColorChanged += (_, _) => EditGeometry();
         _jpegBackground.ColorChanged += (_, _) => UpdateSettings();
         _addCrop.Click += (_, _) => AddStep(new CropOperation(Guid.NewGuid()));
+        _editCrop.Click += (_, _) => { if (SelectedStep is CropOperation { Mode: not CropMode.AspectRatio } crop) CropEditRequested?.Invoke(this, crop.Id); };
         _addAutoCrop.Click += (_, _) => AddStep(new AutoCropOperation(Guid.NewGuid()));
         _addCanvas.Click += (_, _) => AddStep(new CanvasOperation(Guid.NewGuid()) { Mode = CanvasMode.AspectRatio, Ratio = new(1, 1), Fill = RgbaColor.White });
         _addBorder.Click += (_, _) => AddStep(new BorderOperation(Guid.NewGuid()) { Edges = new(10, 10, 10, 10) });
@@ -166,6 +171,11 @@ internal sealed partial class ConverterSettingsPanel
         show(_cropMode, crop); show(_cropUnit, crop && !ratioCrop);
         foreach (var control in new[] { _cropA, _cropB, _cropC, _cropD }) show(control, crop && !ratioCrop);
         foreach (var control in new Control[] { _cropRatioPreset, _cropRatioWidth, _cropRatioHeight, _cropAnchor }) show(control, ratioCrop);
+        show(_editCrop, crop && !ratioCrop);
+        _cropHint.Visible = crop && !ratioCrop;
+        _cropHint.Text = _cropUnit.SelectedIndex == 1
+            ? "Procenta se přepočítají podle rozměrů každého obrázku a zaokrouhlí na celé pixely."
+            : "Pixely platí pro všechny obrázky dávky stejně. U obrázku jiných rozměrů může výřez přesahovat a konverze ho odmítne; pro obrázky různých rozměrů zvolte procenta.";
         string unit = _cropUnit.SelectedIndex == 1 ? " (%)" : " (px)";
         string[] names = cropMode == CropMode.Rectangle ? ["X – od levého okraje", "Y – od horního okraje", "Šířka výřezu", "Výška výřezu"] : ["Vlevo", "Nahoře", "Vpravo", "Dole"];
         foreach (var (control, name) in new[] { _cropA, _cropB, _cropC, _cropD }.Zip(names)) _captions[control].Text = "Ořez – " + name + unit;
@@ -293,6 +303,31 @@ internal sealed partial class ConverterSettingsPanel
             case OverlayOperation o: return ReadOverlay(o);
             default: return step;
         }
+    }
+
+    /// <summary>The graphic editor asks to edit the manual crop of this ID (IC-E2).</summary>
+    internal event EventHandler<Guid>? CropEditRequested;
+
+    /// <summary>The manual crop of the draft with this stable ID, or null when it no longer exists.</summary>
+    internal CropOperation? DraftCrop(Guid id) => _steps.OfType<CropOperation>().FirstOrDefault(step => step.Id == id);
+
+    /// <summary>
+    /// Replaces the manual crop of the same ID in the draft (IC-E2): the numeric editor shows the new values and the draft
+    /// changes exactly as with a numeric edit. Only while the panel edits a draft; false when the step no longer exists.
+    /// </summary>
+    internal bool SetDraftCrop(CropOperation crop)
+    {
+        int index = _steps.FindIndex(step => step.Id == crop.Id);
+        if (!_ready || _before is null || index < 0 || _steps[index] is not CropOperation) return false;
+        _steps[index] = crop;
+        if (index == _selectedStep)
+        {
+            _ready = false;
+            try { LoadGeometry(crop); } finally { _ready = true; }
+        }
+        RefreshSteps();
+        UpdateSettings();
+        return true;
     }
 
     private void EditGeometry()
