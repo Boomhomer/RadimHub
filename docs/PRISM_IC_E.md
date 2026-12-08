@@ -338,6 +338,40 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
 - Náhled přejmenování (RH-042 pro přejmenování) je plán dialogu E3, přepočítávaný při změně pravidla a ověřovaný před
   provedením.
 
+### 3.3b Import z URL a tovární předvolby (E5)
+
+- Stahování provádí výhradně existující `ImageDownloadEngine` (RadimHub.ImageDownloading) beze změny: jeho síťová
+  politika (jen https, http jen s povolením, žádné privátní ani místní adresy), přesměrování, limity velikosti, rozměrů
+  a počtu, souběh, kontrola formátu, bezpečné dekódování a deduplikace. Prism jen sestaví požadavky
+  (`PrismUrlImport`), nic nestahuje sám, neprohledává stránky a nic staženého nespouští. Jediná změna knihovny je
+  `InternalsVisibleTo` pro testy Prismu (testovací transport místo sítě).
+- Nastavení enginu pro Prism: originál beze změny (`PreserveOriginal`), název `{Custom:Name}` bez číslování, kolize
+  názvů `Unique` (číslování), všechny adresy jedné skupiny s `GalleryDuplicatePolicy.SkipIdentical`: stejný obsah
+  z více adres se uloží a přidá jednou, opakovaná adresa se stáhne jednou.
+- Spravované úložiště: `downloads\<yyyyMMdd-HHmmss>-<id>\` v datové složce Prismu, jedna nová podsložka pro každé
+  stažení, takže stejné názvy z různých stahování nikdy nekolidují. Podsložka, která zůstane prázdná, se hned odstraní;
+  jinak Prism ve spravovaném úložišti nic nemaže (úklid podle pracovního seznamu je E6). Úložiště není součástí
+  standardní zálohy (`ImageConverterTransfer` zálohuje jen workspace, profily a podklady).
+- Kategorie souborů: externí soubor uživatele (`Origin` null), stažený spravovaný zdroj (cesta v `downloads\`, původ
+  v `_origins`), dočasný soubor enginu (staging, uklízí engine) a publikovaný výsledek konverze. Dávka odmítne ukládat
+  výsledky vedle stažených zdrojů i do spravovaného úložiště, aby výsledky uživatele nikdy nepatřily úklidu úložiště.
+- Názvy: poslední segment cesty adresy bez dotazu a přípony, dekódovaný a očištěný od nepovolených znaků, nejvýše 80
+  znaků; bez použitelného názvu `obrazek-N` (N = řádek). Přípona odpovídá skutečnému formátu podle obsahu.
+  Rezervované názvy Windows řeší `ImageNamePlanner`.
+- Adresy se zobrazují a uchovávají jen ve tvaru schéma, server, port a cesta; uživatelské jméno, heslo, dotaz
+  a fragment (typicky přístupové klíče) se nezobrazují, neukládají ani nezálohují; dotaz naznačí „?…“. Diagnostika
+  enginu obsahuje jen kódy a autoritu.
+- Stažení běží jako sledovaná úloha (`WorkspaceJobs.Start`, panel úloh) s průběhem a zrušením; zavření dialogu během
+  stahování ho zruší a počká na skutečné dokončení. Úspěšné soubory se přidají běžným importem (stejná inspekce
+  a deduplikace jako u souborů). Formát, který engine přijme, ale Prism nepřevádí (SVG, ICO, HEIF), se hlásí jako
+  selhání a do seznamu se nepřidá.
+- Předvolby: `ImageConversionPresets.ProductPhoto` a `EnergyLabel` beze změny parametrů (popis se čte z definice).
+  Jsou pevné v kódu, nelze je upravit ani odstranit a nevytvářejí profil ani kopii při startu. Použití nahradí jen
+  konverzi pracovního nastavení (formát, kvalita, ořez bílých okrajů, rozměry; kroky úprav se vrátí do výchozího
+  pořadí, cílová velikost se vypne); výstup, šablona názvu a kolize zůstávají. Nastavení mimo profil nebo neuložené
+  změny profilu nahradí až po potvrzení. S připojeným profilem vzniknou neuložené změny, které uživatel uloží, uloží
+  jako nový profil, nebo zahodí; stav profilu ukazuje, že nastavení odpovídá tovární předvolbě.
+
 ### 3.4 Pracovní seznam (E6)
 
 - Samostatný dokument `worklist.json` v datové složce Prismu (Storage `DocumentFile`, verze formátu, revize, blokace
@@ -393,11 +427,18 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
 - E4 (RH-042 náhled plánovaných změn, kap. 3.3a): `ImageBatchPreview.cs`, `ImageBatchEngine.PreviewAsync`, režim
   bez rezervací v `OutputPlanning.cs`; Prism `PrismConversionService.PreviewAsync`, `ConverterWorkspace.Plan.cs`
   (nabídka Další → Zkontrolovat plán dávky…), `PrismPlanDialog`; společná příprava dávky `PrepareBatch`/`ComposeBatch`.
+- E5 (RH-070 import z URL, RH-073 předvolby, kap. 3.3b): `PrismUrlImport` (rozbor adres, zobrazitelná adresa, název,
+  nastavení enginu, stažení do `downloads\`), `PrismUrlDialog`, `ConverterWorkspace.Urls.cs` (Přidat → Stáhnout
+  z adres URL…, původ staženého zdroje v detailu, ochrana spravovaného úložiště v `PrepareBatch`),
+  `ConverterWorkspace.Presets.cs` (šipka u Uložit do profilu → Použít předvolbu …); reference modulu na
+  ImageDownloading.
 
 ### 5.2 Rozpracováno a zbývá
 
-- E5 až E8.
-- RH-045, RH-025 a RH-042 jsou implementované a ověřené testy; uzavření požadavků v auditu proběhne v E8.
+- E6 až E8.
+- RH-045, RH-025, RH-042, RH-070 a RH-073 jsou implementované a ověřené testy; uzavření požadavků v auditu proběhne
+  v E8. Životní cyklus stažených zdrojů (úklid nepoužívaných) dokončí E6 spolu s pracovním seznamem; do té doby
+  stažené soubory ve spravovaném úložišti zůstávají a původ adresy platí jen do zavření Prismu.
 
 ### 5.3 Testy (E1, nově naměřeno)
 
@@ -481,6 +522,25 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
   sloupce rozložení vytlačila tlačítka z nejmenšího dialogu, nezalamované popisky, zastaralý vodorovný posuvník
   seznamu (stejná pojistka doplněna do dialogu přejmenování), plánovaný výstup zobrazuje název (celá cesta v popisku).
 
+### 5.3d Testy (E5, nově naměřeno)
+
+- `RadimHub.Tests --prism-ice` 20/20 (E5 4 bez snímků, se snímky 5): rozbor adres (prázdné řádky, opakování, limit
+  200), zobrazená adresa bez jména, hesla, dotazu a fragmentu, bezpečné názvy (dekódování, nepovolené znaky, bez
+  názvu, tečky, délka); stažení přes testovací transport enginu: soubor podle názvu z adresy, přípona podle skutečného
+  formátu, stránka HTML odmítnuta bez stahování odkazů, 404, http odmítnuto bez požadavku, stejný obsah z jiné adresy
+  přidán jednou, soubory v nové podsložce `downloads\`, import do seznamu, původ adresy, žádná citlivá část v JSON
+  souborech Prismu, zdroje beze změny; zrušení (sledovaná úloha, seznam beze změny), odmítnutí výstupu vedle staženého
+  zdroje a do úložiště, dávka do jiné složky; předvolby (dotaz u neuložených změn a jeho odmítnutí, parametry
+  ProductPhoto a EnergyLabel, výstup zachován, žádný profil nevznikne, zahození, čistý profil bez dotazu, uložení jako
+  nový profil, upravená předvolba už není předvolbou).
+- Regrese (pracovní plocha, příprava dávky, ovládání profilů, detail položky): `--image-workspace` 28/28,
+  `--settings-imageconverter` 34/34, `--image-batch-ui` 25/25, `--prism-icd --ui` 28/28, `--prism-icc --ui` 14/14,
+  `--image-batch-retry` 5/5, `--prism-conversion` 4/4; celé řešení bez chyb a upozornění. Testy ImageDownloading se
+  nespouštěly: knihovna se nezměnila kromě `InternalsVisibleTo`.
+- Vizuální kontrola `artifacts/ice/shots/e5` (dialog Light, Dark, nejmenší; použitá předvolba v pracovní ploše).
+  Opraveno při kontrole: oříznutý stav profilu (název předvolby přesunut do popisku), dlouhá cesta úložiště v poznámce
+  (přesunuta do popisku), stísněný seznam výsledků v nejmenším dialogu (sdílená výška zadání a výsledků).
+
 ### 5.4 Známá omezení
 
 - Obrázky nad 4 Mpx se pro zobrazení zmenšují; 1:1 u nich není pixelově přesné (náhled to uvádí).
@@ -496,8 +556,11 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
 - Náhled plánu: velikost výsledného souboru a rozměry po ořezu podle obsahu určí až konverze; u vícestránkových zdrojů
   uvádí počet stránek, názvy jednotlivých stránek neplánuje. Náhled přečte a dekóduje hlavičky všech zdrojů (u velkých
   dávek trvá úměrně inspekci před dávkou).
+- Import z URL: najednou nejvýše 200 adres; zobrazená adresa skrývá dotaz, ale citlivé části v samotné cestě adresy
+  rozpoznat nelze. Opakované stažení téže adresy v jiném stažení vytvoří nový soubor (deduplikace enginu platí v rámci
+  jednoho stažení). Předvolby jsou dostupné ze šipky profilu; s nedostupnou knihovnou profilů se nabídka nezobrazí.
 
 ### 5.5 Doporučený další krok
 
-- E5 – import z URL přes ImageDownloading a vestavěné předvolby (RH-070, RH-073).
+- E6 – trvalý pracovní seznam a výsledky (RH-074) včetně uchování a úklidu stažených zdrojů.
 - Na jiném počítači stačí běžné sestavení; `artifacts/` Git nepřenáší.

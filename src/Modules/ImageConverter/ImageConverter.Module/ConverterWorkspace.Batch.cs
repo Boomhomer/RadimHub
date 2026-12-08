@@ -91,6 +91,7 @@ internal sealed partial class ConverterWorkspace
         if (Validate(settings) is { } invalid) { SetStatus(Describe(invalid)); return null; }
         if (settings.UsesOutputDirectory && !ValidOutputDirectory(settings.OutputDirectory))
         { SetStatus("Nejprve vyberte výstupní složku s úplnou cestou."); return null; }
+        if (ManagedOutput(settings, sources) is { } managed) { SetStatus(managed); return null; }
         return (settings, sources);
     }
 
@@ -309,7 +310,7 @@ internal sealed partial class ConverterWorkspace
     }
     private string FullDetails(ImageSourceItem item)
     {
-        string text = item.Path + "\r\n\r\n" + Details(item);
+        string text = item.Path + (Origin(item.Path) is { } origin ? "\r\nStaženo z: " + origin : "") + "\r\n\r\n" + Details(item);
         if (_outcomes.TryGetValue(item.Path, out var row)) text += "\r\n\r\n" + StateText(item) + "\r\nPožadovaný cíl: " + row.Result.RequestedOutputPath +
             "\r\nSkutečný výstup: " + (row.Result.PageOutputs.Length > 0 ? string.Join("\r\n", row.Result.PageOutputs) : row.Result.Image?.OutputPath ?? "nepublikován / nepotvrzen") +
             (row.Result.SkippedPages == 0 ? "" : $"\r\nPřeskočené stránky: {row.Result.SkippedPages}") +

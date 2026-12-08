@@ -85,6 +85,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         _batches = batches;
         _batches.ActivityChanged += BatchActivity;
         _conversions = new(batches, services);
+        _dataDirectory = services.DataDirectory;
         // IC-D: graphics of the live draft, including unsaved changes, block removing their assets from the library.
         _draftAssets = services.AssetUsage.RegisterDraft(() => Overlays(Settings).Concat(_advancedOpen ? Overlays(_settings.Settings) : []));
         _jobs = new(context.Tasks, context.Lifetime);
@@ -126,6 +127,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         };
         _settings.SettingsChanged += (_, _) => { UpdateSummary(); UpdateActions(); UpdateOutputLocation(); };
         InitializeBatchActions();
+        InitializeUrls();
         InitializeProfiles(load);
         // The stored association counts as saved; a detached or newly attached profile is written by the next save.
         _savedState = _savedState with { ProfileId = load.Kind is ConverterLoadKind.Current or ConverterLoadKind.Migrated ? load.State.ProfileId : null };
@@ -326,7 +328,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         if (item is null) { _preview.Message = "Vyberte obrázek v seznamu"; _details.Text = "NÁHLED ZDROJE\n\nVyberte položku. Náhled zachovává poměr stran a orientaci EXIF."; }
         else
         {
-            _details.Text = Path.GetFileName(item.Path) + "\n\n" + item.Path + "\n\n" + Details(item);
+            _details.Text = Path.GetFileName(item.Path) + "\n\n" + item.Path + (Origin(item.Path) is { } origin ? "\nStaženo z: " + origin : "") + "\n\n" + Details(item);
             if (item.Error is not null) _preview.Message = Describe(item.Error);
             else { _preview.Message = "Načítám náhled…"; _pendingPreview = path; }
         }
@@ -403,7 +405,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     private void UpdateActions()
     {
         Kick();
-        _addFiles.Enabled = _addFolder.Enabled = _recursive.Enabled = CanEdit;
+        _addFiles.Enabled = _addFolder.Enabled = _addUrls.Enabled = _recursive.Enabled = CanEdit;
         _remove.Enabled = CanEdit && _selectedPaths.Count > 0;
         _clear.Enabled = CanEdit && _items.Count > 0;
         _settings.Enabled = !_stopping && !_restoreFrozen && _batches.IsQuiescent && _batchWork is null;

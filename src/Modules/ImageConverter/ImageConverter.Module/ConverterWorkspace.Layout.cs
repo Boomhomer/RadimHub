@@ -57,7 +57,7 @@ internal sealed partial class ConverterWorkspace
         _cancelImport.Text = _cancelBatch.Text = "Zrušit";
         _cancelImport.AccessibleName = "Zrušit načítání obrázků"; _cancelBatch.AccessibleName = "Zrušit dávku obrázků";
         actions.Controls.AddRange([_add, _startBatch, _more, _cancelImport, _cancelBatch]); _work.Controls.Add(actions, 0, 1);
-        _addMenu.Items.AddRange([_addFiles, _addFolder, new ToolStripSeparator(), _recursive]);
+        _addMenu.Items.AddRange([_addFiles, _addFolder, _addUrls, new ToolStripSeparator(), _recursive]);
         _moreMenu.Items.AddRange([_checkPlan, new ToolStripSeparator(), _retry, _exportCsv, _openOutput, _showDetails, _showProgress, new ToolStripSeparator(), _rename, new ToolStripSeparator(), _remove, _clear]);
         _list.ContextMenuStrip = _moreMenu;
         _add.Click += (_, _) => _addMenu.Show(_add, new Point(0, _add.Height));

@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RadimHub.ImageDownloading.Tests" />
+    <InternalsVisibleTo Include="RadimHub.Tests" />
     <ProjectReference Include="../RadimHub.ImageProcessing/RadimHub.ImageProcessing.csproj" />
     <ProjectReference Include="../RadimHub.FileNaming/RadimHub.FileNaming.csproj" />
   </ItemGroup>

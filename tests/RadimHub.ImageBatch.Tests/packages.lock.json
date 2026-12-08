@@ -20,6 +20,7 @@
         "dependencies": {
           "RadimHub.Contracts": "[0.2.0, )",
           "RadimHub.Controls": "[0.2.0, )",
+          "RadimHub.ImageDownloading": "[1.0.0, )",
           "RadimHub.ImageProcessing": "[0.1.1, )",
           "RadimHub.Profiles": "[1.0.0, )",
           "RadimHub.Restore": "[1.0.1, )",
@@ -47,6 +48,13 @@
       },
       "radimhub.filenaming": {
         "type": "Project"
+      },
+      "radimhub.imagedownloading": {
+        "type": "Project",
+        "dependencies": {
+          "RadimHub.FileNaming": "[1.0.0, )",
+          "RadimHub.ImageProcessing": "[0.1.1, )"
+        }
       },
       "radimhub.imageprocessing": {
         "type": "Project",

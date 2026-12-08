@@ -36,6 +36,7 @@ internal sealed partial class ConverterWorkspace
         foreach (var (from, to) in moved)
         {
             if (_selectedPaths.Remove(from)) _selectedPaths.Add(to);
+            if (_origins.Remove(from, out string? origin)) _origins[to] = origin;
             if (_outcomes.Remove(from, out var row))
                 _outcomes[to] = row with { Source = row.Source with { Path = to }, Result = row.Result with { SourcePath = to } };
         }

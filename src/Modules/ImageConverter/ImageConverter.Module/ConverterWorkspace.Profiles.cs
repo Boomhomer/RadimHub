@@ -62,6 +62,7 @@ internal sealed partial class ConverterWorkspace
         _profileActions.ActionButton.Name = "SaveProfile";
         _profileActions.MenuButton.Name = "ProfileMenu";
         _profileMenu.Items.AddRange([_saveProfileAs, _discardProfile]);
+        InitializePresets();
         _profileActions.ActionButton.Click += (_, _) => { if (_draft is null) SaveProfileAs(); else SaveProfile(); };
         _profileActions.MenuButton.Click += (_, _) =>
         {
@@ -351,11 +352,15 @@ internal sealed partial class ConverterWorkspace
         _profileActions.MenuButton.Enabled = editable;
         _saveProfileAs.Enabled = editable;
         _discardProfile.Enabled = editable && dirty;
+        foreach (var item in _presetItems) item.Enabled = editable && _settings.Enabled;
+        string? preset = AppliedPreset;
         _profileState.Text = !available ? "Profily nejsou dostupné."
-            : _draft is null ? _profileList.Count == 0 ? "Nastavení zatím není v profilu." : "Vyberte nebo uložte profil."
+            : _draft is null ? preset is not null ? "Tovární předvolba, mimo profil"
+                : _profileList.Count == 0 ? "Nastavení zatím není v profilu." : "Vyberte nebo uložte profil."
             : dirty ? "●  Neuložené změny" : "Uloženo v profilu";
         _profileState.AccessibleDescription = !available ? _profileProblem ?? _store.ProfilesError
-            : dirty ? $"Nastavení se liší od uloženého profilu „{ActiveProfileName}“." : _profileState.Text;
+            : dirty ? $"Nastavení se liší od uloženého profilu „{ActiveProfileName}“." + (preset is null ? "" : $" Odpovídá tovární předvolbě „{preset}“.")
+            : preset is not null ? $"Nastavení odpovídá tovární předvolbě „{preset}“ a není uložené v profilu." : _profileState.Text;
         _tips.SetToolTip(_profileState, _profileState.AccessibleDescription);
         ThemeProfileState();
     }
