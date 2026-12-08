@@ -1,0 +1,98 @@
+# Mastermind — produktová specifikace RH-065
+
+Pracovní dokument · 4. 12. 2026 · RadimNexus / technický projekt RadimHub
+
+Střední priorita, náročnost 8/10 (orientační). Etapa 09. Záznam produktových rozhodnutí, nikoli souhlas s implementací. Xmind je inspirace pro pracovní postup a vizuální možnosti, nikoli požadavek na kompatibilitu. Podpora .xmind je výslovně odložena. Grafická flexibilita, hierarchie, napojování a typografie jsou schválené hlavní pilíře. Níže uvedené konkrétní ovládání a technická řešení jsou návrhy k upřesnění před implementací; nesmějí být považována za hotové schopnosti.
+
+## 1. Účel a rozsah
+
+Vizuální organizace myšlenek, plánování projektů, zachycení souvislostí a tvorba profesionálně vypadajících map bez ručního rozmísťování každého uzlu. Samostatný offline modul pro Windows x64, portable, s českým UI, světlým/tmavým motivem a společnými službami RadimHubu. Nejde o univerzální CAD/Visio, CRM, cloudovou spolupráci ani AI generátor map. Prezentační režim zatím neplánovat.
+
+## 2. Dokument, uzly a hierarchie
+
+- Dokument obsahuje jeden nebo více pojmenovaných listů; každý má vlastní plátno, kořenové či volné uzly, rozložení a grafické vlastnosti. Knihovna map není podmínkou otevření samostatného souboru.
+- Uzly: centrální, hlavní téma, podtéma libovolné rozumně omezené hloubky, volný uzel mimo hlavní strom. Stabilní identita dokumentu, listu, uzlu a spojení; pořadí sourozenců explicitní.
+- Hierarchické spojení rodič–potomek oddělit od volných vztahů mezi uzly. Strom nesmí obsahovat cyklus; vztahové hrany mohou překračovat větve a vytvářet cykly. Přesun větve zachová podstrom, obsah, styly a platné vztahy.
+- Text, poznámky, ikony, značky priorit, štítky, zaškrtávací úkoly, obrázky, odkazy a přílohy. Zaškrtávací úkol není samostatný plánovač úkolů. Přílohy nikdy automaticky nespouštět.
+- Ohraničení (Boundary) vizuálně seskupuje související uzly; souhrn (Summary) shrnuje více větví. Při přesunu a změně velikosti se geometrie přepočítá. Při smazání odkazovaného uzlu bezpečně aktualizovat reference, nikoli ponechat neplatné vazby.
+
+## 3. Rozložení a směry větvení
+
+| Struktura | Chování |
+|---|---|
+| Myšlenková mapa | Centrální téma, větve na obě strany nebo radiálně |
+| Logický strom | Hierarchie zleva doprava nebo zprava doleva |
+| Organizační diagram | Hierarchie shora dolů nebo zdola nahoru |
+| Časová osa | Uspořádaná posloupnost s vedlejšími tématy; nikoli povinný kalendářní model |
+| Rybí kost | Hlavní osa s příčinami a podvětvemi |
+| Volná struktura | Ruční rozmístění témat a vztahových spojení |
+
+Kombinovat struktury v rámci jedné mapy, ideálně na úrovni větve/podstromu. Nastavení směru, horizontálních a vertikálních rozestupů, zarovnání a pořadí větví. Automatické rozložení zohledňuje skutečné rozměry textu, obrázků a sbalených uzlů; předchází překryvům v rámci podporované struktury. Ruční pozice či připnutí nesmí být bez upozornění přepsány automatickým layoutem. Explicitní akce pro opětovné automatické rozložení. Přepnutí struktury zachová obsah a vztahy; změna geometrie je vratná. Detaily algoritmů a rozsah kombinování ověřit prototypem, ne slibovat univerzální bezkolizní graf.
+
+## 4. Grafické vlastnosti — podrobný rozsah
+
+| Oblast | Požadované možnosti |
+|---|---|
+| Tvar uzlu | Obdélník, zaoblený obdélník, elipsa, podtržený/textový uzel; další tvary dle ověření |
+| Výplň | Barva, bez výplně, průhlednost |
+| Ohraničení | Barva, tloušťka, styl čáry, zaoblení |
+| Efekty | Stín, průhlednost; konzistentní render při exportu |
+| Typografie | Rodina písma, velikost, řez (tučné, kurzíva), barva, zarovnání, zalamování; čitelné české znaky |
+| Vnitřní prostor | Odsazení textu, velikost uzlu podle obsahu, případná ruční šířka |
+| Spojnice | Přímé, zakřivené, pravoúhlé, zaoblené pravoúhlé; barva, tloušťka, plná/přerušovaná čára |
+| Napojení | Automatické podle orientace uzlu, explicitní strana či kotva v ručním režimu (návrh); žádné odtržení hrany při přesunu |
+| Konce spojnic | Bez šipky, šipka na jednom či obou koncích, popisek vztahu |
+| Plátno | Barva pozadí, volitelná mřížka, pozadí; oddělit motiv aplikace od motivu mapy |
+| Dekorace | Ikony, obrázky, značky, štítky; měřítko a umístění |
+| Ohraničení a souhrny | Vlastní barvy, styl a popisky podle schopností rendereru |
+
+### 4.1 Dědění a hromadná editace
+
+Vzhled lze měnit pro celou mapu, konkrétní hierarchickou úroveň, větev, jednotlivý uzel a více vybraných uzlů. Návrh precedence: výchozí motiv → pravidlo úrovně → zděděné pravidlo větve → explicitní vlastnost uzlu. Dědit jednotlivé vlastnosti, nikoli kopírovat celý styl; lokální override zachovat při změně motivu. Umožnit obnovit zděděný styl, použít styl na podstrom a kopírovat pouze formátování, nikoli obsah či ID. Při vícečetném výběru zobrazit smíšené hodnoty; změnit jen zvolenou vlastnost. Přesnou precedence a pravidla přesunu mezi větvemi potvrdit při návrhu.
+
+### 4.2 Motivy, palety a šablony
+
+Tovární motivy, automatické obarvování hlavních větví a odvozené styly podtémat; vlastní palety, knihovna stylů, ukládání a opětovné použití motivů. Tovární motivy neměnit přímo, vlastní odvodit kopií. Motiv nese vzhled; šablona nese i výchozí strukturu a obsah. Nová mapa ze šablony získá vlastní identitu. Téma musí být přenosné i mimo původní knihovnu. Při chybějícím fontu čitelný fallback a upozornění; nešířit fontové soubory bez licence. Vzhled v editoru a exportu musí vycházet ze stejné geometrie a stylového modelu.
+
+## 5. Editor a pracovní postup
+
+Nekonečné plátno (logický souřadnicový prostor), plynulý posun, zoom k bodu kurzoru, přizpůsobení celé mapy nebo výběru, minimapa. Sbalitelné panely knihovny a vlastností; maximum prostoru pro mapu. Kontextové akce a stručný toolbar podle stávajících design guidelines. Text editovat přímo na uzlu. Klávesové zkratky pro vytvoření podtématu/sourozence, navigaci, editaci, výběr, odstranění a Undo/Redo (konkrétní mapování navrhnout). Drag/drop uzlu nebo celé větve, jasný náhled cíle, zákaz přesunu do vlastního podstromu; multi-select, sbalení/rozbalení větví. Undo/Redo pro změny obsahu, struktury, stylu a geometrie; hromadná akce jako jedna historie. Textová osnova je alternativní pohled na stejný model, nikoli druhý dokument. Vyhledávání textu a poznámek, navigace k výsledku. Autosave s bezpečným publikováním a viditelným stavem; ztrátě rozpracovaných změn zabránit při zavření, obnově či chybě ukládání.
+
+## 6. Knihovna, přenos a export
+
+Knihovna lokálních map, skupiny, oblíbené, vyhledávání, šablony. Samostatný editovatelný soubor je schválený požadavek: musí zachovat úplný obsah, hierarchie, pozice, styly, motivy, poznámky, listy, obrázky i přílohy. Nesmí vyžadovat původní knihovnu nebo absolutní cestu k vloženému obrázku. Přípona a kontejner nejsou rozhodnuté; zvolit verzovaný a dokumentovaný formát, bezpečné čtení a migraci. RHA není předpokladem.
+
+| Formát | Směr | Rozsah |
+|---|---|---|
+| Vlastní Mastermind | import/export, otevřít/uložit | Plná věrnost a další editace |
+| JSON | import/export | Strukturovaná reprezentace; vymezit vztah k vlastnímu formátu a přenos příloh, neduplikovat mechanismus |
+| Markdown | export, import navržen | Textová osnova; ztrátový přenos vzhledu a vztahů |
+| OPML | import/export navržen | Hierarchický přenos; nepředstírat plnou věrnost |
+| PNG | export | Rozlišení, průhlednost, okraje |
+| SVG | export | Vektorové uzly a spojnice, fontové fallbacky a bezpečné vložené zdroje |
+| PDF | export | Tisk a sdílení; velikost stránky, okraje, měřítko, případné stránkování |
+| .xmind | odloženo | Neimplementovat ani kvůli němu deformovat model |
+
+Grafický export celé mapy, aktuálního listu nebo vybrané větve; rozsah přes více listů upřesnit podle formátu. Náhled výsledku, ochrana před přepsáním, žádné oříznutí popisků/šipek/stínů, limity rozlišení a paměti. U ztrátového formátu upozornit na nepřenosné vlastnosti. Import a export souboru nejsou náhradou globální zálohy. RH-050 zahrne knihovnu, mapy, přenosné přílohy, vlastní styly, šablony a nastavení; ne cache renderu, dočasná data či logy. Merge/Replace a kolize ID řešit společnou infrastrukturou; nepřepsat neuložený koncept. Předem ověřit velikostní limity existujícího JSON zálohování pro přílohy a velké knihovny; případné rozšíření zvlášť schválit, nic tiše nevynechat.
+
+## 7. Technický návrh a podmínky kvalifikace
+
+Datový model oddělený od UI, layout a rendering nad stejným modelem; společná geometrie pro hit-test, výběr a export. SkiaSharp je pouze kandidát. Před volbou ověřit existující sdílené knihovny, českou typografii, měření textu, DPI, podporu SVG/PDF, licence, portable Windows x64 a výkon velkých map. Žádné nové obecné vrstvy bez skutečného konzumenta. Přirozená rozšiřitelnost pro další tvary a struktury, ne prázdné placeholdery. Oddělit uložená data od odvozené geometrie/cache. Bezpečné parsování verzovaných souborů, limity počtu uzlů, hloubky, rozměrů obrázků a příloh, validace referencí, ochrana cest při práci s kontejnerem, žádné automatické načítání vzdálených odkazů. Stabilní ID a migrace, zachování originálu při neúspěšné migraci. Použít společné TaskService pro skutečně dlouhé operace, RH-050 pro ukládání a obnovu. Žádné přímé závislosti na UI ostatních modulů. Integrace s Pathfinderem/Calendarem pouze při konkrétní později schválené potřebě.
+
+## 8. Předběžné bloky realizace a akceptace
+
+| Blok | Obsah | Odhad |
+|---|---|---|
+| MM-A | Audit, datový model, kvalifikace rendereru, základní formát a geometrie | 8/10 |
+| MM-B | Editor, výběr, drag/drop, zoom/pan, inline text, Undo/Redo, bezpečné autosave | 8/10 |
+| MM-C | Hierarchie, různé struktury, kombinované layouty, ruční pozice a napojení | 8/10 |
+| MM-D | Styly, fonty, dědění, motivy, spojnice, hromadné formátování | 7/10 |
+| MM-E | Vztahy, ohraničení, souhrny, volné uzly, ikony, poznámky, obrázky a přílohy | 7/10 |
+| MM-F | Knihovna, listy, vyhledávání, šablony a osnova | 5/10 |
+| MM-G | Úplný souborový round-trip, grafické a textové exporty, RH-050, kvalifikace | 6/10 |
+
+Pořadí a hranice bloků jsou návrh; základ bezpečného ukládání, identit a více listů rozhodnout již v MM-A, nezavádět až dodatečnou nekompatibilní migrací. Před každým blokem kontrola nezbytnosti a existujících implementací. Cílené testy: strom bez cyklu, přesun větve a vztahy, stabilní identita, sbalení, přepnutí layoutu bez ztráty dat, dědění a reset override, hromadná změna a undo, české fonty a chybějící font, soulad geometrie editor/export, bezpečné autosave a zotavení, úplný round-trip včetně příloh mimo původní knihovnu, neplatná a neznámá verze souboru, ztrátový export, RH-050 selektivní obnova a kolize. Vizuální ověření obou motivů, 100–200 % DPI, malé okno, klávesnice, reprezentativní velké mapy; benchmarky pouze relevantní, cíle podle prototypu. Finální release kvalifikace dle AGENTS.md. Žádný automatický start implementace, push, merge ani bump verzí.
+
+## 9. Stav rozhodnutí
+
+Schváleno: inspirace Xmind, bohaté grafické úpravy včetně fontů, různé hierarchie a způsoby napojování, vlastní samostatné editovatelné soubory/export, odložení kompatibility .xmind. Předchozí produktový návrh obsahuje více listů, motivy, šablony, vztahy, souhrny, ohraničení, knihovnu, grafické exporty a další prvky popsané výše; konkrétní parametry, OPML, import Markdownu, renderer, souborová přípona a rozdělení bloků jsou k potvrzení při návrhu. Bez nového RH-ID. Detailní specifikace má být v Gitu později jako docs/MASTERMIND_RH065.md; současný soubor je pracovní kopie mimo Git.
