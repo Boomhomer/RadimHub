@@ -204,7 +204,31 @@ Vlastní archivní kontejner pro celosystémové JSON zálohy s kompresí, kontr
 
 #### RH-065 – Mastermind
 
-Samostatný editor myšlenkových map inspirovaný Xmind. Nabídne nekonečné plátno, uzly, vztahy, automatická rozložení, motivy, poznámky, přílohy a Undo/Redo. Knihovna map umožní vyhledávání a export do PNG, SVG, PDF, JSON a Markdown. Budoucí kompatibilitu s formátem Xmind a detailní architekturu posoudíme před zahájením implementace.
+Samostatný editor myšlenkových map inspirovaný Xmind. Střední priorita, orientační náročnost 8/10; schváleno k plánování, nikoli k zahájení implementace. Následující produktový rozsah obnovuje doložená rozhodnutí z podrobného plánování a návrhu roadmapy 3.0 ze 4. 12. 2026.
+
+**Produktové priority**
+
+- Bohaté grafické styly, typografie, hierarchie a způsoby napojování; flexibilní vlastní stylování má přednost před kompatibilitou s cizím formátem.
+- Kompatibilita s formátem `.xmind` je výslovně odložena; není podmínkou první verze.
+- Lokální, plně editovatelná mapa přenositelná jako samostatný soubor; integrace společného zálohování RH-050.
+
+**Funkční rozsah**
+
+- Nekonečné plátno a editor myšlenkových map; model mapy, listů, uzlů a vztahů.
+- Automatická i ruční rozložení, kombinování struktur v mapě, hierarchické větve a volné uzly. V původním návrhu bylo rozpracováno šest kombinovatelných struktur; přesný katalog je třeba ověřit z úplné specifikace.
+- Vztahy a spojnice mezi uzly, ohraničení a souhrny.
+- Grafické vlastnosti uzlů, větví a spojnic, typografie, motivy a vlastní styly; dědění stylu na úrovni mapy, úrovně, větve a uzlu; hromadné úpravy.
+- Poznámky a přílohy; Undo/Redo a automatické ukládání.
+- Knihovna map, vyhledávání a šablony.
+- Export PNG, SVG, PDF, JSON a Markdown. OPML a import Markdownu jsou návrhy, nikoli schválené povinné funkce.
+
+**Příprava implementace**
+
+- Zachovat původní plánovací členění MM-A až MM-G; konkrétní náplň bloků ověřit a zpřesnit před zahájením implementace.
+- Před implementací rozhodnout technologii vykreslování, detailní datový a souborový kontrakt včetně přípony, algoritmy rozložení, chování editoru a kvalifikační kritéria. Využít existující společnou infrastrukturu RadimNexusu.
+- Původní návrh odkazoval na samostatnou devítikapitolovou specifikaci `MASTERMIND_RH065.md` (cílová cesta `docs/MASTERMIND_RH065.md`), která obsahovala model, struktury, grafické vlastnosti a dědění, editor, formáty, technické/testovací požadavky a bloky MM-A–MM-G. Úplný soubor nebyl při této synchronizaci dostupný; tento souhrn jej nenahrazuje a nepřidává neověřené detaily. Při získání původní specifikace ji sjednotit s tímto rozsahem.
+
+Tato aktualizace je pouze dokumentační. Nemění prioritu, RH-ID ani aktuální pořadí realizace ostatních kapitol.
 
 #### RH-066 – RadimNexus
 
