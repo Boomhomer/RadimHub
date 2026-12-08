@@ -215,7 +215,7 @@ Samostatný editor myšlenkových map inspirovaný Xmind. Střední priorita, or
 **Funkční rozsah**
 
 - Nekonečné plátno a editor myšlenkových map; model mapy, listů, uzlů a vztahů.
-- Automatická i ruční rozložení, kombinování struktur v mapě, hierarchické větve a volné uzly. V původním návrhu bylo rozpracováno šest kombinovatelných struktur; přesný katalog je třeba ověřit z úplné specifikace.
+- Automatická i ruční rozložení, kombinování struktur v mapě, hierarchické větve a volné uzly. Šest navržených struktur: myšlenková mapa, logický strom, organizační diagram, časová osa, rybí kost a volná struktura. Rozsah kombinování ověřit prototypem.
 - Vztahy a spojnice mezi uzly, ohraničení a souhrny.
 - Grafické vlastnosti uzlů, větví a spojnic, typografie, motivy a vlastní styly; dědění stylu na úrovni mapy, úrovně, větve a uzlu; hromadné úpravy.
 - Poznámky a přílohy; Undo/Redo a automatické ukládání.
@@ -224,9 +224,9 @@ Samostatný editor myšlenkových map inspirovaný Xmind. Střední priorita, or
 
 **Příprava implementace**
 
-- Zachovat původní plánovací členění MM-A až MM-G; konkrétní náplň bloků ověřit a zpřesnit před zahájením implementace.
+- Předběžné členění MM-A až MM-G: audit, model a renderer; editor; hierarchie a layouty; styly a motivy; vztahy a přílohy; knihovna a osnova; přenos, exporty, RH-050 a kvalifikace. Hranice bloků zpřesnit před implementací.
 - Před implementací rozhodnout technologii vykreslování, detailní datový a souborový kontrakt včetně přípony, algoritmy rozložení, chování editoru a kvalifikační kritéria. Využít existující společnou infrastrukturu RadimNexusu.
-- Původní návrh odkazoval na samostatnou devítikapitolovou specifikaci `MASTERMIND_RH065.md` (cílová cesta `docs/MASTERMIND_RH065.md`), která obsahovala model, struktury, grafické vlastnosti a dědění, editor, formáty, technické/testovací požadavky a bloky MM-A–MM-G. Úplný soubor nebyl při této synchronizaci dostupný; tento souhrn jej nenahrazuje a nepřidává neověřené detaily. Při získání původní specifikace ji sjednotit s tímto rozsahem.
+- Úplná původní devítikapitolová produktová specifikace ze 4. 12. 2026 je zachována v [MASTERMIND_RH065.md](MASTERMIND_RH065.md). Je zdrojem podrobného rozsahu, rozlišuje schválené požadavky a návrhové detaily; tato roadmapa jej pouze shrnuje. Zahrnuje také JSON import/export, více listů, textovou osnovu a kvalifikační podmínky.
 
 Tato aktualizace je pouze dokumentační. Nemění prioritu, RH-ID ani aktuální pořadí realizace ostatních kapitol.
 
