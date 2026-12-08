@@ -426,6 +426,14 @@ Před skutečnou registrací prověřit možné kolize přípony .mmind, součas
 
 Obdobný kontejnerový princip lze později využít pro samostatné šablony a balíčky motivů, palet a stylů. Konkrétní přípony, schémata a případné sdílení infrastruktury zůstávají k rozhodnutí. Nevytvářet nové obecné vrstvy bez skutečného konzumenta.
 
+### 6.10 Tabulkový import a export — Nice to Have (8. 12. 2026)
+
+Import a export XLSX a CSV jsou výslovně zařazeny mezi volitelná budoucí rozšíření (Nice to Have), nikoli povinný rozsah první verze nebo podmínky dokončení RH-065.
+
+Možným využitím je převod tabulkových hierarchických dat na mapu podle zvolených sloupců a opačný export hierarchie pro další analýzu. Přesné mapování sloupců, reprezentace vztahů, práce s identitami a rozsah přenosu vlastností zůstávají k samostatnému návrhu. Nepředpokládat plnou věrnost tabulkového formátu; tu zajišťuje nativní .mmind. Nezavádět kvůli této volitelné funkci předčasně nové závislosti ani neblokovat implementaci základních struktur a exportů.
+
+Ostatní dříve zaznamenané požadavky a kandidáti importu/exportu zůstávají beze změny.
+
 ## 7. Technický návrh a podmínky kvalifikace
 
 Datový model oddělený od UI, layout a rendering nad stejným modelem; společná geometrie pro hit-test, výběr a export. SkiaSharp je pouze kandidát. Před volbou ověřit existující sdílené knihovny, českou typografii, měření textu, DPI, podporu SVG/PDF, licence, portable Windows x64 a výkon velkých map. Žádné nové obecné vrstvy bez skutečného konzumenta. Přirozená rozšiřitelnost pro další tvary a struktury, ne prázdné placeholdery. Oddělit uložená data od odvozené geometrie/cache. Bezpečné parsování verzovaných souborů, limity počtu uzlů, hloubky, rozměrů obrázků a příloh, validace referencí, ochrana cest při práci s kontejnerem, žádné automatické načítání vzdálených odkazů. Stabilní ID a migrace, zachování originálu při neúspěšné migraci. Použít společné TaskService pro skutečně dlouhé operace, RH-050 pro ukládání a obnovu. Žádné přímé závislosti na UI ostatních modulů. Integrace s Pathfinderem/Calendarem pouze při konkrétní později schválené potřebě.
@@ -459,3 +467,5 @@ Doplněno 8. 12. 2026: schválena knihovna map se skupinami a podskupinami, št�
 Doplněno 8. 12. 2026: schváleny rozšířené obsahové vlastnosti uzlů, vektorová knihovna ikon s vlastními značkami, callouty, odkazy mezi uzly/listy/dokumenty a tři režimy zobrazení (§ 2.1–2.5). Vlastní datová pole pouze jako backlog (§ 2.6). Upřesněn předběžný rozsah MM-E; přesné rozdělení mezi bloky a odhady zůstávají k revizi. Bez nového RH-ID a bez souhlasu se zahájením implementace.
 
 Doplněno 8. 12. 2026: výslovně schválena přípona .mmind, standardní ZIP kontejner s UTF-8 JSON a binárními prostředky, stabilní UUID, nezávislé verzování, integrita a deduplikace příloh, bezpečné ukládání a zotavení, volitelná integrace s Windows a zachování portable provozu (§ 6.6–6.9). Přesné schéma, bezpečnostní limity, kolize přípony a mechanismus asociace zůstávají k ověření; bez souhlasu se zahájením implementace.
+
+Doplněno 8. 12. 2026: XLSX a CSV import/export jsou Nice to Have, nikoli imperativ či podmínka vydání (§ 6.10).
