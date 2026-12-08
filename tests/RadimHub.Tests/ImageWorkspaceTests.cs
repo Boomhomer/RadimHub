@@ -105,7 +105,7 @@ internal static class ImageWorkspaceTests
         Load(s, new ImageBatchInput(s.A), new(bad), new(pdf));
         Check(s.View.Items.Count == 3 && s.View.Items.Count(i => i.Error is not null) == 2);
         int index = s.View.VisibleItems.ToList().FindIndex(i => i.Error is not null); Select(s, index);
-        Check(s.View.PreviewImage is null && All(s.View).OfType<ConverterPreview>().Single().Message.Length > 10);
+        Check(s.View.PreviewImage is null && All(s.View).OfType<PrismCompareView>().Single().Message.Length > 10);
     }
     private static void FailedImport()
     {
@@ -242,8 +242,16 @@ internal static class ImageWorkspaceTests
         using var timer = new System.Windows.Forms.Timer { Interval = 15 };
         timer.Tick += (_, _) => { long now = Environment.TickCount64; worst = Math.Max(worst, now - last); last = now; ticks++; }; timer.Start();
         var watch = Stopwatch.StartNew(); Select(s, 0); Pump(() => s.View.PreviewImage is not null); watch.Stop();
-        Check(s.View.PreviewImage!.Width <= 640 && s.View.PreviewImage.Height <= 420 && ticks > 0 && worst < 1000);
-        Measurements.Add(new { Scenario = "24 MP PNG preview", ElapsedMs = watch.Elapsed.TotalMilliseconds, Ticks = ticks, WorstUiGapMs = worst });
+        // IC-E1: the preview shows real pixels up to the display bound of the engine; a larger image is reduced for display only.
+        var preview = s.View.PreviewImage!;
+        Check((long)preview.Width * preview.Height <= ImagePreviewRequest.DefaultDisplayPixels && Math.Abs(preview.Width * 4 - preview.Height * 6) <= 6 &&
+            s.View.OriginalPreview?.Reduced == true && ticks > 0 && worst < 1000, $"{preview.Width}x{preview.Height}, worst UI gap {worst} ms");
+        // The result of the same image renders in the background as well (IC-E1, RH-023).
+        var result = Stopwatch.StartNew();
+        All(s.View).OfType<ComboBox>().Single(c => c.Name == "PreviewMode").SelectedIndex = (int)CompareMode.SideBySide;
+        Pump(() => !s.View.ResultPending && (s.View.ResultPreview is not null || s.View.ResultProblem is not null), 120); result.Stop();
+        Check(s.View.ResultPreview is { Succeeded: true, Reduced: true } && worst < 1000, $"result {s.View.ResultProblem}, worst UI gap {worst} ms");
+        Measurements.Add(new { Scenario = "24 MP PNG preview", ElapsedMs = watch.Elapsed.TotalMilliseconds, ResultMs = result.Elapsed.TotalMilliseconds, Ticks = ticks, WorstUiGapMs = worst });
     }
     private static void FourPreviews()
     {

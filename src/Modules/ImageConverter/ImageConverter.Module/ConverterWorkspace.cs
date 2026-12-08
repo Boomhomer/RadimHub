@@ -36,7 +36,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     private readonly Label _status = new() { Name = "WorkspaceStatus", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, UseMnemonic = false, AccessibleName = "Stav přípravy obrázků" };
     private readonly Label _details = new() { Name = "ImageDetails", Dock = DockStyle.Fill, Padding = new(16, 8, 8, 8), AutoEllipsis = true,
         Text = "NÁHLED ZDROJE\n\nVyberte položku. Náhled zachovává poměr stran a orientaci EXIF.", UseMnemonic = false };
-    private readonly ConverterPreview _preview = new();
+    private readonly PrismCompareView _preview = new() { Name = "PreviewCompare", Dock = DockStyle.Fill };
     private readonly PreviewSplitContainer _body = new() { Dock = DockStyle.Fill, Orientation = Orientation.Vertical,
         Size = new(700, 400), Panel1MinSize = 56, Panel2MinSize = 32, SplitterDistance = 400, SplitterWidth = 6,
         Name = "ImageWorkspaceSplit", AccessibleName = "Poměr seznamu a náhledu", TabStop = true };
@@ -64,7 +64,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     internal bool IsQuiescent => _jobs.IsQuiescent;
     internal int RunningInternalJobsForTest => _jobs.RunningInternal;
     internal bool Importing => _import is not null;
-    internal Bitmap? PreviewImage => _preview.Image;
+    internal Bitmap? PreviewImage => _preview.Original?.Bitmap;
     internal string? PreviewPath => _previewPath;
 
     internal ConverterWorkspace(ModuleContext context, ImageBatchTaskService batches, Func<IDisposable>? enterWriter = null)
@@ -92,6 +92,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         AutoScaleDimensions = new SizeF(96, 96); Font = _bodyFont;
         AccessibleName = "Pracovní plocha Prismu"; AllowDrop = true;
         InitializeLayout();
+        InitializePreview();
         _list.Columns.AddRange([new() { Text = "Název", Width = 200 }, new() { Text = "Cesta", Width = 240 },
             new() { Text = "Formát", Width = 70 }, new() { Text = "Rozměry", Width = 100 },
             new() { Text = "Velikost", Width = 90 }, new() { Text = "Stav", Width = 164 }, new() { Text = "Skutečný výstup", Width = 280 }]);
@@ -145,7 +146,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         VisibleChanged += (_, _) => WatchHostForm();
         ParentChanged += (_, _) => WatchHostForm();
         _recursive.ToolTipText = "Platí pro přidávané a přetažené složky.";
-        _tips.SetToolTip(_preview, "Náhled respektuje orientaci a sRGB. Zobrazuje zdroj, nikoli budoucí výsledek nastavení.");
+        _tips.SetToolTip(_preview, "Originál respektuje orientaci a sRGB. Výsledek vzniká skutečnou konverzí podle zvoleného nastavení; nic se neukládá.");
         SetStatus(load.Message ?? _profileNote ?? "Přidejte obrázky nebo sem přetáhněte soubory a složky. Síťová podpora C4d zůstává uzavřená.");
         UpdateSummary(); UpdateActions();
         // The central profile management may have renamed, removed or added profiles while the module was hidden.
@@ -191,7 +192,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         UpdateActions();
     }
     /// <summary>Work whose completion or progress the poll timer observes (IC-B F-04).</summary>
-    private bool HasPollWork => _batchWork is not null || !_batches.IsQuiescent || _import is not null || _previewJob is not null || _pendingPreview is not null ||
+    private bool HasPollWork => _batchWork is not null || !_batches.IsQuiescent || _import is not null || _previewJob is not null || _pendingPreview is not null || _resultJob is not null || _resultDue is not null ||
         _selectionDirty || _csvJob is not null || _openJob is not null;
     /// <summary>A hidden tab or a minimized window is not repainted; an open progress window still is.</summary>
     private bool CanPoll => !_stopping && (Visible && _hostForm?.WindowState != FormWindowState.Minimized || _progressForm is { IsDisposed: false, Visible: true });
@@ -250,7 +251,7 @@ internal sealed partial class ConverterWorkspace : UserControl
                 {
                     var roots = _items.ToDictionary(i => i.Path, i => i.Root, StringComparer.Ordinal);
                     _items.Clear(); _items.AddRange(result.Items.Select(i => roots.TryGetValue(i.Path, out var root) ? i with { Root = root } : i));
-                    _previewPath = null; _pendingPreview = null; _generation++; _jobs.Cancel(_previewJob); _preview.SetImage(null);
+                    _previewPath = null; _pendingPreview = null; _generation++; _jobs.Cancel(_previewJob); _preview.SetOriginal(null); ResetResult();
                     Rebuild(); SetStatus($"Načteno {_items.Count:N0} položek · fyzické duplicity: {result.Duplicates:N0} · chybné vstupy zůstávají označené.");
                 }
                 else SetStatus(Describe(result.Error));
@@ -266,7 +267,9 @@ internal sealed partial class ConverterWorkspace : UserControl
                 if (_jobGeneration == _generation)
                 {
                     _preview.Message = content.Error is null ? "Náhled není dostupný" : Describe(content.Error);
-                    _preview.SetImage(content.TakeBitmap());
+                    _originalInfo = content.Info;
+                    _preview.SetOriginal(content.TakeLayer());
+                    UpdatePreviewInfo();
                     if (content.Error is not null) _details.Text += "\n\n" + Describe(content.Error);
                 }
                 content.Dispose();
@@ -275,31 +278,33 @@ internal sealed partial class ConverterWorkspace : UserControl
             { _preview.Message = job.Error is OperationCanceledException ? "Náhled zrušen" : "Náhled selhal: " + job.Error?.Message; _preview.Invalidate(); }
             _jobs.Release(job); _previewJob = null;
         }
+        PollResult();
         if (_previewJob is null && _pendingPreview is { } path)
         {
             _pendingPreview = null; _jobGeneration = _generation;
             var gate = PreviewGateForTest; var catalog = _catalog;
-            try { _previewJob = _jobs.StartInternal(ct => LoadPreview(catalog, path, gate, ct), content => content.Dispose()); }
+            var renderer = _renderer;
+            try { _previewJob = _jobs.StartInternal(ct => LoadPreview(renderer, path, gate, ct), content => content.Dispose()); }
             catch (InvalidOperationException e) { _preview.Message = e.Message; _preview.Invalidate(); }
         }
     }
-    private sealed class PreviewContent(Bitmap? bitmap, ImageProcessingError? error) : IDisposable
+    private sealed class PreviewContent(CompareLayer? layer, ImageRenderedPreview? info, ImageProcessingError? error) : IDisposable
     {
-        private Bitmap? _bitmap = bitmap;
+        private CompareLayer? _layer = layer;
+        internal ImageRenderedPreview? Info { get; } = info;
         internal ImageProcessingError? Error { get; } = error;
-        internal Bitmap? TakeBitmap() { var value = _bitmap; _bitmap = null; return value; }
-        public void Dispose() { _bitmap?.Dispose(); _bitmap = null; }
+        internal CompareLayer? TakeLayer() { var value = _layer; _layer = null; return value; }
+        public void Dispose() { _layer?.Dispose(); _layer = null; }
     }
-    private static async Task<PreviewContent> LoadPreview(ImageSourceCatalog catalog, string path, Func<CancellationToken, Task>? gate, CancellationToken token)
+    /// <summary>IC-E1: the original through the engine's preview (orientation, sRGB), in real pixels up to the display bound.</summary>
+    private static async Task<PreviewContent> LoadPreview(ImagePreviewRenderer renderer, string path, Func<CancellationToken, Task>? gate, CancellationToken token)
     {
-        var result = await catalog.ReadPreviewAsync(path, token).ConfigureAwait(false);
+        var result = await renderer.RenderAsync(path, new(ImagePreviewKind.Original), token).ConfigureAwait(false);
         if (gate is not null) await gate(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        if (result.Png is null) return new(null, result.Error);
-        using var bytes = new MemoryStream(result.Png, writable: false);
-        using var decoded = new Bitmap(bytes);
+        if (result.Png is null) return new(null, null, result.Error);
         // GDI+ sees only the library's bounded PNG, never an unchecked source.
-        return new(new Bitmap(decoded), null);
+        return new(Layer(result), result, null);
     }
     private void SaveSelection()
     {
@@ -315,7 +320,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         string? path = item?.Path;
         if (!_previewSettings.Visible) { UpdateSelectedDetails(item); return; }
         if (path == _previewPath && item is not null) { UpdateSelectedDetails(item); return; }
-        _previewPath = path; _pendingPreview = null; _generation++; _jobs.Cancel(_previewJob); _preview.SetImage(null);
+        _previewPath = path; _pendingPreview = null; _generation++; _jobs.Cancel(_previewJob); _preview.SetOriginal(null); _originalInfo = null; ResetResult();
         if (item is null) { _preview.Message = "Vyberte obrázek v seznamu"; _details.Text = "NÁHLED ZDROJE\n\nVyberte položku. Náhled zachovává poměr stran a orientaci EXIF."; }
         else
         {
@@ -324,7 +329,7 @@ internal sealed partial class ConverterWorkspace : UserControl
             else { _preview.Message = "Načítám náhled…"; _pendingPreview = path; }
         }
         _preview.AccessibleDescription = item is null ? _preview.Message : item.Path + ". " + Details(item); _preview.Invalidate();
-        UpdateSelectedDetails(item); Kick();
+        UpdateSelectedDetails(item); RequestResult(150); UpdatePreviewBar(); Kick();
     }
     internal void SortBy(int column)
     {
@@ -422,7 +427,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         {
             if (control is ModuleBrandHeader) return;
             bool inSidebar = control is ModuleSidebar or ModuleSidebarStack || control.Parent is ModuleSidebarStack;
-            control.BackColor = inSidebar || control is TextBoxBase or ComboBox or NumericUpDown or ListView or ListBox or Button or ConverterPreview
+            control.BackColor = inSidebar || control is TextBoxBase or ComboBox or NumericUpDown or ListView or ListBox or Button or PrismCompareView
                 ? surface : background;
             control.ForeColor = control.Enabled ? tokens.Text : tokens.Muted;
             if (control is IAccentControl themed) themed.Accent = accent;
@@ -433,6 +438,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         }
         Paint(this);
         _list.ApplyPalette(tokens, accent, dark);
+        _preview.Accent = accent;
         UpdateListBorder();
         _summary.BackColor = tokens.Raised;
         _summary.ForeColor = tokens.Muted;
@@ -487,7 +493,7 @@ internal sealed partial class ConverterWorkspace : UserControl
             try { SaveSettings(Settings); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus(ex.Message); }
         }
-        _stopping = true; _timer.Stop(); _pendingPreview = null; UpdateActions();
+        _stopping = true; _timer.Stop(); _pendingPreview = null; _resultDue = null; UpdateActions();
         return _shutdown = _jobs.ShutdownAsync();
     }
     internal bool RestoreFrozen => _restoreFrozen;

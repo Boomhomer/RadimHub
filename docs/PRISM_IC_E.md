@@ -234,13 +234,16 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
 
 ### 3.1 Výsledkový náhled (E1)
 
-- Engine dostane veřejné API náhledu (`ImageResultPreview` v ImageProcessing, bez UI): pro zdrojový soubor a snapshot
+- Engine dostane veřejné API náhledu (`ImagePreviewRenderer` v ImageProcessing, bez UI): pro zdrojový soubor a snapshot
   nastavení provede **skutečnou konverzi do paměti** stejnou cestou jako dávka (`ConvertPageAsync`, první stránka) a
   zakódovaný výstup bezpečně dekóduje zpět do omezeného PNG. Zobrazené pixely jsou tedy pixely skutečně zakódovaného
   souboru (včetně ztrátové komprese, pozadí JPEG a cílové velikosti). Velikost zakódovaného výstupu je přesná pro daný
   snapshot a plné rozlišení – náhled nikdy nekóduje zmenšenou kopii.
-- Zobrazovací PNG má horní mez rozlišení; větší výsledek se pro zobrazení zmenší a náhled to uvádí (1:1 pak není
-  pixelově přesné a je tak označeno). Originál se vykresluje stejnou cestou bez úprav.
+- Zobrazovací PNG má horní mez rozlišení (`ImagePreviewRequest.DefaultDisplayPixels` = 4 Mpx); větší výsledek se
+  pro zobrazení zmenší a náhled to uvádí (1:1 pak není pixelově přesné a je tak označeno). Originál se vykresluje
+  stejnou cestou bez úprav. Mez 4 Mpx vychází z paměťového limitu enginu 192 MiB: při 16 Mpx se zdroj 24 Mpx
+  s cílovým obrazem nevešel do paměti, pixel cache přešla na disk a náhled trval desítky sekund (měřeno v E1;
+  při 8 Mpx 8 s, při 4 Mpx asi 4 s originál a 5 s výsledek JPEG, UI bez prodlev nad 110 ms).
 - Rychlý a přesný režim: bez cílové velikosti je náhled vždy přesný (jedno kódování). S cílovou velikostí automatický
   náhled kóduje jen jednou při nejvyšší povolené kvalitě a je výslovně označen jako odhad; přesný přepočet (celé
   hledání kvality) spouští uživatel tlačítkem.
@@ -248,6 +251,11 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
   následujících kroků.
 - Prism: náhled běží přes `WorkspaceJobs` (interní úloha, ne TaskService), s debounce, generací, zrušením zastaralé
   práce a jednou aktivní úlohou; podklady se rozlišují ze snapshotu knihovny jako u dávky.
+- Prohlížeč `PrismCompareView`: režimy Originál, Výsledek, Vedle sebe a Posuvník (dělicí čára). Vedle sebe sdílí
+  relativní zoom a normalizovanou polohu; 1:1 znamená skutečné pixely v každém panelu. Dělicí čára je jen pro
+  stejný poměr stran (tolerance 1 %), jinak se zobrazí vedle sebe – překrytí různých geometrií by klamalo.
+- Zdroj výsledku: použité nastavení (dávky), rozpracované nastavení otevřeného panelu (bez použití) nebo publikovaný
+  soubor poslední konverze. Text pod náhledem odlišuje přesné, odhadované a jen předpokládané hodnoty.
 
 ### 3.2 Šablony názvů (E3)
 
@@ -292,20 +300,49 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
 
 ### 5.1 Dokončeno
 
-- E0: analýza a plán (kap. 2–4). Produkční kód beze změny.
+- E0: analýza a plán (kap. 2–4).
+- E1 (RH-023, výsledkový náhled):
+  - Engine: `ImagePreviewRenderer` (`ImagePreviewKind` Original, Result, StepInput; `ImagePreviewRequest`,
+    `ImageRenderedPreview`). Výsledek je skutečné zakódování stejnou cestou jako dávka a zpětné dekódování; nic se
+    nezapisuje na disk; chyby se vracejí jako výsledek, zrušení vyhazuje výjimku.
+  - Prism: `PrismCompareView` (režimy, zoom kolečkem kolem kurzoru, posun, Přizpůsobit, 1:1, dělicí čára myší i
+    Shift+šipkami, klávesy +/−, 0, 1, šipky) a lišta náhledu (`ConverterWorkspace.Preview.cs`): režim, zdroj
+    výsledku, Přesně (celé hledání cílové velikosti), Zvětšit (skryje seznam). Rozhraní `ICompareOverlay` je
+    připravené pro editor ořezu E2.
+  - Rozložení: otevřený panel rozšířených nastavení stojí vedle pracovní plochy (dříve ji překrýval) a úzké rozložení
+    dává náhledu nejméně 150 px výšky.
+  - Odstraněn nepoužívaný ovládací prvek `ConverterPreview` (`ConverterArtwork.cs`), nahrazený `PrismCompareView`.
 
 ### 5.2 Rozpracováno a zbývá
 
-- E1 až E8.
+- E2 až E8.
 
-### 5.3 Testy
+### 5.3 Testy (E1, nově naměřeno)
 
-- E0 nemění kód; testy nespuštěny.
+- `RadimHub.ImageBatch.Tests --ice-preview` 4/4: shoda pixelů, velikosti a varování náhledu s výstupem dávky pro
+  JPEG, WebP, bezztrátový WebP, AVIF, PNG, GIF, TIFF a BMP; vstup kroku a vypnutý krok; cílová velikost přesně
+  a odhadem; zmenšené zobrazení; EXIF orientace; chybějící, poškozený a neznámý vstup; zrušení; 8 souběžných náhledů.
+- `RadimHub.Tests --prism-ice` 5/5 včetně snímků Light/Dark, vedle sebe, posuvník, koncept a nejmenší okno.
+- Regrese dotčeného rozložení a náhledu: `--prism-icc --ui` 14/14, `--prism-icd --ui` 28/28, `--image-redesign`
+  18/18, `--image-workspace` 28/28, `--image-batch-layout` 1/1, `--preview-panel` 1/1.
+- Upravené existující testy:
+  - `--image-workspace` D1 „24 megapixel preview“: místo náhledu 640 × 420 ověřuje mez zobrazení enginu,
+    poměr stran, označení zmenšení, vykreslení výsledku a odezvu UI (nejhorší prodleva < 1 s).
+  - D1 „malformed inputs“ hledá `PrismCompareView` místo odstraněného `ConverterPreview`.
+  - `--image-redesign` D3 Geometry: počet záložek panelu 5 místo 4. Test byl zastaralý od IC-D (záložka Grafika),
+    sada se v IC-D nespouštěla; nesouvisí s E1, oprava umožnila ověřit, že se panel vejde i po změně rozložení.
+- Vizuální kontrola snímků `artifacts/ice/shots/e1` (Light, Dark, nejmenší okno): bez překryvů a ořezů, lišta
+  náhledu v nejmenším okně na dvou řádcích.
+- Při ladění se jednou omylem spustila výchozí sada `RadimHub.Tests` (`--no-build` po neúspěšném buildu): 36
+  úspěšných, 3 známá nesouvisející selhání C3; vytvořila ignorovaný report `TestResults` v kořeni repozitáře.
 
 ### 5.4 Známá omezení
 
-- Zatím žádná nová.
+- Obrázky nad 4 Mpx se pro zobrazení zmenšují; 1:1 u nich není pixelově přesné (náhled to uvádí).
+- Vícestránkové zdroje: náhled ukazuje první stránku.
+- Náhled 24 Mpx trvá jednotky sekund (běží na pozadí, UI zůstává plynulé).
 
 ### 5.5 Doporučený další krok
 
-- E1 – engine výsledkového náhledu.
+- E2 – grafický editor ručního ořezu nad vstupem kroku (`ImagePreviewKind.StepInput`, `ICompareOverlay`).
+- Na jiném počítači stačí běžné sestavení; `artifacts/` Git nepřenáší.

@@ -72,7 +72,7 @@ internal sealed partial class ConverterWorkspace
             _settings.BrowseDirectory();
         };
         _previewLayout.RowStyles.Add(new(SizeType.Percent, 100)); _previewLayout.RowStyles.Add(new(SizeType.Absolute, 156));
-        _previewLayout.Controls.Add(_preview, 0, 0); _previewLayout.Controls.Add(_details, 0, 1); _body.Panel2.Controls.Add(_previewLayout);
+        _previewLayout.Controls.Add(_viewerHost, 0, 0); _previewLayout.Controls.Add(_details, 0, 1); _body.Panel2.Controls.Add(_previewLayout);
         _body.Margin = Padding.Empty; _work.Controls.Add(_body, 0, 2); _work.Controls.Add(_status, 0, 3);
         _work.Controls.Add(_phase, 0, 4); _work.Controls.Add(_batchStatus, 0, 5); _work.Controls.Add(_progress, 0, 6);
         _batchStatus.TextAlign = ContentAlignment.TopLeft;
@@ -112,7 +112,9 @@ internal sealed partial class ConverterWorkspace
             _generation++;
             _jobs.Cancel(_previewJob);
             _pendingPreview = _previewPath = null;
-            _preview.SetImage(null);
+            _preview.SetOriginal(null); _originalInfo = null;
+            ResetResult();
+            if (_previewExpanded) ExpandPreview(false);
         }
     }
 
@@ -128,7 +130,8 @@ internal sealed partial class ConverterWorkspace
             int extent = (wide ? _body.Width : _body.Height) - _body.SplitterWidth;
             if (extent < 2) return;
             int first = Math.Min((int)((wide ? 350 : 124) * scale), extent / 2);
-            int second = Math.Min((int)((wide ? 280 : 70) * scale), extent / 2);
+            // IC-E1: the preview keeps room for its toolbar and image when the list is above it.
+            int second = Math.Min((int)((wide ? 280 : 150) * scale), extent / 2);
             if (_previewOrientation != orientation)
             {
                 _body.Panel1MinSize = _body.Panel2MinSize = 0;
@@ -138,8 +141,8 @@ internal sealed partial class ConverterWorkspace
                 _previewLayout.RowCount = wide ? 2 : 1;
                 _previewLayout.ColumnStyles.Clear();
                 _previewLayout.RowStyles.Clear();
-                _previewLayout.ColumnStyles.Add(new(SizeType.Percent, wide ? 100 : 48));
-                if (!wide) _previewLayout.ColumnStyles.Add(new(SizeType.Percent, 52));
+                _previewLayout.ColumnStyles.Add(new(SizeType.Percent, wide ? 100 : 62));
+                if (!wide) _previewLayout.ColumnStyles.Add(new(SizeType.Percent, 38));
                 _previewLayout.RowStyles.Add(new(SizeType.Percent, 100));
                 if (wide) _previewLayout.RowStyles.Add(new(SizeType.Absolute, 156 * scale));
                 _previewLayout.SetCellPosition(_details, wide ? new(0, 1) : new(1, 0));
@@ -210,11 +213,13 @@ internal sealed partial class ConverterWorkspace
         _advancedOpen = true;
         _settings.Visible = true;
         _settings.BeginEdit(_visible.FirstOrDefault(item => _selectedPaths.Contains(item.Path))?.Image);
-        _advancedHost.Visible = true; _advancedHost.BringToFront();
+        // IC-E1: the work area docks after the panel, so the list and the preview stay visible beside it instead of beneath it.
+        _advancedHost.Visible = true; _advancedHost.BringToFront(); _work.BringToFront();
         ArrangeAdvanced();
         ApplyTheme(_dark ? HubTheme.Dark : HubTheme.Light);
         UpdateAdvancedState();
         UpdateActions(); UpdateProfileControls();
+        SyncResultSource();
         _settings.SelectNextControl(_settings, true, true, true, true);
     }
 
@@ -240,6 +245,7 @@ internal sealed partial class ConverterWorkspace
         ApplyTheme(_dark ? HubTheme.Dark : HubTheme.Light);
         UpdateActions(); UpdateProfileControls();
         SetStatus(apply ? "Rozšířená nastavení byla použita." : "Změny rozšířených nastavení byly zrušeny.");
+        SyncResultSource();
         if (_returnFocus?.CanSelect == true && !_returnFocus.IsDisposed) _returnFocus.Focus(); else _advanced.Focus();
         return true;
     }

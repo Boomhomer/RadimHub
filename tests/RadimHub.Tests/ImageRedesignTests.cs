@@ -559,7 +559,7 @@ internal static class ImageRedesignTests
                 fonts.Apply(dialog, scale); Application.DoEvents();
                 var tabs = All(dialog).OfType<TabControl>().Single();
                 var footer = Find<Button>(dialog, "ApplySettings").Parent!;
-                Check(tabs.TabCount == 4 && dialog.ClientRectangle.Contains(footer.Bounds) && tabs.Height >= 120 * scale,
+                Check(tabs.TabCount == 5 && dialog.ClientRectangle.Contains(footer.Bounds) && tabs.Height >= 120 * scale,
                     "Advanced settings panel does not fit at " + size + " " + scale);
                 var inView = s.View.RectangleToClient(dialog.RectangleToScreen(dialog.ClientRectangle));
                 Check(s.View.ClientRectangle.Contains(inView), $"Panel outside the workspace: {inView} / {s.View.ClientRectangle}");
