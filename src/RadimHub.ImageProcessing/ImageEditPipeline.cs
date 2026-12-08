@@ -4,7 +4,7 @@ using ImageMagick;
 namespace RadimHub.ImageProcessing;
 
 /// <summary>Types of editing operations. New values are only ever appended; a stored unknown type is never guessed.</summary>
-public enum ImageEditOperationType { WhiteBorderTrim, Resize }
+public enum ImageEditOperationType { WhiteBorderTrim, Resize, Crop, AutoCrop, Canvas, Border }
 
 /// <summary>
 /// One editing step of the orderable middle part of the pipeline (IC-B B3). The preparation (validation, decoding,
@@ -31,12 +31,47 @@ public sealed record WhiteBorderTrimOperation : ImageEditOperation
     internal WhiteBorderTrimOptions Options => new() { Enabled = true, Threshold = Threshold, Padding = Padding };
 }
 
-/// <summary>Changes dimensions with the existing resize modes.</summary>
+/// <summary>
+/// Changes dimensions. Besides the modes of fixed options a step supports Cover, Stretch and AspectRatio, all nine anchors
+/// (Pad honours the anchor here, F-10) and its own resampling filter (RH-051).
+/// </summary>
 public sealed record ResizeOperation : ImageEditOperation
 {
     public ResizeOperation(Guid id, ImageResizeOptions resize, bool enabled = true) : base(id, enabled) => Resize = resize;
     public ImageResizeOptions Resize { get; init; }
+    /// <summary>Resampling filter of this step; Lanczos keeps the historical results.</summary>
+    public ResampleFilter Filter { get; init; }
+    /// <summary>Target ratio; required for <see cref="ImageResizeMode.AspectRatio"/> and absent otherwise.</summary>
+    public AspectRatio? Ratio { get; init; }
+    /// <summary>Strategy of <see cref="ImageResizeMode.AspectRatio"/>; other modes keep the default.</summary>
+    public AspectFit Fit { get; init; } = AspectFit.Crop;
+    /// <summary>
+    /// Placement of Pad (F-10). <see cref="ImageResizeOptions.Anchor"/> of Pad never had an effect and keeps its stored value,
+    /// so existing steps keep their results; other modes leave this at the centre.
+    /// </summary>
+    public CropAnchor PadAnchor { get; init; }
     public override ImageEditOperationType Type => ImageEditOperationType.Resize;
+
+    /// <summary>The concrete resize of this step for an input size (an aspect ratio resolves to its box).</summary>
+    internal ImageResizeOptions For(int width, int height, ImageProcessingLimits limits) => Resize.Mode == ImageResizeMode.AspectRatio
+        ? ImageGeometry.ResolveAspect(width, height, Resize, Ratio!.Value, Fit, limits) : Resize;
+
+    internal void Validate(ImageProcessingLimits limits)
+    {
+        Validation.Require(Resize is not null, ImageErrorCode.InvalidOptions, "chybí nastavení rozměrů.");
+        Validation.Resize(Resize!, limits, pipeline: true);
+        Validation.Require(Enum.IsDefined(Filter) && Enum.IsDefined(Fit) && Enum.IsDefined(PadAnchor), ImageErrorCode.InvalidOptions,
+            "neznámý filtr, strategie poměru stran nebo kotva.");
+        Validation.Require(PadAnchor == CropAnchor.Center || Resize!.Mode == ImageResizeMode.Pad, ImageErrorCode.InvalidOptions,
+            "umístění doplnění patří jen k režimu Doplnit.");
+        if (Resize!.Mode == ImageResizeMode.AspectRatio)
+        {
+            Validation.Require(Ratio is { IsValid: true }, ImageErrorCode.InvalidOptions, "poměr stran musí být kladný a nejvýše 100 : 1.");
+            Validation.Require(Fit != AspectFit.Contain || Resize.Width is not null || Resize.Height is not null, ImageErrorCode.InvalidOptions,
+                "zachování obsahu bez cílového rozměru nic nemění; zadejte šířku nebo výšku.");
+        }
+        else Validation.Require(Ratio is null && Fit == AspectFit.Crop, ImageErrorCode.InvalidOptions, "poměr stran patří jen k režimu Poměr stran.");
+    }
 }
 
 /// <summary>
@@ -95,9 +130,12 @@ public sealed class ImageEditPipeline : IEquatable<ImageEditPipeline>
                             "neplatný práh nebo odsazení bílého ořezu.");
                         break;
                     case ResizeOperation resize:
-                        Validation.Require(resize.Resize is not null, ImageErrorCode.InvalidOptions, "chybí nastavení rozměrů.");
-                        Validation.Options(new ImageConversionOptions { Resize = resize.Resize! }, limits);
+                        resize.Validate(limits);
                         break;
+                    case CropOperation crop: crop.Validate(); break;
+                    case AutoCropOperation autoCrop: autoCrop.Validate(); break;
+                    case CanvasOperation canvas: canvas.Validate(limits); break;
+                    case BorderOperation border: border.Validate(); break;
                     default:
                         problems.Add(step + "neznámý typ operace.");
                         break;
@@ -115,31 +153,53 @@ public sealed class ImageEditPipeline : IEquatable<ImageEditPipeline>
     }
 
     /// <summary>Runs the enabled steps in order; dimensions are checked after every step, as for the final image.</summary>
-    internal void Apply(MagickImage image, ImageProcessingLimits limits, CancellationToken token)
+    internal void Apply(MagickImage image, ImageProcessingLimits limits, CancellationToken token, List<string>? warnings = null)
     {
         foreach (var operation in Operations)
         {
             token.ThrowIfCancellationRequested();
             if (!operation.Enabled) continue;
+            int width = (int)image.Width, height = (int)image.Height;
             switch (operation)
             {
                 case WhiteBorderTrimOperation trim: ImageTransforms.Trim(image, trim.Options, token); break;
-                case ResizeOperation resize: ImageTransforms.Resize(image, resize.Resize, limits, token); break;
+                case ResizeOperation resize:
+                    ImageTransforms.Resize(image, resize.For(width, height, limits), limits, token, resize.Filter,
+                        resize.Resize.Mode == ImageResizeMode.AspectRatio ? resize.Resize.Anchor : resize.PadAnchor);
+                    break;
+                case CropOperation crop: ImageTransforms.Cut(image, crop.Area(width, height), token); break;
+                case AutoCropOperation autoCrop:
+                    const string nothing = "Automatický ořez nenašel obsah odlišný od okraje; obrázek zůstal beze změny.";
+                    if (!ImageTransforms.AutoCrop(image, autoCrop, token) && warnings is not null && !warnings.Contains(nothing)) warnings.Add(nothing);
+                    break;
+                case CanvasOperation canvas:
+                    var (w, h) = canvas.Size(width, height, limits);
+                    ImageGeometry.Place(image, w, h, canvas.Anchor, canvas.Fill, limits);
+                    break;
+                case BorderOperation border:
+                    var layout = border.Layout(width, height, limits);
+                    ImageGeometry.Extend(image, layout.Width, layout.Height, layout.X, layout.Y, border.Fill, limits);
+                    break;
                 default: throw new ProcessingFailure(ImageErrorCode.InvalidOptions, "Neznámý typ operace.");
             }
             Validation.Dimensions(image.Width, image.Height, limits);
         }
     }
 
-    /// <summary>Predicted output size, or null when a step depends on the pixels (trim).</summary>
+    /// <summary>Predicted output size, or null when a step depends on the pixels (trim, automatic crop).</summary>
     internal (int Width, int Height)? PredictSize(int width, int height, ImageProcessingLimits limits)
     {
         foreach (var operation in Operations.Where(o => o.Enabled))
         {
-            if (operation is not ResizeOperation resize) return null;
-            var size = ImageTransforms.ScaledSize(width, height, resize.Resize, limits);
-            (width, height) = resize.Resize.Mode is ImageResizeMode.FillCrop or ImageResizeMode.Pad
-                ? (resize.Resize.Width!.Value, resize.Resize.Height!.Value) : size;
+            (width, height) = operation switch
+            {
+                ResizeOperation resize => ImageTransforms.ResizedSize(width, height, resize.For(width, height, limits), limits),
+                CropOperation crop => crop.Area(width, height) is var area ? (area.Width, area.Height) : default,
+                CanvasOperation canvas => canvas.Size(width, height, limits),
+                BorderOperation border => border.Layout(width, height, limits) is var layout ? (layout.Width, layout.Height) : default,
+                _ => (0, 0),
+            };
+            if (width == 0) return null;
         }
         return (width, height);
     }
@@ -151,19 +211,54 @@ public sealed class ImageEditPipeline : IEquatable<ImageEditPipeline>
     private static string Describe(ImageEditOperation operation) => operation switch
     {
         WhiteBorderTrimOperation trim => FormattableString.Invariant($"Bílý ořez (práh {trim.Threshold}, padding {trim.Padding})"),
-        ResizeOperation { Resize: var r } => r.Mode switch
+        ResizeOperation resize => Describe(resize.Resize) + Extra(resize),
+        CropOperation crop => "Ořez " + crop.Mode switch
         {
-            ImageResizeMode.None => "Resize None",
-            ImageResizeMode.Percentage => FormattableString.Invariant($"Resize Percentage {r.Percent} %{Upscale(r)}"),
-            ImageResizeMode.Width => FormattableString.Invariant($"Resize Width {r.Width}{Upscale(r)}"),
-            ImageResizeMode.Height => FormattableString.Invariant($"Resize Height {r.Height}{Upscale(r)}"),
-            ImageResizeMode.Pad => FormattableString.Invariant(
-                $"Resize Pad {r.Width}×{r.Height}{Upscale(r)}, barva #{r.PaddingColor.R:X2}{r.PaddingColor.G:X2}{r.PaddingColor.B:X2}{r.PaddingColor.A:X2}"),
-            ImageResizeMode.FillCrop => FormattableString.Invariant($"Resize FillCrop {r.Width}×{r.Height}{Upscale(r)}, ukotvení {r.Anchor}"),
-            _ => FormattableString.Invariant($"Resize {r.Mode} {r.Width}×{r.Height}{Upscale(r)}")
+            CropMode.Margins => FormattableString.Invariant($"okraje {crop.Margins.Left}/{crop.Margins.Top}/{crop.Margins.Right}/{crop.Margins.Bottom} {Unit(crop.Unit)}"),
+            CropMode.Rectangle => FormattableString.Invariant($"obdélník {crop.X},{crop.Y} {crop.Width}×{crop.Height} {Unit(crop.Unit)}"),
+            _ => FormattableString.Invariant($"poměr {crop.Ratio?.Width}:{crop.Ratio?.Height}, ukotvení {crop.Anchor}")
         },
+        AutoCropOperation auto => FormattableString.Invariant($"Automatický ořez {auto.Mode}{(auto.Mode == AutoCropMode.ReferenceColor ? " " + Hex(auto.Color) : "")}, tolerance {auto.Tolerance}, odsazení {auto.Padding}"),
+        CanvasOperation canvas => "Plátno " + canvas.Mode switch
+        {
+            CanvasMode.AspectRatio => FormattableString.Invariant($"poměr {canvas.Ratio?.Width}:{canvas.Ratio?.Height}"),
+            CanvasMode.Percent => FormattableString.Invariant($"{canvas.Width}×{canvas.Height} %"),
+            CanvasMode.Relative => FormattableString.Invariant($"{canvas.Width:+0;-0;0}×{canvas.Height:+0;-0;0} px"),
+            _ => FormattableString.Invariant($"{canvas.Width}×{canvas.Height} px")
+        } + $", ukotvení {canvas.Anchor}, výplň {Hex(canvas.Fill)}{(canvas.Shrink == CanvasShrink.Crop ? ", ořezat" : "")}",
+        BorderOperation border => FormattableString.Invariant($"Okraje {border.Edges.Left}/{border.Edges.Top}/{border.Edges.Right}/{border.Edges.Bottom} {Unit(border.Unit)}, výplň {Hex(border.Fill)}"),
         _ => "Neznámá operace"
     };
+
+    private static string Describe(ImageResizeOptions r) => r.Mode switch
+    {
+        ImageResizeMode.None => "Resize None",
+        ImageResizeMode.Percentage => FormattableString.Invariant($"Resize Percentage {r.Percent} %{Upscale(r)}"),
+        ImageResizeMode.Width => FormattableString.Invariant($"Resize Width {r.Width}{Upscale(r)}"),
+        ImageResizeMode.Height => FormattableString.Invariant($"Resize Height {r.Height}{Upscale(r)}"),
+        ImageResizeMode.Pad => FormattableString.Invariant($"Resize Pad {r.Width}×{r.Height}{Upscale(r)}, barva {Hex(r.PaddingColor)}"),
+        ImageResizeMode.FillCrop => FormattableString.Invariant($"Resize FillCrop {r.Width}×{r.Height}{Upscale(r)}, ukotvení {r.Anchor}"),
+        ImageResizeMode.AspectRatio => FormattableString.Invariant($"Resize AspectRatio{(r.Width is null ? "" : $" šířka {r.Width}")}{(r.Height is null ? "" : $" výška {r.Height}")}{Upscale(r)}"),
+        _ => FormattableString.Invariant($"Resize {r.Mode} {r.Width}×{r.Height}{Upscale(r)}")
+    };
+
+    // Additions only for values introduced in IC-C, so descriptions of existing steps stay unchanged.
+    private static string Extra(ResizeOperation step)
+    {
+        var r = step.Resize;
+        string text = "";
+        if (r.Mode == ImageResizeMode.AspectRatio && step.Ratio is { } ratio)
+            text += FormattableString.Invariant($", poměr {ratio.Width}:{ratio.Height} {step.Fit}");
+        if (r.Mode == ImageResizeMode.AspectRatio && step.Fit == AspectFit.Pad) text += $", barva {Hex(r.PaddingColor)}";
+        if (r.Mode == ImageResizeMode.Pad && step.PadAnchor != CropAnchor.Center) text += $", ukotvení {step.PadAnchor}";
+        if (r.Mode == ImageResizeMode.AspectRatio && step.Fit is AspectFit.Crop or AspectFit.Pad) text += $", ukotvení {r.Anchor}";
+        if (step.Filter != ResampleFilter.Lanczos) text += $", filtr {step.Filter}";
+        return text;
+    }
+
+    private static string Unit(GeometryUnit unit) => unit == GeometryUnit.Percent ? "%" : "px";
+
+    private static string Hex(RgbaColor c) => FormattableString.Invariant($"#{c.R:X2}{c.G:X2}{c.B:X2}{c.A:X2}");
 
     private static string Upscale(ImageResizeOptions resize) => resize.AllowUpscale ? ", zvětšování" : "";
 

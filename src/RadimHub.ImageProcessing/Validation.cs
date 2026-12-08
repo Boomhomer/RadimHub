@@ -51,20 +51,32 @@ internal static class Validation
         Require(o.WhiteBorderTrim is not null && o.Resize is not null, ImageErrorCode.InvalidOptions, "Chybí nastavení rozměrů nebo ořezu.");
         Require(o.WhiteBorderTrim!.Padding is >= 0 and <= 16_384 && o.WhiteBorderTrim.Threshold > 0,
             ImageErrorCode.InvalidOptions, "Neplatný práh nebo odsazení bílého ořezu.");
-        var r = o.Resize!;
+        Resize(o.Resize!, limits, pipeline: false);
+    }
+
+    /// <summary>
+    /// Resize settings. Fixed options (Prism's collapsed default order, Synapse, downloads) accept only the modes and
+    /// anchors that existed before IC-C, so a newer value is rejected there instead of being ignored.
+    /// </summary>
+    internal static void Resize(ImageResizeOptions r, ImageProcessingLimits limits, bool pipeline)
+    {
         Require(Enum.IsDefined(r.Mode) && Enum.IsDefined(r.Anchor), ImageErrorCode.InvalidOptions, "Neznámý režim změny rozměrů.");
+        Require(pipeline || r.Mode <= ImageResizeMode.FillCrop && ImageGeometry.IsLegacyAnchor(r.Anchor), ImageErrorCode.InvalidOptions,
+            "Tento režim rozměrů nebo kotva je dostupná jen v krocích pipeline úprav.");
         bool valid = r.Mode switch
         {
             ImageResizeMode.None => r.Width is null && r.Height is null && r.Percent is null && !r.AllowUpscale,
-            ImageResizeMode.Fit or ImageResizeMode.Pad or ImageResizeMode.FillCrop => r.Width > 0 && r.Height > 0 && r.Percent is null,
+            ImageResizeMode.Fit or ImageResizeMode.Pad or ImageResizeMode.FillCrop or ImageResizeMode.Cover or ImageResizeMode.Stretch
+                => r.Width > 0 && r.Height > 0 && r.Percent is null,
             ImageResizeMode.Width => r.Width > 0 && r.Height is null && r.Percent is null,
             ImageResizeMode.Height => r.Height > 0 && r.Width is null && r.Percent is null,
             ImageResizeMode.Percentage => r.Width is null && r.Height is null && r.Percent is > 0 && double.IsFinite(r.Percent.Value),
+            ImageResizeMode.AspectRatio => r.Percent is null && (r.Width is null || r.Height is null) && (r.Width ?? 1) > 0 && (r.Height ?? 1) > 0,
             _ => false,
         };
         Require(valid, ImageErrorCode.InvalidOptions, "Konfliktní nebo neúplné nastavení změny rozměrů.");
         Require((r.Width ?? 1) <= limits.MaxDimension && (r.Height ?? 1) <= limits.MaxDimension,
             ImageErrorCode.ResourceLimit, "Cílový rozměr překračuje limit.");
-        if (r.Mode is ImageResizeMode.Pad or ImageResizeMode.FillCrop) Dimensions(r.Width!.Value, r.Height!.Value, limits);
+        if (r.Mode is ImageResizeMode.Pad or ImageResizeMode.FillCrop or ImageResizeMode.Stretch) Dimensions(r.Width!.Value, r.Height!.Value, limits);
     }
 }

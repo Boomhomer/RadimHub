@@ -10,7 +10,7 @@ internal sealed class ConverterSettingsPanel : Panel
     private readonly ComboBox _tiffCompression = Choice("TiffCompression", "Bez komprese", "LZW", "ZIP / Deflate");
     private readonly NumericUpDown _compression = Number("PngCompression", 0, 9, 6);
     private readonly CheckBox _lossless = Check("WebPLossless", "Bezztrátový WebP");
-    private readonly ComboBox _resize = Choice("ResizeMode", "Původní rozměry", "Vměstnat do rámečku", "Podle šířky", "Podle výšky", "Procenta", "Doplnit do rámečku", "Vyplnit a oříznout");
+    private readonly ComboBox _resize = Choice("ResizeMode", "Původní rozměry", "Vměstnat do rámečku", "Podle šířky", "Podle výšky", "Procenta", "Doplnit do rámečku", "Vyplnit a oříznout", "Nejkratší strana / pokrýt rámeček", "Přesně s deformací", "Poměr stran");
     private readonly NumericUpDown _width = Number("TargetWidth", 1, 16384, 1000);
     private readonly NumericUpDown _height = Number("TargetHeight", 1, 16384, 1000);
     private readonly NumericUpDown _percent = Number("ResizePercent", 1, 10000, 100);
@@ -168,8 +168,7 @@ internal sealed class ConverterSettingsPanel : Panel
         if (!_ready) return;
         var format = (ImageFileFormat)_format.SelectedIndex;
         var mode = (ImageResizeMode)_resize.SelectedIndex;
-        bool width = mode is ImageResizeMode.Fit or ImageResizeMode.Pad or ImageResizeMode.FillCrop or ImageResizeMode.Width;
-        bool height = mode is ImageResizeMode.Fit or ImageResizeMode.Pad or ImageResizeMode.FillCrop or ImageResizeMode.Height;
+        bool width = ConverterRules.UsesWidth(mode), height = ConverterRules.UsesHeight(mode);
         bool percent = mode == ImageResizeMode.Percentage, upscale = mode != ImageResizeMode.None;
         bool metadata = _metadata.SelectedIndex == 1, directory = _location.SelectedIndex == 0;
         void ShowField(Control field, bool relevant)
@@ -318,8 +317,8 @@ internal sealed class ConverterSettingsPanel : Panel
     private static string StepText(ImageEditOperation step) => step switch
     {
         WhiteBorderTrimOperation trim => $"Ořez bílých okrajů · práh {trim.Threshold}, okraj {trim.Padding} px",
-        ResizeOperation resize => "Rozměry · " + ImageConverterServices.Size(resize.Resize, Czech),
-        _ => "Neznámá úprava"
+        ResizeOperation resize => "Rozměry · " + GeometryText.Resize(resize, Czech),
+        _ => GeometryText.Step(step, Czech) is { } text ? char.ToUpper(text[0], Czech) + text[1..] : "Neznámá úprava"
     };
 
     private ImageEditOperation? SelectedStep => _selectedStep >= 0 && _selectedStep < _steps.Count ? _steps[_selectedStep] : null;
@@ -374,7 +373,7 @@ internal sealed class ConverterSettingsPanel : Panel
                 _percent.Value = (decimal)(resize.Percent ?? 100);
                 _upscale.Checked = resize.AllowUpscale;
                 _fill.SelectedIndex = resize.PaddingColor == RgbaColor.Transparent ? 2 : resize.PaddingColor == RgbaColor.White ? 0 : 1;
-                _anchor.SelectedIndex = (int)resize.Anchor;
+                _anchor.SelectedIndex = (int)resize.Anchor < _anchor.Items.Count ? (int)resize.Anchor : 0;
             }
             int trimIndex = Target<WhiteBorderTrimOperation>();
             if (trimIndex >= 0 && _steps[trimIndex] is WhiteBorderTrimOperation trim)
@@ -390,8 +389,7 @@ internal sealed class ConverterSettingsPanel : Panel
     private ImageResizeOptions ResizeFromControls()
     {
         var mode = (ImageResizeMode)_resize.SelectedIndex;
-        bool width = mode is ImageResizeMode.Fit or ImageResizeMode.Pad or ImageResizeMode.FillCrop or ImageResizeMode.Width;
-        bool height = mode is ImageResizeMode.Fit or ImageResizeMode.Pad or ImageResizeMode.FillCrop or ImageResizeMode.Height;
+        bool width = ConverterRules.UsesWidth(mode), height = ConverterRules.UsesHeight(mode);
         return new()
         {
             PaddingColor = _fill.SelectedIndex switch { 1 => new(0, 0, 0), 2 => RgbaColor.Transparent, _ => RgbaColor.White },

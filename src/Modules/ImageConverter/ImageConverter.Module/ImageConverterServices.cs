@@ -66,7 +66,7 @@ public sealed class ImageConverterServices
         var pipeline = profile.Pipeline();
         // The default sequence keeps the summary of earlier versions; another sequence lists its steps in order.
         string edits = ConverterRules.IsDefaultOrder(pipeline)
-            ? "Rozměry: " + Size(((ResizeOperation)pipeline.Operations[1]).Resize, culture) +
+            ? "Rozměry: " + GeometryText.Resize((ResizeOperation)pipeline.Operations[1], culture) +
                 (pipeline.Operations[0].Enabled ? " · ořez bílých okrajů" : "")
             : "Úpravy: " + (pipeline.Operations.IsEmpty ? "žádné" : string.Join(" → ", pipeline.Operations.Select(operation =>
                 Step(operation, culture) + (operation.Enabled ? "" : " (vypnuto)"))));
@@ -90,8 +90,8 @@ public sealed class ImageConverterServices
     internal static string Step(ImageEditOperation operation, CultureInfo culture) => operation switch
     {
         WhiteBorderTrimOperation trim => $"ořez bílých okrajů (práh {trim.Threshold}, okraj {trim.Padding} px)",
-        ResizeOperation resize => Size(resize.Resize, culture),
-        _ => "neznámá úprava"
+        ResizeOperation resize => GeometryText.Resize(resize, culture),
+        _ => GeometryText.Step(operation, culture) ?? "neznámá úprava"
     };
 
     internal static string Size(ImageResizeOptions r, CultureInfo culture) => r.Mode switch

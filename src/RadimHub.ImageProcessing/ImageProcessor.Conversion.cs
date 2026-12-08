@@ -143,7 +143,7 @@ public sealed partial class ImageProcessor
                 ImageTransforms.Trim(image, options.WhiteBorderTrim, token);
                 ImageTransforms.Resize(image, options.Resize, _limits, token);
             }
-            else pipeline.Apply(image, _limits, token);
+            else pipeline.Apply(image, _limits, token, warnings);
             Validation.Require(nativeWarnings == 0, ImageErrorCode.InvalidImage, "Obrazová transformace skončila s upozorněním na chybu.");
             ImageTransforms.Metadata(image, options, warnings);
             totalPixels += (long)image.Width * image.Height;

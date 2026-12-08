@@ -39,6 +39,37 @@ internal static class ImageTransforms
     internal static void Trim(MagickImage image, WhiteBorderTrimOptions options, CancellationToken token)
     {
         if (!options.Enabled) return;
+        // Ignore hidden RGB under fully transparent pixels and preserve translucent content.
+        if (Bounds(image, new WhiteBorder(options.Threshold), token) is { } bounds) CropTo(image, bounds, options.Padding, token);
+        // Without visible content the canvas is preserved.
+    }
+
+    /// <summary>
+    /// Automatic crop of uniform borders. Returns false when the whole image is border; the image then stays unchanged.
+    /// </summary>
+    internal static bool AutoCrop(MagickImage image, AutoCropOperation operation, CancellationToken token)
+    {
+        var bounds = operation.Mode switch
+        {
+            AutoCropMode.Transparent => Bounds(image, new TransparentBorder(operation.Tolerance), token),
+            AutoCropMode.ReferenceColor => Bounds(image, new ColorBorder(operation.Color, operation.Tolerance), token),
+            _ => Bounds(image, new ColorBorder(Corner(image), operation.Tolerance), token),
+        };
+        if (bounds is null) return false;
+        CropTo(image, bounds.Value, operation.Padding, token);
+        return true;
+    }
+
+    private static RgbaColor Corner(MagickImage image)
+    {
+        using var pixels = image.GetPixelsUnsafe();
+        var color = pixels.GetPixel(0, 0).ToColor()!;
+        return new(color.R, color.G, color.B, image.HasAlpha ? color.A : byte.MaxValue);
+    }
+
+    /// <summary>Bounding box (left, top, right, bottom) of the pixels that are not border; null when every pixel is border.</summary>
+    private static (int Left, int Top, int Right, int Bottom)? Bounds<T>(MagickImage image, T test, CancellationToken token) where T : struct, IBorderTest
+    {
         int width = (int)image.Width, height = (int)image.Height;
         int left = width, right = -1, top = height, bottom = -1;
         using (var pixels = image.GetPixelsUnsafe())
@@ -56,37 +87,57 @@ internal static class ImageTransforms
                 {
                     int offset = x * channels;
                     byte opacity = alpha.HasValue ? row[offset + alpha.Value] : byte.MaxValue;
-                    // Ignore hidden RGB under fully transparent pixels and preserve translucent content.
-                    if (opacity == 0 || (opacity == byte.MaxValue &&
-                        row[offset + red] >= options.Threshold && row[offset + green] >= options.Threshold && row[offset + blue] >= options.Threshold))
-                        continue;
+                    if (test.IsBorder(row[offset + red], row[offset + green], row[offset + blue], opacity)) continue;
                     left = Math.Min(left, x); right = Math.Max(right, x); top = Math.Min(top, y); bottom = y;
                 }
             }
         }
-        if (right < left) return; // Preserve the canvas when there is no visible content to crop around.
-        left = Math.Max(0, left - options.Padding); top = Math.Max(0, top - options.Padding);
-        right = Math.Min(width - 1, right + options.Padding); bottom = Math.Min(height - 1, bottom + options.Padding);
+        return right < left ? null : (left, top, right, bottom);
+    }
+
+    /// <summary>Crops to the bounds widened by <paramref name="padding"/>, limited by the image; nothing happens for the whole image.</summary>
+    private static void CropTo(MagickImage image, (int Left, int Top, int Right, int Bottom) bounds, int padding, CancellationToken token)
+    {
+        int width = (int)image.Width, height = (int)image.Height;
+        int left = Math.Max(0, bounds.Left - padding), top = Math.Max(0, bounds.Top - padding);
+        int right = Math.Min(width - 1, bounds.Right + padding), bottom = Math.Min(height - 1, bounds.Bottom + padding);
         if (left == 0 && top == 0 && right == width - 1 && bottom == height - 1) return;
         image.Crop(new MagickGeometry(left, top, (uint)(right - left + 1), (uint)(bottom - top + 1)));
         image.ResetPage(); token.ThrowIfCancellationRequested();
     }
 
+    /// <summary>Cuts out an area that lies inside the image (checked by the caller).</summary>
+    internal static void Cut(MagickImage image, (int X, int Y, int Width, int Height) area, CancellationToken token)
+    {
+        if (area.X == 0 && area.Y == 0 && area.Width == image.Width && area.Height == image.Height) return;
+        image.Crop(new MagickGeometry(area.X, area.Y, (uint)area.Width, (uint)area.Height));
+        image.ResetPage(); token.ThrowIfCancellationRequested();
+    }
+
     internal static (int Width, int Height) ScaledSize(int width, int height, ImageResizeOptions options, ImageProcessingLimits limits)
     {
+        if (options.Mode == ImageResizeMode.Stretch)
+        {
+            // Explicit distortion: the box is the result; enlarging either axis needs the explicit upscale permission.
+            Validation.Require(options.AllowUpscale || options.Width!.Value <= width && options.Height!.Value <= height,
+                ImageErrorCode.InvalidOptions, "Zadané přesné rozměry vyžadují výslovné povolení zvětšení.");
+            Validation.Dimensions(options.Width!.Value, options.Height!.Value, limits);
+            return (options.Width.Value, options.Height.Value);
+        }
         double factor = options.Mode switch
         {
             ImageResizeMode.None => 1,
             ImageResizeMode.Fit or ImageResizeMode.Pad => Math.Min(options.Width!.Value / (double)width, options.Height!.Value / (double)height),
-            ImageResizeMode.FillCrop => Math.Max(options.Width!.Value / (double)width, options.Height!.Value / (double)height),
+            ImageResizeMode.FillCrop or ImageResizeMode.Cover => Math.Max(options.Width!.Value / (double)width, options.Height!.Value / (double)height),
             ImageResizeMode.Width => options.Width!.Value / (double)width,
             ImageResizeMode.Height => options.Height!.Value / (double)height,
             ImageResizeMode.Percentage => options.Percent!.Value / 100,
             _ => throw new ProcessingFailure(ImageErrorCode.InvalidOptions, "Neznámý režim rozměrů."),
         };
+        bool capped = false;
         if (!options.AllowUpscale)
         {
-            if (options.Mode is ImageResizeMode.Fit or ImageResizeMode.Pad) factor = Math.Min(1, factor);
+            if (options.Mode is ImageResizeMode.Fit or ImageResizeMode.Pad or ImageResizeMode.Cover) { capped = factor > 1; factor = Math.Min(1, factor); }
             else Validation.Require(factor <= 1, ImageErrorCode.InvalidOptions, "Zadané přesné rozměry vyžadují výslovné povolení zvětšení.");
         }
         Validation.Require(double.IsFinite(factor) && factor > 0 && width * factor <= limits.MaxDimension && height * factor <= limits.MaxDimension,
@@ -101,34 +152,54 @@ internal static class ImageTransforms
             else
             { h = options.Height.Value; w = (int)(((long)width * h + height - 1) / height); }
         }
+        else if (options.Mode == ImageResizeMode.Cover && !capped)
+        {
+            // Exact rational rounding: the side that defines the scale matches the box, the other never falls below it.
+            if ((long)options.Width!.Value * height >= (long)options.Height!.Value * width)
+            { w = options.Width.Value; h = (int)Math.Max(1, ((long)height * w * 2 + width) / (2L * width)); }
+            else
+            { h = options.Height.Value; w = (int)Math.Max(1, ((long)width * h * 2 + height) / (2L * height)); }
+        }
         Validation.Dimensions(w, h, limits);
         return (w, h);
     }
 
-    internal static void Resize(MagickImage image, ImageResizeOptions options, ImageProcessingLimits limits, CancellationToken token)
+    /// <summary>Output size of a resize: the scaled size, or the target box for the modes that end on an exact canvas.</summary>
+    internal static (int Width, int Height) ResizedSize(int width, int height, ImageResizeOptions options, ImageProcessingLimits limits)
+    {
+        var size = ScaledSize(width, height, options, limits);
+        return options.Mode is ImageResizeMode.FillCrop or ImageResizeMode.Pad ? (options.Width!.Value, options.Height!.Value) : size;
+    }
+
+    /// <param name="padAnchor">Placement of Pad (pipeline steps, F-10); fixed options keep the historical centre.</param>
+    internal static void Resize(MagickImage image, ImageResizeOptions options, ImageProcessingLimits limits, CancellationToken token,
+        ResampleFilter filter = ResampleFilter.Lanczos, CropAnchor padAnchor = CropAnchor.Center)
     {
         int width = (int)image.Width, height = (int)image.Height;
         var (w, h) = ScaledSize(width, height, options, limits);
         token.ThrowIfCancellationRequested();
         if (w != width || h != height)
         {
-            image.FilterType = FilterType.Lanczos;
+            image.FilterType = ImageGeometry.Filter(filter);
             image.Resize(new MagickGeometry((uint)w, (uint)h) { IgnoreAspectRatio = true });
             token.ThrowIfCancellationRequested();
         }
         if (options.Mode is ImageResizeMode.Pad or ImageResizeMode.FillCrop)
         {
             Validation.Dimensions(options.Width!.Value, options.Height!.Value, limits);
-            if (options.Mode == ImageResizeMode.Pad)
+            if (options.Mode == ImageResizeMode.Pad && padAnchor == CropAnchor.Center)
             {
                 if (options.PaddingColor.A < 255 && !image.HasAlpha) image.Alpha(AlphaAction.Set);
                 image.Extent((uint)options.Width.Value, (uint)options.Height.Value, Gravity.Center, Color(options.PaddingColor));
             }
+            else if (options.Mode == ImageResizeMode.Pad)
+            {
+                ImageGeometry.Place(image, options.Width.Value, options.Height.Value, padAnchor, options.PaddingColor, limits, flatten: true);
+            }
             else
             {
-                int Offset(int excess) => options.Anchor switch { CropAnchor.TopLeft => 0, CropAnchor.BottomRight => excess, _ => excess / 2 };
-                image.Crop(new MagickGeometry(Offset(w - options.Width.Value), Offset(h - options.Height.Value),
-                    (uint)options.Width.Value, (uint)options.Height.Value));
+                var (x, y) = ImageGeometry.Offset(options.Anchor, w - options.Width.Value, h - options.Height.Value);
+                image.Crop(new MagickGeometry(x, y, (uint)options.Width.Value, (uint)options.Height.Value));
             }
             image.ResetPage(); token.ThrowIfCancellationRequested();
         }

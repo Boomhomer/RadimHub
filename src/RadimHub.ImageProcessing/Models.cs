@@ -4,8 +4,10 @@ namespace RadimHub.ImageProcessing;
 
 public enum ImageFileFormat { Jpeg, Png, WebP, Avif, Tiff, Bmp, Gif }
 public enum TiffCompression { None, Lzw, Zip }
-public enum ImageResizeMode { None, Fit, Width, Height, Percentage, Pad, FillCrop }
-public enum CropAnchor { Center, TopLeft, BottomRight }
+/// <summary>Resize modes. Cover, Stretch and AspectRatio (IC-C) exist only in editing pipeline steps; fixed options reject them.</summary>
+public enum ImageResizeMode { None, Fit, Width, Height, Percentage, Pad, FillCrop, Cover, Stretch, AspectRatio }
+/// <summary>Nine anchors of one model; values after BottomRight (IC-C) exist only in editing pipeline steps.</summary>
+public enum CropAnchor { Center, TopLeft, BottomRight, Top, TopRight, Left, Right, BottomLeft, Bottom }
 public enum ImageMetadataMode { Remove, Preserve }
 public enum ImageErrorCode
 {
