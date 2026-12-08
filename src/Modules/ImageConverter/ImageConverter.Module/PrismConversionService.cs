@@ -107,7 +107,9 @@ public sealed class PrismConversionService
     /// <summary>
     /// Settings whose graphic steps carry their decoded assets (IC-D): every enabled step's asset is read from the library,
     /// checked against its SHA-256 and decoded once. The result is a snapshot: later changes of the library or the profile
-    /// do not affect it. Settings without graphics are returned unchanged.
+    /// do not affect it. Settings without graphics are returned unchanged. Before anything is decoded, the dimensions in the
+    /// library are checked against <see cref="ImageEditPipeline.MaxAssetPixels"/> (IC-D7, review P2-02); an asset used by
+    /// several steps is decoded and counted once. Nothing is cached beyond the returned snapshot.
     /// </summary>
     /// <exception cref="InvalidOperationException">An asset is missing, damaged, undecodable or the library is unavailable.</exception>
     public async Task<ImageBatchSettings> ResolveAssetsAsync(ImageBatchSettings settings, CancellationToken cancellationToken = default)
@@ -117,6 +119,17 @@ public sealed class PrismConversionService
         var missing = pipeline.RequiredAssets().Where(id => !pipeline.Assets.ContainsKey(id)).ToArray();
         if (missing.Length == 0) return settings;
         var library = _services?.Assets ?? throw new InvalidOperationException("Knihovna grafických podkladů Prismu není k dispozici.");
+        var required = pipeline.RequiredAssets().ToHashSet();
+        long expected;
+        try
+        {
+            var records = library.List().Where(a => missing.Contains(a.Id)).ToArray();
+            expected = ImageEditPipeline.DecodedPixels(pipeline.Assets.Where(p => required.Contains(p.Key)).Select(p => p.Value)) +
+                records.Sum(a => (long)a.Width * a.Height);
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
+        { throw new InvalidOperationException("Grafický podklad kroku Vložit grafiku není k dispozici: " + error.Message, error); }
+        if (expected > ImageEditPipeline.MaxAssetPixels) throw new InvalidOperationException(ImageEditPipeline.AssetPixelsMessage(expected));
         var resolved = new Dictionary<Guid, ImageAsset>(pipeline.Assets);
         foreach (var id in missing)
         {

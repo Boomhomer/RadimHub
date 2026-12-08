@@ -1,6 +1,6 @@
 # IC-D – Prism Graphic Assets, Overlays & Target File Size
 
-**Stav: D0 – analýza a příprava.** Pracovní větev `feature/prism-modernization`, bez merge do `main` a bez změny verzí.
+**Stav: D0–D6 implementováno, nezávislé review provedeno, opravy nálezů review v IC-D7 (kap. 6).** Pracovní větev `feature/prism-modernization`, bez merge do `main` a bez změny verzí.
 
 Etapa modernizace Prismu (Image Converter) navazující na uzavřené etapy IC-B ([PRISM_IC_B.md](PRISM_IC_B.md)) a IC-C
 ([PRISM_IC_C.md](PRISM_IC_C.md)). Referenční uzavírací commit IC-C je `a78500a`, poslední změna produkčního kódu IC-C
@@ -129,6 +129,41 @@ prioritou. Závazná rozhodnutí Q1–Q10 z [PRISM_IC_B.md](PRISM_IC_B.md#11-sch
   riziku pro data nebo překročení rozsahu. Neměnit verze, bez merge do `main`, bez force push. Ověřování jen na
   izolovaných datech. Mimo rozsah: IC-E, IC-F, RH-041, ADX, InfoCenter, System Tray, Scribe, nové moduly; K-03 až K-07
   v IC-E; žádné placeholdery. Po dokončení výstupní report (kap. 14 zadání) a zastavení kvůli review.
+
+### 1.1 Schválené zadání IC-D7 – nálezy nezávislého review (8. 12. 2026)
+
+Review přijímá architekturu knihovny, operace Overlay a cílové komprese; před uzavřením IC-D prověřit (referenční
+commit `0726bf3`):
+
+- **P2-01 Integrita podkladů při obnově a deduplikaci:** `PrismAssetMerge.Plan`, `ImageConverterAssetsTarget`,
+  `ReadContent`, `WriteBlob`, `ImportAsync`. Manifest se správným otiskem, ale blob chybí, je poškozený, má jinou
+  velikost, není čitelný nebo neodpovídá SHA-256, a záloha nese zdravou kopii – režimy Merge i Replace; totéž při
+  opakovaném importu, importu balíčku, exportu profilu a globální záloze; změna stavu blobu mezi náhledem a provedením
+  obnovy. Rozlišit identitu obsahu od fyzické dostupnosti a integrity; opravit bez změny identity, kde je to bezpečné,
+  jinak odmítnout se srozumitelným vysvětlením. Zachovat atomické zápisy, ochranu referencí, zámky, revize, rollback
+  a ochranu uživatelských dat. Regresní testy potvrzených chyb.
+- **P2-02 Souhrnný limit dekódovaných podkladů:** paměť `ImageAsset`, `WithAssets`, `ResolveAssetsAsync`, souběžné
+  dávky, retry a životní cyklus snapshotů. Přiměřený souhrnný limit podle existujících limitů enginu a Admission,
+  kontrola před dekódováním, stejný podklad ve více krocích počítat a dekódovat jednou, bez neomezené globální cache;
+  ověřit více velkých podkladů, opakované použití, souběh, zrušení, chyby, retry a programové použití; zdokumentovat.
+- **P3-01 Nemonotónnost cílové komprese:** prověřit skutečné chování JPEG, WebP a AVIF; omezené doplňkové vzorkování
+  jen s prokazatelným přínosem, jinak ponechat a přesně zdokumentovat omezení; zachovat limit pokusů, rychlost,
+  minimální kvalitu, rozměry, determinismus, zrušení a politiky; odstranit tvrzení, že hledání nezávisí na monotónnosti.
+- **P3-02 Překročení limitu jednotlivého pokusu:** pokus nad globálním limitem výstupu nemá ukončit hledání, lze-li
+  bezpečně zkusit nižší kvalitu; rozlišit velikostní limit, chyby kodeku, I/O, zrušení a ostatní omezení; nikdy
+  nepovolit překročení globálních limitů, nepublikovat dočasné výstupy; test se sníženým limitem a oběma politikami.
+- **P3-03 Náhledy WebP a AVIF** v knihovně přes existující ImageProcessing a `ImageAsset`, s průhledností,
+  šachovnicí, paměťovými limity, uvolňováním prostředků a oběma motivy; ne výsledkový náhled IC-E.
+- **Doplňková kontrola:** kompatibilita záloh payload v3 se staršími, odmítnutí neplatných referencí, velikostní
+  limity záloh, žádná tiše nefunkční obnova; import obyčejného profilu s grafickou operací bez podkladů nesmí vytvořit
+  profil s neexistujícími referencemi bez validace nebo upozornění.
+- **Dokumentace a úklid:** opravit úvodní stav tohoto dokumentu, zaznamenat výsledky review. Schválené odstranění
+  `tests/RadimHub.ImageDownloading.Tests/--checks-only/` (jen omylem vytvořená testovací data), `artifacts/icd/build`
+  a `artifacts/icd/publish` po ověření obsahu; zachovat logy, snímky, referenční data a důkazy; `artifacts/current`
+  při úklidu neměnit.
+- Testy podle AGENTS.md; při změně produkčního kódu aktualizovat Release win-x64 v `artifacts/current`. Commit a push
+  na `feature/prism-modernization` schváleny; bez merge do `main`, bez změny verzí, bez IC-E, bez synchronizace
+  s `main`. Po dokončení předložit výsledky a zastavit se.
 
 ## 2. Výchozí analýza (D0)
 

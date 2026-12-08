@@ -17,6 +17,8 @@ internal static class IcdPrismTests
     private static void Check(bool value, string message = "Assertion failed") { if (!value) throw new InvalidOperationException(message); }
     private static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
 
+    internal static void AddEvidence(object value) => Evidence.Add(value);
+
     internal static void Register(Action<string, Action> run)
     {
         run("IC-D D2 import: real format, metadata, deduplication, unique names, originals untouched", Import);
@@ -30,6 +32,7 @@ internal static class IcdPrismTests
         run("IC-D D2 conversion from a profile: Black Friday, snapshot independent of later library changes, retry", Conversion);
         run("IC-D D4 profile target size: round trip, absent when unset, strict values, lossy formats only, summary", TargetSize);
         IcdTransferTests.Register(run);
+        IcdReviewPrismTests.Register(run);
         Directory.CreateDirectory("TestResults/prism-icd");
         File.WriteAllText("TestResults/prism-icd/evidence.json", JsonSerializer.Serialize(Evidence, new JsonSerializerOptions { WriteIndented = true }));
     }

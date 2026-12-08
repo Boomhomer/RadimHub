@@ -320,7 +320,11 @@ internal static class IcdPanelTests
             s.View.Outcomes.Values.All(r => r.Result.State == BatchItemState.Completed && r.Result.Image!.TargetSize is { Met: true }), "batch: " +
             Find<Label>(s.View, "WorkspaceStatus").Text + " | " +
             string.Join(" | ", s.View.Outcomes.Values.Select(r => r.Result.State + " " + r.Result.Error?.Message)));
-        Check(s.View.LastBatchRequest!.Settings.Pipeline!.Assets.ContainsKey(logo.Id), "batch without the asset snapshot");
+        // IC-D7 (P2-02): the batch used the snapshot (the graphic is in the outputs below); once it finished, the decoded data
+        // is released and the request and the results keep only the steps.
+        Check(s.View.LastBatchRequest!.Settings.Pipeline is { Assets.Count: 0 } released &&
+            released.Operations.OfType<OverlayOperation>().Single().AssetId == logo.Id, "the finished batch keeps the decoded assets");
+        Check(s.View.Outcomes.Values.All(r => r.Settings.Pipeline is { Assets.Count: 0 }), "results keep the decoded assets");
         foreach (var row in s.View.Outcomes.Values)
         {
             using var image = new Bitmap(row.Result.Image!.OutputPath!);

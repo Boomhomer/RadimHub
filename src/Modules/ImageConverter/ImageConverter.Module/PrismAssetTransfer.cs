@@ -42,29 +42,41 @@ internal sealed record PrismPortableAsset(
 /// <summary>Result of merging incoming assets into a library.</summary>
 /// <param name="Manifest">The resulting library.</param>
 /// <param name="Remap">Incoming asset ID → ID in the resulting library, only for IDs that change.</param>
-/// <param name="Content">Incoming content the resulting library needs and the local library does not hold.</param>
+/// <param name="Content">
+/// Every incoming content the resulting library takes from the incoming data, also content the local library already names
+/// (IC-D7, review P2-01): whether a local copy is intact is checked again when the content is written, so a copy damaged
+/// after the preview is still repaired from the verified incoming content.
+/// </param>
+/// <param name="Repaired">Hashes of local assets whose copy was missing or damaged at planning and is restored from the incoming content.</param>
 internal sealed record PrismAssetMergeResult(PrismAssetManifest Manifest, IReadOnlyDictionary<Guid, Guid> Remap,
-    IReadOnlyList<PrismPortableAsset> Content);
+    IReadOnlyList<PrismPortableAsset> Content, IReadOnlySet<string> Repaired);
 
 /// <summary>
 /// The one deterministic merge of incoming assets shared by the restore targets of assets, profiles and workspace (IC-D):
 /// the same ID with the same content changes nothing; the same content under another ID uses the local asset; the same ID
 /// with other content gets a new ID derived from both; a taken name gets a number. Local assets are never removed.
 /// Replacing adopts the incoming library exactly. No incoming assets (backups before IC-D) leave the library unchanged.
+/// The identity of content is its hash in the manifest; its physical copy is a separate question (IC-D7, review P2-01):
+/// a local asset whose copy is missing or damaged keeps its identity and is repaired from the identical incoming content.
 /// </summary>
 internal static class PrismAssetMerge
 {
     private static readonly IReadOnlyDictionary<Guid, Guid> NoRemap = new Dictionary<Guid, Guid>();
+    private static readonly IReadOnlySet<string> NoRepair = new HashSet<string>();
 
-    internal static PrismAssetMergeResult Plan(PrismAssetManifest local, IReadOnlyList<PrismPortableAsset>? incoming, RestoreMode mode)
+    /// <param name="intact">Whether the local copy of an asset is intact; null when only references matter (no content is written).</param>
+    internal static PrismAssetMergeResult Plan(PrismAssetManifest local, IReadOnlyList<PrismPortableAsset>? incoming, RestoreMode mode,
+        Func<PrismAsset, bool>? intact = null)
     {
-        if (incoming is null) return new(local, NoRemap, []);
-        var known = local.Assets.Select(a => a.Sha256).ToHashSet(StringComparer.Ordinal);
+        if (incoming is null) return new(local, NoRemap, [], NoRepair);
+        var damaged = intact is null ? NoRepair
+            : local.Assets.Where(a => !intact(a)).Select(a => a.Sha256).ToHashSet(StringComparer.Ordinal);
+        IReadOnlySet<string> Repaired() => incoming.Select(a => a.Sha256).Where(damaged.Contains).ToHashSet(StringComparer.Ordinal);
         if (mode == RestoreMode.Replace)
         {
             var replaced = local with { Assets = [.. incoming.Select(a => a.Record)] };
             PrismAssetLibrary.Validate(replaced);
-            return new(replaced, NoRemap, incoming.Where(a => !known.Contains(a.Sha256)).ToArray());
+            return new(replaced, NoRemap, [.. incoming], Repaired());
         }
         var result = local;
         var remap = new Dictionary<Guid, Guid>();
@@ -74,6 +86,7 @@ internal static class PrismAssetMerge
             if (result.Assets.FirstOrDefault(a => a.Sha256 == asset.Sha256) is { } same)
             {
                 if (same.Id != asset.Id) remap[asset.Id] = same.Id;
+                content.Add(asset);
                 continue;
             }
             Guid id = asset.Id;
@@ -88,7 +101,7 @@ internal static class PrismAssetMerge
             content.Add(asset);
         }
         PrismAssetLibrary.Validate(result);
-        return new(result, remap, content);
+        return new(result, remap, content, Repaired());
     }
 
     /// <summary>A stable identity for incoming content whose ID is taken locally by other content.</summary>
@@ -170,6 +183,33 @@ internal static class PrismProfilePackage
         catch (JsonException) { return false; }
     }
 
+    /// <summary>The overlay step objects of a plain profile export (<c>profile.payload.operations[].overlay</c>).</summary>
+    private static IEnumerable<JsonObject> Overlays(JsonNode? export) =>
+        export?["profile"]?["payload"]?["operations"] is JsonArray operations
+            ? operations.Select(operation => operation?["overlay"]).OfType<JsonObject>() : [];
+
+    /// <summary>
+    /// Refuses a plain profile export (without carried assets) whose graphic steps name an asset this library does not
+    /// hold (IC-D7, review): such a profile would be saved with a reference that cannot work. Content that is not a readable
+    /// export is left to the profile library, which refuses it with its own message.
+    /// </summary>
+    internal static void RequirePlainAssets(PrismAssetLibrary library, ReadOnlyMemory<byte> json)
+    {
+        JsonNode? export;
+        try { export = JsonNode.Parse(json.Span, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }); }
+        catch (JsonException) { return; }
+        var ids = Overlays(export).Select(overlay => overlay["assetId"] is JsonValue value && value.TryGetValue<string>(out var text) && Guid.TryParse(text, out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (ids.Length == 0) return;
+        var known = library.List().Select(a => a.Id).ToHashSet();
+        int missing = ids.Count(id => !known.Contains(id));
+        if (missing > 0)
+            throw new InvalidDataException(
+                (missing == 1 ? "Profil odkazuje na grafický podklad, který v knihovně grafiky není" : $"Profil odkazuje na {missing} grafické podklady, které v knihovně grafiky nejsou") +
+                ", a soubor podklady nenese. Importujte balíček profilu s grafikou (export profilu z Prismu na původním počítači), " +
+                "nebo podklady nejprve přidejte do knihovny grafiky.");
+    }
+
     internal static ProfileInfo Import(ProfileStore<ConverterProfile> profiles, PrismAssetLibrary library, ReadOnlyMemory<byte> json,
         ProfileImportMode mode, string? name)
     {
@@ -201,14 +241,13 @@ internal static class PrismProfilePackage
                 if (result.Asset!.Id != asset.Id) remap[asset.Id] = result.Asset.Id;
             }
             var profile = JsonNode.Parse(package.Profile.GetRawText())!;
-            if (profile["profile"]?["payload"]?["operations"] is JsonArray operations)
-                foreach (var operation in operations)
-                    if (operation?["overlay"] is JsonObject overlay && Guid.TryParse(overlay["assetId"]?.GetValue<string>(), out var assetId))
-                    {
-                        if (package.Assets.All(a => a.Id != assetId))
-                            throw new InvalidDataException("Profil v balíčku odkazuje na grafický podklad, který balíček neobsahuje.");
-                        if (remap.TryGetValue(assetId, out var mapped)) overlay["assetId"] = mapped.ToString("D");
-                    }
+            foreach (var overlay in Overlays(profile))
+                if (Guid.TryParse(overlay["assetId"]?.GetValue<string>(), out var assetId))
+                {
+                    if (package.Assets.All(a => a.Id != assetId))
+                        throw new InvalidDataException("Profil v balíčku odkazuje na grafický podklad, který balíček neobsahuje.");
+                    if (remap.TryGetValue(assetId, out var mapped)) overlay["assetId"] = mapped.ToString("D");
+                }
             return profiles.Import(Encoding.UTF8.GetBytes(profile.ToJsonString()), mode, name);
         }
         catch
@@ -241,15 +280,20 @@ internal sealed class PrismProfileLibrary(IProfileLibrary inner, ImageConverterS
     public void SetLastActive(Guid? id) => inner.SetLastActive(id);
     public IProfileDraft BeginDraft(Guid id) => inner.BeginDraft(id);
     public byte[] Export(Guid id) => PrismProfilePackage.Export(Store, services.Assets, id);
-    public ProfileInfo Import(ReadOnlyMemory<byte> json, ProfileImportMode mode = ProfileImportMode.RejectConflicts, string? name = null) =>
-        PrismProfilePackage.IsPackage(json) ? PrismProfilePackage.Import(Store, services.Assets, json, mode, name) : inner.Import(json, mode, name);
+    public ProfileInfo Import(ReadOnlyMemory<byte> json, ProfileImportMode mode = ProfileImportMode.RejectConflicts, string? name = null)
+    {
+        if (PrismProfilePackage.IsPackage(json)) return PrismProfilePackage.Import(Store, services.Assets, json, mode, name);
+        PrismProfilePackage.RequirePlainAssets(services.Assets, json);
+        return inner.Import(json, mode, name);
+    }
 }
 
 /// <summary>
 /// Restore target of the asset library (<c>assets\library.json</c> and its content). The revision is the hash of the
-/// manifest. The candidate is the resulting manifest with the content it needs and the local library lacks. Applying writes
-/// the content first (idempotent by hash) and then the manifest; a rollback restores the manifest, added content stays as
-/// orphans the next library write removes. Content of the previous manifest is never deleted here.
+/// manifest. The candidate is the resulting manifest with every content it takes from the backup. Applying writes the
+/// content first – an intact local copy is kept, a missing or damaged one is replaced by the verified content of the same
+/// hash (IC-D7, review P2-01) – checks every such copy and only then writes the manifest; a rollback restores the manifest,
+/// added content stays as orphans the next library write removes. Content of the previous manifest is never deleted here.
 /// </summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
 internal sealed class ImageConverterAssetsTarget : IRestoreTarget
@@ -281,14 +325,17 @@ internal sealed class ImageConverterAssetsTarget : IRestoreTarget
         {
             throw new InvalidDataException("Místní knihovnu grafických podkladů Prismu nelze bezpečně přečíst. Obnova ji nepřepíše.", error);
         }
-        var (_, merge) = ImageConverterTransfer.Prepare(input, paths, _directory, mode);
+        var (_, merge) = ImageConverterTransfer.Prepare(input, paths, _directory, mode, asset => _library.IsIntact(asset.Sha256, asset.Bytes));
         // Unchanged libraries keep their exact bytes (or their absence), so the revision does not change.
-        bool unchanged = merge.Content.Count == 0 && merge.Manifest.Assets.SequenceEqual(local.Assets);
+        bool unchanged = merge.Manifest.Assets.SequenceEqual(local.Assets);
         byte[]? manifest = unchanged ? bytes : PrismAssetLibrary.Encode(merge.Manifest);
         var before = local.Assets.ToDictionary(a => a.Id);
         var after = merge.Manifest.Assets.ToDictionary(a => a.Id);
+        // A repaired copy is a visible change of the asset: same identity and metadata, data restored from the backup.
+        string? After(PrismAsset? asset) => asset is null ? null
+            : Describe(asset) + (merge.Repaired.Contains(asset.Sha256) && before.ContainsKey(asset.Id) ? " · poškozená nebo chybějící data budou obnovena ze zálohy" : "");
         var changes = before.Keys.Union(after.Keys)
-            .Select(id => ImageConverterTransfer.Change(id, Describe(before.GetValueOrDefault(id)), Describe(after.GetValueOrDefault(id))))
+            .Select(id => ImageConverterTransfer.Change(id, Describe(before.GetValueOrDefault(id)), After(after.GetValueOrDefault(id))))
             .ToArray();
         return new(revision, Encode(new(manifest, [.. merge.Content])), changes, []);
     }
@@ -339,7 +386,12 @@ internal sealed class ImageConverterAssetsTarget : IRestoreTarget
         using var lease = AcquireLock();
         var current = _manifest.Read();
         Require(Revision(current.Bytes), original);
+        // Intact copies stay, missing or damaged ones (also since the preview) are replaced by the verified content.
         foreach (var asset in value.Content) _library.WriteBlob(asset.Data);
+        // The manifest is published only when every copy it takes from the backup is intact; otherwise nothing names it.
+        foreach (var asset in value.Content)
+            if (!_library.IsIntact(asset.Sha256, asset.Bytes))
+                throw new IOException($"Data grafického podkladu „{asset.Name}“ se nepodařilo obnovit; knihovna podkladů zůstává beze změny.");
         if (value.Manifest is { } manifest) _manifest.Write(current.Revision, manifest);
         else if (current.Bytes is not null) throw new IOException("Knihovna podkladů se změnila mimo řízenou obnovu.");
     }

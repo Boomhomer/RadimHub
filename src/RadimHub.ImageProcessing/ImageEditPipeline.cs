@@ -83,6 +83,26 @@ public sealed class ImageEditPipeline : IEquatable<ImageEditPipeline>
     /// <summary>Upper bound of steps, enabled or not; protects against unbounded stored or imported configurations.</summary>
     public const int MaxOperations = 16;
 
+    /// <summary>
+    /// Upper bound of the decoded pixels of the distinct graphic assets of one pipeline (IC-D7, review P2-02): the pixel
+    /// limit of one image of the engine (<see cref="ImageProcessingLimits.MaxPixels"/>), about 122 MiB of RGBA data. It
+    /// holds one asset of the largest size (4096 × 4096 px) and others up to about 15 Mpx. An asset shared by several steps
+    /// counts once. The limit is checked before decoding by the callers that know the dimensions and again here.
+    /// </summary>
+    public const long MaxAssetPixels = 32_000_000;
+
+    /// <summary>Decoded pixels of the distinct asset instances; the same instance used by several steps counts once.</summary>
+    public static long DecodedPixels(IEnumerable<ImageAsset> assets)
+    {
+        ArgumentNullException.ThrowIfNull(assets);
+        return assets.Distinct(ReferenceEqualityComparer.Instance).Cast<ImageAsset>().Sum(asset => asset.DecodedPixels);
+    }
+
+    /// <summary>The message of a set of assets over <see cref="MaxAssetPixels"/>.</summary>
+    public static string AssetPixelsMessage(long pixels) =>
+        $"Grafické podklady kroků Vložit grafiku mají po dekódování dohromady {pixels / 1_000_000.0:0.#} Mpx; jedna konverze jich může " +
+        $"použít nejvýše {MaxAssetPixels / 1_000_000} Mpx (například jeden podklad 4096 × 4096 px a další do 15 Mpx). Použijte menší podklady nebo jich méně.";
+
     public ImageEditPipeline(IEnumerable<ImageEditOperation> operations)
     {
         ArgumentNullException.ThrowIfNull(operations);
@@ -118,6 +138,8 @@ public sealed class ImageEditPipeline : IEquatable<ImageEditPipeline>
                 ArgumentNullException.ThrowIfNull(asset, nameof(assets));
                 builder.Add(id, asset);
             }
+        long pixels = DecodedPixels(builder.Values);
+        if (pixels > MaxAssetPixels) throw new ArgumentException(AssetPixelsMessage(pixels), nameof(assets));
         return new(Operations, builder.ToImmutable());
     }
 
@@ -193,6 +215,8 @@ public sealed class ImageEditPipeline : IEquatable<ImageEditPipeline>
         var missing = RequiredAssets().FirstOrDefault(id => !Assets.ContainsKey(id));
         Validation.Require(missing == Guid.Empty, ImageErrorCode.InvalidOptions,
             $"Grafický podklad {missing} kroku Vložit grafiku není k dispozici; konverze se nespustí.");
+        long pixels = DecodedPixels(Assets.Values);
+        Validation.Require(pixels <= MaxAssetPixels, ImageErrorCode.ResourceLimit, AssetPixelsMessage(pixels));
     }
 
     /// <summary>Runs the enabled steps in order; dimensions are checked after every step, as for the final image.</summary>

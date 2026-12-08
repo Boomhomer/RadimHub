@@ -109,6 +109,25 @@ internal sealed class PrismAssetLibrary
     }
 
     /// <summary>
+    /// True when the content file of <paramref name="sha256"/> exists as a plain local file of exactly <paramref name="bytes"/>
+    /// bytes whose SHA-256 matches (IC-D7, review P2-01). The identity of an asset is its hash in the manifest; this checks
+    /// the physical copy, which can be missing, truncated, replaced or unreadable while the manifest is intact. Never throws
+    /// for a damaged or unreadable file.
+    /// </summary>
+    internal bool IsIntact(string sha256, long bytes)
+    {
+        string path = BlobPath(sha256);
+        RequireLocal(path);
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length != bytes || (info.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+            return ImageAsset.HashOf(File.ReadAllBytes(path)) == sha256;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>
     /// The decoded asset for a conversion: checked content decoded once by the engine. A missing, damaged or undecodable
     /// asset throws <see cref="InvalidDataException"/> with the reason; a conversion must not start without it.
     /// </summary>
@@ -179,8 +198,11 @@ internal sealed class PrismAssetLibrary
         {
             return Change(manifest =>
             {
+                // Identical content keeps the existing asset and its identity; a missing or damaged copy of it is repaired
+                // from the verified incoming content (IC-D7, review P2-01) without touching the manifest.
                 if (manifest.Assets.FirstOrDefault(a => a.Sha256 == asset.Sha256) is { } existing)
-                    return (manifest, new PrismAssetImport(source, existing, true, null), null);
+                    return (manifest, new PrismAssetImport(source, existing, true, null),
+                        IsIntact(existing.Sha256, existing.Bytes) ? null : content.ToArray());
                 if (manifest.Assets.Length >= MaxAssets)
                     throw new InvalidOperationException($"Knihovna může mít nejvýše {MaxAssets} podkladů.");
                 if (manifest.Assets.Sum(a => a.Bytes) + asset.EncodedBytes > MaxTotalBytes)
@@ -408,7 +430,12 @@ internal sealed class PrismAssetLibrary
         {
             var (manifest, revision) = Read();
             var (next, result, content) = edit(manifest);
-            if (ReferenceEquals(next, manifest)) return result;
+            if (ReferenceEquals(next, manifest))
+            {
+                // Only a repair of content the unchanged manifest already names.
+                if (content is not null) WriteBlob(content);
+                return result;
+            }
             Validate(next);
             if (content is not null) WriteBlob(content);
             StepForTest?.Invoke("after-blob");
@@ -418,18 +445,17 @@ internal sealed class PrismAssetLibrary
         }
     }
 
-    /// <summary>Stores content under its hash; an existing correct file is kept, a damaged one is replaced.</summary>
+    /// <summary>
+    /// Stores content under its hash; an intact file is kept, a missing, damaged or unreadable one is replaced atomically by
+    /// the verified content. The identity (hash) never changes. A file that cannot be replaced fails with the reason.
+    /// </summary>
     internal void WriteBlob(ReadOnlySpan<byte> content)
     {
         string sha = ImageAsset.HashOf(content);
         string target = BlobPath(sha);
         RequireLocal(target);
         Directory.CreateDirectory(BlobDirectory);
-        if (File.Exists(target))
-        {
-            try { if (ImageAsset.HashOf(File.ReadAllBytes(target)) == sha) return; }
-            catch (IOException) { }
-        }
+        if (IsIntact(sha, content.Length)) return;
         string temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -439,7 +465,17 @@ internal sealed class PrismAssetLibrary
                 file.Flush(flushToDisk: true);
             }
             if (ImageAsset.HashOf(File.ReadAllBytes(temporary)) != sha) throw new IOException("Zapsaná data podkladu neodpovídají otisku.");
+            try
+            {
+                // A replaced damaged file must not be a link: the managed copy is always a plain file of the library.
+                if ((File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0) File.Delete(target);
+            }
+            catch (FileNotFoundException) { }
             File.Move(temporary, target, overwrite: true);
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or IOException && error is not FileNotFoundException)
+        {
+            throw new IOException($"Data grafického podkladu ({sha[..12]}…) nelze uložit ani opravit: {error.Message}", error);
         }
         finally
         {

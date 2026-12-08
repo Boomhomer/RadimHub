@@ -170,7 +170,7 @@ public static class ImageConverterTransfer
     /// merge shared by the targets of assets, profiles and workspace (see <see cref="PrismAssetMerge"/>).
     /// </summary>
     internal static (ImageConverterContent Content, PrismAssetMergeResult Assets) Prepare(BackupComponent input, PathRemapper paths,
-        string directory, RestoreMode mode)
+        string directory, RestoreMode mode, Func<PrismAsset, bool>? intact = null)
     {
         var content = Incoming(input, paths);
         PrismAssetManifest local;
@@ -179,7 +179,7 @@ public static class ImageConverterTransfer
         {
             throw new InvalidDataException("Místní knihovnu grafických podkladů Prismu nelze bezpečně přečíst. Obnova ji nepřepíše.", error);
         }
-        var merge = PrismAssetMerge.Plan(local, content.Assets, mode);
+        var merge = PrismAssetMerge.Plan(local, content.Assets, mode, intact);
         content = content with
         {
             Draft = PrismAssetMerge.Remap(content.Draft, merge.Remap),

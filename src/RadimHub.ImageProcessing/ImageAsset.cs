@@ -59,6 +59,8 @@ public sealed class ImageAsset
     public bool HasTransparency { get; }
     /// <summary>Size of the encoded content in bytes.</summary>
     public long EncodedBytes { get; }
+    /// <summary>Decoded pixels the asset keeps in memory (4 bytes each, sRGB RGBA 8-bit).</summary>
+    public long DecodedPixels => (long)Width * Height;
 
     /// <summary>SHA-256 of content as lower-case hexadecimal, the same value as <see cref="Sha256"/> of its asset.</summary>
     public static string HashOf(ReadOnlySpan<byte> content) => Convert.ToHexStringLower(SHA256.HashData(content));

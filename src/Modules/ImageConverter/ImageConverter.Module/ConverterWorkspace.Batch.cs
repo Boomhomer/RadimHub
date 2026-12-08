@@ -83,6 +83,11 @@ internal sealed partial class ConverterWorkspace
         StartResolved(settings, sources, retry);
     }
 
+    /// <summary>The settings without the decoded assets of their graphic steps; the steps themselves stay.</summary>
+    internal static ImageBatchSettings WithoutAssets(ImageBatchSettings settings) =>
+        settings.Pipeline is { Assets.Count: > 0 } pipeline
+            ? settings with { Pipeline = pipeline.WithAssets(ImmutableDictionary<Guid, ImageAsset>.Empty) } : settings;
+
     private bool _resolvingAssets;
     internal bool ResolvingAssets => _resolvingAssets;
 
@@ -165,7 +170,11 @@ internal sealed partial class ConverterWorkspace
             if (work.Completion.IsCompleted)
             {
                 var result = work.Completion.GetAwaiter().GetResult(); LastBatchResult = result;
-                ApplyResults(result, _runningSources, _runningSettings!);
+                // IC-D7 (review P2-02): the decoded assets of the snapshot are released with the batch; results, CSV and
+                // retry keep the steps only (a retry resolves the assets again from the library).
+                if (LastBatchRequest is { Settings.Pipeline.Assets.Count: > 0 } finished)
+                    LastBatchRequest = new(finished.Inputs, WithoutAssets(finished.Settings), finished.ProtectedSources) { RootMap = finished.RootMap };
+                ApplyResults(result, _runningSources, WithoutAssets(_runningSettings!));
                 var finalRows = _runningSources.Select(s => _outcomes[s.Path].Result).ToArray();
                 _batchWork = null; _runningSources = []; _runningPaths.Clear(); _runningSettings = null; _retryRootMaps.Clear();
                 var final = new ImageBatchProgress(finalRows.Length, finalRows.Length, 0, 0)
