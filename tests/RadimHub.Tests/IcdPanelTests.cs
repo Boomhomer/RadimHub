@@ -17,6 +17,7 @@ internal static class IcdPanelTests
         run("IC-D D5 library page: import, preview, rename, category, usage and removal; empty library and refusals", Library);
         run("IC-D D5 graphic step editor: add, per-instance values, modes, offsets, opacity, missing asset, draft and cancel", OverlayEditor);
         run("IC-D D5 workspace: removal blocked by the draft, batch with a graphic and a target size from the user interface", WorkspaceBatch);
+        run("IC-D7 P3-03 library previews of every format through the engine: transparency, bounded size, damage, fast switching, closing", Previews);
         if (screenshots is not null) run("IC-D D5 captures: library, graphic step, target size in Light and Dark, the smallest window", () => Captures(screenshots));
     }
 
@@ -145,6 +146,93 @@ internal static class IcdPanelTests
         Find<CheckBox>(panel, "TargetSizeEnabled").Checked = false;
         panel.EndEdit(false);
         Check(panel.Settings.TargetSize == expected with { MaxBytes = 300_000 } && Find<ComboBox>(panel, "TargetSizeUnit").SelectedIndex == 0, "cancel: " + panel.Settings.TargetSize);
+    }
+
+    /// <summary>Waits until the preview of the selected asset is shown.</summary>
+    private static void AwaitPreview(PrismAssetPanel library)
+    {
+        Pump(() => library.PreviewTask.IsCompleted, 60);
+        Application.DoEvents();
+        Pump(() => !library.PreviewText.StartsWith("Načítám", StringComparison.Ordinal), 10);
+    }
+
+    /// <summary>An image with a transparent left half and an opaque green right half, encoded by the engine.</summary>
+    private static byte[] HalfTransparent(int width, int height, ImageFileFormat format)
+    {
+        using var bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bitmap))
+        {
+            g.Clear(Color.Transparent);
+            using var green = new SolidBrush(Color.FromArgb(255, 0, 160, 0));
+            g.FillRectangle(green, width / 2, 0, width - width / 2, height);
+        }
+        using var png = new MemoryStream();
+        bitmap.Save(png, ImageFormat.Png);
+        if (format == ImageFileFormat.Png) return png.ToArray();
+        png.Position = 0;
+        using var output = new MemoryStream();
+        var result = new ImageProcessor().ConvertAsync(png, output, new ImageConversionOptions { Format = format, Quality = 90 }).GetAwaiter().GetResult();
+        Check(result.Succeeded, $"{format}: {result.Error}");
+        return output.ToArray();
+    }
+
+    private static void Previews()
+    {
+        using var f = new Fixture();
+        var library = f.Panel.Library;
+        f.Tab("Grafika");
+        var list = Find<ListBox>(library, "AssetList");
+        var rows = new List<object>();
+        var formats = new[] { ImageFileFormat.Png, ImageFileFormat.WebP, ImageFileFormat.Avif, ImageFileFormat.Tiff, ImageFileFormat.Gif, ImageFileFormat.Jpeg, ImageFileFormat.Bmp };
+        foreach (var format in formats)
+        {
+            // Each format its own size, so the identity of the shown preview is visible.
+            int width = 120 + 2 * (int)format, height = 60;
+            Import(library, f.File($"podklad-{format}.{ImageFormats.Extension(format).TrimStart('.')}", HalfTransparent(width, height, format)));
+            var asset = library.Selected!;
+            Check(asset.Format == format, $"{format}: imported as {asset.Format}");
+            AwaitPreview(library);
+            Check(library.PreviewHasImage && library.PreviewImageSize == new Size(width, height), $"{format}: preview {library.PreviewImageSize} / {library.PreviewText}");
+            var left = library.PreviewPixel(5, height / 2); var right = library.PreviewPixel(width - 5, height / 2);
+            bool alpha = format is not (ImageFileFormat.Jpeg or ImageFileFormat.Bmp);
+            Check(right.G > 120 && right.A == 255 && (!alpha || left.A < 30), $"{format}: pixels left {left} right {right}");
+            rows.Add(new { format = format.ToString(), width, height, left = left.A, right = right.G });
+        }
+
+        // A large asset is reduced by the engine before GDI+ sees it; a small one is never enlarged (checked above).
+        Import(library, f.File("velký.png", IcdPrismTests.Png(4096, 2048, Color.FromArgb(160, 30, 30, 200))));
+        AwaitPreview(library);
+        Check(library.PreviewHasImage && library.PreviewImageSize == new Size(PrismAssetPanel.PreviewWidth, PrismAssetPanel.PreviewWidth / 2) &&
+            library.PreviewPixel(10, 10).A is > 140 and < 180, $"large preview {library.PreviewImageSize}");
+
+        // Damaged content: the reason instead of a preview.
+        var damaged = library.Assets.Single(a => a.Format == ImageFileFormat.WebP);
+        string blob = f.Assets.BlobPath(damaged.Sha256);
+        byte[] copy = File.ReadAllBytes(blob);
+        File.WriteAllBytes(blob, copy[..^4]);
+        list.SelectedIndex = library.Assets.ToList().FindIndex(a => a.Id == damaged.Id); Application.DoEvents();
+        AwaitPreview(library);
+        Check(!library.PreviewHasImage && library.PreviewText.Contains("poškozená", StringComparison.Ordinal), "damaged preview: " + library.PreviewText);
+        File.WriteAllBytes(blob, copy);
+
+        // Fast switching: only the last selection is shown, earlier loads are discarded.
+        int target = library.Assets.ToList().FindIndex(a => a.Format == ImageFileFormat.Avif);
+        for (int i = 0; i < library.Assets.Count; i++) { list.SelectedIndex = i; }
+        list.SelectedIndex = target; Application.DoEvents();
+        AwaitPreview(library);
+        // Late completions of the discarded loads must not replace it.
+        var settle = System.Diagnostics.Stopwatch.StartNew();
+        while (settle.ElapsedMilliseconds < 500) { Application.DoEvents(); Thread.Sleep(5); }
+        var avif = library.Assets[target];
+        Check(library.PreviewHasImage && library.PreviewImageSize == new Size(avif.Width, avif.Height), $"fast switching shows {library.PreviewImageSize}, expected {avif.Width} × {avif.Height}");
+
+        // Closing while a preview loads: the load ends without touching the disposed panel.
+        list.SelectedIndex = library.Assets.ToList().FindIndex(a => a.Format == ImageFileFormat.Tiff);
+        var pending = library.PreviewTask;
+        f.Host.Close(); f.Host.Dispose();
+        Pump(() => pending.IsCompleted, 30);
+        Check(pending.IsCompleted && !pending.IsFaulted, "load after closing: " + pending.Exception);
+        IcdPrismTests.AddEvidence(new { test = "icd7-p3-03", rows });
     }
 
     private static void Library()
@@ -355,6 +443,13 @@ internal static class IcdPanelTests
         File.WriteAllBytes(logo, IcdPrismTests.Png(160, 60, Color.FromArgb(255, 20, 20, 20)));
         File.WriteAllBytes(mark, IcdPrismTests.Png(90, 90, Color.FromArgb(110, 0, 90, 200)));
         Import(library, logo, mark);
+        // IC-D7 (P3-03): previews of WebP and AVIF with transparency, through the engine.
+        string webp = Path.Combine(s.Root, "štítek.webp"), avif = Path.Combine(s.Root, "razítko.avif");
+        File.WriteAllBytes(webp, HalfTransparent(200, 90, ImageFileFormat.WebP));
+        File.WriteAllBytes(avif, HalfTransparent(140, 140, ImageFileFormat.Avif));
+        Import(library, webp, avif);
+        var assetList = Find<ListBox>(library, "AssetList");
+        void SelectAsset(string name) { assetList.SelectedIndex = library.Assets.ToList().FindIndex(a => a.Name == name); Application.DoEvents(); AwaitPreview(library); }
         var tabs = panel.Controls.Find("ConverterSettings", true).Single().Controls.OfType<RadimHub.Controls.FluentTabControl>().Single();
         Tab(panel, "Úpravy obrazu");
         Click(panel, "AddOverlayStep");
@@ -376,6 +471,9 @@ internal static class IcdPanelTests
                 Save(s, directory, $"step-overlay-fields-{t}");
                 page.AutoScrollPosition = new(0, 0);
                 tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(p => p.Text == "Grafika");
+                SelectAsset("štítek"); Save(s, directory, $"library-webp-{t}");
+                SelectAsset("razítko"); Save(s, directory, $"library-avif-{t}");
+                SelectAsset("vodoznak");
                 Save(s, directory, $"library-{t}");
                 s.Shell.Size = s.Shell.MinimumSize; Application.DoEvents();
                 Check(panel.Dock == DockStyle.Fill && Find<Button>(panel, "ApplySettings").Visible, "smallest window");

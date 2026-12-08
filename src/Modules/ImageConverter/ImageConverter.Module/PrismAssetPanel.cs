@@ -104,6 +104,7 @@ internal sealed class PrismAssetPanel : FlowLayoutPanel
     private void ShowSelected()
     {
         var asset = Selected;
+        CancelPreview();
         _preview.SetImage(null);
         if (asset is null)
         {
@@ -115,20 +116,104 @@ internal sealed class PrismAssetPanel : FlowLayoutPanel
             _details.Text = $"{ImageFormats.Label(asset.Format)} · {asset.Width} × {asset.Height} px · {ImageConverterServices.SizeText(asset.Bytes, System.Globalization.CultureInfo.GetCultureInfo("cs-CZ"))}" +
                 $" · {(asset.HasAlpha ? "s průhledností" : "bez průhlednosti")}\nImportováno z „{asset.OriginalName}“ {asset.ImportedUtc.ToLocalTime():d. M. yyyy H:mm}";
             _name.Text = asset.Name; _category.Text = asset.Category;
-            try
-            {
-                using var stream = new MemoryStream(_library!.ReadContent(asset));
-                using var decoded = Image.FromStream(stream);
-                _preview.SetImage(new Bitmap(decoded));
-            }
-            catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or ExternalException)
-            {
-                // Formats GDI+ cannot show (WebP, AVIF) or damaged content; the conversion uses the engine, not this preview.
-                _preview.SetText(error is InvalidDataException ? error.Message : "Náhled tohoto formátu není k dispozici; v konverzi se použije.");
-            }
+            ShowPreview(asset);
         }
         _details.AccessibleDescription = _details.Text;
         UpdateButtons();
+    }
+
+    // ---------------------------------------------------------------- preview (IC-D7, review P3-03)
+
+    /// <summary>Largest preview in pixels; the engine reduces larger assets (never enlarges) before GDI+ sees them.</summary>
+    internal const int PreviewWidth = 480, PreviewHeight = 300;
+    private int _previewGeneration;
+    private CancellationTokenSource? _previewCancel;
+    private Task _previewTask = Task.CompletedTask;
+
+    /// <summary>The running preview load; tests wait for it.</summary>
+    internal Task PreviewTask => _previewTask;
+    internal bool PreviewHasImage => _preview.HasImage;
+    internal string PreviewText => _preview.Message;
+    internal Size PreviewImageSize => _preview.ImageSize;
+    internal Color PreviewPixel(int x, int y) => _preview.PixelAt(x, y);
+
+    /// <summary>
+    /// Shows the preview of an asset: its checked content is converted by the engine (every format of the library – PNG,
+    /// JPEG, WebP, AVIF, TIFF, BMP, GIF – with orientation, sRGB and transparency) to a bounded PNG off the user interface
+    /// thread; GDI+ only ever sees that PNG. A newer selection or closing the panel cancels and discards an older load.
+    /// </summary>
+    private void ShowPreview(PrismAsset asset)
+    {
+        CancelPreview();
+        _preview.SetText("Načítám náhled…");
+        // Without a window (a page not shown yet) the result could not be shown; the load starts when the window exists.
+        if (!IsHandleCreated) return;
+        var cancel = _previewCancel = new CancellationTokenSource();
+        int generation = ++_previewGeneration;
+        _previewTask = LoadPreviewAsync(_library!, asset, generation, cancel.Token);
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        if (Selected is { } asset && !_preview.HasImage && _library is not null) ShowPreview(asset);
+    }
+
+    private void CancelPreview()
+    {
+        _previewGeneration++;
+        var cancel = _previewCancel;
+        _previewCancel = null;
+        if (cancel is null) return;
+        cancel.Cancel();
+        // Disposed only after the load ended, so the token stays valid for the engine meanwhile.
+        _previewTask.ContinueWith(_ => cancel.Dispose(), TaskScheduler.Default);
+    }
+
+    private async Task LoadPreviewAsync(PrismAssetLibrary library, PrismAsset asset, int generation, CancellationToken token)
+    {
+        Bitmap? bitmap = null;
+        string? text = null;
+        try
+        {
+            byte[] content = await Task.Run(() => library.ReadContent(asset), token).ConfigureAwait(false);
+            bitmap = await RenderPreviewAsync(content, token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { return; }
+        catch (InvalidDataException error) { text = error.Message; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or ExternalException)
+        { text = "Náhled nelze vytvořit: " + error.Message; }
+        void Finish()
+        {
+            if (generation != _previewGeneration || IsDisposed) { bitmap?.Dispose(); return; }
+            if (bitmap is not null) _preview.SetImage(bitmap);
+            else _preview.SetText(text ?? "Náhled nelze vytvořit.");
+        }
+        try
+        {
+            // Without a window the result is dropped; a window created later loads the preview again.
+            if (IsHandleCreated && !IsDisposed) BeginInvoke(Finish);
+            else bitmap?.Dispose();
+        }
+        catch (Exception error) when (error is InvalidOperationException or ObjectDisposedException) { bitmap?.Dispose(); }
+    }
+
+    /// <summary>A bounded preview bitmap of encoded asset content made by the engine; the caller owns it.</summary>
+    internal static async Task<Bitmap> RenderPreviewAsync(byte[] content, CancellationToken token)
+    {
+        using var input = new MemoryStream(content, writable: false);
+        using var png = new MemoryStream();
+        var processor = new ImageProcessor(new() { MaxOutputBytes = 8 * 1024 * 1024 });
+        var result = await processor.ConvertAsync(input, png, new ImageConversionOptions
+        {
+            Format = ImageFileFormat.Png,
+            Resize = new() { Mode = ImageResizeMode.Fit, Width = PreviewWidth, Height = PreviewHeight },
+        }, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        if (!result.Succeeded) throw new InvalidDataException("Náhled nelze vytvořit: " + result.Error!.Message);
+        png.Position = 0;
+        using var decoded = new Bitmap(png);
+        return new Bitmap(decoded);
     }
 
     private void UpdateButtons()
@@ -219,7 +304,7 @@ internal sealed class PrismAssetPanel : FlowLayoutPanel
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) _preview.SetImage(null);
+        if (disposing) { CancelPreview(); _preview.SetImage(null); }
         base.Dispose(disposing);
     }
 
@@ -258,7 +343,11 @@ internal sealed class PrismAssetPanel : FlowLayoutPanel
         private string _text = "";
         internal AssetPreview() { DoubleBuffered = true; TabStop = false; AccessibleRole = AccessibleRole.Graphic; }
         internal void SetImage(Bitmap? image) { var old = _image; _image = image; _text = ""; old?.Dispose(); Invalidate(); }
-        internal void SetText(string text) { _text = text; Invalidate(); }
+        internal void SetText(string text) { SetImage(null); _text = text; Invalidate(); }
+        internal bool HasImage => _image is not null;
+        internal string Message => _text;
+        internal Size ImageSize => _image?.Size ?? Size.Empty;
+        internal Color PixelAt(int x, int y) => _image?.GetPixel(x, y) ?? Color.Empty;
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
