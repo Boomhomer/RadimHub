@@ -1,0 +1,228 @@
+# IC-C – Prism Geometry & Advanced Settings
+
+**Stav: rozpracováno (C0).** Pracovní větev `feature/prism-modernization`, bez merge do `main` a bez změny verzí.
+
+Etapa modernizace Prismu (Image Converter) navazující na uzavřenou etapu IC-B ([PRISM_IC_B.md](PRISM_IC_B.md)).
+Referenční uzavírací commit IC-B je `afa40f8`, poslední změna produkčního kódu IC-B `2862e7d`. Audit:
+[PRISM_AUDIT.md](PRISM_AUDIT.md), roadmapa: [ROADMAP.md](ROADMAP.md).
+
+## 1. Schválené zadání (8. 12. 2026)
+
+Rozsah: **RH-003, RH-005, RH-006, RH-028, RH-051** a oprava **F-10**.
+
+### 1.1 Principy
+
+- Nové geometrické funkce jsou operace pipeline z IC-B: pevná příprava a závěr, řaditelné operace s vlastními
+  parametry instance, opakování, zapnutí/vypnutí, validace posloupnosti, limity mezivýsledků. Žádná globální geometrie.
+- Služba zůstává nezávislá na UI (`PrismConversionService`), s atomickou publikací, ochranou originálů a rezervacemi.
+- Rozlišovat změnu rozměrů, ořez, plátno, okraje a výplň. Žádné duplicitní algoritmy. Limit 16 operací zůstává.
+
+### 1.2 Požadavky
+
+- **RH-005 – změna rozměrů:** zachovat režimy None, Fit, Width, Height, Percentage, Pad, FillCrop a volbu
+  AllowUpscale. Nově nejkratší strana; přesná šířka × výška s volbou zachování poměru; cílový poměr stran se strategiemi
+  zachování obsahu / ořez / doplnění / výslovná deformace. Deformace jen výslovnou volbou. Poměr bez rozlišení musí mít
+  definovaný výpočet. Předvolby 1:1, 4:3, 3:2, 16:9, 5:4, 2:3, 3:4, 9:16 jsou jen číselné zadání. Konzistentní
+  zaokrouhlování, minimum 1 px, kontrola přetečení a limitů před alokací. Zákaz zvětšování nezakazuje zvětšení plátna.
+  Konflikty dokumentovat, neplatnou konfiguraci nevydávat za úspěch.
+- **RH-051 – převzorkování:** filtr je parametrem instance změny rozměrů ve sdíleném ImageProcessing; výchozí Lanczos
+  beze změny výsledků; v UI nápověda (fotografie, zmenšování, zvětšování, pixel art). Synapse beze změny rozhraní,
+  nastavení, výchozího algoritmu i profilů; regresně ověřit.
+- **RH-006 – ořez:** ruční číselný ořez (okraje, obdélník X/Y/Š/V, poměr stran s kotvou; px i %), souřadnice vůči
+  vstupu operace, počátek vlevo nahoře, definovaný převod procent; neplatná konfigurace bez tichého posunu.
+  Automatický ořez: legacy bílý ořez zachovat přesně; nově jednobarevné okraje, referenční barva, tolerance, odsazení,
+  průhledné okraje. Průhledné okraje se nepovažují za bílé. Bezpečné chování u jednobarevných a průhledných obrázků,
+  nikdy nulové rozměry. Bez AI. Grafický editor ořezu není součástí IC-C (do roadmapy jen jako návrh pro IC-E).
+- **RH-028 – plátno, okraje, výplň:** operace Plátno (přesně / relativně / v % / poměr stran bez deformace; u menšího
+  plátna výslovně ořez nebo odmítnutí). Okraje: 4 strany, px a %, sdílené funkce plátna. Devět kotev v jednom modelu,
+  volič 3×3, výchozí střed. Výplň průhledná / bílá / černá / vlastní barva s alfou; alfa se zachová až do kódování.
+  Pozadí JPEG je parametr formátu, ne operace; výchozí chování zůstává. **F-10** reprodukovat, opravit a pokrýt testem.
+- **Model:** nové typy v `ImageEditPipeline` se stabilními ID a názvy typů; spustitelné v dávce, přes
+  `PrismConversionService` i bez otevřené záložky. Pad a FillCrop beze změny interpretace. Predikce rozměru přesná, kde to
+  jde, jinak „neznámá“. Validovat i vypnuté operace; limity před alokací i po každém kroku; neoslabovat preflight.
+- **Kompatibilita:** kompatibilní rozšíření profilů v2 bez další migrace; žádná tichá změna významu polí; existující
+  profily dávají stejné výsledky; starší sestavení nové hodnoty odmítne, neignoruje je; žádná paralelní knihovna profilů.
+- **RH-003 – organizace nastavení:** zachovat editor pipeline; logicky oddělit obrazové operace / výstupní formát
+  (kodeky a pozadí) / metadata / výstup; parametry v kontextu vybrané instance (dva kroky změny rozměrů = dva nezávislé
+  editory); nemodální panel uvnitř workspace s jasně odlišenou pracovní konfigurací, uloženým profilem, neuloženými
+  změnami, použitím a zrušením; dávka používá neměnný snapshot. U-04: zpřístupnit skryté parametry jen pro relevantní
+  formát. Vzhled podle stávajícího designu RadimNexusu, bez nového design systému a bez ADX. Ergonomie: klávesnice,
+  jednotky, validace u parametrů, DPI, malé okno.
+- **Náhledy:** jen předpokládaný rozměr, nebo „neznámý“. Výsledkový náhled patří do IC-E.
+- **Kvalifikace:** referenční obrázky; ověřovat umístění, oblasti, barvy, alfu a pixely; bitová ekvivalence výchozího
+  nastavení; vizuální kvalifikace; testy neoslabovat. Plná kvalifikace až v IC-F.
+- **Dokumentace:** tento dokument, PRISM_AUDIT, ROADMAP, IMAGE_PROCESSING_ARCHITECTURE, IMAGE_CONVERTER_USER_GUIDE,
+  dokumentace profilů a záloh; skutečné stavy RH požadavků.
+
+### 1.3 Organizace a omezení
+
+- Schváleny průběžné commity a push na `feature/prism-modernization` a aktualizace `artifacts/current` po dokončení.
+  Stav předání aktualizovat po každém bloku. Zastavit se při zásadním architektonickém konfliktu, riziku pro data nebo
+  překročení rozsahu.
+- Neměnit verze komponent. Neprovádět merge do `main`. Nepoužívat force push. Neměnit pořadí schválených kapitol.
+  Při ověřování sestavení neprovádět migraci skutečných uživatelských dat; pro spuštění aplikace použít izolovaná data.
+  Nezahajovat IC-D bez dalšího schválení.
+- Mimo rozsah: IC-D/E/F, RH-041, ADX, InfoCenter, System Tray, Scribe, K-01, K-02, K-08, K-09, K-10 (K-03 až K-07
+  zůstávají v IC-E). Žádné placeholdery.
+- Po dokončení výstupní report (kap. 16 zadání) a zastavení kvůli review.
+
+## 2. Výchozí analýza (C0)
+
+### 2.1 Současný stav
+
+- Engine: `ImageResizeMode { None, Fit, Width, Height, Percentage, Pad, FillCrop }`, `CropAnchor { Center, TopLeft,
+  BottomRight }`, `RgbaColor`. `ImageTransforms.Resize` používá napevno `FilterType.Lanczos`; Pad je
+  `Extent(…, Gravity.Center, barva)`; FillCrop ořezává podle tří kotev s posunem `excess / 2` pro střed.
+- `ImageTransforms.Trim`: pixel je pozadí, pokud je plně průhledný, nebo plně krytý a všechny kanály ≥ práh;
+  bez obsahu se obraz nemění, odsazení se omezí na hranice obrazu.
+- `ScaledSize`: zaokrouhlení `AwayFromZero`, FillCrop přes přesný racionální strop; bez povolení zvětšení Fit a Pad
+  faktor omezí na 1, přesné režimy (Width, Height, Percentage, FillCrop) zvětšení odmítnou chybou.
+- Pipeline IC-B: `WhiteBorderTrimOperation`, `ResizeOperation(Id, ImageResizeOptions, Enabled)`; Prism sbalí výchozí
+  pořadí (bílý ořez → změna rozměrů s výchozími ID) do pevných voleb `ImageConversionOptions`.
+- Profil Prismu v2: `ConverterOperation(Id, Type, Enabled, Resize, Trim)`, typy `whiteBorderTrim` a `resize`; výčty jako
+  řetězce. Prism, Profiles i Backup čtou JSON s `UnmappedMemberHandling.Disallow` a povinnými parametry konstruktoru:
+  **starší sestavení neznámé pole i neznámý řetězec výčtu odmítne** – to je mechanismus požadovaného odmítnutí.
+- `ConverterConversion` už nese `JpegBackground`, `JpegProgressive`, `AvifSpeed`, `GifColors`; panel je nezobrazuje
+  (U-04) a přenáší je beze změny.
+- Rozšířená nastavení jsou modální okno nad skrytým panelem (U-05, `ConverterWorkspace.Layout.cs` `OpenAdvanced`).
+
+### 2.2 Synapse (XML Feed Explorer)
+
+Synapse používá `ImageConversionOptions`, `ImageResizeOptions`, `CropAnchor` a `WhiteBorderTrimOptions` (dialog
+nastavení obrázků produktů, ImageDownloading, `XmlBackupContract`). Kontrakt záloh má allowlist vlastností
+`ImageResizeOptions` „Mode Width Height Percent AllowUpscale Anchor PaddingColor“ ověřovaný testem
+`--settings-xml-export`. Volby Synapse validuje `ImageProcessor.ValidateOptions` (`Validation.Options`).
+Dialog Synapse nabízí režimy výčtem konkrétních hodnot, ne `Enum.GetValues`.
+
+### 2.3 F-10 – reprodukce
+
+`ImageTransforms.Resize` volá pro Pad `Extent(W, H, Gravity.Center, …)` bez ohledu na `Anchor`. Profil s režimem
+Doplnit a kotvou „Vpravo dole“ tedy umístí obsah do středu. UI kotvu u Doplnit nenabízí, model ji ale nese.
+Reprodukce je součástí testů C1 (pixelová kontrola umístění).
+
+### 2.4 Fakta ze sondy Magick.NET 15.1.0 (lokálně, `artifacts/icc/probe`)
+
+- K dispozici jsou filtry `Lanczos`, `Mitchell`, `Catrom`, `Triangle`, `Point`.
+- `Gravity.Center` umístí obsah s posunem `floor(excess / 2)` – shodně s vlastním výpočtem kotvy.
+- `Extent(MagickGeometry(-x, -y, W, H), barva)` umístí obsah na (x, y); kladné souřadnice geometrie ořezávají.
+- Průhledná výplň po `Alpha(Set)` zůstane průhledná (roh `#00000000`, obsah zachován).
+
+## 3. Architektonická rozhodnutí
+
+### 3.1 Sdílené typy a Synapse
+
+- `ImageResizeOptions`, `WhiteBorderTrimOptions` a `ImageConversionOptions` **nedostanou nové vlastnosti** (kontrakt
+  záloh Synapse a jeho allowlist zůstávají beze změny).
+- Výčty se rozšiřují jen připojením hodnot na konec: `ImageResizeMode` + `Cover`, `Stretch`, `AspectRatio`;
+  `CropAnchor` + `Top`, `TopRight`, `Left`, `Right`, `BottomLeft`, `Bottom` (devět kotev v jednom modelu).
+- Pevná cesta (`Validation.Options`, tedy Synapse a ImageDownloading) nové režimy i kotvy **odmítne**. Přijímá je jen
+  validace kroků pipeline. Synapse tak nemůže novou hodnotu přijmout ani tiše ignorovat; jeho výsledky se nemění.
+- Filtr převzorkování je vlastností kroku pipeline, ne sdílených voleb: pevná cesta i Synapse dál používají Lanczos.
+
+### 3.2 Změna rozměrů (RH-005, RH-051, F-10)
+
+`ResizeOperation` dostane vlastnosti s výchozími hodnotami (`Filter = Lanczos`, `Ratio`, `Fit`). Režimy:
+
+| Režim | Význam | Zákaz zvětšení |
+| --- | --- | --- |
+| None, Fit, Width, Height, Percentage, FillCrop | beze změny interpretace | beze změny |
+| Pad | beze změny výpočtu; **v pipeline respektuje kotvu** (F-10) | beze změny (plátno se smí zvětšit) |
+| Cover | nejmenší měřítko, při kterém obraz pokryje W × H; bez ořezu. „Nejkratší strana N“ = Cover N × N | faktor omezen na 1 (jako Fit) |
+| Stretch | přesně W × H bez zachování poměru – výslovná deformace | zvětšení v kterékoli ose bez povolení odmítnuto |
+| AspectRatio | cílový poměr a : b se strategií (níže) | podle odpovídajícího režimu |
+
+**Cílový poměr stran.** Poměr `a : b` (kladná konečná čísla, `a / b` v rozsahu 1 : 100 až 100 : 1). Volitelně jeden cílový
+rozměr: šířka W (pak `H = round(W · b / a)`), nebo výška H (pak `W = round(H · a / b)`). Strategie (`Fit`):
+
+- **Contain – zachování obsahu:** obraz se vejde do W × H (jako Fit); výstup má poměr vstupu. Vyžaduje cílový rozměr –
+  bez něj by krok nic neměnil, takže je konfigurace odmítnuta.
+- **Crop – ořez:** s rozměrem jako FillCrop W × H s kotvou; bez rozměru největší výřez poměru a : b uvnitř obrazu
+  (měřítko 1, kotva).
+- **Pad – doplnění:** s rozměrem jako Pad W × H s kotvou a výplní; bez rozměru nejmenší plátno poměru a : b obsahující
+  obraz (měřítko 1).
+- **Stretch – deformace:** s rozměrem jako Stretch W × H; bez rozměru se ponechá šířka nebo výška tak, aby se druhý
+  rozměr zmenšil (nikdy nezvětšuje) – rozměry shodné s výřezem strategie Crop.
+
+Bez cílového rozměru: pokud `w / h > a / b`, je vnitřní box `round(h · a / b) × h` a vnější `w × round(w · b / a)`;
+jinak vnitřní `w × round(w · b / a)` a vnější `round(h · a / b) × h`. Vnitřní box se omezí na rozměr vstupu, vnější na
+alespoň rozměr vstupu, oba na minimum 1 px. Krok se za běhu převede na odpovídající konkrétní režim, takže výpočty
+nejsou duplicitní. Předvolby poměrů jsou v UI jen číselné zadání.
+
+**Kotvy.** Jedna funkce posunu pro všechny operace: vodorovně Left = 0, střed = `excess / 2` (celočíselně, pro záporný
+přesah symetricky), Right = `excess`; svisle obdobně. Pro tři původní kotvy je výsledek shodný s dnešním FillCrop.
+Pro Pad se středem engine dál volá původní `Gravity.Center` (bitová shoda); ostatní kotvy používají `Extent` s posuny.
+
+**F-10 a kompatibilita.** Pevné volby (Synapse) zůstávají centrované. `ImageEditPipeline.FromOptions` nastaví u Pad kotvu
+Center. Profil Prismu ukládá kotvu Pad do nového pole `padAnchor` (jen pokud není střed); uložená hodnota `anchor` u Pad
+se při načtení ignoruje, protože ji starší sestavení nikdy neuplatňovala – existující profily tak dávají stejné výsledky.
+
+**Filtry (RH-051).** `ResampleFilter { Lanczos, Mitchell, Bicubic, Bilinear, NearestNeighbor }` → Magick `Lanczos`,
+`Mitchell`, `Catrom` (Catmull-Rom), `Triangle`, `Point`. Filtr se uplatní jen při skutečné změně rozměrů (Fit/Width/…,
+Cover, Stretch, AspectRatio); čisté posuny plátna a ořezy převzorkování nepoužívají.
+
+### 3.3 Nové operace (RH-006, RH-028)
+
+| Typ (`ImageEditOperationType` / JSON) | Parametry | Predikce |
+| --- | --- | --- |
+| `Crop` / `crop` | režim Okraje (L, T, R, B) / Obdélník (X, Y, Š, V) / Poměr (a : b + kotva); jednotka px nebo % | přesná |
+| `AutoCrop` / `autoCrop` | režim Jednobarevné okraje (referencí je levý horní pixel) / Referenční barva / Průhledné okraje; tolerance 0–255; odsazení px | neznámá |
+| `Canvas` / `canvas` | režim Přesně (W × H) / Relativně (±px) / Procenta / Poměr stran; kotva; výplň RGBA; menší plátno: Odmítnout / Oříznout | přesná |
+| `Border` / `border` | 4 strany, px nebo %; výplň RGBA | přesná |
+
+- Procenta: vodorovné hodnoty se vztahují k šířce vstupu operace, svislé k výšce; `px = round(hodnota · rozměr / 100)`
+  (`AwayFromZero`). Souřadnice obdélníku mají počátek vlevo nahoře.
+- Ruční ořez mimo obraz nebo s nulovým výsledkem **selže chybou**; výřez se nikdy tiše neposouvá ani nezmenšuje.
+- Automatický ořez: pixel je pozadí, pokud se každý kanál RGBA liší od reference nejvýše o toleranci (režim Průhledné:
+  alfa ≤ tolerance). Průhledný pixel tedy není „bílý“. Pokud je celý obraz pozadí, obraz zůstane beze změny a výsledek
+  nese varování. Legacy `WhiteBorderTrimOperation` zůstává samostatně a beze změny chování; skenování hranic je sdílené.
+- Plátno a okraje sdílejí jednu funkci (`Extent` s posunem z kotvy); výsledný rozměr se ověří proti limitům před alokací.
+  Výplň s alfou < 255 zapne alfa kanál; alfa zůstane až do kódování. JPEG pak průhlednost složí na pozadí JPEG
+  (parametr formátu, výchozí bílá), formáty s alfou ji zachovají.
+- Validace (i vypnutých kroků): konečná čísla, rozsahy, % ≤ 100, součet protilehlých okrajů ořezu < 100 %, platné
+  výčty a barvy, rozměry plátna v limitech, kombinace režimu a jednotky.
+
+### 3.4 Profil Prismu (kompatibilní rozšíření v2)
+
+- Bez nové verze payloadu a bez migrace. Nová pole se zapisují jen při nevýchozí hodnotě (`filter`, `padAnchor`,
+  `ratio`, `fit`; parametry nových operací v samostatných vlastnostech `crop`, `autoCrop`, `canvas`, `border`).
+  Profil, který nové funkce nepoužívá, je bajtově stejný jako v IC-B.
+- Starší sestavení (IC-B) profil s novými funkcemi odmítne díky `UnmappedMemberHandling.Disallow` a striktním výčtům.
+  Ověřit testem proti sestavení IC-B (`artifacts/icc/icb-build`, lokální kopie).
+- Sbalení na pevné volby se použije jen u výchozího pořadí bez funkcí IC-C (kotva Pad Center, filtr Lanczos, žádné nové
+  režimy).
+
+### 3.5 Organizace nastavení (RH-003, U-04, U-05)
+
+- Nemodální panel ukotvený ve workspace místo modálního okna. Pracovní konfigurace vs. uložený profil: indikace
+  neuložených změn, tlačítka Použít a Zrušit; dávka dostane neměnný snapshot při spuštění.
+- Sekce: Úpravy obrazu (seznam kroků + editor vybrané instance podle typu) / Formát (kodek, kvalita, pozadí JPEG,
+  progresivní JPEG, rychlost AVIF, barvy GIF – jen pro relevantní formát) / Metadata / Výstup.
+- Volič kotvy 3 × 3 a výběr barvy s alfou jako znovupoužitelné ovládací prvky modulu v existujícím designu.
+
+## 4. Implementační plán a bloky
+
+| Blok | Obsah | Ověření |
+| --- | --- | --- |
+| C0 | Analýza, sonda, rozhodnutí, tento dokument | revize dokumentu |
+| C1 | Engine: kotvy, filtry, Cover/Stretch/AspectRatio, F-10; model a profil Prismu pro změnu rozměrů | ImageProcessing, pixelové testy, bitová ekvivalence, Synapse, XML kontrakt, profily |
+| C2 | Engine: Crop, AutoCrop, Canvas, Border; predikce; profil, záloha a obnova; odmítnutí starším sestavením | cílené testy enginu, profilů, záloh, dávky |
+| C3 | UI: nemodální panel, editory podle instance, volič kotvy, barva, U-04 | UI testy, vizuální kontrola Light/Dark, DPI, malé okno |
+| C4 | Kvalifikace, dokumentace, Release win-x64 do `artifacts/current`, report | regresní sady dotčených konzumentů |
+
+## 5. Stav předání
+
+### 5.1 Dokončeno
+
+- C0: analýza, sonda Magick.NET, architektonická rozhodnutí (kap. 2–3).
+
+### 5.2 Rozpracováno a zbývá
+
+- C1 až C4 podle kapitoly 4.
+
+### 5.3 Testy
+
+- C0 nemění kód; testy nespuštěny.
+
+### 5.4 Sestavení a další krok
+
+- `artifacts/current` obsahuje sestavení IC-B (`2862e7d`). Další krok: C1.
