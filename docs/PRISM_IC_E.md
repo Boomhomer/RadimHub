@@ -714,6 +714,10 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
   technické údaje v detailu na samostatných řádcích, jinak beze změny proti E6. Okno s oznámením neuloženého seznamu je
   standardní systémové okno zprávy (ověřeno háčkem, snímek se nepořizuje). Logy `artifacts/ice/e61-logs`; logy a snímky
   E6 (`e6-logs`, `shots/e6`) zachovány do uzavření review.
+- Release win-x64 (E6.1): framework-dependent ze zdrojů commitu `038c972`, stejným příkazem jako v E6. Bez chyb
+  a varování, lock soubory beze změny; 235 souborů; `ProductVersion` Shell i Prism `0.6.0+038c972…` (verze beze
+  změny podle zadání). Zrcadleno do `artifacts/current` po zavření běžící aplikace uživatelem (SHA-256 všech souborů
+  shodné), mezivýstupy publikace smazány. Na jiném počítači je pro ruční test potřeba nové sestavení.
 
 ### 5.4 Známá omezení
 
