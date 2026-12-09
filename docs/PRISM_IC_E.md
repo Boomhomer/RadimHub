@@ -624,6 +624,14 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
   snímkem okna nezachytí (samostatné okno), příkaz Zkontrolovat soubory ověřen asercí. Zjištěno, nesouvisí s E6:
   v úplném detailu se slévají řádky technických údajů („KiB8 bitů“), protože `Details` používá `\n` v TextBoxu.
 
+- Release win-x64 (E6): framework-dependent ze zdrojů commitu `347f2ce` (po něm jen dokumentace), příkazem z IC-D
+  (`dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false --artifacts-path artifacts/ice/build
+  -p:RestoreLockedMode=true -p:DebugSymbols=false -p:DebugType=None -p:CopyOutputSymbolsToPublishDirectory=false
+  -o artifacts/ice/publish`). Bez chyb a varování, lock soubory beze změny; 235 souborů, stejná sada jako předchozí
+  `artifacts/current`; `ProductVersion` Shell i Prism `0.6.0+347f2ce…` (verze beze změny podle zadání). Zrcadleno do
+  `artifacts/current` (SHA-256 všech souborů shodné), mezivýstupy publikace smazány. Sestavení se nespouštělo na
+  skutečných uživatelských datech; na jiném počítači je pro ruční test potřeba nové sestavení stejným příkazem.
+
 ### 5.4 Známá omezení
 
 - Obrázky nad 4 Mpx se pro zobrazení zmenšují; 1:1 u nich není pixelově přesné (náhled to uvádí).
