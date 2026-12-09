@@ -78,6 +78,8 @@ internal sealed class ManualTime(DateTimeOffset now) : TimeProvider
 {
     public DateTimeOffset Now { get; set; } = now;
     public override DateTimeOffset GetUtcNow() => Now;
-    public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    /// <summary>Místní pásmo testu; výchozí UTC, testy změny času nastaví Europe/Prague.</summary>
+    public TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Utc;
+    public override TimeZoneInfo LocalTimeZone => Zone;
     public void Advance(TimeSpan by) => Now += by;
 }

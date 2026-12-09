@@ -4,9 +4,27 @@ Etapa RH-077 rozšiřuje existující modul Calendar (technické ID `Kalendar`, 
 
 ## Stav předání
 
-**CAL-S2 (rozdělená plocha a hodinová osa) probíhá.** Hotový blok A: CAL-R08 (round-trip délek), CAL-R09 (nepřístupné preference při obnově) a čistý `TimelineLayout` s testy (data 77/77, obnova 29/29). Zbývá `RatioSplitContainer`, rozdělená plocha, `DayPanel`, osa, dokumentace a sestavení. Stav CAL-S1 níže platí beze změny.
+**CAL-S2 (rozdělená plocha a hodinová osa) je implementovaný a ověřený. Čeká na review; CAL-S3 se nezahájí bez schválení.**
 
-**CAL-S1 (datový model, bezpečné ukládání a zálohovací kompatibilita) je implementovaný a ověřený. Čeká na review; CAL-S2 se nezahájí bez schválení.**
+- **Výchozí stav:** `763be05` (CAL-S1), Calendar 0.4.0, Controls beze změny čísla. Stashe zůstaly beze změny.
+- **Dokončeno:**
+  - blok A (`512ad86`): CAL-R08, CAL-R09 a `TimelineLayout`;
+  - blok B (`b3ce104`): `RatioSplitContainer`;
+  - blok C: rozdělená plocha, vybraný den, kompaktní týden, `DayPanel`, kreslená osa, „+N“, čára času, úzký režim, preference, F6 a přístupnost;
+  - CAL-R07 evidován v ROADMAP.
+
+  Podrobnosti v kapitole 13.
+- **Rozpracováno:** nic.
+- **Zbývá:** review CAL-S2, poté CAL-S3 (editor časů, vytvoření z osy, čas na domovské kartě) a CAL-S4 (kvalifikace a vydání).
+- **Testy (nově naměřené 9. 12. 2026):** data 77/77, obnova 29/29, UI 57/59 a dva opakované 2/2 (ztráta popředí okna), `--ratio-split` 10/10, `--radimnexus` (Calendar) 3/3, `--settings-composition` (obnova přes Shell) 6/6. Výkon je v limitech 8.1 (13.9).
+- **Známé chyby:** žádné. Mezery a rozhodnutí k review jsou v 13.11: fyzické DPI 125–200 %, skutečná čtečka, víkendový limit 3, změna Restore enginu.
+- **Verze:** beze změny. Vydání se navrhne v CAL-S4.
+- **Sestavení:** Release win-x64 v `artifacts/current` (13.12). Na jiném počítači je potřeba nové sestavení.
+- **Doporučený další krok:** review kapitoly 13 a rozhodnutí o GO pro CAL-S3.
+
+**Stav CAL-S1** (uzavřeno review s výsledkem GO) následuje pro dohledatelnost.
+
+**CAL-S1 (datový model, bezpečné ukládání a zálohovací kompatibilita) je implementovaný a ověřený.**
 
 - **Výchozí stav:** `feature/calendar-split-workspace` na `2d1ef5d` (CAL-S0), Calendar 0.4.0. Stashe `stash@{0}` a `stash@{1}` (větev `feature/xml-feed-explorer-ui`) zůstaly beze změny.
 - **Dokončeno:** výchozí měření (12.1), model `TimeSlot` a `Detail` (12.2), striktní schémata 1 a 2 s trvalým schématem 2 (12.3), převod přes `WriteMigration` s ochrannou kopií (12.4), přechodová ochrana stávajícího editoru (12.5), `CalendarQueries.Agenda` a řazení (12.6), `TimeText` (12.7), payload 2 a obnova (12.8), preference `workspace.json` a cíl `kalendar.workspace` (12.9), dokumentace DATA_STORAGE, RECOVERY_OPERATIONS, SETTINGS_PROFILES_BACKUP a ROADMAP.
@@ -342,7 +360,7 @@ Nová čistá třída `TimelineLayout` (bez WinForms a `System.Drawing`, celoč�
 - **Vstup:** položky `(Id, Sequence, StartMinute, EndMinute)`, minimální vizuální délka v minutách (z výšky řádku a měřítka), maximální počet sloupců.
 - **Algoritmus:** seřadit podle začátku, delší dřív, pak `Sequence`. Vizuální konec = `max(konec, začátek + minimum)`, při přesahu přes 1 440 se vizuální začátek posune nahoru. Shluky tranzitivně se překrývajících vizuálních intervalů. Hrany se dotýkají bez překryvu (konec = začátek dalšího není překryv). Ve shluku hladové přiřazení prvního volného sloupce, šířka = 1/počet sloupců shluku, rozšíření doprava do volných sousedních sloupců. Nad limit sloupců položky skryté a počet pro „+N“. Deterministické (stabilní rozhodování podle `Sequence`), O(n log n + n·k).
 - **Výstup:** sloupec, rozpětí, počet sloupců shluku, skutečný a vizuální začátek a konec, příznak skrytí; plus převod minuty ↔ y a přichycení na 15 min pro vytvoření z volného místa (a v budoucnu RH-062).
-- **Vykreslení:** mřížka a čára času jako jeden kreslený prvek s ořezem na neplatnou oblast; bloky jako znovupoužívané lehké prvky `EventBlock` (vzor `NoteLine`), které přinášejí fokus, tooltip, místní nabídku a přístupnost bez vlastního stromu `AccessibleObject`. Pro 200 událostí v dni je pool dostatečný (měřit v CAL-S2).
+- **Vykreslení:** mřížka a čára času jako jeden kreslený prvek s ořezem na neplatnou oblast; bloky jako znovupoužívané lehké prvky `EventBlock` (vzor `NoteLine`), které přinášejí fokus, tooltip, místní nabídku a přístupnost bez vlastního stromu `AccessibleObject`. Pro 200 událostí v dni je pool dostatečný (měřit v CAL-S2). *Překonáno měřením v CAL-S2: bloky jsou kreslené položky jednoho prvku s vlastními přístupnými objekty, viz 13.5.*
 
 ### 6.4 Editor a pracovní postupy
 
@@ -573,3 +591,155 @@ Nově naměřené 9. 12. 2026 po změnách (Debug, `artifacts/cal-s1/build`, log
 - Identita ověřená z `ProductVersion` souborů: `RadimHub.Shell.exe` a `.dll` 0.6.0, `RadimHub.Kalendar.dll` 0.4.0, `RadimHub.Backup.dll` 1.2.0, `RadimHub.Restore.dll` 1.0.1, `RadimHub.Storage.dll` 1.0.0, všechny `+0985716337d0312b3e1659143cb6648ab0546939`. Čísla verzí se nezměnila.
 - Sestavení se nespouštělo nad skutečnou datovou složkou uživatele; chování ověřily izolované testy. CAL-S1 nemá UI pro zadání času, takže ruční zkouška v aplikaci ukáže jen beze změny fungující Calendar.
 - Uklizeno: mezivýstupy `artifacts/cal-s1/build`, `release-build` a pracovní složka testů záloh. Ponechány logy výchozího a nového měření (`artifacts/cal-s1/baseline`, `after`) a snímky (`artifacts/cal-s1/screens`).
+
+## 13. Realizace CAL-S2
+
+### 13.1 Nálezy review CAL-R07 až CAL-R09
+
+- **CAL-R07 (export s nečitelnými preferencemi):** evidováno jako technický dluh Backup V2 v [ROADMAP](ROADMAP.md#budoucí-modernizace-rh-050-backup-format-v2). Stav `unreadable` v payloadu a vysvětlení v náhledu obnovy zůstávají. Architektura zálohování se nemění.
+- **CAL-R08 (délka „1 h 30 min“):** `TimeText.TryParseDuration` přijímá formát, který vrací `FormatDuration` (hodiny 1–24, minuty 1–59). Dosavadní formáty a striktní odmítání zůstávají. Round-trip 1–1 440 min ověřuje datový test.
+- **CAL-R09 (nepřístupné preference při obnově):** `CalendarLayoutRestoreTarget` rozlišuje dva případy:
+  - **Poškozený, ale čitelný obsah:** soubor se ponechá beze změny a poznámky se obnoví (chování z 12.9).
+  - **Soubor nelze přečíst ani ověřit:** zámek jiného procesu, odepřené oprávnění, atribut Offline nebo přesměrovaný zámek `.write.lock`. Obnova Calendaru se odmítne jednou srozumitelnou zprávou (`Unavailable`): v náhledu jako `InvalidDataException`, při kontrole originálů koordinátorem jako `IOException`. Typ výjimky zůstává, sémantika enginu se nemění a nic se nezapíše.
+
+  Testy: `TransferTests.Access` (poškozený, uzamčený, bez oprávnění, přesměrovaný, uzamčený až při Apply).
+- **Nález k samostatnému rozhodnutí (Restore engine):** obnova jen poznámek, když preference nelze přečíst, by vyžadovala volitelné nebo přeskočitelné cíle obnovy v enginu Restore. Je to zásadní změna společného enginu. Nebyla provedena a je předložena k rozhodnutí. Dnešní chování je bezpečné odmítnutí bez změny dat.
+
+### 13.2 `RatioSplitContainer` (RadimHub.Controls, aditivně)
+
+Nová sdílená třída bez závislosti na modulech, popsaná v [MODULE_DESIGN_GUIDELINES](MODULE_DESIGN_GUIDELINES.md) v podkapitole Rozdělení panelů.
+
+- **Parametry:** poměr, minima panelů v logických px a šířka děliče. Při změně velikosti nebo DPI se rozložení přepočítá. Když se minima nevejdou, šířky se rozdělí v poměru minim.
+- **Uložený poměr se nemění** při automatickém přizpůsobení. `RatioCommitted` přichází jen po skutečném přetažení, šipkách, Home/End nebo dvojkliku (výchozí poměr).
+- **Ovládání:** Esc přetažení zruší.
+- **Vzhled a přístupnost:** viditelný fokus, oba motivy i vysoký kontrast; přístupná role Grip s hodnotou „NN %“.
+- Synapse a Prism se nemigrovaly.
+- Testy `RadimHub.Tests --ratio-split`: 10/10.
+
+### 13.3 Rozdělená plocha a vybraný den
+
+- Pracovní sloupec `KalendarWorkspace` obsahuje záhlaví týdne, pruh zpráv, přepínač úzkého režimu a `RatioSplitContainer`. Vlevo je `DaysPanel` a výsledky hledání, vpravo nový `DayPanel`.
+- Výchozí poměr je 35:65 (rozsah 20–80 %). Minima jsou 300 a 420 logických px, dělič má 7 px. Identita modulu (`Kalendar`), sidebar, záhlaví, hledání, kopírování týdne a pruh zpráv s vrácením zůstávají.
+- **`SelectedDay`** je autoritativní vybraný den, vždy v zobrazeném týdnu a nezávislý na fokusu. Nastavuje se:
+  - otevřením modulu (dnešek);
+  - fokusem na den, poznámku nebo odkaz „+N“ v týdnu a kliknutím do dne;
+  - změnou týdne podle stávajících pravidel `ShowWeek`: zadaný den, jinak dnešek v týdnu, jinak pondělí;
+  - tlačítkem Dnes a Ctrl+Home;
+  - malým měsícem, výsledkem hledání (den začátku) a položkou přehledu 14 dní;
+  - o půlnoci: výběr přejde na nový dnešek jen tehdy, když byl vybraný dosavadní dnešek a nový den je v zobrazeném týdnu.
+- Výběr nic nezapisuje (test porovná bajty `calendar.json` a ověří, že `workspace.json` nevznikl). Pravidla konceptu a ukládání se nezměnila.
+- Vybraný den v týdnu má tónovaný podklad, tenký akcentní rám, trojúhelníkovou značku a přístupný stav Selected. Dnešek má dál akcentní pruh a text „· dnes“. Fokus má silnější rámeček 2 px. Žádný z těchto stavů se tedy nerozlišuje jen barvou.
+
+### 13.4 Kompaktní levý panel (O8)
+
+- V rozdělené ploše se ve všední den zobrazí nejvýše 5 položek a o víkendu 3 (víkendové řádky jsou nižší). Zbytek zastupuje odkaz „+N další/dalších“. Enter, mezerník nebo klik na odkaz vybere den a přesune fokus na záhlaví panelu dne, kde jsou všechny záznamy. Úzký režim Týden ukazuje celý seznam jako dřív.
+- Časované položky mají v týdnu začátek („09:00“) před textem. Celý interval a délka jsou v přístupném názvu a tooltipu.
+- Limit 3 o víkendu je rozhodnutí implementace (O8 stanovilo jen všední den). Předkládá se k review.
+
+### 13.5 `DayPanel` a časová osa
+
+- **Záhlaví dne:** název a datum, štítek „Dnes“ v rámečku, svátek, most, jmeniny a informace o změně času z `TimeText.ClockChangeOn` podle pásma `TimeProvider` (např. „v 02:00 se hodiny posunou na 03:00, den má 23 h; osa ukazuje nominální čas“). U dneška je tlačítko Nyní. Záhlaví je cílem F6 a nese přístupný souhrn dne.
+- **Celý den a bez času:** vlastní posuvná oblast pro záznamy bez času a vícedenní záznamy (stejné `NoteLine`). Výška je nejvýše asi 35 % panelu, takže osu nevytlačí.
+- **Osa 00:00–24:00:**
+  - 48 logických px na hodinu, silnější hodinové a jemné tečkované půlhodinové linky;
+  - převod minuta ↔ y a přichycení na 15 min (`TimelineScale.Snap`, připraveno pro CAL-S3);
+  - výchozí posun 07:00, u dneška hodina před aktuálním časem; přepnutí dne posun zachová.
+- **Události:**
+  - neutrální zvýšený blok s pruhem v barvě druhu a značkou tvaru, časem a názvem;
+  - fokus má akcentní rámeček 2 px a podklad Selected;
+  - tooltip uvádí čas, délku, druh, souběh a detail;
+  - plná část pruhu odpovídá skutečné délce. Krátké události mají minimální výšku 22 logických px, prodloužení je jen tečkovaný obrys a tooltip ho vysvětlí.
+- **Překryvy:** ve sloupcích podle `TimelineLayout`. Nejvýše asi jeden sloupec na 90 logických px. Nad limit „+N“ ve vyhrazeném sloupci s nabídkou skrytých událostí, které otevírá stávající editor. Překryv je informace, ne chyba.
+- **Čára aktuálního času** jen u dneška:
+  - posouvá ji stávající časovač `_clock` (20 s) a překresluje se jen její pás;
+  - na dnech se změnou času zůstává osa nominální;
+  - skrytý modul časovač zastaví, po zobrazení se stav hned dorovná.
+- **Akce:** klik a Enter na událost otevřou stávající editor v levém dni (O9; časový editor je CAL-S3). Delete a místní nabídka používají stávající cesty, čas ani detail se neztratí. Osa nemá tlačítka pro vytvoření ani nefunkční ovládací prvky.
+- **Odchylka od 6.3 (měřením):** pool bloků jako samostatných oken nestačil. Den s 200 událostmi stál ~230 ms jen na zobrazení a skrytí 200 oken. Osa je proto jeden kreslený prvek (`TimelineCanvas`) s položkami `EventItem` a `OverflowItem`. Fokus klávesnice je „aktuální položka“, tooltip se řídí najetím myší, místní nabídka cílí na aktuální událost a čtečka obrazovky dostává podřízené přístupné objekty (název, role, stav Focused/Selected/Offscreen, hranice, výchozí akce, navigace a události Focus/Selection).
+
+### 13.6 Úzký režim a preference
+
+- Rozdělení začne při šířce obsahu aspoň 760 logických px a skončí pod 736 px (hystereze). Okno 840 × 600 je v úzkém režimu s přepínačem Týden | Den a textem vybraného dne. Sidebar zůstává.
+- Přepnutí zachová vybraný den i posun obou panelů. Rozepsaný koncept zůstane při změně režimu okna viditelný v týdnu. Přepnutí na Den ho uloží stejně jako jiný odchod z editoru; při chybě se nepřepne.
+- Poměr se ukládá do `workspace.json` (`CalendarLayoutStore`) jen po uživatelské změně. Automatické přizpůsobení šířce ani minima ho nepřepíší. Obnovený poměr se přizpůsobí dostupné šířce, ale uložená hodnota zůstane.
+- Poškozený soubor znamená výchozí poměr a tlumené hlášení. Soubor se nepřepíše a poznámky fungují.
+- Během obnovy dat se poměr neukládá. Po obnově se preference načtou znovu, i s novou revizí.
+
+### 13.7 Klávesnice a přístupnost
+
+- Stávající zkratky platí beze změny.
+- **F6 / Shift+F6** přepínají oblasti: malý měsíc, vybraný den v týdnu (nebo výsledky hledání) a záhlaví panelu dne. Skrytý panel se přeskočí. Shell F6 nepoužívá (ověřeno prohledáním zdrojů).
+- **V panelu dne:** šipky procházejí záhlaví, celodenní záznamy a pak chronologicky události a „+N“. Home vrátí na záhlaví, End skočí na poslední položku. Enter upraví nebo otevře seznam, Delete smaže, Shift+F10 a klávesa nabídky otevřou nabídku.
+- **Přístupné názvy** obsahují čas, druh a skutečný souběh („souběžně s dalšími událostmi: N“, počítáno ze skutečných, ne vizuálních intervalů). Skryté události jsou dosažitelné přes „+N“.
+
+### 13.8 Testy CAL-S2
+
+Nově naměřeno 9. 12. 2026, Debug `artifacts/cal-s2/build`:
+
+| Sada | Výsledek | Poznámka |
+| --- | --- | --- |
+| Data Calendaru | 77/77 | +10 (`TimelineLayout`, `TimelineScale`, round-trip délek) |
+| Obnova (`--restore`) | 29/29 | +5 (`TransferTests.Access`, CAL-R09) |
+| UI (`--ui --screenshots`) | 57/59, opakované dva 2/2 | +11 nových (`UiTests.Split`); úprava testu „day grows with notes“ (kompaktní i úzký režim). Dvě selhání „No focused control“ (okno testu ztratilo popředí, popsaná citlivost sady) při opakování prošla. |
+| `RadimHub.Tests --ratio-split` | 10/10 | blok B |
+| `RadimHub.Tests --radimnexus --only "Calendar\|Kalendar"` | 3/3 | domovská karta, zavření záložky s konceptem, přehled |
+| `RadimHub.Tests --settings-composition --only "SPB-07E.4\|RN-02.1"` | 6/6 | zmrazení a uvolnění Calendaru při obnově přes Shell |
+
+- **Sestaveno bez chyb a varování:** Calendar, Shell, `RadimHub.Tests`, `RadimHub.Kalendar.Tests`.
+- **Rozsah:** změněny jsou cesty Calendaru (UI a cíl obnovy preferencí) a aditivní třída Controls. Kompletní regresní sada se spustí v CAL-S4.
+- **Nové UI testy:**
+  - rozdělení a minima;
+  - všechny cesty výběru včetně půlnoci a bez zápisu;
+  - kompaktní týden a dosažitelnost všech záznamů;
+  - geometrie bloků: sloupce, dotyk hran, 1/5/14 min, 00:00–24:00, 23:59–24:00, 50 současných s „+N“ a seznamem, přístupné podřízené objekty;
+  - úprava a smazání z osy včetně vrácení;
+  - čára času, pauza při skrytí, informace o změně času 29. 3. a 25. 10. 2026;
+  - úzký režim s hysterezí, konceptem a posunem;
+  - poměr: klávesnice, přizpůsobení bez zápisu, zmrazení, obnovení, poškozený soubor;
+  - F6;
+  - výkon;
+  - opakované skrytí/zobrazení a otevření/zavření s kontrolou počtu handle GDI a USER (76 → 76).
+
+### 13.9 Výkon (proti CAL-S1)
+
+| Scénář | CAL-S2 | CAL-S1 (12.10) | Limit (8.1) |
+| --- | --- | --- | --- |
+| 5 000 poznámek (stávající test): otevření / týden medián / max / měsíc / hledání / uložení | 588 / 79 / 110 / 140 / 408 / 588 ms | 455 / 107 / 141 / 156 / 388 / 510 ms | < 1 s / < 150 / < 400 / < 300 / < 1 s / < 1 s |
+| 5 000 záznamů, 1 500 časovaných: otevření | 730–924 ms | – | < 1 s |
+| Přepnutí vybraného dne: medián / max | 35–39 / 53–64 ms | – | < 50 / < 150 ms |
+| Změna týdne včetně panelu dne: medián / max | 85–91 / 139–152 ms | – | < 150 / < 400 ms |
+| Den s 200 událostmi (50 současných): vykreslení / `TimelineLayout` | 65–67 ms / 1,9–2,1 ms | – | < 150 / < 5 ms |
+| 40 rychlých přepnutí dne | 617–705 ms | – | – |
+
+Rozsahy pocházejí ze dvou běhů. Měří se akce a zpracování zpráv včetně překreslení, bez umělého uspání. Uložení a otevření jsou proti CAL-S1 mírně pomalejší, protože vzniká a vykresluje se pravý panel; stále jsou v limitech.
+
+### 13.10 Vizuální kontrola
+
+Snímky jsou v `artifacts/cal-s2/screens/cal-s2` (nepřenáší se gitem):
+
+- široká plocha v obou motivech s dneškem a čarou času (`wide-today-*`);
+- vybraný den různý od dneška s překryvy, „+N“ a fokusem na bloku (`wide-selected-overlaps-*`);
+- výchozí okno 1180 × 760 s „+N dalších“ (`default-compact-*`);
+- minimální okno 840 × 600 v režimech Týden a Den (`min-week-*`, `min-day-*`);
+- syntetický list geometrie při 100/125/150/200 % (`timeline-geometry-synthetic-dpi.png`).
+
+Výsledky:
+
+- **Opravená vada:** při kontrole se našlo překrytí data názvem dne v záhlaví panelu (chybné měření textu). Je opravené a znovu ověřené.
+- **Fyzické DPI:** testovací počítač má 96 DPI, takže skutečné okno je ověřené jen při 100 %. Pro 125–200 % je to syntetické vykreslení geometrie (stejné výpočty `TimelineLayout` a `TimelineScale` s kontrolou překryvů a minimální výšky), ne skutečné okno.
+- **Vzhled:** střídmý desktopový vzhled, neutrální plochy z `ControlTokens` a akcent jen pro výběr, fokus, dnešek a čáru času.
+
+### 13.11 Známé mezery a rizika
+
+- **Fyzické DPI 125–200 %** a skutečná čtečka obrazovky (Narrátor/NVDA) nejsou ověřené. Přístupné objekty kontrolují testy přes `AccessibilityObject`. Doporučeno v CAL-S4.
+- **Úpravy z osy:** událost z osy se upravuje ve stávajícím editoru v levém dni (O9). V úzkém režimu Den se proto plocha přepne na Týden. Časový editor a vytváření z osy jsou CAL-S3.
+- **Nabídka „+N“** je `ContextMenuStrip`. Test ověřuje její otevření a obsah. Mimo popředí okna ji Windows hned zavře, a proto test nekontroluje její viditelnost.
+- **UI testy** zůstávají citlivé na ztrátu popředí okna.
+- **Tooltip osy** se mění podle položky pod myší. Při rychlém přejíždění může Windows první zobrazení zpozdit.
+- **Rozhodnutí k review:**
+  - limit 3 položek o víkendu (13.4);
+  - změna Restore enginu pro CAL-R09 (13.1).
+
+### 13.12 Sestavení
+
+Doplní se po sestavení Release z commitu CAL-S2.

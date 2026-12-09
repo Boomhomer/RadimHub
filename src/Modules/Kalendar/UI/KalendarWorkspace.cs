@@ -6,7 +6,9 @@ using RadimHub.Modules.Kalendar.Data;
 namespace RadimHub.Modules.Kalendar.UI;
 
 /// <summary>
-/// Pracovní plocha Kalendáře: sidebar, záhlaví týdne a sedm řádků dní s rychlým zápisem.
+/// Pracovní plocha Kalendáře: sidebar, záhlaví týdne a rozdělená plocha (RH-077 CAL-S2) se sedmi řádky dní
+/// s rychlým zápisem vlevo a panelem vybraného dne s časovou osou vpravo. V úzkém okně jeden panel
+/// s přepínačem Týden | Den.
 /// Každá změna se ukládá okamžitě přes <see cref="CalendarBook"/>; při chybě zůstává
 /// rozepsaný text v editoru a přechod jinam se neprovede.
 /// </summary>
@@ -52,6 +54,21 @@ internal sealed class KalendarWorkspace : UserControl
     private readonly Label _resultsTitle = new();
     private readonly List<NoteItem> _resultItems = [];
     private const int MaxResults = 200;
+    private readonly RatioSplitContainer _split = new() { Name = "Split" };
+    private readonly DayPanel _dayPanel;
+    private readonly CalendarLayoutStore _layoutStore;
+    private readonly FlowLayoutPanel _viewSwitch = new();
+    private readonly FluentButton _weekView = new();
+    private readonly FluentButton _dayView = new();
+    private readonly Label _viewDay = new();
+    private readonly ContextMenuStrip _overflowMenu = new() { Name = "OverflowMenu" };
+    /// <summary>Rozdělení na dva panely od této šířky obsahu (logické px), návrat do úzkého režimu pod <see cref="SplitLeave"/>.</summary>
+    internal const int SplitEnter = 760, SplitLeave = 736;
+    internal const int WeekMinimum = 300, DayMinimum = 420, SplitterWidth = 7;
+    /// <summary>O8: nejvýše tolik položek dne v kompaktním levém panelu (víkendové řádky jsou nižší).</summary>
+    internal const int CompactWeekday = 5, CompactWeekend = 3;
+    private bool _narrow, _modeApplied, _narrowDay, _ready, _switchingPanels;
+    private int _savedPercent;
     private ControlTokens _tokens = ControlTokens.Dark;
     private bool _dark = true;
     private bool _stopping;
@@ -64,6 +81,8 @@ internal sealed class KalendarWorkspace : UserControl
         _time = time;
         _offerCopy = offerCopy ?? OfferCopy;
         _book = new CalendarBook(new CalendarStore(dataDirectory, enterWriter), time);
+        _layoutStore = new CalendarLayoutStore(dataDirectory, enterWriter);
+        _dayPanel = new DayPanel(_tips, _menu);
         Name = "KalendarWorkspace";
         AutoScaleDimensions = new(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -84,6 +103,10 @@ internal sealed class KalendarWorkspace : UserControl
             row.NoteBound += (_, line) => UpdateTip(line);
             row.NoteRemoved += (_, line) => { _tips.SetToolTip(line, null); _lineTips.Remove(line); };
             row.KeyDown += (_, e) => OnItemKey(row, e);
+            row.GotFocus += (_, _) => SelectFromFocus(row.Day);
+            row.More.GotFocus += (_, _) => SelectFromFocus(row.Day);
+            row.More.KeyDown += (_, e) => OnItemKey(row.More, e);
+            row.MoreRequested += (_, _) => Post(() => ShowDayOf(row.Day));
             // Tooltip mostu jen nad záhlavím dne, ne nad poznámkami.
             row.HeaderHoverChanged += (_, _) =>
                 _tips.SetToolTip(row, row.HeaderHovered && row.IsBridge ? DayInfo.BridgeTip : null);
@@ -103,11 +126,15 @@ internal sealed class KalendarWorkspace : UserControl
         _editor.FromField.Leave += (_, _) => ResolveDateWords();
         _editor.ToField.Leave += (_, _) => ResolveDateWords();
 
-        _menu.Items.Add(new ToolStripMenuItem("Upravit", null, (_, _) => { if (_menu.SourceControl is NoteLine l) OpenEdit(l.Note.Id, l.Day); }) { Name = "MenuEdit" });
-        _menu.Items.Add(new ToolStripMenuItem("Smazat", null, (_, _) => { if (_menu.SourceControl is NoteLine l) Delete(l.Note.Id); }) { Name = "MenuDelete", ShortcutKeyDisplayString = "Delete" });
+        _menu.Items.Add(new ToolStripMenuItem("Upravit", null, (_, _) => { if (ViewOf(_menu.SourceControl) is { } l) OpenEdit(l.Note.Id, l.Day); }) { Name = "MenuEdit" });
+        _menu.Items.Add(new ToolStripMenuItem("Smazat", null, (_, _) => { if (ViewOf(_menu.SourceControl) is { } l) DeleteFrom(l); }) { Name = "MenuDelete", ShortcutKeyDisplayString = "Delete" });
+        // Nad časovou osou platí nabídka pro aktuální událost; nad „+N“ nebo prázdnou osou se neotevře.
+        _menu.Opening += (_, e) => { if (ViewOf(_menu.SourceControl) == null) e.Cancel = true; };
+        BuildDayPanel();
 
-        var work = new TableLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 1, RowCount = 3 };
+        var work = new TableLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 1, RowCount = 4 };
         work.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        work.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         work.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         work.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         work.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -115,10 +142,17 @@ internal sealed class KalendarWorkspace : UserControl
         work.Layout += (_, _) => FitSearch();
         work.Controls.Add(_notice, 0, 1);
         work.SizeChanged += (_, _) => FitMessage();
+        BuildViewSwitch();
+        work.Controls.Add(_viewSwitch, 0, 2);
         var content = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, Name = "Content" };
-        content.Controls.Add(_days);
-        content.Controls.Add(_results);
-        work.Controls.Add(content, 0, 2);
+        content.Controls.Add(_split);
+        _split.Dock = DockStyle.Fill;
+        _split.First.Controls.Add(_days);
+        _split.First.Controls.Add(_results);
+        _split.Second.Controls.Add(_dayPanel);
+        _dayPanel.Dock = DockStyle.Fill;
+        _split.SizeChanged += (_, _) => UpdateMode();
+        work.Controls.Add(content, 0, 3);
         _days.Dock = DockStyle.Fill;
         _days.Margin = Padding.Empty;
         _results.Dock = DockStyle.Fill;
@@ -131,21 +165,25 @@ internal sealed class KalendarWorkspace : UserControl
         layout.Controls.Add(_sidebar, 0, 0);
         layout.Controls.Add(work, 1, 0);
         Controls.Add(layout);
-        foreach (Control surface in new Control[] { layout, work, content, _header, _weekTitle, _weekRange, _notice, _message, _days, _sidebar, _sidebarBody, _nameDay, _upcomingTitle, _upcomingEmpty, _legend, _results, _resultsTitle })
+        foreach (Control surface in new Control[] { layout, work, content, _viewSwitch, _viewDay, _dayPanel, _dayPanel.Header, _dayPanel.AllDay, _dayPanel.Timeline.Canvas, _header, _weekTitle, _weekRange, _notice, _message, _days, _sidebar, _sidebarBody, _nameDay, _upcomingTitle, _upcomingEmpty, _legend, _results, _resultsTitle })
             surface.MouseDown += (_, _) => CommitOnOutsideClick();
 
         _clock.Tick += (_, _) => CheckClock();
         _undoTimer.Tick += (_, _) => UpdateUndo();
 
         CalendarLoad load = _book.Open();
+        string? layoutError = LoadLayout();
         Today = CurrentDay();
         Week = IsoWeek.Of(Today);
+        SelectedDay = Today;
         _month.ShowMonth(Today, Today);
         if (load.Error != null) ShowMessage(load.Error, error: true);
-        else ShowMessage(null);
+        else ShowMessage(layoutError);
         Render();
         ApplyTheme(HubTheme.Dark);
+        _ready = true;
         ResumeLayout();
+        UpdateMode();
         _clock.Start();
     }
 
@@ -156,6 +194,21 @@ internal sealed class KalendarWorkspace : UserControl
     internal IReadOnlyList<DayRow> Rows => _rows;
     internal IsoWeek Week { get; private set; }
     internal DateOnly Today { get; private set; }
+    /// <summary>
+    /// RH-077 CAL-S2: autoritativní vybraný den (vždy v zobrazeném týdnu), který ukazuje pravý panel.
+    /// Nezávisí na fokusu a jeho změna nikdy nic nezapisuje.
+    /// </summary>
+    internal DateOnly SelectedDay { get; private set; }
+    internal DayPanel DayView => _dayPanel;
+    internal RatioSplitContainer Split => _split;
+    internal bool Narrow => _narrow;
+    internal bool NarrowShowsDay => _narrow && _narrowDay;
+    internal FluentButton WeekViewButton => _weekView;
+    internal FluentButton DayViewButton => _dayView;
+    internal ContextMenuStrip OverflowMenu => _overflowMenu;
+    internal CalendarLayoutStore LayoutStore => _layoutStore;
+    /// <summary>Časovač hodin (půlnoc, čára času) běží jen u zobrazeného modulu.</summary>
+    internal bool ClockRunning => _clock.Enabled;
     internal string? NoticeText => _notice.Visible ? _message.Text : null;
     internal bool MessageIsError => _notice.Visible && _messageIsError;
     internal bool UndoVisible => _notice.Visible && _undo.Visible;
@@ -171,6 +224,7 @@ internal sealed class KalendarWorkspace : UserControl
     internal Action<string> SetClipboard { get; set; } = Clipboard.SetText;
 
     private DateOnly CurrentDay() => DateOnly.FromDateTime(_time.GetLocalNow().DateTime);
+    private int NowMinute() => (int)_time.GetLocalNow().TimeOfDay.TotalMinutes;
 
     // ---- sestavení ----------------------------------------------------------------------
 
@@ -276,6 +330,7 @@ internal sealed class KalendarWorkspace : UserControl
             if (e.Button == MouseButtons.Left) { Guid id = line.Note.Id; DateOnly day = line.Day; Post(() => OpenEdit(id, day)); }
         };
         line.KeyDown += (_, e) => OnItemKey(line, e);
+        line.GotFocus += (_, _) => SelectFromFocus(line.Day);
     }
 
     // Tooltip se mění jen při jiném textu; opakované SetToolTip u stovek prvků zdržuje změnu týdne.
@@ -303,13 +358,211 @@ internal sealed class KalendarWorkspace : UserControl
         {
             DateOnly day = Week.Monday.AddDays(i);
             bool host = _editor.Active && _editor.HostDay == day;
+            _rows[i].Limit = _narrow ? 0 : CzechCalendar.IsWeekend(day) ? CompactWeekend : CompactWeekday;
             _rows[i].Bind(day, CalendarQueries.Order(week.Where(n => n.Covers(day))), day == Today, host ? _editor : null, host ? _editor.NoteId : null);
             _rows[i].ApplyTheme(_tokens, _dark);
         }
         _days.ResumeLayout(false);
         _days.PerformLayout(); // výšky dní závisí na obsahu řádků, ne na změně ovládacích prvků panelu
+        foreach (DayRow row in _rows) row.SetSelected(row.Day == SelectedDay);
+        BindDay();
         UpdateUndo();
         RefreshSidebar();
+    }
+
+    // ---- vybraný den a pravý panel (RH-077 CAL-S2) -------------------------------------------------
+
+    private void BuildDayPanel()
+    {
+        _dayPanel.SetFonts(_font, _bold, _small);
+        _dayPanel.EditRequested += (_, view) => { Guid id = view.Note.Id; DateOnly day = view.Day; Post(() => OpenEdit(id, day)); };
+        _dayPanel.DeleteRequested += (_, view) => Post(() => DeleteFrom(view));
+        _dayPanel.OverflowRequested += (_, chip) => ShowOverflow(chip);
+        _tips.SetToolTip(_dayPanel.Header.NowButton, "Posunout osu na aktuální čas");
+        _split.DefaultRatio = CalendarLayout.DefaultPercent / 100d;
+        _split.MinimumRatio = CalendarLayout.MinPercent / 100d;
+        _split.MaximumRatio = CalendarLayout.MaxPercent / 100d;
+        _split.FirstMinimum = WeekMinimum;
+        _split.SecondMinimum = DayMinimum;
+        _split.SplitterSize = SplitterWidth;
+        _split.SplitterName = "Poměr panelů týdne a dne";
+        _split.RatioCommitted += (_, _) => SaveLayout();
+        _tips.SetToolTip(_split.Splitter, "Přetažením nebo šipkami změníte šířku panelů, dvojklik vrátí výchozí poměr");
+    }
+
+    /// <summary>Vybere den zobrazeného týdne do pravého panelu. Nic neukládá a nemění fokus.</summary>
+    internal void SelectDay(DateOnly day)
+    {
+        if (day < Week.Monday || day > Week.Sunday || Disposing || IsDisposed) return;
+        bool changed = day != SelectedDay;
+        SelectedDay = day;
+        foreach (DayRow row in _rows) row.SetSelected(row.Day == day);
+        if (changed) BindDay();
+    }
+
+    /// <summary>Fokus v týdnu vybírá den; při přepínání panelů ho WinForms posouvá samo a výběr se nemění.</summary>
+    private void SelectFromFocus(DateOnly day)
+    {
+        if (!_switchingPanels) SelectDay(day);
+    }
+
+    private void BindDay()
+    {
+        CalendarNote[] notes = CalendarQueries.Order(_book.Document.On(SelectedDay)).ToArray();
+        _dayPanel.Bind(SelectedDay, notes, SelectedDay == Today, _time.LocalTimeZone, NowMinute());
+        _viewDay.Text = "Vybraný den: " + DateText.DayName(SelectedDay).ToLower(DateText.Czech) + " " + DateText.Short(SelectedDay);
+    }
+
+    /// <summary>„+N dalších“: vybere den a přesune fokus do pravého panelu (v úzkém okně přepne na Den).</summary>
+    internal void ShowDayOf(DateOnly day)
+    {
+        SelectDay(day);
+        if (_narrow) SetNarrowDay(true);
+        _dayPanel.FocusHeader();
+    }
+
+    /// <summary>Záznam, ke kterému patří nabídka: řádek poznámky nebo aktuální událost časové osy.</summary>
+    private static INoteView? ViewOf(Control? source) => source switch
+    {
+        INoteView view => view,
+        TimelineCanvas canvas => canvas.Current as EventItem,
+        _ => null,
+    };
+
+    private void ShowOverflow(OverflowItem chip)
+    {
+        _overflowMenu.Items.Clear();
+        foreach (CalendarNote note in chip.Notes)
+        {
+            string text = TimeText.FormatSlot(note.Time!.Value) + "  " + (note.Text.Length > 60 ? note.Text[..60] + "…" : note.Text);
+            Guid id = note.Id;
+            DateOnly day = chip.Day;
+            var item = new ToolStripMenuItem(text, null, (_, _) => Post(() => OpenEdit(id, day)))
+            {
+                Name = "Hidden_" + id.ToString("N"),
+                AccessibleName = EventItem.SpokenName(note, chip.Notes.Count - 1),
+                BackColor = _tokens.Raised, ForeColor = _tokens.Text,
+            };
+            _overflowMenu.Items.Add(item);
+        }
+        TimelineCanvas canvas = _dayPanel.Timeline.Canvas;
+        _overflowMenu.Show(canvas, new Point(chip.Bounds.Left, chip.Bounds.Bottom));
+    }
+
+    // ---- rozdělení a úzký režim ---------------------------------------------------------------
+
+    private void BuildViewSwitch()
+    {
+        _viewSwitch.Name = "ViewSwitch";
+        _viewSwitch.Dock = DockStyle.Fill;
+        _viewSwitch.AutoSize = true;
+        _viewSwitch.WrapContents = false;
+        _viewSwitch.Margin = Padding.Empty;
+        _viewSwitch.Padding = new(22, 0, 18, 8);
+        _viewSwitch.Visible = false;
+        _weekView.Name = "WeekView"; _weekView.Text = "Týden"; _weekView.Width = 84; _weekView.Margin = new(0, 0, 4, 0);
+        _dayView.Name = "DayView"; _dayView.Text = "Den"; _dayView.Width = 84; _dayView.Margin = new(0, 0, 12, 0);
+        _weekView.Click += (_, _) => SetNarrowDay(false);
+        _dayView.Click += (_, _) => SetNarrowDay(true);
+        _viewDay.Name = "ViewDay"; _viewDay.AutoSize = true; _viewDay.Anchor = AnchorStyles.Left; _viewDay.UseMnemonic = false;
+        _viewDay.Font = _font; _viewDay.Margin = new(0, 8, 0, 0);
+        _viewSwitch.Controls.Add(_weekView);
+        _viewSwitch.Controls.Add(_dayView);
+        _viewSwitch.Controls.Add(_viewDay);
+        _tips.SetToolTip(_weekView, "Zobrazit týden");
+        _tips.SetToolTip(_dayView, "Zobrazit vybraný den s časovou osou");
+        UpdateViewButtons();
+    }
+
+    /// <summary>Přepne mezi rozdělenou plochou a úzkým režimem s hysterezí, aby plocha na hranici nekmitala.</summary>
+    private void UpdateMode()
+    {
+        int width = _split.Width;
+        if (width <= 0 || !_ready) return;
+        bool narrow = _narrow ? width < LogicalToDeviceUnits(SplitEnter) : width < LogicalToDeviceUnits(SplitLeave);
+        if (_modeApplied && narrow == _narrow) return;
+        _modeApplied = true;
+        bool hadFocus = _dayPanel.ContainsFocus, changed = narrow != _narrow;
+        _narrow = narrow;
+        // Rozepsaný zápis je v levém panelu: v úzkém okně musí zůstat vidět.
+        if (narrow && _editor.Active) _narrowDay = false;
+        ApplyPanels(hadFocus);
+        // Kompaktní limit dne závisí na režimu; při otevření v rozdělené ploše je týden už vykreslený.
+        if (changed) Render();
+    }
+
+    /// <summary>Přepínač Týden | Den v úzkém režimu. Vybraný den, koncept i posun obou panelů zůstávají.</summary>
+    internal bool SetNarrowDay(bool day)
+    {
+        if (day && _editor.Active && !TryCommit(continueNew: false)) return false;
+        if (_narrowDay == day) { UpdateViewButtons(); return true; }
+        bool hadFocus = ContainsFocus;
+        _narrowDay = day;
+        ApplyPanels(hadFocus);
+        return true;
+    }
+
+    private void ApplyPanels(bool moveFocus)
+    {
+        int weekScroll = -_days.AutoScrollPosition.Y, dayScroll = -_dayPanel.Timeline.AutoScrollPosition.Y;
+        RatioSplitPanels panels = !_narrow ? RatioSplitPanels.Both : _narrowDay ? RatioSplitPanels.Second : RatioSplitPanels.First;
+        if (_split.Panels != panels)
+        {
+            _switchingPanels = true;
+            try { _split.Panels = panels; }
+            finally { _switchingPanels = false; }
+            _days.PerformLayout();
+            _days.AutoScrollPosition = new Point(0, weekScroll);
+            _dayPanel.Timeline.PerformLayout();
+            _dayPanel.Timeline.AutoScrollPosition = new Point(0, dayScroll);
+        }
+        _viewSwitch.Visible = _narrow;
+        UpdateViewButtons();
+        if (!moveFocus) return;
+        if (panels == RatioSplitPanels.Second)
+        {
+            _dayPanel.FocusHeader();
+            // Skrytí týdne může fokus odebrat až po zpracování zpráv; záhlaví dne ho pak převezme znovu.
+            Post(() => { if (NarrowShowsDay && !_dayPanel.ContainsFocus && (ContainsFocus || ActiveLeaf() == null)) _dayPanel.FocusHeader(); });
+        }
+        else if (!ContainsFocus || ActiveLeaf() is { Visible: false }) _rows.FirstOrDefault(r => r.Day == SelectedDay)?.Focus();
+    }
+
+    private void UpdateViewButtons()
+    {
+        _weekView.Primary = !_narrowDay;
+        _dayView.Primary = _narrowDay;
+        _weekView.AccessibleName = "Týden" + (!_narrowDay ? " (zobrazeno)" : "");
+        _dayView.AccessibleName = "Den" + (_narrowDay ? " (zobrazeno)" : "");
+        Color accent = KalendarPalette.Accent(_dark);
+        foreach (FluentButton button in new[] { _weekView, _dayView })
+        {
+            button.Accent = accent;
+            button.BackColor = _tokens.Panel;
+            button.ForeColor = button.Primary ? KalendarPalette.OnAccent(_dark) : _tokens.Text;
+            button.Invalidate();
+        }
+    }
+
+    /// <summary>Načte poměr panelů z workspace.json; vrátí důvod, proč se použilo výchozí rozložení.</summary>
+    private string? LoadLayout()
+    {
+        CalendarLayoutLoad load = _layoutStore.Load();
+        _savedPercent = load.Layout.WeekPercent;
+        _split.Ratio = load.Layout.WeekPercent / 100d;
+        return load.Error;
+    }
+
+    /// <summary>
+    /// Uloží poměr jen po skutečném přetažení nebo klávesnici (<see cref="RatioSplitContainer.RatioCommitted"/>);
+    /// automatické přizpůsobení šířce poměr nemění. Chyba preferencí data neblokuje.
+    /// </summary>
+    private void SaveLayout()
+    {
+        int percent = Math.Clamp((int)Math.Round(_split.Ratio * 100, MidpointRounding.AwayFromZero), CalendarLayout.MinPercent, CalendarLayout.MaxPercent);
+        if (percent == _savedPercent || _book.Frozen || _stopping) return;
+        if (_layoutStore.Save(new CalendarLayout(percent), out string? error)) { _savedPercent = percent; return; }
+        if (!_messageIsError) ShowMessage(error);
     }
 
     // ---- sidebar: měsíc, 14 dní, legenda --------------------------------------------------
@@ -400,7 +653,7 @@ internal sealed class KalendarWorkspace : UserControl
             {
                 DateOnly day = note.From < Today ? Today : note.From;
                 Guid id = note.Id;
-                Post(() => { if (ShowWeek(IsoWeek.Of(day))) FocusNote(id, day); });
+                Post(() => { if (ShowWeek(IsoWeek.Of(day), day)) FocusNote(id, day); });
             };
             _sidebarBody.Controls.Add(item);
             next.Add(item);
@@ -472,6 +725,7 @@ internal sealed class KalendarWorkspace : UserControl
             _days.Visible = true;
             return;
         }
+        if (NarrowShowsDay) SetNarrowDay(false); // výsledky jsou v týdenním panelu
         IReadOnlyList<CalendarNote> found = CalendarQueries.Search(_book.Document, query);
         _results.SuspendLayout();
         _resultsTitle.Text = found.Count switch
@@ -502,7 +756,7 @@ internal sealed class KalendarWorkspace : UserControl
         if (!TryCommit(continueNew: false)) return false;
         _search.Text = "";
         RunSearch();
-        if (!ShowWeek(IsoWeek.Of(note.From))) return false;
+        if (!ShowWeek(IsoWeek.Of(note.From), note.From)) return false;
         FocusNote(note.Id, note.From);
         return true;
     }
@@ -516,6 +770,7 @@ internal sealed class KalendarWorkspace : UserControl
         Week = week;
         DateOnly pick = selected is { } d && week.Monday <= d && d <= week.Sunday ? d
             : week.Monday <= Today && Today <= week.Sunday ? Today : week.Monday;
+        SelectedDay = pick;
         _month.ShowMonth(pick, pick);
         if (_results.Visible) { _search.Text = ""; RunSearch(); }
         Render();
@@ -526,8 +781,10 @@ internal sealed class KalendarWorkspace : UserControl
     internal bool ShowToday()
     {
         Today = CurrentDay();
-        if (!ShowWeek(IsoWeek.Of(Today))) return false;
+        if (!ShowWeek(IsoWeek.Of(Today), Today)) return false;
         DayRow row = _rows.First(r => r.Day == Today);
+        _dayPanel.Timeline.ScrollToNow();
+        if (NarrowShowsDay) { _dayPanel.FocusHeader(); return true; }
         _days.EnsureVisible(row);
         row.Focus();
         return true;
@@ -537,9 +794,13 @@ internal sealed class KalendarWorkspace : UserControl
     internal void CheckClock()
     {
         DateOnly today = CurrentDay();
-        if (today == Today) return;
+        if (today == Today) { _dayPanel.UpdateNow(SelectedDay == Today, NowMinute()); return; }
+        DateOnly previous = Today;
         Today = today;
         foreach (DayRow row in _rows) row.SetToday(row.Day == today);
+        // Výběr sleduje dnešek jen tehdy, když byl vybraný dosavadní dnešek a nový den je v zobrazeném týdnu.
+        if (SelectedDay == previous && Week.Monday <= today && today <= Week.Sunday) SelectDay(today);
+        else BindDay();
         RefreshSidebar();
     }
 
@@ -551,6 +812,8 @@ internal sealed class KalendarWorkspace : UserControl
         if (!TryCommit(continueNew: false)) return;
         DayRow? row = _rows.FirstOrDefault(r => r.Day == day);
         if (row == null) return;
+        if (NarrowShowsDay) SetNarrowDay(false);
+        SelectDay(day);
         _editor.BeginNew(day);
         row.AttachEditor(_editor, null);
         _days.PerformLayout();
@@ -566,6 +829,8 @@ internal sealed class KalendarWorkspace : UserControl
         CalendarNote? note = _book.Document.Find(id);
         DayRow? row = _rows.FirstOrDefault(r => r.Day == hostDay);
         if (note == null || row == null) return;
+        if (NarrowShowsDay) SetNarrowDay(false); // editor je v týdenním panelu (O9, časový editor až CAL-S3)
+        SelectDay(hostDay);
         _editor.BeginEdit(note, hostDay);
         row.AttachEditor(_editor, id);
         _days.PerformLayout();
@@ -726,7 +991,9 @@ internal sealed class KalendarWorkspace : UserControl
         _book.Frozen = false;
         _copyWeek.Enabled = true;
         foreach (DayRow row in _rows) row.AddEnabled = true;
-        ShowMessage(null);
+        // Obnova mohla změnit i workspace.json: preference se načtou znovu (a s novou revizí).
+        string? layoutError = LoadLayout();
+        ShowMessage(layoutError);
     }
 
     // ---- kopírování týdne -------------------------------------------------------------------
@@ -758,12 +1025,23 @@ internal sealed class KalendarWorkspace : UserControl
     {
         if (!TryCommit(continueNew: false)) return false;
         NoteLine? focused = _rows.SelectMany(r => r.Lines).FirstOrDefault(l => l.Note.Id == id && l.Focused);
-        DateOnly day = focused?.Day ?? _rows.FirstOrDefault(r => r.Lines.Any(l => l.Note.Id == id))?.Day ?? Week.Monday;
+        DateOnly day = focused?.Day ?? _rows.FirstOrDefault(r => r.Lines.Any(l => l.Note.Id == id))?.Day ?? SelectedDay;
+        bool fromDayPanel = focused == null && _dayPanel.ContainsFocus;
         BookResult result = _book.Delete(id);
         if (!result.Success) { ShowMessage(result.Error, error: true); return false; }
         Render();
         ShowMessage(result.Note!.IsMultiDay ? "Vícedenní poznámka byla smazána celá." : "Poznámka byla smazána.");
-        _rows.FirstOrDefault(r => r.Day == day)?.Focus();
+        if (fromDayPanel || NarrowShowsDay) _dayPanel.FocusHeader();
+        else _rows.FirstOrDefault(r => r.Day == day)?.Focus();
+        return true;
+    }
+
+    /// <summary>Smazání z prvku (řádek, blok osy, nabídka): po smazání zůstane fokus v panelu, odkud akce přišla.</summary>
+    private bool DeleteFrom(INoteView view)
+    {
+        bool dayPanel = view is EventItem || view is Control control && _dayPanel.Contains(control);
+        if (!Delete(view.Note.Id)) return false;
+        if (dayPanel) _dayPanel.FocusHeader();
         return true;
     }
 
@@ -807,6 +1085,7 @@ internal sealed class KalendarWorkspace : UserControl
             {
                 order.Add(row);
                 order.AddRange(row.Lines.Where(l => l.Visible));
+                if (row.More.Visible) order.Add(row.More);
             }
             int index = order.IndexOf(item) + (e.KeyCode == Keys.Down ? 1 : -1);
             if (index >= 0 && index < order.Count)
@@ -817,7 +1096,7 @@ internal sealed class KalendarWorkspace : UserControl
             e.Handled = true;
         }
         // Akce mohou překreslit týden a zrušit právě zpracovávaný prvek: provedou se až po klávese.
-        else if (e.KeyCode == Keys.Enter)
+        else if (e.KeyCode == Keys.Enter && item is DayRow or NoteLine)
         {
             if (item is DayRow row) { DateOnly day = row.Day; Post(() => OpenNew(day)); }
             else if (item is NoteLine line) { Guid id = line.Note.Id; DateOnly day = line.Day; Post(() => OpenEdit(id, day)); }
@@ -825,8 +1104,7 @@ internal sealed class KalendarWorkspace : UserControl
         }
         else if (e.KeyCode == Keys.Delete && item is NoteLine target)
         {
-            Guid id = target.Note.Id;
-            Post(() => Delete(id));
+            Post(() => DeleteFrom(target));
             e.Handled = true;
         }
     }
@@ -851,8 +1129,29 @@ internal sealed class KalendarWorkspace : UserControl
                 if (keyData == Keys.Enter) OpenResult(_resultItems[0].Note); else _resultItems[0].Focus();
                 return true;
             case Keys.Control | Keys.Z when !typing && _book.Undoable != null: Undo(); return true;
+            case Keys.F6: CycleRegion(1); return true;
+            case Keys.Shift | Keys.F6: CycleRegion(-1); return true;
         }
         return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    /// <summary>F6 / Shift+F6: malý měsíc v sidebaru, týden (vybraný den) a panel dne; skryté panely se přeskočí.</summary>
+    internal void CycleRegion(int step)
+    {
+        var regions = new List<(Control Scope, Action Focus)> { (_sidebar, () => _month.Focus()) };
+        if (_split.Panels != RatioSplitPanels.Second)
+            regions.Add((_split.First, () =>
+            {
+                if (_results.Visible) { if (_resultItems.Count > 0) _resultItems[0].Focus(); else _search.Focus(); return; }
+                DayRow? row = _rows.FirstOrDefault(r => r.Day == SelectedDay);
+                if (row == null) return;
+                _days.EnsureVisible(row);
+                row.Focus();
+            }));
+        if (_split.Panels != RatioSplitPanels.First) regions.Add((_dayPanel, _dayPanel.FocusHeader));
+        int current = regions.FindIndex(r => r.Scope.ContainsFocus);
+        int next = current < 0 ? (step > 0 ? 1 : regions.Count - 1) : (current + step + regions.Count) % regions.Count;
+        regions[Math.Clamp(next, 0, regions.Count - 1)].Focus();
     }
 
     private Control? ActiveLeaf()
@@ -862,10 +1161,16 @@ internal sealed class KalendarWorkspace : UserControl
         return active;
     }
 
+    /// <summary>
+    /// Fokus na záznam: řádek v týdnu (je-li vidět), jinak blok nebo řádek v panelu dne. Záznam skrytý
+    /// kompaktním přehledem je tak vždy dosažitelný.
+    /// </summary>
     private void FocusNote(Guid id, DateOnly day)
     {
-        NoteLine? line = _rows.FirstOrDefault(r => r.Day == day)?.Lines.FirstOrDefault(l => l.Note.Id == id)
-            ?? _rows.SelectMany(r => r.Lines).FirstOrDefault(l => l.Note.Id == id);
+        bool week = _split.Panels != RatioSplitPanels.Second, dayPanel = _split.Panels != RatioSplitPanels.First;
+        NoteLine? line = week ? _rows.FirstOrDefault(r => r.Day == day)?.Lines.FirstOrDefault(l => l.Note.Id == id) : null;
+        if (line == null && dayPanel && SelectedDay == day && _dayPanel.FocusNote(id)) return;
+        line ??= week ? _rows.SelectMany(r => r.Lines).FirstOrDefault(l => l.Note.Id == id) : null;
         if (line != null) { line.Focus(); _days.EnsureVisible(line); }
     }
 
@@ -910,6 +1215,16 @@ internal sealed class KalendarWorkspace : UserControl
         _message.ForeColor = _messageIsError ? _tokens.Error : _tokens.Muted;
         _days.BackColor = _tokens.Canvas;
         _backdrop.ApplyTheme(_dark);
+        _split.ApplyTheme(_tokens, accent);
+        _split.First.BackColor = _tokens.Canvas;
+        _split.Second.BackColor = _tokens.Canvas;
+        _dayPanel.ApplyTheme(_tokens, _dark);
+        _viewSwitch.BackColor = _tokens.Canvas;
+        _viewDay.ForeColor = _tokens.Muted;
+        UpdateViewButtons();
+        _overflowMenu.BackColor = _tokens.Raised;
+        _overflowMenu.ForeColor = _tokens.Text;
+        _overflowMenu.Renderer = new MenuRenderer(_tokens, accent);
         foreach (FluentButton button in new[] { _previous, _todayButton, _next, _copyWeek })
         {
             button.BackColor = _tokens.Panel; button.ForeColor = _tokens.Text; button.Accent = accent; button.Invalidate();
@@ -939,11 +1254,15 @@ internal sealed class KalendarWorkspace : UserControl
         base.OnVisibleChanged(e);
         // Návrat Domů skryje modul: neprázdný text se uloží. Při chybě zůstane v editoru.
         if (!Visible && _editor.Active && !_stopping) TryCommit(continueNew: false);
-        // Při otevření modulu patří fokus dnešnímu dni, ne prvnímu prvku v pořadí tabulátoru.
+        // Skrytý modul nespouští časovač hodin ani čáru času; po zobrazení se stav hned dorovná.
+        if (!Visible || _stopping) _clock.Stop();
+        else { _clock.Start(); CheckClock(); }
+        // Při otevření modulu patří fokus vybranému dni (na začátku dnešku), ne prvnímu prvku v pořadí tabulátoru.
         if (Visible && !_stopping) Post(() =>
         {
             if (!Visible || _editor.Active || ContainsFocus && ActiveLeaf() is not MiniMonth) return;
-            (_rows.FirstOrDefault(r => r.Day == Today) ?? _rows.FirstOrDefault())?.Focus();
+            if (NarrowShowsDay) { _dayPanel.FocusHeader(); return; }
+            (_rows.FirstOrDefault(r => r.Day == SelectedDay) ?? _rows.FirstOrDefault(r => r.Day == Today) ?? _rows.FirstOrDefault())?.Focus();
         });
     }
 
@@ -991,7 +1310,7 @@ internal sealed class KalendarWorkspace : UserControl
     {
         if (disposing)
         {
-            _clock.Dispose(); _undoTimer.Dispose(); _searchDelay.Dispose(); _tips.Dispose(); _menu.Dispose();
+            _clock.Dispose(); _undoTimer.Dispose(); _searchDelay.Dispose(); _tips.Dispose(); _menu.Dispose(); _overflowMenu.Dispose();
             _backdrop.Dispose();
             if (_editor.Parent == null) _editor.Dispose();
         }

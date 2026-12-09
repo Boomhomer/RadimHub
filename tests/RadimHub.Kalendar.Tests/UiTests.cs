@@ -40,6 +40,7 @@ internal static partial class UiTests
         RegisterCopyWeek(run, screenshots, realClipboard);
         RegisterDateWords(run, screenshots);
         RegisterTimed(run, screenshots);
+        RegisterSplit(run, screenshots);
         if (screenshots != null) run("UI: screenshots in both themes", () => Screenshots(screenshots));
     }
 
@@ -501,9 +502,18 @@ internal static partial class UiTests
         for (int i = 1; i <= 20; i++) host.W.Book.Add($"Smyšlená poznámka číslo {i} s delším textem, který se musí zkrátit výpustkou na konci řádku", Wednesday, null, (NoteKind)(i % 4));
         host.W.ShowWeek(host.W.Week);
         Pump();
-        Assert.True(wednesday.Height > empty + 19 * 28 && wednesday.Lines.Count == 20, $"Day must grow with 20 notes: {empty} -> {wednesday.Height}, lines {wednesday.Lines.Count}");
+        // CAL-S2 (O8): rozdělená plocha ukazuje nejvýše 5 položek a „+15 dalších“; úzké okno celý seznam jako dřív.
+        Assert.True(!host.W.Narrow && wednesday.Lines.Count == 5 && wednesday.MoreCount == 15 && wednesday.More.Visible && wednesday.More.Text == "+15 dalších",
+            $"Compact day: lines {wednesday.Lines.Count}, more {wednesday.MoreCount}");
+        Assert.True(wednesday.More.Bottom <= wednesday.Height && wednesday.AccessibleName!.Contains("20 poznámek"), "More link inside row, count spoken");
+        host.Form.ClientSize = new Size(900, 760);
+        Pump();
+        Assert.True(host.W.Narrow, "900 px window must use the narrow mode");
+        Assert.True(wednesday.Height > empty + 19 * 28 && wednesday.Lines.Count == 20 && !wednesday.More.Visible, $"Day must grow with 20 notes: {empty} -> {wednesday.Height}, lines {wednesday.Lines.Count}");
         Assert.True(host.W.DaysView.VerticalScroll.Visible, "Week must scroll");
         Assert.True(wednesday.Lines.All(l => l.Right <= wednesday.Width), "Lines inside row");
+        host.Form.ClientSize = new Size(1180, 760);
+        Pump();
 
         host.W.ShowWeek(IsoWeek.Of(new DateOnly(2026, 11, 17)));
         Pump();
