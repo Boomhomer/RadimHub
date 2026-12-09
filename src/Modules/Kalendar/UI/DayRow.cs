@@ -48,7 +48,11 @@ internal sealed class NoteLine : Control, INoteView
     }
     public string ToolTipText => NoteRules.Label(Note.Kind) + " (" + KalendarPalette.Shape(Note.Kind) + ")" +
         (Note.Time is { } slot ? " · " + TimeText.FormatSlot(slot) + " (" + TimeText.FormatDuration(slot.DurationMinutes) + ")" : "") +
-        (Note.IsMultiDay ? " · " + DateText.NoteRange(Note.From, Note.To) : "");
+        (Note.IsMultiDay ? " · " + DateText.NoteRange(Note.From, Note.To) : "") +
+        (Note.Detail is { } detail ? Environment.NewLine + Environment.NewLine + Preview(detail) : "");
+
+    /// <summary>Začátek podrobností pro tooltip (celé jsou v editoru); kopie týdne ani kompaktní přehled je neobsahují.</summary>
+    public static string Preview(string detail) => detail.Length > 400 ? detail[..400] + "…" : detail;
 
     public void ApplyTheme(ControlTokens tokens, bool dark, Font font)
     {

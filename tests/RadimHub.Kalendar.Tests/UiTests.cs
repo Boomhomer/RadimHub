@@ -478,7 +478,9 @@ internal static partial class UiTests
             Task stop = failing.Module.ShutdownAsync(CancellationToken.None);
             for (int i = 0; i < 100 && !stop.IsCompleted; i++) Pump(1);
             Assert.True(stop.IsCompletedSuccessfully, "Shutdown must complete without exception");
-            Assert.True(failing.Offers.Single().Text == "Rozepsaný text při chybě" && failing.Offers[0].Error.Length > 0, "Copy offer");
+            // CAL-S3: nouzová kopie nese celý koncept (text, datum, druh), ne jen název.
+            Assert.True(failing.Offers.Single().Text.StartsWith("Rozepsaný text při chybě" + Environment.NewLine + "Datum: 2. 12. 2026") &&
+                failing.Offers[0].Text.Contains("Druh: Jiné") && failing.Offers[0].Error.Length > 0, "Copy offer: " + failing.Offers.SingleOrDefault().Text);
             clipboard = realClipboard ? (Clipboard.ContainsText() ? Clipboard.GetText() : null) : failing.Clipboarded.SingleOrDefault();
         }
         finally
@@ -490,7 +492,7 @@ internal static partial class UiTests
                 else Clipboard.Clear();
             }
         }
-        Assert.Equal("Rozepsaný text při chybě", clipboard, "Clipboard");
+        Assert.Equal(failing.Offers.Single().Text, clipboard, "Clipboard");
         Assert.Equal(1, failing.Notes.Count);
     }
 

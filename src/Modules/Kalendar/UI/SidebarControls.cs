@@ -357,7 +357,7 @@ internal sealed class NoteItem : Control
         Name = name;
         AccessibleRole = AccessibleRole.ListItem;
         AccessibleName = $"{NoteRules.Label(note.Kind)}: {note.Text}, {dateText}";
-        AccessibleDescription = "Enter otevře týden s poznámkou.";
+        AccessibleDescription = note.IsTimed ? "Enter otevře událost ve formuláři panelu dne." : "Enter otevře týden s poznámkou.";
         Cursor = Cursors.Hand;
         Margin = new(0, 0, 0, 2);
     }

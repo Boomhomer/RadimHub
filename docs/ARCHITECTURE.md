@@ -54,7 +54,8 @@ Kalendář používá Contracts, Controls, zdrojově sdílené VisualIdentity a 
 bez WinForms Storage, Backup a Restore (bezpečné úložiště, záloha a obnova RH-050).
 Nespouští úlohy ani další procesy. Data (`Data/`) jsou neměnný dokument
 s bezpečným úložištěm a nezávisí na WinForms. UI (`UI/`) nad nimi drží jediný
-editor zápisu. `ShutdownAsync` uloží rozepsaný text, nebo nabídne jeho kopii
+editor zápisu (`NoteEditor`, úplný `NoteDraft`); od RH-077 CAL-S3 ho hostí buď řádek dne v týdnu (rychlý zápis
+bez času), nebo formulář v panelu dne (události s časem) a přesun mezi hostiteli koncept nekopíruje ani neukládá. `ShutdownAsync` uloží rozepsaný text, nebo nabídne jeho kopii
 a skončí bez výjimky až po odpovědi uživatele. Podrobnosti: [Kalendář](KALENDAR.md).
 [Integrace F1](XML_FEED_EXPLORER_PHASE_F1.md)
 
@@ -90,7 +91,7 @@ z logické plochy (RN-03.1). Od rozšíření RN-03.1 má Domů čtyři režimy 
 Workspace, Application Dock, Editorial Workspace) nad jednou sadou prvků; režim mění jen jejich prezentaci a umístění,
 nic nevytváří ani neuvolňuje. Volba je klíč `homeLayout` v nastavení Shellu. Přehled `HomeDashboard` čte jedna vrstva
 `HomeDashboardData`: stav a úlohy ze snímku, který `MainForm` už skládá pro stavovou lištu, poznámky čistým čtením
-`CalendarTransfer.Read` bez inicializace Calendaru a stav automatických záloh z `BackupScheduleStore`,
+`CalendarTransfer.Read` bez inicializace Calendaru (od RH-077 CAL-S3 s časem událostí, pořadí podle `CalendarQueries.Upcoming`) a stav automatických záloh z `BackupScheduleStore`,
 `AutomaticBackups.LastSuccess` a události plánovače. Čte se mimo UI vlákno, jen na viditelném Domů a podle událostí,
 bez vlastního časovače. Navazující čtení se po deaktivaci Domů nespustí (RN-04 P2-01), běžící doběhne, po `Stop`
 se výsledek zahodí; neaktuální data přehled ukazuje s absolutními daty. Souhrn Synapse a oblíbené odkazy Pathfinderu

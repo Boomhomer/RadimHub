@@ -92,7 +92,8 @@ internal static partial class UiTests
                 Key(Keys.Enter);
                 Pump(20);
                 Capture(host.Form, Path.Combine(directory, $"cal-s1-timed-range-refused-{theme}.png"));
-                Key(Keys.Escape);
+                // Zavření přímo, ne klávesou: bez popředí okna by Esc nedošel a neuložitelný koncept by zablokoval Dispose.
+                host.W.CancelEdit();
                 Pump();
             }
         }

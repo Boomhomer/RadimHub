@@ -18,7 +18,8 @@ internal sealed record ShellOverview(string State, bool Warning, int Modules, in
     public static ShellOverview Initial(int modules) => new("Připraveno", false, modules, 0, [], 0, null, null, null, false);
 }
 
-internal sealed record CalendarEntry(DateOnly From, DateOnly To, string Text, NoteKind Kind);
+/// <summary>Položka přehledu Calendaru; <see cref="Time"/> má jen časovaná událost (RH-077 O10).</summary>
+internal sealed record CalendarEntry(DateOnly From, DateOnly To, string Text, NoteKind Kind, TimeSlot? Time = null);
 
 /// <summary>
 /// Upcoming notes as read on <see cref="Today"/>. <see cref="TodayCount"/> counts every note on that day, multi-day notes
@@ -143,7 +144,7 @@ internal sealed class HomeDashboardData
                 {
                     CalendarDocument document = await Task.Run(read);
                     IReadOnlyList<CalendarNote> notes = CalendarQueries.Upcoming(document, today);
-                    CalendarEntry[] entries = notes.Take(MaxEntries).Select(note => new CalendarEntry(note.From, note.To, note.Text, note.Kind)).ToArray();
+                    CalendarEntry[] entries = notes.Take(MaxEntries).Select(note => new CalendarEntry(note.From, note.To, note.Text, note.Kind, note.Time)).ToArray();
                     int onToday = notes.Count(note => note.From <= today && note.To >= today);
                     next = new(entries.Length == 0 ? DataState.Empty : DataState.Ready, today, entries, notes.Count - entries.Length, null, onToday);
                 }
@@ -568,6 +569,12 @@ public sealed class HomeDashboard : Control
     /// <summary>Date label of an entry: relative to <paramref name="today"/>, or absolute when it is null (stale data).</summary>
     internal static string When(CalendarEntry entry, DateOnly? today)
     {
+        // RH-077 O10: a timed event shows its start; today's events only the time ("09:00"), others "Zítra 10:00".
+        if (entry.Time is { } slot)
+        {
+            string start = TimeText.Format(slot.StartMinute);
+            return today is { } current && entry.From == current ? start : Day(entry.From, today) + " " + start;
+        }
         // A note that already runs ends on a date, like the Calendar's own "do 8. 12." (never "do Dnes" or "do Zítra").
         if (today is { } day && entry.From < day) return "do " + entry.To.ToString("d. M.", Czech);
         string from = Day(entry.From, today);

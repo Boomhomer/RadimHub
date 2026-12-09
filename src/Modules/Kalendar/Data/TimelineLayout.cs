@@ -152,7 +152,18 @@ public readonly record struct TimelineScale(double PixelsPerHour)
     /// <summary>Kolik minut odpovídá dané výšce (zaokrouhleno nahoru, aspoň 1).</summary>
     public int MinutesFor(double pixels) => PixelsPerHour <= 0 ? 1 : Math.Clamp((int)Math.Ceiling(pixels * 60d / PixelsPerHour), 1, TimelineLayout.Day);
 
-    /// <summary>Přichycení na nejbližší násobek kroku (připraveno pro vytváření z osy v CAL-S3).</summary>
+    /// <summary>
+    /// Začátek nové události pod souřadnicí (CAL-S3, vytvoření z osy): začátek úseku <paramref name="step"/> minut,
+    /// do kterého uživatel klikl (09:50 → 09:45). Nikdy 24:00: konec osy dá poslední platný úsek (23:45).
+    /// </summary>
+    public int StartAt(double y, int step = SnapMinutes)
+    {
+        step = Math.Clamp(step, 1, TimelineLayout.Day);
+        int minute = MinuteAt(y);
+        return Math.Min(minute / step * step, (TimelineLayout.Day - 1) / step * step);
+    }
+
+    /// <summary>Přichycení na nejbližší násobek kroku.</summary>
     public static int Snap(int minute, int step = SnapMinutes) =>
         Math.Clamp((int)Math.Round(minute / (double)Math.Max(1, step), MidpointRounding.AwayFromZero) * Math.Max(1, step), 0, TimelineLayout.Day);
 }

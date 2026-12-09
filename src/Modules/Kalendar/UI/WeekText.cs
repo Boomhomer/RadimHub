@@ -31,5 +31,5 @@ internal static class WeekText
     }
 
     private static string Item(CalendarNote note) =>
-        NoteRules.Label(note.Kind) + " – " + note.Text + (note.IsMultiDay ? " (" + DateText.NoteRange(note.From, note.To) + ")" : "");
+        NoteRules.Label(note.Kind) + " – " + (note.Time is { } slot ? TimeText.FormatSlot(slot) + " " : "") + note.Text + (note.IsMultiDay ? " (" + DateText.NoteRange(note.From, note.To) + ")" : "");
 }

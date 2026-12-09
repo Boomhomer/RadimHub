@@ -425,7 +425,8 @@ internal static partial class UiTests
         Assert.True(host.Row(Friday).Focused, "Narrow: back to the week");
     }
 
-    private static void SplitPerformance()
+    /// <summary>5 000 záznamů (1 500 časovaných), z toho 200 událostí ve středu 2. 12. a 50 současných ve 14:00.</summary>
+    private static TempFolder LargeCalendar()
     {
         var temp = new TempFolder();
         var random = new Random(77);
@@ -448,6 +449,12 @@ internal static partial class UiTests
             notes.Add(new CalendarNote(Guid.NewGuid(), sequence++, $"Smyšlená poznámka {i}", from, from.AddDays(length), (NoteKind)random.Next(4), slot));
         }
         TransferTests.Save(temp.Root, CalendarDocument.Create(notes, sequence));
+        return temp;
+    }
+
+    private static void SplitPerformance()
+    {
+        TempFolder temp = LargeCalendar();
         var open = Stopwatch.StartNew();
         using var host = new Host(temp);
         double opened = open.Elapsed.TotalMilliseconds;
@@ -455,26 +462,18 @@ internal static partial class UiTests
         Assert.True(host.Notes.Count == 5000 && host.Notes.Count(n => n.IsTimed) == 1500, "Seeded 5 000 / 1 500");
         Assert.True(w.DayView.Blocks.Count + w.DayView.Chips.Sum(c => c.Notes.Count) == 200, "200 events of the day placed");
 
-        // Měří se akce a zpracování zpráv včetně překreslení, bez uspání v Pump (to by přidalo ~16 ms časovače).
-        static double Measure(Action action)
-        {
-            var watch = Stopwatch.StartNew();
-            action();
-            Application.DoEvents();
-            return watch.Elapsed.TotalMilliseconds;
-        }
         var days = new List<double>();
         for (int round = 0; round < 6; round++)
             for (int d = 0; d < 7; d++)
             {
                 DateOnly day = w.Week.Monday.AddDays(d);
-                days.Add(Measure(() => w.SelectDay(day)));
+                days.Add(MeasureUi(() => w.SelectDay(day)));
             }
         var weeks = new List<double>();
-        for (int i = 0; i < 8; i++) weeks.Add(Measure(() => w.ShowWeek(w.Week.Next)));
-        for (int i = 0; i < 8; i++) weeks.Add(Measure(() => w.ShowWeek(w.Week.Previous)));
+        for (int i = 0; i < 8; i++) weeks.Add(MeasureUi(() => w.ShowWeek(w.Week.Next)));
+        for (int i = 0; i < 8; i++) weeks.Add(MeasureUi(() => w.ShowWeek(w.Week.Previous)));
         w.ShowWeek(IsoWeek.Of(Wednesday), Thursday); Pump();
-        double busy = Measure(() => w.SelectDay(Wednesday));
+        double busy = MeasureUi(() => w.SelectDay(Wednesday));
         var sw = Stopwatch.StartNew();
         TimelineLayout.Arrange(w.Book.Document.On(Wednesday).Where(n => n.IsTimed).Select(TimelineInput.Of), 28, 8);
         double layout = sw.Elapsed.TotalMilliseconds;
@@ -492,6 +491,15 @@ internal static partial class UiTests
         Assert.True(weeks[weeks.Count / 2] < 150 && weeks[^1] < 400, $"Week change too slow: {weeks[weeks.Count / 2]:0}/{weeks[^1]:0} ms");
         Assert.True(busy < 150, $"200-event day too slow: {busy:0} ms");
         Assert.True(layout < 5, $"Layout too slow: {layout:0.00} ms");
+    }
+
+    /// <summary>Měří akci a zpracování zpráv včetně překreslení, bez uspání v Pump (to by přidalo ~16 ms časovače).</summary>
+    private static double MeasureUi(Action action)
+    {
+        var watch = Stopwatch.StartNew();
+        action();
+        Application.DoEvents();
+        return watch.Elapsed.TotalMilliseconds;
     }
 
     [DllImport("user32.dll")] private static extern int GetGuiResources(nint process, int flags);

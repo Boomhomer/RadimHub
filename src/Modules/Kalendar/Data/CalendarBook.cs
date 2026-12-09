@@ -62,9 +62,9 @@ public sealed class CalendarBook(CalendarStore store, TimeProvider time)
     }
 
     /// <summary>
-    /// Úprava z dosavadního editoru, který zná jen text, data a druh (přechodná kompatibilita RH-077 do nového
-    /// editoru v CAL-S3). Čas a podrobnosti záznamu, které editor nezobrazuje, se vždy zachovají. Přesun
-    /// časované události na jiný den čas ponechá; rozsah více dní u ní editor odmítne s vysvětlením.
+    /// Úprava jen textu, dat a druhu (přechodná kompatibilita RH-077 z CAL-S1). UI od CAL-S3 ukládá úplný
+    /// <see cref="NoteDraft"/>; toto přetížení zůstává pro volající, kteří čas a podrobnosti neznají. Čas a podrobnosti
+    /// záznamu se vždy zachovají. Přesun časované události na jiný den čas ponechá; rozsah více dní u ní odmítne.
     /// </summary>
     public BookResult Update(Guid id, string text, DateOnly from, DateOnly? to, NoteKind kind)
     {

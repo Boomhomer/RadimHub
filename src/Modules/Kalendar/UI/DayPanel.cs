@@ -29,18 +29,46 @@ internal sealed class DayPanel : Panel
         DoubleBuffered = true;
         Header = new DayHeader { Name = "DayHeader", TabIndex = 0 };
         AllDay = new AllDayList { Name = "AllDay", TabIndex = 1 };
-        Timeline = new TimelineView { Name = "Timeline", TabIndex = 2 };
+        Timeline = new TimelineView { Name = "Timeline", TabIndex = 3 };
+        EditorArea = new EditorArea { Name = "EditorArea", TabIndex = 1, Visible = false };
         Controls.Add(Timeline);
         Controls.Add(AllDay);
+        Controls.Add(EditorArea);
         Controls.Add(Header);
+        AllDay.TabIndex = 2;
         Header.KeyDown += (_, e) => OnItemKey(Header, e);
         Header.NowRequested += (_, _) => { Timeline.ScrollToNow(); FocusNearestEvent(); };
+        Header.AddRequested += (_, _) => CreateRequested?.Invoke(this, null);
         TimelineCanvas canvas = Timeline.Canvas;
         canvas.ContextMenuStrip = _menu;
         canvas.KeyDown += (_, e) => OnItemKey(canvas, e);
         canvas.ItemActivated += (_, item) => Activate(item);
         canvas.HoverChanged += (_, item) => Tip(canvas, item?.ToolTipText ?? "");
         canvas.CurrentChanged += (_, item) => { if (item != null) Timeline.EnsureVisible(item.Bounds); };
+        canvas.EmptyClicked += (_, minute) => CreateRequested?.Invoke(this, minute);
+    }
+
+    /// <summary>Oblast formuláře časované události (jediný <see cref="NoteEditor"/>, O9) mezi záhlavím a záznamy dne.</summary>
+    public EditorArea EditorArea { get; }
+    public bool HostsEditor => EditorArea.Editor != null;
+
+    /// <summary>„+ Událost“ (null = výchozí začátek) nebo klik do volného místa osy (začátek přichycený na 15 min).</summary>
+    public event EventHandler<int?>? CreateRequested;
+
+    public void AttachEditor(NoteEditor editor)
+    {
+        if (ReferenceEquals(EditorArea.Editor, editor)) return;
+        EditorArea.Attach(editor);
+        EditorArea.Visible = true;
+        PerformLayout();
+    }
+
+    public void DetachEditor()
+    {
+        if (EditorArea.Editor == null) return;
+        EditorArea.Detach();
+        EditorArea.Visible = false;
+        PerformLayout();
     }
 
     public DayHeader Header { get; }
@@ -106,6 +134,7 @@ internal sealed class DayPanel : Panel
         _tokens = tokens; _dark = dark;
         BackColor = tokens.Canvas;
         Header.ApplyTheme(tokens, dark);
+        EditorArea.ApplyTheme(tokens);
         AllDay.ApplyTheme(tokens, dark, _font);
         Timeline.ApplyTheme(tokens, dark);
     }
@@ -134,12 +163,22 @@ internal sealed class DayPanel : Panel
         int width = ClientSize.Width, height = ClientSize.Height;
         int header = Header.PreferredHeightFor(width);
         Header.SetBounds(0, 0, width, header);
-        // Oblast celodenních záznamů má nejvýše asi třetinu výšky; zbytek patří ose, i při mnoha poznámkách.
         int available = Math.Max(0, height - header);
+        // Formulář události dostane celou potřebnou výšku, pokud pod ním zůstane aspoň pruh celodenních záznamů a kus osy
+        // (160 px); v nízkém okně má aspoň 200 px a vlastní posuv. Tlačítka Uložit a Zrušit tak bývají vidět bez posouvání.
+        int editor = 0;
+        if (EditorArea.Editor != null)
+        {
+            editor = Math.Min(EditorArea.PreferredHeightFor(width), Math.Max(LogicalToDeviceUnits(200), available - LogicalToDeviceUnits(160)));
+            editor = Math.Min(editor, available);
+        }
+        EditorArea.SetBounds(0, header, width, editor);
+        available = Math.Max(0, available - editor);
+        // Oblast celodenních záznamů má nejvýše asi třetinu výšky; zbytek patří ose, i při mnoha poznámkách.
         int cap = Math.Max(AllDay.MinimumHeight, available * 35 / 100);
-        int allDay = Math.Min(AllDay.PreferredHeight, cap);
-        AllDay.SetBounds(0, header, width, allDay);
-        Timeline.SetBounds(0, header + allDay, width, Math.Max(0, height - header - allDay));
+        int allDay = Math.Min(Math.Min(AllDay.PreferredHeight, cap), available);
+        AllDay.SetBounds(0, header + editor, width, allDay);
+        Timeline.SetBounds(0, header + editor + allDay, width, Math.Max(0, available - allDay));
     }
 
     // ---- klávesnice -------------------------------------------------------------------------------------
@@ -220,6 +259,7 @@ internal sealed class DayPanel : Panel
 internal sealed class DayHeader : Control
 {
     private readonly FluentButton _now = new() { Name = "NowButton", Text = "Nyní", AccessibleName = "Posunout osu na aktuální čas", Width = 72 };
+    private readonly FluentButton _add = new() { Name = "AddEvent", Text = "+ Událost", AccessibleName = "Přidat událost s časem do tohoto dne", Width = 104 };
     private readonly Font _title = new("Segoe UI", 13f, FontStyle.Bold);
     private Font _font = DefaultFont, _bold = DefaultFont, _small = DefaultFont;
     private ControlTokens _tokens = ControlTokens.Dark;
@@ -232,11 +272,14 @@ internal sealed class DayHeader : Control
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         TabStop = true;
         AccessibleRole = AccessibleRole.Grouping;
-        AccessibleDescription = "Šipka dolů přejde na záznamy dne, F6 přepíná mezi oblastmi.";
+        AccessibleDescription = "Enter přidá událost, šipka dolů přejde na záznamy dne, F6 přepíná mezi oblastmi.";
         _now.Margin = Padding.Empty;
         _now.Visible = false;
         _now.Click += (_, _) => NowRequested?.Invoke(this, EventArgs.Empty);
+        _add.Margin = Padding.Empty;
+        _add.Click += (_, _) => AddRequested?.Invoke(this, EventArgs.Empty);
         Controls.Add(_now);
+        Controls.Add(_add);
     }
 
     public DateOnly Day { get; private set; }
@@ -246,9 +289,15 @@ internal sealed class DayHeader : Control
     public bool IsBridge { get; private set; }
     public ClockChange? ClockChange { get; private set; }
     public FluentButton NowButton => _now;
+    public FluentButton AddButton => _add;
     public event EventHandler? NowRequested;
+    /// <summary>„+ Událost“ nebo Enter na záhlaví dne.</summary>
+    public event EventHandler? AddRequested;
+    /// <summary>Zmrazení při obnově dat: tlačítko pro novou událost se vypne.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool AddEnabled { get => _add.Enabled; set => _add.Enabled = value; }
 
-    public void SetFonts(Font font, Font bold, Font small) { _font = font; _bold = bold; _small = small; _now.Font = font; }
+    public void SetFonts(Font font, Font bold, Font small) { _font = font; _bold = bold; _small = small; _now.Font = font; _add.Font = font; }
 
     public void Bind(DateOnly day, bool today, int total, int timed, ClockChange? change)
     {
@@ -256,16 +305,18 @@ internal sealed class DayHeader : Control
         Holiday = CzechCalendar.HolidayName(day);
         NameDay = CzechNameDays.Text(day);
         IsBridge = CzechCalendar.IsBridge(day);
-        _now.Visible = today;
+        _now.Visible = _nowShown = today;
         UpdateAccessibleName();
+        PerformLayout();
         Invalidate();
     }
 
     public void SetToday(bool today)
     {
         IsToday = today;
-        _now.Visible = today;
+        _now.Visible = _nowShown = today;
         UpdateAccessibleName();
+        PerformLayout();
         Invalidate();
     }
 
@@ -294,7 +345,9 @@ internal sealed class DayHeader : Control
 
     private int Pad => LogicalToDeviceUnits(12);
     private int Left0 => LogicalToDeviceUnits(18);
-    private int TextRight(int width) => width - LogicalToDeviceUnits(14) - (_now.Visible ? _now.Width + LogicalToDeviceUnits(8) : 0);
+    private int Buttons => LogicalToDeviceUnits(104) + LogicalToDeviceUnits(8) + (_nowShown ? LogicalToDeviceUnits(72) + LogicalToDeviceUnits(8) : 0);
+    private int TextRight(int width) => width - LogicalToDeviceUnits(14) - Buttons;
+    private bool _nowShown;
 
     public int PreferredHeightFor(int width)
     {
@@ -311,18 +364,27 @@ internal sealed class DayHeader : Control
         _tokens = tokens; _dark = dark;
         BackColor = tokens.Canvas;
         _now.BackColor = tokens.Panel; _now.ForeColor = tokens.Text; _now.Accent = KalendarPalette.Accent(dark); _now.Invalidate();
+        _add.BackColor = tokens.Panel; _add.ForeColor = tokens.Text; _add.Accent = KalendarPalette.Accent(dark); _add.Invalidate();
         Invalidate();
     }
 
     protected override void OnLayout(LayoutEventArgs levent)
     {
         base.OnLayout(levent);
-        _now.Height = LogicalToDeviceUnits(32);
+        _now.Height = _add.Height = LogicalToDeviceUnits(32);
         _now.Width = LogicalToDeviceUnits(72);
-        _now.Location = new Point(Width - _now.Width - LogicalToDeviceUnits(14), Pad);
+        _add.Width = LogicalToDeviceUnits(104);
+        int right = Width - LogicalToDeviceUnits(14);
+        if (_nowShown) { _now.Location = new Point(right - _now.Width, Pad); right = _now.Left - LogicalToDeviceUnits(8); }
+        _add.Location = new Point(right - _add.Width, Pad);
     }
 
-    protected override bool IsInputKey(Keys keyData) => keyData is Keys.Up or Keys.Down or Keys.Home or Keys.End || base.IsInputKey(keyData);
+    protected override bool IsInputKey(Keys keyData) => keyData is Keys.Up or Keys.Down or Keys.Home or Keys.End or Keys.Enter || base.IsInputKey(keyData);
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.KeyData == Keys.Enter && _add.Enabled) { AddRequested?.Invoke(this, EventArgs.Empty); e.Handled = true; }
+        base.OnKeyDown(e);
+    }
     protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
     protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
     protected override void OnMouseDown(MouseEventArgs e) { Focus(); base.OnMouseDown(e); }
@@ -381,6 +443,73 @@ internal sealed class DayHeader : Control
     {
         if (disposing) _title.Dispose();
         base.Dispose(disposing);
+    }
+}
+
+/// <summary>
+/// Hostitel formuláře časované události v panelu dne (CAL-S3). Editor je stejná instance jako inline zápis v týdnu;
+/// oblast jen určuje okraje a posuv, když je formulář vyšší než vyhrazené místo.
+/// </summary>
+internal sealed class EditorArea : Panel
+{
+    private ControlTokens _tokens = ControlTokens.Dark;
+
+    public EditorArea()
+    {
+        AutoScroll = true;
+        DoubleBuffered = true;
+        AccessibleRole = AccessibleRole.Grouping;
+        AccessibleName = "Formulář události";
+    }
+
+    public NoteEditor? Editor { get; private set; }
+    private int Pad => LogicalToDeviceUnits(14);
+
+    public void Attach(NoteEditor editor)
+    {
+        Editor = editor;
+        editor.HeightChanged += OnEditorHeight;
+        Controls.Add(editor);
+        AutoScrollPosition = Point.Empty;
+        PerformLayout();
+    }
+
+    public void Detach()
+    {
+        if (Editor == null) return;
+        Editor.HeightChanged -= OnEditorHeight;
+        if (Editor.Parent == this) Controls.Remove(Editor);
+        Editor = null;
+    }
+
+    private void OnEditorHeight(object? sender, EventArgs e) { PerformLayout(); Parent?.PerformLayout(); }
+
+    public int PreferredHeightFor(int width) => Editor == null ? 0 : Editor.HeightFor(Math.Max(40, width - 2 * Pad - SystemInformation.VerticalScrollBarWidth)) + 2 * Pad;
+
+    protected override void OnLayout(LayoutEventArgs levent)
+    {
+        if (Editor != null)
+        {
+            int width = Math.Max(40, ClientSize.Width - 2 * Pad - (VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth));
+            int height = Editor.HeightFor(width);
+            Editor.SetBounds(Pad, AutoScrollPosition.Y + Pad, width, height);
+            AutoScrollMinSize = new Size(0, height + 2 * Pad);
+        }
+        base.OnLayout(levent);
+    }
+
+    public void ApplyTheme(ControlTokens tokens)
+    {
+        _tokens = tokens;
+        BackColor = tokens.Panel;
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        using var line = new Pen(_tokens.Border);
+        e.Graphics.DrawLine(line, 0, ClientSize.Height - 1, ClientSize.Width, ClientSize.Height - 1);
     }
 }
 
@@ -608,7 +737,7 @@ internal sealed class EventItem(CalendarNote note, DateOnly day, TimelinePlaceme
                 NoteRules.Label(Note.Kind) + " (" + KalendarPalette.Shape(Note.Kind) + ")";
             if (Placement.ConcurrentCount > 0) text += Environment.NewLine + $"Souběžně s dalšími událostmi: {Placement.ConcurrentCount}";
             if (Placement.Extended) text += Environment.NewLine + "Blok je kvůli čitelnosti vyšší než skutečná délka.";
-            if (Note.Detail is { Length: > 0 } detail) text += Environment.NewLine + Environment.NewLine + (detail.Length > 400 ? detail[..400] + "…" : detail);
+            if (Note.Detail is { Length: > 0 } detail) text += Environment.NewLine + Environment.NewLine + NoteLine.Preview(detail);
             return text;
         }
     }
@@ -702,6 +831,14 @@ internal sealed class TimelineCanvas : Control
     /// <summary>Aktuální položka (fokus klávesnice, cíl nabídky); nezávislá na vybraném dni.</summary>
     public TimelineItem? Current { get; private set; }
     public event EventHandler<TimelineItem>? ItemActivated;
+    /// <summary>Klik levým tlačítkem do volného místa osy: začátek úseku 15 min pod kurzorem (nikdy 24:00).</summary>
+    public event EventHandler<int>? EmptyClicked;
+    /// <summary>Při zmrazení kvůli obnově dat klik do volného místa nic nevytvoří.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool CreateEnabled { get; set; } = true;
+
+    /// <summary>Začátek nové události pro bod plátna (stejný výpočet jako klik).</summary>
+    public int StartAt(Point point) => AxisScale.StartAt(point.Y - Top0);
     public event EventHandler<TimelineItem?>? HoverChanged;
     public event EventHandler<TimelineItem?>? CurrentChanged;
 
@@ -862,7 +999,13 @@ internal sealed class TimelineCanvas : Control
     {
         base.OnMouseDown(e);
         TimelineItem? hit = ItemAt(e.Location);
-        if (hit == null) return;
+        if (hit == null)
+        {
+            // Volné místo: nová událost v úseku pod kurzorem; blok a „+N“ mají vlastní akce.
+            if (e.Button == MouseButtons.Left && CreateEnabled && e.X >= AreaLeft && e.Y >= Top0 && e.Y < YFor(TimelineLayout.Day))
+                EmptyClicked?.Invoke(this, StartAt(e.Location));
+            return;
+        }
         Select(hit);
         Focus();
         if (e.Button == MouseButtons.Left) ItemActivated?.Invoke(this, hit);
@@ -872,7 +1015,7 @@ internal sealed class TimelineCanvas : Control
     {
         base.OnMouseMove(e);
         TimelineItem? hit = ItemAt(e.Location);
-        Cursor = hit != null ? Cursors.Hand : Cursors.Default;
+        Cursor = hit != null ? Cursors.Hand : CreateEnabled && e.X >= AreaLeft ? Cursors.Cross : Cursors.Default;
         if (ReferenceEquals(hit, _hover)) return;
         if (_hover != null) Invalidate(Inflate(_hover.Bounds));
         _hover = hit;

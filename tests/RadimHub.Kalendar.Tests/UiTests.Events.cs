@@ -13,6 +13,7 @@ internal static partial class UiTests
     {
         run("UI CAL-R10: solid bar follows the real interval, late short events keep the mark at 24:00", BarGeometryControl);
         run("UI CAL-R10: bar geometry at synthetic 100/125/150/200 %", BarGeometrySynthetic);
+        RegisterEditor(run);
         if (screenshots != null) run("UI CAL-S3: event editor screenshots", () => EventScreenshots(screenshots));
     }
 
@@ -31,6 +32,110 @@ internal static partial class UiTests
             host.W.DayView.Timeline.ScrollToMinute(20 * 60 + 30); Pump();
             Capture(host.Form, Path.Combine(directory, $"late-events-{theme}.png"));
         }
+        foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
+        {
+            using var host = new Host(theme: theme, size: new Size(1400, 860));
+            KalendarWorkspace w = host.W;
+            NoteEditor e = host.Editor;
+            SeedShowcase(host);
+            string Shot(string name) => Path.Combine(directory, $"{name}-{theme}.png");
+
+            // Rychlý zápis bez času zůstává v týdnu vlevo.
+            w.OpenNew(Thursday);
+            host.Type("Koupit dárek pro smyšleného kolegu");
+            Capture(host.Form, Shot("quick-note"));
+            w.CancelEdit(); Pump();
+
+            // Nová událost z „+ Událost“ v panelu dne.
+            w.ShowWeek(w.Week, Thursday); Pump();
+            w.DayView.Header.AddButton.PerformClick(); Pump();
+            host.Type("Schůzka s dodavatelem");
+            Capture(host.Form, Shot("new-event"));
+            w.CancelEdit(); Pump();
+
+            // Klik do volného místa osy (14:20 → 14:15).
+            TimelineCanvas canvas = w.DayView.Timeline.Canvas;
+            w.DayView.Timeline.ScrollToMinute(12 * 60); Pump();
+            ClickCanvas(host, new Point((canvas.AreaLeft + canvas.AreaRight) / 2, canvas.YFor(14 * 60 + 20)));
+            host.Type("Konzultace");
+            Capture(host.Form, Shot("axis-editor"));
+            w.CancelEdit(); Pump();
+
+            // Úprava události s rozbalenými podrobnostmi.
+            CalendarNote detailed = w.Book.Add(new NoteDraft("Porada projektu Gama", Thursday, Thursday, NoteKind.Jine, new TimeSlot(10 * 60, 90),
+                "Program:\n1. Rozpočet na příští čtvrtletí\n2. Termíny dodávek\n3. Různé – připomínky týmu")).Note!;
+            w.OpenEdit(detailed.Id, Thursday); Pump();
+            Capture(host.Form, Shot("details-expanded"));
+            w.CancelEdit(); Pump();
+
+            // Neplatný interval: konec před začátkem, hodnoty zůstávají, nic se nezapíše.
+            w.OpenNewTimed(Thursday, 9 * 60); Pump();
+            host.Type("Neplatný interval");
+            Field(e.EndField, "08:00");
+            e.TextField.Focus();
+            Key(Keys.Control | Keys.Enter);
+            Assert.True(e.Active && e.TimeProblem != null, "Invalid interval screenshot shows the problem");
+            Capture(host.Form, Shot("invalid-interval"));
+            w.CancelEdit(); Pump();
+
+            // Široké okno s otevřeným formulářem.
+            host.Form.ClientSize = new Size(1900, 1000); Pump();
+            w.OpenEdit(detailed.Id, Thursday); Pump();
+            Capture(host.Form, Shot("wide-editor"));
+            w.CancelEdit(); Pump();
+
+            // Nabídka „+N“ (samostatné okno, vykreslené PrintWindow a složené do snímku formuláře).
+            host.Form.ClientSize = new Size(1400, 860); Pump();
+            w.ShowWeek(w.Week, Friday); Pump();
+            w.DayView.Timeline.ScrollToMinute(9 * 60 + 30); Pump();
+            OverflowItem chip = w.DayView.Chips[0];
+            FocusEntry(host, chip);
+            Key(Keys.Enter); Pump(5);
+            CaptureWithPopup(host.Form, w.OverflowMenu, Shot("overflow-menu"));
+            w.OverflowMenu.Close(); Pump();
+
+            // Minimální okno: rychlý zápis v týdnu a časovaná událost v automaticky zobrazeném panelu dne.
+            host.Form.ClientSize = new Size(840 - 16, 600 - 39); Pump();
+            w.OpenNew(Wednesday);
+            host.Type("Krátká poznámka");
+            Capture(host.Form, Shot("min-quick-note"));
+            Key(Keys.Control | Keys.T); Pump();
+            Capture(host.Form, Shot("min-event-editor"));
+            w.CancelEdit(); Pump();
+        }
+    }
+
+    /// <summary>Snímek okna a otevřené nabídky: obě okna vykreslí PrintWindow, nabídka se vloží na své místo.</summary>
+    private static void CaptureWithPopup(Form form, ToolStripDropDown popup, string path)
+    {
+        Pump(10);
+        if (!popup.Visible) throw new InvalidOperationException("Popup closed before the screenshot");
+        Size size = form.ClientSize;
+        Point at = form.PointToClient(popup.Location);
+        // Nabídka smí přesahovat okno (jako na obrazovce): plátno pokryje okno i nabídku, přesah má neutrální pozadí.
+        var canvas = Rectangle.Union(new Rectangle(Point.Empty, size), new Rectangle(at, popup.Size));
+        using var bitmap = new Bitmap(canvas.Width, canvas.Height);
+        using (Graphics g = Graphics.FromImage(bitmap))
+        {
+            g.Clear(Color.FromArgb(128, 128, 128));
+            using (var window = new Bitmap(size.Width, size.Height))
+            {
+                using (Graphics w = Graphics.FromImage(window))
+                {
+                    nint hdc = w.GetHdc();
+                    try { PrintWindow(form.Handle, hdc, 3); } finally { w.ReleaseHdc(hdc); }
+                }
+                g.DrawImage(window, -canvas.X, -canvas.Y);
+            }
+            using var menu = new Bitmap(popup.Width, popup.Height);
+            using (Graphics m = Graphics.FromImage(menu))
+            {
+                nint mdc = m.GetHdc();
+                try { PrintWindow(popup.Handle, mdc, 2); } finally { m.ReleaseHdc(mdc); }
+            }
+            g.DrawImage(menu, at.X - canvas.X, at.Y - canvas.Y);
+        }
+        bitmap.Save(path, System.Drawing.Imaging.ImageFormat.Png);
     }
 
     // ---- CAL-R10 ---------------------------------------------------------------------------------

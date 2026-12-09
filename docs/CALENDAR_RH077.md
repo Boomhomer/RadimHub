@@ -4,7 +4,32 @@ Etapa RH-077 rozšiřuje existující modul Calendar (technické ID `Kalendar`, 
 
 ## Stav předání
 
-**CAL-S3 (editor událostí a integrace postupů) probíhá.** Review CAL-S2 uzavřené s výsledkem GO; rozhodnutí D1, D2 a oprava CAL-R10 schválené, zadání níže v kapitole 1. Hotový blok A: zápis zadání a rozhodnutí, CAL-R10 s testy geometrie pruhu (kapitola 14.1). Zbývá editor, vytváření z osy, integrace postupů, domovská obrazovka, dokumentace a sestavení. Stav CAL-S2 níže platí beze změny.
+**CAL-S3 (editor událostí a integrace postupů) je implementovaný a ověřený a čeká na nezávislé review.**
+
+- **Výchozí stav:** `17a2b5b` (CAL-S2 s identitou sestavení). Calendar 0.4.0, Shell 0.6.0, Controls 0.3.0. Stashe zůstaly beze změny.
+- **Dokončeno:**
+  - blok A (`0e5367d`): zadání, rozhodnutí D1 a D2, CAL-R10 (14.1);
+  - blok B:
+    - jediný `NoteEditor` s úplným `NoteDraft` ve dvou hostitelích (14.2);
+    - umístění O9 včetně úzkého okna (14.3);
+    - pole a přepočty (14.4), hranice dne (14.5) a podrobnosti (14.6);
+    - vytváření z osy (14.7), cesty úprav a pravidlo změny data (14.8);
+    - ochrana konceptu (14.9);
+    - hledání, přehled, kopie týdne a domovská obrazovka O10 (14.10);
+    - klávesnice a tabulátor (14.11);
+    - testy, výkon a vizuální kontrola (14.12–14.14);
+  - dokumentace: KALENDAR, ROADMAP, ARCHITECTURE.
+- **Rozpracováno:** nic.
+- **Zbývá:** review CAL-S3, poté CAL-S4 (kvalifikace, fyzické DPI, čtečka, kompatibilita se starším sestavením, kompletní regrese, návrh vydání Calendaru a Shellu).
+- **Testy (nově naměřené 9. 12. 2026):**
+  - data 77/77, obnova 29/29;
+  - UI 79/80, jedno selhání ztráty popředí při opakování prošlo;
+  - `--radimnexus` 50/50, `--settings-composition` (Calendar) 6/6;
+  - výkon v limitech 8.1 a ve vlastních limitech editoru (14.13).
+- **Známé chyby:** žádné. Mezery a rizika jsou v 14.15.
+- **Verze:** beze změny. Vydání se navrhne v CAL-S4.
+- **Sestavení:** Release win-x64 v `artifacts/current` (14.16). Na jiném počítači je potřeba nové sestavení.
+- **Doporučený další krok:** review kapitoly 14 a rozhodnutí o GO pro CAL-S4.
 
 **Stav CAL-S2** (uzavřeno review s výsledkem GO):
 
@@ -792,3 +817,199 @@ Release win-x64, framework-dependent, publikováno 9. 12. 2026 do `artifacts/cur
 - Výsledek: 23:59–24:00 má plnou značku dole u 24:00 a nad ní tečkované prodloužení; 13:00–13:01 značku nahoře; 23:50–24:00 plnou část posledních 10 minut; 00:00–24:00 plný pruh přes celý blok.
 - Vizuální kontrola (snímek `late-events-*` v obou motivech, výřez zvětšený 4×): značka 23:59 dole s tečkovaným prodloužením nad ní, 23:50 s plnou částí dole, 13:00 se značkou nahoře. Při kontrole se našlo a opravilo překrytí titulku „Celý den a bez času“ a textu „· žádné záznamy“ v prázdné oblasti (vada z CAL-S2, chybné měření textu).
 - Testy: „UI CAL-R10: solid bar follows the real interval…“ (skutečný prvek při 96 DPI) a „…bar geometry at synthetic 100/125/150/200 %“ (stejný výpočet v pixelech daného měřítka, 8 intervalů u hran dne). Ověřují polohu plné části proti skutečnému intervalu, prodloužení před i za ním a to, že plná část není delší než skutečný interval nebo minimální značka.
+
+### 14.2 Jeden editor, dva hostitelé
+
+- **Autoritativní editor:** jediná instance `NoteEditor` pracuje s úplným `NoteDraft` (text, data, druh, začátek, délka, podrobnosti). Rozšířila se o titulek, pole Datum, Druh, Začátek, Konec a Délka, rychlé délky 15/30/60/90 min, rozbalovací Podrobnosti s počítadlem, tlačítka Uložit/Zrušit a přepínač „+ Čas“ / „Bez času“. Druhý editor neexistuje.
+- **Hostitelé:** řádek dne v týdnu (`DayRow`, rychlý zápis bez času) a nová oblast `EditorArea` v `DayPanel` nad celodenními záznamy (časované události). Oblast má vlastní posuv a dostane celou potřebnou výšku, pokud pod ní zůstane aspoň 160 logických px pro celodenní záznamy a osu. V nízkém okně má aspoň 200 px a posouvá se.
+- **Přesun bez ztráty:** `PlaceEditor` editor jen přeparentuje. Údaje se nekopírují, takže nemohou vzniknout duplicity ani ztráta. Během přesunu `_movingEditor` potlačí uložení při opuštění. `NoteEditor.Generation` se zvýší při každém přesunu, otevření i ukončení, a odložená obsluha `Leave` z předchozího umístění proto nový ani přesunutý koncept nepotvrdí.
+- **Přetížení `CalendarBook.Update(id, text, od, do, druh)`** z CAL-S1 (12.5) zůstává jen pro volající bez času a podrobností (datové testy). UI od CAL-S3 ukládá vždy `NoteDraft`.
+
+### 14.3 Umístění (O9)
+
+| Situace | Kde se edituje |
+| --- | --- |
+| Rychlý zápis bez času (klik do dne, Enter na dni) | inline v týdnu, Enter uloží a pokračuje dalším zápisem |
+| „+ Čas“ (Ctrl+T) v rychlém zápisu | koncept se přesune do panelu dne s časovými poli; „Bez času“ ho vrátí do týdne |
+| Úprava poznámky bez času | inline v týdnu; Podrobnosti jde rozbalit i zde |
+| „+ Událost“, klik do volné osy, úprava události z týdne, osy, „+N“, hledání nebo přehledu | formulář v panelu dne |
+| Úzké okno | automaticky se zobrazí panel, ve kterém je editor (Týden, nebo Den) |
+
+- Přepnutí do úzkého režimu, změna šířky ani přepnutí Týden | Den koncept neuloží ani neztratí. Opravený nález: `ApplyPanels` přesouval fokus do záhlaví dne i tehdy, když ho měl editor, a `Leave` pak platný koncept uložil. Fokus aktivního editoru se teď nepřesouvá.
+- Výběr jiného dne v týdnu, když je otevřený formulář události, se provede až po úspěšném uložení. Neplatný koncept výběr zastaví (`PanelEditorBlocks`).
+
+### 14.4 Pole a přepočty
+
+- Výchozí délka 60 min. Výchozí začátek: v dnešním dni nejbližší následující čtvrthodina (nejpozději 23:45), jinak 09:00. Rychlé délky nastaví délku a přepočtou konec.
+- Změna začátku zachová délku a přepočte konec. Změna konce přepočte délku. Změna délky přepočte konec. Přepočet běží pod zámkem `_syncing`, takže se pole navzájem necyklí. Rozepsaný údaj (například „1“, „13“) se nepřeformátuje a nepřepíše.
+- Neplatný údaj nebo interval zvýrazní pole (`InvalidInput`) a zobrazí zprávu pod poli (role Alert) i v pruhu zpráv. Všechny hodnoty zůstanou a nic se nezapíše.
+- Uloží se jen začátek a délka (`TimeSlot`), konec se vždy dopočítá.
+
+### 14.5 Hranice dne
+
+- Platné jsou 00:00–24:00 a 23:59–24:00; „0:00“ v konci znamená 24:00. 00:00–00:00, nulová délka, začátek 24:00 a přechod přes půlnoc se odmítnou zprávou „Konec události musí být po začátku. Události přes půlnoc zatím nejsou podporované.“ Převod do UTC se nedělá.
+- Výchozí délka přes půlnoc (například začátek 23:30 a 60 min) se tiše nezkrátí. Konec zůstane prázdný a zpráva vyzve k úpravě konce nebo délky.
+- „Bez času“ zachová text, datum, druh i podrobnosti. Časová pole se jen skryjí; když se čas znovu přidá, vrátí se.
+- Přidání času k vícedennímu konceptu nic nezahodí. Pole „do“ se zvýrazní se zprávou „Tato událost má čas, a proto může trvat jen jeden den. Smažte datum „do“… nebo čas zrušte tlačítkem Bez času.“ a rozhodnutí zůstane na uživateli.
+
+### 14.6 Podrobnosti
+
+- Víceřádkové pole s nejvýše 2 000 znaky Unicode (`CalendarNote.MaxDetailLength`). Konce řádků zůstávají. Prázdné pole znamená „bez podrobností“. Delší text se nezkrátí: počítadlo zčervená a uložení se odmítne se zprávou.
+- Pole jde sbalit tlačítkem „Podrobnosti“ nebo Ctrl+D. Při úpravě záznamu s podrobnostmi je rozbalené. Enter v něm vloží nový řádek, uloží Ctrl+Enter nebo tlačítko Uložit.
+- Podrobnosti se zobrazují v tooltipech řádku týdne i bloku osy (náhled do 400 znaků) a prohledávají se. Do kopie týdne, kompaktního týdne ani na domovskou obrazovku se nedostanou.
+
+### 14.7 Vytvoření z osy
+
+- Tlačítko „+ Událost“ v záhlaví dne (Enter na záhlaví dělá totéž) otevře formulář s výchozím začátkem.
+- Klik do volného místa osy otevře formulář se začátkem přichyceným dolů na 15 min (`TimelineScale.StartAt`). Klik u samého konce osy dá 23:45, nikdy 24:00. Kurzor nad volným místem je kříž.
+- Klik na blok upraví událost a klik na „+N“ otevře seznam. Volné místo se pozná podle toho, že pod bodem není žádná položka. Zrušení ani otevření formuláře nic nezapíše. Překryvy jsou povolené.
+- Odchylka od návrhu 6.4: místo dvojkliku stačí jeden klik podle zadání CAL-S3 §9.
+
+### 14.8 Cesty úprav a změna data
+
+- Týden, osa, „+N“, hledání i přehled 14 dní otevírají stejnou instanci editoru nad stejným ID. Po uložení se oba panely překreslí ze stejného dokumentu a fokus se vrátí na záznam: u události v panelu dne, jinak v týdnu.
+- **Pravidlo změny data:** když záznam po uložení stále pokrývá den, ve kterém se upravoval, výběr zůstane. Jinak se vybere jeho první den v zobrazeném týdnu. Když záznam s týdnem vůbec nesouvisí, zobrazí se týden jeho prvního dne a vybere se ten den. ID, pořadí zápisu, čas i podrobnosti zůstanou.
+- Smazání a vrácení (Ctrl+Z, 10 s) zachovají čas i podrobnosti. RH-059 a RH-060 se neimplementovaly.
+
+### 14.9 Ochrana konceptu
+
+Ověřeno pro neplatný koncept (nic se nezapíše a všechna pole zůstanou) i pro platný (uloží se jednou):
+
+- změna vybraného dne, změna týdne, výběr v malém měsíci;
+- otevření výsledku hledání a položky přehledu;
+- přepnutí Týden | Den a změna šířky okna;
+- přesun editoru mezi hostiteli;
+- Domů, zavření záložky, ukončení Shellu (`ShutdownAsync`), zmrazení kvůli obnově;
+- půlnoc (`CheckClock`);
+- selhání zápisu (soubor jen pro čtení) a externí změna.
+
+Nouzová kopie při ukončení s neúspěšným uložením obsahuje všechny údaje (`NoteEditor.Summary`): text, datum, druh, čas a podrobnosti. Dialog se ptá „Zkopírovat všechny její údaje do schránky?“. Zastaralé `Leave` (posté před přesunem nebo novým otevřením) koncept nepotvrdí.
+
+### 14.10 Hledání, přehled, kopie týdne a domovská obrazovka (O10)
+
+- **Hledání:** prohledává text i podrobnosti. Výsledky jsou chronologicky (`CalendarQueries.Order`) a ukazují čas („čt 3. 12. 10:00–11:30“). Výsledek s událostí otevře formulář v panelu.
+- **Přehled 14 dní:** ukazuje čas („dnes 08:30–08:45“). Událost otevře formulář.
+- **Kopie týdne:** časovaná položka „Jiné – 09:00–10:30 Text“, poznámka bez času beze změny formátu. Slova dat a rozpoznání druhu fungují dál. Vícedenní poznámky se neduplikují.
+- **Domovská obrazovka:** `CalendarEntry` nese `TimeSlot`. `HomeDashboard.When` ukáže u dnešní události jen čas („09:00“) a u ostatních den a čas („Zítra 10:00“, „st 9. 12. 08:30“). Neaktuální data mají absolutní den a čas. Pořadí je pořadí `CalendarQueries.Upcoming`. Čtení zůstává asynchronní, limit 5 položek se nemění, nevznikla nová služba ani časovač. Ověřeno ve všech třech režimech s přehledem (Dashboard Workspace, Application Dock, Editorial Workspace) a v obou motivech. Classic Grid přehled nezobrazuje. Změna verze Shellu se navrhne v CAL-S4.
+
+### 14.11 Klávesnice a přístupnost
+
+- Klávesy v editoru:
+  - **Ctrl+Enter** uloží;
+  - **Enter** uloží mimo Podrobnosti, otevřenou nabídku Druhu a zaměřené tlačítko;
+  - **Esc** zruší;
+  - **Ctrl+T** přidá nebo zruší čas;
+  - **Ctrl+D** rozbalí nebo sbalí Podrobnosti.
+
+  Ve Shellu tyto zkratky nekolidují; Shell používá Ctrl+Tab a F-klávesy.
+- Pořadí tabulátoru se nastavuje podle režimu (`ApplyTabOrder`) a odpovídá vizuálnímu pořadí. Při vizuální kontrole se zjistilo, že pevné pořadí vedlo u formuláře z Názvu na Druh přes Datum a na „Bez času“ před Uložit; opraveno a pokryto testem.
+  - Formulář: Název → Datum → Druh → (do) → Začátek → Konec → Délka → rychlé délky → Podrobnosti → (text podrobností) → Uložit → Zrušit → Bez času.
+  - Rychlý zápis: Text → Druh → (od) → do → + Čas → Podrobnosti → (text podrobností → Uložit → Zrušit).
+  - Panel dne: záhlaví → formulář → celodenní záznamy → osa. F6 přepíná oblasti jako v CAL-S2.
+- Pole mají přístupné názvy. Formulář se jmenuje „Nová událost“ nebo „Úprava události“, zpráva o problému má roli Alert a tlačítko času popisuje i zkratku. Celý postup jde ovládat jen klávesnicí (testy používají jen klávesy a zprávy okna).
+
+### 14.12 Testy CAL-S3
+
+Nové testy:
+
+- `UiTests.Editor.cs`, 16 testů:
+  - pořadí tabulátoru;
+  - rychlý zápis (schéma 1) a první událost (převod 1 → 2 s kopií);
+  - přepočty polí;
+  - hranice dne;
+  - osa;
+  - cesty úprav;
+  - změna data;
+  - přesun editoru a zastaralé `Leave`;
+  - úzké okno;
+  - ochrana konceptu ve všech scénářích 14.9;
+  - nouzová kopie;
+  - podrobnosti;
+  - vrácení smazání;
+  - hledání, přehled a kopie;
+  - restart, záloha a obnova;
+  - výkon.
+- CAL-R10: 2 testy.
+- `RadimHub.Tests`: 1 logický a 2 UI testy domovské obrazovky (`RadimNexusCalendarTimeTests.cs`).
+- Rozšířený test zavření s nabídkou kopie: očekává úplný souhrn.
+
+Výsledky, nově naměřené 9. 12. 2026 na pracovní kopii CAL-S3:
+
+| Sada | Výsledek | Poznámka |
+| --- | --- | --- |
+| Data (`RadimHub.Kalendar.Tests.exe`) | 77/77 | beze změny počtu; mění se UI, datové invarianty a dotazy už pokrývá CAL-S1/S2 |
+| Obnova (`--restore`) | 29/29 | |
+| UI (`--ui --clipboard --screenshots`) | 79/80, opakované 1/1 | selhání „No focused control“ v nezměněném testu „5 000 notes keep week change…“ (popředí okna), samostatně prošel |
+| Cílené UI `CAL-S1\|CAL-S3` | 18/18 | po úpravě snímkového testu CAL-S1 |
+| `RadimHub.Tests --radimnexus` | 50/50 | celá sada domovské obrazovky, včetně 3 nových testů a snímků |
+| `RadimHub.Tests --settings-composition` (Calendar, RN-02.1, SPB-07E.4) | 6/6 | ukončení Shellu s rozepsaným zápisem a obnova přes Shell |
+
+- Rozsah: změnilo se UI Calendaru (editor, panel dne, pracovní plocha), proto běžela celá `--ui`. Datová vrstva i formát se nezměnily, data a `--restore` běžely jako regrese ukládání a obnovy. Ve Shellu se změnil jen `HomeDashboard`, proto běžela celá sada `--radimnexus` a cílené testy ukončení. Ostatní moduly a sdílené knihovny (Controls, Storage, Backup, Restore) se nezměnily, jejich testy se nespouštěly.
+- Nestabilita: běhy probíhaly, zatímco uživatel pracoval v prohlížeči. Testy, které potřebují fokus okna, proto občas selhaly s „No focused control“. Zasaženy byly různé testy a vždy první test v procesu, který fokus potřeboval. Při opakování všechny prošly (riziko R12).
+- Při dlouhých bězích se našla vada snímkového testu CAL-S1: když se Esc nedoručil, neuložitelný koncept zablokoval `Host.Dispose`, protože ten čeká na ukončení blokujícím voláním na vlákně UI. Test teď zavírá editor přímo.
+
+### 14.13 Výkon (5 000 záznamů, z toho 1 500 časovaných)
+
+Kapitola 8.1 limit editoru nestanovuje. Vlastní limity CAL-S3:
+
+- otevření a úprava: medián < 200 ms;
+- „Přidat čas“: medián < 250 ms;
+- maximum všech tří: < 400 ms.
+
+Limity 8.1 se nemění.
+
+Původní přesun konceptu „Přidat čas“ (medián 222 ms) se zkrátil pozastavením rozvržení týdne a editoru po dobu přepnutí, takže proběhne jediné rozvržení. Teď trvá 120–180 ms.
+
+| Měření | CAL-S3 (rozsah běhů 9. 12. 2026) | CAL-S2 ve stejných bězích |
+| --- | --- | --- |
+| Nová událost (otevření formuláře) | medián 114–153 ms, max 163–218 ms | — |
+| Úprava události | medián 83–125 ms, max 99–197 ms | — |
+| „Přidat čas“ | medián 129–180 ms, max 153–317 ms | — |
+| Uložení | 295–422 ms (limit 1 s) | — |
+| Hledání | 370–605 ms (limit 1 s) | — |
+| Přepnutí dne | — | medián 36–42 ms, max 61–83 ms (limit 50/150) |
+| Změna týdne | — | medián 86–104 ms, max 143–171 ms (limit 150/400) |
+| Otevření 5 000 | — | 672–907 ms (limit 1 s) |
+
+Rozptyl odpovídá zátěži počítače během měření, protože uživatel souběžně pracoval v prohlížeči. Hodnoty CAL-S2 se drží v rozsahu kapitoly 13.9.
+
+### 14.14 Vizuální kontrola
+
+Kontrolované snímky jsou v `artifacts/cal-s3/screens/cal-s3`, vždy v obou motivech. Vznikly ve skutečném okně při 96 DPI (fyzické měřítko 100 %); vyšší DPI ověřuje syntetický test geometrie CAL-R10.
+
+| Snímek | Obsah |
+| --- | --- |
+| `quick-note-*` | rychlý zápis inline v týdnu |
+| `new-event-*` | nová událost z „+ Událost“ |
+| `axis-editor-*` | formulář z kliknutí do osy (14:15) |
+| `details-expanded-*` | úprava s rozbalenými podrobnostmi |
+| `invalid-interval-*` | neplatný interval se zvýrazněným koncem |
+| `late-events-*` | události před půlnocí po CAL-R10 |
+| `wide-editor-*` | široké okno 1 900 × 1 000 |
+| `min-quick-note-*` a `min-event-editor-*` | minimální okno 840 × 600, Týden a automaticky zobrazený Den |
+| `overflow-menu-*` | nabídka „+N“ s časy (vykreslená `PrintWindow`, složená do snímku formuláře) |
+| `home-timed-{dashboard,dock,editorial}-*` | domovská obrazovka ve skutečném okně 1 920 × 1 080 |
+
+Nálezy kontroly a opravy:
+
+- **Uříznutá tlačítka Uložit a Zrušit** u rozbalených podrobností v okně 1 400 × 860. Původní limit 60 % výšky je schovával pod posuvník. Opraveno pravidlem v 14.2.
+- **Pořadí tabulátoru** (14.11).
+- **Oříznutá nabídka „+N“ na okraji snímku.** Šlo jen o vadu snímkové pomůcky: plátno teď pokryje okno i nabídku.
+
+Ostatní stavy jsou bez nálezu:
+
+- texty se nepřekrývají a pole jsou zarovnaná do sloupců;
+- nápověda a chybová zpráva jsou čitelné a chybová zpráva má barvu chyby motivu;
+- fokusový rámeček je vidět v obou motivech;
+- domovská obrazovka zarovnává čas jako „Dnes“ a „Zítra“ a podrobnosti nezobrazuje.
+
+V minimálním okně má formulář vlastní posuvník, protože pod ním musí zůstat celodenní záznamy a osa.
+
+### 14.15 Známé mezery a rizika
+
+- **Fyzické DPI 125–200 %** a skutečná čtečka obrazovky zůstávají neověřené, stejně jako v CAL-S2. Doporučeno v CAL-S4.
+- **Minimální okno:** formulář události má asi 200–220 px a posouvá se. Tlačítka Uložit a Zrušit jsou pod posuvem, Ctrl+Enter a Esc fungují vždy.
+- **Výkon** editoru se měřil na zatíženém počítači (14.13). Vlastní limity editoru jsou nové a 8.1 je nestanovuje; posoudí je review.
+- **UI testy** jsou citlivé na ztrátu popředí okna (R12). `Host.Dispose` v testech neumí obsloužit nabídku kopie; testy proto koncept na konci zavírají.
+- **Slovo „poznámky“** v titulku domovské karty („Dnes 3 poznámky“) počítá i události. Text Shellu se v CAL-S3 neměnil (beze změny verze Shellu); případná úprava patří do CAL-S4.
+- **Zpráva přetížení `CalendarBook.Update` z CAL-S1** stále odkazuje na budoucí editor událostí. UI ji už nepoužívá, takže ji uživatel neuvidí.
