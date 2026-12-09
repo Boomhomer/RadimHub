@@ -197,6 +197,36 @@ commit a push do pracovní větve.
   nedostupná či síťová složka, neplatná cesta, nepublikovaný výsledek, nejistá publikace; nic se nespouští jako
   nekontrolovaný příkaz.
 
+### 1.8a IC-E7 – vyhledávání, filtrování, rozsah dávky a kontextové akce (zadání 9. 12. 2026)
+
+Výchozí commit `539514c` (IC-E6, IC-E6.1 a IC-E6.2 prošly nezávislým review a byly přijaty). Bez změny verzí, merge do
+`main`, zahájení IC-E8 bez review a schválení a bez neschválených funkcí mimo rozsah.
+
+1. **Vyhledávání a filtrování (RH-075, K-06):** pole hledání v pracovní ploše; hledání podle názvu a cesty; filtry podle
+   vlastností obrázků a stavů zpracování podle kap. 1.8; kombinace hledání a filtrů; snadné vymazání a obnovení; počty
+   všech, filtrovaných a vybraných položek; plynulost u rozsáhlých seznamů. Filtrování nemění pracovní seznam, data,
+   výsledky ani evidenci vlastnictví.
+2. **Rozsah dávky:** Vše / Vybrané / Filtrované; rozsah viditelný před spuštěním včetně počtu způsobilých zdrojů; náhled
+   plánu i skutečné spuštění používají stejnou logiku výběru zdrojů; zachovat validaci, retry, pořadí, číslování,
+   mapování kořenů, kolize a pravidla nejisté publikace. Prázdný rozsah nesmí automaticky přejít na celý seznam. Při
+   spuštění vznikne neměnný snímek rozsahu; pozdější změna filtru běžící dávku neovlivní.
+3. **Výběr:** podle identity položky, ne indexu; hledání, filtr ani řazení výběr nežádoucím způsobem nemění;
+   srozumitelně vyřešit výběr částečně skrytý filtrem; ověřit kompatibilitu s pracovním seznamem IC-E6; případné
+   rozšíření kontraktu verzovat a zabezpečit.
+4. **Kontextové akce (RH-076, K-07):** otevřít původní soubor; zobrazit originál v Průzkumníku s označením souboru;
+   kontextová nabídka pracovního seznamu; navázat na stávající akce skutečných výstupních souborů a složek; prověřit
+   infrastrukturu Pathfinderu nebo sdílených služeb bez duplicitní implementace a bez přímé závislosti mezi moduly;
+   ošetřit chybějící, přesunuté a nedostupné soubory; akce nesmějí automaticky spustit konverzi, stahování ani změnit
+   zdrojová data.
+5. **Bezpečnost:** zachovat mechanismy IC-E6.1 a IC-E6.2 (ochrana revizí, evidence vlastnictví s SHA-256, koordinace
+   úklidu, záznam startu před výstupy, souhlas s dávkou bez záznamu, oznámení neuloženého zápisu, ochrana externích
+   originálů a publikovaných výsledků). Filtrování nebo skrytí položky ji neodstraní ze seznamu, evidence ani úložiště.
+6. **UI a testy:** vizuální systém Prism/RadimNexus; ověřit světlý a tmavý motiv, kompaktní rozložení, klávesnici,
+   kontextové nabídky a čitelnost rozsahu; cílené testy nových funkcí a interakcí s IC-E6; ostatní regrese podle
+   AGENTS.md.
+7. **Předání:** aktualizovat tento dokument a dotčenou dokumentaci (rozhodnutí, testy, omezení, stav předání); Release
+   win-x64 do `artifacts/current`; zachovat logy a snímky pro závěrečnou kvalifikaci; commit a push do pracovní větve.
+
 ### 1.9 UI, kvalifikace, dokumentace a organizace (kap. 13, 15–20 zadání)
 
 - Desktopový charakter, MODULE_DESIGN_GUIDELINES, společné prvky, tokeny, oba motivy, DPI, klávesnice, hustota,
@@ -478,6 +508,20 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
 | R02 – SHA-256 v evidenci | Identita = svazek, ID souboru a délka; obsah se neověřoval. | Formát 3: `ManagedFile.Sha256` (malá šestnáctková). Hash se při stažení počítá přes handle otevřený jen pro čtení bez sdílení zápisu. Mazání po vzoru `LocalBackupFile`: handle `GENERIC_READ | DELETE`, sdílení jen pro čtení, bez následování reparse pointu; ověří běžný soubor s jedním názvem, finální cestu, svazek, nenulové ID a délku, přečte obsah týmž handlem, porovná SHA-256 v konstantním čase a smaže týmž handlem. Záznam bez úplného důkazu (`Proven`: šestnáctkový svazek, šestnáctkové nenulové ID, SHA-256) nikdy nemaže – záznamy formátu 2 bez hashe se jen vyřadí z evidence a soubor zůstane. Nulové ID souboru (svazek bez ID) se nezaznamená ani nepřijme. SHA-256 je ve formátu 2 neplatný člen; neplatný hash ve formátu 3 dokument odmítne. |
 | R05 – oznámení před ukončením | Oznámení se zařadilo do fronty UI a při ukončení aplikace se nemuselo zobrazit (smyčka zpráv končí s hlavním oknem). | `PrismNotice`: okno zprávy běží na vlastním vlákně v popředí (STA, `MessageBoxW` nahoře a v popředí), spuštěném ještě před dokončením zavírání. Zavírání na něj nečeká (limit 2 s pro moduly platí dál), ale proces neskončí, dokud ho uživatel nezavře. Platí pro zavření záložky i aplikace a pro relaci se zablokovaným seznamem, jejíž změny se neuložily. |
 
+### 3.5 Vyhledávání, filtry, rozsah dávky a kontextové akce (IC-E7)
+
+| Oblast | Rozhodnutí |
+| --- | --- |
+| Model pohledu | Hledání a filtry jsou jen pohled. `_items` (celý seznam) se nemění; `_sorted` je celý seznam v pořadí řazení, `_visible` jeho vyfiltrovaná část v řádcích virtuálního seznamu. Úhoz klávesy (po 200 ms pauze, Enter ihned) jen znovu vyfiltruje `_sorted`: neřadí, nečte soubory, nevytváří náhledy ani nepoužívá síť; porovnává jen údaje v paměti. Výsledky dávky, kontrola souborů a jiné změny seznamu filtr znovu použijí (položka může z pohledu odejít, např. dokončená z filtru Čekající). |
+| Hledání | Bez ohledu na velikost písmen v názvu, celé cestě (složky), příponě a formátu zdroje, skutečném výstupu, textu stavu (včetně chyby) a zobrazitelné adrese URL staženého zdroje. Prázdné hledání ostatní filtry zachová. Esc v poli hledání ho vymaže, Ctrl+F do něj přejde, šipka dolů do seznamu. |
+| Stavové filtry | Všechny stavy, Čekající, Dokončené, S varováním, Chybové, Nedostupné zdroje – podle výsledkového modelu: nejdřív výsledek aktuální relace, pak dřívější výsledek z pracovního seznamu. Chybové = `HasError` (chyba zdroje, nedostupný zdroj, chybový výsledek – dřívější „jen chyby“). Nedostupné = poslední kontrola zdroj nenašla (jsou i mezi chybovými). Čekající = bez chyby a bez konečného výsledku (nezpracované, v dávce, přerušené). Dokončené = dokončené bez varování. S varováním = dokončené s nesplněnou cílovou velikostí nebo s varováním enginu, přeskočené, zrušené a dřívější výsledek, jehož zdroj se od té doby změnil. Filtr podle vlastnosti obrázku: formát zdroje (nabídka z formátů v seznamu). |
+| Počty | Souhrn pod seznamem: všechny položky, při aktivním filtru „zobrazeno N“, vybrané (u skrytých „N skryto filtrem, akce je nezahrnou“), chyby. Tlačítko Zrušit filtry je aktivní jen při aktivním filtru. |
+| Výběr | Výběr patří položkám (cestám), ne řádkům. Řazení, hledání ani filtr ho nemění; vybraná položka skrytá filtrem zůstává vybraná a po změně filtru se znovu ukáže. Klepnutí do zobrazených řádků mění jen výběr zobrazených. Akce nad výběrem (odebrat, opakovat chyby, rozsah Vybrané, přejmenování výběru, kopírování, otevření, výstupní složka) berou jen vybrané **zobrazené** položky; skryté nikdy nezahrnou, souhrn to uvádí. Pracovní seznam ukládá celý výběr včetně skrytých položek. |
+| Rozsah dávky | Výběr vedle Spustit konverzi: Rozsah: celý seznam (výchozí, i položky skryté filtrem), vybrané (vybrané zobrazené), zobrazené (všechny zobrazené). Vedle něj počet platných zdrojů v rozsahu („N ke konverzi“, u celého seznamu s filtrem „vč. skrytých“; úplné znění v popisku). Prázdný rozsah: tlačítko je neaktivní a dávka i kontrola plánu se odmítnou s důvodem, nikdy nepřejde na celý seznam. Kontrola plánu i start používají stejnou funkci `ScopeSources`; potvrzení plánu porovná i zdroje rozsahu. Při startu vznikne neměnné pole zdrojů; změna filtru, výběru nebo rozsahu během zápisu záznamu startu ani během dávky ho neovlivní. Číslování podle pořadí celého seřazeného seznamu (filtr ho nemění); validace, retry (vybrané zobrazené opakovatelné chyby), mapování kořenů, kolize a chráněné zdroje (celý seznam) beze změny. Pravidlo neurčité publikace platí dál pro celý seznam (neurčitá publikace kdekoli v seznamu blokuje každou dávku). Rozsah ani filtr se neukládají (nová relace začíná celým seznamem bez filtru). |
+| Kontrakt | Pracovní seznam beze změny formátu (3): filtr, hledání a rozsah jsou stav pohledu a neukládají se; `Selected` už dřív ukládal množinu cest, skryté vybrané položky v něm zůstávají. Evidence vlastnictví, úklid a ochrana revizí nejsou filtrem dotčené (filtr položku nikdy neodebere). |
+| Kontextové akce | Kontextová nabídka seznamu `ImageItemActions`: Otevřít originál (Enter), Zobrazit originál v Průzkumníku, Otevřít výsledek, Zobrazit výsledek v Průzkumníku, Kopírovat cestu/cesty (Ctrl+Shift+C), název/názvy, adresu URL (jen stažené zdroje; zobrazitelná adresa bez přihlašovacích údajů), Úplný detail, Odebrat ze seznamu (Del). Příkazy seznamu (kontrola plánu, CSV, Otevřít výstup, přejmenování, kontrola souborů…) zůstávají v nabídce Další. Akce cílí na zaměřenou vybranou položku; kopírování na všechny vybrané zobrazené v pořadí seznamu. Výsledek = skutečný publikovaný výstup (u vícestránkového první stránka) aktuální relace, jinak dřívější výsledek; nepublikovaný, neurčitý, přerušený a běžící výsledek akci neumožní (důvod v popisku a ve stavu). |
+| Sdílená infrastruktura | Pathfinder (Rozcestník) nemá znovupoužitelnou službu pro Průzkumník (spouští cíle odkazů přes ShellExecute, což je pro soubory Prismu nevhodné), ostatní moduly volají `explorer.exe` ad hoc. Nově sdílená `RadimHub.Controls.ShellLocations` (sestavení, na které už moduly odkazují; žádná závislost mezi moduly): `Check` (úplná cesta, neplatné znaky, zařízení `\\?\`, `\\.\`, soubor × složka, chybí – s existující složkou, nedostupné), `OpenFile` (jen existující soubor typu, který volající přijme – Prism jen obrazové přípony; ShellExecute se slovesem „open“ nad dokumentem), `ShowInFolder` (shell namespace `SHParseDisplayName` + `SHOpenFolderAndSelectItems` na vlastním STA vlákně, bez příkazové řádky), `OpenFolder`. Otevřít výstup přešlo z `explorer.exe` s argumentem na `OpenFolder` (cesta se nikdy neinterpretuje jako přepínače). Kontrola i akce běží na pozadí (síťové umístění může odpovídat pomalu); soubor, který už neexistuje, se u akce Zobrazit nahradí otevřením jeho složky, pokud existuje, a stav to uvede. Pathfinder se nemigruje (mimo rozsah). |
+
 ## 4. Implementační plán a bloky
 
 | Blok | Obsah | Hlavní komponenty |
@@ -553,9 +597,16 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
   vlákně v popředí), `ConverterWorkspace.Worklist.cs` (oznámení posledního zápisu), `ConverterWorkspace.Batch.cs`
   (potvrzení dávky bez záznamu).
 
+- IC-E7 (RH-075, RH-076, kap. 1.8a a 3.5): `ConverterWorkspace.Filter.cs` (nový: model pohledu, hledání, filtry, počty,
+  rozsah dávky), `ConverterWorkspace.ItemActions.cs` (nový: kontextová nabídka položky), `src/Shared/Controls/ShellLocations.cs`
+  (nový: sdílené řízené akce Průzkumníku), `ConverterWorkspace.cs` (výběr podle identity, přestavba přes `_sorted`,
+  odebrání jen zobrazeného výběru, souhrn), `ConverterWorkspace.Batch.cs` (`ScopeSources`, číslování podle celého
+  seznamu, Otevřít výstup přes `ShellLocations`), `ConverterWorkspace.Plan.cs`, `ConverterWorkspace.Rename.cs`,
+  `ConverterWorkspace.Layout.cs` (rozsah u Spustit, Ctrl+F, nabídka seznamu, motivy); testy `IceFilterUiTests.cs`.
+
 ### 5.2 Rozpracováno a zbývá
 
-- E7 a E8 (E7 až po review E6, E6.1 a E6.2).
+- E8 (až po review IC-E7 a schválení).
 - RH-045, RH-025, RH-042, RH-070, RH-073 a RH-074 jsou implementované a ověřené testy; uzavření požadavků v auditu
   proběhne v E8. Uživatelská příručka a SETTINGS_PROFILES_BACKUP jsou pro E6 doplněné, PRISM_AUDIT a ROADMAP se
   aktualizují v E8.
@@ -781,7 +832,55 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
   Zrcadleno do `artifacts/current` (SHA-256 všech souborů shodné), mezivýstupy publikace smazány. Na jiném počítači je
   pro ruční test potřeba nové sestavení.
 
+### 5.3h Testy (IC-E7, nově naměřeno 9. 12. 2026)
+
+- Nové cílené testy `IceFilterUiTests` (`--prism-ice --only "IC-E7"`), 7/7 (s `--screenshots`):
+  - „search and filters“: hledání podle názvu, formátu, cesty a stavu, žádná shoda, kombinace hledání a formátu,
+    vymazání hledání zachová filtr, řazení pod filtrem, stavové filtry Nedostupné/Chybové/Čekající/Dokončené po kontrole
+    souborů, Zrušit filtry obnoví pohled i výběr; výběr podle identity (skrytá vybraná položka zůstane vybraná, souhrn
+    „zobrazeno 2 · 2 vybráno (1 skryto filtrem…)“); uložený pracovní seznam se filtrem nezmění a obsahuje celý seznam
+    i výběr; odebrání pod filtrem odebere jen zobrazenou vybranou položku, zdroj zůstane na disku.
+  - „batch scope“: výchozí celý seznam; Vybrané se skrytým výběrem je prázdné (tlačítko neaktivní, start i kontrola
+    plánu odmítnuty, nic nepřešlo na celý seznam); celý seznam pod filtrem počítá i skryté; Zobrazené – plán i dávka mají
+    přesně zobrazené zdroje; zrušení filtru během zápisu záznamu startu dávku nezmění (snímek); Vybrané se dvěma
+    položkami – čísla pořadí podle celého seřazeného seznamu; filtr skrývající vše rozsah Zobrazené vyprázdní.
+  - „context actions“ (shell nahrazen háčkem): bez výběru jsou akce neaktivní; originál otevřít/zobrazit, výsledek před
+    dávkou odmítnut s důvodem, po dávce otevřít/zobrazit skutečný výstup, smazaný výstup → otevře se jeho složka,
+    přesunutý originál → nic se neotevře, důvod ve stavu; Enter otevře originál; kopírování cest a názvů v pořadí
+    seznamu, pod filtrem jen zobrazené; akce nic nepřevedly, zdroje mají stejné SHA-256.
+  - „shared shell locations“: odmítnutí prázdné, relativní, `\\?\` a `\\.\` cesty, neplatného znaku; soubor × složka;
+    chybějící soubor se složkou i bez ní; `OpenFile` odmítne `.cmd` (nepřijatý typ) i chybějící soubor.
+  - „work list“: po restartu se obnoví celý seznam i skrytá vybraná položka, filtr ani rozsah se neukládají.
+  - „2000 items“: 18–27 ms na úhoz (filtr, řádky, výběr) bez nového řazení; hledání čeká na pauzu.
+- Upravené starší aserce podle schváleného zadání (ne oslabené): `FileListTests.VerifyWorkspace` zakazoval pole hledání
+  z rozhodnutí `a720c59` – nyní vyžaduje lištu filtrů nad seznamem uvnitř panelu seznamu a dál, že seznam přímo navazuje
+  na akce; `ImageRedesignTests.Menus` – tři primární tlačítka plus výběr rozsahu a počet, kontextová nabídka seznamu je
+  nabídka položky (Další zůstává); `IceWorklistUiTests.Captures` – Zkontrolovat soubory hledá v nabídce Další.
+- Nalezeno a opraveno během testů: popisek počtu v liště byl o 4 px užší, než vyžaduje kontrola ořezu, a na minimální
+  šířce okna lišta přetékala → popisek má výšku tlačítek, lišta při nedostatku místa zkrátí názvy rozsahu a pak skryje
+  počet (zůstane v popisku). Test hledání „02“ mohl náhodně trefit GUID dočasné složky → hledá se „ier-02“.
+- Regrese (změněné cesty: přestavba seznamu a výběr, příprava a číslování dávky, plán, přejmenování, Otevřít výstup,
+  lišta akcí, kontextová nabídka): `--prism-ice` 42/42 (se snímky), `--image-batch-ui` 25/25, `--image-batch-retry` 5/5,
+  `--image-workspace` 28/28, `--image-redesign` 18/18, `--prism-icd --ui` 28/28, `--prism-icc --ui` 14/14,
+  `--image-batch-layout` 1/1, `--converter-workspace-release` 1/1, `--preview-panel` 1/1, `--file-list` 1/1. Celé řešení
+  (včetně Pathfinderu nad změněným `RadimHub.Controls`) sestaveno bez chyb a varování.
+- Nespouštěno: nastavení a profily (`--settings-*`), `--prism-conversion`, ImageDownloading, engine – beze změny cest;
+  `ShellLocations` přidává jen nový soubor (Pathfinder ho nepoužívá). Skutečné otevření aplikace a Průzkumníku se
+  v automatických testech nahrazuje háčkem; `ShowInFolder`/`OpenFile` nad skutečným shellem jsou neověřené automaticky
+  (k ruční kontrole v Release).
+- Vizuální kontrola `artifacts/ice/shots/e7`: lišta filtrů, rozsah a počet ve světlém i tmavém motivu, kompaktní okno
+  940 × 660 (filtr Čekající, rozsah Zobrazené), kontextová nabídka položky v obou motivech (neaktivní akce výsledku
+  čitelně potlačené). Logy `artifacts/ice/e7-logs` (`run1` = první běh s nálezy výše).
+
 ### 5.4 Známá omezení
+
+- Vyhledávání a filtry (IC-E7): hledá se v údajích v paměti (název, cesta, formát, výstup, stav, adresa URL), ne
+  v metadatech souboru; filtr vlastností obrázku je jen formát. Filtr, hledání a rozsah se neukládají. Vybrané položky
+  skryté filtrem zůstávají vybrané, ale akce je nezahrnou (souhrn to uvádí); pro jejich zrušení je zobrazte. Neurčitá
+  publikace kdekoli v seznamu blokuje dávku i v užším rozsahu (zachované pravidlo). Kontextové akce: Otevřít originál
+  a výsledek jen pro obrazové přípony; vícestránkový výsledek otevře první stránku; nedostupné síťové umístění se
+  ohlásí až po časovém limitu systému (na pozadí, další akce položky mezitím čekají). Přesunutý soubor se nehledá na
+  nové cestě. Přejmenování („všechny“) dál pracuje s celým seznamem, výběr jen se zobrazenými položkami.
 
 - Obrázky nad 4 Mpx se pro zobrazení zmenšují; 1:1 u nich není pixelově přesné (náhled to uvádí).
 - Vícestránkové zdroje: náhled ukazuje první stránku.
@@ -823,6 +922,6 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
 
 ### 5.5 Doporučený další krok
 
-- Review E6, E6.1 a E6.2. Po schválení E7 – vyhledávání, filtry, rozsah dávky a kontextové akce (RH-075, RH-076).
+- Nezávislé review IC-E7. IC-E8 (kvalifikace, dokumentace PRISM_AUDIT/ROADMAP, sestavení) až po review a schválení.
 - Na jiném počítači stačí běžné sestavení; `artifacts/` Git nepřenáší. Pracovní seznam je místní provozní stav,
   mezi počítači se nepřenáší (ani zálohou).

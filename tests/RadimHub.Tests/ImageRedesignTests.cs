@@ -137,7 +137,9 @@ internal static class ImageRedesignTests
     private static void Menus()
     {
         using var s = new Session(); var bar = Find<FlowLayoutPanel>(s.View, "ImageActions");
-        Check(!bar.WrapContents && bar.Controls.Cast<Control>().Count(c => c.Visible) == 3);
+        // IC-E7: the three primary commands, followed by the scope of the batch with its number of sources.
+        Check(!bar.WrapContents && bar.Controls.OfType<Button>().Count(c => c.Visible) == 3);
+        Check(bar.Controls.Cast<Control>().Where(c => c.Visible && c is not Button).Select(c => c.Name).SequenceEqual(["BatchScope", "BatchScopeInfo"]));
         Check(Find<Button>(s.View, "StartBatch").Text == "Spustit konverzi");
         var basic = Find<FlowLayoutPanel>(s.View, "BasicSettings");
         // SPB-07C.2 put the working profile selector above the three basic value controls.
@@ -151,7 +153,9 @@ internal static class ImageRedesignTests
         typeof(Control).GetMethod("OnDragDrop", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(s.List,
             [new DragEventArgs(data, 0, 0, 0, DragDropEffects.Copy, DragDropEffects.Copy)]);
         Pump(() => !s.View.Importing); Check(s.View.Items.Count == 3);
-        var more = Menu(s, "MoreActions"); Check(more.Visible && ReferenceEquals(more, s.List.ContextMenuStrip));
+        // IC-E7 (RH-076): the list has its own item menu (with remove and details); the list commands stay in More.
+        var more = Menu(s, "MoreActions"); Check(more.Visible && s.List.ContextMenuStrip?.Name == "ImageItemActions");
+        Check(s.List.ContextMenuStrip!.Items.OfType<ToolStripMenuItem>().Select(i => i.Name).Intersect(["ItemRemove", "ItemDetails", "OpenOriginal", "ShowOriginal"]).Count() == 4);
         foreach (string name in new[] { "RetryErrors", "ExportCsv", "OpenOutput", "ShowFullDetails", "ShowBatchProgress", "RemoveImages", "ClearImages" })
             Check(!string.IsNullOrWhiteSpace(Item(more, name).AccessibleName));
         more.Close(); s.SameSources();

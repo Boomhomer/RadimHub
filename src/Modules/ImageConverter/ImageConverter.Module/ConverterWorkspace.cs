@@ -108,6 +108,10 @@ internal sealed partial class ConverterWorkspace : UserControl
         _summary.Height = 24;
         _summary.Padding = new Padding(ControlTokens.PaddingX, 0, ControlTokens.PaddingX, 0);
         _body.Panel1.Controls.Add(_summary);
+        // IC-E7: search and filters above the list (docked first, so the list fills the rest).
+        InitializeFilter();
+        _body.Panel1.Controls.Add(_filterBar);
+        _filterBar.TabIndex = 0; _list.TabIndex = 1; _summary.TabIndex = 2; // search and filters before the list
         _list.GotFocus += (_, _) => UpdateListBorder();
         _list.LostFocus += (_, _) => UpdateListBorder();
         _list.RetrieveVirtualItem += (_, e) => e.Item = Row(e.ItemIndex);
@@ -127,6 +131,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         };
         _settings.SettingsChanged += (_, _) => { UpdateSummary(); UpdateActions(); UpdateOutputLocation(); };
         InitializeBatchActions();
+        InitializeItemActions();
         InitializeUrls();
         InitializeProfiles(load);
         // The stored association counts as saved; a detached or newly attached profile is written by the next save.
@@ -204,7 +209,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     }
     /// <summary>Work whose completion or progress the poll timer observes (IC-B F-04).</summary>
     private bool HasPollWork => _batchWork is not null || !_batches.IsQuiescent || _import is not null || _previewJob is not null || _pendingPreview is not null || _resultJob is not null || _resultDue is not null ||
-        _selectionDirty || _csvJob is not null || _openJob is not null || _planJob is not null || _checkJob is not null;
+        _selectionDirty || _csvJob is not null || _openJob is not null || _planJob is not null || _checkJob is not null || _shellJob is not null;
     /// <summary>A hidden tab or a minimized window is not repainted; an open progress window still is.</summary>
     private bool CanPoll => !_stopping && (Visible && _hostForm?.WindowState != FormWindowState.Minimized || _progressForm is { IsDisposed: false, Visible: true });
     internal bool PollTimerRunningForTest => _timer.Enabled;
@@ -253,6 +258,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     {
         PollBatch();
         PollPlan();
+        PollShell();
         UpdateActions();
         if (_selectionDirty) { _selectionDirty = false; SaveSelection(); SelectPreview(); UpdateSummary(); UpdateActions(); MarkWorklist(); }
         if (_import is { Finished.IsCompleted: true } import)
@@ -334,9 +340,14 @@ internal sealed partial class ConverterWorkspace : UserControl
         // GDI+ sees only the library's bounded PNG, never an unchecked source.
         return new(Layer(result), result, null);
     }
+    /// <summary>
+    /// Reads the selection of the shown rows. IC-E7: the selection belongs to the items, not to the rows; a selected item
+    /// hidden by a filter stays selected (shown again when the filter changes), but selection actions leave it out.
+    /// </summary>
     private void SaveSelection()
     {
-        _selectedPaths.Clear();
+        if (!_list.IsHandleCreated) return;
+        foreach (var item in _visible) _selectedPaths.Remove(item.Path);
         foreach (int index in _list.SelectedIndices) if (index < _visible.Count) _selectedPaths.Add(_visible[index].Path);
     }
     private void SelectPreview()
@@ -376,8 +387,10 @@ internal sealed partial class ConverterWorkspace : UserControl
         PruneOutcomes();
         // The first rebuild of a restored list applies the saved selection instead of reading the still empty list.
         if (_list.IsHandleCreated && !_restoredSelection) SaveSelection();
-        _restoredSelection = false; string? top = _list.TopItem?.Index is int t && t < _visible.Count ? _visible[t].Path : null;
-        string? focused = _list.FocusedItem?.Index is int f && f < _visible.Count ? _visible[f].Path : null;
+        _restoredSelection = false;
+        // A selection of an item that left the list goes with it; a selected item hidden by a filter stays selected.
+        var present = _items.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
+        _selectedPaths.RemoveWhere(p => !present.Contains(p));
         var visible = _items.ToList();
         visible.Sort((a, b) =>
         {
@@ -394,27 +407,18 @@ internal sealed partial class ConverterWorkspace : UserControl
             if (result == 0) result = StringComparer.Ordinal.Compare(a.Path, b.Path);
             return _descending ? -Math.Sign(result) : Math.Sign(result);
         });
-        _refreshing = true; _list.BeginUpdate();
-        try
-        {
-            _list.SelectedIndices.Clear(); _visible = visible; _list.VirtualListSize = visible.Count;
-            for (int i = 0; i < visible.Count; i++)
-            {
-                if (_selectedPaths.Contains(visible[i].Path)) _list.SelectedIndices.Add(i);
-                if (visible[i].Path == focused) _list.Items[i].Focused = true;
-            }
-            int scroll = top is null ? -1 : visible.FindIndex(i => i.Path == top);
-            if (scroll >= 0) _list.TopItem = _list.Items[scroll];
-            for (int i = 0; i < _list.Columns.Count; i++) _list.Columns[i].Text = _columns[i] + (i == _sortColumn ? _descending ? " ↓" : " ↑" : "");
-        }
-        finally { _list.EndUpdate(); _refreshing = false; }
+        // IC-E7: the sorted whole list is the order of the batch numbering; the rows show its filtered part.
+        _sorted = visible;
+        UpdateFormatChoices();
+        ShowRows();
+        for (int i = 0; i < _list.Columns.Count; i++) _list.Columns[i].Text = _columns[i] + (i == _sortColumn ? _descending ? " ↓" : " ↑" : "");
         SaveSelection(); SelectPreview(); UpdateSummary(); UpdateActions(); _list.Invalidate(); MarkWorklist();
     }
     private ListViewItem Row(int index)
     {
         if (index < 0 || index >= _visible.Count) return new ListViewItem("");
         var item = _visible[index]; var image = item.Image;
-        return new([(HasError(item) ? "Chyba: " : "") + Path.GetFileName(item.Path), item.Path, image?.Format.ToString().ToUpperInvariant() ?? Path.GetExtension(item.Path).TrimStart('.').ToUpperInvariant(),
+        return new([(HasError(item) ? "Chyba: " : "") + Path.GetFileName(item.Path), item.Path, FormatText(item),
             image is null ? "—" : $"{image.OrientedWidth:N0} × {image.OrientedHeight:N0}", $"{item.Bytes / 1024d:N1} KiB", StateText(item), OutputPath(item.Path)])
         { ToolTipText = FullDetails(item) };
     }
@@ -422,9 +426,12 @@ internal sealed partial class ConverterWorkspace : UserControl
     {
         if (!CanEdit) return;
         SaveSelection();
-        int downloads = _items.Count(i => _selectedPaths.Contains(i.Path) && IsDownloaded(i.Path));
-        int removed = _items.RemoveAll(i => _selectedPaths.Contains(i.Path)); _selectedPaths.Clear(); Rebuild();
-        if (removed > 0) SetStatus($"Odebráno {removed:N0} položek ze seznamu. Zdrojové soubory zůstaly beze změny." + DownloadsNote(downloads));
+        // IC-E7: only the selected items that are shown; a selected item hidden by a filter stays in the list.
+        var removing = SelectedShown().Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
+        int downloads = _items.Count(i => removing.Contains(i.Path) && IsDownloaded(i.Path));
+        int removed = _items.RemoveAll(i => removing.Contains(i.Path)); _selectedPaths.ExceptWith(removing); Rebuild();
+        if (removed > 0) SetStatus($"Odebráno {removed:N0} položek ze seznamu. Zdrojové soubory zůstaly beze změny." + DownloadsNote(downloads) +
+            (HiddenSelected > 0 ? $" Vybrané položky skryté filtrem ({HiddenSelected:N0}) zůstaly v seznamu." : ""));
         ForgetRemoved(downloads);
     }
     internal void ClearImages()
@@ -440,7 +447,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     private void UpdateSummary()
     {
         int errors = _items.Count(HasError);
-        _summary.Text = $"{_items.Count:N0} obrázků  ·  {_selectedPaths.Count:N0} vybráno  ·  {errors:N0} chyb  →  {Settings.Conversion.Format.ToString().ToUpperInvariant()}";
+        _summary.Text = $"{SummaryCounts()}  ·  {errors:N0} chyb  →  {Settings.Conversion.Format.ToString().ToUpperInvariant()}";
         if (Validate(Settings) is { } error) _summary.Text += " · Nastavení: " + error.Message;
         _summary.AccessibleName = _summary.Text; _tips.SetToolTip(_summary, _summary.Text);
     }
@@ -449,12 +456,14 @@ internal sealed partial class ConverterWorkspace : UserControl
         Kick();
         _addFiles.Enabled = _addFolder.Enabled = _addUrls.Enabled = _recursive.Enabled = CanEdit;
         _checkFiles.Enabled = CanEdit && _items.Count > 0 && _checkJob is null;
-        _remove.Enabled = CanEdit && _selectedPaths.Count > 0;
+        _remove.Enabled = CanEdit && _visible.Any(i => _selectedPaths.Contains(i.Path));
         _clear.Enabled = CanEdit && _items.Count > 0;
         _settings.Enabled = !_stopping && !_restoreFrozen && _batches.IsQuiescent && !BatchRunning;
         _settings.Basic.Enabled = _settings.Enabled;
         _cancelImport.Enabled = !_stopping && Importing;
+        UpdateScopeInfo();
         UpdateBatchActions();
+        UpdateItemActions();
         UpdatePresentation();
     }
     private bool CanEdit => !_stopping && !_resolvingAssets && !_restoreFrozen && !Importing && _batches.IsQuiescent && !BatchRunning && _csvJob is null;
@@ -614,7 +623,7 @@ internal sealed partial class ConverterWorkspace : UserControl
             if (_hostForm is not null) { _hostForm.Resize -= HostResized; _hostForm = null; }
             _batches.ActivityChanged -= BatchActivity;
             _draftAssets.Dispose();
-            DisposeBatchDialogs(); DisposeLayout(); DisposeWorklist(); _timer.Dispose(); _jobs.Dispose(); _tips.Dispose();
+            DisposeBatchDialogs(); DisposeLayout(); DisposeWorklist(); DisposeFilter(); _timer.Dispose(); _jobs.Dispose(); _tips.Dispose();
         }
         base.Dispose(disposing);
         if (disposing) { _titleFont.Dispose(); _bodyFont.Dispose(); }

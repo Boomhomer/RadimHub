@@ -19,9 +19,13 @@ internal static class FileListTests
         var work = (TableLayoutPanel)view.Controls.Find("ConverterWork", true).Single();
         var actions = work.Controls["ImageActions"]!;
         var split = work.Controls["ImageWorkspaceSplit"]!;
-        if (new[] { "ImageSearch", "ImageFilter", "ImageFilters" }.Any(name => view.Controls.Find(name, true).Length != 0)
+        // IC-E7 (RH-075, approved): the search and filters return as a part of the list panel, right above the list; the
+        // list panel itself still directly follows the batch actions.
+        var panel = ((SplitContainer)split).Panel1;
+        var filters = view.Controls.Find("ImageFilterBar", true).SingleOrDefault();
+        if (filters is null || filters.Parent != panel || filters.Bottom > list.Top || view.Controls.Find("ImageSearch", true).Single().Parent != filters
             || work.GetRow(split) != work.GetRow(actions) + 1 || split.Top != actions.Bottom)
-            throw new InvalidOperationException("The file list must directly follow the batch actions");
+            throw new InvalidOperationException("The file list must directly follow the batch actions, its filters right above it");
 
         var items = (List<ImageSourceItem>)view.Items;
         foreach (string path in new[] { session.A, session.B })

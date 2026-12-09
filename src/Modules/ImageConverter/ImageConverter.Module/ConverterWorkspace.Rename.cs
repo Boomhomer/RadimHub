@@ -16,9 +16,10 @@ internal sealed partial class ConverterWorkspace
     {
         if (!CanRename) { SetStatus("Přejmenovat lze jen soubory v seznamu, když Prism nepracuje."); return; }
         SaveSelection();
-        // The order of the list as shown gives the sequence numbers.
-        var all = _visible.Select(i => i.Path).ToArray();
-        var selected = all.Where(_selectedPaths.Contains).ToArray();
+        // The order of the list as sorted gives the sequence numbers. IC-E7: "all" is the whole list (a filter only hides
+        // rows); the selection is the selected items that are shown, as for every selection action.
+        var all = _sorted.Select(i => i.Path).ToArray();
+        var selected = _visible.Select(i => i.Path).Where(_selectedPaths.Contains).ToArray();
         // IC-E6.1: files move while the dialog is open; no cleanup of the managed store meanwhile.
         using var hold = _worklist.Gate.Hold();
         using var dialog = new PrismRenameDialog(all, selected, _dark, Font, BackColor, ApplyRenames);
@@ -32,7 +33,7 @@ internal sealed partial class ConverterWorkspace
         var moved = results.Where(r => r.Actual is { } actual && actual != r.Source).ToDictionary(r => r.Source, r => r.Actual!, StringComparer.Ordinal);
         if (moved.Count == 0) return;
         // The displayed rows too: the rebuild reads the selection and the focus from them.
-        foreach (var rows in new[] { _items, _visible })
+        foreach (var rows in new[] { _items, _sorted, _visible })
             for (int i = 0; i < rows.Count; i++)
                 if (moved.TryGetValue(rows[i].Path, out string? path)) rows[i] = rows[i] with { Path = path };
         foreach (var (from, to) in moved)

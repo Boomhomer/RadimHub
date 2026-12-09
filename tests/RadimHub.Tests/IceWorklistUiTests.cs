@@ -834,9 +834,11 @@ internal static class IceWorklistUiTests
                 var details = Application.OpenForms.Cast<Form>().Single(f => f.Text == "Úplný detail obrázku a dávky");
                 Save(details, directory, "worklist-details-interrupted");
                 details.Hide();
-                // The context menu is a window of its own (not in a capture of the shell): its command is checked instead.
-                var menu = (ContextMenuStrip)app.List.ContextMenuStrip!;
+                // The menu is a window of its own (not in a capture of the shell): its command is checked instead. IC-E7: the list has
+                // its item menu; the list commands stay in the More menu.
+                var menu = (ContextMenuStrip)typeof(ConverterWorkspace).GetField("_moreMenu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(app.View)!;
                 Check(menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Name == "CheckFiles") is { Enabled: true, Text: "Zkontrolovat soubory" }, "menu command");
+                Check(app.List.ContextMenuStrip?.Name == "ImageItemActions", "item menu");
                 Save(app.Shell, directory, "worklist-selected-interrupted");
             }
         }

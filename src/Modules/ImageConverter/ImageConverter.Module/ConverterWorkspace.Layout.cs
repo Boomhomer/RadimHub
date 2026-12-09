@@ -56,10 +56,10 @@ internal sealed partial class ConverterWorkspace
         _startBatch.Text = "Spustit konverzi"; _startBatch.AccessibleName = _startBatch.Text;
         _cancelImport.Text = _cancelBatch.Text = "Zrušit";
         _cancelImport.AccessibleName = "Zrušit načítání obrázků"; _cancelBatch.AccessibleName = "Zrušit dávku obrázků";
-        actions.Controls.AddRange([_add, _startBatch, _more, _cancelImport, _cancelBatch]); _work.Controls.Add(actions, 0, 1);
+        // IC-E7: the scope of the batch stands right after its start button, with the number of eligible sources.
+        actions.Controls.AddRange([_add, _startBatch, _scope, _scopeInfo, _more, _cancelImport, _cancelBatch]); _work.Controls.Add(actions, 0, 1);
         _addMenu.Items.AddRange([_addFiles, _addFolder, _addUrls, new ToolStripSeparator(), _recursive]);
         _moreMenu.Items.AddRange([_checkPlan, new ToolStripSeparator(), _retry, _exportCsv, _openOutput, _showDetails, _showProgress, new ToolStripSeparator(), _rename, new ToolStripSeparator(), _checkFiles, _remove, _clear]);
-        _list.ContextMenuStrip = _moreMenu;
         _add.Click += (_, _) => _addMenu.Show(_add, new Point(0, _add.Height));
         _more.Click += (_, _) => _moreMenu.Show(_more, new Point(0, _more.Height));
         _advanced.Click += (_, _) => OpenAdvanced();
@@ -292,6 +292,8 @@ internal sealed partial class ConverterWorkspace
     {
         // IC-E2: Escape in the crop editor ends the graphic editing; the draft keeps its values.
         if (keyData == Keys.Escape && _cropStep is not null && _preview.Focused) { EndCropEdit(); return true; }
+        // IC-E7: Ctrl+F searches in the list (outside the open advanced settings, whose fields keep their own keys).
+        if (keyData == (Keys.Control | Keys.F) && _work.Visible && !(_advancedOpen && _advancedHost.ContainsFocus)) { _search.Focus(); _search.SelectAll(); return true; }
         if (_advancedOpen && _advancedHost.ContainsFocus)
         {
             if (keyData == Keys.Escape && CloseAdvanced(false)) return true;
@@ -317,7 +319,7 @@ internal sealed partial class ConverterWorkspace
     {
         _advanced.Enabled = CanEdit && !_advancedOpen; _add.Enabled = CanEdit;
         UpdateAdvancedState(); _more.Enabled = !_stopping; _changeOutput.Enabled = CanEdit;
-        _cancelImport.Visible = Importing; _cancelBatch.Visible = BatchRunning;
+        _cancelImport.Visible = Importing; _cancelBatch.Visible = BatchRunning; ArrangeScope();
         _cancelImport.Enabled &= !_discardImport;
         string phase = Importing ? (_discardImport ? "Ruší se načítání · čekám na dokončení práce" : "Načítání obrázků a inspekce")
             : BatchRunning ? (_cancelRequested ? "Ruší se dávka · čekám na pracovníky a úklid" : _lastProgress is null or { Checking: true } ? "Kontrola zdrojů a cílového úložiště" : "Probíhá konverze")
@@ -342,7 +344,7 @@ internal sealed partial class ConverterWorkspace
         _startBatch.BackColor = accent; _startBatch.ForeColor = _dark ? Color.FromArgb(16, 29, 43) : Color.White;
         _startBatch.FlatAppearance.BorderColor = accent;
         _progress.ForeColor = accent; _phase.ForeColor = accent;
-        foreach (ContextMenuStrip menu in new[] { _addMenu, _moreMenu })
+        foreach (ContextMenuStrip menu in new[] { _addMenu, _moreMenu, _itemMenu })
         {
             menu.BackColor = surface; menu.ForeColor = colors.Text;
             menu.Renderer = new ToolStripProfessionalRenderer(new ConverterMenuColors(surface, accent));
@@ -350,7 +352,7 @@ internal sealed partial class ConverterWorkspace
         }
         ThemeProfiles(accent, colors, surface);
     }
-    private void DisposeLayout() { if (_advancedOpen) { _advancedOpen = false; _settings.EndEdit(false); } _advancedTitleFont?.Dispose(); _settings.Dispose(); _addMenu.Dispose(); _moreMenu.Dispose(); DisposeProfiles(); }
+    private void DisposeLayout() { if (_advancedOpen) { _advancedOpen = false; _settings.EndEdit(false); } _advancedTitleFont?.Dispose(); _settings.Dispose(); _addMenu.Dispose(); _moreMenu.Dispose(); DisposeItemActions(); DisposeProfiles(); }
 }
 
 internal sealed class ConverterMenuColors(Color surface, Color accent) : ProfessionalColorTable

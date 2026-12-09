@@ -57,9 +57,9 @@ internal sealed partial class ConverterWorkspace
         if (PlanDialogShownForTest is { } test) dialog.Shown += (_, _) => test(dialog);
         if (dialog.ShowDialog((Control?)FindForm() ?? this) != DialogResult.OK) return;
         // The batch composes its request again; a plan of other settings or another list is not the plan it would follow.
-        bool same = basis is { } b && b.Settings == Settings &&
-            b.Paths.SequenceEqual(_items.Where(i => i.Error is null && i.Image is not null).Select(i => i.Path));
-        if (!same) { SetStatus("Nastavení nebo seznam se od kontroly změnily. Zkontrolujte plán znovu."); return; }
+        // IC-E7: the same scope too; a changed filter or selection under a scope gives other sources.
+        bool same = basis is { } b && b.Settings == Settings && b.Paths.SequenceEqual(ScopeSources(retry: false).Select(i => i.Path));
+        if (!same) { SetStatus("Nastavení, seznam nebo rozsah dávky se od kontroly změnily. Zkontrolujte plán znovu."); return; }
         StartBatch();
     }
 }

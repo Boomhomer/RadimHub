@@ -1,6 +1,5 @@
 using RadimHub.Controls;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using RadimHub.Contracts;
 using RadimHub.ImageProcessing;
 using RadimHub.VisualIdentity;
@@ -110,10 +109,9 @@ internal sealed partial class ConverterWorkspace
     {
         SaveSelection();
         if (_checkJob is not null) { SetStatus("Probíhá kontrola souborů obnoveného seznamu. Dávku spusťte po jejím dokončení."); return null; }
-        // IC-E6: a source the last check did not find is left out; the batch would refuse the whole list for it.
-        var sources = _items.Where(i => i.Error is null && i.Image is not null && !Unavailable(i.Path) && (!retry ||
-            _selectedPaths.Contains(i.Path) && _outcomes.TryGetValue(i.Path, out var outcome) && CanRetry(outcome.Result))).ToImmutableArray();
-        if (sources.IsEmpty) { SetStatus(retry ? "Vyberte chybné položky k opakování. Neurčitou publikaci je nutné nejprve ručně ověřit." : "Seznam neobsahuje platné připravené obrázky."); return null; }
+        var sources = ScopeSources(retry);
+        // IC-E7: an empty scope refuses the batch; it never falls back to the whole list.
+        if (sources.IsEmpty) { SetStatus(retry ? "Vyberte zobrazené chybné položky k opakování. Neurčitou publikaci je nutné nejprve ručně ověřit." : ScopeEmptyText); return null; }
         if (_items.Any(s => _outcomes.TryGetValue(s.Path, out var row) ? row.Result.Error?.Code == ImageErrorCode.PublicationUncertain
                 : _history.TryGetValue(s.Path, out var earlier) && earlier.Uncertain))
         { SetStatus("Dávka obsahuje neurčitou publikaci. Nejprve ručně ověřte soubory; tato položka se automaticky ani tlačítkem retry neopakuje."); return null; }
@@ -124,6 +122,16 @@ internal sealed partial class ConverterWorkspace
         if (ManagedOutput(settings, sources) is { } managed) { SetStatus(managed); return null; }
         return (settings, sources);
     }
+
+    /// <summary>
+    /// The sources of a batch or of its plan (IC-E7): the eligible items of the chosen scope, or for a retry the shown selected
+    /// items whose current result can be retried. A source the last check did not find is left out (IC-E6). The array is
+    /// the immutable snapshot the batch runs with; a later change of the filter or the selection does not touch it.
+    /// </summary>
+    private ImmutableArray<ImageSourceItem> ScopeSources(bool retry) => retry
+        ? _items.Where(i => Eligible(i, Unavailable) && _selectedPaths.Contains(i.Path) && _shownPaths.Contains(i.Path)
+            && _outcomes.TryGetValue(i.Path, out var outcome) && CanRetry(outcome.Result)).ToImmutableArray()
+        : ScopeItems(Scope).Where(i => Eligible(i, Unavailable)).ToImmutableArray();
 
     /// <summary>The settings without the decoded assets of their graphic steps; the steps themselves stay.</summary>
     internal static ImageBatchSettings WithoutAssets(ImageBatchSettings settings) =>
@@ -242,7 +250,7 @@ internal sealed partial class ConverterWorkspace
             _retryRootMaps = retry ? sources.ToDictionary(s => s.Path, s => _outcomes[s.Path].RootMap, StringComparer.Ordinal) : new(StringComparer.Ordinal);
             _runningOrdinals = sources.Select((s, index) => (s.Path, ordinals[index])).ToDictionary(p => p.Path, p => p.Item2, StringComparer.Ordinal);
             foreach (var source in sources) { _outcomes.Remove(source.Path); _history.Remove(source.Path); }
-            SetStatus("Kontroluji aktuální zdroje a cílové úložiště. Složení dávky a nastavení jsou zamčené." + note);
+            SetStatus("Kontroluji aktuální zdroje a cílové úložiště. Složení dávky a nastavení jsou zamčené." + ScopeNote(sources.Length, retry) + note);
             Rebuild(); UpdateActions();
         }
         catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException or InvalidOperationException)
@@ -291,12 +299,22 @@ internal sealed partial class ConverterWorkspace
         return (request, ordinals);
     }
 
-    /// <summary>The position of each of <paramref name="paths"/> among them in the displayed order of the list (from 0).</summary>
+    private string ScopeNote(int count, bool retry) => retry ? $" Opakuje se {count:N0} vybraných chyb." : Scope switch
+    {
+        BatchScope.Selected => $" Rozsah: vybrané ({count:N0}).",
+        BatchScope.Shown => $" Rozsah: zobrazené ({count:N0}).",
+        _ => $" Rozsah: celý seznam ({count:N0}).",
+    };
+
+    /// <summary>
+    /// The position of each of <paramref name="paths"/> among them in the sorted order of the whole list (from 0). IC-E7:
+    /// a filter does not change the numbering, the sources keep their order relative to each other.
+    /// </summary>
     private Dictionary<string, int> DisplayOrder(IEnumerable<string> paths)
     {
         var wanted = paths.ToHashSet(StringComparer.Ordinal);
         var order = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var item in _visible) if (wanted.Contains(item.Path)) order.TryAdd(item.Path, order.Count);
+        foreach (var item in _sorted) if (wanted.Contains(item.Path)) order.TryAdd(item.Path, order.Count);
         foreach (string path in wanted) order.TryAdd(path, order.Count);
         return order;
     }
@@ -400,12 +418,12 @@ internal sealed partial class ConverterWorkspace
     private void UpdateBatchActions()
     {
         _startBatch.Enabled = CanEdit && (!Settings.UsesOutputDirectory || ValidOutputDirectory(Settings.OutputDirectory))
-            && Validate(Settings) is null && _checkJob is null && _items.Any(i => i.Error is null && i.Image is not null && !Unavailable(i.Path));
+            && Validate(Settings) is null && _checkJob is null && ScopeEligible() > 0;
         _cancelBatch.Enabled = !_stopping && !_cancelRequested && (_startingBatch || _batchWork is not null && !_batchWork.Completion.IsCompleted);
         _showProgress.Enabled = !_stopping && (_batchWork is not null || LastBatchResult is not null);
         _rename.Enabled = CanRename;
-        _checkPlan.Enabled = CanEdit && _planJob is null && _checkJob is null && _items.Any(i => i.Error is null && i.Image is not null);
-        _retry.Enabled = CanEdit && _items.Any(i => i.Error is null && _selectedPaths.Contains(i.Path) && _outcomes.TryGetValue(i.Path, out var row) && CanRetry(row.Result));
+        _checkPlan.Enabled = CanEdit && _planJob is null && _checkJob is null && ScopeEligible() > 0;
+        _retry.Enabled = CanEdit && !ScopeSources(retry: true).IsEmpty;
         _exportCsv.Enabled = !_stopping && _batchWork is null && _batches.IsQuiescent && _csvJob is null && _outcomes.Count > 0;
         _openOutput.Enabled = !_stopping && _openJob is null && SelectedOutputDirectory() is not null;
         _showDetails.Enabled = !_stopping;
@@ -496,7 +514,7 @@ internal sealed partial class ConverterWorkspace
     }
     private string? SelectedOutputDirectory()
     {
-        var path = _outcomes.Values.FirstOrDefault(r => _selectedPaths.Contains(r.Source.Path) && r.Result.Image?.OutputPath is not null)?.Result.Image?.OutputPath
+        var path = _outcomes.Values.FirstOrDefault(r => _selectedPaths.Contains(r.Source.Path) && _shownPaths.Contains(r.Source.Path) && r.Result.Image?.OutputPath is not null)?.Result.Image?.OutputPath
             ?? _outcomes.Values.FirstOrDefault(r => r.Result.Image?.OutputPath is not null)?.Result.Image?.OutputPath;
         return path is null ? null : Path.GetDirectoryName(path);
     }
@@ -510,8 +528,9 @@ internal sealed partial class ConverterWorkspace
             {
                 ct.ThrowIfCancellationRequested();
                 if (!Directory.Exists(directory)) throw new IOException("Výstupní složka již neexistuje: " + directory);
+                // IC-E7: the shared controlled shell action (no command line built from the path).
                 if (test is not null) test(directory);
-                else { var start = new ProcessStartInfo("explorer.exe") { UseShellExecute = false }; start.ArgumentList.Add(directory); using var process = Process.Start(start); }
+                else if (ShellLocations.OpenFolder(directory) is { } problem) throw new IOException(problem);
                 return Task.FromResult(true);
             });
             Kick();

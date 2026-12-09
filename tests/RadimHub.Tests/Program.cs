@@ -125,6 +125,7 @@ internal static class Program
             IcePlanUiTests.Register(Run, iceShots >= 0 ? args[iceShots + 1] : null);
             IceUrlUiTests.Register(Run, iceShots >= 0 ? args[iceShots + 1] : null);
             IceWorklistUiTests.Register(Run, iceShots >= 0 ? args[iceShots + 1] : null);
+            IceFilterUiTests.Register(Run, iceShots >= 0 ? args[iceShots + 1] : null);
         }
         else if (args.Contains("--prism-icd"))
         {
