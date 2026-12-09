@@ -24,6 +24,7 @@ internal static partial class TransferTests
         run("Layout restore: export with unreadable preferences is marked, not hidden", LayoutUnreadableExport);
         run("Layout restore: failed preference write rolls back the calendar too", LayoutRollback);
         run("Layout restore: interruption and cancellation roll back both targets", LayoutInterrupted);
+        RegisterAccess(run);
     }
 
     // ---- pomocné -----------------------------------------------------------------------------

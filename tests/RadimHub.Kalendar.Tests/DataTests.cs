@@ -33,6 +33,7 @@ internal static partial class DataTests
         RegisterWeekText(run);
         RegisterDateWords(run);
         RegisterTimed(run);
+        RegisterTimeline(run);
     }
 
     private static (CalendarBook Book, CalendarStore Store, ManualTime Time) Open(TempFolder temp, ManualTime? time = null)

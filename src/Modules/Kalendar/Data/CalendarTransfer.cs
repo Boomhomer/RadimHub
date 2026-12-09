@@ -307,12 +307,17 @@ internal sealed class CalendarRestoreTarget(string directory)
 /// <summary>
 /// Cíl obnovy preferencí rozložení (workspace.json). Nahrazení převezme platnou hodnotu ze zálohy, sloučení
 /// ponechá místní stav. Chybějící hodnota v záloze (starší záloha, výchozí nebo nečitelné preference) nic nemění.
-/// Nečitelný místní soubor se nepřepíše a obnovu poznámek nezastaví. Beze změny vrací prázdného kandidáta: soubor
+/// Poškozený, ale čitelný místní soubor se nepřepíše a obnovu poznámek nezastaví; soubor, který nelze přečíst ani ověřit (zámek, oprávnění, přesměrování), obnovu Calendaru odmítne (CAL-R09). Beze změny vrací prázdného kandidáta: soubor
 /// se pak nezapisuje ani nevytváří; pro zbytek transakce (kopie, návrat) platí běžný <see cref="DocumentRestoreTarget"/>.
 /// </summary>
 internal sealed class CalendarLayoutRestoreTarget(string directory) : IRestoreTarget
 {
     private static readonly Guid ItemId = new("7a3c9a5e-2f41-4d8e-9b0c-4c1a6d0e7713");
+
+    /// <summary>Zpráva při fyzicky nepřístupném workspace.json (CAL-R09). Neobsahuje cestu ani data.</summary>
+    internal const string Unavailable = "Preference rozložení Calendaru (workspace.json) nelze přečíst ani ověřit: soubor je uzamčený " +
+        "jiným programem, nepřístupný nebo v nepodporovaném umístění. Obnova Calendaru se neprovede a poznámky ani preference " +
+        "se nezmění. Zavřete program, který soubor používá, případně opravte oprávnění, a obnovu opakujte.";
     private readonly LayoutDocument _document = new(CalendarLayoutStore.PathOf(directory));
 
     public string ComponentId => _document.ComponentId;
@@ -321,7 +326,16 @@ internal sealed class CalendarLayoutRestoreTarget(string directory) : IRestoreTa
 
     public TargetPreview Plan(BackupComponent input, RestoreMode mode, IReadOnlyList<RestoreResolution> resolutions, PathRemapper paths)
     {
-        var (revision, bytes) = _document.Current();
+        RestoreRevision revision;
+        byte[]? bytes;
+        // CAL-R09: poškozený obsah je čitelný a má revizi, ponechá se beze změny. Soubor, který nelze přečíst vůbec
+        // (zámek jiného procesu, oprávnění, přesměrované nebo offline umístění), nemá ověřitelnou revizi ani ochrannou
+        // kopii; transakci pak nelze zaručit, a proto se obnova Calendaru odmítne.
+        try { (revision, bytes) = _document.Current(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            throw new InvalidDataException(Unavailable, error);
+        }
         CalendarLayout? local = null;
         bool unreadable = false;
         if (bytes is not null)
@@ -345,7 +359,18 @@ internal sealed class CalendarLayoutRestoreTarget(string directory) : IRestoreTa
     private static string Describe(CalendarLayout? layout) =>
         "Preference rozložení: týden " + (layout ?? CalendarLayout.Default).WeekPercent + " %" + (layout is null ? " (výchozí)" : "");
 
-    public RestoreRevision ReadRevision() => _document.ReadRevision();
+    /// <summary>
+    /// Revize pro kontroly koordinátoru. Soubor zamčený nebo nepřístupný až po náhledu se ohlásí srozumitelnou zprávou;
+    /// typ výjimky (<see cref="IOException"/>) zůstává, takže koordinátor odmítne nebo vrátí obnovu jako dosud.
+    /// </summary>
+    public RestoreRevision ReadRevision()
+    {
+        try { return _document.ReadRevision(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            throw new IOException(Unavailable, error);
+        }
+    }
     public RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, Guid operationId) =>
         _document.ExpectedRevision(candidate, operationId);
     public RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, RestoreRevision original, Guid operationId, CancellationToken token) =>

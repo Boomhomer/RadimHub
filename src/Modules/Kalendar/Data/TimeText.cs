@@ -13,7 +13,7 @@ public sealed record ClockChange(int AtMinute, int ToMinute)
 /// <item>Čas: <c>9</c>, <c>09</c>, <c>9:30</c>, <c>09:30</c>, <c>9.30</c>, <c>930</c>, <c>0930</c>.</item>
 /// <item>Konec dne: v poli konce <c>24:00</c>; <c>0:00</c> v poli konce při nenulovém začátku je také konec dne.
 /// 00:00–00:00 je nejednoznačné a odmítá se; celý den je 00:00–24:00.</item>
-/// <item>Délka: <c>90</c>, <c>90 min</c>, <c>1:30</c>, <c>1 h</c>, <c>1,5 h</c> (jen celé minuty).</item>
+/// <item>Délka: <c>90</c>, <c>90 min</c>, <c>1:30</c>, <c>1 h</c>, <c>1,5 h</c>, <c>1 h 30 min</c> (jen celé minuty).</item>
 /// </list>
 /// Časy jsou nominální údaje na hodinách v místním čase; délka je rozdíl údajů na hodinách.
 /// </summary>
@@ -78,7 +78,17 @@ public static class TimeText
         minutes = 0;
         string value = (text ?? "").Trim().ToLowerInvariant();
         long total;
-        if (value.EndsWith("min", StringComparison.Ordinal))
+        if (value.EndsWith("min", StringComparison.Ordinal) && value[..^3].Contains('h'))
+        {
+            // CAL-R08: kombinovaný tvar z FormatDuration, „1 h 30 min“ (i bez mezer). Hodiny 1–24, minuty 1–59.
+            string[] parts = value[..^3].Split('h');
+            string h = parts[0].Trim(), m = parts.Length == 2 ? parts[1].Trim() : "";
+            if (parts.Length != 2 || h.Length is < 1 or > 2 || m.Length is < 1 or > 2 || !Digits(h) || !Digits(m)) return false;
+            int hours = int.Parse(h, System.Globalization.CultureInfo.InvariantCulture), rest = int.Parse(m, System.Globalization.CultureInfo.InvariantCulture);
+            if (hours < 1 || rest is < 1 or > 59) return false;
+            total = hours * 60L + rest;
+        }
+        else if (value.EndsWith("min", StringComparison.Ordinal))
         {
             string number = value[..^3].TrimEnd();
             if (number.Length is < 1 or > 4 || !Digits(number)) return false;
