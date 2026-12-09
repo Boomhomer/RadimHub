@@ -328,7 +328,12 @@ spuštěny znovu samostatně.
 **Neověřeno:** symbolické odkazy (oprávnění), skutečný vzdálený server SMB/NAS (mimo podporu), fyzický přechod DPI
 mezi monitory, spuštění self-contained balíčku, jiný výchozí program než Fotky, XmlFeeds/XmlProcessing (nedotčené).
 
-**Sestavení:** finální Release win-x64 v `artifacts/current` (identita viz níže). Logy, měření a snímky:
+**Sestavení:** finální Release win-x64, framework-dependent, ze zdrojů commitu `9da4902` stejným příkazem jako v IC-E
+(uzamčený restore, bez symbolů): bez chyb, lock soubory beze změny, 235 souborů, `ProductVersion` Shell i Prism
+`0.6.0+9da4902…` (verze beze změny). Zrcadleno do `artifacts/current`, SHA-256 všech 235 souborů shodné s výstupem
+publikace; `RadimHub.Shell.exe` `16042CA4…D032A`, `RadimHub.ImageProcessing.dll` `AE26EFBD…C64DF`,
+`ImageConverter.Module.dll` `3AE3D637…DB644`. Mezivýstupy publikace smazány. Na skutečných uživatelských datech se
+sestavení nespouštělo. Logy, měření a snímky:
 `artifacts/icf/logs`, `artifacts/icf/regression`, `artifacts/icf/shots`; Git je nepřenáší, na jiném počítači je
 potřeba nové sestavení.
 
