@@ -1121,6 +1121,13 @@ ostatní moduly), testy Synapse (FileNaming jen nové soubory), fyzický přecho
 stahování ze sítě (jen testovací transport enginu), symlinky (oprávnění), síťové a NAS umístění, dlouhodobé zátěžové
 a distribuční testy (nedotčené).
 
+- Release win-x64 (IC-E8): framework-dependent ze zdrojů commitu `44ec36a`, stejným příkazem jako v E6. Bez chyb,
+  lock soubory beze změny; 235 souborů; `ProductVersion` Shell i Prism `0.6.0+44ec36a…` (verze beze změny).
+  Zrcadleno do `artifacts/current` (SHA-256 všech 235 souborů shodné), mezivýstupy publikace smazány. Produktový kód
+  je shodný s `ef63cb4`; sestavení se nespouštělo na skutečných uživatelských datech. Na jiném počítači je pro ruční
+  test potřeba nové sestavení. Logy a snímky všech etap (`artifacts/ice/e*-logs`, `artifacts/ice/shots`) zůstávají
+  jako důkazy do uzavření review.
+
 ### 5.4 Známá omezení
 
 - Vyhledávání a filtry (IC-E7): hledá se v údajích v paměti (název, cesta, formát, výstup, stav, adresa URL), ne
