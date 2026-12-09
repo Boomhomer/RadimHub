@@ -41,6 +41,7 @@ internal static partial class UiTests
         RegisterDateWords(run, screenshots);
         RegisterTimed(run, screenshots);
         RegisterSplit(run, screenshots);
+        RegisterEvents(run, screenshots);
         if (screenshots != null) run("UI: screenshots in both themes", () => Screenshots(screenshots));
     }
 

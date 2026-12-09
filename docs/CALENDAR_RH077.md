@@ -4,7 +4,9 @@ Etapa RH-077 rozšiřuje existující modul Calendar (technické ID `Kalendar`, 
 
 ## Stav předání
 
-**CAL-S2 (rozdělená plocha a hodinová osa) je implementovaný a ověřený. Čeká na review; CAL-S3 se nezahájí bez schválení.**
+**CAL-S3 (editor událostí a integrace postupů) probíhá.** Review CAL-S2 uzavřené s výsledkem GO; rozhodnutí D1, D2 a oprava CAL-R10 schválené, zadání níže v kapitole 1. Hotový blok A: zápis zadání a rozhodnutí, CAL-R10 s testy geometrie pruhu (kapitola 14.1). Zbývá editor, vytváření z osy, integrace postupů, domovská obrazovka, dokumentace a sestavení. Stav CAL-S2 níže platí beze změny.
+
+**Stav CAL-S2** (uzavřeno review s výsledkem GO):
 
 - **Výchozí stav:** `763be05` (CAL-S1), Calendar 0.4.0, Controls beze změny čísla. Stashe zůstaly beze změny.
 - **Dokončeno:**
@@ -94,6 +96,40 @@ CAL-R04 a CAL-R06 byly obsahově zahrnuté v zadání CAL-S1; uživatel 9. 12. 2
 12. Výkon a kvalifikace podle 8.1: 5 000 záznamů (1 500 časovaných), den s 200 událostmi, 50 souběžných, vnořené a řetězové překryvy, shodné začátky a konce, intervaly 1, 5 a 14 min, půlnoc, rychlé přepínání dnů, opakované otevírání a zavírání, přechody režimů, uchování poměru, obnova preferencí, rozepsaný text, skryté údaje; porovnat s CAL-S1, limity neoslabovat.
 13. Vizuální kontrola: široká plocha v obou motivech, minimální okno Týden i Den, více událostí, překryvy, krátké události, mnoho poznámek, čára času, vybraný den odlišný od dneška, logické DPI 100, 125, 150 a 200 %; rozlišit fyzické a syntetické DPI.
 14. Dokumentace (CALENDAR_RH077, ROADMAP, dokumentace Controls a další dotčené), Release win-x64 do `artifacts/current` s ověřenou identitou, commit a push do pracovní větve. Beze změny verzí, bez merge do `main`, CAL-S3 až po review a schválení.
+
+**Zadání bloku CAL-S3 (9. 12. 2026, schválené).** Nezávislé review CAL-S2 uzavřené s výsledkem GO. Uživatel schválil zahájení CAL-S3, rozhodnutí D1 a D2 a opravu CAL-R10. Výchozí commit `17a2b5b`, průběžný commit a push do `feature/calendar-split-workspace` schválené.
+
+1. Příprava podle AGENTS.md; zachovat O1–O12 a bezpečnostní vlastnosti CAL-S1 a CAL-S2.
+2. Zapsat rozhodnutí D1 a D2 (níže). Změnu Restore enginu pro CAL-R09 neimplementovat; CAL-R07 zůstává požadavkem Backup V2 na strukturovaná upozornění.
+3. **CAL-R10:** plný pruh krátké události posunuté před půlnocí nahoru vychází ze skutečného intervalu, prodloužení před začátkem i za koncem je odlišené, 23:59–24:00 nepředstírá delší trvání; pod jeden pixel jednoznačná minimální značka. Testy geometrie pruhu, 100–200 % a oba motivy.
+4. **Jeden autoritativní editor:** rozšířit `NoteEditor` (žádný druhý editor ani evidence) pro rychlou poznámku, vícedenní poznámku bez času, jednodenní časovanou událost a volitelné podrobnosti; úplný `NoteDraft` a `CalendarBook`; zachovat ID, `Sequence`, druh, ochranu konceptu a bezpečné ukládání; přesun mezi hostiteli bez duplicity, ztráty a samovolného uložení.
+5. **Umístění (O9):** rychlý zápis bez času inline vlevo; časované události vpravo; akce „Přidat čas“ přesune koncept vpravo; podrobnosti i u poznámky bez času; časovaná událost otevřená odkudkoli (týden, hledání, přehled) se upravuje vpravo; úzký režim zobrazí panel podle editoru; změna rozložení koncept neztratí ani nepotvrdí.
+6. **Editor času:** název, datum, druh, začátek, konec, délka, podrobnosti; `TimeText` a `TimeSlot`; minutová přesnost, výchozí 60 min, rychlé volby 15/30/60/90; začátek zachová délku, konec přepočte délku, délka přepočte konec; bez cyklických aktualizací a přepisu rozepsaného vstupu; neplatný interval zvýraznit, vysvětlit, hodnoty zachovat, nic nezapsat; uložený model jen začátek a délka.
+7. **Hranice dne:** 00:00–24:00 platí, 23:59–24:00 platí, 00:00–00:00 neplatí, bez událostí přes půlnoc, vícedenní poznámky bez času zůstávají, bez převodu do UTC; výchozí délka přes půlnoc se tiše nezkrátí; zrušení času zachová text, datum, druh a podrobnosti; přidání času k vícedenní poznámce vyžaduje výslovné vyřešení rozsahu.
+8. **Podrobnosti (O4):** nejvýše 2 000 znaků, Unicode, řádky podle kontraktu CAL-S1, prázdné = bez podrobností, bez tichého zkracování; kompaktní rozbalitelná část; v editaci, tooltipu a hledání, ne v kopii týdne ani v kompaktním přehledu; Enter ve víceřádkovém poli neukládá, uložení tlačítkem a zkratkou.
+9. **Vytvoření z osy:** funkční „+ Událost“ a klik do volného místa osy; vybraný den, minuta přes `TimelineScale` s přichycením na 15 min, výchozí délka, ruční libovolná minuta; konec osy nevytvoří začátek 24:00; rozlišit blok, „+N“ a prázdné místo; otevření ani zrušení nic nezapíše ani nezmění schéma; překryvy povolené.
+10. **Úpravy, mazání a výběr:** stejný záznam z týdne, panelu, osy, „+N“, hledání a přehledu; okamžitá aktualizace obou panelů; změna data přesune záznam podle jednoznačných pravidel; mazání a vrácení včetně času a podrobností; bez RH-059 a RH-060.
+11. **Ochrana konceptu:** přepnutí dne, změna týdne, malý měsíc, výsledek hledání, Týden/Den, velikost okna, přesun editoru, Domů, zavření záložky, ukončení Shellu, zmrazení při obnově, chyba zápisu a externí změna; nouzová kopie se všemi údaji; odložené události editoru (Leave) nesmí potvrdit nový nebo přesunutý koncept.
+12. **Hledání, přehledy a kopírování:** hledání v názvu a podrobnostech, chronologické řazení, čas ve výsledcích a v přehledu 14 dní, výběr dne a fokus záznamu, kopírování týdne s intervaly, dosavadní formát poznámek bez času, zadávání data slovy a rozpoznávání druhu; společná datová logika, bez duplicit vícedenních poznámek.
+13. **Domovská obrazovka (O10):** čas u časovaných událostí („09:00“, „Zítra 10:00“) přes `CalendarTransfer` a `CalendarQueries` bez UI modulu; asynchronní čtení, životní cyklus, limit položek, čtyři layouty, oba motivy; bez nové služby a časovače; verze Shellu až v CAL-S4.
+14. Design a přístupnost podle MODULE_DESIGN_GUIDELINES: široké i minimální okno, čitelné časy a popisky, fokus, pořadí Tab, ovládání bez myši, uložení a zrušení, kontrast, F6, víceřádkové podrobnosti, 100–200 %; formulář s posuvem, ne přes celou plochu.
+15. Testy podle AGENTS.md (zejména přechod na schéma 2, rychlá poznámka bez přechodu, podrobnosti, přepočty, neplatné vstupy, osa, hranice, překryvy, „+N“, přesun editoru, zrušení, chyba uložení, restart, záloha a obnova, undo, hledání, domovská obrazovka, CAL-R10); výkon proti CAL-S2 bez oslabení limitů; jen syntetická data.
+16. Vizuální kvalifikace v obou motivech (rychlá poznámka, nová událost, editor z osy, podrobnosti, neplatný interval, události před půlnocí, minimální okno, široká plocha, nabídka „+N“, domovská obrazovka); odlišit fyzické a syntetické DPI.
+17. Mimo rozsah: opakování, připomínky, synchronizace, pozvánky, přetahování a změna délky myší, vícedenní časované události, RH-059 a RH-060 jako samostatné funkce, ADX, Backup V2, změna Restore enginu pro CAL-R09.
+18. Dokumentace (CALENDAR_RH077, KALENDAR, ROADMAP, ARCHITECTURE, BACKUP_FORMAT_V2 a další dotčené), Release win-x64 do `artifacts/current` s ověřenou identitou, commit a push. Beze změny verzí, bez merge do `main`, CAL-S4 až po review a schválení.
+
+**Rozhodnutí z review CAL-S2 (schválená 9. 12. 2026).**
+
+| ID | Rozhodnutí |
+| --- | --- |
+| D1 | Kompaktní týden: nejvýše 5 položek ve všední den a 3 o víkendu, ostatní přes „+N dalších“ a panel dne; úzký režim Týden ukazuje úplný seznam. Schvaluje implementaci CAL-S2 (13.4) beze změny. |
+| D2 | CAL-R09: bezpečné odmítnutí obnovy při fyzicky nepřístupném `workspace.json` je přijaté. Volitelné cíle obnovy se odkládají do Backup V2 jako požadavek na posouzení ([BACKUP_FORMAT_V2](BACKUP_FORMAT_V2.md#požadavky-z-calendaru-rh-077-cal-r07-a-cal-r09)); Restore engine se v CAL-S3 nemění. CAL-R07 zůstává požadavkem Backup V2 na strukturovaná upozornění při zálohování. |
+
+**Připomínka review CAL-S2.**
+
+| ID | Závažnost | Připomínka | Řešení v CAL-S3 |
+| --- | --- | --- | --- |
+| CAL-R10 | střední | `TimelineCanvas` počítal výšku plného pruhu krátké události posunuté před půlnocí nahoru od `VisualStart` místo od skutečného `StartMinute`; 23:59–24:00 tak vypadala jako delší událost. | 14.1 |
 
 ## 2. Audit současného stavu
 
@@ -743,3 +779,16 @@ Výsledky:
 ### 13.12 Sestavení
 
 Release win-x64, framework-dependent, publikováno 9. 12. 2026 do `artifacts/current` z commitu `cd800bc` (blok C). Ověřené `ProductVersion`: `RadimHub.Shell.exe` 0.6.0+cd800bc6…, `RadimHub.Kalendar.dll` 0.4.0+cd800bc6…, `RadimHub.Controls.dll` 0.3.0+cd800bc6…. Čísla verzí se nezměnila. Pomocné výstupy `artifacts/cal-s2/build` a `artifacts/cal-s2/release-build` byly po sestavení smazány; protokoly testů a snímky v `artifacts/cal-s2` zůstávají. Na jiném počítači je potřeba nové sestavení. Tento commit mění jen dokumentaci, takže kód sestavení odpovídá.
+
+## 14. Realizace CAL-S3
+
+### 14.1 CAL-R10 – skutečný interval v pruhu druhu
+
+- Příčina: `EventItem` dostal výšku plné části jako `YFor(EndMinute) − YFor(VisualStart)`. U krátké události u konce dne, kterou `TimelineLayout` kvůli minimální výšce posune nahoru, tak plná část zabrala celý blok.
+- Oprava: `EventItem` nese skutečné souřadnice `RealTop`/`RealBottom` ze `StartMinute`/`EndMinute`. Geometrii pruhu počítá čistá funkce `EventBar.Compute` (stejná pro kreslení i testy):
+  - plná část = skutečný interval oříznutý do bloku;
+  - vizuální prodloužení před skutečným začátkem (`Before`) a za koncem (`After`) je jen tečkovaný obrys;
+  - skutečný interval kratší než 3 logické px (1 minuta má při 100 % 0,8 px) dostane minimální značku na místě skutečného začátku, uvnitř bloku, s vodorovnou ryskou, aby se nedala zaměnit s delší událostí.
+- Výsledek: 23:59–24:00 má plnou značku dole u 24:00 a nad ní tečkované prodloužení; 13:00–13:01 značku nahoře; 23:50–24:00 plnou část posledních 10 minut; 00:00–24:00 plný pruh přes celý blok.
+- Vizuální kontrola (snímek `late-events-*` v obou motivech, výřez zvětšený 4×): značka 23:59 dole s tečkovaným prodloužením nad ní, 23:50 s plnou částí dole, 13:00 se značkou nahoře. Při kontrole se našlo a opravilo překrytí titulku „Celý den a bez času“ a textu „· žádné záznamy“ v prázdné oblasti (vada z CAL-S2, chybné měření textu).
+- Testy: „UI CAL-R10: solid bar follows the real interval…“ (skutečný prvek při 96 DPI) a „…bar geometry at synthetic 100/125/150/200 %“ (stejný výpočet v pixelech daného měřítka, 8 intervalů u hran dne). Ověřují polohu plné části proti skutečnému intervalu, prodloužení před i za ním a to, že plná část není delší než skutečný interval nebo minimální značka.

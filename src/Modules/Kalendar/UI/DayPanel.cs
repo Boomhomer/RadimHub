@@ -479,7 +479,8 @@ internal sealed class AllDayList : Panel
         var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
         int x = LogicalToDeviceUnits(18);
         string title = "Celý den a bez času";
-        Size size = TextRenderer.MeasureText(g, title, _small, Size.Empty, flags);
+        // Měření bez zkracování a svislého zarovnání: s nimi vrací WinForms příliš malou šířku a text by se překryl.
+        Size size = TextRenderer.MeasureText(g, title, _small, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
         TextRenderer.DrawText(g, title, _small, new Rectangle(x, top, ClientSize.Width - x, Title), _tokens.Muted, flags);
         if (_lines.Count == 0)
             TextRenderer.DrawText(g, "· žádné záznamy", _small, new Rectangle(x + size.Width + LogicalToDeviceUnits(4), top, ClientSize.Width, Title), _tokens.Muted, flags);
@@ -575,15 +576,19 @@ internal abstract class TimelineItem
 
 /// <summary>
 /// Časovaná událost: neutrální zvýšený podklad, levý pruh v barvě druhu se značkou tvaru, čas a název.
-/// Plná část pruhu odpovídá skutečné délce; prodloužení na minimální výšku má jen tečkovaný obrys.
+/// Plná část pruhu odpovídá skutečnému intervalu; prodloužení na minimální výšku (před i za ním) má jen
+/// tečkovaný obrys (CAL-R10, viz <see cref="EventBar"/>).
 /// </summary>
-internal sealed class EventItem(CalendarNote note, DateOnly day, TimelinePlacement placement, int realHeight) : TimelineItem, INoteView
+internal sealed class EventItem(CalendarNote note, DateOnly day, TimelinePlacement placement, int realTop, int realBottom) : TimelineItem, INoteView
 {
     public CalendarNote Note { get; } = note;
     public DateOnly Day { get; } = day;
     public TimelinePlacement Placement { get; } = placement;
+    /// <summary>Svislé souřadnice skutečného začátku a konce na plátně (ze <c>StartMinute</c>, ne z vizuálního začátku).</summary>
+    public int RealTop { get; } = realTop;
+    public int RealBottom { get; } = realBottom;
     /// <summary>Výška skutečného intervalu v pixelech (bez prodloužení).</summary>
-    public int RealHeight { get; } = realHeight;
+    public int RealHeight => RealBottom - RealTop;
 
     public override string AccessibleName => SpokenName(Note, Placement.ConcurrentCount);
     public override AccessibleRole Role => AccessibleRole.ListItem;
@@ -606,6 +611,35 @@ internal sealed class EventItem(CalendarNote note, DateOnly day, TimelinePlaceme
             if (Note.Detail is { Length: > 0 } detail) text += Environment.NewLine + Environment.NewLine + (detail.Length > 400 ? detail[..400] + "…" : detail);
             return text;
         }
+    }
+}
+
+/// <summary>
+/// RH-077 CAL-R10: geometrie pruhu druhu v bloku události. Plná část vychází ze skutečného intervalu
+/// (<c>StartMinute</c>–<c>EndMinute</c>), nikdy z vizuálního začátku: u krátké události posunuté před půlnocí
+/// nahoru tak zůstane plná část dole u 24:00. Vizuální prodloužení před skutečným začátkem
+/// (<see cref="Before"/>) a za koncem (<see cref="After"/>) se kreslí jen tečkovaně. Kratší skutečný interval než
+/// <c>minimumMark</c> px (1 minuta je při 100 % méně než pixel) dostane jednoznačnou minimální značku
+/// (<see cref="Marker"/>) na místě skutečného začátku, uvnitř bloku.
+/// </summary>
+internal readonly record struct EventBar(Rectangle Solid, Rectangle Before, Rectangle After, bool Marker)
+{
+    public static EventBar Compute(Rectangle block, int realTop, int realBottom, int barWidth, int inset, int minimumMark)
+    {
+        int x = block.X + inset, top = block.Top + inset, bottom = block.Bottom - inset;
+        if (bottom - top < 1) { top = block.Top; bottom = Math.Max(block.Top + 1, block.Bottom); }
+        int solidTop = Math.Clamp(realTop, top, bottom), solidBottom = Math.Clamp(realBottom, top, bottom);
+        bool marker = solidBottom - solidTop < minimumMark;
+        if (marker)
+        {
+            int height = Math.Min(Math.Max(1, minimumMark), bottom - top);
+            solidTop = Math.Clamp(solidTop, top, bottom - height);
+            solidBottom = solidTop + height;
+        }
+        return new(new Rectangle(x, solidTop, barWidth, solidBottom - solidTop),
+            solidTop > top ? new Rectangle(x, top, barWidth, solidTop - top) : Rectangle.Empty,
+            solidBottom < bottom ? new Rectangle(x, solidBottom, barWidth, bottom - solidBottom) : Rectangle.Empty,
+            marker);
     }
 }
 
@@ -741,7 +775,7 @@ internal sealed class TimelineCanvas : Control
         foreach (TimelinePlacement p in result.Items)
         {
             if (p.Hidden) continue;
-            var item = new EventItem(byId[p.Id], Day, p, YFor(p.EndMinute) - YFor(p.VisualStart))
+            var item = new EventItem(byId[p.Id], Day, p, YFor(p.StartMinute), YFor(p.EndMinute))
             {
                 Bounds = Box(p.Column, p.ColumnSpan, p.ColumnCount, p.VisualStart, p.VisualEnd),
             };
@@ -892,6 +926,10 @@ internal sealed class TimelineCanvas : Control
 
     private bool IsCurrent(TimelineItem item) => ReferenceEquals(item, Current) && Focused;
 
+    /// <summary>Pruh druhu bloku v pixelech plátna (CAL-R10); stejný výpočet používá kreslení i testy.</summary>
+    public EventBar BarFor(EventItem item) => EventBar.Compute(item.Bounds, item.RealTop, item.RealBottom,
+        LogicalToDeviceUnits(4), LogicalToDeviceUnits(2), LogicalToDeviceUnits(3));
+
     private void DrawEvent(Graphics g, EventItem item)
     {
         Rectangle r = item.Bounds;
@@ -906,15 +944,20 @@ internal sealed class TimelineCanvas : Control
         using (var border = new Pen(focused ? KalendarPalette.Accent(_dark) : _tokens.Border, focused ? LogicalToDeviceUnits(ControlTokens.FocusWidth) : 1))
             g.DrawRoundedRectangle(border, focused ? Rectangle.Inflate(box, -1, -1) : box, new Size(radius, radius));
         g.Restore(state);
-        // Pruh druhu: plná část = skutečný interval, zbytek tečkovaný obrys (prodloužení kvůli čitelnosti).
+        // Pruh druhu (CAL-R10): plná část = skutečný interval, prodloužení před ním i za ním jen tečkovaný obrys.
         int bar = LogicalToDeviceUnits(4), inset = LogicalToDeviceUnits(2);
-        int real = Math.Clamp(item.RealHeight, Math.Min(LogicalToDeviceUnits(2), r.Height), r.Height);
-        using (var fill = new SolidBrush(kind)) g.FillRectangle(fill, r.X + inset, r.Y + inset, bar, Math.Max(1, real - (real >= r.Height ? 2 * inset : inset)));
-        if (real < r.Height - inset)
+        EventBar geometry = BarFor(item);
+        using (var fill = new SolidBrush(kind))
         {
-            using var dotted = new Pen(kind, 1) { DashStyle = DashStyle.Dot };
-            g.DrawRectangle(dotted, r.X + inset, r.Y + real, bar - 1, r.Height - real - inset - 1);
+            g.FillRectangle(fill, geometry.Solid);
+            // Minimální značka velmi krátkého intervalu: plný úsek a vodorovná ryska, aby nevypadala jako delší událost.
+            if (geometry.Marker)
+                g.FillRectangle(fill, geometry.Solid.Right, geometry.Solid.Top + (geometry.Solid.Height - Math.Max(1, LogicalToDeviceUnits(1))) / 2,
+                    LogicalToDeviceUnits(4), Math.Max(1, LogicalToDeviceUnits(1)));
         }
+        using (var dotted = new Pen(kind, 1) { DashStyle = DashStyle.Dot })
+            foreach (Rectangle part in new[] { geometry.Before, geometry.After })
+                if (part.Height > 1) g.DrawRectangle(dotted, part.X, part.Y, part.Width - 1, part.Height - 1);
         int pad = LogicalToDeviceUnits(6), marker = LogicalToDeviceUnits(10);
         int textLeft = r.X + inset + bar + pad;
         int lineHeight = _font.Height;
