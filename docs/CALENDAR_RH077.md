@@ -4,7 +4,9 @@ Etapa RH-077 rozšiřuje existující modul Calendar (technické ID `Kalendar`, 
 
 ## Stav předání
 
-**CAL-S3 (editor událostí a integrace postupů) je implementovaný a ověřený a čeká na nezávislé review.**
+**CAL-S4 (kvalifikace) probíhá.** Uživatel schválil přechod do CAL-S4 (zadání v kapitole 1), vlastní limity editoru a posouvání formuláře v minimálním okně. Hotový blok A: rozbor a oprava nestability UI testů R12 (15.1) a titulek domovské karty (15.2). Zbývá DPI 125–200 %, kompatibilita se starším sestavením, kompletní regrese, závěrečný audit, dokumentace a sestavení. Stav CAL-S3 níže platí beze změny.
+
+**Stav CAL-S3** (review uzavřené schválením přechodu do CAL-S4):
 
 - **Výchozí stav:** `17a2b5b` (CAL-S2 s identitou sestavení). Calendar 0.4.0, Shell 0.6.0, Controls 0.3.0. Stashe zůstaly beze změny.
 - **Dokončeno:**
@@ -155,6 +157,17 @@ CAL-R04 a CAL-R06 byly obsahově zahrnuté v zadání CAL-S1; uživatel 9. 12. 2
 | ID | Závažnost | Připomínka | Řešení v CAL-S3 |
 | --- | --- | --- | --- |
 | CAL-R10 | střední | `TimelineCanvas` počítal výšku plného pruhu krátké události posunuté před půlnocí nahoru od `VisualStart` místo od skutečného `StartMinute`; 23:59–24:00 tak vypadala jako delší událost. | 14.1 |
+
+**Zadání bloku CAL-S4 (9. 12. 2026, schválené).** Uživatel schválil přechod do CAL-S4 po výsledcích CAL-S3:
+
+1. Vlastní výkonnostní limity editoru z 14.13 jsou schválené.
+2. Posouvání formuláře události v minimálním okně je akceptované.
+3. Prověřit nestabilitu UI testů závislých na fokusu (R12).
+4. Ověřit škálování DPI 125–200 %.
+5. Opravit titulek domovské karty tak, aby rozlišoval poznámky a události.
+6. Provést kompletní regresní testy RadimHubu a závěrečný audit implementace RH-077.
+7. Nerozšiřovat schválený funkční rozsah. Dále platí plán CAL-S4 v kapitolách 8 a 9 (výkon 8.1, kompatibilita se starším sestavením, vizuální kvalifikace, dokumentace, návrh verzí) a pravidla AGENTS.md.
+8. Změny pushovat do `feature/calendar-split-workspace`. Merge do `main` až po závěrečném review uživatele.
 
 ## 2. Audit současného stavu
 
@@ -1026,3 +1039,31 @@ V minimálním okně má formulář vlastní posuvník, protože pod ním musí 
 - **Úklid:** smazané pomocné výstupy `artifacts/cal-s3/build` a `release-build` a vedlejší snímky starších sad. Protokoly testů zůstávají v `artifacts/cal-s3/logs`, snímky CAL-S3 v `artifacts/cal-s3/screens/cal-s3`.
 - **Jiný počítač:** je potřeba nové sestavení.
 - **Shoda kódu:** tento commit mění jen dokumentaci, takže kód sestavení odpovídá.
+
+## 15. Realizace CAL-S4
+
+### 15.1 Nestabilita UI testů závislých na fokusu (R12)
+
+- **Rozbor:**
+  - Sonda ve třech po sobě vytvořených testovacích oknech potvrdila, že nové okno popředí dostane i při aktivním prohlížeči. Hypotéza o zámku popředí při startu procesu neplatí.
+  - Selhání nastane, když uživatel během běhu klikne do jiné aplikace. Okno testu se deaktivuje a Windows vláknu odebere fokus (`GetFocus` = 0). WinForms si přitom aktivní prvek pamatuje (`ActiveControl`), a pomůcka `Key` pak skončí „No focused control“. Totéž platí pro kontroly `Focused`.
+  - Simulace `SetFocus(NULL)` stav přesně zopakuje. Selhání tedy nesouvisí s kódem Calendaru: zasahovalo náhodné testy podle okamžiku, kdy uživatel přepnul aplikaci.
+- **Oprava (jen testovací pomůcky):** `RestoreThreadFocus` v `Pump`, `Key` a `Focused` vrátí při `GetFocus` = 0 fokus vlákna na prvek zapamatovaný aktivním formulářem, jako když se uživatel do okna vrátí.
+  - `ActiveControl` se nemění, takže nevzniká Leave ani Enter a nic se neuloží.
+  - Skutečnou chybu fokusu v aplikaci, kdy je fokus na jiném prvku nebo na formuláři, to nezakryje.
+  - Každé obnovení se zapíše do protokolu (`[R12] thread focus restored…`), takže zásahy jsou vidět.
+- **Test:** „UI CAL-S4 R12: lost window activation restores the remembered focus without Leave or a commit“. Po ztrátě aktivace zůstane rychlý zápis i formulář události beze změny souboru, Esc zápis zruší a Ctrl+Enter uloží událost jednou.
+- **Výsledek:** celá `--ui` 73/73 při souběžné práci uživatele. Protokol zaznamenal jedno skutečné obnovení, které by dřív vedlo k selhání.
+- **Zbývající omezení:** Windows zavře nabídku `ContextMenuStrip` („+N“) při deaktivaci okna. Test „+N“ proto dál ověřuje otevření a obsah, ne trvání nabídky.
+
+### 15.2 Titulek domovské karty: poznámky a události
+
+- `CalendarOverview.TodayEvents` počítá dnešní časované události ze všech načtených záznamů, stejně jako `TodayCount` (RN-04 P3-01).
+- Titulek je „Dnes 3 poznámky“, „Dnes 2 události“, nebo „Dnes 1 poznámka a 2 události“. Pro jednotky se používá česká plurálová tvorba a nulová část se vynechá.
+- Ve spojeném titulku drží pevné mezery číslo u slova a spojku „a“ u následující části. Úzký sloupec Application Docku zalomí „Dnes 1 poznámka / a 2 události“, ne „a 2 / události“; zjištěno vizuální kontrolou.
+- Neaktuální data dnešek dál nepočítají. Ostatní texty karty se nemění; schválený rozsah je jen titulek.
+- **Testy:**
+  - logický test všech kombinací;
+  - titulek ve všech třech režimech s přehledem;
+  - snímky v obou motivech;
+  - stávající RN-04 beze změny očekávání (`--radimnexus --only CAL-S|RN-04` 10/10).

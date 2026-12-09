@@ -113,6 +113,7 @@ internal static partial class UiTests
     private static void Pump(int rounds = 6)
     {
         for (int i = 0; i < rounds; i++) { Application.DoEvents(); Thread.Sleep(5); }
+        RestoreThreadFocus();
     }
 
     [DllImport("user32.dll")] private static extern nint SendMessage(nint hwnd, int msg, nint wParam, nint lParam);
@@ -120,7 +121,7 @@ internal static partial class UiTests
     /// <summary>Stisk klávesy na prvku s fokusem: stejná cesta jako smyčka zpráv WinForms.</summary>
     private static void Key(Keys key)
     {
-        Control target = Focused() ?? throw new InvalidOperationException("No focused control");
+        Control target = Focused() ?? throw new InvalidOperationException("No focused control (and none remembered by the active form)");
         var message = Message.Create(target.Handle, 0x0100, (nint)key, 0);
         if (!target.PreProcessMessage(ref message)) SendMessage(target.Handle, 0x0100, (nint)key, 0);
         Pump(2);
@@ -129,7 +130,36 @@ internal static partial class UiTests
     }
 
     [DllImport("user32.dll")] private static extern nint GetFocus();
-    private static Control? Focused() => Control.FromHandle(GetFocus()) ?? Control.FromChildHandle(GetFocus());
+    [DllImport("user32.dll")] private static extern nint SetFocus(nint hwnd);
+
+    private static Control? Focused()
+    {
+        RestoreThreadFocus();
+        return Control.FromHandle(GetFocus()) ?? Control.FromChildHandle(GetFocus());
+    }
+
+    /// <summary>Počet obnovení fokusu po ztrátě aktivace okna testu (zapisuje se do protokolu).</summary>
+    internal static int FocusRestores;
+
+    /// <summary>
+    /// R12: když uživatel během běhu klikne do jiné aplikace, okno testu se deaktivuje a Windows vláknu odebere fokus
+    /// (<c>GetFocus</c> = 0), WinForms si ale aktivní prvek pamatuje. Stejně jako návrat uživatele do okna vrátí fokus
+    /// vlákna na zapamatovaný prvek; <c>ActiveControl</c> se nemění, takže nevzniká Leave ani Enter a stav aplikace
+    /// zůstává. Skutečnou ztrátu fokusu v aplikaci (fokus na jiném prvku nebo na formuláři) to nezakryje.
+    /// </summary>
+    private static void RestoreThreadFocus()
+    {
+        if (GetFocus() != 0) return;
+        Form? form = Application.OpenForms.Cast<Form>().LastOrDefault(f => f.Visible && !f.IsDisposed);
+        Control? leaf = form;
+        while (leaf is ContainerControl { ActiveControl: { } next }) leaf = next;
+        if (form == null || leaf == null || leaf == form || !leaf.CanFocus) return;
+        SetFocus(leaf.Handle);
+        Application.DoEvents();
+        if (GetFocus() == 0) return;
+        FocusRestores++;
+        Console.WriteLine($"  [R12] thread focus restored to '{leaf.Name}' after the test window lost activation");
+    }
 
     private static CalendarNote Seed(Host host, string text, DateOnly from, DateOnly? to = null, NoteKind kind = NoteKind.Jine)
     {

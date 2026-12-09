@@ -15,6 +15,7 @@ internal static partial class UiTests
         run("UI CAL-S3: quick note stays schema 1; first event from '+ Událost' migrates safely to schema 2", QuickNoteAndFirstEvent);
         run("UI CAL-S3: start keeps the duration, end and duration recalculate, partial input is never overwritten", TimeFields);
         run("UI CAL-S3: Tab follows the visual order of the quick entry and of the event form", EditorTabOrder);
+        run("UI CAL-S4 R12: lost window activation restores the remembered focus without Leave or a commit", LostActivation);
         run("UI CAL-S3: day edges 00:00–24:00 and 23:59–24:00, late default never shortened, overlaps allowed", DayEdges);
         run("UI CAL-S3: click on free axis opens a snapped draft without writing; end of axis gives 23:45; block click edits", CreateFromAxis);
         run("UI CAL-S3: the same entry edits from week, axis, +N, search and overview with one editor", EditPaths);
@@ -87,6 +88,34 @@ internal static partial class UiTests
         Assert.Equal(2, CalendarTransfer.Read(host.Temp.Root).Schema, "First event migrates to schema 2");
         Assert.True(Directory.GetFiles(Path.Combine(host.Temp.Root, CalendarStore.MigrationDirectoryName)).Length == 1, "Migration copy of the original");
         Assert.True(FocusedNote() == first.Id, "Focus on the saved event");
+    }
+
+    private static void LostActivation()
+    {
+        using var host = new Host();
+        KalendarWorkspace w = host.W;
+        NoteEditor e = host.Editor;
+        byte[]? before = Bytes(host);
+        int restores = FocusRestores;
+
+        // Rychlý zápis: ztráta aktivace (jako klik do jiné aplikace) nic neuloží a Esc pak zápis zruší.
+        w.OpenNew(Wednesday);
+        host.Type("Koncept při ztrátě aktivace");
+        int generation = e.Generation;
+        SetFocus(0);
+        Application.DoEvents();
+        Assert.True(GetFocus() == 0 && e.Active && SameBytes(before, Bytes(host)), "Lost activation keeps the draft and writes nothing");
+        Key(Keys.Escape);
+        Assert.True(!e.Active && SameBytes(before, Bytes(host)) && FocusRestores == restores + 1 && e.Generation > generation,
+            "Esc after the restored focus cancels; one restore logged");
+
+        // Formulář události: obnovený fokus je v editoru, Ctrl+Enter uloží jednou.
+        w.OpenNewTimed(Wednesday, 600); Pump();
+        host.Type("Událost po návratu do okna");
+        SetFocus(0);
+        Application.DoEvents();
+        Key(Keys.Control | Keys.Enter);
+        Assert.True(host.Notes.Count(n => n.Text == "Událost po návratu do okna") == 1 && !e.Active, "Saved once after the restored focus");
     }
 
     private static void EditorTabOrder()

@@ -10,8 +10,11 @@ using RadimHub.Shell.UI;
 /// </summary>
 internal static partial class RadimNexusTests
 {
-    private static void RegisterCalendarTimeLogic(Action<string, Action> run) =>
+    private static void RegisterCalendarTimeLogic(Action<string, Action> run)
+    {
         run("CAL-S3 O10: Home labels a timed event with its start, relative or absolute", CalendarTimeLabels);
+        run("CAL-S4: Home headline tells today's notes and events apart", CalendarTimeHeadline);
+    }
 
     private static void RegisterCalendarTime(Action<string, Action> run, string? screenshots)
     {
@@ -34,6 +37,26 @@ internal static partial class RadimNexusTests
         Check(HomeDashboard.When(nine, null) == "ne 6. 12. 09:00" && HomeDashboard.When(tomorrow, null) == "po 7. 12. 10:00", "Stale timed entries");
         // Untimed entries keep their CAL-S2 labels.
         Check(HomeDashboard.When(new CalendarEntry(today, today, "Úklid", NoteKind.Jine), today) == "Dnes", "Untimed today unchanged");
+    }
+
+    /// <summary>Očekávaný text s pevnými mezerami: „~“ znamená U+00A0.</summary>
+    private static string Fixed(string text) => text.Replace('~', (char)0xA0);
+
+    private static void CalendarTimeHeadline()
+    {
+        var today = new DateOnly(2026, 12, 6);
+        CalendarOverview Ready(int count, int events) => new(DataState.Ready, today, [new(today, today, "Porada", NoteKind.Jine)], 0, null, count, events);
+        foreach ((int count, int events, string expected) in new[]
+        {
+            (1, 0, "Dnes 1 poznámka"), (3, 0, "Dnes 3 poznámky"), (5, 0, "Dnes 5 poznámek"),
+            (1, 1, "Dnes 1 událost"), (2, 2, "Dnes 2 události"), (5, 5, "Dnes 5 událostí"),
+            (3, 2, Fixed("Dnes 1~poznámka a~2~události")), (7, 1, Fixed("Dnes 6~poznámek a~1~událost")),
+            (4, 2, Fixed("Dnes 2~poznámky a~2~události")),
+            (0, 0, "Nejbližší poznámky"),
+        })
+            Check(HomeDashboard.CalendarHeadline(Ready(count, events)) == expected, $"{count}/{events}: {HomeDashboard.CalendarHeadline(Ready(count, events))}");
+        // Neaktuální data dnešek nepočítají (RN-04 P3-02) ani s událostmi.
+        Check(HomeDashboard.CalendarHeadline(Ready(3, 2) with { State = DataState.Stale }) == "Poznámky načtené 6. 12.", "Stale headline");
     }
 
     private static CalendarDocument TimedHomeDocument(DateOnly today, out int sequence)
@@ -76,8 +99,10 @@ internal static partial class RadimNexusTests
                 string[] order = calendar.Entries.Select(e => e.Text).ToArray();
                 Check(order.SequenceEqual(["Úklid kanceláře", "Ranní kontrola", "Porada týmu", "Lékař", "Schůzka s dodavatelem"]),
                     $"{layout}: order " + string.Join(", ", order));
-                Check(calendar.Entries[2].Time == new TimeSlot(9 * 60, 30) && calendar.TodayCount == 3, $"{layout}: time and today count carried");
+                Check(calendar.Entries[2].Time == new TimeSlot(9 * 60, 30) && calendar.TodayCount == 3 && calendar.TodayEvents == 2,
+                    $"{layout}: time and today counts carried");
                 string description = home.Overview.AccessibleDescription!;
+                Check(description.Contains(Fixed("Calendar · 14 dní: Dnes 1~poznámka a~2~události."), StringComparison.Ordinal), $"{layout}: headline in: {description}");
                 foreach (string part in new[] { "Dnes  Jiné · Úklid kanceláře", "07:15  Jiné · Ranní kontrola", "09:00  Jiné · Porada týmu",
                              "Zítra  Jiné · Lékař", "Zítra 10:00  Jiné · Schůzka s dodavatelem" })
                     Check(description.Contains(part, StringComparison.Ordinal), $"{layout}: '{part}' missing in: {description}");
