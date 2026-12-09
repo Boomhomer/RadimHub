@@ -20,7 +20,11 @@ internal sealed partial class ConverterWorkspace
     private readonly ToolStripMenuItem _copyUrl = MenuItem("CopyUrl", "Kopírovat adresu URL");
     private readonly ToolStripMenuItem _itemDetails = MenuItem("ItemDetails", "Úplný detail…");
     private readonly ToolStripMenuItem _itemRemove = MenuItem("ItemRemove", "Odebrat ze seznamu");
+    private readonly ToolStripLabel _menuHeader = new() { Name = "ItemMenuTarget", AutoToolTip = false };
     private WorkspaceJobs.Job<string?>? _shellJob;
+    /// <summary>E7-R02: the item the open menu belongs to, fixed when it opened (null: no single item, e.g. blank space).</summary>
+    private string? _menuTarget;
+    internal string? MenuTargetForTest => _menuTarget;
 
     /// <summary>Test hook: receives the action ("open", "select" or "folder") and its path instead of the shell.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -30,21 +34,21 @@ internal sealed partial class ConverterWorkspace
 
     private void InitializeItemActions()
     {
-        _itemMenu.Items.AddRange([_openOriginal, _showOriginal, new ToolStripSeparator(), _openResult, _showResult, new ToolStripSeparator(),
+        _itemMenu.Items.AddRange([_menuHeader, new ToolStripSeparator(), _openOriginal, _showOriginal, new ToolStripSeparator(), _openResult, _showResult, new ToolStripSeparator(),
             _copyPath, _copyName, _copyUrl, new ToolStripSeparator(), _itemDetails, _itemRemove]);
         _openOriginal.ShortcutKeyDisplayString = "Enter";
         _copyPath.ShortcutKeyDisplayString = "Ctrl+Shift+C";
         _itemRemove.ShortcutKeyDisplayString = "Del";
-        _openOriginal.Click += (_, _) => OpenOriginal();
-        _showOriginal.Click += (_, _) => ShowOriginal();
-        _openResult.Click += (_, _) => OpenResult();
-        _showResult.Click += (_, _) => ShowResult();
+        _openOriginal.Click += (_, _) => OpenOriginal(MenuItemTarget());
+        _showOriginal.Click += (_, _) => ShowOriginal(MenuItemTarget());
+        _openResult.Click += (_, _) => OpenResult(MenuItemTarget());
+        _showResult.Click += (_, _) => ShowResult(MenuItemTarget());
         _copyPath.Click += (_, _) => CopyPaths();
         _copyName.Click += (_, _) => CopyNames();
         _copyUrl.Click += (_, _) => CopyUrls();
-        _itemDetails.Click += (_, _) => ShowFullDetails();
+        _itemDetails.Click += (_, _) => ShowFullDetails(MenuItemTarget());
         _itemRemove.Click += (_, _) => RemoveSelected();
-        _itemMenu.Opening += (_, _) => { SaveSelection(); UpdateItemActions(); };
+        _itemMenu.Opening += (_, e) => e.Cancel = !OpenItemMenu();
         _list.ContextMenuStrip = _itemMenu;
         _list.KeyDown += (_, e) =>
         {
@@ -52,6 +56,40 @@ internal sealed partial class ConverterWorkspace
             else if (e.KeyCode == Keys.C && e.Control && e.Shift) { CopyPaths(); e.Handled = e.SuppressKeyPress = true; }
         };
     }
+
+    /// <summary>
+    /// E7-R02: fixes the item of the menu as it opens. Opened by the mouse, it is the row under the pointer (made the only
+    /// selected row when it was not selected, as in Explorer); in blank space there is no single item and the actions over
+    /// one file stay off. Opened by the keyboard, it is the focused selected row. A search still waiting for its pause is
+    /// applied first; when it changed the shown rows, the menu does not open (the user has not seen them yet).
+    /// </summary>
+    private bool OpenItemMenu()
+    {
+        var point = _list.TakeContextPoint();
+        if (PendingViewChanged("nabídka položky se neotevřela")) return false;
+        SaveSelection();
+        if (point is { } at)
+        {
+            int row = _list.HitTest(at).Item?.Index ?? -1;
+            if (row >= 0 && row < _visible.Count)
+            {
+                if (!_selectedPaths.Contains(_visible[row].Path))
+                {
+                    _list.SelectedIndices.Clear(); _list.SelectedIndices.Add(row); SaveSelection();
+                    SelectPreview(); UpdateSummary(); MarkWorklist();
+                }
+                _list.Items[row].Focused = true;
+                _menuTarget = _visible[row].Path;
+            }
+            else _menuTarget = null;
+        }
+        else _menuTarget = TargetItem()?.Path;
+        UpdateItemActions(MenuItemTarget());
+        return true;
+    }
+
+    /// <summary>The item fixed when the menu opened, if it is still in the list.</summary>
+    private ImageSourceItem? MenuItemTarget() => _menuTarget is { } path ? _items.FirstOrDefault(i => i.Path == path) : null;
 
     /// <summary>The item the actions act on: the focused row when it is selected, else the first selected shown row.</summary>
     private ImageSourceItem? TargetItem()
@@ -87,10 +125,14 @@ internal sealed partial class ConverterWorkspace
         return (null, "Položka zatím nemá výsledek konverze.");
     }
 
-    private void UpdateItemActions()
+    /// <summary>While the menu is open its fixed item counts; otherwise the focused selected row.</summary>
+    private void UpdateItemActions() => UpdateItemActions(_itemMenu.Visible ? MenuItemTarget() : TargetItem());
+
+    private void UpdateItemActions(ImageSourceItem? item)
     {
-        var item = TargetItem();
         int count = _visible.Count(i => _selectedPaths.Contains(i.Path));
+        _menuHeader.Text = item is not null ? Path.GetFileName(item.Path) : count > 0 ? "Žádná položka pod ukazatelem" : "Žádná položka";
+        _menuHeader.ToolTipText = item?.Path;
         bool idle = !_stopping && _shellJob is null;
         _openOriginal.Enabled = _showOriginal.Enabled = idle && item is not null;
         var (result, problem) = item is null ? (null, "Vyberte položku.") : ResultFile(item);
@@ -106,33 +148,46 @@ internal sealed partial class ConverterWorkspace
         _itemRemove.Enabled = CanEdit && count > 0;
     }
 
-    internal void OpenOriginal()
+    /// <summary>
+    /// The item of a keyboard command or a direct call: a pending search is applied first (E7-R01); false when that changed
+    /// the shown rows, so the command stops.
+    /// </summary>
+    private bool TryCurrentTarget(out ImageSourceItem? item)
     {
-        SaveSelection();
-        if (TargetItem() is not { } item) { SetStatus("Vyberte položku, jejíž originál chcete otevřít."); return; }
+        item = null;
+        if (PendingViewChanged("akce položky se neprovedla")) return false;
+        SaveSelection(); item = TargetItem();
+        return true;
+    }
+
+    internal void OpenOriginal() { if (TryCurrentTarget(out var item)) OpenOriginal(item); }
+    internal void ShowOriginal() { if (TryCurrentTarget(out var item)) ShowOriginal(item); }
+    internal void OpenResult() { if (TryCurrentTarget(out var item)) OpenResult(item); }
+    internal void ShowResult() { if (TryCurrentTarget(out var item)) ShowResult(item); }
+
+    private void OpenOriginal(ImageSourceItem? item)
+    {
+        if (item is null) { SetStatus("Vyberte položku, jejíž originál chcete otevřít."); return; }
         RunShell("open", item.Path, "Originál");
     }
 
-    internal void ShowOriginal()
+    private void ShowOriginal(ImageSourceItem? item)
     {
-        SaveSelection();
-        if (TargetItem() is not { } item) { SetStatus("Vyberte položku, jejíž originál chcete zobrazit."); return; }
+        if (item is null) { SetStatus("Vyberte položku, jejíž originál chcete zobrazit."); return; }
         RunShell("select", item.Path, "Originál");
     }
 
-    internal void OpenResult()
+    private void OpenResult(ImageSourceItem? item)
     {
-        SaveSelection();
-        if (TargetItem() is not { } item) { SetStatus("Vyberte položku s výsledkem."); return; }
+        if (item is null) { SetStatus("Vyberte položku s výsledkem."); return; }
         var (path, problem) = ResultFile(item);
         if (path is null) { SetStatus(problem!); return; }
         RunShell("open", path, "Výsledek");
     }
 
-    internal void ShowResult()
+    private void ShowResult(ImageSourceItem? item)
     {
-        SaveSelection();
-        if (TargetItem() is not { } item) { SetStatus("Vyberte položku s výsledkem."); return; }
+        if (item is null) { SetStatus("Vyberte položku s výsledkem."); return; }
         var (path, problem) = ResultFile(item);
         if (path is null) { SetStatus(problem!); return; }
         RunShell("select", path, "Výsledek");
@@ -190,6 +245,7 @@ internal sealed partial class ConverterWorkspace
     /// <summary>Copies a value of every selected shown item, one per line, in the order of the list.</summary>
     private void Copy(Func<ImageSourceItem, string?> value, string many, string one)
     {
+        if (!_itemMenu.Visible && PendingViewChanged("nic se nezkopírovalo")) return;
         SaveSelection();
         var values = _visible.Where(i => _selectedPaths.Contains(i.Path)).Select(value).OfType<string>().ToArray();
         if (values.Length == 0) { SetStatus("Vybrané zobrazené položky nemají co zkopírovat."); return; }

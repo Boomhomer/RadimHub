@@ -425,6 +425,8 @@ internal sealed partial class ConverterWorkspace : UserControl
     internal void RemoveSelected()
     {
         if (!CanEdit) return;
+        // E7-R01: never remove rows a pending search was about to hide or show.
+        if (PendingViewChanged("nic se neodebralo")) return;
         SaveSelection();
         // IC-E7: only the selected items that are shown; a selected item hidden by a filter stays in the list.
         var removing = SelectedShown().Select(i => i.Path).ToHashSet(StringComparer.Ordinal);

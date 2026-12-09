@@ -132,8 +132,29 @@ internal sealed class ConverterFileList : ListView
         internal nint DeviceContext;
     }
 
+    /// <summary>
+    /// IC-E7.1 (E7-R02): where the context menu was asked for, in client coordinates; null when it was opened by the
+    /// keyboard (Apps key, Shift+F10). Set before the menu opens.
+    /// </summary>
+    internal Point? ContextPoint { get; private set; }
+    private bool contextRequested;
+
+    /// <summary>The position of the last context menu request (null: keyboard or shown by the program), taken once.</summary>
+    internal Point? TakeContextPoint()
+    {
+        var point = contextRequested ? ContextPoint : null;
+        contextRequested = false; ContextPoint = null;
+        return point;
+    }
+
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == 0x007B) // WM_CONTEXTMENU: -1 for the keyboard, otherwise the screen position of the mouse
+        {
+            long position = m.LParam;
+            contextRequested = true;
+            ContextPoint = position == -1 ? null : PointToClient(new Point((short)(position & 0xFFFF), (short)((position >> 16) & 0xFFFF)));
+        }
         base.WndProc(ref m);
         // WM_HSCROLL, WM_MOUSEHWHEEL: the list shifts its pixels; the fixed motif below the rows needs a full repaint.
         if ((m.Msg == 0x0114 || m.Msg == 0x020E) && backdrop.IsShown) Invalidate();

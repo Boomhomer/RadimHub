@@ -94,6 +94,29 @@ internal sealed partial class ConverterWorkspace
         _query = query; ApplyFilter();
     }
 
+    /// <summary>
+    /// IC-E7.1 (E7-R01): applies a search typed but still waiting for its pause, so the text, the applied filter, the
+    /// shown rows and the selection agree before an action reads them. True when that changed the shown rows.
+    /// </summary>
+    private bool CommitPendingSearch()
+    {
+        if (_search.Text.Trim() == _query) { _searchTimer.Stop(); return false; }
+        var before = _shownPaths;
+        ApplySearchNow();
+        return !_shownPaths.SetEquals(before);
+    }
+
+    /// <summary>
+    /// Commits a pending search before an action over the shown rows. When it changed them, the action stops with the
+    /// reason: it never acts on rows the user has not seen yet. True when the action must stop.
+    /// </summary>
+    private bool PendingViewChanged(string outcome)
+    {
+        if (!CommitPendingSearch()) return false;
+        SetStatus($"Hledání se právě uplatnilo a změnilo zobrazené položky, {outcome}. Zkontrolujte seznam a akci zopakujte.");
+        return true;
+    }
+
     /// <summary>Sets the search text and filters at once (a test or a keyboard command does not wait for the pause).</summary>
     internal void SetSearch(string text) { _search.Text = text; ApplySearchNow(); }
     internal void SetStateFilter(ItemFilter filter) => _stateFilter.SelectedIndex = (int)filter;

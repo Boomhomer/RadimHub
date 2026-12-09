@@ -26,6 +26,8 @@ internal static class IceFilterUiTests
         run("IC-E7 shared shell locations refuse invalid, device, missing and foreign-type paths", Locations);
         run("IC-E7 work list: a hidden selection is kept across a restart, the filter is not", Restart);
         run("IC-E7 2000 items: a keystroke filters without sorting, reading files or blocking", Thousands);
+        run("IC-E7.1 typed search still waiting for its pause: actions apply it first and stop when it changed the rows", Pending);
+        run("IC-E7.1 context menu target: right click on another row, multiple selection, blank space, keyboard", MenuTarget);
         if (screenshots is not null) run("IC-E7 captures: filter bar, scope and item menu in Light and Dark, compact layout", () => Captures(screenshots));
     }
 
@@ -419,6 +421,171 @@ internal static class IceFilterUiTests
         finally { Delete(root); }
     }
 
+    /// <summary>Types into the real search field: the text changes, the pause of the search has not passed yet.</summary>
+    private static void Type(App app, string text)
+    {
+        var search = Find<TextBox>(app.View, "ImageSearch");
+        search.Focus(); search.Text = text;
+    }
+
+    private static void Pending()
+    {
+        string root = NewRoot();
+        try
+        {
+            string a = Fixture(root, "atelier-01.png", Color.Firebrick), b = Fixture(root, "modra-kompozice.png", Color.SteelBlue),
+                c = Fixture(root, "atelier-02.png", Color.Olive);
+            using var app = new App(root);
+            app.Import(a, b, c); app.Output(Path.Combine(root, "out"));
+            app.Select(a, b);
+            const string applied = "Hledání se právě uplatnilo";
+
+            // Typing keeps its pause: nothing is filtered at once.
+            Type(app, "atelier");
+            Check(app.View.VisibleItems.Count == 3 && !app.View.FilterActive, "filtered without the pause");
+
+            // A scope over the shown rows: the pending search is applied first and changed the rows, so the batch stops.
+            app.View.SetScope(BatchScope.Selected);
+            app.View.StartBatch();
+            Check(app.View.LastBatchRequest is null && !app.View.BatchRunning && app.Status.Contains(applied), "batch over unseen rows: " + app.Status);
+            Check(app.Shown.SequenceEqual(["atelier-01.png", "atelier-02.png"]) && app.View.SelectedPaths.SetEquals([a, b]), "text, filter and selection agree");
+            Check(app.View.ScopeText == "1 ke konverzi", "scope after the search: " + app.View.ScopeText);
+
+            // The plan of the shown rows, the retry of shown errors and the rename of the selection: the same.
+            app.View.SetScope(BatchScope.Shown);
+            Type(app, "");
+            app.View.CheckPlan();
+            Check(!app.View.CheckingPlan && app.View.LastPlan is null && app.Status.Contains(applied) && app.View.VisibleItems.Count == 3, "plan: " + app.Status);
+            Type(app, "kompozice");
+            app.View.StartBatch(retry: true);
+            Check(app.View.LastBatchRequest is null && app.Status.Contains(applied) && app.Status.Contains("chyby se neopakují"), "retry: " + app.Status);
+            bool renameShown = false;
+            IReadOnlyList<string>? renameScope = null;
+            app.View.RenameDialogShownForTest = dialog => { renameShown = true; renameScope = dialog.Scope.ToArray(); dialog.DialogResult = DialogResult.Cancel; };
+            Type(app, "atelier");
+            app.View.OpenRename();
+            Check(!renameShown && app.Status.Contains(applied), "rename over unseen rows");
+            app.View.OpenRename(); Pump(() => renameShown, 10);
+            Check(renameScope!.SequenceEqual([a]), "rename takes the shown selection: " + string.Join(";", renameScope!));
+
+            // The whole list does not depend on the view: the batch starts with every source and the search is applied.
+            app.View.SetScope(BatchScope.All);
+            Type(app, "kompozice");
+            app.Batch();
+            Check(app.View.LastBatchRequest!.Inputs.Length == 3 && app.Shown.SequenceEqual(["modra-kompozice.png"]), "whole list with a pending search");
+
+            // The item menu from the keyboard stops too; a pending search that does not change the rows lets an action run.
+            Type(app, "");
+            SendMessage(app.List.Handle, 0x007B, app.List.Handle, -1);
+            Application.DoEvents();
+            Check(!app.View.ItemMenu.Visible && app.Status.Contains(applied) && app.View.VisibleItems.Count == 3, "menu over unseen rows");
+            app.Select(a, b);
+            Type(app, "Fotografie"); // every row matches: the shown rows stay the same
+            app.View.CopyPaths();
+            Check(app.View.FilterActive && !app.Status.Contains(applied) && Clipboard.GetText().Split("\r\n").Length == 2, "unchanged rows refused: " + app.Status);
+
+            // Removing: refused while the search would hide a selected row; then only the shown selected row goes.
+            Type(app, "atelier");
+            app.View.RemoveSelected();
+            Check(app.View.Items.Count == 3 && app.Status.Contains(applied) && app.Shown.Length == 2, "remove over unseen rows: " + app.Status);
+            app.View.RemoveSelected();
+            Check(app.View.Items.Count == 2 && app.View.Items.Any(i => i.Path == b) && app.View.SelectedPaths.SetEquals([b]), "remove after the search");
+
+            // Without an action the search is applied after its pause.
+            Type(app, "kompozice");
+            Check(app.Shown.Length == 1 && app.Shown[0] == "atelier-02.png", "applied too early");
+            Pump(() => app.Shown.SequenceEqual(["modra-kompozice.png"]), 5);
+        }
+        finally { Delete(root); }
+    }
+
+    /// <summary>A right click as the list gets it from the mouse (button down and up at the point).</summary>
+    private static void RightClick(App app, Point point)
+    {
+        nint position = (point.Y << 16) | (point.X & 0xFFFF);
+        PostMessage(app.List.Handle, 0x0205, 0, position); // WM_RBUTTONUP waits in the queue for the drag detection
+        SendMessage(app.List.Handle, 0x0204, 2, position); // WM_RBUTTONDOWN, MK_RBUTTON
+        Pump(() => app.View.ItemMenu.Visible, 10);
+    }
+
+    private static void MenuTarget()
+    {
+        string root = NewRoot();
+        try
+        {
+            string a = Fixture(root, "atelier-01.png", Color.Firebrick), b = Fixture(root, "atelier-02.png", Color.Olive),
+                c = Fixture(root, "modra-kompozice.png", Color.SteelBlue);
+            using var app = new App(root);
+            app.Import(a, b, c);
+            app.Shell.Activate(); app.List.Focus(); Application.DoEvents();
+            var calls = new List<(string Action, string Path)>();
+            app.View.ShellActionForTest = (action, path) => { lock (calls) calls.Add((action, path)); };
+            var menu = app.View.ItemMenu;
+            ToolStripItem Item(string name) => menu.Items.Cast<ToolStripItem>().Single(i => i.Name == name);
+            Point Center(int row) { var bounds = app.List.Items[row].Bounds; return new(bounds.Left + 40, bounds.Top + bounds.Height / 2); }
+            int Row(string path) => app.View.VisibleItems.Select(i => i.Path).ToList().IndexOf(path);
+            void Click(string name) { Item(name).PerformClick(); Pump(() => !menu.Visible, 5); if (app.View.ShellActionCompletion is { } done) Pump(() => done.IsCompleted, 10); Pump(() => app.View.ShellActionCompletion is null, 10); }
+
+            // What the native list does by itself (no menu attached): the focus and selection after a right click on a
+            // selected row of a multiple selection that has not the focus, and on blank space. Logged for the record.
+            app.List.ContextMenuStrip = null;
+            app.Select(a, b);
+            nint Lp(Point p) => (p.Y << 16) | (p.X & 0xFFFF);
+            PostMessage(app.List.Handle, 0x0205, 0, Lp(Center(Row(b)))); SendMessage(app.List.Handle, 0x0204, 2, Lp(Center(Row(b)))); Application.DoEvents();
+            Console.WriteLine($"    native right click on the second selected row: focus row {app.List.FocusedItem?.Index}, selected {app.List.SelectedIndices.Count}");
+            var end = app.List.Items[2].Bounds;
+            PostMessage(app.List.Handle, 0x0205, 0, Lp(new(end.Left + 40, end.Bottom + 60))); SendMessage(app.List.Handle, 0x0204, 2, Lp(new(end.Left + 40, end.Bottom + 60))); Application.DoEvents();
+            Console.WriteLine($"    native right click on blank space: focus row {app.List.FocusedItem?.Index}, selected {app.List.SelectedIndices.Count}");
+            app.List.ContextMenuStrip = menu;
+
+            // A right click on another row than the selected one: the menu belongs to the clicked row, which is selected.
+            app.Select(a);
+            RightClick(app, Center(Row(c)));
+            Check(app.View.MenuTargetForTest == c && Item("ItemMenuTarget").Text == "modra-kompozice.png", "target of another row: " + app.View.MenuTargetForTest);
+            Check(app.View.SelectedPaths.SetEquals([c]) && Item("OpenOriginal").Enabled, "selection after the right click: " + string.Join(";", app.View.SelectedPaths));
+            Click("OpenOriginal");
+            Check(calls.SequenceEqual([("open", c)]), "action of another row: " + string.Join(";", calls));
+            calls.Clear();
+
+            // Several selected rows, the right click on a selected row that has not the focus: the clicked row is the target,
+            // the selection stays and the copy takes all of it.
+            app.Select(a, b);
+            Check(app.List.FocusedItem?.Index == Row(a), "focus on the first");
+            RightClick(app, Center(Row(b)));
+            Check(app.View.MenuTargetForTest == b && app.View.SelectedPaths.SetEquals([a, b]), "target in a multiple selection: " + app.View.MenuTargetForTest);
+            Check(Item("CopyPath").Text == "Kopírovat cesty (2)", "copy of the selection");
+            Click("ShowOriginal");
+            Check(calls.SequenceEqual([("select", b)]), "action in a multiple selection: " + string.Join(";", calls));
+            calls.Clear();
+
+            // Blank space below the rows: no single item, the actions over one file stay off.
+            var last = app.List.Items[app.View.VisibleItems.Count - 1].Bounds;
+            RightClick(app, new(last.Left + 40, last.Bottom + 60));
+            Check(app.View.MenuTargetForTest is null && !Item("OpenOriginal").Enabled && !Item("ShowOriginal").Enabled && !Item("ItemDetails").Enabled,
+                "blank space: " + app.View.MenuTargetForTest + " " + Item("ItemMenuTarget").Text);
+            Check((Item("ItemMenuTarget").Text ?? "").StartsWith("Žádná položka"), "blank header: " + Item("ItemMenuTarget").Text);
+            menu.Close(); Pump(() => !menu.Visible, 5);
+
+            // The keyboard (Apps key, Shift+F10 send WM_CONTEXTMENU at -1): the focused selected row.
+            app.Select(c, a);
+            app.List.Items[Row(a)].Focused = true; Application.DoEvents();
+            SendMessage(app.List.Handle, 0x007B, app.List.Handle, -1);
+            Pump(() => menu.Visible, 10);
+            Check(app.View.MenuTargetForTest == a && app.View.SelectedPaths.SetEquals([a, c]), "keyboard target: " + app.View.MenuTargetForTest);
+            Click("OpenOriginal");
+            Check(calls.SequenceEqual([("open", a)]), "keyboard action: " + string.Join(";", calls));
+            calls.Clear();
+
+            // The target is fixed when the menu opens: a later change of the focus does not redirect the action.
+            app.Select(a, b);
+            RightClick(app, Center(Row(b)));
+            app.List.Items[Row(a)].Focused = true; Application.DoEvents();
+            Click("OpenOriginal");
+            Check(calls.SequenceEqual([("open", b)]), "fixed target: " + string.Join(";", calls));
+        }
+        finally { Delete(root); }
+    }
+
     private static void Captures(string directory)
     {
         Directory.CreateDirectory(directory);
@@ -437,8 +604,15 @@ internal static class IceFilterUiTests
                 Save(app.Shell, directory, "filter-scope-" + theme.ToString().ToLowerInvariant());
                 app.Select(a);
                 var menu = app.View.ItemMenu;
-                menu.Show(app.List, new Point(60, 50)); Application.DoEvents(); menu.Refresh(); Application.DoEvents();
-                SaveWindow(menu.Handle, menu.Size, directory, "item-menu-" + theme.ToString().ToLowerInvariant());
+                menu.Show(app.List, new Point(60, 50)); Pump(() => menu.Visible, 10); menu.Refresh(); Application.DoEvents();
+                Check(menu.Items.Cast<ToolStripItem>().Single(i => i.Name == "ItemMenuTarget").Text == "atelier-01.png", "menu target in the capture");
+                // The drop-down fades in: wait until it is shown, then take it from the screen (it is a topmost window).
+                var shown = Stopwatch.StartNew(); while (shown.ElapsedMilliseconds < 600) { Application.DoEvents(); Thread.Sleep(20); }
+                using (var image = new Bitmap(menu.Width, menu.Height))
+                {
+                    using (var g = Graphics.FromImage(image)) g.CopyFromScreen(menu.Bounds.Location, Point.Empty, menu.Size);
+                    image.Save(Path.Combine(directory, "item-menu-" + theme.ToString().ToLowerInvariant() + ".png"), ImageFormat.Png);
+                }
                 menu.Close(); Application.DoEvents();
             }
             app.Shell.ClientSize = new(940, 660); Application.DoEvents();
@@ -466,5 +640,6 @@ internal static class IceFilterUiTests
         image.Save(Path.Combine(directory, name + ".png"), ImageFormat.Png);
     }
     [DllImport("user32.dll")] private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
+    [DllImport("user32.dll")] private static extern bool PostMessage(nint window, int message, nint wParam, nint lParam);
     [DllImport("user32.dll")] private static extern bool PrintWindow(nint window, nint dc, uint flags);
 }

@@ -127,6 +127,12 @@ internal static class Program
             IceWorklistUiTests.Register(Run, iceShots >= 0 ? args[iceShots + 1] : null);
             IceFilterUiTests.Register(Run, iceShots >= 0 ? args[iceShots + 1] : null);
         }
+        else if (args.Contains("--prism-shell-live"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            IceShellLiveTests.Register(Run);
+        }
         else if (args.Contains("--prism-icd"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

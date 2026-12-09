@@ -212,6 +212,7 @@ internal sealed partial class ConverterWorkspace
         _returnFocus = FindFocused(this);
         _advancedOpen = true;
         _settings.Visible = true;
+        CommitPendingSearch();
         _settings.BeginEdit(_visible.FirstOrDefault(item => _selectedPaths.Contains(item.Path))?.Image);
         // IC-E1: the work area docks after the panel, so the list and the preview stay visible beside it instead of beneath it.
         _advancedHost.Visible = true; _advancedHost.BringToFront(); _work.BringToFront();

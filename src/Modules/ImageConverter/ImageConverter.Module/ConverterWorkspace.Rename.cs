@@ -15,6 +15,8 @@ internal sealed partial class ConverterWorkspace
     internal void OpenRename()
     {
         if (!CanRename) { SetStatus("Přejmenovat lze jen soubory v seznamu, když Prism nepracuje."); return; }
+        // E7-R01: the selection to rename is the one of the rows the user sees.
+        if (PendingViewChanged("přejmenování se neotevřelo")) return;
         SaveSelection();
         // The order of the list as sorted gives the sequence numbers. IC-E7: "all" is the whole list (a filter only hides
         // rows); the selection is the selected items that are shown, as for every selection action.

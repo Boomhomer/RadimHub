@@ -227,6 +227,23 @@ Výchozí commit `539514c` (IC-E6, IC-E6.1 a IC-E6.2 prošly nezávislým review
 7. **Předání:** aktualizovat tento dokument a dotčenou dokumentaci (rozhodnutí, testy, omezení, stav předání); Release
    win-x64 do `artifacts/current`; zachovat logy a snímky pro závěrečnou kvalifikaci; commit a push do pracovní větve.
 
+### 1.8b IC-E7.1 – cílené dokončení po review (zadání 9. 12. 2026)
+
+Výchozí commit `c95739e`; E7 je architektonicky přijato. Bez změny verzí, merge do `main` a zahájení IC-E8.
+
+1. **E7-R01 – synchronizace čekajícího hledání:** prověřit souběh debounce (200 ms) a okamžité akce; před vytvořením
+   rozsahu dávky, kontrolou plánu a akcemi závislými na filtrovaném seznamu zajistit konzistenci textu hledání,
+   použitého filtru, zobrazených položek a výběru (zvlášť odebrání, přejmenování výběru, retry). Test skutečné změny
+   textového pole bez čekání na debounce s okamžitou akcí (ne jen `SetSearch`). Debounce při psaní zachovat.
+2. **E7-R02 – cílová položka kontextové nabídky:** ověřit pravé kliknutí na jiný řádek, vícenásobný výběr, kliknutí do
+   prázdné plochy a otevření nabídky klávesnicí; akce nad jedním souborem musí jednoznačně odpovídat zamýšlené položce.
+3. **E7-R03 – skutečná systémová kvalifikace bez háčku:** otevření originálu a skutečného výsledku, označení obou
+   v Průzkumníku, otevření existující rodičovské složky u chybějícího souboru; cesty s mezerami, diakritikou a běžnými
+   speciálními znaky; syntetická data. Co prostředí neumožní ověřit, zapsat jako zbývající ruční kvalifikaci.
+
+Zachovat mechanismy IC-E6 až IC-E6.2; regrese podle AGENTS.md; aktualizovat tento dokument, Release win-x64 do
+`artifacts/current`, commit a push.
+
 ### 1.9 UI, kvalifikace, dokumentace a organizace (kap. 13, 15–20 zadání)
 
 - Desktopový charakter, MODULE_DESIGN_GUIDELINES, společné prvky, tokeny, oba motivy, DPI, klávesnice, hustota,
@@ -522,6 +539,14 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
 | Kontextové akce | Kontextová nabídka seznamu `ImageItemActions`: Otevřít originál (Enter), Zobrazit originál v Průzkumníku, Otevřít výsledek, Zobrazit výsledek v Průzkumníku, Kopírovat cestu/cesty (Ctrl+Shift+C), název/názvy, adresu URL (jen stažené zdroje; zobrazitelná adresa bez přihlašovacích údajů), Úplný detail, Odebrat ze seznamu (Del). Příkazy seznamu (kontrola plánu, CSV, Otevřít výstup, přejmenování, kontrola souborů…) zůstávají v nabídce Další. Akce cílí na zaměřenou vybranou položku; kopírování na všechny vybrané zobrazené v pořadí seznamu. Výsledek = skutečný publikovaný výstup (u vícestránkového první stránka) aktuální relace, jinak dřívější výsledek; nepublikovaný, neurčitý, přerušený a běžící výsledek akci neumožní (důvod v popisku a ve stavu). |
 | Sdílená infrastruktura | Pathfinder (Rozcestník) nemá znovupoužitelnou službu pro Průzkumník (spouští cíle odkazů přes ShellExecute, což je pro soubory Prismu nevhodné), ostatní moduly volají `explorer.exe` ad hoc. Nově sdílená `RadimHub.Controls.ShellLocations` (sestavení, na které už moduly odkazují; žádná závislost mezi moduly): `Check` (úplná cesta, neplatné znaky, zařízení `\\?\`, `\\.\`, soubor × složka, chybí – s existující složkou, nedostupné), `OpenFile` (jen existující soubor typu, který volající přijme – Prism jen obrazové přípony; ShellExecute se slovesem „open“ nad dokumentem), `ShowInFolder` (shell namespace `SHParseDisplayName` + `SHOpenFolderAndSelectItems` na vlastním STA vlákně, bez příkazové řádky), `OpenFolder`. Otevřít výstup přešlo z `explorer.exe` s argumentem na `OpenFolder` (cesta se nikdy neinterpretuje jako přepínače). Kontrola i akce běží na pozadí (síťové umístění může odpovídat pomalu); soubor, který už neexistuje, se u akce Zobrazit nahradí otevřením jeho složky, pokud existuje, a stav to uvede. Pathfinder se nemigruje (mimo rozsah). |
 
+### 3.5a Dokončení IC-E7.1 (nálezy review E7)
+
+| Bod | Stav v E7 | Řešení |
+| --- | --- | --- |
+| E7-R01 – čekající hledání | Text pole se použil až po 200 ms pauze; akce spuštěná v té době četla starý pohled, zatímco text už ukazoval jiné hledání. | `CommitPendingSearch`: akce nad pohledem nejdřív použije čekající hledání, takže text, použitý filtr, zobrazené řádky a výběr souhlasí. Pokud tím změnila zobrazené řádky, akce se nevykoná a stavový řádek řekne proč („Hledání se právě uplatnilo a změnilo zobrazené položky…“) – nikdy nepracuje s řádky, které uživatel ještě neviděl. Platí pro rozsah Vybrané a Zobrazené (start i kontrola plánu), retry, odebrání, přejmenování, kopírování, akce položky (Enter, Ctrl+Shift+C, Del), otevření nabídky položky a Otevřít výstup. Celý seznam na pohledu nezávisí: čekající hledání se použije a dávka běží. Úplný detail a rozšířená nastavení hledání jen použijí. Hledání, které zobrazené řádky nezmění, akci nezdrží. Debounce při psaní beze změny. |
+| E7-R02 – cíl nabídky | Cíl = zaměřený vybraný řádek v okamžiku klepnutí na příkaz. Nativní seznam při pravém kliknutí přesune fokus na klepnutý řádek (ve vícenásobném výběru výběr ponechá) a v prázdné ploše výběr zruší (ověřeno a zalogováno testem), takže zadané scénáře cílily správně; cíl se však mohl mezi otevřením nabídky a klepnutím změnit (změna fokusu, výběru). | Cíl se zafixuje při otevření: `ConverterFileList` zaznamená polohu `WM_CONTEXTMENU` (−1 = klávesnice). Myší = řádek pod ukazatelem (nevybraný se stane jediným vybraným, jako v Průzkumníku); prázdná plocha = žádná položka, akce nad jedním souborem neaktivní; klávesnicí (Menu, Shift+F10) nebo programově = zaměřený vybraný řádek, jinak první vybraný zobrazený. Záhlaví nabídky (`ItemMenuTarget`) ukazuje název cílového souboru (celou cestu v popisku), jinak „Žádná položka (pod ukazatelem)“. Příkazy nabídky pracují se zafixovaným cílem; kopírování a odebrání dál s vybranými zobrazenými položkami. |
+| E7-R03 – systémová kvalifikace | Shell v testech nahrazen háčkem. | Samostatný test `--prism-shell-live` bez háčku nad skutečným shellem (viz 5.3i). Kód akcí beze změny. |
+
 ## 4. Implementační plán a bloky
 
 | Blok | Obsah | Hlavní komponenty |
@@ -603,6 +628,12 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
   odebrání jen zobrazeného výběru, souhrn), `ConverterWorkspace.Batch.cs` (`ScopeSources`, číslování podle celého
   seznamu, Otevřít výstup přes `ShellLocations`), `ConverterWorkspace.Plan.cs`, `ConverterWorkspace.Rename.cs`,
   `ConverterWorkspace.Layout.cs` (rozsah u Spustit, Ctrl+F, nabídka seznamu, motivy); testy `IceFilterUiTests.cs`.
+
+- IC-E7.1 (kap. 1.8b a 3.5a): `ConverterWorkspace.Filter.cs` (`CommitPendingSearch`, `PendingViewChanged`),
+  `ConverterWorkspace.ItemActions.cs` (zafixovaný cíl a záhlaví nabídky), `ConverterFileList.cs` (poloha žádosti
+  o nabídku), `ConverterWorkspace.Batch.cs`, `ConverterWorkspace.cs`, `ConverterWorkspace.Rename.cs`,
+  `ConverterWorkspace.Layout.cs` (použití čekajícího hledání); testy `IceFilterUiTests.cs` (Pending, MenuTarget)
+  a `IceShellLiveTests.cs` (nový, `--prism-shell-live`).
 
 ### 5.2 Rozpracováno a zbývá
 
@@ -876,6 +907,42 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
   `artifacts/current` (SHA-256 všech souborů shodné), mezivýstupy publikace smazány. Na jiném počítači je pro ruční
   test potřeba nové sestavení. K ruční kontrole: Otevřít/Zobrazit v Průzkumníku nad skutečným shellem.
 
+### 5.3i Testy (IC-E7.1, nově naměřeno 9. 12. 2026)
+
+- Nové cílené testy v `IceFilterUiTests` (`--prism-ice --only "IC-E7.1"`), 2/2:
+  - „typed search still waiting“ (E7-R01): text se zapisuje přímo do skutečného pole `ImageSearch` (ne `SetSearch`)
+    a akce se spustí hned, před uplynutím pauzy. Ověřeno: psaní samo nefiltruje (debounce zůstal); rozsah Vybrané –
+    start odmítnut, poté text, filtr, zobrazené řádky a výběr souhlasí a počet rozsahu je přepočtený; rozsah Zobrazené –
+    kontrola plánu odmítnuta; retry odmítnut; přejmenování se neotevře, druhý pokus nabídne jen zobrazený výběr;
+    celý seznam – dávka proběhne se všemi 3 zdroji; nabídka položky z klávesnice se neotevře; hledání, které zobrazené
+    řádky nemění, kopírování nezdrží; odebrání – první pokus odmítnut, druhý odebere jen zobrazenou vybranou položku;
+    bez akce se hledání použije po pauze.
+  - „context menu target“ (E7-R02): pravé kliknutí zprávami myši (`WM_RBUTTONDOWN`/`UP`) na jiný řádek – cílem je
+    klepnutý řádek a je jediný vybraný, Otevřít originál otevře jeho soubor; vícenásobný výběr a pravé kliknutí na
+    vybraný řádek bez fokusu – cílem je klepnutý řádek, výběr zůstane, „Kopírovat cesty (2)“; prázdná plocha – žádný
+    cíl, akce nad jedním souborem neaktivní, záhlaví „Žádná položka…“; klávesnice (`WM_CONTEXTMENU` −1) – zaměřený
+    vybraný řádek; změna fokusu po otevření nabídky cíl nezmění. Zalogované chování nativního seznamu: pravé kliknutí
+    na vybraný řádek přesune fokus na něj a ponechá výběr 2; prázdná plocha zruší výběr.
+- Skutečná systémová kvalifikace bez háčku (E7-R03, `--prism-shell-live`, 1/1, záznam
+  `artifacts/ice/e71-logs/ice-shell-live.txt`): složka `Zkouška – mezery & (závorky), #1 ü+@[x]'!`, soubor
+  `Žluťoučký kůň – 01 (kopie) & spol, č. 2.png`, výstup do `Výstup – č. 1 & spol` (.jpg). Ověřeno (VERIFIED, 5/5):
+  Zobrazit originál i výsledek v Průzkumníku – okno Průzkumníku dané složky s právě tímto souborem označeným (zjištěno
+  přes Shell.Application: složka a vybrané položky); Otevřít originál i výsledek – nové okno aplikace Fotky (`Photos`)
+  s názvem souboru v titulku; chybějící výsledek – otevřené okno Průzkumníku existující výstupní složky a stav
+  „Soubor na tomto místě už není… Otevřena je jeho původní složka…“. Otevřená okna test zavřel; dotaz na asociaci
+  přípon vrací u aplikace Fotky (UWP) „bez spustitelného souboru“, ověření proto stojí na nalezeném okně. Proces
+  Fotky zůstal po zavření okna v pozadí (chování aplikace). Ověřeno na tomto počítači (Windows 11, interaktivní
+  plocha); na jiném počítači závisí na výchozí aplikaci pro obrázky.
+- Regrese (změněné cesty: příprava dávky, odebrání, přejmenování, akce položky, kontextová nabídka seznamu, detail,
+  Otevřít výstup, rozšířená nastavení): `--prism-ice` 44/44 (se snímky), `--image-batch-ui` 25/25,
+  `--image-batch-retry` 5/5, `--image-workspace` 28/28, `--image-redesign` 18/18, `--prism-icd --ui` 28/28,
+  `--prism-icc --ui` 14/14, `--converter-workspace-release` 1/1, `--file-list` 1/1. Rozložení se neměnilo
+  (`--image-batch-layout`, `--preview-panel` nespouštěny); nastavení, konverzní služba a engine beze změny.
+- Nalezeno: snímky kontextové nabídky ze záznamu `PrintWindow` byly během animace rozbalení černé (vada snímání
+  v testu, ne UI); test nyní počká na zobrazení, ověří cíl v záhlaví a snímá z obrazovky. Vizuální kontrola
+  `artifacts/ice/shots/e71`: nabídka se záhlavím cílového souboru ve světlém i tmavém motivu, lišta filtrů a rozsahu
+  beze změny proti E7. Logy `artifacts/ice/e71-logs`.
+
 ### 5.4 Známá omezení
 
 - Vyhledávání a filtry (IC-E7): hledá se v údajích v paměti (název, cesta, formát, výstup, stav, adresa URL), ne
@@ -926,6 +993,6 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
 
 ### 5.5 Doporučený další krok
 
-- Nezávislé review IC-E7. IC-E8 (kvalifikace, dokumentace PRISM_AUDIT/ROADMAP, sestavení) až po review a schválení.
+- Nezávislé review IC-E7.1. IC-E8 (kvalifikace, dokumentace PRISM_AUDIT/ROADMAP, sestavení) až po review a schválení.
 - Na jiném počítači stačí běžné sestavení; `artifacts/` Git nepřenáší. Pracovní seznam je místní provozní stav,
   mezi počítači se nepřenáší (ani zálohou).

@@ -107,6 +107,14 @@ internal sealed partial class ConverterWorkspace
     /// <summary>The settings and sources of a batch (or of its preview, IC-E4); null with the reason in the status.</summary>
     private (ImageBatchSettings Settings, ImmutableArray<ImageSourceItem> Sources)? PrepareBatch(bool retry)
     {
+        // E7-R01: a pending search is applied first; a scope over the shown rows (selected, shown, retry of the shown
+        // selection) stops when that changed them. The whole list does not depend on the view.
+        if (CommitPendingSearch() && (retry || Scope != BatchScope.All))
+        {
+            SetStatus("Hledání se právě uplatnilo a změnilo zobrazené položky, " + (retry ? "chyby se neopakují" : "dávka se nespustila ani plán nezkontroloval") +
+                ". Zkontrolujte seznam a akci zopakujte.");
+            return null;
+        }
         SaveSelection();
         if (_checkJob is not null) { SetStatus("Probíhá kontrola souborů obnoveného seznamu. Dávku spusťte po jejím dokončení."); return null; }
         var sources = ScopeSources(retry);
@@ -484,8 +492,11 @@ internal sealed partial class ConverterWorkspace
         if (_detailText is not null && !_detailText.IsDisposed && _detailForm?.Visible == true)
         { _detailText.Text = full + "\r\n\r\nStav pracovní plochy:\r\n" + _lastStatus; _detailText.AccessibleDescription = _detailText.Text; }
     }
-    internal void ShowFullDetails()
+    internal void ShowFullDetails() => ShowFullDetails(null);
+    /// <summary>The details of <paramref name="item"/> (the item of the context menu), else of the first selected shown row.</summary>
+    private void ShowFullDetails(ImageSourceItem? item)
     {
+        CommitPendingSearch();
         if (_detailForm is null || _detailForm.IsDisposed)
         {
             _detailForm = new Form { Text = "Úplný detail obrázku a dávky", Size = new(760, 480), MinimumSize = new(420, 260), AutoScaleMode = AutoScaleMode.Dpi };
@@ -493,7 +504,7 @@ internal sealed partial class ConverterWorkspace
                 Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, MaxLength = 0 };
             _detailForm.Controls.Add(_detailText); ThemeBatchDialogs(_dark ? HubTheme.Dark : HubTheme.Light);
         }
-        var selected = _visible.FirstOrDefault(i => _selectedPaths.Contains(i.Path));
+        var selected = item ?? _visible.FirstOrDefault(i => _selectedPaths.Contains(i.Path));
         _detailText!.Text = (selected is null ? "" : FullDetails(selected) + "\r\n\r\n") + "Stav pracovní plochy:\r\n" + _lastStatus;
         _detailText.AccessibleDescription = _detailText.Text;
         if (!_detailForm.Visible) _detailForm.Show(FindForm());
@@ -520,6 +531,7 @@ internal sealed partial class ConverterWorkspace
     }
     internal void OpenOutput()
     {
+        if (PendingViewChanged("výstupní složka se neotevřela")) return;
         if (_stopping || _openJob is not null || SelectedOutputDirectory() is not { } directory) return;
         var test = OpenFolderForTest;
         try
