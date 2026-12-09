@@ -4,18 +4,18 @@ Etapa RH-077 rozšiřuje existující modul Calendar (technické ID `Kalendar`, 
 
 ## Stav předání
 
-**CAL-S0 (technický audit) je dokončený a čeká na nezávislé review. CAL-S1 se zahájí až po schválení navržené architektury a otevřených rozhodnutí v kapitole 11.**
+**CAL-S1 (datový model, bezpečné ukládání a zálohovací kompatibilita) je implementovaný a ověřený. Čeká na review; CAL-S2 se nezahájí bez schválení.**
 
-- **Výchozí stav:** `main` `a9342ab` (lokálně i na `origin` ověřeno `git ls-remote` 9. 12. 2026). Pracovní větev `feature/calendar-split-workspace` založená z něj. Existující stashe (`stash@{0}`, `stash@{1}` z větve `feature/xml-feed-explorer-ui`) zůstaly beze změny.
-- **Dokončeno:** audit skutečného kódu datové vrstvy, zálohování, obnovy, konzumentů v Shellu a UI Calendaru; návrh časového modelu, migrace, UI architektury, testovací strategie a zpřesněný plán CAL-S1 až CAL-S4. Aktualizace stavu RH-077 v [ROADMAP](ROADMAP.md).
+- **Výchozí stav:** `feature/calendar-split-workspace` na `2d1ef5d` (CAL-S0), Calendar 0.4.0. Stashe `stash@{0}` a `stash@{1}` (větev `feature/xml-feed-explorer-ui`) zůstaly beze změny.
+- **Dokončeno:** výchozí měření (12.1), model `TimeSlot` a `Detail` (12.2), striktní schémata 1 a 2 s trvalým schématem 2 (12.3), převod přes `WriteMigration` s ochrannou kopií (12.4), přechodová ochrana stávajícího editoru (12.5), `CalendarQueries.Agenda` a řazení (12.6), `TimeText` (12.7), payload 2 a obnova (12.8), preference `workspace.json` a cíl `kalendar.workspace` (12.9), dokumentace DATA_STORAGE, RECOVERY_OPERATIONS, SETTINGS_PROFILES_BACKUP a ROADMAP.
 - **Rozpracováno:** nic.
-- **Zbývá:** nezávislé review tohoto návrhu, rozhodnutí O1–O12 (kapitola 11), poté CAL-S1 až CAL-S4.
-- **Změny v repozitáři:** jen dokumentace (`docs/CALENDAR_RH077.md`, `docs/ROADMAP.md`). Produktový kód, verze komponent ani datové formáty se nemění.
-- **Testy:** žádné se nespouštěly. Blok mění jen dokumentaci, žádná cesta kódu se nemění (AGENTS.md, Rozsah testování). Výkonové a testovací údaje v auditu jsou **převzaté** z [KALENDAR.md](KALENDAR.md) (2. 12. 2026) a [SETTINGS_PROFILES_BACKUP.md](SETTINGS_PROFILES_BACKUP.md) (integrace SPB-07C), nikoli nově naměřené.
-- **Neověřeno:** aktuální výsledek testovacích sad Calendaru na `main` `a9342ab`. Poslední evidovaný běh (SPB-07C) měl 3 selhání UI sady a hledání 1 123 ms nad limitem 1 000 ms. Doporučeno změřit výchozí stav na začátku CAL-S1.
-- **Sestavení:** neprovádělo se, `artifacts/current` se neměnil. Na jiném počítači není kvůli CAL-S0 potřeba nové sestavení.
-- **Souhlas:** commit a push CAL-S0 do `feature/calendar-split-workspace` (ne do `main`). Bez merge do `main`.
-- **Doporučený další krok:** nezávislé review kapitol 4–8 a rozhodnutí O1–O12. Po schválení CAL-S1 začne změřením výchozího stavu testů na `a9342ab`.
+- **Zbývá:** review CAL-S1, poté CAL-S2 (rozdělená plocha, dělič, napojení preferencí), CAL-S3 (editor časů, čas na domovské kartě), CAL-S4 (kvalifikace a vydání).
+- **Testy (nově naměřené 9. 12. 2026):** data 67/67 (44 původních + 23 nových), obnova 24/24 (11 + 13), UI 48/48 (40 + 2 nové + 6 kroků snímků), `RadimHub.Tests` `--settings-rozcestnik` 14/14, `--settings-integration` 13/13, `--settings-shell` 7/7, `--radimnexus --only "overview|Calendar|Home"` 12/12, `RadimHub.Backup.Tests` 14/14. Podrobnosti a zdůvodnění rozsahu v 12.10.
+- **Známé chyby:** žádné. Omezení a neověřené oblasti v 12.10 a 12.11.
+- **Verze:** beze změny (Calendar 0.4.0, Shell beze změny čísla). Změna je nevydaná; vydání se navrhne v CAL-S4.
+- **Sestavení:** Release win-x64 (framework-dependent) v `artifacts/current` z pracovní kopie CAL-S1, identita v 12.12. Na jiném počítači je pro ruční zkoušku potřeba nové sestavení (`artifacts/` se nepřenáší).
+- **Souhlas:** commity a push po ověřených blocích CAL-S1 až CAL-S4 do `feature/calendar-split-workspace` (O12). Bez merge do `main` a bez vydání.
+- **Doporučený další krok:** review kapitoly 12 a rozhodnutí o GO pro CAL-S2.
 
 ## 1. Schválené produktové zadání
 
@@ -34,6 +34,29 @@ Závazným výchozím bodem je sekce [RH-077 v ROADMAP](ROADMAP.md#rh-077--calen
 7. Výkon a testovací strategie: akceptační kritéria (5 000 poznámek, mnoho událostí v jednom dni, překryvy, krátké a hraniční intervaly, přepínání dní a týdnů, přelom roku, ukládání a obnova, minimální a široké okno, oba motivy, DPI 100–200 %).
 8. Mimo rozsah: opakování, připomínky, externí synchronizace, pozvánky, drag and drop bloků, vícedenní časované události, projektový plánovač, Backup V2, ADX.
 9. Výstup tento dokument, stav RH-077 v ROADMAP, commit a push do pracovní větve. Neměnit produktový kód, verze ani datové formáty, nesloučit do `main`. Výsledky předložit k nezávislému review.
+
+**Zadání bloku CAL-S1 (9. 12. 2026, schválené).** Audit CAL-S0 přijat s připomínkami CAL-R01 až CAL-R06. Schválená rozhodnutí O1–O12 jsou v kapitole 11. Rozsah CAL-S1: jen datová vrstva, kompatibilita, preference a nezbytná ochrana stávajícího editoru; žádný nový editor ani časová osa.
+
+1. Příprava: ověřit stav repozitáře, zachovat stash a cizí změny, prostudovat dokumentaci, zapsat schválená rozhodnutí a připomínky do tohoto dokumentu a překonaná doporučení výslovně označit.
+2. Výchozí měření dat, obnovy, UI a výkonu před změnou produktu (s ohledem na kvalifikaci IC-F 44/44, 11/11, 40/40), bez změkčení akceptačních kritérií.
+3. Model: `CalendarNote` s volitelným `TimeSlot` (začátek, délka, odvozený konec) a `Detail`, bez samostatné kolekce. Začátek 0–1439, délka ≥ 1, konec ≤ 1440, časovaná událost jen jednodenní, vícedenní poznámky bez času dál podporované, detail ≤ 2 000 znaků. Validace bez přetečení, žádné vymyšlené časy, nominální místní čas.
+4. `TimeText`: čistý parser a formátovač podle 4.3 včetně hranic 00:00, 24:00, nejednoznačného 00:00–00:00 a přepočtů bez tichého zaokrouhlení či zkrácení.
+5. CAL-R01 až CAL-R03 a CAL-R05 (níže), `CalendarQueries.Agenda`, preference `workspace.json` s vlastním cílem obnovy.
+6. Testy podle AGENTS.md na smyšlených izolovaných datech, vizuální kontrola při změně viditelného UI nebo chybových zpráv.
+7. Dokumentace, sestavení Release do `artifacts/current`, commit a push do pracovní větve. Beze změny verzí, bez merge do `main`, CAL-S2 až po review.
+
+**Připomínky review CAL-S0.**
+
+| ID | Závažnost | Připomínka | Řešení v CAL-S1 |
+| --- | --- | --- | --- |
+| CAL-R01 | – | Striktní čtečka schémat 1 a 2; schéma je součástí autoritativního stavu ve všech operacích (přidání, úprava, smazání, undo, Merge, Replace) a po přechodu zůstává trvale 2. Obnova staré zálohy ho nesníží, otevření souboru nic nepřevádí ani nezapisuje. | 12.3 |
+| CAL-R02 | – | Převod existujícího souboru přes `DocumentFile.WriteMigration` s ověřenou kopií právě převáděného obsahu (ne „nějaké starší“ kopie), bez fiktivní kopie pro nový dokument; při obnově postačí ochranné kopie transakční obnovy. Nejistý výsledek blokuje další zápis. | 12.4 |
+| CAL-R03 | – | Payload verze 2 s `MinimumPayloadVersion` 1 a upgradem; payload 1 podle původního kontraktu; `CalendarRestoreTarget.Plan` podle `input.PayloadVersion` stejnou cestou jako adaptér; čas a detail v `SameContent`, `UseIncoming`, kopii, `Describe` a konfliktech; starší adaptér označí payload 2 jako nepodporovaný bez blokování ostatních komponent. | 12.8 |
+| CAL-R04 | střední | **Bezpečnost časových intervalů.** Validace délky musí bezpečně odmítat také extrémní celočíselné hodnoty bez rizika přetečení při výpočtu konce. Zadání 00:00–00:00 odmítnout jako nejednoznačné; celý den lze explicitně zadat jako 00:00–24:00. | 12.2, 12.7 |
+| CAL-R05 | – | Stávající editor nesmí zahodit skrytý čas ani detail; nebezpečnou operaci odmítne se srozumitelným vysvětlením. Doložit testy včetně záznamu z obnovené zálohy. | 12.5 |
+| CAL-R06 | nízká | **Výchozí testovací stav.** Audit zmiňuje starší selhání testů Calendaru. Novější kvalifikace IC-F doložila data 44/44, obnovu 11/11 a UI 40/40. Přesto provést nové výchozí měření před změnou datové vrstvy. | 12.1 |
+
+CAL-R04 a CAL-R06 byly obsahově zahrnuté v zadání CAL-S1; uživatel 9. 12. 2026 požádal o jejich výslovné označení. Rozsah implementace se jimi nemění.
 
 ## 2. Audit současného stavu
 
@@ -204,6 +227,8 @@ TimeSlot(int StartMinute, int DurationMinutes)   // EndMinute = StartMinute + Du
 
 ### 5.1 Verze schématu odvozená z obsahu (doporučeno, O2)
 
+> **Překonáno rozhodnutím O2 a CAL-R01.** Schválené je **trvalé schéma 2** po prvním úspěšném přechodu, ne schéma odvozené z obsahu. Odstavce níže o návratu na schéma 1 po smazání poslední události neplatí. Platí bajtová shoda schématu 1 pro dokument, který nikdy nepřešel, a to, že načtení nic nepřevádí. Realizace v 12.3.
+
 - `CalendarDocument.CurrentSchema` se zvýší na 2. Čtečka přijme schéma 1 i 2.
 - **Zapisovač zapíše schéma 1, pokud žádný záznam nepoužívá nové údaje**, a to bajtově shodně s dnešním výstupem. Schéma 2 zapíše jen tehdy, když existuje aspoň jedna časovaná událost (případně detail, O4).
 - Důsledek: kdo nové sestavení nainstaluje, ale časované události nepoužije, má soubor plně čitelný starším sestavením. To je důležité při postupné aktualizaci více počítačů. Po smazání poslední časované události se soubor vrátí na schéma 1.
@@ -222,12 +247,16 @@ Formát schématu 2 (navíc oproti schématu 1):
 
 ### 5.2 Ochranná kopie a publikace (O3)
 
+> **Částečně překonáno rozhodnutím O3 a CAL-R02.** Kopie vzniká při každém převodu existujícího souboru schématu 1 a obsahuje právě převáděný obsah; existence jiné, starší kopie převod nezkracuje. Díky trvalému schématu 2 nastane převod jednoho souboru nejvýše jednou, takže se kopie nehromadí. Realizace v 12.4.
+
 - Při **prvním** přechodu souboru ze schématu 1 na 2 se místo `DocumentFile.Write` použije existující `DocumentFile.WriteMigration` do `Modules\Kalendar\migration\` (stejná konvence jako Prism). Ten zapíše a ověří přesnou kopii originálu a teprve potom publikuje kandidáta pod kontrolou revize. Kopie obsahuje soukromá data a patří mezi provozní artefakty podle [RECOVERY_OPERATIONS.md](RECOVERY_OPERATIONS.md).
 - Další přechody 1 → 2 (po smazání poslední události a vytvoření nové) kopii nevytvářejí, pokud ve složce už je; kopie se tak nehromadí. Retence kopií zůstává evidovaným dluhem RH-050.
 - **Validace před publikací:** kandidát se serializuje, znovu načte přes `FromJson` a porovná s dokumentem v paměti. Teprve pak se publikuje. Po publikaci se přečte zpět a porovná s kandidátem (vzor Prismu IC-B).
 - **Selhání:** chyba před publikací nechá původní soubor beze změny, `CalendarBook` ponechá předchozí dokument v paměti a editor text (dnešní chování). Externí změna během přechodu se nepřepíše a zablokuje zápis jako dnes. Chyba kontroly po zápisu zablokuje zápis s odkazem na kopii a nic automaticky neobnovuje.
 
 ### 5.3 Ochrana před starší aplikací a návrat
+
+> **Postup návratu (1) překonán trvalým schématem 2.** Smazání časovaných událostí soubor na schéma 1 nevrátí. Platný postup bezpečného návratu je v 12.11.
 
 | Situace se starším sestavením (Calendar ≤ 0.4.0) | Chování (ověřeno v kódu) |
 | --- | --- |
@@ -247,9 +276,9 @@ Formát schématu 2 (navíc oproti schématu 1):
 - **Cíl obnovy** musí číst `input.PayloadVersion` a použít stejný upgrade jako adaptér. Dnes `CalendarRestoreTarget.Plan` deserializuje payload bez ohledu na verzi ([CalendarTransfer.cs:171](../src/Modules/Kalendar/Data/CalendarTransfer.cs#L171)).
 - **Merge:** `SameContent` ([:149](../src/Modules/Kalendar/Data/CalendarTransfer.cs#L149)) a větev `UseIncoming` ([:107](../src/Modules/Kalendar/Data/CalendarTransfer.cs#L107)) porovnávají a přebírají jen text, data a druh. Musí zahrnout `Time` (a `Detail`), jinak by se rozdílný čas tiše vyhodnotil jako shoda nebo by se při převzetí ztratil. Popis změny v náhledu (`Describe`) doplní čas.
 - **Starší záloha (payload 1)** do dokumentu s událostmi: Replace nahradí dokument (události zmizí, náhled je uvádí jako odebrané nebo změněné). Merge vyhodnotí místní časovanou poznámku a zálohovanou bez času se stejným ID jako konflikt; nic se neztratí bez volby uživatele.
-- **Selektivní obnova** a výběr komponent se nemění. Kandidát obnovy se zapíše přes `ToJson`, tedy podle pravidla 5.1 (schéma 1 bez událostí).
+- **Selektivní obnova** a výběr komponent se nemění. Kandidát obnovy se zapíše přes `ToJson`. *(Překonáno: schéma kandidáta je vyšší z místního a zálohovaného, viz 12.8.)*
 - **Automatické zálohy** nového sestavení obsahují payload 2. Ochranné kopie obnovy (`VerifiedRecoveryCopy`) jsou bajtové a schéma nijak neovlivňuje.
-- **Preference rozložení** (O6): samostatný `Modules\Kalendar\workspace.json` (vlastní schéma 1, `firstPercent`, případně režim úzkého okna), oddělený od `calendar.json`, aby změna poměru panelů nikdy nezvedla schéma dat. Do payloadu 2 se přidá volitelný objekt `workspace` a druhý cíl obnovy `kalendar.workspace` (stejný vzor jako dva cíle Shellu). Replace převezme hodnotu zálohy, Merge ponechá místní hodnotu, chybějící údaj nic nemění. Poškozený `workspace.json` se ignoruje (výchozí hodnoty), v té relaci se nepřepíše a data neblokuje.
+- **Preference rozložení** (O6; *realizace se liší v názvech: objekt `layout` se stavem a `weekPercent`, viz 12.9*): samostatný `Modules\Kalendar\workspace.json` (vlastní schéma 1, `firstPercent`, případně režim úzkého okna), oddělený od `calendar.json`, aby změna poměru panelů nikdy nezvedla schéma dat. Do payloadu 2 se přidá volitelný objekt `workspace` a druhý cíl obnovy `kalendar.workspace` (stejný vzor jako dva cíle Shellu). Replace převezme hodnotu zálohy, Merge ponechá místní hodnotu, chybějící údaj nic nemění. Poškozený `workspace.json` se ignoruje (výchozí hodnoty), v té relaci se nepřepíše a data neblokuje.
 - Backup V2 není potřeba. Velikost payloadu roste řádově o desítky bajtů na událost.
 
 ## 6. UI architektura a pracovní postupy
@@ -359,14 +388,14 @@ Rozsah podle [AGENTS.md](../AGENTS.md): cílené testy podle změněných cest; 
 
 ### 8.2 Rozsah testů podle bloků
 
-- **CAL-S1:** nové datové testy (model, parser, schéma 1/2, přechod, `Agenda`, `TimeText`); datová sada Calendaru celá (mění se `CalendarNote`, `CalendarDocument`, `CalendarTransfer`); `--restore` celá; `RadimHub.Tests` cíleně scénáře záloh s Kalendářem (18–22) a domovská karta; `RadimHub.Restore.Tests` jen sestavit (Restore se nemění). Sestavit všechny konzumenty (Shell). UI se nemění, vizuální kontrola odpadá.
+- **CAL-S1:** nové datové testy (model, parser, schéma 1/2, přechod, `Agenda`, `TimeText`); datová sada Calendaru celá (mění se `CalendarNote`, `CalendarDocument`, `CalendarTransfer`); `--restore` celá; `RadimHub.Tests` cíleně scénáře záloh s Kalendářem (18–22) a domovská karta; `RadimHub.Restore.Tests` jen sestavit (Restore se nemění). Sestavit všechny konzumenty (Shell). *(Upřesněno při realizaci: změnila se cesta ukládání stávajícího editoru a jedna chybová zpráva, proto běžela celá `--ui` a vizuální kontrola, viz 12.10.)*
 - **CAL-S2:** testy `TimelineLayout` v datové sadě, nové UI testy rozložení a výběru, celá `--ui` (mění se rozložení pracovní plochy), vizuální kontrola obou motivů, malého i širokého okna a DPI. Pokud se přidá dělič do Controls: sestavení všech konzumentů a cílený test nové třídy, UI ostatních modulů ne (aditivní změna).
 - **CAL-S3:** UI testy editoru, vytvoření z osy, úprav z obou panelů, hledání, přehledu a kopírování; celá `--ui` a `--restore`; při změně Shellu (O10) cílené testy domovské obrazovky a test verzí.
 - **CAL-S4:** výkonové scénáře 8.1, test kompatibility se starším sestavením, kompletní regresní sada RadimHubu před vydáním, snímky do `artifacts/`.
 
 ## 9. Zpřesněný plán CAL-S1 až CAL-S4
 
-Každý blok končí ověřením, commitem a pushem do `feature/calendar-split-workspace` (po udělení souhlasu pro daný blok) a aktualizací Stavu předání. Po každém bloku zůstává aplikace funkční: CAL-S1 nemá UI pro časy, takže soubory zůstávají ve schématu 1.
+Každý blok končí ověřením, commitem a pushem do `feature/calendar-split-workspace` (po udělení souhlasu pro daný blok) a aktualizací Stavu předání. Po každém bloku zůstává aplikace funkční: CAL-S1 nemá UI pro časy, takže soubory zůstávají ve schématu 1, dokud schéma 2 nepřinese obnova zálohy z novějšího sestavení.
 
 | Blok | Rozsah | Výstup |
 | --- | --- | --- |
@@ -387,21 +416,138 @@ Každý blok končí ověřením, commitem a pushem do `feature/calendar-split-w
 
 Upřesnění oblastí ROADMAP: časový datový model 5 (nižší díky čisté architektuře), migrace 5 (bez transformace existujících dat), integrace záloh 5, interaktivní osa 7, překryvy 6 (oddělený testovatelný engine), rozdělení plochy 4 (adaptivní režim), editor 5, navigace a hledání 4, testování 6.
 
-## 11. Otevřená rozhodnutí
+## 11. Rozhodnutí (schválená 9. 12. 2026)
 
-Rozhodnutí k review a schválení před CAL-S1. U každého je doporučení.
+Všechna rozhodnutí schválil uživatel se zadáním CAL-S1. Sloupec „Doporučení CAL-S0“ zůstává pro dohledatelnost.
 
-| ID | Otázka | Doporučení |
+| ID | Otázka | Doporučení CAL-S0 | Schváleno |
+| --- | --- | --- | --- |
+| O1 | Reprezentace času | Začátek + délka v minutách, konec odvozený (4.1, varianta B). | Ano, beze změny. |
+| O2 | Verze `calendar.json` | Schéma podle obsahu: 1 bez časovaných záznamů (bajtově shodné), 2 s nimi. Alternativa: trvalé schéma 2 po prvním přechodu. | **Změněno:** schéma 1, dokud se nepoužijí nové vlastnosti; po prvním úspěšném přechodu trvale schéma 2 (CAL-R01). |
+| O3 | Ochranná kopie | Jen při prvním přechodu 1 → 2 (`migration\`); bez automatického mazání. | **Upřesněno:** ověřená kopie právě převáděného obsahu při každém převodu; starší kopie nestačí (CAL-R02). |
+| O4 | Volitelný detail | Zahrnout do schématu 2 pro všechny záznamy (víceřádkový, ≤ 2 000 znaků, v hledání a tooltipu, ne v kopii týdne). | Ano: časované i bez času, v hledání a detailu, ne v kopii týdne. |
+| O5 | Výchozí délka | 60 min; rychlé volby 15/30/60/90 min. | Ano. |
+| O6 | Preference rozložení | `workspace.json` mimo `calendar.json`, součást payloadu 2 a druhý cíl obnovy. | Ano, včetně zálohy. |
+| O7 | Komponenta děliče | Aditivní `RatioSplitContainer` v `RadimHub.Controls`. | Ano, v CAL-S2, bez migrace Prismu a Synapse. |
+| O8 | Levý panel v rozděleném režimu | Nejvýše 5 položek ve všední den, „+N dalších“. | Ano. |
+| O9 | Umístění editoru | Rychlý zápis bez času vlevo, časované vpravo, koncept lze přesunout. | Ano. |
+| O10 | Čas na domovské kartě | Zobrazit čas v CAL-S3. | Ano, v CAL-S3. |
+| O11 | Úzké okno | Přepínač Týden/Den, sidebar i vybraný den zůstávají. | Ano. |
+| O12 | Commity a push | Po blocích do pracovní větve, ne do `main`. | Ano pro CAL-S1 až CAL-S4 po ověřených blocích; merge do `main` ani vydání schválené nejsou. |
+
+## 12. Realizace CAL-S1
+
+### 12.1 Výchozí měření (CAL-R06)
+
+Změřeno 9. 12. 2026 na `2d1ef5d` před změnou produktového kódu, sestavení Debug v `artifacts/cal-s1/build`:
+
+| Sada | Výsledek | Poznámka |
 | --- | --- | --- |
-| O1 | Reprezentace času | Začátek + délka v minutách, konec odvozený (4.1, varianta B). |
-| O2 | Verze `calendar.json` | Schéma podle obsahu: 1 bez časovaných záznamů (bajtově shodné), 2 s nimi. Alternativa: trvalé schéma 2 po prvním přechodu. |
-| O3 | Ochranná kopie | Jen při prvním přechodu 1 → 2 (`migration\`); bez automatického mazání. |
-| O4 | Volitelný detail (ROADMAP „detail/poznámka“) | Zahrnout do schématu 2 pro všechny záznamy (víceřádkový, nejvýše 2 000 znaků, v hledání a tooltipu, ne v kopii týdne), aby nebyla potřeba druhá změna schématu. Alternativa: odložit. |
-| O5 | Výchozí délka při zadání jen začátku | 60 min; rychlé volby 15/30/60/90 min. |
-| O6 | Preference rozložení | `workspace.json` mimo `calendar.json`, součást payloadu 2 a druhý cíl obnovy. Alternativa: preference mimo zálohu (nižší náročnost). |
-| O7 | Komponenta děliče | Aditivní `RatioSplitContainer` v `RadimHub.Controls` (MINOR Controls). Alternativa: lokálně v Calendaru. |
-| O8 | Levý panel v rozděleném režimu | Kompaktní souhrn: nejvýše 5 položek ve všední den, „+N dalších“ vybere den. |
-| O9 | Umístění editoru | Rychlý zápis bez času inline vlevo, časované události v pravém panelu, „Přidat čas“ přesune koncept. |
-| O10 | Čas na domovské kartě | Zobrazit „09:00“ u dnešních událostí v CAL-S3 (malá změna Shellu, posouzení verze Shellu). Alternativa: jen chronologické pořadí bez změny Shellu. |
-| O11 | Úzké okno | Přepínač Týden/Den v záhlaví, sidebar zůstává. |
-| O12 | Souhlas s commity a pushem pro CAL-S1 až CAL-S4 | Udělit pro pracovní větev `feature/calendar-split-workspace` po blocích, ne pro `main`. |
+| Data (výchozí) | 44/44 | shoda s IC-F |
+| Obnova (`--restore`) | 11/11 | shoda s IC-F |
+| UI (`--ui`) | 40/40 | shoda s IC-F, bez nestability |
+| Výkon 5 000 poznámek | otevření 530 ms, týden medián 125 ms / max 173 ms, měsíc 155 ms, hledání 436 ms, uložení 549 ms | v limitech; starší hodnota hledání 1 123 ms z SPB-07C se nepotvrdila |
+
+Selhání evidovaná v auditu (SPB-07C) se nereprodukovala. Výchozí stav je čistý, regrese níže tedy nelze zaměnit se starší nestabilitou.
+
+### 12.2 Model (O1, O4, CAL-R04)
+
+- `TimeSlot(StartMinute, DurationMinutes)`, `EndMinute` odvozený. Jediná autoritativní hodnota je začátek a délka.
+- Invarianty: začátek 0–1439, délka ≥ 1, `duration > 1440 − start` je chyba. **Kontrola bez sčítání**: nejdřív se ověří obě hodnoty, konec se počítá až z platných, takže `int.MaxValue` ani záporné hodnoty nepřetečou. Při čtení se `durationMinutes` čte jako `long` a rozsah se ověří před převodem.
+- `CalendarNote` má volitelné `Time` a `Detail`; žádná samostatná kolekce. `NoteDraft` je úplný obsah záznamu bez identity a pořadí.
+- Časovaný záznam musí mít `From == To` (vysvětlující zpráva, vícedenní časované události jsou mimo rozsah). Vícedenní poznámky bez času beze změny (nejvýše 366 dní).
+- `Detail`: víceřádkový, nejvýše 2 000 znaků. Čištění sjednotí CR, CRLF, U+2028 a U+2029 na LF, ostatní řídicí znaky nahradí mezerou a ořízne okraje; prázdný detail je „žádný“. Ve schématu 2 se odmítne prázdný, neoříznutý, delší detail nebo řídicí znak kromě LF.
+- Čas je nominální místní čas bez převodu do UTC; změna časového pásma ani letní čas záznam neposouvají (4.4).
+
+### 12.3 Schémata 1 a 2 (O2, CAL-R01)
+
+- Čtečka přijme schéma 1 a 2, jiné hlásí jako neznámé (`UnknownSchemaException`, zápis zablokovaný, soubor nedotčený).
+- **Schéma 1** je striktně původních šest vlastností poznámky. Dokument, který nikdy nepřešel, se zapisuje **bajtově shodně** s Calendarem 0.4.0 (test proti doslovné kopii zapisovače z `a9342ab`).
+- **Schéma 2** navíc připouští `start` (`HH:mm`, ASCII číslice) a `durationMinutes` (obě, nebo žádná) a `detail`. Duplicitní, neznámé a nesprávně typované vlastnosti jsou chybou.
+- **Trvalost.** `CalendarDocument.Schema` je součástí autoritativního stavu. `Create` volí vyšší ze zadaného schématu a schématu potřebného pro obsah; `With`, `Replace` a `Without` schéma přenášejí. Proto zůstává 2 po smazání, undo, úpravě bez času i po odstranění poslední nové vlastnosti. Obnova volí vyšší z místního a zálohovaného schématu (12.8).
+- Otevření souboru ani čtení konzumenty (`CalendarTransfer.Read`) nic nepřevádí ani nezapisuje.
+- Kořen dokumentu: `schemaVersion`, `nextSequence`, `notes`. Příklad poznámky schématu 2: `{"id":"…","sequence":12,"text":"Porada","from":"2026-12-14","to":"2026-12-14","kind":"jine","start":"09:00","durationMinutes":90,"detail":"Agenda\nZápis"}`.
+
+### 12.4 Převod 1 → 2 a ochranná kopie (O3, CAL-R02)
+
+- Převod nastane jen tehdy, když existující soubor na disku má schéma 1 a ukládaný dokument schéma 2. Nový dokument bez souboru dostane rovnou schéma 2 bez kopie (není co chránit). Existující prázdný soubor schématu 1 je existující dokument a kopii má.
+- Postup: kandidát se serializuje, znovu načte a porovná s dokumentem v paměti; `LocalStoragePath.Require` ověří soubor i složku `migration\`; `DocumentFile.WriteMigration(revize, kandidát, Modules\Kalendar\migration)` zapíše a ověří přesnou kopii původních bajtů (`calendar.json.<guid>.pre-migration`) a teprve potom publikuje kandidáta pod zámkem s kontrolou revize; po publikaci se soubor přečte zpět a porovná. Cesta ke kopii je v `CalendarStore.LastMigrationCopy`.
+- Kopie se vytváří pro každý převáděný soubor; jiná kopie ve složce převod nezkracuje. Díky trvalému schématu nastane převod souboru nejvýše jednou.
+- **Selhání:**
+  - chyba před publikací (kopie, zámek, zápis) a odepřený zápis: původní soubor beze změny, dokument v paměti beze změny, zápis lze opakovat;
+  - externí změna před publikací: `DocumentChangedException`, zápis zablokovaný, cizí bajty nepřepsané;
+  - chyba nebo nejasný stav po publikaci: zápis zablokovaný se zprávou, která uvádí cestu ke kopii, a dokument v paměti se nevydává za uložený;
+  - IO chyba během převodu, po které soubor už neodpovídá původní revizi, se považuje za nejistou a blokuje zápis. U běžného uložení zůstává chování 0.4.0 (přechodná chyba).
+- Při obnově zálohy, která přinese schéma 2 do souboru schématu 1, chrání originál ověřená kopie transakční obnovy (`Recovery\completed-*`, ponechaná po potvrzení). Druhá kopie v `migration\` nevzniká.
+- Retence kopií v `migration\` je stejná jako u Prismu: automaticky se nemažou (provozní dluh RH-050, [RECOVERY_OPERATIONS.md](RECOVERY_OPERATIONS.md)).
+
+### 12.5 Přechodná kompatibilita stávajícího editoru (CAL-R05)
+
+- Stávající editor nemá pole pro čas ani detail. Jeho úprava (`CalendarBook.Update(id, text, od, do, druh)`) zachová `Time` i `Detail` záznamu.
+- Přesun časovaného záznamu na jiný den zachová čas. Rozsah „do“ u časovaného záznamu se odmítne se zprávou: „Tato poznámka má čas, a proto může trvat jen jeden den. Pole „do“ nechte prázdné; čas a datum událostí půjde upravit v novém editoru událostí.“ Rozepsaný text zůstane v editoru a soubor se nezmění.
+- Poznámka bez času s detailem může měnit rozsah; detail zůstává.
+- Ověřeno datovými testy i UI testy nad záznamem obnoveným ze zálohy. Vizuální kontrola chybové zprávy v obou motivech (12.10) odhalila nafouknutý pruh hlášení u dvouřádkové zprávy; šířka zalamování se teď počítá z pracovní plochy, ne ze skrytého pruhu (`KalendarWorkspace.FitMessage`).
+
+### 12.6 Dotazy a konzumenti
+
+- `CalendarQueries.Agenda(dokument, den)` a `Order(…)` jsou společné řazení dne: nejdřív záznamy bez času podle pořadí zápisu, pak časované podle začátku, konce a pořadí. Používá je týden v UI i kopie týdne.
+- `Upcoming` řadí podle prvního dne v okně a pak časem, `Search` podle data a pak časem; `Search` prohledává i detail. Bez časovaných záznamů jsou výsledky shodné s 0.4.0 (test na 300 náhodných poznámkách).
+- Domovská obrazovka Shellu (`HomeDashboard`) používá `CalendarQueries.Upcoming` a čte schéma 2 bez UI Calendaru; čas na kartě se zobrazí až v CAL-S3 (O10).
+
+### 12.7 `TimeText` (CAL-R04)
+
+- Čas: `H`, `HH`, `H:mm`, `HH:mm`, `H.mm`, `Hmm`, `HHmm`; začátek 00:00–23:59, konec navíc 24:00. Hodnota 24 jen jako konec.
+- Délka: `90`, `90 min`, `1:30`, `1 h`, `1,5 h` nebo `1.5 h`; jen celé minuty 1–1 440, nejvýše 4 číslice (bez přetečení). `1,01 h` se odmítne, nezaokrouhlí.
+- Interval: 00:00–24:00 a 23:59–24:00 jsou platné. **00:00–00:00 se odmítne jako nejednoznačné**; 00:00 jako konec s nenulovým začátkem znamená konec dne a zobrazí se jako 24:00. Konec před začátkem nebo stejný jako začátek, přechod přes půlnoc a mimo rozsah jsou chyby.
+- Přepočty: změna začátku zachová délku (při přesahu 24:00 chyba, ne zkrácení), změna konce přepočte délku, změna délky přepočte konec. Výchozí délka 60 min, rychlé volby 15/30/60/90 (O5).
+- `ClockChangeOn(pásmo, den)` najde den změny času (pro Prahu 29. 3. 2026 02:00 → 03:00, 25. 10. 2026 03:00 → 02:00) pro informaci v CAL-S2. Záznam v neexistující hodině se ukládá beze změny.
+
+### 12.8 Zálohy: payload 2 (CAL-R03)
+
+- Adaptér `Kalendar` zapisuje payload verze 2 (`MinimumPayloadVersion` 1, upgrade 1 → 2). Payload 2: `schemaVersion` dokumentu, `nextSequence`, `notes` (navíc volitelné `start`, `durationMinutes`, `detail`) a volitelný `layout` (12.9).
+- Payload 1 se nejdřív striktně čte původním kontraktem `CalendarPortable`; nové vlastnosti v něm (`start`, `detail`, `schemaVersion`, `layout`) celý soubor zálohy odmítnou stejně jako dřív jakákoli neznámá vlastnost.
+- `CalendarTransfer.Decode(verze, payload)` je jediná cesta pro validaci adaptéru i plán obnovy; `CalendarRestoreTarget.Plan` předává `input.PayloadVersion`.
+- Plán obnovy: schéma kandidáta je vyšší z místního a zálohovaného (žádný downgrade, ani při Replace staré zálohy). `SameContent` porovnává celý obsah včetně času a detailu; rozdíl je konflikt identity. Payload 1 proti místní časované poznámce se stejným ID je konflikt. `UseIncoming` i kopie přenesou čas a detail; přečíslování je zachová. `Describe` v náhledu uvádí čas (`09:00–10:30`) a začátek detailu.
+- **Starší sestavení** (adaptér Calendaru s payloadem 1) označí payload 2 jako `UnsupportedPayloadVersion` a ostatní komponenty téže zálohy obnoví (test se simulovaným adaptérem 0.4.0). Globální formát zálohy se nemění, Backup V2 není potřeba.
+- Každá nová záloha je payload 2 i bez časů. Zálohu z nového sestavení tedy Calendar ve starším sestavení neobnoví; ostatní komponenty ano.
+
+### 12.9 Preference rozložení `workspace.json` (O6)
+
+- `Modules\Kalendar\workspace.json`, vlastní schéma 1: `{"schemaVersion":1,"weekPercent":35}`. Povolený rozsah 20–80 %, výchozí 35 (35:65). Striktní čtení.
+- `CalendarLayoutStore`: chybějící soubor je výchozí stav a nezakládá se. Poškozený nebo neznámý soubor dá výchozí hodnotu, zablokuje jen zápis preferencí a **nikdy se automaticky nepřepíše**; poznámky to neblokuje. Zápis přes sdílenou bránu obnovy s kontrolou revize; externí změna zápis zablokuje.
+- V payloadu 2 je `layout` se stavem `saved` (s `weekPercent`), `default` (soubor neexistoval) nebo `unreadable` (soubor byl nečitelný, hodnota chybí). Nečitelné preference zálohu poznámek nezastaví, ale nevydávají se za zálohované: stav `unreadable` je v payloadu a náhled obnovy ho vysvětlí.
+- Samostatný cíl obnovy `kalendar.workspace` (registrace přes `CalendarTransfer.RestoreTargets` v `HubComponents`): Replace převezme platnou hodnotu ze zálohy, Merge ponechá místní, chybějící hodnota (payload 1, `default`, `unreadable`) nic nemění. Nečitelný místní soubor se nepřepíše (bajty i čas změny zůstanou) a obnova poznámek proběhne. Beze změny se soubor nezapisuje ani nevytváří. Transakční obnova, kopie a návrat platí pro oba cíle; selhání zápisu preferencí vrátí i `calendar.json`.
+- Napojení na dělič a UI přijde v CAL-S2.
+
+### 12.10 Testy CAL-S1
+
+Nově naměřené 9. 12. 2026 po změnách (Debug, `artifacts/cal-s1/build`, logy v `artifacts/cal-s1/after`):
+
+| Sada | Výsledek | Nové testy |
+| --- | --- | --- |
+| Data Calendaru | 67/67 | 23: bajtová shoda schématu 1, otevření bez převodu, round-trip a trvalost schématu 2, kopie převodu včetně cizí starší kopie, bez kopie pro nový soubor, selhání před zápisem, při publikaci a po zápisu, externí změna, 27 variant poškozeného schématu 2, intervaly a extrémní hodnoty, jednodenní časované a vícedenní poznámky, detail a hledání, stávající editor, undo, řazení, `TimeText`, změny času, konzumenti, preference (výchozí, poškozené, externí změna) |
+| Obnova (`--restore`) | 24/24 | 13: payload 2 round-trip, striktní payload 1 a 2, starší adaptér a selektivní obnova, bez downgrade, kopie obnovy při převodu, konflikty a volby s časem a detailem, přečíslování, preference (Replace, Merge, chybějící, nečitelné místní i v záloze), návrat při selhání zápisu preferencí, přerušení ve třech bodech a zrušení |
+| UI (`--ui --screenshots`) | 48/48 | 2 testy stávajícího editoru nad obnovenou zálohou a snímky; výkon 5 000 poznámek: otevření 455 ms, týden medián 107 / max 141 ms, měsíc 156 ms, hledání 388 ms, uložení 510 ms (bez zhoršení proti 12.1) |
+| `RadimHub.Tests --settings-rozcestnik` | 14/14 | integrovaná obnova všech komponent; počet cílů obnovy upraven z 9 na 10 (nový `kalendar.workspace`) |
+| `RadimHub.Tests --settings-integration` | 13/13 | – |
+| `RadimHub.Tests --settings-shell` | 7/7 | – |
+| `RadimHub.Tests --radimnexus --only "overview\|Calendar\|Home"` | 12/12 | domovská karta a přehled nad daty Calendaru |
+| `RadimHub.Backup.Tests` | 14/14 | knihovna beze změny, kontrola |
+
+- Úprava starších testů: `UnknownSchema` používá schéma 3 (schéma 2 je teď známé), `ReadOnlyAccess` čte payload 2, `StoreCount` v `RozcestnikTransferTests` je 10.
+- Sestavené konzumenty: Shell, `RadimHub.Tests`, `RadimHub.Restore.Tests` (knihovna Restore beze změny, testy se nespouštěly), `RadimHub.Backup.Tests`.
+- Vizuální kontrola: chybová zpráva stávajícího editoru v tmavém i světlém motivu (`cal-s1-timed-range-refused-*.png`) a stávající snímky týdne, úzkého okna a vrácení. Nalezená vada pruhu hlášení opravena a znovu ověřena.
+- Neprovedeno: kompletní regresní sada RadimHubu (změna je omezená na Calendar, jeho dva konzumenty v Shellu a registraci cílů; spustí se v CAL-S4), DPI 125–200 % (UI rozložení se nemění kromě šířky zalamování hlášky), test se skutečně nainstalovaným starším sestavením (simulováno adaptérem; plánováno v CAL-S4).
+
+### 12.11 Omezení, rizika a bezpečný návrat
+
+- **Starší sestavení a soubor schématu 2:** Calendar ≤ 0.4.0 ho neotevře pro zápis (neznámé schéma, soubor nedotčený), domovská obrazovka hlásí novější verzi a **záloha ve starším sestavení skončí chybou celého běhu** (R1). V CAL-S1 schéma 2 vznikne jen obnovou zálohy z nového sestavení, která časy nebo detaily obsahuje; UI pro jejich zadání přijde v CAL-S3.
+- **Bezpečný návrat ke staršímu sestavení:** (1) Nejdřív v novém sestavení vytvořit ruční zálohu. (2) Pokud soubor ještě nepřešel na schéma 2, starší sestavení ho používá beze změny. (3) Pokud přešel, obnovit ve starším sestavení ochrannou kopii z `Modules\Kalendar\migration\calendar.json.<guid>.pre-migration` (přejmenovat na `calendar.json` při zavřené aplikaci, předtím aktuální soubor odložit); změny provedené po převodu v ní nejsou a časy ani detaily nepřenese. Při převodu obnovou je originál v `Recovery\completed-*`. (4) Bez kopie lze data převést jen ručně (odebrat `start`, `durationMinutes`, `detail` a nastavit `schemaVersion` 1); automatický nástroj pro downgrade se nedodává. Doporučení pro více počítačů zůstává: aktualizovat všechny počítače dřív, než se začnou používat časy.
+- **Nečitelné preference:** zálohovací engine nemá kanál varování. Vynechání je proto označené v payloadu a vysvětlené v náhledu obnovy, ne v dialogu exportu. Úprava enginu by byla mimo rozsah.
+- **Přechodný editor:** časovaný záznam nelze ve stávajícím editoru převést na vícedenní ani zbavit času; to řeší nový editor v CAL-S3.
+- **Retence kopií** `migration\` a `Recovery\completed-*`: bez automatického mazání (stejně jako Prism).
+- **Shell:** změnila se registrace cílů obnovy v `HubComponents`. Verze Shellu se posoudí při vydání v CAL-S4.
+
+### 12.12 Sestavení
+
+Doplněno po sestavení.

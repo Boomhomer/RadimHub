@@ -395,7 +395,7 @@ internal static class RozcestnikTransferTests
         foreach (var mode in new[] { RestoreMode.Replace, RestoreMode.Merge })
         {
             var plan = planner.Preview(backup, HubComponents.Required, mode);
-            Check(plan.Preview.Count == StoreCount && plan.CanApply, "Preview must cover all nine stores without conflicts");
+            Check(plan.Preview.Count == StoreCount && plan.CanApply, "Preview must cover all ten stores without conflicts");
         }
         string empty = Path.Combine(fixture.Root, "empty-export.json");
         new BackupEngine(registry.Backups).ExportManualAsync(empty).GetAwaiter().GetResult();
@@ -484,7 +484,8 @@ internal static class RozcestnikTransferTests
 
     // Shell settings and schedule, Rozcestník, Image Converter, both XML Feed Explorer targets and Kalendář.
     // IC-D (RH-026) added the ninth store, the graphic asset library of Prism (imageconverter.assets).
-    private const int StoreCount = 9;
+    // RH-077 CAL-S1 added the tenth, the Calendar layout preferences (kalendar.workspace, workspace.json).
+    private const int StoreCount = 10;
 
     private static IEnumerable<IComponentRestorePlanner> RestorePlanners(ComponentRegistry registry) =>
         (IEnumerable<IComponentRestorePlanner>)typeof(ComponentRegistry).GetProperty("RestorePlanners",

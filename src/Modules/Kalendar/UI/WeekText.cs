@@ -21,7 +21,7 @@ internal static class WeekText
         {
             DateOnly day = week.Monday.AddDays(i);
             string? holiday = CzechCalendar.HolidayName(day);
-            string[] items = notes.Where(n => n.Covers(day)).Select(Item).ToArray();
+            string[] items = CalendarQueries.Order(notes.Where(n => n.Covers(day))).Select(Item).ToArray();
             if (holiday == null && items.Length == 0) continue;
             text.AppendLine().Append(Days[i]).Append(' ').Append(DateText.Short(day));
             if (holiday != null) text.Append(" (").Append(holiday).Append(')');

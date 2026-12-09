@@ -3,7 +3,7 @@ using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Restore;
 
 /// <summary>SPB-07B: záloha a obnova Kalendáře na smyšlených datech v dočasných složkách.</summary>
-internal static class TransferTests
+internal static partial class TransferTests
 {
     private static readonly DateOnly Day = new(2026, 12, 2);
 
@@ -16,6 +16,7 @@ internal static class TransferTests
         run("Transfer: sequence overflow stops the plan without change", SequenceOverflow);
         run("Transfer: stale store cannot overwrite a restored calendar", StaleStore);
         run("Transfer: shared gate refuses calendar writes during restore without permanent block", GateBlocksWriter);
+        RegisterTimed(run);
     }
 
     internal static CalendarNote Note(long sequence, string text, int day = 0, int days = 1, NoteKind kind = NoteKind.Jine, Guid? id = null) =>
@@ -87,8 +88,9 @@ internal static class TransferTests
         byte[] backup = Export(temp, missing);
         Assert.True(!Directory.Exists(missing), "Export created the calendar folder");
         var empty = new BackupEngine(new BackupRegistry([CalendarTransfer.Backup(missing)])).Validate(backup).Components.Single();
-        var portable = System.Text.Json.JsonSerializer.Deserialize<CalendarPortable>(empty.Payload, CalendarTransfer.PayloadJson)!;
-        Assert.True(portable is { NextSequence: 1, Notes.Length: 0 }, "Missing calendar must export as an empty payload");
+        var portable = System.Text.Json.JsonSerializer.Deserialize<CalendarPortableV2>(empty.Payload, CalendarTransfer.PayloadJson)!;
+        Assert.True(portable is { SchemaVersion: 1, NextSequence: 1, Notes.Length: 0, Layout.State: CalendarPortableLayout.Default },
+            "Missing calendar must export as an empty payload");
 
         string other = Path.Combine(temp.Root, "other-missing");
         Assert.True(Preview(other, backup, RestoreMode.Replace).CanApply && !Directory.Exists(other), "Preview created the folder");

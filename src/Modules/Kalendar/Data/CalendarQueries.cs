@@ -9,15 +9,30 @@ public static class CalendarQueries
     public const int UpcomingDays = 14;
 
     /// <summary>
+    /// Záznamy dne v jediném společném pořadí (RH-077): nejdřív záznamy bez času podle pořadí zápisu
+    /// (dosavadní chování), pak časované události podle začátku, konce a pořadí zápisu.
+    /// </summary>
+    public static IReadOnlyList<CalendarNote> Agenda(CalendarDocument document, DateOnly day) =>
+        Order(document.On(day)).ToArray();
+
+    /// <summary>Pořadí v rámci jednoho dne; pro záznamy bez času zůstává pořadí zápisu.</summary>
+    public static IOrderedEnumerable<CalendarNote> Order(IEnumerable<CalendarNote> notes) =>
+        notes.OrderBy(n => n.Time is null ? 0 : 1).ThenBy(n => n.Time?.StartMinute ?? 0)
+            .ThenBy(n => n.Time?.EndMinute ?? 0).ThenBy(n => n.Sequence);
+
+    private static IOrderedEnumerable<CalendarNote> ThenByTime(IOrderedEnumerable<CalendarNote> notes) =>
+        notes.ThenBy(n => n.Time is null ? 0 : 1).ThenBy(n => n.Time?.StartMinute ?? 0)
+            .ThenBy(n => n.Time?.EndMinute ?? 0).ThenBy(n => n.Sequence);
+
+    /// <summary>
     /// Poznámky na 14 dní včetně dneška, i ty, které už probíhají. Každá poznámka jen jednou,
-    /// seřazené podle prvního dne v období a pak podle pořadí zápisu.
+    /// seřazené podle prvního dne v období a v rámci dne jako <see cref="Agenda"/>.
     /// </summary>
     public static IReadOnlyList<CalendarNote> Upcoming(CalendarDocument document, DateOnly today, int days = UpcomingDays)
     {
         DateOnly last = today.AddDays(days - 1);
-        return document.Between(today, last)
-            .OrderBy(n => n.From < today ? today : n.From)
-            .ThenBy(n => n.Sequence)
+        return ThenByTime(document.Between(today, last)
+            .OrderBy(n => n.From < today ? today : n.From))
             .ToArray();
     }
 
@@ -52,20 +67,21 @@ public static class CalendarQueries
     }
 
     /// <summary>
-    /// Hledá v textu a druhu všech poznámek bez ohledu na velikost písmen a diakritiku.
-    /// Všechna slova dotazu se musí vyskytnout. Výsledky jsou seřazené podle začátku poznámky.
+    /// Hledá v textu, druhu a podrobnostech všech poznámek bez ohledu na velikost písmen a diakritiku.
+    /// Všechna slova dotazu se musí vyskytnout. Výsledky jsou seřazené podle začátku poznámky a v rámci dne
+    /// jako <see cref="Agenda"/>. Podrobnosti jen rozšiřují prohledávaný text; bez nich se výsledky nemění.
     /// </summary>
     public static IReadOnlyList<CalendarNote> Search(CalendarDocument document, string query)
     {
         string[] terms = Fold(query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (terms.Length == 0) return [];
-        return document.Notes
+        IEnumerable<CalendarNote> found = document.Notes
             .Where(n =>
             {
                 string haystack = Fold(n.Text) + " " + Fold(NoteRules.Label(n.Kind));
+                if (n.Detail is { } detail) haystack += " " + Fold(detail);
                 return terms.All(t => haystack.Contains(t, StringComparison.Ordinal));
-            })
-            .OrderBy(n => n.From).ThenBy(n => n.Sequence)
-            .ToArray();
+            });
+        return ThenByTime(found.OrderBy(n => n.From)).ToArray();
     }
 }

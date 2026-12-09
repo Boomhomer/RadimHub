@@ -39,6 +39,7 @@ internal static partial class UiTests
         RegisterBridges(run, screenshots);
         RegisterCopyWeek(run, screenshots, realClipboard);
         RegisterDateWords(run, screenshots);
+        RegisterTimed(run, screenshots);
         if (screenshots != null) run("UI: screenshots in both themes", () => Screenshots(screenshots));
     }
 

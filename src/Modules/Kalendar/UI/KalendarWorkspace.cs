@@ -114,6 +114,7 @@ internal sealed class KalendarWorkspace : UserControl
         work.Controls.Add(_header, 0, 0);
         work.Layout += (_, _) => FitSearch();
         work.Controls.Add(_notice, 0, 1);
+        work.SizeChanged += (_, _) => FitMessage();
         var content = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, Name = "Content" };
         content.Controls.Add(_days);
         content.Controls.Add(_results);
@@ -264,7 +265,7 @@ internal sealed class KalendarWorkspace : UserControl
         _tips.SetToolTip(_undo, "Vrátit smazání (Ctrl+Z)");
         _notice.Controls.Add(_message, 0, 0);
         _notice.Controls.Add(_undo, 1, 0);
-        _notice.SizeChanged += (_, _) => _message.MaximumSize = new(Math.Max(100, _notice.ClientSize.Width - _notice.Padding.Horizontal - _undo.Width - 24), 0);
+        _notice.SizeChanged += (_, _) => FitMessage();
     }
 
     private void WireLine(NoteLine line)
@@ -302,7 +303,7 @@ internal sealed class KalendarWorkspace : UserControl
         {
             DateOnly day = Week.Monday.AddDays(i);
             bool host = _editor.Active && _editor.HostDay == day;
-            _rows[i].Bind(day, week.Where(n => n.Covers(day)), day == Today, host ? _editor : null, host ? _editor.NoteId : null);
+            _rows[i].Bind(day, CalendarQueries.Order(week.Where(n => n.Covers(day))), day == Today, host ? _editor : null, host ? _editor.NoteId : null);
             _rows[i].ApplyTheme(_tokens, _dark);
         }
         _days.ResumeLayout(false);
@@ -874,10 +875,22 @@ internal sealed class KalendarWorkspace : UserControl
     {
         if (text == null && !_book.CanSave && _book.BlockReason != null) { text = _book.BlockReason; error = true; }
         _messageIsError = error && text != null;
+        FitMessage();
         _message.Text = text ?? "";
         _message.ForeColor = _messageIsError ? _tokens.Error : _tokens.Muted;
         _message.AccessibleRole = _messageIsError ? AccessibleRole.Alert : AccessibleRole.StaticText;
         _notice.Visible = text != null || _undo.Visible;
+    }
+
+    /// <summary>
+    /// Šířka zalamování hlášky podle pracovní plochy, ne podle skrytého pruhu: skrytý pruh má nulovou šířku
+    /// a dlouhá hláška by se zalomila po 100 px a řádek by si ponechal jejich výšku.
+    /// </summary>
+    private void FitMessage()
+    {
+        int width = (_notice.Parent?.ClientSize.Width ?? _notice.ClientSize.Width) - _notice.Padding.Horizontal - _undo.Width - 24;
+        Size limit = new(Math.Max(100, width), 0);
+        if (_message.MaximumSize != limit) _message.MaximumSize = limit;
     }
 
     // ---- motiv, viditelnost a ukončení -----------------------------------------------
