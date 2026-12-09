@@ -742,4 +742,4 @@ Výsledky:
 
 ### 13.12 Sestavení
 
-Doplní se po sestavení Release z commitu CAL-S2.
+Release win-x64, framework-dependent, publikováno 9. 12. 2026 do `artifacts/current` z commitu `cd800bc` (blok C). Ověřené `ProductVersion`: `RadimHub.Shell.exe` 0.6.0+cd800bc6…, `RadimHub.Kalendar.dll` 0.4.0+cd800bc6…, `RadimHub.Controls.dll` 0.3.0+cd800bc6…. Čísla verzí se nezměnila. Pomocné výstupy `artifacts/cal-s2/build` a `artifacts/cal-s2/release-build` byly po sestavení smazány; protokoly testů a snímky v `artifacts/cal-s2` zůstávají. Na jiném počítači je potřeba nové sestavení. Tento commit mění jen dokumentaci, takže kód sestavení odpovídá.
