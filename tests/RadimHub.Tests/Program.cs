@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using RadimHub.Contracts;
@@ -127,6 +127,18 @@ internal static class Program
             IceWorklistUiTests.Register(Run, iceShots >= 0 ? args[iceShots + 1] : null);
             IceFilterUiTests.Register(Run, iceShots >= 0 ? args[iceShots + 1] : null);
             IceQualificationTests.Register(Run, iceShots >= 0 ? args[iceShots + 1] : null);
+        }
+        else if (args.Contains("--prism-icf-measure"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            IcfMeasureTests.Register(Run, null);
+        }
+        else if (args.Contains("--prism-icf-security"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            IcfSecurityTests.Register(Run);
         }
         else if (args.Contains("--prism-shell-live"))
         {

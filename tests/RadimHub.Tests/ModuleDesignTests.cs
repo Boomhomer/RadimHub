@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Drawing.Imaging;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -350,8 +350,9 @@ internal static class ModuleDesignTests
                 try
                 {
                     var tabs = Descendants(panel).OfType<TabControl>().Single();
-                    tabs.SelectedIndex = tabs.TabCount - 1;
+                    // The Output tab is no longer the last one: IC-D added the graphic asset library after it.
                     var tree = Descendants(panel).OfType<RadimHub.Controls.FluentCheckBox>().Single(c => c.Name == "PreserveTree");
+                    tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(page => page.Contains(tree));
                     Check(!tree.Enabled && tree.Visible, "Output tab lost its contextual disabled checkbox");
                     shell.Refresh(); Application.DoEvents();
                     Detail(panel, "Output");

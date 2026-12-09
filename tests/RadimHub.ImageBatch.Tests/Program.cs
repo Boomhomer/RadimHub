@@ -9,14 +9,16 @@ internal static class Program
     internal static readonly List<object> Evidence = [];
     private static async Task<int> Main(string[] args)
     {
-        var results = new List<object>(); int failed = 0;
+        var results = new List<object>(); int failed = 0, notVerified = 0;
         if (args.Length > 0 && args[0].StartsWith("--c4-child", StringComparison.Ordinal)) return await C4Children.Run(args);
         async Task Test(string name, Func<Task> action)
         {
             var watch = Stopwatch.StartNew(); string? error = null;
+            string? limit = null;
             try { await action(); Console.WriteLine("PASS: " + name); }
+            catch (NotVerifiedException e) { limit = e.Message; notVerified++; Console.WriteLine("NOT VERIFIED: " + name + " | " + e.Message); }
             catch (Exception e) { error = e.ToString(); failed++; Console.WriteLine("FAIL: " + name + " | " + e); }
-            results.Add(new { name, passed = error is null, milliseconds = watch.Elapsed.TotalMilliseconds, error });
+            results.Add(new { name, passed = error is null && limit is null, notVerified = limit, milliseconds = watch.Elapsed.TotalMilliseconds, error });
         }
         if (args.Contains("--ice-preview")) await IcePreviewTests.Run(Test);
         else if (args.Contains("--ice-crop")) await IceCropTests.Run(Test);
@@ -90,9 +92,10 @@ internal static class Program
             os = Environment.OSVersion.ToString(),
             selfContainedRuntime = string.Equals(Path.GetDirectoryName(typeof(object).Assembly.Location), Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase),
             systemOnlyPath = string.Equals(Environment.GetEnvironmentVariable("PATH"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32"), StringComparison.OrdinalIgnoreCase),
-            results, evidence = Evidence, passed = results.Count - failed, failed }, new JsonSerializerOptions { WriteIndented = true }));
-        Console.WriteLine($"RESULT: {results.Count - failed} passed, {failed} failed\nREPORT: {report}");
-        return failed == 0 ? 0 : 1;
+            results, evidence = Evidence, passed = results.Count - failed - notVerified, failed, notVerified }, new JsonSerializerOptions { WriteIndented = true }));
+        Console.WriteLine($"RESULT: {results.Count - failed - notVerified} passed, {failed} failed" + (notVerified > 0 ? $", {notVerified} not verified" : "") + $"\nREPORT: {report}");
+        // 2: nothing failed, but some scenarios could not run here; never reported as a full pass.
+        return failed > 0 ? 1 : notVerified > 0 ? 2 : 0;
     }
 }
 
@@ -121,3 +124,6 @@ internal sealed class TestDirectory : IDisposable
         Unlink(Root); Directory.Delete(Root, recursive: true);
     }
 }
+
+/// <summary>The scenario cannot run in this environment (a missing privilege, not a defect): reported as NOT VERIFIED.</summary>
+internal sealed class NotVerifiedException(string message) : Exception(message);

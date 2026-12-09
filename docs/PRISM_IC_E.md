@@ -1204,6 +1204,10 @@ a distribuční testy (nedotčené).
   starší kopií. Ostatní dokumenty měněné v IC-E (PRISM_AUDIT, příručka, architektura, SETTINGS_PROFILES_BACKUP)
   `main` od rozvětvení (`34698ec`) neměnil; jediný překryv je ROADMAP.
 
+Vyřešeno v IC-F ([PRISM_IC_F.md](PRISM_IC_F.md)): paměť souběžných dávek a snímky (kap. 3), test C3 v STA a
+výsledek NOT VERIFIED u symlinků (kap. 7), kompletní regrese (kap. 8), návrh verzí a distribuce (kap. 10). Funkční
+omezení IC-E zůstávají v backlogu beze změny.
+
 ### 5.5 Doporučený další krok
 
 - Nezávislé review IC-E8 a rozhodnutí o uzavření IC-E. Doporučení: **GO** pro uzavření IC-E – všechny požadavky

@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 using System.Threading.Channels;
 
 namespace RadimHub.ImageProcessing;
@@ -169,7 +169,7 @@ public sealed class ImageBatchEngine
             try
             {
                 progress?.Report(new(plan.Sources.Count, 0, 0, 0) { Checking = true });
-                await PlanOutputsAsync(plan, settings.CollisionPolicy, inspections, resolver, cancellationToken).ConfigureAwait(false);
+                await PlanOutputsAsync(plan, settings.CollisionPolicy, inspections, resolver, cancellationToken, TestHooks?.BeforeReserve).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             { return new(plan.Sources.Select(s => new ImageBatchItemResult(s.Index, s.Path, s.Requested, BatchItemState.Canceled, null, null)).ToImmutableArray(), plan.Duplicates, true, 0, 0) { RootMap = plan.RootMap }; }
@@ -349,7 +349,7 @@ public sealed class ImageBatchEngine
 
     /// <summary>Finds conflicts of the requested names, asks the resolver once for Ask, then assigns and reserves the names.</summary>
     private static async Task PlanOutputsAsync(BatchPlan plan, BatchCollisionPolicy policy, IReadOnlyDictionary<int, ImageProcessingError> invalid,
-        IBatchConflictResolver? resolver, CancellationToken token)
+        IBatchConflictResolver? resolver, CancellationToken token, Action<string>? beforeReserve = null)
     {
         var choices = new Dictionary<int, (BatchConflictChoice, StorageIdentity?)>();
         if (policy == BatchCollisionPolicy.Ask)
@@ -372,7 +372,7 @@ public sealed class ImageBatchEngine
                 }
             }
         }
-        await Task.Run(() => OutputPlanner.Assign(plan, policy, choices, token), CancellationToken.None).ConfigureAwait(false);
+        await Task.Run(() => OutputPlanner.Assign(plan, policy, choices, token, beforeReserve: beforeReserve), CancellationToken.None).ConfigureAwait(false);
     }
 
     private static async Task<BatchConflictChoice> ResolveOne(IBatchConflictResolver resolver, BatchConflict conflict, CancellationToken token)
@@ -408,6 +408,8 @@ internal sealed class BatchTestHooks
     internal Func<Stream, Stream, ImageConversionOptions, CancellationToken, Task<ImageConversionResult>>? Convert { get; init; }
     internal Action<FileStream>? BeforeFlush { get; init; }
     internal Action<string>? BeforePublish { get; init; }
+    /// <summary>Between the conflict check of a planned name and its reservation (another operation may reserve it there).</summary>
+    internal Action<string>? BeforeReserve { get; init; }
     internal Action<string>? BeforeRename { get; init; }
     internal Action? BeforeCommit { get; init; }
     internal Action? BeforeTransaction { get; init; }

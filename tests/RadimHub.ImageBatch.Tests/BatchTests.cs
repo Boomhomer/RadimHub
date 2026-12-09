@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.AccessControl;
@@ -17,6 +17,20 @@ internal static class BatchTests
         result.Items.All(i => i.State == BatchItemState.Completed), System.Text.Json.JsonSerializer.Serialize(result));
     private static ImageBatchSettings Settings(TestDirectory t, BatchCollisionPolicy policy = BatchCollisionPolicy.Skip) =>
         new() { OutputDirectory = t.PathOf("out"), CollisionPolicy = policy, Conversion = new() { Format = ImageFileFormat.Png } };
+    /// <summary>Starts <paramref name="scenario"/> on a new STA thread and completes with it (its exceptions included).</summary>
+    internal static Task Sta(Func<Task> scenario)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try { scenario().GetAwaiter().GetResult(); done.SetResult(); }
+            catch (Exception error) { done.SetException(error); }
+        }) { IsBackground = true, Name = "C3 STA" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return done.Task;
+    }
+
     internal static async Task Run(Func<string, Func<Task>, Task> test)
     {
         await test("C1 case-insensitive paths and real hardlink deduplication", async () =>
@@ -31,7 +45,7 @@ internal static class BatchTests
         {
             using var t = new TestDirectory(); string source = t.Image("src/input.png");
             string sym = t.PathOf("sym.png");
-            Check(CreateSymbolicLinkW(sym, source, 2), "CreateSymbolicLink: " + Marshal.GetLastWin32Error());
+            Symlink(sym, source);
             Junction(t.PathOf("alias"), t.PathOf("src")); Junction(t.PathOf("src/loop"), t.PathOf("src"));
             var r = await new ImageBatchEngine().RunAsync(t.Request([new(source), new(sym), new(t.PathOf("alias"), true)]));
             Good(r, 1); Check(r.Duplicates == 2); t.CleanTemps();
@@ -87,7 +101,7 @@ internal static class BatchTests
         await test("C1 source symlink node is retained and output symlinks are refused", async () =>
         {
             using var t = new TestDirectory(); string source = t.Image("src/x.png"); Directory.CreateDirectory(t.PathOf("out"));
-            string sym = t.PathOf("out/x.png"); Check(CreateSymbolicLinkW(sym, source, 2));
+            string sym = t.PathOf("out/x.png"); Symlink(sym, source);
             string before = Hash(source);
             var r = await new ImageBatchEngine().RunAsync(t.Request([new(source), new(sym)], Settings(t, BatchCollisionPolicy.Overwrite)));
             Check(r.Items.Single().State != BatchItemState.Completed && Hash(source) == before && (File.GetAttributes(sym) & FileAttributes.ReparsePoint) != 0);
@@ -163,6 +177,29 @@ internal static class BatchTests
             foreach (string path in outputs) { using var image = new MagickImage(path); Check(image.Width == 32 && image.Height == 24); }
             Check(Hash(source) == before); t.CleanTemps();
             Evidence.Add(new { test = "concurrent-collisions", policy = policy.ToString(), batches = 12, completed, skipped, outputs = outputs.Length, sourceBefore = before, sourceAfter = Hash(source) });
+        });
+        // IC-F: the name is free when checked, but another operation reserves it before this batch does (the race of the
+        // 12 concurrent batches above, made deterministic). Skip skips, Number and Overwrite number; nothing is replaced.
+        foreach (BatchCollisionPolicy policy in Enum.GetValues<BatchCollisionPolicy>().Where(p => p != BatchCollisionPolicy.Ask))
+        await test("C2 name reserved between check and reservation: " + policy, async () =>
+        {
+            using var t = new TestDirectory(); string source = t.Image("src/x.png");
+            object other = new();
+            var engine = new ImageBatchEngine { TestHooks = new() { BeforeReserve = path => OutputReservations.TryReserve(path, other) } };
+            try
+            {
+                var result = await engine.RunAsync(t.Request([new(source)], Settings(t, policy)));
+                var item = result.Items.Single();
+                var outputs = Directory.Exists(t.PathOf("out")) ? Directory.GetFiles(t.PathOf("out")).Select(Path.GetFileName).ToArray() : [];
+                if (policy == BatchCollisionPolicy.Skip)
+                    Check(item.State == BatchItemState.Skipped && item.Error?.Code == ImageErrorCode.Collision && outputs.Length == 0,
+                        System.Text.Json.JsonSerializer.Serialize(new { item, outputs }));
+                else
+                    Check(item.State == BatchItemState.Completed && outputs.SequenceEqual(["x (1).png"]), System.Text.Json.JsonSerializer.Serialize(new { item, outputs }));
+                Evidence.Add(new { test = "reserved-between-check-and-reservation", policy = policy.ToString(), state = item.State.ToString(), outputs });
+            }
+            finally { OutputReservations.Release(other); }
+            t.CleanTemps();
         });
         await test("C2 target guard blocks late external hardlink swap after identity check", async () =>
         {
@@ -271,6 +308,17 @@ internal static class BatchTests
     [return: MarshalAs(UnmanagedType.Bool)] private static extern bool CreateHardLinkW(string name, string existing, IntPtr security);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.U1)] private static extern bool CreateSymbolicLinkW(string name, string target, uint flags);
+    /// <summary>
+    /// A real file symbolic link (unprivileged flag 2). Without SeCreateSymbolicLinkPrivilege and developer mode Windows
+    /// refuses it with 1314: the scenario then cannot run and is reported as NOT VERIFIED, never as passed.
+    /// </summary>
+    internal static void Symlink(string link, string target)
+    {
+        if (CreateSymbolicLinkW(link, target, 2)) return;
+        int error = Marshal.GetLastWin32Error();
+        if (error == 1314) throw new NotVerifiedException("symbolic links cannot be created here (1314: no SeCreateSymbolicLinkPrivilege, developer mode off)");
+        throw new InvalidOperationException("CreateSymbolicLink: " + error);
+    }
 
     private static async Task Lifecycle(Func<string, Func<Task>, Task> test)
     {
@@ -362,7 +410,9 @@ internal static class BatchTests
             var work = adapter.Start(t.Request([new(source)])); var result = await work.Completion; await adapter.ShutdownAsync();
             Check(await tasks.StopAsync(TimeSpan.FromSeconds(3)) && result.Items.Single().State == BatchItemState.Failed && tasks.Snapshot.Single().State == WorkState.Failed); t.CleanTemps();
         });
-        await test("C3 module navigation preserves batch, shutdown and Dispose guard", async () =>
+        // The module creates WinForms controls (drag and drop needs OLE), which requires an STA thread; Main of this test
+        // program is async and therefore MTA. The scenario runs whole on its own STA thread, without a message pump.
+        await test("C3 module navigation preserves batch, shutdown and Dispose guard", () => Sta(async () =>
         {
             using var t = new TestDirectory(); string seed = t.Image("seed.png");
             for (int i = 0; i < 200; i++) { Directory.CreateDirectory(t.PathOf("src")); File.Copy(seed, t.PathOf("src/x" + i + ".png")); }
@@ -378,7 +428,7 @@ internal static class BatchTests
             Check((await work.Completion).Canceled && host.CanDispose); host.Dispose(); Check(screen.IsDisposed); t.CleanTemps();
             try { module.Batches.Start(t.Request([new(seed)])); throw new Exception("Disposed adapter accepted work"); }
             catch (InvalidOperationException) { }
-        });
+        }));
         await test("C3 producer and worker failures drain before returning", async () =>
         {
             using var t = new TestDirectory(); string a = t.Image("a.png"), b = t.Image("b.png"); int running = 0;

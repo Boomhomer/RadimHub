@@ -96,6 +96,12 @@ Rozšíření IC-E (Prism, RH-023, RH-025, RH-045, RH-042; všechna aditivní, v
 - IC-E4: `ImageBatchEngine.PreviewAsync` vrací `ImageBatchPreview` (plánované cíle, kolize, rozměry, chyby) bez zápisu
   a bez rezervací (`OutputPlanning` v režimu bez rezervace); následná dávka plánuje znovu.
 
+IC-F: plánovač výstupů (`OutputPlanning.Assign`) při politice Skip přeskočí položku, jejíž volný název mezi kontrolou
+a rezervací zarezervovala jiná běžící operace (dřív ji očísloval); Number a Overwrite v této situaci číslují jako
+dosud. Interní háček `BatchTestHooks.BeforeReserve` umožňuje tento souběh testovat deterministicky. Měření IC-F:
+snímek podkladů relace žije jen s relací; souběžné dávky s grafikou nemají souhrnný strop spravované paměti (každá
+nese vlastní snímek), nativní práci omezuje globální admission 2 sdílená náhledy i konverzemi.
+
 IC-E6 (RH-074) přidalo aditivně `ImageSourceItem.LastWriteUtc`: čas poslední změny souboru zjištěný při inspekci
 katalogem (null u položky bez inspekce). Prism ho ukládá do pracovního seznamu, aby po obnově poznal změněný zdroj;
 metadata katalogu ani tato hodnota nejsou oprávněním ke konverzi (dávka každý vstup znovu kontroluje).

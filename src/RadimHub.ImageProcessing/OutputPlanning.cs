@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 
 namespace RadimHub.ImageProcessing;
 
@@ -88,7 +88,7 @@ internal static class OutputPlanner
     /// earlier input) is numbered for Ask, so a decision can never be widened silently.
     /// </summary>
     internal static void Assign(BatchPlan plan, BatchCollisionPolicy policy, IReadOnlyDictionary<int, (BatchConflictChoice Choice, StorageIdentity? Identity)> choices,
-        CancellationToken token, bool reserve = true, IDictionary<int, BatchConflictKind>? observed = null)
+        CancellationToken token, bool reserve = true, IDictionary<int, BatchConflictKind>? observed = null, Action<string>? beforeReserve = null)
     {
         // IC-E4: a preview (reserve: false) takes the same decisions without reserving any name, so it promises nothing to
         // the batch and blocks no other operation; the observed conflicts are reported by input index.
@@ -146,8 +146,17 @@ internal static class OutputPlanner
             owners.TryAdd(target, source.Index);
             // A name another operation reserved meanwhile is never taken, not even by an authorized overwrite (IC-B5 P2-01):
             // the input is numbered and an approval given for the requested name does not apply to the new one.
+            if (reserve) beforeReserve?.Invoke(target);
             if (reserve && !OutputReservations.TryReserve(target, plan.Owner))
             {
+                // IC-F: Skip skips a name reserved meanwhile, exactly as when the reservation is seen before (never numbered).
+                if (decision.Policy == BatchCollisionPolicy.Skip)
+                {
+                    planned.Remove(target);
+                    if (owners.TryGetValue(target, out int owner) && owner == source.Index) owners.Remove(target);
+                    decision.Settled = Settle(source, BatchConflictKind.ReservedByOtherOperation, null);
+                    continue;
+                }
                 if (decision.Policy == BatchCollisionPolicy.Overwrite) { decision.Policy = BatchCollisionPolicy.Number; decision.ApprovedIdentity = null; }
                 planned.Remove(target);
                 target = NextFree(plan, target, planned);

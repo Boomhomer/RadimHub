@@ -637,3 +637,17 @@ Stav po závěrečné kvalifikaci IC-E8 před nezávislým review (podrobnosti [
 Kandidáti K-03 až K-07 jsou tím realizováni; K-01, K-02 a K-08 až K-10 zůstávají v backlogu. Otevřené body pro IC-F
 (paměť souběžných dávek s grafikou, snapshoty v `PrismConversionSession`, závěrečná kvalifikace a známá omezení IC-E)
 eviduje [PRISM_IC_E.md](PRISM_IC_E.md) kap. 5.4 a 5.5.
+
+## Doplnění po IC-F (9. 12. 2026)
+
+IC-E uzavřeno po review IC-E8 (GO). IC-F provedlo závěrečnou stabilizaci a kvalifikaci bez nových funkcí
+([PRISM_IC_F.md](PRISM_IC_F.md)); bez merge a vydání verzí.
+
+| Oblast | Stav po IC-F |
+| --- | --- |
+| Paměť a životní cyklus | Snímky podkladů v `PrismConversionSession` drží jen volající relace; po dokončení, zrušení i selhání uvolněny. Souběžné programové dávky s grafikou: ~122 MiB spravované paměti na dávku bez souhrnného stropu (riziko pro RH-041, ne vada) |
+| Výkon | Velké zdroje, dlouhé dávky, 5000 položek a opakované otevírání bez úniku; PF-01: otevření záložky blokuje UI 1,3–2,7 s (konstrukce panelu nastavení), doporučeno do backlogu |
+| Bezpečnost | Junction, hardlink a přesměrování ověřeny na skutečném NTFS; symlinky neověřitelné (oprávnění); síťové cesty mimo deklarovanou podporu enginu – bezpečně odmítnuty |
+| Opravy | F-01: politika Přeskočit při souběžné rezervaci názvu očíslovala výstup místo přeskočení (engine, od IC-B5); opraveno s testem |
+| RH-027 | Přesunuto do backlogu (rozhodnutí při zahájení IC-F); stav „Částečný základ“ beze změny |
+
