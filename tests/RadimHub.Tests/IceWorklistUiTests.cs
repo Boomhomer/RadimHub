@@ -22,14 +22,19 @@ using static ImageWorkspaceTests;
 /// </summary>
 internal static class IceWorklistUiTests
 {
+    private static string? _shots;
+
     internal static void Register(Action<string, Action> run, string? screenshots)
     {
+        _shots = screenshots;
         run("IC-E6 store: format, round trip, foreign writer, unreadable and newer document, no empty file", Store);
         run("IC-E6 list and results survive a closed tab and a restart; checks of sources and outputs", Persistence);
         run("IC-E6 interrupted batch and uncertain publication: shown, nothing repeats by itself", Interrupted);
         run("IC-E6.1 managed downloads: only recorded files of Prism go; foreign, replaced, linked files stay; import stops a cleanup", Downloads);
         run("IC-E6.1 unreadable list: its files stay after reopen and restart; a foreign list stops every cleanup", Recovery);
         run("IC-E6.1 failed saves are shown in the session, at tab close and at exit; a batch needs its start record", LastWrite);
+        run("IC-E6.2 ownership proof: SHA-256 through the protected handle; records without proof never remove anything", Proof);
+        run("IC-E6.2 a batch the work list cannot record starts only with the user's explicit consent", Consent);
         run("IC-E6 backup leaves the work list and downloads out; saving is rate limited and in the background", BackupAndRate);
         if (screenshots is not null) run("IC-E6 captures: restored list in Light and Dark, details", () => Captures(screenshots));
     }
@@ -136,7 +141,7 @@ internal static class IceWorklistUiTests
             Check(saved is { Published: true, Changed: true } && File.Exists(file), "save: " + saved.Error);
             string? error;
             string json = File.ReadAllText(file);
-            Check(json.Contains("\"format\":\"radimhub-imageconverter-worklist\"") && json.Contains("\"version\":2") && json.Length < 2000, "format: " + json);
+            Check(json.Contains("\"format\":\"radimhub-imageconverter-worklist\"") && json.Contains("\"version\":3") && json.Length < 2000, "format: " + json);
             var again = new PrismWorklistStore(data, null).Load();
             Check(again.Document is { } loaded && loaded.Items.Count == 2 && loaded.Items[0].Result!.OutputPath == @"D:\Vystup\a.webp" &&
                 loaded.Items[0].Image == image && loaded.Items[0].WriteUtc == document.Items[0].WriteUtc && loaded.Selected.Single() == @"C:\Fotky\b.png" &&
@@ -181,7 +186,13 @@ internal static class IceWorklistUiTests
             Check(Throws(() => PrismWorklistStore.Decode(Encoding.UTF8.GetBytes(v1.Replace("\"items\"", "\"managed\":[{\"path\":\"C:\\\\x.png\",\"volume\":\"1\",\"fileId\":\"2\",\"bytes\":1}],\"items\"")))), "ledger in format 1");
 
             // A newer format is neither read nor written.
-            string newer = "{\"format\":\"radimhub-imageconverter-worklist\",\"version\":3,\"items\":[],\"future\":1}";
+            // Format 2 (IC-E6.1): a ledger without digests is read; a digest is a member of format 3 only.
+            string v2 = "{\"format\":\"radimhub-imageconverter-worklist\",\"version\":2,\"items\":[],\"managed\":[{\"path\":\"C:\\\\x.png\",\"volume\":\"1\",\"fileId\":\"2\",\"bytes\":1}]}";
+            Check(PrismWorklistStore.Decode(Encoding.UTF8.GetBytes(v2)) is { Version: 2, Managed: [{ Sha256: null, Proven: false }] }, "format 2 ledger");
+            Check(Throws(() => PrismWorklistStore.Decode(Encoding.UTF8.GetBytes(v2.Replace("\"bytes\":1}", "\"bytes\":1,\"sha256\":\"" + new string('a', 64) + "\"}")))), "digest in format 2");
+            Check(Throws(() => PrismWorklistStore.Decode(Encoding.UTF8.GetBytes(v2.Replace("\"version\":2", "\"version\":3").Replace("\"bytes\":1}", "\"bytes\":1,\"sha256\":\"xyz\"}")))), "invalid digest");
+
+            string newer = "{\"format\":\"radimhub-imageconverter-worklist\",\"version\":4,\"items\":[],\"future\":1}";
             File.WriteAllText(file, newer);
             var later = new PrismWorklistStore(data, null);
             Check(later.Load() is (null, { } message) && message.Contains("novější"), "newer");
@@ -440,7 +451,7 @@ internal static class IceWorklistUiTests
             Pump(() => File.Exists(app.WorklistFile) && File.ReadAllText(app.WorklistFile).Contains("saty"), 30);
             app.Flush();
             string json = File.ReadAllText(app.WorklistFile);
-            Check(json.Contains("\"managed\":[{") && json.Contains("\"fileId\"") && !json.Contains("TAJNE") && json.Contains("\"version\":2"), "ledger saved: " + json[..Math.Min(json.Length, 400)]);
+            Check(json.Contains("\"managed\":[{") && json.Contains("\"fileId\"") && json.Contains("\"sha256\"") && !json.Contains("TAJNE") && json.Contains("\"version\":3"), "ledger saved: " + json[..Math.Min(json.Length, 400)]);
             Check(app.View.Origin(files[0]) == "https://cdn.example/foto/boty.png?…", "origin");
 
             // Foreign content of the store: an old unrecorded file, a junction to a folder of the user, a recorded name with
@@ -546,6 +557,8 @@ internal static class IceWorklistUiTests
                 app.Flush();
                 Check(File.Exists(mine) && File.ReadAllBytes(app.WorklistFile).AsSpan().SequenceEqual(foreign) && app.View.Worklist.Store.BlockReason is not null,
                     "foreign list replaced or file removed: " + app.Status);
+                // Closing a session whose list is blocked tells the user its changes were not saved.
+                CloseApp(app, "blocked list");
             }
             Check(File.Exists(kept) && File.Exists(a), "files at the end");
         }
@@ -568,7 +581,8 @@ internal static class IceWorklistUiTests
             Pump(() => File.Exists(app.WorklistFile), 10);
             byte[] saved = File.ReadAllBytes(app.WorklistFile);
             string? notice = null;
-            app.View.WorklistFailureNoticeForTest = text => notice = text;
+            Thread? shown = null;
+            app.View.WorklistFailureNoticeForTest = (text, thread) => { notice = text; shown = thread; };
             using (new FileStream(app.WorklistFile + ".write.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
                 // During the session: the failure is in the status without waiting for another save.
@@ -583,12 +597,13 @@ internal static class IceWorklistUiTests
                 app.View.SortBy(3);
                 app.CloseTab();
                 Check(notice is not null && notice.Contains("nepodařilo uložit"), "notice at tab close: " + notice);
+                Dismiss(shown, "tab close");
             }
             Check(File.ReadAllBytes(app.WorklistFile).AsSpan().SequenceEqual(saved), "list changed by a failed write");
             app.ReopenTab();
             Check(app.View.Items.Count == 2, "last saved list restored");
-            notice = null;
-            app.View.WorklistFailureNoticeForTest = text => notice = text;
+            notice = null; shown = null;
+            app.View.WorklistFailureNoticeForTest = (text, thread) => { notice = text; shown = thread; };
             using (new FileStream(app.WorklistFile + ".write.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
                 app.View.SortBy(1);
@@ -596,7 +611,138 @@ internal static class IceWorklistUiTests
                 app.Shell.Close();
                 Pump(() => app.Shell.IsDisposed, 60);
                 Check(app.Shell.IsDisposed && notice is not null && notice.Contains("nepodařilo uložit"), "notice at exit: " + notice);
+                // E6-R05 (IC-E6.2): after the main window is gone the notice is on screen, and the process cannot end before
+                // the user dismisses it (a foreground thread).
+                Dismiss(shown, "exit");
             }
+        }
+        finally { Delete(root); }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint FindWindowW(string? className, string? title);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);
+    [DllImport("user32.dll")] private static extern bool PostMessageW(nint window, uint message, nint wParam, nint lParam);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint process);
+    [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(nint window, out Rect rect);
+
+    /// <summary>Ends the application of a session whose list cannot be saved: the notice appears and is dismissed.</summary>
+    private static void CloseApp(App app, string when)
+    {
+        Thread? shown = null;
+        app.View.WorklistFailureNoticeForTest = (_, thread) => shown = thread;
+        app.Shell.Close();
+        Pump(() => app.Shell.IsDisposed, 60);
+        Dismiss(shown, when);
+    }
+
+    /// <summary>The notice window is really shown, by a live foreground thread of this process; the test then presses OK.</summary>
+    private static void Dismiss(Thread? thread, string when)
+    {
+        Check(thread is { IsBackground: false }, "notice thread at " + when);
+        nint window = 0;
+        var watch = Stopwatch.StartNew();
+        while ((window = FindWindowW("#32770", PrismNotice.UnsavedCaption)) == 0 && watch.ElapsedMilliseconds < 10_000) { Application.DoEvents(); Thread.Sleep(20); }
+        Check(window != 0 && IsWindowVisible(window) && thread!.IsAlive, "notice not shown at " + when);
+        GetWindowThreadProcessId(window, out uint process);
+        Check(process == (uint)Environment.ProcessId, "notice of another process");
+        if (_shots is not null && GetWindowRect(window, out var rect))
+        {
+            Directory.CreateDirectory(_shots);
+            Thread.Sleep(300);
+            using var image = new Bitmap(rect.Right - rect.Left, rect.Bottom - rect.Top);
+            using (var graphics = Graphics.FromImage(image))
+            {
+                nint dc = graphics.GetHdc();
+                try { PrintWindow(window, dc, 2); } finally { graphics.ReleaseHdc(dc); }
+            }
+            image.Save(Path.Combine(_shots, "worklist-notice-" + when.Replace(' ', '-') + ".png"), ImageFormat.Png);
+        }
+        PostMessageW(window, 0x0010, 0, 0); // WM_CLOSE: dismisses an OK-only message box like Esc
+        Check(thread!.Join(10_000), "notice not dismissed at " + when);
+    }
+
+    /// <summary>
+    /// IC-E6.2 (E6-R02): the digest is taken through the handle at download and checked through the protected handle that
+    /// removes the file. Same length and file ID with other content, records of format 2 without a digest, invalid and zero
+    /// file IDs, and a file open for writing elsewhere are all left alone.
+    /// </summary>
+    private static void Proof()
+    {
+        string root = NewRoot();
+        try
+        {
+            string data = Path.Combine(root, "data");
+            string store = PrismUrlImport.Root(data);
+            string folder = Path.Combine(store, "20261209-100000-abcdef12");
+            Directory.CreateDirectory(folder);
+            string File1(string name, Color color) { string path = Path.Combine(folder, name); File.WriteAllBytes(path, Png(color)); return path; }
+            string changed = File1("zmeneny.png", Color.Teal), legacy = File1("stary-zaznam.png", Color.Olive), zero = File1("nulove-id.png", Color.Navy),
+                invalid = File1("neplatne-id.png", Color.Maroon), open = File1("otevreny.png", Color.Gray), mine = File1("vlastni.png", Color.Firebrick);
+            ManagedFile Id(string path) => ManagedFiles.Identify(store, path) ?? throw new InvalidOperationException("identify " + path);
+            var ids = new[] { changed, legacy, zero, invalid, open, mine }.ToDictionary(p => p, Id);
+            Check(ids.Values.All(m => m.Proven && m.Sha256 == Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(m.Path)))), "digest at identification");
+
+            // The same file (same ID and length), its content rewritten in place.
+            using (var rewrite = new FileStream(changed, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { rewrite.Position = rewrite.Length / 2; rewrite.WriteByte(0x5A); }
+            Check(ManagedFiles.Identify(store, changed) is { } again && again.FileId == ids[changed].FileId && again.Bytes == ids[changed].Bytes && again.Sha256 != ids[changed].Sha256, "rewritten in place");
+            var document = WorklistDocument.Empty with
+            {
+                Managed = [ids[changed], ids[legacy] with { Sha256 = null }, ids[zero] with { FileId = "0000000000000000" },
+                    ids[invalid] with { FileId = "nesmysl" }, ids[open], ids[mine]],
+                ManagedFolders = [folder]
+            };
+            var gate = new PrismCleanupGate();
+            PrismDownloadCleanup result;
+            using (new FileStream(open, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+                result = PrismDownloadStore.Clean(data, document, [], gate, gate.Version);
+            Check(result is { Removed: 1, Aborted: false } && !File.Exists(mine), "removal of the proven file: " + string.Join(" | ", result.Problems));
+            Check(File.Exists(changed) && File.Exists(legacy) && File.Exists(zero) && File.Exists(invalid) && File.Exists(open) && Directory.Exists(folder), "unproven or changed file removed");
+            Check(result.Problems.Any(p => p.Contains("zmeneny") && p.Contains("obsah")) && result.Problems.Count(p => p.Contains("důkaz")) == 3, "reasons: " + string.Join(" | ", result.Problems));
+            // Records without proof and changed files are forgotten for good; the file open elsewhere stays recorded for a later try.
+            Check(result.Forgotten.ToHashSet().SetEquals([changed, legacy, zero, invalid, mine]), "forgotten: " + string.Join(";", result.Forgotten));
+            Check(PrismDownloadStore.Clean(data, document with { Managed = [ids[open]] }, [], gate, gate.Version).Removed == 1 && !File.Exists(open), "file removed once free");
+        }
+        finally { Delete(root); }
+    }
+
+    /// <summary>IC-E6.2 (E6-R06): with the work list blocked for the session a batch starts only after explicit consent.</summary>
+    private static void Consent()
+    {
+        string root = NewRoot();
+        try
+        {
+            string a = Fixture(root, "a.png", Color.Firebrick), b = Fixture(root, "b.png", Color.SteelBlue);
+            string output = Path.Combine(root, "out");
+            using var app = new App(root);
+            app.View.WorklistIntervalForTest = 100;
+            app.Import(a, b);
+            app.Output(output);
+            Pump(() => File.Exists(app.WorklistFile), 10);
+            app.Flush();
+            // Another writer changes the list; this session learns it only from the save of the batch start.
+            byte[] foreign = PrismWorklistStore.Encode(WorklistDocument.Empty with { SortColumn = 3 });
+            File.WriteAllBytes(app.WorklistFile, foreign);
+            var questions = new List<string>();
+            bool answer = false;
+            app.View.ConfirmUnrecordedBatchForTest = text => { questions.Add(text); return answer; };
+            app.View.StartBatch();
+            Pump(() => !app.View.BatchRunning, 30);
+            Check(questions.Count == 1 && questions[0].Contains("bez trvalého záznamu") && app.View.LastBatchResult is null && !Directory.Exists(output) &&
+                app.Status.Contains("nepotvrdili"), "start without consent: " + app.Status);
+            // Blocked already before the start: asked first, nothing starts without consent.
+            app.View.StartBatch();
+            Check(questions.Count == 2 && !app.View.BatchRunning && app.View.LastBatchResult is null, "second refusal");
+            // With consent the work continues, unrecorded; the list of the other writer stays as it is.
+            answer = true;
+            app.View.StartBatch();
+            Check(questions.Count == 3, "consent asked");
+            Pump(() => app.View.LastBatchResult is not null && !app.View.BatchRunning && app.Tasks.IsQuiescent, 120);
+            Check(app.View.LastBatchResult!.Items.All(i => i.State == BatchItemState.Completed) && Directory.GetFiles(output).Length == 2, "batch with consent");
+            app.Flush();
+            Check(File.ReadAllBytes(app.WorklistFile).AsSpan().SequenceEqual(foreign), "foreign list replaced");
+            CloseApp(app, "unrecorded batch");
+            Check(File.ReadAllBytes(app.WorklistFile).AsSpan().SequenceEqual(foreign), "foreign list replaced at exit");
         }
         finally { Delete(root); }
     }

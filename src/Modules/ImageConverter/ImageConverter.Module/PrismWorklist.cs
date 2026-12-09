@@ -69,8 +69,9 @@ internal sealed record WorklistItem(string Path, string Root, long Bytes)
 
 /// <summary>
 /// The saved work list. Format 2 (IC-E6.1) adds the ledger of files Prism created in its managed download store
-/// (<see cref="Managed"/>, <see cref="ManagedFolders"/>): only those may ever be removed by a cleanup. Format 1 is still read;
-/// it has no ledger, so files of the store it may refer to are never removed.
+/// (<see cref="Managed"/>, <see cref="ManagedFolders"/>): only those may ever be removed by a cleanup. Format 3 (IC-E6.2)
+/// adds the SHA-256 of each such file. Formats 1 and 2 are still read: format 1 has no ledger, and the records of format 2
+/// lack the digest, so the files they name are never removed (<see cref="ManagedFile.Proven"/>).
 /// </summary>
 internal sealed record WorklistDocument(string Format, int Version, IReadOnlyList<WorklistItem> Items)
 {
@@ -105,7 +106,7 @@ internal sealed class PrismWorklistStore
 {
     internal const string FileName = "worklist.json";
     internal const string FormatName = "radimhub-imageconverter-worklist";
-    internal const int FormatVersion = 2;
+    internal const int FormatVersion = 3;
     internal const int MaxItems = 20_000;
 
     private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.General)
@@ -224,7 +225,8 @@ internal sealed class PrismWorklistStore
             document.Managed is null || document.ManagedFolders is null ||
             document.Version == 1 && (document.Managed.Count > 0 || document.ManagedFolders.Count > 0) ||
             document.Managed.Count > MaxItems * 4 || document.ManagedFolders.Count > MaxItems ||
-            document.Managed.Any(m => m is null || !FullPath(m.Path) || string.IsNullOrEmpty(m.Volume) || string.IsNullOrEmpty(m.FileId) || m.Bytes < 0) ||
+            document.Managed.Any(m => m is null || !FullPath(m.Path) || string.IsNullOrEmpty(m.Volume) || string.IsNullOrEmpty(m.FileId) || m.Bytes < 0 ||
+                m.Sha256 is not null && (document.Version < 3 || m.Sha256.Length != 64 || !m.Sha256.All(Uri.IsHexDigit))) ||
             document.Managed.Select(m => m.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != document.Managed.Count ||
             document.ManagedFolders.Any(f => !FullPath(f)))
             throw new InvalidDataException("Pracovní seznam má neplatný obsah.");

@@ -42,6 +42,27 @@ internal sealed partial class ConverterWorkspace
     /// <summary>Test hook: runs right before the conversion session starts, after the start record was published.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Action? BeforeBatchSessionForTest { get; set; }
+    /// <summary>Test hook: answers the question whether to start a batch the work list cannot record.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<string, bool>? ConfirmUnrecordedBatchForTest { get; set; }
+
+    /// <summary>
+    /// IC-E6.2 (E6-R06): the work list is not saved for the rest of the session (changed by another writer, newer format,
+    /// unreadable). A batch may still run, but only after the user agreed, knowing it is not recorded.
+    /// </summary>
+    private bool ConfirmUnrecorded(string reason)
+    {
+        string text = "Pracovní seznam se v této relaci neukládá. " + reason +
+            "\r\n\r\nDávku lze spustit, ale její začátek ani výsledky se do pracovního seznamu nezapíší. Kdyby se aplikace během " +
+            "dávky ukončila nebo spadla, Prism po dalším otevření nepozná, které soubory se zpracovávaly." +
+            "\r\n\r\nSpustit dávku bez trvalého záznamu?";
+        if (ConfirmUnrecordedBatchForTest is { } test) return test(text);
+        return MessageBox.Show((IWin32Window?)FindForm() ?? this, text, "Prism – dávka bez záznamu v pracovním seznamu",
+            MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+    }
+
+    private const string UnrecordedNote = " Dávka běží bez záznamu v pracovním seznamu (spuštěna s vaším souhlasem).";
+    private const string UnrecordedRefused = "Dávka nebyla spuštěna: pracovní seznam se v této relaci neukládá a spuštění bez trvalého záznamu jste nepotvrdili.";
     internal IReadOnlyDictionary<string, ImageBatchCsvRow> Outcomes => _outcomes;
     internal ImageBatchProgress? CurrentProgress => _batchWork is null ? null : _batches.GetProgress(_batchWork.Id);
     internal BatchProgressForm? ProgressForm => _progressForm;
@@ -148,6 +169,15 @@ internal sealed partial class ConverterWorkspace
         catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException or InvalidOperationException)
         { SetStatus("Dávku nelze spustit: " + e.Message); return; }
         if (composed is null) return;
+        if (_worklist.Store.BlockReason is { } blocked)
+        {
+            // Nothing can be recorded in this session: the batch starts only with the user's explicit consent.
+            if (!ConfirmUnrecorded(blocked)) { SetStatus(UnrecordedRefused); UpdateActions(); return; }
+            if (!CanEdit) { SetStatus("Dávka nebyla spuštěna: Prism mezitím začal jinou práci."); return; }
+            _cancelRequested = false; _batchStartedUtc = DateTime.UtcNow;
+            StartSession(composed.Value, sources, retry, UnrecordedNote);
+            return;
+        }
         _startingBatch = true; _cancelRequested = false;
         _startingPaths = sources.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
         _batchStartedUtc = DateTime.UtcNow;
@@ -181,8 +211,15 @@ internal sealed partial class ConverterWorkspace
         }
         else
         {
-            if (!recorded.Published) note = " Pracovní seznam se v této relaci neukládá, dávka v něm není zaznamenaná.";
             _worklist.TakeError();
+            // The store was blocked by this very save (another writer changed the list): nothing is recorded, so the batch
+            // starts only with the user's explicit consent.
+            if (!recorded.Published)
+            {
+                if (!ConfirmUnrecorded(_worklist.Store.BlockReason ?? recorded.Error ?? "")) { SetStatus(UnrecordedRefused); UpdateActions(); return; }
+                if (_stopping || IsDisposed || !CanEdit) { UpdateActions(); return; }
+                note = UnrecordedNote;
+            }
             StartSession(composed, sources, retry, note);
             return;
         }

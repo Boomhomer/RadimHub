@@ -43,9 +43,9 @@ internal sealed partial class ConverterWorkspace
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal int WorklistIntervalForTest { get => _saveTimer.Interval; set => _saveTimer.Interval = value; }
     internal IReadOnlyDictionary<string, ManagedFile> OwnedFiles => _owned;
-    /// <summary>Test hook: replaces the message box that reports a failed last save when the workspace closes.</summary>
+    /// <summary>Test hook: observes the notice of a failed last save (its text and the thread that shows it).</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
-    internal Action<string>? WorklistFailureNoticeForTest { get; set; }
+    internal Action<string, Thread>? WorklistFailureNoticeForTest { get; set; }
 
     /// <summary>Loads the saved list into the workspace; returns what the user should know, or null.</summary>
     private string? RestoreWorklist(ImageConverterServices services)
@@ -182,20 +182,16 @@ internal sealed partial class ConverterWorkspace
     }
 
     /// <summary>
-    /// Shows the failure of the last save without holding up closing: posted to the user interface thread as a message box of
-    /// its own (the window that would own it may already be closing). Closing never fails or waits for it.
+    /// IC-E6.2 (E6-R05): shows the failure of the last save so that the user really sees it, also when the application is
+    /// ending. The message runs on a foreground thread of its own, started before closing completes: the process does not end
+    /// until the user has dismissed it, while closing itself neither waits for it nor fails.
     /// </summary>
     private void NoticeFinalFailure(string? error)
     {
         string text = "Pracovní seznam Prismu se při zavírání nepodařilo uložit. Při příštím otevření se obnoví naposledy uložený stav." +
             (error is null ? "" : "\r\n\r\n" + error);
-        if (WorklistFailureNoticeForTest is { } test) { test(text); return; }
-        static void Show(object? text)
-        {
-            try { MessageBox.Show((string)text!, "Prism – pracovní seznam neuložen", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
-            catch (Exception failure) when (failure is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-        }
-        _ui.Post(Show, text);
+        var shown = PrismNotice.Show(text, PrismNotice.UnsavedCaption);
+        WorklistFailureNoticeForTest?.Invoke(text, shown);
     }
 
     /// <summary>The document with the results of a finished batch for its sources; a source without one stays interrupted.</summary>

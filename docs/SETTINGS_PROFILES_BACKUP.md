@@ -596,6 +596,8 @@ obnově se odkládají. Viz [PRISM_IC_E.md](PRISM_IC_E.md), kap. 3.4.
 IC-E6.1: formát seznamu 2 přidává evidenci souborů, které Prism sám stáhl (cesta, svazek, ID souboru, délka); úklid
 `downloads\` maže jen tyto soubory, a to jen nad právě publikovanou revizí seznamu pod sdílenou bránou obnovy. Obnova
 zálohy tak nemůže proběhnout uprostřed úklidu a soubory bez záznamu (včetně souborů nečitelného seznamu) se nemažou.
+IC-E6.2: formát 3 přidává do evidence SHA-256 obsahu; maže se jen soubor s úplným důkazem, jehož obsah se ověří přes
+chráněný handle (po vzoru `LocalBackupFile`). Záznamy formátu 2 bez hashe nikdy nic nesmažou.
 
 Doplnění po review C1 (2. 12. 2026):
 
