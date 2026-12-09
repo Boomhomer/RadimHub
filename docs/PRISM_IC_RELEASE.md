@@ -150,7 +150,46 @@ Kontroly: množina RH-ID ve výsledku je shodná s ROADMAP 3.0 (77 přidělenýc
 odkazy míří na existující dokumenty; žádný odkaz na připnutý commit nezůstal. RH-042, RH-045, RH-076 a RH-074 (vazba
 na RH-039) zůstávají globálně otevřené.
 
-## 8. Stav předání
+## 8. Sestavení a integrace
 
-**Stav:** zadání body 1–6 provedeny; následuje sloučení s `origin/main`, finální sestavení, commit, push a integrace
-(body 7–8). Doplní se v tomto dokumentu před integrací.
+- Sloučení `origin/main` `d39577b` do pracovní větve merge commitem (bez přepisu historie); jediný konflikt
+  `docs/ROADMAP.md` vyřešen podle kap. 7, ostatních pět dokumentů z `main` převzato beze změny (ověřeno diffem proti
+  `origin/main`). Merge nezměnil `src` ani `tests`, kvalifikace z kap. 4 proto platí i pro sloučený strom.
+- Celé řešení `RadimHub.slnx` Release, uzamčený restore, úplné přestavění: 0 chyb, 0 upozornění, lock soubory beze
+  změny.
+- Kandidát Release win-x64 framework-dependent ze sloučeného commitu stejným příkazem jako v IC-E a IC-F
+  (`dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false --artifacts-path
+  artifacts/release/build -p:RestoreLockedMode=true -p:DebugSymbols=false -p:DebugType=None
+  -p:CopyOutputSymbolsToPublishDirectory=false -o …`): 235 souborů (stejná sada jako IC-F), bez symbolů.
+  `ProductVersion`: Shell 0.6.0, Prism 0.7.0, ImageProcessing 0.2.0, FileNaming 1.1.0, Controls 0.3.0, Backup 1.2.0,
+  Profiles 1.1.0, ImageDownloading 1.0.0, Core 0.3.0, Storage 1.0.0, Pathfinder 1.15.0, Calendar 0.4.0, Synapse 0.7.0,
+  vše s `+` hashem sestavovaného commitu.
+- Integrace do `main`: fast-forward na commit s tímto stavem předání (`git push origin HEAD:main` bez force; vzdálený
+  `main` by jiný než fast-forward odmítl). Finální sestavení do `artifacts/current` se publikuje až z výsledného
+  commitu `main`; jeho commit, SHA-256 všech souborů a ověření uvádí závěrečný report a soubor
+  `artifacts/release/current-sha256.txt` (Git `artifacts/` nepřenáší; na jiném počítači je potřeba nové sestavení
+  stejným příkazem).
+
+## 9. Stav předání
+
+**Stav: GO – modernizace Prismu IC-A až IC-F je uzavřená a vydaná.** Podmínky zadání pro merge: žádná nová blokující
+produktová chyba (kap. 3, 4); výchozí regresní selhání ověřena na `main` (kap. 3); kvalifikace vydání úspěšná
+(kap. 4, 8); verze komponent správné v `.csproj` i metadatech (kap. 5, 8); novější `main` a ROADMAP 3.0 zachovány
+(kap. 7, 8); riziko ztráty dat žádné (jen dokumentace a čísla verzí, testy na izolovaných datech, uživatelská data
+nedotčena); pracovní strom čistý.
+
+**Dokončeno:** body zadání 1–8. Pracovní větev `feature/prism-modernization` zůstává (nemazat).
+
+**Testy:** nově naměřeno kap. 3 a 4; sestavení kap. 8. Převzato z IC-F (kód Prismu, enginu a knihoven se od IC-F
+nezměnil, jen `<Version>`): měření paměti a výkonu M1–M9, kompletní regrese kap. 8 IC-F, distribuční srovnání.
+Kompletní regresní sada se neopakovala: změny IC-RELEASE jsou čísla verzí, CHANGELOG a dokumentace; zobrazení verzí
+ověřily cílené sady (výchozí, RN-06, `--branding`, `--image-workspace`).
+
+**Známé nedostatky a omezení:** test „Workspace header version is stale“ (existující, i na `main`); test RN-03.1
+závislý na velikosti monitoru; PF-01; souhrnná paměť souběžných programových dávek bez stropu (podmínka RH-041);
+omezení IC-E kap. 5.4 a IC-F kap. 12. **Neověřeno:** fyzický přechod DPI mezi monitory, skutečný vzdálený SMB/NAS,
+spuštění self-contained balíčku, `RadimHub.Shell.exe` nad skutečnými daty uživatele (záměrně; ruční vyzkoušení
+uživatelem).
+
+**Doporučený další krok:** ruční vyzkoušení `artifacts/current/RadimHub.Shell.exe` uživatelem. Další kapitolu
+(podle pořadí ADX RH-072) zahájit jen samostatným schválením.
