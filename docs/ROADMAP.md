@@ -1,6 +1,6 @@
 # RadimNexus (RadimHub) – roadmapa 3.0
 
-Revize 9. 12. 2026 (IC-RELEASE): modernizace Prismu IC-A až IC-F uzavřena, vydána a sloučena do `main` (Prism 0.7.0 a dotčené knihovny, viz Aktuální základ); stav požadavků Prismu převzat z pracovní větve, nově evidovaný technický dluh PF-01 a ověření selhání RN-03.1 a záhlaví Pathfinderu na `main`. Předchozí revize 8. 12. 2026: konsolidace produktového backlogu, aktuálního pořadí realizace a stavu Prismu na pracovní větvi; zapracování Mastermindu a Calendaru RH-077. Referenční produkční základ je od 9. 12. 2026 vydání Prismu v `main` nad RH-066 ze 7. 12. 2026. Dokumentační verze 3.0 nemění verze aplikace.
+Revize 9. 12. 2026 (CAL-S0): zahájení Calendaru RH-077 schválené uživatelem, technický audit CAL-S0 na větvi `feature/calendar-split-workspace`, viz [CALENDAR_RH077.md](CALENDAR_RH077.md); ostatní priority a požadavky beze změny. Předchozí revize 9. 12. 2026 (IC-RELEASE): modernizace Prismu IC-A až IC-F uzavřena, vydána a sloučena do `main` (Prism 0.7.0 a dotčené knihovny, viz Aktuální základ); stav požadavků Prismu převzat z pracovní větve, nově evidovaný technický dluh PF-01 a ověření selhání RN-03.1 a záhlaví Pathfinderu na `main`. Předchozí revize 8. 12. 2026: konsolidace produktového backlogu, aktuálního pořadí realizace a stavu Prismu na pracovní větvi; zapracování Mastermindu a Calendaru RH-077. Referenční produkční základ je od 9. 12. 2026 vydání Prismu v `main` nad RH-066 ze 7. 12. 2026. Dokumentační verze 3.0 nemění verze aplikace.
 Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Přidělená ID končí RH-077; RH-070 a RH-073 až RH-076 jsou přidělena kandidátům auditu Prismu (K-03 až K-07) a od 9. 12. 2026 jsou v `main` realizována pro Prism. Další volné ID je RH-078.
 
 ## Aktuální základ v `main`
@@ -21,7 +21,9 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 
 ## Aktivní vývoj
 
-Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (podmíněné GO) kvalifikovaná na druhém počítači a 9. 12. 2026 sloučená do `main` jako Prism 0.7.0 ([vydání a kvalifikace](PRISM_IC_RELEASE.md), [IC-F](PRISM_IC_F.md)). Pracovní větev `feature/prism-modernization` zůstává zachována. Žádná další kapitola není zahájena; podle aktuálního pořadí následuje ADX (RH-072), jehož zahájení vyžaduje samostatné schválení.
+Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (podmíněné GO) kvalifikovaná na druhém počítači a 9. 12. 2026 sloučená do `main` jako Prism 0.7.0 ([vydání a kvalifikace](PRISM_IC_RELEASE.md), [IC-F](PRISM_IC_F.md)). Pracovní větev `feature/prism-modernization` zůstává zachována.
+
+**Calendar RH-077:** zahájení schválil uživatel 9. 12. 2026. Probíhá technický audit CAL-S0 na větvi `feature/calendar-split-workspace` z `main` `a9342ab` ([audit a návrh](CALENDAR_RH077.md)); návrh čeká na nezávislé review. CAL-S1 až CAL-S4 začnou až po schválení architektury. Zahájení ADX (RH-072) a pořadí dalších kapitol se nemění a vyžadují samostatné schválení.
 
 ## Portfolio modulů
 
@@ -30,7 +32,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Pathfinder | Existující | Další rozšíření dle backlogu |
 | Prism | Existující, modernizace IC-A až IC-F dokončena a vydána 0.7.0 (9. 12. 2026) | Další rozšíření dle backlogu (RH-027, PF-01, kandidáti K) |
 | Synapse | Existující | Další potřeby podle praxe |
-| Calendar | Existující, RH-077 návrh | RH-077 6/10, priorita neurčena |
+| Calendar | Existující, RH-077 zahájen: audit CAL-S0 (9. 12. 2026) | RH-077 6/10 (potvrzeno auditem) |
 | Scribe | Plánovaný PDF modul | Po ADX a System Tray, první verze 4–5/10 |
 | Mastermind | Produktové plánování RH-065; review vyhodnoceno | Střední, jádro 8/10, celý rozsah k novému odhadu |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
@@ -195,7 +197,7 @@ Nevytvářet druhého správce obrázků. G6.2 již poskytuje náhledy, omezenou
 | RH-059 | Přesun a duplikace poznámky přes místní nabídku | Plán, K-B |
 | RH-060 | Vrácení poslední úpravy poznámky; zachovat ochranu pozdějších změn jako u vrácení smazání | Plán, K-B |
 | RH-062 | Přetažení poznámky myší a našeptávání textů | Odloženo (riziko pro rychlý zápis a přístupnost) |
-| RH-077 | Calendar: Split Week/Day Workspace — týdenní přehled vlevo, detail dne s hodinovou osou vpravo, časované události a délka trvání; viz samostatná sekce | Návrh, náročnost 6/10, priorita a etapa neurčeny |
+| RH-077 | Calendar: Split Week/Day Workspace — týdenní přehled vlevo, detail dne s hodinovou osou vpravo, časované události a délka trvání; viz samostatná sekce | Zahájeno 9. 12. 2026: audit CAL-S0 hotový, čeká na review ([CALENDAR_RH077.md](CALENDAR_RH077.md)); náročnost 6/10 |
 
 Uvedené požadavky RH-054 až RH-062 nemění schéma `calendar.json`, kontrakt modulů ani Shell kromě běžného sestavení a posouzení verze při vydání. Živý obsah karty Kalendáře na domovské obrazovce je RH-061 v Shellu. Podrobné zadání K-A a jeho stav je v [KALENDAR_KA.md](KALENDAR_KA.md).
 
@@ -212,6 +214,8 @@ Technologická návaznost Singularity ↔ Backup V2 schválena 9. 12. 2026: spol
 RH-049: vlastní verzovaný kontejner s existujícími algoritmy (Zstandard/LZMA2), adaptivní kompresí, prověřeným šifrováním, obnovou poškozených dat a samostatnou čtečkou. Neznámý formát není šifrování. Bez závazku realizace.
 
 ## RH-077 – Calendar: Split Week/Day Workspace
+
+**Stav 9. 12. 2026:** zahájení schválené uživatelem. Technický audit CAL-S0 je hotový na větvi `feature/calendar-split-workspace` a čeká na nezávislé review: [audit, časový model, migrace, UI architektura, testy a plán](CALENDAR_RH077.md). Doporučený model: volitelný čas (začátek + délka) v existující poznámce, schéma `calendar.json` 2 jen u dokumentu s časovanými záznamy, payload zálohy 2 s čtením verze 1. Náročnost 6/10 potvrzena, otevřená rozhodnutí O1–O12 v dokumentu etapy. Implementace CAL-S1 až po schválení architektury.
 
 **Návrh 8. 12. 2026.** Rozšíření existujícího Calendaru (technické ID Kalendar), nikoli nový modul. Předběžná náročnost 6/10. Priorita a pořadí realizace zatím neurčeny; bez schválení implementace. Motivace: na široké pracovní ploše současného týdenního seznamu zůstává významná část nevyužita. Uživatel chce vedle jednotlivých dní týdne zobrazit hodinový rozpis vybraného dne a zadávat délku události. Zachovat rychlost zápisu běžných poznámek a charakter osobního kalendáře.
 
