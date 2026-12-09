@@ -1,6 +1,6 @@
 # Backup Format V2 — společná modernizace RH-050
 
-Schválený architektonický směr · 9. 12. 2026 · SPB-V2-01: statický audit zdokumentován; implementace nezahájena. Vznik na základě [review Mastermindu](MASTERMIND_RH065_REVIEW.md) R2 a [schválených závěrů](MASTERMIND_RH065.md). Dokončené RH-050 zůstává uzavřené; toto je budoucí rozšíření, nikoli změna produkčního kódu.
+Schválený architektonický směr · 9. 12. 2026 · SPB-V2-01: statický audit a nezávislé review uzavřeny; implementace nezahájena. Vznik na základě [review Mastermindu](MASTERMIND_RH065_REVIEW.md) R2 a [schválených závěrů](MASTERMIND_RH065.md). Dokončené RH-050 zůstává uzavřené; toto je budoucí rozšíření, nikoli změna produkčního kódu.
 
 ## Důvod
 
@@ -46,21 +46,52 @@ RestoreGate, RestoreCoordinator a transakční žurnál (případné verzování
 
 [ARCHIVE_TOOL_LITE.md](ARCHIVE_TOOL_LITE.md) § 11 popisuje RH-049 jako odložený experiment s vlastním kontejnerem, adaptivní kompresí, případným šifrováním/zotavením a samostatnou čtečkou. RH-064 předpokládá systémové zálohy RHA. Backup V2 nemá čekat na RH-049: preferovat běžný ZIP/ZIP64 a dokumentovaný manifest, kandidát System.IO.Compression (bez nové nativní závislosti), podmíněno praktickou kvalifikací. RH-048 a RH-049 ponechat; RH-064 doporučeno revidovat ve prospěch V2, ale dosavadní RH-ID a stav neměnit bez samostatného rozhodnutí. Žádné nové proprietární kodeky, šifrování ani obecný archivační modul v rozsahu SPB-V2.
 
-## Cílová architektura — návrh k potvrzení v SPB-V2-02
+## Vyhodnocení nezávislého review — schváleno 9. 12. 2026
+
+Zdroj: [BACKUP_FORMAT_V2_REVIEW.md](BACKUP_FORMAT_V2_REVIEW.md), posuzovaný stav `93357af`. Claude namátkově ověřil audit, nikoli všechny nálezy nezávisle. Uživatel schválil následující společné vyhodnocení. Původní review zůstává historickým podkladem.
+
+| ID | Schválené rozhodnutí |
+|---|---|
+| B1 | Přijato: položka binární zálohy je celý neprůhledný soubor deklarovaný komponentou, s logickým ID, velikostí a SHA-256; žádný obecný framework binárních kolekcí bez konzumenta. |
+| B2 | Přijato upraveně: výměna složky na stejném svazku je preferovaná strategie vhodných kolekcí, nikoli univerzální mechanismus. Dvě přejmenování nejsou jedna atomická transakce; zachovat žurnál, ochrannou kopii a zotavení každého mezistavu. |
+| B3 | Přijato: zálohovat poslední konzistentní publikované dokumenty, ne autosave žurnály; přehled výslovně upozorní na nezahrnuté neuložené změny. |
+| B4 | Přijato: konfigurační, kompletní a vlastní zálohy s transparentním rozsahem; podrobnosti automatických plánů rozhodnout v SPB-V2-02. Deduplikace napříč zálohami není v základním rozsahu. |
+| B5 | Přijato: první kvalifikace prototypu 10 GiB, jednotlivá položka nad 4 GiB, 10 000 položek, 256 MiB dodatečné RAM enginu; nejde o konečné produktové limity. |
+| B6 | Přijato částečně: formát umožní celý konzistentní databázový snímek jako soubor; konkrétní SQLite adaptér a jeho kvalifikace až s prvním skutečným konzumentem. |
+| B7 | Přijato: kompresní politika podle typu položky, ověřit měřením. |
+| B8 | Přijato upraveně: vývoj Mastermindu může běžet bez V2; úplná produkční integrace vyžaduje kvalifikovaný Backup V2. Zachovat schválenou skutečnou knihovnu dokumentů, nikoli pouhý pohled na složky. |
+
+Zachovat jednoduchou implementaci, škálovatelnou architekturu a ochranu dat. Osm bloků nahrazuje předchozí dvanáctiblokový návrh (historie v Gitu). Náročnosti jsou orientační, nelze je sčítat jako časové odhady. Schválení neznamená zahájení prototypu nebo produkční implementace.
+
+## Cílová architektura — schválené principy, kontrakty k potvrzení v SPB-V2-02
 
 Shell → ComponentRegistry → stávající JSON adaptéry a nové binární adaptéry → Backup Engine V2 → ověřený lokální kontejner → ověřená externí kopie. Restore Engine čte V1 i V2, validuje, připravuje neměnné lokální kandidáty a předává je transakčnímu koordinátoru. Příklady názvů a struktury níže nejsou zmrazeným API.
 
 - Stávající JSON payloady přenášet beze změny jejich doménového významu; nejprve adaptér kompatibility, nikoli hromadná migrace všech modulů.
-- Binární adaptér poskytuje explicitně povolené položky s logickou identitou, velikostí a konzistentním zdrojem streamu nebo snímkem. Manifest mapuje komponentu a verzi payloadu na položky a jejich SHA-256; žádné libovolné procházení datových adresářů.
+- Binární adaptér deklaruje explicitně povolené celé soubory s logickou identitou, 64bitovou velikostí a konzistentním zdrojem čtení. Manifest mapuje komponentu a verzi payloadu na položky a jejich SHA-256; kontejnerový engine neinterpretuje obsah .mmind ani jiných doménových souborů. Validace přísluší modulu. Žádné libovolné procházení datových adresářů ani spekulativní obecný framework kolekcí.
 - Dokumentový formát a verze payloadu jsou nezávislé. Rozpoznat formát podle obsahu, ne jen přípony. Starší/neznámou nebo nepodporovanou verzi bezpečně odmítnout nebo označit v přehledu podle stávajících pravidel; bez tichého vynechání při obnově.
 - Lokální staging má vlastnictví, rozpočet, kontrolní součty, vazbu na konkrétní plán a explicitní životní cyklus. Znovu ověřit revizi zdroje, kandidátů a cíle před apply. Plánování nemění živá data; uvolnění plánu nesmí smazat aktivní recovery evidence.
-- Při obnově binárních kolekcí navrhnout doménově konzistentní skupinové publikování a rollback, ne neřízenou extrakci ZIP přímo do živých dat. Před prvním zápisem ověřit ochranné kopie, volné místo na všech svazcích, oprávnění a validitu referencí. Při nejednoznačném stavu zachovat důkazy a blokovat nebezpečné zápisy.
-- SQLite: konzistentní snímek přes podporovaný SQLite backup mechanismus a doménovou koordinaci tam, kde je úplný DB snapshot schválený; ne kopie aktivního .sqlite bez WAL. Při obnově kvalifikovat schéma, integritu a souběh s procesy. Rozsah dat určuje modul, ne obecný kontejner.
+- Pro vhodné spravované kolekce preferovat přípravu kompletního kandidáta (Merge/Replace) ve stagingu na stejném svazku jako živá složka, doménovou validaci a řízenou výměnu složek pod RestoreGate. Kolekce může být jeden logický cíl žurnálu, nikoli jeden cíl na soubor. Před prvním zápisem ověřit ochranné kopie, kapacitu všech svazků, oprávnění, reference a revize. Přejmenování původní složky na ochrannou kopii a kandidáta na živou složku jsou dvě samostatné operace: žurnál eviduje záměr a ověřené dokončení každé, zotavení musí pokrýt pád mezi nimi i rollback. Kvalifikovat otevřené handle, změny mimo aplikaci, identitu/cesty a všechny mezistavy; při neurčitém stavu zachovat důkazy a blokovat zápisy. Nepředpokládat univerzální atomičnost ani stejné záruky na NAS. Pro nevhodné cíle ponechat doménový obnovovací mechanismus; žádná přímá extrakce do živých dat.
+- SQLite: formát přijme hotový konzistentní databázový snímek jako celý soubor bez změny kontejneru. Implementaci konkrétního SQLite adaptéru odložit do vzniku prvního konzumenta s požadavkem na úplnou DB zálohu; použít podporovaný SQLite backup mechanismus a doménovou koordinaci, nikoli kopii aktivní .sqlite bez WAL. Schéma, integritu, souběh a rollback kvalifikovat s tímto konzumentem. XML Feed Exploreru neměnit stávající doménový rozsah jen kvůli V2.
 - Bezpečnost: striktní manifest, duplicitní a konfliktní názvy, traversal, absolutní cesty, reparse points, neplatná metadata, nepodporované komprese, počty položek, skutečně rozbalené bajty, rozpočet CPU/RAM/disku, zkrácené nebo poškozené soubory. Nepoužívat bezmyšlenkovitou extrakci všech položek. SHA-256 poskytuje integritu, nikoli autentizaci proti úmyslnému přepsání manifestu.
-- Lokální automatická evidence: migrovat bezpečně s ochrannou kopií, rozlišit V1/V2 formát a velikost long, zachovat ID, čas, pinned a identitu; retence pouze pro prokazatelně vlastněné validní zálohy; žádné automatické mazání externích kopií. Rozpočet podle počtu i skutečné kapacity posoudit v SPB-V2-08, neměnit politiku bez schválení.
+- Lokální automatická evidence: migrovat bezpečně s ochrannou kopií, rozlišit V1/V2 formát a velikost long, zachovat ID, čas, pinned a identitu; retence pouze pro prokazatelně vlastněné validní zálohy; žádné automatické mazání externích kopií. Rozpočet podle počtu i skutečné kapacity a pravidla automatických plánů rozhodnout v SPB-V2-02, implementovat v SPB-V2-06; neměnit retenci bez schválení.
 - Shell: výběr komponent, náhled obsahu a důsledků, průběh a rušení, kapacita a diagnostika, samostatný stav lokálního a externího cíle; zachovat TaskService a bezpečné ukončení. Inventarizovat všechny vstupní cesty (dialogy, automatika, obnova) v SPB-V2-02.
 
 Ilustrativní struktura: manifest.json, configuration/, profiles/, modules/, databases/, assets/, attachments/. Fyzická hierarchie, přípona, přesné schéma, kompresní politika a algoritmus publikace se stanoví po prototypu; nevyžadovat konkrétní složky, pokud jednodušší manifest s bezpečnými logickými identifikátory postačí.
+
+### Rozsah záloh a otevřené dokumenty
+
+| Režim | Obsah | Příklad frekvence (nikoli výchozí nastavení) |
+|---|---|---|
+| Konfigurační | Nastavení, profily a deklarovaná malá strukturovaná data | Denně |
+| Kompletní | Veškerá deklarovaná data vybraných modulů, včetně binárních souborů | Týdně či měsíčně |
+| Vlastní | Výběr modulů a podporovaných kategorií dat | Ručně nebo dle vlastního plánu |
+
+Přesné kategorie, výchozí volby, frekvence, počet souběžných plánů, retence a kapacitní rozpočty konkretizovat v SPB-V2-02. Přehled zálohy musí uvádět, co je a není zahrnuto; nikdy neoznačit konfigurační zálohu za úplnou. Záloha otevřených dokumentů zachycuje poslední konzistentní publikovaný stav, nezahrnuje neuložené změny ani zotavovací autosave žurnály. Ověřit stabilitu souboru při čtení vůči souběžné publikaci (revize, bezpečný handle/snapshot, případně omezené opakování); vazby mezi soubory a metadaty musí zůstat konzistentní. Nezaručit globální bod v čase, pokud jej adaptér neposkytuje. Neuložené změny při obnově řešit stávající koordinací editorů, ne tiše zahodit.
+
+### Kompresní politika
+
+Výchozí směr: komprimovat JSON, XML, CSV a text; již komprimované JPEG, PNG, WebP, .mmind, ZIP a 7Z ukládat bez další komprese. Databázové snímky podle měření až s konzumentem. Kvalifikovat skutečné chování backendu, nikoli spoléhat na příponu jako bezpečnostní kontrolu. System.IO.Compression zůstává hlavním kandidátem; případný alternativní backend posoudit v prototypu (review uvádí SharpZipLib již v XmlFeeds; ověřit aktuální závislost a licenci). Neimplementovat deduplikaci napříč zálohami ani vlastní kompresní algoritmus v základním rozsahu.
 
 ### Lokální a externí úložiště
 
@@ -70,33 +101,31 @@ Local First: vytvořit konzistentní lokální soubor, ověřit, publikovat bez 
 
 | Scénář | Cíl prototypu |
 |---|---:|
-| Celková velikost zálohy | 100 GiB |
-| Velká jednotlivá položka | 32 GiB |
-| Počet položek | 100 000 |
+| Celková velikost zálohy | 10 GiB |
+| Velká jednotlivá položka | Nad 4 GiB (ověření ZIP64) |
+| Počet položek | 10 000 |
 | Dodatečná RAM kontejnerového enginu | 256 MiB |
 
-Všechny velikosti a průběh používat jako 64bitové hodnoty. Oddělit velikost archivu, skutečně rozbalená data, metadata/index, staging, obnovovací kopie a paměť doménových adaptérů. Změřit špičku RAM proti definované základně, průchodnost, CPU, čas verifikace a obnovy. Prototyp nejprve s menšími syntetickými daty; testy velkého objemu pouze v kvalifikační etapě s dostatečnou kapacitou a souhlasem dle AGENTS.md. Zahrnout komprimovatelná i již komprimovaná data, mnoho malých souborů, ZIP64 hranice a zrušení. Žádné neomezené přijetí vstupu ani slíbené gigabajtové schopnosti před měřením.
+Všechny velikosti a průběh používat jako 64bitové hodnoty. Oddělit velikost archivu, skutečně rozbalená data, metadata/index, staging, obnovovací kopie a paměť doménových adaptérů. Změřit špičku RAM proti definované základně, průchodnost, CPU, čas verifikace a obnovy. Prototyp nejprve s menšími syntetickými daty, poté cíle tabulky v omezeném rozsahu s dostatečnou kapacitou a souhlasem dle AGENTS.md. Původní cíle 100 GiB / 32 GiB / 100 000 položek nejsou povinnou kvalifikací první verze; větší scénáře v SPB-V2-08 či později pouze s doloženou potřebou konzumenta. Menší testovací cíle nejsou důvodem k zavedení zbytečných trvalých limitů. Zahrnout komprimovatelná i již komprimovaná data, mnoho malých souborů, ZIP64 hranice a zrušení. Žádné neomezené přijetí vstupu ani slíbené gigabajtové schopnosti před měřením.
 
-## Revidovaný implementační plán
+## Revidovaný implementační plán — osm bloků
 
-Pracovní označení SPB-V2. Náročnost orientační 8/10 celkem, nikoli časový odhad. Každý blok má vlastní schválené zadání, cílené ověření, stav předání a review podle rizika. První dva bloky jsou rozhodovací; produkční kód až po schválení výsledku prototypu.
+Pracovní označení SPB-V2. Celková orientační náročnost 8/10 (významná modernizace), nikoli časový odhad. Rozsah byl zúžen po review, čísla upřesnit po prototypu. Každý blok má vlastní schválené zadání, cílené ověření, stav předání a review podle rizika. První dva bloky jsou rozhodovací; produkční kód až po schválení výsledku prototypu.
 
 | Blok | Obsah | Odhad | Předávací kritérium |
 |---|---|---:|---|
-| SPB-V2-01 | Statický audit Backup/Restore/Storage/Integration a RHA | 5/10 | Nálezy, hranice, rizika a plán; tento dokument |
-| SPB-V2-02 | Specifikace a prototyp ZIP64, bezpečnost, limity, inventář konzumentů | 7/10 | Reprodukovatelný prototyp a GO/NO-GO backendu, schválené kontrakty a rozpočty |
-| SPB-V2-03 | Streamovaný kontejnerový engine | 7/10 | Round-trip, integrity, bezpečná publikace, cancel, poškozený kontejner odmítnut |
-| SPB-V2-04 | Rozšířené kontrakty komponent a adaptérů | 7/10 | JSON kompatibilita, binární testovací adaptér, konzistentní snapshot a vlastnictví |
-| SPB-V2-05 | Čtečka V1 a integrace existujících JSON adaptérů | 6/10 | Staré zálohy a dosavadní payloady zachovány, V2 JSON round-trip, regresní testy |
-| SPB-V2-06 | Streamované plánování obnovy a staging | 8/10 | Neměnný kandidát, ověřený plán, kapacita, bez živých zápisů, ochrana proti změně |
-| SPB-V2-07 | Transakční obnova binárních dat a rollback | 9/10 | Fault injection, obnovení po pádu, Merge/Replace, žádná ztráta původních dat, nezávislé review |
-| SPB-V2-08 | Automatika, migrace evidence a retence | 7/10 | Smíšená V1/V2 evidence, pinned, souběh, cizí soubory nedotčeny |
-| SPB-V2-09 | Databázové snímky a kvalifikace binárních adaptérů | 8/10 | Reálný konzument nebo reprezentativní testovací DB + soubory; konzistence WAL, integrita a rollback |
-| SPB-V2-10 | Shell, nastavení, průběh a diagnostika | 5/10 | Funkční workflow v obou motivech, cancel, chyby a vizuální kvalifikace |
-| SPB-V2-11 | NAS, přenosná úložiště, výkon a zátěž | 8/10 | Doložená matice prostředí, kapacitní a výkonnostní výsledky, výpadky, explicitní hranice podpory |
-| SPB-V2-12 | Nezávislé review, regrese, dokumentace a vydání | 6/10 | Uzavření nálezů, finální regrese dle AGENTS.md, schválený release a merge |
+| SPB-V2-01 | Statický audit a nezávislé review | Uzavřeno | Nálezy, rizika, schválené závěry B1–B8 a tento plán |
+| SPB-V2-02 | Specifikace a prototyp ZIP64, bezpečnost, limity, inventář konzumentů a režimy záloh | 7/10 | Reprodukovatelný prototyp, GO/NO-GO backendu, schválené kontrakty, rozpočty a politika automatických záloh |
+| SPB-V2-03 | Streamovaný kontejnerový engine, čtečka V1 a kompatibilita JSON adaptérů | 7/10 | V1 a V2 round-trip, integrita, bezpečná publikace, cancel, poškozený kontejner odmítnut, dosavadní payloady zachovány |
+| SPB-V2-04 | Souborové binární adaptéry a streamované plánování obnovy | 8/10 | Reprezentativní adaptér, konzistentní zdroje, neměnný diskový kandidát, ověřený plán, kapacita, bez živých zápisů |
+| SPB-V2-05 | Transakční obnova, staging, vhodná výměna složek a rollback | 9/10 | Fault injection včetně každého mezistavu, zotavení po pádu, Merge/Replace, ochrana původních dat, nezávislé review |
+| SPB-V2-06 | Automatické zálohy, migrace evidence a retence | 7/10 | Režimy záloh podle schválené politiky, smíšená V1/V2 evidence, 64bitové velikosti, pinned, souběh, cizí soubory nedotčeny |
+| SPB-V2-07 | Integrace Shellu, nastavení, průběh a diagnostika | 5/10 | Transparentní rozsah záloh, workflow, cancel, chyby a vizuální kvalifikace obou motivů |
+| SPB-V2-08 | Kvalifikace NAS, přenosných úložišť, výkonu, review, regrese a vydání | 8/10 | Matice prostředí, výpadky, kapacitní výsledky, uzavření nálezů, finální regrese dle AGENTS.md, schválený release a merge |
 
-Závislosti: 02 před 03–04; 03–04 před 05; 05–06 před 07; 07 před produkční binární obnovou a 09; 08 využívá ověřenou publikaci z 03–05; 10 po ověření potřebných kontraktů; 11–12 nad integrovaným kandidátem. Zachovat průběžně funkční V1; žádný přechod výchozího zápisu na V2 dříve, než je kvalifikována odpovídající obnova. Před finálním vydáním relevantní regresní testy všech dotčených modulů, ne automaticky celá sada po každém dílčím bloku.
+Závislosti: 02 před 03–04; 03 před kvalifikací obnovy V2, 04 před 05; 05 před produkční binární obnovou; 06 používá ověřenou publikaci a politiku z 02–03; 07 po potřebných kontraktech; 08 nad integrovaným kandidátem. Zachovat průběžně funkční V1; nepřepnout výchozí zápis na V2 před kvalifikací odpovídající obnovy. Před finálním vydáním relevantní regresní testy všech dotčených modulů dle AGENTS.md.
+
+Odloženo do vzniku konkrétního konzumenta: úplné SQLite adaptéry, další obecné mechanismy binárních kolekcí, deduplikace napříč zálohami a kvalifikace vyšších kapacit. Neodkládat bezpečné základní souborové kontrakty ani kompatibilitu V1. Vývoj Mastermindu může běžet nezávisle, produkční integrace celého schváleného rozsahu vyžaduje kvalifikované úplné zálohování.
 
 Doporučené pořadí prací: dokončit Prism, následně Calendar RH-077, poté SPB-V2 před produkční integrací nových datově náročných modulů. Toto je doporučení plánování, nikoli automatická změna schválených priorit ADX, System Tray, Scribe nebo dalších kapitol. Termín, případné RH-ID a zahájení produkční implementace schválit samostatně.
 
@@ -108,4 +137,4 @@ Statický audit dokončen v SPB-V2-01 v uvedeném rozsahu. K rozhodnutí zůstá
 
 Po samostatném schválení implementace prokázat round-trip velkých binárních položek bez nepřiměřené alokace, kompatibilitu V1, selektivní obnovu, zachování dat při chybě a konfliktu, odmítnutí poškozených či škodlivých kontejnerů, relevantní regresní testy všech skutečně dotčených modulů. Limity a síťové chování doložit měřením. Kompletní produkční integrace Mastermindu závisí na kvalifikovaném zálohování jeho binárních dat.
 
-**Stav předání SPB-V2-01:** statický audit a revidovaný plán zdokumentovány; ověřeny uvedené zdrojové kontrakty a limity na main. Neproveden build, automatické testy, prototyp ani benchmark; žádný nový výsledek testů se netvrdí. Nebyl ověřen místní pracovní strom, kompletní inventář konzumentů ani rozpracovaná větev Prismu; dosavadní známé dluhy RH-050 zůstávají. Produkční kód, verze a existující zálohy nezměněny. Další krok po samostatném schválení: SPB-V2-02, nejprve zkontrolovat aktuální repozitář a skutečné rozdíly, připravit specifikaci a omezený reprodukovatelný prototyp; žádné automatické zahájení, vydání nebo merge. Priorita a případné nové RH-ID zůstávají k samostatnému rozhodnutí.
+**Stav předání SPB-V2-01:** statický audit a nezávislé review uzavřeny, schválené závěry B1–B8 zapracovány, osmiblokový plán zdokumentován; ověřeny uvedené zdrojové kontrakty a limity na main. Neproveden build, automatické testy, prototyp ani benchmark; žádný nový výsledek testů se netvrdí. Nebyl ověřen místní pracovní strom, kompletní inventář konzumentů ani rozpracovaná větev Prismu; dosavadní známé dluhy RH-050 zůstávají. Produkční kód, verze a existující zálohy nezměněny. Další krok po samostatném schválení: SPB-V2-02, nejprve zkontrolovat aktuální repozitář a skutečné rozdíly, připravit specifikaci a omezený reprodukovatelný prototyp; žádné automatické zahájení, vydání nebo merge. Priorita a případné nové RH-ID zůstávají k samostatnému rozhodnutí.
