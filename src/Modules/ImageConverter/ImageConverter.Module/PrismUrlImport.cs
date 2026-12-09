@@ -22,6 +22,8 @@ internal sealed record UrlImportEntry(int Line, string DisplayUrl, UrlImportOutc
 internal sealed record UrlImportResult(IReadOnlyList<UrlImportEntry> Entries, string? Folder, string? Error = null)
 {
     internal IEnumerable<string> Downloaded => Entries.Where(e => e.Outcome == UrlImportOutcome.Downloaded && e.Path is not null).Select(e => e.Path!);
+    /// <summary>IC-E6.1: the identities of every file the download created (also one Prism does not convert).</summary>
+    internal IReadOnlyList<ManagedFile> Owned { get; init; } = [];
     internal int Count(UrlImportOutcome outcome) => Entries.Count(e => e.Outcome == outcome);
 }
 
@@ -148,8 +150,11 @@ internal static class PrismUrlImport
             }
         }
         var entries = batch.Results.OrderBy(r => r.Ordinal).Select(r => Entry(r, urls)).ToList();
+        // IC-E6.1: recorded right after the download: only a file whose identity is proven here can ever be removed later.
+        var owned = batch.Results.Where(r => r.State == DownloadState.Completed && r.OutputPath is not null)
+            .Select(r => ManagedFiles.Identify(root, r.OutputPath!)).OfType<ManagedFile>().ToArray();
         bool kept = RemoveIfEmpty(folder) is false;
-        return new(entries, kept ? folder : null);
+        return new(entries, kept ? folder : null) { Owned = owned };
     }
 
     private static bool RemoveIfEmpty(string folder)

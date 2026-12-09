@@ -67,13 +67,30 @@ internal sealed record WorklistItem(string Path, string Root, long Bytes)
     public WorklistResult? Result { get; init; }
 }
 
+/// <summary>
+/// The saved work list. Format 2 (IC-E6.1) adds the ledger of files Prism created in its managed download store
+/// (<see cref="Managed"/>, <see cref="ManagedFolders"/>): only those may ever be removed by a cleanup. Format 1 is still read;
+/// it has no ledger, so files of the store it may refer to are never removed.
+/// </summary>
 internal sealed record WorklistDocument(string Format, int Version, IReadOnlyList<WorklistItem> Items)
 {
     public IReadOnlyList<string> Selected { get; init; } = [];
     public int SortColumn { get; init; }
     public bool Descending { get; init; }
+    public IReadOnlyList<ManagedFile> Managed { get; init; } = [];
+    public IReadOnlyList<string> ManagedFolders { get; init; } = [];
 
     internal static WorklistDocument Empty { get; } = new(PrismWorklistStore.FormatName, PrismWorklistStore.FormatVersion, []);
+}
+
+/// <summary>
+/// The outcome of a save: <see cref="Published"/> when the saved file now holds exactly this document (written, or verified
+/// unchanged); <see cref="Changed"/> when it was written; otherwise <see cref="Error"/> says why not.
+/// </summary>
+internal sealed record WorklistSaveResult(bool Published, bool Changed, string? Error)
+{
+    internal static WorklistSaveResult Ok(bool changed) => new(true, changed, null);
+    internal static WorklistSaveResult Failed(string? error) => new(false, false, error ?? "Pracovní seznam se nepodařilo uložit.");
 }
 
 /// <summary>
@@ -88,7 +105,7 @@ internal sealed class PrismWorklistStore
 {
     internal const string FileName = "worklist.json";
     internal const string FormatName = "radimhub-imageconverter-worklist";
-    internal const int FormatVersion = 1;
+    internal const int FormatVersion = 2;
     internal const int MaxItems = 20_000;
 
     private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.General)
@@ -154,7 +171,10 @@ internal sealed class PrismWorklistStore
         }
     }
 
-    /// <summary>An unreadable list is copied exactly beside the file, then an empty list starts; nothing is lost silently.</summary>
+    /// <summary>
+    /// An unreadable list is copied exactly beside the file, then an empty list starts; nothing is lost silently. Its ledger
+    /// is unknown, so the files it may refer to are never removed: the new list does not record them as Prism's own.
+    /// </summary>
     private (WorklistDocument?, string?) Unreadable(byte[] bytes)
     {
         string copy = Path.Combine(Path.GetDirectoryName(FilePath)!,
@@ -174,7 +194,7 @@ internal sealed class PrismWorklistStore
         }
         _blocked = null;
         return (null, "Uložený pracovní seznam nebyl čitelný. Jeho přesná kopie zůstala v souboru " + Path.GetFileName(copy) +
-            "; začíná se s prázdným seznamem.");
+            "; začíná se s prázdným seznamem. Stažené soubory, na které mohl odkazovat, zůstávají ve spravované složce.");
     }
 
     private static int VersionOf(byte[] bytes)
@@ -197,10 +217,16 @@ internal sealed class PrismWorklistStore
         try { document = JsonSerializer.Deserialize<WorklistDocument>(bytes, Wire); }
         catch (Exception error) when (error is JsonException or NotSupportedException or ArgumentException or InvalidOperationException)
         { throw new InvalidDataException(error.Message, error); }
-        if (document is null || document.Format != FormatName || document.Version != FormatVersion || document.Items is null ||
+        if (document is null || document.Format != FormatName || document.Version is < 1 or > FormatVersion || document.Items is null ||
             document.Items.Count > MaxItems || document.Selected is null || document.SortColumn is < 0 or > 6 ||
             document.Items.Any(i => !Valid(i)) ||
-            document.Items.Select(i => i.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != document.Items.Count)
+            document.Items.Select(i => i.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != document.Items.Count ||
+            document.Managed is null || document.ManagedFolders is null ||
+            document.Version == 1 && (document.Managed.Count > 0 || document.ManagedFolders.Count > 0) ||
+            document.Managed.Count > MaxItems * 4 || document.ManagedFolders.Count > MaxItems ||
+            document.Managed.Any(m => m is null || !FullPath(m.Path) || string.IsNullOrEmpty(m.Volume) || string.IsNullOrEmpty(m.FileId) || m.Bytes < 0) ||
+            document.Managed.Select(m => m.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != document.Managed.Count ||
+            document.ManagedFolders.Any(f => !FullPath(f)))
             throw new InvalidDataException("Pracovní seznam má neplatný obsah.");
         return document;
     }
@@ -214,49 +240,92 @@ internal sealed class PrismWorklistStore
 
     internal static byte[] Encode(WorklistDocument document) => JsonSerializer.SerializeToUtf8Bytes(document, Wire);
 
+    private static string Foreign(bool deleted) =>
+        (deleted ? "Soubor pracovního seznamu mezitím zmizel." : "Pracovní seznam změnil jiný program nebo jiné okno RadimNexusu.") +
+        " Další změny seznamu se v této relaci neukládají, aby se cizí změny nepřepsaly.";
+
     /// <summary>
-    /// Saves the list atomically. Unchanged content is not written again, and an empty list is not written when there is no
-    /// document yet. Thread safe.
+    /// Saves the list atomically and says whether the saved file now holds it. Unchanged content is not written again, but
+    /// counts as published only while the file is still the revision this session wrote or read (IC-E6.1, E6-R01); a file
+    /// changed by another writer blocks the store. An empty list is not written when there is no document yet. Thread safe.
     /// </summary>
-    internal bool Save(WorklistDocument document, out string? error)
+    internal WorklistSaveResult Save(WorklistDocument document)
     {
-        error = null;
         byte[] bytes = Encode(document);
         lock (_gate)
         {
-            if (_blocked is not null) { error = _blocked; return false; }
-            if (_written is { } last && last.AsSpan().SequenceEqual(bytes)) return true;
-            if (!_revision.Exists && document.Items.Count == 0) return true;
+            if (_blocked is not null) return WorklistSaveResult.Failed(_blocked);
+            if (!_revision.Exists && _written is null && document.Items.Count == 0 && document.Managed.Count == 0) return WorklistSaveResult.Ok(changed: false);
         }
         IDisposable? lease;
         try { lease = _enterWriter?.Invoke(); }
         catch (Exception gate) when (gate is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            error = "Pracovní seznam se teď neuložil: " + gate.Message;
-            return false;
+            return WorklistSaveResult.Failed("Pracovní seznam se teď neuložil: " + gate.Message);
         }
         using (lease)
         lock (_gate)
         {
-            if (_blocked is not null) { error = _blocked; return false; }
+            if (_blocked is not null) return WorklistSaveResult.Failed(_blocked);
             try
             {
                 ConverterSettingsStore.RequireLocal(FilePath);
+                if (_written is { } last && last.AsSpan().SequenceEqual(bytes))
+                {
+                    var actual = _file.Read().Revision;
+                    if (actual != _revision) throw new DocumentChangedException(deleted: !actual.Exists);
+                    return WorklistSaveResult.Ok(changed: false);
+                }
                 _revision = _file.Write(_revision, bytes);
                 _written = bytes;
-                return true;
+                return WorklistSaveResult.Ok(changed: true);
             }
             catch (DocumentChangedException changed)
             {
-                _blocked = (changed.Deleted ? "Soubor pracovního seznamu mezitím zmizel." : "Pracovní seznam změnil jiný program nebo jiné okno RadimNexusu.") +
-                    " Další změny seznamu se v této relaci neukládají, aby se cizí změny nepřepsaly.";
-                error = _blocked;
-                return false;
+                _blocked = Foreign(changed.Deleted);
+                return WorklistSaveResult.Failed(_blocked);
             }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {
-                error = "Pracovní seznam se nepodařilo uložit. " + failure.Message;
-                return false;
+                return WorklistSaveResult.Failed("Pracovní seznam se nepodařilo uložit. " + failure.Message);
+            }
+        }
+    }
+
+    /// <summary>
+    /// IC-E6.1 (E6-R01): runs a cleanup of the managed store only while <paramref name="document"/> is exactly the list this
+    /// session last published and the saved file is still that revision. The check and the cleanup run under the shared
+    /// restore gate, this store's lock and the document's writer lock, so no list can be published or restored in between.
+    /// On any doubt nothing is removed: the result is null and <paramref name="refusal"/> says why.
+    /// </summary>
+    internal PrismDownloadCleanup? CleanIfCurrent(WorklistDocument document, Func<PrismDownloadCleanup> clean, out string? refusal)
+    {
+        byte[] bytes = Encode(document);
+        IDisposable? lease;
+        try { lease = _enterWriter?.Invoke(); }
+        catch (Exception gate) when (gate is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            refusal = "Úklid stažených souborů se odložil: " + gate.Message;
+            return null;
+        }
+        using (lease)
+        lock (_gate)
+        {
+            if (_blocked is not null) { refusal = _blocked; return null; }
+            if (_written is not { } last || !last.AsSpan().SequenceEqual(bytes)) { refusal = "Uložený seznam už není ten, ze kterého úklid vychází."; return null; }
+            try
+            {
+                ConverterSettingsStore.RequireLocal(FilePath);
+                using var writer = _file.AcquireWriter();
+                var actual = _file.Read().Revision;
+                if (actual != _revision) { _blocked = Foreign(!actual.Exists); refusal = _blocked; return null; }
+                refusal = null;
+                return clean();
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                refusal = "Úklid stažených souborů se odložil: " + failure.Message;
+                return null;
             }
         }
     }
@@ -264,44 +333,57 @@ internal sealed class PrismWorklistStore
 
 /// <summary>
 /// What a save of the work list carries: the document, the paths that must survive a cleanup of the managed store although
-/// the document does not hold them (downloaded files on their way into the list, the previewed file), and whether nothing
-/// that can add such a file (a download or an import) was running when the snapshot was taken.
+/// the document does not hold them (the previewed file), and the version of the cleanup gate the snapshot was taken at.
 /// </summary>
-internal sealed record WorklistSnapshot(WorklistDocument Document, IReadOnlyCollection<string> Keep, bool CanClean);
+internal sealed record WorklistSnapshot(WorklistDocument Document, IReadOnlyCollection<string> Keep, long Version);
 
 /// <summary>
 /// Writes the work list in the background, one write at a time, always the latest snapshot (earlier pending ones are
-/// replaced). A requested cleanup of the managed download store runs only after a successful write of a snapshot that
-/// allows it, so a downloaded file disappears only once the saved list no longer refers to it.
+/// replaced and share its outcome). A requested cleanup of the managed download store runs only after this exact snapshot
+/// was published, only while it is still the saved revision (<see cref="PrismWorklistStore.CleanIfCurrent"/>) and only while
+/// nothing in the workspace holds the <see cref="Gate"/>; otherwise it waits for a later save.
 /// </summary>
 internal sealed class PrismWorklistSaver(PrismWorklistStore store, string dataDirectory)
 {
     private readonly object _lock = new();
+    private readonly List<string> _forgotten = [];
     private WorklistSnapshot? _pending;
+    private TaskCompletionSource<WorklistSaveResult>? _waiting;
     private bool _running, _cleanup;
     private Task _worker = Task.CompletedTask;
     private string? _error;
     private int _writes;
 
-    /// <summary>Minimal age of an unreferenced managed file before it is removed (a download of another window may be fresh).</summary>
-    internal TimeSpan CleanupGrace { get; set; } = TimeSpan.FromMinutes(10);
     internal PrismWorklistStore Store => store;
-    /// <summary>Completed writes of this session (tests).</summary>
+    internal PrismCleanupGate Gate { get; } = new();
+    /// <summary>Changed publications of this session (tests).</summary>
     internal int Writes => Volatile.Read(ref _writes);
     internal PrismDownloadCleanup? LastCleanup { get; private set; }
+    internal string? LastCleanupRefusal { get; private set; }
+    /// <summary>Test hook: runs on the worker after a publication, right before the cleanup is checked and started.</summary>
+    internal Action? BeforeCleanupForTest { get; set; }
 
     /// <summary>The last failure since the previous call, or null.</summary>
     internal string? TakeError() { lock (_lock) { var error = _error; _error = null; return error; } }
 
-    internal void Submit(WorklistSnapshot snapshot, bool cleanup = false)
+    /// <summary>Ledger entries a cleanup removed or found gone or foreign since the previous call: the list stops recording them.</summary>
+    internal IReadOnlyList<string> TakeForgotten() { lock (_lock) { var forgotten = _forgotten.ToArray(); _forgotten.Clear(); return forgotten; } }
+
+    /// <summary>Queues the snapshot; the task completes with the outcome of its publication (or of a later one that replaced it).</summary>
+    internal Task<WorklistSaveResult> Submit(WorklistSnapshot snapshot, bool cleanup = false)
     {
         lock (_lock)
         {
             _pending = snapshot; _cleanup |= cleanup;
-            if (_running) return;
-            _running = true;
-            // The background write must not inherit a writer lease of the submitting flow.
-            using (ExecutionContext.SuppressFlow()) _worker = Task.Run(Run);
+            _waiting ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
+            var outcome = _waiting.Task;
+            if (!_running)
+            {
+                _running = true;
+                // The background write must not inherit a writer lease of the submitting flow.
+                using (ExecutionContext.SuppressFlow()) _worker = Task.Run(Run);
+            }
+            return outcome;
         }
     }
 
@@ -313,98 +395,47 @@ internal sealed class PrismWorklistSaver(PrismWorklistStore store, string dataDi
         while (true)
         {
             WorklistSnapshot snapshot;
+            TaskCompletionSource<WorklistSaveResult>? waiting;
             bool cleanup;
             lock (_lock)
             {
                 if (_pending is null) { _running = false; return; }
                 snapshot = _pending; _pending = null;
-                cleanup = _cleanup && snapshot.CanClean;
-                if (cleanup) _cleanup = false;
+                waiting = _waiting; _waiting = null;
+                cleanup = _cleanup; _cleanup = false;
             }
+            WorklistSaveResult result;
             try
             {
-                if (!store.Save(snapshot.Document, out string? error)) { lock (_lock) { _error = error; _cleanup |= cleanup; } continue; }
-                Interlocked.Increment(ref _writes);
-                if (cleanup)
+                result = store.Save(snapshot.Document);
+                if (!result.Published) lock (_lock) { _error = result.Error; _cleanup |= cleanup; }
+                else
                 {
-                    var referenced = snapshot.Document.Items.SelectMany(i => (i.Result?.Outputs ?? []).Append(i.Path)).Concat(snapshot.Keep);
-                    LastCleanup = PrismDownloadStore.Clean(dataDirectory, referenced, CleanupGrace, DateTime.UtcNow);
+                    if (result.Changed) Interlocked.Increment(ref _writes);
+                    if (cleanup) Clean(snapshot);
                 }
             }
             catch (Exception failure) when (failure is not OutOfMemoryException)
             {
-                lock (_lock) _error = "Pracovní seznam se nepodařilo uložit. " + failure.Message;
+                result = WorklistSaveResult.Failed("Pracovní seznam se nepodařilo uložit. " + failure.Message);
+                lock (_lock) { _error = result.Error; _cleanup |= cleanup; }
             }
+            waiting?.TrySetResult(result);
         }
     }
-}
 
-internal sealed record PrismDownloadCleanup(int Removed, int Kept, IReadOnlyList<string> Problems);
-
-/// <summary>
-/// IC-E6: the life cycle of the managed store <c>downloads\</c> of downloaded sources (IC-E5). A downloaded file exists as
-/// long as the saved work list refers to it; afterwards a cleanup removes it. Only regular files inside the store are ever
-/// removed: links and junctions are neither followed nor removed, nothing outside the store is touched (external originals
-/// and published results never lie there; a batch refuses writing into it), and a file younger than the grace period stays.
-/// </summary>
-internal static class PrismDownloadStore
-{
-    internal static PrismDownloadCleanup Clean(string dataDirectory, IEnumerable<string> referenced, TimeSpan grace, DateTime nowUtc)
+    private void Clean(WorklistSnapshot snapshot)
     {
-        string root = PrismUrlImport.Root(dataDirectory);
-        var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string path in referenced)
+        BeforeCleanupForTest?.Invoke();
+        var outcome = store.CleanIfCurrent(snapshot.Document,
+            () => PrismDownloadStore.Clean(dataDirectory, snapshot.Document, snapshot.Keep, Gate, snapshot.Version), out string? refusal);
+        LastCleanupRefusal = refusal;
+        if (outcome is not null) LastCleanup = outcome;
+        lock (_lock)
         {
-            try { keep.Add(Path.GetFullPath(path)); }
-            catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException) { }
-        }
-        var problems = new List<string>();
-        int removed = 0, kept = 0;
-        try
-        {
-            var store = new DirectoryInfo(root);
-            if (!store.Exists) return new(0, 0, []);
-            if (store.Attributes.HasFlag(FileAttributes.ReparsePoint))
-                return new(0, 0, ["Spravovaná složka stažených obrázků je odkaz; úklid se neprovádí."]);
-            Walk(store);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        {
-            problems.Add(error.Message);
-        }
-        return new(removed, kept, problems);
-
-        bool Old(FileSystemInfo entry) => nowUtc - Max(entry.CreationTimeUtc, entry.LastWriteTimeUtc) >= grace;
-
-        void Walk(DirectoryInfo directory)
-        {
-            foreach (var entry in directory.EnumerateFileSystemInfos())
-            {
-                try
-                {
-                    // A link is neither followed nor removed: its target may be anything of the user.
-                    if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint)) { kept++; continue; }
-                    string full = Path.GetFullPath(entry.FullName);
-                    if (!PrismUrlImport.IsManaged(dataDirectory, full)) { kept++; continue; }
-                    if (entry is DirectoryInfo folder)
-                    {
-                        Walk(folder);
-                        // A folder of one import: its creation time, as removing files inside changes its last write.
-                        if (!folder.EnumerateFileSystemInfos().Any() && nowUtc - folder.CreationTimeUtc >= grace) folder.Delete(recursive: false);
-                        continue;
-                    }
-                    if (keep.Contains(full) || !Old(entry)) { kept++; continue; }
-                    entry.Delete();
-                    removed++;
-                }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-                {
-                    kept++;
-                    problems.Add(Path.GetFileName(entry.FullName) + ": " + error.Message);
-                }
-            }
+            if (outcome is not null) _forgotten.AddRange(outcome.Forgotten);
+            // Work that started meanwhile, or a list that changed meanwhile, postpones the rest to a later save.
+            if (outcome is null && store.BlockReason is null || outcome is { Aborted: true }) _cleanup = true;
         }
     }
-
-    private static DateTime Max(DateTime a, DateTime b) => a > b ? a : b;
 }

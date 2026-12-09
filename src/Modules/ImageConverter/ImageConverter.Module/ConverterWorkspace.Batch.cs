@@ -35,7 +35,13 @@ internal sealed partial class ConverterWorkspace
     private bool _cancelRequested;
     internal ImageBatchResult? LastBatchResult { get; private set; }
     internal ImageBatchRequest? LastBatchRequest { get; private set; }
-    internal bool BatchRunning => _batchWork is not null;
+    /// <summary>A batch runs, or waits for its start record to be published (IC-E6.1, E6-R06).</summary>
+    internal bool BatchRunning => _batchWork is not null || _startingBatch;
+    private bool _startingBatch;
+    private IReadOnlySet<string> _startingPaths = new HashSet<string>();
+    /// <summary>Test hook: runs right before the conversion session starts, after the start record was published.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Action? BeforeBatchSessionForTest { get; set; }
     internal IReadOnlyDictionary<string, ImageBatchCsvRow> Outcomes => _outcomes;
     internal ImageBatchProgress? CurrentProgress => _batchWork is null ? null : _batches.GetProgress(_batchWork.Id);
     internal BatchProgressForm? ProgressForm => _progressForm;
@@ -129,12 +135,67 @@ internal sealed partial class ConverterWorkspace
         catch (Exception error) when (error is InvalidOperationException or ObjectDisposedException) { _resolvingAssets = false; }
     }
 
+    /// <summary>
+    /// IC-E6.1 (E6-R06): a batch starts only after the work list that marks its sources as interrupted was published. Until
+    /// then no output can arise; the save runs in the background and the user interface stays responsive (the batch counts
+    /// as running and can be canceled). A save that fails refuses the start; a list not saved in this session at all (changed
+    /// by another writer, newer format) does not block the work, the status says the batch is not recorded.
+    /// </summary>
     private void StartResolved(ImageBatchSettings settings, ImmutableArray<ImageSourceItem> sources, bool retry)
+    {
+        (PrismConversionRequest Request, ImmutableArray<int> Ordinals)? composed;
+        try { composed = ComposeBatch(settings, sources, retry); }
+        catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException or InvalidOperationException)
+        { SetStatus("Dávku nelze spustit: " + e.Message); return; }
+        if (composed is null) return;
+        _startingBatch = true; _cancelRequested = false;
+        _startingPaths = sources.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
+        _batchStartedUtc = DateTime.UtcNow;
+        SetStatus("Zaznamenávám začátek dávky do pracovního seznamu…");
+        UpdateActions();
+        _saveTimer.Stop();
+        var request = composed.Value;
+        // The outcome comes back to the user interface thread explicitly: an ambient context may be missing there.
+        OnPublished(_worklist.Submit(WorklistSnapshotNow()), recorded => StartWhenRecorded(recorded, request, sources, retry));
+    }
+
+    private void StartWhenRecorded(WorklistSaveResult recorded, (PrismConversionRequest Request, ImmutableArray<int> Ordinals) composed, ImmutableArray<ImageSourceItem> sources, bool retry)
+    {
+        bool wasStarting = _startingBatch;
+        _startingBatch = false; _startingPaths = new HashSet<string>();
+        if (!wasStarting || _stopping || IsDisposed) return;
+        string? note = null;
+        if (_cancelRequested)
+        {
+            _cancelRequested = false;
+            SetStatus("Dávka nebyla spuštěna: zrušeno před začátkem. Nic se nepřevedlo.");
+        }
+        else if (!recorded.Published && _worklist.Store.BlockReason is null)
+        {
+            // Nothing was published, so there is no start mark to take back: the saved list is still the one before.
+            _worklist.TakeError();
+            SetStatus("Dávka nebyla spuštěna: začátek dávky se nepodařilo zaznamenat do pracovního seznamu, takže by případné přerušení " +
+                "nebylo možné poznat. " + recorded.Error + " Zkuste dávku spustit znovu.");
+            UpdateActions();
+            return;
+        }
+        else
+        {
+            if (!recorded.Published) note = " Pracovní seznam se v této relaci neukládá, dávka v něm není zaznamenaná.";
+            _worklist.TakeError();
+            StartSession(composed, sources, retry, note);
+            return;
+        }
+        _worklist.TakeError();
+        SaveWorklist(); UpdateActions();
+    }
+
+    private void StartSession((PrismConversionRequest Request, ImmutableArray<int> Ordinals) composed, ImmutableArray<ImageSourceItem> sources, bool retry, string? note)
     {
         try
         {
-            if (ComposeBatch(settings, sources, retry) is not { } composed) return;
             var (conversion, ordinals) = composed;
+            BeforeBatchSessionForTest?.Invoke();
             Control owner = (Control?)FindForm() ?? this;
             var session = _conversions.Start(conversion, new ConflictResolver(this, owner));
             var request = session.BatchRequest;
@@ -144,14 +205,15 @@ internal sealed partial class ConverterWorkspace
             _retryRootMaps = retry ? sources.ToDictionary(s => s.Path, s => _outcomes[s.Path].RootMap, StringComparer.Ordinal) : new(StringComparer.Ordinal);
             _runningOrdinals = sources.Select((s, index) => (s.Path, ordinals[index])).ToDictionary(p => p.Path, p => p.Item2, StringComparer.Ordinal);
             foreach (var source in sources) { _outcomes.Remove(source.Path); _history.Remove(source.Path); }
-            _batchStartedUtc = DateTime.UtcNow;
-            SetStatus("Kontroluji aktuální zdroje a cílové úložiště. Složení dávky a nastavení jsou zamčené.");
+            SetStatus("Kontroluji aktuální zdroje a cílové úložiště. Složení dávky a nastavení jsou zamčené." + note);
             Rebuild(); UpdateActions();
-            // IC-E6: saved at once, so a crash during the batch leaves its sources marked as interrupted.
-            SaveWorklist();
         }
         catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException or InvalidOperationException)
-        { SetStatus("Dávku nelze spustit: " + e.Message); }
+        {
+            // The recorded start mark goes again: nothing ran.
+            SetStatus("Dávku nelze spustit: " + e.Message);
+            SaveWorklist(); UpdateActions();
+        }
     }
 
     /// <summary>
@@ -205,6 +267,13 @@ internal sealed partial class ConverterWorkspace
     internal static bool CanRetry(ImageBatchItemResult result) => result.State == BatchItemState.Failed && result.Error?.Code != ImageErrorCode.PublicationUncertain;
     internal void CancelBatch()
     {
+        if (_startingBatch && !_cancelRequested)
+        {
+            _cancelRequested = true;
+            SetStatus("Zrušení vyžádáno; dávka se nespustí.");
+            UpdateActions();
+            return;
+        }
         if (_batchWork is null || _batchWork.Completion.IsCompleted) return;
         _cancelRequested = true; _batches.Cancel(_batchWork.Id);
         SetStatus("Zrušení vyžádáno. Čekám na skutečný konec pracovníků a úklidu; hotové výsledky zůstanou zachované.");
@@ -295,7 +364,7 @@ internal sealed partial class ConverterWorkspace
     {
         _startBatch.Enabled = CanEdit && (!Settings.UsesOutputDirectory || ValidOutputDirectory(Settings.OutputDirectory))
             && Validate(Settings) is null && _checkJob is null && _items.Any(i => i.Error is null && i.Image is not null && !Unavailable(i.Path));
-        _cancelBatch.Enabled = !_stopping && _batchWork is not null && !_cancelRequested && !_batchWork.Completion.IsCompleted;
+        _cancelBatch.Enabled = !_stopping && !_cancelRequested && (_startingBatch || _batchWork is not null && !_batchWork.Completion.IsCompleted);
         _showProgress.Enabled = !_stopping && (_batchWork is not null || LastBatchResult is not null);
         _rename.Enabled = CanRename;
         _checkPlan.Enabled = CanEdit && _planJob is null && _checkJob is null && _items.Any(i => i.Error is null && i.Image is not null);
@@ -432,7 +501,7 @@ internal sealed partial class ConverterWorkspace
         foreach (string path in _outcomes.Keys.Where(p => !paths.Contains(p)).ToArray()) _outcomes.Remove(path);
         // IC-E6: what is kept for a removed item goes with it (downloads on their way into the list keep their origin).
         foreach (var kept in new System.Collections.IDictionary[] { _history, _writes, _finished, _checks, _origins })
-            foreach (string path in kept.Keys.Cast<string>().Where(p => !paths.Contains(p) && !_downloaded.Contains(p)).ToArray()) kept.Remove(path);
+            foreach (string path in kept.Keys.Cast<string>().Where(p => !paths.Contains(p) && !_arriving.Contains(p)).ToArray()) kept.Remove(path);
     }
 }
 

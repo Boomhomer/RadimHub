@@ -19,6 +19,8 @@ internal sealed partial class ConverterWorkspace
         // The order of the list as shown gives the sequence numbers.
         var all = _visible.Select(i => i.Path).ToArray();
         var selected = all.Where(_selectedPaths.Contains).ToArray();
+        // IC-E6.1: files move while the dialog is open; no cleanup of the managed store meanwhile.
+        using var hold = _worklist.Gate.Hold();
         using var dialog = new PrismRenameDialog(all, selected, _dark, Font, BackColor, ApplyRenames);
         if (RenameDialogShownForTest is { } test) dialog.Shown += (_, _) => test(dialog);
         dialog.ShowDialog((Control?)FindForm() ?? this);
@@ -42,6 +44,9 @@ internal sealed partial class ConverterWorkspace
             if (_writes.Remove(from, out var written)) _writes[to] = written;
             if (_finished.Remove(from, out var finished)) _finished[to] = finished;
             if (_checks.Remove(from, out var check)) _checks[to] = check;
+            // A renamed file of the managed store keeps its identity (volume and file ID) under its new name.
+            if (_owned.Remove(from, out var owned)) _owned[to] = owned with { Path = Path.GetFullPath(to) };
+            if (_arriving.Remove(from)) _arriving.Add(to);
             if (_outcomes.Remove(from, out var row))
                 _outcomes[to] = row with { Source = row.Source with { Path = to }, Result = row.Result with { SourcePath = to } };
         }

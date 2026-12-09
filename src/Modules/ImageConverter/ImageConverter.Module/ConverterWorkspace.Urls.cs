@@ -56,18 +56,19 @@ internal sealed partial class ConverterWorkspace
         }
         catch (InvalidOperationException error) { refusal = error.Message; return null; }
         SetStatus($"Stahuji obrázky z {urls.Count:N0} adres…");
-        // IC-E6: no cleanup of the managed store while files arrive, and downloaded files are kept until the list takes them.
-        _downloading = true;
+        // IC-E6.1: no file of the managed store is removed while files arrive; the downloaded ones are recorded as Prism's own
+        // and kept until the import that takes them into the list has finished.
+        var hold = _worklist.Gate.Hold();
         async Task<UrlImportResult> Wait()
         {
             try
             {
                 await job.Finished.ConfigureAwait(true);
-                if (job.HasValue) { var result = job.Take(); _downloaded.UnionWith(result.Downloaded); return result; }
+                if (job.HasValue) { var result = job.Take(); AdoptDownload(result); return result; }
                 if (job.Error is OperationCanceledException or null) throw new OperationCanceledException();
                 throw job.Error;
             }
-            finally { _downloading = false; _jobs.Release(job); }
+            finally { hold.Dispose(); _jobs.Release(job); }
         }
         return (Wait(), () => _jobs.Cancel(job));
     }

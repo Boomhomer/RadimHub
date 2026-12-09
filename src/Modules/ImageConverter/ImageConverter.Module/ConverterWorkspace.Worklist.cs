@@ -21,14 +21,19 @@ internal sealed partial class ConverterWorkspace
     private readonly Dictionary<string, DateTime> _writes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTime> _finished = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SourceCheck> _checks = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _downloaded = new(StringComparer.OrdinalIgnoreCase);
+    // IC-E6.1: the ledger of files Prism created in its managed store (only those may ever be removed), and downloaded files
+    // on their way into the list (kept by every cleanup until the import that takes them has finished).
+    private readonly Dictionary<string, ManagedFile> _owned = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _ownedFolders = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _arriving = new(StringComparer.OrdinalIgnoreCase);
+    private IDisposable? _importHold;
+    private SynchronizationContext _ui = null!;
     private readonly System.Windows.Forms.Timer _saveTimer = new() { Interval = 2000 };
     private readonly ToolStripMenuItem _checkFiles = MenuItem("CheckFiles", "Zkontrolovat soubory");
     private WorkspaceJobs.Job<IReadOnlyDictionary<string, SourceCheck>>? _checkJob;
     private DateTime _batchStartedUtc;
-    private bool _downloading, _checkAfterImport, _rescanAfterCheck, _cleanupWanted;
+    private bool _checkAfterImport, _rescanAfterCheck, _cleanupWanted;
     private string? _restoreNote;
-    private bool _cleanupBlocked;
 
     internal PrismWorklistSaver Worklist => _worklist;
     internal IReadOnlyDictionary<string, WorklistResult> History => _history;
@@ -37,19 +42,31 @@ internal sealed partial class ConverterWorkspace
     /// <summary>Test hook: the save interval of the work list.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal int WorklistIntervalForTest { get => _saveTimer.Interval; set => _saveTimer.Interval = value; }
+    internal IReadOnlyDictionary<string, ManagedFile> OwnedFiles => _owned;
+    /// <summary>Test hook: replaces the message box that reports a failed last save when the workspace closes.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Action<string>? WorklistFailureNoticeForTest { get; set; }
 
     /// <summary>Loads the saved list into the workspace; returns what the user should know, or null.</summary>
     private string? RestoreWorklist(ImageConverterServices services)
     {
         _worklist = new(new PrismWorklistStore(services), services.DataDirectory);
+        // Results of background saves come back through this context of the user interface thread (also when the thread has
+        // no ambient context at the moment a save completes); it outlives the workspace control.
+        _ui = new WindowsFormsSynchronizationContext();
         _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); SaveWorklist(); };
         _checkFiles.ToolTipText = "Znovu načte údaje o zdrojích v seznamu a ověří, zda zdroje a výstupy stále existují. Nic nepřevádí.";
         _checkFiles.Click += (_, _) => CheckFiles();
         var (document, message) = _worklist.Store.Load();
-        // The managed store keeps only what the saved list refers to; unreferenced downloads of earlier sessions go. Not after
-        // an unreadable list: its kept copy may still refer to downloaded files, so nothing is removed in this session.
-        _cleanupWanted = _worklist.Store.BlockReason is null && message is null;
-        _cleanupBlocked = message is not null;
+        // IC-E6.1: only the files the saved ledger records as Prism's own may go, once the list no longer refers to them. A list
+        // that could not be read leaves no ledger: the files it may refer to are not recorded and therefore never removed,
+        // in this session and every later one (a new valid list is no consent to remove them).
+        if (document is not null)
+        {
+            foreach (var file in document.Managed) _owned[file.Path] = file;
+            _ownedFolders.UnionWith(document.ManagedFolders);
+        }
+        _cleanupWanted = _worklist.Store.BlockReason is null && _owned.Count + _ownedFolders.Count > 0;
         if (document is null || document.Items.Count == 0) { if (_cleanupWanted) MarkWorklist(); return message; }
         int interrupted = 0;
         foreach (var item in document.Items)
@@ -72,10 +89,12 @@ internal sealed partial class ConverterWorkspace
         return _restoreNote + " Kontroluji dostupnost souborů…";
     }
 
-    /// <summary>The list changed: save it after the interval (never more often).</summary>
+    /// <summary>The list changed: save it after the interval (never more often). A cleanup computed before stops.</summary>
     private void MarkWorklist()
     {
-        if (_stopping || _worklist is null) return;
+        if (_worklist is null) return;
+        _worklist.Gate.Changed();
+        if (_stopping) return;
         if (!_saveTimer.Enabled) _saveTimer.Start();
     }
 
@@ -86,14 +105,33 @@ internal sealed partial class ConverterWorkspace
         if (_worklist.TakeError() is { } failure) SetStatus(failure);
         if (_restoreFrozen) return;
         _saveTimer.Stop();
-        _worklist.Submit(WorklistSnapshotNow(), _cleanupWanted);
+        var saved = _worklist.Submit(WorklistSnapshotNow(), _cleanupWanted);
         _cleanupWanted = false;
+        // IC-E6.1 (E6-R05): a failed save is shown as soon as it is known, not only with the next save.
+        OnPublished(saved, result =>
+        {
+            if (result.Published || IsDisposed || _stopping) return;
+            if (_worklist.TakeError() is { } failure) SetStatus(failure);
+        });
     }
 
-    /// <summary>The work list as it is now. Sources of a running batch are saved as interrupted until the batch finishes.</summary>
+    /// <summary>Runs <paramref name="then"/> on the user interface thread with the outcome of a publication.</summary>
+    private void OnPublished(Task<WorklistSaveResult> saved, Action<WorklistSaveResult> then)
+    {
+        var ui = _ui;
+        saved.ContinueWith(task =>
+        {
+            var result = task.IsCompletedSuccessfully ? task.Result
+                : WorklistSaveResult.Failed("Pracovní seznam se nepodařilo uložit. " + task.Exception?.GetBaseException().Message);
+            ui.Post(_ => then(result), null);
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    /// <summary>The work list as it is now. Sources of a running or starting batch are saved as interrupted until it finishes.</summary>
     internal WorklistSnapshot WorklistSnapshotNow()
     {
-        var running = _batchWork is null ? [] : _runningPaths;
+        foreach (string path in _worklist.TakeForgotten()) { _owned.Remove(path); _ownedFolders.Remove(path); }
+        IReadOnlySet<string> running = _startingBatch ? _startingPaths : _batchWork is null ? new HashSet<string>() : _runningPaths;
         var items = _items.Select(item => new WorklistItem(item.Path, item.Root, item.Bytes)
         {
             WriteUtc = _writes.TryGetValue(item.Path, out var written) ? written : null,
@@ -107,28 +145,57 @@ internal sealed partial class ConverterWorkspace
         var document = WorklistDocument.Empty with
         {
             Items = items, Selected = _items.Where(i => _selectedPaths.Contains(i.Path)).Select(i => i.Path).ToArray(),
-            SortColumn = _sortColumn, Descending = _descending
+            SortColumn = _sortColumn, Descending = _descending,
+            Managed = _owned.Values.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToArray(),
+            ManagedFolders = _ownedFolders.Order(StringComparer.OrdinalIgnoreCase).ToArray()
         };
-        var keep = new List<string>(_downloaded);
+        var keep = new List<string>(_arriving);
         if (_previewPath is not null) keep.Add(_previewPath);
-        return new(document, keep, CanClean: !_downloading && _import is null);
+        return new(document, keep, _worklist.Gate.Version);
         DateTime? WriteOf(string path) => _writes.TryGetValue(path, out var value) ? value : null;
     }
 
-    /// <summary>The final save when the workspace closes; a batch still running at exit adds its real results when it ends.</summary>
+    /// <summary>
+    /// The final save when the workspace closes; a batch still running at exit adds its real results when it ends. IC-E6.1
+    /// (E6-R05): the outcome of the last publication is reported to the user; closing itself never fails for it.
+    /// </summary>
     private async Task FinalWorklistAsync(WorklistSnapshot snapshot, ImageBatchWork? running, ImmutableArray<ImageSourceItem> sources)
     {
-        _worklist.Submit(snapshot);
-        if (running is not null)
+        WorklistSaveResult last;
+        try
         {
-            try
+            last = await _worklist.Submit(snapshot).ConfigureAwait(false);
+            if (running is not null)
             {
-                var result = await running.Completion.ConfigureAwait(false);
-                _worklist.Submit(snapshot with { Document = Finished(snapshot.Document, result, sources) });
+                ImageBatchResult? result = null;
+                try { result = await running.Completion.ConfigureAwait(false); }
+                catch (Exception error) when (error is not OutOfMemoryException) { }
+                if (result is not null) last = await _worklist.Submit(snapshot with { Document = Finished(snapshot.Document, result, sources) }).ConfigureAwait(false);
             }
-            catch (Exception error) when (error is not OutOfMemoryException) { }
+            await _worklist.FlushAsync().ConfigureAwait(false);
         }
-        await _worklist.FlushAsync().ConfigureAwait(false);
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            last = WorklistSaveResult.Failed("Pracovní seznam se nepodařilo uložit. " + error.Message);
+        }
+        if (!last.Published) NoticeFinalFailure(last.Error);
+    }
+
+    /// <summary>
+    /// Shows the failure of the last save without holding up closing: posted to the user interface thread as a message box of
+    /// its own (the window that would own it may already be closing). Closing never fails or waits for it.
+    /// </summary>
+    private void NoticeFinalFailure(string? error)
+    {
+        string text = "Pracovní seznam Prismu se při zavírání nepodařilo uložit. Při příštím otevření se obnoví naposledy uložený stav." +
+            (error is null ? "" : "\r\n\r\n" + error);
+        if (WorklistFailureNoticeForTest is { } test) { test(text); return; }
+        static void Show(object? text)
+        {
+            try { MessageBox.Show((string)text!, "Prism – pracovní seznam neuložen", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            catch (Exception failure) when (failure is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        }
+        _ui.Post(Show, text);
     }
 
     /// <summary>The document with the results of a finished batch for its sources; a source without one stays interrupted.</summary>
@@ -276,9 +343,25 @@ internal sealed partial class ConverterWorkspace
     /// <summary>Removed items: their downloaded files leave the managed store after the list without them is saved.</summary>
     private void ForgetRemoved(int removedDownloads)
     {
-        _cleanupWanted |= removedDownloads > 0 && !_cleanupBlocked;
+        _cleanupWanted |= removedDownloads > 0;
         MarkWorklist();
     }
 
-    private void DisposeWorklist() { _saveTimer.Dispose(); }
+    /// <summary>Files a download created: recorded as Prism's own and kept until the import that takes them has finished.</summary>
+    private void AdoptDownload(UrlImportResult result)
+    {
+        foreach (var file in result.Owned) _owned[file.Path] = file;
+        if (result.Folder is { } folder && result.Owned.Count > 0) _ownedFolders.Add(Path.GetFullPath(folder));
+        _arriving.UnionWith(result.Downloaded);
+        MarkWorklist();
+    }
+
+    /// <summary>An import has finished (taken, failed or canceled): the cleanup may run again.</summary>
+    private void ReleaseImportHold(bool taken)
+    {
+        if (taken) _arriving.Clear();
+        _importHold?.Dispose(); _importHold = null;
+    }
+
+    private void DisposeWorklist() { _saveTimer.Dispose(); _importHold?.Dispose(); _importHold = null; }
 }

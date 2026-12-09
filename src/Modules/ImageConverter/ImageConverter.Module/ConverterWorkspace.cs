@@ -195,6 +195,8 @@ internal sealed partial class ConverterWorkspace : UserControl
             var known = _items.ToArray();
             _import = _jobs.Start("Načtení a inspekce obrázků", (ct, progress) => catalog.ScanAsync(snapshot, progress, ct, destinations, known),
                 failure: result => result.Error?.Message);
+            // IC-E6.1 (E6-R04): no file of the managed store is removed while an import may still take it into the list.
+            _importHold ??= _worklist.Gate.Hold();
             SetStatus("Načítám a kontroluji obrázky… Původní seznam zůstane při zrušení zachován.");
         }
         catch (InvalidOperationException e) { SetStatus(e.Message); }
@@ -255,6 +257,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         if (_selectionDirty) { _selectionDirty = false; SaveSelection(); SelectPreview(); UpdateSummary(); UpdateActions(); MarkWorklist(); }
         if (_import is { Finished.IsCompleted: true } import)
         {
+            bool taken = false;
             if (import.HasValue && !_discardImport && import.Error is not OperationCanceledException)
             {
                 var result = import.Take();
@@ -273,14 +276,14 @@ internal sealed partial class ConverterWorkspace : UserControl
                             if (check.OutputMissing) _checks[item.Path] = check with { Source = SourceAvailability.Available, Problem = null };
                             else _checks.Remove(item.Path);
                     }
-                    _downloaded.Clear();
+                    taken = true;
                     _previewPath = null; _pendingPreview = null; _generation++; _jobs.Cancel(_previewJob); _preview.SetOriginal(null); ResetResult();
                     Rebuild(); SetStatus($"Načteno {_items.Count:N0} položek · fyzické duplicity: {result.Duplicates:N0} · chybné vstupy zůstávají označené.");
                 }
                 else SetStatus(Describe(result.Error));
             }
             else SetStatus(_discardImport || import.Error is OperationCanceledException ? "Načítání zrušeno. Původní seznam je zachován." : "Načítání selhalo: " + import.Error?.Message);
-            _jobs.Release(import); _import = null; UpdateActions();
+            _jobs.Release(import); _import = null; ReleaseImportHold(taken); UpdateActions();
             if (_checkAfterImport) { _checkAfterImport = false; StartFileCheck(); }
         }
         PollFileCheck();
@@ -349,7 +352,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         if (item is null) { _preview.Message = "Vyberte obrázek v seznamu"; _details.Text = "NÁHLED ZDROJE\n\nVyberte položku. Náhled zachovává poměr stran a orientaci EXIF."; }
         else
         {
-            _details.Text = Path.GetFileName(item.Path) + "\n\n" + item.Path + (Origin(item.Path) is { } origin ? "\nStaženo z: " + origin : "") + "\n\n" + Details(item);
+            _details.Text = Path.GetFileName(item.Path) + "\r\n\r\n" + item.Path + (Origin(item.Path) is { } origin ? "\r\nStaženo z: " + origin : "") + "\r\n\r\n" + Details(item);
             if (item.Error is not null) _preview.Message = Describe(item.Error);
             else { _preview.Message = "Načítám náhled…"; _pendingPreview = path; }
         }
@@ -448,17 +451,17 @@ internal sealed partial class ConverterWorkspace : UserControl
         _checkFiles.Enabled = CanEdit && _items.Count > 0 && _checkJob is null;
         _remove.Enabled = CanEdit && _selectedPaths.Count > 0;
         _clear.Enabled = CanEdit && _items.Count > 0;
-        _settings.Enabled = !_stopping && !_restoreFrozen && _batches.IsQuiescent && _batchWork is null;
+        _settings.Enabled = !_stopping && !_restoreFrozen && _batches.IsQuiescent && !BatchRunning;
         _settings.Basic.Enabled = _settings.Enabled;
         _cancelImport.Enabled = !_stopping && Importing;
         UpdateBatchActions();
         UpdatePresentation();
     }
-    private bool CanEdit => !_stopping && !_resolvingAssets && !_restoreFrozen && !Importing && _batches.IsQuiescent && _batchWork is null && _csvJob is null;
+    private bool CanEdit => !_stopping && !_resolvingAssets && !_restoreFrozen && !Importing && _batches.IsQuiescent && !BatchRunning && _csvJob is null;
     private void SetStatus(string text) { _status.Text = text; _status.AccessibleDescription = text; _lastStatus = text; _tips.SetToolTip(_status, text); }
     private static string Describe(ImageProcessingError error) => error.Message + (error.Detail is null ? "" : " " + error.Detail);
     private static string Details(ImageSourceItem item) => item.Image is { } image
-        ? $"{image.Format.ToString().ToUpperInvariant()} · {image.OrientedWidth:N0} × {image.OrientedHeight:N0} px{(image.FrameCount > 1 ? $" · {image.FrameCount} stránek (náhled první)" : "")} · {item.Bytes / 1024d:N1} KiB\n{image.BitDepth} bitů · {(image.HasAlpha ? "průhlednost" : "bez průhlednosti")} · {(image.HasColorProfile ? "ICC profil" : "bez ICC profilu")}\nÚdaje při importu · náhled respektuje EXIF a sRGB"
+        ? $"{image.Format.ToString().ToUpperInvariant()} · {image.OrientedWidth:N0} × {image.OrientedHeight:N0} px{(image.FrameCount > 1 ? $" · {image.FrameCount} stránek (náhled první)" : "")} · {item.Bytes / 1024d:N1} KiB\r\n{image.BitDepth} bitů · {(image.HasAlpha ? "průhlednost" : "bez průhlednosti")} · {(image.HasColorProfile ? "ICC profil" : "bez ICC profilu")}\r\nÚdaje při importu · náhled respektuje EXIF a sRGB"
         : item.Error is { } error ? Describe(error) : "Informace nejsou dostupné.";
     internal void ApplyTheme(HubTheme theme)
     {
@@ -518,7 +521,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     {
         if (_stopping) return "Prism se právě ukončuje.";
         if (_advancedOpen) return "Nejdříve zavřete rozšířená nastavení Prismu.";
-        if (_batchWork is not null || !_batches.IsQuiescent || _csvJob is not null)
+        if (BatchRunning || !_batches.IsQuiescent || _csvJob is not null)
             return "Prism zpracovává dávku nebo export CSV. Zavřete ho po jejich dokončení, nebo je nejdřív zrušte v modulu.";
         if (SaveDraftForRestore() is { } problem)
         {
@@ -538,6 +541,8 @@ internal sealed partial class ConverterWorkspace : UserControl
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus(ex.Message); }
         }
         // IC-E6: the work list is kept also after a restore (it is not restored); a batch running at exit adds its results.
+        // A batch still waiting for its start record never starts now; its sources are not saved as interrupted.
+        _startingBatch = false;
         var worklist = FinalWorklistAsync(WorklistSnapshotNow(), _batchWork, _runningSources);
         _stopping = true; _timer.Stop(); _saveTimer.Stop(); _pendingPreview = null; _resultDue = null; UpdateActions();
         return _shutdown = Task.WhenAll(_jobs.ShutdownAsync(), worklist);
@@ -559,7 +564,7 @@ internal sealed partial class ConverterWorkspace : UserControl
             SetStatus("Před obnovou dat zavřete rozšířená nastavení.");
             return false;
         }
-        if (_batchWork is not null || !_batches.IsQuiescent || _csvJob is not null)
+        if (BatchRunning || !_batches.IsQuiescent || _csvJob is not null)
         {
             SetStatus("Před obnovou dat počkejte na dokončení dávky nebo exportu CSV.");
             return false;

@@ -593,6 +593,9 @@ standardní záloha ani obnova Prismu je nepřenáší (adaptér vybírá jen `w
 payload 3 beze změny, ověřeno testem). Seznam nese jen metadata a cesty, žádná obrazová data ani citlivé části adres.
 Zápisy seznamu běží na pozadí přes sdílenou bránu obnovy (ne přes reentrantní bránu modulu), během zmrazení kvůli
 obnově se odkládají. Viz [PRISM_IC_E.md](PRISM_IC_E.md), kap. 3.4.
+IC-E6.1: formát seznamu 2 přidává evidenci souborů, které Prism sám stáhl (cesta, svazek, ID souboru, délka); úklid
+`downloads\` maže jen tyto soubory, a to jen nad právě publikovanou revizí seznamu pod sdílenou bránou obnovy. Obnova
+zálohy tak nemůže proběhnout uprostřed úklidu a soubory bez záznamu (včetně souborů nečitelného seznamu) se nemažou.
 
 Doplnění po review C1 (2. 12. 2026):
 

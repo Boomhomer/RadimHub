@@ -326,6 +326,8 @@ internal static class IccPanelTests
         Find<ComboBox>(s.View, "OutputFormat").SelectedIndex = (int)ImageFileFormat.WebP;
         Check(state.Text.Contains("nepoužité změny") && s.View.Settings.Conversion.Format == ImageFileFormat.Png, state.Text);
         Find<Button>(s.View, "StartBatch").PerformClick();
+        // IC-E6.1: the batch starts after its start record is published (in the background).
+        Pump(() => s.View.LastBatchRequest is not null || !s.View.BatchRunning, 30);
         Check(s.View.LastBatchRequest is { } request && request.Settings.Conversion.Format == ImageFileFormat.Png, "The batch used the draft");
         Pump(() => s.View.BatchRunning || s.View.LastBatchResult is not null, 30);
         if (s.View.BatchRunning)

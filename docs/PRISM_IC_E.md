@@ -145,6 +145,29 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
 - Úklid jen spravovaného úložiště Prismu, nikdy souborů v seznamu, aktivní dávce, náhledu nebo opakování; odebrání
   položky nemaže externí originál; jednoznačná retence.
 
+### 1.7a IC-E6.1 – opravy po review E6 (zadání 9. 12. 2026)
+
+Výchozí commit `0ff4a2e`; zachovat schválenou architekturu a funkční rozsah IC-E6, nezahajovat IC-E7, neměnit verze,
+neslučovat do `main`. Nálezy k prověření a vyřešení:
+
+- **E6-R01** Optimalizace beze změny obsahu v `PrismWorklistStore.Save` nesmí dovolit úklid nad zastaralou revizí.
+  Kontrolu revize, publikaci a mazání koordinovat; při konfliktu nebo nejasnosti nic nemazat.
+- **E6-R02** Umístění v `downloads\` není důkaz vlastnictví. Minimální bezpečný záznam vlastnictví; ověřit skutečné
+  cesty, přesměrování a identitu, chránit cizí data, neidentifikované soubory ponechat.
+- **E6-R03** Ochrana stažených zdrojů potřebných k obnově poškozeného seznamu musí přetrvat restart i znovuotevření;
+  nový platný seznam není souhlas se smazáním dřívějších dat.
+- **E6-R04** Zastaralý snímek `CanClean`: úklid nesmí odstranit zdroje potřebné pro právě zahájený import, stahování
+  nebo jiný proces; ochranná lhůta nenahrazuje koordinaci.
+- **E6-R05** Viditelné oznámení selhání ukládání včetně posledního zápisu při zavření; odlišit dokončení pracovníka od
+  úspěšné publikace; zachovat ochranu před cizí změnou.
+- **E6-R06** Pořadí spuštění dávky a publikace záznamu o startu: odstranit nebo bezpečně ošetřit okno, kdy mohou vznikat
+  výstupy a uložený seznam o nich neví; žádné blokující I/O na UI vlákně.
+- **E6-R07** Opravit slité řádky technických údajů v úplném detailu.
+- Cílené regresní testy (konflikt revize s nezměněným snímkem, cizí soubory v `downloads\`, restart po poškozeném
+  seznamu, souběh úklidu a importu, selhání posledního zápisu), ostatní testy podle AGENTS.md; aktualizovat tento
+  dokument; aktuální Release win-x64 do `artifacts/current`; zachovat logy a snímky IC-E6 do uzavření review; commit
+  a push do pracovní větve.
+
 ### 1.8 E7 – vyhledávání, filtry a kontextové akce (RH-075, RH-076, kap. 11 a 12 zadání)
 
 - Vyhledávání podle názvu, cesty, přípony či formátu (posoudit výsledné názvy a chyby); nemění seznam, pořadí ani
@@ -381,22 +404,24 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
 
 Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.cs`):
 
-- **Dokument.** Formát `radimhub-imageconverter-worklist` verze 1, nejvýše 20 000 položek. Položka: cesta, kořen
+- **Dokument.** Formát `radimhub-imageconverter-worklist` verze 2 (od IC-E6.1, čte i verzi 1), nejvýše 20 000 položek. Položka: cesta, kořen
   importu, délka a čas poslední změny zdroje při inspekci, technické údaje (formát, rozměry, bitová hloubka, alfa,
   orientace, barevný prostor, ICC, počet stránek), chyba inspekce (kód, text, detail), zobrazitelná adresa
   staženého zdroje a poslední výsledek (stav, skutečná výstupní cesta či stránky, požadovaný cíl, kód a text chyby,
   rozměry a velikost výsledku, splnění cílové velikosti, čas, délka a čas zdroje při výsledku, příznak
-  `interrupted`). Dále výběr a řazení. Rozložení a nastavení zůstávají v `workspace.json`.
+  `interrupted`). Dále výběr, řazení a evidence vlastních souborů Prismu ve spravovaném úložišti (`managed`:
+  cesta, sériové číslo svazku, ID souboru, délka; `managedFolders`). Rozložení a nastavení zůstávají v `workspace.json`.
 - **Čtení.** Striktní (`UnmappedMemberHandling.Disallow`, výčty jen jménem, úplné cesty, jedinečné cesty). Nečitelný
   dokument se nejdřív přesně zkopíruje vedle (`worklist.unreadable-*.json`, ověřeno porovnáním bajtů), pak začne
   prázdný seznam; bez kopie se nezapisuje. Novější verze se nečte ani nepřepíše. Cizí změna (revize) zablokuje
   zápis do konce relace s důvodem ve stavovém řádku. Prázdný seznam bez existujícího dokumentu se nezapisuje.
 - **Zápis.** Snímek seznamu vzniká na UI vlákně (jen záznamy), kódování a atomický zápis běží na pozadí, vždy jen
-  nejnovější snímek, nejvýše jednou za 2 s; ihned při spuštění a dokončení dávky; při zavření záložky a aplikace
-  finálně (zavření na zápis čeká). Zápis používá sdílenou bránu obnovy přímo: reentrantní brána modulu by souběžný
+  nejnovější snímek, nejvýše jednou za 2 s; před spuštěním a po dokončení dávky ihned; při zavření záložky a aplikace
+  finálně (zavření na zápis čeká). Každý zápis vrací výsledek publikace (IC-E6.1): nezměněný obsah se nepřepisuje, ale
+  za publikovaný platí jen tehdy, když soubor má stále revizi, kterou relace zapsala nebo načetla. Zápis používá sdílenou bránu obnovy přímo: reentrantní brána modulu by souběžný
   zápis z jiného vlákna odmítla a kolidovala by s ukládáním nastavení. Během zmrazení kvůli obnově se zápis odkládá.
 - **Přerušená dávka.** Zdroje běžící dávky se ukládají jako `interrupted` (výsledek neznámý) a teprve skutečný
-  výsledek je nahradí. Pád nebo vynucené ukončení během dávky proto po obnově ukáže „Přerušeno · výsledek neznámý“.
+  výsledek je nahradí. Od IC-E6.1 se dávka spustí až po publikaci seznamu s těmito značkami (viz 3.4a, E6-R06). Pád nebo vynucené ukončení během dávky proto po obnově ukáže „Přerušeno · výsledek neznámý“.
   Při řádném ukončení aplikace během dávky se po jejím skončení (zrušení službou dávek) zapíší skutečné výsledky.
   Nic se automaticky neopakuje; o nové dávce rozhoduje uživatel. Nejistá publikace z dřívější relace blokuje dávku
   stejně jako v relaci, kdy vznikla (položku je nutné po ručním ověření odebrat).
@@ -409,14 +434,26 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
   načtení ho vynechá. Během kontroly nelze spustit dávku ani plán. **Další → Zkontrolovat soubory** zopakuje
   kontrolu a dostupné zdroje znovu načte (inspekce enginem). Nová cesta pro přesunutý soubor se nenabízí: položku lze
   odebrat a soubor přidat znovu.
-- **Spravované stažené zdroje.** Soubor v `downloads\` existuje, dokud na něj odkazuje uložený seznam. Úklid běží až
-  po úspěšném zápisu seznamu (při otevření Prismu a po odebrání či vymazání položek se staženými zdroji), ne během
-  stahování ani načítání, a jen když zápis není zablokovaný cizí změnou. Chrání se položky seznamu, jejich výstupy,
-  právě stažené soubory na cestě do seznamu a náhled. Maže jen běžné soubory uvnitř `downloads\` starší než 10 minut
-  (ochrana souběžného stahování jiného okna); odkazy a spojení (junction) se nenásledují ani nemažou; prázdné
-  podsložky jednotlivých stažení se odstraní. Externí originály ani výsledky v úložišti neleží (dávka do něj
-  zapisovat odmítá), odebrání položky externí soubor nikdy nemaže.
+- **Spravované stažené zdroje** (pravidla od IC-E6.1, viz 3.4a). Soubor v `downloads\` existuje, dokud na něj
+  odkazuje uložený seznam. Odstranit lze jen soubor, který Prism sám vytvořil a zapsal do evidence s identitou, a jen
+  když na něj publikovaný seznam neodkazuje. Úklid běží po publikaci seznamu (při otevření Prismu s neprázdnou evidencí
+  a po odebrání či vymazání položek se staženými zdroji), nikdy během stahování, načítání nebo dialogu přejmenování.
+  Chrání se položky seznamu, jejich výstupy, stažené soubory na cestě do seznamu a náhled. Odkazy a spojení (junction)
+  se nenásledují ani nemažou; odstraní se jen prázdné podsložky zapsané v evidenci. Externí originály ani výsledky
+  v úložišti neleží (dávka do něj zapisovat odmítá), odebrání položky externí soubor nikdy nemaže.
 - **Engine.** Aditivně `ImageSourceItem.LastWriteUtc` (čas zdroje při inspekci); stávající cesty beze změny.
+
+### 3.4a Opravy IC-E6.1 (nálezy review E6)
+
+| Nález | Příčina v E6 | Oprava |
+| --- | --- | --- |
+| E6-R01 | `Save` vrátil úspěch pro stejné bajty bez kontroly souboru; úklid pak běžel nad seznamem, který mezitím přepsal jiný zapisovatel. | `Save` vrací `WorklistSaveResult(Published, Changed, Error)`; nezměněný obsah ověří revizi souboru, cizí revize zablokuje úložiště. Úklid běží jen přes `PrismWorklistStore.CleanIfCurrent`: pod sdílenou bránou obnovy, zámkem úložiště a zámkem zapisovatele dokumentu (`.write.lock`) ověří, že úklid vychází přesně z naposledy publikovaného seznamu a soubor má stále jeho revizi; jinak nesmaže nic. |
+| E6-R02 | Mazal se každý starý soubor v `downloads\`, na který nic neodkazovalo. | Evidence vlastních souborů ve formátu 2 (`ManagedFile`: cesta, svazek, ID souboru, délka), zapsaná hned po stažení (`ManagedFiles.Identify` přes handle bez následování odkazů). Mazání (`ManagedFiles.Delete`) otevře soubor handlem bez sdílení a bez následování reparse pointu, ověří běžný soubor s jediným názvem (bez hard linku), skutečnou (finální) cestu uvnitř úložiště bez odkazu či junction na cestě, shodu svazku, ID a délky, a smaže tentýž handle (`FileDispositionInfo`). Soubor bez záznamu, s jinou identitou, s dalším názvem nebo za odkazem zůstane; záznam cizího souboru se zahodí, takže se už nikdy nemaže. Složka se maže jen zapsaná, prázdná a bez odkazu. |
+| E6-R03 | Ochrana po nečitelném seznamu platila jen v dané relaci. | Nečitelný seznam nemá evidenci, nový seznam začíná s prázdnou; soubory, na které mohl odkazovat, proto nejsou Prismu známé jako vlastní a neodstraní se v žádné další relaci. Stejně se nikdy nemažou soubory ze seznamů formátu 1 a z doby před E6.1. |
+| E6-R04 | `CanClean` se vyhodnotil při snímku; import nebo stahování zahájené později úklid nezastavily, ochranná lhůta 10 min. | `PrismCleanupGate`: import (od spuštění do převzetí výsledku), stahování a dialog přejmenování drží bránu; každá změna seznamu posune verzi. Každé jednotlivé odstranění běží pod zámkem brány jen bez držitelů a při verzi snímku; jinak se úklid přeruší a zopakuje po dalším uložení. Lhůta 10 min zrušena. |
+| E6-R05 | Chyba se ukázala až při dalším ukládání; selhání posledního zápisu při zavření nikdo neviděl; dokončení pracovníka se považovalo za uložení. | `Submit` vrací úlohu s výsledkem publikace (i pro snímek nahrazený novějším). Chyba v relaci se ukáže ve stavovém řádku hned po zápisu. Při zavření záložky i aplikace se čeká na výsledek posledního zápisu; neúspěch ukáže samostatné okno se zprávou (odeslané na UI vlákno, zavření nečeká a nikdy kvůli tomu neselže). Ochrana před cizí změnou zachována. |
+| E6-R06 | Dávka se spustila a teprve pak se seznam se značkami `interrupted` uložil na pozadí. | Dávka se nejdřív složí, stav „spouští se“ (`BatchRunning`, zamčené úpravy, lze zrušit), snímek se značkami se publikuje na pozadí (UI vlákno neblokuje) a služba dávek se spustí až po úspěšné publikaci. Selhání zápisu start odmítne s důvodem; úložiště zablokované pro celou relaci (cizí změna, novější formát) start nezablokuje, stav uvede, že dávka není zaznamenaná. Zrušení nebo ukončení před startem nic nespustí; neúspěšný start značky vrátí dalším zápisem. Výsledek zápisu se na UI vlákno vrací výslovně (`WindowsFormsSynchronizationContext`), ne přes ambientní kontext. |
+| E6-R07 | `Details` spojoval řádky znakem `\n`, víceřádkový TextBox detailu ho nezalomí. | `\r\n` v technických údajích i v panelu detailu. |
 
 ## 4. Implementační plán a bloky
 
@@ -480,9 +517,17 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
   seznamu), `ConverterWorkspace.Rename.cs`; `ImageConverterServices.SharedWriter`; engine
   `ImageSourceItem.LastWriteUtc` (aditivně).
 
+- IC-E6.1 (opravy nálezů review E6, kap. 1.7a a 3.4a): `PrismManagedStore.cs` (nový: `ManagedFile`,
+  `PrismCleanupGate`, `PrismDownloadStore` nad evidencí, `ManagedFiles` – identita a mazání přes handle),
+  `PrismWorklist.cs` (formát 2, `WorklistSaveResult`, ověřený `Save`, `CleanIfCurrent`, ukladač s výsledkem publikace
+  a bez ochranné lhůty), `ConverterWorkspace.Worklist.cs` (evidence, brána, hlášení chyb, poslední zápis),
+  `ConverterWorkspace.Batch.cs` (start dávky po publikaci záznamu), `ConverterWorkspace.cs` (držení brány importem,
+  `BatchRunning` ve stavech úprav a zavírání, `\r\n`), `ConverterWorkspace.Urls.cs`, `ConverterWorkspace.Rename.cs`,
+  `PrismUrlImport.cs` (identita stažených souborů).
+
 ### 5.2 Rozpracováno a zbývá
 
-- E7 a E8 (E7 až po review E6).
+- E7 a E8 (E7 až po review E6 a E6.1).
 - RH-045, RH-025, RH-042, RH-070, RH-073 a RH-074 jsou implementované a ověřené testy; uzavření požadavků v auditu
   proběhne v E8. Uživatelská příručka a SETTINGS_PROFILES_BACKUP jsou pro E6 doplněné, PRISM_AUDIT a ROADMAP se
   aktualizují v E8.
@@ -632,6 +677,44 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
   `artifacts/current` (SHA-256 všech souborů shodné), mezivýstupy publikace smazány. Sestavení se nespouštělo na
   skutečných uživatelských datech; na jiném počítači je pro ruční test potřeba nové sestavení stejným příkazem.
 
+### 5.3f Testy (IC-E6.1, nově naměřeno 9. 12. 2026)
+
+- `RadimHub.Tests --prism-ice --only IC-E6` 8/8 se snímky (7 bez snímků, opakovaně), upravená sada `IceWorklistUiTests`:
+  - Úložiště (E6-R01): formát 2, čtení formátu 1, evidence ve formátu 1 odmítnuta; nezměněný snímek nad revizí, kterou
+    mezitím zapsal jiný zapisovatel → nepublikováno, úložiště zablokované, cizí dokument zachován, úklid se nespustí;
+    úklid odmítnut pro jiný než publikovaný seznam a po změně revize mezi zápisem a úklidem (funkce úklidu nezavolána).
+  - Stažené zdroje (E6-R02, E6-R04): 4 stažené soubory v evidenci se svazkem, ID a délkou, evidence v JSON bez
+    citlivé části adresy; po odebrání tří položek smazán jen nedotčený vlastní soubor; soubor nahrazený pod
+    zapsaným názvem (jiné ID), soubor s druhým názvem mimo úložiště (hard link), neevidovaný starý soubor, spojení
+    (junction) a soubor za ním zůstaly; nahrazený a sdílený soubor vypadly z evidence. Import zahájený v okamžiku
+    přípravy úklidu (háček na pracovním vlákně spustí import na UI vlákně) úklid zastaví; soubor zůstal i po dalších
+    úklidech a je znovu v seznamu.
+  - Nečitelný seznam (E6-R03): soubor ze seznamu, který se mezi relacemi poškodil, zůstal po dvou restartech
+    i po zavření a otevření záložky, i když nové stažené soubory se mezitím po odebrání mazaly; přesná kopie
+    nečitelného seznamu zachována. Cizí změna seznamu za běhu (E6-R01 ve workspace) → stav „jiný program“, úklid po
+    odebrání nic nesmaže, cizí dokument zůstane.
+  - Selhání ukládání (E6-R05, E6-R06): se zamčeným `.write.lock` se chyba ukáže ve stavovém řádku hned; dávka se bez
+    záznamu startu nespustí (žádný výstup, důvod ve stavu); zavření záložky i ukončení aplikace proběhnou a oznámení
+    o neuloženém seznamu se zobrazí (testovací háček místo okna); seznam na disku beze změny.
+  - Start dávky (E6-R06): v okamžiku spuštění služby dávek už soubor obsahuje značky `interrupted` všech zdrojů;
+    během zápisu dávka „běží“ bez sezení; zrušení před startem nic nespustí a značky nezanechá.
+  - Detail (E6-R07): úplný detail nemá samostatné `\n`, za „KiB“ následuje nový řádek s bitovou hloubkou.
+- Regrese (změněné cesty: start a stav dávky, `CanEdit`, zavírání, import, stahování, přejmenování, detail, úložiště
+  seznamu): `--prism-ice` 27/27, `--image-batch-ui` 25/25, `--image-batch-retry` 5/5 (třikrát), `--image-workspace`
+  28/28, `--image-redesign` 18/18, `--prism-icd --ui` 28/28, `--prism-icc --ui` 14/14, `--settings-imageconverter`
+  34/34, `--settings-composition` 22/22, `--prism-conversion` 4/4, `--image-batch-layout` 1/1.
+- Nalezeno a opraveno během regresí: první verze startu dávky pokračovala po `await` na ambientním kontextu, který
+  v testovacím vlákně po zavřených oknech chyběl; dávka se pak spustila mimo UI vlákno a výsledek nikdo nepřevzal
+  (`--image-batch-retry` nestabilně 4/5). Výsledky zápisů se proto vracejí na UI vlákno výslovně přes
+  `WindowsFormsSynchronizationContext` vytvořený pracovní plochou. Upravený existující test: `--prism-icc` „IC-C panel“
+  čekal na požadavek dávky synchronně po kliknutí; nově počká na zápis záznamu startu (záměrná změna E6-R06).
+- Nespouštěno: testy ImageDownloading a `RadimHub.ImageBatch.Tests` (knihovny ani engine se nezměnily), kompletní
+  regresní sada (není finální vydání).
+- Vizuální kontrola `artifacts/ice/shots/e61` (obnovený seznam Light/Dark, vybraná přerušená položka, úplný detail):
+  technické údaje v detailu na samostatných řádcích, jinak beze změny proti E6. Okno s oznámením neuloženého seznamu je
+  standardní systémové okno zprávy (ověřeno háčkem, snímek se nepořizuje). Logy `artifacts/ice/e61-logs`; logy a snímky
+  E6 (`e6-logs`, `shots/e6`) zachovány do uzavření review.
+
 ### 5.4 Známá omezení
 
 - Obrázky nad 4 Mpx se pro zobrazení zmenšují; 1:1 u nich není pixelově přesné (náhled to uvádí).
@@ -654,14 +737,21 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
 - Pracovní seznam (E6): opakování jen chyb z dřívější relace (retry) ani CSV historických výsledků nejsou k dispozici;
   novou dávku spouští uživatel nad celým seznamem (rozsah dávky přinese E7). Přesunutý zdroj nelze přiřadit k nové
   cestě (odebrat a přidat znovu). Změna zdroje se pozná podle délky a času poslední změny, ne podle obsahu. Při
-  vynuceném ukončení může chybět posledních ≤ 2 s změn seznamu (dávka se ukládá ihned). Úklid spravovaného úložiště
-  ponechává soubory mladší 10 minut (do dalšího úklidu). Zápis seznamu po cizí změně je do konce relace zablokovaný
-  (stejně jako `workspace.json`). Kontrola dostupnosti nedostupné síťové cesty trvá podle časového limitu systému
-  (běží na pozadí, dávku lze spustit až po ní). Stažené soubory z relací před E6 (bez uloženého seznamu) první
-  úklid odstraní, protože na ně nic neodkazuje.
+  vynuceném ukončení může chybět posledních ≤ 2 s změn seznamu (dávka se ukládá ihned). Zápis seznamu po cizí změně
+  je do konce relace zablokovaný (stejně jako `workspace.json`) a v této relaci se pak nic neuklízí. Kontrola
+  dostupnosti nedostupné síťové cesty trvá podle časového limitu systému (běží na pozadí, dávku lze spustit až po ní).
+- Spravované úložiště (IC-E6.1): Prism odstraňuje jen soubory ze své evidence. Stažené soubory z doby před IC-E6.1,
+  ze seznamu formátu 1 a z nečitelného seznamu zůstávají ve složce `downloads\` trvale (uživatel je může smazat ručně).
+  Soubor, jehož identitu nelze při stažení prokázat (např. datová složka na namapované jednotce `subst` nebo za
+  odkazem), se do evidence nezapíše a také zůstane. Záznam se zahodí i u souboru, který jiný program nahradil, opatřil
+  dalším názvem nebo přesunul. Soubor zamčený jiným programem zůstane v evidenci a zkusí se při dalším úklidu. Prázdná
+  podsložka, ve které zůstal cizí soubor, se neodstraní. Během úklidu (krátce, pod zámkem zapisovatele) může souběžný
+  zápis seznamu z jiného okna selhat jako přechodná chyba a zopakuje se dalším uložením.
+- Start dávky (IC-E6.1) čeká na zápis seznamu na pozadí; při selhání zápisu se dávka nespustí (stavový řádek uvede
+  důvod), lze ji spustit znovu.
 
 ### 5.5 Doporučený další krok
 
-- Review E6. Po schválení E7 – vyhledávání, filtry, rozsah dávky a kontextové akce (RH-075, RH-076).
+- Review E6 a E6.1. Po schválení E7 – vyhledávání, filtry, rozsah dávky a kontextové akce (RH-075, RH-076).
 - Na jiném počítači stačí běžné sestavení; `artifacts/` Git nepřenáší. Pracovní seznam je místní provozní stav,
   mezi počítači se nepřenáší (ani zálohou).
