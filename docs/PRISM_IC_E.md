@@ -871,6 +871,10 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
 - Vizuální kontrola `artifacts/ice/shots/e7`: lišta filtrů, rozsah a počet ve světlém i tmavém motivu, kompaktní okno
   940 × 660 (filtr Čekající, rozsah Zobrazené), kontextová nabídka položky v obou motivech (neaktivní akce výsledku
   čitelně potlačené). Logy `artifacts/ice/e7-logs` (`run1` = první běh s nálezy výše).
+- Release win-x64 (IC-E7): framework-dependent ze zdrojů commitu `fa7d4ea`, stejným příkazem jako v E6. Bez chyb,
+  lock soubory beze změny; 235 souborů; `ProductVersion` Shell `0.6.0+fa7d4ea…` (verze beze změny). Zrcadleno do
+  `artifacts/current` (SHA-256 všech souborů shodné), mezivýstupy publikace smazány. Na jiném počítači je pro ruční
+  test potřeba nové sestavení. K ruční kontrole: Otevřít/Zobrazit v Průzkumníku nad skutečným shellem.
 
 ### 5.4 Známá omezení
 
