@@ -36,7 +36,7 @@ Při finální integraci zachovat změny obou větví: výsledky IC-E/IC-F a jej
 | Scribe | Plánovaný PDF modul | Po ADX a System Tray, první verze 4–5/10 |
 | Mastermind | Produktové plánování RH-065; review vyhodnoceno | Střední, jádro 8/10, celý rozsah k novému odhadu |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
-| Archive Tool Lite | Plán RH-048 | 4/10 |
+| Singularity (Archive Tool Lite) | Plán RH-048; možný reuse infrastruktury Backup V2 | 4/10 |
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
 
 ## Pořadí realizace a předávací bloky
@@ -208,6 +208,8 @@ Uvedené požadavky RH-054 až RH-062 nemění schéma `calendar.json`, kontrakt
 | RH-049 | Vlastní formát RHA | Odložený experiment |
 
 RH-048: vytváření a rozbalování otevřených formátů ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, GZIP; RAR pouze čtení/rozbalování. Seznam je cílový, nikoli ověřená schopnost jedné knihovny. AT-A ověří engine, licence a portable distribuci; AT-B komprese, rozbalování, integrita a bezpečnost; AT-C UI, prohlížení obsahu, dávky, úroveň komprese, drag/drop, samostatné profily a kvalifikace. Chránit před únikem cest, odkazy, dekompresními bombami, kolizemi a nedostatkem místa. Šifrování, editace a vícedílné archivy nejsou podmínkou Lite.
+Technologická návaznost Singularity ↔ Backup V2 schválena 9. 12. 2026: společné nízkoúrovňové schopnosti ZIP64, streamování a bezpečná práce s archivy podle skutečného využití. SPB-V2-02 posoudí hranice reuse; AT-A ověří existující kód a vhodnost jedné společné knihovny (pracovní názvy RadimHub.ArchiveProcessing / RadimHub.Archiving). Bez blokující závislosti, nového projektu či změny rozsahu RH-048. Viz [Singularity § 4.1](ARCHIVE_TOOL_LITE.md#41-technologická-návaznost-na-backup-v2-schváleno-9-12-2026) a [Backup V2](BACKUP_FORMAT_V2.md).
+
 RH-049: vlastní verzovaný kontejner s existujícími algoritmy (Zstandard/LZMA2), adaptivní kompresí, prověřeným šifrováním, obnovou poškozených dat a samostatnou čtečkou. Neznámý formát není šifrování. Bez závazku realizace.
 
 ## RH-077 – Calendar: Split Week/Day Workspace
@@ -284,7 +286,7 @@ Nezahrnovat indexy SQLite, XML snapshoty, stažené obrázky, dočasná data, ca
 
 ### Budoucí modernizace RH-050: Backup Format V2
 
-Schválený architektonický směr 9. 12. 2026 po review RH-065: společný ZIP kontejner s JSON manifestem, streamovanými binárními položkami, kontrolou integrity, selektivní obnovou a čtením původních JSON záloh V1. Důvod: skutečné limity 32 MiB/komponenta a 64 MiB/dokument, budoucí Mastermind, Archivist a Cookbook. Viz [audit a plán Backup Format V2](BACKUP_FORMAT_V2.md). SPB-V2-01: statický audit a [nezávislé review](BACKUP_FORMAT_V2_REVIEW.md) uzavřeny 9. 12. 2026, schválené závěry B1–B8 ve specifikaci. Revidovaný plán má osm bloků SPB-V2-01 až 08, celková orientační náročnost 8/10. Binární položka je celý soubor; vhodné kolekce obnovovat řízenou výměnou složek pod žurnálem. Konfigurační, kompletní a vlastní zálohy; konkrétní SQLite adaptéry a deduplikace odloženy do doložené potřeby. První cíle prototypu 10 GiB, položka nad 4 GiB, 10 000 položek, dodatečná RAM enginu 256 MiB (ne produktové limity). Kritická změna zahrnuje i streamované kandidáty a transakční obnovu. Doporučen standardní ZIP64 bez závislosti na odloženém RH-049, revize RH-064 k rozhodnutí; nejbližší blok SPB-V2-02 (specifikace a prototyp). Doporučené pořadí Prism → Calendar RH-077 → SPB-V2, před produkční integrací nových datově náročných modulů. Neotevírá dokončenou etapu RH-050, nepřiděluje RH-ID ani samo nemění schválené priority ostatních kapitol; zahájení implementace vyžaduje samostatné rozhodnutí. Úplná záloha Mastermindu s binárními prostředky je podmínkou jeho produkční integrace.
+Schválený architektonický směr 9. 12. 2026 po review RH-065: společný ZIP kontejner s JSON manifestem, streamovanými binárními položkami, kontrolou integrity, selektivní obnovou a čtením původních JSON záloh V1. Důvod: skutečné limity 32 MiB/komponenta a 64 MiB/dokument, budoucí Mastermind, Archivist a Cookbook. Viz [audit a plán Backup Format V2](BACKUP_FORMAT_V2.md). SPB-V2-01: statický audit a [nezávislé review](BACKUP_FORMAT_V2_REVIEW.md) uzavřeny 9. 12. 2026, schválené závěry B1–B8 ve specifikaci. Revidovaný plán má osm bloků SPB-V2-01 až 08, celková orientační náročnost 8/10. Binární položka je celý soubor; vhodné kolekce obnovovat řízenou výměnou složek pod žurnálem. Konfigurační, kompletní a vlastní zálohy; konkrétní SQLite adaptéry a deduplikace odloženy do doložené potřeby. První cíle prototypu 10 GiB, položka nad 4 GiB, 10 000 položek, dodatečná RAM enginu 256 MiB (ne produktové limity). Kritická změna zahrnuje i streamované kandidáty a transakční obnovu. Doporučen standardní ZIP64 bez závislosti na odloženém RH-049, revize RH-064 k rozhodnutí; nejbližší blok SPB-V2-02 (specifikace, prototyp a posouzení reuse nízkoúrovňové archivní infrastruktury pro Singularity RH-048). Doporučené pořadí Prism → Calendar RH-077 → SPB-V2, před produkční integrací nových datově náročných modulů. Neotevírá dokončenou etapu RH-050, nepřiděluje RH-ID ani samo nemění schválené priority ostatních kapitol; zahájení implementace vyžaduje samostatné rozhodnutí. Úplná záloha Mastermindu s binárními prostředky je podmínkou jeho produkční integrace.
 
 ## RH-052 – Střídavý vývoj Codex a Claude
 
