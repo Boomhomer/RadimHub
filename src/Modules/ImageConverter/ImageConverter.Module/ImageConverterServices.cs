@@ -20,6 +20,7 @@ public sealed class ImageConverterServices
     public ImageConverterServices(string dataDirectory, Func<IDisposable>? enterWriter = null)
     {
         DataDirectory = Path.GetFullPath(dataDirectory);
+        SharedWriter = enterWriter;
         _gate = enterWriter is null ? null : new ReentrantWriterGate(enterWriter);
         _profiles = new(Open);
         // IC-D: export and import of central management carry the graphic assets of a profile.
@@ -34,6 +35,12 @@ public sealed class ImageConverterServices
     public IProfileLibrary Library { get; }
 
     internal Func<IDisposable>? EnterWriter => _gate is null ? null : _gate.Enter;
+
+    /// <summary>
+    /// The host's shared restore gate itself (IC-E6). Writers of different threads hold it together, so background writes
+    /// of the work list never refuse a settings save of the user interface thread through the reentrant gate.
+    /// </summary>
+    internal Func<IDisposable>? SharedWriter { get; }
 
     /// <summary>The library of graphic assets (IC-D), shared by every workspace and conversion of this data folder.</summary>
     internal PrismAssetLibrary Assets { get; }

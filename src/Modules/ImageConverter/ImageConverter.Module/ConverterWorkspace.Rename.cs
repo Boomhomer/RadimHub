@@ -37,6 +37,11 @@ internal sealed partial class ConverterWorkspace
         {
             if (_selectedPaths.Remove(from)) _selectedPaths.Add(to);
             if (_origins.Remove(from, out string? origin)) _origins[to] = origin;
+            // IC-E6: the kept facts follow the file; a rename keeps its content and last write.
+            if (_history.Remove(from, out var history)) _history[to] = history;
+            if (_writes.Remove(from, out var written)) _writes[to] = written;
+            if (_finished.Remove(from, out var finished)) _finished[to] = finished;
+            if (_checks.Remove(from, out var check)) _checks[to] = check;
             if (_outcomes.Remove(from, out var row))
                 _outcomes[to] = row with { Source = row.Source with { Path = to }, Result = row.Result with { SourcePath = to } };
         }

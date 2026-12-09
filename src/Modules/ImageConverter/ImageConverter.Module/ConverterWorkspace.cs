@@ -131,6 +131,8 @@ internal sealed partial class ConverterWorkspace : UserControl
         InitializeProfiles(load);
         // The stored association counts as saved; a detached or newly attached profile is written by the next save.
         _savedState = _savedState with { ProfileId = load.Kind is ConverterLoadKind.Current or ConverterLoadKind.Migrated ? load.State.ProfileId : null };
+        // IC-E6: the saved work list of an earlier session (list, results, origins), checked in the background.
+        string? restored = RestoreWorklist(services);
         _remove.Click += (_, _) => RemoveSelected(); _clear.Click += (_, _) => ClearImages();
         _addFiles.Click += (_, _) =>
         {
@@ -149,7 +151,10 @@ internal sealed partial class ConverterWorkspace : UserControl
         ParentChanged += (_, _) => WatchHostForm();
         _recursive.ToolTipText = "Platí pro přidávané a přetažené složky.";
         _tips.SetToolTip(_preview, "Originál respektuje orientaci a sRGB. Výsledek vzniká skutečnou konverzí podle zvoleného nastavení; nic se neukládá.");
-        SetStatus(load.Message ?? _profileNote ?? "Přidejte obrázky nebo sem přetáhněte soubory a složky. Síťová podpora C4d zůstává uzavřená.");
+        SetStatus(string.Join(" ", new[] { load.Message, restored }.Where(m => m is not null)) is { Length: > 0 } message ? message
+            : _profileNote ?? "Přidejte obrázky nebo sem přetáhněte soubory a složky. Síťová podpora C4d zůstává uzavřená.");
+        // The restored selection is applied once the list exists (a list without a window reports nothing selected).
+        if (_items.Count > 0) { _restoredSelection = true; if (_list.IsHandleCreated) Rebuild(); else _list.HandleCreated += RestoredRebuild; }
         UpdateSummary(); UpdateActions();
         // The central profile management may have renamed, removed or added profiles while the module was hidden.
         VisibleChanged += (_, _) => { if (Visible && !_stopping && !_restoreFrozen && !_advancedOpen) RefreshProfiles(); };
@@ -178,7 +183,9 @@ internal sealed partial class ConverterWorkspace : UserControl
         if (!CanEdit) return;
         // Existing materialized files are rescanned too: dedup is physical, never
         // a UI pathname approximation. Removed folder children stay removed.
-        var snapshot = _items.Select(i => new ImageBatchInput(i.Path)).Concat(inputs).Take(20_001).ToImmutableArray();
+        // IC-E6: a source the last check did not find stays in the list with its state, outside the scan.
+        var snapshot = _items.Where(i => !Unavailable(i.Path)).Select(i => new ImageBatchInput(i.Path)).Concat(inputs).Take(20_001).ToImmutableArray();
+        if (snapshot.IsEmpty) { _checkAfterImport = false; StartFileCheck(); return; }
         try
         {
             var catalog = _catalog;
@@ -195,7 +202,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     }
     /// <summary>Work whose completion or progress the poll timer observes (IC-B F-04).</summary>
     private bool HasPollWork => _batchWork is not null || !_batches.IsQuiescent || _import is not null || _previewJob is not null || _pendingPreview is not null || _resultJob is not null || _resultDue is not null ||
-        _selectionDirty || _csvJob is not null || _openJob is not null || _planJob is not null;
+        _selectionDirty || _csvJob is not null || _openJob is not null || _planJob is not null || _checkJob is not null;
     /// <summary>A hidden tab or a minimized window is not repainted; an open progress window still is.</summary>
     private bool CanPoll => !_stopping && (Visible && _hostForm?.WindowState != FormWindowState.Minimized || _progressForm is { IsDisposed: false, Visible: true });
     internal bool PollTimerRunningForTest => _timer.Enabled;
@@ -245,7 +252,7 @@ internal sealed partial class ConverterWorkspace : UserControl
         PollBatch();
         PollPlan();
         UpdateActions();
-        if (_selectionDirty) { _selectionDirty = false; SaveSelection(); SelectPreview(); UpdateSummary(); UpdateActions(); }
+        if (_selectionDirty) { _selectionDirty = false; SaveSelection(); SelectPreview(); UpdateSummary(); UpdateActions(); MarkWorklist(); }
         if (_import is { Finished.IsCompleted: true } import)
         {
             if (import.HasValue && !_discardImport && import.Error is not OperationCanceledException)
@@ -254,7 +261,19 @@ internal sealed partial class ConverterWorkspace : UserControl
                 if (result.Error is null)
                 {
                     var roots = _items.ToDictionary(i => i.Path, i => i.Root, StringComparer.Ordinal);
+                    var unavailable = _items.Where(i => Unavailable(i.Path)).ToList();
                     _items.Clear(); _items.AddRange(result.Items.Select(i => roots.TryGetValue(i.Path, out var root) ? i with { Root = root } : i));
+                    // IC-E6: the scanned sources are current again; missing ones of the list stay with their state.
+                    var scanned = _items.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
+                    _items.AddRange(unavailable.Where(i => !scanned.Contains(i.Path)));
+                    foreach (var item in result.Items)
+                    {
+                        if (item.LastWriteUtc is { } written) _writes[item.Path] = written;
+                        if (_checks.TryGetValue(item.Path, out var check))
+                            if (check.OutputMissing) _checks[item.Path] = check with { Source = SourceAvailability.Available, Problem = null };
+                            else _checks.Remove(item.Path);
+                    }
+                    _downloaded.Clear();
                     _previewPath = null; _pendingPreview = null; _generation++; _jobs.Cancel(_previewJob); _preview.SetOriginal(null); ResetResult();
                     Rebuild(); SetStatus($"Načteno {_items.Count:N0} položek · fyzické duplicity: {result.Duplicates:N0} · chybné vstupy zůstávají označené.");
                 }
@@ -262,7 +281,9 @@ internal sealed partial class ConverterWorkspace : UserControl
             }
             else SetStatus(_discardImport || import.Error is OperationCanceledException ? "Načítání zrušeno. Původní seznam je zachován." : "Načítání selhalo: " + import.Error?.Message);
             _jobs.Release(import); _import = null; UpdateActions();
+            if (_checkAfterImport) { _checkAfterImport = false; StartFileCheck(); }
         }
+        PollFileCheck();
         if (_previewJob is { Finished.IsCompleted: true } job)
         {
             if (job.HasValue && job.Error is not OperationCanceledException)
@@ -339,11 +360,20 @@ internal sealed partial class ConverterWorkspace : UserControl
     {
         _descending = _sortColumn == column && !_descending; _sortColumn = column; Rebuild();
     }
+    private bool _restoredSelection;
+    private void RestoredRebuild(object? sender, EventArgs e)
+    {
+        _list.HandleCreated -= RestoredRebuild;
+        // After the window is created: the columns cannot change while it is being created.
+        _list.BeginInvoke(() => { if (!_stopping && !IsDisposed && _list.VirtualListSize == 0 && _items.Count > 0) Rebuild(); });
+    }
     private void Rebuild()
     {
         if (_stopping) return;
         PruneOutcomes();
-        SaveSelection(); string? top = _list.TopItem?.Index is int t && t < _visible.Count ? _visible[t].Path : null;
+        // The first rebuild of a restored list applies the saved selection instead of reading the still empty list.
+        if (_list.IsHandleCreated && !_restoredSelection) SaveSelection();
+        _restoredSelection = false; string? top = _list.TopItem?.Index is int t && t < _visible.Count ? _visible[t].Path : null;
         string? focused = _list.FocusedItem?.Index is int f && f < _visible.Count ? _visible[f].Path : null;
         var visible = _items.ToList();
         visible.Sort((a, b) =>
@@ -375,7 +405,7 @@ internal sealed partial class ConverterWorkspace : UserControl
             for (int i = 0; i < _list.Columns.Count; i++) _list.Columns[i].Text = _columns[i] + (i == _sortColumn ? _descending ? " ↓" : " ↑" : "");
         }
         finally { _list.EndUpdate(); _refreshing = false; }
-        SaveSelection(); SelectPreview(); UpdateSummary(); UpdateActions(); _list.Invalidate();
+        SaveSelection(); SelectPreview(); UpdateSummary(); UpdateActions(); _list.Invalidate(); MarkWorklist();
     }
     private ListViewItem Row(int index)
     {
@@ -388,13 +418,22 @@ internal sealed partial class ConverterWorkspace : UserControl
     internal void RemoveSelected()
     {
         if (!CanEdit) return;
-        SaveSelection(); _items.RemoveAll(i => _selectedPaths.Contains(i.Path)); _selectedPaths.Clear(); Rebuild();
+        SaveSelection();
+        int downloads = _items.Count(i => _selectedPaths.Contains(i.Path) && IsDownloaded(i.Path));
+        int removed = _items.RemoveAll(i => _selectedPaths.Contains(i.Path)); _selectedPaths.Clear(); Rebuild();
+        if (removed > 0) SetStatus($"Odebráno {removed:N0} položek ze seznamu. Zdrojové soubory zůstaly beze změny." + DownloadsNote(downloads));
+        ForgetRemoved(downloads);
     }
     internal void ClearImages()
     {
         if (!CanEdit) return;
-        _items.Clear(); _selectedPaths.Clear(); Rebuild(); SetStatus("Seznam vymazán. Zdrojové soubory zůstaly beze změny.");
+        int downloads = _items.Count(i => IsDownloaded(i.Path));
+        _items.Clear(); _selectedPaths.Clear(); Rebuild(); SetStatus("Seznam vymazán. Zdrojové soubory zůstaly beze změny." + DownloadsNote(downloads));
+        ForgetRemoved(downloads);
     }
+    private bool IsDownloaded(string path) => _dataDirectory.Length > 0 && PrismUrlImport.IsManaged(_dataDirectory, path);
+    private static string DownloadsNote(int downloads) => downloads == 0 ? ""
+        : $" Stažené obrázky ({downloads:N0}) už seznam nepotřebuje, Prism je odstraní ze své spravované složky.";
     private void UpdateSummary()
     {
         int errors = _items.Count(HasError);
@@ -406,6 +445,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     {
         Kick();
         _addFiles.Enabled = _addFolder.Enabled = _addUrls.Enabled = _recursive.Enabled = CanEdit;
+        _checkFiles.Enabled = CanEdit && _items.Count > 0 && _checkJob is null;
         _remove.Enabled = CanEdit && _selectedPaths.Count > 0;
         _clear.Enabled = CanEdit && _items.Count > 0;
         _settings.Enabled = !_stopping && !_restoreFrozen && _batches.IsQuiescent && _batchWork is null;
@@ -497,8 +537,10 @@ internal sealed partial class ConverterWorkspace : UserControl
             try { SaveSettings(Settings); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus(ex.Message); }
         }
-        _stopping = true; _timer.Stop(); _pendingPreview = null; _resultDue = null; UpdateActions();
-        return _shutdown = _jobs.ShutdownAsync();
+        // IC-E6: the work list is kept also after a restore (it is not restored); a batch running at exit adds its results.
+        var worklist = FinalWorklistAsync(WorklistSnapshotNow(), _batchWork, _runningSources);
+        _stopping = true; _timer.Stop(); _saveTimer.Stop(); _pendingPreview = null; _resultDue = null; UpdateActions();
+        return _shutdown = Task.WhenAll(_jobs.ShutdownAsync(), worklist);
     }
     internal bool RestoreFrozen => _restoreFrozen;
 
@@ -527,6 +569,7 @@ internal sealed partial class ConverterWorkspace : UserControl
             SetStatus("Pracovní nastavení se před obnovou dat nepodařilo uložit, obnova se nezahájí. " + problem);
             return false;
         }
+        SaveWorklist();
         _restoreFrozen = _store.Frozen = true;
         UpdateActions(); UpdateProfileControls();
         SetStatus("Probíhá obnova dat. Nastavení Prismu je dočasně jen pro čtení.");
@@ -549,6 +592,7 @@ internal sealed partial class ConverterWorkspace : UserControl
     {
         if (!_restoreFrozen || _stopping) return;
         _restoreFrozen = _store.Frozen = false;
+        MarkWorklist();
         UpdateActions(); UpdateProfileControls();
         SetStatus("Obnova dat neproběhla. Nastavení Prismu lze znovu upravovat.");
     }
@@ -565,7 +609,7 @@ internal sealed partial class ConverterWorkspace : UserControl
             if (_hostForm is not null) { _hostForm.Resize -= HostResized; _hostForm = null; }
             _batches.ActivityChanged -= BatchActivity;
             _draftAssets.Dispose();
-            DisposeBatchDialogs(); DisposeLayout(); _timer.Dispose(); _jobs.Dispose(); _tips.Dispose();
+            DisposeBatchDialogs(); DisposeLayout(); DisposeWorklist(); _timer.Dispose(); _jobs.Dispose(); _tips.Dispose();
         }
         base.Dispose(disposing);
         if (disposing) { _titleFont.Dispose(); _bodyFont.Dispose(); }

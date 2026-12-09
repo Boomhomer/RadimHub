@@ -7,7 +7,7 @@ namespace RadimHub.Modules.ImageConverter;
 // IC-E5 (RH-070): images from web addresses. The download engine of RadimHub downloads them as tracked work into the managed
 // store downloads\ of the Prism data folder; the downloaded originals are then imported as any other files. The list keeps
 // for each downloaded source the shown form of its address (never the full address). Retention of the store follows the
-// persistent list (IC-E6).
+// persistent list (IC-E6): a downloaded file stays as long as the saved list refers to it.
 internal sealed partial class ConverterWorkspace
 {
     private readonly ToolStripMenuItem _addUrls = MenuItem("AddFromUrls", "Stáhnout z adres URL…");
@@ -56,16 +56,18 @@ internal sealed partial class ConverterWorkspace
         }
         catch (InvalidOperationException error) { refusal = error.Message; return null; }
         SetStatus($"Stahuji obrázky z {urls.Count:N0} adres…");
+        // IC-E6: no cleanup of the managed store while files arrive, and downloaded files are kept until the list takes them.
+        _downloading = true;
         async Task<UrlImportResult> Wait()
         {
-            await job.Finished.ConfigureAwait(true);
             try
             {
-                if (job.HasValue) return job.Take();
+                await job.Finished.ConfigureAwait(true);
+                if (job.HasValue) { var result = job.Take(); _downloaded.UnionWith(result.Downloaded); return result; }
                 if (job.Error is OperationCanceledException or null) throw new OperationCanceledException();
                 throw job.Error;
             }
-            finally { _jobs.Release(job); }
+            finally { _downloading = false; _jobs.Release(job); }
         }
         return (Wait(), () => _jobs.Cancel(job));
     }

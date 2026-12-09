@@ -51,7 +51,7 @@ internal static class IceUrlUiTests
     }
 
     /// <summary>Opens the URL dialog, downloads the text and returns the finished result.</summary>
-    private static UrlImportResult Run(Session s, string text, Action<PrismUrlDialog>? whileRunning = null)
+    internal static UrlImportResult Run(Session s, string text, Action<PrismUrlDialog>? whileRunning = null)
     {
         UrlImportResult? result = null;
         s.View.UrlDialogShownForTest = dialog =>

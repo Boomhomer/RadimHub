@@ -82,10 +82,13 @@ internal sealed partial class ConverterWorkspace
     private (ImageBatchSettings Settings, ImmutableArray<ImageSourceItem> Sources)? PrepareBatch(bool retry)
     {
         SaveSelection();
-        var sources = _items.Where(i => i.Error is null && i.Image is not null && (!retry ||
+        if (_checkJob is not null) { SetStatus("Probíhá kontrola souborů obnoveného seznamu. Dávku spusťte po jejím dokončení."); return null; }
+        // IC-E6: a source the last check did not find is left out; the batch would refuse the whole list for it.
+        var sources = _items.Where(i => i.Error is null && i.Image is not null && !Unavailable(i.Path) && (!retry ||
             _selectedPaths.Contains(i.Path) && _outcomes.TryGetValue(i.Path, out var outcome) && CanRetry(outcome.Result))).ToImmutableArray();
         if (sources.IsEmpty) { SetStatus(retry ? "Vyberte chybné položky k opakování. Neurčitou publikaci je nutné nejprve ručně ověřit." : "Seznam neobsahuje platné připravené obrázky."); return null; }
-        if (_items.Any(s => _outcomes.TryGetValue(s.Path, out var row) && row.Result.Error?.Code == ImageErrorCode.PublicationUncertain))
+        if (_items.Any(s => _outcomes.TryGetValue(s.Path, out var row) ? row.Result.Error?.Code == ImageErrorCode.PublicationUncertain
+                : _history.TryGetValue(s.Path, out var earlier) && earlier.Uncertain))
         { SetStatus("Dávka obsahuje neurčitou publikaci. Nejprve ručně ověřte soubory; tato položka se automaticky ani tlačítkem retry neopakuje."); return null; }
         var settings = Settings with { ValidateBeforeProcessing = true };
         if (Validate(settings) is { } invalid) { SetStatus(Describe(invalid)); return null; }
@@ -140,9 +143,12 @@ internal sealed partial class ConverterWorkspace
             _runningSettings = request.Settings; _cancelRequested = false; _lastProgress = null;
             _retryRootMaps = retry ? sources.ToDictionary(s => s.Path, s => _outcomes[s.Path].RootMap, StringComparer.Ordinal) : new(StringComparer.Ordinal);
             _runningOrdinals = sources.Select((s, index) => (s.Path, ordinals[index])).ToDictionary(p => p.Path, p => p.Item2, StringComparer.Ordinal);
-            foreach (var source in sources) _outcomes.Remove(source.Path);
+            foreach (var source in sources) { _outcomes.Remove(source.Path); _history.Remove(source.Path); }
+            _batchStartedUtc = DateTime.UtcNow;
             SetStatus("Kontroluji aktuální zdroje a cílové úložiště. Složení dávky a nastavení jsou zamčené.");
             Rebuild(); UpdateActions();
+            // IC-E6: saved at once, so a crash during the batch leaves its sources marked as interrupted.
+            SaveWorklist();
         }
         catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException or InvalidOperationException)
         { SetStatus("Dávku nelze spustit: " + e.Message); }
@@ -181,7 +187,7 @@ internal sealed partial class ConverterWorkspace
         // replacing" as Overwrite; the service turns it into Ask, so a profile never authorizes an unattended replacement.
         var request = new PrismConversionRequest(sources.Select((i, index) => new ImageBatchInput(i.Path) { ImportRoot = i.Root, Ordinal = ordinals[index] }).ToImmutableArray(), settings)
         {
-            Interaction = PrismConversionInteraction.Interactive, ProtectedSources = _items.Select(i => i.Path).ToImmutableArray(), RootMap = rootMap
+            Interaction = PrismConversionInteraction.Interactive, ProtectedSources = _items.Where(i => !Unavailable(i.Path)).Select(i => i.Path).ToImmutableArray(), RootMap = rootMap
         };
         return (request, ordinals);
     }
@@ -232,7 +238,7 @@ internal sealed partial class ConverterWorkspace
                 string completed = ProgressText(final, false) + (result.Canceled ? " · Zrušeno po dokončení práce" : " · Práce i úklid dokončeny");
                 _batchStatus.Text = completed; _batchStatus.AccessibleDescription = completed; _tips.SetToolTip(_batchStatus, completed);
                 _progressForm?.UpdateProgress(final, completed, running: false, canceled: false);
-                SetStatus(result.Error is null ? completed : Describe(result.Error)); Rebuild();
+                SetStatus(result.Error is null ? completed : Describe(result.Error)); Rebuild(); SaveWorklist();
             }
         }
         if (_csvJob is { Finished.IsCompleted: true } csv)
@@ -251,8 +257,10 @@ internal sealed partial class ConverterWorkspace
     private void ApplyResults(ImageBatchResult result, ImmutableArray<ImageSourceItem> sources, ImageBatchSettings settings)
     {
         var byPath = result.Items.ToDictionary(i => i.SourcePath, StringComparer.OrdinalIgnoreCase);
+        var finished = DateTime.UtcNow;
         foreach (var source in sources)
         {
+            _finished[source.Path] = finished; _history.Remove(source.Path);
             if (!byPath.TryGetValue(source.Path, out var item))
                 item = new(0, source.Path, "", result.Error is not null ? BatchItemState.Failed : result.Canceled ? BatchItemState.Canceled : BatchItemState.Skipped,
                     null, result.Error ?? (result.Canceled ? null : new(ImageErrorCode.Collision, "Soubor byl při novém plánování sloučen s fyzickým aliasem.")));
@@ -286,18 +294,20 @@ internal sealed partial class ConverterWorkspace
     private void UpdateBatchActions()
     {
         _startBatch.Enabled = CanEdit && (!Settings.UsesOutputDirectory || ValidOutputDirectory(Settings.OutputDirectory))
-            && Validate(Settings) is null && _items.Any(i => i.Error is null && i.Image is not null);
+            && Validate(Settings) is null && _checkJob is null && _items.Any(i => i.Error is null && i.Image is not null && !Unavailable(i.Path));
         _cancelBatch.Enabled = !_stopping && _batchWork is not null && !_cancelRequested && !_batchWork.Completion.IsCompleted;
         _showProgress.Enabled = !_stopping && (_batchWork is not null || LastBatchResult is not null);
         _rename.Enabled = CanRename;
-        _checkPlan.Enabled = CanEdit && _planJob is null && _items.Any(i => i.Error is null && i.Image is not null);
+        _checkPlan.Enabled = CanEdit && _planJob is null && _checkJob is null && _items.Any(i => i.Error is null && i.Image is not null);
         _retry.Enabled = CanEdit && _items.Any(i => i.Error is null && _selectedPaths.Contains(i.Path) && _outcomes.TryGetValue(i.Path, out var row) && CanRetry(row.Result));
         _exportCsv.Enabled = !_stopping && _batchWork is null && _batches.IsQuiescent && _csvJob is null && _outcomes.Count > 0;
         _openOutput.Enabled = !_stopping && _openJob is null && SelectedOutputDirectory() is not null;
         _showDetails.Enabled = !_stopping;
     }
-    private bool HasError(ImageSourceItem item) => item.Error is not null || _outcomes.TryGetValue(item.Path, out var row) && row.Result.State == BatchItemState.Failed;
-    private string OutputPath(string path) => _outcomes.TryGetValue(path, out var row) ? row.Result.Image?.OutputPath ?? "" : "";
+    private bool HasError(ImageSourceItem item) => item.Error is not null || Unavailable(item.Path) || (_outcomes.TryGetValue(item.Path, out var row)
+        ? row.Result.State == BatchItemState.Failed : _history.TryGetValue(item.Path, out var earlier) && !earlier.Interrupted && earlier.State == BatchItemState.Failed);
+    private string OutputPath(string path) => _outcomes.TryGetValue(path, out var row) ? row.Result.Image?.OutputPath ?? ""
+        : _history.TryGetValue(path, out var earlier) && earlier.Outputs.Count > 0 ? earlier.Outputs[0] : "";
     private string StateText(ImageSourceItem item)
     {
         if (_outcomes.TryGetValue(item.Path, out var row)) return row.Result.State switch
@@ -306,7 +316,11 @@ internal sealed partial class ConverterWorkspace
             BatchItemState.Skipped => "Přeskočeno · " + row.Result.Error?.Message,
             BatchItemState.Canceled => "Zrušeno", _ => "Chyba · " + row.Result.Error?.Message,
         };
-        return item.Error?.Message ?? (_batchWork is not null && _runningPaths.Contains(item.Path) ? "V dávce · výsledky po dokončení" : "Připraveno");
+        if (_batchWork is not null && _runningPaths.Contains(item.Path)) return "V dávce · výsledky po dokončení";
+        if (AvailabilityText(item.Path) is { } unavailable) return unavailable;
+        if (item.Error is not null) return item.Error.Message;
+        if (_history.TryGetValue(item.Path, out var earlier)) return HistoryText(item, earlier);
+        return _checks.TryGetValue(item.Path, out var check) && check.Source == SourceAvailability.Changed ? "Připraveno · zdroj se od uložení změnil" : "Připraveno";
     }
     private string FullDetails(ImageSourceItem item)
     {
@@ -317,6 +331,8 @@ internal sealed partial class ConverterWorkspace
             (row.Result.Error is null ? "" : "\r\n" + row.Result.Error.Code + "\r\n" + Describe(row.Result.Error)) +
             (row.Result.Image is null ? "" : $"\r\nVýsledek: {row.Result.Image.Width:N0} × {row.Result.Image.Height:N0} px · {row.Result.Image.BytesWritten:N0} B · {row.Result.Image.Elapsed.TotalMilliseconds:N0} ms\r\n" +
                 TargetText(row.Result.Image.TargetSize) + string.Join("\r\n", row.Result.Image.Warnings));
+        else if (_history.TryGetValue(item.Path, out var earlier)) text += HistoryDetails(item, earlier);
+        if (AvailabilityText(item.Path) is { } unavailable) text += "\r\n\r\n" + unavailable + ". Položka zůstává v seznamu a do dávky se nezařadí; odeberte ji, nebo soubory zkontrolujte znovu.";
         return text;
     }
 
@@ -414,6 +430,9 @@ internal sealed partial class ConverterWorkspace
     {
         var paths = _items.Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
         foreach (string path in _outcomes.Keys.Where(p => !paths.Contains(p)).ToArray()) _outcomes.Remove(path);
+        // IC-E6: what is kept for a removed item goes with it (downloads on their way into the list keep their origin).
+        foreach (var kept in new System.Collections.IDictionary[] { _history, _writes, _finished, _checks, _origins })
+            foreach (string path in kept.Keys.Cast<string>().Where(p => !paths.Contains(p) && !_downloaded.Contains(p)).ToArray()) kept.Remove(path);
     }
 }
 

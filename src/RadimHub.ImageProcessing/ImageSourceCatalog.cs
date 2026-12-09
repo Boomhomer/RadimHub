@@ -7,6 +7,8 @@ public sealed record ImageSourceItem(string Path, string Root, long Bytes,
 {
     /// <summary>Physical file, length and last write of the inspected stream; lets a rescan reuse an unchanged inspection.</summary>
     internal ImageSourceStamp? Stamp { get; init; }
+    /// <summary>The last write (UTC) of the inspected file, or null for an item that was not inspected by a scan.</summary>
+    public DateTime? LastWriteUtc => Stamp?.LastWriteUtc;
 }
 internal readonly record struct ImageSourceStamp(WindowsFileSafety.Identity File, long Length, DateTime LastWriteUtc);
 public sealed record ImageSourceCatalogResult(ImmutableArray<ImageSourceItem> Items, int Duplicates,

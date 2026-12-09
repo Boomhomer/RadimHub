@@ -83,6 +83,10 @@ text a technický kontext. Cancellation je `OperationCanceledException` svázan�
 s požadovaným tokenem; dávka z ní vytvoří stav Canceled. Úspěch není vrácen před
 skutečným skončením kódu a uvolněním vlastněných prostředků.
 
+IC-E6 (RH-074) přidalo aditivně `ImageSourceItem.LastWriteUtc`: čas poslední změny souboru zjištěný při inspekci
+katalogem (null u položky bez inspekce). Prism ho ukládá do pracovního seznamu, aby po obnově poznal změněný zdroj;
+metadata katalogu ani tato hodnota nejsou oprávněním ke konverzi (dávka každý vstup znovu kontroluje).
+
 ## Streamy, nativní prostředky a dočasné soubory
 
 - Caller streamy knihovna nikdy nezavírá. Caller je nesmí během operace měnit,

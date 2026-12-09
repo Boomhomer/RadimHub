@@ -586,6 +586,14 @@ chybějící nebo poškozenou místní kopii (i poškozenou až po náhledu) obn
 uvádí; nelze-li kopii nahradit, obnova se vrátí. Import obyčejného exportu profilu s odkazem na chybějící podklad je
 odmítnut (kap. 6).
 
+Doplnění IC-E6 (9. 12. 2026): pracovní seznam Prismu `Modules\ImageConverter\worklist.json` (formát
+`radimhub-imageconverter-worklist` v1, `DocumentFile` s kontrolou revize, striktní čtení, kopie nečitelného dokumentu,
+blokace při cizí změně nebo novější verzi) a spravovaná složka stažených zdrojů `downloads\` jsou **provozní data**:
+standardní záloha ani obnova Prismu je nepřenáší (adaptér vybírá jen `workspace.json`, knihovnu profilů a podklady;
+payload 3 beze změny, ověřeno testem). Seznam nese jen metadata a cesty, žádná obrazová data ani citlivé části adres.
+Zápisy seznamu běží na pozadí přes sdílenou bránu obnovy (ne přes reentrantní bránu modulu), během zmrazení kvůli
+obnově se odkládají. Viz [PRISM_IC_E.md](PRISM_IC_E.md), kap. 3.4.
+
 Doplnění po review C1 (2. 12. 2026):
 
 - Migrační kopie a všechny další migrační zápisy respektují společnou bránu obnovy bez vnořeného získávání stejného zámku.

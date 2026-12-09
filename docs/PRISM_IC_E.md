@@ -379,6 +379,45 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
 - Stažené zdroje ve spravovaném úložišti `downloads\` datové složky Prismu; maže se jen soubor, na který už nic
   neodkazuje. Pracovní seznam ani stažené soubory nejsou součástí standardní zálohy (provozní data).
 
+Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.cs`):
+
+- **Dokument.** Formát `radimhub-imageconverter-worklist` verze 1, nejvýše 20 000 položek. Položka: cesta, kořen
+  importu, délka a čas poslední změny zdroje při inspekci, technické údaje (formát, rozměry, bitová hloubka, alfa,
+  orientace, barevný prostor, ICC, počet stránek), chyba inspekce (kód, text, detail), zobrazitelná adresa
+  staženého zdroje a poslední výsledek (stav, skutečná výstupní cesta či stránky, požadovaný cíl, kód a text chyby,
+  rozměry a velikost výsledku, splnění cílové velikosti, čas, délka a čas zdroje při výsledku, příznak
+  `interrupted`). Dále výběr a řazení. Rozložení a nastavení zůstávají v `workspace.json`.
+- **Čtení.** Striktní (`UnmappedMemberHandling.Disallow`, výčty jen jménem, úplné cesty, jedinečné cesty). Nečitelný
+  dokument se nejdřív přesně zkopíruje vedle (`worklist.unreadable-*.json`, ověřeno porovnáním bajtů), pak začne
+  prázdný seznam; bez kopie se nezapisuje. Novější verze se nečte ani nepřepíše. Cizí změna (revize) zablokuje
+  zápis do konce relace s důvodem ve stavovém řádku. Prázdný seznam bez existujícího dokumentu se nezapisuje.
+- **Zápis.** Snímek seznamu vzniká na UI vlákně (jen záznamy), kódování a atomický zápis běží na pozadí, vždy jen
+  nejnovější snímek, nejvýše jednou za 2 s; ihned při spuštění a dokončení dávky; při zavření záložky a aplikace
+  finálně (zavření na zápis čeká). Zápis používá sdílenou bránu obnovy přímo: reentrantní brána modulu by souběžný
+  zápis z jiného vlákna odmítla a kolidovala by s ukládáním nastavení. Během zmrazení kvůli obnově se zápis odkládá.
+- **Přerušená dávka.** Zdroje běžící dávky se ukládají jako `interrupted` (výsledek neznámý) a teprve skutečný
+  výsledek je nahradí. Pád nebo vynucené ukončení během dávky proto po obnově ukáže „Přerušeno · výsledek neznámý“.
+  Při řádném ukončení aplikace během dávky se po jejím skončení (zrušení službou dávek) zapíší skutečné výsledky.
+  Nic se automaticky neopakuje; o nové dávce rozhoduje uživatel. Nejistá publikace z dřívější relace blokuje dávku
+  stejně jako v relaci, kdy vznikla (položku je nutné po ručním ověření odebrat).
+- **Historické výsledky** (předpona „Dříve“) jsou jen informace: nespouštějí ani nepřeskakují práci, nejdou do CSV,
+  retry ani výsledkového náhledu. Výsledek je označen jako neaktuální, když se zdroj od výsledku změnil (délka, čas),
+  a „výstup chybí“, když výstupní soubor zmizel. Nová dávka historický výsledek položky nahradí.
+- **Obnova a kontrola.** Obnova nic nedekóduje, nepřevádí ani nestahuje; seznam se zobrazí hned z uložených údajů
+  a dostupnost zdrojů a výstupů se ověří na pozadí (`FileInfo`, `File.Exists`). Chybějící či nedostupný zdroj zůstane
+  v seznamu se stavem, nezařadí se do dávky ani mezi chráněné zdroje (plán dávky by jinak odmítl celý seznam) a nové
+  načtení ho vynechá. Během kontroly nelze spustit dávku ani plán. **Další → Zkontrolovat soubory** zopakuje
+  kontrolu a dostupné zdroje znovu načte (inspekce enginem). Nová cesta pro přesunutý soubor se nenabízí: položku lze
+  odebrat a soubor přidat znovu.
+- **Spravované stažené zdroje.** Soubor v `downloads\` existuje, dokud na něj odkazuje uložený seznam. Úklid běží až
+  po úspěšném zápisu seznamu (při otevření Prismu a po odebrání či vymazání položek se staženými zdroji), ne během
+  stahování ani načítání, a jen když zápis není zablokovaný cizí změnou. Chrání se položky seznamu, jejich výstupy,
+  právě stažené soubory na cestě do seznamu a náhled. Maže jen běžné soubory uvnitř `downloads\` starší než 10 minut
+  (ochrana souběžného stahování jiného okna); odkazy a spojení (junction) se nenásledují ani nemažou; prázdné
+  podsložky jednotlivých stažení se odstraní. Externí originály ani výsledky v úložišti neleží (dávka do něj
+  zapisovat odmítá), odebrání položky externí soubor nikdy nemaže.
+- **Engine.** Aditivně `ImageSourceItem.LastWriteUtc` (čas zdroje při inspekci); stávající cesty beze změny.
+
 ## 4. Implementační plán a bloky
 
 | Blok | Obsah | Hlavní komponenty |
@@ -432,13 +471,21 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
   z adres URL…, původ staženého zdroje v detailu, ochrana spravovaného úložiště v `PrepareBatch`),
   `ConverterWorkspace.Presets.cs` (šipka u Uložit do profilu → Použít předvolbu …); reference modulu na
   ImageDownloading.
+- E6 (RH-074 trvalý pracovní seznam a výsledky, kap. 3.4): převzatý rozpracovaný `PrismWorklist.cs` (úložiště
+  `PrismWorklistStore`, dokončeno a rozšířeno) s ukládáním na pozadí `PrismWorklistSaver` a úklidem
+  `PrismDownloadStore`; `ConverterWorkspace.Worklist.cs` (obnova, snímek, omezené ukládání, kontrola dostupnosti,
+  historické a přerušené výsledky, Další → Zkontrolovat soubory); napojení v `ConverterWorkspace.cs`
+  (konstruktor, načtení, přestavba, odebrání, ukončení, zmrazení), `ConverterWorkspace.Batch.cs` (stavy, detail,
+  vyloučení nedostupných zdrojů, okamžité uložení dávky), `ConverterWorkspace.Urls.cs` (stažené soubory na cestě do
+  seznamu), `ConverterWorkspace.Rename.cs`; `ImageConverterServices.SharedWriter`; engine
+  `ImageSourceItem.LastWriteUtc` (aditivně).
 
 ### 5.2 Rozpracováno a zbývá
 
-- E6 až E8.
-- RH-045, RH-025, RH-042, RH-070 a RH-073 jsou implementované a ověřené testy; uzavření požadavků v auditu proběhne
-  v E8. Životní cyklus stažených zdrojů (úklid nepoužívaných) dokončí E6 spolu s pracovním seznamem; do té doby
-  stažené soubory ve spravovaném úložišti zůstávají a původ adresy platí jen do zavření Prismu.
+- E7 a E8 (E7 až po review E6).
+- RH-045, RH-025, RH-042, RH-070, RH-073 a RH-074 jsou implementované a ověřené testy; uzavření požadavků v auditu
+  proběhne v E8. Uživatelská příručka a SETTINGS_PROFILES_BACKUP jsou pro E6 doplněné, PRISM_AUDIT a ROADMAP se
+  aktualizují v E8.
 
 ### 5.3 Testy (E1, nově naměřeno)
 
@@ -541,6 +588,42 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
   Opraveno při kontrole: oříznutý stav profilu (název předvolby přesunut do popisku), dlouhá cesta úložiště v poznámce
   (přesunuta do popisku), stísněný seznam výsledků v nejmenším dialogu (sdílená výška zadání a výsledků).
 
+### 5.3e Testy (E6, nově naměřeno 9. 12. 2026)
+
+- `RadimHub.Tests --prism-ice --only IC-E6` 6/6 (5 bez snímků + snímky), nová sada `IceWorklistUiTests`:
+  - Úložiště: formát a verze, kulatá cesta všech metadat, prázdný seznam bez dokumentu se nezapíše; druhý zapisovatel
+    (revize) zablokuje první bez přepsání cizího dokumentu; novější verze se nečte ani nepřepíše; nečitelný dokument,
+    neznámý člen a relativní cesta → přesná kopie `worklist.unreadable-*`, pak prázdný seznam.
+  - Zavření záložky a restart: seznam, pořadí, výběr, řazení, technické údaje, historické výsledky se skutečnými
+    výstupy; obnova nic nepřevede; mezi relacemi smazaný výstup („výstup chybí“), změněný zdroj („zdroj se změnil“),
+    smazaný zdroj („Zdroj nebyl nalezen“, zůstane v seznamu, vynechán z dávky, dávka ostatních proběhne a nahradí
+    historii); Zkontrolovat soubory po návratu souboru znovu načte zdroj a starý výsledek označí jako neaktuální.
+  - Přerušená dávka: při spuštění se zdroje hned uloží jako přerušené, po dokončení skutečné výsledky; čistá funkce
+    pro výsledky dávky při ukončení aplikace; simulovaný pád → „Přerušeno · výsledek neznámý“, nic se samo nespustí;
+    nejistá publikace z dřívější relace blokuje dávku; po odebrání ji uživatel spustí, originál zůstane.
+  - Stažené zdroje: původ adresy po zavření a otevření (bez citlivé části v JSON); úklid při otevření odstraní starý
+    neodkazovaný soubor a prázdnou složku, ponechá odkazovaný, čerstvý (do 10 min), spojení (junction) i soubor za ním;
+    odebrání stažené položky ho odstraní až po uložení seznamu, externí originály zůstanou; po nečitelném seznamu se
+    v dané relaci nic nemaže.
+  - Záloha (skutečný `BackupEngine` exportu): neobsahuje seznam, cesty zdrojů ani stažené soubory. Omezení
+    frekvence: 40 změn řazení → 1–5 zápisů, zápis na pozadí.
+- Regrese (změněné cesty pracovní plochy: konstruktor, načtení, přestavba seznamu, stavy, příprava a skládání dávky,
+  ukončení, zmrazení, stahování, přejmenování; sdílená brána zápisu): `--prism-ice` 31/31 se snímky (E1–E6),
+  `--image-workspace` 28/28, `--image-batch-ui` 25/25, `--image-batch-retry` 5/5, `--prism-icd --ui` 28/28,
+  `--prism-icc --ui` 14/14, `--settings-imageconverter` 34/34 (nastavení, profily, přenos, centrální správa,
+  zmrazení), `--prism-conversion` 4/4, `--settings-composition` 22/22 (skutečná brána obnovy, potvrzená, vrácená,
+  zablokovaná a odložená obnova, `CheckForIllegalCrossThreadCalls`). Celé řešení i testy bez chyb a upozornění.
+- Po regresích se změnily jen cesty obnovy (úklid vypnutý po nečitelném seznamu, text pod lištou po obnově); ověřeno
+  opakovaným `--prism-ice --only IC-E6` 6/6.
+- Nespouštěno: testy ImageDownloading (knihovna beze změny), `RadimHub.ImageBatch.Tests` (engine změněn jen aditivní
+  vlastností `LastWriteUtc`, stávající cesty beze změny; sestavení všech konzumentů proběhlo), kompletní regresní sada
+  (není finální vydání).
+- Vizuální kontrola `artifacts/ice/shots/e6` (obnovený seznam Light a Dark se stavy Dříve, Zdroj nebyl nalezen,
+  výstup chybí a Přerušeno; vybraná přerušená položka; detail): bez překryvů a ořezů, dlouhé stavy zkrácené
+  výpustkou (celý text v popisku a detailu). Opraveno při kontrole: text pod lištou po obnově. Kontextová nabídka se
+  snímkem okna nezachytí (samostatné okno), příkaz Zkontrolovat soubory ověřen asercí. Zjištěno, nesouvisí s E6:
+  v úplném detailu se slévají řádky technických údajů („KiB8 bitů“), protože `Details` používá `\n` v TextBoxu.
+
 ### 5.4 Známá omezení
 
 - Obrázky nad 4 Mpx se pro zobrazení zmenšují; 1:1 u nich není pixelově přesné (náhled to uvádí).
@@ -560,7 +643,17 @@ Cílem je dokončit praktické uživatelské workflow Prismu, ne přidat izolova
   rozpoznat nelze. Opakované stažení téže adresy v jiném stažení vytvoří nový soubor (deduplikace enginu platí v rámci
   jednoho stažení). Předvolby jsou dostupné ze šipky profilu; s nedostupnou knihovnou profilů se nabídka nezobrazí.
 
+- Pracovní seznam (E6): opakování jen chyb z dřívější relace (retry) ani CSV historických výsledků nejsou k dispozici;
+  novou dávku spouští uživatel nad celým seznamem (rozsah dávky přinese E7). Přesunutý zdroj nelze přiřadit k nové
+  cestě (odebrat a přidat znovu). Změna zdroje se pozná podle délky a času poslední změny, ne podle obsahu. Při
+  vynuceném ukončení může chybět posledních ≤ 2 s změn seznamu (dávka se ukládá ihned). Úklid spravovaného úložiště
+  ponechává soubory mladší 10 minut (do dalšího úklidu). Zápis seznamu po cizí změně je do konce relace zablokovaný
+  (stejně jako `workspace.json`). Kontrola dostupnosti nedostupné síťové cesty trvá podle časového limitu systému
+  (běží na pozadí, dávku lze spustit až po ní). Stažené soubory z relací před E6 (bez uloženého seznamu) první
+  úklid odstraní, protože na ně nic neodkazuje.
+
 ### 5.5 Doporučený další krok
 
-- E6 – trvalý pracovní seznam a výsledky (RH-074) včetně uchování a úklidu stažených zdrojů.
-- Na jiném počítači stačí běžné sestavení; `artifacts/` Git nepřenáší.
+- Review E6. Po schválení E7 – vyhledávání, filtry, rozsah dávky a kontextové akce (RH-075, RH-076).
+- Na jiném počítači stačí běžné sestavení; `artifacts/` Git nepřenáší. Pracovní seznam je místní provozní stav,
+  mezi počítači se nepřenáší (ani zálohou).
