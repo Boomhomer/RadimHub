@@ -91,7 +91,13 @@ internal static class StreamAndFileTests
         await suite.Run("B3 UI-free assembly and public API",()=>
         {
             var assembly=typeof(ImageProcessor).Assembly;
-            Require(!assembly.GetReferencedAssemblies().Any(a=>a.Name?.Contains("Windows.Forms")==true || a.Name?.StartsWith("RadimHub.")==true));
+            // IC-E3 (RH-045): the only RadimHub library the engine may use is the UI-free FileNaming (name templates); it has
+            // no references of its own. Contracts, Core, Shell and modules stay forbidden (IMAGE_PROCESSING_ARCHITECTURE).
+            static bool Forbidden(System.Reflection.AssemblyName a)=>a.Name?.Contains("Windows.Forms")==true || a.Name?.StartsWith("RadimHub.")==true;
+            var references=assembly.GetReferencedAssemblies();
+            Require(!references.Any(a=>Forbidden(a) && a.Name!="RadimHub.FileNaming"),string.Join(", ",references.Select(a=>a.Name)));
+            var naming=typeof(RadimHub.FileNaming.FileNameTemplate).Assembly;
+            Require(!naming.GetReferencedAssemblies().Any(Forbidden),"FileNaming: "+string.Join(", ",naming.GetReferencedAssemblies().Select(a=>a.Name)));
             foreach (var type in assembly.GetExportedTypes())
                 foreach (var method in type.GetMethods(System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.DeclaredOnly))
                     Require(!method.ToString()!.Contains("ImageMagick",StringComparison.Ordinal),method.ToString()!);

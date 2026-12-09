@@ -598,6 +598,7 @@ IC-E6.1: formát seznamu 2 přidává evidenci souborů, které Prism sám stáh
 zálohy tak nemůže proběhnout uprostřed úklidu a soubory bez záznamu (včetně souborů nečitelného seznamu) se nemažou.
 IC-E6.2: formát 3 přidává do evidence SHA-256 obsahu; maže se jen soubor s úplným důkazem, jehož obsah se ověří přes
 chráněný handle (po vzoru `LocalBackupFile`). Záznamy formátu 2 bez hashe nikdy nic nesmažou.
+Doplnění IC-E8 (9. 12. 2026, souhrn IC-E3 a IC-E5): profil Prismu má volitelné `Output.Naming` (šablona názvu výstupu, počátek a počet číslic); výchozí šablona `{Name}` se neukládá, takže profil bez šablony zůstává bajtově stejný a čitelný starším sestavením, profil se šablonou starší sestavení odmítne (nic nepřepíše). Vestavěné předvolby (Produktová fotografie, Energetický štítek) nejsou profily: mění jen pracovní nastavení, nic neukládají do knihovny profilů ani do zálohy, dokud uživatel výslovně neuloží profil.
 
 Doplnění po review C1 (2. 12. 2026):
 

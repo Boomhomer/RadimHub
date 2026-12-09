@@ -572,7 +572,7 @@ internal static class ImageRedesignTests
                 physicalDeviceDpi = s.View.DeviceDpi, physicalMonitorTransition = false });
         }
     }
-    private sealed class ScaledFonts : IDisposable
+    internal sealed class ScaledFonts : IDisposable
     {
         private readonly List<Font> _fonts = [];
         internal void Apply(Control root, float scale)

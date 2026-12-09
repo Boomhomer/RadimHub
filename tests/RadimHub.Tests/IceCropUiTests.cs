@@ -41,7 +41,7 @@ internal static class IceCropUiTests
     }
 
     /// <summary>Opens the panel, adds a manual crop after the selected step and starts its graphic editing.</summary>
-    private static CropOperation StartCrop(Session s)
+    internal static CropOperation StartCrop(Session s)
     {
         if (!s.View.AdvancedOpen) { s.View.OpenAdvanced(); Application.DoEvents(); }
         Edits(s);
@@ -63,6 +63,13 @@ internal static class IceCropUiTests
 
     private static void Mouse(Control control, string method, MouseButtons button, Point at)
     {
+        // The editor reads the physical Shift key during a drag (ratio lock). The tests share the interactive desktop, so a key
+        // held by someone else would change the result: wait until no modifier is down (IC-E8, an environment interference).
+        if (Control.ModifierKeys != Keys.None)
+        {
+            Console.WriteLine($"INFO: waiting for physical modifier keys to be released ({Control.ModifierKeys}) before {method}");
+            Pump(() => Control.ModifierKeys == Keys.None, 60);
+        }
         typeof(Control).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(control, [new MouseEventArgs(button, 1, at.X, at.Y, 0)]);
         Application.DoEvents();
     }
@@ -74,7 +81,7 @@ internal static class IceCropUiTests
     }
 
     /// <summary>Drags in the view between two points given in real image pixels of the step input.</summary>
-    private static void Drag(PrismCompareView view, PointF from, PointF to)
+    internal static void Drag(PrismCompareView view, PointF from, PointF to)
     {
         Mouse(view, "OnMouseDown", MouseButtons.Left, At(view, from.X, from.Y));
         Mouse(view, "OnMouseMove", MouseButtons.Left, At(view, (from.X + to.X) / 2, (from.Y + to.Y) / 2));

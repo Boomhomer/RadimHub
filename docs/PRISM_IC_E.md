@@ -244,6 +244,39 @@ Výchozí commit `c95739e`; E7 je architektonicky přijato. Bez změny verzí, m
 Zachovat mechanismy IC-E6 až IC-E6.2; regrese podle AGENTS.md; aktualizovat tento dokument, Release win-x64 do
 `artifacts/current`, commit a push.
 
+### 1.8c IC-E8 – závěrečná kvalifikace etapy IC-E (zadání 9. 12. 2026)
+
+Výchozí commit `84e5214`; IC-E0 až IC-E7 včetně IC-E6.1, IC-E6.2 a IC-E7.1 přijaty, review IC-E7.1 bez blokujících
+nálezů.
+
+1. Kvalifikovat E1–E7 včetně vzájemných interakcí.
+2. Integrované scénáře se syntetickými daty: místní a URL import, filtrování, výběr, nastavení konverze, náhled plánu,
+   dávka, otevření výsledku; grafický ořez, grafické operace, cílová velikost, šablona názvu, skutečný výstup; uložení
+   předvolby, změna pracovního nastavení, zavření modulu, restart aplikace; obnova seznamu včetně historie, původu URL
+   a skrytého výběru; přejmenování zdrojů, filtrování, změna řazení, číslování a konverze; přerušená a zrušená dávka,
+   retry, chybějící zdroje, kolize, neurčitá publikace.
+3. Bezpečnostní kvalifikace: ochrana revizí seznamu, nečitelných a novějších dokumentů, evidence vlastnictví se SHA-256,
+   mazání ověřeným handlem, koordinace úklidu, importu, stahování a přejmenování, ochrana externích originálů
+   a publikovaných výsledků, trvalý záznam startu dávky, výslovný souhlas s dávkou bez záznamu, viditelné oznámení
+   selhání uložení, konzistence čekajícího hledání, výběru a rozsahu akcí. Žádná další paralelní bezpečnostní
+   infrastruktura.
+4. UI: světlý a tmavý motiv, kompaktní a standardní rozložení, relevantní DPI, čitelnost, kontextové nabídky
+   a zkratky, přepínání a znovuotevření záložek, chování za běžících operací; využít platné dřívější důkazy, nové jen
+   podle potřeby.
+5. Systémová integrace: důkazy `--prism-shell-live` s rozlišením všech pěti dílčích kontrol (VERIFIED/NOT VERIFIED;
+   souhrn 1/1 nestačí); dopady sdíleného `RadimHub.Controls.ShellLocations`; kompatibilita se Shell, Storage, Profiles,
+   Backup a ostatními moduly.
+6. Testy podle AGENTS.md; odlišit nové testy, převzaté platné výsledky, neověřené scénáře, skutečné chyby a omezení
+   prostředí; znovu posoudit dřívější environmentální selhání; bez zbytečných plošných regresí (úplná kvalifikace
+   Prismu je IC-F).
+7. Dokumentace: PRISM_IC_E, PRISM_AUDIT, ROADMAP a dotčené uživatelské a architektonické dokumenty; skutečný stav všech
+   požadavků IC-E včetně RH-070, RH-073 až RH-076; zachovat novější dokumentační změny z `main`, nepřepisovat
+   nesouvisející plánování a schválené priority; přehled omezení, technického dluhu a otevřených bodů pro IC-F.
+8. Zřejmé drobné vady v rozsahu IC-E opravit s testem; při zásadním architektonickém problému, riziku ztráty dat nebo
+   překročení rozsahu se zastavit. Release win-x64 do `artifacts/current`, ověřit identitu sestavení a zapsat commit;
+   zachovat logy, snímky a důkazy; commit a push do pracovní větve. Neměnit verze, žádný merge do `main`, IC-F až po
+   nezávislém review a schválení. Na závěr doporučení GO / NO-GO pro uzavření IC-E.
+
 ### 1.9 UI, kvalifikace, dokumentace a organizace (kap. 13, 15–20 zadání)
 
 - Desktopový charakter, MODULE_DESIGN_GUIDELINES, společné prvky, tokeny, oba motivy, DPI, klávesnice, hustota,
@@ -547,6 +580,18 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
 | E7-R02 – cíl nabídky | Cíl = zaměřený vybraný řádek v okamžiku klepnutí na příkaz. Nativní seznam při pravém kliknutí přesune fokus na klepnutý řádek (ve vícenásobném výběru výběr ponechá) a v prázdné ploše výběr zruší (ověřeno a zalogováno testem), takže zadané scénáře cílily správně; cíl se však mohl mezi otevřením nabídky a klepnutím změnit (změna fokusu, výběru). | Cíl se zafixuje při otevření: `ConverterFileList` zaznamená polohu `WM_CONTEXTMENU` (−1 = klávesnice). Myší = řádek pod ukazatelem (nevybraný se stane jediným vybraným, jako v Průzkumníku); prázdná plocha = žádná položka, akce nad jedním souborem neaktivní; klávesnicí (Menu, Shift+F10) nebo programově = zaměřený vybraný řádek, jinak první vybraný zobrazený. Záhlaví nabídky (`ItemMenuTarget`) ukazuje název cílového souboru (celou cestu v popisku), jinak „Žádná položka (pod ukazatelem)“. Příkazy nabídky pracují se zafixovaným cílem; kopírování a odebrání dál s vybranými zobrazenými položkami. |
 | E7-R03 – systémová kvalifikace | Shell v testech nahrazen háčkem. | Samostatný test `--prism-shell-live` bez háčku nad skutečným shellem (viz 5.3i). Kód akcí beze změny. |
 
+### 3.6 Zjištění závěrečné kvalifikace (IC-E8)
+
+Produktový kód se v IC-E8 neměnil (rozdíl proti `84e5214`: testy a dokumentace). Zjištění a jejich zařazení:
+
+| Zjištění | Zařazení | Řešení |
+| --- | --- | --- |
+| Test enginu „B3 UI-free assembly and public API“ selhal: `RadimHub.ImageProcessing` od IC-E3 odkazuje na `RadimHub.FileNaming`, test zakazoval jakoukoli referenci `RadimHub.*`. Sada `RadimHub.ImageProcessing.Tests` se v E3 nespouštěla (spuštěna jen výchozí sada `RadimHub.ImageBatch.Tests`), proto to dříve nevyšlo najevo. | Zastaralý test po schválené změně, mezera v rozsahu testů E3; ne produktová chyba. Dokumentované pravidlo (IMAGE_PROCESSING_ARCHITECTURE: engine neodkazuje na Contracts, Core, Shell ani moduly) dodrženo. | Test upřesněn: povolen jen `RadimHub.FileNaming` a nově se ověřuje, že FileNaming sám nemá WinForms ani reference `RadimHub.*`. Závislost doplněna do architektury a auditu. |
+| `--prism-ice` E2 („zoomed view…“, „crop overlay…“) při jednom běhu selhaly, při opakování jednou z dvou. Editor při tahu čte skutečný stav klávesy Shift (`Control.ModifierKeys`, zámek poměru). Výsledek 450 × 450 přesně odpovídá tahu se zámkem: plocha začíná 1 × 1 (poměr 1 : 1) a čtverec omezí zbývající výška 500 − 50. | Rušení ze sdílené interaktivní plochy (fyzicky držený modifikátor během testu), ne produktová chyba: zámek poměru Shiftem je záměrné chování. | Pomocník testu před simulovanou událostí myši počká na uvolnění modifikátorů a zapíše `INFO`. Poté 4 × 4/4 a celá sada bez `INFO`. |
+| Číslování v užším rozsahu: integrovaný test očekával čísla podle pozice v celém seznamu včetně skrytých položek; dávka čísluje své zdroje souvisle od počátku v pořadí celého seřazeného seznamu. | Chybné očekávání testu. Chování odpovídá E3 (číslo = pořadí položky v připravené dávce podle zobrazeného řazení) i testu IC-E7 „batch scope“ (`Ordinal` = index mezi zdroji dávky v pořadí `_sorted`). | Test opraven; formulace „číslování podle pořadí celého seřazeného seznamu“ v kap. 3.5 znamená pořadí, ne mezery po skrytých položkách – upřesněno v uživatelské příručce (bod 14). |
+| Kontrola souborů znovu prověří zdroj změněný po importu; poškozený soubor tak vypadne už při kontrole, ne až v dávce. | Očekávané chování E6 (změněný zdroj se načte znovu); test pořadí kroků upraven. | Bez změny kódu. |
+| Uživatelská příručka popisovala jen E6 a E7; funkce E1–E5 (náhled, editor ořezu, šablony, přejmenování, plán, URL, předvolby) chyběly, přestože je zadání (kap. 1.9) vyžadovalo. | Mezera v dokumentaci etap E1–E5. | Doplněny body 12–17 příručky podle skutečných textů UI. |
+
 ## 4. Implementační plán a bloky
 
 | Blok | Obsah | Hlavní komponenty |
@@ -635,12 +680,34 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
   `ConverterWorkspace.Layout.cs` (použití čekajícího hledání); testy `IceFilterUiTests.cs` (Pending, MenuTarget)
   a `IceShellLiveTests.cs` (nový, `--prism-shell-live`).
 
+- IC-E8 (kap. 1.8c a 3.6, bez změny produktového kódu): `IceQualificationTests.cs` (nový: 5 integrovaných scénářů
+  a test logického měřítka lišty filtrů, registrace v `--prism-ice`), `IceCropUiTests.cs` (čekání na uvolnění
+  modifikátorů, pomocníci ořezu dostupní pro integrovaný test), `IcdPanelTests.cs` a `ImageRedesignTests.cs` (pomocníci
+  dostupní), `RadimHub.ImageProcessing.Tests/StreamAndFileTests.cs` (test B3 upřesněn); dokumentace PRISM_IC_E,
+  PRISM_AUDIT (Doplnění po IC-E), ROADMAP (jen řádky Prismu), IMAGE_PROCESSING_ARCHITECTURE (rozšíření enginu IC-E),
+  IMAGE_CONVERTER_USER_GUIDE (body 12–17), SETTINGS_PROFILES_BACKUP (šablona v profilu, předvolby).
+
 ### 5.2 Rozpracováno a zbývá
 
-- E8 (až po review IC-E7 a schválení).
-- RH-045, RH-025, RH-042, RH-070, RH-073 a RH-074 jsou implementované a ověřené testy; uzavření požadavků v auditu
-  proběhne v E8. Uživatelská příručka a SETTINGS_PROFILES_BACKUP jsou pro E6 doplněné, PRISM_AUDIT a ROADMAP se
-  aktualizují v E8.
+- Nic rozpracovaného. IC-E je implementováno a kvalifikováno; uzavření etapy, vydání verzí a merge do `main` čekají
+  na nezávislé review IC-E8 a rozhodnutí uživatele. IC-F nezahájeno.
+
+### 5.2a Stav požadavků IC-E (po IC-E8)
+
+| Požadavek | Stav | Doklad |
+| --- | --- | --- |
+| RH-023 výsledkový náhled a porovnání (E1) | Implementováno, ověřeno | 5.3, 5.3j |
+| Grafický editor ručního ořezu (E2, rozšíření RH-006) | Implementováno, ověřeno | 5.3a, 5.3j |
+| RH-045 šablony názvů výstupů (E3) | Implementováno pro Prism, ověřeno | 5.3b, 5.3j |
+| RH-025 hromadné přejmenování zdrojů (E3) | Implementováno pro Prism (bez Undo), ověřeno | 5.3b, 5.3j |
+| RH-042 náhled plánovaných změn (E4) | Implementováno pro Prism (plán dávky); obecný dry run jiných modulů zůstává | 5.3c, 5.3j |
+| RH-070 import z URL (E5, K-03) | Implementováno, ověřeno přes testovací transport (bez skutečné sítě) | 5.3d, 5.3j |
+| RH-073 vestavěné předvolby (E5, K-04) | Implementováno, ověřeno | 5.3d, 5.3j |
+| RH-074 trvalý pracovní seznam a výsledky (E6, IC-E6.1, IC-E6.2, K-05) | Implementováno, ověřeno | 5.3e–5.3g, 5.3j |
+| RH-075 vyhledávání, filtry a rozsah dávky (E7, IC-E7.1, K-06) | Implementováno, ověřeno | 5.3h, 5.3i, 5.3j |
+| RH-076 otevřít a zobrazit v Průzkumníku (E7, IC-E7.1, K-07) | Implementováno pro Prism, ověřeno háčkem i skutečným shellem; Pathfinder nemigrován | 5.3h, 5.3i, 5.3j |
+| Aktualizace uživatelského návodu a dokumentace | Hotovo v IC-E8 | 5.1 |
+| RH-039 trvalá historie zpracování | Mimo rozsah (beze změny); pracovní seznam drží jen poslední výsledek položky | – |
 
 ### 5.3 Testy (E1, nově naměřeno)
 
@@ -947,6 +1014,113 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
   `artifacts/current` (SHA-256 všech souborů shodné), mezivýstupy publikace smazány. Na jiném počítači je pro ruční
   test potřeba nové sestavení.
 
+### 5.3j Testy (IC-E8, závěrečná kvalifikace, 9. 12. 2026)
+
+Rozsah: produktový kód se od `84e5214` (a od `ef63cb4`) nezměnil; IC-E jako celek změnilo modul Prism, engine
+`RadimHub.ImageProcessing`, FileNaming (nové soubory), `RadimHub.ImageDownloading.csproj` (`InternalsVisibleTo`)
+a sdílený `RadimHub.Controls` (nový soubor `ShellLocations`). Shell, Core, Contracts, knihovna profilů, Backup ani
+úložiště se v IC-E neměnily (`git diff 145e0f2..HEAD -- src`). Proto: celá sada IC-E, sady enginu a jeho konzumentů
+jednou za etapu, sestavení celého řešení; nastavení a UI regresní sady převzaty (kód beze změny od jejich běhu).
+Logy `artifacts/ice/e8-logs`, snímky `artifacts/ice/shots/e8`.
+
+**Nově naměřeno:**
+
+- Integrované scénáře `--prism-ice --only "IC-E8"` (`IceQualificationTests`), syntetická data v dočasných složkách:
+  1. Místní import 3 souborů + stažení 2 obrázků přes dialog URL (testovací transport, adresy s tajným dotazem) →
+     hledání podle původu („katalog“ je jen v adrese) → výběr → JPEG, kvalita 80 → rozsah Vybrané → kontrola plánu →
+     dávka z plánu: převedeny přesně 2 vybrané zdroje do cest z plánu → Otevřít výsledek (háček: „open“ skutečný
+     výstup) → skrytý výběr (lokální a stažený, hledání skryje lokální) → restart: seznam 5, filtr neobnoven, výběr
+     včetně skrytého, původ URL, historie s výstupní cestou, nic nepřevedeno; výsledek z historie se otevře; odebrání
+     stažených položek smaže jen vlastní stažené soubory, publikovaný výsledek a místní originály zůstanou (SHA-256).
+  2. Grafický ořez tažením v náhledu (40, 30 → 200, 150) → Hotovo → grafika z knihovny vlevo nahoře → JPEG s cílovou
+     velikostí 6 kB → šablona `produkt-{Counter}-{Width}x{Height}` → Použít → plán → dávka: plán i výstup
+     `produkt-001-160x120.jpg`, `produkt-002-160x120.jpg`; soubory ≤ 6 000 B, cíl splněn, rozměry 160 × 120,
+     zelená grafika v rohu a ne mimo něj; zdroje beze změny.
+  3. Předvolba Produktová fotografie → Uložit jako nový profil → změna kvality 72 (neuložené změny) → zavření
+     a znovuotevření záložky → restart: pracovní nastavení (JPEG, 72, kroky předvolby), aktivní profil i stav
+     „neuložené změny“ zachovány; Zahodit vrátí 90; po dalším restartu čistý profil.
+  4. Přejmenování všech 4 zdrojů šablonou `produkt-{Counter}` (obsah se přesune s názvy, výběr a pracovní seznam
+     sledují nové cesty) → filtr formátu PNG → řazení sestupně → šablona výstupu `vystup-{Counter}` → rozsah
+     Zobrazené: převedeny 3 zobrazené, čísla 1–3 v novém pořadí, skrytý JPEG nepřeveden.
+  5. Existující `a.jpg` ve výstupu → Číslovat (`a (1).jpg`, cizí soubor beze změny); chybějící zdroj vyřazen
+     kontrolou souborů a do dávky nevstoupí; zdroj poškozený až po kontrole selže v dávce → oprava → filtr Chybové
+     (ukáže chybu i nedostupný zdroj) → retry vybraných: opakuje se jen opravitelná chyba; neurčitá publikace jiné
+     položky zablokuje dávku i v rozsahu Zobrazené, který ji neobsahuje; odebrání položky originál nesmaže; 150
+     souborů – zrušení dávky za běhu: hotové výstupy zůstanou, žádná značka přerušení, další dávka (Přeskočit)
+     doplní přesně zbytek bez duplicit.
+  Výsledek 5/5 (po opravě dvou chybných očekávání testu, kap. 3.6; první běh `run1.log`).
+- Celá sada `--prism-ice` (E1–E8 bez snímků): 43/43 (`prism-ice-final.log`, 319 s). Předchozí běhy: 40/42 s dvěma
+  selháními E2 rušenými klávesou Shift (`prism-ice.log`), opakování E2 4/4 a 3/4 (`e2-rerun*.log`), po úpravě
+  pomocníka 4 × 4/4 (`e2-guard*.log`) a celá sada 42/42 (`prism-ice-2.log`, před přidáním testu měřítka).
+- Logické měřítko 100, 125, 150 a 200 % × Light/Dark × okno 1100 × 760 a nejmenší (840 × 600 vnější): lišta filtrů
+  celá uvnitř, bez překryvů, text výběrů a tlačítka Zrušit filtry neoříznutý, pole hledání čitelné, lišta uvnitř
+  seznamu, rozsah Zobrazené 1 (16/16 kombinací, `scaled.log`). Vizuální kontrola 8 snímků 150 % a 200 %: čitelné, bez
+  překryvů; v nejmenším okně se popisek rozsahu adaptivně skryje. Artefakty metody (ne vady): sloupce seznamu se
+  logickým měřítkem nepřepočítají a pole hledání je vyšší než výběry (skutečné DPI škáluje oboje); okno větší než
+  obrazovka nechá na snímku prázdný pás.
+- Skutečný shell `--prism-shell-live` (`ice-shell-live.txt`), všech pět dílčích kontrol samostatně:
+  VERIFIED zobrazit originál v Průzkumníku (okno složky `Zkouška – mezery & (závorky), #1 ü+@[x]'!` s označeným
+  souborem); VERIFIED zobrazit výsledek v Průzkumníku (`Výstup – č. 1 & spol`, soubor označen); VERIFIED otevřít
+  originál (okno aplikace Fotky s názvem souboru); VERIFIED otevřít výsledek (okno Fotky); VERIFIED chybějící
+  výsledek otevře existující složku a stav to uvede. INFO: asociace přípon u UWP aplikace Fotky „none (0x80070483)“,
+  ověření proto stojí na nalezeném okně. Souhrn 1/1. Shoda s E7.1 (kód akcí beze změny).
+- Engine a konzumenti (jednou za etapu, engine se v IC-E měnil v E1–E4 a E6): `RadimHub.ImageBatch.Tests`
+  `--ice-preview` 4/4, `--ice-crop` 3/3, `--ice-naming` 5/5, `--ice-dryrun` 2/2; výchozí sada 36/39 (tři známá
+  selhání, viz níže); `RadimHub.ImageProcessing.Tests` 174/175 → po upřesnění testu B3 175/175;
+  `RadimHub.ImageDownloading.Tests --checks-only` 8/8 sad.
+- Sestavení celého řešení `RadimHub.slnx` (Debug): bez chyb a upozornění – všichni konzumenti `RadimHub.Controls`
+  (nový `ShellLocations`), FileNaming (Synapse) a enginu.
+
+**Přehodnocení dřívějších environmentálních selhání** (`batch-default.log`):
+
+- „C1 real symlink and junction aliases…“ a „C1 source symlink node…“: `CreateSymbolicLinkW` vrací 1314
+  (`ERROR_PRIVILEGE_NOT_HELD`) – účet nemá oprávnění vytvářet symbolické odkazy (bez vývojářského režimu či
+  administrátora). Omezení prostředí, beze změny proti IMAGE_CONVERTER E1/E1A/E2 a IC-D; produktové cesty symlinků
+  tím zůstávají na tomto počítači neověřené (junction část prvního testu se nedostane ke slovu).
+- „C3 module navigation…“: „Registrace DragDrop se nezdařila“ s `ThreadStateException` – testovací program má
+  `async Task Main`, UI kód tedy běží ve vlákně MTA; aplikace i UI sady `RadimHub.Tests` běží v STA. Vada
+  testovacího hostitele (ne produktu, ne prostředí); IC-E cestu registrace drag & drop neměnilo. Návrh pro IC-F:
+  spouštět tento test v STA vlákně.
+- Nestabilita `--image-batch-retry` z IC-E6.1 byla produktová a opravená tehdy; v IC-E8 se sada nespouštěla (kód beze
+  změny od posledního běhu 5/5).
+
+**Bezpečnostní kvalifikace** (žádná nová infrastruktura; mechanismy IC-E6 až IC-E7.1 beze změny, doklady v celé sadě
+43/43):
+
+| Mechanismus | Doklad (test v `--prism-ice`) |
+| --- | --- |
+| Ochrana revizí seznamu, nečitelný a novější dokument | IC-E6 store; IC-E6.1 unreadable list; IC-E6.2 consent |
+| Evidence vlastnictví se SHA-256, mazání ověřeným handlem | IC-E6.2 ownership proof; IC-E6.1 managed downloads; IC-E8 scénář 1 |
+| Koordinace úklidu s importem a stahováním | IC-E6.1 managed downloads (import zastaví připravený úklid); stahování a přejmenování drží stejnou bránu `Gate.Hold()` (ověřeno kódem, přímý test souběhu jen pro import) |
+| Ochrana externích originálů a publikovaných výsledků | IC-E6.1 managed downloads; IC-E7 context actions; IC-E8 scénáře 1, 2 a 5 (SHA-256 originálů, výsledek po odebrání položky) |
+| Trvalý záznam startu dávky | IC-E6 interrupted batch; IC-E6.1 failed saves |
+| Výslovný souhlas s dávkou bez záznamu | IC-E6.2 consent |
+| Viditelné oznámení selhání uložení | IC-E6.1 failed saves (relace, zavření záložky, ukončení) |
+| Konzistence čekajícího hledání, výběru a rozsahu | IC-E7.1 typed search; IC-E7 batch scope; IC-E8 scénáře 1, 4 a 5 |
+| Zálohy a obnova nepřenášejí seznam ani stažené soubory | IC-E6 backup |
+
+**UI kvalifikace** (převzaté platné důkazy; produktové UI se od nich neměnilo):
+
+| Oblast | Doklad |
+| --- | --- |
+| Světlý a tmavý motiv | snímky `shots/e1`–`e71` (každá etapa oba motivy), `shots/e8` |
+| Kompaktní a standardní rozložení, nejmenší okno | `shots/e1`, `e3`, `e4`, `e7`; `--image-redesign` D3 Geometry (100–200 %, tři velikosti, lišta akcí včetně rozsahu, E7.1: 18/18) |
+| DPI | logické měřítko 100–200 % (`--image-redesign` a IC-E8 lišta filtrů); fyzický přechod mezi monitory s různým DPI neověřen (oba monitory 96 DPI) |
+| Kontextové nabídky a zkratky | IC-E7 context actions, IC-E7.1 menu target, `shots/e71` (záhlaví cíle v obou motivech); Ctrl+F, Esc, Enter, Ctrl+Shift+C, Del, Ctrl+Enter |
+| Přepínání a znovuotevření záložek | IC-E6 list and results, IC-E1 closing while rendering (F-06), IC-E8 scénář 3 |
+| Chování za běžících operací | IC-E1 stale preview, IC-E5 cancellation, IC-E6.1 failed saves, IC-E7 scope (snímek při startu), IC-E8 scénář 5 (zrušení dávky) |
+
+**Převzaté výsledky** (doloženě beze změny kódu od jejich běhu): `--settings-imageconverter` 34/34,
+`--settings-composition` 22/22, `--prism-conversion` 4/4 (IC-E6.2, nastavení a služba konverze od té doby beze změny);
+`--image-batch-ui` 25/25, `--image-batch-retry` 5/5, `--image-workspace` 28/28, `--image-redesign` 18/18,
+`--prism-icd --ui` 28/28, `--prism-icc --ui` 14/14, `--converter-workspace-release` 1/1, `--file-list` 1/1 (IC-E7.1,
+produktový kód od `ef63cb4` beze změny); `--image-batch-layout` 1/1 a `--preview-panel` 1/1 (IC-E7).
+
+**Neprovedeno:** kompletní regresní sada RadimHubu (finální kvalifikace Prismu je IC-F, IC-E neměnilo Shell ani
+ostatní moduly), testy Synapse (FileNaming jen nové soubory), fyzický přechod mezi monitory s různým DPI, skutečné
+stahování ze sítě (jen testovací transport enginu), symlinky (oprávnění), síťové a NAS umístění, dlouhodobé zátěžové
+a distribuční testy (nedotčené).
+
 ### 5.4 Známá omezení
 
 - Vyhledávání a filtry (IC-E7): hledá se v údajích v paměti (název, cesta, formát, výstup, stav, adresa URL), ne
@@ -995,8 +1169,40 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
   až po jeho zavření. V relaci se zablokovaným seznamem se zobrazí při každém zavření, i když se od zablokování nic
   nezměnilo.
 
+- Kvalifikace (IC-E8): DPI ověřeno logickým měřítkem 100–200 %, ne fyzickým přechodem mezi monitory s různým DPI.
+  Import z URL ověřen testovacím transportem enginu, ne skutečnou sítí. Symbolické odkazy na tomto počítači neověřitelné
+  (oprávnění). Otevření v aplikaci ověřeno s aplikací Fotky (Windows 11); jiný výchozí program se může chovat jinak.
+  UI testy sdílejí interaktivní plochu: fyzicky držená klávesa nebo zásah do oken je může ovlivnit (editor ořezu na
+  modifikátory čeká, ostatní testy ne).
+
+### 5.4a Technický dluh a otevřené body pro IC-F
+
+- Otevřené body převzaté z IC-D a zadání IC-E (kap. 1.9): souhrnná paměť souběžných dávek s grafikou, životní cyklus
+  snapshotů podkladů v programovém `PrismConversionSession`, závěrečná kompatibilita a kvalifikace Prismu, výkon,
+  příprava vydání (verze Prismu a enginu, CHANGELOG), rozhodnutí o self-contained distribuci.
+- Kompletní regresní sada RadimHubu před vydáním (v IC-E záměrně neprovedena).
+- Testovací hostitel `RadimHub.ImageBatch.Tests` běží v MTA (`async Task Main`), test „C3 module navigation“ proto
+  vždy selže; spouštět ho v STA vlákně. Testy symlinků vyžadují oprávnění (vývojářský režim nebo samostatné ověření).
+- Rozsah testů enginu: při změně `RadimHub.ImageProcessing` spouštět i `RadimHub.ImageProcessing.Tests` (mezera z E3,
+  kap. 3.6).
+- Funkční omezení IC-E k rozhodnutí v IC-F nebo backlogu (kap. 5.4): Undo přejmenování; retry a CSV historických
+  výsledků; přiřazení přesunutého zdroje k nové cestě; ukládání filtru a rozsahu; filtr podle vlastností obrázku;
+  individuální ořez po položkách; migrace Pathfinderu na `ShellLocations` (RH-076 v Pathfinderu, RH-001); obecný dry
+  run pro další moduly (RH-042); trvalá historie zpracování (RH-039).
+- Rozhraní pro testy (`…ForTest` háčky) v modulu Prism přibyla v každé etapě; jsou interní, ale stojí za revizi při
+  vydání.
+- Integrace s `main`: `origin/main` (`d39577b`) má novější dokumentaci včetně konsolidované ROADMAP 3.0 (Prism
+  zachycen ke commitu `a994981`, přidělena RH-077). Větev mění v ROADMAP jen řádky Prismu; při finální integraci
+  sloučit věcně podle poznámky v ROADMAP na `main` (zachovat obě strany, ověřit úplnost RH-ID a odkazů), nepřepisovat
+  starší kopií. Ostatní dokumenty měněné v IC-E (PRISM_AUDIT, příručka, architektura, SETTINGS_PROFILES_BACKUP)
+  `main` od rozvětvení (`34698ec`) neměnil; jediný překryv je ROADMAP.
+
 ### 5.5 Doporučený další krok
 
-- Nezávislé review IC-E7.1. IC-E8 (kvalifikace, dokumentace PRISM_AUDIT/ROADMAP, sestavení) až po review a schválení.
+- Nezávislé review IC-E8 a rozhodnutí o uzavření IC-E. Doporučení: **GO** pro uzavření IC-E – všechny požadavky
+  etapy jsou implementované a kvalifikované (kap. 5.2a, 5.3j), bez otevřených produktových chyb; zjištění IC-E8 byla
+  zastaralý test, chybná očekávání testů, rušení ze sdílené plochy a mezera v příručce (kap. 3.6), vše vyřešeno.
+  Zbývající rizika jsou omezení prostředí a ověření (kap. 5.4) a body pro IC-F (kap. 5.4a).
+- Po schválení: vydání verzí a merge do `main` podle rozhodnutí uživatele; IC-F až po schválení.
 - Na jiném počítači stačí běžné sestavení; `artifacts/` Git nepřenáší. Pracovní seznam je místní provozní stav,
   mezi počítači se nepřenáší (ani zálohou).

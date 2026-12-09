@@ -25,7 +25,7 @@ RadimHub.Shell → stávající Core, Contracts, ImageConverter.Module, Rozcestn
 ImageConverter.Module → Contracts + RadimHub.ImageProcessing
 FileDownloader.Module (budoucí) → Contracts + RadimHub.ImageProcessing
 PdfTools.Module (budoucí) → Contracts + RadimHub.ImageProcessing
-RadimHub.ImageProcessing → ověřený Magick.NET-Q8-x64
+RadimHub.ImageProcessing → ověřený Magick.NET-Q8-x64 + RadimHub.FileNaming (IC-E3, bez UI a závislostí)
 ```
 
 `src/RadimHub.ImageProcessing/RadimHub.ImageProcessing.csproj` bude mít
@@ -82,6 +82,19 @@ InvalidImage, MissingColorProfile, ResourceLimit, Io, Collision…), srozumiteln
 text a technický kontext. Cancellation je `OperationCanceledException` svázaná
 s požadovaným tokenem; dávka z ní vytvoří stav Canceled. Úspěch není vrácen před
 skutečným skončením kódu a uvolněním vlastněných prostředků.
+
+Rozšíření IC-E (Prism, RH-023, RH-025, RH-045, RH-042; všechna aditivní, výchozí cesty beze změny):
+
+- IC-E1: `ImagePreviewRenderer` s `ImagePreviewRequest` a `ImagePreviewKind` (Original, Result, StepInput) vrací
+  `ImageRenderedPreview` – výsledek zakódovaný stejnou cestou jako dávka a zpětně dekódovaný pro zobrazení (zmenšený
+  nad 4 Mpx); nic nezapisuje, chyby vrací jako výsledek, zrušení vyhazuje výjimku.
+- IC-E2: `CropGeometry` (`Area`, `FromArea`) a `ImageCropArea` převádějí ruční ořez mezi parametry kroku a obdélníkem
+  ve skutečných pixelech vstupu kroku (grafický editor v Prismu).
+- IC-E3: `ImageBatchSettings.Naming` (`ImageOutputNaming`: šablona `FileNameTemplate` z FileNaming, počátek a počet
+  číslic, datum dávky) a `ImageBatchInput.Ordinal`; názvy se tvoří při plánování před konverzí, `{Width}`/`{Height}` jen
+  s předem známými rozměry (jinak odmítnutí předem). `null` zachovává dosavadní názvy.
+- IC-E4: `ImageBatchEngine.PreviewAsync` vrací `ImageBatchPreview` (plánované cíle, kolize, rozměry, chyby) bez zápisu
+  a bez rezervací (`OutputPlanning` v režimu bez rezervace); následná dávka plánuje znovu.
 
 IC-E6 (RH-074) přidalo aditivně `ImageSourceItem.LastWriteUtc`: čas poslední změny souboru zjištěný při inspekci
 katalogem (null u položky bez inspekce). Prism ho ukládá do pracovního seznamu, aby po obnově poznal změněný zdroj;

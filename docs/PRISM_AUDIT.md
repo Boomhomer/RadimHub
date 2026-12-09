@@ -613,3 +613,27 @@ limitem výstupu, doplňkové kvality při nemonotónním kodeku (měřeno), ná
 import obyčejného profilu s chybějícími podklady. Vyvráceno: export profilu a záloha poškozenou kopii nepřenesou
 (odmítnou ji). Zbývá: cílová komprese u WebP/AVIF nemusí najít nejvyšší vyhovující kvalitu (zdokumentováno).
 
+
+## Doplnění po IC-E (9. 12. 2026)
+
+Stav po závěrečné kvalifikaci IC-E8 před nezávislým review (podrobnosti [PRISM_IC_E.md](PRISM_IC_E.md)). Na větvi
+`feature/prism-modernization`, bez merge do `main` a bez vydání verzí.
+
+| ID | Stav po IC-E |
+| --- | --- |
+| RH-023 | Implementováno (E1): náhled skutečného výsledku zakódovaného enginem stejnou cestou jako dávka (`ImagePreviewRenderer`), režimy originál, výsledek, vedle sebe a dělicí čára, zoom kolem kurzoru, 1:1, posun, přesný výpočet cílové velikosti na žádost; U-03 vyřešeno |
+| RH-006 | Doplněno (E2): grafický editor ručního ořezu nad náhledem (tah, posun, 8 úchytů, klávesnice, poměr stran, px a %), zapisuje existující krok `crop` |
+| RH-045 | Implementováno (E3): obecná šablona `FileNameTemplate` ve FileNaming (`{Name}`, `{Extension}`, `{Format}`, `{Counter}`, `{Date}`, `{Width}`, `{Height}`), profil, plán dávky, stabilní číslo při retry; `ImageNamePlanner` (Synapse) beze změny |
+| RH-025 | Implementováno v Prismu (E3): přejmenování zdrojů bez konverze (`FileRenameRule`, plán, kontrola identity, kolize, výměny a cykly, zrušení); bez návratu (Undo) |
+| RH-042 | Implementováno pro Prism (E4): plán dávky bez zápisu a rezervací (cíle, kolize, rozměry, chyby), dávka z plánu; obecný dry run pro další moduly a automatizaci zůstává |
+| RH-070 (K-03) | Implementováno (E5): import z adres URL přes ImageDownloading s jeho limity, spravované úložiště `downloads\`, zobrazitelná adresa bez citlivé části |
+| RH-073 (K-04) | Implementováno (E5): vestavěné předvolby Produktová fotografie a Energetický štítek odlišené od profilů |
+| RH-074 (K-05) | Implementováno (E6, opravy IC-E6.1 a IC-E6.2): pracovní seznam `worklist.json` (formát 3, revize, ochrana cizích, nečitelných a novějších dokumentů), poslední výsledky, přerušené dávky se záznamem startu, evidence vlastních stažených souborů se SHA-256 a mazání ověřeným handlem |
+| RH-075 (K-06) | Implementováno (E7, IC-E7.1): vyhledávání, filtry stavu a formátu, rozsah dávky (celý seznam, vybrané, zobrazené), výběr podle identity, synchronizace čekajícího hledání před akcemi |
+| RH-076 (K-07) | Implementováno pro Prism (E7, IC-E7.1): kontextové akce položky nad sdílenou `RadimHub.Controls.ShellLocations`, ověřeno i skutečným shellem Windows; Pathfinder nemigrován |
+| RH-039 | Beze změny, mimo rozsah IC-E: pracovní seznam uchovává jen poslední výsledek každé položky, ne trvalou historii zpracování |
+| §6.1 | `RadimHub.ImageProcessing` nově odkazuje na `RadimHub.FileNaming` (bez UI a bez vlastních závislostí); pravidlo „engine neodkazuje na Contracts, Core, Shell ani moduly“ platí dál (test B3 upřesněn v IC-E8) |
+
+Kandidáti K-03 až K-07 jsou tím realizováni; K-01, K-02 a K-08 až K-10 zůstávají v backlogu. Otevřené body pro IC-F
+(paměť souběžných dávek s grafikou, snapshoty v `PrismConversionSession`, závěrečná kvalifikace a známá omezení IC-E)
+eviduje [PRISM_IC_E.md](PRISM_IC_E.md) kap. 5.4 a 5.5.

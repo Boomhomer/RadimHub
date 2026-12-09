@@ -73,7 +73,7 @@ internal static class IcdPanelTests
         Application.DoEvents();
     }
 
-    private static void Import(PrismAssetPanel library, params string[] paths)
+    internal static void Import(PrismAssetPanel library, params string[] paths)
     {
         var task = library.ImportFilesAsync(paths, "Logo");
         Pump(() => task.IsCompleted, 60);
