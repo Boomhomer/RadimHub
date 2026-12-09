@@ -651,3 +651,18 @@ IC-E uzavřeno po review IC-E8 (GO). IC-F provedlo závěrečnou stabilizaci a k
 | Opravy | F-01: politika Přeskočit při souběžné rezervaci názvu očíslovala výstup místo přeskočení (engine, od IC-B5); opraveno s testem |
 | RH-027 | Přesunuto do backlogu (rozhodnutí při zahájení IC-F); stav „Částečný základ“ beze změny |
 
+## Uzavření modernizace (IC-RELEASE, 9. 12. 2026)
+
+Modernizace Prismu IC-A až IC-F je uzavřená. Review IC-F skončilo podmíněným GO, podmínky splnila etapa
+[IC-RELEASE](PRISM_IC_RELEASE.md): ověření zbývajících selhání na `main` (nesouvisející s Prismem), kvalifikace na druhém
+počítači včetně symbolických odkazů, vydání verzí (Prism 0.7.0, ImageProcessing 0.2.0, FileNaming 1.1.0, Controls 0.3.0,
+Backup 1.2.0, Profiles 1.1.0) a integrace do `main` s ROADMAP 3.0.
+
+| Nález nebo požadavek auditu | Stav po uzavření |
+| --- | --- |
+| RH-003 až RH-006, RH-023 až RH-026, RH-028, RH-051, RH-070, RH-073 až RH-075 | Hotovo, v `main` od Prism 0.7.0 |
+| RH-042, RH-045, RH-076 | Hotovo jen pro Prism; obecné požadavky zůstávají otevřené |
+| RH-027 (duplicity) | Backlog, částečný základ |
+| K-01, K-02, K-08 až K-10 | Kandidáti v backlogu bez implementace |
+| Připravenost na RH-041 (kap. 10) | Orchestrace bez UI hotova (IC-B); před automatizací zavést souhrnný paměťový limit nebo řízení souběhu dávek s grafikou (IC-F kap. 3) |
+| Technický dluh | PF-01 (otevření záložky 1,3–2,7 s), SMB/NAS neověřeno, volitelná self-contained distribuce – v ROADMAP „Technický dluh“ |

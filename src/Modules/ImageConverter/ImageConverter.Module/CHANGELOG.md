@@ -1,5 +1,20 @@
 # Image Converter
 
+## 0.7.0 – 2026-12-09
+
+Modernizace Prismu IC-B až IC-F (RH-003 až RH-006, RH-023 až RH-026, RH-028, RH-051, relevantní část RH-042 a RH-045, RH-070, RH-073 až RH-076).
+
+- **Pipeline (IC-B):** volitelná posloupnost úprav nad pevnou kostrou (načtení, úpravy, kódování), změna pořadí, vypnutí a parametry každého kroku; orchestrace konverze nezávislá na UI (`PrismConversionService`). Profily ve formátu v2 s jednosměrnou migrací a ověřenou kopií původních dat.
+- **Geometrie a nastavení (IC-C):** rozměry (nejdelší a nejkratší strana, šířka, výška, pevné rozměry, procenta, poměr stran, nezvětšovat), ruční a automatický ořez, plátno, okraje, výplň a kotvy, volba algoritmu převzorkování pro každou změnu rozměru; rozšířená nastavení jako nemodální panel s editorem vybraného kroku.
+- **Grafika a velikost výstupu (IC-D):** knihovna grafických podkladů se spravovanými kopiemi, krok Vložit grafiku, balíček profilu s podklady a jejich záloha a obnova; volitelná cílová velikost souboru (JPEG, ztrátový WebP, AVIF) s omezeným počtem pokusů a varováním nebo nezveřejněním při nedosažení.
+- **Náhled a ořez (IC-E1, IC-E2):** náhled skutečného výsledku z enginu, porovnání originálu a výsledku (vedle sebe, dělicí čára, 1:1, posun) a grafický editor ořezu nad náhledem se zamknutím poměru a ovládáním klávesnicí.
+- **Názvy a přejmenování (IC-E3, IC-E4):** šablony výstupních názvů s proměnnými, hromadné přejmenování zdrojů s kontrolou identity, kolizí, výměn a cyklů, plán dávky bez zápisu (cíle, kolize, rozměry, chyby) a spuštění dávky z plánu.
+- **Import (IC-E5):** import obrázků z URL přes sdílené ImageDownloading s jeho limity a evidencí stažených souborů se SHA-256; vestavěné předvolby Produktová fotografie a Energetický štítek odlišené od uživatelských profilů.
+- **Pracovní seznam (IC-E6):** seznam souborů a poslední výsledky přetrvají zavření záložky i restart (`worklist.json` s revizemi), změněné a chybějící zdroje se označí, dokončené ani přerušené dávky se samy znovu nespustí.
+- **Vyhledávání a akce (IC-E7):** hledání, filtry stavu a formátu, rozsah dávky (celý seznam, zobrazené, vybrané) s počtem zdrojů před spuštěním a kontextové akce otevřít a zobrazit originál či výsledek v Průzkumníku.
+- **Bezpečnost:** ochrana originálů a publikovaných výsledků, neměnný rozsah spuštěné dávky, záznam startu dávky a obnova po přerušení, koordinace se zálohou a obnovou, úklid spravovaného úložiště.
+- Žádná nová funkce v IC-F; závěrečná stabilizace a kvalifikace, oprava souběžné rezervace názvu je v RadimHub.ImageProcessing 0.2.0.
+
 ## 0.6.0 – 2026-12-06
 
 - Modul se zobrazuje jako Prism s popisem „Konverze a úpravy obrázků.“ (RH-066 RadimNexus); ID a data se nemění.

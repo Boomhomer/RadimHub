@@ -264,7 +264,7 @@ systém, uzamčený restore, beze změny pro uživatele). Self-contained zváži
 bez možnosti instalovat runtime; vyžadovalo by doplnit runtime packy do lock souborů a ověřit spuštění v izolované
 datové složce. Distribuční strategie se bez schválení nemění.
 
-**Návrh verzí (SemVer a AGENTS.md; verze se zatím nemění):**
+**Návrh verzí (SemVer a AGENTS.md; v IC-F se verze neměnily, schváleny a provedeny v IC-RELEASE 9. 12. 2026):**
 
 | Komponenta | Nyní | Návrh | Důvod |
 | --- | --- | --- | --- |
@@ -277,7 +277,7 @@ datové složce. Distribuční strategie se bez schválení nemění.
 | `RadimHub.ImageDownloading` | bez `<Version>` | beze změny | změněn jen projektový soubor (`InternalsVisibleTo`) |
 | Shell, Core, Contracts, Storage, Restore, Integration, ostatní moduly | – | beze změny | kód beze změny |
 
-**Návrh záznamů CHANGELOG (vloží se až se schváleným vydáním):**
+**Návrh záznamů CHANGELOG (vložen do CHANGELOG komponent v IC-RELEASE, u Prismu rozepsán na celý rozsah IC-B až IC-F):**
 
 - Prism 0.7.0: volitelná posloupnost úprav s pevnou kostrou a profily v2 (IC-B); rozměry, poměr stran, ruční
   a automatický ořez, plátno, okraje, algoritmy převzorkování, nemodální panel nastavení (IC-C); knihovna grafických
@@ -305,7 +305,10 @@ datové složce. Distribuční strategie se bez schválení nemění.
 
 ## 12. Stav předání
 
-**Stav:** IC-F provedeno 9. 12. 2026, čeká na nezávislé review. Bez merge do `main`, bez změny verzí a bez vydání.
+**Stav:** IC-F provedeno 9. 12. 2026. Nezávislé review IC-F skončilo **podmíněným GO**; podmínky (ověření RN-03.1
+a záhlaví Pathfinderu na `main`, verze a CHANGELOG, věcné sloučení s ROADMAP 3.0, kvalifikace na druhém počítači)
+převzalo a splnilo [IC-RELEASE](PRISM_IC_RELEASE.md). **IC-F je uzavřeno**; vydání verzí a integrace do `main` popisuje
+IC-RELEASE. Text níže je stav předání IC-F před review.
 
 **Dokončeno:** měření prostředků a výkonu (kap. 3, 4); bezpečnostní kvalifikace na skutečných odkazech (kap. 5);
 oprava F-01 s testem (kap. 6); C3 v STA a NOT VERIFIED v `RadimHub.ImageBatch.Tests` (kap. 7); kompletní regrese
@@ -339,3 +342,14 @@ potřeba nové sestavení.
 
 **Doporučený další krok:** nezávislé review IC-F; rozhodnutí o verzích (kap. 10), o PF-01 (backlog) a o
 nesouvisejících selháních Shellu; poté vydání verzí a věcné sloučení s ROADMAP 3.0 v `main` (kap. 11).
+
+## 13. Výsledek review a vydání (IC-RELEASE, 9. 12. 2026)
+
+- Review IC-F: podmíněné GO. Podmínky splněny v [IC-RELEASE](PRISM_IC_RELEASE.md).
+- Nesouvisející selhání z kap. 8: „Workspace header version is stale“ selhává stejně na čistém `main` (existující
+  nedostatek, pravděpodobně zastaralé očekávání testu po RN-06); RN-03.1 na druhém počítači (2560 × 1440) prochází na
+  `main` i na větvi – environmentální vada testu (pevná mez 2560 × 1440 místo skutečné pracovní plochy). Ani jedno není
+  regrese Prismu; oba body v ROADMAP „Technický dluh“.
+- Nově ověřeno na druhém počítači: symbolické odkazy (S4 a C1 VERIFIED, vývojářský režim), jiný výchozí program
+  (Paint.NET). Neověřené scénáře z kap. 12 jinak trvají.
+- Verze podle kap. 10 vydány beze změny návrhu; PF-01 a podmínka RH-041 evidovány v ROADMAP.

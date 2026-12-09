@@ -1,5 +1,12 @@
 # RadimHub.ImageProcessing
 
+## 0.2.0 – 2026-12-09
+
+- Pipeline obrazových operací s pevnou kostrou a řaditelnými úpravami; geometrie (rozměry, ořez, automatický ořez, plátno, okraje), filtry převzorkování pro každou změnu rozměru (IC-B, IC-C).
+- Vkládání grafických podkladů a cílová velikost souboru s omezeným počtem pokusů (IC-D).
+- `ImagePreviewRenderer` a `PreviewAsync`: náhled skutečného výsledku stejnou cestou jako dávka; šablony výstupních názvů přes RadimHub.FileNaming; plán dávky bez zápisu (IC-E).
+- Oprava (IC-F, F-01): politika Přeskočit při souběžné rezervaci stejného názvu jinou běžící operací položku přeskočí; dřív ji očíslovala a vznikl soubor navíc. Číslovat a Přepsat beze změny.
+
 ## 0.1.1 — oprava, 2026-12-03
 
 - Varování zjednodušeného XML parseru ImageMagicku (`xml-tree.c`) při čtení XMP

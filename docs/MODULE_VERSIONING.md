@@ -2,32 +2,37 @@
 
 Autoritativní MAJOR.MINOR.PATCH je Version v jednotlivých csproj.
 Verze na kartách a v O aplikaci se čtou z assembly metadat, ne z duplicitních
-UI konstant. Tabulka uvádí verze vydání RH-050 schválené 5. 12. 2026, které je
-v `main` od commitu `7662179`. Sloupec RH-066 uvádí verze připravené ve větvi `feature/radimnexus` v RN-04 (zdůvodnění v
-[RadimNexus](RADIMNEXUS.md#verzování)); vydané budou až schváleným merge do `main`. Zobrazované názvy modulů
-jsou od RH-066 Pathfinder, Prism, Synapse a Calendar; ID, assembly a datové složky se nemění.
+UI konstant. Sloupec RH-066 uvádí verze v `main` od sloučení RadimNexusu 7. 12. 2026
+([zdůvodnění](RADIMNEXUS.md#verzování)). Sloupec Prism IC uvádí verze schválené pro vydání modernizace Prismu
+IC-B až IC-F 9. 12. 2026 ([PRISM_IC_RELEASE](PRISM_IC_RELEASE.md)); ostatní komponenty se nezměnily. Zobrazované
+názvy modulů jsou od RH-066 Pathfinder, Prism, Synapse a Calendar; ID, assembly a datové složky se nemění.
 
-| Komponenta | Vydání RH-050 (`main`) | RH-066 RadimNexus (připraveno v RN-04) | CHANGELOG |
+| Komponenta | RH-066 RadimNexus (`main` od 7. 12. 2026) | Vydání Prism IC (9. 12. 2026) | CHANGELOG |
 | --- | --- | --- | --- |
-| Shell | 0.5.0 | 0.6.0 | `src/RadimHub.Shell/CHANGELOG.md` |
-| RadimHub.Core | 0.2.0 | 0.3.0 | `src/RadimHub.Core/CHANGELOG.md` |
-| RadimHub.Contracts | 0.1.0 | 0.2.0 | `src/RadimHub.Contracts/CHANGELOG.md` (od RH-066) |
-| RadimHub.Controls (sdílené ovládací prvky) | 0.1.1 | 0.1.1 | `src/Shared/Controls/CHANGELOG.md` |
-| Rozcestník (Pathfinder) | 1.14.0 | 1.15.0 | `src/Modules/Rozcestnik/Rozcestnik.Module/CHANGELOG.md` |
-| Image Converter (Prism) | 0.5.0 | 0.6.0 | `src/Modules/ImageConverter/ImageConverter.Module/CHANGELOG.md` |
-| XML Feed Explorer (Synapse) | 0.6.0 | 0.7.0 | `src/Modules/XmlFeedExplorer/CHANGELOG.md` |
-| Kalendář (Calendar) | 0.3.0 | 0.4.0 | `src/Modules/Kalendar/CHANGELOG.md` |
-| RadimHub.ImageProcessing | 0.1.1 | 0.1.1 | `src/RadimHub.ImageProcessing/CHANGELOG.md` |
+| Shell | 0.6.0 | 0.6.0 | `src/RadimHub.Shell/CHANGELOG.md` |
+| RadimHub.Core | 0.3.0 | 0.3.0 | `src/RadimHub.Core/CHANGELOG.md` |
+| RadimHub.Contracts | 0.2.0 | 0.2.0 | `src/RadimHub.Contracts/CHANGELOG.md` (od RH-066) |
+| RadimHub.Controls (sdílené ovládací prvky) | 0.2.0 | **0.3.0** | `src/Shared/Controls/CHANGELOG.md` |
+| Rozcestník (Pathfinder) | 1.15.0 | 1.15.0 | `src/Modules/Rozcestnik/Rozcestnik.Module/CHANGELOG.md` |
+| Image Converter (Prism) | 0.6.0 | **0.7.0** | `src/Modules/ImageConverter/ImageConverter.Module/CHANGELOG.md` |
+| XML Feed Explorer (Synapse) | 0.7.0 | 0.7.0 | `src/Modules/XmlFeedExplorer/CHANGELOG.md` |
+| Kalendář (Calendar) | 0.4.0 | 0.4.0 | `src/Modules/Kalendar/CHANGELOG.md` |
+| RadimHub.ImageProcessing | 0.1.1 | **0.2.0** | `src/RadimHub.ImageProcessing/CHANGELOG.md` |
+| RadimHub.FileNaming | bez `<Version>` (sestavení 1.0.0) | **1.1.0** | `src/RadimHub.FileNaming/CHANGELOG.md` (od vydání Prism IC) |
+| RadimHub.ImageDownloading | bez `<Version>` (sestavení 1.0.0) | beze změny | zatím nemá |
 | RadimHub.XmlWorker | 0.4.0 | 0.4.0 | `src/RadimHub.XmlWorker/CHANGELOG.md` |
 | RadimHub.XmlProcessing | 0.3.0 | 0.3.0 | vlastní `CHANGELOG.md` v projektu |
 | RadimHub.XmlFeeds | 0.4.0 | 0.4.0 | vlastní `CHANGELOG.md` v projektu |
-| RadimHub.Storage, Profiles | 1.0.0 | 1.0.0 | vlastní `CHANGELOG.md` v projektu |
-| RadimHub.Backup, Integration | 1.0.0 | 1.1.0 | vlastní `CHANGELOG.md` v projektu |
-| RadimHub.Restore | 1.0.0 | 1.0.1 | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.Storage | 1.0.0 | 1.0.0 | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.Profiles | 1.0.0 | **1.1.0** | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.Backup | 1.1.0 | **1.2.0** | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.Integration | 1.1.0 | 1.1.0 | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.Restore | 1.0.1 | 1.0.1 | vlastní `CHANGELOG.md` v projektu |
 
-Knihovny RadimHub.ImageDownloading a RadimHub.FileNaming (zavedené pro
-správce obrázků XML Feed Exploreru) zatím vlastnost `<Version>` ani
-CHANGELOG nemají. Doplní se při jejich prvním schváleném vydání.
+Knihovna RadimHub.ImageDownloading (zavedená pro správce obrázků XML Feed
+Exploreru) zatím vlastnost `<Version>` ani CHANGELOG nemá; v modernizaci Prismu
+se změnil jen její projektový soubor (`InternalsVisibleTo`). Doplní se při jejím
+prvním schváleném vydání. RadimHub.FileNaming má explicitní verzi od vydání Prism IC.
 
 Interní knihovny mají vlastní verze; jejich zavedení ani změna
 nepřečíslují automaticky moduly, které je používají, ani Shell.
@@ -41,7 +46,10 @@ Moduly a Shell mají vlastní CHANGELOG.md. API kontraktu má oddělené celé �
 ModuleApi.Version. Změna API vyžaduje kontrolu kompatibility všech modulů.
 
 Původní samostatný Rozcestník 1.8.0 není verze integrovaného modulu.
-Schéma Shell nastavení je 1; pracovní seznam Image Converteru je v paměti a nemá vlastní persistentní schéma.
+Schéma Shell nastavení je 1. Datové formáty Prismu mají vlastní čísla nezávislá na verzi modulu 0.7.0: pracovní
+nastavení formát 2, payload profilu 2 (čte od 1), komponenta globální zálohy `imageconverter` payload 3 (čte od 1),
+manifest knihovny podkladů 1, balíček profilu s podklady 1 a pracovní seznam `worklist.json` formát 3 (od IC-E6;
+provozní data, není součástí standardní zálohy).
 Budoucí modul definuje vlastní schéma odděleně od čísla své verze.
 
 Etapa 1 zavedla integrovaný Rozcestník 1.9.0 se schématem 4,
