@@ -1013,3 +1013,16 @@ V minimálním okně má formulář vlastní posuvník, protože pod ním musí 
 - **UI testy** jsou citlivé na ztrátu popředí okna (R12). `Host.Dispose` v testech neumí obsloužit nabídku kopie; testy proto koncept na konci zavírají.
 - **Slovo „poznámky“** v titulku domovské karty („Dnes 3 poznámky“) počítá i události. Text Shellu se v CAL-S3 neměnil (beze změny verze Shellu); případná úprava patří do CAL-S4.
 - **Zpráva přetížení `CalendarBook.Update` z CAL-S1** stále odkazuje na budoucí editor událostí. UI ji už nepoužívá, takže ji uživatel neuvidí.
+
+### 14.16 Sestavení
+
+- **Publikace:** Release win-x64, framework-dependent, publikováno 9. 12. 2026 do `artifacts/current` z commitu `8d8a657` (blok B).
+- **Ověřené `ProductVersion`:**
+  - `RadimHub.Shell.exe` 0.6.0+8d8a6579…;
+  - `RadimHub.Kalendar.dll` 0.4.0+8d8a6579…;
+  - `RadimHub.Controls.dll` 0.3.0+8d8a6579….
+
+  Čísla verzí se nezměnila.
+- **Úklid:** smazané pomocné výstupy `artifacts/cal-s3/build` a `release-build` a vedlejší snímky starších sad. Protokoly testů zůstávají v `artifacts/cal-s3/logs`, snímky CAL-S3 v `artifacts/cal-s3/screens/cal-s3`.
+- **Jiný počítač:** je potřeba nové sestavení.
+- **Shoda kódu:** tento commit mění jen dokumentaci, takže kód sestavení odpovídá.
