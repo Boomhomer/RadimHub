@@ -2,7 +2,7 @@
 
 Pracovní dokument · 4. 12. 2026 · RadimNexus / technický projekt RadimHub
 
-Střední priorita, náročnost 8/10 (orientační). Etapa 09. Záznam produktových rozhodnutí, nikoli souhlas s implementací. Xmind je inspirace pro pracovní postup a vizuální možnosti, nikoli požadavek na kompatibilitu. Podpora .xmind je výslovně odložena. Grafická flexibilita, hierarchie, napojování a typografie jsou schválené hlavní pilíře. Níže uvedené konkrétní ovládání a technická řešení jsou návrhy k upřesnění před implementací; nesmějí být považována za hotové schopnosti.
+Střední priorita, náročnost jádra 8/10 (orientační); celý schválený rozsah je náročnější, nový odhad po MM-A. Etapa 09. Záznam produktových rozhodnutí, nikoli souhlas s implementací. Xmind je inspirace pro pracovní postup a vizuální možnosti, nikoli požadavek na kompatibilitu. Podpora .xmind je výslovně odložena. Grafická flexibilita, hierarchie, napojování a typografie jsou schválené hlavní pilíře. Níže uvedené konkrétní ovládání a technická řešení jsou návrhy k upřesnění před implementací; nesmějí být považována za hotové schopnosti.
 
 ## 1. Účel a rozsah
 
@@ -35,7 +35,7 @@ Uzel je volitelně informační karta, ale jednoduché téma musí zůstat vizu�
 | Stav | Vlastní stavové označení |
 | Průběh | Hodnota 0–100 %, volitelné grafické vyjádření |
 
-Checkbox, stav a průběh jsou informační vlastnosti, nikoli samostatný plánovač úkolů; automatický výpočet průběhu, termínové hlídání či synchronizace nejsou schváleny. Přesná granularita formátování textu a poznámek zůstává k návrhu. Vložený obsah respektuje bezpečnostní a velikostní limity podle § 7.
+Checkbox, stav a průběh jsou informační vlastnosti, nikoli samostatný plánovač úkolů; automatický výpočet průběhu, termínové hlídání či synchronizace nejsou schváleny. Hlavní text se formátuje na úrovni celého uzlu; formátování jednotlivých slov není součástí základního řezu. Bohatý text patří do samostatného editoru poznámek v inspektoru; konkrétní reprezentaci upřesnit v MM-A. Vložený obsah respektuje bezpečnostní a velikostní limity podle § 7.
 
 ### 2.2 Knihovna ikon a grafických značek
 
@@ -86,6 +86,8 @@ Budoucí kandidát, nikoli schválený rozsah první verze: uživatelsky definov
 | Volná struktura | Ruční rozmístění témat a vztahových spojení |
 
 Kombinovat struktury v rámci jedné mapy, ideálně na úrovni větve/podstromu. Nastavení směru, horizontálních a vertikálních rozestupů, zarovnání a pořadí větví. Automatické rozložení zohledňuje skutečné rozměry textu, obrázků a sbalených uzlů; předchází překryvům v rámci podporované struktury. Ruční pozice či připnutí nesmí být bez upozornění přepsány automatickým layoutem. Explicitní akce pro opětovné automatické rozložení. Přepnutí struktury zachová obsah a vztahy; změna geometrie je vratná. Detaily algoritmů a rozsah kombinování ověřit prototypem, ne slibovat univerzální bezkolizní graf.
+
+V automatických strukturách ukládat ruční posun relativně k vypočtené pozici. Zachovat explicitní absolutní připnutí tam, kde je podporované, a absolutní souřadnice volných uzlů a volné struktury. Při změně layoutu respektovat připnutí nebo transparentně řešit konflikt; reset pozice je vratný příkaz. Pro stromové rodiny preferovat společný tidy-tree algoritmus pro různě velké uzly a orientace; radiální variantu ověřit zvlášť. Časová osa a rybí kost mají vlastní layout, volná struktura nemá povinný automatický layout. Přesná matice kombinací a algoritmus zůstávají předmětem prototypu, nikoli omezením finálního produktového rozsahu.
 
 ### 3.1 Diagramové rodiny a rozsah (schváleno 8. 12. 2026)
 
@@ -412,6 +414,8 @@ Použít zápis do dočasného souboru, validaci výsledku a bezpečnou atomicko
 
 Validovat ZIP kontejner, verzi formátu, strukturu JSON, identitu, reference, velikost a obsah prostředků. Chránit čtení před průchodem mimo povolené cesty, duplicitními či konfliktními položkami, nepřiměřenou dekompresí a vyčerpáním prostředků. Přílohy nikdy automaticky nespouštět. Nepodporovanou nebo poškozenou verzi odmítnout s diagnostikou bez změny originálu. Bezpečné migrace starších verzí provádět s ochranou původních dat. Přesný protokol ukládání, zotavení, detekce konfliktu a kvalifikace úložišť stanovit v MM-A/MM-B/MM-G.
 
+Doplnění po review (R9): průběžné autosave používá verzovaný zotavovací žurnál a bezpečně uložené nové nebo změněné binární prostředky, nikoli povinný kompletní přepis ZIP při každé změně. Žurnál je svázán s identitou dokumentu a revizí výchozího souboru; zotavení nesmí přepsat cizí či novější revizi. Plné uložení přes Ctrl+S, bezpečné zavření a případné delší intervaly publikuje konzistentní snímek .mmind; žurnál lze uklidit až po ověřeném úspěchu. Při chybě zůstanou dostupné poslední platný dokument i zotavitelná data. Umístění, retence, protokol, komprese a limity příloh kvalifikovat v MM-A/MM-B, včetně NAS a přenosných disků; velké přílohy lze po informovaném rozhodnutí uživatele připojit odkazem.
+
 ### 6.8 Integrace s Windows
 
 - Vlastní ikona dokumentu .mmind.
@@ -459,9 +463,11 @@ Oddělit sémantický obsah dokumentu od jeho vizuální reprezentace. Dokument 
 
 Editor, výběr, hit-test a grafický export používají společný geometrický a stylový model. Přepnutí podporované struktury neztrácí sémantická data. Přesné datové kontrakty, životní cyklus objektů, reprezentaci hierarchie a pravidla identit upřesnit v MM-A; respektovat § 2–6.
 
+Doplnění po review (R3/R4): uzly listu reprezentovat plochou kolekcí se stabilním ID, parentId a explicitním pořadím sourozenců; validovat kořeny, chybějící rodiče, duplicity, cykly a hloubku. Dokumentový model je neměnný, se strukturálním sdílením (např. ImmutableDictionary); validovaný příkaz vrací novou revizi. Undo/Redo pracuje nad konzistentními verzemi, autosave, layout a export nad neměnnými snímky; zastaralé výsledky se zahazují. Paměťový rozpočet historie, sdílení binárních prostředků a konkrétní reprezentaci ověřit prototypem. Formát od počátku počítá s více listy, i když první funkční řez zpřístupní pouze jeden.
+
 ### 7.3 Výběr rendereru — otevřené technické rozhodnutí
 
-SkiaSharp je preferovaný kandidát k praktickému ověření, nikoli schválená technologická závislost. Porovnat podle relevance GDI+, SkiaSharp, Direct2D a možnost integrace WPF do stávajícího WinForms Shellu. V MM-A předložit audit a praktický prototyp, zejména kvalitu české typografie, měření a vykreslování textu, zoom/pan, DPI, geometrii exportu, výkon, paměť, licence, nativní závislosti a portable Windows x64. Výběr zdůvodnit výsledky, nikoli předpokládanou převahou technologie. Změnu UI frameworku celého Shellu toto rozhodnutí neschvaluje.
+SkiaSharp je hlavní preferovaný kandidát k praktickému ověření, nikoli schválená technologická závislost. Ověřit společný kreslicí kód pro WinForms (SKControl), PDF (SKDocument) a SVG (SKSvgCanvas), českou typografii, fontové fallbacky a licencované vkládání fontů, nativní distribuci a shodu geometrie; výsledky musí potvrdit prototyp. Porovnat podle relevance GDI+, SkiaSharp, Direct2D a možnost integrace WPF do stávajícího WinForms Shellu. V MM-A předložit audit a praktický prototyp, zejména kvalitu české typografie, měření a vykreslování textu, zoom/pan, DPI, geometrii exportu, výkon, paměť, licence, nativní závislosti a portable Windows x64. Výběr zdůvodnit výsledky, nikoli předpokládanou převahou technologie. Změnu UI frameworku celého Shellu toto rozhodnutí neschvaluje.
 
 ### 7.4 Výkon a velké mapy
 
@@ -479,21 +485,25 @@ Zachovat offline provoz, portable distribuci bez administrátorských práv, bez
 
 ### 7.7 Stav technického návrhu
 
-Architektonické principy jsou schváleny; konkrétní technologie, schémata, algoritmy a členění projektů zůstávají otevřené. Uživatel plánuje nezávislou konzultaci s Claude a následné společné vyhodnocení jeho návrhu. Případné změny principů nebo rozsahu zaznamenat po samostatném odsouhlasení. Nezahajovat MM-A ani produkční implementaci pouze na základě tohoto dokumentačního rozhodnutí.
+Architektonické principy jsou schváleny; konkrétní technologie, schémata, algoritmy a členění projektů zůstávají otevřené. Nezávislé review Claude z 9. 12. 2026 bylo společně vyhodnoceno a závěry schváleny uživatelem; viz § 9.1 a [původní review](MASTERMIND_RH065_REVIEW.md). Případné změny principů nebo rozsahu zaznamenat po samostatném odsouhlasení. Nezahajovat MM-A ani produkční implementaci pouze na základě tohoto dokumentačního rozhodnutí.
 
-## 8. Předběžné bloky realizace a akceptace
+## 8. Funkční řezy a akceptace (revize 9. 12. 2026)
 
-| Blok | Obsah | Odhad |
-|---|---|---|
-| MM-A | Audit, datový model, kvalifikace rendereru, základní formát a geometrie | 8/10 |
-| MM-B | Editor, výběr, drag/drop, zoom/pan, inline text, Undo/Redo, bezpečné autosave | 8/10 |
-| MM-C | Hierarchie, různé struktury, kombinované layouty, ruční pozice a napojení | 8/10 |
-| MM-D | Styly, fonty, dědění, motivy, spojnice, hromadné formátování | 7/10 |
-| MM-E | Vztahy, ohraničení, souhrny, callouty, volné uzly, obsahové vlastnosti, knihovna ikon, poznámky, obrázky, přílohy, odkazy a režimy zobrazení | 7/10 |
-| MM-F | Knihovna, listy, vyhledávání, šablony a osnova | 5/10 |
-| MM-G | Úplný souborový round-trip, grafické a textové exporty, RH-050, kvalifikace | 6/10 |
+Schválený produktový rozsah se nezmenšuje. Implementace proběhne po vertikálních řezech, každý s použitelným sestavením, cílenými testy a vizuální kvalifikací. Označení V0.x/V1.0 jsou pracovní milníky, nikoli schválené verze komponent; vydání a čísla verzí podle AGENTS.md. Zachovat RH-065, bez automatického zahájení.
 
-Pořadí a hranice bloků jsou návrh; základ bezpečného ukládání, identit a více listů rozhodnout již v MM-A, nezavádět až dodatečnou nekompatibilní migrací. Před každým blokem kontrola nezbytnosti a existujících implementací. Cílené testy: strom bez cyklu, přesun větve a vztahy, stabilní identita, sbalení, přepnutí layoutu bez ztráty dat, dědění a reset override, hromadná změna a undo, české fonty a chybějící font, soulad geometrie editor/export, bezpečné autosave a zotavení, úplný round-trip včetně příloh mimo původní knihovnu, neplatná a neznámá verze souboru, ztrátový export, RH-050 selektivní obnova a kolize. Vizuální ověření obou motivů, 100–200 % DPI, malé okno, klávesnice, reprezentativní velké mapy; benchmarky pouze relevantní, cíle podle prototypu. Finální release kvalifikace dle AGENTS.md. Žádný automatický start implementace, push, merge ani bump verzí.
+| Milník | Rozsah |
+|---|---|
+| MM-A | Audit a prototyp rendereru, datového modelu, layoutu, příkazů a bezpečného .mmind/žurnálu; ověření limitů, rozhodnutí kontraktů a závislostí |
+| MM-B / V0.1 | Funkční jádro: jeden list v UI, Mind Map a Logic Tree, editace, výběr, přesuny, sbalení, Undo/Redo, základní styly a 2–3 motivy, otevření/uložení .mmind, zotavení, PNG |
+| MM-C / V0.2 | Více listů, zbývající základní struktury, podporované kombinace, ruční pozice a napojení, vztahy, souhrny, ohraničení |
+| MM-D / V0.3 | Bohatá grafika a typografie, palety, dědění, presety, vlastní motivy, ikony, callouty, poznámky, obsahové vlastnosti, obrázky, přílohy, odkazy a režimy zobrazení |
+| MM-E / V0.4 | Skutečná knihovna dokumentů, skupiny, štítky, oblíbené, archiv, koš, šablony, osnova, vyhledávání, více otevřených dokumentů, odkazy mezi dokumenty |
+| MM-F / V0.5 | Zbývající schválené exporty a importy, tisk, úplný round-trip, RH-050 Backup Format V2, integrace Shellu a volitelná integrace Windows |
+| MM-G / V1.0 | Úplný schválený produktový rozsah, stabilizace, bezpečnostní, výkonnostní a release kvalifikace |
+
+Základní integraci Shellu a udržitelné datové kontrakty zavést již v prvním funkčním řezu; neodkládat identitu, více listů v modelu a bezpečnost ukládání. Před prvním uživatelským dokumentem schéma kvalifikovat a stabilizovat. Celkový odhad po MM-A, 8/10 platí orientačně pro jádro, nikoli celé portfolio funkcí. Nice to Have a dosud neschválené kandidáty nezahrnovat do akceptace V1.0. Přesné hranice, závislosti a odhady bloků zpřesnit po auditu.
+
+Před každým blokem kontrola nezbytnosti a existujících implementací. Cílené testy: strom bez cyklu, přesun větve a vztahy, stabilní identita, sbalení, přepnutí layoutu bez ztráty dat, dědění a reset override, hromadná změna a undo, české fonty a chybějící font, soulad geometrie editor/export, bezpečné autosave a zotavení, úplný round-trip včetně příloh mimo původní knihovnu, neplatná a neznámá verze souboru, ztrátový export, RH-050 selektivní obnova a kolize. Vizuální ověření obou motivů, 100–200 % DPI, malé okno, klávesnice, reprezentativní velké mapy; benchmarky pouze relevantní, cíle podle prototypu. Finální release kvalifikace dle AGENTS.md. Žádný automatický start implementace, push, merge ani bump verzí.
 
 ## 9. Stav rozhodnutí
 
@@ -515,6 +525,23 @@ Doplněno 8. 12. 2026: XLSX a CSV import/export jsou Nice to Have, nikoli impera
 
 Doplněno 8. 12. 2026: schváleny architektonické principy, logické vrstvy, oddělení obsahu a geometrie, jednotný příkazový systém, zásady výkonu, rozšiřitelnosti a testovatelnosti (§ 7.1–7.7). Renderer a další konkrétní technologie nejsou vybrány; plánována nezávislá konzultace s Claude. Bez souhlasu se zahájením implementace.
 
+### 9.1 Schválené vyhodnocení nezávislého review (9. 12. 2026)
+
+| ID | Rozhodnutí |
+|---|---|
+| R1 | Přijato upraveně: funkční řezy § 8, plný schválený rozsah zůstává cílem V1.0. |
+| R2 | Přijato: společná modernizace [Backup Format V2](BACKUP_FORMAT_V2.md), nikoli výjimka Mastermindu; zachovat čtení V1. |
+| R3 | Přijato: ploché uzly s parentId a pořadím, § 7.2. |
+| R4 | Přijato: neměnný dokumentový model se strukturálním sdílením, § 7.2. |
+| R5 | Přijato: SkiaSharp hlavní kandidát, podmíněno praktickou kvalifikací, § 7.3. |
+| R6 | Přijato: formátování celého uzlu v základním řezu, bohaté poznámky samostatně; inline editace překryvným textovým polem jako preferovaný návrh. |
+| R7 | Přijato: společný stromový algoritmus jako výchozí směr, zvláštní layouty podle potřeby; kombinace kvalifikovat, § 3. |
+| R8 | Přijato upraveně: relativní posuny i absolutní připnutí podle režimu, § 3. |
+| R9 | Přijato s podmínkami: zotavovací žurnál včetně binárních změn, bezpečná plná publikace, § 6.7. |
+| R10 | Přijato upraveně: fyzické .mmind soubory, ale skutečná knihovna s virtuálními skupinami, štítky, oblíbenými, archivem, vlastním bezpečným košem interních map a externími odkazy, § 6.1–6.5. Windows koš není univerzální mechanismus. |
+
+Původní [review Claude](MASTERMIND_RH065_REVIEW.md) je historický podklad, tento dokument je autoritativní pro schválené závěry. Doplňkové body k ověření v MM-A: licence vektorových ikon (Lucide, Tabler, Material Symbols jako kandidáti), klávesnicové konflikty WinForms včetně Tab/Enter, české fonty a PDF/SVG fallbacky. Bez zahájení implementace, změny priority nebo schválení vydání.
+
 ## 10. Otevřené body před uzavřením produktové specifikace 1.0
 
 Zaznamenáno 8. 12. 2026 se souhlasem uživatele. Jde o zpřesnění již navrženého rozsahu a evidenci rozhodnutí, nikoli o schválení nových funkcí nebo zahájení implementace.
@@ -523,17 +550,17 @@ Zaznamenáno 8. 12. 2026 se souhlasem uživatele. Jde o zpřesnění již navrž
 |---|---|---|
 | Vyhledávání napříč mapami a navigace | Střední | Dopracovat rozsah hledání v dokumentu, listech a knihovně, přechod k výsledku a chování nedostupných externích map. |
 | Tisk a grafický export | Střední | Zpřesnit rozsah, náhled, okraje, měřítko, rozlišení a stránkování podle podporovaných formátů. |
-| RH-050 zálohování a obnova | Vysoká | Vymezit zahrnutá data, externí odkazy, archiv, koš, přílohy, kolize a existující velikostní limity. |
+| RH-050 zálohování a obnova | Vysoká | Schválen směr [Backup Format V2](BACKUP_FORMAT_V2.md); vymezit zahrnutá data, externí odkazy, archiv, koš, přílohy a kolize, kvalifikovat limity. |
 | Bezpečnost a zotavení | Vysoká | Zpřesnit validaci .mmind, konflikt zápisu, obnovu po pádu a ochranu původních dat. |
 | Výkon a akceptace | Vysoká | Stanovit reprezentativní scénáře a měřitelné cíle podle prototypu; bez nepodložených číselných závazků. |
-| Nezávislé review Claude | Vysoká | Posoudit architekturu a rizika; závěry projednat s uživatelem před změnou schválených rozhodnutí. |
-| Revize MM-A až MM-G | Vysoká | Po review upřesnit závislosti, rozsah, předávací body a odhady podle aktualizované specifikace. |
+| Nezávislé review Claude | Uzavřeno 9. 12. | Schválené závěry R1–R10 v § 9.1. |
+| Revize MM-A až MM-G | Částečně uzavřeno | Funkční řezy schváleny v § 8; konkrétní závislosti, akceptaci a odhady upřesnit v MM-A. |
 
-Nejbližší produktové téma je vyhledávání a navigace. Následně vyhodnotit nezávislé review a uzavřít finální implementační plán. Konkrétní technické detaily mohou zůstat rozhodovacími body MM-A, pokud jsou jejich cíle a způsob ověření dostatečně jasné.
+Nejbližší produktové téma je vyhledávání a navigace. Review již vyhodnoceno; zbývá uzavřít produktové otevřené body a upřesnit finální implementační plán. Konkrétní technické detaily mohou zůstat rozhodovacími body MM-A, pokud jsou jejich cíle a způsob ověření dostatečně jasné.
 
 ### 10.1 Rozhodnutí ponechaná technickému auditu a prototypu MM-A
 
-- Výběr rendereru; SkiaSharp zůstává kandidátem.
+- Kvalifikace rendereru; SkiaSharp je hlavní kandidát.
 - Výběr knihovny ikon, její licence a podporované formáty.
 - Algoritmy automatického a kombinovaného rozložení.
 - Přesné JSON schéma a bezpečnostní kontrakty .mmind.
