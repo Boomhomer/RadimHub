@@ -942,6 +942,10 @@ Upřesnění implementace E6 (`PrismWorklist.cs`, `ConverterWorkspace.Worklist.c
   v testu, ne UI); test nyní počká na zobrazení, ověří cíl v záhlaví a snímá z obrazovky. Vizuální kontrola
   `artifacts/ice/shots/e71`: nabídka se záhlavím cílového souboru ve světlém i tmavém motivu, lišta filtrů a rozsahu
   beze změny proti E7. Logy `artifacts/ice/e71-logs`.
+- Release win-x64 (IC-E7.1): framework-dependent ze zdrojů commitu `ef63cb4`, stejným příkazem jako v E6. Bez chyb,
+  lock soubory beze změny; 235 souborů; `ProductVersion` Shell `0.6.0+ef63cb4…` (verze beze změny). Zrcadleno do
+  `artifacts/current` (SHA-256 všech souborů shodné), mezivýstupy publikace smazány. Na jiném počítači je pro ruční
+  test potřeba nové sestavení.
 
 ### 5.4 Známá omezení
 
