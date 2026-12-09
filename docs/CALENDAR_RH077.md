@@ -550,4 +550,7 @@ Nově naměřené 9. 12. 2026 po změnách (Debug, `artifacts/cal-s1/build`, log
 
 ### 12.12 Sestavení
 
-Doplněno po sestavení.
+- Release win-x64, framework-dependent, bez symbolů, do `artifacts/current` 9. 12. 2026 ze zdrojového commitu `0985716` (`dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false -p:RestoreLockedMode=true …`), bez chyb a varování.
+- Identita ověřená z `ProductVersion` souborů: `RadimHub.Shell.exe` a `.dll` 0.6.0, `RadimHub.Kalendar.dll` 0.4.0, `RadimHub.Backup.dll` 1.2.0, `RadimHub.Restore.dll` 1.0.1, `RadimHub.Storage.dll` 1.0.0, všechny `+0985716337d0312b3e1659143cb6648ab0546939`. Čísla verzí se nezměnila.
+- Sestavení se nespouštělo nad skutečnou datovou složkou uživatele; chování ověřily izolované testy. CAL-S1 nemá UI pro zadání času, takže ruční zkouška v aplikaci ukáže jen beze změny fungující Calendar.
+- Uklizeno: mezivýstupy `artifacts/cal-s1/build`, `release-build` a pracovní složka testů záloh. Ponechány logy výchozího a nového měření (`artifacts/cal-s1/baseline`, `after`) a snímky (`artifacts/cal-s1/screens`).
