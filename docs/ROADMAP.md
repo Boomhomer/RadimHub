@@ -1,7 +1,7 @@
-# RadimHub – roadmapa 2.0
+# RadimNexus (RadimHub) – roadmapa 3.0
 
-Revize 9. 12. 2026 (IC-F: IC-E uzavřeno po review IC-E8 s výsledkem GO; závěrečná stabilizace a kvalifikace Prismu IC-F, RH-027 ponechán v backlogu). Dřívější revize 9. 12. 2026 (závěrečná kvalifikace IC-E8 na pracovní větvi: stavy RH-006, RH-023, RH-025, RH-042, RH-045, RH-070 a RH-073 až RH-076; uzavření IC-E až po nezávislém review). Revize 8. 12. 2026 (uzavření IC-D po review IC-D7, RH-024 a RH-026 dokončeny na pracovní větvi; dříve téhož dne uzavření IC-B po review; pořadí kapitol Prism → ADX → System Tray → Scribe). Předchozí revize 7. 12. 2026 (uzavření RH-066, zařazení ADX, System Tray Integration a rozšíření RH-041; dokončený audit Prismu IC-A, rozhodnutí Q1–Q10 a zahájení IC-B). Referenční stav `main` je sloučení RH-066 ze 7. 12. 2026.
-Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Přidělená ID končí RH-076 (RH-070 a RH-073 až RH-076 přiděleny 7. 12. 2026 schváleným kandidátům auditu Prismu K-03 až K-07); dalším volným ID je RH-077.
+Revize 9. 12. 2026 (IC-RELEASE): modernizace Prismu IC-A až IC-F uzavřena, vydána a sloučena do `main` (Prism 0.7.0 a dotčené knihovny, viz Aktuální základ); stav požadavků Prismu převzat z pracovní větve, nově evidovaný technický dluh PF-01 a ověření selhání RN-03.1 a záhlaví Pathfinderu na `main`. Předchozí revize 8. 12. 2026: konsolidace produktového backlogu, aktuálního pořadí realizace a stavu Prismu na pracovní větvi; zapracování Mastermindu a Calendaru RH-077. Referenční produkční základ je od 9. 12. 2026 vydání Prismu v `main` nad RH-066 ze 7. 12. 2026. Dokumentační verze 3.0 nemění verze aplikace.
+Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Přidělená ID končí RH-077; RH-070 a RH-073 až RH-076 jsou přidělena kandidátům auditu Prismu (K-03 až K-07) a od 9. 12. 2026 jsou v `main` realizována pro Prism. Další volné ID je RH-078.
 
 ## Aktuální základ v `main`
 
@@ -9,15 +9,33 @@ Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implem
 | --- | --- |
 | Shell (RadimNexus) | 0.6.0 |
 | Rozcestník (Pathfinder) | 1.15.0 |
-| Image Converter (Prism) | 0.6.0 |
+| Image Converter (Prism) | 0.7.0 |
 | XML Feed Explorer (Synapse) | 0.7.0 |
 | XmlWorker | 0.4.0 |
 | Kalendář (Calendar) | 0.4.0 |
 
-Verze odpovídají dokončení RH-066 RadimNexus, které je od 7. 12. 2026 v `main` (fast-forward). Dále Core 0.3.0, Contracts 0.2.0, Controls 0.2.0, Integration 1.1.0, Backup 1.1.0 a Restore 1.0.1. Předchozí vydání RH-050 je v `main` od 5. 12. 2026 (`7662179`).
+Verze odpovídají dokončení RH-066 RadimNexus (v `main` od 7. 12. 2026, fast-forward) a vydání modernizace Prismu IC-A až IC-F (v `main` od 9. 12. 2026). Dále Core 0.3.0, Contracts 0.2.0, Controls 0.3.0, Integration 1.1.0, Backup 1.2.0, Restore 1.0.1, Storage 1.0.0, Profiles 1.1.0, ImageProcessing 0.2.0 a FileNaming 1.1.0 (první explicitní verze). Vydáním Prismu se změnily Prism, Controls, ImageProcessing, FileNaming, Backup a Profiles ([vydání Prismu](PRISM_IC_RELEASE.md)); ostatní komponenty beze změny. Předchozí vydání RH-050 je v `main` od 5. 12. 2026 (`7662179`).
 
 Autoritativní verze jsou v příslušných csproj, viz [MODULE_VERSIONING.md](MODULE_VERSIONING.md).
 Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessing, ImageDownloading a FileNaming. Rozšiřovat je podle potřeby; nevytvářet paralelní implementace. ImageDownloading a FileNaming mají zatím obrazově specifický rozsah. Revize vychází z vybraného kódu, changelogů a dokumentace, nikoli z nového běhu testů. Stav „částečně“ nebo „prověřit“ není potvrzením úplného splnění.
+
+## Aktivní vývoj
+
+Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (podmíněné GO) kvalifikovaná na druhém počítači a 9. 12. 2026 sloučená do `main` jako Prism 0.7.0 ([vydání a kvalifikace](PRISM_IC_RELEASE.md), [IC-F](PRISM_IC_F.md)). Pracovní větev `feature/prism-modernization` zůstává zachována. Žádná další kapitola není zahájena; podle aktuálního pořadí následuje ADX (RH-072), jehož zahájení vyžaduje samostatné schválení.
+
+## Portfolio modulů
+
+| Modul | Stav | Priorita / orientační náročnost |
+| --- | --- | --- |
+| Pathfinder | Existující | Další rozšíření dle backlogu |
+| Prism | Existující, modernizace IC-A až IC-F dokončena a vydána 0.7.0 (9. 12. 2026) | Další rozšíření dle backlogu (RH-027, PF-01, kandidáti K) |
+| Synapse | Existující | Další potřeby podle praxe |
+| Calendar | Existující, RH-077 návrh | RH-077 6/10, priorita neurčena |
+| Scribe | Plánovaný PDF modul | Po ADX a System Tray, první verze 4–5/10 |
+| Mastermind | Produktové plánování RH-065; review vyhodnoceno | Střední, jádro 8/10, celý rozsah k novému odhadu |
+| AddressBook | Návrh RH-063 | Střední, 6/10 |
+| Singularity (Archive Tool Lite) | Plán RH-048; možný reuse infrastruktury Backup V2 | 4/10 |
+| Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
 
 ## Pořadí realizace a předávací bloky
 
@@ -31,20 +49,20 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 | 2b | ADX-00 až ADX-09 | RadimNexus Adaptive Desktop Experience (RH-072, zahrnuje RH-061 a RH-069): audit, designový základ, domovská obrazovka, adaptivní karty, hustota, InfoCenter, ambient a pohyb, Theme Studio, experimentální materiály, kvalifikace. Vysoká priorita, navazuje na RH-066; schválená budoucí kapitola, nezahájeno. Podle aktualizovaného pořadí (8. 12. 2026) hned po dokončení Prismu, před System Tray a Scribe |
 | 2c | ST-A až ST-C | System Tray Integration (RH-071): nastavení a společná tray ikona, provoz na pozadí, bezpečné ukončení a kvalifikace (orientačně 3 bloky). Vysoká priorita; schválená budoucí kapitola, nezahájeno. Podle aktualizovaného pořadí (8. 12. 2026) po dokončení Prismu a ADX, před Scribe |
 | 3 | S-A až S-D | Cílený audit Shellu, úlohy/diagnostika, stahování/pojmenování, bezpečné výstupy a kvalifikace (3–4 bloky) |
-| 4 | IC-A až IC-F | Prism (Image Converter): IC-A audit (hotovo 7. 12. 2026), IC-B stabilizace a pipeline (uzavřeno 8. 12. 2026), IC-C geometrie a nastavení (uzavřeno 8. 12. 2026), IC-D grafické operace a komprese (uzavřeno 8. 12. 2026), IC-E náhledy, názvy a správa souborů (uzavřeno 9. 12. 2026 po review IC-E8), IC-F závěrečná stabilizace a kvalifikace (9. 12. 2026, čeká na review; duplicity RH-027 přesunuty do backlogu). **Aktuální kapitola**, viz sekce Image Converter |
+| 4 | IC-A až IC-F | Prism (Image Converter): IC-A audit (hotovo 7. 12. 2026), IC-B stabilizace a pipeline (uzavřeno 8. 12. 2026), IC-C geometrie a nastavení (uzavřeno 8. 12. 2026), IC-D grafické operace a komprese (uzavřeno 8. 12. 2026), IC-E náhledy, názvy a správa souborů (uzavřeno 9. 12. 2026 po review IC-E8), IC-F závěrečná stabilizace a kvalifikace (uzavřeno 9. 12. 2026 po review s podmíněným GO; duplicity RH-027 přesunuty do backlogu). **Dokončeno, vydáno jako Prism 0.7.0 a sloučeno do `main` 9. 12. 2026**, viz sekce Prism |
 | 5 | PDF-A až PDF-C | PDF prototyp, engine, UI a kvalifikace (5–7 bloků); prototyp lze zařadit dříve, nikoli současně druhým agentem |
 | 6 | XML-A až XML-C | Ověření zbývajících potřeb XML Feed Exploreru podle praktického používání |
 | 7 | AT-A až AT-C | Archive Tool Lite: prototyp/licence, engine, UI a kvalifikace (3–4 bloky) |
 | 8 | W-A až W-C | Propojení modulů, historie/workflow, sledované složky včetně automatické konverze Prismu (RH-041) a dry run (4–6 bloků); navazuje na RH-071, RH-011 a RH-012 |
 | 9 | Odloženo | RHA, Helios, updater, pokročilé PDF/OCR |
 
-**Aktuální pořadí vývoje (aktualizováno 8. 12. 2026 při review IC-B, upřesňuje rozhodnutí Q2):** 1. dokončení Prismu (IC-B až IC-F); 2. Adaptive Desktop Experience (ADX, RH-072); 3. System Tray Integration (RH-071); 4. Scribe (PDF Converter, etapa 5); poté další schválené kapitoly podle následného rozhodnutí uživatele. RH-041 zůstává budoucí etapou automatizace (etapa 8). Číslování etap v tabulce je evidenční, nikoli pořadí realizace.
+**Aktuální pořadí vývoje (aktualizováno 8. 12. 2026 při review IC-B, upřesňuje rozhodnutí Q2):** 1. dokončení Prismu (IC-B až IC-F, hotovo a sloučeno do `main` 9. 12. 2026); 2. Adaptive Desktop Experience (ADX, RH-072); 3. System Tray Integration (RH-071); 4. Scribe (PDF Converter, etapa 5); poté další schválené kapitoly podle následného rozhodnutí uživatele. RH-041 zůstává budoucí etapou automatizace (etapa 8). Číslování etap v tabulce je evidenční, nikoli pořadí realizace.
 
 Počty a hranice bloků jsou orientační. Podrobné schválené zadání vzniká v dokumentu konkrétní etapy. Rozcestník lze realizovat před společnou správou nastavení pouze při zachování bezpečnosti a kompatibility jeho dat. Modernizace vzhledu Shellu pokračuje výhradně v rámci ADX (RH-072) nad současným WinForms; přechod na jiný UI framework není cílem.
 
-## Backlog (75 stabilních požadavků)
+## Produktový backlog (77 stabilních RH-ID)
 
-### Rozcestník
+### Pathfinder (Rozcestník)
 | ID | Požadavek a zbývající rozsah | Stav |
 | --- | --- | --- |
 | RH-001 | Otevřít umístění vedle kopírování cesty; soubor označit v Exploreru, složku otevřít; lokální i síťové cesty | Plán |
@@ -86,9 +104,9 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 | RH-039 | Trvalá historie zpracování; odlišit od omezené historie TaskService. Zapisuje i výsledky sledovaných složek (RH-041) | Prověřit |
 | RH-040 | Automatizované pracovní postupy | Plán |
 | RH-041 | Sledované složky za běhu aplikace; první využití automatická konverze nových souborů v Prismu podle přiřazeného profilu (viz samostatná sekce) | Plán, rozšířeno 7. 12. 2026 |
-| RH-042 | Dry run, náhled plánovaných změn bez zápisu | Pro Prism hotovo na pracovní větvi v IC-E4 (plán dávky bez zápisu a rezervací: cíle, kolize, rozměry, chyby; spuštění dávky z plánu); obecný dry run pro další moduly a sledované složky (W-A až W-C) zůstává plánem |
+| RH-042 | Dry run, náhled plánovaných změn bez zápisu | Pro Prism hotovo v IC-E4 (plán dávky bez zápisu a rezervací: cíle, kolize, rozměry, chyby; spuštění dávky z plánu), v `main` od Prism 0.7.0; obecný dry run pro další moduly a sledované složky (W-A až W-C) zůstává plánem |
 | RH-043 | Sdílené stahování; rozšířit existující ImageDownloading podle potřeby | Částečně |
-| RH-045 | Šablony názvů s proměnnými podle modulu; využít FileNaming | Pro Prism hotovo na pracovní větvi v IC-E3 (obecná `FileNameTemplate` ve FileNaming: název, přípona, formát, počítadlo, datum, rozměry; profil, plán dávky, retry); ostatní moduly podle potřeby |
+| RH-045 | Šablony názvů s proměnnými podle modulu; využít FileNaming | Pro Prism hotovo v IC-E3 (obecná `FileNameTemplate` ve FileNaming 1.1.0: název, přípona, formát, počítadlo, datum, rozměry; profil, plán dávky, retry), v `main` od Prism 0.7.0; ostatní moduly podle potřeby |
 | RH-050 | Settings, Profiles & Backup (viz samostatná sekce) | Hotovo, uzavřeno a sloučeno do `main` (`7662179`, 5. 12. 2026) |
 | RH-052 | Střídavý vývoj Codex/Claude | Schváleno, pravidla existují |
 | RH-061 | Live Module Cards: stručný živý obsah karet modulů (1–2 řádky ze skutečných dat, volitelné, bez inicializace modulu, pokud existuje bezpečné čtecí rozhraní). Od 7. 12. 2026 součást ADX (RH-072, etapa ADX-05) se společnými datovými poskytovateli s InfoCenter (RH-069); původní rozsah (volitelné rozšíření kontraktu, první konzument Calendar, stávající moduly se nemění) zachován | Plán, přesunuto pod ADX |
@@ -96,49 +114,52 @@ Realizovat při modernizaci Rozcestníku (etapa 1). Cílem je rychlé vizuální
 | RH-071 | System Tray Integration: provoz celého RadimNexusu v systémové oblasti Windows (viz samostatná sekce) | Plán, vysoká priorita |
 | RH-072 | RadimNexus Adaptive Desktop Experience (ADX): zastřešující kapitola modernizace vzhledu a ergonomie, rozšíření původní myšlenky Advanced Appearance (viz samostatná sekce) | Plán, vysoká priorita |
 
-### Image Converter
+### Prism (Image Converter)
 | ID | Požadavek a zbývající rozsah | Stav |
 | --- | --- | --- |
-| RH-003 | Audit a reorganizace všech rozšířených nastavení | Audit hotov v IC-A; reorganizace hotova v IC-C (nemodální panel, editor vybraného kroku) |
-| RH-004 | Volitelná posloupnost obrazových operací; změna pořadí, vypnutí, individuální parametry; validace a finální kódování poslední | Hotovo v IC-B (B3, uzavřeno 8. 12. 2026, mimo `main`): pevná kostra a řaditelné editační operace (Q3), profily v2 s jednosměrnou migrací (Q4) |
-| RH-005 | Nejdelší/nejkratší strana, šířka/výška, pevné rozměry, procenta, poměr stran a volba nezvětšovat | Hotovo v IC-C (Prism); nejdelší strana v XML UI přes Fit |
-| RH-006 | Samostatné záložky Rozměry, Ořez, Automatický ořez; využít existující ořez bílých a průhledných okrajů | Hotovo v IC-C jako kroky pipeline s vlastním editorem; grafický editor ručního ořezu nad náhledem doplněn na pracovní větvi v IC-E2 |
+| RH-003 | Audit a reorganizace všech rozšířených nastavení | Hotovo: audit v IC-A, reorganizace v IC-C (nemodální panel, editor vybraného kroku); v `main` od Prism 0.7.0 |
+| RH-004 | Volitelná posloupnost obrazových operací; změna pořadí, vypnutí, individuální parametry; validace a finální kódování poslední | Hotovo v IC-B (B3): pevná kostra a řaditelné editační operace (Q3), profily v2 s jednosměrnou migrací (Q4); v `main` od Prism 0.7.0 |
+| RH-005 | Nejdelší/nejkratší strana, šířka/výška, pevné rozměry, procenta, poměr stran a volba nezvětšovat | Hotovo v IC-C (Prism), v `main` od Prism 0.7.0; nejdelší strana v XML UI přes Fit |
+| RH-006 | Samostatné záložky Rozměry, Ořez, Automatický ořez; využít existující ořez bílých a průhledných okrajů | Hotovo v IC-C jako kroky pipeline s vlastním editorem; grafický editor ručního ořezu nad náhledem v IC-E2; v `main` od Prism 0.7.0 |
 | RH-009 | Vlastní konverzní profily | Hotovo v RH-050 (pracovní profily Image Converteru 0.5.0) |
-| RH-023 | Interaktivní porovnání před/po | Hotovo na pracovní větvi v IC-E1 (náhled skutečného výsledku přes engine, originál, výsledek, vedle sebe, dělicí čára, zoom 1:1, posun, velikost souboru); uzavření s IC-E po review |
-| RH-024 | Cílová velikost souboru: volitelný režim, maximální velikost, minimální kvalita jen u kodeků, které ji podporují, volitelné dodatečné zmenšení (výchozí vypnuto), při nedosažení nejlepší výsledek s varováním nebo nepublikovat, omezený počet pokusů, uložení do profilu (Q8) | Dokončeno na pracovní větvi v IC-D (JPEG, ztrátový WebP, AVIF; engine, profil, UI, CSV), uzavřeno 8. 12. 2026; známé omezení: u WebP/AVIF nemusí najít nejvyšší vyhovující kvalitu ([PRISM_IC_D.md](PRISM_IC_D.md)) |
-| RH-025 | Hromadné přejmenování, využít FileNaming | Pro zdroje Prismu hotovo na pracovní větvi v IC-E3 (pravidlo `FileRenameRule`, plán, kontrola identity, kolize, výměny a cykly, zrušení; bez návratu Undo); uzavření s IC-E po review |
-| RH-026 | Vodoznaky, loga, grafické štítky (např. Black Friday); interní knihovna grafických podkladů Prismu se spravovanými kopiemi, stabilními ID, náhledy, kategoriemi, sdílením profily, kontrolou referencí, zálohou a exportem profilu s podklady (Q6) | Dokončeno na pracovní větvi v IC-D (knihovna podkladů, krok Vložit grafiku, balíček profilu, záloha v3 a obnova), uzavřeno 8. 12. 2026; text, fonty, rotace a režimy prolnutí mimo rozsah ([PRISM_IC_D.md](PRISM_IC_D.md)) |
-| RH-027 | Duplicity: fyzická identita, SHA-256, shoda dekódovaných pixelů, experimentální perceptuální podobnost; testovací sada, potvrzení, bez automatického mazání | Částečný základ; backlog (rozhodnutí 9. 12. 2026 při zahájení IC-F – není součástí modernizace Prismu) |
-| RH-028 | Plátno, okraje, výplň, pozadí a kotvy | Hotovo v IC-C (včetně opravy F-10) |
-| RH-051 | Lanczos (výchozí), Mitchell, Bicubic, Bilinear, Nearest Neighbor v ImageProcessing; nezávisle na kvalitě komprese; vlastní profily. Podle Q5 ve společném enginu a v Prismu, samostatný algoritmus pro každou operaci změny rozměrů, Synapse funkčně beze změny | Hotovo v IC-C, 2/10 |
-| RH-070 | Import obrázků z URL do Prismu přes existující ImageDownloading, bez paralelního stahovacího enginu, se zachováním limitů stahování a dekódování (audit K-03) | Hotovo na pracovní větvi v IC-E5 (dialog adres, limity ImageDownloading, spravované úložiště `downloads\`, původ bez citlivé části adresy); uzavření s IC-E po review |
-| RH-073 | Vestavěné konverzní předvolby z ImageConversionPresets (Produktové fotografie, Energetické štítky), jasně odlišené od uživatelských profilů (audit K-04) | Hotovo na pracovní větvi v IC-E5 (Produktová fotografie, Energetický štítek; neuložené změny profilu, bez automatického vzniku profilu); uzavření s IC-E po review |
-| RH-074 | Zachování seznamu souborů a výsledků po zavření záložky a po restartu; návrh trvalého ukládání a životního cyklu, přesunuté nebo odstraněné zdroje, bez automatického opakování dokončených konverzí; provázání s RH-039 (audit K-05) | Hotovo na pracovní větvi v IC-E6 až IC-E6.2 (pracovní seznam `worklist.json` s revizemi, poslední výsledky, přerušené dávky, evidence vlastních stažených souborů se SHA-256); trvalá historie RH-039 mimo rozsah; uzavření s IC-E po review |
-| RH-075 | Vyhledávání v seznamu souborů, filtrování podle výsledku, návrat filtru „jen chyby“, použitelnost při velkém počtu položek (audit K-06) | Hotovo na pracovní větvi v IC-E7 a IC-E7.1 (hledání, filtry stavu a formátu, rozsah dávky, výběr podle identity, 2 000 položek bez blokování); uzavření s IC-E po review |
-| RH-076 | Otevření originálního souboru a zobrazení v Průzkumníku s označením souboru přes vhodnou společnou infrastrukturu s Pathfinderem (audit K-07, souvisí s RH-001) | Hotovo na pracovní větvi v IC-E7 a IC-E7.1 pro Prism (sdílená `RadimHub.Controls.ShellLocations`, ověřeno i skutečným shellem); Pathfinder zatím nemigrován; uzavření s IC-E po review |
+| RH-023 | Interaktivní porovnání před/po | Hotovo v IC-E1 (náhled skutečného výsledku přes engine, originál, výsledek, vedle sebe, dělicí čára, zoom 1:1, posun, velikost souboru); v `main` od Prism 0.7.0 |
+| RH-024 | Cílová velikost souboru: volitelný režim, maximální velikost, minimální kvalita jen u kodeků, které ji podporují, volitelné dodatečné zmenšení (výchozí vypnuto), při nedosažení nejlepší výsledek s varováním nebo nepublikovat, omezený počet pokusů, uložení do profilu (Q8) | Hotovo v IC-D (JPEG, ztrátový WebP, AVIF; engine, profil, UI, CSV), v `main` od Prism 0.7.0; známé omezení: u WebP/AVIF nemusí najít nejvyšší vyhovující kvalitu ([PRISM_IC_D.md](PRISM_IC_D.md)) |
+| RH-025 | Hromadné přejmenování, využít FileNaming | Pro zdroje Prismu hotovo v IC-E3 (pravidlo `FileRenameRule`, plán, kontrola identity, kolize, výměny a cykly, zrušení; bez návratu Undo); v `main` od Prism 0.7.0 |
+| RH-026 | Vodoznaky, loga, grafické štítky (např. Black Friday); interní knihovna grafických podkladů Prismu se spravovanými kopiemi, stabilními ID, náhledy, kategoriemi, sdílením profily, kontrolou referencí, zálohou a exportem profilu s podklady (Q6) | Hotovo v IC-D (knihovna podkladů, krok Vložit grafiku, balíček profilu, záloha v3 a obnova), v `main` od Prism 0.7.0; text, fonty, rotace a režimy prolnutí mimo rozsah ([PRISM_IC_D.md](PRISM_IC_D.md)) |
+| RH-027 | Duplicity: fyzická identita, SHA-256, shoda dekódovaných pixelů, experimentální perceptuální podobnost; testovací sada, potvrzení, bez automatického mazání | Částečný základ; backlog (rozhodnutí 9. 12. 2026 při zahájení IC-F – není součástí modernizace Prismu, bez etapy a bez odhadu) |
+| RH-028 | Plátno, okraje, výplň, pozadí a kotvy | Hotovo v IC-C (včetně opravy F-10), v `main` od Prism 0.7.0 |
+| RH-051 | Lanczos (výchozí), Mitchell, Bicubic, Bilinear, Nearest Neighbor v ImageProcessing; nezávisle na kvalitě komprese; vlastní profily. Podle Q5 ve společném enginu a v Prismu, samostatný algoritmus pro každou operaci změny rozměrů, Synapse funkčně beze změny | Hotovo v IC-C, v `main` od Prism 0.7.0 a ImageProcessing 0.2.0, 2/10 |
+| RH-070 | Import obrázků z URL do Prismu přes existující ImageDownloading, bez paralelního stahovacího enginu, se zachováním limitů stahování a dekódování (audit K-03) | Hotovo v IC-E5 a IC-E6 (dialog adres, limity ImageDownloading, spravované úložiště `downloads\`, evidence stažených souborů se SHA-256 a úklid, původ bez citlivé části adresy); v `main` od Prism 0.7.0 |
+| RH-073 | Vestavěné konverzní předvolby z ImageConversionPresets (Produktové fotografie, Energetické štítky), jasně odlišené od uživatelských profilů (audit K-04) | Hotovo v IC-E5 (Produktová fotografie, Energetický štítek; neuložené změny profilu, bez automatického vzniku profilu); v `main` od Prism 0.7.0 |
+| RH-074 | Zachování seznamu souborů a výsledků po zavření záložky a po restartu; návrh trvalého ukládání a životního cyklu, přesunuté nebo odstraněné zdroje, bez automatického opakování dokončených konverzí; provázání s RH-039 (audit K-05) | Hotovo v IC-E6 až IC-E6.2 (pracovní seznam `worklist.json` s revizemi, poslední výsledky, přerušené dávky, evidence vlastních stažených souborů se SHA-256); v `main` od Prism 0.7.0; trvalá historie RH-039 mimo rozsah a dál otevřená |
+| RH-075 | Vyhledávání v seznamu souborů, filtrování podle výsledku, návrat filtru „jen chyby“, použitelnost při velkém počtu položek (audit K-06) | Hotovo v IC-E7 a IC-E7.1 (hledání, filtry stavu a formátu, rozsah dávky, výběr podle identity, 2 000 položek bez blokování; IC-F změřeno 5 000 položek); v `main` od Prism 0.7.0 |
+| RH-076 | Otevření originálního souboru a zobrazení v Průzkumníku s označením souboru přes vhodnou společnou infrastrukturu s Pathfinderem (audit K-07, souvisí s RH-001) | Pro Prism hotovo v IC-E7 a IC-E7.1 (sdílená `RadimHub.Controls.ShellLocations` v Controls 0.3.0, ověřeno skutečným shellem); v `main` od Prism 0.7.0; Pathfinder zatím nemigrován (RH-001 zůstává plánem) |
 
 Pipeline nesmí obejít bezpečné dekódování, limity, ochranu originálů a publikaci. Zachovat výchozí chování a zpětnou kompatibilitu.
 
-#### Etapy Prismu (aktualizováno 7. 12. 2026 po auditu IC-A a rozhodnutích Q1–Q10)
+**Implementace IC-B až IC-F jsou od 9. 12. 2026 v `main` (Prism 0.7.0, ImageProcessing 0.2.0, FileNaming 1.1.0, Controls 0.3.0, Backup 1.2.0, Profiles 1.1.0).** Požadavky realizované jen pro Prism (RH-042, RH-045, RH-076) nejsou globálně dokončené.
+
+#### Etapy Prismu — uzavřeno a vydáno 9. 12. 2026
 
 | Etapa | Obsah | Stav |
 | --- | --- | --- |
 | IC-A – Audit | Audit architektury a funkcí ([PRISM_AUDIT.md](PRISM_AUDIT.md)) | Hotovo 7. 12. 2026 |
-| IC-B – Stabilizace a pipeline | B1 stabilizace a výkon (F-01 až F-06); B2 orchestrace nezávislá na UI; B3 konfigurovatelná pipeline (RH-004) a profily v2 ([PRISM_IC_B.md](PRISM_IC_B.md)) | Uzavřeno 8. 12. 2026 po nezávislém review (včetně oprav B5); na větvi `feature/prism-modernization`, bez merge do `main` a bez vydání verzí |
-| IC-C – Geometrie a nastavení | RH-003, RH-005, RH-006, RH-028, RH-051 (filtry převzorkování ve společném enginu a v Prismu); oprava F-10; reorganizace rozšířených nastavení ([PRISM_IC_C.md](PRISM_IC_C.md)) | Uzavřeno 8. 12. 2026 po nezávislém review IC-C5 (P3-01 nepotvrzen, P3-02 opraven); na větvi `feature/prism-modernization`, bez merge do `main` a bez vydání verzí |
-| IC-D – Grafické operace a komprese | RH-026 s interní knihovnou grafických podkladů; RH-024 s nižší prioritou ([PRISM_IC_D.md](PRISM_IC_D.md)) | Uzavřeno 8. 12. 2026 po nezávislém review a opravách IC-D7 (referenční commit `3315ceb`); na větvi `feature/prism-modernization`, bez merge do `main` a bez vydání verzí |
-| IC-E – Náhledy, názvy a správa souborů | RH-023, RH-025, RH-045, relevantní část RH-042, RH-070 a RH-073 až RH-076 (K-03 až K-07), aktualizace uživatelského návodu; grafický editor ořezu nad náhledem ([PRISM_IC_E.md](PRISM_IC_E.md)) | Implementováno E1–E7 včetně opravných bloků IC-E6.1, IC-E6.2 a IC-E7.1; závěrečná kvalifikace IC-E8 9. 12. 2026; uzavřeno 9. 12. 2026 po nezávislém review (GO); na větvi `feature/prism-modernization`, bez merge do `main` a bez vydání verzí |
-| IC-F – Stabilizace a kvalifikace | Závěrečná kvalifikace Prismu: životní cyklus prostředků a paměť souběžných dávek s grafikou, výkon, bezpečnost na junction, hardlink, symlink a síťových cestách, testovací infrastruktura, kompletní regrese, UI, příprava vydání a návrh verzí ([PRISM_IC_F.md](PRISM_IC_F.md)). RH-027 (duplicity) přesunuto do backlogu | Provedeno 9. 12. 2026 (oprava enginu F-01, výkonový nález PF-01 k rozhodnutí); čeká na nezávislé review; na větvi `feature/prism-modernization`, bez merge do `main` a bez vydání verzí |
+| IC-B – Stabilizace a pipeline | B1 stabilizace a výkon (F-01 až F-06); B2 orchestrace nezávislá na UI; B3 konfigurovatelná pipeline (RH-004) a profily v2 ([PRISM_IC_B.md](PRISM_IC_B.md)) | Uzavřeno 8. 12. 2026 po nezávislém review (včetně oprav B5) |
+| IC-C – Geometrie a nastavení | RH-003, RH-005, RH-006, RH-028, RH-051 (filtry převzorkování ve společném enginu a v Prismu); oprava F-10; reorganizace rozšířených nastavení ([PRISM_IC_C.md](PRISM_IC_C.md)) | Uzavřeno 8. 12. 2026 po nezávislém review IC-C5 (P3-01 nepotvrzen, P3-02 opraven) |
+| IC-D – Grafické operace a komprese | RH-026 s interní knihovnou grafických podkladů; RH-024 s nižší prioritou ([PRISM_IC_D.md](PRISM_IC_D.md)) | Uzavřeno 8. 12. 2026 po nezávislém review a opravách IC-D7 (referenční commit `3315ceb`) |
+| IC-E – Náhledy, názvy a správa souborů | RH-023, RH-025, RH-045, relevantní část RH-042, RH-070 a RH-073 až RH-076 (K-03 až K-07), aktualizace uživatelského návodu; grafický editor ořezu nad náhledem ([PRISM_IC_E.md](PRISM_IC_E.md)) | E1–E7 včetně opravných bloků IC-E6.1, IC-E6.2 a IC-E7.1, kvalifikace IC-E8; uzavřeno 9. 12. 2026 po nezávislém review (GO) |
+| IC-F – Stabilizace a kvalifikace | Životní cyklus prostředků a paměť souběžných dávek s grafikou, výkon, bezpečnost na junction, hardlink, symlink a síťových cestách, testovací infrastruktura, kompletní regrese, UI, příprava vydání ([PRISM_IC_F.md](PRISM_IC_F.md)). RH-027 (duplicity) přesunuto do backlogu | Uzavřeno 9. 12. 2026 po nezávislém review (podmíněné GO); oprava enginu F-01 (souběžná rezervace názvu), výkonový nález PF-01 v technickém dluhu |
+| IC-RELEASE – Vydání a integrace | Ověření zbývajících regresních selhání na `main`, kvalifikace na druhém počítači, verze a CHANGELOG, sloučení s ROADMAP 3.0, finální sestavení ([PRISM_IC_RELEASE.md](PRISM_IC_RELEASE.md)) | Hotovo 9. 12. 2026; sloučeno do `main` |
 
-**Grafický editor ořezu (návrh z IC-D, realizován v IC-E2).** Obdélník výřezu tažený myší nad náhledem
+**Grafický editor ořezu — implementován v IC-E2.** Obdélník výřezu tažený myší nad náhledem
 vybraného obrázku, úchyty rohů a hran, volitelné zamknutí poměru stran z předvoleb kroku a ovládání šipkami. Editor
 nezavádí nový model: zapisuje hodnoty existujícího kroku `crop` (obdélník v px nebo %), takže profil, validace,
-predikce rozměru i dávka zůstávají beze změny. Protože se hodnoty vztahují ke konkrétnímu obrázku, editor má
-upozornit, že u dávky různých rozměrů je vhodnější zadání v procentech nebo poměrem.
+predikce rozměru i dávka zůstávají beze změny. Protože se hodnoty vztahují ke konkrétnímu obrázku, editor
+upozorňuje, že u dávky různých rozměrů je vhodnější zadání v procentech nebo poměrem.
 
-Orientačně 12–15 předávacích bloků. IC-C ani IC-E nejsou blokovány etapou ADX-01. Kandidáti auditu K-01 (HEIC/HEIF), K-02 (ICO), K-08 (otočení, převrácení, doostření), K-09 (tolerantní čtení JPEG) a K-10 (nastavitelný paralelismus) zůstávají v backlogu bez implementace; K-ID jsou odkazy na audit.
+Modernizace proběhla v etapách IC-A až IC-F a vydání IC-RELEASE. Kandidáti auditu K-01 (HEIC/HEIF), K-02 (ICO), K-08 (otočení, převrácení, doostření), K-09 (tolerantní čtení JPEG) a K-10 (nastavitelný paralelismus) zůstávají v backlogu bez implementace; K-ID jsou odkazy na audit.
 
-### PDF Converter
+### Scribe (PDF Converter)
 | ID | Požadavek | Stav |
 | --- | --- | --- |
 | RH-007 | Dávkový PDF → obrázky; profil Energetické štítky | Plán |
@@ -150,7 +171,7 @@ Orientačně 12–15 předávacích bloků. IC-C ani IC-E nejsou blokovány etap
 
 První verze vychází z dosavadního Python workflow: dávka PDF, JPEG RGB 200 DPI, kvalita 90, optimalizovaný progresivní výstup, každá stránka zvlášť, první base.jpg, další base_2.jpg atd., časová výstupní složka, paralelní zpracování, log a otevření výstupu. Chování ověřit proti skutečnému skriptu a vzorku štítků. Prototyp rendereru (např. PDFium) musí prověřit licence, distribuci, bezpečnost, souběh a výslednou kvalitu. Využít existující ImageProcessing pro bitmapový výstup a EnergyLabel preset po ověření, nikoli předávat PDF do obrazového enginu. 
 
-### XML Feed Explorer
+### Synapse (XML Feed Explorer)
 | ID | Požadavek | Stav |
 | --- | --- | --- |
 | RH-029 | Porovnávání feedů | Prověřit rozsah |
@@ -163,7 +184,7 @@ První verze vychází z dosavadního Python workflow: dávka PDF, JPEG RGB 200 
 
 Nevytvářet druhého správce obrázků. G6.2 již poskytuje náhledy, omezenou cache, stahování, pojmenování, konverzi a obsahovou deduplikaci. Před další implementací porovnat s aktuálním kódem a uživatelským workflow. 
 
-### Kalendář
+### Calendar (Kalendář)
 | ID | Požadavek a zbývající rozsah | Stav |
 | --- | --- | --- |
 | RH-054 | Jmeniny podle českého občanského kalendáře jako pevná data v kódu bez internetu; záhlaví dne, tooltip dne v malém měsíci, „Dnes má svátek“ v sidebaru; uvést zdroj seznamu, vyřešit dny bez jména a 29. 2.; hledání podle jména až v rámci RH-017 | Hotovo, K-A (Kalendář 0.2.0) |
@@ -174,8 +195,9 @@ Nevytvářet druhého správce obrázků. G6.2 již poskytuje náhledy, omezenou
 | RH-059 | Přesun a duplikace poznámky přes místní nabídku | Plán, K-B |
 | RH-060 | Vrácení poslední úpravy poznámky; zachovat ochranu pozdějších změn jako u vrácení smazání | Plán, K-B |
 | RH-062 | Přetažení poznámky myší a našeptávání textů | Odloženo (riziko pro rychlý zápis a přístupnost) |
+| RH-077 | Calendar: Split Week/Day Workspace — týdenní přehled vlevo, detail dne s hodinovou osou vpravo, časované události a délka trvání; viz samostatná sekce | Návrh, náročnost 6/10, priorita a etapa neurčeny |
 
-Žádný z požadavků nemění schéma `calendar.json`, kontrakt modulů ani Shell kromě běžného sestavení a posouzení verze při vydání. Živý obsah karty Kalendáře na domovské obrazovce je RH-061 v Shellu. Podrobné zadání K-A a jeho stav je v [KALENDAR_KA.md](KALENDAR_KA.md).
+Uvedené požadavky RH-054 až RH-062 nemění schéma `calendar.json`, kontrakt modulů ani Shell kromě běžného sestavení a posouzení verze při vydání. Živý obsah karty Kalendáře na domovské obrazovce je RH-061 v Shellu. Podrobné zadání K-A a jeho stav je v [KALENDAR_KA.md](KALENDAR_KA.md).
 
 ### Archive Tool a budoucí integrace
 | ID | Požadavek | Stav |
@@ -185,7 +207,68 @@ Nevytvářet druhého správce obrázků. G6.2 již poskytuje náhledy, omezenou
 | RH-049 | Vlastní formát RHA | Odložený experiment |
 
 RH-048: vytváření a rozbalování otevřených formátů ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, GZIP; RAR pouze čtení/rozbalování. Seznam je cílový, nikoli ověřená schopnost jedné knihovny. AT-A ověří engine, licence a portable distribuci; AT-B komprese, rozbalování, integrita a bezpečnost; AT-C UI, prohlížení obsahu, dávky, úroveň komprese, drag/drop, samostatné profily a kvalifikace. Chránit před únikem cest, odkazy, dekompresními bombami, kolizemi a nedostatkem místa. Šifrování, editace a vícedílné archivy nejsou podmínkou Lite.
+Technologická návaznost Singularity ↔ Backup V2 schválena 9. 12. 2026: společné nízkoúrovňové schopnosti ZIP64, streamování a bezpečná práce s archivy podle skutečného využití. SPB-V2-02 posoudí hranice reuse; AT-A ověří existující kód a vhodnost jedné společné knihovny (pracovní názvy RadimHub.ArchiveProcessing / RadimHub.Archiving). Bez blokující závislosti, nového projektu či změny rozsahu RH-048. Viz [Singularity § 4.1](ARCHIVE_TOOL_LITE.md#41-technologická-návaznost-na-backup-v2-schváleno-9-12-2026) a [Backup V2](BACKUP_FORMAT_V2.md).
+
 RH-049: vlastní verzovaný kontejner s existujícími algoritmy (Zstandard/LZMA2), adaptivní kompresí, prověřeným šifrováním, obnovou poškozených dat a samostatnou čtečkou. Neznámý formát není šifrování. Bez závazku realizace.
+
+## RH-077 – Calendar: Split Week/Day Workspace
+
+**Návrh 8. 12. 2026.** Rozšíření existujícího Calendaru (technické ID Kalendar), nikoli nový modul. Předběžná náročnost 6/10. Priorita a pořadí realizace zatím neurčeny; bez schválení implementace. Motivace: na široké pracovní ploše současného týdenního seznamu zůstává významná část nevyužita. Uživatel chce vedle jednotlivých dní týdne zobrazit hodinový rozpis vybraného dne a zadávat délku události. Zachovat rychlost zápisu běžných poznámek a charakter osobního kalendáře.
+
+### Rozdělená pracovní plocha
+
+- Vlevo týdenní seznam pondělí–neděle, vpravo detail vybraného dne. Výchozí návrh poměru šířek 35:65, nastavitelný oddělovač, přiměřené minimální šířky a zapamatování preference. Na úzkém okně adaptivní přepnutí nebo sbalení panelu; konkrétní chování ověřit v kontextu ADX.
+- Levý panel zachová datum, den, jmeniny, svátky, mosty, zvýraznění dneška a přehled poznámek/událostí. Časované položky mohou mít stručný čas a barevnou značku druhu. U mnoha položek kompaktní souhrn, nikoli neomezené roztahování týdne.
+- Kliknutí či klávesový výběr dne okamžitě aktualizuje pravý panel bez otevření dialogu. Dnešek a vybraný den vizuálně odlišit. Zachovat navigaci týdnem, Dnes, malý měsíc, hledání, kopírování týdne a existující rychlý zápis. Při navigaci z výsledku hledání otevřít správný den a zaměřit položku.
+- Pravý panel: záhlaví vybraného dne, oddělená oblast celodenních/časově neurčených poznámek a svislá časová osa 00:00–24:00. Viditelný rozsah lze posouvat; výchozí pozice kolem běžných denních hodin, u dneška možnost posunu k aktuálnímu času. Neomezovat zadání pouze na pracovní dobu.
+- Časové bloky umístit podle začátku a délky, nikoli podle pořadí zápisu. Hodinové značky, jemné dělení (např. 15/30 minut), čitelný název, čas od–do, druh/barva, detail delšího textu. Krátké události zobrazit čitelně i při malé výšce bloku, bez klamného prodloužení skutečného intervalu. Překrývající se události zobrazit vedle sebe nebo jinak jednoznačně; překryv je informativní, nikoli automatická chyba. U dneška čára aktuálního času; aktualizace pouze při viditelném relevantním pohledu.
+- Zachovat světlý/tmavý motiv, společné ovládací prvky, ovládání klávesnicí, DPI a střídmou desktopovou estetiku. Artwork nesmí překrývat pracovní obsah.
+
+### Zadávání a úprava událostí
+
+- Zachovat existující rychlou poznámku bez povinného zadávání času. Uživatel zvolí časovanou událost nebo celodenní/časově neurčený zápis; původní poznámky nesmějí získat vymyšlené časy.
+- Pro časovanou událost název/text, datum, začátek a konec nebo začátek a délka. Například 09:00 + 90 min = 10:30. Změna konce přepočte délku; změna délky přepočte konec. Jednoznačně řešit změnu začátku (návrh: zachovat délku). Povolit minutovou přesnost, rychlé volby délky např. 15/30/60/90 min jako ergonomický návrh.
+- Volitelný detail/poznámka a existující druhy zápisů včetně automatického rozpoznávání, pokud nezasahuje do explicitní volby uživatele. Vytvoření z volného místa časové osy (např. dvojklik) s předvyplněným dnem a časem; také běžné tlačítko/příkaz. Editace a odstranění z obou panelů nad stejným záznamem. Zachovat dosavadní ochranu rozepsaného textu a vrácení smazání.
+- Validovat neprázdný text dle existujících pravidel, platný čas, kladnou délku a konec po začátku. Události přes půlnoc a více dní vyžadují výslovný návrh; pro první rozsah je lze odmítnout s jasným vysvětlením, nikoli tiše zkrátit. Stávající vícedenní poznámky musí zůstat plně podporovány. Upřesnit lokální čas, letní/zimní čas, hranici 24:00 a chování při změně časového pásma.
+
+### Data, kompatibilita a společné služby
+
+- Před implementací audit aktuálního CalendarNote, CalendarDocument, CalendarStore, CalendarBook, CalendarQueries, CalendarTransfer a editoru; nevycházet pouze z historického popisu schématu. Jeden autoritativní model, nikoli nezávislé evidence týdne a časové osy. Rozšíření o volitelné časové údaje nebo jiný kompatibilní model navrhnout podle výsledku auditu. Konec a délka nesmějí vytvářet dvě nezávislé rozporné hodnoty.
+- Zachovat ID, pořadí, texty, druhy a rozsahy dat existujících poznámek. Pokud bude nutná migrace calendar.json, verzovat schéma, vytvořit ochrannou kopii, validovat před publikací a zdokumentovat návrat ke starší verzi; neumožnit tiché odstranění časových údajů starším sestavením. Zachovat ochranu před externí změnou a atomický zápis.
+- RH-050: časové údaje i nastavení rozložení správně zahrnout do příslušných zálohovacích kontraktů, podporovat existující zálohy, Merge/Replace a řešení konfliktů bez ztráty dat. CalendarQueries a CalendarTransfer přizpůsobit tak, aby dosavadní konzumenti (Domů, budoucí živé karty a InfoCenter) fungovali bez inicializace UI a bez duplicit.
+- Hledání, přehled nejbližších položek a kopírování týdne zachovají dosavadní funkci; časované záznamy doplní časy, podle potřeby řazení chronologicky. RH-059/060 zohlednit při návrhu přesunu, duplikace a vrácení úpravy, nikoli automaticky označit za dokončené.
+
+### Orientační náročnost
+
+**Celkem 6/10 — středně náročné rozšíření.** Předběžný produktový odhad schválený k evidenci 8. 12. 2026; upřesní jej audit CAL-S0.
+
+| Oblast | Náročnost (z 10) |
+| --- | ---: |
+| Rozdělení pracovní plochy | 3 |
+| Časový datový model | 6 |
+| Editor událostí a výpočet délky | 4 |
+| Interaktivní hodinová osa | 7 |
+| Zobrazení překrývajících se událostí | 7 |
+| Navigace a vyhledávání | 4 |
+| Případná migrace existujících dat | 6 |
+| Integrace záloh RH-050 | 5 |
+| Testování a kvalifikace | 6 |
+
+Výhodou je existující ukládání, editor poznámek, kategorizace, navigace, hledání a zálohování. Hlavní rizika představují časová geometrie, překryvy a kompatibilita dat. Případné pozdější rozšíření o opakování, drag/drop, připomínky a externí synchronizaci by mohlo zvýšit celkovou náročnost přibližně na 8/10; tyto funkce nejsou součástí nynějšího povinného rozsahu. Odhady nejsou časovým plánem ani schválením implementace.
+
+### Předběžné bloky a ověření
+
+| Blok (pracovní označení) | Rozsah |
+| --- | --- |
+| CAL-S0 | Audit modelu, kompatibility, editoru a layoutu; rozhodnutí o migraci a časové sémantice |
+| CAL-S1 | Časované události, validace, výpočet délky, bezpečné ukládání a zálohovací kompatibilita |
+| CAL-S2 | Rozdělený týden/den, výběr, časová osa, překryvy a aktuální čas |
+| CAL-S3 | Integrace rychlého zápisu, editace, hledání, navigace, přehledů a kopírování |
+| CAL-S4 | Kvalifikace, výkon, DPI, oba motivy, dokumentace a vydání po schválení |
+
+Ověřit zejména načtení původních dat, vícedenní poznámky, souběžné události, krátké intervaly, přelomy týdne/roku, změnu dne a času, přepočty délky, hranice dne, editaci a zrušení, bezpečné uložení a obnovu, externí změnu, velký počet poznámek a použitelnost v minimálním i širokém okně. Rozsah testů podle AGENTS.md. Změřit dopad proti dosavadním výkonovým scénářům Calendaru; konkrétní limity a zpřesnění předběžného odhadu náročnosti stanoví audit.
+
+**Mimo povinný rozsah první realizace:** opakované události, přetahování a změna délky časových bloků myší (navazuje na odložené RH-062), vícedenní časované události, externí synchronizace, pozvánky, upozornění a plnohodnotný projektový plánovač. Případná rozšíření schválit samostatně. Tento návrh nemění aktuální pořadí Prism → ADX → System Tray → Scribe.
 
 ## RH-050 – Settings, Profiles & Backup
 
@@ -199,6 +282,10 @@ Obsah zálohy: Shell (motiv a preference), Rozcestník (odkazy/skupiny/oblíben�
 Nezahrnovat indexy SQLite, XML snapshoty, stažené obrázky, dočasná data, cache, historii úloh, logy ani hesla/tokeny v otevřeném textu. Tajné údaje oddělit; při přenosu je znovu zadat nebo řešit zvlášť schváleným bezpečným mechanismem. Úplná záloha provozních dat je samostatný budoucí úkol.
 
 **Stav 5. 12. 2026: dokončeno a uzavřeno.** RH-050 je dokončená v etapách SPB-01 až SPB-09 a sloučená do `main` jako fast-forward na `7662179`. Uživatel přijal výsledky, známá omezení i zbývající technický dluh. Schválené vydání: Shell 0.5.0, Rozcestník 1.14.0, Image Converter 0.5.0, XML Feed Explorer 0.6.0, Kalendář 0.3.0, Core 0.2.0, Controls 0.1.1, XmlFeeds 0.4.0 a nové knihovny Storage, Profiles, Backup, Restore a Integration 1.0.0. Katalog XML se jednosměrně migruje z v14 na v15 s ochrannou kopií v `Recovery\catalog-migration`. Finální kandidát je nasazený v `artifacts/current`. Evidovaná omezení a testový dluh (retence a správa ochranných kopií, nástroj pro stav Blocked, neověřená prostředí, zastaralé průchody XML F2, F3 a F31, harness ImageBatch C3) zůstávají pro budoucí vývoj. [Zadání a stav](SETTINGS_PROFILES_BACKUP.md) · [Kvalifikace](RH-050_QUALIFICATION.md) · [Provozní postupy](RECOVERY_OPERATIONS.md)
+
+### Budoucí modernizace RH-050: Backup Format V2
+
+Schválený architektonický směr 9. 12. 2026 po review RH-065: společný ZIP kontejner s JSON manifestem, streamovanými binárními položkami, kontrolou integrity, selektivní obnovou a čtením původních JSON záloh V1. Důvod: skutečné limity 32 MiB/komponenta a 64 MiB/dokument, budoucí Mastermind, Archivist a Cookbook. Viz [audit a plán Backup Format V2](BACKUP_FORMAT_V2.md). SPB-V2-01: statický audit a [nezávislé review](BACKUP_FORMAT_V2_REVIEW.md) uzavřeny 9. 12. 2026, schválené závěry B1–B8 ve specifikaci. Revidovaný plán má osm bloků SPB-V2-01 až 08, celková orientační náročnost 8/10. Binární položka je celý soubor; vhodné kolekce obnovovat řízenou výměnou složek pod žurnálem. Konfigurační, kompletní a vlastní zálohy; konkrétní SQLite adaptéry a deduplikace odloženy do doložené potřeby. První cíle prototypu 10 GiB, položka nad 4 GiB, 10 000 položek, dodatečná RAM enginu 256 MiB (ne produktové limity). Kritická změna zahrnuje i streamované kandidáty a transakční obnovu. Doporučen standardní ZIP64 bez závislosti na odloženém RH-049, revize RH-064 k rozhodnutí; nejbližší blok SPB-V2-02 (specifikace, prototyp a posouzení reuse nízkoúrovňové archivní infrastruktury pro Singularity RH-048). Doporučené pořadí Prism → Calendar RH-077 → SPB-V2, před produkční integrací nových datově náročných modulů. Neotevírá dokončenou etapu RH-050, nepřiděluje RH-ID ani samo nemění schválené priority ostatních kapitol; zahájení implementace vyžaduje samostatné rozhodnutí. Úplná záloha Mastermindu s binárními prostředky je podmínkou jeho produkční integrace.
 
 ## RH-052 – Střídavý vývoj Codex a Claude
 
@@ -217,7 +304,7 @@ Platí [AGENTS.md](../AGENTS.md); tato roadmapa jej nenahrazuje. Paralelní výv
 | --- | --- | --- |
 | RH-063 | AddressBook | Střední priorita, předběžně 6/10, integrace RH-050 |
 | RH-064 | Systémové zálohy RHA | Závisí na RH-049 a RH-050 |
-| RH-065 | Mastermind | Střední priorita, předběžně 8/10, integrace RH-050 |
+| RH-065 | Mastermind | Střední priorita, jádro předběžně 8/10, plný rozsah k odhadu; integrace RH-050 Backup Format V2 |
 | RH-066 | RadimNexus | Hotovo, uzavřeno a sloučeno do `main` 7. 12. 2026 (RN-01 až RN-06); navazuje RH-072 ADX |
 
 #### RH-063 – AddressBook
@@ -230,7 +317,52 @@ Vlastní archivní kontejner pro celosystémové JSON zálohy s kompresí, kontr
 
 #### RH-065 – Mastermind
 
-Samostatný editor myšlenkových map inspirovaný Xmind. Nabídne nekonečné plátno, uzly, vztahy, automatická rozložení, motivy, poznámky, přílohy a Undo/Redo. Knihovna map umožní vyhledávání a export do PNG, SVG, PDF, JSON a Markdown. Budoucí kompatibilitu s formátem Xmind a detailní architekturu posoudíme před zahájením implementace.
+Samostatný editor myšlenkových map inspirovaný Xmind. Střední priorita, orientační náročnost jádra 8/10, plný rozsah k novému odhadu; schváleno k plánování, nikoli k zahájení implementace. Následující produktový rozsah obnovuje doložená rozhodnutí z podrobného plánování a návrhu roadmapy 3.0 ze 4. 12. 2026.
+
+**Produktové priority**
+
+- Bohaté grafické styly, typografie, hierarchie a způsoby napojování; flexibilní vlastní stylování má přednost před kompatibilitou s cizím formátem.
+- Kompatibilita s formátem `.xmind` je výslovně odložena; není podmínkou první verze.
+- Lokální, plně editovatelná mapa přenositelná jako samostatný soubor; integrace společného zálohování RH-050.
+
+**Funkční rozsah**
+
+- Nekonečné plátno a editor myšlenkových map; model mapy, listů, uzlů a vztahů.
+- Automatická i ruční rozložení, kombinování struktur v mapě, hierarchické větve a volné uzly. Šest navržených struktur: myšlenková mapa, logický strom, organizační diagram, časová osa, rybí kost a volná struktura. Rozsah kombinování ověřit prototypem.
+- Vztahy a spojnice mezi uzly, ohraničení a souhrny.
+- Grafické vlastnosti uzlů, větví a spojnic, typografie, motivy a vlastní styly; dědění stylu na úrovni mapy, úrovně, větve a uzlu; hromadné úpravy.
+- Poznámky a přílohy; Undo/Redo a automatické ukládání.
+- Knihovna map, vyhledávání a šablony.
+- Export PNG, SVG, PDF, JSON a Markdown. OPML a import Markdownu jsou návrhy, nikoli schválené povinné funkce.
+
+**Příprava implementace**
+
+- Po schváleném review 9. 12. 2026 členit MM-A až MM-G na funkční řezy: audit/prototyp; V0.1 jádro; V0.2 struktury; V0.3 grafika a obsah; V0.4 knihovna; V0.5 integrace a přenos; V1.0 kvalifikace celého schváleného rozsahu. Označení jsou pracovní milníky. Přesné hranice a odhady viz § 8 specifikace.
+- Před implementací rozhodnout technologii vykreslování (SkiaSharp je kandidát), detailní datový a souborový kontrakt, algoritmy rozložení a kvalifikační kritéria. Přípona `.mmind` a koncepce ZIP/UTF-8 JSON s binárními prostředky jsou schváleny. Využít existující společnou infrastrukturu RadimNexusu.
+- Průběžně rozšiřovaná produktová specifikace (původně 4. 12., aktualizována 8. 12. 2026) je uložena v [MASTERMIND_RH065.md](MASTERMIND_RH065.md). Je zdrojem podrobného rozsahu, rozlišuje schválené požadavky a návrhové detaily; tato roadmapa jej pouze shrnuje. Zahrnuje také layout inspirovaný Xmind, klávesové ovládání, více otevřených dokumentů, bohatou knihovnu motivů, ikon a šablon, obsahové vlastnosti uzlů, callouty, odkazy mezi mapami, archiv a koš, JSON import/export, textovou osnovu a kvalifikační podmínky. XLSX/CSV jsou Nice to Have; rozšířené diagramy a vlastní datová pole jsou kandidáti. Nezávislé [review Claude](MASTERMIND_RH065_REVIEW.md) bylo vyhodnoceno a závěry R1–R10 schváleny 9. 12. 2026; autoritativní rozhodnutí v § 9.1 specifikace. Produktová specifikace 1.0 čeká na zbývající otevřené body; implementace není zahájena.
+
+Tato aktualizace je pouze dokumentační. Nemění prioritu, RH-ID ani aktuální pořadí realizace ostatních kapitol.
+
+#### RH-067 – Disk Explorer
+
+Připravovaný samostatný modul analýzy obsazení disků, s hlavní funkční inspirací WizTree; TreeSize jako doplňková reference. Dne 8. 12. 2026 přesunut mezi připravované moduly na základě rozhodnutí uživatele. Priorita neurčena, předběžná náročnost 6/10; konkrétní etapa a zahájení implementace vyžadují samostatné schválení.
+
+- Rychlé skenování lokálních disků a vybraných složek, včetně síťových cest a NAS; prověřit volitelné zrychlení NTFS a fallback bez administrátorských práv.
+- Strom složek podle velikosti, interaktivní Treemap, největší soubory a statistiky podle přípon.
+- Vyhledávání duplicit s ověřením obsahu, export XLSX/CSV a porovnávání historických snímků obsazení.
+- Neblokující skenování s průběhem a možností zrušení; bezpečné zacházení s odkazy, hardlinky, nepřístupnými cestami a částečnými výsledky. Výchozí režim pouze pro čtení, bez automatického mazání.
+- Před implementací posoudit výkon, oprávnění, přesnost velikostí a integraci s TaskService a RH-050; rozsah první verze upřesnit samostatně.
+
+**Směr produktového a vizuálního návrhu (schváleno 8. 12. 2026):** funkční a výkonnostní inspirace WizTree, ale moderní rozhraní ve stylu webové aplikace, vizuálně sladěné s RadimNexusem. Jde o inspiraci ergonomií a vzhledem, nikoli požadavek na webový server, prohlížeč, WebView nebo změnu UI frameworku. Zachovat lokální desktopový, offline a portable provoz; konkrétní technologii a optimální způsob vykreslování ověřit při auditu.
+
+Náměty k návrhu rozhraní (konkrétní layout zatím není schválen):
+- Kompaktní výběr disku nebo složky, stav skenování a přehled využitého/volného místa; přehledné metriky založené výhradně na skutečných datech.
+- Propojené zobrazení stromu složek, seznamu souborů a interaktivní Treemap s navigací do detailu, synchronizovaným výběrem a cestou k aktuální složce. Velikost plochy Treemap odvozená od zvolené metriky velikosti, nikoli dekorativní.
+- Přehled přípon, největších souborů a vyhledávání s filtry, řazením a čitelnými sloupci; rozlišit logickou velikost souboru a skutečně alokované místo tam, kde to lze spolehlivě zjistit.
+- Moderní analytická pracovní plocha s čistou typografií, kompaktními panely a vizuální hierarchií, nastavitelnými poměry panelů, světlým/tmavým motivem, DPI a návazností na ADX. Vyhnout se mobilnímu launcherovému vzhledu a nadbytečným dekoracím.
+- Rychlost a odezva jsou prioritou; WizTree je referencí pro cílovou ergonomii a výkon, nikoli závazkem dosáhnout shodné rychlosti bez měření a bez potřebných oprávnění. Posoudit NTFS/MFT, běžnou enumeraci a síťové cesty odděleně.
+
+Dosavadní funkční rozsah, náročnost 6/10, neurčená priorita a podmínka samostatného schválení implementace zůstávají beze změny.
 
 #### RH-066 – RadimNexus
 
@@ -303,8 +435,6 @@ Samostatná rozsáhlá vývojová kapitola s vysokou prioritou navazující na R
 
 Etapy se realizují postupně, každá se samostatným schválením, ověřením a stavem předání; rozsah testů určuje implementující agent podle AGENTS.md. **Kritéria dokončení ADX:** Domů bez prezentačního headeru; karty nerostou nekontrolovaně; uživatel nastaví velikost, styl a průhlednost artworku; čtyři layouty zachované; InfoCenter ukazuje skutečné informace bez zbytečné inicializace modulů; konzistentní vizuální systém Shellu; trvalé, zálohovatelné a přenositelné nastavení a profily vzhledu; efekty neomezují výkon ani přístupnost; funkce, moduly, data a záložky zachované; experimentální funkce s fallbackem; dokumentace připravená k samostatnému schválení vydání.
 
-**Technický dluh k prověření v ADX (evidováno při review IC-C5, 8. 12. 2026):** UI test `RadimHub.Tests --module-design` hlásí „UI: sidebar … Workspace header version is stale“. Test kontroluje hlavičku pracovní plochy Rozcestníku (Pathfinder) a Shellu; selhání se objevilo při kvalifikaci IC-C C3, jejíž diff mění jen modul Prism a jeho testy. Příčina (zastaralé očekávání testu, nebo skutečná chyba zobrazení verze) není prověřena. Pathfinder ani Shell se v Prismu neměnily; prověřit v ADX-00 při auditu Shellu a hlaviček.
-
 ## RH-071 – System Tray Integration
 
 Samostatná funkční kapitola s vysokou prioritou: provoz celého RadimNexusu v systémové oblasti Windows, nikoli jen jednoho modulu. **Stav: plán, nezahájeno.**
@@ -323,40 +453,38 @@ Původní požadavek „Sledované složky za běhu aplikace“ se rozšiřuje o
 2. RadimNexus zjistí nový podporovaný soubor, ověří dokončení zápisu nebo kopírování a zařadí ho ke zpracování.
 3. Konverze proběhne podle profilu; výsledek se zapíše do historie (RH-039), chyby do odpovídajícího informačního systému (RH-012, InfoCenter RH-069).
 
-Požadavky: více sledovaných složek, samostatné profily a výstupy, zapnutí a vypnutí pravidel, ochrana proti duplicitnímu zpracování, soubory s probíhajícím zápisem, nedostupné cesty, ochrana proti smyčce vstup–výstup, zpracování přes TaskService (RH-011), přehled výsledků a chyb, bezpečné ukončení, provoz bez otevřené záložky Prismu. Prověřit životní cyklus automatizační služby nezávislý na vizuální instanci modulu. Navazuje na RH-071, RH-011, RH-012, RH-039, RH-040 a InfoCenter; zařazeno do etapy 8 (W). Konverzi bez otevřené záložky připravuje orchestrace Prismu z IC-B (B2); kolizní politika automatizace podle Q1: výchozí přečíslování, volitelně přeskočení, přepis jen po explicitním povolení, žádné dialogy. Poznatky IC-D (8. 12. 2026): profil s grafikou potřebuje před každou konverzí vyřešit podklady z knihovny (`ResolveAssetsAsync`, kontrola integrity kopie a limitu 32 Mpx dekódovaných podkladů na konverzi); automatizace musí omezit souhrnnou paměť souběžně běžících pravidel a dávek a uvolňovat snapshot podkladů po dokončení každé dávky (bez neomezené cache); chybějící nebo poškozený podklad i nesplněná cílová velikost (politika Fail) se musí projevit jako chyba pravidla v přehledu výsledků, ne tiše.
+Požadavky: více sledovaných složek, samostatné profily a výstupy, zapnutí a vypnutí pravidel, ochrana proti duplicitnímu zpracování, soubory s probíhajícím zápisem, nedostupné cesty, ochrana proti smyčce vstup–výstup, zpracování přes TaskService (RH-011), přehled výsledků a chyb, bezpečné ukončení, provoz bez otevřené záložky Prismu. Prověřit životní cyklus automatizační služby nezávislý na vizuální instanci modulu. Navazuje na RH-071, RH-011, RH-012, RH-039, RH-040 a InfoCenter; zařazeno do etapy 8 (W). Konverzi bez otevřené záložky připravuje orchestrace Prismu z IC-B (B2); kolizní politika automatizace podle Q1: výchozí přečíslování, volitelně přeskočení, přepis jen po explicitním povolení, žádné dialogy. Poznatky IC-D (8. 12. 2026): profil s grafikou potřebuje před každou konverzí vyřešit podklady z knihovny (`ResolveAssetsAsync`, kontrola integrity kopie a limitu 32 Mpx dekódovaných podkladů na konverzi); automatizace musí omezit souhrnnou paměť souběžně běžících pravidel a dávek a uvolňovat snapshot podkladů po dokončení každé dávky (bez neomezené cache); chybějící nebo poškozený podklad i nesplněná cílová velikost (politika Fail) se musí projevit jako chyba pravidla v přehledu výsledků, ne tiše. **Podmínka z IC-F (9. 12. 2026, měřeno):** souhrnná paměť souběžných programových dávek s grafikou nemá strop – každá dávka drží vlastní snímek podkladů (dva podklady 32 Mpx ≈ 122 MiB spravované paměti), 4 souběžné dávky dosáhly špičky 724 MiB privátní / 494 MiB spravované paměti; nativní paměť omezuje globální admission enginu (2 operace). Před zahájením RH-041 zavést souhrnný paměťový limit snímků nebo řízení souběhu dávek s grafikou (fronta); pracovní plocha Prismu dnes spouští jen jednu dávku ([PRISM_IC_F.md](PRISM_IC_F.md) kap. 3).
 
-## Kandidáti a zamítnuté návrhy (7. 12. 2026)
+## Kandidáti, Nice to Have a zamítnuté návrhy
+
+Mastermind: XLSX/CSV výměna dat je Nice to Have; rozšířené diagramové rodiny a vlastní datová pole jsou kandidáti, kompatibilita .xmind je odložena. Viz [specifikace](MASTERMIND_RH065.md). Calendar RH-077: opakování, drag/drop časových bloků a externí synchronizace nejsou povinným rozsahem. Kandidáti Prismu K-01, K-02, K-08 až K-10 zůstávají v backlogu bez implementace.
 
 **Kandidáti k budoucí diskusi** (rozsah nedohodnut, bez závazných etap a bez odvozené funkcionality): Keyboard Shortcuts Manager; Multi-Monitor Workspace.
 
 **Zamítnuto, mimo aktivní plán:** Quick Actions bez jednoznačného praktického využití; obecný systém uživatelských widgetů; Personal Dashboard s libovolnými widgety (nahrazen InfoCenter RH-069); oblíbené a naposledy používané moduly; ukládání a obnova celých pracovních relací (Workspace Sessions, nahrazeno RH-071); marketingové hero sekce; mobilní launcherový design; fiktivní provozní statistiky; povinné dekorativní animace.
 
-### Kandidáti na budoucí moduly
-
-#### RH-067 – Disk Explorer
-
-Kandidát na samostatný modul analýzy obsazení disků, inspirovaný WizTree a TreeSize. Priorita neurčena, předběžná náročnost 6/10; implementace ani zařazení do etapy nejsou schváleny.
-
-- Rychlé skenování lokálních disků a vybraných složek, včetně síťových cest a NAS; prověřit volitelné zrychlení NTFS a fallback bez administrátorských práv.
-- Strom složek podle velikosti, interaktivní Treemap, největší soubory a statistiky podle přípon.
-- Vyhledávání duplicit s ověřením obsahu, export XLSX/CSV a porovnávání historických snímků obsazení.
-- Neblokující skenování s průběhem a možností zrušení; bezpečné zacházení s odkazy, hardlinky, nepřístupnými cestami a částečnými výsledky. Výchozí režim pouze pro čtení, bez automatického mazání.
-- Před implementací posoudit výkon, oprávnění, přesnost velikostí a integraci s TaskService a RH-050; rozsah první verze upřesnit samostatně.
-
 ## Technický dluh a kvalifikace
 
+**Technický dluh k prověření v ADX (evidováno při review IC-C5, 8. 12. 2026):** UI test `RadimHub.Tests --module-design` hlásí „UI: sidebar … Workspace header version is stale“. Test kontroluje hlavičku pracovní plochy Rozcestníku (Pathfinder) a Shellu; selhání se objevilo při kvalifikaci IC-C C3, jejíž diff mění jen modul Prism a jeho testy. Příčina (zastaralé očekávání testu, nebo skutečná chyba zobrazení verze) není prověřena. Pathfinder ani Shell se v Prismu neměnily; prověřit v ADX-00 při auditu Shellu a hlaviček. **Ověřeno 9. 12. 2026 (IC-RELEASE):** selhává stejně na čistém `main` `d39577b` (stejný řádek a text), tedy existující nedostatek nesouvisející s Prismem. Pravděpodobně zastaralé očekávání testu: test hledá viditelný štítek `v{verze}` v záhlaví, které verzi od RN-06 nezobrazuje (verze aktivního modulu je ve stavové liště; test RN-06 to ověřuje a prochází); `AccessibleName` záhlaví verzi dál obsahuje. Neopraveno, zůstává k prověření v ADX-00.
+
+**Technický dluh – test RN-03.1 závislý na velikosti monitoru (evidováno 9. 12. 2026, IC-RELEASE):** „RN-03.1 home grows with the area at 100–200 %“ selhal v IC-F na počítači se dvěma monitory 1920 × 1080 („Grid leaves the area unused at Dark 4 100 % 2544×1271“). Na druhém počítači (jeden monitor 2560 × 1440, 96 DPI) prochází na čistém `main` i na pracovní větvi; kód Shellu i testu je v obou větvích shodný. Test vynechává jen velikosti nad pevnou mez 2560 × 1440 místo skutečné pracovní plochy, takže na menším monitoru Windows okno zmenší a kontrola selže. Nejde o regresi Prismu; upravit test (mez podle skutečné pracovní plochy) při ADX-00 nebo ADX-02.
+
+**PF-01 – synchronní otevření záložky Prismu (evidováno v IC-F, 9. 12. 2026):** otevření záložky blokuje vlákno UI 1,3–2,7 s (Release, záložka s 200 položkami: medián 1,75 s, max. 2,8 s, z toho synchronní `OpenModule` 1,6 s). Příčina: konstrukce `ConverterSettingsPanel` (~1,3–2 s; 326 ovládacích prvků všech editorů kroků, ~30 `FluentComboBox` si vytváří okenní handle již v konstruktoru); zbytek pracovní plochy ~150 ms, obnova seznamu 5 000 položek do 0,1 s. Funkčně bez vady, nejde o regresi z dřív měřeného stavu. Řešení: líná inicializace editorů kroků a odložené vytváření ovládacích prvků a handle. Technický dluh Prismu, kandidát pro ADX nebo samostatný blok; bez RH-ID (nepřekrývá se s RH-072, který řeší vzhled Shellu).
+
 - XML H3: RC kvalifikace, čisté Windows, licence/distribuce; katalog v12 není zpětně kompatibilní, záloha před migrací.
-- ImageProcessing: produkční SMB není kvalifikováno (C4d); neobcházet ochrany, testovat na reálném cílovém prostředí. Distribuční/licenční podmínky nativních knihoven zůstávají relevantní.
+- ImageProcessing a Prism: produkční SMB/NAS není kvalifikováno (C4d); engine síťové dávkové čtení odmítá (IC-F S6 ověřilo odmítnutí na loopback UNC). Skutečný vzdálený server SMB/NAS neověřen; neobcházet ochrany, kvalifikovat na reálném cílovém prostředí. Distribuční/licenční podmínky nativních knihoven zůstávají relevantní.
+- Prism – zdokumentovaná funkční omezení IC-E a IC-F ([PRISM_IC_E.md](PRISM_IC_E.md) kap. 5.4, [PRISM_IC_F.md](PRISM_IC_F.md) kap. 12): mimo jiné náhled nad 4 Mpx zmenšený (1:1 není pixelově přesné), přejmenování bez návratu Undo a bez symbolických odkazů, import nejvýše 200 adres najednou, stažené soubory bez evidence SHA-256 zůstávají v `downloads\`, cílová velikost u WebP/AVIF nemusí najít nejvyšší kvalitu, grafika bez textu, fontů a rotace (IC-D), ~2 handle na zdroj během dávky; fyzický přechod DPI mezi monitory neověřen.
 - Známé regrese: pixelový baseline artworku Image Converteru a kontrast karty Rozcestníku ve světlém hover stavu; stav ověřit při relevantní etapě.
 - Kalendář: reálné vyšší DPI 125–200 % (ověří uživatel); verze 0.1.0 vydána 3. 12. 2026, verze 0.2.0 (K-A) sloučena do `main` 3. 12. 2026 a je ve společném sestavení s XML Feed Explorerem 0.5.0 v `artifacts/current`. UI testy závislé na fokusu okna jsou nestabilní při současné práci na počítači.
-- ImageDownloading a FileNaming: explicitní verze a changelog při prvním schváleném vydání.
+- ImageDownloading: explicitní verze a changelog při prvním schváleném vydání (FileNaming má explicitní verzi 1.1.0 od vydání Prismu 9. 12. 2026).
 - Portable Windows x64, bez administrátorských práv; framework-dependent distribuce vyžaduje příslušný runtime. Zachovat licenční doprovod a izolovaný worker.
+- Volitelná self-contained distribuce (porovnání v IC-F kap. 10: 501 souborů, 166 MiB proti 235 souborům, 76 MiB): zvážit jako druhý balíček pro počítače bez runtime; vyžaduje runtime packy v lock souborech a ověření spuštění v izolované datové složce. Strategie se bez schválení nemění.
 
 ## Orientační zbývající náročnost
 
-Orientační náročnost v bodech z deseti. Rozcestník 4, cílený Shell 2,5, společné služby 3,5, Settings/Profiles/Backup 6–7, Image Converter 6,5, první verze PDF 4–5, Archive Lite 4, formát RHA 8–9, AddressBook 6, Mastermind 8 a rebranding RadimNexus 2–3 (hotovo). ADX (RH-072) a System Tray Integration (RH-071) odhadne audit ADX-00, resp. první blok RH-071.
+Orientační náročnost v bodech z deseti. Rozcestník 4, cílený Shell 2,5, společné služby 3,5, Settings/Profiles/Backup 6–7, Image Converter 6,5 (modernizace IC-A až IC-F dokončena 9. 12. 2026; zbývající backlog RH-027, PF-01 a kandidáti K bez nového odhadu), první verze PDF 4–5, Archive Lite 4, formát RHA 8–9, AddressBook 6, Mastermind jádro 8 (celý rozsah k odhadu po MM-A) a rebranding RadimNexus 2–3 (hotovo). ADX (RH-072) a System Tray Integration (RH-071) odhadne audit ADX-00, resp. první blok RH-071.
 
-## Historický vývojový plán
+## Historie dokončených etap a původní vývojový plán
 
 Následující původní záznam je zachován pro kontext; jeho starší verze a pořadí nenahrazují aktuální backlog výše.
 

@@ -1,0 +1,573 @@
+# Mastermind — produktová specifikace RH-065
+
+Pracovní dokument · 4. 12. 2026 · RadimNexus / technický projekt RadimHub
+
+Střední priorita, náročnost jádra 8/10 (orientační); celý schválený rozsah je náročnější, nový odhad po MM-A. Etapa 09. Záznam produktových rozhodnutí, nikoli souhlas s implementací. Xmind je inspirace pro pracovní postup a vizuální možnosti, nikoli požadavek na kompatibilitu. Podpora .xmind je výslovně odložena. Grafická flexibilita, hierarchie, napojování a typografie jsou schválené hlavní pilíře. Níže uvedené konkrétní ovládání a technická řešení jsou návrhy k upřesnění před implementací; nesmějí být považována za hotové schopnosti.
+
+## 1. Účel a rozsah
+
+Vizuální organizace myšlenek, plánování projektů, zachycení souvislostí a tvorba profesionálně vypadajících map bez ručního rozmísťování každého uzlu. Samostatný offline modul pro Windows x64, portable, s českým UI, světlým/tmavým motivem a společnými službami RadimHubu. Nejde o univerzální CAD/Visio, CRM, cloudovou spolupráci ani AI generátor map. Prezentační režim zatím neplánovat.
+
+## 2. Dokument, uzly a hierarchie
+
+- Dokument obsahuje jeden nebo více pojmenovaných listů; každý má vlastní plátno, kořenové či volné uzly, rozložení a grafické vlastnosti. Knihovna map není podmínkou otevření samostatného souboru.
+- Uzly: centrální, hlavní téma, podtéma libovolné rozumně omezené hloubky, volný uzel mimo hlavní strom. Stabilní identita dokumentu, listu, uzlu a spojení; pořadí sourozenců explicitní.
+- Hierarchické spojení rodič–potomek oddělit od volných vztahů mezi uzly. Strom nesmí obsahovat cyklus; vztahové hrany mohou překračovat větve a vytvářet cykly. Přesun větve zachová podstrom, obsah, styly a platné vztahy.
+- Text, poznámky, ikony, značky priorit, štítky, zaškrtávací úkoly, obrázky, odkazy a přílohy. Zaškrtávací úkol není samostatný plánovač úkolů. Přílohy nikdy automaticky nespouštět.
+- Ohraničení (Boundary) vizuálně seskupuje související uzly; souhrn (Summary) shrnuje více větví. Při přesunu a změně velikosti se geometrie přepočítá. Při smazání odkazovaného uzlu bezpečně aktualizovat reference, nikoli ponechat neplatné vazby.
+
+### 2.1 Obsahové možnosti uzlu (schváleno 8. 12. 2026)
+
+Uzel je volitelně informační karta, ale jednoduché téma musí zůstat vizuálně jednoduché. Jednotlivé doplňkové prvky nejsou povinné.
+
+| Prvek | Požadované možnosti |
+|---|---|
+| Hlavní text | Víceřádkový text a formátování podle § 4 |
+| Podtitulek | Samostatná doplňující informace |
+| Poznámky | Delší formátovaný text, dostupný v kontextovém panelu |
+| Ikony | Jedna nebo více grafických značek |
+| Obrázky | Vložené přímo do uzlu, s přenositelnými obrazovými daty |
+| Přílohy | Dokumenty, PDF a jiné soubory; nikdy automaticky nespouštět |
+| Odkazy | Weby, soubory, uzly, listy a další mapy |
+| Štítky | Vlastní názvy a barvy |
+| Priorita | Vizuální označení důležitosti |
+| Checkbox | Splněno / nesplněno |
+| Stav | Vlastní stavové označení |
+| Průběh | Hodnota 0–100 %, volitelné grafické vyjádření |
+
+Checkbox, stav a průběh jsou informační vlastnosti, nikoli samostatný plánovač úkolů; automatický výpočet průběhu, termínové hlídání či synchronizace nejsou schváleny. Hlavní text se formátuje na úrovni celého uzlu; formátování jednotlivých slov není součástí základního řezu. Bohatý text patří do samostatného editoru poznámek v inspektoru; konkrétní reprezentaci upřesnit v MM-A. Vložený obsah respektuje bezpečnostní a velikostní limity podle § 7.
+
+### 2.2 Knihovna ikon a grafických značek
+
+Rozsáhlá vestavěná knihovna vizuálně konzistentních vektorových ikon, nezávislá na systémových emoji. Tematické kategorie zahrnují priority, průběh a stav, plánování, myšlenky, technologie a organizaci. Nabídnout přehledné procházení, vyhledávání, oblíbené a import vlastních grafických značek.
+
+Konkrétní sadu, počet ikon, licence a podporované importní formáty ověřit při návrhu. Ikony musí být čitelné v editoru i při exportu; vložené vlastní značky musí být přenosné bez původní knihovny. Bezpečně validovat vlastní zdroje, nepovolit spustitelný obsah nebo automatické načítání vzdálených prostředků. Vlastní knihovna a oblíbené patří do odpovídajícího rozsahu RH-050; regenerovatelné náhledy nikoli.
+
+### 2.3 Vztahy a doplňkové objekty
+
+| Objekt | Význam |
+|---|---|
+| Vztah (Relationship) | Samostatné propojení uzlů mimo hierarchii, s volitelným popiskem a grafickým stylem |
+| Ohraničení (Boundary) | Vizuální seskupení souvisejících uzlů |
+| Souhrn (Summary) | Shrnutí skupiny témat nebo větví |
+| Callout | Grafická textová poznámka ukotvená ke konkrétnímu tématu |
+
+Všechny objekty podporují vlastní grafické formátování v rozsahu § 4 a reagují na přesun nebo změnu rozměrů souvisejících uzlů. Callout je tímto výslovně schválen jako samostatný vizuální objekt; nejde o další hierarchické podtéma. Reference musí být stabilní a validní; při odstranění cíle či změně členství bezpečně aktualizovat související objekty. Změny mají být vratné v rámci Undo/Redo. Přesná pravidla členství, ukotvení, vrstvení a geometrie při sbalení větví upřesnit v MM-A/MM-E.
+
+### 2.4 Propojování uzlů, listů a dokumentů
+
+Uzel může odkazovat na jiný uzel stejného listu, jiný list nebo jiný dokument Mastermindu, případně přímo na jeho téma. Aktivace odkazu naviguje k dostupnému cíli, při nutnosti otevře příslušný dokument nebo aktivuje existující relaci. Interní odkazy používají stabilní identifikátory dokumentu, listu a uzlu, aby přejmenování nezpůsobilo jejich ztrátu.
+
+Odkaz mezi dokumenty odlišit od geometrické vztahové hrany na plátně. Samostatná přenositelná mapa nesmí vyžadovat dostupnost externího cíle pro vlastní otevření a editaci. Nedostupný nebo odstraněný cíl označit srozumitelně a umožnit opravu; neodkazovat tiše na nesouvisející objekt. Pravidla vyhledání přesunutých dokumentů, přemapování ID při kopírování/importu a řešení externích odkazů zůstávají k technickému návrhu. Neprovádět automatické síťové vyhledávání ani otevírání externích souborů bez uživatelské akce.
+
+### 2.5 Režimy zobrazení obsahu
+
+| Režim | Zobrazení |
+|---|---|
+| Kompaktní | Hlavní text a malé indikátory dalšího obsahu |
+| Standardní | Text, ikony, štítky a vybrané vlastnosti |
+| Rozšířený | Informační karta včetně obrázků a dalších vybraných údajů |
+
+Podrobné poznámky a přílohy jsou dostupné v pravém kontextovém panelu. Změna režimu neztrácí data; ovlivňuje pouze vizuální reprezentaci a odpovídající geometrii. Zajistit soulad hit-testu, layoutu a grafického exportu s aktuálně použitou reprezentací. Přesný rozsah nastavení režimu (mapa, větev, uzel) a viditelnost jednotlivých vlastností upřesnit při návrhu.
+
+### 2.6 Vlastní datová pole — backlog
+
+Budoucí kandidát, nikoli schválený rozsah první verze: uživatelsky definované vlastnosti uzlů, například cena, termín, odpovědná osoba, obtížnost, odhad pracnosti a identifikátor požadavku. Případné typy hodnot, schémata, validace, vyhledávání a využití v různých diagramech vyžadují samostatný návrh a schválení. Nezavádět předčasně databázový systém, výpočetní pole ani projektový manažer.
+
+## 3. Rozložení a směry větvení
+
+| Struktura | Chování |
+|---|---|
+| Myšlenková mapa | Centrální téma, větve na obě strany nebo radiálně |
+| Logický strom | Hierarchie zleva doprava nebo zprava doleva |
+| Organizační diagram | Hierarchie shora dolů nebo zdola nahoru |
+| Časová osa | Uspořádaná posloupnost s vedlejšími tématy; nikoli povinný kalendářní model |
+| Rybí kost | Hlavní osa s příčinami a podvětvemi |
+| Volná struktura | Ruční rozmístění témat a vztahových spojení |
+
+Kombinovat struktury v rámci jedné mapy, ideálně na úrovni větve/podstromu. Nastavení směru, horizontálních a vertikálních rozestupů, zarovnání a pořadí větví. Automatické rozložení zohledňuje skutečné rozměry textu, obrázků a sbalených uzlů; předchází překryvům v rámci podporované struktury. Ruční pozice či připnutí nesmí být bez upozornění přepsány automatickým layoutem. Explicitní akce pro opětovné automatické rozložení. Přepnutí struktury zachová obsah a vztahy; změna geometrie je vratná. Detaily algoritmů a rozsah kombinování ověřit prototypem, ne slibovat univerzální bezkolizní graf.
+
+V automatických strukturách ukládat ruční posun relativně k vypočtené pozici. Zachovat explicitní absolutní připnutí tam, kde je podporované, a absolutní souřadnice volných uzlů a volné struktury. Při změně layoutu respektovat připnutí nebo transparentně řešit konflikt; reset pozice je vratný příkaz. Pro stromové rodiny preferovat společný tidy-tree algoritmus pro různě velké uzly a orientace; radiální variantu ověřit zvlášť. Časová osa a rybí kost mají vlastní layout, volná struktura nemá povinný automatický layout. Přesná matice kombinací a algoritmus zůstávají předmětem prototypu, nikoli omezením finálního produktového rozsahu.
+
+### 3.1 Diagramové rodiny a rozsah (schváleno 8. 12. 2026)
+
+Mastermind není omezen na klasickou myšlenkovou mapu. Zachovat šest základních struktur z tabulky výše jako jádro: myšlenková mapa (Mind Map), logický strom (Logic Tree), organizační diagram (Org Chart), časová osa (Timeline), rybí kost (Ishikawa) a volná struktura (Freeform / Concept Flow). Volná struktura umožní vizuálně vyjádřit tok a vztahy; neznamená již plnohodnotný procesní editor se specializovanou sémantikou.
+
+Další diagramové rodiny jsou schválené směry budoucího rozšíření, nikoli povinný rozsah první verze:
+
+| Rodina | Zamýšlený účel |
+|---|---|
+| Tree Table / Outline Hybrid | Hierarchický přehled ve stromové a tabulkové podobě |
+| Brace Map / Hierarchy Blocks | Rozklad celku na části, závorky a hierarchické bloky |
+| Process Diagram | Kroky, rozhodnutí a návaznosti procesu |
+| Network Diagram | Síť vztahů bez povinného stromu |
+| Cause-Effect Map | Obecnější mapa příčin a následků; odlišit od základní rybí kosti |
+| Dependency Map | Závislosti mezi prvky |
+| Journey Map | Posloupnost etap, aktivit a zkušeností |
+| Simple Kanban-like Board | Vizuální členění do sloupců; nikoli samostatný plánovač úkolů |
+| Radial Diagram | Radiální uspořádání; odlišit od radiální varianty základní mind mapy |
+| Comparison Diagram | Vizuální porovnání témat a jejich vlastností |
+
+Před implementací posoudit překryvy a možnost realizovat některé varianty jako šablony nebo presety stávajících struktur místo nového typu dat. Rozšíření schvalovat jednotlivě podle přínosu, náročnosti a výsledků prototypu. Model a layout navrhnout rozšiřitelně, nikoli budovat spekulativní framework pro všechny uvedené rodiny. Nepřidávat bez samostatného schválení BPMN/UML validaci, simulaci procesů, CRM, plánovač ani univerzální CAD.
+
+### 3.2 Změna a kombinování struktur
+
+Uživatel může změnit strukturu celé mapy nebo vybrané větve, pokud danou kombinaci podporuje model a layout. Příkaz má být dostupný z kontextového inspektoru a rychlých nástrojů. Struktura je oddělená od vizuálního motivu: změna struktury nemá sama resetovat grafické vlastnosti.
+
+Zachovat identitu uzlů, obsah, poznámky, přílohy, hierarchii, platné vztahy a explicitní formátování. Před změnou zobrazit srozumitelný náhled nového rozložení, je-li prakticky proveditelný. Při nepodporované kombinaci vysvětlit důvod; žádné tiché odstranění vazeb nebo transformace s významovou ztrátou. Ruční pozice a připnutí nesmějí být bez upozornění přepsány. Změnu struktury provést jako jednu vratnou operaci. Přesná matice kompatibility, převodů, pravidel napojení a algoritmů zůstává k ověření v MM-A/MM-C.
+
+## 4. Grafické vlastnosti — podrobný rozsah
+
+| Oblast | Požadované možnosti |
+|---|---|
+| Tvar uzlu | Obdélník, zaoblený obdélník, elipsa, podtržený/textový uzel; další tvary dle ověření |
+| Výplň | Barva, bez výplně, průhlednost |
+| Ohraničení | Barva, tloušťka, styl čáry, zaoblení |
+| Efekty | Stín, průhlednost; konzistentní render při exportu |
+| Typografie | Rodina písma, velikost, řez (tučné, kurzíva), barva, zarovnání, zalamování; čitelné české znaky |
+| Vnitřní prostor | Odsazení textu, velikost uzlu podle obsahu, případná ruční šířka |
+| Spojnice | Přímé, zakřivené, pravoúhlé, zaoblené pravoúhlé; barva, tloušťka, plná/přerušovaná čára |
+| Napojení | Automatické podle orientace uzlu, explicitní strana či kotva v ručním režimu (návrh); žádné odtržení hrany při přesunu |
+| Konce spojnic | Bez šipky, šipka na jednom či obou koncích, popisek vztahu |
+| Plátno | Barva pozadí, volitelná mřížka, pozadí; oddělit motiv aplikace od motivu mapy |
+| Dekorace | Ikony, obrázky, značky, štítky; měřítko a umístění |
+| Ohraničení a souhrny | Vlastní barvy, styl a popisky podle schopností rendereru |
+
+### 4.1 Dědění a hromadná editace
+
+Vzhled lze měnit pro celou mapu, konkrétní hierarchickou úroveň, větev, jednotlivý uzel a více vybraných uzlů. Návrh precedence: výchozí motiv → pravidlo úrovně → zděděné pravidlo větve → explicitní vlastnost uzlu. Dědit jednotlivé vlastnosti, nikoli kopírovat celý styl; lokální override zachovat při změně motivu. Umožnit obnovit zděděný styl, použít styl na podstrom a kopírovat pouze formátování, nikoli obsah či ID. Při vícečetném výběru zobrazit smíšené hodnoty; změnit jen zvolenou vlastnost. Přesnou precedence a pravidla přesunu mezi větvemi potvrdit při návrhu.
+
+### 4.2 Motivy, palety a šablony
+
+Tovární motivy, automatické obarvování hlavních větví a odvozené styly podtémat; vlastní palety, knihovna stylů, ukládání a opětovné použití motivů. Tovární motivy neměnit přímo, vlastní odvodit kopií. Motiv nese vzhled; šablona nese i výchozí strukturu a obsah. Nová mapa ze šablony získá vlastní identitu. Téma musí být přenosné i mimo původní knihovnu. Při chybějícím fontu čitelný fallback a upozornění; nešířit fontové soubory bez licence. Vzhled v editoru a exportu musí vycházet ze stejné geometrie a stylového modelu.
+
+### 4.3 Bohatá knihovna motivů a stylů (schváleno 8. 12. 2026)
+
+Mastermind má poskytovat rozsáhlou výběrovou knihovnu hotových grafických stylů; profesionálně vypadající mapa nesmí vyžadovat ruční nastavení každého uzlu. Vizuální stylování je hlavní produktový pilíř, nikoli kosmetická funkce na konci vývoje.
+
+Rozlišit čtyři typy znovupoužitelných prostředků:
+
+| Typ | Obsah |
+|---|---|
+| Motiv mapy | Ucelený vzhled: paleta, typografie, tvary, větve, spojnice, vztahy, ohraničení, souhrny a pozadí. |
+| Paleta | Znovupoužitelná barevná sada včetně pravidel automatického obarvování větví a podtémat. |
+| Stylový preset | Vybrané grafické vlastnosti konkrétního typu prvku nebo skupiny prvků, nezávislé na jejich obsahu. |
+| Šablona mapy | Výchozí struktura a obsah, případně motiv a použité styly; vytvoří nový samostatný dokument. |
+
+Výchozí knihovna má nabídnout pestré, skutečně odlišné vizuální rodiny. Referenční návrhy (pracovní názvy a počet konkrétních motivů upřesnit při vizuálním návrhu):
+
+| Rodina | Vizuální charakter |
+|---|---|
+| Clean Business | Střídmé profesionální barvy, čitelná hierarchie |
+| Modern Minimal | Jednoduché tvary, jemné spojnice a dostatek prostoru |
+| Soft Pastel | Jemné barevné větve a měkké tvary |
+| Dark Professional | Tmavá mapa, kontrastní typografie a akcenty |
+| Technical Blueprint | Technický vzhled, přesné čáry a strukturovaná geometrie |
+| Creative Sketch | Kreativní kreslený charakter podle schopností rendereru |
+| Academic / Study | Přehledná tematická hierarchie pro studium |
+| Presentation Bold | Výrazný kontrast a velké vizuální akcenty; nikoli prezentační režim |
+| Elegant Editorial | Důraz na typografii, klidné barvy a kompozici |
+| Colorful Brainstorm | Výrazné barevné rozlišení hlavních větví |
+
+Každý motiv může definovat tvary uzlů, výplně, barvy větví, typografii, průběh a tloušťku spojnic, zaoblení, obrysy, stíny, styl vztahů, souhrnů a pozadí v rozsahu podporovaném grafickým modelem. Motiv mapy je nezávislý na světlém/tmavém motivu samotné aplikace. Vzhled musí zůstat čitelný a konzistentní při exportu. Nepřidávat dekorativní efekty bez funkční podpory rendereru.
+
+### 4.4 Styly prvků, palety a rozsah aplikace
+
+Knihovna nabízí styly uzlů, větví, spojnic a vztahů, ohraničení, souhrnů a stylové kombinace vhodné pro diagramové rodiny. Zahrnout také stylování poznámek či calloutů v rozsahu jejich skutečně podporované vizuální reprezentace; samostatný typ calloutu byl následně schválen v § 2.3.
+
+Příklady presetů: Executive Heading, Risk Node, Decision Node, Warning Node, Milestone, Idea Bubble. Jde o grafické presety, nikoli automaticky o speciální datové typy, výpočty nebo procesní sémantiku.
+
+Uživatel může aplikovat motiv na mapu, styl úrovně, větve, jednotlivého uzlu či více vybraných prvků a samostatně stylovat vztahy a další podporované prvky. Aplikace presetu nesmí nechtěně měnit text, obsah, identitu, vazby ani nepříslušné vlastnosti. Dodržovat dědění podle § 4.1 a umožnit návrat k děděným hodnotám. Případné přepsání explicitních lokálních vlastností musí být zřejmé. Aplikaci stylu na skupinu provést jako jednu operaci Undo/Redo.
+
+### 4.5 Vlastní motivy a správa knihovny
+
+Podporovat tvorbu a ukládání vlastních motivů, palet a stylových presetů z existujícího vzhledu či prostřednictvím editoru vlastností. Tovární prostředky jsou neměnné; uživatel vytváří vlastní odvozenou kopii. Umožnit pojmenování, opětovné použití, přehledné procházení a označení oblíbených. Knihovna má obsahovat vizuální náhledy stylů; konkrétní galerie, kategorie a hledání upřesnit při návrhu UI.
+
+Podporovat import a export vlastních stylů a motivů ve verzovaném bezpečně čitelném formátu. Přenositelná mapa musí obsahovat své potřebné stylové definice a nesmí být závislá na existenci původní knihovny. Při importu ošetřit konflikty identit a názvů, chybějící prostředky, kompatibilitu a licence fontů. Změna či odstranění knihovního stylu nesmí bez upozornění poškodit existující mapu; konkrétní pravidla živých referencí versus vložených definic stanovit při návrhu. Vlastní styly, motivy a palety zahrnout do společného zálohování RH-050. Cloudové sdílení a tržiště stylů nejsou součástí tohoto rozhodnutí.
+
+### 4.6 Integrace do editoru
+
+Kontextový inspektor a rychlé příkazy z § 5.1–5.2 zpřístupní podle výběru motiv, typ struktury, styl větve, uzlu, spojnice a textu, pozadí a knihovnu uložených stylů. Změna motivu, rychlá aplikace presetu a změna struktury mapy či větve mají být přirozené součásti pracovního postupu. Nezahlcovat hlavní lištu všemi parametry; detailní úpravy patří do inspektoru. České uživatelské názvy a vizuální ukázky upřesnit při návrhu.
+
+## 5. Editor a pracovní postup
+
+Nekonečné plátno (logický souřadnicový prostor), plynulý posun, zoom k bodu kurzoru, přizpůsobení celé mapy nebo výběru, minimapa. Sbalitelné panely knihovny a vlastností; maximum prostoru pro mapu. Kontextové akce a stručný toolbar podle stávajících design guidelines. Text editovat přímo na uzlu. Klávesové zkratky pro vytvoření podtématu/sourozence, navigaci, editaci, výběr, odstranění a Undo/Redo (konkrétní mapování navrhnout). Drag/drop uzlu nebo celé větve, jasný náhled cíle, zákaz přesunu do vlastního podstromu; multi-select, sbalení/rozbalení větví. Undo/Redo pro změny obsahu, struktury, stylu a geometrie; hromadná akce jako jedna historie. Textová osnova je alternativní pohled na stejný model, nikoli druhý dokument. Vyhledávání textu a poznámek, navigace k výsledku. Autosave s bezpečným publikováním a viditelným stavem; ztrátě rozpracovaných změn zabránit při zavření, obnově či chybě ukládání.
+
+### 5.1 Rozložení editoru (schváleno 8. 12. 2026)
+
+Ergonomie Xmind je hlavní inspirací také pro layout editoru, nikoli pouze pro struktury map. Mastermind má působit jako profesionální desktopový grafický editor s vlastní vizuální identitou RadimNexusu, ne jako formulář s náhledem. Dominantní pracovní plochou je nekonečné plátno.
+
+| Oblast | Schválený účel |
+|---|---|
+| Horní lišta | Nová mapa, otevření, uložení, Undo/Redo, tvorba témat a podtémat, vztahy, souhrny a formátování; kompaktní příkazy a seskupení podle workflow. |
+| Střed | Nekonečné plátno s přímou editací uzlů, výběrem a manipulací. |
+| Levý panel | Volitelná knihovna map a textová osnova; osnova pracuje nad týmž modelem jako plátno. |
+| Pravý panel | Kontextový inspektor vlastností vybraného prvku; podrobnosti níže. |
+| Dolní záložky | Jednotlivé pojmenované listy aktuálního dokumentu, nikoli další záložky modulů Shellu. |
+| Dolní ovládání plátna | Zoom, minimapa, přizpůsobení celé mapy nebo výběru. |
+| Plovoucí kontextová lišta | Rychlé akce přímo u vybraného uzlu. |
+
+Oba boční panely jsou sbalitelné a šířkově nastavitelné. Soustředěný režim skryje nepotřebné ovládací prvky a maximalizuje plátno; nejde o prezentační režim ani nový Shell. Zachovat společné ovládací prvky, motivy a design guidelines RadimNexusu. Konkrétní ikony, rozměry, zkratky a chování v úzkém okně budou upřesněny při návrhu a vizuální kvalifikaci.
+
+### 5.2 Kontextový inspektor vlastností
+
+Obsah pravého panelu se přizpůsobuje výběru, bez nutnosti přecházet do samostatného dialogu pro každou vlastnost.
+
+| Výběr | Vlastnosti |
+|---|---|
+| Plátno / mapa | Motiv, struktura mapy, pozadí, rozestupy. |
+| Uzel | Tvar, typografie, výplň, ohraničení a rozměry. |
+| Větev / podstrom | Struktura, směr větvení, dědění stylu. |
+| Spojnice / vztah | Průběh, barva, tloušťka, kotvy, šipky. |
+| Více uzlů | Hromadné formátování, smíšené hodnoty a změna pouze vybrané vlastnosti podle § 4.1. |
+
+Přesné uspořádání skupin a dostupnost jednotlivých akcí se odvodí od schváleného modelu a grafických vlastností v § 2–4. Schválení layoutu není schválením konkrétního rendereru ani zahájením implementace.
+
+### 5.3 Klávesové ovládání (schváleno 8. 12. 2026)
+
+Cílem je umožnit tvorbu celé hierarchie mapy převážně klávesnicí. Myš slouží zejména k vizuálním úpravám, přesouvání a formátování. Následující mapování je schválený výchozí návrh; před implementací ověřit konflikty s globálními příkazy Shellu a přístupností.
+
+| Zkratka | Akce na plátně |
+|---|---|
+| Enter | Vytvořit sourozenecký uzel |
+| Tab | Vytvořit podtéma |
+| Shift+Tab | Přesunout uzel o úroveň výše |
+| F2 | Upravit text uzlu |
+| Delete | Odstranit vybrané prvky |
+| Ctrl+D | Duplikovat uzel nebo větev |
+| Ctrl+C / Ctrl+X / Ctrl+V | Kopírovat / vyjmout / vložit |
+| Ctrl+Z / Ctrl+Y | Zpět / znovu |
+| Ctrl+A | Vybrat všechny uzly aktuálního listu |
+| Ctrl+F | Vyhledávání |
+| Ctrl+S | Uložit dokument |
+| Ctrl+N | Nový dokument |
+| Ctrl+O | Otevřít dokument |
+| Esc | Zrušit aktuální akci |
+| Šipky | Navigace mezi uzly |
+
+Při inline editaci textu a ve vstupních polích má přednost běžné textové ovládání; příkazy plátna nesmějí nechtěně měnit strukturu mapy. Tab a Shift+Tab mimo plátno zachovají standardní navigaci mezi ovládacími prvky. Přesné chování příkazů u kořene, vícečetného výběru a nepřípustných přesunů upřesnit při návrhu; nesmí vzniknout neplatná hierarchie.
+
+### 5.4 Ovládání myší
+
+| Akce | Chování na plátně |
+|---|---|
+| Kliknutí | Výběr uzlu |
+| Dvojklik | Inline editace textu |
+| Pravé tlačítko | Kontextová nabídka |
+| Ctrl+kliknutí | Vícenásobný výběr |
+| Tažení po prázdném plátně | Obdélníkový výběr |
+| Střední tlačítko + tažení | Posun plátna |
+| Mezerník + tažení | Posun plátna |
+| Ctrl+kolečko | Zoom k pozici kurzoru |
+| Kolečko | Posun plátna |
+| Drag/drop uzlu | Přesun uzlu nebo větve |
+
+### 5.5 Inteligentní přesouvání větví
+
+Při tažení rozlišit přesun pod jiného rodiče, změnu pořadí sourozenců, přesun celého podstromu, oddělení jako volný uzel a připojení volného uzlu k hierarchii. Záměr musí být čitelný z náhledu cílové pozice a budoucího napojení. Změnu modelu provést až při potvrzeném dropu; zrušení nebo neplatný cíl nezmění dokument.
+
+Zachovat podstrom, obsah, styly a platné vztahy; zakázat přesun do vlastního podstromu a respektovat připnuté či ručně umístěné uzly. Celý přesun je jedna vratná operace. Přesnou detekci cílových oblastí a případných nejednoznačných gest ověřit prototypem.
+
+### 5.6 Kontextové příkazy
+
+Kontextová nabídka uzlu zpřístupní podle platnosti výběru zejména: přidat podtéma, přidat sourozence, upravit text, duplikovat větev, vytvořit vztah, vytvořit ohraničení, změnit strukturu, formátovat, přidat přílohu, sbalit či rozbalit větev a odstranit. Zobrazit odpovídající klávesové zkratky. Kontextové nabídky a plovoucí lišta využívají stejné příkazy jako hlavní lišta, nikoli odlišnou implementaci akcí.
+
+### 5.7 Kopírování a přenos
+
+Podporovat kopírování, vyjmutí, vložení a duplikování jednotlivých uzlů i kompletních podstromů, včetně formátování, poznámek, obrázků a příloh, také mezi listy a dokumenty. Kopie získávají vlastní stabilní identity; pravidla přemapování vztahů a referencí, zejména hran mimo kopírovaný podstrom, upřesnit před implementací. Přenos nesmí vytvořit neplatné reference ani závislost na původní knihovně.
+
+Samostatná funkce kopírování pouze formátování (princip štětce formátu z Office) přenáší styl bez obsahu, identity a vztahů. Respektovat dědění podle § 4.1.
+
+### 5.8 Undo/Redo a automatické ukládání
+
+Každá smysluplná uživatelská operace tvoří jeden krok historie, včetně přesunu podstromu, vložení více uzlů a hromadné změny vlastnosti. Například změnu barvy padesáti vybraných uzlů lze vrátit jediným Ctrl+Z. Historie pokrývá obsah, strukturu, styl a geometrii. Automatické ukládání nesmí mazat historii otevřené relace dokumentu. Trvalá historie napříč restartem není tímto rozhodnutím schválena; paměťové limity a životní cyklus historie upřesnit při návrhu.
+
+## 6. Knihovna, přenos a export
+
+Knihovna lokálních map, skupiny, oblíbené, vyhledávání, šablony. Samostatný editovatelný soubor je schválený požadavek: musí zachovat úplný obsah, hierarchie, pozice, styly, motivy, poznámky, listy, obrázky i přílohy. Nesmí vyžadovat původní knihovnu nebo absolutní cestu k vloženému obrázku. Schválena přípona .mmind a verzovaný ZIP kontejner s JSON a binárními prostředky; podrobnosti v § 6.6–6.9. RHA není předpokladem.
+
+| Formát | Směr | Rozsah |
+|---|---|---|
+| Mastermind (.mmind) | import/export, otevřít/uložit | Plná věrnost a další editace |
+| JSON | import/export | Strukturovaná reprezentace; vymezit vztah k vlastnímu formátu a přenos příloh, neduplikovat mechanismus |
+| Markdown | export, import navržen | Textová osnova; ztrátový přenos vzhledu a vztahů |
+| OPML | import/export navržen | Hierarchický přenos; nepředstírat plnou věrnost |
+| PNG | export | Rozlišení, průhlednost, okraje |
+| SVG | export | Vektorové uzly a spojnice, fontové fallbacky a bezpečné vložené zdroje |
+| PDF | export | Tisk a sdílení; velikost stránky, okraje, měřítko, případné stránkování |
+| .xmind | odloženo | Neimplementovat ani kvůli němu deformovat model |
+
+Grafický export celé mapy, aktuálního listu nebo vybrané větve; rozsah přes více listů upřesnit podle formátu. Náhled výsledku, ochrana před přepsáním, žádné oříznutí popisků/šipek/stínů, limity rozlišení a paměti. U ztrátového formátu upozornit na nepřenosné vlastnosti. Import a export souboru nejsou náhradou globální zálohy. RH-050 zahrne knihovnu, mapy, přenosné přílohy, vlastní styly, šablony a nastavení; ne cache renderu, dočasná data či logy. Merge/Replace a kolize ID řešit společnou infrastrukturou; nepřepsat neuložený koncept. Předem ověřit velikostní limity existujícího JSON zálohování pro přílohy a velké knihovny; případné rozšíření zvlášť schválit, nic tiše nevynechat.
+
+### 6.1 Knihovna map (schváleno 8. 12. 2026)
+
+Knihovna je centrum dokumentů Mastermindu, nikoli pouze seznam naposledy otevřených souborů. Nabídne přehled, všechny mapy, naposledy otevřené, oblíbené, archiv a přístup ke galerii šablon. Uživatel může organizovat mapy do vlastních skupin a podskupin, přidávat štítky, vyhledávat a řadit dokumenty. Podporovat seznamové a dlaždicové zobrazení s grafickými miniaturami skutečných map. Miniatury jsou regenerovatelná cache, nikoli zdroj dokumentu; jejich tvorba nesmí blokovat procházení velké knihovny.
+
+Knihovna musí umožnit založení nové mapy, otevření existující mapy a práci se samostatnými soubory mimo spravované úložiště, například na NASu nebo přenosném disku. Rozlišit interně spravovaný dokument a odkaz na externí dokument. Nedostupný externí soubor zobrazit s odpovídajícím stavem, ne automaticky odstranit. Konkrétní model skupin, štítků, vyhledávaných metadat a indexace upřesnit v MM-F.
+
+Knihovna map, galerie šablon a knihovna grafických stylů jsou tři propojené, ale samostatné části modulu. Nepřidávat cloudové úložiště ani synchronizaci bez samostatného schválení.
+
+### 6.2 Galerie továrních šablon
+
+Vedle prázdné mapy nabídnout bohatou galerii předpřipravených map, uspořádanou podle účelu. Šablona může obsahovat výchozí strukturu, témata, listy, motiv a grafické presety. Kategorie a referenční příklady:
+
+| Kategorie | Příklady |
+|---|---|
+| Brainstorming | Sběr nápadů, kreativní mapa, šest klobouků |
+| Projektové řízení | Roadmapa, milníky, rozklad projektu, rizika |
+| Analýza | SWOT, PESTLE, Ishikawa, analýza příčin, 5 Why |
+| Rozhodování | Pro a proti, rozhodovací strom, porovnání variant |
+| Studium | Osnova učiva, poznámky, příprava na zkoušku |
+| Organizace | Organizační schéma, hierarchie, odpovědnosti |
+| Vývoj softwaru | Architektura aplikace, moduly, backlog, datové toky |
+| Osobní plánování | Cíle, cestování, návyky, životní plány |
+| Podnikání | Business Model Canvas, marketing, strategie |
+| Výzkum | Hypotézy, rešerše, souvislosti, klasifikace |
+
+Konkrétní katalog a počet šablon upřesnit při návrhu. Šablony využívají skutečně podporované struktury z § 3; varianty závislé na rozšířených diagramech přidat až po jejich schválení a implementaci. Šablony nejsou samostatné procesní, projektové či analytické aplikace. Galerie má poskytovat náhled a přehledné členění; tovární šablony neměnit přímo.
+
+### 6.3 Vlastní šablony
+
+Umožnit uložit existující mapu jako vlastní šablonu s výběrem zachovávaných součástí:
+
+- struktura a hierarchie,
+- textový obsah,
+- motiv a grafické styly,
+- poznámky,
+- obrázky a přílohy,
+- jednotlivé listy dokumentu.
+
+Při vynechání obsahu zachovat editovatelnou strukturu s vhodnými výchozími popisky. Při výběrovém uložení zajistit platné reference; neodkazovat na vynechaný list, přílohu či uzel bez odpovídajícího řešení. Nová mapa ze šablony získá vlastní identitu a nezávislá data, včetně potřebných prostředků. Úprava nové mapy nesmí změnit zdrojovou šablonu. Vlastní šablony patří do RH-050; pravidla přenositelnosti odpovídají § 6.
+
+### 6.4 Více otevřených dokumentů
+
+Mastermind podporuje více současně otevřených map uvnitř jedné záložky modulu. Zachovat tři odlišné úrovně navigace:
+
+| Úroveň | Obsah |
+|---|---|
+| Shell RadimNexusu | Záložky modulů, jeden Mastermind |
+| Mastermind | Přístup ke knihovně a záložky otevřených dokumentů |
+| Dokument | Dolní záložky jednotlivých listů podle § 5.1 |
+
+Přepínání dokumentů zachovává jejich rozpracované změny a oddělené relace Undo/Redo. Při opětovném otevření již otevřeného dokumentu preferovat aktivaci existující relace před nezávislým druhým zapisovatelem. Zohlednit totožnost souboru, externí změny a bezpečné ukládání. Zavření dokumentu, modulu či aplikace nesmí tiše zahodit neuložené změny; při chybě autosave nabídnout bezpečný postup. Konkrétní klávesové zkratky, limity otevřených dokumentů a uvolňování renderovacích prostředků upřesnit při návrhu. Toto rozhodnutí nezavádí globální obnovu relace Shellu ani automatické znovuotevření všech dokumentů po restartu.
+
+### 6.5 Správa dokumentů
+
+| Funkce | Požadované chování |
+|---|---|
+| Autosave | Bezpečné průběžné ukládání a viditelný stav podle § 5 |
+| Duplikování | Nezávislá kopie dokumentu s vlastní identitou a platnými referencemi |
+| Přejmenování | Zachování identity mapy a aktualizace příslušných metadat |
+| Přesouvání | Organizace dokumentů mezi skupinami knihovny |
+| Archivace | Skrytí neaktivních map z běžného pohledu bez smazání; možnost návratu |
+| Koš | Obnovitelné odstranění interně spravovaných map |
+| Import | Přidání existujícího dokumentu; rozlišit spravovanou kopii a externí odkaz |
+| Export | Samostatný přenositelný soubor podle § 6 |
+| Zálohování | Integrace RH-050 včetně knihovny, map, šablon a potřebných prostředků |
+
+Odebrání odkazu na externí dokument z knihovny nesmí smazat skutečný soubor. Interní koš musí zachovat data potřebná k obnově; nevratné odstranění musí být výslovná a informovaná akce. Archivace není záloha. Pravidla retence koše, obnovy při kolizi, zahrnutí archivovaných a odstraněných map do záloh a úklidu nepoužívaných prostředků rozhodnout při návrhu MM-F/MM-G. Nepřidávat automatické nevratné mazání bez schválené politiky. Při správě dokumentu respektovat otevřenou relaci, neuložené změny, externí změny a integritu příloh.
+
+### 6.6 Vlastní souborový formát .mmind (schváleno 8. 12. 2026)
+
+Nativní dokument Mastermindu používá příponu `.mmind`. Je to jediný samostatný, editovatelný a přenositelný soubor založený na standardním ZIP kontejneru, s dokumentovanými JSON daty v UTF-8 a samostatnými binárními prostředky. Nevyžaduje původní knihovnu, proprietární databázi ani externí službu. Zachovává všechny listy, hierarchii, vztahy, obsah, ruční pozice, styly, motivy, obrázky, vlastní ikony a vložené přílohy. Záměrné externí odkazy zůstávají odkazy; jejich dostupnost není podmínkou otevření dokumentu.
+
+Schválená koncepce logického členění (konkrétní názvy, schéma a kontrakty upřesnit v MM-A):
+
+```text
+Roadmapa.mmind
+  manifest.json
+  document.json
+  sheets/
+    sheet-001.json
+    sheet-002.json
+  styles/
+    theme.json
+    palette.json
+    custom-styles.json
+  assets/
+    images/
+    icons/
+    attachments/
+  preview/
+    thumbnail.png
+```
+
+| Oblast | Požadavek |
+|---|---|
+| Manifest | Identita dokumentu, verze formátu a metadata potřebná pro bezpečné rozpoznání a validaci |
+| Dokument | Vlastnosti dokumentu a seznam listů |
+| Listy | Samostatná strukturovaná data jednotlivých map |
+| Styly | Přenositelné definice motivů, palet a použitých vlastních stylů |
+| Prostředky | Binární obrazová data, vlastní ikony a přílohy; interní reference, nikoli povinné absolutní cesty |
+| Náhled | Volitelná regenerovatelná miniatura; nesmí být zdrojem editovatelných dat |
+| Identita | Stabilní UUID dokumentu, listů, uzlů a dalších identifikovaných objektů |
+| Verzování | Verze souborového formátu nezávislá na verzi aplikace |
+| Integrita | Validace dat, prostředků a referencí |
+| Deduplikace | Identický obsah příloh uložit v rámci kontejneru pouze jednou; zachovat logická metadata jednotlivých referencí |
+| Dokumentace | Otevřeně dokumentovaný formát a pravidla kompatibility |
+
+Nepředepisovat nyní konkrétní JSON schéma, algoritmus identifikace obsahu, kompresní nastavení či číselné limity. Rozhodnout je na základě prototypu a bezpečnostní kvalifikace v MM-A. Formát .mmind není kompatibilní s .xmind; dřívější odklad zůstává v platnosti.
+
+### 6.7 Bezpečné ukládání a zotavení
+
+Použít zápis do dočasného souboru, validaci výsledku a bezpečnou atomickou publikaci tam, kde ji cílový souborový systém podporuje. Při neúspěšném zápisu zachovat původní dokument. Autosave a zotavení po pádu nesmějí tiše přepsat novější či externě změněnou verzi. Ošetřit souběžné zapisovatele a detekovat změnu dokumentu mimo aktuální relaci; konflikt řešit informovaným uživatelským rozhodnutím. Zohlednit síťová a přenosná úložiště, kde nelze automaticky předpokládat stejné záruky jako na lokálním disku.
+
+Validovat ZIP kontejner, verzi formátu, strukturu JSON, identitu, reference, velikost a obsah prostředků. Chránit čtení před průchodem mimo povolené cesty, duplicitními či konfliktními položkami, nepřiměřenou dekompresí a vyčerpáním prostředků. Přílohy nikdy automaticky nespouštět. Nepodporovanou nebo poškozenou verzi odmítnout s diagnostikou bez změny originálu. Bezpečné migrace starších verzí provádět s ochranou původních dat. Přesný protokol ukládání, zotavení, detekce konfliktu a kvalifikace úložišť stanovit v MM-A/MM-B/MM-G.
+
+Doplnění po review (R9): průběžné autosave používá verzovaný zotavovací žurnál a bezpečně uložené nové nebo změněné binární prostředky, nikoli povinný kompletní přepis ZIP při každé změně. Žurnál je svázán s identitou dokumentu a revizí výchozího souboru; zotavení nesmí přepsat cizí či novější revizi. Plné uložení přes Ctrl+S, bezpečné zavření a případné delší intervaly publikuje konzistentní snímek .mmind; žurnál lze uklidit až po ověřeném úspěchu. Při chybě zůstanou dostupné poslední platný dokument i zotavitelná data. Umístění, retence, protokol, komprese a limity příloh kvalifikovat v MM-A/MM-B, včetně NAS a přenosných disků; velké přílohy lze po informovaném rozhodnutí uživatele připojit odkazem.
+
+### 6.8 Integrace s Windows
+
+- Vlastní ikona dokumentu .mmind.
+- Otevření souboru dvojklikem v Průzkumníku po volitelném nastavení asociace.
+- Předání požadavku na otevření dokumentu již spuštěnému RadimNexusu a aktivace Mastermindu, případně existující relace dokumentu.
+- Volitelná registrace asociace v uživatelském kontextu bez administrátorských práv, pokud to Windows umožní; respektovat volbu výchozí aplikace uživatele.
+- Portable režim musí plně fungovat bez registrace asociace; zachovat běžné otevření souboru z aplikace.
+
+Před skutečnou registrací prověřit možné kolize přípony .mmind, současnou architekturu Shellu a bezpečné předávání argumentů mezi procesy. Neprovádět nevyžádané změny systémových asociací. Přesný mechanismus předání dokumentu a chování při souběhu instancí upřesnit před implementací; nejde o schválení globálního redesignu Shellu.
+
+### 6.9 Další přenosné kontejnery
+
+Obdobný kontejnerový princip lze později využít pro samostatné šablony a balíčky motivů, palet a stylů. Konkrétní přípony, schémata a případné sdílení infrastruktury zůstávají k rozhodnutí. Nevytvářet nové obecné vrstvy bez skutečného konzumenta.
+
+### 6.10 Tabulkový import a export — Nice to Have (8. 12. 2026)
+
+Import a export XLSX a CSV jsou výslovně zařazeny mezi volitelná budoucí rozšíření (Nice to Have), nikoli povinný rozsah první verze nebo podmínky dokončení RH-065.
+
+Možným využitím je převod tabulkových hierarchických dat na mapu podle zvolených sloupců a opačný export hierarchie pro další analýzu. Přesné mapování sloupců, reprezentace vztahů, práce s identitami a rozsah přenosu vlastností zůstávají k samostatnému návrhu. Nepředpokládat plnou věrnost tabulkového formátu; tu zajišťuje nativní .mmind. Nezavádět kvůli této volitelné funkci předčasně nové závislosti ani neblokovat implementaci základních struktur a exportů.
+
+Ostatní dříve zaznamenané požadavky a kandidáti importu/exportu zůstávají beze změny.
+
+## 7. Technický návrh a podmínky kvalifikace
+
+Datový model oddělený od UI, layout a rendering nad stejným modelem; společná geometrie pro hit-test, výběr a export. SkiaSharp je pouze kandidát. Před volbou ověřit existující sdílené knihovny, českou typografii, měření textu, DPI, podporu SVG/PDF, licence, portable Windows x64 a výkon velkých map. Žádné nové obecné vrstvy bez skutečného konzumenta. Přirozená rozšiřitelnost pro další tvary a struktury, ne prázdné placeholdery. Oddělit uložená data od odvozené geometrie/cache. Bezpečné parsování verzovaných souborů, limity počtu uzlů, hloubky, rozměrů obrázků a příloh, validace referencí, ochrana cest při práci s kontejnerem, žádné automatické načítání vzdálených odkazů. Stabilní ID a migrace, zachování originálu při neúspěšné migraci. Použít společné TaskService pro skutečně dlouhé operace, RH-050 pro ukládání a obnovu. Žádné přímé závislosti na UI ostatních modulů. Integrace s Pathfinderem/Calendarem pouze při konkrétní později schválené potřebě.
+
+### 7.1 Logické členění architektury (schváleno 8. 12. 2026)
+
+| Oblast | Odpovědnost |
+|---|---|
+| Mastermind UI | Editor, interakce, plátno, inspektor a knihovna |
+| Mastermind Core | Dokumentový model, validace, příkazy a historie změn |
+| Layout Engine | Automatické a kombinované rozložení diagramů |
+| Rendering Engine | Vykreslování, měření textu, geometrie a hit-test |
+| Document Storage | .mmind, bezpečné ukládání a zotavení |
+| Style Engine | Motivy, palety, presety a vyhodnocení dědění |
+| Asset Management | Obrázky, ikony, přílohy a jejich reference |
+| Import & Export | Převody podporovaných formátů podle § 6 |
+
+Jde o logické hranice odpovědností, nikoli povinnost vytvořit samostatný C# projekt pro každou oblast. Jádro nezávisí na grafickém UI; použít existující společnou infrastrukturu Storage, Settings, Backup/Restore, TaskService a integrační kontrakty Shellu. Konkrétní závislosti a členění sestavení rozhodnout v MM-A podle auditu repozitáře. Nevytvářet cyklické závislosti ani přímou závislost na UI jiného modulu.
+
+### 7.2 Dokumentový model a jednotná geometrie
+
+Oddělit sémantický obsah dokumentu od jeho vizuální reprezentace. Dokument nese identitu, metadata, listy a prostředky; list nese uzly, hierarchii, vztahy, strukturu a plátno; uzel nese stabilní ID, obsahové vlastnosti a explicitní grafické nastavení. Vztahy, souhrny, ohraničení a callouty mají vlastní identitu a validované reference. Motivy, pravidla layoutu a ruční pozice jsou součástí uloženého modelu, zatímco vypočtená geometrie a cache jsou odvozené.
+
+Editor, výběr, hit-test a grafický export používají společný geometrický a stylový model. Přepnutí podporované struktury neztrácí sémantická data. Přesné datové kontrakty, životní cyklus objektů, reprezentaci hierarchie a pravidla identit upřesnit v MM-A; respektovat § 2–6.
+
+Doplnění po review (R3/R4): uzly listu reprezentovat plochou kolekcí se stabilním ID, parentId a explicitním pořadím sourozenců; validovat kořeny, chybějící rodiče, duplicity, cykly a hloubku. Dokumentový model je neměnný, se strukturálním sdílením (např. ImmutableDictionary); validovaný příkaz vrací novou revizi. Undo/Redo pracuje nad konzistentními verzemi, autosave, layout a export nad neměnnými snímky; zastaralé výsledky se zahazují. Paměťový rozpočet historie, sdílení binárních prostředků a konkrétní reprezentaci ověřit prototypem. Formát od počátku počítá s více listy, i když první funkční řez zpřístupní pouze jeden.
+
+### 7.3 Výběr rendereru — otevřené technické rozhodnutí
+
+SkiaSharp je hlavní preferovaný kandidát k praktickému ověření, nikoli schválená technologická závislost. Ověřit společný kreslicí kód pro WinForms (SKControl), PDF (SKDocument) a SVG (SKSvgCanvas), českou typografii, fontové fallbacky a licencované vkládání fontů, nativní distribuci a shodu geometrie; výsledky musí potvrdit prototyp. Porovnat podle relevance GDI+, SkiaSharp, Direct2D a možnost integrace WPF do stávajícího WinForms Shellu. V MM-A předložit audit a praktický prototyp, zejména kvalitu české typografie, měření a vykreslování textu, zoom/pan, DPI, geometrii exportu, výkon, paměť, licence, nativní závislosti a portable Windows x64. Výběr zdůvodnit výsledky, nikoli předpokládanou převahou technologie. Změnu UI frameworku celého Shellu toto rozhodnutí neschvaluje.
+
+### 7.4 Výkon a velké mapy
+
+Požadovaným výsledkem je plynulá práce i s rozsáhlými mapami. Posoudit a podle měření použít vykreslování viditelné oblasti, prostorový index pro hit-test, lokální invalidaci a dílčí přepočty layoutu, omezenou cache měření textu a geometrie a asynchronní náročné výpočty. Zastaralý výsledek výpočtu nesmí přepsat novější stav dokumentu. Respektovat omezenou paměť a uvolňovat nepoužívané renderovací prostředky. Číselné cíle a konkrétní optimalizace stanovit na základě reprezentativního prototypu; nevyžadovat spekulativní implementaci každé techniky.
+
+### 7.5 Jednotný příkazový systém
+
+Změny dokumentu procházejí jednotným validovaným příkazovým mechanismem nezávislým na konkrétním UI gestu. Příklady odpovědností příkazů: AddNode, MoveBranch, DeleteNode, ChangeNodeText, ApplyStyle, ChangeLayout, AddRelationship, AttachFile. Názvy jsou ilustrační, nikoli závazné API. Stejnou akci vyvolá toolbar, kontextová nabídka i klávesová zkratka. Podporovat skupinové vratné operace, integritu referencí a Undo/Redo dle § 5.8. Způsob reprezentace historie, transakcí změn a paměťové limity rozhodnout v MM-A/MM-B.
+
+### 7.6 Rozšiřitelnost a testovatelnost
+
+Základních šest diagramových struktur využívá společný kontrakt rozložení, s explicitními schopnostmi a omezeními jednotlivých algoritmů. Nové struktury, tvary, spojnice a exportní formáty mají být doplnitelné bez přepisování celého editoru. Nejde o požadavek na pluginový systém třetích stran ani o předčasnou implementaci budoucích diagramových rodin.
+
+Zachovat offline provoz, portable distribuci bez administrátorských práv, bezpečné ukládání a obnovu, nezávislé verzování .mmind, sdílenou infrastrukturu a možnost testovat model, příkazy, layout a souborové kontrakty bez grafického UI.
+
+### 7.7 Stav technického návrhu
+
+Architektonické principy jsou schváleny; konkrétní technologie, schémata, algoritmy a členění projektů zůstávají otevřené. Nezávislé review Claude z 9. 12. 2026 bylo společně vyhodnoceno a závěry schváleny uživatelem; viz § 9.1 a [původní review](MASTERMIND_RH065_REVIEW.md). Případné změny principů nebo rozsahu zaznamenat po samostatném odsouhlasení. Nezahajovat MM-A ani produkční implementaci pouze na základě tohoto dokumentačního rozhodnutí.
+
+## 8. Funkční řezy a akceptace (revize 9. 12. 2026)
+
+Schválený produktový rozsah se nezmenšuje. Implementace proběhne po vertikálních řezech, každý s použitelným sestavením, cílenými testy a vizuální kvalifikací. Označení V0.x/V1.0 jsou pracovní milníky, nikoli schválené verze komponent; vydání a čísla verzí podle AGENTS.md. Zachovat RH-065, bez automatického zahájení.
+
+| Milník | Rozsah |
+|---|---|
+| MM-A | Audit a prototyp rendereru, datového modelu, layoutu, příkazů a bezpečného .mmind/žurnálu; ověření limitů, rozhodnutí kontraktů a závislostí |
+| MM-B / V0.1 | Funkční jádro: jeden list v UI, Mind Map a Logic Tree, editace, výběr, přesuny, sbalení, Undo/Redo, základní styly a 2–3 motivy, otevření/uložení .mmind, zotavení, PNG |
+| MM-C / V0.2 | Více listů, zbývající základní struktury, podporované kombinace, ruční pozice a napojení, vztahy, souhrny, ohraničení |
+| MM-D / V0.3 | Bohatá grafika a typografie, palety, dědění, presety, vlastní motivy, ikony, callouty, poznámky, obsahové vlastnosti, obrázky, přílohy, odkazy a režimy zobrazení |
+| MM-E / V0.4 | Skutečná knihovna dokumentů, skupiny, štítky, oblíbené, archiv, koš, šablony, osnova, vyhledávání, více otevřených dokumentů, odkazy mezi dokumenty |
+| MM-F / V0.5 | Zbývající schválené exporty a importy, tisk, úplný round-trip, RH-050 Backup Format V2, integrace Shellu a volitelná integrace Windows |
+| MM-G / V1.0 | Úplný schválený produktový rozsah, stabilizace, bezpečnostní, výkonnostní a release kvalifikace |
+
+Základní integraci Shellu a udržitelné datové kontrakty zavést již v prvním funkčním řezu; neodkládat identitu, více listů v modelu a bezpečnost ukládání. Před prvním uživatelským dokumentem schéma kvalifikovat a stabilizovat. Celkový odhad po MM-A, 8/10 platí orientačně pro jádro, nikoli celé portfolio funkcí. Nice to Have a dosud neschválené kandidáty nezahrnovat do akceptace V1.0. Přesné hranice, závislosti a odhady bloků zpřesnit po auditu.
+
+Před každým blokem kontrola nezbytnosti a existujících implementací. Cílené testy: strom bez cyklu, přesun větve a vztahy, stabilní identita, sbalení, přepnutí layoutu bez ztráty dat, dědění a reset override, hromadná změna a undo, české fonty a chybějící font, soulad geometrie editor/export, bezpečné autosave a zotavení, úplný round-trip včetně příloh mimo původní knihovnu, neplatná a neznámá verze souboru, ztrátový export, RH-050 selektivní obnova a kolize. Vizuální ověření obou motivů, 100–200 % DPI, malé okno, klávesnice, reprezentativní velké mapy; benchmarky pouze relevantní, cíle podle prototypu. Finální release kvalifikace dle AGENTS.md. Žádný automatický start implementace, push, merge ani bump verzí.
+
+## 9. Stav rozhodnutí
+
+Schváleno: inspirace Xmind, bohaté grafické úpravy včetně fontů, různé hierarchie a způsoby napojování, vlastní samostatné editovatelné soubory/export, odložení kompatibility .xmind. Předchozí produktový návrh obsahuje více listů, motivy, šablony, vztahy, souhrny, ohraničení, knihovnu, grafické exporty a další prvky popsané výše; konkrétní parametry, OPML, import Markdownu, renderer a rozdělení bloků jsou k potvrzení při návrhu; souborová přípona a kontejner jsou schváleny v § 6.6. Bez nového RH-ID. Detailní specifikace je uložena v Gitu jako docs/MASTERMIND_RH065.md.
+
+Doplněno 8. 12. 2026: schváleno rozložení editoru inspirované Xmind, dominantní plátno, nastavitelné sbalitelné boční panely, kontextový inspektor, dolní záložky listů a ovládání plátna, plovoucí kontextové akce a soustředěný režim (§ 5.1–5.2). Bez změny priority, RH-ID a bez souhlasu se zahájením implementace.
+
+Doplněno 8. 12. 2026: schváleny principy klávesového a myšího ovládání, inteligentního přesunu větví, kontextových příkazů, přenosu uzlů a podstromů mezi listy a dokumenty, štětce formátu a skupinového Undo/Redo (§ 5.3–5.8). Konkrétní zkratky jsou výchozí mapování k ověření proti Shellu. Bez souhlasu se zahájením implementace.
+
+Doplněno 8. 12. 2026: schválena bohatá knihovna továrních i vlastních motivů, palet a grafických presetů, oblíbené, přenos stylů a integrace s kontextovým inspektorem (§ 4.3–4.6). Potvrzeno šest základních struktur, rozšířené diagramové rodiny vedeny jako budoucí návrhy a pravidla bezpečné změny struktury (§ 3.1–3.2). Konkrétní katalog motivů, rozšířené diagramy, technické parametry a formáty vyžadují další návrh; bez nového RH-ID a bez souhlasu se zahájením implementace.
+
+Doplněno 8. 12. 2026: schválena knihovna map se skupinami a podskupinami, štítky, miniaturami a seznamovým/dlaždicovým pohledem; tematická galerie továrních šablon a výběrové vlastní šablony; více otevřených dokumentů uvnitř Mastermindu; archivace, obnovitelný koš a bezpečné zacházení s externími soubory (§ 6.1–6.5). Katalog šablon, retence a podrobnosti ukládání zůstávají k návrhu. Bez nového RH-ID a bez souhlasu se zahájením implementace.
+
+Doplněno 8. 12. 2026: schváleny rozšířené obsahové vlastnosti uzlů, vektorová knihovna ikon s vlastními značkami, callouty, odkazy mezi uzly/listy/dokumenty a tři režimy zobrazení (§ 2.1–2.5). Vlastní datová pole pouze jako backlog (§ 2.6). Upřesněn předběžný rozsah MM-E; přesné rozdělení mezi bloky a odhady zůstávají k revizi. Bez nového RH-ID a bez souhlasu se zahájením implementace.
+
+Doplněno 8. 12. 2026: výslovně schválena přípona .mmind, standardní ZIP kontejner s UTF-8 JSON a binárními prostředky, stabilní UUID, nezávislé verzování, integrita a deduplikace příloh, bezpečné ukládání a zotavení, volitelná integrace s Windows a zachování portable provozu (§ 6.6–6.9). Přesné schéma, bezpečnostní limity, kolize přípony a mechanismus asociace zůstávají k ověření; bez souhlasu se zahájením implementace.
+
+Doplněno 8. 12. 2026: XLSX a CSV import/export jsou Nice to Have, nikoli imperativ či podmínka vydání (§ 6.10).
+
+Doplněno 8. 12. 2026: schváleny architektonické principy, logické vrstvy, oddělení obsahu a geometrie, jednotný příkazový systém, zásady výkonu, rozšiřitelnosti a testovatelnosti (§ 7.1–7.7). Renderer a další konkrétní technologie nejsou vybrány; plánována nezávislá konzultace s Claude. Bez souhlasu se zahájením implementace.
+
+### 9.1 Schválené vyhodnocení nezávislého review (9. 12. 2026)
+
+| ID | Rozhodnutí |
+|---|---|
+| R1 | Přijato upraveně: funkční řezy § 8, plný schválený rozsah zůstává cílem V1.0. |
+| R2 | Přijato: společná modernizace [Backup Format V2](BACKUP_FORMAT_V2.md), nikoli výjimka Mastermindu; zachovat čtení V1. |
+| R3 | Přijato: ploché uzly s parentId a pořadím, § 7.2. |
+| R4 | Přijato: neměnný dokumentový model se strukturálním sdílením, § 7.2. |
+| R5 | Přijato: SkiaSharp hlavní kandidát, podmíněno praktickou kvalifikací, § 7.3. |
+| R6 | Přijato: formátování celého uzlu v základním řezu, bohaté poznámky samostatně; inline editace překryvným textovým polem jako preferovaný návrh. |
+| R7 | Přijato: společný stromový algoritmus jako výchozí směr, zvláštní layouty podle potřeby; kombinace kvalifikovat, § 3. |
+| R8 | Přijato upraveně: relativní posuny i absolutní připnutí podle režimu, § 3. |
+| R9 | Přijato s podmínkami: zotavovací žurnál včetně binárních změn, bezpečná plná publikace, § 6.7. |
+| R10 | Přijato upraveně: fyzické .mmind soubory, ale skutečná knihovna s virtuálními skupinami, štítky, oblíbenými, archivem, vlastním bezpečným košem interních map a externími odkazy, § 6.1–6.5. Windows koš není univerzální mechanismus. |
+
+Původní [review Claude](MASTERMIND_RH065_REVIEW.md) je historický podklad, tento dokument je autoritativní pro schválené závěry. Doplňkové body k ověření v MM-A: licence vektorových ikon (Lucide, Tabler, Material Symbols jako kandidáti), klávesnicové konflikty WinForms včetně Tab/Enter, české fonty a PDF/SVG fallbacky. Bez zahájení implementace, změny priority nebo schválení vydání.
+
+## 10. Otevřené body před uzavřením produktové specifikace 1.0
+
+Zaznamenáno 8. 12. 2026 se souhlasem uživatele. Jde o zpřesnění již navrženého rozsahu a evidenci rozhodnutí, nikoli o schválení nových funkcí nebo zahájení implementace.
+
+| Oblast | Důležitost | Další krok |
+|---|---|---|
+| Vyhledávání napříč mapami a navigace | Střední | Dopracovat rozsah hledání v dokumentu, listech a knihovně, přechod k výsledku a chování nedostupných externích map. |
+| Tisk a grafický export | Střední | Zpřesnit rozsah, náhled, okraje, měřítko, rozlišení a stránkování podle podporovaných formátů. |
+| RH-050 zálohování a obnova | Vysoká | Schválen směr [Backup Format V2](BACKUP_FORMAT_V2.md); vymezit zahrnutá data, externí odkazy, archiv, koš, přílohy a kolize, kvalifikovat limity. |
+| Bezpečnost a zotavení | Vysoká | Zpřesnit validaci .mmind, konflikt zápisu, obnovu po pádu a ochranu původních dat. |
+| Výkon a akceptace | Vysoká | Stanovit reprezentativní scénáře a měřitelné cíle podle prototypu; bez nepodložených číselných závazků. |
+| Nezávislé review Claude | Uzavřeno 9. 12. | Schválené závěry R1–R10 v § 9.1. |
+| Revize MM-A až MM-G | Částečně uzavřeno | Funkční řezy schváleny v § 8; konkrétní závislosti, akceptaci a odhady upřesnit v MM-A. |
+
+Nejbližší produktové téma je vyhledávání a navigace. Review již vyhodnoceno; zbývá uzavřít produktové otevřené body a upřesnit finální implementační plán. Konkrétní technické detaily mohou zůstat rozhodovacími body MM-A, pokud jsou jejich cíle a způsob ověření dostatečně jasné.
+
+### 10.1 Rozhodnutí ponechaná technickému auditu a prototypu MM-A
+
+- Kvalifikace rendereru; SkiaSharp je hlavní kandidát.
+- Výběr knihovny ikon, její licence a podporované formáty.
+- Algoritmy automatického a kombinovaného rozložení.
+- Přesné JSON schéma a bezpečnostní kontrakty .mmind.
+- Konkrétní katalog továrních motivů a šablon, s návazností na pozdější bloky.
+- Technické, paměťové a výkonnostní limity.
+
+### 10.2 Hranice uzavření
+
+Nerozšiřovat bez dalšího schválení funkční rozsah. Zachovat Nice to Have pro XLSX/CSV, kandidátní status rozšířených diagramů a vlastních datových polí, odklad .xmind a dosavadní produktová rozhodnutí. Specifikaci označit jako produktovou verzi 1.0 až po společném vyhodnocení zbývajících bodů a nezávislého review. Produktová verze dokumentu není verzí aplikace ani souhlasem se zahájením implementace.
+
