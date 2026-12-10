@@ -1,7 +1,7 @@
 # RadimNexus (RadimHub) – roadmapa 3.0
 
 Revize 9. 12. 2026 (IC-RELEASE): modernizace Prismu IC-A až IC-F uzavřena, vydána a sloučena do `main` (Prism 0.7.0 a dotčené knihovny, viz Aktuální základ); stav požadavků Prismu převzat z pracovní větve, nově evidovaný technický dluh PF-01 a ověření selhání RN-03.1 a záhlaví Pathfinderu na `main`. Předchozí revize 8. 12. 2026: konsolidace produktového backlogu, aktuálního pořadí realizace a stavu Prismu na pracovní větvi; zapracování Mastermindu a Calendaru RH-077. Referenční produkční základ je od 9. 12. 2026 vydání Prismu v `main` nad RH-066 ze 7. 12. 2026. Dokumentační verze 3.0 nemění verze aplikace.
-Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Přidělená ID končí RH-077; RH-070 a RH-073 až RH-076 jsou přidělena kandidátům auditu Prismu (K-03 až K-07) a od 9. 12. 2026 jsou v `main` realizována pro Prism. Další volné ID je RH-078.
+Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Přidělená ID končí RH-078; RH-070 a RH-073 až RH-076 jsou přidělena kandidátům auditu Prismu (K-03 až K-07) a od 9. 12. 2026 jsou v `main` realizována pro Prism. Další volné ID je RH-079. Revize 10. 12. 2026: přidán Harvester RH-078 (schválený plán, implementace nezahájena).
 
 ## Aktuální základ v `main`
 
@@ -36,6 +36,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
 | Singularity (Archive Tool Lite) | Plán RH-048; možný reuse infrastruktury Backup V2 | 4/10 |
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
+| Harvester | Připravovaný modul RH-078, [plán HV-00 až HV-11](HARVESTER_ROADMAP.md) | 8/10 předběžně, priorita neurčena |
 
 ## Pořadí realizace a předávací bloky
 
@@ -454,6 +455,10 @@ Původní požadavek „Sledované složky za běhu aplikace“ se rozšiřuje o
 3. Konverze proběhne podle profilu; výsledek se zapíše do historie (RH-039), chyby do odpovídajícího informačního systému (RH-012, InfoCenter RH-069).
 
 Požadavky: více sledovaných složek, samostatné profily a výstupy, zapnutí a vypnutí pravidel, ochrana proti duplicitnímu zpracování, soubory s probíhajícím zápisem, nedostupné cesty, ochrana proti smyčce vstup–výstup, zpracování přes TaskService (RH-011), přehled výsledků a chyb, bezpečné ukončení, provoz bez otevřené záložky Prismu. Prověřit životní cyklus automatizační služby nezávislý na vizuální instanci modulu. Navazuje na RH-071, RH-011, RH-012, RH-039, RH-040 a InfoCenter; zařazeno do etapy 8 (W). Konverzi bez otevřené záložky připravuje orchestrace Prismu z IC-B (B2); kolizní politika automatizace podle Q1: výchozí přečíslování, volitelně přeskočení, přepis jen po explicitním povolení, žádné dialogy. Poznatky IC-D (8. 12. 2026): profil s grafikou potřebuje před každou konverzí vyřešit podklady z knihovny (`ResolveAssetsAsync`, kontrola integrity kopie a limitu 32 Mpx dekódovaných podkladů na konverzi); automatizace musí omezit souhrnnou paměť souběžně běžících pravidel a dávek a uvolňovat snapshot podkladů po dokončení každé dávky (bez neomezené cache); chybějící nebo poškozený podklad i nesplněná cílová velikost (politika Fail) se musí projevit jako chyba pravidla v přehledu výsledků, ne tiše. **Podmínka z IC-F (9. 12. 2026, měřeno):** souhrnná paměť souběžných programových dávek s grafikou nemá strop – každá dávka drží vlastní snímek podkladů (dva podklady 32 Mpx ≈ 122 MiB spravované paměti), 4 souběžné dávky dosáhly špičky 724 MiB privátní / 494 MiB spravované paměti; nativní paměť omezuje globální admission enginu (2 operace). Před zahájením RH-041 zavést souhrnný paměťový limit snímků nebo řízení souběhu dávek s grafikou (fronta); pracovní plocha Prismu dnes spouští jen jednu dávku ([PRISM_IC_F.md](PRISM_IC_F.md) kap. 3).
+
+## RH-078 – Harvester
+
+Schválený plán 10. 12. 2026: specializovaný sběr produktových podkladů z FileDownload (Python), přímé Ctrl+V z Excelu, INPUT.xlsx, produktové galerie, cloud/DAM, EPREL, konverze a pojmenování SORT. Funkční parita před novými funkcemi; C# cílový směr, strategie migrace po auditu. [Implementační plán HV-00 až HV-11](HARVESTER_ROADMAP.md). Implementace nezahájena. Priorita Harvesteru neurčena; bezprostřední pořadí potvrzené uživatelem Calendar RH-077 → Backup V2, dřívější pořadí ADX → System Tray → Scribe zůstává vzájemně zachováno. Samostatné schválení HV-00 a dalších etap.
 
 ## Kandidáti, Nice to Have a zamítnuté návrhy
 
