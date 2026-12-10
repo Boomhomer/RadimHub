@@ -901,8 +901,8 @@ Nezahajuj implementaci.
 
 ## Stav předání
 
-**Dokončeno:** HV-01A–G. [Zdrojová architektura](HARVESTER_SOURCE_ARCHITECTURE.md) mapuje všech 253 katalogových záznamů přes stabilní klíče, směrovací profily a sdílené mechanismy. Obsahuje kandidáty balení a licenční evidenci.
+**Dokončeno:** HV-01A–H. [Perzistence](HARVESTER_PERSISTENCE.md) definuje lokální bezpečný stav, historii, retry, profily a budoucí závazky Backup V2.
 
-**Ověření:** Statické porovnání inventáře 253 zdrojů, 62 rout a mechanismů s návrhem registry. Prohlédnut repozitářový lock a oficiální dokumentace kandidátů. Licence hlavních balíčků mají zdroj; vybraný browser artefakt, egress, velikost a běžný účet vyžadují pozdější kvalifikaci.
+**Ověření:** Statický průchod exportem a obnovou dle B1–B8, lokálním DPAPI, SQLite grafem a restore gate. Bezpečné zavření a durable retry mají předepsaný kvalifikační scénář. Volby retence a přenosu zůstávají návrhy.
 
-**Zbývá:** HV-01H–K. Sestavení se pro předání dokumentů nevyžaduje. Další krok je historie, retry, profily a Backup V2.
+**Zbývá:** HV-01I–K. Sestavení se pro předání dokumentů nevyžaduje. Další krok je obrazový kontrakt a výkonová kvalifikace.
