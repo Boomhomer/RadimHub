@@ -4,7 +4,7 @@ Etapa RH-077 rozšiřuje existující modul Calendar (technické ID `Kalendar`, 
 
 ## Stav předání
 
-**CAL-S4 (kvalifikace) probíhá.** Uživatel schválil přechod do CAL-S4 (zadání v kapitole 1), vlastní limity editoru a posouvání formuláře v minimálním okně. Hotový blok A: rozbor a oprava nestability UI testů R12 (15.1) a titulek domovské karty (15.2). Zbývá DPI 125–200 %, kompatibilita se starším sestavením, kompletní regrese, závěrečný audit, dokumentace a sestavení. Stav CAL-S3 níže platí beze změny.
+**Stav předání CAL-S4 (10. 12. 2026).** Blok A pokryl CAL-R12 a titulek domovské karty (15.1–15.2). Převzetí místních změn je v 15.0. Oprava rozložení editoru, 96 DPI, kompatibilita se starším sestavením a oprava Shell testu prošly. Kompletní regrese a doplňující vizuální a výkonnostní zkoušky probíhají. Fyzické DPI 125–200 % a skutečná čtečka zůstávají otevřené. V `artifacts/current` je zatím CAL-S3. Před vydáním čeká etapa na dokončení kvalifikace a nezávislé review.
 
 **Stav CAL-S3** (review uzavřené schválením přechodu do CAL-S4):
 
@@ -1042,6 +1042,26 @@ V minimálním okně má formulář vlastní posuvník, protože pod ním musí 
 
 ## 15. Realizace CAL-S4
 
+### 15.0 Převzetí CAL-S4 (10. 12. 2026)
+
+Schválená předávka navazuje na zadání v kap. 1 a na kritéria 8.1. Doplňuje audit místní práce a důkazů před jakýmkoli opakováním, dokončení přerušené regrese, závěrečnou kvalifikaci, Release win-x64 framework-dependent a předání k nezávislému review. Commit a push jsou schválené pro ověřené bloky této větve. Vydání, změny verzí a merge vyžadují zvláštní schválení.
+
+Lokální HEAD, sledovaná větev a skutečná vzdálená větev byly shodně na `6c1d3cd41a950b7e40623b59c9821a2cbad5629f`. Reflog končil blokem A. Index byl prázdný, bez nedokončené Git operace a běžícího buildu či testu. Oba stashe patří starší větvi XML Feed Exploreru. Pracovní strom obsahoval osm změněných souborů a nový `UiTests.Dpi.cs`. Změny tvoří CAL-S4: řádek editoru se přizpůsobí výšce rozbalovacího pole, komentář obnovy je u správné metody, přibyly DPI kontroly a očekávání Shell testu odpovídá kopii celého konceptu. Čtyři dokumenty obsahovaly rozpracované předání, návod, návrh verzí a roadmapu. Stav při převzetí:
+
+| Požadavek | Stav | Zdroj a důkaz | Zbývá |
+| --- | --- | --- | --- |
+| CAL-R12 a titulek Domů | DONE | `6c1d3cd`, 15.1–15.2, `cal-s4/logs`, Home snímky | Zkontrolovat rozsah obnovy fokusu a převzít výsledky. |
+| Rozložení editoru, 96 DPI, oba motivy, tři okna | DONE-LOCAL | `NoteEditor.cs`, `UiTests.Dpi.cs`, `dpi-96.txt` 7/7 a 30 snímků | Ověřit shodu se zdroji a prohlédnout snímky před commitem. |
+| Fyzické DPI 125–200 % a skutečná čtečka | BLOCKED | 15.3, aktuální relace 96 DPI. CAL-R10 má syntetické ověření. | Doložit omezení prostředí a zaznamenat mezery pro review. |
+| Starší sestavení, schéma 2, zápis, záloha a obnova | VERIFIED | 15.4, `cal-s4/logs/compat.txt` 3/3, zachované zdroje, binárky a syntetická data | Ověřit kontrolu nezměněných bajtů a původ staršího sestavení. |
+| Funkční rozsah Calendaru včetně R10, konceptu, restartu a obnovy | VERIFIED | `regression/kalendar-*.txt`, exit 0, data 77/77, obnova 29/29, UI se schránkou 73/73 | Ověřit vazbu na zdroj a vysvětlit výběry testů a snímků. |
+| Výkon 5 000/1 500, hustý den, editor a handles | VERIFIED | `regression/kalendar-ui.txt`, 13.9 a 14.13 | Přepsat konečné hodnoty a porovnat s limity. |
+| Vizuální scénáře Calendar a Domů | PARTIAL | `cal-s2/screens`, `cal-s3/screens`, `cal-s4/dpi`, `cal-s4/screens` | Převzít platné snímky a doplnit chybějící ověření. |
+| Úplná regrese | INTERRUPTED | `regression/summary.txt` končí po Prism Conversion, Prism IC-E bez závěru. XML Feeds a některé Shell běhy skončily chybou volání. | Doplnit nedokončené běhy a opakovat neplatné příkazy. |
+| Shell – ochrana konceptu při zavření | REVERIFY | Starší Release test čekal samotný název, pracovní změna čeká i datum a druh. | Sestavit a ověřit upravený test. |
+| Audit implementace a CAL-R01–R12 | PARTIAL | 15.5 a rozhodnutí O1–O12, D1–D2 | Dokončit ověření rizik a zaznamenat závěr. |
+| Dokumentace, verze a Release | PARTIAL | Pracovní dokumentace. `artifacts/current` je CAL-S3 z `8d8a657`. | Uzavřít výsledek, ověřit novou identitu a publikovat místní kvalifikované sestavení. |
+
 ### 15.1 Nestabilita UI testů závislých na fokusu (R12)
 
 - **Rozbor:**
@@ -1053,7 +1073,7 @@ V minimálním okně má formulář vlastní posuvník, protože pod ním musí 
   - Skutečnou chybu fokusu v aplikaci, kdy je fokus na jiném prvku nebo na formuláři, to nezakryje.
   - Každé obnovení se zapíše do protokolu (`[R12] thread focus restored…`), takže zásahy jsou vidět.
 - **Test:** „UI CAL-S4 R12: lost window activation restores the remembered focus without Leave or a commit“. Po ztrátě aktivace zůstane rychlý zápis i formulář události beze změny souboru, Esc zápis zruší a Ctrl+Enter uloží událost jednou.
-- **Výsledek:** celá `--ui` 73/73 při souběžné práci uživatele. Protokol zaznamenal jedno skutečné obnovení, které by dřív vedlo k selhání.
+- **Výsledek:** `--ui --clipboard` 73/73 při souběžné práci uživatele. Protokol zaznamenal jedno skutečné obnovení vedle dvou vyvolaných testem, které by dřív vedlo k selhání.
 - **Zbývající omezení:** Windows zavře nabídku `ContextMenuStrip` („+N“) při deaktivaci okna. Test „+N“ proto dál ověřuje otevření a obsah, ne trvání nabídky.
 
 ### 15.2 Titulek domovské karty: poznámky a události
@@ -1067,3 +1087,50 @@ V minimálním okně má formulář vlastní posuvník, protože pod ním musí 
   - titulek ve všech třech režimech s přehledem;
   - snímky v obou motivech;
   - stávající RN-04 beze změny očekávání (`--radimnexus --only CAL-S|RN-04` 10/10).
+
+### 15.3 Škálování DPI 100–200 %
+
+- **Omezení prostředí:** Shell i testy jsou `SystemAware` (výchozí `ApplicationConfiguration`). Měřítko procesu tak určuje systémové DPI při přihlášení a uvnitř běžícího procesu ho nejde změnit. Skutečné 125–200 % proto vyžaduje změnu škálování Windows a nové přihlášení. Na tomto počítači je 100 % (2560 × 1392 px pracovní plochy).
+- **Nový kvalifikační běh** `RadimHub.Kalendar.Tests.exe --dpi <složka>` (`UiTests.Dpi.cs`) na škálování nezávisí:
+  - okna zadává v logických jednotkách: 840 × 600 (úzký režim), 1 280 × 800 a 1 920 × 1 080, v obou motivech;
+  - ověří, že okno skutečně běží se systémovým DPI (`DeviceDpi`);
+  - ve stavech týden, rychlý zápis, formulář události s podrobnostmi, neplatný interval a překryvy na ose zkontroluje editor, panel dne, záhlaví dne a záhlaví týdne: prvky uvnitř rodiče, bez vzájemného překryvu, texty tlačítek a popisků bez ořezu (stejné měření jako vykreslení);
+  - uloží snímky `{stav}-{okno}-{dpi}-{motiv}.png` a protokol `dpi-{dpi}.txt`. Velikost, která se při daném DPI nevejde na obrazovku, se přeskočí a zapíše.
+- **Nalezená a opravená chyba:** rozbalovací pole Druh (výška podle písma, 38 px) bylo o 2 px vyšší než textová pole řádku (36 px), takže zasahovalo 1 px do popisku. `NoteEditor.Flow` teď dává řádku výšku nejvyššího pole a ostatní pole v něm svisle vystředí. Při vyšším DPI by se rozdíl zvětšoval.
+- **Výsledek při 100 % (96 DPI):** 7/7, všech šest kombinací okno × motiv bez problému; snímky zkontrolované vizuálně (`artifacts/cal-s4/dpi/`).
+- **125, 150 a 200 %: neověřeno, čeká na uživatele.** Postup: nastavit škálování Windows, odhlásit se a přihlásit, spustit `--dpi` a předat složku se snímky k vizuální kontrole. Při 2560 px široké obrazovce se 1 920 × 1 080 nevejde od 150 % a 1 280 × 800 při 200 %; běh je přeskočí a zapíše. Výpočty osy (výška hodiny, minimální blok, pixelově přesný interval) ověřuje nezávisle na skutečném DPI test „UI CAL-R10: bar geometry at synthetic 100/125/150/200 %“ (14.1), který prošel i v této regresi.
+
+### 15.4 Kompatibilita se starším sestavením
+
+- **Postup:** zdroj Calendaru 0.4.0 z `a9342ab` (`git archive` v ignorovaném `artifacts/cal-s4/compat/old`) se sestavil i s jeho testy. Pomocný program nad aktuální datovou vrstvou zapsal soubor schématu 2 s časovanou událostí a podrobnostmi. Starší testovací projekt dostal přepínač `--compat <soubor>` v archivované kopii a všechno běželo v izolovaných dočasných složkách se smyšlenými daty.
+- **Výsledky (3/3):**
+  - datová vrstva 0.4.0 soubor odmítne: `CanSave = false`, chyba „Soubor kalendáře používá neznámé schéma 2…“, pokus o uložení odmítnutý, soubor nezapsaný;
+  - modul 0.4.0 se otevře s chybovou hláškou, rozepsaný text zůstane v editoru a nic se nezapíše;
+  - obnova vlastní staré zálohy přes soubor schématu 2 (Replace i Merge) skončí „Místní kalendář nelze bezpečně přečíst. Obnova ho nepřepíše.“; záloha starším sestavením selže („Komponentu Kalendar se nepodařilo exportovat.“) bez změny dat.
+  - Testy po operacích kontrolují původní bajty souboru schématu 2 metodou `Assert.SameBytes`.
+- **Zjištění bez možnosti opravy:** hláška staršího sestavení radí „Opravte nebo obnovte soubor“, i když soubor poškozený není. Starší verzi nelze změnit; návod v [KALENDAR.md](KALENDAR.md) proto doporučuje aktualizovat všechny počítače. Riziko R1 se potvrdilo v očekávané podobě: bez ztráty dat, ale matoucí.
+
+### 15.5 Závěrečný audit implementace
+
+Prošel se kód měněný v CAL-S1 až CAL-S4 se zaměřením na ochranu konceptu a souběh: `KalendarWorkspace` (`TryCommit`, `ReadDraft`, `ReadTime`, `AfterSave`, `PlaceEditor`, `ToggleTime`, odložený commit při `Leave` s generací konceptu, zmrazení kvůli obnově, `PrepareClose`, mazání a undo), `NoteEditor` (generace, `Moved`, `End`, rozložení), zápis přes `CalendarBook` (zmrazení blokuje i cesty bez kontroly v UI), a výpočet domovské karty v `HomeDashboard`.
+
+- Opraveno: chyba rozložení `Flow` (15.3) a dokumentační komentář `TryFreezeForRestore`, který stál nad `PrepareClose` (jen komentář).
+- Bez dalších nálezů: každá akce, která mění data nebo přesouvá editor, nejdřív volá `TryCommit` a při neúspěchu skončí s nezměněným konceptem; odložený commit nepotvrdí jiný ani přesunutý koncept; `TodayCount` a `TodayEvents` se počítají ze stejné množiny záznamů.
+
+### 15.6 Ověření převzatého bloku B
+
+- **Calendar.** Původní Release PDB odpovídají obsahu zdrojů Calendaru včetně změny výšky editoru. Jediný rozdíl v produktovém Calendaru je přesunutý dokumentační komentář v `KalendarWorkspace.cs`. Původní kontrolní součet tohoto souboru je shodný s `6c1d3cd`. Sady data 77/77, obnova 29/29 a UI 73/73 se proto přebírají. Běh UI zahrnul obě zkoušky skutečné schránky Windows.
+- **Vizuální kontrola.** Převzato 30 snímků při 96 DPI a běh s 7/7 kontrolami. Na snímcích z obou motivů je vidět oddělení popisků a polí, hranice editoru, fokus, chyby i překryvy. V kompaktním okně se formulář posouvá podle schváleného zadání. Snímky CAL-S2 a CAL-S3 pokrývají také samostatné panely, nabídku „+N“ a interval u 24:00. Jejich vykreslení se změnou editoru nemění.
+- **Kompatibilita.** Archiv obsahuje 448 odpovídajících souborů produktu a jeho konfigurace z `a9342ab` po sjednocení konců řádků. Metadata binárky z archivu nesou hash vnějšího pracovního repozitáře, protože archiv leží pod jeho kořenem. Pro původ staršího kódu je rozhodující shoda obsahu archivu a výsledek staršího testu 3/3. Syntetický vstup je `compat/schema2/calendar.json` (SHA-256 `6D9EA4758C05284190CE02D15E6E47DB2CF3D027590724606B92CAC76C50A287`).
+- **Shell.** Původní `--ui` a `--shell-ui` běžely před změnou očekávání v `ShellUiTests.cs`. Nové Release sestavení řešení má 0 chyb a 0 upozornění. Na něm prošlo `--shell-ui` 13/13 a `--ui --only Kalendar` 2/2 včetně nabídky kopie konceptu s datem a druhem. Test dále čeká na odpověď, kontroluje, že Shell předčasně nezavřel, a ověřuje právě jednu nabídku.
+- **Důkazy a navázání.** Původní protokoly zůstávají v `artifacts/cal-s4/logs` a `regression`. Nové ověření je v `artifacts/cal-s4/takeover`. Další blok doplní běhy regrese, vizuální a výkonnostní mezery, závěrečný závěr a sestavení. Na jiném počítači je potřeba vlastní sestavení.
+
+### 15.7 Návrh verzí
+
+| Komponenta | Větev | Návrh pro vydání | Důvod |
+| --- | --- | --- | --- |
+| Calendar | 0.4.0 | 0.5.0 (MINOR) | Časované události, podrobnosti a pracovní plocha Týden/Den. Nové schéma 2 chrání starší čtečka odmítnutím zápisu. Nová verze dál čte schéma i payload 1. |
+| Controls | 0.3.0 | 0.4.0 (MINOR) | Nový veřejný `RatioSplitContainer`, který rozšiřuje API knihovny. |
+| Shell | 0.6.0 | 0.6.1 (PATCH) | Úprava existující karty a zapojení cíle preferencí do existujícího obnovovacího rozhraní. |
+
+Ostatní komponenty využívají dosavadní implementaci. V tomto bloku vydání neprobíhá, proto `<Version>` a changelogy zůstávají ve stávajícím stavu.

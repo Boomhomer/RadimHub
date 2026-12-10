@@ -291,7 +291,10 @@ internal static partial class ShellUiTests
             form.Close();
             Pump(() => offers.Count == 1 && form.Enabled);
             Check(!form.IsDisposed, "Shell closed before the copy offer was answered");
-            Check(offers.Single() == "Neuložitelný koncept", "Wrong text offered for copy");
+            // CAL-S3: the emergency copy holds the whole draft (text first, then date, kind and any time or details).
+            string[] offered = offers.Single().Split(Environment.NewLine);
+            Check(offered[0] == "Neuložitelný koncept" && offered.Any(line => line.StartsWith("Datum: ")) &&
+                offered.Any(line => line.StartsWith("Druh: ")), "Wrong text offered for copy");
             form.Close();
             Pump(() => form.IsDisposed);
             Check(offers.Count == 1, "Copy offered twice");

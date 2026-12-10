@@ -25,6 +25,13 @@ internal static partial class Program
             int shots = Array.IndexOf(args, "--screenshots");
             UiTests.RegisterRestore(Run, shots >= 0 ? args[shots + 1] : null);
         }
+        else if (args.Contains("--dpi"))
+        {
+            // RH-077 CAL-S4: kvalifikace rozložení při systémovém DPI tohoto přihlášení (snímky do zadané složky).
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            UiTests.RegisterDpi(Run, args[Array.IndexOf(args, "--dpi") + 1]);
+        }
         else if (args.Contains("--ui"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

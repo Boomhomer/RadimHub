@@ -576,22 +576,26 @@ internal sealed class NoteEditor : UserControl
         return y;
     }
 
-    /// <summary>Pole s popisky zleva doprava; co se nevejde, pokračuje dalším řádkem.</summary>
+    /// <summary>
+    /// Pole s popisky zleva doprava; co se nevejde, pokračuje dalším řádkem. Řádek má výšku nejvyššího pole: rozbalovací
+    /// pole (výška podle písma) bývá vyšší než textové a nesmí přesáhnout do popisku nad sebou ani do dalšího řádku (CAL-S4).
+    /// </summary>
     private static int Flow(List<(Control Field, Label? Caption, int Width)> items, int y, int width, int h, int gap, int row, int caption,
         Action<Control, int, int, int, int> set)
     {
+        int cell = Math.Max(h, items.Where(i => i.Field is ComboBox).Select(i => i.Field.Height).DefaultIfEmpty(h).Max());
         int x = 0;
         foreach ((Control field, Label? label, int w) in items)
         {
             int fieldWidth = Math.Min(w, width);
-            if (x > 0 && x + fieldWidth > width) { x = 0; y += caption + h + row; }
+            if (x > 0 && x + fieldWidth > width) { x = 0; y += caption + cell + row; }
             if (label != null) set(label, x, y, fieldWidth, caption);
             int top = y + caption;
-            if (field is ComboBox) set(field, x, top + (h - field.Height) / 2, fieldWidth, field.Height);
-            else set(field, x, top, fieldWidth, h);
+            if (field is ComboBox) set(field, x, top + (cell - field.Height) / 2, fieldWidth, field.Height);
+            else set(field, x, top + (cell - h) / 2, fieldWidth, h);
             x += fieldWidth + gap;
         }
-        return y + caption + h + row;
+        return y + caption + cell + row;
     }
 
     public void ApplyTheme(ControlTokens tokens, bool dark)

@@ -40,6 +40,15 @@ Modulové API zůstává 1. Katalog XML Feed Exploreru 0.6.0 má vlastní schém
 oddělené od čísla verze modulu. Migrace katalogu v12 → v14 i v14 → v15 je jednosměrná.
 Ochranná kopie před migrací v15 je v `Recovery\catalog-migration`, viz [provozní postupy](RECOVERY_OPERATIONS.md).
 
+**Calendar RH-077 (CAL-S4, 9. 12. 2026): jen návrh, vydání zatím neschválené.** Větev `feature/calendar-split-workspace`
+navrhuje Calendar 0.4.0 → **0.5.0** (MINOR: časované události, podrobnosti, schéma `calendar.json` 2, payload zálohy 2,
+rozdělená plocha Týden/Den), RadimHub.Controls 0.3.0 → **0.4.0** (MINOR: nová sdílená třída `RatioSplitContainer`,
+stávající prvky beze změny) a Shell 0.6.0 → **0.6.1** (PATCH: čas událostí a rozlišení poznámek a událostí na domovské
+kartě, registrace cíle obnovy `kalendar.workspace`). Ostatní komponenty se nemění. Čísla v tabulce i v `.csproj` platí
+až po schválení vydání ([zdůvodnění](CALENDAR_RH077.md#157-návrh-verzí)). Datové formáty Calendaru mají vlastní čísla
+nezávislá na verzi modulu: `calendar.json` schéma 1 a 2 (2 až po první časované události nebo podrobnostech), payload
+komponenty zálohy `kalendar` 2 (čte od 1), `workspace.json` 1.
+
 Posouzení vydání na konci každé etapy upravuje [AGENTS.md](../AGENTS.md).
 Změna modulu nezvyšuje automaticky verzi Shellu ani jiného modulu.
 Moduly a Shell mají vlastní CHANGELOG.md. API kontraktu má oddělené celé číslo
