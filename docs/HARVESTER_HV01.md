@@ -901,8 +901,8 @@ Nezahajuj implementaci.
 
 ## Stav předání
 
-**Dokončeno:** HV-01A, [audit reuse](HARVESTER_REUSE_AUDIT.md). Schválené zadání je součástí tohoto dokumentu.
+**Dokončeno:** HV-01A–B, audit a [hranice projektů, komponent a životního cyklu](HARVESTER_ARCHITECTURE.md).
 
-**Ověření:** `python -B migration/harvester/tools/kit.py validate` prošlo (253 zdrojů, 271 hostitelů, 6 fixtures, 15 případů, 10 pravidel). FileDownload main = `f23e2f1e6ee7dd28963e20384fda2a238d32b7ce`, migrační větev = `1866f3040a096847f0d970272ec5f3f0d436e3bd`. Žádný nový produkční rozdíl proti schválené referenci. Předem existující lokální `__pycache__` zachována mimo commit. Výsledky 483/484, 15/15, 13/13 a benchmark jsou evidence HV-00.
+**Ověření:** Statické porovnání grafu s modulovým API 1, kompozicí Shellu, registrací dat a směrem sdílených referencí. Kit před návrhem validován, vzdálená Python reference shodná. Převzatá výchozí evidence je v HV-00T.
 
-**Zbývá:** HV-01B–K. Otevřené jsou kompatibilní transportní, publikační a obrazové rozhraní a návaznosti V2. Statické ověření, sestavení není pro předání dokumentů potřeba. Další krok je návrh hranic HV-01B.
+**Zbývá:** HV-01C–K. Kvalifikovat případné kompatibilní vyčlenění transportu/publikace a rozsah V2 v navazujících etapách. Sestavení se pro předání dokumentů nevyžaduje. Další krok je datový model HV-01C.
