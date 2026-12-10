@@ -901,8 +901,8 @@ Nezahajuj implementaci.
 
 ## Stav předání
 
-**Dokončeno:** HV-01A–B, audit a [hranice projektů, komponent a životního cyklu](HARVESTER_ARCHITECTURE.md).
+**Dokončeno:** HV-01A–C včetně [nativní architektury](HARVESTER_ARCHITECTURE.md) a [datového modelu](HARVESTER_DATA_MODEL.md). Úplnost discovery, role, outcome a stav publikace mají samostatné kontrakty.
 
-**Ověření:** Statické porovnání grafu s modulovým API 1, kompozicí Shellu, registrací dat a směrem sdílených referencí. Kit před návrhem validován, vzdálená Python reference shodná. Převzatá výchozí evidence je v HV-00T.
+**Ověření:** Statický průchod pracovním seznamem, sdíleným transferem, fan-outem, zrušením, částečným výsledkem a retry přes navržené kontrakty. Ověřený manifest a Python reference viz HV-00T a HV-01A.
 
-**Zbývá:** HV-01C–K. Kvalifikovat případné kompatibilní vyčlenění transportu/publikace a rozsah V2 v navazujících etapách. Sestavení se pro předání dokumentů nevyžaduje. Další krok je datový model HV-01C.
+**Zbývá:** HV-01D–K, především přesný alokátor, bezpečnost, vstup/EPREL, persistovaný žurnál a kvalifikace. Sestavení se pro předání dokumentů nevyžaduje. Další krok je HV-01D.
