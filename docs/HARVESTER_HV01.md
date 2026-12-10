@@ -901,8 +901,8 @@ Nezahajuj implementaci.
 
 ## Stav předání
 
-**Dokončeno:** HV-01A–I. [Obraz a výkon](HARVESTER_IMAGE_AND_PERFORMANCE.md) definují preflight, flatten před trimem, geometrii, encoding štítku, toleranci a kvalifikační scénáře.
+**Dokončeno:** HV-01A–J. [Evidence parity](HARVESTER_PARITY.md) a [roadmapa HV-02 až HV-11](HARVESTER_ROADMAP.md) obsahují brány a revidované závislosti.
 
-**Ověření:** Statické porovnání s ImageProcessor, ImageTransforms a EngineRuntime. Python časy jsou převzaté, tracemalloc je oddělený od skutečného RSS a žádná nová výkonová měření neproběhla. Tolerance a cíle čekají na potvrzení na korpusu a kvalifikačním stroji.
+**Ověření:** Katalog má 253 stavů not_started, 232 galerií, 21 ostatních záznamů, 10 sdílených pravidel a 15 case ID. Review HV-R07/HV-R09 doloženo převzatou evidencí. Kontrola remote FileDownload main potvrdila shodnou referenci. Pořadí Calendar → Backup V2 zůstává prioritou.
 
-**Zbývá:** HV-01J–K. Sestavení se pro předání dokumentů nevyžaduje. Další krok je model parity a konkretizace roadmapy.
+**Zbývá:** HV-01K, rozhodnutí, závěrečný report a konzistenční kontrola. Sestavení se pro předání dokumentů nevyžaduje.
