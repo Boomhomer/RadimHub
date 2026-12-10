@@ -901,8 +901,8 @@ Nezahajuj implementaci.
 
 ## Stav předání
 
-**Dokončeno:** HV-01A–F. [Transport a bezpečnost](HARVESTER_TRANSPORT_AND_SECURITY.md) definují scope, explicitní interní zdroje, archive policy, rozpočty a reakce na vyčerpání.
+**Dokončeno:** HV-01A–G. [Zdrojová architektura](HARVESTER_SOURCE_ARCHITECTURE.md) mapuje všech 253 katalogových záznamů přes stabilní klíče, směrovací profily a sdílené mechanismy. Obsahuje kandidáty balení a licenční evidenci.
 
-**Ověření:** Statický průchod split DNS/scopes, redirect, archive commit a cancel. Porovnáno s DownloadNetwork, DirectoryPins, EngineRuntime a plánovanými V2/AT-A. Návrhové kvóty čekají na měření a browser egress na kvalifikaci.
+**Ověření:** Statické porovnání inventáře 253 zdrojů, 62 rout a mechanismů s návrhem registry. Prohlédnut repozitářový lock a oficiální dokumentace kandidátů. Licence hlavních balíčků mají zdroj; vybraný browser artefakt, egress, velikost a běžný účet vyžadují pozdější kvalifikaci.
 
-**Zbývá:** HV-01G–K. Sestavení se pro předání dokumentů nevyžaduje. Další krok je rozdělení zdrojových adaptérů a browser runtime.
+**Zbývá:** HV-01H–K. Sestavení se pro předání dokumentů nevyžaduje. Další krok je historie, retry, profily a Backup V2.
