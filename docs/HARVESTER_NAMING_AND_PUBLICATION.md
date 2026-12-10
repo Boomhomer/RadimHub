@@ -1,6 +1,6 @@
 # HV-01D – Deterministické plánování a publikace SORT
 
-HV-R01 a HV-R02. Identita assetu, logické pořadí, role, plán a potvrzený výstup jsou samostatná pole. Definice typů je v [datovém modelu](HARVESTER_DATA_MODEL.md). Doporučené změny proti FileDownloadu čekají na schválení HV-D10 až HV-D12. [Registr rozhodnutí](HARVESTER_DECISIONS.md)
+HV-R01 a HV-R02. Identita assetu, logické pořadí, role, plán a potvrzený výstup jsou samostatná pole. Definice typů je v [datovém modelu](HARVESTER_DATA_MODEL.md). HV-D10 až HV-D12 schvalují tyto změny proti FileDownloadu. [Registr rozhodnutí](HARVESTER_DECISIONS.md)
 
 ## Pořadí a uzavření discovery
 
@@ -31,10 +31,10 @@ Převzít zapečetěný staging, znovu zkontrolovat identity cesty a připnout v
 
 | Varianta | Dopad na SORT / srovnání s Pythonem |
 | --- | --- |
-| Zachovat mezery a rezervovat původní indexy | Doporučeno. Identita produktu a hlavního snímku je stabilní. Python díry zachovává uvnitř galerie, jeho URL číslování, souhrn a single-file fan-out to negarantují. Sjednocená sekvence je vědomá změna HV-D10/HV-D11. |
+| Zachovat mezery a rezervovat původní indexy | Schváleno. Identita produktu a hlavního snímku je stabilní. Python díry zachovává uvnitř galerie, jeho URL číslování, souhrn a single-file fan-out to negarantují. Sjednocená sekvence je vědomá změna HV-D10/HV-D11. |
 | Číslovat pouze úspěšné | Přesouvá další asset do hlavní role a mění názvy při změně výsledku. Přibližuje se nežádoucímu Python single-file fan-outu. Pro výchozí SORT vyloučeno. |
 | Výslovná náhrada | Jednorázová autorizovaná nová revize plánu v novém běhu, s auditní vazbou na nahrazený asset. Výchozí automatická náhrada odporuje HV-R02. Doporučeno ponechat jako budoucí produktové rozšíření. |
-| Retry jednotlivého assetu | Upřednostněno se stabilní identitou, oprávněním a dostupnou relací; ověřit, že obnovená signatura ukazuje na původní asset. Zachovává index. Python typicky opakuje celou URL a přečísluje. Vědomá změna HV-D12. |
-| Retry celé galerie | Použít po neúplném discovery nebo chybějící identitě; po změně manifestu ukaž rozdíl a žádej výběr plně nové dávky. Při shodném manifestu retry všech vybraných assetů drží původní sloty. Python opakuje zdroj, nový kontrakt lépe chrání identitu. |
+| Retry jednotlivého assetu | Výchozí postup se stabilní identitou, oprávněním a dostupnou relací; ověřit, že obnovená signatura ukazuje na původní asset. Zachovává index. Python typicky opakuje celou URL a přečísluje. Vědomá změna HV-D12. |
+| Retry celé galerie | Na výběr uživatele a při chybějící identitě nebo neúplném discovery. Pokud nový manifest neumožňuje prokázat shodu identit, zobrazit rozdíl a nabídnout nový discovery běh. Nové snímky nepřebírají původní identitu. Při shodném manifestu retry všech vybraných assetů drží původní sloty. Python opakuje zdroj, nový kontrakt lépe chrání identitu. |
 
-Vlastní raw podstrom, explicitní blokace neúplného discovery, NFC/case konflikty, no-replace a ověřené existující výstupy jsou vědomé odchylky ke schválení v HV-D10/HV-D12. Disková kvalifikace HV-02/HV-06 prohazuje pořadí futures, duplikuje ID a URL, mění výpis cloudu, testuje zařízení, délky, existující cíle, souběžného externího zapisovatele a přerušení před/po rename. [Pozorování FileDownloadu](../migration/harvester/OUTPUT_CONTRACT.md)
+Vlastní raw podstrom, explicitní blokace neúplného discovery, NFC/case konflikty, no-replace a ověřené existující výstupy jsou schválené vědomé odchylky podle HV-D10/HV-D12. Disková kvalifikace HV-02/HV-06 prohazuje pořadí futures, duplikuje ID a URL, mění výpis cloudu, testuje zařízení, délky, existující cíle, souběžného externího zapisovatele a přerušení před/po rename. HV-R14 navíc kvalifikuje skutečné navazující postupy a nástroje SORT v HV-06, HV-09 a HV-11. Ověří hlavní i následné snímky, absenci hlavního, dílčí retry s původním slotem, oba druhy EPREL dokumentů, přímé PDF a ostatní neobrázkové soubory, cloud a archivy v podstromu `soubory/`. [Pozorování FileDownloadu](../migration/harvester/OUTPUT_CONTRACT.md)

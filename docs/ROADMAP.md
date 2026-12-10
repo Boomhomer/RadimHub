@@ -458,7 +458,7 @@ Požadavky: více sledovaných složek, samostatné profily a výstupy, zapnutí
 
 ## RH-078 – Harvester
 
-Schválený plán 10. 12. 2026 zahrnuje specializovaný sběr produktových podkladů z FileDownloadu, přímé Ctrl+V z Excelu, INPUT.xlsx, produktové galerie, cloud/DAM, EPREL, konverzi a pojmenování SORT. [Implementační plán HV-00 až HV-11](HARVESTER_ROADMAP.md). Implementace nezahájena. Priorita Harvesteru je neurčena a bezprostřední pořadí potvrzené uživatelem zůstává Calendar RH-077 → Backup V2. Dřívější pořadí ADX → System Tray → Scribe zůstává vzájemně zachováno. HV-00A–J a HV-00T byly dokončeny na pracovní větvi feature/harvester. [Migration Kit](../migration/harvester/README.md) je založen na FileDownload f23e2f1 a commitu kitu 1866f30. [Nativní návrh HV-01](HARVESTER_ARCHITECTURE.md) a [rozhodnutí](HARVESTER_DECISIONS.md) čekají na nezávislé review a schválení.
+Schválený plán 10. 12. 2026 zahrnuje specializovaný sběr produktových podkladů z FileDownloadu, přímé Ctrl+V z Excelu, INPUT.xlsx, produktové galerie, cloud/DAM, EPREL, konverzi a pojmenování SORT. [Implementační plán HV-00 až HV-11](HARVESTER_ROADMAP.md). Implementace nezahájena. Priorita Harvesteru je neurčena a bezprostřední pořadí potvrzené uživatelem zůstává Calendar RH-077 → Backup V2. Dřívější pořadí ADX → System Tray → Scribe zůstává vzájemně zachováno. HV-00A–J a HV-00T byly dokončeny na pracovní větvi feature/harvester. [Migration Kit](../migration/harvester/README.md) je založen na FileDownload f23e2f1 a commitu kitu 1866f30. [Nativní architektura HV-01](HARVESTER_ARCHITECTURE.md) a [rozhodnutí HV-D01–24](HARVESTER_DECISIONS.md) jsou schválené a návrhová etapa HV-01 je uzavřená. Zahájení HV-02 vyžaduje samostatný souhlas.
 
 ## Kandidáti, Nice to Have a zamítnuté návrhy
 

@@ -899,12 +899,485 @@ Po dokončení HV-01 vyčkej na nezávislé review a uživatelské schválení a
 
 Nezahajuj implementaci.
 
+## HV-01L – Schválení architektury a uzavření návrhové etapy Harvesteru
+
+## 1. Výchozí stav
+
+Projekt: RadimNexus / RadimHub
+
+Projektové označení: RH-078
+
+Repozitář: `Boomhomer/RadimHub`
+
+Pracovní větev: `feature/harvester`
+
+Výchozí commit:
+`0a2c01e0ccf54a920b8892b3b3bf8e485e467a75`
+
+HV-00 a HV-01A–K jsou dokončené. Architektura prošla nezávislým statickým review s doporučením GO ke schválení.
+
+Uživatel rozhodl všechny předložené produktové volby.
+
+Cílem HV-01L je zapracovat schválená rozhodnutí do všech dotčených dokumentů, doplnit požadavky nezávislého review a uzavřít návrhovou etapu.
+
+Nezahajuj HV-02 ani žádnou implementaci.
+
+## 2. Pravidla práce
+
+- Prostuduj AGENTS.md.
+- Ověř lokální stav, pracovní větev a skutečné vzdálené reference.
+- Pracuj pouze ve větvi feature/harvester.
+- Zachovej existující uživatelské změny.
+- Neměň produkční kód.
+- Neměň převzatý Migration Kit.
+- Nevytvářej nové projekty ani produkční závislosti.
+- Neinstaluj Playwright, Chromium ani jiné knihovny.
+- Nespouštěj build RadimNexusu.
+- Neměň artifacts/current.
+- Neměň verze komponent.
+- Neměň main ani větev Calendaru.
+- Commit a push dokumentačních změn do feature/harvester jsou schválené.
+- Merge do main není schválen.
+
+Bezprostřední projektová priorita zůstává Calendar → Backup V2.
+
+## 3. Schválená architektonická rozhodnutí
+
+Technická doporučení HV-D01 až HV-D24 jsou přijata s následujícími výslovnými produktovými volbami a zpřesněními.
+
+Schválení návrhu nenahrazuje budoucí technickou kvalifikaci, ověření knihoven, licencí, výkonu a distribučních závislostí.
+
+### HV-D09 – Povinný browser runtime
+
+Schválená varianta:
+
+Microsoft.Playwright a kompatibilní Chromium budou povinnou součástí úplné produkční distribuce Harvesteru.
+
+Původní návrh volitelného doplňku se zamítá.
+
+Důvod:
+
+Původní FileDownload opakovaně potřebuje Chromium/Playwright pro dynamické galerie, specializované fallbacky a autentizované služby. Přechod z Pythonu na C# sám o sobě neodstraňuje tyto technické požadavky.
+
+Závazná pravidla:
+
+- Distribuce bude obsahovat potřebné kompatibilní Playwright artefakty, driver a Chromium.
+- Žádná závislost na uživatelově běžném prohlížeči.
+- Žádná potřeba ruční instalace Chromium po běžném nasazení.
+- Žádné automatické stahování runtime při prvním spuštění.
+- Browser procesy se spouštějí pouze podle potřeby.
+- Browser nesmí trvale běžet na pozadí bez aktivního důvodu.
+- Jednotlivé adaptéry upřednostňují vhodný HTTP/API/HTML/JSON mechanismus a používají browser pouze podle vlastního schváleného kontraktu.
+- Zachovat všechny potřebné browser fallbacky referenčního FileDownloadu.
+- Runtime musí fungovat bez administrátorských oprávnění.
+- Zachovat izolaci autentizovaných relací.
+- Zachovat požadovanou vynutitelnou síťovou bezpečnost včetně subrequests a workerů.
+- Evidovat přesnou verzi driveru, Chromium a licenční notices.
+- Kvalifikovat velikost úplné portable distribuce.
+- Navrhnout konzistentní aktualizaci kompatibilních runtime artefaktů.
+
+Poškozený, chybějící nebo nekompatibilní runtime musí být rozpoznán před spuštěním úloh, které jej vyžadují. Harvester nabídne srozumitelnou diagnostiku; bezpečné úlohy bez browseru mohou pokračovat.
+
+Chybějící runtime je stav neúplné nebo poškozené distribuce, nikoliv standardní podporovaná instalační varianta.
+
+Povinné zahrnutí runtime neznamená schválení jeho použití bez kvalifikované bezpečnostní politiky.
+
+### HV-D10 – Deterministické pojmenování
+
+Schválena jednotná deterministická alokace názvů podle pořadí vstupních zdrojů a pořadí assetů.
+
+Příklad:
+
+První URL obsahuje tři snímky a druhá URL jeden snímek.
+
+Výsledek:
+
+- ID.jpg
+- ID_1.jpg
+- ID_2.jpg
+- ID_3.jpg
+
+Pořadí dokončení síťových operací nesmí ovlivnit přiřazené názvy.
+
+Schvaluje se:
+
+- Oddělení discovery, plánování a publikace.
+- Jednotný obrazový čítač na produkt.
+- Bezpečná rezervace výstupních cest.
+- Detekce kolizí mezi různými produkty.
+- Samostatný podstrom `soubory/` pro neobrázkové výstupy.
+- Zachování bezpečného relativního stromu cloudových a archivních výstupů.
+- Blokace dotčeného jmenného prostoru při neúplném discovery, pokud nelze bezpečně určit sloty.
+
+Nové uspořádání neobrázkových výstupů podléhá praktické kvalifikaci pracovního postupu SORT podle HV-R14.
+
+### HV-D11 – Identita hlavního obrázku
+
+Schváleno:
+
+- Slot 0 je hlavní produktový obrázek.
+- Indexy zůstávají rezervované bez ohledu na úspěch jednotlivých přenosů.
+- Při selhání obrázku se zachovávají mezery v číslování.
+- Žádná automatická náhrada chybějícího hlavního snímku.
+- Částečný výsledek musí výslovně evidovat chybějící hlavní obrázek.
+- Fan-out nesmí měnit původní identitu a roli assetu.
+
+Případná explicitní náhrada hlavního obrázku zůstává budoucí samostatnou produktovou možností, nikoliv součástí nynějšího schválení.
+
+### HV-D12 – Retry a existující výstupy
+
+Konečné schválené rozhodnutí:
+
+Výchozí retry opakuje pouze neúspěšné obrázky, pokud je lze bezpečně a jednoznačně identifikovat.
+
+Toto rozhodnutí nahrazuje předchozí uživatelskou volbu „vždy celá galerie“.
+
+Závazná pravidla:
+
+- Výchozí retry jednotlivých neúspěšných assetů.
+- Uživatel může zvolit opakování celé galerie.
+- Pokud nelze jednotlivé assety bezpečně identifikovat, použít retry celé galerie.
+- Pokud se manifest galerie změnil a nelze doložit shodu identit, nevydávat nově nalezené obrázky za původní assety.
+- Změnu manifestu zobrazit a nabídnout nový discovery běh.
+- Zachovat původní indexy a role, pokud je identita doložena.
+- Každé opakování má nový RunId a nový výstupní kořen.
+- Nepřepisovat původní výsledky.
+- EPREL umožňuje nezávislé opakování energetického štítku nebo informačního listu.
+- Existující soubor uznat jako úspěšný pouze při doložené identitě, vlastnictví a integritě podle publikačního kontraktu.
+- Nejistá publikace musí nejprve projít recovery.
+
+### HV-D16 – Autentizace pouze po dobu aktuální relace
+
+Schválená varianta:
+
+Autentizační údaje a browser session se trvale nezapamatovávají.
+
+Původní návrh volitelného zapamatování přihlášení prostřednictvím DPAPI se zamítá.
+
+Závazná pravidla:
+
+- Přihlášení platí pouze v aktuální aplikační relaci.
+- Cookies, přístupové tokeny a browser storage state se trvale neukládají pro obnovení přihlášení po restartu.
+- Používat izolované nepersistentní browser kontexty.
+- Po odhlášení, vypršení relace nebo ukončení aplikace autentizační stav bezpečně uvolnit.
+- Nezahrnovat autentizační stav do záloh.
+- Nepřenášet autentizaci mezi počítači.
+- Po restartu nebo přechodu na jiný počítač se uživatel v případě potřeby znovu přihlásí.
+- Zachovat oddělení účtů, tenantů, providerů a trust scope.
+- Nezapisovat citlivé údaje do diagnostiky.
+
+Toto rozhodnutí neznamená zákaz DPAPI pro jiné účely.
+
+DPAPI nebo jiný schválený bezpečnostní mechanismus zůstává přípustný pro ochranu pracovních URL, citlivého retry kontextu a lokálních datových klíčů.
+
+Důsledně rozliš:
+
+1. Trvalé uložení přihlašovací relace, které není schválené.
+2. Bezpečné uložení provozních dat a retry referencí, které je součástí schválené architektury.
+
+Případné technicky nezbytné dočasné browser soubory musejí zůstat omezené na životnost relace, mít odpovídající ACL a bezpečný cleanup včetně recovery po pádu. Nesmějí sloužit k obnovení přihlášení v nové relaci.
+
+### HV-D18 – Historie a retence
+
+Schválené výchozí hodnoty:
+
+- 90 dnů historie.
+- Nejvýše 200 dokončených běhů.
+- Měkký velikostní limit 512 MiB.
+- Chráněný retry kontext nejvýše 14 dnů nebo do kratší skutečné expirace.
+
+Zachovat již navrženou ochranu aktivních, připnutých a recovery záznamů.
+
+Retence historie nesmí automaticky mazat produktové výstupy ani pracovní seznam.
+
+### HV-D19 – Backup V2
+
+Schválený rozsah:
+
+- Konfigurace.
+- Pracovní profily.
+- Výstupní profily.
+- Pracovní seznam.
+- Volitelná redigovaná historie.
+
+Produktové výstupy nejsou automaticky součástí systémových záloh.
+
+Do záloh nezahrnovat:
+
+- Cookies.
+- Tokeny.
+- Browser autentizační stav.
+- Citlivé podepsané URL.
+- Interní chráněné odkazy.
+- DPAPI klíče.
+- Citlivé retry payloady.
+- Živou provozní DB/WAL.
+- Staging a cache.
+- Instalační browser runtime.
+
+Zachování prokazatelně nechráněných dlouhodobých veřejných produktových odkazů může být výslovnou volbou v rámci schválené zálohovací politiky.
+
+Kvalifikovat praktickou obnovu pracovního seznamu na jiném počítači podle HV-R13.
+
+Harvester nesmí vytvářet vlastní alternativní zálohovací engine.
+
+Zachovat závislosti na skutečně dodané a kvalifikované infrastruktuře Backup V2.
+
+### HV-D20 – Obrazové zpracování
+
+Schváleno modernější a bezpečnější chování oproti některým okrajovým případům FileDownloadu:
+
+- Korektní EXIF orientace.
+- Normalizace do sRGB.
+- Správné použití platných ICC profilů.
+- Bezpečné odmítnutí nepodporovaných nebo poškozených vstupů.
+- Žádný vadný původní obsah vydávaný za platný JPEG.
+- Odmítnutí CMYK bez potřebného barevného profilu.
+- Odmítnutí vícesnímkových produktových vstupů ve výchozím SORT profilu.
+- Explicitní raw režim tam, kde to podporuje schválený zdrojový nebo výstupní kontrakt.
+
+Zachovat schválené základní parametry SORT:
+
+- JPEG Q90.
+- Nejdelší strana 1000 px.
+- Bez upscalingu.
+- Bílý podklad.
+- Ořez s prahem 250.
+- Padding 2 px.
+- Lanczos nebo prokazatelně odpovídající mechanismus.
+
+Přesné tolerance a výkonnostní limity musí být kvalifikovány v příslušných implementačních etapách.
+
+Změny ImageProcessing musí být aditivní a nesmějí ovlivnit stávající výchozí chování Prismu nebo Synapse.
+
+### HV-D23 – Excelové formulové odkazy
+
+Schválena podpora jednoznačných literálních formulí HYPERLINK.
+
+Například:
+
+`=HYPERLINK("https://example.com/product","Produkt")`
+
+Harvester může bezpečně získat doslovný HTTP/HTTPS cíl bez spuštění vzorce.
+
+Závazná pravidla:
+
+- Skutečný hyperlink target má přednost podle vstupního kontraktu.
+- Nepouštět obecný excelový výpočetní engine.
+- Nevyhodnocovat libovolné funkce.
+- Nevyhodnocovat složené výrazy, proměnné a odkazy na jiné buňky.
+- Nenačítat externí workbooky.
+- Podporovat pouze přesně definovanou a jednoznačnou literální syntaxi.
+- Nejednoznačné případy zachovat v provenienci a zobrazit k ručnímu řešení.
+- Kvalifikovat skutečné reprezentace Excelu, syntaktické varianty a bezpečnostní hrany v HV-07.
+
+## 4. Dodatečné požadavky nezávislého review
+
+Doplň do registru nálezů HV-R10 až HV-R14.
+
+Jde o závazné kontrolní požadavky pro navazující implementační etapy, nikoliv již potvrzené implementační chyby.
+
+### HV-R10 – Ochrana současného ImageDownloading a Synapse
+
+Vyčlenění FileTransfers nesmí narušit stávající chování ImageDownloading a Synapse.
+
+Požadovat:
+
+- Zachování existujícího veřejného API.
+- Zachování stávajících výchozích politik.
+- Zachování výsledků, názvů, deduplikace a pořadí.
+- Zachování bezpečnostních ochranných mechanismů.
+- Cílené regresní testy všech skutečně změněných cest.
+- Sestavení všech dotčených konzumentů.
+- Doložení kompatibility před dokončením transportní etapy.
+
+Cílové etapy: HV-02, HV-11.
+
+### HV-R11 – Kvalifikace na skutečném pracovním počítači
+
+Návrhové rozpočty a benchmarky nesmějí být považovány za kvalifikované pouze na základě vývojového prostředí.
+
+Ověřit na skutečném pracovním počítači s běžnými uživatelskými oprávněními:
+
+- Souběžné přenosy.
+- Dekódování obrázků.
+- Celkový RSS a private bytes.
+- Nativní paměť kodeků.
+- Chromium a jeho procesový strom.
+- Diskový staging.
+- Dostupnou kapacitu.
+- Odezvu UI.
+- Rušení a ukončení aplikace.
+- Portable distribuci.
+- Podnikové síťové prostředí.
+- Vliv bezpečnostního softwaru.
+
+Cílové etapy: HV-02, HV-06, HV-08, HV-11.
+
+### HV-R12 – Browser preflight
+
+Povinný browser runtime vyžaduje kontrolu připravenosti.
+
+Ověřit:
+
+- Přítomnost potřebných artefaktů.
+- Kompatibilitu Playwright driveru a Chromium.
+- Dostupnost runtime bez administrátorských oprávnění.
+- Schopnost bezpečného spuštění.
+- Kvalifikovanou síťovou politiku.
+- Rozpoznání poškozené nebo neúplné distribuce.
+
+Před spuštěním dotčené dávky nebo úlohy musí být známé, zda jsou požadované browserové schopnosti dostupné.
+
+Cílové etapy: HV-03.4, HV-04.3, HV-10, HV-11.
+
+### HV-R13 – Přenositelnost pracovního seznamu
+
+RadimNexus se používá na více počítačích.
+
+Prověřit zejména:
+
+- Obnovu pracovního seznamu prostřednictvím Backup V2.
+- Zachování stabilní identity řádků.
+- Zachování běžných veřejných produktových URL podle schválené exportní politiky.
+- Správné označení chráněných odkazů, které nelze obnovit.
+- Chování při nedostupnosti lokálních DPAPI klíčů.
+- Možnost obnovit chybějící odkazy ručně nebo novým importem.
+- Nepřenositelnost autentizační relace podle HV-D16.
+
+Ochrana citlivých údajů nesmí bezdůvodně znehodnotit obnovu běžného pracovního seznamu.
+
+Cílové etapy: HV-07, HV-09, HV-10, HV-11.
+
+### HV-R14 – Praktická kompatibilita výstupů SORT
+
+Deterministické pojmenování a nový podstrom neobrázkových výstupů představují vědomou změnu proti současnému FileDownloadu.
+
+Prakticky ověř:
+
+- Následné zpracování hlavních produktových obrázků.
+- Číslování dalších obrázků.
+- Chybějící hlavní snímky.
+- Dílčí retry při zachování původních indexů.
+- Energetické štítky a informační listy.
+- Přímé PDF a další neobrázkové soubory.
+- Cloudové složky a rozbalované archivy.
+- Nový podstrom `soubory/`.
+- Použitelnost existujících pracovních postupů a nástrojů SORT.
+
+Cílové etapy: HV-06, HV-09, HV-11.
+
+## 5. Aktualizace architektonické dokumentace
+
+Aktualizuj všechny skutečně dotčené dokumenty.
+
+Minimálně prověř:
+
+- docs/HARVESTER_DECISIONS.md
+- docs/HARVESTER_ARCHITECTURE.md
+- docs/HARVESTER_SOURCE_ARCHITECTURE.md
+- docs/HARVESTER_TRANSPORT_AND_SECURITY.md
+- docs/HARVESTER_PERSISTENCE.md
+- docs/HARVESTER_NAMING_AND_PUBLICATION.md
+- docs/HARVESTER_DATA_MODEL.md
+- docs/HARVESTER_INPUT_AND_EPREL.md
+- docs/HARVESTER_IMAGE_AND_PERFORMANCE.md
+- docs/HARVESTER_PARITY.md
+- docs/HARVESTER_HV01.md
+- docs/HARVESTER_ROADMAP.md
+- docs/ROADMAP.md
+
+Změň pouze dokumenty, které aktualizaci skutečně potřebují.
+
+Registr rozhodnutí musí rozlišovat:
+
+- Schválené požadavky.
+- Schválený architektonický směr.
+- Schválené produktové odchylky od Pythonu.
+- Návrhové hodnoty čekající na měření.
+- Technické předpoklady čekající na kvalifikaci.
+
+Původní doporučení Astry lze zachovat jako historické zdůvodnění posuzovaných alternativ, nesmí však být zaměnitelné s aktuálně platným rozhodnutím.
+
+Zvlášť zkontroluj, že žádný platný architektonický požadavek nadále nepředepisuje:
+
+- Volitelnou instalaci Chromium/Playwrightu.
+- Trvalé zapamatování autentizační relace.
+- Povinné opakování celé galerie bez možnosti dílčího retry.
+- Čekání na uživatelské schválení již potvrzených produktových voleb.
+
+Neměň neměnný Migration Kit. Jeho dokumenty zachycují původní referenční chování a historická zjištění.
+
+Historické zadání HV-01 zachovej a doplň do něj schválené zpřesnění HV-01L.
+
+## 6. Závěrečná kontrola
+
+Proveď statickou konzistenční kontrolu dokumentace.
+
+Ověř:
+
+- Všech 24 rozhodnutí HV-D01 až HV-D24 je evidováno.
+- Všech 14 nálezů a kontrolních požadavků HV-R01 až HV-R14 má jednoznačný stav a cílovou etapu.
+- Schválené produktové volby jsou vzájemně konzistentní.
+- Povinný browser runtime je zahrnut v distribuční kvalifikaci.
+- Session-only autentizace je konzistentní s perzistencí, retry a Backup V2.
+- DPAPI zůstává možné pro ochranu provozních dat, nikoliv trvalé obnovení autentizační relace.
+- Retry zachovává identitu assetů a nepřepisuje minulé výstupy.
+- Roadmapa respektuje nové kontrolní požadavky.
+- Lokální odkazy v dotčené dokumentaci jsou platné.
+- Migration Kit je nezměněný a projde validací.
+- Produkční kód a verze komponent jsou nezměněné.
+- Git diff --check projde.
+
+Neopakuj původní benchmarky ani aplikační regresní testy bez konkrétního důvodu. Jde o dokumentační etapu.
+
+## 7. Commit a předání
+
+Proveď commit a push do stávající větve `feature/harvester`.
+
+Doporučená zpráva:
+
+`HV-01L: Record approved Harvester architecture decisions and close design review`
+
+Aktualizuj stav předání v dokumentaci.
+
+Závěrečný report musí obsahovat:
+
+1. Přehled zapracovaných rozhodnutí.
+2. Potvrzení povinného browser runtime.
+3. Potvrzení dílčího i úplného retry galerie.
+4. Potvrzení session-only autentizace.
+5. Přehled HV-R10 až HV-R14.
+6. Seznam změněných dokumentů.
+7. Výsledky statické kontroly.
+8. Výsledek validace Migration Kitu.
+9. Zbývající technická rizika a kvalifikační požadavky.
+10. Commit a stav vzdálené větve.
+11. Potvrzení uzavření HV-01.
+12. Doporučený další krok.
+
+Samostatně potvrď:
+
+- Produkční kód nebyl změněn.
+- Migration Kit nebyl změněn.
+- Verze komponent nebyly změněny.
+- artifacts/current nebylo změněno.
+- main a Calendar nebyly změněny.
+- HV-02 nebyla zahájena.
+- Merge nebyl proveden.
+
+Výsledek etapy: schválená architektura Harvesteru připravená pro budoucí implementaci.
+
+Zahájení HV-02 vyžaduje samostatný souhlas uživatele.
+
+Priorita Calendar → Backup V2 zůstává beze změny.
+
 ## Stav předání
 
-**Dokončeno:** HV-01A–K. [Registr rozhodnutí](HARVESTER_DECISIONS.md) obsahuje 24 rozhodnutí, pokrytí HV-R01–09 a brány review. Doporučený je postupný nativní C# port s neměnnými plány, deterministickou publikací, oddělenými dokumenty EPREL, lokální ochranou retry a volitelným kvalifikovaným browser runtime. Doporučení měnící chování nebo rozsah označuje registr jako uživatelskou volbu.
+**Dokončeno:** HV-01A–L. Nezávislé statické review doporučilo schválení a uživatel přijal HV-D01–24. Aktuální rozhodnutí určuje HV-01L výše. [Registr rozhodnutí a nálezů](HARVESTER_DECISIONS.md) · [Roadmapa](HARVESTER_ROADMAP.md)
 
-**Nově ověřeno:** Výchozí zadání bylo porovnáno s přílohou. Manifest kitu prošel na začátku i konci (`python -B migration/harvester/tools/kit.py validate`), bez změny tracked dat. Zkontrolovány lokální odkazy, bezcyklický graf projektových referencí, 24 rozhodnutí, 9 review nálezů, 10 implementačních bloků a katalogové klíče a reference. Provedeny statické průchody nad SORT, EPREL, rozdělenými trust scope, stagingem, zrušením, retry a plánem V2. `git diff --check` prošel. FileDownload `main` odpovídá schválenému SHA a přípravná větev stále ukazuje na převzatý kit.
+**Platný kontrakt:** Povinný Playwright, kompatibilní driver a Chromium v úplné distribuci. Autentizace pouze v aktuální aplikační relaci, DPAPI pro provozní data. Výchozí dílčí retry s doloženou identitou a volba celé galerie, vždy v novém kořeni. Ochrana hlavního slotu, schválené retence, Backup V2, obrazové odchylky a literální Excel HYPERLINK jsou zapsané v příslušných specifikacích.
 
-**Převzatá evidence:** 483/484 původních Python testů (zastaralé očekávání Samsung SK, HV-R07), 15/15 přenosných případů a 13/13 testů ověření reference. Výkonové údaje jsou převzaté z kitu. Sestavení, aplikační testy, živá síť, browser runtime ani benchmark se v návrhové etapě nespouštěly. Produkované artefakty jsou dokumenty v Gitu, nové sestavení pro předání nepotřebují. Předem existující lokální `__pycache__` zůstala zachována.
+**Ověření HV-01L:** Statická kontrola rozhodnutí, nálezů, roadmapy, platných kontraktů a dotčených místních odkazů, validace Migration Kitu a `git diff --check`. Dokumentace nevyžaduje nové sestavení pro předání. Výsledky starších Python testů a benchmarku zůstávají převzatou evidencí HV-00. Build, aplikační regrese ani benchmark se v HV-01L neopakují.
 
-**Předání:** GO k nezávislému review a rozhodnutí o architektuře. Implementace čeká na uživatelské schválení, HV-02 nebyla zahájena. Následující ověření zahrnuje reálné Windows commit/recovery záruky, browser egress, provozní přístupy a Excel, tolerance obrazu a výkonu a dostupné smlouvy Backup V2. Verze komponent se v čistě dokumentační etapě nezvyšují. Žádné sloučení do main. Priorita Calendar → Backup V2 platí.
+**Předání:** HV-R10–14 jsou závazné implementační kontroly. Otevřená je zejména kompatibilita ImageDownloading/Synapse, kvalifikace na skutečném pracovním počítači, preflight a egress Chromium, obnova na jiném počítači a praktické ověření SORT. Čistě dokumentační změna nevyžaduje nové vydání žádné komponenty. HV-01 je uzavřená, HV-02 nebyla zahájena a vyžaduje samostatný souhlas. Calendar → Backup V2 zůstává bezprostřední prioritou.

@@ -33,6 +33,10 @@ Port může postoupit podle evidence rozpoznání, odmítnutí podobné URL, ref
 
 Přenosná sada obsahuje navíc routing/galerie Shopify a Shoptet. Její 15/15, původních 483/484 a 13/13 nástrojových testů jsou převzaté výsledky. HV-R07 je vysvětlený historický negativní test Samsung SK. C# zkouší pozitivní SK/AT a negativní jiné nesprávné routy. Změna původního Python testu má samostatné schválení. HV-R08 se uzavírá jen evidencí každého portu. HV-R09 je technicky uzavřen ve FileDownload preflightu, zůstává povinný pro budoucí měření. [Nálezy review](../migration/harvester/REVIEW_FINDINGS.md)
 
+## Kontrolní požadavky HV-01L
+
+Evidence HV-11 odkazuje na regresní výsledky ImageDownloading a Synapse (HV-R10), měření skutečného pracovního počítače (HV-R11), preflight a úplné browserové balení (HV-R12), obnovu pracovního seznamu na jiném PC (HV-R13) a zkoušku návazných nástrojů SORT (HV-R14). Schválené odchylky zapisovat s HV-D ID a příslušným důkazem. [Registr nálezů](HARVESTER_DECISIONS.md#stav-nálezů-hv-r01-až-hv-r14)
+
 ## Synchronizace katalogu před vlnou
 
 1. Zjistit skutečný remote tip schválené větve FileDownloadu a porovnat s posledně rozebraným SHA. V existujícím autorizovaném referenčním checkoutu ověřit čistotu produkčních souborů a preflight HV-R09, nebo pro samotný audit použít read-only Git informace. Projít log a diff relevantních Python modulů, manifestů, konfigurace, testů a změn závislostí. Živý STS/credential materiál se nevkládá do dokumentace.

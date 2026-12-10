@@ -1,6 +1,6 @@
 # HV-01B – Cílová architektura Harvesteru
 
-Harvester je transakčně evidovaná dávka s odděleným nalezením zdrojů, plánem výstupů a závaznou publikací jednotlivých souborů. Formát SORT, EPREL, rozhodnutí uživatele a evidence výsledků jsou doménové politiky. Referenční Python běží samostatně jako zdroj testovací evidence. V distribuci je C#/.NET 10 a volitelný browser runtime pro doložené profily. Návrhová rozhodnutí a schválení vede [HV-01K](HARVESTER_DECISIONS.md).
+Harvester je transakčně evidovaná dávka s odděleným nalezením zdrojů, plánem výstupů a závaznou publikací jednotlivých souborů. Formát SORT, EPREL, rozhodnutí uživatele a evidence výsledků jsou doménové politiky. Referenční Python běží samostatně jako zdroj testovací evidence. V distribuci je C#/.NET 10 a povinný Microsoft.Playwright, kompatibilní driver a Chromium. Browser procesy vznikají jen podle potřeby. Schválená rozhodnutí vede [registr HV-01L](HARVESTER_DECISIONS.md).
 
 ## Projekty a závazný směr referencí
 
@@ -33,7 +33,7 @@ flowchart TD
     Engine -. "budoucí port hostem dodaných primitiv ZIP" .-> Archive["Kandidát z SPB-V2-02"]
 ```
 
-Šipky jsou zamýšlené přímé reference nebo explicitně označený volitelný port. Síťová knihovna nemá závislost na ImageDownloading. Adaptér zálohy/obnovy je sestaven v Shellu/hostitelské integraci z doménových exportních a validačních rozhraní Engine a připojen do existujícího registru. Engine neodkazuje na Integration, Backup, Restore ani Contracts. Host poskytne oprávnění k zápisu a přístup ke koordinaci obnovy přes injekci. Browser, úložiště, Open XML a parser jsou implementace portů uvnitř Engine, bez projektu pro každý port.
+Šipky jsou zamýšlené přímé reference nebo explicitně označený volitelný port. Síťová knihovna nemá závislost na ImageDownloading. Adaptér zálohy/obnovy je sestaven v Shellu/hostitelské integraci z doménových exportních a validačních rozhraní Engine a připojen do existujícího registru. Engine neodkazuje na Integration, Backup, Restore ani Contracts. Autentizační stav žije pouze v aktuální aplikační relaci. Host poskytne oprávnění k zápisu a přístup ke koordinaci obnovy přes injekci. Browser, úložiště, Open XML a parser jsou implementace portů uvnitř Engine, bez projektu pro každý port.
 
 ## Odpovědnosti, data a ověření
 
@@ -54,7 +54,7 @@ flowchart TD
 ## Životní cyklus
 
 1. UI validuje a uzamkne očekávanou revizi. Engine perzistuje snapshot a identitu běhu. Přidělí výstupní kořen a stav `Discovering`.
-2. Discovery všech zdrojů produkuje manifesty v libovolném časovém pořadí. Staging během discovery je možný k rozpoznání souboru, cloud stromu či obsahu archivu. Bariéra pro jména má význam podle cílového jmenného prostoru. Před publikací se zjišťují EPREL konflikty.
+2. Před prací vyžadující browser se vyhodnotí preflight HV-R12. Bezpečné úlohy bez browseru mohou pokračovat samostatně. Discovery všech zdrojů produkuje manifesty v libovolném časovém pořadí. Staging během discovery je možný k rozpoznání souboru, cloud stromu či obsahu archivu. Bariéra pro jména má význam podle cílového jmenného prostoru. Před publikací se zjišťují EPREL konflikty.
 3. Stabilní pořadí přiřadí sloty rolím. Přenosy a konverze běží omezeně a paralelně. Publikace z dokončeného stagingu respektuje rezervovaný cíl a žurnál. Výsledky se zobrazují průběžně i během čekání na bariéru.
 4. Výsledek agreguje výsledky assetů, zdrojů a dokumentů. Core dostane sanitizovaný skalární průběh. Při zrušení přes `ITaskService.Cancel` se do Engine předá hostitelský token propojený s lifetime modulu. `PrepareCloseAsync` ukládá draft, shutdown očekává skutečný drain. `Dispose` uvolňuje již ukončený kontext.
 5. Úložiště drží immutable původní plán a svázanou historii. Podezřelou nedokončenou publikaci klasifikuje recovery podle důkazů. Retry je nový plánový běh.
