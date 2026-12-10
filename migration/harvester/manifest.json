@@ -1,0 +1,125 @@
+{
+  "format_version": 1,
+  "reference_repository": "Boomhomer/FileDownload",
+  "reference_commit": "f23e2f1e6ee7dd28963e20384fda2a238d32b7ce",
+  "catalog_schema_version": 1,
+  "counts": {
+    "sources": 253,
+    "named_hosts": 271,
+    "fixture_files": 6,
+    "reference_cases": 15,
+    "shared_rules": 10
+  },
+  "limitations": [
+    "The inherited Python regression result includes one obsolete Samsung SK expectation (HV-R07).",
+    "Portable references are synthetic and cover representative cases.",
+    "Current external service behavior, credentials and browser deployment require separate qualification.",
+    "The benchmark reports traced Python allocations, not native working set."
+  ],
+  "files": [
+    {
+      "path": ".gitattributes",
+      "sha256": "f39a449dd98884f5b8d89c5a614a3297466c50b052ace2014b8b7639fd2f6525"
+    },
+    {
+      "path": "ARCHITECTURE_MAPPING.md",
+      "sha256": "7a00e545b9d07e4d16ec68141341b9c398194b55b2d832cecb98dbc21aa69f5d"
+    },
+    {
+      "path": "AUDIT.md",
+      "sha256": "59dcc96ef42683400325dfcce6b9e0c5f35d0801494d67b8a26877d63aa9f62c"
+    },
+    {
+      "path": "BENCHMARK.md",
+      "sha256": "012e355b83d9c6e292ce1b838153d7627a43aa1a73147ae27a7f4209af3b5386"
+    },
+    {
+      "path": "MIGRATION_PLAN.md",
+      "sha256": "b7abc82ad12593330fb38dce7a68bbc82e25349da801adbc494cace3f566a14f"
+    },
+    {
+      "path": "OUTPUT_CONTRACT.md",
+      "sha256": "670f98484dd9c55bb00769c657c1a6dcf53b8be34d9f2aa01ae304fcbd815f13"
+    },
+    {
+      "path": "README.md",
+      "sha256": "c430bc3b3dc59972ac7c73ee6f4357cf69a9eefd54d4ac0604113bb7e5ca935f"
+    },
+    {
+      "path": "REVIEW_FINDINGS.md",
+      "sha256": "a51a92447449046714c3a06606678fae9b8e8407398ef00c10a37a633c396436"
+    },
+    {
+      "path": "TEST_COVERAGE.md",
+      "sha256": "b92d4172b242ab60dec4f80a48e675949da173cfb29f02d662208ae1a52210ed"
+    },
+    {
+      "path": "benchmark_results.json",
+      "sha256": "b39b79c772f5521527a849b1c9c484264ef03b5909aa60024f43375aed06e60a"
+    },
+    {
+      "path": "catalog_routes.json",
+      "sha256": "482e441b4895f5ef880bafa93dc98c8d699ecb1bed4526e3ed52c8a285197ff7"
+    },
+    {
+      "path": "expected/reference.json",
+      "sha256": "dce18296afaa572386f9900e3f9e6805bb13bd547efd27032d45551be9c36176"
+    },
+    {
+      "path": "fixtures/failures.txt",
+      "sha256": "b749c5d6105019b4f152692cf0811a1d1c33ecf276766fbe730f777459a16042"
+    },
+    {
+      "path": "fixtures/scenarios.json",
+      "sha256": "fd1b95e1af0b26319035622e8bb5b29a44a104a5ec006cb0da3a61a3116d31dd"
+    },
+    {
+      "path": "fixtures/shopify.json",
+      "sha256": "ba40910a25d5a7e50e72a71176bba663d1e83a2d9e029f60691e8ebe72eac5e6"
+    },
+    {
+      "path": "fixtures/shoptet.html",
+      "sha256": "ff9d1371102aca9ab236f002feb7b4865b33d467e0b3f592f9348ca41b1583e0"
+    },
+    {
+      "path": "fixtures/workbook.json",
+      "sha256": "117bbf8546e603dde8f4a5daf364bb59a14bb1ef1b3f6d2f50c097e7e515931d"
+    },
+    {
+      "path": "fixtures/workbook.xlsx",
+      "sha256": "5e256f9ade9d68acc87e5384620bb35aa9dc48d35f2b4b2785d93f242fce757c"
+    },
+    {
+      "path": "parity_rules.json",
+      "sha256": "0d2be06b3101a7474f9fe08d169a20356bb8832421ec05d6cd1b444d81fa50fa"
+    },
+    {
+      "path": "source_catalog.json",
+      "sha256": "1b6ac9ad42290877ef9e556846c1a4d855339b35ccb18c5b91360e800c7e5005"
+    },
+    {
+      "path": "tools/benchmark.py",
+      "sha256": "4b5e1472cce4cfdcd16565ebfc7a23d1addd0b7cf0c160d1b211002dc51a5aaf"
+    },
+    {
+      "path": "tools/catalog.py",
+      "sha256": "a7bedda3cb97c8e9ea16b9688d45a1ea7816dc3a0936dbf7f8cb6a0025ba0629"
+    },
+    {
+      "path": "tools/kit.py",
+      "sha256": "4042187e5b3bb406ef42111e02d82331bf7e92f087da58f104ab3b424fbebae9"
+    },
+    {
+      "path": "tools/reference.py",
+      "sha256": "b0940c864de540269a356271e51cba29bd0bfac649f888e8767621db68420e12"
+    },
+    {
+      "path": "tools/reference_repo.py",
+      "sha256": "e0d703b0cda0fcbe1b83f54192696d09ef2d47f7f9ecf514674e3baea7e5e5cc"
+    },
+    {
+      "path": "tools/test_reference_repo.py",
+      "sha256": "255692fad60b2dbe07698679e2ac17109ccf6e63e42ea082092bb6eb1c5f2f2e"
+    }
+  ]
+}

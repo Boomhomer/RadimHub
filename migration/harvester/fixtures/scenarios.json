@@ -1,0 +1,107 @@
+{
+  "routing": {
+    "urls": [
+      "https://www.samsung.com/sk/tvs/oled/model/",
+      "https://www.samsung.com/at/tvs/oled/model/",
+      "https://www.samsung.com/fr/tvs/oled/model/",
+      "https://www.hyundai-electronics.sk/products/example",
+      "https://www.hyundai-electronics.sk/collections/example",
+      "https://www.mi.com/global/product/example/"
+    ]
+  },
+  "gallery": {
+    "url": "https://download.example/product",
+    "assets": [
+      "https://download.example/front.png",
+      "https://download.example/back.png",
+      "https://download.example/side.png"
+    ],
+    "fail": [
+      0,
+      2
+    ]
+  },
+  "dedup": {
+    "urls": [
+      "https://DOWNLOAD.example/img.png",
+      "https://download.example/img.png",
+      "https://download.example/img.png?x=1",
+      "https://download.example/img.png?x=2",
+      "https://download.example/img.png#fragment"
+    ]
+  },
+  "http": {
+    "url": "https://download.example/file.pdf",
+    "status": [
+      503,
+      503,
+      200
+    ],
+    "body": "synthetic raw bytes",
+    "limit": 16
+  },
+  "image": {
+    "mode": "RGBA",
+    "size": [
+      1600,
+      200
+    ],
+    "rectangle": [
+      50,
+      50,
+      1549,
+      149
+    ],
+    "color": [
+      10,
+      30,
+      50,
+      255
+    ]
+  },
+  "eprel": {
+    "id": "17",
+    "item": "P 017",
+    "label_status": 503,
+    "fiche_status": 200,
+    "fiche": "%PDF-1.4\n%%EOF\n"
+  },
+  "archive": {
+    "root": "folder",
+    "files": {
+      "folder/readme.txt": "synthetic text",
+      "folder/nested/spec.txt": "synthetic specification"
+    }
+  },
+  "path": {
+    "components": [
+      "a:b",
+      "two?",
+      "three*"
+    ]
+  },
+  "batch": {
+    "rows": [
+      [
+        "SORT_KOD",
+        "EPREL",
+        "URL 1",
+        "URL 2"
+      ],
+      [
+        "ID A",
+        null,
+        "https://download.example/shared.pdf",
+        "https://download.example/extra.pdf"
+      ],
+      [
+        "ID B",
+        null,
+        "https://DOWNLOAD.example/shared.pdf"
+      ]
+    ]
+  },
+  "archive_parent": {
+    "name": "../sample.txt"
+  }
+}

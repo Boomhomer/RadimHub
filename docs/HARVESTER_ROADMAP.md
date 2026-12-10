@@ -4,7 +4,7 @@ Schválený plán 10. 12. 2026. Připravovaný modul, implementace nezahájena; 
 
 ## 1. Referenční implementace a rozsah
 
-[FileDownload](https://github.com/Boomhomer/FileDownload), referenční snapshot [b1a42e6](https://github.com/Boomhomer/FileDownload/tree/b1a42e611b8836b891950b9bf3695cc764b9ef78). Předběžně zkontrolovány README, hlavní skript, struktura služeb a 59 Python souborů v handlers (nejde o počet domén), xlsx_reader, config a image_processor. Úplný audit teprve HV-00. Původní aplikace zůstává samostatná a funkční; žádná změna jejího repozitáře.
+[FileDownload](https://github.com/Boomhomer/FileDownload), referenční snapshot [b1a42e6](https://github.com/Boomhomer/FileDownload/tree/b1a42e611b8836b891950b9bf3695cc764b9ef78). Předběžně zkontrolovány README, hlavní skript, struktura služeb a 59 Python souborů v handlers (nejde o počet domén), xlsx_reader, config a image_processor. Původní snapshot byl při HV-00 nahrazen ověřenou produkční referencí `f23e2f1e6ee7dd28963e20384fda2a238d32b7ce`. Audit a přípravný Migration Kit jsou dokončeny. Původní aplikace zůstává samostatná a funkční; žádná změna jejího repozitáře.
 
 Cíl: zachovat funkční chování, všechny implementované zdroje, regionální varianty, výjimky, fallbacky, pravidla pořadí a výstupů. Nedostupné nebo omezené weby neoznačovat za ověřené. Nezavádět nový obecný download manager, browser extension ani automatické sledování prohlížeče.
 
@@ -43,7 +43,7 @@ Bezpečnost: validace typu, cest a názvů, kontrolované přesměrování a sí
 
 | Blok | Rozsah | Odhad /10 |
 | --- | --- | ---: |
-| HV-00 | Audit FileDownloadu: úplný soupis zdrojů, služeb, testů, naming, formátů, závislostí a rizik | 5 |
+| HV-00 | Audit a Migration Kit (A–J), převzetí HV-00T – dokončeno na pracovní větvi | 5 |
 | HV-01 | Architektura, datový model, kontrakty a rozhodnutí o migraci/reuse | 6 |
 | HV-02 | Transport, souběh, retry, deduplikace, rušení, bezpečná publikace | 7 |
 | HV-03 | Migrace produktových galerií po skupinách adaptérů, parity fixtures | 9 |
@@ -66,6 +66,14 @@ Testovací matice: syntetické/offline fixtures, deterministické pořadí a ná
 
 ## 7. Dokumentace a stav předání
 
-Tento dokument je schválený výchozí plán. HV-00 vytvoří HARVESTER_AUDIT.md a HARVESTER_SOURCE_CATALOG.md; HV-01 HARVESTER_ARCHITECTURE.md a zpřesní tento plán; HARVESTER_PARITY.md vzniká průběžně, HARVESTER.md před vydáním. Ikona a vlastní vizuální identita podle MODULE_DESIGN_GUIDELINES, budoucí neaktivní karta Připravujeme (UI zatím neměnit).
+Tento dokument je schválený výchozí plán. HV-00 dodal [audit](../migration/harvester/AUDIT.md) a [katalog zdrojů](../migration/harvester/source_catalog.json) v přeneseném Migration Kitu; HV-01 HARVESTER_ARCHITECTURE.md a zpřesní tento plán; HARVESTER_PARITY.md vzniká průběžně, HARVESTER.md před vydáním. Ikona a vlastní vizuální identita podle MODULE_DESIGN_GUIDELINES, budoucí neaktivní karta Připravujeme (UI zatím neměnit).
 
-Dokončeno: plánování, předběžná inventarizace a schválené zpřesnění migračních pravidel v kap. 4.1 (10. 12. 2026). Zbývá: úplný audit, rozhodnutí o architektuře a všechny implementační bloky. Žádný produktový kód, verze ani sestavení se nemění. Testy aplikace se pro dokumentační změnu nespouštějí. Další krok po samostatném schválení: HV-00. Priorita Harvesteru vůči ADX, System Tray, Scribe a dalším modulům zatím neurčena.
+Dokončeno: plánování, audit HV-00A–J, nezávislé statické review a schválené převzetí HV-00T do pracovní větve feature/harvester. Zbývá HV-01 a všechny implementační bloky. Žádný produktový kód, verze ani sestavení se nemění. Testy aplikace se pro dokumentační změnu nespouštějí. Další krok po samostatném schválení: HV-01. Priorita Harvesteru vůči ADX, System Tray, Scribe a dalším modulům zatím neurčena.
+
+### 7.1 HV-00T – Stav předání (10. 12. 2026)
+
+Převzat [Migration Kit](../migration/harvester/README.md) z FileDownload commitu [1866f30](https://github.com/Boomhomer/FileDownload/tree/1866f3040a096847f0d970272ec5f3f0d436e3bd/migration/harvester), produkční Python reference [f23e2f1](https://github.com/Boomhomer/FileDownload/tree/f23e2f1e6ee7dd28963e20384fda2a238d32b7ce). Všech 27 souborů včetně manifestu, binárního XLSX a .gitattributes převzato beze změny do migration/harvester/; Git blob SHA každého souboru porovnán se zdrojem. Manifest a jeho SHA-256 zůstávají nedotčeny. Python nástroje jsou pouze vývojové reference, nikoli závislost aplikace. Pro spuštění proti Pythonu použít výslovný --repo s ověřeným FileDownload checkoutem; samostatná validace kitu nepotřebuje zdrojový checkout.
+
+253 katalogových záznamů, 232 galerijních profilů, 271 explicitních hostitelů. Převzaté výsledky Codexu: 483/484 původních testů, 15/15 přenositelných případů, 13/13 testů ověření reference. Původní test Samsung SK má vysvětlené zastaralé očekávání (HV-R07); HV-R09 technicky vyřešen. [Nálezy review](../migration/harvester/REVIEW_FINDINGS.md): HV-R01–06 a HV-R08 zůstávají požadavky navazujících etap. [Migrační vlny](../migration/harvester/MIGRATION_PLAN.md) jsou podkladem HV-01, nikoli schválenou implementací. Živé zdroje, autentizace, prohlížeče, plná C# parita a celkový RSS nebyly kvalifikovány.
+
+HV-00T je pouze vzdálený přenos neměnných podkladů a dokumentace; aplikace, verze, sestavení, main a Calendar se nemění. Testy Pythonu ani aplikace se při přenosu znovu nespouštěly. Lokální ZIP nebyl přímo přístupný; zdrojem je ověřený Git commit. Na pracovním počítači po checkoutu doporučena kontrola python migration/harvester/tools/kit.py validate. Původní dokumenty a katalog neměnit bez řízené synchronizace reference. HV-01 ani merge nejsou schváleny. Calendar → Backup V2 zůstává bezprostřední prioritou.

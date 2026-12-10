@@ -1,0 +1,91 @@
+{
+  "reference_commit": "f23e2f1e6ee7dd28963e20384fda2a238d32b7ce",
+  "python": "3.14.10",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "packages": {
+    "openpyxl": "3.1.5",
+    "Pillow": "13.0.0",
+    "requests": "2.34.2"
+  },
+  "parameters": {
+    "rows": 10000,
+    "mock_delay_ms": 5,
+    "repeats": 3,
+    "gallery_passes": 1000,
+    "image_passes": 16,
+    "batch_rows": 160,
+    "unique_batch_urls": 128
+  },
+  "measurements": {
+    "xlsx_rows": {
+      "units": 10000,
+      "seconds": [
+        0.910342,
+        0.817694,
+        0.725376
+      ],
+      "median_seconds": 0.817694,
+      "peak_python_traced_bytes": 16347832
+    },
+    "urls_validated": {
+      "units": 10000,
+      "seconds": [
+        0.060094,
+        0.062636,
+        0.0579
+      ],
+      "median_seconds": 0.060094,
+      "peak_python_traced_bytes": 1097
+    },
+    "unique_dedup_keys": {
+      "units": 10000,
+      "seconds": [
+        0.323659,
+        0.40676,
+        0.509967
+      ],
+      "median_seconds": 0.40676,
+      "peak_python_traced_bytes": 1425247
+    },
+    "gallery_images_extracted": {
+      "units": 2000,
+      "seconds": [
+        0.178436,
+        0.178522,
+        0.177382
+      ],
+      "median_seconds": 0.178436,
+      "peak_python_traced_bytes": 7186
+    },
+    "images_converted": {
+      "units": 16,
+      "seconds": [
+        1.078487,
+        1.161288,
+        1.859684
+      ],
+      "median_seconds": 1.161288,
+      "peak_python_traced_bytes": 78979
+    },
+    "batch_1_worker": {
+      "units": 160,
+      "seconds": [
+        1.041087,
+        1.287855,
+        1.107439
+      ],
+      "median_seconds": 1.107439,
+      "peak_python_traced_bytes": 1183029
+    },
+    "batch_5_workers": {
+      "units": 160,
+      "seconds": [
+        0.332092,
+        0.334379,
+        0.354176
+      ],
+      "median_seconds": 0.334379,
+      "peak_python_traced_bytes": 1455789
+    }
+  }
+}
