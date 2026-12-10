@@ -901,8 +901,8 @@ Nezahajuj implementaci.
 
 ## Stav předání
 
-**Dokončeno:** HV-01A–H. [Perzistence](HARVESTER_PERSISTENCE.md) definuje lokální bezpečný stav, historii, retry, profily a budoucí závazky Backup V2.
+**Dokončeno:** HV-01A–I. [Obraz a výkon](HARVESTER_IMAGE_AND_PERFORMANCE.md) definují preflight, flatten před trimem, geometrii, encoding štítku, toleranci a kvalifikační scénáře.
 
-**Ověření:** Statický průchod exportem a obnovou dle B1–B8, lokálním DPAPI, SQLite grafem a restore gate. Bezpečné zavření a durable retry mají předepsaný kvalifikační scénář. Volby retence a přenosu zůstávají návrhy.
+**Ověření:** Statické porovnání s ImageProcessor, ImageTransforms a EngineRuntime. Python časy jsou převzaté, tracemalloc je oddělený od skutečného RSS a žádná nová výkonová měření neproběhla. Tolerance a cíle čekají na potvrzení na korpusu a kvalifikačním stroji.
 
-**Zbývá:** HV-01I–K. Sestavení se pro předání dokumentů nevyžaduje. Další krok je obrazový kontrakt a výkonová kvalifikace.
+**Zbývá:** HV-01J–K. Sestavení se pro předání dokumentů nevyžaduje. Další krok je model parity a konkretizace roadmapy.
