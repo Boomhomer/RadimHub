@@ -901,8 +901,8 @@ Nezahajuj implementaci.
 
 ## Stav předání
 
-**Dokončeno:** HV-01A–C včetně [nativní architektury](HARVESTER_ARCHITECTURE.md) a [datového modelu](HARVESTER_DATA_MODEL.md). Úplnost discovery, role, outcome a stav publikace mají samostatné kontrakty.
+**Dokončeno:** HV-01A–D včetně [alokace SORT a publikačního protokolu](HARVESTER_NAMING_AND_PUBLICATION.md).
 
-**Ověření:** Statický průchod pracovním seznamem, sdíleným transferem, fan-outem, zrušením, částečným výsledkem a retry přes navržené kontrakty. Ověřený manifest a Python reference viz HV-00T a HV-01A.
+**Ověření:** Statický průchod příkladem galerie 3 + přímý snímek v obou časových pořadích, selháním hlavního snímku, kolizí ID se suffixem jiného produktu, neúplným discovery, fan-outem a retry do nového kořene.
 
-**Zbývá:** HV-01D–K, především přesný alokátor, bezpečnost, vstup/EPREL, persistovaný žurnál a kvalifikace. Sestavení se pro předání dokumentů nevyžaduje. Další krok je HV-01D.
+**Zbývá:** HV-01E–K. Návrhové odchylky od Pythonu jsou označeny ke schválení. Reálné filesystem a recovery scénáře patří do HV-02/HV-06. Sestavení se pro předání dokumentů nevyžaduje. Další krok je HV-01E.
