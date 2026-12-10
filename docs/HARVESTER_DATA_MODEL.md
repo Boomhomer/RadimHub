@@ -26,7 +26,7 @@ Identita dedup přenosu obsahuje typ operace, skutečnou HTTP metodu a konzervat
 Jednotlivý očekávaný výstup má právě jeden konečný stav. Skupina zdroje, řádku či běhu má jednu doménovou klasifikaci a nezávislé čítače `Expected/Published/ExistingVerified/Failed/Conflict/Skipped/Canceled/Uncertain`. Pro neúplné discovery se eviduje výsledek zdrojové úlohy a očekávaný počet je neznámý. Známé assety se v čítačích nepočítají podruhé přes rodiče. Priorita projekce je následující.
 
 1. `Interrupted` či `NeedsRecovery` při nepotvrzeném zakončení nebo nejistém commitu. Claim běhu uzamkne recovery do vyřešení.
-2. `Canceled` pro účinně zrušený běh s nedokončenou prací, již potvrzené položky zůstávají úspěšné. Pozdní cancel po dokončení celého běhu dostane `Completed`.
+2. `Canceled` pro účinně zrušený běh s nedokončenou prací, již potvrzené položky zůstávají úspěšné. Pozdní cancel po dokončení celé práce ponechá klasifikaci podle skutečných výsledků.
 3. `Succeeded` pokud všechny očekávané výstupy mají `Published` nebo `ExistingVerified` a discovery je úplné, včetně povinných rolí. Vyžaduje alespoň jeden úspěch.
 4. `Partial` pokud existuje alespoň jeden úspěch a současně nesplněná očekávaná položka, povinná role nebo nedokončený zdroj. Nulový počet úspěchů dává `Conflict`, pokud jedinou zbývající blokací je konflikt, jinak `Failed` při věcné chybě; samé vynechané nebo prokazatelně prázdné zdroje dávají `Skipped`.
 5. Upozornění jsou ortogonální. Výběr retry má nový RunId a scope, nikdy druhý stav původního běhu. Částečný retry manifest výslovně označuje ještě chybějící role, vlastní klasifikace se vztahuje jen na vybrané úlohy.

@@ -901,8 +901,10 @@ Nezahajuj implementaci.
 
 ## Stav předání
 
-**Dokončeno:** HV-01A–J. [Evidence parity](HARVESTER_PARITY.md) a [roadmapa HV-02 až HV-11](HARVESTER_ROADMAP.md) obsahují brány a revidované závislosti.
+**Dokončeno:** HV-01A–K. [Registr rozhodnutí](HARVESTER_DECISIONS.md) obsahuje 24 rozhodnutí, pokrytí HV-R01–09 a brány review. Doporučený je postupný nativní C# port s neměnnými plány, deterministickou publikací, oddělenými dokumenty EPREL, lokální ochranou retry a volitelným kvalifikovaným browser runtime. Doporučení měnící chování nebo rozsah označuje registr jako uživatelskou volbu.
 
-**Ověření:** Katalog má 253 stavů not_started, 232 galerií, 21 ostatních záznamů, 10 sdílených pravidel a 15 case ID. Review HV-R07/HV-R09 doloženo převzatou evidencí. Kontrola remote FileDownload main potvrdila shodnou referenci. Pořadí Calendar → Backup V2 zůstává prioritou.
+**Nově ověřeno:** Výchozí zadání bylo porovnáno s přílohou. Manifest kitu prošel na začátku i konci (`python -B migration/harvester/tools/kit.py validate`), bez změny tracked dat. Zkontrolovány lokální odkazy, bezcyklický graf projektových referencí, 24 rozhodnutí, 9 review nálezů, 10 implementačních bloků a katalogové klíče a reference. Provedeny statické průchody nad SORT, EPREL, rozdělenými trust scope, stagingem, zrušením, retry a plánem V2. `git diff --check` prošel. FileDownload `main` odpovídá schválenému SHA a přípravná větev stále ukazuje na převzatý kit.
 
-**Zbývá:** HV-01K, rozhodnutí, závěrečný report a konzistenční kontrola. Sestavení se pro předání dokumentů nevyžaduje.
+**Převzatá evidence:** 483/484 původních Python testů (zastaralé očekávání Samsung SK, HV-R07), 15/15 přenosných případů a 13/13 testů ověření reference. Výkonové údaje jsou převzaté z kitu. Sestavení, aplikační testy, živá síť, browser runtime ani benchmark se v návrhové etapě nespouštěly. Produkované artefakty jsou dokumenty v Gitu, nové sestavení pro předání nepotřebují. Předem existující lokální `__pycache__` zůstala zachována.
+
+**Předání:** GO k nezávislému review a rozhodnutí o architektuře. Implementace čeká na uživatelské schválení, HV-02 nebyla zahájena. Následující ověření zahrnuje reálné Windows commit/recovery záruky, browser egress, provozní přístupy a Excel, tolerance obrazu a výkonu a dostupné smlouvy Backup V2. Verze komponent se v čistě dokumentační etapě nezvyšují. Žádné sloučení do main. Priorita Calendar → Backup V2 platí.

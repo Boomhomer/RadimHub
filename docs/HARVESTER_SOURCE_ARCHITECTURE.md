@@ -19,6 +19,8 @@
 
 JSON používá `System.Text.Json` s omezením velikosti a depth, embedded data jen přes podporované JSON hranice, žádný JS eval pro parsování. HTML parser doporučený AngleSharp používá inertní HTML DOM a CSS selektory, bez resource loaderu a skriptů. Testovat malformed encoding, dekódování entit, adresy obrázků, embedded JSON a relevanci selektorů. HtmlAgilityPack je záložní kandidát při nedosaženém výkonu či nesouladu parseru. Kvalifikační sada může použít jeden parser za portem `IHtmlDocumentReader` bez provozní koexistence obou.
 
+Před první vlnou importovat všechny katalogové klíče a každému přiřadit jeden hlavní kvalifikační blok. Galerie s nutným browserem patří do HV-03.4, vlastní API do HV-03.3, vlastnické HTML a regionální výjimky do HV-03.2, běžné sdílené mechanismy do HV-03.1. Doplňková schopnost, například dynamický fallback u primárně statické galerie, zůstává samostatnou bránou pod stejným SourceId. Z 21 negalerijních záznamů patří direct/listing a speciality do HV-04.1, veřejné cloudy a úschovny do HV-04.2, SharePoint/DAM a autentizované režimy do HV-04.3, EPREL do HV-05. Při každém průchodu porovnat množiny ID proti katalogu, zdokumentovat nejasné profily a neuzavírat vlnu s omylem vynechaným nebo duplicitním záznamem. [Podbloky](HARVESTER_ROADMAP.md)
+
 ## Browser runtime
 
 | Kandidát | Scénáře a dopad |
