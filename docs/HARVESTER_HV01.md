@@ -901,8 +901,8 @@ Nezahajuj implementaci.
 
 ## Stav předání
 
-**Dokončeno:** HV-01A–E, včetně [XLSX, schránky, fail-logu a konfliktů EPREL](HARVESTER_INPUT_AND_EPREL.md).
+**Dokončeno:** HV-01A–F. [Transport a bezpečnost](HARVESTER_TRANSPORT_AND_SECURITY.md) definují scope, explicitní interní zdroje, archive policy, rozpočty a reakce na vyčerpání.
 
-**Ověření:** Statický průchod kombinací URL-only/EPREL-only, odlišných registrací, existujících cílů, chyb jednotlivých dokumentů a retry. Prohlédnut stávající XlsxInput a referenční kontrakt. Živé EPREL endpointy a skutečné Excel Copy/Paste přijdou v HV-05/HV-07.
+**Ověření:** Statický průchod split DNS/scopes, redirect, archive commit a cancel. Porovnáno s DownloadNetwork, DirectoryPins, EngineRuntime a plánovanými V2/AT-A. Návrhové kvóty čekají na měření a browser egress na kvalifikaci.
 
-**Zbývá:** HV-01F–K. Sestavení se pro předání dokumentů nevyžaduje. Další krok je transport a rozpočet HV-01F.
+**Zbývá:** HV-01G–K. Sestavení se pro předání dokumentů nevyžaduje. Další krok je rozdělení zdrojových adaptérů a browser runtime.
