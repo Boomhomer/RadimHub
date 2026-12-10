@@ -1,7 +1,7 @@
 # RadimNexus (RadimHub) – roadmapa 3.0
 
 Revize 9. 12. 2026 (IC-RELEASE): modernizace Prismu IC-A až IC-F uzavřena, vydána a sloučena do `main` (Prism 0.7.0 a dotčené knihovny, viz Aktuální základ); stav požadavků Prismu převzat z pracovní větve, nově evidovaný technický dluh PF-01 a ověření selhání RN-03.1 a záhlaví Pathfinderu na `main`. Předchozí revize 8. 12. 2026: konsolidace produktového backlogu, aktuálního pořadí realizace a stavu Prismu na pracovní větvi; zapracování Mastermindu a Calendaru RH-077. Referenční produkční základ je od 9. 12. 2026 vydání Prismu v `main` nad RH-066 ze 7. 12. 2026. Dokumentační verze 3.0 nemění verze aplikace.
-Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Přidělená ID končí RH-078; RH-070 a RH-073 až RH-076 jsou přidělena kandidátům auditu Prismu (K-03 až K-07) a od 9. 12. 2026 jsou v `main` realizována pro Prism. Další volné ID je RH-079. Revize 10. 12. 2026: přidán Harvester RH-078 (schválený plán, implementace nezahájena).
+Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Přidělená ID končí RH-078; RH-070 a RH-073 až RH-076 jsou přidělena kandidátům auditu Prismu (K-03 až K-07) a od 9. 12. 2026 jsou v `main` realizována pro Prism. Další volné ID je RH-079. Revize 10. 12. 2026: přidán Harvester RH-078; na pracovní větvi dokončen HV-00 a převzetí Migration Kitu (implementace nezahájena).
 
 ## Aktuální základ v `main`
 
@@ -36,7 +36,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
 | Singularity (Archive Tool Lite) | Plán RH-048; možný reuse infrastruktury Backup V2 | 4/10 |
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
-| Harvester | Připravovaný modul RH-078, [plán HV-00 až HV-11](HARVESTER_ROADMAP.md) | 8/10 předběžně, priorita neurčena |
+| Harvester | Připravovaný modul RH-078, HV-00 dokončen na pracovní větvi, [plán HV-00 až HV-11](HARVESTER_ROADMAP.md) | 8/10 předběžně, priorita neurčena |
 
 ## Pořadí realizace a předávací bloky
 
@@ -458,7 +458,7 @@ Požadavky: více sledovaných složek, samostatné profily a výstupy, zapnutí
 
 ## RH-078 – Harvester
 
-Schválený plán 10. 12. 2026: specializovaný sběr produktových podkladů z FileDownload (Python), přímé Ctrl+V z Excelu, INPUT.xlsx, produktové galerie, cloud/DAM, EPREL, konverze a pojmenování SORT. Funkční parita před novými funkcemi; C# cílový směr, strategie migrace po auditu. [Implementační plán HV-00 až HV-11](HARVESTER_ROADMAP.md). Implementace nezahájena. Priorita Harvesteru neurčena; bezprostřední pořadí potvrzené uživatelem Calendar RH-077 → Backup V2, dřívější pořadí ADX → System Tray → Scribe zůstává vzájemně zachováno. Samostatné schválení HV-00 a dalších etap.
+Schválený plán 10. 12. 2026 zahrnuje specializovaný sběr produktových podkladů z FileDownloadu, přímé Ctrl+V z Excelu, INPUT.xlsx, produktové galerie, cloud/DAM, EPREL, konverzi a pojmenování SORT. [Implementační plán HV-00 až HV-11](HARVESTER_ROADMAP.md). Implementace nezahájena. Priorita Harvesteru je neurčena a bezprostřední pořadí potvrzené uživatelem zůstává Calendar RH-077 → Backup V2. Dřívější pořadí ADX → System Tray → Scribe zůstává vzájemně zachováno. HV-00A–J a HV-00T byly dokončeny na pracovní větvi feature/harvester. [Migration Kit](../migration/harvester/README.md) je založen na FileDownload f23e2f1 a commitu kitu 1866f30. [Nativní architektura HV-01](HARVESTER_ARCHITECTURE.md) a [rozhodnutí HV-D01–24](HARVESTER_DECISIONS.md) jsou schválené a návrhová etapa HV-01 je uzavřená. Zahájení HV-02 vyžaduje samostatný souhlas.
 
 ## Kandidáti, Nice to Have a zamítnuté návrhy
 

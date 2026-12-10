@@ -1,0 +1,5 @@
+IMAGE FETCHER – CHYBY STAHOVÁNÍ
+FAIL | ITEM_ID=0007 | FILE=discard.jpg | URL=https://download.example/a | ATTEMPTS=3 | ERROR=HTTP 503 | other detail
+ČÁSTEČNĚ / S CHYBOU | ITEM_ID=0007 | FILE=discard.jpg | URL=https://download.example/a | ATTEMPTS=1 | ERROR=One image failed
+ČÁSTEČNĚ / S CHYBOU | ITEM_ID=0007 | FILE=discard.jpg | URL=https://download.example/b | ATTEMPTS=1 | ERROR=One image failed
+EPREL FAIL | ITEM_ID=0007 | EPREL_ID=12 | TYPE=INFOLIST_CS | FILE=discard.pdf | URL=https://download.example/ignored | ERROR=HTTP 503

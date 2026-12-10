@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "reference_commit": "f23e2f1e6ee7dd28963e20384fda2a238d32b7ce",
+  "rules": [
+    {
+      "id": "input.xlsx",
+      "python_cases": [
+        "input.xlsx"
+      ],
+      "csharp_status": "not_started",
+      "csharp_change": null,
+      "parity_evidence": []
+    },
+    {
+      "id": "input.fail-log",
+      "python_cases": [
+        "input.retry"
+      ],
+      "csharp_status": "not_started",
+      "csharp_change": null,
+      "parity_evidence": []
+    },
+    {
+      "id": "transport.retry-and-limit",
+      "python_cases": [
+        "http.retry",
+        "http.limit"
+      ],
+      "csharp_status": "not_started",
+      "csharp_change": null,
+      "parity_evidence": []
+    },
+    {
+      "id": "transport.dedup",
+      "python_cases": [
+        "dedup.key",
+        "dedup.batch"
+      ],
+      "csharp_status": "not_started",
+      "csharp_change": null,
+      "parity_evidence": []
+    },
+    {
+      "id": "publication.gallery-names",
+      "python_cases": [
+        "gallery.partial",
+        "dedup.batch"
+      ],
+      "csharp_status": "not_started",
+      "csharp_change": null,
+      "parity_evidence": []
+    },
+    {
+      "id": "publication.archive-paths",
+      "python_cases": [
+        "archive.zip",
+        "archive.parent_component",
+        "path.names"
+      ],
+      "csharp_status": "not_started",
+      "csharp_change": null,
+      "parity_evidence": []
+    },
+    {
+      "id": "image.product-jpeg",
+      "python_cases": [
+        "image.rgba"
+      ],
+      "csharp_status": "not_started",
+      "csharp_change": null,
+      "parity_evidence": []
+    },
+    {
+      "id": "eprel.documents",
+      "python_cases": [
+        "eprel.independent"
+      ],
+      "csharp_status": "not_started",
+      "csharp_change": null,
+      "parity_evidence": []
+    },
+    {
+      "id": "workflow.progress-cancellation",
+      "python_cases": [],
+      "csharp_status": "not_started",
+      "csharp_change": null,
+      "parity_evidence": []
+    },
+    {
+      "id": "workflow.authentication-and-redaction",
+      "python_cases": [],
+      "csharp_status": "not_started",
+      "csharp_change": null,
+      "parity_evidence": []
+    }
+  ]
+}

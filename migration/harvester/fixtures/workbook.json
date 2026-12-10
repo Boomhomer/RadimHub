@@ -1,0 +1,46 @@
+{
+  "rows": [
+    [
+      "SORT_KOD",
+      "EPREL",
+      "URL 1",
+      "URL 2",
+      "URL 3"
+    ],
+    [
+      " 0007 ",
+      " 00123.0 ",
+      "https://download.example/a; https://download.example/b",
+      {
+        "label": "Download",
+        "target": "https://download.example/c%20https:/download.example/d"
+      },
+      "https://download.example/b"
+    ],
+    [
+      "0007",
+      "bad",
+      "n/a",
+      null,
+      "https://download.example/e"
+    ],
+    [
+      "eprel-only",
+      4455
+    ],
+    [
+      "empty",
+      null
+    ],
+    [
+      null,
+      null,
+      "https://download.example/ignored"
+    ],
+    [
+      "formula",
+      null,
+      "=HYPERLINK(\"https://download.example/f\",\"f\")"
+    ]
+  ]
+}

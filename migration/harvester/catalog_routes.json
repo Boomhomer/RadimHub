@@ -1,0 +1,1994 @@
+{
+  "mechanisms": {
+    "default": [
+      "Product-scoped HTML or embedded structured data",
+      "Parser order within the recognized product gallery",
+      "Selector and media constraints in the referenced extraction branch, then first-URL deduplication",
+      "Resolve relative media URL and apply branch-specific rendition rewrites"
+    ],
+    "shopify": [
+      "Public product .js JSON images",
+      "Product images array order",
+      "Image entries only, normalize then deduplicate",
+      "Canonical product path plus .js; strip page query and fragment"
+    ],
+    "jsonld": [
+      "HTML JSON-LD Product image fields",
+      "Product/image order within JSON-LD",
+      "Product objects only; deduplicate media URLs",
+      "Resolve media against page"
+    ],
+    "woocommerce": [
+      "HTML WooCommerce gallery markup",
+      "Gallery element order",
+      "Product gallery links and attributes; skip unrelated images",
+      "Resolve full-size gallery link against page"
+    ],
+    "magento": [
+      "HTML Magento gallery JSON",
+      "Gallery order, with main/order rules in parser",
+      "Gallery entries only",
+      "Prefer full image URL"
+    ],
+    "upgates": [
+      "Product gallery HTML",
+      "DOM gallery order",
+      "Scoped gallery sources and duplicate suppression",
+      "Prefer original link"
+    ],
+    "shopware": [
+      "Product HTML/Shopware gallery",
+      "DOM/structured gallery order",
+      "Product gallery only",
+      "Prefer large image URI"
+    ],
+    "prestashop": [
+      "Product HTML/PrestaShop gallery",
+      "Parser/gallery order",
+      "Product image entries",
+      "Original/large rendition where available"
+    ],
+    "fancybox": [
+      "Product HTML/Fancybox gallery links",
+      "DOM order",
+      "Gallery anchors only",
+      "Resolve original anchor"
+    ],
+    "versuni": [
+      "Public OCC product API",
+      "Gallery image list",
+      "Product API image entries",
+      "Build country/language API URL from path"
+    ],
+    "dm": [
+      "Public product details API by item ID",
+      "API image order",
+      "Product media fields",
+      "Replace storefront route with product details endpoint"
+    ],
+    "xiaomi": [
+      "Public productdetail JSON API",
+      "Selected product gallery order",
+      "Product gallery assets only",
+      "Build API using product tag"
+    ],
+    "makro": [
+      "Article variants API",
+      "Product asset order",
+      "Selected article and variant",
+      "Build article lookup from path"
+    ],
+    "jbl": [
+      "Demandware storefront HTML",
+      "Hero then product views in parser order",
+      "Asset path and gallery alt role, exclude recommendations and repetitions",
+      "Original Demandware asset without rendition parameters"
+    ],
+    "mironet": [
+      "Storefront product ID and POST gallery API",
+      "API response order",
+      "Product-scoped images",
+      "Resolve gallery paths"
+    ],
+    "xevos": [
+      "Storefront product ID and POST gallery API",
+      "API response order",
+      "Product-scoped images",
+      "Resolve gallery paths"
+    ]
+  },
+  "chrome_hosts": [
+    "fixed.zone",
+    "navitel.cz",
+    "ro.niceboy.eu",
+    "carrera-toys.com",
+    "miele.cz",
+    "niceboy.cz",
+    "gallet.cz",
+    "intercom.zone",
+    "roborock.cz",
+    "cz.roborock.com",
+    "eu.sennheiser-hearing.com",
+    "tonis-schimmelschock.de",
+    "golden-curl.com",
+    "hyundai-electronics.sk",
+    "bol.com"
+  ],
+  "no_generic_browser": [
+    "shopify",
+    "xiaomi",
+    "dm",
+    "makro",
+    "mironet",
+    "xevos",
+    "csmegastore",
+    "delock"
+  ],
+  "profile_ids": {
+    "Datart bazar": "bazar",
+    "Xiaomi Global": "global",
+    "Xiaomi CZ": "cz"
+  },
+  "fallbacks": {
+    "lamax-electronics.com": [
+      "Storefront HTML preferred over API, then rendered Playwright, then API with warning"
+    ],
+    "delock.com": [
+      "Dedicated Playwright page loader"
+    ],
+    "conrad.cz": [
+      "Public image asset discovery with bounded probes"
+    ],
+    "apollos.cz": [
+      "Alternate image rendition on failed asset download"
+    ]
+  },
+  "normalization": {
+    "tme.com": "Rewrite to www.tme.eu /en/details route",
+    "m.alza.cz": "Rewrite to www.alza.cz",
+    "hp.com": "Canonicalize product-specifications path",
+    "riobeauty.cz": "Use canonical HTTPS BORGY storefront/asset URLs",
+    "eshop.borgy.cz": "Use canonical HTTPS BORGY storefront/asset URLs"
+  },
+  "limitations": {
+    "carrera-toys.com": [
+      "Placeholder response is treated as unavailable"
+    ],
+    "csmegastore.de": [
+      "Category placeholder does not count as a product photo"
+    ],
+    "lamax-electronics.com": [
+      "API may expose cover only"
+    ],
+    "uk.jbl.com": [
+      "Storefront protection can limit availability"
+    ],
+    "de.jbl.com": [
+      "Storefront protection can limit availability"
+    ]
+  },
+  "parser_modules": {
+    "jbl": [
+      "jbl",
+      "extract_product_gallery_image_urls"
+    ],
+    "apple": [
+      "apple",
+      "extract_product_gallery_image_urls"
+    ],
+    "sony": [
+      "sony",
+      "extract_product_gallery_image_urls"
+    ],
+    "golden_curl": [
+      "golden_curl",
+      "extract_product_gallery_image_urls"
+    ],
+    "tcl": [
+      "tcl",
+      "extract_product_gallery_image_urls"
+    ],
+    "rexel": [
+      "rexel",
+      "extract_product_gallery_image_urls"
+    ],
+    "mironet": [
+      "retail_galleries",
+      "extract_api_gallery"
+    ],
+    "xevos": [
+      "retail_galleries",
+      "extract_api_gallery"
+    ]
+  },
+  "predicate_modules": [
+    "cqe",
+    "shoptet",
+    "svet_svitidel",
+    "eta",
+    "connectit",
+    "bsh",
+    "beko",
+    "asus",
+    "bluetouch",
+    "samsung",
+    "hisense",
+    "tefal",
+    "whirlpool",
+    "dahua",
+    "iiyama",
+    "msi",
+    "ispace",
+    "gorenje",
+    "lg",
+    "indesit",
+    "playstation",
+    "philips",
+    "lorgar",
+    "brel",
+    "haier",
+    "teka",
+    "tefcold",
+    "hendi",
+    "liebherr",
+    "adart",
+    "pcmega",
+    "nlf",
+    "remax",
+    "amica",
+    "domo",
+    "mora",
+    "solight",
+    "elmaxshop",
+    "jvc_audio",
+    "electrolux",
+    "lord"
+  ],
+  "routes": [
+    [
+      "gallery.cqe",
+      "CQE / NintendoShop",
+      "gallery",
+      "CQE_PRODUCT_HOSTS",
+      [
+        "product route with path segments"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Embedded gallery links on approved hosts",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Embedded gallery links on approved hosts",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "cqe"
+    ],
+    [
+      "gallery.shoptet",
+      "Shoptet",
+      "gallery",
+      "SHOPTET_PRODUCT_HOSTS",
+      [
+        "One product segment on usual hosts; two on selected hosts; optional /en on Aligator"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Product gallery markup; transform /user/shop/big to /user/shop/orig",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Product gallery markup; transform /user/shop/big to /user/shop/orig",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "shoptet"
+    ],
+    [
+      "gallery.svet_svitidel",
+      "Svět svítidel",
+      "gallery",
+      "SVET_SVITIDEL_PRODUCT_HOSTS",
+      [
+        "Scoped product path excluding direct images"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Product gallery anchors, original renditions",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Product gallery anchors, original renditions",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "svet_svitidel"
+    ],
+    [
+      "gallery.eta",
+      "ETA",
+      "gallery",
+      "ETA_PRODUCT_HOSTS",
+      [
+        "/(shop/)?<slug>/p<digits>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Product gallery anchors scoped to image paths",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Product gallery anchors scoped to image paths",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "eta"
+    ],
+    [
+      "gallery.connectit",
+      "Connect IT",
+      "gallery",
+      "CONNECTIT_PRODUCT_HOSTS",
+      [
+        "Segmented product path"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scoped image links under import-product-images",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped image links under import-product-images",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "connectit"
+    ],
+    [
+      "gallery.bsh",
+      "Bosch / Siemens",
+      "gallery",
+      "BSH_PRODUCT_HOSTS",
+      [
+        "Localized product paths"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Embedded BSH media data, gallery roles on approved media hosts",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Embedded BSH media data, gallery roles on approved media hosts",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "bsh"
+    ],
+    [
+      "gallery.beko",
+      "Beko",
+      "gallery",
+      "BEKO_PRODUCT_HOSTS",
+      [
+        "Localized /produkty|producten|produkten route"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "AEM scoped assets; BE-NL canonical path; model-specific fallback",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "AEM scoped assets; BE-NL canonical path; model-specific fallback",
+      [
+        "Alternate client/browser and exact verified model images"
+      ],
+      "public",
+      [
+        "requests",
+        "Playwright/Chromium"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "beko"
+    ],
+    [
+      "gallery.asus",
+      "ASUS",
+      "gallery",
+      "ASUS_PRODUCT_HOSTS",
+      [
+        "Regional product page path"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "ASUS gallery JSON API; normalize gain URLs",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "ASUS gallery JSON API; normalize gain URLs",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "asus"
+    ],
+    [
+      "gallery.bluetouch",
+      "BlueTouch",
+      "gallery",
+      "BLUETOUCH_PRODUCT_HOSTS",
+      [
+        "/p/<product>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "HTML product media from approved CDN",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "HTML product media from approved CDN",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "bluetouch"
+    ],
+    [
+      "gallery.samsung",
+      "Samsung",
+      "gallery",
+      "SAMSUNG_PRODUCT_HOSTS",
+      [
+        "/cz|uk|it|de|at|sk/<at least two additional segments>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scene7 scoped media, strip presets and thumbnails; preserve gallery order",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scene7 scoped media, strip presets and thumbnails; preserve gallery order",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "samsung"
+    ],
+    [
+      "gallery.hisense",
+      "Hisense",
+      "gallery",
+      "HISENSE_PRODUCT_HOSTS",
+      [
+        "/produkty|produkte|prodotti/.../p/<code>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "CZ/DE product API and scoped HTML; choose highest rendition by identity",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "CZ/DE product API and scoped HTML; choose highest rendition by identity",
+      [
+        "HTML gallery for API failure or IT"
+      ],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "hisense"
+    ],
+    [
+      "gallery.tefal",
+      "Tefal příslušenství",
+      "gallery",
+      "TEFAL_ACCESSORIES_PRODUCT_HOSTS",
+      [
+        "Accessory product path"
+      ],
+      [
+        "is_accessories_product_page_url",
+        "extract_accessories_gallery_image_urls"
+      ],
+      "Scoped Groupe SEB DAM /m/ images",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped Groupe SEB DAM /m/ images",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "tefal"
+    ],
+    [
+      "gallery.whirlpool",
+      "Whirlpool",
+      "gallery",
+      "WHIRLPOOL_PRODUCT_HOSTS",
+      [
+        "Regional product path"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "THRON image extraction and rendition normalization",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "THRON image extraction and rendition normalization",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "whirlpool"
+    ],
+    [
+      "gallery.dahua",
+      "Dahua",
+      "gallery",
+      [
+        "dahuasecurity.com",
+        "www.dahuasecurity.com",
+        "display.dahuasecurity.com"
+      ],
+      [
+        "Localized /products/... and /search/products, display productdetail query"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Search to product; gallery HTML; strip thumbnail variants",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Search to product; gallery HTML; strip thumbnail variants",
+      [
+        "Chrome HTTP and Playwright; keep available thumbnail alternatives"
+      ],
+      "public",
+      [
+        "requests",
+        "Playwright/Chromium"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "dahua"
+    ],
+    [
+      "gallery.iiyama",
+      "iiyama",
+      "gallery",
+      "IIYAMA_PRODUCT_HOSTS",
+      [
+        "/cz_cs/produkty/<slug>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Product gallery links scoped to /i/orig",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Product gallery links scoped to /i/orig",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "iiyama"
+    ],
+    [
+      "gallery.msi",
+      "MSI",
+      "gallery",
+      "MSI_PRODUCT_HOSTS",
+      [
+        "Product/category path with supported tabs"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Canonical /Gallery page and approved storage assets",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Canonical /Gallery page and approved storage assets",
+      [
+        "Exact-model fixed gallery fallback"
+      ],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "msi"
+    ],
+    [
+      "gallery.ispace",
+      "iSpace",
+      "gallery",
+      [
+        "ispace.cz",
+        "www.ispace.cz"
+      ],
+      [
+        "/p/<slug>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scoped iSpace CDN media",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped iSpace CDN media",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "ispace"
+    ],
+    [
+      "gallery.gorenje",
+      "Gorenje",
+      "gallery",
+      "GORENJE_PRODUCT_HOSTS",
+      [
+        "Regional localized category paths ending /p/<code>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scoped HTML gallery, catalog product API with model check",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped HTML gallery, catalog product API with model check",
+      [
+        "API fallback; market-specific paths"
+      ],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "gorenje"
+    ],
+    [
+      "gallery.lg",
+      "LG",
+      "gallery",
+      [
+        "lg.com",
+        "www.lg.com"
+      ],
+      [
+        "/cz/.../<model-with-digit>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scoped product HTML; remove jcr:content image rendition",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped product HTML; remove jcr:content image rendition",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "lg"
+    ],
+    [
+      "gallery.indesit",
+      "Indesit",
+      "gallery",
+      [
+        "indesit.cz",
+        "www.indesit.cz"
+      ],
+      [
+        "/i/<slug>/f<digits>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scoped product media markup",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped product media markup",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "indesit"
+    ],
+    [
+      "gallery.playstation",
+      "PlayStation Direct",
+      "gallery",
+      [
+        "direct.playstation.com"
+      ],
+      [
+        "Localized accessory/hardware product routes"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scoped Scene7 asset, full resolution query",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped Scene7 asset, full resolution query",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "playstation"
+    ],
+    [
+      "gallery.philips",
+      "Philips",
+      "gallery",
+      [
+        "philips.cz",
+        "www.philips.cz"
+      ],
+      [
+        "/c-p/<model>[/slug]"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Product Scene7 media, bounded 2000×2000 rendition",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Product Scene7 media, bounded 2000×2000 rendition",
+      [
+        "Playwright when SSR payload exists but HTML extraction is empty"
+      ],
+      "public",
+      [
+        "requests",
+        "Playwright/Chromium"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "philips"
+    ],
+    [
+      "gallery.lorgar",
+      "Lorgar",
+      "gallery",
+      [
+        "lorgar.com",
+        "www.lorgar.com"
+      ],
+      [
+        "[/locale]/product/<slug>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Normalize approved CDN scaled URLs to original",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Normalize approved CDN scaled URLs to original",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "lorgar"
+    ],
+    [
+      "gallery.brel",
+      "BREL",
+      "gallery",
+      [
+        "brel.sk",
+        "www.brel.sk"
+      ],
+      [
+        "/<slug>/"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Product gallery links under /userdata/",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Product gallery links under /userdata/",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "brel"
+    ],
+    [
+      "gallery.haier",
+      "Haier / Hoover",
+      "gallery",
+      [
+        "haier-europe.com",
+        "www.haier-europe.com",
+        "hoover-home.com",
+        "www.hoover-home.com"
+      ],
+      [
+        "/<locale>/products/<digits>-<slug>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scoped storefront HTML and CDN image assets",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped storefront HTML and CDN image assets",
+      [
+        "Chrome HTTP client on 403 or 429"
+      ],
+      "public",
+      [
+        "requests",
+        "curl_cffi"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "haier"
+    ],
+    [
+      "gallery.teka",
+      "Teka",
+      "gallery",
+      [
+        "teka.com",
+        "www.teka.com"
+      ],
+      [
+        "/cs-cz/produkt/<slug>_<digits>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scoped gallery and allowed hosts",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped gallery and allowed hosts",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "teka"
+    ],
+    [
+      "gallery.tefcold",
+      "TEFCOLD",
+      "gallery",
+      [
+        "tefcold.cz",
+        "www.tefcold.cz"
+      ],
+      [
+        "/<slug>-<digits>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Headless product assets; /images/auto/0/0 original",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Headless product assets; /images/auto/0/0 original",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "tefcold"
+    ],
+    [
+      "gallery.hendi",
+      "Hendi",
+      "gallery",
+      [
+        "hendi.eu",
+        "www.hendi.eu"
+      ],
+      [
+        "/<locale>/<slug>-<digits>.html"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scoped approved CDN image list",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped approved CDN image list",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "hendi"
+    ],
+    [
+      "gallery.liebherr",
+      "Liebherr",
+      "gallery",
+      [
+        "liebherr.com",
+        "www.liebherr.com"
+      ],
+      [
+        "/<locale>/p/<slug>-<digits>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Embedded page data, original versions asset by UUID",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Embedded page data, original versions asset by UUID",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "liebherr"
+    ],
+    [
+      "gallery.adart",
+      "ADART",
+      "gallery",
+      [
+        "adart.cz",
+        "www.adart.cz",
+        "tel.aligator.cz",
+        "navod.aligator.cz",
+        "ww.aligator.cz"
+      ],
+      [
+        "/ or /index.php with product query, legacy aliases"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Product-scoped /foto/zbozi paths; canonical HTTPS for aliases",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Product-scoped /foto/zbozi paths; canonical HTTPS for aliases",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "adart"
+    ],
+    [
+      "gallery.pcmega",
+      "PC MEGA",
+      "gallery",
+      [
+        "pcmega.cz",
+        "www.pcmega.cz"
+      ],
+      [
+        "/detail/<slug>/<id>, /catalog/detail with product query"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scoped gallery HTML",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped gallery HTML",
+      [
+        "Recognize product gallery in redirected HTTP response"
+      ],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "pcmega"
+    ],
+    [
+      "gallery.nlf",
+      "NLF",
+      "gallery",
+      [
+        "nlf.gr",
+        "www.nlf.gr"
+      ],
+      [
+        "/shop/<category>/.../<slug>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scoped HTML gallery",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped HTML gallery",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "nlf"
+    ],
+    [
+      "gallery.remax",
+      "REMAX",
+      "gallery",
+      [
+        "gadgethubparis.com",
+        "incase.gr",
+        "etech-parts.com",
+        "remaxglo.com"
+      ],
+      [
+        "Localized product paths in PATHS"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scoped gallery HTML with image role and exclusion filters",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped gallery HTML with image role and exclusion filters",
+      [
+        "Chrome HTTP and rendered fallback as applicable"
+      ],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "remax"
+    ],
+    [
+      "gallery.amica",
+      "Amica",
+      "gallery",
+      [
+        "amica-group.cz",
+        "www.amica-group.cz"
+      ],
+      [
+        "/<hyphenated-slug-with-digit>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Embedded Magento product gallery and product media links",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Embedded Magento product gallery and product media links",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "amica"
+    ],
+    [
+      "gallery.domo",
+      "DOMO CZ",
+      "gallery",
+      [
+        "domo-elektro.cz",
+        "www.domo-elektro.cz"
+      ],
+      [
+        "/p/<slug>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scoped HTML product gallery",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped HTML product gallery",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "domo"
+    ],
+    [
+      "gallery.mora",
+      "Mora",
+      "gallery",
+      [
+        "mora.cz",
+        "www.mora.cz"
+      ],
+      [
+        "/<slug>-<digits>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "/data/foto product gallery media",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "/data/foto product gallery media",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "mora"
+    ],
+    [
+      "gallery.solight",
+      "Solight",
+      "gallery",
+      [
+        "solight.cz",
+        "www.solight.cz",
+        "web2.solight.cz"
+      ],
+      [
+        "[/en]/<slug>-detail-<code>.aspx"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scoped gallery images and rendition normalization",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped gallery images and rendition normalization",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "solight"
+    ],
+    [
+      "gallery.elmaxshop",
+      "Elmaxshop",
+      "gallery",
+      "ELMAXSHOP_PRODUCT_HOSTS",
+      [
+        "/<hyphenated-slug>"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scoped gallery images from /images/thumbs, prefer original",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped gallery images from /images/thumbs, prefer original",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "elmaxshop"
+    ],
+    [
+      "gallery.jvc_audio",
+      "JVC Audio",
+      "gallery",
+      "JVC_AUDIO_PRODUCT_HOSTS",
+      [
+        "Product path segments under localized catalog"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scoped image gallery, normalize gallery assets",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped image gallery, normalize gallery assets",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "jvc_audio"
+    ],
+    [
+      "gallery.electrolux",
+      "Electrolux / AEG",
+      "gallery",
+      "ELECTROLUX_PRODUCT_HOSTS",
+      [
+        "Catalog path with product code"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Embedded product data and scoped image URLs",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Embedded product data and scoped image URLs",
+      [
+        "Additional product/API and browser retrieval paths"
+      ],
+      "public",
+      [
+        "requests",
+        "Playwright/Chromium"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "electrolux"
+    ],
+    [
+      "gallery.lord",
+      "LORD",
+      "gallery",
+      "LORD_PRODUCT_HOSTS",
+      [
+        "/eshop/p/ in path"
+      ],
+      [
+        "is_product_page_url",
+        "extract_product_gallery_image_urls"
+      ],
+      "Scoped gallery links, strip media cache prefix",
+      "Parser order, first accepted asset is primary",
+      "Product/host/media restrictions and URL deduplication in parser",
+      "Scoped gallery links, strip media cache prefix",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "External markup/API availability unverified"
+      ],
+      "lord"
+    ],
+    [
+      "http",
+      "Direct HTTP/HTTPS",
+      "direct",
+      [
+        "*"
+      ],
+      [
+        "Any accepted HTTP(S) URL after special routing"
+      ],
+      [
+        "image_fetcher_xlsx.py::FileDownloader.download_with_retry"
+      ],
+      "Stream response, decode image or store raw",
+      "Single object",
+      "Reject unexpected HTML and empty response",
+      "Preserve URL, use host-specific normalizers",
+      [
+        "403 header changes and optional Playwright"
+      ],
+      "optional local cookies",
+      [
+        "requests"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "http"
+    ],
+    [
+      "drive.folder",
+      "Google Drive folder",
+      "cloud",
+      [
+        "drive.google.com"
+      ],
+      [
+        "/drive[/u/<n>]/folders/<id>, sharing indirections"
+      ],
+      [
+        "filedownload/services/google_drive.py::GoogleDriveService.download_folder"
+      ],
+      "Public listing and recursive files, gdown listing/download fallback",
+      "Drive hierarchy and per-file names",
+      "Safe paths and image duplicate detection",
+      "Resolve sharing URL and Drive IDs",
+      [
+        "gdown listing and single file retry"
+      ],
+      "public share or local cookie context",
+      [
+        "requests",
+        "gdown"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "drive"
+    ],
+    [
+      "drive.file",
+      "Google Drive file",
+      "cloud",
+      [
+        "drive.google.com"
+      ],
+      [
+        "/file/d/<id>, /open?id=, /uc?id="
+      ],
+      [
+        "filedownload/services/google_drive.py::GoogleDriveService.normalize_url"
+      ],
+      "Normalize public file to direct download",
+      "Single object",
+      "Generic HTTP content checks",
+      "Canonical Drive file URL",
+      [],
+      "public share",
+      [
+        "requests"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "drive"
+    ],
+    [
+      "sharepoint",
+      "SharePoint folder",
+      "cloud",
+      [
+        "*.sharepoint.com"
+      ],
+      [
+        "/:f:/r/<folder> or /Forms/AllItems.aspx with id or RootFolder query"
+      ],
+      [
+        "filedownload/services/sharepoint.py::SharePointService"
+      ],
+      "Browser session, recursive REST files, browser folder download fallback",
+      "Folder hierarchy",
+      "Folder metadata and guarded file paths",
+      "Canonical site/folder and authenticated context",
+      [
+        "Interactive invitation and browser download"
+      ],
+      "public share or interactive identity; local browser state",
+      [
+        "requests",
+        "Playwright/Chromium"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "sharepoint"
+    ],
+    [
+      "dropbox.folder",
+      "Dropbox folder",
+      "cloud",
+      "DROPBOX_SHARE_HOSTS",
+      [
+        "/sh/ or /scl/fo/"
+      ],
+      [
+        "filedownload/services/dropbox.py::DropboxService._download_dropbox_folder_share"
+      ],
+      "Download ZIP and unpack",
+      "Archive hierarchy, common root may be stripped",
+      "Supported image conversion or raw file",
+      "Set download query",
+      [],
+      "public share token",
+      [
+        "requests"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "dropbox"
+    ],
+    [
+      "dropbox.file",
+      "Dropbox file",
+      "cloud",
+      "DROPBOX_SHARE_HOSTS",
+      [
+        "/s/ or /scl/fi/"
+      ],
+      [
+        "filedownload/services/dropbox.py::DropboxService._build_dropbox_download_url"
+      ],
+      "Direct HTTP download",
+      "Single object",
+      "Generic content checks",
+      "Set download query",
+      [],
+      "public share token",
+      [
+        "requests"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "dropbox"
+    ],
+    [
+      "nextcloud",
+      "Nextcloud public share",
+      "cloud",
+      "NEXTCLOUD_PUBLIC_SHARE_HOSTS",
+      [
+        "/s/<share> or [prefix]/index.php/s/<share>; optional dir query"
+      ],
+      [
+        "filedownload/services/nextcloud.py::NextcloudService"
+      ],
+      "Public share download; detect ZIP or file",
+      "Archive hierarchy or single object",
+      "Reject invalid responses, convert recognized images",
+      "Canonical download path",
+      [
+        "Service retry"
+      ],
+      "public share token",
+      [
+        "requests"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "nextcloud"
+    ],
+    [
+      "uschovna",
+      "Úschovna",
+      "transfer",
+      "USCHOVNA_SHARE_HOSTS",
+      [
+        "Path includes /zasilka/<share>"
+      ],
+      [
+        "filedownload/services/uschovna.py::UschovnaService"
+      ],
+      "Extract aggregate or individual download links",
+      "Archive hierarchy or link order",
+      "Download links scoped by recognized markup",
+      "Resolve links against share landing page",
+      [
+        "Individual file links"
+      ],
+      "public share token",
+      [
+        "requests"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "uschovna"
+    ],
+    [
+      "sendgb",
+      "SendGB",
+      "transfer",
+      "SENDGB_SHARE_HOSTS",
+      [
+        "/<code>, /[locale/]download/<code> or /upload?utm_source=<code>"
+      ],
+      [
+        "filedownload/services/sendgb.py::SendGBService"
+      ],
+      "API transfer data or legacy HTML form",
+      "Listing/archive order",
+      "Recognized entries and response checks",
+      "Extract share code",
+      [
+        "Legacy HTML transfer"
+      ],
+      "public share token",
+      [
+        "requests"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "sendgb"
+    ],
+    [
+      "wetransfer",
+      "WeTransfer",
+      "transfer",
+      [
+        "wetransfer.com",
+        "www.wetransfer.com",
+        "we.tl"
+      ],
+      [
+        "/downloads/<transfer>/... or /t-<code>"
+      ],
+      [
+        "filedownload/services/wetransfer.py::WeTransferService"
+      ],
+      "Resolve share and obtain transfer download",
+      "Archive hierarchy or single file",
+      "Valid HTTP response and bounded nested unpacking",
+      "Resolve short share link",
+      [
+        "Embedded transfer metadata as supported"
+      ],
+      "public share token",
+      [
+        "requests"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "wetransfer"
+    ],
+    [
+      "transfernow",
+      "TransferNow",
+      "transfer",
+      "TRANSFERNOW_SHARE_HOSTS",
+      [
+        "/dl/<id>/<key> or /[locale/]cld with utm_source and utm_medium"
+      ],
+      [
+        "filedownload/services/transfernow.py::TransferNowService"
+      ],
+      "Landing data and download-link API",
+      "File or archive ordering",
+      "Recognized transfer files",
+      "Extract transfer ID and key",
+      [
+        "API/archived file paths as available"
+      ],
+      "public share token",
+      [
+        "requests"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "transfernow"
+    ],
+    [
+      "bynder.seb",
+      "Bynder Groupe SEB",
+      "dam",
+      [
+        "dam.groupeseb.com"
+      ],
+      [
+        "/share/<recipient>"
+      ],
+      [
+        "filedownload/services/bynder.py::BynderService"
+      ],
+      "Asset API and signed downloads; select Large",
+      "Provider asset order and names",
+      "Asset metadata, prefer configured rendition",
+      "Resolve provider signed URL names",
+      [
+        "Individual asset and browser bundle fallback"
+      ],
+      "recipient link / browser context",
+      [
+        "requests",
+        "Playwright/Chromium"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "bynder"
+    ],
+    [
+      "bynder.sharkninja",
+      "Bynder SharkNinja",
+      "dam",
+      [
+        "thedam.sharkninja.com"
+      ],
+      [
+        "/share/<recipient>"
+      ],
+      [
+        "filedownload/services/bynder.py::BynderService"
+      ],
+      "Browser session, shared Bynder asset API and bundle fallback",
+      "Provider bundle structure",
+      "Convert recognized images",
+      "Retain provider names",
+      [
+        "Browser bundle handling"
+      ],
+      "share access in browser",
+      [
+        "requests",
+        "Playwright/Chromium"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "bynder"
+    ],
+    [
+      "estorecontent",
+      "EStoreContent",
+      "dam",
+      [
+        "estorecontent.com",
+        "*.estorecontent.com"
+      ],
+      [
+        "/products/<product>/image-download[/]"
+      ],
+      [
+        "filedownload/services/estorecontent.py::EStoreContentService"
+      ],
+      "Endpoint download with content disposition",
+      "Single file or archive",
+      "Detect authentication redirects and HTML",
+      "Preserve share URL semantics",
+      [],
+      "may require local session cookies",
+      [
+        "requests"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "estorecontent"
+    ],
+    [
+      "directory.known",
+      "Known HTTP listings",
+      "listing",
+      "DIRECTORY_LISTING_HOSTS",
+      [
+        "Recognized listing, including directories with trailing slash"
+      ],
+      [
+        "filedownload/services/directory_listing.py::DirectoryListingService"
+      ],
+      "Extract direct image links",
+      "Parser order",
+      "Same-host image links",
+      "Resolve relative links",
+      [],
+      "public or local cookie context",
+      [
+        "requests"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "directory"
+    ],
+    [
+      "directory.detected",
+      "Generic HTTP listing",
+      "listing",
+      [
+        "*"
+      ],
+      [
+        "Directory candidate URL and recognized listing response"
+      ],
+      [
+        "filedownload/services/directory_listing.py::DirectoryListingService"
+      ],
+      "Probe listing HTML, then extract media",
+      "Parser order",
+      "Scoped links and image extensions",
+      "Resolve relative URLs",
+      [
+        "Fall through to normal HTTP"
+      ],
+      "public or local cookie context",
+      [
+        "requests"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "directory"
+    ],
+    [
+      "manuals",
+      "Úložiště návodů",
+      "special",
+      "ULOZISTE_NAVODU_HOSTS",
+      [
+        "/model/<id> and nested folders"
+      ],
+      [
+        "filedownload/services/uloziste_navodu.py::UlozisteNavoduService"
+      ],
+      "Recursively collect downloadable manuals and files",
+      "Preserve nested structure",
+      "Recognized filebrowser routes",
+      "Resolve item/folder links",
+      [],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "manuals"
+    ],
+    [
+      "imgbb",
+      "ImgBB",
+      "special",
+      "IMGBB_SHARE_HOSTS",
+      [
+        "ImgBB share page"
+      ],
+      [
+        "filedownload/services/image_hosts.py::ImageHostsService"
+      ],
+      "Extract direct CDN image or parse share HTML",
+      "Single object",
+      "Recognized image link",
+      "Normalize share to direct asset",
+      [
+        "HTML retry and special transport settings"
+      ],
+      "public",
+      [
+        "requests"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "imgbb"
+    ],
+    [
+      "nedis.intranet",
+      "Nedis intranet images",
+      "special",
+      "NEDIS_INTRANET_IMAGE_HOSTS",
+      [
+        "Configured intranet asset route"
+      ],
+      [
+        "filedownload/services/image_hosts.py::ImageHostsService._normalize_nedis_intranet_url"
+      ],
+      "Normalize image endpoint then direct HTTP",
+      "Single object",
+      "Generic content checks",
+      "Host-specific URL rewrite",
+      [],
+      "internal access may be required",
+      [
+        "requests"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "nedis"
+    ],
+    [
+      "nedis.cdn",
+      "Nedis CDN",
+      "special",
+      "SYSTEM_CURL_FALLBACK_HOSTS",
+      [
+        "Direct CDN asset"
+      ],
+      [
+        "image_fetcher_xlsx.py::FileDownloader._download_with_system_curl"
+      ],
+      "System curl first, Requests fallback",
+      "Single object",
+      "Generic content checks",
+      "Host-specific Referer",
+      [
+        "Requests and browser on supported errors"
+      ],
+      "public",
+      [
+        "curl",
+        "requests",
+        "Playwright/Chromium"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "nedis"
+    ],
+    [
+      "eprel",
+      "EPREL",
+      "eprel",
+      [
+        "eprel.ec.europa.eu"
+      ],
+      [
+        "Positive integer EPREL in column 2; labels?format=PNG and fiches?language=CS"
+      ],
+      [
+        "filedownload/eprel.py::EPRELDownloader"
+      ],
+      "Independent label image and Czech fiche requests",
+      "LABEL then INFOLIST_CS per item",
+      "PNG decode and PDF signature, size checks",
+      "Canonical positive decimal EPREL ID",
+      [
+        "Per-document HTTP retry"
+      ],
+      "public",
+      [
+        "requests",
+        "Pillow"
+      ],
+      [
+        "Live and authenticated operation requires separate qualification"
+      ],
+      "eprel"
+    ]
+  ]
+}

@@ -1,0 +1,189 @@
+# RadimNexus – centrální index dokumentace
+
+Stav konsolidace: 10. 12. 2026. Tato dokumentační větev připravuje jednotný rozcestník a schválenou dokumentaci pro samostatné převzetí do `main`. Nejde o vydání aplikace ani merge pracovních modulů. Do převzetí zůstává produkčním základem `main` a rozpracované etapy mají vlastní autoritativní dokumentaci na svých pracovních větvích.
+
+## Začni zde
+
+- [Projektová roadmapa](ROADMAP.md) – stabilní RH-ID, schválený rozsah a priority.
+- [Pravidla práce agentů](../AGENTS.md) – závazná pravidla checkoutu, testů, předání, verzí a Git operací.
+- [Architektura aplikace](ARCHITECTURE.md), [verzování](MODULE_VERSIONING.md), [design modulů](MODULE_DESIGN_GUIDELINES.md).
+- [Backup V2](BACKUP_FORMAT_V2.md) a [schválené review B1–B8](BACKUP_FORMAT_V2_REVIEW.md).
+- [Harvester: roadmapa](HARVESTER_ROADMAP.md), [architektura](HARVESTER_ARCHITECTURE.md), [rozhodnutí](HARVESTER_DECISIONS.md), [předání HV-01L](HARVESTER_HV01.md), [Migration Kit](../migration/harvester/README.md).
+
+## Aktuální vývoj a autoritativní zdroje
+
+| Projekt | Stav při vytvoření indexu | Zdroj |
+| --- | --- | --- |
+| Calendar RH-077 | CAL-S4 rozpracována, nevydáno. Živý dokument na pracovní větvi, nekopíruje se nedokončená implementační dokumentace. | [Etapa – živá větev](https://github.com/Boomhomer/RadimHub/blob/feature/calendar-split-workspace/docs/CALENDAR_RH077.md), [snapshot CAL-S4 B](https://github.com/Boomhomer/RadimHub/blob/761b56ce9b5633f0e06fadabbbb0ca561016d504/docs/CALENDAR_RH077.md) |
+| Harvester RH-078 | HV-00 a HV-01 uzavřeny, HV-02 neschválena. | [Schválená rozhodnutí](HARVESTER_DECISIONS.md), [původní snapshot](https://github.com/Boomhomer/RadimHub/blob/c18ec1a7548e2eb5f8ab2f41f73cd73c58bb2a8e/docs/HARVESTER_DECISIONS.md) |
+| Backup V2 | Návrh a review schváleny; další etapou je SPB-V2-02 po Calendaru. | [Specifikace](BACKUP_FORMAT_V2.md), [review](BACKUP_FORMAT_V2_REVIEW.md) |
+| Mastermind | Schválený návrh a review, nikoli implementace. | [Specifikace](MASTERMIND_RH065.md), [review](MASTERMIND_RH065_REVIEW.md) |
+| Singularity | Plán RH-048, technologická návaznost na Backup V2. | [Specifikace](ARCHIVE_TOOL_LITE.md) |
+| Archivist a MyCookbook | Migrační plánování zatím není v této centrální dokumentaci schváleným samostatným dokumentem. | Doplnit samostatně, bez zahájení implementace. |
+
+**Priorita zůstává Calendar → Backup V2.** Harvester a ostatní projekty vyžadují vlastní souhlas se zahájením. Starší dokumenty zachycují stav ve své době; živý stav aktivní etapy má přednost před historickým záznamem. Změny Calendaru, včetně dokumentace závislé na jeho nevydaném kódu a požadavků CAL-R07/R09 pro Backup V2, je nutné při budoucí integraci zkontrolovat proti aktuálnímu `main`; viz [živý dokument Backup V2 na větvi Calendaru](https://github.com/Boomhomer/RadimHub/blob/feature/calendar-split-workspace/docs/BACKUP_FORMAT_V2.md).
+
+## Navržený režim správy dokumentace
+
+- Schválená projektová a návrhová dokumentace má mít po převzetí centrální autoritativní kopii v `main:docs/`. Rozpracovaná implementační dokumentace, která závisí na nevydaném kódu, zůstává na pracovní větvi.
+- Index je rozcestník, nikoli paralelní specifikace. Nové rozhodnutí se zapisuje do příslušného autoritativního dokumentu, nikoli do několika nezávislých kopií.
+- Při práci na jiné větvi lze po schváleném fetchi číst centrální dokument bez checkoutu: `git show origin/main:docs/INDEX.md`. Převzetí změn do pracovní větve, merge a release se nadále řídí AGENTS.md a samostatnými souhlasy.
+- Při integraci aktivních etap slučovat i změny ROADMAP.md, zachovat RH-ID, požadavky jiných modulů a novější schválené informace. Nepřebírat starší celou roadmapu přes novější.
+- Zachovat existující cesty a relativní odkazy. Fyzické přeuspořádání do podsložek a případná změna AGENTS.md jsou další samostatný krok po dokončení Calendaru, s kontrolou všech odkazů a případných skriptů.
+- `artifacts/` zůstává lokální a ignorovaný; předávací dokumentace uvádí důkazy a omezení podle AGENTS.md.
+- Konsolidace zachovává 13 dokumentů Harvesteru, 27 souborů referenčního kitu a projektovou roadmapu beze změny jejich obsahu ze schváleného commitu `c18ec1a7548e2eb5f8ab2f41f73cd73c58bb2a8e`. Calendar se nekopíruje, aby se nerozcházel s aktivním vývojem. Žádné verze, buildy ani produktový kód se nemění.
+
+## Katalog dokumentů
+
+Logické členění stávajících souborů; historické etapové dokumenty nejsou novými požadavky. Katalog obsahuje 118 Markdown dokumentů mimo samotný INDEX.
+
+
+### Projekt, Shell a společné standardy
+
+- [ARCHITECTURE](ARCHITECTURE.md)
+- [DATA_STORAGE](DATA_STORAGE.md)
+- [MODULE_DESIGN_GUIDELINES](MODULE_DESIGN_GUIDELINES.md)
+- [MODULE_VERSIONING](MODULE_VERSIONING.md)
+- [MODULE_VISUAL_IDENTITY](MODULE_VISUAL_IDENTITY.md)
+- [RADIMHUB_BRANDING](RADIMHUB_BRANDING.md)
+- [RADIMNEXUS](RADIMNEXUS.md)
+- [RH-050_QUALIFICATION](RH-050_QUALIFICATION.md)
+- [ROADMAP](ROADMAP.md)
+- [SHELL_UI_UX](SHELL_UI_UX.md)
+
+### Nastavení, profily, zálohování a obnova
+
+- [BACKUP_FORMAT_V2](BACKUP_FORMAT_V2.md)
+- [BACKUP_FORMAT_V2_REVIEW](BACKUP_FORMAT_V2_REVIEW.md)
+- [RECOVERY_OPERATIONS](RECOVERY_OPERATIONS.md)
+- [SETTINGS_PROFILES_BACKUP](SETTINGS_PROFILES_BACKUP.md)
+
+### Calendar
+
+- [KALENDAR](KALENDAR.md)
+- [KALENDAR_KA](KALENDAR_KA.md)
+
+### Pathfinder a dřívější Rozcestník
+
+- [RH-068_PATHFINDER_SCHEMA_MIGRATION](RH-068_PATHFINDER_SCHEMA_MIGRATION.md)
+- [ROZCESTNIK_INTEGRATION](ROZCESTNIK_INTEGRATION.md)
+- [ROZCESTNIK_REVIEW_TESTS](ROZCESTNIK_REVIEW_TESTS.md)
+- [ROZCESTNIK_UI_ALIGNMENT](ROZCESTNIK_UI_ALIGNMENT.md)
+- [ROZCESTNIK_VYKON](ROZCESTNIK_VYKON.md)
+
+### Prism – obrazový konvertor
+
+- [IMAGE_CONVERTER_C4_PROPOSAL](IMAGE_CONVERTER_C4_PROPOSAL.md)
+- [IMAGE_CONVERTER_CSV_EXCEL_PROPOSAL](IMAGE_CONVERTER_CSV_EXCEL_PROPOSAL.md)
+- [IMAGE_CONVERTER_E1_DECISIONS](IMAGE_CONVERTER_E1_DECISIONS.md)
+- [IMAGE_CONVERTER_NATIVE_DISTRIBUTION_DECISION](IMAGE_CONVERTER_NATIVE_DISTRIBUTION_DECISION.md)
+- [IMAGE_CONVERTER_PHASE_D1](IMAGE_CONVERTER_PHASE_D1.md)
+- [IMAGE_CONVERTER_PHASE_D2](IMAGE_CONVERTER_PHASE_D2.md)
+- [IMAGE_CONVERTER_PHASE_D2D](IMAGE_CONVERTER_PHASE_D2D.md)
+- [IMAGE_CONVERTER_PHASE_D3](IMAGE_CONVERTER_PHASE_D3.md)
+- [IMAGE_CONVERTER_PHASE_D3B](IMAGE_CONVERTER_PHASE_D3B.md)
+- [IMAGE_CONVERTER_PHASE_E1](IMAGE_CONVERTER_PHASE_E1.md)
+- [IMAGE_CONVERTER_PHASE_E1A](IMAGE_CONVERTER_PHASE_E1A.md)
+- [IMAGE_CONVERTER_PHASE_E1B](IMAGE_CONVERTER_PHASE_E1B.md)
+- [IMAGE_CONVERTER_PHASE_E2](IMAGE_CONVERTER_PHASE_E2.md)
+- [IMAGE_CONVERTER_PLAN](IMAGE_CONVERTER_PLAN.md)
+- [IMAGE_CONVERTER_RC_DISTRIBUTION](IMAGE_CONVERTER_RC_DISTRIBUTION.md)
+- [IMAGE_CONVERTER_USER_GUIDE](IMAGE_CONVERTER_USER_GUIDE.md)
+- [PRISM_AUDIT](PRISM_AUDIT.md)
+- [PRISM_IC_B](PRISM_IC_B.md)
+- [PRISM_IC_C](PRISM_IC_C.md)
+- [PRISM_IC_D](PRISM_IC_D.md)
+- [PRISM_IC_E](PRISM_IC_E.md)
+- [PRISM_IC_F](PRISM_IC_F.md)
+- [PRISM_IC_RELEASE](PRISM_IC_RELEASE.md)
+
+### Synapse – XML Feed Explorer
+
+- [XML_FEED_EXPLORER_PHASE_0](XML_FEED_EXPLORER_PHASE_0.md)
+- [XML_FEED_EXPLORER_PHASE_A](XML_FEED_EXPLORER_PHASE_A.md)
+- [XML_FEED_EXPLORER_PHASE_B](XML_FEED_EXPLORER_PHASE_B.md)
+- [XML_FEED_EXPLORER_PHASE_B1](XML_FEED_EXPLORER_PHASE_B1.md)
+- [XML_FEED_EXPLORER_PHASE_C](XML_FEED_EXPLORER_PHASE_C.md)
+- [XML_FEED_EXPLORER_PHASE_C1](XML_FEED_EXPLORER_PHASE_C1.md)
+- [XML_FEED_EXPLORER_PHASE_D](XML_FEED_EXPLORER_PHASE_D.md)
+- [XML_FEED_EXPLORER_PHASE_D1](XML_FEED_EXPLORER_PHASE_D1.md)
+- [XML_FEED_EXPLORER_PHASE_E](XML_FEED_EXPLORER_PHASE_E.md)
+- [XML_FEED_EXPLORER_PHASE_E1](XML_FEED_EXPLORER_PHASE_E1.md)
+- [XML_FEED_EXPLORER_PHASE_F1](XML_FEED_EXPLORER_PHASE_F1.md)
+- [XML_FEED_EXPLORER_PHASE_F1_1](XML_FEED_EXPLORER_PHASE_F1_1.md)
+- [XML_FEED_EXPLORER_PHASE_F2](XML_FEED_EXPLORER_PHASE_F2.md)
+- [XML_FEED_EXPLORER_PHASE_F2_1](XML_FEED_EXPLORER_PHASE_F2_1.md)
+- [XML_FEED_EXPLORER_PHASE_F3](XML_FEED_EXPLORER_PHASE_F3.md)
+- [XML_FEED_EXPLORER_PHASE_F3_1](XML_FEED_EXPLORER_PHASE_F3_1.md)
+- [XML_FEED_EXPLORER_PHASE_F4](XML_FEED_EXPLORER_PHASE_F4.md)
+- [XML_FEED_EXPLORER_PHASE_F4_1](XML_FEED_EXPLORER_PHASE_F4_1.md)
+- [XML_FEED_EXPLORER_PHASE_F5](XML_FEED_EXPLORER_PHASE_F5.md)
+- [XML_FEED_EXPLORER_PHASE_F5_1](XML_FEED_EXPLORER_PHASE_F5_1.md)
+- [XML_FEED_EXPLORER_PHASE_F6](XML_FEED_EXPLORER_PHASE_F6.md)
+- [XML_FEED_EXPLORER_PHASE_F6_1](XML_FEED_EXPLORER_PHASE_F6_1.md)
+- [XML_FEED_EXPLORER_PHASE_F6_2](XML_FEED_EXPLORER_PHASE_F6_2.md)
+- [XML_FEED_EXPLORER_PHASE_G1](XML_FEED_EXPLORER_PHASE_G1.md)
+- [XML_FEED_EXPLORER_PHASE_G1_1](XML_FEED_EXPLORER_PHASE_G1_1.md)
+- [XML_FEED_EXPLORER_PHASE_G2](XML_FEED_EXPLORER_PHASE_G2.md)
+- [XML_FEED_EXPLORER_PHASE_G2_1](XML_FEED_EXPLORER_PHASE_G2_1.md)
+- [XML_FEED_EXPLORER_PHASE_G3_1](XML_FEED_EXPLORER_PHASE_G3_1.md)
+- [XML_FEED_EXPLORER_PHASE_G3_1_HARDENING](XML_FEED_EXPLORER_PHASE_G3_1_HARDENING.md)
+- [XML_FEED_EXPLORER_PHASE_G3_2](XML_FEED_EXPLORER_PHASE_G3_2.md)
+- [XML_FEED_EXPLORER_PHASE_G3_3](XML_FEED_EXPLORER_PHASE_G3_3.md)
+- [XML_FEED_EXPLORER_PHASE_G3_HARDENING](XML_FEED_EXPLORER_PHASE_G3_HARDENING.md)
+- [XML_FEED_EXPLORER_PHASE_G4](XML_FEED_EXPLORER_PHASE_G4.md)
+- [XML_FEED_EXPLORER_PHASE_G4_1](XML_FEED_EXPLORER_PHASE_G4_1.md)
+- [XML_FEED_EXPLORER_PHASE_G5](XML_FEED_EXPLORER_PHASE_G5.md)
+- [XML_FEED_EXPLORER_PHASE_G5_1](XML_FEED_EXPLORER_PHASE_G5_1.md)
+- [XML_FEED_EXPLORER_PHASE_G6_1](XML_FEED_EXPLORER_PHASE_G6_1.md)
+- [XML_FEED_EXPLORER_PHASE_G6_1_HARDENING](XML_FEED_EXPLORER_PHASE_G6_1_HARDENING.md)
+- [XML_FEED_EXPLORER_PHASE_G6_2](XML_FEED_EXPLORER_PHASE_G6_2.md)
+- [XML_FEED_EXPLORER_PHASE_H1](XML_FEED_EXPLORER_PHASE_H1.md)
+- [XML_FEED_EXPLORER_PHASE_H2](XML_FEED_EXPLORER_PHASE_H2.md)
+- [XML_FEED_EXPLORER_PHASE_H2_1](XML_FEED_EXPLORER_PHASE_H2_1.md)
+- [XML_FEED_EXPLORER_PHASE_H3](XML_FEED_EXPLORER_PHASE_H3.md)
+- [XML_FEED_EXPLORER_PLAN](XML_FEED_EXPLORER_PLAN.md)
+- [XML_FEED_EXPLORER_WORKFLOW_REFINEMENT](XML_FEED_EXPLORER_WORKFLOW_REFINEMENT.md)
+- [XML_FEED_INCREMENTAL_INDEXING](XML_FEED_INCREMENTAL_INDEXING.md)
+- [XML_FEED_INDEXING](XML_FEED_INDEXING.md)
+- [XML_FEED_MAPPING](XML_FEED_MAPPING.md)
+- [XML_FEED_STORAGE](XML_FEED_STORAGE.md)
+- [XML_FEED_UPDATES](XML_FEED_UPDATES.md)
+
+### Sdílené knihovny obrazového a XML zpracování
+
+- [IMAGE_ENGINE_PHASE_A](IMAGE_ENGINE_PHASE_A.md)
+- [IMAGE_ENGINE_PHASE_B](IMAGE_ENGINE_PHASE_B.md)
+- [IMAGE_ENGINE_PHASE_C](IMAGE_ENGINE_PHASE_C.md)
+- [IMAGE_ENGINE_PHASE_C4](IMAGE_ENGINE_PHASE_C4.md)
+- [IMAGE_PROCESSING_ARCHITECTURE](IMAGE_PROCESSING_ARCHITECTURE.md)
+- [IMAGE_PROCESSING_DISTRIBUTION](IMAGE_PROCESSING_DISTRIBUTION.md)
+- [XML_PROCESSING_ARCHITECTURE](XML_PROCESSING_ARCHITECTURE.md)
+
+### Harvester – schválená architektura HV-00 a HV-01
+
+- [HARVESTER_ARCHITECTURE](HARVESTER_ARCHITECTURE.md)
+- [HARVESTER_DATA_MODEL](HARVESTER_DATA_MODEL.md)
+- [HARVESTER_DECISIONS](HARVESTER_DECISIONS.md)
+- [HARVESTER_HV01](HARVESTER_HV01.md)
+- [HARVESTER_IMAGE_AND_PERFORMANCE](HARVESTER_IMAGE_AND_PERFORMANCE.md)
+- [HARVESTER_INPUT_AND_EPREL](HARVESTER_INPUT_AND_EPREL.md)
+- [HARVESTER_NAMING_AND_PUBLICATION](HARVESTER_NAMING_AND_PUBLICATION.md)
+- [HARVESTER_PARITY](HARVESTER_PARITY.md)
+- [HARVESTER_PERSISTENCE](HARVESTER_PERSISTENCE.md)
+- [HARVESTER_REUSE_AUDIT](HARVESTER_REUSE_AUDIT.md)
+- [HARVESTER_ROADMAP](HARVESTER_ROADMAP.md)
+- [HARVESTER_SOURCE_ARCHITECTURE](HARVESTER_SOURCE_ARCHITECTURE.md)
+- [HARVESTER_TRANSPORT_AND_SECURITY](HARVESTER_TRANSPORT_AND_SECURITY.md)
+
+### Připravované projekty
+
+- [ADAPTIVE_DESKTOP_EXPERIENCE](ADAPTIVE_DESKTOP_EXPERIENCE.md)
+- [ARCHIVE_TOOL_LITE](ARCHIVE_TOOL_LITE.md)
+- [MASTERMIND_RH065](MASTERMIND_RH065.md)
+- [MASTERMIND_RH065_REVIEW](MASTERMIND_RH065_REVIEW.md)
+
+## Referenční materiály
+
+- [Harvester Migration Kit](../migration/harvester/README.md) – neměnný referenční snapshot, manifest, katalog, fixtures a validační nástroje.
+- [Vizuální podklady](screenshots/) a [evidence](evidence/) – existující verzované snímky. Nezaměňovat s lokálními výstupy `artifacts/`.
