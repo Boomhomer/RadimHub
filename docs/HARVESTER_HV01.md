@@ -901,8 +901,8 @@ Nezahajuj implementaci.
 
 ## Stav předání
 
-**Dokončeno:** HV-01A–D včetně [alokace SORT a publikačního protokolu](HARVESTER_NAMING_AND_PUBLICATION.md).
+**Dokončeno:** HV-01A–E, včetně [XLSX, schránky, fail-logu a konfliktů EPREL](HARVESTER_INPUT_AND_EPREL.md).
 
-**Ověření:** Statický průchod příkladem galerie 3 + přímý snímek v obou časových pořadích, selháním hlavního snímku, kolizí ID se suffixem jiného produktu, neúplným discovery, fan-outem a retry do nového kořene.
+**Ověření:** Statický průchod kombinací URL-only/EPREL-only, odlišných registrací, existujících cílů, chyb jednotlivých dokumentů a retry. Prohlédnut stávající XlsxInput a referenční kontrakt. Živé EPREL endpointy a skutečné Excel Copy/Paste přijdou v HV-05/HV-07.
 
-**Zbývá:** HV-01E–K. Návrhové odchylky od Pythonu jsou označeny ke schválení. Reálné filesystem a recovery scénáře patří do HV-02/HV-06. Sestavení se pro předání dokumentů nevyžaduje. Další krok je HV-01E.
+**Zbývá:** HV-01F–K. Sestavení se pro předání dokumentů nevyžaduje. Další krok je transport a rozpočet HV-01F.
