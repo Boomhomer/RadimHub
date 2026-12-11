@@ -11,6 +11,45 @@ using RadimHub.Restore;
 [SupportedOSPlatform("windows")]
 internal static class DiskPreviewTests
 {
+    internal static async Task ClaimContract(string root)
+    {
+        root = Path.GetFullPath(root);
+        var fixture = new Fixture(root, CreateResources(root, 1024));
+        string archive = Path.Combine(fixture.Published, "claim.rhbackup");
+        await fixture.Engine.ExportV2InternalAsync(archive, Guid.NewGuid());
+        var clock = new TestClock();
+        await using var preview = await fixture.PreviewAsync(archive, clock: clock);
+        var file = preview.Disk.Single().Candidates.First();
+        var claim = preview.BeginClaim(preview.ConfirmationHash, default);
+        var dispose = preview.DisposeAsync().AsTask();
+        try
+        {
+            clock.Now = clock.Now.AddHours(1);
+            await Fail(() => Task.FromResult(preview.BeginClaim(preview.ConfirmationHash, default)));
+            await Fail(() => { claim.Check(); return Task.CompletedTask; });
+            Require(!dispose.IsCompleted && File.Exists(file.OwnedPath));
+        }
+        finally { claim.Dispose(); }
+        await dispose;
+        Require(!File.Exists(file.OwnedPath));
+
+        var step = new JournalStep("Fixture.target", fixture.Live, RestoreRevision.Missing,
+            new(true, new string('A', 64)), null);
+        var legacy = new RestoreJournal(1, Guid.NewGuid(), preview.ConfirmationHash, JournalState.Prepared, [step]);
+        legacy.Write(root);
+        Require(RestoreJournal.Read(root).Steps.Single() == step);
+        var id = new LocalBackupIdentity(1, 123);
+        var current = legacy with { Version = 2, Claim = new(preview.PlanId, preview.Source, id, id, false, null),
+            Steps = [step with { Swap = new(id, false, 32, preview.ConfirmationHash, SwapPhase.Ready) }] };
+        current.Write(root);
+        var read = RestoreJournal.Read(root);
+        Require(read.Claim == current.Claim && read.Steps.Single() == current.Steps.Single());
+        foreach (var bad in new[] { current with { Version = 3 }, current with { Claim = null },
+            current with { State = JournalState.Committed }, current with { Steps = [step, step] },
+            current with { Steps = [step with { State = StepState.Applied, Swap = current.Steps[0].Swap }] } })
+            await Fail(() => { bad.Write(root); return Task.CompletedTask; });
+    }
+
     internal static async Task DiskPreview(string root)
     {
         root = Path.GetFullPath(root);

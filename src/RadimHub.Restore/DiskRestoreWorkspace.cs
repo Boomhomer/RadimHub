@@ -45,7 +45,43 @@ internal sealed class DiskRestoreWorkspace : IAsyncDisposable
     private Task? _cleanup;
     private ITimer? _expiration;
 
-    private enum WorkspaceState { Preparing, Verified, Bound, Released }
+    private enum WorkspaceState { Preparing, Verified, Bound, PreparingClaim, Claimed, Released }
+
+    // The preview owns only the input files. Recovery gets separate, flushed candidates.
+    // The synchronous coordinator holds this lease through publication of the pending journal.
+    internal Claim BeginClaim(CancellationToken token)
+    {
+        if (!_access.Wait(0, token)) throw new InvalidOperationException("Preview is in use.");
+        try
+        {
+            RequireReadable();
+            if (_state != WorkspaceState.Bound) throw new RestorePlanChangedException();
+            _state = WorkspaceState.PreparingClaim;
+            return new(this);
+        }
+        catch { _access.Release(); throw; }
+    }
+
+    internal sealed class Claim(DiskRestoreWorkspace owner) : IDisposable
+    {
+        private int _disposed;
+        internal void Check()
+        {
+            if (owner._state != WorkspaceState.PreparingClaim || Volatile.Read(ref owner._closing) != 0 ||
+                owner._clock.GetUtcNow() >= owner._expiry)
+                throw new RestorePlanChangedException();
+        }
+
+        internal void Published() => owner._state = WorkspaceState.Claimed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            // Even a rejected claim is single-use. Dispose joins any timer-initiated cleanup.
+            owner._access.Release();
+            _ = owner.DisposeAsync();
+        }
+    }
     private sealed record Staged(string Component, string LogicalId, Entry Entry, string Path, LocalBackupIdentity Identity);
 
     public Guid Operation { get; } = Guid.NewGuid();

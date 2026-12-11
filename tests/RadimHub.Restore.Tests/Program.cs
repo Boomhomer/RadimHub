@@ -66,7 +66,8 @@ internal static class Program
             ("Writers share the gate, exclusive entries wait a bounded time and a flow never waits for itself (SPB-07E.2)", SharedGate),
             .. ComponentPlanningTests.Cases,
             ("V2 disk preview, staging, capacity and no-apply", DiskPreviewTests.DiskPreview),
-            ("V2 process termination during staging and after binding", DiskPreviewTests.DiskPreviewRestart)
+            ("V2 process termination during staging and after binding", DiskPreviewTests.DiskPreviewRestart),
+            ("V2 claim exclusion and journal compatibility", DiskPreviewTests.ClaimContract)
         ];
         if (args.Length > 1)
         {

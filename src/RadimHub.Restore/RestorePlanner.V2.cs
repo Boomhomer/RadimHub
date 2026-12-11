@@ -60,9 +60,22 @@ internal sealed class V2RestorePreview(DiskRestoreWorkspace workspace, string so
         ConfirmationHash = ComputeBinding();
     }
 
-    internal void RequireConfirmation(string confirmed)
+    [SupportedOSPlatform("windows")]
+    internal DiskRestoreWorkspace.Claim BeginClaim(string confirmed, CancellationToken token)
     {
-        workspace.RequireReadable();
+        RequireConfirmation(confirmed);
+        if (!LegacyProjection.PreviewOnly || LegacyProjection.Preview.Any(p => p.Conflicts.Count != 0) ||
+            Disk.Any(d => d.Conflicts.Count != 0) || Disk.Count + LegacyProjection.Steps.Length is < 1 or > RestoreJournal.MaxTargets)
+            throw new InvalidOperationException("Cannot transact an empty, oversized or unresolved preview.");
+        return workspace.BeginClaim(token);
+    }
+
+    internal string StagingRoot => workspace.Root;
+
+    internal void RequireConfirmation(string confirmed, DiskRestoreWorkspace.Claim? claim = null)
+    {
+        if (claim is null) workspace.RequireReadable();
+        else claim.Check();
         if (ConfirmationHash.Length == 0 || ConfirmationHash != confirmed || confirmed != ComputeBinding())
             throw new RestorePlanChangedException();
     }
@@ -219,12 +232,24 @@ public sealed partial class RestorePlanner
     internal async Task RevalidateV2Async(V2RestorePreview preview, string confirmation, CancellationToken token = default)
     {
         preview.RequireConfirmation(confirmation);
-        var selected = preview.SelectedComponents.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        RequireOmissions(_targets.Values.Where(target => selected.Contains(target.ComponentId)).ToArray(),
-            preview.Omitted.Select(item => item.Id).ToHashSet(StringComparer.Ordinal), preview.LegacyProjection.Mode);
         await using var source = BackupContentReader.OpenStableFile(preview.SourcePath);
         if (LocalBackupFile.Identify(source.SafeFileHandle, preview.SourcePath) != preview.Source.Identity ||
             source.Length != preview.Source.Length || await DiskRestoreWorkspace.HashAsync(source, token).ConfigureAwait(false) != preview.Source.Sha256)
+            throw new RestorePlanChangedException();
+        RevalidateTargets(preview, token);
+        foreach (var candidate in preview.Disk.SelectMany(step => step.Candidates))
+            await candidate.ReadAsync((_, _) => Task.FromResult(true), token).ConfigureAwait(false);
+        preview.RequireConfirmation(confirmation);
+    }
+
+    internal void RevalidateTargets(V2RestorePreview preview, CancellationToken token)
+    {
+        var selected = preview.SelectedComponents.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var registered = _targets.Values.Where(target => selected.Contains(target.ComponentId)).ToArray();
+        var omitted = preview.Omitted.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+        RequireOmissions(registered, omitted, preview.LegacyProjection.Mode);
+        if (!registered.Where(t => !omitted.Contains(t.TargetId)).ToHashSet(ReferenceEqualityComparer.Instance)
+            .SetEquals(preview.LegacyProjection.Steps.Select(s => s.Target).Concat(preview.Disk.Select(s => s.Target))))
             throw new RestorePlanChangedException();
         foreach (var step in preview.LegacyProjection.Steps)
         {
@@ -239,10 +264,7 @@ public sealed partial class RestorePlanner
             if (step.Target.StorageIdentity != step.StorageIdentity || step.Target.ReadRevision() != step.Original ||
                 !step.Target.PreviewDependencies.Order(StringComparer.Ordinal).SequenceEqual(step.Dependencies))
                 throw new RestorePlanChangedException();
-            foreach (var candidate in step.Candidates)
-                await candidate.ReadAsync((_, _) => Task.FromResult(true), token).ConfigureAwait(false);
         }
-        preview.RequireConfirmation(confirmation);
     }
 
     private void RequireOmissions(IReadOnlyCollection<IRestoreTarget> targets, IReadOnlySet<string> omitted, RestoreMode mode)

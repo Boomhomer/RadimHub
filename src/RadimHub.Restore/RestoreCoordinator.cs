@@ -176,12 +176,14 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
         if (pending)
         {
             var journal = RestoreJournal.Read(gate.Pending);
+            if (journal.Version != 1) throw new InvalidDataException("V2 recovery not enabled.");
             if (marker is not null && marker != journal.OperationId)
                 throw new RestoreEvidenceMismatchException("Žurnál nepatří aktivní obnově.");
             return new(true, marker, journal);
         }
         if (marker is not Guid archived) return new(false, null, null);
         var archive = RestoreJournal.Read(ArchivePath(archived));
+        if (archive.Version != 1) throw new InvalidDataException("V2 recovery not enabled.");
         if (archive.OperationId != archived || archive.State is not (JournalState.Committed or JournalState.RolledBack))
             throw new RestoreEvidenceMismatchException("Ukazatel obnovy postrádá ověřený dokončený žurnál.");
         return new(false, marker, archive);
