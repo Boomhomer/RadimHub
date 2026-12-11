@@ -56,6 +56,65 @@ BV2-02/03/05/06/09/10/11 přebíráme z referenčního auditu podle nezměněný
 
 **Ověření 02A.** Statický diff, inventář registrací, vyhledání produkčních volání a kontrola NuGet lockfile a nuspec. Pouze dokumentace, takže bez nového běhu produkčních testů. Výsledky Calendaru uvedené v RH-077 se v této etapě nevykazují jako nově naměřené.
 
+## 02B – Návrh obálky a kontraktů k review
+
+Schválené principy jsou ZIP/ZIP64, čtení V1, nezávislé verze payloadů, pravidla B1–B8, Local First a zachování doménových a transakčních ochran. Následující jména, meze a rozhraní jsou pracovní návrh této etapy.
+
+### Identifikace a manifest
+
+Navržená přípona je `.rhbackup`. Rozpoznání v jednom otevřeném, seekovatelném souboru: běžný ZIP začínající lokální ZIP hlavičkou, s právě jedním kořenovým `manifest.json`, jehož `format` je `radimhub.backup` a `version` je podporované celé číslo. Obálka s identifikátorem a neznámou verzí dostane diagnostiku nepodporované verze. ZIP bez platného manifestu je odmítnut. JSON se předá stávající omezené a ověřující čtečce V1 podle jejího formátu. Po chybě zvolené větve se přechod do jiné větve nepovoluje. Přípona je pro dialog a evidenci.
+
+```json
+{
+  "format": "radimhub.backup",
+  "version": 2,
+  "backupId": "f927f98f-b411-4e00-8293-b45e5f048275",
+  "createdUtc": "2026-12-11T08:30:00Z",
+  "kind": "manual",
+  "scope": "custom",
+  "components": [
+    { "id": "Kalendar", "payloadVersion": 2, "payload": "data/00000001", "files": [] },
+    { "id": "Example", "payloadVersion": 1, "payload": "data/00000002", "files": [
+      { "id": "asset-17", "entry": "data/00000003" }
+    ] }
+  ],
+  "entries": [
+    { "name": "data/00000001", "size": 2, "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", "compression": "deflate" },
+    { "name": "data/00000002", "size": 2, "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", "compression": "deflate" },
+    { "name": "data/00000003", "size": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "compression": "store" }
+  ],
+  "warnings": [
+    { "componentId": "Kalendar", "code": "calendar.layout.unreadable", "targetId": "kalendar.workspace" }
+  ]
+}
+```
+
+Ilustrace mapování používá `{}` (2 bajty) a prázdný binární soubor s reálnými SHA-256. Doménový validátor Calendaru samotné `{}` nepřijme. `kind` je `manual` nebo `scheduled`; `scope` je `configuration`, `complete` nebo `custom`. `backupId` je neprázdné UUID, čas je UTC. Manifest je objekt ve striktním UTF-8 bez BOM, s odmítnutím duplicitních a neznámých vlastností, neplatných typů a přesahů rozpočtu. Neznámé kódy upozornění se zobrazí jako obecné upozornění s kódem; výpočet výsledku a lokalizace patří volajícímu, bez textu převzatého z nedůvěryhodného manifestu.
+
+- Komponenta zachovává stávající stabilní ID a porovnání `OrdinalIgnoreCase`. Položka je identifikovaná dvojicí komponenta + logické ID. Logické ID je navrženo jako ASCII token délky 1–64 se stejnou gramatikou a porovnáním jako ID komponenty. Doménová jména ani původní cesty se do fyzických názvů nepřenášejí.
+- Fyzické názvy tvoří pouze `manifest.json` a `data/NNNNNNNN` s osmi dekadickými číslicemi a nenulovým pořadovým číslem. Přesná velikost písmen a rozdělovač `/` jsou součástí formátu. ZIP používá pouze běžné soubory (bez odkazů, adresářových položek a reparse pointů). Výstupní cesty stagingu se generují nezávisle na názvech vstupu.
+- Komponenta deklaruje právě jeden JSON payload a nula či více souborů. Každá obsahová ZIP položka musí mít právě jednu deklaraci i právě jednu vazbu a každá vazba existující obsah. Doménové odkazy používají logická ID; adaptér kontroluje odkazy, kategorie, význam a konzistenci. Osiřelé a vícenásobně odkazované fyzické položky jsou chybou; bez implicitní deduplikace.
+- `size` je nezáporný `long` v rozbalených bajtech, `sha256` je 64 malých hexadecimálních znaků. `compression` deklaruje Store (0) nebo Deflate (8) a souhlasí s fyzickou metodou. Nepoužívat šifrované nebo vícedílné archivy. Manifest se ověřuje strukturálně a pomocí ZIP CRC, datové položky rovněž SHA-256 a skutečně načtenými bajty. SHA-256 zajišťuje kontrolu integrity, nikoli autentizaci manifestu.
+- Hranice čtení jsou explicitní pro fyzický soubor, centrální a lokální metadata, počet položek, velikost/hloubku manifestu a payloadu, skutečně rozbalené bajty, souběh a kapacitu stagingu. Prototyp může mít užší syntaktickou podmnožinu ZIP a vlastní testovací meze. Ochrana se uplatní ještě před vytvořením indexu ZIP v paměti.
+
+### Capture, publikace a kompatibilita
+
+Zachovat JSON adaptéry a jejich doménové DTO. Kompatibilní most exportuje JSON a verzi současného adaptéru do samostatné položky. Při čtení V1 a V2 projde uložený payload stejnou doménovou validací a případným upgradem s původním číslem verze. Komponenta s neznámou verzí či bez registrace má viditelný stav a nesmí být bez upozornění zařazena do obnovy. V1 zůstává čitelný pomocí stávajících limitů a pravidel; V2 netvoří náhradu za samostatnou výměnu JSON.
+
+Volitelný poskytovatel souborů předá logické ID, délku, kompresní třídu a vlastněný stream z konzistentního zdroje, případně z neměnného snapshotu. Záznam logického ID a svázaná metadata vzniknou z téže revize. Číst jednou průběžně přes omezený buffer, počítat SHA a délku z týchž bajtů a při změně zdroje odmítnout celý výsledek nebo omezeně zopakovat capture komponenty. Adaptér zajišťuje soudržnost jednoho snapshotu. Globální časový bod je zaručen pouze s koordinací všech zdrojů.
+
+Lokálně vytvořit jedinečný staged soubor na svazku cíle, dokončit ZIP, flushnout data, ověřit ze stabilního zdroje a publikovat bez přepsání. Pro evidence a externí přenos počítat celý kontejnerový hash streamovaně. Externí cestu potvrdit místně, kopírovat jen z ověřené lokální zálohy přes vlastní externí dočasný soubor a ověřit velikost a hash před/po publikaci podle doložených záruk svazku. Výsledek `local` a `external` má samostatné stavy; externí stav `uncertain` vyžaduje ověření skutečného cíle před opakováním. NAS a fyzické zotavení vyžadují pozdější kvalifikaci.
+
+### Obnova a CAL-R09
+
+Po importu jednoho stabilního souboru do soukromého místního stagingu validovat celý kontejner a materializovat jen zvolené kandidáty. Plán obsahuje ID operace, identitu a hash kontejneru, výběr komponent, režim, řešení konfliktů, seznam účastnících se a výslovně vynechaných cílů, doménové závislosti, původní revize a délky/hashe kandidátů. Staging je vlastněná krátkodobá zápůjčka s rozpočtem, možností zrušení a invalidací při změně plánu. Před prvním zápisem pod bránou znovu ověřit plán, zdroj, kandidáty, revize, kapacitu a ochranné kopie. Od chvíle předání důkazů žurnálu řídí jejich životnost zotavení; expirace náhledu je nesmí uvolnit. Pro vhodné kolekce kvalifikovat oba kroky řízené výměny složky dle B2 a všechny mezistavy.
+
+Volitelnost cíle deklaruje výhradně doména, nikdy manifest. Při fyzicky nepřístupném `kalendar.workspace` nabídnout uživateli nový náhled s výslovnou volbou „Obnovit jen poznámky“. Nový plán vznikne před čtením vynechaného cíle a pouze po prokázání nezávislosti poznámek na preferencích. Vynechaný cíl nemá falešnou revizi ani prázdný kandidát. Nemá zápis, kapacitní rezervaci, ochrannou kopii, žurnálový záznam cíle ani rollback. Rozhodnutí, důvod a identita vynechaného cíle jsou v potvrzení a výsledku operace. Koordinátor odmítne závislý nebo povinný vynechaný cíl a při jakékoli změně výběru vyžádá nový potvrzený plán. Čitelný poškozený obsah zachová dnešní pravidla. Nový kontrakt kvalifikovat pro Merge/Replace, zámek, oprávnění, přesun a chybu po zápisu poznámek.
+
+**Ověření 02B.** Křížová kontrola manifestu a kontraktů s B1–B8, inventorářem 02A a požadavky CAL-R07/R09. Testy schématu a byte-level interoperability patří do 02C–E.
+
+**K review.** Přípona a identifikátor; zmrazení schématu včetně kompresní metody, kódů upozornění a pravidel rozšíření; produktové rozpočty; garance stabilního zdroje a vlastnictví stagingu; cíle podporující opt-out a jejich doménové závislosti; ověření externí publikace. Prototyp má ověřit návrh, rozhodnutí se uzavřou s uživatelem.
+
 ## Stav předání
 
-02A dokončen. 02B–02H čekají. Další krok je dopsat návrh smlouvy manifestu a plánování obnovy. Pro audit stačí Git, místní sestavení a artefakty nejsou potřeba. Commit tohoto bloku lze dohledat příkazem `git log --oneline -- docs/BACKUP_FORMAT_V2_02.md`.
+02A dokončen (`ced6ee7`), 02B připraven k review. 02C–02H čekají. Další krok je izolovaný ZIP prototyp. Pro audit a návrh stačí Git, místní sestavení a artefakty nejsou potřeba. Commity lze dohledat příkazem `git log --oneline -- docs/BACKUP_FORMAT_V2_02.md`.
