@@ -1,0 +1,293 @@
+using System.ComponentModel;
+using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Text.Json;
+using RadimHub.Backup.V2;
+
+namespace RadimHub.Backup;
+
+internal enum V2PublicationState { NotRequested, NotPerformed, Verified, Conflict, Failed, Cancelled, Uncertain }
+internal enum V2PublicationPoint { Created, BeforeFlush, Flushed, BeforeVerify, Verified, BeforeIntent, Intent,
+    BeforeRename, Renamed, BeforeConfirmation, Confirmed }
+internal sealed record V2Receipt(int Version, Guid Operation, Guid BackupId, string FileName,
+    LocalBackupIdentity Identity, long Length, string Sha256, bool Completed);
+internal sealed record V2PublicationResult(Guid Operation, V2PublicationState State, V2Receipt? Receipt = null,
+    VerifiedBackup? Archive = null);
+internal sealed record V2BackupResult(V2PublicationResult Local, V2PublicationResult External);
+
+internal static partial class BackupFiles
+{
+    private const int ReceiptByteLimit = 4096;
+
+    [SupportedOSPlatform("windows")]
+    internal static async Task<V2PublicationResult> PublishV2Async(string targetPath, Guid operation, BackupRegistry registry,
+        Func<Stream, CancellationToken, Task> write, CancellationToken token, Action<V2PublicationPoint>? fault = null,
+        string? expectedArchiveHash = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(operation, Guid.Empty);
+        string target = Path.GetFullPath(targetPath);
+        string name = Path.GetFileName(target);
+        RequireArtifactName(name);
+        string directory = Path.GetDirectoryName(target)!;
+        V2Receipt? prepared = null;
+        bool preserveEvidence = false;
+        bool renameAttempted = false;
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            using var lease = new PrivateBackupDirectory(directory);
+            string staging = IntentPath(lease.Path, operation, "archive");
+            if (Exists(IntentPath(lease.Path, operation, "intent")))
+            {
+                preserveEvidence = true;
+                return await ReconcileCoreAsync(lease.Path, operation, registry, token, name).ConfigureAwait(false);
+            }
+            if (Exists(IntentPath(lease.Path, operation, "complete")) || Exists(staging))
+                return new(operation, V2PublicationState.Uncertain);
+            long capacity = new DriveInfo(Path.GetPathRoot(staging)!).AvailableFreeSpace - 2 * Budgets.GiB;
+            if (capacity <= 0)
+                return new(operation, V2PublicationState.Failed);
+
+            await using var file = LocalBackupFile.CreateOwned(staging);
+            var identity = LocalBackupFile.Identify(file.SafeFileHandle, staging);
+            try
+            {
+                fault?.Invoke(V2PublicationPoint.Created);
+                using (var bounded = new BoundedArchive(file, Math.Min(capacity, Budgets.Internal.ArchiveBytes)))
+                    await write(bounded, token).ConfigureAwait(false);
+                fault?.Invoke(V2PublicationPoint.BeforeFlush);
+                file.Flush(flushToDisk: true);
+                fault?.Invoke(V2PublicationPoint.Flushed);
+                fault?.Invoke(V2PublicationPoint.BeforeVerify);
+                file.Position = 0;
+                var verified = await new V2Reader(registry).VerifyAsync(file, null, token).ConfigureAwait(false);
+                string sha = await ArchiveHashAsync(file, token).ConfigureAwait(false);
+                if (expectedArchiveHash is not null && expectedArchiveHash != sha)
+                    throw new BackupReadException(BackupReadIssue.Integrity, "External copy differs from the verified local archive.");
+                fault?.Invoke(V2PublicationPoint.Verified);
+                prepared = new(1, operation, verified.BackupId, name, identity, file.Length, sha, false);
+                token.ThrowIfCancellationRequested();
+                fault?.Invoke(V2PublicationPoint.BeforeIntent);
+                preserveEvidence = true;
+                Record(lease.Path, prepared);
+                fault?.Invoke(V2PublicationPoint.Intent);
+
+                fault?.Invoke(V2PublicationPoint.BeforeRename);
+                token.ThrowIfCancellationRequested();
+                if (LocalBackupFile.Identify(file.SafeFileHandle, staging) != identity)
+                    throw new IOException("Staged archive identity changed.");
+                renameAttempted = true;
+                LocalBackupFile.RenameNew(file.SafeFileHandle, target);
+                fault?.Invoke(V2PublicationPoint.Renamed);
+                await ValidateReceiptArtifactAsync(file, target, prepared, token).ConfigureAwait(false);
+                fault?.Invoke(V2PublicationPoint.BeforeConfirmation);
+                var complete = prepared with { Completed = true };
+                Record(lease.Path, complete);
+                fault?.Invoke(V2PublicationPoint.Confirmed);
+                return new(operation, V2PublicationState.Verified, complete, verified);
+            }
+            finally
+            {
+                if (!preserveEvidence)
+                {
+                    try { LocalBackupFile.DeleteOwned(file.SafeFileHandle, staging, identity); }
+                    catch (Exception error) when (IsFileError(error)) { }
+                }
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return new(operation, renameAttempted ? V2PublicationState.Uncertain : V2PublicationState.Cancelled, prepared);
+        }
+        catch (IOException error) when (renameAttempted && error.InnerException is Win32Exception { NativeErrorCode: 80 or 183 })
+        {
+            return new(operation, V2PublicationState.Conflict, prepared);
+        }
+        catch (Exception error) when (IsFileError(error) || error is InvalidDataException)
+        {
+            return new(operation, preserveEvidence ? V2PublicationState.Uncertain : V2PublicationState.Failed, prepared);
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    internal static async Task<V2PublicationResult> ReconcileV2Async(string directory, Guid operation, BackupRegistry registry,
+        CancellationToken token)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(operation, Guid.Empty);
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            using var lease = new PrivateBackupDirectory(directory);
+            return await ReconcileCoreAsync(lease.Path, operation, registry, token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return new(operation, V2PublicationState.Cancelled);
+        }
+        catch (Exception error) when (IsFileError(error) || error is InvalidDataException or JsonException)
+        {
+            return new(operation, V2PublicationState.Uncertain);
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    internal static async Task<V2PublicationResult> CopyV2Async(string sourceDirectory, V2Receipt local, string externalPath,
+        Guid externalOperation, BackupRegistry registry, CancellationToken token, Action<V2PublicationPoint>? fault = null,
+        Action<long>? progress = null)
+    {
+        try
+        {
+            if (!local.Completed || !ValidReceipt(local, local.Operation, true))
+                return new(externalOperation, V2PublicationState.Failed);
+            using var lease = new PrivateBackupDirectory(sourceDirectory);
+            if (ReadReceipt(lease.Path, local.Operation, true) != local ||
+                ReadReceipt(lease.Path, local.Operation, false) != local with { Completed = false })
+                return new(externalOperation, V2PublicationState.Failed);
+            string sourcePath = Path.Combine(lease.Path, local.FileName);
+            await using var source = OpenArtifact(sourcePath);
+            await ValidateReceiptArtifactAsync(source, sourcePath, local, token).ConfigureAwait(false);
+            source.Position = 0;
+            return await PublishV2Async(externalPath, externalOperation, registry,
+                (destination, ct) => CopyV2ContentAsync(source, destination, progress, ct),
+                token, fault, local.Sha256).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return new(externalOperation, V2PublicationState.Cancelled);
+        }
+        catch (Exception error) when (IsFileError(error) || error is InvalidDataException or JsonException)
+        {
+            return new(externalOperation, V2PublicationState.Failed);
+        }
+    }
+
+    private static async Task CopyV2ContentAsync(Stream source, Stream destination, Action<long>? progress, CancellationToken token)
+    {
+        byte[] buffer = new byte[V2Reader.BufferSize];
+        int read;
+        while ((read = await source.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
+        {
+            await destination.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
+            progress?.Invoke(read);
+        }
+    }
+
+    private static async Task<V2PublicationResult> ReconcileCoreAsync(string directory, Guid operation, BackupRegistry registry,
+        CancellationToken token, string? expectedName = null)
+    {
+        var prepared = ReadReceipt(directory, operation, false);
+        if (expectedName is not null && !string.Equals(expectedName, prepared.FileName, StringComparison.Ordinal))
+            return new(operation, V2PublicationState.Conflict);
+        string path = Path.Combine(directory, prepared.FileName);
+        try
+        {
+            var completed = prepared with { Completed = true };
+            string completion = IntentPath(directory, operation, "complete");
+            bool alreadyComplete = Exists(completion);
+            if (alreadyComplete && ReadReceipt(directory, operation, true) != completed)
+                return new(operation, V2PublicationState.Uncertain, prepared);
+            // Reconciliation is observational: it never publishes an unacknowledged staging archive.
+            await using var file = OpenArtifact(path);
+            await ValidateReceiptArtifactAsync(file, path, prepared, token).ConfigureAwait(false);
+            var archive = await new V2Reader(registry).VerifyAsync(file, null, token).ConfigureAwait(false);
+            if (archive.BackupId != prepared.BackupId)
+                return new(operation, V2PublicationState.Uncertain, prepared);
+            if (!alreadyComplete)
+                Record(directory, completed);
+            return new(operation, V2PublicationState.Verified, completed, archive);
+        }
+        catch (Exception error) when (IsFileError(error) || error is InvalidDataException or JsonException)
+        {
+            return new(operation, V2PublicationState.Uncertain, prepared);
+        }
+    }
+
+    private static void Record(string directory, V2Receipt receipt)
+    {
+        string phase = receipt.Completed ? "complete" : "intent";
+        string destination = IntentPath(directory, receipt.Operation, phase);
+        string staging = IntentPath(directory, Guid.NewGuid(), "receipt");
+        using var file = LocalBackupFile.CreateOwned(staging);
+        LocalBackupIdentity id = LocalBackupFile.Identify(file.SafeFileHandle, staging);
+        try
+        {
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(receipt, Manifest.Json);
+            if (bytes.Length > ReceiptByteLimit)
+                throw new IOException("V2 receipt exceeds its byte budget.");
+            file.Write(bytes);
+            file.Flush(flushToDisk: true);
+            LocalBackupFile.RenameNew(file.SafeFileHandle, destination);
+            if (LocalBackupFile.Identify(file.SafeFileHandle, destination) != id)
+                throw new IOException("Receipt identity changed.");
+        }
+        catch
+        {
+            try { LocalBackupFile.DeleteOwned(file.SafeFileHandle, staging, id); }
+            catch (Exception error) when (IsFileError(error)) { }
+            throw;
+        }
+    }
+
+    private static V2Receipt ReadReceipt(string directory, Guid operation, bool complete)
+    {
+        string path = IntentPath(directory, operation, complete ? "complete" : "intent");
+        using var file = OpenArtifact(path);
+        _ = LocalBackupFile.Identify(file.SafeFileHandle, path);
+        if (file.Length is < 1 or > ReceiptByteLimit)
+            throw new InvalidDataException("Invalid V2 receipt length.");
+        byte[] bytes = new byte[(int)file.Length];
+        file.ReadExactly(bytes);
+        V2Receipt? receipt;
+        try { receipt = JsonSerializer.Deserialize<V2Receipt>(bytes, Manifest.Json); }
+        catch (JsonException)
+        {
+            throw new InvalidDataException("Invalid V2 publication receipt.");
+        }
+        if (!ValidReceipt(receipt, operation, complete))
+            throw new InvalidDataException("Invalid V2 publication receipt.");
+        return receipt!;
+    }
+
+    private static bool ValidReceipt(V2Receipt? receipt, Guid operation, bool complete) =>
+        receipt is { Version: 1, BackupId: var backup } && backup != Guid.Empty && operation != Guid.Empty
+        && receipt.Operation == operation && receipt.Completed == complete && receipt.Identity.FileIndex != 0
+        && receipt.Length is > 0 && receipt.Length <= Budgets.Internal.ArchiveBytes
+        && receipt.Sha256 is { Length: 64 } && receipt.Sha256.All(char.IsAsciiHexDigitLower) && IsArtifactName(receipt.FileName);
+
+    private static Task<string> ArchiveHashAsync(FileStream file, CancellationToken token)
+    {
+        file.Position = 0;
+        return HashAsync(file, token);
+
+        static async Task<string> HashAsync(FileStream source, CancellationToken cancellationToken) =>
+            Convert.ToHexStringLower(await SHA256.HashDataAsync(source, cancellationToken).ConfigureAwait(false));
+    }
+
+    private static async Task ValidateReceiptArtifactAsync(FileStream file, string path, V2Receipt receipt, CancellationToken token)
+    {
+        if (LocalBackupFile.Identify(file.SafeFileHandle, path) != receipt.Identity || file.Length != receipt.Length ||
+            await ArchiveHashAsync(file, token).ConfigureAwait(false) != receipt.Sha256)
+            throw new InvalidDataException("V2 artifact differs from its verified receipt.");
+    }
+
+    private static FileStream OpenArtifact(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous);
+
+    private static bool Exists(string path)
+    {
+        try { _ = File.GetAttributes(path); return true; }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return false; }
+    }
+
+    private static string IntentPath(string directory, Guid operation, string role) =>
+        Path.Combine(directory, $".radimhub-v2-{operation:N}.{role}");
+
+    private static void RequireArtifactName(string name)
+    {
+        if (!IsArtifactName(name))
+            throw new ArgumentException("Expected a simple .rhbackup filename.", nameof(name));
+    }
+
+    private static bool IsArtifactName(string? name) => name is { Length: > 9 and <= 128 }
+        && char.IsAsciiLetterOrDigit(name[0]) && name.EndsWith(".rhbackup", StringComparison.OrdinalIgnoreCase)
+        && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_');
+}

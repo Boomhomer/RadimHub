@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
@@ -12,7 +13,10 @@ internal readonly record struct LocalBackupIdentity(uint Volume, ulong FileIndex
 internal static class LocalBackupFile
 {
     private const uint ReadAndDelete = 0x80010000; // GENERIC_READ | DELETE
+    private const uint ReadWriteAndDelete = 0xc0010000; // GENERIC_READ | GENERIC_WRITE | DELETE
     private const uint OpenReparsePoint = 0x00200000;
+    private const uint BackupSemantics = 0x02000000;
+    private const int FileRenameInfo = 3;
     private const int FileDispositionInfo = 4;
 
     // Keep write and delete sharing disabled through verification and disposition.
@@ -28,10 +32,11 @@ internal static class LocalBackupFile
         return true;
     }
 
-    internal static LocalBackupIdentity Identify(SafeFileHandle handle, string expectedPath)
+    internal static LocalBackupIdentity Identify(SafeFileHandle handle, string expectedPath, bool directory = false)
     {
         if (!GetFileInformationByHandle(handle, out var info)) throw LastError();
-        if (info.LinkCount != 1 || (info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
+        if ((info.Attributes & FileAttributes.ReparsePoint) != 0 ||
+            ((info.Attributes & FileAttributes.Directory) != 0) != directory || (!directory && info.LinkCount != 1))
             throw new IOException("Místní kopie musí být samostatný soubor.");
         var buffer = new StringBuilder(expectedPath.Length + 16);
         uint length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Capacity, 0);
@@ -41,6 +46,57 @@ internal static class LocalBackupFile
         ulong fileIndex = ((ulong)info.IndexHigh << 32) | info.IndexLow;
         if (fileIndex == 0) throw new IOException("Svazek neposkytl identitu souboru.");
         return new(info.Volume, fileIndex);
+    }
+
+    internal static SafeFileHandle HoldDirectory(string path)
+    {
+        var handle = CreateFileW(path, 0x80, FileShare.ReadWrite, 0, FileMode.Open, OpenReparsePoint | BackupSemantics, 0);
+        try
+        {
+            if (handle.IsInvalid) throw LastError();
+            _ = Identify(handle, path, directory: true);
+            return handle;
+        }
+        catch { handle.Dispose(); throw; }
+    }
+
+    internal static FileStream CreateOwned(string path)
+    {
+        var handle = CreateFileW(path, ReadWriteAndDelete, FileShare.Read, 0, FileMode.CreateNew, OpenReparsePoint, 0);
+        if (!handle.IsInvalid)
+        {
+            try { return new FileStream(handle, FileAccess.ReadWrite, 1); }
+            catch { handle.Dispose(); throw; }
+        }
+        var error = LastError();
+        handle.Dispose();
+        throw error;
+    }
+
+    internal static void RenameNew(SafeFileHandle handle, string destination)
+    {
+        byte[] name = Encoding.Unicode.GetBytes(destination);
+        int lengthOffset = IntPtr.Size * 2;
+        byte[] rename = new byte[lengthOffset + sizeof(int) + name.Length + 2];
+        // The zeroed flags disable replacement; an absolute filename needs no RootDirectory handle.
+        BinaryPrimitives.WriteInt32LittleEndian(rename.AsSpan(lengthOffset), name.Length);
+        name.CopyTo(rename, lengthOffset + sizeof(int));
+        if (!SetFileInformationByHandle(handle, FileRenameInfo, rename, (uint)rename.Length))
+            throw LastError();
+    }
+
+    internal static void DeleteOwned(SafeFileHandle handle, string expectedPath, LocalBackupIdentity identity)
+    {
+        if (Identify(handle, expectedPath) != identity)
+            throw new IOException("Identita pracovního souboru se změnila.");
+        if (!SetFileInformationByHandle(handle, FileDispositionInfo, [1], 1)) throw LastError();
+    }
+
+    internal static void DeleteOwned(string path, LocalBackupIdentity identity)
+    {
+        using var handle = CreateFileW(path, ReadAndDelete, FileShare.Read, 0, FileMode.Open, OpenReparsePoint, 0);
+        if (handle.IsInvalid) throw LastError();
+        DeleteOwned(handle, path, identity);
     }
 
     private static IOException LastError() => new("Nepodařilo se ověřit nebo upravit místní kopii.", new Win32Exception(Marshal.GetLastWin32Error()));

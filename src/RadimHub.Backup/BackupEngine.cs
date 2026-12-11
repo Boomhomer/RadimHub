@@ -24,6 +24,25 @@ public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProv
     internal Task<V2.VerifiedBackup> ReadInternalAsync(string path, string? selectPayload = null, CancellationToken token = default) =>
         new BackupContentReader(registry).ReadAsync(path, selectPayload, token);
 
+    internal async Task<V2BackupResult> ExportV2InternalAsync(string path, Guid operation, IReadOnlyCollection<string>? selection = null,
+        string? externalPath = null, Guid? externalOperation = null, CancellationToken token = default,
+        Action<V2PublicationPoint>? fault = null)
+    {
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("Internal backup publication requires Windows.");
+        V2PublicationResult local;
+        using (EnterLocalBackup())
+            local = await BackupFiles.PublishV2Async(path, operation, registry,
+                (output, ct) => WriteV2CandidateAsync(output, selection, ct), token, fault).ConfigureAwait(false);
+        Guid mirrorId = externalOperation ?? Guid.NewGuid();
+        var external = new V2PublicationResult(mirrorId,
+            externalPath is null ? V2PublicationState.NotRequested : V2PublicationState.NotPerformed);
+        if (externalPath is not null && local is { State: V2PublicationState.Verified, Receipt: { } seal })
+            external = await BackupFiles.CopyV2Async(Path.GetDirectoryName(Path.GetFullPath(path))!, seal, externalPath,
+                mirrorId, registry, token).ConfigureAwait(false);
+        return new(local, external);
+    }
+
     // The destination is exclusively owned by the internal caller. This produces a candidate, not an artifact.
     internal Task<V2.Manifest> WriteV2CandidateAsync(Stream output, IReadOnlyCollection<string>? selection,
         CancellationToken token, Action<long>? progress = null, Action? beforeArchiveCompletion = null)

@@ -16,6 +16,8 @@ internal static class Program
     private static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (args is [var publicationRoot, "--v2-publication-child", var operation, var mode, var point])
+            return await V2PublicationTests.ChildAsync(publicationRoot, operation, mode, point);
         if (args is [var benchmarkWork, "--v2-benchmark", "large" or "entries"] && Directory.Exists(benchmarkWork))
         {
             await V2Qualification.RunAsync(benchmarkWork, args[2] == "large");
@@ -49,7 +51,8 @@ internal static class Program
             ("External publication failures preserve verified local backups", ExternalPublication),
             ("Internal V1/V2 routing and stable source ownership", V2ReaderTests.Routing),
             ("Production V2 structure, integrity, budgets and mutation fixtures", V2ReaderTests.Structure),
-            ("Internal V2 writer emits the qualified profile and honors cancel", V2ReaderTests.Writer)
+            ("Internal V2 writer emits the qualified profile and honors cancel", V2ReaderTests.Writer),
+            ("Production V2 publication, receipts, restart and external-copy isolation", V2PublicationTests.RunAsync)
         ];
         int failures = 0;
         foreach (var test in tests)

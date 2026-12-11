@@ -39,13 +39,13 @@ internal static class V2Qualification
             items = Enumerable.Range(1, 9998).Select(i => Make($"file-{i}", 64)).ToArray();
 
         string path = Path.Combine(directory, "test-zip-" + Guid.NewGuid().ToString("N") + ".rhbackup");
-        bool owned = false;
+        LocalBackupIdentity? owned = null;
         try
         {
             await using var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1,
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
-            owned = true;
             LocalBackupIdentity identity = LocalBackupFile.Identify(file.SafeFileHandle, path);
+            owned = identity;
             long bytes = items.Sum(item => item.Source.Length) + 2;
             using var process = Process.GetCurrentProcess();
             GC.Collect();
@@ -125,8 +125,8 @@ internal static class V2Qualification
         }
         finally
         {
-            if (owned)
-                File.Delete(path);
+            if (owned is { } identity)
+                LocalBackupFile.DeleteOwned(path, identity);
         }
 
         V2FileSource Make(string id, long size) => new(id, new(size, () => new RepeatingStream(source, size), false));

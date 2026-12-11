@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 
 namespace RadimHub.Backup;
 
-internal static class BackupFiles
+internal static partial class BackupFiles
 {
     internal static byte[] Read(string path)
     {
