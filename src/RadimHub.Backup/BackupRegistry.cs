@@ -45,6 +45,14 @@ public sealed class BackupAdapter
     internal Action<int, JsonElement> Validate { get; }
     private Func<CancellationToken, ValueTask<(JsonElement Payload, IReadOnlyList<BackupCaptureWarning> Warnings)>>?
         CaptureWithWarnings { get; }
+    internal Func<CancellationToken, ValueTask<BinaryBackupSnapshot>>? CaptureFiles { get; private init; }
+
+    // The existing registration and V1 capture stay usable with the same component ID and domain validator.
+    internal BackupAdapter WithFiles(Func<CancellationToken, ValueTask<BinaryBackupSnapshot>> capture) =>
+        new(Id, PayloadVersion, MinimumPayloadVersion, Capture, Validate, CaptureWithWarnings)
+        {
+            CaptureFiles = capture ?? throw new ArgumentNullException(nameof(capture))
+        };
 
     internal async ValueTask<(JsonElement Payload, IReadOnlyList<BackupCaptureWarning> Warnings)> CaptureForV2Async(
         CancellationToken token) => CaptureWithWarnings is { } capture

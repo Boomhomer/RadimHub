@@ -52,7 +52,8 @@ internal static class Program
             ("Internal V1/V2 routing and stable source ownership", V2ReaderTests.Routing),
             ("Production V2 structure, integrity, budgets and mutation fixtures", V2ReaderTests.Structure),
             ("Internal V2 writer emits the qualified profile and honors cancel", V2ReaderTests.Writer),
-            ("Production V2 publication, receipts, restart and external-copy isolation", V2PublicationTests.RunAsync)
+            ("Production V2 publication, receipts, restart and external-copy isolation", V2PublicationTests.RunAsync),
+            ("V2 component snapshots bind whole file identity, bytes and revision", BinaryCaptureTests.RunAsync)
         ];
         int failures = 0;
         foreach (var test in tests)

@@ -6,10 +6,10 @@ using static RadimHub.Backup.V2.V2ReadRules;
 
 namespace RadimHub.Backup.V2;
 
-internal sealed record V2Source(long Length, Func<Stream> Open, bool Deflate);
+internal sealed record V2Source(long Length, Func<Stream> Open, bool Deflate, string? ExpectedSha256 = null);
 internal sealed record V2FileSource(string Id, V2Source Source);
 internal sealed record V2Capture(string Id, int Version, V2Source Payload, IReadOnlyList<V2FileSource> Files,
-    IReadOnlyList<BackupCaptureWarning> Warnings);
+    IReadOnlyList<BackupCaptureWarning> Warnings, BinaryBackupSnapshot? Snapshot = null);
 
 internal static class V2Writer
 {
@@ -33,16 +33,24 @@ internal static class V2Writer
             token.ThrowIfCancellationRequested();
             Require(components.Count < BackupLimits.ComponentCount, "Component count budget.", BackupReadIssue.Limit);
             var capture = await source(token).ConfigureAwait(false);
+            using var snapshot = capture.Snapshot;
             Require(BackupAdapter.IsComponentId(capture.Id) && ids.Add(capture.Id) && capture.Version > 0, "Invalid captured component.");
-            Require(capture.Payload.Length <= limits.PayloadBytes, "Payload byte budget.", BackupReadIssue.Limit);
-            string payload = await WriteItemAsync(capture.Payload).ConfigureAwait(false);
-            var binaries = new List<FileReference>();
+            Require(capture.Payload.Length >= 0 && capture.Payload.Length <= limits.PayloadBytes,
+                "Payload byte budget.", BackupReadIssue.Limit);
+            Require(capture.Files.Count < limits.DataEntries - entries.Count, "Entry count budget.", BackupReadIssue.Limit);
+            long unused = remaining - capture.Payload.Length;
             var fileIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var file in capture.Files)
             {
                 Require(BackupAdapter.IsComponentId(file.Id) && fileIds.Add(file.Id), "Invalid binary identity.");
-                binaries.Add(new(file.Id, await WriteItemAsync(file.Source).ConfigureAwait(false)));
+                Require(file.Source.Length >= 0 && file.Source.Length <= unused, "Expanded byte budget.", BackupReadIssue.Limit);
+                unused -= file.Source.Length;
             }
+            string payload = await WriteItemAsync(capture.Payload).ConfigureAwait(false);
+            var binaries = new List<FileReference>();
+            foreach (var file in capture.Files)
+                binaries.Add(new(file.Id, await WriteItemAsync(file.Source).ConfigureAwait(false)));
+            snapshot?.RequireCurrent();
             components.Add(new(capture.Id, capture.Version, payload, binaries.ToArray()));
             foreach (var warning in capture.Warnings)
             {
@@ -95,7 +103,10 @@ internal static class V2Writer
             }
             Require(count == item.Length, "Source ended before its declared length.", BackupReadIssue.Integrity);
             remaining -= count;
-            entries.Add(new(name, count, Convert.ToHexStringLower(sha.GetHashAndReset()), deflate ? "deflate" : "store"));
+            string digest = Convert.ToHexStringLower(sha.GetHashAndReset());
+            Require(item.ExpectedSha256 is null || item.ExpectedSha256 == digest, "The published binary digest changed.",
+                BackupReadIssue.Integrity);
+            entries.Add(new(name, count, digest, deflate ? "deflate" : "store"));
             return name;
         }
     }

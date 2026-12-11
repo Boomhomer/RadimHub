@@ -57,6 +57,16 @@ public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProv
     {
         try
         {
+            if (adapter.CaptureFiles is { } capture)
+            {
+                var snapshot = await capture(token).ConfigureAwait(false);
+                try
+                {
+                    return new(adapter.Id, adapter.PayloadVersion, V2.V2Writer.Json(snapshot.Payload),
+                        snapshot.Files, snapshot.Warnings, snapshot);
+                }
+                catch { snapshot.Dispose(); throw; }
+            }
             var (payload, warnings) = await adapter.CaptureForV2Async(token).ConfigureAwait(false);
             return new(adapter.Id, adapter.PayloadVersion, V2.V2Writer.Json(payload), [], warnings);
         }

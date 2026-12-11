@@ -192,7 +192,7 @@ internal static class V2PublicationTests
     }
 
     [SupportedOSPlatform("windows")]
-    private static void CreatePrivate(string path)
+    internal static void CreatePrivate(string path)
     {
         using var id = WindowsIdentity.GetCurrent();
         var acl = new DirectorySecurity();
