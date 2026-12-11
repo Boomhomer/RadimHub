@@ -1,7 +1,7 @@
 # RadimNexus (RadimHub) – roadmapa 3.0
 
-Revize 9. 12. 2026 (IC-RELEASE): modernizace Prismu IC-A až IC-F uzavřena, vydána a sloučena do `main` (Prism 0.7.0 a dotčené knihovny, viz Aktuální základ); stav požadavků Prismu převzat z pracovní větve, nově evidovaný technický dluh PF-01 a ověření selhání RN-03.1 a záhlaví Pathfinderu na `main`. Předchozí revize 8. 12. 2026: konsolidace produktového backlogu, aktuálního pořadí realizace a stavu Prismu na pracovní větvi; zapracování Mastermindu a Calendaru RH-077. Referenční produkční základ je od 9. 12. 2026 vydání Prismu v `main` nad RH-066 ze 7. 12. 2026. Dokumentační verze 3.0 nemění verze aplikace.
-Tento dokument eviduje produktový backlog a pořadí plánovaných etap. Implementace, vydání a merge vyžadují vlastní schválení. RH-ID jsou stabilní a dokončené či překrývající se požadavky zůstávají v evidenci. Přidělená ID končí RH-078; RH-070 a RH-073 až RH-076 jsou přidělena kandidátům auditu Prismu (K-03 až K-07) a od 9. 12. 2026 jsou v `main` realizována pro Prism. Další volné ID je RH-079. Revize 10. 12. 2026: přidán Harvester RH-078 (schválený plán, implementace nezahájena).
+Revize 11. 12. 2026 (CAL-RELEASE): RH-077 schválen k vydání s výjimkou fyzického DPI 125/150/200 % a hlasového výstupu čtečky; finální GO závisí na ověření sestavení. Calendar 0.5.0, Controls 0.4.0, Shell 0.6.1. Harvester RH-078: HV-00 a HV-01 dokončeny, implementace dosud nezahájena. Předchozí revize 9. 12. 2026 (IC-RELEASE): modernizace Prismu IC-A až IC-F dokončena a vydána jako 0.7.0. Dokumentační verze 3.0 nemění verze aplikace.
+Tento dokument eviduje produktový backlog a pořadí plánovaných etap. RH-ID jsou stabilní. Přidělená ID končí RH-078; další volné ID je RH-079.
 
 ## Aktuální základ v `main`
 
@@ -21,7 +21,9 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 
 ## Aktivní vývoj
 
-Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (podmíněné GO) kvalifikovaná na druhém počítači a 9. 12. 2026 sloučená do `main` jako Prism 0.7.0 ([vydání a kvalifikace](PRISM_IC_RELEASE.md), [IC-F](PRISM_IC_F.md)). Pracovní větev `feature/prism-modernization` zůstává zachována. Žádná další kapitola není zahájena; podle aktuálního pořadí následuje ADX (RH-072), jehož zahájení vyžaduje samostatné schválení.
+Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (podmíněné GO) kvalifikovaná na druhém počítači a 9. 12. 2026 sloučená do `main` jako Prism 0.7.0 ([vydání a kvalifikace](PRISM_IC_RELEASE.md), [IC-F](PRISM_IC_F.md)). Pracovní větev `feature/prism-modernization` zůstává zachována.
+
+**Calendar RH-077:** zahájení schválil uživatel 9. 12. 2026. Na větvi `feature/calendar-split-workspace` je hotový audit CAL-S0 (přijatý s připomínkami CAL-R01 až CAL-R06) a datová vrstva CAL-S1: časované události a podrobnosti ve schématu 2, ochranná kopie převodu, payload zálohy 2 a preference rozložení ([dokument etapy](CALENDAR_RH077.md)). CAL-S1 a CAL-S2 (rozdělená plocha Týden/Den, panel dne s hodinovou osou, úzký režim, sdílený `RatioSplitContainer`) byly přijaty. CAL-S3 (jediný editor událostí s časem a podrobnostmi, vytváření z osy, integrace hledání, přehledu, kopie týdne a domovské obrazovky, CAL-R10) byl přijat. Výsledky CAL-S4 a otevřené kvalifikační body jsou předané k nezávislému review. Fyzické DPI 125–200 % a skutečná čtečka zatím nemají výsledek. Bez merge do `main` a bez vydání. Zahájení ADX (RH-072) a pořadí dalších kapitol se nemění a vyžadují samostatné schválení.
 
 ## Portfolio modulů
 
@@ -30,7 +32,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Pathfinder | Existující | Další rozšíření dle backlogu |
 | Prism | Existující, modernizace IC-A až IC-F dokončena a vydána 0.7.0 (9. 12. 2026) | Další rozšíření dle backlogu (RH-027, PF-01, kandidáti K) |
 | Synapse | Existující | Další potřeby podle praxe |
-| Calendar | Existující, RH-077 návrh | RH-077 6/10, priorita neurčena |
+| Calendar | Existující, RH-077 rozpracován: CAL-S0 až CAL-S3 přijaty, kandidát CAL-S4 k review, kvalifikační omezení evidována (11. 12. 2026) | RH-077 6/10 (potvrzeno auditem) |
 | Scribe | Plánovaný PDF modul | Po ADX a System Tray, první verze 4–5/10 |
 | Mastermind | Produktové plánování RH-065; review vyhodnoceno | Střední, jádro 8/10, celý rozsah k novému odhadu |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
@@ -196,7 +198,7 @@ Nevytvářet druhého správce obrázků. G6.2 již poskytuje náhledy, omezenou
 | RH-059 | Přesun a duplikace poznámky přes místní nabídku | Plán, K-B |
 | RH-060 | Vrácení poslední úpravy poznámky; zachovat ochranu pozdějších změn jako u vrácení smazání | Plán, K-B |
 | RH-062 | Přetažení poznámky myší a našeptávání textů | Odloženo (riziko pro rychlý zápis a přístupnost) |
-| RH-077 | Calendar: Split Week/Day Workspace — týdenní přehled vlevo, detail dne s hodinovou osou vpravo, časované události a délka trvání; viz samostatná sekce | Návrh, náročnost 6/10, priorita a etapa neurčeny |
+| RH-077 | Calendar: Split Week/Day Workspace — týdenní přehled vlevo, detail dne s hodinovou osou vpravo, časované události a délka trvání; viz samostatná sekce | Rozpracováno: CAL-S0 až CAL-S3 přijaty, kandidát CAL-S4 k review od 11. 12. 2026, finální kvalifikační brána otevřená ([CALENDAR_RH077.md](CALENDAR_RH077.md)); náročnost 6/10 |
 
 Uvedené požadavky RH-054 až RH-062 nemění schéma `calendar.json`, kontrakt modulů ani Shell kromě běžného sestavení a posouzení verze při vydání. Živý obsah karty Kalendáře na domovské obrazovce je RH-061 v Shellu. Podrobné zadání K-A a jeho stav je v [KALENDAR_KA.md](KALENDAR_KA.md).
 
@@ -213,6 +215,14 @@ Technologická návaznost Singularity ↔ Backup V2 schválena 9. 12. 2026: spol
 RH-049: vlastní verzovaný kontejner s existujícími algoritmy (Zstandard/LZMA2), adaptivní kompresí, prověřeným šifrováním, obnovou poškozených dat a samostatnou čtečkou. Neznámý formát není šifrování. Bez závazku realizace.
 
 ## RH-077 – Calendar: Split Week/Day Workspace
+
+**Stav 9. 12. 2026:** zahájení schválené uživatelem. Technický audit CAL-S0 je hotový na větvi `feature/calendar-split-workspace` a čeká na nezávislé review: [audit, časový model, migrace, UI architektura, testy a plán](CALENDAR_RH077.md). Doporučený model: volitelný čas (začátek + délka) v existující poznámce, schéma `calendar.json` 2 jen u dokumentu s časovanými záznamy, payload zálohy 2 s čtením verze 1. Náročnost 6/10 potvrzena, otevřená rozhodnutí O1–O12 v dokumentu etapy. Implementace CAL-S1 až po schválení architektury.
+
+**Stav 9. 12. 2026 (CAL-S1):** audit přijat s připomínkami CAL-R01 až CAL-R06, rozhodnutí O1–O12 schválena (O2 změněno na trvalé schéma 2 po prvním přechodu, O3 na kopii každého převáděného souboru). CAL-S1 hotový k review: `TimeSlot` a `Detail`, striktní schémata 1 a 2, převod přes `WriteMigration`, ochrana stávajícího editoru, `CalendarQueries.Agenda`, `TimeText`, payload zálohy 2 a cíl obnovy `kalendar.workspace`. Testy Calendaru: data 67/67, obnova 24/24, UI 48/48. Verze beze změny, bez merge do `main`.
+
+**Stav 9. 12. 2026 (CAL-S2):** CAL-S1 přijat. Hotové k review: CAL-R08 (round-trip délky), CAL-R09 (nepřístupné preference odmítnou obnovu Calendaru bez zápisu), sdílený `RatioSplitContainer`, rozdělená plocha s autoritativním vybraným dnem, kompaktní týden („+N dalších“), `DayPanel` s hodinovou osou 00:00–24:00 (kreslená osa s přístupnými položkami, překryvy, „+N“, čára času), úzký režim Týden | Den s hysterezí, poměr v `workspace.json` a F6. Testy: data 77/77, obnova 29/29, UI 57/59 (dvě selhání ztráty popředí při opakování prošla), výkon v limitech. CAL-R07 evidován jako technický dluh Backup V2. Verze beze změny, bez merge do `main`; detail v kapitole 13 dokumentu etapy.
+
+**Stav 9. 12. 2026 (CAL-S3):** CAL-S2 přijat s výsledkem GO, D1 (kompaktní týden 5/3 položky) a D2 (bezpečné odmítnutí CAL-R09, volitelné cíle do Backup V2) schválené. Hotové k review: CAL-R10 (plný pruh jen ve skutečném intervalu), jediný editor událostí s časem a podrobnostmi ve dvou hostitelích (rychlý zápis v týdnu, formulář v panelu dne), vytváření z osy, ochrana konceptu ve všech scénářích, čas v hledání, přehledu, kopii týdne a na domovské obrazovce (O10). Testy: data 77/77, obnova 29/29, UI 79/80 (jedno selhání ztráty popředí při opakování prošlo), `--radimnexus` 50/50. Verze beze změny (Shell se změnil bez nového čísla, vydání v CAL-S4), bez merge do `main`; detail v kapitole 14 dokumentu etapy.
 
 **Návrh 8. 12. 2026.** Rozšíření existujícího Calendaru (technické ID Kalendar), nikoli nový modul. Předběžná náročnost 6/10. Priorita a pořadí realizace zatím neurčeny; bez schválení implementace. Motivace: na široké pracovní ploše současného týdenního seznamu zůstává významná část nevyužita. Uživatel chce vedle jednotlivých dní týdne zobrazit hodinový rozpis vybraného dne a zadávat délku události. Zachovat rychlost zápisu běžných poznámek a charakter osobního kalendáře.
 
@@ -287,6 +297,8 @@ Nezahrnovat indexy SQLite, XML snapshoty, stažené obrázky, dočasná data, ca
 ### Budoucí modernizace RH-050: Backup Format V2
 
 Schválený architektonický směr 9. 12. 2026 po review RH-065: společný ZIP kontejner s JSON manifestem, streamovanými binárními položkami, kontrolou integrity, selektivní obnovou a čtením původních JSON záloh V1. Důvod: skutečné limity 32 MiB/komponenta a 64 MiB/dokument, budoucí Mastermind, Archivist a Cookbook. Viz [audit a plán Backup Format V2](BACKUP_FORMAT_V2.md). SPB-V2-01: statický audit a [nezávislé review](BACKUP_FORMAT_V2_REVIEW.md) uzavřeny 9. 12. 2026, schválené závěry B1–B8 ve specifikaci. Revidovaný plán má osm bloků SPB-V2-01 až 08, celková orientační náročnost 8/10. Binární položka je celý soubor; vhodné kolekce obnovovat řízenou výměnou složek pod žurnálem. Konfigurační, kompletní a vlastní zálohy; konkrétní SQLite adaptéry a deduplikace odloženy do doložené potřeby. První cíle prototypu 10 GiB, položka nad 4 GiB, 10 000 položek, dodatečná RAM enginu 256 MiB (ne produktové limity). Kritická změna zahrnuje i streamované kandidáty a transakční obnovu. Doporučen standardní ZIP64 bez závislosti na odloženém RH-049, revize RH-064 k rozhodnutí; nejbližší blok SPB-V2-02 (specifikace, prototyp a posouzení reuse nízkoúrovňové archivní infrastruktury pro Singularity RH-048). Doporučené pořadí Prism → Calendar RH-077 → SPB-V2, před produkční integrací nových datově náročných modulů. Neotevírá dokončenou etapu RH-050, nepřiděluje RH-ID ani samo nemění schválené priority ostatních kapitol; zahájení implementace vyžaduje samostatné rozhodnutí. Úplná záloha Mastermindu s binárními prostředky je podmínkou jeho produkční integrace.
+
+**Technický dluh Backup V2 – CAL-R07 (evidováno 9. 12. 2026, CAL-S2):** když export zálohy nemůže přečíst preference Calendaru (`workspace.json`), payload je nese ve stavu `unreadable` a náhled obnovy to vysvětlí; poznámky se zálohují. Backup V2 má umožnit volitelné nebo přeskočitelné položky a cíle obnovy, aby šlo obnovit jen poznámky i při nedostupných preferencích (souvisí s nálezem k CAL-R09, [CALENDAR_RH077.md](CALENDAR_RH077.md) kap. 13.1). Dnešní architektura zálohování se kvůli tomu nemění. Rozhodnutí D2 (9. 12. 2026, review CAL-S2): bezpečné odmítnutí obnovy při nepřístupném `workspace.json` přijato, volitelné cíle obnovy a strukturovaná upozornění jsou požadavky k posouzení v [Backup V2](BACKUP_FORMAT_V2.md#požadavky-z-calendaru-rh-077-cal-r07-a-cal-r09).
 
 ## RH-052 – Střídavý vývoj Codex a Claude
 

@@ -39,6 +39,9 @@ internal static partial class UiTests
         RegisterBridges(run, screenshots);
         RegisterCopyWeek(run, screenshots, realClipboard);
         RegisterDateWords(run, screenshots);
+        RegisterTimed(run, screenshots);
+        RegisterSplit(run, screenshots);
+        RegisterEvents(run, screenshots);
         if (screenshots != null) run("UI: screenshots in both themes", () => Screenshots(screenshots));
     }
 
@@ -110,6 +113,7 @@ internal static partial class UiTests
     private static void Pump(int rounds = 6)
     {
         for (int i = 0; i < rounds; i++) { Application.DoEvents(); Thread.Sleep(5); }
+        RestoreThreadFocus();
     }
 
     [DllImport("user32.dll")] private static extern nint SendMessage(nint hwnd, int msg, nint wParam, nint lParam);
@@ -117,7 +121,7 @@ internal static partial class UiTests
     /// <summary>Stisk klávesy na prvku s fokusem: stejná cesta jako smyčka zpráv WinForms.</summary>
     private static void Key(Keys key)
     {
-        Control target = Focused() ?? throw new InvalidOperationException("No focused control");
+        Control target = Focused() ?? throw new InvalidOperationException("No focused control (and none remembered by the active form)");
         var message = Message.Create(target.Handle, 0x0100, (nint)key, 0);
         if (!target.PreProcessMessage(ref message)) SendMessage(target.Handle, 0x0100, (nint)key, 0);
         Pump(2);
@@ -126,7 +130,36 @@ internal static partial class UiTests
     }
 
     [DllImport("user32.dll")] private static extern nint GetFocus();
-    private static Control? Focused() => Control.FromHandle(GetFocus()) ?? Control.FromChildHandle(GetFocus());
+    [DllImport("user32.dll")] private static extern nint SetFocus(nint hwnd);
+
+    private static Control? Focused()
+    {
+        RestoreThreadFocus();
+        return Control.FromHandle(GetFocus()) ?? Control.FromChildHandle(GetFocus());
+    }
+
+    /// <summary>Počet obnovení fokusu po ztrátě aktivace okna testu (zapisuje se do protokolu).</summary>
+    internal static int FocusRestores;
+
+    /// <summary>
+    /// R12: když uživatel během běhu klikne do jiné aplikace, okno testu se deaktivuje a Windows vláknu odebere fokus
+    /// (<c>GetFocus</c> = 0), WinForms si ale aktivní prvek pamatuje. Stejně jako návrat uživatele do okna vrátí fokus
+    /// vlákna na zapamatovaný prvek; <c>ActiveControl</c> se nemění, takže nevzniká Leave ani Enter a stav aplikace
+    /// zůstává. Skutečnou ztrátu fokusu v aplikaci (fokus na jiném prvku nebo na formuláři) to nezakryje.
+    /// </summary>
+    private static void RestoreThreadFocus()
+    {
+        if (GetFocus() != 0) return;
+        Form? form = Application.OpenForms.Cast<Form>().LastOrDefault(f => f.Visible && !f.IsDisposed);
+        Control? leaf = form;
+        while (leaf is ContainerControl { ActiveControl: { } next }) leaf = next;
+        if (form == null || leaf == null || leaf == form || !leaf.CanFocus) return;
+        SetFocus(leaf.Handle);
+        Application.DoEvents();
+        if (GetFocus() == 0) return;
+        FocusRestores++;
+        Console.WriteLine($"  [R12] thread focus restored to '{leaf.Name}' after the test window lost activation");
+    }
 
     private static CalendarNote Seed(Host host, string text, DateOnly from, DateOnly? to = null, NoteKind kind = NoteKind.Jine)
     {
@@ -475,7 +508,9 @@ internal static partial class UiTests
             Task stop = failing.Module.ShutdownAsync(CancellationToken.None);
             for (int i = 0; i < 100 && !stop.IsCompleted; i++) Pump(1);
             Assert.True(stop.IsCompletedSuccessfully, "Shutdown must complete without exception");
-            Assert.True(failing.Offers.Single().Text == "Rozepsaný text při chybě" && failing.Offers[0].Error.Length > 0, "Copy offer");
+            // CAL-S3: nouzová kopie nese celý koncept (text, datum, druh), ne jen název.
+            Assert.True(failing.Offers.Single().Text.StartsWith("Rozepsaný text při chybě" + Environment.NewLine + "Datum: 2. 12. 2026") &&
+                failing.Offers[0].Text.Contains("Druh: Jiné") && failing.Offers[0].Error.Length > 0, "Copy offer: " + failing.Offers.SingleOrDefault().Text);
             clipboard = realClipboard ? (Clipboard.ContainsText() ? Clipboard.GetText() : null) : failing.Clipboarded.SingleOrDefault();
         }
         finally
@@ -487,7 +522,7 @@ internal static partial class UiTests
                 else Clipboard.Clear();
             }
         }
-        Assert.Equal("Rozepsaný text při chybě", clipboard, "Clipboard");
+        Assert.Equal(failing.Offers.Single().Text, clipboard, "Clipboard");
         Assert.Equal(1, failing.Notes.Count);
     }
 
@@ -500,9 +535,18 @@ internal static partial class UiTests
         for (int i = 1; i <= 20; i++) host.W.Book.Add($"Smyšlená poznámka číslo {i} s delším textem, který se musí zkrátit výpustkou na konci řádku", Wednesday, null, (NoteKind)(i % 4));
         host.W.ShowWeek(host.W.Week);
         Pump();
-        Assert.True(wednesday.Height > empty + 19 * 28 && wednesday.Lines.Count == 20, $"Day must grow with 20 notes: {empty} -> {wednesday.Height}, lines {wednesday.Lines.Count}");
+        // CAL-S2 (O8): rozdělená plocha ukazuje nejvýše 5 položek a „+15 dalších“; úzké okno celý seznam jako dřív.
+        Assert.True(!host.W.Narrow && wednesday.Lines.Count == 5 && wednesday.MoreCount == 15 && wednesday.More.Visible && wednesday.More.Text == "+15 dalších",
+            $"Compact day: lines {wednesday.Lines.Count}, more {wednesday.MoreCount}");
+        Assert.True(wednesday.More.Bottom <= wednesday.Height && wednesday.AccessibleName!.Contains("20 poznámek"), "More link inside row, count spoken");
+        host.Form.ClientSize = new Size(900, 760);
+        Pump();
+        Assert.True(host.W.Narrow, "900 px window must use the narrow mode");
+        Assert.True(wednesday.Height > empty + 19 * 28 && wednesday.Lines.Count == 20 && !wednesday.More.Visible, $"Day must grow with 20 notes: {empty} -> {wednesday.Height}, lines {wednesday.Lines.Count}");
         Assert.True(host.W.DaysView.VerticalScroll.Visible, "Week must scroll");
         Assert.True(wednesday.Lines.All(l => l.Right <= wednesday.Width), "Lines inside row");
+        host.Form.ClientSize = new Size(1180, 760);
+        Pump();
 
         host.W.ShowWeek(IsoWeek.Of(new DateOnly(2026, 11, 17)));
         Pump();

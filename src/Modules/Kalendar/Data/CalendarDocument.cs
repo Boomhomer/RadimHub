@@ -7,25 +7,38 @@ namespace RadimHub.Modules.Kalendar.Data;
 /// <summary>
 /// Neměnný obsah kalendáře. Operace vracejí nový dokument, takže při chybě uložení
 /// stačí ponechat předchozí instanci a data v paměti zůstanou beze změny.
+/// Číslo schématu je součástí stavu (RH-077): dokument zůstává ve schématu 1, dokud nepoužije čas nebo
+/// podrobnosti; po přechodu na schéma 2 už ho žádná operace nevrátí zpět (<see cref="Schema"/>).
 /// </summary>
 public sealed class CalendarDocument
 {
-    public const int CurrentSchema = 1;
-    public static readonly CalendarDocument Empty = new([], 1);
+    /// <summary>Nejvyšší schéma, které tato verze čte i zapisuje.</summary>
+    public const int CurrentSchema = 2;
+    public const int OriginalSchema = 1;
+    public static readonly CalendarDocument Empty = new([], 1, OriginalSchema);
 
-    private CalendarDocument(ImmutableArray<CalendarNote> notes, long nextSequence)
+    private CalendarDocument(ImmutableArray<CalendarNote> notes, long nextSequence, int schema)
     {
         Notes = notes;
         NextSequence = nextSequence;
+        Schema = schema;
     }
+
+    /// <summary>Schéma dokumentu: 1 (původní), nebo 2 (čas a podrobnosti). Trvalé, nikdy neklesá.</summary>
+    public int Schema { get; }
 
     /// <summary>Poznámky seřazené podle pořadí zápisu.</summary>
     public ImmutableArray<CalendarNote> Notes { get; }
     /// <summary>Další volné pořadí; roste monotónně a po smazání se nevrací.</summary>
     public long NextSequence { get; }
 
-    public static CalendarDocument Create(IEnumerable<CalendarNote> notes, long nextSequence)
+    /// <summary>
+    /// Vytvoří validovaný dokument. Výsledné schéma je nejvyšší z požadovaného <paramref name="schema"/>
+    /// a schématu, které vyžaduje obsah, takže schéma 2 se nikdy tiše neztratí.
+    /// </summary>
+    public static CalendarDocument Create(IEnumerable<CalendarNote> notes, long nextSequence, int schema = OriginalSchema)
     {
+        if (schema is < OriginalSchema or > CurrentSchema) throw new InvalidDataException("Calendar má nepodporované schéma.");
         var sorted = notes.OrderBy(n => n.Sequence).ToImmutableArray();
         var ids = new HashSet<Guid>();
         long previous = 0;
@@ -39,7 +52,7 @@ public sealed class CalendarDocument
         }
         if (nextSequence < 1 || nextSequence <= previous)
             throw new InvalidDataException("Calendar má neplatné další pořadí.");
-        return new(sorted, nextSequence);
+        return new(sorted, nextSequence, sorted.Any(n => n.UsesSchema2) ? CurrentSchema : schema);
     }
 
     public CalendarNote? Find(Guid id)
@@ -52,18 +65,25 @@ public sealed class CalendarDocument
 
     public IEnumerable<CalendarNote> Between(DateOnly first, DateOnly last) => Notes.Where(n => n.Overlaps(first, last));
 
-    internal CalendarDocument With(CalendarNote note) => Create(Notes.Append(note), Math.Max(NextSequence, note.Sequence + 1));
+    internal CalendarDocument With(CalendarNote note) => Create(Notes.Append(note), Math.Max(NextSequence, note.Sequence + 1), Schema);
 
     internal CalendarDocument Replace(CalendarNote note) =>
-        Create(Notes.Select(n => n.Id == note.Id ? note : n), NextSequence);
+        Create(Notes.Select(n => n.Id == note.Id ? note : n), NextSequence, Schema);
 
-    internal CalendarDocument Without(Guid id) => Create(Notes.Where(n => n.Id != id), NextSequence);
+    internal CalendarDocument Without(Guid id) => Create(Notes.Where(n => n.Id != id), NextSequence, Schema);
+
+    /// <summary>Stejný obsah, pořadí, čítač i schéma (porovnání dokumentů, například kontrola zapsaného kandidáta).</summary>
+    public bool SameAs(CalendarDocument other) =>
+        Schema == other.Schema && NextSequence == other.NextSequence && Notes.SequenceEqual(other.Notes);
 
     // ---- JSON -------------------------------------------------------------------------
 
     internal const string DateFormat = "yyyy-MM-dd";
     private static readonly string[] RootNames = ["schemaVersion", "nextSequence", "notes"];
     private static readonly string[] NoteNames = ["id", "sequence", "text", "from", "to", "kind"];
+    private static readonly string[] TimeNames = ["start", "durationMinutes"];
+    private const string DetailName = "detail";
+    internal const string TimeFormat = "HH:mm";
 
     internal static string KindName(NoteKind kind) => kind switch
     {
@@ -92,7 +112,7 @@ public sealed class CalendarDocument
         using (var writer = new Utf8JsonWriter(stream, options))
         {
             writer.WriteStartObject();
-            writer.WriteNumber("schemaVersion", CurrentSchema);
+            writer.WriteNumber("schemaVersion", Schema);
             writer.WriteNumber("nextSequence", NextSequence);
             writer.WriteStartArray("notes");
             foreach (CalendarNote note in Notes)
@@ -104,6 +124,13 @@ public sealed class CalendarDocument
                 writer.WriteString("from", note.From.ToString(DateFormat, CultureInfo.InvariantCulture));
                 writer.WriteString("to", note.To.ToString(DateFormat, CultureInfo.InvariantCulture));
                 writer.WriteString("kind", KindName(note.Kind));
+                // Schéma 1 nové vlastnosti nezná; zapisují se jen ve schématu 2 a jen u záznamu, který je má.
+                if (note.Time is { } time)
+                {
+                    writer.WriteString("start", FormatMinute(time.StartMinute));
+                    writer.WriteNumber("durationMinutes", time.DurationMinutes);
+                }
+                if (note.Detail is { } detail) writer.WriteString(DetailName, detail);
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();
@@ -112,7 +139,11 @@ public sealed class CalendarDocument
         return stream.ToArray();
     }
 
-    /// <summary>Striktně načte schéma 1. Neznámé schéma, vlastnosti nebo neplatná data vyvolají výjimku.</summary>
+    /// <summary>
+    /// Striktně načte schéma 1 nebo 2. Neznámé schéma vyvolá <see cref="UnknownSchemaException"/>; neznámé,
+    /// duplicitní nebo neúplné vlastnosti a neplatná data <see cref="InvalidDataException"/>. Schéma 1 nové
+    /// vlastnosti nepřipouští; ve schématu 2 jsou volitelné skupiny start + durationMinutes (obě, nebo žádná) a detail.
+    /// </summary>
     public static CalendarDocument FromJson(ReadOnlyMemory<byte> json)
     {
         if (json.Span.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) json = json[3..];
@@ -122,7 +153,7 @@ public sealed class CalendarDocument
         if (!root.TryGetProperty("schemaVersion", out JsonElement schema) || schema.ValueKind != JsonValueKind.Number ||
             !schema.TryGetInt32(out int version))
             throw new InvalidDataException("Soubor kalendáře neuvádí číslo schématu.");
-        if (version != CurrentSchema)
+        if (version is < OriginalSchema or > CurrentSchema)
             throw new UnknownSchemaException(version);
         Known(root, RootNames);
         long next = Number(root, "nextSequence");
@@ -132,22 +163,62 @@ public sealed class CalendarDocument
         foreach (JsonElement item in notes.EnumerateArray())
         {
             if (item.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Soubor kalendáře obsahuje neplatnou poznámku.");
-            Known(item, NoteNames);
+            bool hasTime = false, hasDetail = false;
+            if (version == OriginalSchema) Known(item, NoteNames, []);
+            else
+            {
+                HashSet<string> optional = Known(item, NoteNames, [.. TimeNames, DetailName]);
+                hasTime = optional.Contains(TimeNames[0]) || optional.Contains(TimeNames[1]);
+                if (hasTime && !(optional.Contains(TimeNames[0]) && optional.Contains(TimeNames[1])))
+                    throw new InvalidDataException("Časovaná událost musí mít začátek i délku.");
+                hasDetail = optional.Contains(DetailName);
+            }
             if (!Guid.TryParseExact(Text(item, "id"), "D", out Guid id)) throw new InvalidDataException("Poznámka nemá platné ID.");
+            TimeSlot? time = null;
+            if (hasTime)
+            {
+                // Délka se čte jako long a omezí před převodem: extrémní hodnoty nesmí přetéct.
+                long duration = Number(item, "durationMinutes");
+                if (duration is < 1 or > TimeSlot.MinutesPerDay) throw new InvalidDataException("Událost má neplatnou délku.");
+                time = new TimeSlot(Minute(Text(item, "start")), (int)duration);
+            }
             list.Add(new CalendarNote(id, Number(item, "sequence"), Text(item, "text"),
-                Date(item, "from"), Date(item, "to"), ParseKind(Text(item, "kind"))));
+                Date(item, "from"), Date(item, "to"), ParseKind(Text(item, "kind")), time, hasDetail ? Text(item, DetailName) : null));
         }
-        return Create(list, next);
+        return Create(list, next, version);
     }
 
-    private static void Known(JsonElement element, string[] names)
+    /// <summary>Minuta dne ve tvaru HH:mm (00:00–23:59, jen číslice 0–9).</summary>
+    internal static int Minute(string? text)
+    {
+        if (text is not { Length: 5 } || text[2] != ':' || !char.IsAsciiDigit(text[0]) || !char.IsAsciiDigit(text[1]) ||
+            !char.IsAsciiDigit(text[3]) || !char.IsAsciiDigit(text[4]))
+            throw new InvalidDataException("Soubor kalendáře obsahuje neplatný čas.");
+        int hours = (text[0] - '0') * 10 + text[1] - '0', minutes = (text[3] - '0') * 10 + text[4] - '0';
+        if (hours > 23 || minutes > 59) throw new InvalidDataException("Soubor kalendáře obsahuje neplatný čas.");
+        return hours * 60 + minutes;
+    }
+
+    internal static string FormatMinute(int minute) =>
+        (minute / 60).ToString("00", CultureInfo.InvariantCulture) + ":" + (minute % 60).ToString("00", CultureInfo.InvariantCulture);
+
+    /// <summary>Povinné vlastnosti musí být všechny, volitelné jen povolené; vrací přítomné volitelné.</summary>
+    private static HashSet<string> Known(JsonElement element, string[] names, string[] optional)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var present = new HashSet<string>(StringComparer.Ordinal);
         foreach (JsonProperty property in element.EnumerateObject())
-            if (!seen.Add(property.Name) || !names.Contains(property.Name, StringComparer.Ordinal))
+        {
+            if (!seen.Add(property.Name)) throw new InvalidDataException("Soubor kalendáře obsahuje nejednoznačné nebo nepodporované údaje.");
+            if (optional.Contains(property.Name, StringComparer.Ordinal)) present.Add(property.Name);
+            else if (!names.Contains(property.Name, StringComparer.Ordinal))
                 throw new InvalidDataException("Soubor kalendáře obsahuje nejednoznačné nebo nepodporované údaje.");
-        if (seen.Count != names.Length) throw new InvalidDataException("Soubor kalendáře neobsahuje všechny povinné údaje.");
+        }
+        if (seen.Count - present.Count != names.Length) throw new InvalidDataException("Soubor kalendáře neobsahuje všechny povinné údaje.");
+        return present;
     }
+
+    private static void Known(JsonElement element, string[] names) => Known(element, names, []);
 
     private static JsonElement Required(JsonElement element, string name) =>
         element.TryGetProperty(name, out JsonElement value) ? value : throw new InvalidDataException("Soubor kalendáře neobsahuje všechny povinné údaje.");

@@ -18,14 +18,16 @@ internal sealed record ShellOverview(string State, bool Warning, int Modules, in
     public static ShellOverview Initial(int modules) => new("Připraveno", false, modules, 0, [], 0, null, null, null, false);
 }
 
-internal sealed record CalendarEntry(DateOnly From, DateOnly To, string Text, NoteKind Kind);
+/// <summary>Položka přehledu Calendaru; <see cref="Time"/> má jen časovaná událost (RH-077 O10).</summary>
+internal sealed record CalendarEntry(DateOnly From, DateOnly To, string Text, NoteKind Kind, TimeSlot? Time = null);
 
 /// <summary>
 /// Upcoming notes as read on <see cref="Today"/>. <see cref="TodayCount"/> counts every note on that day, multi-day notes
 /// included, before the list is limited to <see cref="HomeDashboardData.MaxEntries"/> entries (RN-04 P3-01).
+/// <see cref="TodayEvents"/> is the part of them with a time (RH-077 CAL-S4), so the headline tells notes and events apart.
 /// </summary>
 internal sealed record CalendarOverview(DataState State, DateOnly Today, IReadOnlyList<CalendarEntry> Entries, int More, string? Message,
-    int TodayCount = 0);
+    int TodayCount = 0, int TodayEvents = 0);
 
 /// <summary>What the backup source reads: the local plan and the last verified automatic backup.</summary>
 internal sealed record BackupReading(bool Enabled, int IntervalDays, DateTimeOffset? LastVerified);
@@ -143,9 +145,11 @@ internal sealed class HomeDashboardData
                 {
                     CalendarDocument document = await Task.Run(read);
                     IReadOnlyList<CalendarNote> notes = CalendarQueries.Upcoming(document, today);
-                    CalendarEntry[] entries = notes.Take(MaxEntries).Select(note => new CalendarEntry(note.From, note.To, note.Text, note.Kind)).ToArray();
+                    CalendarEntry[] entries = notes.Take(MaxEntries).Select(note => new CalendarEntry(note.From, note.To, note.Text, note.Kind, note.Time)).ToArray();
                     int onToday = notes.Count(note => note.From <= today && note.To >= today);
-                    next = new(entries.Length == 0 ? DataState.Empty : DataState.Ready, today, entries, notes.Count - entries.Length, null, onToday);
+                    int eventsToday = notes.Count(note => note.IsTimed && note.From <= today && note.To >= today);
+                    next = new(entries.Length == 0 ? DataState.Empty : DataState.Ready, today, entries, notes.Count - entries.Length, null, onToday,
+                        eventsToday);
                 }
                 catch (Exception error) when (IsReadError(error))
                 {
@@ -562,12 +566,31 @@ public sealed class HomeDashboard : Control
         DataState.Error => "Poznámky nelze přečíst",
         DataState.Empty => "Žádné poznámky na 14 dní",
         DataState.Stale => "Poznámky načtené " + calendar.Today.ToString("d. M.", Czech),
-        _ => calendar.TodayCount > 0 ? "Dnes " + Count(calendar.TodayCount, "poznámka", "poznámky", "poznámek") : "Nejbližší poznámky"
+        _ => calendar.TodayCount > 0 ? "Dnes " + TodaySummary(calendar.TodayCount - calendar.TodayEvents, calendar.TodayEvents) : "Nejbližší poznámky"
     };
+
+    /// <summary>
+    /// „2 poznámky a 1 událost“: poznámky bez času a události s časem zvlášť (RH-077 CAL-S4); nulová část se vynechá.
+    /// Ve spojeném titulku drží pevné mezery číslo u slova a spojku „a“ u následující části, aby úzký sloupec
+    /// nezalomil „a 2 | události“.
+    /// </summary>
+    internal static string TodaySummary(int notes, int events)
+    {
+        if (notes <= 0 || events <= 0) return notes > 0 ? Count(notes, "poznámka", "poznámky", "poznámek") : Count(events, "událost", "události", "událostí");
+        const char Fixed = (char)0xA0; // pevná mezera U+00A0
+        return Count(notes, "poznámka", "poznámky", "poznámek").Replace(' ', Fixed) + " a" + Fixed +
+            Count(events, "událost", "události", "událostí").Replace(' ', Fixed);
+    }
 
     /// <summary>Date label of an entry: relative to <paramref name="today"/>, or absolute when it is null (stale data).</summary>
     internal static string When(CalendarEntry entry, DateOnly? today)
     {
+        // RH-077 O10: a timed event shows its start; today's events only the time ("09:00"), others "Zítra 10:00".
+        if (entry.Time is { } slot)
+        {
+            string start = TimeText.Format(slot.StartMinute);
+            return today is { } current && entry.From == current ? start : Day(entry.From, today) + " " + start;
+        }
         // A note that already runs ends on a date, like the Calendar's own "do 8. 12." (never "do Dnes" or "do Zítra").
         if (today is { } day && entry.From < day) return "do " + entry.To.ToString("d. M.", Czech);
         string from = Day(entry.From, today);

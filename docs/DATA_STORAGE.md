@@ -9,6 +9,15 @@ otevřením novější verze modulu katalog zazálohujte, migrace schématu je j
 Kalendář ukládá všechny poznámky do `Modules/Kalendar/calendar.json` (schéma 1)
 stejným bezpečným zápisem jako Shell: poškozený, neznámý nebo externě změněný
 soubor nepřepíše a zablokuje zápis. Zálohu a obnovu popisuje [Kalendář](KALENDAR.md).
+Od RH-077 CAL-S1 (nevydáno) čte Kalendář schéma 1 i 2. Schéma 2 přidává volitelný
+čas (`start` HH:mm a `durationMinutes`) a víceřádkový `detail`; soubor, který je
+nikdy nepoužil, zůstává bajtově shodný se schématem 1. Po prvním přechodu zůstává
+soubor trvale ve schématu 2. Převod existujícího souboru vytvoří a ověří přesnou kopii
+původních bajtů v `Modules/Kalendar/migration/calendar.json.<guid>.pre-migration`.
+Starší sestavení soubor schématu 2 neotevřou pro zápis a nezmění ho.
+Preference rozložení jsou zvlášť v `Modules/Kalendar/workspace.json` (vlastní schéma 1,
+`weekPercent` 20–80, výchozí 35); nečitelný soubor se nepřepisuje a poznámky neblokuje.
+Podrobnosti: [Calendar RH-077](CALENDAR_RH077.md#12-realizace-cal-s1).
 Poznámka Image Converteru je pouze v paměti. Rozcestník používá původní osobní soubor dle níže uvedené výjimky.
 
 Shell ukládá motiv, normální rozměry a polohu okna a příznak maximalizace.

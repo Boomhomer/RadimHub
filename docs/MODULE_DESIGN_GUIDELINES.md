@@ -211,6 +211,27 @@ Komponenta řídí umístění i vykreslení; modul jí určí plochu a případ
 Nový modul použije tutéž komponentu na hlavní ploše a skutečným screenshotem doloží
 umístění v obou motivech, v malém okně i při plném obsahu.
 
+### Rozdělení panelů (`RatioSplitContainer`)
+
+Dva panely vedle sebe s pamatovaným poměrem zajišťuje sdílená komponenta
+`RatioSplitContainer` z `RadimHub.Controls` (RH-077 CAL-S2, zatím jen Calendar;
+Prism a Synapse používají dosavadní děliče a nemigrují se).
+
+- `Ratio` je uživatelská preference (0–1, omezená `MinimumRatio`–`MaximumRatio`).
+  Mění ji jen přetažení, klávesnice nebo dvojklik a každou takovou změnu ohlásí
+  `RatioCommitted`. Modul ukládá preferenci jen v této události.
+- `FirstMinimum`, `SecondMinimum` a `SplitterSize` jsou v logických pixelech a převádějí se
+  podle DPI. Omezení minimy při zmenšení okna mění jen skutečnou šířku (`EffectiveRatio`),
+  nikdy preferenci. Když se minima nevejdou (`Fits` je false), plocha se rozdělí v poměru
+  minim; modul má přepnout na jeden panel přes `Panels` (`First`, `Second`).
+- Klávesnice na děliči: šipky po 1 %, se Shiftem po 10 %, Home a End krajní polohy,
+  Esc během tažení vrátí původní poměr. Dvojklik obnoví `DefaultRatio`.
+- Vzhled: v klidu linka v barvě okraje, pod myší v akcentu, při fokusu a tažení širší pruh
+  s úchytem, tedy tvarem, ne jen barvou. Ve vysokém kontrastu systémové barvy.
+  Barvy dodá modul přes `ApplyTheme(tokens, accent)`.
+- Přístupnost: dělič je samostatně fokusovatelný prvek s rolí Grip, názvem
+  `SplitterName`, popisem ovládání a hodnotou „35 %“.
+
 ## 7. Kontrast, DPI, malé velikosti a přístupnost
 
 - Používat vektorovou kresbu, jednotnou tloušťku čar a zaoblená zakončení.

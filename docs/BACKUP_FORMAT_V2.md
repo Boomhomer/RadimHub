@@ -140,6 +140,20 @@ Odloženo do vzniku konkrétního konzumenta: úplné SQLite adaptéry, další 
 
 Doporučené pořadí prací: dokončit Prism, následně Calendar RH-077, poté SPB-V2 před produkční integrací nových datově náročných modulů. Toto je doporučení plánování, nikoli automatická změna schválených priorit ADX, System Tray, Scribe nebo dalších kapitol. Termín, případné RH-ID a zahájení produkční implementace schválit samostatně.
 
+## Požadavky z Calendaru RH-077 (CAL-R07 a CAL-R09)
+
+Evidované při review Calendaru RH-077 (CAL-S2, rozhodnutí D2 z 9. 12. 2026) jako požadavky k posouzení v Backup V2. Dnešní architektura zálohování a společný Restore engine se kvůli nim nemění ([CALENDAR_RH077.md](CALENDAR_RH077.md), kapitoly 1 a 13.1).
+
+- **CAL-R07 – strukturovaná upozornění při zálohování:** komponenta musí umět předat neúplný export (například nečitelné preference Calendaru, dnes stav `unreadable` v payloadu) jako strukturované upozornění, které uvidí výsledek zálohy i náhled obnovy, ne jen text v payloadu.
+- **CAL-R09 – volitelné cíle obnovy (k posouzení):**
+  - rozlišit kritická data (například poznámky) a méně důležité preference (například rozložení plochy);
+  - umožnit výslovně vynechat nepřístupný volitelný cíl před potvrzením obnovy, nikdy ne automaticky;
+  - transparentní náhled i výsledek obnovy s uvedením vynechaných cílů;
+  - zachovat revize, transakční garance, ochranné kopie a rollback;
+  - žádné automatické přeskakování libovolných chyb.
+
+  Do té doby platí přijaté bezpečné odmítnutí: když nelze přečíst ani ověřit `workspace.json`, obnova Calendaru se odmítne a nic se nezapíše.
+
 ## Otevřené technické body
 
 Statický audit dokončen v SPB-V2-01 v uvedeném rozsahu. K rozhodnutí zůstává vztah k RH-064 (RHA) podle doporučení výše, kvalifikace backendu a volba jediného vhodného kontejnerového řešení; přípona, přesné schéma, algoritmus integrity, limity, komprese, retence, kvalifikace úložišť, bezpečné čtení ZIP (cesty, duplicity, dekomprese, velikost), kompatibilita V1/V2, ochrana citlivých dat, selhání nebo přerušení obnovy, chování při souběhu. Šifrování není tímto schválením nově rozhodnuto. Konkrétní rozsah Archivistu a Cookbooku odvodit z jejich budoucích datových kontraktů; neukládat soukromé katalogy do Gitu.

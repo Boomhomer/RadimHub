@@ -3,8 +3,18 @@ using RadimHub.Modules.Kalendar.Data;
 
 namespace RadimHub.Modules.Kalendar.UI;
 
-/// <summary>Jedna poznámka v řádku dne: značka druhu, text a u vícedenní poznámky rozsah.</summary>
-internal sealed class NoteLine : Control
+/// <summary>Záznam zobrazený v plochách Calendaru (řádek poznámky nebo blok časové osy).</summary>
+internal interface INoteView
+{
+    CalendarNote Note { get; }
+    DateOnly Day { get; }
+}
+
+/// <summary>
+/// Jedna poznámka v řádku dne: značka druhu, u časované položky začátek („09:00“), text a u vícedenní
+/// poznámky rozsah.
+/// </summary>
+internal sealed class NoteLine : Control, INoteView
 {
     private bool _hover;
     private ControlTokens _tokens = ControlTokens.Dark;
@@ -32,11 +42,17 @@ internal sealed class NoteLine : Control
         Day = day;
         Name = "Note_" + note.Id.ToString("N");
         string range = note.IsMultiDay ? ", " + DateText.NoteRange(note.From, note.To) : "";
-        AccessibleName = $"{NoteRules.Label(note.Kind)}: {note.Text}{range}";
+        string time = note.Time is { } slot ? TimeText.FormatSlot(slot) + ", " : "";
+        AccessibleName = $"{NoteRules.Label(note.Kind)}: {time}{note.Text}{range}";
         Invalidate();
     }
     public string ToolTipText => NoteRules.Label(Note.Kind) + " (" + KalendarPalette.Shape(Note.Kind) + ")" +
-        (Note.IsMultiDay ? " · " + DateText.NoteRange(Note.From, Note.To) : "");
+        (Note.Time is { } slot ? " · " + TimeText.FormatSlot(slot) + " (" + TimeText.FormatDuration(slot.DurationMinutes) + ")" : "") +
+        (Note.IsMultiDay ? " · " + DateText.NoteRange(Note.From, Note.To) : "") +
+        (Note.Detail is { } detail ? Environment.NewLine + Environment.NewLine + Preview(detail) : "");
+
+    /// <summary>Začátek podrobností pro tooltip (celé jsou v editoru); kopie týdne ani kompaktní přehled je neobsahují.</summary>
+    public static string Preview(string detail) => detail.Length > 400 ? detail[..400] + "…" : detail;
 
     public void ApplyTheme(ControlTokens tokens, bool dark, Font font)
     {
@@ -84,6 +100,14 @@ internal sealed class NoteLine : Control
             TextRenderer.DrawText(g, range, Font, Rectangle.FromLTRB(rangeLeft, 0, right, Height), _tokens.Muted, flags | TextFormatFlags.Right);
             right = rangeLeft - LogicalToDeviceUnits(12);
         }
+        if (Note.Time is { } slot)
+        {
+            // Začátek časované položky před textem; celý interval je v tooltipu a přístupném názvu.
+            string start = TimeText.Format(slot.StartMinute);
+            int width = TextRenderer.MeasureText(g, start, Font, new Size(int.MaxValue, Height), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
+            TextRenderer.DrawText(g, start, Font, new Rectangle(textLeft, 0, width, Height), _tokens.Muted, flags);
+            textLeft += width + LogicalToDeviceUnits(4);
+        }
         TextRenderer.DrawText(g, Note.Text, Font, Rectangle.FromLTRB(textLeft, 0, Math.Max(textLeft, right), Height), _tokens.Text, flags);
     }
 }
@@ -95,6 +119,8 @@ internal sealed class NoteLine : Control
 internal sealed class DayRow : Control
 {
     private readonly List<NoteLine> _lines = [];
+    private readonly MoreLink _more = new() { Name = "More", Visible = false };
+    private int _total;
     private NoteEditor? _editor;
     private Guid? _editorNote;
     private ControlTokens _tokens = ControlTokens.Dark;
@@ -108,6 +134,38 @@ internal sealed class DayRow : Control
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         TabStop = true;
         AccessibleRole = AccessibleRole.Row;
+        Controls.Add(_more);
+        _more.Activated += (_, _) => MoreRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// RH-077 CAL-S2 (O8): nejvýše tolik položek v kompaktním přehledu rozděleného režimu; 0 = všechny.
+    /// Zbytek zastupuje odkaz „+N dalších“, který vybere den; v pravém panelu jsou dostupné všechny.
+    /// </summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public int Limit { get; set; }
+    /// <summary>Kolik položek dne kompaktní přehled nezobrazil.</summary>
+    public int MoreCount => _total - _lines.Count;
+    public MoreLink More => _more;
+    public event EventHandler? MoreRequested;
+    /// <summary>Vybraný den (zobrazený v pravém panelu); nezávislý na fokusu.</summary>
+    public bool IsSelected { get; private set; }
+
+    public void SetSelected(bool selected)
+    {
+        if (IsSelected == selected) return;
+        IsSelected = selected;
+        BackColor = Surface; // poznámky kreslí podklad barvou rodiče a překreslí se s ním
+        AccessibilityNotifyClients(AccessibleEvents.StateChange, -1);
+        Invalidate();
+    }
+
+    protected override AccessibleObject CreateAccessibilityInstance() => new RowAccessible(this);
+
+    private sealed class RowAccessible(DayRow owner) : ControlAccessibleObject(owner)
+    {
+        public override AccessibleStates State =>
+            base.State | AccessibleStates.Selectable | (owner.IsSelected ? AccessibleStates.Selected : 0);
     }
 
     public DateOnly Day { get; private set; }
@@ -132,6 +190,7 @@ internal sealed class DayRow : Control
         {
             yield return new Rectangle(0, 0, HeaderWidth, Height);
             foreach (NoteLine line in _lines) if (line.Visible) yield return line.Bounds;
+            if (_more.Visible) yield return _more.Bounds;
             if (_editor != null) yield return _editor.Bounds;
             // Nápověda se ukáže až při najetí myší, proto je místo pro ni obsazené stále.
             Rectangle add = AddArea;
@@ -158,6 +217,7 @@ internal sealed class DayRow : Control
 
     public int HeaderWidth => LogicalToDeviceUnits(Width < LogicalToDeviceUnits(640) ? 128 : 168);
     private int LineHeight => LogicalToDeviceUnits(30);
+    private int MoreHeight => LogicalToDeviceUnits(24);
     private int Pad => LogicalToDeviceUnits(10);
     /// <summary>Volné místo pro klik pod poznámkami; víkend je nižší.</summary>
     private int AddHeight => LogicalToDeviceUnits(Weekend ? 14 : 30);
@@ -172,8 +232,11 @@ internal sealed class DayRow : Control
         Day = day; IsToday = today; Holiday = CzechCalendar.HolidayName(day); NameDay = CzechNameDays.Text(day);
         IsBridge = CzechCalendar.IsBridge(day);
         int count = 0;
+        _total = 0;
         foreach (CalendarNote note in notes)
         {
+            _total++;
+            if (Limit > 0 && count >= Limit) continue;
             NoteLine line;
             if (count < _lines.Count)
             {
@@ -199,6 +262,9 @@ internal sealed class DayRow : Control
             Controls.Remove(line);
             line.Dispose();
         }
+        _more.Day = day;
+        _more.Count = MoreCount;
+        _more.Visible = MoreCount > 0;
         AttachEditor(editor, editorNote);
         UpdateAccessibleName();
         ResumeLayout(false);
@@ -238,7 +304,7 @@ internal sealed class DayRow : Control
 
     private void UpdateAccessibleName()
     {
-        string count = _lines.Count switch { 0 => "bez poznámek", 1 => "1 poznámka", < 5 => $"{_lines.Count} poznámky", _ => $"{_lines.Count} poznámek" };
+        string count = _total switch { 0 => "bez poznámek", 1 => "1 poznámka", < 5 => $"{_total} poznámky", _ => $"{_total} poznámek" };
         AccessibleName = $"{DateText.DayName(Day)} {DateText.LongDate(Day)}{(IsToday ? ", dnes" : "")}{DayInfo.Spoken(Day)}, {count}";
         AccessibleDescription = "Enter přidá poznámku, šipky přecházejí mezi dny a poznámkami.";
     }
@@ -248,7 +314,7 @@ internal sealed class DayRow : Control
         int headerWidth = LogicalToDeviceUnits(width < LogicalToDeviceUnits(640) ? 128 : 168);
         int notesWidth = Math.Max(LogicalToDeviceUnits(120), width - headerWidth - LogicalToDeviceUnits(18));
         int visible = _lines.Count(l => _editor == null || l.Note.Id != _editorNote);
-        int content = Pad + visible * LineHeight + (_editor != null ? _editor.HeightFor(notesWidth) + LogicalToDeviceUnits(4) : 0) + AddHeight + Pad;
+        int content = Pad + visible * LineHeight + (MoreCount > 0 ? MoreHeight : 0) + (_editor != null ? _editor.HeightFor(notesWidth) + LogicalToDeviceUnits(4) : 0) + AddHeight + Pad;
         int header = HeaderContentBottom(headerWidth) + Pad;
         int minimum = LogicalToDeviceUnits(Weekend ? 56 : 88);
         return Math.Max(minimum, Math.Max(content, header));
@@ -301,6 +367,11 @@ internal sealed class DayRow : Control
             line.SetBounds(x, y, NotesWidth, LineHeight);
             y += LineHeight;
         }
+        if (_more.Visible)
+        {
+            _more.SetBounds(x, y, Math.Min(NotesWidth, _more.PreferredWidth), MoreHeight);
+            y += MoreHeight;
+        }
         if (_editor != null && !editorPlaced) PlaceEditor(x, y);
     }
 
@@ -317,6 +388,7 @@ internal sealed class DayRow : Control
         get
         {
             int bottom = _lines.Where(l => l.Visible).Select(l => l.Bottom).DefaultIfEmpty(Pad).Max();
+            if (_more.Visible) bottom = Math.Max(bottom, _more.Bottom);
             if (_editor != null) bottom = Math.Max(bottom, _editor.Bottom);
             return Rectangle.FromLTRB(NotesLeft, bottom, NotesLeft + NotesWidth, Height - Pad / 2);
         }
@@ -354,16 +426,32 @@ internal sealed class DayRow : Control
     public void ApplyTheme(ControlTokens tokens, bool dark)
     {
         _tokens = tokens; _dark = dark;
-        BackColor = Weekend ? tokens.Canvas : tokens.Panel;
+        BackColor = Surface;
         ForeColor = tokens.Text;
         foreach (NoteLine line in _lines) line.ApplyTheme(tokens, dark, _font);
+        _more.ApplyTheme(tokens, dark, _font);
         Invalidate();
+    }
+
+    /// <summary>Podklad dne: vybraný den má jemně tónovaný podklad (a rámeček při kreslení).</summary>
+    private Color Surface
+    {
+        get
+        {
+            Color plain = Weekend ? _tokens.Canvas : _tokens.Panel;
+            return IsSelected ? KalendarPalette.Blend(plain, KalendarPalette.Accent(_dark), _dark ? 9 : 7) : plain;
+        }
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
-        BackColor = Weekend ? _tokens.Canvas : _tokens.Panel;
+        Color surface = Surface;
+        if (BackColor != surface)
+        {
+            BackColor = surface; // poznámky kreslí svůj podklad barvou rodiče
+            foreach (Control child in Controls) child.Invalidate();
+        }
         g.Clear(BackColor);
         Backdrop?.Paint(g, this);
         int x = LogicalToDeviceUnits(18), y = Pad;
@@ -394,6 +482,18 @@ internal sealed class DayRow : Control
         }
         using (var line = new Pen(_tokens.Border))
             g.DrawLine(line, 0, Height - 1, Width, Height - 1);
+        if (IsSelected)
+        {
+            // Vybraný den: tenký akcentní rám a trojúhelníková značka u pravého okraje záhlaví (ne jen barva).
+            using var frame = new Pen(accent, LogicalToDeviceUnits(1));
+            g.DrawRectangle(frame, 0, 0, Width - 1, Height - 1);
+            int size = LogicalToDeviceUnits(6), right = HeaderWidth - LogicalToDeviceUnits(6), top = Pad + _bold.Height / 2;
+            var state = g.Save();
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using var mark = new SolidBrush(accent);
+            g.FillPolygon(mark, new Point[] { new(right - size, top - size), new(right, top), new(right - size, top + size) });
+            g.Restore(state);
+        }
         if (Focused && ShowFocusCues)
         {
             using var focus = new Pen(accent, LogicalToDeviceUnits(ControlTokens.FocusWidth));
@@ -422,5 +522,87 @@ internal sealed class DayRow : Control
         int height = SmallTextHeight(text, HeaderWidth);
         TextRenderer.DrawText(g, text, _small, new Rectangle(x, y + LogicalToDeviceUnits(2), right - x, height), color, SmallFlags);
         return y + height;
+    }
+}
+
+/// <summary>Odkaz „+N dalších“ v kompaktním dni: Enter, mezerník nebo klik vybere den do pravého panelu.</summary>
+internal sealed class MoreLink : Control
+{
+    private bool _hover;
+    private int _count;
+    private ControlTokens _tokens = ControlTokens.Dark;
+    private bool _dark = true;
+
+    public MoreLink()
+    {
+        SetStyle(ControlStyles.Selectable | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+            ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        TabStop = false;
+        Cursor = Cursors.Hand;
+        AccessibleRole = AccessibleRole.Link;
+        AccessibleDescription = "Enter zobrazí všechny záznamy dne v panelu dne.";
+    }
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public DateOnly Day { get; set; }
+    public event EventHandler? Activated;
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public int Count
+    {
+        get => _count;
+        set
+        {
+            _count = value;
+            Text = Label(value);
+            AccessibleName = $"Další záznamy: {value}, zobrazit den {DateText.Short(Day)} v panelu dne";
+            Invalidate();
+        }
+    }
+
+    public static string Label(int count) => count is >= 1 and <= 4 ? $"+{count} další" : $"+{count} dalších";
+
+    public int PreferredWidth => TextRenderer.MeasureText(Text, Font).Width + LogicalToDeviceUnits(24);
+
+    public void ApplyTheme(ControlTokens tokens, bool dark, Font font)
+    {
+        _tokens = tokens; _dark = dark; Font = font;
+        Invalidate();
+    }
+
+    protected override bool IsInputKey(Keys keyData) =>
+        keyData is Keys.Up or Keys.Down or Keys.Enter or Keys.Space || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled) return;
+        if (e.KeyCode is Keys.Enter or Keys.Space) { Activated?.Invoke(this, EventArgs.Empty); e.Handled = true; }
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button == MouseButtons.Left) Activated?.Invoke(this, EventArgs.Empty);
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.Clear(Parent?.BackColor ?? _tokens.Panel);
+        using var font = _hover || Focused ? new Font(Font, FontStyle.Underline) : null;
+        TextRenderer.DrawText(g, Text, font ?? Font, new Rectangle(LogicalToDeviceUnits(10), 0, Width - LogicalToDeviceUnits(10), Height),
+            KalendarPalette.Ink(_dark), TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        if (Focused)
+        {
+            using var pen = new Pen(KalendarPalette.Accent(_dark), LogicalToDeviceUnits(ControlTokens.FocusWidth));
+            int inset = LogicalToDeviceUnits(1);
+            g.DrawRectangle(pen, inset, inset, Width - 2 * inset - 1, Height - 2 * inset - 1);
+        }
     }
 }

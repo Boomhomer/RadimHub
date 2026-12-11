@@ -25,6 +25,13 @@ internal static partial class Program
             int shots = Array.IndexOf(args, "--screenshots");
             UiTests.RegisterRestore(Run, shots >= 0 ? args[shots + 1] : null);
         }
+        else if (args.Contains("--dpi"))
+        {
+            // RH-077 CAL-S4: kvalifikace rozložení při systémovém DPI tohoto přihlášení (snímky do zadané složky).
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            UiTests.RegisterDpi(Run, args[Array.IndexOf(args, "--dpi") + 1]);
+        }
         else if (args.Contains("--ui"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
@@ -78,6 +85,8 @@ internal sealed class ManualTime(DateTimeOffset now) : TimeProvider
 {
     public DateTimeOffset Now { get; set; } = now;
     public override DateTimeOffset GetUtcNow() => Now;
-    public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    /// <summary>Místní pásmo testu; výchozí UTC, testy změny času nastaví Europe/Prague.</summary>
+    public TimeZoneInfo Zone { get; set; } = TimeZoneInfo.Utc;
+    public override TimeZoneInfo LocalTimeZone => Zone;
     public void Advance(TimeSpan by) => Now += by;
 }

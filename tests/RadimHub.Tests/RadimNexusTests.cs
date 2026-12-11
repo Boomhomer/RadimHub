@@ -31,6 +31,7 @@ internal static partial class RadimNexusTests
             RegisterAdaptiveLogic(run);
             RegisterLayoutsLogic(run);
             RegisterReleaseLogic(run);
+            RegisterCalendarTimeLogic(run);
             return;
         }
         run("UI RN-01: header shows the theme variant of the horizontal logo without clipping", HeaderLogo);
@@ -41,6 +42,7 @@ internal static partial class RadimNexusTests
         RegisterAdaptive(run, screenshots);
         RegisterLayouts(run, screenshots);
         RegisterRelease(run, screenshots);
+        RegisterCalendarTime(run, screenshots);
     }
 
     private static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }

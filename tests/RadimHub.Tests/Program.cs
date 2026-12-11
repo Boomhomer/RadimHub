@@ -79,6 +79,13 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             Run("Virtual file list in both themes", () => FileListTests.Verify(args[1]));
         }
+        else if (args.Contains("--ratio-split"))
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            ApplicationConfiguration.Initialize();
+            int index = Array.IndexOf(args, "--screenshots");
+            RatioSplitContainerTests.Register(Run, index >= 0 ? args[index + 1] : null);
+        }
         else if (args.Contains("--fluent-controls"))
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);

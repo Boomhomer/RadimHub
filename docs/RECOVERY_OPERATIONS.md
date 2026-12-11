@@ -11,6 +11,7 @@ Výchozí datová složka je `%LOCALAPPDATA%\RadimHub`.
 | `Shell`, `Modules\<modul>` | Nastavení a data modulů. Katalog XML je `Modules\XmlFeedExplorer\library\feed.db`. |
 | `Backups\Automatic` | Automatické zálohy `radimhub-auto-*.json` a jejich evidence `automatic-state.json`. |
 | `Recovery` | Soukromá složka obnovy: rozpracovaná obnova (`pending`, `active`), přípravy (`staging-*`), dokončené body návratu (`completed-*`) a ochranné kopie migrace katalogu (`catalog-migration`). |
+| `Modules\Kalendar\migration` | Ochranné kopie Kalendáře před převodem `calendar.json` ze schématu 1 na 2 (RH-077, zatím nevydáno). Obsahují soukromé poznámky. |
 
 Složka `Recovery` smí mít oprávnění jen pro aktuálního uživatele a SYSTEM. RadimHub tato oprávnění sám nepřepisuje.
 
@@ -82,6 +83,24 @@ Bezpečný ruční úklid:
 5. Počet automatických záloh omezuje nastavení Počet uchovávaných automatických záloh. Ruční a připnuté zálohy se nemažou.
 
 Automatická retence a správa ochranných kopií v aplikaci jsou evidované jako budoucí rozšíření.
+
+## Převod kalendáře na schéma 2 (RH-077, zatím nevydáno)
+
+Calendar s časovanými událostmi (RH-077) převede `Modules\Kalendar\calendar.json` ze schématu 1 na schéma 2 až tehdy, když se poprvé uloží čas nebo podrobnosti záznamu, nebo když je přinese obnova zálohy. Samotné otevření ani čtení soubor nemění. Po převodu zůstává soubor trvale ve schématu 2.
+
+- Před převodem RadimHub zapíše a ověří přesnou kopii původního souboru `Modules\Kalendar\migration\calendar.json.<guid>.pre-migration` a teprve pak publikuje nový obsah. Při převodu obnovou zálohy chrání původní soubor bod návratu v `Recovery\completed-*`.
+- Selže-li kontrola po převodu, Calendar zablokuje další zápis a zpráva uvádí cestu ke kopii. Nic se automaticky neobnovuje; soubor ani kopii nemažte.
+- Starší verze RadimHubu soubor schématu 2 neotevřou pro zápis a nezmění ho. Automatická i ruční záloha ve starší verzi pak skončí chybou, protože kalendář nepřečte.
+- Zálohy nové verze obsahují Calendar ve verzi payloadu 2. Starší verze takovou část zálohy označí jako nepodporovanou a ostatní komponenty obnoví.
+
+**Bezpečný návrat ke starší verzi.**
+
+1. V nové verzi vytvořte ruční zálohu RadimHubu.
+2. Pokud soubor ještě nebyl převeden, starší verze ho používá beze změny.
+3. Pokud převeden byl, zavřete RadimHub, odložte aktuální `calendar.json` mimo datovou složku a ochrannou kopii z `Modules\Kalendar\migration` přejmenujte na `calendar.json`. Změny provedené po převodu v kopii nejsou a časy ani podrobnosti starší verze nezobrazí.
+4. Bez kopie lze návrat provést jen s asistencí správce (ruční odebrání nových vlastností). Nástroj pro návrat se nedodává.
+
+Při více počítačích aktualizujte všechny dřív, než začnete používat časované události. Kopie se automaticky nemažou; starší kopie můžete odstranit, až se ke starší verzi nebudete vracet.
 
 ## Jednosměrná migrace katalogu XML v14 → v15
 

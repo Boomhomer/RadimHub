@@ -95,6 +95,7 @@ internal sealed class KalendarComponentProvider(string directory) : IComponentDa
     public void Register(ComponentData registration)
     {
         registration.AddBackup(CalendarTransfer.Backup(directory));
-        registration.AddRestore(CalendarTransfer.Restore(directory));
+        // RH-077: notes (calendar.json) and layout preferences (workspace.json) share the Calendar payload.
+        foreach (var target in CalendarTransfer.RestoreTargets(directory)) registration.AddRestore(target);
     }
 }
