@@ -25,6 +25,8 @@ internal sealed class OwnedStage : IDisposable
             throw new ArgumentException("Expected a fixed test filename.", nameof(name));
         RejectReparseAncestors(DirectoryPath);
         var path = Path.Combine(DirectoryPath, name);
+        if (_files.Contains(path))
+            throw new IOException("Duplicate stage filename.");
         var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
         _files.Add(path);

@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace BackupV2;
@@ -47,31 +48,76 @@ internal static class Container
     public static async Task<Manifest> VerifyAsync(Stream input, Budgets limits, Func<Entry, Stream?>? stage,
         CancellationToken token, Action<long>? progress = null)
     {
-        input.Position = 0;
+        var index = ZipPreflight.Read(input, limits, token);
         using var zip = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
-        var manifestEntry = zip.GetEntry(Manifest.EntryName) ?? throw new InvalidDataException("Missing manifest.");
+        Require(zip.Entries.Count == index.Members.Count, "ZIP index disagreement.");
+        if (!index.Members.TryGetValue(Manifest.EntryName, out var manifestEntry))
+            throw new InvalidDataException("Missing manifest.");
+        Require(manifestEntry.Method == 0 && manifestEntry.Size > 0 && manifestEntry.Size <= limits.ManifestBytes,
+            "Manifest compression or byte budget.");
+        byte[] manifestBytes = new byte[(int)manifestEntry.Size];
+        await using (var metadata = manifestEntry.Open(input))
+            await metadata.ReadExactlyAsync(manifestBytes, token);
+        Require(Crc32(manifestBytes) == manifestEntry.Crc, "Manifest CRC mismatch.");
         Manifest manifest;
-        await using (var metadata = manifestEntry.Open())
+        try
         {
-            manifest = await JsonSerializer.DeserializeAsync<Manifest>(metadata, Manifest.Json, token)
+            _ = StrictUtf8.GetCharCount(manifestBytes);
+            manifest = JsonSerializer.Deserialize<Manifest>(manifestBytes, Manifest.Json)
                 ?? throw new InvalidDataException("Missing manifest object.");
         }
-        Require(manifest.Format == Manifest.FormatId && manifest.Version == Manifest.FormatVersion,
-            "Unsupported manifest.");
+        catch (Exception error) when (error is JsonException or DecoderFallbackException)
+        {
+            throw new InvalidDataException("Invalid manifest JSON.", error);
+        }
+        var payloads = ManifestValidation.Check(manifest, index.Members, limits);
+
         byte[] buffer = new byte[BufferSize];
-        long remaining = limits.ExpandedBytes;
         foreach (var item in manifest.Entries)
         {
             token.ThrowIfCancellationRequested();
-            var entry = zip.GetEntry(item.Name) ?? throw new InvalidDataException("Missing data entry.");
-            Require(item.Size >= 0 && item.Size <= remaining && entry.Length == item.Size, "Size mismatch.");
-            remaining -= item.Size;
+            var entry = index.Members[item.Name];
+            var zipEntry = zip.GetEntry(item.Name);
+            Require(zipEntry is not null && zipEntry.Length == entry.Size && zipEntry.CompressedLength == entry.Compressed
+                && zipEntry.Crc32 == entry.Crc, "ZIP index disagreement.");
+            // Use raw bounded data for the DeflateStream so a declared size cannot cap decoder output.
+            await using var data = entry.Open(input);
+            await using var payload = payloads.Contains(item.Name) ? new MemoryStream((int)item.Size) : null;
             await using var destination = stage?.Invoke(item);
-            await using var data = entry.Open();
-            string hash = await TransferAsync(data, destination, buffer, item.Size, token, progress);
+            string hash = await TransferAsync(data, payload ?? destination, buffer, item.Size, token, progress);
             Require(hash == item.Sha256, "SHA-256 mismatch.");
+            if (payload is not null)
+            {
+                var json = payload.GetBuffer().AsMemory(0, (int)payload.Length);
+                try
+                {
+                    _ = StrictUtf8.GetCharCount(json.Span);
+                    using var document = JsonDocument.Parse(json, new() { MaxDepth = 48 });
+                    Require(document.RootElement.ValueKind == JsonValueKind.Object, "Expected JSON payload object.");
+                }
+                catch (Exception error) when (error is JsonException or DecoderFallbackException)
+                {
+                    throw new InvalidDataException("Invalid payload JSON.", error);
+                }
+                if (destination is not null)
+                    await destination.WriteAsync(json, token);
+            }
         }
         return manifest;
+    }
+
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+    private static uint Crc32(ReadOnlySpan<byte> bytes)
+    {
+        uint crc = uint.MaxValue;
+        foreach (byte value in bytes)
+        {
+            crc ^= value;
+            for (int bit = 0; bit < 8; bit++)
+                crc = (crc >> 1) ^ ((crc & 1) == 1 ? 0xedb88320u : 0);
+        }
+        return ~crc;
     }
 
     private static async Task<string> TransferAsync(Stream source, Stream? destination, byte[] buffer, long expected,
