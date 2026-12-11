@@ -26,7 +26,8 @@ internal static class Container
         }
 
         token.ThrowIfCancellationRequested();
-        var manifest = new Manifest(Manifest.FormatId, Manifest.FormatVersion, Guid.NewGuid(), DateTimeOffset.UtcNow,
+        var created = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        var manifest = new Manifest(Manifest.FormatId, Manifest.FormatVersion, Guid.NewGuid(), created,
             "manual", "custom", storedComponents.ToArray(), entries.ToArray(), warnings);
         await using var metadata = zip.CreateEntry(Manifest.EntryName, CompressionLevel.NoCompression).Open();
         await JsonSerializer.SerializeAsync(metadata, manifest, Manifest.Json, token);

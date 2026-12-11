@@ -5,9 +5,9 @@ internal static class Program
     private static async Task<int> Main(string[] args)
     {
         AppContext.SetSwitch("System.IO.Compression.UseStrictValidation", true);
-        if (args is not (["roundtrip"] or ["security"]))
+        if (args is not (["roundtrip"] or ["security"] or ["bench", "small" or "entries" or "large"]))
         {
-            Console.Error.WriteLine("Usage: BackupV2 roundtrip|security");
+            Console.Error.WriteLine("Usage: BackupV2 roundtrip|security|bench small|bench entries|bench large");
             return 2;
         }
 
@@ -18,8 +18,10 @@ internal static class Program
         OwnedStage.RejectReparseAncestors(root);
         if (args[0] == "roundtrip")
             await RoundTrip.RunAsync(root);
-        else
+        else if (args[0] == "security")
             await SecurityChecks.RunAsync(root);
+        else
+            await Benchmarks.RunAsync(root, args[1]);
         return 0;
     }
 }

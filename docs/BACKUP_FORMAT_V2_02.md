@@ -52,7 +52,7 @@ BV2-02/03/05/06/09/10/11 přebíráme z referenčního auditu podle nezměněný
 
 - `System.IO.Compression` je součástí runtime .NET se zdrojovou licencí MIT. Pro nový ZIP prototyp stačí existující .NET 10 bez nové NuGet nebo distribuční závislosti. XmlFeeds používá `ZipArchive` k výběrovému čtení ZIP, `ZipArchive` pro XLSX export a `ZipFile` pro XLSX vstup. Zkoušený runtime upřesní 02C–E. [Zdroj licence a runtime](https://github.com/dotnet/runtime/blob/v10.0.15/LICENSE.TXT)
 - `SharpZipLib` 1.4.2 je přímo připnutý v XmlFeeds a používá se pro CRC32 a GZIP inflaci. Ověřený lokální nuspec uvádí MIT a .NET 6 asset bez dalších balíčkových závislostí. Starší varianta .NET Standard 2.0 deklaruje další dva balíčky. ZIP cesta XmlFeeds má vlastní preflight bez ZIP64; jeho přímé převzetí nestačí. [Připnutý NuGet balíček](https://www.nuget.org/packages/SharpZipLib/1.4.2)
-- Balíčkové reference ani produkční volání SharpCompress, libarchive nebo 7-Zip nebyly v `src/` nalezeny. Jde o kandidáty RH-048 s rozdílným distribučním a licenčním profilem. Přesné artefakty a jejich licence patří do AT-A, pokud vyvstane potřeba dalšího backendu. [Kandidáti RH-048](ARCHIVE_TOOL_LITE.md#4-technický-návrh)
+- Balíčkové reference ani produkční volání SharpCompress, libarchive nebo 7-Zip nebyly v `src/` nalezeny. Jde o kandidáty RH-048 s rozdílným distribučním a licenčním profilem. Přesné artefakty a jejich licence patří do AT-A, pokud vyvstane potřeba dalšího backendu. [Kandidáti RH-048](ARCHIVE_TOOL_LITE.md#3-technologická-rešerše-a-rozhodnutí-at-a)
 
 **Ověření 02A.** Statický diff, inventář registrací, vyhledání produkčních volání a kontrola NuGet lockfile a nuspec. Pouze dokumentace, takže bez nového běhu produkčních testů. Výsledky Calendaru uvedené v RH-077 se v této etapě nevykazují jako nově naměřené.
 
@@ -111,7 +111,7 @@ Po importu jednoho stabilního souboru do soukromého místního stagingu valido
 
 Volitelnost cíle deklaruje výhradně doména, nikdy manifest. Při fyzicky nepřístupném `kalendar.workspace` nabídnout uživateli nový náhled s výslovnou volbou „Obnovit jen poznámky“. Nový plán vznikne před čtením vynechaného cíle a pouze po prokázání nezávislosti poznámek na preferencích. Vynechaný cíl nemá falešnou revizi ani prázdný kandidát. Nemá zápis, kapacitní rezervaci, ochrannou kopii, žurnálový záznam cíle ani rollback. Rozhodnutí, důvod a identita vynechaného cíle jsou v potvrzení a výsledku operace. Koordinátor odmítne závislý nebo povinný vynechaný cíl a při jakékoli změně výběru vyžádá nový potvrzený plán. Čitelný poškozený obsah zachová dnešní pravidla. Nový kontrakt kvalifikovat pro Merge/Replace, zámek, oprávnění, přesun a chybu po zápisu poznámek.
 
-**Ověření 02B.** Křížová kontrola manifestu a kontraktů s B1–B8, inventorářem 02A a požadavky CAL-R07/R09. Testy schématu a byte-level interoperability patří do 02C–E.
+**Ověření 02B.** Křížová kontrola manifestu a kontraktů s B1–B8, inventářem 02A a požadavky CAL-R07/R09. Testy schématu a čtení fyzického archivu patří do 02C–E.
 
 **K review.** Přípona a identifikátor; zmrazení schématu včetně kompresní metody, kódů upozornění a pravidel rozšíření; produktové rozpočty; garance stabilního zdroje a vlastnictví stagingu; cíle podporující opt-out a jejich doménové závislosti; ověření externí publikace. Prototyp má ověřit návrh, rozhodnutí se uzavřou s uživatelem.
 
@@ -138,6 +138,43 @@ Následující 02D doplní bezpečnostní preflight pro nedůvěryhodné kontejn
 - .NET 10 při čtení ZIP samo nekontroluje CRC. Prototyp ověřuje CRC bajtů uloženého manifestu, konzistenci údajů ZIP a velikosti/SHA-256 skutečného obsahu datových položek. Samostatný výpočet CRC datových položek a volba finálního API zůstávají k review. SHA-256 z nedůvěryhodného manifestu nepotvrzuje původ. [Chování .NET při čtení ZIP](https://learn.microsoft.com/en-us/dotnet/standard/io/zip-tar-best-practices)
 - Staging má výhradně vygenerovaný adresář vytvořený bez přepsání, vlastní handle a evidenci vlastních souborů a nerekurzivní úklid. Lokální fixture ověřila konflikt velikosti písmen i odmítnutí reparse předka bez zápisu do adresáře, na který odkazoval. Windows test odkazu předpokládá možnost vytvořit symbolický odkaz (jako při tomto běhu). Prototyp předpokládá důvěryhodný pracovní kořen bez souběžného přepisování jeho adresářů stejným nebo privilegovaným uživatelem. Produkční ACL, ověření identity a cesty pod handle, zotavení po pádu a koordinace obnovy se tímto nekvalifikují.
 
+## 02E – Výkon a ZIP64
+
+### Prostředí a reprodukce
+
+Windows x64 10.0.26300, Ryzen 7 2700X, SDK 10.0.404, runtime 10.0.15, pevný zdravý místní svazek NTFS. Pracovní adresář projde kontrolou reparse předků. Před prvním velkým během bylo volných `1 212 076 867 584 B`; před opakováním `1 201 339 449 344 B`. Každý běh 10 GiB vyžaduje alespoň 12 GiB volných pod stejným svazkem (jeden archiv a 2 GiB rezervy). Vstupy se generují průběžně z malého deterministického bloku, verifikace nikam neextrahuje. Seekovatelný omezený výstup zakazuje překročit 10 GiB. První běh strop korektně zastavil před zápisem koncového záznamu. Výpočet režie zohlednil další lokální ZIP64 hlavičku, poté se spustil celý scénář znovu. Selhání prvního výpočtu se do výsledků průchodnosti nezapočítává.
+
+```powershell
+Get-Volume -DriveLetter D | Select-Object DriveLetter,FileSystem,DriveType,HealthStatus,SizeRemaining
+dotnet build prototypes/BackupV2/BackupV2.csproj -c Release --artifacts-path artifacts/spb-v2-02/build -v quiet
+dotnet artifacts/spb-v2-02/build/bin/BackupV2/release/BackupV2.dll roundtrip
+dotnet artifacts/spb-v2-02/build/bin/BackupV2/release/BackupV2.dll security
+dotnet artifacts/spb-v2-02/build/bin/BackupV2/release/BackupV2.dll bench small | Tee-Object -FilePath artifacts/spb-v2-02/bench-small.log
+dotnet artifacts/spb-v2-02/build/bin/BackupV2/release/BackupV2.dll bench entries | Tee-Object -FilePath artifacts/spb-v2-02/bench-entries.log
+dotnet artifacts/spb-v2-02/build/bin/BackupV2/release/BackupV2.dll bench large | Tee-Object -FilePath artifacts/spb-v2-02/bench-large.log
+```
+
+Na jiném checkoutu upravit písmeno svazku příkazu Get-Volume. Spouštět sériově, po každém běhu ověřit `$LASTEXITCODE`. Surové výsledky jsou lokální `artifacts/spb-v2-02/bench-*.log`; Git přenáší tuto tabulku, zdroj a příkazy. Pracovní archivy se po skončení mažou z vlastních adresářů.
+
+### Výsledky
+
+Základna je working set a private bytes procesu po přípravě malého generátoru a GC před fází zápisu každého scénáře. Working set se vzorkuje každých 20 ms a kontroluje vůči procesnímu high-water mark. Private bytes zachycují vzorkované maximum. Obě metriky zahrnují běh .NET, pomocnou verifikaci a JIT, když se projeví jako přírůstek. Nezahrnují systémovou cache souborů. Zápis zahrnuje dokončení ZIP a flush na disk, čtení následuje bez vyprázdnění OS cache. CPU je součet času vláken procesu. Průchodnost používá rozbalené MiB za sekundu. Každý řádek je jeden cílený běh.
+
+| Scénář | Bajtů ZIP | Zápis s / CPU s / MiB·s⁻¹ | Čtení a ověření s / CPU s / MiB·s⁻¹ | Max. dodatečný RSS / private MiB |
+|---|---:|---:|---:|---:|
+| Text Store, 64 MiB | 67 109 786 | 1,022 / 1,031 / 62,6 | 0,088 / 0,125 / 725,4 | 11,0 / 2,4 |
+| Text Deflate, 64 MiB | 780 524 | 0,117 / 0,078 / 547,9 | 0,044 / 0,047 / 1 459,2 | 1,0 / 1,0 |
+| GZIP Store, asi 67,5 MiB | 70 778 394 | 1,063 / 0,469 / 63,5 | 0,066 / 0,047 / 1 016,1 | 3,6 / 1,6 |
+| GZIP Deflate, asi 67,5 MiB | 75 355 807 | 2,436 / 2,266 / 27,7 | 0,607 / 1,469 / 111,2 | 3,9 / 3,3 |
+| 10 000 fyzických položek (9 998 souborů, payload, manifest) | 3 418 852 | 1,729 / 3,109 / 0,353 | 1,010 / 2,406 / 0,604 | 41,5 / 31,2 |
+| Fyzických 10 GiB, dvě velké položky Store | 10 737 418 240 | 146,162 / 55,734 / 70,1 | 153,043 / 50,047 / 66,9 | 10,4 / 5,3 |
+
+Fyzický archiv byl běžný NTFS soubor bez atributu komprese a bez sparse. Obě Store položky měly fyzicky více než 4 GiB, největší měla přesně 5 GiB. Strukturní kontrola potvrdila ZIP64 adresář i ZIP64 údaje obou položek a BCL index souhlasil s ověřenými rozsahy. Test s 10 000 položkami ověřil počet a metadata při malém objemu, kde ZIP64 ještě nebyl nutný. Dlouhé operace vyšly po požadavku na zrušení ve 256 MiB v čase 0,90 ms pro čtení a 0,43 ms pro zápis. Hodnoty jsou reakce ve zvoleném bodě progrese. Fáze před požadavkem trvala 2,547 s pro čtení a 0,991 s pro zápis. Vlastní stage adresáře byly uklizeny.
+
+Deflate u syntetického textu použil přibližně 1,16 % velikosti původních dat. U vstupu tvořeného GZIP členy zvětšil archiv zhruba o 6,5 % a zvýšil CPU při zápisu. Tato dvojice podporuje B7 se Store pro již komprimovaný obsah. Výsledky syntetických scénářů nejsou univerzálními časy pro libovolná uživatelská data.
+
+**Předběžné GO pro `System.IO.Compression` v omezeném profilu Backup V2.** Naměřené cíle 10 GiB, fyzická položka nad 4 GiB, 10 000 položek a nejvýše 256 MiB dodatečné RAM prošly. Produkční návrh musí vyřešit otevřené hranice z 02D. Zkouška nezahrnovala NAS, výpadek napájení, obnovu do uživatelských dat, alternativní verze runtime ani cizí archivy. Malé cílené kontroly 02C/02D znovu prošly na sestavení 02E; výpisy jsou v `artifacts/spb-v2-02/roundtrip.log` a `security.log`.
+
 ## Stav předání
 
-02A, 02C a 02D dokončeny, návrh 02B k review (`ced6ee7`, `2104ab6`, 02C `6209bf9`). 02E–02H zbývají. Další krok je měření na místním pevném NTFS s doloženou kapacitou. Lokální build prototypu se Gitem nepřenáší; příkazy jsou v 02C a 02D. Commity lze dohledat příkazem `git log --oneline -- docs/BACKUP_FORMAT_V2_02.md`.
+02A–02E uzavřeny (`ced6ee7`, `2104ab6`, `6209bf9`, `cc6489d` a commit 02E). 02F–02H zbývají. Další krok je dokončit návrh režimů a automatické správy. Příkazy a nepřenášené lokální protokoly jsou uvedeny v 02E.
