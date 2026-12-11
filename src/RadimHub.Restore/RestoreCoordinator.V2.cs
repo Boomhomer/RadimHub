@@ -7,6 +7,7 @@ internal sealed record V2RestoreResult(RestoreResult Transaction, bool Incomplet
 
 public sealed partial class RestoreCoordinator
 {
+    internal Action<SwapPhase>? PhaseSaved { get; set; }
     // Synchronous like the target coordination leases. No awaiting under a thread-affine store lock.
     internal V2RestoreResult ApplyV2(V2RestorePreview preview, string confirmation, CancellationToken token = default)
     {
@@ -147,8 +148,16 @@ public sealed partial class RestoreCoordinator
                     .Where(d => d.Kind != PreviewSpaceKind.Protection));
             else throw new InvalidDataException("Unknown target capacity.");
         }
+        long remaining = DiskRestoreWorkspace.MaxStagingBytes;
         foreach (var step in preview.Disk)
-            demands.Add(new(gate.Root, step.Candidates.Sum(c => c.Seal.Length), PreviewSpaceKind.Candidate, prepared));
+        {
+            long bytes = step.Target is ICollectionTransactionTarget collection
+                ? CollectionSnapshot.Size(collection, step, preview.LegacyProjection.Mode, token)
+                : step.Candidates.Sum(c => c.Seal.Length);
+            if (bytes > remaining) throw new InvalidDataException("Materialized restore budget exceeded.");
+            remaining -= bytes;
+            demands.Add(new(gate.Root, bytes, PreviewSpaceKind.Candidate, prepared));
+        }
         PreviewCapacity.Check(demands, Volumes, DiskRestoreWorkspace.ReserveBytes);
     }
 
@@ -202,6 +211,7 @@ public sealed partial class RestoreCoordinator
         var step = journal.Steps[i];
         journal.Steps[i] = step with { Swap = step.Swap! with { Phase = phase } };
         Save(journal, i);
+        PhaseSaved?.Invoke(phase);
     }
 
     private void Publish(RestoreJournal journal, int i, CancellationToken token)
@@ -212,13 +222,13 @@ public sealed partial class RestoreCoordinator
         DiskTransaction.Inspect(target, step, root, i);
         Phase(journal, i, SwapPhase.ProtectIntent);
         if (step.Original.Exists)
-            DiskTransaction.Move(target.LivePath, DiskTransaction.Old(root, i), step.Original, token);
+            DiskTransaction.Move(target, target.LivePath, DiskTransaction.Old(root, i), step.Original, token);
         At(RestorePoint.ProtectedOriginal, i);
         DiskTransaction.Inspect(target, journal.Steps[i], root, i);
         Phase(journal, i, SwapPhase.Protected);
         token.ThrowIfCancellationRequested();
         Phase(journal, i, SwapPhase.PublishIntent);
-        DiskTransaction.Move(DiskTransaction.New(root, i), target.LivePath, step.Target, token);
+        DiskTransaction.Move(target, DiskTransaction.New(root, i), target.LivePath, step.Target, token);
         At(RestorePoint.PublishedCandidate, i);
         if (DiskTransaction.Inspect(target, journal.Steps[i], root, i) != SwapPhase.Published)
             throw new RestoreEvidenceMismatchException("Disk publication not verified.");
@@ -242,7 +252,7 @@ public sealed partial class RestoreCoordinator
         if (state == SwapPhase.Published)
         {
             Phase(journal, i, SwapPhase.WithdrawIntent);
-            DiskTransaction.Move(target.LivePath, DiskTransaction.New(root, i), step.Target, default);
+            DiskTransaction.Move(target, target.LivePath, DiskTransaction.New(root, i), step.Target, default);
             At(RestorePoint.WithdrawnCandidate, i);
             state = DiskTransaction.Inspect(target, journal.Steps[i], root, i);
             Phase(journal, i, SwapPhase.Withdrawn);
@@ -250,7 +260,7 @@ public sealed partial class RestoreCoordinator
         if (state == SwapPhase.Protected)
         {
             Phase(journal, i, SwapPhase.ReturnIntent);
-            DiskTransaction.Move(DiskTransaction.Old(root, i), target.LivePath, step.Original, default);
+            DiskTransaction.Move(target, DiskTransaction.Old(root, i), target.LivePath, step.Original, default);
             At(RestorePoint.ReturnedOriginal, i);
         }
         if (DiskTransaction.Inspect(target, journal.Steps[i], root, i) != SwapPhase.Ready)

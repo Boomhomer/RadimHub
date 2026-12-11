@@ -75,6 +75,14 @@ internal static class DiskTransaction
             throw new RestorePlanChangedException();
         string path = New(root, index);
         var parent = DirectoryId(Parent(target));
+        if (target is ICollectionTransactionTarget collection)
+        {
+            var snapshot = CollectionSnapshot.Materialize(collection, step, preview.LegacyProjection.Mode, path, token);
+            return new(target.TargetId, target.StorageIdentity, step.Original, snapshot.Revision, null)
+            {
+                Swap = new(parent, true, snapshot.Bytes, Integrity.Hash(JsonSerializer.SerializeToUtf8Bytes(seals)), SwapPhase.Ready)
+            };
+        }
         if (seals.Length != 1) throw new InvalidDataException("Expected one file.");
         Copy(step.Candidates.Single(), path, token);
         using var input = BackupContentReader.OpenStableFile(path);
@@ -89,11 +97,13 @@ internal static class DiskTransaction
     internal static SwapPhase Inspect(IDiskTransactionTarget target, JournalStep step, string root, int index)
     {
         var proof = step.Swap!;
-        if (proof.Collection || DirectoryId(Parent(target)) != proof.Parent)
+        if (proof.Collection != (target is ICollectionTransactionTarget) || DirectoryId(Parent(target)) != proof.Parent)
             throw new RestoreEvidenceMismatchException("Unregistered disk layout or changed parent.");
-        var live = Revision(target.LivePath);
-        var next = Revision(New(root, index));
-        var old = Revision(Old(root, index));
+        RestoreRevision Read(string path) => target is ICollectionTransactionTarget domain
+            ? CollectionSnapshot.Read(domain, path).Revision : Revision(path);
+        var live = Read(target.LivePath);
+        var next = Read(New(root, index));
+        var old = Read(Old(root, index));
         bool ready = live == step.Original && next == step.Target && !old.Exists;
         bool protectedOnly = !live.Exists && next == step.Target && old == step.Original;
         bool published = live == step.Target && !next.Exists && old == step.Original;
@@ -110,8 +120,20 @@ internal static class DiskTransaction
         return published ? SwapPhase.Published : ready ? SwapPhase.Ready : SwapPhase.Protected;
     }
 
-    internal static void Move(string from, string to, RestoreRevision expected, CancellationToken token)
+    internal static void Move(IDiskTransactionTarget target, string from, string to, RestoreRevision expected, CancellationToken token)
     {
+        if (target is ICollectionTransactionTarget domain)
+        {
+            using var directory = LocalBackupFile.OpenForRename(from, true);
+            var identity = LocalBackupFile.Identify(directory, from, true);
+            if (CollectionSnapshot.Read(domain, from, token, directory).Revision != expected)
+                throw new RestoreEvidenceMismatchException("Directory changed before rename.");
+            token.ThrowIfCancellationRequested();
+            LocalBackupFile.RenameNew(directory, to);
+            if (LocalBackupFile.Identify(directory, to, true) != identity)
+                throw new RestoreEvidenceMismatchException("Unexpected directory rename result.");
+            return;
+        }
         using var handle = LocalBackupFile.OpenForRename(from, false);
         var id = LocalBackupFile.Identify(handle, from);
         using var stream = new FileStream(handle, FileAccess.Read);

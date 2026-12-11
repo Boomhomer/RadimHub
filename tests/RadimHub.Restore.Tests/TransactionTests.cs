@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Text;
+using System.Runtime.InteropServices;
 using RadimHub.Backup;
 using RadimHub.Restore;
 using static DiskPreviewTests;
@@ -8,6 +9,9 @@ using static DiskPreviewTests;
 [SupportedOSPlatform("windows")]
 internal static class TransactionTests
 {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool CreateHardLinkW(string newName, string existingName, IntPtr reserved);
+
     internal class FileTarget(string path, string recovery) : FixtureTarget("Fixture", path, recovery), IDiskTransactionTarget
     {
         public string LivePath => base.StorageIdentity;
@@ -17,6 +21,39 @@ internal static class TransactionTests
         {
             if (mode != RestoreMode.Replace || step.Candidates is not [{ Seal.LogicalId: "document" }])
                 throw new InvalidDataException("This target only accepts one document.");
+        }
+    }
+
+    internal sealed class CollectionTarget(string path, string recovery) : FileTarget(path, recovery), ICollectionTransactionTarget
+    {
+        public string MemberName(string id) => id switch
+        {
+            "document" => "main.bin", "extra" => "detail.bin", "empty" => "empty.bin",
+            _ => throw new InvalidDataException("Unknown logical resource.")
+        };
+        public void ValidateMembers(IReadOnlyCollection<string> members)
+        {
+            if (members.Any(n => n is not ("local.bin" or "main.bin" or "detail.bin" or "empty.bin")) ||
+                members.Contains("detail.bin") != members.Contains("main.bin") ||
+                members.Contains("empty.bin") != members.Contains("main.bin"))
+                throw new InvalidDataException("Incomplete collection.");
+        }
+        public override RestoreRevision ReadRevision() => CollectionSnapshot.Read(this, LivePath).Revision;
+        public override void ValidateSelection(DiskPreviewStep step, RestoreMode mode)
+        {
+            if (!step.Candidates.Select(c => c.Seal.LogicalId).Order().SequenceEqual(new[] { "document", "empty", "extra" }))
+                throw new InvalidDataException("Missing references.");
+        }
+        public override async Task<DiskTargetProjection> PlanDiskAsync(BackupComponent input, RestoreMode mode,
+            IReadOnlyList<RestoreResolution> resolutions, PathRemapper paths, IReadOnlyList<DiskRestoreCandidate> candidates,
+            string recoveryRoot, CancellationToken token)
+        {
+            var projection = await base.PlanDiskAsync(input, RestoreMode.Replace, resolutions, paths, candidates, recoveryRoot, token);
+            var local = CollectionSnapshot.Read(this, LivePath, token);
+            if (mode == RestoreMode.Merge && local.Members.Any(m => candidates.Any(c => MemberName(c.Seal.LogicalId) == m.Name)))
+                throw new InvalidDataException("Merge requires disjoint keys.");
+            return projection with { FutureSpace = [new(recoveryRoot, candidates.Sum(c => c.Seal.Length) +
+                (mode == RestoreMode.Merge ? local.Bytes : 0), PreviewSpaceKind.Candidate)] };
         }
     }
 
@@ -35,20 +72,32 @@ internal static class TransactionTests
         {
             Root = root;
             Gate = new RestoreGate(Path.Combine(root, "recovery"));
-            Target = new FileTarget(Path.Combine(root, "data", "item"), Gate.Root);
-            Planner = new RestorePlanner(engine, [Target]);
+            string live = Path.Combine(root, "data", "item");
+            Target = File.Exists(Path.Combine(root, "collection.marker")) ? new CollectionTarget(live, Gate.Root) : new FileTarget(live, Gate.Root);
+            Planner = Target is CollectionTarget
+                ? new RestorePlanner(engine, [Target, new Notes("Z.notes", Path.Combine(root, "notes.txt"))])
+                : new RestorePlanner(engine, [Target]);
         }
 
         public Task<V2RestorePreview> Preview() =>
-            Planner.PreviewV2Async(Archive, Stage, Gate.Root, ["Fixture"], RestoreMode.Replace);
+            Planner.PreviewV2Async(Archive, Stage, Gate.Root, Target is CollectionTarget ? ["Fixture", "Notes"] : ["Fixture"], RestoreMode.Replace);
 
-        public static async Task<Scenario> Create(string root)
+        public static async Task<Scenario> Create(string root, bool collection = false)
         {
             root = Path.GetFullPath(root);
-            var fixture = new Fixture(root, [CreateResources(root, 8192)[0]]);
+            var resources = CreateResources(root, 8192);
+            if (collection) File.WriteAllText(Path.Combine(root, "collection.marker"), "fixture");
+            var fixture = new Fixture(root, collection ? resources : [resources[0]],
+                collection ? [BackupAdapter.Create("Notes", 1, _ => ValueTask.FromResult(new { value = "new" }))] : []);
             CreatePrivate(Path.Combine(root, "data"));
             var scenario = new Scenario(root, fixture.Engine);
-            File.WriteAllBytes(scenario.Target.LivePath, [1, 3, 5]);
+            if (collection)
+            {
+                File.WriteAllText(Path.Combine(root, "notes.txt"), "old");
+                CreatePrivate(scenario.Target.LivePath);
+                File.WriteAllBytes(Path.Combine(scenario.Target.LivePath, "local.bin"), [1, 3, 5]);
+            }
+            else File.WriteAllBytes(scenario.Target.LivePath, [1, 3, 5]);
             await fixture.Engine.ExportV2InternalAsync(scenario.Archive, Guid.NewGuid());
             return scenario;
         }
@@ -172,8 +221,10 @@ internal static class TransactionTests
     internal static async Task<int> Child(string root, string point)
     {
         if (!Path.IsPathFullyQualified(root) || File.ReadAllText(Path.Combine(root, "tx.marker")) != point) return 4;
-        var engine = new BackupEngine(new(new[] { "Fixture", "Other" }.Select(id =>
-            BackupAdapter.Create(id, 1, _ => ValueTask.FromResult(new { resources = Array.Empty<string>() }))).ToArray()));
+        var engine = new BackupEngine(new([
+            BackupAdapter.Create("Fixture", 1, _ => ValueTask.FromResult(new { resources = Array.Empty<string>() })),
+            BackupAdapter.Create("Other", 1, _ => ValueTask.FromResult(new { resources = Array.Empty<string>() })),
+            BackupAdapter.Create("Notes", 1, _ => ValueTask.FromResult(new { value = "new" }))]));
         var s = new Scenario(root, engine);
         var coordinator = s.Coordinator;
         if (Enum.TryParse<RestoreOutcome>(point, out var outcome))
@@ -183,16 +234,17 @@ internal static class TransactionTests
         }
         var stop = Enum.Parse<RestorePoint>(point);
         await using var preview = await s.Preview();
-        coordinator.Checkpoint = (p, _) =>
+        coordinator.Checkpoint = (p, index) =>
         {
-            if (p == stop)
+            if (p == stop && (p != RestorePoint.AfterApply || index == 1))
             {
                 Console.WriteLine("STOP " + point);
                 Console.Out.Flush();
                 Thread.Sleep(60000);
                 throw new TimeoutException();
             }
-            if (p == RestorePoint.AfterApplied && stop is RestorePoint.WithdrawnCandidate or RestorePoint.ReturnedOriginal)
+            if (p == RestorePoint.AfterApplied && index == preview.LegacyProjection.Steps.Length &&
+                stop is RestorePoint.WithdrawnCandidate or RestorePoint.ReturnedOriginal or RestorePoint.AfterUndo)
                 throw new IOException("force rollback");
         };
         var result = coordinator.ApplyV2(preview, preview.ConfirmationHash);
@@ -225,14 +277,145 @@ internal static class TransactionTests
         }
     }
 
-    internal static async Task DiskCrash(string root)
+    internal static async Task Collection(string root)
     {
-        var s = await Scenario.Create(root);
+        var s = await Scenario.Create(root, true);
+        string live = s.Target.LivePath, local = Path.Combine(live, "local.bin");
+        var sentinel = DiskTransaction.Revision(s.Sentinel);
+        using (var locked = File.Open(local, FileMode.Open, FileAccess.Read, FileShare.None))
+            Reject(() => s.Target.ReadRevision());
+        string alias = Path.Combine(s.Root, "alias.bin");
+        Require(CreateHardLinkW(alias, local, IntPtr.Zero));
+        try { Reject(() => s.Target.ReadRevision()); }
+        finally { File.Delete(alias); }
+        string foreign = Path.Combine(live, "foreign.bin");
+        File.WriteAllText(foreign, "foreign");
+        Reject(() => s.Target.ReadRevision());
+        File.Delete(foreign);
+        File.CreateSymbolicLink(foreign, s.Sentinel);
+        try { Reject(() => s.Target.ReadRevision()); }
+        finally { File.Delete(foreign); }
+        await using (var plan = await s.Planner.PreviewV2Async(s.Archive, s.Stage, s.Gate.Root, ["Fixture"], RestoreMode.Merge))
+        {
+            Expect(s.Coordinator.ApplyV2(plan, plan.ConfirmationHash).Transaction, RestoreOutcome.Committed);
+            Require(Directory.GetFiles(live).Length == 4 && File.ReadAllBytes(local).SequenceEqual(new byte[] { 1, 3, 5 }));
+        }
+        try
+        {
+            await using var collision = await s.Planner.PreviewV2Async(s.Archive, s.Stage, s.Gate.Root, ["Fixture"], RestoreMode.Merge);
+            throw new Exception("Conflict accepted.");
+        }
+        catch (InvalidDataException) { }
+        foreach (var state in new[] { "present", "missing", "empty" })
+        {
+            if (state == "missing") Directory.Move(live, live + ".saved");
+            if (state == "empty") CreatePrivate(live);
+            var prior = s.Target.ReadRevision();
+            await using var plan = await s.Preview();
+            var coordinator = s.Coordinator;
+            coordinator.Checkpoint = (p, i) => { if (p == RestorePoint.AfterApplied && i == 1) throw new IOException("rollback"); };
+            Expect(coordinator.ApplyV2(plan, plan.ConfirmationHash).Transaction, RestoreOutcome.RolledBack);
+            Require(prior == s.Target.ReadRevision() && DiskTransaction.Revision(s.Sentinel) == sentinel);
+            Require(File.ReadAllText(Path.Combine(s.Root, "notes.txt")) == "old");
+        }
+        await using var success = await s.Preview();
+        Expect(s.Coordinator.ApplyV2(success, success.ConfirmationHash).Transaction, RestoreOutcome.Committed);
+        Require(Directory.GetFiles(live).Length == 3 && !File.Exists(local));
+    }
+
+    internal static async Task CollectionEvidence(string root)
+    {
+        var s = await Scenario.Create(root, true);
         var original = s.Target.ReadRevision();
         var sentinel = DiskTransaction.Revision(s.Sentinel);
-        foreach (var point in new[] { RestorePoint.ClaimFlushed, RestorePoint.ClaimPublished, RestorePoint.AfterClaim,
+        foreach (var phase in Enum.GetValues<SwapPhase>().Skip(1))
+        {
+            await using var plan = await s.Preview();
+            var engine = s.Coordinator;
+            bool hit = false;
+            engine.PhaseSaved = p => { if (p == phase) { hit = true; throw new IOException("phase"); } };
+            bool reversing = phase >= SwapPhase.WithdrawIntent;
+            engine.Checkpoint = (p, i) => { if (reversing && p == RestorePoint.AfterApplied && i == 1) throw new IOException("undo"); };
+            var result = engine.ApplyV2(plan, plan.ConfirmationHash);
+            Require(hit);
+            Expect(result.Transaction, reversing ? RestoreOutcome.Blocked : RestoreOutcome.RolledBack);
+            Expect(s.Coordinator.Recover(), reversing ? RestoreOutcome.RolledBack : RestoreOutcome.Clean);
+            Require(s.Target.ReadRevision() == original && DiskTransaction.Revision(s.Sentinel) == sentinel);
+        }
+        foreach (string change in new[] { "lock", "space", "missing", "extra", "parent", "same", "foreign", "marker", "journal", "version" })
+        {
+            string dir = Directory.CreateDirectory(Path.Combine(s.Root, change)).FullName;
+            var test = await Scenario.Create(dir, true);
+            var prior = test.Target.ReadRevision();
+            var proof = DiskTransaction.Revision(test.Sentinel);
+            await using var plan = await test.Preview();
+            var engine = test.Coordinator;
+            engine.Checkpoint = (p, _) =>
+            {
+                if (p is RestorePoint.AfterApplied or RestorePoint.BeforeUndo) throw new IOException("pause recovery");
+            };
+            Expect(engine.ApplyV2(plan, plan.ConfirmationHash).Transaction, RestoreOutcome.Blocked);
+            string pending = test.Gate.Pending, live = test.Target.LivePath;
+            string saved = DiskTransaction.Old(pending, 0), local = Path.Combine(saved, "local.bin");
+            string journal = RestoreJournal.JournalPath(pending);
+            var recover = test.Coordinator;
+            using var locked = change == "lock" ? File.Open(local, FileMode.Open, FileAccess.Read, FileShare.None) : null;
+            switch (change)
+            {
+                case "space": recover.Volumes = _ => new("full", 0); break;
+                case "missing": Directory.Move(saved, saved + ".moved"); break;
+                case "extra": File.WriteAllText(Path.Combine(live, "unexpected"), "foreign"); break;
+                case "parent":
+                    string parent = Path.GetDirectoryName(live)!;
+                    Directory.Move(parent, parent + ".old");
+                    CreatePrivate(parent);
+                    Directory.Move(Path.Combine(parent + ".old", "item"), live);
+                    break;
+                case "same":
+                    string member = Path.Combine(live, "main.bin");
+                    File.Move(member, member + ".old");
+                    File.Copy(member + ".old", member);
+                    File.Move(member + ".old", Path.Combine(dir, "saved.bin"));
+                    break;
+                case "foreign": Directory.Move(live, live + ".new"); CreatePrivate(live); break;
+                case "marker": File.Move(test.Gate.Active, test.Gate.Active + ".saved"); break;
+                case "journal": File.WriteAllText(journal, "{"); break;
+                case "version":
+                    var envelope = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllBytes(journal))!;
+                    var body = System.Text.Json.Nodes.JsonNode.Parse(Convert.FromBase64String(envelope["Body"]!.GetValue<string>()))!;
+                    body["Version"] = 99;
+                    var bytes = Encoding.UTF8.GetBytes(body.ToJsonString());
+                    envelope["Body"] = Convert.ToBase64String(bytes);
+                    envelope["Hash"] = Integrity.Hash(bytes);
+                    File.WriteAllText(journal, envelope.ToJsonString());
+                    break;
+            }
+            var identity = DiskTransaction.DirectoryId(live);
+            var expected = change == "lock" ? RestoreOutcome.Deferred : RestoreOutcome.Blocked;
+            Expect(recover.Recover(), expected);
+            Expect(recover.Recover(), expected);
+            Require(DiskTransaction.DirectoryId(live) == identity && Directory.Exists(pending));
+            Reject(() => { using var writer = test.Gate.EnterWriter(); });
+            locked?.Dispose();
+            Require(CollectionSnapshot.Read((CollectionTarget)test.Target, change == "missing" ? saved + ".moved" : saved).Revision == prior);
+            Require(DiskTransaction.Revision(test.Sentinel) == proof);
+            if (change is "lock" or "space") Expect(test.Coordinator.Recover(), RestoreOutcome.RolledBack);
+            Console.WriteLine($"PASS {change} -> {expected}, original and sentinel proved");
+        }
+    }
+
+    internal static Task DiskCrash(string root) => Crashes(root, false);
+    internal static Task CollectionCrash(string root) => Crashes(root, true);
+
+    private static async Task Crashes(string root, bool collection)
+    {
+        var s = await Scenario.Create(root, collection);
+        var original = s.Target.ReadRevision();
+        var sentinel = DiskTransaction.Revision(s.Sentinel);
+        foreach (var point in (collection ? new[] { RestorePoint.AfterApplied, RestorePoint.AfterApply, RestorePoint.AfterUndo } : [])
+            .Concat(new[] { RestorePoint.ClaimFlushed, RestorePoint.ClaimPublished, RestorePoint.AfterClaim,
             RestorePoint.ProtectedOriginal, RestorePoint.PublishedCandidate, RestorePoint.WithdrawnCandidate,
-            RestorePoint.ReturnedOriginal, RestorePoint.AfterTerminal, RestorePoint.AfterArchive })
+            RestorePoint.ReturnedOriginal, RestorePoint.AfterTerminal, RestorePoint.AfterArchive }))
         {
             await Run(s.Root, point.ToString(), true);
             var expected = point switch
@@ -245,6 +428,8 @@ internal static class TransactionTests
             await Run(s.Root, expected.ToString(), false);
             await Run(s.Root, "Clean", false);
             Require(s.Target.ReadRevision() == (expected == RestoreOutcome.Committed ? before : original));
+            if (collection) Require(File.ReadAllText(Path.Combine(s.Root, "notes.txt")) ==
+                (expected == RestoreOutcome.Committed ? "new" : "old"));
             Require(DiskTransaction.Revision(s.Sentinel) == sentinel);
             Console.WriteLine($"PASS killed {point} -> {expected} -> Clean");
         }

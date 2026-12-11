@@ -28,9 +28,25 @@ dotnet "$base/backup/bin/RadimHub.Backup.Tests/release/RadimHub.Backup.Tests.dll
 dotnet $restore "$base/work" --tx-small
 ```
 
+## 05B – kolekce a doménová integrace
+
+05A uzavřel 58fece1. [CollectionSnapshot](../src/RadimHub.Restore/CollectionSnapshot.cs) rozšiřuje [DiskTransaction](../src/RadimHub.Restore/DiskTransaction.cs) o opt-in plochý adresář nejvýše 64 souborů. Jeden žurnálový krok. Doména přiděluje názvy a ověřuje sadu. Revize váže ID adresáře a seřazené názvy, identity, délky a SHA každého členu. Zkušební doména připouští samostatný lokální soubor a nerozdělitelnou trojici dokument, detail, prázdný soubor. Logické odkazy musí odpovídat deklaraci v JSON. Replace nahrazuje celek. Merge kopíruje ověřený originál a přidá disjunktní vstupy do nové kompletní sady. Kolize znamená odmítnutí. Adresář musí být na stejném svazku jako recovery. Není dovoleno kopírování místo rename. Reparse se detekuje přes atributy i otevření bez následování odkazu, hardlink přes počet odkazů z handle. Výchozí profil spoléhá na spolupracující zapisovatele pod gate a soukromé ACL. Dvojice přesunů netvoří atomickou operaci.
+
+[TransactionTests](../tests/RadimHub.Restore.Tests/TransactionTests.cs) kontrolují fyzické stavy podle původní revize, nové revize, identity rodiče a nedotčeného sentinelu. Při rozporu identity, verze, markeru či obsahu nenastane pokus odhadnout stav podle času. První běh CollectionEvidence odhalil odmítnutí archivace adresáře pending po obnovení simulované kapacity. Výsledek byl Blocked po trvalém návratu. V2 nyní archivuje přes ověřený handle s opakováním omezeným TransientFileSystem a kontrolou identity při každém pokusu. Pin adresáře chrání důkazy i bez paměťových kopií. Opravený běh 3/3 v evidence2.log.
+
+[CalendarTransaction](../tests/RadimHub.Backup.Compatibility.Tests/CalendarTransaction.cs) sestavuje skutečné Calendar a Synapse cíle a komponentový validátor, soukromé testovací poznámky a workspace, prázdný katalog. Změna závislosti po náhledu odmítnuta. Merge i Replace bez volby selhaly na zamčeném workspace. S volbou se uplatní tři cíle, žádný krok rozložení. Ověřen rollback po třetím kroku, potvrzené poznámky, CAL-R07 calendar.layout.unreadable a výslovná neúplnost výsledku. Po ukončení vlastního procesu po třetím zápisu následovalo RecoveryStartup.Start přes RecoveryLifecycle ve dvou samostatných procesech s výsledky RolledBack a Clean. Rodič držel layout výlučně, po testu ověřil identitu i hash. Kontrolní harness všech pěti adaptérů prošel. V2 nemá veřejný vstup ani implicitní fallback.
+
+```powershell
+dotnet $restore "$base/work" --only Collection CollectionCrash CollectionEvidence
+dotnet build tests/RadimHub.Backup.Compatibility.Tests/RadimHub.Backup.Compatibility.Tests.csproj -c Release --artifacts-path "$base/compat"
+dotnet "$base/compat/bin/RadimHub.Backup.Compatibility.Tests/release/RadimHub.Backup.Compatibility.Tests.dll" "$base/work"
+```
+
 ## Stav předání
 
-05A má interní GO pro jednoduchý Replace a kombinaci s dokumenty. Běží fyzický test 05B. Následují kolekce a Calendar se Synapse.
+05A má interní GO pro jednoduchý Replace a kombinaci s dokumenty. Kolekce, recovery a Calendar se Synapse jsou implementovány. Fyzický běh nad 4 GiB na 58fece1 pokračuje, zbývá závěrečná kvalifikace a kontrola mezí.
+
+Collection, CollectionCrash, CollectionEvidence prošly 3/3 po rozšíření o hardlink a druhý cíl. V collection-mixed.log je 12 skutečných ukončení procesů, vedle devíti bodů 05A také mezi cíli, po druhém zápisu a při společném rollbacku. Všech osm navazujících stavů SwapPhase po Ready má samostatnou řízenou výjimku. Zamčený důkaz vedl k Deferred, nedostatek místa při návratu k Blocked, po odstranění překážky oba RolledBack. Chybějící originál, soubor navíc, změněný rodič, náhrada členu stejnými bajty, cizí živý adresář, chybějící marker, poškozený žurnál a verze 99 s platným hashem vedly opakovaně k Blocked. Vždy ověřena ochrana originálu a sentinelu a zákaz zápisů. Calendar Transfer 15/15, Synapse plánování 10/10 a párová validace 5/5.
 
 ### Historie 05A.1
 

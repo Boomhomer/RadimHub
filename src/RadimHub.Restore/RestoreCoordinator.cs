@@ -451,7 +451,28 @@ public sealed partial class RestoreCoordinator(RestoreGate gate, RestorePlanner 
 
     private RestoreResult Archive(RestoreJournal journal, Exception? cause = null)
     {
-        TransientFileSystem.Run(() => Directory.Move(gate.Pending, ArchivePath(journal.OperationId)));
+        if (journal.Claim is { } claim)
+        {
+            string archive = ArchivePath(journal.OperationId);
+            TransientFileSystem.Run(() =>
+            {
+                try
+                {
+                    using var handle = LocalBackupFile.OpenForRename(gate.Pending, true);
+                    if (LocalBackupFile.Identify(handle, gate.Pending, true) != claim.DirectoryId)
+                        throw new RestoreEvidenceMismatchException("Changed terminal directory.");
+                    LocalBackupFile.RenameNew(handle, archive);
+                }
+                catch (IOException error) when (error.InnerException is System.ComponentModel.Win32Exception native)
+                {
+                    if (native.NativeErrorCode == 5) throw new UnauthorizedAccessException("Terminal directory is busy.", error);
+                    if (native.NativeErrorCode is 32 or 33) throw new IOException(error.Message, unchecked((int)0x80070000) | native.NativeErrorCode);
+                    throw;
+                }
+            }, () => VerifyClaim(gate.Pending, journal));
+            VerifyClaim(archive, journal);
+        }
+        else TransientFileSystem.Run(() => Directory.Move(gate.Pending, ArchivePath(journal.OperationId)));
         At(RestorePoint.AfterArchive, -1);
         if (RestoreGate.Exists(gate.Active)) File.Delete(gate.Active);
         return Terminal(journal, cause);
@@ -483,6 +504,7 @@ public sealed partial class RestoreCoordinator(RestoreGate gate, RestorePlanner 
         var copies = new RecoveryCopies(journal.Steps.Length);
         try
         {
+            if (journal.Claim != null) copies.Pin = new PrivateBackupDirectory(directory);
             VerifyClaim(directory, journal);
             VerifySwaps(directory, journal);
             for (int i = 0; i < journal.Steps.Length; i++)
@@ -513,12 +535,15 @@ public sealed partial class RestoreCoordinator(RestoreGate gate, RestorePlanner 
 
     private sealed class RecoveryCopies(int count) : IDisposable
     {
+        internal IDisposable? Pin;
         private readonly VerifiedRecoveryCopy?[] _copies = new VerifiedRecoveryCopy?[count];
         internal VerifiedRecoveryCopy? this[int index] { get => _copies[index]; set => _copies[index] = value; }
         public void Dispose()
         {
             foreach (var copy in _copies) copy?.Close();
             Array.Clear(_copies);
+            Pin?.Dispose();
+            Pin = null;
         }
     }
 

@@ -77,6 +77,9 @@ internal static class Program
             ("V2 claim exclusion and journal compatibility", DiskPreviewTests.ClaimContract),
             ("V2 gated disk transaction", TransactionTests.DiskApply),
             ("V2 memory and disk rollback", TransactionTests.Mixed),
+            ("V2 complete collection Replace and disjoint Merge", TransactionTests.Collection),
+            ("V2 collection restart", TransactionTests.CollectionCrash),
+            ("V2 interrupted collection phases and foreign evidence", TransactionTests.CollectionEvidence),
             ("V2 restart after interrupted claim and publication", TransactionTests.DiskCrash)
         ];
         if (args.Length > 1)

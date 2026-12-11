@@ -20,6 +20,11 @@ internal static class Program
 
     public static async Task Main(string[] args)
     {
+        if (args is ["--calendar-transaction", var directory, var action])
+        {
+            await CalendarTransaction.Child(directory, action);
+            return;
+        }
         if (args is not [var work] || !Directory.Exists(work))
             throw new ArgumentException("Expected an existing test work directory.");
         string root = Path.Combine(Path.GetFullPath(work), "compat-" + Guid.NewGuid().ToString("N"));
@@ -39,7 +44,7 @@ internal static class Program
                 File.Delete(Path.Combine(root, "Staging", ".v2-preview.lock"));
                 Directory.Delete(Path.Combine(root, "Staging"));
             }
-            Directory.Delete(root);
+            if (!Directory.Exists(Path.Combine(root, "transactions"))) Directory.Delete(root);
         }
     }
 
@@ -113,6 +118,7 @@ internal static class Program
             }
         }
         await VerifyRealPreviewAsync(engine, v1Path, v2Path, root, calendar, synapse);
+        await CalendarTransaction.Run(root, v2Path);
         Console.WriteLine("PASS five production adapters, public V1 and internal V2, Prism 1–3, Calendar 1–2, CAL-R07, unknown and unsupported states");
     }
 
