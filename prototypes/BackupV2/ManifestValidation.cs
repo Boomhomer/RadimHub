@@ -48,7 +48,8 @@ internal static class ManifestValidation
         Require(unbound.Count == 0, "Unbound physical entry.");
         foreach (var warning in manifest.Warnings)
             Require(warning is not null && components.Contains(warning.ComponentId)
-                && IsDottedId(warning.Code) && IsDottedId(warning.TargetId), "Invalid structured warning.");
+                && IsDottedId(warning.Code) && (warning.TargetId is null || IsDottedId(warning.TargetId)),
+                "Invalid structured warning.");
         return payloads;
     }
 

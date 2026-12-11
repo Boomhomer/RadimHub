@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../BackupV2/BackupV2.csproj" />
+    <ProjectReference Include="../../src/RadimHub.Integration/RadimHub.Integration.csproj" />
+    <ProjectReference Include="../../src/Modules/ImageConverter/ImageConverter.Module/ImageConverter.Module.csproj" />
+    <ProjectReference Include="../../src/Modules/Kalendar/RadimHub.Kalendar.csproj" />
+    <ProjectReference Include="../../src/Modules/Rozcestnik/Rozcestnik.Module/Rozcestnik.Module.csproj" />
+    <ProjectReference Include="../../src/Modules/XmlFeedExplorer/RadimHub.XmlFeedExplorer.csproj" />
+  </ItemGroup>
+</Project>

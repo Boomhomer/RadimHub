@@ -5,6 +5,7 @@
     <UseWindowsForms>false</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="BackupV2.Compatibility" />
     <PackageReference Include="SharpZipLib" Version="[1.4.2]" />
   </ItemGroup>
 </Project>

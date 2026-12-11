@@ -306,6 +306,27 @@ Navržený produkční kontrakt vrací oddělené výsledky local/external, u ne
 
 **Ověření.** Stávající build a režimy `publication`, `roundtrip` a `security` na místním pevném NTFS. 20 publikačních scénářů, 3 round-trip/cancel a 34 odmítnutí + 1 staging PASS. Lokální výpisy `artifacts/spb-v2-02/02K-*.log`.
 
+## 02L – Kompatibilita V1 a V2
+
+[Samostatný harness](../prototypes/BackupV2.Compatibility/Program.cs) volá veřejné produkční adaptéry proti vlastním kořenům. V1 zálohu skutečně vytvoří přes `BackupEngine.ExportManualAsync`. Syntetické starší obálky sestaví harness a ověří jejich integritu i doménový význam produkčním `BackupEngine.Validate`. V2 přenese původní JSON a uloženou verzi. Harness znovu předá hodnotu produkčním validátorům prostřednictvím jednorázové testovací obálky V1; produkční most nepotřebuje vyrábět V1 dokument.
+
+| Kontrakt | Kvalifikovaný vzorek |
+|---|---|
+| Shell / Pathfinder | Reálně exportovaná konfigurace čistého profilu, komponentová ID a payload 1. |
+| Prism | Skutečný payload 3 a cílené reprezentativní vzorky 1/2 odvozené od původní struktury nastavení, validace původní verze a status budoucí 4. |
+| Synapse | Skutečné čtení syntetického uloženého workspace a chybějícího katalogu; stejný výstup a stejný doménový validátor po V2 přenosu. Databáze, vázaný souhlas volného textu a konflikty se přebírají jako existující doménové mechanismy; tento harness je znovu nekvalifikuje. |
+| Calendar | Skutečný payload 2 s událostí a nečitelným workspace, syntetický payload 1 s poznámkou, odmítnutí již upgradované hodnoty vydávané za verzi 1, status budoucí 3, skutečný Restore preview obou podporovaných verzí. |
+| Neznámá komponenta | Zachovaná identita, payload i status, bez povýšení na podporovanou. |
+
+Směrování rozlišilo V1 označené suffixem V2 a V2 se suffixem JSON. Neznámý obsah má samostatnou diagnostiku; useknuté V1/V2 a nepodporované V1 zůstávají chybou vybrané větve. Produkční návrh má vybrat a validovat formát nad jediným stabilním handle. CAL-R07 v prototypu mapuje skutečný `unreadable` na `calendar.layout.unreadable`, nese komponentu a volitelný cíl a přečte upozornění pro náhled. Známý kód určí lokalizovaný text a neúplnost, neznámý kód dostane obecný text bez převzetí cizího sdělení. Skutečné UI ani produkční volání mostu se zde nekvalifikují.
+
+```powershell
+dotnet build prototypes/BackupV2.Compatibility/BackupV2.Compatibility.csproj -c Release --artifacts-path artifacts/spb-v2-02/compat-build -v quiet
+dotnet artifacts/spb-v2-02/compat-build/bin/BackupV2.Compatibility/release/BackupV2.Compatibility.dll
+```
+
+**Ověření.** Build harnessu a jeho skutečných závislostí bez varování a chyb. Matice výše, routování a CAL-R07 PASS na .NET 10.0.15. Výpis `artifacts/spb-v2-02/02L-compat.log`.
+
 ## Stav předání
 
-02I–02K ověřeny (02I `7dbaf98`, 02J `01036d6`). Následuje 02L, obsahová detekce a kompatibilita skutečných kontraktů. Externí publikace byla zatím simulována místními adresáři.
+02I–02L ověřeny, 02K `43d3371`, revize 02L je commit této sekce. Pozdější integrace musí ověřit úplné konflikty a pravidla dat v produkčním mostu. Pokračuje 02M s diskovými Restore kandidáty.

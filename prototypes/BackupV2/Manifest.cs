@@ -24,7 +24,7 @@ internal sealed record Manifest(string Format, int Version, Guid BackupId, DateT
 internal sealed record Component(string Id, int PayloadVersion, string Payload, FileReference[] Files);
 internal sealed record FileReference(string Id, string Entry);
 internal sealed record Entry(string Name, long Size, string Sha256, string Compression);
-internal sealed record Warning(string ComponentId, string Code, string TargetId);
+internal sealed record Warning(string ComponentId, string Code, string? TargetId = null);
 internal sealed record CaptureItem(long Size, Func<Stream> Open, bool Compress, string? LogicalId = null);
 internal sealed record CaptureComponent(string Id, int PayloadVersion, CaptureItem Payload, CaptureItem[] Files);
 
