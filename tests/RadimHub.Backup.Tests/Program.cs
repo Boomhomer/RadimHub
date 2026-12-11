@@ -41,7 +41,9 @@ internal static class Program
             ("SPB-09 an unreadable record of automatic backups is reported, never rewritten and recovers when moved aside",
                 UnreadableRecord),
             ("Retention protects manual, foreign, modified, replaced and pinned files", Retention),
-            ("External publication failures preserve verified local backups", ExternalPublication)
+            ("External publication failures preserve verified local backups", ExternalPublication),
+            ("Internal V1/V2 routing and stable source ownership", V2ReaderTests.Routing),
+            ("Production V2 structure, integrity, budgets and mutation fixtures", V2ReaderTests.Structure)
         ];
         int failures = 0;
         foreach (var test in tests)

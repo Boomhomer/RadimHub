@@ -21,6 +21,9 @@ public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProv
     public BackupDocument Validate(ReadOnlyMemory<byte> bytes) => _format.Read(bytes);
     public BackupDocument ValidateFile(string path) => Validate(BackupFiles.Read(path));
 
+    internal Task<V2.VerifiedBackup> ReadInternalAsync(string path, string? selectPayload = null, CancellationToken token = default) =>
+        new BackupContentReader(registry).ReadAsync(path, selectPayload, token);
+
     public async Task<BackupArtifact> ExportManualAsync(string path, IReadOnlyCollection<string>? selection = null,
         CancellationToken cancellationToken = default)
     {
