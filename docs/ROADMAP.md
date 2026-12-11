@@ -65,7 +65,7 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 
 **Historické pořadí vývoje (aktualizováno 8. 12. 2026 při review IC-B, upřesňuje rozhodnutí Q2):** 1. dokončení Prismu (IC-B až IC-F, hotovo a sloučeno do `main` 9. 12. 2026); 2. Adaptive Desktop Experience (ADX, RH-072); 3. System Tray Integration (RH-071); 4. Scribe (PDF Converter, etapa 5); poté další schválené kapitoly podle následného rozhodnutí uživatele. RH-041 zůstává budoucí etapou automatizace (etapa 8). Číslování etap v tabulce je evidenční, nikoli pořadí realizace.
 
-**Stav na pracovní větvi `feature/backup-v2`**. SPB-V2-02 je kvalifikován pro návrhové review. Na [interní čtení a zápis 03](BACKUP_FORMAT_V2_03.md) navazuje [binární capture a interní náhled 04](BACKUP_FORMAT_V2_04.md). Veřejné cesty zůstávají V1. Etapy 05–08 a veřejná aktivace V2 mají vlastní brány. Vzájemné pořadí ADX → System Tray → Scribe se zachovává.
+Na pracovní větvi `feature/backup-v2` je SPB-V2-02 kvalifikován pro návrhové review. Na [interní čtení a zápis 03](BACKUP_FORMAT_V2_03.md) navazuje [binární capture a interní náhled 04](BACKUP_FORMAT_V2_04.md) a [interní transakční obnova a zotavení 05](BACKUP_FORMAT_V2_05.md). Veřejné cesty zůstávají V1. Etapy 06–08 a veřejná aktivace V2 mají vlastní brány. Vzájemné pořadí ADX → System Tray → Scribe se zachovává.
 
 Počty a hranice bloků jsou orientační. Podrobné schválené zadání vzniká v dokumentu konkrétní etapy. Rozcestník lze realizovat před společnou správou nastavení pouze při zachování bezpečnosti a kompatibility jeho dat. Modernizace vzhledu Shellu pokračuje výhradně v rámci ADX (RH-072) nad současným WinForms; přechod na jiný UI framework není cílem.
 

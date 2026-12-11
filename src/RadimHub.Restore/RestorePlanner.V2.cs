@@ -26,17 +26,19 @@ internal sealed record OmittedPreviewTarget(string Id, string Reason);
 internal sealed record V2PreviewWarning(string ComponentId, string Code, string? TargetId, V2WarningText Text);
 internal enum V2WarningText { CalendarLayoutUnreadable, ComponentIncomplete }
 
-internal sealed record DiskPreviewStep(IDiskPreviewTarget Target, string StorageIdentity, RestoreRevision Original,
+internal sealed record DiskPreviewStep(IDiskPreviewTarget Target, string StorageIdentity, RestoreRevision Original, LocalBackupIdentity? Parent,
     IReadOnlyList<string> Dependencies, IReadOnlyList<DiskRestoreCandidate> Candidates,
     IReadOnlyList<RestoreChange> Changes, IReadOnlyList<RestoreConflict> Conflicts);
 
-internal sealed class V2RestorePreview(DiskRestoreWorkspace workspace, string sourcePath, V2SourceSeal source,
+internal sealed class V2RestorePreview(RestorePlanner owner, string recoveryRoot, DiskRestoreWorkspace workspace, string sourcePath, V2SourceSeal source,
     RestorePlan legacyProjection, IReadOnlyList<string> selection, IReadOnlyList<RestoreResolution> choices,
     IReadOnlyList<OmittedPreviewTarget> omitted, IReadOnlyList<DiskPreviewStep> disk,
     IReadOnlyList<V2PreviewWarning> warnings, bool incomplete, IReadOnlyList<PreviewVolumeDemand> capacity,
     IReadOnlyList<string> unknownCapacity, IReadOnlyList<VerifiedComponent> components) : IAsyncDisposable
 {
     public Guid Operation => workspace.Operation;
+    internal RestorePlanner Owner { get; } = owner;
+    internal string RecoveryRoot { get; } = recoveryRoot;
     public Guid PlanId => workspace.Plan;
     public V2SourceSeal Source { get; } = source;
     public RestorePlan LegacyProjection { get; } = legacyProjection;
@@ -82,11 +84,15 @@ internal sealed class V2RestorePreview(DiskRestoreWorkspace workspace, string so
 
     private string ComputeBinding() => Integrity.Hash(JsonSerializer.SerializeToUtf8Bytes(new
     {
-        Operation, PlanId, Source, SelectedComponents, LegacyProjection.Mode, LegacyProjection.ConfirmationHash,
+        Operation, PlanId, Source, RecoveryRoot, SelectedComponents, LegacyProjection.Mode, LegacyProjection.ConfirmationHash,
+        MemoryPlans = LegacyProjection.Steps.Select(step => new
+        {
+            step.ComponentId, step.TargetId, step.StorageIdentity, step.Preview.Original, step.CandidateHash
+        }),
         Choices, Omitted, Warnings, Incomplete, UnknownCapacity,
         FilePlans = Disk.Select(step => new
         {
-            step.Target.ComponentId, step.Target.TargetId, step.StorageIdentity, step.Original, step.Dependencies,
+            step.Target.ComponentId, step.Target.TargetId, step.StorageIdentity, step.Original, step.Parent, step.Dependencies,
             Candidates = step.Candidates.Select(candidate => candidate.Seal), step.Changes, step.Conflicts
         })
     }));
@@ -174,7 +180,9 @@ public sealed partial class RestorePlanner
                     unknownSpace.Add(target.TargetId);
                 else
                     space.AddRange(projection.FutureSpace);
-                disk.Add(new(target, identity, revision, Array.AsReadOnly(dependencies), candidates,
+                LocalBackupIdentity? parent = target is IDiskTransactionTarget tx
+                    ? DiskTransaction.DirectoryId(DiskTransaction.Parent(tx)) : null;
+                disk.Add(new(target, identity, revision, parent, Array.AsReadOnly(dependencies), candidates,
                     Array.AsReadOnly(projection.Changes.ToArray()), Array.AsReadOnly(projection.Conflicts.ToArray())));
             }
 
@@ -183,7 +191,7 @@ public sealed partial class RestorePlanner
                 warning.Code == "calendar.layout.unreadable" && warning.TargetId == "kalendar.workspace"
                     ? V2WarningText.CalendarLayoutUnreadable : V2WarningText.ComponentIncomplete)).ToArray();
             var capacity = PreviewCapacity.Check(space, resolveVolume, DiskRestoreWorkspace.ReserveBytes);
-            var result = new V2RestorePreview(workspace, sourcePath, new(archive.BackupId, sourceIdentity, source.Length, sourceHash),
+            var result = new V2RestorePreview(this, recoveryRoot, workspace, sourcePath, new(archive.BackupId, sourceIdentity, source.Length, sourceHash),
                 memoryPlan, Array.AsReadOnly(json.Select(component => component.Id).Order(StringComparer.OrdinalIgnoreCase).ToArray()),
                 Array.AsReadOnly(choices), Array.AsReadOnly(omitted.Order(StringComparer.Ordinal)
                     .Select(id => new OmittedPreviewTarget(id, "explicit-user-choice")).ToArray()),
@@ -244,6 +252,7 @@ public sealed partial class RestorePlanner
 
     internal void RevalidateTargets(V2RestorePreview preview, CancellationToken token)
     {
+        if (preview.Owner != this) throw new RestorePlanChangedException();
         var selected = preview.SelectedComponents.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var registered = _targets.Values.Where(target => selected.Contains(target.ComponentId)).ToArray();
         var omitted = preview.Omitted.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
@@ -261,7 +270,9 @@ public sealed partial class RestorePlanner
         foreach (var step in preview.Disk)
         {
             token.ThrowIfCancellationRequested();
-            if (step.Target.StorageIdentity != step.StorageIdentity || step.Target.ReadRevision() != step.Original ||
+            if (step.Target is IDiskTransactionTarget tx && (!OperatingSystem.IsWindows() ||
+                    step.Parent != DiskTransaction.DirectoryId(DiskTransaction.Parent(tx))) ||
+                step.Target.StorageIdentity != step.StorageIdentity || step.Target.ReadRevision() != step.Original ||
                 !step.Target.PreviewDependencies.Order(StringComparer.Ordinal).SequenceEqual(step.Dependencies))
                 throw new RestorePlanChangedException();
         }

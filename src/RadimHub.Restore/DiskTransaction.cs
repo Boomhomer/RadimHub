@@ -51,7 +51,7 @@ internal static class DiskTransaction
     private static RestoreRevision Fingerprint(LocalBackupIdentity identity, long bytes, string digest) =>
         new(true, Integrity.Hash(JsonSerializer.SerializeToUtf8Bytes(new { identity, bytes, digest })));
 
-    internal static void Copy(DiskRestoreCandidate file, string path, CancellationToken token)
+    internal static LocalBackupIdentity Copy(DiskRestoreCandidate file, string path, CancellationToken token)
     {
         using var input = BackupContentReader.OpenStableFile(file.OwnedPath);
         var seal = file.Seal;
@@ -63,6 +63,7 @@ internal static class DiskTransaction
         output.Flush(true);
         output.Position = 0;
         if (Hash(output, token) != seal.Sha256) throw new InvalidDataException("Candidate write verification failed.");
+        return LocalBackupFile.Identify(output.SafeFileHandle, path);
     }
 
     internal static JournalStep Prepare(IDiskTransactionTarget target, DiskPreviewStep step, string root, int index,
@@ -75,6 +76,7 @@ internal static class DiskTransaction
             throw new RestorePlanChangedException();
         string path = New(root, index);
         var parent = DirectoryId(Parent(target));
+        if (step.Parent != parent) throw new RestorePlanChangedException();
         if (target is ICollectionTransactionTarget collection)
         {
             var snapshot = CollectionSnapshot.Materialize(collection, step, preview.LegacyProjection.Mode, path, token);
@@ -84,9 +86,8 @@ internal static class DiskTransaction
             };
         }
         if (seals.Length != 1) throw new InvalidDataException("Expected one file.");
-        Copy(step.Candidates.Single(), path, token);
-        using var input = BackupContentReader.OpenStableFile(path);
-        var expected = Fingerprint(LocalBackupFile.Identify(input.SafeFileHandle, path), seals[0].Length, seals[0].Sha256);
+        var created = Copy(step.Candidates.Single(), path, token);
+        var expected = Fingerprint(created, seals[0].Length, seals[0].Sha256);
         return new(target.TargetId, target.StorageIdentity, step.Original, expected, null)
         {
             Swap = new(parent, false, seals.Sum(s => s.Length), Integrity.Hash(JsonSerializer.SerializeToUtf8Bytes(seals)), SwapPhase.Ready)
@@ -94,13 +95,14 @@ internal static class DiskTransaction
     }
 
     // Intent writes bracket each non-overwriting rename. Recovery accepts only an adjacent physical state.
-    internal static SwapPhase Inspect(IDiskTransactionTarget target, JournalStep step, string root, int index)
+    internal static SwapPhase Inspect(IDiskTransactionTarget target, JournalStep step, string root, int index,
+        CancellationToken token = default)
     {
         var proof = step.Swap!;
         if (proof.Collection != (target is ICollectionTransactionTarget) || DirectoryId(Parent(target)) != proof.Parent)
             throw new RestoreEvidenceMismatchException("Unregistered disk layout or changed parent.");
         RestoreRevision Read(string path) => target is ICollectionTransactionTarget domain
-            ? CollectionSnapshot.Read(domain, path).Revision : Revision(path);
+            ? CollectionSnapshot.Read(domain, path, token).Revision : Revision(path, token);
         var live = Read(target.LivePath);
         var next = Read(New(root, index));
         var old = Read(Old(root, index));

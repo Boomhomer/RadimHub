@@ -78,6 +78,7 @@ internal sealed record CollectionSnapshot(RestoreRevision Revision, IReadOnlyLis
         domain.ValidateMembers(names);
         RestoreGate.EnsurePrivateRoot(path);
         using var pin = new PrivateBackupDirectory(path);
+        var created = new Dictionary<string, LocalBackupIdentity>(StringComparer.Ordinal);
         foreach (var member in preserved)
         {
             string from = Path.Combine(domain.LivePath, member.Name);
@@ -87,10 +88,12 @@ internal sealed record CollectionSnapshot(RestoreRevision Revision, IReadOnlyLis
                 input.Length != member.Length || DiskTransaction.Hash(input, token, output) != member.Digest)
                 throw new RestorePlanChangedException();
             output.Flush(true);
+            created.Add(member.Name, LocalBackupFile.Identify(output.SafeFileHandle, Path.Combine(path, member.Name)));
         }
-        foreach (var item in inputs) DiskTransaction.Copy(item.File, Path.Combine(path, item.Name), token);
+        foreach (var item in inputs) created.Add(item.Name, DiskTransaction.Copy(item.File, Path.Combine(path, item.Name), token));
         var result = Read(domain, path, token);
         if (!result.Members.Select(m => m.Name).SequenceEqual(names) ||
+            result.Members.Any(m => m.Identity != created[m.Name]) ||
             inputs.Any(item => !result.Members.Any(m => m.Name == item.Name && m.Length == item.File.Seal.Length &&
                 m.Digest == item.File.Seal.Sha256)) ||
             preserved.Any(item => !result.Members.Any(m => m.Name == item.Name && m.Length == item.Length && m.Digest == item.Digest)))

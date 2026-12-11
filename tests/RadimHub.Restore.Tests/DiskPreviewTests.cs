@@ -39,7 +39,7 @@ internal static class DiskPreviewTests
         legacy.Write(root);
         Require(RestoreJournal.Read(root).Steps.Single() == step);
         var id = new LocalBackupIdentity(1, 123);
-        var current = legacy with { Version = 2, Claim = new(preview.PlanId, preview.Source, id, id, false, null),
+        var current = legacy with { Version = 2, Claim = new(preview.PlanId, preview.Source, id, new(1, 124), false, null),
             Steps = [step with { Swap = new(id, false, 32, preview.ConfirmationHash, SwapPhase.Ready) }] };
         current.Write(root);
         var read = RestoreJournal.Read(root);

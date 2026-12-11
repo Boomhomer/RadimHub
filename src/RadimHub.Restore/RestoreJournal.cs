@@ -57,13 +57,46 @@ internal sealed record RestoreJournal(int Version, Guid OperationId, string Plan
         var envelope = JsonSerializer.Deserialize<Envelope>(ReadBytes(path), Json);
         if (envelope?.Body is null || !Integrity.Hash(envelope.Body).Equals(envelope.Hash, StringComparison.Ordinal))
             throw new InvalidDataException("Žurnál obnovy neprošel kontrolou integrity.");
-        using var shape = JsonDocument.Parse(envelope.Body);
-        if (shape.RootElement.ValueKind != JsonValueKind.Object || !shape.RootElement.TryGetProperty("Steps", out var steps) ||
-            steps.ValueKind != JsonValueKind.Array || steps.GetArrayLength() is < 1 or > MaxTargets)
-            throw new InvalidDataException("Invalid restore step count.");
+        CheckShape(envelope.Body);
         var journal = JsonSerializer.Deserialize<RestoreJournal>(envelope.Body, Json) ?? throw new InvalidDataException();
         Validate(journal);
         return journal;
+    }
+
+    // Limit the array before allocating any step objects. V1 historically allowed an
+    // omitted optional State parameter. The V2 writer must always persist the phase.
+    private static void CheckShape(ReadOnlySpan<byte> body)
+    {
+        var reader = new Utf8JsonReader(body);
+        int count = 0, states = 0, version = 0;
+        bool seen = false;
+        while (reader.Read())
+        {
+            if (reader.CurrentDepth != 1 || reader.TokenType != JsonTokenType.PropertyName) continue;
+            if (reader.ValueTextEquals("Version"))
+            {
+                if (!reader.Read() || reader.TokenType != JsonTokenType.Number || !reader.TryGetInt32(out version) ||
+                    version is not (1 or 2)) throw new InvalidDataException("Unknown restore journal version.");
+                continue;
+            }
+            if (!reader.ValueTextEquals("Steps")) continue;
+            if (seen || !reader.Read() || reader.TokenType != JsonTokenType.StartArray)
+                throw new InvalidDataException("Missing or repeated steps.");
+            seen = true;
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+            {
+                if (reader.TokenType != JsonTokenType.StartObject || ++count > MaxTargets)
+                    throw new InvalidDataException("Invalid restore step count.");
+                while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+                {
+                    if (reader.ValueTextEquals("State")) states++;
+                    reader.Skip();
+                }
+                if (reader.TokenType != JsonTokenType.EndObject) throw new InvalidDataException("Invalid restore step.");
+            }
+        }
+        if (version == 0 || count == 0 || version == 2 && count != states)
+            throw new InvalidDataException("Incomplete restore journal.");
     }
 
     private static void Validate(RestoreJournal journal)
@@ -90,7 +123,7 @@ internal sealed record RestoreJournal(int Version, Guid OperationId, string Plan
         if (journal.Claim is not { Source: { Length: > 0, Identity.FileIndex: > 0 }, DirectoryId.FileIndex: > 0, RootId.FileIndex: > 0 } claim ||
             claim.Plan == Guid.Empty || claim.Source.BackupId == Guid.Empty || !Integrity.IsHash(claim.Source.Sha256) ||
             claim.Source.Length > RadimHub.Backup.V2.Budgets.Internal.ArchiveBytes ||
-            claim.DirectoryId.Volume != claim.RootId.Volume ||
+            claim.DirectoryId.Volume != claim.RootId.Volume || claim.DirectoryId == claim.RootId ||
             claim.OmittedTarget is { } omitted && (!claim.Incomplete || omitted != "kalendar.workspace" ||
                 journal.Steps.Any(s => s.TargetId == omitted) || !journal.Steps.Any(s => s.TargetId == "kalendar.calendar")))
             throw new InvalidDataException("Invalid ownership evidence.");

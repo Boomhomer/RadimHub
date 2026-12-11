@@ -29,6 +29,7 @@ internal sealed record PreviewVolumeDemand(string Volume, long Free, long Additi
 // Unlike the apply preflight, this contract must not create probes or request a live write handle.
 internal interface IReadOnlyPreviewCapacity
 {
+    string? LivePath => null;
     IReadOnlyList<PreviewSpaceDemand> EstimatePreviewSpace(ReadOnlyMemory<byte> candidate, RestoreRevision original, string recoveryRoot);
 }
 

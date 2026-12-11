@@ -42,9 +42,44 @@ dotnet build tests/RadimHub.Backup.Compatibility.Tests/RadimHub.Backup.Compatibi
 dotnet "$base/compat/bin/RadimHub.Backup.Compatibility.Tests/release/RadimHub.Backup.Compatibility.Tests.dll" "$base/work"
 ```
 
+## Kontrolní podklady pro review
+
+Checkpoint 9cd31e6 obsahuje kolekce a Calendar. Na něj navazuje kontrola původu plánu, kořene zotavení, identit adresářů i jednotlivých výstupů, mezí a opakovaného načtení právě publikovaného žurnálu. [RestoreJournal](../src/RadimHub.Restore/RestoreJournal.cs) ověřuje verzi a počet kroků streamingovým průchodem před vytvořením objektů kroků. Historická v1 zachovává volitelný stav. Nová v2 vyžaduje stav každého kroku a validní kombinace fází. Nejasný marker, výměna důkazů nebo ztráta claim po zahájení nesmí vrátit Clean. Aktivní archivy mají při startup ověřené skutečné revize. [RestorePlanner.V2](../src/RadimHub.Restore/RestorePlanner.V2.cs) znovu váže plán ke stejnému registru, původnímu zdroji a projekcím. Sdílený validátor dostává původní mapy a volby.
+
+Kapacita před přípravou a po ní zohledňuje současně existující náhled a další materializaci, plánované datové nároky, ochrannou kopii dokumentů, 2 MiB na žurnál a rezervu 2 GiB na fyzickém svazku. Původní diskový soubor nebo adresář se přejmenovává na témže svazku. Již alokovaný prostor se znovu neodečítá. Při návratu dokumentů se kontroluje dvojnásobek délky kopie a dalších 16 MiB na cílovém svazku. Budoucí moduly musí doložit vlastní skutečné špičky a transakční kontrakt. Testovací režimy zahrnují přesnou hranici, chybějící bajt, přetečení Int64, neznámý svazek, hypotetické různé svazky, pokles před převzetím i při návratu a ochranu při souběhu. Skutečně se použil pouze jeden fyzický svazek.
+
+Při samostatném testu EvidenceGuards jsou po claim před prvním krokem poškozeny nebo odstraněny vlastní kopie, nahrazeny identickými bajty či symlinkem. V každém případě se kontroluje Blocked a zachování ostatních dat. Vnější změna publikovaného výsledku zastaví návrat a zachová ověřený originál v pending. Další případy ověřují ztrátu soukromého ACL, duplicitní apply a writer pod gate. Nepoužívají se skutečná uživatelská data.
+
+### Další reprodukce z kořene repozitáře
+
+Nejprve inicializovat proměnné a znovu sestavit podle 05A.1 níže. Spouštět v samostatném PowerShellu. Skripty používají vlastní executable harness.
+
+```powershell
+dotnet build tests/RadimHub.Kalendar.Tests/RadimHub.Kalendar.Tests.csproj -c Release --artifacts-path "$base/calendar"
+dotnet build tests/RadimHub.Tests/RadimHub.Tests.csproj -c Release --artifacts-path "$base/synapse"
+$env:TEMP = (Resolve-Path "$base/work").Path
+$env:TMP = $env:TEMP
+dotnet "$base/calendar/bin/RadimHub.Kalendar.Tests/release/RadimHub.Kalendar.Tests.dll" --restore --only 'Transfer:'
+$xml = "$base/synapse/bin/RadimHub.Tests/release/RadimHub.Tests.dll"
+dotnet $xml --settings-xml-restore --only 'SPB-07D.3.6|SPB-07D.4.2'
+dotnet $xml --settings-xml-live-validation --only 'strict candidate|paired verification|changes to workspace|validates confirmed|subsequent restore'
+```
+
+| Otevřené riziko | Důkaz a odpovědnost před další branou |
+|---|---|
+| P-01 | Nezávislé posouzení parseru a formátu zůstává u vlastníka formátu před stabilizací. [Kit 02](BACKUP_FORMAT_V2_02_REVIEW_KIT.md) platí pro historický prototyp. |
+| P-02 | Privátní pevný NTFS, spolupracující zapisovatelé a procesové pády. Vlastník storage musí před širší aktivací doložit ACL a chování při ztrátě napájení. |
+| P-03 | Restore prokázal interní převzetí a obnovu z mezistavů. Před veřejným použitím vyžaduje samostatné nezávislé posouzení, včetně závodů a upgradu s pending. |
+| P-04 | Calendar prokázal nezávislost při testovaných transakcích. V 07A schválit politiku, UI, zobrazení neúplnosti a nezávislé posouzení. |
+| P-05 | Externí publikace, NAS, jiné svazky a přenosná média zůstávají pro kvalifikaci vlastníkem publikace v 08A. |
+| P-06 | Před 06A schválit migraci evidence, ochranu poslední kopie a pin. Před 06B navíc režimy, frekvence a limity retence. |
+| P-07 | Skutečné staré adaptéry a předávání verzí znovu ověřeny, při změně payloadu opakuje matici vlastník adaptéru. |
+
+Technickým předpokladem 06A jsou také [receipty 03](BACKUP_FORMAT_V2_03.md). Doporučení pro 06A je prověřit smíšenou V1/V2 evidenci s long, identitou, hashem, záložní kopií a restartem. 06B až po 06A a ověření obnovitelnosti každého podporovaného profilu. Žádné automatické čištění nejasných složek a žádná implementace 06 v tomto kroku.
+
 ## Stav předání
 
-05A má interní GO pro jednoduchý Replace a kombinaci s dokumenty. Kolekce, recovery a Calendar se Synapse jsou implementovány. Fyzický běh nad 4 GiB na 58fece1 pokračuje, zbývá závěrečná kvalifikace a kontrola mezí.
+05A má interní GO pro jednoduchý Replace a kombinaci s dokumenty. Kolekce, recovery a Calendar se Synapse jsou implementovány. Na verzi po zpřísnění kontrol prošlo 43/43 Restore.Tests (restore-final.log), Release Shell bez chyb a upozornění a znovu všechny tři skupiny kompatibility (compat-verified.log). V tomto běhu ukončeno 9 pomocných procesů souboru, 12 kolekce a jeden Calendar v kompatibilitním harnessu, navíc původní testy pádu ve V1 a 04. Menší fyzický běh --tx-small přes kontrolu, rollback, další náhled, commit a ověřený úklid prošel (small-final.log). Fyzický běh --tx-large na 58fece1 pokračuje. Zbývá doložit výsledek, omezení měření a úklid. Nevstupovat do jeho pracovního adresáře a nezahajovat 06.
 
 Collection, CollectionCrash, CollectionEvidence prošly 3/3 po rozšíření o hardlink a druhý cíl. V collection-mixed.log je 12 skutečných ukončení procesů, vedle devíti bodů 05A také mezi cíli, po druhém zápisu a při společném rollbacku. Všech osm navazujících stavů SwapPhase po Ready má samostatnou řízenou výjimku. Zamčený důkaz vedl k Deferred, nedostatek místa při návratu k Blocked, po odstranění překážky oba RolledBack. Chybějící originál, soubor navíc, změněný rodič, náhrada členu stejnými bajty, cizí živý adresář, chybějící marker, poškozený žurnál a verze 99 s platným hashem vedly opakovaně k Blocked. Vždy ověřena ochrana originálu a sentinelu a zákaz zápisů. Calendar Transfer 15/15, Synapse plánování 10/10 a párová validace 5/5.
 

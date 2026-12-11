@@ -12,6 +12,8 @@ public sealed partial class RestoreCoordinator
     internal V2RestoreResult ApplyV2(V2RestorePreview preview, string confirmation, CancellationToken token = default)
     {
         At(RestorePoint.BeforeClaim, -1);
+        if (preview.Owner != planner || !StringComparer.OrdinalIgnoreCase.Equals(preview.RecoveryRoot, gate.Root))
+            throw new RestorePlanChangedException();
         using var claim = preview.BeginClaim(confirmation, token);
         var plan = preview.LegacyProjection;
         var memory = plan.Steps.ToDictionary(s => s.TargetId, StringComparer.Ordinal);
@@ -50,14 +52,25 @@ public sealed partial class RestoreCoordinator
         foreach (var target in disk.Values.Select(s => (IDiskTransactionTarget)s.Target))
         {
             string parent = DiskTransaction.Parent(target);
-            if (Overlaps(parent, gate.Root) || Overlaps(parent, stage.Path) || Overlaps(parent, preview.SourcePath) ||
+            if (!Path.IsPathFullyQualified(target.LivePath) || target.LivePath != Path.GetFullPath(target.LivePath) ||
+                Overlaps(parent, gate.Root) || Overlaps(parent, stage.Path) || Overlaps(parent, preview.SourcePath) ||
                 disk.Values.Any(s => s.Target != target && Overlaps(((IDiskTransactionTarget)s.Target).LivePath, target.LivePath)) ||
-                PreviewCapacity.LocalVolume(parent).Key != PreviewCapacity.LocalVolume(gate.Root).Key)
+                PreviewCapacity.LocalVolume(parent).Key != PreviewCapacity.LocalVolume(gate.Root).Key ||
+                Volumes(parent).Key != Volumes(gate.Root).Key)
                 throw new InvalidDataException("Unsafe disk target location.");
             coordination.Leases.Push(new PrivateBackupDirectory(parent));
         }
         if (Overlaps(gate.Root, stage.Path) || Overlaps(gate.Root, preview.SourcePath))
             throw new InvalidDataException("Overlapping recovery evidence.");
+        var stores = plan.Steps.Select(step => MemoryPath(step.Target)).ToArray();
+        foreach (var store in stores)
+        {
+            LocalStoragePath.Require(store);
+            if (Overlaps(store, gate.Root) || Overlaps(store, stage.Path) || Overlaps(store, preview.SourcePath) ||
+                stores.Count(other => Overlaps(store, other)) != 1 ||
+                disk.Values.Any(s => Overlaps(store, ((IDiskTransactionTarget)s.Target).LivePath)))
+                throw new InvalidDataException("Overlapping target or evidence.");
+        }
         Validate();
         At(RestorePoint.AfterRevalidation, -1);
         CheckV2Space(preview, token);
@@ -80,7 +93,7 @@ public sealed partial class RestoreCoordinator
                     ? PrepareMemory(step, staging, i, preview.Operation, token, true)
                     : DiskTransaction.Prepare((IDiskTransactionTarget)disk[id].Target, disk[id], staging, i, preview, token);
             }
-            using (OpenCopies(staging, journal)) { }
+            using (OpenCopies(staging, journal, token)) { }
             At(RestorePoint.AfterProtection, -1);
             Validate();
             CheckV2Space(preview, token, prepared: true);
@@ -91,6 +104,7 @@ public sealed partial class RestoreCoordinator
                 throw new RestoreEvidenceMismatchException("Journal changed before publication.");
             At(RestorePoint.ClaimFlushed, -1);
             Validate();
+            CheckV2Space(preview, token, prepared: true);
         }
         using (var handle = LocalBackupFile.OpenForRename(staging, true))
         {
@@ -106,11 +120,13 @@ public sealed partial class RestoreCoordinator
             At(RestorePoint.ClaimPublished, -1);
             claim.Published();
             VerifyClaim(gate.Pending, journal);
+            if (!new RecoveryEvidence(true, null, journal).Matches(ReadEvidence()))
+                throw new RestoreEvidenceMismatchException("Changed claim after publication.");
             result = Execute(plan, journal, token);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            result = RecoverLocked(error);
+            result = RecoverOperation(journal, error);
         }
         return new(result, preview.Incomplete, preview.Omitted, preview.Warnings);
 
@@ -122,6 +138,34 @@ public sealed partial class RestoreCoordinator
             token.ThrowIfCancellationRequested();
         }
     }
+
+    private RestoreResult RecoverOperation(RestoreJournal journal, Exception cause)
+    {
+        try
+        {
+            var evidence = ReadEvidence();
+            if (evidence.Journal is not { } found || found.OperationId != journal.OperationId ||
+                found.Claim != journal.Claim || found.PlanHash != journal.PlanHash || found.Steps.Length != journal.Steps.Length ||
+                !found.Steps.Select(Reset).SequenceEqual(journal.Steps.Select(Reset)))
+                throw new RestoreEvidenceMismatchException("Lost ownership of V2 restore.");
+            return RecoverLocked(evidence, cause);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException) { return RecoveryFailure(journal, error, cause); }
+
+        static JournalStep Reset(JournalStep step) => step with
+        {
+            State = StepState.Waiting,
+            Swap = step.Swap is null ? null : step.Swap with { Phase = SwapPhase.Ready }
+        };
+    }
+
+    private static string MemoryPath(IRestoreTarget target) => target switch
+    {
+        DocumentRestoreTarget document => document.FilePath,
+        IReadOnlyPreviewCapacity { LivePath: { } path } => path,
+        IRestoreCapacity when Path.IsPathFullyQualified(target.StorageIdentity) => target.StorageIdentity,
+        _ => throw new InvalidDataException("A verified store location is required.")
+    };
 
     private static bool Overlaps(string a, string b) =>
         (a + Path.DirectorySeparatorChar).StartsWith(b + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
@@ -158,17 +202,25 @@ public sealed partial class RestoreCoordinator
             remaining -= bytes;
             demands.Add(new(gate.Root, bytes, PreviewSpaceKind.Candidate, prepared));
         }
-        PreviewCapacity.Check(demands, Volumes, DiskRestoreWorkspace.ReserveBytes);
+        CheckLocalSpace(demands);
     }
 
     private void CheckRollbackSpace(RestoreJournal journal)
     {
         var demands = new List<PreviewSpaceDemand> { new(gate.Root, 2L << 20, PreviewSpaceKind.Working) };
-        foreach (var step in journal.Steps.Where(s => s.CopyId != null))
+        for (int i = 0; i < journal.Steps.Length; i++)
         {
-            string path = RestoreJournal.CopyPath(gate.Pending, Array.IndexOf(journal.Steps, step));
-            demands.Add(new(path, new FileInfo(path).Length, PreviewSpaceKind.Working));
+            var step = journal.Steps[i];
+            if (step.Swap != null) continue;
+            long bytes = step.CopyId == null ? 0 : new FileInfo(RestoreJournal.CopyPath(gate.Pending, i)).Length;
+            demands.Add(new(MemoryPath(Resolve(step)), checked(bytes * 2 + (16L << 20)), PreviewSpaceKind.Working));
         }
+        CheckLocalSpace(demands);
+    }
+
+    private void CheckLocalSpace(List<PreviewSpaceDemand> demands)
+    {
+        PreviewCapacity.Check(demands, PreviewCapacity.LocalVolume, DiskRestoreWorkspace.ReserveBytes);
         PreviewCapacity.Check(demands, Volumes, DiskRestoreWorkspace.ReserveBytes);
     }
 
@@ -199,11 +251,11 @@ public sealed partial class RestoreCoordinator
         catch { pins.Dispose(); throw; }
     }
 
-    private void VerifySwaps(string root, RestoreJournal journal)
+    private void VerifySwaps(string root, RestoreJournal journal, CancellationToken token = default)
     {
         for (int i = 0; i < journal.Steps.Length; i++)
             if (journal.Steps[i].Swap != null)
-                DiskTransaction.Inspect((IDiskTransactionTarget)Resolve(journal.Steps[i]), journal.Steps[i], root, i);
+                DiskTransaction.Inspect((IDiskTransactionTarget)Resolve(journal.Steps[i]), journal.Steps[i], root, i, token);
     }
 
     private void Phase(RestoreJournal journal, int i, SwapPhase phase)
@@ -219,18 +271,20 @@ public sealed partial class RestoreCoordinator
         var step = journal.Steps[i];
         var target = (IDiskTransactionTarget)Resolve(step);
         string root = gate.Pending;
-        DiskTransaction.Inspect(target, step, root, i);
+        DiskTransaction.Inspect(target, step, root, i, token);
         Phase(journal, i, SwapPhase.ProtectIntent);
         if (step.Original.Exists)
             DiskTransaction.Move(target, target.LivePath, DiskTransaction.Old(root, i), step.Original, token);
         At(RestorePoint.ProtectedOriginal, i);
-        DiskTransaction.Inspect(target, journal.Steps[i], root, i);
+        var physical = DiskTransaction.Inspect(target, journal.Steps[i], root, i, token);
+        if (step.Original.Exists && physical != SwapPhase.Protected)
+            throw new RestoreEvidenceMismatchException("Original not protected.");
         Phase(journal, i, SwapPhase.Protected);
         token.ThrowIfCancellationRequested();
         Phase(journal, i, SwapPhase.PublishIntent);
         DiskTransaction.Move(target, DiskTransaction.New(root, i), target.LivePath, step.Target, token);
         At(RestorePoint.PublishedCandidate, i);
-        if (DiskTransaction.Inspect(target, journal.Steps[i], root, i) != SwapPhase.Published)
+        if (DiskTransaction.Inspect(target, journal.Steps[i], root, i, token) != SwapPhase.Published)
             throw new RestoreEvidenceMismatchException("Disk publication not verified.");
         Phase(journal, i, SwapPhase.Published);
     }
@@ -255,6 +309,7 @@ public sealed partial class RestoreCoordinator
             DiskTransaction.Move(target, target.LivePath, DiskTransaction.New(root, i), step.Target, default);
             At(RestorePoint.WithdrawnCandidate, i);
             state = DiskTransaction.Inspect(target, journal.Steps[i], root, i);
+            if (state == SwapPhase.Published) throw new RestoreEvidenceMismatchException("Candidate not withdrawn.");
             Phase(journal, i, SwapPhase.Withdrawn);
         }
         if (state == SwapPhase.Protected)

@@ -325,6 +325,7 @@ internal sealed class CalendarLayoutRestoreTarget(string directory) : IRestoreTa
     public string ComponentId => _document.ComponentId;
     public string TargetId => _document.TargetId;
     public string StorageIdentity => _document.StorageIdentity;
+    string IReadOnlyPreviewCapacity.LivePath => _document.FilePath;
 
     // Both modes of CalendarRestoreTarget read and project calendar.json only. Layout is presentation data.
     bool IIndependentPreviewOmission.MayOmit(RestoreMode mode, IReadOnlyList<string> otherComponentTargets) =>

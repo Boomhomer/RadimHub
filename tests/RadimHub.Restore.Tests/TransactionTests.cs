@@ -126,7 +126,8 @@ internal static class TransactionTests
             Require(injected && s.Target.ReadRevision() == original && DiskTransaction.Revision(s.Sentinel) == sentinel);
             Expect(s.Coordinator.Recover(), RestoreOutcome.Clean);
         }
-        foreach (string mutation in new[] { "token", "confirmation", "capacity", "source", "identity", "candidate", "lock", "dispose" })
+        foreach (string mutation in new[] { "token", "confirmation", "capacity", "source", "identity", "candidate", "lock", "dispose",
+            "late-capacity", "one-short", "unknown", "negative", "volume", "stale", "writer", "same-source" })
         {
             await using var preview = await s.Preview();
             var engine = s.Coordinator;
@@ -135,12 +136,29 @@ internal static class TransactionTests
             using var locked = mutation is "source" or "lock" ?
                 File.Open(mutation == "source" ? s.Archive : s.Target.LivePath, FileMode.Open, FileAccess.Read, FileShare.None) : null;
             if (mutation == "capacity") engine.Volumes = _ => new("full", 1);
+            if (mutation == "unknown") engine.Volumes = _ => new("", long.MaxValue);
+            if (mutation == "volume") engine.Volumes = path => new(path, long.MaxValue);
+            if (mutation == "negative") engine.Volumes = _ => new("invalid", -1);
+            if (mutation == "one-short") engine.Volumes = _ => new("test", DiskRestoreWorkspace.ReserveBytes + (2L << 20) + 8191);
+            if (mutation == "late-capacity") engine.Checkpoint = (p, _) =>
+            {
+                if (p == RestorePoint.ClaimFlushed) engine.Volumes = _ => new("late", DiskRestoreWorkspace.ReserveBytes);
+            };
+            if (mutation == "stale") File.WriteAllBytes(s.Target.LivePath, [1, 4, 5]);
+            if (mutation == "same-source")
+            {
+                File.Move(s.Archive, s.Archive + ".old");
+                File.Copy(s.Archive + ".old", s.Archive);
+            }
+            using var writer = mutation == "writer" ? s.Gate.EnterWriter() : null;
             if (mutation == "token") cancel.Cancel();
             if (mutation == "candidate") File.WriteAllText(candidate, "invalid");
             if (mutation == "identity") { File.Move(candidate, candidate + ".old"); File.Copy(candidate + ".old", candidate); }
             if (mutation == "dispose") engine.Checkpoint = (p, i) => { if (p == RestorePoint.ClaimFlushed) _ = preview.DisposeAsync(); };
             Reject(() => engine.ApplyV2(preview, mutation == "confirmation" ? "" : preview.ConfirmationHash, cancel.Token));
             locked?.Dispose();
+            if (mutation == "stale") File.WriteAllBytes(s.Target.LivePath, [1, 3, 5]);
+            if (mutation == "same-source") File.Move(s.Archive + ".old", s.Archive, true);
             Require(!Directory.Exists(s.Gate.Pending) && s.Target.ReadRevision() == original);
         }
         using (var cancel = new CancellationTokenSource())
@@ -153,6 +171,10 @@ internal static class TransactionTests
         }
         await using var success = await s.Preview();
         var coordinator = s.Coordinator;
+        coordinator.Volumes = _ => new("test", DiskRestoreWorkspace.ReserveBytes + (2L << 20) + 8192);
+        Reject(() => new RestoreCoordinator(s.Gate, new RestorePlanner(
+            new BackupEngine(new([BackupAdapter.Create("Fixture", 1, _ => ValueTask.FromResult(new { value = "x" }))])),
+            [s.Target])).ApplyV2(success, success.ConfirmationHash));
         coordinator.Checkpoint = (p, i) => { if (p == RestorePoint.AfterClaim) _ = success.DisposeAsync(); };
         var committed = coordinator.ApplyV2(success, success.ConfirmationHash);
         Expect(committed.Transaction, RestoreOutcome.Committed);
@@ -204,6 +226,74 @@ internal static class TransactionTests
         await using var merge = await planner.PreviewV2Async(s.Archive, s.Stage, s.Gate.Root, ["Notes"], RestoreMode.Merge);
         Expect(new RestoreCoordinator(s.Gate, planner).ApplyV2(merge, merge.ConfirmationHash).Transaction, RestoreOutcome.Committed);
         Require(notes.All(n => File.ReadAllText(n.FilePath) == "newnew"));
+    }
+
+    internal static async Task EvidenceGuards(string root)
+    {
+        foreach (string mutation in new[] { "copy", "missing", "replacement", "preflight", "wrong-result", "denied", "link", "concurrent" })
+        {
+            string dir = Directory.CreateDirectory(Path.Combine(root, mutation)).FullName;
+            var s = await Scenario.Create(dir, true);
+            var before = s.Target.ReadRevision();
+            string notes = Path.Combine(dir, "notes.txt");
+            var noteProof = DiskTransaction.Revision(notes);
+            var sentinel = DiskTransaction.Revision(s.Sentinel);
+            await using var preview = await s.Preview();
+            var engine = s.Coordinator;
+            bool hit = false;
+            engine.Checkpoint = (p, i) =>
+            {
+                if (mutation == "wrong-result" && p == RestorePoint.AfterApply && i == 0)
+                {
+                    File.WriteAllText(Path.Combine(s.Target.LivePath, "main.bin"), "external");
+                    hit = true;
+                }
+                if (p == RestorePoint.AfterProtection && mutation == "preflight")
+                {
+                    engine.Volumes = _ => new("full", 0);
+                    hit = true;
+                }
+                if (p != RestorePoint.AfterClaim) return;
+                string copy = RestoreJournal.CopyPath(s.Gate.Pending, 1);
+                switch (mutation)
+                {
+                    case "missing": File.Move(copy, copy + ".away"); break;
+                    case "copy": File.AppendAllText(copy, "foreign"); break;
+                    case "replacement": File.Move(copy, copy + ".original"); File.Copy(copy + ".original", copy); break;
+                    case "link": File.Move(copy, copy + ".original"); File.CreateSymbolicLink(copy, s.Sentinel); break;
+                    case "concurrent":
+                        Reject(() => engine.ApplyV2(preview, preview.ConfirmationHash));
+                        Reject(() => { using var other = s.Gate.EnterWriter(); });
+                        break;
+                    default: return;
+                }
+                hit = true;
+            };
+            if (mutation == "denied")
+            {
+                var acl = new DirectoryInfo(s.Stage).GetAccessControl();
+                acl.SetAccessRuleProtection(false, true);
+                new DirectoryInfo(s.Stage).SetAccessControl(acl);
+                try { engine.ApplyV2(preview, preview.ConfirmationHash); throw new Exception("Unprotected staging accepted."); }
+                catch (UnauthorizedAccessException) { hit = true; }
+            }
+            else if (mutation == "preflight") Reject(() => engine.ApplyV2(preview, preview.ConfirmationHash));
+            else
+            {
+                var result = engine.ApplyV2(preview, preview.ConfirmationHash);
+                Expect(result.Transaction, mutation == "concurrent" ? RestoreOutcome.Committed : RestoreOutcome.Blocked);
+                if (mutation == "link") File.Delete(RestoreJournal.CopyPath(s.Gate.Pending, 1));
+            }
+            Require(hit && DiskTransaction.Revision(s.Sentinel) == sentinel);
+            if (mutation == "concurrent") continue;
+            Require(DiskTransaction.Revision(notes) == noteProof);
+            if (mutation == "wrong-result")
+            {
+                Require(File.ReadAllText(Path.Combine(s.Target.LivePath, "main.bin")) == "external");
+                Require(CollectionSnapshot.Read((CollectionTarget)s.Target, DiskTransaction.Old(s.Gate.Pending, 0)).Revision == before);
+            }
+            else Require(s.Target.ReadRevision() == before);
+        }
     }
 
     private static void Reject(Action run)

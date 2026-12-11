@@ -80,6 +80,7 @@ internal static class Program
             ("V2 complete collection Replace and disjoint Merge", TransactionTests.Collection),
             ("V2 collection restart", TransactionTests.CollectionCrash),
             ("V2 interrupted collection phases and foreign evidence", TransactionTests.CollectionEvidence),
+            ("V2 copy, ACL, concurrent claim and result verification", TransactionTests.EvidenceGuards),
             ("V2 restart after interrupted claim and publication", TransactionTests.DiskCrash)
         ];
         if (args.Length > 1)
