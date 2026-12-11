@@ -4,7 +4,7 @@ Etapa RH-077 rozšiřuje existující modul Calendar (technické ID `Kalendar`, 
 
 ## Stav předání
 
-**Stav předání CAL-S4 (11. 12. 2026).** Blok A pokryl CAL-R12 a titulek domovské karty (15.1–15.2). Blok B převzal ověřenou opravu rozložení editoru a ochranu konceptu v testu Shellu (15.6). Doplňující měření a vizuální kontrola prošly (15.8 a 15.10). Fyzické DPI 125–200 % a skutečná čtečka zůstávají otevřené. Připravený Release kandidát prošel zkouškami publikovaného Shellu 7/7. Dobíhá cílená kontrola neúplných průchodů Synapse.
+**Stav předání CAL-S4 (11. 12. 2026). GO k nezávislému review, NO-GO k vydání.** Blok A pokryl CAL-R12 a titulek domovské karty. Blok B převzal ověřenou opravu rozložení editoru a očekávání kopie konceptu v testu Shellu. Blok C doplnil výkon, vizuální kontrolu a regresi. Kandidát v `artifacts/current` prošel zkouškami publikovaného Shellu 7/7. Fyzické DPI 125–200 % a hlasový výstup čtečky zůstávají otevřené. Výsledky regrese včetně existujících vad testů Pathfinderu, Prismu a Synapse jsou v 15.11. Identita sestavení a návrh na vydání jsou v 15.12 a 15.7.
 
 **Stav CAL-S3** (review uzavřené schválením přechodu do CAL-S4):
 
@@ -1202,4 +1202,14 @@ Protokol `--ui` z převzetí má 94/96. Jedno selhání vyřešila oprava oček�
 
 `--fluent-controls` se správným adresářem napoprvé prošel 2/3. Otevření nativní nabídky Prismu zkoušené zvlášť pak prošlo 1/1. U nestabilních případů se opakovaly pouze dotčené testy. Výsledky složené z více běhů jsou uvedené po jednotlivých bězích.
 
+V publikovaném Synapse prošlo 25 ze 28 průchodů podle součtu jedinečných názvů. G3 poprvé narazil na časový limit načtení historie na kartě a při izolovaném opakování prošel. F6 dokončil oba kroky včetně restartu po opakování s dostatečným limitem. U F2 první exit 0 postrádal závěrečný důkaz. Opakování potvrdilo známé čekání na dialog „Politika feedu“. F3 („manual singleton selection“) a F31 („XML follows selected row“) skončily na původních výchozích vadách RN-04. Dotčené zdroje Synapse a jeho průchodů se proti `a9342ab` nezměnily. Protokoly jsou v `artifacts/cal-s4/takeover/journeys` a `journeys-retry`. [Referenční výsledky RN-04](RADIMNEXUS.md#průchody-synapse-v-publikovaném-kandidátovi)
+
 Náročné výkonnostní, síťové a distribuční zkoušky mimo Calendar se neopakovaly. Změny RH-077 se nedotýkají jejich algoritmů, časovacích podmínek ani zpracování vstupních formátů. Test nad skutečným vzdáleným SMB/NAS a CSV zkouška v Microsoft Excelu zůstávají mimo ověřený rozsah.
+
+### 15.12 Sestavení a rozhodnutí o vydání
+
+- Release pro Windows x64, framework-dependent (.NET 10 a Windows Desktop), s uzamčeným restore a bez symbolů, je sestavené z produktového commitu `761b56ce9b5633f0e06fadabbbb0ca561016d504`. Pozdější commity doplňují kvalifikaci a dokumentaci. Zkoušky publikovaného EXE proběhly s izolovanými syntetickými daty.
+- Ověřená `ProductVersion`: Shell 0.6.0, Calendar 0.4.0, Controls 0.3.0, ve všech případech s příponou `+761b56ce9b5633f0e06fadabbbb0ca561016d504`. SHA-256 Shell EXE je `83530b61ccea9a31c1fb40418a36cabb03f30ae166c8eb556ed775ad20ccfb29`. Manifest 235 souborů je v `artifacts/cal-s4/takeover/release-sha256.json`. Na jiném počítači je nutné sestavení reprodukovat, protože Git složku `artifacts/` nepřenáší.
+- Kandidát byl 11. 12. 2026 nasazen do `artifacts/current` pro místní testování. Po přesunu se znovu ověřila architektura, verze i shoda všech 235 souborů s manifestem. Předchozí sestavení CAL-S3 je v `artifacts/cal-s4/previous-current-cal-s3`.
+- **GO k nezávislému review, NO-GO k vydání.** Implementace Calendaru, kompatibilita, měřený výkon, regrese dotčených cest a vizuální kontrola při 96 DPI jsou doložené. Vydání čeká na skutečné DPI 125/150/200 %, ověření hlasového výstupu čtečky a rozhodnutí review o zbývajících nesouvisejících výsledcích. Sloučení do `main`, zvýšení verzí a vydání mají samostatnou schvalovací bránu. Backup V2 a Harvester zůstávají v dosavadních etapách.
+- Úklid některých pomocných regenerovatelných výstupů v `artifacts/cal-s4/takeover` zablokovala politika spuštění nástroje ve Windows. Protokoly, snímky a důkazní sestavení zůstaly zachované.
