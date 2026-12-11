@@ -1,6 +1,6 @@
 # RadimNexus (RadimHub) – roadmapa 3.0
 
-Revize 11. 12. 2026 (CAL-RELEASE): RH-077 schválen k vydání s výjimkou fyzického DPI 125/150/200 % a hlasového výstupu čtečky; finální GO závisí na ověření sestavení. Calendar 0.5.0, Controls 0.4.0, Shell 0.6.1. Harvester RH-078: HV-00 a HV-01 dokončeny, návrhová dokumentace a Migration Kit převzaty, implementace nezahájena. Předchozí revize 9. 12. 2026 (IC-RELEASE): modernizace Prismu IC-A až IC-F dokončena a vydána jako 0.7.0; technický dluh PF-01 a testy RN-03.1 a záhlaví Pathfinderu zůstávají evidované. Dokumentační verze 3.0 nemění verze aplikace.
+Revize 11. 12. 2026 (CAL-RELEASE): RH-077 dokončen a schválen k vydání s výjimkou fyzického DPI 125/150/200 % a hlasového výstupu čtečky; finální sestavení prošlo ověřením. Calendar 0.5.0, Controls 0.4.0, Shell 0.6.1. Harvester RH-078: HV-00 a HV-01 dokončeny, návrhová dokumentace a Migration Kit převzaty, implementace nezahájena. Předchozí revize 9. 12. 2026 (IC-RELEASE): modernizace Prismu IC-A až IC-F dokončena a vydána jako 0.7.0; technický dluh PF-01 a testy RN-03.1 a záhlaví Pathfinderu zůstávají evidované. Dokumentační verze 3.0 nemění verze aplikace.
 Tento dokument eviduje produktový backlog a pořadí plánovaných etap. RH-ID jsou stabilní, včetně RH-070 a RH-073 až RH-076 již realizovaných v Prismu. Přidělená ID končí RH-078; další volné ID je RH-079.
 
 ## Aktuální základ v `main`
@@ -14,7 +14,7 @@ Tento dokument eviduje produktový backlog a pořadí plánovaných etap. RH-ID 
 | XmlWorker | 0.4.0 |
 | Kalendář (Calendar) | 0.5.0 |
 
-Verze odpovídají dokončení RH-066 RadimNexus (v `main` od 7. 12. 2026, fast-forward) a vydání modernizace Prismu IC-A až IC-F (v `main` od 9. 12. 2026). Dále Core 0.3.0, Contracts 0.2.0, Controls 0.4.0, Integration 1.1.0, Backup 1.2.0, Restore 1.0.1, Storage 1.0.0, Profiles 1.1.0, ImageProcessing 0.2.0 a FileNaming 1.1.0 (první explicitní verze). Vydáním Prismu se změnily Prism, Controls, ImageProcessing, FileNaming, Backup a Profiles ([vydání Prismu](PRISM_IC_RELEASE.md)); ostatní komponenty beze změny. Předchozí vydání RH-050 je v `main` od 5. 12. 2026 (`7662179`).
+Verze odpovídají vydání RH-077 z 11. 12. 2026; změnily se pouze Calendar, Controls a Shell ([kvalifikace](CALENDAR_RH077.md)). Dále Core 0.3.0, Contracts 0.2.0, Controls 0.4.0, Integration 1.1.0, Backup 1.2.0, Restore 1.0.1, Storage 1.0.0, Profiles 1.1.0, ImageProcessing 0.2.0 a FileNaming 1.1.0. Předchozí vydání Prismu je v `main` od 9. 12. 2026 ([vydání Prismu](PRISM_IC_RELEASE.md)); RH-050 od 5. 12. 2026 (`7662179`).
 
 Autoritativní verze jsou v příslušných csproj, viz [MODULE_VERSIONING.md](MODULE_VERSIONING.md).
 Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessing, ImageDownloading a FileNaming. Rozšiřovat je podle potřeby; nevytvářet paralelní implementace. ImageDownloading a FileNaming mají zatím obrazově specifický rozsah. Revize vychází z vybraného kódu, changelogů a dokumentace, nikoli z nového běhu testů. Stav „částečně“ nebo „prověřit“ není potvrzením úplného splnění.
@@ -23,7 +23,7 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 
 Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (podmíněné GO) kvalifikovaná na druhém počítači a 9. 12. 2026 sloučená do `main` jako Prism 0.7.0 ([vydání a kvalifikace](PRISM_IC_RELEASE.md), [IC-F](PRISM_IC_F.md)). Pracovní větev `feature/prism-modernization` zůstává zachována.
 
-**Calendar RH-077:** implementace CAL-S0 až CAL-S4 dokončena a uživatelem 11. 12. 2026 schválena k vydání s výjimkou fyzického DPI 125/150/200 % a hlasového výstupu čtečky. Finální GO podmiňuje ověření publikovaného sestavení. [Zadání, výsledky a kvalifikační dluh](CALENDAR_RH077.md). Bezprostřední další prioritou je Backup V2, blok SPB-V2-02; relativní pořadí ADX → System Tray → Scribe zůstává.
+**Calendar RH-077:** implementace CAL-S0 až CAL-S4 dokončena a uživatelem 11. 12. 2026 schválena k vydání s výjimkou fyzického DPI 125/150/200 % a hlasového výstupu čtečky. Finální publikované sestavení prošlo ověřením; GO se schválenou výjimkou. [Zadání, výsledky a kvalifikační dluh](CALENDAR_RH077.md). Bezprostřední další prioritou je Backup V2, blok SPB-V2-02; relativní pořadí ADX → System Tray → Scribe zůstává.
 
 ## Portfolio modulů
 
