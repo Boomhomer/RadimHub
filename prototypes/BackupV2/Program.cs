@@ -6,9 +6,9 @@ internal static class Program
     {
         AppContext.SetSwitch("System.IO.Compression.UseStrictValidation", true);
         if (args is not (["roundtrip"] or ["security"] or ["backend"] or ["boundaries"] or ["publication"]
-            or ["candidates"] or ["bench", "small" or "entries" or "large"]))
+            or ["candidates"] or ["recovery"] or ["recovery-child", _, _, _, _] or ["bench", "small" or "entries" or "large"]))
         {
-            Console.Error.WriteLine("Usage: BackupV2 roundtrip|security|backend|boundaries|publication|candidates|bench small|bench entries|bench large");
+            Console.Error.WriteLine("Usage: BackupV2 roundtrip|security|backend|boundaries|publication|candidates|recovery|bench small|bench entries|bench large");
             return 2;
         }
 
@@ -29,6 +29,10 @@ internal static class Program
             await PublicationChecks.RunAsync(root);
         else if (args[0] == "candidates")
             await CandidateChecks.RunAsync(root);
+        else if (args[0] == "recovery")
+            await RecoveryChecks.RunAsync(root);
+        else if (args[0] == "recovery-child")
+            return RecoveryChecks.Child(root, args[1], args[2], args[3], args[4]);
         else
             await Benchmarks.RunAsync(root, args[1]);
         return 0;

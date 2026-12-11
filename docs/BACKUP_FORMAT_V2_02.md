@@ -337,6 +337,25 @@ Kapacitní model eviduje originál jako již obsazenou kapacitu, nového kandid�
 
 **Ověření.** Stávající build a režim `candidates`. PASS pro deset změn potvrzeného plánu, změnu obsahu i identity, zámek/chybějící kandidát, expiraci, zrušení, použití po uvolnění, předání zotavení, návratovou revizi, CAL-R09 a multi-volume kapacitu. Žádné skutečné uživatelské změny. Výpis `artifacts/spb-v2-02/02M-candidates.log`.
 
+## 02N – Výměna kolekce a zotavení v novém procesu
+
+[Izolovaný model](../prototypes/BackupV2/CollectionRecovery.cs) má jediný logický cíl se dvěma soubory a doménovou vazbou poznámek na ověřený index. Replace používá kompletní nový snapshot; ukázkový Merge skládá původní a přidaný záznam v kandidátu. Aplikace drží vlastní lokální zámek, ověřuje cestu, typ, NTFS identity, revize, dva očekávané soubory a volný prostor. Před prvním přesunem zapíše záměr přes flushnutý mezisoubor. Po každém přesunu zapíše další stav, před potvrzením ověří instalovaný kandidát a ochrannou kopii. Dvě přejmenování mají samostatné mezistavy. Ochrannou kopii drží až po potvrzení.
+
+| Ověřená situace | Bezpečný výsledek |
+|---|---|
+| Pád před záměrem | Původní kolekce; obnovovací akce není potřeba. |
+| Flush záměru bez jeho publikace | Blokace, oba původní prostředky i rozpracovaný žurnál se zachovají. |
+| Publikovaný záměr před nebo po prvním přesunu | Původní kolekce zůstane nebo se obnoví pod doloženou identitou a hashem. Chybějící kandidát dovolí pouze návrat k ověřenému originálu. |
+| Oba přesuny od začátku stavu `OldMoved` | Dokončení pouze s přesným kandidátem na živé cestě a ověřeným originálem v ochranné kopii. |
+| Chybějící ochrana, stejný obsah s jinou identitou, poškozený žurnál, zámek, selhání rollbacku | Blokace a zachování dostupných důkazů. Po uvolnění zámku nebo odebrání simulované překážky lze obnovu znovu posoudit. |
+| Změněná revize či neplatný kandidát před zápisy, souběh | Žádné přepsání originálu. Zámek dovolí jen jeden běh. |
+
+[RecoveryChecks](../prototypes/BackupV2/RecoveryChecks.cs) ohraničuje vlastní dětský proces časem, čeká na konkrétní checkpoint, ukončí právě tento proces a spustí nový proces obnovy dvakrát. Kontroluje revize a obsahy originálu, nového stavu, ochrany a sousedního sentinelu. Doplněny jsou řízená výjimka, zrušení, fallback k originálu bez kandidáta a přijetí syntetického Merge. Při neurčitosti zachová prostředky obnovovací kód; testovací harness při úspěšné zkoušce uklidí pouze známá syntetická data. Doklad procesu a lokálního NTFS nepokrývá výpadek napájení, konkurenční externí zapisovatele, neprůkazné ACL nebo skutečný NAS.
+
+**Integrace k návrhu.** `RestoreGate` a `RecoveryLifecycle` ponechat jako jedinou produkční koordinaci zapisovatelů a startovního zotavení. Rozšířit `RestoreCoordinator` o handler jednoho logického cíle kolekce a `RestoreJournal` o důkazy a mezistavy, až po schválení jeho kompatibilní změny a exit pravidel. `RestoreCapacity` získá 64bitový plán svazků z 02M, `VerifiedRecoveryCopy` bezpečný streamový přístup a důkaz ochrany kolekce. Experimentální žurnál se do produkce nekopíruje jako druhý zdroj pravdy.
+
+**Ověření.** Stávající build a režim `recovery`. PASS 11 skutečných ukončení procesu s novým procesem a opakovaným recovery a 9 dalších scénářů. Lokální výpis `artifacts/spb-v2-02/02N-recovery.log`.
+
 ## Stav předání
 
-02I–02M ověřeny, 02L `58693e6`, 02M je commit této sekce. Následuje 02N, izolovaný žurnál a zotavení. Fyzický benchmark aktuální ZIP čtečky už běží z odděleného build výstupu; jeho výsledky zpracuje 02P.
+02I–02N ověřeny, 02M `08f1c9a`, 02N je commit této sekce. Rozběhnutá fyzická kvalifikace aktuálního ZIP ověřování se dokončuje. Následuje rozpad produkčních etap 03–08 v 02O.
