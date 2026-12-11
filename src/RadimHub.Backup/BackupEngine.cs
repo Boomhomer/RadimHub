@@ -24,6 +24,10 @@ public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProv
     internal Task<V2.VerifiedBackup> ReadInternalAsync(string path, string? selectPayload = null, CancellationToken token = default) =>
         new BackupContentReader(registry).ReadAsync(path, selectPayload, token);
 
+    internal Task<V2.VerifiedBackup> ReadForPreviewAsync(Stream stableSource, V2.V2ReadSelection selection, CancellationToken token,
+        Action<long>? progress = null) =>
+        new V2.V2Reader(registry).VerifyAsync(stableSource, null, token, progress, selection: selection);
+
     internal async Task<V2BackupResult> ExportV2InternalAsync(string path, Guid operation, IReadOnlyCollection<string>? selection = null,
         string? externalPath = null, Guid? externalOperation = null, CancellationToken token = default,
         Action<V2PublicationPoint>? fault = null)

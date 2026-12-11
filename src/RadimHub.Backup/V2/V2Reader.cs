@@ -15,6 +15,10 @@ internal sealed record VerifiedBackup(Guid BackupId, DateTimeOffset CreatedUtc, 
     public bool IsIncomplete => Warnings.Count != 0 || Components.Any(component => component.Status != BackupComponentStatus.Supported);
 }
 
+// Sinks are private provisional staging. Nothing they receive becomes a candidate until VerifyAsync succeeds.
+internal sealed record V2ReadSelection(IReadOnlySet<string> Components, Action<Manifest> Prepare,
+    Action<BackupComponent> ReceivePayload, Func<string, string, Entry, Stream> StageFile);
+
 internal sealed class V2Reader(BackupRegistry registry)
 {
     internal const int BufferSize = 128 * 1024;
@@ -22,7 +26,7 @@ internal sealed class V2Reader(BackupRegistry registry)
     // Borrows an exclusive reader/stream for the duration of this operation. Components and the optional JSON
     // payload are returned only after all physical members pass verification, including unused binary members.
     public async Task<VerifiedBackup> VerifyAsync(Stream input, string? selectPayload, CancellationToken token,
-        Action<long>? progress = null, Budgets? budgets = null)
+        Action<long>? progress = null, Budgets? budgets = null, V2ReadSelection? selection = null)
     {
         var limits = budgets ?? Budgets.Internal;
         token.ThrowIfCancellationRequested();
@@ -52,6 +56,11 @@ internal sealed class V2Reader(BackupRegistry registry)
         }
 
         ManifestValidation.Check(manifest, index.Members, limits);
+        selection?.Prepare(manifest);
+        var selectedFiles = selection is null ? null : manifest.Components
+            .Where(component => selection.Components.Contains(component.Id))
+            .SelectMany(component => component.Files.Select(file => (Component: component.Id, file.Id, file.Entry)))
+            .ToDictionary(file => file.Entry, StringComparer.Ordinal);
         var payloads = manifest.Components.ToDictionary(component => component.Payload, StringComparer.Ordinal);
         var components = new List<VerifiedComponent>(payloads.Count);
         byte[] buffer = new byte[BufferSize];
@@ -65,7 +74,9 @@ internal sealed class V2Reader(BackupRegistry registry)
             // ManifestValidation established the per-payload allocation bound.
             byte[]? jsonBytes = component is not null ? new byte[(int)entry.Size] : null;
             await using var source = member.Open(input);
-            remaining -= await VerifyContentAsync(source, member, entry, remaining, jsonBytes, buffer, token, progress)
+            await using var staged = selection is not null && selectedFiles!.TryGetValue(entry.Name, out var file)
+                ? selection.StageFile(file.Component, file.Id, entry) : null;
+            remaining -= await VerifyContentAsync(source, member, entry, remaining, jsonBytes, buffer, token, progress, staged)
                 .ConfigureAwait(false);
             if (component is null)
                 continue;
@@ -88,6 +99,8 @@ internal sealed class V2Reader(BackupRegistry registry)
                 Array.AsReadOnly(component.Files)));
             if (component.Id.Equals(selectPayload, StringComparison.OrdinalIgnoreCase))
                 selected = new(component.Id, component.PayloadVersion, payload, status);
+            if (selection?.Components.Contains(component.Id) == true)
+                selection.ReceivePayload(new(component.Id, component.PayloadVersion, payload, status));
         }
 
         return new(manifest.BackupId, Timestamp(manifest), manifest.Kind == "manual" ? BackupKind.Manual : BackupKind.Scheduled,
@@ -96,7 +109,7 @@ internal sealed class V2Reader(BackupRegistry registry)
     }
 
     private static async Task<long> VerifyContentAsync(Stream source, ZipPreflight.Member member, Entry declared, long remaining,
-        byte[]? capture, byte[] buffer, CancellationToken token, Action<long>? progress)
+        byte[]? capture, byte[] buffer, CancellationToken token, Action<long>? progress, Stream? stage)
     {
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var crc = new Crc32();
@@ -115,12 +128,16 @@ internal sealed class V2Reader(BackupRegistry registry)
             crc.Update(new ArraySegment<byte>(buffer, 0, count));
             if (capture is not null)
                 buffer.AsSpan(0, count).CopyTo(capture.AsSpan((int)total));
+            if (stage is not null)
+                await stage.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
             total += count;
             progress?.Invoke(count);
         }
         Require(total == declared.Size, "Fewer bytes than declared.", BackupReadIssue.Integrity);
         Require(crc.Value == member.Crc, "Data CRC mismatch.", BackupReadIssue.Integrity);
         Require(Convert.ToHexStringLower(sha.GetHashAndReset()) == declared.Sha256, "Data SHA-256 mismatch.", BackupReadIssue.Integrity);
+        if (stage is not null)
+            await stage.FlushAsync(token).ConfigureAwait(false);
         return total;
     }
 }

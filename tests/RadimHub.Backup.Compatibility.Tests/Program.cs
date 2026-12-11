@@ -1,5 +1,7 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using RadimHub.Backup;
@@ -32,6 +34,11 @@ internal static class Program
                 File.Delete(Path.Combine(root, file));
             Directory.Delete(calendar);
             Directory.Delete(synapse);
+            if (Directory.Exists(Path.Combine(root, "Staging")))
+            {
+                File.Delete(Path.Combine(root, "Staging", ".v2-preview.lock"));
+                Directory.Delete(Path.Combine(root, "Staging"));
+            }
             Directory.Delete(root);
         }
     }
@@ -105,7 +112,70 @@ internal static class Program
                 _ = planner.Preview(TestEnvelope([verified.SelectedPayload!]), [fixture.Id], RestoreMode.Replace);
             }
         }
+        await VerifyRealPreviewAsync(engine, v1Path, v2Path, root, calendar, synapse);
         Console.WriteLine("PASS five production adapters, public V1 and internal V2, Prism 1–3, Calendar 1–2, CAL-R07, unknown and unsupported states");
+    }
+
+    private static async Task VerifyRealPreviewAsync(BackupEngine engine, string v1, string v2, string root, string calendar,
+        string synapse)
+    {
+        string staging = Path.Combine(root, "Staging");
+        using (var identity = WindowsIdentity.GetCurrent())
+        {
+            var acl = new DirectorySecurity();
+            acl.SetOwner(identity.User!);
+            acl.SetAccessRuleProtection(true, false);
+            acl.AddAccessRule(new FileSystemAccessRule(identity.User!, FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            new DirectoryInfo(staging).Create(acl);
+        }
+        var (xmlPlanner, xmlTargets) = XmlFeedExplorerRestore.Component(synapse, [root]);
+        var planner = new RestorePlanner(engine, CalendarTransfer.RestoreTargets(calendar).Concat(xmlTargets), [xmlPlanner]);
+        string notes = CalendarTransfer.FilePath(calendar), layout = Path.Combine(calendar, "workspace.json"),
+            xml = Path.Combine(synapse, "workspace.json");
+        var before = new[] { Proof(notes), Proof(layout), Proof(xml) };
+        using (var locked = new FileStream(layout, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            await Reject(() => Task.FromResult(planner.Preview(File.ReadAllBytes(v1), [BackupComponentIds.Kalendar], RestoreMode.Replace)));
+            await Reject(async () =>
+            {
+                await using var denied = await planner.PreviewV2Async(v2, staging, root, [BackupComponentIds.Kalendar], RestoreMode.Replace);
+            });
+            string? firstConfirmation = null;
+            foreach (var mode in new[] { RestoreMode.Replace, RestoreMode.Merge })
+            {
+                await using var plan = await planner.PreviewV2Async(v2, staging, root,
+                    [BackupComponentIds.Kalendar, BackupComponentIds.XmlFeedExplorer], mode, [CalendarTransfer.LayoutTargetId]);
+                Ensure(plan.Incomplete && plan.Omitted is [{ Id: CalendarTransfer.LayoutTargetId, Reason: "explicit-user-choice" }]
+                    && plan.Warnings is [{ Text: V2WarningText.CalendarLayoutUnreadable }] && !plan.LegacyProjection.CanApply
+                    && plan.LegacyProjection.Preview.Count == 3 && plan.LegacyProjection.Preview.All(p => p.TargetId != CalendarTransfer.LayoutTargetId)
+                    && plan.LegacyProjection.IdentityMaps.ContainsKey(BackupComponentIds.XmlFeedExplorer));
+                await planner.RevalidateV2Async(plan, plan.ConfirmationHash);
+                if (firstConfirmation is not null)
+                    await Reject(() => planner.RevalidateV2Async(plan, firstConfirmation));
+                firstConfirmation = plan.ConfirmationHash;
+            }
+            await Reject(async () =>
+            {
+                await using var mandatory = await planner.PreviewV2Async(v2, staging, root, [BackupComponentIds.Kalendar], RestoreMode.Replace,
+                    [CalendarTransfer.TargetId]);
+            });
+        }
+        Ensure(new[] { Proof(notes), Proof(layout), Proof(xml) }.SequenceEqual(before));
+        Console.WriteLine("PASS Calendar CAL-R07/R09 with locked workspace, V1 fail closed, real Synapse shared projection, no changes");
+
+        static (LocalBackupIdentity Identity, string Hash) Proof(string path)
+        {
+            using var file = File.OpenRead(path);
+            return (LocalBackupFile.Identify(file.SafeFileHandle, path), Convert.ToHexString(SHA256.HashData(file)));
+        }
+
+        static async Task Reject(Func<Task> action)
+        {
+            try { await action(); }
+            catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException) { return; }
+            throw new Exception("Expected a refused preview.");
+        }
     }
 
     private static bool Same(BackupComponent original, BackupComponent? actual) =>

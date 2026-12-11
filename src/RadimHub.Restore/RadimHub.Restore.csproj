@@ -8,6 +8,8 @@
     <InternalsVisibleTo Include="RadimHub.Restore.Tests" />
     <InternalsVisibleTo Include="RadimHub.Tests" />
     <InternalsVisibleTo Include="RadimHub.Kalendar.Tests" />
+    <InternalsVisibleTo Include="RadimHub.Kalendar" />
+    <InternalsVisibleTo Include="RadimHub.Backup.Compatibility.Tests" />
     <ProjectReference Include="../RadimHub.Storage/RadimHub.Storage.csproj" />
     <ProjectReference Include="../RadimHub.Backup/RadimHub.Backup.csproj" />
   </ItemGroup>

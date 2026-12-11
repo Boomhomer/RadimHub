@@ -16,6 +16,16 @@ internal static class Program
     private static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (args is [var previewRoot, "--v2-04-preview-child", var point])
+        {
+            await DiskPreviewTests.Child(previewRoot, point);
+            return 3;
+        }
+        if (args is [var physicalRoot, "--v2-04-qualify"] && Directory.Exists(physicalRoot))
+        {
+            await V2DiskQualification.RunAsync(physicalRoot);
+            return 0;
+        }
         if (args is ["--child", var childRoot, var scenario])
         {
             RunChild(childRoot, scenario);
@@ -54,7 +64,9 @@ internal static class Program
             ("Resolving a path conflict preserves local paths", PathCollisionResolution),
             ("Per-volume capacity, staging cleanup and changed originals or copies (SPB-07D.4.3)", RecoveryCopies),
             ("Writers share the gate, exclusive entries wait a bounded time and a flow never waits for itself (SPB-07E.2)", SharedGate),
-            .. ComponentPlanningTests.Cases
+            .. ComponentPlanningTests.Cases,
+            ("V2 disk preview, staging, capacity and no-apply", DiskPreviewTests.DiskPreview),
+            ("V2 process termination during staging and after binding", DiskPreviewTests.DiskPreviewRestart)
         ];
         if (args.Length > 1)
         {

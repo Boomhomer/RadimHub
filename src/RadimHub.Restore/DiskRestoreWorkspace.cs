@@ -1,0 +1,185 @@
+using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using RadimHub.Backup;
+using RadimHub.Backup.V2;
+
+namespace RadimHub.Restore;
+
+internal sealed record DiskCandidateSeal(Guid Operation, Guid Plan, string Component, string Target, string LogicalId,
+    long Length, string Sha256, LocalBackupIdentity Identity, string SourceSha256, DateTimeOffset ExpiresUtc);
+
+internal sealed class DiskRestoreCandidate
+{
+    private readonly DiskRestoreWorkspace _owner;
+    internal DiskCandidateSeal Seal { get; }
+    internal string OwnedPath { get; }
+
+    internal DiskRestoreCandidate(DiskRestoreWorkspace owner, DiskCandidateSeal seal, string path)
+    {
+        _owner = owner;
+        Seal = seal;
+        OwnedPath = path;
+    }
+
+    // The operation receives a validated read handle. It is closed on return even if the operation fails or cancels.
+    internal Task<T> ReadAsync<T>(Func<Stream, CancellationToken, Task<T>> read, CancellationToken token) =>
+        _owner.ReadAsync(this, read, token);
+}
+
+internal sealed class DiskRestoreWorkspace : IAsyncDisposable
+{
+    internal const long MaxStagingBytes = 10L * 1024 * 1024 * 1024;
+    internal const long ReserveBytes = 2L * 1024 * 1024 * 1024;
+    private readonly string _root;
+    private readonly IDisposable _directory;
+    private readonly FileStream _exclusive;
+    private readonly List<Staged> _owned = [];
+    private readonly SemaphoreSlim _access = new(1, 1);
+    private readonly TimeProvider _clock;
+    private readonly Func<string, RestoreVolume> _volumes;
+    private readonly DateTimeOffset _expiry;
+    private long _remaining;
+    private WorkspaceState _state;
+    private int _closing;
+    private readonly object _disposeGate = new();
+    private Task? _cleanup;
+    private ITimer? _expiration;
+
+    private enum WorkspaceState { Preparing, Verified, Bound, Released }
+    private sealed record Staged(string Component, string LogicalId, Entry Entry, string Path, LocalBackupIdentity Identity);
+
+    public Guid Operation { get; } = Guid.NewGuid();
+    public Guid Plan { get; } = Guid.NewGuid();
+    public bool CleanupComplete { get; private set; } = true;
+    public string Root => _root;
+    internal bool HasUnclaimedEntries { get; }
+
+    [SupportedOSPlatform("windows")]
+    internal DiskRestoreWorkspace(string root, TimeProvider clock, Func<string, RestoreVolume> volumes)
+    {
+        var directory = new PrivateBackupDirectory(root);
+        _directory = directory;
+        _root = directory.Path;
+        try
+        {
+            _exclusive = LocalBackupFile.OpenExclusiveLease(Path.Combine(_root, ".v2-preview.lock"));
+            try
+            {
+                // A name alone never grants cleanup rights. Report leftovers without opening them.
+                HasUnclaimedEntries = Directory.EnumerateFileSystemEntries(_root, "candidate-*").Any();
+            }
+            catch { _exclusive.Dispose(); throw; }
+        }
+        catch { directory.Dispose(); throw; }
+        _clock = clock;
+        _expiry = clock.GetUtcNow().AddMinutes(30);
+        _volumes = volumes;
+    }
+
+    internal void Prepare(long bytes)
+    {
+        if (_state != WorkspaceState.Preparing || bytes < 0 || bytes > MaxStagingBytes)
+            throw new InvalidDataException("Neplatný rozpočet stagingu.");
+        PreviewCapacity.Check([new(_root, bytes, PreviewSpaceKind.Staging)], _volumes, ReserveBytes);
+        _remaining = bytes;
+    }
+
+    internal Stream Stage(string component, string logicalId, Entry entry)
+    {
+        if (_state != WorkspaceState.Preparing || entry.Size < 0 || entry.Size > _remaining || _clock.GetUtcNow() >= _expiry)
+            throw new IOException("Rozpočet nebo životnost stagingu vypršely.");
+        PreviewCapacity.Check([new(_root, entry.Size, PreviewSpaceKind.Staging)], _volumes, ReserveBytes);
+        string path = Path.Combine(_root, $"candidate-{Operation:N}-{_owned.Count:D8}.bin");
+        var stream = LocalBackupFile.CreateOwned(path);
+        try
+        {
+            var identity = LocalBackupFile.Identify(stream.SafeFileHandle, path);
+            _owned.Add(new(component, logicalId, entry, path, identity));
+            _remaining -= entry.Size;
+            return stream;
+        }
+        catch { stream.Dispose(); throw; }
+    }
+
+    internal IReadOnlyList<DiskRestoreCandidate> Complete(string sourceSha256, IReadOnlyDictionary<string, string> targetIds)
+    {
+        if (_state != WorkspaceState.Preparing || _remaining != 0 || _clock.GetUtcNow() >= _expiry)
+            throw new IOException("Staging nelze uzavřít jako ověřený.");
+        var candidates = _owned.Select(file => new DiskRestoreCandidate(this,
+            new(Operation, Plan, file.Component, targetIds[file.Component], file.LogicalId, file.Entry.Size, file.Entry.Sha256,
+                file.Identity, sourceSha256, _expiry), file.Path)).ToArray();
+        _state = WorkspaceState.Verified;
+        return Array.AsReadOnly(candidates);
+    }
+
+    internal void Bind()
+    {
+        RequireReadable();
+        if (_state != WorkspaceState.Verified)
+            throw new InvalidOperationException("Staging je již svázán s plánem.");
+        _state = WorkspaceState.Bound;
+        var left = _expiry - _clock.GetUtcNow();
+        _expiration = _clock.CreateTimer(state => { _ = ((DiskRestoreWorkspace)state!).DisposeAsync(); },
+            this, left > TimeSpan.Zero ? left : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+    }
+
+    internal void RequireReadable()
+    {
+        if (Volatile.Read(ref _closing) != 0 || _state is not (WorkspaceState.Verified or WorkspaceState.Bound) ||
+            _clock.GetUtcNow() >= _expiry)
+            throw new InvalidOperationException("Diskový náhled zanikl nebo vypršel.");
+    }
+
+    internal async Task<T> ReadAsync<T>(DiskRestoreCandidate candidate, Func<Stream, CancellationToken, Task<T>> read,
+        CancellationToken token)
+    {
+        await _access.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            RequireReadable();
+            string path = candidate.OwnedPath;
+            await using var file = BackupContentReader.OpenStableFile(path);
+            if (LocalBackupFile.Identify(file.SafeFileHandle, path) != candidate.Seal.Identity || file.Length != candidate.Seal.Length ||
+                await HashAsync(file, token).ConfigureAwait(false) != candidate.Seal.Sha256)
+                throw new RestorePlanChangedException();
+            RequireReadable();
+            file.Position = 0;
+            return await read(file, token).ConfigureAwait(false);
+        }
+        finally { _access.Release(); }
+    }
+
+    internal static async Task<string> HashAsync(FileStream file, CancellationToken token)
+    {
+        file.Position = 0;
+        return Convert.ToHexStringLower(await SHA256.HashDataAsync(file, token).ConfigureAwait(false));
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        lock (_disposeGate)
+            return new(_cleanup ??= ReleaseAsync());
+    }
+
+    private async Task ReleaseAsync()
+    {
+        Interlocked.Exchange(ref _closing, 1);
+        _expiration?.Dispose();
+        await _access.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            _state = WorkspaceState.Released;
+            foreach (var file in _owned)
+            {
+                try { LocalBackupFile.DeleteOwned(file.Path, file.Identity); }
+                catch (Exception error) when (BackupFiles.IsFileError(error)) { CleanupComplete = false; }
+            }
+        }
+        finally
+        {
+            _exclusive.Dispose();
+            _directory.Dispose();
+            _access.Release();
+        }
+    }
+}

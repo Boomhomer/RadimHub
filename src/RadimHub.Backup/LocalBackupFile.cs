@@ -73,6 +73,19 @@ internal static class LocalBackupFile
         throw error;
     }
 
+    // A runtime exclusion lease, not persisted plan or recovery evidence. It is never deleted by opening it.
+    internal static FileStream OpenExclusiveLease(string path)
+    {
+        var handle = CreateFileW(path, 0xc0000000, FileShare.None, 0, FileMode.OpenOrCreate, OpenReparsePoint, 0);
+        try
+        {
+            if (handle.IsInvalid) throw LastError();
+            _ = Identify(handle, path);
+            return new FileStream(handle, FileAccess.Read, 1);
+        }
+        catch { handle.Dispose(); throw; }
+    }
+
     internal static void RenameNew(SafeFileHandle handle, string destination)
     {
         byte[] name = Encoding.Unicode.GetBytes(destination);

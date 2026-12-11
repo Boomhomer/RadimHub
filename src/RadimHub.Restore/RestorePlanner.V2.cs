@@ -1,0 +1,259 @@
+using System.Runtime.Versioning;
+using System.Text.Json;
+using RadimHub.Backup;
+using RadimHub.Backup.V2;
+
+namespace RadimHub.Restore;
+
+// This opt-out only answers questions about independence. It never reads or plans the omitted store.
+internal interface IIndependentPreviewOmission
+{
+    bool MayOmit(RestoreMode mode, IReadOnlyList<string> otherComponentTargets);
+}
+
+internal interface IDiskPreviewTarget : IRestoreTarget
+{
+    IReadOnlyList<string> PreviewDependencies { get; }
+    Task<DiskTargetProjection> PlanDiskAsync(BackupComponent input, RestoreMode mode,
+        IReadOnlyList<RestoreResolution> resolutions, PathRemapper paths,
+        IReadOnlyList<DiskRestoreCandidate> candidates, string recoveryRoot, CancellationToken token);
+}
+
+internal sealed record DiskTargetProjection(RestoreRevision Original, IReadOnlyList<RestoreChange> Changes,
+    IReadOnlyList<RestoreConflict> Conflicts, IReadOnlyList<PreviewSpaceDemand> FutureSpace);
+internal sealed record V2SourceSeal(Guid BackupId, LocalBackupIdentity Identity, long Length, string Sha256);
+internal sealed record OmittedPreviewTarget(string Id, string Reason);
+internal sealed record V2PreviewWarning(string ComponentId, string Code, string? TargetId, V2WarningText Text);
+internal enum V2WarningText { CalendarLayoutUnreadable, ComponentIncomplete }
+
+internal sealed record DiskPreviewStep(IDiskPreviewTarget Target, string StorageIdentity, RestoreRevision Original,
+    IReadOnlyList<string> Dependencies, IReadOnlyList<DiskRestoreCandidate> Candidates,
+    IReadOnlyList<RestoreChange> Changes, IReadOnlyList<RestoreConflict> Conflicts);
+
+internal sealed class V2RestorePreview(DiskRestoreWorkspace workspace, string sourcePath, V2SourceSeal source,
+    RestorePlan legacyProjection, IReadOnlyList<string> selection, IReadOnlyList<RestoreResolution> choices,
+    IReadOnlyList<OmittedPreviewTarget> omitted, IReadOnlyList<DiskPreviewStep> disk,
+    IReadOnlyList<V2PreviewWarning> warnings, bool incomplete, IReadOnlyList<PreviewVolumeDemand> capacity,
+    IReadOnlyList<string> unknownCapacity, IReadOnlyList<VerifiedComponent> components) : IAsyncDisposable
+{
+    public Guid Operation => workspace.Operation;
+    public Guid PlanId => workspace.Plan;
+    public V2SourceSeal Source { get; } = source;
+    public RestorePlan LegacyProjection { get; } = legacyProjection;
+    public IReadOnlyList<string> SelectedComponents { get; } = selection;
+    public IReadOnlyList<RestoreResolution> Choices { get; } = choices;
+    public IReadOnlyList<OmittedPreviewTarget> Omitted { get; } = omitted;
+    public IReadOnlyList<DiskPreviewStep> Disk { get; } = disk;
+    public IReadOnlyList<V2PreviewWarning> Warnings { get; } = warnings;
+    public bool Incomplete { get; } = incomplete;
+    public IReadOnlyList<PreviewVolumeDemand> Capacity { get; } = capacity;
+    public IReadOnlyList<string> UnknownCapacity { get; } = unknownCapacity;
+    public IReadOnlyList<VerifiedComponent> Components { get; } = components;
+    public bool CleanupComplete => workspace.CleanupComplete;
+    public bool HasUnclaimedEntries => workspace.HasUnclaimedEntries;
+    internal string SourcePath { get; } = sourcePath;
+    public string ConfirmationHash { get; private set; } = "";
+
+    internal void Bind()
+    {
+        workspace.Bind();
+        ConfirmationHash = ComputeBinding();
+    }
+
+    internal void RequireConfirmation(string confirmed)
+    {
+        workspace.RequireReadable();
+        if (ConfirmationHash.Length == 0 || ConfirmationHash != confirmed || confirmed != ComputeBinding())
+            throw new RestorePlanChangedException();
+    }
+
+    private string ComputeBinding() => Integrity.Hash(JsonSerializer.SerializeToUtf8Bytes(new
+    {
+        Operation, PlanId, Source, SelectedComponents, LegacyProjection.Mode, LegacyProjection.ConfirmationHash,
+        Choices, Omitted, Warnings, Incomplete, UnknownCapacity,
+        FilePlans = Disk.Select(step => new
+        {
+            step.Target.ComponentId, step.Target.TargetId, step.StorageIdentity, step.Original, step.Dependencies,
+            Candidates = step.Candidates.Select(candidate => candidate.Seal), step.Changes, step.Conflicts
+        })
+    }));
+
+    public ValueTask DisposeAsync() => workspace.DisposeAsync();
+}
+
+public sealed partial class RestorePlanner
+{
+    [SupportedOSPlatform("windows")]
+    internal async Task<V2RestorePreview> PreviewV2Async(string sourcePath, string stagingRoot, string recoveryRoot,
+        IReadOnlyCollection<string> selection, RestoreMode mode, IReadOnlyCollection<string>? omitTargets = null,
+        IEnumerable<RestoreResolution>? resolutions = null, IEnumerable<PathRule>? paths = null,
+        CancellationToken token = default, Action<long>? progress = null, TimeProvider? clock = null,
+        Func<string, RestoreVolume>? volumes = null)
+    {
+        if (selection.Count is < 1 or > BackupLimits.ComponentCount || !Enum.IsDefined(mode))
+            throw new ArgumentException("Neplatný režim nebo výběr náhledu.");
+        var selected = new HashSet<string>(selection, StringComparer.OrdinalIgnoreCase);
+        var omitted = new HashSet<string>(omitTargets ?? [], StringComparer.Ordinal);
+        if (selected.Count != selection.Count || omitted.Count != (omitTargets?.Count ?? 0))
+            throw new ArgumentException("Duplicitní výběr náhledu.");
+        token.ThrowIfCancellationRequested();
+        sourcePath = Path.GetFullPath(sourcePath);
+        recoveryRoot = Path.GetFullPath(recoveryRoot);
+        LocalStoragePath.Require(sourcePath);
+        await using var source = BackupContentReader.OpenStableFile(sourcePath);
+        var sourceIdentity = LocalBackupFile.Identify(source.SafeFileHandle, sourcePath);
+        if (source.Length > Budgets.Internal.ArchiveBytes)
+            throw new BackupReadException(BackupReadIssue.Limit, "Archive byte budget.");
+        var resolveVolume = volumes ?? PreviewCapacity.LocalVolume;
+        var workspace = new DiskRestoreWorkspace(stagingRoot, clock ?? TimeProvider.System, resolveVolume);
+        try
+        {
+            var json = new List<BackupComponent>();
+            var targets = _targets.Values.Where(target => selected.Contains(target.ComponentId)).ToArray();
+            RequireOmissions(targets, omitted, mode);
+            var active = targets.Where(target => !omitted.Contains(target.TargetId)).ToArray();
+            var activeIds = active.Select(target => target.TargetId).ToHashSet(StringComparer.Ordinal);
+            var choices = BindChoices(resolutions, activeIds);
+            var fileTargets = new Dictionary<string, IDiskPreviewTarget>(StringComparer.OrdinalIgnoreCase);
+            var archive = await _backups.ReadForPreviewAsync(source, new(selected, Prepare, json.Add, workspace.Stage),
+                token, progress).ConfigureAwait(false);
+            if (json.Count != selected.Count || json.Any(component => component.Status != BackupComponentStatus.Supported))
+                throw new InvalidDataException("Vybraná komponenta chybí nebo je nekompatibilní.");
+            // Bind the physical archive using the same stable handle that supplied the verified payloads.
+            string sourceHash = await DiskRestoreWorkspace.HashAsync(source, token).ConfigureAwait(false);
+            var files = workspace.Complete(sourceHash,
+                fileTargets.ToDictionary(pair => pair.Key, pair => pair.Value.TargetId, StringComparer.OrdinalIgnoreCase));
+            var memory = json.Where(component => !fileTargets.ContainsKey(component.Id)).ToArray();
+            var diskIds = fileTargets.Values.Select(target => target.TargetId).ToHashSet(StringComparer.Ordinal);
+            var memoryPlan = BuildPlan(memory, sourceHash, memory.Select(component => component.Id).ToArray(), mode,
+                choices.Where(choice => !diskIds.Contains(choice.Key.TargetId)), paths, omitted, previewOnly: true);
+            var disk = new List<DiskPreviewStep>();
+            var space = new List<PreviewSpaceDemand> { new(sourcePath, source.Length, PreviewSpaceKind.Source, AlreadyAllocated: true) };
+            var unknownSpace = new List<string>();
+            foreach (var step in memoryPlan.Steps)
+            {
+                token.ThrowIfCancellationRequested();
+                if (step.Target is IReadOnlyPreviewCapacity estimate)
+                    space.AddRange(estimate.EstimatePreviewSpace(step.Preview.Candidate, step.Preview.Original, recoveryRoot));
+                else
+                    unknownSpace.Add(step.TargetId);
+            }
+            foreach (var candidate in files)
+                space.Add(new(workspace.Root, candidate.Seal.Length, PreviewSpaceKind.Candidate, AlreadyAllocated: true));
+            foreach (var target in fileTargets.Values.OrderBy(target => target.TargetId, StringComparer.Ordinal))
+            {
+                token.ThrowIfCancellationRequested();
+                var candidates = Array.AsReadOnly(files.Where(file => file.Seal.Target == target.TargetId).ToArray());
+                var targetChoices = Array.AsReadOnly(choices.Where(choice => choice.Key.TargetId == target.TargetId).ToArray());
+                string identity = target.StorageIdentity;
+                string[] dependencies = target.PreviewDependencies.Order(StringComparer.Ordinal).ToArray();
+                var revision = target.ReadRevision();
+                var projection = await target.PlanDiskAsync(json.Single(component =>
+                    component.Id.Equals(target.ComponentId, StringComparison.OrdinalIgnoreCase)), mode, targetChoices,
+                    memoryPlan.Paths, candidates, recoveryRoot, token).ConfigureAwait(false);
+                if (!RestoreRevision.IsValid(projection.Original) || projection.Original != revision || target.ReadRevision() != revision)
+                    throw new RestorePlanChangedException();
+                if (projection.Conflicts.Any(conflict => conflict.Key.TargetId != target.TargetId) ||
+                    projection.Conflicts.Select(conflict => conflict.Key).Distinct().Count() != projection.Conflicts.Count ||
+                    projection.Changes.Any(change => !Enum.IsDefined(change.Kind)))
+                    throw new InvalidDataException("Neplatná projekce diskového cíle.");
+                if (projection.FutureSpace.Count == 0)
+                    unknownSpace.Add(target.TargetId);
+                else
+                    space.AddRange(projection.FutureSpace);
+                disk.Add(new(target, identity, revision, Array.AsReadOnly(dependencies), candidates,
+                    Array.AsReadOnly(projection.Changes.ToArray()), Array.AsReadOnly(projection.Conflicts.ToArray())));
+            }
+
+            var warnings = archive.Warnings.Select(warning => new V2PreviewWarning(warning.ComponentId, warning.Code, warning.TargetId,
+                warning.ComponentId.Equals(BackupComponentIds.Kalendar, StringComparison.OrdinalIgnoreCase) &&
+                warning.Code == "calendar.layout.unreadable" && warning.TargetId == "kalendar.workspace"
+                    ? V2WarningText.CalendarLayoutUnreadable : V2WarningText.ComponentIncomplete)).ToArray();
+            var capacity = PreviewCapacity.Check(space, resolveVolume, DiskRestoreWorkspace.ReserveBytes);
+            var result = new V2RestorePreview(workspace, sourcePath, new(archive.BackupId, sourceIdentity, source.Length, sourceHash),
+                memoryPlan, Array.AsReadOnly(json.Select(component => component.Id).Order(StringComparer.OrdinalIgnoreCase).ToArray()),
+                Array.AsReadOnly(choices), Array.AsReadOnly(omitted.Order(StringComparer.Ordinal)
+                    .Select(id => new OmittedPreviewTarget(id, "explicit-user-choice")).ToArray()),
+                disk.AsReadOnly(), Array.AsReadOnly(warnings), archive.IsIncomplete || omitted.Count != 0, capacity,
+                unknownSpace.AsReadOnly(), archive.Components);
+            token.ThrowIfCancellationRequested();
+            result.Bind();
+            return result;
+
+            void Prepare(Manifest manifest)
+            {
+                long bytes = 0;
+                var entries = manifest.Entries.ToDictionary(entry => entry.Name, StringComparer.Ordinal);
+                int resolved = 0;
+                foreach (var component in manifest.Components.Where(component => selected.Contains(component.Id)))
+                {
+                    resolved++;
+                    var group = active.Where(target => target.ComponentId.Equals(component.Id, StringComparison.OrdinalIgnoreCase)).ToArray();
+                    if (group.Length == 0)
+                        throw new InvalidDataException("Vybraná komponenta nemá účastnící se cíl.");
+                    if (component.Files.Length == 0)
+                        continue;
+                    if (group is not [IDiskPreviewTarget diskTarget] || _componentPlanners.ContainsKey(component.Id)
+                        || diskTarget.PreviewDependencies.Any(id => !activeIds.Contains(id)))
+                        throw new InvalidDataException("Binární komponenta nemá úplný diskový plánovací kontrakt.");
+                    fileTargets.Add(component.Id, diskTarget);
+                    foreach (var file in component.Files)
+                        bytes = checked(bytes + entries[file.Entry].Size);
+                }
+                if (resolved != selected.Count)
+                    throw new InvalidDataException("Vybraná komponenta v záloze chybí.");
+                if (active.OfType<IDiskPreviewTarget>().Any(target => !fileTargets.ContainsKey(target.ComponentId)))
+                    throw new InvalidDataException("Diskovému cíli chybí binární zdroje.");
+                workspace.Prepare(bytes);
+            }
+        }
+        catch (Exception error)
+        {
+            await workspace.DisposeAsync().ConfigureAwait(false);
+            if (!workspace.CleanupComplete)
+                error.Data["RadimHub.PreviewCleanupIncomplete"] = true;
+            throw;
+        }
+    }
+
+    internal async Task RevalidateV2Async(V2RestorePreview preview, string confirmation, CancellationToken token = default)
+    {
+        preview.RequireConfirmation(confirmation);
+        var selected = preview.SelectedComponents.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        RequireOmissions(_targets.Values.Where(target => selected.Contains(target.ComponentId)).ToArray(),
+            preview.Omitted.Select(item => item.Id).ToHashSet(StringComparer.Ordinal), preview.LegacyProjection.Mode);
+        await using var source = BackupContentReader.OpenStableFile(preview.SourcePath);
+        if (LocalBackupFile.Identify(source.SafeFileHandle, preview.SourcePath) != preview.Source.Identity ||
+            source.Length != preview.Source.Length || await DiskRestoreWorkspace.HashAsync(source, token).ConfigureAwait(false) != preview.Source.Sha256)
+            throw new RestorePlanChangedException();
+        foreach (var step in preview.LegacyProjection.Steps)
+        {
+            token.ThrowIfCancellationRequested();
+            if (step.Target.StorageIdentity != step.StorageIdentity || step.Target.ReadRevision() != step.Preview.Original)
+                throw new RestorePlanChangedException();
+            step.RequireCandidate();
+        }
+        foreach (var step in preview.Disk)
+        {
+            token.ThrowIfCancellationRequested();
+            if (step.Target.StorageIdentity != step.StorageIdentity || step.Target.ReadRevision() != step.Original ||
+                !step.Target.PreviewDependencies.Order(StringComparer.Ordinal).SequenceEqual(step.Dependencies))
+                throw new RestorePlanChangedException();
+            foreach (var candidate in step.Candidates)
+                await candidate.ReadAsync((_, _) => Task.FromResult(true), token).ConfigureAwait(false);
+        }
+        preview.RequireConfirmation(confirmation);
+    }
+
+    private void RequireOmissions(IReadOnlyCollection<IRestoreTarget> targets, IReadOnlySet<string> omitted, RestoreMode mode)
+    {
+        foreach (string id in omitted)
+        {
+            var target = targets.SingleOrDefault(target => target.TargetId == id);
+            if (target is not IIndependentPreviewOmission policy || _componentPlanners.ContainsKey(target.ComponentId) ||
+                !policy.MayOmit(mode, targets.Where(peer => !omitted.Contains(peer.TargetId) &&
+                    peer.ComponentId.Equals(target.ComponentId, StringComparison.OrdinalIgnoreCase)).Select(peer => peer.TargetId).ToArray()))
+                throw new InvalidDataException("Cíl náhledu je povinný, neznámý nebo doménově závislý.");
+        }
+    }
+}

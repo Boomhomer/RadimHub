@@ -7,6 +7,12 @@ internal sealed class BackupContentReader(BackupRegistry registry)
     public async Task<VerifiedBackup> ReadAsync(string path, string? selectPayload, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        await using var input = OpenStableFile(path);
+        return await ReadStableAsync(input, selectPayload, token).ConfigureAwait(false);
+    }
+
+    internal static FileStream OpenStableFile(string path)
+    {
         // Internal qualification is restricted to fixed local NTFS. Hold the same file against writes/replacement
         // from detection through validation. Path and identity are checked under the opened handle.
         string fullPath = Path.GetFullPath(path);
@@ -15,9 +21,9 @@ internal sealed class BackupContentReader(BackupRegistry registry)
         var drive = new DriveInfo(Path.GetPathRoot(fullPath)!);
         if (drive.DriveType != DriveType.Fixed || drive.DriveFormat != "NTFS")
             throw new IOException("Internal backup reading requires local NTFS.");
-        await using var input = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous);
-        _ = LocalBackupFile.Identify(input.SafeFileHandle, fullPath);
-        return await ReadStableAsync(input, selectPayload, token).ConfigureAwait(false);
+        var input = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous);
+        try { _ = LocalBackupFile.Identify(input.SafeFileHandle, fullPath); return input; }
+        catch { input.Dispose(); throw; }
     }
 
     // Used with an exclusively owned verified candidate as well as a stable read handle.

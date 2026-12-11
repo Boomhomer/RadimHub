@@ -22,6 +22,64 @@ public interface IRestoreCapacity
 /// <summary>Physical volume and free bytes of a local path.</summary>
 public readonly record struct RestoreVolume(string Key, long Free);
 
+internal enum PreviewSpaceKind { Source, ImportedSource, Staging, Candidate, Working, Original, Protection, Publication }
+internal sealed record PreviewSpaceDemand(string Path, long Bytes, PreviewSpaceKind Kind, bool AlreadyAllocated = false);
+internal sealed record PreviewVolumeDemand(string Volume, long Free, long Additional, long Existing, long Reserve);
+
+// Unlike the apply preflight, this contract must not create probes or request a live write handle.
+internal interface IReadOnlyPreviewCapacity
+{
+    IReadOnlyList<PreviewSpaceDemand> EstimatePreviewSpace(ReadOnlyMemory<byte> candidate, RestoreRevision original, string recoveryRoot);
+}
+
+internal static class PreviewCapacity
+{
+    internal static IReadOnlyList<PreviewVolumeDemand> Check(IEnumerable<PreviewSpaceDemand> demands,
+        Func<string, RestoreVolume> volumes, long reserve)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(reserve);
+        var totals = new Dictionary<string, PreviewVolumeDemand>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var demand in demands)
+            {
+                if (demand.Bytes < 0 || !Path.IsPathFullyQualified(demand.Path))
+                    throw new InvalidDataException("Neplatný kapacitní požadavek náhledu.");
+                var volume = volumes(demand.Path);
+                if (string.IsNullOrWhiteSpace(volume.Key) || volume.Free < 0)
+                    throw new IOException("Nelze ověřit svazek náhledu.");
+                var sum = totals.GetValueOrDefault(volume.Key, new(volume.Key, volume.Free, 0, 0, 0));
+                totals[volume.Key] = sum with
+                {
+                    Free = Math.Min(sum.Free, volume.Free),
+                    Additional = checked(sum.Additional + (demand.AlreadyAllocated ? 0 : demand.Bytes)),
+                    Existing = checked(sum.Existing + (demand.AlreadyAllocated ? demand.Bytes : 0)),
+                    Reserve = !demand.AlreadyAllocated ? reserve : sum.Reserve
+                };
+            }
+        }
+        catch (OverflowException)
+        {
+            throw new InvalidDataException("Kapacitní požadavek náhledu překročil rozsah Int64.");
+        }
+        foreach (var volume in totals.Values)
+            if (volume.Free < volume.Reserve || volume.Additional > volume.Free - volume.Reserve)
+                throw new IOException("Na některém svazku není dost místa pro náhled nebo plánovanou obnovu.");
+        return Array.AsReadOnly(totals.Values.OrderBy(volume => volume.Volume, StringComparer.OrdinalIgnoreCase).ToArray());
+    }
+
+    [SupportedOSPlatform("windows")]
+    internal static RestoreVolume LocalVolume(string path)
+    {
+        LocalStoragePath.Require(path);
+        var drive = new DriveInfo(Path.GetPathRoot(path)!);
+        var volume = RestoreVolumes.Of(path);
+        if (drive.DriveFormat != "NTFS" || !volume.Key.StartsWith(@"\\?\VOLUME{", StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Interní náhled vyžaduje ověřený lokální svazek NTFS.");
+        return volume;
+    }
+}
+
 [SupportedOSPlatform("windows")]
 public static class RestoreVolumes
 {

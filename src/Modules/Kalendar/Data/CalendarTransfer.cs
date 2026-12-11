@@ -312,7 +312,7 @@ internal sealed class CalendarRestoreTarget(string directory)
 /// Poškozený, ale čitelný místní soubor se nepřepíše a obnovu poznámek nezastaví; soubor, který nelze přečíst ani ověřit (zámek, oprávnění, přesměrování), obnovu Calendaru odmítne (CAL-R09). Beze změny vrací prázdného kandidáta: soubor
 /// se pak nezapisuje ani nevytváří; pro zbytek transakce (kopie, návrat) platí běžný <see cref="DocumentRestoreTarget"/>.
 /// </summary>
-internal sealed class CalendarLayoutRestoreTarget(string directory) : IRestoreTarget
+internal sealed class CalendarLayoutRestoreTarget(string directory) : IRestoreTarget, IIndependentPreviewOmission, IReadOnlyPreviewCapacity
 {
     private static readonly Guid ItemId = new("7a3c9a5e-2f41-4d8e-9b0c-4c1a6d0e7713");
 
@@ -325,6 +325,15 @@ internal sealed class CalendarLayoutRestoreTarget(string directory) : IRestoreTa
     public string ComponentId => _document.ComponentId;
     public string TargetId => _document.TargetId;
     public string StorageIdentity => _document.StorageIdentity;
+
+    // Both modes of CalendarRestoreTarget read and project calendar.json only. Layout is presentation data.
+    bool IIndependentPreviewOmission.MayOmit(RestoreMode mode, IReadOnlyList<string> otherComponentTargets) =>
+        mode is RestoreMode.Merge or RestoreMode.Replace &&
+        otherComponentTargets is [CalendarTransfer.TargetId];
+
+    IReadOnlyList<PreviewSpaceDemand> IReadOnlyPreviewCapacity.EstimatePreviewSpace(ReadOnlyMemory<byte> candidate,
+        RestoreRevision original, string recoveryRoot) =>
+        ((IReadOnlyPreviewCapacity)_document).EstimatePreviewSpace(candidate, original, recoveryRoot);
 
     public TargetPreview Plan(BackupComponent input, RestoreMode mode, IReadOnlyList<RestoreResolution> resolutions, PathRemapper paths)
     {

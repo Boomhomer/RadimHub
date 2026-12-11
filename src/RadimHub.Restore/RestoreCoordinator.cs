@@ -28,6 +28,8 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
 
     public RestoreResult Apply(RestorePlan plan, string confirmedHash, CancellationToken token = default)
     {
+        if (plan.PreviewOnly)
+            throw new InvalidOperationException("V2 preview cannot apply through the V1 restore coordinator.");
         RequireConfirmation(plan, confirmedHash, token);
         using var coordination = AcquireCoordination(plan.Steps, token);
         using var lease = EnterValidated(plan, confirmedHash, token);
