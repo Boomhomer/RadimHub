@@ -327,6 +327,16 @@ dotnet artifacts/spb-v2-02/compat-build/bin/BackupV2.Compatibility/release/Backu
 
 **Ověření.** Build harnessu a jeho skutečných závislostí bez varování a chyb. Matice výše, routování a CAL-R07 PASS na .NET 10.0.15. Výpis `artifacts/spb-v2-02/02L-compat.log`.
 
+## 02M – Diskové kandidáty obnovy
+
+[DiskCandidate](../prototypes/BackupV2/DiskCandidate.cs) za omezeného streamovaného zápisu vytvoří vlastní soubor s délkou `long`, hashem, NTFS identitou, operací, plánem a expirací. Před použitím znovu ověří hash a skutečnou cestu pod otevřeným handle, který odmítá změny i smazání během čtení. Životnost pokrývá vlastnictví plánu, explicitní převod na zotavení a uvolnění pouze správnou recovery operací. Zkouška záměrně ponechává převod v paměti. Trvalou evidenci a crash chování řeší 02N samostatně. Bez aplikačního locku nelze považovat revize cíle z harnessu za transakční preflight.
+
+[RestoreModel](../prototypes/BackupV2/RestoreModel.cs) váže potvrzení SHA-256 na identitu operace a plánu, zdroj, komponenty, Merge/Replace, konflikty, rozhodnutí o cílech, revize, doménové závislosti a kandidáta. Před použitím ověřuje aktuální zdroj, závislosti, oprávněnost opt-out a revize účastnících se cílů. CAL-R09 vytvoří nový výslovný plán pro samotné poznámky. Nepřístupné preference se v novém plánu nečtou, nedostanou kandidáta ani revizi a ve výsledku mají důvod vynechání. Bez souhlasu, u povinného cíle nebo při skutečné závislosti je pokus odmítnut.
+
+Kapacitní model eviduje originál jako již obsazenou kapacitu, nového kandidáta, dodatečnou ochrannou kopii, staging a pomocné prostředky po jednotlivých svazcích. Rozlišuje volnou kapacitu a rezervu; bezpečně odmítá přetečení, chybějící údaje a rozdíl jednoho bajtu. Čísla nad 4 GiB jsou syntetická a ověřují aritmetiku, nikoli fyzický disk. Po přesunu na stejném svazku se jedna alokace počítá pouze jednou.
+
+**Ověření.** Stávající build a režim `candidates`. PASS pro deset změn potvrzeného plánu, změnu obsahu i identity, zámek/chybějící kandidát, expiraci, zrušení, použití po uvolnění, předání zotavení, návratovou revizi, CAL-R09 a multi-volume kapacitu. Žádné skutečné uživatelské změny. Výpis `artifacts/spb-v2-02/02M-candidates.log`.
+
 ## Stav předání
 
-02I–02L ověřeny, 02K `43d3371`, revize 02L je commit této sekce. Pozdější integrace musí ověřit úplné konflikty a pravidla dat v produkčním mostu. Pokračuje 02M s diskovými Restore kandidáty.
+02I–02M ověřeny, 02L `58693e6`, 02M je commit této sekce. Následuje 02N, izolovaný žurnál a zotavení. Fyzický benchmark aktuální ZIP čtečky už běží z odděleného build výstupu; jeho výsledky zpracuje 02P.
