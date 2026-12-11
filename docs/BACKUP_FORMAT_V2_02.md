@@ -275,6 +275,21 @@ Z krátkého běhu `bench small` vyšlo čtení s verifikací 459,9 MiB/s text S
 
 **Ověření.** Na Windows x64, SDK 10.0.404 / .NET 10.0.15, použít build z 02C a režimy `backend`, `roundtrip`, `security` a `bench small`. Build bez varování a chyb, backend PASS, 3 round-trip/cancel PASS, 34 odmítnutí + 1 staging PASS, všechna 4 malá měření PASS. Výpisy `artifacts/spb-v2-02/02I-*.log`.
 
+## 02J – Hraniční a bezpečnostní kvalifikace
+
+[BoundaryChecks](../prototypes/BackupV2/BoundaryChecks.cs) přidal akceptaci na společné přesné hranici a odmítnutí o jeden bajt či položku za každou jednotlivou hranicí. Nové strukturální scénáře ověřují překrytí, mezeru, nesouhlas počtu, flag šifrování, duplicitní manifest, záporný a extrémně velký ZIP64 offset, rozpor ZIP64 footeru a konflikt logických ID podle velikosti písmen. Malý umělý ZIP64 footer má i kladnou kontrolu. 02D a 02I dokládají nesoulad skutečně rozbalených bajtů, vazby, poškození jednotlivých dat, UTF-8 a přesný konec Deflate.
+
+| Rozpočet | Místo vynucení a důkaz |
+|---|---|
+| Fyzický soubor, položky a centrální metadata | Před alokací indexu. Přesná velikost a limit minus jedna v 02J. |
+| Manifest, payload a rozbalené bajty | Délka před alokací; při dekódování každé čtení včetně lookahead. Přesná hranice a příliš malý limit v 02J, přebytečná skutečná data v 02D. |
+| Lokální staging | Pevný rozpočet zápisu a volné místo na každém svazku. Samostatná kvalifikace K a M; čtení J neextrahuje. |
+| Souběh, doba, rušení | Jeden aktivní capture/publikace na vlastněný kořen a omezená práce mezi kontrolami tokenu. Zkoušky souběhu v K–N. Produkční doba a timeout I/O čekají na schválené prostředí. |
+
+Deterministický test mutuje dvě pevné syntetické fixtures (Store a Deflate), nejvýš 8 KiB na vstup, 256 případů na seed `20261211, 19227, 504032`, 15 s kooperativního deadline a kontrola přírůstku high-water RSS do 64 MiB. Neočekávaná výjimka nebo změna ověřeného manifestu vrátí seed, iteraci a přesný malý vstup. Povolené mutace zachovaly ověřený sémantický manifest a integritu dat; nenastavují pravidla pro autentizaci nebo libovolný cizí ZIP.
+
+**Ověření.** Build z 02C, režim `boundaries`. 768 případů, 754 odmítnuto, 14 přijato beze změny ověřeného obsahu, 0 neočekávaných, 0,036 s a přibližně 2,1 MiB přírůstek RSS. Všechny pevné hranice prošly. Jde o omezený mutační test. Výpis `artifacts/spb-v2-02/02J-boundaries.log`.
+
 ## Stav předání
 
-02I ověřen cílenými testy a malým benchmarkem; 02J následuje. Do 02P zůstává nové fyzické měření pro aktuální čtečku a přezkoumání produkčního profilu. Výchozí SHA rozšíření `50ec0dc`; revize 02I je commit této sekce.
+02I (`7dbaf98`) a 02J ověřeny; následuje izolovaná publikace 02K. Rizika vlastnictví stagingu a recovery jsou cílem navazujících bloků. Výkonnostní důkazy k nové čtečce zatím vycházejí z 02I a 02J.
