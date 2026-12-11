@@ -175,6 +175,31 @@ Deflate u syntetického textu použil přibližně 1,16 % velikosti původních 
 
 **Předběžné GO pro `System.IO.Compression` v omezeném profilu Backup V2.** Naměřené cíle 10 GiB, fyzická položka nad 4 GiB, 10 000 položek a nejvýše 256 MiB dodatečné RAM prošly. Produkční návrh musí vyřešit otevřené hranice z 02D. Zkouška nezahrnovala NAS, výpadek napájení, obnovu do uživatelských dat, alternativní verze runtime ani cizí archivy. Malé cílené kontroly 02C/02D znovu prošly na sestavení 02E; výpisy jsou v `artifacts/spb-v2-02/roundtrip.log` a `security.log`.
 
+## 02F – Návrh režimů, plánování a retence
+
+| Režim | Rozsah | Doporučená předvolba k rozhodnutí |
+|---|---|---|
+| Konfigurační | Nastavení Shellu a modulů, profily a explicitně označené malé strukturované položky. Zachovat stávající doménové vazby, např. profil Prismu a prostředky, které skutečně potřebuje. Poznámky Calendaru a katalog konfigurace Synapse mají v přehledu vlastní rozsah a stav capture. | Na nové instalaci ponechat automatiku vypnutou do opt-in. Po zapnutí předvolit tento režim každých 24 h, nejvýš 10 nepřipnutých, 1 GiB pro spravované zálohy tohoto plánu, návrh 64 MiB pro jeden konfigurační archiv. |
+| Kompletní | Všechny položky, které vybraný modul deklaruje jako obnovitelné, včetně podporovaných binárních souborů. Povolené je celé konzistentní vydání nebo explicitní neúplný výsledek; při chybě povinné položky zálohu nevydat jako úplnou. | Výchozí pouze ruční. Volitelný dvoutýdenní plán po opt-in; nejvýš 3 nepřipnuté, 30 GiB pro tento plán s ověřením kapacity. |
+| Vlastní | Výslovný výběr komponent a jimi deklarovaných kategorií; závislé položky zahrnout se souhlasem nebo odmítnout neúplný výběr. | Ruční jako výchozí. Automatický vlastní plán až s výslovnou volbou rozsahu, frekvence a rozpočtu. |
+
+Kopie neuloženého konceptu, autosave žurnály, cache, dočasná data a libovolné externí soubory do režimů nevstupují. Náhled před spuštěním i výsledek uvádějí režim, seznam zahrnutých kategorií, vynechané kategorie, poslední publikovanou revizi a známé neuložené změny. Nedostupnost volitelné kategorie (např. CAL-R07) je strukturované upozornění a je viditelná i při obnově. Nečitelnost či chybějící oprávnění se nepopisuje jako úspěšný úplný export. Souhlas se zahrnutím volného textu XML zůstává svázaný s konkrétním snapshotem.
+
+### Plánování a stav publikace
+
+Jeden capture a místní publish job na profil přes existující koordinaci zapisovatelů a vlastnický lock evidence. Automatika používá TaskService a znovu vyhodnotí splatnost pod lockem. Po startu provést nejvýš jeden zmeškaný běh každého aktivního plánu, bez dohánění historie. Manuální okamžitý běh respektuje stejnou volbu rozsahu a kapacitní preflight. Přednost při souběhu má konfigurační plán, další plány řadit sériově; znovu ověřit kapacitu a revizi před startem. Při dočasné chybě zobrazit důvod a použít omezený odstup, návrh 15 min až 1 h; při potřebě schválení čekat na akci uživatele.
+
+Lokální publikace má stav dokončeno, dokončeno s upozorněním, chyba nebo zrušeno. Jen nový ověřený lokální záznam posouvá termín dalšího capture. Externí výsledek je samostatný (nevyžádáno, čeká, kopíruje se, ověřeno, chyba, nejasný výsledek). Přenos lze bezpečně opakovat z existující lokální zálohy po ověření identity a hashe. Během přenosu držet zápůjčku proti retenci, při chybě ji uvolnit; nejasný výsledek nejprve rekoncilovat kontrolou cílového souboru. V cílovém adresáři se nemažou existující zálohy automaticky.
+
+### Retence, připnutí a migrace
+
+- Limity podle počtu *i* skutečné velikosti aktuálně ověřených místních souborů, návrh 32 GiB souhrnně ve správě automatických plánů. Před capture provést kapacitní preflight s odhadem výstupu, rozpočtem stagingu a navrženou rezervou 2 GiB volného disku. Zohlednit volné místo na svazku nezávisle na logickém součtu délek. Místní úspěch a bezpečně zapsaná evidence předcházejí retenci. Pokud bezpečná současná existence nové a staré zálohy nesplní tvrdý diskový rozpočet, běh zastavit s konkrétním důvodem.
+- Spravované a nepřipnuté ověřené zálohy od nejstarší podle času a stabilního ID, v rámci politiky plánu. Zachovat alespoň poslední ověřenou zálohu dotčeného plánu. Připnuté vždy zachovat a zahrnout jejich bajty do kapacitního součtu; při vyčerpání rozpočtu požadovat rozhodnutí o připnutí nebo kapacitě. Ruční zálohy mimo automatický kořen a externí kopie do retence nevstupují. Každé odstranění zachová ověření identity, skutečné cesty a souboru pod handle, délky, hashe a vlastnictví. Cizí, nejisté, zamčené a poškozené soubory ponechat s diagnostikou. Kapacitní sdílení neimplikuje deduplikaci.
+- Migrace evidence pod stávajícím lockem: striktně přečíst V1, uložit ověřenou ochrannou kopii původní evidence, zavést explicitní formát každého záznamu, `long` délku, zachovat ID, čas existující evidence, identitu, hash, pin a vazbu na starou pevně odvozenou cestu. Historické V1 označit jako původní režim se zachovaným rozsahem bez domýšlení úplnosti nebo časů jednotlivých souborů. Při souběžné změně revize nevydat migraci; atomicky publikovat nový záznam evidence a znovu jej načíst. Restart rozliší původní revizi, úspěšnou migraci a neurčitý stav podle uloženého důkazu. Návrat ke starému formátu až po ověření, že by neztratil nové V2 záznamy. Potvrzení externí cesty zůstává místní.
+- Stávající aktivní plány zachovají cadence, pin, výběr a rozsah do rozhodnutí o přechodu. Neznámá či poškozená evidence se bez důkazů nepřepisuje a V1 nesmí po migraci automaticky smazat V2. Osiřelý soubor lze znovu připojit pouze s ověřitelným místním dokladem publikace, ne skenem podle názvu. Při pádu mezi smazáním a zápisem evidence znovu ověřit pod stejným lockem, co opravdu chybí a zda se identita cesty nezměnila.
+
+**Ověření 02F.** Návrh porovnán s `BackupScheduleStore`, `ShellBackupScheduler`, `AutomaticBackups`, `LocalBackupFile` a B3/B4. Produkční implementace politiky a její testy patří do 06. K uživatelskému schválení předložit opt-in, výchozí režim, kategorie včetně Prismu a Calendaru, frekvence, meze, zacházení se stávajícími plány, chování při vyčerpání pinned kapacity a pravidla opakování externí publikace.
+
 ## Stav předání
 
-02A–02E uzavřeny (`ced6ee7`, `2104ab6`, `6209bf9`, `cc6489d` a commit 02E). 02F–02H zbývají. Další krok je dokončit návrh režimů a automatické správy. Příkazy a nepřenášené lokální protokoly jsou uvedeny v 02E.
+02A–02E uzavřeny (02E `6efe562`), 02F je návrh k review. 02G a 02H zbývají. Kvalifikační příkazy a lokální důkazy jsou v 02C–E.
