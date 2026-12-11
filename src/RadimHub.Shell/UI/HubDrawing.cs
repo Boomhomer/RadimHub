@@ -2,8 +2,8 @@ using System.Drawing.Drawing2D;
 
 namespace RadimHub.Shell.UI;
 
-// Document, Archive, Contacts and MindMap are temporary glyphs of the planned modules (RN-01), not final module artwork.
-public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details, Document, Archive, Contacts, MindMap, Home, Tasks, More }
+// Simple glyphs of planned modules are temporary, not final module artwork.
+public enum HubIcon { Hub, Links, Image, Back, Arrow, Settings, Info, Details, Document, Archive, Contacts, MindMap, Home, Tasks, More, Postcard, Cookbook }
 
 internal static class HubDrawing
 {
@@ -95,6 +95,24 @@ internal static class HubDrawing
                 g.DrawBezier(pen, 9.5f, 12, 12.5f, 12, 12, 19, 15, 19);
                 foreach (float y in new[] { 3.5f, 10.5f, 17.5f })
                     using (var node = Rounded(new(15, y, 6, 3), 1.5f)) g.DrawPath(pen, node);
+                break;
+            case HubIcon.Postcard:
+                using (var card = Rounded(new(2.5f, 5, 19, 14), 2)) g.DrawPath(pen, card);
+                g.DrawLine(pen, 12, 6, 12, 18);
+                g.DrawEllipse(pen, 15, 8, 3.5f, 3.5f);
+                g.DrawLine(pen, 14.5f, 15, 19, 15);
+                g.DrawLines(pen, [new PointF(4.5f, 15), new PointF(7.5f, 11), new PointF(11, 16)]);
+                break;
+            case HubIcon.Cookbook:
+                g.DrawLines(pen, [new PointF(12, 6), new PointF(9, 4), new PointF(3, 4), new PointF(3, 18),
+                    new PointF(9, 18), new PointF(12, 20)]);
+                g.DrawLines(pen, [new PointF(12, 6), new PointF(15, 4), new PointF(21, 4), new PointF(21, 18),
+                    new PointF(15, 18), new PointF(12, 20)]);
+                g.DrawLine(pen, 12, 6, 12, 20);
+                g.DrawLine(pen, 6, 9, 9, 9);
+                g.DrawLine(pen, 6, 12, 9, 12);
+                g.DrawEllipse(pen, 15.5f, 7.5f, 2.5f, 3.5f);
+                g.DrawLine(pen, 16.75f, 11, 16.75f, 15);
                 break;
             case HubIcon.Home:
                 g.DrawLines(pen, [new PointF(3.5f, 11.5f), new PointF(12, 4), new PointF(20.5f, 11.5f)]);

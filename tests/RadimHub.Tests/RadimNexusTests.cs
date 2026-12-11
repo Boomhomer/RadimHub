@@ -191,17 +191,17 @@ internal static partial class RadimNexusTests
 
     private static void PlannedCatalog()
     {
-        Check(PlannedModules.All.Select(module => module.Name).SequenceEqual(["Scribe", "Singularity", "AddressBook", "Mastermind"]),
+        Check(PlannedModules.All.Select(module => module.Name).SequenceEqual(["Scribe", "Singularity", "AddressBook", "Mastermind", "Archivist", "MyCookbook"]),
             "Planned module names");
         Check(PlannedModules.All.All(module => module.Description.Length is > 10 and < 70 && module.Description.EndsWith('.')),
             "Planned descriptions must be short Czech sentences");
         string[] existing = [BackupComponentIds.Rozcestnik, BackupComponentIds.ImageConverter, BackupComponentIds.XmlFeedExplorer, BackupComponentIds.Kalendar];
         Check(!PlannedModules.All.Any(module => existing.Contains(module.Id, StringComparer.OrdinalIgnoreCase)), "Placeholder collides with a module");
-        Check(PlannedModules.All.Select(module => module.Glyph).Distinct().Count() == 4, "Placeholder glyphs must differ");
-        Check(PlannedModules.Except([]).Count == 4, "All placeholders shown without real modules");
+        Check(PlannedModules.All.Select(module => module.Glyph).Distinct().Count() == 6, "Placeholder glyphs must differ");
+        Check(PlannedModules.Except([]).Count == 6, "All placeholders shown without real modules");
         var real = new ModuleInfo("pdfconverter", "Scribe", "Skutečný modul.", "", "1.0.0", ModuleApi.Version);
         IReadOnlyList<PlannedModule> remaining = PlannedModules.Except([real]);
-        Check(remaining.Count == 3 && remaining.All(module => module.Name != "Scribe"), "A registered module did not replace its placeholder");
+        Check(remaining.Count == 5 && remaining.All(module => module.Name != "Scribe"), "A registered module did not replace its placeholder");
         // No registry, backup or profile contract knows the planned modules.
         Check(HubComponents.Required.Length == 5 && !PlannedModules.All.Any(module => HubComponents.Required.Contains(module.Id)),
             "Placeholders reached the backup registry");
@@ -336,7 +336,7 @@ internal static partial class RadimNexusTests
     {
         HubHome home = Descendants(form).OfType<HubHome>().Single();
         Check(home.Cards.Select(card => card.Module.Name).SequenceEqual(["Pathfinder", "Prism", "Synapse", "Calendar"]), "Functional cards");
-        Check(home.PlannedCards.Select(card => card.Text).SequenceEqual(["Scribe", "Singularity", "AddressBook", "Mastermind"]), "Placeholders missing");
+        Check(home.PlannedCards.Select(card => card.Text).SequenceEqual(["Scribe", "Singularity", "AddressBook", "Mastermind", "Archivist", "MyCookbook"]), "Placeholders missing");
         Label heading = Descendants(home).OfType<Label>().Single(label => label.Name == "PlannedSection");
         Check(heading.Visible && heading.Text == PlannedModuleCard.Badge, "Planned section heading");
         foreach (PlannedModuleCard card in home.PlannedCards)

@@ -290,7 +290,9 @@ public sealed class HubHome : Panel
         // never changes the layout width.
         int scroll = VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth;
         float width = ClientSize.Width / _scale, height = ClientSize.Height / _scale;
-        HomeLayout layout = Adaptive = LayoutFor(width, height, scroll / _scale, Math.Max(1, Math.Max(_cards.Count, _planned.Count)));
+        // Classic Grid keeps the active modules' columns; the planned section wraps independently.
+        int count = Mode == HomeLayoutKind.ClassicGrid ? _cards.Count : Math.Max(_cards.Count, _planned.Count);
+        HomeLayout layout = Adaptive = LayoutFor(width, height, scroll / _scale, Math.Max(1, count));
         float t = layout.Tier;
         // The clock: 80–110 px time, 18–24 px date and 14–18 px details, growing with the tier.
         _clock.SetSizes(HubClock.MinTimeSize + 30 * t, HubClock.MinDateSize + 6 * t, HubClock.MinDetailSize + 4 * t);
