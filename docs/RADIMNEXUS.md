@@ -1928,3 +1928,9 @@ Neověřeno: fyzické monitory s vyšším DPI, přesun mezi monitory, vysoký k
   Starší složky jiných etap v `artifacts/` zůstaly beze změny.
 - **Doporučený další krok:** ruční kontrola `artifacts/current/RadimHub.Shell.exe` (hlavní panel, Alt+Tab, Průzkumník,
   vyšší DPI), poté schválení RN-02.
+
+## Rozšíření sekce Připravujeme – 11. 12. 2026
+
+V main od commitu [`0c0da6a`](https://github.com/Boomhomer/RadimHub/commit/0c0da6aa54f53890c6178f519fd42f8d13123015). Katalog `PlannedModules.All` obsahuje šest neaktivních položek: Scribe, Singularity, AddressBook, Mastermind, Archivist a MyCookbook. Nové ID `Archivist` a `MyCookbook`, dočasné glyfy `Postcard` a `Cookbook`, popisy „Katalogizace historických pohlednic a dokumentů.“ a „Správa receptů a plánování vaření.“ Karty jsou prezentační, bez registrace IModule, dat, profilů, zálohovacího kontraktu, navigace a fokusu. Automatické nahrazení registrovaným modulem stejného ID zůstává. Disk Explorer je plánovaný RH-067, nikoli položka skutečného katalogu k tomuto commitu.
+
+**Předání:** změněny HubDrawing, HubHome, PlannedModules a RadimNexusTests. Podle zprávy commitu Codex: cílené testy 4/4, screenshot test 1/1, oba motivy a všechna čtyři rozložení vizuálně zkontrolovány. Merge fast-forward; verze nezměněny (samostatné vydání nebylo zadáno). Lokální artefakty nebyly při dokumentačním doplnění přístupné, nové testy ani build neproběhly. Na jiném PC se sestavení nepřenáší Gitem. Další kroky: [Archivist](ARCHIVIST_ROADMAP.md) a [MyCookbook](MYCOOKBOOK_ROADMAP.md) pouze plánování; implementace vyžaduje samostatný souhlas. Backup V2 má nadále přednost.

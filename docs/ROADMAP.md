@@ -25,6 +25,8 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 
 **Calendar RH-077:** implementace CAL-S0 až CAL-S4 dokončena a uživatelem 11. 12. 2026 schválena k vydání s výjimkou fyzického DPI 125/150/200 % a hlasového výstupu čtečky. Finální publikované sestavení prošlo ověřením; GO se schválenou výjimkou. [Zadání, výsledky a kvalifikační dluh](CALENDAR_RH077.md). Bezprostřední další prioritou je Backup V2, blok SPB-V2-02; relativní pořadí ADX → System Tray → Scribe zůstává.
 
+**Rozšíření Domů 11. 12. 2026:** Archivist a MyCookbook přidány jako neaktivní placeholdery v commitu `0c0da6a`. Samotné moduly nejsou implementované. Migrační plány jsou návrhy bez přidělení RH-ID a bez změny priorit. Disk Explorer RH-067 zůstává v portfoliu, ale aktuální katalog `PlannedModules.All` jeho kartu neobsahuje. [Záznam a ověření](RADIMNEXUS.md#rozšíření-sekce-připravujeme--11-12-2026).
+
 ## Portfolio modulů
 
 | Modul | Stav | Priorita / orientační náročnost |
@@ -38,7 +40,9 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
 | Singularity (Archive Tool Lite) | Plán RH-048; možný reuse infrastruktury Backup V2 | 4/10 |
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
-| Harvester | Připravovaný modul RH-078, HV-00 dokončen na pracovní větvi, [plán HV-00 až HV-11](HARVESTER_ROADMAP.md) | 8/10 předběžně, priorita neurčena |
+| Harvester | Připravovaný modul RH-078, HV-00 a HV-01 dokončeny, [plán](HARVESTER_ROADMAP.md) | 8/10 předběžně, priorita neurčena |
+| Archivist | Neaktivní karta dokončena, [návrh migračního plánu](ARCHIVIST_ROADMAP.md), audit nezahájen | Priorita a náročnost neurčeny |
+| MyCookbook | Neaktivní karta dokončena, [návrh migračního plánu](MYCOOKBOOK_ROADMAP.md), audit nezahájen | Priorita a náročnost neurčeny |
 
 ## Pořadí realizace a předávací bloky
 

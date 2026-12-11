@@ -19,7 +19,8 @@ Stav 11. 12. 2026: centrální rozcestník `main:docs/` zahrnuje vydání Calend
 | Backup V2 | Návrh a review schváleny; další etapou je SPB-V2-02 po Calendaru. | [Specifikace](BACKUP_FORMAT_V2.md), [review](BACKUP_FORMAT_V2_REVIEW.md) |
 | Mastermind | Schválený návrh a review, nikoli implementace. | [Specifikace](MASTERMIND_RH065.md), [review](MASTERMIND_RH065_REVIEW.md) |
 | Singularity | Plán RH-048, technologická návaznost na Backup V2. | [Specifikace](ARCHIVE_TOOL_LITE.md) |
-| Archivist a MyCookbook | Migrační plánování zatím není v této centrální dokumentaci schváleným samostatným dokumentem. | Doplnit samostatně, bez zahájení implementace. |
+| Archivist | Neaktivní karta dokončena; návrh migrace, audit nezahájen. | [Migrační plán](ARCHIVIST_ROADMAP.md) |
+| MyCookbook | Neaktivní karta dokončena; návrh migrace, audit nezahájen. | [Migrační plán](MYCOOKBOOK_ROADMAP.md) |
 
 **Nejbližší doporučený blok je SPB-V2-02 (Backup V2).** CAL-R07/R09 zůstávají jeho požadavky. Harvester a ostatní projekty vyžadují vlastní souhlas se zahájením. Historické etapové záznamy popisují stav v době svého vzniku.
 
@@ -179,6 +180,8 @@ Logické členění stávajících souborů; historické etapové dokumenty nejs
 
 ### Připravované projekty
 
+- [ARCHIVIST_ROADMAP](ARCHIVIST_ROADMAP.md)
+- [MYCOOKBOOK_ROADMAP](MYCOOKBOOK_ROADMAP.md)
 - [ADAPTIVE_DESKTOP_EXPERIENCE](ADAPTIVE_DESKTOP_EXPERIENCE.md)
 - [ARCHIVE_TOOL_LITE](ARCHIVE_TOOL_LITE.md)
 - [MASTERMIND_RH065](MASTERMIND_RH065.md)
