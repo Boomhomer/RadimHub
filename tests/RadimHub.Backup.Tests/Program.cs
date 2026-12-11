@@ -16,6 +16,11 @@ internal static class Program
     private static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (args is [var benchmarkWork, "--v2-benchmark", "large" or "entries"] && Directory.Exists(benchmarkWork))
+        {
+            await V2Qualification.RunAsync(benchmarkWork, args[2] == "large");
+            return 0;
+        }
         // SPB-08 qualification: a real external target (UNC, mapped drive, synchronized folder) and a real unavailable one.
         if (args is [var qualificationWork, "--external", var target, "--unavailable", var gone] && Directory.Exists(qualificationWork))
             return await ExternalTargets(qualificationWork, target, gone);
@@ -43,7 +48,8 @@ internal static class Program
             ("Retention protects manual, foreign, modified, replaced and pinned files", Retention),
             ("External publication failures preserve verified local backups", ExternalPublication),
             ("Internal V1/V2 routing and stable source ownership", V2ReaderTests.Routing),
-            ("Production V2 structure, integrity, budgets and mutation fixtures", V2ReaderTests.Structure)
+            ("Production V2 structure, integrity, budgets and mutation fixtures", V2ReaderTests.Structure),
+            ("Internal V2 writer emits the qualified profile and honors cancel", V2ReaderTests.Writer)
         ];
         int failures = 0;
         foreach (var test in tests)

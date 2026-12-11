@@ -12,6 +12,8 @@ public static class BackupComponentIds
     public const string Kalendar = "Kalendar";
 }
 
+public sealed record BackupCaptureWarning(string Code, string? TargetId = null);
+
 public sealed class BackupAdapter
 {
     private static readonly JsonSerializerOptions PayloadJson = new()
@@ -22,13 +24,15 @@ public sealed class BackupAdapter
     };
 
     private BackupAdapter(string id, int payloadVersion, int minimumPayloadVersion,
-        Func<CancellationToken, ValueTask<JsonElement>> capture, Action<int, JsonElement> validate)
+        Func<CancellationToken, ValueTask<JsonElement>> capture, Action<int, JsonElement> validate,
+        Func<CancellationToken, ValueTask<(JsonElement Payload, IReadOnlyList<BackupCaptureWarning> Warnings)>>? captureWithWarnings = null)
     {
         Id = id;
         PayloadVersion = payloadVersion;
         MinimumPayloadVersion = minimumPayloadVersion;
         Capture = capture;
         Validate = validate;
+        CaptureWithWarnings = captureWithWarnings;
     }
 
     public string Id { get; }
@@ -39,6 +43,13 @@ public sealed class BackupAdapter
     internal Func<CancellationToken, ValueTask<JsonElement>> Capture { get; }
     /// <summary>Validates a stored payload of the given supported version.</summary>
     internal Action<int, JsonElement> Validate { get; }
+    private Func<CancellationToken, ValueTask<(JsonElement Payload, IReadOnlyList<BackupCaptureWarning> Warnings)>>?
+        CaptureWithWarnings { get; }
+
+    internal async ValueTask<(JsonElement Payload, IReadOnlyList<BackupCaptureWarning> Warnings)> CaptureForV2Async(
+        CancellationToken token) => CaptureWithWarnings is { } capture
+            ? await capture(token).ConfigureAwait(false)
+            : (await Capture(token).ConfigureAwait(false), []);
     internal bool Supports(int payloadVersion) => payloadVersion >= MinimumPayloadVersion && payloadVersion <= PayloadVersion;
 
     /// <summary>
@@ -67,7 +78,14 @@ public sealed class BackupAdapter
     /// </summary>
     public static BackupAdapter Create<T>(string id, int payloadVersion,
         Func<CancellationToken, ValueTask<T>> readPortable, Action<T>? validatePortable,
-        int minimumPayloadVersion, Func<int, JsonElement, JsonElement> upgrade) where T : class
+        int minimumPayloadVersion, Func<int, JsonElement, JsonElement> upgrade) where T : class =>
+        Create(id, payloadVersion, readPortable, validatePortable, minimumPayloadVersion, upgrade, null);
+
+    /// <summary>Reports structured omissions from the same portable snapshot used for internal V2 capture.</summary>
+    public static BackupAdapter Create<T>(string id, int payloadVersion,
+        Func<CancellationToken, ValueTask<T>> readPortable, Action<T>? validatePortable,
+        int minimumPayloadVersion, Func<int, JsonElement, JsonElement> upgrade,
+        Func<T, IReadOnlyList<BackupCaptureWarning>>? reportWarnings) where T : class
     {
         if (!IsComponentId(id)) throw new ArgumentException("Neplatné ID komponenty.", nameof(id));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(payloadVersion);
@@ -85,6 +103,10 @@ public sealed class BackupAdapter
                 { throw new InvalidDataException("Starší obsah komponenty nelze převést.", error); }
                 var value = current.Deserialize<T>(PayloadJson) ?? throw new InvalidDataException("Chybí obsah komponenty.");
                 validatePortable?.Invoke(value);
+            }, reportWarnings is null ? null : async token =>
+            {
+                var portable = await readPortable(token).ConfigureAwait(false);
+                return (JsonSerializer.SerializeToElement(portable, PayloadJson), reportWarnings(portable));
             });
     }
 

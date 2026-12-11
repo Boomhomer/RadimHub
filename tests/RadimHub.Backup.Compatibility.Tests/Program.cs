@@ -1,0 +1,164 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using RadimHub.Backup;
+using RadimHub.Backup.V2;
+using RadimHub.Core;
+using RadimHub.Integration;
+using RadimHub.Modules.ImageConverter;
+using RadimHub.Modules.Kalendar.Data;
+using RadimHub.Modules.Rozcestnik;
+using RadimHub.Modules.XmlFeedExplorer;
+using RadimHub.Restore;
+
+internal static class Program
+{
+    private static readonly CancellationToken Token = CancellationToken.None;
+
+    public static async Task Main(string[] args)
+    {
+        if (args is not [var work] || !Directory.Exists(work))
+            throw new ArgumentException("Expected an existing test work directory.");
+        string root = Path.Combine(Path.GetFullPath(work), "compat-" + Guid.NewGuid().ToString("N"));
+        string calendar = Path.Combine(root, "Calendar"), synapse = Path.Combine(root, "Synapse");
+        Directory.CreateDirectory(calendar);
+        Directory.CreateDirectory(synapse);
+        try { await VerifyAsync(root, calendar, synapse); }
+        finally
+        {
+            foreach (string file in new[] { "legacy.json", "new.rhbackup", "Calendar/workspace.json",
+                "Calendar/calendar.json", "Synapse/workspace.json" })
+                File.Delete(Path.Combine(root, file));
+            Directory.Delete(calendar);
+            Directory.Delete(synapse);
+            Directory.Delete(root);
+        }
+    }
+
+    private static async Task VerifyAsync(string root, string calendar, string synapse)
+    {
+        File.WriteAllText(Path.Combine(calendar, "workspace.json"), "corrupt synthetic preferences");
+        File.WriteAllBytes(Path.Combine(synapse, "workspace.json"),
+            """{"schemaVersion":2,"section":"Overview","group":null,"search":null,"layout":null}"""u8.ToArray());
+        var day = new DateOnly(2026, 12, 11);
+        File.WriteAllBytes(Path.Combine(calendar, "calendar.json"), CalendarDocument.Create(
+            [new(Guid.Parse("ddfed1ee-a67c-4c12-ae26-ac92ba076f96"), 1, "Synthetic event", day, day,
+                NoteKind.Jine, new TimeSlot(540, 30), "Detail")], 2, CalendarDocument.CurrentSchema).ToJson());
+        var registry = new BackupRegistry([
+            ShellTransfer.Backup(new HubPaths(root)),
+            RozcestnikTransfer.Backup(Path.Combine(root, "links.json")),
+            ImageConverterTransfer.Backup(root),
+            XmlFeedExplorerBackup.Create(synapse),
+            CalendarTransfer.Backup(calendar)]);
+        var engine = new BackupEngine(registry);
+        string v1Path = Path.Combine(root, "legacy.json"), v2Path = Path.Combine(root, "new.rhbackup");
+        await engine.ExportManualAsync(v1Path);
+        using (var candidate = new FileStream(v2Path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+            await engine.WriteV2CandidateAsync(candidate, null, Token);
+        var original = engine.ValidateFile(v1Path).Components;
+        var manifest = await engine.ReadInternalAsync(v2Path);
+        Ensure(original.Count == 5 && manifest.Components.Count == 5 && manifest.IsIncomplete
+            && manifest.Warnings is [{ Code: "calendar.layout.unreadable", TargetId: CalendarTransfer.LayoutTargetId }]);
+        foreach (var component in original)
+        {
+            var v2 = await engine.ReadInternalAsync(v2Path, component.Id);
+            Ensure(Same(component, v2.SelectedPayload));
+        }
+        // Independent, legacy ZIP implementation on a writer-produced fixture.
+        using (var stream = File.OpenRead(v2Path))
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
+        {
+            Ensure(zip.Entries.Count == 6 && zip.GetEntry("manifest.json") is { } member
+                && member.Length == member.CompressedLength);
+            using var json = zip.GetEntry("manifest.json")!.Open();
+            using var declaration = await JsonDocument.ParseAsync(json);
+            Ensure(declaration.RootElement.GetProperty("format").GetString() == "radimhub.backup");
+        }
+
+        var prism = original.Single(c => c.Id == BackupComponentIds.ImageConverter);
+        var calendarState = original.Single(c => c.Id == BackupComponentIds.Kalendar);
+        var fixtures = new BackupComponent[]
+        {
+            prism with { PayloadVersion = 2, Payload = LegacyPrism(prism.Payload, 2) },
+            prism with { PayloadVersion = 1, Payload = LegacyPrism(prism.Payload, 1) },
+            new(BackupComponentIds.Kalendar, 1, JsonSerializer.SerializeToElement(new
+            {
+                nextSequence = 2, notes = new[] { new { id = "32fd25bc-0099-4aea-903d-d248e37d8406", sequence = 1,
+                    text = "Synthetic note", from = "2026-12-11", to = "2026-12-11", kind = "jine" } }
+            }), BackupComponentStatus.Supported),
+            prism with { PayloadVersion = 4, Status = BackupComponentStatus.UnsupportedPayloadVersion },
+            calendarState with { PayloadVersion = 3, Status = BackupComponentStatus.UnsupportedPayloadVersion },
+            new("FutureModule", 1, JsonSerializer.SerializeToElement(new { x = 1 }), BackupComponentStatus.UnknownComponent)
+        };
+        foreach (var fixture in fixtures)
+        {
+            using var output = new MemoryStream();
+            await V2Writer.WriteAsync(output, Guid.NewGuid(), DateTimeOffset.UtcNow,
+                [_ => ValueTask.FromResult(new V2Capture(fixture.Id, fixture.PayloadVersion, V2Writer.Json(fixture.Payload), [], []))], Token);
+            var verified = await new BackupContentReader(registry).ReadStableAsync(output, fixture.Id, Token);
+            Ensure(Same(fixture, verified.SelectedPayload));
+            Ensure(Same(engine.Validate(TestEnvelope([fixture])).Components.Single(), verified.SelectedPayload));
+            if (fixture.Id == BackupComponentIds.Kalendar && fixture.Status == BackupComponentStatus.Supported)
+            {
+                var planner = new RestorePlanner(engine, CalendarTransfer.RestoreTargets(root));
+                _ = planner.Preview(TestEnvelope([verified.SelectedPayload!]), [fixture.Id], RestoreMode.Replace);
+            }
+        }
+        Console.WriteLine("PASS five production adapters, public V1 and internal V2, Prism 1–3, Calendar 1–2, CAL-R07, unknown and unsupported states");
+    }
+
+    private static bool Same(BackupComponent original, BackupComponent? actual) =>
+        actual is not null && original.Id == actual.Id && original.PayloadVersion == actual.PayloadVersion &&
+        original.Status == actual.Status && JsonElement.DeepEquals(original.Payload, actual.Payload);
+
+    private static void Ensure(bool condition)
+    {
+        if (!condition)
+            throw new InvalidOperationException("V1/V2 compatibility assertion failed.");
+    }
+
+    private static JsonElement LegacyPrism(JsonElement payload, int version)
+    {
+        var root = JsonNode.Parse(payload.GetRawText())!.AsObject();
+        root.Remove("assets");
+        if (version == 1)
+        {
+            var draft = root["workspace"]!["draft"]!.AsObject();
+            var operations = draft["operations"]!.AsArray();
+            var trim = operations.Single(op => (string?)op!["type"] == "whiteBorderTrim")!;
+            var resize = operations.Single(op => (string?)op!["type"] == "resize")!;
+            var conversion = draft["conversion"]!.AsObject();
+            conversion["resize"] = resize["resize"]!.DeepClone();
+            var oldTrim = trim["trim"]!.DeepClone().AsObject();
+            oldTrim["enabled"] = trim["enabled"]!.DeepClone();
+            conversion["trim"] = oldTrim;
+            draft.Remove("operations");
+        }
+        return JsonSerializer.SerializeToElement(root);
+    }
+
+    private static byte[] TestEnvelope(BackupComponent[] components)
+    {
+        byte[] body = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            backupId = "826c6aae-07e5-4817-b4ec-e77d18a02e37", createdUtc = "2026-12-11T00:00:00Z", kind = "manual",
+            components = components.Select(c => new { id = c.Id, payloadVersion = c.PayloadVersion, payload = c.Payload })
+        });
+        using var output = new MemoryStream();
+        using (var json = new Utf8JsonWriter(output))
+        {
+            json.WriteStartObject();
+            json.WriteString("format", "radimhub-backup");
+            json.WriteNumber("formatVersion", 1);
+            json.WritePropertyName("body");
+            json.WriteRawValue(body);
+            json.WriteStartObject("integrity");
+            json.WriteString("algorithm", "SHA-256");
+            json.WriteString("bodySha256", Convert.ToHexStringLower(SHA256.HashData(body)));
+            json.WriteEndObject();
+            json.WriteEndObject();
+        }
+        return output.ToArray();
+    }
+}

@@ -43,6 +43,14 @@ dotnet build src/RadimHub.Shell/RadimHub.Shell.csproj -c Release --artifacts-pat
 
 Na Windows x64, místním NTFS, SDK 10.0.404 / .NET 10.0.15, oba buildy bez chyb a varování. 16/16 testů včetně stávajících V1 scénářů. 768 deterministických mutací produkčního readeru, 753 odmítnutých a 15 se stejnou ověřenou sémantikou. Hranice všech rozpočtů, nezávislé CRC/SHA/délka, předčasný konec i přebytek Deflate, ZIP64 footer, extrémní offsety, SHA nepoužité položky, změna struktury, vlastnictví handle a cancel prošly. Fyzický produkční ZIP64 s výkonem se ověří společně s writerem. Log `artifacts/spb-v2-03/03A.log`. P-01 zůstává k nezávislému review před schválením stabilního formátu a jakoukoli veřejnou aktivací.
 
+## 03B – Checkpoint writeru a JSON kompatibility
+
+[V2Writer](../src/RadimHub.Backup/V2/V2Writer.cs) používá BCL writer, sekvenční capture po komponentách, 128 KiB buffer, kontrolovanou délku zdroje, SHA-256 zapsaných bajtů a deterministické pořadové názvy. Omezuje fyzický výstup, rozbalená data i manifest. Nepublikuje přímo. Pro budoucí binární tok nabízí interní popis celého streamu s délkou; adaptéry této etapy zůstávají JSON.
+
+`BackupAdapter` zachovává stávající veřejné overloady. Nový overload předává upozornění ze stejné snímkové hodnoty jako exportovaný payload. Calendar mapuje existující stav `unreadable` na `calendar.layout.unreadable` s volitelným cílem; interní výsledek má příznak neúplnosti, žádný lokalizovaný text z archivu. Na straně čtení se původní payload a verze předají skutečnému validátoru. Při nepodporované verzi nebo neznámé komponentě zůstává stav viditelný.
+
+**Ověření.** 17/17 cílených testů Backup včetně Store/Deflate, prázdné položky a cancel. Samostatný [harness](../tests/RadimHub.Backup.Compatibility.Tests/Program.cs) ověřil skutečný V1 export, produkční V2 writer/reader a sémantiku všech pěti adaptérů, Prism 1–3, Calendar 1–2, CAL-R07, neznámé a nepodporované stavy, Calendar náhled a nezávislé BCL přečtení výstupu. Pro reprodukci sestavit `tests/RadimHub.Backup.Compatibility.Tests/RadimHub.Backup.Compatibility.Tests.csproj` s `--artifacts-path artifacts/spb-v2-03/compat-build`, poté spustit `dotnet artifacts/spb-v2-03/compat-build/bin/RadimHub.Backup.Compatibility.Tests/release/RadimHub.Backup.Compatibility.Tests.dll artifacts/spb-v2-03/test-work`. Oba buildy bez chyb/varování; `03B-writer.log` a `03B-compat.log` v `artifacts/spb-v2-03/`. Scénář 10 000 položek prošel. Probíhá fyzická kvalifikace 10 GiB ze stejné produkční I/O cesty v odděleném sestavení.
+
 ## Stav předání
 
-03A ověřena, produkční čtečka a V1 regrese prošly. Revize je commit tohoto checkpointu na `feature/backup-v2` od `f5b2e8d`. Následuje 03B, nejprve writer a kompatibilitní most. Žádné produkční V2 volání ze Shellu.
+03A `b790780` a 03B writer/kompatibilita ověřeny a uzavřeny. Následuje interní lokální publikace, trvalý receipt, rekonciliace a simulace externí kopie. Veřejné vstupy zůstávají V1. Fyzický benchmark aktuálního writeru a readeru běží pod `artifacts/spb-v2-03/`.

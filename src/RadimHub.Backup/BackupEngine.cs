@@ -24,6 +24,29 @@ public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProv
     internal Task<V2.VerifiedBackup> ReadInternalAsync(string path, string? selectPayload = null, CancellationToken token = default) =>
         new BackupContentReader(registry).ReadAsync(path, selectPayload, token);
 
+    // The destination is exclusively owned by the internal caller. This produces a candidate, not an artifact.
+    internal Task<V2.Manifest> WriteV2CandidateAsync(Stream output, IReadOnlyCollection<string>? selection,
+        CancellationToken token, Action<long>? progress = null, Action? beforeArchiveCompletion = null)
+    {
+        var adapters = registry.Select(selection);
+        return V2.V2Writer.WriteAsync(output, Guid.NewGuid(), Time.GetUtcNow(),
+            adapters.Select(adapter => (Func<CancellationToken, ValueTask<V2.V2Capture>>)(ct => CaptureV2Async(adapter, ct))),
+            token, progress, beforeArchiveCompletion: beforeArchiveCompletion);
+    }
+
+    private static async ValueTask<V2.V2Capture> CaptureV2Async(BackupAdapter adapter, CancellationToken token)
+    {
+        try
+        {
+            var (payload, warnings) = await adapter.CaptureForV2Async(token).ConfigureAwait(false);
+            return new(adapter.Id, adapter.PayloadVersion, V2.V2Writer.Json(payload), [], warnings);
+        }
+        catch (Exception error) when (error is not (OperationCanceledException or OutOfMemoryException or BackupReadException))
+        {
+            throw new BackupExportException(adapter.Id, error);
+        }
+    }
+
     public async Task<BackupArtifact> ExportManualAsync(string path, IReadOnlyCollection<string>? selection = null,
         CancellationToken cancellationToken = default)
     {

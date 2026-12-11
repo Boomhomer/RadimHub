@@ -148,6 +148,26 @@ internal static class V2ReaderTests
         Console.WriteLine($"V2 mutations accepted={accepted} rejected={rejected}");
     }
 
+    public static async Task Writer(string root)
+    {
+        using var output = new MemoryStream();
+        await WriteAsync(output, Token);
+        var archive = await new BackupContentReader(new([])).ReadStableAsync(output, "Synthetic", Token);
+        Ensure(archive.Data is [{ Compression: "deflate" }, { Size: 0, Compression: "store" }, { Size: 3, Compression: "store" }]);
+        using var cancelled = new CancellationTokenSource();
+        using var incomplete = new MemoryStream();
+        try { await WriteAsync(incomplete, cancelled.Token, _ => cancelled.Cancel()); }
+        catch (OperationCanceledException) { return; }
+        throw new Exception("Writer did not honor cancellation.");
+
+        static Task<Manifest> WriteAsync(Stream output, CancellationToken token, Action<long>? progress = null) =>
+            V2Writer.WriteAsync(output, Guid.NewGuid(), DateTimeOffset.UtcNow, [_ => ValueTask.FromResult(new V2Capture(
+                "Synthetic", 1, new(Payload.Length, () => new MemoryStream(Payload), true),
+                [new("empty", new(0, () => new MemoryStream(), true)),
+                    new("opaque", new(3, () => new MemoryStream(new byte[] { 1, 2, 3 }), false))], []))],
+                token, progress);
+    }
+
     internal static byte[] Fixture(Manifest? manifest = null, byte[]? manifestBytes = null, string firstName = JsonName)
     {
         using var output = new MemoryStream();

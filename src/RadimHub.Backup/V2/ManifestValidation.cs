@@ -57,5 +57,5 @@ internal static class ManifestValidation
             System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var value)
         && value != default && value.Offset == TimeSpan.Zero;
 
-    private static bool IsDottedId(string? id) => id is { Length: > 0 and <= 128 } && id.Split('.').All(BackupAdapter.IsComponentId);
+    internal static bool IsDottedId(string? id) => id is { Length: > 0 and <= 128 } && id.Split('.').All(BackupAdapter.IsComponentId);
 }

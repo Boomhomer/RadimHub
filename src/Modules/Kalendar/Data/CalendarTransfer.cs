@@ -59,7 +59,9 @@ public static class CalendarTransfer
     public static string FilePath(string directory) => Path.Combine(directory, CalendarStore.FileName);
 
     public static BackupAdapter Backup(string directory) => BackupAdapter.Create<CalendarPortableV2>(BackupComponentIds.Kalendar, PayloadVersion,
-        _ => ValueTask.FromResult(ToPortable(Read(directory), ReadLayout(directory))), Validate, MinimumPayloadVersion, Upgrade);
+        _ => ValueTask.FromResult(ToPortable(Read(directory), ReadLayout(directory))), Validate, MinimumPayloadVersion, Upgrade,
+        portable => portable.Layout?.State == CalendarPortableLayout.Unreadable
+            ? [new("calendar.layout.unreadable", LayoutTargetId)] : []);
 
     /// <summary>Cíl obnovy poznámek (calendar.json).</summary>
     public static IRestoreTarget Restore(string directory) => new CalendarRestoreTarget(directory);
