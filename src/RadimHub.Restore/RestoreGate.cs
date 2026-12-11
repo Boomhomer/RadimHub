@@ -131,7 +131,7 @@ public sealed class RestoreGate
         return new ExclusiveLease(hold);
     }
 
-    private void RequireNoEvidence()
+    internal void RequireNoEvidence()
     {
         if (Exists(Pending) || Exists(Active)) throw new IOException("Zápisy jsou zablokované do vyřešení obnovy.");
     }
@@ -262,7 +262,7 @@ public sealed class RestoreGate
             Exists(directory.FullName);
     }
 
-    private static void EnsurePrivateRoot(string path, bool create = true)
+    internal static void EnsurePrivateRoot(string path, bool create = true)
     {
         using var user = WindowsIdentity.GetCurrent();
         SecurityIdentifier owner = user.User ?? throw new IOException("Chybí identita vlastníka obnovy.");

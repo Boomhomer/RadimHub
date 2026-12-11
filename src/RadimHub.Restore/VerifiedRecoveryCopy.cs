@@ -37,6 +37,8 @@ public sealed class VerifiedRecoveryCopy
     /// <summary>Stable path while verifying and restoring. A database consumer must open it read-only
     /// as a standalone snapshot without applying journals or sidecars.</summary>
     public string Path { get; }
+    internal RadimHub.Backup.LocalBackupIdentity Identity =>
+        RadimHub.Backup.LocalBackupFile.Identify(_file.SafeFileHandle, Path);
 
     /// <summary>Reads the bytes from the same handle used to verify the journal hash.</summary>
     public byte[] ReadAllBytes()

@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using RadimHub.Storage;
+using RadimHub.Backup;
 
 namespace RadimHub.Restore;
 
@@ -16,11 +17,12 @@ public sealed class RestorePlanChangedException()
     : IOException("Cílová data se od náhledu změnila. Vytvořte nový náhled.");
 
 internal enum RestorePoint { BeforeApply, AfterApply, AfterApplied, BeforeUndo, AfterUndo, BeforePrepared, BeforeJournalWrite, AfterTerminal, AfterArchive,
-    BeforeRecoveryCoordination, BeforeRecoveryGate }
+    BeforeRecoveryCoordination, BeforeRecoveryGate, BeforeClaim, BeforeClaimFlush, ClaimFlushed, ClaimPublished, AfterClaim,
+    ProtectedOriginal, PublishedCandidate, WithdrawnCandidate, ReturnedOriginal, BeforeCommit, AfterRevalidation, AfterProtection }
 
 /// <summary>Cooperative, recoverable coordination across independent stores.</summary>
 [SupportedOSPlatform("windows")]
-public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
+public sealed partial class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
 {
     internal Action<RestorePoint, int>? Checkpoint { get; set; }
     /// <summary>Volume of a path and its free bytes; replaceable in tests.</summary>
@@ -34,28 +36,44 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
         using var coordination = AcquireCoordination(plan.Steps, token);
         using var lease = EnterValidated(plan, confirmedHash, token);
         var journal = Prepare(plan, token);
+        return Execute(plan, journal, token);
+    }
+
+    private RestoreResult Execute(RestorePlan plan, RestoreJournal journal, CancellationToken token)
+    {
         try
         {
+            if (journal.Claim != null) At(RestorePoint.AfterClaim, -1);
             token.ThrowIfCancellationRequested();
             RestoreJournal.WriteMarker(gate.Active, journal.OperationId);
-            using (OpenCopies(gate.Pending, journal)) { }
-            CheckOriginals(plan.Steps);
-            for (int i = 0; i < plan.Steps.Length; i++)
+            using (var copies = OpenCopies(gate.Pending, journal))
             {
+                if (journal.Claim == null) copies.Dispose(); // Preserve the V1 copy lifetime.
+                CheckOriginals(plan.Steps);
+                for (int i = 0; i < journal.Steps.Length; i++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var entry = journal.Steps[i];
+                    SetStep(journal, i, StepState.ApplyIntent);
+                    At(RestorePoint.BeforeApply, i);
+                    token.ThrowIfCancellationRequested();
+                    if (entry.Swap != null) Publish(journal, i, token);
+                    else
+                    {
+                        var step = plan.Steps.Single(s => s.TargetId == entry.TargetId);
+                        step.RequireCandidate();
+                        step.Target.Apply(step.Preview.Candidate, entry.Original, entry.Target, journal.OperationId, token);
+                    }
+                    At(RestorePoint.AfterApply, i);
+                    RequireRevision(Resolve(entry), entry.Target);
+                    SetStep(journal, i, StepState.Applied);
+                    At(RestorePoint.AfterApplied, i);
+                }
                 token.ThrowIfCancellationRequested();
-                var step = plan.Steps[i];
-                SetStep(journal, i, StepState.ApplyIntent);
-                At(RestorePoint.BeforeApply, i);
-                token.ThrowIfCancellationRequested();
-                step.RequireCandidate();
-                step.Target.Apply(step.Preview.Candidate, journal.Steps[i].Original, journal.Steps[i].Target, journal.OperationId, token);
-                At(RestorePoint.AfterApply, i);
-                RequireRevision(step.Target, journal.Steps[i].Target);
-                SetStep(journal, i, StepState.Applied);
-                At(RestorePoint.AfterApplied, i);
+                if (journal.Claim != null) At(RestorePoint.BeforeCommit, -1);
+                foreach (var step in journal.Steps) RequireRevision(Resolve(step), step.Target);
+                VerifySwaps(gate.Pending, journal);
             }
-            token.ThrowIfCancellationRequested();
-            foreach (var step in journal.Steps) RequireRevision(Resolve(step), step.Target);
             journal = journal with { State = JournalState.Committed };
             Save(journal);
             At(RestorePoint.AfterTerminal, -1);
@@ -165,7 +183,7 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
             Pending == current.Pending && Marker == current.Marker &&
             (Journal is null ? current.Journal is null : current.Journal is { } journal &&
                 Journal.Version == journal.Version && Journal.OperationId == journal.OperationId &&
-                Journal.PlanHash == journal.PlanHash && Journal.State == journal.State &&
+                Journal.PlanHash == journal.PlanHash && Journal.State == journal.State && Journal.Claim == journal.Claim &&
                 Journal.Steps.SequenceEqual(journal.Steps));
     }
 
@@ -176,17 +194,47 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
         if (pending)
         {
             var journal = RestoreJournal.Read(gate.Pending);
-            if (journal.Version != 1) throw new InvalidDataException("V2 recovery not enabled.");
+            VerifyClaim(gate.Pending, journal);
+            if (journal.Claim != null && marker == null && (journal.State != JournalState.Prepared ||
+                journal.Steps.Any(s => s.State != StepState.Waiting)))
+                throw new RestoreEvidenceMismatchException("Missing V2 restore marker.");
             if (marker is not null && marker != journal.OperationId)
                 throw new RestoreEvidenceMismatchException("Žurnál nepatří aktivní obnově.");
             return new(true, marker, journal);
         }
         if (marker is not Guid archived) return new(false, null, null);
         var archive = RestoreJournal.Read(ArchivePath(archived));
-        if (archive.Version != 1) throw new InvalidDataException("V2 recovery not enabled.");
+        VerifyClaim(ArchivePath(archived), archive);
         if (archive.OperationId != archived || archive.State is not (JournalState.Committed or JournalState.RolledBack))
             throw new RestoreEvidenceMismatchException("Ukazatel obnovy postrádá ověřený dokončený žurnál.");
         return new(false, marker, archive);
+    }
+
+    private static JournalStep PrepareMemory(PlanStep planStep, string staging, int i, Guid id, CancellationToken token, bool v2)
+    {
+        var target = planStep.Target;
+        var preview = planStep.Preview;
+        RequireRevision(target, preview.Original);
+        string? digest = null;
+        LocalBackupIdentity? copyId = null;
+        if (preview.Original.Exists)
+        {
+            string file = RestoreJournal.CopyPath(staging, i);
+            target.CreateRecoveryCopy(file);
+            if (!RestoreGate.Exists(file)) throw new IOException("Chybí vytvořená bezpečnostní kopie.");
+            using (var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)) stream.Flush(true);
+            var copy = new VerifiedRecoveryCopy(file);
+            try
+            {
+                digest = copy.Hash();
+                if (v2) copyId = copy.Identity;
+                target.VerifyRecoveryCopy(copy.Path, preview.Original);
+            }
+            finally { copy.Close(); }
+        }
+        planStep.RequireCandidate();
+        return new(planStep.TargetId, planStep.StorageIdentity, preview.Original,
+            target.ExpectedRevision(preview.Candidate, preview.Original, id, token), digest) { CopyId = copyId };
     }
 
     private RestoreJournal Prepare(RestorePlan plan, CancellationToken token)
@@ -204,27 +252,7 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
             {
                 token.ThrowIfCancellationRequested();
                 var planStep = plan.Steps[i];
-                var target = planStep.Target;
-                var preview = planStep.Preview;
-                RequireRevision(target, preview.Original);
-                string? digest = null;
-                if (preview.Original.Exists)
-                {
-                    string file = RestoreJournal.CopyPath(staging, i);
-                    target.CreateRecoveryCopy(file);
-                    if (!RestoreGate.Exists(file)) throw new IOException("Chybí vytvořená bezpečnostní kopie.");
-                    using (var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)) stream.Flush(true);
-                    var copy = new VerifiedRecoveryCopy(file);
-                    try
-                    {
-                        digest = copy.Hash();
-                        target.VerifyRecoveryCopy(copy.Path, preview.Original);
-                    }
-                    finally { copy.Close(); }
-                }
-                planStep.RequireCandidate();
-                steps[i] = new(planStep.TargetId, planStep.StorageIdentity, preview.Original,
-                    target.ExpectedRevision(preview.Candidate, preview.Original, id, token), digest);
+                steps[i] = PrepareMemory(planStep, staging, i, id, token, false);
             }
             CheckOriginals(plan.Steps);
             var journal = new RestoreJournal(1, id, plan.ConfirmationHash, JournalState.Prepared, steps);
@@ -304,11 +332,23 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
                 File.Delete(gate.Active);
                 return Terminal(journal, cause);
             }
-            if (journal.State is JournalState.Committed or JournalState.RolledBack) return Archive(journal, cause);
+            if (journal.State is JournalState.Committed or JournalState.RolledBack)
+            {
+                if (journal.Claim != null)
+                {
+                    using var terminalPins = PinTargets(journal);
+                    using var verified = OpenCopies(gate.Pending, journal);
+                    foreach (var step in journal.Steps)
+                        RequireRevision(Resolve(step), journal.State == JournalState.Committed ? step.Target : step.Original);
+                }
+                return Archive(journal, cause);
+            }
             if (journal.State == JournalState.Blocked)
                 return new(RestoreOutcome.Blocked, journal.OperationId, cause ?? new IOException("Žurnál eviduje ručně řešitelný blokovaný stav."));
 
             if (evidence.Marker is null) RestoreJournal.WriteMarker(gate.Active, journal.OperationId);
+            using var pins = PinTargets(journal);
+            if (journal.Claim != null) CheckRollbackSpace(journal);
             using (var copies = OpenCopies(gate.Pending, journal))
             {
                 // Verify all targets and hold all verified copies before the first rollback write.
@@ -317,6 +357,7 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
                 {
                     var step = journal.Steps[i];
                     var target = Resolve(step);
+                    if (step.Swap != null) continue;
                     undoRequired[i] = RequiresUndo(step, target);
                     if (undoRequired[i])
                         ReadTarget(target, () =>
@@ -332,6 +373,11 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
                 {
                     var step = journal.Steps[i];
                     var target = Resolve(step);
+                    if (step.Swap != null)
+                    {
+                        UndoSwap(journal, i);
+                        continue;
+                    }
                     var completed = StepState.Reverted;
                     if (RequiresUndo(step, target))
                     {
@@ -358,7 +404,7 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
                 foreach (var step in journal.Steps)
                 {
                     RequireOriginal(step);
-                    if (step.CreatesTarget && step.State == StepState.Reverted)
+                    if (step.Swap == null && step.CreatesTarget && step.State == StepState.Reverted)
                         VerifyRestoredOriginal(Resolve(step), null, step, journal.OperationId);
                 }
             }
@@ -437,16 +483,18 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
         var copies = new RecoveryCopies(journal.Steps.Length);
         try
         {
+            VerifyClaim(directory, journal);
+            VerifySwaps(directory, journal);
             for (int i = 0; i < journal.Steps.Length; i++)
             {
                 var step = journal.Steps[i];
                 var target = Resolve(step);
-                if (!step.Original.Exists) continue;
+                if (step.Swap != null || !step.Original.Exists) continue;
                 string path = RestoreJournal.CopyPath(directory, i);
                 if (!RestoreGate.Exists(path))
                     throw new RestoreEvidenceMismatchException("Chybí bezpečnostní kopie uvedená v žurnálu.");
                 var copy = copies[i] = new VerifiedRecoveryCopy(path);
-                if (copy.Hash() != step.CopyHash)
+                if (step.CopyId is { } id && copy.Identity != id || copy.Hash() != step.CopyHash)
                     throw new RestoreEvidenceMismatchException("Otisk bezpečnostní kopie neodpovídá žurnálu.");
                 ReadTarget(target, () =>
                 {
@@ -470,6 +518,7 @@ public sealed class RestoreCoordinator(RestoreGate gate, RestorePlanner planner)
         public void Dispose()
         {
             foreach (var copy in _copies) copy?.Close();
+            Array.Clear(_copies);
         }
     }
 

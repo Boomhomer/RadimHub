@@ -331,7 +331,7 @@ internal static class DiskPreviewTests
         internal string Sentinel { get; }
         internal BinaryBackupFile UnusedSource { get; }
 
-        internal Fixture(string root, BinaryBackupFile[] resources)
+        internal Fixture(string root, BinaryBackupFile[] resources, params BackupAdapter[] additional)
         {
             Stage = Path.Combine(root, "staging");
             Recovery = Path.Combine(root, "recovery");
@@ -349,7 +349,7 @@ internal static class DiskPreviewTests
                 .WithFiles(_ => ValueTask.FromResult(Snapshot(resources, [new("fixture.partial")])));
             var other = BackupAdapter.Create("Other", 1, _ => ValueTask.FromResult(new Payload([])))
                 .WithFiles(_ => ValueTask.FromResult(Snapshot([UnusedSource], [])));
-            Engine = new BackupEngine(new([adapter, other]));
+            Engine = new BackupEngine(new([adapter, other, .. additional]));
             Target = new FixtureTarget("Fixture", Live, Recovery);
             Unselected = new FixtureTarget("Other", Sentinel, Recovery);
             Planner = new RestorePlanner(Engine, [Target, Unselected]);
@@ -369,24 +369,24 @@ internal static class DiskPreviewTests
         private sealed class Lease : IDisposable { public void Dispose() { } }
     }
 
-    internal sealed class FixtureTarget(string component, string live, string recovery) : IDiskPreviewTarget
+    internal class FixtureTarget(string component, string live, string recovery) : IDiskPreviewTarget
     {
         public string ComponentId => component;
         public string TargetId => component + ".target";
-        public string StorageIdentity => live;
+        public virtual string StorageIdentity => live;
         internal int Reads;
         internal bool ChangeReportedRevision;
         internal double PlanningSeconds;
         internal string[] Dependencies = [];
         public IReadOnlyList<string> PreviewDependencies => Dependencies;
 
-        public RestoreRevision ReadRevision()
+        public virtual RestoreRevision ReadRevision()
         {
             Reads++;
             return new(true, ChangeReportedRevision ? "changed" : Integrity.HashFile(live));
         }
 
-        public async Task<DiskTargetProjection> PlanDiskAsync(BackupComponent input, RestoreMode mode,
+        public virtual async Task<DiskTargetProjection> PlanDiskAsync(BackupComponent input, RestoreMode mode,
             IReadOnlyList<RestoreResolution> resolutions, PathRemapper paths, IReadOnlyList<DiskRestoreCandidate> candidates,
             string recoveryRoot, CancellationToken token)
         {

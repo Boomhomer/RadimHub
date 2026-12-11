@@ -86,6 +86,19 @@ internal static class LocalBackupFile
         catch { handle.Dispose(); throw; }
     }
 
+    internal static SafeFileHandle OpenForRename(string path, bool directory)
+    {
+        var handle = CreateFileW(path, ReadAndDelete, FileShare.Read, 0, FileMode.Open,
+            OpenReparsePoint | (directory ? BackupSemantics : 0), 0);
+        try
+        {
+            if (handle.IsInvalid) throw LastError();
+            _ = Identify(handle, path, directory);
+            return handle;
+        }
+        catch { handle.Dispose(); throw; }
+    }
+
     internal static void RenameNew(SafeFileHandle handle, string destination)
     {
         byte[] name = Encoding.Unicode.GetBytes(destination);

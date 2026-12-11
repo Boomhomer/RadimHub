@@ -16,6 +16,13 @@ internal static class Program
     private static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (args is [var work, "--tx-large" or "--tx-small"] && Directory.Exists(work))
+        {
+            await TransactionQualification.Run(work, args[1] == "--tx-large");
+            return 0;
+        }
+        if (args is [var txRoot, "--tx-child", var pointName])
+            return await TransactionTests.Child(txRoot, pointName);
         if (args is [var previewRoot, "--v2-04-preview-child", var point])
         {
             await DiskPreviewTests.Child(previewRoot, point);
@@ -67,7 +74,10 @@ internal static class Program
             .. ComponentPlanningTests.Cases,
             ("V2 disk preview, staging, capacity and no-apply", DiskPreviewTests.DiskPreview),
             ("V2 process termination during staging and after binding", DiskPreviewTests.DiskPreviewRestart),
-            ("V2 claim exclusion and journal compatibility", DiskPreviewTests.ClaimContract)
+            ("V2 claim exclusion and journal compatibility", DiskPreviewTests.ClaimContract),
+            ("V2 gated disk transaction", TransactionTests.DiskApply),
+            ("V2 memory and disk rollback", TransactionTests.Mixed),
+            ("V2 restart after interrupted claim and publication", TransactionTests.DiskCrash)
         ];
         if (args.Length > 1)
         {
