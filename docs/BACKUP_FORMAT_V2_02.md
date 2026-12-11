@@ -200,6 +200,28 @@ Lokální publikace má stav dokončeno, dokončeno s upozorněním, chyba nebo 
 
 **Ověření 02F.** Návrh porovnán s `BackupScheduleStore`, `ShellBackupScheduler`, `AutomaticBackups`, `LocalBackupFile` a B3/B4. Produkční implementace politiky a její testy patří do 06. K uživatelskému schválení předložit opt-in, výchozí režim, kategorie včetně Prismu a Calendaru, frekvence, meze, zacházení se stávajícími plány, chování při vyčerpání pinned kapacity a pravidla opakování externí publikace.
 
+## 02G – Doporučená hranice sdílené infrastruktury
+
+[RH-048 § 4 a 4.1](ARCHIVE_TOOL_LITE.md#41-technologická-návaznost-na-backup-v2-schváleno-9-12-2026) předpokládá ověřený provider, schopnosti podle formátu a bezpečnou práci s cizími archivy. V2 má doložený ZIP/ZIP64 na místním NTFS pro vlastní obálku. Obě části lze využít nezávisle na dostupnosti druhé.
+
+| Schopnost | Využití a hranice |
+|---|---|
+| ZIP/ZIP64 metadata a streamované I/O | Sdílit čtení omezeného indexu, 64bitové velikosti, omezené rozsahy vstupu a výstupu, streamovací smyčku a jednotky progress/cancel. Dvě cesty v prototypu mají důvod: BCL writer/index a limitované čtení Deflate bez deklarované délky. Nejdříve ověřit, zda finální provider bezpečně pokryje obě role s menším množstvím vlastního parsing kódu. |
+| Komprese po položkách | Sdílet volbu Store/Deflate a zdokumentované schopnosti backendu. Backup rozhoduje dle doménové kategorie a měření 02E, Singularity podle profilu a kvalitativních voleb uživatele. |
+| Integrita | Sdílet kontrolovanou délku, inkrementální hash/CRC mechanismus a diagnostiku. Pro Backup je závazná vazba SHA-256 na manifest. Singularity ověřuje formátové CRC a stav dekomprese cizích dat podle schopností provideru. Samostatný test CRC všech položek je pro obecné ZIP čtení podmínka. |
+| Názvy a cesty | Sdílet jen auditované stavební kameny pro bezpečné cesty a staging. Kanonické názvy `data/NNNNNNNN` patří V2. Singularity potřebuje vlastní politiku kódování, adresářů, kolizí, reparse a odkazů, vnoření, bezpečné extrakce a publikace na zvolený cíl. |
+| Rušení | Společný token v I/O, preflight po omezených blocích, měřit reakci a ukončení vlastnictví. Worker či CLI potřebují samostatný důkaz omezení, přerušení a úklidu celého procesu. |
+
+Doporučení pro 03 je udržet ZIP mechanismy interně za úzkou UI-nezávislou hranicí Backup, se samostatnou doménovou validací. Manifest, adaptéry, CAL-R07/R09, volba záloh, retence, externí výsledky a životnost Restore plánu zůstávají v doméně Backup/Restore. Pokud AT-A prokáže kompatibilní druhý konzument, preferovat jediný `RadimHub.ArchiveProcessing`, který již počítá s vlastníky archivních schopností. `RadimHub.Archiving` zůstává pracovní alternativou názvu. Případné vyčlenění přesunem existujícího kódu vyžaduje regresi skutečných konzumentů a samostatné rozhodnutí. Tato etapa žádný produkční projekt nepřidává.
+
+### Kandidáti RH-048
+
+- .NET 10 je předběžně zvolený pro vlastní ZIP V2. SharpZipLib 1.4.2 zůstává existující alternativou zejména pro kontrolované dekódování, pokud BCL nepůjde kvalifikovat v produkčním scope. Bez nového package reference v této etapě. Viz 02A a 02D.
+- NuGet SharpCompress 0.50.12 deklaruje MIT a `net10.0` asset bez závislostí v nuspec. Starší cílové frameworky závislosti mají. Jde o možný provider pro širší potřeby RH-048, bez praktického porovnání v 02. [Balíček a závislosti](https://www.nuget.org/packages/SharpCompress/)
+- Lokální Windows `tar.exe` hlásí bsdtar/libarchive 3.8.9 a verze jeho kodeků. To nedokládá vlastní redistribuovatelný artefakt projektu. Upstream zahrnuje BSD licenční varianty a distribuční closure závisí na zvoleném buildu. 7-Zip nebyl nalezen na PATH a jeho oficiální distribuce kombinuje LGPL s podmínkami pro části unRAR a BSD. Zvolit konkrétní artefakt, zdroj, verzi a notice případně v AT-A. [libarchive COPYING](https://github.com/libarchive/libarchive/blob/master/COPYING) · [7-Zip License](https://www.7-zip.org/license.txt)
+
+**Ověření 02G.** Srovnání verzovaných schopností 02C–E s RH-048 § 3, 4, 4.1, 7 a AT-A; kontrola lokálních kandidátů, připnutého balíčku a upstream licencí. Doklady 02E se vztahují na zkoušený vlastní ZIP, místní NTFS a použitý runtime. Nový backend, odlišné formáty, cizí ZIP a publikaci do uživatelských cest musí AT-A kvalifikovat nezávisle. RH-048, RH-049 a RH-064 zůstávají v dosavadním schváleném stavu.
+
 ## Stav předání
 
-02A–02E uzavřeny (02E `6efe562`), 02F je návrh k review. 02G a 02H zbývají. Kvalifikační příkazy a lokální důkazy jsou v 02C–E.
+02A–02E uzavřeny, návrhy 02F (`6f124f3`) a 02G připraveny k review. Zbývá závěrečná kontrola 02H a ověření pracovní větve. Produkční implementace 03 neproběhla.
