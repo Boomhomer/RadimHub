@@ -7,27 +7,27 @@ UI konstant. Sloupec RH-066 uvádí verze v `main` od sloučení RadimNexusu 7. 
 IC-B až IC-F 9. 12. 2026 ([PRISM_IC_RELEASE](PRISM_IC_RELEASE.md)); ostatní komponenty se nezměnily. Zobrazované
 názvy modulů jsou od RH-066 Pathfinder, Prism, Synapse a Calendar; ID, assembly a datové složky se nemění.
 
-| Komponenta | RH-066 RadimNexus (`main` od 7. 12. 2026) | Vydání Prism IC (9. 12. 2026) | CHANGELOG |
-| --- | --- | --- | --- |
-| Shell | 0.6.0 | 0.6.0 | `src/RadimHub.Shell/CHANGELOG.md` |
-| RadimHub.Core | 0.3.0 | 0.3.0 | `src/RadimHub.Core/CHANGELOG.md` |
-| RadimHub.Contracts | 0.2.0 | 0.2.0 | `src/RadimHub.Contracts/CHANGELOG.md` (od RH-066) |
-| RadimHub.Controls (sdílené ovládací prvky) | 0.2.0 | **0.3.0** | `src/Shared/Controls/CHANGELOG.md` |
-| Rozcestník (Pathfinder) | 1.15.0 | 1.15.0 | `src/Modules/Rozcestnik/Rozcestnik.Module/CHANGELOG.md` |
-| Image Converter (Prism) | 0.6.0 | **0.7.0** | `src/Modules/ImageConverter/ImageConverter.Module/CHANGELOG.md` |
-| XML Feed Explorer (Synapse) | 0.7.0 | 0.7.0 | `src/Modules/XmlFeedExplorer/CHANGELOG.md` |
-| Kalendář (Calendar) | 0.4.0 | 0.4.0 | `src/Modules/Kalendar/CHANGELOG.md` |
-| RadimHub.ImageProcessing | 0.1.1 | **0.2.0** | `src/RadimHub.ImageProcessing/CHANGELOG.md` |
-| RadimHub.FileNaming | bez `<Version>` (sestavení 1.0.0) | **1.1.0** | `src/RadimHub.FileNaming/CHANGELOG.md` (od vydání Prism IC) |
-| RadimHub.ImageDownloading | bez `<Version>` (sestavení 1.0.0) | beze změny | zatím nemá |
-| RadimHub.XmlWorker | 0.4.0 | 0.4.0 | `src/RadimHub.XmlWorker/CHANGELOG.md` |
-| RadimHub.XmlProcessing | 0.3.0 | 0.3.0 | vlastní `CHANGELOG.md` v projektu |
-| RadimHub.XmlFeeds | 0.4.0 | 0.4.0 | vlastní `CHANGELOG.md` v projektu |
-| RadimHub.Storage | 1.0.0 | 1.0.0 | vlastní `CHANGELOG.md` v projektu |
-| RadimHub.Profiles | 1.0.0 | **1.1.0** | vlastní `CHANGELOG.md` v projektu |
-| RadimHub.Backup | 1.1.0 | **1.2.0** | vlastní `CHANGELOG.md` v projektu |
-| RadimHub.Integration | 1.1.0 | 1.1.0 | vlastní `CHANGELOG.md` v projektu |
-| RadimHub.Restore | 1.0.1 | 1.0.1 | vlastní `CHANGELOG.md` v projektu |
+| Komponenta | RH-066 RadimNexus (`main` od 7. 12. 2026) | Vydání Prism IC (9. 12. 2026) | Calendar RH-077 (11. 12. 2026) | CHANGELOG |
+| --- | --- | --- | --- | --- |
+| Shell | 0.6.0 | 0.6.0 | **0.6.1** | `src/RadimHub.Shell/CHANGELOG.md` |
+| RadimHub.Core | 0.3.0 | 0.3.0 | 0.3.0 | `src/RadimHub.Core/CHANGELOG.md` |
+| RadimHub.Contracts | 0.2.0 | 0.2.0 | 0.2.0 | `src/RadimHub.Contracts/CHANGELOG.md` (od RH-066) |
+| RadimHub.Controls (sdílené ovládací prvky) | 0.2.0 | **0.3.0** | **0.4.0** | `src/Shared/Controls/CHANGELOG.md` |
+| Rozcestník (Pathfinder) | 1.15.0 | 1.15.0 | 1.15.0 | `src/Modules/Rozcestnik/Rozcestnik.Module/CHANGELOG.md` |
+| Image Converter (Prism) | 0.6.0 | **0.7.0** | 0.7.0 | `src/Modules/ImageConverter/ImageConverter.Module/CHANGELOG.md` |
+| XML Feed Explorer (Synapse) | 0.7.0 | 0.7.0 | 0.7.0 | `src/Modules/XmlFeedExplorer/CHANGELOG.md` |
+| Kalendář (Calendar) | 0.4.0 | 0.4.0 | **0.5.0** | `src/Modules/Kalendar/CHANGELOG.md` |
+| RadimHub.ImageProcessing | 0.1.1 | **0.2.0** | 0.2.0 | `src/RadimHub.ImageProcessing/CHANGELOG.md` |
+| RadimHub.FileNaming | bez `<Version>` (sestavení 1.0.0) | **1.1.0** | 1.1.0 | `src/RadimHub.FileNaming/CHANGELOG.md` (od vydání Prism IC) |
+| RadimHub.ImageDownloading | bez `<Version>` (sestavení 1.0.0) | beze změny | beze změny | zatím nemá |
+| RadimHub.XmlWorker | 0.4.0 | 0.4.0 | 0.4.0 | `src/RadimHub.XmlWorker/CHANGELOG.md` |
+| RadimHub.XmlProcessing | 0.3.0 | 0.3.0 | 0.3.0 | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.XmlFeeds | 0.4.0 | 0.4.0 | 0.4.0 | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.Storage | 1.0.0 | 1.0.0 | 1.0.0 | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.Profiles | 1.0.0 | **1.1.0** | 1.1.0 | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.Backup | 1.1.0 | **1.2.0** | 1.2.0 | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.Integration | 1.1.0 | 1.1.0 | 1.1.0 | vlastní `CHANGELOG.md` v projektu |
+| RadimHub.Restore | 1.0.1 | 1.0.1 | 1.0.1 | vlastní `CHANGELOG.md` v projektu |
 
 Knihovna RadimHub.ImageDownloading (zavedená pro správce obrázků XML Feed
 Exploreru) zatím vlastnost `<Version>` ani CHANGELOG nemá; v modernizaci Prismu
@@ -40,12 +40,10 @@ Modulové API zůstává 1. Katalog XML Feed Exploreru 0.6.0 má vlastní schém
 oddělené od čísla verze modulu. Migrace katalogu v12 → v14 i v14 → v15 je jednosměrná.
 Ochranná kopie před migrací v15 je v `Recovery\catalog-migration`, viz [provozní postupy](RECOVERY_OPERATIONS.md).
 
-**Calendar RH-077 (CAL-S4, 9. 12. 2026): jen návrh, vydání zatím neschválené.** Větev `feature/calendar-split-workspace`
-navrhuje Calendar 0.4.0 → **0.5.0** (MINOR: časované události, podrobnosti, schéma `calendar.json` 2, payload zálohy 2,
+**Calendar RH-077 (CAL-S4, vydání schváleno 11. 12. 2026).** Calendar 0.4.0 → **0.5.0** (MINOR: časované události, podrobnosti, schéma `calendar.json` 2, payload zálohy 2,
 rozdělená plocha Týden/Den), RadimHub.Controls 0.3.0 → **0.4.0** (MINOR: nová sdílená třída `RatioSplitContainer`,
 stávající prvky beze změny) a Shell 0.6.0 → **0.6.1** (PATCH: čas událostí a rozlišení poznámek a událostí na domovské
-kartě, registrace cíle obnovy `kalendar.workspace`). Ostatní komponenty se nemění. Čísla v tabulce i v `.csproj` platí
-až po schválení vydání ([zdůvodnění](CALENDAR_RH077.md#157-návrh-verzí)). Datové formáty Calendaru mají vlastní čísla
+kartě, registrace cíle obnovy `kalendar.workspace`). Ostatní komponenty se nemění. Čísla jsou zapsána v příslušných `.csproj` a changelogu ([zdůvodnění](CALENDAR_RH077.md#157-návrh-verzí)). Datové formáty Calendaru mají vlastní čísla
 nezávislá na verzi modulu: `calendar.json` schéma 1 a 2 (2 až po první časované události nebo podrobnostech), payload
 komponenty zálohy `kalendar` 2 (čte od 1), `workspace.json` 1.
 

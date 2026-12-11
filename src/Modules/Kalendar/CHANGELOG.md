@@ -1,5 +1,11 @@
 # Kalendář – změny
 
+## 0.5.0 – 2026-12-11
+
+- RH-077: časované události s délkou a podrobnostmi, rozdělená plocha Týden/Den, hodinová osa, jediný editor a integrace do hledání, přehledu, kopie týdne a Domů.
+- Schéma kalendáře 2 a payload zálohy 2; zachováno čtení starších dat a bezpečné odmítnutí zápisu starší verzí. Rozložení se ukládá do `workspace.json`.
+- Vydáno se schválenou výjimkou: fyzické DPI 125/150/200 % a hlasový výstup čtečky zůstávají neověřené; viz [kvalifikace](../../../docs/CALENDAR_RH077.md).
+
 ## 0.4.0 – 2026-12-06
 
 - Modul se zobrazuje jako Calendar s popisem „Poznámky a plánování.“ (RH-066 RadimNexus); ID, data a schéma `calendar.json` se nemění.

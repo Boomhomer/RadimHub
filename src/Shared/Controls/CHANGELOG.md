@@ -1,5 +1,9 @@
 # RadimHub.Controls
 
+## 0.4.0 – 2026-12-11
+
+- Nový veřejný `RatioSplitContainer` pro rozdělenou plochu Calendaru; stávající ovládací prvky beze změny.
+
 ## 0.3.0 – 2026-12-09
 
 - Nová komponenta `ShellLocations`: zobrazit soubor v Průzkumníku s označením, otevřít soubor výchozím programem a otevřít složku, vše bez příkazové řádky; u souboru, který už neexistuje, otevře jeho složku, pokud existuje; cesta se nikdy nevykládá jako přepínač (Prism IC-E7).

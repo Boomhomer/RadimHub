@@ -1213,3 +1213,11 @@ Náročné výkonnostní, síťové a distribuční zkoušky mimo Calendar se ne
 - Kandidát byl 11. 12. 2026 nasazen do `artifacts/current` pro místní testování. Po přesunu se znovu ověřila architektura, verze i shoda všech 235 souborů s manifestem. Předchozí sestavení CAL-S3 je v `artifacts/cal-s4/previous-current-cal-s3`.
 - **GO k nezávislému review, NO-GO k vydání.** Implementace Calendaru, kompatibilita, měřený výkon, regrese dotčených cest a vizuální kontrola při 96 DPI jsou doložené. Vydání čeká na skutečné DPI 125/150/200 %, ověření hlasového výstupu čtečky a rozhodnutí review o zbývajících nesouvisejících výsledcích. Sloučení do `main`, zvýšení verzí a vydání mají samostatnou schvalovací bránu. Backup V2 a Harvester zůstávají v dosavadních etapách.
 - Úklid některých pomocných regenerovatelných výstupů v `artifacts/cal-s4/takeover` zablokovala politika spuštění nástroje ve Windows. Protokoly, snímky a důkazní sestavení zůstaly zachované.
+
+### 15.13 CAL-RELEASE – schválení a stav předání (11. 12. 2026)
+
+Uživatel přijal funkční a výkonnostní kvalifikaci CAL-S4 a schválil vydání Calendaru 0.5.0, Controls 0.4.0 a Shellu 0.6.1 a integraci do `main`, podmíněnou ověřením finálního Release sestavení. Historické výsledky a limity v kapitolách 15.8–15.12 zůstávají záznamem tehdejšího kandidáta; jeho rozhodnutí NO-GO již není aktuálním rozhodnutím o vydání.
+
+**Schválená výjimka:** fyzické vykreslení při 125/150/200 % DPI a hlasový výstup skutečné čtečky obrazovky jsou výslovně odloženy. Neproběhly a zůstávají otevřeným kvalifikačním dluhem. Ověření při 96 DPI, syntetická geometrie a testy přístupných objektů je nenahrazují. Známá nesouvisející regresní selhání a nestabilní testy z 15.11 jsou přijaty pro toto vydání, nikoli opraveny. CAL-R07 a CAL-R09 zůstávají požadavky Backup V2.
+
+**Stav předání:** produktový kód od kvalifikovaného commitu `761b56c` se nezměnil; pozdější změny se týkají testů, dokumentace a schválených verzí. Finální GO a push do `main` jsou podmíněny sestavením, kontrolou verzí, obsahu balíku a cíleným smoke testem finálního commitu. Na jiném počítači je nutné nové sestavení, protože `artifacts/` Git nepřenáší. Další doporučená etapa je SPB-V2-02; její implementace tímto nezačíná.

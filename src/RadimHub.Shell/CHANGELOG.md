@@ -1,5 +1,10 @@
 # RadimHub Shell
 
+## 0.6.1 – 2026-12-11
+
+- Domovská karta Calendaru rozlišuje poznámky a časované události a zobrazuje jejich čas.
+- Existující obnova umí cíl preferencí rozložení Calendaru; při nedostupném cíli bezpečně odmítne zápis.
+
 ## 0.6.0 – 2026-12-06
 
 - **RadimNexus (RH-066).** Zobrazovaný název aplikace je RadimNexus s novým logem, ikonou a dialogem O aplikaci; moduly se zobrazují jako Pathfinder, Prism, Synapse a Calendar. Spustitelný soubor `RadimHub.Shell.exe`, datová složka `%LOCALAPPDATA%\RadimHub`, ID modulů a assembly se nemění.
