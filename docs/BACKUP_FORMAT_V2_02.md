@@ -290,6 +290,22 @@ Deterministický test mutuje dvě pevné syntetické fixtures (Store a Deflate),
 
 **Ověření.** Build z 02C, režim `boundaries`. 768 případů, 754 odmítnuto, 14 přijato beze změny ověřeného obsahu, 0 neočekávaných, 0,036 s a přibližně 2,1 MiB přírůstek RSS. Všechny pevné hranice prošly. Jde o omezený mutační test. Výpis `artifacts/spb-v2-02/02J-boundaries.log`.
 
+## 02K – Bezpečná lokální publikace
+
+[Publication](../prototypes/BackupV2/Publication.cs) vytváří pod vlastněným kořenem nový staging soubor s handle pro čtení, zápis a rename, drží oba rodičovské adresáře bez sdílení mazání a ověřuje skutečnou cestu, typ a NTFS identitu. Po omezeném zápisu a dokončení ZIP následují flush, verifikace a SHA celého artefaktu. Tentýž handle provede rename bez nahrazení a ověří cestu, identitu, délku i hash publikovaného souboru. Úklid publikačních souborů ověřuje identitu a maže pod handle. Na NTFS platí test pro důvěryhodný pracovní kořen; finální produkční ACL a ochrana celého řetězce před přesuny vyžadují zvláštní kvalifikaci. [Win32 kontrakt rename](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_rename_info)
+
+| Selhání nebo závod | Doložený výsledek |
+|---|---|
+| Po vytvoření, během zápisu, při finalizaci ZIP, před/po flush, před/po ověření, před rename | Žádná publikace, sentinel zachován, pouze vlastní staging uklizen. Výjimky u flush a přístupu jsou simulované. |
+| Zrušení, omezení kapacity, poškození před ověřením | Stejný bezpečný výsledek. Skutečný disk se nezaplňoval. |
+| Existující cíl, zamčený cíl vzniklý těsně před rename, cizí reparse cíl, dva souběžné pokusy | Nedojde k přepsání; souběh vytvoří jediný odpovídající výsledek. Symlink sentinel zůstal shodný. |
+| Selhání po rename a po ověření externího cíle | Zachová se ověřitelný soubor a očekávaná identita/hash; zamčený soubor nedostane potvrzení; rekonciliace uspěje po uvolnění. |
+| Selhání externího přenosu | Lokální výsledek zůstane ověřitelný; nový pokus kopíruje z ověřeného lokálního artefaktu a výsledný hash souhlasí. |
+
+Navržený produkční kontrakt vrací oddělené výsledky local/external, u neurčitého výsledku uchová receipt s očekávanou cestou, identitou, velikostí a hashem. Retry znovu ověří již existující artefakt, aniž jej přepíše. Experiment drží receipt v paměti. Trvalý zápis záměru a rekonciliace po pádu, chování při ztrátě napájení, odpojeném NAS nebo nejistém skutečném výsledku SMB rename zde kvalifikované nejsou.
+
+**Ověření.** Stávající build a režimy `publication`, `roundtrip` a `security` na místním pevném NTFS. 20 publikačních scénářů, 3 round-trip/cancel a 34 odmítnutí + 1 staging PASS. Lokální výpisy `artifacts/spb-v2-02/02K-*.log`.
+
 ## Stav předání
 
-02I (`7dbaf98`) a 02J ověřeny; následuje izolovaná publikace 02K. Rizika vlastnictví stagingu a recovery jsou cílem navazujících bloků. Výkonnostní důkazy k nové čtečce zatím vycházejí z 02I a 02J.
+02I–02K ověřeny (02I `7dbaf98`, 02J `01036d6`). Následuje 02L, obsahová detekce a kompatibilita skutečných kontraktů. Externí publikace byla zatím simulována místními adresáři.
