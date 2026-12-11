@@ -387,6 +387,50 @@ Schválené pořadí vychází z [Backup V2](BACKUP_FORMAT_V2.md#revidovaný-imp
 
 **Ověření.** Křížová kontrola skutečných deklarací a konzumentů `BackupAdapter`, `ComponentRegistry`, `RestorePlanner`, `IRestoreTarget`, `RestoreJournal`, `RestoreCapacity`, `VerifiedRecoveryCopy`, `RecoveryLifecycle`, `AutomaticBackups` a Shell vstupů z 02A. Blok obsahuje návrh a důkazy 02I–02N; jeho zdrojové testování náleží jednotlivým budoucím etapám.
 
+## 02P – Konsolidace důkazů a rozhodovací brána
+
+Stav „prokázáno“ v této matici platí v kvalifikovaném rozsahu izolovaného prototypu. Produkční implementace vyžaduje samostatné převzetí zkoušek. Toto je vlastní kontrola autora, viz [balíček pro nezávislé review](BACKUP_FORMAT_V2_02_REVIEW_KIT.md).
+
+| Požadavek / riziko | Důkaz a hranice | Stav pro 02 / dopad na etapu 03 |
+|---|---|---|
+| B1, B5, B7 – celý soubor, ZIP64 a rozpočty | 02C, 02E, 02I/J, měření níže. Store/Deflate, 10 GiB fyzicky, 10 000 položek, process RSS bez OS cache. | Prokázáno na místním NTFS. Produktové meze zůstávají k rozhodnutí. |
+| ZIP struktura, Deflate, délka, CRC a SHA | [ZIP preflight](../prototypes/BackupV2/ZipPreflight.cs), [dekodér](../prototypes/BackupV2/DeflateMember.cs), `backend`, 34 odmítnutí v `security`, `boundaries` 768 mutací. Ověřen úzký formát writeru, přesný konec rozsahu a limity, odmítnutí dvojznačných metadat. | Prokázáno pro zvolený profil; širší ZIP, jiné metody, nereprodukované runtime a záměrný původ manifestu nejsou součástí podpory. Vyžaduje nezávislé review hranice před 03. |
+| V1/V2, CAL-R07 a původní verze | [Harness adaptérů](../prototypes/BackupV2.Compatibility/Program.cs), stavy pěti komponent, Prism 1–3, Calendar 1–2, Calendar náhled. | Částečně prokázáno. Přímý produkční most, úplná semantika konfliktů, XML schvalování katalogu a Shell UI náleží následným etapám. |
+| Local First a externí oddělení | `publication`, 20 scénářů. Lokální Windows handle, výměna bez přepsání, zamčené cíle, simulace dvou lokálních svazkově shodných adresářů. | Částečně prokázáno. Trvalý receipt, ACL a publikace 03; infrastruktura NAS a nejistý vzdálený výsledek až před externí aktivací. |
+| Kandidát, plán, kapacita a CAL-R09 | `candidates`, ověření identity, deset změn potvrzení, zámek, souběh vlastnictví, explicitní opt-out, syntetická 64bitová kapacita. | Částečně prokázáno. Produkční revize se musí znovu ověřit pod RestoreGate. Vlastnictví se přenese na existující recovery s trvalým důkazem v 04–05. |
+| B2 – kolekce a rollback | `recovery`, 11 skutečných ukončení procesu a 9 dalších scénářů. Jeden syntetický cíl na NTFS s ochranou identity a dokladem v žurnálu. | Částečně prokázáno. Staré produkční žurnály, externí zapisovatelé, oprávnění a ztráta napájení vyžadují kvalifikaci dle 05/08. |
+| B3–B4 – neuložené změny, plánování a retence | Návrhy 02B/F/O, kontrola stávajících mechanismů. Bez implementace politiky. | Návrh, provozně neprokázáno. Schválit předvolby a migraci před 06. |
+| B6, B8 a Singularity | Inventář 02A, hranice 02G/O. Kontejner umí binární snapshot; nový DB adaptér ani druhý konzument dosud nevznikly. | Konkrétní DB snapshot a další provider neaplikovatelné na tuto kvalifikaci. Podmínka produkční integrace Mastermindu trvá. |
+
+### Nově naměřená fyzická kvalifikace
+
+Změna čtečky v 02I změnila nároky a verifikaci. 02E zůstává historickou hodnotou, současný důkaz je tento běh po 02L. Od `58693e6` se zdroj writeru, parseru, dekodéru a benchmarku nezměnil. Režimy `bench entries` a `bench large` byly znovu spuštěny z odděleného build výstupu, na stejném Windows NTFS / .NET prostředí s `1 211 886 878 720 B` volnými před velkým během. V době delšího běhu probíhala i práce na navazujícím prototypu; časy jsou pozorování za daných podmínek, ne izolované srovnání rychlosti dvou dekodérů.
+
+| Scénář | Zápis s / CPU s / MiB·s⁻¹ | Čtení a ověření s / CPU s / MiB·s⁻¹ | Dodatečný RSS / private MiB |
+|---|---:|---:|---:|
+| 10 000 fyzických položek | 1,911 / 3,578 / 0,319 | 0,865 / 2,156 / 0,706 | 37,7 / 25,7 |
+| 10 737 418 240 bajtů, dvě Store položky nad 4 GiB | 148,631 / 63,609 / 68,9 | 183,670 / 73,250 / 55,8 | 9,9 / 5,6 |
+
+Velká položka měla přesně 5 GiB. Strukturní test potvrdil ZIP64 adresář i obě velké položky. Dlouhé operace po požadavku v 256 MiB vyšly za 0,95 ms při čtení a 0,40 ms při zápisu, odečteno od kooperativního kontrolního bodu. RSS vychází z procesního high-water mark, private bytes jsou vzorkované; metodika 02E. Malá kompresní čísla z 02I se přebírají pro stejnou čtecí a zapisovací cestu. Historické 02E nedokládá současnou režii verifikace.
+
+Protokoly pod `artifacts/spb-v2-02/` se Gitem nepřenášejí. SHA-256 uložených protokolů: `02P-bench-entries.log` `795c8640c0222be03aee24ce8e270f789af0716e23447d2ee1133dc11e29b67b`, `02P-bench-large.log` `4e64948983b8a853fd1fe3f787f6e402cd27adff1f84309134a518edf6b1a72b`.
+
+### Registr zbývajících rozhodnutí a rizik
+
+| Priorita / ID | Zbývající riziko a možný dopad | Mitigace a nejpozdější brána |
+|---|---|---|
+| Vysoká P-01 | Příliš široká interpretace ZIP/Deflate může přijmout nekonzistentní data nebo zdrojový tlak. Prototyp je kvalifikován pro omezeného writera. | Nezávislé review preflightu a dekodéru, potvrzení podporovaného podmnožinového formátu, rozpočtů a závislosti před 03. Nové konstrukce kvalifikovat zvlášť. |
+| Vysoká P-02 | Lokální race/reparse nebo stav po ztrátě receipt může vést k falešnému potvrzení či smazání cizího souboru. | Před veřejnou publikací dokončit produkční ACL, handle ochranu cesty, trvalý receipt a restarty s ověřením identity v 03B. |
+| Vysoká P-03 | Chybná vazba kandidáta a žurnálu nebo předčasný úklid může zničit poslední důkaz recovery. | Před aktivací produkční obnovy potvrdit transakční smlouvu, revize a nezávislý fault-injection review v 04–05; nesmí vzniknout druhý produkční žurnál. |
+| Vysoká P-04 | Nesprávný CAL-R09 opt-out může rozbít doménové vazby nebo zatajit neúplnost. | Uživatel schválí politiku opt-out, Calendar potvrdí nezávislost cílů. Před aktivací 05B/07A ověřit Merge/Replace, změny cíle, potvrzení a rollback. |
+| Vysoká P-05 | Nejasná externí publikace, mount nebo limit svazku může vykázat kopii bez ověřených dat. | Aktivaci uvolnit jen pro kvalifikované kombinace v 08A. Do té doby stačí ověřený lokální přechod a samostatný externí status. |
+| Střední P-06 | Nová evidence může změnit retenci nebo vyřadit poslední obnovitelný soubor. | Uživatel schválí režimy, limity, migraci, frekvence a pinned chování před 06. Zkoušky smíšené evidence a ochrany pod handle před aktivací. |
+| Střední P-07 | Opětovný upgrade nebo rozdílná představa úplnosti může změnit význam V1/V2. | Ve 03 testovat skutečný přímý most, validační pořadí a CAL-R07. Schéma a příponu schválit před zmrazením implementace. |
+
+**Závěrečné ověření.** Na Windows 10.0.26300, SDK 10.0.404 / .NET 10.0.15 prošly cílené Release buildy obou prototypových projektů bez chyb a varování. Po finálním sestavení znovu prošly `roundtrip`, `backend`, `security`, `boundaries`, `publication`, `candidates`, `recovery` a harness `BackupV2.Compatibility`. Důkazy a reprodukce jsou v 02C, 02E, 02L a review kitu. Neběželo produkční UI, plošná regrese, skutečné externí prostředí ani test napájení. Rozsah odpovídá izolovanému prototypu a využitým produkčním kontraktům. Po verifikaci byl proveden `dotnet clean` pouze pro tři prototypové build výstupy; zůstaly lokální protokoly. Změny jsou omezeny na dokumentaci a prototypy, žádná verze ani vydání není potřeba.
+
+**GO pro technickou připravenost SPB-V2-02 k nezávislému review.** Doporučený backend je BCL ZIP writer, úzký preflight a SharpZipLib 1.4.2 pro kontrolovaný Deflate a CRC. **CONDITIONAL GO pro zahájení SPB-V2-03** v interním rozsahu 03A/03B, až po nezávislém review P-01, potvrzení bezpečnostního profilu, schématu a rozpočtů a samostatném souhlasu uživatele. P-02 musí být uzavřeno před veřejnou publikací. Dořešení živé obnovy, automatické retence a externího prostředí lze odložit za popsané brány právě proto, že v mezistavu 03 zůstávají tyto cesty neaktivní.
+
 ## Stav předání
 
-02I–02O připraveny, 02N `d753df5`. Zbývá závěrečná matice 02P, kontrola stávajících kvalifikačních výsledků a předání. Produkční implementace nebyla zahájena.
+SPB-V2-02I–02P dokončeny a připraveny k nezávislému review. Výchozí SHA `50ec0dc`; revize 02I–02O jsou v [review kitu](BACKUP_FORMAT_V2_02_REVIEW_KIT.md). Konečná revize 02P je commit tohoto předání na `feature/backup-v2`. Nové buildy jsou po úklidu nutné pro reprodukci. Zbývají samostatné rozhodovací a aktivační brány P-01 až P-07. Doporučený další krok je nezávislé review prototypu a výslovné rozhodnutí uživatele o omezeném 03.
