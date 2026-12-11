@@ -4,7 +4,7 @@ Etapa RH-077 rozšiřuje existující modul Calendar (technické ID `Kalendar`, 
 
 ## Stav předání
 
-**Stav předání CAL-S4 (10. 12. 2026).** Blok A pokryl CAL-R12 a titulek domovské karty (15.1–15.2). Převzetí místních změn je v 15.0. Oprava rozložení editoru, 96 DPI, kompatibilita se starším sestavením a oprava Shell testu prošly. Kompletní regrese a doplňující vizuální a výkonnostní zkoušky probíhají. Fyzické DPI 125–200 % a skutečná čtečka zůstávají otevřené. V `artifacts/current` je zatím CAL-S3. Před vydáním čeká etapa na dokončení kvalifikace a nezávislé review.
+**Stav předání CAL-S4 (11. 12. 2026).** Blok A pokryl CAL-R12 a titulek domovské karty (15.1–15.2). Blok B převzal ověřenou opravu rozložení editoru a ochranu konceptu v testu Shellu (15.6). Doplňující měření a vizuální kontrola prošly (15.8 a 15.10). Fyzické DPI 125–200 % a skutečná čtečka zůstávají otevřené. Připravený Release kandidát prošel zkouškami publikovaného Shellu 7/7. Dobíhá cílená kontrola neúplných průchodů Synapse.
 
 **Stav CAL-S3** (review uzavřené schválením přechodu do CAL-S4):
 
@@ -488,7 +488,7 @@ Rozsah podle [AGENTS.md](../AGENTS.md): cílené testy podle změněných cest; 
 | Přepínání dní a týdnů | Výběr myší, šipkami, malým měsícem, výsledkem hledání a přehledem; „Dnes“ vybere dnešek; změna týdne zachová den v týdnu podle stávajících pravidel `ShowWeek`. |
 | Přelom roku | Týden 53/2026 → týden 1/2027, události 31. 12. a 1. 1., kopírování týdne přes přelom, půlnoc 31. 12. s čárou času. |
 | Letní a zimní čas | 29. 3. a 25. 10. 2026 v pásmu Europe/Prague: informace v záhlaví, nominální geometrie, ukládání beze změny. |
-| Bezpečné ukládání | Schéma 1 bez časovaných záznamů bajtově shodné se stávajícím výstupem; round-trip schématu 2; poškozené varianty schématu 2; přechod 1 → 2 vytvoří ověřenou kopii jednou; selhání před a po zápisu; externí změna během přechodu; návrat na schéma 1. |
+| Bezpečné ukládání | Dokument před prvním převodem má bajtově shodné schéma 1. Ověřit round-trip a poškozené varianty schématu 2, ověřenou kopii při převodu 1 → 2, selhání před a po zápisu, externí změnu během převodu a zachování schématu 2 po smazání poslední časované události nebo obnově payloadu 1 (O2 a CAL-R01). |
 | Záloha a obnova | Payload 2; obnova payloadu 1 i 2; Replace a Merge; konflikt rozdílného času; `UseIncoming` a `CopyIncoming` s časem; přečíslování; selektivní obnova; starší adaptér (simulovaný adaptérem payloadu 1) označí Calendar jako nepodporovaný a ostatní komponenty zůstanou obnovitelné; `workspace` cíl. |
 | Kompatibilita se starším sestavením | CAL-S4: sestavení 0.4.0 z `a9342ab` nad izolovanou datovou složkou otevře soubor schématu 2 se zprávou a bez přepsání; obnova staré zálohy přes něj je odmítnuta. |
 | Okno | Minimální okno 840 × 600 (úzký režim), 1 280 × 800, 1 920 × 1 080 a široké 2 560 px; hystereze prahu; zapamatování poměru po restartu. |
@@ -1115,13 +1115,13 @@ Lokální HEAD, sledovaná větev a skutečná vzdálená větev byly shodně na
 Prošel se kód měněný v CAL-S1 až CAL-S4 se zaměřením na ochranu konceptu a souběh: `KalendarWorkspace` (`TryCommit`, `ReadDraft`, `ReadTime`, `AfterSave`, `PlaceEditor`, `ToggleTime`, odložený commit při `Leave` s generací konceptu, zmrazení kvůli obnově, `PrepareClose`, mazání a undo), `NoteEditor` (generace, `Moved`, `End`, rozložení), zápis přes `CalendarBook` (zmrazení blokuje i cesty bez kontroly v UI), a výpočet domovské karty v `HomeDashboard`.
 
 - Opraveno: chyba rozložení `Flow` (15.3) a dokumentační komentář `TryFreezeForRestore`, který stál nad `PrepareClose` (jen komentář).
-- Bez dalších nálezů: každá akce, která mění data nebo přesouvá editor, nejdřív volá `TryCommit` a při neúspěchu skončí s nezměněným konceptem; odložený commit nepotvrdí jiný ani přesunutý koncept; `TodayCount` a `TodayEvents` se počítají ze stejné množiny záznamů.
+- Navigace opouštějící koncept, smazání, undo a zavření ověřují `TryCommit` a při neúspěchu zachovají koncept. „Přidat čas“ a „Bez času“ přesouvají tentýž koncept bez zápisu a mění jeho generaci, takže odložená událost `Leave` nepotvrdí přesunutý nebo mezitím nahrazený koncept. `TodayCount` a `TodayEvents` se počítají ze stejné množiny záznamů.
 
 ### 15.6 Ověření převzatého bloku B
 
 - **Calendar.** Původní Release PDB odpovídají obsahu zdrojů Calendaru včetně změny výšky editoru. Jediný rozdíl v produktovém Calendaru je přesunutý dokumentační komentář v `KalendarWorkspace.cs`. Původní kontrolní součet tohoto souboru je shodný s `6c1d3cd`. Sady data 77/77, obnova 29/29 a UI 73/73 se proto přebírají. Běh UI zahrnul obě zkoušky skutečné schránky Windows.
 - **Vizuální kontrola.** Převzato 30 snímků při 96 DPI a běh s 7/7 kontrolami. Na snímcích z obou motivů je vidět oddělení popisků a polí, hranice editoru, fokus, chyby i překryvy. V kompaktním okně se formulář posouvá podle schváleného zadání. Snímky CAL-S2 a CAL-S3 pokrývají také samostatné panely, nabídku „+N“ a interval u 24:00. Jejich vykreslení se změnou editoru nemění.
-- **Kompatibilita.** Archiv obsahuje 448 odpovídajících souborů produktu a jeho konfigurace z `a9342ab` po sjednocení konců řádků. Metadata binárky z archivu nesou hash vnějšího pracovního repozitáře, protože archiv leží pod jeho kořenem. Pro původ staršího kódu je rozhodující shoda obsahu archivu a výsledek staršího testu 3/3. Syntetický vstup je `compat/schema2/calendar.json` (SHA-256 `6D9EA4758C05284190CE02D15E6E47DB2CF3D027590724606B92CAC76C50A287`).
+- **Kompatibilita.** Archiv obsahuje 448 odpovídajících souborů produktu a jeho konfigurace z `a9342ab` po sjednocení konců řádků. Portable PDB staršího Calendaru odpovídá 23/23 souborům z archivu a PDB testů 18/18. Metadata binárky nesou hash vnějšího pracovního repozitáře, protože archiv leží pod jeho kořenem. Původ staršího kódu tedy dokládá shoda obsahu a PDB. Syntetický vstup je `compat/schema2/calendar.json` (SHA-256 `6D9EA4758C05284190CE02D15E6E47DB2CF3D027590724606B92CAC76C50A287`).
 - **Shell.** Původní `--ui` a `--shell-ui` běžely před změnou očekávání v `ShellUiTests.cs`. Nové Release sestavení řešení má 0 chyb a 0 upozornění. Na něm prošlo `--shell-ui` 13/13 a `--ui --only Kalendar` 2/2 včetně nabídky kopie konceptu s datem a druhem. Test dále čeká na odpověď, kontroluje, že Shell předčasně nezavřel, a ověřuje právě jednu nabídku.
 - **Důkazy a navázání.** Původní protokoly zůstávají v `artifacts/cal-s4/logs` a `regression`. Nové ověření je v `artifacts/cal-s4/takeover`. Další blok doplní běhy regrese, vizuální a výkonnostní mezery, závěrečný závěr a sestavení. Na jiném počítači je potřeba vlastní sestavení.
 
@@ -1134,3 +1134,72 @@ Prošel se kód měněný v CAL-S1 až CAL-S4 se zaměřením na ochranu koncept
 | Shell | 0.6.0 | 0.6.1 (PATCH) | Úprava existující karty a zapojení cíle preferencí do existujícího obnovovacího rozhraní. |
 
 Ostatní komponenty využívají dosavadní implementaci. V tomto bloku vydání neprobíhá, proto `<Version>` a changelogy zůstávají ve stávajícím stavu.
+
+### 15.8 Funkční a výkonnostní kvalifikace
+
+Převzaté UI `--ui --clipboard` běželo v Release bez snímkového režimu. Při CAL-S3 přidal přepínač `--screenshots` osm testů a test CAL-R12 ještě nebyl součástí sady. To odpovídá 80 testům CAL-S3 a 73 testům CAL-S4. Po odebrání `--clipboard` má shodná sada CAL-S4 o dva testy méně. `--only` omezuje výběr podle názvu. Příkaz `--dpi` registruje samostatnou sadu.
+
+| Oblast | Důkaz z převzatých testů |
+| --- | --- |
+| Týden/Den, změna dne, týdne a měsíce | `SelectionPaths`, `MiniMonthNavigation`, `MultiDay`, `NarrowMode` a navigace přes F6. |
+| Dělič a stav po restartu | UI Kalendáře ověřuje uživatelský zápis, adaptaci a obnovení poměru. Samostatná sada `--ratio-split` prošla 9/9. |
+| Poznámky, události a osa | Přetížení 200 událostí, překryvy a „+N“, intervaly 1/5/14 min, hranice, změna času a CAL-R10. |
+| Editor a ochrana konceptu | Rychlé délky 15/30/60/90, přepočty, podrobnosti, datum, přesun mezi hostiteli, chybné hodnoty a uložení, smazání/undo. |
+| Hledání, přehled, Domů a schránka | UI Calendaru s reálnou schránkou, navíc `--radimnexus` 51/51. Classic Grid ukazuje běžnou kartu, zbývající tři layouty ukazují také nový souhrn. |
+| Data, restart, uložení a obnova | Data 77/77, obnova 29/29, scénář restartu a zachování časů a podrobností v UI. Storage pokrývají datové a obnovovací testy. |
+
+| Měření | Převzatý Release CAL-S4 | Limit |
+| --- | --- | --- |
+| Otevření 5 000/1 500 | 721 ms | < 1 000 ms |
+| Změna týdne | medián 80 ms, max. 134 ms | < 150 / 400 ms |
+| Přepnutí dne | medián 38,4 ms, max. 59,5 ms | < 50 / 150 ms |
+| Vykreslení dne s 200 událostmi a 50 současnými, výpočet osy | 60 ms a 1,17 ms | < 150 ms a < 5 ms |
+| Hledání a uložení | 374 ms a 327 ms | každé < 1 000 ms |
+| Nový editor, úprava, přesun „Přidat čas“ | medián/max. 133,9/197,1 ms, 106,2/130,3 ms, 145,3/180,4 ms | medián < 200/200/250 ms, maxima < 400 ms |
+| Změna měsíce na 5 000 poznámkách bez času | 156 ms | < 300 ms |
+| Otevření/zavření a skrytí/zobrazení | součet GDI + USER 82 → 78 | rozdíl < 60 podle existujícího testu |
+
+Zdroj je `artifacts/cal-s4/regression/kalendar-ui.txt`. Nové cílené ověření v Release prošlo 2/2. Na smíšené sadě 5 000/1 500 změna měsíce trvala 136 ms (limit 300 ms). Po pěti otevřeních a zavřeních a 50 cyklech skrytí a zobrazení zůstalo GDI 56 → 56 a USER 12 → 12. Limit počtu handle zůstal stejný. Protokol je `artifacts/cal-s4/takeover/logs/calendar-month-handles.txt`.
+
+### 15.9 Nálezy a rozsah integrace
+
+| Nález | Závěr |
+| --- | --- |
+| CAL-R01–R06 | Ověřeno v CAL-S1 a následné regresi. Schéma přechází trvale, kopie chrání právě převáděný obsah, payload umí upgrade z 1, validace odmítá i extrémní délky a editor chrání čas a detail. Referenční data, obnova a UI CAL-S1 byly změřeny před změnou produktu. |
+| CAL-R07 | Strukturovaná upozornění zůstávají jako požadavek Backup V2. Zachován stav `unreadable` a vysvětlení v náhledu. |
+| CAL-R08 | Opravený round-trip délky 1–1 440 minut. |
+| CAL-R09 | Přijaté bezpečné odmítnutí při fyzicky nedostupném cíli preferencí. Volitelné cíle obnovy zůstávají k posouzení v Backup V2. |
+| CAL-R10 | Plný pruh sleduje skutečný interval. Prošly kontrola skutečného prvku při 96 DPI a syntetická geometrie 100–200 %. |
+| R11 (riziko z kap. 7) | Striktní parser kryjí varianty poškozeného schématu 2 a bajtová shoda schématu 1 v datové sadě. |
+| CAL-R12 | Testovací pomůcka zasahuje jen při `GetFocus() == 0` a existujícím zapamatovaném ovladatelném prvku. Fokus na jiném prvku ani chybějící `ActiveControl` sama neopraví. Přímý test kontroluje zachování konceptu před zásahem i následné Esc/Ctrl+Enter. Pomůcka nerozliší jinou příčinu nulového nativního fokusu při zachovaném `ActiveControl`. V procházených cestách Calendaru nebylo nalezeno volání, které by takový stav samo úmyslně vyvolalo. |
+
+Rozhodnutí D1 pro počet položek týdne a D2 pro bezpečnou obnovu zůstávají ověřené. Při samostatné integraci se překrývá úvod a portfolio, kde aktuální `main` už eviduje Harvester jako RH-078. Je třeba převzít aktuální přidělení RH-ID a položku Harvesteru z cílové větve a současně zachovat stav RH-077 z této větve. Ověřeno čtením `docs/ROADMAP.md` z `c4ed6ab` a `c18ec1a`.
+
+### 15.10 Vizuální důkazy a přístupnost
+
+- Při 96 DPI jsou doložené oba motivy, 840 × 600, 1 280 × 800 a 1 920 × 1 080. Pokrytý je Týden/Den, rychlý zápis, formulář, podrobnosti, neplatný interval, hustší osa i rozbalená nabídka „+N“. Převzaté snímky v `artifacts/cal-s2/screens/cal-s2`, `artifacts/cal-s3/screens/cal-s3` a `artifacts/cal-s4/dpi` odpovídají dotčeným částem aktuální implementace. Titulek a čas na Domů mají snímky ve všech třech přehledech a běžná karta je vidět i v Classic Gridu (`artifacts/cal-s4/screens`).
+- Nově ověřený snímkový scénář prošel 1/1 při šířce okna 2 560 px. Na obou snímcích je začátek osy, událost 00:00–00:01, minutová značka a fokusovaný blok. Snímky jsou v `artifacts/cal-s4/takeover/screens/calendar`.
+- Kontrast byl zkontrolován z barev používaných přímo v `TimelineCanvas`: nejméně 4,64 : 1 pro text bloku, 4,00 : 1 pro pruh druhu a 4,58 : 1 pro čáru času. Výpočet pokrývá výchozí stav, fokus a najetí myší v obou motivech. Číselný výpočet a vstupy jsou v `artifacts/cal-s4/takeover/contrast.txt` a `contrast.py`.
+- Fokus je na snímcích zřetelný v editoru, záhlaví dne i na čipu „+N“. Klávesnicové testy prošly pro F6, Shift+F6, navigaci osou, Enter, Delete i přístupné názvy a stav fokusované položky. Ve skutečné relaci je jeden monitor 2 560 × 1 440 při 96 DPI. CAL-R10 pokrývá syntetickou geometrii při 100/125/150/200 %. Skutečné škálování 125/150/200 %, případný přesun mezi monitory a hlasový výstup čtečky vyžadují odpovídající interaktivní testovací relaci.
+
+### 15.11 Regrese RadimHubu
+
+Rozsah pokrývá funkční a UI sady řešení, komponenty v publikačním balíku a regresi před vydáním. Jednotlivé běhy a jejich argumenty jsou v `artifacts/cal-s4/regression/summary.txt` (Claude), `artifacts/cal-s4/takeover/summary-*.jsonl` (Codex) a v odkazovaných protokolech. Zopakoval se neúplný běh, chybné spuštění nebo test dotčený změnou. Stav úspěšných běhů lze převzít díky shodným zdrojům, nastavením projektů a závislostem. Testovací změny po těchto bězích se týkají jednotlivých scénářů v 15.6 a 15.8.
+
+| Oblast | Převzaté | Doplněné |
+| --- | --- | --- |
+| Calendar, Storage a Clipboard | Data 77/77, obnova 29/29, UI 73/73 se schránkou, kompatibilita 3/3 | Shell scénáře zavření a kopie v 15.6. |
+| Shell, Contracts a Controls | Výchozí testy 78/78, Domů `--radimnexus` 51/51, review 6/6, Branding 6/6, RatioSplit 9/9, F11 4/4 | Shell UI 13/13, obě zkoušky zavírání Calendaru ověřené také v obecném režimu `--ui`. |
+| Backup, Profiles, Restore, Integration | Backup 14/14, Profiles 14/14, Restore 33/33 | Settings Integration 13/13 a Composition 22/22. |
+| Další projekty | ImageProcessing 175/175, ImageDownloading 8 kontrol, XmlProcessing 11 kontrol. ImageBatch 42/42 a 13 funkčních režimů bez selhání. | Image Redesign 18/18 po dokončení dříve přerušeného běhu. |
+| XML Feeds | První spouštěč nepředal úplné argumenty. Tyto výsledky se nepřebírají. | 43/43 režimů po opravě parametrů. `d42` použil XmlFeeds 0.3.0 ze `63c2e67` pro větev se schématem v14. Původní implicitní `artifacts/current` zná v15. Další zkoušený archiv předcházel v14. Ověřená sada `d42` má 16 kontrol a exit 0. |
+| Settings a publikovaný Shell | — | UI 5/5, Backup UI 1/1, Pathfinder 14/14 a B3.1 5/5, Shell 7/7, Prism 34/34. XML lifecycle 12/12, export 12/12, restore 62/62, apply 9/9, catalog rollback 8/8, file rollback 12/12, publish 6/6, workspace apply 7/7, live validation 7/7. Publikovaný Shell 7/7 včetně skutečného restartu a zotavení. |
+| Prism | Pipeline 9/9, Conversion 4/4, Batch UI 25/25, Workspace 28/28 | IC-C 14/14, IC-D 28/28, IC-F 6/6. IC-E 40/43, všechny tři testy tažení ořezu poté 3/3 v cíleném běhu. Stejné tři testy prošly i v neúplném běhu Claudea před přerušením. |
+
+Protokol `--ui` z převzetí má 94/96. Jedno selhání vyřešila oprava očekávání kopie Calendaru podle 15.6. Druhé je zastaralé očekávání verze v záhlaví Pathfinderu (`Workspace header version is stale`), shodné s řádkem 171 stejného testu z kvalifikace Prismu na `main`. Projevuje se i v `--module-design` (14/15). Verze aktivního modulu je od RN-06 ve stavové liště. [Referenční kvalifikace Prismu](PRISM_IC_RELEASE.md)
+
+`--fluent-tabs` běžel původně bez cílového adresáře a spadl do výchozí sady. Správný běh skončil 0/1. Test čeká čtyři záložky nastavení Prismu v `ImageRedesignTests.FluentTabs`. Existující `ConverterSettingsPanel` přidává pátou záložku knihovny. Obě cesty mají proti `a9342ab` shodný kód. `--file-list`, `--converter-workspace-release` a `--rozcestnik-cards` s doplněnými argumenty prošly po jedné kontrole.
+
+`--fluent-controls` se správným adresářem napoprvé prošel 2/3. Otevření nativní nabídky Prismu zkoušené zvlášť pak prošlo 1/1. U nestabilních případů se opakovaly pouze dotčené testy. Výsledky složené z více běhů jsou uvedené po jednotlivých bězích.
+
+Náročné výkonnostní, síťové a distribuční zkoušky mimo Calendar se neopakovaly. Změny RH-077 se nedotýkají jejich algoritmů, časovacích podmínek ani zpracování vstupních formátů. Test nad skutečným vzdáleným SMB/NAS a CSV zkouška v Microsoft Excelu zůstávají mimo ověřený rozsah.

@@ -25,6 +25,7 @@ internal static partial class UiTests
         run("UI CAL-S2: ratio saved only after user change, never by fitting; restore adapts; corrupt file kept", RatioPersistence);
         run("UI CAL-S2: F6 and Shift+F6 cycle sidebar, week and day; hidden panel skipped", RegionCycle);
         run("UI CAL-S2: 5 000 notes with 1 500 timed, 200 events in a day and fast day switching", SplitPerformance);
+        run("UI CAL-S4: month change with 5 000 notes and 1 500 timed entries", MonthPerformance);
         run("UI CAL-S2: repeated hide/show and open/close keep window handles bounded", OpenCloseCycles);
         if (screenshots != null) run("UI CAL-S2: split workspace screenshots", () => SplitScreenshots(screenshots));
     }
@@ -493,6 +494,17 @@ internal static partial class UiTests
         Assert.True(layout < 5, $"Layout too slow: {layout:0.00} ms");
     }
 
+    private static void MonthPerformance()
+    {
+        using var host = new Host(LargeCalendar());
+        MiniMonth month = host.W.MonthView;
+        month.Focus();
+        double elapsed = MeasureUi(() => Key(Keys.PageDown));
+        Assert.Equal(new DateOnly(2027, 1, 1), month.Month, "Mini month moved to January");
+        Console.WriteLine($"  CAL-S4 5 000/1 500: month {elapsed:0} ms");
+        Assert.True(elapsed < 300, $"Month change too slow: {elapsed:0} ms");
+    }
+
     /// <summary>Měří akci a zpracování zpráv včetně překreslení, bez uspání v Pump (to by přidalo ~16 ms časovače).</summary>
     private static double MeasureUi(Action action)
     {
@@ -506,10 +518,11 @@ internal static partial class UiTests
 
     private static void OpenCloseCycles()
     {
-        int Handles() => GetGuiResources(Process.GetCurrentProcess().Handle, 1) + GetGuiResources(Process.GetCurrentProcess().Handle, 0);
+        using var process = Process.GetCurrentProcess();
+        (int Gdi, int User) Handles() => (GetGuiResources(process.Handle, 0), GetGuiResources(process.Handle, 1));
         using (var warm = new Host()) { Timed(warm, "Zahřátí", Wednesday, 600, 30); }
         Pump();
-        int before = Handles();
+        var before = Handles();
         for (int i = 0; i < 5; i++)
         {
             using var host = new Host();
@@ -523,9 +536,9 @@ internal static partial class UiTests
             Assert.True(host.W.ClockRunning && host.W.DayView.Blocks.Count == (host.W.SelectedDay == Wednesday ? 1 : 0), "State after cycles");
         }
         Pump();
-        int after = Handles();
-        Console.WriteLine($"  open/close: GDI+USER handles {before} -> {after}");
-        Assert.True(after - before < 60, $"Handles grow: {before} -> {after}");
+        var after = Handles();
+        Console.WriteLine($"  open/close: GDI handles {before.Gdi} -> {after.Gdi}, USER handles {before.User} -> {after.User}");
+        Assert.True(after.Gdi + after.User - before.Gdi - before.User < 60, $"Handles grow: {before} -> {after}");
     }
 
     // ---- snímky ------------------------------------------------------------------------------

@@ -14,7 +14,36 @@ internal static partial class UiTests
         run("UI CAL-R10: solid bar follows the real interval, late short events keep the mark at 24:00", BarGeometryControl);
         run("UI CAL-R10: bar geometry at synthetic 100/125/150/200 %", BarGeometrySynthetic);
         RegisterEditor(run);
-        if (screenshots != null) run("UI CAL-S3: event editor screenshots", () => EventScreenshots(screenshots));
+        if (screenshots != null)
+        {
+            run("UI CAL-S3: event editor screenshots", () => EventScreenshots(screenshots));
+            run("UI CAL-S4: one-minute event at midnight in a 2560-pixel window", () => MidnightScreenshots(screenshots));
+        }
+    }
+
+    private static void MidnightScreenshots(string directory)
+    {
+        const int width = 2560;
+        if (Screen.PrimaryScreen!.WorkingArea.Width < width)
+        {
+            Console.WriteLine($"  Visual qualification skipped: a {width}-pixel window does not fit on this screen.");
+            return;
+        }
+
+        Directory.CreateDirectory(directory);
+        foreach (HubTheme theme in new[] { HubTheme.Dark, HubTheme.Light })
+        {
+            using var host = new Host(theme: theme, size: new Size(1400, 860));
+            host.Form.Left = Screen.PrimaryScreen.WorkingArea.Left;
+            host.Form.Width = width;
+            Assert.Equal(width, host.Form.Width, "Visual qualification window width");
+            Timed(host, "První minuta", Thursday, 0, 1, NoteKind.Lekar, show: false);
+            host.W.ShowWeek(host.W.Week, Thursday);
+            Pump();
+            host.W.DayView.Timeline.ScrollToMinute(0);
+            FocusEntry(host, host.W.DayView.Blocks.Single());
+            Capture(host.Form, Path.Combine(directory, $"midnight-start-{width}-{theme}.png"));
+        }
     }
 
     private static void EventScreenshots(string directory)
