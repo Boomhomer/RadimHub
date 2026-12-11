@@ -1,0 +1,316 @@
+{
+  "schema_version": 1,
+  "reference_commit": "f23e2f1e6ee7dd28963e20384fda2a238d32b7ce",
+  "cases": [
+    {
+      "id": "input.xlsx",
+      "input": "fixtures/workbook.xlsx",
+      "order": "Ordered retained rows, ordered URLs and warning text",
+      "verification": "offline Python",
+      "expected": {
+        "rows": [
+          [
+            "0007",
+            "123",
+            [
+              "https://download.example/a",
+              "https://download.example/b",
+              "https://download.example/c",
+              "https://download.example/d"
+            ]
+          ],
+          [
+            "0007",
+            "",
+            [
+              "n/a",
+              "https://download.example/e"
+            ]
+          ],
+          [
+            "eprel-only",
+            "4455",
+            []
+          ]
+        ],
+        "warnings": [
+          "[ID 0007] Neplatné EPREL ID 'bad': EPREL ID musí být kladné celé číslo"
+        ]
+      }
+    },
+    {
+      "id": "input.retry",
+      "input": "fixtures/failures.txt",
+      "order": "First URL occurrence and document type set",
+      "verification": "offline Python",
+      "expected": {
+        "rows": [
+          [
+            "0007",
+            "",
+            [
+              "https://download.example/a",
+              "https://download.example/b"
+            ]
+          ],
+          [
+            "0007",
+            "12",
+            []
+          ]
+        ],
+        "documents": [
+          [
+            "0007",
+            "12",
+            [
+              "INFOLIST_CS"
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "id": "routing.regions",
+      "input": "fixtures/scenarios.json",
+      "scenario": "routing",
+      "order": "Result in input URL order",
+      "verification": "offline Python",
+      "finding": "SK accepted by current Python dispatch; legacy Samsung parser test expects rejection.",
+      "expected": {
+        "routes": [
+          "samsung",
+          "samsung",
+          null,
+          "shopify",
+          null,
+          "xiaomi"
+        ]
+      }
+    },
+    {
+      "id": "gallery.shopify",
+      "input": "fixtures/shopify.json",
+      "page_url": "https://www.hyundai-electronics.sk/collections/sample/products/example/?campaign=synthetic",
+      "order": "API URL and first-occurrence image order",
+      "verification": "offline Python",
+      "expected": {
+        "request_url": "https://www.hyundai-electronics.sk/collections/sample/products/example.js",
+        "images": [
+          "https://cdn.shopify.com/s/files/item-front.png?v=2",
+          "https://cdn.shopify.com/s/files/item-back.png"
+        ]
+      }
+    },
+    {
+      "id": "gallery.shoptet",
+      "input": "fixtures/shoptet.html",
+      "page_url": "https://www.armodd.cz/example/",
+      "order": "Main image first, duplicate and recommendation omitted",
+      "verification": "offline Python",
+      "expected": {
+        "images": [
+          "https://cdn.myshoptet.com/usr/www.armodd.cz/user/shop/orig/101-1_front.jpg",
+          "https://cdn.myshoptet.com/usr/www.armodd.cz/user/shop/orig/101-2_back.jpg"
+        ]
+      }
+    },
+    {
+      "id": "gallery.partial",
+      "input": "fixtures/scenarios.json",
+      "scenario": "gallery",
+      "order": "Calls in parser order; only surviving indexed file is written",
+      "verification": "offline Python",
+      "finding": "Reported main .jpg can be absent while the indexed second image exists. Observe for compatibility review.",
+      "expected": {
+        "calls": [
+          [
+            "https://download.example/front.png",
+            "ITEM_1"
+          ],
+          [
+            "https://download.example/back.png",
+            "ITEM_1_1"
+          ],
+          [
+            "https://download.example/side.png",
+            "ITEM_1_2"
+          ]
+        ],
+        "success": true,
+        "name": "ITEM_1.jpg",
+        "attempts": 4,
+        "error": "Staženo 1/3 obrázků. Chyby: front.png: HTTP 503; side.png: HTTP 503",
+        "published": [
+          "ITEM_1_1.jpg"
+        ]
+      }
+    },
+    {
+      "id": "dedup.key",
+      "input": "fixtures/scenarios.json",
+      "scenario": "dedup",
+      "order": "Keys in input order; host case ignored, query and fragment distinguish",
+      "verification": "offline Python",
+      "expected": {
+        "keys": [
+          "https://download.example/img.png",
+          "https://download.example/img.png",
+          "https://download.example/img.png?x=1",
+          "https://download.example/img.png?x=2",
+          "https://download.example/img.png#fragment"
+        ]
+      }
+    },
+    {
+      "id": "http.retry",
+      "input": "fixtures/scenarios.json",
+      "scenario": "http",
+      "order": "HTTP 503 twice then raw PDF-named file; linear delays",
+      "verification": "offline Python",
+      "expected": {
+        "success": true,
+        "attempts": 3,
+        "name": "Item.pdf",
+        "delay_seconds": [
+          1.2,
+          2.4
+        ],
+        "published": [
+          "Item.pdf"
+        ],
+        "body": "synthetic raw bytes"
+      }
+    },
+    {
+      "id": "http.limit",
+      "input": "fixtures/scenarios.json",
+      "scenario": "http",
+      "order": "Oversize response reports ValueError",
+      "verification": "offline Python",
+      "expected": {
+        "exception": "ValueError",
+        "message": "Soubor je příliš velký (> 16 B)."
+      }
+    },
+    {
+      "id": "image.rgba",
+      "input": "fixtures/scenarios.json",
+      "scenario": "image",
+      "order": "Compare geometry, format, color mode and center sample",
+      "verification": "offline Python",
+      "expected": {
+        "converted": true,
+        "size": [
+          1000,
+          69
+        ],
+        "format": "JPEG",
+        "mode": "RGB",
+        "center": [
+          9,
+          30,
+          49
+        ]
+      }
+    },
+    {
+      "id": "eprel.independent",
+      "input": "fixtures/scenarios.json",
+      "scenario": "eprel",
+      "order": "LABEL then INFOLIST_CS; fiche published despite label 503",
+      "verification": "offline Python",
+      "expected": {
+        "documents": [
+          {
+            "type": "LABEL",
+            "success": false,
+            "name": "P_017.jpg",
+            "error": "JPG zdroj: HTTP 503",
+            "attempts": 1
+          },
+          {
+            "type": "INFOLIST_CS",
+            "success": true,
+            "name": "P_017.pdf",
+            "error": null,
+            "attempts": 1
+          }
+        ],
+        "published": [
+          "fiches/P_017.pdf"
+        ]
+      }
+    },
+    {
+      "id": "archive.zip",
+      "input": "fixtures/scenarios.json",
+      "scenario": "archive",
+      "order": "Common root stripped, nested structure preserved",
+      "verification": "offline Python",
+      "expected": {
+        "count": 2,
+        "files": {
+          "nested/spec.txt": "synthetic specification",
+          "readme.txt": "synthetic text"
+        }
+      }
+    },
+    {
+      "id": "path.names",
+      "input": "fixtures/scenarios.json",
+      "scenario": "path",
+      "order": "Component sanitization preserves hierarchy",
+      "verification": "offline Python",
+      "expected": {
+        "relative_path": "a_b/two_/three_"
+      }
+    },
+    {
+      "id": "dedup.batch",
+      "input": "fixtures/scenarios.json",
+      "scenario": "batch",
+      "order": "Publication and result rows sorted for comparison; request count is independent of completion order",
+      "verification": "offline Python",
+      "expected": {
+        "downloads": 2,
+        "published": [
+          "ID_A.pdf",
+          "ID_A_1.pdf",
+          "ID_B.pdf"
+        ],
+        "rows": [
+          [
+            "ID A",
+            "ID_A.pdf",
+            1
+          ],
+          [
+            "ID A",
+            "ID_A_1.pdf",
+            1
+          ],
+          [
+            "ID B",
+            "ID_B.pdf",
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "id": "archive.parent_component",
+      "input": "fixtures/scenarios.json",
+      "scenario": "archive_parent",
+      "order": "One normalized archive member under the target",
+      "verification": "offline Python",
+      "finding": "Reference strips parent components in this scenario. For migration, define explicit ZIP rejection rules across all providers.",
+      "expected": {
+        "published": [
+          "extracted/sample.txt",
+          "synthetic.zip"
+        ]
+      }
+    }
+  ]
+}

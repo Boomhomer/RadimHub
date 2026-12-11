@@ -1,20 +1,20 @@
 # RadimNexus (RadimHub) – roadmapa 3.0
 
-Revize 11. 12. 2026 (CAL-RELEASE): RH-077 schválen k vydání s výjimkou fyzického DPI 125/150/200 % a hlasového výstupu čtečky; finální GO závisí na ověření sestavení. Calendar 0.5.0, Controls 0.4.0, Shell 0.6.1. Harvester RH-078: HV-00 a HV-01 dokončeny, implementace dosud nezahájena. Předchozí revize 9. 12. 2026 (IC-RELEASE): modernizace Prismu IC-A až IC-F dokončena a vydána jako 0.7.0. Dokumentační verze 3.0 nemění verze aplikace.
-Tento dokument eviduje produktový backlog a pořadí plánovaných etap. RH-ID jsou stabilní. Přidělená ID končí RH-078; další volné ID je RH-079.
+Revize 11. 12. 2026 (CAL-RELEASE): RH-077 schválen k vydání s výjimkou fyzického DPI 125/150/200 % a hlasového výstupu čtečky; finální GO závisí na ověření sestavení. Calendar 0.5.0, Controls 0.4.0, Shell 0.6.1. Harvester RH-078: HV-00 a HV-01 dokončeny, návrhová dokumentace a Migration Kit převzaty, implementace nezahájena. Předchozí revize 9. 12. 2026 (IC-RELEASE): modernizace Prismu IC-A až IC-F dokončena a vydána jako 0.7.0; technický dluh PF-01 a testy RN-03.1 a záhlaví Pathfinderu zůstávají evidované. Dokumentační verze 3.0 nemění verze aplikace.
+Tento dokument eviduje produktový backlog a pořadí plánovaných etap. RH-ID jsou stabilní, včetně RH-070 a RH-073 až RH-076 již realizovaných v Prismu. Přidělená ID končí RH-078; další volné ID je RH-079.
 
 ## Aktuální základ v `main`
 
 | Komponenta | Verze |
 | --- | --- |
-| Shell (RadimNexus) | 0.6.0 |
+| Shell (RadimNexus) | 0.6.1 |
 | Rozcestník (Pathfinder) | 1.15.0 |
 | Image Converter (Prism) | 0.7.0 |
 | XML Feed Explorer (Synapse) | 0.7.0 |
 | XmlWorker | 0.4.0 |
-| Kalendář (Calendar) | 0.4.0 |
+| Kalendář (Calendar) | 0.5.0 |
 
-Verze odpovídají dokončení RH-066 RadimNexus (v `main` od 7. 12. 2026, fast-forward) a vydání modernizace Prismu IC-A až IC-F (v `main` od 9. 12. 2026). Dále Core 0.3.0, Contracts 0.2.0, Controls 0.3.0, Integration 1.1.0, Backup 1.2.0, Restore 1.0.1, Storage 1.0.0, Profiles 1.1.0, ImageProcessing 0.2.0 a FileNaming 1.1.0 (první explicitní verze). Vydáním Prismu se změnily Prism, Controls, ImageProcessing, FileNaming, Backup a Profiles ([vydání Prismu](PRISM_IC_RELEASE.md)); ostatní komponenty beze změny. Předchozí vydání RH-050 je v `main` od 5. 12. 2026 (`7662179`).
+Verze odpovídají dokončení RH-066 RadimNexus (v `main` od 7. 12. 2026, fast-forward) a vydání modernizace Prismu IC-A až IC-F (v `main` od 9. 12. 2026). Dále Core 0.3.0, Contracts 0.2.0, Controls 0.4.0, Integration 1.1.0, Backup 1.2.0, Restore 1.0.1, Storage 1.0.0, Profiles 1.1.0, ImageProcessing 0.2.0 a FileNaming 1.1.0 (první explicitní verze). Vydáním Prismu se změnily Prism, Controls, ImageProcessing, FileNaming, Backup a Profiles ([vydání Prismu](PRISM_IC_RELEASE.md)); ostatní komponenty beze změny. Předchozí vydání RH-050 je v `main` od 5. 12. 2026 (`7662179`).
 
 Autoritativní verze jsou v příslušných csproj, viz [MODULE_VERSIONING.md](MODULE_VERSIONING.md).
 Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessing, ImageDownloading a FileNaming. Rozšiřovat je podle potřeby; nevytvářet paralelní implementace. ImageDownloading a FileNaming mají zatím obrazově specifický rozsah. Revize vychází z vybraného kódu, changelogů a dokumentace, nikoli z nového běhu testů. Stav „částečně“ nebo „prověřit“ není potvrzením úplného splnění.
@@ -23,7 +23,7 @@ Existují Core, Contracts, Controls, VisualIdentity, TaskService, ImageProcessin
 
 Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (podmíněné GO) kvalifikovaná na druhém počítači a 9. 12. 2026 sloučená do `main` jako Prism 0.7.0 ([vydání a kvalifikace](PRISM_IC_RELEASE.md), [IC-F](PRISM_IC_F.md)). Pracovní větev `feature/prism-modernization` zůstává zachována.
 
-**Calendar RH-077:** zahájení schválil uživatel 9. 12. 2026. Na větvi `feature/calendar-split-workspace` je hotový audit CAL-S0 (přijatý s připomínkami CAL-R01 až CAL-R06) a datová vrstva CAL-S1: časované události a podrobnosti ve schématu 2, ochranná kopie převodu, payload zálohy 2 a preference rozložení ([dokument etapy](CALENDAR_RH077.md)). CAL-S1 a CAL-S2 (rozdělená plocha Týden/Den, panel dne s hodinovou osou, úzký režim, sdílený `RatioSplitContainer`) byly přijaty. CAL-S3 (jediný editor událostí s časem a podrobnostmi, vytváření z osy, integrace hledání, přehledu, kopie týdne a domovské obrazovky, CAL-R10) byl přijat. Výsledky CAL-S4 a otevřené kvalifikační body jsou předané k nezávislému review. Fyzické DPI 125–200 % a skutečná čtečka zatím nemají výsledek. Bez merge do `main` a bez vydání. Zahájení ADX (RH-072) a pořadí dalších kapitol se nemění a vyžadují samostatné schválení.
+**Calendar RH-077:** implementace CAL-S0 až CAL-S4 dokončena a uživatelem 11. 12. 2026 schválena k vydání s výjimkou fyzického DPI 125/150/200 % a hlasového výstupu čtečky. Finální GO podmiňuje ověření publikovaného sestavení. [Zadání, výsledky a kvalifikační dluh](CALENDAR_RH077.md). Bezprostřední další prioritou je Backup V2, blok SPB-V2-02; relativní pořadí ADX → System Tray → Scribe zůstává.
 
 ## Portfolio modulů
 
@@ -32,13 +32,13 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | Pathfinder | Existující | Další rozšíření dle backlogu |
 | Prism | Existující, modernizace IC-A až IC-F dokončena a vydána 0.7.0 (9. 12. 2026) | Další rozšíření dle backlogu (RH-027, PF-01, kandidáti K) |
 | Synapse | Existující | Další potřeby podle praxe |
-| Calendar | Existující, RH-077 rozpracován: CAL-S0 až CAL-S3 přijaty, kandidát CAL-S4 k review, kvalifikační omezení evidována (11. 12. 2026) | RH-077 6/10 (potvrzeno auditem) |
+| Calendar | RH-077 dokončen, vydání 0.5.0 schváleno s kvalifikační výjimkou (11. 12. 2026) | RH-077 6/10 (potvrzeno auditem) |
 | Scribe | Plánovaný PDF modul | Po ADX a System Tray, první verze 4–5/10 |
 | Mastermind | Produktové plánování RH-065; review vyhodnoceno | Střední, jádro 8/10, celý rozsah k novému odhadu |
 | AddressBook | Návrh RH-063 | Střední, 6/10 |
 | Singularity (Archive Tool Lite) | Plán RH-048; možný reuse infrastruktury Backup V2 | 4/10 |
 | Disk Explorer | Připravovaný modul RH-067, bez zahájení implementace | 6/10, priorita neurčena |
-| Harvester | Připravovaný modul RH-078, [plán HV-00 až HV-11](HARVESTER_ROADMAP.md) | 8/10 předběžně, priorita neurčena |
+| Harvester | Připravovaný modul RH-078, HV-00 dokončen na pracovní větvi, [plán HV-00 až HV-11](HARVESTER_ROADMAP.md) | 8/10 předběžně, priorita neurčena |
 
 ## Pořadí realizace a předávací bloky
 
@@ -59,7 +59,9 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 | 8 | W-A až W-C | Propojení modulů, historie/workflow, sledované složky včetně automatické konverze Prismu (RH-041) a dry run (4–6 bloků); navazuje na RH-071, RH-011 a RH-012 |
 | 9 | Odloženo | RHA, Helios, updater, pokročilé PDF/OCR |
 
-**Aktuální pořadí vývoje (aktualizováno 8. 12. 2026 při review IC-B, upřesňuje rozhodnutí Q2):** 1. dokončení Prismu (IC-B až IC-F, hotovo a sloučeno do `main` 9. 12. 2026); 2. Adaptive Desktop Experience (ADX, RH-072); 3. System Tray Integration (RH-071); 4. Scribe (PDF Converter, etapa 5); poté další schválené kapitoly podle následného rozhodnutí uživatele. RH-041 zůstává budoucí etapou automatizace (etapa 8). Číslování etap v tabulce je evidenční, nikoli pořadí realizace.
+**Historické pořadí vývoje (aktualizováno 8. 12. 2026 při review IC-B, upřesňuje rozhodnutí Q2):** 1. dokončení Prismu (IC-B až IC-F, hotovo a sloučeno do `main` 9. 12. 2026); 2. Adaptive Desktop Experience (ADX, RH-072); 3. System Tray Integration (RH-071); 4. Scribe (PDF Converter, etapa 5); poté další schválené kapitoly podle následného rozhodnutí uživatele. RH-041 zůstává budoucí etapou automatizace (etapa 8). Číslování etap v tabulce je evidenční, nikoli pořadí realizace.
+
+**Aktuální nejbližší blok:** SPB-V2-02 (Backup V2); poté se zachovává vzájemné pořadí ADX → System Tray → Scribe. Zahájení každé etapy vyžaduje samostatné schválení.
 
 Počty a hranice bloků jsou orientační. Podrobné schválené zadání vzniká v dokumentu konkrétní etapy. Rozcestník lze realizovat před společnou správou nastavení pouze při zachování bezpečnosti a kompatibility jeho dat. Modernizace vzhledu Shellu pokračuje výhradně v rámci ADX (RH-072) nad současným WinForms; přechod na jiný UI framework není cílem.
 
@@ -198,7 +200,7 @@ Nevytvářet druhého správce obrázků. G6.2 již poskytuje náhledy, omezenou
 | RH-059 | Přesun a duplikace poznámky přes místní nabídku | Plán, K-B |
 | RH-060 | Vrácení poslední úpravy poznámky; zachovat ochranu pozdějších změn jako u vrácení smazání | Plán, K-B |
 | RH-062 | Přetažení poznámky myší a našeptávání textů | Odloženo (riziko pro rychlý zápis a přístupnost) |
-| RH-077 | Calendar: Split Week/Day Workspace — týdenní přehled vlevo, detail dne s hodinovou osou vpravo, časované události a délka trvání; viz samostatná sekce | Rozpracováno: CAL-S0 až CAL-S3 přijaty, kandidát CAL-S4 k review od 11. 12. 2026, finální kvalifikační brána otevřená ([CALENDAR_RH077.md](CALENDAR_RH077.md)); náročnost 6/10 |
+| RH-077 | Calendar: Split Week/Day Workspace — týdenní přehled vlevo, detail dne s hodinovou osou vpravo, časované události a délka trvání; viz samostatná sekce | Dokončeno; vydání 0.5.0 schváleno 11. 12. 2026 s odloženou kvalifikací DPI a čtečky ([CALENDAR_RH077.md](CALENDAR_RH077.md)); náročnost 6/10 |
 
 Uvedené požadavky RH-054 až RH-062 nemění schéma `calendar.json`, kontrakt modulů ani Shell kromě běžného sestavení a posouzení verze při vydání. Živý obsah karty Kalendáře na domovské obrazovce je RH-061 v Shellu. Podrobné zadání K-A a jeho stav je v [KALENDAR_KA.md](KALENDAR_KA.md).
 
@@ -385,7 +387,7 @@ Dosavadní funkční rozsah, náročnost 6/10, neurčená priorita a podmínka s
 | Rozcestník | Pathfinder |
 | Image Converter | Prism |
 | XML Feed Explorer | Synapse |
-| Calendar | Calendar |
+| Calendar | RH-077 dokončen, vydání 0.5.0 schváleno s kvalifikační výjimkou (11. 12. 2026) | RH-077 6/10 (potvrzeno auditem) |
 | PDF Converter | Scribe |
 | Archive Tool | Singularity |
 | Kontakty | AddressBook |
@@ -470,7 +472,7 @@ Požadavky: více sledovaných složek, samostatné profily a výstupy, zapnutí
 
 ## RH-078 – Harvester
 
-Schválený plán 10. 12. 2026: specializovaný sběr produktových podkladů z FileDownload (Python), přímé Ctrl+V z Excelu, INPUT.xlsx, produktové galerie, cloud/DAM, EPREL, konverze a pojmenování SORT. Funkční parita před novými funkcemi; C# cílový směr, strategie migrace po auditu. [Implementační plán HV-00 až HV-11](HARVESTER_ROADMAP.md). Implementace nezahájena. Priorita Harvesteru neurčena; bezprostřední pořadí potvrzené uživatelem Calendar RH-077 → Backup V2, dřívější pořadí ADX → System Tray → Scribe zůstává vzájemně zachováno. Samostatné schválení HV-00 a dalších etap.
+Schválený plán 10. 12. 2026 zahrnuje specializovaný sběr produktových podkladů z FileDownloadu, přímé Ctrl+V z Excelu, INPUT.xlsx, produktové galerie, cloud/DAM, EPREL, konverzi a pojmenování SORT. [Implementační plán HV-00 až HV-11](HARVESTER_ROADMAP.md). Implementace nezahájena. Priorita Harvesteru je neurčena a bezprostřední další prioritou po vydání Calendaru je Backup V2. Dřívější pořadí ADX → System Tray → Scribe zůstává vzájemně zachováno. HV-00A–J a HV-00T byly dokončeny na pracovní větvi feature/harvester. [Migration Kit](../migration/harvester/README.md) je založen na FileDownload f23e2f1 a commitu kitu 1866f30. [Nativní architektura HV-01](HARVESTER_ARCHITECTURE.md) a [rozhodnutí HV-D01–24](HARVESTER_DECISIONS.md) jsou schválené a návrhová etapa HV-01 je uzavřená. Zahájení HV-02 vyžaduje samostatný souhlas.
 
 ## Kandidáti, Nice to Have a zamítnuté návrhy
 

@@ -10,6 +10,7 @@
 
 ## Práce v repozitáři
 
+- Schválená projektová dokumentace v `main:docs/` je autoritativní; dokumentace rozpracované implementace a její předání patří na pracovní větev. Začínej v [rozcestníku](docs/INDEX.md) a načítej jen dokumenty relevantní pro aktuální úkol.
 - Při tvorbě každého modulu dodržuj [designový standard modulů](docs/MODULE_DESIGN_GUIDELINES.md) včetně povinné vizuální kontroly před dokončením.
 
 - Jediným pracovním kořenem je aktuální kořen existujícího Git repozitáře RadimHub, ověřený pomocí `git rev-parse --show-toplevel`. Repozitář může být na různých počítačích umístěn v různých adresářích. Bez výslovného souhlasu nevytvářej další klony, worktree ani paralelní pracovní kopie. Všechny buildy a pracovní artefakty ukládej do existujících ignorovaných adresářů uvnitř aktuálního repozitáře.
