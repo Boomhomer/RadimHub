@@ -115,6 +115,19 @@ Volitelnost cíle deklaruje výhradně doména, nikdy manifest. Při fyzicky nep
 
 **K review.** Přípona a identifikátor; zmrazení schématu včetně kompresní metody, kódů upozornění a pravidel rozšíření; produktové rozpočty; garance stabilního zdroje a vlastnictví stagingu; cíle podporující opt-out a jejich doménové závislosti; ověření externí publikace. Prototyp má ověřit návrh, rozhodnutí se uzavřou s uživatelem.
 
+## 02C – Izolovaný prototyp
+
+[Zdroj prototypu](../prototypes/BackupV2/BackupV2.csproj) stojí mimo solution a používá pouze runtime .NET. Z kořene repozitáře v PowerShellu na Windows x64:
+
+```powershell
+dotnet build prototypes/BackupV2/BackupV2.csproj -c Release --artifacts-path artifacts/spb-v2-02/build -v quiet
+dotnet artifacts/spb-v2-02/build/bin/BackupV2/release/BackupV2.dll roundtrip
+```
+
+Nově ověřeno na SDK 10.0.404 / runtime 10.0.15: build bez chyb a varování, tři kontroly PASS (manifest, shodné UTF-8 a binární bajty, kompresní volby, velikost/hash; zrušení zápisu a ověření po prvním bloku s úklidem). Zdrojový binární soubor se čte pod jedním handle, 128 KiB buffer se opakovaně používá pro obsah a SHA. Pouze malá fixture kontroluje shodu po úplném načtení výstupu. Cancel testy ověřují zánik pracovního adresáře. Každý běh vytváří vlastní jedinečný adresář a nové soubory v `artifacts/spb-v2-02/`; obsah archivů neovládá cesty. Sestavení prototypu zůstává pro další bloky.
+
+Následující 02D doplní bezpečnostní preflight pro nedůvěryhodné kontejnery, přísnou validaci manifestu a negativní fixtures. Kladné testy 02C běží se syntetickými daty v kontrolovaném prostředí.
+
 ## Stav předání
 
-02A dokončen (`ced6ee7`), 02B připraven k review. 02C–02H čekají. Další krok je izolovaný ZIP prototyp. Pro audit a návrh stačí Git, místní sestavení a artefakty nejsou potřeba. Commity lze dohledat příkazem `git log --oneline -- docs/BACKUP_FORMAT_V2_02.md`.
+02A a 02C dokončeny, návrh 02B k review (`ced6ee7`, `2104ab6`). 02D–02H zbývají. Další krok je bezpečnostní preflight a negativní fixtures. Lokální build prototypu se Gitem nepřenáší; příkazy jsou v 02C. Commity lze dohledat příkazem `git log --oneline -- docs/BACKUP_FORMAT_V2_02.md`.
