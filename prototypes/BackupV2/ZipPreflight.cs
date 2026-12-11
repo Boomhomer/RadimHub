@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.IO.Compression;
 using System.Text;
 using static BackupV2.Container;
 
@@ -18,7 +17,7 @@ internal sealed class ZipPreflight
         {
             input.Position = DataOffset;
             var slice = new EntryRange(input, Compressed);
-            return Method == 0 ? slice : new DeflateStream(slice, CompressionMode.Decompress);
+            return Method == 0 ? slice : new DeflateMember(slice);
         }
     }
 

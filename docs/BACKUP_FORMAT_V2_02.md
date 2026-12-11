@@ -240,6 +240,41 @@ Po schválení směřovat k izolovanému produkčnímu kontejnerovému enginu. N
 
 **Ověření 02H.** Zkontrolovány výstupy a návaznosti 02A–02G, reprodukční příkazy a oddělení nově naměřených výsledků od historických. Plošná regrese, sestavení Shellu, UI, obnova živých dat a produkční integrace neproběhly. Etapa mění pouze dokumentaci a samostatný prototyp, takže žádná komponenta nevyžaduje vydání nebo změnu verze.
 
+## Schválené rozšíření 02I–02P
+
+Uživatel výslovně schválil navazující kvalifikaci na `feature/backup-v2` od `50ec0dc`. Výchozí výsledky 02A–02H se přebírají podle platnosti pro konkrétní kód, runtime a prostředí.
+
+| Blok | Schválený rozsah a výstup |
+|---|---|
+| 02I | Úplnost Deflate přes veřejná API, inkrementální CRC všech položek, revize preflightu a doložené doporučení backendu. |
+| 02J | Hraniční a bezpečnostní fixtures, deterministické omezené mutace, rozpočty a bezpečnostní matice. |
+| 02K | Izolovaná lokální publikace pod handle, fault injection, ochrana existujících prostředků a simulovaná externí kopie. |
+| 02L | Obsahová detekce bez fallbacku, syntetická kompatibilita pěti produkčních kontraktů, verze Prismu a Calendaru, CAL-R07. |
+| 02M | Diskoví kandidáti, plán a potvrzení, revize a vlastnictví, 64bitová kapacita a CAL-R09. |
+| 02N | Izolovaný Merge/Replace kolekce, výměna složek, žurnál, selhání a zotavení v novém procesu. |
+| 02O | Technická dekompozice 03–08, bezpečné mezistavy, kontrakty, reuse, migrace a plán kvalifikace. |
+| 02P | Závěrečná kontrola důkazů, registr rizik, balíček pro nezávislé review a samostatná doporučení pro etapu 02 a zahájení 03. |
+
+Zadání dovoluje pouze izolované prototypy, syntetické fixtures, cílená měření, statickou analýzu a vlastní testovací procesy. Produkční implementace, zálohy uživatele, Shell, změny verzí a AGENTS.md, merge, vydání a subagenti jsou mimo rozsah. Každý dokončený blok má cílené ověření, stav předání, samostatný commit a ověřený push. Rozhodnutí o produkční architektuře a zahájení 03 zůstává samostatnou uživatelskou bránou.
+
+## 02I – Dokončení kvalifikace ZIP backendu
+
+[DeflateMember](../prototypes/BackupV2/DeflateMember.cs) čte pouze fyzicky vymezený rozsah. SharpZipLib `Inflater(noHeader: true)` zpřístupňuje `IsFinished` a `RemainingInput`; čtečka vyžaduje platný poslední blok a konec právě na hranici deklarovaného rozsahu. Terminální výplňové bity posledního bajtu se posuzují podle dekodéru. Velikost výstupu se nadále vynucuje nezávisle na hlavičce. Nejde o nový dekodér. [Veřejný kontrakt Inflateru 1.4.2](https://github.com/icsharpcode/SharpZipLib/blob/v1.4.2/src/ICSharpCode.SharpZipLib/Zip/Compression/Inflater.cs)
+
+[BackendChecks](../prototypes/BackupV2/BackendChecks.cs) na .NET 10.0.15 ověřil validní i prázdný stream, zastavení na fyzickém konci, odmítnutí useknutí, neplatného typu bloku a bajtu za finálním blokem. Srovnávací `DeflateStream` podporovaným API vrátil správný obsah i s dodatečným bajtem. Veřejné API nemá údaj o nenačteném zbytku interního bufferu. [Příručka ZIP pro .NET](https://learn.microsoft.com/en-us/dotnet/standard/io/zip-tar-best-practices)
+
+CRC manifestu používá stejnou knihovnu jako data. Při čtení každého payloadu a binární položky počítá jediný průchod délku, SHA-256 a CRC32. Porušení CRC při korektním SHA i rozpor CRC mezi hlavičkami mají samostatné fixtures. BCL writer dál počítá ZIP CRC při zápisu. Ověření nadále zahrnuje omezený centrální adresář ještě před alokací indexu, kanonická jména, flagy, metody, lokální ZIP64 údaje a přesný soulad fyzických rozsahů bez mezer a překrytí. `ZipArchive` se při ověřování podruhé neindexuje; čtečka používá jediný již kvalifikovaný index a vlastní omezené rozsahy.
+
+| Varianta | Výsledek porovnání |
+|---|---|
+| BCL writer a BCL reader s preflightem | ZIP64, streaming a bez balíčku. Čtení podle samotného BCL nedokládá přesný konec Deflate a .NET 10 při čtení ZIP samo nekontroluje CRC. |
+| BCL writer a omezený preflight + SharpZipLib pro Deflate a CRC | Doporučený prototypový hybrid. Zachovává ZIP64 writer, transparentní ohraničení vstupu a kontrolu integrity v jednom průchodu. Přidává jednu připnutou závislost MIT již používanou v XmlFeeds a údržbu striktního parseru vlastního formátu. |
+| SharpZipLib jako celý ZIP provider | Má ZIP64 API, ale automaticky nedokládá zde požadované limity indexu, fyzické shody a povolenou podmnožinu. Přechod celého writeru a readeru by vyžadoval vlastní kvalifikaci; nebyl potřeba. |
+
+Z krátkého běhu `bench small` vyšlo čtení s verifikací 459,9 MiB/s text Store, 473,9 MiB/s text Deflate a 81,1 MiB/s GZIP Deflate, nejvýš 11,5 MiB dodatečného RSS. Měření je jeden průchod s cache a neumožňuje izolovat přesnou režii CRC oproti změně dekodéru. Měření 02E jsou historická pro předchozí čtečku. Fyzickou kvalifikaci a měření paměti aktuální cesty je třeba zopakovat jednou po stabilizaci bezpečnostního profilu. Pro Singularity je přenositelný ohraničený dekodér a CRC, obecný parser cizích ZIP vyžaduje vlastní kvalifikaci.
+
+**Ověření.** Na Windows x64, SDK 10.0.404 / .NET 10.0.15, použít build z 02C a režimy `backend`, `roundtrip`, `security` a `bench small`. Build bez varování a chyb, backend PASS, 3 round-trip/cancel PASS, 34 odmítnutí + 1 staging PASS, všechna 4 malá měření PASS. Výpisy `artifacts/spb-v2-02/02I-*.log`.
+
 ## Stav předání
 
-SPB-V2-02A–02H připraveny k nezávislému review 11. 12. 2026. A–G jsou postupně `ced6ee7`, `2104ab6`, `6209bf9`, `cc6489d`, `6efe562`, `6f124f3`, `6da335f`; 02H je commit tohoto předání na `feature/backup-v2`. Dokončen je audit, izolovaný prototyp, kvalifikace a návrhová dokumentace. K rozhodnutí zůstávají návrhy a produkční garance popsané výše. Nový build prototypu je pro reprodukci potřeba i na tomto počítači po `dotnet clean`; Git zahrnuje zdroj, příkazy a tabulku, místní protokoly jsou v `artifacts/spb-v2-02/`. Další krok je nezávislé review a samostatné rozhodnutí uživatele o 03.
+02I ověřen cílenými testy a malým benchmarkem; 02J následuje. Do 02P zůstává nové fyzické měření pro aktuální čtečku a přezkoumání produkčního profilu. Výchozí SHA rozšíření `50ec0dc`; revize 02I je commit této sekce.

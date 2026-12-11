@@ -43,6 +43,12 @@ internal static class SecurityChecks
         var metadataCorrupt = Fixture();
         metadataCorrupt[30 + DataName.Length + Payload.Length + 30 + Manifest.EntryName.Length] ^= 1;
         await RejectAsync("corrupt manifest", metadataCorrupt, "Manifest CRC");
+        var crc = Fixture();
+        ChangeHeaders(crc, 14, 16, 0);
+        await RejectAsync("wrong CRC with valid SHA-256", crc, "Data CRC mismatch.");
+        var crcHeaders = Fixture();
+        crcHeaders[14] ^= 1;
+        await RejectAsync("mismatched CRC metadata", crcHeaders, "Local size or CRC mismatch.");
         var method = Fixture();
         ChangeHeaders(method, 8, 10, 9);
         await RejectAsync("unsupported method (Deflate64)", method, "Flags or compression method");

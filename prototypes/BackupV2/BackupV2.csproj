@@ -4,4 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <UseWindowsForms>false</UseWindowsForms>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SharpZipLib" Version="[1.4.2]" />
+  </ItemGroup>
 </Project>

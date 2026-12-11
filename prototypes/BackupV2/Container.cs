@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ICSharpCode.SharpZipLib.Checksum;
 
 namespace BackupV2;
 
@@ -50,8 +51,6 @@ internal static class Container
         CancellationToken token, Action<long>? progress = null)
     {
         var index = ZipPreflight.Read(input, limits, token);
-        using var zip = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
-        Require(zip.Entries.Count == index.Members.Count, "ZIP index disagreement.");
         if (!index.Members.TryGetValue(Manifest.EntryName, out var manifestEntry))
             throw new InvalidDataException("Missing manifest.");
         Require(manifestEntry.Method == 0 && manifestEntry.Size > 0 && manifestEntry.Size <= limits.ManifestBytes,
@@ -59,7 +58,9 @@ internal static class Container
         byte[] manifestBytes = new byte[(int)manifestEntry.Size];
         await using (var metadata = manifestEntry.Open(input))
             await metadata.ReadExactlyAsync(manifestBytes, token);
-        Require(Crc32(manifestBytes) == manifestEntry.Crc, "Manifest CRC mismatch.");
+        var manifestCrc = new Crc32();
+        manifestCrc.Update(manifestBytes);
+        Require(manifestCrc.Value == manifestEntry.Crc, "Manifest CRC mismatch.");
         Manifest manifest;
         try
         {
@@ -78,15 +79,13 @@ internal static class Container
         {
             token.ThrowIfCancellationRequested();
             var entry = index.Members[item.Name];
-            var zipEntry = zip.GetEntry(item.Name);
-            Require(zipEntry is not null && zipEntry.Length == entry.Size && zipEntry.CompressedLength == entry.Compressed
-                && zipEntry.Crc32 == entry.Crc, "ZIP index disagreement.");
-            // Use raw bounded data for the DeflateStream so a declared size cannot cap decoder output.
             await using var data = entry.Open(input);
             await using var payload = payloads.Contains(item.Name) ? new MemoryStream((int)item.Size) : null;
             await using var destination = stage?.Invoke(item);
-            string hash = await TransferAsync(data, payload ?? destination, buffer, item.Size, token, progress);
+            var crc = new Crc32();
+            string hash = await TransferAsync(data, payload ?? destination, buffer, item.Size, token, progress, crc);
             Require(hash == item.Sha256, "SHA-256 mismatch.");
+            Require(crc.Value == entry.Crc, "Data CRC mismatch.");
             if (payload is not null)
             {
                 var json = payload.GetBuffer().AsMemory(0, (int)payload.Length);
@@ -109,20 +108,8 @@ internal static class Container
 
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
-    private static uint Crc32(ReadOnlySpan<byte> bytes)
-    {
-        uint crc = uint.MaxValue;
-        foreach (byte value in bytes)
-        {
-            crc ^= value;
-            for (int bit = 0; bit < 8; bit++)
-                crc = (crc >> 1) ^ ((crc & 1) == 1 ? 0xedb88320u : 0);
-        }
-        return ~crc;
-    }
-
     private static async Task<string> TransferAsync(Stream source, Stream? destination, byte[] buffer, long expected,
-        CancellationToken token, Action<long>? progress)
+        CancellationToken token, Action<long>? progress, Crc32? crc = null)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         long total = 0;
@@ -137,6 +124,7 @@ internal static class Container
             Require(read <= expected - total, "More bytes than declared.");
             total += read;
             hash.AppendData(buffer.AsSpan(0, read));
+            crc?.Update(new ArraySegment<byte>(buffer, 0, read));
             if (destination is not null)
                 await destination.WriteAsync(buffer.AsMemory(0, read), token);
             progress?.Invoke(read);
