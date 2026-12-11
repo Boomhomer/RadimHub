@@ -222,6 +222,24 @@ Doporučení pro 03 je udržet ZIP mechanismy interně za úzkou UI-nezávislou 
 
 **Ověření 02G.** Srovnání verzovaných schopností 02C–E s RH-048 § 3, 4, 4.1, 7 a AT-A; kontrola lokálních kandidátů, připnutého balíčku a upstream licencí. Doklady 02E se vztahují na zkoušený vlastní ZIP, místní NTFS a použitý runtime. Nový backend, odlišné formáty, cizí ZIP a publikaci do uživatelských cest musí AT-A kvalifikovat nezávisle. RH-048, RH-049 a RH-064 zůstávají v dosavadním schváleném stavu.
 
+## 02H – Předání k nezávislému review
+
+- 02A zachycuje jediný dotčený rozdíl sdíleného formátu po Prismu a rozšířený kontrakt Calendaru, včetně pěti produkčních registrací, deseti cílů a jednoho společného plánovače. 02B předkládá obálku, příklad mapování a bezpečné varianty CAL-R07/R09.
+- 02C–E poskytují verzované kontroly a měření. **GO pro `System.IO.Compression` jako kandidáta pro vlastní Backup V2 ZIP/ZIP64**, v kombinaci s omezeným preflightem, streamováním v pevně vymezených fyzických rozsazích a aplikační verifikací. **Produkční schválení je otevřené.** Rozhodovací podmínky jsou bezpečné čtení včetně úplnosti Deflate/CRC, ochrana stagingu a bezpečná lokální publikace. NAS, výpadky, rollback a přenosné svazky vyžadují vlastní kvalifikaci.
+- 02F doporučuje po opt-in automatický denní konfigurační režim a ruční úplné zálohy jako předvolbu. 02G doporučuje zatím interní archivní hranici a jediné případné vyčlenění do `RadimHub.ArchiveProcessing`, až bude ověřený druhý konzument.
+- K rozhodnutí uživatele jsou formát včetně přípony, schéma a rozpočty, rozsah podpory ZIP metadat, volitelnost a nezávislost CAL-R09, upozornění a jejich terminologie, konfigurace automatických plánů a retence, podmínky případného vyčlenění, postavení RH-064 a prostředí pro externí kvalifikaci. Podrobné volby jsou v 02B, 02D, 02F a 02G.
+
+### Návrh zadání SPB-V2-03
+
+Po schválení směřovat k izolovanému produkčnímu kontejnerovému enginu. Nejprve uzavřít návrh manifestu a bezpečnostní profil archivu. Prověřit přísné ukončení Deflate, kontrolu CRC, zdvojený index z prototypu a hranici parseru na podporovaném runtime. Pokud veřejné API nezajistí požadované garance, porovnat s připnutým SharpZipLib na stejných fixtures a zdokumentovat důvod výběru.
+
+1. Implementovat obsahovou detekci, omezenou čtečku V1 i V2, podporované verze payloadu Prismu a Calendaru a kompatibilní adaptér existujících JSON konzumentů. Připravit návrat strukturovaných upozornění CAL-R07 a jasný stav neznámých komponent. V1 zůstává čitelný se stávajícími revizemi a limity.
+2. Oddělit konzistentní stream capture, hash a ověření souboru od publikace. Lokální publikaci kvalifikovat pod handle s vlastními oprávněními, rozpočtem, bezpečným dočasným souborem, flush a přesunem bez přepsání. Při selhání, zrušení nebo neurčitém stavu ověřit, že zachová existující zálohy i vlastní důkazy. Připravit strukturu nezávislého stavu externí kopie pro pozdější kvalifikaci.
+3. Přenést cílené kontroly round-trip, bezpečnostních rozpočtů, kompatibility a chyb. Při změně backendu, cesty I/O či podmínek zopakovat dotčené části 02E. Sestavit skutečně dotčené konzumenty změněných kontraktů a ověřit Prism, Calendar a reprezentativní starší JSON payloady. Při nemožnosti doložit bezpečné čtení nebo publikaci zastavit před integrací.
+4. Odložit doménové binární adaptéry, diskové Restore kandidáty a CAL-R09 apply do 04–05, automatiku a migraci evidence do 06, Shell UI do 07 a vzdálenou/distribuční kvalifikaci do 08. Uzavřít samostatným review kontejnerové hranice, výsledky a doporučením pro 04.
+
+**Ověření 02H.** Zkontrolovány výstupy a návaznosti 02A–02G, reprodukční příkazy a oddělení nově naměřených výsledků od historických. Plošná regrese, sestavení Shellu, UI, obnova živých dat a produkční integrace neproběhly. Etapa mění pouze dokumentaci a samostatný prototyp, takže žádná komponenta nevyžaduje vydání nebo změnu verze.
+
 ## Stav předání
 
-02A–02E uzavřeny, návrhy 02F (`6f124f3`) a 02G připraveny k review. Zbývá závěrečná kontrola 02H a ověření pracovní větve. Produkční implementace 03 neproběhla.
+SPB-V2-02A–02H připraveny k nezávislému review 11. 12. 2026. A–G jsou postupně `ced6ee7`, `2104ab6`, `6209bf9`, `cc6489d`, `6efe562`, `6f124f3`, `6da335f`; 02H je commit tohoto předání na `feature/backup-v2`. Dokončen je audit, izolovaný prototyp, kvalifikace a návrhová dokumentace. K rozhodnutí zůstávají návrhy a produkční garance popsané výše. Nový build prototypu je pro reprodukci potřeba i na tomto počítači po `dotnet clean`; Git zahrnuje zdroj, příkazy a tabulku, místní protokoly jsou v `artifacts/spb-v2-02/`. Další krok je nezávislé review a samostatné rozhodnutí uživatele o 03.
