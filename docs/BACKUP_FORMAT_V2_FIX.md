@@ -77,7 +77,80 @@ F po 44a0767. Převzato od Codexu nedokončené necommitované WIP (registrovan�
 - OBS-02/OBS-06: Beze změny kódu, zbytkové riziko v G.
 - Passes po F: preview živé průchody 4 → 6, Apply 23/28 → 26/31, kvůli autoritativnímu čtení v preview a pod gate. Ostatní počty beze změny.
 
-Testy F (Release, artifacts/spb-v2-fix-cc): Backup 23/23, Restore 49/49, Compat 4/4, Calendar Transfer 15/15. Zbývá G.
+Testy F (Release, artifacts/spb-v2-fix-cc): Backup 23/23, Restore 49/49, Compat 4/4, Calendar Transfer 15/15. F uložen v 6776b2a.
+
+G po 6776b2a (Claude Code).
+
+- GAP-05: [V2ZipFixtures](../tests/RadimHub.Backup.Tests/V2ZipFixtures.cs) tvoří ZIP ručně. Pozitivní kontroly pokrývají 48 přijatých forem: ZIP64 velikosti v lokální i centrální hlavičce, ZIP64 offset a nepodepsaný ZIP64 descriptor u každého člena včetně manifestu. 16 mutací, každá s přesnou kategorií i důvodem: hlavička, délka a záporná hodnota extra pole, posun offsetu, nesoulad lokálních a centrálních ZIP64 velikostí, CRC a obě délky descriptoru, descriptor bez ZIP64 nebo s hodnotami v hlavičce, konzistentně deklarovaná delší či kratší délka Deflate, konzistentně chybné CRC a druhý Deflate proud v deklarovaném rozsahu. Skutečný writer nad 4 GiB dokládá jen kvalifikace 10 GiB, ta se neopakovala, protože se writer nezměnil.
+- GAP-07: SharpZipLib 1.4.2, nuspec MIT (licenses.nuget.org/MIT), repozitář icsharpcode/SharpZipLib commit 33f64eb0f28cdd2b084cb822fcc224c7c5aba553, pro net6.0 bez závislostí. contentHash v lock souborech Backup a XmlFeeds se shoduje s .nupkg.metadata a s `dotnet nuget verify --all`. Podpis repozitáře nuget.org ověřen, exit 0. Backup používá jen Inflater a Crc32.
+- GAP-06: Compat ověřuje pět produkčních adaptérů, Prism 1–3, Calendar 1–2, CAL-R07/R09 a Synapse. Synapse plánování a transakční validace podle dokumentu 05.
+- RecoveryArtifacts: v produkčním kódu jej nevolá nic, jen dva komentáře. Retence 06 maže výhradně přes ManagedRetention a LocalBackupFile.DeleteOwned pod handle, recovery evidence tedy není autoritou mazání.
+- Harness R13 z dynamického review (mimo repozitář, artifacts/spb-v2-fix-cc/harness) sestaven proti aktuálnímu kódu. D03: 21 adversariálních ZIP případů odmítnuto, shodně s 63dec87. Jediná odchylka gap-before-first-member se směruje jako UnknownFormat místo Structure, stejně jako na 63dec87. D05: simulované hodiny po FIX-D posouvají i monotónní čas. Výsledky: 30 min 01 s odmítnuto, 29 min přípravy + 2 min rozhodnutí potvrzeno, R04-F02 nechá cizí změnu, R07-F01 kanonizuje „NOTES“ a odmítne Notes+notes, 0 neočekávaných. R13-F01 až F04 a F07 se stále reprodukují, viz tabulka R13.
+
+Konečné sady G nad 2f5e0d0 (čistý strom, Release, nový izolovaný adresář artifacts/spb-v2-fix-g, vlastní TEMP pro každou sadu): Backup 24/24, Restore 49/49, Compat 4/4, Calendar Transfer 14/15 a po opakování 3× 15/15, Settings Integration 15/15, Settings Shell 7/7, Synapse plánování 10/10, Synapse transakční validace 5/5, build Shell Release 0 varování a 0 chyb. Havarijní scénáře A–F jsou na finálním kódu součástí těchto sad: v publikaci 7 ukončení procesu a 11 bodů selhání. V Restore ukončení V2 procesu ve stagingu a po vazbě, 12 a 9 ukončení v jednotlivých fázích swapu (rollback i commit) a odložení při zámku i rename-lock. V Compat killed child. Dokumentace se poté měnila jen v docs.
+
+Známé nesouvisející selhání: Transfer „stale store cannot overwrite a restored calendar“ jednou selhal na IOException access denied při přesunu staging → pending ve V1 RestoreCoordinator.Prepare, ř. 267. Tento řádek ani TransientFileSystem se od 63dec87 nezměnily. TransientFileSystem.IsTransient opakuje jen UnauthorizedAccessException, ne IOException s 0x80070005, kterou vrací Directory.Move. Pravděpodobně krátké držení čerstvé složky skenerem. Tři opakování prošla. Doporučení pro vlastníka Storage: zvážit zahrnutí IOException s 0x80070005 do omezeného opakování. Mimo rozsah FIX, neopraveno.
+
+Verdikt G: FIX A–G **GO** k nezávislému review oprav. 07 **CONDITIONAL**: zahájit až po konečném nezávislém review oprav, po rozhodnutí vlastníka o R13-F01 a R13-F03 (P2) a po schválení uživatelem. Veřejná aktivace, merge, vydání a změny verzí zůstávají NO-GO. Konečné review nesmí provést autor oprav. Ověřit má sady výše, harness R13 (F01–F07), D03, D05 a tabulku níže. Na jiném počítači je nutné nové sestavení, artifacts se nepřenáší.
+
+## Výsledek FIX
+Zdroje: statický report SPB-V2_REVIEW_01-05_Claude.md nad c5beb7891de0acea1f306a7ff0ed6539ee986b6f (5 P2, 8 P3, příloha zadání, není v repozitáři). Rozdělení priorit podle ID je v tomto reportu a zde se neodhaduje. Samostatný zdroj je [dynamické review 01–06](SPB-V2_REVIEW_DYNAMIC_01-06_ClaudeCode.md) nad 63dec8758d5a383bb12faae5fc2a2a5ff5252c27, SHA-256 souboru D94B097F14DE4DDEF795734FE19EDADE618FC1EFEE3C5B953C184C1415918BB9.
+
+| ID | Před (63dec87) | Po | Commit | Test | Zbytkové riziko | Vlastník, brána |
+|---|---|---|---|---|---|---|
+| R05-F01 | Publikace bez odlišení nejistoty a chyby zrcadla | Trvalá nejistota, ověřené opuštění a chyba zrcadla oddělené | a925438 | Backup --publication, ManagedPublication | Nejistota vyžaduje rozhodnutí, viz R13-F01 | Backup, před 07 |
+| R04-F01 | Sdílená 30min lhůta přípravy a rozhodnutí | Monotónní příprava 2 h, rozhodnutí 30 min, claim 2 h | 848f78c | DiskPreview, ClaimContract, D05 | Blokující systémové volání se nepřeruší | Restore, před 07 |
+| R08-F01 | Inventář bez diskových členů | Ověřené V2 důkazy, VerifiedV2Archive, Cleanup Never | 423976d | DiskApply, Mixed, Collection, D05 | Inventář nesmaže, úklid ručně dle runbooku | Restore, před 07 |
+| R05-F02 | Cancelled po intentu a před rename | Uzavření jen přes CloseUnusedAsync s ready a closing | a925438 | Backup --publication (7 ukončení procesu) | Rezervace bez receipt stále blokuje profil (R13-F01) | Backup, před 07 |
+| R09-F01 | Blocked bez eskalace | Diagnose, ExportDiagnostic, runbook, odložení prokázaného sdílení | 44a0767 | RecoveryLockOrder, DeferredRecovery, CollectionEvidence | Blocked zůstává ruční | Restore, před 07 |
+| R09-F02 | LastError vnořuje Win32Exception | Klasifikace prochází vnitřní výjimky na kód 5, 32 a 33 | 44a0767 | CollectionEvidence | Samotný kód 5 dál blokuje | Storage, před 07 |
+| R01-F01 | Omise planneru obecnější než žurnál | Jediná kalendar.workspace v preview i pod gate | 6776b2a | Omissions, Compat, Calendar Transfer | Další omise vyžaduje změnu kontraktu | Restore a Calendar, před 07 |
+| R06-F01 | Revize cíle porovnaná sama se sebou | Doménová revize = autorita jádra před stagingem a pod gate | 6776b2a | DiskContracts | Jedno čtení navíc (Passes) | Restore, před 07 |
+| R07-F01 | Výběr bez ohledu na velikost písmen vs. přesné ID | Kanonizace na registrované ID, kolize odmítnuty, ZIP přesně | 6776b2a | DiskContracts, V2 Structure, D05 | Žádné známé | Restore, před 07 |
+| R03-F01 | Část chyb převodu projde | Format/Overflow/Argument chyby jako BackupReadException | a925438 | Backup Structure, Routing | Programové chyby adaptéru se neklasifikují jako data | Backup, před 07 |
+| R06-F02 | Rezervovaná jména zařízení | Odmítnuta v názvech snapshotu i členech kolekce | 6776b2a | Collection (syntetické řetězce), D03 | Zařízení se neotevírají, jen lexikální kontrola | Backup, před 07 |
+| R09-F03 | Výměna přenese ACL připravené složky | Privátní ACL rodiče ověřen, metadata se nepřenáší | 6776b2a | Collection | Původní ACL a ADS se neobnovují | Restore, před 07 |
+| R04-F02 | Staging před claim bez úklidu | ClaimStaging eviduje vlastní identity do rename | 423976d | DiskApply, Unselected, D05 | Po pádu se nic nesbírá, staging k prohlídce | Restore, před 07 |
+| GAP-01 | Review bylo statické | Dynamické review 63dec87 a FIX G na aktuálním kódu | — | Viz výše | Konečné nezávislé review oprav chybí | Nezávislý kvalifikátor, před 07 |
+| GAP-02 | Benchmark jen jeden soubor | Passes kolekce 2 a 32 MiB | 848f78c | Passes | Velká kolekce | Restore, 08A |
+| GAP-03 | Jiné svazky a napájení mimo profil | Beze změny | — | — | NAS, SMB a výpadek napájení neověřeny | Storage, 08A |
+| GAP-04 | Chybí runbook | Postup pro 07 níže | 44a0767 | — | Ruční zásah odborníka | Restore, před 07 |
+| GAP-05 | Omezené mutace | 48 pozitivních forem, 16 přesných mutací ZIP64 a Deflate | 2f5e0d0 | V2ZipFixtures | Skutečný ZIP64 writer jen kvalifikací 10 GiB | Backup, každý upgrade runtime |
+| GAP-06 | Rozsah čtení adaptérů | Compat a Synapse prošly | — | Compat, Synapse | Nové verze payloadu | Vlastníci adaptérů, po integraci Prismu |
+| GAP-07 | Nuspec nedoložen | MIT, commit, contentHash, podpis | — | dotnet nuget verify | Žádné | Backup, před 07 |
+| GAP-08 | Spolupracující procesy pod stejným účtem | Beze změny, garance omezena | — | — | Nekontrolovaný zápis stejným účtem | Storage, před aktivací |
+| OBS-01 | Opakované čtení | Změřeno, F přidal autoritativní průchod | 848f78c, 6776b2a | Passes | Výkon velkých kolekcí | Restore, 08A |
+| OBS-02 | Přesný descriptor | Regresní brána rozšířena o descriptor fixtures | 2f5e0d0 | V2ZipFixtures | Změna writeru v runtime | Backup, každý upgrade runtime |
+| OBS-03 | Data přijímána během iterace | Bez candidate před úplným ověřením | 6776b2a | DiskPreview | Žádné známé | Restore, před 07 |
+| OBS-04 | Synchronní čekání Deflate | Bez synchronní cesty, obě async přetížení | 6776b2a | V2 Structure | Žádné známé | Backup, před 07 |
+| OBS-05 | Merge přenáší hlavní stream | ADS v kolekci fail-closed | 6776b2a | Collection | Zone.Identifier zablokuje budoucí kolekci | Restore, s prvním konzumentem |
+| OBS-06 | IDiskTransactionTarget interní | Beze změny, žádný produkční konzument | — | — | Kontrakt neověřen cizím konzumentem | Restore, s dalším konzumentem |
+
+### Nové nálezy dynamického review (R13)
+Stav po FIX G na aktuálním kódu, harness R13. Mimo zadaný rozsah oprav F/G, proto bez změny kódu.
+
+| ID | Priorita | Stav | Vlastník, brána |
+|---|---|---|---|
+| R13-F01 | P2 | Reprodukováno. Pád během capture trvale blokuje profil, bez API cesty | Backup, před 07 a před aktivací automatiky |
+| R13-F02 | P3 | Reprodukováno. Záměr odstranění bez důkazu zastaví capture | Backup, před aktivací automatiky |
+| R13-F03 | P2 | Reprodukováno. Capture nevynucuje Count/Bytes ani součet plánů, retence bez coverage nemaže | Backup, před 07 a před aktivací automatiky |
+| R13-F04 | P3 | Reprodukováno. Zrušení uživatelem se počítá jako selhání | Backup a Shell, 07 |
+| R13-F05 | P3 | Staticky. UNC DriveInfo vyhazuje ArgumentException, I/O pod zámky | Storage, 08A |
+| R13-F06 | P3 | Staticky. Qualify nevynucuje izolovaný cíl | Restore, před aktivací |
+| R13-F07 | P3 | Reprodukováno. Posun hodin vpřed tiše zastaví capture | Backup, před aktivací automatiky |
+
+### Brány P-01 až P-07
+Samostatné rozhodovací brány z dokumentu 02, FIX je nemění, jen doplňuje důkazy.
+
+| ID | Stav po FIX | Vlastník, brána |
+|---|---|---|
+| P-01 | Rozšířené mutace ZIP64 a Deflate, nezávislé review parseru stále chybí | Vlastník formátu, před stabilizací a aktivací |
+| P-02 | Privátní ACL po výměně ověřen, ADS fail-closed. NAS a napájení neověřeny | Storage, 08 |
+| P-03 | Autorita revize a lhůty opraveny, diagnostika a runbook. Nezávislé review oprav chybí | Restore, před 07 |
+| P-04 | Omise zúžena na jediný kvalifikovaný cíl. Politika a UI zůstávají | Calendar a Shell, 07A |
+| P-05 | Beze změny | Vlastník publikace, 08A |
+| P-06 | R13-F01 a F03 omezují provoz automatiky | Backup a uživatel, před veřejnými předvolbami v 07 |
+| P-07 | Compat a Calendar Transfer prošly | Vlastníci adaptérů, při změně payloadu |
 
 ### Postup pro 07 při zablokované obnově
 
