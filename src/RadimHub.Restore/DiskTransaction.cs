@@ -16,14 +16,16 @@ internal interface IDiskTransactionTarget : IDiskPreviewTarget
 [SupportedOSPlatform("windows")]
 internal static class DiskTransaction
 {
+    internal static readonly AsyncLocal<Action<string, long>?> OnPass = new();
     internal static LocalBackupIdentity DirectoryId(string path)
     {
         using var handle = LocalBackupFile.HoldDirectory(path);
         return LocalBackupFile.Identify(handle, path, true);
     }
 
-    internal static string Hash(Stream input, CancellationToken token, Stream? output = null)
+    internal static string Hash(Stream input, CancellationToken token, Stream? output = null, string? path = null)
     {
+        OnPass.Value?.Invoke(path ?? ((FileStream)input).Name, input.Length);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         byte[] buffer = new byte[128 * 1024];
         while (true)
@@ -62,7 +64,7 @@ internal static class DiskTransaction
             throw new RestorePlanChangedException();
         output.Flush(true);
         output.Position = 0;
-        if (Hash(output, token) != seal.Sha256) throw new InvalidDataException("Candidate write verification failed.");
+        if (Hash(output, token, path: path) != seal.Sha256) throw new InvalidDataException("Candidate write verification failed.");
         return LocalBackupFile.Identify(output.SafeFileHandle, path);
     }
 
@@ -139,7 +141,7 @@ internal static class DiskTransaction
         using var handle = LocalBackupFile.OpenForRename(from, false);
         var id = LocalBackupFile.Identify(handle, from);
         using var stream = new FileStream(handle, FileAccess.Read);
-        if (Fingerprint(id, stream.Length, Hash(stream, token)) != expected)
+        if (Fingerprint(id, stream.Length, Hash(stream, token, path: from)) != expected)
             throw new RestoreEvidenceMismatchException("Object changed before rename.");
         token.ThrowIfCancellationRequested();
         LocalBackupFile.RenameNew(handle, to);

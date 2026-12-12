@@ -6,7 +6,7 @@ using RadimHub.Backup.V2;
 namespace RadimHub.Restore;
 
 internal sealed record DiskCandidateSeal(Guid Operation, Guid Plan, string Component, string Target, string LogicalId,
-    long Length, string Sha256, LocalBackupIdentity Identity, string SourceSha256, DateTimeOffset ExpiresUtc);
+    long Length, string Sha256, LocalBackupIdentity Identity, string SourceSha256);
 
 internal sealed class DiskRestoreCandidate
 {
@@ -37,7 +37,16 @@ internal sealed class DiskRestoreWorkspace : IAsyncDisposable
     private readonly SemaphoreSlim _access = new(1, 1);
     private readonly TimeProvider _clock;
     private readonly Func<string, RestoreVolume> _volumes;
-    private readonly DateTimeOffset _expiry;
+    internal static readonly TimeSpan PreparationLimit = TimeSpan.FromHours(2);
+    private static readonly TimeSpan DecisionLimit = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan ClaimLimit = TimeSpan.FromHours(2);
+    private long _start;
+    private bool Expired => _clock.GetElapsedTime(_start) >= (_state switch
+    {
+        WorkspaceState.Bound => DecisionLimit,
+        WorkspaceState.PreparingClaim => ClaimLimit,
+        _ => PreparationLimit
+    });
     private long _remaining;
     private WorkspaceState _state;
     private int _closing;
@@ -54,9 +63,14 @@ internal sealed class DiskRestoreWorkspace : IAsyncDisposable
         if (!_access.Wait(0, token)) throw new InvalidOperationException("Preview is in use.");
         try
         {
-            RequireReadable();
-            if (_state != WorkspaceState.Bound) throw new RestorePlanChangedException();
-            _state = WorkspaceState.PreparingClaim;
+            lock (_disposeGate)
+            {
+                RequireReadable();
+                if (_state != WorkspaceState.Bound) throw new RestorePlanChangedException();
+                _state = WorkspaceState.PreparingClaim;
+                _start = _clock.GetTimestamp();
+                _expiration?.Dispose();
+            }
             return new(this);
         }
         catch { _access.Release(); throw; }
@@ -68,7 +82,7 @@ internal sealed class DiskRestoreWorkspace : IAsyncDisposable
         internal void Check()
         {
             if (owner._state != WorkspaceState.PreparingClaim || Volatile.Read(ref owner._closing) != 0 ||
-                owner._clock.GetUtcNow() >= owner._expiry)
+                owner.Expired)
                 throw new RestorePlanChangedException();
         }
 
@@ -108,7 +122,7 @@ internal sealed class DiskRestoreWorkspace : IAsyncDisposable
         }
         catch { directory.Dispose(); throw; }
         _clock = clock;
-        _expiry = clock.GetUtcNow().AddMinutes(30);
+        _start = clock.GetTimestamp();
         _volumes = volumes;
     }
 
@@ -122,7 +136,7 @@ internal sealed class DiskRestoreWorkspace : IAsyncDisposable
 
     internal Stream Stage(string component, string logicalId, Entry entry)
     {
-        if (_state != WorkspaceState.Preparing || entry.Size < 0 || entry.Size > _remaining || _clock.GetUtcNow() >= _expiry)
+        if (_state != WorkspaceState.Preparing || entry.Size < 0 || entry.Size > _remaining || Expired)
             throw new IOException("Rozpočet nebo životnost stagingu vypršely.");
         PreviewCapacity.Check([new(_root, entry.Size, PreviewSpaceKind.Staging)], _volumes, ReserveBytes);
         string path = Path.Combine(_root, $"candidate-{Operation:N}-{_owned.Count:D8}.bin");
@@ -139,11 +153,11 @@ internal sealed class DiskRestoreWorkspace : IAsyncDisposable
 
     internal IReadOnlyList<DiskRestoreCandidate> Complete(string sourceSha256, IReadOnlyDictionary<string, string> targetIds)
     {
-        if (_state != WorkspaceState.Preparing || _remaining != 0 || _clock.GetUtcNow() >= _expiry)
+        if (_state != WorkspaceState.Preparing || _remaining != 0 || Expired)
             throw new IOException("Staging nelze uzavřít jako ověřený.");
         var candidates = _owned.Select(file => new DiskRestoreCandidate(this,
             new(Operation, Plan, file.Component, targetIds[file.Component], file.LogicalId, file.Entry.Size, file.Entry.Sha256,
-                file.Identity, sourceSha256, _expiry), file.Path)).ToArray();
+                file.Identity, sourceSha256), file.Path)).ToArray();
         _state = WorkspaceState.Verified;
         return Array.AsReadOnly(candidates);
     }
@@ -154,15 +168,18 @@ internal sealed class DiskRestoreWorkspace : IAsyncDisposable
         if (_state != WorkspaceState.Verified)
             throw new InvalidOperationException("Staging je již svázán s plánem.");
         _state = WorkspaceState.Bound;
-        var left = _expiry - _clock.GetUtcNow();
-        _expiration = _clock.CreateTimer(state => { _ = ((DiskRestoreWorkspace)state!).DisposeAsync(); },
-            this, left > TimeSpan.Zero ? left : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+        _start = _clock.GetTimestamp();
+        _expiration = _clock.CreateTimer(_ =>
+        {
+            lock (_disposeGate)
+                if (_state == WorkspaceState.Bound) _cleanup ??= ReleaseAsync();
+        }, null, DecisionLimit, Timeout.InfiniteTimeSpan);
     }
 
     internal void RequireReadable()
     {
         if (Volatile.Read(ref _closing) != 0 || _state is not (WorkspaceState.Verified or WorkspaceState.Bound) ||
-            _clock.GetUtcNow() >= _expiry)
+            Expired)
             throw new InvalidOperationException("Diskový náhled zanikl nebo vypršel.");
     }
 
@@ -187,6 +204,7 @@ internal sealed class DiskRestoreWorkspace : IAsyncDisposable
 
     internal static async Task<string> HashAsync(FileStream file, CancellationToken token)
     {
+        if (OperatingSystem.IsWindows()) DiskTransaction.OnPass.Value?.Invoke(file.Name, file.Length);
         file.Position = 0;
         return Convert.ToHexStringLower(await SHA256.HashDataAsync(file, token).ConfigureAwait(false));
     }

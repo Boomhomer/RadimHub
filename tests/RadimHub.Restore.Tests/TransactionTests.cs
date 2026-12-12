@@ -82,10 +82,10 @@ internal static partial class TransactionTests
         public Task<V2RestorePreview> Preview() =>
             Planner.PreviewV2Async(Archive, Stage, Gate.Root, Target is CollectionTarget ? ["Fixture", "Notes"] : ["Fixture"], RestoreMode.Replace);
 
-        public static async Task<Scenario> Create(string root, bool collection = false)
+        public static async Task<Scenario> Create(string root, bool collection = false, int length = 8192)
         {
             root = Path.GetFullPath(root);
-            var resources = CreateResources(root, 8192);
+            var resources = CreateResources(root, length);
             if (collection) File.WriteAllText(Path.Combine(root, "collection.marker"), "fixture");
             var fixture = new Fixture(root, collection ? resources : [resources[0]],
                 collection ? [BackupAdapter.Create("Notes", 1, _ => ValueTask.FromResult(new { value = "new" }))] : []);
@@ -100,6 +100,49 @@ internal static partial class TransactionTests
             else File.WriteAllBytes(scenario.Target.LivePath, [1, 3, 5]);
             await fixture.Engine.ExportV2InternalAsync(scenario.Archive, Guid.NewGuid());
             return scenario;
+        }
+    }
+
+    internal static async Task Passes(string root)
+    {
+        foreach (var size in new[] { 2, 32 })
+        foreach (var mode in new[] { RestoreMode.Replace, RestoreMode.Merge })
+        {
+            string dir = Directory.CreateDirectory(Path.Combine(root, $"{mode}-{size}")).FullName;
+            var s = await Scenario.Create(dir, true, size << 20);
+            File.Copy(Path.Combine(dir, "resources", "document.bin"), Path.Combine(s.Target.LivePath, "local.bin"), true);
+            using var process = Process.GetCurrentProcess();
+            var cpu = process.TotalProcessorTime;
+            var timer = Stopwatch.StartNew();
+            var passes = new List<string>();
+            string phase = "preview";
+            long peak = 0, rss = 0, read = 0;
+            void Sample()
+            {
+                peak = Math.Max(peak, new DirectoryInfo(dir).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length));
+                rss = Math.Max(rss, Environment.WorkingSet);
+            }
+            DiskTransaction.OnPass.Value = (path, length) =>
+            {
+                read += length;
+                string role = path == s.Archive ? "archive" : path.StartsWith(s.Target.LivePath, StringComparison.Ordinal) ?
+                    "live" : path.StartsWith(s.Stage, StringComparison.Ordinal) ? "preview" :
+                    path.Contains("protected-") ? "protected" : "candidate";
+                passes.Add(phase + "/" + role);
+            };
+            try
+            {
+                await using var plan = await s.Planner.PreviewV2Async(s.Archive, s.Stage, s.Gate.Root, ["Fixture"], mode);
+                Sample();
+                phase = "apply";
+                var coordinator = s.Coordinator;
+                coordinator.Checkpoint = (_, _) => Sample();
+                Expect(coordinator.ApplyV2(plan, plan.ConfirmationHash).Transaction, RestoreOutcome.Committed);
+                Require(passes.Contains("apply/protected"));
+                Console.WriteLine($"{mode} {size}MiB wall={timer.ElapsedMilliseconds}ms cpu={(process.TotalProcessorTime - cpu).TotalMilliseconds:F0}ms " +
+                    $"RSS={rss} disk={peak} hashed={read} " + string.Join(" ", passes.GroupBy(p => p).Select(g => $"{g.Key}={g.Count()}")));
+            }
+            finally { DiskTransaction.OnPass.Value = null; }
         }
     }
 

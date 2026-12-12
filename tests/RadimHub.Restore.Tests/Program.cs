@@ -76,6 +76,7 @@ internal static class Program
             ("V2 process termination during staging and after binding", DiskPreviewTests.DiskPreviewRestart),
             ("V2 claim exclusion and journal compatibility", DiskPreviewTests.ClaimContract),
             ("V2 gated disk transaction", TransactionTests.DiskApply),
+            ("V2 bounded collection I/O", TransactionTests.Passes),
             ("Managed archive restore qualification", TransactionTests.Managed),
             ("Managed retention and stale decisions", TransactionTests.Retention),
             ("Managed retention process interruption", TransactionTests.RemovalCrash),

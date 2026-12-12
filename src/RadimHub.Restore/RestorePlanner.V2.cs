@@ -58,8 +58,8 @@ internal sealed class V2RestorePreview(RestorePlanner owner, string recoveryRoot
 
     internal void Bind()
     {
-        workspace.Bind();
         ConfirmationHash = ComputeBinding();
+        workspace.Bind();
     }
 
     [SupportedOSPlatform("windows")]
@@ -111,6 +111,10 @@ public sealed partial class RestorePlanner
     {
         if (selection.Count is < 1 or > BackupLimits.ComponentCount || !Enum.IsDefined(mode))
             throw new ArgumentException("Neplatný režim nebo výběr náhledu.");
+        clock ??= TimeProvider.System;
+        using var preparation = new CancellationTokenSource(DiskRestoreWorkspace.PreparationLimit, clock);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, preparation.Token);
+        token = linked.Token;
         var selected = new HashSet<string>(selection, StringComparer.OrdinalIgnoreCase);
         var omitted = new HashSet<string>(omitTargets ?? [], StringComparer.Ordinal);
         if (selected.Count != selection.Count || omitted.Count != (omitTargets?.Count ?? 0))
@@ -197,6 +201,7 @@ public sealed partial class RestorePlanner
                     .Select(id => new OmittedPreviewTarget(id, "explicit-user-choice")).ToArray()),
                 disk.AsReadOnly(), Array.AsReadOnly(warnings), archive.IsIncomplete || omitted.Count != 0, capacity,
                 unknownSpace.AsReadOnly(), archive.Components);
+            token.ThrowIfCancellationRequested();
             token.ThrowIfCancellationRequested();
             result.Bind();
             return result;

@@ -146,9 +146,27 @@ internal static class DiskPreviewTests
         Require(!Directory.EnumerateFiles(fixture.Stage, "candidate-*").Any());
 
         var clock = new TestClock();
+        bool advanced = false;
+        await using (var slow = await fixture.PreviewAsync(archive, clock: clock, progress: _ =>
+        {
+            if (!advanced) clock.Elapsed += TimeSpan.FromMinutes(45);
+            advanced = true;
+        }))
+        {
+            Require(advanced);
+            clock.Now = clock.Now.AddHours(8);
+            clock.Elapsed += TimeSpan.FromMinutes(29);
+            using var claim = slow.BeginClaim(slow.ConfirmationHash, default);
+            clock.Elapsed += TimeSpan.FromMinutes(60);
+            claim.Check();
+            clock.Elapsed += TimeSpan.FromMinutes(61);
+            await Fail(() => { claim.Check(); return Task.CompletedTask; });
+        }
+        await Fail(() => fixture.PreviewAsync(archive, clock: clock, progress: _ => clock.Elapsed += TimeSpan.FromHours(3)));
         await using (var expiring = await fixture.PreviewAsync(archive, clock: clock))
         {
-            clock.Now = clock.Now.AddHours(1);
+            clock.Now = clock.Now.AddHours(-1);
+            clock.Elapsed += TimeSpan.FromMinutes(30);
             await Fail(() => fixture.Planner.RevalidateV2Async(expiring, expiring.ConfirmationHash));
         }
         await using (var racing = await preview())
@@ -447,6 +465,9 @@ internal static class DiskPreviewTests
 
     private sealed class TestClock : TimeProvider
     {
+        internal TimeSpan Elapsed { get; set; }
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Elapsed.Ticks;
         internal DateTimeOffset Now { get; set; } = new(2026, 12, 11, 0, 0, 0, TimeSpan.Zero);
         public override DateTimeOffset GetUtcNow() => Now;
     }

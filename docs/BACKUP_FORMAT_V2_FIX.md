@@ -49,3 +49,16 @@ B po c811ab9. [RecoveryArtifacts](../src/RadimHub.Restore/RecoveryArtifacts.cs) 
 C po 423976d. [Closure](../src/RadimHub.Backup/BackupFiles.Closure.cs) používá výhradní lock operace a nové pomocné doklady verze 1 s identitou kořene a přesným původním intentem. Pozitivní ready se před pokusem o rename spotřebuje přesunem na publishing. Jen explicitní CloseUnusedAsync s ready, bez cíle a dokončení, po ověření identity, délky, SHA a struktury stagingu, smí zapsat closing, odstranit vlastní staging pod handle a potvrdit closed. Restart opět vyžaduje ready a closing. Starší receipty zůstávají čitelné, bez ready nelze operaci uzavřít. Rezervace po Unused vyžaduje rozhodnutí, neposune úspěch. Cizí obsah a nejistota zůstávají chráněné. Externí validace názvu, ID a typu disku před kopírováním, UNC odmítnut lexikálně. Programové chyby V2 adaptéru se neklasifikují plošně jako data. Při neočekávané chybě zůstává lokální receipt k rekonciliaci podle ID.
 
 První Backup 22/23 odhalil zrušení v BeforeIntent. Doplněna kontrola před samotným zápisem, Backup.Tests --publication 1/1 včetně sedmi skutečných ukončení procesu, tří bodů uzavření, doménových chyb a externí izolace. Zbývá D–G.
+
+D po a925438. [Workspace](../src/RadimHub.Restore/DiskRestoreWorkspace.cs) měří monotónně přípravu s kooperativním rušením do 2 h, rozhodnutí 30 min od ověřené vazby a jednorázový claim do 2 h s kontrolou před rename. Nejde o přerušení blokujícího systémového volání. Časovač rozhodnutí se pod zámkem odpojí při převzetí. Po rename rozhoduje žurnál. DiskPreview ClaimContract DiskApply 3/3 včetně posunů UTC, 45 minut přípravy, rozhodnutí po 29 minutách, claim 60 a 121 minut a souběžného Dispose. Opraveno CA1416 měřicího bodu.
+
+Passes 1/1. U kolekce s původním členem stejně velkým jako vstup, 2 a 32 MiB, Replace a Merge. Počítají se plné průchody hashovanými soubory v Restore, včetně kopírovacích čtení, nikoli systémová volání. Navíc proběhne kontrola ZIP a položek readerem. Preview pro obě varianty zdroj 1, živé členy 4, staging 3. Apply zdroj 1, živé členy 23/28, staging 3, kandidátní členy 21/27, chráněné členy 3. Na 32 MiB průchody celkem 1107718452/1476817204 B. Wall a CPU v ms, vzorkované RSS a logická špička souborů fixture v B na kontrolních bodech.
+
+| MiB a režim | Wall | CPU | RSS | Disk |
+|---|---:|---:|---:|---:|
+| 2 Replace | 1208 | 531 | 51302400 | 10587792 |
+| 2 Merge | 1039 | 672 | 57827328 | 12684943 |
+| 32 Replace | 2883 | 3281 | 66674688 | 167874195 |
+| 32 Merge | 4237 | 3453 | 67096576 | 201428631 |
+
+Bez přenosu hashů přes ztrátu handle, změnu fáze nebo revize. U kolekce pin adresáře nezaručuje neměnnost členů, žádné slučování bez důkazu. Velká kolekce s velkým originálem zůstává pro 08A, souběžný host bez dohody o velkém měření. 10 GiB není SLA. Zbývá E–G.
