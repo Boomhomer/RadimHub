@@ -261,7 +261,13 @@ internal sealed partial class RestorePage : LabPage
         if (conflicts) _conflicts.SelectedIndex = 0;
         _message.Text = "Náhled platí nejvýše 30 minut. Příprava a převzetí mají vlastní limit 2 hodin.";
         Reveal(_details, summary.ToString().Trim());
-        EnableApply(!conflicts);
+        var unavailable = plan.LegacyProjection.Steps.Where(s => s.Target is not
+            (DocumentRestoreTarget or IReadOnlyPreviewCapacity { LivePath: not null } or IRestoreCapacity))
+            .Select(s => Caption(s.Target.ComponentId)).Distinct().ToArray();
+        if (unavailable.Length > 0)
+            Reveal(_details, _details.Text + "\nPouze náhled. Nelze ověřit umístění pro " + string.Join(", ", unavailable) +
+                ". Pro obnovu zrušte jejich výběr a vytvořte nový náhled.");
+        EnableApply(!conflicts && unavailable.Length == 0);
     }
 
     private static string ChoiceText(RestoreChoice choice) => choice switch

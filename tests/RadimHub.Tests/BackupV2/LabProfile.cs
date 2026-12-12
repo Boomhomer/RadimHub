@@ -116,6 +116,7 @@ internal sealed partial class LabProfile : IDisposable
 
     internal void Check(bool omitLayout = false)
     {
+        if (Work.Blocked) throw new InvalidDataException("Nejprve je nutné zotavení.");
         foreach (string path in _owned.Keys) RequireOwned(path);
         Inspect(Root);
         RestoreGate.RequireNoPendingRecovery(Recovery);

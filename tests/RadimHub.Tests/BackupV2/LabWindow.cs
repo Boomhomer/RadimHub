@@ -172,6 +172,9 @@ internal static partial class BackupLab
         await restore.Resolve();
         Require(Find<Label>(restore, "plan").Text.Contains("Sloučení"), Find<Label>(restore, "restoreStatus").Text);
         form.Shot("resolved");
+        Require(!Find<CheckBox>(restore, "confirm").Visible, "unsupported target");
+        Find<CheckBox>(restore, "restore" + BackupComponentIds.ImageConverter).Checked = false;
+        Find<CheckBox>(restore, "restore" + BackupComponentIds.Rozcestnik).Checked = false;
         Find<ComboBox>(restore, "mode").SelectedIndex = 1;
         Require(Find<Label>(restore, "plan").Text == "", "stale");
         Find<CheckBox>(restore, "locked").Checked = true;
@@ -184,6 +187,14 @@ internal static partial class BackupLab
         Require(Find<Label>(restore, "plan").Text.Contains("nezmění"), Find<Label>(restore, "restoreStatus").Text);
         ScrollEnd(restore);
         form.Shot("omitted");
+        Require(Find<CheckBox>(restore, "confirm").Visible, "confirmation missing");
+        Require(!Find<HubButton>(restore, "apply").Enabled, "implicit confirmation");
+        Find<CheckBox>(restore, "confirm").Checked = true;
+        form.Shot("confirmed");
+        await Task.WhenAll(restore.ApplyPlan(), restore.ApplyPlan());
+        var outcome = Find<Label>(restore, "restoreStatus").Text;
+        Require(outcome.Contains("neúplná"), outcome);
+        form.Shot("committed");
         form.Tabs.SelectedIndex = 0;
         Require(Find<Label>(restore, "plan").Text.Length == 0, "leave invalidates");
     }
