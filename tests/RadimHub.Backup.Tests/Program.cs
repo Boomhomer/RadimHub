@@ -60,6 +60,7 @@ internal static class Program
             ("External publication failures preserve verified local backups", ExternalPublication),
             ("Internal V1/V2 routing and stable source ownership", V2ReaderTests.Routing),
             ("Production V2 structure, integrity, budgets and mutation fixtures", V2ReaderTests.Structure),
+            ("V2 ZIP64 records and exact Deflate framing fixtures", V2ZipFixtures.Run),
             ("Internal V2 writer emits the qualified profile and honors cancel", V2ReaderTests.Writer),
             ("Production V2 publication, receipts, restart and external-copy isolation", V2PublicationTests.RunAsync),
             ("V2 component snapshots bind whole file identity, bytes and revision", BinaryCaptureTests.RunAsync)

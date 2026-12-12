@@ -9,9 +9,9 @@ using RadimHub.Backup.V2;
 internal static class V2ReaderTests
 {
     private static readonly CancellationToken Token = CancellationToken.None;
-    private static readonly byte[] Payload = "{\"mode\":\"synthetic\"}"u8.ToArray();
-    private const string JsonName = "data/00000001", BinaryName = "data/00000002";
-    private static readonly Manifest Document = new(Manifest.FormatId, 2,
+    internal static readonly byte[] Payload = "{\"mode\":\"synthetic\"}"u8.ToArray();
+    internal const string JsonName = "data/00000001", BinaryName = "data/00000002";
+    internal static readonly Manifest Document = new(Manifest.FormatId, 2,
         Guid.Parse("df2a7753-88dc-4db4-b359-79e4c605f3e7"), "2026-12-11T00:00:00Z", "manual", "custom",
         [new("Synthetic", 1, JsonName, [new("empty", BinaryName)])],
         [new(JsonName, Payload.Length, Hash(Payload), "deflate"), new(BinaryName, 0, Hash([]), "store")],
@@ -215,7 +215,7 @@ internal static class V2ReaderTests
         return output.ToArray();
     }
 
-    private static Task<VerifiedBackup> Read(byte[] archive, Budgets? budgets = null, CancellationToken token = default) =>
+    internal static Task<VerifiedBackup> Read(byte[] archive, Budgets? budgets = null, CancellationToken token = default) =>
         new V2Reader(new([])).VerifyAsync(new MemoryStream(archive, writable: false), "Synthetic", token, budgets: budgets);
 
     private static byte[] WithZip64Footer(byte[] classic, long offset)
@@ -267,7 +267,7 @@ internal static class V2ReaderTests
             throw new Exception("V2 assertion failed.");
     }
 
-    private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+    internal static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
     private static int DirectoryStart(byte[] bytes) => BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(bytes.Length - 6));
     private static int DirectoryLength(byte[] bytes) => BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(bytes.Length - 10));
     private static void Put16(byte[] bytes, int position, ushort value) => BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(position), value);
