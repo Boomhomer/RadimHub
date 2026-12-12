@@ -75,7 +75,9 @@ public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProv
             var (payload, warnings) = await adapter.CaptureForV2Async(token).ConfigureAwait(false);
             return new(adapter.Id, adapter.PayloadVersion, V2.V2Writer.Json(payload), [], warnings);
         }
-        catch (Exception error) when (error is not (OperationCanceledException or OutOfMemoryException or BackupReadException))
+        catch (Exception error) when (error is IOException and not BackupReadException or UnauthorizedAccessException
+            or InvalidDataException or System.Text.Json.JsonException or FormatException or OverflowException
+            or ArgumentException and not ArgumentNullException)
         {
             throw new BackupExportException(adapter.Id, error);
         }

@@ -47,6 +47,12 @@ public sealed partial class AutomaticBackups
         var state = LoadIndex(profile);
         if (state.Capture is not { } capture) return new(Guid.Empty, LocalOutcome.Skipped);
         var result = await BackupFiles.ReconcileV2Async(_directory, capture.Operation, engine.Registry, token).ConfigureAwait(false);
+        if (result.State == V2PublicationState.Unused && result.Receipt?.FileName == ManagedArtifact.NameOf(capture.Operation))
+        {
+            var progress = state.Plans.Single(p => p.Policy.Id == capture.Plan);
+            Save(state, Update(state, progress with { NeedsDecision = true }) with { Capture = null });
+            return new(capture.Plan, LocalOutcome.NeedsDecision);
+        }
         return result.State == V2PublicationState.Verified ? await RecordAsync(state, result).ConfigureAwait(false)
             : new(capture.Plan, LocalOutcome.Uncertain);
     }

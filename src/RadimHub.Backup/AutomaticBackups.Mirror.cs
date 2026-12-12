@@ -61,7 +61,7 @@ public sealed partial class AutomaticBackups
     }
 
     private static bool Operational(Exception ex) => ex is IOException or InvalidDataException or UnauthorizedAccessException
-        or OperationCanceledException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException;
+        or OperationCanceledException or ArgumentException and not ArgumentNullException or System.Text.Json.JsonException;
 
     [SupportedOSPlatform("windows")]
     internal async Task<Mirror> TransferManagedAsync(Guid profile, Guid id, string? path, CancellationToken token)
@@ -91,6 +91,7 @@ public sealed partial class AutomaticBackups
             CheckReceipt(item);
             using var source = await VerifiedLease(item, token).ConfigureAwait(false);
             if (path == null) throw new IOException("Destination unavailable.");
+            Require(BackupFiles.SupportedDestination(path, directory: true));
             using var external = new PrivateBackupDirectory(path);
             Require(DirectoryIdentity(external.Path) == mirror.Destination);
             Capacity(path, reconcile ? 16384 : checked(item.Size + 16384));

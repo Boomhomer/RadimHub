@@ -6,9 +6,9 @@ using RadimHub.Backup.V2;
 
 namespace RadimHub.Backup;
 
-internal enum V2PublicationState { NotRequested, NotPerformed, Verified, Conflict, Failed, Cancelled, Uncertain }
+internal enum V2PublicationState { NotRequested, NotPerformed, Verified, Conflict, Failed, Cancelled, Uncertain, Unused }
 internal enum V2PublicationPoint { Created, BeforeFlush, Flushed, BeforeVerify, Verified, BeforeIntent, Intent,
-    BeforeRename, Renamed, BeforeConfirmation, Confirmed }
+    BeforeRename, Renamed, BeforeConfirmation, Confirmed, Closing, Discarded, Closed }
 internal sealed record V2Receipt(int Version, Guid Operation, Guid BackupId, string FileName,
     LocalBackupIdentity Identity, long Length, string Sha256, bool Completed);
 internal sealed record V2PublicationResult(Guid Operation, V2PublicationState State, V2Receipt? Receipt = null,
@@ -34,16 +34,19 @@ internal static partial class BackupFiles
         bool renameAttempted = false;
         try
         {
-            token.ThrowIfCancellationRequested();
             using var lease = new PrivateBackupDirectory(directory);
+            preserveEvidence = true;
+            using var ownership = LocalBackupFile.OpenExclusiveLease(IntentPath(lease.Path, operation, "lock"));
             string staging = IntentPath(lease.Path, operation, "archive");
             if (Exists(IntentPath(lease.Path, operation, "intent")))
             {
                 preserveEvidence = true;
                 return await ReconcileCoreAsync(lease.Path, operation, registry, token, name).ConfigureAwait(false);
             }
-            if (Exists(IntentPath(lease.Path, operation, "complete")) || Exists(staging))
+            if (Exists(IntentPath(lease.Path, operation, "complete")) || Exists(staging) || HasDecision(lease.Path, operation))
                 return new(operation, V2PublicationState.Uncertain);
+            preserveEvidence = false;
+            token.ThrowIfCancellationRequested();
             long capacity = new DriveInfo(Path.GetPathRoot(staging)!).AvailableFreeSpace - 2 * Budgets.GiB;
             if (capacity <= 0)
                 return new(operation, V2PublicationState.Failed);
@@ -68,14 +71,17 @@ internal static partial class BackupFiles
                 prepared = new(1, operation, verified.BackupId, name, identity, file.Length, sha, false);
                 token.ThrowIfCancellationRequested();
                 fault?.Invoke(V2PublicationPoint.BeforeIntent);
+                token.ThrowIfCancellationRequested();
                 preserveEvidence = true;
                 Record(lease.Path, prepared);
+                RecordPhase(lease.Path, prepared, "ready");
                 fault?.Invoke(V2PublicationPoint.Intent);
 
                 fault?.Invoke(V2PublicationPoint.BeforeRename);
                 token.ThrowIfCancellationRequested();
                 if (LocalBackupFile.Identify(file.SafeFileHandle, staging) != identity)
                     throw new IOException("Staged archive identity changed.");
+                ConsumeReady(lease.Path, prepared);
                 renameAttempted = true;
                 LocalBackupFile.RenameNew(file.SafeFileHandle, target);
                 fault?.Invoke(V2PublicationPoint.Renamed);
@@ -91,21 +97,23 @@ internal static partial class BackupFiles
                 if (!preserveEvidence)
                 {
                     try { LocalBackupFile.DeleteOwned(file.SafeFileHandle, staging, identity); }
-                    catch (Exception error) when (IsFileError(error)) { }
+                    catch (Exception error) when (IsFileError(error)) { preserveEvidence = true; }
                 }
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            return new(operation, renameAttempted ? V2PublicationState.Uncertain : V2PublicationState.Cancelled, prepared);
+            return new(operation, preserveEvidence ? V2PublicationState.Uncertain : V2PublicationState.Cancelled,
+                preserveEvidence ? prepared : null);
         }
         catch (IOException error) when (renameAttempted && error.InnerException is Win32Exception { NativeErrorCode: 80 or 183 })
         {
             return new(operation, V2PublicationState.Conflict, prepared);
         }
-        catch (Exception error) when (IsFileError(error) || error is InvalidDataException)
+        catch (Exception error) when (IsFileError(error) || error is InvalidDataException or JsonException)
         {
-            return new(operation, preserveEvidence ? V2PublicationState.Uncertain : V2PublicationState.Failed, prepared);
+            return new(operation, preserveEvidence ? V2PublicationState.Uncertain : V2PublicationState.Failed,
+                preserveEvidence ? prepared : null);
         }
     }
 
@@ -118,11 +126,12 @@ internal static partial class BackupFiles
         {
             token.ThrowIfCancellationRequested();
             using var lease = new PrivateBackupDirectory(directory);
+            using var ownership = LocalBackupFile.OpenExclusiveLease(IntentPath(lease.Path, operation, "lock"));
             return await ReconcileCoreAsync(lease.Path, operation, registry, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            return new(operation, V2PublicationState.Cancelled);
+            return new(operation, V2PublicationState.Uncertain);
         }
         catch (Exception error) when (IsFileError(error) || error is InvalidDataException or JsonException)
         {
@@ -137,7 +146,8 @@ internal static partial class BackupFiles
     {
         try
         {
-            if (!local.Completed || !ValidReceipt(local, local.Operation, true))
+            if (externalOperation == Guid.Empty || externalOperation == local.Operation || !SupportedDestination(externalPath) ||
+                !local.Completed || !ValidReceipt(local, local.Operation, true))
                 return new(externalOperation, V2PublicationState.Failed);
             using var lease = new PrivateBackupDirectory(sourceDirectory);
             if (ReadReceipt(lease.Path, local.Operation, true) != local ||
@@ -179,6 +189,8 @@ internal static partial class BackupFiles
         if (expectedName is not null && !string.Equals(expectedName, prepared.FileName, StringComparison.Ordinal))
             return new(operation, V2PublicationState.Conflict);
         string path = Path.Combine(directory, prepared.FileName);
+        if (HasDecision(directory, operation))
+            return new(operation, IsClosed(directory, prepared) ? V2PublicationState.Unused : V2PublicationState.Uncertain, prepared);
         try
         {
             var completed = prepared with { Completed = true };
@@ -205,13 +217,17 @@ internal static partial class BackupFiles
     private static void Record(string directory, V2Receipt receipt)
     {
         string phase = receipt.Completed ? "complete" : "intent";
-        string destination = IntentPath(directory, receipt.Operation, phase);
+        WriteRecord(directory, receipt.Operation, phase, JsonSerializer.SerializeToUtf8Bytes(receipt, Manifest.Json));
+    }
+
+    private static void WriteRecord(string directory, Guid operation, string phase, byte[] bytes)
+    {
+        string destination = IntentPath(directory, operation, phase);
         string staging = IntentPath(directory, Guid.NewGuid(), "receipt");
         using var file = LocalBackupFile.CreateOwned(staging);
         LocalBackupIdentity id = LocalBackupFile.Identify(file.SafeFileHandle, staging);
         try
         {
-            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(receipt, Manifest.Json);
             if (bytes.Length > ReceiptByteLimit)
                 throw new IOException("V2 receipt exceeds its byte budget.");
             file.Write(bytes);

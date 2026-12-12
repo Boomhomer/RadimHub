@@ -89,7 +89,8 @@ internal sealed class V2Reader(BackupRegistry registry)
             if (status == BackupComponentStatus.Supported)
             {
                 try { adapter!.Validate(component.PayloadVersion, payload); }
-                catch (Exception error) when (error is JsonException or InvalidDataException)
+                catch (Exception error) when (error is JsonException or InvalidDataException or FormatException or OverflowException
+                    or ArgumentException and not ArgumentNullException)
                 {
                     throw new BackupReadException(BackupReadIssue.Domain, "A backup payload failed component validation.");
                 }

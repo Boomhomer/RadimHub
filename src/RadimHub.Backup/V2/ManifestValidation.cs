@@ -21,7 +21,7 @@ internal static class ManifestValidation
             Require(entry is not null && ZipPreflight.IsDataName(entry.Name) && unbound.Add(entry.Name),
                 "Missing or duplicate entry declaration.");
             if (!members.TryGetValue(entry!.Name, out var member))
-                throw new InvalidDataException("Missing declared data entry.");
+                throw new BackupReadException(BackupReadIssue.Structure, "Missing declared data entry.");
             Require(entry.Size >= 0 && entry.Size == member.Size && entry.Compression == member.Compression,
                 "Invalid size or compression declaration.");
             Require(entry.Size <= remaining, "Expanded byte budget.", BackupReadIssue.Limit);

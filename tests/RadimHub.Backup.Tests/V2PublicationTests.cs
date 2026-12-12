@@ -38,6 +38,40 @@ internal static class V2PublicationTests
         Ensure(published.SequenceEqual(mirrored));
         Ensure((await BackupFiles.ReconcileV2Async(local, operation, registry, Token)).State == V2PublicationState.Verified);
         Ensure((await engine.ExportV2InternalAsync(target, operation)).Local.Receipt == result.Local.Receipt);
+        Ensure(!BackupFiles.SupportedDestination(target, _ => DriveType.Network));
+        foreach (var error in new Exception[] { new ArgumentException(), new OverflowException(), new FormatException() })
+        {
+            var rejecting = new BackupEngine(new([BackupAdapter.Create("Fixture", 1,
+                _ => ValueTask.FromResult(new Fixture("test-backup")), _ => throw error)]));
+            try { await rejecting.ReadInternalAsync(target); throw new Exception("Validator accepted invalid payload."); }
+            catch (BackupReadException ex) when (ex.Issue == BackupReadIssue.Domain) { }
+        }
+        foreach (var invalid in new[] { @"\\unavailable.invalid\share\x.rhbackup", Path.Combine(mirror, "záloha.rhbackup"),
+                     Path.Combine(mirror, "missing", "x.rhbackup"), mirrorTarget })
+        {
+            var pair = await engine.ExportV2InternalAsync(target, operation, externalPath: invalid,
+                externalOperation: invalid == mirrorTarget ? Guid.Empty : Guid.NewGuid());
+            Ensure(pair.Local.State == V2PublicationState.Verified && pair.External.State == V2PublicationState.Failed);
+        }
+        Ensure((await BackupFiles.CloseUnusedAsync(local, operation, registry, Token)).State == V2PublicationState.Uncertain);
+        foreach (var phase in new[] { V2PublicationPoint.BeforeIntent, V2PublicationPoint.Intent, V2PublicationPoint.Renamed })
+        {
+            using var cancel = new CancellationTokenSource();
+            Guid id = Guid.NewGuid();
+            var pair = await engine.ExportV2InternalAsync(Path.Combine(local, $"{id:N}.rhbackup"), id,
+                token: cancel.Token, fault: current => { if (current == phase) cancel.Cancel(); });
+            Ensure(pair.Local.State == (phase == V2PublicationPoint.BeforeIntent ? V2PublicationState.Cancelled : V2PublicationState.Uncertain));
+            if (phase == V2PublicationPoint.Intent)
+            {
+                string staged = Path.Combine(local, $".radimhub-v2-{id:N}.archive");
+                File.Move(staged, staged + ".saved");
+                File.Copy(staged + ".saved", staged);
+                Ensure((await BackupFiles.CloseUnusedAsync(local, id, registry, Token)).State == V2PublicationState.Uncertain &&
+                    File.Exists(staged));
+            }
+            if (phase == V2PublicationPoint.Renamed)
+                Ensure((await BackupFiles.ReconcileV2Async(local, id, registry, Token)).State == V2PublicationState.Verified);
+        }
 
         var conflict = await engine.ExportV2InternalAsync(target, Guid.NewGuid(), externalPath: mirrorTarget);
         Ensure(conflict.Local.State == V2PublicationState.Conflict && conflict.External.State == V2PublicationState.NotPerformed
@@ -188,7 +222,9 @@ internal static class V2PublicationTests
         foreach (var point in new[] { V2PublicationPoint.BeforeIntent, V2PublicationPoint.Intent,
             V2PublicationPoint.Renamed, V2PublicationPoint.Confirmed })
             await RestartAsync(restartRoot, point);
-        Console.WriteLine("V2 publication: 11 managed failpoints, 4 process terminations, capacity/cancel, ACL, link, collision, receipts and mirror passed");
+        foreach (var point in new[] { V2PublicationPoint.Closing, V2PublicationPoint.Discarded, V2PublicationPoint.Closed })
+            await RestartAsync(restartRoot, point);
+        Console.WriteLine("V2 publication: 11 publication failpoints, 7 process terminations including explicit closure");
     }
 
     [SupportedOSPlatform("windows")]
@@ -209,6 +245,14 @@ internal static class V2PublicationTests
         Guid operation = Guid.NewGuid();
         string marker = Path.Combine(directory, $"{operation:N}.test-marker");
         File.WriteAllText(marker, operation.ToString("N"));
+        if (point >= V2PublicationPoint.Closing)
+        {
+            await RunChildAsync("close", point.ToString(), "CHECKPOINT", true);
+            await RunChildAsync("close", "-", "Unused", false);
+            await RunChildAsync("reconcile", "-", "Unused", false);
+            Ensure(!File.Exists(Path.Combine(directory, $"{operation:N}.rhbackup")));
+            return;
+        }
         await RunChildAsync("crash", point.ToString(), "CHECKPOINT", kill: true);
         string expected = point >= V2PublicationPoint.Renamed ? "Verified" : "Uncertain";
         await RunChildAsync("reconcile", "-", expected, kill: false);
@@ -263,6 +307,24 @@ internal static class V2PublicationTests
         if (mode == "reconcile")
         {
             Console.WriteLine((await BackupFiles.ReconcileV2Async(lease.Path, operation, registry, Token)).State);
+            return 0;
+        }
+        if (mode == "close")
+        {
+            if (point != "-")
+            {
+                var prepared = await new BackupEngine(registry).ExportV2InternalAsync(Path.Combine(lease.Path, $"{id}.rhbackup"),
+                    operation, fault: p => { if (p == V2PublicationPoint.Intent) throw new IOException("injected"); });
+                Ensure(prepared.Local.State == V2PublicationState.Uncertain);
+            }
+            var closed = await BackupFiles.CloseUnusedAsync(lease.Path, operation, registry, Token, p =>
+            {
+                if (p.ToString() != point) return;
+                Console.WriteLine("CHECKPOINT");
+                Console.Out.Flush();
+                Thread.Sleep(Timeout.Infinite);
+            });
+            Console.WriteLine(closed.State);
             return 0;
         }
         if (mode != "crash" || !Enum.TryParse<V2PublicationPoint>(point, out var selected))
