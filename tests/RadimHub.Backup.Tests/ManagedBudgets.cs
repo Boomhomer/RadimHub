@@ -24,6 +24,21 @@ internal static partial class ManagedTests
         RetentionProposal Plan(params ManagedArtifact[] items) =>
             ManagedRetention.Plan(empty with { Backups = items }, items.Select(b => b.Id).ToHashSet());
         var a = Make(0, Budgets.GiB) with { PublishedUtc = time.AddSeconds(-1) };
+        var original = a with { CapturedUtc = time.AddSeconds(-2) };
+        var legacy = Pack(empty with { Backups = [original] });
+        Require(!System.Text.Encoding.UTF8.GetString(legacy).Contains("qualification") && Pack(Unpack(legacy)).SequenceEqual(legacy));
+        string env = Hash([1]);
+        var proof = new RestoreProof(1, RestoreProof.Replace, Profile, empty.Root, 1, policy.Revision, Guid.NewGuid(),
+            time, RestoreProof.Bind(original), env, Hash([2]), false);
+        var recorded = empty with { Revision = 2, Backups = [original with { Qualification = proof }] };
+        Require(Unpack(Pack(recorded)).Backups.Single().Qualification == proof);
+        Require(proof.Applies(original, policy, env, time) && !proof.Applies(original, policy, Hash([3]), time) &&
+            !proof.Applies(original, policy with { Versions = [2] }, env, time) &&
+            !proof.Applies(original, policy, env, time.AddTicks(-1)) &&
+            !(proof with { Revoked = true }).Applies(original, policy, env, time));
+        foreach (var invalid in new[] { proof with { Version = 2 }, proof with { Profile = Guid.NewGuid() },
+            proof with { Binding = Hash([7]) }, proof with { Revision = 2 }, proof with { VerifiedUtc = default } })
+            Reject(() => Pack(recorded with { Backups = [original with { Qualification = invalid }] }));
         var b = Make(1, Budgets.GiB);
         var c = Make(2, Budgets.GiB + 1);
         Require(Plan().Before == 0 && Plan(a).After == a.Size && Plan(a, b).Status == RetentionStatus.Satisfied);

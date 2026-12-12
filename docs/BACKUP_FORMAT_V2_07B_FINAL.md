@@ -8,7 +8,7 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 |---|---|
 | FIN-1 kontrola integrační hranice | hotovo (tento checkpoint) |
 | FIN-2 externí NeedsDecision | interní API ověřeno |
-| FIN-3 trvalý důkaz obnovitelnosti | zbývá |
+$13a ověřeno, 3b/c zbývá |
 | FIN-4 sidecary a fyzická režie | zbývá |
 | FIN-5 Pathfinder | zbývá |
 | FIN-6 Prism | zbývá |
@@ -18,7 +18,7 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 
 - **Sestavení:** projekt jde sestavit. `RadimHub.Tests` v Release má 0 chyb a 0 varování.
 - **Artefakty:** `artifacts/spb-v2-07b-final/` je založený podle postupu 07A: nový prázdný adresář, chráněné ACL (aktuální uživatel a SYSTEM). Bez toho grant laboratoře správně odmítne rodiče. Na jiném počítači je nutné založit adresář stejným postupem a znovu sestavit, protože Git obsah `artifacts/` nepřenáší.
-- **Další krok** FIN-3a.
+- **Další krok** FIN-3b.
 
 ## Schválené zadání
 
@@ -165,3 +165,9 @@ Pouze simulace na privátním lokálním NTFS. DecideExternalAsync vyžaduje koo
 | Retry nebo KeepLocalOnly | nejasnost, cizí soubor nebo staging | NeedsDecision, ochrana trvá, KeepLocalOnly zapíše unproven |
 
 Nová volitelná Decision a Prior chybějí v původním kanonickém zápisu, LocalOnly je přidaná poslední hodnota. Starší čtenář odmítne neznámé položky a stav. Zkontrolováno v kódu, bez spuštění starého binárního souboru. Dočasný neúspěch kompilace f2 kvůli platformě testu opraven. f2s Release bez varování, --managed-decisions 1/1 zahrnuje sedm scénářů, zamčený zdroj, chybný cíl a revizi, opakování, konkurenční Busy, simulovanou chybu před a po Save s novým vlastníkem, retenci i ztracené potvrzení. Skutečný kill u těchto dvou bodů a porucha disku nejsou tímto doloženy. Síť a R13-F05 čekají na 08A.
+
+## FIN-3a · doklad obnovitelnosti
+
+Volitelná Qualification v ManagedArtifact, metoda isolated-replace-readback-v1. Původní index bez pole zůstává bajtově stejný. Starší čtenář odmítá nový dokument přes UnmappedMemberHandling.Disallow. Revize před zápisem, profil, kořen, verze politiky, operace, UTC, prostředí a výsledek jsou součástí jednoho digestu indexu. Binding váže ID, identitu, velikost, SHA, formát, plán, scope včetně režimu, payloady a verze, receipt, pořadí a časy. Pin a přenos zůstávají nezávislé. Digest není podpis. Změna politiky nebo prostředí, čas před ověřením či odvolání doklad zneplatní, bez automatické expirace. Neplatná struktura odmítne index. Tento checkpoint ještě nevydává doklady.
+
+f3ar --managed-proof 1/1 po opravě kolize jmen, Release bez varování. Starý kanonický zápis, poškozené vazby, revize, verze, UTC a odvolání.

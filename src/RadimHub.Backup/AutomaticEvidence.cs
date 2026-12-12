@@ -41,7 +41,8 @@ internal sealed record ManagedArtifact(Guid Id, int Format, long Size, string Sh
     PayloadProof[] Payloads, Warning[] Warnings, Mirror? External,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Sequence = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? CapturedUtc = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? HistoricalRevision = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? HistoricalRevision = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RestoreProof? Qualification = null)
 {
     internal bool Complete => Format == 2 && Warnings.Length == 0 && Payloads.All(p => p.Status == BackupComponentStatus.Supported);
     internal string Name => Format == 1 ? $"radimhub-auto-{Id:N}.json" : NameOf(Receipt!.Operation);
@@ -198,7 +199,7 @@ internal static class AutomaticEvidence
         foreach (var item in state.Backups)
         {
             if (item is null) throw Invalid();
-            Require(item.Format == 2 || (item.Sequence == null && item.CapturedUtc == null));
+            Require(item.Format == 2 || (item.Sequence == null && item.CapturedUtc == null && item.Qualification == null));
             if (item.HistoricalRevision is { } revision)
                 Require(revision > 0 && item.Sequence != null && item.CapturedUtc != null && item.External == null &&
                     state.Plans.Any(p => p.Policy.Id == item.Plan && p.Policy.Revision > revision));
@@ -227,6 +228,16 @@ internal static class AutomaticEvidence
                 Require(p != null && BackupAdapter.IsComponentId(p.Id) && components.Add(p.Id) && p.Version > 0 && Enum.IsDefined(p.Status));
             foreach (var w in item.Warnings)
                 Require(w != null && components.Contains(w.ComponentId) && w.Code.Length is > 0 and <= 128 && w.TargetId?.Length is not > 128);
+            if (item.Qualification is { } qualification)
+            {
+                Require(qualification.Version == 1 && qualification.Method == RestoreProof.Replace && qualification.Profile == state.Profile &&
+                    qualification.Root == state.Root && qualification.Revision > 0 && qualification.Revision < state.Revision &&
+                    qualification.PolicyRevision > 0 && qualification.Operation != Guid.Empty && operations.Add(qualification.Operation) &&
+                    item.Sequence != null && item.HistoricalRevision == null && item.CapturedUtc != null && item.Complete &&
+                    Utc(qualification.VerifiedUtc) && qualification.VerifiedUtc >= item.PublishedUtc &&
+                    BackupFiles.IsDigest(qualification.Environment) && BackupFiles.IsDigest(qualification.Result) &&
+                    qualification.Binding == RestoreProof.Bind(item));
+            }
             if (item.External is { } mirror)
             {
                 Require(mirror.Operation != Guid.Empty && operations.Add(mirror.Operation) && mirror.Destination.FileIndex != 0 &&
