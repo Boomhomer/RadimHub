@@ -100,6 +100,22 @@ internal sealed class ShellBackupScheduler : IDisposable
 
     internal BackupScheduleStore Store => _store;
 
+    // Explicit isolated caller only. Neither Start nor the V1 timer supplies a managed profile.
+    internal static async Task<IReadOnlyList<LocalRun>> CheckManagedAsync(AutomaticBackups backups,
+        Guid profile, TaskService tasks, Func<bool> canRun, Guid? runNow = null)
+    {
+        if (!canRun()) return [new(Guid.Empty, LocalOutcome.NeedsDecision)];
+        IReadOnlyList<LocalRun>? results = null;
+        var job = tasks.StartTracked(BackupComponentIds.Shell, TaskName, async (token, _) =>
+        {
+            results = await backups.RunManagedAsync(profile, runNow, token).ConfigureAwait(false);
+            bool success = results.All(r => r.Outcome is LocalOutcome.Skipped or LocalOutcome.Verified or LocalOutcome.Warning);
+            return new WorkResult(success ? WorkState.Completed : WorkState.Failed, string.Join(", ", results.Select(r => r.Outcome)));
+        });
+        await tasks.WaitForCompletionAsync(job).ConfigureAwait(false);
+        return results ?? [new(Guid.Empty, LocalOutcome.Uncertain)];
+    }
+
     /// <summary>
     /// The pending approval notice or the unreadable record notice, or null. Raised through <see cref="Changed"/> on the UI thread.
     /// </summary>

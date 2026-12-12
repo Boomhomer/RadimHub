@@ -73,6 +73,9 @@ public sealed partial class AutomaticBackups
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException)
         {
+            // Metadata itself may have no safe space. No reservation or capture has happened.
+            try { Capacity(_directory, 3L * MaximumBytes); }
+            catch (IOException) { return new(id, LocalOutcome.NeedsDecision); }
             Save(state, Update(state, progress with { NeedsDecision = true }));
             return new(id, LocalOutcome.NeedsDecision);
         }
@@ -129,11 +132,50 @@ public sealed partial class AutomaticBackups
         using var stable = await VerifiedLease(item, CancellationToken.None).ConfigureAwait(false);
         bool accept = item.Complete || (plan.AllowIncomplete &&
             item.Payloads.All(p => p.Status == BackupComponentStatus.Supported) && item.Warnings.Length != 0 &&
-            item.Warnings.All(w => w.ComponentId == BackupComponentIds.Kalendar && w.Code == "calendar.layout.unreadable"));
+            item.Warnings.All(w => w.ComponentId == BackupComponentIds.Kalendar && w.Code == "calendar.layout.unreadable" &&
+                w.TargetId == "kalendar.workspace"));
         var done = progress with { Verified = accept ? now : progress.Verified, Failures = 0, Retry = null, NeedsDecision = !accept };
         Checkpoint?.Invoke(ManagedPoint.Recording);
         Save(state, Update(state, done) with { Capture = null, Backups = [.. state.Backups, item] });
         Checkpoint?.Invoke(ManagedPoint.Recorded);
         return new(plan.Id, !accept ? LocalOutcome.NeedsDecision : item.Complete ? LocalOutcome.Verified : LocalOutcome.Warning, item);
+    }
+
+    [SupportedOSPlatform("windows")]
+    internal async Task<IReadOnlyList<LocalRun>> RunManagedAsync(Guid profile, Guid? runNow, CancellationToken token)
+    {
+        var runs = new List<LocalRun>();
+        var state = InspectManaged(profile);
+        if (state.Deleting != null) return [new(Guid.Empty, LocalOutcome.Uncertain)];
+        if (state.Capture != null)
+        {
+            var recovery = await RecoverCaptureAsync(profile, token).ConfigureAwait(false);
+            runs.Add(recovery);
+            if (recovery.Outcome == LocalOutcome.Uncertain) return runs;
+            state = InspectManaged(profile);
+        }
+        foreach (var progress in state.Plans.OrderBy(p => p.Policy.Mode != ManagedMode.Configuration).ThenBy(p => p.Policy.Id))
+        {
+            var policy = progress.Policy;
+            if (runs.Any(r => r.Plan == policy.Id) || (runNow != null && runNow != policy.Id) ||
+                !Due(progress, engine.Time.GetUtcNow(), runNow.HasValue)) continue;
+            try
+            {
+                var result = await CaptureManagedAsync(profile, policy.Id, policy.Revision, token, runNow.HasValue).ConfigureAwait(false);
+                runs.Add(result);
+                if (result.Outcome == LocalOutcome.Uncertain) break;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                runs.Add(new(policy.Id, LocalOutcome.Cancelled));
+                break;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+            {
+                runs.Add(new(policy.Id, LocalOutcome.Uncertain));
+                break;
+            }
+        }
+        return runs;
     }
 }

@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><Version>1.1.0</Version><UseWindowsForms>false</UseWindowsForms></PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="RadimHub.Tests" />
+    <InternalsVisibleTo Include="RadimHub.Shell" />
     <ProjectReference Include="../RadimHub.Core/RadimHub.Core.csproj" />
     <ProjectReference Include="../RadimHub.Profiles/RadimHub.Profiles.csproj" />
     <ProjectReference Include="../RadimHub.Restore/RadimHub.Restore.csproj" />

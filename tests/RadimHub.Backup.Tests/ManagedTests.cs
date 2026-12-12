@@ -16,6 +16,55 @@ internal static partial class ManagedTests
         throw new Exception("Unsafe acceptance");
     }
 
+    private sealed class Clock : TimeProvider
+    {
+        internal DateTimeOffset Now = new(2026, 10, 25, 0, 30, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    internal static async Task Schedule(string root)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        await ScheduleWindows(root);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static async Task ScheduleWindows(string root)
+    {
+        var clock = new Clock();
+        int count = 0;
+        var broken = BackupAdapter.Create<object>("Fixture", 1, _ =>
+        {
+            count++;
+            throw new IOException("transient");
+        });
+        var owner = new AutomaticBackups(new BackupEngine(new([broken]), clock), Private(root));
+        owner.MigrateManaged(Profile, true);
+        owner.ConfigureManaged(Profile, 1, Policy);
+        foreach (int delay in new[] { 15, 30, 60, 0 })
+        {
+            Require((await owner.RunManagedAsync(Profile, null, default)).Single().Outcome == LocalOutcome.Failed);
+            var progress = owner.InspectManaged(Profile).Plans.Single();
+            Require(progress.Verified == null && (delay == 0 ? progress.NeedsDecision : progress.Retry == clock.Now.AddMinutes(delay)));
+            Require((await owner.RunManagedAsync(Profile, PlanId, default)).Count == 0);
+            clock.Now = clock.Now.AddMinutes(delay);
+        }
+        Require(count == 4);
+        string path = Private(root);
+        owner = Owner(path, clock);
+        owner.MigrateManaged(Profile, true);
+        owner.ConfigureManaged(Profile, 1, Policy);
+        Require((await owner.RunManagedAsync(Profile, null, new CancellationToken(true))).Single().Outcome == LocalOutcome.Cancelled);
+        owner.Checkpoint = point =>
+        {
+            if (point == ManagedPoint.Reserved)
+                for (int i = 0; i < 12; i++)
+                    Reject(() => Owner(path).CaptureManagedAsync(Profile, PlanId, 1).GetAwaiter().GetResult());
+        };
+        Require((await owner.RunManagedAsync(Profile, null, default)).Single().Outcome == LocalOutcome.Verified);
+        Require(owner.InspectManaged(Profile).Backups.Length == 1);
+    }
+
     [SupportedOSPlatform("windows")]
     private static string Private(string root)
     {

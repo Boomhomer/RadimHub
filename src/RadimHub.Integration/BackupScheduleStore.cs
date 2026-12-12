@@ -37,6 +37,25 @@ public sealed class ScheduleSnapshot
 /// <summary>Local policy only. Portable callers receive preferences without the local confirmation.</summary>
 public sealed class BackupScheduleStore(HubPaths paths, Func<IDisposable>? enterWriter = null)
 {
+    // Managed policy lives in the same revision as its progress. Never rewrite the V1 preferences here.
+    internal static ManagedPlan ManagedPolicy(BackupRegistry registry, Guid id, long revision, ManagedMode mode,
+        string[] wholeAdapters, bool dependenciesConfirmed, bool enabled = false, bool allowIncomplete = false,
+        (int Hours, int Count, long Bytes)? custom = null, LocalBackupIdentity? destination = null)
+    {
+        AutomaticEvidence.Require(dependenciesConfirmed && (mode == ManagedMode.Custom) == custom.HasValue);
+        var adapters = registry.Select(wholeAdapters).OrderBy(a => a.Id, StringComparer.Ordinal).ToArray();
+        var (hours, count, bytes) = mode switch
+        {
+            ManagedMode.Configuration => (24, 10, 1L << 30),
+            ManagedMode.Complete => (336, 3, 30L << 30),
+            _ => custom!.Value
+        };
+        var plan = new ManagedPlan(id, revision, mode, adapters.Select(a => a.Id).ToArray(), enabled,
+            hours, count, bytes, allowIncomplete, destination, adapters.Select(a => a.PayloadVersion).ToArray());
+        AutomaticEvidence.ValidatePlan(plan);
+        return plan;
+    }
+
     public const string FileName = "backup-schedule.json";
     private const int MaxBytes = 16 * 1024;
     private static readonly JsonSerializerOptions Json = new()

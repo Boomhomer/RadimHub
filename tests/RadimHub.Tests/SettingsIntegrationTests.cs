@@ -23,6 +23,7 @@ internal static class SettingsIntegrationTests
         RunAsync("SPB-07A: actual restore result and terminal task accounting", Presentation);
         RunAsync("SPB-07E.4: a restore that was not applied releases editors after admission and writers resume", ReleaseOrder);
         run("SPB-07A: schedule persistence, validation and local consent", Schedule);
+        RunAsync("SPB-V2-06 managed scheduler and restore gate", ManagedSchedule);
         run("SPB-07A: protected recovery points, staging and foreign evidence", Artifacts);
         run("SPB-07A: incomplete registration cannot enable production restore", Incomplete);
         run("SPB-07D.3.1: optional component planner reaches the recovery lifecycle", ComponentPlanning);
@@ -271,6 +272,61 @@ internal static class SettingsIntegrationTests
         await ThrowsAsync<OperationCanceledException>(() => work.Run<RestoreResult>("cancel",
             _ => throw new OperationCanceledException(), RestorePresentation.Outcome, canceled: RestorePresentation.Canceled));
         Check(service.Snapshot.Last().State == WorkState.Canceled && service.GetDetail(service.Snapshot.Last().Id) == RestorePresentation.Canceled.Detail);
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now = new(2026, 3, 29, 0, 30, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private static async Task ManagedSchedule()
+    {
+        using var fixture = new Fixture();
+        fixture.Start();
+        var clock = new Clock();
+        var registry = fixture.Registry.Backups;
+        using var user = System.Security.Principal.WindowsIdentity.GetCurrent();
+        var acl = new System.Security.AccessControl.DirectorySecurity();
+        acl.SetOwner(user.User!);
+        acl.SetAccessRuleProtection(true, false);
+        acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(user.User!,
+            System.Security.AccessControl.FileSystemRights.FullControl,
+            System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit,
+            System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+        string path = Path.Combine(fixture.Paths.Root, "managed");
+        new DirectoryInfo(path).Create(acl);
+        var owner = new AutomaticBackups(new BackupEngine(registry, clock, fixture.Gate.EnterWriter), path);
+        Guid profile = Guid.NewGuid(), configuration = Guid.NewGuid(), complete = Guid.NewGuid();
+        var state = owner.MigrateManaged(profile, true);
+        Task<IReadOnlyList<LocalRun>> Run(Guid? now = null) =>
+            RadimHub.Shell.ShellBackupScheduler.CheckManagedAsync(owner, profile, fixture.Tasks, () => true, now);
+        var plan = BackupScheduleStore.ManagedPolicy(registry, configuration, 1, ManagedMode.Configuration, ["Fake"], true);
+        state = owner.ConfigureManaged(profile, state.Revision, plan);
+        Check((await Run()).Count == 0);
+        Throws<InvalidDataException>(() => BackupScheduleStore.ManagedPolicy(registry, configuration, 1,
+            ManagedMode.Configuration, ["Fake"], false));
+        state = owner.ConfigureManaged(profile, state.Revision, BackupScheduleStore.ManagedPolicy(registry, complete, 1,
+            ManagedMode.Complete, ["Fake"], true, true));
+        owner.ConfigureManaged(profile, state.Revision, plan with { Enabled = true, Revision = 2 });
+        var first = await Run();
+        Check(first.Select(r => r.Plan).SequenceEqual([configuration, complete]) && first.All(r => r.Outcome == LocalOutcome.Verified));
+        clock.Now = clock.Now.AddHours(23);
+        Check((await Run()).Count == 0);
+        clock.Now = clock.Now.AddHours(1);
+        Check((await Run()).Single().Plan == configuration);
+        clock.Now = clock.Now.AddDays(-2);
+        Check((await Run()).Count == 0);
+        clock.Now = clock.Now.AddDays(300);
+        Check((await Run()).Count == 2 && (await Run()).Count == 0);
+        Check((await Run(complete)).Single().Outcome == LocalOutcome.Verified);
+        owner.Available = _ => 2L << 30;
+        Check((await Run(configuration)).Single().Outcome == LocalOutcome.NeedsDecision);
+        owner.Available = _ => (2L << 30) + (32L << 20);
+        Check((await Run(configuration)).Single().Outcome == LocalOutcome.NeedsDecision);
+        Check(owner.InspectManaged(profile).Plans.Single(p => p.Policy.Id == configuration).NeedsDecision);
+        Check(owner.InspectManaged(profile).Backups.Length == 6);
+        Check(!File.Exists(Path.Combine(fixture.Paths.ShellDirectory, "backup-schedule.json")));
     }
 
     private static void Schedule()

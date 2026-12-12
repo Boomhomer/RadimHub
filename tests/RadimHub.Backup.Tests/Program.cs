@@ -40,6 +40,7 @@ internal static class Program
         [
             ("Registry supports future components and rejects invalid or duplicate IDs", Registry),
             ("Managed evidence and migration restart", ManagedTests.Run),
+            ("Managed scheduler retries and exclusion", ManagedTests.Schedule),
             ("Default and selective export read exactly the selected components", Selection),
             ("Round-trip preserves all five portable payloads", RoundTrip),
             ("SHA-256 covers exact UTF-8 bytes of the body", Integrity),
