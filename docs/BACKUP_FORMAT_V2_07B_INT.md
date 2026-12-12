@@ -9,15 +9,15 @@ Pracovní větev `feature/backup-v2`. Etapa propojuje kód z 07A, 07B-RO a 07B-F
 | INT-1 inventura a guard | hotovo (f87cc07) |
 | INT-2 UI v Shellu | hotovo (85ce1fc) |
 | INT-3 diagnostika nad skutečnou evidencí | hotovo (952a40f) |
-| INT-4 životní cyklus | hotovo |
-| INT-5 managed tok | zbývá |
+| INT-4 životní cyklus | hotovo (b505811) |
+| INT-5 managed tok | hotovo (řízené testy a návrhy; připojení k UI a scheduleru NO-GO) |
 | INT-6 Pathfinder a Prism | zbývá |
 | INT-7 kandidát Release a důkazy | zbývá |
 | INT-8 uzavření | zbývá |
 
 - **Sestavení:** projekt jde sestavit. Shell i `RadimHub.Tests` v Release mají 0 chyb a 0 varování.
 - **Na jiném počítači:** je potřeba nové sestavení do `artifacts/spb-v2-07b-int/build`, protože obsah `artifacts/` se nepřenáší.
-- **Doporučený další krok:** INT-5, tedy integrační testy managed toku přes stávající engine a návrhy NeedsDecision, trvalého pokrytí a sidecarů.
+- **Doporučený další krok:** INT-6, tedy doménový kontrakt Pathfinderu v modulu Rozcestník a návrh transakční kolekce Prismu.
 - **Neověřeno:** formální vizuální matice s manifestem snímků patří do INT-7. Fyzické DPI nad 100 % nebylo měřeno; matice používá syntetické měřítko při dpi=96.
 
 ## Schválené zadání
@@ -382,3 +382,66 @@ Nový scénář `lifecycle` má PASS.
 **Regrese:** `boundary`, `manual`, `preview`, `apply`, `read`, `recovery`, `space`, `pathfinder`, `ui-plain`, `diagnostics` i `visual` mají PASS.
 
 **Změna chování proti INT-1:** nečistý start dřív vyvolal výjimku, nyní otevře kompozici jen pro diagnostiku. Odpovídá to zadání INT-4. Nový root kompozice nečistý start mít nemůže.
+
+## INT-5 · managed tok
+
+**Připojení:**
+- Managed tok běží jen v řízeném testu přes stávající `AutomaticBackups`.
+- Pracuje nad enginem a writerem interní kompozice v jejím profilu `managed`.
+- Okno, kompozice ani žádný scheduler managed tok nevolají.
+
+**Statický audit (`boundary`):** nově hlídá i opačnou stranu hranice. Uvnitř `RadimHub.Shell.BackupV2` nesmí být volání zapisujícího managed vstupu:
+- `MigrateManaged`, `ConfigureManaged`, `CaptureManagedAsync`, `DecideManagedAsync`, `RetainManagedAsync`;
+- `PinManaged`, `RunManagedAsync`, `CheckManagedAsync`, `RecoverCaptureAsync`, `TransferManagedAsync`, `Qualify`.
+- Čtení (`InspectManaged` a `DescribeManaged`) je povolené.
+- Negativní kontrola: stejné pravidlo nad třídou testů najde `CaptureManagedAsync`.
+
+### INT-5 · ověření (autorské)
+
+Nový scénář `managed` má PASS:
+1. Bez inicializace diagnostika evidenci nenajde.
+2. Následuje `MigrateManaged(initialize)` a plán Shell + Calendar s Count=1 a 1 GiB.
+3. **Pořízení:** první je Verified s pořadím 1 a s časem manifestu i evidence.
+4. **Plný Count:** druhé pořízení vrátí `NeedsDecision` s `count-limit` a nevznikne žádný soubor.
+5. **Pin:** po pinu první položky je další pořízení Verified s pořadím 2.
+6. **Retence s pinem:** je `Satisfied` bez odstranění.
+7. **Retence bez důkazu:** po odepnutí převyšuje starší položka Count. Retence bez důkazu obnovitelnosti (pokrytí `false`) vrátí `Blocked`, nic neodstraní a obě položky zůstanou.
+8. **Diagnostika nad skutečnou evidencí:** bez textu „Ukázka“, s pořadím 1 a 2, se skutečnými časy manifestu a se samostatným údajem o připnutých.
+9. **Zrušené pořízení:** s volným místem v Count nezanechá položku, rezervaci ani aktivní pořízení.
+
+**Co se nespouští:** odstranění s úplným pokrytím je GC a do INT-5 nepatří, proto se nespouští.
+
+### INT-5 · návrhy (bez implementace, bez nového perzistentního protokolu)
+
+**(a) Externí NeedsDecision.**
+- **Dnešní stav:** stav `MirrorState.NeedsDecision` vznikne po opakovaném selhání přenosu a `CheckManagedAsync` ho hlásí v `BlockedTransfers`. Rozhodovací vstup existuje jen pro místní nejasné operace (`DecideManagedAsync`).
+- **Návrh vstupu:** `DecideTransferAsync(profile, revision, backupId, ExternalDecision)` s volbami:
+  - `Retry`: znovu otevře přenos se stejným cílem a novou rezervací pokusu;
+  - `KeepLocalOnly`: uzavře požadavek kopie a zachová místní zálohu;
+  - `Acknowledge`: ponechá stav a jen potlačí opakované hlášení.
+- **Provedení:** pod zámkem indexu, s kontrolou revize a identity cíle. Žádné mazání vzdálené kopie.
+- **Retence:** položka v `NeedsDecision` zůstává chráněná, dokud rozhodnutí neproběhne.
+- **UI:** zobrazí rozhodnutí až po vlastním review.
+- **Testy:** souběh s `CheckManagedAsync`, změna revize, opakování, restart uprostřed zápisu rozhodnutí.
+
+**(b) Trvalé pokrytí (důkaz obnovitelnosti).**
+- **Dnešní stav:** `IManagedCoverage` dodává volající jen v paměti.
+- **Doklad pokrytí:** návrh je ukládat k položce indexu doklad `{ BackupId, Sha256, Identity, VerifiedUtc, Method, EngineVersion }`.
+- **Kdy doklad vzniká:** výhradně po úplném ověření `ReadStableAsync` (struktura, hashe a validace všech payloadů) nebo po zkušební obnově do izolovaného stage.
+- **Kdy doklad propadá:** změnou identity, délky či hashe, novou verzí payloadu, kterou engine neumí, nebo uplynutím stáří.
+- **Retence:** použije adaptér `PersistedCoverage : IManagedCoverage`, který doklad znovu ověří (identita a délka) před každým odstraněním.
+- **Brána:** nejdřív review formátu, protože vyžaduje rozšíření `ManagedIndex`. V INT se proto neimplementuje.
+
+**(c) Sidecary.**
+- **Dnešní stav:** `DescribeManaged` počítá `.radimhub-v2-*` (publikační a pracovní soubory) a `.managed-*.removed` (karanténa odstranění) mimo rozpočet a jen je hlásí.
+- **Klasifikace podle vazby:**
+  1. publikace známé operace (index nebo otevřená rezervace) → chráněná;
+  2. pracovní bez vazby → kandidát;
+  3. karanténa odstranění s potvrzeným `RemovalCommitted` → kandidát.
+- **Kandidát smí zaniknout jen pokud:**
+  - je starší než prahová doba;
+  - na jeho identitu neukazuje žurnál obnovy ani index;
+  - uživatel výslovně rozhodne.
+- **Bez důkazu:** soubor zůstane.
+- **Režie:** zobrazovat zvlášť (už v INT-3) a započítat do fyzické rezervy, ne do logického stropu.
+- **Brána:** bez GC v INT. Implementace patří do samostatné etapy po (a) a (b).

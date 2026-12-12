@@ -15,6 +15,7 @@ internal static partial class BackupLab
             if (scenario is "pathfinder" or "pathfinder-child") PathfinderTests(scenario == "pathfinder-child").GetAwaiter().GetResult();
             else if (scenario is "lifecycle" or "lifecycle-child") LifecycleTests(scenario == "lifecycle-child").GetAwaiter().GetResult();
             else if (scenario == "space") SpaceTests();
+            else if (scenario == "managed") ManagedFlowTests().GetAwaiter().GetResult();
             else if (scenario == "recovery") RecoveryTests().GetAwaiter().GetResult();
             else if (scenario == "read") ReadTests();
             else if (scenario == "boundary") Boundary();
@@ -75,6 +76,13 @@ internal static partial class BackupLab
         var control = BoundaryAudit.Scan(typeof(BackupLab).Assembly.Location).Findings;
         Require(control.Any(f => f.Method.EndsWith("Lab::Create", StringComparison.Ordinal) && f.Target.EndsWith("V2Context::Create", StringComparison.Ordinal)), "audit control");
         Console.WriteLine($"AUDIT CONTROL findings-in-test-entry={control.Length}");
+        var managed = BoundaryAudit.ScanInternal(shell);
+        foreach (var finding in managed) Console.WriteLine("MANAGED " + finding.Method + " -> " + finding.Target);
+        Require(managed.Length == 0, "managed call from the internal composition");
+        // Negative control: the test assembly's own managed flow (INT-5) is found by the same rule.
+        Require(BoundaryAudit.ScanInternal(typeof(BackupLab).Assembly.Location, ".BackupLab")
+            .Any(f => f.Target.EndsWith("AutomaticBackups::CaptureManagedAsync", StringComparison.Ordinal)), "managed control");
+        Console.WriteLine("AUDIT MANAGED PASS internal writing calls=0");
         Guard();
         using var lab = Lab.Create();
         Require(lab.Engine.Registry.DefaultSelection.SequenceEqual(HubComponents.Required), "Registr");

@@ -22,6 +22,38 @@ internal static class BoundaryAudit
 
     internal sealed record Finding(string Method, string Target);
 
+    // INT-5: the managed flow stays test-only until its gates (external NeedsDecision, persistent coverage, sidecar policy)
+    // are met. Not even the internal composition or its pages may call a writing managed entry; reading is allowed.
+    private static readonly string[] Managed =
+    [
+        "MigrateManaged", "ConfigureManaged", "CaptureManagedAsync", "DecideManagedAsync", "RetainManagedAsync", "PinManaged",
+        "RunManagedAsync", "CheckManagedAsync", "RecoverCaptureAsync", "TransferManagedAsync", "Qualify"
+    ];
+
+    /// <summary>Writing managed calls made from inside the internal namespace; must be empty.</summary>
+    internal static Finding[] ScanInternal(string assembly, string scope = Internal + ".")
+    {
+        using var stream = File.OpenRead(assembly);
+        using var pe = new PEReader(stream);
+        var md = pe.GetMetadataReader();
+        var names = new Names(md);
+        var findings = new List<Finding>();
+        foreach (var typeHandle in md.TypeDefinitions)
+        {
+            string owner = names.Outer(typeHandle);
+            if (!owner.StartsWith(scope, StringComparison.Ordinal)) continue;
+            foreach (var methodHandle in md.GetTypeDefinition(typeHandle).GetMethods())
+            {
+                var method = md.GetMethodDefinition(methodHandle);
+                if (method.RelativeVirtualAddress == 0) continue;
+                foreach (var token in Tokens(pe.GetMethodBody(method.RelativeVirtualAddress).GetILBytes()!))
+                    if (names.Called(token) is { } called && Managed.Contains(called.Name))
+                        findings.Add(new(owner + "::" + md.GetString(method.Name), called.Owner + "::" + called.Name));
+            }
+        }
+        return [.. findings];
+    }
+
     // Present since 06/R13 and documented as without a production caller. Tolerated only while nothing in the Shell calls it.
     private static readonly string[] Dormant = ["RadimHub.Shell.ShellBackupScheduler::CheckManagedAsync"];
 
@@ -121,6 +153,22 @@ internal static class BoundaryAudit
                 return Callee(MetadataTokens.GetToken(md.GetMethodSpecification((MethodSpecificationHandle)handle).Method));
             return handle.Kind == HandleKind.MethodDefinition
                 ? Of(handle) + "::" + md.GetString(md.GetMethodDefinition((MethodDefinitionHandle)handle).Name) : null;
+        }
+
+        internal (string Owner, string Name)? Called(int token)
+        {
+            var handle = MetadataTokens.EntityHandle(token);
+            switch (handle.Kind)
+            {
+                case HandleKind.MethodSpecification:
+                    return Called(MetadataTokens.GetToken(md.GetMethodSpecification((MethodSpecificationHandle)handle).Method));
+                case HandleKind.MemberReference:
+                    var member = md.GetMemberReference((MemberReferenceHandle)handle);
+                    return (Of(member.Parent), md.GetString(member.Name));
+                case HandleKind.MethodDefinition:
+                    return (Of(handle), md.GetString(md.GetMethodDefinition((MethodDefinitionHandle)handle).Name));
+                default: return null;
+            }
         }
 
         internal string? Forbidden(int token)
