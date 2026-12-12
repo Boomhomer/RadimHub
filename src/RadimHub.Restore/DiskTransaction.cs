@@ -51,13 +51,13 @@ internal static class DiskTransaction
     private static RestoreRevision Fingerprint(LocalBackupIdentity identity, long bytes, string digest) =>
         new(true, Integrity.Hash(JsonSerializer.SerializeToUtf8Bytes(new { identity, bytes, digest })));
 
-    internal static LocalBackupIdentity Copy(DiskRestoreCandidate file, string path, CancellationToken token)
+    internal static LocalBackupIdentity Copy(DiskRestoreCandidate file, string path, CancellationToken token, ClaimStaging owned)
     {
         using var input = BackupContentReader.OpenStableFile(file.OwnedPath);
         var seal = file.Seal;
         if (LocalBackupFile.Identify(input.SafeFileHandle, file.OwnedPath) != seal.Identity || input.Length != seal.Length)
             throw new RestorePlanChangedException();
-        using var output = LocalBackupFile.CreateOwned(path);
+        using var output = owned.Create(path);
         if (Hash(input, token, output) != seal.Sha256 || output.Length != seal.Length)
             throw new RestorePlanChangedException();
         output.Flush(true);
@@ -67,7 +67,7 @@ internal static class DiskTransaction
     }
 
     internal static JournalStep Prepare(IDiskTransactionTarget target, DiskPreviewStep step, string root, int index,
-        V2RestorePreview preview, CancellationToken token)
+        V2RestorePreview preview, CancellationToken token, ClaimStaging owned)
     {
         target.ValidateSelection(step, preview.LegacyProjection.Mode);
         var seals = step.Candidates.Select(c => c.Seal).ToArray();
@@ -79,14 +79,14 @@ internal static class DiskTransaction
         if (step.Parent != parent) throw new RestorePlanChangedException();
         if (target is ICollectionTransactionTarget collection)
         {
-            var snapshot = CollectionSnapshot.Materialize(collection, step, preview.LegacyProjection.Mode, path, token);
+            var snapshot = CollectionSnapshot.Materialize(collection, step, preview.LegacyProjection.Mode, path, token, owned);
             return new(target.TargetId, target.StorageIdentity, step.Original, snapshot.Revision, null)
             {
                 Swap = new(parent, true, snapshot.Bytes, Integrity.Hash(JsonSerializer.SerializeToUtf8Bytes(seals)), SwapPhase.Ready)
             };
         }
         if (seals.Length != 1) throw new InvalidDataException("Expected one file.");
-        var created = Copy(step.Candidates.Single(), path, token);
+        var created = Copy(step.Candidates.Single(), path, token, owned);
         var expected = Fingerprint(created, seals[0].Length, seals[0].Sha256);
         return new(target.TargetId, target.StorageIdentity, step.Original, expected, null)
         {

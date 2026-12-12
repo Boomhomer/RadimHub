@@ -262,19 +262,24 @@ public sealed class RestoreGate
             Exists(directory.FullName);
     }
 
-    internal static void EnsurePrivateRoot(string path, bool create = true)
+    internal static void EnsurePrivateRoot(string path, bool create = true, bool exclusive = false)
     {
         using var user = WindowsIdentity.GetCurrent();
         SecurityIdentifier owner = user.User ?? throw new IOException("Chybí identita vlastníka obnovy.");
         var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
         var directory = new DirectoryInfo(path);
         const InheritanceFlags inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
-        if (!Exists(path))
+        if (exclusive || !Exists(path))
         {
             if (!create) throw new DirectoryNotFoundException("Chybí úložiště obnovy.");
             var security = new DirectorySecurity();
             SetPrivateSecurity(security, owner, system, inherit);
-            directory.Create(security);
+            if (exclusive)
+            {
+                ClaimStaging.CreateNewDirectory(path);
+                directory.SetAccessControl(security);
+            }
+            else directory.Create(security);
         }
 
         var current = directory.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);

@@ -124,7 +124,22 @@ internal static partial class TransactionTests
             }
             catch (IOException e) when (e.Message == "injected" && !Directory.Exists(s.Gate.Pending)) { }
             Require(injected && s.Target.ReadRevision() == original && DiskTransaction.Revision(s.Sentinel) == sentinel);
+            if (point is RestorePoint.AfterProtection or RestorePoint.BeforeClaimFlush or RestorePoint.ClaimFlushed)
+                Require(engine.PreclaimCleanupComplete == true && !Directory.EnumerateDirectories(s.Gate.Root, "staging-*").Any());
             Expect(s.Coordinator.Recover(), RestoreOutcome.Clean);
+        }
+        await using (var aborted = await s.Preview())
+        {
+            string staging = Path.Combine(s.Gate.Root, $"staging-{aborted.Operation:N}");
+            var engine = s.Coordinator;
+            engine.Checkpoint = (p, _) =>
+            {
+                if (p != RestorePoint.ClaimFlushed) return;
+                File.WriteAllText(Path.Combine(staging, "foreign"), "sentinel");
+                throw new IOException("injected");
+            };
+            Reject(() => engine.ApplyV2(aborted, aborted.ConfirmationHash));
+            Require(engine.PreclaimCleanupComplete == false && File.ReadAllText(Path.Combine(staging, "foreign")) == "sentinel");
         }
         foreach (string mutation in new[] { "token", "confirmation", "capacity", "source", "identity", "candidate", "lock", "dispose",
             "late-capacity", "one-short", "unknown", "negative", "volume", "stale", "writer", "same-source" })
@@ -178,10 +193,27 @@ internal static partial class TransactionTests
         coordinator.Checkpoint = (p, i) => { if (p == RestorePoint.AfterClaim) _ = success.DisposeAsync(); };
         var committed = coordinator.ApplyV2(success, success.ConfirmationHash);
         Expect(committed.Transaction, RestoreOutcome.Committed);
+        File.SetLastWriteTimeUtc(s.Target.LivePath, DateTime.UtcNow);
+        CheckInventory(s.Gate);
+        string archive = Path.Combine(s.Gate.Root, $"completed-{success.Operation:N}");
+        string evidence = DiskTransaction.Old(archive, 0);
+        using (File.Open(evidence, FileMode.Open, FileAccess.Read, FileShare.None))
+            Require(RecoveryArtifacts.Inspect(s.Gate).Single(a => a.Name == Path.GetFileName(archive)).Kind == RecoveryArtifactKind.Unclassified);
+        File.Move(evidence, evidence + ".old");
+        File.Copy(evidence + ".old", evidence);
+        File.Move(evidence + ".old", Path.Combine(root, "original.saved"));
+        Require(RecoveryArtifacts.Inspect(s.Gate).Single(a => a.Name == Path.GetFileName(archive)).Kind == RecoveryArtifactKind.Unclassified);
         Require(committed.Incomplete && committed.Warnings.Count == 1 && s.Target.ReadRevision() != original);
         Require(File.ReadAllBytes(s.Target.LivePath).SequenceEqual(File.ReadAllBytes(Path.Combine(s.Root, "resources", "document.bin"))));
         Reject(() => coordinator.ApplyV2(success, success.ConfirmationHash));
         Require(DiskTransaction.Revision(s.Sentinel) == sentinel);
+    }
+
+    private static void CheckInventory(RestoreGate gate)
+    {
+        var archives = RecoveryArtifacts.Inspect(gate).Where(a => a.Name.StartsWith("completed-", StringComparison.Ordinal)).ToArray();
+        Require(archives.Length > 0 && archives.All(a => a.Kind == RecoveryArtifactKind.VerifiedV2Archive &&
+            RecoveryArtifacts.Cleanup(a.Kind) == RecoveryCleanup.Never));
     }
 
     private sealed class Notes(string id, string path) : DocumentRestoreTarget("Notes", id, path)
@@ -226,6 +258,7 @@ internal static partial class TransactionTests
         await using var merge = await planner.PreviewV2Async(s.Archive, s.Stage, s.Gate.Root, ["Notes"], RestoreMode.Merge);
         Expect(new RestoreCoordinator(s.Gate, planner).ApplyV2(merge, merge.ConfirmationHash).Transaction, RestoreOutcome.Committed);
         Require(notes.All(n => File.ReadAllText(n.FilePath) == "newnew"));
+        CheckInventory(s.Gate);
     }
 
     internal static async Task EvidenceGuards(string root)
@@ -411,6 +444,7 @@ internal static partial class TransactionTests
         }
         await using var success = await s.Preview();
         Expect(s.Coordinator.ApplyV2(success, success.ConfirmationHash).Transaction, RestoreOutcome.Committed);
+        CheckInventory(s.Gate);
         Require(Directory.GetFiles(live).Length == 3 && !File.Exists(local));
     }
 

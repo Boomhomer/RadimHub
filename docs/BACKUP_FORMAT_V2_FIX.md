@@ -43,3 +43,5 @@ ID R jsou SPB-R. Pokud není uvedeno jinak, zdroj je v src/RadimHub.Restore. Pí
 ## Stav předání
 
 A od 63dec87. Backup.Tests --managed 4/4 včetně odmítnutí V1 pin i běhu nad V2 a částečného pokrytí. Release v artifacts/spb-v2-fix, pracovní adresář work, lokální A.log. Zbývá B–G, další inventář a staging.
+
+B po c811ab9. [RecoveryArtifacts](../src/RadimHub.Restore/RecoveryArtifacts.cs) pod výhradním gate využívá RestoreJournal.Read, společné VerifyDirectory, VerifiedRecoveryCopy, DiskTransaction.Revision a CollectionSnapshot.Read. Pro Committed ověřuje protected, pro RolledBack candidate a přesnou množinu členů. VerifiedV2Archive označuje jen dochované důkazy bez potvrzení dnešního živého stavu či doménové obnovitelnosti, Cleanup Never. Aktivní marker/pending potlačí klasifikaci archivů. Staging je pouze k prohlídce. [ClaimStaging](../src/RadimHub.Restore/ClaimStaging.cs) eviduje vlastní identity jen do prvního pokusu o rename. Při chybě před ním hlásí PreclaimCleanupComplete, neznámé členy nebo nedoložené rozpracované kopie ponechá. Po pádu nic nesbírá. Restore.Tests --only DiskApply Mixed Collection 3/3, po doplnění sentinelu DiskApply 1/1. Další C–G.

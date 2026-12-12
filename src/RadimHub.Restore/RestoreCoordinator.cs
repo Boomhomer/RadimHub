@@ -211,7 +211,8 @@ public sealed partial class RestoreCoordinator(RestoreGate gate, RestorePlanner 
         return new(false, marker, archive);
     }
 
-    private static JournalStep PrepareMemory(PlanStep planStep, string staging, int i, Guid id, CancellationToken token, bool v2)
+    private static JournalStep PrepareMemory(PlanStep planStep, string staging, int i, Guid id, CancellationToken token, bool v2,
+        ClaimStaging? owned = null)
     {
         var target = planStep.Target;
         var preview = planStep.Preview;
@@ -230,6 +231,7 @@ public sealed partial class RestoreCoordinator(RestoreGate gate, RestorePlanner 
                 digest = copy.Hash();
                 if (v2) copyId = copy.Identity;
                 target.VerifyRecoveryCopy(copy.Path, preview.Original);
+                owned?.Track(file, copy.Identity);
             }
             finally { copy.Close(); }
         }

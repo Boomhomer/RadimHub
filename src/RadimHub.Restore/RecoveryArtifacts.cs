@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using System.Text.Json;
+using RadimHub.Backup;
 
 namespace RadimHub.Restore;
 
@@ -10,7 +11,7 @@ namespace RadimHub.Restore;
 /// change. <see cref="Unclassified"/>: anything damaged, unverifiable or foreign. <see cref="Blocked"/>: <c>pending</c>
 /// whose journal records a blocked state that needs manual resolution.
 /// </summary>
-public enum RecoveryArtifactKind { ActiveEvidence, Completed, Staging, Unclassified, Blocked }
+public enum RecoveryArtifactKind { ActiveEvidence, Completed, Staging, Unclassified, Blocked, VerifiedV2Archive }
 
 /// <summary>
 /// What cleanup may do with an artifact. Nothing removes artifacts automatically (SPB-07D.4.3): <see cref="Retention"/>
@@ -54,6 +55,8 @@ public static class RecoveryArtifacts
                 return RecoveryArtifactKind.Staging;
             if (!name.StartsWith("completed-", StringComparison.Ordinal) || !TryId(name[10..], out Guid id))
                 return RecoveryArtifactKind.Unclassified;
+            using var anchor = LocalBackupFile.HoldDirectory(path);
+            using var stable = BackupContentReader.OpenStableFile(RestoreJournal.JournalPath(path));
             var journal = RestoreJournal.Read(path);
             if (journal.OperationId != id || journal.State is not (JournalState.Committed or JournalState.RolledBack))
                 return RecoveryArtifactKind.Unclassified;
@@ -61,6 +64,39 @@ public static class RecoveryArtifacts
             {
                 RestoreJournal.JournalPath(path), RestoreJournal.JournalPath(path) + ".write.lock"
             };
+            if (journal.Claim is { } claim)
+            {
+                using var pin = new PrivateBackupDirectory(path);
+                RestoreCoordinator.VerifyDirectory(Path.GetDirectoryName(path)!, path, claim);
+                using var writer = BackupContentReader.OpenStableFile(RestoreJournal.JournalPath(path) + ".write.lock");
+                for (int i = 0; i < journal.Steps.Length; i++)
+                {
+                    var step = journal.Steps[i];
+                    if (step.Swap is { } swap)
+                    {
+                        bool committed = journal.State == JournalState.Committed;
+                        var revision = committed ? step.Original : step.Target;
+                        if (!revision.Exists) continue;
+                        string retained = committed ? DiskTransaction.Old(path, i) : DiskTransaction.New(path, i);
+                        expected.Add(retained);
+                        var found = swap.Collection ? CollectionSnapshot.Read(null, retained).Revision : DiskTransaction.Revision(retained);
+                        if (found != revision) return RecoveryArtifactKind.Unclassified;
+                    }
+                    else if (step.Original.Exists)
+                    {
+                        string original = RestoreJournal.CopyPath(path, i);
+                        expected.Add(original);
+                        var copy = new VerifiedRecoveryCopy(original);
+                        try
+                        {
+                            if (copy.Identity != step.CopyId || copy.Hash() != step.CopyHash) return RecoveryArtifactKind.Unclassified;
+                        }
+                        finally { copy.Close(); }
+                    }
+                }
+                return expected.SetEquals(Directory.EnumerateFileSystemEntries(path).Take(expected.Count + 1))
+                    ? RecoveryArtifactKind.VerifiedV2Archive : RecoveryArtifactKind.Unclassified;
+            }
             for (int i = 0; i < journal.Steps.Length; i++)
             {
                 var step = journal.Steps[i];

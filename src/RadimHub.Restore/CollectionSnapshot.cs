@@ -18,14 +18,14 @@ internal sealed record CollectionSnapshot(RestoreRevision Revision, IReadOnlyLis
     internal sealed record Member(string Name, LocalBackupIdentity Identity, long Length, string Digest);
     internal long Bytes => Members.Sum(m => m.Length);
 
-    internal static CollectionSnapshot Read(ICollectionTransactionTarget domain, string path,
+    internal static CollectionSnapshot Read(ICollectionTransactionTarget? domain, string path,
         CancellationToken token = default, SafeFileHandle? moving = null)
     {
         if (!RestoreGate.Exists(path)) return new(RestoreRevision.Missing, []);
         using var pinned = moving == null ? LocalBackupFile.HoldDirectory(path) : null;
         var id = LocalBackupFile.Identify(moving ?? pinned!, path, true);
         var names = Names(path);
-        domain.ValidateMembers(names);
+        domain?.ValidateMembers(names);
         var members = new List<Member>();
         long remaining = DiskRestoreWorkspace.MaxStagingBytes;
         foreach (string name in names)
@@ -64,7 +64,7 @@ internal sealed record CollectionSnapshot(RestoreRevision Revision, IReadOnlyLis
     }
 
     internal static CollectionSnapshot Materialize(ICollectionTransactionTarget domain, DiskPreviewStep step,
-        RestoreMode mode, string path, CancellationToken token)
+        RestoreMode mode, string path, CancellationToken token, ClaimStaging owned)
     {
         var local = Read(domain, domain.LivePath, token);
         if (local.Revision != step.Original || RestoreGate.Exists(path)) throw new RestorePlanChangedException();
@@ -76,21 +76,21 @@ internal sealed record CollectionSnapshot(RestoreRevision Revision, IReadOnlyLis
                 n.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('.' or '-' or '_'))))
             throw new InvalidDataException("Unsupported name or unresolved collection collision.");
         domain.ValidateMembers(names);
-        RestoreGate.EnsurePrivateRoot(path);
+        owned.Directory(path);
         using var pin = new PrivateBackupDirectory(path);
         var created = new Dictionary<string, LocalBackupIdentity>(StringComparer.Ordinal);
         foreach (var member in preserved)
         {
             string from = Path.Combine(domain.LivePath, member.Name);
             using var input = BackupContentReader.OpenStableFile(from);
-            using var output = LocalBackupFile.CreateOwned(Path.Combine(path, member.Name));
+            using var output = owned.Create(Path.Combine(path, member.Name));
             if (LocalBackupFile.Identify(input.SafeFileHandle, from) != member.Identity ||
                 input.Length != member.Length || DiskTransaction.Hash(input, token, output) != member.Digest)
                 throw new RestorePlanChangedException();
             output.Flush(true);
             created.Add(member.Name, LocalBackupFile.Identify(output.SafeFileHandle, Path.Combine(path, member.Name)));
         }
-        foreach (var item in inputs) created.Add(item.Name, DiskTransaction.Copy(item.File, Path.Combine(path, item.Name), token));
+        foreach (var item in inputs) created.Add(item.Name, DiskTransaction.Copy(item.File, Path.Combine(path, item.Name), token, owned));
         var result = Read(domain, path, token);
         if (!result.Members.Select(m => m.Name).SequenceEqual(names) ||
             result.Members.Any(m => m.Identity != created[m.Name]) ||

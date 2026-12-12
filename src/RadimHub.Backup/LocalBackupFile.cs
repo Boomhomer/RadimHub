@@ -111,9 +111,9 @@ internal static class LocalBackupFile
             throw LastError();
     }
 
-    internal static void DeleteOwned(SafeFileHandle handle, string expectedPath, LocalBackupIdentity identity)
+    internal static void DeleteOwned(SafeFileHandle handle, string expectedPath, LocalBackupIdentity identity, bool directory = false)
     {
-        if (Identify(handle, expectedPath) != identity)
+        if (Identify(handle, expectedPath, directory) != identity)
             throw new IOException("Identita pracovního souboru se změnila.");
         if (!SetFileInformationByHandle(handle, FileDispositionInfo, [1], 1)) throw LastError();
     }

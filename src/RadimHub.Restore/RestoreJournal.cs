@@ -41,13 +41,20 @@ internal sealed record RestoreJournal(int Version, Guid OperationId, string Plan
     internal static string JournalPath(string directory) => Path.Combine(directory, "journal.json");
     internal static string CopyPath(string directory, int ordinal) => Path.Combine(directory, $"original-{ordinal:D3}.bin");
 
-    internal void Write(string directory)
+    internal void Write(string directory, ClaimStaging? owned = null)
     {
         if (Version != 1 || Claim != null) Validate(this);
         byte[] body = JsonSerializer.SerializeToUtf8Bytes(this, Json);
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new Envelope(Integrity.Hash(body), body), Json);
         if (bytes.Length > MaxBytes) throw new InvalidDataException("Žurnál obnovy překročil velikostní limit.");
-        WriteVerified(JournalPath(directory), bytes);
+        if (owned == null) WriteVerified(JournalPath(directory), bytes);
+        else
+        {
+            using var writer = owned.Create(JournalPath(directory) + ".write.lock");
+            using var file = owned.Create(JournalPath(directory));
+            file.Write(bytes);
+            file.Flush(true);
+        }
     }
 
     internal static RestoreJournal Read(string directory)

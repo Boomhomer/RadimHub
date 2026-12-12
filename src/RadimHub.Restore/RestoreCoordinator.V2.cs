@@ -8,6 +8,7 @@ internal sealed record V2RestoreResult(RestoreResult Transaction, bool Incomplet
 public sealed partial class RestoreCoordinator
 {
     internal Action<SwapPhase>? PhaseSaved { get; set; }
+    internal bool? PreclaimCleanupComplete { get; private set; }
     // Synchronous like the target coordination leases. No awaiting under a thread-affine store lock.
     internal V2RestoreResult ApplyV2(V2RestorePreview preview, string confirmation, CancellationToken token = default)
     {
@@ -77,8 +78,9 @@ public sealed partial class RestoreCoordinator
         string staging = Path.Combine(gate.Root, $"staging-{preview.Operation:N}");
         if (RestoreGate.Exists(staging) || RestoreGate.Exists(ArchivePath(preview.Operation)))
             throw new IOException("Restore operation already exists.");
-        // Unpublished evidence is left for inspection on failure, never recursively removed.
-        RestoreGate.EnsurePrivateRoot(staging);
+        PreclaimCleanupComplete = null;
+        using var owned = new ClaimStaging(clean => PreclaimCleanupComplete = clean);
+        owned.Directory(staging);
         var claimId = new V2Claim(preview.PlanId, preview.Source, DiskTransaction.DirectoryId(staging),
             DiskTransaction.DirectoryId(gate.Root), preview.Incomplete, preview.Omitted.SingleOrDefault()?.Id);
         var journal = new RestoreJournal(2, preview.Operation, confirmation, JournalState.Prepared,
@@ -90,15 +92,15 @@ public sealed partial class RestoreCoordinator
                 token.ThrowIfCancellationRequested();
                 string id = ids[i];
                 journal.Steps[i] = memory.TryGetValue(id, out var step)
-                    ? PrepareMemory(step, staging, i, preview.Operation, token, true)
-                    : DiskTransaction.Prepare((IDiskTransactionTarget)disk[id].Target, disk[id], staging, i, preview, token);
+                    ? PrepareMemory(step, staging, i, preview.Operation, token, true, owned)
+                    : DiskTransaction.Prepare((IDiskTransactionTarget)disk[id].Target, disk[id], staging, i, preview, token, owned);
             }
             using (OpenCopies(staging, journal, token)) { }
             At(RestorePoint.AfterProtection, -1);
             Validate();
             CheckV2Space(preview, token, prepared: true);
             At(RestorePoint.BeforeClaimFlush, -1);
-            journal.Write(staging);
+            journal.Write(staging, owned);
             var saved = RestoreJournal.Read(staging);
             if (!new RecoveryEvidence(true, null, journal).Matches(new(true, null, saved)))
                 throw new RestoreEvidenceMismatchException("Journal changed before publication.");
@@ -112,6 +114,7 @@ public sealed partial class RestoreCoordinator
                 throw new RestoreEvidenceMismatchException("Changed staging root.");
             claim.Check();
             token.ThrowIfCancellationRequested();
+            owned.Publishing = true;
             LocalBackupFile.RenameNew(handle, gate.Pending);
         }
         RestoreResult result;
@@ -228,11 +231,16 @@ public sealed partial class RestoreCoordinator
     {
         if (journal.Claim is not { } claim) return;
         using var pin = new PrivateBackupDirectory(directory);
-        if (DiskTransaction.DirectoryId(gate.Root) != claim.RootId || DiskTransaction.DirectoryId(directory) != claim.DirectoryId)
-            throw new RestoreEvidenceMismatchException("Unrecognized recovery directory.");
+        VerifyDirectory(gate.Root, directory, claim);
         foreach (var step in journal.Steps)
             if ((Resolve(step) is IDiskTransactionTarget) != (step.Swap != null))
                 throw new RestoreEvidenceMismatchException("Wrong restore participant type.");
+    }
+
+    internal static void VerifyDirectory(string root, string directory, V2Claim claim)
+    {
+        if (DiskTransaction.DirectoryId(root) != claim.RootId || DiskTransaction.DirectoryId(directory) != claim.DirectoryId)
+            throw new RestoreEvidenceMismatchException("Unrecognized recovery directory.");
     }
 
     private Coordination PinTargets(RestoreJournal journal)
