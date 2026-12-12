@@ -1,0 +1,19 @@
+﻿
+# SPB-V2-07B-RO • diagnostika v laboratoři
+
+Schváleno 12. 12. 2026 od dee51f3c37943342b4cdcf4a9accc466ad73b0ed na feature/backup-v2, čistý strom a shodný origin. Main 9cb6c0d. Zadání SHA-256 21A8BA254723D5B3B8ADC2EA04AB047FCE725D9DA081237392C5B7903B3BD1DE. Lokální report G07 má shodný otisk s dokumentem 07A (3F636567694011580EE989DA16BE7A3BCBC3E05FDF49B9F9128927712D90C148).
+
+Rozsah RO-1 až RO-6 je ověření izolace, čtení recovery, evidence a prostoru, stav úloh a návrh lifecycle, skutečná vizuální a integrační kontrola a předání. Poté pouze při splnění bran interní BFX-1 až 7 se samostatnou dokumentací. Zakázány operace s živými daty, připojení zápisů či rozhodování, externí provoz, 08, vydání, změny verzí a current.
+
+## Inventura RO-1
+
+- LabProfile vlastní kořeny NTFS, lease a identity. Check pro běžnou práci vyžaduje průchod recovery. Čtecí cesta opakuje fyzické kontroly i při blokaci, bez povolení k zápisu. LabWindow řídí stav SettingsWork na privátní TaskService. ManualPage, DraftPage a RestorePage používají LabPage, zůstávají omezené pravidly 07A. BackupLab a VisualMatrix jsou pouze v testovacím exe.
+- RestoreCoordinator.Diagnose() vrací RecoveryReport s Advice, důvodem a RecoveryStepReport včetně ProofStatus, uložené a pozorované fáze. Neověřený marker i konflikt jsou nejistota. RecoveryArtifacts.Inspect(gate) samostatně klasifikuje přímé položky. Cleanup ani ExportDiagnostic se nevolají, umístění všech cílů není doloženo.
+- Každá sonda bere samostatně RestoreGate.EnterExclusive s omezeným čekáním. OpenOrCreate může založit restore.lock. Vlastní startup 07A jej zakládá před diagnostikou, čtení požaduje jeho existenci. Výjimky oprávnění, I/O, konfliktu zámku i neplatného formátu znamenají nedostupnost. Žádné automatické zotavení. Každé čtení má vlastní čas, není společnou transakcí.
+- InspectManaged a DescribeManaged čtou LoadIndex bez LockIndex, kontrolují migrační důkaz, identitu a digest. ManagedFootprint zahrnuje velikosti záznamů a nejasné capture, bokem vybrané sidecary. Aktivní capture a celý fyzický strom v Room doloženy nejsou. V UI žádné rozhodování podle zůstatku.
+
+## Stav předání
+
+### RO-1
+
+Release locked restore, initial.log 0 chyb a varování, --backup-v2-lab read PASS v read.log. Kontrola ACL, atributů, jmen, identit, času zápisu a SHA souborů kolem obou čtení včetně režimu Blocked. Alias, cizí adresář, hardlink a zaniklá relace odmítnuty. Audit LabRead.cs bez zakázaných volání. Za chybějící lock vrací sonda nedostupnost, stávající lock se za účelem testu neodstraňuje. Další krok RO-2.

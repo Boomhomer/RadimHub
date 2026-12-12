@@ -9,7 +9,8 @@ internal static partial class BackupLab
     {
         try
         {
-            if (scenario == "boundary") Boundary();
+            if (scenario == "read") ReadTests();
+            else if (scenario == "boundary") Boundary();
             else if (scenario == "apply") ApplyTests().GetAwaiter().GetResult();
             else if (scenario == "preview") PreviewTests().GetAwaiter().GetResult();
             else if (scenario == "draft") DraftTests();

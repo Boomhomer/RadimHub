@@ -41,7 +41,7 @@ internal sealed partial class LabProfile : IDisposable
                 if (dir.Name != name) throw new InvalidOperationException("Použijte sestavení laboratoře 07A.");
                 dir = dir.Parent!;
             }
-            if (dir.Name != "spb-v2-07a" || dir.Parent?.Name != "artifacts" ||
+            if (dir.Name is not ("spb-v2-07a" or "spb-v2-07b-ro") || dir.Parent?.Name != "artifacts" ||
                 !File.Exists(Path.Combine(dir.Parent.Parent!.FullName, "tests", "RadimHub.Tests", "RadimHub.Tests.csproj")))
                 throw new InvalidOperationException("Neznámé umístění laboratoře.");
             return dir.FullName;
@@ -117,9 +117,14 @@ internal sealed partial class LabProfile : IDisposable
     internal void Check(bool omitLayout = false)
     {
         if (Work.Blocked) throw new InvalidDataException("Nejprve je nutné zotavení.");
+        InspectTree(omitLayout);
+        RestoreGate.RequireNoPendingRecovery(Recovery);
+    }
+
+    private void InspectTree(bool omitLayout)
+    {
         foreach (string path in _owned.Keys) RequireOwned(path);
         Inspect(Root);
-        RestoreGate.RequireNoPendingRecovery(Recovery);
 
         void Inspect(string directory)
         {
