@@ -52,20 +52,21 @@ Výchozí je odmítnutí plánu při fyzicky nepřístupném layoutu. Logicky po
 
 ## Blokace mimo rozsah (otevřené)
 
-| ID | Riziko / rozhodnutí | Nejpozdější brána |
-|---|---|---|
-| G07-F01 P2 | Pozdní Reconcile může snížit rezervaci na 1 B a přijetím překročit plán i 32 GiB; ověřený intent/limit a znovu spočítat součet pod lockem, nic neodstraňovat | Před Retain/Reconcile a managed plánováním 07B |
-| G07-F02 P2 | návrat UTC mezi publikací a RecordAsync blokuje profil; zachovat důkaz, sequence i nejasné časy, izolovat rozhodnutí, ostatní plány pokračují | Před scheduler/recovery rozhodováním 07B |
-| Q04-F03 P3 | pozdní potvrzená operace po změně plánu nemá cestu zpět; chránit data a rezervaci | Před rozhodovacím UI 07B |
-| G07-OBS01 | pozdní Reconcile staré capture nesmí bez zvláštní politiky přepsat aktuálnost, kadenci a novější chybový stav | Backup/Shell 07B |
-| G07-OBS02/03 | hranice DateTimeOffset, Limit kategorie nerozlišuje všechny důvody | Před 07B, cílená sémantika |
-| Q05-F01 + G07-F03 P2/P3 | izolace chráněných rootů nesmí záviset na volajícím seznamu/stringu; hardlink může změnit atribut vnějšího souboru při Dispose. Bez úpravy atributů cizího objektu; ověřit jediný link a stabilní identitu, při nejistotě ponechat | Před produkční kvalifikací, společná oprava; nevolat kvalifikaci v 07A |
-| R13-F05/P-05 | UNC/SMB, dlouhé I/O pod automatic.lock a writerem, timeout a ztráta spojení | 08A před externí aktivací |
-| P-06 | trvalý důkaz obnovitelnosti, bezpečný přechod V1, chráněné nečíslované záznamy, externe NeedsDecision API, sidecary, budget/Busy prezentace | 07B a před veřejnou retencí/automatikou; žádná destruktivní cesta nyní |
-| R09-F01/R08-F01 | Blocked/Deferred, inventář a runbook, žádné automatické či nucené odemčení/úklid | 07B, read-only diagnostika možná až po novém schválení |
-| V1 rename transient | úzký retry vlastního přesunu při doloženém konfliktu, nikoli obecné access denied | Před vydáním, samostatné schválení |
-| OBS-R13-06 / D03 | gap-before-first-member odmítán Structure vs UnknownFormat; žádný fallback | Před sjednocením veřejné diagnostiky; 07A neblokuje |
-| P-01/02/03/04/07 a GAP | parser a runtime, Windows/storage, velké kolekce, skutečné prostředí, transakční race, doménové adaptéry | cílené uzavření před aktivací/08, úplná předvydávací regrese v 08B |
+| ID | Riziko / rozhodnutí | Nejpozdější brána | Vlastník | Stav |
+|---|---|---|---|---|
+| G07-F01 P2 | Pozdní Reconcile může snížit rezervaci na 1 B a přijetím překročit plán i 32 GiB; ověřený intent/limit a znovu spočítat součet pod lockem, nic neodstraňovat | Před Retain/Reconcile a managed plánováním 07B | Backup | otevřeno |
+| G07-F02 P2 | návrat UTC mezi publikací a RecordAsync blokuje profil; zachovat důkaz, sequence i nejasné časy, izolovat rozhodnutí, ostatní plány pokračují | Před scheduler/recovery rozhodováním 07B | Backup | otevřeno |
+| Q04-F03 P3 | pozdní potvrzená operace po změně plánu nemá cestu zpět; chránit data a rezervaci | Před rozhodovacím UI 07B | Backup + Shell | otevřeno |
+| G07-OBS01 | pozdní Reconcile staré capture nesmí bez zvláštní politiky přepsat aktuálnost, kadenci a novější chybový stav | Backup/Shell 07B | Backup + Shell | otevřeno |
+| G07-OBS02/03 | hranice DateTimeOffset, Limit kategorie nerozlišuje všechny důvody | Před 07B, cílená sémantika | Backup | otevřeno |
+| Q05-F01 + G07-F03 P2/P3 | izolace chráněných rootů nesmí záviset na volajícím seznamu/stringu; hardlink může změnit atribut vnějšího souboru při Dispose. Bez úpravy atributů cizího objektu; ověřit jediný link a stabilní identitu, při nejistotě ponechat | Před produkční kvalifikací, společná oprava; nevolat kvalifikaci v 07A | Restore + Storage | otevřeno |
+| R13-F05/P-05 | UNC/SMB, dlouhé I/O pod automatic.lock a writerem, timeout a ztráta spojení | 08A před externí aktivací | Storage + Backup | otevřeno |
+| P-06 | trvalý důkaz obnovitelnosti, bezpečný přechod V1, chráněné nečíslované záznamy, externí NeedsDecision API, sidecary, budget/Busy prezentace | 07B a před veřejnou retencí/automatikou; žádná destruktivní cesta nyní | Backup + Shell | otevřeno |
+| R09-F01/R08-F01 | Blocked/Deferred, inventář a runbook, žádné automatické či nucené odemčení/úklid | 07B, read-only diagnostika možná až po novém schválení | Restore + Shell | otevřeno |
+| V1 rename transient | úzký retry vlastního přesunu při doloženém konfliktu, nikoli obecné access denied | Před vydáním, samostatné schválení | Backup | otevřeno |
+| OBS-R13-06 / D03 | gap-before-first-member odmítán Structure vs UnknownFormat; žádný fallback | Před sjednocením veřejné diagnostiky; 07A neblokuje | Backup | otevřeno |
+| P-01/02/03/04/07 a GAP | parser a runtime, Windows/storage, velké kolekce, skutečné prostředí, transakční race, doménové adaptéry | cílené uzavření před aktivací/08, úplná předvydávací regrese v 08B | Backup + Restore + moduly | otevřeno |
+| 07A • cesty adaptérů | Pathfinder a podklady Prism bez ověřitelného umístění pro MemoryPath, jen náhled | před rozšířením zápisu | Restore + Pathfinder + Prism | otevřeno |
 
 Vlastnictví G07-F01/F02, Q04-F03 a rozpočtů má Backup, prezentaci Shell, izolaci, inventář a transakce Restore, úložiště a síť Storage s Backup, parser Backup a adaptéry příslušné moduly. Zápis rizika neznamená opravu.
 
@@ -100,3 +101,63 @@ Explicitní potvrzení váže ConfirmationHash konkrétního plánu. LabProfile 
 Release apply5.log PASS. Merge i Replace s layoutem i bez něj, čtyři skutečné rollbacky přes fault seam a čtyři commity s kontrolou obsahu. Zrušení, cizí kontext, alias, hardlink, změna cíle a závislosti odmítnuty. Deferred a Blocked jsou prezentační fixture se zákazem další práce. Visual v5b.log PASS, zkontrolovány resolved, confirmed a committed. Skutečný neúplný commit Shell + Calendar po CAL-R09, dvojí klik.
 
 První v5 a v5a odhalily nedostupnou cestu pro Prism assets a Pathfinder. ImageConverterAssetsTarget a RozcestnikRestoreTarget nesplňují MemoryPath v RestoreCoordinator.V2.cs. UI proto pro takové plány dovoluje jen náhled, ukáže seznam a vyžaduje nový explicitní výběr. Žádné tiché vynechání ani oslabení core. Vlastníci Restore a adaptéry, otevřeno před rozšířením zápisu. Zbývá 07A-6.
+
+### 07A-6 • integrovaná kontrola po 51b617e
+
+Checkpointy na feature/backup-v2 v pořadí bloků 1–5 jsou f4de1ee, ea1921c, f3c821f, 26817d6 a 51b617e. V bloku 6 se ruční změna výběru promítá do režimu Vlastní, popis Prism zahrnuje podklady, záhlaví ruční zálohy se neopakuje a stav při blokaci je nad deaktivovanými kartami. Nové testy sledují i změnu režimu po potvrzení a sentinel V1 během exportu až po Apply.
+
+#### Spuštění na Windows
+
+Z kořene ověřeného přes git rev-parse --show-toplevel, pevný lokální NTFS bez přesměrování, SDK .NET 10 a interaktivní plocha. Na tomto hostu je již připravený kandidát. Na jiném hostu je nutný nový build. Pro první sestavení na novém hostu použijte prázdný nový adresář uvnitř ověřeného artifacts. Pokud adresář už existuje, nepřepisujte jeho ACL.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$r = Join-Path (git rev-parse --show-toplevel) 'artifacts/spb-v2-07a'
+if (Test-Path -LiteralPath $r) { throw 'Použijte již ověřený kořen nebo nejprve prověřte existující data.' }
+foreach ($folder in @($r, "$r/visual")) {
+    New-Item -ItemType Directory -Path $folder | Out-Null
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    icacls $folder /inheritance:r /grant:r "${me}:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F"
+    if ($LASTEXITCODE) { throw 'ACL' }
+}
+New-Item -ItemType Directory -Path "$r/tmp" | Out-Null
+$env:TEMP = $env:TMP = $env:RADIMHUB_SETTINGS_INTEGRATION_TEST_ROOT = "$r/tmp"
+dotnet build tests/RadimHub.Tests -c Release --artifacts-path "$r/build" --disable-build-servers -p:RestoreLockedMode=true
+if ($LASTEXITCODE) { throw 'Build' }
+```
+
+Příkaz pro připravený kandidát v samostatné relaci PowerShellu v kořeni repozitáře
+
+```powershell
+$r = "$pwd\artifacts\spb-v2-07a"
+$env:TEMP = $env:TMP = $env:RADIMHUB_SETTINGS_INTEGRATION_TEST_ROOT = "$r\tmp"
+dotnet "$r\build\bin\RadimHub.Tests\release\RadimHub.Tests.dll" --backup-v2-lab ui
+```
+
+Každé spuštění vypíše novou cestu lab-&lt;GUID&gt; pod tímto kořenem. Obsahuje source, archives, target, stage a recovery. Příklad průchodu pro zápis bez konfliktu – vyberte Calendar, zkontrolujte výběr, potvrďte uložené poznámky, vytvořte zálohu. V Obnově ověřte archiv, vyberte nahrazení, přečtěte změny, potvrďte konkrétní plán a obnovte testovací data. Pro sloučení nejdřív vyřešte rozdílnou poznámku. Nová relace nepřebírá staré soubory. Neprovádějte ruční čištění zotavení.
+
+#### Matice ověření
+
+Nové běhy na Windows 10.0.26300 win-x64, SDK 10.0.405, Release. Všechny níže uvedené názvy logů jsou relativní k artifacts/spb-v2-07a. Příkazy, prostředí a návratové kódy jsou v runs.txt. Přepínač --only se seznamem odděleným svislítky používá jediný argument v uvozovkách. Změny jsou omezené na testovací projekt a dokumentaci. Proto stačí cílené regrese, bez benchmarků, sítě a úplné předvydávací sady.
+
+| Oblast | Nové výsledky a hranice důkazu |
+|---|---|
+| Settings | integration.log 15/15, shell.log 7/7. Startup, odklad, blokace, úlohy, předvolby, brány a cesty. Stávající testy 06 běží odděleně na vlastních fixture. Interní stránky tyto managed operace nespouštějí. |
+| Veřejná V1 | composition.log 8/8 přes testovací exe a --settings-composition. Ruční export všech adaptérů, lokální souhlas, skutečná obnova přes původní UI, práce na pozadí po startu, plánovaná i ruční úloha před obnovou. |
+| Publikace a transakce | publication.log 1/1 skupina s 11 body poruch a 7 ukončeními procesu. transactions.log 9/9 včetně revizí, potvrzení, claimu, zrušení, rollbacku, odkladu a omise. |
+| Adaptéry | compat.log 4 hlášení PASS v jednom procesu včetně V1/V2, CAL-R07/R09 a Synapse. calendar.log 15/15 Transfer, synapse.log 10/10 revize, validation.log 5/5 kandidáti a závislosti. |
+| D03 | parser.log, exit 1. Tři pozitivní kontroly a 21 odmítnutí. Jediná neshoda gap-before-first-member, přímá cesta Structure a směrovaná UnknownFormat. Obě odmítly, včetně samostatných případů chyb SHA a CRC nevybrané položky. Beze změny očekávání. |
+
+Regrese použily nezměněný produktový kód a původní testy. Poslední úprava čitelnosti blokace a kontroly sentinelu zasáhla výhradně testovací okno a jeho sondy. V1 rename 0x80070005 se v těchto bězích neprojevil. Dřívější chyba překladu vizuálního testu CS0246 v missing-import.log byla odstraněna doplněním importu Shell.UI. Žádné dřívější selhání se nezapočítává jako úspěšný běh.
+
+#### Finální kandidát a vizuální důkazy
+
+- candidate-RadimHub.Shell.log a candidate-RadimHub.Tests.log, Release 0 chyb a 0 upozornění. SHA-256 zdrojů laboratoře před sestavením v candidate.csv, po běhu shoda. Diff src od 4952d59 je prázdný.
+- Sedm běhů candidate-*.log, všechny exit 0. Parametr ui v příkazu výše nahraďte jednotlivě hodnotami boundary, manual, draft, preview, apply, visual a matrix. Prvních pět pokrývá bloky 1–5. Poslední dva spouštějí skutečné WinForms a ukládají PNG přes PrintWindow.
+- visual/manifest.csv obsahuje 15 snímků průchodu a 37 snímků matice, ověřeno 52/52 SHA-256. Hash manifestu 1317F677B3096BD8501DF805D1A5598C0A0223521C61BA34D1935B9D89A2F7C0. Cesty PNG jsou relativní k visual. Mezivýsledky starších běhů mimo manifest nejsou finální důkaz.
+- Prohlédnuty oba motivy, 690 × 540 až 1166 × 979 při skutečných 96 DPI, škálování formuláře a písem 125/150/200 % synteticky až do 1380 × 1080. Posuv, zachování volby při změně motivu, kontrola otisku souborů, fokus, dopředná a zpětná navigace přes SelectNextControl, prázdný stav, dlouhý text, práce a pokus zavřít okno. Při blokaci jsou popisky deaktivované karty v tmavém motivu málo kontrastní, důvod a pokyn jsou proto znovu čitelně nahoře. Fyzické přechody monitorů, skutečná vyšší DPI, čtečka obrazovky a vysoký kontrast neověřeny.
+- Snímky fixture-* jsou ukázky prezentace včetně blokace, wrap používá dlouhý syntetický text. Snímky verified, incomplete, collision, conflict, resolved, refused, omitted, stale, confirmed a committed dokládají skutečné kroky. Stav approval ukazuje žádost o kontrolu, žádný obsah XML se nesnímá. Automatizace neodklikává souhlas v modálním dialogu. Kontrola vazby souhlasu je samostatný test.
+- Původní Shell nemá referenci na laboratoř. Kontrola metadat a diffu spolu se statickou kontrolou volání ukazují, že nové stránky nespouštějí managed zápis, kvalifikaci ani přenos. Předvolby chráníme oddělením kořenů a porovnáním syntetického sentinelu. Skutečný profil se pro srovnání neotevíral. Test netvrdí odolnost proti souběžnému zásahu útočníka se stejnými právy do privátního stromu.
+- Po kontrole vlastníka a přesměrování uklizen pracovní náhled a výstupy sestavení sondy přes dotnet clean. Lokální sestavení, logy a syntetické stromy včetně důkazů ponechány mimo Git.
+
+**Verdikt 07A – CONDITIONAL GO** pro izolovaný testovací rozsah. Zápis jen pro plán s doloženým umístěním všech cílů. Pathfinder a Prism lze exportovat a prohlížet, pro zápis musí uživatel změnit výběr. Interní automatika je neaktivní. Omezení adaptéru, D03 ani G07 tím nejsou uzavřeny. Žádné vydání dotčených komponent, verze a changelogy zůstávají stejné, změnil se jen testovací host a dokumentace.

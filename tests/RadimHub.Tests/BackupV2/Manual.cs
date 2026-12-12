@@ -59,7 +59,7 @@ internal abstract class LabPage(LabProfile lab, string title) : SettingsPage(tit
     internal static string Describe(string id) => id switch
     {
         Shell => "vzhled, okno a předvolby záloh", BackupComponentIds.Rozcestnik => "rozcestník a odkazy",
-        BackupComponentIds.ImageConverter => "profily převodu a pracovní plocha", XmlFeedExplorer => "katalog a pracovní plocha",
+        BackupComponentIds.ImageConverter => "profily převodu, plocha a podklady", XmlFeedExplorer => "katalog a pracovní plocha",
         Kalendar => "poznámky a rozložení", _ => "rozsah nedoložen"
     };
     internal static string Warn(Warning w) => w is { ComponentId: Kalendar, Code: "calendar.layout.unreadable", TargetId: "kalendar.workspace" }
@@ -102,7 +102,7 @@ internal sealed class ManualPage : LabPage
     private LabProfile.Review? _review;
     private string? _approved;
 
-    internal ManualPage(LabProfile lab) : base(lab, "Ruční záloha")
+    internal ManualPage(LabProfile lab) : base(lab, "Co chcete zálohovat?")
     {
         Note("Zálohují se publikovaná data celých komponent. Koncepty, mezipaměť a původní externí soubory se nepřenášejí.");
         var mode = Menu("scope", "Rozsah ručního exportu", "Kompletní", "Konfigurační", "Vlastní");
@@ -120,11 +120,25 @@ internal sealed class ManualPage : LabPage
         Actions(Action("review", "Zkontrolovat výběr", Inspect), _approve, _publish);
         _result = Note("", "publication");
         Note("Místní ověření nedokládá obnovitelnost. Externí kopie se nevyžaduje a v testu není dostupná.");
-        foreach (var item in _items) item.CheckedChanged += (_, _) => Reset();
+        bool preset = false;
+        foreach (var item in _items) item.CheckedChanged += (_, _) =>
+        {
+            if (preset) return;
+            if (mode.SelectedIndex != 2)
+            {
+                preset = true;
+                mode.SelectedIndex = 2;
+                preset = false;
+            }
+            Reset();
+        };
         mode.SelectedIndexChanged += (_, _) =>
         {
+            if (preset) return;
+            preset = true;
             foreach (var item in _items)
                 item.Checked = mode.SelectedIndex == 0 || (mode.SelectedIndex == 1 && (string)item.Tag! == Shell);
+            preset = false;
             Reset();
         };
         _saved.CheckedChanged += (_, _) => RefreshActions();

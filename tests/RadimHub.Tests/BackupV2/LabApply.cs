@@ -136,7 +136,11 @@ internal sealed partial class RestorePage
         catch (Exception e) { text = Error(e) + " Dokončení obnovy není potvrzeno."; }
         if (IsDisposed) return;
         ClearArchive();
-        if (Lab.Work.Blocked) text += " Další zápisy vyžadují kontrolu zotavení.";
+        if (Lab.Work.Blocked)
+        {
+            Lab.Work.Status = text;
+            Lab.Work.Notify();
+        }
         Reveal(_message, text);
     }
 }

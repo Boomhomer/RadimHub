@@ -59,7 +59,7 @@ internal sealed class LabWindow : Form
         Tabs.Enabled = !Lab.Work.Busy && !Lab.Work.Blocked;
         _cancel.Visible = Lab.Work.Busy;
         _activity.Text = "Testovací profil – V2 není aktivní pro běžná data" +
-            (Lab.Work.Busy ? "  •  " + Lab.Work.Status : "");
+            (Lab.Work.Busy ? "  •  " + Lab.Work.Status : Lab.Work.Blocked ? "\n" + Lab.Work.Status : "");
     }
 
     internal void Theme(HubTheme theme)
@@ -97,7 +97,7 @@ internal sealed class LabWindow : Form
 
 internal static partial class BackupLab
 {
-    private static int Show(bool visual)
+    private static int Show(bool visual, int scale = 0)
     {
         using var lab = new LabProfile();
         using var form = new LabWindow(lab);
@@ -105,7 +105,11 @@ internal static partial class BackupLab
         Console.WriteLine(lab.Root);
         if (visual) form.Shown += async (_, _) =>
         {
-            try { await Visual(form); }
+            try
+            {
+                if (scale == 0) await Visual(form);
+                else await Matrix(form, scale);
+            }
             catch (Exception ex) { Console.Error.WriteLine(ex); result = 1; }
             finally { form.Close(); }
         };
@@ -119,9 +123,16 @@ internal static partial class BackupLab
     private static async Task Visual(LabWindow form)
     {
         await Task.Yield();
+        string v1 = Path.Combine(form.Lab.Root, "v1-schedule.test");
+        File.WriteAllText(v1, "V1");
+        var stamp = File.GetLastWriteTimeUtc(v1);
         var page = form.Manual;
         form.Shot("manual");
+        Find<HubButton>(page, "review").PerformClick();
+        Require(Find<HubButton>(page, "approve").Enabled, "Synapse review");
+        form.Shot("approval");
         Find<CheckBox>(page, BackupComponentIds.XmlFeedExplorer).Checked = false;
+        Require(Find<ComboBox>(page, "scope").SelectedIndex == 2, "custom selection");
         form.Theme(HubTheme.Light);
         Find<HubButton>(page, "review").PerformClick();
         Find<CheckBox>(page, "saved").Checked = true;
@@ -190,11 +201,21 @@ internal static partial class BackupLab
         Require(Find<CheckBox>(restore, "confirm").Visible, "confirmation missing");
         Require(!Find<HubButton>(restore, "apply").Enabled, "implicit confirmation");
         Find<CheckBox>(restore, "confirm").Checked = true;
+        Find<ComboBox>(restore, "mode").SelectedIndex = 0;
+        Require(!Find<HubButton>(restore, "apply").Visible, "stale confirmation");
+        form.Shot("stale");
+        Find<ComboBox>(restore, "mode").SelectedIndex = 1;
+        await restore.Preview(false);
+        await restore.Preview(true);
+        Require(!Find<CheckBox>(restore, "confirm").Checked, "confirmation reused");
+        Find<CheckBox>(restore, "confirm").Checked = true;
+        ScrollEnd(restore);
         form.Shot("confirmed");
         await Task.WhenAll(restore.ApplyPlan(), restore.ApplyPlan());
         var outcome = Find<Label>(restore, "restoreStatus").Text;
         Require(outcome.Contains("neúplná"), outcome);
         form.Shot("committed");
+        Require(File.ReadAllText(v1) == "V1" && File.GetLastWriteTimeUtc(v1) == stamp, "V1 sentinel");
         form.Tabs.SelectedIndex = 0;
         Require(Find<Label>(restore, "plan").Text.Length == 0, "leave invalidates");
     }

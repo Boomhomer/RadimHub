@@ -14,6 +14,11 @@ internal static partial class BackupLab
             else if (scenario == "preview") PreviewTests().GetAwaiter().GetResult();
             else if (scenario == "draft") DraftTests();
             else if (scenario == "manual") ManualTests().GetAwaiter().GetResult();
+            else if (scenario == "matrix")
+            {
+                foreach (int scale in new[] { 100, 125, 150, 200 })
+                    if (Show(true, scale) != 0) return 1;
+            }
             else if (scenario is "ui" or "visual") return Show(scenario == "visual");
             else throw new ArgumentException("Neznámý scénář.");
             Console.WriteLine("PASS " + scenario);
