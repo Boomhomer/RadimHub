@@ -22,6 +22,8 @@ internal sealed partial class LabProfile : IDisposable
     internal string Archives { get; }
     internal string Recovery { get; }
     internal string Stage { get; }
+    internal string Samples { get; }
+    internal Guid SampleId { get; } = Guid.NewGuid();
     internal string Calendar => CalendarTransfer.FilePath(new HubPaths(Source).ModuleDirectory(BackupComponentIds.Kalendar));
     internal string Notes => CalendarTransfer.FilePath(new HubPaths(Target).ModuleDirectory(BackupComponentIds.Kalendar));
     internal string Layout => Path.Combine(Path.GetDirectoryName(Notes)!, "workspace.json");
@@ -59,6 +61,7 @@ internal sealed partial class LabProfile : IDisposable
             Archives = Create(Root, "archives");
             Recovery = Create(Root, "recovery");
             Stage = Create(Root, "stage");
+            Samples = Create(Root, "samples");
             Work = new(_tasks);
             var source = Register(Source);
             var target = Register(Target);

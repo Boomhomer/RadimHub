@@ -6,7 +6,7 @@ internal sealed partial class DiagnosticsPage : LabPage
 {
     private readonly LabProfile.Reader _reader;
     private readonly RestorePage _restore;
-    private readonly Label _status, _journal, _inventory;
+    private readonly Label _status, _journal, _inventory, _space;
     internal bool Reading { get; private set; }
 
     internal DiagnosticsPage(LabProfile lab, RestorePage restore) : base(lab, "Přehled ochrany dat")
@@ -18,6 +18,7 @@ internal sealed partial class DiagnosticsPage : LabPage
         _status = Note("Dosud nezjištěno.", "probe");
         _journal = Note("", "journal");
         _inventory = Note("", "inventory");
+        _space = Note("", "space");
         Note("Při odkladu uvolněte doložený konflikt. Další posouzení patří do oprávněného prostředí. " +
             "Při blokaci zastavte zápisy, zachovejte důkazy a vyžádejte odborné posouzení.");
         Note("Dokončení ani ověřený archiv nedokládají současnou obnovitelnost. Pracovní název nedokládá vlastnictví. " +
@@ -26,7 +27,7 @@ internal sealed partial class DiagnosticsPage : LabPage
 
     internal override void LeavePage()
     {
-        _journal.Text = _inventory.Text = "";
+        _journal.Text = _inventory.Text = _space.Text = "";
         _status.Text = "Údaje již nemusí platit. Obnovte přehled.";
     }
 
@@ -45,9 +46,10 @@ internal sealed partial class DiagnosticsPage : LabPage
             {
                 var report = _reader.Journal();
                 var inventory = _reader.Inventory();
-                return (report, inventory);
+                return (report, inventory, space: SpaceView.Describe(_reader.Index(), _reader.Space()));
             });
             if (IsDisposed) return;
+            _space.Text = text.space;
             _journal.Text = $"Obnova  •  {text.report.At:u}\n" + Describe(text.report.Value);
             _inventory.Text = $"Inventář  •  {text.inventory.At:u}\n" +
                 (text.inventory.Value is { } entries ? string.Join("\n", Enum.GetValues<RecoveryArtifactKind>()

@@ -23,3 +23,9 @@ Release locked restore, initial.log 0 chyb a varování, --backup-v2-lab read PA
 DiagnosticsPage čte na pozadí pouze na požádání a po uvolnění náhledu. Při blokaci zůstává jedinou přístupnou kartou, bez exportu a retry. Přepnutí či zavření během čtení je odmítnuto. Důkaz o jednotlivých krocích zůstává oddělený od fáze celé operace.
 
 ro2-recovery.log PASS. Skutečné Clean, terminální V2 archiv, ověřený marker nad Committed, zamčený a cizí ukazatel, chybějící a poškozený žurnál. Dvojí čtení a shoda metadat. První kontrola po vytvoření pending odhalila zastaralý LastWriteTime adresáře recovery z enumerace. Před porovnáním obou snímků se nyní načítají aktuální metadata přes Refresh, porovnání zůstalo úplné. ro2-visual.log prošel včetně přechodu po Apply, kontroly otisku a prohlídky snímku terminal (96 DPI, Dark). Další krok RO-3.
+
+### RO-3 po 45d5630
+
+SampleEvidence.Seed před otevřením okna vytvoří v privátním samples malé testovací dokumenty přes AutomaticEvidence.Pack a Encode včetně skutečných identit kořene a dokumentu. Údaje o archivech a přenosech jsou smyšlené, UI je označuje jako ukázku. Žádné vytvoření archivů, migrace, plánování ani přenos. Skutečné čtení přes InspectManaged a DescribeManaged. P-06 beze změny.
+
+ro3-space.log PASS. Chybějící, cizí, chybná verze a digest odmítnuty bez změn, 5 120 B záznamů a 34 359 733 248 B rezervací, místní pin, historické pořadí, otevřené pořízení, chráněné odstranění, externí rozhodnutí, nepřiřazený staging a formát long.MaxValue. ro3-visual.log PASS, prohlédnut samples, Dark 96 DPI. Další krok RO-4.

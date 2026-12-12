@@ -1,4 +1,5 @@
 ﻿using RadimHub.Restore;
+using RadimHub.Backup;
 
 internal sealed record Observation<T>(DateTimeOffset At, T? Value) where T : class;
 
@@ -23,6 +24,9 @@ internal sealed partial class LabProfile
             { return new(time, null); }
         }
 
+        private AutomaticBackups Evidence => new(_owner.Engine, _owner.Samples);
+        internal Observation<ManagedIndex> Index() => Observe(() => Evidence.InspectManaged(_owner.SampleId));
+        internal Observation<ManagedFootprint> Space() => Observe(() => Evidence.DescribeManaged(_owner.SampleId));
         internal Observation<RecoveryReport> Journal() => Observe(_owner.Coordinator.Diagnose);
         internal Observation<RecoveryArtifactKind[]> Inventory() => Observe(() =>
             RecoveryArtifacts.Inspect(new RestoreGate(_owner.Recovery)).Select(a => a.Kind).ToArray());

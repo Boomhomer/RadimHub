@@ -106,6 +106,7 @@ internal static partial class BackupLab
     private static int Show(bool visual, int scale = 0)
     {
         using var lab = new LabProfile();
+        SampleEvidence.Seed(lab);
         using var form = new LabWindow(lab);
         int result = 0;
         Console.WriteLine(lab.Root);
@@ -227,6 +228,9 @@ internal static partial class BackupLab
         Require(Find<Label>(form.Diagnostics, "inventory").Text.Contains("V2  ·  1"), "terminal evidence");
         Require(Audit(form.Lab.Root) == afterCommit, "diagnostics changed data");
         form.Shot("terminal");
+        Require(Find<Label>(form.Diagnostics, "space").Text.Contains("nutné rozhodnutí"), "copy state");
+        ScrollEnd(form.Diagnostics);
+        form.Shot("samples");
         Require(File.ReadAllText(v1) == "V1" && File.GetLastWriteTimeUtc(v1) == stamp, "V1 sentinel");
         form.Tabs.SelectedIndex = 0;
         Require(Find<Label>(restore, "plan").Text.Length == 0, "leave invalidates");
