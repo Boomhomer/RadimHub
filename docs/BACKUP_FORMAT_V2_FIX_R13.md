@@ -160,10 +160,67 @@ Testy (Restore.Tests):
 
 Výsledky: Restore.Tests `Managed`, `Retention` a `RemovalCrash` 3/3, Backup.Tests `--managed` 4/4, RadimHub.Tests `--settings-integration` 15/15 (konzument `CheckManagedAsync`). Vše v Release, `artifacts/spb-v2-fix-r13/C/`.
 
+## R13-D Rozpočty, zrušení a hodiny (F03, F04, F07)
+
+### D1 Sdílený rozpočet a Count
+
+`CaptureLimit` se počítá pod `automatic.lock` před rezervací:
+
+`min(plan.Maximum, plan.Bytes − bajty položek plánu − rezervace nejasných capture plánu, 32 GiB − bajty všech položek profilu včetně pinů a V1 − rezervace všech nejasných capture)`
+
+- Limit se uloží do `ReservedCapture.Limit` a předá writeru (`BoundedArchive`). Evidence odmítne receipt delší než limit.
+- Fyzická kontrola je 2 GiB + limit + metadata.
+- Limit ≤ 0 nebo jeho dosažení během zápisu vrací nesticky `NeedsDecision` s důvodem `budget`. Staging se odstraní (původní cesta Failed před intentem), bez započtení selhání a bez back-off. Plán dostane `Interrupted = budget`. Žádná stará záloha se kvůli místu nemaže.
+- `Plan.Bytes` jsou stropy, ne rezervace. Konfigurace dvou plánů po 30 GiB je přijata, společně je ale drží skutečný limit 32 GiB. API nikde netvrdí, že maxima jsou rezervace, proto není co odmítat.
+- Rezervace izolované capture (R13-B) se nově rovná tomu, co její vlastní objekty skutečně zabírají (staging + finální jméno, min. 1 B, max. limit). Writer je mrtvý, protože zámek drží recovery. Při chybě čtení se rezervuje celý limit.
+- Count: pokud má plán ≥ Count nepinnutých položek, capture je povolena jen při počtu přesně Count a s coverage, která už dnes kvalifikuje nepinnutou, úplnou, aktuální, nedrženou položku s ověřeným nebo žádným mirrorem. Jde nejvýše o jednu přechodnou položku. Jinak nesticky `NeedsDecision` s důvodem `count-limit`.
+- Bez coverage se rollover nepovolí. `AlwaysCoverage`/`NoCoverage` v produkci nejsou. RunNow kvóty neobchází.
+- Omezení: plán s položkami blízko `Plan.Bytes` nemá přechodnou rezervu v bajtech. Přechodná položka se musí vejít do stropu plánu. Například Complete 3 × 10 GiB > 30 GiB tedy pro čtvrtou kopii vyžaduje menší archivy. Jde o vědomě konzervativní volbu.
+
+### D2 Zrušení
+
+| Fáze zrušení | Výsledek |
+| --- | --- |
+| před rezervací | Cancelled, beze změny evidence |
+| před intentem | staging odstraněn, Cancelled, `Interrupted = cancelled`, bez započtení a back-off |
+| po intentu, před rename | okamžité FIX-C uzavření (`RecoverUnpublishedAsync` bez tokenu), Cancelled, bez započtení |
+| po rename | rozhodne evidence: Verified a zápis |
+| nejasný výsledek uzavření | Uncertain, `Capture` zůstává pro recovery (R13-B) |
+
+Skutečné chyby se dál počítají 1–4 s retry 15/30/60 min a NeedsDecision.
+
+### D3 Hodiny
+
+- Anomálie nastane, když je `Verified` nebo `Attempt` > now + 5 min, nebo když je `Retry` > now + 60 min + 5 min. Pak runs hlásí `NeedsDecision` s důvodem `clock` (i pro run-now) a plán je v `BlockedPlans`.
+- Drobná korekce do 5 minut se jen nespustí.
+- Časové značky ani `LastSuccessUtc` se nepřepisují.
+- Rozhodnutí `CaptureManagedAsync(..., clockDecision: pozorovaná revize)` povolí jednu řízenou capture, jen při trvající anomálii a stejné revizi. Kvóty a budget platí dál.
+
+### Změny chování existujících testů
+
+- `SettingsIntegrationTests.ManagedSchedule`: posun hodin o −2 dny dříve dával tiché 0 běhů. Nově dává 2× `NeedsDecision`/`clock`. To je oprava F07.
+- `SettingsIntegrationTests.ManagedFlow` a Restore `Prepare`: druhá kopie nad Count=1 se nově předává s coverage, která kvalifikuje první. To je oprava F03.
+- Restore `Undecided`: plán s drženou položkou je nad Count (`count-limit`). Nezávislý konfigurační plán zálohuje Verified.
+
+### Testy
+
+Nový test `Managed budgets, rollover, cancellation and clock anomalies` (Backup.Tests):
+
+- aritmetika dvou plánů po 30 GiB, rezervace a nula;
+- přesná hranice writeru (10 B projde, 11. B je Limit);
+- Count=2 a 6 kontrol bez coverage (2× Verified, 4× `count-limit` beze změny revize);
+- coverage bez důkazu, jedna přechodná položka, pin;
+- strop plánu na polovinu archivu 5× `budget` bez započtení a bez zbytků, pak strop na 1,5 archivu (1× Verified, pak `budget`) a chybějící fyzická rezerva;
+- zrušení po stagingu, po ready a po rename;
+- hodiny −3 min, −365 dní (run, run-now, přímá capture, `CheckManagedAsync`), stale a neoprávněné rozhodnutí, řízená capture a +365 dní.
+
+Výsledky (Release, `artifacts/spb-v2-fix-r13/D/`): Backup.Tests `--managed` 5/5, plná Backup.Tests 25/25, Restore.Tests `Managed`, `Retention` a `RemovalCrash` 3/3, RadimHub.Tests `--settings-integration` 15/15.
+
 ## Stav předání
 
 - R13-A hotovo: inventura, reprodukce na 2ff18ea a akceptační scénáře.
 - R13-B hotovo: obnova přerušené capture, `.staged`, izolace `Unresolved` a rozhodovací API s testy ukončení procesu.
 - Budget pro izolované rezervace se vynucuje až v R13-D.
 - R13-C hotovo: chybějící objekt bez důkazu je izolované rozhodnutí. `Reconcile` a `Retain` pro removal.
-- Další krok R13-D (rozpočty a rollover, klasifikace zrušení, anomálie hodin).
+- R13-D hotovo: sdílený budget a limit writeru, Count rollover s důkazem, klasifikace zrušení a anomálie hodin.
+- Další krok R13-E (izolovaný kvalifikační prostor `ManagedCoverage`).

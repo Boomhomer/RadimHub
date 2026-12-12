@@ -26,7 +26,7 @@ public sealed partial class AutomaticBackups
             status = await RecoverRemovalAsync(profile, token).ConfigureAwait(false);
             if (status != RetentionStatus.NeedsDecision) return new([], status, []);
         }
-        var runs = await RunManagedAsync(profile, runNow, token).ConfigureAwait(false);
+        var runs = await RunManagedAsync(profile, runNow, token, coverage).ConfigureAwait(false);
         var transfers = new List<MirrorRun>();
         if (runs.Any(r => r.Outcome == LocalOutcome.Uncertain)) return new(runs, RetentionStatus.Blocked, transfers);
         try
@@ -58,7 +58,8 @@ public sealed partial class AutomaticBackups
             var final = InspectManaged(profile);
             return new(runs, status, transfers)
             {
-                BlockedPlans = final.Plans.Where(p => p.NeedsDecision || Blocked(final, p.Policy.Id)).Select(p => p.Policy.Id).ToArray(),
+                BlockedPlans = final.Plans.Where(p => p.NeedsDecision || Blocked(final, p.Policy.Id) ||
+                    (p.Policy.Enabled && ClockAnomaly(p, engine.Time.GetUtcNow()))).Select(p => p.Policy.Id).ToArray(),
                 Unresolved = final.Open,
                 BlockedTransfers = final.Backups.Where(b => b.External?.State == MirrorState.NeedsDecision)
                     .Select(b => b.Id).ToArray()

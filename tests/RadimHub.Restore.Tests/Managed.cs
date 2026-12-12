@@ -52,7 +52,8 @@ internal static partial class TransactionTests
         owner.ConfigureManaged(Profile, 1, new(Plan, 1, mode, ["Notes"], true, hours, copies, bytes, false, null, [1]));
         for (int i = 0; i < count; i++)
         {
-            var run = (await owner.RunManagedAsync(Profile, Plan, default)).Single();
+            // R13-D1: a further copy over Count needs coverage that already proves the older one can go.
+            var run = (await owner.RunManagedAsync(Profile, Plan, default, proof)).Single();
             Require(run.Outcome == LocalOutcome.Verified);
             await Qualify(root, engine, proof, run.Artifact!);
         }
@@ -231,7 +232,12 @@ internal static partial class TransactionTests
         var after = ManagedRetention.Plan(kept, all);
         Require(kept.Open.Single() == open with { Acknowledged = true } && kept.Backups.Length == state.Backups.Length &&
             after.Status != RetentionStatus.NeedsDecision && after.Rows.Single(r => r.Artifact.Id == open.Artifact) is { Remove: false, Reason: "unresolved" });
-        Require((await owner.RunManagedAsync(Profile, Plan, default)).Single().Outcome == LocalOutcome.Verified);
+        // The plan is past its Count with the held item, so it waits; an independent plan captures within the budget.
+        Require((await owner.RunManagedAsync(Profile, Plan, default)).Single() is { Outcome: LocalOutcome.NeedsDecision, Reason: "count-limit" });
+        var independent = new ManagedPlan(Guid.NewGuid(), 1, ManagedMode.Configuration, ["Notes"], true, 24, 10, 1L << 30, false, null, [1]);
+        owner.ConfigureManaged(Profile, kept.Revision, independent);
+        Require((await owner.RunManagedAsync(Profile, independent.Id, default)).Single() is { Outcome: LocalOutcome.Verified } run &&
+            run.Plan == independent.Id);
         Require(files.All(File.Exists));
     }
 }

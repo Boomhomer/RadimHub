@@ -189,7 +189,7 @@ internal static partial class ManagedTests
                     // A staging object without its staged record is never deleted by name: isolated decision.
                     Require(result.Outcome is LocalOutcome.NeedsDecision or LocalOutcome.Skipped && state.Capture == null &&
                         state.Open.Single() is { Kind: "capture", Reason: "unproven-publication", Acknowledged: false } open &&
-                        open.Reserved == Policy.Maximum && plan.Failures == 0 && AutomaticBackups.Blocked(state, PlanId) &&
+                        open.Reserved >= 1 && open.Reserved <= Policy.Bytes && plan.Failures == 0 && AutomaticBackups.Blocked(state, PlanId) &&
                         staging.Length != 0 && state.Backups.Length == 1);
                 else Require(state.Revision == 4 && state.Backups.Length == 2 && state.Capture == null &&
                     state.Plans.Single().Verified == state.Backups.Last().PublishedUtc);

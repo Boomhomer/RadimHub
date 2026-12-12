@@ -5,7 +5,8 @@ using static RadimHub.Backup.AutomaticEvidence;
 namespace RadimHub.Backup;
 
 internal enum LocalOutcome { Skipped, Verified, Warning, Failed, Cancelled, Uncertain, NeedsDecision }
-internal sealed record LocalRun(Guid Plan, LocalOutcome Outcome, ManagedArtifact? Artifact = null);
+// Reason names why a run needs a decision without persisting it: budget, count-limit or clock (R13-D).
+internal sealed record LocalRun(Guid Plan, LocalOutcome Outcome, ManagedArtifact? Artifact = null, string? Reason = null);
 
 public sealed partial class AutomaticBackups
 {
@@ -58,7 +59,7 @@ public sealed partial class AutomaticBackups
             return new(capture.Plan, LocalOutcome.Cancelled);
         if (result.State == V2PublicationState.Verified)
             return await RecordAsync(state, capture.Operation, capture.Plan, capture.Started, result,
-                s => s with { Capture = null }).ConfigureAwait(false);
+                s => s with { Capture = null }, capture.Limit).ConfigureAwait(false);
         var progress = state.Plans.Single(p => p.Policy.Id == capture.Plan);
         if (result.State is V2PublicationState.NotPerformed or V2PublicationState.Unused)
         {
@@ -66,10 +67,67 @@ public sealed partial class AutomaticBackups
             return new(capture.Plan, LocalOutcome.Failed);
         }
         var open = new UnresolvedOperation(UnresolvedOperation.Capture, capture.Operation, capture.Plan, capture.PolicyRevision,
-            capture.Scope, engine.Time.GetUtcNow(), "unproven-publication", capture.Limit ?? progress.Policy.Maximum, null, false);
+            capture.Scope, engine.Time.GetUtcNow(), "unproven-publication", Occupied(capture, progress.Policy), null, false);
         Save(state, state.WithOpen([.. state.Open, open]) with { Capture = null });
         return new(capture.Plan, LocalOutcome.NeedsDecision);
     }
+
+    // The writer is gone (automatic.lock is held), so what its own objects occupy now is what the isolated operation
+    // keeps reserved. Anything unreadable reserves the whole limit of the reservation.
+    private long Occupied(ReservedCapture capture, ManagedPlan plan)
+    {
+        long limit = capture.Limit ?? plan.Maximum;
+        try
+        {
+            long used = 0;
+            foreach (string name in new[] { $".radimhub-v2-{capture.Operation:N}.archive", ManagedArtifact.NameOf(capture.Operation) })
+            {
+                var info = new FileInfo(Path.Combine(_directory, name));
+                if (info.Exists) used = checked(used + info.Length);
+            }
+            return Math.Clamp(used, 1, limit);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OverflowException) { return limit; }
+    }
+
+    // R13-D1: the bytes a new capture of this plan may write. Plan and profile ceilings are shared real limits, not
+    // reservations: recorded items and every unresolved capture count against them; the archive maximum caps the rest.
+    internal static long CaptureLimit(ManagedIndex state, ManagedPlan plan)
+    {
+        long reservedAll = 0, reservedPlan = 0, total = 0, planBytes = 0;
+        foreach (var u in state.Open.Where(u => u.Kind == UnresolvedOperation.Capture))
+        {
+            reservedAll = checked(reservedAll + u.Reserved);
+            if (u.Plan == plan.Id) reservedPlan = checked(reservedPlan + u.Reserved);
+        }
+        foreach (var b in state.Backups)
+        {
+            total = checked(total + b.Size);
+            if (b.Plan == plan.Id) planBytes = checked(planBytes + b.Size);
+        }
+        long planRoom = checked(plan.Bytes - planBytes - reservedPlan);
+        long profileRoom = checked(TotalBudget - total - reservedAll);
+        return Math.Max(0, Math.Min(plan.Maximum, Math.Min(planRoom, profileRoom)));
+    }
+
+    // R13-D1: Count is exceeded by at most one transitional item, and only when existing evidence already proves that
+    // retention can remove an older item once the new one is qualified. Hope is not proof: no coverage, no rollover.
+    internal static bool CountAllows(ManagedIndex state, PlanProgress progress, IManagedCoverage? coverage)
+    {
+        var plan = progress.Policy;
+        var held = state.Open.Where(u => u.Kind == UnresolvedOperation.Removal).Select(u => u.Artifact).ToHashSet();
+        var items = state.Backups.Where(b => b.Plan == plan.Id && !b.Pinned).ToArray();
+        if (items.Length < plan.Count) return true;
+        if (items.Length > plan.Count || coverage == null) return false;
+        return items.Any(b => !held.Contains(b.Id) && b.Scope == plan.Scope && b.Complete &&
+            b.External is null or { State: MirrorState.Verified } && coverage.Covers(b));
+    }
+
+    // R13-D3: a recorded time further ahead than a small correction means the clock moved back. Nothing is rewritten.
+    internal static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(5);
+    internal static bool ClockAnomaly(PlanProgress p, DateTimeOffset now) =>
+        p.Verified > now + ClockTolerance || p.Attempt > now + ClockTolerance ||
+        p.Retry > now + TimeSpan.FromMinutes(15 << 2) + ClockTolerance;
 
     private static string Reason(V2PublicationState state) => state == V2PublicationState.Unused ? "closed-unused" : "not-performed";
 
@@ -124,7 +182,7 @@ public sealed partial class AutomaticBackups
 
     [SupportedOSPlatform("windows")]
     internal async Task<LocalRun> CaptureManagedAsync(Guid profile, Guid id, long policyRevision,
-        CancellationToken token = default, bool runNow = false)
+        CancellationToken token = default, bool runNow = false, IManagedCoverage? coverage = null, long? clockDecision = null)
     {
         using var root = new PrivateBackupDirectory(_directory);
         using var lease = LockIndex();
@@ -137,12 +195,20 @@ public sealed partial class AutomaticBackups
         CheckSelection(plan);
         var now = engine.Time.GetUtcNow();
         if (Blocked(state, id)) return new(id, LocalOutcome.NeedsDecision);
-        if (!Due(progress, now, runNow)) return new(id, LocalOutcome.Skipped);
+        if (clockDecision is { } observed)
+            // R13-D3: one controlled capture, bound to the observed revision and only while the anomaly exists.
+            Require(state.Revision == observed && ClockAnomaly(progress, now) && plan.Enabled &&
+                !progress.NeedsDecision && progress.Failures < 4);
+        else if (ClockAnomaly(progress, now)) return new(id, LocalOutcome.NeedsDecision, Reason: "clock");
+        else if (!Due(progress, now, runNow)) return new(id, LocalOutcome.Skipped);
+        if (!CountAllows(state, progress, coverage)) return new(id, LocalOutcome.NeedsDecision, Reason: "count-limit");
+        long limit = CaptureLimit(state, plan);
+        if (limit <= 0) return new(id, LocalOutcome.NeedsDecision, Reason: "budget");
         token.ThrowIfCancellationRequested();
         try
         {
             Require(state.Backups.Length < MaximumItems && Pack(state).Length < MaximumBytes - 512 * 1024);
-            Capacity(_directory, checked(plan.Maximum + 3L * MaximumBytes));
+            Capacity(_directory, checked(limit + 3L * MaximumBytes));
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException)
         {
@@ -152,16 +218,25 @@ public sealed partial class AutomaticBackups
             Save(state, Update(state, progress with { NeedsDecision = true }));
             return new(id, LocalOutcome.NeedsDecision);
         }
-        var capture = new ReservedCapture(Guid.NewGuid(), id, policyRevision, plan.Scope, now);
+        var capture = new ReservedCapture(Guid.NewGuid(), id, policyRevision, plan.Scope, now, limit);
         progress = progress with { Attempt = now, Retry = null };
         state = Save(state, Update(state, progress) with { Capture = capture });
         Checkpoint?.Invoke(ManagedPoint.Reserved);
         string path = Path.Combine(_directory, ManagedArtifact.NameOf(capture.Operation));
+        bool exceeded = false;
         var result = await BackupFiles.PublishV2Async(path, capture.Operation, engine.Registry, async (output, ct) =>
         {
-            using var bounded = new BoundedArchive(output, plan.Maximum);
-            var manifest = await engine.WriteV2CandidateAsync(bounded, plan.Components, ct, scheduled: plan.Mode).ConfigureAwait(false);
-            Require(manifest.Warnings.Length <= 256);
+            using var bounded = new BoundedArchive(output, limit);
+            try
+            {
+                var manifest = await engine.WriteV2CandidateAsync(bounded, plan.Components, ct, scheduled: plan.Mode).ConfigureAwait(false);
+                Require(manifest.Warnings.Length <= 256);
+            }
+            catch (BackupReadException error) when (error.Issue == BackupReadIssue.Limit)
+            {
+                exceeded = true;
+                throw;
+            }
         }, token, p => Checkpoint?.Invoke(p switch
         {
             V2PublicationPoint.Created => ManagedPoint.StagingCreated,
@@ -173,16 +248,36 @@ public sealed partial class AutomaticBackups
         if (result.State == V2PublicationState.Verified)
         {
             Checkpoint?.Invoke(ManagedPoint.Published);
-            return await RecordAsync(state, capture.Operation, id, capture.Started, result, s => s with { Capture = null })
+            return await RecordAsync(state, capture.Operation, id, capture.Started, result, s => s with { Capture = null }, capture.Limit)
                 .ConfigureAwait(false);
+        }
+        if (result.State == V2PublicationState.Uncertain && token.IsCancellationRequested)
+        {
+            // R13-D2: cancelled after the intent. Close it now from its own evidence; after a rename evidence decides.
+            var closed = await BackupFiles.RecoverUnpublishedAsync(_directory, capture.Operation,
+                ManagedArtifact.NameOf(capture.Operation), engine.Registry, CancellationToken.None).ConfigureAwait(false);
+            if (closed.State == V2PublicationState.Verified)
+                return await RecordAsync(state, capture.Operation, id, capture.Started, closed, s => s with { Capture = null }, capture.Limit)
+                    .ConfigureAwait(false);
+            if (closed.State is not (V2PublicationState.NotPerformed or V2PublicationState.Unused))
+                return new(id, LocalOutcome.Uncertain);
+            result = new(capture.Operation, V2PublicationState.Cancelled);
         }
         if (result.State is not (V2PublicationState.Failed or V2PublicationState.Cancelled) || result.Receipt != null)
             return new(id, LocalOutcome.Uncertain);
+        if (result.State == V2PublicationState.Cancelled || exceeded)
+        {
+            // A cancellation or a reached ceiling is no failure of the plan: no count and no retry back-off.
+            string reason = exceeded ? "budget" : "cancelled";
+            Save(state, Update(state, progress with { Interrupted = new(capture.Operation, reason, engine.Time.GetUtcNow()) })
+                with { Capture = null });
+            return exceeded ? new(id, LocalOutcome.NeedsDecision, Reason: "budget") : new(id, LocalOutcome.Cancelled);
+        }
         int failures = progress.Failures + 1;
         var failed = progress with { Failures = failures, NeedsDecision = failures >= 4,
             Retry = RetryAt(engine.Time.GetUtcNow(), failures) };
         Save(state, Update(state, failed) with { Capture = null });
-        return new(id, result.State == V2PublicationState.Cancelled ? LocalOutcome.Cancelled : LocalOutcome.Failed);
+        return new(id, LocalOutcome.Failed);
     }
 
     internal static DateTimeOffset? RetryAt(DateTimeOffset now, int attempts) =>
@@ -193,7 +288,7 @@ public sealed partial class AutomaticBackups
         (runNow || p.Verified == null || now - p.Verified >= TimeSpan.FromHours(p.Policy.Hours));
 
     private async Task<LocalRun> RecordAsync(ManagedIndex state, Guid operation, Guid planId, DateTimeOffset started,
-        V2PublicationResult result, Func<ManagedIndex, ManagedIndex> settle)
+        V2PublicationResult result, Func<ManagedIndex, ManagedIndex> settle, long? bound = null)
     {
         var progress = state.Plans.Single(p => p.Policy.Id == planId);
         var plan = progress.Policy;
@@ -202,7 +297,7 @@ public sealed partial class AutomaticBackups
         var archive = result.Archive!;
         Require(proof.Completed && proof.Operation == operation && proof.FileName == ManagedArtifact.NameOf(operation) &&
             archive.Kind == BackupKind.Scheduled && archive.Scope == plan.Mode.ToString().ToLowerInvariant() &&
-            proof.Length <= plan.Maximum && archive.BackupId == proof.BackupId &&
+            proof.Length <= Math.Min(plan.Maximum, bound ?? long.MaxValue) && archive.BackupId == proof.BackupId &&
             archive.Components.OrderBy(c => c.Id, StringComparer.Ordinal).Select(c => (c.Id, c.PayloadVersion))
                 .SequenceEqual(plan.Components.Zip(plan.Versions)));
         var now = engine.Time.GetUtcNow();
@@ -223,7 +318,8 @@ public sealed partial class AutomaticBackups
     }
 
     [SupportedOSPlatform("windows")]
-    internal async Task<IReadOnlyList<LocalRun>> RunManagedAsync(Guid profile, Guid? runNow, CancellationToken token)
+    internal async Task<IReadOnlyList<LocalRun>> RunManagedAsync(Guid profile, Guid? runNow, CancellationToken token,
+        IManagedCoverage? coverage = null)
     {
         var runs = new List<LocalRun>();
         var state = InspectManaged(profile);
@@ -243,11 +339,18 @@ public sealed partial class AutomaticBackups
         foreach (var progress in state.Plans.OrderBy(p => p.Policy.Mode != ManagedMode.Configuration).ThenBy(p => p.Policy.Id))
         {
             var policy = progress.Policy;
-            if (runs.Any(r => r.Plan == policy.Id) || (runNow != null && runNow != policy.Id) || Blocked(state, policy.Id) ||
-                !Due(progress, engine.Time.GetUtcNow(), runNow.HasValue)) continue;
+            if (runs.Any(r => r.Plan == policy.Id) || (runNow != null && runNow != policy.Id) || Blocked(state, policy.Id)) continue;
+            if (policy.Enabled && ClockAnomaly(progress, engine.Time.GetUtcNow()))
+            {
+                // Reported, never skipped silently and never bypassed by run-now.
+                runs.Add(new(policy.Id, LocalOutcome.NeedsDecision, Reason: "clock"));
+                continue;
+            }
+            if (!Due(progress, engine.Time.GetUtcNow(), runNow.HasValue)) continue;
             try
             {
-                var result = await CaptureManagedAsync(profile, policy.Id, policy.Revision, token, runNow.HasValue).ConfigureAwait(false);
+                var result = await CaptureManagedAsync(profile, policy.Id, policy.Revision, token, runNow.HasValue, coverage)
+                    .ConfigureAwait(false);
                 runs.Add(result);
                 if (result.Outcome == LocalOutcome.Uncertain) break;
             }

@@ -335,7 +335,8 @@ internal static class SettingsIntegrationTests
         clock.Now = clock.Now.AddHours(1);
         Check((await Run()).Single().Plan == configuration);
         clock.Now = clock.Now.AddDays(-2);
-        Check((await Run()).Count == 0);
+        // R13-D3: a clock moved back is reported as a decision, never skipped silently.
+        Check((await Run()).All(r => r is { Outcome: LocalOutcome.NeedsDecision, Reason: "clock" }) && (await Run()).Count == 2);
         clock.Now = clock.Now.AddDays(300);
         Check((await Run()).Count == 2 && (await Run()).Count == 0);
         Check((await Run(complete)).Single().Outcome == LocalOutcome.Verified);
@@ -381,8 +382,9 @@ internal static class SettingsIntegrationTests
         var planner = new RestorePlanner(new BackupEngine(registry), [isolated]);
         for (int i = 0; i < 2; i++)
         {
+            // R13-D1: the second copy over Count=1 needs coverage that already proves the first one.
             var result = await RadimHub.Shell.ShellBackupScheduler.CheckManagedAsync(owner, profile, fixture.Tasks,
-                () => true, custom.Id, destination: _ => external);
+                () => true, custom.Id, coverage: proof, destination: _ => external);
             var item = result.Local.Single().Artifact!;
             Check(result.External.Single().Outcome == MirrorState.Verified);
             File.WriteAllText(isolated.FilePath, "{}");
