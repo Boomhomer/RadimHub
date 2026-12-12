@@ -20,9 +20,9 @@ internal sealed record ManagedArtifact(Guid Id, int Format, long Size, string Sh
 }
 
 internal sealed record ManagedPlan(Guid Id, long Revision, ManagedMode Mode, string[] Components, bool Enabled,
-    int Hours, int Count, long Bytes, bool AllowIncomplete, LocalBackupIdentity? Destination)
+    int Hours, int Count, long Bytes, bool AllowIncomplete, LocalBackupIdentity? Destination, int[] Versions)
 {
-    internal string Scope => AutomaticEvidence.Hash(AutomaticEvidence.Encode(new { Mode, Components }));
+    internal string Scope => AutomaticEvidence.Hash(AutomaticEvidence.Encode(new { Mode, Components, Versions }));
     internal long Maximum => Mode == ManagedMode.Configuration ? BackupLimits.DocumentBytes : Budgets.Internal.ArchiveBytes;
 }
 
@@ -168,6 +168,7 @@ internal static class AutomaticEvidence
     {
         Require(plan.Id != Guid.Empty && plan.Revision > 0 && Enum.IsDefined(plan.Mode) &&
             plan.Components.Length is > 0 and <= BackupLimits.ComponentCount && plan.Components.All(BackupAdapter.IsComponentId) &&
+            plan.Versions.Length == plan.Components.Length && plan.Versions.All(v => v > 0) &&
             plan.Components.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).SequenceEqual(plan.Components) &&
             plan.Hours is >= 1 and <= 8760 && plan.Count is >= 1 and <= MaximumItems &&
             plan.Bytes is > 0 and <= TotalBudget && plan.Destination is not { FileIndex: 0 });

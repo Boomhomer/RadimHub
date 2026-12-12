@@ -15,7 +15,8 @@ internal static class V2Writer
 {
     internal static async Task<Manifest> WriteAsync(Stream output, Guid id, DateTimeOffset createdUtc,
         IEnumerable<Func<CancellationToken, ValueTask<V2Capture>>> sources, CancellationToken token,
-        Action<long>? progress = null, Budgets? budgets = null, Action? beforeArchiveCompletion = null)
+        Action<long>? progress = null, Budgets? budgets = null, Action? beforeArchiveCompletion = null,
+        ManagedMode? scheduled = null)
     {
         var limits = budgets ?? Budgets.Internal;
         if (!output.CanWrite || !output.CanSeek || output.Position != 0 || output.Length != 0)
@@ -64,7 +65,8 @@ internal static class V2Writer
         token.ThrowIfCancellationRequested();
         Require(components.Count > 0 && id != Guid.Empty && createdUtc != default, "Invalid backup identity.");
         string timestamp = createdUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
-        var manifest = new Manifest(Manifest.FormatId, Manifest.FormatVersion, id, timestamp, "manual", "custom",
+        var manifest = new Manifest(Manifest.FormatId, Manifest.FormatVersion, id, timestamp,
+            scheduled == null ? "manual" : "scheduled", scheduled?.ToString().ToLowerInvariant() ?? "custom",
             components.ToArray(), entries.ToArray(), warnings.ToArray());
         using var manifestBytes = new MemoryStream();
         using (var limit = new BoundedArchive(manifestBytes, Math.Min(limits.ManifestBytes, remaining)))

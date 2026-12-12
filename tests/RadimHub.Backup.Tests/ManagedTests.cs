@@ -28,6 +28,7 @@ internal static partial class ManagedTests
     {
         if (!OperatingSystem.IsWindows()) return;
         await Migration(root);
+        await Publication(root);
     }
 
     [SupportedOSPlatform("windows")]
@@ -103,7 +104,7 @@ internal static partial class ManagedTests
     }
 
     [SupportedOSPlatform("windows")]
-    internal static Task<int> Child(string path, ManagedPoint point, string action)
+    internal static async Task<int> Child(string path, ManagedPoint point, string action)
     {
         Require(File.ReadAllText(Path.Combine(path, ".managed-test-" + Profile.ToString("N"))) == point.ToString());
         var owner = Owner(path);
@@ -113,10 +114,23 @@ internal static partial class ManagedTests
             Console.WriteLine("stop");
             Thread.Sleep(Timeout.Infinite);
         };
-        if (action == "recover" && point is ManagedPoint.CopyFlushed or ManagedPoint.CopyVerified)
+        if (point >= ManagedPoint.Reserved)
+        {
+            if (action == "stop") await owner.CaptureManagedAsync(Profile, PlanId, 1);
+            else
+            {
+                var result = await owner.RecoverCaptureAsync(Profile);
+                var state = owner.InspectManaged(Profile);
+                if (point == ManagedPoint.Reserved)
+                    Require(result.Outcome == LocalOutcome.Uncertain && state.Capture != null && state.Backups.Length == 1);
+                else Require(state.Revision == 4 && state.Backups.Length == 2 && state.Capture == null &&
+                    state.Plans.Single().Verified == state.Backups.Last().PublishedUtc);
+            }
+        }
+        else if (action == "recover" && point is ManagedPoint.CopyFlushed or ManagedPoint.CopyVerified)
             Reject(() => owner.MigrateManaged(Profile));
         else Require(owner.MigrateManaged(Profile).Revision == 1);
         Console.WriteLine("recover");
-        return Task.FromResult(0);
+        return 0;
     }
 }

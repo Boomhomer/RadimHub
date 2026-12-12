@@ -10,7 +10,7 @@ internal sealed record VerifiedComponent(string Id, int PayloadVersion, BackupCo
     Entry? Payload, IReadOnlyList<FileReference> Files);
 internal sealed record VerifiedBackup(Guid BackupId, DateTimeOffset CreatedUtc, BackupKind Kind, int FormatVersion,
     IReadOnlyList<VerifiedComponent> Components, IReadOnlyList<Entry> Data, IReadOnlyList<Warning> Warnings,
-    BackupComponent? SelectedPayload, bool UsesZip64 = false)
+    BackupComponent? SelectedPayload, bool UsesZip64 = false, string? Scope = null)
 {
     public bool IsIncomplete => Warnings.Count != 0 || Components.Any(component => component.Status != BackupComponentStatus.Supported);
 }
@@ -105,7 +105,7 @@ internal sealed class V2Reader(BackupRegistry registry)
 
         return new(manifest.BackupId, Timestamp(manifest), manifest.Kind == "manual" ? BackupKind.Manual : BackupKind.Scheduled,
             Manifest.FormatVersion, components.AsReadOnly(), Array.AsReadOnly(manifest.Entries),
-            Array.AsReadOnly(manifest.Warnings), selected, index.Zip64Directory || index.Members.Values.Any(m => m.Zip64Sizes));
+            Array.AsReadOnly(manifest.Warnings), selected, index.Zip64Directory || index.Members.Values.Any(m => m.Zip64Sizes), manifest.Scope);
     }
 
     private static async Task<long> VerifyContentAsync(Stream source, ZipPreflight.Member member, Entry declared, long remaining,

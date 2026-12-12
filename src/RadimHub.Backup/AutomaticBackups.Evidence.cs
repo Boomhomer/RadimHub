@@ -263,8 +263,8 @@ public sealed partial class AutomaticBackups
         file.Position = 0;
         var archive = await new BackupContentReader(engine.Registry).ReadStableAsync(file, null, token).ConfigureAwait(false);
         Require(archive.BackupId == item.Id && archive.FormatVersion == item.Format);
-        if (item.Format == 1) Require(archive.Kind == BackupKind.Scheduled);
-        else Require(Proofs(archive).SequenceEqual(item.Payloads) && archive.Warnings.SequenceEqual(item.Warnings));
+        Require(archive.Kind == BackupKind.Scheduled);
+        if (item.Format == 2) Require(Proofs(archive).SequenceEqual(item.Payloads) && archive.Warnings.SequenceEqual(item.Warnings));
     }
 
     private static PayloadProof[] Proofs(VerifiedBackup archive) =>

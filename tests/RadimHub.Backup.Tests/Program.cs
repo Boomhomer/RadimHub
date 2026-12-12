@@ -28,6 +28,8 @@ internal static class Program
         // SPB-08 qualification: a real external target (UNC, mapped drive, synchronized folder) and a real unavailable one.
         if (args is [var qualificationWork, "--external", var target, "--unavailable", var gone] && Directory.Exists(qualificationWork))
             return await ExternalTargets(qualificationWork, target, gone);
+        bool managedOnly = args is [_, "--managed"];
+        if (managedOnly) args = [args[0]];
         if (args is not [var workDirectory] || !Directory.Exists(workDirectory))
         {
             Console.Error.WriteLine("Provide an existing test work directory.");
@@ -59,6 +61,7 @@ internal static class Program
             ("V2 component snapshots bind whole file identity, bytes and revision", BinaryCaptureTests.RunAsync)
         ];
         int failures = 0;
+        if (managedOnly) tests = tests.Where(t => t.Name.StartsWith("Managed", StringComparison.Ordinal)).ToArray();
         foreach (var test in tests)
         {
             string root = Path.Combine(workDirectory, "backups-" + Guid.NewGuid().ToString("N"));

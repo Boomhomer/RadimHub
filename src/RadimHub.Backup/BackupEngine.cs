@@ -50,12 +50,12 @@ public sealed class BackupEngine(BackupRegistry registry, TimeProvider? timeProv
 
     // The destination is exclusively owned by the internal caller. This produces a candidate, not an artifact.
     internal Task<V2.Manifest> WriteV2CandidateAsync(Stream output, IReadOnlyCollection<string>? selection,
-        CancellationToken token, Action<long>? progress = null, Action? beforeArchiveCompletion = null)
+        CancellationToken token, Action<long>? progress = null, Action? beforeArchiveCompletion = null, ManagedMode? scheduled = null)
     {
         var adapters = registry.Select(selection);
         return V2.V2Writer.WriteAsync(output, Guid.NewGuid(), Time.GetUtcNow(),
             adapters.Select(adapter => (Func<CancellationToken, ValueTask<V2.V2Capture>>)(ct => CaptureV2Async(adapter, ct))),
-            token, progress, beforeArchiveCompletion: beforeArchiveCompletion);
+            token, progress, beforeArchiveCompletion: beforeArchiveCompletion, scheduled: scheduled);
     }
 
     private static async ValueTask<V2.V2Capture> CaptureV2Async(BackupAdapter adapter, CancellationToken token)
