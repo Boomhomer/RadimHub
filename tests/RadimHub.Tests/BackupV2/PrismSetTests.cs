@@ -1,5 +1,6 @@
 ﻿using RadimHub.Backup;
 using RadimHub.Core;
+using RadimHub.Shell.BackupV2;
 using RadimHub.Modules.ImageConverter;
 using RadimHub.Restore;
 using System.Text.Json;
@@ -26,6 +27,52 @@ internal static partial class BackupLab
             machine.Profiles!.Create("Overlay", IcdReviewPrismTests.Uses(logo.Asset!.Id));
         }
         return set;
+    }
+
+    private static async Task PrismTransactions()
+    {
+        using var lab = Lab.Create();
+        var from = PrismStore(lab.Source, Color.Blue);
+        var to = PrismStore(lab.Target, Color.Red);
+        var before = to.Inspect(default);
+        string[] ids = [BackupComponentIds.ImageConverter];
+        var selection = lab.InspectSelection(ids);
+        Require((await lab.Publish(selection, true, null)).State == V2PublicationState.Verified, "export");
+        var gate = new RestoreGate(Path.Combine(lab.Stage, "prism-recovery"));
+        var planner = new RestorePlanner(lab.Engine, to.Targets());
+        var coordinator = new RestoreCoordinator(gate, planner);
+        string stage = Path.Combine(lab.Stage, "prism-preview");
+        RestoreGate.EnsurePrivateRoot(stage, exclusive: true);
+        foreach (var test in new[] { "lock", "cancel", "space", "rollback", "commit" })
+        {
+            await using var plan = await planner.PreviewV2Async(selection.File, stage, gate.Root, ids, RestoreMode.Replace);
+            Require(plan.Disk.Count == 4 && plan.UnknownCapacity.Count == 0, "plan");
+            RestoreResult Apply() => coordinator.ApplyV2(plan, plan.ConfirmationHash, new(test == "cancel")).Transaction;
+            if (test == "lock") { using var held = to.Coordinate(); Reject(() => Apply()); }
+            else if (test == "cancel") { try { Apply(); throw new Exception("cancel"); } catch (OperationCanceledException) { } }
+            else if (test == "space")
+            {
+                var old = coordinator.Volumes;
+                coordinator.Volumes = path => new("disk", 1);
+                Reject(() => Apply());
+                coordinator.Volumes = old;
+            }
+            else
+            {
+                coordinator.Checkpoint = (point, _) => { if (point == RestorePoint.BeforeCommit && test == "rollback") throw new IOException(); };
+                var result = Apply();
+                if (result.Outcome != (test == "rollback" ? RestoreOutcome.RolledBack : RestoreOutcome.Committed))
+                    throw new Exception(test + result.Outcome, result.Failure);
+                Require(coordinator.Recover().Outcome == RestoreOutcome.Clean, "clean");
+            }
+            if (test != "commit") Require(to.Inspect(default).SequenceEqual(before), test);
+            else
+            {
+                _ = to.Inspect(default);
+                Require(File.ReadAllBytes(Directory.GetFiles(from.Library.BlobDirectory).Single()).SequenceEqual(
+                    File.ReadAllBytes(Directory.GetFiles(to.Library.BlobDirectory).Single())), "restored");
+            }
+        }
     }
 
     private static void PrismSetTests()

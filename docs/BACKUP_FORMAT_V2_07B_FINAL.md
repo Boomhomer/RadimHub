@@ -11,14 +11,14 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 | FIN-3 trvalý důkaz obnovitelnosti | ověřeno pro samotný Shell |
 | FIN-4 sidecary a fyzická režie | inventura ověřena, žádný bezpečný kandidát |
 | FIN-5 Pathfinder | ověřeno v syntetické kompozici |
-| FIN-6 Prism | projekce ověřena, transakce zbývá |
+| FIN-6 Prism | transakce ověřena, restart zbývá |
 | FIN-7 managed integrace v interní kompozici | zbývá |
 | FIN-8 publikační kandidát a kvalifikace | zbývá |
 | FIN-9 uzavření | zbývá |
 
 - **Sestavení:** projekt jde sestavit. `RadimHub.Tests` v Release má 0 chyb a 0 varování.
 - **Artefakty:** `artifacts/spb-v2-07b-final/` je založený podle postupu 07A: nový prázdný adresář, chráněné ACL (aktuální uživatel a SYSTEM). Bez toho grant laboratoře správně odmítne rodiče. Na jiném počítači je nutné založit adresář stejným postupem a znovu sestavit, protože Git obsah `artifacts/` nepřenáší.
-- **Další krok** FIN-6b.
+- **Další krok** FIN-6c.
 
 ## Schválené zadání
 
@@ -201,3 +201,9 @@ f5 Release bez varování. pathfinder PASS včetně skutečného modulu na STA a
 ImageConverterAssetsTarget a PrismAssetTransfer ponechávají V1 import i Merge beze změny. Nová PrismRestoreSet přijímá pouze kompletní Replace v3 s assets. V1/2 nedokládají kompletní sadu podkladů, proto se do této projekce nesmějí normalizovat. Vstupem je vlastní již zřízený profil. Pod library.lock se kontroluje assets/library.json, plochá assets/blobs (nejvýše 64 souborů podle CollectionSnapshot), skutečná cesta ProfilesPath a WorkspacePath. Mimo jsou cache, originály externích obrázků a výstupní adresáře. Kontrola zahrnuje vazby všech profilů a konceptu, doménové dekódování, identitu a SHA obsahu každého členu. Chybějící, přebytečný nebo poškozený obsah se neopravuje. Kandidáty dokumentů vytvářejí stávající plánovače. Kapacita musí zahrnout staging a druhou materializaci celé projekce, původní objekty zůstanou přidělené při přesunu pod recovery.
 
 Vlastní f6a2, locked Release bez varování, prism-set PASS včetně druhé identity, locku, starých verzí a poškození. První běh f6a zachytil platný library.json.write.lock, nyní omezen na konkrétní prázdný vedlejší soubor. V1 SPB-07C.3 transfer 6/6. UI zatím bez zápisu.
+
+### FIN-6b – čtyři kroky jedné transakce
+
+PrismProjection propojuje JSON s DiskRestoreWorkspace. Plán váže kandidáty podle cíle, identity, SHA a zdroje, odmítá smíšený výběr, Merge, omise i remap. Vlastní kvalifikační kompozice používá RestoreGate a library.lock. Existující claim a SwapPhase chrání i vracejí originály přesunem na stejném svazku. Nová sada se připraví celá, včetně shodných blobů. Staré objekty zůstávají v recovery, žádný GC. Přesuny ochrany a karantény ponechají původní alokace. CheckV2Space znovu účtuje celou druhou sadu včetně dokumentů a 2 MiB režie nad rezervou, CheckRollbackSpace ověřuje rezervu i před terminálním zápisem. Pořadí je kolekce, manifest, profily, workspace. Každý krok má své intent a ověření, nejde o atomický přesun čtveřice. Před terminálním stavem probíhá kontrola vazeb. Tvar žurnálu beze změny, stará registrace nezná 0blobs ani nové StorageIdentity.
+
+f6b2 odhalil rozdílnou velikost písmen hexadecimálního SHA, staging teď dodržuje malá písmena diskového kontraktu. f6b3 locked Release a prism PASS pro zámek, cancel, nedostatek prostoru, rollback s původními revizemi, commit a čistý další start. IC-D7 P2-01 V1 z f6a2 3/3. Bez vazby na veřejný profil nebo editory.

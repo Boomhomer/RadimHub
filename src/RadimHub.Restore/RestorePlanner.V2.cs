@@ -144,15 +144,43 @@ public sealed partial class RestorePlanner
                 throw new InvalidDataException("Vybraná komponenta chybí nebo je nekompatibilní.");
             // Bind the physical archive using the same stable handle that supplied the verified payloads.
             string sourceHash = await DiskRestoreWorkspace.HashAsync(source, token).ConfigureAwait(false);
+            var parts = active.OfType<PrismProjection.Part>().OrderBy(p => p.TargetId, StringComparer.Ordinal).ToArray();
+            PrismProjection.Projection? projectionSet = null;
+            if (parts.Length != 0)
+            {
+                if (parts.Length != 4 || active.Length != 4 || selected.Count != 1 || archive.IsIncomplete ||
+                    archive.Components.Single(c => c.Id == BackupComponentIds.ImageConverter).PayloadVersion != 3 ||
+                    mode != RestoreMode.Replace || omitted.Count != 0 || choices.Length != 0 || paths?.Any() == true ||
+                    parts.Any(p => p.Group != parts[0].Group)) throw new InvalidDataException("Unsupported Prism scope.");
+                projectionSet = parts[0].Group.Project(json.Single(), mode, token);
+                workspace.StagePrism(projectionSet, token);
+            }
             var files = workspace.Complete(sourceHash,
                 fileTargets.ToDictionary(pair => pair.Key, pair => pair.Value.TargetId, StringComparer.OrdinalIgnoreCase));
-            var memory = json.Where(component => !fileTargets.ContainsKey(component.Id)).ToArray();
+            var memory = json.Where(component => parts.Length == 0 && !fileTargets.ContainsKey(component.Id)).ToArray();
             var diskIds = fileTargets.Values.Select(target => target.TargetId).ToHashSet(StringComparer.Ordinal);
             var memoryPlan = BuildPlan(memory, sourceHash, memory.Select(component => component.Id).ToArray(), mode,
                 choices.Where(choice => !diskIds.Contains(choice.Key.TargetId)), paths, omitted, previewOnly: true);
             var disk = new List<DiskPreviewStep>();
             var space = new List<PreviewSpaceDemand> { new(sourcePath, source.Length, PreviewSpaceKind.Source, AlreadyAllocated: true) };
             var unknownSpace = new List<string>();
+            if (projectionSet != null)
+            {
+                space.Add(new(recoveryRoot, 2L << 20, PreviewSpaceKind.Working));
+                using var held = parts[0].Group.Coordinate();
+                if (!parts[0].Group.Inspect(token).SequenceEqual(projectionSet.Original)) throw new RestorePlanChangedException();
+                for (int i = 0; i < parts.Length; ++i)
+                {
+                    var part = parts[i];
+                    var candidates = Array.AsReadOnly(files.Where(f => f.Seal.Target == part.TargetId).ToArray());
+                    var step = new DiskPreviewStep(part, part.StorageIdentity, projectionSet.Original[i],
+                        DiskTransaction.DirectoryId(DiskTransaction.Parent(part)), [], candidates,
+                        [new(Guid.Empty, RestoreChangeKind.Changed, null, part.TargetId)], []);
+                    part.ValidateSelection(step, mode);
+                    disk.Add(step);
+                    space.Add(new(recoveryRoot, candidates.Sum(c => c.Seal.Length), PreviewSpaceKind.Publication));
+                }
+            }
             foreach (var step in memoryPlan.Steps)
             {
                 token.ThrowIfCancellationRequested();
@@ -231,7 +259,7 @@ public sealed partial class RestorePlanner
                 }
                 if (resolved != selected.Count)
                     throw new InvalidDataException("Vybraná komponenta v záloze chybí.");
-                if (active.OfType<IDiskPreviewTarget>().Any(target => !fileTargets.ContainsKey(target.ComponentId)))
+                if (active.OfType<IDiskPreviewTarget>().Any(target => target is not PrismProjection.Part && !fileTargets.ContainsKey(target.ComponentId)))
                     throw new InvalidDataException("Diskovému cíli chybí binární zdroje.");
                 workspace.Prepare(bytes);
             }
@@ -261,6 +289,8 @@ public sealed partial class RestorePlanner
     internal void RevalidateTargets(V2RestorePreview preview, CancellationToken token)
     {
         if (preview.Owner != this) throw new RestorePlanChangedException();
+        if (OperatingSystem.IsWindows() && preview.Disk.FirstOrDefault()?.Target is PrismProjection.Part prism &&
+            !prism.Group.Inspect(token).SequenceEqual(preview.Disk.Select(s => s.Original))) throw new RestorePlanChangedException();
         var selected = preview.SelectedComponents.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var registered = _targets.Values.Where(target => selected.Contains(target.ComponentId)).ToArray();
         var omitted = preview.Omitted.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);

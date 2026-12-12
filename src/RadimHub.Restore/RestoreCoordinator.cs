@@ -73,6 +73,7 @@ public sealed partial class RestoreCoordinator(RestoreGate gate, RestorePlanner 
                 if (journal.Claim != null) At(RestorePoint.BeforeCommit, -1);
                 foreach (var step in journal.Steps) RequireRevision(Resolve(step), step.Target);
                 VerifySwaps(gate.Pending, journal, token);
+                VerifyPrism(journal, token);
                 if (journal.Claim != null) token.ThrowIfCancellationRequested();
             }
             journal = journal with { State = JournalState.Committed };
@@ -335,6 +336,7 @@ public sealed partial class RestoreCoordinator(RestoreGate gate, RestorePlanner 
                 if (journal.Claim != null)
                 {
                     using var terminalPins = PinTargets(journal);
+                    VerifyPrism(journal, default);
                     using var verified = OpenCopies(evidence.Pending ? gate.Pending : ArchivePath(journal.OperationId), journal);
                     foreach (var step in journal.Steps)
                         RequireRevision(Resolve(step), journal.State == JournalState.Committed ? step.Target : step.Original);
@@ -408,6 +410,7 @@ public sealed partial class RestoreCoordinator(RestoreGate gate, RestorePlanner 
                         VerifyRestoredOriginal(Resolve(step), null, step, journal.OperationId);
                 }
             }
+            VerifyPrism(journal, default);
             journal = journal with { State = JournalState.RolledBack };
             Save(journal);
             At(RestorePoint.AfterTerminal, -1);
@@ -568,6 +571,15 @@ public sealed partial class RestoreCoordinator(RestoreGate gate, RestorePlanner 
         var target = Resolve(step);
         if (ReadTarget(target, target.ReadRevision) != step.Original)
             throw new RestoreEvidenceMismatchException($"Úložiště {step.TargetId} nemá původní revizi.");
+    }
+
+    private void VerifyPrism(RestoreJournal journal, CancellationToken token)
+    {
+        if (journal.Claim == null || Resolve(journal.Steps[0]) is not PrismProjection.Part first) return;
+        if (journal.Steps.Length != 4 || journal.Steps.Any(s => Resolve(s) is not PrismProjection.Part p || p.Group != first.Group))
+            throw new InvalidDataException("Incomplete Prism group.");
+        _ = first.Group.Inspect(token);
+        CheckRollbackSpace(journal);
     }
 
     private IRestoreTarget Resolve(JournalStep step) => planner.Resolve(step.TargetId, step.StorageIdentity);

@@ -5,7 +5,7 @@ namespace RadimHub.Modules.ImageConverter;
 
 // FIN-6a. Only the complete JSON v3 projection into an already provisioned private store is eligible.
 // The four revisions are bound separately by the disk plan, including the actual identities and bytes.
-internal sealed class PrismRestoreSet(string directory)
+internal sealed class PrismRestoreSet(string directory) : PrismProjection
 {
     internal const string Blobs = "imageconverter.0blobs";
     internal readonly PrismAssetLibrary Library = new(directory);
@@ -14,7 +14,7 @@ internal sealed class PrismRestoreSet(string directory)
     internal string LibraryLock => Path.Combine(Library.Root, PrismAssetLibrary.LockName);
     internal string[] Documents => [Library.ManifestPath, Profiles, Workspace];
 
-    internal FileStream Coordinate()
+    internal override FileStream Coordinate()
     {
         RestoreGate.EnsurePrivateRoot(Library.Root, create: false);
         CollectionSnapshot.RequireMainStream(LibraryLock);
@@ -22,7 +22,7 @@ internal sealed class PrismRestoreSet(string directory)
         return File.Open(LibraryLock, FileMode.Open, FileAccess.Read, FileShare.None);
     }
 
-    internal RestoreRevision[] Inspect(CancellationToken token)
+    internal override RestoreRevision[] Inspect(CancellationToken token)
     {
         foreach (var path in new[] { directory, Library.Root, Path.GetDirectoryName(Profiles)! })
         {
@@ -56,9 +56,9 @@ internal sealed class PrismRestoreSet(string directory)
         return [blobs.Revision, .. revisions];
     }
 
-    internal sealed record Projection(RestoreRevision[] Original, Dictionary<string, byte[]> Files);
+    internal IDiskTransactionTarget[] Targets() => Participants(Library.BlobDirectory, Library.ManifestPath, Profiles, Workspace);
 
-    internal Projection Project(BackupComponent input, RestoreMode mode, CancellationToken token)
+    internal override Projection Project(BackupComponent input, RestoreMode mode, CancellationToken token)
     {
         if (mode != RestoreMode.Replace || input.Id != BackupComponentIds.ImageConverter || input.PayloadVersion != 3 ||
             input.Status != BackupComponentStatus.Supported || !input.Payload.TryGetProperty("assets", out _))

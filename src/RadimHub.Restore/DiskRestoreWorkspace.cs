@@ -96,7 +96,7 @@ internal sealed class DiskRestoreWorkspace : IAsyncDisposable
             _ = owner.DisposeAsync();
         }
     }
-    private sealed record Staged(string Component, string LogicalId, Entry Entry, string Path, LocalBackupIdentity Identity);
+    private sealed record Staged(string Component, string LogicalId, Entry Entry, string Path, LocalBackupIdentity Identity, string? Target = null);
 
     public Guid Operation { get; } = Guid.NewGuid();
     public Guid Plan { get; } = Guid.NewGuid();
@@ -151,12 +151,27 @@ internal sealed class DiskRestoreWorkspace : IAsyncDisposable
         catch { stream.Dispose(); throw; }
     }
 
+    [SupportedOSPlatform("windows")]
+    internal void StagePrism(PrismProjection.Projection projection, CancellationToken token)
+    {
+        if (_owned.Count != 0 || _remaining != 0) throw new InvalidDataException();
+        Prepare(projection.Files.Values.Sum(bytes => bytes.LongLength));
+        foreach (var (id, bytes) in projection.Files)
+        {
+            token.ThrowIfCancellationRequested();
+            using var output = Stage(BackupComponentIds.ImageConverter, id, new(id, bytes.LongLength, Integrity.Hash(bytes).ToLowerInvariant(), "store"));
+            output.Write(bytes);
+            output.Flush();
+            _owned[^1] = _owned[^1] with { Target = BackupFiles.IsDigest(id) ? "imageconverter.0blobs" : id };
+        }
+    }
+
     internal IReadOnlyList<DiskRestoreCandidate> Complete(string sourceSha256, IReadOnlyDictionary<string, string> targetIds)
     {
         if (_state != WorkspaceState.Preparing || _remaining != 0 || Expired)
             throw new IOException("Staging nelze uzavřít jako ověřený.");
         var candidates = _owned.Select(file => new DiskRestoreCandidate(this,
-            new(Operation, Plan, file.Component, targetIds[file.Component], file.LogicalId, file.Entry.Size, file.Entry.Sha256,
+            new(Operation, Plan, file.Component, file.Target ?? targetIds[file.Component], file.LogicalId, file.Entry.Size, file.Entry.Sha256,
                 file.Identity, sourceSha256), file.Path)).ToArray();
         _state = WorkspaceState.Verified;
         return Array.AsReadOnly(candidates);
