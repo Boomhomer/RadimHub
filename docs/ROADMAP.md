@@ -67,6 +67,21 @@ Modernizace Prismu IC-A až IC-F je dokončená, po nezávislém review IC-F (po
 
 Na pracovní větvi `feature/backup-v2` je SPB-V2-02 kvalifikován pro návrhové review. Na [interní čtení a zápis 03](BACKUP_FORMAT_V2_03.md) navazují [binární capture a interní náhled 04](BACKUP_FORMAT_V2_04.md), [interní transakční obnova a zotavení 05](BACKUP_FORMAT_V2_05.md) a [interní evidence, plánování a retence 06](BACKUP_FORMAT_V2_06.md). Retence je omezena na izolované profily s doloženou obnovou. Veřejné cesty zůstávají V1. Etapy 07–08 a veřejná aktivace V2 mají vlastní brány. Opravy SPB-V2-FIX A–G po dynamickém review 01–06 jsou hotové na pracovní větvi a čekají na nezávislé review ([stav a zbytková rizika](BACKUP_FORMAT_V2_FIX.md)). Nálezy R13 provozu automatiky (F01–F04, F06, F07) jsou opraveny v [SPB-V2-FIX-R13](BACKUP_FORMAT_V2_FIX_R13.md) a čekají na nezávislé review. Nálezy review FIX-R13 SPB-Q04-F02 (P1, retence po vrácení hodin) a SPB-Q04-F01 (P2, opakovaný zápis po dosažení stropu) opravuje [HOTFIX-Q04](BACKUP_FORMAT_V2_HOTFIX_Q04.md), také s čekáním na nezávislé review; ostatní nálezy Q mají brány tamtéž. R13-F05 patří do 08A. Etapa 07 a veřejná aktivace V2 zůstávají NO-GO. Vzájemné pořadí ADX → System Tray → Scribe se zachovává.
 
+### SPB-V2-07B-FIX • pouze pracovní větev
+
+[Interní opravy BFX-1 až BFX-7](BACKUP_FORMAT_V2_07B_FIX.md) jsou hotové na pracovní větvi.
+
+- **Opraveno interně (vlastní ověření, ne nezávislé review):** G07-F01/F02/F03, Q04-F03, Q05-F01 a G07-OBS01/02/03.
+- **Pathfinder:** most k doloženému umístění je ověřen jen v testovacím hostu.
+- **Produkční obnova Pathfinderu a Prismu zůstává blokovaná.** Prism nemá transakční kontrakt pro kolekci podkladů.
+- **BFX-7:** plné sady i laboratoř prošly. Nový nález BFX7-F01 (P2): Reconcile neuzavře izolovanou capture prokázanou jako neprovedenou, rezervace zůstává trvale. Zůstává otevřený k rozhodnutí.
+- **Stav bran:** aktuální stav nálezů G07 je v mapě v dokumentu etapy. Tabulka 07A níže zachycuje stav před opravami.
+
+| Další brána | Podmínka |
+|---|---|
+| Cílené nezávislé review BFX | GO. Musí ho provést agent, který opravy neimplementoval. Součástí je rozhodnutí o BFX7-F01. |
+| Připojení 07B (rozhodovací UI, managed automatika, kvalifikace, rozšířená obnova) | NO-GO do review a samostatného souhlasu. Před rozhodováním navíc BFX7-F01, API pro externí NeedsDecision, trvalý důkaz obnovitelnosti a politika sidecarů. |
+| 08, veřejná V2, merge, vydání, verze | NO-GO. Platí beze změny. |
 ### SPB-V2-07B-RO • pouze pracovní větev
 
 [Čtecí diagnostika](BACKUP_FORMAT_V2_07B_RO.md) je v testovací laboratoři. Samostatná pozorování žurnálu, inventáře, evidence a úloh neudělují oprávnění k zápisům ani úklidu. P-06 a CAL-R07/R09 platí ve stejném rozsahu jako v 07A. Níže uvedené blokace 07A zůstávají při předání RO otevřené.

@@ -1,4 +1,4 @@
-﻿
+
 # SPB-V2-07B-FIX • interní opravy
 
 Schváleno společným zadáním 21A8BA254723D5B3B8ADC2EA04AB047FCE725D9DA081237392C5B7903B3BD1DE. Výchozí SHA 07A dee51f3c37943342b4cdcf4a9accc466ad73b0ed, ověřený [checkpoint RO](BACKUP_FORMAT_V2_07B_RO.md) a6cb646c860571afb2cfbd7ee74a4dd9e6fced90 se shodným originem a čistým stromem, main 9cb6c0d. Lokální G07 odpovídá hash v 07A. P-06 a CAL-R07/R09 beze změny. Pouze interní enginy, testy a dokumentace, bez aktivace UI, skutečných profilů, síťových cílů, migrace uživatele, vydání, verzí, merge, 08 a current. Brána po 7 blocích je cílené nezávislé review.
@@ -77,3 +77,83 @@ HubComponents registruje RozcestnikTransfer.Backup a Restore a ImageConverterTra
 b6-v1path 14/14, b6-v1prism 6/6, b6-asset IC-D7 P2-01 3/3 včetně závislého profilu, poškození a zamčeného cíle. b6-compat 4 PASS včetně pěti adaptérů a historie verzí. V prvních iteracích test držel předchozí staging a očekával CanApply u LegacyProjection. Opraveno uvolněním draftu a testováním PreviewOnly, úplnosti, kapacity a konfliktů přes V2. b6s doložil blokaci restartu přes původní registraci. Negativní větev zůstává.
 
 b6t-path PASS. Merge a Replace zahrnují potvrzení, stale hash, změnu identity při stejném obsahu, revizi, zámek, cizí kořen, commit i rollback. Samostatný proces skončil po Apply s exit 73. Původní resolver zůstal Blocked, s mostem se obnovil původní SHA a další recovery byl Clean. BFX-6 dokončeno v tomto rozsahu. Dále závěrečná regrese BFX-7.
+
+### BFX-7 · závěrečná integrace (Claude Code po převzetí od Codexu)
+
+Převzato na 3c5fe0c67705343c929485ec75d14b20be028a81: čistý strom, origin shodný, žádná další práce po BFX-6. Bloky RO-1 až RO-6 a BFX-1 až BFX-6 se neopakovaly. **Vlastní testy agenta, ne nezávislé review.** Testovaný kód je 3c5fe0c, commit BFX-7 mění jen `docs/`.
+
+**Audit volání (statický, git diff a grep).** `git diff dee51f3 3c5fe0c -- src` mění jen RadimHub.Backup a RadimHub.Restore. Shell, moduly, ShellComposition, startup, plánovač, veřejné Settings a V1 jsou od 07A i RO beze změny. V produkčním kódu nemají volající `QualificationWorkspace.CreateSynthetic`, `ManagedCoverage.Qualify` ani statický `ShellBackupScheduler.CheckManagedAsync`. Nová produkční volání rozhodnutí, retence, kvalifikace ani managed zápisu nevznikla. UI testovacího hostu se od RO-5 změnilo jen whitelistem výstupu laboratoře a testy Pathfinderu.
+
+**Rozsah a důvod.** BFX mění interní smlouvy Backup a Restore (evidence, publikace, uzávěra, `LocalBackupFile`, `BoundedArchive`, kvalifikace). Proto proběhly plné sady Backup a Restore, Compat s pěti adaptéry, všichni konzumenti V2 v nastavení, doménové V1 regrese Pathfinderu a Prismu a laboratoř 07A/RO. Vizuální kontrola nebyla povinná, protože UI se nezměnilo. Pro kontrolu prezentace po změně enginu byl prohlédnut snímek `visual/budget-Light-100` z nového běhu. Velké benchmarky, NAS, napájení a síť patří 08A.
+
+**Výsledky (nově naměřeno, Release, SDK 10.0.405, Windows x64, čistý strom).** Skripty `artifacts/spb-v2-07b-fix/final/run-final.ps1` (kopie skriptu R13/HOTFIX rozšířená o lab a harnessy) a `run-final2.ps1`. Každý běh měl vlastní TEMP, TMP a test root. Použity `--artifacts-path`, `--disable-build-servers` a `RestoreLockedMode`. Souhrny `summary.txt` 5B50190C674D92B2 a `summary2.txt` 804FC044974B406F.
+
+| Sada | Výsledek |
+|---|---|
+| Build Backup, Restore, Compat, Kalendář a RadimHub.Tests, Shell Release | exit 0 |
+| Backup.Tests (plná) | 27/27 |
+| Restore.Tests (plná) | 50/50 |
+| Compat (pět adaptérů, V1, V2, Prism 1–3, Kalendář 1–2, CAL-R07) | 4/4 PASS |
+| Calendar Transfer | 15/15 |
+| Settings Integration | 15/15 |
+| Settings Shell | 7/7 |
+| Synapse XML restore | 10/10 |
+| Synapse live validation | 5/5 |
+| V1 Pathfinder `--settings-rozcestnik --only SPB-07B` | 14/14 |
+| V1 Prism `--settings-imageconverter --only "SPB-07C.3 transfer:"` | 6/6 |
+| Prism assets `--prism-icd --only "IC-D7 P2-01"` | 3/3 |
+| Laboratoř: boundary, manual, draft, preview, apply, read, recovery, space, diagnostics, matrix, visual, pathfinder | 12× exit 0 |
+
+První běh laboratoře skončil `Neznámé umístění laboratoře`, protože `LabProfile.Output` připouští jen sestavení v `artifacts/spb-v2-07b-fix/build`. Test host byl přestavěn tam a laboratoř zopakována. Kód se kvůli tomu neměnil.
+
+**Reprodukční harnessy.** Originály v `original/` a kopie BFX v `harness/` jsou nedotčené. Kvůli záměrnému odstranění `QualificationWorkspace.Create` v BFX-5 se g3, g4 a R13 proti finálnímu kódu nepřeložily. Proto vznikly kopie v `final/harness` s nejmenšími odchylkami:
+
+- **g3 a g4:** jen tělo nespouštěné funkce `Links` nahrazeno verzí z g2 ověřenou v BFX-5. Vybrané scénáře se nemění.
+- **Q:** znovu všechny sekce místo výběru Q04-R3 a Q05-W z BFX-5, aby proběhly i Q04-R1/R2, Q03-K/H a Q08.
+- **R13 D05:** případy c7/c8 (`ManagedCoverage` přes odstraněné `Create`) jsou vypsány jako NOT RUN. Stejnou smlouvu pokrývá Restore „R13-E qualification…“ a QualificationIsolation v plné sadě.
+
+| Harness | Výsledek | Shoda s předchozím checkpointem |
+|---|---|---|
+| g1 (ReturnProbe 1600 B, ClockProbe) | exit 0. Celkem 1 338 B ≤ 1 600 B, druhý plán Verified, pending prázdné, po korekci hodin NeedsDecision | shodné s `clock/g1.log` (bez ID a časů) |
+| g2 (ReturnProbe 1050 B, Links) | exit 0. Druhá capture NeedsDecision, 669 B. Hardlink odmítnut, ReadOnly vnějšího sentinelu zachován | shodné s `workspace2/g2.log` |
+| g3 (32 GiB, syntetické délky) | exit 0. 34 359 737 987 B ≤ 34 359 738 368 B | odpovídá BFX-2 |
+| g4 (LateProgress) | exit 0. Sequence 1 z 5, Failures 4, NeedsDecision true, Verified prázdné, dnes i zítra 0 běhů | odpovídá BFX-4 |
+| Q (výběr BFX) | `findings=0 broken=0` | shodné s `workspace2/Q.log` |
+| Q (všechny sekce) | **exit 1, `findings=0 broken=2`**. Q04-F01, F02, F03 a Q05-W1 až W6 jsou EXPECTED nebo CONTROL. Q03-K čtyřikrát EXPECTED. **Q03-H hardlink/reconcile a locked/reconcile BROKEN**, viz BFX7-F01. Q08 V1 rename OBS | Na 18bd9e0 (HOTFIX-Q04) tytéž kontroly prošly |
+| R13 main | exit 0, `controls failed: 0`. F01 až F04 a F07 se nereprodukují | – |
+| R13 d05 | 0 neočekávaných. c7/c8 NOT RUN, viz výše | – |
+| R13 d03 | exit 1, **není čistý PASS**. Jediný označený případ `gap-before-first-member` (Structure / UnknownFormat), tedy známé OBS-R13-06. Reader V2 ani směrování se v BFX nezměnily | – |
+
+**BFX7-F01 (nový, P2, Backup, otevřený).** Od BFX-2 (2f802d0) `DecideManagedAsync(Reconcile)` uzavře izolovanou capture jen při `Unused` bez intentu. Jinak vrací NeedsDecision, a to i při `NotPerformed`. `RecoverCaptureAsync` přitom stejný důkaz (`RecoverUnpublishedAsync`: žádný intent, ready, publishing, complete, decision ani finální jméno a staging odpovídající vlastnímu staged záznamu) dál přijímá a operaci uzavírá.
+
+- **Následek:** capture izolovaná kvůli překážce (hardlink nebo zamčený staging) po odstranění překážky při Reconcile smaže vlastní staging, ale otevřená operace a její rezervace celého bound zůstanou. Podle kódu (staticky) vrátí každý další Reconcile znovu `NotPerformed` → NeedsDecision. Retain jen potvrdí držení. Rezervace se tak nikdy neuvolní, opakované případy postupně vyčerpají rozpočet plánu i profilu a strop 64 otevřených operací (OBS-Q03-03).
+- **Riziko:** data se neztrácejí, cizí objekty se nemažou. Jde o životnost a nekonzistenci mezi dvěma cestami se stejným důkazem.
+- **Proč není opraveno:** zda je `NotPerformed` bez intentu dostatečný důkaz i pro rozhodnutí, je rozhodnutí o pracovní politice BFX-2 („nepřítomnost jména nic nedokazuje“). BFX-7 ji nemění. Očekávání harnessu se nemění a kontrola zůstává BROKEN.
+- **Brána:** rozhodnutí uživatele nebo cíleného review před jakýmkoli zpřístupněním Reconcile/Retain (rozhodovací UI 07B) a před managed plánováním.
+
+**Mapa ID po BFX** (stav je vlastní ověření, ne nezávislé review):
+
+| ID | Před | Po (commit) | Důkaz BFX-7 | Zbytkové riziko | Vlastník | Brána |
+|---|---|---|---|---|---|---|
+| G07-F01 P2 | rezervace 1 B, přijetí 1 338 B nad 1 050 B, 32 GiB překročeno | opraveno interně (2f802d0) | g1, g2, g3, ManagedReservations | historické otevřené capture bez bound blokují (`unknown-reservation`), záměrné zpřísnění; BFX7-F01 | Backup | nezávislé review, pak 07B |
+| G07-F02 P2 | profil Uncertain přes restarty | opraveno interně (7eda2c1) | g1 ClockProbe, ManagedClock | korekce vyžaduje explicitní rozhodnutí | Backup | review, 07B scheduler |
+| G07-OBS02 | přetečení DateTimeOffset | opraveno (7eda2c1) | ManagedClock (MinValue, MaxValue) | – | Backup | review |
+| Q04-F03 P3 | stale revize bez výstupu | opraveno interně (5cb72ca), `HistoricalRevision` | Q04-R3, ManagedHistorical | bez destruktivní politiky pro historické položky | Backup + Shell | rozhodovací UI 07B |
+| G07-OBS01 | pozdní záznam přepsal progress | opraveno (5cb72ca) | g4 | – | Backup | review |
+| G07-OBS03 | každý Limit = budget | opraveno (5cb72ca), `content-limit` | b4-limits, Backup 27/27 | D03 beze změny | Backup | review |
+| Q05-F01 P3 | dobrovolný seznam, lexikální porovnání | opraveno interně (46f0e15), jen syntetická továrna | Q05-W1–W6, QualificationIsolation | mount, offline, 8.3 a nepřátelský proces neověřeny; coverage jen v relaci | Restore | před produkční kvalifikací |
+| G07-F03 P2 | Dispose změnil ReadOnly vnějšího souboru | opraveno (46f0e15) | g2 Links, Q05-W5 | best-effort zbytek (`Residue`) | Restore | review |
+| Pathfinder MemoryPath | blokováno | most doložen jen v testovacím hostu (3c5fe0c), produkce blokována | lab-pathfinder, V1 14/14 | AppPaths, chybějící dokument a živý editor neověřeny | Restore + Pathfinder | samostatný souhlas po review |
+| Prism assets | blokováno | audit dokončen, **blokace zachována** | V1 6/6, IC-D7 3/3, Compat | chybí transakční kolekce | Restore + Prism | samostatný návrh |
+| BFX7-F01 P2 | – | **nový, otevřený** | Q03-H 2× BROKEN | trvalá rezervace izolované neprovedené capture | Backup | rozhodnutí před Reconcile v 07B |
+| R13-F05, V1 rename, OBS-R13-06/D03, externí NeedsDecision, trvalá coverage, sidecary, P-01–P-07, GAP | otevřeno | beze změny | Q08 OBS, d03 | dle ROADMAP | dle ROADMAP | 08A / před vydáním / 07B |
+
+**Rozhodnutí pro 07B.** Interní opravy: **GO pouze k cílenému nezávislému review BFX**, s otevřeným BFX7-F01 k rozhodnutí. Napojení rozhodovacího UI, managed automatiky, kvalifikace a rozšířené obnovy Pathfinderu: NO-GO do review a samostatného souhlasu. Produkční obnova Prismu a Pathfinderu: blokována. Veřejná V2, 08A/08B, merge, vydání, verze a `artifacts/current`: NO-GO. Verze žádné komponenty se nemění, jde o interní práci na pracovní větvi.
+
+### Stav předání po BFX-7
+
+- Hotovo: RO-1 až RO-6, BFX-1 až BFX-7.
+- Otevřené: BFX7-F01 a nálezy v mapě výše.
+- Projekt se sestaví (Release, locked restore). Jiný počítač potřebuje nové sestavení, protože `artifacts/` se nepřenáší.
+- Logy, snímky a harnessy zůstávají v `artifacts/spb-v2-07b-fix`. Smazány jsou jen regenerovatelné buildy a pracovní adresáře `final/`.
+- Další krok: cílené nezávislé review oprav BFX agentem, který je neimplementoval, a rozhodnutí o BFX7-F01. Další etapa se nezahajuje.
