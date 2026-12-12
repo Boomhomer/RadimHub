@@ -161,3 +161,17 @@ Regrese použily nezměněný produktový kód a původní testy. Poslední úpr
 - Po kontrole vlastníka a přesměrování uklizen pracovní náhled a výstupy sestavení sondy přes dotnet clean. Lokální sestavení, logy a syntetické stromy včetně důkazů ponechány mimo Git.
 
 **Verdikt 07A – CONDITIONAL GO** pro izolovaný testovací rozsah. Zápis jen pro plán s doloženým umístěním všech cílů. Pathfinder a Prism lze exportovat a prohlížet, pro zápis musí uživatel změnit výběr. Interní automatika je neaktivní. Omezení adaptéru, D03 ani G07 tím nejsou uzavřeny. Žádné vydání dotčených komponent, verze a changelogy zůstávají stejné, změnil se jen testovací host a dokumentace.
+
+### Stav předání po 07A-6
+
+Finální SHA testovaného kódu **489ec5295f16439be4ed740f980f5c6a407c8fbf**. Po push ověřena shoda HEAD a origin/feature/backup-v2 přes ls-remote, pracovní strom čistý. Následuje pouze tento dokumentační záznam, jeho SHA poskytne `git log -1 --format=%H -- docs/BACKUP_FORMAT_V2_07A.md`. Main při kontrole 9cb6c0d6546b25cfcc0610292e58e4f2df390cd2. Bloky 1–6 uzavřeny v uvedeném omezeném rozsahu. Žádné rozpracované zásahy do produktu.
+
+| Rozhodnutí | Stav |
+|---|---|
+| 07A v laboratoři | CONDITIONAL GO s omezením umístění cílů popsaným výše |
+| 07B pouze čtení | Doporučit samostatné schválení diagnostiky a návrhu životního cyklu. Nezahájeno. |
+| 07B rozhodování a zápisy | NO-GO do cílených oprav, rozhodnutí o sémantice a nového review. Každé připojení vyžaduje samostatný souhlas. |
+| Produkční kvalifikace | NO-GO do společné opravy Q05-F01 a G07-F03 a ověření izolace |
+| Veřejná V2, externí provoz, 08A/08B, vydání, main | NO-GO. Bez PR, merge, publikace do current nebo změny verzí. |
+
+Další krok závisí na výslovném rozhodnutí uživatele. Historické GO pro HOTFIX-Q04 nezavírá G07-F01, F02 ani F03.
