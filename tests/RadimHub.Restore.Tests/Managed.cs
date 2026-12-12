@@ -11,9 +11,10 @@ internal static partial class TransactionTests
 
     private static async Task Qualify(string root, BackupEngine engine, ManagedCoverage proof, ManagedArtifact item)
     {
-        var gate = new RestoreGate(Path.Combine(root, "restore"));
+        using var workspace = QualificationWorkspace.Create(root, [Path.Combine(root, "managed")]);
+        var gate = new RestoreGate(workspace.Recovery);
         string path = Path.Combine(root, "managed", item.Name);
-        string target = Path.Combine(root, "notes.txt");
+        string target = Path.Combine(workspace.Targets, "notes.txt");
         File.WriteAllText(target, "old");
         var planner = new RestorePlanner(engine, [new Notes("A.notes", target)]);
         var coordinator = new RestoreCoordinator(gate, planner);
@@ -24,11 +25,70 @@ internal static partial class TransactionTests
         }
         else
         {
-            await using var preview = await planner.PreviewV2Async(path, Path.Combine(root, "stage"), gate.Root, ["Notes"], RestoreMode.Replace);
-            proof.Qualify(coordinator, preview);
+            await using var preview = await planner.PreviewV2Async(path, workspace.Staging, gate.Root, ["Notes"], RestoreMode.Replace);
+            proof.Qualify(coordinator, preview, workspace);
             Require(proof.Covers(item));
         }
         Require(File.ReadAllText(target) == "new");
+    }
+
+    // R13-E: qualification refuses everything outside a workspace it did not create, before any claim or write.
+    internal static async Task QualificationIsolation(string root)
+    {
+        root = Path.GetFullPath(root);
+        var (owner, coverage) = await Prepare(root, ManagedMode.Custom, 1);
+        var item = owner.InspectManaged(Profile).Backups.Last();
+        string archive = Path.Combine(root, "managed", item.Name);
+        var engine = NotesEngine(new RestoreGate(Path.Combine(root, "capture")));
+        Reject(() => QualificationWorkspace.Create(Path.Combine(root, "managed"), [Path.Combine(root, "managed")]).Dispose());
+        Reject(() => QualificationWorkspace.Create(root, [Path.Combine(root, "managed"), root]).Dispose());
+        string live = Path.Combine(root, "live.txt");
+        string outside = Path.Combine(root, "outside");
+        CreatePrivate(outside);
+        using var workspace = QualificationWorkspace.Create(root, [Path.Combine(root, "managed")]);
+        string junction = Path.Combine(workspace.Targets, "alias");
+        // A junction needs no privilege; it is the alias a caller could slip under the targets directory.
+        using (var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe") { ArgumentList = { "/c", "mklink", "/J", junction, outside }, CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!)
+        {
+            mklink.WaitForExit();
+            Require(mklink.ExitCode == 0 && Directory.Exists(junction));
+        }
+        async Task Refused(string target, string gateRoot, string stage, ManagedCoverage proof)
+        {
+            File.WriteAllText(live, "live");
+            if (target != live && Directory.Exists(Path.GetDirectoryName(target))) File.WriteAllText(target, "old");
+            var gate = new RestoreGate(gateRoot);
+            var planner = new RestorePlanner(engine, [new Notes("A.notes", target)]);
+            await using var preview = await planner.PreviewV2Async(archive, stage, gate.Root, ["Notes"], RestoreMode.Replace);
+            Reject(() => proof.Qualify(new RestoreCoordinator(gate, planner), preview, workspace));
+            Require(!proof.Covers(item) && File.ReadAllText(live) == "live" &&
+                (target == live || !File.Exists(target) || File.ReadAllText(target) == "old"));
+        }
+        var fresh = new ManagedCoverage();
+        await Refused(live, workspace.Recovery, workspace.Staging, fresh);
+        // An alias under Targets is refused by the workspace itself (preview storage checks refuse it independently).
+        File.WriteAllText(Path.Combine(outside, "notes.txt"), "old");
+        Reject(() => workspace.RequireTarget(Path.Combine(junction, "notes.txt")));
+        Reject(() => workspace.RequireTarget(Path.Combine(junction, "deeper", "notes.txt")));
+        Reject(() => workspace.RequireTarget(Path.Combine(workspace.Targets, "..", "recovery", "x.txt")));
+        Reject(() => workspace.RequireTarget(workspace.Targets));
+        Reject(() => workspace.RequireRoot(Path.Combine(workspace.Recovery, "nested"), workspace.Recovery));
+        await Refused(Path.Combine(workspace.Root, "notes.txt"), workspace.Recovery, workspace.Staging, fresh);
+        await Refused(Path.Combine(workspace.Targets, "notes.txt"), Path.Combine(root, "restore"), workspace.Staging, fresh);
+        await Refused(Path.Combine(workspace.Targets, "notes.txt"), workspace.Recovery, Path.Combine(root, "stage"), fresh);
+        // A coordinator whose planner differs from the preview's is refused as well.
+        string good = Path.Combine(workspace.Targets, "notes.txt");
+        var goodGate = new RestoreGate(workspace.Recovery);
+        var goodPlanner = new RestorePlanner(engine, [new Notes("A.notes", good)]);
+        await using (var preview = await goodPlanner.PreviewV2Async(archive, workspace.Staging, goodGate.Root, ["Notes"], RestoreMode.Replace))
+            Reject(() => fresh.Qualify(new RestoreCoordinator(goodGate, new RestorePlanner(engine, [new Notes("A.notes", good)])),
+                preview, workspace));
+        Require(!fresh.Covers(item) && coverage.Covers(item));
+        string kept = workspace.Root;
+        workspace.Dispose();
+        if (Directory.Exists(kept))
+            throw new Exception("Workspace left: " + string.Join(", ", Directory.GetFileSystemEntries(kept, "*", SearchOption.AllDirectories)));
+        Require(File.ReadAllText(Path.Combine(outside, "notes.txt")) == "old" && File.ReadAllText(live) == "live");
     }
 
     private static async Task<(AutomaticBackups Owner, ManagedCoverage Coverage)> Prepare(string root, ManagedMode mode, int count)

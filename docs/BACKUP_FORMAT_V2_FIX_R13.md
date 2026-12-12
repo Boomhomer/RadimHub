@@ -216,6 +216,45 @@ Nový test `Managed budgets, rollover, cancellation and clock anomalies` (Backup
 
 Výsledky (Release, `artifacts/spb-v2-fix-r13/D/`): Backup.Tests `--managed` 5/5, plná Backup.Tests 25/25, Restore.Tests `Managed`, `Retention` a `RemovalCrash` 3/3, RadimHub.Tests `--settings-integration` 15/15.
 
+## R13-E Izolovaná kvalifikace (F06)
+
+Nová interní třída `QualificationWorkspace` (RadimHub.Restore):
+
+- `Create(rodič, chráněná umístění)` vytvoří nový adresář `rh-qualification-{guid}`. Musí ještě neexistovat. Dostane ACL jen pro vlastníka a SYSTEM, ověřený `EnsurePrivateRoot`. Pak vzniknou podadresáře `recovery`, `staging` a `targets`, se stejnou kontrolou.
+- Workspace drží handle na kořen a jeho identitu (svazek + file index, finální cesta) po celou dobu života.
+- Kořen se nesmí překrývat (předek, potomek ani shoda) s žádným chráněným umístěním, například živým kořenem HubPaths nebo managed profilem.
+- `RequireRoot` vyžaduje přesnou shodu s podadresářem workspace.
+- `RequireTarget` vyžaduje cestu striktně uvnitř `targets`. Nejhlubší existující předek musí mít finální cestu rovnou své cestě (`HoldDirectory` + `Identify`), takže na cestě není junction, symlink ani mount point. Cíl nesmí být reparse/offline.
+- Před každou kontrolou se ověří, že kořen má stále tutéž identitu.
+- `Dispose` maže jen vlastní workspace a jen po ověření identity. Postupuje odspodu a reparse body odstraňuje jako odkazy, nikdy do nich nevstupuje. Kořen se maže přes `DeleteOwned` podle identity.
+- Úklid je best-effort: při zásahu jiného procesu (např. skeneru) může zůstat prázdný privátní adresář. Na správnost to nemá vliv.
+
+`ManagedCoverage.Qualify(coordinator, preview, workspace)` (jediná varianta, původní bez workspace zrušena):
+
+- Ještě před claimem a `ApplyV2` ověří:
+  - že preview patří plánovači koordinátoru;
+  - kořen obnovy koordinátoru a preview (`RequireRoot` na `recovery`);
+  - staging preview (`RequireRoot` na `staging`);
+  - každý cíl.
+- Přípustné cíle jsou jen `DocumentRestoreTarget.FilePath` a `IDiskTransactionTarget.LivePath`. Jiný typ cíle se odmítne.
+- Koordinátor nově zpřístupňuje `RecoveryRoot` a `Planner` jen ke čtení.
+- Žádný příznak testu, řetězec ani název adresáře nic nedokazuje. Testy nepracují nad skutečným HubPaths.
+
+Testy:
+
+- Restore `QualificationIsolation`:
+  - workspace uvnitř chráněného umístění i chráněné umístění jako předek se odmítnou;
+  - cíl mimo workspace (živý soubor), cíl v kořeni workspace, cizí kořen obnovy a cizí staging se odmítnou bez zápisu, živý soubor zůstane;
+  - junction pod `targets` se odmítne přímo workspace (preview ho odmítá nezávisle přes `LocalStoragePath`);
+  - stejně se odmítne cesta s `..`, samotný `targets`, vnořený kořen a cizí plánovač;
+  - nová coverage nic nepokrývá;
+  - úklid odstraní workspace a cíl junction zůstane nedotčen.
+- `Managed`, `Retention` a `RemovalCrash` kvalifikují přes workspace.
+- Settings `ManagedFlow` kvalifikuje ve workspace vedle test HubPaths, s jeho kořenem a managed profilem jako chráněnými umístěními.
+- Neověřeno: zrušení tokenem během kvalifikace. `Qualify` token nepřijímá a `ApplyV2` běží s výchozím tokenem, beze změny proti FIX-G.
+
+Výsledky (Release, `artifacts/spb-v2-fix-r13/E/`): Restore.Tests `Managed`, `Retention`, `RemovalCrash` a `QualificationIsolation` 4/4, RadimHub.Tests `--settings-integration` 15/15.
+
 ## Stav předání
 
 - R13-A hotovo: inventura, reprodukce na 2ff18ea a akceptační scénáře.
@@ -223,4 +262,5 @@ Výsledky (Release, `artifacts/spb-v2-fix-r13/D/`): Backup.Tests `--managed` 5/5
 - Budget pro izolované rezervace se vynucuje až v R13-D.
 - R13-C hotovo: chybějící objekt bez důkazu je izolované rozhodnutí. `Reconcile` a `Retain` pro removal.
 - R13-D hotovo: sdílený budget a limit writeru, Count rollover s důkazem, klasifikace zrušení a anomálie hodin.
-- Další krok R13-E (izolovaný kvalifikační prostor `ManagedCoverage`).
+- R13-E hotovo: `QualificationWorkspace` a vázaná kvalifikace.
+- Další krok R13-F (Busy, diagnostika, F05 dokumentace, V1 rename transient).

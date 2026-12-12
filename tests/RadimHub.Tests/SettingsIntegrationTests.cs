@@ -377,8 +377,10 @@ internal static class SettingsIntegrationTests
             Throws<IOException>(() => owner.PinManaged(profile, 2, original.Id, false));
         Check(owner.InspectManaged(profile).Revision == 2);
         var proof = new ManagedCoverage();
-        var gate = new RestoreGate(Path.Combine(fixture.Paths.Root, "isolated"));
-        var isolated = new ManagedTarget(Path.Combine(fixture.Paths.Root, "isolated.json"));
+        // R13-E: qualification only inside a workspace it creates, disjoint from the live root and the managed profile.
+        using var workspace = QualificationWorkspace.Create(Path.GetDirectoryName(fixture.Paths.Root)!, [fixture.Paths.Root, path]);
+        var gate = new RestoreGate(workspace.Recovery);
+        var isolated = new ManagedTarget(Path.Combine(workspace.Targets, "isolated.json"));
         var planner = new RestorePlanner(new BackupEngine(registry), [isolated]);
         for (int i = 0; i < 2; i++)
         {
@@ -388,8 +390,8 @@ internal static class SettingsIntegrationTests
             var item = result.Local.Single().Artifact!;
             Check(result.External.Single().Outcome == MirrorState.Verified);
             File.WriteAllText(isolated.FilePath, "{}");
-            await using var preview = await planner.PreviewV2Async(Path.Combine(path, item.Name), stage, gate.Root, ["Fake"], RestoreMode.Replace);
-            proof.Qualify(new RestoreCoordinator(gate, planner), preview);
+            await using var preview = await planner.PreviewV2Async(Path.Combine(path, item.Name), workspace.Staging, gate.Root, ["Fake"], RestoreMode.Replace);
+            proof.Qualify(new RestoreCoordinator(gate, planner), preview, workspace);
             isolated.Verify();
         }
         var maintenance = await RadimHub.Shell.ShellBackupScheduler.CheckManagedAsync(owner, profile, fixture.Tasks,

@@ -82,6 +82,7 @@ internal static class Program
             ("Managed archive restore qualification", TransactionTests.Managed),
             ("Managed retention and stale decisions", TransactionTests.Retention),
             ("Managed retention process interruption", TransactionTests.RemovalCrash),
+            ("R13-E qualification restores only inside an isolated workspace", TransactionTests.QualificationIsolation),
             ("V2 memory and disk rollback", TransactionTests.Mixed),
             ("V2 complete collection Replace and disjoint Merge", TransactionTests.Collection),
             ("V2 collection restart", TransactionTests.CollectionCrash),

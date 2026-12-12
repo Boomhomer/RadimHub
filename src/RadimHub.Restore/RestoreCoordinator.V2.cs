@@ -9,6 +9,9 @@ public sealed partial class RestoreCoordinator
 {
     internal Action<SwapPhase>? PhaseSaved { get; set; }
     internal bool? PreclaimCleanupComplete { get; private set; }
+    // Read-only views for qualification isolation checks (R13-E).
+    internal string RecoveryRoot => gate.Root;
+    internal RestorePlanner Planner => planner;
     // Synchronous like the target coordination leases. No awaiting under a thread-affine store lock.
     internal V2RestoreResult ApplyV2(V2RestorePreview preview, string confirmation, CancellationToken token = default)
     {
