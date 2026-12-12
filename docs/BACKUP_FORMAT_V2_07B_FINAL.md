@@ -13,12 +13,12 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 | FIN-5 Pathfinder | ověřeno v syntetické kompozici |
 | FIN-6 Prism | částečně, izolovaný Replace v3 a restart PASS, UI PreviewOnly |
 | FIN-7 managed integrace v interní kompozici | interní příkazy a WinForms PASS v popsaném rozsahu |
-| FIN-8 publikační kandidát a kvalifikace | zbývá |
+| FIN-8 publikační kandidát a kvalifikace | publish a IL PASS, společná regrese zbývá |
 | FIN-9 uzavření | zbývá |
 
 - **Sestavení:** projekt jde sestavit. `RadimHub.Tests` v Release má 0 chyb a 0 varování.
 - **Artefakty:** `artifacts/spb-v2-07b-final/` je založený podle postupu 07A: nový prázdný adresář, chráněné ACL (aktuální uživatel a SYSTEM). Bez toho grant laboratoře správně odmítne rodiče. Na jiném počítači je nutné založit adresář stejným postupem a znovu sestavit, protože Git obsah `artifacts/` nepřenáší.
-- **Další krok** FIN-8.
+- **Další krok** FIN-8 – regrese.
 
 ## Schválené zadání
 
@@ -225,3 +225,15 @@ f7a2 locked build, commands PASS přes SettingsWork od inicializace po Count, pi
 Stránka odděluje návrh, uložené plány, inventář a příkazy. Žádné automatické zapnutí. Čtení i provedení běží přes SettingsWork, ovládací prvky sdílejí existující zákaz souběhu a zavření, zrušení je žádost. Akce vyžaduje načtení, výběr a potvrzení dopadu. Odchod, úprava návrhu i provedení výběr ruší. SampleEvidence má i značku pro restart a nenabízí správu. U kopie se odděluje potvrzení upozornění od výsledku publikace. Odmítnuté či nejisté pořízení není úspěch. Trvalé doklady jen Shell, žádný GC sidecarů. Prism v náhledu vysvětluje chybějící společnou koordinaci.
 
 f7b3 locked Release, managed-ui, commands, boundary PASS. Skutečné okno přes inicializaci, nový i změněný plán, run-now, Count, pin/unpin, nepřítomnost odstranění bez dokladu, dvě kvalifikace, potvrzené odstranění starší, lokální simulaci a rozhodnutí. Posun hodin při publikaci vložil testovacím vlastníkem izolovanou položku. V okně Retain, plný Count, odmítnutí Reconcile, zvýšení Count, přijetí a stale výběr po cizí revizi. Prohlédnuto deset snímků f7b3-mui (Light minimum i Dark běžná velikost, 96 DPI) a vybrané f7b2-ui. Po prvním průchodu posun při potvrzení odhalí i tlačítko. Rozpočet až do limitu, migrace neprázdné V1 a všechny varianty přerušení nebyly procházeny jednotlivě v okně. Diagnostické kódy jsou místy technické. Bez důkazu fyzického vyššího DPI.
+
+### FIN-8a – reprodukovatelný publish
+
+SDK 10.0.405. Nad 1e9b916 zamčený restore -r win-x64 selhal NU1004 jen v Backup (rid-before.log). Vzor ImageProcessing a XmlFeeds, RuntimeIdentifiers win-x64 bez vynucení výchozího RID. Jednorázově dotnet restore src/RadimHub.Backup --force-evaluate --artifacts-path "$r/rid" --disable-build-servers. Jediný rozdíl zámku je prázdná větev net10.0/win-x64. SharpZipLib 1.4.2, jeho rozsah, contentHash i vazba na Storage jsou identické, žádná změna tranzitivního grafu ani ostatních zámků. Normální locked Release bez RID prošel (normal.log).
+
+Pro $r = artifacts/spb-v2-07b-final v kořeni repozitáře, přesná změna tohoto commitu, výstup oddělený od runneru
+
+```powershell
+dotnet publish src/RadimHub.Shell -c Release -r win-x64 --self-contained false --artifacts-path "$r/rid" -o "$r/candidate" -p:RestoreLockedMode=true --disable-build-servers
+```
+
+Framework-dependent Shell, samostatný XmlWorker beze změny. 253 souborů, bez test hostu a fixtures. SHA-256 manifestu candidate.sha256 045DA890C2D0CA6503C697B9DB638075F3071C1C8E1B12E6CBF3CC89656F085F, EXE 81F9C2C8D4EFEE424F8770EBC901E5E62A915A4B7A6763B3AF58CD39D05E80A3, DLL F6B5427BD17DCBC7F78C9EFE5B625F6F18522A6CF1A4A4CBB157A4B76CCBFBA3. locks.sha256 4A15847D96A0D538B13DB83034CB8C1B596AC5F7F5B2896CE1985FDE412108E1, Backup lock 0D148B9FE79695B65781626B1006D5162AE4BB76661B8E2C8DAB2D3A2D0FD72E. audit-candidate 2045 metod, 80 interních typů, 16 volání pro 15 povolených dvojic (dvě větve DecideManagedAsync), žádná nečekaná vazba. ShellBackupScheduler.CheckManagedAsync zůstává bez volajícího.
