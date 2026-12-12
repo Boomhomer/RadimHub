@@ -11,14 +11,14 @@ Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_
 | FIN-3 trvalý důkaz obnovitelnosti | ověřeno pro samotný Shell |
 | FIN-4 sidecary a fyzická režie | inventura ověřena, žádný bezpečný kandidát |
 | FIN-5 Pathfinder | ověřeno v syntetické kompozici |
-| FIN-6 Prism | transakce ověřena, restart zbývá |
+| FIN-6 Prism | částečně, izolovaný Replace v3 a restart PASS, UI PreviewOnly |
 | FIN-7 managed integrace v interní kompozici | zbývá |
 | FIN-8 publikační kandidát a kvalifikace | zbývá |
 | FIN-9 uzavření | zbývá |
 
 - **Sestavení:** projekt jde sestavit. `RadimHub.Tests` v Release má 0 chyb a 0 varování.
 - **Artefakty:** `artifacts/spb-v2-07b-final/` je založený podle postupu 07A: nový prázdný adresář, chráněné ACL (aktuální uživatel a SYSTEM). Bez toho grant laboratoře správně odmítne rodiče. Na jiném počítači je nutné založit adresář stejným postupem a znovu sestavit, protože Git obsah `artifacts/` nepřenáší.
-- **Další krok** FIN-6c.
+- **Další krok** FIN-7a.
 
 ## Schválené zadání
 
@@ -207,3 +207,9 @@ Vlastní f6a2, locked Release bez varování, prism-set PASS včetně druhé ide
 PrismProjection propojuje JSON s DiskRestoreWorkspace. Plán váže kandidáty podle cíle, identity, SHA a zdroje, odmítá smíšený výběr, Merge, omise i remap. Vlastní kvalifikační kompozice používá RestoreGate a library.lock. Existující claim a SwapPhase chrání i vracejí originály přesunem na stejném svazku. Nová sada se připraví celá, včetně shodných blobů. Staré objekty zůstávají v recovery, žádný GC. Přesuny ochrany a karantény ponechají původní alokace. CheckV2Space znovu účtuje celou druhou sadu včetně dokumentů a 2 MiB režie nad rezervou, CheckRollbackSpace ověřuje rezervu i před terminálním zápisem. Pořadí je kolekce, manifest, profily, workspace. Každý krok má své intent a ověření, nejde o atomický přesun čtveřice. Před terminálním stavem probíhá kontrola vazeb. Tvar žurnálu beze změny, stará registrace nezná 0blobs ani nové StorageIdentity.
 
 f6b2 odhalil rozdílnou velikost písmen hexadecimálního SHA, staging teď dodržuje malá písmena diskového kontraktu. f6b3 locked Release a prism PASS pro zámek, cancel, nedostatek prostoru, rollback s původními revizemi, commit a čistý další start. IC-D7 P2-01 V1 z f6a2 3/3. Bez vazby na veřejný profil nebo editory.
+
+### FIN-6c – restart a kvalifikace
+
+f6c prism-crash PASS. Rodič ukončil 13 skutečných potomků v AfterProtection, ClaimPublished, ProtectedOriginal a PublishedCandidate pro každý ze čtyř cílů, BeforeCommit, BeforeUndo(2) a AfterTerminal. Znovu vytvořený plánovač nad samostatným gate ve stage obnovil původní revize nebo celý commit a při druhém otevření hlásil Clean. Porovnán SHA serializovaných čtyř revizí včetně identit, ověřeny vazby. f6c2 prism PASS včetně cizího sentinelového souboru po náhledu. prism-qualification PASS pro skutečný managed archiv v3 do prázdného QualificationWorkspace se zřízenými rodiči a lockem. ManagedCoverage vznikla po celé obnově a readbacku byla ověřena. Samotný náhled ani nový vlastník takový doklad nemá.
+
+Rozsah je testovací kompozice bez otevřeného editoru. V2Context obnovuje při startu vlastní hlavní žurnál, test samostatně sestavuje čtyři účastníky a otevírá jejich vyhrazený gate před použitím dat. Běžný interní editor dosud nedokládá společné zmrazení profilu, pracovní plochy a knihovny ani tuto registraci při startu. Library.lock sám na editory nestačí. Proto Prism v okně zůstává PreviewOnly, žádný persistentní doklad ani retenční oprávnění. Před povolením vyžaduje společnou registraci, freeze a test změny v editoru, shodného blobu, konfliktů a úplnou matici starších vstupů. Staré recovery důkazy nejsou uklízeny.
