@@ -115,12 +115,23 @@ internal static partial class ManagedTests
         Require(kept.Open.Single() == open with { Acknowledged = true } && !AutomaticBackups.Blocked(kept, PlanId) &&
             Directory.GetFiles(path).Where(f => !f.EndsWith("automatic-state.json")).Order()
                 .SequenceEqual(files.Where(f => !f.EndsWith("automatic-state.json"))));
-        Reject(() => owner.DecideManagedAsync(Profile, kept.Revision, open.Operation,
-            AutomaticBackups.ManagedDecision.Retain).GetAwaiter().GetResult());
+        // A replay at the same current revision must leave the acknowledged hold intact.
+        Require((await owner.DecideManagedAsync(Profile, kept.Revision, open.Operation,
+            AutomaticBackups.ManagedDecision.Retain)).Outcome == LocalOutcome.NeedsDecision &&
+            owner.InspectManaged(Profile).Revision == kept.Revision);
         // Documents written before R13 keep their digest: the optional members are absent while unused.
         Require(!System.Text.Encoding.UTF8.GetString(Pack(kept with { Unresolved = null })).Contains("unresolved"));
-        Require((await owner.CaptureManagedAsync(Profile, PlanId, 1, runNow: true)).Outcome == LocalOutcome.Verified);
+        var resumed = await owner.CaptureManagedAsync(Profile, PlanId, 1, runNow: true);
         Require(owner.InspectManaged(Profile).Open.Single().Operation == open.Operation);
+        if (open.Intent == null)
+        {
+            // StagingCreated has no durable length proof. Acknowledgment cannot free its entire plan budget.
+            Require(open.Bound == Policy.Bytes && open.Reserved == open.Bound &&
+                resumed is { Outcome: LocalOutcome.NeedsDecision, Reason: "budget" } &&
+                owner.InspectManaged(Profile).Revision == kept.Revision);
+            return;
+        }
+        Require(resumed.Outcome == LocalOutcome.Verified);
         // HOTFIX-Q04: the isolated operation keeps its reserved number; the next capture is numbered after it.
         Require(owner.InspectManaged(Profile) is { } numbered && numbered.Backups.Last().Sequence == open.Sequence + 1 &&
             numbered.LastSequence == open.Sequence + 1);

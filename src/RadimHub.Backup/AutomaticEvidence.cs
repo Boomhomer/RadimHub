@@ -56,7 +56,9 @@ internal sealed record Removal(Guid Id, Guid Operation, long Revision, string Re
 // proven by fresh evidence or explicitly acknowledged; nothing it refers to is ever removed on its behalf.
 internal sealed record UnresolvedOperation(string Kind, Guid Operation, Guid Plan, long PolicyRevision, string Scope,
     DateTimeOffset Since, string Reason, long Reserved, Guid? Artifact, bool Acknowledged,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Sequence = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Sequence = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Bound = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] V2Receipt? Intent = null)
 {
     internal const string Capture = "capture", Removal = "removal";
 }
@@ -232,6 +234,14 @@ internal static class AutomaticEvidence
                 if (u is null) throw Invalid();
                 Require(u.Kind == UnresolvedOperation.Capture || u.Sequence == null);
                 Numbered(u.Sequence);
+                Require(u.Bound == null || (u.Kind == UnresolvedOperation.Capture && u.Bound > 0 &&
+                    u.Bound <= Budgets.Internal.ArchiveBytes && u.Reserved <= u.Bound));
+                if (u.Intent is { } intent)
+                    Require(u.Bound != null && intent.Version == 1 && !intent.Completed && intent.Operation == u.Operation &&
+                        intent.Length == u.Reserved && intent.FileName == ManagedArtifact.NameOf(u.Operation) &&
+                        intent.BackupId != Guid.Empty && intent.Identity.FileIndex != 0 && intent.Identity.Volume == state.Root.Volume &&
+                        BackupFiles.IsDigest(intent.Sha256));
+                else Require(u.Bound == null || u.Reserved == u.Bound);
                 Require(u.Operation != Guid.Empty && operations.Add(u.Operation) && plans.Contains(u.Plan) &&
                     u.PolicyRevision > 0 && BackupFiles.IsDigest(u.Scope) && Utc(u.Since) && u.Reason is { Length: > 0 and <= 64 } &&
                     (u.Kind == UnresolvedOperation.Capture

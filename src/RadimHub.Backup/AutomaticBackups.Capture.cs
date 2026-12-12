@@ -66,30 +66,31 @@ public sealed partial class AutomaticBackups
             Save(state, Update(state, Interrupted(progress, capture.Operation, Reason(result.State))) with { Capture = null });
             return new(capture.Plan, LocalOutcome.Failed);
         }
-        var open = new UnresolvedOperation(UnresolvedOperation.Capture, capture.Operation, capture.Plan, capture.PolicyRevision,
-            capture.Scope, engine.Time.GetUtcNow(), "unproven-publication", Occupied(capture, progress.Policy), null, false,
-            capture.Sequence);
-        Save(state, state.WithOpen([.. state.Open, open]) with { Capture = null });
-        return new(capture.Plan, LocalOutcome.NeedsDecision);
+        return Isolate(state, capture, "unproven-publication");
     }
 
-    // The writer is gone (automatic.lock is held), so what its own objects occupy now is what the isolated operation
-    // keeps reserved. Anything unreadable reserves the whole limit of the reservation.
-    private long Occupied(ReservedCapture capture, ManagedPlan plan)
+    private LocalRun Isolate(ManagedIndex state, ReservedCapture capture, string reason)
     {
-        long limit = capture.Limit ?? plan.Maximum;
-        try
-        {
-            long used = 0;
-            foreach (string name in new[] { $".radimhub-v2-{capture.Operation:N}.archive", ManagedArtifact.NameOf(capture.Operation) })
-            {
-                var info = new FileInfo(Path.Combine(_directory, name));
-                if (info.Exists) used = checked(used + info.Length);
-            }
-            return Math.Clamp(used, 1, limit);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OverflowException) { return limit; }
+        var policy = state.Plans.Single(p => p.Policy.Id == capture.Plan).Policy;
+        var intent = IntentFor(capture.Operation);
+        if (capture.Limit is not long limit || intent?.Length > limit) intent = null;
+        var open = new UnresolvedOperation(UnresolvedOperation.Capture, capture.Operation, capture.Plan,
+            capture.PolicyRevision, capture.Scope, capture.Started, reason,
+            intent?.Length ?? capture.Limit ?? policy.Maximum, null, false, capture.Sequence, capture.Limit, intent);
+        Save(state, state.WithOpen([.. state.Open, open]) with { Capture = null });
+        return new(capture.Plan, LocalOutcome.NeedsDecision, Reason: reason);
     }
+
+    private V2Receipt? IntentFor(Guid operation)
+    {
+        try { return BackupFiles.PublishingIntent(_directory, operation); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        { return null; }
+    }
+
+    // Historical open entries may have been accounted for as just one byte.
+    private static bool UnknownReservation(ManagedIndex state) =>
+        state.Open.Any(u => u.Kind == UnresolvedOperation.Capture && u.Bound == null);
 
     // R13-D1: the bytes a new capture of this plan may write. Plan and profile ceilings are shared real limits, not
     // reservations: recorded items and every unresolved capture count against them; the archive maximum caps the rest.
@@ -172,12 +173,15 @@ public sealed partial class AutomaticBackups
         var rest = state.Open.Where(u => u.Operation != operation);
         if (decision == ManagedDecision.Retain)
         {
-            Require(!open.Acknowledged);
+            if (open.Acknowledged) return new(open.Plan, LocalOutcome.NeedsDecision, Reason: open.Reason);
             Save(state, state.WithOpen([.. rest, open with { Acknowledged = true }]));
             return new(open.Plan, LocalOutcome.NeedsDecision);
         }
         if (open.Kind == UnresolvedOperation.Removal)
             return await ReconcileRemovalAsync(state, open, token).ConfigureAwait(false);
+        if (open.Bound == null) return new(open.Plan, LocalOutcome.NeedsDecision, Reason: "unknown-reservation");
+        if (open.Intent != null && IntentFor(operation) != open.Intent)
+            return new(open.Plan, LocalOutcome.NeedsDecision, Reason: "publication-evidence");
         var result = await BackupFiles.RecoverUnpublishedAsync(_directory, operation, ManagedArtifact.NameOf(operation),
             engine.Registry, token).ConfigureAwait(false);
         if (token.IsCancellationRequested || result.State == V2PublicationState.Cancelled)
@@ -185,9 +189,9 @@ public sealed partial class AutomaticBackups
         var progress = state.Plans.Single(p => p.Policy.Id == open.Plan);
         if (result.State == V2PublicationState.Verified && progress.Policy.Revision == open.PolicyRevision &&
             progress.Policy.Scope == open.Scope)
-            return await RecordAsync(state, operation, open.Plan, open.Since, result, s => s.WithOpen(rest), null, open.Sequence)
+            return await RecordAsync(state, operation, open.Plan, open.Since, result, s => s.WithOpen(rest), open.Bound, open.Sequence)
                 .ConfigureAwait(false);
-        if (result.State is V2PublicationState.NotPerformed or V2PublicationState.Unused)
+        if (result.State == V2PublicationState.Unused && open.Intent == null)
         {
             Save(state, Update(state.WithOpen(rest), Interrupted(progress, operation, Reason(result.State))));
             return new(open.Plan, LocalOutcome.Failed);
@@ -209,6 +213,7 @@ public sealed partial class AutomaticBackups
         Require(plan.Revision == policyRevision);
         CheckSelection(plan);
         var now = engine.Time.GetUtcNow();
+        if (UnknownReservation(state)) return new(id, LocalOutcome.NeedsDecision, Reason: "unknown-reservation");
         if (Blocked(state, id)) return new(id, LocalOutcome.NeedsDecision);
         if (clockDecision is { } observed)
             // R13-D3: one controlled capture, bound to the observed revision and only while the anomaly exists.
@@ -317,6 +322,19 @@ public sealed partial class AutomaticBackups
         CheckSelection(plan);
         var proof = result.Receipt!;
         var archive = result.Archive!;
+        var remaining = settle(state);
+        var pending = state.Open.SingleOrDefault(u => u.Operation == operation);
+        LocalRun Hold(string reason) => state.Capture is { } active
+            ? Isolate(state, active, reason)
+            : new(planId, LocalOutcome.NeedsDecision, Reason: reason);
+        if (bound == null || UnknownReservation(remaining))
+            return Hold("unknown-reservation");
+        if (proof.Length > bound || proof.Length > CaptureLimit(remaining, plan))
+            return Hold("reservation-budget");
+        if (IntentFor(operation) != proof with { Completed = false } ||
+            (pending?.Intent is { } intent && intent != proof with { Completed = false }) ||
+            state.Backups.Any(b => b.Id == proof.BackupId || b.Identity == proof.Identity))
+            return Hold("publication-evidence");
         Require(proof.Completed && proof.Operation == operation && proof.FileName == ManagedArtifact.NameOf(operation) &&
             archive.Kind == BackupKind.Scheduled && archive.Scope == plan.Mode.ToString().ToLowerInvariant() &&
             proof.Length <= Math.Min(plan.Maximum, bound ?? long.MaxValue) && archive.BackupId == proof.BackupId &&
@@ -328,6 +346,7 @@ public sealed partial class AutomaticBackups
             plan.Scope, now, proof, Proofs(archive), [.. archive.Warnings], plan.Destination is { } dest
                 ? new Mirror(Guid.NewGuid(), MirrorState.Pending, 0, null, dest, null) : null, sequence);
         using var stable = await VerifiedLease(item, CancellationToken.None).ConfigureAwait(false);
+        CheckReceipt(item);
         bool accept = item.Complete || (plan.AllowIncomplete &&
             item.Payloads.All(p => p.Status == BackupComponentStatus.Supported) && item.Warnings.Length != 0 &&
             item.Warnings.All(w => w.ComponentId == BackupComponentIds.Kalendar && w.Code == "calendar.layout.unreadable" &&
@@ -335,7 +354,7 @@ public sealed partial class AutomaticBackups
         var done = progress with { Verified = accept ? now : progress.Verified, Failures = 0, Retry = null, NeedsDecision = !accept,
             Hold = null };
         Checkpoint?.Invoke(ManagedPoint.Recording);
-        Save(state, Update(settle(state), done) with { Backups = [.. state.Backups, item] });
+        Save(state, Update(remaining, done) with { Backups = [.. state.Backups, item] });
         Checkpoint?.Invoke(ManagedPoint.Recorded);
         return new(plan.Id, !accept ? LocalOutcome.NeedsDecision : item.Complete ? LocalOutcome.Verified : LocalOutcome.Warning, item);
     }

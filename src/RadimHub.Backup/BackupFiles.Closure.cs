@@ -33,16 +33,30 @@ internal static partial class BackupFiles
         VerifyPhase(directory, intent, phase);
     }
 
-    private static void VerifyPhase(string directory, V2Receipt intent, string phase)
+    private static void VerifyPhase(string directory, V2Receipt intent, string phase, string? recordedPhase = null)
     {
         string path = IntentPath(directory, intent.Operation, phase);
         using var file = OpenArtifact(path);
         _ = LocalBackupFile.Identify(file.SafeFileHandle, path);
-        var expected = PhaseBytes(directory, intent, phase);
+        var expected = PhaseBytes(directory, intent, recordedPhase ?? phase);
         if (file.Length != expected.Length) throw new InvalidDataException("Invalid publication phase.");
         byte[] bytes = new byte[expected.Length];
         file.ReadExactly(bytes);
         if (!bytes.SequenceEqual(expected)) throw new InvalidDataException("Publication proof mismatch.");
+    }
+
+    // The publishing file is the renamed ready proof. It binds the intent to this directory,
+    // even while the payload itself is temporarily unavailable.
+    internal static V2Receipt PublishingIntent(string directory, Guid operation)
+    {
+        var intent = ReadReceipt(directory, operation, false);
+        VerifyPhase(directory, intent, "publishing", "ready");
+        if (intent.FileName != ManagedArtifact.NameOf(operation) || HasDecision(directory, operation) ||
+            Exists(IntentPath(directory, operation, "ready")) || Exists(IntentPath(directory, operation, "archive")) ||
+            (Exists(IntentPath(directory, operation, "complete")) &&
+                ReadReceipt(directory, operation, true) != intent with { Completed = true }))
+            throw new InvalidDataException("Inconsistent managed publication evidence.");
+        return intent;
     }
 
     // Consume this positive pre-rename proof before even attempting to publish the archive.

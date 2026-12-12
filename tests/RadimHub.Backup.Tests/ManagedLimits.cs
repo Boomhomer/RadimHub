@@ -15,6 +15,7 @@ internal static partial class ManagedTests
     {
         if (!OperatingSystem.IsWindows()) return;
         BudgetArithmetic();
+        await Reservations(root);
         await CountRollover(root);
         await Ceilings(root);
         await Cancellation(root);
@@ -87,6 +88,15 @@ internal static partial class ManagedTests
         Require(AutomaticBackups.CaptureLimit(state, a) == gib && AutomaticBackups.CaptureLimit(state, b) == gib);
         state = state with { Backups = [.. state.Backups, Item(b, gib)] };
         Require(AutomaticBackups.CaptureLimit(state, a) == 0 && AutomaticBackups.CaptureLimit(state, b) == 0);
+        var exact = state.Backups.Last() with { Pinned = true };
+        var pinned = state with { Backups = [.. state.Backups.SkipLast(1), exact with { Size = exact.Size - 1 }] };
+        Require(AutomaticBackups.CaptureLimit(pinned, a) == 1);
+        try
+        {
+            AutomaticBackups.CaptureLimit(state with { Backups = [exact, exact with { Size = long.MaxValue }] }, a);
+            throw new Exception("overflow");
+        }
+        catch (OverflowException) { }
         var small = a with { Id = Guid.NewGuid(), Bytes = 3 * gib };
         state = new ManagedIndex(2, Profile, new(1, 1), new(1, 2), Guid.NewGuid(), 1, null, [Item(small, 2 * gib)],
             [new(small, null, null, null, 0, false)], null, null);
