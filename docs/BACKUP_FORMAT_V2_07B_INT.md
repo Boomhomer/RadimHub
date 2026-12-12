@@ -10,14 +10,14 @@ Pracovní větev `feature/backup-v2`. Etapa propojuje kód z 07A, 07B-RO a 07B-F
 | INT-2 UI v Shellu | hotovo (85ce1fc) |
 | INT-3 diagnostika nad skutečnou evidencí | hotovo (952a40f) |
 | INT-4 životní cyklus | hotovo (b505811) |
-| INT-5 managed tok | hotovo (řízené testy a návrhy; připojení k UI a scheduleru NO-GO) |
-| INT-6 Pathfinder a Prism | zbývá |
+| INT-5 managed tok | hotovo (615866a; řízené testy a návrhy, připojení k UI a scheduleru NO-GO) |
+| INT-6 Pathfinder a Prism | hotovo (Pathfinder v syntetické kompozici; Prism jen návrh, apply blokováno) |
 | INT-7 kandidát Release a důkazy | zbývá |
 | INT-8 uzavření | zbývá |
 
 - **Sestavení:** projekt jde sestavit. Shell i `RadimHub.Tests` v Release mají 0 chyb a 0 varování.
 - **Na jiném počítači:** je potřeba nové sestavení do `artifacts/spb-v2-07b-int/build`, protože obsah `artifacts/` se nepřenáší.
-- **Doporučený další krok:** INT-6, tedy doménový kontrakt Pathfinderu v modulu Rozcestník a návrh transakční kolekce Prismu.
+- **Doporučený další krok:** INT-7, tedy interní kandidát Release, cílená regrese V1 a vizuální matice s manifestem.
 - **Neověřeno:** formální vizuální matice s manifestem snímků patří do INT-7. Fyzické DPI nad 100 % nebylo měřeno; matice používá syntetické měřítko při dpi=96.
 
 ## Schválené zadání
@@ -445,3 +445,91 @@ Nový scénář `managed` má PASS:
 - **Bez důkazu:** soubor zůstane.
 - **Režie:** zobrazovat zvlášť (už v INT-3) a započítat do fyzické rezervy, ne do logického stropu.
 - **Brána:** bez GC v INT. Implementace patří do samostatné etapy po (a) a (b).
+
+## INT-6 · Pathfinder a Prism
+
+### Pathfinder · doménový kontrakt
+
+Most z BFX-6 je nyní znovupoužitelný doménový typ v modulu Rozcestník: `RozcestnikLocatedRestoreTarget` (interní). Veřejná továrna je `RozcestnikTransfer.LocatedRestore(string dataFile)`. Typ zachovává doménová pravidla `RozcestnikRestoreTarget` a přidává:
+
+- **Doložené umístění:** `IReadOnlyPreviewCapacity.LivePath`. Odhad místa pokrývá živý soubor, ochrannou kopii a publikaci.
+- **Fail closed:** chybějící dokument odmítne náhled i potvrzený plán (`InvalidDataException`, srozumitelná česká zpráva). Nečte se jako prázdné úložiště.
+- **Vazba identity:**
+  - náhled (`Plan`) sváže identitu souboru (svazek a index) s revizí;
+  - `ReadRevision` vazbu nikdy nepřepíše;
+  - apply vyžaduje stejnou identitu i revizi.
+- **Koordinace:** původní mutex umístění přes `RozcestnikLease`. Odmítne otevřenou nezmrazenou relaci modulu i cizího držitele.
+- **Návrat a zotavení:** po restartu se vrací ověřená původní kopie. Identita z náhledu k tomu není potřeba.
+
+**Registrace:**
+- Jen v cílovém registru `V2Context` (`LocatedPathfinderProvider`).
+- `HubComponents`, `ShellComposition` ani žádná produkční cesta ji nevolají (audit `boundary`).
+- Zdrojový registr ponechává produkční poskytovatel.
+
+**Viditelnost:**
+- Modul potřebuje `InternalsVisibleTo` z `RadimHub.Restore` (rozhraní kapacity) a z `RadimHub.Backup` (stabilní otevření a identita souboru).
+- Obě položky jsou přidané výslovně pro `Rozcestnik.Module` a nic dalšího se neotevírá.
+
+**Verze:** verze modulu Rozcestník (1.15.0) se nemění (zakázáno zadáním). Změna je aditivní. Před vydáním je nutné ji vyhodnotit (návrh: MINOR).
+
+**UI:** stránka obnovy už Pathfinder neoznačuje „Pouze náhled“, protože má doložené umístění. Prism zůstává jen náhledem.
+
+**Laboratoř:** `Lab.Seed` nově zakládá vymyšlený dokument Pathfinderu ve zdroji i cíli. Bez něj by fail closed správně odmítl každý náhled s Pathfinderem.
+
+### Pathfinder · ověření (autorské)
+
+Scénář `pathfinder` má PASS. Běží přes plánovač, koordinátor a zotavení kompozice a v testech nezůstal žádný most. Pro Replace i Merge prošlo osm případů:
+
+| Případ | Výsledek |
+|---|---|
+| rollback | vrácení beze změny dat |
+| commit | zápis dat |
+| identity | výměna souboru se stejným obsahem → odmítnuto |
+| revision | změna obsahu → odmítnuto |
+| lock | soubor bez sdílení → odmítnuto |
+| open | nezmrazená relace modulu → odmítnuto |
+| mutex | mutex jiného vlastníka → odmítnuto |
+| missing | potvrzený plán i nový náhled odmítnuty, soubor se nevytvořil, kompozice není blokovaná |
+
+U všech odmítnutí zůstal cílový soubor bajtově beze změny.
+
+**Restart:**
+1. Podřízený proces skončí po prvním kroku transakce.
+2. Kontrolní obnova bez doloženého cíle je `Blocked`.
+3. `V2Context.Resume` stejné kompozice vrátí `RolledBack` se shodným hashem.
+4. Další start je `Clean`.
+
+**Regrese:** `boundary`, `manual`, `draft`, `preview`, `apply`, `read`, `recovery`, `space`, `lifecycle`, `managed`, `ui-plain`, `diagnostics`, `visual` i `matrix` mají PASS. Snímek `resolved` ukazuje „Pouze náhled“ jen pro Prism.
+
+### Prism · návrh transakční kolekce (apply zůstává blokované)
+
+**Problém (audit BFX-6):**
+- `ImageConverterAssetsTarget` zapisuje manifest a více blobů podle SHA.
+- Očekávaná revize a ochranná kopie chrání jen manifest. Rollback může nechat nové bloby jako sirotky.
+- Oprava poškozeného blobu se nemusí projevit v revizi manifestu.
+- Profily na podklady navazují odkazy.
+
+**Návrh:**
+1. **Kolekce jako jeden účastník:** `IDiskTransactionTarget` nad celou knihovnou podkladů.
+   - Revize = hash seřazeného seznamu `(sha, délka, identita souboru)` všech blobů + hash manifestu.
+   - Preflight a kapacita počítají jen nové bloby.
+2. **Zápis:**
+   - nové bloby do stage stejného svazku;
+   - ověření hashe;
+   - publikace přejmenováním bez přepisu (blob podle SHA je neměnný);
+   - nakonec záměna manifestu s ochrannou kopií.
+3. **Návrat:**
+   - obnovit manifest z ochranné kopie;
+   - bloby publikované touto operací (seznam v žurnálu) přesunout do karantény operace, nemazat;
+   - existující bloby se nikdy nemění.
+4. **Závislosti:**
+   - profily a pracovní plocha jsou samostatné dokumentové cíle téže transakce;
+   - před apply i po restartu se znovu ověří, že každý odkaz profilu míří na blob v cílové revizi kolekce;
+   - jinak se celá obnova Prismu odmítne.
+5. **Poškozený blob:** hash obsahu je součástí revize. Oprava se tak projeví jako změna, kterou plán vidí a potvrzuje.
+6. **Restart:**
+   - žurnál nese seznam publikovaných blobů a identitu manifestu;
+   - zotavení vrací manifest a karanténuje vlastní bloby;
+   - při nejistotě Blocked bez mazání.
+
+**Brána:** samostatná etapa Prism + Restore s vlastním review. V INT se nic neimplementuje, apply Prismu zůstává blokované a výběr se neomezuje novou omisí.

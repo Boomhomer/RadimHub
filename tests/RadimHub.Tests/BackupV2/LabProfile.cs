@@ -54,5 +54,9 @@ internal static class Lab
              new(Guid.NewGuid(), 2, "Další poznámka", day, day, NoteKind.Jine, null, null)],
             3, CalendarDocument.CurrentSchema).ToJson());
         File.WriteAllBytes(lab.Layout, CalendarLayoutStore.Encode(CalendarLayout.Default));
+        // INT-6: the located Pathfinder target refuses a missing document, so both profiles carry the same invented store.
+        string links = Path.Combine(lab.Source, "links.json");
+        RozcestnikIntegrationTests.CreateFile(links);
+        File.Copy(links, Path.Combine(lab.Target, "links.json"));
     }
 }

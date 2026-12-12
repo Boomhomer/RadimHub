@@ -5,6 +5,7 @@ using RadimHub.Backup;
 using RadimHub.Core;
 using RadimHub.Integration;
 using RadimHub.Modules.Kalendar.Data;
+using RadimHub.Modules.Rozcestnik;
 using RadimHub.Restore;
 using RadimHub.Shell.UI;
 
@@ -98,7 +99,7 @@ internal sealed partial class V2Context : IDisposable
                     System.Globalization.CultureInfo.InvariantCulture, out int n) ? n : 0).DefaultIfEmpty(0).Max();
             Work = new(_tasks);
             var source = Register(Source);
-            var target = Register(Target);
+            var target = Register(Target, located: true);
             if (_resume && _expected!.Count != _owned.Count) throw new InvalidDataException("Neúplný kořen.");
             if (!_resume) WriteMarker();
             var gate = new RestoreGate(Recovery);
@@ -116,14 +117,30 @@ internal sealed partial class V2Context : IDisposable
         catch { Dispose(); throw; }
     }
 
-    private ComponentRegistry Register(string root)
+    // INT-6: the target profile restores Pathfinder through its located target; the source keeps the production provider.
+    private ComponentRegistry Register(string root, bool located = false)
     {
         var paths = new HubPaths(root);
         Create(root, "Shell");
         var modules = Create(root, "Modules");
         foreach (var id in HubComponents.Required.Where(id => id != BackupComponentIds.Shell))
             Create(modules, id);
-        return new(HubComponents.Providers(paths, Path.Combine(root, "links.json"), () => Approval));
+        string links = Path.Combine(root, "links.json");
+        return new(HubComponents.Providers(paths, links, () => Approval).Select(p =>
+            located && p.ComponentId == BackupComponentIds.Rozcestnik ? new LocatedPathfinderProvider(links) : p));
+    }
+
+    private sealed class LocatedPathfinderProvider(string dataFile) : IComponentDataProvider
+    {
+        public string ComponentId => BackupComponentIds.Rozcestnik;
+
+        public void Register(ComponentData registration)
+        {
+            registration.AddSettings(new ComponentSettings<RozcestnikPortable>(() => RozcestnikTransfer.Read(dataFile),
+                RozcestnikTransfer.Validate));
+            registration.AddBackup(RozcestnikTransfer.Backup(dataFile));
+            registration.AddRestore(RozcestnikTransfer.LocatedRestore(dataFile));
+        }
     }
 
     // A new composition creates each directory exclusively; a resumed one opens it and requires the recorded identity.

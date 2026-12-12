@@ -52,6 +52,12 @@ public static class RozcestnikTransfer
 
     public static IRestoreTarget Restore(string? dataFile = null) => new RozcestnikRestoreTarget(RozcestnikLocation.Of(dataFile));
 
+    /// <summary>
+    /// SPB-V2-07B-INT-6: the located V2 restore target over an explicit document (see <see cref="RozcestnikLocatedRestoreTarget"/>).
+    /// A missing document refuses the restore. Used only by the internal synthetic composition; no production registration.
+    /// </summary>
+    public static IRestoreTarget LocatedRestore(string dataFile) => new RozcestnikLocatedRestoreTarget(dataFile);
+
     /// <summary>The folder of the Rozcestník store, outside the RadimHub root, which no other component may read as data.</summary>
     public static string StorageDirectory(string? dataFile = null) => Path.GetDirectoryName(RozcestnikLocation.Of(dataFile).FilePath)!;
 
