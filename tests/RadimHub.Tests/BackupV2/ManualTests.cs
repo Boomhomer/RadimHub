@@ -1,4 +1,5 @@
-﻿using RadimHub.Backup;
+using RadimHub.Shell.BackupV2;
+using RadimHub.Backup;
 using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.XmlFeeds;
 using static RadimHub.Backup.BackupComponentIds;
@@ -7,7 +8,7 @@ internal static partial class BackupLab
 {
     private static async Task ManualTests()
     {
-        using var lab = new LabProfile();
+        using var lab = Lab.Create();
         Reject(() => lab.InspectSelection([]));
         var review = lab.InspectSelection([Kalendar]);
         Reject(() => lab.Publish(review, false, null).GetAwaiter().GetResult());

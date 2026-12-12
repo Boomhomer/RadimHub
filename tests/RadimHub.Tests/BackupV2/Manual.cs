@@ -1,4 +1,5 @@
-﻿using System.Security.Cryptography;
+using RadimHub.Shell.BackupV2;
+using System.Security.Cryptography;
 using RadimHub.Backup;
 using RadimHub.Backup.V2;
 using RadimHub.Contracts;
@@ -8,49 +9,10 @@ using RadimHub.Modules.XmlFeedExplorer;
 using RadimHub.Shell.UI;
 using static RadimHub.Backup.BackupComponentIds;
 
-internal sealed partial class LabProfile
+
+internal abstract class LabPage(V2Context lab, string title) : SettingsPage(title)
 {
-    internal sealed record Review(string[] Ids, string File, string Revision, XmlBackupReview? XmlSnapshot);
-    private int _number;
-    internal string Next => Path.Combine(Archives, $"zkouska-{_number + 1:000}.rhbackup");
-    private readonly Dictionary<string, V2Receipt> _published = new(StringComparer.Ordinal);
-    internal IReadOnlyCollection<string> Published => _published.Keys;
-
-    internal Review InspectSelection(string[] ids)
-    {
-        Check();
-        Engine.Registry.Select(ids);
-        var xml = ids.Contains(XmlFeedExplorer) ? XmlFeedExplorerBackup.Review(Xml) : null;
-        // Calendar has a real, published document. Never infer a revision from timestamps.
-        string revision = ids.Contains(Kalendar) ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Calendar))) : "";
-        return new(ids.ToArray(), Next, revision, xml);
-    }
-
-    internal async Task<V2PublicationResult> Publish(Review seen, bool acceptSaved, string? approved,
-        CancellationToken token = default, Action<V2PublicationPoint>? fault = null)
-    {
-        if (seen.Ids.Contains(Kalendar) && !acceptSaved) throw new InvalidDataException("Neuložený koncept.");
-        var now = InspectSelection(seen.Ids);
-        if (seen.File != now.File || now.Revision != seen.Revision ||
-            now.XmlSnapshot?.Fingerprint != seen.XmlSnapshot?.Fingerprint ||
-            (now.XmlSnapshot is { Text.Count: > 0 } xml && approved != xml.Fingerprint))
-            throw new InvalidDataException("Změněný výběr nebo chybějící souhlas.");
-        Approval = approved;
-        _number++;
-        try
-        {
-            var result = await Engine.ExportV2InternalAsync(now.File, Guid.NewGuid(), now.Ids, token: token, fault: fault);
-            if (result.Local is { State: V2PublicationState.Verified, Receipt.Completed: true, Archive: not null })
-                _published.Add(now.File, result.Local.Receipt);
-            return result.Local;
-        }
-        finally { Approval = null; }
-    }
-}
-
-internal abstract class LabPage(LabProfile lab, string title) : SettingsPage(title)
-{
-    internal LabProfile Lab { get; } = lab ?? throw new ArgumentNullException(nameof(lab));
+    internal V2Context Lab { get; } = lab ?? throw new ArgumentNullException(nameof(lab));
     internal static string Caption(string id) => id switch
     {
         Shell => "Nastavení RadimNexusu", BackupComponentIds.Rozcestnik => "Pathfinder", BackupComponentIds.ImageConverter => "Prism",
@@ -99,10 +61,10 @@ internal sealed class ManualPage : LabPage
     private readonly FluentCheckBox _saved;
     private readonly HubButton _approve, _publish;
     private readonly Label _detail, _result;
-    private LabProfile.Review? _review;
+    private V2Context.Review? _review;
     private string? _approved;
 
-    internal ManualPage(LabProfile lab) : base(lab, "Co chcete zálohovat?")
+    internal ManualPage(V2Context lab) : base(lab, "Co chcete zálohovat?")
     {
         Note("Zálohují se publikovaná data celých komponent. Koncepty, mezipaměť a původní externí soubory se nepřenášejí.");
         var mode = Menu("scope", "Rozsah ručního exportu", "Kompletní", "Konfigurační", "Vlastní");

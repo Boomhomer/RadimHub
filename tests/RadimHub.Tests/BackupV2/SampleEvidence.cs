@@ -1,14 +1,16 @@
-﻿using RadimHub.Backup;
+using RadimHub.Shell.BackupV2;
+using RadimHub.Backup;
 using static RadimHub.Backup.AutomaticEvidence;
 
 // Test input created before opening the window. No archive or migration operation is executed.
 internal static class SampleEvidence
 {
-    internal static void Seed(LabProfile lab, bool foreign = false)
+    internal static void Seed(V2Context lab, bool foreign = false)
     {
-        lab.RequireOwned(lab.Samples);
-        var profile = foreign ? Guid.NewGuid() : lab.SampleId;
-        var root = AutomaticBackups.DirectoryIdentity(lab.Samples);
+        lab.RequireOwned(lab.Managed);
+        lab.SampleEvidence = true;
+        var profile = foreign ? Guid.NewGuid() : lab.ProfileId;
+        var root = AutomaticBackups.DirectoryIdentity(lab.Managed);
         var migration = Guid.NewGuid();
         var plan = DraftPage.Draft(lab.Engine.Registry, ManagedMode.Custom, [BackupComponentIds.Shell],
             "24", "10", "32768", false);
@@ -34,7 +36,7 @@ internal static class SampleEvidence
             open.Add(new(UnresolvedOperation.Capture, Guid.NewGuid(), plan.Id, 1, plan.Scope, time, "uncertain", bytes, null, false));
             remaining -= bytes;
         }
-        string path = Path.Combine(lab.Samples, "automatic-state.json");
+        string path = Path.Combine(lab.Managed, "automatic-state.json");
         using var file = LocalBackupFile.CreateOwned(path);
         var self = LocalBackupFile.Identify(file.SafeFileHandle, path);
         var state = new ManagedIndex(2, profile, root, self, migration, 1, null, [old, item],
@@ -46,7 +48,7 @@ internal static class SampleEvidence
             Source = (object?)null, Copy = (object?)null, Candidate = candidate });
         void Write(string name, byte[] data)
         {
-            using var output = LocalBackupFile.CreateOwned(Path.Combine(lab.Samples, name));
+            using var output = LocalBackupFile.CreateOwned(Path.Combine(lab.Managed, name));
             output.Write(data);
         }
         Write(".managed-migration.intent", intent);

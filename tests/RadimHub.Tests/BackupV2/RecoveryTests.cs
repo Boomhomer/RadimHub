@@ -1,12 +1,13 @@
-﻿using RadimHub.Backup;
+using RadimHub.Shell.BackupV2;
+using RadimHub.Backup;
 using RadimHub.Restore;
 
 internal static partial class BackupLab
 {
     private static async Task RecoveryTests()
     {
-        using var lab = new LabProfile();
-        var reader = new LabProfile.Reader(lab);
+        using var lab = Lab.Create();
+        var reader = new V2Context.Reader(lab);
         var gate = new RestoreGate(lab.Recovery);
         void Check(string? reason)
         {

@@ -1,0 +1,204 @@
+# SPB-V2-07B-INT · interní integrace produkčních komponent V2
+
+Pracovní větev `feature/backup-v2`. Etapa propojuje kód z 07A, 07B-RO a 07B-FIX s produkčními komponentami Shellu. Propojení je jen interní. Veřejná cesta Shellu zůstává V1. Všechny výsledky v tomto dokumentu jsou **autorské ověření** (Claude Code), nejde o nezávislé review.
+
+## Stav předání
+
+| Blok | Stav |
+|---|---|
+| INT-1 inventura a guard | hotovo, checkpoint tohoto commitu |
+| INT-2 UI v Shellu | zbývá |
+| INT-3 diagnostika nad skutečnou evidencí | zbývá |
+| INT-4 životní cyklus | zbývá |
+| INT-5 managed tok | zbývá |
+| INT-6 Pathfinder a Prism | zbývá |
+| INT-7 kandidát Release a důkazy | zbývá |
+| INT-8 uzavření | zbývá |
+
+- **Sestavení:** projekt jde sestavit. Shell i `RadimHub.Tests` v Release mají 0 chyb a 0 varování.
+- **Na jiném počítači:** je potřeba nové sestavení do `artifacts/spb-v2-07b-int/build`, protože obsah `artifacts/` se nepřenáší.
+- **Doporučený další krok:** INT-2, tedy přesun stránek laboratoře z `tests/RadimHub.Tests/BackupV2` do `src/RadimHub.Shell/BackupV2`.
+- **Neověřeno v INT-1:** UI se v tomto bloku neměnilo. Vizuální snímky `visual` vznikly jen jako kontrola, že refaktor nerozbil laboratoř. Matice DPI se ověří v INT-2 a INT-7.
+
+## Schválené zadání
+
+Zdrojem je zadání `SPB-V2-07B-INTEGRATION_Codex.md` (SHA-256 `173B9CB98AB3AB4EB313CFBE91FDAA7FBDF8704647754D96A0778DBB095F445E`). Uživatel ho výslovně schválil 12. 12. 2026 jako závazné pracovní zadání. Souhlas zahrnuje autonomní realizaci INT-1 až INT-8, průběžné cílené testy, vizuální kontrolu, commity a push na `feature/backup-v2` a bezpečný WIP commit při předání.
+
+**Rozsah:**
+1. **INT-1:** inventura, mapa volání a matice schopností. Izolovaná interní kompozice bez veřejného přepínače. Odmítnutí zakázaných kontextů před vedlejšími účinky.
+2. **INT-2:** UI 07A/RO přenesené do skutečného UI Shellu.
+   - Znovu použije `SettingsPage`, `SettingsWork`, `RestorePresentation` a `HubButton`.
+   - Produkční kód nezávisí na testech.
+   - Navigace V1 se nemění.
+   - Čas manifestu, čas ověření a Sequence se zobrazují odděleně. Chybějící hodnota je „nedoloženo“.
+3. **INT-3:** diagnostika výhradně přes `Diagnose`, `RecoveryArtifacts.Inspect`, `InspectManaged` a `DescribeManaged`.
+   - Kapacita se rozepisuje do samostatných čísel, explicitně se značí nejistota.
+   - Diagnostika se neexportuje na disk.
+4. **INT-4:** jeden vlastník `TaskService`, gate a scheduleru. Nejdřív recovery. Při Blocked/Deferred zůstává jen diagnostika.
+   - Ověřuje se zrušení, souběh, zavření a drain.
+   - Crash test ukončí vlastní podřízený proces a znovu spustí stejnou kompozici.
+5. **INT-5:** managed tok jen v řízených testech přes stávající engine. Návrhy pro externí NeedsDecision, trvalé pokrytí a sidecary.
+   - Bez připojení k UI či scheduleru.
+   - Bez nového perzistentního protokolu a bez GC.
+6. **INT-6:** Pathfinder jako znovupoužitelný doménový kontrakt z mostu BFX-6. Prism pouze návrh transakční kolekce, jeho apply zůstává blokované.
+7. **INT-7:** interní kandidát Release v `artifacts/spb-v2-07b-int/`.
+   - Cílená regrese.
+   - Statický audit veřejného Shellu.
+   - Vizuální matice Light/Dark, minimální okno a DPI 100/125/150/200 s manifestem snímků.
+   - D03 zůstává známou odchylkou, nejde o PASS. Zaznamená se V1 rename 0x80070005.
+8. **INT-8:** dokumentace, ROADMAP, verdikt po oblastech, zbývající rozhodnutí a malý plán 08A bez jeho spuštění.
+
+**Zakázáno:** veřejná aktivace V2, `main`, merge/PR, force push, vydání, změny verzí a changelogů, přepis `artifacts/current`, etapa 08, skutečný NAS/SMB, skutečná migrace a retence, zápisy do živých dat a živý profil i pro srovnání. Dále subagenti, další klon nebo worktree. Testy nesmějí změnit uživatelskou konfiguraci ani plán V1.
+
+## Výchozí stav
+
+| Položka | Hodnota |
+|---|---|
+| HEAD = `origin/feature/backup-v2` (ověřeno `git ls-remote`) | `d1f118789461306ba210ff7d332b4e747da03071` |
+| `main` | `9cb6c0d6546b25cfcc0610292e58e4f2df390cd2` |
+| Pracovní strom | čistý, bez stashe |
+
+**Verdikt Ruby po d1f1187 (statické review, nejde o dynamickou kvalifikaci):**
+- BFX7-F01, RV-BFX-01 a RUBY-BFX-01 mají GO.
+- Podmínka CONDITIONAL GO u RV-BFX-02 je splněna, takže také GO.
+- Tyto nálezy etapa znovu neotevírá.
+
+## INT-1 · mapa volání produkčního Shellu
+
+```
+Program.Main
+ └ ShellRestart.WaitForPredecessor → application.Run(args)
+    └ OnStartup → ShellComposition.Start(paths | AppContext IsolatedDataRoot, isolovaný soubor Pathfinderu)
+       ├ RestoreGate(RecoveryStartup.LocalRoot(paths)), TaskService
+       ├ HubComponents.Providers → Registry; XmlBackupApprovalStore (zápis přes Lifecycle.EnterWriter)
+       ├ RecoveryLifecycle(gate, Registry, HubComponents.Required, tasks, enableRestore: true)
+       └ RecoveryStartup.Start(Lifecycle) → StartupMessage / CanOpenEditors
+    └ OnCreateMainForm → composition.CreateShell(rozcestnik?)
+       ├ moduly Pathfinder, Prism, Synapse, Calendar (vše přes Lifecycle.EnterWriter)
+       ├ ShellRestoreEditors (freeze editorů pro obnovu)
+       ├ AutomaticBackups(BackupEngine V1, AutomaticBackupDirectory)
+       ├ ShellBackupScheduler(ScheduleStore, automatic, …, () => Lifecycle.CanRestore)  ← jen V1 Start/timer
+       ├ SettingsAdapters(…, SettingsRestoreRunner(ApplyAsync, SaveDrafts, Restart, Retire), Synthetic: false)
+       └ MainForm(host, Tasks, settings, adapters, …); Shown → scheduler.Start(); FormClosed → scheduler.Dispose()
+```
+
+- **Nastavení:** `SettingsPage`, `SettingsWork` a `RestorePresentation` dostávají služby výhradně přes `SettingsAdapters`. `Synthetic: false` znamená produkční V1 obnovu.
+- **Managed vstup scheduleru:** `ShellBackupScheduler.CheckManagedAsync` je od 06/R13 explicitní izolovaný vstup bez volajícího. `Start` ani timer V1 managed profil nepředávají. Statický audit to nyní hlídá, viz níže.
+
+## INT-1 · izolovaná interní kompozice
+
+Jádro laboratoře 07A (dříve `tests/…/LabProfile`) je nyní v Shellu jako `RadimHub.Shell.BackupV2`.
+
+| Typ | Účel |
+|---|---|
+| `V2Grant` | Jediný vstup je `ForSyntheticParent(parent, fixtures)`. Rodič musí projít celou validací ještě před vznikem kompozice. |
+| `V2Context` | Kompozice nad nově vytvořeným soukromým kořenem `v2int-<guid>`. |
+
+**Validace rodiče ve `V2Grant`:** odmítnutí nastane bez jakéhokoli zápisu, pokud cesta:
+- je prázdná nebo relativní;
+- je UNC či má prefix `\\?\`;
+- není normalizovaná, má koncový oddělovač nebo alternativní datový proud;
+- překrývá se s chráněným kořenem z `HubComponents.ProtectedRoots(new HubPaths())` v kterémkoli směru;
+- neprojde jako `PrivateBackupDirectory` (pevný NTFS, kotvy všech předků, vlastník je aktuální uživatel, chráněné ACL, žádní cizí principálové), nebo neodpovídá přesně své kotvě (junction, alias).
+
+**`V2Context.Create(grant)`:**
+1. Znovu ověří grant a drží kotvu rodiče.
+2. Založí vlastní podsložky `source`, `target`, `archives`, `recovery`, `stage` a `managed`.
+3. Sestaví registr přes `HubComponents.Providers` se zdrojovými a cílovými cestami.
+4. Sestaví vlastní `TaskService`, `SettingsWork`, `RestoreGate`, `RecoveryLifecycle` a `RecoveryStartup`. Pokud start není `Clean`, kompozice skončí výjimkou.
+5. Sestaví `BackupEngine` (writer z vlastního lifecycle), `RestorePlanner` a `RestoreCoordinator`.
+
+**Co se mění a co ne:**
+- **Žádný veřejný přepínač:** CLI, proměnná prostředí, konfigurace, registr, skrytá klávesa, debug build ani název složky V2 nezapnou.
+- **Jediný volající je test:** `V2Context.Create` volá pouze `RadimHub.Tests` (`Lab.Create`).
+- **Úkoly:** úkoly kompozice nikdy nesdílejí `TaskService` produkčního Shellu.
+- **IVT:** přidán `RadimHub.Restore` → `RadimHub.Shell`, aby se interní typy obnovy mohly přesunout do Shellu. IVT `RadimHub.Backup` → `RadimHub.Shell` existoval už dříve.
+- **Viditelnost není hranice:** hranici prokazuje statický audit níže.
+
+### Statický audit hranice (`BoundaryAudit`)
+
+**Co audit dělá:**
+- Dekóduje IL všech metod Shellu mimo `RadimHub.Shell.BackupV2`, včetně vnořených, lambda a async typů. Ty se přiřazují k vnějšímu typu.
+- Hlásí každý token typu, metody či pole z tohoto namespace. Rozkládá i TypeSpec, MethodSpec a rodiče MemberRef.
+- Hlásí každé volání zapisujícího vstupu V2: `ExportV2InternalAsync`, `PreviewV2Async`, `ApplyV2`, `MigrateManaged`, `CaptureManagedAsync`, `DecideManagedAsync`, `RetainManagedAsync`, `PinManaged`, `ConfigureManaged`, `RunManagedAsync`, `CheckManagedAsync`, `RecoverCaptureAsync`, `TransferManagedAsync`, `Qualify` a `CreateSynthetic`.
+
+**Výjimka `CheckManagedAsync`:**
+- Jediný tolerovaný nález je `ShellBackupScheduler::CheckManagedAsync`.
+- Platí jen tehdy, když ho v Shellu nic nevolá (vlastní tělo, stavový automat a lambdy se nepočítají).
+- Jakmile vznikne volající, nález znovu selže. Ověřeno: bez tolerance audit metodu hlásil (`…<<CheckManagedAsync>b__0>d::MoveNext -> AutomaticBackups::CheckManagedAsync`).
+
+**Negativní kontrola:** stejný audit nad sestavením `RadimHub.Tests` musí najít volání `Lab::Create -> V2Context::Create`.
+
+**Změna kontraktu testu `boundary`:** dřívější podmínka 07A-1 „Shell nemá žádný MemberReference na zapisující V2 názvy“ už neplatí, protože Shell nyní legitimně obsahuje interní kompozici. Nahrazuje ji tento audit. Jde o přísnější kontrolu volání v IL místo kontroly názvů v metadatech. Ostatní kontroly testu `boundary` zůstávají beze změny:
+- testy se na Shell neodkazují;
+- registr;
+- odmítnutí cizích identit v `RequireOwned`;
+- hardlink sentinel.
+
+### Negativní testy guardu (`boundary` → `Guard`)
+
+Guard je odmítnut pro 14 vstupů a po každém pokusu zůstává výpis výstupní složky beze změny:
+
+| # | Vstup |
+|---|---|
+| 1 | prázdná cesta |
+| 2 | relativní cesta |
+| 3 | koncový oddělovač |
+| 4 | `\.` |
+| 5 | `\\?\` |
+| 6 | UNC |
+| 7 | neexistující složka |
+| 8 | sdílená složka s děděným ACL |
+| 9 | junction na platnou soukromou složku (alias) |
+| 10 | živý kořen dat |
+| 11 | `live\Modules` |
+| 12 | kořen disku |
+| 13 | rodič živého kořene |
+| 14 | úložiště Pathfinderu |
+
+Navíc `V2Context.Create(null)` je odmítnuto. Veřejný default (Shell bez jakéhokoli vstupu do V2) prokazuje statický audit.
+
+## INT-1 · matice schopností
+
+**Společné vlastnosti všech řádků:**
+- Ve sloupci „Syntetický vstup“ jsou jen vstupy, které existují v `V2Context`. Volat je smí jen test.
+- **Guard** znamená `V2Grant` + soukromý kořen `v2int-*` + `RequireOwned` + písař vlastního lifecycle.
+- **Doklad vlastnictví:** zdroj a cíl jsou uvnitř kořene, ověřeno přes `PrivateBackupDirectory` a identitu souboru.
+
+| Schopnost | Produkční vstup před INT | Produkční vstup po INT | Syntetický vstup | Zákaz | Test | Nejpozdější brána |
+|---|---|---|---|---|---|---|
+| čtení / ověření archivu | V1 obnova v Nastavení | beze změny (V1) | `Verify`, `Reader.Index/Space/Journal/Inventory/Volume`, `Observe` | čtení mimo kořen | `read`, `manual`, `boundary` | INT-3 |
+| export | V1 `BackupEngine` | beze změny | `Next`/`Publish` (`ExportV2InternalAsync` nad `source`) | zápis mimo `archives` | `manual` | INT-2 |
+| náhled | V1 planner | beze změny | `Preview` (`PreviewV2Async`) | cizí cíl | `preview` | INT-2 |
+| obnova | V1 `Lifecycle.ApplyAsync` | beze změny | `Apply` → `RestoreCoordinator.ApplyV2` nad `target` | cíl bez umístění (Pathfinder/Prism jen náhled) | `apply`, `recovery` | INT-2, INT-6 |
+| plán / scheduler | V1 `ShellBackupScheduler.Start` | beze změny; `CheckManagedAsync` bez volajícího (audit) | žádný | připojení UI/scheduleru k managed | `boundary` | INT-5 (brány NeedsDecision, pokrytí, sidecary) |
+| migrace | žádný | žádný | žádný v kompozici; jen managed testy | skutečná migrace | managed testy | 08 |
+| pin | žádný | žádný | jen managed testy přes engine | UI | managed testy | INT-5 |
+| Retain/Reconcile | žádný | žádný | jen managed testy přes engine | automatické mazání | `ManagedLateCount`, `ManagedLateDecisions` | INT-5 |
+| mirror | žádný | žádný | žádný | NAS/SMB | — | 08A |
+| kvalifikace | žádný | žádný | žádný | produkční kvalifikace | — | po 08A |
+| retence | V1 automatické zálohy | beze změny | žádný | skutečná retence V2 | — | po INT-5 a 08 |
+| úklid | žádný | žádný | žádný (evidence se ponechává) | GC, odemčení | — | po návrhu sidecarů |
+| životní cyklus | `ShellComposition` (gate, lifecycle, startup) | beze změny | vlastní `RestoreGate` + `RecoveryLifecycle` + `RecoveryStartup` v `recovery` | sdílení s produkcí | `recovery`, `pathfinder` | INT-4 |
+
+## INT-1 · ověření (autorské)
+
+Sestavení: Release, `--artifacts-path artifacts/spb-v2-07b-int/build`, `--disable-build-servers`, `-p:RestoreLockedMode=true`, TEMP v `artifacts/spb-v2-07b-int/tmp`. Výsledek: Shell a testy mají 0 chyb a 0 varování.
+
+| Scénář `--backup-v2-lab` | Výsledek |
+|---|---|
+| `boundary` | PASS. `AUDIT PASS methods=2015 internal-types=12`, dormant bez volajícího `ShellBackupScheduler::CheckManagedAsync`, `AUDIT CONTROL findings-in-test-entry=333`, `GUARD PASS refused=14` |
+| `manual`, `draft`, `preview`, `apply`, `read`, `recovery`, `space` | PASS |
+| `pathfinder` | PASS, včetně restartu podřízeného procesu (kód 73, kořen `v2int-*`, shodný hash) |
+| `visual` | proběhl, snímky Light/Dark 100 % beze změny vzhledu (kontrola, ne vizuální přejímka) |
+
+**Rozsah testů:**
+- Do Shellu přibyly jen nové soubory v novém namespace a do Restore jeden IVT.
+- Existující produkční cesty se nezměnily, což potvrzuje audit (mimo `BackupV2` žádný nový odkaz).
+- Proto proběhlo sestavení všech konzumentů a cílené scénáře laboratoře. Regresní sady V1 jsou plánované v INT-7.
+
+**Úpravy testů:**
+- Mechanické přejmenování (`LabProfile` → `V2Context`/`Lab`).
+- Prefix kořene `lab-` → `v2int-`.
+- Změna kontraktu `boundary` popsaná výše.
+- Žádný negativní test nebyl odstraněn.

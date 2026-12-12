@@ -1,4 +1,5 @@
-﻿using System.Text;
+using RadimHub.Shell.BackupV2;
+using System.Text;
 using RadimHub.Backup;
 using RadimHub.Backup.V2;
 using RadimHub.Controls;
@@ -40,7 +41,7 @@ internal sealed partial class RestorePage : LabPage
         public override string ToString() => Caption(Component) + "  ·  " + Data.Description;
     }
 
-    internal RestorePage(LabProfile lab) : base(lab, "Obnovit z místní zálohy")
+    internal RestorePage(V2Context lab) : base(lab, "Obnovit z místní zálohy")
     {
         Note("Pouze archivy této relace. Ověření integrity nepotvrzuje původ dat. Pro starší formát použijte obnovu V1.");
         _files = Menu("archives", "Zdroj v testovací složce archives");

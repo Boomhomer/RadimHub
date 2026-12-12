@@ -1,16 +1,17 @@
-﻿using RadimHub.Restore;
+using RadimHub.Shell.BackupV2;
+using RadimHub.Restore;
 using RadimHub.Shell.UI;
 using System.Text;
 
 internal sealed partial class DiagnosticsPage : LabPage
 {
     private readonly HubButton _refresh;
-    private readonly LabProfile.Reader _reader;
+    private readonly V2Context.Reader _reader;
     private readonly RestorePage _restore;
     private readonly Label _status, _journal, _inventory, _space, _jobs;
     internal bool Reading { get; private set; }
 
-    internal DiagnosticsPage(LabProfile lab, RestorePage restore) : base(lab, "Přehled ochrany dat")
+    internal DiagnosticsPage(V2Context lab, RestorePage restore) : base(lab, "Přehled ochrany dat")
     {
         _reader = new(lab);
         _restore = restore;

@@ -1,4 +1,5 @@
-﻿using System.Drawing.Imaging;
+using RadimHub.Shell.BackupV2;
+using System.Drawing.Imaging;
 using System.Security.Cryptography;
 using RadimHub.Backup;
 using RadimHub.Contracts;
@@ -11,12 +12,12 @@ internal sealed class LabWindow : Form
     internal readonly ManualPage Manual;
     internal readonly RestorePage Restore;
     internal readonly DiagnosticsPage Diagnostics;
-    internal readonly LabProfile Lab;
+    internal readonly V2Context Lab;
     private readonly Label _activity = new() { AutoSize = true, Margin = new(12, 10, 8, 0) };
     private readonly HubButton _cancel;
     private readonly HubButton _theme;
     private HubTheme _current;
-    internal LabWindow(LabProfile lab)
+    internal LabWindow(V2Context lab)
     {
         Lab = lab ?? throw new ArgumentNullException(nameof(lab));
         Text = "RadimNexus  •  Nastavení záloh";
@@ -90,7 +91,7 @@ internal sealed class LabWindow : Form
             try { BackupLab.Require(PrintWindow(Handle, dc, 2), "PrintWindow"); }
             finally { graphics.ReleaseHdc(dc); }
         }
-        var folder = Path.Combine(LabProfile.Output, "visual");
+        var folder = Path.Combine(global::Lab.Output, "visual");
         RadimHub.Restore.RestoreGate.EnsurePrivateRoot(folder);
         using var guard = new PrivateBackupDirectory(folder);
         var name = $"{state}-{_current}-{percent}-{Guid.NewGuid():N}.png";
@@ -106,7 +107,7 @@ internal static partial class BackupLab
 {
     private static int Show(bool visual, int scale = 0)
     {
-        using var lab = new LabProfile();
+        using var lab = Lab.Create();
         SampleEvidence.Seed(lab);
         using var form = new LabWindow(lab);
         int result = 0;

@@ -1,4 +1,5 @@
-﻿using System.Reflection.Metadata;
+using RadimHub.Shell.BackupV2;
+using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using RadimHub.Shell;
@@ -53,21 +54,30 @@ internal static partial class BackupLab
 
     private static void Boundary()
     {
-        using var stream = File.OpenRead(typeof(HubComponents).Assembly.Location);
-        using var pe = new PEReader(stream);
-        var md = pe.GetMetadataReader();
-        Require(!md.AssemblyReferences.Any(r => md.GetString(md.GetAssemblyReference(r).Name) == "RadimHub.Tests"),
-            "Shell závisí na testovacím projektu.");
-        foreach (var member in md.MemberReferences)
+        string shell = typeof(HubComponents).Assembly.Location;
+        using (var stream = File.OpenRead(shell))
+        using (var pe = new PEReader(stream))
         {
-            var name = md.GetString(md.GetMemberReference(member).Name);
-            Require(name is not ("ExportV2InternalAsync" or "PreviewV2Async" or "ApplyV2" or "MigrateManaged" or
-                "CaptureManagedAsync" or "DecideManagedAsync" or "RetainManagedAsync" or "Qualify"), name);
+            var md = pe.GetMetadataReader();
+            Require(!md.AssemblyReferences.Any(r => md.GetString(md.GetAssemblyReference(r).Name) == "RadimHub.Tests"),
+                "Shell závisí na testovacím projektu.");
         }
-        using var lab = new LabProfile();
+        // INT-1 (contract change against 07A-1, see BACKUP_FORMAT_V2_07B_INT.md): the Shell now contains the internal
+        // composition, so its references to the V2 engine are expected inside RadimHub.Shell.BackupV2 only. Nothing else in
+        // the Shell may reach that namespace or call a writing V2 entry.
+        var (findings, internalTypes, methods, dormant) = BoundaryAudit.Scan(shell);
+        foreach (var finding in findings) Console.WriteLine("AUDIT " + finding.Method + " -> " + finding.Target);
+        Require(findings.Length == 0 && internalTypes > 0 && methods > 1000, $"audit {findings.Length} {internalTypes} {methods}");
+        Console.WriteLine($"AUDIT PASS methods={methods} internal-types={internalTypes} dormant-without-caller={string.Join(",", dormant)}");
+        // Negative control: the same audit finds the test entry that does create the internal composition.
+        var control = BoundaryAudit.Scan(typeof(BackupLab).Assembly.Location).Findings;
+        Require(control.Any(f => f.Method.EndsWith("Lab::Create", StringComparison.Ordinal) && f.Target.EndsWith("V2Context::Create", StringComparison.Ordinal)), "audit control");
+        Console.WriteLine($"AUDIT CONTROL findings-in-test-entry={control.Length}");
+        Guard();
+        using var lab = Lab.Create();
         Require(lab.Engine.Registry.DefaultSelection.SequenceEqual(HubComponents.Required), "Registr");
         Console.WriteLine(lab.Root);
-        Reject(() => lab.RequireOwned(LabProfile.Output));
+        Reject(() => lab.RequireOwned(Lab.Output));
         Reject(() => lab.RequireOwned(lab.Target + @"\."));
         Reject(() => lab.RequireOwned(@"\\?\" + lab.Target));
         string marker = Path.Combine(lab.Source, "sentinel");
@@ -75,5 +85,37 @@ internal static partial class BackupLab
         Require(CreateHardLinkW(Path.Combine(lab.Target, "alias"), marker, 0), "hardlink");
         Reject(() => lab.Check());
         Require(File.ReadAllText(marker) == "V1", "sentinel");
+    }
+
+    // Every refused grant fails before a side effect: the private parent keeps exactly its entries.
+    private static void Guard()
+    {
+        string output = Lab.Output;
+        string Listing() => string.Join("|", Directory.GetFileSystemEntries(output).Order(StringComparer.Ordinal));
+        string shared = Path.Combine(output, "tmp", "shared-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(shared); // inherited, not protected: not a private root
+        string junction = Path.Combine(output, "tmp", "alias-" + Guid.NewGuid().ToString("N"));
+        var link = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junction}\" \"{output}\"")
+            { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+        link.WaitForExit();
+        Require(link.ExitCode == 0, "junction fixture");
+        string before = Listing();
+        var live = new RadimHub.Core.HubPaths().Root;
+        string[] refused =
+        [
+            "", "relative", output + Path.DirectorySeparatorChar, output + @"\.", @"\\?\" + output, @"\\localhost\c$\x",
+            Path.Combine(output, "missing-" + Guid.NewGuid().ToString("N")), shared, junction, live,
+            Path.Combine(live, "Modules"), Path.GetPathRoot(output)!, Path.GetDirectoryName(live)!,
+            RadimHub.Modules.Rozcestnik.RozcestnikTransfer.StorageDirectory(null)
+        ];
+        foreach (string parent in refused)
+        {
+            Reject(() => RadimHub.Shell.BackupV2.V2Grant.ForSyntheticParent(parent));
+            Require(Listing() == before, "side effect " + parent);
+        }
+        Reject(() => RadimHub.Shell.BackupV2.V2Context.Create(null!));
+        Directory.Delete(junction);
+        Directory.Delete(shared);
+        Console.WriteLine($"GUARD PASS refused={refused.Length}");
     }
 }

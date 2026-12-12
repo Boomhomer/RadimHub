@@ -1,0 +1,174 @@
+using System.Collections.Immutable;
+using System.Reflection.Emit;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+
+// SPB-V2-07B-INT-1: a static call-site audit of the Shell assembly. Every method body outside RadimHub.Shell.BackupV2 is
+// decoded; none may refer to a type, method or field of that namespace or to a writing V2 engine entry. Being internal is
+// not the boundary: this proves that no production path of the Shell (Program, ShellComposition, MainForm, Settings,
+// scheduler) can reach the internal composition, so only the explicit test entry can create it.
+internal static class BoundaryAudit
+{
+    internal const string Internal = "RadimHub.Shell.BackupV2";
+    private static readonly string[] Writing =
+    [
+        "ExportV2InternalAsync", "PreviewV2Async", "ApplyV2", "MigrateManaged", "CaptureManagedAsync", "DecideManagedAsync",
+        "RetainManagedAsync", "PinManaged", "ConfigureManaged", "RunManagedAsync", "CheckManagedAsync", "RecoverCaptureAsync", "TransferManagedAsync",
+        "Qualify", "CreateSynthetic"
+    ];
+    private static readonly Dictionary<short, OpCode> Codes = typeof(OpCodes).GetFields()
+        .Select(f => (OpCode)f.GetValue(null)!).ToDictionary(c => c.Value);
+
+    internal sealed record Finding(string Method, string Target);
+
+    // Present since 06/R13 and documented as without a production caller. Tolerated only while nothing in the Shell calls it.
+    private static readonly string[] Dormant = ["RadimHub.Shell.ShellBackupScheduler::CheckManagedAsync"];
+
+    /// <summary>Returns every forbidden reference from outside the internal namespace, and how many internal types exist.</summary>
+    internal static (Finding[] Findings, int InternalTypes, int Methods, string[] Dormant) Scan(string assembly)
+    {
+        using var stream = File.OpenRead(assembly);
+        using var pe = new PEReader(stream);
+        var md = pe.GetMetadataReader();
+        var names = new Names(md);
+        var findings = new List<Finding>();
+        var callers = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        int internalTypes = 0, methods = 0;
+        foreach (var typeHandle in md.TypeDefinitions)
+        {
+            string owner = names.Outer(typeHandle);
+            if (owner.StartsWith(Internal + ".", StringComparison.Ordinal)) { internalTypes++; continue; }
+            var type = md.GetTypeDefinition(typeHandle);
+            foreach (var methodHandle in type.GetMethods())
+            {
+                var method = md.GetMethodDefinition(methodHandle);
+                if (method.RelativeVirtualAddress == 0) continue;
+                methods++;
+                string where = owner + "::" + md.GetString(method.Name);
+                foreach (var token in Tokens(pe.GetMethodBody(method.RelativeVirtualAddress).GetILBytes()!))
+                {
+                    if (names.Forbidden(token) is { } target) findings.Add(new(where, target));
+                    if (names.Callee(token) is { } callee)
+                    {
+                        if (!callers.TryGetValue(callee, out var list)) callers[callee] = list = [];
+                        list.Add(where);
+                    }
+                }
+            }
+        }
+        // A dormant method's own findings are tolerated only while no other method calls it; its own body and async state
+        // machine and lambdas (compiler-generated members of the same type named <Name>) do not count as callers. Once
+        // anything else calls it, its findings fail the audit again.
+        static bool Own(string dormant, string method)
+        {
+            int split = dormant.IndexOf("::", StringComparison.Ordinal);
+            string type = dormant[..split], name = "<" + dormant[(split + 2)..] + ">";
+            return method == dormant || method.StartsWith(type + "/<", StringComparison.Ordinal) &&
+                method[type.Length..].Contains(name, StringComparison.Ordinal);
+        }
+        var dormant = Dormant.Where(m => !callers.TryGetValue(m, out var list) || list.All(c => Own(m, c))).ToArray();
+        var kept = findings.Where(f => !dormant.Any(m => Own(m, f.Method))).ToArray();
+        return (kept, internalTypes, methods, dormant);
+    }
+
+    private static IEnumerable<int> Tokens(byte[] il)
+    {
+        for (int i = 0; i < il.Length;)
+        {
+            short value = il[i] == 0xFE ? (short)(0xFE00 | il[i + 1]) : il[i];
+            i += il[i] == 0xFE ? 2 : 1;
+            var code = Codes[value];
+            switch (code.OperandType)
+            {
+                case OperandType.InlineNone: break;
+                case OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar: i += 1; break;
+                case OperandType.InlineVar: i += 2; break;
+                case OperandType.InlineI8 or OperandType.InlineR: i += 8; break;
+                case OperandType.InlineSwitch: i += 4 + 4 * BitConverter.ToInt32(il, i); break;
+                case OperandType.InlineField or OperandType.InlineMethod or OperandType.InlineTok or OperandType.InlineType:
+                    yield return BitConverter.ToInt32(il, i);
+                    i += 4;
+                    break;
+                default: i += 4; break; // InlineI, InlineBrTarget, InlineSig, InlineString, ShortInlineR
+            }
+        }
+    }
+
+    private sealed class Names(MetadataReader md) : ISignatureTypeProvider<string, object?>
+    {
+        internal string Outer(TypeDefinitionHandle handle)
+        {
+            var type = md.GetTypeDefinition(handle);
+            var declaring = type.GetDeclaringType();
+            return declaring.IsNil ? md.GetString(type.Namespace) + "." + md.GetString(type.Name) : Outer(declaring) + "/" + md.GetString(type.Name);
+        }
+
+        private string Of(EntityHandle handle) => handle.Kind switch
+        {
+            HandleKind.TypeDefinition => Outer((TypeDefinitionHandle)handle),
+            HandleKind.TypeReference => GetTypeFromReference(md, (TypeReferenceHandle)handle, 0),
+            HandleKind.TypeSpecification => md.GetTypeSpecification((TypeSpecificationHandle)handle).DecodeSignature(this, null),
+            HandleKind.MethodDefinition => Outer(md.GetMethodDefinition((MethodDefinitionHandle)handle).GetDeclaringType()),
+            HandleKind.FieldDefinition => Outer(md.GetFieldDefinition((FieldDefinitionHandle)handle).GetDeclaringType()),
+            _ => ""
+        };
+
+        internal string? Callee(int token)
+        {
+            var handle = MetadataTokens.EntityHandle(token);
+            if (handle.Kind == HandleKind.MethodSpecification)
+                return Callee(MetadataTokens.GetToken(md.GetMethodSpecification((MethodSpecificationHandle)handle).Method));
+            return handle.Kind == HandleKind.MethodDefinition
+                ? Of(handle) + "::" + md.GetString(md.GetMethodDefinition((MethodDefinitionHandle)handle).Name) : null;
+        }
+
+        internal string? Forbidden(int token)
+        {
+            var handle = MetadataTokens.EntityHandle(token);
+            string name = "", owner;
+            switch (handle.Kind)
+            {
+                case HandleKind.MethodSpecification:
+                    return Forbidden(MetadataTokens.GetToken(md.GetMethodSpecification((MethodSpecificationHandle)handle).Method));
+                case HandleKind.MemberReference:
+                    var member = md.GetMemberReference((MemberReferenceHandle)handle);
+                    name = md.GetString(member.Name);
+                    owner = Of(member.Parent);
+                    break;
+                case HandleKind.MethodDefinition:
+                    name = md.GetString(md.GetMethodDefinition((MethodDefinitionHandle)handle).Name);
+                    owner = Of(handle);
+                    break;
+                default:
+                    owner = Of(handle);
+                    break;
+            }
+            if (owner.Contains(Internal + ".", StringComparison.Ordinal)) return owner + "::" + name;
+            return Writing.Contains(name) ? owner + "::" + name : null;
+        }
+
+        public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => Outer(handle);
+        public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
+        {
+            var type = reader.GetTypeReference(handle);
+            string prefix = type.ResolutionScope.Kind == HandleKind.TypeReference
+                ? GetTypeFromReference(reader, (TypeReferenceHandle)type.ResolutionScope, 0) + "/" : reader.GetString(type.Namespace) + ".";
+            return prefix + reader.GetString(type.Name);
+        }
+        public string GetGenericInstantiation(string genericType, ImmutableArray<string> typeArguments) =>
+            genericType + "<" + string.Join(",", typeArguments) + ">";
+        public string GetArrayType(string elementType, ArrayShape shape) => elementType + "[]";
+        public string GetByReferenceType(string elementType) => elementType + "&";
+        public string GetPointerType(string elementType) => elementType + "*";
+        public string GetSZArrayType(string elementType) => elementType + "[]";
+        public string GetPinnedType(string elementType) => elementType;
+        public string GetPrimitiveType(PrimitiveTypeCode typeCode) => typeCode.ToString();
+        public string GetGenericMethodParameter(object? context, int index) => "!!" + index;
+        public string GetGenericTypeParameter(object? context, int index) => "!" + index;
+        public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired) => unmodifiedType;
+        public string GetFunctionPointerType(MethodSignature<string> signature) => "fnptr";
+        public string GetTypeFromSpecification(MetadataReader reader, object? context, TypeSpecificationHandle handle, byte rawTypeKind) =>
+            reader.GetTypeSpecification(handle).DecodeSignature(this, context);
+    }
+}

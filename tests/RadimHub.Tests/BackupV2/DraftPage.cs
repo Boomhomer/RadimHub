@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+using RadimHub.Shell.BackupV2;
+using System.Globalization;
 using RadimHub.Backup;
 using RadimHub.Backup.V2;
 using RadimHub.Controls;
@@ -22,7 +23,7 @@ internal sealed class DraftPage : LabPage
     private readonly Label _feedback;
     private bool _changing;
 
-    internal DraftPage(LabProfile lab) : base(lab, "Automatika V2 není aktivní")
+    internal DraftPage(V2Context lab) : base(lab, "Automatika V2 není aktivní")
     {
         Note("Návrh platí jen v tomto okně. Zálohy se samy nespustí. Konfigurace i kompletní záloha jsou nyní ruční.");
         _mode = Menu("preset", "Předvolba pro budoucí zapnutí", "Konfigurační", "Kompletní", "Vlastní");
@@ -108,7 +109,7 @@ internal static partial class BackupLab
 {
     private static void DraftTests()
     {
-        using var lab = new LabProfile();
+        using var lab = Lab.Create();
         var registry = lab.Engine.Registry;
         string[] selection = [BackupComponentIds.Shell];
         var config = DraftPage.Draft(registry, ManagedMode.Configuration, selection, "24", "10", "1024", false);

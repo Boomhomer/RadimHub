@@ -1,4 +1,5 @@
-﻿using RadimHub.Backup;
+using RadimHub.Shell.BackupV2;
+using RadimHub.Backup;
 using RadimHub.Restore;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
@@ -35,8 +36,8 @@ internal static partial class BackupLab
 
     private static void ReadTests()
     {
-        using var lab = new LabProfile();
-        var reader = new LabProfile.Reader(lab);
+        using var lab = Lab.Create();
+        var reader = new V2Context.Reader(lab);
         string before = Audit(lab.Root);
         Require(reader.Journal().Value is { Reason: "Clean", Advice: RecoveryAdvice.None }, "clean");
         Require(reader.Inventory().Value!.Contains(RecoveryArtifactKind.Unclassified), "lock");
@@ -45,7 +46,7 @@ internal static partial class BackupLab
         Reject(() => lab.Check());
         Require(Audit(lab.Root) == before, "metadata");
         Reject(() => lab.RequireOwned(lab.Root + @"\."));
-        Reject(() => lab.RequireOwned(LabProfile.Output));
+        Reject(() => lab.RequireOwned(Lab.Output));
         Require(CreateHardLinkW(Path.Combine(lab.Target, "alias"), lab.Calendar, 0), "fixture");
         Require(reader.Inventory().Value == null && reader.Journal().Value == null, "hardlink");
         lab.Dispose();

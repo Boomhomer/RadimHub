@@ -1,51 +1,9 @@
-﻿using RadimHub.Backup;
+using RadimHub.Shell.BackupV2;
+using RadimHub.Backup;
 using RadimHub.Backup.V2;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Restore;
 
-internal sealed partial class LabProfile
-{
-    private V2Receipt Receipt(string file) =>
-        _published.TryGetValue(file, out var proof) && proof.Completed && file == Path.Combine(Archives, proof.FileName)
-            ? proof : throw new InvalidDataException("Neznámý zdroj.");
-
-    internal async Task<VerifiedBackup> Verify(string file, CancellationToken token)
-    {
-        var proof = Receipt(file);
-        Check();
-        await using var stable = BackupContentReader.OpenStableFile(file);
-        if (LocalBackupFile.Identify(stable.SafeFileHandle, file) != proof.Identity ||
-            stable.Length != proof.Length || await DiskRestoreWorkspace.HashAsync(stable, token) != proof.Sha256)
-            throw new RestorePlanChangedException();
-        stable.Position = 0;
-        var archive = await new BackupContentReader(Engine.Registry).ReadStableAsync(stable, null, token);
-        if (archive.BackupId != proof.BackupId) throw new RestorePlanChangedException();
-        return archive;
-    }
-
-    private void RequireSource(V2RestorePreview plan)
-    {
-        var receipt = Receipt(plan.SourcePath);
-        if (plan.Owner != Planner || plan.RecoveryRoot != Recovery || plan.StagingRoot != Stage ||
-            plan.Source != new V2SourceSeal(receipt.BackupId, receipt.Identity, receipt.Length, receipt.Sha256))
-            throw new RestorePlanChangedException();
-    }
-
-    internal async Task<V2RestorePreview> Preview(string file, string[] ids, RestoreMode mode, bool omit,
-        RestoreResolution[] choices, CancellationToken token = default, TimeProvider? clock = null)
-    {
-        Receipt(file);
-        Check(omit);
-        var plan = await Planner.PreviewV2Async(file, Stage, Recovery, ids, mode,
-            omit ? [CalendarTransfer.LayoutTargetId] : [], choices, token: token, clock: clock);
-        try
-        {
-            RequireSource(plan);
-            return plan;
-        }
-        catch { await plan.DisposeAsync(); throw; }
-    }
-}
 
 internal static partial class BackupLab
 {
@@ -58,7 +16,7 @@ internal static partial class BackupLab
 
     private static async Task PreviewTests()
     {
-        using var lab = new LabProfile();
+        using var lab = Lab.Create();
         string[] ids = [BackupComponentIds.Kalendar, BackupComponentIds.XmlFeedExplorer];
         var seen = lab.InspectSelection(ids);
         var exported = await lab.Publish(seen, true, seen.XmlSnapshot!.Fingerprint);

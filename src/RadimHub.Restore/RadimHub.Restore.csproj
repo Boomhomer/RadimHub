@@ -7,6 +7,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="RadimHub.Restore.Tests" />
     <InternalsVisibleTo Include="RadimHub.Tests" />
+    <!-- SPB-V2-07B-INT: the internal V2 composition of the Shell (RadimHub.Shell.BackupV2), reachable only from the test entry. -->
+    <InternalsVisibleTo Include="RadimHub.Shell" />
     <InternalsVisibleTo Include="RadimHub.Kalendar.Tests" />
     <InternalsVisibleTo Include="RadimHub.Kalendar" />
     <InternalsVisibleTo Include="RadimHub.Backup.Compatibility.Tests" />

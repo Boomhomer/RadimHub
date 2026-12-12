@@ -1,15 +1,16 @@
-﻿using RadimHub.Backup;
+using RadimHub.Shell.BackupV2;
+using RadimHub.Backup;
 using static RadimHub.Backup.AutomaticEvidence;
 
 internal static partial class BackupLab
 {
     private static void SpaceTests()
     {
-        using var lab = new LabProfile();
-        var reader = new LabProfile.Reader(lab);
-        void Unavailable(LabProfile owner)
+        using var lab = Lab.Create();
+        var reader = new V2Context.Reader(lab);
+        void Unavailable(V2Context owner)
         {
-            var probe = new LabProfile.Reader(owner);
+            var probe = new V2Context.Reader(owner);
             string snapshot = Audit(owner.Root);
             Require(probe.Index().Value == null && probe.Space().Value == null, "must reject");
             Require(snapshot == Audit(owner.Root), "no repair");
@@ -28,14 +29,14 @@ internal static partial class BackupLab
             Enum.GetValues<MirrorState>().Select(SpaceView.Copy).Distinct().Count() == 8 &&
             SpaceView.Bytes(long.MaxValue).Contains(long.MaxValue.ToString("N0")), "presentation");
         Require(before == Audit(lab.Root), "read only");
-        var file = Path.Combine(lab.Samples, "automatic-state.json");
+        var file = Path.Combine(lab.Managed, "automatic-state.json");
         var doc = Decode<Envelope>(File.ReadAllBytes(file));
         foreach (var bad in new[] { doc with { Version = 3 }, doc with { Digest = Hash([0]) } })
         {
             File.WriteAllBytes(file, Encode(bad));
             Unavailable(lab);
         }
-        using var other = new LabProfile();
+        using var other = Lab.Create();
         SampleEvidence.Seed(other, foreign: true);
         Unavailable(other);
     }

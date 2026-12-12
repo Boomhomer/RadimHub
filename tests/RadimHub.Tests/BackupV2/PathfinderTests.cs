@@ -1,4 +1,5 @@
-﻿using System.Diagnostics;
+using RadimHub.Shell.BackupV2;
+using System.Diagnostics;
 using RadimHub.Backup;
 using RadimHub.Modules.Rozcestnik;
 using RadimHub.Restore;
@@ -16,7 +17,7 @@ internal static partial class BackupLab
         public string ComponentId => _target.ComponentId;
         public string TargetId => _target.TargetId;
 
-        internal Pathfinder(LabProfile lab) : this(lab.Target) => lab.RequireTarget(LivePath);
+        internal Pathfinder(V2Context lab) : this(lab.Target) => lab.RequireTarget(LivePath);
         internal Pathfinder(PrivateBackupDirectory restarted) : this(restarted.Path) { }
 
         private Pathfinder(string directory)
@@ -67,7 +68,7 @@ internal static partial class BackupLab
         foreach (var mode in new[] { RestoreMode.Replace, RestoreMode.Merge })
         foreach (string test in new[] { "rollback", "commit", "identity", "revision", "lock" })
         {
-            using var lab = new LabProfile();
+            using var lab = Lab.Create();
             string source = Path.Combine(lab.Source, "links.json");
             string target = Path.Combine(lab.Target, "links.json");
             RozcestnikIntegrationTests.CreateFile(source);
@@ -140,9 +141,9 @@ internal static partial class BackupLab
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await child.WaitForExitAsync(timeout.Token);
         var parts = (await child.StandardOutput.ReadToEndAsync()).Trim().Split('|');
-        Require(child.ExitCode == 73 && parts.Length == 2 && parts[0].StartsWith("lab-", StringComparison.Ordinal) &&
-            Guid.TryParseExact(parts[0][4..], "N", out _), "restart marker");
-        string root = Path.Combine(LabProfile.Output, parts[0]);
+        Require(child.ExitCode == 73 && parts.Length == 2 && parts[0].StartsWith("v2int-", StringComparison.Ordinal) &&
+            Guid.TryParseExact(parts[0]["v2int-".Length..], "N", out _), "restart marker");
+        string root = Path.Combine(Lab.Output, parts[0]);
         using var anchor = new PrivateBackupDirectory(root);
         using var data = new PrivateBackupDirectory(Path.Combine(root, "target"));
         using var recovery = new PrivateBackupDirectory(Path.Combine(root, "recovery"));

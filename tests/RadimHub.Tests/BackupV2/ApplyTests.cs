@@ -1,4 +1,5 @@
-﻿using RadimHub.Backup;
+using RadimHub.Shell.BackupV2;
+using RadimHub.Backup;
 using RadimHub.Modules.Kalendar.Data;
 using RadimHub.Restore;
 using static RadimHub.Backup.BackupComponentIds;
@@ -10,7 +11,7 @@ internal static partial class BackupLab
         foreach (var mode in new[] { RestoreMode.Merge, RestoreMode.Replace })
         foreach (bool omit in new[] { false, true })
         {
-            using var lab = new LabProfile();
+            using var lab = Lab.Create();
             string[] ids = [Kalendar, XmlFeedExplorer];
             var selection = lab.InspectSelection(ids);
             var exported = await lab.Publish(selection, true, selection.XmlSnapshot!.Fingerprint);
@@ -61,7 +62,7 @@ internal static partial class BackupLab
         await StaleTests();
         foreach (var outcome in new[] { RestoreOutcome.Blocked, RestoreOutcome.Deferred })
         {
-            using var lab = new LabProfile();
+            using var lab = Lab.Create();
             var example = new V2RestoreResult(new(outcome), false, [], []);
             lab.Observe(example.Transaction);
             Require(RestorePage.Outcome(example).State == RadimHub.Contracts.WorkState.Failed, "presentation");
@@ -72,8 +73,8 @@ internal static partial class BackupLab
 
     private static async Task StaleTests()
     {
-        using var lab = new LabProfile();
-        using var other = new LabProfile();
+        using var lab = Lab.Create();
+        using var other = Lab.Create();
         var seen = lab.InspectSelection([Kalendar, XmlFeedExplorer]);
         await lab.Publish(seen, true, seen.XmlSnapshot!.Fingerprint);
         var sentinel = Fingerprint(other.Target);

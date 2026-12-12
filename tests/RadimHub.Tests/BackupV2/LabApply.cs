@@ -1,4 +1,4 @@
-﻿using RadimHub.Backup;
+using RadimHub.Backup;
 using RadimHub.Contracts;
 using RadimHub.Controls;
 using RadimHub.Core;
@@ -6,77 +6,6 @@ using RadimHub.Integration;
 using RadimHub.Restore;
 using RadimHub.Shell.UI;
 
-internal sealed partial class LabProfile
-{
-    internal void RequireTarget(string file)
-    {
-        if (!Path.IsPathFullyQualified(file) || !file.StartsWith(Target + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
-            file != Path.GetFullPath(file) || file.AsSpan(2).Contains(':'))
-            throw new InvalidDataException("Cizí cíl.");
-        // Registered targets may create a missing library folder. Every existing ancestor
-        // down to the registered module root must resolve to its exact, unredirected path.
-        var parent = Path.GetDirectoryName(file)!;
-        while (!_owned.ContainsKey(parent))
-        {
-            if (RestoreGate.Exists(parent))
-            {
-                using var lease = LocalBackupFile.HoldDirectory(parent);
-            }
-            parent = Path.GetDirectoryName(parent) ?? throw new InvalidDataException();
-        }
-        RequireOwned(parent);
-        if (RestoreGate.Exists(file))
-        {
-            using var stable = BackupContentReader.OpenStableFile(file);
-        }
-    }
-
-    internal V2RestoreResult Apply(V2RestorePreview plan, string confirmed, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        RequireSource(plan);
-        plan.RequireConfirmation(confirmed);
-        Check(plan.Omitted.Count > 0);
-        ValidateTargets(plan);
-        return Commit(plan, confirmed, token);
-    }
-
-    internal void ValidateTargets(V2RestorePreview plan)
-    {
-        foreach (var step in plan.LegacyProjection.Steps)
-            RequireTarget(step.Target switch
-            {
-                DocumentRestoreTarget document => document.FilePath,
-                IReadOnlyPreviewCapacity { LivePath: { } path } => path,
-                IRestoreCapacity => step.Target.StorageIdentity,
-                _ => throw new InvalidDataException()
-            });
-        foreach (var step in plan.Disk)
-            RequireTarget(step.Target is IDiskTransactionTarget target ? target.LivePath : throw new InvalidDataException());
-    }
-
-    private V2RestoreResult Commit(V2RestorePreview plan, string confirmed, CancellationToken token)
-    {
-        try
-        {
-            var result = Coordinator.ApplyV2(plan, confirmed, token);
-            Observe(result.Transaction);
-            return result;
-        }
-        catch
-        {
-            // Do not infer the result from a thrown callback, especially around journal publication.
-            try { RestoreGate.RequireNoPendingRecovery(Recovery); }
-            catch { Work.Blocked = true; }
-            throw;
-        }
-    }
-
-    internal void Observe(RestoreResult result)
-    {
-        if (result.RequiresRecovery) Work.Blocked = true;
-    }
-}
 
 internal sealed partial class RestorePage
 {
