@@ -50,6 +50,7 @@ internal static class Program
             ("Managed budget ceiling waits instead of rewriting every tick (HOTFIX-Q04)", ManagedTests.BudgetHolds),
             ("Managed Reconcile closes an isolated capture proven not performed (BFX7-F01)", ManagedTests.ReconcileNotPerformed),
             ("Managed Reconcile settles late unused and clock-held captures (RV-BFX-01/02)", ManagedTests.LateDecisions),
+            ("Managed Reconcile accepts an isolated publication only within Count (RUBY-BFX-01)", ManagedTests.LateCount),
             ("Default and selective export read exactly the selected components", Selection),
             ("Round-trip preserves all five portable payloads", RoundTrip),
             ("SHA-256 covers exact UTF-8 bytes of the body", Integrity),

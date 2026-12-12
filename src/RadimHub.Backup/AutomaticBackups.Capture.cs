@@ -217,8 +217,11 @@ public sealed partial class AutomaticBackups
             return new(open.Plan, LocalOutcome.NeedsDecision, Reason: "historical-scope");
         if (historical && (open.PolicyRevision > progress.Policy.Revision || open.Intent == null || open.Sequence == null))
             return new(open.Plan, LocalOutcome.NeedsDecision, Reason: "historical-proof");
-        if (historical && !CountAllows(state, progress, null))
-            return new(open.Plan, LocalOutcome.NeedsDecision, Reason: "historical-count");
+        // RUBY-BFX-01: an isolated publication is accepted only within the plan's Count, at the current revision as well
+        // (a later capture may have filled it meanwhile). Without coverage nothing may be replaced, so without room the
+        // archive, its evidence and its reservation stay as they are until room is released explicitly.
+        if ((historical || result.State == V2PublicationState.Verified) && !CountAllows(state, progress, null))
+            return new(open.Plan, LocalOutcome.NeedsDecision, Reason: historical ? "historical-count" : "count-limit");
         if (result.State == V2PublicationState.Verified)
             return await RecordAsync(state, operation, open.Plan, open.Since, result, s => s.WithOpen(rest), open.Bound, open.Sequence)
                 .ConfigureAwait(false);

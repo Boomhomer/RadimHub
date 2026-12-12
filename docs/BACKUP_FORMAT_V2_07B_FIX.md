@@ -148,6 +148,7 @@ První běh laboratoře skončil `Neznámé umístění laboratoře`, protože `
 | BFX7-F01 P2 | Q03-H 2× BROKEN, trvalá rezervace | opraveno se souhlasem uživatele (autorské ověření, viz níže) | ReconcileNotPerformed, plný Q bez selhání | legacy otevřené capture bez bound se dál neuzavírají (`unknown-reservation`) | Backup | cílené review jako autorská změna |
 | RV-BFX-01 P2 | po změně revize nebo scope trvale historical-proof a celé místo plánu držené | opraveno se souhlasem uživatele (autorské ověření, viz níže) | LateDecisions revision, scope, interrupted | – | Backup | cílené review jako autorská změna |
 | RV-BFX-02 P3 | krok hodin zpět před manifestem, záznam nikdy | opraveno se souhlasem uživatele (autorské ověření, viz níže) | LateDecisions −1 s, −1 tick, −365 dní | položka nese čas manifestu dřívější než začátek rezervace | Backup | cílené review jako autorská změna |
+| RUBY-BFX-01 P2 | pozdní Reconcile při stejné revizi překročil Count (Count=1, 2 položky) | opraveno se souhlasem uživatele (autorské ověření, viz níže) | LateCount pin, count | bez místa zůstává operace otevřená, dokud uživatel místo výslovně neuvolní | Backup | cílené review jako autorská změna |
 | R13-F05, V1 rename, OBS-R13-06/D03, externí NeedsDecision, trvalá coverage, sidecary, P-01–P-07, GAP | otevřeno | beze změny | Q08 OBS, d03 | dle ROADMAP | dle ROADMAP | 08A / před vydáním / 07B |
 
 **Rozhodnutí pro 07B.** Interní opravy: **GO pouze k cílenému nezávislému review BFX**, s otevřeným BFX7-F01 k rozhodnutí. Napojení rozhodovacího UI, managed automatiky, kvalifikace a rozšířené obnovy Pathfinderu: NO-GO do review a samostatného souhlasu. Produkční obnova Prismu a Pathfinderu: blokována. Veřejná V2, 08A/08B, merge, vydání, verze a `artifacts/current`: NO-GO. Verze žádné komponenty se nemění, jde o interní práci na pracovní větvi.
@@ -250,3 +251,46 @@ Cílené nezávislé review BFX-2 až BFX-6 (Claude Code, mimo repozitář v `ar
 - Otevřené: nezávislé review tří autorských oprav a ostatní nálezy v mapě. Brány 07B, 08, veřejné aktivace, merge a vydání se nemění. Verze žádné komponenty se nemění.
 - Projekt se sestaví (Release, locked restore). Jiný počítač potřebuje nové sestavení.
 - Další krok: nezávislé review oprav BFX7-F01, RV-BFX-01 a RV-BFX-02 agentem, který je neimplementoval. Další etapa se nezahajuje.
+
+### RUBY-BFX-01 · Count při pozdním přijetí (autorská změna Claude Code)
+
+Cílené statické review Ruby nad 6fb054a: BFX7-F01 a RV-BFX-01 GO, RV-BFX-02 CONDITIONAL GO, nový nález RUBY-BFX-01 (P2). Uživatel schválil cílenou opravu. Opravu navrhl, implementoval a testoval Claude Code. **Jde o autorské ověření, ne o nezávislé review.**
+
+**Vada.** `DecideManagedAsync` kontroloval `CountAllows` jen u historické revize. Capture otevřené operace do Count nezapočítává, takže po Retain mohla další capture stejné revize Count zaplnit a pozdní Reconcile izolované publikace pak Count překročil bez coverage. Vada existovala od BFX-4 (například izolace zamčeným finálním souborem nebo krok hodin po publikaci). RV-BFX-02 ji jen rozšířil o další přijímanou situaci.
+
+**Reprodukce** na nezměněném kódu (`artifacts/spb-v2-07b-fix/ruby`):
+
+- Postup: Count=1, rozpočet 1 GiB, první publikace izolovaná krokem hodin o den zpět po publikaci, Retain, korekce hodin, druhá capture `Verified` se Sequence 2, Reconcile první operace.
+- `repro-diag-before-fix.log`: `late=Verified lateSeq=1`, `Count=1 items=2`.
+- `repro-before-fix.log`: nový test selže v obou variantách na očekávání `count-limit`.
+
+**Oprava.** Jedna podmínka: kontrola Count před přijetím platí pro historickou revizi (jako dosud, důvod `historical-count`) i pro výsledek `Verified` při aktuální revizi (důvod `count-limit`, stejný jako u capture).
+
+- Reconcile nemá coverage, takže nic nenahrazuje ani nemaže.
+- Bez místa vrací NeedsDecision bez uložení: archiv, důkazy, otevřená operace i rezervace zůstanou.
+- Uzavření `NotPerformed` a `Unused` bez intentu stojí před touto kontrolou a nemění se.
+- Místo uvolní jen výslovná akce: připnutí položky (připnuté se do Count nepočítají), nová revize s vyšším Count nebo odstranění retencí. Pak stejné rozhodnutí operaci přijme.
+
+**Testy:**
+
+- **Nový `Managed Reconcile accepts an isolated publication only within Count (RUBY-BFX-01)`** (`ManagedLateCount.cs`), varianty `pin` a `count`:
+  - Negativní: dvakrát `NeedsDecision/count-limit`, index i všechny soubory bajtově shodné, jedna položka, operace i rezervace beze změny.
+  - Pozitivní: po připnutí novější položky přijetí při stejné revizi. Po nové revizi s Count=2 přijetí jako `HistoricalRevision 1`. V obou případech `Sequence 1`, dvě položky, `LastSequence 2` a progress beze změny. Opakování je odmítnuto.
+- **Po opravě:** `targeted-after-fix.log` 2/2, diagnostika `late=NeedsDecision/count-limit items=1 open=1`.
+- **Změna očekávání existujícího testu (výslovná změna kontraktu):** HOTFIX-Q04 `ManagedOrder.LateReconcile` při Count=1 očekával přijetí pozdní operace nad Count a následné odstranění retencí. To je právě chování, které RUBY-BFX-01 označil za vadu. První běh `--managed` po opravě proto skončil 9/10 (`backup-managed-before-order-update.log` 881648E195FE5E6B). Test zachovává svůj účel: pozdě zaznamenaná starší operace drží `Sequence 1` a retence se řídí pořadím, ne časem. Nově používá Count=2 a nahrazení provede až třetí capture s coverage. Retence pak odstraní položku s nejnižším číslem, tedy pozdě zaznamenanou, a ponechá čísla 2 a 3. Negativní větev pro Count=1 pokrývá nový test. Žádný negativní test nebyl odebrán.
+- **Backup `--managed`:** 10/10 (`backup-managed.log` 8C3665C3EF71F342).
+- **Restore `--only Managed Retention RemovalCrash QualificationIsolation`:** 4/4 (98D26604CDF2AD4A).
+- **Settings Integration:** 15/15 (64AC2619CA40194A).
+- **Plný harness Q** (kopie `bfx7f01/harness/Q`): `findings=0 broken=0` (DACFA1D3CF504CB3).
+- **R13 main:** `controls failed: 0` (4687F6850EBFE4CE).
+- Restore, Settings Integration a oba harnessy běžely nad opravou ještě před úpravou testu `ManagedOrder` a nullability v novém testu. Tyto soubory žádnou z těchto sad neovlivňují: harnessy `ManagedOrder` nevolají.
+- **Rozsah:** jedna podmínka v `DecideManagedAsync`. Produkční volající neexistuje (audit BFX-7). Plné sady se neopakovaly.
+
+**Zbytkové riziko:** při zaplněném Count zůstává izolovaná publikace otevřená a drží rezervaci, dokud uživatel místo výslovně neuvolní. Automatické nahrazení bez coverage se záměrně nezavádí. Podmínka CONDITIONAL GO u RV-BFX-02 z review Ruby zůstává k samostatnému posouzení.
+
+### Stav předání po RUBY-BFX-01
+
+- Hotovo: BFX-1 až BFX-7, BFX7-F01, RV-BFX-01, RV-BFX-02, statické review Ruby a oprava RUBY-BFX-01.
+- Otevřené: nezávislé review opravy RUBY-BFX-01, podmínka CONDITIONAL GO u RV-BFX-02 a ostatní nálezy v mapě. Brány 07B, 08, veřejné aktivace, merge a vydání se nemění. Verze žádné komponenty se nemění.
+- Projekt se sestaví (Release, locked restore). Jiný počítač potřebuje nové sestavení.
+- Další krok: nezávislé review RUBY-BFX-01 agentem, který ji neimplementoval. Další etapa se nezahajuje.

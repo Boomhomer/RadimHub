@@ -179,7 +179,8 @@ internal static partial class ManagedTests
         var owner = OrderedOwner(path, clock, () => new { value = "late" });
         var all = new Coverage(_ => true);
         owner.MigrateManaged(Profile, true);
-        owner.ConfigureManaged(Profile, 1, Policy with { Count = 1 });
+        // RUBY-BFX-01: Reconcile no longer accepts beyond Count, so the plan has room for both; a third capture fills it.
+        owner.ConfigureManaged(Profile, 1, Policy with { Count = 2 });
         owner.Checkpoint = p => { if (p == ManagedPoint.PublicationRenamed) throw new IOException("synthetic stop after rename"); };
         Require((await owner.RunManagedAsync(Profile, null, default)).Single().Outcome == LocalOutcome.Uncertain);
         owner.Checkpoint = null;
@@ -200,11 +201,16 @@ internal static partial class ManagedTests
         // Recorded later by the clock, still the older operation by order.
         Require(late.Outcome == LocalOutcome.Verified && reconciled.Sequence == 1 && state.LastSequence == 2 &&
             reconciled.PublishedUtc > newer.PublishedUtc && state.Open.Length == 0 && state.Backups.Length == 2);
-        Require(await owner.RetainManagedAsync(Profile, state.Revision, all) == RetentionStatus.Satisfied);
-        var kept = owner.InspectManaged(Profile).Backups.Single();
-        Require(kept.Id == newer.Id && File.Exists(Path.Combine(path, newer.Name)) && !File.Exists(older));
+        // A third capture replaces within Count: retention removes the lowest number, the late-recorded older operation.
+        clock.Now = clock.Now.AddHours(2);
+        var third = (await owner.RunManagedAsync(Profile, null, default, all)).Single().Artifact!;
+        Require(third.Sequence == 3);
+        Require(await owner.RetainManagedAsync(Profile, owner.InspectManaged(Profile).Revision, all) == RetentionStatus.Satisfied);
+        var kept = owner.InspectManaged(Profile).Backups;
+        Require(kept.Select(b => b.Id).Order().SequenceEqual(new[] { newer.Id, third.Id }.Order()) &&
+            File.Exists(Path.Combine(path, newer.Name)) && !File.Exists(older));
         // Recovering twice or reconciling again adds neither an item nor a number.
-        Require((await owner.RecoverCaptureAsync(Profile)).Outcome == LocalOutcome.Skipped && owner.InspectManaged(Profile).LastSequence == 2);
+        Require((await owner.RecoverCaptureAsync(Profile)).Outcome == LocalOutcome.Skipped && owner.InspectManaged(Profile).LastSequence == 3);
         Reject(() => owner.DecideManagedAsync(Profile, owner.InspectManaged(Profile).Revision, open.Operation,
             AutomaticBackups.ManagedDecision.Reconcile).GetAwaiter().GetResult());
     }
