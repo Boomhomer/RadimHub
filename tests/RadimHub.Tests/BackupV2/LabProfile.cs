@@ -43,7 +43,7 @@ internal sealed partial class LabProfile : IDisposable
                 if (dir.Name != name) throw new InvalidOperationException("Použijte sestavení laboratoře 07A.");
                 dir = dir.Parent!;
             }
-            if (dir.Name is not ("spb-v2-07a" or "spb-v2-07b-ro") || dir.Parent?.Name != "artifacts" ||
+            if (dir.Name is not ("spb-v2-07a" or "spb-v2-07b-ro" or "spb-v2-07b-fix") || dir.Parent?.Name != "artifacts" ||
                 !File.Exists(Path.Combine(dir.Parent.Parent!.FullName, "tests", "RadimHub.Tests", "RadimHub.Tests.csproj")))
                 throw new InvalidOperationException("Neznámé umístění laboratoře.");
             return dir.FullName;
