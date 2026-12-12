@@ -22,7 +22,16 @@ internal sealed partial class V2Context : IDisposable
     private readonly Stack<IDisposable> _leases = new();
     private readonly Dictionary<string, LocalBackupIdentity> _owned = new(StringComparer.Ordinal);
     private readonly TaskService _tasks = new();
+    private readonly object _release = new();
+    private readonly bool _resume;
+    private Dictionary<string, LocalBackupIdentity>? _expected;
     private bool _disposed;
+
+    /// <summary>The marker that binds a root to the identities created with it (INT-4). It proves ownership on restart.</summary>
+    internal const string MarkerName = "v2int.identity.json";
+    private const int MarkerLimit = 64 * 1024;
+    private sealed record MarkerEntry(string Path, uint Volume, ulong FileIndex);
+    private sealed record Marker(int Version, Guid Profile, MarkerEntry[] Entries);
 
     internal V2Grant Grant { get; }
     internal string Root { get; }
@@ -33,7 +42,7 @@ internal sealed partial class V2Context : IDisposable
     internal string Stage { get; }
     /// <summary>The managed evidence of this profile (read-only in the pages; see INT-5).</summary>
     internal string Managed { get; }
-    internal Guid ProfileId { get; } = Guid.NewGuid();
+    internal Guid ProfileId { get; private set; } = Guid.NewGuid();
     /// <summary>True only when the test entry seeded invented evidence; the pages then label it as a sample.</summary>
     internal bool SampleEvidence { get; set; }
     internal string Calendar => CalendarTransfer.FilePath(new HubPaths(Source).ModuleDirectory(BackupComponentIds.Kalendar));
@@ -48,35 +57,61 @@ internal sealed partial class V2Context : IDisposable
     internal RestoreResult Startup { get; }
     internal string? Approval { get; set; }
 
-    /// <summary>Creates a new private root under the grant, runs the startup recovery and refuses to continue unless clean.</summary>
-    internal static V2Context Create(V2Grant grant) => new(grant ?? throw new ArgumentNullException(nameof(grant)));
+    /// <summary>Creates a new private root under the grant and runs the startup recovery before anything else.</summary>
+    internal static V2Context Create(V2Grant grant) => new(grant ?? throw new ArgumentNullException(nameof(grant)), null);
 
-    private V2Context(V2Grant grant)
+    /// <summary>
+    /// INT-4: reopens a root this composition created earlier, after a restart or a crash. Every directory must still be the
+    /// very object recorded in the root's identity marker (volume and file index), private, unredirected and owned; a root
+    /// recreated under the same name, a moved marker or an alias is refused before recovery or any other side effect. The
+    /// startup recovery then runs first; Blocked or Deferred leaves only the read-only diagnostics open.
+    /// </summary>
+    internal static V2Context Resume(V2Grant grant, string rootName)
+    {
+        ArgumentNullException.ThrowIfNull(grant);
+        if (rootName is null || rootName.Length != "v2int-".Length + 32 || !rootName.StartsWith("v2int-", StringComparison.Ordinal) ||
+            !Guid.TryParseExact(rootName["v2int-".Length..], "N", out var id) || id.ToString("N") != rootName["v2int-".Length..])
+            throw new InvalidDataException("Neplatný název kořene.");
+        return new(grant, rootName);
+    }
+
+    private V2Context(V2Grant grant, string? resume)
     {
         Grant = grant;
+        _resume = resume != null;
         try
         {
             V2Grant.Validate(grant.Parent);
             _leases.Push(new PrivateBackupDirectory(grant.Parent));
-            Root = Create(grant.Parent, "v2int-" + Guid.NewGuid().ToString("N"));
+            Root = Create(grant.Parent, resume ?? "v2int-" + Guid.NewGuid().ToString("N"));
+            if (_resume) ReadMarker();
             Source = Create(Root, "source");
             Target = Create(Root, "target");
             Archives = Create(Root, "archives");
             Recovery = Create(Root, "recovery");
             Stage = Create(Root, "stage");
             Managed = Create(Root, "managed");
+            // A resumed composition never reuses an archive name. Earlier archives stay on disk but are no restore source:
+            // their publication receipts lived only in the earlier session.
+            if (_resume) _number = Directory.EnumerateFiles(Archives, "zkouska-*.rhbackup")
+                .Select(f => int.TryParse(Path.GetFileNameWithoutExtension(f)["zkouska-".Length..], System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out int n) ? n : 0).DefaultIfEmpty(0).Max();
             Work = new(_tasks);
             var source = Register(Source);
             var target = Register(Target);
+            if (_resume && _expected!.Count != _owned.Count) throw new InvalidDataException("Neúplný kořen.");
+            if (!_resume) WriteMarker();
             var gate = new RestoreGate(Recovery);
             var lifecycle = new RecoveryLifecycle(gate, target, HubComponents.Required, _tasks);
-            // Recovery runs before any page exists. A blocked or deferred result keeps every writing page closed.
+            // Recovery runs before any page exists. A blocked or deferred result keeps every writing page closed and
+            // leaves only the read-only diagnostics; nothing here forces, repairs or unlocks.
             Startup = RecoveryStartup.Start(lifecycle, () => new object()).Result;
-            if (Startup.Outcome != RestoreOutcome.Clean) throw new InvalidOperationException("Zotavení není ukončeno.");
             Engine = new(source.Backups, null, lifecycle.EnterWriter);
             Planner = lifecycle.Planner;
             Coordinator = new(gate, Planner);
-            Check();
+            Observe(Startup);
+            if (!Work.Blocked) Check();
+            else InspectTree(false);
         }
         catch { Dispose(); throw; }
     }
@@ -91,14 +126,47 @@ internal sealed partial class V2Context : IDisposable
         return new(HubComponents.Providers(paths, Path.Combine(root, "links.json"), () => Approval));
     }
 
+    // A new composition creates each directory exclusively; a resumed one opens it and requires the recorded identity.
     private string Create(string parent, string name)
     {
         string path = Path.Combine(parent, name);
-        RestoreGate.EnsurePrivateRoot(path, exclusive: true);
+        if (_resume) RestoreGate.EnsurePrivateRoot(path, create: false);
+        else RestoreGate.EnsurePrivateRoot(path, exclusive: true);
         var lease = LocalBackupFile.HoldDirectory(path);
         _leases.Push(lease);
-        _owned.Add(path, LocalBackupFile.Identify(lease, path, true));
+        var identity = LocalBackupFile.Identify(lease, path, true);
+        if (_resume && _expected != null && (!_expected.TryGetValue(Relative(path), out var recorded) || recorded != identity))
+            throw new InvalidDataException("Změněná identita.");
+        _owned.Add(path, identity);
         return path;
+    }
+
+    private string Relative(string path) => path == Root ? "." : Path.GetRelativePath(Root, path);
+
+    private void WriteMarker()
+    {
+        var marker = new Marker(1, ProfileId, _owned.Select(o => new MarkerEntry(Relative(o.Key), o.Value.Volume, o.Value.FileIndex)).ToArray());
+        using var file = LocalBackupFile.CreateOwned(Path.Combine(Root, MarkerName));
+        file.Write(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(marker));
+        file.Flush(true);
+    }
+
+    private void ReadMarker()
+    {
+        string path = Path.Combine(Root, MarkerName);
+        using var file = BackupContentReader.OpenStableFile(path);
+        if (file.Length is <= 0 or > MarkerLimit) throw new InvalidDataException("Neplatná značka kořene.");
+        var bytes = new byte[file.Length];
+        file.ReadExactly(bytes);
+        var marker = System.Text.Json.JsonSerializer.Deserialize<Marker>(bytes) ?? throw new InvalidDataException();
+        if (marker is not { Version: 1 } || marker.Profile == Guid.Empty || marker.Entries is null)
+            throw new InvalidDataException("Neplatná značka kořene.");
+        _expected = new(StringComparer.Ordinal);
+        foreach (var e in marker.Entries)
+            if (e?.Path is null || !_expected.TryAdd(e.Path, new(e.Volume, e.FileIndex))) throw new InvalidDataException("Neplatná značka kořene.");
+        // The root itself was opened before the marker could be read; check it now.
+        if (!_expected.TryGetValue(".", out var root) || root != _owned[Root]) throw new InvalidDataException("Změněná identita.");
+        ProfileId = marker.Profile;
     }
 
     internal void RequireOwned(string path)
@@ -150,12 +218,25 @@ internal sealed partial class V2Context : IDisposable
     private static extern SafeFileHandle CreateFileW(string path, uint access, FileShare share,
         nint security, FileMode creation, uint flags, nint template);
 
+    /// <summary>
+    /// Completes when every task accepted before <see cref="Dispose"/> has finished and the leases are released. Disposing
+    /// cancels running work but never releases the protected tree under it: the leases stay held until the drain ends.
+    /// </summary>
+    internal Task Drained { get; private set; } = Task.CompletedTask;
+
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        _tasks.Dispose();
-        while (_leases.TryPop(out var lease)) lease.Dispose();
+        var stop = _tasks.StopAsync(Timeout.InfiniteTimeSpan);
+        if (stop.IsCompleted) Release();
+        else Drained = stop.ContinueWith(_ => Release(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    private void Release()
+    {
         // Keep evidence for inspection. No recursive cleanup or attribute changes.
+        lock (_release)
+            while (_leases.TryPop(out var lease)) lease.Dispose();
     }
 }

@@ -8,8 +8,8 @@ Pracovní větev `feature/backup-v2`. Etapa propojuje kód z 07A, 07B-RO a 07B-F
 |---|---|
 | INT-1 inventura a guard | hotovo (f87cc07) |
 | INT-2 UI v Shellu | hotovo (85ce1fc) |
-| INT-3 diagnostika nad skutečnou evidencí | hotovo |
-| INT-4 životní cyklus | zbývá |
+| INT-3 diagnostika nad skutečnou evidencí | hotovo (952a40f) |
+| INT-4 životní cyklus | hotovo |
 | INT-5 managed tok | zbývá |
 | INT-6 Pathfinder a Prism | zbývá |
 | INT-7 kandidát Release a důkazy | zbývá |
@@ -17,7 +17,7 @@ Pracovní větev `feature/backup-v2`. Etapa propojuje kód z 07A, 07B-RO a 07B-F
 
 - **Sestavení:** projekt jde sestavit. Shell i `RadimHub.Tests` v Release mají 0 chyb a 0 varování.
 - **Na jiném počítači:** je potřeba nové sestavení do `artifacts/spb-v2-07b-int/build`, protože obsah `artifacts/` se nepřenáší.
-- **Doporučený další krok:** INT-4, tedy životní cyklus kompozice (restart, crash podřízeného procesu, zavření a drain).
+- **Doporučený další krok:** INT-5, tedy integrační testy managed toku přes stávající engine a návrhy NeedsDecision, trvalého pokrytí a sidecarů.
 - **Neověřeno:** formální vizuální matice s manifestem snímků patří do INT-7. Fyzické DPI nad 100 % nebylo měřeno; matice používá syntetické měřítko při dpi=96.
 
 ## Schválené zadání
@@ -331,3 +331,54 @@ Služby přicházejí výhradně z `V2Context`. Produkční kód nezávisí na `
 **Vizuální kontrola** snímků `terminal` a `samples` (Dark 100 %): údaje jsou na samostatných řádcích, nejistota je odrážkový seznam a nic není oříznuté.
 
 **Kontrakty testů:** očekávání `space` („nutné rozhodnutí“, „nelze potvrdit“, „pořadí nedoloženo“) zůstala. Text „Aktivní pořízení není v rezervacích zahrnuto“ nahradil samostatný údaj rezervace aktivního pořízení. Test ten text nekontroloval.
+
+## INT-4 · životní cyklus
+
+**Vlastnictví:**
+- Každá `V2Context` vlastní právě jeden `TaskService`, jeden `SettingsWork`, jeden `RestoreGate` s `RecoveryLifecycle` a jeden koordinátor.
+- Nic z toho nesdílí s produkčním Shellem.
+- Kompozice nemá scheduler. `ShellBackupScheduler` se v ní nevytváří ani nespouští, připojení scheduleru blokují brány INT-5.
+
+**Nejdřív zotavení:**
+- `RecoveryStartup.Start` běží před vytvořením enginu i stránek, a to při každém startu.
+- Výsledek Blocked nebo Deferred už nevyvolá výjimku. Nastaví `Work.Blocked`, `Check()` odmítá každou operaci a `V2Window` otevře jen záložku Diagnostika.
+- Diagnostika smí číst. Nic se nevynucuje, neopravuje ani neodemyká.
+
+**`V2Context.Resume(grant, rootName)` (restart stejné kompozice):**
+- Přijme jen název `v2int-` + 32 malých šestnáctkových znaků.
+- **Značka identit:** při založení zapíše `v2int.identity.json` s identifikátorem profilu a identitou (svazek, index souboru) každého vlastněného adresáře.
+- **Kontrola před zotavením:** při obnovení musí každý adresář být přesně tímto objektem, soukromý, bez přesměrování a s úplným počtem položek. Teprve potom běží zotavení.
+- **Odmítnutí bez vedlejších účinků:** stejnojmenně znovu vytvořený adresář, chybějící nebo poškozená značka, cizí název a neexistující kořen.
+- **Číslování archivů:** nový archiv nikdy nepřepíše starší název.
+- **Starší archivy:** zůstávají na disku, ale nejsou zdrojem obnovy, protože doklad publikace patřil předchozí relaci. Obnova je stále jen z archivů této relace.
+
+**Zrušení, souběh, zavření a drain:**
+- Souběžná operace je odmítnuta (`SettingsWork`). Zavření okna při práci nebo čtení diagnostiky je odmítnuto (beze změny z 07A).
+- `Dispose` zruší přijatou práci, ale vlastněný strom uvolní až po jejím doběhnutí (`Drained`). Běžící operace tak nikdy nepracuje nad nechráněným stromem.
+
+### INT-4 · ověření (autorské)
+
+Nový scénář `lifecycle` má PASS.
+
+**Crash:**
+1. Podřízený proces (`lifecycle-child`) spustí obnovu Calendaru a zastaví se po prvním kroku. Poznámky už mají jiný hash.
+2. Rodič ho ukončí přes `Process.Kill(entireProcessTree)`. Žurnál zůstal.
+3. `Resume` stejného kořene vrátí `RolledBack` a hash poznámek se shoduje s původním.
+4. Diagnostika žurnál přečte jako Clean. Inventář zachová ověřený archiv V2 a nezařazené položky.
+5. Druhý start je `Clean` a nová ruční záloha je ověřená.
+
+**Drain:**
+- Souběžná úloha je odmítnuta.
+- Po `Dispose` nad běžící prací zůstává kořen držený (přejmenování selže) a `Drained` čeká.
+- Po doběhnutí jsou zámky uvolněny a další operace hlásí ukončenou kompozici.
+
+**Blocked:**
+- Neověřitelný čekající žurnál dává start `Blocked`.
+- `Check` i výběr zálohy jsou odmítnuty a diagnostika čte důvod.
+- Okno má aktivní jen Diagnostiku a obsah složky zotavení se nezměnil.
+
+**Odmítnutí Resume:** šest chybných názvů nevytvoří nic. Poškozená i chybějící značka jsou odmítnuty. Znovu vytvořený `stage` je odmítnut ještě před zotavením (žurnál beze změny). Po vrácení původního adresáře start projde.
+
+**Regrese:** `boundary`, `manual`, `preview`, `apply`, `read`, `recovery`, `space`, `pathfinder`, `ui-plain`, `diagnostics` i `visual` mají PASS.
+
+**Změna chování proti INT-1:** nečistý start dřív vyvolal výjimku, nyní otevře kompozici jen pro diagnostiku. Odpovídá to zadání INT-4. Nový root kompozice nečistý start mít nemůže.

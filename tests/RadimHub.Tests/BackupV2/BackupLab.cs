@@ -13,6 +13,7 @@ internal static partial class BackupLab
             if (scenario == "diagnostics") return Show(true, -1);
             if (scenario == "ui-plain") return PlainUi();
             if (scenario is "pathfinder" or "pathfinder-child") PathfinderTests(scenario == "pathfinder-child").GetAwaiter().GetResult();
+            else if (scenario is "lifecycle" or "lifecycle-child") LifecycleTests(scenario == "lifecycle-child").GetAwaiter().GetResult();
             else if (scenario == "space") SpaceTests();
             else if (scenario == "recovery") RecoveryTests().GetAwaiter().GetResult();
             else if (scenario == "read") ReadTests();
