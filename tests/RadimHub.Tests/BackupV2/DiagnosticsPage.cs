@@ -6,7 +6,7 @@ internal sealed partial class DiagnosticsPage : LabPage
 {
     private readonly LabProfile.Reader _reader;
     private readonly RestorePage _restore;
-    private readonly Label _status, _journal, _inventory, _space;
+    private readonly Label _status, _journal, _inventory, _space, _jobs;
     internal bool Reading { get; private set; }
 
     internal DiagnosticsPage(LabProfile lab, RestorePage restore) : base(lab, "Přehled ochrany dat")
@@ -19,6 +19,10 @@ internal sealed partial class DiagnosticsPage : LabPage
         _journal = Note("", "journal");
         _inventory = Note("", "inventory");
         _space = Note("", "space");
+        _jobs = Note("", "jobs");
+        Note("Ukázka neaktivní automatiky • další operace probíhá, přeskočený požadavek nic nezměnil " +
+            "(úloha může být vedena jako selhání). Čekání na rozpočet nespouští opakování. " +
+            "Nejistý výsledek vyžaduje rozhodnutí. Po žádosti o zrušení vyčkejte na skutečný výsledek.");
         Note("Při odkladu uvolněte doložený konflikt. Další posouzení patří do oprávněného prostředí. " +
             "Při blokaci zastavte zápisy, zachovejte důkazy a vyžádejte odborné posouzení.");
         Note("Dokončení ani ověřený archiv nedokládají současnou obnovitelnost. Pracovní název nedokládá vlastnictví. " +
@@ -27,7 +31,7 @@ internal sealed partial class DiagnosticsPage : LabPage
 
     internal override void LeavePage()
     {
-        _journal.Text = _inventory.Text = _space.Text = "";
+        _journal.Text = _inventory.Text = _space.Text = _jobs.Text = "";
         _status.Text = "Údaje již nemusí platit. Obnovte přehled.";
     }
 
@@ -49,6 +53,7 @@ internal sealed partial class DiagnosticsPage : LabPage
                 return (report, inventory, space: SpaceView.Describe(_reader.Index(), _reader.Space()));
             });
             if (IsDisposed) return;
+            _jobs.Text = Lab.Jobs();
             _space.Text = text.space;
             _journal.Text = $"Obnova  •  {text.report.At:u}\n" + Describe(text.report.Value);
             _inventory.Text = $"Inventář  •  {text.inventory.At:u}\n" +

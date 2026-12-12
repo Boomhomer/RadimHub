@@ -46,6 +46,7 @@ internal sealed class LabWindow : Form
         };
         FormClosing += (_, e) => { if (lab.Work.Busy || Diagnostics.Reading) e.Cancel = true; };
         lab.Work.Changed += Status;
+        Disposed += (_, _) => lab.Work.Changed -= Status;
         Status();
         Theme(HubTheme.Dark);
     }
@@ -115,6 +116,7 @@ internal static partial class BackupLab
             try
             {
                 if (scale == 0) await Visual(form);
+                else if (scale < 0) await DiagnosticUi(form);
                 else await Matrix(form, scale);
             }
             catch (Exception ex) { Console.Error.WriteLine(ex); result = 1; }
@@ -231,8 +233,11 @@ internal static partial class BackupLab
         Require(Find<Label>(form.Diagnostics, "space").Text.Contains("nutné rozhodnutí"), "copy state");
         ScrollEnd(form.Diagnostics);
         form.Shot("samples");
+        var jobs = Find<Label>(form.Diagnostics, "jobs").Text;
+        Require(jobs.Contains("neúplná") && jobs.Contains("Připravuji náhled"), "domain result");
         Require(File.ReadAllText(v1) == "V1" && File.GetLastWriteTimeUtc(v1) == stamp, "V1 sentinel");
         form.Tabs.SelectedIndex = 0;
+        Require(Find<Label>(form.Diagnostics, "jobs").Text == "", "stale jobs");
         Require(Find<Label>(restore, "plan").Text.Length == 0, "leave invalidates");
     }
 

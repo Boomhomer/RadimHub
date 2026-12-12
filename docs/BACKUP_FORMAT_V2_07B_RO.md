@@ -29,3 +29,11 @@ ro2-recovery.log PASS. Skutečné Clean, terminální V2 archiv, ověřený mark
 SampleEvidence.Seed před otevřením okna vytvoří v privátním samples malé testovací dokumenty přes AutomaticEvidence.Pack a Encode včetně skutečných identit kořene a dokumentu. Údaje o archivech a přenosech jsou smyšlené, UI je označuje jako ukázku. Žádné vytvoření archivů, migrace, plánování ani přenos. Skutečné čtení přes InspectManaged a DescribeManaged. P-06 beze změny.
 
 ro3-space.log PASS. Chybějící, cizí, chybná verze a digest odmítnuty bez změn, 5 120 B záznamů a 34 359 733 248 B rezervací, místní pin, historické pořadí, otevřené pořízení, chráněné odstranění, externí rozhodnutí, nepřiřazený staging a formát long.MaxValue. ro3-visual.log PASS, prohlédnut samples, Dark 96 DPI. Další krok RO-4.
+
+### RO-4 po 90419e9
+
+Program → ShellComposition.Start → RecoveryLifecycle a RecoveryStartup.Start → CanOpenEditors → CreateShell, editory a následně plánovač. Toto pořadí V1 zůstává. Budoucí návrh po restartu nejprve ověří recovery. Blocked i Deferred ponechají editory a zápisy uzavřené. Pouze oprávněná standardní recovery může změnit stav. Teprve průchozí výsledek dovolí editory a následně plánovač. Čtení nikdy neotevírá bránu.
+
+TaskService.Snapshot a GetDetail ukazují posledních 12 úloh vlastní relace. SettingsWork.Run čeká na terminální výsledek, Cancel je žádost. Detail exportu a Apply pochází z prezentačního adaptéru 07A, bez opisování výjimek. Diagnostika nevytváří další úlohy v evidenci. Při odchodu výsledky zaniknou.
+
+ro4-diagnostics.log a ro4-visual.log PASS. Dvojí čtení, pokus zavřít při práci, rušení syntetické úlohy přes skutečné SettingsWork, ověření dokončení, návrh a motiv zachovány, blokace přežila navigaci a refresh. Prohlédnuty reading, cancelled, blocked-ro a samples s reálnou historií exportu, konfliktu a neúplného commitu. Během čtení tmavý motiv nadměrně tlumí celou kartu, v RO-5 omezit deaktivaci na akci.

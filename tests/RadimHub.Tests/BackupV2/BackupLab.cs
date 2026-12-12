@@ -9,6 +9,7 @@ internal static partial class BackupLab
     {
         try
         {
+            if (scenario == "diagnostics") return Show(true, -1);
             if (scenario == "space") SpaceTests();
             else if (scenario == "recovery") RecoveryTests().GetAwaiter().GetResult();
             else if (scenario == "read") ReadTests();
