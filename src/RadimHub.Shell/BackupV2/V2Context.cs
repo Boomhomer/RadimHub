@@ -26,13 +26,19 @@ internal sealed partial class V2Context : IDisposable
     private readonly object _release = new();
     private readonly bool _resume;
     private Dictionary<string, LocalBackupIdentity>? _expected;
+    private LocalBackupIdentity _parent;
     private bool _disposed;
 
-    /// <summary>The marker that binds a root to the identities created with it (INT-4). It proves ownership on restart.</summary>
+    /// <summary>
+    /// The marker that binds a root to the identities created with it (INT-4) and, since FIN-1 (version 2), to the identity
+    /// of the granted parent. It proves ownership on restart; a root moved below another granted parent is refused. A version
+    /// 1 marker has no parent binding and is refused (fail closed); such roots existed only in INT test runs.
+    /// </summary>
     internal const string MarkerName = "v2int.identity.json";
     private const int MarkerLimit = 64 * 1024;
+    private const int MarkerVersion = 2;
     private sealed record MarkerEntry(string Path, uint Volume, ulong FileIndex);
-    private sealed record Marker(int Version, Guid Profile, MarkerEntry[] Entries);
+    private sealed record Marker(int Version, Guid Profile, MarkerEntry? Parent, MarkerEntry[] Entries);
 
     internal V2Grant Grant { get; }
     internal string Root { get; }
@@ -84,6 +90,9 @@ internal sealed partial class V2Context : IDisposable
         {
             V2Grant.Validate(grant.Parent);
             _leases.Push(new PrivateBackupDirectory(grant.Parent));
+            var parent = LocalBackupFile.HoldDirectory(grant.Parent);
+            _leases.Push(parent);
+            _parent = LocalBackupFile.Identify(parent, grant.Parent, true);
             Root = Create(grant.Parent, resume ?? "v2int-" + Guid.NewGuid().ToString("N"));
             if (_resume) ReadMarker();
             Source = Create(Root, "source");
@@ -162,7 +171,8 @@ internal sealed partial class V2Context : IDisposable
 
     private void WriteMarker()
     {
-        var marker = new Marker(1, ProfileId, _owned.Select(o => new MarkerEntry(Relative(o.Key), o.Value.Volume, o.Value.FileIndex)).ToArray());
+        var marker = new Marker(MarkerVersion, ProfileId, new("..", _parent.Volume, _parent.FileIndex),
+            _owned.Select(o => new MarkerEntry(Relative(o.Key), o.Value.Volume, o.Value.FileIndex)).ToArray());
         using var file = LocalBackupFile.CreateOwned(Path.Combine(Root, MarkerName));
         file.Write(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(marker));
         file.Flush(true);
@@ -176,8 +186,12 @@ internal sealed partial class V2Context : IDisposable
         var bytes = new byte[file.Length];
         file.ReadExactly(bytes);
         var marker = System.Text.Json.JsonSerializer.Deserialize<Marker>(bytes) ?? throw new InvalidDataException();
-        if (marker is not { Version: 1 } || marker.Profile == Guid.Empty || marker.Entries is null)
+        if (marker is not { Version: MarkerVersion } || marker.Profile == Guid.Empty || marker.Entries is null ||
+            marker.Parent is not { Path: ".." })
             throw new InvalidDataException("Neplatná značka kořene.");
+        // FIN-1: the root belongs to the parent it was created under, not to whichever parent a later grant names.
+        if (new LocalBackupIdentity(marker.Parent.Volume, marker.Parent.FileIndex) != _parent)
+            throw new InvalidDataException("Kořen patří jinému rodiči.");
         _expected = new(StringComparer.Ordinal);
         foreach (var e in marker.Entries)
             if (e?.Path is null || !_expected.TryAdd(e.Path, new(e.Volume, e.FileIndex))) throw new InvalidDataException("Neplatná značka kořene.");

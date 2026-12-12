@@ -70,10 +70,13 @@ internal static partial class BackupLab
         }
         var (findings, internalTypes, methods, dormant) = BoundaryAudit.Scan(shell);
         foreach (var finding in findings) Console.WriteLine("AUDIT " + finding.Method + " -> " + finding.Target);
-        var managed = BoundaryAudit.ScanInternal(shell);
-        foreach (var finding in managed) Console.WriteLine("MANAGED " + finding.Method + " -> " + finding.Target);
-        Require(findings.Length == 0 && managed.Length == 0 && internalTypes > 0 && methods > 1000, "candidate audit");
-        Console.WriteLine($"CANDIDATE AUDIT PASS methods={methods} internal-types={internalTypes} managed-calls=0 " +
+        var managed = BoundaryAudit.CheckInternal(shell);
+        foreach (var finding in managed.Unexpected) Console.WriteLine("MANAGED " + finding.Method + " -> " + finding.Target);
+        foreach (var stale in managed.Missing) Console.WriteLine("ALLOWLIST STALE " + stale.Caller + " -> " + stale.Target);
+        Require(findings.Length == 0 && managed.Unexpected.Length == 0 && managed.Missing.Length == 0 && internalTypes > 0 &&
+            methods > 1000, "candidate audit");
+        Console.WriteLine($"CANDIDATE AUDIT PASS methods={methods} internal-types={internalTypes} managed-calls={managed.Found} " +
+            $"allowlisted={BoundaryAudit.Allowed.Length} unexpected=0 " +
             $"dormant-without-caller={string.Join(",", dormant)} sha256={Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(shell)))}");
     }
 
@@ -98,13 +101,23 @@ internal static partial class BackupLab
         var control = BoundaryAudit.Scan(typeof(BackupLab).Assembly.Location).Findings;
         Require(control.Any(f => f.Method.EndsWith("Lab::Create", StringComparison.Ordinal) && f.Target.EndsWith("V2Context::Create", StringComparison.Ordinal)), "audit control");
         Console.WriteLine($"AUDIT CONTROL findings-in-test-entry={control.Length}");
-        var managed = BoundaryAudit.ScanInternal(shell);
-        foreach (var finding in managed) Console.WriteLine("MANAGED " + finding.Method + " -> " + finding.Target);
-        Require(managed.Length == 0, "managed call from the internal composition");
-        // Negative control: the test assembly's own managed flow (INT-5) is found by the same rule.
-        Require(BoundaryAudit.ScanInternal(typeof(BackupLab).Assembly.Location, ".BackupLab")
-            .Any(f => f.Target.EndsWith("AutomaticBackups::CaptureManagedAsync", StringComparison.Ordinal)), "managed control");
-        Console.WriteLine("AUDIT MANAGED PASS internal writing calls=0");
+        // FIN-1: writing managed calls from the internal composition must match the explicit allowlist exactly.
+        var managed = BoundaryAudit.CheckInternal(shell);
+        foreach (var finding in managed.Unexpected) Console.WriteLine("MANAGED " + finding.Method + " -> " + finding.Target);
+        foreach (var stale in managed.Missing) Console.WriteLine("ALLOWLIST STALE " + stale.Caller + " -> " + stale.Target);
+        Require(managed.Unexpected.Length == 0 && managed.Missing.Length == 0, "managed call outside the allowlist");
+        // Negative controls: the test assembly's own managed flow (INT-5) is unexpected without an entry, accepted with its
+        // exact entry, and an entry without its call is reported as stale.
+        string tests = typeof(BackupLab).Assembly.Location;
+        var unlisted = BoundaryAudit.CheckInternal(tests, ".BackupLab", []);
+        var capture = unlisted.Unexpected.FirstOrDefault(f => f.Target.EndsWith("AutomaticBackups::CaptureManagedAsync", StringComparison.Ordinal));
+        Require(capture != null, "managed control");
+        var entry = (BoundaryAudit.Caller(capture!), capture!.Target);
+        Require(BoundaryAudit.CheckInternal(tests, ".BackupLab", [entry]).Unexpected.All(f => (BoundaryAudit.Caller(f), f.Target) != entry) &&
+            BoundaryAudit.CheckInternal(tests, ".BackupLab", [entry, (".BackupLab::Nothing", entry.Target)]).Missing.Length == 1,
+            "allowlist control");
+        Console.WriteLine($"AUDIT MANAGED PASS internal writing calls={managed.Found} allowlisted={BoundaryAudit.Allowed.Length} " +
+            $"control={entry.Item1} -> {entry.Target}");
         Guard();
         using var lab = Lab.Create();
         Require(lab.Engine.Registry.DefaultSelection.SequenceEqual(HubComponents.Required), "Registr");

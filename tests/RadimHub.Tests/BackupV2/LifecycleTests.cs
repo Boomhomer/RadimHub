@@ -159,6 +159,24 @@ internal static partial class BackupLab
         Require(journal == Audit(Path.Combine(root, "recovery")), "recovery ran before identity check");
         Directory.Delete(Path.Combine(root, "stage"));
         Directory.Move(Path.Combine(root, "stage-old"), Path.Combine(root, "stage"));
+        // FIN-1: a version 1 marker carries no parent binding and is refused.
+        var v1 = System.Text.Json.Nodes.JsonNode.Parse(saved)!.AsObject();
+        Require(v1["Version"]!.GetValue<int>() == 2 && v1["Parent"]?["Path"]?.GetValue<string>() == "..", "marker version 2");
+        v1["Version"] = 1;
+        v1.Remove("Parent");
+        File.WriteAllText(marker, v1.ToJsonString());
+        Reject(() => V2Context.Resume(Lab.Grant, name).Dispose());
+        File.WriteAllBytes(marker, saved);
+        // FIN-1: the root moved below another valid private parent with its own grant is refused before recovery.
+        string other = Path.Combine(Lab.Output, "v2parent-" + Guid.NewGuid().ToString("N"));
+        RestoreGate.EnsurePrivateRoot(other, exclusive: true);
+        var grant = V2Grant.ForSyntheticParent(other);
+        Directory.Move(root, Path.Combine(other, name));
+        string moved = Audit(Path.Combine(other, name, "recovery"));
+        Reject(() => V2Context.Resume(grant, name).Dispose());
+        Require(moved == Audit(Path.Combine(other, name, "recovery")), "moved root recovered");
+        Directory.Move(Path.Combine(other, name), root);
+        Directory.Delete(other);
         using (var ok = V2Context.Resume(Lab.Grant, name)) Require(ok.Startup.Outcome == RestoreOutcome.Clean, "restored tree");
         Console.WriteLine("RESUME REFUSALS PASS");
     }

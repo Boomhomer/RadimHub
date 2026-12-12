@@ -1,0 +1,153 @@
+# SPB-V2-07B-FINAL · dokončení interní integrace, politik a transakčních kontraktů
+
+Pracovní větev `feature/backup-v2`. Etapa navazuje na [07B-INT](BACKUP_FORMAT_V2_07B_INT.md) a odstraňuje překážky, kvůli kterým INT-5 a INT-6 skončily částečně. Všechny výsledky v tomto dokumentu jsou **autorské ověření** (Claude Code). Nejde o nezávislé review. Kontrola kompozice INT, kterou napsal tentýž autor, je rovněž autorská.
+
+## Stav předání
+
+| Blok | Stav |
+|---|---|
+| FIN-1 kontrola integrační hranice | hotovo (tento checkpoint) |
+| FIN-2 externí NeedsDecision | zbývá |
+| FIN-3 trvalý důkaz obnovitelnosti | zbývá |
+| FIN-4 sidecary a fyzická režie | zbývá |
+| FIN-5 Pathfinder | zbývá |
+| FIN-6 Prism | zbývá |
+| FIN-7 managed integrace v interní kompozici | zbývá |
+| FIN-8 publikační kandidát a kvalifikace | zbývá |
+| FIN-9 uzavření | zbývá |
+
+- **Sestavení:** projekt jde sestavit. `RadimHub.Tests` v Release má 0 chyb a 0 varování.
+- **Artefakty:** `artifacts/spb-v2-07b-final/` je založený podle postupu 07A: nový prázdný adresář, chráněné ACL (aktuální uživatel a SYSTEM). Bez toho grant laboratoře správně odmítne rodiče. Na jiném počítači je nutné založit adresář stejným postupem a znovu sestavit, protože Git obsah `artifacts/` nepřenáší.
+- **Doporučený další krok:** FIN-2.
+
+## Schválené zadání
+
+**Zdroj:** zadání `SPB-V2-07B-FINAL_Codex.md` (SHA-256 `95CF6B7D7B2907D227142396B164F6409B90F59687560F473023BF3A39501D40`). Uživatel ho výslovně schválil 12. 12. 2026, včetně produktových a bezpečnostních rozhodnutí v něm.
+
+**Výchozí stav:**
+- vzdálený commit `cebeb944af59792bfe77902b611c8d41a888045f`, `main` `9cb6c0d6546b25cfcc0610292e58e4f2df390cd2` (ověřeno `git ls-remote`);
+- pracovní strom čistý, bez stashe, žádný jiný běžící build.
+
+**Rozsah bloků:**
+
+| Blok | Obsah |
+|---|---|
+| FIN-1 | Cílená kontrola hranice INT (grant, `Resume`, značka identit, located Pathfinder, IVT). Allowlist zapisujících volání místo plošného zákazu. |
+| FIN-2 | Externí NeedsDecision: `Retry`, `KeepLocalOnly`, `Acknowledge` v enginu, durable a vázané na revizi, operaci a důkaz. Bez síťového provozu. |
+| FIN-3 | Trvalý doklad obnovitelnosti, který vznikne jen po skutečné úplné obnově do izolovaného workspace. Adaptér pro retenci. |
+| FIN-4 | Inventura sidecarů, fyzická režie a explicitní revizně vázaný úklid jen v syntetickém profilu. Bez periodického GC. |
+| FIN-5 | Pathfinder jako produkčně použitelný kontrakt bez aktivace. |
+| FIN-6 | Prism: transakční kolekce obrazových podkladů s apply, ochranou a restartem. |
+| FIN-7 | Managed integrace v interní kompozici a jejím UI, jen hotové politiky. |
+| FIN-8 | Reprodukovatelný `win-x64` publish (odstranění NU1004), audit, regrese a vizuální kvalifikace. |
+| FIN-9 | Uzavření 07B a předpoklady 08A bez spuštění. |
+
+**Zakázáno:**
+- veřejná aktivace V2 a jakýkoli veřejný přepínač, `main`, merge/PR, force push;
+- vydání, verze, changelogy a `artifacts/current`;
+- 08A/08B, skutečný NAS/SMB, živá migrace, skutečná retence a GC živých dat;
+- živý profil, a to ani jako fixture;
+- subagenti, další klon nebo worktree.
+
+### Registr rozhodnutí (schváleno zadáním)
+
+| ID | Rozhodnutí |
+|---|---|
+| D-FIN-01 | Externí NeedsDecision má tři explicitní volby: `Retry`, `KeepLocalOnly` a `Acknowledge`. Žádná z nich nepublikuje ani nemaže vzdálený objekt. |
+| D-FIN-02 | Coverage vzniká jen po skutečné úplné obnově přes RestorePlanner/Coordinator do čerstvého vlastněného workspace a po ověření obnovených dat. Samotné čtení, ZIP/SHA ani validace payloadů nestačí. |
+| D-FIN-03 | Sidecary: inventura a konzervativní politika důkazů, explicitní úklid jen v syntetickém profilu, žádný periodický GC. Logický strop 32 GiB se nemění. |
+| D-FIN-04 | Prism dostane implementovaný doménový kontrakt transakční kolekce. Povolené je jen úzké aditivní rozšíření žurnálu. |
+| D-FIN-05 | NU1004 se odstraní legitimní úpravou RID a regenerací dotčených lock souborů, bez upgradu balíků a bez vypnutí locked mode. |
+| D-FIN-06 | Politiky P-06 (předvolby, limity, Count, piny), CAL-R07/R09, Sequence jako jediná autorita stáří a ochrana historických položek zůstávají beze změny. |
+
+## FIN-1 · kontrola integrační hranice
+
+**Rozsah kontroly:**
+- diff `d1f1187..cebeb94` a úzký call graph;
+- `V2Grant`, `V2Context` (`Create`, `Resume`, značka identit, `RequireOwned`, `InspectTree`, `Check`, drain);
+- `RozcestnikLocatedRestoreTarget`, `RozcestnikTransfer.LocatedRestore` a nové `InternalsVisibleTo`.
+
+**Model hrozeb:**
+- spolupracující procesy téhož uživatele, lokální NTFS a soukromá data;
+- ochrana proti útočníkovi se stejnými právy se netvrdí;
+- IVT není bezpečnostní hranice.
+
+### Rizika a verdikt po hranicích
+
+| Hranice | Mechanismus | Nález | Verdikt |
+|---|---|---|---|
+| Vstup do kompozice | `V2Grant.ForSyntheticParent`: přesná místní cesta, ne UNC ani alias, nepřekrývá živé kořeny, `PrivateBackupDirectory` (pevné NTFS, kotvy předků, vlastník, chráněné ACL) | žádný nový. 14 negativních vstupů odmítnuto bez zápisu | drží |
+| Restart (`Resume`) | název `v2int-<32 hex>`, značka identit, kontrola každého adresáře před zotavením | **FIN1-F02 (P3):** značka nevázala kořen na rodiče, takže kořen přesunutý pod jiný platný soukromý rodič s vlastním grantem šlo obnovit | opraveno |
+| Located Pathfinder: vazba plán/identita | identita souboru z náhledu se vyžaduje při apply | **FIN1-F01 (P2):** vazba byla klíčovaná hodnotou revize. Druhý náhled nad vyměněným souborem se stejným obsahem ji přepsal a starší potvrzený plán se pak commitnul nad jiným souborem | opraveno |
+| Located Pathfinder: chybějící dokument | `InvalidDataException(Missing)` v náhledu i apply | beze změny, fail closed | drží |
+| Koordinace Pathfinderu | `RozcestnikLease` (mutex umístění, nezmrazená relace) | beze změny | drží |
+| Veřejný Shell | IL audit: mimo `BackupV2` žádný odkaz na interní namespace ani zapisující V2 vstup. `CheckManagedAsync` bez volajícího | beze změny | drží |
+| Zapisující managed volání uvnitř `BackupV2` | dříve plošný zákaz (0 volání) | změna podle zadání: přesný allowlist, viz níže | připraveno pro FIN-7 |
+| IVT (`Rozcestnik.Module`, `RadimHub.Shell`) | výslovné položky, žádné univerzální otevření | beze změny | drží (není hranice) |
+| Neznámý soubor v kořeni | `InspectTree` odmítne reparse a offline, ostatní soubory jen identifikuje | neznámý běžný soubor kompozici neblokuje. Neumožňuje zápis mimo kořen | ponecháno, zdokumentováno |
+
+### FIN1-F01 · plán Pathfinderu převzal identitu pozdějšího náhledu (P2)
+
+**Reprodukce** (nový test `PathfinderPlans` v laboratorním scénáři `pathfinder`):
+1. Plán A vznikne nad souborem s identitou I1.
+2. Soubor se vymění za jiný se stejným obsahem (identita I2, stejná revize).
+3. Plán B vznikne nad I2.
+4. Apply plánu A se se starým kódem commitnul (`earlier plan re-bound Committed`, log `fin1-negative-pathfinder.log`).
+
+**Příčina:** `RozcestnikLocatedRestoreTarget` ukládal vazbu do slovníku `revize → identita` a `Plan()` ji přepisoval.
+
+**Oprava:**
+- `Plan()` vrací novou instanci revize a identitu váže na ni (`ConditionalWeakTable`, referenční identita). Apply ověří identitu jen přes tuto instanci.
+- Rovná kopie revize plánem není a je odmítnuta.
+- `ReadRevision` nic neváže.
+- Revize, kontrakt `IRestoreTarget` ani návrat a zotavení po restartu se nemění.
+- Plán existuje jen v procesu, který náhled vytvořil. Po restartu se identita z náhledu nepotřebuje, protože se vrací ověřená ochranná kopie.
+
+**Laboratoř:** v kompozici `V2Context` vadu nešlo vyvolat, protože druhý náhled narazí na zámek stagingu. Vada ale byla v doménovém typu, který FIN-5 připravuje k produkční registraci.
+
+### FIN1-F02 · kořen přesunutý pod jiný rodič (P3)
+
+**Oprava:**
+- Značka `v2int.identity.json` má verzi 2 s položkou `Parent` (svazek a index souboru rodiče grantu).
+- `Resume` odmítne kořen, jehož rodič má jinou identitu, ještě před zotavením.
+- Značka verze 1 (bez vazby na rodiče) je odmítnuta. Takové kořeny vznikaly jen v testech INT.
+
+**Test** (`lifecycle` → `ResumeRefusals`):
+- značka verze 1 je odmítnuta;
+- kořen přesunutý pod nový soukromý rodič s platným grantem je odmítnut a obsah `recovery` zůstal beze změny;
+- po vrácení zpět je start `Clean`.
+
+### Allowlist zapisujících volání
+
+`BoundaryAudit.Allowed` je výslovný seznam dvojic „normalizovaný volající → přesný cíl“. Async stavové automaty a lambdy patří metodě, která je deklaruje.
+
+**Pravidla:**
+- `CheckInternal` porovnává nalezená volání se seznamem v obou směrech.
+- Volání, které v seznamu není, selže. Položka seznamu bez skutečného volání také selže (zastaralý seznam).
+- Nic se nepovoluje podle názvu složky, viditelnosti `internal` ani existence značky.
+- Seznam je zatím prázdný. Každé přidání ve FIN-7 se zapíše sem.
+
+**Negativní kontroly** (`boundary`):
+- managed tok testů (`ManagedFlowTests → AutomaticBackups::CaptureManagedAsync`) je bez položky neočekávaný;
+- s přesnou položkou je přijat;
+- položka bez volání je hlášena jako zastaralá.
+
+**Kandidát:** `audit-candidate` používá stejné pravidlo.
+
+### FIN-1 · ověření (autorské, Release, HEAD `cebeb94` + změny FIN-1)
+
+| Scénář | Výsledek |
+|---|---|
+| `boundary` | PASS. `AUDIT PASS methods=2015 internal-types=60`, `AUDIT MANAGED PASS internal writing calls=0 allowlisted=0`, kontrola allowlistu, `GUARD PASS refused=14` |
+| `pathfinder` | PASS, včetně `PATHFINDER PLANS PASS stale=RolledBack second=Committed` a restartu |
+| `lifecycle` | PASS (crash, drain, blocked, resume refusals včetně FIN1-F02) |
+| `recovery`, `apply`, `preview`, `manual`, `read`, `managed` | PASS |
+| V1 Pathfinder `--settings-rozcestnik --only SPB-07B` | 14/14 |
+
+**Negativní kontrola:** obě opravy dočasně vráceny na `cebeb94`, scénáře selhaly:
+- `pathfinder`: `earlier plan re-bound Committed`;
+- `lifecycle`: `marker version 2`.
+
+Opravy byly obnoveny a build proběhl znovu bez inkrementace.
+
+**Rozsah:** změna se týká jen located targetu, který používá výhradně `V2Context`, a značky interní kompozice. Proto proběhly cílené scénáře a V1 Pathfinder, ne plná regrese (ta je ve FIN-8).

@@ -30,7 +30,40 @@ internal static class BoundaryAudit
         "RunManagedAsync", "CheckManagedAsync", "RecoverCaptureAsync", "TransferManagedAsync", "Qualify"
     ];
 
-    /// <summary>Writing managed calls made from inside the internal namespace; must be empty.</summary>
+    /// <summary>
+    /// SPB-V2-07B-FIN-1: the explicit allowlist of writing managed calls from inside the internal composition. Each entry names
+    /// the normalized caller (outer type and source method; async state machines and lambdas belong to the method that
+    /// declares them) and the exact target. Nothing is allowed by folder name, by being internal or by a marker. Empty until
+    /// a FIN capability with its guard is wired; every addition is documented in BACKUP_FORMAT_V2_07B_FINAL.md.
+    /// </summary>
+    internal static readonly (string Caller, string Target)[] Allowed = [];
+
+    /// <summary>Maps a finding to the source method that declares it (see <see cref="Allowed"/>).</summary>
+    internal static string Caller(Finding finding)
+    {
+        int split = finding.Method.IndexOf("::", StringComparison.Ordinal);
+        string owner = finding.Method[..split], method = finding.Method[(split + 2)..];
+        int nested = owner.IndexOf('/');
+        if (nested < 0) return finding.Method;
+        var declared = System.Text.RegularExpressions.Regex.Match(owner[(nested + 1)..] + "::" + method, "<([A-Za-z0-9_]+)>");
+        return owner[..nested] + "::" + (declared.Success ? declared.Groups[1].Value : owner[(nested + 1)..] + "." + method);
+    }
+
+    /// <summary>
+    /// Compares the writing managed calls in <paramref name="scope"/> with an allowlist in both directions: a call that is not
+    /// listed is unexpected, and a listed entry without its call is stale (the list must describe the binary exactly).
+    /// </summary>
+    internal static (Finding[] Unexpected, (string Caller, string Target)[] Missing, int Found) CheckInternal(string assembly,
+        string scope = Internal + ".", (string Caller, string Target)[]? allowed = null)
+    {
+        allowed ??= Allowed;
+        var found = ScanInternal(assembly, scope);
+        var unexpected = found.Where(f => !allowed.Contains((Caller(f), f.Target))).ToArray();
+        var missing = allowed.Where(a => !found.Any(f => (Caller(f), f.Target) == a)).ToArray();
+        return (unexpected, missing, found.Length);
+    }
+
+    /// <summary>Writing managed calls made from inside the internal namespace, before the allowlist is applied.</summary>
     internal static Finding[] ScanInternal(string assembly, string scope = Internal + ".")
     {
         using var stream = File.OpenRead(assembly);

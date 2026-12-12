@@ -80,7 +80,47 @@ internal static partial class BackupLab
                 : File.ReadAllBytes(target).SequenceEqual(original), test);
         }
         Require(!child, "missing interruption");
+        PathfinderPlans();
         await PathfinderRestart();
+    }
+
+    // FIN-1: the file identity belongs to the plan that saw it. A second preview over a swapped file with the same content
+    // (same revision, other identity) must not re-bind the first, confirmed plan; an equal copy of a plan's revision is not a
+    // plan. Before FIN-1 the binding was keyed by revision value and the second preview made the first plan applicable.
+    private static void PathfinderPlans()
+    {
+        using var lab = Lab.Create();
+        string source = Path.Combine(lab.Source, "links.json"), target = Path.Combine(lab.Target, "links.json");
+        File.WriteAllText(target, File.ReadAllText(source).Replace("calc.exe", "other.exe"));
+        string backup = Path.Combine(lab.Stage, "plans-" + Guid.NewGuid().ToString("N") + ".json");
+        new BackupEngine(new BackupRegistry([RozcestnikTransfer.Backup(source)])).ExportManualAsync(backup).GetAwaiter().GetResult();
+        byte[] bytes = File.ReadAllBytes(backup);
+        var located = RozcestnikTransfer.LocatedRestore(target);
+        var planner = new RestorePlanner(new BackupEngine(new BackupRegistry([RozcestnikTransfer.Backup(target)])), [located]);
+        var gate = new RestoreGate(Path.Combine(lab.Stage, "gate-" + Guid.NewGuid().ToString("N")));
+        var coordinator = new RestoreCoordinator(gate, planner);
+        var first = planner.Preview(bytes, [BackupComponentIds.Rozcestnik], RestoreMode.Replace);
+        byte[] content = File.ReadAllBytes(target);
+        File.Move(target, target + ".swapped");
+        File.WriteAllBytes(target, content);
+        var second = planner.Preview(bytes, [BackupComponentIds.Rozcestnik], RestoreMode.Replace);
+        RestoreOutcome? stale;
+        try { stale = coordinator.Apply(first, first.ConfirmationHash).Outcome; }
+        catch (RestorePlanChangedException) { stale = null; }
+        Require(stale != RestoreOutcome.Committed && File.ReadAllBytes(target).SequenceEqual(content), "earlier plan re-bound " + stale);
+        RestoreGate.RequireNoPendingRecovery(gate.Root);
+        var copy = second.Steps[0].Preview.Original with { };
+        Require(copy == second.Steps[0].Preview.Original && !ReferenceEquals(copy, second.Steps[0].Preview.Original), "copy");
+        var capacity = (IReadOnlyPreviewCapacity)located;
+        _ = capacity.EstimatePreviewSpace(second.Steps[0].Preview.Candidate, second.Steps[0].Preview.Original, gate.Root);
+        bool refused = false;
+        try { capacity.EstimatePreviewSpace(second.Steps[0].Preview.Candidate, copy, gate.Root); }
+        catch (RestorePlanChangedException) { refused = true; }
+        Require(refused, "equal copy accepted as a plan");
+        var fresh = coordinator.Apply(second, second.ConfirmationHash).Outcome;
+        Require(fresh == RestoreOutcome.Committed && File.ReadAllText(target).Contains("calc.exe", StringComparison.Ordinal),
+            "second plan " + fresh);
+        Console.WriteLine("PATHFINDER PLANS PASS stale=" + (stale?.ToString() ?? "refused") + " second=" + fresh);
     }
 
     // "lock": a file handle without sharing; "open": an unfrozen Pathfinder session of this process; "mutex": the instance

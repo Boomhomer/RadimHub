@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using RadimHub.Backup;
 using RadimHub.Restore;
 
@@ -9,8 +10,11 @@ namespace RadimHub.Modules.Rozcestnik;
 /// <list type="bullet">
 /// <item>The live document must exist. A missing document refuses the preview and the apply (fail closed) instead of
 /// being read as an empty store.</item>
-/// <item>The file identity (volume and file index) seen for a revision at preview is required again at apply, so a file
-/// replaced by another one with the same content is refused.</item>
+/// <item>The file identity (volume and file index) seen by a preview belongs to that very plan: <see cref="Plan"/> returns a
+/// new revision instance and binds the identity to that instance (reference identity, not value equality). Apply requires the
+/// same instance, identity and revision, so a file replaced by another one with the same content is refused, and a later
+/// preview never re-binds an earlier confirmed plan (SPB-V2-07B-FIN-1). A revision that did not come from a preview of this
+/// target, such as an equal copy, refuses the apply (fail closed).</item>
 /// <item>The original mutex of the location coordinates the transaction; a holder in another process refuses it.</item>
 /// <item>The preview capacity is reported for the live file, the protection copy and the publication.</item>
 /// </list>
@@ -21,8 +25,8 @@ internal sealed class RozcestnikLocatedRestoreTarget : IRestoreTarget, IReadOnly
     internal const string Missing = "Dokument Pathfinderu v cílovém umístění chybí nebo není dostupný. Obnova se neprovede.";
     private readonly RozcestnikLocation _location;
     private readonly RozcestnikRestoreTarget _target;
-    private readonly Dictionary<RestoreRevision, LocalBackupIdentity> _seen = [];
-    private readonly object _gate = new();
+    private readonly ConditionalWeakTable<RestoreRevision, Bound> _plans = new();
+    private sealed record Bound(LocalBackupIdentity Identity);
 
     internal RozcestnikLocatedRestoreTarget(string dataFile)
     {
@@ -50,18 +54,15 @@ internal sealed class RozcestnikLocatedRestoreTarget : IRestoreTarget, IReadOnly
         // The identity must not change while the revision is read.
         using var again = Open();
         if (LocalBackupFile.Identify(again.SafeFileHandle, LivePath) != identity) throw new RestorePlanChangedException();
-        // Only a new preview (Plan) binds an identity; a later read never replaces the binding the preview saw.
-        lock (_gate) _seen.TryAdd(revision, identity);
+        // Reading never binds: only the revision instance returned by a preview carries an identity.
         return revision;
     }
 
     private long Verify(RestoreRevision original)
     {
-        LocalBackupIdentity expected;
-        lock (_gate)
-            if (!_seen.TryGetValue(original, out expected)) throw new RestorePlanChangedException();
+        if (!_plans.TryGetValue(original, out var bound)) throw new RestorePlanChangedException();
         using var file = Open();
-        if (LocalBackupFile.Identify(file.SafeFileHandle, LivePath) != expected || _target.ReadRevision() != original)
+        if (LocalBackupFile.Identify(file.SafeFileHandle, LivePath) != bound.Identity || _target.ReadRevision() != original)
             throw new RestorePlanChangedException();
         return file.Length;
     }
@@ -77,7 +78,7 @@ internal sealed class RozcestnikLocatedRestoreTarget : IRestoreTarget, IReadOnly
 
     public IDisposable AcquireCoordination(RestoreRevision original) => RozcestnikLease.Acquire(_location.MutexName);
 
-    // The planner takes the original revision from the plan itself, so the identity is bound to it here as well.
+    // The planner takes the original revision from the plan itself; this instance is the binding of the plan.
     public TargetPreview Plan(BackupComponent input, RestoreMode mode, IReadOnlyList<RestoreResolution> resolutions,
         PathRemapper paths)
     {
@@ -86,8 +87,9 @@ internal sealed class RozcestnikLocatedRestoreTarget : IRestoreTarget, IReadOnly
         var preview = _target.Plan(input, mode, resolutions, paths);
         using (var again = Open())
             if (LocalBackupFile.Identify(again.SafeFileHandle, LivePath) != identity) throw new RestorePlanChangedException();
-        lock (_gate) _seen[preview.Original] = identity;
-        return preview;
+        var original = new RestoreRevision(preview.Original.Exists, preview.Original.Stamp);
+        _plans.Add(original, new(identity));
+        return preview with { Original = original };
     }
 
     public RestoreRevision ExpectedRevision(ReadOnlyMemory<byte> candidate, Guid operationId) =>
