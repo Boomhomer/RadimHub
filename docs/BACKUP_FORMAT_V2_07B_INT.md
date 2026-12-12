@@ -10,14 +10,14 @@ Pracovní větev `feature/backup-v2`. Etapa propojuje kód z 07A, 07B-RO a 07B-F
 | INT-2 UI v Shellu | hotovo (85ce1fc) |
 | INT-3 diagnostika nad skutečnou evidencí | hotovo (952a40f) |
 | INT-4 životní cyklus | hotovo (b505811) |
-| INT-5 managed tok | hotovo (615866a; řízené testy a návrhy, připojení k UI a scheduleru NO-GO) |
-| INT-6 Pathfinder a Prism | hotovo (Pathfinder v syntetické kompozici; Prism jen návrh, apply blokováno) |
-| INT-7 kandidát Release a důkazy | hotovo (viz níže; D03 známá odchylka, není PASS) |
-| INT-8 uzavření | zbývá |
+| INT-5 managed tok | částečně (615866a; řízené testy a návrhy, připojení k UI a scheduleru blokováno branami) |
+| INT-6 Pathfinder a Prism | částečně (8ae2b65; Pathfinder v syntetické kompozici, Prism jen návrh a apply blokováno) |
+| INT-7 kandidát Release a důkazy | hotovo (17d7bca; D03 známá odchylka, není PASS) |
+| INT-8 uzavření | hotovo (dokumentace, verdikt a plán 08A) |
 
 - **Sestavení:** projekt jde sestavit. Shell i `RadimHub.Tests` v Release mají 0 chyb a 0 varování.
 - **Na jiném počítači:** je potřeba nové sestavení do `artifacts/spb-v2-07b-int/build`, protože obsah `artifacts/` se nepřenáší.
-- **Doporučený další krok:** INT-8, tedy uzavření etapy (verdikt po oblastech, zbývající rozhodnutí, plán 08A bez spuštění).
+- **Doporučený další krok:** cílené integrační review nových kompozičních změn (bod 1 v INT-8). Aktivace, 08A ani vydání bez dalšího souhlasu.
 - **Neověřeno:** fyzické DPI nad 100 % (matice INT-7 používá syntetické měřítko při dpi=96), více monitorů, čtečka obrazovky a vysoký kontrast.
 
 ## Schválené zadání
@@ -601,3 +601,133 @@ Skript `artifacts/spb-v2-07b-int/run-int7.ps1` (mimo Git) sestaví všech pět t
   - `wrap` Light 100 % (minimální okno): dlouhý konflikt se zalamuje, posuvník je dosažitelný a nic není oříznuté;
   - `overview` Dark 200 %: oddělené časy UTC, samostatné údaje kapacity a čitelná diakritika.
 - **Pozorování (artefakt syntetického měřítka, ne vada):** text `HubButton` je při syntetických 200 % relativně menší než okolní text. `HubButton` kreslí popisek vlastním písmem v bodech, které se při skutečném DPI přepočítá, ale `Form.Scale` při 96 dpi ho nezvětší. Jde o sdílenou komponentu V1, kterou etapa nemění. Ověření při fyzickém DPI zůstává otevřené.
+
+## INT-8 · uzavření, verdikt a brána 08
+
+Všechny výsledky jsou **autorské ověření** (Claude Code). Statické review Ruby platí jen ve svém původním rozsahu (BFX7-F01, RV-BFX-01/02, RUBY-BFX-01 po d1f1187) a nepřenáší se na kompozici INT.
+
+### Skutečný diff a commity
+
+Testovaný výchozí stav je `d1f118789461306ba210ff7d332b4e747da03071`. Diff `d1f1187..17d7bca` má 39 souborů, +2 560 a −803 řádků, a mění tyto komponenty:
+
+| Komponenta | Soubory | Dosažitelnost před → po |
+|---|---|---|
+| Shell | 11 nových souborů v `src/RadimHub.Shell/BackupV2`, mimo tuto složku 0 řádků | V1 → V1. Interní kompozice je dosažitelná jen z `RadimHub.Tests` (IL audit test buildu i kandidáta) |
+| Rozcestník | nový interní `RozcestnikLocatedRestoreTarget` a továrna `RozcestnikTransfer.LocatedRestore` | V1 cesty beze změny. Nový typ registruje jen `V2Context` |
+| Calendar | nový predikát `CalendarTransfer.IsLayoutUnavailable` | aditivní, volá ho jen `BackupV2` |
+| Backup, Restore | `InternalsVisibleTo` pro Shell a `Rozcestnik.Module` | žádná nová veřejná cesta |
+| Testy | laboratoř přesunuta do Shellu, nové `PlainUi`, `LifecycleTests`, `ManagedFlowTests`, `audit-candidate`, přepsané `PathfinderTests` | žádný negativní test nebyl odstraněn |
+
+**Commity:**
+
+| Commit | Obsah |
+|---|---|
+| `f87cc07` | INT-1 |
+| `85ce1fc` | INT-2 |
+| `952a40f` | INT-3 |
+| `b505811` | INT-4 |
+| `615866a` | INT-5 |
+| `8ae2b65` | INT-6 |
+| `17d7bca` | INT-7 |
+| commit s touto sekcí | INT-8, jen dokumentace |
+
+Testy INT-7 běžely na `8ae2b65` s nově přidaným scénářem `audit-candidate`. Commit `17d7bca` přidal jen tento scénář (stejný kód, upravený komentář) a dokumentaci.
+
+**Příkazy a logy:** viz INT-7 a skript `artifacts/spb-v2-07b-int/run-int7.ps1`. Logy jsou v `artifacts/spb-v2-07b-int/logs/int7/` a Git je nepřenáší. Na jiném počítači je nutné nové sestavení a nový běh skriptu.
+
+### Stav bloků
+
+| Blok | Stav |
+|---|---|
+| INT-1 | hotovo |
+| INT-2 | hotovo |
+| INT-3 | hotovo |
+| INT-4 | hotovo |
+| INT-5 | **částečně**: managed tok ověřený jen v řízeném testu a tři návrhy. Připojení k UI a scheduleru je blokované branami (a)–(c) |
+| INT-6 | **částečně**: Pathfinder je hotový v syntetické kompozici. Prism je jen návrh, jeho apply je blokované chybějícím transakčním kontraktem kolekce |
+| INT-7 | hotovo, s odchylkami: kandidát je build (NU1004), D03 není PASS a fyzické DPI není ověřené |
+| INT-8 | hotovo (dokumentace) |
+
+**07B jako celek není bezpodmínečně hotová.** Části blokované branami zůstávají neintegrované.
+
+### Verdikt po oblastech (každý platí jen pro svou oblast)
+
+| Oblast | Verdikt | Rozsah a podmínka |
+|---|---|---|
+| Interní ruční export | GO interně | Jen v syntetickém soukromém kořeni přes `V2Context`, bez veřejné cesty |
+| Preview | GO interně | Stejný rozsah. Pathfinder s doloženým umístěním, Prism jen náhled |
+| Restore pro konkrétní cíle | GO interně v syntetickém profilu pro cíle doložené scénáři: Calendar a Synapse (`apply`), Shell (`recovery`, `lifecycle`) a Pathfinder s doloženým umístěním (`pathfinder`) | Prism NO-GO. Jiné kombinace nejsou ověřené |
+| Čtecí diagnostika | GO interně | Jen čtení, sanitizovaná, bez exportu |
+| Lifecycle | GO interně | Nejdřív recovery, při Blocked jen diagnostika, drain a restart stejné kompozice |
+| Testové managed cesty | GO jen v testech | Žádný produkční ani UI volající (audit) |
+| Rozhodovací UI | NO-GO | Chybí API pro externí NeedsDecision a review |
+| Plánovač (managed) | NO-GO | `CheckManagedAsync` bez volajícího. Chybí trvalá coverage a politika sidecarů |
+| Migrace | NO-GO | Jen testová inicializace, skutečná migrace zakázána |
+| Kvalifikace | NO-GO | Chybí produkční kvalifikační kontext |
+| Retence | NO-GO | Bez trvalé coverage je výsledek Blocked. Skutečná retence zakázána |
+| Mirror | NO-GO | 08A (R13-F05, P-05) |
+| Pathfinder | GO interně (syntetická kompozice) | Produkční registrace NO-GO do cíleného review kompozice a souhlasu |
+| Prism | NO-GO | Transakční kolekce je jen návrh |
+| Veřejná V2 | NO-GO | |
+| 08A / 08B | NO-GO bez dalšího souhlasu | Plán níže, nic se nespouští |
+| Release | NO-GO | Verze se nemění |
+
+### Otevřené položky: vyřešeno, nebo jen navrženo
+
+| Položka | Stav po INT |
+|---|---|
+| Trvalá coverage a produkční kvalifikační kontext | jen návrh (INT-5 b). Kvalifikační kontext neexistuje |
+| Externí NeedsDecision | jen návrh (INT-5 a) |
+| Politika sidecarů | jen návrh (INT-5 c). Diagnostika je nově hlásí odděleně (vyřešeno jen zobrazení) |
+| Skutečný Pathfinder | **nově vyřešeno** v syntetické kompozici: doménový kontrakt, fail closed, identita, koordinace, restart. Produkční registrace otevřená |
+| Prism | jen návrh (INT-6) |
+| R13-F05 a P-05, reálná síť | otevřeno, 08A |
+| D03 (OBS-R13-06) | otevřeno, znovu doloženo jako odchylka |
+| V1 rename 0x80070005 (Q08) | otevřeno, OBS beze změny |
+| Fyzické DPI, mount, offline, 8.3 | otevřeno, neověřeno |
+| P-01/02/03/04/07, GAP | otevřeno podle ROADMAP. INT nic z toho neuzavírá |
+| CAL-R09 bez simulace | **nově vyřešeno**: nabídka vynechání podle skutečného odmítnutí (`ui-plain`) |
+| Oddělené časy a pořadí | **nově vyřešeno** v UI i diagnostice |
+
+### Zbývající rozhodnutí a kroky
+
+| # | Krok | Vlastník | Riziko | Brána |
+|---|---|---|---|---|
+| 1 | Cílené integrační review nových kompozičních změn: `V2Grant`, `V2Context`, `Resume` a značka identit, `RozcestnikLocatedRestoreTarget`, IVT | nezávislý recenzent | P2: chyba guardu nebo identity by otevřela zápis mimo soukromý kořen | před jakoukoli aktivací |
+| 2 | Schválit API externí NeedsDecision (INT-5 a) | uživatel + Backup | rozhodnutí bez revize nebo identity | před rozhodovacím UI |
+| 3 | Schválit formát trvalé coverage (INT-5 b), rozšíření `ManagedIndex` | uživatel + Backup | retence by smazala poslední obnovitelnou kopii | před retencí a plánovačem |
+| 4 | Schválit politiku sidecarů (INT-5 c) | uživatel + Backup | mazání cizího nebo publikačního souboru | před GC |
+| 5 | Etapa Prism + Restore (transakční kolekce) | Prism + Restore | sirotčí bloby, nekonzistentní odkazy | před apply Prismu |
+| 6 | Vyhodnotit verze při vydání (Shell, Rozcestník, Calendar) | uživatel | žádné | vydání |
+| 7 | Rozhodnout publikační cestu kandidáta (RID v lock souborech, nebo build) | uživatel | rozdíl mezi buildem a publikací | před 08A |
+| 8 | Souhlas se zahájením 08A | uživatel | síťová úložiště | 08A |
+
+### Malý plán 08A (nespouští se)
+
+**Předpoklady:**
+- body 1 a 7 výše;
+- samostatný souhlas uživatele;
+- vyhrazený testovací NAS/SMB cíl bez uživatelských dat a izolovaný testovací účet;
+- přenosné médium určené k testu.
+
+**Rozsah:** jen kvalifikované interní scénáře nad `V2Context`, žádná veřejná cesta.
+1. **Lokální baseline:** zopakovat INT-7 (`run-int7.ps1`) na stejném HEAD a ověřit, že je beze změny.
+2. **R13-F05 a P-05:**
+   - UNC/SMB cíl: publikace, ověření a čtení;
+   - timeout a ztráta spojení během dlouhého I/O pod `automatic.lock` a writerem;
+   - odpojení média;
+   - jiný svazek;
+   - offline cíl;
+   - zkrácené názvy 8.3.
+   - Očekává se fail closed bez falešné kopie.
+3. **Mount a fyzické DPI:** skutečné 125/150/200 % na fyzickém monitoru a dva monitory.
+4. **D03 a Q08:** rozhodnout sjednocení diagnostiky (OBS-R13-06) a klasifikaci rename.
+5. **Výstup:** matice kombinací s verdiktem po kombinaci. Aktivace jen pro kvalifikované kombinace.
+
+### Verze a vydání
+
+Verze ani changelogy se nemění (zakázáno zadáním) a komponenty se nevydávají:
+- **Shell:** nová interní kompozice je z veřejného Shellu nedosažitelná. Při vydání se doporučuje MINOR podle toho, co se zveřejní.
+- **Rozcestník:** aditivní interní typ a veřejná továrna. Při vydání se doporučuje MINOR (1.15.0 → 1.16.0).
+- **Calendar:** nový veřejný predikát. Při vydání se doporučuje MINOR.
+- **Backup a Restore:** jen IVT, vydání nevyžadují.

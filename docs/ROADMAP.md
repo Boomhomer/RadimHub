@@ -73,9 +73,18 @@ Na pracovní větvi `feature/backup-v2` je SPB-V2-02 kvalifikován pro návrhov�
 
 | Blok | Stav |
 |---|---|
-| INT-1 inventura, matice schopností, guard a audit hranice | hotovo |
-| INT-2 až INT-8 | rozpracováno podle dokumentu etapy |
+| INT-1 až INT-4: guard a audit hranice, UI v Shellu, čtecí diagnostika, lifecycle | hotovo |
+| INT-5 managed tok | částečně: jen řízené testy a návrhy (externí NeedsDecision, trvalá coverage, sidecary) |
+| INT-6 Pathfinder a Prism | částečně: Pathfinder je doménový kontrakt v syntetické kompozici, Prism jen návrh |
+| INT-7 interní kandidát a regrese | hotovo. Cílená regrese V1/V2 PASS, Q `broken=0`. D03 (OBS-R13-06) není PASS. Fyzické DPI neověřeno |
+| INT-8 uzavření | hotovo. Verdikt po oblastech, zbývající rozhodnutí a plán 08A (nespuštěn) jsou v dokumentu etapy |
 | Veřejná V2, 08, merge, vydání, verze | NO-GO, beze změny |
+
+| Další brána | Podmínka |
+|---|---|
+| Aktivace čehokoli z INT | Cílené integrační review nových kompozičních změn (guard, `Resume`, located Pathfinder, IVT) a samostatný souhlas |
+| Rozhodovací UI, managed plánovač, retence | Schválení návrhů INT-5 (a)–(c) a jejich implementace |
+| 08A | Samostatný souhlas uživatele, rozhodnutí o publikační cestě kandidáta (NU1004) a vyhrazený testovací cíl |
 
 ### SPB-V2-07B-FIX • pouze pracovní větev
 
