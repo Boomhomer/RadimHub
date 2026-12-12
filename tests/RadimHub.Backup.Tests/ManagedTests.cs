@@ -184,15 +184,17 @@ internal static partial class ManagedTests
                     Require(result.Outcome is LocalOutcome.Failed or LocalOutcome.Skipped && state.Capture == null &&
                         state.Unresolved == null && state.Backups.Length == 1 && plan.Failures == 1 && plan.Retry != null &&
                         plan.Interrupted?.Reason == (point == ManagedPoint.PublicationReady ? "closed-unused" : "not-performed") &&
-                        staging.Length == 0);
+                        staging.Length == 0 && state.LastSequence == 1 && state.Backups.All(b => b.Sequence == null));
                 else if (point == ManagedPoint.StagingCreated)
                     // A staging object without its staged record is never deleted by name: isolated decision.
                     Require(result.Outcome is LocalOutcome.NeedsDecision or LocalOutcome.Skipped && state.Capture == null &&
                         state.Open.Single() is { Kind: "capture", Reason: "unproven-publication", Acknowledged: false } open &&
                         open.Reserved >= 1 && open.Reserved <= Policy.Bytes && plan.Failures == 0 && AutomaticBackups.Blocked(state, PlanId) &&
-                        staging.Length != 0 && state.Backups.Length == 1);
+                        staging.Length != 0 && state.Backups.Length == 1 && open.Sequence == 1 && state.LastSequence == 1);
                 else Require(state.Revision == 4 && state.Backups.Length == 2 && state.Capture == null &&
-                    state.Plans.Single().Verified == state.Backups.Last().PublishedUtc);
+                    state.Plans.Single().Verified == state.Backups.Last().PublishedUtc &&
+                    // HOTFIX-Q04: the recovered item keeps the number reserved before the kill; nothing is renumbered twice.
+                    state.Backups.Last().Sequence == 1 && state.LastSequence == 1 && state.Backups[0].Sequence == null);
             }
         }
         else if (action == "recover" && point is ManagedPoint.CopyFlushed or ManagedPoint.CopyVerified)

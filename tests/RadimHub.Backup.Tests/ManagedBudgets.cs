@@ -9,7 +9,8 @@ internal static partial class ManagedTests
     {
         var policy = Policy with { Count = 2, Bytes = 2 * Budgets.GiB };
         var progress = new PlanProgress(policy, null, null, null, 0, false);
-        var empty = new ManagedIndex(2, Profile, new(1, 1), new(1, 2), Guid.NewGuid(), 1, null, [], [progress], null, null);
+        // HOTFIX-Q04: fixtures carry their reservation order explicitly; the order is no longer taken from PublishedUtc.
+        var empty = new ManagedIndex(2, Profile, new(1, 1), new(1, 2), Guid.NewGuid(), 1, null, [], [progress], null, null, null, 4096);
         string scope = policy.Scope;
         var time = DateTimeOffset.UtcNow;
         ManagedArtifact Make(int index, long length)
@@ -18,7 +19,7 @@ internal static partial class ManagedTests
             var receipt = new V2Receipt(1, operation, id, ManagedArtifact.NameOf(operation), new(1, (ulong)index + 10),
                 length, Hash(id.ToByteArray()), true);
             return new(id, 2, length, receipt.Sha256, receipt.Identity, false, PlanId, scope, time, receipt,
-                [new("Fixture", 1, BackupComponentStatus.Supported)], [], null);
+                [new("Fixture", 1, BackupComponentStatus.Supported)], [], null, index + 1L);
         }
         RetentionProposal Plan(params ManagedArtifact[] items) =>
             ManagedRetention.Plan(empty with { Backups = items }, items.Select(b => b.Id).ToHashSet());
@@ -49,6 +50,7 @@ internal static partial class ManagedTests
         var total = ManagedRetention.Plan(many, large.Select(v => v.Id).ToHashSet());
         Require(total.Before == 36 * Budgets.GiB && total.After == 27 * Budgets.GiB &&
             total.Rows.Single(r => r.Remove).Reason == "total");
+        Order(empty, Make, time);
 
         var synthetic = empty with { Backups = Enumerable.Range(0, 1024).Select(i => Make(i, 1 << 20)).ToArray() };
         string path = Path.Combine(root, "benchmark.json");

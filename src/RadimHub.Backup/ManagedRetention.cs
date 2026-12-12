@@ -7,6 +7,29 @@ internal sealed record RetentionRow(ManagedArtifact Artifact, long? PolicyRevisi
 internal sealed record RetentionProposal(long Revision, RetentionStatus Status, long Before, long After, RetentionRow[] Rows);
 internal static class ManagedRetention
 {
+    // HOTFIX-Q04: the one authority for age. Only reserved Sequence orders items; a wall-clock time never does. Items
+    // without a number were reserved before numbering began, so they are older than every numbered item, but among
+    // themselves their order is unknown and none of them is ever removed automatically.
+    internal static IEnumerable<ManagedArtifact> Ordered(IEnumerable<ManagedArtifact> items) =>
+        items.OrderBy(b => b.Sequence.HasValue).ThenBy(b => b.Sequence).ThenBy(b => b.Id);
+
+    internal static HashSet<Guid> Held(ManagedIndex state) =>
+        state.Open.Where(u => u.Kind == UnresolvedOperation.Removal).Select(u => u.Artifact!.Value).ToHashSet();
+
+    // The newest complete in-scope item of a plan by reservation order. It is never replaced by an older item merely
+    // because the older one has a qualification proof; without its own proof nothing of the plan is removed.
+    internal static ManagedArtifact? Keep(ManagedIndex state, ManagedPlan policy, IReadOnlySet<Guid>? held = null)
+    {
+        held ??= Held(state);
+        return state.Backups.Where(b => b.Plan == policy.Id && b.Sequence != null && b.Scope == policy.Scope && b.Complete &&
+            !held.Contains(b.Id)).MaxBy(b => b.Sequence);
+    }
+
+    // An item retention may remove once a newer qualified replacement exists (also used for Count rollover).
+    internal static bool Replaceable(ManagedArtifact item, ManagedPlan policy, IReadOnlySet<Guid> held) =>
+        item.Sequence != null && !item.Pinned && !held.Contains(item.Id) && item.Scope == policy.Scope && item.Complete &&
+        item.External is null or { State: MirrorState.Verified };
+
     internal static RetentionProposal Plan(ManagedIndex state, IReadOnlySet<Guid> verified)
     {
         Validate(state);
@@ -17,10 +40,10 @@ internal static class ManagedRetention
         bool pending = state.Capture != null || state.Deleting != null;
         // R13-C: items of an unresolved removal are never candidates nor the kept replacement. Until each such removal is
         // decided, retention as a whole waits for that decision.
-        var held = state.Open.Where(u => u.Kind == UnresolvedOperation.Removal).Select(u => u.Artifact!.Value).ToHashSet();
+        var held = Held(state);
         bool undecided = state.Open.Any(u => u.Kind == UnresolvedOperation.Removal && !u.Acknowledged);
         bool blocked = pending || undecided;
-        var ordered = state.Backups.OrderBy(b => b.PublishedUtc).ThenBy(b => b.Id).ToArray();
+        var ordered = Ordered(state.Backups).ToArray();
         foreach (var group in ordered.Where(b => b.Plan.HasValue).GroupBy(b => b.Plan!.Value))
         {
             var progress = policies[group.Key];
@@ -30,17 +53,18 @@ internal static class ManagedRetention
             int count = items.Count(b => !b.Pinned);
             long bytes = items.Sum(b => b.Size);
             // A partial qualification must not silently shift the retention frontier backwards.
-            var keep = items.LastOrDefault(b => b.Scope == scope && b.Complete && !held.Contains(b.Id));
+            var keep = Keep(state, policy, held);
             var candidates = new List<ManagedArtifact>();
             foreach (var item in items)
             {
-                string reason = pending ? "pending" : held.Contains(item.Id) ? "unresolved" : item.Pinned ? "pin" :
+                string reason = pending ? "pending" : held.Contains(item.Id) ? "unresolved" : item.Pinned ? "pin" : item.Sequence == null ? "unordered" :
                     progress.NeedsDecision || !policy.Enabled ? "policy" :
                     item.Scope != scope ? "scope" : !item.Complete ? "incomplete" :
                     item.External is { State: not MirrorState.Verified } ? "external" :
-                    !verified.Contains(item.Id) ? "unproven" : item == keep ? "last" : "within";
+                    !verified.Contains(item.Id) ? "unproven" : item == keep ? "last" :
+                    item.Sequence < keep?.Sequence ? "within" : "newer";
                 reasons.Add(item.Id, reason);
-                if (reason == "within") candidates.Add(item);
+                if (reason == "within" && item.Sequence < keep?.Sequence) candidates.Add(item);
                 if (item.Scope != scope) blocked = true;
             }
             if (keep == null || !verified.Contains(keep.Id))

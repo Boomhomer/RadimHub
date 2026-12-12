@@ -16,7 +16,8 @@ internal interface IManagedCoverage
 }
 internal sealed record ManagedArtifact(Guid Id, int Format, long Size, string Sha256, LocalBackupIdentity Identity,
     bool Pinned, Guid? Plan, string? Scope, DateTimeOffset? PublishedUtc, V2Receipt? Receipt,
-    PayloadProof[] Payloads, Warning[] Warnings, Mirror? External)
+    PayloadProof[] Payloads, Warning[] Warnings, Mirror? External,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Sequence = null)
 {
     internal bool Complete => Format == 2 && Warnings.Length == 0 && Payloads.All(p => p.Status == BackupComponentStatus.Supported);
     internal string Name => Format == 1 ? $"radimhub-auto-{Id:N}.json" : NameOf(Receipt!.Operation);
@@ -30,6 +31,11 @@ internal sealed record ManagedPlan(Guid Id, long Revision, ManagedMode Mode, str
     internal long Maximum => Mode == ManagedMode.Configuration ? BackupLimits.DocumentBytes : Budgets.Internal.ArchiveBytes;
 }
 
+// HOTFIX-Q04: Sequence is the order in which captures were reserved under automatic.lock, assigned once from the
+// index-wide LastSequence and carried unchanged through recovery, Unresolved and Reconcile. It is the only authority
+// for "older" and "newer" in retention; PublishedUtc is information for the UI, scheduling and diagnostics only.
+// A V2 item without Sequence was reserved before the first numbered reservation; its order is unknown and it is
+// protected from automatic removal.
 // R13: optional members are omitted while null, so earlier documents keep their canonical digest. A process
 // without them rejects a document that carries them (unmapped members are disallowed): fail-closed.
 internal sealed record PlanProgress(ManagedPlan Policy, DateTimeOffset? Attempt, DateTimeOffset? Verified,
@@ -38,19 +44,22 @@ internal sealed record PlanProgress(ManagedPlan Policy, DateTimeOffset? Attempt,
 // The last capture of a plan that was proven not to have published, with the reason it was closed.
 internal sealed record ClosedCapture(Guid Operation, string Reason, DateTimeOffset At);
 internal sealed record ReservedCapture(Guid Operation, Guid Plan, long PolicyRevision, string Scope, DateTimeOffset Started,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Limit = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Limit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Sequence = null);
 internal sealed record Removal(Guid Id, Guid Operation, long Revision, string Reason);
 // An operation whose outcome is not proven. It keeps its bytes reserved and blocks its plan until it is either
 // proven by fresh evidence or explicitly acknowledged; nothing it refers to is ever removed on its behalf.
 internal sealed record UnresolvedOperation(string Kind, Guid Operation, Guid Plan, long PolicyRevision, string Scope,
-    DateTimeOffset Since, string Reason, long Reserved, Guid? Artifact, bool Acknowledged)
+    DateTimeOffset Since, string Reason, long Reserved, Guid? Artifact, bool Acknowledged,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Sequence = null)
 {
     internal const string Capture = "capture", Removal = "removal";
 }
 internal sealed record ManagedIndex(int Version, Guid Profile, LocalBackupIdentity Root, LocalBackupIdentity Self,
     Guid Migration, long Revision, DateTimeOffset? LastSuccessUtc, ManagedArtifact[] Backups, PlanProgress[] Plans,
     ReservedCapture? Capture, Removal? Deleting,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UnresolvedOperation[]? Unresolved = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UnresolvedOperation[]? Unresolved = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? LastSequence = null)
 {
     internal UnresolvedOperation[] Open => Unresolved ?? [];
     internal ManagedIndex WithOpen(IEnumerable<UnresolvedOperation> open)
@@ -147,9 +156,17 @@ internal static class AutomaticEvidence
                     closed.Reason is { Length: > 0 and <= 64 })));
         }
         long total = 0;
+        Require(state.LastSequence is null or > 0);
+        var sequences = new HashSet<long>();
+        void Numbered(long? sequence)
+        {
+            if (sequence is { } s) Require(s > 0 && state.LastSequence is { } last && s <= last && sequences.Add(s));
+        }
         foreach (var item in state.Backups)
         {
             if (item is null) throw Invalid();
+            Require(item.Format == 2 || item.Sequence == null);
+            Numbered(item.Sequence);
             Require(item.Id != Guid.Empty && ids.Add(item.Id) && objects.Add(item.Identity) && item.Identity.FileIndex != 0 &&
                 item.Identity.Volume == state.Root.Volume && BackupFiles.IsDigest(item.Sha256) && item.Size > 0 &&
                 item.Size <= Budgets.Internal.ArchiveBytes);
@@ -190,20 +207,31 @@ internal static class AutomaticEvidence
         }
         Require(state.Capture == null || state.Deleting == null);
         if (state.Capture is { } capture)
+        {
+            // The reserved capture is always the latest reservation: numbered exactly at the high-water mark, or, when
+            // reserved before numbering began, no number exists anywhere yet.
+            Require(capture.Sequence is { } own ? own == state.LastSequence : state.LastSequence == null);
+            Numbered(capture.Sequence);
             Require(capture.Operation != Guid.Empty && operations.Add(capture.Operation) && Utc(capture.Started) &&
                 (capture.Limit is not { } limit || (limit > 0 && limit <= Budgets.Internal.ArchiveBytes)) &&
                 state.Plans.Any(p => p.Policy.Id == capture.Plan && p.Policy.Revision == capture.PolicyRevision &&
                     p.Policy.Scope == capture.Scope && p.Attempt == capture.Started));
+        }
         if (state.Unresolved is { } open)
         {
             Require(open.Length is > 0 and <= 64);
             foreach (var u in open)
-                Require(u is not null && u.Operation != Guid.Empty && operations.Add(u.Operation) && plans.Contains(u.Plan) &&
+            {
+                if (u is null) throw Invalid();
+                Require(u.Kind == UnresolvedOperation.Capture || u.Sequence == null);
+                Numbered(u.Sequence);
+                Require(u.Operation != Guid.Empty && operations.Add(u.Operation) && plans.Contains(u.Plan) &&
                     u.PolicyRevision > 0 && BackupFiles.IsDigest(u.Scope) && Utc(u.Since) && u.Reason is { Length: > 0 and <= 64 } &&
                     (u.Kind == UnresolvedOperation.Capture
                         ? u.Artifact == null && u.Reserved > 0 && u.Reserved <= Budgets.Internal.ArchiveBytes
                         : u.Kind == UnresolvedOperation.Removal && u.Reserved == 0 &&
                             state.Backups.Any(b => b.Id == u.Artifact && b.Format == 2 && b.Plan == u.Plan)));
+            }
         }
         if (state.Deleting is { } deletion)
             Require(deletion.Operation != Guid.Empty && operations.Add(deletion.Operation) &&

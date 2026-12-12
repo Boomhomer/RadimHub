@@ -59,7 +59,7 @@ public sealed partial class AutomaticBackups
             return new(capture.Plan, LocalOutcome.Cancelled);
         if (result.State == V2PublicationState.Verified)
             return await RecordAsync(state, capture.Operation, capture.Plan, capture.Started, result,
-                s => s with { Capture = null }, capture.Limit).ConfigureAwait(false);
+                s => s with { Capture = null }, capture.Limit, capture.Sequence).ConfigureAwait(false);
         var progress = state.Plans.Single(p => p.Policy.Id == capture.Plan);
         if (result.State is V2PublicationState.NotPerformed or V2PublicationState.Unused)
         {
@@ -67,7 +67,8 @@ public sealed partial class AutomaticBackups
             return new(capture.Plan, LocalOutcome.Failed);
         }
         var open = new UnresolvedOperation(UnresolvedOperation.Capture, capture.Operation, capture.Plan, capture.PolicyRevision,
-            capture.Scope, engine.Time.GetUtcNow(), "unproven-publication", Occupied(capture, progress.Policy), null, false);
+            capture.Scope, engine.Time.GetUtcNow(), "unproven-publication", Occupied(capture, progress.Policy), null, false,
+            capture.Sequence);
         Save(state, state.WithOpen([.. state.Open, open]) with { Capture = null });
         return new(capture.Plan, LocalOutcome.NeedsDecision);
     }
@@ -115,12 +116,12 @@ public sealed partial class AutomaticBackups
     internal static bool CountAllows(ManagedIndex state, PlanProgress progress, IManagedCoverage? coverage)
     {
         var plan = progress.Policy;
-        var held = state.Open.Where(u => u.Kind == UnresolvedOperation.Removal).Select(u => u.Artifact).ToHashSet();
+        var held = ManagedRetention.Held(state);
         var items = state.Backups.Where(b => b.Plan == plan.Id && !b.Pinned).ToArray();
         if (items.Length < plan.Count) return true;
         if (items.Length > plan.Count || coverage == null) return false;
-        return items.Any(b => !held.Contains(b.Id) && b.Scope == plan.Scope && b.Complete &&
-            b.External is null or { State: MirrorState.Verified } && coverage.Covers(b));
+        // HOTFIX-Q04: only an item retention itself may remove (numbered, so provably older than the new capture).
+        return items.Any(b => ManagedRetention.Replaceable(b, plan, held) && coverage.Covers(b));
     }
 
     // R13-D3: a recorded time further ahead than a small correction means the clock moved back. Nothing is rewritten.
@@ -171,7 +172,8 @@ public sealed partial class AutomaticBackups
         var progress = state.Plans.Single(p => p.Policy.Id == open.Plan);
         if (result.State == V2PublicationState.Verified && progress.Policy.Revision == open.PolicyRevision &&
             progress.Policy.Scope == open.Scope)
-            return await RecordAsync(state, operation, open.Plan, open.Since, result, s => s.WithOpen(rest)).ConfigureAwait(false);
+            return await RecordAsync(state, operation, open.Plan, open.Since, result, s => s.WithOpen(rest), null, open.Sequence)
+                .ConfigureAwait(false);
         if (result.State is V2PublicationState.NotPerformed or V2PublicationState.Unused)
         {
             Save(state, Update(state.WithOpen(rest), Interrupted(progress, operation, Reason(result.State))));
@@ -218,9 +220,12 @@ public sealed partial class AutomaticBackups
             Save(state, Update(state, progress with { NeedsDecision = true }));
             return new(id, LocalOutcome.NeedsDecision);
         }
-        var capture = new ReservedCapture(Guid.NewGuid(), id, policyRevision, plan.Scope, now, limit);
+        // HOTFIX-Q04: the reservation order, assigned once here under automatic.lock and never derived from a clock.
+        Require(state.LastSequence is not long.MaxValue);
+        long sequence = (state.LastSequence ?? 0) + 1;
+        var capture = new ReservedCapture(Guid.NewGuid(), id, policyRevision, plan.Scope, now, limit, sequence);
         progress = progress with { Attempt = now, Retry = null };
-        state = Save(state, Update(state, progress) with { Capture = capture });
+        state = Save(state, Update(state, progress) with { Capture = capture, LastSequence = sequence });
         Checkpoint?.Invoke(ManagedPoint.Reserved);
         string path = Path.Combine(_directory, ManagedArtifact.NameOf(capture.Operation));
         bool exceeded = false;
@@ -248,8 +253,8 @@ public sealed partial class AutomaticBackups
         if (result.State == V2PublicationState.Verified)
         {
             Checkpoint?.Invoke(ManagedPoint.Published);
-            return await RecordAsync(state, capture.Operation, id, capture.Started, result, s => s with { Capture = null }, capture.Limit)
-                .ConfigureAwait(false);
+            return await RecordAsync(state, capture.Operation, id, capture.Started, result, s => s with { Capture = null }, capture.Limit,
+                capture.Sequence).ConfigureAwait(false);
         }
         if (result.State == V2PublicationState.Uncertain && token.IsCancellationRequested)
         {
@@ -257,8 +262,8 @@ public sealed partial class AutomaticBackups
             var closed = await BackupFiles.RecoverUnpublishedAsync(_directory, capture.Operation,
                 ManagedArtifact.NameOf(capture.Operation), engine.Registry, CancellationToken.None).ConfigureAwait(false);
             if (closed.State == V2PublicationState.Verified)
-                return await RecordAsync(state, capture.Operation, id, capture.Started, closed, s => s with { Capture = null }, capture.Limit)
-                    .ConfigureAwait(false);
+                return await RecordAsync(state, capture.Operation, id, capture.Started, closed, s => s with { Capture = null }, capture.Limit,
+                    capture.Sequence).ConfigureAwait(false);
             if (closed.State is not (V2PublicationState.NotPerformed or V2PublicationState.Unused))
                 return new(id, LocalOutcome.Uncertain);
             result = new(capture.Operation, V2PublicationState.Cancelled);
@@ -288,7 +293,7 @@ public sealed partial class AutomaticBackups
         (runNow || p.Verified == null || now - p.Verified >= TimeSpan.FromHours(p.Policy.Hours));
 
     private async Task<LocalRun> RecordAsync(ManagedIndex state, Guid operation, Guid planId, DateTimeOffset started,
-        V2PublicationResult result, Func<ManagedIndex, ManagedIndex> settle, long? bound = null)
+        V2PublicationResult result, Func<ManagedIndex, ManagedIndex> settle, long? bound = null, long? sequence = null)
     {
         var progress = state.Plans.Single(p => p.Policy.Id == planId);
         var plan = progress.Policy;
@@ -304,7 +309,7 @@ public sealed partial class AutomaticBackups
         Require(now >= started);
         var item = new ManagedArtifact(proof.BackupId, 2, proof.Length, proof.Sha256, proof.Identity, false, plan.Id,
             plan.Scope, now, proof, Proofs(archive), [.. archive.Warnings], plan.Destination is { } dest
-                ? new Mirror(Guid.NewGuid(), MirrorState.Pending, 0, null, dest, null) : null);
+                ? new Mirror(Guid.NewGuid(), MirrorState.Pending, 0, null, dest, null) : null, sequence);
         using var stable = await VerifiedLease(item, CancellationToken.None).ConfigureAwait(false);
         bool accept = item.Complete || (plan.AllowIncomplete &&
             item.Payloads.All(p => p.Status == BackupComponentStatus.Supported) && item.Warnings.Length != 0 &&

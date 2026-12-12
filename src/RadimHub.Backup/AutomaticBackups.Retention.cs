@@ -48,9 +48,12 @@ public sealed partial class AutomaticBackups
             var row = proposal.Rows.First(r => r.Remove);
             var target = row.Artifact;
             var policy = state.Plans.Single(p => p.Policy.Id == target.Plan).Policy;
-            var keep = proposal.Rows.Last(r => r.Artifact.Plan == target.Plan && verified.Contains(r.Artifact.Id) &&
-                r.Artifact.Scope == policy.Scope && r.Artifact.Complete).Artifact;
-            Require(keep.Id != target.Id && policy.Revision == row.PolicyRevision);
+            // HOTFIX-Q04: the same authority as the plan. The replacement is the newest item by reservation order and the
+            // target must be provably older; a wall-clock time never decides which of the two survives.
+            var keep = ManagedRetention.Keep(state, policy) ?? throw new InvalidDataException("No replacement.");
+            Require(keep.Id != target.Id && verified.Contains(keep.Id) && policy.Revision == row.PolicyRevision &&
+                ManagedRetention.Replaceable(target, policy, ManagedRetention.Held(state)) &&
+                target.Sequence is long older && keep.Sequence is long newer && older < newer);
             string path = Path.Combine(_directory, target.Name);
             using var replacement = BackupContentReader.OpenStableFile(Path.Combine(_directory, keep.Name));
             await CheckQualified(keep, policy, replacement, coverage, token).ConfigureAwait(false);

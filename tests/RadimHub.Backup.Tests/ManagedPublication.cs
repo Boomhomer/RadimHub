@@ -121,5 +121,8 @@ internal static partial class ManagedTests
         Require(!System.Text.Encoding.UTF8.GetString(Pack(kept with { Unresolved = null })).Contains("unresolved"));
         Require((await owner.CaptureManagedAsync(Profile, PlanId, 1, runNow: true)).Outcome == LocalOutcome.Verified);
         Require(owner.InspectManaged(Profile).Open.Single().Operation == open.Operation);
+        // HOTFIX-Q04: the isolated operation keeps its reserved number; the next capture is numbered after it.
+        Require(owner.InspectManaged(Profile) is { } numbered && numbered.Backups.Last().Sequence == open.Sequence + 1 &&
+            numbered.LastSequence == open.Sequence + 1);
     }
 }
